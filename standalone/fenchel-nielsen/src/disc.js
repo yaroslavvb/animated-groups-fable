@@ -16,7 +16,7 @@
 import { apply, mcross, unitPt, dist } from './hyp.js';
 import { chartGeom, project, scaleAt as chartScaleAt, scaleMax, unproject, projectIdeal, markAngleChart, viewRadius, sightOf } from './chart.js';
 import { createChainGL } from './chain-gl.js';
-import { markShape, markRadius, markAngle, marked, MARK_UNIT, MARK_FADE } from './marks.js';
+import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R } from './marks.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
 import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
 
@@ -140,23 +140,29 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   /** The canvas may have moved on the page (the page says so when what stands above it changed its size): its place is read anew at its next use. */
   D.invalidateRect = () => { rectDirty = true; };
   /** How far out a scene is needed: to where a collar is about a pixel and a half across (the chart), or to the canvas's corners (the plane). */
-  D.radius = () => { ensureSize(); return D.kind === 'H' ? viewRadius(geom()) : Math.hypot(W, H) / (2 * D.scaleE) + 0.5; };
+  D.radius = () => { ensureSize(); return D.kind === 'H' ? viewRadius(geom()) : D.kind === 'S' || D.kind === 'B' ? 2 : Math.hypot(W, H) / (2 * D.scaleE) + 0.5; };
   D.toPoint = (x, y) => {
     ensureSize();
+    if (D.kind === 'B') return null;
     if (D.kind === 'H') return unproject(geom(), x, y);
+    if (D.kind === 'S') {
+      const u = (x - cx) / Rpx, v = -(y - cy) / Rpx, r2 = u * u + v * v;
+      if (r2 > 1) return null;
+      return { z: [u, v], p: [u, v, Math.sqrt(Math.max(0, 1 - r2))] };
+    }
     const u = (x - cx) / D.scaleE, v = -(y - cy) / D.scaleE;
     return { z: [u, v], p: [u, v, 1] };
   };
   let drawG = null;
   /** css pixels per unit of length at a point. */
-  const scaleAt = (p) => (D.kind === 'H' ? chartScaleAt(drawG || geom(), p) : D.scaleE);
+  const scaleAt = (p) => (D.kind === 'H' ? chartScaleAt(drawG || geom(), p) : D.kind === 'S' ? Rpx : D.scaleE);
   D.unitAt = (p) => 1 / scaleAt(p);
   /** A band of the weave narrower than this where it is widest (px) is left out. */
   const BAND_MIN = 0.6;
   /** How far from the middle a line may pass for a band of that half-width along it still to be that wide somewhere. */
   D.sightOf = (half) => { ensureSize(); return sightOf(geom(), half, BAND_MIN); };
-  const X = (p) => (D.kind === 'H' ? project(drawG || geom(), p)[0] : cx + D.scaleE * p[0]);
-  const Y = (p) => (D.kind === 'H' ? project(drawG || geom(), p)[1] : cy - D.scaleE * p[1]);
+  const X = (p) => (D.kind === 'H' ? project(drawG || geom(), p)[0] : D.kind === 'S' ? cx + Rpx * p[0] : cx + D.scaleE * p[0]);
+  const Y = (p) => (D.kind === 'H' ? project(drawG || geom(), p)[1] : D.kind === 'S' ? cy - Rpx * p[1] : cy - D.scaleE * p[1]);
   let X2Buf = new Float64Array(128), Y2Buf = new Float64Array(128), K2Buf = new Float64Array(128);
 
   // The names in the picture (his note, Wed 2 Dec 2026: "when I scroll, my corner point indicators are rapidly moving,
@@ -220,6 +226,343 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     };
     const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
     const isFluid = !!o.fluid;
+
+    // ---- Thurston bad orbifolds ('B'): lifted-cover holonomy obstruction diagram
+    if (o.kind === 'B') {
+      tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;
+      if (chainGL) chainGL.setVisible(false);
+      c2RimKey = '';
+      lastPatScale = 1.0;
+      baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      baseCtx.clearRect(0, 0, W, H);
+      ctx = baseCtx;
+      ctx.fillStyle = ground;
+      ctx.fillRect(0, 0, W, H);
+      const bd = o.bad;
+      if (!bd) return;
+      const rG = Math.max(24, Rpx * 0.72);
+      const gx = (u) => cx + rG * u, gy = (v) => cy - rG * v;
+      ctx.save();
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      // Soft backdrop sphere
+      const bgGrad = ctx.createRadialGradient(cx - 0.25 * rG, cy - 0.25 * rG, 0.08 * rG, cx, cy, rG * 1.06);
+      bgGrad.addColorStop(0, dark ? '#22322f' : '#ffffff');
+      bgGrad.addColorStop(1, dark ? '#131d1b' : '#dfeae7');
+      ctx.beginPath(); ctx.arc(cx, cy, rG * 1.02, 0, TAU); ctx.fillStyle = bgGrad; ctx.fill();
+      ctx.lineWidth = 1.2; ctx.strokeStyle = dark ? '#4d5d5a' : '#8aa09c'; ctx.stroke();
+      // Wedges of the lifted cover
+      const wedgeCols = dark
+        ? ['rgba(86,180,233,0.22)', 'rgba(213,94,0,0.20)', 'rgba(0,158,115,0.22)', 'rgba(204,121,167,0.22)']
+        : ['rgba(0,114,178,0.16)', 'rgba(213,94,0,0.14)', 'rgba(0,158,115,0.16)', 'rgba(136,46,114,0.14)'];
+      const strokeW = dark ? 'rgba(210,224,220,0.42)' : 'rgba(40,56,64,0.34)';
+      for (let i = 0; i < (bd.wedges || []).length; i++) {
+        const w = bd.wedges[i], pts = w.pts || w;
+        if (!pts || pts.length < 3) continue;
+        ctx.beginPath();
+        for (let j = 0; j < pts.length; j++) {
+          const px = gx(pts[j][0]), py = gy(pts[j][1]);
+          if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = w.color || wedgeCols[i % wedgeCols.length];
+        ctx.fill();
+        ctx.lineWidth = 1.0; ctx.strokeStyle = strokeW; ctx.stroke();
+      }
+      // Mirror walls (for *p, *pq)
+      if (bd.mirrorWalls && bd.mirrorWalls.length) {
+        ctx.strokeStyle = dark ? '#f26d6d' : '#c62828';
+        ctx.lineWidth = 2.4;
+        for (const seg of bd.mirrorWalls) {
+          const pts = seg.pts || seg;
+          if (!pts || pts.length < 2) continue;
+          ctx.beginPath();
+          for (let j = 0; j < pts.length; j++) {
+            const px = gx(pts[j][0]), py = gy(pts[j][1]);
+            if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+      }
+      // Holonomy collision arc
+      if (bd.collisionArc && bd.collisionArc.length >= 2) {
+        ctx.save();
+        ctx.strokeStyle = dark ? '#ffab40' : '#d84315';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        for (let j = 0; j < bd.collisionArc.length; j++) {
+          const px = gx(bd.collisionArc[j][0]), py = gy(bd.collisionArc[j][1]);
+          if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Poles
+      const drawPole = (pole, col) => {
+        if (!pole) return;
+        const px = gx(pole.x ?? pole[0] ?? 0), py = gy(pole.y ?? pole[1] ?? 0);
+        ctx.beginPath(); ctx.arc(px, py, 6.2, 0, TAU);
+        ctx.fillStyle = col; ctx.fill();
+        ctx.lineWidth = 1.6; ctx.strokeStyle = ground; ctx.stroke();
+        if (pole.label) {
+          ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          const ly = py < cy ? py - 15 : py + 15;
+          ctx.fillStyle = ink; ctx.fillText(pole.label, px, ly);
+        }
+      };
+      drawPole(bd.topPole, o.colors[0] || '#0072B2');
+      drawPole(bd.botPole, o.colors[1] || '#D55E00');
+      // Title & caption
+      ctx.textAlign = 'center';
+      ctx.fillStyle = ink;
+      ctx.font = '600 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      if (bd.title) ctx.fillText(bd.title, cx, Math.max(20, cy - rG - 22));
+      ctx.fillStyle = dark ? 'rgba(232,232,238,0.78)' : 'rgba(34,34,42,0.75)';
+      ctx.font = '500 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      const cap = bd.caption || bd.subtitle || '';
+      if (cap) {
+        const maxW = Math.max(180, W - 28);
+        const words = cap.split(/\s+/), linesT = [];
+        let cur = '';
+        for (const wd of words) {
+          const nxt = cur ? cur + ' ' + wd : wd;
+          if (ctx.measureText(nxt).width > maxW && cur) { linesT.push(cur); cur = wd; } else cur = nxt;
+        }
+        if (cur) linesT.push(cur);
+        const baseY = Math.min(H - 12 - (linesT.length - 1) * 15, cy + rG + 24);
+        linesT.slice(0, 3).forEach((ln, idx) => ctx.fillText(ln, cx, baseY + idx * 15));
+      }
+      ctx.restore();
+      return;
+    }
+
+    // ---- Spherical orbifolds ('S'): orthographic front-hemisphere globe
+    if (o.kind === 'S') {
+      tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;
+      if (chainGL) chainGL.setVisible(false);
+      c2RimKey = '';
+      lastPatScale = 1.0;
+      baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      baseCtx.clearRect(0, 0, W, H);
+      ctx = baseCtx;
+      const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
+      const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
+      const byFS = Array.from({ length: nS }, () => []);
+      for (const c of (scS && scS.cones) || []) if (c.f >= 0 && c.f < nS) byFS[c.f].push(c);
+      const selCS = (o.sel && o.sel.cones) || new Set();
+      const RIB_S = o.ribbon || 0.075;
+      const xform3 = (M, q) => [
+        M[0] * q[0] + M[1] * q[1] + M[2] * q[2],
+        M[3] * q[0] + M[4] * q[1] + M[5] * q[2],
+        M[6] * q[0] + M[7] * q[1] + M[8] * q[2],
+      ];
+      // Trace a 3D unit-sphere polyline onto path, clipping segments accurately at the limb z = 0
+      const traceS2 = (path, pts, M, closed, fillMode = false) => {
+        if (!pts || pts.length < 2) return false;
+        const m = pts.length;
+        const w = new Array(m);
+        let anyFront = false, allFront = true;
+        for (let i = 0; i < m; i++) {
+          const p = M ? xform3(M, pts[i]) : pts[i];
+          w[i] = p;
+          if (p[2] >= 0) anyFront = true; else allFront = false;
+        }
+        if (!anyFront) return false;
+        if (fillMode) {
+          // Sutherland-Hodgman clip against z >= 0 (keeps polygon closed along the limb)
+          const clipped = [];
+          for (let i = 0; i < m; i++) {
+            const a = w[i], b = w[(i + 1) % m];
+            const inA = a[2] >= 0, inB = b[2] >= 0;
+            if (inA) clipped.push(a);
+            if (inA !== inB) {
+              const t = a[2] / (a[2] - b[2]);
+              const ix = a[0] + t * (b[0] - a[0]), iy = a[1] + t * (b[1] - a[1]);
+              const l = Math.hypot(ix, iy) || 1;
+              clipped.push([ix / l, iy / l, 0]);
+            }
+          }
+          if (clipped.length < 3) return false;
+          for (let i = 0; i < clipped.length; i++) {
+            const px = cx + Rpx * clipped[i][0], py = cy - Rpx * clipped[i][1];
+            if (i === 0) path.moveTo(px, py); else path.lineTo(px, py);
+          }
+          path.closePath();
+          return true;
+        }
+        const total = closed ? m : m - 1;
+        let penDown = false;
+        for (let i = 0; i < total; i++) {
+          const a = w[i], b = w[(i + 1) % m];
+          if (a[2] < 0 && b[2] < 0) { penDown = false; continue; }
+          let p0 = a, p1 = b, broke = false;
+          if (a[2] < 0 && b[2] >= 0) {
+            const t = a[2] / (a[2] - b[2]);
+            p0 = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 0];
+            penDown = false;
+          } else if (a[2] >= 0 && b[2] < 0) {
+            const t = a[2] / (a[2] - b[2]);
+            p1 = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 0];
+            broke = true;
+          }
+          const x0 = cx + Rpx * p0[0], y0 = cy - Rpx * p0[1];
+          const x1 = cx + Rpx * p1[0], y1 = cy - Rpx * p1[1];
+          if (!penDown) { path.moveTo(x0, y0); penDown = true; }
+          path.lineTo(x1, y1);
+          if (broke) penDown = false;
+        }
+        return true;
+      };
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, TAU);
+      const globeGrad = ctx.createRadialGradient(cx - 0.30 * Rpx, cy - 0.30 * Rpx, 0.06 * Rpx, cx, cy, Rpx * 1.04);
+      globeGrad.addColorStop(0, dark ? '#20302d' : '#fbfefd');
+      globeGrad.addColorStop(0.76, ground);
+      globeGrad.addColorStop(1, dark ? '#101817' : '#d8e7e3');
+      ctx.fillStyle = globeGrad; ctx.fill();
+      ctx.clip();
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+
+      // 1. Spherical weave (great-circle bands)
+      if (o.sphereWeave && o.sphereWeave.bands && o.sphereWeave.bands.length) {
+        const bands = o.sphereWeave.bands;
+        for (const b of bands) {
+          const path = new Path2D();
+          if (!traceS2(path, b.pts, viewS, true, false)) continue;
+          const w = Math.max(1.6, Math.min(11, (b.half || 0.03) * 2 * Rpx));
+          ctx.strokeStyle = mixHex(b.color, edge, 0.62);
+          ctx.lineWidth = w + Math.max(1.2, w * 0.34);
+          ctx.stroke(path);
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = w;
+          ctx.stroke(path);
+        }
+      }
+      // 2. Spherical commas
+      if (o.sphereCommas && o.sphereCommas.polys && o.sphereCommas.polys.length) {
+        const byCol = new Map();
+        for (const p of o.sphereCommas.polys) {
+          const c3 = xform3(viewS, p.center);
+          if (c3[2] < -0.25) continue;
+          const col = o.colors[p.colorIdx % Math.max(1, o.colors.length)] || '#0072B2';
+          let path = byCol.get(col);
+          if (!path) byCol.set(col, (path = new Path2D()));
+          traceS2(path, p.pts, viewS, true, true);
+        }
+        for (const [col, path] of byCol) { ctx.fillStyle = col; ctx.fill(path); }
+      }
+      // 3. Spherical collars / pebbles / rings / ripples
+      if (o.collar && o.collar.length) {
+        for (let f = nS - 1; f >= 0; f--) {
+          const got = o.collar[f];
+          if (!got) continue;
+          const strands = got.strands ? got : [got];
+          const at = scS && scS.rims && scS.rims.length ? byFS[f].concat(scS.rims.filter((r) => r.f === f)) : byFS[f];
+          if (!at.length) continue;
+          const col = o.colors[f] || '#0072B2';
+          const mailP = new Path2D(), edgeP = new Path2D(), plainP = new Path2D(), fillP = new Path2D();
+          let hasMail = false, hasEdge = false, hasPlain = false, hasFill = false;
+          let mailW = 3, edgeW = 1.1, plainW = 1.6;
+          for (const poly of strands) {
+            if (!poly || poly.length < 2) continue;
+            const open = !!poly.open, look = poly.look || 'mail';
+            const rib = poly.rib || RIB_S, wmax = poly.wmax || 11;
+            const wPx = Math.max(0.9, Math.min(wmax, rib * 2 * Rpx));
+            for (const c of at) {
+              if (look === 'fill') {
+                if (traceS2(fillP, poly, c.T, !open, true)) hasFill = true;
+              } else if (look === 'edge') {
+                edgeW = Math.max(EDGE_MIN, Math.min(wmax, wPx));
+                if (traceS2(edgeP, poly, c.T, !open, false)) hasEdge = true;
+              } else if (look === 'plain') {
+                plainW = Math.max(0.8, Math.min(wmax, wPx));
+                if (traceS2(plainP, poly, c.T, !open, false)) hasPlain = true;
+              } else {
+                mailW = Math.max(1.0, Math.min(wmax, wPx));
+                if (traceS2(mailP, poly, c.T, !open, false)) hasMail = true;
+              }
+            }
+          }
+          if (selCS.has(f)) {
+            ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
+            if (hasMail) { ctx.lineWidth = mailW + Math.max(4, mailW * 0.9); ctx.stroke(mailP); }
+            if (hasPlain) { ctx.lineWidth = plainW + 4; ctx.stroke(plainP); }
+          }
+          if (hasFill) { ctx.fillStyle = col; ctx.fill(fillP); }
+          if (hasMail) {
+            ctx.strokeStyle = mixHex(col, edge, 0.62);
+            ctx.lineWidth = mailW + Math.max(1.1, mailW * 0.34);
+            ctx.stroke(mailP);
+            ctx.strokeStyle = col;
+            ctx.lineWidth = mailW;
+            ctx.stroke(mailP);
+          }
+          if (hasEdge) { ctx.strokeStyle = mixHex(col, edge, 0.62); ctx.lineWidth = edgeW; ctx.stroke(edgeP); }
+          if (hasPlain) { ctx.strokeStyle = col; ctx.lineWidth = plainW; ctx.stroke(plainP); }
+        }
+      }
+      // 4. Spherical mirror arcs & antipodal glides
+      const mInkS = o.mirrorInk || (dark ? 'rgba(210,222,232,0.82)' : 'rgba(70,84,104,0.78)');
+      if (scS && scS.segs && scS.segs.length) {
+        const mp = new Path2D();
+        for (const seg of scS.segs) {
+          if (Array.isArray(seg) && seg.length >= 2) traceS2(mp, seg, null, false, false);
+        }
+        ctx.lineWidth = 1.4; ctx.strokeStyle = mInkS; ctx.stroke(mp);
+      }
+      if (scS && scS.glides && scS.glides.length) {
+        const gp = new Path2D();
+        for (const g of scS.glides) {
+          const pts = g.pts || g;
+          if (Array.isArray(pts) && pts.length >= 2) traceS2(gp, pts, null, false, false);
+        }
+        ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = 1.3;
+        ctx.strokeStyle = dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)';
+        ctx.stroke(gp); ctx.restore();
+      }
+      // 5. Spherical cone & corner marks (front hemisphere)
+      markStats = { n: {}, big: {}, dots: 0 };
+      const ordsS = o.orders || null, ringBadgesS = [];
+      ctx.beginPath();
+      let hasDotsS = false;
+      for (const c of (scS && scS.cones) || []) {
+        if (!c.p || c.p[2] < 0.02) continue;
+        const ord = ordsS ? ordsS[c.f] : (c.order || 0);
+        const px = cx + Rpx * c.p[0], py = cy - Rpx * c.p[1];
+        const foreshort = 0.65 + 0.35 * c.p[2];
+        const r = Math.max(1.8, Math.min(7.5, markRadius(Rpx * 0.72, MARK_UNIT) * foreshort));
+        if (isRingOrder(ord) && r >= MARK_BADGE_R) {
+          ringBadgesS.push({ n: ord, x: px, y: py, r });
+          markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+          if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: !!c.corner };
+          continue;
+        }
+        if (marked(ord) && r >= 1.6) {
+          const tx0 = c.T ? c.T[0] : 1, ty0 = c.T ? -c.T[3] : 0;
+          const ang = Math.atan2(ty0, tx0);
+          markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+          if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang, corner: !!c.corner };
+          markShape(ctx, ord, px, py, r, ang);
+        } else {
+          markStats.dots++;
+          ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, TAU);
+        }
+        hasDotsS = true;
+      }
+      if (hasDotsS) { ctx.fillStyle = ink; ctx.globalAlpha = MARK_FADE; ctx.fill(); ctx.globalAlpha = 1; }
+      for (const b of ringBadgesS) markBadge(ctx, b.n, b.x, b.y, b.r, ink, ground);
+      // 6. Subtle 3D rim shading overlay
+      const shadeGrad = ctx.createRadialGradient(cx - 0.18 * Rpx, cy - 0.18 * Rpx, 0.55 * Rpx, cx, cy, Rpx);
+      shadeGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      shadeGrad.addColorStop(1, dark ? 'rgba(0,0,0,0.34)' : 'rgba(20,40,38,0.14)');
+      ctx.fillStyle = shadeGrad; ctx.fillRect(cx - Rpx, cy - Rpx, 2 * Rpx, 2 * Rpx);
+      ctx.restore();
+      ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, TAU);
+      ctx.lineWidth = 1.3; ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; ctx.stroke();
+      return;
+    }
+
     if (isFluid) {
       if (chainGL) chainGL.setVisible(false);
       if (o.fluidOverlaySkip) return;
@@ -254,19 +597,20 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     const glDrewCones = usedGL && !!(chainGL && chainGL.blurInfo && chainGL.blurInfo().drewCones);
 
+    const hasRingOrder = !!(o.orders && o.orders.some(isRingOrder));
     // #c2 overlay fast path: when WebGL2 already drew ribbons + cones and there are no dynamic 2D overlays,
     // keep the static outer rim cached on #c2 without clearRect or 2D Skia rasterization.
     if (usedGL && glDrewCones) {
-      let hasMirrors = false;
+      let hasLineArt = false;
       if (o.kind === 'H' && !over && sc.lines) {
-        for (let i = 0; i < sc.lines.length; i++) if (sc.lines[i].mirror) { hasMirrors = true; break; }
+        for (let i = 0; i < sc.lines.length; i++) if (sc.lines[i].mirror || sc.lines[i].cross || sc.lines[i].arc) { hasLineArt = true; break; }
       }
-      const hasSegs = !!(o.kind === 'H' && !over && sc.segs && sc.segs.length);
+      const hasSegs = !!(o.kind === 'H' && !over && ((sc.segs && sc.segs.length) || (sc.rungs && sc.rungs.length)));
       const hasPreview = !!(o.preview && o.preview.a);
       const hasIdeal = !!(o.kind === 'H' && sc.ideal && sc.ideal.length);
       const rest = o.rest === undefined ? true : !!o.rest;
       const hasNames = !!(o.names && (tags.list.length > 0 || tags.fresh || tags.force || rest));
-      if (!hasMirrors && !hasSegs && !hasPreview && !hasIdeal && !hasNames) {
+      if (!hasLineArt && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder) {
         const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0);
         if (c2RimKey !== rimKey) {
           baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -452,12 +796,35 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         ctx.globalAlpha = 1;
       }
     }
+    // ---- Euclidean frieze open-band tint outside |y| > L/2 (when sc.lines carries l.open)
+    if (o.kind === 'E' && !over && !isFluid && sc.lines && sc.lines.length) {
+      const opens = sc.lines.filter((l) => l.open && l.p && l.t);
+      if (opens.length) {
+        const big = Math.hypot(W, H) / D.scaleE + 4;
+        ctx.save();
+        ctx.fillStyle = dark ? 'rgba(90,140,145,0.11)' : 'rgba(0,114,178,0.065)';
+        for (const l of opens) {
+          const tx0 = l.t[0], ty0 = l.t[1], nx0 = -ty0, ny0 = tx0;
+          // Outward normal points away from strip center (0,0) in line's side or use sign of dot(p, n)
+          const side = l.p[0] * nx0 + l.p[1] * ny0 >= 0 ? 1 : -1;
+          const ox = side * nx0 * big, oy = side * ny0 * big;
+          const ax = cx + D.scaleE * (l.p[0] - tx0 * big), ay = cy - D.scaleE * (l.p[1] - ty0 * big);
+          const bx = cx + D.scaleE * (l.p[0] + tx0 * big), by = cy - D.scaleE * (l.p[1] + ty0 * big);
+          const cx1 = cx + D.scaleE * (l.p[0] + tx0 * big + ox), cy1 = cy - D.scaleE * (l.p[1] + ty0 * big + oy);
+          const dx1 = cx + D.scaleE * (l.p[0] - tx0 * big + ox), dy1 = cy - D.scaleE * (l.p[1] - ty0 * big + oy);
+          ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(cx1, cy1); ctx.lineTo(dx1, dy1); ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
     // ---- the plain print: a pinwheel of commas round every copy of every cone point (o.commas), one fill per cone point
     if (o.commas && !isFluid) {
       for (let f = n - 1; f >= 0; f--) {
         const polys = o.commas.polys[f], C = o.commas.frames[f], size = o.commas.size[f], path = new Path2D();
-        if (!polys) continue;
-        for (const c of byF[f]) {
+        if (!polys || !C) continue;
+        const list = (o.commas.usesRims && o.commas.usesRims[f] && sc.rims) ? sc.rims.filter((r) => r.f === f) : byF[f];
+        for (const c of list) {
           let k;
           if (o.kind === 'H') {
             const [cx0, cy0, ck] = project(G, c.p);
@@ -525,6 +892,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           }
           pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
         }
+      } else if (l.a && l.b) {
+        const dx = l.b[0] - l.a[0], dy = l.b[1] - l.a[1], dl = Math.hypot(dx, dy) || 1;
+        const nx = -dy / dl, ny = dx / dl;
+        const P = (q, b) => [cx + D.scaleE * (q[0] + nx * b), cy - D.scaleE * (q[1] + ny * b)];
+        [P(l.a, half), P(l.b, half), P(l.b, -half), P(l.a, -half)].forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
       } else {
         const big = Math.hypot(W, H) / D.scaleE, nx = -l.t[1], ny = l.t[0];
         const P = (a, b) => [cx + D.scaleE * (l.p[0] + l.t[0] * a + nx * b), cy - D.scaleE * (l.p[1] + l.t[1] * a + ny * b)];
@@ -840,6 +1212,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       markStats = { n: {}, big: {}, dots: 0 };
       const bigCones = [];
       const selCones = [];
+      const ringBadges = [];
       let hasPlainDots = false;
       const rMin = 0.9 + 0.8 * lod;
       const hiCol = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)';
@@ -884,7 +1257,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
         const r = markRadius(k, unitOf(c));
         if (r < rMin) continue;
-        putMark(c, big ? r * 0.8 : r, px, py);
+        const rr = big ? r * 0.8 : r;
+        const ord = ords ? ords[c.f] : 0;
+        if (isRingOrder(ord) && rr >= MARK_BADGE_R) {
+          ringBadges.push({ n: ord, x: px, y: py, r: rr });
+          markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+          if (!markStats.big[ord] || rr > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r: rr, ang: 0, corner: !!c.corner };
+          continue;
+        }
+        putMark(c, rr, px, py);
         hasPlainDots = true;
       }
       // (at half strength: his note, Thu 3 Dec 2026, "too prominent, maybe make them a little smaller or faded")
@@ -898,6 +1279,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           ctx.fillStyle = ink; ctx.globalAlpha = MARK_FADE; ctx.fill(); ctx.globalAlpha = 1;
         }
       }
+      for (const b of ringBadges) markBadge(ctx, b.n, b.x, b.y, b.r, ink, ground);
       for (const c of bigCones) {
         let px, py, k;
         if (!hypK) { px = cx + D.scaleE * c.p[0]; py = cy - D.scaleE * c.p[1]; k = D.scaleE; }
@@ -905,10 +1287,29 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         else { [px, py, k] = project(G, c.p); }
         if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
         const R2 = Math.max(1.6, Math.min(8.5, 1.3 * unitOf(c) * k));
+        const ord = ords ? ords[c.f] : 0;
+        if (isRingOrder(ord) && R2 >= MARK_BADGE_R) {
+          markBadge(ctx, ord, px, py, R2, o.colors[c.f], ground);
+          continue;
+        }
         ctx.beginPath(); putMark(c, R2, px, py);
         if (isFluid && selC.has(c.f)) { ctx.strokeStyle = hiCol; ctx.lineWidth = 4.6; ctx.stroke(); }
         ctx.fillStyle = o.colors[c.f]; ctx.fill();
         ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
+      }
+    } else if (hasRingOrder) {
+      // Overlay crisp integer ring badges on #c2 over WebGL2 hollow rings for orders >= 10 (2,3,13; 2,3,30; ...)
+      for (const c of sc.cones) {
+        if (c.port && !c.corner) continue;
+        const ord = ords ? ords[c.f] : 0;
+        if (!isRingOrder(ord)) continue;
+        let px, py, k;
+        if (!hypK) { px = cx + D.scaleE * c.p[0]; py = cy - D.scaleE * c.p[1]; k = D.scaleE; }
+        else if (isDisc) { k = Rpx / (1 + c.p[2]); px = cx + k * c.p[0]; py = cy - k * c.p[1]; }
+        else { [px, py, k] = project(G, c.p); }
+        if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
+        const r = markRadius(k, unitOf(c));
+        if (r >= MARK_BADGE_R) markBadge(ctx, ord, px, py, r, ink, ground);
       }
     }
     // ---- the cuffs of the open funnels: where the pattern ends, a line in the funnel's colour (lit when it is chosen)
@@ -918,16 +1319,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       ctx.lineWidth = isFluid ? 1.25 : 1.6; ctx.strokeStyle = o.colors[f]; ctx.stroke(g.cuff);
       if (isFluid) ctx.globalAlpha = 1;
     }
-    // ---- the mirrors: lines of the pattern itself (it is reflected in them), drawn thin in every print
+    // ---- mirrors, crosscap cores, orthogeodesic arcs, and elementary waist rungs
     if (o.kind === 'H' && !over) {
-      const mirrorPath = new Path2D();
+      const mirrorPath = new Path2D(), crossPath = new Path2D(), arcPath = new Path2D();
       const selMirrors = [];
-      let hasMirrors = false;
+      let hasMirrors = false, hasCross = false, hasArcs = false;
       const mSegs = fastLod ? 6 : 40;
-      for (const l of sc.lines) {
-        if (!l.mirror) continue;
-        const n = l.n;
-        const target = selK.has(l.c) ? new Path2D() : mirrorPath;
+      const traceHypLine = (target, n) => {
         if (isUhp) {
           traceUhpGeodesic(target, n, true);
         } else if (isKlein) {
@@ -943,14 +1341,89 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             if (i) target.lineTo(sx, sy); else target.moveTo(sx, sy);
           }
         }
-        if (target === mirrorPath) hasMirrors = true; else selMirrors.push(target);
+      };
+      for (const l of sc.lines || []) {
+        if (l.mirror) {
+          const target = selK.has(l.c) ? new Path2D() : mirrorPath;
+          traceHypLine(target, l.n);
+          if (target === mirrorPath) hasMirrors = true; else selMirrors.push(target);
+        } else if (l.cross) {
+          const target = selK.has(l.c) ? new Path2D() : crossPath;
+          traceHypLine(target, l.n);
+          if (target === crossPath) hasCross = true; else selMirrors.push(target);
+        } else if (l.arc) {
+          traceHypLine(arcPath, l.n);
+          hasArcs = true;
+        }
       }
       const mInk = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)'));
       const mW = isFluid ? 1.1 : 1.3;
       if (hasMirrors) { ctx.lineWidth = mW; ctx.strokeStyle = mInk; ctx.stroke(mirrorPath); }
+      if (hasCross) {
+        ctx.save(); ctx.setLineDash([7, 5]); ctx.lineWidth = mW;
+        ctx.strokeStyle = dark ? 'rgba(235,196,136,0.78)' : 'rgba(130,78,38,0.70)';
+        ctx.stroke(crossPath); ctx.restore();
+      }
+      if (hasArcs) {
+        ctx.save(); ctx.setLineDash([3, 5]); ctx.lineWidth = 1.05;
+        ctx.strokeStyle = dark ? 'rgba(190,206,214,0.48)' : 'rgba(60,76,92,0.42)';
+        ctx.stroke(arcPath); ctx.restore();
+      }
       for (const p of selMirrors) {
         ctx.lineWidth = 6; ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.stroke(p);
         ctx.lineWidth = mW; ctx.strokeStyle = mInk; ctx.stroke(p);
+      }
+      // Periodic waist rungs on elementary hyperbolic tubes (ff / f* / f×)
+      if (sc.rungs && sc.rungs.length) {
+        const rp = new Path2D();
+        for (const rg of sc.rungs) {
+          rp.moveTo(X(rg.a), Y(rg.a));
+          rp.lineTo(X(rg.b), Y(rg.b));
+        }
+        ctx.lineWidth = 1.1; ctx.strokeStyle = dark ? 'rgba(210,222,232,0.52)' : 'rgba(60,74,90,0.48)';
+        ctx.stroke(rp);
+      }
+    }
+    // ---- Euclidean mirror lines, vertical frieze mirror segments, and dashed glide axes
+    if (o.kind === 'E' && !over) {
+      const mInkE = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)');
+      const big = Math.hypot(W, H) / D.scaleE + 2;
+      const mirP = new Path2D(), crossP = new Path2D(), openP = new Path2D();
+      let hasMir = false, hasCr = false, hasOp = false;
+      for (const l of sc.lines || []) {
+        if (!l.p || !l.t) continue;
+        const ax = cx + D.scaleE * (l.p[0] - l.t[0] * big), ay = cy - D.scaleE * (l.p[1] - l.t[1] * big);
+        const bx = cx + D.scaleE * (l.p[0] + l.t[0] * big), by = cy - D.scaleE * (l.p[1] + l.t[1] * big);
+        if (l.mirror) { mirP.moveTo(ax, ay); mirP.lineTo(bx, by); hasMir = true; }
+        else if (l.cross) { crossP.moveTo(ax, ay); crossP.lineTo(bx, by); hasCr = true; }
+        else if (l.open) { openP.moveTo(ax, ay); openP.lineTo(bx, by); hasOp = true; }
+      }
+      for (const seg of sc.segs || []) {
+        if (Array.isArray(seg) && seg.length >= 2) {
+          mirP.moveTo(cx + D.scaleE * seg[0][0], cy - D.scaleE * seg[0][1]);
+          mirP.lineTo(cx + D.scaleE * seg[1][0], cy - D.scaleE * seg[1][1]);
+          hasMir = true;
+        }
+      }
+      if (hasMir) { ctx.lineWidth = 1.3; ctx.strokeStyle = mInkE; ctx.stroke(mirP); }
+      if (hasOp) {
+        ctx.save(); ctx.setLineDash([4, 5]); ctx.lineWidth = 1.05;
+        ctx.strokeStyle = dark ? 'rgba(130,190,210,0.48)' : 'rgba(0,114,178,0.38)';
+        ctx.stroke(openP); ctx.restore();
+      }
+      if (hasCr || (sc.glides && sc.glides.length)) {
+        const gp = crossP;
+        for (const g of sc.glides || []) {
+          if (!g.p || !g.t) continue;
+          gp.moveTo(cx + D.scaleE * (g.p[0] - g.t[0] * big), cy - D.scaleE * (g.p[1] - g.t[1] * big));
+          gp.lineTo(cx + D.scaleE * (g.p[0] + g.t[0] * big), cy - D.scaleE * (g.p[1] + g.t[1] * big));
+          hasCr = true;
+        }
+        if (hasCr) {
+          ctx.save(); ctx.setLineDash([7, 5]); ctx.lineWidth = 1.25;
+          ctx.strokeStyle = dark ? 'rgba(235,196,136,0.72)' : 'rgba(130,78,38,0.62)';
+          ctx.stroke(gp); ctx.restore();
+        }
       }
     }
     // (the mirror of a crown: stretches of line from corner to corner)
@@ -1353,6 +1826,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     return at.z;
   };
   const down = (ev) => {
+    if (D.kind === 'B') return;
     if (isPainting() && !(ev.pointerType === 'mouse' && ev.button !== 0)) {
       const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen';
       try { (ev.target && ev.target.setPointerCapture ? ev.target : canvas).setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the paint works without */ }
@@ -1364,7 +1838,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       return;
     }
     const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
-    const originScale = D.kind === 'H' ? geom().originScale : D.scaleE;
+    const originScale = D.kind === 'H' ? geom().originScale : D.kind === 'S' ? Rpx : D.scaleE;
     const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.hypot(rem[0], rem[1]) + Math.hypot(lead[0], lead[1])) * originScale > CATCH_LEFT;
     const endDirect = !!(run && run.direct) && !wheeling;
     if (busy) { run = null; rem = [0, 0]; lead = [0, 0]; if (endDirect) onPanEnd(); } // (it stops where it is; a wheel swipe ends at the next frame)
@@ -1494,6 +1968,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   const fingerAt = (v) => { const d = Math.hypot(v[0], v[1]); if (d < 1e-12) return [0, 0]; const r = Math.tanh(d / 2) / d; return [v[0] * r, v[1] * r]; };
   /** A swipe goes on by (dx, dy), as a wheel tells of it (css pixels; the picture goes the other way), at the time `when`. */
   const swipe = (dx, dy, when) => {
+    if (D.kind === 'B') return;
     if (wheelKind !== D.kind || wheelChart !== D.chart) { rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wheelKind = D.kind; wheelChart = D.chart; }
     if (!wheeling && when - lastWheel > 250) acc = [0, 0];
     lastWheel = when;
@@ -1510,6 +1985,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
       const vd = Math.hypot(vx, vy);
       if (vd > 12) { vx *= 12 / vd; vy *= 12 / vd; }
+    } else if (D.kind === 'S') {
+      vx = -dx / Rpx; vy = dy / Rpx;
+      const vd = Math.hypot(vx, vy);
+      if (vd > 6) { vx *= 6 / vd; vy *= 6 / vd; }
     } else {
       vx = -dx / D.scaleE; vy = dy / D.scaleE;
     }
@@ -1552,7 +2031,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             }
           }
         }
-      } else {
+      } else if (D.kind === 'S') {
+        const sx = (run.vx * far) / Rpx, sy = (-run.vy * far) / Rpx;
+        const d = Math.hypot(sx, sy);
+        if (d > 1e-6) {
+          const parts = Math.max(1, Math.ceil(d / 0.45));
+          for (let i = 0; i < parts; i++) onPan([0, 0], [sx / parts, sy / parts], i + 1 < parts);
+        }
+      } else if (D.kind !== 'B') {
         const sx = (run.vx * far) / D.scaleE, sy = (-run.vy * far) / D.scaleE;
         if (sx || sy) onPan([0, 0], [sx, sy], false);
       }
@@ -1619,7 +2105,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           }
         }
       }
-    } else if (sx || sy) {
+    } else if (wheelKind === 'S') {
+      const d = Math.hypot(sx, sy);
+      if (d > 1e-6) {
+        const parts = Math.max(1, Math.ceil(d / 0.45));
+        for (let i = 0; i < parts; i++) onPan([0, 0], [sx / parts, sy / parts], i + 1 < parts);
+      }
+    } else if (wheelKind !== 'B' && (sx || sy)) {
       onPan([0, 0], [sx, sy], false);
     }
     if (!more) { wheeling = false; wPrev = 0; onPanEnd(); }

@@ -42,23 +42,26 @@ test('an ∞ after a ∗ is a corner at infinity: read as ∞ or i, written with
     assert.ok(r.orders, text + ': ' + r.error);
     assert.equal(sigText(makeModel(r)), want);
   }
-  // 2*∞ is flat, a frieze group; the message names the nearest surface this page does draw
-  assert.match(parseSignature('2*∞').error, /flat/);
-  assert.match(parseSignature('2*∞').error, /22\*∞/);
-  assert.match(parseSignature('*∞∞').error, /flat/);
-  // hyperbolic, but with two features there is no neck and nothing to cut: they are polygons, or rigid
-  for (const text of ['3*∞', '*23∞', '2*∞∞', '∞*∞', '*∞∞∞']) assert.match(parseSignature(text).error, /less than three features/, text);
-  // the seven friezes are named as friezes, each with the key Two features, two handles opens it with
+  // Extended support: 2*∞ and *∞∞ are flat friezes; 3*∞, *23∞, 2*∞∞, ∞*∞, *∞∞∞ are hyperbolic mirror doubles!
+  assert.equal(makeModel(parseSignature('2*∞')).kind, 'E');
+  assert.equal(makeModel(parseSignature('*∞∞')).kind, 'E');
+  for (const text of ['3*∞', '*23∞', '2*∞∞', '∞*∞', '*∞∞∞']) {
+    const mH = makeModel(parseSignature(text));
+    assert.equal(mH.kind, 'H', text);
+    assert.ok(mH.st.mirrorDouble, text + ' uses mirrorDouble');
+  }
+  // All seven friezes parse cleanly, build Euclidean models, and match friezeOf / FRIEZES
   for (const [text, key] of [['∞∞', 'ii'], ['ii', 'ii'], ['∞×', 'ix'], ['ix', 'ix'], ['∞*', 'i*'], ['i∗', 'i*'], ['*∞∞', '*ii'], ['∗ii', '*ii'], ['22∞', '22i'], ['2i2', '22i'], ['i22', '22i'], ['2*∞', '2*i'], ['2∗i', '2*i'], ['*22∞', '*22i'], ['∗2i2', '*22i'], ['*i22', '*22i']]) {
     const r = parseSignature(text);
-    assert.ok(!r.orders && r.frieze === key && /flat/.test(r.error) && /frieze/.test(r.error), `${text}: ${r.frieze}, ${r.error}`);
+    assert.ok(r.orders && r.frieze === key && r.kind === 'E', `${text}: ${JSON.stringify(r)}`);
+    assert.equal(makeModel(r).kind, 'E');
     assert.equal(friezeOf(text), key);
     assert.ok(FRIEZES[key]);
   }
   assert.equal(Object.keys(FRIEZES).length, 7);
   // and nothing else is: what is hyperbolic, what has no ∞, what is flat with no end at infinity
   for (const text of ['22*∞', '23∞', '2∞∞', '∞∞∞', '2222', '22*', '*2222', '**', 'o', '3*∞', '*23∞', '∞*∞', '2*∞∞', '22∞∞', '*222∞', 'x', '2x', '', '∞']) assert.equal(friezeOf(text), null, text);
-  assert.match(parseSignature('22*').error, /not hyperbolic/, 'without the corner 22* is flat still');
+  assert.equal(makeModel(parseSignature('22*')).kind, 'E', 'without the corner 22* is flat still');
   // names, and the address
   const m = makeModel(parseSignature('33*2∞'));
   assert.deepEqual(featuresOf(m).map((x) => x.name + ':' + x.kind), ['P3:cone', 'Q3:cone', '∗2∞:crown']);

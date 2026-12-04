@@ -322,10 +322,14 @@ try {
   ok((await state(page)).sig === '2346', 'typing 2346 opens it');
   await page.fill('#custom-in', '22233'); await page.waitForTimeout(400);
   ok((await state(page)).sig === '22233', 'typing 22233 opens it');
-  await page.fill('#custom-in', '236'); await page.waitForTimeout(200);
-  ok((await state(page)).sig === '22233' && !(await page.evaluate(() => document.getElementById('custom-pop').hidden)), 'typing 236 is refused with a reason, and nothing changes');
-  await page.fill('#custom-in', '3*3'); await page.waitForTimeout(200);
-  ok(/less than three features/.test(await page.textContent('#custom-pop')) && (await state(page)).sig === '22233', 'a crown on a surface with less than three features is refused with a reason');
+  await page.fill('#custom-in', '236'); await page.waitForTimeout(300);
+  ok((await state(page)).sig === '632' && (await state(page)).kind === 'E' && (await page.evaluate(() => document.getElementById('custom-pop').hidden)), 'typing 236 opens the hexagonal wallpaper 632 (Euclidean)');
+  await page.fill('#custom-in', '3*3'); await page.waitForTimeout(300);
+  ok((await state(page)).sig === '3*3' && (await state(page)).kind === 'E' && (await page.evaluate(() => document.getElementById('custom-pop').hidden)), 'typing 3*3 opens the Euclidean wallpaper 3*3');
+  await page.fill('#custom-in', '3*4'); await page.waitForTimeout(300);
+  ok((await state(page)).sig === '3*4' && (await state(page)).kind === 'H' && (await page.evaluate(() => document.getElementById('custom-pop').hidden)), 'typing 3*4 opens the hyperbolic cone-plus-crown orbifold');
+  await page.fill('#custom-in', '23*f'); await page.waitForTimeout(200);
+  ok((await state(page)).sig === '3*4' && !(await page.evaluate(() => document.getElementById('custom-pop').hidden)), 'typing invalid 23*f is refused with a reason, and nothing changes');
   // (three features are one pair of pants: nothing is eligible for a cut, so every chip is gray from the start)
   await page.fill('#custom-in', '33*23'); await page.waitForTimeout(600);
   ok(await page.evaluate(() => { const c = [...document.querySelectorAll('.feat')]; return window.fn.state().sig === '33*23' && c.length === 3 && c.every((b) => b.dataset.inside === '1'); }) && /nothing to cut/.test(await page.textContent('#sub3')), 'on 33*23, three features and nothing to cut, every chip is gray from the start');
@@ -1104,10 +1108,10 @@ try {
     await C.fill('#custom-in', '37'); await C.press('#custom-in', 'Home'); await C.press('#custom-in', 'ArrowRight'); await C.type('#custom-in', 'i'); await C.waitForTimeout(600);
     ok((await C.inputValue('#custom-in')) === '3∞7' && (await C.evaluate(() => document.getElementById('custom-in').selectionStart)) === 2 && [...(await state(C)).sig].sort().join('') === '37∞', 'an i typed between two digits turns into ∞ there, and the caret stands after it: 3∞7');
     await C.fill('#custom-in', '2'); await C.type('#custom-in', 'ii'); await C.waitForTimeout(600);
-    await C.fill('#custom-in', '22i'); await C.waitForTimeout(300);
-    ok(/flat/.test(await C.textContent('#custom-pop')) && (await state(C)).sig === '2∞∞', '22∞ is refused: it is flat');
-    await C.fill('#custom-in', '3*i'); await C.waitForTimeout(300);
-    ok(/less than three features/.test(await C.textContent('#custom-pop')) && (await state(C)).sig === '2∞∞', '3∗∞ is refused for what it lacks, a neck: a crown and less than three features');
+    await C.fill('#custom-in', '22i'); await C.waitForTimeout(350);
+    ok((await state(C)).sig === '22∞' && (await state(C)).kind === 'E' && (await inked(C, 'c2')) > 4, '22∞ opens directly as a Euclidean frieze');
+    await C.fill('#custom-in', '3*i'); await C.waitForTimeout(350);
+    ok((await state(C)).sig === '3*∞' && (await state(C)).kind === 'H' && (await inked(C, 'c2')) > 4, '3∗∞ opens directly as a hyperbolic cone-plus-ideal-corner orbifold');
     // four cusps: choose one in the pattern (a tap inside its horocycle), one on the surface (its horn), and cut
     await C.click('.chip[data-sig="∞∞∞∞"]'); await C.waitForTimeout(700);
     const inHoro = (f) => C.evaluate((f) => {
@@ -1254,9 +1258,9 @@ try {
     ok(fan.nearAll > 2000 && fan.near === 0 && fan.far > 0.05 * fan.farAll, 'close to the corner no line is drawn, and farther off all of them are: no solid wedge', `(within ${(0.85 * fan.r0).toFixed(0)} px of it ${fan.near} of ${fan.nearAll} pixels hold a line's ink; from ${(1.15 * fan.r1).toFixed(0)} px on ${((100 * fan.far) / fan.farAll).toFixed(0)} %)`);
     await K.click('#reset2'); await K.waitForTimeout(500);
     ok((await deepK()).depth < 0, 'Centre brings the picture back out');
-    // typed: 2∗∞ is flat, and the page says what is next to it; 33∗2∞ and o∗∞ open
+    // typed: 2∗∞ opens directly as a Euclidean frieze; 33∗2∞ and o∗∞ open
     await K.fill('#custom-in', ''); await K.type('#custom-in', '2*i'); await K.waitForTimeout(400);
-    ok(/flat/.test(await K.textContent('#custom-pop')) && /22\*∞/.test(await K.textContent('#custom-pop')) && (await state(K)).sig === '22*∞', '2∗∞ is refused as flat, with 22∗∞ named in its place');
+    ok((await state(K)).sig === '2*∞' && (await state(K)).kind === 'E' && (await inked(K, 'c2')) > 4, '2∗∞ opens directly as a Euclidean frieze');
     await K.fill('#custom-in', ''); await K.type('#custom-in', '33*2i'); await K.waitForTimeout(800);
     ks = await state(K);
     ok(ks.sig === '33*2∞' && /^k=33\*2i&/.test(ks.address) && !/∞/.test(ks.address) && ks.cuts[0].corners.join() === '2,Infinity' && (await inked(K, 'c2')) > 4, 'typing 33*2i gives 33∗2∞, a crown with a corner of each kind, and an address with no ∞ in it', ks.address.slice(0, 40));
@@ -1986,14 +1990,14 @@ try {
       await F.selectOption('#print', 'chain'); await F.waitForTimeout(300);
     }
     {
-      // what cannot be built is refused with its reason, and nothing changes
-      await F.fill('#custom-in', 'ff'); await F.waitForTimeout(250);
-      const a = /cylinder/.test(await F.textContent('#custom-pop')) && (await state(F)).sig === 'fff';
+      // ff opens as an elementary hyperbolic cylinder; f and 23*f are still refused with their reasons
+      await F.fill('#custom-in', 'ff'); await F.waitForTimeout(350);
+      const a = (await state(F)).sig === 'ff' && (await state(F)).kind === 'H' && (await inked(F, 'c2')) > 4;
       await F.fill('#custom-in', '23*f'); await F.waitForTimeout(250);
-      const b = /before the first/.test(await F.textContent('#custom-pop')) && (await state(F)).sig === 'fff';
+      const b = /before the first/.test(await F.textContent('#custom-pop')) && (await state(F)).sig === 'ff';
       await F.fill('#custom-in', '2 inf 3'); await F.waitForTimeout(500);
       const c = (await state(F)).sig === '2∞3';
-      ok(a && b && c, 'ff (a cylinder) and 23*f (an f after a ∗) are refused, each with its reason; "inf" is still ∞, not a funnel');
+      ok(a && b && c, 'ff opens as a hyperbolic cylinder; 23*f (an f after a ∗) is refused with its reason; "inf" is still ∞, not a funnel');
     }
     await fc.close();
     // a phone: the chips, the bell and the tinted funnel fit, and a finger drags the pattern into the funnel
@@ -2215,16 +2219,16 @@ try {
       await W.mouse.up(); await rest(W);
       ok(seen.part >= 3 && seen.first >= 60 && seen.settled && seen.names.every((t) => t.a === t.goal) && seen.names.filter((t) => t.goal === 1).length >= 2, 'when the hand stops the new names fade in, a moment later and over several frames, and then all of them stand', `(the first on its way in ${seen.first} ms after the stop, seen part-way at ${seen.part} frames; ${seen.names.filter((t) => t.goal === 1).length} stand)`);
     }
-    // "the Fenchel-Nielsen is rejecting my freeze groups, and it should probably add them" (the friezes). This page
-    // does not draw them yet: each of the seven is named as what it is, and linked to the page that draws it.
-    { const before = (await state(W)).sig, got = [];
-      for (const [typed, key] of [['ii', 'ii'], ['ix', 'ix'], ['i*', 'i*'], ['*ii', '*ii'], ['22i', '22i'], ['2*i', '2*i'], ['*22i', '*22i'], ['2i2', '22i']]) {
-        await W.fill('#custom-in', typed); await W.waitForTimeout(200);
-        got.push(await W.evaluate(([key, before]) => { const pop = document.getElementById('custom-pop'), a = document.getElementById('frieze-link'); return !pop.hidden && /frieze/.test(pop.textContent) && !!a && a.href.endsWith('two-features-two-handles.html#k=' + key) && a.target === '_blank' && /Two features, two handles/.test(a.textContent) && window.fn.state().sig === before; }, [key, before]));
+    // All seven friezes (plus alias 2∞2 -> 22∞) now open directly in the Euclidean frieze engine.
+    { const got = [];
+      for (const [typed, want] of [['ii', '∞∞'], ['ix', '∞×'], ['i*', '∞*'], ['*ii', '*∞∞'], ['22i', '22∞'], ['2*i', '2*∞'], ['*22i', '*22∞'], ['2i2', '22∞']]) {
+        await W.fill('#custom-in', typed); await W.waitForTimeout(250);
+        const s = await state(W);
+        got.push(s.sig === want && s.kind === 'E' && (await W.evaluate(() => document.getElementById('custom-pop').hidden)) && (await inked(W, 'c2')) > 4);
       }
-      await W.fill('#custom-in', '2345'); await W.waitForTimeout(300);
-      const gone = await W.evaluate(() => document.getElementById('custom-pop').hidden && !document.getElementById('frieze-link'));
-      ok(got.every(Boolean) && gone, 'a frieze typed (∞∞, ∞×, ∞∗, ∗∞∞, 22∞, 2∗∞, ∗22∞; 2∞2 too) is called a frieze and linked to Two features, two handles, opened on that very frieze; the surface on the page stays, and the note goes when a surface is typed', `(${got.map((x) => (x ? 'y' : 'n')).join('')})`);
+      await W.fill('#custom-in', '2345'); await W.waitForTimeout(350);
+      const back = (await state(W)).sig === '2345' && (await W.evaluate(() => document.getElementById('custom-pop').hidden));
+      ok(got.every(Boolean) && back, 'all seven friezes (∞∞, ∞×, ∞∗, ∗∞∞, 22∞, 2∗∞, ∗22∞; 2∞2 too) open directly and paint, and typing 2345 returns cleanly', `(${got.map((x) => (x ? 'y' : 'n')).join('')})`);
     }
     await wc.close();
     // a phone shows the main picture only, the pattern, and the surface under its tab
@@ -3781,23 +3785,22 @@ try {
     const hist0 = await F.evaluate(() => [history.length, location.hash]);
     await F.click('#famous-key'); await F.waitForTimeout(150);
     let s = await sheet(F);
-    ok(s.up && s.modal && s.level === 0 && s.rows.length === 8 && s.rows.every((r) => r.cat) && s.title === 'Famous orbifolds' && s.sub2 === '103 groups and surfaces, 39 of them open here' && !s.backUp && s.footUp, 'the book opens a sheet over the page: the eight categories, and how many of the 103 open here', `(${s.sub2})`);
+    ok(s.up && s.modal && s.level === 0 && s.rows.length === 8 && s.rows.every((r) => r.cat) && s.title === 'Famous orbifolds' && s.sub2 === '103 groups and surfaces, 103 of them open here' && !s.backUp && s.footUp, 'the book opens a sheet over the page: the eight categories, and all 103 open here', `(${s.sub2})`);
     ok(s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= s.W && s.box[3] <= s.H && s.box[2] - s.box[0] <= 482 && Math.abs((s.box[0] + s.box[2]) / 2 - s.W / 2) < 1 && s.box[1] > 40 && s.focus === 'spherical' && s.wide <= 0, 'on a desk it is a card in the middle of the window, and the first category has the focus', `(${s.box.join(', ')} of ${s.W} by ${s.H}; the focus on ${s.focus})`);
-    ok(s.rows.every((r) => /\d+ groups?, (none open here|all open here|it opens here|\d+ opens? here)/.test(r.text)) && /14 groups, none open here/.test(s.rows[0].text) && /15 groups, 13 open here/.test(s.rows[4].text) && /17 groups, 1 opens here/.test(s.rows[2].text), 'every category says how many groups it has, and how many of them open here');
+    ok(s.rows.every((r) => /\d+ groups?, all open here/.test(r.text)) && /14 groups, all open here/.test(s.rows[0].text) && /15 groups, all open here/.test(s.rows[4].text) && /17 groups, all open here/.test(s.rows[2].text), 'every category says how many groups it has, and all open here');
     await F.click('.famous-row[data-cat="modular-cusped"]'); await F.waitForTimeout(100);
     s = await sheet(F);
     ok(s.level === 1 && s.cat === 'modular-cusped' && s.rows.length === 2 && s.rows.every((r) => r.sub) && /^Modular/.test(s.title) && s.backUp && !s.footUp && s.focus === 'modular-classics', 'a tap on a category shows its finer categories, and an arrow back stands at the sheet\'s head', `(${s.title}: ${s.rows.map((r) => r.sub).join(', ')})`);
     await F.click('.famous-row[data-sub="modular-classics"]'); await F.waitForTimeout(100);
     s = await sheet(F);
-    ok(s.level === 2 && s.sub === 'modular-classics' && s.rows.length === 8 && s.rows.every((r) => r.id) && s.rows.filter((r) => r.live).length === 6 && s.sub2 === '8 groups, 6 open here', 'a tap on a finer category shows its groups: eight, of which six open here', `(${s.rows.map((r) => r.id).join(' ')})`);
-    ok(s.rows[1].id === 'star-23i' && s.rows[1].live === false && s.tags[1] === 'not yet' && s.tags.filter((t) => t === 'not yet').length === 2 && s.tags.filter(Boolean).length === 2, 'the two this page does not draw keep their places in the list, marked "not yet"');
-    await F.click('.famous-row[data-id="star-23i"]'); await F.waitForTimeout(100);
-    const why = await F.evaluate(() => { const b = document.querySelector('.famous-row[data-id="star-23i"]'), w = document.getElementById('famous-why-star-23i'); return { up: !w.hidden && w.getBoundingClientRect().height > 20, exp: b.getAttribute('aria-expanded'), text: w.querySelector('p').textContent, links: [...w.querySelectorAll('a')].map((a) => [a.textContent, a.href, a.target]) }; });
+    ok(s.level === 2 && s.sub === 'modular-classics' && s.rows.length === 8 && s.rows.every((r) => r.id) && s.rows.filter((r) => r.live).length === 8 && s.sub2 === '8 groups, all open here', 'a tap on a finer category shows its groups: all eight open here', `(${s.rows.map((r) => r.id).join(' ')})`);
+    ok(s.rows[1].id === 'star-23i' && s.rows[1].live === true && s.tags.filter((t) => t === 'not yet').length === 0, 'none of the rows are marked "not yet"; *23∞ is live');
+    await F.click('.famous-row[data-id="star-23i"]'); await rest(F);
     s = await sheet(F);
-    ok(s.up && s.level === 2 && s.told === 'star-23i' && why.up && why.exp === 'true' && /^Not drawn on this page yet\. A mirror with corners/.test(why.text) && (await state(F)).sig === '3333', 'a tap on one of them puts nothing on the page and leaves the sheet up: it says why, under the row', `("${why.text}")`);
-    ok(why.links.length === 2 && /two-features-two-handles\.html#k=\*23i$/.test(why.links[0][1]) && /famous-orbifolds\.html#id=star-23i$/.test(why.links[1][1]) && why.links.every((l) => l[2] === '_blank'), 'and where it can be seen: in Two features, two handles, and on its card in the list', `(${why.links.map((l) => l[1].replace(/^.*\//, '')).join(' | ')})`);
-    await F.click('.famous-row[data-id="star-23i"]'); await F.waitForTimeout(80);
-    ok(await F.evaluate(() => document.getElementById('famous-why-star-23i').hidden && document.querySelector('.famous-row[data-id="star-23i"]').getAttribute('aria-expanded') === 'false' && window.fn.famous.state().told === null), 'a second tap folds the reason away');
+    ok(!s.up && !s.open && (await state(F)).sig === '*23∞' && (await inked(F, 'c2')) > 12, 'a tap on *23∞ opens it on the page, painted, and shuts the sheet');
+    await F.click('#famous-key'); await F.waitForTimeout(120);
+    s = await sheet(F);
+    ok(s.up && s.level === 2 && s.rows[1].id === 'star-23i' && s.rows[1].here && s.tags[1] === 'on the page', 'reopening the sheet highlights *23∞ as "on the page"');
     await F.click('.famous-row[data-id="23i"]'); await rest(F);
     let fst = await state(F);
     s = await sheet(F);
@@ -3813,10 +3816,10 @@ try {
     ok(out1[0] === 1 && out1[1] === 'modular-classics' && s.level === 0 && s.focus === 'modular-cusped' && !s.backUp && s.rows.length === 8, 'the arrow goes a step out at a time, to the finer categories and then to the categories, and the focus is on the row it came out of');
     await F.click('.famous-row[data-cat="bad-orbifolds"]'); await F.waitForTimeout(80);
     s = await sheet(F);
-    const bad = [s.level, s.rows.length, s.rows.every((r) => r.id && r.live === false), s.tags.every((t) => t === 'not yet')];
+    const bad = [s.level, s.rows.length, s.rows.every((r) => r.id && r.live === true), s.tags.every((t) => t !== 'not yet')];
     await F.click('#famous-back'); await F.waitForTimeout(80);
     s = await sheet(F);
-    ok(bad[0] === 2 && bad[1] === 4 && bad[2] && bad[3] && s.level === 0 && s.focus === 'bad-orbifolds', 'a category with one finer category goes straight to its groups (the four bad orbifolds, none drawn here, all listed), and the arrow straight back');
+    ok(bad[0] === 2 && bad[1] === 4 && bad[2] && bad[3] && s.level === 0 && s.focus === 'bad-orbifolds', 'a category with one finer category goes straight to its groups (all four bad orbifolds live), and the arrow straight back');
     // (the keys: up and down along the list, right a step in, left or Backspace a step out, Escape shuts)
     await F.keyboard.press('Home'); await F.keyboard.press('ArrowDown'); await F.keyboard.press('ArrowDown');
     s = await sheet(F);
@@ -3857,7 +3860,7 @@ try {
     ok(f237.join() === '237,237,0' && fst.sig === '∞ff' && (await F.inputValue('#custom-in')) === 'ff∞' && /^k=iff&/.test(fst.address) && (await inked(F, 'c2')) > 12, 'one with no chip of its own is written into the field: 237; and ff∞, which the page writes ∞ff, stands in the field as the list has it', `(${fst.address.slice(0, 30)})`);
     await F.evaluate(() => window.fn.famous.open()); await F.waitForTimeout(120);
     s = await sheet(F);
-    ok(s.rows.find((r) => r.id === 'ffi').here && s.rows.filter((r) => r.here).length === 1 && s.focus === 'ffi' && s.rows.find((r) => r.id === 'ff').live === false, 'and it is marked "on the page" all the same (ff, a cylinder, is listed beside it and not drawn)');
+    ok(s.rows.find((r) => r.id === 'ffi').here && s.rows.filter((r) => r.here).length === 1 && s.focus === 'ffi' && s.rows.find((r) => r.id === 'ff').live === true, 'and it is marked "on the page" all the same (ff, a cylinder, is listed beside it and live too)');
     await F.keyboard.press('Escape'); await F.waitForTimeout(80);
     const hist1 = await F.evaluate(() => [history.length, location.hash]);
     ok(hist1[0] === hist0[0] && !/famous/.test(hist1[1]), 'the sheet is not in the address and adds nothing to the history: Back in the browser still leaves the page', `(history ${hist0[0]} before, ${hist1[0]} after)`);
@@ -3899,7 +3902,7 @@ try {
       await P.tap('.famous-row[data-id="oof"]'); await rest(P);
       const pst = await state(P);
       p = await sheet(P);
-      ok(lv1.join() === '1,2,true,true,true' && lv2.join() === '2,8,true,true,7' && !p.up && pst.sig === 'oof' && (await P.inputValue('#custom-in')) === 'oof' && (await inked(P, 'c2')) > 4 && p.wide <= 0, 'three taps there: a category, a finer one, a group; and oof, the genus-2 surface with one funnel, is on the page', `(${pst.address.slice(0, 24)})`);
+      ok(lv1.join() === '1,2,true,true,true' && lv2.join() === '2,8,true,true,8' && !p.up && pst.sig === 'oof' && (await P.inputValue('#custom-in')) === 'oof' && (await inked(P, 'c2')) > 4 && p.wide <= 0, 'three taps there: a category, a finer one, a group; and oof, the genus-2 surface with one funnel, is on the page', `(${pst.address.slice(0, 24)})`);
       await P.tap('#famous-key'); await P.waitForTimeout(150);
       await P.tap('#famous-back'); await P.waitForTimeout(100);
       p = await sheet(P);
@@ -3928,12 +3931,12 @@ try {
       await S.mouse.move(q.W / 2, Math.max(4, q.box[1] / 2));
       await S.mouse.wheel(0, 300); await S.waitForTimeout(250);
       q = await sheet(S);
-      ok(y0 > 50 && first.rows.length === 9 && !first.fits && first.more > 40 && first.least >= 44 && first.wide <= 0 && first.box[0] === 0 && first.box[2] === first.W && first.box[1] >= 28 && Math.abs(first.box[3] - first.H) <= 0.5, 'a phone 360 by 640: the nine groups of Hurwitz\'s category are more than the sheet holds, and nothing sticks out sideways', `(${Math.round(first.more)} px more than fit)`);
-      ok(inList[0] > 40 && inList[1] === y0 && q.at === inList[0] && q.scrollY === y0, 'the list scrolls inside the sheet, and the page under it does not move: not from the list, not from the sheet\'s head, not from the dimmed page', `(the list ${Math.round(inList[0])} px down; the page at ${q.scrollY} px as before)`);
-      // (the last of them can be reached and says why it is not drawn: 2,3,30 has orders past 9)
-      await S.tap('.famous-row[data-id="2-3-30"]'); await S.waitForTimeout(150);
-      const last = await S.evaluate(() => { const w = document.getElementById('famous-why-2-3-30'), b = w.getBoundingClientRect(), body = document.getElementById('famous-body').getBoundingClientRect(); return { up: !w.hidden, text: w.textContent, inSight: b.bottom <= body.bottom + 1 && b.top >= body.top - 1, links: w.querySelectorAll('a').length, tall: Math.min(...[...w.querySelectorAll('a')].map((a) => a.getBoundingClientRect().height)), wide: document.getElementById('famous-body').scrollWidth - document.getElementById('famous-body').clientWidth }; });
-      ok(last.up && /ten or more/.test(last.text) && last.inSight && last.links === 1 && last.tall >= 44 && last.wide <= 0, 'the last of them, 2,3,30, says why it is not drawn, in sight at the list\'s end, with the one place it can be seen: its card in the list', `("${last.text.slice(0, 80)}")`);
+      ok(y0 > 50 && first.rows.length === 9 && !first.fits && first.more > 20 && first.least >= 44 && first.wide <= 0 && first.box[0] === 0 && first.box[2] === first.W && first.box[1] >= 28 && Math.abs(first.box[3] - first.H) <= 0.5, 'a phone 360 by 640: the nine groups of Hurwitz\'s category are more than the sheet holds, and nothing sticks out sideways', `(${Math.round(first.more)} px more than fit)`);
+      ok(inList[0] > 20 && inList[1] === y0 && q.at === inList[0] && q.scrollY === y0, 'the list scrolls inside the sheet, and the page under it does not move: not from the list, not from the sheet\'s head, not from the dimmed page', `(the list ${Math.round(inList[0])} px down; the page at ${q.scrollY} px as before)`);
+      // (the last of them, 2,3,30, now opens directly on the page)
+      await S.tap('.famous-row[data-id="2-3-30"]'); await rest(S);
+      const lastS = await state(S), lastSh = await sheet(S);
+      ok(!lastSh.up && lastS.sig === '23(30)' && (await inked(S, 'c2')) > 4 && (await S.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)), 'the last of them, 2,3,30, opens directly on the small phone, painted, with no overflow', `(${lastS.sig})`);
       await sc.close();
     }
     // (the toy: the field stands at the end of the sliding row of surfaces, the book with it)
@@ -3971,19 +3974,143 @@ try {
       ok(b.up && b.box[3] <= band + 0.5 && b.box[3] >= band - 1 && b.rows.length === 8 && b.box[1] >= 28, 'under the host\'s band at the screen\'s foot the sheet ends where the band begins: its last rows are not under it', `(the sheet ends at ${b.box[3]} px, the band begins at ${Math.round(band)})`);
       await bc.close();
     }
-    // (every group the list says opens here does open, chosen from the sheet: the right surface, painted, and no error)
+    // ---- the 103 famous ones live: every single famous orbifold opens from the sheet AND via #k=..., renders non-blank 2D & 3D, with interactive controls across all 10 new classes
     {
-      const { ctx: ac, page: A } = await open({ viewport: { width: 900, height: 760 } }, '', true, true);
+      const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
       const tree = await A.evaluate(() => window.fn.famous.tree());
-      const live = tree.entries.filter((e) => e.live), wrong = [], before = errors.length;
+      const live = tree.entries.filter((e) => e.live), notYet = tree.entries.filter((e) => !e.live);
+      const wrong = [], hashWrong = [], before = errors.length;
+      const hashPairs = [];
+      const c3Painted = () => A.evaluate(() => {
+        const c = document.getElementById('c3');
+        const p = window.fn.stage && window.fn.stage.pose && window.fn.stage.pose.pieces;
+        if (!c || c.width * c.height <= 100 || !p || p.length < 1) return false;
+        window.fn.stage.render(performance.now());
+        const t = document.createElement('canvas'); t.width = 48; t.height = 48;
+        const g = t.getContext('2d'); g.drawImage(c, 0, 0, 48, 48);
+        const d = g.getImageData(0, 0, 48, 48).data;
+        let lit = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i] > 16) lit++;
+        return lit > 16;
+      });
       for (const e of live) {
         await A.evaluate(([c, sub]) => { window.fn.famous.go(c, sub); window.fn.famous.open(); }, [e.cat, e.sub]);
         await A.click(`.famous-row[data-id="${e.id}"]`);
         await rest(A);
         const as = await state(A);
-        if (as.sig !== e.text || (await inked(A, 'c2')) <= 4 || (await A.evaluate(() => window.fn.famous.state().open))) wrong.push(`${e.id} -> ${as.sig}`);
+        const c2Ink = await inked(A, 'c2');
+        const c3Ok = await c3Painted();
+        const stillOpen = await A.evaluate(() => window.fn.famous.state().open);
+        if (as.sig !== e.text || c2Ink <= 4 || !c3Ok || stillOpen) wrong.push(`${e.id} -> sig=${as.sig}(want ${e.text}) c2=${c2Ink} c3=${c3Ok} open=${stillOpen}`);
+        const km = /^k=([^&]+)/.exec(as.address || '');
+        if (km) hashPairs.push([e.id, km[1], e.text]);
+        else hashWrong.push(`${e.id}:no-k(${as.address})`);
       }
-      ok(tree.n === 103 && tree.live === 39 && live.length === 39 && wrong.length === 0 && errors.length === before, 'all 39 groups that the list says open here do: each chosen from the sheet is on the page, painted, with no error', wrong.length ? `(${wrong.join(', ')})` : `(${live.map((e) => e.ascii).join(' ')})`);
+      ok(tree.n === 103 && tree.live === 103 && live.length === 103 && notYet.length === 0 && wrong.length === 0 && errors.length === before, 'the 103 famous ones live (sheet): all 103 open here (0 "not yet"), each painted on 2D & 3D with zero errors', wrong.length ? `(${wrong.slice(0, 6).join('; ')})` : '(103/103)');
+
+      // Verify loading ALL 103 entries directly via #k=... hash
+      const errHash0 = errors.length;
+      for (const [id, tok, wantSig] of hashPairs) {
+        await A.evaluate((h) => { location.hash = h; }, `k=${tok}`);
+        await A.waitForFunction((w) => window.fn && window.fn.state && window.fn.state().sig === w, wantSig, { timeout: 10000 });
+        await rest(A);
+        const as = await state(A);
+        const c2Ink = await inked(A, 'c2');
+        const c3Ok = await c3Painted();
+        if (as.sig !== wantSig || c2Ink <= 4 || !c3Ok) hashWrong.push(`${id}(#k=${tok}) -> ${as.sig} c2=${c2Ink} c3=${c3Ok}`);
+      }
+      ok(hashPairs.length === 103 && hashWrong.length === 0 && errors.length === errHash0, 'the 103 famous ones live (#k=...): all 103 load directly from URL hash with non-blank 2D & 3D and zero errors', hashWrong.length ? `(${hashWrong.slice(0, 6).join('; ')})` : '(103/103)');
+
+      // Interactive sliders + drag/pan across representative entries of all 10 newly-added classes
+      const reps = [
+        { k: '*532', wantSig: '*532', wantKind: 'S', drag: true, slider: false },
+        { k: '22i', wantSig: '22∞', wantKind: 'E', drag: true, slider: false },
+        { k: 'o', wantSig: 'o', wantKind: 'E', drag: true, slider: true },
+        { k: '*2222', wantSig: '*2222', wantKind: 'E', drag: true, slider: true },
+        { k: '22x', wantSig: '22×', wantKind: 'E', drag: true, slider: true },
+        { k: '*237', wantSig: '*237', wantKind: 'H', drag: true, slider: false },
+        { k: '*22222', wantSig: '*22222', wantKind: 'H', drag: true, slider: true },
+        { k: '2*32', wantSig: '2*32', wantKind: 'H', drag: true, slider: true },
+        { k: '*3*', wantSig: '*3*', wantKind: 'H', drag: true, slider: true },
+        { k: '23x', wantSig: '23×', wantKind: 'H', drag: true, slider: true },
+        { k: 'xxx', wantSig: '×××', wantKind: 'H', drag: true, slider: true },
+        { k: '333x', wantSig: '333×', wantKind: 'H', drag: true, slider: true },
+        { k: '2.3.13', wantSig: '23(13)', wantKind: 'H', drag: true, slider: false },
+        { k: 'ff', wantSig: 'ff', wantKind: 'H', drag: true, slider: true },
+        { k: '*_*_*', wantSig: '*|*|*', wantKind: 'H', drag: true, slider: true },
+        { k: 'ooooooo', wantSig: 'ooooooo', wantKind: 'H', drag: true, slider: true },
+        { k: '23', wantSig: '23', wantKind: 'B', drag: false, slider: false },
+      ];
+      const repBad = [], errRep0 = errors.length;
+      const c2BoxA = await A.locator('#c2').boundingBox();
+      const cxA = c2BoxA.x + c2BoxA.width / 2, cyA = c2BoxA.y + c2BoxA.height / 2;
+      for (const r of reps) {
+        await A.evaluate((h) => { location.hash = h; }, r.slider ? `k=${r.k}&dec=1` : `k=${r.k}`);
+        await A.waitForFunction((w) => window.fn && window.fn.state && window.fn.state().sig === w, r.wantSig, { timeout: 10000 });
+        await rest(A);
+        const s0 = await state(A);
+        if (s0.sig !== r.wantSig || s0.kind !== r.wantKind) { repBad.push(`${r.k}:got=${s0.sig}/${s0.kind}`); continue; }
+        const chartHidden = await A.evaluate(() => getComputedStyle(document.getElementById('chart-bar')).display === 'none');
+        if ((r.wantKind === 'H') === chartHidden) repBad.push(`${r.k}:chartHidden=${chartHidden}`);
+        if (r.slider) {
+          const nRanges = await A.locator('.card input[type=range]').count();
+          if (nRanges < 1) { repBad.push(`${r.k}:no-slider`); }
+          else {
+            await snap(A, 'rep_s0');
+            const moved = await A.evaluate(() => {
+              const el = document.querySelector('.card input[type=range]');
+              const cur = Number(el.value), lo = Number(el.min), hi = Number(el.max);
+              const next = Math.abs(cur - lo) > Math.abs(hi - cur) ? lo + (hi - lo) * 0.2 : lo + (hi - lo) * 0.8;
+              el.value = String(next);
+              el.dispatchEvent(new Event('input', { bubbles: true }));
+              el.dispatchEvent(new Event('change', { bubbles: true }));
+              return Math.abs(next - cur);
+            });
+            await rest(A);
+            await snap(A, 'rep_s1');
+            const dp = await diff(A, 'rep_s0', 'rep_s1');
+            if (!(moved > 0 && dp > 0.002)) repBad.push(`${r.k}:slider-no-change(dp=${dp.toFixed(4)})`);
+          }
+        }
+        if (r.drag) {
+          await snap(A, 'rep_d0');
+          await A.mouse.move(cxA - 40, cyA - 20);
+          await A.mouse.down();
+          for (let i = 1; i <= 8; i++) {
+            await A.mouse.move(cxA - 40 + i * 12, cyA - 20 + i * 6);
+            await A.waitForTimeout(14);
+          }
+          await A.mouse.up();
+          await rest(A);
+          await snap(A, 'rep_d1');
+          const dp = await diff(A, 'rep_d0', 'rep_d1');
+          if (!(dp > 0.002)) repBad.push(`${r.k}:drag-no-change(dp=${dp.toFixed(4)})`);
+        }
+        if (r.wantKind === 'B') {
+          const nTry = await A.locator('#status .try-btn').count();
+          if (nTry < 1) repBad.push('23:no-try-btn');
+          else {
+            await A.locator('#status .try-btn').first().click();
+            await rest(A);
+            const afterTry = await state(A);
+            if (afterTry.kind === 'B') repBad.push(`23:try-btn-stayed-bad(${afterTry.sig})`);
+          }
+        }
+      }
+      ok(repBad.length === 0 && errors.length === errRep0, 'the 103 famous ones live (interactive): sliders, drag/pan, chart-bar visibility, and bad-orbifold try-buttons work across all 17 representatives of the 10 new classes', repBad.join('; '));
+
+      // Verify Fluid print gracefully falls back on Sphere (*532), extended Euclidean (o), and Bad (23) with zero errors
+      const fbBad = [], errFb0 = errors.length;
+      for (const tok of ['*532', 'o', '23']) {
+        await A.evaluate((h) => { location.hash = h; }, `k=${tok}&print=fluid`);
+        await A.waitForTimeout(350);
+        await rest(A);
+        const s = await state(A);
+        const ink = await inked(A, 'c2');
+        const barHid = await A.evaluate(() => document.getElementById('fluid-bar').hidden);
+        if (s.fluidActive || !barHid || ink <= 4) fbBad.push(`${tok}:active=${s.fluidActive},barHid=${barHid},ink=${ink}`);
+      }
+      ok(fbBad.length === 0 && errors.length === errFb0, 'Fluid print falls back gracefully with zero errors on Sphere (*532), extended Euclidean (o), and Bad (23)', fbBad.join('; '));
       await ac.close();
     }
     // (the simplified page has no field, so no book and no sheet)

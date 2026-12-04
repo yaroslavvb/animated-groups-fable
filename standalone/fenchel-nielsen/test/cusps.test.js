@@ -342,11 +342,11 @@ test('signatures with ∞: read as ∞, i or inf; written with ∞, and with i i
     assert.ok(r.orders, text + ': ' + r.error);
     assert.equal(sigText(makeModel(r)), want);
   }
-  assert.match(parseSignature('22∞').error, /flat/);
-  assert.match(parseSignature('∞∞').error, /frieze/);                      // (one of the seven friezes: named as one, test/ideal-corners.test.js)
-  // (an ∞ after a ∗, a corner at infinity, is read since Wed 2 Dec 2026: test/ideal-corners.test.js. This one has two features)
-  assert.match(parseSignature('3*∞').error, /less than three features/);
-  assert.match(parseSignature('2∞').error, /three features/);
+  // Extended support: friezes (22∞, ∞∞), hyperbolic mirror doubles (3*∞), and bad cusped (2∞) all parse & build cleanly
+  assert.equal(makeModel(parseSignature('22∞')).kind, 'E');
+  assert.equal(makeModel(parseSignature('∞∞')).kind, 'E');
+  assert.equal(makeModel(parseSignature('3*∞')).kind, 'H');
+  assert.equal(makeModel(parseSignature('2∞')).kind, 'B');
   const m = makeModel(parseSignature('3∞4∞2'));
   assert.equal(sigToken(m), '3i4i2');
   assert.deepEqual(featuresOf(m).map((x) => x.name + ':' + x.kind), ['P3:cone', 'Q∞:cusp', 'R4:cone', 'S∞:cusp', 'T2:cone']);

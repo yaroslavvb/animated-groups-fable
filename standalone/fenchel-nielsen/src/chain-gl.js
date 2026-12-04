@@ -309,6 +309,11 @@ float outside(vec2 p) {
     float f = h - 0.5 * w * (1.0 - (s * s) / (a1 * a1)), g = w * s / (a1 * a1);
     return f / sqrt(1.0 + g * g);
   }
+  if (n >= 9.5) {
+    float rOut = 1.12 * vRad, rIn = 0.62 * vRad;
+    float r = length(p);
+    return max(r - rOut, rIn - r);
+  }
   float rr = vRad * (n < 3.5 ? 1.25 : 1.08), seg = 6.28318530718 / n;
   float b = mod(atan(p.y, p.x) - vShape.y, seg) - 0.5 * seg;
   return length(p) * cos(b) - rr * cos(3.14159265359 / n);

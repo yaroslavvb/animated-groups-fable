@@ -29,9 +29,10 @@ test('signatures with funnels: an f among the cone points; what cannot be built 
   assert.deepEqual(parseSignature('2 inf 3'), { orders: [2, Infinity, 3], handles: 0, mirrors: [] });
   // (a surface with no funnel is reported as it always was)
   assert.deepEqual(parseSignature('o33'), { orders: [3, 3], handles: 1, mirrors: [] });
-  assert.match(parseSignature('ff').error, /cylinder/);
-  assert.match(parseSignature('2f').error, /Three features at least/);
-  assert.match(parseSignature('f').error, /Three features at least/);
+  // ff is now a supported elementary hyperbolic 2-funnel cylinder; genuine invalid funnels (2f, f, 23*f) stay refused
+  assert.equal(makeModel(parseSignature('ff')).st.elementary, 'ff');
+  assert.ok(parseSignature('2f').error);
+  assert.ok(parseSignature('f').error);
   assert.match(parseSignature('23*f').error, /before the first \*/);
   for (const text of SIGS) {
     const sig = parseSignature(text);

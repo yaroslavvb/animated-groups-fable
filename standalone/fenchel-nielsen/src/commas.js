@@ -19,6 +19,10 @@ import { mul, inv, apply, rot, tx, ty, dist, mdot, horo, horoDist, matDiff } fro
 import { modelOf, move } from './flat.js';
 import { scene, cornerFrame } from './pattern.js';
 import { featuresOf } from './model.js';
+import { commasEuclid } from './euclidean.js';
+import { commasSphere } from './sphere.js';
+
+export { commasEuclid, commasSphere };
 
 /**
  * One end of a handle is printed as a single comma beside its waist, this large and with its middle this far from the
@@ -106,6 +110,9 @@ export function kaleidoPolys(order, size) {
 
 /** The copies of all cone points near the picture's centre, and for each cone point the distance to its nearest neighbour. */
 export function sizesFor(model) {
+  if (model.kind === 'B') return [];
+  if (model.kind === 'S') return [commasSphere(model.st).size];
+  if (model.kind === 'E' && model.euclid) return commasEuclid(model.st).size;
   const n = model.st.orders.length, sc = scene(model, model.kind === 'H' ? 4.6 : 6), d = new Array(n).fill(Infinity);
   const far = (p, q) => (model.kind === 'H' ? dist(p, q) : Math.hypot(p[0] - q[0], p[1] - q[1]));
   for (let f = 0; f < n; f++) {
@@ -119,12 +126,16 @@ export function sizesFor(model) {
     for (const c of sc.ideal || []) { const x = horoDist(base.p, c.X) + 0.05; if (x < d[f]) d[f] = Math.max(0, x); }
   }
   const sizes = d.map((x) => Math.max(0.16, Math.min(0.9, 0.46 * (Number.isFinite(x) ? x : 1.2))));
-  // (then one size for every end of a handle, cusp, crown, crosscap, or elementary waist)
+  // (then one size for every end of a handle, cusp, crown, corner, crosscap, or elementary waist)
   const feats = featuresOf(model);
   if (model.kind === 'H' && model.st.elementary) return feats.length ? feats.map(() => PORT_SIZE) : [PORT_SIZE];
-  for (const x of feats) if (x.kind !== 'cone') sizes[x.i] = x.kind === 'port' ? PORT_SIZE : x.kind === 'cusp' ? CUSP_SIZE : x.kind === 'crown' ? CORNER_SIZE : 0;
+  for (const x of feats) {
+    if (x.kind !== 'cone') {
+      sizes[x.i] = x.kind === 'port' ? PORT_SIZE : x.kind === 'cusp' ? CUSP_SIZE : (x.kind === 'crown' || x.kind === 'corner' || x.kind === 'ideal-corner') ? CORNER_SIZE : 0;
+    }
+  }
   // (a cusp: by its room. Its copy nearest the middle, and the nearest of everything else to that copy's horocycle)
-  for (const x of featuresOf(model)) {
+  for (const x of feats) {
     if (x.kind !== 'cusp') continue;
     let own = null, room = Infinity;
     for (const c of sc.ideal || []) if (c.f === x.end.f && (!own || c.X[2] < own.X[2])) own = c;
@@ -138,9 +149,17 @@ export function sizesFor(model) {
 }
 /** The outlines of every feature's print: a pinwheel for a cone point, one comma for an end of a handle. */
 export const polysFor = (model, sizes) => {
+  if (model.kind === 'B' || model.kind === 'S') return [];
+  if (model.kind === 'E' && model.euclid) return commasEuclid(model.st).polys;
   const feats = featuresOf(model);
   if (model.kind === 'H' && model.st.elementary) return (feats.length ? feats : [{ i: 0 }]).map((_, idx) => commaPolys(1, (sizes && sizes[idx]) || PORT_SIZE, 'H'));
-  return feats.map((x) => (x.kind === 'cone' ? commaPolys(x.order, sizes[x.i], model.kind) : x.kind === 'port' ? commaPolys(1, sizes[x.i], 'H') : x.kind === 'cusp' ? commaPolys(1, sizes[x.i], 'H').map((poly) => poly.map((q) => apply(ty(cuspOff(sizes[x.i])), q))) : null));   // (a mirror has no print of its own: the pattern is reflected in it)
+  return feats.map((x) => (
+    x.kind === 'cone' ? commaPolys(x.order, sizes[x.i], model.kind)
+      : x.kind === 'port' ? commaPolys(1, sizes[x.i], 'H')
+      : x.kind === 'cusp' ? commaPolys(1, sizes[x.i], 'H').map((poly) => poly.map((q) => apply(ty(cuspOff(sizes[x.i])), q)))
+      : (x.kind === 'corner' || x.kind === 'ideal-corner') ? kaleidoPolys(x.order, sizes[x.i] || CORNER_SIZE)
+      : null
+  ));   // (a mirror has no print of its own: the pattern is reflected in it)
 };
 
 /**
@@ -150,7 +169,12 @@ export const polysFor = (model, sizes) => {
  * outline: polysFor).
  */
 export function framesOf(model, theta) {
-  if (model.kind === 'E') { const m = modelOf(model.st); return model.st.orders.map((_, f) => mul(move(m.pts[f][0], m.pts[f][1]), rot(theta[f] || 0))); }
+  if (model.kind === 'B' || model.kind === 'S') return [];
+  if (model.kind === 'E') {
+    if (model.euclid) return commasEuclid(model.st).frames;
+    const m = modelOf(model.st);
+    return model.st.orders.map((_, f) => mul(move(m.pts[f][0], m.pts[f][1]), rot(theta[f] || 0)));
+  }
   const feats = featuresOf(model);
   if (model.st.elementary) return (feats.length ? feats : [{ i: 0 }]).map((_, idx) => mul(tx((theta && theta[idx]) || 0), up(PORT_OFF)));
   return feats.map((x) => (x.kind === 'cone' ? mul(cornerFrame(model.geo, x.end.f), rot(theta[x.i] || 0)) : x.kind === 'port' ? mul(tx(theta[x.i] || 0), up(PORT_OFF)) : x.kind === 'cusp' ? horo(theta[x.i] || 0) : [1, 0, 0, 0, 1, 0, 0, 0, 1]));
@@ -158,16 +182,16 @@ export function framesOf(model, theta) {
 
 /**
  * The angles for the model `after` that leave every comma where it is in the model `before` (same pattern, another
- * way of cutting it, or another view). For each cone point: the copy the new frame stands on is looked up in the old
- * picture, and the new angle is the old comma's heading read in the new frame.
+ * way of cutting it, or another view).
  */
 export function retie(before, after, theta) {
-  const n = after.st.orders.length;
-  // (n cone points; the ends of handles follow them in theta, as in featuresOf)
+  if (after.kind === 'B' || after.kind === 'S') return theta.slice();
   if (after.kind === 'E') {
+    if (after.euclid) return theta.slice();
     const turn = (V) => Math.atan2(V[3], V[0]);
     return theta.map((t) => (t || 0) + turn(before.st.view) - turn(after.st.view));
   }
+  const n = after.st.orders.length;
   const oldC = framesOf(before, theta), newC = framesOf(after, new Array(theta.length).fill(0)), out = new Array(Math.max(n, theta.length)).fill(0);
   for (let f = 0; f < n; f++) {
     if (after.st.orders[f] === Infinity) continue;                        // (a cusp: below, with the lines)

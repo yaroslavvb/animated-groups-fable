@@ -488,20 +488,24 @@ function emitTube(G, p, deco, th, beads) {
       extrudeCurve(G, botRim, true, 0.028, red, 8);
       return;
     }
-    // Open cylinder with two red mirror rims ('**') or toothed upper mirror rim ('*3*')
-    const kc = (tb.corners || []).length, amp = 0.36;
-    const tooth = (ph) => {
-      if (!kc) return 0;
-      const x = ((ph * kc) / (2 * Math.PI)) % 1;
-      const idx = Math.min(kc - 1, Math.floor((ph * kc) / (2 * Math.PI)));
-      if (tb.corners[idx] === Infinity) return 0.12 * Math.pow(1 - 2 * Math.abs(x - 0.5), 2);
+    // Open cylinder with two red mirror rims ('**'), toothed upper rim ('*3*'), or dual toothed rims ('*22*22')
+    const kc = (tb.corners || []).length, kc2 = (tb.corners2 || []).length, amp = 0.36, twOff = 2 * Math.PI * (tb.tw || 0);
+    const toothOf = (ph, list) => {
+      const k = list.length;
+      if (!k) return 0;
+      const w = ((ph % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+      const x = ((w * k) / (2 * Math.PI)) % 1;
+      const idx = Math.min(k - 1, Math.floor((w * k) / (2 * Math.PI)));
+      if (list[idx] === Infinity) return 0.12 * Math.pow(1 - 2 * Math.abs(x - 0.5), 2);
       return amp * (1 - 2 * Math.abs(x - 0.5));
     };
     const pts = Array.from({ length: NU }, (_, i) => {
-      const ph = (2 * Math.PI * i) / NU, cs = Math.cos(ph), sn = Math.sin(ph), zTop = tb.halfH + tooth(ph);
+      const ph = (2 * Math.PI * i) / NU, cs = Math.cos(ph), sn = Math.sin(ph);
+      const zTop = tb.halfH + toothOf(ph, tb.corners || []);
+      const zBot = -tb.halfH - toothOf(ph - twOff, tb.corners2 || []);
       return Array.from({ length: NV }, (_, j) => {
         const s = j / (NV - 1);
-        return off([tb.waistR * cs, tb.waistR * sn, -tb.halfH + (zTop + tb.halfH) * s]);
+        return off([tb.waistR * cs, tb.waistR * sn, zBot + (zTop - zBot) * s]);
       });
     });
     const bodyCol = [th.ink[0], th.ink[1], th.ink[2], 0];
@@ -513,6 +517,15 @@ function emitTube(G, p, deco, th, beads) {
       if (tb.corners[q] === Infinity) continue;
       const ph = ((q + 0.5) * 2 * Math.PI) / kc;
       beads.push({ c: off([tb.waistR * Math.cos(ph), tb.waistR * Math.sin(ph), tb.halfH + amp]), r: 0.048, col: red });
+    }
+    for (let q = 0; q < kc2; q++) {
+      if (tb.corners2[q] === Infinity) continue;
+      const ph = ((q + 0.5) * 2 * Math.PI) / kc2 + twOff;
+      beads.push({ c: off([tb.waistR * Math.cos(ph), tb.waistR * Math.sin(ph), -tb.halfH - amp]), r: 0.048, col: red });
+    }
+    if (kc2 > 0) {
+      const waistPts = Array.from({ length: NU }, (_, i) => { const ph = (2 * Math.PI * i) / NU; return off([tb.waistR * Math.cos(ph), tb.waistR * Math.sin(ph), 0]); });
+      extrudeCurve(G, waistPts, true, 0.020, th.ink, 8);
     }
     return;
   }

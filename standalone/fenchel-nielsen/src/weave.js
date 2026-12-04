@@ -37,6 +37,8 @@
 import { mul, inv, apply, mdot, mcross, det, unitPt, reflect, matDiff } from './hyp.js';
 import { geometry, TileSet, stepOf, locate } from './tree.js';
 import { modelOf } from './flat.js';
+import { weaveEuclid, linesWeaveEuclid } from './euclidean.js';
+import { weaveSphere } from './sphere.js';
 
 /** A class is shown while it is shorter than CUT times the shortest; its band is full up to FADE0 times; classes up to MARGIN more are followed. */
 export const CUT = 1.9, FADE0 = 1.35, MARGIN = 0.2;
@@ -86,7 +88,8 @@ function kitOf(geo) {
   // kind of tile (`both`); the collar's top pants, whose seams are no mirrors, is carried onto itself by the mirror
   // through its middle (`flip`, a motion of the group that no step of a walk is).
   const top = st.pants.map((pp) => !!pp[1].twin);
-  const both = st.pants.map((pp, y) => !top[y] && pp.some((e) => e.k !== undefined));
+  const allMirSeams = st.mirrorDouble === 'poly' || st.mirrorDouble === 'half-funnel';
+  const both = st.pants.map((pp, y) => !top[y] && (allMirSeams || pp.some((e) => e.k !== undefined)));
   const flip = st.pants.map((pp, y) => (top[y] ? reflect(apply(geo.Ci[y], [1, 0, 0])) : null));
   const bases = [];
   for (let y = 0; y < n; y++) { if (poly[y].flat) continue; bases.push({ y, par: 0 }); if (!both[y]) bases.push({ y, par: 1 }); }
@@ -132,14 +135,22 @@ function exactOf(geo, kit) {
   return kit;
 }
 
-/** A step's name as a short text, and back: s2 (a seam), m1 (the mirror at end 1), c0:-1:1 (across the cut at end 0), t0:1 (across a neck's twin), f (a collar's top pants turned over), p (front for back: stepBy). */
-const codeOf = (via) => (via.seam !== undefined ? 's' + via.seam : via.twin ? 't' + via.m + ':' + via.d : via.mirror !== undefined ? 'm' + via.i : 'c' + via.i + ':' + via.m + ':' + via.d);
+/** A step's name as a short text, and back: s2 (a seam), m1 (the mirror at end 1), x1:2 (crosscap cut 1 at end 2), c0:-1:1 (across the cut at end 0), t0:1 (across a neck's twin), f (a collar's top pants turned over), p (front for back: stepBy). */
+const codeOf = (via) => (
+  via.seam !== undefined ? 's' + via.seam
+    : via.cross !== undefined ? 'x' + via.cross + ':' + via.i
+    : via.twin && via.i !== undefined && via.mirror !== undefined ? 'm' + via.i
+    : via.twin ? 't' + via.m + ':' + via.d
+    : via.mirror !== undefined ? 'm' + via.i
+    : 'c' + via.i + ':' + via.m + ':' + via.d
+);
 function viaOf(code) {
   const k = code[0];
   if (k === 's') return { seam: Number(code.slice(1)) };
   if (k === 'f') return { flip: 1 };
   if (k === 'm') return { mirror: 0, i: Number(code.slice(1)) };
   const q = code.slice(1).split(':').map(Number);
+  if (k === 'x') return { cross: q[0], i: q[1] };
   return k === 't' ? { mirror: 0, twin: 1, m: q[0], d: q[1] } : { cut: 0, i: q[0], m: q[1], d: q[2] };
 }
 function stepBy(geo, kit, y, par, code) {
@@ -186,8 +197,9 @@ export function crossingsOf(model, c) {
 export const kindOf = (model, y, par) => kitOf(model.geo || geometry(model.st)).typeOf(y, par);
 
 /** The topology a word belongs to: the pairs of pants and what their ends are. Lengths and twists are not in it. */
-const sigOf = (st) => st.pants.map((pp) => pp.map((e) => (e.f !== undefined ? 'f' + e.f : e.k !== undefined ? 'k' + e.k : 'c' + e.c + (e.twin ? '~' : e.s === undefined ? '' : e.s ? '+' : '-'))).join(',')).join('|')
-  + '#' + st.orders.join(',') + '#' + (st.corners || []).join(',') + '#' + Object.keys(st.cuts).map((c) => c + (st.cuts[c].mir !== undefined ? 'm' : st.cuts[c].crown !== undefined ? 'n' : st.cuts[c].arc !== undefined ? 'a' : st.cuts[c].o !== undefined ? 'o' : '')).join(',');
+const sigOf = (st) => st.pants.map((pp) => pp.map((e) => (e.f !== undefined ? 'f' + e.f + (e.twin ? '~' : '') : e.k !== undefined ? 'k' + e.k : 'c' + e.c + (e.twin ? '~' : e.s === undefined ? '' : e.s ? '+' : '-'))).join(',')).join('|')
+  + '#' + st.orders.join(',') + '#' + (st.corners || []).join(',') + '#' + Object.keys(st.cuts).map((c) => c + (st.cuts[c].halfFunnel !== undefined ? 'h' : st.cuts[c].mir !== undefined ? 'm' : st.cuts[c].cross !== undefined ? 'x' : st.cuts[c].crown !== undefined ? 'n' : st.cuts[c].arc !== undefined ? 'a' : st.cuts[c].o !== undefined ? 'o' : '')).join(',')
+  + '#' + (st.mirrorDouble || '') + '#' + (st.elementary || '');
 
 // ---------------------------------------------------------------------------------------------------------------
 // a motion's axis; a line against a tile; how far two tiles are apart
@@ -422,6 +434,8 @@ function pathTo(nodes, q) {
 function backOf(geo, s) {
   const v = s.via;
   if (v.seam !== undefined) return ['s' + v.seam];
+  if (v.cross !== undefined) return ['x' + v.cross + ':' + v.i];
+  if (v.twin && v.i !== undefined && v.mirror !== undefined) return ['m' + v.i];
   if (v.twin) { const c = geo.st.pants[s.y][0].c, o = geo.sides[c][0].y === s.y && geo.sides[c][0].i === 0 ? geo.sides[c][1] : geo.sides[c][0]; return ['c' + o.i + ':' + v.m + ':' + s.par, 'f']; }
   if (v.mirror !== undefined) return ['m' + v.i];
   const c = geo.st.pants[s.y][v.i].c, o = geo.sides[c][0].y === s.y && geo.sides[c][0].i === v.i ? geo.sides[c][1] : geo.sides[c][0];
@@ -700,8 +714,25 @@ function afresh(geo, kit, sig, o, was) {
  * the rows of cone points instead of through them. A refresh keeps the options of the W it is given.
  */
 export function weave(model, prev = null, opts = {}) {
-  // (the pillow: its list is made anew each time, with the options of the W handed in unless others are given)
-  if (model.kind === 'E') { const old = prev && prev.kind === 'E' ? prev : opts.was && opts.was.kind === 'E' ? opts.was : null; return weaveFlat(model, old ? { ...old.opt, ...opts } : opts); }
+  if (model.kind === 'B') {
+    const o = optsOf(opts);
+    return { kind: 'B', opt: o, CUT: o.CUT, MARGIN: o.MARGIN, W0: o.W0, cut: o.CUT, fade0: o.FADE0, stale: 0, capped: null, fresh: true, lmin: null, classes: [], walk: { L: 0, tiles: 0, round: 0, passes: 0, ms: 0, dropped: 0, rough: 0 } };
+  }
+  if (model.kind === 'S') return weaveSphere(model.st);
+  if (model.kind === 'E') {
+    if (model.euclid) return weaveEuclid(model.st, opts);
+    const old = prev && prev.kind === 'E' ? prev : opts.was && opts.was.kind === 'E' ? opts.was : null;
+    return weaveFlat(model, old ? { ...old.opt, ...opts } : opts);
+  }
+  if (model.st.elementary) {
+    const o = optsOf(opts), len = model.st.cuts[1].len;
+    return {
+      kind: 'H', elementary: model.st.elementary, opt: o, CUT: o.CUT, MARGIN: o.MARGIN, W0: o.W0,
+      cut: o.CUT, fade0: o.FADE0, stale: 0, capped: null, fresh: true, lmin: len,
+      classes: [{ key: 'elem:1', len, len0: len, simple: true, glide: model.st.elementary === 'fx', mirror: model.st.elementary === 'f*', cut: 1, born: false, lost: false }],
+      walk: { L: len, tiles: 0, round: 0, passes: 1, ms: 0, dropped: 0, rough: 0 },
+    };
+  }
   const geo = model.geo || geometry(model.st), kit = kitOf(geo), sig = sigOf(geo.st);
   if (prev && !opts.full && prev.kind === 'H' && prev.sig === sig) return again(geo, kit, prev);
   const old = opts.was || (opts.full ? prev : null), was = old && old.kind === 'H' && old.sig === sig ? again(geo, kit, old, true) : null;
@@ -745,7 +776,13 @@ class Feet {
  * and more, runs to its own limit of 60 000 tiles).
  */
 export function linesOf(model, W, tiles, R) {
-  if (W.kind === 'E') return linesFlat(model, W, R);
+  if (!W || W.kind === 'B') return [];
+  if (W.kind === 'S') return W.bands || [];
+  if (W.kind === 'E') return model.euclid ? linesWeaveEuclid(model.st, W, R) : linesFlat(model, W, R);
+  if (model.st.elementary) {
+    const n = apply(model.st.view, [0, 1, 0]);
+    return Math.abs(Math.asinh(n[2])) <= R + 1 ? [{ n, k: 0 }] : [];
+  }
   const geo = model.geo || geometry(model.st), kit = kitOf(geo), sh = Math.sinh(R), out = [], seen = new Feet();
   if (!W.pack || !W.pack.size) return out;
   let work = 0;

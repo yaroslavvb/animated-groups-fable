@@ -26,6 +26,8 @@
 import { rims, collars, OVERLAP } from './pattern.js';
 import { areaOf } from './tree.js';
 import { AREA } from './flat.js';
+import { rippleStepEuclid } from './euclidean.js';
+import { rippleStepSphere } from './sphere.js';
 
 /** How far a pebble comes towards its cell's walls (1: all the way; the mail goes 1.08 of it). */
 export const PEBBLE = 0.9;
@@ -44,7 +46,9 @@ const SEAM = 0.004;
  * their radii, and only how far each goes round its feature changes.
  */
 export function rippleStep(model) {
-  if (model.kind !== 'H') return Math.sqrt(AREA / 4 / Math.PI) / RIPPLES;
+  if (model.kind === 'B') return 0.25;
+  if (model.kind === 'S') return rippleStepSphere(model.st);
+  if (model.kind === 'E') return model.euclid ? rippleStepEuclid(model.st) : Math.sqrt(AREA / 4 / Math.PI) / RIPPLES;
   const st = model.st;
   if (st.elementary) {
     const share = st.F || 1;
@@ -161,6 +165,7 @@ export const CELL_PRINTS = ['pebbles', 'rings', 'ripples'];
  * { key: entry } (hyperbolic) or [entry, ...] (flat).
  */
 export function printOf(model, starts, kind) {
+  if (model.kind === 'B') return [];
   const run = (overlap, opts) => (model.kind === 'H' ? rims(model, starts, overlap, opts) : collars(model, overlap, starts, opts));
   if (kind === 'rings') return run(OVERLAP, { raw: true, make: ringOf });
   if (kind === 'pebbles') return run(PEBBLE, { own: PEBBLE, make: pebbleOf });

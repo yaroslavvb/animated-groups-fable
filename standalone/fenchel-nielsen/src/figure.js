@@ -1122,7 +1122,9 @@ function buildTubePose(p, view, L) {
   const variant = cfg.variant || 'annulus';
   const linked = cfg.cutId !== undefined ? (L.cuts[cfg.cutId] || cm[cfg.cutId]) : (vcuts.length === 1 ? (L.cuts[vcuts[0].id] || vcuts[0]) : null);
   const effLen = linked && Number.isFinite(linked.len) ? linked.len : (Number.isFinite(cfg.len) ? cfg.len : 2.4);
+  const effTw = linked && Number.isFinite(linked.roll) ? -(linked.roll - (linked.base || 0)) / TAU : (Number.isFinite(cfg.tw) ? cfg.tw : 0);
   const corners = Array.isArray(cfg.corners) ? cfg.corners.slice() : [];
+  const corners2 = Array.isArray(cfg.corners2) ? cfg.corners2.slice() : [];
   const endCones = (p.ends || []).filter((e) => e.f !== undefined);
   const rawCones = Array.isArray(cfg.cones)
     ? cfg.cones.map((x, i) => {
@@ -1144,11 +1146,11 @@ function buildTubePose(p, view, L) {
     const isFunnel = !!(cfg.flare || cfg.funnel || cfg.mirrors === 1);
     const waistR = clamp(0.36 + 0.18 * effLen, 0.40, 1.02);
     const halfH = isFunnel ? clamp(0.45 + 0.08 * effLen, 0.42, 0.72) : clamp(0.56 / Math.max(0.42, waistR), 0.24, 0.78);
-    const style = isFunnel ? 'funnel' : corners.length ? 'crown' : 'annulus';
-    const topMax = isFunnel ? waistR * BELL.len : halfH + (corners.length ? 0.38 : 0);
+    const style = isFunnel ? 'funnel' : (corners.length || corners2.length) ? 'crown' : 'annulus';
+    const topMax = isFunnel ? waistR * BELL.len : halfH + ((corners.length || corners2.length) ? 0.38 : 0);
     const maxRad = isFunnel ? waistR * BELL.wide : waistR;
     const boundR = Math.hypot(maxRad, Math.max(topMax, halfH)) + 0.18;
-    return { variant, style, len: effLen, waistR, halfH, flare: isFunnel ? [true, false] : [false, false], mirrors: isFunnel ? [false, true] : [true, true], openEnds: isFunnel ? [true, false] : [false, false], corners, cones: [], bell: BELL, boundR };
+    return { variant, style, len: effLen, tw: effTw, waistR, halfH, flare: isFunnel ? [true, false] : [false, false], mirrors: isFunnel ? [false, true] : [true, true], openEnds: isFunnel ? [true, false] : [false, false], corners, corners2, cones: [], bell: BELL, boundR };
   }
   if (variant === 'mobius') {
     const hasMirror = cfg.mirror === true || (typeof cfg.mirrors === 'number' && cfg.mirrors > 0) || cfg.mirrors === true;

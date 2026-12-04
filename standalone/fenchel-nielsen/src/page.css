@@ -178,6 +178,9 @@ a { color: var(--accent); text-underline-offset: 2px; }
 /* what Decompose brings: the features and what the page says, under the bar; the cards, after the window */
 .bench { border-top: 1px solid var(--hairline); padding-top: 6px; }
 .work[data-dec="0"] .bench, .work[data-dec="0"] .cards, .work[data-dec="0"] #cut, .work[data-dec="0"] .dec-only { display: none; }
+.work[data-dec="0"][data-kind="B"] .bench { display: block; }
+.work[data-dec="0"][data-kind="B"] .bench .feat-bar,
+.work[data-dec="0"][data-kind="B"] .bench #startover { display: none; }
 .feat-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; padding: 0 10px 5px 0; min-height: 38px; }
 .feat-bar .feat-row { padding: 0 0 0 10px; min-height: 0; }
 .feat-bar .pane-sub { flex: 1 1 12em; padding-left: 10px; white-space: normal; }
@@ -288,7 +291,9 @@ a { color: var(--accent); text-underline-offset: 2px; }
 /* Hyperbolic chart switcher (Disc / Half-plane / Klein) at the top left of the pattern stage, mirroring .btn-zip. */
 .chart-bar { position: absolute; left: 8px; top: 8px; z-index: 3; display: inline-flex; align-items: center; gap: 2px; max-width: calc(100% - 50px); padding: 2px; border-radius: 9px; background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline); }
 @supports (background: color-mix(in srgb, red 50%, blue)) { .chart-bar { background: color-mix(in srgb, var(--ground) 86%, transparent); } }
-.stage-disc[data-kind="E"] .chart-bar { display: none; }
+.stage-disc:not([data-kind="H"]) .chart-bar { display: none; }
+.try-btn { display: inline-flex; align-items: center; padding: 1px 7px; margin: 1px 2px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--accent-soft); color: var(--accent); font: 600 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; }
+.try-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
 .chart-btn { position: relative; flex: 0 1 auto; min-width: 0; height: 28px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 620; white-space: nowrap; cursor: pointer; }
 .chart-btn::after { content: ""; position: absolute; inset: -4px 0; }
 .chart-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }

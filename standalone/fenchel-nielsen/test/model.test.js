@@ -13,15 +13,20 @@ test('signatures', () => {
   assert.deepEqual(parseSignature('o33'), { orders: [3, 3], handles: 1, mirrors: [] });
   assert.deepEqual(parseSignature('oo'), { orders: [], handles: 2, mirrors: [] });
   assert.deepEqual(parseSignature('2o2 O'), { orders: [2, 2], handles: 2, mirrors: [] });
-  assert.match(parseSignature('o').error, /flat/);
-  assert.match(parseSignature('ooooo').error, /eight features/);
-  assert.match(parseSignature('3*3').error, /crown/);
-  assert.match(parseSignature('33x').error, /crosscaps/);
-  assert.ok(parseSignature('222').error);
+  // Extended superset support: flat wallpapers (o, 3*3, 236), spherical (222), crosscaps (33x), high genus (ooooo, 9 cones)
+  assert.equal(makeModel(parseSignature('o')).kind, 'E');
+  assert.equal(makeModel(parseSignature('ooooo')).kind, 'H');
+  assert.equal(makeModel(parseSignature('3*3')).kind, 'E');
+  assert.equal(makeModel(parseSignature('33x')).kind, 'H');
+  assert.equal(makeModel(parseSignature('222')).kind, 'S');
+  assert.equal(makeModel(parseSignature('236')).kind, 'E');
+  assert.equal(makeModel(parseSignature('222222222')).kind, 'H');
   assert.ok(parseSignature('2223').orders);
   assert.ok(parseSignature('237').orders);
-  assert.ok(parseSignature('236').error);
-  assert.ok(parseSignature('222222222').error);
+  // Genuine rejections remain refused
+  assert.ok(parseSignature('').error !== undefined);
+  assert.ok(parseSignature('23z').error);
+  assert.ok(parseSignature('2'.repeat(25)).error);
 });
 
 test('the collars are the Voronoi cells, pushed out: with no overlap their areas add up to the surface', () => {

@@ -188,9 +188,13 @@ function clipKleinDomain(els) {
  */
 export function domainShapeKey(model) {
   const st = model.st;
+  if (model.kind === 'B') return 'B|' + (st.key || '');
+  if (model.kind === 'S') return 'S|' + (st.key || '');
   if (model.kind === 'E') {
+    if (model.euclid) return 'E|' + st.key + '|' + Number(st.len || 0).toFixed(6) + '|' + Number(st.tw || 0).toFixed(6);
     return 'E|' + st.len.toFixed(6) + '|' + st.tw.toFixed(6) + '|' + st.pair.join(',');
   }
+  if (st.elementary) return `H|${sigText(model)}|elem|${Number(st.cuts[1].len).toFixed(6)}`;
   const pantsKey = st.pants.map((pp) => pp.map(keyOf).join(',')).join(';');
   const cutsKey = Object.keys(st.cuts)
     .sort((a, b) => Number(a) - Number(b) || String(a).localeCompare(String(b)))
@@ -203,9 +207,10 @@ export function domainShapeKey(model) {
 }
 
 /**
- * Build the exact fundamental domain for a flat (2222) or hyperbolic model.
+ * Build the exact fundamental domain for a flat (2222) or supported hyperbolic model; returns null when unsupported.
  */
 export function buildFluidDomain(model) {
+  if (!model || model.kind === 'B' || model.kind === 'S' || (model.kind === 'E' && model.euclid)) return null;
   const key = domainShapeKey(model);
   if (model.kind === 'E') {
     const fm = modelOf(model.st);
@@ -225,6 +230,7 @@ export function buildFluidDomain(model) {
   }
 
   const st = model.st;
+  if (st.elementary || st.halfFunnels > 0 || !st.pants || !st.pants.length) return null;
   const geo = model.geo || geometry(st);
 
   // Pick domPants: first non-flat, non-collar pants; fallback first non-collar; fallback 0.
@@ -287,8 +293,8 @@ export function buildFluidDomain(model) {
     return true;
   };
 
-  let surfArea = areaOf(st.orders, st.H || 0, mirrorsOf(st));
-  const isCompact = !cusped(st) && !(st.F > 0);
+  let surfArea = areaOf(st.orders, st.H || 0, mirrorsOf(st), st.X || 0, st.halfFunnels || 0);
+  const isCompact = !cusped(st) && !(st.F > 0) && !(st.halfFunnels > 0);
 
   let finalPoly = null;
   let prevSig = null;
@@ -299,7 +305,7 @@ export function buildFluidDomain(model) {
       if (t.y !== domPants || t.par !== 0) continue;
       const g = mul(t.M, M0ci);
       const flip = det(g) < 0;
-      if (flip && !st.B) continue;
+      if (flip && !(st.B || st.X || st.mirrorDouble)) continue;
       take(g, flip);
     }
 
@@ -402,6 +408,7 @@ export function buildFluidDomain(model) {
 
   selected.sort((a, b) => a.w[2] - b.w[2]);
   const walls = selected.slice(0, MAX_FLUID_WALLS);
+  if (!walls.length) return null;
 
   let rimEdges = 0;
   let rMaxKlein = 0;

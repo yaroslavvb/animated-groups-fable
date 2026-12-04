@@ -14,15 +14,15 @@ import { rng } from './support.js';
 const SURF = [[[3, 3], 0, 1], [[3, 3, 3], 0, 1], [[2, 3], 0, 2], [[], 1, 1], [[2, 2, 2], 0, 1], [[3], 1, 1], [[], 0, 3], [[2, 3, 4, 5], 0, 1]];
 const nameOf = ([orders, H, B]) => 'o'.repeat(H) + orders.join('') + '*'.repeat(B);
 
-test('signatures with mirrors: a * each; a mirror with corners is not built, a flat one is refused', () => {
+test('signatures with mirrors: hyperbolic mirrors, crowns, and flat mirror wallpapers are all parsed and built', () => {
   assert.deepEqual(parseSignature('33*'), { orders: [3, 3], handles: 0, mirrors: [[]] });
   assert.deepEqual(parseSignature('o ∗'), { orders: [], handles: 1, mirrors: [[]] });
   assert.deepEqual(parseSignature('23**'), { orders: [2, 3], handles: 0, mirrors: [[], []] });
-  assert.match(parseSignature('3*3').error, /less than three features/);
+  assert.equal(makeModel(parseSignature('3*3')).kind, 'E');
   assert.deepEqual(parseSignature('33*23'), { orders: [3, 3], handles: 0, mirrors: [[2, 3]] });
-  assert.match(parseSignature('22*').error, /not hyperbolic/);
-  assert.match(parseSignature('**').error, /three features/);
-  assert.match(parseSignature('3*o').error, /handles first/);
+  assert.equal(makeModel(parseSignature('22*')).kind, 'E');
+  assert.equal(makeModel(parseSignature('**')).kind, 'E');
+  assert.deepEqual(parseSignature('3*o'), { orders: [3], handles: 1, mirrors: [[]] });
   assert.equal(sigText(makeModel(parseSignature('o3*'))), 'o3*');
 });
 

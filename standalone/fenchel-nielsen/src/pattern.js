@@ -18,6 +18,8 @@ import { I3, mul, mulInto, apply, applyInto, inv, det, mdot, dist, toOrigin, uni
 import { tilesNear, tileHere, evenAt, TileSet, inCollar, createIncrementalTiler, elementaryTiles } from './tree.js';
 import { Heap, gapTo, _segStart as segStart } from './carve.js';
 import { sceneFlat, neighboursFlat, modelOf } from './flat.js';
+import { sceneEuclid, collarsEuclid, pickEuclid } from './euclidean.js';
+import { sceneSphere, collarsSphere, pickSphere } from './sphere.js';
 
 const FLIP_X = [-1, 0, 0, 0, 1, 0, 0, 0, 1], FLIP_Y = [1, 0, 0, 0, -1, 0, 0, 0, 1];
 /** Bound ring vertex count safely for large p (e.g. p = 30, 99) while preserving exact p-fold symmetry. */
@@ -198,7 +200,12 @@ function collarsE(model, overlap, starts, opts = {}) {
   }
   return out;
 }
-export const collars = (model, overlap = OVERLAP, starts = null, opts = {}) => (model.kind === 'H' ? collarsH(model, overlap) : collarsE(model, overlap, starts, opts));
+export function collars(model, overlap = OVERLAP, starts = null, opts = {}) {
+  if (model.kind === 'B') return [];
+  if (model.kind === 'S') return collarsSphere(model.st, overlap, opts);
+  if (model.kind === 'E' && model.euclid) return collarsEuclid(model.st, overlap, starts, opts);
+  return model.kind === 'H' ? collarsH(model, overlap) : collarsE(model, overlap, starts, opts);
+}
 
 /**
  * What the pattern pane draws within the distance R of its centre.
@@ -454,8 +461,16 @@ function horoMarkInto(out, X) {
 }
 
 export function scene(model, R, opts = null) {
+  if (model.kind === 'B') {
+    return { kind: 'B', cones: [], rows: [], lines: [], corners: [], segs: [], edges: [], cusps: [], ideal: [], tips: [], rims: [] };
+  }
+  if (model.kind === 'S') {
+    if (!opts || opts.cache !== false) protoStats.frames++;
+    return sceneSphere(model.st);
+  }
   if (model.kind === 'E') {
     if (!opts || opts.cache !== false) protoStats.frames++;
+    if (model.euclid) return sceneEuclid(model.st, R);
     return { ...sceneFlat(model.st, R), rows: [], corners: [], segs: [], cusps: [], ideal: [], tips: [] };
   }
   if (model.st.elementary) {
@@ -1318,6 +1333,9 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
 
 /** The nearest thing to the point x of the picture: { f } or { c }, within the given reaches (distances); else null. */
 export function pick(model, sc, x, reachCone, reachLine) {
+  if (model.kind === 'B') return null;
+  if (model.kind === 'S') return pickSphere(model.st, sc, x, reachCone);
+  if (model.kind === 'E' && model.euclid) return pickEuclid(model.st, sc, x, reachCone, reachLine);
   let best = null;
   if (model.kind === 'H') {
     for (const c of sc.cones) { const d = dist(c.p, x); if (d < reachCone && (!best || d < best.d)) best = { d, hit: { f: c.f } }; }
