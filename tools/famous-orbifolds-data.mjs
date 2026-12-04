@@ -216,7 +216,7 @@ export const ENTRIES = [
     kind: 'S',
     spec: { o: 0, cones: [], stars: [[5, 3, 2]], x: 0, funnels: 0, halfFunnels: 0 },
     lenses: ['conway', 'thurston', 'wild'],
-    summary: 'Largest finite spherical reflection group (order 120, isomorphic to A₅ × Z₂). Its 120 fundamental (π/5, π/3, π/2) triangles tile the dodecahedron and icosahedron.',
+    summary: 'Largest exceptional finite spherical reflection group (order 120, isomorphic to A₅ × Z₂; only the infinite prismatic series ∗22n exceeds it for n ≥ 31). Its 120 fundamental (π/5, π/3, π/2) triangles tile the dodecahedron and icosahedron.',
     realWorld: 'Truncated icosahedron soccer balls, C₆₀ buckminsterfullerene, and icosahedral radiolarian skeletons.',
     references: ['Conway p. 43, 62', 'Thurston Ch. 13'],
     related: [
@@ -426,7 +426,7 @@ export const ENTRIES = [
     spec: { o: 0, cones: [], stars: [[2, 2, 5]], x: 0, funnels: 0, halfFunnels: 0 },
     lenses: ['conway', 'wild'],
     summary: 'Full symmetry of a five-pointed star prism (order 20): a 5-fold mirror corner on the pole plus an equatorial mirror cutting perpendicular to five vertical mirrors.',
-    realWorld: 'Five-armed starfish, apple blossom cross-sections, and fivefold flowers with bilateral petal mirrors.',
+    realWorld: 'Regular pentagonal prisms and bipyramids, C₇₀ fullerene, IF₇, eclipsed ferrocene, and decagonal quasicrystals.',
     references: ['Conway p. 43, 70'],
     related: [
       { id: 'star-222', rel: 'series', label: 'Brick ∗222 (n=2)' },
@@ -887,7 +887,7 @@ export const ENTRIES = [
     spec: { o: 0, cones: [2, 2], stars: [[]], x: 0, funnels: 0, halfFunnels: 0 },
     lenses: ['conway', 'escher', 'wild'],
     summary: 'Two 2-fold cone points situated midway between parallel mirror rails (1D modulus).',
-    realWorld: 'Japanese katagami seigaiha wave stencils and braided architectural moldings.',
+    realWorld: 'In-phase stacked sinusoidal wave textiles, braided architectural moldings, and stepped zigzags.',
     references: ['Conway p. 30, 44', 'Orbifolds in the world'],
     related: [
       { id: 'frieze-2stari', rel: 'frieze-limit', label: 'Frieze limit 2∗∞' },
@@ -929,7 +929,7 @@ export const ENTRIES = [
     spec: { o: 0, cones: [], stars: [[]], x: 1, funnels: 0, halfFunnels: 0 },
     lenses: ['conway', 'wild'],
     summary: 'Mirror lines alternating with parallel glide-reflection axes: the quotient orbifold is a flat Möbius band (1D modulus).',
-    realWorld: 'Chevron herringbone pleats and alternating leaf-stem tiles.',
+    realWorld: 'Chevron herringbone pleats, overlapping seigaiha wave arcs, and staggered symmetric arrowheads.',
     references: ['Conway p. 30, 44', 'Orbifolds in the world'],
     related: [
       { id: 'wp-star-star', rel: 'sibling', label: 'Flat annulus ∗∗' },
@@ -949,7 +949,7 @@ export const ENTRIES = [
     spec: { o: 0, cones: [2, 2], stars: [], x: 1, funnels: 0, halfFunnels: 0 },
     lenses: ['conway', 'escher', 'wild'],
     summary: 'Two 2-fold rotation centers coupled with a crosscap (perpendicular glide axes, zero mirrors, 1D modulus).',
-    realWorld: 'Herringbone brickwork, Peruvian poncho weaves, and Escher’s interlocking Pegasus/fish tilings.',
+    realWorld: 'Herringbone brickwork, Peruvian poncho weaves, and Escher’s Lions/Dogs tessellation (Drawing #2).',
     references: ['Conway p. 30, 44', 'Orbifolds in the world'],
     related: [
       { id: 'wp-22star', rel: 'sibling', label: 'Mirror counterpart 22∗' },
@@ -970,7 +970,7 @@ export const ENTRIES = [
     spec: { o: 0, cones: [], stars: [], x: 2, funnels: 0, halfFunnels: 0 },
     lenses: ['conway', 'thurston', 'escher', 'wild'],
     summary: 'Pure translations and glide reflections without mirrors or rotations: the quotient is a flat Klein bottle (two crosscaps, 1D rectangular modulus).',
-    realWorld: 'Escher’s flat glide-tesselated horsemen and interlocking reptiles.',
+    realWorld: 'Escher’s Horsemen tessellation (Drawing #67, 1946) and parallel tracks of alternating left/right footprints.',
     references: ['Conway p. 30, 44', 'Thurston Ch. 13', 'Orbifolds in the world'],
     related: [
       { id: 'wp-o', rel: 'double-cover', label: 'Flat torus ○ (orientation double cover)' },
@@ -1126,7 +1126,7 @@ export const ENTRIES = [
     related: [
       { id: '245', rel: 'index-2', label: 'Bring chiral 245' },
       { id: 'oooo', rel: 'cover', label: 'Bring curve genus-4 surface oooo' },
-      { id: 'star-452', rel: 'supergroup', label: 'Right-angled pentagon ∗452' },
+      { id: 'star-452', rel: 'same-group', label: 'Right-angled pentagon ∗452' },
     ],
     links: {},
   },
@@ -1161,7 +1161,7 @@ export const ENTRIES = [
     kind: 'H_compact',
     spec: { o: 0, cones: [2, 3, 13], stars: [], x: 0, funnels: 0, halfFunnels: 0 },
     lenses: ['modular'],
-    summary: 'Per Takeuchi (1977), (2,3,n) is arithmetic only for n ∈ {7, 8, 9, 10, 11, 12, 14, 16, 18, 24, 30}: n = 13 (χ = −5/78, area = 5π/39) is the very first non-arithmetic (2,3,n) triangle group.',
+    summary: 'Per Takeuchi (1977), (2,3,n) is arithmetic only for n ∈ {7, 8, 9, 10, 11, 12, 14, 16, 18, 24, 30}: n = 13 (χ = −7/78, area = 7π/39) is the very first non-arithmetic (2,3,n) triangle group.',
     realWorld: null,
     references: ['Takeuchi (1977) J. Math. Soc. Japan 29'],
     related: [
@@ -1202,7 +1202,7 @@ export const ENTRIES = [
     kind: 'H_compact',
     spec: { o: 0, cones: [], stars: [[6, 4, 2]], x: 0, funnels: 0, halfFunnels: 0 },
     lenses: ['conway', 'escher'],
-    summary: 'Coxeter’s (30°, 45°, 90°) hyperbolic reflection triangle tiling {6,4} (χ = −1/12, area = π/6), which gave Escher "quite a shock" and launched the Circle Limit woodcuts.',
+    summary: 'Coxeter’s (30°, 45°, 90°) hyperbolic reflection triangle tiling {6,4} (χ = −1/24, area = π/12), which gave Escher "quite a shock" and launched the Circle Limit woodcuts.',
     realWorld: 'H. S. M. Coxeter’s 1957 reprint figure that inspired M. C. Escher.',
     references: ['Conway p. 222', 'Coxeter (1957)'],
     related: [
@@ -1497,7 +1497,7 @@ export const ENTRIES = [
     kind: 'H_cusped',
     spec: { o: 1, cones: ['∞'], stars: [], x: 0, funnels: 0, halfFunnels: 0 },
     lenses: ['thurston', 'modular', 'funnels'],
-    summary: 'Torus with one cusp (χ = −1, area = 2π, 2D moduli): the index-6 commutator subgroup of PSL(2,ℤ) sits at its square symmetry point, governing Markoff numbers x² + y² + z² = 3xyz and McShane’s identity.',
+    summary: 'Torus with one cusp (χ = −1, area = 2π, 2D moduli): the index-6 commutator subgroup of PSL(2,ℤ) sits at its equilateral 60° rhombic symmetry point, governing Markoff numbers x² + y² + z² = 3xyz and McShane’s identity.',
     realWorld: null,
     references: ['Thurston Ch. 13', 'McShane (1998)', 'Mirzakhani (2007)'],
     related: [
@@ -1519,7 +1519,7 @@ export const ENTRIES = [
     kind: 'H_cusped',
     spec: { o: 0, cones: ['∞', '∞', '∞', '∞'], stars: [], x: 0, funnels: 0, halfFunnels: 0 },
     lenses: ['thurston', 'modular'],
-    summary: 'Principal congruence subgroup Γ(3) ⊂ PSL(2,ℤ) of index 12 (χ = −2, area = 4π, 2D moduli): four cusps on S², double cover of 222∞.',
+    summary: 'Principal congruence subgroup Γ(3) ⊂ PSL(2,ℤ) of index 12 (χ = −2, area = 4π, 2D moduli): four cusps on S², 4-to-1 cover of 222∞.',
     realWorld: null,
     references: ['Thurston Ch. 13'],
     related: [
@@ -1833,11 +1833,11 @@ export const ENTRIES = [
     kind: 'H_funnel',
     spec: { o: 0, cones: [2, 3], stars: [], x: 0, funnels: 1, halfFunnels: 0 },
     lenses: ['modular', 'funnels'],
-    summary: 'Infinite-area deformation of the modular surface 23∞ where the cusp opens into a geodesic funnel (χ = −1/6, 1D modulus): arises from z ↦ −1/z and z ↦ z + λ with λ > 2.',
+    summary: 'Infinite-area deformation of the modular surface 23∞ where the cusp opens into a geodesic funnel (χ = −1/6, 1D modulus): arises from order-2 and order-3 rotations separated beyond arccosh(2/√3) so their product becomes hyperbolic (distinct from Hecke’s cusped 2∞f at λ > 2).',
     realWorld: null,
-    references: ['Hecke (1936)', 'Borthwick'],
+    references: ['Borthwick (2007)'],
     related: [
-      { id: '23i', rel: 'cusp-limit', label: 'Modular surface 23∞ (λ=1, cusp)' },
+      { id: '23i', rel: 'cusp-limit', label: 'Modular surface 23∞ (cusp limit L → 0)' },
       { id: '22f', rel: 'series', label: 'Hyperbolic 22 funnel 22f' },
     ],
     links: { supportedSurfaces: true },
@@ -2022,7 +2022,7 @@ export const ENTRIES = [
     kind: 'H_compact',
     spec: { o: 7, cones: [], stars: [], x: 0, funnels: 0, halfFunnels: 0 },
     lenses: ['modular'],
-    summary: 'Closed orientable genus-7 surface (χ = −12, area = 24π, 36D Teichmüller space): hosts Macbeath’s second Hurwitz surface (Aut⁺ = PSL(2,8) of order 504). At room 14 > 12 (and 14 features > 8), it lies beyond both FN and 2F caps.',
+    summary: 'Closed orientable genus-7 surface (χ = −12, area = 24π, 36D Teichmüller space): hosts Macbeath’s second Hurwitz surface (Aut⁺ = PSL(2,8) of order 504). With 14 handle features (> 8), it exceeds the 8-feature cap of Two features, two handles while remaining openable in Fenchel–Nielsen.',
     realWorld: null,
     references: ['Macbeath (1965)'],
     related: [
@@ -2314,7 +2314,7 @@ export const ENTRIES = [
     kind: 'bad',
     spec: { o: 0, cones: [2, 3], stars: [], x: 0, funnels: 0, halfFunnels: 0 },
     lenses: ['conway', 'thurston'],
-    summary: 'A sphere with two unequal cone points of orders 2 and 3 (cost $1 1/6 < $2, χ = 5/6): no universal orbifold cover exists because spherical geometry requires equal antipodal cone orders (p = q).',
+    summary: 'A sphere with two unequal cone points of orders 2 and 3 (cost $1 1/6 < $2, χ = 5/6): no manifold cover exists because spherical geometry requires equal antipodal cone orders (p = q).',
     realWorld: null,
     references: ['Thurston Ch. 13, Thm 13.3.6', 'Conway p. 53'],
     related: [

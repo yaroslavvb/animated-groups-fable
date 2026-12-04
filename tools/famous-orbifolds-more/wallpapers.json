@@ -1,6 +1,6 @@
 {
   "wp-star-632": {
-    "history": "Evgraf Fedorov and Arthur Schoenflies independently classified p6m in 1891 as the largest of the 17 Euclidean plane groups, containing p6, p3m1, p31m, and p3 as subgroups. George Pólya and Paul Niggli popularized its crystal-ornament tables in 1924, and John Conway assigned it the signature ∗632 in 1992 for the affine Coxeter group [6,3].",
+    "history": "Evgraf Fedorov published the explicit enumeration of the 17 Euclidean plane groups in 1891 (Symmetrie der regelmässigen Systeme der Figuren), while Arthur Schoenflies's 1891 classification of the 230 3D space groups implicitly encoded them and Robert Fricke and Felix Klein analyzed them in 1897; George Pólya and Paul Niggli independently rediscovered and popularized the 17 plane groups in 1924. As the maximal hexagonal group p6mm (short p6m), ∗632 contains p6 (632), p3m1 (∗333), and p31m (3∗3) at index 2, cmm (2∗22) at index 3, and p3 (333) at index 4. John Conway assigned it the signature ∗632 in 1992 for the affine Coxeter group ~G₂ = [6,3] = ⟨s₁, s₂, s₃ | s₁² = s₂² = s₃² = (s₁s₂)⁶ = (s₂s₃)³ = (s₁s₃)² = 1⟩ (χ = 0, cost $2 = 1 + 5/12 + 1/3 + 1/4).",
     "examples": [
       "The regular hexagonal honeycomb {6,3} and its dual equilateral triangle grid {3,6}",
       "The trihexagonal (kagome) Archimedean tiling (3.6)² and the truncated hexagonal tiling (3.12²)",
@@ -8,16 +8,16 @@
       "Six-fold star-polygon girih lattices on classical geometric screens"
     ],
     "applications": [
-      "2D crystallography and Brillouin-zone symmetry analysis for hexagonal sheets such as graphene and hexagonal boron nitride",
+      "2D crystallography and Brillouin-zone symmetry analysis for hexagonal sheets such as graphene (layer group p6/mmm) and monolayer hexagonal boron nitride (p-6m2, both projecting to p6mm)",
       "Structural honeycomb and cellular metamaterial engineering with isotropic in-plane stiffness",
       "Procedural tile synthesis and mipmapped kaleidoscopic shader textures in computer graphics"
     ],
-    "personalConnections": "Conway liked to start orbifold lectures by standing three strip mirrors in a 30°–60°–90° triangle on an overhead projector so a single dot exploded into an infinite honeycomb. M. C. Escher carefully copied Pólya's 1924 p6m diagram into his notebooks in 1936, though he rarely used pure mirror groups in his prints because reflections reverse left- and right-handed creatures."
+    "personalConnections": "Conway liked to start orbifold lectures by standing three strip mirrors in a 30°–60°–90° triangle on an overhead projector so a single dot exploded into an infinite honeycomb. M. C. Escher carefully copied Pólya's 1924 p6m diagram into his notebooks in 1937 (after his half-brother, geologist Berend Escher, sent him Pólya's and Friedrich Haag's papers), though he rarely used pure mirror groups in his prints because reflections reverse left- and right-handed creatures."
   },
   "wp-star-442": {
-    "history": "Cataloged as p4mm (short p4m) by Fedorov and Schoenflies in 1891, this group is the affine Coxeter reflection group [4,4] generated across the sides of a 45°–45°–90° triangle. Conway's ∗442 signature highlights its two inequivalent 4-fold mirror intersections—the corners and centers of each square cell—separated by a 2-fold midpoint.",
+    "history": "Enumerated as p4mm (short p4m) by Fedorov in 1891 (implicit in Schoenflies's 1891 space-group tables and popularized by Pólya and Niggli in 1924), this group is the affine Coxeter reflection group ~C₂ = [4,4] = ⟨s₁, s₂, s₃ | s₁² = s₂² = s₃² = (s₁s₂)⁴ = (s₂s₃)⁴ = (s₁s₃)² = 1⟩ generated across the sides of a 45°–45°–90° triangle. It contains four index-2 subgroups—p4 (442), p4g (4∗2), pmm (∗2222), and cmm (2∗22)—and Conway's ∗442 signature highlights its two inequivalent 4-fold mirror intersections separated by a 2-fold midpoint (χ = 0, cost $2 = 1 + 3/8 + 3/8 + 1/4).",
     "examples": [
-      "The self-dual regular square grid {4,4} and standard alternating checkerboards",
+      "The self-dual regular square grid {4,4} and standard two-color checkerboards (whose color-preserving p4mm cell is rotated 45° with doubled area)",
       "Symmetric four-ray compass-rose and Maltese-cross quilt blocks laid edge-to-edge",
       "The 2D square-lattice Ising spin model with isotropic nearest-neighbor couplings",
       "Four-way coffered ceiling panels and Roman opus tessellatum square frames"
@@ -30,37 +30,37 @@
     "personalConnections": "Fold a square sheet of paper twice orthogonally and once diagonally and snip a notch: unfolding it creates a single D₄ motif, and tiling copies edge-to-edge covers the floor in ∗442 symmetry. Optical mirror rooms at science museums use four vertical mirrors in a square to let visitors step inside a human-scale ∗442 lattice."
   },
   "wp-star-333": {
-    "history": "Known as p3m1 in Hermann–Mauguin crystallographic notation (standardized by Niggli in 1924 and the 1935 International Tables), this is the affine Coxeter group ~A₂ generated by reflections in the three sides of an equilateral triangle. Conway named it ∗333 in 1992 to show at a glance that all three 60° mirror corners carry equal status.",
+    "history": "Known as p3m1 in Hermann–Mauguin notation (enumerated by Fedorov in 1891 and standardized by Niggli in 1924 and the 1935 Internationale Tabellen), this is the affine Coxeter group ~A₂ = ⟨s₁, s₂, s₃ | s₁² = s₂² = s₃² = (s₁s₂)³ = (s₂s₃)³ = (s₁s₃)³ = 1⟩ generated by reflections in the three sides of an equilateral triangle. Sitting at index 2 inside ∗632 (p6m) and double-covered at index 2 by 333 (p3), it was named ∗333 by Conway in 1992 to show at a glance that all three 60° mirror corners carry equal status (χ = 0, cost $2 = 1 + 1/3 + 1/3 + 1/3).",
     "examples": [
       "A regular triangular grid colored alternatingly white for upward triangles and black for downward triangles",
       "An equilateral three-mirror kaleidoscope tube built from three identical rectangular mirror strips",
       "Directed triangular-lattice spin ice where each triangle vertex sits at a three-mirror junction",
-      "Barycentric subdivision grids of equilateral hexagons with alternating vertex labels"
+      "A three-colored tiling of regular hexagons over the Eisenstein integer quotient ℤ[ω]/(1 − ω)"
     ],
     "applications": [
-      "Surface crystallography of close-packed fcc(111) and hcp(0001) atomic terraces where hollow sites break 6-fold symmetry",
+      "Surface crystallography of close-packed fcc(111) and hcp(0001) atomic terraces where subsurface A–B–C or A–B stacking breaks 6-fold symmetry down to p3m1",
       "Finite-element triangular mesh refinement and barycentric interpolation schemes",
       "Three-mirror optical beam-combining cavities and triangular resonator prisms"
     ],
     "personalConnections": "Unlike a 30°–60°–90° kaleidoscope, an equilateral ∗333 kaleidoscope is effortless to tape together from three identical hardware-store mirror strips—look down the tube and a bead explodes into an endless triangular cosmos. Escher noted in his 1937 study notebooks how slightly offsetting a motif inside p3m1 breaks its mirrors and yields the chiral rotation group p3."
   },
   "wp-star-2222": {
-    "history": "Already implicit in Camille Jordan's 1869 study of Euclidean motion groups before Fedorov's 1891 list, pmm (p2mm) is algebraically the direct product D∞ × D∞ of two orthogonal infinite dihedral groups. Unlike the three rigid triangular kaleidoscopes, its orbifold—a rectangle bounded by four mirrors—retains one continuous aspect-ratio parameter up to scaling.",
+    "history": "Already implicit in Camille Jordan's 1869 Mémoire sur les groupes de mouvements before Fedorov's 1891 enumeration and Fricke and Klein's 1897 treatment, p2mm (short pmm) is algebraically the direct product D_∞ × D_∞ of two orthogonal infinite dihedral groups. It contains 2222 (p2), ∗∗ (pm), and period-doubled 22∗ (pmg) at index 2; unlike the three rigid triangular kaleidoscopes, its rectangular mirror orbifold retains one continuous aspect-ratio parameter up to scaling (χ = 0, cost $2 = 1 + 4 × 1/4).",
     "examples": [
       "Stack-bond brickwork with unshifted vertical and horizontal mortar seams",
-      "Two-spaced rectangular graph paper and symmetric two-color gingham checks",
+      "Unequal-spaced rectangular graph paper and symmetric two-color rectangular gingham checks (distinct warp and weft spacing)",
       "In-phase rows of identical symmetric diamonds inscribed inside rectangular frames",
-      "Classical Japanese shoji screen grids with symmetric vertical and horizontal muntins"
+      "Classical Japanese shoji screen grids with symmetric vertical and horizontal muntins of unequal cell height and width"
     ],
     "applications": [
       "Separable partial differential equation solvers with homogeneous Neumann boundary conditions on rectangular domains",
       "Rectangular metallic waveguide mode analysis in RF and microwave engineering",
       "Prefabricated curtain-wall glazing and rectilinear modular architecture"
     ],
-    "personalConnections": "Stand between two parallel dressing-room mirrors and imagine a second pair closing the room at right angles: that endless hall of unflipped and mirror-reversed reflections is ∗2222 in three dimensions projected flat. Conway liked its dollar-value accounting: $1 for the continuous mirror rim plus four quarters ($0.25 each) for the four 90° corners."
+    "personalConnections": "Stand between two parallel dressing-room mirrors and imagine a second pair closing the room at right angles: that endless hall of unflipped and mirror-reversed reflections is ∗2222 projected flat. Conway liked its dollar-value accounting: $1 for the continuous mirror rim plus four quarters ($0.25 each) for the four 90° corners."
   },
   "wp-632": {
-    "history": "Identified among Leonhard Sohncke's 1874 orientation-preserving space groups and listed as p6 by Fedorov in 1891, this is the unique orientation-preserving index-2 subgroup of ∗632. Thurston (1980) and Conway (1992) pictured its orbifold 632 as a flat pillow obtained by gluing two congruent 30°–60°–90° triangles along their mirror edges.",
+    "history": "First separated in Leonhard Sohncke's 1874 classification of regular planar point systems (Die regelmässigen ebenen Punktsysteme von unbegrenzter Ausdehnung, preceding his 1879 3D chiral space groups) and cataloged as p6 by Fedorov in 1891, this is the unique orientation-preserving index-2 subgroup of ∗632 with triangle-group presentation ⟨a, b | a⁶ = b³ = (ab)² = 1⟩. Thurston (1980) and Conway (1992) pictured its orbifold 632 as a flat pillow obtained by gluing two congruent 30°–60°–90° triangles along their mirror edges (χ = 0, cost $2 = 5/6 + 2/3 + 1/2).",
     "examples": [
       "The chiral snub trihexagonal Archimedean tiling (3⁴.6) in left- or right-handed enantiomorphs",
       "Six-armed spiral pinwheels alternating with three-armed vortices and two-fold bridges",
@@ -75,12 +75,12 @@
     "personalConnections": "In the Alhambra's ceramic tilework, artisans sometimes wove ribbon bands over and under one another around six-pointed stars, subtly breaking the mirror lines of ∗632 down to 632 and giving the walls a gentle rotational current. Escher prized p6 because a single asymmetric animal keeps the same handedness across the entire plane."
   },
   "wp-442": {
-    "history": "Classified by Sohncke (1874) and Fedorov (1891) as p4, 442 is the chiral index-2 subgroup of ∗442 with two inequivalent 4-fold centers and one 2-fold center. Because the Gaussian integers ℤ[i] act naturally on its square lattice, its sublattices correspond to sums of two squares a² + b², giving classic chiral 2-, 4-, 5-, 8-, 9-, 10-, and 13-colorings.",
+    "history": "Classified as a planar chiral point system by Sohncke (1874) and listed as p4 by Fedorov (1891), 442 has presentation ⟨a, b | a⁴ = b⁴ = (ab)² = 1⟩ and sits as the orientation-preserving index-2 subgroup of both ∗442 (p4m) and 4∗2 (p4g), with two inequivalent 4-fold cone points and one 2-fold cone point (χ = 0, cost $2 = 3/4 + 3/4 + 1/2). Because the Gaussian integers ℤ[i] act naturally on its square lattice, its sublattices correspond to norms a² + b², giving classic chiral colorings for n = 2, 4, 5, 8, 9, 10, 13, and so on.",
     "examples": [
       "The Pythagorean tiling of two unequal square sizes interlocking around 4-fold hubs",
       "The chiral 5-colored knight's-move lattice formed by ℤ[i]/(2 + i)",
       "Four-blade windmill mosaics where blades spiral clockwise around both hubs and tile corners",
-      "Oriented swastika-fret Greek key meanders extended periodically across a plane"
+      "Oriented interlocking four-armed fretwork meanders extended periodically across a plane"
     ],
     "applications": [
       "Chiral rotating-square auxetic metamaterials that expand laterally when pulled (negative Poisson's ratio)",
@@ -90,10 +90,10 @@
     "personalConnections": "Coloring an infinite chessboard by placing five colors a knight's move apart produces a chiral 5-color tiling with 442 symmetry—a favorite tabletop puzzle of Martin Gardner and John Conway. Escher sketched p4 tirelessly around 1938–1942 because its two distinct 4-fold hubs let him lock animal heads at one vertex and tails at the next."
   },
   "wp-333": {
-    "history": "First separated by Sohncke (1874) and Fedorov (1891) as p3, 333 is the orientation-preserving index-2 subgroup shared by both ∗333 (p3m1) and 3∗3 (p31m). Its orbifold is a flat triangular pillow made from two equilateral triangles glued edge-to-edge, concentrating all 4π of spherical curvature at three 120° cone points.",
+    "history": "First separated by Sohncke (1874) among planar point systems and tabulated as p3 by Fedorov (1891), 333 has presentation ⟨a, b | a³ = b³ = (ab)³ = 1⟩ and is the orientation-preserving index-2 subgroup shared by ∗333 (p3m1), 3∗3 (p31m), and 632 (p6). Its orbifold is a flat triangular pillow made from two equilateral triangles glued edge-to-edge, concentrating all 4π of curvature at three 120° cone points (χ = 0, cost $2 = 2/3 + 2/3 + 2/3).",
     "examples": [
-      "M. C. Escher's Reptiles tessellation (1939/1943), where three lizards meet nose-to-nose, knee-to-knee, and tail-to-tail at three distinct 3-fold hubs",
-      "A three-colored tiling of equilateral hexagons over the Eisenstein integer quotient ℤ[ω]/(1 − ω)",
+      "M. C. Escher's Reptiles tessellation (Regular Division Drawing No. 25, January 1939; lithograph March 1943), where three lizards meet nose-to-nose, knee-to-knee, and tail-to-tail at three distinct 3-fold hubs",
+      "A three-colored hexagonal tiling over the Eisenstein integer quotient ℤ[ω]/(1 − ω) whose cells carry identical chiral three-armed whorls breaking mirror and 6-fold symmetry",
       "Interlocking three-armed triskelion spirals packed on a triangular lattice",
       "Chiral three-petal Islamic plaster rosettes carved without mirror symmetry"
     ],
@@ -102,14 +102,14 @@
       "Hexagonal lattice coding and constellation shaping over the Eisenstein integers ℤ[ω]",
       "Interlocking three-way rotary cam profiles and tessellated acoustic diffuser tiles"
     ],
-    "personalConnections": "Escher's 1943 lithograph Reptiles—showing lizards climbing out of a flat p3 sketchbook page, marching over a dodecahedron, and diving back into the drawing—made 333 the most famous wallpaper group in twentieth-century art. Conway liked to tape two equilateral paper triangles along all three edges to let students hold the three-pointed 333 orbifold in their hands."
+    "personalConnections": "Escher's March 1943 lithograph Reptiles—showing lizards climbing out of a flat p3 sketchbook page (Drawing No. 25 from 1939), marching over a dodecahedron, and diving back into the drawing—made 333 the most famous wallpaper group in twentieth-century art. Conway liked to tape two equilateral paper triangles along all three edges to let students hold the three-pointed 333 orbifold in their hands."
   },
   "wp-2222": {
-    "history": "Long before Fedorov's 1891 classification of p2, 19th-century complex analysts encountered 2222 through the Weierstrass ℘-function, which maps a flat torus 2-to-1 onto the Riemann sphere branched at four points. Thurston (1980) and Conway (1992) dubbed this quotient a flat pillowcase whose 2D moduli space up to scale matches the modular curve of flat tori.",
+    "history": "Long before Fedorov's 1891 classification of p2 (and Sohncke's 1874 planar point system), 19th-century complex analysts encountered 2222 through the Weierstrass ℘-function, which maps a flat torus ℂ/Λ 2-to-1 onto the Riemann sphere branched at four half-period points. Algebraically the semidirect product ℤ² ⋊ ℤ₂ = ⟨a, b, c, d | a² = b² = c² = d² = abcd = 1⟩, it contains ○ (p1) at index 2; Thurston (1980) and Conway (1992) dubbed this quotient a flat pillowcase whose 2D moduli space up to scale matches the modular curve of flat tori (χ = 0, cost $2 = 4 × 1/2).",
     "examples": [
       "The 2-to-1 branched elliptic cover ℂ/Λ → ℂℙ¹ defined by z ↦ −z",
       "A general oblique parallelogram tiling populated with identical S-shaped motifs",
-      "An unflipped twill or basket weave built from asymmetric Z-twisted yarn strands",
+      "An unflipped twill or 2×2 basket weave built from asymmetric Z-twisted yarn strands",
       "A standard rectangular sheet folded in half and sewn along three sides into a four-cornered pouch"
     ],
     "applications": [
@@ -120,25 +120,25 @@
     "personalConnections": "Thurston celebrated 2222 because anyone can sew its orbifold in ten minutes: fold a flat piece of cloth in half and stitch the three open seams, leaving four 180° tips where a tiny cone angle of π makes a flat surface act like a sphere. A billiard ball rolling across that sewn pillowcase follows a straight line when unfolded back to the plane."
   },
   "wp-4star2": {
-    "history": "Designated p4gm (short p4g) by Niggli (1924) and the 1935 International Tables following Fedorov (1891), this mixed group places 4-fold rotations strictly off its orthogonal mirror grid while 2-fold centers sit on mirror intersections. Conway's 4∗2 captures the inevitable consequence: adjacent mirror-bounded squares hold alternating clockwise and counterclockwise 4-fold pinwheels.",
+    "history": "Designated p4gm (short p4g) by Niggli (1924) and the 1935 Internationale Tabellen following Fedorov (1891), this mixed group places 4-fold rotations strictly off its diagonal mirror grid while 2-fold centers sit on mirror intersections. It sits at index 2 inside ∗442 (p4m) and is double-covered at index 2 by 442 (p4); Conway's 4∗2 captures its geometry: adjacent mirror-bounded squares hold alternating clockwise and counterclockwise 4-fold pinwheels (χ = 0, cost $2 = 3/4 + 1 + 1/4).",
     "examples": [
       "The semiregular snub square tiling (3².4.3.4), dual to the Cairo pentagonal tiling",
-      "A checkerboard of alternating left- and right-handed four-armed pinwheels separated by horizontal and vertical mirrors",
-      "Interlocking two-color square-and-triangle Islamic lattice screens without diagonal mirrors",
+      "A checkerboard of alternating left- and right-handed four-armed pinwheels separated by diagonal mirrors",
+      "Interlocking two-color square-and-triangle Islamic lattice screens without axial mirrors through the 4-fold hubs",
       "Alternating clockwise and counterclockwise four-leaf clover mosaics in tatami-style grids"
     ],
     "applications": [
-      "Describing the p4g 'clock reconstruction' of carbon, nitrogen, or oxygen overlayers on Ni(100) and Cu(100) crystal faces",
+      "Describing the (2×2)p4g 'clock reconstruction' induced by carbon or nitrogen chemisorption on Ni(100) surfaces (established by Onuferko, Woodruff & Holland in 1979; distinct from oxygen on Ni(100) c(2×2) or Cu(100) missing-row reconstructions)",
       "Designing planar auxetic rotating-square mechanisms whose hinges alternate chirality",
       "Architectural perforated screens and decorative cast-iron grilles"
     ],
     "personalConnections": "Conway warned in The Symmetries of Things that 4∗2 is the easiest wallpaper group to misidentify by eye: people spot the 4-fold centers and the mirrors and automatically guess ∗442, overlooking that every mirror dodges the 4-fold hubs. Once you check whether neighboring pinwheels spin in opposite directions, you never confuse them again."
   },
   "wp-3star3": {
-    "history": "Codified as p31m in crystallographic tables (Niggli 1924; International Tables 1935) after Fedorov (1891), 3∗3 is an index-2 subgroup of ∗632 distinct from ∗333 (p3m1). Its orbifold is a flat kite of two 30°–60°–90° triangles glued along their short edges around a 120° cone point (3) while the long mirror edges meet at a 60° corner (∗3).",
+    "history": "Codified as p31m in crystallographic tables (Niggli 1924; Internationale Tabellen 1935) after Fedorov (1891), 3∗3 is an index-2 subgroup of ∗632 (p6m) distinct from ∗333 (p3m1) and double-covered at index 2 by 333 (p3). Its orbifold is a flat kite formed by folding an equilateral mirror triangle around its centroidal 120° cone point (3) while the mirror edges meet at a 60° corner (∗3, χ = 0, cost $2 = 2/3 + 1 + 1/3).",
     "examples": [
       "An equilateral mirror-triangle grid containing an off-mirror 3-fold pinwheel inside each triangle that reverses spin across every wall",
-      "A hexagonal honeycomb lattice decorated with alternating chiral trimers on its two sublattices",
+      "A hexagonal honeycomb lattice decorated with opposite-chirality 3-fold trimers on its two sublattices (leaving mirrors through hexagon centers)",
       "Staggered three-petaled rosettes packed so mirrors run between—but not through—the rosette hubs",
       "Triangular tessellations of mirrored bird silhouettes circling an off-mirror 3-fold pivot"
     ],
@@ -150,7 +150,7 @@
     "personalConnections": "Crystallography students famously dread telling p3m1 (∗333) apart from p31m (3∗3) on pattern-recognition quizzes. Conway's notation turns that frustration into a one-second diagnostic: check whether every 3-fold rotation hub sits on a mirror line (∗333) or whether a 3-fold hub floats free inside the mirror triangles (3∗3)."
   },
   "wp-2star22": {
-    "history": "Identified by Fedorov and Schoenflies in 1891 as c2mm (short cmm), this is the centered-rectangular sibling of ∗2222 (pmm). Conway wrote it 2∗22 to depict its orbifold directly: a flat disk bounded by a mirror rim with two 90° corners (∗22) and one interior 180° rotation center (2) sitting off the mirrors.",
+    "history": "Enumerated by Fedorov (1891) as c2mm (short cmm, implicit in Schoenflies's 1891 space groups), this centered-rectangular sibling of ∗2222 (pmm) sits at index 2 inside ∗442 (p4m) and index 3 inside ∗632 (p6m), and contains 2222 (p2), ∗× (cm), and period-doubled ∗2222 (pmm) at index 2. Conway wrote it 2∗22 to depict its orbifold directly: a flat disk bounded by a mirror rim with two 90° corners (∗22) and one interior 180° rotation center (2) sitting off the mirrors (χ = 0, cost $2 = 1/2 + 1 + 1/4 + 1/4).",
     "examples": [
       "A classic running-bond brick wall where mirrors bisect brick faces and 180° half-turns sit in staggered vertical mortar joints",
       "Elongated hexagonal tilings (such as staggered honeycomb or chicken-wire cells) with perpendicular symmetry axes",
@@ -165,27 +165,27 @@
     "personalConnections": "Walk past any ordinary brick sidewalk or wall and look for the symmetries: the mirror lines run straight through the middles of the bricks, while the 180° rotation centers hide in the staggered vertical joints between courses. That simple half-brick offset is all it takes to turn ∗2222 into 2∗22."
   },
   "wp-22star": {
-    "history": "Classified by Fedorov (1891) as p2mg (short pmg), this group couples parallel mirror lines with perpendicular glide axes passing through 2-fold centers midway between the mirrors. Conway's signature 22∗ describes its orbifold as a flat disk with a smooth mirror boundary (∗) and two interior order-2 cone points (22).",
+    "history": "Classified by Fedorov (1891) as p2mg (short pmg), this group sits at index 2 inside ∗2222 (pmm) and 2∗22 (cmm), and contains 2222 (p2), ∗∗ (pm), and period-doubled ×× (pg) at index 2. It couples parallel mirror lines with perpendicular glide axes passing through 2-fold centers midway between the mirrors; Conway's signature 22∗ describes its orbifold as a flat disk with a smooth mirror boundary (∗) and two interior order-2 cone points (χ = 0, cost $2 = 1/2 + 1/2 + 1).",
     "examples": [
-      "Stacked horizontal sine waves shifted by half a wavelength on every second row",
+      "Stacked identical horizontal sine waves (kept in phase from row to row), where vertical mirrors bisect every crest and trough while 180° centers sit at zero crossings and midway between rows",
       "Rows of symmetric hearts or bells stacked with alternating rows upside-down and offset by half a period",
-      "Classic interlocking zig-zag wave strips with vertical reflection lines through every crest and trough",
-      "Braided guilloché molding bands repeated in parallel offset rows"
+      "In-phase stacked zigzag wave strips or braided ribbons with vertical reflection lines through every peak and valley",
+      "Braided guilloché molding bands repeated in parallel in-phase rows"
     ],
     "applications": [
       "Modeling thermally or mechanically buckled thin-film wrinkle patterns in soft matter and MEMS",
       "Designing two-dimensional optical phase gratings and sinusoidal diffraction masks",
       "Programming jacquard and dobby textile looms for reversible wavy-stripe fabrics"
     ],
-    "personalConnections": "Take a single 2∗∞ frieze strip of symmetric crests and troughs and stack copies underneath it, shifting each new strip by half a wavelength: immediately the 1D frieze promotes itself into the 2D wallpaper 22∗. Doris Schattschneider highlighted this row-stacking trick in her celebrated 1978 Monthly guide so readers could recognize pmg instantly."
+    "personalConnections": "Stack identical 2∗∞ sine waves directly above one another in phase and the 1D frieze promotes itself to 22∗ (whereas shifting alternating sine-wave rows by half a wavelength introduces horizontal mirrors and jumps to 2∗22); alternatively, stack ∗∞∞ rows of hearts with alternating rows flipped upside-down and shifted by half a period. Doris Schattschneider highlighted these perpendicular glide-and-mirror diagnostics in her celebrated 1978 Monthly guide so readers could spot pmg at a glance."
   },
   "wp-star-star": {
-    "history": "Fedorov (1891) listed p1m1 (short pm) as the simplest mirror-bearing wallpaper group without any rotational centers. Conway denoted it ∗∗ because its quotient orbifold is a flat cylinder (annulus) bounded by two disjoint mirror circles (∗ and ∗), parameterized by one continuous aspect ratio.",
+    "history": "Fedorov (1891) listed p1m1 (short pm) as the simplest mirror-bearing wallpaper group without any rotational centers, algebraically isomorphic to ℤ × D_∞ and sitting at index 2 inside both ∗2222 (pmm) and 22∗ (pmg). Conway denoted it ∗∗ because its quotient orbifold is a flat cylinder (annulus) bounded by two disjoint mirror circles (∗ and ∗), parameterized by one continuous aspect ratio (χ = 0, cost $2 = 1 + 1).",
     "examples": [
       "Aligned columns of identical symmetric upward-pointing chevrons or pine trees with no top-to-bottom flip",
       "Stacked horizontal ∗∞∞ frieze bands kept strictly in phase from row to row",
       "Parallel rows of symmetric arrowheads or vases facing a single direction across the entire plane",
-      "Two-color parallel vertical stripe lattices carrying directional asymmetric notches along each seam"
+      "Parallel vertical mirror-symmetric stripes bearing upward-pointing notches along their seams"
     ],
     "applications": [
       "Modeling polar 1D-periodic diffraction gratings and directional microfluidic ridge arrays",
@@ -195,41 +195,41 @@
     "personalConnections": "Most real striped wallpaper actually belongs to ∗2222 because the stripes look the same upside-down; to build true ∗∗, you need a bilaterally symmetric motif with a clear top and bottom, like rows of upright tulips. Escher found pm somewhat rigid compared to cm and pg and created very few tessellations in this group."
   },
   "wp-star-cross": {
-    "history": "Distinguished from pm by Fedorov (1891) and Niggli (1924) via its centered-rectangular Bravais lattice, c1m1 (short cm) pairs parallel mirrors with alternating parallel glide-reflection axes. Conway's signature ∗× reveals its surprising topology: the orbifold is a flat Möbius band with one mirror edge (∗) and one crosscap (×).",
+    "history": "Distinguished from pm by Fedorov (1891) and Niggli (1924) via its centered-rectangular Bravais lattice, c1m1 (short cm) pairs parallel mirrors with alternating parallel glide-reflection axes and sits at index 2 inside 2∗22 (cmm) and index 3 inside ∗333 (p3m1) and 3∗3 (p31m). Conway's signature ∗× reveals its surprising topology: the orbifold is a flat Möbius band with one mirror edge (∗) and one crosscap (×, χ = 0, cost $2 = 1 + 1).",
     "examples": [
-      "Brick-staggered columns of upward-pointing symmetric arrowheads or cypress trees",
-      "Rows of bilaterally symmetric butterflies or leaves shifted by half a period on every other column",
-      "Centered-rectangular lattices of V-shaped chevrons forming continuous herringbone columns",
-      "Puckered atomic bilayers whose mirror-symmetric ridges stagger from row to row"
+      "Brick-staggered columns of upward-pointing symmetric arrowheads or cypress trees (such as Escher's Regular Division Drawing No. 91, Beetles)",
+      "Rows of bilaterally symmetric butterflies or leaves shifted by half a period on every second row",
+      "Centered-rectangular lattices of V-shaped chevrons or Japanese seigaiha overlapping wave tiles",
+      "Unreconstructed stepped fcc(311) metal crystal faces (such as Cu(311) and Ni(311)), where close-packed atomic rows preserve a mirror plane while terraces stagger in a centered rectangular net"
     ],
     "applications": [
-      "Describing anisotropic polar crystal sheets such as monolayer black phosphorus (phosphorene) and group-IV monochalcogenides",
+      "Surface crystallography of stepped fcc(311) metal faces, centered-rectangular adsorbate overlayers, and polar monoclinic cm11 (Layer Group 13) 2D sheets such as distorted BiS₂ phases",
       "Designing staggered chevron heat-exchanger fins and chevron micro-mixers",
       "Modeling pleated herringbone origami and textile structures"
     ],
     "personalConnections": "Start with a ∗∗ wallpaper of aligned upward arrows and simply slide every odd-numbered column upward by half a step: without introducing any rotations, you weave glide-reflection axes midway between the mirrors and twist the flat annulus orbifold into a flat Möbius strip. That side-by-side transformation is a highlight of Conway's $2 magic theorem."
   },
   "wp-22x": {
-    "history": "Listed by Fedorov (1891) as p2gg (short pgg), this group has long been famous as the subtlest Euclidean group to spot by eye because it combines two orthogonal families of glide reflections with 2-fold centers and no mirrors. Conway's 22× identifies its orbifold as a real projective plane ℝℙ² bearing two order-2 cone points.",
+    "history": "Listed by Fedorov (1891) as p2gg (short pgg), this group has long been famous as the subtlest Euclidean group to spot by eye because it combines two orthogonal families of glide reflections with 2-fold centers and zero mirrors. Sitting at index 2 inside 4∗2 (p4g), 2∗22 (cmm), and 22∗ (pmg), and containing ×× (pg) and 2222 (p2) at index 2, Conway's 22× identifies its orbifold as a real projective plane ℝℙ² bearing two order-2 cone points (χ = 0, cost $2 = 1/2 + 1/2 + 1).",
     "examples": [
       "Classic 45°-rotated herringbone brick paving built from 2:1 rectangular pavers meeting in L-joints",
-      "Rectangularly deformed Cairo pentagonal tilings whose mirror lines are broken while half-turns and glides survive",
-      "Interlocking asymmetric bird or reptile tessellations turning 180° at edge midpoints and flipping via perpendicular glides",
-      "Alternating tilted domino tilings with asymmetric grain along each tile"
+      "Rectangularly deformed Cairo pentagonal tilings whose 4-fold rotations and mirrors are broken while half-turns and orthogonal glides survive",
+      "Escher's interlocking periodic drawings turning 180° at edge midpoints and flipping via perpendicular glides (such as Regular Division Drawing No. 2, Lions/Dogs)",
+      "Herringbone molecular crystal projections in organic semiconductors such as pentacene thin films (verified as p2gg by grazing-incidence X-ray diffraction)"
     ],
     "applications": [
       "Civil engineering of interlocking herringbone road pavers, which resist braking shear far better than aligned ∗2222 bricks",
-      "Modeling herringbone liquid-crystal molecular packings and organic semiconductor crystals (such as pentacene)",
+      "Modeling herringbone liquid-crystal molecular packings and organic semiconductor thin films (such as pentacene and DNTT)",
       "Synthesizing seamless non-mirror weave textures in procedural graphics"
     ],
-    "personalConnections": "Branko Grünbaum famously noted that pgg is among the rarest symmetries in classical Islamic tilework—appearing only tentatively or absent in the Alhambra's ceramic mosaics—precisely because artisans worked with reflection and rotation rather than orthogonal glides. Yet every pedestrian who walks across a herringbone brick sidewalk steps on 22× every day."
+    "personalConnections": "Whether pgg appears in the Alhambra has sparked a celebrated debate: Edith Müller (1944) and José María Montesinos (1987) reported finding all 17 groups there, whereas Branko Grünbaum (1986; Notices of the AMS, 2006) showed that under strict treatment of color and authentic Nasrid ceramic mosaics, pgg—along with pg, p2, and p3m1—is absent or rests on restored/recolored fragments. Yet every pedestrian who walks across a herringbone brick sidewalk steps on 22× every day."
   },
   "wp-xx": {
-    "history": "Fedorov (1891) identified p1g1 (short pg) as the sole non-orientable plane group containing neither mirrors nor rotation points, shortly after Felix Klein described the non-orientable surface in 1882. Conway's signature ×× reads off its orbifold topology as two crosscaps (ℝℙ² # ℝℙ²), realizing a flat Klein bottle with a 1D aspect-ratio modulus.",
+    "history": "Fedorov (1891) identified p1g1 (short pg) as the sole non-orientable plane group containing neither mirrors nor rotation points, shortly after Felix Klein described the non-orientable bottle in 1882. Sitting at index 2 inside ∗× (cm), 22× (pgg), and period-doubled 22∗ (pmg), and double-covered by ○ (p1), its fundamental group is ⟨x, y | x²y² = 1⟩; Conway's signature ×× reads off its orbifold topology as two crosscaps (ℝℙ² # ℝℙ²), realizing a flat Klein bottle with a 1D aspect-ratio modulus (χ = 0, cost $2 = 1 + 1).",
     "examples": [
-      "M. C. Escher's interlocking Horsemen tessellation (1946), where riders gallop along parallel lanes flipping left-to-right at every column",
+      "M. C. Escher's interlocking Horsemen tessellation (Regular Division Drawing No. 67, July 1946), where vertical glide-reflection axes flip left-facing white riders into right-facing dark riders while shifting them vertically",
       "Parallel straight tracks of alternating left and right human footprints marching across wet sand",
-      "Stacked rows of parallel glide-reflected fish or lizards with zero rotational symmetries",
+      "Stacked rows of parallel glide-reflected fish or frogs (such as Escher's Drawing No. 109) with zero rotational symmetries",
       "A rectangular strip glued straight top-to-bottom and half-twisted left-to-right into a flat Klein bottle"
     ],
     "applications": [
@@ -237,13 +237,13 @@
       "Modeling twisted smectic-C* liquid-crystal stripe phases without inversion symmetry",
       "Pedagogical models of non-orientable surfaces and covering spaces in algebraic topology"
     ],
-    "personalConnections": "Look behind you after walking straight across fresh snow: your alternating left and right footprints trace a 1D ×∞ glide frieze, and marching parallel lanes side-by-side fills the plane with ×× symmetry. Escher adored pg for his Horsemen woodcuts because glide reflection kept every rider moving forward while flipping rider against rider effortlessly."
+    "personalConnections": "Look behind you after walking straight across fresh snow: your alternating left and right footprints trace a 1D ∞× glide frieze, and marching parallel lanes side-by-side fills the plane with ×× symmetry. Escher prized pg for Drawing No. 67 and his 1946 Horseman woodcut because vertical glide reflections kept white riders galloping left and dark riders galloping right in tight lockstep."
   },
   "wp-o": {
-    "history": "Pure 2D lattice translations (p1) trace back to Auguste Bravais's 1848–1850 crystal lattices and Carl Friedrich Gauss's 1831 reduction theory of positive-definite binary quadratic forms, decades before Fedorov's 1891 enumeration. Conway called its single-handle orbifold ○ ('wonder'), worth the full $2 in his magic theorem, and Thurston used flat tori as the cross-sections of hyperbolic 3-manifold cusps.",
+    "history": "Pure 2D lattice translations (p1, π₁ ≅ ℤ²) trace back to Auguste Bravais's 1848–1850 crystal lattices and Carl Friedrich Gauss's 1831 reduction theory of positive-definite binary quadratic forms, decades before Fedorov's 1891 enumeration. Sitting as the orientation-preserving translation normal subgroup of every wallpaper group, its single-handle orbifold ○ ('wonder', χ = 0, cost $2) was used by Thurston as the cross-section of hyperbolic 3-manifold cusps.",
     "examples": [
       "The family of flat tori ℂ/(ℤ + ℤτ) parametrized by τ in the upper half-plane",
-      "M. C. Escher's interlocking winged-horse Pegasus lattice translated without rotation or reflection",
+      "M. C. Escher's interlocking winged-horse Pegasus tessellation (Regular Division Drawing No. 105, 1959) translated without rotation or reflection",
       "Periodic tilings of totally asymmetric tiles, such as chiral L-tetrominoes or oriented puzzle pieces",
       "Toroidal wrap-around cellular automata such as Conway's Game of Life on an M × N periodic grid"
     ],

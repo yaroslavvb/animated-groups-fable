@@ -1,26 +1,26 @@
 {
   "star-237": {
-    "history": "Carl Ludwig Siegel proved in 1945 that no discrete Fuchsian reflection group can enclose a smaller fundamental domain than the triangle with angles 90°, 60°, and 25.71° (π/2, π/3, π/7). Henri Poincaré had introduced hyperbolic triangle groups in his 1882 Acta Mathematica memoir, and Felix Klein had already used the (2,3,7) tiling in 1878–1879 to study the symmetries of his quartic curve. H. S. M. Coxeter later popularized the bracket notation [2,3,7], while John Conway and William Thurston framed it as the ∗237 corner of the orbifold universe.",
+    "history": "Carl Ludwig Siegel proved in 1945 that no discrete Fuchsian reflection group can enclose a smaller fundamental domain than the triangle with angles 90°, 60°, and 25.71° (π/2, π/3, π/7), whose Euler characteristic is χ = −1/84 and area is π(1 − 1/2 − 1/3 − 1/7) = π/42. Henri Poincaré had introduced hyperbolic triangle groups in his 1882 Acta Mathematica memoir, and Felix Klein had already used the (2,3,7) tiling in 1878–1879 to study the symmetries of his quartic curve. H. S. M. Coxeter later popularized the bracket presentation [2,3,7] = ⟨r₀, r₁, r₂ | rᵢ² = (r₀r₁)² = (r₁r₂)³ = (r₀r₂)⁷ = 1⟩, while John Conway and William Thurston framed it as the ∗237 corner of the orbifold universe.",
     "examples": [
-      "The regular {3,7} hyperbolic tessellation of equilateral triangles meeting seven around each vertex, sliced into six ∗237 right triangles per face.",
-      "The dual {7,3} hyperbolic honeycomb of regular heptagons meeting three per vertex—a negatively curved cousin of the soccer-ball pentagon-hexagon pattern.",
-      "Klein's 14-gon fundamental domain for the genus-3 quartic, assembled from 336 copies of the ∗237 mirror triangle.",
+      "The regular {3,7} hyperbolic tessellation of equilateral triangles (angles 2π/7, area π/7) meeting seven around each vertex, sliced into six ∗237 right triangles per face.",
+      "The dual {7,3} hyperbolic honeycomb of regular heptagons (angles 2π/3, area π/3) meeting three per vertex, partitioned into 14 ∗237 mirror triangles per heptagon.",
+      "Klein's 14-gon fundamental domain for the genus-3 quartic (χ = −4, area 8π), assembled from 336 copies of the ∗237 mirror triangle matching |PGL(2,7)| = 336.",
       "William Thurston's hand-built hyperbolic paper-and-tape models and polyhedral sewing patterns illustrating sharp curvature concentration at seven-way vertices."
     ],
     "applications": [
       "Serves as the universal lower bound in hyperbolic volume and systole estimates for 2D orbifolds and 3-manifold cusp cross-sections.",
-      "Generates finite reflection quotients used to construct hyperbolic quantum error-correcting surface codes with high encoding rates.",
+      "Generates finite reflection quotients and arithmetic quaternion orders over the cubic field ℚ(cos(2π/7)) used to construct hyperbolic quantum error-correcting surface codes.",
       "Provides extreme-packing benchmarks in non-Euclidean crystallography and negatively curved metamaterial lattices."
     ],
-    "personalConnections": "Siegel solved the minimal-area problem in 1945 during the closing months of World War II while at the Institute for Advanced Study in Princeton, turning a question about Fuchsian covolumes into a crisp arithmetic inequality on 1/p + 1/q + 1/r. Picture trying to fold a sheet of paper so tightly that its mirror walls pinch as close together as negative curvature allows without collapsing into flat space: π/7 is just barely sharp enough to keep the triangle hyperbolic, because π/6 would flatten it into a Euclidean 30-60-90 triangle."
+    "personalConnections": "Siegel solved the minimal-area problem in 1945 during the closing months of World War II while at the Institute for Advanced Study in Princeton, turning a question about Fuchsian covolumes into a crisp arithmetic inequality maximizing 1/p + 1/q + 1/r < 1 at 1/2 + 1/3 + 1/7 = 41/42. Picture trying to fold a sheet of paper so tightly that its mirror walls pinch as close together as negative curvature allows without collapsing into flat space: π/7 is just barely sharp enough to keep the triangle hyperbolic, because π/6 would flatten it into a Euclidean 30°-60°-90° triangle."
   },
   "237": {
-    "history": "Adolf Hurwitz proved in 1893 that a compact Riemann surface of genus g ≥ 2 can admit at most 84(g − 1) orientation-preserving conformal automorphisms, with equality if and only if the surface is a regular branched cover of the (2,3,7) sphere orbifold. Felix Klein had uncovered the first extremal example in 1879 via the modular curve X(7), and A. M. Macbeath proved in 1961 that infinitely many Hurwitz genera exist, starting with genus 3, 7, 14, and 17.",
+    "history": "Adolf Hurwitz proved in 1893 that a compact Riemann surface of genus g ≥ 2 can admit at most 84(g − 1) orientation-preserving conformal automorphisms, since dividing the Gauss–Bonnet surface area 4π(g − 1) by the minimal orientable orbifold area π/21 (χ = −1/42) gives exactly 84(g − 1), with equality if and only if the surface is a regular branched cover of the (2,3,7) sphere orbifold. Felix Klein had uncovered the first extremal example in 1878–1879 via the modular curve X(7), and A. M. Macbeath proved in 1961 that infinitely many Hurwitz genera exist, starting with genus 3, 7, 14, and 17.",
     "examples": [
-      "Klein's quartic curve x³y + y³z + z³x = 0, tiled by 24 heptagons or 56 triangles with automorphism group PSL(2,7) of order 168.",
-      "The Macbeath surface of genus 7, whose 504 conformal symmetries realize PSL(2,8) as a finite quotient of Δ(2,3,7).",
-      "The first Hurwitz triplet at genus 14, three distinct Riemann surfaces sharing the same automorphism group PSL(2,13) of order 1092.",
-      "Helaman Ferguson's marble sculpture \"The Eightfold Way\" at MSRI (SLMath) in Berkeley, carved directly from the 24-heptagon quotient of the (2,3,7) tiling."
+      "Klein's quartic curve x³y + y³z + z³x = 0, tiled by 24 heptagons ({7,3}₈: 24 faces, 84 edges, 56 vertices, 21 Petrie octagons) or 56 triangles with automorphism group PSL(2,7) of order 168.",
+      "The Macbeath surface of genus 7 (area 24π), tiled by 72 heptagons (252 edges, 168 vertices), whose 504 conformal symmetries realize PSL(2,8) as a finite quotient of Δ(2,3,7).",
+      "The first Hurwitz triplet at genus 14, three distinct Riemann surfaces (each tiled by 156 heptagons, 546 edges, and 364 vertices) sharing the same automorphism group PSL(2,13) of order 1,092.",
+      "Helaman Ferguson's 1993 marble sculpture \"The Eightfold Way\" at MSRI (SLMath) in Berkeley, carved directly from the 24-heptagon quotient of the (2,3,7) tiling."
     ],
     "applications": [
       "Classifies finite simple groups that are Hurwitz groups—a major thread in group theory pursued by Marston Conder and others using coset enumeration.",
@@ -30,117 +30,117 @@
     "personalConnections": "Felix Klein reportedly considered his 1879 paper on the transformation of seventh-order elliptic functions—where the 168-symmetry quartic first appeared—one of his finest mathematical achievements, and in 1993 sculptor-mathematician Helaman Ferguson immortalized it in Carrara marble outside MSRI. Hurwitz's bound feels almost paradoxical at first: adding handles to a donut lets you pack in symmetries linearly in g, yet the tightest possible choreography is governed forever by the same tiny 2-3-7 triangle."
   },
   "star-238": {
-    "history": "Oskar Bolza (1887) and Walther von Dyck (1880) analyzed the symmetries of the genus-2 hyperelliptic curve y² = x⁵ − x, whose full reflection-plus-rotation group is a finite quotient of the [2,3,8] Coxeter group. In 1977 Kisao Takeuchi proved that ∗238 is one of only finitely many arithmetic hyperbolic reflection triangles, linking its geometry to quaternion algebras over Q(√2).",
+    "history": "Oskar Bolza (1887) and Walther von Dyck (1880) analyzed the symmetries of the genus-2 hyperelliptic curve y² = x⁵ − x, whose full reflection-plus-rotation group GL(2,3) ⋊ ℤ₂ (order 96) is a finite quotient of the [2,3,8] Coxeter group (χ = −1/48, area π/24). In 1977 Kisao Takeuchi proved that ∗238 is one of only finitely many arithmetic hyperbolic reflection triangles, linking its geometry to a quaternion algebra over the quadratic field ℚ(√2).",
     "examples": [
-      "The regular {3,8} and {8,3} hyperbolic tilings, formed by gluing equilateral triangles eight per vertex or regular octagons three per vertex.",
-      "The octagonal fundamental polygon of the Bolza surface with opposite sides identified, partitioned into 96 copies of the (π/2, π/3, π/8) mirror triangle.",
-      "Maurits C. Escher's hyperbolic woodcut sketches and regular-octagon motifs explored in modern digital Poincaré-disk generators.",
-      "A single hyperbolic octagon glued into a double torus, carrying 16 reflection mirrors that bisect every angle and edge."
+      "The regular {3,8} and {8,3} hyperbolic tilings, formed by equilateral triangles (area π/4, 6 ∗238 triangles each) eight per vertex or regular octagons (area 2π/3, 16 ∗238 triangles each) three per vertex.",
+      "The regular octagonal fundamental domain ({8,8}, side length 2 arccosh(1 + √2) ≈ 3.0571, area 4π) of the Bolza surface with opposite sides identified, partitioned into 96 copies of the (π/2, π/3, π/8) mirror triangle.",
+      "Walther von Dyck's 1880 genus-3 regular map {3,8}₆ (32 triangles, 48 edges, 12 vertices; dual to 12 octagons), whose full symmetry group is a 192-element quotient of [2,3,8].",
+      "The glued Bolza double torus carrying 18 distinct reflection symmetries in GL(2,3) ⋊ ℤ₂, whose fixed loci form 24 closed mirror geodesics (12 four-segment apothem loops and 12 eight-segment edge-and-radius loops, totaling 144 mirror walls)."
     ],
     "applications": [
       "Provides reflection-symmetric fundamental domains for genus-2 quantum billiards and Laplace eigenfunction computations.",
-      "Underlies the {8,3} circuit-QED hyperbolic lattice experiments demonstrating non-Euclidean band structures in superconducting resonators.",
+      "Underlies the {8,3} topolectrical circuit-board experiments of Lenggenhager et al. (2022), demonstrating hyperbolic drum eigenmodes and geodesic signal propagation on a laboratory PCB.",
       "Supplies arithmetic reflection groups used to construct symmetric genus-2 Shimura-like covers and regular maps."
     ],
-    "personalConnections": "Walther von Dyck was Felix Klein's assistant in Munich when he sketched the {3,8} genus-2 map in 1880, seven years before Oskar Bolza proved its algebraic equation y² = x(x⁴ − 1) was maximally symmetric for two handles. Whenever you sew two pants-shaped surfaces together to make a symmetric two-holed pretzel, the cleanest flat-ironed crease pattern on it is governed by ∗238."
+    "personalConnections": "Walther von Dyck was Felix Klein's assistant in Munich when he sketched the {3,8} genus-3 map in 1880, seven years before Oskar Bolza proved its genus-2 cousin y² = x(x⁴ − 1) was maximally symmetric for two handles. Whenever you sew two pants-shaped surfaces together to make a symmetric two-holed pretzel, the cleanest flat-ironed crease pattern on it is governed by ∗238."
   },
   "238": {
-    "history": "In 1887, six years before Hurwitz published his general 84(g − 1) theorem, Oskar Bolza proved that among all genus-2 Riemann surfaces, y² = x⁵ − x achieves the maximum possible 48 conformal automorphisms via the quotient GL(2,3) of Δ(2,3,8). Nearly a century later, Felix Jenni (1984) proved that this same Bolza surface also maximizes the length of the shortest closed geodesic (the systole) across all genus-2 hyperbolic surfaces.",
+    "history": "In 1887, six years before Hurwitz published his general 84(g − 1) theorem, Oskar Bolza proved that among all genus-2 Riemann surfaces, y² = x⁵ − x achieves the maximum possible 48 conformal automorphisms via the quotient GL(2,3) of Δ(2,3,8) (χ = −1/24, area π/12). Nearly a century later, Felix Jenni (1984) proved that this same Bolza surface also maximizes the length of the shortest closed geodesic (the systole, 2 arccosh(1 + √2) ≈ 3.0571) across all genus-2 hyperbolic surfaces.",
     "examples": [
-      "The Bolza surface y² = x⁵ − x, represented as a regular hyperbolic octagon with opposite sides glued and 48 chiral symmetries.",
-      "The 12-vertex, 16-face regular {3,8} map on the double torus (Dyck's regular map), dual to an 8-face {8,3} map.",
+      "The Bolza surface y² = x⁵ − x, represented as a regular hyperbolic octagon ({8,8}) with opposite sides glued and 48 chiral symmetries forming GL(2,3).",
+      "The 6-vertex, 24-edge, 16-face regular {3,8}₁₂ map on the genus-2 Bolza surface (V − E + F = 6 − 24 + 16 = −2), dual to a 6-face, 24-edge, 16-vertex {8,3} map—in contrast to Dyck's genus-3 regular map {3,8}₆ (12 vertices, 48 edges, 32 triangles, |G⁺| = 96).",
       "Schottky-uniformized and Fenchel–Nielsen-deformed genus-2 surfaces passing through the symmetric GL(2,3) locus.",
-      "Hyperbolic quantum-chaos billiard models built from the Bolza octagon to test trace formulas on compact surfaces."
+      "Hyperbolic quantum-chaos billiard studies (Aurich–Steiner and the Hadamard–Gutzwiller model) applying the Selberg trace formula to periodic orbits of the Bolza octagon."
     ],
     "applications": [
       "Serves as the canonical testbed in spectral geometry for maximizing the first Laplace eigenvalue λ₁ and the systole in genus 2.",
-      "Models tight-binding electronic band structures on hyperbolic lattices via its {8,3} quotient, studied experimentally in circuit-QED resonators.",
+      "Models tight-binding band structures and automorphic Bloch theory on hyperbolic {8,3} lattices, realized experimentally in topolectrical circuit boards (Lenggenhager et al., 2022).",
       "Acts as a benchmark in computational Teichmüller theory for locating high-symmetry points in 6D moduli space M₂."
     ],
-    "personalConnections": "If a genus-2 surface were a musical drumhead, the Bolza surface is the tightest, roundest, most symmetric double-donut drum you can build—so symmetric that its shortest loop cannot be shrunk any further without breaking its 48-fold symmetry. Princeton physicist Alicia Kollár and colleagues even realized the hyperbolic {8,3} lattice physically in 2019 using superconducting microwave resonators, bringing the Bolza world onto a circuit board."
+    "personalConnections": "If a genus-2 surface were a musical drumhead, the Bolza surface is the tightest, roundest, most symmetric double-donut drum you can build—so symmetric that its shortest loop cannot be shrunk any further without breaking its 48-fold symmetry. In 2022 Patrick Lenggenhager, Tomáš Bzdušek, Ronny Thomale, and colleagues physically realized a hyperbolic {8,3} \"hyperbolic drum\" on an electrical circuit board (following Kollár, Fitzpatrick, and Houck's 2019 {7,3} heptagon-kagome superconducting resonator lattice), bringing hyperbolic Laplacian eigenmodes onto tabletop hardware."
   },
   "star-239": {
-    "history": "Following the ∗237 and ∗238 mirror triangles in area order, ∗239 has angles 90°, 60°, and 20° (π/2, π/3, π/9). Robert Fricke and Felix Klein cataloged triangle groups of type (2,3,n) in their 1897 treatise on automorphic functions, and Kisao Takeuchi's 1977 classification of arithmetic triangle groups confirmed ∗239 as arithmetic, tied to a quaternion algebra over the cubic field Q(cos(π/9)).",
+    "history": "Following the ∗237 and ∗238 mirror triangles in area order, ∗239 has angles 90°, 60°, and 20° (π/2, π/3, π/9) with χ = −1/36 and area π/18. Robert Fricke and Felix Klein cataloged triangle groups of type (2,3,n) in their 1897 treatise on automorphic functions, and Kisao Takeuchi's 1977 classification of arithmetic triangle groups confirmed ∗239 as arithmetic, tied to a quaternion algebra over the cubic field ℚ(cos(π/9)) (where cos(π/9) satisfies 8x³ − 6x − 1 = 0).",
     "examples": [
-      "The regular hyperbolic {3,9} tiling with nine equilateral triangles meeting at each vertex, and its dual {9,3} tiling by regular nonagons.",
-      "Finite Klein–Fricke quotients of Δ(2,3,9), including a regular {9,3} map on a genus-10 surface with 324 orientation-preserving symmetries (PSL(2,17) and PSL(2,19) also arise as quotients).",
+      "The regular hyperbolic {3,9} tiling with nine equilateral triangles (area π/3, 6 ∗239 triangles each) meeting at each vertex, and its dual {9,3} tiling by regular nonagons (area π, 18 ∗239 triangles each).",
+      "Finite quotients of Δ(2,3,9), including a reflexive regular {9,3} map on a genus-10 surface (F = 36 nonagons, E = 162 edges, V = 108 vertices, V − E + F = −18) with 324 orientation-preserving symmetries (ℤ₃³ ⋊ A₄, full group order 648), as well as PSL(2,17) (order 2,448, genus 69) and PSL(2,19) (order 3,420, genus 96).",
       "A 20°-60°-90° kaleidoscope mirror chamber constructed in the Poincaré disk or upper half-plane model.",
-      "Arithmetic Hecke eigenvalues arising from automorphic forms on the quaternion Shimura curve associated with (2,3,9)."
+      "Arithmetic Hecke eigenvalues arising from automorphic forms on the compact quaternion Shimura curve associated with (2,3,9) over ℚ(cos(π/9))."
     ],
     "applications": [
       "Provides compact Shimura curve examples in arithmetic geometry where modular-form techniques apply without cusps.",
       "Generates nonagonal hyperbolic tilings used in studying high-genus regular maps and crystallographic defect analogs.",
       "Demonstrates arithmetic spectral degeneracies in quantum-chaos studies of compact hyperbolic triangular billiards."
     ],
-    "personalConnections": "Notice how close 20° is to 30°: in flat geometry, a 30°-60°-90° set-square is on every drafter's desk, yet shaving just ten degrees off the sharpest corner bends the entire table into negative curvature. Takeuchi had to check every Galois conjugate of cos(π/9) by hand in the 1970s to verify that ∗239 still obeys integer arithmetic rules, while slightly larger triangles like (2,3,13) abruptly lose that number-theoretic magic."
+    "personalConnections": "Notice how close 20° is to 30°: in flat geometry, a 30°-60°-90° set-square is on every drafter's desk, yet shaving just ten degrees off the sharpest corner bends the entire table into negative curvature. Takeuchi checked every Galois conjugate of cos(π/9) in the 1970s to verify that ∗239 still obeys integer quaternion-order arithmetic rules, while slightly sharper triangles like (2,3,13) abruptly lose that number-theoretic magic."
   },
   "star-245": {
-    "history": "Erland Samuel Bring introduced the genus-4 algebraic curve bearing his name in 1786 while simplifying general quintic polynomials via Tschirnhaus transformations, and Anders Wiman proved in 1895 that its full automorphism group has order 240 (S₅ × Z₂). That symmetry is realized geometrically by tiling the surface with 240 copies of the hyperbolic (2,4,5) reflection triangle, which also serves as the symmetry group [4,5] of the regular {4,5} and {5,4} tilings.",
+    "history": "Erland Samuel Bring introduced the genus-4 algebraic curve bearing his name in 1786 while simplifying general quintic polynomials via Tschirnhaus transformations, and Anders Wiman proved in 1895 that its full automorphism group has order 240 (S₅ × ℤ₂). That symmetry is realized geometrically by tiling the surface (χ = −6, area 12π) with 240 copies of the hyperbolic (2,4,5) reflection triangle (χ = −1/40, area π/20)—the same Coxeter group [2,4,5] = [4,5] as ∗452.",
     "examples": [
-      "Bring's curve in CP⁴ defined by x₁+x₂+x₃+x₄+x₅ = 0, ∑xᵢ² = 0, ∑xᵢ³ = 0, whose 120-element chiral symmetry extends to 240 via complex conjugation.",
-      "The regular {5,4} tiling of H² by right-angled pentagons (four around every vertex), each pentagon built from ten ∗245 triangles.",
-      "The dual {4,5} tiling of 72°-cornered hyperbolic squares meeting five at a vertex, corresponding to the 24 pentagonal faces of Bring's surface.",
-      "Conway's polyhedral view of Bring's surface as the 20-gonal boundary identification of the small stellated dodecahedron pattern."
+      "Bring's curve in ℂℙ⁴ defined by x₁+x₂+x₃+x₄+x₅ = 0, ∑xᵢ² = 0, ∑xᵢ³ = 0, whose 120-element chiral symmetry S₅ extends to order 240 via complex conjugation.",
+      "The regular {5,4} tiling of ℍ² by right-angled (90°) pentagons (side arccosh((1+√5)/2) ≈ 1.0613, area π/2 = 10 × π/20), yielding 24 pentagons, 60 edges, and 30 vertices on Bring's genus-4 surface.",
+      "The dual {4,5} tiling of 72°-cornered hyperbolic squares (area 2π/5 = 8 × π/20) meeting five at a vertex, giving 30 squares, 60 edges, and 24 five-valent vertices on Bring's surface.",
+      "Riera and Rodríguez's (1992) regular hyperbolic 20-gon (area 12π) fundamental domain with paired boundary edges, alongside Weber's (2005) and Klein's realization of Bring's curve via the 12-pentagon {5,5} small stellated dodecahedron."
     ],
     "applications": [
       "Connects hyperbolic tessellations directly to the classical Galois theory of the quintic equation and Klein's icosahedral solution.",
       "Produces regular hyperbolic {5,4} surface codes—among the earliest concrete families of finite-rate quantum LDPC codes.",
-      "Yields compact arithmetic Shimura curves used to study special values of L-functions and period integrals."
+      "Yields compact arithmetic Shimura curves over ℚ(√5) used to study special values of L-functions and period integrals."
     ],
     "personalConnections": "Bring was a Swedish history and mathematics professor at Lund University whose 1786 quintic reduction went largely unnoticed until Klein's 1884 Lectures on the Icosahedron connected five variables summing to zero with the symmetries of a hyperbolic pentagon. Every time you glue right-angled pentagons four-to-a-corner, you are physically stitching together pieces of the same symmetry that governs the unsolvability of the fifth-degree equation."
   },
   "245": {
-    "history": "Derived from the orientation-preserving subgroup of ∗245, Δ(2,4,5) was shown by Wiman (1895) to have the symmetric group S₅ as a smooth genus-4 quotient, representing Bring's curve. In Kisao Takeuchi's 1977 census of arithmetic Fuchsian triangle groups, (2,4,5) stands out as an arithmetic group over the golden-ratio field Q(√5), linking hyperbolic right-angled pentagons directly to Fibonacci numbers.",
+    "history": "Derived as the index-2 orientation-preserving subgroup of ∗245 (χ = −1/20, area π/10), Δ(2,4,5) was shown by Anders Wiman (1895) to have the symmetric group S₅ (order 120) as a smooth genus-4 quotient, representing Bring's curve. In Kisao Takeuchi's 1977 census of arithmetic Fuchsian triangle groups, (2,4,5) stands out as an arithmetic group over the golden-ratio field ℚ(√5), linking hyperbolic right-angled pentagons directly to Fibonacci numbers.",
     "examples": [
-      "The 24 regular 72° pentagons tiling Bring's genus-4 surface, permuted faithfully by S₅ ≅ Δ(2,4,5)/N.",
-      "The chiral {4,5} square tiling on a genus-4 surface with 30 squares, 24 vertices, and 60 edges.",
-      "A hyperbolic kaleidoscope of 2-fold, 4-fold, and 5-fold rotation centers in the Poincaré disk.",
-      "The hyperbolic counterpart to the spherical (2,3,5) icosahedral group, replacing a triangle face with a square."
+      "The 24 regular right-angled (90°) pentagons ({5,4}: 24 faces, 60 edges, 30 vertices) tiling Bring's genus-4 surface and permuted faithfully by S₅ ≅ Δ(2,4,5)/N—contrasting with the 12 72°-pentagons of {5,5} under the index-2 subgroup A₅.",
+      "The dual chiral {4,5} square tiling on Bring's genus-4 surface with 30 72°-cornered squares, 60 edges, and 24 vertices (30 − 60 + 24 = −6).",
+      "A hyperbolic kaleidoscope of 2-fold, 4-fold, and 5-fold rotation centers in the Poincaré disk, 120 copies of which assemble into Bring's surface.",
+      "The hyperbolic counterpart to the spherical (2,3,5) icosahedral group (A₅) and Euclidean (2,4,4) square group, pushing 1/2 + 1/4 + 1/5 = 19/20 < 1."
     ],
     "applications": [
-      "Underlies explicit algebraic models of genus-4 Shimura curves and modular parameterizations over Q(√5).",
+      "Underlies explicit algebraic models of genus-4 Shimura curves and modular parameterizations over ℚ(√5).",
       "Serves as an exact benchmark for numerical conformal mapping and Schottky-group uniformization of Bring's surface.",
       "Provides symmetries for hyperbolic fullerene analogs and multi-handle molecular cages studied in theoretical chemistry."
     ],
     "personalConnections": "In flat space, you cannot even fit regular pentagons together without gaps, and on a sphere three pentagons around a vertex close up into a soccer-ball dodecahedron. Pushing four pentagons around a vertex forces you into hyperbolic space—and magically drops you straight onto the 120 permutations of five objects, the exact group S₅ that Évariste Galois proved cannot be broken down into solvable steps."
   },
   "2-3-13": {
-    "history": "In a landmark 1977 paper in the Journal of the Mathematical Society of Japan, Kisao Takeuchi completely classified all 85 arithmetic Fuchsian triangle groups, proving that among (2,3,n) only n ∈ {7, 8, 9, 10, 11, 12, 14, 16, 18, 24, 30, ∞} are arithmetic. That made Δ(2,3,13) the very first non-arithmetic compact triangle group, a striking illustration of Grigory Margulis's 1974 commensurator theorem.",
+    "history": "In a landmark 1977 paper in the Journal of the Mathematical Society of Japan (Vol. 29), Kisao Takeuchi completely classified all 85 arithmetic Fuchsian triangle groups, proving that among (2,3,n) only n ∈ {7, 8, 9, 10, 11, 12, 14, 16, 18, 24, 30, ∞} are arithmetic. That made Δ(2,3,13) (χ = −7/78, area 7π/39) the very first non-arithmetic compact triangle group, a striking illustration of Grigory Margulis's 1974–1975 commensurator theorem.",
     "examples": [
-      "The hyperbolic triangle with angles 90°, 60°, and 13.85° (π/13) doubled across its edges to form a 2-3-13 sphere orbifold.",
-      "Finite simple quotients of Δ(2,3,13) such as PSL(2,13) and PSL(2,25), which yield high-genus regular maps without quaternion-algebra origin.",
-      "A Galois conjugate embedding of its trace field Q(cos(π/13)) where the associated quaternion algebra fails to be ramified at every infinite place except one.",
+      "The hyperbolic triangle with angles 90°, 60°, and 13.85° (π/13) doubled across its edges to form a 2-3-13 sphere orbifold of area 7π/39 (χ = −7/78).",
+      "Finite simple quotients of Δ(2,3,13) such as PSL(2,13) (order 1,092, genus 50) and PSL(2,25) (order 7,800, genus 351), which yield high-genus regular maps without quaternion-algebra origin.",
+      "The Galois conjugate embedding of its degree-6 trace field ℚ(cos(2π/13)) sending cos(2π/13) ↦ cos(4π/13) > 1/2 (k = 2 ≤ 13/6), where the associated quaternion algebra splits into M₂(ℝ) instead of ramifying.",
       "The side-by-side spectral comparison between Δ(2,3,13) and arithmetic Δ(2,3,12) or Δ(2,3,14)."
     ],
     "applications": [
-      "Demonstrates Margulis's commensurability dichotomy in practice: its commensurator in PSL(2,R) is discrete, unlike arithmetic groups whose commensurator is dense.",
+      "Demonstrates Margulis's commensurability dichotomy in practice: its commensurator in PSL(2,ℝ) is discrete, unlike arithmetic groups whose commensurator is dense.",
       "Serves as a prime test case in quantum chaos (Bogomolny–Georgeot–Giannoni–Schmit, 1992): unlike arithmetic triangles that show anomalous Poisson-like level spacing, (2,3,13) obeys generic random-matrix GOE statistics.",
       "Guides constructions of non-arithmetic hyperbolic 3-orbifolds built from triangle-group building blocks."
     ],
     "personalConnections": "Looking at the list of arithmetic n—7, 8, 9, 10, 11, 12, then jumping over 13 to 14—feels like hitting a hidden pothole in the number line. Takeuchi's discovery amazed dynamicists and physicists alike: merely changing a 12-fold corner to a 13-fold corner destroys the hidden integer-lattice arithmetic inside the hyperbolic plane, turning orderly quantum energy levels into chaotic random-matrix fluctuations."
   },
   "2-3-30": {
-    "history": "Kisao Takeuchi proved in 1977 that n = 30 is the absolute ceiling for compact arithmetic (2,3,n) triangle groups; beyond 30, only the cusped modular limit n = ∞ remains arithmetic. Because φ(30) = 8, the invariant trace field Q(cos(π/15)) has degree 4 over Q, making Δ(2,3,30) the arithmetic pinnacle of the (2,3,n) sequence before non-arithmeticity takes over forever.",
+    "history": "Kisao Takeuchi proved in 1977 that n = 30 is the absolute ceiling for compact arithmetic (2,3,n) triangle groups (χ = −2/15, area 4π/15); beyond 30, only the cusped modular limit n = ∞ remains arithmetic. Because φ(30) = 8, the invariant trace field ℚ(cos(π/15)) has degree 4 over ℚ, making Δ(2,3,30) the arithmetic pinnacle of the (2,3,n) sequence before non-arithmeticity takes over forever.",
     "examples": [
-      "The slender hyperbolic triangle with angles 90°, 60°, and 6° (π/30), doubled to form a 2-3-30 cone-point orbifold.",
-      "Quaternion-algebra matrices over Q(cos(π/15)) generating discrete hyperbolic motions that preserve a lattice order.",
-      "A compact Shimura curve quotient of Δ(2,3,30) whose Laplacian spectrum exhibits high arithmetic multiplicities.",
-      "Comparison alongside Δ(2,3,24) and the limiting modular orbifold Δ(2,3,∞) as its cone angle shrinks toward a cusp."
+      "The slender hyperbolic triangle with angles 90°, 60°, and 6° (π/30), doubled to form a 2-3-30 cone-point orbifold of area 4π/15.",
+      "Quaternion-algebra matrices over ℚ(cos(π/15)) generating discrete hyperbolic motions, ramified at all three other real places k ∈ {7, 11, 13} because cos(kπ/15) < 1/2.",
+      "A compact Shimura curve quotient of Δ(2,3,30) whose Laplacian spectrum exhibits high arithmetic multiplicities and Hecke degeneracies.",
+      "Comparison alongside Δ(2,3,24) (area π/4) and the limiting cusped modular orbifold Δ(2,3,∞) (area π/3) as its cone angle shrinks toward a cusp."
     ],
     "applications": [
       "Provides extreme test cases for Hecke operator theory and arithmetic quantum unique ergodicity on compact hyperbolic orbifolds.",
       "Tests bounds on trace-field degrees and systoles among arithmetic Fuchsian groups in computational number theory.",
       "Illustrates how long, sharp 6° hyperbolic wedges mimic cusped modular domains locally before closing up."
     ],
-    "personalConnections": "Why does arithmeticity stop dead at 30? Because 30 = 2 × 3 × 5 is the largest integer whose totient φ(n) stays small enough—with just the right prime factors—for all Galois twists of cos(π/15) to lock safely into compact elliptic rotations; bump 30 up to 31 or 32 and a twist spills over into hyperbolic stretch. It is one of mathematics' sharpest number-theoretic cliffs disguised inside a 6-degree geometry corner."
+    "personalConnections": "Why does arithmeticity stop dead at 30? Takeuchi's Galois-conjugate condition for (2,3,n) holds if and only if every integer k > 1 coprime to n satisfies k > n/6, keeping cos(2πk/n) < 1/2 so all non-identity real places ramify into compact rotations; for n = 30 = 2 × 3 × 5, the smallest coprime k > 1 is 7 > 30/6 = 5, whereas for every n > 30 there is always some coprime k > 1 with k ≤ n/6 that splits into hyperbolic stretch. It is one of mathematics' sharpest number-theoretic cliffs disguised inside a 6-degree geometry corner."
   },
   "star-642": {
-    "history": "H. S. M. Coxeter drew the Poincaré-disk tessellation of 30°-45°-90° triangles forming regular {6,4} and {4,6} tilings in his 1957 paper \"Crystal symmetry and its generalizations.\" When Coxeter sent a reprint to M. C. Escher, the Dutch printmaker was stunned by a diagram that packed infinitely many identical motifs into a finite circle, sparking the correspondence that produced the four Circle Limit woodcuts between 1958 and 1960.",
+    "history": "H. S. M. Coxeter drew the Poincaré-disk tessellation of 30°-45°-90° triangles (χ = −1/24, area π/12) forming regular {6,4} and {4,6} tilings in his 1957 paper \"Crystal symmetry and its generalizations\" (Transactions of the Royal Society of Canada, Vol. 51). When Coxeter sent a reprint to M. C. Escher, the Dutch printmaker was stunned by a diagram that packed infinitely many identical motifs into a finite circle, sparking the correspondence that produced the four Circle Limit woodcuts between 1958 and 1960.",
     "examples": [
-      "Coxeter's 1957 black-and-white Poincaré disk figure showing interlocking triangles of the {6,4} and {4,6} tessellations.",
-      "The 12-triangle pinwheel inside each regular {6,4} hexagon—alternating mirrored and unmirrored regions.",
+      "Coxeter's 1957 black-and-white Poincaré disk figure showing interlocking 30°-45°-90° triangles of the {6,4} and {4,6} tessellations.",
+      "The 12-triangle pinwheel inside each regular {6,4} hexagon (area π)—alternating six mirrored and six unmirrored regions—and 8-triangle pinwheel inside each dual {4,6} square (area 2π/3).",
       "Daina Taimina's and Vi Hart's crocheted or laser-cut paper hyperbolic models built from six-around-a-vertex / four-around-a-vertex patches.",
-      "John Conway's orbifold walk through ∗642 in The Symmetries of Things (Ch. 16), contrasting it with the flat wallpaper ∗632."
+      "John Conway's orbifold walk through ∗642 in The Symmetries of Things (2008, Ch. 17, p. 222), contrasting it with the flat wallpaper ∗632."
     ],
     "applications": [
       "Serves as the canonical visual gateway in classrooms and museums for teaching Poincaré's disk model of hyperbolic geometry.",
@@ -150,10 +150,10 @@
     "personalConnections": "In a 1958 letter to Coxeter, Escher wrote that the {6,4} figure gave him \"quite a shock,\" because for years he had tried in vain to make motifs shrink neatly toward a circular horizon. Coxeter's single reprint solved Escher's artistic riddle overnight—though Escher famously ignored Coxeter's trigonometric formulas and worked out every subsequent hyperbolic woodblock by eye, compass, and straightedge."
   },
   "2-star-32": {
-    "history": "Carved in November 1958, Circle Limit I was M. C. Escher's first hyperbolic woodcut after seeing Coxeter's {6,4} diagram, using a subgroup of index 2 inside ∗642. John Conway later classified its exact orbifold signature as 2∗32 in The Symmetries of Things, noting how black and white fish glide along perpendicular mirror geodesics while 180° gyro-points reverse their coloring.",
+    "history": "Carved in November 1958, Circle Limit I was M. C. Escher's first hyperbolic woodcut after seeing Coxeter's {6,4} diagram, using an index-2 subgroup inside ∗642 (χ = −1/12, area π/6, admitting a 1D deformation modulus). John Conway later classified its exact orbifold signature as 2∗32 in The Symmetries of Things (2008, Ch. 17, pp. 222–223), noting how black and white fish glide along perpendicular mirror geodesics while 180° gyro-points reverse their coloring.",
     "examples": [
-      "Escher's black-and-white woodcut Circle Limit I (1958), featuring streams of alternating black and white fish meeting nose-to-nose and tail-to-tail.",
-      "The underlying orthogonal geodesic spines along which fish spines lie, intersecting at 60° and 90° mirror corners.",
+      "Escher's black-and-white woodcut Circle Limit I (November 1958), featuring streams of alternating black and white fish meeting nose-to-nose and tail-to-tail.",
+      "The underlying orthogonal geodesic spines along which fish backbones lie, intersecting at 60° and 90° mirror corners.",
       "Doug Dunham's computer-generated hyperbolic SVG/WebGL reconstructions of Circle Limit I preserving Escher's exact fish curve.",
       "Color-reversing half-turn centers situated on the fins between opposing black and white streams."
     ],
@@ -165,11 +165,11 @@
     "personalConnections": "Escher was proud that Circle Limit I finally cracked the infinite circular boundary, yet he quickly grew dissatisfied with one flaw: his fish had to meet head-to-head and tail-to-tail along every line. That artistic annoyance pushed him straight into designing Circle Limit III, where every fish in a stream swims joyfully head-to-tail in one continuous current."
   },
   "3-star-4": {
-    "history": "Finished in March 1959, Circle Limit II was Escher's second hyperbolic woodcut and the first to introduce color—red, black, and cream four-armed crosses radiating outward toward the horizon. John Conway analyzed its symmetry in The Symmetries of Things (p. 223), identifying 3∗4 as the uncolored symmetry group and the index-3 normal subgroup ∗444 as the color-preserving kernel.",
+    "history": "Finished in March 1959, Circle Limit II was Escher's second hyperbolic woodcut and the first to introduce color—red, black, and cream four-armed crosses radiating outward toward the horizon. John Conway analyzed its symmetry in The Symmetries of Things (2008, Ch. 17, p. 223), identifying 3∗4 (χ = −1/24, area π/12, Coxeter bracket [3⁺,8]) as the uncolored symmetry group and the index-3 normal subgroup ∗444 (area π/4) as the color-preserving kernel.",
     "examples": [
-      "Escher's woodcut Circle Limit II (1959), tiled by interlocking red, black, and white cruciform motifs meeting four at a cross-tip.",
-      "The 3-coloring map from 3∗4 onto Z₃ (or S₃) induced by rotations around the 3-fold cone points at the centers of the crosses' meeting triangles.",
-      "The index-3 reflection subgroup ∗444, an equilateral hyperbolic triangle with three 45° mirror corners.",
+      "Escher's woodcut Circle Limit II (March 1959), tiled by interlocking red, black, and white cruciform motifs meeting four at a cross-tip.",
+      "The 3-coloring homomorphism from 3∗4 onto ℤ₃ induced by 120° rotations around the 3-fold cone points where crosses of all three colors meet, while all reflections across ∗444 mirror walls preserve every color.",
+      "The index-3 normal reflection subgroup ∗444, an equilateral hyperbolic triangle with three 45° mirror corners (area π/4 = 3 × π/12).",
       "Side-by-side comparison with the flat Euclidean wallpaper 3∗3, where three 60° mirror corners replace three 45° corners."
     ],
     "applications": [
@@ -180,24 +180,24 @@
     "personalConnections": "After the stark black-and-white fish of Circle Limit I, Escher picked bold crimson, black, and off-white crosses for Circle Limit II—three colors arranged so seamlessly that each cross touches only crosses of the other two colors. Mathematically, it shows that Escher had intuited the index-3 normal subgroup ∗444 inside 3∗4 purely by balancing color harmony on his woodblock."
   },
   "433": {
-    "history": "Completed in December 1959, Circle Limit III is widely celebrated as Escher's hyperbolic masterpiece, replacing reflections entirely with chiral rotations of type (4,3,3) so four-colored fish swim continuously head-to-tail. In 1979 Coxeter published a celebrated analysis in Leonardo proving that the white backbone arcs are not geodesics at all, but hyperbolic equidistant curves (hypercycles) intersecting the boundary circle at roughly 79°58′.",
+    "history": "Completed in December 1959, Circle Limit III is widely celebrated as Escher's hyperbolic masterpiece, replacing reflections entirely with chiral rotations of type (4,3,3) (χ = −1/12, area π/6) so four-colored fish swim continuously head-to-tail. In 1979 Coxeter published a celebrated analysis in Leonardo (Vol. 12, pp. 19–25) proving that the white backbone arcs are not geodesics at all, but hyperbolic equidistant curves (hypercycles) intersecting the boundary circle at roughly 79°58′.",
     "examples": [
-      "Escher's four-colored woodcut Circle Limit III (1959), where red, blue, green, and yellow fish streams weave through 3-fold and 4-fold hubs.",
-      "The Coxeter hypercycle arcs curving gently away from true diameters to meet the bounding horizon at cos⁻¹((2^(1/4) − 2^(-1/4))/2) ≈ 79°58′.",
-      "The tetrahedral alternating group A₄ permuting the four fish colors, leaving the index-12 six-gimballed sphere 222222 as the color-fixing kernel.",
+      "Escher's four-colored woodcut Circle Limit III (December 1959), where yellow, green, blue, and brown-rust fish streams weave along white arcs through 3-fold and 4-fold hubs.",
+      "The Coxeter hypercycle arcs curving gently away from true diameters to meet the bounding horizon at cos⁻¹((2^(1/4) − 2^(−1/4))/2) ≈ 79.97° (79°58′).",
+      "The tetrahedral alternating group A₄ permuting the four fish colors, leaving the index-12 six-coned sphere 222222 (χ = −1, area 2π) as the color-fixing normal kernel.",
       "Chiral 4-3-3 tessellations rendered in interactive hyperbolic browsers and laser-engraved wooden disks."
     ],
     "applications": [
       "Illustrates the geometric distinction between true hyperbolic geodesics and constant-curvature hypercycles in differential geometry.",
-      "Demonstrates finite-group actions (A₄ on four colors) and Riemann-Hurwitz covering degrees in topology courses.",
+      "Demonstrates finite-group actions (A₄ on four colors) and Riemann–Hurwitz covering degrees in topology courses.",
       "Provides inspiration for curved-spine computational fabrication and non-Euclidean fluid/streamline visualizations."
     ],
-    "personalConnections": "When Coxeter calculated the exact angle of the white fish-back arcs in 1979—nearly twenty years after the woodcut was printed—he found 79°58′ and marveled that Escher had matched it within half a degree without knowing a word of hyperbolic trigonometry. Escher simply drew circles with a compass until the four fish-fins locked together cleanly at 90° and 120°."
+    "personalConnections": "When Coxeter calculated the exact angle of the white fish-back arcs in 1979—nearly twenty years after the woodcut was printed—he found 79°58′ and marveled that Escher had matched it within half a degree without knowing a word of hyperbolic trigonometry. Escher simply drew circular arcs with a compass until the four fish-fins locked together cleanly at 90° and 120°."
   },
   "4-star-3": {
-    "history": "Escher's final hyperbolic print, Circle Limit IV (Heaven and Hell, July 1960), alternates white angels and black devils across a Poincaré disk and was long cited as an instance of the 4∗3 orbifold (an index-2 subgroup of Coxeter's ∗642). John Conway (2008) and computer-graphics pioneer Douglas Dunham (2009) later showed that while the gross silhouettes do possess 4∗3 symmetry, fine interior details actually break it down to a smaller subgroup.",
+    "history": "Escher's final hyperbolic print, Circle Limit IV (Heaven and Hell, July 1960), alternates white angels and black devils across a Poincaré disk and was long cited as an instance of the 4∗3 orbifold (χ = −1/12, area π/6, an index-2 subgroup of Coxeter's ∗642). John Conway, Heidi Burgiel, and Chaim Goodman-Strauss (2008, Ch. 17, pp. 224–226) and computer-graphics pioneer Douglas Dunham (2009) later showed that while the unoriented silhouettes do possess 4∗3 symmetry, fine interior details break it down to a smaller subgroup.",
     "examples": [
-      "The silhouetted tessellation of Escher's Circle Limit IV (1960) ignoring shading details, with mirrors bisecting alternating angels and devils.",
+      "The silhouetted tessellation of Escher's Circle Limit IV (July 1960) ignoring facing directions and interior shading, with mirrors bisecting alternating angels and devils.",
       "Rings of four white angels and four black devils meeting wingtip-to-wingtip around 4-fold rotation centers.",
       "60° mirror corners where three devil horns or three angel halos converge symmetrically.",
       "Dual black-and-white figure-ground mosaics used in gestalt perception and visual symmetry demos."
@@ -210,45 +210,45 @@
     "personalConnections": "Escher had explored angels-and-devils interlocking patterns in flat Euclidean space back in 1941, inspired by his 1936 visit to the Alhambra, but he always felt flat planes left the universe unfinished. Wrapping Heaven and Hell inside the ∗642 / 4∗3 hyperbolic disk finally gave his angels and devils an infinite horizon where good and evil shrink side by side forever."
   },
   "star-3333": {
-    "history": "While Escher's 1960 Circle Limit IV superficially looks like 4∗3, John Conway noted in The Symmetries of Things (p. 224) and Douglas Dunham verified in 2009 that the interior shading and limb positions of the angels and devils destroy the 4-fold rotations and half the mirrors. The true periodic symmetry group of the print is the index-4 subgroup ∗3333—a pure reflection square with four 60° corners that admits a continuous 1-parameter hyperbolic deformation.",
+    "history": "While Escher's July 1960 Circle Limit IV superficially looks like 4∗3, John Conway, Heidi Burgiel, and Chaim Goodman-Strauss noted in The Symmetries of Things (2008, Ch. 17, pp. 224–226) and Douglas Dunham analyzed in 2009 that every fourth angel and devil faces away (showing the back of its head and garments), destroying the 4-fold rotations and half the mirrors. The true periodic symmetry group of the detailed pattern is the index-4 subgroup ∗3333 (χ = −1/3, area 2π/3)—a pure reflection square with four 60° corners that admits a continuous 1-parameter hyperbolic deformation (and reduces further to D₃ in the finite central woodcut because of Escher's monogram and hand-carved asymmetries).",
     "examples": [
-      "The exact detailed woodcut of Circle Limit IV (1960), where asymmetric wing feathers and folded arms reduce 4∗3 down to ∗3333.",
-      "A 1-parameter family of hyperbolic quadrangles with four 60° angles, sitting at its square symmetric point in Escher's print.",
-      "Dunham's Figure 5 symmetry-analysis overlay showing which mirror axes survive and which are broken by the woodblock's engraving lines.",
-      "Orientable double cover 3333, a 1D family of four-cone spheres generalizing the rigid Euclidean 333."
+      "The detailed periodic pattern of Circle Limit IV (1960), where every fourth figure facing away reduces 4∗3 down to the index-4 subgroup ∗3333 (index 8 in ∗642).",
+      "The 1-parameter family of hyperbolic quadrangles with four 60° angles, sitting at its symmetric square point (cosh s = 3, side length arccosh(3) = 2 ln(1 + √2) ≈ 1.7627) in Escher's print.",
+      "Douglas Dunham's 2009 symmetry-analysis overlay showing which mirror axes survive and which are broken by the woodblock's engraving details and orientation.",
+      "The orientable double cover 3333 (χ = −2/3, area 4π/3), a 2D family of four-cone spheres generalizing the 2D flat pillowcase 2222, inside which the ∗3333-double locus forms a 1D symmetric slice (just as ∗3333 generalizes rigid Euclidean ∗333)."
     ],
     "applications": [
       "Illustrates Teichmüller deformation spaces of polygons: unlike rigid triangles (0D moduli), hyperbolic 60°-quadrilaterals can stretch along one axis.",
       "Teaches forensic symmetry analysis in art history and crystallography—distinguishing outline symmetry from full pattern symmetry.",
       "Benchmarks continuous-moduli hyperbolic renderers that interpolate seamlessly away from rigid Coxeter points."
     ],
-    "personalConnections": "For almost half a century, mathematicians casually labeled Circle Limit IV as 4∗3 or ∗642—until John Conway actually squinted closely at the devils' knees and the angels' overlapping hands! That sharp-eyed catch turned Escher's last Circle Limit into a lesson in humility: even in a masterwork of geometry, the hand-carved human details quietly slip from a rigid triangle into a flexible four-cornered room."
+    "personalConnections": "For almost half a century, mathematicians casually labeled Circle Limit IV as 4∗3 or ∗642—until John Conway actually squinted closely at which angels and devils show their faces versus the backs of their heads! That sharp-eyed catch turned Escher's last Circle Limit into a lesson in humility: even in a masterwork of geometry, the hand-carved human details quietly slip from a rigid triangle into a flexible four-cornered room."
   },
   "star-452": {
-    "history": "The [4,5] or ∗452 Coxeter group is the full reflection symmetry of the regular hyperbolic {5,4} tiling by right-angled pentagons, studied systematically by Coxeter in his 1957 paper and by Poincaré in his early polygon-tiling constructions. Each right-angled pentagon is itself a fundamental domain for the index-10 subgroup ∗22222, making ∗452 the rigid symmetric peak of the flexible right-angled pentagon moduli space.",
+    "history": "The [4,5] or ∗452 Coxeter group (χ = −1/40, area π/20; identical as a reflection triangle to ∗245) is the full reflection symmetry of the regular hyperbolic {5,4} tiling by right-angled pentagons, studied systematically by Coxeter in his 1957 paper and by Poincaré in his early polygon-tiling constructions. Each right-angled pentagon (area π/2, side arccosh((1+√5)/2) ≈ 1.0613) is a fundamental domain for the index-10 subgroup ∗22222, making ∗452 the rigid symmetric peak of the 2D moduli space (sinh a · sinh b > 1) of right-angled pentagons.",
     "examples": [
-      "The regular {5,4} hyperbolic grid of congruent right-angled pentagons meeting four at every vertex.",
-      "Right-angled pentagonal building blocks sewn together into hyperbolic pairs of pants and multi-genus surfaces.",
-      "A right-angled hyperbolic dodecahedron in H³ whose faces are regular {5,4} pentagons (the Löbell/right-angled hyperbolic polyhedron family).",
-      "Color-coded ten-triangle pinwheels inside each pentagon showing the index-10 covering over ∗452."
+      "The regular {5,4} hyperbolic grid of congruent right-angled pentagons (side arccosh((1+√5)/2) ≈ 1.0613, area π/2) meeting four at every vertex.",
+      "Right-angled pentagonal building blocks arising as halves of symmetric right-angled hexagons sewn into hyperbolic pairs of pants and higher-genus surfaces.",
+      "The right-angled hyperbolic dodecahedron L(5) in ℍ³—the smallest-volume member of Fritz Löbell's (1931) family—whose 12 faces are regular {5,4} pentagons meeting at 90° dihedral angles.",
+      "Color-coded ten-triangle pinwheels inside each pentagon showing the index-10 covering ∗22222 → ∗452."
     ],
     "applications": [
-      "Forms the foundational metric brick of Fenchel–Nielsen coordinates: every hyperbolic pair of pants decomposes into two symmetric right-angled hexagons or pentagon-halves.",
-      "Powers hyperbolic {5,4} quantum LDPC codes (Breuckmann–Terhal), achieving constant encoding rate with linear-time decoding prospects.",
+      "Connects directly to Fenchel–Nielsen coordinates: every hyperbolic pair of pants decomposes into two right-angled hexagons (∗222222), and symmetric pants split further along mirror axes into four right-angled pentagons (∗22222).",
+      "Powers hyperbolic {5,4} quantum LDPC surface codes (Breuckmann–Terhal, 2016), achieving a constant asymptotic encoding rate k/n → 1 − 2/5 − 2/4 = 1/10.",
       "Used in hyperbolic 3-manifold topology to construct compact and finite-volume hyperbolic spaces by gluing right-angled pentagon-faced polyhedra."
     ],
     "personalConnections": "Right-angled pentagons are the secret carpentry tool of hyperbolic geometry: in flat space a polygon with all 90° corners must have four sides (a rectangle), never five. Having a fifth 90° corner lets surveyors lay down an infinite checkerboard of pentagons—and gives topologists a rigid, snap-together Lego brick for building higher-genus surfaces and 3D hyperbolic worlds."
   },
   "star-552": {
-    "history": "The [5,5] or ∗552 reflection group governs the regular self-dual {5,5} hyperbolic tiling, in which five regular 72° pentagons meet around every vertex. Featured prominently in H. S. M. Coxeter's 1957 tables of regular hyperbolic tessellations and later in Conway's orbifold classification (Ch. 16), it sits symmetrically between the {5,4} right-angled pentagon tiling and higher-valence pentagonal grids.",
+    "history": "The [5,5] or ∗552 reflection group (χ = −1/20, area π/10) governs the regular self-dual {5,5} hyperbolic tiling, in which five regular 72° pentagons (area π, side arccosh(1 + 4/√5) ≈ 1.6850) meet around every vertex. Featured prominently in H. S. M. Coxeter's 1957 tables of regular hyperbolic tessellations and later in Conway's orbifold classification (The Symmetries of Things, 2008, Ch. 17), its chiral subgroup 552 also acts on Bring's genus-4 surface via its 12-pentagon {5,5} tiling (|G⁺| = 60 = A₅).",
     "examples": [
-      "The self-dual {5,5} tessellation of regular hyperbolic pentagons, where swapping faces and vertices maps the tiling onto an isometric copy of itself.",
-      "A dual pair of 72°-cornered pentagonal networks intertwined along perpendicular mid-edge segments.",
+      "The self-dual {5,5} tessellation of regular 72° hyperbolic pentagons (each built from ten ∗552 triangles of area π/10), where swapping faces and vertices maps the tiling onto an isometric copy of itself.",
+      "A dual pair of 72°-cornered pentagonal networks intertwined along perpendicular mid-edge segments, realized on Bring's genus-4 surface as 12 pentagons, 30 edges, and 12 vertices.",
       "3D-printed hyperbolic {5,5} surfaces and crochet models created by mathematical artists like Henry Segerman and Daina Taimina.",
       "Ten-triangle reflection rosettes inside each {5,5} pentagon radiating from its 5-fold center."
     ],
     "applications": [
-      "Provides self-dual CSS quantum error-correcting surface codes on hyperbolic manifolds, generalizing Kitaev's flat {4,4} toric code.",
+      "Provides self-dual CSS quantum error-correcting surface codes on hyperbolic manifolds (Breuckmann–Terhal, 2016) with asymptotic encoding rate k/n → 1 − 2/5 − 2/5 = 1/5, starting with the [[30, 8, 3]] Bring code.",
       "Serves as a testing lattice for percolation theory and Ising statistical mechanics models in non-amenable hyperbolic graphs.",
       "Inspires self-dual architectural gridshell and acoustic-diffuser tessellations in negatively curved geometries."
     ],
