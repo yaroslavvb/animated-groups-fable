@@ -10,7 +10,7 @@ import { collars, rims, scene, pick, ribOf, protoStats as sceneStats } from './p
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
 import { weave, linesOf, bandOf, crossingsOf, rateOf } from './weave.js';
 import { groupsOf, kagomeOf, KAGOME } from './weaving.js';
-import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE, commasEuclid, commasSphere } from './commas.js';
+import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE, commasEuclid, commasSphere, usesRimsFor } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
@@ -412,6 +412,12 @@ const disc = createDisc($('c2'), {
         const dx = pt.z[0] >= 0 ? -step : step, dy = pt.z[1] >= 0 ? -step : step;
         const z2 = [pt.z[0] + dx, pt.z[1] + dy];
         toPt = { z: z2, p: fromDisc(z2[0], z2[1]) };
+      } else if (m.kind === 'S') {
+        const u = pt.z[0], v = pt.z[1], step = 0.06;
+        const u2 = u + (u >= 0 ? -step : step), v2 = v + (v >= 0 ? -step : step);
+        const r2 = u2 * u2 + v2 * v2, k = r2 > 1 ? 1 / Math.sqrt(r2) : 1;
+        const nu = u2 * k, nv = v2 * k;
+        toPt = { z: [nu, nv], p: [nu, nv, Math.sqrt(Math.max(0, 1 - nu * nu - nv * nv))] };
       } else {
         toPt = { z: [pt.z[0] + 0.08, pt.z[1] + 0.06], p: [pt.p[0] + 0.08, pt.p[1] + 0.06, 1] };
       }
@@ -747,6 +753,15 @@ function designOf(raw) {
     let best = null;
     if (x.kind === 'cone') { for (const c of raw.cones) if (c.f === x.end.f && (!best || c.p[2] < best.p[2])) best = c; if (best) { const T = mul(best.T, frames[x.i]); out.push({ pts: polys[0].map((q) => apply(T, q)) }); } }
     else if (x.kind === 'port') { for (const r of raw.rows || []) if (keyOf(r) === x.key && (!best || r.p[2] < best.p[2])) best = r; if (best) { const T = mul(best.F, frames[x.i]); out.push({ pts: polys[0].map((q) => apply(T, q)) }); } }
+    else if (x.kind === 'mirror' || x.kind === 'cross' || x.kind === 'funnel') {
+      let bestZ = Infinity;
+      for (const e of raw.edges || []) {
+        if (e.c !== x.end.c) continue;
+        const T = mul(e.F, frames[x.i]);
+        if (T[8] < bestZ) { bestZ = T[8]; best = T; }
+      }
+      if (best) out.push({ pts: polys[0].map((q) => apply(best, q)) });
+    }
   }
   const corners = m.st.corners || [];
   if (print.corner.length !== corners.length) print.corner = corners.map((p) => kaleidoPolys(p, CORNER_SIZE));
@@ -1489,7 +1504,7 @@ function weaveOf(raw, lit) {
   if (hyp) for (const r of raw.rows || []) if (r.p[2] < lim) wit.push({ g: r.c + ':' + r.s, p: r.p });
   let growing = false;
   const grow = (k) => { const t0 = wv.born.get(k); if (t0 === undefined) return wide; const u = (now - t0) / GROW_MS; if (u >= 1) { wv.born.delete(k); return wide; } growing = true; return wide * u * u * (3 - 2 * u); };
-  const kinds = { colors: wv.colors, loose: wv.loose, through: throughOf, plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined, own: (c) => { const q = m.kind === 'H' && c.cut !== undefined ? m.st.cuts[c.cut] : null, x = q && (q.open || q.mir !== undefined) ? featAt.get('c' + c.cut) : null; return x ? x.color : null; }, wit, lit: lit.size ? (c) => c.cut !== undefined && lit.has(String(c.cut)) : null };
+  const kinds = { colors: wv.colors, loose: wv.loose, through: throughOf, plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined, own: (c) => { const q = m.kind === 'H' && c.cut !== undefined ? m.st.cuts[c.cut] : null, x = q && (q.open || q.mir !== undefined) ? featAt.get('c' + c.cut) : null; return x ? x.color : null; }, wit: wit.length ? wit : null, lit: lit.size ? (c) => c.cut !== undefined && lit.has(String(c.cut)) : null };
   let groups;
   if (print.kind === 'kagome' && wv.loose) {
     // (a surface of three features has no simple closed geodesic, and its closed geodesics cross themselves: no band
@@ -1620,17 +1635,36 @@ function draw2(preRaw = null, motion = null) {
     times.scene = performance.now() - t1; times.cones = sc.cones.length;
     const t2 = performance.now();
     const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i));
-    const sphereCommas = print.kind === 'commas' ? commasSphere(m.st) : null;
-    const sphereWeave = print.kind === 'weave' ? weave(m) : null;
-    if (sphereWeave) { wv.W = sphereWeave; wv.at = encKey; times.bands = (sphereWeave.bands || []).length; }
+    const sphereCommas = print.kind === 'commas' && !fluidOn ? commasSphere(m.st) : null;
+    const sphereWeave = woven() && !fluidOn ? weave(m) : null;
+    if (sphereWeave) {
+      wv.W = sphereWeave; wv.at = encKey; times.bands = (sphereWeave.bands || []).length;
+      if (print.kind === 'kagome') {
+        const byCol = new Map();
+        for (const b of sphereWeave.bands || []) {
+          let g = byCol.get(b.color);
+          if (!g) byCol.set(b.color, (g = { color: b.color, classes: [] }));
+          g.classes.push({ key: 'S:' + b.index, k: b.index, len: 2 * Math.PI, drawn: 1, fade: 1 });
+        }
+        wv.picked = [...byCol.values()];
+        const cols = wv.picked.map((g) => g.color);
+        wv.pile = cols.map((c, i) => ({ color: c, over: cols.filter((_, j) => j !== i && (cols.length === 3 ? (i + 1) % 3 === j : j > i)) }));
+      } else {
+        wv.picked = null; wv.pile = null;
+      }
+    } else {
+      wv.W = null; wv.picked = null; wv.pile = null;
+    }
     disc.draw({
       kind: 'S', scene: sc, sphereView: m.st.view, sphereCommas, sphereWeave,
+      woven: print.kind === 'kagome',
       collar: effectiveStrands ? collar : [],
       colors: feats.map((x) => x.color),
       orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)),
       sel: { cones, cuts: new Set() },
       names: feats.map((x) => (!decomposing ? null : x.name)),
       dark: isDark(),
+      fluid: fluidOn,
     });
     times.paint = performance.now() - t2;
     return;
@@ -1704,7 +1738,12 @@ function draw2(preRaw = null, motion = null) {
     };
   } else {
     const polys = (bare ? print.polys.map(() => null) : print.polys).map((pp, i) => (feats[i] && feats[i].kind === 'crown' ? null : pp)).concat(bare ? print.corner.map(() => null) : print.corner);
-    commasArg = { polys, frames: frames.concat(extraCorners.map(() => ID)), size: print.size.concat(extraCorners.map(() => CORNER_SIZE)) };
+    commasArg = {
+      polys,
+      frames: frames.concat(extraCorners.map(() => ID)),
+      size: print.size.concat(extraCorners.map(() => CORNER_SIZE)),
+      usesRims: usesRimsFor(m).concat(extraCorners.map(() => false)),
+    };
   }
   // (the weave: the band of a cut that is chosen, or whose card is pointed at, is lit; and a chosen feature, which
   // has neither a collar nor a comma there, is drawn large as the cone points on a cut's carved side are)
@@ -2345,7 +2384,12 @@ function load(model, { keepField = false, look = null } = {}) {
   if (look) { setMain(look.tab, true); setDecompose(look.dec, true); setInfo(look.info, true); }
   // (every feature has its cell, the ends of handles too: any surface can be shown in any of the prints)
   listed(print.kind);
-  if (printEl) printEl.value = print.kind;
+  if (printEl) {
+    printEl.value = print.kind;
+    printEl.disabled = m.kind === 'B';
+    const pickLabel = $('print-pick');
+    if (pickLabel) pickLabel.title = m.kind === 'B' ? 'Bad orbifold: no pattern print' : 'The pattern drawn: choose another';
+  }
   if (print.kind === 'fluid') {
     paneOff();
     fluidMode = 'draw';

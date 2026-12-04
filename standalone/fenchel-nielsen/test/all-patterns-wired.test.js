@@ -1,0 +1,247 @@
+// all-patterns-wired.test.js — verifies all 8 prints ('chain', 'commas', 'weave', 'kagome', 'pebbles',
+// 'rings', 'ripples', 'fluid') across ALL 99 geometric famous orbifolds, ALL 75 orbifolds linked from
+// docs/fenchel-nielsen-supported-surfaces.html, pure-boundary orbifolds (fff, ffff, ***, xxx, f*, fx, *|*|*),
+// and 22f, plus sphereGroup(st) and #print template options.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  makeModel, parseSignature, featuresOf, badDiagram, COLORS,
+} from '../src/model.js';
+import { scene, collars, rims } from '../src/pattern.js';
+import { printOf, rippleStep, CELL_PRINTS } from '../src/prints.js';
+import { weave, linesOf, bandOf, crossingsOf, rateOf } from '../src/weave.js';
+import { groupsOf, kagomeOf, KAGOME } from '../src/weaving.js';
+import {
+  sizesFor, polysFor, framesOf, usesRimsFor, commasEuclid, commasSphere,
+} from '../src/commas.js';
+import { sphereGroup, weaveSphere, defaultSphere, SPHERE_FAMILIES } from '../src/sphere.js';
+import { buildFluidDomain, domainShapeKey } from '../src/fluid-domain.js';
+import { keyOf } from '../src/tree.js';
+import { SOURCE } from '../tools/build-famous.mjs';
+
+const showcase = JSON.parse(fs.readFileSync(SOURCE, 'utf8'));
+
+const ALL_PRINTS = ['chain', 'commas', 'weave', 'kagome', 'pebbles', 'rings', 'ripples', 'fluid'];
+const PURE_BOUNDARY = ['fff', 'ffff', '***', 'xxx', 'f*', 'fx', 'ff', '*|*|*', 'ff*', 'f*x', '**x', '****', 'xxxx'];
+
+const finiteAll = (arr) => Array.isArray(arr) && arr.every((x) => Number.isFinite(x));
+
+function extractSupportedSignatures() {
+  const html = fs.readFileSync(new URL('../../../docs/fenchel-nielsen-supported-surfaces.html', import.meta.url), 'utf8');
+  return [...new Set([...html.matchAll(/fenchel-nielsen-cut\.html#k=([^"'&]+)/g)].map((m) => decodeURIComponent(m[1])))];
+}
+
+function checkAllPrintsForModel(m, label) {
+  const feats = featuresOf(m);
+  const featAt = new Map(feats.map((x) => [x.key, x]));
+
+  if (m.kind === 'B') {
+    const bd = badDiagram(m.st);
+    assert.equal(bd.kind, 'B', `${label}: badDiagram`);
+    assert.equal(buildFluidDomain(m), null, `${label}: fluid returns null on B`);
+    assert.equal(weave(m).classes.length, 0, `${label}: weave has 0 classes on B`);
+    return;
+  }
+
+  const sc = scene(m, m.kind === 'H' ? 3.2 : 3.0, { cache: false });
+  assert.equal(sc.kind, m.kind, `${label}: scene kind`);
+
+  // 1. chain
+  if (m.kind === 'H') {
+    const rm = rims(m);
+    const keys = Object.keys(rm);
+    assert.ok(keys.length > 0, `${label} [chain]: rims non-empty`);
+    for (const k of keys) {
+      assert.ok(rm[k].pts.length >= 2, `${label} [chain]: rim ${k} pts`);
+      for (const p of rm[k].pts) assert.ok(finiteAll(p), `${label} [chain]: rim ${k} finite`);
+    }
+  } else {
+    const cols = collars(m);
+    assert.ok(cols.length === feats.length && cols.some((c) => c && c.length >= 2), `${label} [chain]: collars non-empty`);
+    for (const c of cols) if (c) for (const p of c) assert.ok(finiteAll(p), `${label} [chain]: collar finite`);
+  }
+
+  // 2–4. pebbles, rings, ripples
+  assert.ok(Number.isFinite(rippleStep(m)) && rippleStep(m) > 0, `${label}: positive rippleStep`);
+  for (const pk of CELL_PRINTS) {
+    const pr = printOf(m, m.kind === 'H' ? {} : null, pk);
+    const entries = Array.isArray(pr) ? pr : Object.values(pr);
+    assert.ok(entries.length > 0, `${label} [${pk}]: entries present`);
+    if (pk === 'ripples' && m.kind === 'S' && m.st.trivial) continue; // bare sphere '1' has step pi/3 > polarCap 0.65
+    assert.ok(entries.some((e) => e && ((e.strands && e.length > 0) || e.length >= 2)), `${label} [${pk}]: non-empty`);
+  }
+
+  // 5. commas
+  if (m.kind === 'S') {
+    const cs = commasSphere(m.st);
+    assert.ok(cs.polys.length > 0 && cs.polys.every((p) => p.pts.length >= 16), `${label} [commas]: sphere polys`);
+  } else if (m.kind === 'E' && m.euclid) {
+    const ce = commasEuclid(m.st);
+    assert.equal(ce.polys.length, feats.length, `${label} [commas]: euclid polys len`);
+    assert.ok(ce.polys.some((p) => p && p.length > 0), `${label} [commas]: euclid non-empty`);
+  } else {
+    const sz = sizesFor(m);
+    const pl = polysFor(m, sz);
+    const fr = framesOf(m, new Array(feats.length).fill(0));
+    const ur = usesRimsFor(m);
+    assert.equal(pl.length, feats.length, `${label} [commas]: polysFor length`);
+    assert.equal(fr.length, feats.length, `${label} [commas]: framesOf length`);
+    assert.equal(ur.length, feats.length, `${label} [commas]: usesRimsFor length`);
+    assert.ok(pl.some((p) => p && p.length > 0), `${label} [commas]: at least one comma polygon`);
+    // Verify at least one comma feature actually has matching scene entries (byF or sc.rims)
+    const edges = (sc.edges || []).map((e) => {
+      const x = (e.s !== undefined ? featAt.get('c' + e.c + (e.s ? '+' : '-')) : null) || featAt.get('c' + e.c);
+      return x ? x.i : -1;
+    });
+    const rows = (sc.rows || []).map((r) => {
+      const x = featAt.get(keyOf(r)) || featAt.get('c' + r.c);
+      return x ? x.i : -1;
+    });
+    const hasDrawable = feats.some((x) => {
+      if (!pl[x.i] || !pl[x.i].length) return false;
+      if (ur[x.i]) return edges.includes(x.i);
+      if (m.kind === 'E') return sc.cones.some((c) => c.f === x.i);
+      return sc.cones.some((c) => c.f === x.i) || rows.includes(x.i) || (sc.cusps || []).some((c) => c.f === x.i) || (sc.corners || []).length > 0;
+    });
+    assert.ok(hasDrawable, `${label} [commas]: drawable commas wired to scene`);
+  }
+
+  // 6. weave & 7. kagome
+  if (m.kind === 'S') {
+    const sw = weaveSphere(m.st);
+    assert.equal(sw.kind, 'S');
+    assert.ok(sw.bands.length >= 1, `${label} [weave/kagome]: sphere bands`);
+    if (sw.bands.length >= 3) {
+      assert.ok(Array.isArray(sw.crossings) && sw.crossings.length >= 1, `${label} [kagome]: sphere crossings`);
+    }
+  } else if (m.kind === 'E' && m.euclid) {
+    const W = weave(m);
+    const lines = linesOf(m, W, null, 3.0);
+    assert.ok(lines.length >= 1, `${label} [weave/kagome]: euclid lines`);
+  } else {
+    let W = weave(m, null, { maxTiles: 300, maxClasses: 32, LMAX: 6.2 });
+    let loose = false;
+    if (m.kind === 'H' && !m.st.elementary && !(W.lmin > 0)) {
+      const Wl = weave(m, null, { maxTiles: 300, maxClasses: 32, LMAX: 6.2, simple: false });
+      if (Wl.lmin > 0) { W = Wl; loose = true; }
+    }
+    assert.ok(W.lmin > 0 && W.classes.length >= 1, `${label} [weave]: non-empty classes`);
+    const lines = linesOf(m, W, m.kind === 'H' ? (sc.tiles || []) : null, 3.0);
+    assert.ok(lines.length >= 1, `${label} [weave]: linesOf non-empty`);
+
+    if (!loose) {
+      if (m.kind === 'H' && m.st.elementary) {
+        assert.ok(lines.length >= 1, `${label} [kagome]: elementary lines`);
+      } else {
+        const pointy = feats.filter((x) => x.kind === 'cone' || x.kind === 'cusp');
+        const pointAt = new Map(pointy.map((x, j) => [x.i, j]));
+        const pts = [];
+        for (const c of sc.cones || []) { const j = pointAt.get(c.f); if (j !== undefined) pts.push({ f: j, p: c.p }); }
+        for (const c of sc.cusps || []) { const j = pointAt.get(c.f); if (j !== undefined) pts.push({ f: j, p: c.p }); }
+        const wit = (sc.rows || []).map((r) => ({ g: r.c + ':' + r.s, p: r.p }));
+        const memo = new Map();
+        const through = (c) => {
+          if (m.kind !== 'H' || !c.word) return 0;
+          let bits = 0, n = null;
+          for (const [id, q] of Object.entries(m.st.cuts)) if (q.o !== undefined) { n = n || crossingsOf(m, c); if ((n[id] || 0) & 1) bits |= 1 << q.o; }
+          return bits;
+        };
+        const kinds = {
+          colors: pointy.map((x) => x.color),
+          loose: false,
+          through,
+          plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined,
+          own: (c) => {
+            const q = m.kind === 'H' && c.cut !== undefined ? m.st.cuts[c.cut] : null;
+            const x = q && (q.open || q.mir !== undefined) ? featAt.get('c' + c.cut) : null;
+            return x ? x.color : null;
+          },
+          wit: wit.length ? wit : null,
+        };
+        const draw = m.kind === 'E' ? linesOf(m, { ...W, opt: { ...W.opt, between: true } }, null, 3.0) : null;
+        const groups = kagomeOf(W, lines, pts, pointAt.size, memo, {
+          ...kinds, draw, width: () => KAGOME.W0, rate: rateOf(m, W),
+        });
+        assert.ok(groups.length >= 1, `${label} [kagome]: non-empty groups`);
+      }
+    }
+  }
+
+  // 8. fluid
+  const fKey = domainShapeKey(m);
+  assert.ok(typeof fKey === 'string' && fKey.length > 0, `${label} [fluid]: domainShapeKey`);
+  const dom = buildFluidDomain(m);
+  if (dom) {
+    assert.ok(['H', 'E', 'S'].includes(dom.kind), `${label} [fluid]: valid kind`);
+    assert.ok(dom.splatRadius > 0, `${label} [fluid]: positive splatRadius`);
+    if (dom.kind === 'H') assert.ok(dom.walls.length > 0, `${label} [fluid]: walls`);
+    if (dom.kind === 'S') assert.ok(dom.group.length > 0 && finiteAll(dom.p0), `${label} [fluid]: sphere group`);
+  }
+}
+
+test('sphereGroup(st) exports O(3) group matrices and interior unit p0 across all spherical families', () => {
+  const reps = ['1', '*', 'x', '55', '*55', '5*', '5x', '225', '*225', '2*5', '332', '*332', '3*2', '432', '*432', '532', '*532'];
+  assert.equal(reps.length, SPHERE_FAMILIES.length);
+  for (const sig of reps) {
+    const st = defaultSphere(sig);
+    const { group, p0 } = sphereGroup(st);
+    assert.equal(group.length, st.spec.order, `${sig}: group order`);
+    assert.equal(p0.length, 3);
+    assert.ok(Math.abs(Math.hypot(p0[0], p0[1], p0[2]) - 1) < 1e-11, `${sig}: unit p0`);
+    for (const M of group) {
+      assert.equal(M.length, 9);
+      assert.ok(finiteAll(M));
+    }
+  }
+});
+
+test('22f finds simple closed geodesic cuff for both weave and kagome', () => {
+  const m = makeModel('22f');
+  const W = weave(m);
+  assert.equal(W.classes.length, 1);
+  assert.equal(W.classes[0].simple, true);
+  assert.equal(W.classes[0].cut, 1);
+  assert.ok(Math.abs(W.lmin - 2.4) < 1e-9);
+  checkAllPrintsForModel(m, '22f');
+});
+
+test('pure-boundary hyperbolic orbifolds (fff, ffff, ***, xxx, f*, fx, *|*|*, etc.) render commas & all prints', () => {
+  for (const sig of PURE_BOUNDARY) {
+    const m = makeModel(parseSignature(sig));
+    checkAllPrintsForModel(m, `boundary(${sig})`);
+  }
+});
+
+test('all 99 geometric famous orbifolds + 4 bad orbifolds wire all 8 prints cleanly', () => {
+  assert.equal(showcase.entries.length, 103);
+  let geomCount = 0;
+  for (const e of showcase.entries) {
+    const m = makeModel(parseSignature(e.ascii));
+    if (m.kind !== 'B') geomCount++;
+    checkAllPrintsForModel(m, `famous(${e.id}:${e.ascii})`);
+  }
+  assert.equal(geomCount, 99);
+});
+
+test('all 75 orbifolds linked from docs/fenchel-nielsen-supported-surfaces.html wire all 8 prints cleanly', () => {
+  const sigs = extractSupportedSignatures();
+  assert.equal(sigs.length, 75, `expected 75 linked orbifolds, got ${sigs.length}`);
+  for (const sig of sigs) {
+    const r = parseSignature(sig);
+    assert.ok(r.orders, `parse(${sig}): ${r.error}`);
+    const m = makeModel(r);
+    checkAllPrintsForModel(m, `supported(${sig})`);
+  }
+});
+
+test('simple.template.html & page.template.html expose #print options compatible with all 8 PRINTS', () => {
+  const simpleHtml = fs.readFileSync(new URL('../src/simple.template.html', import.meta.url), 'utf8');
+  const pageHtml = fs.readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
+  for (const p of ALL_PRINTS) {
+    assert.ok(simpleHtml.includes(`value="${p}"`), `simple.template.html has option ${p}`);
+  }
+  for (const p of ['chain', 'commas', 'weave', 'kagome', 'pebbles', 'fluid']) {
+    assert.ok(pageHtml.includes(`value="${p}"`), `page.template.html has option ${p}`);
+  }
+});

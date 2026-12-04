@@ -251,12 +251,12 @@ test('interactive sliders, pan, and graceful buildFluidDomain work across all 10
     // Pan + recentre never throws or produces NaNs
     pan(m, [0, 0], [0.15, 0.1]);
     recentre(m);
-    // Graceful Fluid domain check (never throws; null on unsupported geometries)
+    // Graceful Fluid domain check (never throws; null on bad orbifolds)
     const dom = buildFluidDomain(m);
-    if (m.kind === 'S' || m.kind === 'B' || (m.kind === 'E' && m.euclid) || (m.kind === 'H' && (m.st.elementary || m.st.halfFunnels > 0))) {
+    if (m.kind === 'B') {
       assert.equal(dom, null, `${text}: Fluid returns null cleanly`);
     } else if (dom) {
-      assert.ok(dom.kind === 'H' || dom.kind === 'E', `${text}: Fluid domain valid`);
+      assert.ok(dom.kind === 'H' || dom.kind === 'E' || dom.kind === 'S', `${text}: Fluid domain valid`);
     }
   }
 });
