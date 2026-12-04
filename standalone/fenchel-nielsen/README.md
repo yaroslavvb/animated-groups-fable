@@ -352,11 +352,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 461 tests (19 on the Jets print: test/jets.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 469 tests (19 on the Jets print: test/jets.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 804 checks across 52 sections in headless Chrome (15 on the Jets print), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (44 on the famous ones, 16 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 827 checks across 53 sections in headless Chrome (15 on the Jets print), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 23 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (44 on the famous ones, 16 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -3618,7 +3618,8 @@ page with three cuts.
 
 Four of his notes of that day, made with the page open, gone over in
 [the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93) (`b22b271c`) at his
-ask of about 12:35, to go through his recent notes *"and fix the UI issues I've surfaced there"*.
+ask of about 12:35, to go through his recent notes *"and fix the UI issues I've surfaced there"*. His other notes
+of the day are in "What the page plays, the day after" and "Hands on the page", further down.
 
 **A bad orbifold opens on its Surface.** His note, 12:38:
 
@@ -3897,8 +3898,177 @@ of prints open.
 for byte, and "Jets print" passes against its address, 15 of 15. Spacesheep version `e51a57207d81`: read back, the
 same text as the build; opened in its frame by `#k=3333&print=jets`, four jets streaming and no error.
 
+## What the page plays, the day after (Fri 4 Dec 2026)
+
+His notes of that day on the triangle beside the round arrow (`#go2`) and on the turns a tap plays, gone over in
+[the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93) (`b22b271c`) at the
+ask the section before this one names. Seven of them, made between 07:55 and 11:58 with the page open; an eighth,
+at 07:21, could not be made out and nothing is built on it. REQUESTS has them whole.
+
+**The slide goes on for as long as it is left.** *"Right now, when I press the play button, it stops after like a
+minute. it should be able to go for longer, like five minutes."*
+
+Nothing stopped it on purpose: there is no cap and no idle stop. A slide is made a step at a time, and what one
+step is off by grows e-fold with every unit of length that follows it. After some 35 units (a minute and a
+quarter at 0.45 of a unit a second) the pattern had left the line it slides along. The picture wandered, and on a
+surface with cusps it ran into one, was held there (`moveStep` lets the middle go only so deep), and the play
+ended.
+
+Now, after each whole length of its line, the picture is told again by the numbers it set out with, slid by what
+it has gone into the next length (`relap` in `page.js`; `restand` in `model.js`, which does it only if that is the
+picture as it stands, to 10⁻⁴; `lapOf` in `play.js`). Nothing adds up beyond one length, however long it goes. No
+frame shows it, and the tiles are not walked afresh for it.
+
+Measured in headless Chrome on the mini:
+
+- By the button, at the page's own speed: `3333`, `433333`, `23∞`, `∞∞∞`, `23∞` in the half-plane, `o33`, the flat
+  `2222` and the globe `∗532` were all still going after 305 s, 140 units on.
+- The way five minutes take (141 units), at twenty times the speed, on 16 surfaces: every one went the whole way,
+  and the picture after it was the one it began as to between 2 · 10⁻⁸ and 10⁻¹².
+- `3333` after 52 lengths at the page's own speed (315 s): no pixel of the screen differs from the screen before
+  by more than 1 part in 255.
+- Across the end of a length on `23∞`, frame by frame: every marked point near the middle is where the slide
+  since the frame before puts it, to 4 · 10⁻¹³ over 296 frames. One telling-anew takes 0.02 ms (timed in node, on
+  six surfaces), so the frame it falls in is no later for it.
+
+**In the half-plane, play is a zoom.** *"When I press play in the half plane, there, it should be an interesting
+animation which goes down zooming in."*
+
+In the half-plane a slide along the upright line through the middle is the chart's own zoom: every place of the
+picture goes straight away from the point of the rim under the middle, and after t units it is e^t times as far
+from it. So there the button first brings the line it slides along upright through the middle, in one eased
+motion (the lead: `leadUpright` in `play.js`). The line is taken the way round that needs the smaller turn, a
+quarter turn at the most, and the lead takes 0.4 to 1.5 s by how far the line has to turn and to come. Then the
+slide is that zoom: the picture grows out of the rim under the middle, 1.57 times a second, the eye going down
+into it, and after each length of the line it is the picture it was. With the line already upright there is no
+lead. The round arrow brings back the picture as it opened. The Poincaré disc and the Klein disc play as before.
+
+**A finger that draws stops nothing.** *"if I press play, rotation should not stop once I start drawing. It should
+continue rotating."*
+
+In the Fluid print's Draw mode a finger on the pattern lays colour and moves nothing, so the play goes on under
+it: a stroke or a tap there no longer stops it (the listener on the stage that catches a slide lets a drawing
+finger by). The button stops it, and the round arrow. In Pan mode, and on every other print, a finger on the
+pattern stops the play as before. It holds on the globe and on a flat pattern, where Fluid is listed too.
+
+**The link says that it plays.** *"When I press the play button, I should be able to share the corresponding link,
+and it'll open the playing animation. So the state... of animation being playing, that should be part of the state
+that's recorded in the URL."*
+
+While the slide goes the address ends in `play=1` (`fullAddress`), and a page opened on such an address sets the
+slide going as soon as its surface is up (`openLook`).
+
+- The bar is written when the play starts and when it stops, not on every frame. It keeps the picture the play
+  began with, so a link opens the same play from its start.
+- `play=1` put on the end of the address of a page that is up starts the slide; taken off again, it stops it.
+- Where nothing may play, a link that says `play=1` opens at rest, and the address drops it: where the device
+  asks for less motion (there is no button there either), with the scissors on (`dec=1`), with the Surface in
+  front on a narrow screen, and on a bad orbifold.
+- In a tab that is not looked at the slide is set going all the same, and its frames come when the tab is looked
+  at, since a browser gives a hidden tab no frames. (Read from the code: headless Chrome has no hidden tab to try
+  it in.)
+- Only the slide that goes on is in the address. A turn played by a tap is over in a second and is not.
+
+**A flat pattern's played turn is drawn with the shutter open.** *"I think I need the motion dependent blurring,
+like the speed of motion when I'm doing the turning of generators. The outer edges, I can still see, ghost
+images."*
+
+What was found: on a hyperbolic pattern the turn a tap plays already fed the motion blur (on `3333`, 67 of the 68
+frames of a turn were drawn with the shutter open, before and after this change). On a flat pattern it did not.
+The shutter there knew a slide of the plane and not a turn, so every frame of a played turn was drawn sharp: on
+`632`, 0 of 78 frames. It is wired now (`frameAccE` in `page.js` is a motion of the plane, turn and slide, and
+`buildFrameMotion` takes its `eLog`): `632` 77 of 78 frames, `2222` 71 of 72, `442` in commas 54 of 55. The smear
+is nothing at the point turned about and grows with the distance from it, along the arcs.
+
+Not built, with the reason:
+
+- **The ghosts at the outer edge of a fast turn on a hyperbolic pattern.** They are the blur's hurried mode, and
+  that is the blur's own tuning, not something left unconnected. A played turn about a mark off the middle is fast
+  enough by itself to put the frame in that mode on any device (`tick()` in `page.js`: at `velEma >= 0.25` a frame
+  is one pass of 8 jittered moments, where an unhurried frame takes 144). On `433333`, about a mark 0.70 of the
+  radius out, the far rim goes some 100 px while the shutter is open, in a disc 255 px in radius: 8 moments stand
+  about 13 px apart there, which is what is seen as ghosts. More moments at that speed, or a count that follows
+  the length of the way, is a change to the blur and to what a slow device can keep up with.
+- **A globe's turn.** The globe is drawn on the 2D canvas, which has no shutter: 0 of 42 frames, before and after.
+- **A frieze.** It has no shutter for any motion, a hand's drag included (the shutter needs the two steps of a
+  lattice, and a frieze has one).
+
+**The rings at the rim (found answered; nothing changed here).** *"there's some orbifolds where, I draw the
+circles and they disappear, as they scroll off. So, like, the whole circle drops instead. It should be some kind
+of masking."* *"When I press play, the circles kind of just disappear when they get to the edge. it's a little
+jarring."*
+
+Both notes were made at 07:55 and 07:56, on the build of 03:08 that morning. In that build the scene left out the
+features behind the motion once the frame was a little loaded or the picture went fast, down to 3.9 units from the
+middle, where a ring is still large. The commit of 09:51 (`b4a61053`, another session: "remove LOD pop-out
+culling") took that out.
+Measured on the two builds, the pattern playing for 5 s in a disc 255 px in radius, each ring followed frame by
+frame and measured where it stood when it left the picture:
+
+| | build of 03:08 | now |
+|---|---|---|
+| `433333`: the largest ring dropped whole | 46 px across, 48 px in from the rim | 8.3 px across, 9 px in |
+| rings dropped while over 12 px across | 111 of 162 | 0 of 121 |
+| rings in the picture | 43 to 139 | 129 to 142 |
+| features left out behind the motion | 32,052 | 0 |
+| `3333`: the largest ring dropped whole | 24.4 px | 7.6 px |
+| `23∞` | 8.4 px | 2.9 px |
+
+With the processor made 20 times slower, now: 11.8 px on `433333`, 10.2 px on `3333`. A ring now leaves when all
+of it is within a few pixels of the rim. No masking was built on top of that.
+
+**How it is checked.** `tools/check.mjs` has a new section, "his notes of Fri 4 Dec 2026: what the page plays"
+(23 checks; alone: `node tools/check-part.mjs "Fri 4 Dec 2026: what the page plays"`), and `test/play-on.test.js`
+has 8 tests.
+
+- The way five minutes take, at twenty times the speed, on `3333`, `23∞`, `433333` and `3333` in commas: it ends
+  by itself after the whole way, and the picture is the one it began as. `23∞` across the end of a length at the
+  page's own speed: no frame shows the picture being told anew.
+- The half-plane: the lead is seen before the slide begins; the line then stands on the middle and runs straight
+  up; between two moments every place has gone e^(what was slid) times as far from the rim's point under the
+  middle (to 10⁻¹⁵); the round arrow; no second lead, and after two lengths the picture the lead left.
+- Fluid's Draw mode: a stroke and a tap leave the slide going and move nothing (what the picture went by is the
+  slide alone), with a mouse, on the globe, and on a phone with real touches; in Pan mode a finger stops it.
+- The address: `play=1` while it goes and not before or after; a page opened on it plays, and its button stops
+  it; typed on and taken off; a link opened where less motion is asked for, with the scissors on, and with the
+  Surface in front on a phone plays nothing and drops `play=1`.
+- A played turn on the flat `632` and on `3333`, and the flat slide: drawn with the shutter open.
+- The rim: while `433333` plays, no ring is dropped whole while it still covers a tenth of the disc's radius (it
+  is 3% now; it was 18%).
+- The unit tests: a slide made of steps leaves its line after a minute or so, and told anew after each length it
+  does not; `restand` re-tells the same picture and nothing else; the half-plane's lead and zoom, on formulas and
+  on real surfaces.
+
+**His to judge.**
+
+- The half-plane's lead: its swing, its time (0.4 to 1.5 s), and that the line is taken the way round that needs
+  the smaller turn, so that the zoom may be along the line in either direction of the pattern.
+- The zoom's direction and speed: the picture grows (the eye goes down to the rim), 1.57 times a second, which is
+  the slide's 0.45 of a unit a second. "Goes down zooming in" was read that way.
+- In Draw mode a drawing finger never stops the play: the button and the round arrow do (and what stopped it
+  before: another chart or surface, a slider, the scissors).
+- A link that says `play=1` under "reduce motion" opens at rest and loses `play=1` from the bar; so with the
+  scissors on and with the Surface in front.
+- The bar keeps the picture the play began with, not the picture of the moment the link was copied.
+- No wake lock: a phone's screen still goes dark by its own timer while the pattern plays.
+- The flat turn's smear, by eye.
+
+**Not tried.** A real phone or iPad; Safari's engine; his eye at 60 Hz; a tab that is truly hidden (headless
+Chrome calls every tab visible); five minutes on a real device.
+
+**Not built.** More moments in the hurried blur, a shutter for the globe, a shutter for a frieze (above); any
+masking at the rim; anything on the note of 07:21.
+
+Also seen, not touched: in the half-plane the tile walk reaches a little less far along the bottom line after the
+lead than after a long zoom (403 of 305,709 pixels differ between the two pictures, all in the tiny tiles at the
+left end of the line). It depends on where the walk was last anchored, not on the slide.
+
 ## Choices of mine he has not judged
 
+- What the page plays, the day after (Fri 4 Dec 2026): the half-plane's lead (its swing, its 0.4 to 1.5 s, the line
+  taken the way round that needs the smaller turn) and the zoom's direction and speed; a drawing finger never
+  stopping the play; a link that says `play=1` opening at rest, and losing it, where nothing may play; the bar
+  keeping the picture the play began with; no wake lock; the flat turn's smear. The list is in that section.
 - Jets (Fri 4 Dec 2026): the rule itself, which feature carries what (two jets for a cusp and for a handle, three
   on a line that is all the surface has, stand-ins on a ring where the fluid's grid is too coarse); the features'
   own colours, each in two tones; 28 nozzle radii a second, a curl of 6 where the Fluid print has 28, and the two
@@ -4066,6 +4236,11 @@ same text as the build; opened in its frame by `#k=3333&print=jets`, four jets s
 
 ## Not built
 
+- Of what the page plays (his notes of Fri 4 Dec 2026): more moments in the blur's hurried mode, which is what shows
+  as ghosts at the outer edge of a fast turn on a hyperbolic pattern (what a slow device can keep up with: his to
+  decide); a shutter for the globe, which is drawn on the 2D canvas; a shutter for a frieze; any masking at the rim,
+  where a ring now leaves at 8 px across; anything on his note of 07:21, which could not be made out. Why: "What
+  the page plays, the day after".
 - Of the Jets (Fri 4 Dec 2026): any control of them (a pause, how hard, how many, jets he places himself); an
   exact tile for `oooo` and `ooooooo`, which the Fluid print lacks too; a carry of the ink from tile to tile that
   holds out by the rim while a handle's waist is short (`ooo`, `oof`, `oooo`, `ooooooo`); ink up a cusp's core.

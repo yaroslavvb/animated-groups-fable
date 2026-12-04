@@ -1095,3 +1095,72 @@ Known limits: `oooo` and `ooooooo`, whose tile is not exact (in the Fluid print 
 while a handle's waist is short; a cusp's core stays bare.
 
 **Not tried:** a real iPad or phone; Safari's engine. The 120 Hz run on the mini was skipped, at his word of 3 Dec.
+
+## Fri 4 Dec 2026, 07:21 to 11:58, his notes with the page open: what the page plays
+
+(Gone over in session `b22b271c`, on the Intel: https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93 .
+His ask there, about 12:35: to go through his recent notes *"and fix the UI issues I've surfaced there"*. These are
+the notes of that morning on the triangle beside the round arrow and on the turns a tap plays.)
+
+Eight notes, as he said them (where a word was heard more than one way, the ways are in brackets):
+
+1. **07:21.** *"I think I want, the motion. [Were they... / for / Where they...] Do they have [play in / to / played]
+   the motion? [Now they're not / down / Now they're more pleasing,] playing because I'm zooming in all the time."*
+2. **07:55.** *"So there's some orbifolds where, I draw the circles and they disappear, as they scroll off. So, like,
+   the whole circle drops instead. It should be some kind of masking."*
+3. **07:56.** *"the [orbifold 433333] When I press play, the circles kind of just disappear when they get to the edge.
+   it's a little jarring."*
+4. **07:56.** *"if I press play, rotation should not stop once I start drawing. It should continue rotating"*
+5. **07:57.** *"When I press play in the half plane, there, it should be an interesting animation which goes down
+   zooming in"*
+6. **08:48.** *"I think I need the motion dependent blurring, like the speed of motion when I'm doing the turning of
+   generators. The outer edges, I can still see, ghost images"*
+7. **09:07.** *"Right now, when I press the play button, it stops after like a minute. it should be able to go for
+   longer, like five minutes"*
+8. **11:58.** *"When I press the play button, I should be able to share the corresponding link, and it'll open the
+   playing animation. So the state... of animation being playing, that should be part of the state that's recorded
+   in the URL"*
+
+**Built** (README, "What the page plays, the day after").
+
+- **7, it goes on.** Nothing stopped it on purpose. A slide is made a step at a time, and what a step is off by
+  grows e-fold with every unit that follows: after some 35 units, a minute and a quarter, the pattern had left its
+  line, and on a surface with cusps it ran into one and the play ended. Now, after each length of its line, the
+  picture is told again by the numbers it set out with. Eight surfaces were still going after 305 s; the way five
+  minutes take, on 16 surfaces, ends with the picture it began as to 2 · 10⁻⁸ or better; on `3333` no pixel of the
+  screen after five minutes differs from the screen before by more than 1 part in 255.
+- **5, the half-plane zooms.** The button first brings the line it slides along upright through the middle (0.4 to
+  1.5 s), and the slide along it is then the chart's zoom: the picture grows out of the rim under the middle, 1.57
+  times a second, and after each length it is the picture it was.
+- **4, a finger that draws stops nothing.** In the Fluid print's Draw mode a stroke or a tap on the pattern leaves
+  the play going; the button and the round arrow stop it. In Pan mode and on every other print a finger stops it as
+  before.
+- **8, the link says that it plays.** The address ends in `play=1` while the slide goes, and a page opened on it
+  sets the slide going. Where nothing may play (less motion asked for, the scissors on, the Surface in front on a
+  narrow screen) such a link opens at rest and the address drops `play=1`.
+- **6, the blur of a played turn, on a flat pattern.** On a hyperbolic pattern a played turn already fed the motion
+  blur (67 of 68 frames). On a flat one it did not (`632`: 0 of 78 frames), and now does (77 of 78).
+
+**Found answered: 2 and 3**, the rings that dropped whole at the edge. Both notes were made on the build of 03:08.
+The commit of 09:51 that morning (`b4a61053`, another session) took out the culling by load that dropped them.
+On `433333`, playing: the largest ring dropped whole was 46 px across, 48 px in from the rim of a disc 255 px in
+radius; it is 8.3 px across now, 9 px in, and 12 px with the processor made 20 times slower. Nothing was changed
+for these two; a check now keeps it so. No masking was built.
+
+**Not built.**
+
+- **1**, which could not be made out. The likeliest reading: a first try at note 5, cut off (the play pleases him
+  where it zooms in all the time, and 36 minutes later he asks for that in the half-plane). Another: that the play
+  stops because he keeps zooming. Nothing is built on either.
+- **6, the rest of it.** The ghosts at the outer edge of a fast turn on a hyperbolic pattern are the blur's hurried
+  mode (one pass of 8 moments, about 13 px apart at the far rim of `433333`), which a played turn about a mark off
+  the middle reaches by its own speed. That is the blur's tuning, and what a slow device can keep up with: his to
+  decide. A globe has no shutter (it is drawn on the 2D canvas), and a frieze has none for any motion.
+
+His to judge (README has the list): the lead's swing and time, and which way round the line is taken; that "goes
+down zooming in" is the picture growing, the eye going down to the rim, at the slide's own speed; that a drawing
+finger never stops the play; what a link that says `play=1` does where less motion is asked for; that the bar
+keeps the picture the play began with; no wake lock; the flat turn's smear.
+
+**Not tried:** a real phone or iPad; Safari's engine; his eye at 60 Hz; a tab that is truly hidden; five minutes on
+a real device.

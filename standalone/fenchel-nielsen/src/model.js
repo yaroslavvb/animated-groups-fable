@@ -10,7 +10,7 @@
 //   piecesOf(m)      Contract E 3D piece descriptors: ball | plate | tube
 //   canCutM / preview / doCut / doJoin, setLen / setTw / rangeOf, pan / shift / fence, encode / decode
 
-import { I3, mul, inv, det, tx, rot, apply, frameToward, dist, fromDisc, posOf, tidy, ORIGIN } from './hyp.js';
+import { I3, mul, inv, det, tx, rot, apply, frameToward, dist, fromDisc, posOf, tidy, matDiff, ORIGIN } from './hyp.js';
 import {
   parseSignature, classifySignature, friezeOf, FRIEZES, FRIEZE_INFO,
   WALLPAPERS, WALLPAPER_INFO, wallpaperOf, costOf, chiOf, deficitOf,
@@ -19,7 +19,7 @@ import {
 } from './signature.js';
 import {
   defaultState, geometry, reposition, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot,
-  isHyperbolic, areaOf, cusped, funnelled, funnelAt, checkState, centreView, conePoint, tileHere,
+  isHyperbolic, areaOf, cusped, funnelled, funnelAt, checkState, centreView, conePoint, tileHere, locate,
   isCross, isArc, isHalfFunnel, isElementary, isMirrorDouble,
   LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL,
 } from './tree.js';
@@ -567,6 +567,42 @@ export function settle(m) {
     refreshView(m);
     if (m.geo) { m.geo._expectedView = m.st.view.slice(); m.geo._expectedRoot = m.st.root; }
   }
+}
+
+/**
+ * Tell the picture as it is from the pair of pants `root`, laid as `view`: other numbers for the same picture. It is
+ * done only if that is the picture as it now is: the tile the page stands on is then found again, the same tile in
+ * the same place (to eps), told from the new one. True if it was done; if not, nothing has changed.
+ * (page.js, the slide that goes on: after each length of its closed geodesic the picture is the one it set out as,
+ * and is told again by the numbers it had then. A slide is made a step at a time, and what a step is off by grows
+ * e-fold with every unit of length that follows: left to add up, the pattern had left its line after some 35 units,
+ * a minute and a quarter, and where there are cusps the slide then ran into one and stopped. His note of Fri 4 Dec
+ * 2026: "when I press the play button, it stops after like a minute".)
+ * The picture does not move, so what goes by the picture stays as it is: geo.cam, by which the tiles in sight are kept.
+ * eps: one picture told two ways agrees with itself as far as the tiling's own numbers do. After one length of a slide
+ * that was 1e-14 to 2e-9 on the surfaces as they open, and up to 3e-6 with the cuffs at their longest (o33, both 7
+ * long); 1e-4 leaves that thirty times over, and is still a step no screen shows (a fiftieth of a pixel in a disc 450
+ * px in radius). No other copy of a tile lies that near: it would take a cone point of an order in the thousands.
+ */
+export function restand(m, view, root, eps = 1e-4) {
+  if (m.kind !== 'H' || !m.geo || !view || view.length !== 9 || !view.every(Number.isFinite) || !m.st.view.every(Number.isFinite)) return false;
+  const st = m.st;
+  if (st.elementary) {
+    // (a tube has one tile, laid along its line by whole lengths: two views are one picture if they wrap to the same)
+    const wrap = (v) => reroot({ ...st, view: v.slice() }).view;
+    if (!(matDiff(wrap(st.view), wrap(view)) < eps)) return false;
+    st.view = view.slice(); refreshView(m);
+    m.geo._expectedView = st.view.slice(); m.geo._expectedRoot = st.root;
+    return true;
+  }
+  if (!Number.isInteger(root) || root < 0 || root >= st.pants.length) return false;
+  const was = { view: st.view, root: st.root, hint: m.geo._originRel }, at = apply(was.view, m.geo.hex[was.root].centre);
+  st.view = view.slice(); st.root = root; refreshView(m); m.geo._originRel = null;
+  // (of the tiles that hold the middle of the old one, on a border there are several: the old one itself is asked for)
+  const same = (q) => q.y === was.root && q.par === 0 && matDiff(q.M, was.view) < eps;
+  if (!locate(m.geo, at, null, 4000, same, 1e-7, true)) { st.view = was.view; st.root = was.root; refreshView(m); m.geo._originRel = was.hint; return false; }
+  m.geo._expectedView = st.view.slice(); m.geo._expectedRoot = st.root;
+  return true;
 }
 
 export function recentre(m) {
