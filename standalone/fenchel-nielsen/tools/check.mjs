@@ -3749,7 +3749,11 @@ try {
       const box = d.open ? r(d.querySelector('.famous-sheet')) : null, body = document.getElementById('famous-body'), rowsEl = [...d.querySelectorAll('.famous-row')];
       const a = document.activeElement;
       return {
-        ...s, up: d.open, modal: d.open && d.matches(':modal'), W: window.innerWidth, H: window.innerHeight,
+        // (W: the width the page is laid out in, which is the root's own box. The page keeps a gutter for its scroll bar
+        // (html { scrollbar-gutter: stable }), and where a bar takes room the sheet stands in the middle of what is left.
+        // The mini's Chrome keeps 15 px there, though headless it draws no bar and answers the whole window for both
+        // innerWidth and the root's clientWidth: 1265 of 1280. This Mac's keeps none.)
+        ...s, up: d.open, modal: d.open && d.matches(':modal'), W: Math.round(document.documentElement.getBoundingClientRect().width * 10) / 10, H: window.innerHeight,
         box: box ? [box.left, box.top, box.right, box.bottom].map((v) => Math.round(v * 10) / 10) : null,
         least: rowsEl.length ? Math.min(...rowsEl.map((b) => r(b).height)) : 0,
         fits: body.scrollHeight <= body.clientHeight + 1, more: body.scrollHeight - body.clientHeight, at: body.scrollTop,
@@ -3778,7 +3782,7 @@ try {
     await F.click('#famous-key'); await F.waitForTimeout(150);
     let s = await sheet(F);
     ok(s.up && s.modal && s.level === 0 && s.rows.length === 8 && s.rows.every((r) => r.cat) && s.title === 'Famous orbifolds' && s.sub2 === '103 groups and surfaces, 39 of them open here' && !s.backUp && s.footUp, 'the book opens a sheet over the page: the eight categories, and how many of the 103 open here', `(${s.sub2})`);
-    ok(s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= s.W && s.box[3] <= s.H && s.box[2] - s.box[0] <= 482 && Math.abs((s.box[0] + s.box[2]) / 2 - s.W / 2) < 1 && s.box[1] > 40 && s.focus === 'spherical' && s.wide <= 0, 'on a desk it is a card in the middle of the window, and the first category has the focus', `(${s.box.join(', ')})`);
+    ok(s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= s.W && s.box[3] <= s.H && s.box[2] - s.box[0] <= 482 && Math.abs((s.box[0] + s.box[2]) / 2 - s.W / 2) < 1 && s.box[1] > 40 && s.focus === 'spherical' && s.wide <= 0, 'on a desk it is a card in the middle of the window, and the first category has the focus', `(${s.box.join(', ')} of ${s.W} by ${s.H}; the focus on ${s.focus})`);
     ok(s.rows.every((r) => /\d+ groups?, (none open here|all open here|it opens here|\d+ opens? here)/.test(r.text)) && /14 groups, none open here/.test(s.rows[0].text) && /15 groups, 13 open here/.test(s.rows[4].text) && /17 groups, 1 opens here/.test(s.rows[2].text), 'every category says how many groups it has, and how many of them open here');
     await F.click('.famous-row[data-cat="modular-cusped"]'); await F.waitForTimeout(100);
     s = await sheet(F);

@@ -355,7 +355,7 @@ node --test          # 273 tests, about a minute and a half with two workers (8 
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # about 570 checks, about seventeen minutes on the mini (36 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # 613 checks, about twelve minutes on the mini (37 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -2335,14 +2335,18 @@ that cannot be typed into the field (`2,3,13`, `∗|∗|∗`, `1`) is never aske
 The showcase's own table of what each page draws (`support.fn.status`) agrees with the reader for all 103 today.
 
 **Checked.** 8 unit tests (`test/famous.test.js`): the file is what the generator makes of the data today; the
-tree's shape and counts; the 39; the reasons; the links; the words. 36 browser checks (`tools/check.mjs`, the section
+tree's shape and counts; the 39; the reasons; the links; the words. 37 browser checks (`tools/check.mjs`, the section
 "the famous ones"): the book in the field and no ∞ key; the three lists and the way back; a group that is not drawn
 (nothing loaded, its reason, its two links); one that is (the page, the chip or the field, the focus); "on the page";
 the keys, and `c` not cutting behind the sheet; the address and the history untouched; a phone 448 px wide (the sheet
 from the foot, the rows' heights, nothing to scroll, three taps to `oof`); a phone 360 by 640 (a long list scrolls in
 the sheet, the page does not); the toy; dark; the host's band; **all 39 chosen from the sheet, one after another**,
 each on the page and painted, with no error; the simplified page untouched. The two older checks of the ∞ key now
-hold that the letter `i` gives ∞ where the caret stands and that the book sits in the field.
+hold that the letter `i` gives ∞ where the caret stands and that the book sits in the field. On a desk the card is
+held to the middle of the page's own width, which is the root's box and not always the window's: the page keeps a
+gutter for its scroll bar (`html { scrollbar-gutter: stable }`), and the mini's headless Chrome keeps 15 px of 1280
+there while it draws no bar and answers 1280 for both `innerWidth` and the root's `clientWidth`. The check first
+measured against the window and failed on the mini alone, 7.5 px off; the card was where it should be.
 
 **Choices of mine he has not judged.**
 
@@ -2362,6 +2366,41 @@ hold that the letter `i` gives ∞ where the caret stands and that the book sits
 
 **Not built.** Any of the 64. A search. The picker on the other pages (Two features, two handles; the simplified
 page, which shows no field). A link from the showcase's cards straight into this sheet.
+
+## The check that stopped on a phone, and seven that fail besides (Thu 3 Dec 2026)
+
+Found while the picker was checked. None of it is the picker's: main's build from before it (`564be657`) does the
+same, check for check and number for number.
+
+**The whole check stopped after its 193rd check** (section "a phone": three cuts with the Surface in front, then a wait
+for rest that never ended). Since `564be657` the frame loop passes over a pattern that is out of sight, so its names
+never come up, and `state().settling` stayed true for as long as the Surface was in front; `tools/check.mjs` waits on
+it. Now only a pattern that is shown counts as settling (`page.js`, the test interface: nothing a visitor sees
+changes), and a check in "a phone" holds it (`3c81ebcb`).
+
+**Seven older checks fail on main.** Measured on the mini that evening, on the build with the picker and on the
+build from before it (given the fix above, so that it runs to the end): the same seven, the same numbers.
+
+| check | asked | measured |
+| --- | --- | --- |
+| the commas: Home centres it | within 1e-6 of the opening picture | 2.2e-5 |
+| the commas: and Centre brings the opening picture back from there | within 1e-6 | 2.2e-5 |
+| swiped into a cusp four times: the middle stands 2 inside its horocycle and no deeper | 2 | 2.348 |
+| swiped into the corner four times (a corner at infinity): 2 inside and no deeper | 2 | 2.061 |
+| the pattern can be dragged until the middle stands in the funnel: 1.5 deep at most | 1.5 | 1.837 |
+| dragged aslant there, it slides on along the cuff and goes no deeper | 1.5 | 1.5645 |
+| the address keeps the place: opened afresh, the picture stands as deep in the funnel | the same depth | 1.4999 against 1.5645 |
+
+They came with `564be657` (the merge of the incremental tiler, the motion level of detail and the pacer, 21:12 that
+day). The commit before it that touched the page's source, `0d680978`, passes the four sections these checks stand
+in, 86 checks of 86, and so do `df17b8ce` and `3499609f` before that: on the mini, each with its own build and its
+own check file.
+
+They are not cured here: how far a swipe may go and how exactly Centre returns belong to the pattern's motion, and
+another session on the mini was repairing the page's checks that same evening. The whole check that evening, with
+the picker: 613 checks in twelve minutes on the mini, 605 passing; the eight failures were these seven and the
+picker's desk check, which measured against the window's width (see "The famous ones": corrected, and its section
+passes there, 37 of 37).
 
 ## Choices of mine he has not judged
 
