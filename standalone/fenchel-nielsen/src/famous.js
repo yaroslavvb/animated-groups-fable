@@ -16,7 +16,7 @@
 //
 // So the book at the field's end opens a sheet with no word in it, and two steps:
 //   1. the kinds, each a bag: a tray that holds a few of its groups' symbols round a sign of its own (a globe for
-//      the spheres, a strip for the friezes, bricks for the wallpapers ...), the eight of them in a grid;
+//      the spheres, a strip for the friezes, bricks for the wallpapers ...), the seven of them in centered rows;
 //   2. the groups of the bag that was tapped, each a key with its symbol and nothing else, laid in rows, a family
 //      of the list after another (the finer kinds of the first sheet: they are no step any more, only the rows).
 // A tap on a key puts that group on the page and shuts the sheet. The arrow at the sheet's head leads back to the
@@ -76,7 +76,7 @@ export function famousTree(read, data = FAMOUS) {
 /**
  * A signature as the page writes it, from what its reader returns ({ orders, handles, mirrors, funnels, cross,
  * halfFunnels, trivial }): delegates directly to signature.js's canonical sigTextOf so the key of the group on the
- * page is found for all 103 famous entries (including 1, 23(13), 23(30), *|*|*, 333×, ∞ff, 22*∞).
+ * page is found for all 99 geometric famous entries (including 1, 23(13), 23(30), *|*|*, 333×, ∞ff, 22*∞).
  */
 export function sigTextOf(r) {
   return canonicalSigTextOf(r);
@@ -95,7 +95,6 @@ export const LOOKS = {
   'modular-cusped': { hue: 312, sign: 'modular' },
   'funnels-schottky': { hue: 44, sign: 'flare' },
   'surfaces-moduli': { hue: 182, sign: 'torus' },
-  'bad-orbifolds': { hue: 348, sign: 'drop' },
 };
 export const FAMILY_TURN = 14;
 /** The look of a kind; one the table does not know (the list has grown) gets the page's own green and a plain sign. */
@@ -141,7 +140,6 @@ export function fillOf(hue) {
  *             sides that rise from it;
  *   flare     a tube that flares open at both ends, the surface of two funnels;
  *   torus     a surface with a handle;
- *   drop      the teardrop, a sphere with one cone point;
  *   dots      (a kind the table does not know).
  */
 export const SIGNS = {
@@ -152,7 +150,6 @@ export const SIGNS = {
   modular: [['path', { d: 'M2.6 19.4h18.8' }], ['path', { d: 'M4.2 19.4a7.8 7.8 0 0 1 15.6 0' }], ['path', { d: 'M8.1 12.6V3.4M15.9 12.6V3.4' }]],
   flare: [['ellipse', { cx: 12, cy: 4.6, rx: 6.6, ry: 1.9 }], ['path', { d: 'M5.4 4.6C9.4 9.4 9.4 14.6 5.4 19.4M18.6 4.6C14.6 9.4 14.6 14.6 18.6 19.4' }], ['path', { d: 'M5.4 19.4a6.6 1.9 0 0 0 13.2 0' }]],
   torus: [['ellipse', { cx: 12, cy: 12, rx: 9, ry: 5.9 }], ['path', { d: 'M7.3 11.1Q12 15.1 16.7 11.1' }], ['path', { d: 'M9.1 12.4Q12 9.9 14.9 12.4' }]],
-  drop: [['path', { d: 'M12 3.3C9.7 7 5.8 10.9 5.8 14.6a6.2 6.2 0 0 0 12.4 0C18.2 10.9 14.3 7 12 3.3Z' }]],
   dots: [['path', { d: 'M6.5 6.5h.01M12 6.5h.01M17.5 6.5h.01M6.5 12h.01M12 12h.01M17.5 12h.01M6.5 17.5h.01M12 17.5h.01M17.5 17.5h.01' }]],
 };
 
@@ -209,14 +206,16 @@ export function rowsOf(n, cols) {
 /** The gaps of the sheet's two boards, px (page.css has the same numbers). */
 export const GAP = { key: 8, family: 16, bag: 12 };
 /**
- * The measures of the bags' board in a room of w by h px: { cols, rows, bagH, mini }. Two bags a row on a phone held
- * upright, four where the room is wide; a bag is as tall as the room lets it be, between 92 and 156 px.
+ * The measures of the bags' board in a room of w by h px: { cols, rows, lines, bagW, bagH, mini }. Two bags a row on
+ * a phone held upright, four where the room is wide, laid in centered rows; a bag is as tall as the room lets it be,
+ * between 92 and 156 px.
  */
-export function bagLayout(w, h, n = 8) {
-  const cols = w >= 540 ? 4 : 2, rows = Math.max(1, Math.ceil(n / cols));
-  const bagW = (w - GAP.bag * (cols - 1)) / cols;
+export function bagLayout(w, h, n = 7) {
+  const cols = w >= 540 ? 4 : 2;
+  const lines = rowsOf(n, cols), rows = Math.max(1, lines.length);
+  const bagW = Math.floor((w - GAP.bag * (cols - 1)) / cols);
   const bagH = Math.max(92, Math.min(156, Math.floor((h - GAP.bag * (rows - 1)) / rows)));
-  return { cols, rows, bagH, mini: Math.round(Math.max(10.5, Math.min(15, bagW * 0.078)) * 10) / 10 };
+  return { cols, rows, lines, bagW, bagH, mini: Math.round(Math.max(10.5, Math.min(15, bagW * 0.078)) * 10) / 10 };
 }
 /**
  * The measures of a kind's keys in a room of w by h px: { cols, key, lines }. Five keys a row at most on a phone,
@@ -306,9 +305,14 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       const L = bagLayout(r.w, r.h, tree.cats.length);
       laid = { level: 0, cols: L.cols };
       board.removeAttribute('data-cat');
-      board.style.setProperty('--cols', String(L.cols)); board.style.setProperty('--bag-h', L.bagH + 'px'); board.style.setProperty('--mini', L.mini + 'px');
+      board.style.setProperty('--cols', String(L.cols)); board.style.setProperty('--bag-w', L.bagW + 'px'); board.style.setProperty('--bag-h', L.bagH + 'px'); board.style.setProperty('--mini', L.mini + 'px');
       board.style.removeProperty('--h0'); dlg.style.removeProperty('--h0');
-      tree.cats.forEach((x, i) => board.append(bag(x, i, now)));
+      let i = 0;
+      for (const n of L.lines) {
+        const row = el('div', 'famous-bag-row');
+        for (const x of tree.cats.slice(i, i + n)) row.append(bag(x, i++, now));
+        board.append(row);
+      }
     } else {
       const look = lookOf(c.id), L = keyLayout(r.w, r.h, c.subs.map((s) => s.n));
       laid = { level: 1, cols: L.cols };
@@ -345,7 +349,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (!c) {
       const L = bagLayout(r.w, r.h, tree.cats.length);
       if (!laid || laid.level !== 0 || laid.cols !== L.cols) { render(); return; }
-      board.style.setProperty('--bag-h', L.bagH + 'px'); board.style.setProperty('--mini', L.mini + 'px');
+      board.style.setProperty('--bag-w', L.bagW + 'px'); board.style.setProperty('--bag-h', L.bagH + 'px'); board.style.setProperty('--mini', L.mini + 'px');
     } else {
       const L = keyLayout(r.w, r.h, c.subs.map((s) => s.n));
       if (!laid || laid.level !== 1 || laid.cols !== L.cols) { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : null; render(); const b = f && items().find((x) => x.dataset.id === f); if (b) b.focus({ preventScroll: true }); return; }

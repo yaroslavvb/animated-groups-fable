@@ -4866,10 +4866,10 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   const moving = await F.evaluate(() => document.getElementById('famous').getAnimations({ subtree: true }).length);
   await famousStill(F);
   let s = await famousSheet(F), bags = await bagsOf(F);
-  ok(s.up && s.modal && s.level === 0 && s.bags.length === 8 && s.n === 8 && !s.backUp && s.sign === '' && moving > 0, 'the book opens a sheet over the page: eight bags, one for each kind of the list, which pop into their places', `(${s.bags.map((b) => b.cat).join(' ')}; ${moving} things moving as it opened)`);
-  ok(s.words.length === 0 && s.tips === 0 && s.texts.length === 59 && bags.every((b) => /: \d+ groups?$/.test(b.label) && b.quiet), 'there is no word in it: all that is written there is 59 symbols of the list, a few in each bag, and nothing has a tooltip; a bag\'s name and count are said to a screen reader only', s.words.length ? `(words: ${s.words.slice(0, 6).join(' | ')})` : `("${bags[0].label}", "${bags[7].label}")`);
-  ok(s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= s.W && s.box[3] <= s.H && s.box[2] - s.box[0] <= 700 && Math.abs((s.box[0] + s.box[2]) / 2 - s.W / 2) < 1 && s.box[1] > 40 && s.wide <= 0 && s.cols === 4 && s.rows.join() === '4,4' && s.fits && s.overlap === 0 && s.inside && s.mid <= 1, 'on a desk it is a card in the middle of the window: the bags four a row, in two rows, all in sight with nothing to scroll', `(${s.box.join(', ')} of ${s.W} by ${s.H})`);
-  ok(new Set(s.bags.map((b) => b.sign)).size === 8 && bags.every((b) => b.svg && b.signMid < 1.5 && b.signSize >= 30 && b.over === 0 && b.inside && b.opacity === '1' && b.transform === 'none') && s.bags.map((b) => b.peek.length).join() === '8,7,8,8,8,8,8,4' && bags.map((b) => b.n).join() === '8,7,8,8,8,8,8,4' && s.tight >= 0, 'each bag is a tray: a sign of its own in the middle, and round it up to eight of its groups\' symbols, none over another and none cut', `(signs: ${s.bags.map((b) => b.sign).join(' ')}; the tightest symbol has ${s.tight} px to spare)`);
+  ok(s.up && s.modal && s.level === 0 && s.bags.length === 7 && s.n === 7 && !s.backUp && s.sign === '' && moving > 0 && !s.bags.some((b) => b.cat === 'bad-orbifolds'), 'the book opens a sheet over the page: seven bags, one for each geometric kind of the list (no bad-orbifolds), which pop into their places', `(${s.bags.map((b) => b.cat).join(' ')}; ${moving} things moving as it opened)`);
+  ok(s.words.length === 0 && s.tips === 0 && s.texts.length === 55 && bags.every((b) => /: \d+ groups?$/.test(b.label) && b.quiet), 'there is no word in it: all that is written there is 55 symbols of the list, a few in each bag, and nothing has a tooltip; a bag\'s name and count are said to a screen reader only', s.words.length ? `(words: ${s.words.slice(0, 6).join(' | ')})` : `("${bags[0].label}", "${bags[6].label}")`);
+  ok(s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= s.W && s.box[3] <= s.H && s.box[2] - s.box[0] <= 700 && Math.abs((s.box[0] + s.box[2]) / 2 - s.W / 2) < 1 && s.box[1] > 40 && s.wide <= 0 && s.cols === 4 && s.rows.join() === '4,3' && s.fits && s.overlap === 0 && s.inside && s.mid <= 1, 'on a desk it is a card in the middle of the window: the bags in centered rows of 4 and 3, all in sight with nothing to scroll', `(${s.box.join(', ')} of ${s.W} by ${s.H})`);
+  ok(new Set(s.bags.map((b) => b.sign)).size === 7 && bags.every((b) => b.svg && b.signMid < 1.5 && b.signSize >= 30 && b.over === 0 && b.inside && b.opacity === '1' && b.transform === 'none') && s.bags.map((b) => b.peek.length).join() === '8,7,8,8,8,8,8' && bags.map((b) => b.n).join() === '8,7,8,8,8,8,8' && s.tight >= 0, 'each bag is a tray: a sign of its own in the middle, and round it up to eight of its groups\' symbols, none over another and none cut', `(signs: ${s.bags.map((b) => b.sign).join(' ')}; the tightest symbol has ${s.tight} px to spare)`);
   ok(s.bags.filter((b) => b.here).map((b) => b.cat).join() === 'surfaces-moduli' && s.focus === 'surfaces-moduli' && !s.ring && bags.find((b) => b.cat === 'surfaces-moduli').stronger && bags.every((b) => b.outline === 'none')
     && (await F.evaluate(() => { const m = [...document.querySelectorAll('.famous-mini[data-here="1"]')]; return m.length === 1 && m[0].textContent === '3333' && m[0].closest('.famous-bag').dataset.cat === 'surfaces-moduli'; })),
   'the group on the page, 3333, is said by colour: the bag that holds it is the stronger one, and its symbol there is filled; that bag has the focus, with no ring round it for a pointer');
@@ -4899,16 +4899,17 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   await toBags(F);
   s = await famousSheet(F);
   ok(s.level === 0 && !s.backUp && s.sign === '' && s.focus === 'modular-cusped' && s.bags.filter((b) => b.here).map((b) => b.cat).join() === 'modular-cusped' && (await F.evaluate(() => { const m = [...document.querySelectorAll('.famous-mini[data-here="1"]')]; return m.length === 1 && m[0].textContent === '23∞'; })), 'the arrow at the head leads back to the bags: the focus is on the bag it came out of, which is now the one that holds the group on the page');
-  await toBag(F, 'bad-orbifolds');
+  const noBadBag = await F.evaluate(() => !document.querySelector('.famous-bag[data-cat="bad-orbifolds"]'));
+  await toBag(F, 'friezes');
   s = await famousSheet(F);
-  const bad = [s.level, s.keys.length, s.lines.join(), s.keys.every((k) => k.live), s.sign];
+  const smallest = [s.level, s.keys.length, s.lines.join(), s.keys.every((k) => k.live), s.sign];
   await toBags(F);
   s = await famousSheet(F);
-  ok(bad.join('|') === '1|4|4|true|drop' && s.level === 0 && s.focus === 'bad-orbifolds', 'the smallest bag, the bad orbifolds: one row of four keys, all four of which open here; and the arrow back', `(${bad.join(' | ')})`);
+  ok(noBadBag && smallest.join('|') === '1|7|4,3|true|strip' && s.level === 0 && s.focus === 'friezes', 'no bad-orbifolds bag; the smallest bag, the friezes: two rows of four and three keys, all seven of which open here; and the arrow back', `(${smallest.join(' | ')})`);
   {
     const walk = [];
-    for (const k of ['Home', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'End', 'ArrowUp', 'ArrowDown']) { await F.keyboard.press(k); walk.push(await focusOf(F)); }
-    ok(walk.join() === 'spherical,friezes,funnels-schottky,modular-cusped,spherical,bad-orbifolds,hyperbolic-triangles,bad-orbifolds', 'the keys go in two directions over the bags: left and right along a row, up and down between the rows, Home and End to the first and the last', `(${walk.join(' → ')})`);
+    for (const k of ['Home', 'ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowLeft', 'ArrowUp', 'End', 'ArrowUp', 'ArrowDown']) { await F.keyboard.press(k); walk.push(await focusOf(F)); }
+    ok(walk.join() === 'spherical,friezes,modular-cusped,funnels-schottky,modular-cusped,spherical,surfaces-moduli,wallpapers,funnels-schottky', 'the keys go in two directions over the bags: left and right along a row, up and down between the rows, Home and End to the first and the last', `(${walk.join(' → ')})`);
     await F.keyboard.press('Home'); await F.keyboard.press('ArrowRight'); await F.keyboard.press('ArrowRight');
     const onBag = await focusOf(F);
     await F.keyboard.press('Enter'); await F.waitForFunction(() => window.fn.famous.state().level === 1); await famousStill(F);
@@ -4967,7 +4968,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     const narrowBags = [s.cols, s.rows.join(), s.fits, s.focus];
     await F.setViewportSize({ width: 1280, height: 860 }); await waitFrames(F, 3); await famousStill(F);
     s = await famousSheet(F);
-    ok(wide0.join('|') === '7|7,7|222' && narrow.join('|') === 'true|4,3,4,3|222|true|true|true|true|true' && narrowBags.join('|') === '2|2,2,2,2|true|spherical' && s.cols === 4 && s.rows.join() === '4,4' && s.fits && s.overlap === 0, 'the window made narrow under the open sheet: the keys are laid again in shorter rows, the key that had the focus keeps it, and the sheet stands on the window\'s foot; the bags are two a row there, and four a row when the window is wide again', `(${wide0.join(' | ')} → ${narrow.slice(0, 3).join(' | ')}; the bags ${narrowBags.slice(0, 2).join(' | ')} → ${s.cols} | ${s.rows.join()})`);
+    ok(wide0.join('|') === '7|7,7|222' && narrow.join('|') === 'true|4,3,4,3|222|true|true|true|true|true' && narrowBags.join('|') === '2|2,2,2,1|true|spherical' && s.cols === 4 && s.rows.join() === '4,3' && s.fits && s.overlap === 0, 'the window made narrow under the open sheet: the keys are laid again in shorter rows, the key that had the focus keeps it, and the sheet stands on the window\'s foot; the bags are two a row there, and four and three when the window is wide again', `(${wide0.join(' | ')} → ${narrow.slice(0, 3).join(' | ')}; the bags ${narrowBags.slice(0, 2).join(' | ')} → ${s.cols} | ${s.rows.join()})`);
     await F.keyboard.press('Escape'); await waitFamousClosed(F);
   }
   await F.click('.chip[data-sig="3333"]'); await rest(F);
@@ -4994,7 +4995,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     ok(kb.inField && kb.w >= 36 && kb.h >= 30 && kb.wide <= 0 && p.up && p.modal && p.level === 0, 'a phone: the book stands in the field, and a tap that lands 4 px over it still opens the sheet', `(the book ${Math.round(kb.w)} by ${Math.round(kb.h)} px)`);
     ok(p.box[0] === 0 && p.box[2] === p.W && Math.abs(p.box[3] - p.H) <= 0.5 && p.box[1] >= 28 && p.box[1] <= p.H * 0.45, 'there it comes up from the foot of the screen, as wide as the screen, with the page still in sight over it', `(from ${p.box[1]} to ${p.box[3]} of ${p.H} px)`);
     const pb = await bagsOf(P);
-    ok(p.bags.length === 8 && p.cols === 2 && p.rows.join() === '2,2,2,2' && p.fits && p.wide <= 0 && p.overlap === 0 && p.inside && p.mid <= 1 && p.words.length === 0 && p.tight >= 0 && pb.every((b) => b.h >= 110 && b.w >= 150 && b.over === 0 && b.inside && b.signMid < 1.5), 'the eight bags stand two a row, in four rows, and fill the sheet with nothing to scroll; each is far larger than a finger, and nothing in one is cut or sticks out', `(bags of ${Math.round(pb[0].w)} by ${Math.round(pb[0].h)} px; the tightest symbol has ${p.tight} px to spare)`);
+    ok(p.bags.length === 7 && p.cols === 2 && p.rows.join() === '2,2,2,1' && p.fits && p.wide <= 0 && p.overlap === 0 && p.inside && p.mid <= 1 && p.words.length === 0 && p.tight >= 0 && pb.every((b) => b.h >= 110 && b.w >= 150 && b.over === 0 && b.inside && b.signMid < 1.5), 'the seven bags stand two a row in centered rows, and fill the sheet with nothing to scroll; each is far larger than a finger, and nothing in one is cut or sticks out', `(bags of ${Math.round(pb[0].w)} by ${Math.round(pb[0].h)} px; the tightest symbol has ${p.tight} px to spare)`);
     lightCol = await P.evaluate(() => { const g = (q, k) => getComputedStyle(document.querySelector(q))[k]; return { dark: getComputedStyle(document.getElementById('famous')).getPropertyValue('--f-dark').trim(), ink: g('.famous-mini:not([data-here])', 'color'), ground: g('.famous-mini:not([data-here])', 'backgroundColor') }; });
     const hit = await P.evaluate(() => [['famous-back', true], ['famous-close', false]].map(([id, hid]) => { const b = document.getElementById(id); if (hid) b.hidden = false; const r = b.getBoundingClientRect(); if (hid) b.hidden = true; return Math.min(r.width, r.height); }));
     ok(hit.every((d) => d >= 44), 'the arrow and the cross at its head are 44 px across', `(${hit.join(' and ')} px)`);
@@ -5028,7 +5029,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
       q = await famousSheet(S);
       sizes.push({ cat, n: q.keys.length, lines: q.lines.join(), ok: q.fits && q.wide <= 0 && q.overlap === 0 && q.inside && q.mid <= 1 && q.tight >= 0 && q.least >= 48 && q.least === q.most && q.words.length === 0, key: q.least, tight: q.tight });
     }
-    ok(y0 > 50 && small0.join() === '2,2,2,2,2,true,true,true,true,true,true', 'a phone 360 by 640: the eight bags, two a row, fit the sheet with nothing to scroll and no symbol cut', `(bags ${bagPx} px at their narrowest; the tightest symbol has ${bagTight} px to spare)`);
+    ok(y0 > 50 && small0.join() === '2,2,2,2,1,true,true,true,true,true,true', 'a phone 360 by 640: the seven bags, two a row (centered), fit the sheet with nothing to scroll and no symbol cut', `(bags ${bagPx} px at their narrowest; the tightest symbol has ${bagTight} px to spare)`);
     ok(sizes.every((x) => x.ok) && sizes.map((x) => x.n + ':' + x.lines).join(' ') === '17:4,4,5,4 17:5,4,4,4 16:3,3,5,5 15:4,4,4,3', 'and so do the keys of its largest bags, seventeen in rows of five at most: every key 48 px or more, every symbol whole (2,3,13 and ∗3333 among them), nothing to scroll', `(${sizes.map((x) => `${x.cat} ${x.key} px, ${x.tight} to spare`).join('; ')})`);
     await S.mouse.move(q.W / 2, (q.box[1] + q.box[3]) / 2 + 60);
     await S.mouse.wheel(0, 300); await S.waitForTimeout(250);
@@ -5055,7 +5056,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     await Lw.mouse.wheel(0, 300); await Lw.waitForTimeout(250);
     q = await famousSheet(Lw);
     const last = await Lw.evaluate(() => { const b = [...document.querySelectorAll('.famous-bag')].pop().getBoundingClientRect(), body = document.getElementById('famous-body').getBoundingClientRect(); return b.bottom <= body.bottom + 0.5; });
-    ok(first.bags.length === 8 && !first.fits && first.more > 8 && first.least >= 92 && first.wide <= 0 && q.at > 8 && q.scrollY === y0 && last, 'a window too low for the eight bags (360 by 480): they keep their least height, the board scrolls inside the sheet down to the last bag, and the page under it does not move', `(${Math.round(first.more)} px more than fit; bags ${first.least} px tall)`);
+    ok(first.bags.length === 7 && !first.fits && first.more > 8 && first.least >= 92 && first.wide <= 0 && q.at > 8 && q.scrollY === y0 && last, 'a window too low for the seven bags (360 by 480): they keep their least height, the board scrolls inside the sheet down to the last bag, and the page under it does not move', `(${Math.round(first.more)} px more than fit; bags ${first.least} px tall)`);
     await lc.close();
   }
   {
@@ -5066,7 +5067,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     const lb = [q.cols, q.rows.join(), q.fits, q.wide <= 0, q.overlap === 0 && q.inside && q.tight >= 0];
     await toBag(Wd, 'hyperbolic-triangles', 'tap');
     q = await famousSheet(Wd);
-    ok(lb.join() === '4,4,4,true,true,true' && q.keys.length === 17 && q.fits && q.wide <= 0 && q.overlap === 0 && q.inside && q.tight >= 0 && q.least >= 48, 'a phone held on its side (740 by 360): the bags four a row in two rows, and the seventeen keys of a bag, smaller there, all in sight with nothing to scroll', `(keys of ${q.least} px in rows of ${q.lines.join(', ')})`);
+    ok(lb.join() === '4,4,3,true,true,true' && q.keys.length === 17 && q.fits && q.wide <= 0 && q.overlap === 0 && q.inside && q.tight >= 0 && q.least >= 48, 'a phone held on its side (740 by 360): the bags in centered rows of 4 and 3, and the seventeen keys of a bag, smaller there, all in sight with nothing to scroll', `(keys of ${q.least} px in rows of ${q.lines.join(', ')})`);
     await wc.close();
   }
   {
@@ -5080,7 +5081,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     await toBag(T, 'surfaces-moduli', 'tap');
     await T.tap('.famous-tile[data-id="ooo"]'); await rest(T);
     const ts = await state(T);
-    ok(ts.toy && tk.inSight && tk.hit && t.up && t.bags.length === 8 && t.fits && over && Math.abs(t.box[3] - t.H) <= 0.5 && ts.sig === 'ooo' && (await inked(T, 'c2')) > 4 && (await T.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)), 'the toy: the book is at the end of the row of surfaces, its sheet lies over the toy, and a group chosen there is on the one screen (ooo, genus 3)');
+    ok(ts.toy && tk.inSight && tk.hit && t.up && t.bags.length === 7 && t.fits && over && Math.abs(t.box[3] - t.H) <= 0.5 && ts.sig === 'ooo' && (await inked(T, 'c2')) > 4 && (await T.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)), 'the toy: the book is at the end of the row of surfaces, its sheet lies over the toy, and a group chosen there is on the one screen (ooo, genus 3)');
     await tc.close();
   }
   {
@@ -5099,7 +5100,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     await openBy(B, 'tap');
     const b = await famousSheet(B);
     const band = await B.evaluate(() => document.querySelector('[data-ss-colophon]').getBoundingClientRect().top);
-    ok(b.up && b.box[3] <= band + 0.5 && b.box[3] >= band - 1 && b.bags.length === 8 && b.fits && b.box[1] >= 28, 'under the host\'s band at the screen\'s foot the sheet ends where the band begins: its last bags are not under it', `(the sheet ends at ${b.box[3]} px, the band begins at ${Math.round(band)})`);
+    ok(b.up && b.box[3] <= band + 0.5 && b.box[3] >= band - 1 && b.bags.length === 7 && b.fits && b.box[1] >= 28, 'under the host\'s band at the screen\'s foot the sheet ends where the band begins: its last bags are not under it', `(the sheet ends at ${b.box[3]} px, the band begins at ${Math.round(band)})`);
     await bc.close();
   }
   {
@@ -5123,7 +5124,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   }
 }, 24);
 
-section('the 103 famous ones live', async () => {
+section('the 99 famous ones live', async () => {
   const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
   const tree = await A.evaluate(() => window.fn.famous.tree());
   const live = tree.entries.filter((e) => e.live), notYet = tree.entries.filter((e) => !e.live);
@@ -5155,7 +5156,7 @@ section('the 103 famous ones live', async () => {
     if (km) hashPairs.push([e.id, km[1], e.text]);
     else hashWrong.push(`${e.id}:no-k(${as.address})`);
   }
-  ok(tree.n === 103 && tree.live === 103 && live.length === 103 && notYet.length === 0 && wrong.length === 0 && errors.length === before, 'the 103 famous ones live (sheet): every one of the 103 has a key in the bag of its kind, and the key, pressed, opens it here (0 "not yet"), painted on 2D & 3D with zero errors', wrong.length ? `(${wrong.slice(0, 6).join('; ')})` : '(103/103)');
+  ok(tree.n === 99 && tree.live === 99 && live.length === 99 && notYet.length === 0 && wrong.length === 0 && errors.length === before, 'the 99 famous ones live (sheet): every one of the 99 has a key in the bag of its kind, and the key, pressed, opens it here (0 "not yet"), painted on 2D & 3D with zero errors', wrong.length ? `(${wrong.slice(0, 6).join('; ')})` : '(99/99)');
 
   const errHash0 = errors.length;
   for (const [id, tok, wantSig] of hashPairs) {
@@ -5167,7 +5168,7 @@ section('the 103 famous ones live', async () => {
     const c3Ok = await c3Painted();
     if (as.sig !== wantSig || c2Ink <= 4 || !c3Ok) hashWrong.push(`${id}(#k=${tok}) -> ${as.sig} c2=${c2Ink} c3=${c3Ok}`);
   }
-  ok(hashPairs.length === 103 && hashWrong.length === 0 && errors.length === errHash0, 'the 103 famous ones live (#k=...): all 103 load directly from URL hash with non-blank 2D & 3D and zero errors', hashWrong.length ? `(${hashWrong.slice(0, 6).join('; ')})` : '(103/103)');
+  ok(hashPairs.length === 99 && hashWrong.length === 0 && errors.length === errHash0, 'the 99 famous ones live (#k=...): all 99 load directly from URL hash with non-blank 2D & 3D and zero errors', hashWrong.length ? `(${hashWrong.slice(0, 6).join('; ')})` : '(99/99)');
 
   const reps = [
     { k: '*532', wantSig: '*532', wantKind: 'S', drag: true, slider: false },

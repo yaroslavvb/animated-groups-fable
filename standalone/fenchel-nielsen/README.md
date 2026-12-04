@@ -3124,6 +3124,8 @@ had three, each a board that goes in two directions, and nothing is written on i
    | Higher-Genus Surfaces, Pillows & Non-Orientable Classics | 16 | a surface with a handle | teal (182°) |
    | Thurston's Bad Orbifolds | 4 | a teardrop | red (348°) |
 
+   *(Updated later Fri 4 Dec 2026: removed `bad-orbifolds` — Thurston's four non-geometric orbifolds — from the orbifold selector; the sheet now shows the 7 geometric bags / 99 orbifolds in centered rows of `[4, 3]` on wide screens and `[2, 2, 2, 1]` on narrow screens, while direct typing and `#k=` URLs for bad orbifolds remain unchanged.)*
+
 2. **The groups of a bag, each a key.** A tap on a bag lays out its groups as square keys, each with the group's
    orbifold symbol and nothing else. The keys stand in rows, one family of the list after another (the first
    sheet's "finer categories": no step any more, only rows). A family's rows are as even as they can be (nine keys

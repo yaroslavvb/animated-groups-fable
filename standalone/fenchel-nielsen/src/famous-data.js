@@ -35,9 +35,6 @@ export const FAMOUS = {
       { id: 'pillows-polygons', title: 'Hyperbolic Pillows & Right-Angled Polygons', about: 'Deformable spheres with 4–6 cone points (including T_{0,6} ≅ T_2) and the 2D right-angled pentagon.' },
       { id: 'conway-nonorientable', title: 'Conway’s Non-Orientable & Mixed Classics', about: 'Crosscap and mirror surfaces featured in Conway’s chapters and the Two features, two handles flagship modes.' },
     ] },
-    { id: 'bad-orbifolds', title: 'Thurston’s Bad Orbifolds: Non-Geometric Exceptions', badge: 'Non-geometric · cost < $2', subs: [
-      { id: 'thurston-bad', title: 'Teardrops & Spindles', about: 'The four non-developable 2D orbifolds (two orientable, two mirrored).' },
-    ] },
   ],
   entries: [
     { id: 'star-532', sig: '∗532', ascii: '*532', name: 'Full Icosahedral Reflection', aka: ['I_h', 'Order 120', 'Soccer ball / Fullerene C60'], cat: 'spherical', sub: 'platonic', tf: '*532', why: '' },
@@ -139,9 +136,5 @@ export const FAMOUS = {
     { id: 'star-3-star', sig: '∗3∗', ascii: '*3*', name: 'Conway’s Stretchable Annulus', aka: ['∗3∗', 'Conway p. 238', '1D'], cat: 'surfaces-moduli', sub: 'conway-nonorientable', tf: '*3*', why: '' },
     { id: '333x', sig: '333×', ascii: '333x', name: 'Three-Cone Crosscap Orbifold', aka: ['333×', '3D cone-x mode'], cat: 'surfaces-moduli', sub: 'conway-nonorientable', tf: '333x', why: '' },
     { id: '333star', sig: '333∗', ascii: '333*', name: 'Three-Cone Smooth-Mirror Orbifold', aka: ['333∗', '3D cone-star mode'], cat: 'surfaces-moduli', sub: 'conway-nonorientable', tf: '333*', why: '' },
-    { id: 'bad-3', sig: '3', ascii: '3', name: 'Teardrop Orbifold S²(3)', aka: ['S²(n)', 'Teardrop', 'Thurston bad orbifold'], cat: 'bad-orbifolds', sub: 'thurston-bad', tf: '', why: '' },
-    { id: 'bad-23', sig: '23', ascii: '23', name: 'Spindle Orbifold S²(2,3)', aka: ['S²(p,q), p≠q', 'Football / Spindle', 'Thurston bad orbifold'], cat: 'bad-orbifolds', sub: 'thurston-bad', tf: '', why: '' },
-    { id: 'bad-star3', sig: '∗3', ascii: '*3', name: 'Mirror Teardrop D²(;3)', aka: ['∗n', 'Mirror teardrop', 'Z₂ quotient of teardrop 3'], cat: 'bad-orbifolds', sub: 'thurston-bad', tf: '', why: '' },
-    { id: 'bad-star23', sig: '∗23', ascii: '*23', name: 'Mirror Spindle D²(;2,3)', aka: ['∗pq, p≠q', 'Mirror lune', 'Z₂ quotient of 23'], cat: 'bad-orbifolds', sub: 'thurston-bad', tf: '', why: '' },
   ],
 };

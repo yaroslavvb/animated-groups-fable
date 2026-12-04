@@ -762,18 +762,13 @@ test('buildFluidDomain produces discrete exact walls across modified lengths and
   verifyCase('fff', [5.0, 5.0, 5.0], undefined);
 });
 
-test('FAMOUS 103 orbifolds: all 99 geometric succeed and all 4 bad return null', () => {
-  assert.equal(FAMOUS.entries.length, 103);
+test('FAMOUS 99 geometric orbifolds succeed and the 4 bad orbifolds return null', () => {
+  assert.equal(FAMOUS.entries.length, 99);
   let geomCount = 0;
-  let badCount = 0;
   for (const entry of FAMOUS.entries) {
     const m = makeModel(parseSignature(entry.sig));
     const dom = buildFluidDomain(m);
-    if (m.kind === 'B') {
-      badCount++;
-      assert.equal(dom, null, `bad orbifold ${entry.sig} should return null`);
-      continue;
-    }
+    assert.notEqual(m.kind, 'B', `bad orbifold ${entry.sig} should not be in FAMOUS selector`);
     geomCount++;
     assert.ok(dom, `geometric orbifold ${entry.sig} (${m.kind}) returned null`);
     assert.equal(dom.kind, m.kind, `${entry.sig}: kind mismatch`);
@@ -804,6 +799,13 @@ test('FAMOUS 103 orbifolds: all 99 geometric succeed and all 4 bad return null',
     assert.ok(Array.isArray(stPkt) && stPkt.length >= 1 && stPkt[0].kind === m.kind, `${entry.sig}: strokeSplats failed`);
   }
   assert.equal(geomCount, 99);
+  let badCount = 0;
+  for (const sig of ['3', '23', '*3', '*23']) {
+    const m = makeModel(parseSignature(sig));
+    assert.equal(m.kind, 'B');
+    assert.equal(buildFluidDomain(m), null, `bad orbifold ${sig} should return null`);
+    badCount++;
+  }
   assert.equal(badCount, 4);
 });
 

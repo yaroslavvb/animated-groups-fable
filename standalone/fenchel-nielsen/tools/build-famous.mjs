@@ -5,8 +5,10 @@
 // Its source is the showcase's own data file, docs/data/famous-orbifolds.json (Famous Orbifolds & Symmetry Groups,
 // https://yaroslavvb.github.io/animated-groups-fable/famous-orbifolds.html, built by tools/build_orbifold_showcase.mjs
 // from tools/famous-orbifolds-data.mjs): his list (Thu 3 Dec 2026: "Here's the list of famous groups I want to
-// include"). Only what the picker shows is kept: the two levels of headings, and of every entry its signature, how it
-// is typed, its name and other names, where it stands in the tree, and
+// include"). Thurston's non-geometric `bad-orbifolds` category is excluded from the orbifold selector (leaving
+// 7 categories, 17 subfamilies, and 99 geometric orbifolds). Only what the picker shows is kept: the two levels
+// of headings, and of every entry its signature, how it is typed, its name and other names, where it stands in
+// the tree, and
 //   tf   the key Two features, two handles opens it with, where the showcase says that page draws it ('' otherwise);
 //   why  why THIS page does not draw it, as a code (famous.js, WHY, has the words), '' where it does.
 // `why` is worked out here from the entry's kind and its features; whether an entry opens is asked of the page's own
@@ -20,11 +22,12 @@ import { parseSignature, MAX_ORDER, MAX_FEATURES, MAX_CORNERS } from '../src/sig
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const SOURCE = path.join(here, '..', '..', '..', 'docs', 'data', 'famous-orbifolds.json');
 export const TARGET = path.join(here, '..', 'src', 'famous-data.js');
+export const EXCLUDED_CATEGORIES = new Set(['bad-orbifolds']);
 
 /**
  * Why this page does not draw an entry: a code, or '' when the strict-superset parser accepts it.
- * All 103 showcase entries are now accepted by src/signature.js (returning ''); the fallback codes stay
- * for graceful reporting if a future showcase entry ever exceeds page limits or is rejected by `read`.
+ * All 99 geometric selector entries (and all 103 showcase entries) are accepted by src/signature.js (returning '');
+ * the fallback codes stay for graceful reporting if a future showcase entry ever exceeds page limits or is rejected by `read`.
  */
 export function whyOf(e) {
   const parsed = parseSignature(e.ascii);
@@ -47,6 +50,7 @@ export function render(d) {
   lines.push('export const FAMOUS = {');
   lines.push('  categories: [');
   for (const c of d.categories) {
+    if (EXCLUDED_CATEGORIES.has(c.id)) continue;
     lines.push(`    { id: ${q(c.id)}, title: ${q(c.title)}, badge: ${q(c.badge)}, subs: [`);
     for (const s of c.subfamilies) lines.push(`      { id: ${q(s.id)}, title: ${q(s.title)}, about: ${q(s.description)} },`);
     lines.push('    ] },');
@@ -54,6 +58,7 @@ export function render(d) {
   lines.push('  ],');
   lines.push('  entries: [');
   for (const e of d.entries) {
+    if (EXCLUDED_CATEGORIES.has(e.categoryId)) continue;
     const tf = e.support && e.support.tf && e.support.tf.status !== 'none' && e.support.tf.urlKey ? e.support.tf.urlKey : '';
     lines.push(`    { id: ${q(e.id)}, sig: ${q(e.sig)}, ascii: ${q(e.ascii)}, name: ${q(e.name)}, aka: [${(e.aka || []).map(q).join(', ')}], cat: ${q(e.categoryId)}, sub: ${q(e.subfamilyId)}, tf: ${q(tf)}, why: ${q(whyOf(e))} },`);
   }
