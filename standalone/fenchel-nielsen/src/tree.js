@@ -850,6 +850,7 @@ export function createIncrementalTiler() {
       mulInto(relView, relViewIn, invInto(_inv, anchorRel));
       mulInto(stepMat, relViewIn, invInto(_inv, prevRelIn));
     } else {
+      if (!geo.cam) return fullRebuild(geo, R, max, null, needM);
       const ep = geo.camEpoch || 0;
       if (ep !== prevEpoch) {
         if (ep === prevEpoch + 1 && geo.camPrev) {

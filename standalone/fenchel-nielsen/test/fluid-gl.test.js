@@ -1,0 +1,428 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createFluidGL,
+  MAX_FLUID_WALLS,
+  MAX_SPLAT_COPIES,
+  FLUID_SHADERS,
+} from '../src/fluid-gl.js';
+
+function stripComments(src) {
+  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+}
+
+function checkBalancedDelimiters(src, name) {
+  const clean = stripComments(src);
+  const stack = [];
+  const pairs = { '(': ')', '{': '}', '[': ']' };
+  const close = new Set([')', '}', ']']);
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (pairs[ch]) {
+      stack.push(pairs[ch]);
+    } else if (close.has(ch)) {
+      const expected = stack.pop();
+      assert.equal(ch, expected, `${name}: mismatched delimiter '${ch}' (expected '${expected}')`);
+    }
+  }
+  assert.equal(stack.length, 0, `${name}: unclosed delimiters ${stack.join('')}`);
+}
+
+test('module exports expected constants, factory, and shader registry', () => {
+  assert.equal(MAX_FLUID_WALLS, 48);
+  assert.equal(MAX_SPLAT_COPIES, 12);
+  assert.equal(typeof createFluidGL, 'function');
+  assert.ok(FLUID_SHADERS && typeof FLUID_SHADERS === 'object');
+  assert.equal(FLUID_SHADERS.uboName, 'WallBlock');
+  assert.equal(FLUID_SHADERS.maxWalls, 48);
+  assert.equal(FLUID_SHADERS.maxSplatCopies, 12);
+});
+
+test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/UBO', () => {
+  const shaderEntries = Object.entries(FLUID_SHADERS).filter(([k, v]) => (k.endsWith('_VS') || k.endsWith('_FS')) && typeof v === 'string');
+  assert.equal(shaderEntries.length, 16);
+
+  for (const [name, src] of shaderEntries) {
+    assert.ok(src.startsWith('#version 300 es\n'), `${name}: must start with #version 300 es`);
+    assert.ok(src.includes('precision highp float;'), `${name}: missing precision highp float`);
+    assert.ok(src.includes('precision highp int;'), `${name}: missing precision highp int`);
+    assert.ok(/\bvoid\s+main\s*\(\s*\)/.test(src), `${name}: missing void main()`);
+    checkBalancedDelimiters(src, name);
+
+    // Must not use WebGL1 legacy tokens
+    assert.ok(!/\bgl_FragColor\b/.test(src), `${name}: legacy gl_FragColor used`);
+    assert.ok(!/\btexture2D\b/.test(src), `${name}: legacy texture2D used`);
+    assert.ok(!/\battribute\b/.test(src), `${name}: legacy attribute used`);
+    assert.ok(!/\bvarying\b/.test(src), `${name}: legacy varying used`);
+
+    if (name.endsWith('_VS')) {
+      assert.ok(/\bgl_Position\b/.test(src), `${name}: VS must assign gl_Position`);
+      assert.ok(/\bgl_VertexID\b/.test(src), `${name}: VS should use gl_VertexID fullscreen triangle`);
+    } else {
+      assert.ok(/\bout\s+vec4\s+o\s*;/.test(src), `${name}: FS must declare out vec4 o`);
+    }
+  }
+
+  for (const name of ['BAKE_FOLD_LUT_FS', 'REMAP_FS', 'DISPLAY_FS']) {
+    const src = FLUID_SHADERS[name];
+    assert.ok(src.includes('layout(std140) uniform WallBlock'), `${name}: missing WallBlock std140 UBO`);
+    assert.ok(src.includes('vec4 uWallW[48];'), `${name}: missing uWallW[48]`);
+    assert.ok(src.includes('vec4 uWallInv0[48];'), `${name}: missing uWallInv0[48]`);
+    assert.ok(src.includes('vec4 uWallInv1[48];'), `${name}: missing uWallInv1[48]`);
+    assert.ok(src.includes('vec4 uWallInv2[48];'), `${name}: missing uWallInv2[48]`);
+    assert.ok(src.includes('uniform int uWallCount;'), `${name}: missing uWallCount`);
+    assert.ok(src.includes('uniform int uMaxFoldSteps;'), `${name}: missing uMaxFoldSteps`);
+  }
+
+  for (const name of ['SPLAT_VEL_FS', 'SPLAT_DYE_FS']) {
+    const src = FLUID_SHADERS[name];
+    assert.ok(src.includes('uniform vec3 uSplatQ[12];'), `${name}: missing uSplatQ[12]`);
+    assert.ok(src.includes('uniform float uSplatRadius;'), `${name}: missing uSplatRadius`);
+    assert.ok(src.includes('uniform vec2 uSplatUV;'), `${name}: missing uSplatUV`);
+  }
+
+  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform mat3 uPicToDom;'));
+  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform int uChart;'));
+  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform vec4 uUhp;'));
+  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform float uDark;'));
+  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('dFdx(') && FLUID_SHADERS.DISPLAY_FS.includes('dFdy('));
+  assert.ok(FLUID_SHADERS.PRESSURE_FS.includes('uniform vec3 uGinv;'));
+});
+
+test('graceful no-op fallback in Node when DOM/WebGL2 is absent', () => {
+  for (const arg of [null, undefined, {}]) {
+    const f = createFluidGL(arg);
+    assert.equal(f.canvas, null);
+    assert.equal(f.isReady(), false);
+    assert.equal(f.isActive(), false);
+    assert.equal(f.isAwake(), false);
+    assert.equal(f.step(1 / 60), false);
+    assert.equal(f.render({ W: 400, H: 400, dpr: 2 }), false);
+    assert.equal(f.redraw(), false);
+
+    assert.doesNotThrow(() => {
+      f.setVisible(true);
+      f.setDomain({ kind: 'H', walls: [], rBox: 0.9, splatRadius: 0.12 }, { preserve: false });
+      f.queueSplat({ kind: 'H', copies: [{ q: [0, 0, 1], v: [1, 0] }], color: [1, 0, 0], radius: 0.12 });
+      f.burst();
+      f.clear();
+      f.invalidateSize();
+      f.setVisible(false);
+    });
+
+    const st = f.stats();
+    assert.equal(st.ready, false);
+    assert.equal(st.active, false);
+    assert.equal(st.format, 'none');
+    assert.ok(st.simRes === 128 || st.simRes === 160);
+    assert.ok(st.dyeRes === 256 || st.dyeRes === 384);
+  }
+});
+
+function createMockWebGL2Env({ fboFloatComplete = true } = {}) {
+  const events = {
+    getContextCalls: 0,
+    contextAttrs: null,
+    programsCompiled: 0,
+    uniformBlockBindings: 0,
+    uboUploads: 0,
+    drawArraysCalls: 0,
+    wrapModes: [],
+  };
+
+  function makeGl() {
+    let nextId = 1;
+    let currentProgram = null;
+    const uniformNames = new Map();
+    const gl = {
+      VERTEX_SHADER: 0x8b31,
+      FRAGMENT_SHADER: 0x8b30,
+      COMPILE_STATUS: 0x8b81,
+      LINK_STATUS: 0x8b82,
+      ACTIVE_UNIFORMS: 0x8b86,
+      TEXTURE_2D: 0x0de1,
+      TEXTURE0: 0x84c0,
+      TEXTURE_MIN_FILTER: 0x2801,
+      TEXTURE_MAG_FILTER: 0x2800,
+      TEXTURE_WRAP_S: 0x2802,
+      TEXTURE_WRAP_T: 0x2803,
+      LINEAR: 0x2601,
+      NEAREST: 0x2600,
+      CLAMP_TO_EDGE: 0x812f,
+      REPEAT: 0x2901,
+      FRAMEBUFFER: 0x8d40,
+      COLOR_ATTACHMENT0: 0x8ce0,
+      FRAMEBUFFER_COMPLETE: 0x8cd5,
+      FRAMEBUFFER_UNSUPPORTED: 0x8cdd,
+      RGBA16F: 0x881a,
+      RG16F: 0x822f,
+      R16F: 0x822d,
+      RGBA32F: 0x8814,
+      RGBA8: 0x8058,
+      RGBA: 0x1908,
+      RG: 0x8227,
+      RED: 0x1903,
+      HALF_FLOAT: 0x140b,
+      FLOAT: 0x1406,
+      UNSIGNED_BYTE: 0x1401,
+      UNIFORM_BUFFER: 0x8a11,
+      DYNAMIC_DRAW: 0x88e8,
+      COLOR_BUFFER_BIT: 0x4000,
+      SCISSOR_TEST: 0x0c11,
+      BLEND: 0x0be2,
+      DEPTH_TEST: 0x0b71,
+      CULL_FACE: 0x0b44,
+      TRIANGLES: 0x0004,
+      INVALID_INDEX: 0xffffffff,
+
+      _lastTexInternalFormat: 0,
+      getExtension: () => ({}),
+      createProgram: () => ({ id: nextId++, uniforms: [] }),
+      deleteProgram: () => {},
+      createShader: (type) => ({ id: nextId++, type, src: '' }),
+      deleteShader: () => {},
+      shaderSource: (s, src) => { s.src = src; },
+      compileShader: (s) => {
+        // Extract declared uniform names for getActiveUniform
+        const matches = [...s.src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[\d+\])?\s*;/g)];
+        s.uniforms = matches.map((m) => m[1]);
+      },
+      getShaderParameter: () => true,
+      getShaderInfoLog: () => '',
+      attachShader: (p, s) => {
+        if (s.uniforms) p.uniforms.push(...s.uniforms);
+      },
+      linkProgram: (p) => {
+        events.programsCompiled++;
+        p.uniforms = [...new Set(p.uniforms)];
+        uniformNames.set(p, p.uniforms);
+      },
+      getProgramParameter: (p, pname) => {
+        if (pname === gl.LINK_STATUS) return true;
+        if (pname === gl.ACTIVE_UNIFORMS) return (uniformNames.get(p) || []).length;
+        return 0;
+      },
+      getProgramInfoLog: () => '',
+      getActiveUniform: (p, i) => ({ name: (uniformNames.get(p) || [])[i] }),
+      getUniformLocation: (p, name) => ({ p, name }),
+      getUniformBlockIndex: () => 0,
+      uniformBlockBinding: () => { events.uniformBlockBindings++; },
+      useProgram: (p) => { currentProgram = p; },
+      createVertexArray: () => ({ id: nextId++ }),
+      bindVertexArray: () => {},
+      createBuffer: () => ({ id: nextId++ }),
+      bindBuffer: () => {},
+      bufferData: () => {},
+      bufferSubData: () => { events.uboUploads++; },
+      bindBufferBase: () => {},
+      createTexture: () => ({ id: nextId++ }),
+      deleteTexture: () => {},
+      bindTexture: () => {},
+      activeTexture: () => {},
+      texParameteri: (_target, pname, param) => {
+        if (pname === gl.TEXTURE_WRAP_S) events.wrapModes.push(param);
+      },
+      texImage2D: (_target, _lvl, internalFormat) => {
+        gl._lastTexInternalFormat = internalFormat;
+      },
+      createFramebuffer: () => ({ id: nextId++ }),
+      deleteFramebuffer: () => {},
+      bindFramebuffer: () => {},
+      framebufferTexture2D: () => {},
+      checkFramebufferStatus: () => {
+        const fmt = gl._lastTexInternalFormat;
+        if (!fboFloatComplete && (fmt === gl.RGBA16F || fmt === gl.RG16F || fmt === gl.R16F || fmt === gl.RGBA32F)) {
+          return gl.FRAMEBUFFER_UNSUPPORTED;
+        }
+        return gl.FRAMEBUFFER_COMPLETE;
+      },
+      viewport: () => {},
+      clearColor: () => {},
+      clear: () => {},
+      disable: () => {},
+      drawArrays: () => { events.drawArraysCalls++; },
+      uniform1i: () => {},
+      uniform1f: () => {},
+      uniform2f: () => {},
+      uniform3f: () => {},
+      uniform4f: () => {},
+      uniform2fv: () => {},
+      uniform3fv: () => {},
+      uniformMatrix3fv: () => {},
+    };
+    return gl;
+  }
+
+  const children = [];
+  const parent = {
+    insertBefore(newEl, refEl) {
+      const idx = children.indexOf(refEl);
+      if (idx >= 0) children.splice(idx, 0, newEl);
+      else children.push(newEl);
+    },
+  };
+  const overlayCanvas = { parentElement: parent };
+  children.push(overlayCanvas);
+
+  const gl = makeGl();
+  const listeners = new Map();
+  const createdCanvas = {
+    className: '',
+    width: 0,
+    height: 0,
+    style: {},
+    attrs: {},
+    setAttribute(k, v) { this.attrs[k] = v; },
+    getAttribute(k) { return this.attrs[k]; },
+    addEventListener(type, fn) { listeners.set(type, fn); },
+    getContext(kind, attrs) {
+      if (kind !== 'webgl2') return null;
+      events.getContextCalls++;
+      events.contextAttrs = attrs;
+      return gl;
+    },
+  };
+
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    createElement(tag) {
+      assert.equal(tag, 'canvas');
+      return createdCanvas;
+    },
+  };
+
+  return {
+    overlayCanvas,
+    createdCanvas,
+    children,
+    events,
+    listeners,
+    gl,
+    restore() {
+      if (prevDoc === undefined) delete globalThis.document;
+      else globalThis.document = prevDoc;
+    },
+  };
+}
+
+test('lazy WebGL2 setup, domain baking, simulation step, render, and context loss with mock DOM/GL', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    const f = createFluidGL(env.overlayCanvas);
+    // Canvas inserted before overlayCanvas, initially hidden, ZERO WebGL2 context created yet
+    assert.equal(env.children[0], env.createdCanvas);
+    assert.equal(env.children[1], env.overlayCanvas);
+    assert.equal(env.createdCanvas.className, 'fluid-gl');
+    assert.equal(env.createdCanvas.getAttribute('aria-hidden'), 'true');
+    assert.equal(env.createdCanvas.getAttribute('data-ss-comments'), 'off');
+    assert.equal(env.createdCanvas.style.visibility, 'hidden');
+    assert.equal(env.events.getContextCalls, 0);
+    assert.equal(f.isReady(), false);
+    assert.equal(f.isActive(), false);
+
+    // Activate: creates WebGL2 context with required attributes
+    f.setVisible(true);
+    assert.equal(env.events.getContextCalls, 1);
+    assert.deepEqual(env.events.contextAttrs, {
+      alpha: true,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      premultipliedAlpha: true,
+      powerPreference: 'high-performance',
+    });
+    assert.equal(f.isReady(), true);
+    assert.equal(f.isActive(), true);
+    assert.equal(env.createdCanvas.style.visibility, '');
+    assert.equal(env.events.programsCompiled, 15);
+    assert.equal(env.events.uniformBlockBindings, 3);
+    assert.equal(f.stats().format, 'R16F/RG16F/RGBA16F');
+
+    // Set hyperbolic domain (preserve: false) -> uploads walls, bakes fold LUTs, triggers fallback burst
+    const wall = {
+      w: [0.5, 0, Math.hypot(1, 0.5)],
+      g: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+      gInv: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+      flip: false,
+    };
+    const hDomain = { kind: 'H', walls: [wall], rBox: 0.9, splatRadius: 0.14 };
+    f.setDomain(hDomain, { preserve: false });
+    assert.ok(env.events.uboUploads >= 1);
+    assert.equal(f.isAwake(), true);
+
+    // Step and render across all 3 charts & day/night
+    assert.equal(f.step(1 / 60), true);
+    for (const chart of ['disc', 'uhp', 'klein']) {
+      for (const dark of [false, true]) {
+        assert.equal(
+          f.render({
+            W: 400,
+            H: 400,
+            dpr: 2,
+            chart,
+            uhpAngle: 0.2,
+            picToDom: { kind: 'H', M: [1, 0, 0, 0, 1, 0, 0, 0, 1], flip: false },
+            dark,
+          }),
+          true,
+        );
+      }
+    }
+    assert.equal(f.redraw(), true);
+
+    // Preserve domain with remapM -> runs REMAP_FS
+    const drawsBefore = env.events.drawArraysCalls;
+    f.setDomain({ ...hDomain, rBox: 0.92 }, { preserve: true, remapM: [1, 0, 0, 0, 1, 0, 0, 0, 1] });
+    assert.ok(env.events.drawArraysCalls > drawsBefore);
+
+    // Flat 2222 domain -> sets REPEAT wrap and renders
+    f.setDomain({
+      kind: 'E',
+      e1: [2, 0],
+      e2: [0, 1],
+      inv: [0.5, 0, 0, 1],
+      Ginv: [0.25, 0, 1],
+      splatRadius: 0.14,
+    }, { preserve: false });
+    assert.ok(env.events.wrapModes.includes(env.gl.REPEAT));
+    assert.equal(f.step(1 / 60), true);
+    assert.equal(
+      f.render({ W: 400, H: 400, dpr: 2, picToDom: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, dark: true }),
+      true,
+    );
+
+    // Awake settles after idle stepping and wakes immediately on queueSplat / burst
+    for (let i = 0; i < 1300; i++) f.step(1 / 60);
+    assert.equal(f.isAwake(), false);
+    f.queueSplat({ kind: 'E', uv: [0.3, 0.4], v: [2, 1], color: [0.2, 0.9, 0.8], radius: 0.14 });
+    assert.equal(f.isAwake(), true);
+    f.clear();
+    assert.equal(f.isAwake(), false);
+
+    // WebGL context loss & restoration
+    let prevented = false;
+    env.listeners.get('webglcontextlost')({ preventDefault() { prevented = true; } });
+    assert.equal(prevented, true);
+    assert.equal(f.isReady(), false);
+    assert.equal(f.isActive(), false);
+    assert.equal(env.createdCanvas.style.visibility, 'hidden');
+
+    env.listeners.get('webglcontextrestored')();
+    assert.equal(f.isReady(), true);
+    assert.equal(f.isActive(), true);
+  } finally {
+    env.restore();
+  }
+});
+
+test('falls back cleanly to RGBA8 when float FBO probing fails', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: false });
+  try {
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    assert.equal(f.isReady(), true);
+    assert.equal(f.stats().format, 'RGBA8');
+  } finally {
+    env.restore();
+  }
+});

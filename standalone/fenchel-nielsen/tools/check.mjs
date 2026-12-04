@@ -296,7 +296,7 @@ try {
     await page.evaluate(() => window.fn.choose(null)); await page.waitForTimeout(150);
   }
   // (the cuts are no longer drawn as lines: his ask of Wed 2 Dec 2026, "remove the cuts checkbox")
-  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print option').count()) === 4, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a list (of four, since Thu 3 Dec 2026)');
+  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print option').count()) === 5, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a list (of five, including Fluid)');
   // ---- 2222, the flat one
   await page.click('.chip[data-sig="2222"]'); await page.waitForTimeout(500);
   st = await state(page);
@@ -1737,8 +1737,8 @@ try {
     const names = await L.locator('#print option').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print option')].map((x) => x.value));
     ok(ls.print === 'chain' && (await L.inputValue('#print')) === 'chain' && names[0] === 'Voronoi chainmail' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi chainmail", and the name opens a list; the page can still draw rings and ripples', `(${names.join(', ')})`);
     // his note, Wed 2 Dec 2026: "for the patterns, I like the Voronoi, chain, I like the weave, and I like the rings.
-    // Actually, maybe rings are redundant. yeah, maybe ripples also": the two left the list; an address that names one still shows it
-    ok(values.join() === 'chain,commas,weave,pebbles' && ls.listed.join() === values.join() && (await L.getAttribute('#print', 'aria-label')), 'the list holds four prints (Rings and Ripples have left it), and says what it is to a screen reader', `(${values.join(', ')})`);
+    // Actually, maybe rings are redundant. yeah, maybe ripples also": the two left the list; Fluid joined it
+    ok(values.join() === 'chain,commas,weave,pebbles,fluid' && ls.listed.join() === values.join() && (await L.getAttribute('#print', 'aria-label')), 'the list holds five prints (Rings and Ripples have left it, Fluid joined it), and says what it is to a screen reader', `(${values.join(', ')})`);
     // every print: chosen from the list it is drawn, the address names it, and it is no other print's picture
     let allDrawn = true, why = '';
     const glUsed = {};
@@ -1755,7 +1755,7 @@ try {
     for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) { const d = await diff(L, 'pr_' + kinds[i], 'pr_' + kinds[j]); if (d < least) { least = d; which = kinds[i] + ' and ' + kinds[j]; } }
     ok(least > 0.03, 'no two prints draw the same picture', `(the two most alike, ${which}: ${(least * 100).toFixed(1)} % of the pixels differ)`);
     // a print is of the surface, not of its cuts: a Cut does not move a pixel of it; a Twist does; a feature chosen is marked in it
-    for (const k of kinds.filter((x) => x !== 'commas')) {
+    for (const k of kinds.filter((x) => x !== 'commas' && x !== 'fluid')) {
       await L.click('#startover'); await L.waitForTimeout(300);
       await pickPrint(L, k); await rest(L); await L.waitForTimeout(300);
       await snap(L, 'k0');
@@ -2176,7 +2176,7 @@ try {
     const to = async (h) => { await W.evaluate((h) => { location.hash = h; }, h); await W.waitForTimeout(500); await rest(W); };
     await to('k=2345&print=rings');
     const pr = await W.evaluate(() => ({ print: window.fn.state().print, value: document.getElementById('print').value, listed: [...document.querySelectorAll('#print option')].map((o) => o.value).join() }));
-    ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'chain,commas,weave,pebbles,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
+    ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'chain,commas,weave,pebbles,fluid,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
     // "the weave pattern … Right now it's using single color. It should use multiple colors just like the other
     // choices, like rings and … chain mail" (said on o∗, where every band but the waist and the mirror was amber)
     const woven = async (h) => { await to(h); return W.evaluate(() => {
@@ -2389,7 +2389,7 @@ try {
         r2: { w: r2.width, h: r2.height, svg: !!b2.querySelector('svg'), text: b2.textContent.trim(), label: b2.getAttribute('aria-label'), onPic: r2.top >= m.top && r2.bottom <= m.bottom && r2.right <= m.right && r2.left > m.left + m.width / 2 && r2.top < m.top + 60 } };
     });
     ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, in one bar with the scissors (at its left end), the ⓘ and the print, each large enough to tap', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
-    ok(g.pickTag === 'SELECT' && g.pickOpacity === '0' && g.pickOver && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print' && g.opts === 'Voronoi chainmail|Commas|Weave|Pebbles', 'the print is behind an icon at the end of the bar: the device\'s own list lies over the icon, unseen, so a tap on the icon opens that list', `(the icon is ${Math.round(g.iconW)} px wide; the list: ${g.opts})`);
+    ok(g.pickTag === 'SELECT' && g.pickOpacity === '0' && g.pickOver && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print' && g.opts === 'Voronoi chainmail|Commas|Weave|Pebbles|Fluid', 'the print is behind an icon at the end of the bar: the device\'s own list lies over the icon, unseen, so a tap on the icon opens that list', `(the icon is ${Math.round(g.iconW)} px wide; the list: ${g.opts})`);
     await P.selectOption('#print', 'weave'); await P.waitForTimeout(400);
     st = await state(P);
     ok(st.print === 'weave' && /&print=weave$/.test(st.address), 'and what is chosen there is drawn, and written in the address', `(${st.address})`);
@@ -3995,6 +3995,198 @@ try {
       await S2.waitForFunction(() => window.fn && window.fn.state);
       ok(await S2.evaluate(() => window.fn.famous === null && !document.getElementById('famous-key') && !document.getElementById('famous') && !document.getElementById('inf-key')), 'the simplified page, which shows no field, has no book and no sheet');
       await ctx2.close();
+    }
+  }
+  // ---- Fluid print (WebGL2 symmetric Navier–Stokes simulation, Draw/Pan toggle, charts, surfaces, mobile layout)
+  {
+    const err0 = errors.length;
+    const fluidErrors = [];
+    const { ctx: fc, page: F } = await open({ viewport: { width: 1280, height: 900 } }, 'k=3333', true, true);
+    F.on('pageerror', (e) => fluidErrors.push(e.message));
+    await rest(F);
+
+    const barState = () => F.evaluate(() => {
+      const b = document.getElementById('fluid-bar');
+      const st2 = document.getElementById('stage2');
+      const drawBtn = b.querySelector('.fluid-btn[data-fluid-mode="draw"]');
+      const panBtn = b.querySelector('.fluid-btn[data-fluid-mode="pan"]');
+      const cs = getComputedStyle(b);
+      return {
+        hidden: b.hidden,
+        display: cs.display,
+        dataPrint: st2.dataset.print || '',
+        dataFluidMode: st2.dataset.fluidMode || '',
+        drawPressed: drawBtn ? drawBtn.getAttribute('aria-pressed') : null,
+        panPressed: panBtn ? panBtn.getAttribute('aria-pressed') : null,
+      };
+    });
+
+    // Initially on chain: #fluid-bar is hidden
+    const fb0 = await barState();
+    ok(fb0.hidden && fb0.display === 'none', 'on chain, #fluid-bar is hidden', `(${fb0.hidden}, ${fb0.display})`);
+
+    // Switch to Fluid: #fluid-bar shown with Draw pressed by default
+    await F.selectOption('#print', 'fluid');
+    await F.waitForTimeout(300);
+    const stF = await state(F);
+    const fbF = await barState();
+    ok(
+      stF.print === 'fluid' && stF.fluidMode === 'draw' && stF.fluidActive === true
+      && /&print=fluid(&|$)/.test(stF.address)
+      && !fbF.hidden && fbF.display !== 'none'
+      && fbF.dataPrint === 'fluid' && fbF.dataFluidMode === 'draw'
+      && fbF.drawPressed === 'true' && fbF.panPressed === 'false',
+      'switching to Fluid shows #fluid-bar with Draw pressed by default and updates URL',
+      `(${stF.address})`,
+    );
+
+    // Switching to chain, commas, weave, pebbles hides #fluid-bar
+    let allHidden = true, hidWhy = '';
+    for (const p of ['chain', 'commas', 'weave', 'pebbles']) {
+      await F.selectOption('#print', p);
+      await F.waitForTimeout(200);
+      const fb = await barState();
+      if (!(fb.hidden && fb.display === 'none')) { allHidden = false; hidWhy += ` ${p}:hidden=${fb.hidden},display=${fb.display}`; }
+    }
+    ok(allHidden, 'switching to chain, commas, weave, or pebbles hides #fluid-bar', hidWhy);
+
+    // Switching to Fluid, clicking Pan, switching to chain, then back to Fluid resets fluidMode to draw
+    await F.selectOption('#print', 'fluid');
+    await F.waitForTimeout(250);
+    await F.click('#fluid-bar .fluid-btn[data-fluid-mode="pan"]');
+    await F.waitForTimeout(120);
+    const panMode = await state(F);
+    const fbPan = await barState();
+    await F.selectOption('#print', 'chain');
+    await F.waitForTimeout(200);
+    await F.selectOption('#print', 'fluid');
+    await F.waitForTimeout(250);
+    const resetMode = await state(F);
+    const fbReset = await barState();
+    ok(
+      panMode.fluidMode === 'pan' && fbPan.panPressed === 'true' && fbPan.dataFluidMode === 'pan'
+      && resetMode.fluidMode === 'draw' && fbReset.drawPressed === 'true' && fbReset.dataFluidMode === 'draw',
+      'switching away from Fluid in Pan mode and back to Fluid resets fluidMode to draw',
+      `(pan=${panMode.fluidMode}, back=${resetMode.fluidMode})`,
+    );
+
+    // Dragging across #c2 in Draw mode does NOT pan the disc and injects visible fluid dye swirls
+    const drawCheck = await F.evaluate(() => ({
+      place: window.fn.place(),
+      view: window.fn.model().st.view.slice(),
+      steps: window.fn.fluid().stepCount,
+    }));
+    await snap(F, 'fluid_draw0');
+    const c2Box = await F.locator('#c2').boundingBox();
+    const cx2 = c2Box.x + c2Box.width / 2, cy2 = c2Box.y + c2Box.height / 2;
+    await F.mouse.move(cx2 - 70, cy2 - 20);
+    await F.mouse.down();
+    for (let i = 1; i <= 12; i++) {
+      await F.mouse.move(cx2 - 70 + i * 12, cy2 - 20 + Math.sin(i * 0.5) * 35);
+      await F.waitForTimeout(16);
+    }
+    await F.mouse.up();
+    await F.waitForTimeout(180);
+    await snap(F, 'fluid_draw1');
+    const drawAfter = await F.evaluate(() => ({
+      place: window.fn.place(),
+      view: window.fn.model().st.view.slice(),
+      steps: window.fn.fluid().stepCount,
+      awake: window.fn.fluid().awake,
+    }));
+    const drawPlaceDiff = Math.max(...drawCheck.place.map((v, i) => Math.abs(v - drawAfter.place[i])));
+    const drawViewDiff = Math.max(...drawCheck.view.map((v, i) => Math.abs(v - drawAfter.view[i])));
+    const drawPixelDiff = await diff(F, 'fluid_draw0', 'fluid_draw1');
+    ok(
+      drawPlaceDiff < 1e-12 && drawViewDiff < 1e-12 && drawPixelDiff > 0.01 && drawAfter.steps > drawCheck.steps && drawAfter.awake,
+      'dragging across #c2 in Draw mode keeps disc unpanned and injects visible fluid dye swirls',
+      `(placeDiff=${drawPlaceDiff.toExponential(1)}, viewDiff=${drawViewDiff.toExponential(1)}, pixelDiff=${(drawPixelDiff * 100).toFixed(2)}%, steps=${drawCheck.steps}->${drawAfter.steps})`,
+    );
+
+    // Switching to Pan mode lets dragging pan the disc while fluid remains alive
+    await F.click('#fluid-bar .fluid-btn[data-fluid-mode="pan"]');
+    await F.waitForTimeout(120);
+    const panBefore = await F.evaluate(() => ({ place: window.fn.place(), view: window.fn.model().st.view.slice() }));
+    await F.mouse.move(cx2 - 60, cy2);
+    await F.mouse.down();
+    for (let i = 1; i <= 10; i++) {
+      await F.mouse.move(cx2 - 60 + i * 12, cy2 + i * 4);
+      await F.waitForTimeout(16);
+    }
+    await F.mouse.up();
+    await rest(F);
+    await F.waitForTimeout(150);
+    const panAfter = await F.evaluate(() => ({
+      place: window.fn.place(),
+      view: window.fn.model().st.view.slice(),
+      st: window.fn.state(),
+      fl: window.fn.fluid(),
+    }));
+    const panPlaceDiff = Math.max(...panBefore.place.map((v, i) => Math.abs(v - panAfter.place[i])));
+    const panViewDiff = Math.max(...panBefore.view.map((v, i) => Math.abs(v - panAfter.view[i])));
+    ok(
+      panPlaceDiff > 0.1 && panViewDiff > 0.1 && panAfter.st.fluidActive && panAfter.fl.active && !panAfter.fl.lost && (await inked(F, 'c2')) > 6,
+      'in Pan mode, dragging pans the disc while fluid stays alive',
+      `(placeDiff=${panPlaceDiff.toFixed(3)}, viewDiff=${panViewDiff.toFixed(3)})`,
+    );
+
+    // Surfaces & charts: 3333 (Disc & Klein), 23∞ (UHP), 333* (mirror), 2222 (flat), of (open funnel)
+    let surfBad = '';
+    for (const [sig, ch] of [['3333', 'disc'], ['3333', 'klein'], ['23i', 'uhp'], ['333*', 'disc'], ['2222', 'disc'], ['of', 'disc']]) {
+      await F.evaluate(([h]) => { location.hash = h; }, [`k=${sig}&chart=${ch}&print=fluid`]);
+      await F.waitForTimeout(450);
+      await rest(F);
+      const res = await F.evaluate(() => {
+        const s = window.fn.state(), fl = window.fn.fluid();
+        const glC = document.querySelector('#stage2 .fluid-gl');
+        const gl = glC ? glC.getContext('webgl2') : null;
+        return {
+          print: s.print,
+          fluidActive: s.fluidActive,
+          ready: fl.ready,
+          active: fl.active,
+          lost: fl.lost,
+          glErr: gl ? gl.getError() : -1,
+        };
+      });
+      const nInk = await inked(F, 'c2');
+      if (!(res.print === 'fluid' && res.fluidActive && res.ready && res.active && !res.lost && res.glErr === 0 && nInk > 6)) {
+        surfBad += ` ${sig}/${ch}:active=${res.fluidActive},lost=${res.lost},glErr=${res.glErr},ink=${nInk}`;
+      }
+    }
+    ok(!surfBad && fluidErrors.length === 0 && errors.length === err0, 'Fluid works across 3333 (Disc/Klein), 23∞ (UHP), 333* (mirror), 2222 (flat), and of (funnel) with zero errors', surfBad || fluidErrors.join(' | '));
+    await fc.close();
+
+    // Mobile-width layout checks (390x844 and 360x740, with dec=0, dec=1, and toy=1)
+    for (const [vp, label] of [[{ width: 390, height: 844 }, '390x844'], [{ width: 360, height: 740 }, '360x740']]) {
+      for (const [extra, tag] of [['dec=0', 'dec=0'], ['dec=1', 'dec=1'], ['toy=1', 'toy=1']]) {
+        const { ctx: mc, page: M } = await open({ viewport: vp, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, `k=3333&print=fluid&${extra}`, true, true);
+        await rest(M);
+        const geo = await M.evaluate(() => {
+          const st2 = document.getElementById('stage2').getBoundingClientRect();
+          const fb = document.getElementById('fluid-bar').getBoundingClientRect();
+          const cb = document.getElementById('chart-bar').getBoundingClientRect();
+          const rs = document.getElementById('reset2').getBoundingClientRect();
+          const cutEl = document.getElementById('cut');
+          const cut = cutEl && cutEl.getClientRects().length ? cutEl.getBoundingClientRect() : null;
+          const overlap = (a, q) => !!(q && a.left < q.right - 0.5 && a.right > q.left + 0.5 && a.top < q.bottom - 0.5 && a.bottom > q.top + 0.5);
+          return {
+            vis: getComputedStyle(document.getElementById('fluid-bar')).display !== 'none' && fb.width > 50 && fb.height >= 24,
+            inside: fb.left >= st2.left - 0.5 && fb.right <= st2.right + 0.5 && fb.top >= st2.top - 0.5 && fb.bottom <= st2.bottom + 0.5,
+            noCut: !overlap(fb, cut),
+            noChart: !overlap(fb, cb),
+            noReset: !overlap(fb, rs),
+            noOverflow: document.documentElement.scrollWidth <= window.innerWidth,
+            fb: [Math.round(fb.width), Math.round(fb.height)],
+          };
+        });
+        ok(
+          geo.vis && geo.inside && geo.noCut && geo.noChart && geo.noReset && geo.noOverflow,
+          `mobile ${label} (${tag}): #fluid-bar fits inside #stage2 without overlapping #cut, #chart-bar, or #reset2 and without horizontal overflow`,
+          `(bar=${geo.fb.join('x')}, inside=${geo.inside}, noCut=${geo.noCut}, noChart=${geo.noChart}, noReset=${geo.noReset}, noOverflow=${geo.noOverflow})`,
+        );
+        await mc.close();
+      }
     }
   }
   // ---- dark

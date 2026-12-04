@@ -48,7 +48,7 @@ function fadeStops(ink, ratio, least = 0) {
 const EDGE_MIN = 0.8, EDGE_FLOOR = 0.2;
 const mixHex = (a, b, t) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; };
 
-export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {} } = {}) {
+export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, isPainting = () => false, onPaintStart = () => {}, onPaintMove = () => {}, onPaintEnd = () => {} } = {}) {
   const baseCtx = canvas.getContext('2d');
   let ctx = baseCtx;
   const PAT_TIERS = [1.0, 0.78, 0.60];
@@ -93,6 +93,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.setChart = (chart, uhpAngle = 0) => {
     D.chart = chart === 'uhp' || chart === 'klein' ? chart : 'disc';
     D.uhpAngle = Number.isFinite(uhpAngle) ? uhpAngle : 0;
+    drawG = null;
   };
   const geom = () => chartGeom(D.chart, W, H, D.uhpAngle);
   function syncRect() {
@@ -117,6 +118,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       // (the disc is as large as on the pane of Two features, two handles, which lies under this canvas: 0.94 of the half)
       D.scaleE = Rpx / 2.35;
       c2RimKey = '';
+      drawG = null;
       sizeDirty = false;
     }
   }
@@ -217,6 +219,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       path.arc(sx, G.y0, rPx, 0, Math.PI, true);
     };
     const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
+    const isFluid = !!o.fluid;
+    if (isFluid) {
+      if (chainGL) chainGL.setVisible(false);
+      if (o.fluidOverlaySkip) return;
+    }
     // o.over: the print is drawn by the pane under this canvas; here only what is said about it (what is chosen, the
     // names, the cuts as lines, what Cut would do)
     const over = !!o.over;
@@ -242,7 +249,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // ribbons, such as Rings, and open funnels — tint, hypercycle levels, and cuffs — under/over the ribbons;
     // filled/plain/edge prints and weave overlays are drawn on the 2D canvas below)
     const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
-    if (chainGL && chainGL.isReady() && o.kind === 'H' && !over && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
+    if (!isFluid && chainGL && chainGL.isReady() && o.kind === 'H' && !over && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
       usedGL = chainGL.render({ W, H, dpr, cx, cy, Rpx, ground, edge, dark, ribbon: RIB, collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, n, motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink, funnels, orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null, chart, uhpAngle, lod, drsTier });
     }
     const glDrewCones = usedGL && !!(chainGL && chainGL.blurInfo && chainGL.blurInfo().drewCones);
@@ -281,14 +288,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     ctx = baseCtx;
 
     const chartScale = isUhp ? G.S : Rpx;
-    const wants2DBlur = !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
+    const wants2DBlur = !isFluid && !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
       o.kind === 'E'
         ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 0.35
         : psuMaxTravel(o.motion.X, o.motion.open) * chartScale >= 0.35
     );
     if (!usedGL && !wants2DBlur && chainGL) {
       chainGL.setVisible(false);
-      if (!over && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)));
+      if (!over && !isFluid && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)));
     }
     let patScale = 1.0;
     if (wants2DBlur) {
@@ -307,7 +314,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     ctx.save();
     ctx.beginPath();
     if (o.kind === 'H') { if (isUhp) ctx.rect(0, 0, W, G.y0); else ctx.arc(cx, cy, Rpx, 0, TAU); } else ctx.rect(0, 0, W, H);
-    if (!over && !usedGL) { ctx.fillStyle = ground; ctx.fill(); }
+    if (!over && !usedGL && !isFluid) { ctx.fillStyle = ground; ctx.fill(); }
     ctx.clip();
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     // ---- the open funnels. Beyond its cuff a funnel holds nothing of the pattern: that half of the plane is tinted in
@@ -419,7 +426,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         let g = funnelArt.get(l.f);
         if (!g) funnelArt.set(l.f, (g = usedGL ? { best: null } : { area: new Path2D(), cuff: new Path2D(), levels: FUNNEL_LEVELS.map(() => new Path2D()), has: FUNNEL_LEVELS.map(() => false), best: null }));
         const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]);
-        if (!usedGL) {
+        if (!usedGL && !isFluid) {
           if (isUhp) {
             addUhpFunnel(g, n, rho, showLevels);
           } else {
@@ -436,7 +443,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const was = g.best;
         if (!was || (Math.abs(n[2] - was.n[2]) > 1e-7 * (1 + Math.abs(n[2])) ? n[2] > was.n[2] : Math.abs(p0[1] - was.p0[1]) > 1e-6 * (1 + p0[2]) ? p0[1] > was.p0[1] : p0[0] < was.p0[0])) g.best = { n, p0, rho, openInf: isUhp && (n[2] - (G.sinA * n[0] + G.cosA * n[1]) >= 0) };
       }
-      if (!usedGL) for (const [f, g] of funnelArt) {
+      if (!usedGL && !isFluid) for (const [f, g] of funnelArt) {
         const on = selC.has(f);
         ctx.fillStyle = o.colors[f];
         ctx.globalAlpha = (dark ? 0.16 : 0.1) * (on ? 2 : 1); ctx.fill(g.area);
@@ -446,7 +453,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
     }
     // ---- the plain print: a pinwheel of commas round every copy of every cone point (o.commas), one fill per cone point
-    if (o.commas) {
+    if (o.commas && !isFluid) {
       for (let f = n - 1; f >= 0; f--) {
         const polys = o.commas.polys[f], C = o.commas.frames[f], size = o.commas.size[f], path = new Path2D();
         if (!polys) continue;
@@ -526,7 +533,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       path.closePath();
       return path;
     };
-    if (o.weave && o.weave.length && !over) {
+    if (o.weave && o.weave.length && !over && !isFluid) {
       // In the disc the two curves at one distance from a line are circles through the line's two ends on the rim:
       // centre (n0, n1) / (n2 -+ s), radius cosh(half) / (n2 -+ s), with s = sinh(half) and n turned so that the
       // middle of the picture lies on its negative side. The nearer is run one way round and the farther the other:
@@ -652,7 +659,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // (the chainmail itself may have been drawn by chain-gl.js, on its own canvas under this one: then not here)
     const kMinFill = 1.1 + 2.4 * lod, boxMin = 0.6 + 1.2 * lod, kMinMail = 1.1 + 1.8 * lod;
     const pxStepTarget = 2.4 + 3.6 * lod, subThresh = 2.0 + 3.0 * lod;
-    if (!usedGL) for (let f = n - 1; f >= 0; f--) {
+    if (!usedGL && !isFluid) for (let f = n - 1; f >= 0; f--) {
       const got = o.collar ? o.collar[f] : null;
       if (!got) continue;
       const strands = got.strands ? got : [got];
@@ -832,8 +839,38 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (!glDrewCones) {
       markStats = { n: {}, big: {}, dots: 0 };
       const bigCones = [];
+      const selCones = [];
       let hasPlainDots = false;
       const rMin = 0.9 + 0.8 * lod;
+      const hiCol = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)';
+      if (isFluid && selC.size) {
+        const selPorts = new Path2D();
+        let hasSelPort = false;
+        ctx.beginPath();
+        for (const c of sc.cones) {
+          if (c.corner && !(ords && marked(ords[c.f]))) continue;
+          if (!selC.has(c.f)) continue;
+          let px, py, k;
+          if (!hypK) { px = cx + D.scaleE * c.p[0]; py = cy - D.scaleE * c.p[1]; k = D.scaleE; }
+          else if (isDisc) { k = Rpx / (1 + c.p[2]); px = cx + k * c.p[0]; py = cy - k * c.p[1]; }
+          else { [px, py, k] = project(G, c.p); }
+          if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
+          if (c.port && !c.corner) {
+            const rp = Math.max(2.2, Math.min(6.5, 0.075 * k));
+            if (rp >= 1.2) { selPorts.moveTo(px + rp, py); selPorts.arc(px, py, rp, 0, TAU); hasSelPort = true; }
+            continue;
+          }
+          const r = markRadius(k, unitOf(c));
+          if (r < rMin) continue;
+          selCones.push({ c, px, py, r: Math.max(2.2, r) });
+        }
+        if (hasSelPort) { ctx.strokeStyle = hiCol; ctx.lineWidth = 3.5; ctx.stroke(selPorts); }
+        if (selCones.length) {
+          ctx.beginPath();
+          for (const s of selCones) putMark(s.c, s.r, s.px, s.py);
+          ctx.strokeStyle = hiCol; ctx.lineWidth = 4.6; ctx.stroke();
+        }
+      }
       ctx.beginPath();
       for (const c of sc.cones) {
         if (c.port && !c.corner) continue;                                  // (an end of a handle is no point: its comma is all of it)
@@ -851,7 +888,16 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         hasPlainDots = true;
       }
       // (at half strength: his note, Thu 3 Dec 2026, "too prominent, maybe make them a little smaller or faded")
-      if (hasPlainDots) { ctx.fillStyle = ink; ctx.globalAlpha = MARK_FADE; ctx.fill(); ctx.globalAlpha = 1; }
+      if (hasPlainDots) {
+        if (isFluid) {
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = dark ? 'rgba(12,18,17,0.72)' : 'rgba(255,255,255,0.78)';
+          ctx.stroke();
+          ctx.fillStyle = ink; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
+        } else {
+          ctx.fillStyle = ink; ctx.globalAlpha = MARK_FADE; ctx.fill(); ctx.globalAlpha = 1;
+        }
+      }
       for (const c of bigCones) {
         let px, py, k;
         if (!hypK) { px = cx + D.scaleE * c.p[0]; py = cy - D.scaleE * c.p[1]; k = D.scaleE; }
@@ -859,14 +905,18 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         else { [px, py, k] = project(G, c.p); }
         if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
         const R2 = Math.max(1.6, Math.min(8.5, 1.3 * unitOf(c) * k));
-        ctx.beginPath(); putMark(c, R2, px, py); ctx.fillStyle = o.colors[c.f]; ctx.fill();
+        ctx.beginPath(); putMark(c, R2, px, py);
+        if (isFluid && selC.has(c.f)) { ctx.strokeStyle = hiCol; ctx.lineWidth = 4.6; ctx.stroke(); }
+        ctx.fillStyle = o.colors[c.f]; ctx.fill();
         ctx.lineWidth = Math.max(0.6, R2 * 0.22); ctx.strokeStyle = ink; ctx.stroke();
       }
     }
     // ---- the cuffs of the open funnels: where the pattern ends, a line in the funnel's colour (lit when it is chosen)
     if (!usedGL) for (const [f, g] of funnelArt) {
       if (selC.has(f)) { ctx.lineWidth = 6; ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.stroke(g.cuff); }
-      ctx.lineWidth = 1.6; ctx.strokeStyle = o.colors[f]; ctx.stroke(g.cuff);
+      if (isFluid) ctx.globalAlpha = 0.55;
+      ctx.lineWidth = isFluid ? 1.25 : 1.6; ctx.strokeStyle = o.colors[f]; ctx.stroke(g.cuff);
+      if (isFluid) ctx.globalAlpha = 1;
     }
     // ---- the mirrors: lines of the pattern itself (it is reflected in them), drawn thin in every print
     if (o.kind === 'H' && !over) {
@@ -895,16 +945,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         }
         if (target === mirrorPath) hasMirrors = true; else selMirrors.push(target);
       }
-      const mInk = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)');
-      if (hasMirrors) { ctx.lineWidth = 1.3; ctx.strokeStyle = mInk; ctx.stroke(mirrorPath); }
+      const mInk = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)'));
+      const mW = isFluid ? 1.1 : 1.3;
+      if (hasMirrors) { ctx.lineWidth = mW; ctx.strokeStyle = mInk; ctx.stroke(mirrorPath); }
       for (const p of selMirrors) {
         ctx.lineWidth = 6; ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.stroke(p);
-        ctx.lineWidth = 1.3; ctx.strokeStyle = mInk; ctx.stroke(p);
+        ctx.lineWidth = mW; ctx.strokeStyle = mInk; ctx.stroke(p);
       }
     }
     // (the mirror of a crown: stretches of line from corner to corner)
     if (o.kind === 'H' && !over && sc.segs && sc.segs.length) {
-      const FADE_LO = 1, FADE_HI = 3.2, SMALL = 4, ink = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)'), stops = fadeStops(ink, FADE_HI / FADE_LO);
+      const FADE_LO = 1, FADE_HI = 3.2, SMALL = 4, ink = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)')), stops = fadeStops(ink, FADE_HI / FADE_LO);
       const plain = new Path2D(), fans = new Map();
       const fanOf = (T) => {
         const pt = projectIdeal(G, T);
@@ -970,7 +1021,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         path.lineTo(bx, by);
       }
       if (fans.size) ctx.lineCap = 'butt';
-      ctx.lineWidth = 1.3; ctx.strokeStyle = ink; ctx.stroke(plain);
+      ctx.lineWidth = isFluid ? 1.1 : 1.3; ctx.strokeStyle = ink; ctx.stroke(plain);
       for (const f of fans.values()) {
         const g = ctx.createRadialGradient(f.x, f.y, f.r1 * Math.sqrt(FADE_LO / FADE_HI), f.x, f.y, f.r1);
         for (const st of f.least ? fadeStops(ink, FADE_HI / FADE_LO, f.least) : stops) g.addColorStop(st[0], st[1]);
@@ -1302,6 +1353,16 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     return at.z;
   };
   const down = (ev) => {
+    if (isPainting() && !(ev.pointerType === 'mouse' && ev.button !== 0)) {
+      const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen';
+      try { (ev.target && ev.target.setPointerCapture ? ev.target : canvas).setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the paint works without */ }
+      if (pts.size === 0) rectDirty = true;
+      const [x, y] = local(ev);
+      const lastAt = D.toPoint(x, y);
+      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, painting: true, moved: 0, lastAt });
+      onPaintStart(lastAt, ev.pointerId);
+      return;
+    }
     const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
     const originScale = D.kind === 'H' ? geom().originScale : D.scaleE;
     const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.hypot(rem[0], rem[1]) + Math.hypot(lead[0], lead[1])) * originScale > CATCH_LEFT;
@@ -1326,6 +1387,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const p = pts.get(ev.pointerId);
     if (!p) return;
     const ddx = ev.clientX - p.x, ddy = ev.clientY - p.y;
+    if (p.painting) {
+      p.moved += Math.abs(ddx) + Math.abs(ddy);
+      p.x = ev.clientX; p.y = ev.clientY;
+      const [x, y] = local(ev), at = D.toPoint(x, y);
+      if (p.lastAt && at) onPaintMove(p.lastAt, at, ev.pointerId);
+      p.lastAt = at;
+      return;
+    }
     moved += Math.abs(ddx) + Math.abs(ddy);
     p.x = ev.clientX; p.y = ev.clientY;
     if (pts.size !== 1) { last = null; return; }
@@ -1385,6 +1454,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const p = pts.get(ev.pointerId);
     pts.delete(ev.pointerId);
     if (!p) return;
+    if (p.painting) {
+      const [x, y] = local(ev), at = D.toPoint(x, y);
+      onPaintEnd(ev.pointerId, p.moved <= 5 && ev.type === 'pointerup', at, at ? 1 / scaleAt(at.p) : 0);
+      return;
+    }
     flush();
     if (pts.size) { last = null; trail = []; return; }
     if (moved <= 5 && ev.type === 'pointerup') { if (!caught) { const [x, y] = local(ev), at = D.toPoint(x, y); if (at) onTap(at.p, 1 / scaleAt(at.p)); } }

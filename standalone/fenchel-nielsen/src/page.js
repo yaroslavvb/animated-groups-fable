@@ -14,6 +14,8 @@ import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE } from '
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
+import { buildFluidDomain, domainShapeKey, picToDomMatrix, strokeSplats, starterSplats } from './fluid-domain.js';
+import { createFluidGL } from './fluid-gl.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
 import { I3, apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, straightStep, partStep, ORIGIN } from './hyp.js';
 import { keyOf, tileHere, cusped, funnelled } from './tree.js';
@@ -113,9 +115,9 @@ const print = { kind: 'chain', theta: [], size: [], polys: [], corner: [] };
  * I should be able to click it and select other patterns"). 'chain' is the Voronoi chainmail, what a bare address
  * shows; 'commas' the plain print; the others are made of the same cells as the chainmail (prints.js).
  */
-const PRINTS = ['chain', 'commas', 'weave', ...CELL_PRINTS];
+const PRINTS = ['chain', 'commas', 'weave', ...CELL_PRINTS, 'fluid'];
 /** Is the print made of strands laid at every copy of every feature (the chainmail and its kin)? */
-const strandy = () => print.kind !== 'commas' && print.kind !== 'weave';
+const strandy = () => print.kind !== 'commas' && print.kind !== 'weave' && print.kind !== 'fluid';
 
 const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
 const cutNo = (id) => { const i = cutsOf(m).findIndex((c) => c.id === id); return i < 0 ? '' : String(i + 1); };
@@ -284,14 +286,104 @@ const stage = createStage3($('c3'), $('labels3'), {
 });
 let eyeSeen = null;
 $('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; if (!decomposing) { ev.currentTarget.style.cursor = ''; return; } const r = stage.rect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
+const fluidBarEl = $('fluid-bar'), fluidBtns = [...document.querySelectorAll('.fluid-btn')];
+let fluidMode = 'draw';
+let fluidDomain = null, fluidDomainKey = '', fluidOverlayDirty = true, fluidNeedsRender = true;
+const paintHue = new Map();
+let nextPaintHue = 0.08;
+function hsvToRgb(h, s, v) {
+  const x = (((h % 1) + 1) % 1) * 6;
+  const i = Math.floor(x), f = x - i;
+  const p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
+  if (i === 0) return [v, t, p];
+  if (i === 1) return [q, v, p];
+  if (i === 2) return [p, v, t];
+  if (i === 3) return [p, q, v];
+  if (i === 4) return [t, p, v];
+  return [v, p, q];
+}
+const fluidGL = createFluidGL($('c2'));
+function ensureFluidDomain(preserve = false, oldPicToDom = null) {
+  if (print.kind !== 'fluid' || !m) return null;
+  const nextKey = domainShapeKey(m);
+  if (fluidDomain && fluidDomainKey === nextKey) return fluidDomain;
+  const prev = fluidDomain;
+  const next = buildFluidDomain(m);
+  let remapM = null;
+  if (preserve && prev && prev.kind === 'H' && next.kind === 'H' && prev.domPants !== next.domPants && oldPicToDom && oldPicToDom.M) {
+    const newPicToDom = picToDomMatrix(m, next);
+    if (newPicToDom && newPicToDom.M) remapM = mul(oldPicToDom.M, inv(newPicToDom.M));
+  }
+  fluidDomain = next;
+  fluidDomainKey = nextKey;
+  fluidGL.setDomain(next, { preserve, remapM });
+  fluidNeedsRender = true;
+  return next;
+}
+function seedFluidBurst(count = 4) {
+  if (!fluidDomain) return;
+  const splats = starterSplats(fluidDomain, count);
+  if (typeof fluidGL.burst === 'function') fluidGL.burst(splats);
+  else for (const s of splats) fluidGL.queueSplat(s);
+}
+function fluidBurst(count = 4) {
+  if (!m) return;
+  if (print.kind !== 'fluid') setPrint('fluid');
+  ensureFluidDomain(true);
+  seedFluidBurst(count);
+  request();
+}
 const disc = createDisc($('c2'), {
   onTap: (p, unit) => { if (!decomposing) return; const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
   onPan: (from, to, batch = false, anew = false) => { glide = null; unslide(); movePattern(from, to, batch, anew); },
-  onPanEnd: () => { settleAll(); if (!inTick) panePush(false); dirty2 = true; request(); address(); },
+  onPanEnd: () => { settleAll(); if (!inTick) panePush(false); fluidOverlayDirty = true; dirty2 = true; request(); address(); },
   onMotion: () => request(),                                              // (a drag, a swipe, a fling: made in tick, a frame at a time)
   // Mouse, pencil, and finger all continue with two-finger-drag inertia when let go while moving (RUN_TAU = 500 ms),
   // while dragging strictly 1:1 under the pointer while held down and stopping strictly if rested before release.
   onReset: () => centre(),
+  isPainting: () => print.kind === 'fluid' && fluidMode === 'draw',
+  onPaintStart: (at, pointerId) => {
+    hush();
+    nextPaintHue = (nextPaintHue + 0.17) % 1;
+    paintHue.set(pointerId, nextPaintHue);
+  },
+  onPaintMove: (fromPt, toPt, pointerId) => {
+    if (print.kind !== 'fluid' || fluidMode !== 'draw' || !m || !fluidGL.isActive()) return;
+    ensureFluidDomain(true);
+    if (!fluidDomain) return;
+    const hue = ((paintHue.get(pointerId) ?? nextPaintHue) + 0.008) % 1;
+    paintHue.set(pointerId, hue);
+    const rgb = hsvToRgb(hue, 0.88, 1.0);
+    const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb);
+    for (const s of splats) fluidGL.queueSplat(s);
+    request();
+  },
+  onPaintEnd: (pointerId, wasTap, pt, unit) => {
+    const hue = paintHue.get(pointerId) ?? nextPaintHue;
+    paintHue.delete(pointerId);
+    if (!wasTap || !pt || print.kind !== 'fluid' || fluidMode !== 'draw' || !m) return;
+    if (decomposing) {
+      const hit = hitAt(pt.p, unit);
+      if (hit) { choose(promote(hit)); return; }
+    }
+    if (!fluidGL.isActive()) return;
+    ensureFluidDomain(true);
+    if (!fluidDomain) return;
+    const rgb = hsvToRgb(hue, 0.88, 1.0);
+    let toPt;
+    if (m.kind === 'H') {
+      const r2 = pt.z[0] * pt.z[0] + pt.z[1] * pt.z[1];
+      const step = 0.045 * Math.max(0.15, 1 - r2);
+      const dx = pt.z[0] >= 0 ? -step : step, dy = pt.z[1] >= 0 ? -step : step;
+      const z2 = [pt.z[0] + dx, pt.z[1] + dy];
+      toPt = { z: z2, p: fromDisc(z2[0], z2[1]) };
+    } else {
+      toPt = { z: [pt.z[0] + 0.08, pt.z[1] + 0.06], p: [pt.p[0] + 0.08, pt.p[1] + 0.06, 1] };
+    }
+    const splats = strokeSplats(m, fluidDomain, pt, toPt, rgb, { radiusScale: 1.25, forceScale: 1.35, maxSteps: 1 });
+    for (const s of splats) fluidGL.queueSplat(s);
+    request();
+  },
 });
 const motionPacer = createMotionPacer(parseMotionConfig(
   typeof location !== 'undefined' ? location.search : '',
@@ -326,6 +418,34 @@ function syncChartUI() {
   const tabP = $('tab-pattern');
   if (tabP) tabP.title = m && m.kind === 'E' ? 'The pattern, in the flat plane' : `The pattern, in the ${CHART_NAMES[chartKind].toLowerCase()}`;
 }
+function syncFluidUI() {
+  const isFluid = print.kind === 'fluid';
+  stage2.dataset.print = print.kind;
+  stage2.dataset.fluidMode = fluidMode;
+  if (fluidBarEl) fluidBarEl.hidden = !isFluid;
+  for (const b of fluidBtns) b.setAttribute('aria-pressed', String(b.dataset.fluidMode === fluidMode));
+  const c2 = $('c2');
+  if (c2) {
+    c2.setAttribute(
+      'aria-label',
+      isFluid
+        ? (fluidMode === 'draw'
+          ? 'The pattern, fluid simulation. Drag to paint symmetric fluid on the surface. With the scissors on, tap a feature to choose it.'
+          : 'The pattern, fluid simulation. Drag to slide it. With the scissors on, tap a feature to choose it.')
+        : 'The pattern. Drag to slide it. With the scissors on, tap a collar or a belt to choose that feature.'
+    );
+  }
+}
+function setFluidMode(mode) {
+  if (mode !== 'draw' && mode !== 'pan') return;
+  if (mode === fluidMode) { syncFluidUI(); return; }
+  fluidMode = mode;
+  if (mode === 'draw') disc.stop();
+  else paintHue.clear();
+  syncFluidUI();
+  request();
+}
+for (const b of fluidBtns) b.addEventListener('click', () => setFluidMode(b.dataset.fluidMode));
 function setChart(kind, quiet = false) {
   if (!CHARTS.includes(kind)) return;
   const changed = kind !== chartKind;
@@ -338,6 +458,7 @@ function setChart(kind, quiet = false) {
   glide = null; unslide(); disc.stop(); disc.resetNames();
   home = ORIGIN.slice();
   if (m && m.kind === 'H') paneBuild(false, true);
+  fluidOverlayDirty = true; fluidNeedsRender = true;
   dirty2 = true; request();
   if (!quiet) address();
 }
@@ -373,8 +494,9 @@ function setMain(tab, quiet = false) {
   slotMain.setAttribute('aria-labelledby', 'tab-' + tab);
   if (!changed) return;
   endStreak();
-  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect();
+  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluidGL.invalidateSize();
   if (shown2() && paneStale) { paneStale = false; paneBuild(false, true); }
+  fluidOverlayDirty = true; fluidNeedsRender = true;
   dirty2 = dirty3 = true; request();
   if (!quiet) address();
 }
@@ -392,8 +514,9 @@ function setDecompose(on, quiet = false) {
   disc.resetNames();                                                      // (the names stand in the pictures only while cutting: they come or go at once)
   if (!on && !quiet && m) { flushSlide(false); sel = []; pv = null; active = null; say(); syncCards(); }
   // (on a wide screen the other picture comes or goes, and the main one moves aside)
-  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect();
+  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluidGL.invalidateSize();
   if (shown2() && paneStale) { paneStale = false; paneBuild(false, true); }
+  fluidOverlayDirty = true; fluidNeedsRender = true;
   dirty2 = dirty3 = true; request();
   if (!quiet) { address(); if (on) reveal($('bench')); }
 }
@@ -440,7 +563,8 @@ function setToy(on, { quiet = false, keep = false } = {}) {
   syncOpen();
   try { window.scrollTo(0, 0); } catch { /* nothing to scroll */ }
   // (every picture changes its size and its place)
-  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect();
+  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluidGL.invalidateSize();
+  fluidOverlayDirty = true; fluidNeedsRender = true;
   dirty2 = dirty3 = true; request();
   fitMain(); showChip();
   if (!quiet && m) address();
@@ -707,8 +831,17 @@ function shot() {
     clearTimeout(lodGov.timer); lodGov.timer = 0;
     dirty2 = true;
   }
-  if (dirty2 || preScene || lastFrameBlurred) { dirty2 = false; draw2(preScene, null); lastFrameBlurred = false; }
-  else if (!paneOn) { disc.redrawGL(); }
+  if (print.kind === 'fluid' && fluidGL.isActive()) {
+    ensureFluidDomain(true);
+    if (fluidNeedsRender && fluidDomain) {
+      fluidGL.step(1 / 60);
+      fluidGL.render({ W: box.width, H: box.height, dpr: k, chart: chartKind, uhpAngle, picToDom: picToDomMatrix(m, fluidDomain), dark: isDark(), kind: m.kind });
+      fluidNeedsRender = false;
+    }
+    fluidGL.redraw();
+  }
+  if (dirty2 || preScene || lastFrameBlurred || (print.kind === 'fluid' && fluidOverlayDirty)) { dirty2 = false; fluidOverlayDirty = false; draw2(preScene, null); lastFrameBlurred = false; }
+  else if (!paneOn && print.kind !== 'fluid') { disc.redrawGL(); }
   for (const c of stage2.querySelectorAll('canvas')) {
     if (getComputedStyle(c).visibility === 'hidden' || getComputedStyle(c).display === 'none' || !c.width || !c.height) continue;
     const r = c.getBoundingClientRect();
@@ -739,6 +872,7 @@ function movePattern(from, to, batch = false, anew = false) {
     pan(m, from, to);
     if (inTick) { frameAccE[0] += dx; frameAccE[1] += dy; }
     disc.carryFlat(dx, dy); movedAt = performance.now();   // (the names ride along)
+    fluidOverlayDirty = true; fluidNeedsRender = true;
     dirty2 = true; request();
     return;
   }
@@ -768,8 +902,8 @@ function moveStep(step, halved = 0, batch = false) {
   if (!S || !S.every(Number.isFinite) || (step.mid && !step.mid.every(Number.isFinite))) return;
   // (what Cut would do rides along, and so does the point a slide to a cut is bringing to the middle)
   const ride = (X) => { if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); } if (glide) glide.p = apply(X, glide.p); };
-  const was = { view: m.st.view.slice(), root: m.st.root, home, gone, p: glide ? glide.p : null, depth: cuspDepth(m), fdepth: funnelDepth(m), B: paneB };
-  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; paneB = was.B; if (glide) glide.p = was.p; refreshView(m); refreshPreview(); disc.carry(inv(S)); };
+  const was = { view: m.st.view.slice(), root: m.st.root, home, gone, p: glide ? glide.p : null, depth: cuspDepth(m), fdepth: funnelDepth(m), B: paneB, cam: m.geo && m.geo.cam ? m.geo.cam.slice() : null, camPrev: m.geo && m.geo.camPrev ? m.geo.camPrev.slice() : null, camEpoch: m.geo ? (m.geo.camEpoch || 0) : 0 };
+  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; paneB = was.B; if (glide) glide.p = was.p; refreshView(m); if (m.geo) { m.geo.cam = was.cam; m.geo.camPrev = was.camPrev; m.geo.camEpoch = was.camEpoch; m.geo._expectedView = was.view.slice(); m.geo._expectedRoot = was.root; } refreshPreview(); disc.carry(inv(S)); };
   ride(S);
   disc.carry(S); movedAt = performance.now();                              // (the names in the picture ride along too)
   shift(m, S); if (step.mid) home = step.mid; gone = tidy(mul(S, gone)); moves++;
@@ -796,6 +930,7 @@ function moveStep(step, halved = 0, batch = false) {
   }
   // (the pane follows; when called inside tick(), tick pushes once with the full frame's motion payload)
   if (!batch && !inTick) panePush(true);
+  fluidOverlayDirty = true; fluidNeedsRender = true;
   dirty2 = true; request();
 }
 /**
@@ -811,7 +946,7 @@ function standing() {
   // (a tile under the middle; or, in an open funnel, none: the page then stands on the tile at the middle's foot on the cuff)
   return m.st.view.every(Number.isFinite) && placed(m);
 }
-function centre() { glide = null; unslide(); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); dirty2 = true; request(); address(); }
+function centre() { glide = null; unslide(); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); fluidOverlayDirty = true; fluidNeedsRender = true; dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -887,7 +1022,7 @@ function stepGlide(t, dtMs = NaN) {
       if (left.d > 0) moveStep(u >= 1 ? left : partStep(left, left.d * share));
     }
   }
-  if (u >= 1) { glide = null; settleAll(); if (!inTick) panePush(false); refreshPreview(); dirty2 = true; address(); return false; }
+  if (u >= 1) { glide = null; settleAll(); if (!inTick) panePush(false); refreshPreview(); fluidOverlayDirty = true; fluidNeedsRender = true; dirty2 = true; address(); return false; }
   return true;
 }
 
@@ -1118,7 +1253,7 @@ function draw2(preRaw = null, motion = null) {
   for (const x of feats) if (x.kind === 'crown' && cones.has(x.i)) for (const k of x.corners) cones.add(nF + k);      // (a chosen crown lights its corners)
   // (with the chainmail the cone points have collars; an end of a handle keeps its comma in either print)
   // (the chainmail has no commas at all: his note of Mon 30 Nov 2026, "For the chainmail, I don't need the commas")
-  const weaving = print.kind === 'weave', bare = strands || weaving;
+  const weaving = print.kind === 'weave', bare = strands || weaving || print.kind === 'fluid';
   const polys = (bare ? print.polys.map(() => null) : print.polys).map((pp, i) => (feats[i].kind === 'crown' ? null : pp)).concat(bare ? print.corner.map(() => null) : print.corner);
   // (the weave: the band of a cut that is chosen, or whose card is pointed at, is lit; and a chosen feature, which
   // has neither a collar nor a comma there, is drawn large as the cone points on a cut's carved side are)
@@ -1132,7 +1267,7 @@ function draw2(preRaw = null, motion = null) {
   }
   // (has the pattern rested? then the names are picked anew: disc.js, tags)
   const rest = !disc.moving() && !glide && !pendingSlide && performance.now() - movedAt >= NAME_REST;
-  disc.draw({ kind: m.kind, chart: chartKind, uhpAngle, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), orders: feats.map((x) => (x.kind === 'cone' ? x.order : 0)).concat(corners.map((p) => (Number.isFinite(p) ? p : 0))), markUnit: markUnitsCached, sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion, lod: lodGov.lod, drsTier: lodGov.drsTier });
+  disc.draw({ kind: m.kind, chart: chartKind, uhpAngle, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), orders: feats.map((x) => (x.kind === 'cone' ? x.order : 0)).concat(corners.map((p) => (Number.isFinite(p) ? p : 0))), markUnit: markUnitsCached, sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion, lod: lodGov.lod, drsTier: lodGov.drsTier, fluid: print.kind === 'fluid', fluidOverlaySkip: false });
   times.paint = performance.now() - t2;
   const jsFrame = times.scene + times.paint + times.weave + times.collars;
   lodGov.jsEma = lodGov.jsEma === 0 ? jsFrame : 0.25 * jsFrame + 0.75 * lodGov.jsEma;
@@ -1147,8 +1282,8 @@ function draw2(preRaw = null, motion = null) {
   protoStats.avgCones = protoStats._coneSum / protoStats._frames;
   // (a name still coming up or going: another frame. A pick still owed: a frame when the pattern has rested)
   clearTimeout(restTimer); restTimer = 0;
-  if (disc.fading()) { dirty2 = true; request(); }
-  else if (!rest) restTimer = setTimeout(() => { restTimer = 0; dirty2 = true; request(); }, Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8);
+  if (disc.fading()) { dirty2 = true; if (print.kind === 'fluid') fluidOverlayDirty = true; request(); }
+  else if (!rest) restTimer = setTimeout(() => { restTimer = 0; dirty2 = true; if (print.kind === 'fluid') fluidOverlayDirty = true; request(); }, Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8);
 }
 /** What is printed in plain sight: the copies of the features within SIGHT of the picture's centre (a comma there is a fifth of its full size). */
 const SIGHT = 2.4;
@@ -1195,7 +1330,8 @@ function buildFrameMotion(p) {
 let lastActiveAt = 0, idleTicks = 0;
 function tick(t) {
   raf = 0;
-  const animating = phases.length > 0 || !!glide || disc.moving() || disc.holding() || !!pendingSlide;
+  const fluidRunning = print.kind === 'fluid' && shown2() && fluidGL.isActive() && fluidGL.isAwake();
+  const animating = phases.length > 0 || !!glide || disc.moving() || disc.holding() || !!pendingSlide || fluidRunning;
   const isAutonomous = !pendingSlide && (!!glide || disc.isAutonomous()) && !disc.hasHand();
   const needRestSnap = !animating && lastFrameBlurred;
   const p = motionPacer.step(t, {
@@ -1286,7 +1422,24 @@ function tick(t) {
     panePush(didMove || !!motion, motion, t);
   }
   if (dirty3 && shown3()) { dirty3 = false; draw3(t); }                    // (a figure out of sight is drawn when it comes back)
-  if ((dirty2 || restSnap) && shown2()) {
+  if (print.kind === 'fluid') {
+    if (shown2() && fluidGL.isActive()) {
+      ensureFluidDomain(true);
+      fluidGL.step(p.stepSec);
+      const r2 = disc.rect(), dpr2 = Math.min(2, window.devicePixelRatio || 1);
+      if (fluidDomain) {
+        fluidGL.render({ W: r2.width, H: r2.height, dpr: dpr2, chart: chartKind, uhpAngle, picToDom: picToDomMatrix(m, fluidDomain), dark: isDark(), kind: m.kind });
+        fluidNeedsRender = false;
+      }
+    }
+    if (shown2() && (fluidOverlayDirty || didMove || hadSlide || disc.fading())) {
+      dirty2 = false;
+      fluidOverlayDirty = false;
+      draw2(moves === moved0 ? preScene : null, motion);
+    } else {
+      dirty2 = false;
+    }
+  } else if ((dirty2 || restSnap) && shown2()) {
     dirty2 = false;
     draw2(moves === moved0 ? preScene : null, motion);
   }
@@ -1298,7 +1451,8 @@ function tick(t) {
   if (blurNow) blurredDrawCount++;
   lastFrameBlurred = blurNow;
 
-  const activeDraw = didMove || hadSlide || hadPhase || restSnap;
+  const fluidActiveNow = print.kind === 'fluid' && shown2() && fluidGL.isActive() && fluidGL.isAwake();
+  const activeDraw = didMove || hadSlide || hadPhase || restSnap || fluidRunning;
   if (activeDraw) {
     recordFrame('pattern', t);
     lastActiveAt = t;
@@ -1307,7 +1461,7 @@ function tick(t) {
     endStreak('pattern');
   }
 
-  if (keepMoving || blurNow) request();
+  if (keepMoving || blurNow || fluidActiveNow) request();
   else motionPacer.resetCadence();
 }
 function request() { if (!raf) raf = requestAnimationFrame(tick); }
@@ -1327,6 +1481,7 @@ function choose(item) {
   refreshPreview();
   say(); syncCards();
   address();
+  fluidOverlayDirty = true;
   dirty2 = dirty3 = true; request();
 }
 function say(text = null, tone = '') {
@@ -1436,7 +1591,7 @@ function buildCards() {
     for (const el of [len, tw]) if (el) el.addEventListener('change', () => { flushSlide(false); settleAll(); const preScene = shown2() ? paneBuild(false) : (paneWant && print.kind === 'commas' && (paneStale = true), null); if (preScene && shown2()) { dirty2 = false; draw2(preScene); } address(); });
     if (tw) wheelTwist(tw);
     card.querySelector('.card-pick').addEventListener('click', () => { if (waist) { choose(null); choose(promote({ c: c.id, s: 0 })); choose(promote({ c: c.id, s: 1 })); } else choose(promote({ c: c.id })); });
-    const point = (on) => { const next = on ? c.id : (active === c.id ? null : active); if (next !== active) { active = next; dirty2 = dirty3 = true; request(); } };
+    const point = (on) => { const next = on ? c.id : (active === c.id ? null : active); if (next !== active) { active = next; fluidOverlayDirty = true; dirty2 = dirty3 = true; request(); } };
     card.addEventListener('pointerenter', () => point(true)); card.addEventListener('pointerleave', () => point(false));
     card.addEventListener('focusin', () => point(true)); card.addEventListener('focusout', () => point(false));
     if (!fixed) card.querySelector('.join').addEventListener('click', () => joinNow(c.id));
@@ -1495,12 +1650,15 @@ function flushSlide(moving = true) {
   if (!pendingSlide) return null;
   const ps = pendingSlide;
   pendingSlide = null;
+  const oldPicToDom = print.kind === 'fluid' && m.kind === 'H' && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
   refresh(m);
+  if (print.kind === 'fluid') ensureFluidDomain(true, oldPicToDom);
   disc.namesMoved(); movedAt = performance.now();                          // (the copies move under their names: picked anew at rest)
   if (ps.was && ps.before && encode(m) !== ps.was) probe = { id: ps.id, before: ps.before };
   L = retarget(L, viewOf()); now3 = L;
   if (sel.length === 2) refreshPreview();
   say();
+  fluidOverlayDirty = true; fluidNeedsRender = true;
   dirty2 = dirty3 = true;
   if (!shown2()) { if (paneWant && print.kind === 'commas') paneStale = true; return null; }
   return moving ? paneBuild(true) : null;
@@ -1510,10 +1668,12 @@ function cutNow() {
   if (sel.length !== 2) return;
   finishMoves(); slid = null;
   const [x, y] = sel, before = { kind: m.kind, st: m.st, geo: m.geo };
+  const oldPicToDom = print.kind === 'fluid' && m.kind === 'H' && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
   let r;
   try { r = doCut(m, x, y); } catch (e) { say(String(e.message || e).replace(/^carve: /, ''), 'warn'); return; }
   // the commas stay where they are: their angles are read again in the new pants' frames
   try { print.theta = retie(before, m, print.theta); } catch { /* keep the angles */ }
+  if (print.kind === 'fluid') ensureFluidDomain(true, oldPicToDom);
   const view = viewOf(), c = cutsOf(m).find((q) => q.id === r.id);
   phases = planCut(L, view, { x: keyOf(x), y: keyOf(y), id: r.id, toward: stage.eye ? stage.eye() : null }); phaseAt = 0;
   sel = []; pv = null;
@@ -1523,12 +1683,15 @@ function cutNow() {
   say(`Cut <b>${cutNo(r.id)}</b>: ${names(c.sides[0])} | ${names(c.sides[1])}, length ${c.len.toFixed(2)}, twist ${fmtTw(c.tw)}.` + (r.fresh ? ' The pattern has not moved; the coordinates were read off it afresh.' : ''));
   paneBuild(false);
   address();
+  fluidOverlayDirty = true; fluidNeedsRender = true;
   dirty2 = dirty3 = true; request();
 }
 function joinNow(id) {
   flushSlide(false);
   finishMoves(); slid = null;
+  const oldPicToDom = print.kind === 'fluid' && m.kind === 'H' && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
   doJoin(m, id);
+  if (print.kind === 'fluid') ensureFluidDomain(true, oldPicToDom);
   const view = viewOf();
   phases = planJoin(L, view, id); phaseAt = 0;
   sel = sel.filter((e) => !(e.c !== undefined && e.c === id));
@@ -1538,6 +1701,7 @@ function joinNow(id) {
   buildCards(); say(''); say();
   paneBuild(false);
   address();
+  fluidOverlayDirty = true; fluidNeedsRender = true;
   dirty2 = dirty3 = true; request();
 }
 
@@ -1637,6 +1801,8 @@ function lookOf(hash, model) {
 function load(model, { keepField = false, look = null } = {}) {
   endStreak();
   pendingSlide = null;
+  paintHue.clear();
+  fluidDomain = null; fluidDomainKey = ''; fluidOverlayDirty = true; fluidNeedsRender = true;
   m = model;
   if (look && look.chart) chartKind = look.chart;
   uhpAngle = m.kind === 'H' ? defaultUhpAngle(m) : 0;
@@ -1658,6 +1824,17 @@ function load(model, { keepField = false, look = null } = {}) {
   // (every feature has its cell, the ends of handles too: any surface can be shown in any of the prints)
   listed(print.kind);
   if (printEl) printEl.value = print.kind;
+  if (print.kind === 'fluid') {
+    paneOff();
+    fluidMode = 'draw';
+    syncFluidUI();
+    fluidGL.setVisible(true);
+    ensureFluidDomain(false);
+    seedFluidBurst(4);
+  } else {
+    fluidGL.setVisible(false);
+    syncFluidUI();
+  }
   // (from an address: the figure as it stood, and where he looked at it from)
   L = (look && look.g && layoutFrom(viewOf(), look.g, endTokens(m).end)) || build(viewOf()); now3 = L;
   if (look) stage.view = { ...look.eye };
@@ -1754,10 +1931,33 @@ function listed(kind) {
 function setPrint(kind) {
   if (!PRINTS.includes(kind)) return;
   endStreak();
+  const wasFluid = print.kind === 'fluid';
   print.kind = kind;
   listed(kind);
   if (printEl && printEl.value !== kind) printEl.value = kind;
-  collarFor = ''; paneBuild(false, true); address(); dirty2 = true; request();
+  collarFor = '';
+  if (kind === 'fluid') {
+    paneOff();
+    disc.stop();
+    fluidMode = 'draw';
+    paintHue.clear();
+    syncFluidUI();
+    fluidGL.setVisible(true);
+    fluidDomain = null; fluidDomainKey = '';
+    ensureFluidDomain(false);
+    seedFluidBurst(4);
+    fluidOverlayDirty = true; fluidNeedsRender = true;
+  } else {
+    if (wasFluid) {
+      paintHue.clear();
+      fluidGL.setVisible(false);
+      fluidDomain = null; fluidDomainKey = '';
+      fluidOverlayDirty = true;
+    }
+    syncFluidUI();
+    paneBuild(false, true);
+  }
+  address(); dirty2 = true; request();
 }
 if (printEl) printEl.addEventListener('change', (ev) => setPrint(ev.target.value));
 // (an address typed or pasted into the bar, or handed down by the page around this one)
@@ -1771,7 +1971,7 @@ window.addEventListener('hashchange', () => {
   if (d) load(d, { look: lookOf(location.hash, d) }); else { const ch = chartOf(location.hash); if (ch !== chartKind) setChart(ch, true); if (t !== null) address(); }
 });
 window.addEventListener('keydown', (ev) => { if (famous && famous.isOpen()) return; if (notesUp()) { if (ev.key === 'Escape') closeNotes(); return; } if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; } if (ev.key === 'Escape') { if (!sel.length && infoOpen) setInfo(false); else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
-if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); dirty2 = true; request(); }).observe($('c2'));
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); fluidGL.invalidateSize(); fluidOverlayDirty = true; fluidNeedsRender = true; dirty2 = true; request(); }).observe($('c2'));
 // Where the two canvases lie on the page is kept from one use to the next (no layout is read while a hand moves), and
 // read anew after a scroll, a resize, and when a hand comes down. What stands above them can grow with none of these:
 // the row of chips takes another line after a Cut (on a phone the figure then lies 37 px lower, and the pointer over
@@ -1807,6 +2007,7 @@ function theme() {
   try { cutInkCached = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || (dark ? '#3cb8ab' : '#0f766e'); } catch { cutInkCached = dark ? '#3cb8ab' : '#0f766e'; }
   // (cut: the colour of the Cut button, for the loop it will pinch)
   stage.setTheme(dark ? { front: [0.42, 0.74, 0.7], back: [0.88, 0.78, 0.52], ink: [0.93, 0.93, 0.95], hi: [1.0, 0.84, 0.25], cut: [0.235, 0.722, 0.671] } : { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.77, 0.0], cut: [0.03, 0.36, 0.33] });
+  fluidOverlayDirty = true; fluidNeedsRender = true;
   dirty2 = dirty3 = true; request();
 }
 if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if (mq.addListener) mq.addListener(theme); }
@@ -1857,12 +2058,13 @@ function fitMain() {
   if (fitMain.top === top) return;
   fitMain.top = top;
   rootEl.style.setProperty('--main-top', top + 'px');
-  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect();
+  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluidGL.invalidateSize();
+  fluidOverlayDirty = true; fluidNeedsRender = true;
   dirty2 = dirty3 = true; request();
 }
 if (slotMain) window.addEventListener('resize', fitMain, { passive: true });
 window.addEventListener('resize', sizeLatencyCanvas, { passive: true });
-if (wideMq) { const on = () => { disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); dirty2 = dirty3 = true; request(); }; if (wideMq.addEventListener) wideMq.addEventListener('change', on); else if (wideMq.addListener) wideMq.addListener(on); }
+if (wideMq) { const on = () => { disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluidGL.invalidateSize(); fluidOverlayDirty = true; fluidNeedsRender = true; dirty2 = dirty3 = true; request(); }; if (wideMq.addEventListener) wideMq.addEventListener('change', on); else if (wideMq.addListener) wideMq.addListener(on); }
 
 const coiTag = SIMPLE ? 'fn_simple' : 'fn_cut';
 const coiCtrl = createIos120HzController({
@@ -1896,4 +2098,4 @@ if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface
 // (state().settling: the pattern's names are still to come up. A pattern out of sight is not drawn since 3 Dec 2026
 // (the frame loop passes it over), so its names would be "to come" for as long as the Surface is in front: only a
 // pattern that is shown can be settling. tools/check.mjs waits on this, and hung on a phone with the Surface in front.)
-window.fn = { proto: protoStats, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { proto: protoStats, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

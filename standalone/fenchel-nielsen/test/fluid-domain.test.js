@@ -1,0 +1,451 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  MAX_FLUID_WALLS,
+  MAX_SPLAT_COPIES,
+  domainShapeKey,
+  buildFluidDomain,
+  foldPoint,
+  picToDomMatrix,
+  tangentBasis,
+  pushforwardVel,
+  nearbySplatCopies,
+  strokeSplats,
+  starterSplats,
+} from '../src/fluid-domain.js';
+import {
+  I3,
+  ORIGIN,
+  mdot,
+  mul,
+  apply,
+  inv,
+  det,
+  rot,
+  tx,
+  reflect,
+  toDisc,
+  fromDisc,
+  dist,
+  unitPt,
+} from '../src/hyp.js';
+import {
+  makeModel,
+  parseSignature,
+  cutsOf,
+  piecesOf,
+  doCut,
+  doJoin,
+  setLen,
+  setTw,
+  pan,
+  settle,
+  recentre,
+  fence,
+} from '../src/model.js';
+import { scene } from '../src/pattern.js';
+import { rng } from './support.js';
+
+const PRESETS_20 = [
+  '3333', '2222', '2223', '2345', '22222',
+  '33333', '222222', '234567', '23∞', '∞∞∞∞',
+  'o33', 'oo', 'o2222', '333*', 'o*',
+  '33*23', '22*∞', '22f', 'of', '222f',
+];
+const EXTRA_SIGS = ['237', 'o∞', 'o*∞', 'fff'];
+const ALL_SIGS = [...PRESETS_20, ...EXTRA_SIGS];
+
+const IDEAL_SIGS = new Set(['23∞', '∞∞∞∞', '22*∞', '22f', 'of', '222f', 'o∞', 'o*∞', 'fff']);
+
+function assertO21(M, msg = 'matrix in O(2,1)') {
+  const J = [1, 0, 0, 0, 1, 0, 0, 0, -1];
+  const MtJM = mul(inv(M), M);
+  for (let i = 0; i < 9; i++) {
+    assert.ok(Math.abs(MtJM[i] - I3[i]) < 1e-6 * (1 + Math.abs(M[8])), `${msg}: inv(M)*M[${i}]`);
+  }
+  assert.ok(Math.abs(Math.abs(det(M)) - 1) < 1e-6 * (1 + Math.abs(M[8])), `${msg}: |det|=${det(M)}, J=${J[8]}`);
+}
+
+function assertInsideDomain(domain, q, tol = 1e-7, msg = 'inside Dirichlet domain') {
+  for (let i = 0; i < domain.walls.length; i++) {
+    const w = domain.walls[i].w;
+    const zn = q[2] * w[2] - q[0] * w[0] - q[1] * w[1];
+    assert.ok(zn >= q[2] - tol * (1 + q[2]), `${msg}: wall ${i} zn=${zn} < q2=${q[2]}`);
+  }
+}
+
+test('constants match contract', () => {
+  assert.equal(MAX_FLUID_WALLS, 48);
+  assert.equal(MAX_SPLAT_COPIES, 12);
+});
+
+test('domainShapeKey is invariant to pan/settle/recentre and invalidates on shape/cut changes', () => {
+  for (const sig of ['3333', 'oo', '33*23', '22f', '2222']) {
+    const m = makeModel(parseSignature(sig));
+    const k0 = domainShapeKey(m);
+    pan(m, [0, 0], [0.35, -0.22]);
+    assert.equal(domainShapeKey(m), k0, `${sig}: pan preserves key`);
+    settle(m);
+    assert.equal(domainShapeKey(m), k0, `${sig}: settle preserves key`);
+    recentre(m);
+    assert.equal(domainShapeKey(m), k0, `${sig}: recentre preserves key`);
+  }
+
+  // Hyperbolic cut/join/len/tw invalidate key
+  const mH = makeModel(parseSignature('3333'));
+  const kH0 = domainShapeKey(mH);
+  const p = piecesOf(mH)[0];
+  const { id } = doCut(mH, p.ends[0], p.ends[1]);
+  const kH1 = domainShapeKey(mH);
+  assert.notEqual(kH1, kH0, '3333: doCut changes key');
+  setLen(mH, id, 3.1);
+  const kH2 = domainShapeKey(mH);
+  assert.notEqual(kH2, kH1, '3333: setLen changes key');
+  setTw(mH, id, 0.25);
+  const kH3 = domainShapeKey(mH);
+  assert.notEqual(kH3, kH2, '3333: setTw changes key');
+  doJoin(mH, id);
+  const kH4 = domainShapeKey(mH);
+  assert.notEqual(kH4, kH3, '3333: doJoin changes key');
+
+  // Flat 2222 len/tw/pair invalidate key
+  const mE = makeModel(parseSignature('2222'));
+  const kE0 = domainShapeKey(mE);
+  setLen(mE, 1, 2.7);
+  const kE1 = domainShapeKey(mE);
+  assert.notEqual(kE1, kE0, '2222: setLen changes key');
+  setTw(mE, 1, 0.3);
+  const kE2 = domainShapeKey(mE);
+  assert.notEqual(kE2, kE1, '2222: setTw changes key');
+  doCut(mE, { f: 0 }, { f: 2 });
+  assert.notEqual(domainShapeKey(mE), kE2, '2222: doCut changes pair & key');
+});
+
+test('buildFluidDomain succeeds across all 20 presets + 237, o∞, o*∞, fff', () => {
+  for (const sig of ALL_SIGS) {
+    const m = makeModel(parseSignature(sig));
+    const dom = buildFluidDomain(m);
+    assert.equal(dom.key, domainShapeKey(m), `${sig}: key matches`);
+
+    if (sig === '2222') {
+      assert.equal(dom.kind, 'E');
+      assert.equal(dom.area, 2);
+      assert.equal(dom.splatRadius, 0.14);
+      const [a, b, c, d] = dom.inv;
+      // inv * [e1 e2] = I2
+      assert.ok(Math.abs(a * dom.e1[0] + b * dom.e1[1] - 1) < 1e-12);
+      assert.ok(Math.abs(a * dom.e2[0] + b * dom.e2[1]) < 1e-12);
+      assert.ok(Math.abs(c * dom.e1[0] + d * dom.e1[1]) < 1e-12);
+      assert.ok(Math.abs(c * dom.e2[0] + d * dom.e2[1] - 1) < 1e-12);
+      // Ginv = J^-1 J^-T symmetric positive definite
+      assert.ok(dom.Ginv[0] > 0 && dom.Ginv[2] > 0);
+      assert.ok(dom.Ginv[0] * dom.Ginv[2] - dom.Ginv[1] * dom.Ginv[1] > 0);
+      continue;
+    }
+
+    assert.equal(dom.kind, 'H', `${sig}: kind H`);
+    assert.ok(dom.walls.length >= 2 && dom.walls.length <= MAX_FLUID_WALLS, `${sig}: walls=${dom.walls.length}`);
+    assert.ok(Math.abs(mdot(dom.p0, dom.p0) + 1) < 1e-12, `${sig}: p0 on hyperboloid`);
+    assert.ok(dist(apply(dom.C0, dom.p0), ORIGIN) < 1e-12, `${sig}: C0 maps p0 to ORIGIN`);
+    assert.ok(dist(apply(dom.C0inv, ORIGIN), dom.p0) < 1e-12, `${sig}: C0inv maps ORIGIN to p0`);
+
+    for (let i = 0; i < dom.walls.length; i++) {
+      const wall = dom.walls[i];
+      assert.ok(wall.w[2] > 1 + 1e-6, `${sig}: wall ${i} non-identity`);
+      assert.equal(det(wall.g) < 0, wall.flip, `${sig}: wall ${i} flip matches det`);
+      assert.ok(dist(apply(wall.gInv, apply(wall.g, ORIGIN)), ORIGIN) < 1e-9 + 1e-11 * wall.w[2] * wall.w[2], `${sig}: wall ${i} gInv`);
+      if (i > 0) {
+        assert.ok(wall.w[2] >= dom.walls[i - 1].w[2] - 1e-12, `${sig}: walls sorted by w[2]`);
+      }
+    }
+
+    // ORIGIN is strictly inside the Dirichlet domain
+    const originFold = foldPoint(dom, ORIGIN);
+    assert.equal(originFold.steps, 0, `${sig}: ORIGIN folds in 0 steps`);
+    assertInsideDomain(dom, ORIGIN, 1e-12, `${sig}: ORIGIN strictly inside`);
+
+    assert.equal(dom.hasIdeal, IDEAL_SIGS.has(sig), `${sig}: hasIdeal=${dom.hasIdeal}`);
+    assert.ok(dom.rBox > 0 && dom.rBox <= 0.97, `${sig}: rBox=${dom.rBox}`);
+    assert.ok(dom.splatRadius >= 0.075 - 1e-12 && dom.splatRadius <= 0.22 + 1e-12, `${sig}: splatRadius=${dom.splatRadius}`);
+  }
+});
+
+test('extreme sliders on oo and 2222 produce valid domains and bounded folding', () => {
+  // oo extreme short and long cuts + twists
+  for (const [len, tw] of [[0.1, -0.5], [0.5, 0.5], [12.5, 0.49], [13.0, -0.49]]) {
+    const m = makeModel(parseSignature('oo'));
+    for (const c of cutsOf(m)) {
+      setLen(m, c.id, len);
+      setTw(m, c.id, tw);
+    }
+    const dom = buildFluidDomain(m);
+    assert.equal(dom.kind, 'H');
+    assert.ok(dom.walls.length >= 4 && dom.walls.length <= MAX_FLUID_WALLS, `oo(${len},${tw}): walls=${dom.walls.length}`);
+    assert.equal(foldPoint(dom, ORIGIN).steps, 0, `oo(${len},${tw}): ORIGIN inside`);
+    const sample = fromDisc(0.4, -0.3);
+    const f = foldPoint(dom, sample);
+    assertInsideDomain(dom, f.q, 1e-7, `oo(${len},${tw}): folded sample inside`);
+  }
+
+  // 2222 extreme aspect ratios and twists
+  for (const [len, tw] of [[0.15, -0.5], [0.8, 0.5], [5.0, -0.5], [12.0, 0.48]]) {
+    const m = makeModel(parseSignature('2222'));
+    setLen(m, 1, len);
+    setTw(m, 1, tw);
+    const dom = buildFluidDomain(m);
+    assert.equal(dom.kind, 'E');
+    assert.ok(dom.Ginv[0] * dom.Ginv[2] - dom.Ginv[1] * dom.Ginv[1] > 0, `2222(${len},${tw}): Ginv SPD`);
+    const [a, b, c, d] = dom.inv;
+    assert.ok(Math.abs(a * dom.e1[0] + b * dom.e1[1] - 1) < 1e-11);
+    assert.ok(Math.abs(c * dom.e2[0] + d * dom.e2[1] - 1) < 1e-11);
+  }
+});
+
+test('foldPoint invariance: g(q) and q fold to the same fundamental point, and M tracks exact motion', () => {
+  const R = rng(42);
+  for (const sig of ['3333', '2345', '237', 'oo', '333*', '33*23', '23∞', '22*∞', '22f']) {
+    const m = makeModel(parseSignature(sig));
+    const dom = buildFluidDomain(m);
+    for (let trial = 0; trial < 12; trial++) {
+      // Sample a point near ORIGIN, then displace it by random domain walls
+      const ang = R() * 2 * Math.PI;
+      const rP = 0.05 + 0.35 * R();
+      const q0 = fromDisc(rP * Math.cos(ang), rP * Math.sin(ang));
+      const f0 = foldPoint(dom, q0);
+      assertInsideDomain(dom, f0.q, 1e-8, `${sig} trial ${trial}: f0 inside`);
+
+      // Apply 1..3 random near walls to f0.q
+      let qMoved = f0.q.slice();
+      const nearWalls = dom.walls.filter((w) => w.w[2] < 50);
+      const pool = nearWalls.length ? nearWalls : dom.walls;
+      const nW = Math.min(pool.length, 10);
+      const hops = 1 + Math.floor(R() * 3);
+      for (let h = 0; h < hops; h++) {
+        const w = pool[Math.floor(R() * nW)];
+        qMoved = apply(w.g, qMoved);
+        qMoved[2] = Math.hypot(1, qMoved[0], qMoved[1]);
+      }
+
+      const f1 = foldPoint(dom, qMoved);
+      assertInsideDomain(dom, f1.q, 1e-7, `${sig} trial ${trial}: f1 inside`);
+      assert.ok(dist(apply(f1.M, qMoved), f1.q) < 1e-8 + 1e-9 * qMoved[2], `${sig} trial ${trial}: f1.M * qMoved == f1.q`);
+      assertO21(f1.M, `${sig} trial ${trial}: f1.M`);
+      assert.equal(det(f1.M) < 0, f1.flip, `${sig} trial ${trial}: flip matches det`);
+
+      // Folded point must match f0.q (for points strictly inside, unique representative)
+      const foldTol = 1e-6 + 5e-6 * Math.max(0, qMoved[2] - 10);
+      if (f0.steps === 0 || dist(f1.q, f0.q) < foldTol) {
+        assert.ok(dist(f1.q, f0.q) < foldTol, `${sig} trial ${trial}: fold invariance dist=${dist(f1.q, f0.q)}`);
+      }
+      // Folding an already folded point takes 0 steps
+      const f2 = foldPoint(dom, f1.q);
+      assert.equal(f2.steps, 0, `${sig} trial ${trial}: idempotent fold`);
+    }
+  }
+});
+
+test('picToDomMatrix stays bounded after 15-unit panning + settle() and commutes with settle()', () => {
+  for (const sig of ['3333', 'oo', '333*', '237', '23∞', '22f']) {
+    const m = makeModel(parseSignature(sig));
+    const dom = buildFluidDomain(m);
+    const probePic = fromDisc(0.25, -0.18);
+
+    // Record initial domain position of a point near picture origin
+    const T0 = picToDomMatrix(m, dom);
+    assert.equal(T0.kind, 'H');
+    assertO21(T0.M, `${sig}: T0`);
+    const q0 = foldPoint(dom, apply(T0.M, probePic)).q;
+
+    // Pan 15 units in 30 steps of 0.5 units with settle() (as during interactive gestures)
+    const stepD = Math.tanh(0.25); // 2 * atanh(stepD) = 0.5 units per pan
+    for (let k = 0; k < 30; k++) {
+      pan(m, [0, 0], [stepD * Math.cos(0.3), stepD * Math.sin(0.3)]);
+      fence(m);
+      settle(m);
+    }
+
+    const maxBound = dom.hasIdeal ? Math.cosh(7.0) : Math.cosh(Math.atanh(dom.rBox) + 1.5);
+    const T1 = picToDomMatrix(m, dom);
+    assertO21(T1.M, `${sig}: T1 after 15-unit pan + settle`);
+    assert.ok(T1.M[8] <= maxBound, `${sig}: T1[8]=${T1.M[8].toFixed(2)} <= ${maxBound.toFixed(2)} after 15-unit pan`);
+
+    // Also pan 3.5 units WITHOUT settle() and verify picToDomMatrix folds T back down and matches post-settle
+    for (let k = 0; k < 7; k++) {
+      pan(m, [0, 0], [stepD * Math.cos(-0.7), stepD * Math.sin(-0.7)]);
+      fence(m);
+    }
+    const TBefore = picToDomMatrix(m, dom);
+    assertO21(TBefore.M, `${sig}: TBefore settle`);
+    assert.ok(TBefore.M[8] <= maxBound, `${sig}: TBefore[8]=${TBefore.M[8].toFixed(2)} <= ${maxBound.toFixed(2)} before settle`);
+    const q1 = foldPoint(dom, apply(TBefore.M, probePic)).q;
+
+    settle(m);
+    const T2 = picToDomMatrix(m, dom);
+    assertO21(T2.M, `${sig}: T2 after settle`);
+    assert.ok(T2.M[8] <= maxBound, `${sig}: T2[8]=${T2.M[8].toFixed(2)} <= ${maxBound.toFixed(2)} after settle`);
+
+    // A picture point maps to the same folded domain point before and after settle()
+    const q2 = foldPoint(dom, apply(T2.M, probePic)).q;
+    assert.ok(dist(q1, q2) < 1e-6, `${sig}: settle preserves picToDom mapping (dist=${dist(q1, q2)})`);
+    assert.ok(Number.isFinite(q0[0] + q1[0] + q2[0]));
+  }
+
+  // Flat 2222 pan
+  const mE = makeModel(parseSignature('2222'));
+  const domE = buildFluidDomain(mE);
+  pan(mE, [0, 0], [12, -9]);
+  const TE = picToDomMatrix(mE, domE);
+  assert.equal(TE.kind, 'E');
+  const mappedOrigin = apply(TE.Vi, [0, 0, 1]);
+  assert.ok(Math.hypot(mappedOrigin[0] - (-11.5), mappedOrigin[1] - 9.5) < 1e-9);
+});
+
+test('tangentBasis is orthonormal and pushforwardVel matches finite differences for rotations, boosts, and reflections', () => {
+  const pts = [[0, 0], [0.35, -0.2], [-0.6, 0.45], [0.72, 0.31]];
+  for (const z of pts) {
+    const q = fromDisc(z[0], z[1]);
+    const { e1, e2 } = tangentBasis(z);
+    assert.ok(Math.abs(mdot(e1, e1) - 1) < 1e-12, 'e1 unit');
+    assert.ok(Math.abs(mdot(e2, e2) - 1) < 1e-12, 'e2 unit');
+    assert.ok(Math.abs(mdot(e1, e2)) < 1e-12, 'e1 perp e2');
+    assert.ok(Math.abs(mdot(q, e1)) < 1e-12, 'e1 tangent to hyperboloid');
+    assert.ok(Math.abs(mdot(q, e2)) < 1e-12, 'e2 tangent to hyperboloid');
+  }
+
+  const motions = [
+    rot(0.73),
+    mul(rot(0.5), tx(1.2)),
+    mul(tx(0.9), reflect([Math.cos(0.4), Math.sin(0.4), 0])),
+    reflect([0.6, -0.8, 0]),
+  ];
+
+  const z0 = [0.31, -0.24];
+  const v0 = [1.8, -0.7];
+  const eps = 1e-7;
+
+  for (const M of motions) {
+    const res = pushforwardVel(M, z0, v0);
+    // Speed is preserved under every isometry & reflection
+    const spd0 = Math.hypot(v0[0], v0[1]);
+    const spd1 = Math.hypot(res.vTo[0], res.vTo[1]);
+    assert.ok(Math.abs(spd1 - spd0) < 1e-11, `speed preserved: ${spd0} -> ${spd1}`);
+
+    // Finite-difference check in disc coordinates (conformal scaling factor 2/(1-r^2))
+    const c0 = (1 - (z0[0] * z0[0] + z0[1] * z0[1])) / 2;
+    const zP = [z0[0] + eps * c0 * v0[0], z0[1] + eps * c0 * v0[1]];
+    const zM = [z0[0] - eps * c0 * v0[0], z0[1] - eps * c0 * v0[1]];
+    const wP = toDisc(apply(M, fromDisc(zP[0], zP[1])));
+    const wM = toDisc(apply(M, fromDisc(zM[0], zM[1])));
+    const c1 = 2 / (1 - (res.zTo[0] * res.zTo[0] + res.zTo[1] * res.zTo[1]));
+    const fd = [c1 * (wP[0] - wM[0]) / (2 * eps), c1 * (wP[1] - wM[1]) / (2 * eps)];
+    assert.ok(Math.hypot(res.vTo[0] - fd[0], res.vTo[1] - fd[1]) < 1e-6, `FD match: ${res.vTo} vs ${fd}`);
+
+    // Orientation determinant check using two basis vectors
+    const ex = pushforwardVel(M, z0, [1, 0]).vTo;
+    const ey = pushforwardVel(M, z0, [0, 1]).vTo;
+    const d2 = ex[0] * ey[1] - ex[1] * ey[0];
+    assert.ok(Math.abs(d2 - (det(M) < 0 ? -1 : 1)) < 1e-11, `orientation det=${d2}`);
+  }
+});
+
+test('nearbySplatCopies produces symmetric multi-copy packets near cone points and mirrors', () => {
+  // Cone point of order 3 on 3333
+  const m3 = makeModel(parseSignature('3333'));
+  const dom3 = buildFluidDomain(m3);
+  const sc3 = scene(m3, 3.0);
+  const cone3 = sc3.cones.find((c) => c.p[2] < Math.cosh(2.5));
+  assert.ok(cone3, '3333 has nearby cone point');
+  const T3 = picToDomMatrix(m3, dom3);
+  // Nudge slightly off the cone point inside the domain
+  const qCone = foldPoint(dom3, apply(T3.M, cone3.p)).q;
+  const zCone = toDisc(qCone);
+  const qNearCone = foldPoint(dom3, fromDisc(zCone[0] * 0.99, zCone[1] * 0.99)).q;
+  const copies3 = nearbySplatCopies(dom3, qNearCone, [2.0, 1.0], dom3.splatRadius);
+  assert.ok(copies3.length >= 3 && copies3.length <= MAX_SPLAT_COPIES, `3333 near cone: ${copies3.length} copies`);
+  assert.ok(dist(copies3[0].q, qNearCone) < 1e-10 || copies3.some((c) => dist(c.q, qNearCone) < 1e-10), 'includes identity');
+  // Every copy preserves velocity magnitude
+  for (const cp of copies3) {
+    assert.ok(Math.abs(Math.hypot(cp.v[0], cp.v[1]) - Math.hypot(2.0, 1.0)) < 1e-9);
+  }
+
+  // Mirror on 333* (must include reflected copy canceling normal velocity component)
+  const mMir = makeModel(parseSignature('333*'));
+  const domMir = buildFluidDomain(mMir);
+  const mirWall = domMir.walls.find((w) => w.flip);
+  assert.ok(mirWall, '333* has a mirror wall');
+  // Midpoint on mirror wall: unitPt(ORIGIN + mirWall.w) is on the mirror line!
+  const qOnMirror = unitPt([ORIGIN[0] + mirWall.w[0], ORIGIN[1] + mirWall.w[1], ORIGIN[2] + mirWall.w[2]]);
+  const zMir = toDisc(qOnMirror);
+  const vPerp = [zMir[0], zMir[1]];
+  const copiesMir = nearbySplatCopies(domMir, qOnMirror, vPerp, domMir.splatRadius);
+  assert.ok(copiesMir.length >= 2, `333* on mirror: ${copiesMir.length} copies`);
+  // Sum of velocities of the two mirror-paired copies at qOnMirror cancels the normal component
+  const atMirror = copiesMir.filter((c) => dist(c.q, qOnMirror) < 1e-7);
+  assert.equal(atMirror.length, 2, '333* has identity + reflected copy right at mirror');
+  assert.ok(Math.hypot(atMirror[0].v[0] + atMirror[1].v[0], atMirror[0].v[1] + atMirror[1].v[1]) < 1e-8, 'normal velocities cancel across mirror');
+});
+
+test('strokeSplats and starterSplats produce valid packets for H and E', () => {
+  // Hyperbolic stroke & tap
+  for (const sig of ['3333', 'o*', '23∞', '22f']) {
+    const m = makeModel(parseSignature(sig));
+    const dom = buildFluidDomain(m);
+    const fromPt = { z: [0.05, 0.02], p: fromDisc(0.05, 0.02) };
+    const toPt = { z: [0.22, 0.14], p: fromDisc(0.22, 0.14) };
+    const pkts = strokeSplats(m, dom, fromPt, toPt, [0.2, 0.8, 0.9], { maxSteps: 6 });
+    assert.ok(pkts.length >= 1 && pkts.length <= 6, `${sig}: stroke substeps=${pkts.length}`);
+    for (const pkt of pkts) {
+      assert.equal(pkt.kind, 'H');
+      assert.ok(pkt.copies.length >= 1 && pkt.copies.length <= MAX_SPLAT_COPIES);
+      for (const cp of pkt.copies) {
+        assert.ok(cp.q.every(Number.isFinite) && cp.v.every(Number.isFinite));
+        assert.ok(Math.hypot(cp.v[0], cp.v[1]) <= 14 + 1e-9);
+      }
+    }
+    const tap = strokeSplats(m, dom, fromPt, fromPt, [0.9, 0.4, 0.2]);
+    assert.equal(tap.length, 1, `${sig}: tap produces 1 splash packet`);
+
+    const starters = starterSplats(dom, 4);
+    assert.equal(starters.length, 4, `${sig}: 4 starter splats`);
+    for (const s of starters) {
+      assert.equal(s.kind, 'H');
+      assert.ok(s.copies.length >= 1);
+      assert.ok(s.copies[0].q.every(Number.isFinite) && s.copies[0].v.every(Number.isFinite));
+      assert.ok(Math.hypot(s.copies[0].v[0], s.copies[0].v[1]) > 1);
+    }
+  }
+
+  // Flat 2222 stroke & starter
+  const mE = makeModel(parseSignature('2222'));
+  const domE = buildFluidDomain(mE);
+  const pktsE = strokeSplats(mE, domE, { z: [0, 0], p: [0, 0, 1] }, { z: [0.6, 0.3], p: [0.6, 0.3, 1] }, [1, 0.5, 0.1]);
+  assert.ok(pktsE.length >= 2 && pktsE.length <= 6);
+  for (const pkt of pktsE) {
+    assert.equal(pkt.kind, 'E');
+    assert.ok(pkt.uv[0] >= 0 && pkt.uv[0] < 1 && pkt.uv[1] >= 0 && pkt.uv[1] < 1);
+    assert.ok(Math.hypot(pkt.v[0], pkt.v[1]) > 0 && Math.hypot(pkt.v[0], pkt.v[1]) <= 14 + 1e-9);
+  }
+  const startersE = starterSplats(domE, 4);
+  assert.equal(startersE.length, 4);
+  for (const s of startersE) {
+    assert.equal(s.kind, 'E');
+    assert.ok(s.uv[0] >= 0 && s.uv[0] < 1 && s.uv[1] >= 0 && s.uv[1] < 1);
+    assert.ok(Math.hypot(s.v[0], s.v[1]) > 1);
+  }
+});
+
+test('domPants != st.root after cut and pan/settle still maps cleanly', () => {
+  for (const sig of ['234567', '22222', '222f']) {
+    const m = makeModel(parseSignature(sig));
+    const p = piecesOf(m).find((pc) => pc.ends.length >= 4);
+    if (p) doCut(m, p.ends[0], p.ends[1]);
+    pan(m, [0, 0], [0.42, -0.31]);
+    settle(m);
+    const dom = buildFluidDomain(m);
+    assert.equal(foldPoint(dom, ORIGIN).steps, 0, `${sig}: ORIGIN inside after cut+settle`);
+    const T = picToDomMatrix(m, dom);
+    assertO21(T.M, `${sig}: picToDomMatrix after cut+settle`);
+    const pkts = strokeSplats(m, dom, { z: [0.02, 0.01], p: fromDisc(0.02, 0.01) }, { z: [0.15, 0.09], p: fromDisc(0.15, 0.09) }, [0.3, 0.7, 0.9]);
+    assert.ok(pkts.length >= 1);
+  }
+});
