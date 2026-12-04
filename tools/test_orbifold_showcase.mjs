@@ -253,3 +253,29 @@ test('escaping, site header extraction, and optional template build', () => {
     }
   }
 });
+
+test('all 103 entries include complete expandable more metadata', () => {
+  assert.equal(catalog.entries.length, 103);
+  for (const e of catalog.entries) {
+    assert.ok(e.more && typeof e.more === 'object' && !Array.isArray(e.more), `${e.id} missing entry.more object`);
+    assert.equal(typeof e.more.history, 'string', `${e.id} more.history must be a string`);
+    assert.ok(e.more.history.trim().length > 0, `${e.id} more.history must be non-empty`);
+
+    assert.ok(Array.isArray(e.more.examples), `${e.id} more.examples must be an array`);
+    assert.ok(e.more.examples.length >= 2, `${e.id} more.examples must have at least 2 items`);
+    for (const [idx, item] of e.more.examples.entries()) {
+      assert.equal(typeof item, 'string', `${e.id} more.examples[${idx}] must be a string`);
+      assert.ok(item.trim().length > 0, `${e.id} more.examples[${idx}] must be non-empty`);
+    }
+
+    assert.ok(Array.isArray(e.more.applications), `${e.id} more.applications must be an array`);
+    assert.ok(e.more.applications.length >= 2, `${e.id} more.applications must have at least 2 items`);
+    for (const [idx, item] of e.more.applications.entries()) {
+      assert.equal(typeof item, 'string', `${e.id} more.applications[${idx}] must be a string`);
+      assert.ok(item.trim().length > 0, `${e.id} more.applications[${idx}] must be non-empty`);
+    }
+
+    assert.equal(typeof e.more.personalConnections, 'string', `${e.id} more.personalConnections must be a string`);
+    assert.ok(e.more.personalConnections.trim().length > 0, `${e.id} more.personalConnections must be non-empty`);
+  }
+});

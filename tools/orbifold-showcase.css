@@ -830,6 +830,7 @@ details.mobile-tree[open] summary {
 
 .orb-card {
   appearance: none;
+  margin: 0;
   width: 100%;
   text-align: left;
   font: inherit;
@@ -947,6 +948,104 @@ details.mobile-tree[open] summary {
   display: flex;
   flex-wrap: wrap;
   gap: 0.28rem;
+}
+
+details.card-more {
+  margin: 0.12rem 0 0;
+  padding: 0.34rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  min-width: 0;
+  cursor: default;
+}
+details.card-more[open] {
+  padding-bottom: 0.1rem;
+}
+details.card-more summary {
+  cursor: pointer;
+  padding: 0.16rem 0.2rem;
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--accent);
+  list-style-position: inside;
+  border-radius: 5px;
+  user-select: none;
+}
+details.card-more summary:hover {
+  color: var(--accent2);
+  background: #f4f8fc;
+}
+details.card-more summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+details.card-more[open] summary {
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 0.45rem;
+  padding-bottom: 0.32rem;
+}
+.card-more-body {
+  cursor: default;
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+.more-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 0.58rem;
+  min-width: 0;
+}
+.more-sub {
+  min-width: 0;
+}
+.more-sub h5 {
+  margin: 0 0 0.18rem;
+  font-size: 0.72rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.more-sub p {
+  margin: 0;
+  font-size: 0.87rem;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+.more-sub ul {
+  margin: 0;
+  padding-left: 1.15rem;
+  font-size: 0.86rem;
+  line-height: 1.46;
+  color: var(--ink);
+}
+.more-sub li + li {
+  margin-top: 0.2rem;
+}
+.card-more-body .more-sections {
+  gap: 0.48rem;
+}
+.card-more-body .more-sub h5 {
+  font-size: 0.68rem;
+  margin-bottom: 0.12rem;
+}
+.card-more-body .more-sub p,
+.card-more-body .more-sub ul {
+  font-size: 0.78rem;
+  line-height: 1.42;
+}
+.card-more-body .more-sub ul {
+  padding-left: 1.05rem;
+}
+.card-more-body .more-sub li + li {
+  margin-top: 0.15rem;
 }
 
 .sup-chip {
@@ -1353,6 +1452,44 @@ dialog.orbifold-dialog[open] {
   border-color: var(--accent);
   color: var(--accent);
   background: #f4f8fc;
+}
+
+details.more-details {
+  margin: 0;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 0.25rem 0.85rem;
+  box-shadow: none;
+  min-width: 0;
+}
+details.more-details[open] {
+  padding-bottom: 0.8rem;
+}
+details.more-details summary {
+  cursor: pointer;
+  padding: 0.48rem 0;
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: var(--accent);
+  list-style-position: inside;
+}
+details.more-details summary:hover {
+  color: var(--accent2);
+}
+details.more-details summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+details.more-details[open] summary {
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 0.65rem;
+}
+.more-details-body {
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
 }
 
 .json-details {

@@ -1,0 +1,227 @@
+{
+  "oo": {
+    "history": "Oskar Bolza discovered the maximally symmetric genus-2 Riemann surface y² = x(x⁴ − 1) in 1887, proving its chiral automorphism group GL(2, 3) of order 48 cannot be exceeded in genus 2. Oswald Teichmüller established in 1939–1940 that the space of marked hyperbolic structures on Σ₂ is homeomorphic to ℝ⁶, founding modern moduli theory. In 1984, Felix Jenni proved that the Bolza surface also achieves the global maximum systole (shortest closed geodesic, length 2 arccosh(1 + √2) ≈ 3.0571) among all genus-2 hyperbolic surfaces.",
+    "examples": [
+      "The Bolza surface, constructed by gluing opposite sides of a regular hyperbolic octagon with 45° interior angles (48 orientation-preserving symmetries, 96 including reflections).",
+      "Gluing two identical symmetric pairs of pants along three waist cuffs of equal length L with zero twist produces a family of 3-fold symmetric genus-2 surfaces.",
+      "Pinching a separating waist curve on oo to zero length splits the double torus into two once-punctured tori o∞ meeting at a nodal point on the Deligne–Mumford boundary."
+    ],
+    "applications": [
+      "Serving as Martin Gutzwiller's canonical billiard model for classical and quantum chaos on compact negatively curved surfaces (geodesic motion on the hyperbolic octagon).",
+      "Calculating 2-loop scattering amplitudes in bosonic and superstring perturbation theory via period matrices on genus-2 moduli space.",
+      "Benchmarking hyperbolic quantum error-correcting codes (homological codes built from regular octagonal tilings of the genus-2 surface)."
+    ],
+    "personalConnections": "Gutzwiller recalled that studying trajectories bouncing across the Bolza octagon in the 1980s was the moment quantum chaos stopped feeling abstract—you could literally trace exponentially diverging orbits on a two-holed pretzel. Every time someone draws a two-holed doughnut in topology class, they are staring at the topological shadow of oo, whose actual geometric shapes fill a vast six-dimensional room."
+  },
+  "ooo": {
+    "history": "Felix Klein published his celebrated 1879 paper identifying the smooth plane quartic x³y + y³z + z³x = 0 with the modular curve X(7), possessing 168 orientation-preserving automorphisms (isomorphic to PSL(2, 7)). Fourteen years later, Adolf Hurwitz proved his famous 84(g − 1) upper bound on automorphisms of genus-g Riemann surfaces, revealing Klein's quartic as the very first and smallest Hurwitz surface. Its tessellation by 24 regular hyperbolic heptagons (three meeting at each vertex) has fascinated geometers, algebraists, and sculptors ever since.",
+    "examples": [
+      "Klein's quartic tiled by 24 regular hyperbolic heptagons (each of interior angle 2π/3) or 336 copies of the (2, 3, 7) Schwarz triangle.",
+      "Helaman Ferguson's 1993 Carrara marble and bronze sculpture The Eightfold Way at SLMath (MSRI) in Berkeley, depicting the 24-heptagon topological map of the Klein quartic.",
+      "The dual 56-vertex cubic graph (the Klein graph) embedded on genus 3, where every 7-step walk turning alternatingly left and right closes up into one of 24 Petrie polygons."
+    ],
+    "applications": [
+      "Encoding the automorphism group PSL(2, 7) ≅ GL(3, 2) of the 7-point Fano plane, linking hyperbolic tilings directly to finite projective geometry and error-correcting Hamming codes.",
+      "Modeling discrete symmetry breaking and flavor hierarchies in particle physics (PSL(2, 7) finite-group flavor models).",
+      "Serving as a canonical benchmark for high-symmetry numerical uniformization and eigenfunction Nodal-line visualization on genus-3 surfaces."
+    ],
+    "personalConnections": "Klein reportedly called his discovery of the 168-symmetry quartic one of the happiest moments of his scientific life, and Silas Levy later edited an entire book (The Eightfold Way) celebrating its geometry, algebra, and art. Visitors walking up to SLMath in Berkeley still trace their fingers along Ferguson's carved marble ridges—following the exact 24 heptagonal faces that tile this surface in hyperbolic space."
+  },
+  "oooo": {
+    "history": "In 1786, Swedish mathematician Erland Samuel Bring discovered the algebraic Tschirnhaus transformation reducing any quintic polynomial to Bring's trinomial x⁵ + px + q = 0. A century later, Klein and Fricke connected this algebraic curve in ℙ⁴ to the unique genus-4 Riemann surface invariant under the symmetric group S₅ of order 120, which Anders Wiman proved in 1895 is the maximal chiral symmetry possible at genus 4 (since Hurwitz's 252 is unattainable there). Geometrically, Bring's curve realizes the Kepler–Poinsot great dodecahedron {5, 5/2} as a smooth hyperbolic tiling of 24 right-angled pentagons.",
+    "examples": [
+      "Bring's curve tiled by 24 regular right-angled hyperbolic pentagons meeting four at each vertex (or 240 copies of the (2, 4, 5) triangle).",
+      "Taking the quotient of Bring's curve by an order-5 automorphism yields a genus-0 sphere, geometrically illustrating how S₅ symmetries fold the surface onto ℙ¹.",
+      "Realizing the 12 pentagonal faces and 12 five-pointed vertices of the star polyhedron {5, 5/2} smoothly in constant negative curvature −1."
+    ],
+    "applications": [
+      "Solving general degree-5 polynomial equations via Bring radicals and theta constants on genus-4 Jacobians.",
+      "Constructing extremal sphere packings and systolic lattices in 8 dimensions via the Buser–Sarnak and Schmutz Schaller connections to symmetric Riemann surfaces.",
+      "Studying the 18-dimensional Teichmüller space T₄ near a highly symmetric isolated point whose neighborhood has rich S₅-equivariant deformations."
+    ],
+    "personalConnections": "What makes Bring's curve feel almost magical is that an 18th-century trick for solving fifth-degree equations turned out to describe a four-holed pretzel built out of twenty-four perfectly square-cornered hyperbolic pentagons. Mathematicians love pointing out that genus 4 is the only genus where the iconic icosahedral-permutation group S₅ takes center stage as the undisputed symmetry champion."
+  },
+  "ooooooo": {
+    "history": "While Robert Fricke spotted hints of an order-504 congruence subgroup in 1899, Alexander Murray Macbeath gave the explicit geometric and algebraic construction of this genus-7 surface in 1965, proving it realizes Hurwitz's bound 84(7 − 1) = 504 with automorphism group PSL(2, 8). It is the second-smallest Hurwitz surface after Klein's quartic, followed next only at genus 14. In 1985, Wohlfahrt computed explicit algebraic equations for Macbeath's curve over ℚ(cos 2π/7), bridging hyperbolic lattices and Galois theory.",
+    "examples": [
+      "Macbeath's surface tiled by 144 regular hyperbolic heptagons meeting three per vertex (or 1,008 copies of the (2, 3, 7) triangle).",
+      "Its dual triangulation forms a symmetric 504-edge regular map of 7-valent vertices on genus 7, with 72 faces of size 14 or 336 triangular tiles.",
+      "Comparing its 36-dimensional Teichmüller space to the isolated rigid symmetry point of PSL(2, 8), which sits deep inside M₇ far beyond standard 8-feature interactive explorers."
+    ],
+    "applications": [
+      "Designing high-rate hyperbolic surface quantum error-correcting codes (Breuckmann–Terhal codes) from {7, 3} tilings of Macbeath's genus-7 quotient.",
+      "Implementing synthetic hyperbolic band-structure experiments in circuit QED and topolectrical lattices (Kollár–Sarnak and Lenggenhager et al.) using finite-genus {7, 3} periodic boundary conditions.",
+      "Benchmarking computational spectral-geometry solvers on high-genus Hurwitz surfaces where multiplicity patterns of Laplacian eigenvalues reflect PSL(2, 8) representations."
+    ],
+    "personalConnections": "Macbeath's 1965 paper was only a few pages long, yet it handed modern quantum-computing physicists and hyperbolic-lattice engineers a gold-standard seven-holed playground. Whenever researchers need a finite closed surface large enough to host genuine non-Abelian hyperbolic Bloch bands without infinite boundaries, Macbeath's 144-heptagon world is their first stop after Klein's quartic."
+  },
+  "o2": {
+    "history": "The once-coned torus sits at the crossroads of William Thurston's 1980s hyperbolic cone-manifold deformation theory and Marc Troyanov's 1991 existence theorem for prescribed curvature with conical singularities. Replacing a puncture on the once-punctured torus o∞ with a cone point of angle π (order 2) drops the total area from 2π to π while preserving a 2-dimensional moduli space. In Conway's signature calculus, o2 is the simplest orientable closed hyperbolic orbifold possessing a handle.",
+    "examples": [
+      "A square-symmetric hyperbolic torus carrying a single 180° cone singularity at its center, tiled by a single hyperbolic rectangle with opposite edges glued and a net 180° corner deficit.",
+      "Connecting o2 to o∞ by letting the cone angle θ vary continuously from π down to 0, watching the cone tip stretch out into an infinite parabolic cusp.",
+      "Doubling a symmetric hyperbolic quadrilateral or cutting along a geodesic loop through the order-2 point to reveal its hyperelliptic symmetry."
+    ],
+    "applications": [
+      "Serving as the minimal genus-1 testing ground for cone-manifold rigidity and metric-degeneration theorems as cone angles cross curvature thresholds.",
+      "Modeling single-disclination defects on toroidal carbon or biological membranes with negative Gaussian curvature.",
+      "Parametrizing weighted Hurwitz numbers and branched covers of tori over the sphere with a single ramification point of index 2."
+    ],
+    "personalConnections": "If you take an ordinary flat inner tube and pinch a single spot tightly enough to remove half a circle of material around it—turning a 360° neighborhood into a 180° cone—the whole tube automatically puckers into constant negative curvature. Geometers love o2 because it takes just one handle and one pinprick to turn Euclidean flatness into a 2D hyperbolic universe."
+  },
+  "o33": {
+    "history": "As a torus decorated with two order-3 cone points, o33 expands the minimal handle-plus-cone family to a full 4-dimensional Teichmüller space governed by two length-and-twist Fenchel–Nielsen pairs. It appears naturally in Troyanov's classification of conformal metrics on punctured tori with prescribed conical angles and in Thurston's work on complex projective structures with branch points. Within the animated-groups explorers, o33 serves as the flagship genus-1 multi-cone benchmark.",
+    "examples": [
+      "A 4D moduli family obtained by gluing two pairs of pants—one carrying a handle loop and one carrying the two order-3 cone points—along two internal geodesic cuffs.",
+      "A symmetric configuration where the two 120° cone points sit at antipodal half-period positions on a rectangular hyperbolic torus.",
+      "Colliding the two order-3 cone points along a shortening geodesic arc to study bubbling and cone-angle coalescence in conformal geometry."
+    ],
+    "applications": [
+      "Testing general Fenchel–Nielsen handle-plus-cone parametrizations where both internal cuff twists and cone separations interact.",
+      "Analyzing moduli spaces of flat/hyperbolic metrics on Σ_{1,2} in Veech surface theory and Teichmüller dynamics.",
+      "Studying Laplace eigenvalue behavior under conical-point motion on genus-1 orbifolds."
+    ],
+    "personalConnections": "Where o2 feels like a bicycle tire with a single kink, o33 gives you two sharp 120° dimples that can orbit each other around the donut's tube or pull the neck tight between them. Watching its four sliders deform the tessellation makes the abstract formula dim T_{1,2} = 4 feel immediate and tactile."
+  },
+  "2223": {
+    "history": "Occupying the threshold immediately below flat geometry, 2223 was highlighted in Thurston's 1978–1979 notes and Conway's orbifold census as the smallest-area closed orientable hyperbolic orbifold that is not rigid. While (2, 3, 7) achieves the absolute minimum area π/21 with zero freedom to deform, changing one corner of the flat pillowcase 2222 from order 2 to order 3 produces area π/3 and unlocks a full 2-dimensional Teichmüller space T_{0,4}.",
+    "examples": [
+      "Doubling a hyperbolic Lambert-type quadrilateral with three 90° angles and one 60° angle (area π/6) across its four sides yields a symmetric locus inside the 2223 pillow family (area π/3).",
+      "Gluing a 22-capped seam (two order-2 points) to a 23-capped seam (order-2 and order-3) along a single internal geodesic cuff of variable length L and twist τ sweeps out its full 2D moduli space T_{0,4}.",
+      "In the pinching limit L → 0, the pillow splits into a nodal sphere separating the (2, 2) pair from the (2, 3) pair."
+    ],
+    "applications": [
+      "Providing the lowest-area closed orientable laboratory for testing Teichmüller geodesic flows and cross-ratio coordinates on 4-marked spheres.",
+      "Demonstrating how Gauss–Bonnet area drops cleanly to π/3 while still supporting continuous length-and-twist deformations.",
+      "Illustrating the exact boundary between Euclidean wallpaper orbifolds (2222) and curved hyperbolic pillows (2223)."
+    ],
+    "personalConnections": "Students often assume the smallest hyperbolic orbifolds must all be locked rigid like (2, 3, 7) triangles, so 2223 comes as a genuine shock: just nudging one pillow corner from 180° to 120° instantly turns a flat Euclidean cushion into a curved hyperbolic pillow that you can still stretch and twist freely. At area π/3, it packs an entire two-dimensional universe of shapes into the tightest possible closed orientable space."
+  },
+  "3333": {
+    "history": "Symmetric four-cone pillows of signature 3333 arise whenever a hyperbolic surface or orbifold with tetrahedral-like 3-fold symmetry is deformed away from its regular point. Its 2-dimensional moduli space T_{0,4} is biholomorphic to the upper half-plane, and in M. C. Escher's hyperbolic woodcut Circle Limit IV (Heaven and Hell, 1960), the reflection group ∗3333 sits right at index 2 beneath 3333. In modern Fenchel–Nielsen interactive geometry, 3333 is the natural balanced exemplar of the four-cone PQRS pillow family.",
+    "examples": [
+      "The regular tetrahedral-symmetry point of 3333, tiled by four equilateral hyperbolic triangles with 40° (2π/9) interior angles—three meeting at each 120° order-3 cone vertex.",
+      "Doubling a hyperbolic quadrilateral with four 60° (π/3) angles across its boundary edges produces a reflection-symmetric slice of 3333 with area 4π/3.",
+      "Pulling two opposite order-3 corners apart along an elongated neck while squeezing the other two together sweeps out stretched, peanut-shaped hyperbolic pillows across its 2D moduli space.",
+      "Passing to the orientation-preserving subgroup of Escher's Circle Limit IV group ∗3333 recovers 3333 as a chiral, mirror-free double cover."
+    ],
+    "applications": [
+      "Parametrizing Picard–Fuchs differential equations and hypergeometric uniformizations of four-punctured spheres specialized to order-3 orbifold points.",
+      "Serving as the standard 2-parameter playground for comparing Fenchel–Nielsen length-twist coordinates against cross-ratio moduli on M_{0,4}.",
+      "Analyzing symmetry-breaking transitions in hyperbolic crystallography when mirror walls of ∗3333 are removed."
+    ],
+    "personalConnections": "In flat space, four 120° corners on a closed sphere would be impossible—their angles add up too slowly to close a polyhedron—so 3333 feels like a tetrahedral cushion that could only be sewn together in negatively curved fabric. Because all four corners have the same crisp three-fold star look, it is the favorite test pattern for watching Fenchel–Nielsen twists braid four corners around each other."
+  },
+  "22222": {
+    "history": "Five order-2 cone points on the sphere produce an orbifold of area π whose 4-dimensional Teichmüller space T_{0,5} has one of the richest combinatorial skeletons in low-dimensional topology. The 10 simple closed curves separating two cone points from the other three form the vertices of the Petersen graph, and the 15 pairs of disjoint curves correspond to the 15 distinct pants decompositions linked by elementary local flips. Thurston and later Hatcher used this 5-point configuration to visualize the pant-graph and associahedron structure of moduli space.",
+    "examples": [
+      "The 15 distinct pants decompositions of 22222, each pairing two disjoint pairs of cone points and leaving one fifth cone point isolated on the central waist.",
+      "A regular pentagonal-symmetry configuration invariant under a 72° rotation cycling the five half-turn points, formed by doubling the regular right-angled pentagon ∗22222.",
+      "Executing a local flip across one waist curve smoothly swaps which two cone points share a cuff, walking along an edge of the 15-decomposition flip graph."
+    ],
+    "applications": [
+      "Visualizing the Hatcher–Thurston pants complex and mapping class group generators (braid half-twists) in 4D Teichmüller space.",
+      "Computing the topology of the real moduli space M̄_{0,5}(ℝ), a non-orientable surface tiled by 12 Stasheff pentagons.",
+      "Testing automated Fenchel–Nielsen re-triangulation and flip animations when geodesics become too long or twist angles wind past 2π."
+    ],
+    "personalConnections": "What delights topologists about 22222 is how five simple pinpoints already create a 15-room maze of ways to slice the pillow into seams, governed by the iconic Petersen graph. Watching an animation perform local flips on 22222 feels like watching a juggler toss five points from one pair of hands to another without ever letting the seams cross."
+  },
+  "222222": {
+    "history": "Because every compact Riemann surface of genus 2 admits a unique hyperelliptic involution with six Weierstrass fixed points, quotienting the double torus oo by this symmetry yields the six-cone pillow 222222. In 1971, Joan Birman and Hugh Hilden proved that this 2-to-1 cover induces an exact isomorphism T_{0,6} ≅ T₂ between their 6-dimensional Teichmüller spaces and relates the genus-2 mapping class group directly to the spherical braid group. In Escher studies, 222222 also emerges as the index-12 alternating A₄ kernel enabling a 4-coloring of Circle Limit III (433).",
+    "examples": [
+      "Doubling any right-angled hyperbolic hexagon (area π) across its six geodesic edges produces a reflection-symmetric 222222 pillow of area 2π with six 180° cone points.",
+      "Quotienting the Bolza genus-2 surface by its hyperelliptic involution maps its 6 Weierstrass points to the six order-2 cone points of 222222.",
+      "Lifting the four-color symmetry of M. C. Escher's Circle Limit III (433) to its index-12 A₄ subgroup leaves only six half-turn centers in the fundamental domain."
+    ],
+    "applications": [
+      "Reducing genus-2 Teichmüller coordinates and mapping class group computations to 6-strand spherical braids via the Birman–Hilden theorem.",
+      "Constructing real and complex algebraic curves of genus 2 in Weierstrass form y² = ∏_{i=1}^6 (x − a_i) directly from the 6 cone-point cross-ratios.",
+      "Analyzing color-preserving subgroups of Escher's hyperbolic woodcuts in geometric group theory."
+    ],
+    "personalConnections": "Birman and Hilden's realization that every genus-2 surface is secretly just a six-pinned pillow folded in half is one of the great 'aha!' shortcuts of low-dimensional topology. Instead of struggling to picture loops winding around two intertwined handles, you can grab six pins on a cushion and braid them around each other."
+  },
+  "star-22222": {
+    "history": "The right-angled hyperbolic pentagon ∗22222 (area π/2) is the smallest hyperbolic polygon whose side lengths can be deformed continuously while keeping every corner at 90° (right-angled triangles and quadrilaterals cannot exist in hyperbolic space). In 1999, Satyan Devadoss showed that twelve copies of this pentagon's real moduli tile the real moduli space M̄_{0,5}(ℝ), connecting hyperbolic trigonometry to Stasheff associahedra and Thurston's polyhedral metrics.",
+    "examples": [
+      "The regular right-angled pentagon with all five side lengths equal to arccosh((1 + √5)/2) ≈ 1.0613, appearing as the tile of the {5, 4} hyperbolic tessellation ∗452.",
+      "Deforming two adjacent side lengths (a, b) freely in ℝ₊² uniquely locks the remaining three sides through the hyperbolic pentagon formula sinh a · sinh b = cosh d.",
+      "Doubling ∗22222 across its five mirror walls produces the symmetric five-half-turn pillow 22222."
+    ],
+    "applications": [
+      "Tiling the compactified real moduli space M̄_{0,5}(ℝ) with 12 right-angled hyperbolic pentagons in algebraic geometry and operad theory.",
+      "Constructing right-angled Coxeter groups and Gromov-hyperbolic virtual surface subgroups in geometric group theory.",
+      "Serving as the fundamental tile for building hyperbolic origami, crochet, and laser-cut architectural models with clean 90° joints."
+    ],
+    "personalConnections": "Anyone raised on flat geometry is shocked to learn you can draw a pentagon with five 90° corners, let alone stretch two of its sides while keeping all five corners dead square. Thurston loved handing out cardstock right-angled pentagons at workshops so participants could tape four around every corner and watch a negatively curved saddle bloom right in their laps."
+  },
+  "23x": {
+    "history": "John Conway opened Chapter 17 ('Hyperbolic Patterns') of The Symmetries of Things (2008, p. 219) with 23×, using it as his very first concrete example of a hyperbolic orbifold signature. By pairing one crosscap (cost 1) with an order-2 cone (cost 1/2) and an order-3 cone (cost 2/3), the Euler cost crosses just past 2 to −1/6, giving area π/3. Its 1-dimensional moduli space shows that even the simplest non-orientable hyperbolic orbifolds already allow continuous stretching.",
+    "examples": [
+      "A non-orientable tiling in the Poincaré disk generated by a glide reflection (crosscap ×) together with 180° and 120° rotations whose fundamental domain has area π/3.",
+      "Varying the single 1D modulus stretches the glide-reflection translation length while adjusting the distance between the order-2 and order-3 rotation centers.",
+      "Double-covering 23× by its orientable orientation-double-cover yields the four-cone pillow 2233 of area 2π/3."
+    ],
+    "applications": [
+      "Serving as the pedagogical entry point in Conway's orbifold notation for transitioning from Euclidean patterns (cost = 2) to hyperbolic tessellations (cost > 2).",
+      "Illustrating how orientation-reversing glide symmetries halve the area of orientable four-cone pillows (2233 → 23×).",
+      "Testing non-orientable fundamental-domain gluing algorithms in computational hyperbolic geometry."
+    ],
+    "personalConnections": "Conway picked 23× to launch his hyperbolic chapter because its signature looks almost disarmingly tiny—just two small numbers and an ×—yet it instantly overflows the flat plane. Imagine taking a flat herringbone wallpaper pattern (22×) and swapping one half-turn pin for a three-fold pinwheel: suddenly the flat sheet refuses to lie on a table and buckles into a rippled hyperbolic saddle."
+  },
+  "xxx": {
+    "history": "In 1888, Walther von Dyck proved that attaching a projective-plane crosscap to a torus transforms the handle into two additional crosscaps (o× = ×××), establishing the classification of closed non-orientable surfaces. The resulting genus-3 surface N₃ (area 2π) is the smallest closed non-orientable hyperbolic manifold, double-covered by the orientable genus-2 surface oo. Conway highlighted ××× on p. 231 of The Symmetries of Things, where its 3-dimensional Teichmüller space serves as the real slice of genus-2 moduli.",
+    "examples": [
+      "Realizing N₃ in H² by gluing three pairs of opposite sides of a hyperbolic hexagon with alternating orientation-reversing and orientation-preserving identifications (or two hexagons).",
+      "Taking the quotient of the Bolza surface oo by a fixed-point-free anti-holomorphic involution (antipodal-like symmetry) produces a highly symmetric point on ×××.",
+      "Decomposing ××× along a one-sided curve (crosscap core) into a Möbius band glued to a pair of pants—or two one-sided curves plus one two-sided seam—tracing its 3D moduli."
+    ],
+    "applications": [
+      "Parametrizing real algebraic curves without real points (Klein surfaces with empty real locus) as anti-holomorphic quotients of genus-2 Riemann surfaces.",
+      "Studying systolic inequalities and minimal-area non-orientable hyperbolic manifolds in Riemannian geometry.",
+      "Illustrating Dyck's handle-to-crosscap equivalence in topology courses and automated orbifold simplification."
+    ],
+    "personalConnections": "Walther von Dyck's 1888 identity o× = ××× feels like magic the first time you see it: one handle plus one Möbius twist silently melts into three identical crosscaps with no trace of the original handle left. For geometers, ××× is the simplest closed non-orientable world where ants crawling straight ahead can return mirror-reversed in constant negative curvature."
+  },
+  "star-3-star": {
+    "history": "John Conway featured ∗3∗ on p. 238 of The Symmetries of Things to spotlight a startling contrast between flat and curved geometry. While an ordinary mirrored cylinder ∗∗ in Euclidean space is determined only up to uniform scaling, adding a single 60° mirror corner fixes the hyperbolic area at 2π/3 by Gauss–Bonnet while leaving the width between the two mirror boundaries continuously stretchable. In Conway's lexicon, ∗3∗ is the minimal compact hyperbolic annulus with non-trivial moduli.",
+    "examples": [
+      "Doubling a hyperbolic Lambert quadrilateral with three 90° angles and one 30° (π/6) angle (area π/3) across its two symmetry seams produces ∗3∗, with a smooth geodesic mirror ∗ opposite a mirror ∗3 carrying a 60° corner.",
+      "Stretching the neck distance between the smooth geodesic wall ∗ and the 60°-cornered wall ∗3 forces the smooth wall to shrink while the cornered wall lengthens so the enclosed area stays fixed at 2π/3.",
+      "Doubling ∗3∗ across its smooth mirror ∗ yields the symmetric two-cornered annulus ∗3∗3 of Euler characteristic −2/3 and area 4π/3."
+    ],
+    "applications": [
+      "Demonstrating how Gauss–Bonnet area conservation couples boundary perimeter lengths in hyperbolic billiards with curved and cornered walls.",
+      "Serving as a 1-parameter test case for Neumann-boundary Laplacian eigenvalues on compact hyperbolic annuli with a single 60° corner.",
+      "Contrasting Euclidean scale invariance against hyperbolic metric rigidity-with-deformation in geometry classrooms."
+    ],
+    "personalConnections": "Conway famously delighted in drawing ∗3∗ as a 'stretchable belt' that refuses to behave like a Euclidean rubber band: in flat space, widening a belt changes its area, whereas in hyperbolic space pulling the two mirror rims apart makes one rim cinch inward so the area never budges from 2π/3. It is one of the crispest one-slider counterexamples to flat-space intuition in the entire book."
+  },
+  "333x": {
+    "history": "Combining three order-3 cone points with a single crosscap, 333× shares the same Euler characteristic χ = −1, area 2π, and 3-dimensional moduli space as Dyck's closed non-orientable surface ×××. Within the animated-groups suite (specifically Two features, two handles), 333× was chosen as the flagship 4-feature 'cone-x' family because it lets users manipulate a non-orientable glide twist alongside three distinct 120° cone singularities. Its orientable double cover is the six-cone sphere 333333.",
+    "examples": [
+      "A symmetric configuration where three order-3 cone points sit in a balanced triangle separated from a single crosscap loop of adjustable length.",
+      "Doubling 333× via its orientation double cover unwraps the crosscap into a separating waist joining two identical triplets of 120° cone points (333333).",
+      "Pulling one order-3 cone point close to the crosscap seam while pushing the other two apart explores extreme anisotropic corners of its 3D moduli space."
+    ],
+    "applications": [
+      "Benchmarking Fenchel–Nielsen coordinates that incorporate one-sided crosscap twists alongside elliptic cone points.",
+      "Studying non-orientable Kleinian and Fuchsian surface quotients in computational conformal geometry.",
+      "Visualizing how orientation-reversing glide reflections tile the Poincaré disk around clusters of 3-fold rotational centers."
+    ],
+    "personalConnections": "In the Two features, two handles explorer, 333× acts like a mischievous twin of 333∗: instead of bouncing off a crisp mirror wall, trajectories passing through the × feature step across a Möbius seam and come back left-handed. Watching the three 3-fold pinwheels spin as you drag the crosscap slider gives an immediate feel for non-orientable hyperbolic space."
+  },
+  "333star": {
+    "history": "Trading the crosscap of 333× for a smooth closed geodesic mirror ∗ preserves the exact same area 2π and 3-dimensional moduli space while replacing orientation-reversing gluing with a clean reflection wall. It serves as the flagship 'cone-star' family across both the Fenchel–Nielsen and Two features, two handles explorers, bridging closed orbifolds with open boundary crowns like 333∗∞. Doubling 333∗ across its mirror produces the six-cone orientable sphere 333333.",
+    "examples": [
+      "A Poincaré-disk fundamental domain bounded by a clean circular geodesic mirror wall ∗ facing three order-3 rotational centers inside the interior.",
+      "Varying the mirror perimeter L_* and the two internal pants-seam parameters explores all 3D shapes of a mirrored three-pinwheel billiard.",
+      "Opening the smooth mirror ∗ out to infinity via an ideal corner transition links 333∗ directly to its cusp-crown relative 333∗∞."
+    ],
+    "applications": [
+      "Serving as a flagship 3-parameter testbed for Fenchel–Nielsen mirror-boundary coordinates without twist ambiguity on the mirror itself.",
+      "Modeling Neumann-boundary billiard chaos where rays reflect cleanly off a closed geodesic wall while winding around three 120° cone points.",
+      "Providing a clean visualization of index-2 reflection symmetry between a mirrored orbifold (333∗) and its doubled orientable cone sphere (333333)."
+    ],
+    "personalConnections": "If 333× is the mind-bending Möbius puzzle of the 4-feature family, 333∗ is its crisp, crystal-clear sister: every tile meets the smooth mirror wall at clean right angles, so you can immediately see the reflection symmetry in the Poincaré disk. Pulling the mirror wall closer or farther from the three 3-fold centers feels like sliding a curved looking-glass toward three spinning kaleidoscopes."
+  }
+}

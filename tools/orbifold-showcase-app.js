@@ -72,6 +72,15 @@
 
     const hook = raw.hook || raw.summary || "";
     const story = raw.story || raw.summary || raw.hook || "";
+    const rawMore = raw.more && typeof raw.more === "object" && !Array.isArray(raw.more) ? raw.more : null;
+    const more = rawMore
+      ? {
+          history: typeof rawMore.history === "string" ? rawMore.history : "",
+          examples: Array.isArray(rawMore.examples) ? rawMore.examples.filter((item) => typeof item === "string" && item.trim()) : [],
+          applications: Array.isArray(rawMore.applications) ? rawMore.applications.filter((item) => typeof item === "string" && item.trim()) : [],
+          personalConnections: typeof rawMore.personalConnections === "string" ? rawMore.personalConnections : ""
+        }
+      : null;
 
     return Object.assign({}, raw, {
       signature: raw.signature || raw.sig || raw.ascii || "",
@@ -80,6 +89,7 @@
       surface: raw.surface || (raw.orientable === false ? "Non-orientable orbifold" : "Orientable orbifold"),
       hook,
       story,
+      more,
       citations,
       related,
       visualizers: {
@@ -148,6 +158,15 @@
 
   for (const entry of entries) {
     const citationText = entry.citations.map((c) => `${c.work} ${c.detail}`).join(" ");
+    const more = entry.more;
+    const moreText = more && typeof more === "object"
+      ? [
+          more.history || "",
+          Array.isArray(more.examples) ? more.examples.join(" ") : "",
+          Array.isArray(more.applications) ? more.applications.join(" ") : "",
+          more.personalConnections || ""
+        ].join(" ")
+      : "";
     const blob = normalizeSearch([
       entry.id,
       entry.signature,
@@ -161,6 +180,7 @@
       entry.hook,
       entry.story,
       entry.realWorld || "",
+      moreText,
       (entry.tags || []).join(" "),
       (entry.lenses || []).join(" "),
       citationText
@@ -1005,15 +1025,70 @@
     return chips.join("");
   }
 
+  function hasMoreContent(more) {
+    if (!more || typeof more !== "object") return false;
+    return Boolean(
+      (more.history && more.history.trim()) ||
+      (Array.isArray(more.examples) && more.examples.length > 0) ||
+      (Array.isArray(more.applications) && more.applications.length > 0) ||
+      (more.personalConnections && more.personalConnections.trim())
+    );
+  }
+
+  function renderMoreSectionsHTML(more) {
+    if (!hasMoreContent(more)) return "";
+    const blocks = [];
+    if (more.history && more.history.trim()) {
+      blocks.push(`
+        <div class="more-sub">
+          <h5>History</h5>
+          <p>${escapeHtml(more.history)}</p>
+        </div>
+      `);
+    }
+    if (Array.isArray(more.examples) && more.examples.length > 0) {
+      blocks.push(`
+        <div class="more-sub">
+          <h5>Examples</h5>
+          <ul>${more.examples.map((ex) => `<li>${escapeHtml(ex)}</li>`).join("")}</ul>
+        </div>
+      `);
+    }
+    if (Array.isArray(more.applications) && more.applications.length > 0) {
+      blocks.push(`
+        <div class="more-sub">
+          <h5>Applications</h5>
+          <ul>${more.applications.map((app) => `<li>${escapeHtml(app)}</li>`).join("")}</ul>
+        </div>
+      `);
+    }
+    if (more.personalConnections && more.personalConnections.trim()) {
+      blocks.push(`
+        <div class="more-sub">
+          <h5>Personal Connections</h5>
+          <p>${escapeHtml(more.personalConnections)}</p>
+        </div>
+      `);
+    }
+    return `<div class="more-sections">${blocks.join("")}</div>`;
+  }
+
   function renderCardHTML(entry) {
     const primaryAlias = entry.aliases.length > 0 ? entry.aliases[0] : "";
     const secondMetric = entry.groupOrder
       ? `order ${entry.groupOrder}`
       : (entry.areaPi ? `area ${entry.areaPi}` : "");
     const moduliPill = entry.dimT === 0 ? "0D rigid" : `${entry.dimT}D moduli`;
+    const moreBody = renderMoreSectionsHTML(entry.more);
+    const cardMoreHtml = moreBody
+      ? `<details class="card-more">
+          <summary>More</summary>
+          <div class="card-more-body">${moreBody}</div>
+        </details>`
+      : "";
 
     return `
-      <button type="button" class="orb-card" data-open-entry="${escapeHtml(entry.id)}">
+      <article class="orb-card" data-open-entry="${escapeHtml(entry.id)}" tabindex="0" role="button">
         <div class="card-top">
           <div class="emblem-box">${renderEmblemSVG(entry, 44)}</div>
           <div class="card-sig-wrap">
@@ -1032,7 +1107,8 @@
         </div>
         <p class="card-hook">${escapeHtml(entry.hook || "")}</p>
         <div class="card-support">${renderSupportChipsHTML(entry)}</div>
-      </button>
+        ${cardMoreHtml}
+      </article>
     `;
   }
 
@@ -1282,6 +1358,7 @@
       : "";
 
     const exportJsonText = JSON.stringify(cleanEntryForExport(entry), null, 2);
+    const modalMoreBody = renderMoreSectionsHTML(entry.more);
 
     dom.modalShell.innerHTML = `
       <div class="modal-header">
@@ -1351,6 +1428,14 @@
               <h4>In the wild</h4>
               <p>${escapeHtml(entry.realWorld)}</p>
             </div>`
+          : ""
+        }
+
+        ${modalMoreBody
+          ? `<details class="more-details">
+              <summary>More — History, examples, applications &amp; stories</summary>
+              <div class="more-details-body">${modalMoreBody}</div>
+            </details>`
           : ""
         }
 
@@ -1614,6 +1699,7 @@
           resetAllFilters();
           return;
         }
+        if (target.closest(".card-more")) return;
         const openTrigger = target.closest("[data-open-entry]");
         if (openTrigger) {
           openModal(openTrigger.getAttribute("data-open-entry"), openTrigger, true);
@@ -1623,10 +1709,11 @@
       dom.catalog.addEventListener("keydown", (e) => {
         if (e.key !== "Enter" && e.key !== " ") return;
         const target = e.target instanceof Element ? e.target : null;
-        const row = target ? target.closest("tr.orb-row[data-open-entry]") : null;
-        if (row) {
+        if (!target || target.closest(".card-more")) return;
+        const openTrigger = target.closest("[data-open-entry]");
+        if (openTrigger) {
           e.preventDefault();
-          openModal(row.getAttribute("data-open-entry"), row, true);
+          openModal(openTrigger.getAttribute("data-open-entry"), openTrigger, true);
         }
       });
     }
