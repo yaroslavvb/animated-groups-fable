@@ -1456,7 +1456,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (!p) return;
     if (p.painting) {
       const [x, y] = local(ev), at = D.toPoint(x, y);
-      onPaintEnd(ev.pointerId, p.moved <= 5 && ev.type === 'pointerup', at, at ? 1 / scaleAt(at.p) : 0);
+      onPaintEnd(ev.pointerId, p.moved <= 5 && ev.type === 'pointerup', at, at ? 1 / scaleAt(at.p) : 0, [x, y]);
       return;
     }
     flush();
@@ -1644,6 +1644,21 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.blurInfo = () => (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0 });
   D.lodInfo = () => ({ ...D.blurInfo(), patScale: lastPatScale });
   D.Rpx = () => { ensureSize(); return Rpx; };
+  D.paintView = () => {
+    ensureSize();
+    const G = D.kind === 'H' ? geom() : null;
+    return {
+      kind: D.kind,
+      chart: D.chart,
+      W,
+      H,
+      originScale: G ? G.originScale : D.scaleE,
+      scaleE: D.scaleE,
+      geom: G,
+      scaleAt: (p) => (G ? chartScaleAt(G, p) : D.scaleE),
+      targetPx: Math.max(11, Math.min(20, 0.028 * Math.min(W, H))),
+    };
+  };
   D.apply = apply;
   return D;
 }

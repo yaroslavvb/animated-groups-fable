@@ -10,9 +10,12 @@ import {
   tangentBasis,
   pushforwardVel,
   nearbySplatCopies,
+  brushTargetPx,
+  viewSplatRadius,
   strokeSplats,
   starterSplats,
 } from '../src/fluid-domain.js';
+import { chartGeom, defaultUhpAngle, scaleAt, unproject } from '../src/chart.js';
 import {
   I3,
   ORIGIN,
@@ -447,5 +450,167 @@ test('domPants != st.root after cut and pan/settle still maps cleanly', () => {
     assertO21(T.M, `${sig}: picToDomMatrix after cut+settle`);
     const pkts = strokeSplats(m, dom, { z: [0.02, 0.01], p: fromDisc(0.02, 0.01) }, { z: [0.15, 0.09], p: fromDisc(0.15, 0.09) }, [0.3, 0.7, 0.9]);
     assert.ok(pkts.length >= 1);
+  }
+});
+
+test('brushTargetPx stays bounded in [11, 20] across phone, iPad, and desktop sizes', () => {
+  const sizes = [
+    [320, 568],
+    [375, 667],
+    [390, 844],
+    [500, 700],
+    [768, 1024],
+    [834, 1194],
+    [1280, 800],
+    [1440, 900],
+    [2560, 1440],
+    [0, 0],
+  ];
+  for (const [W, H] of sizes) {
+    const px = brushTargetPx(W, H);
+    assert.ok(px >= 11 && px <= 20, `${W}x${H}: brushTargetPx=${px} in [11, 20]`);
+  }
+  assert.equal(brushTargetPx(375, 667), 11);
+  assert.equal(brushTargetPx(390, 844), 11);
+  assert.ok(Math.abs(brushTargetPx(500, 700) - 14) < 1e-12);
+  assert.equal(brushTargetPx(834, 1194), 20);
+  assert.equal(brushTargetPx(1440, 900), 20);
+});
+
+test('viewSplatRadius preserves backwards-compatible fallback and enforces caps', () => {
+  const m = makeModel(parseSignature('3333'));
+  const dom = buildFluidDomain(m);
+  const p = ORIGIN;
+
+  assert.equal(viewSplatRadius(dom, p), dom.splatRadius);
+  assert.equal(viewSplatRadius(dom, p, null), dom.splatRadius);
+  assert.equal(viewSplatRadius(dom, p, {}), dom.splatRadius);
+  assert.equal(viewSplatRadius(dom, p, { targetPx: 0 }), dom.splatRadius);
+  assert.equal(viewSplatRadius(dom, p, { radiusScale: 1.25 }), dom.splatRadius * 1.25);
+  assert.equal(viewSplatRadius(null, p, { radiusScale: 1.5 }), 0.14 * 1.5);
+  assert.equal(viewSplatRadius(dom, p, { targetPx: 16, scaleAt: () => 0 }), dom.splatRadius);
+
+  // Hard JS floor (0.006) under extreme zoom-in
+  assert.equal(viewSplatRadius(dom, p, { targetPx: 16, scaleAt: () => 1e6 }), 0.006);
+
+  // Upper cap near horizon / rim
+  const rMaxExpected = Math.min(0.32, Math.max(dom.splatRadius * 1.8, 0.16));
+  assert.ok(Math.abs(viewSplatRadius(dom, p, { targetPx: 16, scaleAt: () => 1 }) - rMaxExpected) < 1e-12);
+  assert.ok(Math.abs(viewSplatRadius(dom, p, { targetPx: 16, radiusScale: 1.5, scaleAt: () => 1 }) - rMaxExpected * 1.5) < 1e-12);
+});
+
+test('viewSplatRadius keeps constant CSS-pixel size across UHP height on 3333 and 23∞ (834x1194)', () => {
+  const targetPx = brushTargetPx(834, 1194);
+  for (const sig of ['3333', '23∞']) {
+    const m = makeModel(parseSignature(sig));
+    const dom = buildFluidDomain(m);
+    const geom = chartGeom('uhp', 834, 1194, defaultUhpAngle(m));
+
+    const ptTop = unproject(geom, geom.cx, geom.y0 - 2.4 * geom.S);
+    const ptMid = unproject(geom, geom.cx, geom.y0 - 1.3 * geom.S);
+    const ptBot = unproject(geom, geom.cx, geom.y0 - 0.5 * geom.S);
+    assert.ok(ptTop && ptMid && ptBot, `${sig}: unproject top/mid/bot`);
+
+    const rTop = viewSplatRadius(dom, ptTop.p, { targetPx, geom });
+    const rMid = viewSplatRadius(dom, ptMid.p, { targetPx, geom });
+    const rBot = viewSplatRadius(dom, ptBot.p, { targetPx, geom });
+
+    const pxTop = rTop * scaleAt(geom, ptTop.p);
+    const pxMid = rMid * scaleAt(geom, ptMid.p);
+    const pxBot = rBot * scaleAt(geom, ptBot.p);
+
+    assert.ok(Math.abs(pxTop - targetPx) < 1e-6, `${sig}: top px=${pxTop} ~ ${targetPx}`);
+    assert.ok(Math.abs(pxMid - targetPx) < 1e-6, `${sig}: mid px=${pxMid} ~ ${targetPx}`);
+    assert.ok(Math.abs(pxBot - targetPx) < 1e-6, `${sig}: bot px=${pxBot} ~ ${targetPx}`);
+    assert.ok(rTop < rMid * 0.6 && rMid < rBot * 0.5, `${sig}: hyperbolic radii shrink up UHP (${rTop} < ${rMid} < ${rBot})`);
+  }
+});
+
+test('strokeSplats adapts per-step radii along UHP drag and works on Disc, Klein, and 2222', () => {
+  const W = 834;
+  const H = 1194;
+  const targetPx = brushTargetPx(W, H);
+
+  // Vertical UHP drag on 3333 from bottom (v ~ 0.5) to top (v ~ 2.4)
+  const mUhp = makeModel(parseSignature('3333'));
+  const domUhp = buildFluidDomain(mUhp);
+  const gUhp = chartGeom('uhp', W, H, defaultUhpAngle(mUhp));
+  const fromUhp = unproject(gUhp, gUhp.cx, gUhp.y0 - 0.5 * gUhp.S);
+  const toUhp = unproject(gUhp, gUhp.cx, gUhp.y0 - 2.4 * gUhp.S);
+  const uhpOpts = { targetPx, geom: gUhp, scaleAt: (p) => scaleAt(gUhp, p) };
+  const pktsUhp = strokeSplats(mUhp, domUhp, fromUhp, toUhp, [0.1, 0.7, 0.95], uhpOpts);
+
+  assert.ok(pktsUhp.length >= 2 && pktsUhp.length <= 8, `UHP drag substeps=${pktsUhp.length}`);
+  const first = pktsUhp[0];
+  const last = pktsUhp[pktsUhp.length - 1];
+  assert.notEqual(first.radius, last.radius, 'UHP vertical drag adapts per-step radius');
+  assert.ok(first.radius > last.radius, `bottom-to-top drag shrinks radius (${first.radius} -> ${last.radius})`);
+  assert.ok(Math.abs(last.radius * scaleAt(gUhp, toUhp.p) - targetPx) < 1e-6, 'last step matches targetPx at end point');
+
+  // Legacy strokeSplats without targetPx retains domain.splatRadius and maxSteps=6 cap
+  const pktsLegacy = strokeSplats(mUhp, domUhp, fromUhp, toUhp, [0.1, 0.7, 0.95]);
+  assert.ok(pktsLegacy.length <= 6);
+  for (const pkt of pktsLegacy) {
+    assert.equal(pkt.radius, domUhp.splatRadius);
+  }
+
+  // Disc and Klein charts
+  for (const chart of ['disc', 'klein']) {
+    const m = makeModel(parseSignature('23∞'));
+    const dom = buildFluidDomain(m);
+    const geom = chartGeom(chart, W, H, 0);
+    const pt0 = unproject(geom, geom.cx - 80, geom.cy + 40);
+    const pt1 = unproject(geom, geom.cx + 160, geom.cy - 120);
+    const pkts = strokeSplats(m, dom, pt0, pt1, [0.9, 0.3, 0.5], { targetPx, geom });
+    assert.ok(pkts.length >= 1 && pkts.length <= 8, `${chart}: substeps=${pkts.length}`);
+    for (const pkt of pkts) {
+      assert.equal(pkt.kind, 'H');
+      assert.ok(pkt.radius >= 0.006 && pkt.radius <= 0.32, `${chart}: valid radius=${pkt.radius}`);
+      assert.ok(pkt.copies.length >= 1);
+    }
+    const lastR = pkts[pkts.length - 1].radius;
+    assert.ok(Math.abs(lastR - viewSplatRadius(dom, pt1.p, { targetPx, geom })) < 1e-12, `${chart}: final radius matches viewSplatRadius`);
+  }
+
+  // Flat 2222 with scaleE
+  const mE = makeModel(parseSignature('2222'));
+  const domE = buildFluidDomain(mE);
+  const scaleE = 240;
+  const pktsE = strokeSplats(
+    mE,
+    domE,
+    { z: [0, 0], p: [0, 0, 1] },
+    { z: [0.65, 0.25], p: [0.65, 0.25, 1] },
+    [0.4, 0.9, 0.3],
+    { targetPx, scaleE }
+  );
+  assert.ok(pktsE.length >= 1 && pktsE.length <= 8, `2222: substeps=${pktsE.length}`);
+  for (const pkt of pktsE) {
+    assert.equal(pkt.kind, 'E');
+    assert.ok(Math.abs(pkt.radius * scaleE - targetPx) < 1e-6, `2222: pkt.radius*scaleE=${pkt.radius * scaleE} ~ ${targetPx}`);
+  }
+});
+
+test('starterSplats respects opts.radius for both H and E domains', () => {
+  const mH = makeModel(parseSignature('3333'));
+  const domH = buildFluidDomain(mH);
+  const customR = 0.045;
+  const startersH = starterSplats(domH, 4, { radius: customR });
+  assert.equal(startersH.length, 4);
+  for (const s of startersH) {
+    assert.equal(s.kind, 'H');
+    assert.equal(s.radius, customR);
+    assert.ok(s.copies.length >= 1);
+  }
+  assert.equal(starterSplats(domH, 2, { radius: 0 })[0].radius, domH.splatRadius);
+  assert.equal(starterSplats(domH, 2, { radius: NaN })[0].radius, domH.splatRadius);
+
+  const mE = makeModel(parseSignature('2222'));
+  const domE = buildFluidDomain(mE);
+  const startersE = starterSplats(domE, 4, { radius: 0.062 });
+  assert.equal(startersE.length, 4);
+  for (const s of startersE) {
+    assert.equal(s.kind, 'E');
+    assert.equal(s.radius, 0.062);
   }
 });

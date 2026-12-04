@@ -3915,10 +3915,12 @@ section('Fluid print', async () => {
   ok(!surfBad && fluidErrors.length === 0 && errors.length === err0, 'Fluid works across 3333 (Disc/Klein), 23∞ (UHP), 333* (mirror), 2222 (flat), and of (funnel) with zero errors', surfBad || fluidErrors.join(' | '));
   await fc.close();
 
+  let phoneDyeRes = 0;
   for (const [vp, label] of [[{ width: 390, height: 844 }, '390x844'], [{ width: 360, height: 740 }, '360x740']]) {
     for (const [extra, tag] of [['dec=0', 'dec=0'], ['dec=1', 'dec=1'], ['toy=1', 'toy=1']]) {
       const { ctx: mc, page: M } = await open({ viewport: vp, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, `k=3333&print=fluid&${extra}`, true, true);
       await rest(M);
+      if (label === '390x844' && tag === 'dec=0') phoneDyeRes = await M.evaluate(() => window.fn.fluid().dyeRes);
       const geo = await M.evaluate(() => {
         const st2 = document.getElementById('stage2').getBoundingClientRect();
         const fb = document.getElementById('fluid-bar').getBoundingClientRect();
@@ -3944,6 +3946,75 @@ section('Fluid print', async () => {
       );
       await mc.close();
     }
+  }
+
+  {
+    const { ctx: ic, page: I } = await open({ viewport: { width: 834, height: 1194 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=3333&chart=uhp&print=fluid', true, true);
+    await I.waitForFunction(() => window.fn && window.fn.fluid().ready && window.fn.fluid().active && !window.fn.state().moving);
+    await waitFrames(I, 3);
+    const ipadDyeRes = await I.evaluate(() => window.fn.fluid().dyeRes);
+    ok(ipadDyeRes === 512 && phoneDyeRes === 256, 'Fluid dyeRes is 512 on iPad (834x1194) and 256 on phone (390x844)', `(ipad=${ipadDyeRes}, phone=${phoneDyeRes})`);
+
+    const c2Box = await I.locator('#c2').boundingBox();
+    const xMid = c2Box.x + c2Box.width * 0.5;
+    const tapSplotch = async (tag, yFrac) => {
+      const cy = c2Box.y + c2Box.height * yFrac;
+      await snap(I, `${tag}0`);
+      const s0 = await I.evaluate(() => window.fn.fluid().stepCount);
+      await I.mouse.click(xMid, cy);
+      await I.waitForFunction((n) => {
+        const fl = window.fn.fluid();
+        return fl.queueLen === 0 && fl.stepCount > n;
+      }, s0);
+      await snap(I, `${tag}1`);
+      return I.evaluate(([aName, bName, cxPage, cyPage]) => {
+        const A = window['__' + aName], B = window['__' + bName], w = window.__sw;
+        if (!A || !B || A.length !== B.length) return { found: false };
+        const h = Math.floor(B.length / 4 / w);
+        const st2 = document.getElementById('stage2').getBoundingClientRect();
+        const scale = w / st2.width;
+        const sx = Math.round((cxPage - st2.left) * scale), sy = Math.round((cyPage - st2.top) * scale);
+        const dAt = (idx) => {
+          const p = idx * 4;
+          return Math.abs(A[p] - B[p]) + Math.abs(A[p + 1] - B[p + 1]) + Math.abs(A[p + 2] - B[p + 2]);
+        };
+        const rSeed = Math.round(24 * scale);
+        let best = -1, bestD = 48;
+        for (let yy = Math.max(0, sy - rSeed); yy <= Math.min(h - 1, sy + rSeed); yy++) {
+          for (let xx = Math.max(0, sx - rSeed); xx <= Math.min(w - 1, sx + rSeed); xx++) {
+            const idx = yy * w + xx, d = dAt(idx);
+            if (d > bestD) { bestD = d; best = idx; }
+          }
+        }
+        if (best < 0) { window.__box = null; return { found: false }; }
+        const maxR = Math.round(200 * scale);
+        const vis = new Uint8Array(w * h), q = [best];
+        vis[best] = 1;
+        let hd = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+        while (hd < q.length) {
+          const cur = q[hd++], cx = cur % w, cy = Math.floor(cur / w);
+          if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cy < y0) y0 = cy; if (cy > y1) y1 = cy;
+          for (const nb of [cx > 0 ? cur - 1 : -1, cx + 1 < w ? cur + 1 : -1, cy > 0 ? cur - w : -1, cy + 1 < h ? cur + w : -1]) {
+            if (nb >= 0 && !vis[nb] && Math.hypot((nb % w) - sx, Math.floor(nb / w) - sy) <= maxR && dAt(nb) > 48) {
+              vis[nb] = 1; q.push(nb);
+            }
+          }
+        }
+        window.__box = [x0, y0, x1, y1, w];
+        const dx = (x1 - x0 + 1) / scale, dy = (y1 - y0 + 1) / scale;
+        return { found: true, dx, dy, diag: Math.hypot(dx, dy) };
+      }, [`${tag}0`, `${tag}1`, xMid, cy]);
+    };
+
+    const top = await tapSplotch('uhpTop', 0.16);
+    const bot = await tapSplotch('uhpBot', 0.72);
+    const ratio = top.found && bot.found && bot.diag > 0 ? top.diag / bot.diag : Infinity;
+    ok(
+      top.found && bot.found && top.diag < 110 && ratio >= 0.55 && ratio <= 1.85,
+      'iPad UHP (834x1194) Fluid taps produce constant screen-size splotches in top vs lower half',
+      `(top=${top.found ? top.diag.toFixed(1) : 'none'}px, bot=${bot.found ? bot.diag.toFixed(1) : 'none'}px, ratio=${Number.isFinite(ratio) ? ratio.toFixed(2) : ratio})`,
+    );
+    await ic.close();
   }
 }, 22);
 

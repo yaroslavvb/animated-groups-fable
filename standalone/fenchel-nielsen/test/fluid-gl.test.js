@@ -79,6 +79,9 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
     assert.ok(src.includes('uniform vec3 uSplatQ[12];'), `${name}: missing uSplatQ[12]`);
     assert.ok(src.includes('uniform float uSplatRadius;'), `${name}: missing uSplatRadius`);
     assert.ok(src.includes('uniform vec2 uSplatUV;'), `${name}: missing uSplatUV`);
+    assert.ok(src.includes('lamH(uv, uRbox)'), `${name}: missing lamH(uv, uRbox) local texel scale`);
+    assert.ok(src.includes('float texSize'), `${name}: missing texSize local texel floor`);
+    assert.ok(src.includes('float rEff = max(uSplatRadius,'), `${name}: missing rEff texel floor`);
   }
 
   assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform mat3 uPicToDom;'));
@@ -115,7 +118,7 @@ test('graceful no-op fallback in Node when DOM/WebGL2 is absent', () => {
     assert.equal(st.active, false);
     assert.equal(st.format, 'none');
     assert.ok(st.simRes === 128 || st.simRes === 160);
-    assert.ok(st.dyeRes === 256 || st.dyeRes === 384);
+    assert.ok(st.dyeRes === 256 || st.dyeRes === 512);
   }
 });
 
@@ -424,5 +427,59 @@ test('falls back cleanly to RGBA8 when float FBO probing fails', () => {
     assert.equal(f.stats().format, 'RGBA8');
   } finally {
     env.restore();
+  }
+});
+
+test('classifies phone vs iPad/tablet vs desktop resolutions cleanly', () => {
+  const prevWindow = globalThis.window;
+  const prevScreen = globalThis.screen;
+  try {
+    // iPad (834x1194, pointer: coarse) -> tablet: 512 dyeRes, 160 simRes, touch DRS active
+    globalThis.screen = { width: 834, height: 1194 };
+    globalThis.window = {
+      innerWidth: 834,
+      innerHeight: 1194,
+      matchMedia: (q) => ({ matches: q === '(pointer: coarse)' }),
+    };
+    const ipadStats = createFluidGL(null).stats();
+    assert.equal(ipadStats.isPhone, false);
+    assert.equal(ipadStats.isMobile, true);
+    assert.equal(ipadStats.simRes, 160);
+    assert.equal(ipadStats.dyeRes, 512);
+    assert.equal(ipadStats.pressureIters, 14);
+    assert.equal(ipadStats.maxFoldSteps, 40);
+
+    // Phone (390x844, pointer: coarse) -> phone: 256 dyeRes, 128 simRes
+    globalThis.screen = { width: 390, height: 844 };
+    globalThis.window = {
+      innerWidth: 390,
+      innerHeight: 844,
+      matchMedia: (q) => ({ matches: q === '(pointer: coarse)' }),
+    };
+    const phoneStats = createFluidGL(null).stats();
+    assert.equal(phoneStats.isPhone, true);
+    assert.equal(phoneStats.isMobile, true);
+    assert.equal(phoneStats.simRes, 128);
+    assert.equal(phoneStats.dyeRes, 256);
+    assert.equal(phoneStats.pressureIters, 10);
+    assert.equal(phoneStats.maxFoldSteps, 28);
+
+    // Desktop (1440x900, pointer: fine) -> desktop: 512 dyeRes, 160 simRes, non-touch
+    globalThis.screen = { width: 1440, height: 900 };
+    globalThis.window = {
+      innerWidth: 1440,
+      innerHeight: 900,
+      matchMedia: () => ({ matches: false }),
+    };
+    const deskStats = createFluidGL(null).stats();
+    assert.equal(deskStats.isPhone, false);
+    assert.equal(deskStats.isMobile, false);
+    assert.equal(deskStats.simRes, 160);
+    assert.equal(deskStats.dyeRes, 512);
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    if (prevScreen === undefined) delete globalThis.screen;
+    else globalThis.screen = prevScreen;
   }
 });

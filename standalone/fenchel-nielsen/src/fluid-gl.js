@@ -202,7 +202,11 @@ out vec4 o;
 void main() {
   vec2 uv = gl_FragCoord.xy / float(uRes);
   vec2 vel = texture(uTarget, uv).xy;
-  float r2Inv = 1.0 / max(1e-5, uSplatRadius * uSplatRadius);
+  float texSize = uMode == 1
+    ? max(length(uE1), length(uE2)) / float(uRes)
+    : (2.0 * uRbox / float(uRes)) * lamH(uv, uRbox);
+  float rEff = max(uSplatRadius, 1.15 * texSize);
+  float r2Inv = 1.0 / max(1e-6, rEff * rEff);
   if (uMode == 1) {
     vec2 duv1 = uv - uSplatUV;
     duv1 -= floor(duv1 + 0.5);
@@ -250,7 +254,11 @@ out vec4 o;
 void main() {
   vec2 uv = gl_FragCoord.xy / float(uRes);
   vec3 col = texture(uTarget, uv).rgb;
-  float r2Inv = 1.0 / max(1e-5, uSplatRadius * uSplatRadius);
+  float texSize = uMode == 1
+    ? max(length(uE1), length(uE2)) / float(uRes)
+    : (2.0 * uRbox / float(uRes)) * lamH(uv, uRbox);
+  float rEff = max(uSplatRadius, 0.85 * texSize);
+  float r2Inv = 1.0 / max(1e-6, rEff * rEff);
   float wSum = 0.0;
   if (uMode == 1) {
     vec2 duv1 = uv - uSplatUV;
@@ -718,10 +726,13 @@ export const FLUID_SHADERS = Object.freeze({
   maxSplatCopies: MAX_SPLAT_COPIES,
 });
 
-function detectMobile() {
+function detectDevice() {
   const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
   const smallScreen = typeof screen !== 'undefined' && Math.min(screen.width || 9999, screen.height || 9999) <= 500;
-  return !!(coarse || smallScreen);
+  const smallViewport = typeof window !== 'undefined' && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500;
+  const isPhone = smallScreen || (coarse && smallViewport);
+  const isTouch = coarse || isPhone;
+  return { isPhone, isTouch };
 }
 
 function toColMajor3(M, out) {
@@ -762,11 +773,12 @@ function buildFallbackBurst(domain) {
 }
 
 export function createFluidGL(overlayCanvas) {
-  const isMobile = detectMobile();
-  const SIM_RES = isMobile ? 128 : 160;
-  const DYE_RES = isMobile ? 256 : 384;
-  const PRESSURE_ITERS = isMobile ? 10 : 14;
-  const MAX_FOLD_STEPS = isMobile ? 28 : 40;
+  const { isPhone, isTouch } = detectDevice();
+  const isMobile = isTouch;
+  const SIM_RES = isPhone ? 128 : 160;
+  const DYE_RES = isPhone ? 256 : 512;
+  const PRESSURE_ITERS = isPhone ? 10 : 14;
+  const MAX_FOLD_STEPS = isPhone ? 28 : 40;
 
   let currentDomain = null;
   let pendingDomain = null;
@@ -789,6 +801,7 @@ export function createFluidGL(overlayCanvas) {
     pressureIters: PRESSURE_ITERS,
     maxFoldSteps: MAX_FOLD_STEPS,
     drsScale,
+    isPhone,
     isMobile,
     emaFrameMs,
     stepCount,
