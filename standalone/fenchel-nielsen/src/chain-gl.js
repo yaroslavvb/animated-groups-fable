@@ -7,18 +7,11 @@
 // When `motion` is provided (2-frame 60 Hz shutter), renders sharp into an FBO (or uploads a 2D print canvas) and
 // applies the 2-pass exact Lie-group flow blur (`FLOW_HYP_FS` / `FLOW_CHART_FS` or periodic `FLOW_PLANE_FS`) to screen.
 
-<<<<<<< HEAD
-import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx, genDelta } from '../../two-features-two-handles/src/motion-60hz.js';
+import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx, genDelta, SRGB_LINEAR_GLSL } from '../../two-features-two-handles/src/motion-60hz.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
 import { markRadius, marked, markAngle, MARK_UNIT, MARK_FADE } from './marks.js';
 import { chartGeom, projectInto, scaleMax, markAngleChart, projectIdeal } from './chart.js';
 import { discLine } from './arcs.js';
-=======
-import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx, genDelta, SRGB_LINEAR_GLSL } from '../../two-features-two-handles/src/motion-60hz.js';
-import { subdivideH2 } from './smooth.js';
-import { markRadius, marked, MARK_UNIT, MARK_FADE } from './marks.js';
-import { chartGeom, project, scaleMax, markAngleChart } from './chart.js';
->>>>>>> 866d34e2 (WebGL2 linear-light flow blur, LOD culling stability, and target pre-allocation)
 
 const GROUND_VS = `#version 300 es
 precision highp float;

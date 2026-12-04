@@ -969,10 +969,11 @@ function shot() {
   if (paneOn) { try { pane.draw(); } catch { /* as it stands */ } }
   // (a picture that is read shows the names as they stand at rest, not half-way in)
   if (disc.namesPending()) { disc.settleNames(); dirty2 = true; }
-  if (lodGov.drsTier > 0 || lodGov.lod > 0) {
-    lodGov.drsTier = 0; lodGov.lod = 0; lodGov.velEma = 0;
+  if (lodGov.drsTier > 0 || lodGov.lod > 0 || lodGov.jsEma > 0) {
+    const needRedraw = lodGov.drsTier > 0 || lodGov.lod > 0;
+    lodGov.drsTier = 0; lodGov.lod = 0; lodGov.velEma = 0; lodGov.jsEma = 0;
     clearTimeout(lodGov.timer); lodGov.timer = 0;
-    dirty2 = true;
+    if (needRedraw) dirty2 = true;
   }
   if (print.kind === 'fluid' && fluidGL.isActive()) {
     ensureFluidDomain(true);
@@ -1729,12 +1730,16 @@ function scheduleDrsSnap() {
   clearTimeout(lodGov.timer);
   lodGov.timer = setTimeout(() => {
     lodGov.timer = 0;
-    if (lodGov.drsTier > 0 || lodGov.lod > 0) {
+    const needRedraw = lodGov.drsTier > 0 || lodGov.lod > 0;
+    if (needRedraw || lodGov.velEma > 0 || lodGov.jsEma > 0) {
       lodGov.drsTier = 0;
       lodGov.lod = 0;
       lodGov.velEma = 0;
-      dirty2 = true;
-      request();
+      lodGov.jsEma = 0;
+      if (needRedraw) {
+        dirty2 = true;
+        request();
+      }
     }
   }, DRS_REST_MS);
 }
@@ -1752,13 +1757,14 @@ function draw2(preRaw = null, motion = null) {
     disc.draw({ kind: 'B', bad: badDiagram(m.st), scene: sc, collar: [], colors: feats.map((x) => x.color), names: [], dark: isDark() });
     return;
   }
-  if (effectiveStrands && (key !== collarFor || collarFast !== fastCollar)) {
+  const builtCollars = effectiveStrands && (key !== collarFor || collarFast !== fastCollar);
+  if (builtCollars) {
     collar = chainOf(fastCollar ? { fast: true } : {});
     collarFor = key;
     collarFast = fastCollar;
     times.collars = performance.now() - t0;
-  }
-  if (!effectiveStrands) { collarFast = false; times.collars = 0; }
+  } else times.collars = 0;
+  if (!effectiveStrands) collarFast = false;
   disc.kind = m.kind;
   disc.setChart(chartKind, uhpAngle);
   if (m.kind === 'S') {
@@ -1806,12 +1812,12 @@ function draw2(preRaw = null, motion = null) {
   let rBase = sceneRadius();
   if (both() && mainTab === 'surface') rBase = Math.min(rBase, 3.6);
   if (sliding) rBase = Math.min(rBase, 4.3);
-  const useDirCull = m.kind === 'H' && !m.st.elementary && !preRaw && !paneOn && lodGov.lod >= 0.2 && lodGov.hasDir;
+  const useDirCull = m.kind === 'H' && !m.st.elementary && !preRaw && !paneOn && lodGov.jsEma > 12.0 && lodGov.lod >= 0.45 && lodGov.hasDir;
   let dirCull = null;
   if (useDirCull) {
-    const jsLod = lodGov.jsEma > 5.0 ? Math.min(1, (lodGov.jsEma - 5.0) / 6.0) : 0;
-    const rFront = Math.max(Math.min(rBase, 3.8), rBase - (0.25 * lodGov.lod + 0.50 * jsLod));
-    const rBack = Math.max(Math.min(rBase, 3.4), rBase - (1.45 * lodGov.lod + 0.35 * jsLod));
+    const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
+    const rFront = rBase;
+    const rBack = Math.max(Math.min(rBase, 4.4), rBase - 0.45 * jsLod);
     dirCull = { ux: lodGov.ux, uy: lodGov.uy, rFront, rBack, zFront: Math.cosh(rFront), zBack: Math.cosh(rBack), stats: protoStats };
   }
   let uhpCull = null;
@@ -1923,7 +1929,9 @@ function draw2(preRaw = null, motion = null) {
   });
   times.paint = performance.now() - t2;
   const jsFrame = times.scene + times.paint + times.weave + times.collars;
-  lodGov.jsEma = lodGov.jsEma === 0 ? jsFrame : 0.25 * jsFrame + 0.75 * lodGov.jsEma;
+  if ((!!motion || disc.moving() || !!glide || !!play) && !builtCollars && times.collars === 0) {
+    lodGov.jsEma = lodGov.jsEma === 0 ? jsFrame : 0.25 * jsFrame + 0.75 * lodGov.jsEma;
+  }
   const li = disc.lodInfo ? disc.lodInfo() : { blurPasses: 0, drsScale: 1, patScale: 1 };
   const actualScale = Math.min(li.drsScale || 1, li.patScale || 1);
   protoStats.blurPasses += li.blurPasses || 0;
@@ -2056,26 +2064,35 @@ function tick(t) {
     }
     lodGov.velEma = vNorm > lodGov.velEma ? (0.7 * vNorm + 0.3 * lodGov.velEma) : (0.35 * vNorm + 0.65 * lodGov.velEma);
     lodGov.lastMotionAt = t;
-    if (lodGov.velEma >= 0.60 || lodGov.jsEma > 7.0) lodGov.drsTier = 2;
-    else if (lodGov.velEma >= 0.22 || lodGov.jsEma > 5.0 || (lodGov.drsTier === 2 && lodGov.velEma >= 0.42)) lodGov.drsTier = 1;
+    if (lodGov.velEma >= 0.65 || lodGov.jsEma > 13.5) lodGov.drsTier = 2;
+    else if (lodGov.velEma >= 0.25 || lodGov.jsEma > 10.5 || (lodGov.drsTier === 2 && lodGov.velEma >= 0.45)) lodGov.drsTier = 1;
     else lodGov.drsTier = 0;
-    const jsLod = lodGov.jsEma > 5.0 ? Math.min(1, (lodGov.jsEma - 5.0) / 6.0) : 0;
+    const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
     lodGov.lod = Math.max(0, Math.min(1, Math.max(lodGov.velEma, jsLod)));
     if (motion && (lodGov.lod >= 0.25 || lodGov.drsTier > 0)) {
       motion.passes = 1;
       motion.taps = 8;
     }
     scheduleDrsSnap();
-  } else if (!animating && (lodGov.drsTier > 0 || lodGov.lod > 0) && t - lodGov.lastMotionAt >= DRS_REST_MS) {
+  } else if (!animating && (lodGov.drsTier > 0 || lodGov.lod > 0 || lodGov.jsEma > 0) && t - lodGov.lastMotionAt >= DRS_REST_MS) {
     lodGov.drsTier = 0;
     lodGov.lod = 0;
     lodGov.velEma = 0;
+    lodGov.jsEma = 0;
     clearTimeout(lodGov.timer);
     lodGov.timer = 0;
   }
 
   const keepMoving = phases.length > 0 || gliding || swiping || playing;
   const restSnap = !didMove && lastFrameBlurred;
+  if (restSnap) {
+    lodGov.drsTier = 0;
+    lodGov.lod = 0;
+    lodGov.velEma = 0;
+    lodGov.jsEma = 0;
+    clearTimeout(lodGov.timer);
+    lodGov.timer = 0;
+  }
 
   if (paneOn && shown2() && (didMove || restSnap)) {
     panePush(didMove || !!motion, motion, t);
