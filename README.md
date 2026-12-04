@@ -96,6 +96,16 @@ loop with ← → (shift for finer steps).
   sphere; Undo; the state travels in the link. See its
   [README](standalone/orbifold-through-local-flips/README.md).
 
+- **Famous orbifolds** ([docs/famous-orbifolds.html](docs/famous-orbifolds.html),
+  dataset in [docs/data/famous-orbifolds.json](docs/data/famous-orbifolds.json),
+  mirror at https://spacesheep.dev/@yaroslavvb/famous-orbifolds) —
+  curated hierarchical showcase of 103 famous 2D orbifolds, symmetry groups,
+  and surfaces from the literature across 8 categories and 18 sub-families
+  (spherical, friezes, wallpapers, hyperbolic triangles &amp; Escher prints,
+  modular &amp; cusped orbifolds, open funnels &amp; Schottky groups, higher-genus
+  moduli spaces, and Thurston's 4 bad orbifolds), cross-linked to the
+  visualizers and *Orbifolds in the world*.
+
 ## The computation (`enumerate/`)
 
 The classification is recomputed from scratch in exact rational arithmetic

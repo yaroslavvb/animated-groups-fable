@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Famous Orbifolds &amp; Symmetry Groups — Spacetime Groups</title>
+<meta name="description" content="Curated showcase of famous 2D orbifolds, symmetry groups, and hyperbolic surfaces from Conway–Burgiel–Goodman-Strauss, Thurston, Escher, Hurwitz, Klein, Takeuchi, Hecke, Schottky, and Orbifolds in the world.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏛️</text></svg>">
+<!--__SITE_HEAD_ASSETS__-->
+<style>/*__SHOWCASE_CSS__*/</style>
+</head>
+<body>
+<a class="skip-link" href="#showcase-catalog">Skip to catalog</a>
+<!--__HEADER_HTML__-->
+
+<main class="showcase-main" id="top">
+  <section class="showcase-hero" aria-labelledby="showcase-title">
+    <div class="hero-copy">
+      <div class="hero-eyebrow">2D Orbifold Taxonomy &amp; Visualizer Atlas</div>
+      <h1 id="showcase-title">Famous Orbifolds &amp; Symmetry Groups</h1>
+      <p class="subtitle">
+        A curated mathematical field guide from spherical polyhedra and the 17 wallpapers to Escher’s hyperbolic tilings,
+        Hurwitz &amp; Takeuchi arithmetic triangles, Hecke cusps, Schottky funnels, and Thurston’s bad orbifolds —
+        drawing on Conway–Burgiel–Goodman-Strauss, Thurston’s Chapter&nbsp;13, Klein, and
+        <em>Orbifolds in the world</em>.
+      </p>
+      <div class="hero-links" id="hero-links"></div>
+    </div>
+    <div class="conway-legend" aria-label="Conway orbifold notation color key">
+      <span class="legend-title">Conway color key:</span>
+      <span class="legend-item"><span class="tok tok-blue">○ 2 3</span> handles &amp; cone points</span>
+      <span class="legend-item"><span class="tok tok-crimson">∗ 4 ×</span> mirrors, corners &amp; crosscaps</span>
+      <span class="legend-item"><span class="tok tok-indigo">∞</span> cusps &amp; ideal corners</span>
+      <span class="legend-item"><span class="tok tok-teal">f ∗|f</span> funnels &amp; half-funnels</span>
+      <span class="legend-item"><span class="tok tok-muted">1</span> trivial identity</span>
+    </div>
+    <div class="kpi-strip" id="kpi-strip" aria-label="Catalog summary"></div>
+  </section>
+
+  <div class="showcase-shell" id="showcase-shell">
+    <aside class="hierarchy-sidebar" aria-label="Hierarchy navigation">
+      <div class="sidebar-card" id="sidebar-tree"></div>
+    </aside>
+
+    <div class="showcase-content">
+      <div class="mobile-nav" id="mobile-nav" aria-label="Mobile hierarchy navigation"></div>
+
+      <section class="filter-panel" id="filter-panel" aria-label="Filter orbifolds"></section>
+
+      <div class="scope-bar" id="scope-bar" aria-live="polite"></div>
+
+      <section id="showcase-catalog" class="catalog-output" aria-live="polite"></section>
+    </div>
+  </div>
+</main>
+
+<dialog id="orbifold-modal" class="orbifold-dialog" aria-labelledby="modal-title">
+  <div class="modal-shell" id="modal-shell"></div>
+</dialog>
+
+<div id="showcase-toast" class="showcase-toast" role="status" aria-live="polite" hidden></div>
+
+<script>window.ORBIFOLD_SHOWCASE_CONFIG = /*__CONFIG_JSON__*/;</script>
+<script type="application/json" id="famous-orbifolds-data">/*__CATALOG_JSON__*/</script>
+<script>/*__SHOWCASE_JS__*/</script>
+</body>
+</html>
