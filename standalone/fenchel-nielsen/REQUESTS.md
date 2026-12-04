@@ -1164,3 +1164,69 @@ keeps the picture the play began with; no wake lock; the flat turn's smear.
 
 **Not tried:** a real phone or iPad; Safari's engine; his eye at 60 Hz; a tab that is truly hidden; five minutes on
 a real device.
+
+## Thu 3 Dec 2026, 23:38, and Fri 4 Dec 2026, 08:52 to 09:36, his notes about hands on the page
+
+(Gone over in session `b22b271c`, on the Intel: https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93 .)
+
+Six notes on what a hand does to the page, as he said them (a word that was heard wrong is set right in brackets):
+
+1. **Thu 3 Dec, 23:38.** *"Actually, in the [Poincaré] disk, I'm drawing with one finger. I can use two fingers to,
+   to, to pan"*
+2. **Fri 4 Dec, 08:52.** *"Right now, the twist parameter, I can, adjust it using trackpad, but the length parameter,
+   dragging doesn't do anything. I have to click. So the con- the control should be uniform."*
+3. **09:06.** *"when I'm twisting the handles in Safari, the surface, visualizer, changes scale, so it looks like the
+   shape is moving back and forward when I'm twisting the handles. Make sure the position is normalized where I can
+   twist the handles without, readjusting. So the viewport has to be fixed before I twist the handles, and it should
+   be adjusted so that the handles fit for all values of the twist."*
+4. **09:21.** *"The two-finger thing on my macOS still does nothing, so I need to add that"*
+5. **09:26.** *"When I look at one of the [frieze] groups and I scroll quickly, I still see ghosting, so we need motion
+   dependent blur"*
+6. **09:36.** *"I'm looking at star 238, and when I chose the comma visualizer, commas seem to be overlapping. Like, I
+   don't actually see the comma, so there's something is wrong with the, with the choice of location or scale."*
+
+**Built** (README, "Hands on the page"). All six.
+
+- **23:38, two fingers in Draw.** In the Fluid print's Draw every finger drew. Now one finger draws and two hold the
+  picture, slide it and turn it, as with every other print. The first finger's stroke ends where the second found
+  it, and neither draws again until both are lifted. Measured with touches on a screen the size of an iPad's: two
+  fingers dragged 89 px slid the picture 0.595 and drew nothing; turned by 30° they turned it 30.00°.
+- **08:52, the sliders alike.** Only the Twist's row listened to two fingers dragged sideways. The Length's does
+  now, on a cut's card and in the toy: 48 px of the fingers are 48.0 px of either knob.
+- **09:06, the Surface's frame.** The frame was the box round the figure as it stood, and a Twist swings the far
+  piece and a handle's tube: it went in and out by 7.6 % on `o33` with a cone point cut off the handle's end, by
+  12.8 % on `o2222`. It now holds the figure at every value of every Twist, so it is the same at all of them
+  (0.0000 % measured), and nothing drawn comes nearer than 0.34 to its edge. Price: it is up to 9 % wider there
+  than the old one at its widest.
+- **09:21, a Mac's trackpad.** Safari sends events of its own for two fingers that turn about each other; the page
+  did not listen. The pattern now turns by their angle about the point under the pointer; a pinch there changes
+  nothing and no longer zooms the page. **Chrome and Firefox on a Mac cannot report a twist**: they send nothing for
+  it, so there a trackpad cannot turn the pattern. The Surface took Safari's events already.
+- **09:26, friezes.** The blur was there and not reached: a frieze repeats along one line, and its lattice of one
+  vector was taken for no motion. Wired; no new blur. At 1500 px a second 70 to 72 of 72 or 73 frames are blurred on
+  `∞∞`, `22∞` and `∗22∞` (none before), and the picture is sharp at rest.
+- **09:36, `∗238`'s commas.** The places were right; every corner's print had one size, 0.62, and on `∗238` the
+  corners of order 2 and 3 are 0.36 apart. A corner's print is now as large as the corners and cone points round it
+  leave room for: `∗238` 0.21, 0.21, 0.62; `∗237` 0.17, 0.17, 0.54. A corner at infinity's smaller print stands
+  further up its cusp (`∗23∞`). Swept: of the 22 famous surfaces of the hyperbolic plane with a mirror, 8 had prints
+  over each other and 1 has (`∗|∗|∗`, whose open ends' tails cross: another kind of print, left); of 24 others
+  tried, 14 had and none has.
+
+Checked in Chromium on the mini, put on the two commits before it: unit tests 458 of 458 (8 new,
+`test/hands.test.js`); `tools/check.mjs`, the new section "his notes of Fri 4 Dec 2026: hands", 31 of 31; the whole
+check, 836 of 843 (the seven that fail are not of this work and fail without it: README, "Hands on the page", under
+"Put together", which also has the counts after the three were moved onto the commit of the Jets print). One older
+check said the opposite of the 08:52 note and is changed (*a Length is not moved this way*, in the section of Sun
+29 Nov's note on the address). With the commit of the notes on what the page plays, a frieze's played turn and
+slide are drawn with the shutter open too, which neither did by itself: two checks more.
+
+His to judge (README has the list): a second finger ending the first one's stroke in Draw; the Length going by the
+knob's travel under two fingers, which is coarse for a long range; the Surface's frame up to 9 % wider for standing
+still; the corners' prints, 0.9 of the way between two points with a floor of 0.16, and four surfaces a little
+smaller that had no print over another (`∗552`, `∗22222`, `2∗32`, `3∗22`); a corner at infinity's print further up
+its cusp; `∗|∗|∗` left as it was.
+
+**Not tried:** Safari itself and a real trackpad (its gesture events are made up in Chromium: that tries the page's
+arithmetic, not what Safari sends); a real iPad, and a pencil beside a finger; the trackpad's twist on a sphere.
+**Not built:** anything for a trackpad's twist in Chrome or Firefox on a Mac, which report none. The spherical and the flat kaleidoscopes' prints are sized by code of their own and were only looked
+at (22 in pictures, every comma apart).

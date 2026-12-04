@@ -270,14 +270,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   /** What the last picture marked (for the checks): { n: { order: how many shapes }, big: { order: the largest, { x, y, r, ang } in CSS px }, dots }. */
   let markStats = { n: {}, big: {}, dots: 0 };
   D.marks = () => markStats;
-  /** How the last picture drew its commas (for the checks): { round: copies drawn as curves, plain: with straight sides }. */
-  let commaStats = { round: 0, plain: 0 }, s2x = new Float64Array(64), s2y = new Float64Array(64);
+  /** How the last picture drew its commas (for the checks): { round: copies drawn as curves, plain: with straight sides, sizes: how large each feature's print is }. */
+  let commaStats = { round: 0, plain: 0, sizes: [] }, s2x = new Float64Array(64), s2y = new Float64Array(64);
   D.commaStats = () => commaStats;
   D.names = () => tags.list.map((t) => ({ kind: t.kind, f: t.f, x: t.x, y: t.y, a: t.a, goal: t.goal, seen: t.seen }));
 
   D.draw = (o) => {
     D.kind = o.kind;
-    commaStats = { round: 0, plain: 0 };
+    commaStats = { round: 0, plain: 0, sizes: o.commas && o.commas.size ? Array.from(o.commas.size) : [] };
     if (o.chart !== undefined) D.chart = o.chart === 'uhp' || o.chart === 'klein' ? o.chart : 'disc';
     if (o.uhpAngle !== undefined) D.uhpAngle = Number.isFinite(o.uhpAngle) ? o.uhpAngle : 0;
     ensureSize();
@@ -2680,17 +2680,38 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (D.kind === 'H' && D.chart === 'uhp') { const G = geom(); return [(x - G.cx) / G.S, (G.y0 - y) / G.S]; }
     return at.z;
   };
+  /** What the fingers have painted since the page opened: strokes begun, moves of a stroke handed on, taps (for the checks). */
+  const painted = { strokes: 0, moves: 0, taps: 0 };
+  D.painted = () => ({ ...painted });
   const down = (ev) => {
     if (D.kind === 'B') return;
-    if (isPainting() && !(ev.pointerType === 'mouse' && ev.button !== 0)) {
-      const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen';
-      try { (ev.target && ev.target.setPointerCapture ? ev.target : canvas).setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the paint works without */ }
-      if (pts.size === 0) rectDirty = true;
-      const [x, y] = local(ev);
-      const lastAt = D.toPoint(x, y);
-      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, painting: true, moved: 0, lastAt });
-      onPaintStart(lastAt, ev.pointerId);
-      return;
+    // Where the page paints (the Fluid print's Draw), ONE finger draws, and two do what two do everywhere else: they
+    // hold the picture between them, slide it and turn it (his note, Thu 3 Dec 2026, 23:38: "in the [Poincaré] disk,
+    // I'm drawing with one finger. I can use two fingers to pan"). Until then every finger that came down drew a
+    // stroke of its own, and only the Pan switch (or a trackpad) moved the picture under the paint. The finger that
+    // came down first has drawn what it has drawn: its stroke ends where the second finger found it, as no tap, and
+    // neither draws again until both are lifted (the one that is left when the other lifts slides the picture on, as
+    // it does with any print). A pencil goes on drawing whatever a finger does, and so does a mouse.
+    const sliding = pts.size > 0 && [...pts.values()].some((q) => !q.painting);   // (fingers that already hold the picture: one more is theirs)
+    if (isPainting() && !sliding && !(ev.pointerType === 'mouse' && ev.button !== 0)) {
+      const only = pts.size === 1 ? pts.entries().next().value : null;
+      if (ev.pointerType === 'touch' && only && only[1].painting && only[1].touch) {
+        onPaintEnd(only[0], false, null, 0, null);
+        pts.set(only[0], { x: only[1].x, y: only[1].y, soft: true });
+        moved = 0; pend = null; rectDirty = true; caught = false; acc = [0, 0];
+      } else {
+        const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen';
+        try { (ev.target && ev.target.setPointerCapture ? ev.target : canvas).setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the paint works without */ }
+        if (pts.size === 0) rectDirty = true;
+        // (a picture that still runs on from two fingers' slide stops where it is: the paint goes on a picture that stands)
+        if (run) { const direct = !!run.direct; run = null; rem = [0, 0]; lead = [0, 0]; if (direct) onPanEnd(); }
+        const [x, y] = local(ev);
+        const lastAt = D.toPoint(x, y);
+        pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, touch: ev.pointerType === 'touch', painting: true, moved: 0, lastAt });
+        painted.strokes++;
+        onPaintStart(lastAt, ev.pointerId);
+        return;
+      }
     }
     const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
     const originScale = D.kind === 'H' ? geom().originScale : D.kind === 'S' ? Rpx : D.scaleE;
@@ -2725,7 +2746,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       p.moved += Math.abs(ddx) + Math.abs(ddy);
       p.x = ev.clientX; p.y = ev.clientY;
       const [x, y] = local(ev), at = D.toPoint(x, y);
-      if (p.lastAt && at) onPaintMove(p.lastAt, at, ev.pointerId);
+      if (p.lastAt && at) { painted.moves++; onPaintMove(p.lastAt, at, ev.pointerId); }
       p.lastAt = at;
       return;
     }
@@ -2793,8 +2814,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     pts.delete(ev.pointerId);
     if (!p) return;
     if (p.painting) {
-      const [x, y] = local(ev), at = D.toPoint(x, y);
-      onPaintEnd(ev.pointerId, p.moved <= 5 && ev.type === 'pointerup', at, at ? 1 / scaleAt(at.p) : 0, [x, y]);
+      const [x, y] = local(ev), at = D.toPoint(x, y), tap = p.moved <= 5 && ev.type === 'pointerup';
+      if (tap && at) painted.taps++;
+      onPaintEnd(ev.pointerId, tap, at, at ? 1 / scaleAt(at.p) : 0, [x, y]);
       return;
     }
     flush();
@@ -2873,6 +2895,52 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     run = null;                                                            // (a swipe takes over from a run)
     swipe(dx, dy, Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now());
     return true;
+  };
+  // Two fingers on a Mac's trackpad (his note, Fri 4 Dec 2026, in Safari: "The two-finger thing on my macOS still
+  // does nothing, so I need to add that"). Two fingers on GLASS slide and turn the picture since the night before
+  // (twin, above); on a trackpad the two that slide came here as a wheel (swipe, above) and slid it, but the two
+  // that TURN about each other came as nothing this page listened to. Safari tells of them in gesture events of its
+  // own: gesturestart, gesturechange and gestureend, with ev.rotation, the angle the fingers have turned since the
+  // start of the run, in degrees, clockwise positive (and ev.scale, how far they have parted: the picture has one
+  // size, and a pinch over it changes nothing, as on the glass; the events are taken, so Safari does not zoom the
+  // page under a twist). The picture turns by that angle about the point of the pattern under the pointer, made
+  // once a frame as the twin's turn is (onTurn). Chrome and Firefox on a Mac send a pinch as a wheel with ctrl (not
+  // taken here: the browser zooms the page) and are told NOTHING of a twist, so there is nothing to listen to there.
+  // A number that leaps (a run whose start was not seen here) is taken up from where it is and turns nothing; two
+  // fingers on a touch screen are pointers, and their gesture events are let go.
+  const TWIST_LEAP = 40;
+  const gest = { runs: 0, rot: 0, turn: 0, x: 0, y: 0, made: false, over: false };
+  const gForget = () => { gest.runs = 0; gest.rot = 0; if (gest.made && !gest.over) { gest.over = true; onMotion(); } };
+  /** A gesture event of Safari's over the picture: true if it was taken (the page then keeps it from the pane). */
+  D.gesture = (ev) => {
+    if (D.kind === 'B') return false;
+    const r = getRect(), has = Number.isFinite(ev.clientX) && Number.isFinite(ev.clientY) && (ev.clientX || ev.clientY);
+    const x = has ? ev.clientX - r.left : cx, y = has ? ev.clientY - r.top : cy;
+    if (!D.toPoint(x, y)) return false;
+    ev.preventDefault();
+    if (pts.size) return true;                                             // (fingers on the glass: the twin's)
+    if (ev.type === 'gesturestart') { if (gest.runs <= 0) { gest.runs = 0; gest.rot = 0; } gest.runs++; return true; }
+    if (ev.type === 'gestureend') { gest.runs = Math.max(0, gest.runs - 1); if (!gest.runs && gest.made) { gest.over = true; onMotion(); } return true; }
+    const ro = Number.isFinite(ev.rotation) && ev.rotation !== 0 ? ev.rotation : null;
+    if (gest.runs <= 0) { gest.runs = 1; gest.rot = ro || 0; return true; }
+    if (ro === null) return true;
+    const d = ro - gest.rot;
+    gest.rot = ro;
+    if (!d || Math.abs(d) >= TWIST_LEAP) return true;
+    gest.turn -= (d * Math.PI) / 180; gest.x = x; gest.y = y;
+    onMotion();
+    return true;
+  };
+  /** The turn two fingers on a trackpad have made since the page was last told, made as one. True if anything was made. */
+  const stepGesture = () => {
+    let any = false;
+    if (gest.turn) {
+      const a = gest.turn, at = D.toPoint(gest.x, gest.y);
+      gest.turn = 0;
+      if (at) { run = null; wayEnds(); onTurn(at.p, a); gest.made = true; any = true; }
+    }
+    if (gest.over) { gest.over = false; if (gest.made) { gest.made = false; onPanEnd(); } }
+    return any;
   };
   /** One frame of a run (now: the frame's time, ms; dtOverrideMs: paced nominal step): direct inertia glides along a geodesic without filter startup lag. */
   const stepRun = (now, dtOverrideMs = NaN) => {
@@ -2966,7 +3034,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     for (let i = 0; i < parts; i++) onPan([0, 0], fingerAt([sx / parts, sy / parts]), true, true);
   };
   /** Is the picture still on its way (a swipe being played out, a run, a move of the finger not yet made)? */
-  D.moving = () => wheeling || !!pend || !!run || !!(twin && twin.dirty);
+  D.moving = () => wheeling || !!pend || !!run || !!(twin && twin.dirty) || !!gest.turn || gest.over;
   D.holding = () => (pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS;
   D.hasHand = () => pts.size > 0;
   D.isAutonomous = () => !!run && pts.size === 0 && !pend;
@@ -3034,15 +3102,19 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
    */
   D.step = (now, dtOverrideMs = NaN) => {
     flush();
-    const tw = stepTwin();
+    const tw = stepTwin(), gs = stepGesture();
     const g = stepRun(now, dtOverrideMs), w = stepWheel(now, dtOverrideMs);
-    return g || w || tw || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
+    return g || w || tw || gs || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; last = null; run = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; if (twin) twin.dirty = false; wayEnds(); };
+  D.stop = () => { pend = null; last = null; run = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; if (twin) twin.dirty = false; gest.turn = 0; gest.made = false; gest.over = false; wayEnds(); };
   /** For the checks: are two fingers holding the picture? */
   D.twin = () => !!twin;
   canvas.addEventListener('wheel', D.wheel, { passive: false });
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) canvas.addEventListener(type, D.gesture, { passive: false });
+  // (a run whose end never came here is not waited for: the pointer gone from the picture, or the window from the front, ends it)
+  canvas.addEventListener('pointerleave', gForget);
+  if (typeof window !== 'undefined') window.addEventListener('blur', gForget);
   canvas.addEventListener('dblclick', () => onReset());
   D.redrawGL = () => { if (chainGL) chainGL.redraw(); };
   D.chainGL = () => !!(chainGL && chainGL.isActive());

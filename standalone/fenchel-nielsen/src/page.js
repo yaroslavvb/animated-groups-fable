@@ -11,7 +11,7 @@ import { collars, rims, scene, pick, ribOf, protoStats as sceneStats, setSceneDe
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
 import { weave, linesOf, bandOf, crossingsOf, rateOf } from './weave.js';
 import { groupsOf, kagomeOf, kagomeStaticStatus, kagomeStatus, KAGOME } from './weaving.js';
-import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE, commasEuclid, commasSphere, usesRimsFor } from './commas.js';
+import { sizesFor, cornerSizes, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE, commasEuclid, commasSphere, usesRimsFor } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
@@ -127,7 +127,7 @@ let movedAt = 0, restTimer = 0;
 const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
 // the print: the chainmail (what a page opens with: his ask of Mon 30 Nov 2026, "make the chainmail setting the
 // default visualizer") or commas (plain: his ask of 29 Nov); the commas' angles, sizes and outlines
-const print = { kind: 'chain', theta: [], size: [], polys: [], corner: [] };
+const print = { kind: 'chain', theta: [], size: [], polys: [], corner: [], cornerSize: [] };
 /**
  * The prints the pattern can be drawn in (his ask of Wed 2 Dec 2026: "instead of Voronoi, have a clickable thing ...
  * I should be able to click it and select other patterns"). 'chain' is the Voronoi chainmail, what a bare address
@@ -923,7 +923,7 @@ function designOf(raw) {
     }
   }
   const corners = m.st.corners || [];
-  if (print.corner.length !== corners.length) print.corner = corners.map((p) => kaleidoPolys(p, CORNER_SIZE));
+  if (print.corner.length !== corners.length) print.corner = corners.map((p, k) => kaleidoPolys(p, print.cornerSize[k] ?? CORNER_SIZE));
   corners.forEach((_, k) => { let best = null; for (const c of raw.corners || []) if (c.k === k && (!best || c.p[2] < best.p[2])) best = c; if (best) out.push({ pts: print.corner[k][0].map((q) => apply(best.T, q)) }); });
   return out;
 }
@@ -1063,6 +1063,8 @@ for (const type of ['pointerdown', 'wheel', 'keydown']) $('p2').addEventListener
 // the one rule that leaves nothing turned (movePattern). A tap chooses the feature under it, two taps centre, as on
 // the page's own canvas; a drag let go while it moves coasts on, as the pane's did.
 stage2.addEventListener('wheel', (ev) => { if (paneOn && disc.wheel(ev)) ev.stopPropagation(); }, { capture: true, passive: false });
+// (and Safari's own events for two fingers that turn on a trackpad: disc.js, D.gesture)
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) stage2.addEventListener(type, (ev) => { if (paneOn && disc.gesture(ev)) ev.stopPropagation(); }, { capture: true, passive: false });
 // (a move or a letting go of a finger the disc already holds is its own whatever has become of the pane meanwhile)
 const p2El = $('p2');
 for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) stage2.addEventListener(type, (ev) => { if ((paneOn || type !== 'pointerdown') && ev.target === p2El && disc.pointer(ev)) ev.stopPropagation(); }, { capture: true });
@@ -1149,9 +1151,12 @@ function movePattern(from, to, batch = false, anew = false) {
     const dx = to[0] - from[0], dy = to[1] - from[1];
     // the same motion for the preview, so that it rides along
     if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dx, pv[k][1] + dy, 1]; }
+    const y0 = m.st.view[5];
     pan(m, from, to);
-    if (m.euclid) fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);
-    if (inTick) frameAccE = eMul([1, 0, dx, dy], frameAccE);
+    // (a frieze is fenced: its strip stays in sight, and a slide across it stops at the fence. What a frame's blur
+    // goes by is how far the picture went in that frame, which there is not how far the hand did)
+    const held = m.euclid && fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);
+    if (inTick) frameAccE = eMul([1, 0, dx, held ? m.st.view[5] - y0 : dy], frameAccE);
     disc.carryFlat(dx, dy); movedAt = performance.now();   // (the names ride along)
     fluidOverlayDirty = true; fluidNeedsRender = true;
     dirty2 = true; request();
@@ -2063,7 +2068,7 @@ function draw2(preRaw = null, motion = null) {
       })),
     };
   }
-  if (print.corner.length !== extraCorners.length) print.corner = extraCorners.map((p) => kaleidoPolys(p, CORNER_SIZE));
+  if (print.corner.length !== extraCorners.length) print.corner = extraCorners.map((p, k) => kaleidoPolys(p, print.cornerSize[k] ?? CORNER_SIZE));
   times.scene = performance.now() - t1; times.cones = sc.cones.length;
   if (probe) { const pr = probe; probe = null; if (shown2()) hint(pr.id, movedInSight(pr.before, sc.cones)); }
   const t2 = performance.now();
@@ -2090,7 +2095,7 @@ function draw2(preRaw = null, motion = null) {
     commasArg = {
       polys,
       frames: frames.concat(extraCorners.map(() => ID)),
-      size: print.size.concat(extraCorners.map(() => CORNER_SIZE)),
+      size: print.size.concat(extraCorners.map((_, k) => print.cornerSize[k] ?? CORNER_SIZE)),
       usesRims: usesRimsFor(m).concat(extraCorners.map(() => false)),
     };
   }
@@ -2173,11 +2178,16 @@ function buildFrameMotion(p) {
     // outer edges, I can still see, ghost images". A flat pattern's turn was drawn sharp, frame after frame.)
     if (eIsId(frameAccE) || (Math.abs(frameAccE[1]) < 1e-9 && Math.hypot(frameAccE[2], frameAccE[3]) < 1e-9)) return null;
     const fm = m.euclid ? modelOfEuclid(m.st) : modelOf(m.st);
-    if (!fm || !fm.v1 || !fm.v2) return null;
+    // A frieze repeats along one line only (its v2 is null), and until Fri 4 Dec 2026 that was taken here for "no
+    // lattice, so no motion": a strip that slid fast was drawn sharp at every frame, each beside the last (his note
+    // of that day: "When I look at one of the [frieze] groups and I scroll quickly, I still see ghosting, so we need
+    // motion dependent blur"). The blur itself asks for no lattice: it opens the shutter along the frame's slide, and
+    // a strip is given what every other flat pattern is. (buildPlaneLattice makes a strip's lattice of one vector.)
+    if (!fm || !fm.v1) return null;
     const X = eLog(frameAccE, p.stepSec);
     const V = m.st.view, scE = disc.scaleE;
     const v1 = [scE * (V[0] * fm.v1[0] + V[1] * fm.v1[1]), scE * (V[3] * fm.v1[0] + V[4] * fm.v1[1])];
-    const v2 = [scE * (V[0] * fm.v2[0] + V[1] * fm.v2[1]), scE * (V[3] * fm.v2[0] + V[4] * fm.v2[1])];
+    const v2 = fm.v2 ? [scE * (V[0] * fm.v2[0] + V[1] * fm.v2[1]), scE * (V[3] * fm.v2[0] + V[4] * fm.v2[1])] : null;
     const lattice = buildPlaneLattice(v1, v2);
     return { kind: 'E', X, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice };
   }
@@ -2445,31 +2455,41 @@ function partsHtml(c) {
 }
 const fmtTw = (v) => { const s = (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3); return s; };
 /**
- * Two fingers dragged sideways on a trackpad, with the pointer anywhere on a Twist's row, move that Twist as a drag
+ * Two fingers dragged sideways on a trackpad, with the pointer anywhere on a slider's row, move that slider as a drag
  * of its knob would: the knob goes with the fingers, a slider's width for its whole range (his ask, Sun 29 Nov
  * 2026: "for the twist controls, allow two fingered drag on trackpad to adjust them"). Up and down stays the page's
  * own scroll: which of the two a gesture is, is settled by its first few pixels and held until the fingers rest.
+ *   Both sliders of a card take it, the Length as the Twist (his note, Fri 4 Dec 2026: "the twist parameter, I can
+ * adjust it using trackpad, but the length parameter, dragging doesn't do anything. I have to click. So the control
+ * should be uniform"): until then only the Twist's row listened. Where the surface will not take the number the
+ * knob was brought to (a Length it cannot have) the slider is set to the one it has, and the fingers go on from
+ * there, so a drag back moves the knob at once.
  */
-function wheelTwist(tw) {
-  const row = tw.closest('.row') || tw;
+function wheelSlide(inp) {
+  const row = inp.closest('.row') || inp;
   let lock = '', sx = 0, sy = 0, value = null, rest = 0, cachedW = 0;
   row.addEventListener('wheel', (ev) => {
-    if (ev.ctrlKey || tw.disabled) return;                                  // (a pinch is no drag)
+    if (ev.ctrlKey || inp.disabled) return;                                 // (a pinch is no drag)
     const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1, dx = ev.deltaX * unit, dy = ev.deltaY * unit;
     clearTimeout(rest);
-    rest = setTimeout(() => { const moved = value !== null; lock = ''; sx = sy = 0; value = null; cachedW = 0; if (moved) tw.dispatchEvent(new Event('change', { bubbles: true })); }, 180);
+    rest = setTimeout(() => { const moved = value !== null; lock = ''; sx = sy = 0; value = null; cachedW = 0; if (moved) inp.dispatchEvent(new Event('change', { bubbles: true })); }, 180);
     if (!lock) { sx += dx; sy += dy; if (Math.abs(sx) + Math.abs(sy) >= 3) lock = Math.abs(sx) > Math.abs(sy) ? 'x' : 'y'; }
     if (lock === 'y' || (!lock && Math.abs(dx) <= Math.abs(dy))) return;     // (the page scrolls)
     ev.preventDefault();
     if (!dx) return;
     // (the knob follows the fingers: with macOS's natural scrolling they give a negative deltaX going right; WebKit says when it is the other way)
-    const dir = ev.webkitDirectionInvertedFromDevice === false ? 1 : -1, lo = Number(tw.min), hi = Number(tw.max);
-    if (value === null) { value = Number(tw.value); cachedW = tw.getBoundingClientRect().width || 200; }
+    const dir = ev.webkitDirectionInvertedFromDevice === false ? 1 : -1, lo = Number(inp.min), hi = Number(inp.max);
+    if (value === null) { value = Number(inp.value); cachedW = inp.getBoundingClientRect().width || 200; }
     const w = cachedW || 200;
     value = Math.max(lo, Math.min(hi, value + (dir * dx * (hi - lo)) / w));
-    const before = tw.value;
-    tw.value = String(value);
-    if (tw.value !== before) tw.dispatchEvent(new Event('input', { bubbles: true }));
+    const before = inp.value;
+    inp.value = String(value);
+    if (inp.value !== before) {
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      // (the slider now shows what the surface took: further than a step from what was asked, it was refused)
+      const got = Number(inp.value), step = Number(inp.step) || 0.01;
+      if (Math.abs(got - value) > step) value = got;
+    }
   }, { passive: false });
 }
 /** The target on a card: bring this cut to the middle of the pattern. */
@@ -2534,7 +2554,7 @@ function buildCards() {
     });
     if (tw) tw.addEventListener('change', () => { clearTimeout(twistOff); twistOff = setTimeout(() => { twisting = null; dirty3 = true; request(); }, 900); });
     for (const el of [len, tw]) if (el) el.addEventListener('change', () => { clearTimeout(slideRestTimer); slideRestTimer = 0; slideUntil = 0; flushSlide(false); ensureGeoFresh(); settleAll(); const preScene = shown2() ? paneBuild(false) : (paneWant && print.kind === 'commas' && (paneStale = true), null); if (preScene && shown2()) { dirty2 = false; draw2(preScene); } address(); });
-    if (tw) wheelTwist(tw);
+    for (const el of [len, tw]) if (el) wheelSlide(el);
     card.querySelector('.card-pick').addEventListener('click', () => { if (waist) { choose(null); choose(promote({ c: c.id, s: 0 })); choose(promote({ c: c.id, s: 1 })); } else choose(promote({ c: c.id })); });
     const point = (on) => { const next = on ? c.id : (active === c.id ? null : active); if (next !== active) { active = next; fluidOverlayDirty = true; dirty2 = dirty3 = true; request(); } };
     card.addEventListener('pointerenter', () => point(true)); card.addEventListener('pointerleave', () => point(false));
@@ -2820,7 +2840,9 @@ function load(model, { keepField = false, look = null } = {}) {
   { const pointy = feats.filter((x) => x.kind === 'cone' || x.kind === 'cusp'); wv.pointAt = new Map(pointy.map((x, j) => [x.i, j])); wv.colors = pointy.map((x) => x.color); wv.W = null; wv.at = null; wv.memo = new Map(); wv.born = new Map(); wv.loose = false; }
   // the commas: as large as the cone points of the surface's default shape leave room for, and then never resized
   const n = feats.length;
-  print.size = sizesFor(makeModel(sigOf(m)));
+  // (and a corner's print as large as the corners and cone points round it leave room for: his note of Fri 4 Dec 2026,
+  // at ∗238, "commas seem to be overlapping"; commas.js, cornerFit. A crown's corners are no features: theirs apart.)
+  { const fresh = makeModel(sigOf(m)); print.size = sizesFor(fresh); print.cornerSize = cornerSizes(fresh); }
   print.polys = polysFor(m, print.size);
   print.theta = look ? look.theta : new Array(n).fill(0);
   // (an address: its print, and the print he wants is the one it names, or the chainmail. A surface typed or picked:

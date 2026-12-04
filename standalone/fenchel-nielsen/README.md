@@ -352,11 +352,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 469 tests (19 on the Jets print: test/jets.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 477 tests (19 on the Jets print: test/jets.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 827 checks across 53 sections in headless Chrome (15 on the Jets print), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 23 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (44 on the famous ones, 16 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 859 checks across 54 sections in headless Chrome (15 on the Jets print), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 25 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (44 on the famous ones, 16 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -3990,8 +3990,9 @@ Not built, with the reason:
   about 13 px apart there, which is what is seen as ghosts. More moments at that speed, or a count that follows
   the length of the way, is a change to the blur and to what a slow device can keep up with.
 - **A globe's turn.** The globe is drawn on the 2D canvas, which has no shutter: 0 of 42 frames, before and after.
-- **A frieze.** It has no shutter for any motion, a hand's drag included (the shutter needs the two steps of a
-  lattice, and a frieze has one).
+- **A frieze**, by this section's change alone: it had no shutter for any motion, a hand's drag included (the
+  shutter asked for the two steps of a lattice, and a frieze has one). The next section, "Hands on the page", lets
+  a strip through, and with it a frieze's played turn and slide are drawn with the shutter open too.
 
 **The rings at the rim (found answered; nothing changed here).** *"there's some orbifolds where, I draw the
 circles and they disappear, as they scroll off. So, like, the whole circle drops instead. It should be some kind
@@ -4018,8 +4019,8 @@ With the processor made 20 times slower, now: 11.8 px on `433333`, 10.2 px on `3
 of it is within a few pixels of the rim. No masking was built on top of that.
 
 **How it is checked.** `tools/check.mjs` has a new section, "his notes of Fri 4 Dec 2026: what the page plays"
-(23 checks; alone: `node tools/check-part.mjs "Fri 4 Dec 2026: what the page plays"`), and `test/play-on.test.js`
-has 8 tests.
+(23 checks, and 2 more since the next section, of a frieze's played turn and slide; alone:
+`node tools/check-part.mjs "Fri 4 Dec 2026: what the page plays"`), and `test/play-on.test.js` has 8 tests.
 
 - The way five minutes take, at twenty times the speed, on `3333`, `23∞`, `433333` and `3333` in commas: it ends
   by itself after the whole way, and the picture is the one it began as. `23∞` across the end of a length at the
@@ -4056,15 +4057,213 @@ has 8 tests.
 **Not tried.** A real phone or iPad; Safari's engine; his eye at 60 Hz; a tab that is truly hidden (headless
 Chrome calls every tab visible); five minutes on a real device.
 
-**Not built.** More moments in the hurried blur, a shutter for the globe, a shutter for a frieze (above); any
-masking at the rim; anything on the note of 07:21.
+**Not built.** More moments in the hurried blur, a shutter for the globe (above); any masking at the rim; anything
+on the note of 07:21. (A frieze's shutter is in the next section.)
 
 Also seen, not touched: in the half-plane the tile walk reaches a little less far along the bottom line after the
 lead than after a long zoom (403 of 305,709 pixels differ between the two pictures, all in the tiny tiles at the
 left end of the line). It depends on where the walk was last anchored, not on the slide.
 
+## Hands on the page (Fri 4 Dec 2026)
+
+Six of his notes, one late on Thu 3 Dec and five on the morning of Fri 4 Dec 2026, about what a hand does to the
+page and what the eye sees while it does, gone over in
+[the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93) (`b22b271c`) at the
+same ask as the two sections before this one (REQUESTS has them whole, with their times). Each is its own small
+thing.
+
+### Two fingers where one draws
+
+*"in the [Poincaré] disk, I'm drawing with one finger. I can use two fingers to … pan"*. In the Fluid print's Draw
+every finger that came down drew a stroke of its own, and the picture moved under the paint only by the Pan switch or
+from a trackpad. Now **one finger draws and two hold the picture**, as with every other print: they slide it and turn
+it (`disc.js`, the pointers' `twin`).
+
+- The finger that came down first has drawn what it has drawn. Its stroke ends where the second finger found it, with
+  no splash, and neither draws again until both are lifted. The one that is left when the other lifts slides the
+  picture on, as it does with any print.
+- A pencil or a mouse that is drawing goes on drawing when a finger comes down beside it.
+- A picture that still runs on from a slide stops where it is when a finger comes down to draw: the paint goes on a
+  picture that stands.
+- A start of a stroke puts down no paint (it only takes the stroke's colour), so two fingers that land one after the
+  other leave nothing. They do use up one colour of the strokes' run.
+
+Measured with touches made through Chrome's own touch input, on a screen the size of an iPad's: two fingers dragged
+89 px slid the picture 0.595 and drew nothing; turned about each other by 30° they turned it 30.00° with its middle
+where it was; a finger alone drew 10 points of one stroke and the picture stayed; a second finger that came down in
+the middle of a stroke ended it, and the two slid the picture 0.426 with nothing drawn; a tap still splashes.
+
+### The Length under two fingers, as the Twist
+
+*"the twist parameter, I can adjust it using trackpad, but the length parameter, dragging doesn't do anything. I have
+to click. So the control should be uniform."* Only the Twist's row listened to two fingers dragged sideways
+(`wheelTwist`, his ask of Sun 29 Nov). Both rows do now, on a cut's card and in the toy's bar (`page.js`,
+`wheelSlide`): the knob goes with the fingers, a slider's width for its whole range, and up and down stays the
+page's own scroll. Where the surface will not take the Length the knob was brought to, the slider shows the Length it
+has, and the fingers go on from there.
+
+Measured on a cut's card and in the toy: a knob pressed and dragged 40 px goes 39.9 to 40.1 px, the Length's as the
+Twist's; two fingers dragged 48 px move either knob 48.0 px, and 48.0 px back from the row's label; dragged up or
+down they leave both sliders alone.
+
+### The Surface's frame stands still under a Twist
+
+*"when I'm twisting the handles in Safari, the surface visualizer changes scale, so it looks like the shape is moving
+back and forward when I'm twisting the handles … the viewport has to be fixed before I twist the handles, and it
+should be adjusted so that the handles fit for all values of the twist."*
+
+The frame (where the eye looks, and from how far) was the box round the figure as it stood. A Twist turns the far
+piece about its neck, and a handle whose two ends stand on two pieces swings its tube round with it, so the box went
+in and out: by 7.6 % on `o33` with a cone point cut off the handle's end as one Twist went its way, by 12.8 % on
+`o2222` with two such cuts.
+
+The frame now **holds the figure at every value of every Twist**, and so is the same at all of them (`figure.js`,
+`pose`). A Twist turns a piece, and all that hangs on it, about the line from its parent's middle to its own. Each
+thing that is drawn goes round a ring about that line as the Twist goes its range, and the next Twist up carries
+the ring round the next line; the frame is a ball that holds all the rings. A handle's tube that bends with a Twist
+is laid again for the Twist's whole range, a step at a time. A cut that is still pinching apart has no Twist yet:
+the frame goes over from the figure as it stands to the figure at every Twist as the two pieces come apart, so it
+does not jump when a cut is made or joined. Where nothing is cut there is no Twist, and the frame is the box it was.
+
+Measured in the page on `o33` cut that way: while either Twist goes all its way the frame's size changes by
+0.0000 % and its middle by 1e-15, the figure moves 3.21 inside it, and nothing that is drawn comes nearer than 0.34
+to its edge (of 3.53). Without a browser: nine cut surfaces, 120 settings of their Twists each
+(`test/hands.test.js`).
+
+**The price.** A frame that holds every Twist is as wide as the old one ever got, or a little wider: 9 % wider than
+that on `o33` cut so, 6 % on `o2222`. The figure is drawn that much smaller there.
+
+### Two fingers on a Mac's trackpad
+
+*"The two-finger thing on my macOS still does nothing, so I need to add that"*. Two fingers on glass turn the pattern
+since the evening before. On a trackpad the two that slide arrive as a wheel, and slid it; the two that turn about
+each other arrived as nothing the page listened to.
+
+- **Safari** tells of them in events of its own (`gesturestart`, `gesturechange`, `gestureend`, with the angle the
+  fingers have turned). The pattern now turns by that angle about the point under the pointer, once a frame, by the
+  same turn two fingers on glass make (`disc.js`, `D.gesture`): in the disc, in the half-plane, where the pane draws
+  the picture, and on a flat pattern. A pinch there changes nothing, as on glass (the picture has one size), and no
+  longer zooms the page from there. A turn that arrives as one leap of 40° or more (a run whose start was not seen)
+  turns nothing.
+- **Chrome and Firefox on a Mac cannot report it.** They send a pinch as a wheel with ctrl held, and of two fingers
+  that turn about each other they send nothing at all. There is no event to listen to, so in those browsers a
+  trackpad cannot turn the pattern.
+- **The Surface** took Safari's events already (two fingers that turn roll the figure, `gl3.js`), and does as it did.
+
+Tried by making Safari's events up in Chromium: all 12 events of a twist are taken, and the picture stands turned by
+30° about the pointer to 2e-7 in the disc (chainmail, and the pane's commas) and in the half-plane, to 1e-15 on
+`2222`; a pinch and a leap of 50° leave it where the twist left it; the address keeps the turn.
+
+### A frieze scrolled fast
+
+*"When I look at one of the [frieze] groups and I scroll quickly, I still see ghosting, so we need motion dependent
+blur"*. The blur was there and was not reached. The flat patterns' frame motion asked for a lattice of two vectors;
+a frieze repeats along one line only, and that was taken for "no lattice, so no motion": every frame of a strip that
+slid fast was drawn sharp, each beside the last (`page.js`, `buildFrameMotion`). A strip is now given what every
+other flat pattern is; no new blur was built. A frieze is fenced (a slide across it stops at the fence), so the blur
+goes by how far the picture went in the frame, which there is not how far the hand did.
+
+Measured, two fingers scrolling sideways at 1500 px a second for 1.2 s: `∞∞`, `22∞` and `∗22∞` in the chainmail and
+`∗22∞` in the commas have 70 to 72 of their 72 or 73 frames blurred, each in one pass (none before), and are sharp
+at rest; `2222` is as it was (71 of 73).
+
+With the section before this one, which opens the shutter along a flat pattern's played turn, a frieze's played
+turn and its slide that goes on are drawn with the shutter open as well. Neither change did that by itself: there
+a strip was still kept from the shutter, and here a frame's motion was still a slide alone. Measured with both
+in: `22∞`, a turn about a lens off the middle, 71 of its 72 frames, and the picture then the one it began as to
+1e-15; its slide, 80 of 81. On a larger window: the turn of `22∞` and `∗22∞`, in the chainmail and in the commas,
+108 of 109 frames, of `2∗∞` 97 of 98; the slide of each, and of `∞∞`, 80 of 81; no error. `22∞` was looked at in
+mid-turn, in both prints: the smear is nothing at the point turned about and grows along the strip.
+
+### Room for the corners' commas
+
+*"I'm looking at star 238, and when I chose the comma visualizer, commas seem to be overlapping. Like, I don't
+actually see the comma, so there's something is wrong with the … choice of location or scale."*
+
+The places were right. The scale was one number: every corner's print was 0.62 on every surface, whatever stood
+near. On `∗238` the corners of order 2 and 3 stand 0.36 apart and their prints reached 0.50 and 0.46: each one's
+commas lay past the other corner, in the tiles round it, and no comma could be told from the heap (414 pairs of
+outlines over each other within 2.2 of the middle).
+
+A corner's print is now **as large as the corners and cone points round it leave room for** (`commas.js`,
+`cornerFit`):
+
+1. Two prints may take up 0.9 of the way between their two points (a corner's own mirror images count). A print
+   whose pairs all have that room keeps its size; one that has not is made smaller by its worst shortfall, and so is
+   the other of the pair, by as much. Nothing goes below 0.16, the floor a cone point's print has.
+2. Room is given back: a corner beside one that has just been made small grows again as far as it now can, never
+   past 0.62 (`∗238`: the corner of order 8 keeps its 0.62).
+3. A corner at infinity goes last. Its commas lie along a horocycle, and a smaller print of it **stands further up
+   the cusp**, where the strips are as much narrower, so it fills its strip as the full one filled its own. It takes
+   the largest size at which its commas keep clear of the other prints and of every mirror but the sides of their
+   own strips (`∗23∞`: the side across the tile ran between the commas and their corner).
+
+The sizes now (0.62 each before): `∗237` 0.17, 0.17, 0.54; `∗238` 0.21, 0.21, 0.62; `∗239` 0.24, 0.24, 0.62;
+`∗245` 0.32, 0.32, 0.45; `∗642` 0.62, 0.39, 0.39; `∗552` 0.51 each; `∗22222` 0.59 each; `∗23∞` 0.32, 0.32, 0.37;
+`2∗32` 0.62 and 0.49, its cone point 0.28 for 0.35. `∗3333`, `∗∞∞∞`, `3∗4`, `4∗3`, `22∗∞`, `o∗∞` and `333∗∞` are as
+they were.
+
+**The sweep.** Every print's outline laid as the page lays it, within 2.2 of the middle, and each pair asked whether
+one lies over the other. Of the 22 famous surfaces of the hyperbolic plane that have a mirror: 8 had such pairs, 1
+has now. Of 24 others tried (`∗2223`, `∗334`, `∗246`, `∗24∞`, `2∗23`, `5∗2`, …): 14 had, none has. The one left is
+`∗|∗|∗`: its three open ends' prints cross their tails at the tile's middle. That is another kind of print (an open
+end's, one size for all), each comma is plain to see, and it is left as it was. The spherical and the flat
+kaleidoscopes are sized by code of their own (`sphere.js`, `euclidean.js`), which is not changed; 22 of them looked
+at in pictures show every comma apart.
+
+### How it is checked
+
+`test/hands.test.js` (8 tests): the frame under the Twists, and no print over another on 40 kaleidoscopes and
+crowns. `tools/check.mjs`, "his notes of Fri 4 Dec 2026: hands" (31 checks): the sliders, the frame, two fingers in
+Draw, Safari's gesture events, the friezes, the sizes the page draws with. One check of an older section said the
+opposite of the second note and is changed: in "his note with a screen of oooo, Sun 29 Nov 2026", *a Length is not
+moved this way* is now *a Length is moved the same way*.
+
+**Put together.** This and the section before it were each made on the build of `07ffd2ff` and then put, one after
+the other, on the commit of the field and the bags. Two places of `page.js` were joined by hand, both where a flat
+pattern's frame motion is kept: it is one motion of the plane (that section), which a fenced frieze's slide enters
+by how far the picture went, and a strip is let through to the shutter (this one). Two checks were added for what
+only the two together do, a frieze's played turn and slide (in "what the page plays", 25 checks now). The whole of
+`tools/check.mjs` with both in, in headless Chrome on the mini: 836 of 843 before those two were added, and the
+section they are in 26 of 26 after; unit tests 458 of 458. The seven that fail are not of this work and fail
+without it: six frame-timing checks of "sync mark" (of its 23, four or five fail there with the section run alone,
+on this build and on the build before these commits alike, turn about), and "Fluid print falls back gracefully",
+stale since `6a13ef20`.
+
+While that was checked, another session's commit of the Jets print (`642ea435`) came in on `main`, and the two were
+moved onto it (one long line of `page.js` joined by hand: `window.fn`). There: unit tests 477 of 477; the whole
+check 852 of 859 in 54 sections, the same seven failing.
+
+### His to judge
+
+- **In Draw**, a second finger ends the first one's stroke (what it drew stays), and neither draws until both are
+  lifted; a finger that comes down to draw stops a picture that still runs on.
+- **The Length under two fingers** goes by the knob's travel, a slider's width for its whole range, as the Twist
+  does. A Length's range is long, so this is a coarse hand on it.
+- **The Surface's frame** is up to 9 % wider where a handle's two ends stand on two pieces, for standing still.
+- **In Safari** a twist turns the pattern about the pointer, not about the middle of the picture; a pinch over the
+  pattern does nothing and no longer zooms the page.
+- **The corners' prints**: 0.9 of the way between two points; the shortfall shared in proportion; the floor of 0.16
+  (`∗237`'s two small ones are 0.17, about a quarter of what they were). Four surfaces whose prints did not lie over
+  each other are a little smaller by the same rule: `∗552` (0.51), `∗22222` (0.59), `2∗32`, `3∗22`.
+- **A corner at infinity's smaller print stands further up its cusp** (`∗23∞` 0.37, `∗24∞` 0.46, `∗2∞∞` 0.53),
+  in place of shrinking where it stood.
+- **`∗|∗|∗`** is left with its open ends' tails crossing.
+
+### Not tried
+
+Safari itself, and a real trackpad: its gesture events are made up in Chromium, which tries the page's arithmetic
+and not what Safari sends. A real iPad, and a pencil beside a finger. The trackpad's twist on a sphere (it goes
+through the same turn as two fingers on glass; not measured). A screen faster than 60 Hz for the friezes.
+
 ## Choices of mine he has not judged
 
+- Hands on the page (Fri 4 Dec 2026): in Draw a second finger ending the first one's stroke, and neither drawing
+  until both are lifted; the Length under two fingers going by the knob's travel, which is coarse over its long
+  range; the Surface's frame up to 9 % wider for standing still; in Safari a twist turning the pattern about the
+  pointer, and a pinch over the pattern doing nothing; the corners' prints taking 0.9 of the way between two points
+  with a floor of 0.16, four surfaces a little smaller that had no print over another, a corner at infinity's
+  smaller print standing further up its cusp, and `∗|∗|∗` left as it was. The list is in that section.
 - What the page plays, the day after (Fri 4 Dec 2026): the half-plane's lead (its swing, its 0.4 to 1.5 s, the line
   taken the way round that needs the smaller turn) and the zoom's direction and speed; a drawing finger never
   stopping the play; a link that says `play=1` opening at rest, and losing it, where nothing may play; the bar
@@ -4238,9 +4437,12 @@ left end of the line). It depends on where the walk was last anchored, not on th
 
 - Of what the page plays (his notes of Fri 4 Dec 2026): more moments in the blur's hurried mode, which is what shows
   as ghosts at the outer edge of a fast turn on a hyperbolic pattern (what a slow device can keep up with: his to
-  decide); a shutter for the globe, which is drawn on the 2D canvas; a shutter for a frieze; any masking at the rim,
-  where a ring now leaves at 8 px across; anything on his note of 07:21, which could not be made out. Why: "What
-  the page plays, the day after".
+  decide); a shutter for the globe, which is drawn on the 2D canvas; any masking at the rim, where a ring now
+  leaves at 8 px across; anything on his note of 07:21, which could not be made out. Why: "What the page plays,
+  the day after".
+- A trackpad's twist in Chrome or Firefox on a Mac (his note of Fri 4 Dec 2026, 09:21): they report nothing of two
+  fingers that turn about each other, so there is no event to listen to. Safari's are taken. Why: "Hands on the
+  page".
 - Of the Jets (Fri 4 Dec 2026): any control of them (a pause, how hard, how many, jets he places himself); an
   exact tile for `oooo` and `ooooooo`, which the Fluid print lacks too; a carry of the ink from tile to tile that
   holds out by the rim while a handle's waist is short (`ooo`, `oof`, `oooo`, `ooooooo`); ink up a cusp's core.

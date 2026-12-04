@@ -15,7 +15,7 @@
 //   framesOf(model, theta)          -> [C_f]: world = T * C_f * polygon, T from a scene's cone entry
 //   retie(before, after, theta)     -> the angles that leave every comma where it is
 
-import { mul, inv, apply, rot, tx, ty, dist, mdot, horo, horoDist, matDiff } from './hyp.js';
+import { mul, inv, apply, rot, tx, ty, dist, mdot, horo, horoDist, matDiff, lineThrough, footOn, side } from './hyp.js';
 import { modelOf, move } from './flat.js';
 import { scene, cornerFrame } from './pattern.js';
 import { featuresOf } from './model.js';
@@ -63,7 +63,7 @@ export function commaPolys(order, size, kind) {
   return out;
 }
 
-/** How large a corner's print is. */
+/** How large a corner's print is, where it has the room (cornerFit, below: where it has not, as large as fits). */
 export const CORNER_SIZE = 0.62;
 /**
  * The print of a corner of order p, where 2 p mirror lines' rays meet: one small comma in every wedge between two
@@ -77,19 +77,24 @@ export const CORNER_SIZE = 0.62;
  * (on the horocycle of length 1 at the foot of one of the lines, heading along it, the corner on the right): the
  * one in the strip ahead and its mirror image in the strip behind. They stand IDEAL_OFF outside that horocycle,
  * where a strip is as wide as a wedge of a corner of order 2 is at its commas, and are as large as those.
+ *   A SMALLER print of such a corner (cornerFit, below) is the same two commas made smaller, and it stands as much
+ * further up the cusp as it is smaller (idealOff): there the strips are as much narrower, so it fills its strip as
+ * the full one fills its own. A finite corner's smaller print draws in towards its corner; this is the same thing.
  */
 export const IDEAL_OFF = 0.25;
+/** Where the print of a corner at infinity stands, by its size: how far outside the corner's horocycle of length 1. */
+export const idealOff = (size) => IDEAL_OFF + Math.log(Math.min(1, Math.max(1e-6, size / CORNER_SIZE)));
 export function kaleidoPolys(order, size) {
   if (order === Infinity) {
     // (s along the horocycle of length 1, h outside it: the point horo(s) ty(h) O. At the height h a strip is e^h / 2 wide.)
-    const W = Math.exp(IDEAL_OFF) / 2, rh = 0.6 * size, a = Math.min(0.34 * rh, 0.22 * W), s0 = (1.25 * a) / Math.exp(IDEAL_OFF), sweep = Math.max(0.02, 0.5 - 2 * s0), N = 10;
+    const off = idealOff(size), E = Math.exp(off), W = E / 2, rh = 0.6 * size, a = Math.min(0.34 * rh, 0.22 * W), s0 = (1.25 * a) / E, sweep = Math.max(0.02, 0.5 - 2 * s0), N = 10;
     const at = (s, h) => apply(horo(s), [0, Math.sinh(h), Math.cosh(h)]);
     const one = (hand) => {
       const poly = [];
       // the side away from the corner, from the head to the tip; the side towards it, back; then the round of the head
-      for (let i = 0; i <= N; i++) { const u = i / N, v = a * Math.pow(1 - u, 1.25); poly.push(at(hand * (s0 + sweep * u), IDEAL_OFF - 0.08 * rh * u + v)); }
-      for (let i = N; i >= 0; i--) { const u = i / N, v = a * Math.pow(1 - u, 1.25); poly.push(at(hand * (s0 + sweep * u), IDEAL_OFF - 0.08 * rh * u - v)); }
-      for (let i = 1; i < 6; i++) { const t = Math.PI + (Math.PI * i) / 6; poly.push(at(hand * (s0 + (0.9 * a * Math.sin(t)) / Math.exp(IDEAL_OFF)), IDEAL_OFF + a * Math.cos(t))); }
+      for (let i = 0; i <= N; i++) { const u = i / N, v = a * Math.pow(1 - u, 1.25); poly.push(at(hand * (s0 + sweep * u), off - 0.08 * rh * u + v)); }
+      for (let i = N; i >= 0; i--) { const u = i / N, v = a * Math.pow(1 - u, 1.25); poly.push(at(hand * (s0 + sweep * u), off - 0.08 * rh * u - v)); }
+      for (let i = 1; i < 6; i++) { const t = Math.PI + (Math.PI * i) / 6; poly.push(at(hand * (s0 + (0.9 * a * Math.sin(t)) / E), off + a * Math.cos(t))); }
       return poly;
     };
     return [one(1), one(-1)];
@@ -110,6 +115,130 @@ export function kaleidoPolys(order, size) {
 
 const isBoundaryOnly = (feats) => feats.length > 0 && feats.every((x) => x.kind === 'funnel' || x.kind === 'mirror' || x.kind === 'cross');
 
+/** How far a print of size 1 reaches from the point it stands at: a cone point's pinwheel, a corner's ring of commas. */
+const coneReach = (p) => 0.6 * (1 + Math.min(0.38, 1.9 / p));
+const cornerReach = (p) => 0.6 * (1 + Math.min(0.34, (0.22 * Math.PI) / p));
+/** Of the way between two prints' points, how much the two prints may take up between them. */
+const FIT = 0.9;
+/** The smallest a print is made for want of room, as a cone point's is. */
+const SIZE_MIN = 0.16;
+/** How near a mirror the commas of a corner at infinity may come, in half thicknesses of a comma (as near as to their strip's own side). */
+const IDEAL_CLEAR = 0.35;
+/**
+ * Room for the corners' prints (his note, Fri 4 Dec 2026, at ∗238 in the commas: "commas seem to be overlapping.
+ * Like, I don't actually see the comma, so there's something is wrong with the choice of location or scale").
+ * Until then a corner's print had ONE size, CORNER_SIZE, on every surface: its commas stand 0.37 from the corner
+ * and reach 0.4 to 0.5 from it, whatever stands near. On ∗238 the corners of order 2 and 3 are 0.36 apart: each
+ * one's commas lay beyond the other corner, in the tiles round it, and no comma could be told from the heap. So it
+ * was on seven of the famous surfaces of the hyperbolic plane that have a mirror (∗237, ∗238, ∗239, ∗245, ∗642,
+ * ∗452, ∗23∞), on many more that are not famous (∗2223, ∗334, ∗246, ∗24∞, ...), and where a cone point stands
+ * close to a crown's corner (2∗23, 5∗2).
+ *   A print keeps within a ball round its point, and two balls that do not meet hold two prints that do not: for
+ * every two things that carry such a print, a corner among them, the two reaches may add up to FIT of the way from
+ * one to the nearest copy of the other (a corner's own other copies count: its mirror image in the side across
+ * the tile is one, so its commas stay on its side of that mirror). Three steps:
+ *   1. A thing whose pairs all have that room keeps the size it had; one that has not is made smaller by the worst
+ *      of its pairs' shortfalls, and so is the other of the pair, by as much: then every pair fits, in whatever
+ *      order they are taken. A cusp's horocycle does not give way (as for a cone point, sizesFor). Nothing is made
+ *      smaller than SIZE_MIN.
+ *   2. Room is given back. Step 1 measures every pair at the two usual sizes, so a corner beside one that has just
+ *      been made small is made smaller than it now needs (∗238: the corner of order 8, for the two that crowd each
+ *      other). Each thing in turn, the tightest first, grows as far as the others' sizes now leave it room, and
+ *      never past its usual size: every pair still fits after each.
+ *   3. A corner at infinity has no point to keep near: its commas lie along a horocycle, and a smaller print of it
+ *      stands further up the cusp (kaleidoPolys), where nothing else is. So it goes last and takes the largest size
+ *      at which its commas keep clear of the finite things' balls and of every mirror but the sides of their own
+ *      strips (on ∗23∞ the side across the tile runs between the corner's usual horocycle and the corner: the
+ *      commas lay across it, in the next tiles, on their own mirror images).
+ *   Two cone points are sized for each other already (sizesFor); a cone point is made smaller here only where a
+ * corner is in its way.
+ * Returns { cone: [what each cone point's size is to be multiplied by], corner: [each corner's size, by its number] }.
+ */
+function cornerFit(model, sc, sizes) {
+  const orders = (model.st && model.st.orders) || [], corners = (model.st && model.st.corners) || [];
+  const cone = orders.map(() => 1), corner = corners.map(() => CORNER_SIZE);
+  if (model.kind !== 'H' || !corners.length) return { cone, corner };
+  const nearest = (list) => { let b = null; for (const c of list) if (!b || c.p[2] < b.p[2]) b = c; return b; };
+  // (the things with a print round a point: usual, the size it has where it has the room; per, how far a print of size 1 reaches)
+  const things = [];
+  orders.forEach((p, f) => { if (!Number.isFinite(p)) return; const at = (sc.cones || []).filter((c) => c.f === f); if (at.length) things.push({ f, at, base: nearest(at), usual: sizes[f], per: coneReach(p), size: sizes[f] }); });
+  corners.forEach((p, k) => { if (!Number.isFinite(p)) return; const at = (sc.corners || []).filter((c) => c.k === k && !c.ideal); if (at.length) things.push({ k, at, base: nearest(at), usual: CORNER_SIZE, per: cornerReach(p), size: CORNER_SIZE }); });
+  const isCone = (a) => a.k === undefined;
+  // (how far it is from each thing to the nearest copy of each other, and of itself)
+  const gap = things.map((a) => things.map((b) => { let D = Infinity; for (const c of b.at) { const x = dist(c.p, a.base.p); if (x > 1e-6 && x < D) D = x; } return D; }));
+  for (let i = 0; i < things.length; i++) for (let j = 0; j < i; j++) gap[i][j] = gap[j][i] = Math.min(gap[i][j], gap[j][i]);
+  // (a corner beside a cusp: as far as 0.45 of the way to the cusp's horocycle of length 1)
+  const cap = things.map((a) => { let z = Infinity; if (!isCone(a)) for (const c of sc.ideal || []) z = Math.min(z, (0.45 * Math.max(0, horoDist(a.base.p, c.X) + 0.05)) / a.per); return z; });
+  // 1. every pair fits
+  const fit = things.map((a, i) => {
+    let t = Math.min(1, cap[i] / a.usual);
+    things.forEach((b, j) => { if (!(isCone(a) && isCone(b)) && gap[i][j] < Infinity) t = Math.min(t, (FIT * gap[i][j]) / (a.per * a.usual + b.per * b.usual)); });
+    return t;
+  });
+  things.forEach((a, i) => { a.size = Math.max(Math.min(a.usual, SIZE_MIN), a.usual * fit[i]); });
+  // 2. room given back, the tightest first
+  for (const i of things.map((_, i) => i).sort((x, y) => fit[x] - fit[y])) {
+    const a = things[i];
+    let s = Math.min(a.usual, cap[i]);
+    things.forEach((b, j) => {
+      if ((isCone(a) && isCone(b)) || !(gap[i][j] < Infinity)) return;
+      s = Math.min(s, j === i ? (FIT * gap[i][j]) / (2 * a.per) : (FIT * gap[i][j] - b.per * b.size) / a.per);
+    });
+    if (s > a.size) a.size = s;
+  }
+  for (const a of things) { if (isCone(a)) cone[a.f] = a.usual > 0 ? a.size / a.usual : 1; else corner[a.k] = a.size; }
+  // 3. the corners at infinity
+  corners.forEach((p, k) => {
+    if (p !== Infinity) return;
+    const base = nearest((sc.corners || []).filter((c) => c.k === k && c.ideal));
+    if (!base) return;
+    const X = apply(base.T, [0, -1, 1]), far = 3.2;                       // (its ideal point, as its horocycle of length 1)
+    // (how far a point is from a stretch of mirror: from its line where the foot is on the stretch, else from an end)
+    const off = (q, w) => { const f = footOn(q, w.n); return dist(f, w.A) <= w.L + 1e-9 && dist(f, w.B) <= w.L + 1e-9 ? Math.abs(side(q, w.n)) : Math.min(dist(q, w.A), dist(q, w.B)); };
+    const walls = [];
+    for (const sg of sc.segs || []) {
+      const A = sg[0], B = sg[1], L = dist(A, B);
+      if (Math.min(dist(A, base.p), dist(B, base.p)) > far + L) continue;
+      const n = lineThrough(A, B);
+      // (a side of one of this corner's own strips: a line to the corner has <n, X> = 0, and any other mirror, which
+      // stays out of the horocycle or dips a little way into it, has it near 1 or more. A stretch that runs between
+      // two corners at infinity ends FAR away, and its normal is good to 1e-5 only: so the wide margin.)
+      if (Math.abs(mdot(n, X)) < 1e-3) continue;
+      const w = { A, B, n, L };
+      w.near = off(base.p, w);
+      if (w.near < far) walls.push(w);
+    }
+    const balls = [];
+    for (const b of things) for (const c of b.at) { const r = b.per * b.size, near = dist(c.p, base.p) - r; if (near < far) balls.push({ p: c.p, r, near }); }
+    const clear = (size) => {
+      const need = IDEAL_CLEAR * Math.min(0.34 * 0.6 * size, 0.11 * Math.exp(idealOff(size)));
+      const pts = [];
+      let reach = 0;
+      for (const poly of kaleidoPolys(Infinity, size)) for (const v of poly) { const q = apply(base.T, v); pts.push(q); reach = Math.max(reach, dist(q, base.p)); }
+      // (only what the commas can reach from where the corner's frame stands)
+      for (const b of balls) if (b.near < reach) for (const q of pts) if (dist(q, b.p) < b.r) return false;
+      for (const w of walls) if (w.near < reach + need) for (const q of pts) if (off(q, w) < need) return false;
+      return true;
+    };
+    let size = CORNER_SIZE;
+    while (size > SIZE_MIN && !clear(size)) size *= 0.95;
+    corner[k] = Math.max(SIZE_MIN, size);
+  });
+  return { cone, corner };
+}
+const cornerMemo = new WeakMap();
+/**
+ * How large each corner's print is, by the corner's number (st.corners): CORNER_SIZE where it has the room, and as
+ * large as fits where it has not (cornerFit). For the corners of a crown, which are no features of their own; a
+ * mirror polygon's corners are features, and sizesFor gives theirs.
+ */
+export function cornerSizes(model) {
+  const corners = (model.st && model.st.corners) || [];
+  if (model.kind !== 'H' || model.st.elementary || !corners.length) return corners.map(() => CORNER_SIZE);
+  if (!cornerMemo.has(model)) sizesFor(model);
+  return (cornerMemo.get(model) || corners.map(() => CORNER_SIZE)).slice();
+}
+
 /** The copies of all cone points near the picture's centre, and for each cone point the distance to its nearest neighbour. */
 export function sizesFor(model) {
   if (model.kind === 'B') return [];
@@ -127,17 +256,22 @@ export function sizesFor(model) {
     // that horocycle counts as a neighbour's place)
     for (const c of sc.ideal || []) { const x = horoDist(base.p, c.X) + 0.05; if (x < d[f]) d[f] = Math.max(0, x); }
   }
-  const sizes = d.map((x) => Math.max(0.16, Math.min(0.9, 0.46 * (Number.isFinite(x) ? x : 1.2))));
+  const sizes = d.map((x) => Math.max(SIZE_MIN, Math.min(0.9, 0.46 * (Number.isFinite(x) ? x : 1.2))));
   // (then one size for every end of a handle, cusp, crown, corner, crosscap, or elementary waist)
   const feats = featuresOf(model);
   if (model.kind === 'H' && model.st.elementary) return feats.length ? feats.map(() => PORT_SIZE) : [PORT_SIZE];
+  // (a corner's print by the room it has, and a cone point's made smaller where a corner is in its way: cornerFit)
+  const fit = cornerFit(model, sc, sizes);
+  fit.cone.forEach((t, f) => { if (t < 1) sizes[f] = Math.max(Math.min(sizes[f], SIZE_MIN), sizes[f] * t); });
+  cornerMemo.set(model, fit.corner);
   const boundaryOnly = isBoundaryOnly(feats);
   for (const x of feats) {
     if (x.kind !== 'cone') {
       sizes[x.i] = (x.kind === 'port' || x.kind === 'halfFunnel') ? PORT_SIZE
         : (boundaryOnly && (x.kind === 'funnel' || x.kind === 'mirror' || x.kind === 'cross')) ? PORT_SIZE
         : x.kind === 'cusp' ? CUSP_SIZE
-        : (x.kind === 'crown' || x.kind === 'corner' || x.kind === 'ideal-corner') ? CORNER_SIZE
+        : (x.kind === 'corner' || x.kind === 'ideal-corner') ? fit.corner[x.corner] ?? CORNER_SIZE
+        : x.kind === 'crown' ? CORNER_SIZE
         : 0;
     }
   }
