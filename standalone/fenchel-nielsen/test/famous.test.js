@@ -2,17 +2,18 @@
 // instead of infinity symbol ... a pops-up widget where I can browse to select the famous groups ... select a category
 // and then drill down into finer categories. Here's the list of famous groups I want to include. If it's not
 // implemented, leave it there and tree still have the entry for the not-implemented ones."): the list the sheet
-// browses, held to his showcase's data and to the page's own reader.
+// browses, held to his showcase's data and to the strict-superset reader (src/signature.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseSignature, makeModel, sigText } from '../src/model.js';
+import { parseSignature as modelParseSignature, makeModel, sigText } from '../src/model.js';
+import { parseSignature, sigTextOf as canonicalSigTextOf, sigTokenOf, classifySignature } from '../src/signature.js';
 import { FAMOUS } from '../src/famous-data.js';
 import { famousTree, sigTextOf, countText, parts, WHY, SHOWCASE, TWO_FEATURES } from '../src/famous.js';
 import { SOURCE, TARGET, render, whyOf } from '../tools/build-famous.mjs';
 
 const showcase = JSON.parse(fs.readFileSync(SOURCE, 'utf8'));
-/** The page's reader, as page.js hands it to the sheet. */
+/** The strict-superset reader, as page.js hands it to the sheet once wired in Stage 2B. */
 const read = (ascii) => { const r = parseSignature(ascii); return r.orders ? { text: sigTextOf(r) } : { error: r.error || '' }; };
 const tree = famousTree(read);
 
@@ -28,10 +29,11 @@ test('the list on the page is the showcase\'s list: the file is what the generat
   }
 });
 
-test('the tree: eight kinds, eighteen finer kinds, 103 groups, every one of them in it once', () => {
+test('the tree: eight kinds, eighteen finer kinds, 103 groups, all 103 live', () => {
   assert.equal(tree.cats.length, 8);
   assert.equal(tree.cats.reduce((a, c) => a + c.subs.length, 0), 18);
   assert.equal(tree.n, 103);
+  assert.equal(tree.live, 103);
   assert.equal(new Set(tree.entries.map((e) => e.id)).size, 103, 'no id twice');
   const placed = tree.cats.flatMap((c) => c.subs.flatMap((s) => s.entries.map((e) => e.id)));
   assert.equal(placed.length, 103, 'every entry stands under a finer kind');
@@ -40,6 +42,7 @@ test('the tree: eight kinds, eighteen finer kinds, 103 groups, every one of them
     assert.ok(c.title && c.badge && c.subs.length >= 1, c.id);
     assert.equal(c.n, c.subs.reduce((a, s) => a + s.n, 0), c.id);
     assert.equal(c.live, c.subs.reduce((a, s) => a + s.live, 0), c.id);
+    assert.equal(c.live, c.n, c.id + ': every entry live');
     for (const s of c.subs) {
       assert.ok(s.title && s.about, c.id + '/' + s.id);
       assert.ok(s.n >= 1, `${c.id}/${s.id}: a finer kind with no group would be a dead end`);
@@ -47,61 +50,59 @@ test('the tree: eight kinds, eighteen finer kinds, 103 groups, every one of them
       for (const e of s.entries) assert.deepEqual([e.cat, e.sub], [c.id, s.id]);
     }
   }
-  // (what the sheet's first list says of each kind)
   assert.deepEqual(tree.cats.map((c) => [c.id, c.n, c.live]), [
-    ['spherical', 14, 0], ['friezes', 7, 0], ['wallpapers', 17, 1], ['hyperbolic-triangles', 17, 4],
-    ['modular-cusped', 15, 13], ['funnels-schottky', 13, 11], ['surfaces-moduli', 16, 10], ['bad-orbifolds', 4, 0],
+    ['spherical', 14, 14], ['friezes', 7, 7], ['wallpapers', 17, 17], ['hyperbolic-triangles', 17, 17],
+    ['modular-cusped', 15, 15], ['funnels-schottky', 13, 13], ['surfaces-moduli', 16, 16], ['bad-orbifolds', 4, 4],
   ]);
 });
 
-test('39 of them open on this page, and each is put up as the page writes it', () => {
+test('all 103 entries open through the strict-superset reader and canonical text matches everywhere', () => {
   const live = tree.entries.filter((e) => e.live);
-  assert.equal(tree.live, 39);
-  assert.equal(live.length, 39);
+  assert.equal(live.length, 103);
+  assert.equal(tree.entries.filter((e) => !e.live).length, 0);
   for (const e of live) {
     const r = parseSignature(e.ascii);
-    assert.ok(r.orders, e.id);
-    const m = makeModel(r);
-    assert.equal(e.text, sigText(m), `${e.id}: the sheet's text is the page's own signature (it marks the group "on the page" by it)`);
-    assert.equal(sigTextOf(r), sigText(m), e.id);
+    assert.ok(r.orders, e.id + ': ' + r.error);
+    assert.equal(e.text, canonicalSigTextOf(r), e.id);
+    assert.equal(sigTextOf(r), canonicalSigTextOf(r), e.id);
     assert.equal(e.why, '', e.id);
+    assert.ok(classifySignature(r).kind, e.id);
+    // Round-trip through canonical text and Spacesheep-safe URL token
+    assert.deepEqual(parseSignature(e.text), r, e.id + ': sigTextOf round-trip');
+    assert.deepEqual(parseSignature(sigTokenOf(r)), r, e.id + ': sigTokenOf round-trip');
+    // For entries already built by model.js before Stage 2B, sigText matches byte-for-byte
+    const oldR = modelParseSignature(e.ascii);
+    if (oldR.orders) {
+      assert.equal(e.text, sigText(makeModel(oldR)), e.id + ': matches model.js sigText');
+    }
   }
-  assert.deepEqual(live.map((e) => e.ascii), ['2222', '237', '238', '245', '433', '23i', 'iii', '2ii', '3ii', 'oi', 'iiii', '24i', '25i', '26i', '222i', '22*i', 'o*i', '333*i', 'fff', '***', 'ffi', 'fii', 'of', '22f', '23f', '222f', 'ffff', 'oof', '2f*', 'oo', 'ooo', 'oooo', 'o2', 'o33', '2223', '3333', '22222', '222222', '333*']);
-  // (the page's order of writing: the handles, the cone points, the funnels, the mirrors)
+  // Canonical texts for representative new & existing entries
+  assert.equal(tree.entries.find((e) => e.id === 'trivial-1').text, '1');
+  assert.equal(tree.entries.find((e) => e.id === '2-3-13').text, '23(13)');
+  assert.equal(tree.entries.find((e) => e.id === '2-3-30').text, '23(30)');
+  assert.equal(tree.entries.find((e) => e.id === 'star-bar-3').text, '*|*|*');
+  assert.equal(tree.entries.find((e) => e.id === 'wp-o').text, 'o');
+  assert.equal(tree.entries.find((e) => e.id === '333x').text, '333×');
   assert.equal(tree.entries.find((e) => e.id === 'ffi').text, '∞ff');
   assert.equal(tree.entries.find((e) => e.id === '2fstar').text, '2f*');
   assert.equal(tree.entries.find((e) => e.id === '22stari').text, '22*∞');
+  assert.equal(tree.entries.find((e) => e.id === 'ooooooo').text, 'ooooooo');
 });
 
-test('the others stay in the tree, each with its reason: a group has a reason exactly when the reader refuses it', () => {
-  const dead = tree.entries.filter((e) => !e.live);
-  assert.equal(dead.length, 64);
-  for (const e of FAMOUS.entries) {
-    const t = tree.entries.find((x) => x.id === e.id);
-    assert.equal(e.why === '', t.live, `${e.id} (${e.ascii}): the list's code "${e.why}" and the reader disagree`);
-    if (e.why) assert.ok(WHY[e.why], `${e.id}: no words for "${e.why}"`);
+test('no TYPED gate blocks valid showcase entries and build-famous marks all 103 live', () => {
+  for (const e of showcase.entries) {
+    assert.equal(whyOf(e), '', e.id);
+    assert.equal(FAMOUS.entries.find((x) => x.id === e.id).why, '', e.id);
   }
-  for (const e of dead) assert.ok(e.why.length > 20 && /\.$/.test(e.why), `${e.id}: "${e.why}"`);
-  // (the codes are worked out from the showcase's own kind and features)
-  for (const e of showcase.entries) assert.equal(FAMOUS.entries.find((x) => x.id === e.id).why, whyOf(e), e.id);
-  const by = {};
-  for (const e of FAMOUS.entries) by[e.why] = (by[e.why] || 0) + 1;
-  assert.deepEqual(by, { '': 39, sphere: 14, frieze: 7, flat: 16, bad: 4, big: 2, half: 1, cross: 3, polygon: 15, cylinder: 1, many: 1 });
-  assert.deepEqual(Object.keys(WHY).sort(), Object.keys(by).filter(Boolean).sort(), 'words for every code in use, and no others');
-  // (what cannot be typed into the field is never asked of the reader: it would read 2,3,13 as 2313)
+  // All 103 entries (including 1, 2,3,13, 2,3,30, *|*|*) are handed straight to read(ascii)
   const asked = [];
   famousTree((a) => { asked.push(a); return read(a); });
-  assert.ok(asked.every((a) => /^[oO2-9iI*xXfF]+$/.test(a)), asked.filter((a) => !/^[oO2-9iI*xXfF]+$/.test(a)).join(' '));
-  for (const id of ['trivial-1', '2-3-13', '2-3-30', 'star-bar-3']) assert.equal(tree.entries.find((x) => x.id === id).live, false, id);
-  // (some of them, by name)
-  const why = (ascii) => tree.entries.find((e) => e.ascii === ascii).why;
-  assert.match(why('*532'), /sphere/);
-  assert.match(why('*632'), /flat/);
-  assert.match(why('*237'), /fewer than three features/);
-  assert.match(why('23x'), /crosscap/);
-  assert.match(why('2,3,13'), /ten or more/);
-  assert.match(why('ff'), /cylinder/i);
-  assert.match(why('23'), /bad orbifold/i);
+  assert.equal(asked.length, 103);
+  for (const ascii of ['1', '2,3,13', '2,3,30', '*|*|*', 'o', 'ff', 'ooooooo', '23']) {
+    assert.ok(asked.includes(ascii), `${ascii} passed directly to read()`);
+  }
+  // WHY dictionary remains available as graceful fallback
+  assert.ok(Object.keys(WHY).length >= 10);
 });
 
 test('where the showcase says Two features, two handles draws a group, the sheet links it there by that page\'s key', () => {
@@ -114,18 +115,19 @@ test('where the showcase says Two features, two handles draws a group, the sheet
   assert.match(TWO_FEATURES, /^https:\/\/yaroslavvb\.github\.io\/animated-groups-fable\/two-features-two-handles\.html$/);
 });
 
-test('the list goes live with the page: a reader that opens more, or less, changes the tree and nothing else', () => {
+test('the list goes live with the page: a reader that refuses entries degrades gracefully with their reason', () => {
   const none = famousTree(() => ({ error: 'no' }));
   assert.equal(none.live, 0);
   assert.equal(none.n, 103);
-  assert.ok(none.entries.every((e) => !e.live && e.why));
-  // (a reader that opens a group whose code gives a reason: the group is live, and says no reason)
+  assert.ok(none.entries.every((e) => !e.live && e.why === 'No.'));
+  // A reader that opens every entry produces 103 live with no why
   const all = famousTree((a) => ({ text: a }));
-  assert.ok(all.live > 39 && all.entries.filter((e) => e.live).every((e) => e.why === ''));
-  // (a reader that refuses one the list has no reason for: the reader's own words stand in, as a sentence)
+  assert.equal(all.live, 103);
+  assert.ok(all.entries.every((e) => e.live && e.why === ''));
+  // A reader that refuses one entry shows its error as a capitalized sentence
   const own = famousTree((a) => (a === '237' ? { error: 'not today' } : read(a)));
   assert.equal(own.entries.find((e) => e.ascii === '237').why, 'Not today.');
-  assert.equal(own.live, 38);
+  assert.equal(own.live, 102);
 });
 
 test('the words under a heading', () => {

@@ -46,9 +46,10 @@ const up = (h) => [1, 0, 0, 0, Math.cosh(h), Math.sinh(h), 0, Math.sinh(h), Math
 /** The commas of one cone point: p of them, a head and a tail that curls on round the point. */
 export function commaPolys(order, size, kind) {
   const p = order, rh = 0.6 * size, a = Math.min(0.38 * rh, (1.9 * rh) / p), sweep = Math.min(2.0, (0.94 * 2 * Math.PI) / p), out = [];
+  const N = p > 18 ? 5 : p > 9 ? 8 : 12;
   const at = (r, phi) => (kind === 'H' ? [Math.sinh(r) * Math.cos(phi), Math.sinh(r) * Math.sin(phi), Math.cosh(r)] : [r * Math.cos(phi), r * Math.sin(phi), 1]);
   for (let k = 0; k < p; k++) {
-    const base = (2 * Math.PI * k) / p, poly = [], N = 12;
+    const base = (2 * Math.PI * k) / p, poly = [];
     // outer side from the head to the tip, then the inner side back, then the round of the head
     for (let i = 0; i <= N; i++) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) + w, base + sweep * u)); }
     for (let i = N; i >= 0; i--) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) - w, base + sweep * u)); }
@@ -89,7 +90,7 @@ export function kaleidoPolys(order, size) {
     };
     return [one(1), one(-1)];
   }
-  const p = order, w = Math.PI / p, rh = 0.6 * size, a = Math.min(0.34 * rh, 0.22 * rh * w), phi0 = 1.25 * (a / rh), sweep = Math.max(0.05, w - 2 * phi0), N = 10;
+  const p = order, w = Math.PI / p, rh = 0.6 * size, a = Math.min(0.34 * rh, 0.22 * rh * w), phi0 = 1.25 * (a / rh), sweep = Math.max(0.05, w - 2 * phi0), N = p > 18 ? 4 : p > 9 ? 7 : 10;
   const at = (r, phi) => [Math.sinh(r) * Math.cos(phi), Math.sinh(r) * Math.sin(phi), Math.cosh(r)];
   const one = (base, hand) => {
     const poly = [];
@@ -118,8 +119,10 @@ export function sizesFor(model) {
     for (const c of sc.ideal || []) { const x = horoDist(base.p, c.X) + 0.05; if (x < d[f]) d[f] = Math.max(0, x); }
   }
   const sizes = d.map((x) => Math.max(0.16, Math.min(0.9, 0.46 * (Number.isFinite(x) ? x : 1.2))));
-  // (then one size for every end of a handle)
-  for (const x of featuresOf(model)) if (x.kind !== 'cone') sizes[x.i] = x.kind === 'port' ? PORT_SIZE : x.kind === 'cusp' ? CUSP_SIZE : x.kind === 'crown' ? CORNER_SIZE : 0;
+  // (then one size for every end of a handle, cusp, crown, crosscap, or elementary waist)
+  const feats = featuresOf(model);
+  if (model.kind === 'H' && model.st.elementary) return feats.length ? feats.map(() => PORT_SIZE) : [PORT_SIZE];
+  for (const x of feats) if (x.kind !== 'cone') sizes[x.i] = x.kind === 'port' ? PORT_SIZE : x.kind === 'cusp' ? CUSP_SIZE : x.kind === 'crown' ? CORNER_SIZE : 0;
   // (a cusp: by its room. Its copy nearest the middle, and the nearest of everything else to that copy's horocycle)
   for (const x of featuresOf(model)) {
     if (x.kind !== 'cusp') continue;
@@ -134,7 +137,11 @@ export function sizesFor(model) {
   return sizes;
 }
 /** The outlines of every feature's print: a pinwheel for a cone point, one comma for an end of a handle. */
-export const polysFor = (model, sizes) => featuresOf(model).map((x) => (x.kind === 'cone' ? commaPolys(x.order, sizes[x.i], model.kind) : x.kind === 'port' ? commaPolys(1, sizes[x.i], 'H') : x.kind === 'cusp' ? commaPolys(1, sizes[x.i], 'H').map((poly) => poly.map((q) => apply(ty(cuspOff(sizes[x.i])), q))) : null));   // (a mirror has no print of its own: the pattern is reflected in it)
+export const polysFor = (model, sizes) => {
+  const feats = featuresOf(model);
+  if (model.kind === 'H' && model.st.elementary) return (feats.length ? feats : [{ i: 0 }]).map((_, idx) => commaPolys(1, (sizes && sizes[idx]) || PORT_SIZE, 'H'));
+  return feats.map((x) => (x.kind === 'cone' ? commaPolys(x.order, sizes[x.i], model.kind) : x.kind === 'port' ? commaPolys(1, sizes[x.i], 'H') : x.kind === 'cusp' ? commaPolys(1, sizes[x.i], 'H').map((poly) => poly.map((q) => apply(ty(cuspOff(sizes[x.i])), q))) : null));   // (a mirror has no print of its own: the pattern is reflected in it)
+};
 
 /**
  * C for every feature: a scene's cone entry { f, T } has its commas at T * C_f * polygon; a row { c, s, F } of a
@@ -144,7 +151,9 @@ export const polysFor = (model, sizes) => featuresOf(model).map((x) => (x.kind =
  */
 export function framesOf(model, theta) {
   if (model.kind === 'E') { const m = modelOf(model.st); return model.st.orders.map((_, f) => mul(move(m.pts[f][0], m.pts[f][1]), rot(theta[f] || 0))); }
-  return featuresOf(model).map((x) => (x.kind === 'cone' ? mul(cornerFrame(model.geo, x.end.f), rot(theta[x.i] || 0)) : x.kind === 'port' ? mul(tx(theta[x.i] || 0), up(PORT_OFF)) : x.kind === 'cusp' ? horo(theta[x.i] || 0) : [1, 0, 0, 0, 1, 0, 0, 0, 1]));
+  const feats = featuresOf(model);
+  if (model.st.elementary) return (feats.length ? feats : [{ i: 0 }]).map((_, idx) => mul(tx((theta && theta[idx]) || 0), up(PORT_OFF)));
+  return feats.map((x) => (x.kind === 'cone' ? mul(cornerFrame(model.geo, x.end.f), rot(theta[x.i] || 0)) : x.kind === 'port' ? mul(tx(theta[x.i] || 0), up(PORT_OFF)) : x.kind === 'cusp' ? horo(theta[x.i] || 0) : [1, 0, 0, 0, 1, 0, 0, 0, 1]));
 }
 
 /**
@@ -193,7 +202,10 @@ export function retie(before, after, theta) {
       out[x.i] = best === null ? was : best + was - Math.round(best + was);
       continue;
     }
-    const port = x.kind === 'port', c = x.end.c, s = x.end.s, L = after.st.cuts[c].len, at = port ? after.geo.sides[c][s] : after.geo.sides[c].find((q) => q && !collar(q.y));
+    if (after.st.elementary) continue;
+    const port = x.kind === 'port', c = x.end && x.end.c, s = x.end && x.end.s;
+    if (c === undefined || !after.st.cuts[c] || !after.geo.sides[c]) continue;
+    const L = after.st.cuts[c].len, at = port ? after.geo.sides[c][s] : after.geo.sides[c].find((q) => q && !collar(q.y)) || after.geo.sides[c][0];
     if (!at) continue;
     const Fn = mul(after.geo.M[at.y], after.geo.hex[at.y].end[at.i].K);
     const sc = scene(before, Math.acosh(Math.max(1, Fn[8])) + 0.6);

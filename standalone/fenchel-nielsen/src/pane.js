@@ -23,12 +23,13 @@
 //   spinorOf(M)     -> [ar, ai, br, bi, flip]                           the motion M as the pane's spinor
 
 import { mul, inv, apply, det, dist, toOrigin } from './hyp.js';
-import { tilesWithin, areaOf, geometry, cusped } from './tree.js';
+import { tilesWithin, areaOf, geometry, cusped, funnelled } from './tree.js';
 import { GH } from '../../two-features-two-handles/src/handles.js';
 import { makeDomain } from '../../classification-of-surfaces/src/sym/domains.js';
 import { analyse } from '../../classification-of-surfaces/src/sym/orbifold.js';
 
 const TAU = 2 * Math.PI;
+const FLIP_X = [-1, 0, 0, 0, 1, 0, 0, 0, 1];
 /** How far the look for copies of the standing hexagon goes, try after try; and how far any copy is taken (cosh of the distance). */
 const REACHES = [5.2, 6.6, 8, 9.4], Z_FAR = Math.cosh(13);
 /** A product g = a b is taken only if its own height is more than this part of the product of theirs (what is left of it after the cancelling is then sound to 1e-12). */
@@ -37,8 +38,15 @@ const SOUND = 1e-4;
 const NUDGE = [0.137, 0.059];
 
 const mirrorsOf = (st) => Array.from({ length: st.B || 0 }, (_, k) => ((st.crowns || [])[k] ? st.crowns[k].corners.map((j) => st.corners[j]) : []));
-/** The area of the model's surface. */
-export const surfaceArea = (m) => areaOf(m.st.orders, m.st.H || 0, mirrorsOf(m.st));
+const stateOf = (m) => (m && m.st ? m.st : m);
+/** The area of the model's surface (also accepts a raw hyperbolic state). */
+export const surfaceArea = (m) => {
+  const st = stateOf(m);
+  if (st.elementary) return 0;
+  if (st.mirrorDouble === 'poly' || st.mirrorDouble === 'cone-crown') return areaOf(st.orders, 0, [st.corners || []]);
+  if (st.mirrorDouble === 'half-funnel') return areaOf([], 0, st.corners && st.corners.length ? [st.corners] : [], 0, st.halfFunnels || 0);
+  return areaOf(st.orders, st.H || 0, mirrorsOf(st), st.X || 0, st.halfFunnels || 0);
+};
 
 /**
  * A motion of the hyperbolic plane (3 x 3 on the hyperboloid, turning the plane over or not) as the spinor the pane
@@ -165,16 +173,32 @@ function tileFrom(poly, els, Ci, C, p0) {
  */
 export function tileOf(m, log = null, from = 0) {
   lastFail = '';
+  if (!m) return null;
+  if (!m.kind && m.pants && m.cuts) m = { kind: 'H', st: m, geo: geometry(m) };
   if (m.kind !== 'H') return null;
   // (a surface with a cusp, or with a corner at infinity: its tile reaches the rim of the disc, which the pane's tiles do not; the page draws it itself)
   if (cusped(m.st)) { lastFail = 'a surface with a cusp is drawn by the page itself'; return null; }
-  const geo = m.geo, st = geo.st, H = geo.hex[st.root], M0 = geo.M[st.root], target = surfaceArea(m);
-  // p0: in the standing hexagon, off its middle
+  if (funnelled(m.st) || m.st.elementary) { lastFail = 'a surface with a funnel has no compact tile'; return null; }
+  const geo = m.geo || geometry(m.st), st = geo.st;
+  let rootY = st.root;
+  if (geo.hex[rootY].flat) {
+    const nf = geo.hex.findIndex((Hx) => !Hx.flat);
+    if (nf >= 0) rootY = nf;
+  }
+  const H = geo.hex[rootY], M0 = geo.M[rootY], target = surfaceArea(m);
+  const rootTop = !!(st.pants[rootY][1] && st.pants[rootY][1].twin);
+  const rootAllPar = st.mirrorDouble === 'poly' || ((st.mirrorDouble === 'cone-crown' || st.mirrorDouble === 'two-border') && !rootTop);
+  const allowFlip = !!(st.B || st.X || st.mirrorDouble);
+  // p0: in the standing hexagon, off its middle (and away from the x = 0 symmetry axis when standing on a symmetric top pants)
   const c = H.centre, v0 = H.verts[0], v1 = H.verts[Math.floor(H.verts.length / 2)];
-  const local = GH.norm([c[0] + NUDGE[0] * (v0[0] - c[0]) + NUDGE[1] * (v1[0] - c[0]), c[1] + NUDGE[0] * (v0[1] - c[1]) + NUDGE[1] * (v1[1] - c[1]), c[2] + NUDGE[0] * (v0[2] - c[2]) + NUDGE[1] * (v1[2] - c[2])]);
+  let local = GH.norm([c[0] + NUDGE[0] * (v0[0] - c[0]) + NUDGE[1] * (v1[0] - c[0]), c[1] + NUDGE[0] * (v0[1] - c[1]) + NUDGE[1] * (v1[1] - c[1]), c[2] + NUDGE[0] * (v0[2] - c[2]) + NUDGE[1] * (v1[2] - c[2])]);
+  if (rootTop && Math.abs(local[0]) < 1e-3) {
+    const vSide = H.verts.find((v) => Math.abs(v[0]) > 1e-3) || v0;
+    local = GH.norm([c[0] + 0.17 * (vSide[0] - c[0]), c[1] + 0.17 * (vSide[1] - c[1]), c[2] + 0.17 * (vSide[2] - c[2])]);
+  }
   const p0 = apply(M0, local), C = toOrigin(p0), Ci = inv(C);
   // (the same tiling seen from p0: the walk for copies is then round p0, wherever in the picture the page stands)
-  const geoC = geometry({ ...st, view: mul(C, st.view) }), M0ci = inv(geoC.M[st.root]);
+  const geoC = geometry({ ...st, view: mul(C, st.view) }), M0ci = inv(geoC.M[rootY]);
   // the symmetries, each as its motion in the frame that has p0 at the origin
   const els = [], seen = new Seen();
   seen.add([0, 0, 1], false);
@@ -195,7 +219,17 @@ export function tileOf(m, log = null, from = 0) {
   for (const reach of REACHES) {
     if (reach < from - 1e-9) continue;
     const z = Math.cosh(reach);
-    for (const t of tilesWithin(geoC, z)) if (t.y === st.root && t.par === 0) { const g = mul(t.M, M0ci), flip = det(g) < 0; if (flip && !st.B) continue; take(g, flip); }
+    for (const t of tilesWithin(geoC, z)) {
+      if (t.y !== rootY) continue;
+      if (t.par === 0 || rootAllPar) {
+        const g = mul(t.M, M0ci), flip = det(g) < 0;
+        if (!flip || allowFlip) take(g, flip);
+        if (rootTop && t.par === 0) {
+          const gf = mul(mul(t.M, FLIP_X), M0ci);
+          take(gf, !flip);
+        }
+      }
+    }
     if (!els.length) continue;
     // (for the products: the nearest few of them; all of them would be thousands on a large surface)
     const near = els.slice().sort((a, b) => a.w[2] - b.w[2]).slice(0, 48);

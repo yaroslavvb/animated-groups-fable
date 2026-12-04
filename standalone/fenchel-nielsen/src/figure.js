@@ -60,9 +60,16 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const wrapPi = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
-const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : 'c' + e.c + (e.s === 0 ? '-' : e.s === 1 ? '+' : ''));
+const keyOf = (e) => {
+  if (e.f !== undefined) return 'f' + e.f;
+  if (e.c !== undefined) return 'c' + e.c + (e.s === 0 ? '-' : e.s === 1 ? '+' : '');
+  if (e.x !== undefined) return 'x' + e.x;
+  if (e.cross !== undefined) return 'x' + e.cross;
+  if (e.key !== undefined) return String(e.key);
+  return 'e';
+};
 
-export const bodyR = (k) => 0.64 + 0.1 * k;
+export const bodyR = (k) => (k < 3 ? 0.94 : k <= 10 ? 0.64 + 0.1 * k : 1.64 + 0.18 * (k - 10));
 export const rhoOf = (len) => clamp(0.19 + 0.042 * len, 0.2, 0.5);
 /**
  * An OPEN FUNNEL's end (his ask, Wed 2 Dec 2026: "Find way to incorporate specifying open funnels ... as a valid
@@ -97,10 +104,27 @@ export function spikeOf(order, R) {
 }
 /** An open neck of radius rho on a ball of radius R, the cut standing open: where its rim and its foot are. */
 export function neckOf(rho, R) {
-  const x = Math.sqrt(R * R + Q2), rb = Math.min(0.93 * R, rho + 0.3 * R), zb = Math.sqrt(R * R - rb * rb);
+  const x = R <= 1.64 + 1e-9 ? Math.sqrt(R * R + Q2) : R + 0.146;
+  const flare = R <= 1.64 + 1e-9 ? 0.3 * R : Math.max(0.2, 0.3 * 1.64 * (1.64 / R) * (1.64 / R));
+  const rb = Math.min(0.93 * R, rho + flare), zb = Math.sqrt(R * R - rb * rb);
   return { x, zb, thB: Math.acos(zb / R), delta: x - zb };
 }
-const footOf = (view, cuts, R, e) => (e.f !== undefined ? spikeOf(view.orders[e.f], R).th0 : neckOf(cuts[e.c] ? cuts[e.c].rho : 0.3, R).thB);
+/** A crosscap cap of waist radius rho on a ball of radius R: its hole foot and pinched dome proportions. */
+export function crossOf(rho, R) {
+  const flare = R <= 1.64 + 1e-9 ? 0.16 * R : Math.max(0.12, 0.16 * 1.64 * (1.64 / R) * (1.64 / R));
+  const rc = Math.min(0.88 * R, rho + flare), zb = Math.sqrt(Math.max(0, R * R - rc * rc));
+  const thC = Math.acos(clamp(zb / R, -1, 1));
+  return { rc, zb, thC, H: 0.95 * rc, k: 0.56 * rc };
+}
+const isCrossEnd = (e, cuts) => e.kind === 'cross' || e.x !== undefined || e.cross !== undefined || (e.c !== undefined && cuts[e.c] && !!cuts[e.c].cross);
+const footOf = (view, cuts, R, e) => {
+  if (e.f !== undefined) return spikeOf((view.orders && view.orders[e.f]) || e.order || 2, R).th0;
+  if (isCrossEnd(e, cuts)) {
+    const rho = e.c !== undefined && cuts[e.c] ? cuts[e.c].rho : (e.rho || rhoOf(e.len ?? 2.4));
+    return crossOf(rho, R).thC;
+  }
+  return neckOf(cuts[e.c] ? cuts[e.c].rho : 0.3, R).thB;
+};
 
 // ---------------------------------------------------------------------------------------------------------------
 // vectors, and points of a ball
@@ -134,6 +158,17 @@ function childFrame(F, e, roll) { const zq = span(F, e.d), yq = V.turn(span(F, e
 /** The angles of a piece's ends on a ring, in their order; with a parent the first end is the neck to it, at the bottom. */
 function ring(view, cuts, ends, R, hasParent) {
   const k = ends.length, out = new Array(k);
+  if (k === 0) return out;
+  if (k === 1) { out[0] = hasParent ? Math.PI : 0; return out; }
+  if (k === 2) {
+    if (hasParent) { out[0] = Math.PI; out[1] = 0; return out; }
+    if (ends[0].s !== undefined && ends[1].s !== undefined && ends[0].c === ends[1].c) {
+      out[0] = -55 * DEG; out[1] = 55 * DEG;
+      return out;
+    }
+    out[0] = 0; out[1] = Math.PI;
+    return out;
+  }
   if (k === 3) { for (let i = 0; i < 3; i++) out[i] = Math.PI + (i * TAU) / 3; return out; }
   const fp = ends.map((e) => footOf(view, cuts, R, e)), room = TAU - 2 * fp.reduce((s, x) => s + x, 0);
   const a0 = hasParent ? Math.PI : Math.PI - Math.PI / k;
@@ -141,6 +176,37 @@ function ring(view, cuts, ends, R, hasParent) {
   out[0] = a0;
   for (let i = 1; i < k; i++) out[i] = out[i - 1] + fp[i - 1] + fp[i] + room / k;
   return out;
+}
+
+/** Place every end's home direction & front on a ball piece (single ring for <=10 ends; staggered +-20 deg rings for >10). */
+function placeHomes(view, cuts, p) {
+  const k = p.ends.length, hasParent = p.parent !== null;
+  if (k <= 10) {
+    const a = ring(view, cuts, p.ends, p.R, hasParent);
+    p.ends.forEach((e, i) => { e.h = isUp(p, e) ? DOWN : [Math.sin(a[i]), 0, Math.cos(a[i])]; e.d = e.h; e.hf = FRONT; e.fr = FRONT; });
+    return;
+  }
+  const LAT = 20 * DEG, a0 = hasParent ? Math.PI : Math.PI - Math.PI / k;
+  const nTop = Math.ceil(k / 2), nBot = Math.floor(k / 2);
+  p.ends.forEach((e, i) => {
+    if (isUp(p, e)) { e.h = DOWN; e.d = DOWN; e.hf = FRONT; e.fr = FRONT; return; }
+    let lon, lat;
+    if (hasParent || k % 2 === 0) {
+      lon = a0 + (i * TAU) / k;
+      lat = ((hasParent ? i % 2 === 1 : i % 2 === 0) ? 1 : -1) * LAT;
+    } else if (i % 2 === 0) {
+      lon = Math.PI + ((i / 2) * TAU) / nTop;
+      lat = LAT;
+    } else {
+      lon = Math.PI + ((((i - 1) / 2) + 0.5) * TAU) / nBot;
+      lat = -LAT;
+    }
+    const eq = [Math.sin(lon), 0, Math.cos(lon)];
+    e.h = V.norm([Math.cos(lat) * eq[0], Math.sin(lat), Math.cos(lat) * eq[2]]);
+    e.d = e.h;
+    e.hf = carry(FRONT, eq, e.h);
+    e.fr = e.hf;
+  });
 }
 
 /**
@@ -176,62 +242,102 @@ function relax(home, feet, mob, wall = null) {
 const mobOf = (p, ends = p.ends) => ends.map((e) => (isUp(p, e) ? 0 : e.c !== undefined ? 0.3 : 1));
 
 // ---------------------------------------------------------------------------------------------------------------
-const cutMap = (view) => Object.fromEntries(view.cuts.map((c) => [c.id, c]));
+const cutMap = (view) => Object.fromEntries((view && view.cuts ? view.cuts : []).map((c) => [c.id, c]));
+const cloneSpec = (s) => (s ? { ...s, corners: Array.isArray(s.corners) ? s.corners.slice() : s.corners, halfFunnels: Array.isArray(s.halfFunnels) ? s.halfFunnels.map((x) => (x && typeof x === 'object' ? { ...x } : x)) : s.halfFunnels, interiorCones: Array.isArray(s.interiorCones) ? s.interiorCones.map((x) => (x && typeof x === 'object' ? { ...x } : x)) : s.interiorCones, arcs: Array.isArray(s.arcs) ? s.arcs.map((x) => (x && typeof x === 'object' ? { ...x } : x)) : s.arcs, cones: Array.isArray(s.cones) ? s.cones.map((x) => (x && typeof x === 'object' ? { ...x } : x)) : s.cones, boundary: Array.isArray(s.boundary) ? s.boundary.map((x) => ({ ...x })) : s.boundary } : null);
 /** (vectors are never changed in place, so a copy of a layout may share them) */
-const cloneLayout = (L) => ({ root: L.root, next: L.next, pieces: Object.fromEntries(Object.entries(L.pieces).map(([id, p]) => [id, { ...p, ends: p.ends.map((e) => ({ ...e })) }])), cuts: Object.fromEntries(Object.entries(L.cuts).map(([id, c]) => [id, { ...c, lens: c.lens ? { ...c.lens } : null }])) });
+const cloneLayout = (L) => ({ root: L.root, next: L.next, pieces: Object.fromEntries(Object.entries(L.pieces).map(([id, p]) => [id, { ...p, ends: p.ends.map((e) => ({ ...e })), ...(p.spec ? { spec: cloneSpec(p.spec) } : {}) }])), cuts: Object.fromEntries(Object.entries(L.cuts).map(([id, c]) => [id, { ...c, lens: c.lens ? { ...c.lens } : null }])) });
 const isUp = (p, e) => p.parent !== null && e.c === p.parent;
 
 /** Stand a piece's ends: at their homes, as far as their feet allow. */
 function stand(L, view, p) {
+  if (!p.ends.length) return;
   const P = relax(p.ends.map((e) => e.h), p.ends.map((e) => footOf(view, L.cuts, p.R, e)), mobOf(p));
   p.ends.forEach((e, i) => { e.fr = carry(e.hf, e.h, P[i]); e.d = P[i]; });
 }
+/** Extract a normalized plate/tube spec from a model piece descriptor (accepts flat fields or nested piece.plate / piece.tube). */
+function specOfPiece(mp) {
+  if (!mp || (mp.shape !== 'plate' && mp.shape !== 'tube')) return null;
+  const src = mp.shape === 'plate' ? (mp.plate && typeof mp.plate === 'object' ? { ...mp, ...mp.plate } : mp) : (mp.tube && typeof mp.tube === 'object' ? { ...mp, ...mp.tube } : mp);
+  return cloneSpec(src);
+}
+const isFlag = (v) => v !== undefined && v !== false;
 /** Everything as it is at rest: every piece's size, every neck's width, every cut open and turned by its twist. */
 function settle(L, view) {
   const cm = cutMap(view);
-  for (const c of Object.values(L.cuts)) { const m = cm[c.id]; if (m) { c.rho = rhoOf(m.len); c.roll = (c.base || 0) - TAU * m.tw; } c.sep = 1; c.lens = null; }
-  for (const p of Object.values(L.pieces)) { p.R = bodyR(p.ends.length); stand(L, view, p); }
+  for (const c of Object.values(L.cuts)) {
+    const m = cm[c.id];
+    if (m) { c.rho = rhoOf(m.len); c.len = m.len; c.roll = (c.base || 0) - TAU * (m.tw || 0); }
+    c.sep = 1; c.lens = null;
+  }
+  const vps = (view && view.pieces) || [];
+  for (const p of Object.values(L.pieces)) {
+    const mp = vps[p.mi !== undefined ? p.mi : 0];
+    if (p.shape === 'plate' || p.shape === 'tube') {
+      if (mp && mp.shape === p.shape) p.spec = specOfPiece(mp);
+      p.R = 1.15;
+      continue;
+    }
+    const mpEnds = mp && mp.ends ? mp.ends : [];
+    for (const e of p.ends) {
+      const me = mpEnds.find((x) => keyOf(x) === e.key);
+      if (me && Number.isFinite(me.len)) e.len = me.len;
+      if (isCrossEnd(e, L.cuts)) {
+        if (e.c === undefined) e.rho = rhoOf(e.len ?? 2.4);
+        else if (L.cuts[e.c] && !cm[e.c] && Number.isFinite(e.len)) { L.cuts[e.c].len = e.len; L.cuts[e.c].rho = rhoOf(e.len); }
+      }
+    }
+    p.R = bodyR(p.ends.length); stand(L, view, p);
+  }
   return L;
 }
 /** After a Cut or a Join the twists may read differently (the same surface, other coordinates): no piece turns for that. */
 function rebase(L, view) {
   const cm = cutMap(view);
-  for (const c of Object.values(L.cuts)) { const m = cm[c.id]; if (m) c.base = c.roll + TAU * m.tw; }
+  for (const c of Object.values(L.cuts)) { const m = cm[c.id]; if (m) c.base = c.roll + TAU * (m.tw || 0); }
   return L;
 }
 
 export function build(view) {
   const L = { root: 0, next: 0, pieces: {}, cuts: {} };
-  if (!view.pieces.length) return L;
+  if (!view || !view.pieces || !view.pieces.length) return L;
   const cm = cutMap(view);
   // the root: the piece with the most ends (the first of them)
   let r = 0;
-  view.pieces.forEach((p, i) => { if (p.ends.length > view.pieces[r].ends.length) r = i; });
+  view.pieces.forEach((p, i) => { if ((p.ends ? p.ends.length : 0) > (view.pieces[r].ends ? view.pieces[r].ends.length : 0)) r = i; });
   const idOf = new Map(), todo = [[r, null]];
   while (todo.length) {
     const [mi, parentCut] = todo.shift(), id = L.next++;
     idOf.set(mi, id);
-    let ends = view.pieces[mi].ends.map((e) => ({ key: keyOf(e), ...e }));
-    if (parentCut !== null) { const i0 = ends.findIndex((e) => e.c === parentCut); ends = ends.slice(i0).concat(ends.slice(0, i0)); }
-    L.pieces[id] = { id, parent: parentCut, ends, R: bodyR(ends.length) };
+    const mp = view.pieces[mi], shape = mp.shape || 'ball';
+    let ends = (mp.ends || []).map((e) => ({ key: keyOf(e), ...e }));
+    if (parentCut !== null) { const i0 = ends.findIndex((e) => e.c === parentCut); if (i0 >= 0) ends = ends.slice(i0).concat(ends.slice(0, i0)); }
+    const spec = specOfPiece(mp);
+    L.pieces[id] = { id, parent: parentCut, ends, R: shape === 'ball' ? bodyR(ends.length) : 1.15, mi, ...(shape !== 'ball' ? { shape, spec } : {}) };
     if (parentCut !== null) L.cuts[parentCut].b = id;
+    if (shape !== 'ball') continue;
     for (const e of ends) {
-      if (e.c === undefined || e.c === parentCut) continue;
-      if (e.s !== undefined) { if (!L.cuts[e.c]) L.cuts[e.c] = { id: e.c, waist: true, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c] ? cm[e.c].len : 2), sep: 1, lens: null }; continue; }
-      if (cm[e.c] && cm[e.c].mir !== undefined) { L.cuts[e.c] = { id: e.c, mirror: true, flare: !!cm[e.c].open, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c].len), sep: 1, lens: null }; continue; }
-      if (cm[e.c] && cm[e.c].crown !== undefined) { L.cuts[e.c] = { id: e.c, crown: cm[e.c].corners.slice(), a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c].len), sep: 1, lens: null }; continue; }
-      const other = view.pieces.findIndex((q, j) => j !== mi && q.ends.some((x) => x.c === e.c));
+      if (e.c === undefined) { if (isCrossEnd(e, L.cuts)) e.rho = rhoOf(e.len ?? 2.4); continue; }
+      if (e.c === parentCut) continue;
+      if (e.s !== undefined) { if (!L.cuts[e.c]) L.cuts[e.c] = { id: e.c, waist: true, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c] ? cm[e.c].len : 2), len: cm[e.c] ? cm[e.c].len : 2, sep: 1, lens: null }; continue; }
+      if (e.kind === 'cross' || (cm[e.c] && isFlag(cm[e.c].cross))) { const cl = cm[e.c] && Number.isFinite(cm[e.c].len) ? cm[e.c].len : (Number.isFinite(e.len) ? e.len : 2.4); L.cuts[e.c] = { id: e.c, cross: true, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cl), len: cl, sep: 1, lens: null }; continue; }
+      if (cm[e.c] && cm[e.c].mir !== undefined) { L.cuts[e.c] = { id: e.c, mirror: true, flare: !!cm[e.c].open, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c].len), len: cm[e.c].len, sep: 1, lens: null }; continue; }
+      if (cm[e.c] && cm[e.c].crown !== undefined) { L.cuts[e.c] = { id: e.c, crown: cm[e.c].corners.slice(), a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c].len), len: cm[e.c].len, sep: 1, lens: null }; continue; }
+      const other = view.pieces.findIndex((q, j) => j !== mi && (q.ends || []).some((x) => x.c === e.c));
       if (other < 0) continue;
-      L.cuts[e.c] = { id: e.c, a: id, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c] ? cm[e.c].len : 2.6), sep: 1, lens: null };
+      L.cuts[e.c] = { id: e.c, a: id, b: -1, roll: 0, base: 0, rho: rhoOf(cm[e.c] ? cm[e.c].len : 2.6), len: cm[e.c] ? cm[e.c].len : 2.6, sep: 1, lens: null };
       todo.push([other, e.c]);
     }
   }
-  L.root = idOf.get(r);
-  // every piece's ends on a ring, in the model's order (counter-clockwise seen from the front)
-  for (const p of Object.values(L.pieces)) {
-    const a = ring(view, L.cuts, p.ends, p.R, p.parent !== null);
-    p.ends.forEach((e, i) => { e.h = isUp(p, e) ? DOWN : [Math.sin(a[i]), 0, Math.cos(a[i])]; e.d = e.h; e.hf = FRONT; e.fr = FRONT; });
+  // also register non-ball cuts (arcs, half-funnels, tube length sliders) so mix/retarget track them
+  for (const mc of view.cuts || []) {
+    if (L.cuts[mc.id]) continue;
+    if (isFlag(mc.arc) || isFlag(mc.halfFunnel) || Object.values(L.pieces).some((p) => p.shape === 'plate' || p.shape === 'tube')) {
+      L.cuts[mc.id] = { id: mc.id, ...(isFlag(mc.arc) ? { arc: true } : {}), ...(isFlag(mc.halfFunnel) ? { halfFunnel: true } : {}), aux: true, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(mc.len ?? 2.4), len: mc.len ?? 2.4, sep: 1, lens: null };
+    }
   }
+  L.root = idOf.get(r);
+  // every ball piece's ends on its ring (or staggered rings when > 10)
+  for (const p of Object.values(L.pieces)) if (!p.shape || p.shape === 'ball') placeHomes(view, L.cuts, p);
   return settle(L, view);
 }
 
@@ -245,6 +351,13 @@ export function mix(A, B, t) {
     const pa = A.pieces[id], p = L.pieces[id];
     if (!pa) continue;
     p.R = lerp(pa.R, p.R, t);
+    if (p.shape === 'plate' || p.shape === 'tube') {
+      if (pa.spec && p.spec) {
+        if (Number.isFinite(pa.spec.aspect) && Number.isFinite(p.spec.aspect)) p.spec.aspect = lerp(pa.spec.aspect, p.spec.aspect, t);
+        if (Number.isFinite(pa.spec.len) && Number.isFinite(p.spec.len)) p.spec.len = lerp(pa.spec.len, p.spec.len, t);
+      }
+      continue;
+    }
     for (const e of p.ends) {
       const ea = pa.ends.find((x) => x.key === e.key);
       if (!ea) continue;
@@ -256,6 +369,7 @@ export function mix(A, B, t) {
     const ca = A.cuts[id], cb = B.cuts[id], c = L.cuts[id];
     if (!ca) continue;
     c.roll = ca.roll + wrapPi(cb.roll - ca.roll) * t; c.rho = lerp(ca.rho, cb.rho, t); c.sep = lerp(ca.sep, cb.sep, t);
+    if (Number.isFinite(ca.len) && Number.isFinite(cb.len)) c.len = lerp(ca.len, cb.len, t);
     c.lens = cb.lens || ca.lens;
   }
   return L;
@@ -288,11 +402,12 @@ const PLACE = 9;
  */
 export function layoutToken(L, name) {
   if (!L || !L.pieces[L.root]) return '';
+  for (const p of Object.values(L.pieces)) if ((p.shape && p.shape !== 'ball') || !p.ends.length) return '';
   const order = [];
   const go = (id) => { order.push(id); for (const e of L.pieces[id].ends) { const c = e.c === undefined ? null : L.cuts[e.c]; if (c && c.a === id && L.pieces[c.b]) go(c.b); } };
   go(L.root);
   const pieces = order.map((id) => { const p = L.pieces[id], up = p.ends.findIndex((e) => isUp(p, e)); return p.ends.map(name).join('') + '-' + (up < 0 ? 'x' : String(up)) + '-' + p.ends.map(packEnd).join(''); });
-  const cuts = Object.values(L.cuts).map((c) => [name(c.waist ? { c: c.id, s: 0 } : { c: c.id }), c]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([ch, c]) => ch + b36(((c.base || 0) / TAU) * B36)).join('');
+  const cuts = Object.values(L.cuts).filter((c) => !c.aux).map((c) => [name(c.waist ? { c: c.id, s: 0 } : { c: c.id }), c]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([ch, c]) => ch + b36(((c.base || 0) / TAU) * B36)).join('');
   return pieces.join('.') + '_' + cuts;
 }
 /** The layout a layoutToken describes, for this view; null if it is not one of this view's (then build() it). */
@@ -300,6 +415,7 @@ export function layoutFrom(view, token, endOf) {
   try {
     const [body, bases = ''] = String(token || '').split('_'), groups = body.split('.'), cm = cutMap(view);
     if (!body || groups.length !== view.pieces.length) return null;
+    if (view.pieces.some((p) => (p.shape && p.shape !== 'ball') || !(p.ends && p.ends.length))) return null;
     const L = { root: 0, next: 0, pieces: {}, cuts: {} }, used = new Set();
     for (const g of groups) {
       const [names, up, data] = g.split('-');
@@ -311,7 +427,7 @@ export function layoutFrom(view, token, endOf) {
         return { key: keyOf(e), ...e, h: unpackDir(at), hf: unpackFront(at, data.slice(PLACE * i + 6, PLACE * i + PLACE)) };
       });
       // one of the model's pieces, each once
-      const keys = ends.map((e) => e.key).sort().join(), mi = view.pieces.findIndex((q, i) => !used.has(i) && q.ends.map(keyOf).sort().join() === keys);
+      const keys = ends.map((e) => e.key).sort().join(), mi = view.pieces.findIndex((q, i) => !used.has(i) && (q.ends || []).map(keyOf).sort().join() === keys);
       if (mi < 0) return null;
       used.add(mi);
       const id = L.next++, neck = up === 'x' ? null : ends[Number(up)];
@@ -323,15 +439,16 @@ export function layoutFrom(view, token, endOf) {
       if (e.c === undefined) continue;
       const mc = cm[e.c];
       if (!mc) return null;
-      const fresh = { id: e.c, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(mc.len), sep: 1, lens: null };
+      const fresh = { id: e.c, a: -1, b: -1, roll: 0, base: 0, rho: rhoOf(mc.len), len: mc.len, sep: 1, lens: null };
       if (e.s !== undefined) { L.cuts[e.c] = L.cuts[e.c] || { ...fresh, waist: true }; continue; }
+      if (e.kind === 'cross' || (mc.cross !== undefined && mc.cross !== false)) { L.cuts[e.c] = { ...fresh, cross: true }; continue; }
       if (mc.mir !== undefined) { L.cuts[e.c] = { ...fresh, mirror: true, flare: !!mc.open }; continue; }
       if (mc.crown !== undefined) { L.cuts[e.c] = { ...fresh, crown: mc.corners.slice() }; continue; }
       const c = L.cuts[e.c] = L.cuts[e.c] || fresh;
       if (p.parent === e.c) c.b = p.id; else c.a = p.id;
     }
     // every other cut has a piece on either side, and every piece hangs from the root
-    for (const c of Object.values(L.cuts)) if (!c.waist && !c.mirror && !c.crown && (c.a < 0 || c.b < 0 || L.pieces[c.b].parent !== c.id)) return null;
+    for (const c of Object.values(L.cuts)) if (!c.waist && !c.mirror && !c.crown && !c.cross && !c.aux && (c.a < 0 || c.b < 0 || L.pieces[c.b].parent !== c.id)) return null;
     for (let i = 0; i + 4 <= bases.length; i += 4) { const e = endOf(bases[i]), q = parseInt(bases.slice(i + 1, i + 4), 36); if (e && e.c !== undefined && L.cuts[e.c] && Number.isFinite(q)) L.cuts[e.c].base = (q / B36) * TAU; }
     settle(L, view);
     if (Object.keys(frames(L)).length !== groups.length) return null;
@@ -449,7 +566,7 @@ function capPlan(view, cuts, X, kx, ky, toward) {
  * alpha from it, on the ball of `piece`; still: nothing has to move first. toward: the direction of the eye, or null.
  */
 export function capOf(L, view, x, y, toward = null) {
-  const X = Object.values(L.pieces).find((p) => p.ends.some((e) => e.key === x) && p.ends.some((e) => e.key === y));
+  const X = Object.values(L.pieces).find((p) => (!p.shape || p.shape === 'ball') && p.ends.some((e) => e.key === x) && p.ends.some((e) => e.key === y));
   if (!X || X.ends.length < 4) return null;
   const F = frames(L)[X.id];
   if (!F) return null;
@@ -619,10 +736,492 @@ export function tubePath(a, b) {
  *   tubes: [{ c, a, b (the two ports), rho, tw, path: [points of its middle line] }],
  *   centre, radius }
  */
+// ---------------------------------------------------------------------------------------------------------------
+// Mirror plate & tube/strip pieces (Contract E: piece.shape === 'plate' | 'tube')
+
+const cubic2 = (a, b, c, d, t) => {
+  const u = 1 - t, k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t;
+  return [k0 * a[0] + k1 * b[0] + k2 * c[0] + k3 * d[0], k0 * a[1] + k1 * b[1] + k2 * c[1] + k3 * d[1]];
+};
+const rot2 = (v, a) => { const cs = Math.cos(a), sn = Math.sin(a); return [v[0] * cs - v[1] * sn, v[0] * sn + v[1] * cs]; };
+const wrap2pi = (a) => { a %= TAU; return a < 0 ? a + TAU : a; };
+/** Plate local (u right, v up, h toward eye) -> world right-handed frame U=[-1,0,0], V=[0,0,1], N=[0,1,0]. */
+const plateToWorld = (u, v, h = 0) => [-u, h, v];
+
+/** Exact positive ray distance from (0, 0) along angle `th` to a star-shaped closed 2D contour. */
+function rayRadius(contour, th) {
+  const dx = Math.cos(th), dy = Math.sin(th), n = contour.length;
+  let best = 0;
+  for (let i = 0; i < n; i++) {
+    const P = contour[i], Q = contour[(i + 1) % n], ex = Q.u - P.u, ey = Q.v - P.v, den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const t = (P.u * ey - P.v * ex) / den, u = (P.u * dy - P.v * dx) / den;
+    if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6 && t > best) best = t;
+  }
+  return best > 1e-6 ? best : 1;
+}
+
+/** Build the resolved 3D geometry descriptor for a mirror plate piece (piece.shape === 'plate'). */
+function buildPlatePose(p, view, L) {
+  const cfg = p.spec || {}, cm = cutMap(view), vcuts = (view && view.cuts) || [], orders = (view && view.orders) || [];
+  const liveLen = (item, def = 2.4) => {
+    if (item && typeof item === 'object') {
+      const cid = item.id !== undefined ? item.id : item.c;
+      if (cid !== undefined && L.cuts[cid] && Number.isFinite(L.cuts[cid].len)) return L.cuts[cid].len;
+      if (cid !== undefined && cm[cid] && Number.isFinite(cm[cid].len)) return cm[cid].len;
+      if (Number.isFinite(item.len)) return item.len;
+    } else if (typeof item === 'number' && Number.isFinite(item)) return item;
+    return def;
+  };
+  const rawCorners = Array.isArray(cfg.corners) ? cfg.corners.slice() : [];
+  const hfCuts = vcuts.filter((c) => isFlag(c.halfFunnel) || isFlag(c.open));
+  let halfFunnels = [];
+  if (Array.isArray(cfg.halfFunnels)) {
+    halfFunnels = cfg.halfFunnels.map((item, j) => {
+      const cid = item && typeof item === 'object' ? (item.id !== undefined ? item.id : item.c) : (hfCuts[j] ? hfCuts[j].id : undefined);
+      const len = cid !== undefined && L.cuts[cid] && Number.isFinite(L.cuts[cid].len) ? L.cuts[cid].len : liveLen(item, hfCuts[j] ? hfCuts[j].len : 2.4);
+      return { idx: j, id: cid, key: item && item.key ? item.key : (cid !== undefined ? 'c' + cid : 'h' + j), len };
+    });
+  } else if (typeof cfg.halfFunnels === 'number' && cfg.halfFunnels > 0) {
+    for (let j = 0; j < cfg.halfFunnels; j++) {
+      const c = hfCuts[j];
+      const len = c ? (L.cuts[c.id] && Number.isFinite(L.cuts[c.id].len) ? L.cuts[c.id].len : c.len) : 2.4;
+      halfFunnels.push({ idx: j, id: c ? c.id : undefined, key: c ? 'c' + c.id : 'h' + j, len: Number.isFinite(len) ? len : 2.4 });
+    }
+  }
+  // Build cyclic boundary slots (corners and/or half-funnels)
+  let slots = [];
+  if (Array.isArray(cfg.boundary) && cfg.boundary.length) {
+    let ci = 0, hi = 0;
+    slots = cfg.boundary.map((b) => {
+      if (b.kind === 'halfFunnel') {
+        const len = liveLen(b, hfCuts[hi] ? hfCuts[hi].len : 2.4);
+        return { kind: 'halfFunnel', len, id: b.id ?? b.c, idx: hi++, key: b.key || (b.id !== undefined ? 'c' + b.id : 'h' + (hi - 1)) };
+      }
+      return { kind: 'corner', order: b.order ?? 2, idx: ci++ };
+    });
+  } else {
+    slots = rawCorners.map((m, ci) => ({ kind: 'corner', order: m, idx: ci }))
+      .concat(halfFunnels.map((hf) => ({ kind: 'halfFunnel', len: hf.len, id: hf.id, idx: hf.idx, key: hf.key })));
+  }
+  // Interior cones (explicit cfg.interiorCones or { f } entries in piece.ends)
+  const endCones = (p.ends || []).filter((e) => e.f !== undefined);
+  let rawCones = [];
+  if (Array.isArray(cfg.interiorCones)) {
+    rawCones = cfg.interiorCones.map((x, i) => {
+      const fDef = endCones[i] ? endCones[i].f : (orders[i] !== undefined ? i : undefined);
+      return typeof x === 'number'
+        ? { order: x, f: fDef, key: fDef !== undefined ? 'f' + fDef : 'ic' + i }
+        : { ...x, f: x.f !== undefined ? x.f : fDef, order: x.order ?? (x.f !== undefined && orders[x.f] !== undefined ? orders[x.f] : 2), key: x.key || (x.f !== undefined ? 'f' + x.f : fDef !== undefined ? 'f' + fDef : 'ic' + i) };
+    });
+  } else {
+    rawCones = endCones.map((e) => ({ f: e.f, key: e.key, order: orders[e.f] !== undefined ? orders[e.f] : (e.order || 2) }));
+  }
+  // Orthogeodesic arcs (explicit cfg.arcs, cut.arc cuts, or cfg.arcs === true)
+  const arcCuts = vcuts.filter((c) => isFlag(c.arc));
+  let rawArcs = [];
+  if (Array.isArray(cfg.arcs)) {
+    rawArcs = cfg.arcs.map((a, j) => {
+      const cid = a && typeof a === 'object' ? (a.id !== undefined ? a.id : a.c) : (arcCuts[j] ? arcCuts[j].id : undefined);
+      const len = cid !== undefined && L.cuts[cid] && Number.isFinite(L.cuts[cid].len) ? L.cuts[cid].len : liveLen(a, arcCuts[j] ? arcCuts[j].len : 2.4);
+      return { ...(a && typeof a === 'object' ? a : {}), id: cid, key: a && a.key ? a.key : (cid !== undefined ? 'c' + cid : 'a' + j), len };
+    });
+  } else if (arcCuts.length) {
+    rawArcs = arcCuts.map((c, j) => ({ id: c.id, key: 'c' + c.id, len: L.cuts[c.id] && Number.isFinite(L.cuts[c.id].len) ? L.cuts[c.id].len : c.len }));
+  } else if (cfg.arcs === true) {
+    const nArc = Math.max(1, slots.length - 3);
+    for (let j = 0; j < nArc; j++) rawArcs.push({ id: vcuts[j] ? vcuts[j].id : undefined, key: vcuts[j] ? 'c' + vcuts[j].id : 'a' + j, len: vcuts[j] ? liveLen(vcuts[j], 2.4) : 2.4 });
+  }
+  // Effective aspect ratio (live from cfg.aspect or arc/cut length)
+  let aspect = Number.isFinite(cfg.aspect) && cfg.aspect > 0 ? cfg.aspect : 0;
+  if (!aspect) {
+    if (slots.length === 4 && rawArcs.length >= 1) aspect = Math.exp(0.28 * ((rawArcs[0].len ?? 2.4) - 2.4));
+    else if (slots.length === 2 && (rawArcs.length >= 1 || vcuts.length === 1)) aspect = Math.exp(0.26 * ((((rawArcs[0] || vcuts[0]).len) ?? 2.4) - 2.4));
+    else aspect = 1;
+  }
+  const effAspect = clamp(aspect, 0.35, 2.85), sx = Math.sqrt(effAspect), sy = 1 / sx;
+  const K = slots.length, hasHF = slots.some((s) => s.kind === 'halfFunnel');
+  const hemisphere = K === 0 && rawCones.length === 0 && cfg.hemisphere !== false;
+  const dome = Number.isFinite(cfg.dome) ? cfg.dome : (hemisphere ? 0.68 : 0.18);
+  const contour = [], cornerPts = [], hfInfo = [], edgeRanges = [];
+
+  if (K === 0) {
+    // 0 corners: equatorial hemisphere '*' or smooth circular mirror disc 'n*'
+    const N = 96, R0 = 1.0;
+    for (let j = 0; j < N; j++) {
+      const th = (TAU * j) / N;
+      contour.push({ u: R0 * sx * Math.cos(th), v: R0 * sy * Math.sin(th), mirror: true });
+    }
+    edgeRanges.push([0, N - 1]);
+  } else if (K === 1) {
+    const s0 = slots[0];
+    if (s0.kind === 'halfFunnel') {
+      const N = 84, R0 = 0.96, hw = clamp(0.14 + 0.40 * rhoOf(s0.len), 0.18, 0.36);
+      const aOpen = Math.asin(clamp(hw / R0, 0.12, 0.45)), aStart = aOpen, aEnd = TAU - aOpen;
+      const pPlus = [R0 * Math.cos(aOpen), R0 * Math.sin(aOpen)], pMinus = [R0 * Math.cos(-aOpen), R0 * Math.sin(-aOpen)];
+      const m0 = contour.length;
+      for (let j = 0; j <= 8; j++) { const t = j / 8; contour.push({ u: lerp(pMinus[0], pPlus[0], t), v: lerp(pMinus[1], pPlus[1], t), mirror: false, halfFunnel: 0 }); }
+      const e0 = contour.length;
+      for (let j = 1; j < N; j++) { const a = aStart + ((aEnd - aStart) * j) / N; contour.push({ u: R0 * Math.cos(a), v: R0 * Math.sin(a), mirror: true }); }
+      edgeRanges.push([e0, contour.length - 1]);
+      hfInfo.push({ idx: 0, id: s0.id, key: s0.key, len: s0.len, width: 2 * hw, hw, R_hf: R0 * Math.cos(aOpen), rHat: [1, 0], tHat: [0, 1], start: pMinus, end: pPlus, mouthStart: m0, mouthEnd: m0 + 8 });
+    } else if (s0.order === Infinity) {
+      // Ideal teardrop '*∞': tapered open tongue on +u
+      const tipU = 1.24, tipV = 0.032, backU = -0.78, N = 44;
+      const P0 = [tipU, tipV], P1 = [0.22, 0.06], P2 = [backU, 0.78], P3 = [backU, 0];
+      const upper = [], lower = [];
+      for (let j = 0; j <= N; j++) upper.push(cubic2(P0, P1, P2, P3, j / N));
+      for (let j = 1; j <= N; j++) { const q = cubic2(P0, P1, P2, P3, 1 - j / N); lower.push([q[0], -q[1]]); }
+      const all = upper.concat(lower);
+      const cu = all.reduce((s, q) => s + q[0], 0) / all.length;
+      const idx0 = 0;
+      for (let j = 0; j < all.length; j++) contour.push({ u: all[j][0] - cu, v: all[j][1], mirror: j < all.length - 1, ideal: j === 0 || j === all.length - 1 });
+      cornerPts.push({ order: Infinity, idx: 0, u: tipU - cu, v: 0, p: plateToWorld(tipU - cu, 0, 0), ideal: true, angle: 0, contourIdx: idx0 });
+      edgeRanges.push([0, all.length - 2]);
+    } else {
+      // Mirror teardrop '*p': exact wedge angle pi / p at apex
+      const beta = clamp(Math.PI / (2 * s0.order), 0.04, Math.PI / 2 - 0.04);
+      const a = 1.04, backU = -0.82, d1 = 0.90, N = 48;
+      const P0 = [a, 0], P1 = [a - d1 * Math.cos(beta), d1 * Math.sin(beta)], P2 = [backU, 0.80], P3 = [backU, 0];
+      const pts = [];
+      for (let j = 0; j <= N; j++) pts.push(cubic2(P0, P1, P2, P3, j / N));
+      for (let j = 1; j < N; j++) { const q = cubic2(P0, P1, P2, P3, 1 - j / N); pts.push([q[0], -q[1]]); }
+      const cu = pts.reduce((s, q) => s + q[0], 0) / pts.length;
+      for (let j = 0; j < pts.length; j++) contour.push({ u: pts[j][0] - cu, v: pts[j][1], mirror: true, ...(j === 0 ? { corner: s0.order, cornerIdx: 0 } : {}) });
+      cornerPts.push({ order: s0.order, idx: 0, u: a - cu, v: 0, p: plateToWorld(a - cu, 0, 0), ideal: false, angle: 2 * beta, contourIdx: 0 });
+      edgeRanges.push([0, pts.length - 1]);
+    }
+  } else if (K === 2 && !hasHF) {
+    // Mirror spindle / lens ('*23', '*pq', '*nn', '2*32', '2*22', '*2∞', '*∞∞')
+    const m0 = slots[0].order, m1 = slots[1].order, a = 1.02 * sx, d = 0.78 * a, N = 48;
+    const inf0 = m0 === Infinity, inf1 = m1 === Infinity;
+    const b0 = inf0 ? 0.02 : clamp(Math.PI / (2 * m0), 0.04, Math.PI / 2 - 0.04);
+    const b1 = inf1 ? 0.02 : clamp(Math.PI / (2 * m1), 0.04, Math.PI / 2 - 0.04);
+    const r0 = inf0 ? a * 1.16 : a, r1 = inf1 ? a * 1.16 : a;
+    const v0 = inf0 ? 0.032 : 0, v1 = inf1 ? 0.032 : 0;
+    const P0 = [r0, v0], P1 = [r0 - d * Math.cos(b0), v0 + d * Math.sin(b0) * sy];
+    const P2 = [-r1 + d * Math.cos(b1), v1 + d * Math.sin(b1) * sy], P3 = [-r1, v1];
+    const c0Idx = 0;
+    for (let j = 0; j <= N; j++) {
+      const q = cubic2(P0, P1, P2, P3, j / N);
+      contour.push({ u: q[0], v: q[1], mirror: j < N || !inf1, ...(j === 0 && !inf0 ? { corner: m0, cornerIdx: 0 } : {}), ...(j === N && !inf1 ? { corner: m1, cornerIdx: 1 } : {}), ...(j === 0 && inf0 ? { ideal: true } : {}), ...(j === N && inf1 ? { ideal: true } : {}) });
+    }
+    edgeRanges.push([0, N]);
+    const c1Idx = N;
+    const lowStart = contour.length;
+    for (let j = inf1 ? 0 : 1; j < (inf0 ? N + 1 : N); j++) {
+      const q = cubic2(P0, P1, P2, P3, 1 - j / N);
+      const isLast = j === N;
+      contour.push({ u: q[0], v: -q[1], mirror: !(isLast && inf0), ...(j === 0 && inf1 ? { ideal: true } : {}), ...(isLast && inf0 ? { ideal: true } : {}) });
+    }
+    edgeRanges.push([lowStart, contour.length - 1]);
+    cornerPts.push({ order: m0, idx: 0, u: r0, v: 0, p: plateToWorld(r0, 0, 0), ideal: inf0, angle: inf0 ? 0 : 2 * Math.atan2(Math.sin(b0) * sy, Math.cos(b0)), contourIdx: c0Idx });
+    cornerPts.push({ order: m1, idx: 1, u: -r1, v: 0, p: plateToWorld(-r1, 0, 0), ideal: inf1, angle: inf1 ? 0 : 2 * Math.atan2(Math.sin(b1) * sy, Math.cos(b1)), contourIdx: c1Idx });
+  } else {
+    // General K >= 3 polygon (pure corners OR half-funnels OR mixed!)
+    const verts = []; // { u, v, want, kind, order?, cornerIdx?, ideal?, hf?, hfSide? }
+    if (!hasHF) {
+      let baseV = [];
+      const wants = slots.map((s) => (s.order === Infinity ? 0 : Math.PI / s.order));
+      if (K === 3) {
+        const w = wants.map((x) => Math.max(0.55, x)), W = w[0] + w[1] + w[2];
+        const e = w.map((x) => (Math.PI * x) / W);
+        const s1 = Math.sin(e[1]), s2 = Math.sin(e[2]);
+        baseV = [[0, 0], [s2, 0], [s1 * Math.cos(e[0]), s1 * Math.sin(e[0])]];
+      } else if (K === 4 && slots.every((s) => s.order === slots[0].order)) {
+        baseV = [[0.85 * sx, -0.85 * sy], [0.85 * sx, 0.85 * sy], [-0.85 * sx, 0.85 * sy], [-0.85 * sx, -0.85 * sy]];
+      } else {
+        const w = wants.map((x) => 1 / (x + 0.9)), W = w.reduce((s, x) => s + x, 0);
+        let a = -Math.PI / 2 - (Math.PI * w[0]) / W;
+        for (let i = 0; i < K; i++) {
+          baseV.push([Math.cos(a) * sx, Math.sin(a) * sy]);
+          a += (TAU * w[i]) / W;
+        }
+      }
+      // Live arc deformation for K >= 5 (K=4 already deformed via sx/sy aspect)
+      if (K >= 5 && rawArcs.length) {
+        for (let j = 0; j < Math.min(rawArcs.length, K - 3); j++) {
+          const shift = clamp(0.16 * ((rawArcs[j].len ?? 2.4) - 2.4), -0.32, 0.36);
+          if (Math.abs(shift) < 1e-6) continue;
+          let ax = 0, ay = 0, bx = 0, by = 0, na = j + 2, nb = K - na;
+          for (let i = 0; i < na; i++) { ax += baseV[i][0] / na; ay += baseV[i][1] / na; }
+          for (let i = na; i < K; i++) { bx += baseV[i][0] / nb; by += baseV[i][1] / nb; }
+          const dx = bx - ax, dy = by - ay, dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl;
+          for (let i = 0; i < na; i++) { baseV[i][0] -= ux * shift * 0.5; baseV[i][1] -= uy * shift * 0.5; }
+          for (let i = na; i < K; i++) { baseV[i][0] += ux * shift * 0.5; baseV[i][1] += uy * shift * 0.5; }
+        }
+      }
+      // Center and normalize circumradius to 1.06
+      let cu = 0, cv = 0;
+      for (const q of baseV) { cu += q[0] / K; cv += q[1] / K; }
+      let maxR = 0;
+      for (const q of baseV) { q[0] -= cu; q[1] -= cv; maxR = Math.max(maxR, Math.hypot(q[0], q[1])); }
+      const sc = 1.06 / Math.max(1e-6, maxR);
+      for (let i = 0; i < K; i++) {
+        const u = baseV[i][0] * sc, v = baseV[i][1] * sc, m = slots[i].order;
+        verts.push({ u, v, want: m === Infinity ? 0 : Math.PI / m, kind: 'corner', order: m, cornerIdx: slots[i].idx, ideal: m === Infinity });
+      }
+    } else {
+      // Half-funnel polygon (e.g. '*|*|*', '*|*|*|*', '*2|*|*')
+      for (let i = 0; i < K; i++) {
+        const s = slots[i], ang = Math.PI / 2 + (i * TAU) / K;
+        const rHat = [Math.cos(ang), Math.sin(ang)], tHat = [-Math.sin(ang), Math.cos(ang)];
+        if (s.kind === 'halfFunnel') {
+          const hw = clamp(0.11 + 0.44 * rhoOf(s.len), 0.16, 0.36);
+          const R_hf = 0.88 + 0.10 * rhoOf(s.len);
+          const pMinus = [R_hf * rHat[0] - hw * tHat[0], R_hf * rHat[1] - hw * tHat[1]];
+          const pPlus = [R_hf * rHat[0] + hw * tHat[0], R_hf * rHat[1] + hw * tHat[1]];
+          verts.push({ u: pMinus[0], v: pMinus[1], want: Math.PI / 2, kind: 'hfStart', hf: s, rHat, tHat, hw, R_hf });
+          verts.push({ u: pPlus[0], v: pPlus[1], want: Math.PI / 2, kind: 'hfEnd', hf: s, rHat, tHat, hw, R_hf });
+        } else {
+          const R_c = 1.04;
+          verts.push({ u: R_c * rHat[0], v: R_c * rHat[1], want: s.order === Infinity ? 0 : Math.PI / s.order, kind: 'corner', order: s.order, cornerIdx: s.idx, ideal: s.order === Infinity });
+        }
+      }
+      // Optional live arc deformation for K >= 4 half-funnel polygons
+      if (K >= 4 && rawArcs.length) {
+        const shift = clamp(0.16 * ((rawArcs[0].len ?? 2.4) - 2.4), -0.25, 0.30);
+        for (const vt of verts) { vt.u *= 1 + 0.35 * shift; vt.v *= 1 - 0.35 * shift; }
+      }
+    }
+    const NV = verts.length;
+    // Compute straight-chord interior angles & per-vertex Bézier deflections
+    const deltas = new Array(NV).fill(0);
+    for (let i = 0; i < NV; i++) {
+      const prev = verts[(i + NV - 1) % NV], cur = verts[i], next = verts[(i + 1) % NV];
+      const angOut = Math.atan2(next.v - cur.v, next.u - cur.u);
+      const angIn = Math.atan2(prev.v - cur.v, prev.u - cur.u);
+      const chordAng = wrap2pi(angIn - angOut);
+      // On half-funnel endpoints, only the mirror side curves (the open mouth is straight), so put full deflection on the mirror side
+      const isHF = cur.kind === 'hfStart' || cur.kind === 'hfEnd';
+      deltas[i] = isHF ? clamp(cur.want - chordAng, -0.70, 0.45) : clamp((cur.want - chordAng) / 2, -0.85, 0.55);
+    }
+    const S_EDGE = Math.max(12, Math.round(96 / Math.max(3, NV)));
+    for (let i = 0; i < NV; i++) {
+      const cur = verts[i], next = verts[(i + 1) % NV];
+      if (cur.kind === 'hfStart' && next.kind === 'hfEnd' && cur.hf === next.hf) {
+        // Open half-funnel mouth (no red mirror rim)
+        const m0 = contour.length, M = 8;
+        for (let j = 0; j < M; j++) {
+          const t = j / M;
+          contour.push({ u: lerp(cur.u, next.u, t), v: lerp(cur.v, next.v, t), mirror: false, halfFunnel: cur.hf.idx });
+        }
+        const m1 = contour.length;
+        hfInfo.push({ idx: cur.hf.idx, id: cur.hf.id, key: cur.hf.key, len: cur.hf.len, width: 2 * cur.hw, hw: cur.hw, R_hf: cur.R_hf, rHat: cur.rHat, tHat: cur.tHat, start: [cur.u, cur.v], end: [next.u, next.v], mouthStart: m0, mouthEnd: m1 });
+        continue;
+      }
+      // Mirror edge from cur -> next
+      const startIdx = contour.length;
+      let A = [cur.u, cur.v], B = [next.u, next.v];
+      if (cur.ideal) {
+        const rl = Math.hypot(cur.u, cur.v) || 1, rHat = [cur.u / rl, cur.v / rl], tHat = [-rHat[1], rHat[0]];
+        A = [cur.u * 1.15 + tHat[0] * 0.028, cur.v * 1.15 + tHat[1] * 0.028];
+        // Open ideal cusp tip bridge (from previous edge end to this edge start)
+        if (contour.length) contour[contour.length - 1].mirror = false;
+      }
+      if (next.ideal) {
+        const rl = Math.hypot(next.u, next.v) || 1, rHat = [next.u / rl, next.v / rl], tHat = [-rHat[1], rHat[0]];
+        B = [next.u * 1.15 - tHat[0] * 0.028, next.v * 1.15 - tHat[1] * 0.028];
+      }
+      const dx = B[0] - A[0], dy = B[1] - A[1], Ledge = Math.hypot(dx, dy) || 1, T = [dx / Ledge, dy / Ledge];
+      const dStart = cur.kind === 'hfStart' ? 0 : deltas[i];
+      const dEnd = next.kind === 'hfEnd' ? 0 : deltas[(i + 1) % NV];
+      const C1 = [A[0] + 0.32 * Ledge * rot2(T, -dStart)[0], A[1] + 0.32 * Ledge * rot2(T, -dStart)[1]];
+      const C2 = [B[0] - 0.32 * Ledge * rot2(T, dEnd)[0], B[1] - 0.32 * Ledge * rot2(T, dEnd)[1]];
+      if (cur.kind === 'corner') {
+        const cuPos = cur.ideal ? [cur.u * 1.15, cur.v * 1.15] : [cur.u, cur.v];
+        cornerPts.push({ order: cur.order, idx: cur.cornerIdx, u: cuPos[0], v: cuPos[1], p: plateToWorld(cuPos[0], cuPos[1], 0), ideal: !!cur.ideal, angle: cur.want, contourIdx: startIdx });
+      }
+      for (let j = 0; j < S_EDGE; j++) {
+        const q = cubic2(A, C1, C2, B, j / S_EDGE);
+        contour.push({ u: q[0], v: q[1], mirror: true, ...(j === 0 && cur.kind === 'corner' ? { corner: cur.order, cornerIdx: cur.cornerIdx, ideal: !!cur.ideal } : {}) });
+      }
+      if (next.ideal) {
+        // Add arrival sample on open ideal tip (its outgoing bridge to next edge will be mirror: false)
+        contour.push({ u: B[0], v: B[1], mirror: false, ideal: true });
+      }
+      edgeRanges.push([startIdx, contour.length - 1]);
+    }
+    // If vertex 0 was ideal, ensure the closing segment from last contour point to point 0 is marked open
+    if (verts[0] && verts[0].ideal && contour.length) contour[contour.length - 1].mirror = false;
+  }
+
+  // Dome height helper at any interior (u, v)
+  const domeZ = (u, v) => {
+    const rr = Math.hypot(u, v);
+    if (rr < 1e-9) return dome;
+    const rb = rayRadius(contour, Math.atan2(v, u));
+    const rn = clamp(rr / Math.max(1e-6, rb), 0, 1);
+    if (hemisphere) return dome * Math.sqrt(Math.max(0, 1 - rn * rn));
+    return dome * (1 - rn * rn);
+  };
+
+  // Interior cone spikes
+  const interiorCones = rawCones.map((ic, i) => {
+    let cx = 0, cy = 0;
+    if (Number.isFinite(ic.x) && Number.isFinite(ic.y)) { cx = ic.x; cy = ic.y; }
+    else if (rawCones.length === 2) { cx = (i === 0 ? -0.34 : 0.34) * sx; cy = 0; }
+    else if (rawCones.length >= 3) { const a = (i * TAU) / rawCones.length; cx = 0.34 * Math.cos(a); cy = 0.34 * Math.sin(a); }
+    let minD = Infinity;
+    for (const q of contour) minD = Math.min(minD, Math.hypot(q.u - cx, q.v - cy));
+    const ord = ic.order || 2, cusp = ord === Infinity;
+    let r0, h;
+    if (cusp) { r0 = Math.min(0.15, 0.42 * minD); h = 0.82; }
+    else {
+      const slope = Math.sqrt(Math.max(1, ord * ord - 1)), hmax = 0.56;
+      r0 = Math.min(0.24, 0.50 * minD, (1.5 * hmax) / slope);
+      h = (r0 * slope) / 1.5;
+    }
+    const h0 = domeZ(cx, cy), dir = [0, 1, 0];
+    return { order: ord, f: ic.f, key: ic.key, u: cx, v: cy, r0, h, cusp, base: plateToWorld(cx, cy, h0), dir, tip: plateToWorld(cx, cy, h0 + h) };
+  });
+
+  // Live dashed orthogeodesic arc curves across the domed plate
+  const sampleEdge = (ei, frac = 0.5) => {
+    const r = edgeRanges[((ei % edgeRanges.length) + edgeRanges.length) % edgeRanges.length];
+    if (!r) return [0, 0];
+    const idx = Math.round(lerp(r[0], r[1], clamp(frac, 0.1, 0.9))) % contour.length;
+    return [contour[idx].u, contour[idx].v];
+  };
+  const arcs = rawArcs.map((a, j) => {
+    let A, B;
+    if (Array.isArray(a.from) && Array.isArray(a.to)) { A = a.from; B = a.to; }
+    else if (edgeRanges.length >= 4) {
+      const eA = (j + 1) % edgeRanges.length, eB = edgeRanges.length - 1;
+      A = sampleEdge(eA, 0.5);
+      B = sampleEdge(eB, 1 - (j + 1) / (rawArcs.length + 1));
+    } else if (edgeRanges.length === 2) {
+      A = sampleEdge(0, 0.5); B = sampleEdge(1, 0.5);
+    } else {
+      const th = (j * Math.PI) / Math.max(1, rawArcs.length), rA = rayRadius(contour, th), rB = rayRadius(contour, th + Math.PI);
+      A = [rA * Math.cos(th), rA * Math.sin(th)]; B = [-rB * Math.cos(th), -rB * Math.sin(th)];
+    }
+    const pts = [], M = 24;
+    for (let k = 0; k <= M; k++) {
+      const t = k / M, u = lerp(A[0], B[0], t), v = lerp(A[1], B[1], t);
+      pts.push(plateToWorld(u, v, domeZ(u, v)));
+    }
+    return { id: a.id, key: a.key, len: a.len, from: A, to: B, pts, mid: pts[Math.floor(M / 2)] };
+  });
+
+  let boundR = 0.8;
+  for (const q of contour) boundR = Math.max(boundR, Math.hypot(q.u, q.v));
+  if (hfInfo.length) boundR += 0.36;
+  for (const ic of interiorCones) boundR = Math.max(boundR, len3(ic.tip));
+
+  return {
+    corners: rawCorners, halfFunnels: hfInfo, aspect: effAspect, dome, hemisphere,
+    contour, cornerPts, interiorCones, arcs, boundR,
+    frame: { U: [-1, 0, 0], V: [0, 0, 1], N: [0, 1, 0] },
+  };
+}
+
+/** Build the resolved 3D geometry descriptor for a tube/annulus/mobius/strip piece (piece.shape === 'tube'). */
+function buildTubePose(p, view, L) {
+  const cfg = p.spec || {}, cm = cutMap(view), vcuts = (view && view.cuts) || [], orders = (view && view.orders) || [];
+  const variant = cfg.variant || 'annulus';
+  const linked = cfg.cutId !== undefined ? (L.cuts[cfg.cutId] || cm[cfg.cutId]) : (vcuts.length === 1 ? (L.cuts[vcuts[0].id] || vcuts[0]) : null);
+  const effLen = linked && Number.isFinite(linked.len) ? linked.len : (Number.isFinite(cfg.len) ? cfg.len : 2.4);
+  const corners = Array.isArray(cfg.corners) ? cfg.corners.slice() : [];
+  const endCones = (p.ends || []).filter((e) => e.f !== undefined);
+  const rawCones = Array.isArray(cfg.cones)
+    ? cfg.cones.map((x, i) => {
+      const fDef = endCones[i] ? endCones[i].f : (orders[i] !== undefined ? i : undefined);
+      return typeof x === 'number'
+        ? { order: x, f: fDef, key: fDef !== undefined ? 'f' + fDef : 'tc' + i }
+        : { ...x, f: x.f !== undefined ? x.f : fDef, order: x.order ?? (x.f !== undefined && orders[x.f] !== undefined ? orders[x.f] : 2), key: x.key || (x.f !== undefined ? 'f' + x.f : fDef !== undefined ? 'f' + fDef : 'tc' + i) };
+    })
+    : endCones.map((e) => ({ f: e.f, key: e.key, order: orders[e.f] !== undefined ? orders[e.f] : (e.order || 2) }));
+
+  if (variant === 'hyperboloid') {
+    const isCyl = !!(cfg.cylinder || cfg.flat || cfg.frieze || cfg.sub === 'ii' || cfg.flare === false);
+    const waistR = isCyl ? 0.56 : clamp(0.24 + 0.095 * effLen, 0.24, 0.72);
+    const halfH = isCyl ? 0.92 : waistR * BELL.len;
+    const boundR = isCyl ? Math.hypot(waistR, halfH) + 0.16 : Math.hypot(waistR * BELL.wide, halfH) + 0.16;
+    return { variant, style: isCyl ? 'cylinder' : 'hyperboloid', len: effLen, waistR, halfH, flare: isCyl ? [false, false] : [true, true], mirrors: [false, false], openEnds: [true, true], corners: [], cones: [], bell: BELL, boundR };
+  }
+  if (variant === 'annulus') {
+    const isFunnel = !!(cfg.flare || cfg.funnel || cfg.mirrors === 1);
+    const waistR = clamp(0.36 + 0.18 * effLen, 0.40, 1.02);
+    const halfH = isFunnel ? clamp(0.45 + 0.08 * effLen, 0.42, 0.72) : clamp(0.56 / Math.max(0.42, waistR), 0.24, 0.78);
+    const style = isFunnel ? 'funnel' : corners.length ? 'crown' : 'annulus';
+    const topMax = isFunnel ? waistR * BELL.len : halfH + (corners.length ? 0.38 : 0);
+    const maxRad = isFunnel ? waistR * BELL.wide : waistR;
+    const boundR = Math.hypot(maxRad, Math.max(topMax, halfH)) + 0.18;
+    return { variant, style, len: effLen, waistR, halfH, flare: isFunnel ? [true, false] : [false, false], mirrors: isFunnel ? [false, true] : [true, true], openEnds: isFunnel ? [true, false] : [false, false], corners, cones: [], bell: BELL, boundR };
+  }
+  if (variant === 'mobius') {
+    const hasMirror = cfg.mirror === true || (typeof cfg.mirrors === 'number' && cfg.mirrors > 0) || cfg.mirrors === true;
+    const isFlare = !!(cfg.flare || cfg.funnel);
+    const style = hasMirror ? 'mirror' : isFlare ? 'funnel' : 'open';
+    const waistR = clamp(0.58 + 0.14 * effLen, 0.62, 1.05);
+    const halfH = clamp(0.30 / Math.max(0.62, waistR), 0.22, 0.42);
+    const boundR = waistR + halfH * (isFlare ? 1.45 : 1.15) + 0.18;
+    return { variant, style, len: effLen, waistR, halfH, flare: [isFlare, isFlare], mirrors: [hasMirror, hasMirror], openEnds: [!hasMirror, !hasMirror], corners: [], cones: [], bell: BELL, boundR };
+  }
+  // variant === 'strip' (all 5 non-cylindrical friezes: ∞*, *∞∞, 22∞, 2*∞, *22∞)
+  const mirrorCount = typeof cfg.mirrors === 'number' ? cfg.mirrors : (cfg.mirrors ? 1 : 0);
+  let style = cfg.style || '';
+  if (!style) {
+    if (rawCones.length >= 2 && mirrorCount === 0) style = 'half-pillow';
+    else if (mirrorCount >= 1 && rawCones.length >= 1) style = 'cone-strip';
+    else if (corners.length >= 1) style = 'corner-strip';
+    else if (mirrorCount >= 2) style = 'parallel';
+    else style = 'half-cylinder';
+  }
+  const waistR = 0.56, halfH = 1.02;
+  const cones = [];
+  if (style === 'half-pillow') {
+    const cList = rawCones.length >= 2 ? rawCones.slice(0, 2) : [{ order: 2, key: 'tc0' }, { order: 2, key: 'tc1' }];
+    cList.forEach((ic, idx) => {
+      const sg = idx === 0 ? 1 : -1, ord = ic.order || 2, slope = Math.sqrt(Math.max(1, ord * ord - 1));
+      const r0 = Math.min(0.16, 0.52 / slope), h = (r0 * slope) / 1.5;
+      const base = [halfH * 0.72, 0, sg * waistR * 0.88], dir = V.norm([0.45, 0, sg * 0.89]);
+      cones.push({ order: ord, f: ic.f, key: ic.key, base, dir, r0, h, tip: V.add(base, V.scale(dir, h)) });
+    });
+  } else if (style === 'cone-strip') {
+    const ic = rawCones[0] || { order: 2, key: 'tc0' }, ord = ic.order || 2, slope = Math.sqrt(Math.max(1, ord * ord - 1));
+    const r0 = Math.min(0.22, 0.62 / slope), h = (r0 * slope) / 1.5;
+    const base = [0.18, 0.16, 0.0], dir = [0, 1, 0];
+    cones.push({ order: ord, f: ic.f, key: ic.key, base, dir, r0, h, tip: V.add(base, V.scale(dir, h)) });
+  }
+  const boundR = Math.hypot(halfH, waistR) + 0.24;
+  return {
+    variant: 'strip', style, len: effLen, waistR, halfH,
+    flare: [false, false],
+    mirrors: style === 'parallel' ? [true, true] : style === 'half-pillow' ? [false, false] : [true, false],
+    openEnds: style === 'parallel' ? [true, true] : [true, false],
+    corners, cones, bell: BELL, boundR,
+  };
+}
+
+/**
+ * pose(layout, view) -> {
+ *   pieces: [{ id, shape?, c, F: [x, y, z] (unit vectors), R, ends: [end], plate?, tube? }],
+ *   end: { key, f | c, dir (world unit), kind: 'spike', th0, h, tip }
+ *      | { key, c, dir, kind: 'neck', rimH, rimR, zb, thB, blend, rimC (centre of the rim), open (0..1: the gap),
+ *          mark (a point of the rim: the bead. The beads of the two sides of a cut face each other when its twist is 0) },
+ *      | { key, c?, x?, dir, kind: 'cross', rimR, rc, zb, thB, H, k, front, rimC, top },
+ *      | the same with kind: 'port', s (0: o-, 1: o+), front: one end of a handle, where its tube sets out,
+ *   tubes: [{ c, a, b (the two ports), rho, tw, path: [points of its middle line] }],
+ *   centre, radius }
+ */
 export function pose(L, view) {
   const out = [], byId = {}, ports = [];
   const place = (id, c, F) => {
     const p = L.pieces[id];
+    if (p.shape === 'plate') {
+      const pl = buildPlatePose(p, view, L);
+      const rec = { id, shape: 'plate', c, F, R: pl.boundR, ends: [], plate: pl };
+      out.push(rec); byId[id] = rec;
+      return;
+    }
+    if (p.shape === 'tube') {
+      const tb = buildTubePose(p, view, L);
+      const rec = { id, shape: 'tube', c, F, R: tb.boundR, ends: [], tube: tb };
+      out.push(rec); byId[id] = rec;
+      return;
+    }
     let R = p.R;
     // while a cut of this piece is still pinching, the piece's radius is the lens's
     const myLens = Object.values(L.cuts).find((cc) => cc.sep < 1 && cc.lens && (cc.a === id || cc.b === id));
@@ -636,12 +1235,29 @@ export function pose(L, view) {
     out.push(rec); byId[id] = rec;
     // where every end points, and how wide the feet of those at rest are (a neck that is pinching keeps off them)
     const dirs = p.ends.map((e) => span(F, e.d));
-    const feet = p.ends.map((e) => { if (e.f !== undefined) return spikeOf(view.orders[e.f], R).th0; const cc = L.cuts[e.c]; return cc.sep < 1 && cc.lens && lens ? null : neckOf(cc.rho, R).thB; });
+    const feet = p.ends.map((e) => {
+      if (e.f !== undefined) return spikeOf((view.orders && view.orders[e.f]) || e.order || 2, R).th0;
+      if (isCrossEnd(e, L.cuts)) { const cc = e.c !== undefined ? L.cuts[e.c] : null; return crossOf(cc ? cc.rho : (e.rho || rhoOf(e.len ?? 2.4)), R).thC; }
+      const cc = L.cuts[e.c];
+      return cc && cc.sep < 1 && cc.lens && lens ? null : neckOf(cc ? cc.rho : 0.3, R).thB;
+    });
     for (const [i, e] of p.ends.entries()) {
       const dir = dirs[i];
       if (e.f !== undefined) {
-        const sp = spikeOf(view.orders[e.f], R);
+        const sp = spikeOf((view.orders && view.orders[e.f]) || e.order || 2, R);
         rec.ends.push({ key: e.key, f: e.f, dir, kind: 'spike', th0: sp.th0, h: sp.h, cusp: !!sp.cusp, tip: V.add(c, V.scale(dir, R + sp.h)) });
+        continue;
+      }
+      if (isCrossEnd(e, L.cuts)) {
+        const cc = e.c !== undefined ? L.cuts[e.c] : null;
+        const rho = cc ? cc.rho : (e.rho || rhoOf(e.len ?? 2.4));
+        const cr = crossOf(rho, R);
+        const bead = cc && cc.b === id ? V.turn(F[1], F[2], -(cc.base || 0)) : span(F, e.fr);
+        rec.ends.push({
+          key: e.key, ...(e.c !== undefined ? { c: e.c } : {}), ...(e.x !== undefined ? { x: e.x } : {}),
+          dir, kind: 'cross', rimR: rho, rc: cr.rc, zb: cr.zb, thB: cr.thC, H: cr.H, k: cr.k, front: bead,
+          rimC: V.add(c, V.scale(dir, R + cr.H)), top: V.add(c, V.scale(dir, R + cr.H + cr.k)),
+        });
         continue;
       }
       const cc = L.cuts[e.c];
@@ -691,16 +1307,24 @@ export function pose(L, view) {
     const path = tubePath(a, b);
     tubes.push({ c: a.c, a, b, rho: a.rimR, tw: cm[a.c] ? cm[a.c].tw : 0, path });
   }
-  // What must stay in view: every ball, and all that stands out of one: a spike, a tube, a mirror's rim, an open
-  // neck's, and a crown's cup, which reaches 0.77 past its rim and widens to 1.42 of it (gl3.js, crown). Each as a
-  // point with room round it. The middle is the middle of them all, so that a figure with a crown on one side is
-  // not held off-centre with half the canvas empty. (Until Tue 1 Dec 2026 only balls, spikes and tubes counted: a
-  // crown stuck out of what was kept in view, and on a narrow canvas was cut off at the edge as the page opened.)
+  // What must stay in view: every ball, plate, tube, and all that stands out of one.
   const blobs = [];
   for (const p of out) {
+    if (p.shape === 'plate' && p.plate) {
+      blobs.push([p.c, p.R + 0.12]);
+      for (const ic of p.plate.interiorCones) blobs.push([ic.tip, 0.24]);
+      for (const cp of p.plate.cornerPts) blobs.push([cp.p, 0.16]);
+      continue;
+    }
+    if (p.shape === 'tube' && p.tube) {
+      blobs.push([p.c, p.R + 0.1]);
+      for (const ic of p.tube.cones) blobs.push([ic.tip, 0.22]);
+      continue;
+    }
     blobs.push([p.c, p.R + 0.1]);
     for (const e of p.ends) {
       if (e.kind === 'spike') blobs.push([e.tip, 0.34]);
+      else if (e.kind === 'cross' && e.top) blobs.push([e.top, e.rc + 0.14]);
       else if (e.kind === 'crown') {
         blobs.push([V.add(p.c, V.scale(e.dir, e.rimH + 0.77)), 1.42 * e.rimR + 0.3]);
         // (a corner at infinity: its tongue stands 0.75 above the cup's rim, a little outside it: gl3.js, crown)
@@ -720,4 +1344,4 @@ export function pose(L, view) {
   return { pieces: out, byId, centre, radius, tubes };
 }
 
-export { keyOf, cloneLayout };
+export { keyOf, cloneLayout, plateToWorld };

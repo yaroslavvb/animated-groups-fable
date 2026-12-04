@@ -15,25 +15,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseSignature, MAX_ORDER, MAX_FEATURES, MAX_CORNERS } from '../src/signature.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const SOURCE = path.join(here, '..', '..', '..', 'docs', 'data', 'famous-orbifolds.json');
 export const TARGET = path.join(here, '..', 'src', 'famous-data.js');
 
-/** Why this page does not draw an entry: a code, or '' where nothing in its kind or its features stands in the way. */
+/**
+ * Why this page does not draw an entry: a code, or '' when the strict-superset parser accepts it.
+ * All 103 showcase entries are now accepted by src/signature.js (returning ''); the fallback codes stay
+ * for graceful reporting if a future showcase entry ever exceeds page limits or is rejected by `read`.
+ */
 export function whyOf(e) {
-  const s = e.spec, feats = s.cones.length + 2 * s.o + s.stars.length + s.funnels;
-  if (e.kind === 'bad') return 'bad';
-  if (e.kind === 'S') return 'sphere';
-  if (e.kind === 'E_frieze') return 'frieze';
-  if (e.kind === 'E_wallpaper') return e.ascii === '2222' ? '' : 'flat';
-  if (s.halfFunnels > 0) return 'half';
-  if ([...s.cones, ...s.stars.flat()].some((n) => typeof n === 'number' && n > 9)) return 'big';
-  if (s.x > 0) return 'cross';
-  if (s.stars.some((c) => c.length) && feats < 3) return 'polygon';
-  if (s.funnels === 2 && feats === 2) return 'cylinder';
-  if (feats > 8) return 'many';
-  return '';
+  const parsed = parseSignature(e.ascii);
+  if (parsed && parsed.error === undefined) return '';
+  const s = e.spec, feats = s.cones.length + 2 * s.o + s.x + s.stars.length + s.funnels;
+  if ([...s.cones, ...s.stars.flat()].some((n) => typeof n === 'number' && n > MAX_ORDER)) return 'big';
+  if (feats > MAX_FEATURES || s.stars.some((c) => c.length > MAX_CORNERS)) return 'many';
+  return 'other';
 }
 
 const q = (t) => "'" + String(t).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
