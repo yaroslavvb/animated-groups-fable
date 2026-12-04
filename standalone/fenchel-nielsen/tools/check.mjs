@@ -3833,7 +3833,39 @@ section('peak latency indicator', async () => {
 // ---- his ask of Fri 4 Dec 2026: "add a vsync functionality + monitoring indicator ... next to fps, it should also
 // indicate somehow if vsync has been lost. Aiming for 60 hz sync on all devices"; and: "make sure the instrumentation
 // is fixed. Next time, when something like this is happening ... my indicator at the top is confirming that there is
-// a skip." The mark after the frame rates (src/vsync.js), on the state he gave as the example.
+// a skip." The mark in the meter's line (src/vsync.js), on the state he gave as the example. And of the line itself, the
+// same evening: "Right now, it shows three different FPS settings. Maybe just keep a single FPS and then the skips."
+// It reads one rate and the count: "60 fps · 0 skips".
+/**
+ * A stand-in for tools/frame-truth/present-live.mjs on a loopback port of its own: the same lines on /events, sent
+ * when a check says so. Its clock has another zero than any page's, and its one display holds every window.
+ */
+async function fakeScreenHelper() {
+  const http = await import('node:http');
+  const clients = new Set();
+  const clock = () => performance.now() + 123456.5;
+  const D = { id: 7, name: 'Stand-in', x: -20000, y: -20000, w: 40000, h: 40000, hz: 60, main: true, builtin: false, refreshMs: 1000 / 60, witnesses: 2 };
+  let of = 2;
+  const send = (obj) => { for (const res of clients) res.write('data: ' + JSON.stringify(obj) + '\n\n'); };
+  const srv = http.createServer((req, res) => {
+    const cors = { 'Access-Control-Allow-Origin': req.headers.origin || '*', 'Access-Control-Allow-Private-Network': 'true' };
+    if (req.url !== '/events') { res.writeHead(404, cors); res.end(); return; }
+    res.writeHead(200, { ...cors, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform' });
+    res.write('data: ' + JSON.stringify({ t: 'hello', v: 1, displays: [{ ...D, of, watching: of > 0 }] }) + '\n\n');
+    clients.add(res);
+    req.on('close', () => clients.delete(res));
+  });
+  await new Promise((done) => srv.listen(0, '127.0.0.1', done));
+  const beat = setInterval(() => send({ t: 'beat', display: D.id, nowMs: clock(), of, watching: of > 0 }), 100);
+  return {
+    url: `http://127.0.0.1:${srv.address().port}`,
+    pages: () => clients.size,
+    /** A refresh `agoMs` back at which the display did not show the frame that was due. */
+    skip: (how = 'held', { agoMs = 45, n = 1, seen = of, display = D.id } = {}) => send({ t: 'skip', how, display, atMs: clock() - agoMs, n, seen, of }),
+    judging: (k) => { of = k; },
+    close: () => new Promise((done) => { clearInterval(beat); for (const res of clients) res.destroy(); clients.clear(); srv.close(() => done()); if (srv.closeAllConnections) srv.closeAllConnections(); }),
+  };
+}
 section('sync mark', async () => {
   const HIS = 'k=22222&p=01a.a2b.b34&c=2.12255_0_0/2.12255_0_0&print=weave&eye=-0.185_0.614_1_3.006&toy=1';
   const chromium = browser.browserType().name() === 'chromium';
@@ -3841,11 +3873,14 @@ section('sync mark', async () => {
   await rest(S);
   const s0 = await S.evaluate(() => ({ ...window.fn.sync.get(), title: document.getElementById('fps-meter').title, reb: window.fn.proto.fullRebuilds, swaps: window.fn.proto.aheadSwaps }));
   ok(s0.ahead === true && s0.probe === false && s0.canSee === chromium && s0.skips === 0 && s0.mark && /sync/i.test(s0.title), 'the sync mark is there before anything moves, and frames are drawn ahead', `(frames=${s0.frames})`);
+  ok(/^\S+ fps · 0 skips$/.test(s0.mark.face), 'the line reads one rate and the count of skips, which stands at 0 from the start', `("${s0.mark.face}")`);
   await S.evaluate(() => window.fn.sync.reset());
   await S.click('#go2');
   await S.waitForTimeout(7000);
   const s1 = await S.evaluate(() => ({ ...window.fn.sync.get(), reb: window.fn.proto.fullRebuilds, why: window.fn.proto.lastRebuildWhy, swaps: window.fn.proto.aheadSwaps, el: !!document.querySelector('.sync-probe') }));
   ok(s1.frames >= 250 && s1.drawHz >= 59 && /Hz$/.test(s1.mark.rate), 'Play is counted frame by frame, at the rate the page draws', `(frames=${s1.frames}, ${s1.mark.rate}, skips=${s1.skips}, slow=${s1.slow})`);
+  const f1 = /^(\d+) fps · (\d+) skips?$/.exec(s1.mark.face);
+  ok(f1 && Math.abs(Number(f1[1]) - s1.drawHz) <= 3 && Number(f1[2]) === s1.skips, 'under Play the line reads the rate the frames came at and the count, nothing else', `("${s1.mark.face}")`);
   ok(s1.by === 'handover' && s1.mark.solid && !s1.el && s1.browser === null, 'the handover of every frame is timed (the solid dot), and the browser is not asked for times of its own', `(by=${s1.by}, late after ${s1.lateAfterMs ? s1.lateAfterMs.toFixed(1) : '?'} ms)`);
   ok(s1.swaps > s0.swaps && !(s1.reb !== s0.reb && /no set made ahead/.test(s1.why)), 'under Play the tiles are walked ahead, outside the frames: no frame has to walk them because the view went on', `(walks inside a frame ${s0.reb} -> ${s1.reb}${s1.reb !== s0.reb ? ': ' + s1.why : ''}, sets made ahead ${s0.swaps} -> ${s1.swaps})`);
   ok(s1.handoverMs && s1.handoverMs.usual >= 0 && s1.handoverMs.usual < 3, 'each frame was drawn ahead: when the browser asked, the picture was handed over at once', `(handed over ${s1.handoverMs ? s1.handoverMs.usual.toFixed(2) : '?'} ms after the frame's time as a rule, ${s1.handoverMs ? s1.handoverMs.worst.toFixed(1) : '?'} at worst)`);
@@ -3855,7 +3890,7 @@ section('sync mark', async () => {
   await S.evaluate(() => { const t = performance.now(); while (performance.now() - t < 70) { /* held */ } });
   await S.waitForTimeout(400);
   const s2 = await S.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return { ...window.fn.sync.get(), title: b.title }; });
-  ok(s2.skips >= k0 + 1 && /skip/.test(s2.mark.skips) && s2.mark.dot === 'bad' && /\d+ skips? in \d+ frames/.test(s2.title) && s2.events[s2.events.length - 1].kinds.includes('late'), 'a held main thread shows as a skip beside the frame rates, in red, and the tooltip names it', `(skips ${k0} -> ${s2.skips}: ${s2.events[s2.events.length - 1].kinds.join('+')})`);
+  ok(s2.skips >= k0 + 1 && /skip/.test(s2.mark.skips) && new RegExp(` fps · ${s2.skips} skips?$`).test(s2.mark.face) && s2.mark.dot === 'bad' && /\d+ skips? in \d+ frames/.test(s2.title) && s2.events[s2.events.length - 1].kinds.includes('late'), 'a held main thread shows as a skip beside the rate, in red, and the tooltip names it', `(skips ${k0} -> ${s2.skips}: ${s2.events[s2.events.length - 1].kinds.join('+')})`);
   await S.waitForTimeout(1900);
   const s3 = await S.evaluate(() => window.fn.sync.get());
   ok(s3.skips >= s2.skips && (s3.skips > s2.skips || s3.mark.dot === 'warn'), 'the count stays, in amber, once the skip is a second and a half old', `(${s3.mark.dot}, ${s3.mark.skips})`);
@@ -3871,7 +3906,8 @@ section('sync mark', async () => {
   // handed over late in a frame that came on time is no late frame to the frame clock)
   const t4 = await S.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return b.title; });
   const said4 = (t4.match(/\d+ skips?\b/g) || []);
-  ok(said4.length === 1 && said4[0] === `${s4.skips} skip${s4.skips === 1 ? '' : 's'}` && /\d+ of them came late\)/.test(t4) && !/\d+\/\d+ skips/.test(t4), 'the note gives one count of skips, the one on the face', `(${said4.join(', ')}; "${(/over \d+ frames \([^)]*\)/.exec(t4) || [''])[0]}")`);
+  ok(said4.length === 1 && said4[0] === `${s4.skips} skip${s4.skips === 1 ? '' : 's'}` && /\d+ of them came late\)/.test(t4) && !/\d+\/\d+ skips/.test(t4), 'the note gives one count of skips, the one on the face', `(${said4.join(', ')}; "${(/Of the last \d+ \([^)]*\)/.exec(t4) || [''])[0]}")`);
+  ok(/^\d+ frames a second over the last \d+ frames of motion/.test(t4) && /worst \S+ fps \([^)]*\), 1% \S+ fps/.test(t4), 'the worst, the 1% and the 5% that stood in the line are in the note', `("${t4.slice(0, 64)}…")`);
   // and one held up for 2 ms is in time: no skip
   await S.evaluate(() => new Promise((done) => requestAnimationFrame(() => { const t = performance.now(); while (performance.now() - t < 2) { /* held up a little */ } done(); })));
   await S.waitForTimeout(300);
@@ -3879,7 +3915,7 @@ section('sync mark', async () => {
   ok(s4b.skips === s4.skips, 'a frame held up for 2 ms is still in time: no skip', `(skips ${s4.skips} -> ${s4b.skips})`);
   await S.click('#fps-meter');
   const s5 = await S.evaluate(() => window.fn.sync.get());
-  ok(s5.skips === 0 && s5.slow === 0 && !s5.mark.skips, 'a click on the meter clears the skips with the frame rates');
+  ok(s5.skips === 0 && s5.slow === 0 && !s5.mark.skips && / fps · 0 skips$/.test(s5.mark.face), 'a click on the meter clears the skips with the rate: the count stands at 0 again', `("${s5.mark.face}")`);
   await sc.close();
 
   // a hand on the pattern: the page takes it itself (stage2's listeners, disc.pointer and disc.wheel), so a drag, the
@@ -3935,12 +3971,93 @@ section('sync mark', async () => {
   ok(b2.probe === false && !b3.el && b3.browser === null, 'fn.sync.set({ probe: false }) stops asking');
   await bc.close();
 
-  // narrow screens: the whole line stands, set smaller, with nothing cut off (a skip makes it longest)
+  // The screen's own word (his "Yes, build it" of 4 Dec 2026): a helper on the Mac tells the page of the refreshes at
+  // which the display did not show a frame, and one that fell while the page moved is a skip in the same count. Here
+  // a stand-in tells it, and only where the page itself comes from this computer (a page from elsewhere has the
+  // browser ask its user first).
+  const local = /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(base);
+  const fake = local ? await fakeScreenHelper() : null;
+  const errAt = errors.length;
+  if (fake) {
+    const { ctx: xc, page: X } = await open({ viewport: { width: 1280, height: 800 } }, HIS, true, true);
+    await rest(X);
+    const read = () => X.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return { ...window.fn.sync.get(), title: b.title, kept: localStorage.getItem('fn-sync-screen') }; });
+    const x0 = await read();
+    ok(x0.screen && x0.screen.asked === false && x0.screen.state === 'off' && x0.mark.ring === false && fake.pages() === 0 && /cannot be seen from a page/.test(x0.title), 'the screen is not asked about until the address or fn.sync.set says so: nothing leaves the page, and its note says what a page cannot see', `(${x0.screen ? x0.screen.state : 'no screen part'}, ${fake.pages()} listening; "${x0.title.slice(-150)}")`);
+    const set = await X.evaluate((u) => window.fn.sync.set({ screen: u }), fake.url);
+    await X.waitForFunction(() => window.fn.sync.get().screen.state === 'watching', null, { timeout: 6000 }).catch(() => {});
+    const x1 = await read();
+    ok(set.screen === true && x1.screen.state === 'watching' && x1.screen.display && x1.screen.display.name === 'Stand-in' && x1.screen.counters === 2 && x1.mark.ring === true && /The screen is watched too \(sync=screen\)/.test(x1.title) && /Stand-in/.test(x1.title) && fake.pages() === 1 && x1.kept === null,
+      'fn.sync.set({ screen: address }) listens to a helper on this computer: a ring round the dot, the note names the display, and an address given so is not kept', `(${x1.screen.state}, ${x1.screen.counters} counters, clock ${x1.screen.clockOffsetMs === null ? '?' : x1.screen.clockOffsetMs.toFixed(1)} ms)`);
+    await X.evaluate(() => window.fn.sync.reset());
+    fake.skip('held');
+    await X.waitForTimeout(350);
+    const x2 = await read();
+    ok(x2.skips === 0 && x2.screen.told === 1 && x2.screen.atRest === 1 && x2.screen.counted === 0 && !x2.mark.skips, 'a refresh the display passed over while the page stood still is no skip of the page\'s', `(told ${x2.screen.told}, at rest ${x2.screen.atRest})`);
+    await X.click('#go2');
+    await X.waitForTimeout(1500);
+    // (a headless browser now and then hands a picture over late by itself, and a skip with the page's own lateness
+    // beside it is not the screen's alone: then the count is cleared and the stand-in says it again, up to four times)
+    let k0x = 0, x3 = null, e3 = null;
+    for (let i = 0; i < 4; i++) {
+      if (i > 0) { await X.evaluate(() => window.fn.sync.reset()); await X.waitForTimeout(700); }
+      k0x = (await read()).skips;
+      fake.skip('held');
+      await X.waitForTimeout(350);
+      x3 = await read();
+      e3 = x3.events[x3.events.length - 1] || { kinds: [], cause: '' };
+      if (!e3.kinds.includes('late')) break;
+    }
+    const said3 = x3.title.match(/\d+ skips?\b/g) || [];
+    ok(x3.skips === k0x + 1 && e3.kinds.includes('screen') && /its old picture stayed for a refresh/.test(e3.cause) && x3.screenSkips === 1 && x3.mark.screens === '1 the screen\'s' && x3.mark.dot === 'screen' && x3.screen.counted === 1,
+      'one that fell under Play is a skip, in the one count, and the face says how many are the screen\'s', `(skips ${k0x} -> ${x3.skips}: ${e3.kinds.join('+')}; "${x3.mark.skips}, ${x3.mark.screens}"; ${e3.cause})`);
+    ok((k0x > 0 || x3.mark.skipTone === 'screen') && said3.length === 1 && said3[0] === `${x3.skips} skip${x3.skips === 1 ? '' : 's'}` && /the screen's own: the page's picture was handed over in time/.test(x3.title),
+      'it shows in blue while fresh, and the note says it is the screen\'s own, still with one count of skips', `(${x3.mark.skipTone}; ${said3.join(', ')})`);
+    fake.skip('held', { seen: 1 });
+    await X.waitForTimeout(350);
+    const x4 = await read();
+    ok(x4.skips === x3.skips && x4.screen.alone === 1 && x4.screen.told === x3.screen.told + 1, 'what one counter of the two saw alone is not counted (it may have been late itself)', `(alone ${x4.screen.alone})`);
+    fake.skip('held', { display: 99 });
+    await X.waitForTimeout(350);
+    const x5 = await read();
+    ok(x5.skips === x4.skips && x5.screen.elsewhere === 1, 'nor is one on another display than the page\'s window', `(elsewhere ${x5.screen.elsewhere})`);
+    let x6 = null, e6 = null;
+    for (let i = 0; i < 4; i++) {
+      await X.waitForTimeout(i > 0 ? 700 : 400);
+      fake.skip('lost');
+      await X.waitForTimeout(350);
+      x6 = await read();
+      e6 = x6.events[x6.events.length - 1] || { kinds: [], cause: '' };
+      if (!e6.kinds.includes('late')) break;
+    }
+    ok(x6.skips >= x5.skips + 1 && e6.kinds.length === 1 && e6.kinds[0] === 'screen' && /left out on its way to the screen/.test(e6.cause) && x6.screenSkips === x5.screenSkips + 1 && x6.mark.screens === `${x6.screenSkips} the screen's`, 'a frame left out on its way to the screen is one too, and says so', `(skips ${x5.skips} -> ${x6.skips}; ${e6.cause})`);
+    await X.waitForTimeout(1900);
+    const x7 = await read();
+    ok(x7.skips > x6.skips || (x7.mark.dot === 'warn' && x7.mark.skipTone !== 'screen'), 'the blue goes to amber with the rest once the skip is a second and a half old', `(${x7.mark.dot}, ${x7.mark.skipTone})`);
+    fake.judging(0);
+    await X.waitForFunction(() => window.fn.sync.get().screen.state === 'blind', null, { timeout: 5000 }).catch(() => {});
+    const x8 = await read();
+    ok(x8.screen.state === 'blind' && x8.mark.ring === false && /its squares on Stand-in are not being shown/.test(x8.title), 'counters that are not being shown (a locked screen): no ring, and the note says the screen is not watched now', `(${x8.screen.state})`);
+    fake.judging(2);
+    await X.waitForFunction(() => window.fn.sync.get().screen.state === 'watching', null, { timeout: 5000 }).catch(() => {});
+    const k8 = (await read()).skips;
+    await X.evaluate(() => window.fn.sync.set({ screen: false }));
+    await X.waitForTimeout(300);
+    fake.skip('held');
+    await X.waitForTimeout(300);
+    const x9 = await read();
+    ok(x9.screen.state === 'off' && x9.mark.ring === false && fake.pages() === 0 && x9.skips === k8, 'fn.sync.set({ screen: false }) lets go of the helper', `(${x9.screen.state}, pages listening ${fake.pages()})`);
+    await xc.close();
+  }
+
+  // narrow screens: the whole line stands, set smaller, with nothing cut off (two skips, one of them the screen's, make it longest)
   for (const w of [448, 360]) {
     const { ctx: pc, page: P } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, HIS, true, true);
     await rest(P);
+    if (fake) { await P.evaluate((u) => window.fn.sync.set({ screen: u }), fake.url); await P.waitForFunction(() => window.fn.sync.get().screen.state === 'watching', null, { timeout: 6000 }).catch(() => {}); }
     await P.click('#go2');
     await P.waitForTimeout(900);
+    if (fake) { fake.skip('held'); await P.waitForTimeout(400); }
     await P.evaluate(() => { const t = performance.now(); while (performance.now() - t < 70) { /* held */ } });
     await P.waitForTimeout(500);
     const g = await P.evaluate(() => {
@@ -3949,8 +4066,47 @@ section('sync mark', async () => {
       for (let i = 0; i < c.width; i++) for (let j = 0; j < c.height; j++) if (d[4 * (j * c.width + i) + 3] > 40) { last = i; break; }
       return { left: r.left, right: r.right, w: r.width, h: r.height, inkTo: last / c.width, wide: document.documentElement.scrollWidth - window.innerWidth, mark: window.fn.sync.get().mark };
     });
-    ok(g.left >= 0 && g.right <= w && g.h >= 16 && g.wide <= 0 && g.inkTo > 0.3 && g.inkTo < 0.995 && /skip/.test(g.mark.skips), `at ${w} px the frame rates and the sync mark fit the line, with a skip counted`, `(canvas ${Math.round(g.w)} px, ink to ${(100 * g.inkTo).toFixed(0)}%)`);
+    ok(g.left >= 0 && g.right <= w && g.h >= 16 && g.wide <= 0 && g.inkTo > 0.3 && g.inkTo < 0.97 && /skip/.test(g.mark.skips) && (!fake || (/the screen's/.test(g.mark.screens) && g.mark.ring)), `at ${w} px the rate and the skips stand in the line at their full size, with a skip counted${fake ? ' and one of the screen\'s beside it' : ''}`, `(canvas ${Math.round(g.w)} px, ink to ${(100 * g.inkTo).toFixed(0)}%; "${g.mark.face}")`);
     await pc.close();
+  }
+
+  if (fake) {
+    // the address: sync=screen asks (and is kept for the browser's next visit), sync=noscreen forgets. The helper's
+    // usual address is asked then, where nothing may be listening: the page says so and goes on.
+    const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 800 } }, HIS + '&sync=screen', true, true);
+    await rest(A);
+    await A.waitForTimeout(600);
+    const a1 = await A.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return { ...window.fn.sync.get(), title: b.title, kept: localStorage.getItem('fn-sync-screen') }; });
+    ok(a1.screen.asked === true && a1.kept === '1' && a1.screen.url === 'http://127.0.0.1:8949' && (a1.screen.state === 'watching' || (a1.mark.ring === false && (a1.screen.state === 'asking' || /no helper answers on this computer/.test(a1.title)))),
+      'sync=screen in the address asks the helper at its usual address and is kept for the next visit; with none there the note says so', `(${a1.screen.state})`);
+    // (the page keeps its address to its own state, so the word is typed after it, as a visitor would)
+    await A.evaluate(() => { location.hash = location.hash.replace(/&?sync=[a-z]+/, '') + '&sync=noscreen'; });
+    await A.waitForTimeout(400);
+    const a2 = await A.evaluate(() => ({ ...window.fn.sync.get(), kept: localStorage.getItem('fn-sync-screen') }));
+    ok(a2.screen.asked === false && a2.screen.state === 'off' && a2.kept === null, 'sync=noscreen forgets it', `(${a2.screen.state}, asked ${a2.screen.asked}, kept ${a2.kept})`);
+    await ac.close();
+    // a helper that goes away: no ring, the count stays, and the page asks again by itself, less and less often
+    const { ctx: gc, page: Gp } = await open({ viewport: { width: 1280, height: 800 } }, HIS, true, true);
+    await rest(Gp);
+    await Gp.evaluate((u) => window.fn.sync.set({ screen: u }), fake.url);
+    await Gp.waitForFunction(() => window.fn.sync.get().screen.state === 'watching', null, { timeout: 6000 }).catch(() => {});
+    await Gp.click('#go2');
+    await Gp.waitForTimeout(900);
+    let g1 = null;
+    for (let i = 0; i < 4; i++) {
+      if (i > 0) { await Gp.evaluate(() => window.fn.sync.reset()); await Gp.waitForTimeout(700); }
+      fake.skip('held');
+      await Gp.waitForTimeout(350);
+      g1 = await Gp.evaluate(() => window.fn.sync.get());
+      if (g1.screenSkips === 1 && g1.skips === 1) break;
+    }
+    await fake.close();
+    await Gp.waitForFunction(() => window.fn.sync.get().screen.state === 'absent', null, { timeout: 6000 }).catch(() => {});
+    const g2 = await Gp.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return { ...window.fn.sync.get(), title: b.title }; });
+    ok(g1.screenSkips === 1 && g2.screen.state === 'absent' && g2.mark.ring === false && g2.skips >= g1.skips && g2.screenSkips === 1 && /no helper answers on this computer/.test(g2.title), 'a helper that goes away: the ring goes, the count stays, and the note says no helper answers', `(${g2.screen.state}; skips ${g1.skips} -> ${g2.skips})`);
+    await gc.close();
+    // (a refused connection is a line in the browser's console that no page can keep out: they are not errors of the page)
+    for (let i = errors.length - 1; i >= errAt; i--) if (/ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_INCOMPLETE_CHUNKED|Failed to load resource|Could not connect|EventSource/i.test(errors[i])) errors.splice(i, 1);
   }
 }, 40, { solo: true });
 // ---- his notes of the evening of Thu 3 Dec 2026, on what stands on the page and when: "if I'm in the surface

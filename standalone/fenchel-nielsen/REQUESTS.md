@@ -987,6 +987,44 @@ scaled; a real hand; a real iPad or phone. **Not built:** the mark fed by the na
 display's own skips on it with no recording, on a Mac where the helper runs. What sets the held refreshes off is
 still not known. The 120 Hz run on the mini was skipped, at his word of 3 Dec.
 
+To my "Feed the mark from the native counter, so the Dell's own skips show on it?":
+
+> Yes, build it
+
+**Built** (README, "In step with the screen", "The screen's own word on the mark").
+
+- **A helper on the Mac tells the page what the display itself did**, with nothing recorded:
+  `node tools/frame-truth/present-live.mjs`, then `http://127.0.0.1:8949/`, or the page with `#sync=screen`. Two
+  see-through squares in the bottom corners of each display ask the system when each of their frames was
+  presented. A refresh at which both were passed over, on the display the page's window is on and while the page
+  moves, is a skip in the same count. A blue ring round the dot says the screen is watched; a skip that is the
+  screen's alone is blue for a second and a half, and the line gives the share: `3 skips, 1 the screen's`.
+- **Beside the screen** (the Dell, 169 s of Play): 3 skips on the recording and all 3 counted: two the display's
+  own, a second apart, told by both squares; one the page's. Nothing was counted that the screen had not shown.
+- **A correction.** I had told him the native counter "would count about one in six too many", and that some held
+  refreshes were "one window's alone". Both were a wrong reading. There are two kinds of event (the display keeps
+  its picture; a frame is left out with nothing held), the counter's first form saw only the first kind, and the
+  recorder's strip saw each as a lost frame. The helper's counters hand their frames over as a browser does: two
+  of them saw each of 8 events in 299 s, alike, and nothing else.
+- **Still not seen:** a frame held up inside the browser after the page handed it over. On the laptop's own
+  screen, with an animation on the Dell: two in 169 s, both squares shown on time. None on the Dell in 258 s.
+
+His to judge: the ring and the blue; the squares in the corners; that the browser keeps `sync=screen`.
+**Not checked:** Chrome's question when the Pages copy asks for the helper (his to answer); Safari and Firefox;
+the glass itself. **Not built:** a helper for anything but a Mac; starting it from the page or at login. One
+change outside this page: the shared build's list of addresses a page may name gained `http://127.0.0.1:`
+(`classification-of-surfaces/build.mjs`). The 120 Hz run on the mini was skipped, at his word of 3 Dec.
+
+While that was being built:
+
+> After this is done, make sure that the app is instrumented so that all skips are counted. I want to see the
+> counter on mobile, on Android. Also, maybe simplify the top screen. Right now, it shows three different FPS
+> settings. Maybe just keep a single FPS and then the skips. I want it to be reported while I'm browsing things.
+
+**Built so far:** the line reads one rate and the count, `60 fps · 0 skips`, with the worst, the 1% and the 5%
+gone to the tooltip (README, "The sync mark", "One rate"). **Not yet:** the count in every kind of motion, the
+counter in view while he browses, and Android.
+
 ## Fri 4 Dec 2026, about noon, in the session, of the row of surfaces and the sheet of famous groups
 
 > Okay, I like the catalog, so do the further simplification. Get rid of all the previous orbifold symbols. Just

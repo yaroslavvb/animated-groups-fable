@@ -1,7 +1,8 @@
 // latency.js — Zero-allocation rolling frame-interval tracker for scroll/drag latency inspection.
 //
 // Tracks active motion frame intervals (ms) across independent render streams (pattern, surface, pane)
-// and reports skip-quantized reciprocals in fps for worst, 1% (p99), 5% (p95), and median delays.
+// and reports skip-quantized reciprocals in fps for worst, 1% (p99), 5% (p95), and median delays, and
+// `recentFps`: how many frames a second the last frames came at (the one rate on the page's meter).
 
 /** Format a frames-per-second value cleanly for display. */
 export function fmtFps(fps) {
@@ -19,7 +20,7 @@ export function fmtMs(ms) {
  * Create a rolling frame-interval meter with fixed pre-allocated buffers (zero heap allocations
  * on hot animation frames).
  */
-export function createLatencyMeter({ capacity = 300, maxGapMs = 5000 } = {}) {
+export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 60 } = {}) {
   const buf = new Float64Array(capacity);
   const effBuf = new Float64Array(capacity);
   const skipBuf = new Uint16Array(capacity);
@@ -101,9 +102,16 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000 } = {}) {
         worstEffMs: 0, p99EffMs: 0, p95EffMs: 0, medianEffMs: 0,
         worstFps: 0, p99Fps: 0, p95Fps: 0, medianFps: 0,
         rawWorstFps: 0, rawP99Fps: 0, rawP95Fps: 0, rawMedianFps: 0,
+        recentFps: 0, recentN: 0,
         skips: 0, skipPct: 0, skippedRefreshes: 0,
       };
     }
+    // the rate of the frames just drawn: how many a second the last `recent` intervals came at (a second of
+    // motion at 60 frames a second). The intervals as they were, not set on the grid: 59 after one skipped refresh.
+    const recentN = Math.min(count, Math.max(1, recent));
+    let recentSum = 0;
+    for (let i = 1; i <= recentN; i++) recentSum += buf[(head - i + capacity) % capacity];
+    const recentFps = recentSum > 0 ? (1000 * recentN) / recentSum : 0;
     const s = scratch.subarray(0, count);
     s.set(buf.subarray(0, count));
     s.sort();
@@ -159,6 +167,8 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000 } = {}) {
       rawP99Fps: 1000 / p99Ms,
       rawP95Fps: 1000 / p95Ms,
       rawMedianFps: 1000 / medianMs,
+      recentFps,
+      recentN,
       skips,
       skipPct: count ? (100 * skips) / count : 0,
       skippedRefreshes,

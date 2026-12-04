@@ -27,6 +27,7 @@ test('empty state and first frame baseline', () => {
     worstEffMs: 0, p99EffMs: 0, p95EffMs: 0, medianEffMs: 0,
     worstFps: 0, p99Fps: 0, p95Fps: 0, medianFps: 0,
     rawWorstFps: 0, rawP99Fps: 0, rawP95Fps: 0, rawMedianFps: 0,
+    recentFps: 0, recentN: 0,
     skips: 0, skipPct: 0, skippedRefreshes: 0,
   });
   const r1 = m.frame('pattern', 1000);
@@ -311,4 +312,35 @@ test('native 120 Hz -> 120 fps with 0 skips and rolling window evicts old skips'
   assert.equal(s.skippedRefreshes, 0);
   assert.ok(Math.abs(s.worstFps - 120) < 1e-9);
   assert.equal(fmtFps(s.worstFps), '120');
+});
+
+// His ask of Fri 4 Dec 2026: "Right now, it shows three different FPS settings. Maybe just keep a single FPS and then
+// the skips." The one rate is how many frames a second the last frames came at.
+test('recentFps: the rate of the last frames, 59 after one skipped refresh and the device\'s own rate when it is slow', () => {
+  const m = createLatencyMeter({ recent: 60 });
+  const T = 1000 / 60;
+  let t = 100;
+  m.frame('pattern', t);
+  for (let i = 0; i < 30; i++) { t += T; m.frame('pattern', t, { hz: 60, div: 1 }); }
+  let st = m.stats();
+  assert.equal(st.recentN, 30, 'fewer frames than the window: all of them');
+  assert.equal(fmtFps(st.recentFps), '60');
+  for (let i = 0; i < 100; i++) { t += T; m.frame('pattern', t, { hz: 60, div: 1 }); }
+  t += 2 * T; m.frame('pattern', t, { hz: 60, div: 1 });          // (one refresh skipped)
+  st = m.stats();
+  assert.equal(st.recentN, 60);
+  assert.equal(fmtFps(st.recentFps), '59', '60 intervals in 61 refreshes');
+  for (let i = 0; i < 60; i++) { t += T; m.frame('pattern', t, { hz: 60, div: 1 }); }
+  assert.equal(fmtFps(m.stats().recentFps), '60', 'and 60 again once the skip is a second old');
+  for (let i = 0; i < 60; i++) { t += 2 * T; m.frame('pattern', t, { hz: 60, div: 1 }); }
+  assert.equal(fmtFps(m.stats().recentFps), '30', 'a device that draws every second refresh reads 30');
+  // (the ring has gone round: the last frames are still the last)
+  const small = createLatencyMeter({ capacity: 8, recent: 4 });
+  let u = 50;
+  small.frame('pattern', u);
+  for (let i = 0; i < 20; i++) { u += i < 16 ? 10 : 20; small.frame('pattern', u); }
+  assert.equal(small.stats().recentN, 4);
+  assert.ok(Math.abs(small.stats().recentFps - 50) < 1e-9, 'four intervals of 20 ms');
+  small.reset();
+  assert.equal(small.stats().recentFps, 0);
 });

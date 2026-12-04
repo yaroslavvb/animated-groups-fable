@@ -38,6 +38,7 @@ import { toyOf, withoutToy } from './toy.js';
 import { createFamous, sigTextOf, SHOWCASE } from './famous.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 import { createSyncMonitor, createPresentationProbe, createFrameEndClock, syncMark, syncTitle, parseSyncConfig } from './vsync.js';
+import { createScreenLink } from './screen.js';
 
 const $ = (id) => document.getElementById(id);
 const IS_IOS_WK_THIRD_PARTY = isIosThirdPartyWebKit();
@@ -221,10 +222,15 @@ function promote(item) {
 const latencyMeter = createLatencyMeter({ capacity: 300 });
 const fpsBtn = $('fps-meter'), fpsCanvas = $('fps-c');
 const fpsCtx = fpsCanvas && fpsCanvas.getContext ? fpsCanvas.getContext('2d') : null;
-const FPS_W = 372, FPS_H = 16;
-let fpsDpr = 1, fpsW = FPS_W, lastMeterPaint = 0, lastMeterKey = '', metaDirty = false;
-let meterPal = { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c' };
-// Whether every frame is shown in step with the screen (vsync.js): the mark after the frame rates. Each frame is
+const FPS_W = 240, FPS_H = 16;
+// (metaDirty from the start: the note is written at the first hover or focus, with what the mark counts and how the
+// screen itself can be watched; until then it is the template's short one)
+let fpsDpr = 1, fpsW = FPS_W, lastMeterPaint = 0, lastMeterKey = '', metaDirty = true;
+let meterPal = { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' };
+// The line reads one rate and the skips: `60 fps · 2 skips` (his ask of Fri 4 Dec 2026: "Right now, it shows three
+// different FPS settings. Maybe just keep a single FPS and then the skips"). The rate is how many frames a second the
+// last frames of motion came at (latency.js, recentFps); the worst, the 1% and the 5% that stood here are in the note.
+// Whether every frame is shown in step with the screen (vsync.js): the dot and the count. Each frame is
 // drawn ahead, straight after the last was handed over, so that it is ready when the browser asks (ahead.js;
 // `sync=direct` in the address draws inside the browser's call, as before), and every handover is timed: one that
 // comes too late for its refresh is a skip. With `sync=probe` a mark of a few pixels also goes into every frame, by
@@ -249,6 +255,27 @@ if (syncProbe) syncProbe.set(syncProbeOn);
 // (frames drawn ahead: the browser asks for a frame, and the page answers by handing over what it drew before; an
 // answer that comes late is a frame handed over late)
 onHandover((t, late) => { if (syncMon.handed(t, late)) syncChanged(); });
+// The screen's own word (screen.js): a helper on the Mac (tools/frame-truth/present-live.mjs) says which refreshes
+// the display passed over, with nothing recorded; one that fell while the page was moving is a skip, the screen's
+// own, in the same count. Asked for with `sync=screen` in the address, and kept for this browser until
+// `sync=noscreen`: his "Yes, build it" of 4 Dec 2026.
+const SCREEN_KEY = 'fn-sync-screen';
+const screenLink = createScreenLink({
+  onHeld: (t, n, how) => { const counted = syncMon.screen(t, n, how); if (counted) syncChanged(); return counted; },
+  onChange: () => { metaDirty = true; paintLatency(true); syncLatencyMeta(); },
+});
+/** The monitor's numbers, with what the helper says of the screen beside them (what the mark and its note are made from). */
+function syncStats() {
+  const st = syncMon.stats();
+  st.screen = screenLink.stats();
+  return st;
+}
+/** Listen to the helper, or stop; `keep` writes it down for this browser's next visit (never for a helper at an address of its own: the checks'). */
+function setScreenWatch(on, { keep = true, url = null } = {}) {
+  const ok = screenLink.set(on, url);
+  if (ok && keep && !url) { try { if (on) localStorage.setItem(SCREEN_KEY, '1'); else localStorage.removeItem(SCREEN_KEY); } catch { /* a page that may keep nothing still listens */ } }
+  return ok;
+}
 /** What the page was doing in the frame just drawn, for a frame that took long (vsync.js keeps it with the frame). */
 function frameNote() {
   const parts = [];
@@ -277,16 +304,24 @@ function sizeLatencyCanvas() {
   fpsDpr = dpr;
   paintLatency(true);
 }
+/**
+ * What the meter's line says: the rate of the last frames, then the sync mark's dot and count (vsync.js). `text` is the
+ * line as it is read; a count of 0 stands there too, so that the counter is seen to be there.
+ */
+function meterFace(now = performance.now()) {
+  const st = latencyMeter.stats();
+  const targetHz = Math.max(30, Math.round((typeof motionPacer !== 'undefined' && motionPacer.drawHz ? motionPacer.drawHz() : 60) || 60));
+  const fps = fmtFps(st.recentFps);
+  const fpsTone = st.n === 0 ? 'faint' : st.recentFps < 0.45 * targetHz ? 'bad' : st.recentFps < 0.85 * targetHz ? 'warn' : 'ink';
+  const sm = syncMark(syncStats(), now);
+  const skips = sm.skips || '0 skips', skipTone = sm.skips ? sm.skipTone : st.n === 0 ? 'faint' : 'muted';
+  return { fps, fpsTone, skips, skipTone, screens: sm.skips ? sm.screens : '', sm, text: `${fps} fps · ${skips}${sm.skips && sm.screens ? `, ${sm.screens}` : ''}` };
+}
 function paintLatency(force = false, now = performance.now()) {
   if (!fpsCtx) return;
   if (!force && now - lastMeterPaint < 150) return;
-  const st = latencyMeter.stats();
-  const targetHz = Math.max(30, Math.round((typeof motionPacer !== 'undefined' && motionPacer.drawHz ? motionPacer.drawHz() : 60) || 60));
-  const tier = (fps) => (st.n === 0 ? 'faint' : fps < 0.45 * targetHz ? 'bad' : fps < 0.85 * targetHz ? 'warn' : 'ink');
-  const wTxt = fmtFps(st.worstFps), p1Txt = fmtFps(st.p99Fps), p5Txt = fmtFps(st.p95Fps);
-  const cW = tier(st.worstFps), c1 = tier(st.p99Fps), c5 = tier(st.p95Fps);
-  const sm = syncMark(syncMon.stats(), performance.now());
-  const key = `${wTxt}|${p1Txt}|${p5Txt}|${cW}|${c1}|${c5}|${isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.rate}|${sm.rateTone}|${sm.skips}|${sm.skipTone}|${sm.slow}`;
+  const f = meterFace(performance.now()), sm = f.sm;
+  const key = `${f.fps}|${f.fpsTone}|${f.skips}|${f.skipTone}|${f.screens}|${isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.ring ? 1 : 0}`;
   lastMeterPaint = now;
   if (!force && key === lastMeterKey) return;
   lastMeterKey = key;
@@ -296,29 +331,29 @@ function paintLatency(force = false, now = performance.now()) {
   ctx.clearRect(0, 0, fpsW, FPS_H);
   ctx.textBaseline = 'middle';
   const y = FPS_H * 0.5 + 0.5;
-  // what stands in the line: words (0) and numbers (1), and the sync mark's dot (vsync.js): a dot, the rate the page
-  // draws at, then the skips and the slow frames if there were any
-  const DOT = null, mu = meterPal.muted;
-  const segs = [['worst ', 0, mu], [wTxt, 1, meterPal[cW]], [' · 1% ', 0, mu], [p1Txt, 1, meterPal[c1]], [' · 5% ', 0, mu], [p5Txt, 1, meterPal[c5]], [' fps', 0, mu], DOT, [sm.rate, 0, meterPal[sm.rateTone]]];
-  if (sm.skips) segs.push([' · ', 0, mu], [sm.skips, 1, meterPal[sm.skipTone]]);
-  if (sm.slow) segs.push([' · ', 0, mu], [sm.slow, 0, meterPal.warn]);
+  // what stands in the line: the sync mark's dot (in a ring while the screen itself is watched), the rate, the count
+  // of skips, and how many of them were the screen's own; words (0) and numbers (1)
+  const DOT = null, mu = meterPal.muted, LEAD = 3, AFTER = sm.ring ? 12.5 : 11;      // (the ring takes a little room of its own)
+  const segs = [DOT, [f.fps, 1, meterPal[f.fpsTone]], [' fps', 0, mu], [' · ', 0, mu], [f.skips, 1, meterPal[f.skipTone]]];
+  if (f.screens) segs.push([', ', 0, mu], [f.screens, 0, meterPal.screen]);
   const fontOf = (kind, px) => (kind ? `650 ${px}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace` : `500 ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`);
   // (on a screen narrower than the line it is set smaller, not cut off)
   let px = 11;
   for (; px > 7; px -= 0.5) {
     let w = 0;
-    for (const g of segs) { if (g === DOT) { w += 21 * px / 11; continue; } ctx.font = fontOf(g[1], px); w += ctx.measureText(g[0]).width; }
+    for (const g of segs) { if (g === DOT) { w += (LEAD + AFTER) * px / 11; continue; } ctx.font = fontOf(g[1], px); w += ctx.measureText(g[0]).width; }
     if (w <= fpsW) break;
   }
   let x = 0;
   for (const g of segs) {
     if (g === DOT) {
       const k = px / 11;
-      x += 10 * k;
+      x += LEAD * k;
       ctx.beginPath();
       if (sm.solid) { ctx.fillStyle = meterPal[sm.dot]; ctx.arc(x + 3.5 * k, y - 0.5, 3.3 * k, 0, 2 * Math.PI); ctx.fill(); }
       else { ctx.strokeStyle = meterPal[sm.dot]; ctx.lineWidth = 1.4 * k; ctx.arc(x + 3.5 * k, y - 0.5, 2.7 * k, 0, 2 * Math.PI); ctx.stroke(); }      // (hollow: by the frame clock alone)
-      x += 11 * k;
+      if (sm.ring) { ctx.beginPath(); ctx.strokeStyle = meterPal.screen; ctx.lineWidth = 1.1 * k; ctx.arc(x + 3.5 * k, y - 0.5, 5.7 * k, 0, 2 * Math.PI); ctx.stroke(); }      // (a ring: the screen itself is watched)
+      x += AFTER * k;
       continue;
     }
     ctx.font = fontOf(g[1], px);
@@ -330,15 +365,15 @@ function paintLatency(force = false, now = performance.now()) {
 function syncLatencyMeta() {
   if (!fpsBtn) return;
   const st = latencyMeter.stats();
-  const syncTxt = syncTitle(syncMon.stats(), { ahead: framesAhead() });
+  const syncTxt = syncTitle(syncStats(), { ahead: framesAhead() });
   if (st.n === 0) {
-    fpsBtn.title = `Frame rate during motion (pattern & surface, 1 / delay): worst, 1%, and 5%. ${syncTxt} Click to reset.`;
-    fpsBtn.setAttribute('aria-label', `Frame rate during motion: no samples yet. ${syncTxt} Click to reset.`);
+    fpsBtn.title = `Frames a second while the pattern or the surface moves, then the skips. ${syncTxt} Click to reset.`;
+    fpsBtn.setAttribute('aria-label', `Frames a second: nothing has moved yet. ${syncTxt} Click to reset.`);
     return;
   }
   // ("came late", not "skips": the note has one count of skips, the sync mark's. This one is the frame clock's part of
   // it within the last frames timed, and stays 0 for a picture handed over late in a frame that came on time.)
-  const msg = `Frame rate during motion (pattern & surface, 1 / delay) over ${st.n} frames (${st.skips} of them came late): worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). ${syncTxt} Click to reset.`;
+  const msg = `${fmtFps(st.recentFps)} frames a second over the last ${st.recentN} frames of motion (pattern & surface). Of the last ${st.n} (${st.skips} of them came late): worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). ${syncTxt} Click to reset.`;
   fpsBtn.title = msg;
   fpsBtn.setAttribute('aria-label', msg);
 }
@@ -375,6 +410,7 @@ if (fpsBtn) {
   fpsBtn.addEventListener('click', () => {
     latencyMeter.reset();
     syncMon.reset();
+    screenLink.reset();
     syncSkipsSeen = 0;
     metaDirty = false;
     paintLatency(true);
@@ -3132,6 +3168,7 @@ if (printPickBtn && printMenuEl) {
 }
 // (an address typed or pasted into the bar, or handed down by the page around this one)
 window.addEventListener('hashchange', () => {
+  { const scr = parseSyncConfig(location.search, location.hash).screen; if (scr !== null) setScreenWatch(scr); }      // (sync=screen or sync=noscreen typed into the bar of an open page)
   let h = location.hash.slice(1);
   try { h = decodeURIComponent(h); } catch { /* as it is */ }
   if (h === fullAddress()) return;
@@ -3169,8 +3206,8 @@ if (typeof ResizeObserver === 'function') {
 function theme() {
   const dark = isDark();
   meterPal = dark
-    ? { ink: '#ececf0', muted: '#9a9aa6', faint: '#6e6e7a', warn: '#f08a4b', bad: '#f46b6b', ok: '#5fd08a' }
-    : { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c' };
+    ? { ink: '#ececf0', muted: '#9a9aa6', faint: '#6e6e7a', warn: '#f08a4b', bad: '#f46b6b', ok: '#5fd08a', screen: '#6aa9ff' }
+    : { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' };
   if (syncProbe) {            // (the mark that asks when a frame was shown is drawn one step from the page's own colour)
     let bg = null;
     try { for (const el of [document.body, rootEl]) { const c = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(el).backgroundColor || ''); if (c && c[4] !== '0') { bg = c; break; } } } catch { bg = null; }
@@ -3251,7 +3288,7 @@ const coiCtrl = createIos120HzController({
 });
 document.addEventListener('visibilitychange', () => {
   coiCtrl.onVisibilityChange(document.hidden);
-  if (document.hidden) endStreak();
+  if (document.hidden) { endStreak(); screenLink.pause(); } else screenLink.resume();      // (a page out of sight lets the helper put its counters away)
   if (!document.hidden) {
     motionPacer.resetDisplayRate();
     motionPacer.probeDisplayHz(14);
@@ -3259,6 +3296,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // (the toy: where the address asks for it, or does not want it; otherwise as this device last had it)
+// (the screen's own count: where the address asks for it, or says not to; otherwise as this browser last had it)
+{ let kept = false; try { kept = localStorage.getItem(SCREEN_KEY) === '1'; } catch { /* nothing kept */ } if (syncCfg.screen !== null) setScreenWatch(syncCfg.screen); else if (kept) setScreenWatch(true, { keep: false }); }
 { const asked = [toyOf(location.hash), toyOf(location.search)].find((t) => t !== null); let kept = false; try { kept = localStorage.getItem(TOY_KEY) === '1'; } catch { /* nothing kept */ } setToy(asked !== undefined ? asked : kept, { quiet: true }); }
 { const d = decode(location.hash); if (d) openLook(d, location.hash); else load(makeModel([3, 3, 3, 3])); }
 sizeLatencyCanvas();
@@ -3286,4 +3325,4 @@ function lodStill(lod = 0, tier = 0, motion = null) {
 // (state().settling: the pattern's names are still to come up. A pattern out of sight is not drawn since 3 Dec 2026
 // (the frame loop passes it over), so its names would be "to come" for as long as the Surface is in front: only a
 // pattern that is shown can be settling. tools/check.mjs waits on this, and hung on a phone with the Surface in front.)
-window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), kagomeStatus: () => ({ ...evalKagomeStatus(true) }), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => { const ks = evalKagomeStatus(true); return { sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, zipSteps, prints: PRINTS.slice(), listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [], kagomeOk: !!ks.ok, kagomeReason: ks.reason || null, fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }; }, motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, sync: { get: () => ({ ...syncMon.stats(), ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe, mark: syncMark(syncMon.stats(), performance.now()) }), reset: () => { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }, set: (cfg = {}) => { let changed = false; if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; } if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; } if (changed) { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); } return { ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe }; } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0, laps: play.laps || 0, lead: !!play.lead, F: play.kind === 'go' && play.F ? play.F.slice() : null } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until, speed) => goOn(on, until, speed), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState(), jets: () => (jetSet ? { on: jetsOn(), clock: jetClock, kind: jetSet.kind, radius: jetSet.radius, jets: jetSet.jets.map((j) => ({ name: j.name, kind: j.kind, order: j.order === Infinity ? 'inf' : j.order || 0, f: j.fi, ink: j.ink, radius: j.radius, wide: j.wide === undefined ? j.radius : j.wide, live: j.live === undefined ? 1 : j.live, moved: !!j.moved, copies: j.copies ? j.copies.length : 0 })) } : null), jetsTune: (o = {}) => { Object.assign(JET_TUNE, o.jets || {}); Object.assign(JET_ENGINE, o.engine || {}); if (print.kind === 'jets') { fluidGL.setTuning(JET_ENGINE); if (fluidDomain) jetSet = carryJets(jetSet, buildJets(m, fluidDomain)); } return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE } }; }, jetsStep: (n = 60, dt = 1 / 60) => { ensureFluidDomain(true); let k = 0; for (; k < n && jetsOn() && fluidGL.isActive(); k++) { feedJets(dt); fluidGL.step(dt); } fluidNeedsRender = true; request(); return k; } };
+window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), kagomeStatus: () => ({ ...evalKagomeStatus(true) }), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => { const ks = evalKagomeStatus(true); return { sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, zipSteps, prints: PRINTS.slice(), listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [], kagomeOk: !!ks.ok, kagomeReason: ks.reason || null, fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }; }, motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, sync: { get: () => { const st = syncStats(); return { ...st, ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe, mark: { ...syncMark(st, performance.now()), face: meterFace().text } }; }, reset: () => { syncMon.reset(); screenLink.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }, set: (cfg = {}) => { let changed = false; if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; } if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; } if (changed) { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); } /* (screen: true or false, or a helper's own port or address on this computer, which is not kept) */ if (cfg.screen !== undefined) setScreenWatch(!!cfg.screen, { url: typeof cfg.screen === 'string' || typeof cfg.screen === 'number' ? cfg.screen : null, keep: cfg.keep !== false }); return { ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe, screen: screenLink.stats().asked }; } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0, laps: play.laps || 0, lead: !!play.lead, F: play.kind === 'go' && play.F ? play.F.slice() : null } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until, speed) => goOn(on, until, speed), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState(), jets: () => (jetSet ? { on: jetsOn(), clock: jetClock, kind: jetSet.kind, radius: jetSet.radius, jets: jetSet.jets.map((j) => ({ name: j.name, kind: j.kind, order: j.order === Infinity ? 'inf' : j.order || 0, f: j.fi, ink: j.ink, radius: j.radius, wide: j.wide === undefined ? j.radius : j.wide, live: j.live === undefined ? 1 : j.live, moved: !!j.moved, copies: j.copies ? j.copies.length : 0 })) } : null), jetsTune: (o = {}) => { Object.assign(JET_TUNE, o.jets || {}); Object.assign(JET_ENGINE, o.engine || {}); if (print.kind === 'jets') { fluidGL.setTuning(JET_ENGINE); if (fluidDomain) jetSet = carryJets(jetSet, buildJets(m, fluidDomain)); } return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE } }; }, jetsStep: (n = 60, dt = 1 / 60) => { ensureFluidDomain(true); let k = 0; for (; k < n && jetsOn() && fluidGL.isActive(); k++) { feedJets(dt); fluidGL.step(dt); } fluidNeedsRender = true; request(); return k; } };

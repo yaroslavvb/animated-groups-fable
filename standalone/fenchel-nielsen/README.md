@@ -3334,16 +3334,23 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
      it received 11 ms later than usual and nothing at the next refresh, the counter has its frame at that next
      refresh. (My reading, not measured: the window server finished that frame late, and the log's row carries
      the refresh it was meant for, the counter the one it was shown at.)
-   - **Not every one is the whole display's.** With the recorder on the strip, the counter's window was held at 7
-     refreshes, 5 of them together with the strip's and 2 alone; the strip's at 8, 3 of them alone. In the run
-     with the display's log all 5 were shared, with nothing on the display changing. So "for every window",
-     above, is right for most of them and not for all: 2 of the counter's 12 held refreshes and 3 of the
-     strip's 13 were that window's alone, its picture missing a refresh while the window beside it changed.
-     The counts for the native app alone (7 and 2 a minute; 25 in 299 s) therefore hold some of the app's own,
-     which a recording of one changing window cannot tell from the display's.
+   - **Two kinds of event, and each instrument saw one of them.** (Until the evening this bullet read "Not every
+     one is the whole display's": 2 of the counter's 12 held refreshes and 3 of the strip's 13 were "that
+     window's alone". That reading was wrong. The counter and the strip were read by different instruments,
+     and each misses a kind.) Five counters, the strip under the recorder and the display's log side by side
+     for 299 s (`live-kinds-2`): the display had 8 events. At 6 it kept its old picture for a refresh, and
+     every counter stepped at that same refresh. At 2 nothing was held and one frame was left out on its way
+     to the screen: the log has a refresh with no composite, a counter that hands its frames over as Core
+     Animation transactions (as a browser does) had one frame that was never presented, and a counter that
+     queues its frames in Metal, the first form, saw nothing. The recorder's strip lost a frame at each of the
+     8. Two transaction counters were alike at each of the 8 and at nothing else.
+   - So the first form of the counter misses the events at which nothing is held: 4 of 16 beside the log
+     (`tools/frame-truth/README.md`, "With nothing recording", has the three runs), and the counts above that
+     were made with it (15 in 288 s, 7 in 298 s) are of held refreshes only. My reading of the two kinds, not
+     measured on the glass: the window server finishes a composite too late and the display keeps its
+     picture; then, at once or up to 22 s later, it leaves one composite out and is in step again.
    - The first minute's trial had the counter and the strip agree on 2 events of 2, and I reported that as the
-     counter checked. The eleven minutes after it had 5 events of 10 on one window alone: the check that counts
-     is the one against the display's log.
+     counter checked. The check that counts is the one against the display's log.
 
 **What was built.**
 
@@ -3383,10 +3390,18 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
   frame as before. Under Play a set is taken every 293 frames and no frame walks the tiles.
   (Tried first and dropped: moving the old tiles to the new anchor in place. After four moves the tiles were 1e-7
   off and some were held twice: the error grows with e to the distance travelled.)
-- **The sync mark**, after the frame rates (`src/vsync.js`): a dot, the rate the page draws at, then `2 skips` if
-  there were any. Green: every frame on its beat. Red for a second and a half after a skip, amber after it until a
-  click on the meter clears it. The dot is solid while every handover is timed (frames drawn ahead: Play, and a
-  hand's drag, coast and wheel), hollow where the mark stands on the frame clock alone (`sync=direct`).
+- **The sync mark** (`src/vsync.js`), the meter's line at the top: a dot, one rate and the count,
+  `60 fps · 2 skips`. Green: every frame on its beat. Red for a second and a half after a skip, amber after it
+  until a click on the meter clears it. The dot is solid while every handover is timed (frames drawn ahead: Play,
+  and a hand's drag, coast and wheel), hollow where the mark stands on the frame clock alone (`sync=direct`).
+  - **One rate** (the evening of 4 Dec). The line read `worst 60 · 1% 60 · 5% 60 fps ● 60 Hz · 2 skips`. His
+    words: *"maybe simplify the top screen. Right now, it shows three different FPS settings. Maybe just keep a
+    single FPS and then the skips."* The rate is how many frames a second the last 60 frames of motion came at
+    (`latency.js`, `recentFps`): 59 for a second after one skipped refresh, 30 on a device that draws every
+    second refresh; amber under 85 in 100 of the rate the page draws at, red under 45. The count stands in the
+    line from the start, at `0 skips`, so that the counter is seen to be there. The worst, the 1% and the 5%,
+    and the screen's rate with how many of its refreshes the page draws, are in the tooltip.
+    `fn.sync.get().mark.face` is the line as it reads.
   - A **skip** is a frame the page was late for. Either the frame clock itself came late (1.4 beats or more after
     the last), or the picture drawn for the frame was handed to the browser too late for its refresh: more than
     0.32 of a refresh after the frame's time, 5.3 ms at 60 Hz. Slips within four frames of each other are one skip.
@@ -3410,6 +3425,37 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
     worst), `lateAfterMs`, `slow`, `slowFrames`, `usualMs`, `worstMs`, `ahead`, `probe`, and `mark` (what the meter
     shows); `fn.sync.reset()` clears it; `fn.sync.set({ ahead, probe })` switches; `fn.proto.lastRebuildWhy` says
     why the tiles were last walked inside a frame.
+- **The screen's own word on the mark** (his *"Yes, build it"* the same evening, to "Feed the mark from the
+  native counter, so the Dell's own skips show on it?"). A helper on the Mac,
+  `node tools/frame-truth/present-live.mjs`, keeps two see-through squares of 16 points in the bottom corners of
+  each display, asks the system when each of their frames was presented, and tells a page that listens
+  (`src/screen.js`) each refresh at which both squares were passed over: the display kept its old picture
+  (`held`), or a frame was left out on its way to the screen (`lost`). The page counts one as a skip, in the same
+  count, if it fell on the display its window is on while the page was moving: a frame of a stretch of motion
+  was due on the screen within 1.6 refreshes of it.
+  - **To turn it on:** start the helper and open `http://127.0.0.1:8949/` (it serves the built page from
+    `docs/`), or add `sync=screen` to the page's address, as in `…/fenchel-nielsen-cut.html#sync=screen`. The
+    browser keeps the choice (`localStorage`, `fn-sync-screen`) until an address with `sync=noscreen`. From the
+    Pages copy Chrome asks once whether the site may reach other apps on this device, since a web page is
+    reaching a program on the same Mac; the copy at `127.0.0.1` has nothing to ask. A page that was not asked
+    never tries.
+  - **On the face:** a blue ring round the dot while the display the window is on is watched. A skip that is the
+    screen's alone turns the dot and the count blue for a second and a half, then amber like any other. There is
+    still one count: `3 skips, 1 the screen's`. The tooltip names the display, or says why nothing is watched
+    (no helper answers; the helper's squares are not being shown: the screen locked or asleep, or the squares
+    covered; the window is on a display the helper does not watch).
+  - **For an agent:** `fn.sync.get().screen` has `state` (`off`, `asking`, `watching`, `blind`, `absent`),
+    `display`, `counters`, and since the last reset `told`, `counted`, `atRest`, `alone` (seen by one square
+    only: not counted), `elsewhere` (another display's) and `events`; a skip's `kinds` holds `screen`.
+    `fn.sync.set({ screen: true | false })` switches; a port number or `http://127.0.0.1:PORT` there is a helper
+    elsewhere on this computer (the checks' stand-in), and no other machine is ever asked.
+  - **Two squares, and both must agree.** A counter can miss a turn of its own, so what one square alone saw is
+    not counted. The counters hand their frames over as Core Animation transactions, the form that saw both
+    kinds of event (point 3 above). Each costs 2 to 3 parts in a hundred of one processor core, four of them a
+    tenth, and they run only while a page listens.
+  - **It is the squares' word, not this window's.** A refresh at which this window alone was held up is still
+    not seen ("What the mark cannot see"), and one that both squares missed while this page changed would be
+    counted.
 - **Other refresh rates** (the shared `two-features-two-handles/src/motion-60hz.js`). The pacer knew 60, 120, 144
   and 240 Hz. On a 72, 75, 90, 100, 165, 180 or 200 Hz screen its rate stayed "60", and motion that steps once a
   frame ran 1.2 to 3.3 times too fast. Those rates are now found (on steadier evidence than the four, and never on
@@ -3431,6 +3477,18 @@ Nothing was counted that the screen had not shown, but for one picture: under th
 after the frame's time was counted and the screen showed it all the same. The line at 5.3 ms is not sharp
 (above, "Where 5.3 ms comes from").
 
+**The screen's own skips beside the screen** (`tools/sync-vs-screen.mjs --screen`: the helper feeds the mark while
+the recorder runs; Play, drawn ahead, nothing held up on purpose):
+
+| the recording | the screen showed | the mark counted |
+| --- | --- | --- |
+| the Dell, 169 s (`screen-2`) | 3 skips | those 3. Two were the display's own, a second apart, each told by both squares and counted in blue; one was the page's, handed over 5.6 ms after the frame's time. |
+| the Dell, 89 s (`screen-1`) | none | none in the recording. Before it began, while the browser and the recorder started, 4 of the screen's own, each told by both squares. |
+| the laptop's own screen, an animation on the Dell, 169 s (`screen-builtin-1`) | 3 skips | 1: the display's own, told by both squares. The other two neither the page nor the helper can see ("What the mark cannot see"). |
+
+In `screen-1` the laptop's own panel had 176 events in 44 s while the page stood on the Dell. They were told as
+another display's and not counted: a window takes only the skips of the display it is on.
+
 **What is not counted, because it was wrong on that screen: the browser's own time for each frame.** Chrome and
 Edge say when a frame reached the screen (Element Timing: a mark of a few pixels given a fresh first paint in
 every frame). The first build of the day counted by it. On macOS that time is Chrome's reckoning from its own
@@ -3443,12 +3501,19 @@ witness to a skip that was counted.
 
 **What the mark cannot see.**
 
-- A refresh the display passes over, above: on the Dell one in 12 s over five minutes of recording (from one in
-  90 s to seven in a minute), and one in 19 s over five minutes with nothing recording; in any browser (a native
-  app has them with no browser open). They are what he saw uncounted. No page can count them. A recording of the
-  screen does, and so does a native window that asks when its frames were presented
-  (`tools/frame-truth/present-times`), with no recording. The M5's built-in panel has its own, when the Dell
-  redraws (`AGENTS.md`).
+- **Without the helper**, a refresh the display passes over, above: on the Dell one in 12 s over five minutes of
+  recording (from one in 90 s to seven in a minute), and one in 19 s over five minutes with nothing recording;
+  in any browser (a native app has them with no browser open). They are what he saw uncounted. No page can
+  count them by itself. That is every phone and tablet, every computer where the helper does not run, and the
+  page inside Spacesheep's frame, which is not let through to the Mac. The M5's built-in panel has its own, when
+  the Dell redraws (`AGENTS.md`).
+- **A frame held up inside the browser after the page handed it over.** On the laptop's own screen, with an
+  animation on the Dell and the recorder running (`screen-builtin-1`), two frames in 169 s were never shown
+  though the page had handed them over 0.3 and 0.4 ms after the frame's time: the page's picture stood for two
+  refreshes and the next one was left out, while both of the helper's squares were shown on time at those very
+  refreshes. So it was this window's alone, between the page's handover and the window server. No clock of the
+  page sees that and no helper outside it does. On the Dell there was none in the two runs beside the helper
+  (258 s).
 - With `sync=direct`, a frame that misses the deadline by a millisecond: the dot is hollow there, and only a late
   frame clock is counted.
 
@@ -3458,10 +3523,16 @@ walk's, each tile once, for six orbifolds; late and missing sets fall back); the
 `two-features-two-handles/test/motion-60hz.test.js`; `tools/check.mjs --filter "sync mark"` (Play counted with every
 handover timed, a held main thread and a frame held up for 12 ms each a skip in red with its cause, one held up
 for 2 ms none, the reset, a hand's drag, its coast and the wheel drawn ahead with every handover timed,
-`sync=direct`, `sync=probe`, 448 and 360 px); and the recordings above.
+`sync=direct`, `sync=probe`, 448 and 360 px; and of the screen's own word, with a stand-in for the helper: nothing
+asked until the address says so, the ring and the display's name, a refresh passed over at rest not counted, one
+under Play counted in blue with its share, one square alone not counted, another display's not counted, a frame
+left out, blue to amber, squares that are not shown, `sync=screen` kept and `sync=noscreen` forgetting it, a
+helper that goes away); `test/screen.test.js` and `test/latency.test.js`; and the recordings above.
 **Not checked:** a real phone or iPad; a screen at one of the new rates (they are simulated in the test); a screen
 other than the Dell for where "too late" begins; a real hand (the drags and the wheel above were sent through the
-browser, a move every 8 ms); how one refresh more under the finger feels.
+browser, a move every 8 ms); how one refresh more under the finger feels. Of the screen's own word: Chrome's
+question on the Pages copy (it is his to answer: I opened only the copy at `127.0.0.1`); Safari and Firefox with
+the helper; the glass itself (a recording is the window server's picture, and his eyes are the last check).
 
 **To set the mark beside the screen again** (on the M5, its screen unlocked; a window opens on the Dell):
 
@@ -3473,8 +3544,10 @@ node tools/sync-vs-screen.mjs --toggle 5000                     # drawn ahead an
 node tools/sync-vs-screen.mjs --drive drag --toggle 5000        # the same under a hand's drag of the pattern (or --drive wheel)
 node tools/sync-vs-screen.mjs --watch-this --with-native --seconds 60   # is a lost frame the page's or the display's?
 node tools/sync-vs-screen.mjs --url https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html
+node tools/sync-vs-screen.mjs --screen --seconds 170           # the helper feeding the mark beside the recording (the WATCH: lines)
 python3 ../../tools/frame-truth/present-check.py turns         # the display's held refreshes with nothing recording, and with (11 min)
 python3 ../../tools/frame-truth/present-check.py log           # that counter beside the display's own log (3 min)
+python3 ../../tools/frame-truth/present-check.py twins         # two counters side by side: are they alike? (5 min)
 ```
 
 It prints the screen's skips, the mark's count, and which of each the other has. With `--watch-this` the
@@ -4293,10 +4366,14 @@ through the same turn as two fingers on glass; not measured). A screen faster th
   the finger, for 0.17 frames lost a second where the old way lost 2.25 (he asked for sync; the old way is one
   word away; he has not said how the drag feels); that
   the mark counts only what matched a recording of his screen, and leaves the browser's own frame times out; 0.32
-  of a refresh as where "too late" begins, from one screen; the mark's words and colours (`60 Hz`, `2 skips`;
-  green, red, amber; solid and hollow); that a long drawing which was in time is not on its face; that the first
+  of a refresh as where "too late" begins, from one screen; the mark's words and colours (`60 fps · 2 skips`;
+  green, red, amber; solid and hollow); which rate the one rate is (the last 60 frames' own, where he said "a
+  single FPS"), `0 skips` standing in the line from the start, and the rest gone to the tooltip; that a long drawing which was in time is not on its face; that the first
   three frames of a stretch are not judged; 82.5 frames a second on a 165 Hz screen and every refresh up to 100 Hz;
-  360 Hz and the rates under 60 Hz left out.
+  360 Hz and the rates under 60 Hz left out. Of the screen's own word: the blue ring and the blue of a skip that
+  is the screen's; the share's words (`1 the screen's`); that the browser keeps `sync=screen` until
+  `sync=noscreen`; the squares' place and strength (the bottom corners, 4 in 100 of opaque); that both squares
+  must agree; that a window takes only the skips of the display its middle is on.
 - The famous ones in bags, and the scissors (Fri 4 Dec 2026): the eight signs and colours; a bag as a tray of up to
   eight of its own symbols round its sign; no word anywhere on the sheet, the names kept for a screen reader; the
   book kept as the icon; the scissors hidden strictly, on a wide window and with the cutting on too, so the ⓘ
@@ -4447,12 +4524,12 @@ through the same turn as two fingers on glass; not measured). A screen faster th
   exact tile for `oooo` and `ooooooo`, which the Fluid print lacks too; a carry of the ink from tile to tile that
   holds out by the rim while a handle's waist is short (`ooo`, `oof`, `oooo`, `ooooooo`); ink up a cusp's core.
   Why: "Jets", under its known limits.
-- The mark fed from outside the page, the only way the refreshes the display passes over could be counted on it
-  (Fri 4 Dec 2026): by a recording of the screen while one runs (`tools/frame-truth/live.mjs`, as on the sync
-  test page), or, since the same day, by the native counter, which needs no recording and no permission
-  (`tools/frame-truth/present-times`: 10 of its 12 held refreshes were shared with the window beside it, so it
-  would count about one in six too many). Either works only on a Mac where the helper runs. And a way to
-  take the extra refresh off a hand's drag while its frames stay in time: drags alone drawn inside the call (that
+- Of the screen's own word on the mark (Fri 4 Dec 2026; built that evening, "In step with the screen"): a helper
+  for anything but a Mac; a way to start it from the page or at login (it is started by hand); the same word
+  inside Spacesheep's frame; a count of the frames held up inside the browser after the page's handover, which
+  only a recording sees. (This line said until that evening that the native counter "would count about one in
+  six too many". That was a wrong reading of two kinds of event seen by two instruments: same section, point 3.)
+  And a way to take the extra refresh off a hand's drag while its frames stay in time: drags alone drawn inside the call (that
   lost 2.25 frames a second), the pointer predicted one refresh ahead, or the frame split, its geometry ahead and
   the last paint inside the call. None tried. Why not yet: "In step with the screen". (This line said until that
   afternoon that the pattern's drag, wheel and coast were not drawn ahead. They are: same section.)

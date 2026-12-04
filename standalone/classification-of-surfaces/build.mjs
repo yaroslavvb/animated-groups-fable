@@ -45,6 +45,7 @@ const ALLOW = [
   'https://chaimgoodmanstrauss.com/orbipix',
   'https://symmhub.github.io/SymmHub/',
   'http://intel/animated-groups/',
+  'http://127.0.0.1:',                          // the visitor's own computer: the Fenchel-Nielsen page's sync mark listens to a helper there, and only when its address says sync=screen (fenchel-nielsen/src/screen.js)
   'http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xhtml', 'http://www.w3.org/1999/xlink', 'http://www.w3.org/1998/Math/MathML',
 ];
 

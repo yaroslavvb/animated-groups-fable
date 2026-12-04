@@ -14,6 +14,9 @@
 //        [--drive drag|wheel]          a hand on the pattern in place of Play: the mouse held down and going round in
 //                                      circles, or wheel steps whose direction goes round (the browser's own input)
 //        [--direct] [--probe]          open the page with sync=direct, sync=probe
+//        [--screen]                    the screen's own word as well: start tools/frame-truth/present-live.mjs (unless one
+//                                      answers already), open its own copy of the page (docs/, with sync=screen) and say
+//                                      which of the skips it told the page of are on the recording
 //        [--other still|anim]          what the other display does meanwhile
 //        [--watch-this]                also log every region of the recorded display that repaints (what else did, at a lost frame)
 //        [--analyze DIR]               print the comparison for a recording already made
@@ -25,7 +28,7 @@
 // page runs at 1.5, 2.5 or 3.5 refreshes to the screen, and loses frames at 1.5 only.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -111,12 +114,25 @@ if (!dir) {
   if (stall) { const [every, list] = stall.split(':'); cfg.stallEvery = Number(every); cfg.stallMs = String(list || '12').split(',').map(Number); }
   if (arg('--toggle', '')) cfg.toggleEvery = Number(arg('--toggle'));
   if (arg('--drive', '')) cfg.noPlay = true;
-  let url = arg('--url', 'http://127.0.0.1:8947/index.html');
+  // (--screen: the helper serves the page itself, from docs/, so the page and the helper are one origin and the
+  // browser has nothing to ask its user)
+  let url = arg('--url', has('--screen') ? 'http://127.0.0.1:8949/fenchel-nielsen-cut.html' : 'http://127.0.0.1:8947/index.html');
   if (!url.includes('#')) url += HIS;
   if (has('--direct')) url += '&sync=direct';
   if (has('--probe')) url += '&sync=probe';
+  if (has('--screen')) url += '&sync=screen';
   const tag = arg('--tag', 'sync-' + new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19));
   dir = path.resolve(arg('--out', path.join(truth, 'runs', tag)));
+  let helper = null;
+  if (has('--screen')) {
+    const up = async () => { try { return (await fetch('http://127.0.0.1:8949/status')).ok; } catch { return false; } };
+    if (!(await up())) {
+      fs.mkdirSync(dir, { recursive: true });
+      helper = spawn(process.execPath, [path.join(truth, 'present-live.mjs'), '--quiet', '--log', path.join(dir, 'helper.jsonl')], { stdio: 'ignore' });
+      for (let i = 0; i < 60 && !(await up()); i++) await new Promise((done) => setTimeout(done, 250));
+      if (!(await up())) { helper.kill(); console.error('the helper did not start (tools/frame-truth/present-live.mjs)'); process.exit(1); }
+    }
+  }
   const args = [path.join(truth, 'measure.mjs'), '--url', url, '--inject', '--display', arg('--display', 'other'), '--seconds', arg('--seconds', '20'), '--tag', tag, '--out', dir,
     '--setup', `window.__cfg=${JSON.stringify(cfg)};\n${SETUP}`, '--dump', 'window.__play.dump()'];
   if (arg('--other', '')) args.push('--other', arg('--other'));
@@ -126,6 +142,7 @@ if (!dir) {
   // (a hand on the pattern: round the middle of the Pattern's stage, a circle of 0.18 of its smaller side)
   if (arg('--drive', '')) args.push('--drive', arg('--drive'), '--drive-at', arg('--drive-at', `(() => { const e = document.getElementById('stage2') || document.getElementById('c2'), r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: 0.18 * Math.min(r.width, r.height) }; })()`), '--drive-turn', arg('--drive-turn', '2.6'));
   const r = spawnSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 26 });
+  if (helper) helper.kill();
   if (!fs.existsSync(path.join(dir, 'page.json'))) { process.stdout.write((r.stdout || '') + (r.stderr || '')); console.error('the run did not record (is the screen locked?)'); process.exit(1); }
 }
 const { analyze } = await import(path.join(truth, 'analyze.mjs'));
@@ -168,10 +185,24 @@ const lat = sum.latency || {};
 console.log(`${page.url.replace(/#.*/, '')}${/sync=([a-z]+)/.exec(page.url) ? '  [' + /sync=[a-z]+/.exec(page.url)[0] + ']' : ''}  ${page.driven ? `a hand on the pattern (${page.driven.mode}, ${page.driven.sent} events, a round in ${(page.driven.turnMs / 1000).toFixed(1)} s)` : 'Play'}; ahead=${sync.ahead} probe=${sync.probe} by=${sync.by}; other display ${(sum.run || {}).other}; ${secs.toFixed(1)} s recorded`);
 console.log(`  SCREEN: ${sum.shown.framesShown} frames shown, ${sum.shown.neverShown} never shown, ${sum.shown.heldRefreshes} refreshes that kept the old frame; ${screenEv.length} skips (events); drawn-to-screen ${lat.rafToScreenMedMs} ms (${lat.inRefreshes} refreshes)${sum.disturbed ? '; DISTURBED: ' + sum.disturbed : ''}`);
 const mk = sync.mark || {};
-console.log(`  METER:  shows "${[mk.rate, mk.skips].filter(Boolean).join(' · ')}" (${mk.solid ? 'solid' : 'hollow'} dot) -> ${sync.skips} skips counted (${meterEv.length} of them inside the recording${(sync.events || []).length >= 24 ? '; its list keeps the last 24 only' : ''}); handed over ${sync.handoverMs ? sync.handoverMs.usual.toFixed(2) + ' ms after the frame time as a rule, ' + sync.handoverMs.worst.toFixed(1) + ' at worst' : 'n/a'}`);
+console.log(`  METER:  shows "${mk.face || [mk.rate, mk.skips].filter(Boolean).join(' · ')}" (${mk.solid ? 'solid' : 'hollow'} dot) -> ${sync.skips} skips counted (${meterEv.length} of them inside the recording${(sync.events || []).length >= 24 ? '; its list keeps the last 24 only' : ''}); handed over ${sync.handoverMs ? sync.handoverMs.usual.toFixed(2) + ' ms after the frame time as a rule, ' + sync.handoverMs.worst.toFixed(1) + ' at worst' : 'n/a'}`);
 console.log(`  MATCH:  ${both} of the screen's ${screenEv.length} skips are in the meter's count; ${screenOnly.length} on the screen only; ${meterOnly.length} in the meter only`);
 const tOf = (i) => ((fr[i][0] - tRec0) / 1000).toFixed(2);
 const lateOf = (i) => (fr[i][2] > 0 ? (fr[i][2] - fr[i][0]).toFixed(1) : '?');
+// the screen's own word (sync=screen): what the helper told the page, what the page counted of it, and which of those
+// the recording has as well. (Not every one must be there: the recorder has a row at some refreshes that kept the old
+// picture: tools/frame-truth/README.md, "For a page to listen to".)
+const sc = sync.screen;
+if (sc && sc.asked) {
+  const told = (sc.events || []).map((e) => ({ ...e, i: idx(e.at) })).filter((e) => e.at >= tRec0 && e.at <= tRec1);
+  const whole = told.filter((e) => e.seen >= e.of);
+  const counted = meterEv.filter((m) => m.kinds.includes('screen'));
+  const onRec = counted.filter((m) => screenEv.some((e) => near(m, e)));
+  const saidAt = (e) => told.some((h) => h.i >= e.first - NEAR && h.i <= e.last + NEAR);
+  console.log(`  WATCH:  ${sc.state}${sc.display ? ' on ' + sc.display.name : ''}, ${sc.counters} counters, the helper's clock ${sc.clockOffsetMs === null ? 'unknown' : 'set'}; inside the recording it told of ${told.length} (${whole.length} by every counter, ${told.length - whole.length} by one alone); the mark counted ${counted.length} as the screen's, and ${onRec.length} of those are skips on the recording too`);
+  if (told.length) console.log(`     told:  ${told.slice(0, 30).map((h) => `${h.i >= 0 ? tOf(h.i) : '?'}s ${h.how}${h.n > 1 ? ' x' + h.n : ''} ${h.seen}/${h.of}${h.counted ? '' : h.seen >= h.of ? ' (not counted: the page at rest)' : ' (one counter alone)'}`).join(', ')}`);
+  if (screenEv.length) console.log(`     the recording's ${screenEv.length} skips: ${screenEv.filter(saidAt).length} with the helper's word beside them, ${screenEv.filter((e) => !saidAt(e)).length} without${screenEv.filter((e) => !saidAt(e)).length ? ' (' + screenEv.filter((e) => !saidAt(e)).slice(0, 20).map((e) => `${tOf(e.first)}s ${[...e.kinds].join('+')}, handed over ${lateOf(e.first)} ms after its time`).join('; ') + ')' : ''}`);
+}
 if (screenOnly.length) console.log(`     screen only: ${screenOnly.slice(0, 30).map((e) => `${tOf(e.first)}s ${[...e.kinds].join('+')} (handed over ${lateOf(e.first)} ms after its time; the frames around it ${[-2, -1, 1, 2].map((o) => (fr[e.first + o] ? lateOf(e.first + o) : '-')).join(' ')})`).join('; ')}`);
 if (meterOnly.length) console.log(`     meter only:  ${meterOnly.slice(0, 30).map((m) => `${m.i >= 0 ? tOf(m.i) : '?'}s ${m.kinds.join('+')}${m.cause ? ' [' + m.cause.slice(0, 70) + ']' : ''}`).join('; ')}`);
 if ((d.stalls || []).length) {

@@ -163,9 +163,9 @@ resized once a second (`--beside`) was followed by none (0 of 45), and the menu 
 laptop screen's redraws (`--other watch`: 1,646 in 90 s beside one lost refresh) do not line up with
 them. What sets them off is not known; the rate went from 1 in 90 s to 7 in 60 s between recordings,
 and over a whole cycle of the two displays' clocks (`--native --seconds 300`) it was 25, at every
-alignment. (When the native app's window is the only thing that changes at every refresh, a refresh
-the display passes over and one at which that window alone was held look the same in the log; the
-next section tells them apart, and some of these counts are the app's own.)
+alignment. (A refresh with no update anywhere on the display is one of two things, which the next
+section tells apart: the display kept its old picture, or the window server left a composite out. A
+Core Animation window, such as that native app or a browser's page, loses a frame at either.)
 
 ### With nothing recording
 
@@ -180,7 +180,14 @@ python3 tools/frame-truth/present-check.py log     # 3 min: is the counter right
 python3 tools/frame-truth/present-check.py turns   # 11 min: nothing recording and the recorder on, 100 s each, three times
 python3 tools/frame-truth/present-check.py read tools/frame-truth/runs/<run>   # read a run again
 tools/frame-truth/present-times --display 2 --seconds 300 --no-activate        # the counter alone
+python3 tools/frame-truth/present-check.py twins   # 5 min: two see-through squares in the bottom corners, nothing recording
+python3 tools/frame-truth/present-kinds.py run tools/frame-truth/runs/kinds-1   # 5 min: every instrument at once (below: two kinds of event)
 ```
+
+`log` and `turns` take `--bare` (the counter as a see-through square of 16 points in the bottom left
+corner, where `present-live.mjs` places it) and `--bare --twins` (one in each bottom corner). These
+counters queue their frames; `present-kinds.py` sets them beside the form the helper runs
+(`--transaction`), the strip and the display's log.
 
 On the Dell at 60 Hz (4 Dec 2026):
 
@@ -194,11 +201,37 @@ On the Dell at 60 Hz (4 Dec 2026):
   refreshes in 288 s, one in 19 s (3, 5 and 7 in the three stretches); with the recorder on, at 7 in
   298 s, one in 43 s (2, 3 and 2). The counts lean towards fewer while recording, by a margin chance
   alone gives one time in eleven.
-- **A window can be held alone.** With the recorder on the strip, the counter's window was held at 7
-  refreshes, 5 together with the strip's and 2 alone; the strip's at 8, 3 alone. In the run with the
-  display's log all 5 were shared, and nothing on the whole display changed at them. So of the
-  counter's 12 held refreshes seen under a recorder, 10 came together with the strip's; the others
-  were one window's picture missing a refresh while the window beside it changed.
+- **Two kinds of event, and each instrument sees its own.** (Until the afternoon of 4 Dec this bullet
+  read "a window can be held alone": with the recorder on the strip, the counter's window was held at
+  7 refreshes, 2 of them without the strip's, and the strip's at 8, 3 of them without the counter's.
+  That was a wrong reading of two halves of one thing.) Five minutes with every instrument at once
+  (299 s: two counters as above, two that hand their frames to the window server as Core Animation
+  transactions, `--transaction`; the strip, read by the recorder; and the display's log) had 8
+  events:
+  - At 6 of them the display kept its old picture for a refresh: all four counters stepped, at the
+    same refresh. The log had a refresh with no composite at 5 of these, at that refresh or the next;
+    at the sixth it had a row for every refresh, one of them received 8 ms late.
+  - At the other 2 nothing was held: the log had a refresh with no composite, each transaction
+    counter had one frame that was never presented, and the counters with a queue saw nothing.
+  - The strip lost one frame at each of the 8. The two transaction counters were alike at each of
+    the 8 (a step, a frame never presented, or both) and said nothing else.
+
+  With the 149 s of the first check, 16 events beside the log: the counters with a queue stepped at
+  12, the log had a refresh with no composite at 13, and neither saw all 16. In five minutes with
+  nothing recording, two counters of each kind: the queue's 19 steps were all among the 24 events of
+  the transaction counters, which were alike at 23 of them and both there at all 24.
+
+  A reading of this, not measured on the glass: the window server finishes a composite too late
+  for its refresh and the display keeps its picture (every counter steps; the recorder still gets
+  the late composite, as a row received late). At once, or 1 to 22 s later, the window server leaves
+  one composite out and is back in step: the recorder has a refresh with nothing, a frame in a
+  transaction is replaced by the next one and never shown, and a frame in a Metal layer's own queue
+  waits its turn (in between, a queue counter's frames take 3.9 refreshes from handover to screen
+  where 2.9 is usual). So a counter with a queue misses the second half, and the recorder some of
+  the first.
+- **A counter has to draw at the tick.** The window server takes a transaction about 8 ms after the
+  display's tick. A third transaction counter that drew 8 ms after the tick (`--phase 8`) stood on
+  that line: 628 refreshes without a new frame of its own in 299 s, where the display's were 6.
 
 Reading two instruments together: one event can be booked a refresh apart. At 3 of the 10 shared
 events the recorder has the change in a row it received 9 to 18 ms later than usual and nothing at the
@@ -209,7 +242,47 @@ window server finished that frame late; the row carries the refresh the frame wa
 apart. A row the recorder received late is no sign by itself: one arrived 10 ms late with every frame
 in its place. And a short
 trial is no check: in the first minute the counter and the strip agreed on 2 events of 2, and in the
-eleven minutes after it 5 events of 10 were one window's alone.
+eleven minutes after it 5 events of 10 were seen by one of the two only (the two kinds above).
+
+### For a page to listen to
+
+His words (4 Dec 2026), to "Feed the mark from the native counter, so the Dell's own skips show on
+it?": *"Yes, build it"*. `present-live.mjs` runs the counter in the form that sees both kinds of
+event (`--transaction`), twice on every display, and tells a listening page what both saw:
+
+```bash
+node tools/frame-truth/present-live.mjs          # then open http://127.0.0.1:8949/ , or the page with #sync=screen
+```
+
+- **What is on the screen:** two see-through squares of 16 points in the two bottom corners of each
+  display (4 in 100 of opaque, above everything, taking no click), only while a page listens and for
+  a quarter of a minute after (`--always`: from the start). Each is its own process; the four cost
+  about a tenth of one processor core together.
+- **What it tells** (Server-Sent Events on `http://127.0.0.1:8949/events`, one line of JSON each):
+  `hello` and `displays` (each display's id, name, place and size in points from the main display's
+  top left, which is what a page reads as `screenX` and `screenY`, and how many counters are
+  judging), `beat` (about four a second for each display, with the helper's clock), and
+  `skip`: `{"how":"held"|"lost","display":2,"atMs":..,"n":1,"seen":2,"of":2}`. *held*: the display
+  kept its old picture for `n` refreshes from `atMs`; *lost*: a frame was left out and nothing was
+  held. What the two squares say within two and a half refreshes of each other is one event; it goes
+  out when both have spoken, or after a quarter second with `seen` 1 of 2, which no page should
+  count: a counter can miss its own turn. A counter flags what it did itself (a frame handed over
+  more than 0.3 of a refresh out of step) and that is dropped. Times are the Mac's host clock in ms;
+  a page finds the offset to its own clock from the beats.
+- **Who may listen:** it listens on `127.0.0.1` only, answers only a request addressed to that
+  name, and lets pages from `yaroslavvb.github.io`, the Fenchel-Nielsen space, localhost and the
+  tailnet read the stream (`--allow-origin` adds one). What goes out is the displays' names, sizes
+  and places, and the times at which a frame was not shown.
+- **From a page on the web** (the Pages copy) Chrome asks once whether the site may reach other
+  apps on this device: a web page is reaching a program on the same Mac. The copy the helper serves
+  itself, `http://127.0.0.1:8949/` (the built page in `docs/`), has nothing to ask. Inside a frame
+  of another site (Spacesheep) a page is not let through.
+- **The page** is the Fenchel-Nielsen one (`standalone/fenchel-nielsen/src/screen.js`): with
+  `sync=screen` in its address its sync mark counts a skip the helper tells of, if it fell on the
+  display the page's window is on and while the page was moving.
+- `--queue` runs the counters with a queue instead (they see held refreshes only), `--display
+  main|builtin|ID` one display, `--log FILE` keeps every line of the counters and every message
+  sent, `GET /status` gives the tallies.
 
 ## Reading the numbers
 

@@ -14,11 +14,19 @@ one of two things:
   python3 present-check.py turns [--seconds 100] [--pairs 3]  does a recorder add to them? Stretches with nothing
                                                               recording and stretches with the recorder (on the strip
                                                               only), in turn; the counter's steps are counted in each.
+  python3 present-check.py twins [--seconds 300]              do two counters agree? Two see-through squares of 16
+                                                              points in the bottom corners, as present-live.mjs
+                                                              places them, nothing recording; their steps are set
+                                                              beside each other. (They queue their frames, so they
+                                                              see held refreshes only; present-kinds.py sets the
+                                                              form the helper runs, --transaction, beside them.)
   python3 present-check.py read DIR                           read a run again
 
   --display ID   the display (default: the main one)          --out DIR   where the run is kept (default runs/<name>)
   --origin X,Y   the counter's window, in points from the display's top left (default 1700,150 or what fits);
                  the strip's window goes 180 points below it
+  --bare         (log, turns) the counter in the form present-live.mjs runs: a see-through square of 16 points in the
+                 bottom left corner, above everything; with --twins a second one in the bottom right corner
 
 Two small gray windows are on the display while it runs; nothing else is touched. The screen must be unlocked and
 awake (the script keeps it awake). Build the three binaries first: swiftc -O -o NAME NAME.swift for gtcap,
@@ -51,10 +59,30 @@ def head(line):
 
 # ---------------------------------------------------------------- reading a run
 
-def read_counter(d):
-    L = open(os.path.join(d, 'present.csv')).read().split('\n')
+def read_counter(d, name='present.csv'):
+    L = open(os.path.join(d, name)).read().split('\n')
     rows = sorted((int(r[0]), int(r[1]), int(r[2])) for r in csv.reader(L[2:]) if len(r) == 3)
     return rows, [r for r in rows if r[2] > 0]
+
+
+def steps_of(shown, T):
+    """On the counter's own clock: the refreshes at which no frame of its was presented."""
+    pres = [r[2] for r in shown]
+    out = []
+    for i in range(1, len(pres)):
+        for j in range(1, round((pres[i] - pres[i - 1]) / T)): out.append(pres[i - 1] + j * T)
+    return out
+
+
+def pair_times(A, B, T):
+    """Two lists of times: pairs at most a refresh and a half apart, and the rest of each."""
+    b = list(B); both = []; a_only = []
+    for x in A:
+        y = min(b, key=lambda v: abs(v - x), default=None)
+        if y is not None and abs(y - x) <= 1.5 * T:
+            both.append((x, y)); b.remove(y)
+        else: a_only.append(x)
+    return both, a_only, b
 
 
 def counter_lines(rows, shown, say):
@@ -114,10 +142,24 @@ def one_in(n, secs):
 
 def read_log(d, say):
     log = json.load(open(os.path.join(d, 'log.json')))
-    rows, shown = read_counter(d)
+    counters = log.get('counters') or [{'file': 'present.csv'}]
+    W = open(os.path.join(d, 'w.csv.watch.csv')).read().split('\n')
+    if len(counters) == 1 and not counters[0].get('bare'): return read_log_one(d, log, counters[0], W, say)
+    held = []
+    for c in counters:
+        say(f'--- the counter at {c["x"]},{c["y"]} ({c["w"]} points, see-through {c.get("alpha")}), {c["file"]}')
+        held.append(read_log_one(d, log, c, W, say))
+    if len(held) == 2 and held[0] is not None and held[1] is not None:
+        (C0, T), (C1, _) = held
+        same, near, a, b = pair_up(C0, C1)
+        say(f'--- THE TWO COUNTERS BESIDE EACH OTHER: {len(C0)} and {len(C1)} steps; {len(same)} at the same refresh, '
+            f'{len(near)} one refresh apart, {len(a)} the first one\'s alone, {len(b)} the second one\'s alone')
+
+
+def read_log_one(d, log, c, W, say):
+    rows, shown = read_counter(d, c['file'])
     counter_lines(rows, shown, say)
     pres = [r[2] for r in shown]
-    W = open(os.path.join(d, 'w.csv.watch.csv')).read().split('\n')
     wh = head(W[0])
     sc = float(wh['widthPx']) / float(wh['pointsW'])
     gh = head(open(os.path.join(d, 'w.csv')).readline())
@@ -133,11 +175,17 @@ def read_log(d, say):
     off, lo, hi = clock_offset(pres, grid)
     P = set(round((p - off - t0) / T) for p in pres)
     wins = {w['app']: w for w in log.get('windows') or []}
-    if 'present-times' not in wins: return say('the counter\'s window was not found on the screen: no check')
     dx, dy = (log.get('display') or {}).get('x', 0), (log.get('display') or {}).get('y', 0)
 
     def px(w, bar=32):   # a window's content in the log's pixels (its title bar never changes)
         return ((w['x'] - dx) * sc, (w['y'] - dy + bar) * sc, (w['x'] - dx + w['w']) * sc, (w['y'] - dy + w['h']) * sc)
+
+    if c.get('bare'):    # (a bare counter is where it was put: no title bar, and the display's own corner as origin)
+        near_it = [w for w in log.get('windows') or [] if w.get('app') == 'present-times' and abs(w['x'] - dx - c['x']) < 3 and abs(w['y'] - dy - c['y']) < 3]
+        if not near_it: say('   (the list of windows on the screen has no window of the counter at that place)')
+        M = (c['x'] * sc, c['y'] * sc, (c['x'] + c['w']) * sc, (c['y'] + c['h']) * sc)
+    elif 'present-times' not in wins: return say('the counter\'s window was not found on the screen: no check')
+    else: M = px(wins['present-times'])
 
     def hits(r, B, pad=0.6):
         return min(r[2], B[2] - pad) - max(r[0], B[0] + pad) > 0 and min(r[3], B[3] - pad) - max(r[1], B[1] + pad) > 0
@@ -148,7 +196,6 @@ def read_log(d, say):
         if any(hits(r, B) for r in x['rects']): return True
         return None if x['n'] > len(x['rects']) else False
 
-    M = px(wins['present-times'])
     S = px(wins['native-strip']) if 'native-strip' in wins else None
     n0, n1 = 30, max(by) - 10
     secs = (n1 - n0) * T / 1e9
@@ -181,7 +228,12 @@ def read_log(d, say):
 
     for n in same: say(f'      {(n - n0) * T / 1e9:7.2f} s: both at refresh {n}: {what(n)}')
     for c, h in near: say(f'      {(c - n0) * T / 1e9:7.2f} s: the counter at refresh {c}, the log at {h}: {what(h)}')
-    for c in c_only: say(f'      {(c - n0) * T / 1e9:7.2f} s: the counter alone, at refresh {c} (the log: its window changed)')
+    def alone(c):   # what the log says of a refresh that the counter alone calls a step
+        x = by.get(c)
+        late = '' if x is None or (x['recv'] - x['t']) / 1e6 - usual < 5 else f', in a row received {(x["recv"] - x["t"]) / 1e6 - usual:.1f} ms later than usual'
+        return ('its window changed' if changed(c, M) else 'it cannot say, its list of regions was cut short') + late
+
+    for c in c_only: say(f'      {(c - n0) * T / 1e9:7.2f} s: the counter alone, at refresh {c} (the log: {alone(c)})')
     for h in h_only: say(f'      {(h - n0) * T / 1e9:7.2f} s: the log alone, at refresh {h}: {what(h)}')
     if S is not None:
         hs = [n for n in range(n0, n1) if changed(n, S) is False]
@@ -191,6 +243,29 @@ def read_log(d, say):
     whole = sum(1 for n in range(n0, n1) if n not in by or by[n]['status'] != 0)
     say(f'   nothing on the whole display changed at {whole} refreshes ({one_in(whole, secs)}); the counter\'s steps: '
         f'{len(C)} ({one_in(len(C), secs)})')
+    return C, T
+
+
+def read_twins(d, say):
+    log = json.load(open(os.path.join(d, 'log.json')))
+    S = []
+    for c in log['counters']:
+        say(f'--- the counter at {c["x"]},{c["y"]} ({c["w"]} points, see-through {c.get("alpha")}), {c["file"]}')
+        rows, shown = read_counter(d, c['file'])
+        T = counter_lines(rows, shown, say)
+        a, b = shown[0][2] + int(2e9), shown[-1][2] - int(0.5e9)
+        S.append(([t for t in steps_of(shown, T) if a <= t <= b], T, a, b))
+    (A, T, a0, b0), (B, _, a1, b1) = S
+    a, b = max(a0, a1), min(b0, b1)
+    A = [t for t in A if a <= t <= b]; B = [t for t in B if a <= t <= b]
+    both, a_only, b_only = pair_times(A, B, T)
+    secs = (b - a) / 1e9
+    at = lambda L: ' '.join(f'{(t - a) / 1e9:.1f}' for t in L) or '-'
+    apart = [abs(y - x) / T for x, y in both]
+    say(f'THE TWO COUNTERS, nothing recording, {secs:.0f} s: held at {len(A)} and {len(B)} refreshes; {len(both)} of them '
+        f'together ({one_in(len(both), secs)}; {sum(1 for v in apart if v < 0.5)} at the same refresh, '
+        f'{sum(1 for v in apart if v >= 0.5)} one apart), {len(a_only)} the first one\'s alone, {len(b_only)} the second one\'s alone')
+    say(f'   together at {at([x for x, _ in both])} s; the first alone at {at(a_only)} s; the second alone at {at(b_only)} s')
 
 
 def read_turns(d, say):
@@ -261,7 +336,7 @@ def read(d):
         print(s); lines.append(s)
 
     log = json.load(open(os.path.join(d, 'log.json')))
-    (read_turns if 'segments' in log else read_log)(d, say)
+    (read_twins if log.get('mode') == 'twins' else read_turns if 'segments' in log else read_log)(d, say)
     open(os.path.join(d, 'report.txt'), 'w').write('\n'.join(lines) + '\n')
 
 
@@ -276,22 +351,38 @@ def run(mode):
     want = arg('--display')
     disp = next((x for x in info['displays'] if (str(x['id']) == want if want else x.get('main'))), None)
     if disp is None: die('no such display: ' + json.dumps([{k: x[k] for k in ('id', 'name')} for x in info['displays']]))
-    secs = int(float(arg('--seconds', '150' if mode == 'log' else '100')))
+    secs = int(float(arg('--seconds', '150' if mode == 'log' else '300' if mode == 'twins' else '100')))
     pairs = int(arg('--pairs', '3'))
     x, y = (int(v) for v in arg('--origin', f'{max(40, min(1700, disp["width"] - 420))},150').split(','))
     out = os.path.abspath(arg('--out', os.path.join(HERE, 'runs', f'present-check-{mode}-{time.strftime("%m%d-%H%M%S")}')))
     os.makedirs(out, exist_ok=True)
-    total = 10 + secs + 12 if mode == 'log' else 12 + pairs * (2 * secs + 16) + 8
-    print(f'present-check: two small gray windows on {disp["name"]} for about {total} s; the run is kept in {out}', flush=True)
+    bare = mode == 'twins' or '--bare' in sys.argv
+    twins = mode == 'twins' or (bare and '--twins' in sys.argv)
+    alpha, sz = arg('--alpha', '0.04'), 16
+    total = 10 + secs + 12 if mode == 'log' else secs + 4 if mode == 'twins' else 12 + pairs * (2 * secs + 16) + 8
+    what = ('two see-through squares of 16 points in the bottom corners' if twins else 'a see-through square of 16 points in the bottom left corner') if bare else 'a small gray window'
+    print(f'present-check: {what}{"" if mode == "twins" else " and the strip\'s gray window"} on {disp["name"]} for about {total} s; the run is kept in {out}', flush=True)
     subprocess.Popen(['caffeinate', '-d', '-w', str(os.getpid())])       # (the display stays awake while this script lives)
     log = {'mode': mode, 'secs': secs, 'display': disp, 'startNs': time.monotonic_ns()}   # (monotonic_ns is the host clock gtcap and present-times write)
     d = str(disp['id'])
-    ns = subprocess.Popen([BIN['native-strip'], '--display', d, '--seconds', str(total + 20), '--plain', '--soft', '--no-activate', '--origin', f'{x},{y + 180}', '--size', '360,250'],
-                          stdout=open(os.path.join(out, 'native.txt'), 'w'), stderr=subprocess.STDOUT)
-    pt = subprocess.Popen([BIN['present-times'], '--display', d, '--seconds', str(total), '--no-activate', '--origin', f'{x},{y}', '--size', '160,90', '--out', os.path.join(out, 'present.csv')],
-                          stdout=open(os.path.join(out, 'present.txt'), 'w'), stderr=subprocess.STDOUT)
+    ns = None
+    if mode != 'twins':
+        ns = subprocess.Popen([BIN['native-strip'], '--display', d, '--seconds', str(total + 20), '--plain', '--soft', '--no-activate', '--origin', f'{x},{y + 180}', '--size', '360,250'],
+                              stdout=open(os.path.join(out, 'native.txt'), 'w'), stderr=subprocess.STDOUT)
+    if bare:   # (the form present-live.mjs runs: bottom left, and bottom right)
+        places = [(4, disp['height'] - sz - 4)] + ([(disp['width'] - sz - 4, disp['height'] - sz - 4)] if twins else [])
+        log['counters'] = [{'file': 'present.csv' if k == 0 else f'present{k + 1}.csv', 'x': px_, 'y': py_, 'w': sz, 'h': sz, 'bare': True, 'alpha': float(alpha)} for k, (px_, py_) in enumerate(places)]
+        form = lambda c: ['--bare', '--alpha', alpha, '--size', f'{sz},{sz}', '--origin', f'{c["x"]},{c["y"]}']
+    else:
+        log['counters'] = [{'file': 'present.csv', 'x': x, 'y': y, 'w': 160, 'h': 90}]
+        form = lambda c: ['--origin', f'{x},{y}', '--size', '160,90']
+    pts = [subprocess.Popen([BIN['present-times'], '--display', d, '--seconds', str(total), '--no-activate', *form(c), '--out', os.path.join(out, c['file'])],
+                            stdout=open(os.path.join(out, c['file'].replace('.csv', '.txt')), 'w'), stderr=subprocess.STDOUT) for c in log['counters']]
+    pt = pts[0]
     try:
-        if mode == 'log':
+        if mode == 'twins':
+            time.sleep(secs)
+        elif mode == 'log':
             time.sleep(6)
             try:
                 ws = json.loads(subprocess.run([BIN['gtcap'], 'windows'], capture_output=True, text=True).stdout)
@@ -300,7 +391,8 @@ def run(mode):
                 log['windows'] = []; log['windowsErr'] = str(e)
             time.sleep(4)
             a = time.monotonic_ns()
-            r = subprocess.run([BIN['gtcap'], 'record', '--display', d, '--seconds', str(secs), '--out', os.path.join(out, 'w.csv'), '--watch', d, '--watch-width', '752', '--watch-no-cursor'], capture_output=True, text=True)
+            # (a square of 16 points is 4 pixels of a log 752 wide: a bare counter gets a log twice as fine)
+            r = subprocess.run([BIN['gtcap'], 'record', '--display', d, '--seconds', str(secs), '--out', os.path.join(out, 'w.csv'), '--watch', d, '--watch-width', arg('--watch-width', '1504' if bare else '752'), '--watch-no-cursor'], capture_output=True, text=True)
             log.update({'aNs': a, 'bNs': time.monotonic_ns(), 'code': r.returncode, 'err': (r.stderr or '')[-400:]})
             if r.returncode: print('present-check: the recorder failed: ' + (r.stderr or '').strip()[-300:], flush=True)
         else:
@@ -317,10 +409,11 @@ def run(mode):
                 time.sleep(4)
     finally:
         json.dump(log, open(os.path.join(out, 'log.json'), 'w'), indent=1)
-        try: pt.wait(timeout=total + 30)
-        except Exception: pt.kill()
-        ns.kill()
-    print('present-check: the two windows are closed', flush=True)
+        for q in pts:
+            try: q.wait(timeout=total + 30)
+            except Exception: q.kill()
+        if ns: ns.kill()
+    print('present-check: the windows are closed', flush=True)
     if not os.path.exists(os.path.join(out, 'present.csv')):
         die('the counter wrote nothing: ' + open(os.path.join(out, 'present.txt')).read().strip()[-300:])
     read(out)
@@ -328,6 +421,6 @@ def run(mode):
 
 if __name__ == '__main__':
     m = sys.argv[1] if len(sys.argv) > 1 else ''
-    if m in ('log', 'turns'): run(m)
+    if m in ('log', 'turns', 'twins'): run(m)
     elif m == 'read' and len(sys.argv) > 2: read(sys.argv[2])
     else: print(__doc__)
