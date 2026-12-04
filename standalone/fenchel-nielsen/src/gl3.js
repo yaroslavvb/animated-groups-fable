@@ -129,7 +129,7 @@ const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], scale = (a, s) =>
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
-export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {} } = {}) {
+export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
   const S = { ok: !!gl, canvas, pose: null, deco: null, theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] } };
   // Where the eye is: any view at all (turn.js), and how near. Until Thu 3 Dec 2026 it was an azimuth and an
@@ -747,11 +747,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       // (the sharp frame that follows a smeared one waits for its turn on the grid, as the frames before it did)
       const p = pacer.step(now, { force: !anim && dirty && !smeared, policy: isAutonomous ? 'step' : 'catch' });
       if (!p.draw) {
-        if (anim || dirty || smeared) alive(); else pacer.resetCadence();
+        if (anim || dirty || smeared) alive(); else { pacer.resetCadence(); if (onIdle) onIdle(); }
         return;
       }
       if (!dirty && !wheeling && !run && !easing && !smeared) {              // (a hand that holds still: its turn passes, and nothing is drawn)
-        if (held) alive(); else pacer.resetCadence();
+        if (held) alive(); else { pacer.resetCadence(); if (onIdle) onIdle(); }
         return;
       }
       dtOverrideMs = p.stepSec * 1000; pace = p;
@@ -810,9 +810,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     lastFar = far; lastTaps = start ? taps : 0; lastK = start ? K : 0; lastSmall = !!start && small;
     placeLabels();
     onChange();
+    if (fromRaf && onFrame) onFrame(at);
     if (moving || smeared) request();
     else if (pts.size > 0 && moved > 5) alive();
-    else pacer.resetCadence();
+    else { pacer.resetCadence(); if (onIdle) onIdle(); }
   }
   const drawRaf = (now) => draw(now, true);
   /** A frame is asked for: alive() one more turn of the loop (a hand is down, and the grid is kept); request() one in which there is something to draw. */
@@ -824,7 +825,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   S.setPose = (pose, deco, opts = null) => { S.pose = pose; if (deco) S.deco = deco; meshDirty = true; if (!opts || !opts.defer) request(); };
   S.setTheme = (t) => { Object.assign(S.theme, t); meshDirty = true; request(); };
   S.frame = (c, r, immediate = false, opts = null) => { goal = { c: c.slice(), r }; if (immediate) { target = c.slice(); radius = r; } if (!opts || !opts.defer) request(); };
-  S.resetView = () => { run = null; wStop(); S.view = EYE0; request(); };
+  S.resetView = () => { run = null; wStop(); if (onIdle) onIdle(); S.view = EYE0; request(); };
 
   // ---- picking: the end under a tap
   S.pick = (x, y) => {
@@ -899,7 +900,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const calm = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let moved = 0, pinch0 = 0, downAt = null, run = null, trail = [], caught = false, pinchD = 0, pinchA = null, twistGone = 0, twistOn = false;
   const kick = () => { if (!wheeling) { wheeling = true; wPrev = 0; } request(); };
-  stopMotion = () => { run = null; wStop(); };
+  stopMotion = () => { run = null; wStop(); if (onIdle) onIdle(); };
   canvas.addEventListener('pointerdown', (ev) => {
     try { canvas.setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
     const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;

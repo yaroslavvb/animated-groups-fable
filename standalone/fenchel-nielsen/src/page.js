@@ -27,6 +27,7 @@ import { patchOf, linkOf } from './zipword.js';
 import { createZipView } from './zipview.js';
 import { markUnits } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
+import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 
 const $ = (id) => document.getElementById(id);
 const IS_IOS_WK_THIRD_PARTY = isIosThirdPartyWebKit();
@@ -172,6 +173,96 @@ function promote(item) {
   return item;
 }
 
+const latencyMeter = createLatencyMeter({ capacity: 300 });
+const fpsBtn = $('fps-meter'), fpsCanvas = $('fps-c');
+const fpsCtx = fpsCanvas && fpsCanvas.getContext ? fpsCanvas.getContext('2d') : null;
+const FPS_W = 236, FPS_H = 16;
+let fpsDpr = 1, lastMeterPaint = 0, lastMeterKey = '', metaDirty = false;
+let meterPal = { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333' };
+function sizeLatencyCanvas() {
+  if (!fpsCanvas || !fpsCtx) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const pw = Math.round(FPS_W * dpr), ph = Math.round(FPS_H * dpr);
+  if (fpsCanvas.width !== pw || fpsCanvas.height !== ph) {
+    fpsCanvas.width = pw;
+    fpsCanvas.height = ph;
+  }
+  fpsDpr = dpr;
+  paintLatency(true);
+}
+function paintLatency(force = false, now = performance.now()) {
+  if (!fpsCtx) return;
+  if (!force && now - lastMeterPaint < 150) return;
+  const st = latencyMeter.stats();
+  const targetHz = Math.max(30, Math.round((typeof motionPacer !== 'undefined' && motionPacer.drawHz ? motionPacer.drawHz() : 60) || 60));
+  const tier = (fps) => (st.n === 0 ? 'faint' : fps < 0.45 * targetHz ? 'bad' : fps < 0.85 * targetHz ? 'warn' : 'ink');
+  const wTxt = fmtFps(st.worstFps), p1Txt = fmtFps(st.p99Fps), p5Txt = fmtFps(st.p95Fps);
+  const cW = tier(st.worstFps), c1 = tier(st.p99Fps), c5 = tier(st.p95Fps);
+  const key = `${wTxt}|${p1Txt}|${p5Txt}|${cW}|${c1}|${c5}|${isDark() ? 1 : 0}|${fpsDpr}`;
+  lastMeterPaint = now;
+  if (!force && key === lastMeterKey) return;
+  lastMeterKey = key;
+
+  const ctx = fpsCtx;
+  ctx.setTransform(fpsDpr, 0, 0, fpsDpr, 0, 0);
+  ctx.clearRect(0, 0, FPS_W, FPS_H);
+  ctx.textBaseline = 'middle';
+  const y = FPS_H * 0.5 + 0.5;
+  const labelFont = '500 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  const numFont = '650 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  let x = 0;
+  const put = (text, font, color) => {
+    ctx.font = font;
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+    x += ctx.measureText(text).width;
+  };
+  put('worst ', labelFont, meterPal.muted);
+  put(wTxt, numFont, meterPal[cW]);
+  put(' · 1% ', labelFont, meterPal.muted);
+  put(p1Txt, numFont, meterPal[c1]);
+  put(' · 5% ', labelFont, meterPal.muted);
+  put(p5Txt, numFont, meterPal[c5]);
+  put(' fps', labelFont, meterPal.muted);
+}
+function syncLatencyMeta() {
+  if (!fpsBtn) return;
+  const st = latencyMeter.stats();
+  if (st.n === 0) {
+    fpsBtn.title = 'Frame rate during scrolling (1 / delay): worst, 1%, and 5%. Click to reset.';
+    fpsBtn.setAttribute('aria-label', 'Scroll frame rate: no samples yet. Click to reset.');
+    return;
+  }
+  const msg = `Frame rate during scrolling (1 / delay) over ${st.n} frames: worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). Click to reset.`;
+  fpsBtn.title = msg;
+  fpsBtn.setAttribute('aria-label', msg);
+}
+function recordFrame(stream, t) {
+  const r = latencyMeter.frame(stream, t);
+  if (r.dt > 0) {
+    metaDirty = true;
+    paintLatency(r.newWorst, t);
+  }
+}
+function endStreak(stream) {
+  latencyMeter.breakStreak(stream);
+  if (metaDirty) {
+    paintLatency(true);
+    syncLatencyMeta();
+    metaDirty = false;
+  }
+}
+if (fpsBtn) {
+  fpsBtn.addEventListener('click', () => {
+    latencyMeter.reset();
+    metaDirty = false;
+    paintLatency(true);
+    syncLatencyMeta();
+  });
+  fpsBtn.addEventListener('pointerenter', () => { if (metaDirty) { syncLatencyMeta(); metaDirty = false; } });
+  fpsBtn.addEventListener('focus', () => { if (metaDirty) { syncLatencyMeta(); metaDirty = false; } });
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // the two pictures
 let eyeAt = null;             // where the eye was when the loop round the two chosen was last worked out
@@ -185,6 +276,8 @@ const stage = createStage3($('c3'), $('labels3'), {
     const v = stage.view, k = v ? v.az + '|' + v.el + '|' + v.zoom + '|' + v.roll : '';
     if (k !== eyeSeen) { const first = eyeSeen === null; eyeSeen = k; if (!first) touch(); }
   },
+  onFrame: (at) => recordFrame('surface', at),
+  onIdle: () => endStreak('surface'),
 });
 let eyeSeen = null;
 $('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; if (!decomposing) { ev.currentTarget.style.cursor = ''; return; } const r = stage.rect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
@@ -528,12 +621,12 @@ function settleAll() {
 }
 // while the pane is being moved (and for a moment after: it coasts), the page follows it in the SAME rAF
 let paneWatch = 0, paneStill = 0;
-function watchPane() {
+function watchPane(t) {
   paneWatch = 0;
-  if (!paneOn) return;
-  if (panePull()) { paneStill = 0; glide = null; unslide(); dirty2 = false; draw2(); } else paneStill++;
+  if (!paneOn) { endStreak('pane'); return; }
+  if (panePull()) { paneStill = 0; glide = null; unslide(); dirty2 = false; draw2(); recordFrame('pane', t); } else paneStill++;
   if (pane.isUserInteracting() || paneStill < 14) paneWatch = requestAnimationFrame(watchPane);
-  else { settleAll(); refreshPreview(); dirty2 = false; draw2(); address(); }
+  else { endStreak('pane'); settleAll(); refreshPreview(); dirty2 = false; draw2(); address(); }
 }
 for (const type of ['pointerdown', 'wheel', 'keydown']) $('p2').addEventListener(type, () => { paneStill = 0; if (!paneWatch) paneWatch = requestAnimationFrame(watchPane); }, { passive: true });
 // A hand on the pane: this page takes every move of the pattern itself, before the pane does, and shows the pane
@@ -972,6 +1065,7 @@ function tick(t) {
   });
   if (!p.draw) {
     if (animating || dirty2 || dirty3 || needRestSnap) request();
+    else endStreak('pattern');
     return;
   }
 
@@ -1015,8 +1109,12 @@ function tick(t) {
   if (blurNow) blurredDrawCount++;
   lastFrameBlurred = blurNow;
 
+  const activeDraw = didMove || !!preScene || phases.length > 0 || restSnap;
+  if (activeDraw) recordFrame('pattern', t);
+  else endStreak('pattern');
+
   if (keepMoving || blurNow) request();
-  else motionPacer.resetCadence();
+  else { motionPacer.resetCadence(); endStreak('pattern'); }
 }
 function request() { if (!raf) raf = requestAnimationFrame(tick); }
 /** Drop any move still playing: the figure stands as it will at rest. */
@@ -1340,6 +1438,7 @@ function lookOf(hash, model) {
   };
 }
 function load(model, { keepField = false, look = null } = {}) {
+  endStreak();
   pendingSlide = null;
   m = model;
   disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -1444,6 +1543,7 @@ function listed(kind) {
 /** Another print: the pattern is drawn anew, where it stands. */
 function setPrint(kind) {
   if (!PRINTS.includes(kind)) return;
+  endStreak();
   print.kind = kind;
   listed(kind);
   if (printEl && printEl.value !== kind) printEl.value = kind;
@@ -1488,6 +1588,10 @@ if (typeof ResizeObserver === 'function') {
 }
 function theme() {
   const dark = isDark();
+  meterPal = dark
+    ? { ink: '#ececf0', muted: '#9a9aa6', faint: '#6e6e7a', warn: '#f08a4b', bad: '#f46b6b' }
+    : { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333' };
+  paintLatency(true);
   if (zipView) zipView.theme();
   { const b = $('theme'); if (b) { b.setAttribute('aria-pressed', String(dark)); b.title = dark ? 'Day mode' : 'Night mode'; b.setAttribute('aria-label', b.title); } }
   try { cutInkCached = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || (dark ? '#3cb8ab' : '#0f766e'); } catch { cutInkCached = dark ? '#3cb8ab' : '#0f766e'; }
@@ -1547,6 +1651,7 @@ function fitMain() {
   dirty2 = dirty3 = true; request();
 }
 if (slotMain) window.addEventListener('resize', fitMain, { passive: true });
+window.addEventListener('resize', sizeLatencyCanvas, { passive: true });
 if (wideMq) { const on = () => { disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); dirty2 = dirty3 = true; request(); }; if (wideMq.addEventListener) wideMq.addEventListener('change', on); else if (wideMq.addListener) wideMq.addListener(on); }
 
 const coiTag = SIMPLE ? 'fn_simple' : 'fn_cut';
@@ -1562,6 +1667,7 @@ const coiCtrl = createIos120HzController({
 });
 document.addEventListener('visibilitychange', () => {
   coiCtrl.onVisibilityChange(document.hidden);
+  if (document.hidden) endStreak();
   if (!document.hidden) {
     motionPacer.resetDisplayRate();
     motionPacer.probeDisplayHz(14);
@@ -1571,9 +1677,10 @@ document.addEventListener('visibilitychange', () => {
 // (the toy: where the address asks for it, or does not want it; otherwise as this device last had it)
 { const asked = [toyOf(location.hash), toyOf(location.search)].find((t) => t !== null); let kept = false; try { kept = localStorage.getItem(TOY_KEY) === '1'; } catch { /* nothing kept */ } setToy(asked !== undefined ? asked : kept, { quiet: true }); }
 { const d = decode(location.hash); if (d) load(d, { look: lookOf(location.hash, d) }); else load(makeModel([3, 3, 3, 3])); }
+sizeLatencyCanvas();
 fitMain();
 theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, choose: (k) => choose(k), setPrint, setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setPrint, setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

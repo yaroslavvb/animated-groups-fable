@@ -3357,6 +3357,67 @@ try {
       await tc.close();
     }
   }
+  // ---- peak latency indicator at the top
+  {
+    const meterGeo = (pg) => pg.evaluate(() => {
+      const m = document.getElementById('fps-meter'), c = document.getElementById('fps-c'), h = document.querySelector('.title-row h1');
+      if (!m || !c || !h) return null;
+      const mb = m.getBoundingClientRect(), cb = c.getBoundingClientRect(), hb = h.getBoundingClientRect();
+      return {
+        vis: mb.width > 100 && mb.height >= 16 && cb.width > 100 && cb.height >= 16,
+        aboveTitle: mb.bottom <= hb.top + 1,
+        inScreen: mb.left >= 0 && mb.right <= window.innerWidth && mb.top >= 0,
+        wide: document.documentElement.scrollWidth - window.innerWidth,
+        title: m.title,
+      };
+    });
+    const { ctx: lc, page: L } = await open({ viewport: { width: 1280, height: 800 } }, '', true, true);
+    await rest(L);
+    const g0 = await meterGeo(L);
+    const l0 = await L.evaluate(() => window.fn.latency.get());
+    ok(!!g0 && g0.vis && g0.aboveTitle && g0.inScreen && g0.wide <= 0 && l0.n === 0, 'latency indicator sits cleanly above the title on desktop, starting empty', `(n=${l0.n})`);
+    const b2 = await L.locator('#c2').boundingBox();
+    await L.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2);
+    for (let i = 0; i < 16; i++) { await L.mouse.wheel(25, 45); await L.waitForTimeout(25); }
+    await rest(L);
+    const l1 = await L.evaluate(() => window.fn.latency.get());
+    const t1 = await L.evaluate(() => document.getElementById('fps-meter').title);
+    ok(l1.n >= 5 && l1.worstFps > 0 && l1.worstFps <= l1.p99Fps + 1e-6 && l1.p99Fps <= l1.p95Fps + 1e-6 && l1.p95Fps <= l1.medianFps + 1e-6, 'scrolling the pattern records monotonic worst <= 1% <= 5% <= median fps', `(n=${l1.n}, worst=${l1.worstFps.toFixed(1)}, 1%=${l1.p99Fps.toFixed(1)}, 5%=${l1.p95Fps.toFixed(1)}, med=${l1.medianFps.toFixed(1)})`);
+    ok(/worst/.test(t1) && /1%/.test(t1) && /5%/.test(t1) && /median/.test(t1) && /fps/.test(t1) && /ms/.test(t1), 'tooltip summarizes worst, 1%, 5%, and median fps and ms after settling');
+    await L.click('#fps-meter');
+    const l2 = await L.evaluate(() => window.fn.latency.get());
+    ok(l2.n === 0, 'clicking the latency indicator resets all samples');
+    await L.click('#tab-surface'); await rest(L);
+    const b3 = await L.locator('#c3').boundingBox();
+    await L.mouse.move(b3.x + b3.width / 2, b3.y + b3.height / 2);
+    for (let i = 0; i < 14; i++) { await L.mouse.wheel(30, 15); await L.waitForTimeout(25); }
+    await rest(L);
+    const l3 = await L.evaluate(() => window.fn.latency.get());
+    ok(l3.n >= 3 && l3.worstFps > 0 && l3.worstFps <= l3.p95Fps + 1e-6, 'turning the 3D surface also records frame latency samples', `(n=${l3.n})`);
+    await lc.close();
+
+    for (const [vp, hash, label] of [
+      [{ width: 448, height: 880 }, '', 'phone 448 px'],
+      [{ width: 448, height: 880 }, 'toy=1', 'phone 448 px toy'],
+      [{ width: 360, height: 740 }, '', 'phone 360 px'],
+    ]) {
+      const { ctx: pc, page: P } = await open({ viewport: vp, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, hash, true, true);
+      await rest(P);
+      const pg = await meterGeo(P);
+      ok(!!pg && pg.vis && pg.aboveTitle && pg.inScreen && pg.wide <= 0, `latency indicator fits above the title on ${label}`);
+      if (hash === 'toy=1') {
+        const box2 = await P.locator('#c2').boundingBox();
+        const cx = box2.x + box2.width / 2, cy = box2.y + box2.height / 2;
+        await P.mouse.move(cx, cy); await P.mouse.down();
+        for (let i = 1; i <= 8; i++) { await P.mouse.move(cx + i * 8, cy + i * 5); await P.waitForTimeout(20); }
+        await P.mouse.up();
+        await rest(P);
+        const lp = await P.evaluate(() => window.fn.latency.get());
+        ok(lp.n >= 3 && lp.worstFps > 0, 'dragging on phone toy mode records latency samples', `(n=${lp.n})`);
+      }
+      await pc.close();
+    }
+  }
   // ---- dark
   ({ ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345'));
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');

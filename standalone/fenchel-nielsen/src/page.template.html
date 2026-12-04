@@ -11,6 +11,9 @@
 <!--__MATH_CACHE__-->
 <main class="app">
   <header class="top">
+    <div class="fps-row">
+      <button class="fps-meter" type="button" id="fps-meter" aria-label="Scroll frame rate: no samples yet. Click to reset." title="Frame rate during scrolling (1 / delay): worst, 1%, and 5%. Click to reset."><canvas id="fps-c" width="236" height="16" aria-hidden="true"></canvas></button>
+    </div>
     <div class="title-row">
       <h1>Fenchel–Nielsen</h1>
       <button class="btn-icon btn-scissors" type="button" id="dec-top" aria-pressed="false" aria-controls="bench cards" aria-label="Cut the surface into pairs of pants" title="Cut the surface into pairs of pants: tap two features, then Cut"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/></svg></button>
