@@ -532,7 +532,7 @@ const SITE_HEAD_ASSETS = [
 
 const STANDALONE_HEAD_ASSETS = `<style>
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --bg: #faf9f6;
   --panel: #ffffff;
   --ink: #1f2430;

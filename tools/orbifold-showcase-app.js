@@ -475,17 +475,18 @@
     };
     const cones = spec.cones;
     const kind = entry.kind || "H_compact";
-    const blue = "#1b5e9e";
-    const crimson = "#b5382a";
-    const indigo = "#464b9e";
-    const teal = "#0f766e";
-    const slate = "#64748b";
+    const blue = "var(--conway-blue)";
+    const crimson = "var(--conway-crimson)";
+    const indigo = "var(--conway-indigo)";
+    const teal = "var(--conway-teal)";
+    const slate = "var(--emblem-slate)";
+    const slateSoft = "var(--emblem-slate-soft)";
     let body = "";
 
     if (kind === "S") {
-      body += `<circle cx="32" cy="32" r="23" fill="#eef3fa" stroke="${slate}" stroke-width="1.5"/>`;
-      body += `<ellipse cx="26" cy="24" rx="11" ry="8" fill="#ffffff" opacity="0.68"/>`;
-      body += `<ellipse cx="32" cy="32" rx="23" ry="7.2" fill="none" stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="3 2.5"/>`;
+      body += `<circle cx="32" cy="32" r="23" fill="var(--emblem-sphere)" stroke="${slate}" stroke-width="1.5"/>`;
+      body += `<ellipse cx="26" cy="24" rx="11" ry="8" fill="var(--emblem-cutout)" opacity="0.55"/>`;
+      body += `<ellipse cx="32" cy="32" rx="23" ry="7.2" fill="none" stroke="${slateSoft}" stroke-width="1.1" stroke-dasharray="3 2.5"/>`;
 
       if (spec.mirrors > 0) {
         const cornerCount = (entry.tokens || []).filter((t) => t.t === "d" && t.role === "corner").length;
@@ -521,7 +522,7 @@
     } else if (kind === "E_frieze") {
       const hasLongMirrors = spec.mirrors >= 2 || entry.ascii === "*ii" || entry.ascii === "*22i";
       const borderStroke = hasLongMirrors ? crimson : slate;
-      body += `<rect x="7" y="18" width="50" height="28" fill="#fbf7ee"/>`;
+      body += `<rect x="7" y="18" width="50" height="28" fill="var(--emblem-euc)"/>`;
       body += `<line x1="7" y1="18" x2="57" y2="18" stroke="${borderStroke}" stroke-width="${hasLongMirrors ? 2.1 : 1.4}"/>`;
       body += `<line x1="7" y1="46" x2="57" y2="46" stroke="${borderStroke}" stroke-width="${hasLongMirrors ? 2.1 : 1.4}"/>`;
       body += `<line x1="7" y1="18" x2="7" y2="46" stroke="${slate}" stroke-width="1.2" stroke-dasharray="3 2.5"/>`;
@@ -550,7 +551,7 @@
       const maxOrd = maxDigitOrder(entry);
       if (maxOrd === 6 || maxOrd === 3) {
         const pts = "32,10 51,21 51,43 32,54 13,43 13,21";
-        body += `<polygon points="${pts}" fill="#fdf9ee" stroke="${spec.mirrors > 0 ? crimson : slate}" stroke-width="${spec.mirrors > 0 ? 1.9 : 1.4}"/>`;
+        body += `<polygon points="${pts}" fill="var(--emblem-euc)" stroke="${spec.mirrors > 0 ? crimson : slate}" stroke-width="${spec.mirrors > 0 ? 1.9 : 1.4}"/>`;
         if (spec.mirrors > 0) {
           body += `<line x1="32" y1="10" x2="32" y2="54" stroke="${crimson}" stroke-width="1.2" opacity="0.75"/>`;
           body += `<line x1="13" y1="21" x2="51" y2="43" stroke="${crimson}" stroke-width="1.2" opacity="0.75"/>`;
@@ -562,7 +563,7 @@
           body += `<circle cx="13" cy="43" r="2.4" fill="${blue}"/>`;
         }
       } else if (maxOrd === 4) {
-        body += `<rect x="14" y="14" width="36" height="36" fill="#fdf9ee" stroke="${spec.mirrors > 0 ? crimson : slate}" stroke-width="${spec.mirrors > 0 ? 2 : 1.4}"/>`;
+        body += `<rect x="14" y="14" width="36" height="36" fill="var(--emblem-euc)" stroke="${spec.mirrors > 0 ? crimson : slate}" stroke-width="${spec.mirrors > 0 ? 2 : 1.4}"/>`;
         if (spec.mirrors > 0 && cones.length === 0) {
           body += `<line x1="14" y1="14" x2="50" y2="50" stroke="${crimson}" stroke-width="1.3"/>`;
           body += `<line x1="50" y1="14" x2="14" y2="50" stroke="${crimson}" stroke-width="1.3"/>`;
@@ -575,7 +576,7 @@
           body += `<circle cx="50" cy="50" r="2.5" fill="${blue}"/>`;
         }
       } else if (entry.ascii === "o" || entry.ascii === "2222") {
-        body += `<polygon points="16,15 52,15 48,49 12,49" fill="#fdf9ee" stroke="${slate}" stroke-width="1.5"/>`;
+        body += `<polygon points="16,15 52,15 48,49 12,49" fill="var(--emblem-euc)" stroke="${slate}" stroke-width="1.5"/>`;
         body += `<path d="M 27 15 L 33 15 M 23 49 L 29 49" stroke="${blue}" stroke-width="2.2" stroke-linecap="round"/>`;
         if (cones.length >= 3) {
           for (const [cx, cy] of [[16, 15], [52, 15], [48, 49], [12, 49]]) {
@@ -586,7 +587,7 @@
         }
       } else {
         const edgeStroke = spec.mirrors > 0 ? crimson : slate;
-        body += `<rect x="12" y="16" width="40" height="32" fill="#fdf9ee" stroke="${edgeStroke}" stroke-width="${spec.mirrors > 0 ? 1.9 : 1.4}"/>`;
+        body += `<rect x="12" y="16" width="40" height="32" fill="var(--emblem-euc)" stroke="${edgeStroke}" stroke-width="${spec.mirrors > 0 ? 1.9 : 1.4}"/>`;
         if (spec.crosscaps > 0) {
           body += `<line x1="12" y1="32" x2="52" y2="32" stroke="${crimson}" stroke-width="1.7" stroke-dasharray="4 3"/>`;
           if (spec.crosscaps >= 2) {
@@ -598,23 +599,23 @@
           body += `<circle cx="42" cy="39" r="2.7" fill="${blue}"/>`;
         }
       }
-      body += `<path d="M 8 12 H 12 V 8 M 56 52 H 52 V 56" fill="none" stroke="#94a3b8" stroke-width="1.1"/>`;
+      body += `<path d="M 8 12 H 12 V 8 M 56 52 H 52 V 56" fill="none" stroke="${slateSoft}" stroke-width="1.1"/>`;
     } else if (kind === "H_compact") {
-      body += `<circle cx="32" cy="32" r="23" fill="#f3f7fc" stroke="${slate}" stroke-width="1.6"/>`;
+      body += `<circle cx="32" cy="32" r="23" fill="var(--emblem-hyp)" stroke="${slate}" stroke-width="1.6"/>`;
       if (spec.mirrors > 0) {
         body += `<path d="M 13 20 Q 32 29 51 20" fill="none" stroke="${crimson}" stroke-width="1.6"/>`;
         body += `<path d="M 15 47 Q 28 32 21 12" fill="none" stroke="${crimson}" stroke-width="1.6"/>`;
         body += `<path d="M 49 47 Q 36 32 43 12" fill="none" stroke="${crimson}" stroke-width="1.6"/>`;
       } else {
-        body += `<path d="M 12 22 Q 32 30 52 22" fill="none" stroke="#94a3b8" stroke-width="1.1" opacity="0.7"/>`;
-        body += `<path d="M 16 48 Q 32 35 48 48" fill="none" stroke="#94a3b8" stroke-width="1.1" opacity="0.7"/>`;
+        body += `<path d="M 12 22 Q 32 30 52 22" fill="none" stroke="${slateSoft}" stroke-width="1.1" opacity="0.7"/>`;
+        body += `<path d="M 16 48 Q 32 35 48 48" fill="none" stroke="${slateSoft}" stroke-width="1.1" opacity="0.7"/>`;
       }
 
       if (spec.handles > 0) {
         const hCount = Math.min(spec.handles, 3);
         const hCoords = hCount === 1 ? [[32, 33]] : hCount === 2 ? [[24, 32], [40, 32]] : [[32, 23], [23, 39], [41, 39]];
         for (const [cx, cy] of hCoords) {
-          body += `<circle cx="${cx}" cy="${cy}" r="5.2" fill="#ffffff" stroke="${blue}" stroke-width="2"/>`;
+          body += `<circle cx="${cx}" cy="${cy}" r="5.2" fill="var(--emblem-cutout)" stroke="${blue}" stroke-width="2"/>`;
         }
       }
 
@@ -633,7 +634,7 @@
         }
       }
     } else if (kind === "H_cusped") {
-      body += `<circle cx="32" cy="32" r="23" fill="#f3f4fb" stroke="${indigo}" stroke-width="1.6"/>`;
+      body += `<circle cx="32" cy="32" r="23" fill="var(--emblem-cusp)" stroke="${indigo}" stroke-width="1.6"/>`;
       const cuspN = Math.min(Math.max(1, countInfinityTokens(entry)), 4);
       const angles = cuspN === 1
         ? [-Math.PI / 2]
@@ -648,7 +649,7 @@
         const by = 32 + 23 * Math.sin(a);
         const hx = 32 + 17.5 * Math.cos(a);
         const hy = 32 + 17.5 * Math.sin(a);
-        body += `<circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="5.5" fill="#e6e8fa" stroke="${indigo}" stroke-width="1.5"/>`;
+        body += `<circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="5.5" fill="var(--emblem-cusp-ring)" stroke="${indigo}" stroke-width="1.5"/>`;
         body += `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="2.4" fill="${indigo}"/>`;
       }
 
@@ -660,7 +661,7 @@
       }
 
       if (spec.handles > 0) {
-        body += `<circle cx="32" cy="37" r="4.8" fill="#ffffff" stroke="${blue}" stroke-width="2"/>`;
+        body += `<circle cx="32" cy="37" r="4.8" fill="var(--emblem-cutout)" stroke="${blue}" stroke-width="2"/>`;
       }
       if (cones.length > 0) {
         const pts = cones.length === 1 ? [[32, 36]] : [[25, 38], [39, 38]];
@@ -688,10 +689,10 @@
         const e1y = 32 + 27 * Math.sin(a) + 10.5 * Math.sin(perp);
         const e2x = 32 + 27 * Math.cos(a) - 10.5 * Math.cos(perp);
         const e2y = 32 + 27 * Math.sin(a) - 10.5 * Math.sin(perp);
-        body += `<polygon points="${c1x.toFixed(1)},${c1y.toFixed(1)} ${e1x.toFixed(1)},${e1y.toFixed(1)} ${e2x.toFixed(1)},${e2y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)}" fill="#d3f0ec" stroke="${teal}" stroke-width="1" stroke-opacity="0.65"/>`;
+        body += `<polygon points="${c1x.toFixed(1)},${c1y.toFixed(1)} ${e1x.toFixed(1)},${e1y.toFixed(1)} ${e2x.toFixed(1)},${e2y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)}" fill="var(--emblem-funnel)" stroke="${teal}" stroke-width="1" stroke-opacity="0.65"/>`;
       }
 
-      body += `<circle cx="32" cy="32" r="15.5" fill="#f7fbfa" stroke="${slate}" stroke-width="1.3"/>`;
+      body += `<circle cx="32" cy="32" r="15.5" fill="var(--emblem-funnel-core)" stroke="${slate}" stroke-width="1.3"/>`;
 
       for (const a of angles) {
         const perp = a + Math.PI / 2;
@@ -706,7 +707,7 @@
         body += `<line x1="32" y1="16" x2="32" y2="48" stroke="${crimson}" stroke-width="1.6"/>`;
       }
       if (spec.handles > 0) {
-        body += `<circle cx="29" cy="32" r="4.5" fill="#ffffff" stroke="${blue}" stroke-width="1.9"/>`;
+        body += `<circle cx="29" cy="32" r="4.5" fill="var(--emblem-cutout)" stroke="${blue}" stroke-width="1.9"/>`;
       }
       if (cones.length > 0) {
         const pts = cones.length === 1 ? [[27, 32]] : cones.length === 2 ? [[25, 27], [25, 37]] : [[24, 26], [24, 38], [33, 32]];
@@ -715,15 +716,15 @@
         }
       }
       if (countInfinityTokens(entry) > 0) {
-        body += `<circle cx="21" cy="32" r="3.4" fill="#e6e8fa" stroke="${indigo}" stroke-width="1.4"/>`;
+        body += `<circle cx="21" cy="32" r="3.4" fill="var(--emblem-cusp-ring)" stroke="${indigo}" stroke-width="1.4"/>`;
       }
     } else {
       if (cones.length >= 2) {
-        body += `<path d="M 32 9 C 47 21 47 43 32 55 C 17 43 17 21 32 9 Z" fill="#fdf1ef" stroke="${crimson}" stroke-width="1.7" stroke-dasharray="4 3"/>`;
+        body += `<path d="M 32 9 C 47 21 47 43 32 55 C 17 43 17 21 32 9 Z" fill="var(--emblem-bad)" stroke="${crimson}" stroke-width="1.7" stroke-dasharray="4 3"/>`;
         body += `<circle cx="32" cy="14" r="3" fill="${blue}"/>`;
         body += `<circle cx="32" cy="50" r="3" fill="${blue}"/>`;
       } else {
-        body += `<path d="M 32 10 C 44 26 50 38 44 47 C 39 54 25 54 20 47 C 14 38 20 26 32 10 Z" fill="#fdf1ef" stroke="${crimson}" stroke-width="1.7" stroke-dasharray="4 3"/>`;
+        body += `<path d="M 32 10 C 44 26 50 38 44 47 C 39 54 25 54 20 47 C 14 38 20 26 32 10 Z" fill="var(--emblem-bad)" stroke="${crimson}" stroke-width="1.7" stroke-dasharray="4 3"/>`;
         body += `<circle cx="32" cy="16" r="3.1" fill="${blue}"/>`;
       }
       if (spec.mirrors > 0) {
@@ -768,14 +769,57 @@
     return { byGeom, bySupport: s };
   }
 
+  const THEME_STORAGE_KEY = "famous-orbifolds-theme";
+  const darkMql = typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-color-scheme: dark)")
+    : null;
+
+  function getThemeMode() {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === "dark" || saved === "light") return saved;
+    } catch (_) {}
+    return "auto";
+  }
+
+  function applyThemeMode(mode) {
+    const root = document.documentElement;
+    if (mode === "dark" || mode === "light") {
+      root.dataset.theme = mode;
+    } else {
+      delete root.dataset.theme;
+    }
+    try {
+      if (mode === "auto") localStorage.removeItem(THEME_STORAGE_KEY);
+      else localStorage.setItem(THEME_STORAGE_KEY, mode);
+    } catch (_) {}
+  }
+
+  function updateThemeToggleButton() {
+    const btn = document.getElementById("theme-toggle-btn");
+    if (!btn) return;
+    const mode = getThemeMode();
+    const sysDark = darkMql ? darkMql.matches : false;
+    const effective = mode === "auto" ? (sysDark ? "dark" : "light") : mode;
+    const icon = effective === "dark" ? "🌙" : "☀️";
+    const text = mode === "auto"
+      ? `${icon} Theme: System (${effective === "dark" ? "Night" : "Day"})`
+      : (mode === "dark" ? "🌙 Theme: Night" : "☀️ Theme: Day");
+    btn.textContent = text;
+    btn.setAttribute("aria-label", `${text}. Click to switch theme mode.`);
+    btn.setAttribute("title", "Switch between System (auto), Night, and Day mode");
+  }
+
   /* ---------- Render Hero & KPI Strip ---------- */
   function renderHero() {
     if (dom.heroLinks) {
       dom.heroLinks.innerHTML = [
         `<a class="hero-link-btn" href="${escapeHtml(cfg.supportedUrl)}">Supported surfaces matrix</a>`,
         `<a class="hero-link-btn" href="${escapeHtml(cfg.worldUrl)}" target="_blank" rel="noopener">Orbifolds in the world ↗</a>`,
-        `<a class="hero-link-btn" href="${escapeHtml(cfg.jsonUrl)}" download="famous-orbifolds.json">Download JSON catalog</a>`
+        `<a class="hero-link-btn" href="${escapeHtml(cfg.jsonUrl)}" download="famous-orbifolds.json">Download JSON catalog</a>`,
+        `<button type="button" class="hero-link-btn theme-toggle-btn" id="theme-toggle-btn"></button>`
       ].join("");
+      updateThemeToggleButton();
     }
 
     if (dom.kpiStrip) {
@@ -1751,6 +1795,21 @@
     });
 
     window.addEventListener("hashchange", syncModalFromHash);
+
+    const themeBtn = document.getElementById("theme-toggle-btn");
+    if (themeBtn) {
+      themeBtn.addEventListener("click", () => {
+        const cur = getThemeMode();
+        const next = cur === "auto" ? "dark" : (cur === "dark" ? "light" : "auto");
+        applyThemeMode(next);
+        updateThemeToggleButton();
+      });
+    }
+    if (darkMql) {
+      const onMediaChange = () => updateThemeToggleButton();
+      if (typeof darkMql.addEventListener === "function") darkMql.addEventListener("change", onMediaChange);
+      else if (typeof darkMql.addListener === "function") darkMql.addListener(onMediaChange);
+    }
   }
 
   /* ---------- Init ---------- */

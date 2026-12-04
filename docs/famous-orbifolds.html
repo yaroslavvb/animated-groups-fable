@@ -3,25 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Famous Orbifolds &amp; Symmetry Groups — Spacetime Groups</title>
 <meta name="description" content="Curated showcase of famous 2D orbifolds, symmetry groups, and hyperbolic surfaces from Conway–Burgiel–Goodman-Strauss, Thurston, Escher, Hurwitz, Klein, Takeuchi, Hecke, Schottky, and Orbifolds in the world.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏛️</text></svg>">
+<script>(function(){try{var t=localStorage.getItem('famous-orbifolds-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;}catch(_){}})();</script>
 <link rel="stylesheet" href="css/style.css?v=collapsible-header-v1">
 <script defer src="js/site-header.js?v=collapsible-header-v1"></script>
 <style>/* Famous Orbifolds Showcase — math-paper aesthetic matching docs/css/style.css */
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --bg: #faf9f6;
   --panel: #ffffff;
   --ink: #1f2430;
+  --ink-soft: #464c59;
   --muted: #6b7280;
+  --muted-soft: #8b909b;
   --accent: #3b6ea5;
   --accent2: #c0392b;
   --gold: #e0913c;
   --rule: #e3e0d8;
   --code-bg: #f1efe9;
   --shadow: 0 1px 3px rgba(30, 30, 60, 0.08), 0 4px 16px rgba(30, 30, 60, 0.05);
+  --card-hover-shadow: 0 3px 10px rgba(30, 50, 90, 0.1), 0 8px 22px rgba(30, 50, 90, 0.06);
+
+  --hover-tint: #f4f8fc;
+  --row-hover: #f6f9fd;
+  --active-bg: #edf4fb;
+  --active-border: #bfd7ef;
+  --active-count-bg: #d9e9f8;
+  --table-head-bg: #f5f3ee;
+  --on-accent: #ffffff;
+
+  --realworld-bg: #f8fbf8;
+  --realworld-border: #cce0cf;
+  --realworld-accent: #2f6b46;
+
+  --sup-fn-bg: #e1f3e6;
+  --sup-fn-ink: #1d6033;
+  --sup-fn-border: #b5dfbf;
+  --sup-fn-part-bg: #fef3d6;
+  --sup-fn-part-ink: #8a5600;
+  --sup-fn-part-border: #ebd089;
+  --sup-tf-bg: #ddebf8;
+  --sup-tf-ink: #1b4f82;
+  --sup-tf-border: #bad3ee;
+  --sup-tf-still-bg: #eef4fb;
+  --sup-tf-still-ink: #365f8a;
+  --sup-tf-still-border: #c9dcf0;
+  --sup-flips-bg: #e1f4f1;
+  --sup-flips-ink: #0f625b;
+  --sup-flips-border: #b4dfd8;
+  --sup-showcase-bg: #efe7fa;
+  --sup-showcase-ink: #5b2c91;
+  --sup-showcase-border: #d5c1f0;
+  --sup-none-bg: #f1f0ec;
+  --sup-none-ink: #676c77;
+  --sup-none-border: #d9d6ce;
+
+  --dialog-shadow: 0 20px 56px rgba(20, 26, 40, 0.26);
+  --dialog-backdrop: rgba(22, 26, 36, 0.5);
+  --pre-bg: #1f2430;
+  --pre-ink: #eef2f7;
+  --toast-bg: #1f2430;
+  --toast-ink: #ffffff;
+  --toast-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
 
   --conway-blue: #1b5e9e;
   --conway-crimson: #b5382a;
@@ -36,6 +83,188 @@
   --geom-cusp: #464b9e;
   --geom-funnel: #0f766e;
   --geom-bad: #b5382a;
+
+  --emblem-slate: #64748b;
+  --emblem-slate-soft: #94a3b8;
+  --emblem-sphere: #eef3fa;
+  --emblem-euc: #fdf9ee;
+  --emblem-hyp: #f3f7fc;
+  --emblem-cusp: #f3f4fb;
+  --emblem-cusp-ring: #e6e8fa;
+  --emblem-funnel: #d3f0ec;
+  --emblem-funnel-core: #f7fbfa;
+  --emblem-bad: #fdf1ef;
+  --emblem-cutout: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f131a;
+    --panel: #171c26;
+    --ink: #e6ebf2;
+    --ink-soft: #c5cedb;
+    --muted: #9aa5b6;
+    --muted-soft: #7f8b9d;
+    --accent: #6ea8e5;
+    --accent2: #f07167;
+    --gold: #f0ad4e;
+    --rule: #2a3242;
+    --code-bg: #202736;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(0, 0, 0, 0.28);
+    --card-hover-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), 0 10px 26px rgba(0, 0, 0, 0.32);
+
+    --hover-tint: #1f2837;
+    --row-hover: #1d2533;
+    --active-bg: #1c2c42;
+    --active-border: #33537a;
+    --active-count-bg: #243b57;
+    --table-head-bg: #141922;
+    --on-accent: #0b1119;
+
+    --realworld-bg: #13221a;
+    --realworld-border: #284b36;
+    --realworld-accent: #74c694;
+
+    --sup-fn-bg: #152b1e;
+    --sup-fn-ink: #7ed39c;
+    --sup-fn-border: #265237;
+    --sup-fn-part-bg: #2e2412;
+    --sup-fn-part-ink: #f3c169;
+    --sup-fn-part-border: #5a431c;
+    --sup-tf-bg: #16283c;
+    --sup-tf-ink: #84baf2;
+    --sup-tf-border: #2a4b70;
+    --sup-tf-still-bg: #182332;
+    --sup-tf-still-ink: #9abce4;
+    --sup-tf-still-border: #2b425e;
+    --sup-flips-bg: #132a28;
+    --sup-flips-ink: #5dd4c7;
+    --sup-flips-border: #24524d;
+    --sup-showcase-bg: #241b36;
+    --sup-showcase-ink: #c6a4f7;
+    --sup-showcase-border: #44316b;
+    --sup-none-bg: #1e2430;
+    --sup-none-ink: #9aa5b6;
+    --sup-none-border: #30394b;
+
+    --dialog-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    --dialog-backdrop: rgba(5, 8, 14, 0.72);
+    --pre-bg: #0b0e14;
+    --pre-ink: #dce4f0;
+    --toast-bg: #e6ebf2;
+    --toast-ink: #0f131a;
+    --toast-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+
+    --conway-blue: #6bb0f5;
+    --conway-crimson: #f27469;
+    --conway-indigo: #9499f5;
+    --conway-teal: #38c9bc;
+    --conway-muted: #a0aab8;
+
+    --geom-s: #b08df2;
+    --geom-frieze: #f2a04b;
+    --geom-wallpaper: #eab543;
+    --geom-h: #6bb0f5;
+    --geom-cusp: #9499f5;
+    --geom-funnel: #38c9bc;
+    --geom-bad: #f27469;
+
+    --emblem-slate: #8a9bb0;
+    --emblem-slate-soft: #64748b;
+    --emblem-sphere: #1c2738;
+    --emblem-euc: #242118;
+    --emblem-hyp: #182436;
+    --emblem-cusp: #1e2036;
+    --emblem-cusp-ring: #292d4d;
+    --emblem-funnel: #15312e;
+    --emblem-funnel-core: #162524;
+    --emblem-bad: #2f1b1d;
+    --emblem-cutout: #171c26;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f131a;
+  --panel: #171c26;
+  --ink: #e6ebf2;
+  --ink-soft: #c5cedb;
+  --muted: #9aa5b6;
+  --muted-soft: #7f8b9d;
+  --accent: #6ea8e5;
+  --accent2: #f07167;
+  --gold: #f0ad4e;
+  --rule: #2a3242;
+  --code-bg: #202736;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(0, 0, 0, 0.28);
+  --card-hover-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), 0 10px 26px rgba(0, 0, 0, 0.32);
+
+  --hover-tint: #1f2837;
+  --row-hover: #1d2533;
+  --active-bg: #1c2c42;
+  --active-border: #33537a;
+  --active-count-bg: #243b57;
+  --table-head-bg: #141922;
+  --on-accent: #0b1119;
+
+  --realworld-bg: #13221a;
+  --realworld-border: #284b36;
+  --realworld-accent: #74c694;
+
+  --sup-fn-bg: #152b1e;
+  --sup-fn-ink: #7ed39c;
+  --sup-fn-border: #265237;
+  --sup-fn-part-bg: #2e2412;
+  --sup-fn-part-ink: #f3c169;
+  --sup-fn-part-border: #5a431c;
+  --sup-tf-bg: #16283c;
+  --sup-tf-ink: #84baf2;
+  --sup-tf-border: #2a4b70;
+  --sup-tf-still-bg: #182332;
+  --sup-tf-still-ink: #9abce4;
+  --sup-tf-still-border: #2b425e;
+  --sup-flips-bg: #132a28;
+  --sup-flips-ink: #5dd4c7;
+  --sup-flips-border: #24524d;
+  --sup-showcase-bg: #241b36;
+  --sup-showcase-ink: #c6a4f7;
+  --sup-showcase-border: #44316b;
+  --sup-none-bg: #1e2430;
+  --sup-none-ink: #9aa5b6;
+  --sup-none-border: #30394b;
+
+  --dialog-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  --dialog-backdrop: rgba(5, 8, 14, 0.72);
+  --pre-bg: #0b0e14;
+  --pre-ink: #dce4f0;
+  --toast-bg: #e6ebf2;
+  --toast-ink: #0f131a;
+  --toast-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+
+  --conway-blue: #6bb0f5;
+  --conway-crimson: #f27469;
+  --conway-indigo: #9499f5;
+  --conway-teal: #38c9bc;
+  --conway-muted: #a0aab8;
+
+  --geom-s: #b08df2;
+  --geom-frieze: #f2a04b;
+  --geom-wallpaper: #eab543;
+  --geom-h: #6bb0f5;
+  --geom-cusp: #9499f5;
+  --geom-funnel: #38c9bc;
+  --geom-bad: #f27469;
+
+  --emblem-slate: #8a9bb0;
+  --emblem-slate-soft: #64748b;
+  --emblem-sphere: #1c2738;
+  --emblem-euc: #242118;
+  --emblem-hyp: #182436;
+  --emblem-cusp: #1e2036;
+  --emblem-cusp-ring: #292d4d;
+  --emblem-funnel: #15312e;
+  --emblem-funnel-core: #162524;
+  --emblem-bad: #2f1b1d;
+  --emblem-cutout: #171c26;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -132,7 +361,7 @@ main.showcase-main {
 .showcase-hero .subtitle {
   margin: 0;
   max-width: 74ch;
-  color: #464c59;
+  color: var(--ink-soft);
   font-size: 0.98rem;
   line-height: 1.55;
 }
@@ -163,7 +392,7 @@ main.showcase-main {
 .hero-link-btn:hover {
   border-color: var(--accent);
   color: var(--accent);
-  background: #f4f8fc;
+  background: var(--hover-tint);
 }
 
 .conway-legend {
@@ -248,7 +477,7 @@ main.showcase-main {
 .tok-teal { color: var(--conway-teal); }
 .tok-muted { color: var(--conway-muted); }
 .tok-sep {
-  color: #8b909b;
+  color: var(--muted-soft);
   font-weight: 500;
   font-size: 0.8em;
   margin-right: 0.12em;
@@ -316,8 +545,8 @@ main.showcase-main {
 }
 .tree-all-btn:hover { background: var(--bg); border-color: var(--rule); }
 .tree-all-btn.active {
-  background: #edf4fb;
-  border-color: #bfd7ef;
+  background: var(--active-bg);
+  border-color: var(--active-border);
   color: var(--conway-blue);
 }
 
@@ -383,8 +612,8 @@ main.showcase-main {
 }
 .tree-cat-btn.active,
 .tree-sub-btn.active {
-  background: #edf4fb;
-  border-color: #bfd7ef;
+  background: var(--active-bg);
+  border-color: var(--active-border);
   color: var(--conway-blue);
   font-weight: 650;
 }
@@ -415,7 +644,7 @@ main.showcase-main {
 .tree-cat-btn.active .tree-count,
 .tree-sub-btn.active .tree-count,
 .tree-all-btn.active .tree-count {
-  background: #d9e9f8;
+  background: var(--active-count-bg);
   color: var(--conway-blue);
 }
 .tree-count.is-zero { opacity: 0.45; }
@@ -433,7 +662,7 @@ main.showcase-main {
 .tree-sub-btn {
   padding: 0.24rem 0.45rem;
   font-size: 0.79rem;
-  color: #464c59;
+  color: var(--ink-soft);
   line-height: 1.28;
 }
 
@@ -491,10 +720,10 @@ main.showcase-main {
 .mobile-pill.active {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 .mobile-pill.active .geom-dot {
-  box-shadow: 0 0 0 1.5px #fff;
+  box-shadow: 0 0 0 1.5px var(--on-accent);
 }
 .mobile-pill .pill-n {
   font-size: 0.72rem;
@@ -601,7 +830,7 @@ details.mobile-tree[open] summary {
 .btn-subtle:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent);
-  background: #f4f8fc;
+  background: var(--hover-tint);
 }
 .btn-subtle:disabled {
   opacity: 0.45;
@@ -631,7 +860,7 @@ details.mobile-tree[open] summary {
 }
 .view-btn[aria-pressed="true"] {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .facet-rows {
@@ -678,7 +907,7 @@ details.mobile-tree[open] summary {
 .fchip[aria-pressed="true"] {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 650;
 }
 
@@ -691,8 +920,8 @@ details.mobile-tree[open] summary {
   gap: 0.5rem;
   margin-bottom: 0.85rem;
   padding: 0.45rem 0.8rem;
-  background: #edf4fb;
-  border: 1px solid #bfd7ef;
+  background: var(--active-bg);
+  border: 1px solid var(--active-border);
   border-radius: 8px;
   font-size: 0.85rem;
   color: var(--ink);
@@ -707,7 +936,7 @@ details.mobile-tree[open] summary {
 .scope-crumb strong { color: var(--conway-blue); }
 .scope-clear {
   appearance: none;
-  border: 1px solid #bfd7ef;
+  border: 1px solid var(--active-border);
   background: var(--panel);
   color: var(--conway-blue);
   border-radius: 999px;
@@ -719,7 +948,7 @@ details.mobile-tree[open] summary {
 }
 .scope-clear:hover {
   background: var(--conway-blue);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 /* ---------- Category & Subfamily Sections ---------- */
@@ -765,7 +994,7 @@ details.mobile-tree[open] summary {
   padding: 0.12rem 0.52rem;
   border-radius: 999px;
   background: var(--code-bg);
-  color: #3e4450;
+  color: var(--ink-soft);
   border: 1px solid var(--rule);
 }
 
@@ -786,7 +1015,7 @@ details.mobile-tree[open] summary {
 .cat-intro {
   margin: 0;
   font-size: 0.9rem;
-  color: #383e4a;
+  color: var(--ink-soft);
   line-height: 1.5;
 }
 .cat-note {
@@ -859,7 +1088,7 @@ details.mobile-tree[open] summary {
 }
 .orb-card:hover {
   border-color: var(--accent);
-  box-shadow: 0 3px 10px rgba(30, 50, 90, 0.1), 0 8px 22px rgba(30, 50, 90, 0.06);
+  box-shadow: var(--card-hover-shadow);
   transform: translateY(-1px);
 }
 .orb-card:focus-visible {
@@ -935,7 +1164,7 @@ details.mobile-tree[open] summary {
   padding: 0.08rem 0.44rem;
   border-radius: 5px;
   background: var(--code-bg);
-  color: #3c424f;
+  color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -944,7 +1173,7 @@ details.mobile-tree[open] summary {
   margin: 0;
   font-size: 0.82rem;
   line-height: 1.42;
-  color: #3d4350;
+  color: var(--ink-soft);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -987,7 +1216,7 @@ details.card-more summary {
 }
 details.card-more summary:hover {
   color: var(--accent2);
-  background: #f4f8fc;
+  background: var(--hover-tint);
 }
 details.card-more summary:focus-visible {
   outline: 2px solid var(--accent);
@@ -1065,13 +1294,13 @@ details.card-more[open] summary {
   border-radius: 999px;
   white-space: nowrap;
 }
-.sup-fn { background: #e1f3e6; color: #1d6033; border: 1px solid #b5dfbf; }
-.sup-fn-partial { background: #fef3d6; color: #8a5600; border: 1px solid #ebd089; }
-.sup-tf { background: #ddebf8; color: #1b4f82; border: 1px solid #bad3ee; }
-.sup-tf-still { background: #eef4fb; color: #365f8a; border: 1px solid #c9dcf0; }
-.sup-flips { background: #e1f4f1; color: #0f625b; border: 1px solid #b4dfd8; }
-.sup-showcase { background: #efe7fa; color: #5b2c91; border: 1px solid #d5c1f0; }
-.sup-none { background: #f1f0ec; color: #676c77; border: 1px solid #d9d6ce; }
+.sup-fn { background: var(--sup-fn-bg); color: var(--sup-fn-ink); border: 1px solid var(--sup-fn-border); }
+.sup-fn-partial { background: var(--sup-fn-part-bg); color: var(--sup-fn-part-ink); border: 1px solid var(--sup-fn-part-border); }
+.sup-tf { background: var(--sup-tf-bg); color: var(--sup-tf-ink); border: 1px solid var(--sup-tf-border); }
+.sup-tf-still { background: var(--sup-tf-still-bg); color: var(--sup-tf-still-ink); border: 1px solid var(--sup-tf-still-border); }
+.sup-flips { background: var(--sup-flips-bg); color: var(--sup-flips-ink); border: 1px solid var(--sup-flips-border); }
+.sup-showcase { background: var(--sup-showcase-bg); color: var(--sup-showcase-ink); border: 1px solid var(--sup-showcase-border); }
+.sup-none { background: var(--sup-none-bg); color: var(--sup-none-ink); border: 1px solid var(--sup-none-border); }
 
 /* ---------- Table View ---------- */
 .catalog-table-wrap {
@@ -1097,7 +1326,7 @@ table.orb-table th {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--muted);
-  background: #f5f3ee;
+  background: var(--table-head-bg);
   border-bottom: 1px solid var(--rule);
   padding: 0.52rem 0.65rem;
   white-space: nowrap;
@@ -1112,7 +1341,7 @@ table.orb-table tbody tr.orb-row {
   cursor: pointer;
 }
 table.orb-table tbody tr.orb-row:hover {
-  background: #f6f9fd;
+  background: var(--row-hover);
 }
 table.orb-table tbody tr.orb-row:focus-visible {
   outline: 2px solid var(--accent);
@@ -1174,11 +1403,11 @@ dialog.orbifold-dialog {
   border-radius: 14px;
   background: var(--panel);
   color: var(--ink);
-  box-shadow: 0 20px 56px rgba(20, 26, 40, 0.26);
+  box-shadow: var(--dialog-shadow);
   overflow: hidden;
 }
 dialog.orbifold-dialog::backdrop {
-  background: rgba(22, 26, 36, 0.5);
+  background: var(--dialog-backdrop);
   backdrop-filter: blur(2px);
 }
 dialog.orbifold-dialog[open] {
@@ -1354,9 +1583,9 @@ dialog.orbifold-dialog[open] {
 }
 
 .realworld-callout {
-  background: #f8fbf8;
-  border: 1px solid #cce0cf;
-  border-left: 4px solid #2f6b46;
+  background: var(--realworld-bg);
+  border: 1px solid var(--realworld-border);
+  border-left: 4px solid var(--realworld-accent);
   border-radius: 0 8px 8px 0;
   padding: 0.72rem 0.95rem;
 }
@@ -1365,7 +1594,7 @@ dialog.orbifold-dialog[open] {
   font-size: 0.78rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #2f6b46;
+  color: var(--realworld-accent);
 }
 .realworld-callout p {
   margin: 0;
@@ -1390,7 +1619,7 @@ dialog.orbifold-dialog[open] {
 }
 .viz-card.is-supported {
   background: var(--panel);
-  border-color: #bfd7ef;
+  border-color: var(--active-border);
 }
 .viz-top {
   display: flex;
@@ -1417,7 +1646,7 @@ dialog.orbifold-dialog[open] {
   padding: 0.25rem 0.68rem;
   border-radius: 999px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   text-decoration: none;
   font-size: 0.79rem;
   font-weight: 650;
@@ -1461,7 +1690,7 @@ dialog.orbifold-dialog[open] {
 .rel-chip:hover {
   border-color: var(--accent);
   color: var(--accent);
-  background: #f4f8fc;
+  background: var(--hover-tint);
 }
 
 details.more-details {
@@ -1526,8 +1755,8 @@ details.more-details[open] summary {
   margin: 0;
   padding: 0.7rem 0.8rem;
   border-radius: 7px;
-  background: #1f2430;
-  color: #eef2f7;
+  background: var(--pre-bg);
+  color: var(--pre-ink);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.76rem;
   line-height: 1.45;
@@ -1541,13 +1770,13 @@ details.more-details[open] summary {
   bottom: 1.2rem;
   left: 50%;
   transform: translateX(-50%);
-  background: #1f2430;
-  color: #fff;
+  background: var(--toast-bg);
+  color: var(--toast-ink);
   padding: 0.5rem 0.95rem;
   border-radius: 999px;
   font-size: 0.84rem;
   font-weight: 600;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--toast-shadow);
   z-index: 300;
 }
 .showcase-toast[hidden] { display: none; }
@@ -2208,17 +2437,18 @@ details.more-details[open] summary {
     };
     const cones = spec.cones;
     const kind = entry.kind || "H_compact";
-    const blue = "#1b5e9e";
-    const crimson = "#b5382a";
-    const indigo = "#464b9e";
-    const teal = "#0f766e";
-    const slate = "#64748b";
+    const blue = "var(--conway-blue)";
+    const crimson = "var(--conway-crimson)";
+    const indigo = "var(--conway-indigo)";
+    const teal = "var(--conway-teal)";
+    const slate = "var(--emblem-slate)";
+    const slateSoft = "var(--emblem-slate-soft)";
     let body = "";
 
     if (kind === "S") {
-      body += `<circle cx="32" cy="32" r="23" fill="#eef3fa" stroke="${slate}" stroke-width="1.5"/>`;
-      body += `<ellipse cx="26" cy="24" rx="11" ry="8" fill="#ffffff" opacity="0.68"/>`;
-      body += `<ellipse cx="32" cy="32" rx="23" ry="7.2" fill="none" stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="3 2.5"/>`;
+      body += `<circle cx="32" cy="32" r="23" fill="var(--emblem-sphere)" stroke="${slate}" stroke-width="1.5"/>`;
+      body += `<ellipse cx="26" cy="24" rx="11" ry="8" fill="var(--emblem-cutout)" opacity="0.55"/>`;
+      body += `<ellipse cx="32" cy="32" rx="23" ry="7.2" fill="none" stroke="${slateSoft}" stroke-width="1.1" stroke-dasharray="3 2.5"/>`;
 
       if (spec.mirrors > 0) {
         const cornerCount = (entry.tokens || []).filter((t) => t.t === "d" && t.role === "corner").length;
@@ -2254,7 +2484,7 @@ details.more-details[open] summary {
     } else if (kind === "E_frieze") {
       const hasLongMirrors = spec.mirrors >= 2 || entry.ascii === "*ii" || entry.ascii === "*22i";
       const borderStroke = hasLongMirrors ? crimson : slate;
-      body += `<rect x="7" y="18" width="50" height="28" fill="#fbf7ee"/>`;
+      body += `<rect x="7" y="18" width="50" height="28" fill="var(--emblem-euc)"/>`;
       body += `<line x1="7" y1="18" x2="57" y2="18" stroke="${borderStroke}" stroke-width="${hasLongMirrors ? 2.1 : 1.4}"/>`;
       body += `<line x1="7" y1="46" x2="57" y2="46" stroke="${borderStroke}" stroke-width="${hasLongMirrors ? 2.1 : 1.4}"/>`;
       body += `<line x1="7" y1="18" x2="7" y2="46" stroke="${slate}" stroke-width="1.2" stroke-dasharray="3 2.5"/>`;
@@ -2283,7 +2513,7 @@ details.more-details[open] summary {
       const maxOrd = maxDigitOrder(entry);
       if (maxOrd === 6 || maxOrd === 3) {
         const pts = "32,10 51,21 51,43 32,54 13,43 13,21";
-        body += `<polygon points="${pts}" fill="#fdf9ee" stroke="${spec.mirrors > 0 ? crimson : slate}" stroke-width="${spec.mirrors > 0 ? 1.9 : 1.4}"/>`;
+        body += `<polygon points="${pts}" fill="var(--emblem-euc)" stroke="${spec.mirrors > 0 ? crimson : slate}" stroke-width="${spec.mirrors > 0 ? 1.9 : 1.4}"/>`;
         if (spec.mirrors > 0) {
           body += `<line x1="32" y1="10" x2="32" y2="54" stroke="${crimson}" stroke-width="1.2" opacity="0.75"/>`;
           body += `<line x1="13" y1="21" x2="51" y2="43" stroke="${crimson}" stroke-width="1.2" opacity="0.75"/>`;
@@ -2295,7 +2525,7 @@ details.more-details[open] summary {
           body += `<circle cx="13" cy="43" r="2.4" fill="${blue}"/>`;
         }
       } else if (maxOrd === 4) {
-        body += `<rect x="14" y="14" width="36" height="36" fill="#fdf9ee" stroke="${spec.mirrors > 0 ? crimson : slate}" stroke-width="${spec.mirrors > 0 ? 2 : 1.4}"/>`;
+        body += `<rect x="14" y="14" width="36" height="36" fill="var(--emblem-euc)" stroke="${spec.mirrors > 0 ? crimson : slate}" stroke-width="${spec.mirrors > 0 ? 2 : 1.4}"/>`;
         if (spec.mirrors > 0 && cones.length === 0) {
           body += `<line x1="14" y1="14" x2="50" y2="50" stroke="${crimson}" stroke-width="1.3"/>`;
           body += `<line x1="50" y1="14" x2="14" y2="50" stroke="${crimson}" stroke-width="1.3"/>`;
@@ -2308,7 +2538,7 @@ details.more-details[open] summary {
           body += `<circle cx="50" cy="50" r="2.5" fill="${blue}"/>`;
         }
       } else if (entry.ascii === "o" || entry.ascii === "2222") {
-        body += `<polygon points="16,15 52,15 48,49 12,49" fill="#fdf9ee" stroke="${slate}" stroke-width="1.5"/>`;
+        body += `<polygon points="16,15 52,15 48,49 12,49" fill="var(--emblem-euc)" stroke="${slate}" stroke-width="1.5"/>`;
         body += `<path d="M 27 15 L 33 15 M 23 49 L 29 49" stroke="${blue}" stroke-width="2.2" stroke-linecap="round"/>`;
         if (cones.length >= 3) {
           for (const [cx, cy] of [[16, 15], [52, 15], [48, 49], [12, 49]]) {
@@ -2319,7 +2549,7 @@ details.more-details[open] summary {
         }
       } else {
         const edgeStroke = spec.mirrors > 0 ? crimson : slate;
-        body += `<rect x="12" y="16" width="40" height="32" fill="#fdf9ee" stroke="${edgeStroke}" stroke-width="${spec.mirrors > 0 ? 1.9 : 1.4}"/>`;
+        body += `<rect x="12" y="16" width="40" height="32" fill="var(--emblem-euc)" stroke="${edgeStroke}" stroke-width="${spec.mirrors > 0 ? 1.9 : 1.4}"/>`;
         if (spec.crosscaps > 0) {
           body += `<line x1="12" y1="32" x2="52" y2="32" stroke="${crimson}" stroke-width="1.7" stroke-dasharray="4 3"/>`;
           if (spec.crosscaps >= 2) {
@@ -2331,23 +2561,23 @@ details.more-details[open] summary {
           body += `<circle cx="42" cy="39" r="2.7" fill="${blue}"/>`;
         }
       }
-      body += `<path d="M 8 12 H 12 V 8 M 56 52 H 52 V 56" fill="none" stroke="#94a3b8" stroke-width="1.1"/>`;
+      body += `<path d="M 8 12 H 12 V 8 M 56 52 H 52 V 56" fill="none" stroke="${slateSoft}" stroke-width="1.1"/>`;
     } else if (kind === "H_compact") {
-      body += `<circle cx="32" cy="32" r="23" fill="#f3f7fc" stroke="${slate}" stroke-width="1.6"/>`;
+      body += `<circle cx="32" cy="32" r="23" fill="var(--emblem-hyp)" stroke="${slate}" stroke-width="1.6"/>`;
       if (spec.mirrors > 0) {
         body += `<path d="M 13 20 Q 32 29 51 20" fill="none" stroke="${crimson}" stroke-width="1.6"/>`;
         body += `<path d="M 15 47 Q 28 32 21 12" fill="none" stroke="${crimson}" stroke-width="1.6"/>`;
         body += `<path d="M 49 47 Q 36 32 43 12" fill="none" stroke="${crimson}" stroke-width="1.6"/>`;
       } else {
-        body += `<path d="M 12 22 Q 32 30 52 22" fill="none" stroke="#94a3b8" stroke-width="1.1" opacity="0.7"/>`;
-        body += `<path d="M 16 48 Q 32 35 48 48" fill="none" stroke="#94a3b8" stroke-width="1.1" opacity="0.7"/>`;
+        body += `<path d="M 12 22 Q 32 30 52 22" fill="none" stroke="${slateSoft}" stroke-width="1.1" opacity="0.7"/>`;
+        body += `<path d="M 16 48 Q 32 35 48 48" fill="none" stroke="${slateSoft}" stroke-width="1.1" opacity="0.7"/>`;
       }
 
       if (spec.handles > 0) {
         const hCount = Math.min(spec.handles, 3);
         const hCoords = hCount === 1 ? [[32, 33]] : hCount === 2 ? [[24, 32], [40, 32]] : [[32, 23], [23, 39], [41, 39]];
         for (const [cx, cy] of hCoords) {
-          body += `<circle cx="${cx}" cy="${cy}" r="5.2" fill="#ffffff" stroke="${blue}" stroke-width="2"/>`;
+          body += `<circle cx="${cx}" cy="${cy}" r="5.2" fill="var(--emblem-cutout)" stroke="${blue}" stroke-width="2"/>`;
         }
       }
 
@@ -2366,7 +2596,7 @@ details.more-details[open] summary {
         }
       }
     } else if (kind === "H_cusped") {
-      body += `<circle cx="32" cy="32" r="23" fill="#f3f4fb" stroke="${indigo}" stroke-width="1.6"/>`;
+      body += `<circle cx="32" cy="32" r="23" fill="var(--emblem-cusp)" stroke="${indigo}" stroke-width="1.6"/>`;
       const cuspN = Math.min(Math.max(1, countInfinityTokens(entry)), 4);
       const angles = cuspN === 1
         ? [-Math.PI / 2]
@@ -2381,7 +2611,7 @@ details.more-details[open] summary {
         const by = 32 + 23 * Math.sin(a);
         const hx = 32 + 17.5 * Math.cos(a);
         const hy = 32 + 17.5 * Math.sin(a);
-        body += `<circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="5.5" fill="#e6e8fa" stroke="${indigo}" stroke-width="1.5"/>`;
+        body += `<circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="5.5" fill="var(--emblem-cusp-ring)" stroke="${indigo}" stroke-width="1.5"/>`;
         body += `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="2.4" fill="${indigo}"/>`;
       }
 
@@ -2393,7 +2623,7 @@ details.more-details[open] summary {
       }
 
       if (spec.handles > 0) {
-        body += `<circle cx="32" cy="37" r="4.8" fill="#ffffff" stroke="${blue}" stroke-width="2"/>`;
+        body += `<circle cx="32" cy="37" r="4.8" fill="var(--emblem-cutout)" stroke="${blue}" stroke-width="2"/>`;
       }
       if (cones.length > 0) {
         const pts = cones.length === 1 ? [[32, 36]] : [[25, 38], [39, 38]];
@@ -2421,10 +2651,10 @@ details.more-details[open] summary {
         const e1y = 32 + 27 * Math.sin(a) + 10.5 * Math.sin(perp);
         const e2x = 32 + 27 * Math.cos(a) - 10.5 * Math.cos(perp);
         const e2y = 32 + 27 * Math.sin(a) - 10.5 * Math.sin(perp);
-        body += `<polygon points="${c1x.toFixed(1)},${c1y.toFixed(1)} ${e1x.toFixed(1)},${e1y.toFixed(1)} ${e2x.toFixed(1)},${e2y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)}" fill="#d3f0ec" stroke="${teal}" stroke-width="1" stroke-opacity="0.65"/>`;
+        body += `<polygon points="${c1x.toFixed(1)},${c1y.toFixed(1)} ${e1x.toFixed(1)},${e1y.toFixed(1)} ${e2x.toFixed(1)},${e2y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)}" fill="var(--emblem-funnel)" stroke="${teal}" stroke-width="1" stroke-opacity="0.65"/>`;
       }
 
-      body += `<circle cx="32" cy="32" r="15.5" fill="#f7fbfa" stroke="${slate}" stroke-width="1.3"/>`;
+      body += `<circle cx="32" cy="32" r="15.5" fill="var(--emblem-funnel-core)" stroke="${slate}" stroke-width="1.3"/>`;
 
       for (const a of angles) {
         const perp = a + Math.PI / 2;
@@ -2439,7 +2669,7 @@ details.more-details[open] summary {
         body += `<line x1="32" y1="16" x2="32" y2="48" stroke="${crimson}" stroke-width="1.6"/>`;
       }
       if (spec.handles > 0) {
-        body += `<circle cx="29" cy="32" r="4.5" fill="#ffffff" stroke="${blue}" stroke-width="1.9"/>`;
+        body += `<circle cx="29" cy="32" r="4.5" fill="var(--emblem-cutout)" stroke="${blue}" stroke-width="1.9"/>`;
       }
       if (cones.length > 0) {
         const pts = cones.length === 1 ? [[27, 32]] : cones.length === 2 ? [[25, 27], [25, 37]] : [[24, 26], [24, 38], [33, 32]];
@@ -2448,15 +2678,15 @@ details.more-details[open] summary {
         }
       }
       if (countInfinityTokens(entry) > 0) {
-        body += `<circle cx="21" cy="32" r="3.4" fill="#e6e8fa" stroke="${indigo}" stroke-width="1.4"/>`;
+        body += `<circle cx="21" cy="32" r="3.4" fill="var(--emblem-cusp-ring)" stroke="${indigo}" stroke-width="1.4"/>`;
       }
     } else {
       if (cones.length >= 2) {
-        body += `<path d="M 32 9 C 47 21 47 43 32 55 C 17 43 17 21 32 9 Z" fill="#fdf1ef" stroke="${crimson}" stroke-width="1.7" stroke-dasharray="4 3"/>`;
+        body += `<path d="M 32 9 C 47 21 47 43 32 55 C 17 43 17 21 32 9 Z" fill="var(--emblem-bad)" stroke="${crimson}" stroke-width="1.7" stroke-dasharray="4 3"/>`;
         body += `<circle cx="32" cy="14" r="3" fill="${blue}"/>`;
         body += `<circle cx="32" cy="50" r="3" fill="${blue}"/>`;
       } else {
-        body += `<path d="M 32 10 C 44 26 50 38 44 47 C 39 54 25 54 20 47 C 14 38 20 26 32 10 Z" fill="#fdf1ef" stroke="${crimson}" stroke-width="1.7" stroke-dasharray="4 3"/>`;
+        body += `<path d="M 32 10 C 44 26 50 38 44 47 C 39 54 25 54 20 47 C 14 38 20 26 32 10 Z" fill="var(--emblem-bad)" stroke="${crimson}" stroke-width="1.7" stroke-dasharray="4 3"/>`;
         body += `<circle cx="32" cy="16" r="3.1" fill="${blue}"/>`;
       }
       if (spec.mirrors > 0) {
@@ -2501,14 +2731,57 @@ details.more-details[open] summary {
     return { byGeom, bySupport: s };
   }
 
+  const THEME_STORAGE_KEY = "famous-orbifolds-theme";
+  const darkMql = typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-color-scheme: dark)")
+    : null;
+
+  function getThemeMode() {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === "dark" || saved === "light") return saved;
+    } catch (_) {}
+    return "auto";
+  }
+
+  function applyThemeMode(mode) {
+    const root = document.documentElement;
+    if (mode === "dark" || mode === "light") {
+      root.dataset.theme = mode;
+    } else {
+      delete root.dataset.theme;
+    }
+    try {
+      if (mode === "auto") localStorage.removeItem(THEME_STORAGE_KEY);
+      else localStorage.setItem(THEME_STORAGE_KEY, mode);
+    } catch (_) {}
+  }
+
+  function updateThemeToggleButton() {
+    const btn = document.getElementById("theme-toggle-btn");
+    if (!btn) return;
+    const mode = getThemeMode();
+    const sysDark = darkMql ? darkMql.matches : false;
+    const effective = mode === "auto" ? (sysDark ? "dark" : "light") : mode;
+    const icon = effective === "dark" ? "🌙" : "☀️";
+    const text = mode === "auto"
+      ? `${icon} Theme: System (${effective === "dark" ? "Night" : "Day"})`
+      : (mode === "dark" ? "🌙 Theme: Night" : "☀️ Theme: Day");
+    btn.textContent = text;
+    btn.setAttribute("aria-label", `${text}. Click to switch theme mode.`);
+    btn.setAttribute("title", "Switch between System (auto), Night, and Day mode");
+  }
+
   /* ---------- Render Hero & KPI Strip ---------- */
   function renderHero() {
     if (dom.heroLinks) {
       dom.heroLinks.innerHTML = [
         `<a class="hero-link-btn" href="${escapeHtml(cfg.supportedUrl)}">Supported surfaces matrix</a>`,
         `<a class="hero-link-btn" href="${escapeHtml(cfg.worldUrl)}" target="_blank" rel="noopener">Orbifolds in the world ↗</a>`,
-        `<a class="hero-link-btn" href="${escapeHtml(cfg.jsonUrl)}" download="famous-orbifolds.json">Download JSON catalog</a>`
+        `<a class="hero-link-btn" href="${escapeHtml(cfg.jsonUrl)}" download="famous-orbifolds.json">Download JSON catalog</a>`,
+        `<button type="button" class="hero-link-btn theme-toggle-btn" id="theme-toggle-btn"></button>`
       ].join("");
+      updateThemeToggleButton();
     }
 
     if (dom.kpiStrip) {
@@ -3484,6 +3757,21 @@ details.more-details[open] summary {
     });
 
     window.addEventListener("hashchange", syncModalFromHash);
+
+    const themeBtn = document.getElementById("theme-toggle-btn");
+    if (themeBtn) {
+      themeBtn.addEventListener("click", () => {
+        const cur = getThemeMode();
+        const next = cur === "auto" ? "dark" : (cur === "dark" ? "light" : "auto");
+        applyThemeMode(next);
+        updateThemeToggleButton();
+      });
+    }
+    if (darkMql) {
+      const onMediaChange = () => updateThemeToggleButton();
+      if (typeof darkMql.addEventListener === "function") darkMql.addEventListener("change", onMediaChange);
+      else if (typeof darkMql.addListener === "function") darkMql.addListener(onMediaChange);
+    }
   }
 
   /* ---------- Init ---------- */
