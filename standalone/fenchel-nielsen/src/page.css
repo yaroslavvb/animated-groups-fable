@@ -100,10 +100,14 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .chip[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 @media (hover: hover) { .chip:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } .chip[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 1.5px var(--accent); } }
 .custom-field { flex: 1 1 220px; max-width: 300px; position: relative; }
-/* the ∞ key: in the field, at its end, as quiet as the hint (his ask, Tue 1 Dec 2026: "maybe with an easier way to enter it") */
-.inf-key { position: absolute; right: 3px; top: 3px; height: 30px; min-width: 34px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
-@media (hover: hover) { .inf-key:hover { color: var(--ink); background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); } }
-.inf-key:active { color: var(--accent); }
+/* The book: in the field, at its end, as quiet as the hint. It opens the famous ones (his ask, Thu 3 Dec 2026: "in the
+   box where I enter the Orbifold notation, the last icon should be instead of infinity symbol. I can get rid of it; it
+   should be something that gives me a pops-up widget where I can browse to select the famous groups"). The ∞ key stood
+   here from 1 Dec; the letter i still types ∞. What a finger hits is larger than what is seen (::after: 44 px). */
+.field-key { position: absolute; right: 2px; top: 2px; display: inline-grid; place-items: center; width: 38px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.field-key::after { content: ""; position: absolute; inset: -6px -6px -6px 0; }
+@media (hover: hover) { .field-key:hover { color: var(--ink); background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); } }
+.field-key:active { color: var(--accent); }
 .custom-in {
   width: 100%; height: 36px; padding: 0 42px 0 11px; border: 0; border-radius: 8px; background: transparent; color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--hairline); font-size: 15px;
@@ -406,6 +410,53 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .btn-zip::after { content: ""; position: absolute; inset: -6px; }
 @media (hover: hover) { .btn-zip:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
 html.zip-open { overflow: hidden; }
+/* The famous ones (famous.js): a sheet over the page, with one list in it at a time. On a phone it stands on the
+   screen's foot, as wide as the screen; on a desk it is a card in the middle. Its height is the same for every list,
+   so the arrow, the cross and the first row keep their places from one list to the next, and a list that is longer
+   scrolls in it. A row is 60 px tall at least. The dialog itself is the dimmed ground round the sheet (a tap on it
+   shuts the sheet), and ends above the band of Spacesheep's viewer (--host-foot), as the other views do. */
+.famous { position: fixed; inset: 0; z-index: 80; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) var(--host-foot, 0px) env(safe-area-inset-left, 0px); border: 0; background: rgba(12,12,16,0.42); color: var(--ink); overflow: hidden; }
+.famous[open] { display: flex; align-items: flex-end; justify-content: center; }
+.famous::backdrop { background: transparent; }
+.famous :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.famous-sheet { display: flex; flex-direction: column; width: 100%; max-width: 480px; height: min(680px, calc(100% - 28px)); border-radius: 16px 16px 0 0; background: var(--ground); box-shadow: 0 -6px 30px rgba(0,0,0,0.22); overflow: hidden; padding-bottom: env(safe-area-inset-bottom, 0px); }
+@media (min-width: 700px) and (min-height: 560px) {
+  .famous[open] { align-items: center; }
+  .famous-sheet { border-radius: 14px; height: min(640px, calc(100% - 64px)); box-shadow: 0 10px 40px rgba(0,0,0,0.26); }
+}
+/* (the arrow and the cross keep to the head's top: a title of two lines moves neither) */
+.famous-head { flex: none; display: flex; align-items: flex-start; gap: 4px; min-height: 60px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--hairline); }
+.famous[data-level="1"] .famous-head, .famous[data-level="2"] .famous-head { padding-left: 6px; }
+.famous-head .btn-icon { flex: none; width: 44px; height: 44px; background: transparent; color: var(--ink); }
+@media (hover: hover) { .famous-head .btn-icon:hover { background: var(--card); } }
+.famous-title { flex: 1 1 auto; min-width: 0; margin: 0; padding: 3px 0 2px; font-size: 16.5px; line-height: 1.22; font-weight: 680; letter-spacing: -0.01em; }
+.famous-title small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.3; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.famous-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.famous-list { margin: 0; padding: 0; list-style: none; }
+.famous-item { border-bottom: 1px solid var(--hairline); }
+.famous-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 9px 12px 9px 16px; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.famous-row:active { background: var(--card); }
+@media (hover: hover) { .famous-row:hover { background: var(--card); } }
+.famous-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.famous-name { font-size: 15.5px; line-height: 1.25; font-weight: 600; }
+.famous-aka, .famous-about, .famous-count { font-size: 12.5px; line-height: 1.32; color: var(--muted); }
+.famous-go { flex: none; color: var(--faint); }
+.famous sub { font-size: 0.78em; line-height: 0; }
+/* a group: its signature, as on a chip; its name; its other names on one line */
+.famous-sig { flex: none; width: 76px; font-size: 16.5px; line-height: 1.2; font-weight: 650; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.famous-entry .famous-name { font-size: 15px; font-weight: 550; }
+.famous-entry .famous-aka { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.famous-tag { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 11.5px; line-height: 1.5; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.famous-here { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); color: var(--ink); }
+/* one this page does not draw: in its place, quieter; why comes up under it at a tap */
+.famous-entry[data-live="0"] .famous-sig, .famous-entry[data-live="0"] .famous-name { color: var(--muted); font-weight: 500; }
+.famous-entry[aria-current="true"] { background: var(--accent-soft); }
+.famous-why { padding: 0 16px 12px 102px; font-size: 13.5px; line-height: 1.42; color: var(--ink); }
+.famous-why p { margin: 0 0 4px; }
+.famous-links { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.famous-links a, .famous-foot a { display: inline-flex; align-items: center; min-height: 44px; }
+.famous-foot { margin: 0; padding: 2px 16px 8px; font-size: 13.5px; }
+@media (max-width: 420px) { .famous-why { padding-left: 16px; } .famous-sig { width: 68px; } }
 /* (--host-foot: the band Spacesheep's viewer lays over the foot of a framed page; the view ends above it. page.js, hostFoot) */
 .zipview { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; background: var(--ground); color: var(--ink); padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) calc(env(safe-area-inset-bottom, 0px) + var(--host-foot, 0px)) env(safe-area-inset-left, 0px); overscroll-behavior: contain; }
 .zipview > * { width: 100%; max-width: 980px; }

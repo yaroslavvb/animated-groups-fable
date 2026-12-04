@@ -28,6 +28,7 @@ import { patchOf, linkOf } from './zipword.js';
 import { createZipView } from './zipview.js';
 import { markUnits } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
+import { createFamous, sigTextOf } from './famous.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 
 const $ = (id) => document.getElementById(id);
@@ -486,7 +487,7 @@ function hostFoot() {
   rootEl.style.setProperty('--host-foot', Math.round(h) + 'px');
   return h;
 }
-window.addEventListener('resize', () => { if ((zipView && zipView.isOpen()) || notesUp()) hostFoot(); }, { passive: true });
+window.addEventListener('resize', () => { if ((zipView && zipView.isOpen()) || notesUp() || (famous && famous.isOpen())) hostFoot(); }, { passive: true });
 function zipUp(at = 0) {
   const root = $('zipview');
   if (!root || !m) return;
@@ -1690,9 +1691,10 @@ $('cards').addEventListener('click', (ev) => {
   ev.preventDefault(); ev.stopPropagation();
   openCut = Number(card.dataset.cut); syncOpen();
 }, true);
-// ∞ in the field: the letter i turns into it as it is typed (and inf, pasted), and the small ∞ at the field's end
-// puts one in where the caret stands (his ask, Tue 1 Dec 2026: "implement the "infinity" symbol (maybe with an easier
-// way to enter it)": ∞ is Option-5 on a Mac, and on no key at all of a phone or a tablet).
+// ∞ in the field: the letter i turns into it as it is typed (and inf, pasted). (His ask, Tue 1 Dec 2026: "implement
+// the "infinity" symbol (maybe with an easier way to enter it)": ∞ is Option-5 on a Mac, and on no key at all of a
+// phone or a tablet. A small ∞ key stood at the field's end until Thu 3 Dec 2026, when he gave its place to the book
+// that opens the famous ones: "the last icon should be instead of infinity symbol. I can get rid of it".)
 function typeInfinity(field) {
   const v = field.value, w = v.replace(/infinity|inf/gi, '∞').replace(/i/gi, '∞');
   if (w === v) return;
@@ -1700,18 +1702,26 @@ function typeInfinity(field) {
   field.value = w;
   if (cut !== null) { try { field.setSelectionRange(cut, cut); } catch { /* a field that has no caret */ } }
 }
-if ($('inf-key')) $('inf-key').addEventListener('click', () => {
-  const field = $('custom-in'), a = field.selectionStart === null ? field.value.length : field.selectionStart, b = field.selectionEnd === null ? a : field.selectionEnd;
-  if (field.value.length - (b - a) >= Number(field.maxLength > 0 ? field.maxLength : 99)) { field.focus(); return; }
-  field.value = field.value.slice(0, a) + '∞' + field.value.slice(b);
-  field.focus();
-  try { field.setSelectionRange(a + 1, a + 1); } catch { /* as it is */ }
-  field.dispatchEvent(new Event('input', { bubbles: true }));
-});
-// (the key must not take the caret out of the field before its click is read. The mousedown is what is cancelled:
-// Safari's engine sends no click at all after a touch whose pointerdown was cancelled, so on an iPad or an iPhone
-// the key did nothing)
-if ($('inf-key')) $('inf-key').addEventListener('mousedown', (ev) => ev.preventDefault());
+// The famous ones (his ask, Thu 3 Dec 2026: "it should be something that gives me a pops-up widget where I can browse
+// to select the famous groups ... easy to use on the phone ... select a category and then drill down into finer
+// categories ... If it's not implemented, leave it there and tree still have the entry for the not-implemented
+// ones"). The book at the field's end opens the sheet (famous.js); whether a group opens here is asked of the
+// reader above, and one that does is put on the page as a chip's surface is. The field then says it as the list
+// writes it (ff∞, which the page's own order would write ∞ff).
+const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous'), title: $('famous-t'), sub: $('famous-s'), back: $('famous-back'), close: $('famous-close'), body: $('famous-body'), list: $('famous-list'), foot: $('famous-foot') }, {
+  read: (ascii) => { const r = parseSignature(ascii); return r.orders ? { text: sigTextOf(r) } : { error: r.error || '' }; },
+  current: () => (m ? sigText(m) : ''),
+  onOpen: hostFoot,
+  from: $('famous-key'),
+  onChoose: (e) => {
+    const r = parseSignature(e.ascii);
+    if (!r.orders) return;
+    load(makeModel(r));
+    const field = $('custom-in');
+    if (field.value) field.value = e.ascii.replace(/i/gi, '∞');
+  },
+}) : null;
+if (famous) $('famous-key').addEventListener('click', () => famous.open());
 $('custom-in').addEventListener('input', (ev) => {
   typeInfinity(ev.target);
   const r = parseSignature(ev.target.value), pop = $('custom-pop');
@@ -1760,7 +1770,7 @@ window.addEventListener('hashchange', () => {
   const d = decode(location.hash);
   if (d) load(d, { look: lookOf(location.hash, d) }); else { const ch = chartOf(location.hash); if (ch !== chartKind) setChart(ch, true); if (t !== null) address(); }
 });
-window.addEventListener('keydown', (ev) => { if (notesUp()) { if (ev.key === 'Escape') closeNotes(); return; } if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; } if (ev.key === 'Escape') { if (!sel.length && infoOpen) setInfo(false); else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
+window.addEventListener('keydown', (ev) => { if (famous && famous.isOpen()) return; if (notesUp()) { if (ev.key === 'Escape') closeNotes(); return; } if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; } if (ev.key === 'Escape') { if (!sel.length && infoOpen) setInfo(false); else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); dirty2 = true; request(); }).observe($('c2'));
 // Where the two canvases lie on the page is kept from one use to the next (no layout is read while a hand moves), and
 // read anew after a scroll, a resize, and when a hand comes down. What stands above them can grow with none of these:
@@ -1883,4 +1893,4 @@ theme();
 coiCtrl.init();
 if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
 // for the checks (tools/check.mjs): the page's state in plain words
-window.fn = { proto: protoStats, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { proto: protoStats, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

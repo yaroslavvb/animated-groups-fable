@@ -351,11 +351,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 249 tests, about a minute with two workers (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (6 on what the ⓘ says: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 11 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 273 tests, about a minute and a half with two workers (8 on the famous ones: test/famous.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (6 on what the ⓘ says: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (28 on the weave's engine: test/weave.test.js, 11 on its colours: test/weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (13 on the chainmail holding still: test/chain-steady.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>]   # 533 checks, about seventeen minutes on the mini (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>]   # about 570 checks, about seventeen minutes on the mini (36 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) in headless Chrome (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -365,6 +365,7 @@ node tools/steady.mjs '<address>' [--print pebbles|rings|ripples]   # does a col
 node tools/wk-touch.mjs <site dir> [webkit|chrome]   # a finger, a pencil and a mouse on the glass, 15 lines; in Safari's engine on the M5, where Playwright has WebKit
 node tools/shutter-cost.mjs [--n 60] [--gl swiftshader]   # what a frame of the figure costs this machine's card, sharp and as the shutter shows it in 1 to 6 moments (on the mini: tools/jitter-on-mini.sh cost site shutter-cost.mjs)
 npm run test:120hz   # the other session's check of frame gaps and layout reads (tools/jitter-120hz-check.mjs): on the mini, see "Merged with the 120 Hz change"
+node tools/build-famous.mjs [--check]   # src/famous-data.js from the showcase's docs/data/famous-orbifolds.json (npm run build runs it first; --check: is the file in step with the list?)
 node tools/build-designs.mjs   # docs/fenchel-nielsen-missing-designs.html from designs/missing-designs.src.html (the designs for what the audit lists as missing; formulas typeset here)
 ```
 
@@ -2268,8 +2269,105 @@ should be. Which way Safari counts a twist is still taken from its documentation
   the next twice as far off; and all is given back when one small moment comes late too, the frames no closer
   together than they were (0.8), with the guard looking away for 300 frames, then 600, and so on.
 
+## The famous ones (Thu 3 Dec 2026)
+
+His ask, in the session (Thu 3 Dec 2026, evening; `REQUESTS.md` has it whole): *"in the box where I enter the Orbifold
+notation, the last icon should be instead of infinity symbol. I can get rid of it; it should be something that gives
+me a pops-up widget where I can browse to select the famous groups, This should be something that should be easy to
+use on the phone. So maybe ... the user can select a category and then drill down into finer categories. Here's the
+list of famous groups I want to include. If it's not implemented, leave it there and tree still have the entry for
+the not-implemented ones."* The list is his showcase, [Famous Orbifolds & Symmetry
+Groups](https://spacesheep.dev/@yaroslavvb/famous-orbifolds) (on Pages:
+[famous-orbifolds.html](https://yaroslavvb.github.io/animated-groups-fable/famous-orbifolds.html)): 103 groups and
+surfaces under 8 categories and 18 finer ones.
+
+**What is built.**
+
+- The small ∞ key at the field's end is gone. In its place stands a **book**. The letter `i` still types ∞.
+- The book opens a sheet over the page. It shows one list at a time: the eight categories; then the finer categories
+  of one of them; then the groups of one of those. A tap goes a step in, the arrow at the sheet's head a step out, the
+  cross (or a tap beside the sheet, or Escape) shuts it. A category with one finer category (the bad orbifolds) goes
+  straight to its groups.
+- Every heading says how many groups it has and how many of them open here: *"15 groups, 13 open here"*.
+- A group this page draws is put on the page at a tap, and the sheet shuts: **39 of the 103**. Where the page has a
+  chip for it the chip is pressed; else the field says it, as the list writes it.
+- A group this page does not draw **keeps its place in the list**, dimmed and marked **not yet**: 64 of them. A tap
+  puts nothing on the page; it says why under the row (it lives on the sphere; it is flat; a mirror with corners on a
+  surface of fewer than three features; a crosscap; an order past 9; …) and links where it can be seen: Two
+  features, two handles, where the showcase says that page draws it (83 of the 103), and its card in the showcase.
+- The group now on the page is marked **on the page**, and the sheet opens again where it was left.
+- On a phone the sheet comes up from the foot of the screen, as wide as the screen and at most 680 px tall; every
+  row is 60 px tall or more, the arrow and the cross 44 px. On his phone the eight categories fit it with nothing to
+  scroll. A long list scrolls inside the sheet; the page under it keeps still. On a wide window it is a card in the
+  middle. On Spacesheep it ends over the host's band.
+- Keys: up and down along the list, right or Enter a step in, left or Backspace a step out, Escape shuts. None of
+  them reaches the page while the sheet is up (`c` does not Cut behind it).
+
+**How.** `src/famous.js` is the sheet (`createFamous`) and its pure parts (`famousTree`, `countText`, `parts`,
+`sigTextOf`, the sentences `WHY`). The markup is a `<dialog id="famous">` in `src/page.template.html`, opened with
+`showModal()`; the styles are the `.famous` block of `src/page.css`.
+
+The list is **not copied by hand**: `tools/build-famous.mjs` writes `src/famous-data.js` from the showcase's own
+data file, `docs/data/famous-orbifolds.json`, and `npm run build` runs it first. To change the list, change it in
+the showcase (`tools/famous-orbifolds-data.mjs`, `tools/build_orbifold_showcase.mjs`) and rebuild this page.
+
+Whether a group opens here is **asked of the page's own reader** (`parseSignature`) when the sheet is first opened,
+not read from the list: the day the page learns to draw a surface, its entry goes live with no change to the list.
+The list carries only *why not*, as a code worked out from the entry's kind and features (`whyOf`), and
+`test/famous.test.js` holds the two together: an entry has a reason exactly when the reader refuses it. An entry
+that cannot be typed into the field (`2,3,13`, `∗|∗|∗`, `1`) is never asked: the reader would take `2,3,13` for
+`2313`.
+
+| why not | groups | what the row says |
+| --- | --- | --- |
+| (opens here) | 39 | |
+| on the sphere | 14 | It lives on the sphere. This page draws hyperbolic surfaces, and of the flat ones 2222. |
+| a frieze | 7 | It is flat: a frieze, a strip. … |
+| flat | 16 | It is flat. Of the flat ones this page draws 2222 only. |
+| a polygon | 15 | A mirror with corners, on a surface of fewer than three features: there is no neck to cut round. |
+| bad | 4 | A bad orbifold: no pattern has it for its symmetry, … |
+| a crosscap | 3 | It has a crosscap. Crosscaps are not built here. |
+| an order past 9 | 2 | It has an order of ten or more. The page reads one digit an order: 2 to 9, or ∞. |
+| half funnels | 1 | Its mirrors end at open funnels. The page has no such end. |
+| a cylinder | 1 | A cylinder round one closed geodesic: there is nothing to cut it into. |
+| past eight features | 1 | It has more than eight features (a handle counts two). |
+
+The showcase's own table of what each page draws (`support.fn.status`) agrees with the reader for all 103 today.
+
+**Checked.** 8 unit tests (`test/famous.test.js`): the file is what the generator makes of the data today; the
+tree's shape and counts; the 39; the reasons; the links; the words. 36 browser checks (`tools/check.mjs`, the section
+"the famous ones"): the book in the field and no ∞ key; the three lists and the way back; a group that is not drawn
+(nothing loaded, its reason, its two links); one that is (the page, the chip or the field, the focus); "on the page";
+the keys, and `c` not cutting behind the sheet; the address and the history untouched; a phone 448 px wide (the sheet
+from the foot, the rows' heights, nothing to scroll, three taps to `oof`); a phone 360 by 640 (a long list scrolls in
+the sheet, the page does not); the toy; dark; the host's band; **all 39 chosen from the sheet, one after another**,
+each on the page and painted, with no error; the simplified page untouched. The two older checks of the ∞ key now
+hold that the letter `i` gives ∞ where the caret stands and that the book sits in the field.
+
+**Choices of mine he has not judged.**
+
+- **A book** for the icon. Not a star (`∗` is the mirror), not a list of lines (the page's own menu shape).
+- **Three lists, one at a time**, rather than a tree that unfolds in place: on a phone every row is then a full-width
+  target, and the place in the tree is the sheet's title.
+- A group that is not drawn can be tapped: it **says why and where to see it**. It could instead be plain text.
+- **"not yet"** as the mark, for all 64, though some will never be drawn here (the sphere, the bad ones).
+- The sheet is **not in the address**, and adds nothing to the browser's history: Back leaves the page.
+- In **the toy** the field stands at the end of the sliding row of surfaces, so the book is there too: one swipe
+  along the row away.
+- The field writes a chosen group **as the list does** (`ff∞`), where the page's own order is `∞ff`; the address
+  says `k=iff`.
+- The list's long titles are kept as the showcase has them ("Hyperbolic Triangle Groups, Extremal Surfaces &
+  Escher"); the first three of an entry's other names are shown, and subscripts are set low (`I_h`, `Γ_0(2)`).
+- No search box, no pictures of the groups, nothing of the showcase's lenses (Conway, Thurston, …).
+
+**Not built.** Any of the 64. A search. The picker on the other pages (Two features, two handles; the simplified
+page, which shows no field). A link from the showcase's cards straight into this sheet.
+
 ## Choices of mine he has not judged
 
+- The famous ones (Thu 3 Dec 2026): a book for the icon; three lists, one at a time; a group that is not drawn can
+  be tapped for its reason and where to see it; the words "not yet"; the sheet out of the address; in the toy the
+  book at the end of the sliding row; the field writing a group as the list does. The list is in "The famous ones".
 - The toy (Thu 3 Dec 2026): the word and where it stands, a switch and not what a phone opens on, the picture at
   the top with blank screen under its bar, the cuts as numbers with one card open, what the device remembers. The
   list is in "The toy: the page on one screen".
@@ -2383,6 +2481,9 @@ should be. Which way Safari counts a twist is still taken from its documentation
 
 ## Not built
 
+- The 64 famous groups the list marks "not yet" (the sphere, the friezes and the flat ones but `2222`, a mirror
+  with corners on fewer than three features, crosscaps, orders past 9, half funnels, `ff`, more than eight
+  features, the bad ones): each is listed with its reason. A search in that list; the list on the other pages.
 - A crown's cell measured from the mirror's own lines, corners and all (what I first proposed for `22∗N`; see "A
   crown through two cone points"): the curve inside the collar stands in for the mirror. The collar between that
   curve and the mirror is drawn blank; a second rim along the mirror, as the crown's band had before, is not drawn.

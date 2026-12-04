@@ -571,3 +571,37 @@ The price, and what he has not judged, are in that section: up is not kept; a lo
 drifts; a mouse's drag is on the 60 Hz grid now.
 
 **Not tried:** a real trackpad, a real iPad or phone, his own eyes on a 120 Hz screen.
+
+## Thu 3 Dec 2026, in the session, of the famous groups
+
+(Session `b28002b1`, on the Intel: https://spacesheep.dev/sessions/claude-code/b28002b1-724b-561c-88f5-e85518377d71 .)
+
+*"Create user interface for the fenchel Nielsen page. Um, in the box where I enter the Orbifold notation, the last
+icon should be instead of infinity symbol. I can get rid of it; it should be something that gives me a pops-up widget
+where I can browse to select the famous groups,  This should be something that should be easy to use on the phone. So
+maybe it can— the user can select a category and then drill down into finer categories. Here's the list of famous
+groups I want to include. If it's not implemented, leave it there and tree still have the entry for the
+not-implemented ones. https://spacesheep.dev/@yaroslavvb/famous-orbifolds"*
+
+Read as: the small ∞ key at the end of the signature field goes, and an icon in its place opens a picker of the
+famous orbifolds of his showcase (103 of them, 8 categories, 18 finer ones); on a phone it must be easy, so a
+category is chosen first, then a finer one, then the group; a group this page cannot draw is listed all the same,
+and marked as not drawn. (When that list was made, earlier the same day in another session, he said of it: *"I'll
+later integrate this into my toy visualizer of groups, but for now I just need a comprehensive set of examples."*)
+
+**Built** the same evening (README, "The famous ones"):
+
+- a book at the field's end in place of the ∞ key (the letter `i` still types ∞);
+- a sheet that shows one list at a time: the categories, the finer categories of one, the groups of one of those;
+  a tap a step in, an arrow a step out; from the foot of the screen on a phone, rows 60 px tall;
+- 39 of the 103 open here, at a tap; the other 64 keep their places, marked "not yet", and a tap says why and
+  links where the group can be seen;
+- the group on the page is marked, and the sheet opens again where it was left;
+- the list is made from the showcase's own data file at build time, and whether a group opens is asked of the
+  page's reader: a surface the page learns to draw goes live in the list by itself.
+
+His to judge (README has the list): the book as the icon; three lists rather than an unfolding tree; that a group
+not drawn can be tapped for its reason; the words "not yet"; the sheet out of the address; the book at the end of
+the toy's sliding row.
+
+**Not tried:** a real phone; Safari's engine.
