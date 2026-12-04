@@ -351,11 +351,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 300 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 8 on the famous ones: test/famous.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (6 on what the ⓘ says: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 320 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 8 on the famous ones: test/famous.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (6 on what the ⓘ says: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 626 checks across 42 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; peak latency runs solo after the parallel pool exits). (37 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 637 checks across 44 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; peak latency runs solo after the parallel pool exits). (9 on lines that stay round while the picture moves) (37 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -2402,8 +2402,146 @@ the picker: 613 checks in twelve minutes on the mini, 605 passing; the eight fai
 picker's desk check, which measured against the window's width (see "The famous ones": corrected, and its section
 passes there, 37 of 37).
 
+## Lines stay round while the picture moves (Thu 3 Dec 2026)
+
+A note in [the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93)
+(`b22b271c`), about 23:05, with the address of `oo∗∗` in the chainmail (the address is in `REQUESTS.md`):
+
+> One of the latest optimizations, when scrolling, my lines are kind of broken […] Find a way to keep lines looking
+> smooth and round without sacrificing speed performance.
+
+The optimization is the level of detail for a moving picture, on main since 21:12 that evening (`564be657`): while
+the pattern moves it is drawn coarser, and the faster the coarser. Three of its savings showed in the lines. Each
+was found the same way: one frame drawn standing still at each of its levels (`fn.lodStill`, below), and the
+pictures compared. None of the three shows in a picture at rest, which is why no check had seen them.
+
+**1. A fast frame was drawn too small.** A moving picture is drawn small twice over. A frame that is blurred is drawn
+no wider than 800 px and the blur reads from that (`7fca2dce`, 2 Dec); and since the level of detail a moving frame
+takes one of three tiers on top of it, 1, 0.75 or 0.55 of the size (slow, moving, fast). Together, in pixels to the
+CSS pixel:
+
+| screen | at rest | blurred: slow, moving, fast | not blurred: moving, fast |
+| --- | --- | --- | --- |
+| the iPad (a canvas of 798 by 640 CSS px, two pixels to one) | 2 | 1, 0.75, 0.55 | 1.5, 1.1 |
+| a plain screen (798 by 683, one to one) | 1 | 1, 0.75, 0.55 | 0.75, 0.55 |
+| a phone (390 by 380, two to one: under the cap) | 2 | 2, 1.5, 1.1 | 1.5, 1.1 |
+
+A ribbon's outline is 1 to 2 CSS px wide. At 0.55 pixels to the CSS pixel it is narrower than a pixel: where the
+ribbon runs aslant it came out as dashes, and elsewhere not at all. That is the broken line of his note, on the
+iPad and on a plain screen alike; the phone, whose canvas is under the cap, never went below 1.1.
+
+Now tier and cap together never take a picture under one pixel to the CSS pixel (`chain-gl.js`: `tierScaleOf`,
+`PX_PER_CSS_MIN`, `blurCapOf`), and where the cap alone has taken it that low, the tier takes nothing more:
+
+    scale of tier i = max(its own (1, 0.75, 0.55), 1 / (pixels to the CSS pixel · cap)), and 1 where that is over 0.97
+
+| screen | at rest | blurred: slow, moving, fast | not blurred: moving, fast |
+| --- | --- | --- | --- |
+| the iPad | 2 | 1, 1, 1 | 1.5, 1.1 |
+| a plain screen | 1 | 1, 1, 1 | 1, 1 |
+| a phone | 2 | 2, 1.5, 1.1 | 1.5, 1.1 |
+
+One pixel to the CSS pixel is what a plain screen shows at rest, and what every blurred frame was drawn at before
+there were tiers. How far the fastest blurred frame's picture is from the slowest's (the mean difference in
+brightness, of 255, the frame shown through a slide too small to see): 1.39 before and 0.53 now on the iPad's
+screen, 1.82 and 0.11 on a plain one; and a fast frame without blur on a plain screen was 2.63 from the picture at
+rest and is 0.004 from it.
+
+**2. A line was laid in straight pieces, and in fewer of them while the picture moved.** A mirror was 40 pieces at
+rest and 6 while moving; a stretch of a crown's mirror one piece for every 8 px at rest, every 16 px while moving. A
+short arc near the rim came out as half a hexagon, a long one with corners in it, and the line changed its shape in
+the frame the picture started or stopped. Now a line is laid as the arc of a circle it is, in one piece
+(`src/arcs.js`): the line with the normal n (n₀² + n₁² − n₂² = 1) lies in the disc on the circle about (n₀, n₁) / n₂
+with radius 1 / |n₂|, and meets the rim at (n₀n₂ ∓ n₁, n₁n₂ ± n₀) / (1 + n₂²), so no angle is worked out; in the
+half-plane it is the half-circle about a point of the edge. A circle too large for a canvas (a chord under 0.06 of
+its diameter) is laid as the parabola through the same ends with the same tangents, within a fortieth of a pixel
+for a chord of 2000 px; a line through the middle is laid straight. The mirrors, the stretches of a crown and the
+dashed line of a cut that would be made are laid this way, the same at every level: of the lines' layer, 0 pixels
+differ between the picture at rest and the fastest level, where 1,449 (`oo∗∗`), 4,951 (his address on the iPad's
+screen), 12,468 (`22∗3`) and 8,204 (`22∗3` in the half-plane) did. It is also less to build: the layer's paint in a
+scripted scroll took 0.224 ms a frame before and 0.218 ms after.
+
+**3. A fast frame's blur showed every edge eight times.** A slow frame is blurred in two passes of 12 moments; a
+fast one, since the level of detail, in one pass of 8, at the same 8 places along the way for every pixel. Eight
+moments at the same places are eight copies of the picture side by side: a line became a comb. Now in the one pass
+each pixel takes its eight moments at places of its own: all eight are shifted along the way by one fraction of the
+gap between two, and the fraction differs from pixel to pixel and from frame to frame (interleaved gradient noise
+on the pixel's place: any three by three pixels hold nine well-spread values; `motion-60hz.js`, item 4 of its head,
+and the same line in `chain-gl.js` for the half-plane and Klein). The same eight moments, so the same work. The
+copies are gone and a fine grain is left in the smear. Measured against the two passes on the same frame (mean
+difference in brightness, each averaged over three pixels square): 0.44 with places of its own, 1.35 with the same
+places.
+
+**What it costs.** Measured on the mini (Apple M4; headless Chrome there draws on the card), his address at the
+iPad's size, a canvas of 1596 by 1280 pixels, each frame drawn and waited for (`gl.finish` and a pixel read back),
+the median of five rounds of sixty frames, in ms:
+
+| frame | before | now |
+| --- | --- | --- |
+| at rest (sharp, two pixels to the CSS pixel) | 3.28 | 3.57 |
+| slow (two passes of 12) | 2.50 | 2.42 |
+| moving (one pass of 8; 0.75, now 1 pixel to the CSS pixel) | 1.91 | 2.00 |
+| fast (one pass of 8; 0.55, now 1) | 1.88 | 1.90 |
+
+The frame at rest and the slow frame are the same work in both builds, and differ by 0.3 and 0.1 ms between them:
+that is how exact this measurement is. The two fast frames differ by less. So the larger picture costs nothing
+that this card can show, and a fast frame still costs less than a slow one, which is what the tiers were for: the
+work of a moving frame is the blur's own pass at the screen's size, and the small picture it reads from is a little
+of it. A scripted scroll of the same state at 900 px a second, three seconds long, five rounds on each build in
+turn: 182 frames on both; from one frame to the next 16.7 ms at the median on both, 16.7 and 16.8 ms at the 95th
+of a hundred; no frame of either later than 16.8 ms. Sixty a second on both, with none skipped.
+
+**How it is checked.** `fn.lodStill(lod, tier, motion)` (the page's test interface) draws the pattern once,
+standing still, as a frame at that level would be drawn, blurred if a motion is given, and leaves the page as it
+was; `fn.motion.blurInfo()` says how many pixels to the CSS pixel the last frame was drawn at (`pxPerCss`) and
+whether its blur took places of its own (`blurJitter`). Nine checks (`tools/check.mjs`, the section "lines stay
+round while the picture moves"; alone: `node tools/check-part.mjs "lines stay round"`): on a fresh `oo∗∗` and on
+his address at the iPad's size the lines' layer is the same at four levels, pixel for pixel; a moving frame is
+drawn at the sizes of the second table; the blur says what it did, a fast frame's is nearer the two passes than
+the copies were, and in a real scroll every one-pass frame takes places of its own and no two-pass frame does;
+`22∗3` in the disc and in the half-plane keeps its crowns' lines when the level changes. With main's drawing of
+the lines the four checks of the lines fail, by the pixels named above.
+Fourteen tests besides: 8 on the arcs (`test/arcs.test.js`: every point of what is laid lies on the line's circle,
+the short way round, the parabola within its bound), 6 on the sizes (`test/tiers.test.js`), and 4 more on the blur
+in Two features, two handles, which shares `motion-60hz.js` (it never asks for one pass, so nothing of it changes;
+its page was built again).
+
+One thing about reading a canvas back, for whoever writes the next check of this kind: after its second
+`getImageData` Chrome draws a 2D canvas a little differently (5,684 pixels of the lines' layer changed, once, with
+nothing else changed; it moves such a canvas from the card to the processor, as far as I can tell). The checks read
+three times before they compare, and draw the first level again at the end to see that it is still the same.
+
+**Left as it is, and not judged by him:**
+
+- a blurred frame on a screen of two pixels to the CSS pixel is drawn at one, as it was before the tiers (the cap of
+  2 Dec): an outline is softer in a moving frame than at rest. Lifting the cap would cost what it saved;
+- a moving frame that is not blurred keeps its tiers on such a screen, 1.5 and 1.1 pixels to the CSS pixel;
+- one pixel to the CSS pixel as the least: the thinnest outlines (0.55 CSS px a side) are then as faint as on a plain
+  screen at rest, and whole;
+- the grain in a fast frame's smear, in place of the copies: a pixel by itself is further from the two passes than
+  it was (1.99 against 1.62), three pixels square much nearer (0.44 against 1.35), and the grain moves every frame;
+- the prints that are drawn on the 2D canvas (the pebbles, the weave; the commas outside the disc, or on a surface
+  with a cusp or a funnel) keep tiers of their own while they move: the picture their blur reads is drawn at 1, 0.78
+  and 0.6 pixels to the CSS pixel (`PAT_TIERS` in `disc.js`, of the same evening; less on a canvas wider than 800
+  CSS px). The arcs and the blur's own places are theirs as well, so their lines are whole and round there, and
+  softer: the pebbles' fastest frame is 1.0 to 2.9 of 255 from their slowest (on `oo∗∗` and `22∗3`, on the iPad's
+  screen and on a plain one). One pixel as the least would switch those tiers off altogether, since that picture is
+  never drawn above one; what they save is the 2D canvas's own drawing and its way to the card, and what that is in
+  Safari I could not measure. The commas in the disc are drawn by the pane of Two features, two handles, which has
+  no such tiers;
+- small dots of cone points are still left out while the picture moves, and a ribbon is laid from fewer points then
+  (4,367 pixels of 2 million change with that, 11 of them by more than 48 of 255);
+- a line of the half-plane that stands nearly upright (its circle over a thousand times the picture's scale) is still
+  laid in pieces, straight to the eye; in the Klein chart a line is straight and was always laid so.
+
+**Not tried:** a real iPad or phone. The table is the mini's card (an M4's) under Chrome: Safari on an iPad, or a
+phone's card, may show the larger picture where this one did not. Nor his eyes on the grain.
+
 ## Choices of mine he has not judged
 
+- Lines while the picture moves (Thu 3 Dec 2026): one pixel to the CSS pixel as the least a moving frame is drawn
+  at; the fine grain in a fast frame's smear, in place of eight copies; the 2D prints' own tiers left as they
+  were. The list is in "Lines stay round while the picture moves".
 - The famous ones (Thu 3 Dec 2026): a book for the icon; three lists, one at a time; a group that is not drawn can
   be tapped for its reason and where to see it; the words "not yet"; the sheet out of the address; in the toy the
   book at the end of the sliding row; the field writing a group as the list does. The list is in "The famous ones".

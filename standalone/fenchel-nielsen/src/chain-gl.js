@@ -509,6 +509,7 @@ uniform vec4 uLabGen;    // (k, Re b, Im b, |b|^2 - k^2), per second
 uniform vec2 uLabSpan;   // (tau0, tau1) in seconds
 uniform vec4 uLabGate;   // (d0, d1, frameT, Rpx)
 uniform int uTaps;
+uniform vec2 uJit;       // (1: this pixel takes its moments at its own places along the way; the frame's turn, 0..63)
 out vec4 o;
 
 vec4 sampleSrc(vec2 uv) {
@@ -576,9 +577,12 @@ void main() {
   vec4 acc = vec4(0.0);
   float wSum = 0.0;
   float invN = 1.0 / float(uTaps);
+  // (where in each of the uTaps stretches of the way this pixel looks: the middle, or, in the one-pass blur, a place of
+  // its own. See tapPhase in motion-60hz.js.)
+  float ph = uJit.x > 0.5 ? fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uJit.y, vec2(0.06711056, 0.00583715)))) : 0.5;
   for (int j = 0; j < 16; j++) {
     if (j >= uTaps) break;
-    float tau = mix(uLabSpan.x, uLabSpan.y, (float(j) + 0.5) * invN) * g;
+    float tau = mix(uLabSpan.x, uLabSpan.y, (float(j) + ph) * invN) * g;
     vec2 wj = labApply(labExp(tau), w);
     vec2 posj = discToChartCss(wj);
     if (uChart == 2 || (posj.x >= 0.0 && posj.x <= uCssSize.x && posj.y >= uUhp.x && posj.y <= uCssSize.y)) {
@@ -588,6 +592,9 @@ void main() {
   }
   o = wSum > 0.0 ? acc / wSum : sampleSrc(uv0);
 }`;
+
+/** The half-plane's and the Klein disc's blur shader, as it is compiled (for the tests). */
+export const FLOW_CHART_SHADER = FLOW_CHART_FS;
 
 function parseHexRgb(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -642,6 +649,31 @@ function buildStripData(poly) {
   return { data, vertCount: pairs * 2 };
 }
 
+// ---- how small a moving picture is drawn
+// A moving picture is drawn small: by its tier (DRS_TIERS: at rest, moving, moving fast) and, where it is blurred, no
+// wider than BLUR_MAX_SIDE. Together they may not take it under PX_PER_CSS_MIN pixels to the CSS pixel. Under one
+// pixel to the CSS pixel a ribbon's outline, 1 to 2 CSS px wide, falls between the pixels and comes out as dashes: his
+// note of Thu 3 Dec 2026, late, "when scrolling, my lines are kind of broken" (on the iPad a fast frame was drawn at
+// 0.55 pixels to the CSS pixel: the cap halves its canvas, and the tier took 55% of that). One pixel to the CSS pixel
+// is what a plain screen shows at rest, and what a blurred frame was drawn at before there were tiers (7fca2dce).
+// What it costs is in the README ("Lines stay round while the picture moves"): the blur's own pass, at the screen's
+// size, is the work of a moving frame; the small picture it reads from is a few hundredths of it.
+export const DRS_TIERS = [1.0, 0.75, 0.55];
+export const BLUR_MAX_SIDE = 800;
+export const PX_PER_CSS_MIN = 1.0;
+/** The blur's own scale on a canvas of wPx by hPx device pixels: its longer side is BLUR_MAX_SIDE at most. */
+export const blurCapOf = (wPx, hPx) => Math.min(1, BLUR_MAX_SIDE / Math.max(1, wPx, hPx));
+/**
+ * The scale of tier i (0, 1, 2) on a canvas of `dpr` device pixels to the CSS pixel, on top of `cap` (the blur's own
+ * scale there: blurCapOf; 1 where the picture is not blurred): the tier's own, or as much more as keeps the picture at
+ * PX_PER_CSS_MIN pixels to the CSS pixel, and never over 1 (where the cap alone has taken the picture that low, a tier
+ * takes nothing more).
+ */
+export function tierScaleOf(i, dpr, cap = 1) {
+  const least = PX_PER_CSS_MIN / (Math.max(0.25, dpr || 1) * Math.max(1e-3, cap));
+  return Math.max(DRS_TIERS[i], least > 0.97 ? 1 : least);
+}
+
 export function createChainGL(overlayCanvas) {
   if (typeof document === 'undefined' || !overlayCanvas) return null;
   const glCanvas = document.createElement('canvas');
@@ -689,8 +721,7 @@ export function createChainGL(overlayCanvas) {
     return { prog, u };
   };
 
-  const DRS_TIERS = [1.0, 0.75, 0.55];
-  const BLUR_MAX_SIDE = 800;
+  let poolDpr = 1, blurScales = DRS_TIERS.slice(), sharpScales = DRS_TIERS.slice();
   let groundP, ribbonP, dotP, coneP, funnelP, funnelCuffP, flowChartP;
   let emptyVao, instVbo, dotVbo, dotVao, coneVbo, coneVao, funnelVbo, funnelVao;
   let flowBlur = null;
@@ -699,8 +730,10 @@ export function createChainGL(overlayCanvas) {
   const sharpDrsSlots = []; // Pre-allocated sharp-DRS slots (1: 0.75x, 2: 0.55x)
   let activeChartSlot = null;
   let chartSrcFlipped = false;
-  let lastPreparedW = 0, lastPreparedH = 0;
+  let lastPreparedW = 0, lastPreparedH = 0, lastPreparedDpr = 0;
   let lastBlurActive = false, lastBlurTaps = 0, lastBlurPasses = 0, lastDrewCones = false, lastDrsScale = 1.0;
+  let lastBlurJitter = false;       // (did the last one-pass blur take its moments each pixel its own way? motion-60hz.js, 4)
+  let lastPxPerCss = 0;             // (how many pixels to the CSS pixel the last picture was drawn at, before any blur)
   let instBuf = new Float32Array(256 * 9);
   let loInstBuf = new Float32Array(256 * 9);
   const CONE_FLOATS = 14;               // (a mark: where, how large, its rim; its fill; its rim's colour; its order and angle)
@@ -752,20 +785,24 @@ export function createChainGL(overlayCanvas) {
     return slot;
   }
 
-  function ensureDrsPools(wPx, hPx) {
+  function ensureDrsPools(wPx, hPx, dpr = poolDpr) {
     if (wPx < 2 || hPx < 2) return;
-    if (lastPreparedW === wPx && lastPreparedH === hPx) return;
+    if (lastPreparedW === wPx && lastPreparedH === hPx && lastPreparedDpr === dpr) return;
     lastPreparedW = wPx;
     lastPreparedH = hPx;
+    lastPreparedDpr = dpr;
+    poolDpr = dpr;
+    const blurCap = blurCapOf(wPx, hPx);
+    blurScales = DRS_TIERS.map((_, i) => tierScaleOf(i, dpr, blurCap));
+    sharpScales = DRS_TIERS.map((_, i) => tierScaleOf(i, dpr));
     if (flowBlur && flowBlur.prepareTiers) {
-      flowBlur.prepareTiers(wPx, hPx, DRS_TIERS, BLUR_MAX_SIDE);
+      flowBlur.prepareTiers(wPx, hPx, blurScales, BLUR_MAX_SIDE);
     }
-    const blurCap = Math.min(1, BLUR_MAX_SIDE / Math.max(1, wPx, hPx));
     for (let i = 0; i < DRS_TIERS.length; i++) {
-      const s = DRS_TIERS[i];
-      ensureChartSlot(chartSlots, i, Math.round(wPx * blurCap * s), Math.round(hPx * blurCap * s), true);
-      if (i > 0) {
-        ensureChartSlot(sharpDrsSlots, i, Math.round(wPx * s), Math.round(hPx * s), false);
+      ensureChartSlot(chartSlots, i, Math.round(wPx * blurCap * blurScales[i]), Math.round(hPx * blurCap * blurScales[i]), true);
+      // (a tier that takes nothing off the picture needs no target of its own: the picture is drawn to the screen)
+      if (i > 0 && sharpScales[i] < 1) {
+        ensureChartSlot(sharpDrsSlots, i, Math.round(wPx * sharpScales[i]), Math.round(hPx * sharpScales[i]), false);
       }
     }
   }
@@ -806,7 +843,9 @@ export function createChainGL(overlayCanvas) {
     return true;
   }
 
-  function runChartBlurPass(srcTex, dstFbo, dstW, dstH, { G, gW, gH, motion, tau0, tau1, taps, srcFlipY }) {
+  // (the one-pass blur takes each pixel's moments at places of its own, another set each frame: motion-60hz.js, 4)
+  let jitTurn = 0;
+  function runChartBlurPass(srcTex, dstFbo, dstW, dstH, { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, jit = false }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
     gl.viewport(0, 0, dstW, dstH);
     gl.disable(gl.SCISSOR_TEST);
@@ -831,6 +870,7 @@ export function createChainGL(overlayCanvas) {
     const gate = motion.gate > 0 ? motion.gate : 0;
     gl.uniform4f(u.uLabGate, gate, gate > 0 ? 2 * gate : 0, motion.frameT || (1 / 60), G.Rpx);
     gl.uniform1i(u.uTaps, taps);
+    if (u.uJit) { if (jit) jitTurn = (jitTurn + 1) & 63; gl.uniform2f(u.uJit, jit ? 1 : 0, jit ? jitTurn : 0); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -842,11 +882,11 @@ export function createChainGL(overlayCanvas) {
     if (motion.passes === 1) {
       const taps = Math.max(4, Math.min(12, motion.taps || 8));
       runChartBlurPass(s.sharpTex, null, dstW, dstH, {
-        G, gW, gH, motion, tau0: 0, tau1: open, taps, srcFlipY: chartSrcFlipped ? 1 : 0,
+        G, gW, gH, motion, tau0: 0, tau1: open, taps, srcFlipY: chartSrcFlipped ? 1 : 0, jit: motion.jitter !== false,
       });
       gl.bindVertexArray(null);
       gl.bindTexture(gl.TEXTURE_2D, null);
-      return { passes: 1, taps };
+      return { passes: 1, taps, jitter: motion.jitter !== false };
     }
     const taps = Math.max(4, Math.min(16, motion.taps || (open > 1.5 * frameT ? 12 : 8)));
     const half = open / (2 * taps);
@@ -1116,7 +1156,7 @@ export function createChainGL(overlayCanvas) {
       glCanvas.width = wPx;
       glCanvas.height = hPx;
     }
-    ensureDrsPools(wPx, hPx);
+    ensureDrsPools(wPx, hPx, dpr);
     if (!active) {
       glCanvas.style.visibility = '';
       active = true;
@@ -1127,7 +1167,6 @@ export function createChainGL(overlayCanvas) {
     }
 
     const tierIdx = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : 0;
-    const tierScale = DRS_TIERS[tierIdx];
     const travelScale = G.chartId === 1 ? G.S : G.Rpx;
     const blurCapable = G.chartId === 0 ? !!(flowBlur && flowBlur.isReady()) : !!flowChartP;
     const useBlur = !!(motion && motion.open > 0 && blurCapable && psuMaxTravel(motion.X, motion.open) * travelScale >= 0.35);
@@ -1145,7 +1184,7 @@ export function createChainGL(overlayCanvas) {
         const s = beginChartSharp(wPx, hPx, slot);
         targetW = s.w; targetH = s.h;
       }
-    } else if (tierIdx > 0 && sharpDrsSlots[tierIdx]) {
+    } else if (tierIdx > 0 && sharpScales[tierIdx] < 1 && sharpDrsSlots[tierIdx]) {
       sharpDrsSlot = sharpDrsSlots[tierIdx];
       targetW = sharpDrsSlot.w;
       targetH = sharpDrsSlot.h;
@@ -1486,6 +1525,7 @@ export function createChainGL(overlayCanvas) {
       }
       lastBlurActive = true;
       lastBlurPasses = info && info.passes ? info.passes : (motion.passes === 1 ? 1 : 2);
+      lastBlurJitter = !!(info && info.jitter);
       lastBlurTaps = info && info.taps ? info.taps : (motion.taps || 12);
     } else if (sharpDrsSlot) {
       gl.disable(gl.SCISSOR_TEST);
@@ -1502,7 +1542,9 @@ export function createChainGL(overlayCanvas) {
       lastBlurPasses = 0;
       lastBlurTaps = 0;
     }
-    lastDrsScale = tierScale;
+    // (the scale the picture was drawn at, as its tier's: of the blur's own size where it was blurred)
+    lastDrsScale = useBlur ? blurScales[tierIdx] : sharpDrsSlot ? sharpScales[tierIdx] : 1.0;
+    lastPxPerCss = dpr * (targetW / wPx);
 
     gl.bindVertexArray(null);
     return true;
@@ -1539,7 +1581,7 @@ export function createChainGL(overlayCanvas) {
       glCanvas.width = wPx;
       glCanvas.height = hPx;
     }
-    ensureDrsPools(wPx, hPx);
+    ensureDrsPools(wPx, hPx, dpr);
     if (!active) {
       glCanvas.style.visibility = '';
       active = true;
@@ -1579,9 +1621,11 @@ export function createChainGL(overlayCanvas) {
     lastArgs = null;
     lastBlurActive = true;
     lastBlurPasses = info && info.passes ? info.passes : (motion.passes === 1 ? 1 : 2);
+    lastBlurJitter = !!(info && info.jitter);
     lastBlurTaps = info && info.taps ? info.taps : (motion.taps || 12);
     lastDrewCones = true;
     lastDrsScale = patScale;
+    lastPxPerCss = sourceCanvas.width / Math.max(1, W);
     return true;
   }
 
@@ -1589,7 +1633,7 @@ export function createChainGL(overlayCanvas) {
     canvas: glCanvas,
     isReady: () => ready && !lost,
     isActive: () => active,
-    blurInfo: () => ({ blurActive: lastBlurActive, blurTaps: lastBlurTaps, blurPasses: lastBlurPasses, drewCones: lastDrewCones, drsScale: lastDrsScale }),
+    blurInfo: () => ({ blurActive: lastBlurActive, blurTaps: lastBlurTaps, blurPasses: lastBlurPasses, blurJitter: lastBlurActive && lastBlurPasses === 1 && lastBlurJitter, drewCones: lastDrewCones, drsScale: lastDrsScale, pxPerCss: lastPxPerCss }),
     setVisible(on) {
       const want = !!on;
       if (!want) {
@@ -1608,9 +1652,9 @@ export function createChainGL(overlayCanvas) {
       lastArgs = args;
       return drawFrame(args);
     },
-    prepare2DTargets(w, h, fullW = w, fullH = h) {
+    prepare2DTargets(w, h, fullW = w, fullH = h, dpr = poolDpr) {
       if (ready && !lost) {
-        if (fullW >= 2 && fullH >= 2) ensureDrsPools(fullW, fullH);
+        if (fullW >= 2 && fullH >= 2) ensureDrsPools(fullW, fullH, dpr);
         if (w >= 2 && h >= 2) {
           if (flowBlur && flowBlur.prepareUploadTiers) flowBlur.prepareUploadTiers(w, h, [1.0, 0.78, 0.60]);
           else if (flowBlur && flowBlur.prepareTargets) flowBlur.prepareTargets(w, h);

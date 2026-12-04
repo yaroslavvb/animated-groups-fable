@@ -252,3 +252,51 @@ describe('motion-60hz: URL config parsing and 60 Hz refresh-counted pacer', () =
     assert.equal(pacer.step(t, { policy: 'catch' }).draw, true);
   });
 });
+
+// The one-pass blur (motion.passes === 1) takes each pixel's moments at places of its own: his note of Thu 3 Dec
+// 2026, "when scrolling, my lines are kind of broken ... keep lines looking smooth and round without sacrificing
+// speed performance". Eight moments at the same places for every pixel were eight copies of every line.
+describe('one-pass blur: each pixel its own places along the way', async () => {
+  const { tapPhase, FLOW_FS } = await import('../src/motion-60hz.js');
+
+  it('the phase is a fraction, and any three-by-three pixels have nine well-spread ones', () => {
+    let worstGap = 0;
+    for (const [x0, y0, turn] of [[0.5, 0.5, 0], [311.5, 97.5, 0], [1200.5, 2040.5, 7], [640.5, 3.5, 63], [77.5, 901.5, 31]]) {
+      const v = [];
+      for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) { const p = tapPhase(x0 + dx, y0 + dy, turn); assert.ok(p >= 0 && p < 1); v.push(p); }
+      v.sort((a, b) => a - b);
+      // (round the circle: the largest stretch with none of the nine in it)
+      let gap = v[0] + 1 - v[8];
+      for (let i = 1; i < 9; i++) gap = Math.max(gap, v[i] - v[i - 1]);
+      worstGap = Math.max(worstGap, gap);
+    }
+    assert.ok(worstGap < 0.25, `no quarter of the stretch is left out by nine neighbours (largest gap ${worstGap.toFixed(3)})`);
+  });
+
+  it('over a patch of the screen the phases are spread evenly, and so are one pixel\'s over the turns', () => {
+    const bins = new Array(8).fill(0);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) bins[Math.floor(tapPhase(x + 0.5, y + 0.5, 3) * 8)]++;
+    for (const b of bins) assert.ok(Math.abs(b - 512) < 64, `an eighth of the 4096 pixels in each eighth of the stretch (${bins.join(' ')})`);
+    let sum = 0;
+    const seen = new Set();
+    for (let t = 0; t < 64; t++) { const p = tapPhase(200.5, 300.5, t); sum += p; seen.add(Math.floor(p * 8)); }
+    assert.ok(Math.abs(sum / 64 - 0.5) < 0.06, `a pixel's phases average the middle over the turns (${(sum / 64).toFixed(3)})`);
+    assert.equal(seen.size, 8, 'and reach every eighth of the stretch');
+  });
+
+  it('a turn gives another pattern: the grain does not stand still on the screen', () => {
+    let same = 0;
+    for (let i = 0; i < 200; i++) if (Math.abs(tapPhase(10.5 + i, 20.5 + 3 * i, 5) - tapPhase(10.5 + i, 20.5 + 3 * i, 6)) < 0.02) same++;
+    assert.ok(same < 20, `${same} of 200 pixels kept their phase from one turn to the next`);
+  });
+
+  it('all three shaders take the phase, and only when asked: the two passes are as they were', () => {
+    for (const [name, src] of Object.entries({ hyp: FLOW_FS.hyp, plane: FLOW_FS.plane, sphere: FLOW_FS.sphere })) {
+      assert.match(src, /uniform vec2 uJit;/, `${name}: the uniform`);
+      assert.match(src, /float ph = uJit\.x > 0\.5 \? fract\(52\.9829189 \* fract\(dot\(gl_FragCoord\.xy \+ 5\.588238 \* uJit\.y, vec2\(0\.06711056, 0\.00583715\)\)\)\) : 0\.5;/, `${name}: the same numbers as tapPhase, and the middle when not asked`);
+      assert.match(src, /\(float\(j\) \+ ph\) \* invN/, `${name}: every moment shifted by it`);
+      assert.doesNotMatch(src, /\(float\(j\) \+ 0\.5\) \* invN/, `${name}: none left at the middle regardless`);
+      assert.match(src, /precision highp float;/, `${name}: the noise needs the precision`);
+    }
+  });
+});
