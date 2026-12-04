@@ -1,9 +1,12 @@
-// describe.js — a surface in a few plain words: what it is, how large it is, how it comes apart.
+// describe.js — a surface in a few plain words: what it is, where it has come up, how it comes apart.
 //
 // His ask, Thu 3 Dec 2026: "Add an extra way for user to be able to get extra information about that orbifold, some
 // short human readable description." The page shows this under the ⓘ beside the tabs. Everything here is read off the
 // signature alone ({ orders, handles, mirrors, funnels, cross, halfFunnels, trivial }, as parseSignature and sigOf
 // give it): no shape, no cuts.
+// That evening: "in the descriptions, I don't need the area. Maybe instead of the area, mention some interesting
+// facts about it, where it came up". The area is no longer said (geometryOf), and the surfaces that have a story
+// have it told in a sentence or two (KNOWN, noteOf).
 
 import { classifySignature, deficitOf as exactDeficitOf, orderText } from './signature.js';
 
@@ -124,9 +127,8 @@ export function deficitOf(sig) {
 }
 
 const frac = ([n, d]) => (d === 1 ? String(n) : `${n}/${d}`);
-const fracPi = ([n, d]) => `${n === 1 ? '' : n}π${d === 1 ? '' : '/' + d}`;
 
-/** Spherical, flat, hyperbolic or non-geometric, with exact rational Euler characteristic and area. */
+/** Spherical, flat, hyperbolic or non-geometric, and the exact Euler characteristic. (No area: see head of file.) */
 export function geometryOf(sig) {
   const p = partsOf(sig);
   const cl = classifySignature(sig);
@@ -136,27 +138,24 @@ export function geometryOf(sig) {
     return `Flat: Euler characteristic 0. Its pattern fills the plane as the wallpaper group ${cl.iuc}.`;
   }
   if (cl.kind === 'S') {
-    const [cn, cd] = cl.chi, g = gcd(2 * cn, cd);
-    return `Spherical: Euler characteristic ${frac([cn, cd])}, area ${fracPi([(2 * cn) / g, cd / g])} on the unit sphere (symmetry group of order ${cl.groupOrder}).`;
+    return `Spherical: Euler characteristic ${frac(cl.chi)} (symmetry group of order ${cl.groupOrder}).`;
   }
   if (cl.kind === 'B') {
     return `Non-geometric (Thurston bad orbifold): Euler characteristic ${frac(cl.chi)}, cost under $2. No constant-curvature tiling exists on the sphere, plane or hyperbolic plane.`;
   }
   // Hyperbolic ('H')
   if (p.hf > 0) {
-    const [n, d] = cl.deficit;
-    return `Hyperbolic, of infinite area: Euler characteristic −${frac([n, d])}; its mirrors run out into ${some(p.hf, 'open half-funnel')}.`;
+    return `Hyperbolic: Euler characteristic −${frac(cl.deficit)}; its mirrors run out into ${some(p.hf, 'open half-funnel')}.`;
   }
   if (p.F > 0) {
     if (cl.subtype === 'cylinder') {
       return p.F === 2
-        ? 'Hyperbolic, of infinite area: Euler characteristic 0; beyond their cuffs two funnels widen for ever.'
-        : 'Hyperbolic, of infinite area: Euler characteristic 0; beyond its cuff the funnel widens for ever.';
+        ? 'Hyperbolic: Euler characteristic 0; beyond their cuffs two funnels widen for ever.'
+        : 'Hyperbolic: Euler characteristic 0; beyond its cuff the funnel widens for ever.';
     }
-    return `Hyperbolic, of infinite area: beyond ${p.F === 1 ? 'its cuff the funnel' : 'their cuffs the funnels'} widen${p.F === 1 ? 's' : ''} for ever.`;
+    return `Hyperbolic: beyond ${p.F === 1 ? 'its cuff the funnel' : 'their cuffs the funnels'} widen${p.F === 1 ? 's' : ''} for ever.`;
   }
-  const [n, d] = cl.deficit, g = gcd(2 * n, d);
-  return `Hyperbolic: Euler characteristic −${frac([n, d])}, area ${fracPi([(2 * n) / g, d / g])}.`;
+  return `Hyperbolic: Euler characteristic −${frac(cl.deficit)}.`;
 }
 
 /**
@@ -179,10 +178,10 @@ export function partingOf(sig) {
     }
     if (cl.subtype === 'wallpaper') {
       if (cl.dimT === 2) {
-        return { cuts: 0, pants: 0, numbers: 2, held: 0, text: 'At fixed area, its shape is two numbers: a Length and a Twist for the waist of the handle.' };
+        return { cuts: 0, pants: 0, numbers: 2, held: 0, text: 'Up to scale, its shape is two numbers: a Length and a Twist for the waist of the handle.' };
       }
       if (cl.dimT === 1) {
-        return { cuts: 0, pants: 0, numbers: 1, held: 0, text: 'At fixed area, its shape is one number: a single aspect-ratio Length.' };
+        return { cuts: 0, pants: 0, numbers: 1, held: 0, text: 'Up to scale, its shape is one number: a single aspect-ratio Length.' };
       }
       return { cuts: 0, pants: 0, numbers: 0, held: 0, text: 'It is rigid up to scale: no number changes its shape.' };
     }
@@ -285,7 +284,9 @@ function keyOf(p) {
     : p.mirrors.map((cs) => '*' + cs.slice().sort(up).map(orderText).join('')).join('');
   return 'o'.repeat(p.H) + p.orders.slice().sort(up).map(orderText).join('') + 'f'.repeat(p.F) + ms + '×'.repeat(p.X);
 }
-
+// Where a surface has come up, for the ones with a story. Each is a fact that can be looked up; the counts of
+// symmetries are of those that keep the surface's handedness, and each agrees with the Riemann-Hurwitz count
+// (2g - 2 = N (1 - 1/p - 1/q - 1/r): 4 = 168/42 for 237, 2 = 48/24 for 238, 6 = 120/20 for 245; test/describe.test.js).
 const KNOWN = {
   1: 'The trivial symmetry group C₁ on the sphere.',
   '*': 'Reflection in an equator (group C_s, order 2).',
@@ -299,19 +300,28 @@ const KNOWN = {
   233: 'Chiral tetrahedral symmetry (T, order 12).',
   o: 'The flat torus: pure translations in a 2D lattice (wallpaper group p1).',
   '××': 'The flat Klein bottle (wallpaper group pg).',
-  2222: 'Known as the pillowcase: in its plainest shape, two copies of a rectangle sewn together along their edges.',
-  '*237': 'Siegel’s minimal-area hyperbolic orbifold (area π/42).',
-  '23∞': 'The modular surface: the hyperbolic plane folded up by PSL(2, ℤ).',
+  2222: 'Known as the pillowcase: in its plainest shape, two copies of a rectangle sewn together along their edges. Its pattern is the wallpaper p2, whose only turns are half-turns.',
+  2223: 'In its plainest shape, two copies of a quadrilateral with three right angles and one of 60° (a Lambert quadrilateral), sewn together along their edges.',
+  22222: 'In its plainest shape, two right-angled pentagons sewn together along their edges.',
+  '*237': 'Siegel’s minimal hyperbolic orbifold (index 2 inside the Hurwitz orbifold 237).',
+  '23∞': 'The modular surface: the hyperbolic plane folded up by PSL(2, ℤ). Each of its points is the shape of a flat torus (a lattice in the plane, told up to turning and scale). It came up in Gauss\'s reduction of quadratic forms, and with elliptic functions.',
   '*23∞': 'The extended modular group PGL(2, ℤ): the smallest cusped hyperbolic orbifold.',
-  237: 'No hyperbolic surface without mirrors is smaller (Hurwitz).',
+  '2∞∞': 'The hyperbolic plane folded up by Γ₀(2): the matrices of PSL(2, ℤ) whose lower left entry is even. It covers the modular surface 23∞ three to one.',
+  '3∞∞': 'The hyperbolic plane folded up by Γ₀(3): the matrices of PSL(2, ℤ) whose lower left entry is a multiple of 3. It covers the modular surface 23∞ four to one.',
+  '33∞': 'It covers the modular surface 23∞ two to one: the cone point of order 2 is unfolded.',
+  237: 'No hyperbolic surface without mirrors is smaller (Hurwitz). A closed surface of genus g has at most 84(g − 1) symmetries that keep its handedness, and one that has them all folds onto this one. The first is Klein\'s quartic, of genus 3, with 168.',
+  238: 'Bolza\'s surface, the surface of genus 2 with the most symmetries (48 that keep its handedness), folds onto this one.',
+  245: 'Bring\'s curve, a surface of genus 4 with 120 symmetries that keep its handedness, folds onto this one.',
+  334: 'The symmetry of Escher\'s Circle Limit III, its colours aside: the fish swim round points of orders 4, 3 and 3.',
   '23(13)': 'First non-arithmetic (2, 3, n) hyperbolic triangle group (Takeuchi).',
   '23(30)': 'Largest arithmetic (2, 3, n) hyperbolic triangle group (Takeuchi).',
   '*246': 'Regular {6, 4} Coxeter reflection triangle.',
-  '∞∞∞': 'The sphere with three punctures.',
+  '∞∞∞': 'The sphere with three punctures: the plane with two points taken out. It is rigid, and it covers the modular surface 23∞ six to one. Picard unrolled it onto the hyperbolic plane to show that an analytic function defined on the whole plane, unless it is constant, misses at most one value.',
   '∞∞∞∞': 'The sphere with four punctures.',
-  'o∞': 'The torus with one puncture.',
+  'o∞': 'The torus with one puncture. In its most symmetric shape it covers the modular surface 23∞ six to one, and its closed curves that do not cross themselves have the lengths 2 arcosh(3m/2), m a Markov number: 1, 2, 5, 13, 29, … (Cohn).',
   222222: 'Every closed surface of genus 2 folds onto one of these, two to one, by a half-turn about six points.',
-  oo: 'A half-turn about six of its points folds it, two to one, onto a sphere with six cone points of order 2: 222222.',
+  oo: 'A half-turn about six of its points folds it, two to one, onto a sphere with six cone points of order 2: 222222. Its most symmetric shape is Bolza\'s surface, with 48 symmetries that keep its handedness.',
+  ooo: 'One of its shapes is Klein\'s quartic, with 168 symmetries that keep its handedness: the most a surface of genus 3 can have.',
   ooooooo: 'Genus-7 host of Macbeath’s Hurwitz surface (automorphism group PSL(2, 8), order 504).',
   fff: 'A pair of pants whose three legs flare out.',
   ff: 'The elementary hyperbolic cylinder: one closed waist geodesic flaring into two funnels.',
@@ -326,7 +336,11 @@ export function noteOf(sig) {
   if (cl.kind === 'B') {
     return `Try a nearby valid orbifold such as ${list(cl.tries.slice(0, 3))}.`;
   }
-  const known = KNOWN[keyOf(p)] || '';
+  let known = KNOWN[keyOf(p)] || '';
+  // (2q∞ with q above 3: a Hecke group. Its q = 3 is the modular group, which has its own words.)
+  if (!known && !p.H && !p.X && !p.mirrors.length && !p.F && p.orders.length === 3 && p.cusps === 1 && p.cones.includes(2) && p.cones.some((q) => q > 3)) {
+    known = 'The hyperbolic plane folded up by a Hecke group, a cousin of the modular group PSL(2, ℤ), whose surface is 23∞.';
+  }
   // (a sphere with three cone points or cusps: two copies of one triangle)
   if (!p.H && !p.X && !p.mirrors.length && !p.F && p.orders.length === 3) {
     const angle = (q) => (q === Infinity ? '0' : 'π/' + q), ideal = p.cusps === 3 ? 'ideal ' : '';

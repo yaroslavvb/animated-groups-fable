@@ -169,6 +169,13 @@ test('buildFluidDomain succeeds across all 20 presets + 237, o∞, o*∞, fff', 
 
     assert.equal(dom.hasIdeal, IDEAL_SIGS.has(sig), `${sig}: hasIdeal=${dom.hasIdeal}`);
     assert.ok(dom.rBox > 0 && dom.rBox <= 0.97, `${sig}: rBox=${dom.rBox}`);
+    assert.ok(Array.isArray(dom.domCenter) && dom.domCenter.length === 2, `${sig}: domCenter`);
+    assert.ok(Array.isArray(dom.domHalf) && dom.domHalf.length === 2, `${sig}: domHalf`);
+    const [cx, cy] = dom.domCenter;
+    const [hx, hy] = dom.domHalf;
+    assert.ok(hx >= 0.08 - 1e-9 && hy >= 0.08 - 1e-9, `${sig}: domHalf positive`);
+    assert.ok(Math.max(hx / hy, hy / hx) <= 2.5 + 1e-9, `${sig}: domHalf aspect <= 2.5`);
+    assert.ok(cx - hx >= -0.981 && cx + hx <= 0.981 && cy - hy >= -0.981 && cy + hy <= 0.981, `${sig}: box inside disc`);
     assert.ok(dom.splatRadius >= 0.075 - 1e-12 && dom.splatRadius <= 0.22 + 1e-12, `${sig}: splatRadius=${dom.splatRadius}`);
   }
 });
@@ -612,5 +619,39 @@ test('starterSplats respects opts.radius for both H and E domains', () => {
   for (const s of startersE) {
     assert.equal(s.kind, 'E');
     assert.equal(s.radius, 0.062);
+  }
+});
+
+test('tight domain box captures folded points and scales 23∞ texel density and starter burst', () => {
+  const dom23i = buildFluidDomain(makeModel(parseSignature('23∞')));
+  const dom3333 = buildFluidDomain(makeModel(parseSignature('3333')));
+  assert.ok(dom23i.domHalf[0] < 0.35, `23∞ tight domHalf[0]=${dom23i.domHalf[0]}`);
+  const texelGain = (dom23i.rBox * dom23i.rBox) / (dom23i.domHalf[0] * dom23i.domHalf[1]);
+  assert.ok(texelGain > 4.0, `23∞ texel gain=${texelGain.toFixed(2)}`);
+
+  const starters23i = starterSplats(dom23i, 4);
+  const starters3333 = starterSplats(dom3333, 4);
+  assert.ok(starters23i[0].radius < 0.055, `23∞ default starter radius=${starters23i[0].radius}`);
+  const spd23i = Math.hypot(starters23i[0].copies[0].v[0], starters23i[0].copies[0].v[1]);
+  const spd3333 = Math.hypot(starters3333[0].copies[0].v[0], starters3333[0].copies[0].v[1]);
+  assert.ok(spd23i < 0.65 * spd3333, `23∞ starter speed=${spd23i.toFixed(2)} < 0.65 * ${spd3333.toFixed(2)}`);
+
+  for (const sig of ['3333', '23∞', '237', '22*∞', 'of', '22f', 'oo', '333*']) {
+    const dom = buildFluidDomain(makeModel(parseSignature(sig)));
+    const [cx, cy] = dom.domCenter;
+    const [hx, hy] = dom.domHalf;
+    for (let i = 0; i < 20; i++) {
+      for (let j = 0; j < 20; j++) {
+        const x = -0.94 + 1.88 * (i + 0.5) / 20;
+        const y = -0.94 + 1.88 * (j + 0.5) / 20;
+        if (x * x + y * y >= 0.94 * 0.94) continue;
+        const z = toDisc(foldPoint(dom, fromDisc(x, y)).q);
+        if (z[0] * z[0] + z[1] * z[1] >= 0.96 * 0.96) continue;
+        assert.ok(
+          Math.abs(z[0] - cx) <= hx + 1e-6 && Math.abs(z[1] - cy) <= hy + 1e-6,
+          `${sig}: folded (${z[0].toFixed(3)},${z[1].toFixed(3)}) outside [${(cx - hx).toFixed(3)},${(cx + hx).toFixed(3)}]x[${(cy - hy).toFixed(3)},${(cy + hy).toFixed(3)}]`,
+        );
+      }
+    }
   }
 });

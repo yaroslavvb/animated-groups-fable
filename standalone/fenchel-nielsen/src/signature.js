@@ -536,8 +536,8 @@ function parseOrderZone(zone) {
  */
 function normalizeText(text) {
   let s = String(text ?? '').trim();
-  // Mirror star glyphs -> *
-  s = s.replace(/[∗＊⋆✱⁎]/g, '*');
+  // Mirror star glyphs -> * (and letter s/S as a phone-friendly mirror shortcut: 33s -> 33*, 22si -> 22*∞)
+  s = s.replace(/[∗＊⋆✱⁎sS]/g, '*');
   // Crosscap glyphs -> x
   s = s.replace(/[×✕✖X]/g, 'x');
   // Handle glyphs -> o
@@ -575,7 +575,7 @@ export function parseSignature(text) {
   const badChar = norm.match(/[^0-9oxf*|∞()\s,;·.]/);
   if (badChar) {
     return {
-      error: `unexpected character "${badChar[0]}": type handles (o), cone orders (2 to ${MAX_ORDER}, or ∞ / i), funnels (f), mirrors (*), half-funnels (|) and crosscaps (x)`,
+      error: `unexpected character "${badChar[0]}": type handles (o), cone orders (2 to ${MAX_ORDER}, or ∞ / i), funnels (f), mirrors (* or s), half-funnels (|) and crosscaps (x)`,
     };
   }
 

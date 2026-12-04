@@ -32,19 +32,24 @@ test('a surface is named in plain words', () => {
   assert.equal(nameOf(sig('oo2*')), 'A surface of genus 2 with a hole and a cone point of order 2. Its edge is a mirror.');
 });
 
-test('the Euler characteristic and the area are exact, and are the engine\'s own', () => {
+test('the Euler characteristic is exact and is the engine\'s own; the area is not said', () => {
   assert.deepEqual(deficitOf(sig('3333')), [2, 3]);
   assert.deepEqual(deficitOf(sig('237')), [1, 42]);
   assert.deepEqual(deficitOf(sig('23∞')), [1, 6]);
   assert.deepEqual(deficitOf(sig('oo')), [2, 1]);
   assert.deepEqual(deficitOf(sig('2222')), [0, 1]);
-  assert.equal(geometryOf(sig('3333')), 'Hyperbolic: Euler characteristic −2/3, area 4π/3.');
-  assert.equal(geometryOf(sig('237')), 'Hyperbolic: Euler characteristic −1/42, area π/21.');
-  assert.equal(geometryOf(sig('oo')), 'Hyperbolic: Euler characteristic −2, area 4π.');
-  assert.equal(geometryOf(sig('23∞')), 'Hyperbolic: Euler characteristic −1/6, area π/3.');
+  assert.equal(geometryOf(sig('3333')), 'Hyperbolic: Euler characteristic −2/3.');
+  assert.equal(geometryOf(sig('237')), 'Hyperbolic: Euler characteristic −1/42.');
+  assert.equal(geometryOf(sig('oo')), 'Hyperbolic: Euler characteristic −2.');
+  assert.equal(geometryOf(sig('23∞')), 'Hyperbolic: Euler characteristic −1/6.');
   assert.match(geometryOf(sig('2222')), /^Flat/);
-  assert.match(geometryOf(sig('22f')), /infinite area: beyond its cuff the funnel widens/);
+  assert.equal(geometryOf(sig('22f')), 'Hyperbolic: beyond its cuff the funnel widens for ever.');
   assert.match(geometryOf(sig('fff')), /beyond their cuffs the funnels widen for ever/);
+  // (his note, Thu 3 Dec 2026: "in the descriptions, I don't need the area": no surface's words say it)
+  for (const t of ['3333', '2222', '2345', '23∞', '237', 'oo', 'o33', '333*', '22*∞', '22f', 'of', 'fff', '∞∞∞', 'o∞']) {
+    const d = describe(sig(t));
+    assert.doesNotMatch([d.name, d.geometry, d.note, d.parting].join(' '), /\barea\b/i, t);
+  }
   // against tree.js (areaOf: 2π times the same count), on every kind of surface the page takes
   for (const t of ['3333', '2223', '2345', '22222', '234567', '23∞', '∞∞∞∞', 'o33', 'oo', 'o2222', '333*', 'o*', '33*23', '22*∞', '2*2*2', '3*∞∞', 'ooo', '9999', '*', '33*2222'].filter((x) => parseSignature(x).orders)) {
     const s = sig(t), [n, d] = deficitOf(s);
@@ -75,13 +80,39 @@ test('how it comes apart: cuts, pairs of pants, and as many numbers as the page 
 
 test('what more is said of some', () => {
   assert.match(noteOf(sig('2222')), /pillowcase/);
-  assert.equal(noteOf(sig('237')), 'Two copies of the triangle with angles π/2, π/3 and π/7, sewn together along their edges. No hyperbolic surface without mirrors is smaller (Hurwitz).');
+  assert.match(noteOf(sig('237')), /^Two copies of the triangle with angles π\/2, π\/3 and π\/7, sewn together along their edges\. No hyperbolic surface without mirrors is smaller \(Hurwitz\)\. .*84\(g − 1\).*Klein's quartic, of genus 3, with 168\.$/);
   assert.match(noteOf(sig('23∞')), /angles π\/2, π\/3 and 0, .* modular surface/);
   assert.match(noteOf(sig('∞∞∞')), /^Two copies of the ideal triangle with angles 0, 0 and 0/);
   assert.match(noteOf(sig('∞32')), /modular surface/);          // (in whatever order it is typed)
   assert.match(noteOf(sig('oo')), /222222/);
   assert.equal(noteOf(sig('3333')), '');
   assert.equal(noteOf(sig('22f')), '');
+});
+
+test('where a surface has come up: the counts agree with Riemann-Hurwitz, and the words are found however it is typed', () => {
+  // a closed surface of genus g with N symmetries that keep its handedness, folding onto pqr: 2g - 2 = N (1 - 1/p - 1/q - 1/r)
+  const rh = (g, N, [p, q, r]) => Math.abs((2 * g - 2) - N * (1 - 1 / p - 1 / q - 1 / r)) < 1e-12;
+  assert.ok(rh(3, 168, [2, 3, 7])); assert.match(noteOf(sig('237')), /genus 3, with 168/);
+  assert.ok(rh(2, 48, [2, 3, 8])); assert.match(noteOf(sig('238')), /Bolza.*genus 2.*48/);
+  assert.ok(rh(4, 120, [2, 4, 5])); assert.match(noteOf(sig('245')), /Bring.*genus 4.*120/);
+  assert.match(noteOf(sig('433')), /Circle Limit III/);
+  assert.match(noteOf(sig('343')), /Circle Limit III/);
+  assert.match(noteOf(sig('ooo')), /Klein's quartic, with 168/);
+  assert.match(noteOf(sig('oo')), /Bolza's surface, with 48/);
+  // what covers the modular surface, and how many times: the ratio of the Euler characteristics
+  const chi = (t) => { const [n, d] = deficitOf(sig(t)); return n / d; };
+  assert.ok(Math.abs(chi('2∞∞') / chi('23∞') - 3) < 1e-12); assert.match(noteOf(sig('2ii')), /Γ₀\(2\).*three to one/);
+  assert.ok(Math.abs(chi('3∞∞') / chi('23∞') - 4) < 1e-12); assert.match(noteOf(sig('3ii')), /Γ₀\(3\).*four to one/);
+  assert.ok(Math.abs(chi('33∞') / chi('23∞') - 2) < 1e-12); assert.match(noteOf(sig('33i')), /two to one/);
+  assert.ok(Math.abs(chi('∞∞∞') / chi('23∞') - 6) < 1e-12); assert.match(noteOf(sig('iii')), /six to one.*Picard/);
+  assert.ok(Math.abs(chi('o∞') / chi('23∞') - 6) < 1e-12); assert.match(noteOf(sig('oi')), /six to one.*Markov/);
+  // Hecke's groups: 2q∞ with q above 3 (q = 3 is the modular group, which has its own words)
+  assert.match(noteOf(sig('24∞')), /Hecke/); assert.match(noteOf(sig('∞52')), /Hecke/);
+  assert.doesNotMatch(noteOf(sig('23∞')), /Hecke/); assert.doesNotMatch(noteOf(sig('34∞')), /Hecke/);
+  // the plainest shapes: a polygon with those corners exists (its angles add up to less than a flat one's)
+  assert.match(noteOf(sig('2223')), /Lambert/); assert.ok(3 * (Math.PI / 2) + Math.PI / 3 < 2 * Math.PI);
+  assert.match(noteOf(sig('22222')), /right-angled pentagons/); assert.ok(5 * (Math.PI / 2) < 3 * Math.PI);
+  assert.match(noteOf(sig('2222')), /pillowcase.*p2/);
 });
 
 test('the names in the pictures, by kind', () => {
@@ -104,7 +135,7 @@ test('the names in the pictures, by kind', () => {
 });
 
 test('every part is a sentence', () => {
-  for (const t of ['3333', '2222', '237', '23∞', 'o33', 'oo', '333*', '33*23', '22*∞', '22f', 'of', '222f', 'fff', 'o*']) {
+  for (const t of ['3333', '2222', '237', '23∞', 'o33', 'oo', '333*', '33*23', '22*∞', '22f', 'of', '222f', 'fff', 'o*', '2223', '22222', '2∞∞', '3∞∞', '33∞', '238', '245', '334', '∞∞∞', '∞∞∞∞', 'o∞', '222222', 'ooo', '25∞']) {
     const d = describe(sig(t));
     for (const k of ['name', 'geometry', 'parting']) assert.match(d[k], /^[A-Z].*[.)]$/, t + ' ' + k);
     assert.ok(d.note === '' || /^[A-Z].*\.$/.test(d.note), t + ' note');
@@ -113,23 +144,23 @@ test('every part is a sentence', () => {
 
 // ---- Extended tests across all 4 geometries (H² extensions, E² wallpapers & friezes, S², Bad)
 
-test('exact rational χ and area for high-order triangles and Coxeter reflections (correcting showcase prose typos)', () => {
-  // 2,3,13: 1/2 + 1/3 + 1/13 = 71/78 -> χ = -7/78, area = 7π/39
+test('exact rational χ for high-order triangles and Coxeter reflections (no area)', () => {
+  // 2,3,13: 1/2 + 1/3 + 1/13 = 71/78 -> χ = -7/78
   assert.deepEqual(deficitOf(ssig('2,3,13')), [7, 78]);
-  assert.equal(geometryOf(ssig('2,3,13')), 'Hyperbolic: Euler characteristic −7/78, area 7π/39.');
+  assert.equal(geometryOf(ssig('2,3,13')), 'Hyperbolic: Euler characteristic −7/78.');
   assert.match(noteOf(ssig('2,3,13')), /Takeuchi/);
-  // 2,3,30: 1/2 + 1/3 + 1/30 = 26/30 = 13/15 -> χ = -2/15, area = 4π/15
+  // 2,3,30: 1/2 + 1/3 + 1/30 = 26/30 = 13/15 -> χ = -2/15
   assert.deepEqual(deficitOf(ssig('2,3,30')), [2, 15]);
-  assert.equal(geometryOf(ssig('2,3,30')), 'Hyperbolic: Euler characteristic −2/15, area 4π/15.');
-  // *642: cost = 1 + (5/6 + 3/4 + 1/2)/2 = 49/24 -> χ = -1/24, area = π/12
+  assert.equal(geometryOf(ssig('2,3,30')), 'Hyperbolic: Euler characteristic −2/15.');
+  // *642: cost = 1 + (5/6 + 3/4 + 1/2)/2 = 49/24 -> χ = -1/24
   assert.deepEqual(deficitOf(ssig('*642')), [1, 24]);
-  assert.equal(geometryOf(ssig('*642')), 'Hyperbolic: Euler characteristic −1/24, area π/12.');
+  assert.equal(geometryOf(ssig('*642')), 'Hyperbolic: Euler characteristic −1/24.');
 });
 
 test('describes all new hyperbolic classes: crosscaps, polygons, cone-crowns, two-border, half-funnels, cylinders, genus-7', () => {
   // Crosscaps
   assert.equal(nameOf(ssig('23x')), 'A real projective plane with cone points of orders 2 and 3.');
-  assert.equal(geometryOf(ssig('23x')), 'Hyperbolic: Euler characteristic −1/6, area π/3.');
+  assert.equal(geometryOf(ssig('23x')), 'Hyperbolic: Euler characteristic −1/6.');
   assert.equal(partingOf(ssig('23x')).numbers, 1);
   assert.equal(nameOf(ssig('xxx')), 'A closed non-orientable surface of genus 3.');
   assert.equal(partingOf(ssig('xxx')).numbers, 3);
@@ -137,7 +168,7 @@ test('describes all new hyperbolic classes: crosscaps, polygons, cone-crowns, tw
   assert.equal(partingOf(ssig('ox')).numbers, 3);
   assert.match(nameOf(ssig('ox')), /handle and a crosscap/);
   // Polygons & cone-crowns & two-border
-  assert.equal(geometryOf(ssig('*237')), 'Hyperbolic: Euler characteristic −1/84, area π/42.');
+  assert.equal(geometryOf(ssig('*237')), 'Hyperbolic: Euler characteristic −1/84.');
   assert.equal(partingOf(ssig('*237')).numbers, 0);
   assert.equal(partingOf(ssig('*3333')).numbers, 1);
   assert.equal(partingOf(ssig('*22222')).numbers, 2);
@@ -148,7 +179,7 @@ test('describes all new hyperbolic classes: crosscaps, polygons, cone-crowns, tw
   // Half-funnels
   assert.deepEqual(deficitOf(ssig('*|*|*')), [1, 2]);
   assert.match(nameOf(ssig('*|*|*')), /three mirror walls and three open half-funnels/);
-  assert.match(geometryOf(ssig('*|*|*')), /infinite area: Euler characteristic −1\/2/);
+  assert.match(geometryOf(ssig('*|*|*')), /Euler characteristic −1\/2.*three open half-funnels/);
   assert.equal(partingOf(ssig('*|*|*')).numbers, 3);
   // Cylinder ff & f* & fx
   assert.deepEqual(deficitOf(ssig('ff')), [0, 1]);
@@ -158,7 +189,7 @@ test('describes all new hyperbolic classes: crosscaps, polygons, cone-crowns, tw
   assert.equal(partingOf(ssig('fx')).numbers, 1);
   // High genus ooooooo
   assert.equal(nameOf(ssig('ooooooo')), 'A closed surface of genus 7.');
-  assert.equal(geometryOf(ssig('ooooooo')), 'Hyperbolic: Euler characteristic −12, area 24π.');
+  assert.equal(geometryOf(ssig('ooooooo')), 'Hyperbolic: Euler characteristic −12.');
   assert.equal(partingOf(ssig('ooooooo')).numbers, 36);
   assert.match(partingOf(ssig('ooooooo')).text, /^Eleven cuts part it into twelve pairs of pants\./);
 });
@@ -185,12 +216,12 @@ test('describes all Euclidean wallpapers (17) and friezes (7)', () => {
 
 test('describes all spherical orbifolds (including bare 1 and axial families) and all Thurston bad orbifolds', () => {
   assert.equal(nameOf(ssig('1')), 'A bare sphere with no cone points or mirrors.');
-  assert.equal(geometryOf(ssig('1')), 'Spherical: Euler characteristic 2, area 4π on the unit sphere (symmetry group of order 1).');
+  assert.equal(geometryOf(ssig('1')), 'Spherical: Euler characteristic 2 (symmetry group of order 1).');
   assert.equal(partingOf(ssig('1')).numbers, 0);
-  assert.equal(geometryOf(ssig('*532')), 'Spherical: Euler characteristic 1/60, area π/30 on the unit sphere (symmetry group of order 120).');
+  assert.equal(geometryOf(ssig('*532')), 'Spherical: Euler characteristic 1/60 (symmetry group of order 120).');
   assert.equal(nameOf(ssig('x')), 'A real projective plane.');
-  assert.equal(geometryOf(ssig('x')), 'Spherical: Euler characteristic 1, area 2π on the unit sphere (symmetry group of order 2).');
-  assert.equal(geometryOf(ssig('*22(12)')), 'Spherical: Euler characteristic 1/24, area π/12 on the unit sphere (symmetry group of order 48).');
+  assert.equal(geometryOf(ssig('x')), 'Spherical: Euler characteristic 1 (symmetry group of order 2).');
+  assert.equal(geometryOf(ssig('*22(12)')), 'Spherical: Euler characteristic 1/24 (symmetry group of order 48).');
   // Bad orbifolds
   for (const [txt, chiStr] of [['3', '4/3'], ['23', '5/6'], ['*3', '2/3'], ['*23', '5/12'], ['∞', '1'], ['2∞', '1/2'], ['*∞', '1/2'], ['*2∞', '1/4']]) {
     const s = ssig(txt);
@@ -200,12 +231,13 @@ test('describes all spherical orbifolds (including bare 1 and axial families) an
   }
 });
 
-test('describe() produces exact, well-formed sentences for all 103 famous orbifolds', () => {
+test('describe() produces exact, well-formed sentences for all 103 famous orbifolds (without area)', () => {
   const showcase = JSON.parse(fs.readFileSync(SOURCE, 'utf8'));
   for (const e of showcase.entries) {
     const s = ssig(e.ascii);
     const d = describe(s);
     const cl = classifySignature(s);
+    assert.doesNotMatch([d.name, d.geometry, d.note, d.parting].join(' '), /\barea\b/i, e.ascii);
     for (const k of ['name', 'geometry', 'parting']) {
       assert.match(d[k], /^[A-Z].*[.)]$/, `${e.id} ${k}: ${d[k]}`);
     }

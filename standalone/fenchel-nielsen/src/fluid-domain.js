@@ -434,6 +434,64 @@ export function buildFluidDomain(model) {
   if ((st.F || 0) > 0 || !(surfArea > 0.2)) surfArea = Math.max(2.5, surfArea);
   const splatRadius = Math.max(0.075, Math.min(0.22, 0.115 * Math.sqrt(surfArea / Math.PI)));
 
+  let domCenter = [0, 0];
+  let domHalf = [rBox, rBox];
+  if (finalPoly && finalPoly.P && finalPoly.P.length) {
+    const kleinToPoincare = (p) => {
+      const r2 = p[0] * p[0] + p[1] * p[1];
+      const d = 1 + Math.sqrt(Math.max(0, 1 - r2));
+      return [p[0] / d, p[1] / d];
+    };
+    let minX = 0, maxX = 0, minY = 0, maxY = 0;
+    const includePt = (pt) => {
+      if (pt[0] < minX) minX = pt[0];
+      if (pt[0] > maxX) maxX = pt[0];
+      if (pt[1] < minY) minY = pt[1];
+      if (pt[1] > maxY) maxY = pt[1];
+    };
+    const P = finalPoly.P;
+    const own = finalPoly.own;
+    const nPoly = P.length;
+    for (let i = 0; i < nPoly; i++) {
+      const a = P[i];
+      const b = P[(i + 1) % nPoly];
+      includePt(kleinToPoincare(a));
+      if (own[i] < 0) {
+        const ang0 = Math.atan2(a[1], a[0]);
+        let dAng = Math.atan2(b[1], b[0]) - ang0;
+        if (dAng <= -Math.PI) dAng += 2 * Math.PI;
+        else if (dAng > Math.PI) dAng -= 2 * Math.PI;
+        for (let k = 1; k <= 4; k++) {
+          const ang = ang0 + (k / 5) * dAng;
+          includePt([Math.cos(ang), Math.sin(ang)]);
+        }
+      } else {
+        includePt(kleinToPoincare([0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])]));
+      }
+    }
+    const padX = Math.max(0.04, 0.07 * (maxX - minX));
+    const padY = Math.max(0.04, 0.07 * (maxY - minY));
+    const x0 = Math.max(-0.98, minX - padX);
+    const x1 = Math.min(0.98, maxX + padX);
+    const y0 = Math.max(-0.98, minY - padY);
+    const y1 = Math.min(0.98, maxY + padY);
+    let cx = 0.5 * (x0 + x1);
+    let cy = 0.5 * (y0 + y1);
+    let hx = Math.max(0.08, 0.5 * (x1 - x0));
+    let hy = Math.max(0.08, 0.5 * (y1 - y0));
+    const MAX_BOX_ASPECT = 2.5;
+    if (hy > MAX_BOX_ASPECT * hx) {
+      hx = Math.min(0.98, hy / MAX_BOX_ASPECT);
+      cx = Math.max(-0.98 + hx, Math.min(0.98 - hx, cx));
+    }
+    if (hx > MAX_BOX_ASPECT * hy) {
+      hy = Math.min(0.98, hx / MAX_BOX_ASPECT);
+      cy = Math.max(-0.98 + hy, Math.min(0.98 - hy, cy));
+    }
+    domCenter = [cx, cy];
+    domHalf = [hx, hy];
+  }
+
   return {
     kind: 'H',
     key,
@@ -444,6 +502,8 @@ export function buildFluidDomain(model) {
     walls,
     rMaxP,
     rBox,
+    domCenter,
+    domHalf,
     hasIdeal,
     splatRadius,
   };
@@ -557,10 +617,13 @@ export function nearbySplatCopies(domain, qIn, vIn, rHyp, maxCopies = MAX_SPLAT_
   const zIn = toDisc(qBase);
   const walls = domain.walls || [];
 
+  const dc = domain.domCenter || [0, 0];
+  const dh = domain.domHalf || [domain.rBox, domain.rBox];
   const inExpandedBox = (zK) => {
     const r2 = zK[0] * zK[0] + zK[1] * zK[1];
-    const limit = Math.min(0.992, domain.rBox + 2.2 * rHyp * Math.max(0.05, 0.5 * (1 - r2)));
-    return Math.max(Math.abs(zK[0]), Math.abs(zK[1])) <= limit;
+    if (r2 >= 0.996) return false;
+    const margin = 2.2 * rHyp * Math.max(0.05, 0.5 * (1 - r2));
+    return Math.abs(zK[0] - dc[0]) <= dh[0] + margin && Math.abs(zK[1] - dc[1]) <= dh[1] + margin;
   };
 
   const kept = [{ g: I3, q: qBase, v: [vIn[0], vIn[1]] }];
@@ -732,7 +795,10 @@ const STARTER_COLORS = [
  */
 export function starterSplats(domain, count = 4, opts = {}) {
   const n = Math.max(1, count | 0);
-  const splatR = Number.isFinite(opts?.radius) && opts.radius > 0 ? opts.radius : domain.splatRadius;
+  const defaultR = domain.kind === 'H' && domain.rMaxP > 0.05 && domain.rMaxP < 0.45
+    ? Math.max(0.036, Math.min(domain.splatRadius, 0.165 * domain.rMaxP))
+    : domain.splatRadius;
+  const splatR = Number.isFinite(opts?.radius) && opts.radius > 0 ? opts.radius : defaultR;
   const out = [];
 
   if (domain.kind === 'E') {
@@ -773,7 +839,8 @@ export function starterSplats(domain, count = 4, opts = {}) {
     const uy = r > 1e-4 ? zIn[0] / r : Math.cos(ang);
     const rx = r > 1e-4 ? -zIn[0] / r : -Math.cos(ang);
     const ry = r > 1e-4 ? -zIn[1] / r : -Math.sin(ang);
-    const spd = 5.4;
+    const domScale = domain.rMaxP > 0.05 ? Math.min(1.0, Math.max(0.42, domain.rMaxP / 0.55)) : 0.85;
+    const spd = 5.4 * domScale;
     const vIn = [spd * (0.94 * ux + 0.34 * rx), spd * (0.94 * uy + 0.34 * ry)];
     const copies = nearbySplatCopies(domain, folded.q, vIn, splatR);
     out.push({

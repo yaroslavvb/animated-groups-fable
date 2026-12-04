@@ -40,7 +40,7 @@ test('module exports expected constants, factory, and shader registry', () => {
 
 test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/UBO', () => {
   const shaderEntries = Object.entries(FLUID_SHADERS).filter(([k, v]) => (k.endsWith('_VS') || k.endsWith('_FS')) && typeof v === 'string');
-  assert.equal(shaderEntries.length, 16);
+  assert.equal(shaderEntries.length, 17);
 
   for (const [name, src] of shaderEntries) {
     assert.ok(src.startsWith('#version 300 es\n'), `${name}: must start with #version 300 es`);
@@ -79,17 +79,30 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
     assert.ok(src.includes('uniform vec3 uSplatQ[12];'), `${name}: missing uSplatQ[12]`);
     assert.ok(src.includes('uniform float uSplatRadius;'), `${name}: missing uSplatRadius`);
     assert.ok(src.includes('uniform vec2 uSplatUV;'), `${name}: missing uSplatUV`);
-    assert.ok(src.includes('lamH(uv, uRbox)'), `${name}: missing lamH(uv, uRbox) local texel scale`);
+    assert.ok(src.includes('lamH(uv, uDomCenter, uDomHalf)'), `${name}: missing lamH(uv, uDomCenter, uDomHalf) local texel scale`);
     assert.ok(src.includes('float texSize'), `${name}: missing texSize local texel floor`);
     assert.ok(src.includes('float rEff = max(uSplatRadius,'), `${name}: missing rEff texel floor`);
   }
 
+  assert.ok(FLUID_SHADERS.MACCORMACK_DYE_FS.includes('uniform sampler2D uDyeHat;'));
+  assert.ok(FLUID_SHADERS.MACCORMACK_DYE_FS.includes('clamp(phiCorr, cMin, cMax)'));
   assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform mat3 uPicToDom;'));
   assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform int uChart;'));
   assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform vec4 uUhp;'));
   assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform float uDark;'));
+  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform int uDyeRes;'));
+  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform vec2 uDomCenter;'));
+  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('uniform vec2 uDomHalf;'));
+  assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('sampleDyeCrisp'));
   assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('dFdx(') && FLUID_SHADERS.DISPLAY_FS.includes('dFdy('));
   assert.ok(FLUID_SHADERS.PRESSURE_FS.includes('uniform vec3 uGinv;'));
+  assert.ok(FLUID_SHADERS.PRESSURE_FS.includes('uniform vec2 uDomHalf;'));
+  assert.ok(FLUID_SHADERS.BAKE_FOLD_LUT_FS.includes('r2Raw >= 0.94 || onBorder'));
+  assert.ok(FLUID_SHADERS.BAKE_FOLD_LUT_FS.includes('vec4(-2.0, 0.0, 0.0, 0.0)'));
+  assert.ok(FLUID_SHADERS.SYNC_VEL_FS.includes('f.x < -1.5'));
+  assert.ok(FLUID_SHADERS.PRESSURE_FS.includes('f.x < -1.5'));
+  assert.ok(FLUID_SHADERS.GRAD_SUB_FS.includes('if (sp > 28.0) vel *= 28.0 / sp;') && FLUID_SHADERS.GRAD_SUB_FS.includes('if (!(sp >= 0.0))'));
+  assert.ok(FLUID_SHADERS.ADVECT_VEL_FS.includes('if (sp > 28.0) outV *= 28.0 / sp;') && FLUID_SHADERS.ADVECT_VEL_FS.includes('if (!(sp >= 0.0))'));
 });
 
 test('graceful no-op fallback in Node when DOM/WebGL2 is absent', () => {
@@ -337,7 +350,7 @@ test('lazy WebGL2 setup, domain baking, simulation step, render, and context los
     assert.equal(f.isReady(), true);
     assert.equal(f.isActive(), true);
     assert.equal(env.createdCanvas.style.visibility, '');
-    assert.equal(env.events.programsCompiled, 15);
+    assert.equal(env.events.programsCompiled, 16);
     assert.equal(env.events.uniformBlockBindings, 3);
     assert.equal(f.stats().format, 'R16F/RG16F/RGBA16F');
 
@@ -350,6 +363,10 @@ test('lazy WebGL2 setup, domain baking, simulation step, render, and context los
     };
     const hDomain = { kind: 'H', walls: [wall], rBox: 0.9, splatRadius: 0.14 };
     f.setDomain(hDomain, { preserve: false });
+    assert.deepEqual(f.stats().domHalf, [0.9, 0.9]);
+    f.setDomain({ ...hDomain, domCenter: [0.01, 0.3], domHalf: [0.27, 0.64] }, { preserve: true, remapM: [1, 0, 0, 0, 1, 0, 0, 0, 1] });
+    assert.deepEqual(f.stats().domCenter, [0.01, 0.3]);
+    assert.deepEqual(f.stats().domHalf, [0.27, 0.64]);
     assert.ok(env.events.uboUploads >= 1);
     assert.equal(f.isAwake(), true);
 
