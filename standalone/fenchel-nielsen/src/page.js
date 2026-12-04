@@ -8,8 +8,8 @@ import './frame-clock.js'; // first: full-rate requestAnimationFrame inside spac
 import { makeModel, parseSignature, FRIEZES, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, COLORS } from './model.js';
 import { collars, rims, scene, pick, ribOf, protoStats as sceneStats } from './pattern.js';
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
-import { weave, linesOf, bandOf, crossingsOf } from './weave.js';
-import { groupsOf } from './weaving.js';
+import { weave, linesOf, bandOf, crossingsOf, rateOf } from './weave.js';
+import { groupsOf, kagomeOf, KAGOME } from './weaving.js';
 import { sizesFor, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
@@ -115,9 +115,11 @@ const print = { kind: 'chain', theta: [], size: [], polys: [], corner: [] };
  * I should be able to click it and select other patterns"). 'chain' is the Voronoi chainmail, what a bare address
  * shows; 'commas' the plain print; the others are made of the same cells as the chainmail (prints.js).
  */
-const PRINTS = ['chain', 'commas', 'weave', ...CELL_PRINTS, 'fluid'];
+const PRINTS = ['chain', 'commas', 'weave', 'kagome', ...CELL_PRINTS, 'fluid'];
 /** Is the print made of strands laid at every copy of every feature (the chainmail and its kin)? */
-const strandy = () => print.kind !== 'commas' && print.kind !== 'weave' && print.kind !== 'fluid';
+const strandy = () => print.kind !== 'commas' && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid';
+/** Is the print one of bands along the closed geodesics (the Weave, or the Kagome weave)? */
+const woven = () => print.kind === 'weave' || print.kind === 'kagome';
 
 const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
 const cutNo = (id) => { const i = cutsOf(m).findIndex((c) => c.id === id); return i < 0 ? '' : String(i + 1); };
@@ -1133,10 +1135,12 @@ function weaveOf(raw, lit) {
       const next = weave(m, null, { was: W });
       for (const c of next.classes) if (c.born) wv.born.set(c.key, now);
       wv.W = W = next;
-    } else if (!wv.timer) wv.timer = setTimeout(() => { wv.timer = 0; if (print.kind === 'weave') { dirty2 = true; request(); } }, 170);
+    } else if (!wv.timer) wv.timer = setTimeout(() => { wv.timer = 0; if (woven()) { dirty2 = true; request(); } }, 170);
   }
   const wide = hyp0(W) ? Math.min(1, (WEAVE_NARROW * W.lmin) / (W.W0 || WEAVE.W0)) : 1;
-  const hyp = m.kind === 'H', R = hyp ? Math.min(sceneRadius(), disc.sightOf((W.W0 || WEAVE.W0) * wide)) : disc.radius();
+  // (the Kagome's bands are wider than the Weave's: lines are listed as far out as a band of its width can be seen)
+  const k0 = print.kind === 'kagome' ? (hyp0(W) ? Math.min(KAGOME.W0, KAGOME.NARROW * W.lmin) : KAGOME.W0) : 0;
+  const hyp = m.kind === 'H', R = hyp ? Math.min(sceneRadius(), disc.sightOf(k0 || (W.W0 || WEAVE.W0) * wide)) : disc.radius();
   const lines = hyp ? linesOf(m, W, raw.tiles || [], R) : linesOf(m, W, null, R);
   // (the copies of the point features that every line between them and the middle is listed for)
   const lim = Math.cosh(R - 0.05), pts = [];
@@ -1147,7 +1151,24 @@ function weaveOf(raw, lit) {
   if (hyp) for (const r of raw.rows || []) if (r.p[2] < lim) wit.push({ g: r.c + ':' + r.s, p: r.p });
   let growing = false;
   const grow = (k) => { const t0 = wv.born.get(k); if (t0 === undefined) return wide; const u = (now - t0) / GROW_MS; if (u >= 1) { wv.born.delete(k); return wide; } growing = true; return wide * u * u * (3 - 2 * u); };
-  const groups = groupsOf(W, lines, bandOf, pts, wv.pointAt.size, wv.memo, { colors: wv.colors, loose: wv.loose, through: throughOf, plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined, own: (c) => { const q = m.kind === 'H' && c.cut !== undefined ? m.st.cuts[c.cut] : null, x = q && (q.open || q.mir !== undefined) ? featAt.get('c' + c.cut) : null; return x ? x.color : null; }, wit, grow: wv.born.size || wide < 1 ? grow : null, lit: lit.size ? (c) => c.cut !== undefined && lit.has(String(c.cut)) : null });
+  const kinds = { colors: wv.colors, loose: wv.loose, through: throughOf, plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined, own: (c) => { const q = m.kind === 'H' && c.cut !== undefined ? m.st.cuts[c.cut] : null, x = q && (q.open || q.mir !== undefined) ? featAt.get('c' + c.cut) : null; return x ? x.color : null; }, wit, lit: lit.size ? (c) => c.cut !== undefined && lit.has(String(c.cut)) : null };
+  let groups;
+  if (print.kind === 'kagome' && wv.loose) {
+    // (a surface of three features has no simple closed geodesic, and its closed geodesics cross themselves: no band
+    // of the kagome weave can be drawn there, which never lets a band of one colour cross one of its own)
+    groups = []; wv.picked = []; wv.pile = [];
+  } else if (print.kind === 'kagome') {
+    // (the kagome weave: one band of each colour, woven over and under by colour; weaving.js kagomeOf. Its bands are
+    // wider than the Weave's, as there are fewer; on the flat pillow they lie half way between the rows of cone
+    // points, where no three meet, and take the colours of their lines through them: the study's proposal 4)
+    const draw = m.kind === 'E' ? linesOf(m, { ...W, opt: { ...W.opt, between: true } }, null, R) : null;
+    groups = kagomeOf(W, lines, pts, wv.pointAt.size, wv.memo, { ...kinds, draw, width: () => k0, born: wv.born.size ? (c) => grow(c.key) / (wide || 1) : null, rate: rateOf(m, W) });
+    wv.picked = groups.picked;
+    wv.pile = groups.filter((g) => !g.on).map((g) => ({ color: g.color, over: g.over.map((j) => groups[j].color) }));
+  } else {
+    groups = groupsOf(W, lines, bandOf, pts, wv.pointAt.size, wv.memo, { ...kinds, grow: wv.born.size || wide < 1 ? grow : null });
+    wv.picked = null; wv.pile = null;
+  }
   if (growing) { dirty2 = true; request(); }
   times.bands = lines.length;
   return groups;
@@ -1271,12 +1292,12 @@ function draw2(preRaw = null, motion = null) {
   for (const x of feats) if (x.kind === 'crown' && cones.has(x.i)) for (const k of x.corners) cones.add(nF + k);      // (a chosen crown lights its corners)
   // (with the chainmail the cone points have collars; an end of a handle keeps its comma in either print)
   // (the chainmail has no commas at all: his note of Mon 30 Nov 2026, "For the chainmail, I don't need the commas")
-  const weaving = print.kind === 'weave', bare = strands || weaving || print.kind === 'fluid';
+  const weaving = woven(), bare = strands || weaving || print.kind === 'fluid';
   const polys = (bare ? print.polys.map(() => null) : print.polys).map((pp, i) => (feats[i].kind === 'crown' ? null : pp)).concat(bare ? print.corner.map(() => null) : print.corner);
   // (the weave: the band of a cut that is chosen, or whose card is pointed at, is lit; and a chosen feature, which
   // has neither a collar nor a comma there, is drawn large as the cone points on a cut's carved side are)
-  let woven = null;
-  if (weaving) { const t3 = performance.now(), lit = new Set([...cuts].map(String)); if (active !== null) lit.add(String(active)); woven = weaveOf(raw, lit); times.weave = performance.now() - t3; } else times.weave = 0;
+  let wovenGroups = null;
+  if (weaving) { const t3 = performance.now(), lit = new Set([...cuts].map(String)); if (active !== null) lit.add(String(active)); wovenGroups = weaveOf(raw, lit); times.weave = performance.now() - t3; } else times.weave = 0;
   const marked = active !== null ? new Set(carvedSide(active)) : null, mark = weaving && cones.size ? new Set([...cones, ...(marked || [])]) : marked;
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   if (encKey !== markUnitsFor || !markUnitsCached) {
@@ -1285,7 +1306,7 @@ function draw2(preRaw = null, motion = null) {
   }
   // (has the pattern rested? then the names are picked anew: disc.js, tags)
   const rest = !disc.moving() && !glide && !pendingSlide && performance.now() - movedAt >= NAME_REST;
-  disc.draw({ kind: m.kind, chart: chartKind, uhpAngle, scene: sc, weave: woven, collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), orders: feats.map((x) => (x.kind === 'cone' ? x.order : 0)).concat(corners.map((p) => (Number.isFinite(p) ? p : 0))), markUnit: markUnitsCached, sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion, lod: lodGov.lod, drsTier: lodGov.drsTier, fluid: print.kind === 'fluid', fluidOverlaySkip: false });
+  disc.draw({ kind: m.kind, chart: chartKind, uhpAngle, scene: sc, weave: wovenGroups, woven: print.kind === 'kagome', collar: strands ? collar : [], levelGap: print.kind === 'ripples' ? rippleStep(m) : 0, commas: { polys, frames: frames.concat(corners.map(() => ID)), size: print.size.concat(corners.map(() => CORNER_SIZE)) }, colors: feats.map((x) => x.color).concat(corners.map((_, k) => (crownOf(k) || { color: '#555' }).color)), orders: feats.map((x) => (x.kind === 'cone' ? x.order : 0)).concat(corners.map((p) => (Number.isFinite(p) ? p : 0))), markUnit: markUnitsCached, sel: { cones, cuts }, mark, preview: sel.length === 2 ? pv : null, names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(corners.map(() => null)), rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion, lod: lodGov.lod, drsTier: lodGov.drsTier, fluid: print.kind === 'fluid', fluidOverlaySkip: false });
   times.paint = performance.now() - t2;
   const jsFrame = times.scene + times.paint + times.weave + times.collars;
   lodGov.jsEma = lodGov.jsEma === 0 ? jsFrame : 0.25 * jsFrame + 0.75 * lodGov.jsEma;
@@ -2138,4 +2159,4 @@ function lodStill(lod = 0, tier = 0, motion = null) {
 // (state().settling: the pattern's names are still to come up. A pattern out of sight is not drawn since 3 Dec 2026
 // (the frame loop passes it over), so its names would be "to come" for as long as the Surface is in front: only a
 // pattern that is shown can be settling. tools/check.mjs waits on this, and hung on a phone with the Surface in front.)
-window.fn = { proto: protoStats, lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

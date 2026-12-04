@@ -359,7 +359,7 @@ section('six cone points: taps on the surface, a cut of a cut', async () => {
     await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
   }
   // (the cuts are no longer drawn as lines: his ask of Wed 2 Dec 2026, "remove the cuts checkbox")
-  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print option').count()) === 5, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a list (of five, including Fluid)');
+  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print option').count()) === 6, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a list (of six, including Kagome and Fluid)');
   await ctx.close();
 }, 19);
 
@@ -1703,7 +1703,7 @@ section('the print is chosen from a list: prints and cuts', async () => {
   const kinds = ls.prints || [];
   const names = await L.locator('#print option').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print option')].map((x) => x.value));
   ok(ls.print === 'chain' && (await L.inputValue('#print')) === 'chain' && names[0] === 'Voronoi chainmail' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi chainmail", and the name opens a list; the page can still draw rings and ripples', `(${names.join(', ')})`);
-  ok(values.join() === 'chain,commas,weave,pebbles,fluid' && ls.listed.join() === values.join() && (await L.getAttribute('#print', 'aria-label')), 'the list holds five prints (Rings and Ripples have left it, Fluid joined it), and says what it is to a screen reader', `(${values.join(', ')})`);
+  ok(values.join() === 'chain,commas,weave,kagome,pebbles,fluid' && ls.listed.join() === values.join() && (await L.getAttribute('#print', 'aria-label')), 'the list holds six prints (Rings and Ripples have left it; Kagome came after the Weave on 3 Dec, and Fluid joined it), and says what it is to a screen reader', `(${values.join(', ')})`);
   let allDrawn = true, why = '';
   const glUsed = {};
   for (const k of kinds) {
@@ -1817,6 +1817,106 @@ section('the print is chosen from a list: weave, addresses, phone', async () => 
     await sc2.close();
   }
 }, 20, { solo: true });
+// ---- the Kagome weave
+// (By itself once the pool is done, as the weave's own section: it sweeps a Twist, and reads the picture at every
+// crossing on seven surfaces.)
+section('the Kagome weave: one band of each colour, over and under by the colour ring', async () => {
+  const { ctx: lc, page: L } = await open({ viewport: { width: 1280, height: 900 } }, 'k=2345', true);
+  // the Kagome weave (his ask, Thu 3 Dec 2026: "Implement the weave suggestions for the fenchel Nielsen visualizer ...
+  // patterns where I don't have colors of the strands of the same color intersecting at one place. And I like this
+  // Kagome-style layering where things go over and under"): one band of each colour, over and under by the colour ring
+  {
+    const BLUE = '#0072B2', ORANGE = '#D55E00', PURPLE = '#882E72';
+    const go = async (h) => { await L.evaluate((h) => { location.hash = h; }, h); await L.waitForTimeout(500); await rest(L); return L.evaluate(() => ({ k: window.fn.kagome(), pile: window.fn.kagomePile() })); };
+    const drawnOf = (k) => (k || []).map((p) => ({ color: p.color, n: p.classes.filter((c) => c.drawn > 0).length })).filter((p) => p.n);
+    let r = await go('k=3333&p=01a.a23&c=2.63392_0_1&print=kagome');
+    let d = drawnOf(r.k);
+    const twins = r.k ? r.k.find((p) => p.color === ORANGE).classes.filter((c, i, a) => Math.abs(c.len - a[0].len) < 1e-6) : [];
+    ok(d.length === 3 && d.every((p) => p.n === 1) && [BLUE, ORANGE, PURPLE].every((c) => d.some((p) => p.color === c)) && twins.length === 2 && (await inked(L, 'c2')) > 6, 'Kagome on 3333: three bands, one of each colour; of the two orange classes equally long at Twist 0 one is drawn', `(${d.map((p) => p.color + ' x' + p.n).join(', ')}; ${twins.length} orange twins)`);
+    ok(r.pile && r.pile.map((g) => g.color).join() === [PURPLE, ORANGE, BLUE].join() && r.pile[0].over.join() === BLUE && !r.pile[1].over.length && !r.pile[2].over.length, 'painted purple, orange, blue, and purple again over blue: blue over orange over purple over blue', r.pile ? `(${r.pile.map((g) => g.color + (g.over.length ? '>' + g.over.join('+') : '')).join(' ')})` : '');
+    // the middle of the picture, where purple crosses blue: purple is on top
+    const mid = await L.evaluate(() => { const sh = window.fn.shot(), w = sh.w, h = sh.data.length / 4 / w, i = 4 * (Math.round(h / 2) * w + Math.round(w / 2)); return [sh.data[i], sh.data[i + 1], sh.data[i + 2]]; });
+    ok(Math.abs(mid[0] - 0x88) + Math.abs(mid[1] - 0x2e) + Math.abs(mid[2] - 0x72) < 40, 'where purple crosses blue in the middle of 3333, purple lies over blue', `(the middle pixel is rgb(${mid.join(', ')}))`);
+    // under the Twist through the tie: never two bands of one colour at once, and every step moves the picture a little
+    const tsweep = await L.evaluate(([n]) => {
+      const el = document.querySelectorAll('.card')[0].querySelectorAll('input[type=range]')[1], out = [];
+      const far = (a, b) => { let c = 0; for (let j = 0; j < a.length; j += 4) if (Math.abs(a[j] - b[j]) + Math.abs(a[j + 1] - b[j + 1]) + Math.abs(a[j + 2] - b[j + 2]) > 40) c++; return c / (a.length / 4); };
+      const put = (v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); return window.fn.shot().data; };
+      let prev = put(-0.5).slice(), twice = 0, where = '';
+      for (let i = 1; i <= n; i++) {
+        const v = -0.5 + i / n, dd = put(v);
+        out.push(far(prev, dd)); prev = dd.slice();
+        for (const p of window.fn.kagome() || []) if (p.classes.filter((c) => c.drawn > 0 && c.fade >= 0.15).length > 1) { twice++; where = where || `${p.color} at Twist ${v.toFixed(3)}`; }
+      }
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return { out, twice, where };
+    }, [125]);
+    const spike = (() => { let s = 0; for (let i = 1; i + 1 < tsweep.out.length; i++) s = Math.max(s, tsweep.out[i] / (Math.max(tsweep.out[i - 1], tsweep.out[i + 1]) + 0.002)); return s; })();
+    ok(!tsweep.twice && spike < 2.5, 'Kagome on 3333 under its Twist from one end to the other in 125 steps: no two bands of one colour at any step, and no step changes the picture far more than the steps beside it', `(${tsweep.twice ? tsweep.twice + ' steps with two, first ' + tsweep.where + '; ' : ''}the sharpest step is ${spike.toFixed(2)} times its neighbours)`);
+    // the flat 2222: three colours, one band of each; three features (23∞): no simple closed geodesic, no band
+    r = await go('k=2222&print=kagome');
+    d = drawnOf(r.k);
+    ok(d.length === 3 && d.every((p) => p.n === 1) && (await inked(L, 'c2')) > 6, 'Kagome on the flat 2222: three bands, one of each colour', `(${d.map((p) => p.color + ' x' + p.n).join(', ')})`);
+    r = await go('k=23i&print=kagome');
+    ok(r.k && r.k.length === 0 && r.pile && r.pile.length === 0 && !errors.length, 'Kagome on 23∞, which has no simple closed geodesic: no band is drawn, and no error', `(${r.k ? r.k.length : 'none'} colours)`);
+    // every crossing in sight (the disc, the plane): the colour that should lie on top does, read from the picture at
+    // the middle of the crossing (the groups' over lists, weaving.js overOf). Crossings within a third band's halo
+    // are left out: there that band, or its gap, is what shows. Where three colours that stand in a ring cross close
+    // together one crossing has no right way: 44444 has three such as it opens (README, "Where it fails").
+    const tops = async (h) => {
+      await L.evaluate(() => { const d = window.fn.disc; if (!d.__orig) { d.__orig = d.draw; d.draw = function (o) { window.__lastDraw = o; return d.__orig.apply(this, arguments); }; } });
+      await go(h);
+      return L.evaluate(() => {
+        const d = window.fn.disc, o = window.__lastDraw;
+        if (!o || !o.weave) return { err: 'no draw' };
+        const cv = document.getElementById('c2'), img = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), rect = cv.getBoundingClientRect(), dpr = cv.width / rect.width;
+        const hyp = o.kind === 'H';
+        const zOf = (x, y) => { const q = d.toPoint(x, y); if (!q) return null; const p = q.p; return hyp ? [p[0] / (1 + p[2]), p[1] / (1 + p[2])] : [p[0], p[1]]; };
+        const mx = rect.width / 2, my = rect.height / 2, z0 = zOf(mx, my), zx = zOf(mx + 40, my), zy = zOf(mx, my + 40);
+        const ax = (zx[0] - z0[0]) / 40, ay = (zy[1] - z0[1]) / 40, cxx = mx - z0[0] / ax, cyy = my - z0[1] / ay, Rs = Math.abs(1 / ax);
+        const G = o.weave.filter((g) => !g.on), over = (i, j) => (i < j ? G[i].over.includes(j) : !G[j].over.includes(i));
+        const md = (u, v) => u[0] * v[0] + u[1] * v[1] - u[2] * v[2], mc = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], -(a[0] * b[1] - a[1] * b[0])];
+        const L2 = [];
+        G.forEach((g, gi) => g.lines.forEach((l) => { if (l.half > 0) L2.push({ gi, half: l.half, n: l.n ? l.n.map((x) => x / Math.sqrt(md(l.n, l.n))) : null, p: l.p, t: l.t }); }));
+        const meet = (a, b) => {
+          if (hyp) { const c = mc(a.n, b.n), cc = -md(c, c); if (!(cc > 0)) return null; const k = (c[2] < 0 ? -1 : 1) / Math.sqrt(cc); return [c[0] * k, c[1] * k, c[2] * k]; }
+          const det = a.t[0] * b.t[1] - a.t[1] * b.t[0]; if (Math.abs(det) < 1e-9) return null;
+          const dx = b.p[0] - a.p[0], dy = b.p[1] - a.p[1], t = (dx * b.t[1] - dy * b.t[0]) / det; return [a.p[0] + t * a.t[0], a.p[1] + t * a.t[1], 1];
+        };
+        const dist = (X, l) => (hyp ? Math.asinh(Math.abs(md(X, l.n))) : Math.abs(-l.t[1] * (X[0] - l.p[0]) + l.t[0] * (X[1] - l.p[1])));
+        const rgb = G.map((g) => [1, 3, 5].map((t) => parseInt(g.color.slice(t, t + 2), 16)));
+        let right = 0, wrong = 0, where = '';
+        for (let u = 0; u < L2.length; u++) for (let v = u + 1; v < L2.length; v++) {
+          const a = L2[u], b = L2[v];
+          if (a.gi === b.gi) continue;
+          const X = meet(a, b);
+          if (!X) continue;
+          const z = hyp ? [X[0] / (1 + X[2]), X[1] / (1 + X[2])] : [X[0], X[1]], sx = cxx + z[0] / ax, sy = cyy + z[1] / ay, per = hyp ? Rs / (1 + X[2]) : Rs;
+          if (Math.min(a.half, b.half) * per < 3 || sx < 4 || sy < 4 || sx > rect.width - 4 || sy > rect.height - 4) continue;
+          if (L2.some((c, w) => w !== u && w !== v && dist(X, c) < 1.84 * c.half + 2 / per)) continue;
+          const i4 = 4 * (Math.round(sy * dpr) * cv.width + Math.round(sx * dpr)), c = [img.data[i4], img.data[i4 + 1], img.data[i4 + 2]];
+          const da = Math.hypot(c[0] - rgb[a.gi][0], c[1] - rgb[a.gi][1], c[2] - rgb[a.gi][2]), db = Math.hypot(c[0] - rgb[b.gi][0], c[1] - rgb[b.gi][1], c[2] - rgb[b.gi][2]);
+          const want = over(a.gi, b.gi) ? a.gi : b.gi, got = Math.min(da, db) > 60 ? -1 : da < db ? a.gi : b.gi;
+          if (got === want) right++; else { wrong++; where = where || `${got < 0 ? 'neither' : G[got].color} at (${sx.toFixed(0)}, ${sy.toFixed(0)}), want ${G[want].color}`; }
+        }
+        return { right, wrong, where };
+      });
+    };
+    let tbad = '', tsum = '';
+    for (const [h, most] of [['k=3333&print=kagome', 0], ['k=2345&print=kagome', 0], ['k=33333&print=kagome', 0], ['k=44444&print=kagome', 3], ['k=234567&print=kagome', 0], ['k=222222&print=kagome', 0], ['k=2222&print=kagome', 0]]) {
+      const t = await tops(h);
+      if (t.err || t.wrong > most || t.right < 12) tbad += ` ${h}: ${t.err || `${t.wrong} wrong of ${t.right + t.wrong}${t.where ? ', first ' + t.where : ''}`};`;
+      tsum += ` ${h.split('&')[0].slice(2)} ${t.right}/${t.right + t.wrong}`;
+    }
+    await L.evaluate(() => { const d = window.fn.disc; if (d.__orig) { d.draw = d.__orig; delete d.__orig; } });
+    ok(!tbad, 'Kagome: at every crossing in sight the colour that should lie on top does, on 3333, 2345, 33333, 44444 (but three in rings), 234567, 222222 and the flat 2222', tbad || `(right:${tsum})`);
+    // every chart
+    let charts = '';
+    for (const ch of ['uhp', 'klein']) { r = await go(`k=3333&print=kagome&chart=${ch}`); const dc = drawnOf(r.k); if (!(dc.length === 3 && (await inked(L, 'c2')) > 6)) charts += ` ${ch}: ${dc.length} colours`; }
+    ok(!charts && !errors.length, 'Kagome in the half-plane and the Klein disc: the same three bands, and no error', charts);
+  }
+  await lc.close();
+}, 14, { solo: true });
 
 // ---- open funnels
 section('open funnels', async () => {
@@ -2093,7 +2193,7 @@ section('the pattern as the main window', async () => {
   const to = async (h) => { await W.evaluate((h) => { location.hash = h; }, h); await waitFrames(W, 3); await rest(W); };
   await to('k=2345&print=rings');
   const pr = await W.evaluate(() => ({ print: window.fn.state().print, value: document.getElementById('print').value, listed: [...document.querySelectorAll('#print option')].map((o) => o.value).join() }));
-  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'chain,commas,weave,pebbles,fluid,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
+  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'chain,commas,weave,kagome,pebbles,fluid,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
   const woven = async (h) => { await to(h); await W.waitForFunction(() => !!window.fn.weave()); return W.evaluate(() => {
     const w = window.fn.weave(), hex = (t) => { const m = String(t).match(/\d+/g); return /^#/.test(t) ? t.toUpperCase() : m ? '#' + m.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, '0')).join('').toUpperCase() : ''; };
     const mir = window.fn.state().cuts.find((c) => c.mir !== undefined);

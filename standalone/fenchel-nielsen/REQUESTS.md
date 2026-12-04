@@ -658,3 +658,48 @@ His to judge:
 
 **Not tried:** a real iPad or phone (the cost is the mini's card, an M4's, under Chrome: Safari on an iPad, or a
 phone's card, may show the larger picture where this one did not); his eyes on the grain.
+
+## Thu 3 Dec 2026, in the session, of the Kagome weave
+
+(Session `86eadd1b`, begun on the Intel and moved to the spacesheep account that evening:
+https://spacesheep.dev/sessions/claude-code/86eadd1b-e54c-5d96-8839-ec7de374ff36 .)
+
+*"Implement the weave suggestions for the fenchel Nielsen visualizer, Um, I basically lay there and do patterns where
+I don't have colors of the strands of the same color intersecting at one place. And I like this Kagome-style
+layering where things go over and under."*
+
+The suggestions are the five that end the study he had asked for the day before, [Orbifold weaves in depth,
+"What we would add to the Fenchel–Nielsen page"](https://yaroslavvb.github.io/animated-groups-fable/orbifold-weaves-in-depth/#recommendations)
+(private Spacesheep copy: https://spacesheep.dev/@yaroslavvb/orbifold-weaves-in-depth). The trouble they answer is the
+study's: the Weave lays its bands in a pile by colour, so nothing passes over and under by turns, and two bands of one
+colour that cross run into one fill.
+
+Read as: a print in which no two bands of one colour ever cross, woven over and under by the colour cycle the study
+found on four-point spheres (blue over vermilion over purple over blue), as a kagome basket is; built from the study's
+proposals that make such a print, and leaving the Weave as it is.
+
+**Built** that night and the next day (README, "The Kagome weave"):
+
+- **Kagome**, a print of its own after the Weave in the list (`print=kagome`);
+- of each colour the shortest band, and no other of that colour that crosses it (proposal 2);
+- over and under by colour alone, a ring of the nine colours (proposal 1), painted as a pile with a gap cut round each
+  band where it lies over another, and the band painted again round each crossing where the ring turns back, with no
+  clipping (on the Intel Mac a clip cost more GPU time than the rest of a frame: 3333 had drawn 36 frames a second
+  under a Twist, now 58, the Weave's 59);
+- where two of a colour tie, as on every four-point sphere as it opens, the one that a twist along the other colours'
+  bands shortens (Wolpert's formula), so that a Cut does not change the picture; the one narrows to nothing before the
+  other widens, so nothing jumps and the two are never drawn at once;
+- the flat `2222`'s bands half way between the rows of cone points (proposal 4);
+- nothing on a surface of three features, which has no simple closed geodesic.
+
+His to judge (README has the list): a print of its own rather than a change to the Weave; bands wider than the Weave's,
+which narrow from 1.54 times the shortest of their colour;
+the moment in a tie's change when neither twin is drawn; nothing on three features; the name.
+
+**Not built:** two classes or tiers (proposal 3: a second band of a colour that crosses the first is what he asked not
+to see), the rule by direction (proposal 5), bands narrowed where three colours crowd, cloth and binder on the `22uu`.
+Where three colours that stand in a ring pass close to one point, one crossing is drawn the wrong way: on four cone
+points only with ones of order 2 (`2345`, `2333`, `2233`, `2244`), and on `44444` 3 of the 81 crossings in sight. On spheres of five or six cone points as they open, a Cut can
+still trade a band for its mirror image.
+
+**Not tried:** a real phone or tablet; Safari's engine; his own eyes at 60 Hz.

@@ -213,6 +213,39 @@ const TIER = new Map([PLAIN, ...PARTS.slice().reverse()].map((c, i) => [c, i]));
  * memo.shown, the colour it was last drawn in (the same, but for the bands through handles, whose colour says how
  * long they are). A group has z, its place in the pile.
  */
+/** Which handles a class runs through, as bits (memo.fam keeps it: of every class of the weave, in sight or not). */
+function famsOf(memo, opts) {
+  const fam = memo.fam || (memo.fam = new Map());
+  return (c) => {
+    let b = fam.get(c.key);
+    if (b === undefined) { b = opts.loose || c.mirror || !opts.through || (opts.own && opts.own(c)) ? 0 : opts.through(c) || 0; fam.set(c.key, b); }
+    return b;
+  };
+}
+/**
+ * The colour of class k by what it is (memo keeps it): a feature's own (opts.own), by its place in the list
+ * (opts.loose), gray for a mirror, its handles' colour (THROUGH) for a band through handles, gray for a waist
+ * (opts.plain), else by what it parts (partOf, colorOf). Undefined is never returned; a colour that could not be told
+ * yet (no copy of a feature in sight) is not kept, and is asked again at the next picture.
+ */
+function kindColour(W, k, lines, pts, nF, memo, opts, famOf) {
+  const c = W.classes[k];
+  let color = memo.get(c.key);
+  if (color !== undefined) return color;
+  const own = opts.own ? opts.own(c) : null;
+  if (own) { color = own; memo.set(c.key, color); }                         // (a funnel's cuff, a mirror: the feature's own colour)
+  else if (opts.loose) { color = PARTS[k % PARTS.length]; memo.set(c.key, color); }
+  else if (c.mirror) { color = PLAIN; memo.set(c.key, color); }             // (a mirror with no colour of its own: its two sides are one)
+  else if (famOf(c) > 0) { color = THROUGH[(famOf(c) - 1) % THROUGH.length]; memo.set(c.key, color); }
+  else if (opts.plain && opts.plain(c)) { color = PLAIN; memo.set(c.key, color); }
+  else {
+    const part = partOf(lines, k, pts, nF, opts.wit || []);
+    color = colorOf(part, nF, opts.colors);
+    if (part || (nF < 1 && !opts.wit)) memo.set(c.key, color);              // (nothing to tell by yet: asked again at the next picture)
+  }
+  return color;
+}
+
 export function groupsOf(W, lines, bandOf, pts, nF, memo, opts = {}) {
   const by = new Map();
   for (const l of lines) { let g = by.get(l.k); if (!g) by.set(l.k, g = []); g.push(l); }
@@ -220,12 +253,7 @@ export function groupsOf(W, lines, bandOf, pts, nF, memo, opts = {}) {
   const tier = (c) => (TIER.has(c) ? TIER.get(c) : 0.5);
   // Which handles every class of the weave runs through, and the shortest class through each set of handles: of
   // all the weave's classes, in sight or not, so that a band's colour does not change as the picture is moved about.
-  const fam = memo.fam || (memo.fam = new Map()), shown = memo.shown || (memo.shown = new Map()), least = new Map();
-  const famOf = (c) => {
-    let b = fam.get(c.key);
-    if (b === undefined) { b = opts.loose || c.mirror || !opts.through || (opts.own && opts.own(c)) ? 0 : opts.through(c) || 0; fam.set(c.key, b); }
-    return b;
-  };
+  const shown = memo.shown || (memo.shown = new Map()), least = new Map(), famOf = famsOf(memo, opts);
   for (const c of W.classes) { if (!c || c.lost) continue; const b = famOf(c); if (b > 0 && !(c.len >= least.get(b))) least.set(b, c.len); }
   for (const [k, ls] of by) {
     const c = W.classes[k];
@@ -233,20 +261,7 @@ export function groupsOf(W, lines, bandOf, pts, nF, memo, opts = {}) {
     let half = bandOf(W, k).half;
     if (opts.grow) half *= opts.grow(c.key);
     if (!(half > 0)) continue;
-    let color = memo.get(c.key);
-    if (color === undefined) {
-      const own = opts.own ? opts.own(c) : null;
-      if (own) { color = own; memo.set(c.key, color); }                     // (a funnel's cuff, a mirror: the feature's own colour)
-      else if (opts.loose) { color = PARTS[k % PARTS.length]; memo.set(c.key, color); }
-      else if (c.mirror) { color = PLAIN; memo.set(c.key, color); }         // (a mirror with no colour of its own: its two sides are one)
-      else if (famOf(c) > 0) { color = THROUGH[(famOf(c) - 1) % THROUGH.length]; memo.set(c.key, color); }
-      else if (opts.plain && opts.plain(c)) { color = PLAIN; memo.set(c.key, color); }
-      else {
-        const part = partOf(lines, k, pts, nF, opts.wit || []);
-        color = colorOf(part, nF, opts.colors);
-        if (part || (nF < 1 && !opts.wit)) memo.set(c.key, color);          // (nothing to tell by yet: asked again at the next picture)
-      }
-    }
+    const color = kindColour(W, k, lines, pts, nF, memo, opts, famOf);
     // (a band through handles: the colour of its set's ramp that its length stands for; it lies in the pile where
     // its set's colour does, the longer, and so the narrower, the higher)
     const b = famOf(c), l0 = b > 0 ? least.get(b) : 0, u = l0 > 0 ? c.len / l0 - 1 : 0;
@@ -262,4 +277,241 @@ export function groupsOf(W, lines, bandOf, pts, nF, memo, opts = {}) {
     if (opts.lit && opts.lit(c)) lit.push({ color: paint, z, on: true, lines: mine });
   }
   return [...groups.values()].sort((a, b) => a.z - b.z || (a.color < b.color ? -1 : 1)).concat(lit);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The kagome weave (his ask of Thu 3 Dec 2026: "Implement the weave suggestions for the fenchel Nielsen visualizer
+// ... patterns where I don't have ... strands of the same color intersecting at one place. And I like this
+// Kagome-style layering where things go over and under"; the suggestions are those of the study "Orbifold weaves in
+// depth", #recommendations).
+//
+// WHICH BANDS. One band of each colour: of the classes of one colour, the shortest, and no other that crosses it
+// (two of one colour that do not cross, such as the waists of two handles, are both drawn). So no two bands of one
+// colour cross, and on a sphere with four point features the picture is three bands, one of each way of pairing them,
+// woven as a kagome is. The colours are those of the Weave (groupsOf), but for the ramp of the bands through a handle:
+// a colour here says only what a band parts or runs through.
+//
+// TIES. Two classes of one colour can be equally long: on every sphere with four point features as a page opens it
+// (Twist 0, where the surface is its own mirror image), the two shortest of the third colour are mirror images. A rule
+// that drew the shorter would jump there, and one that drew both would cross them. Here one of the two is chosen,
+// the same at every such tie, and from the surface alone, so that a Cut changes nothing: the one that a twist along
+// the bands of the other colours shortens, the first colour in the ring counting by far the most (`rate`, Wolpert's
+// formula: the mirror image of a band is lengthened by the twist that shortens it).
+// It stays drawn until the other is shorter by about EPS of their length, and over MU the two then trade places: the
+// one narrows to nothing, and only then does the other widen, so that no jump is made and two bands of one colour that
+// cross are never drawn at once (for a moment, in the middle of the change, neither is). A cut of the page is chosen
+// before any band that ties with it, and where two lean alike, the one first by name.
+//
+// OVER AND UNDER. By colour alone, so that nothing a slider does can turn a crossing over: the colours stand in a
+// ring, CYCLE (the eight hues, then gray), and a band of one colour lies over a band of another when the second
+// stands an odd number of steps after the first, round the ring. Every colour lies over four and under four; on a
+// sphere with four point features this is the study's colour cycle, blue over vermilion over purple over blue, the
+// kagome's own layering. Where three bands of three colours share a point it cannot be drawn (each lies over the next):
+// there the picture is painted in a fixed order, which moves with the bands as smoothly as they move.
+//
+// No DOM here and no drawing: disc.js paints what kagomeOf says (the groups bottom first, and over each the groups
+// above it in the pile that it lies over, which it is painted over again).
+
+/** The ring of colours the over and under reads: a band of colour a lies over one of colour b when b stands an odd number of steps after a. */
+export const CYCLE = [...PARTS, PLAIN].map((h) => h.toUpperCase());
+const CYC = new Map(CYCLE.map((h, i) => [h, i]));
+/** Does a band of colour a lie over a band of colour b where the two cross? (One colour: neither, they are one fill.) */
+export function overOf(a, b) {
+  const A = String(a).toUpperCase(), B = String(b).toUpperCase();
+  if (A === B) return false;
+  const i = CYC.get(A), j = CYC.get(B);
+  // (a colour off the ring, which no class here has: under every colour on it, and among such colours by name)
+  if (i === undefined || j === undefined) return i === undefined && j === undefined ? A < B : i !== undefined;
+  return (((j - i) % CYCLE.length) + CYCLE.length) % CYCLE.length % 2 === 1;
+}
+/** A colour's place in the pile the groups are painted in, bottom first (the ring backwards): its colour then lies over the colours under it but for those an even number of steps after it, over which it is painted again. */
+export const pileOf = (h) => { const i = CYC.get(String(h).toUpperCase()); return i === undefined ? -1 : CYCLE.length - i; };
+
+/**
+ * The kagome weave's numbers.
+ *   W0      half the width of a band at its fullest (a distance on the surface), and NARROW: at most this share of the
+ *           shortest class's length (a small surface's bands are narrower)
+ *   FULL    a band is at its full width up to this share of the way from the shortest class's length to the weave's
+ *           cut (W.cut times it, 1.9 as a page opens), and narrows to nothing there: from 1.54 to 1.9 times the
+ *           shortest. At 0.8 (from 1.72) a band came in within 3 or 4 pixels of the Length's slider; at 0.6 a band
+ *           of 2244 that is 1.64 times the shortest is drawn at 0.76 of its width as the page opens
+ *   EPS     at a tie of two classes of one colour that cross, the one that a twist along the other colours' bands
+ *           shortens stays (kagomeOf, the leaning): it narrows to nothing as it comes to be longer than the other by
+ *           this share of their length, at which the other begins to widen; MU: the width of that change, as a share of
+ *           their length (half for the one, half for the other: the one is drawn in full while it is longer by no more
+ *           than EPS - MU / 2, the other once it is shorter by EPS + MU / 2). Never both at once: two bands of one
+ *           colour that cross are never drawn together
+ *   KAPPA   how unlike the two classes' leanings must be (in their length, per turn of every twist) for the choice to be
+ *           made in full: tanh((D_a - D_b) / (KAPPA * length))
+ *   NEAR    in the leaning, a band of another colour counts exp(-NEAR (len / least - 1)) as much as the shortest of its
+ *           colour. Not sharper: where two of a colour pass one another in length (on 234567 at Twist 0, under the
+ *           Length) the leaning turns over with them, and at 20 a tie's choice turned over in one step of 1/400
+ *   HOLD    a band hides the others of its colour as far as it is drawn: smoothU(fade / HOLD). At 0.15 a class coming
+ *           into the weave took its full say while it was a hair, and a band of its colour went in two steps of 1/400
+ *   GAP     the ground left between a band and one it lies over, as a share of its half-width beyond its dark edge
+ */
+export const KAGOME = { W0: 0.075, NARROW: 0.045, FULL: 0.6, EPS: 0.06, MU: 0.1, KAPPA: 0.25, NEAR: 3, HOLD: 1, GAP: 0.5 };
+const mdotL = (u, v) => u[0] * v[0] + u[1] * v[1] - u[2] * v[2];
+const smoothU = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+
+/**
+ * Do the classes a and b cross on the surface? Two lines of the plane that both run through tiles of one kind are
+ * written in that kind's frame (weave.js, chords); a and b cross where a line of one meets a line of the other, and
+ * every such meeting lies in some tile, which both lines then run through. true, false, or null if a class has no
+ * chords to tell by (it is beyond the weave's cut). In the flat plane two classes are two directions: they cross.
+ */
+export function crossOf(W, a, b) {
+  if (W.kind === 'E') return true;
+  if (!a.chords || !b.chords) return null;
+  for (const [ty, la] of a.chords) {
+    const lb = b.chords.get(ty);
+    if (!lb) continue;
+    for (const x of la) for (const y of lb) if (Math.abs(mdotL(x.n, y.n)) < 1 - 1e-9) return true;
+  }
+  return false;
+}
+
+/**
+ * The kagome weave, as groups for disc.js: bottom first, each a colour with the lines of its bands in sight, how wide
+ * each is, and `over`: the places (in this list) of the groups above it that it lies over, where it is painted again.
+ *   W, lines    weave.js: the weave and linesOf's list (every class in sight: what tells a class's colour)
+ *   pts, nF     as partOf takes them; memo as groupsOf keeps it (memo.cross: which classes cross, by their keys)
+ *   opts        groupsOf's: colors, loose, through, plain, own, wit, lit; and
+ *     draw      the lines to draw, if not `lines` (flat 2222: the lines half way between the cone points)
+ *     width     (class, k) -> half the width of its band at its fullest (KAGOME.W0, narrowed)
+ *     born      (class, k) -> 0..1: how far a class a new search found has come in (the page grows it in over time); it
+ *               is drawn, and hides the others of its colour, only so far
+ *     rate      (ka, kg) -> how fast class ka's length grows as the surface is twisted along class kg (per turn of
+ *               kg; weave.js rateOf): asked only for classes of one colour within EPS + MU / 2 of each other, to
+ *               choose between them (see TIES above). Or lean: (ks) -> Map k -> a leaning read some other way.
+ * Returns the groups, with `.picked`: for each colour drawn, its classes and how much of each is drawn (0..1).
+ */
+export function kagomeOf(W, lines, pts, nF, memo, opts = {}) {
+  const K = { ...KAGOME, ...(opts.K || {}) }, famOf = famsOf(memo, opts), cross = memo.cross || (memo.cross = new Map());
+  const out = [];
+  out.picked = [];
+  if (!(W.lmin > 0)) return out;
+  const cut = W.cut > 1 ? W.cut : W.CUT || 1.9, f0 = 1 + (cut - 1) * K.FULL;
+  const fadeOf = (c) => { const x = c.len / W.lmin; return 1 - smoothU((x - f0) / (cut - f0)); };
+  // every class of the window with a colour, by colour (a class not yet told stays out until it is)
+  const seenK = new Set();
+  for (const l of lines) seenK.add(l.k);
+  const fams = new Map();
+  W.classes.forEach((c, k) => {
+    if (!c || c.lost || !seenK.has(k)) return;
+    const f = fadeOf(c) * (opts.born ? opts.born(c, k) : 1);
+    if (!(f > 0)) return;
+    const color = kindColour(W, k, lines, pts, nF, memo, opts, famOf);
+    if (!memo.has(c.key) && !opts.loose) return;
+    let g = fams.get(color);
+    if (!g) fams.set(color, g = []);
+    g.push({ k, c, f, v: f });
+  });
+  // which of a colour cross (once for a pair: it is the same for any lengths and twists)
+  const crosses = (a, b) => {
+    const key = a.c.key < b.c.key ? a.c.key + '|' + b.c.key : b.c.key + '|' + a.c.key;
+    let x = cross.get(key);
+    if (x === undefined) { x = crossOf(W, a.c, b.c); if (x !== null) cross.set(key, x); }
+    return x !== false;
+  };
+  // the ties: classes of one colour that cross and are within EPS + MU / 2 of one another
+  const near = [];
+  for (const [color, g] of fams) {
+    if (g.length < 2) continue;
+    g.sort((a, b) => a.c.len - b.c.len);
+    for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) {
+      const a = g[i], b = g[j], d = (b.c.len - a.c.len) / (0.5 * (a.c.len + b.c.len));
+      if (d < K.EPS + K.MU / 2 && crosses(a, b)) near.push([a, b, color]);
+    }
+  }
+  // The leaning of a class at a tie: how its length moves as the surface is twisted along the bands of the other
+  // colours (opts.rate, Wolpert's formula), each band counted by how far it is in the weave (f) and how near it is to
+  // the shortest of its colour (NEAR), and the colours by their places in the ring, the first by far the most (then scaled so
+  // that the heaviest band counts one). It is the surface's own, so a Cut does not change the choice, and it moves with
+  // the numbers as smoothly as the bands do.
+  const leanBy = (a, colorA) => {
+    let s = 0, top = 0;
+    for (const [color, g] of fams) {
+      if (color === colorA) continue;
+      const i = CYC.get(String(color).toUpperCase()), cw = Math.pow(0.1, i === undefined ? CYCLE.length : i);
+      let least = Infinity;
+      for (const x of g) if (x.c.len < least) least = x.c.len;
+      for (const x of g) {
+        const w = x.f * cw * Math.exp(-K.NEAR * (x.c.len / least - 1));
+        if (!(w > 1e-12)) continue;
+        const r = opts.rate(a.k, x.k);
+        if (!Number.isFinite(r)) continue;
+        s += w * r;
+        if (w > top) top = w;
+      }
+    }
+    return top > 0 ? s / top : NaN;
+  };
+  let D = null;
+  if (near.length && opts.rate) {
+    D = new Map();
+    for (const [a, b, color] of near) for (const x of [a, b]) if (!D.has(x.k)) D.set(x.k, leanBy(x, color));
+  } else if (near.length && opts.lean) { const ks = new Set(); for (const [a, b] of near) { ks.add(a.k); ks.add(b.k); } D = opts.lean([...ks]); }
+  // how much of a is hidden by b: none while a is the shorter by EPS + MU / 2 or more, all while the longer by that
+  // much; between, a share that, with b's by a, comes to one (the tie's leaning moving where the change falls)
+  const hide = (a, b) => {
+    const m = 0.5 * (a.c.len + b.c.len), d = (a.c.len - b.c.len) / m;
+    if (d >= K.EPS + K.MU / 2) return 1;
+    if (d <= -(K.EPS + K.MU / 2)) return 0;
+    return Math.min(1, Math.max(0, (d + K.EPS * preferOf(a, b, m)) / K.MU + 0.5));
+  };
+  // Which of two about equally long is kept (1: b, -1: a): the one that a twist along the other colours' bands
+  // shortens (D, the leaning); where the two lean alike (as where a mirror of the surface itself carries the one onto
+  // the other, and nothing but a name tells them apart), the one first by name, which is the page's and not the
+  // surface's, but fixed, so that nothing jumps. The two are blended so that the choice moves with D without a jump.
+  const preferOf = (a, b, m) => {
+    const name = a.c.key > b.c.key ? 1 : -1, da = D && D.get(a.k), db = D && D.get(b.k);
+    if (!(Number.isFinite(da) && Number.isFinite(db))) return name;
+    const t = Math.tanh((da - db) / (K.KAPPA * m));
+    return t + (1 - Math.abs(t)) * name;
+  };
+  // Each is hidden by those of its colour that cross it, as far as they are kept: p, how far a band is kept, comes
+  // from the others' (a few passes, the shortest first: a band hidden by one that is itself hidden comes back). A band
+  // counts as far as it is drawn (h, KAGOME.HOLD), so that nothing jumps where a band comes into the weave or leaves
+  // it. Then what is drawn: against each band it crosses, a band has its share of the two's (h p), and the two shares
+  // come to one; a band is drawn only where its least share is more than a half. So of two that cross, one narrows to
+  // nothing before the other begins to widen: never both at once.
+  const hold = (f) => smoothU(f / K.HOLD), TINY = 1e-12;
+  for (const g of fams.values()) {
+    for (const a of g) { a.p = 1; a.h = hold(a.f); }
+    if (g.length > 1) {
+      for (let it = 0; it < 4; it++) for (const a of g) {
+        let p = 1;
+        for (const b of g) if (b !== a && b.p > 0 && crosses(a, b)) p *= 1 - b.h * b.p * hide(a, b);
+        a.p = p;
+      }
+    }
+    for (const a of g) {
+      let q = 1;
+      if (g.length > 1) for (const b of g) if (b !== a && crosses(a, b)) { const x = a.h * a.p, y = b.h * b.p; q = Math.min(q, (x + TINY) / (x + y + 2 * TINY)); }
+      a.v = a.f * smoothU(2 * q - 1);
+    }
+  }
+  // the groups: a colour's drawn bands, at their widths
+  const by = new Map();
+  for (const l of opts.draw || lines) { let q = by.get(l.k); if (!q) by.set(l.k, q = []); q.push(l); }
+  const lit = [];
+  for (const [color, g] of fams) {
+    const group = { color, z: pileOf(color), lines: [], over: [] };
+    const picked = { color, classes: [] };
+    for (const a of g) {
+      picked.classes.push({ key: a.c.key, k: a.k, len: a.c.len, cut: a.c.cut, drawn: a.v, fade: a.f });
+      const full = opts.width ? opts.width(a.c, a.k) : K.W0, half = full * a.v, ls = by.get(a.k) || [];
+      if (half > 0) for (const l of ls) group.lines.push(l.n ? { n: l.n, half } : { p: l.p, t: l.t, half });
+      // (a band that is chosen is lit as wide as it is drawn: a twin left out is not lit, and a band leaving narrows lit)
+      if (opts.lit && opts.lit(a.c) && half > 0) lit.push({ color, z: Infinity, on: true, lines: ls.map((l) => (l.n ? { n: l.n, half } : { p: l.p, t: l.t, half })) });
+    }
+    out.picked.push(picked);
+    if (group.lines.length) out.push(group);
+  }
+  out.sort((a, b) => a.z - b.z || (a.color < b.color ? -1 : 1));
+  for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) if (overOf(out[i].color, out[j].color)) out[i].over.push(j);
+  const all = out.concat(lit);
+  all.picked = out.picked;
+  return all;
 }

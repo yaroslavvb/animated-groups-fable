@@ -708,6 +708,63 @@ export function weave(model, prev = null, opts = {}) {
   return afresh(geo, kit, sig, optsOf({ ...(was ? was.opt : {}), ...opts }), was);
 }
 
+/**
+ * How fast the length of class a grows as the surface is twisted along class g, per turn of g: Wolpert's formula, the
+ * length of g times the sum, over the points where a and g cross on the surface, of the cosine of the angle from a to g
+ * there, turned anticlockwise (for lines, which have no direction, a turn of less than a half). It is the surface's own:
+ * no cut of the page enters it, and the page turns no slider to read it. A crossing is where a chord of a and a chord of
+ * g in one kind of tile meet inside the tile, so each crossing on the surface is counted once; a tile of the mirror
+ * image (par 1) is read in a mirrored frame, so its angles count the other way round; a tile that is its own mirror
+ * image (along a seam or a mirror: `both`, `flip`) has no way round, and counts nothing. In the flat plane two
+ * directions cross 2 |det| times, the determinant of their lattice vectors in the lattice's basis, all at one angle.
+ *   rateOf(model, W) -> (ka, kg) -> the rate for W.classes[ka] and W.classes[kg]; NaN where a class has no chords.
+ */
+const EDGE = 1e-9;
+export function rateOf(model, W) {
+  if (W.kind === 'E') {
+    return (ka, kg) => {
+      const a = W.classes[ka], g = W.classes[kg];
+      if (!a || !g || !a.v || !g.v || !(W.D > 0) || !(a.len > 0)) return NaN;
+      const dt = a.v[0] * g.v[1] - a.v[1] * g.v[0], dp = a.v[0] * g.v[0] + a.v[1] * g.v[1];
+      // (the sign as the page's Twist turns: a positive Twist along g lengthens a where this is positive)
+      return (-2 * dt * dp) / (W.D * a.len);
+    };
+  }
+  const geo = model.geo || geometry(model.st), kit = kitOf(geo), memo = new Map();
+  return (ka, kg) => {
+    const key = ka + ',' + kg;
+    let r = memo.get(key);
+    if (r !== undefined) return r;
+    r = NaN;
+    const a = W.classes[ka], g = W.classes[kg];
+    if (a && g && !a.lost && !g.lost && a.chords && g.chords) {
+      let s = 0;
+      for (const [ty, la] of a.chords) {
+        const lg = g.chords.get(ty), y = ty >> 1;
+        if (!lg || kit.both[y] || kit.flip[y]) continue;
+        const P = kit.poly[y], sg = ty & 1 ? -1 : 1;
+        for (const x of la) for (const z of lg) {
+          const nx = x.n, nz = z.n, c = mdot(nx, nz) / Math.sqrt(mdot(nx, nx) * mdot(nz, nz));
+          if (!(Math.abs(c) < 1 - 1e-12)) continue;
+          const X0 = mcross(nx, nz), q = -mdot(X0, X0);
+          if (!(q > 0)) continue;
+          const k = (X0[2] < 0 ? -1 : 1) / Math.sqrt(q), X = [X0[0] * k, X0[1] * k, X0[2] * k];
+          // (a crossing on a side of the tile, as where a class crosses a cut or a seam, is in the tile beyond it too:
+          // half in each, a quarter at a corner)
+          let part = 1;
+          for (const j of P.real) { const v = mdot(X, P.sn[j]); if (v > EDGE) { part = 0; break; } if (v > -EDGE) part *= 0.5; }
+          if (!part) continue;
+          const ua = mcross(nx, X), ug = mcross(nz, X), w = mdot(ua, ug) * mdot(mcross(X, ua), ug);
+          if (w) s += part * sg * Math.abs(c) * Math.sign(w);
+        }
+      }
+      r = g.len * s;
+    }
+    memo.set(key, r);
+    return r;
+  };
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // the lines in the picture
 

@@ -2545,6 +2545,126 @@ three times before they compare, and draw the first level again at the end to se
 **Not tried:** a real iPad or phone. The table is the mini's card (an M4's) under Chrome: Safari on an iPad, or a
 phone's card, may show the larger picture where this one did not. Nor his eyes on the grain.
 
+## The Kagome weave (Thu 3 Dec 2026)
+
+His ask, in session `86eadd1b` (on the Intel, then moved to the spacesheep account), the evening after the study
+[Orbifold weaves in depth](https://yaroslavvb.github.io/animated-groups-fable/orbifold-weaves-in-depth/#recommendations)
+(private Spacesheep copy: https://spacesheep.dev/@yaroslavvb/orbifold-weaves-in-depth) audited this page's Weave and
+ended with five proposals for it:
+
+> Implement the weave suggestions for the fenchel Nielsen visualizer, Um, I basically lay there and do patterns where
+> I don't have colors of the strands of the same color intersecting at one place. And I like this Kagome-style
+> layering where things go over and under.
+
+Read as: build the study's proposals that make such a print; no two bands of one colour may ever cross (the Weave
+runs them into one fill where they do); over and under by the colour cycle the study found on four-point spheres,
+blue over vermilion over purple over blue, as in a kagome basket. It is a print of its own, **Kagome**
+(`print=kagome`), after the Weave in the list; the Weave is as it was.
+
+**Of the five proposals** (the study's #recommendations): built, the colour cycle (1), the shortest band of each colour
+with its tie settled (2), and the flat 2222's lines half way between (4). Not built, two classes or tiers (3: a second
+band of a colour that crosses the first is what he asked not to see) and the rule by direction (5: it is for two
+classes, and the cycle already weaves three).
+
+**Which bands** (`src/weaving.js` `kagomeOf`). The Weave's classes and its colours (`famsOf`, `kindColour`, shared with
+`groupsOf`). Of each colour, the shortest, and every other that crosses no band of its colour that is kept: two
+classes of one colour that do not cross (the waists of `oo`) are both drawn. Whether two classes cross is read from
+their chords (`crossOf`: two chords in one kind of tile whose lines meet), once for a pair. A band is at full width up
+to 1.54 times the shortest length and narrows to nothing at the weave's cut, 1.9 (`FULL` 0.6 of the way; at 0.8, from
+1.72, a band came in from nothing to its full width while the Length's slider moved 3 or 4 pixels).
+Half a band's width is 0.075 on the surface (`KAGOME.W0`; the Weave's is 0.055: there are fewer bands), and no more
+than 0.045 of the shortest length (`NARROW`).
+
+**Ties.** Two classes of one colour can be equally long: on every sphere with four point features as the page opens it
+(Twist 0, where the surface is its own mirror image) the two shortest of the third colour are mirror images. A rule that
+drew the shorter would jump there; one that drew both would cross them. One is chosen, and from the surface alone, so
+that a Cut never changes it: the one that a twist along the bands of the other colours shortens, a band counted the
+more the nearer its length is to the shortest of its colour (\(e^{-3(\ell/\ell_{\min}-1)}\), `NEAR`), and the first
+colour in the ring by far the most. Its mirror image the same twist lengthens. The rate is Wolpert's formula, the length of the
+band twisted along times the sum of the cosines of the angles at which the two cross (`src/weave.js` `rateOf`, read from
+the chords, a crossing on a tile's side half in each tile). In the plane its sign is that of the page's own Twist (it
+was the other way round until 4 Dec; a test now compares it with the change in length a small Twist makes). Where two
+classes cross at a cone point of order 2 it reads a quarter or a half of that change (the crossing falls on the cone
+point, a tile's corner, counted a quarter), and on a surface with a crown (`22*∞`, `22*22`) it reads 0, so there the
+names settle the tie; where it is not 0 its sign is right, and every tie as 14 surfaces open is still settled in full. The change from one twin to the other, as the twin left out
+grows shorter, is made over `MU` = 0.1 of their length: the band drawn narrows to nothing (by the time it is the longer
+by `EPS` = 6 %), and only then does the other widen. Two bands of one colour that cross are never drawn at once, and for
+a moment, in the middle of the change, neither is. A tie that the twist leans on little or not at all, which happens on
+spheres of five or six cone points as they open (`22222` and `222222` are their own mirror images in more than one way,
+and then the twins cross the other bands at angles whose cosines cancel), is settled in part by the page's own names
+for the classes; those depend on the cuts, and there a Cut can trade a band for its mirror image, or change how much of
+it is drawn (of the first Cuts on `22222`, 6 of 10 move some band; on `33333` 4 of 10; on `222222` 12 of 15; on
+`234567`, `3333`, `2345`, `2223`, `2222`, `∞∞∞∞` and `o2222`, none of 51).
+
+**Under the sliders.** At Twist 0 a sphere is its own mirror image along the whole of its Length, so a tie holds all
+along it, and its leaning can turn over as the Length moves: on `234567`, near 1.1 times the opening Length, two blue
+classes pass one another in length, the twist along the one lengthens a vermilion twin and along the other shortens
+it, and the choice turns over with them. Counted by \(e^{-20(\ell/\ell_{\min}-1)}\), as first built, the bands of
+another colour turned it in one step of 1/400 of the slider (0.78 of a band's width in a step; 0.67 on `222222`);
+by \(e^{-3(\ell/\ell_{\min}-1)}\) it takes several. And a class coming into the weave hides the others of its colour
+only as far as it is drawn itself (`HOLD` = 1; at first a hair of a new band, 0.15 of its width, took a band of its
+colour away in two steps). Swept in 400 steps, the Twist from \(-\tfrac12\) to \(\tfrac12\) and the Length from 0.6
+to 1.8 times the opening one at Twist 0, on `3333`, `2345`, `2223`, `2233`, `2244`, `2333`, `22222`, `33333`, `222222`
+and `234567`, no band's share of its width moves by more than 0.16 in a step on the four-point spheres, 0.17 on `22222`
+and `33333`, 0.18 on `222222` and 0.20 on `234567`, under its Length (with `FULL` at 0.8 it was 0.25 there, where a pink
+class comes in).
+
+**Over and under** (`overOf`, `CYCLE`). By colour alone, so that no slider can turn a crossing over: the eight hues and
+gray stand in a ring, blue, vermilion, purple, green, amber, sky, pink, ochre, gray, and a band lies over a band of another
+colour when that colour stands an odd number of steps after its own. The ring has nine places, so of two colours exactly
+one lies over the other, and each lies over four and under four. On four cone points this is the study's cycle.
+
+**Painting** (`src/disc.js`, the `o.woven` block). The colours as a pile, bottom first (`pileOf`: purple, vermilion,
+blue on four cone points). Each colour is three fills: a halo of the ground's colour, `GAP` = half a band's half-width
+beyond its dark edge, laid only where something lies below (it cuts the gap where the band crosses what is below); its
+dark edge; its band. Then each colour that lies over a colour painted after it (purple over blue) is painted again
+round each such crossing, in a cell: its halo, its edge and its band, each the part of its band within a distance of
+the other band's line, as far as that band's halo reaches, the edge's 1.15 times as far and the band's 1.3, so that the
+soft end of each falls on what the next lays down and no seam shows. In the plane a cell is a parallelogram; in the
+hyperbolic plane its long sides are equidistant curves, laid in as many pieces as keep them within a fifth of a pixel.
+A band of a third colour that lies over both colours of a cell and passes through it is painted again round its own
+crossing, after all the first cells (three colours in one order come out right), unless a band of a colour over it
+comes through the same place. Nothing is clipped. The first painter clipped each second coat to the other colour's
+halo; on the Intel Mac (UHD 630, Chrome's Skia Graphite) those clips took longer on the GPU than all the rest of a frame,
+and their soft edges left a hairline across every band painted again and a faint outline in every gap. The disc's and
+the half-plane's bands are lunes between their two equidistant arcs (as the inside of one circle less the inside of the
+other, the GPU filled both circles whole). Dragging a Twist in headless Chrome on that Mac, 1280 by 900 pixels at one
+device pixel to a pixel, mean frames a second over 120 frames, two runs: `3333` 58 (the Weave 59; the clipping painter
+36), `22222` 37 to 44 (the Weave 33; clipping 12), `234567` 32 to 38 (the Weave 41; clipping 11), the flat `2222` 60
+for all three. A Retina screen fills four times the pixels. For the paths of one colour to fill as one, every band and
+cell runs round the same way (`LUNE`): lunes and polygons are turned to match. In the Klein disc a band is an ellipse
+(the points within a distance of a line there are the inside of an ellipse inscribed in the rim where the line meets
+it; this also made the Klein chart's frame cost 4.2 ms where polygons took 11.5).
+
+**The flat 2222.** Its bands lie half way between the rows of cone points (the study's proposal 4: through the cone
+points all three colours meet; half way between, no three do), each in the colour of its lines through the cone points.
+
+**Three features.** A surface such as `237` or `23∞` has no simple closed geodesic; its shortest closed geodesics cross
+themselves, so no band can be drawn without crossing its own colour, and Kagome draws nothing there.
+
+**Where it fails.** Where bands of three colours that stand in a ring (each over the next) pass close to one point, no
+order is right, and one crossing is drawn the wrong way: the cell of the colour painted again lies over the third band,
+which should lie over it. On four cone points the three colours always stand in a ring, and they crowd only with cone
+points of order 2 (the study's census, at the Weave's widths: 0 of 330 four-point spheres with none, 79 of 120 with one,
+34 of 36 with two, 0 of 8 with three). Over 123 states of each
+(lengths 0.7, 1 and 1.6 times the opening ones, Twist in 41 steps), a crossing of two colours came within reach of a third
+colour's halo on 55 of `2345`, 53 of `2333`, 59 of `2233` and 63 of `2244`, and on none of `3333`, `2223` and `3344`
+(at the Weave's narrower widths 43, 31, 59 and 63). With five cone points or more, three of the nine colours may stand
+in one order or in a ring: as the pages open, 3 of the 81 crossings in sight on `44444` are drawn the wrong way, and
+none of 101 on `33333`, 28 on `234567` or 52 on `222222`. A fourth colour over the third is not looked for.
+
+**How it was checked.** `test/kagome.test.js` (10 tests): the ring; three bands, one of each colour, on four cone points;
+the tie settled in full, the twin the blue band's twist shortens; no two crossing bands of one colour drawn, on 18
+surfaces at three states each; the waists of `oo`; every first Cut of six surfaces changes no band; a Twist swept through
+the tie in 400 steps on `3333`, `2345`, `2223` and the flat `2222`, no band's share moving by 0.2 in a step; the Length
+swept at Twist 0 where the jumps above were found, on `234567` and `222222`, no band's share moving by 0.3 in a step;
+the flat lines half way; `rateOf`'s sign against the change in length a small Twist makes, on the flat `2222` and
+`3333`. `tools/check.mjs` (in "the print is chosen from a list"): the list of five prints; a Cut moves
+no pixel (0.000 %); three bands on `3333` and the paint order; purple over blue at the middle pixel; a Twist swept in 125
+steps with never two of a colour and no step a spike; the flat `2222`; nothing on `23∞`; the colour on top at every
+crossing in sight, read from the picture, on `3333`, `2345`, `33333`, `44444` (3 of 81 wrong, in rings), `234567`,
+`222222` and the flat `2222`; the half-plane and the Klein disc. `window.fn.kagome()` and `window.fn.kagomePile()` say what is drawn and in what order.
+
 ## Choices of mine he has not judged
 
 - Lines while the picture moves (Thu 3 Dec 2026): one pixel to the CSS pixel as the least a moving frame is drawn
@@ -2553,6 +2673,10 @@ phone's card, may show the larger picture where this one did not. Nor his eyes o
 - The famous ones (Thu 3 Dec 2026): a book for the icon; three lists, one at a time; a group that is not drawn can
   be tapped for its reason and where to see it; the words "not yet"; the sheet out of the address; in the toy the
   book at the end of the sliding row; the field writing a group as the list does. The list is in "The famous ones".
+- The Kagome weave (Thu 3 Dec 2026): a print of its own rather than a change to the Weave; bands wider than the
+  Weave's (0.075 against 0.055); a band narrowing from 1.54 times the shortest of its colour (`FULL` 0.6); the ring's order beyond the first three colours; the moment in a tie's change when
+  neither twin is drawn; nothing drawn on a surface of three features; the twist rule and the names behind it on five
+  or six cone points; the name Kagome. The list is in "The Kagome weave".
 - The toy (Thu 3 Dec 2026): the word and where it stands, a switch and not what a phone opens on, the picture at
   the top with blank screen under its bar, the cuts as numbers with one card open, what the device remembers. The
   list is in "The toy: the page on one screen".
@@ -2669,6 +2793,9 @@ phone's card, may show the larger picture where this one did not. Nor his eyes o
 - The 64 famous groups the list marks "not yet" (the sphere, the friezes and the flat ones but `2222`, a mirror
   with corners on fewer than three features, crosscaps, orders past 9, half funnels, `ff`, more than eight
   features, the bad ones): each is listed with its reason. A search in that list; the list on the other pages.
+- Of the weaves study's proposals: two classes or tiers of a colour (3), the rule by direction (5), the bands narrowed
+  where three colours crowd (with one cone point of order 2), and cloth and binder on the eight `22uu`, where the ring
+  must fail. A tie on five or six cone points settled by the surface alone.
 - A crown's cell measured from the mirror's own lines, corners and all (what I first proposed for `22∗N`; see "A
   crown through two cone points"): the curve inside the collar stands in for the mirror. The collar between that
   curve and the mirror is drawn blank; a second rim along the mirror, as the crown's band had before, is not drawn.
@@ -2677,7 +2804,8 @@ phone's card, may show the larger picture where this one did not. Nor his eyes o
   the chainmail of a surface with funnels in WebGL (it is drawn on the page's own canvas, so a slow tablet will be
   less smooth there than on the other surfaces); funnels in Two features, two handles (the audit calls that one
   hard: its tile loops take every edge to be glued); any print inside a funnel (it is left blank on purpose).
-- A weave whose bands pass over and under one another by turns ("The Weave": the colours lie in a pile). The
+- A Weave whose bands pass over and under one another by turns ("The Weave": the colours lie in a pile; Kagome, since
+  3 Dec, weaves one band of each colour by the colour ring). The
   weave in WebGL (it is drawn on the page's own canvas). Colours that tell the bands on a surface with mirrors
   apart by what they part on the mirror's far side (the bands through one handle are told apart by their lengths
   since 3 Dec). More than one colour in the weave of `22∗∞`, `33∗23`, `23f` and `222f`, and any band on `22f`.
