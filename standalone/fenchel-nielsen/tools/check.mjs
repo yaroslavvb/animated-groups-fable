@@ -2484,6 +2484,7 @@ section('the picture first: phone', async () => {
   await P.touchscreen.tap(a2[0], a2[1]); await waitFrames(P, 2);
   st = await state(P);
   ok(st.sel.length === 0 && !st.dec && !/[&]s=/.test(st.address), 'a tap on a feature chooses nothing while Decompose is not pressed');
+  await rest(P);                                                            // (since Fri 4 Dec 2026 that tap plays the point's turn: it ends on the picture it began as)
   // (the notes: a "?" beside the title opened a paragraph whose last words opened them, until that evening. Now the
   // last line of what the ⓘ says does.)
   const before = await placeOf(P);
@@ -2590,12 +2591,15 @@ section('the picture first: widths, desktop, simple', async () => {
     await P.mouse.move(pt[0], pt[1]); await waitFrames(P, 2);
     const cur0 = await P.evaluate(() => document.getElementById('c2').style.cursor);
     await P.mouse.click(pt[0], pt[1]); await waitFrames(P, 2);
-    const none = (await state(P)).sel.length === 0;
+    const none = (await state(P)).sel.length === 0, plays = !!(await P.evaluate(() => window.fn.play()));
+    // (since Fri 4 Dec 2026 a tap on a mark plays that point's turn while the scissors are off, and the pointer is a
+    // hand over it for that; until then the pointer stayed as it was. The turn ends on the picture it began as.)
+    await rest(P);
     await P.click('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
     const pt2 = await discAt(P, 0);
     await P.mouse.move(pt2[0] + 1, pt2[1] + 1); await P.mouse.move(pt2[0], pt2[1]); await waitFrames(P, 2);
     const cur1 = await P.evaluate(() => document.getElementById('c2').style.cursor);
-    ok(cur0 === '' && none && cur1 === 'pointer', 'there too a feature is not to be chosen until Decompose is pressed: the pointer over it stays as it is, and a click chooses nothing', `(the pointer over P: "${cur0}", then "${cur1}")`);
+    ok(cur0 === 'pointer' && none && plays && cur1 === 'pointer', 'there too a feature is not to be chosen until Decompose is pressed: a click on it chooses nothing (it plays that point\'s turn, and the pointer is a hand over it for that)', `(the pointer over P: "${cur0}", then "${cur1}")`);
   }
   const d1 = await lay();
   g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), c = r('#cut'), m = r('#slot-main'), c2 = r('#c2'), c3 = r('#c3'); return { beside: c3.left >= c2.right, ratio: c2.width / c3.width, foot: m.bottom - c.bottom, left: c.left - m.left, under: r('#feats').top - r('.win-bar').bottom, cardsBeside: r('#cards').left >= m.right, status: r('#status').bottom }; });
@@ -3537,6 +3541,241 @@ section('two fingers turn the pattern', async () => {
     await tc.close();
   }
 }, 12);
+
+// ---- what the page plays by itself (his notes, Thu 3 Dec 2026): "when I tap generator, it does a visually
+// compelling animation of the motion ... for the turning, it should be a smooth turn, but it would be nice to have
+// for other kinds of things I can tap, other generators"; "for each of the orbifolds I should have an interesting
+// direction. And if I click it, it will animate in that direction ... keep animating in that direction forever";
+// and of 23∞, "it's not really centered, so I need a nicer canonical orientation ... Maybe there's like four infinity
+// points, so maybe make them in the center". A motion that is played is the pattern's own: when it is over the
+// picture is the picture it began as, which is what most of these checks measure.
+section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async () => {
+  /** What the picture lists: the marked points and the places on the handles' waists [key, x, y, z], and the cusps [f, X]. */
+  const snap = (pg) => pg.evaluate(() => { window.fn.shot(); const st = window.fn.state(), sc = window.fn.scene(); return { kind: st.kind, pts: sc.cones.map((c) => [(c.port && !c.corner ? 'p' : 'f') + c.f, c.p[0], c.p[1], c.p[2] === undefined ? 1 : c.p[2]]), cusps: (sc.ideal || []).filter((c) => !c.tip).map((c) => [c.f, c.X[0], c.X[1], c.X[2]]) }; });
+  /** How far the picture b is from the picture a: every point and cusp of b near the middle has one of a, of its own kind, on it. */
+  const apart = (a, b) => {
+    let worst = 0, n = 0;
+    const flat = a.kind === 'E', sph = a.kind === 'S', d = (p, q) => (flat ? Math.hypot(p[1] - q[1], p[2] - q[2]) : sph ? Math.hypot(p[1] - q[1], p[2] - q[2], p[3] - q[3]) : HY.dist(p.slice(1), q.slice(1)));
+    for (const q of b.pts) { if (sph ? false : flat ? Math.hypot(q[1], q[2]) > 1.6 : q[3] > Math.cosh(2.4)) continue; let best = Infinity; for (const p of a.pts) if (p[0] === q[0]) best = Math.min(best, d(p, q)); worst = Math.max(worst, best); n++; }
+    for (const Y of b.cusps) { if (Y[3] > 6) continue; let best = Infinity; for (const X of a.cusps) if (X[0] === Y[0]) best = Math.min(best, Math.hypot(X[1] - Y[1], X[2] - Y[2], X[3] - Y[3]) / Y[3]); worst = Math.max(worst, best); n++; }
+    return { worst, n };
+  };
+  const seen = (pg, sel) => pg.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; }, sel);
+  const box = (pg, sel) => pg.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, sel);
+  const clear = (a, b) => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1];
+  const playing = (pg) => pg.evaluate(() => window.fn.play());
+  /** What a tap at a place on the screen would play. */
+  const would = (pg, at) => pg.evaluate(([x, y]) => { const r = document.getElementById('c2').getBoundingClientRect(); return window.fn.playable(x - r.left, y - r.top); }, at);
+  const stageOf = (pg) => pg.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: Math.max(10, (0.94 * Math.min(r.width, r.height)) / 2), W: r.width, H: r.height, left: r.left, top: r.top }; });
+  const trace = (g) => g[0] + g[4] + g[8];
+  /** A place on the screen where a tap plays the turn by `total`, on its mark: of those that swing the middle by `far` at least, the one nearest the middle. */
+  const markAt = (pg, total, far = 0) => pg.evaluate(([total, far]) => { const r = document.getElementById('c2').getBoundingClientRect(); let best = null; for (let y = 12; y < r.height - 12; y += 4) for (let x = 12; x < r.width - 12; x += 4) { const h = window.fn.playable(x, y); if (!h || h.kind !== 'turn' || Math.abs(h.total - total) > 1e-9 || h.d > 0.03 || h.swing < far) continue; const off = Math.hypot(x - r.width / 2, y - r.height / 2); if (!best || off < best.off) best = { off, d: h.d, swing: h.swing, x: r.left + x, y: r.top + y }; } return best; }, [total, far]);
+  const pressed = (pg) => pg.evaluate(() => document.getElementById('go2').getAttribute('aria-pressed'));
+  /** A tap at `at` plays a motion of the kind `kind`; the page is watched until it is over. Says what it saw on the way and at the end. */
+  const played = async (pg, at, kind, tap = (x, y) => pg.mouse.click(x, y)) => {
+    const before = await snap(pg), can = await would(pg, at);
+    await tap(at[0], at[1]);
+    const began = await pg.waitForFunction((k) => { const p = window.fn.play(); return p && p.kind === k; }, kind, { timeout: 3000 }).then(() => true, () => false);
+    // (on the way: a part of it is made, and the picture is turned by that part)
+    const way = began ? await pg.evaluate(() => new Promise((res) => { const look = () => { const p = window.fn.play(); if (!p) { res(null); return; } if (Math.abs(p.done) > 0.25 * Math.abs(p.total)) { res({ done: p.done, total: p.total, gone: window.fn.gone() }); return; } requestAnimationFrame(look); }; look(); })) : null;
+    await rest(pg);
+    const after = await snap(pg);
+    return { can, began, way, off: apart(before, after), gone: await pg.evaluate(() => window.fn.gone()), over: !(await playing(pg)) };
+  };
+  const desk = { viewport: { width: 1280, height: 900 } };
+  { const { ctx: dc, page: D } = await open(desk, 'k=23i&print=chain', true, true);
+    await rest(D);
+    const s0 = await snap(D), g = await stageOf(D);
+    // ---- how 23∞ stands
+    const two = s0.pts.filter((c) => c[0] === 'f0').map((c) => Math.acosh(Math.max(1, c[3]))).sort((a, b) => a - b)[0];
+    const cusps = s0.cusps.slice().sort((a, b) => a[3] - b[3]).slice(0, 4), dirs = cusps.map((c) => Math.atan2(c[2], c[1])), gap = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    const threes = s0.pts.filter((c) => c[0] === 'f1').sort((a, b) => a[3] - b[3]).slice(0, 2);
+    ok(two < 1e-9 && [Math.PI / 2, -Math.PI / 2, 0, Math.PI].every((w) => dirs.some((a) => gap(a, w) < 1e-6)) && Math.abs(cusps[0][3] - cusps[1][3]) < 1e-9 && threes.every((c) => Math.abs(c[2]) < 1e-9 && Math.abs(Math.acosh(c[3]) - Math.acosh(1 / Math.sin(Math.PI / 3))) < 1e-9) && threes[0][1] * threes[1][1] < 0,
+      '23∞ opens with its half-turn point in the middle, a cusp straight above it and one straight below, and the next two due east and west (four at the compass points); its two nearest points of order 3 are level with the middle, left and right', `(the half-turn point ${two.toExponential(1)} from the middle; cusps at ${dirs.map((a) => Math.round((a * 180) / Math.PI)).join(', ')}°)`);
+    await D.mouse.move(g.cx, g.cy); await D.mouse.down(); await D.mouse.move(g.cx + 140, g.cy + 60, { steps: 6 }); await D.mouse.up(); await rest(D);
+    const moved = apart(s0, await snap(D)).worst;
+    await D.click('#reset2'); await rest(D);
+    const back = apart(s0, await snap(D));
+    ok(moved > 0.05 && back.worst < 1e-9 && back.n > 10, 'after a drag the round arrow brings 23∞ back the way up it opened', `(${moved.toFixed(2)} off after the drag, ${back.worst.toExponential(1)} after the arrow, over ${back.n} points and cusps)`);
+    // (the half-plane sends the nearest cusp to its top: the picture of the books, the half-turn point at i and the points of order 3 at i's two sides)
+    await D.click('#chart-btn'); await rest(D);
+    const hp = await D.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(), W = r.width, H = r.height, y0 = H - Math.max(10, Math.min(14, Math.round(H * 0.03))), S = Math.max(10, 0.38 * Math.min(W, y0 - 8)); const at = (re, im) => window.fn.playable(W / 2 + S * re, y0 - S * im); return { chart: window.fn.state().chart, i: at(0, 1), r: at(0.5, Math.sqrt(3) / 2), l: at(-0.5, Math.sqrt(3) / 2) }; });
+    ok(hp.chart === 'uhp' && hp.i && hp.i.kind === 'turn' && Math.abs(hp.i.total - Math.PI) < 1e-9 && hp.i.d < 0.02 && [hp.r, hp.l].every((h) => h && h.kind === 'turn' && Math.abs(h.total - (2 * Math.PI) / 3) < 1e-9 && h.d < 0.02),
+      'in the half-plane 23∞ is the picture of the books: its cusp at the top, the half-turn point at i, the points of order 3 at ½ ± i√3/2 either side', `(${[hp.i, hp.r, hp.l].map((h) => (h ? h.d.toExponential(1) : 'nothing')).join(', ')} from those places)`);
+    await D.click('#chart-btn'); await rest(D); await D.click('#chart-btn'); await rest(D);
+    // ---- a tap on a generator
+    await D.click('#reset2'); await rest(D);
+    const at3 = await discAt(D, 1), tri = await played(D, at3, 'turn');
+    ok(tri.can && tri.can.kind === 'turn' && Math.abs(tri.can.total - (2 * Math.PI) / 3) < 1e-9 && tri.began && tri.way && tri.way.done > 0 && tri.way.done < tri.way.total && Math.abs(trace(tri.way.gone) - (1 + 2 * Math.cos(tri.way.done))) < 1e-6 && tri.over && Math.abs(trace(tri.gone)) < 1e-9 && tri.off.worst < 1e-9 && tri.off.n > 10,
+      'a tap on a triangle of 23∞ plays the turn by a third about it: part-way the picture is turned by that part, and at the end it is turned by 120° and is the picture it began as', `(seen at ${tri.way ? ((tri.way.done * 180) / Math.PI).toFixed(0) : '?'}° of 120; at the end ${tri.off.worst.toExponential(1)} off over ${tri.off.n} points and cusps)`);
+    await D.click('#reset2'); await rest(D);
+    const lens = await played(D, [g.cx, g.cy], 'turn');
+    ok(lens.can && Math.abs(lens.can.total - Math.PI) < 1e-9 && lens.began && lens.over && Math.abs(trace(lens.gone) + 1) < 1e-9 && lens.off.worst < 1e-9,
+      'a tap on the lens in the middle plays the half-turn: the picture ends turned by 180°, the picture it began as', `(${lens.off.worst.toExponential(1)} off)`);
+    await D.click('#reset2'); await rest(D);
+    const up = [g.cx, g.cy - 0.8 * g.R], cusp = await played(D, up, 'round');
+    ok(cusp.can && cusp.can.kind === 'round' && cusp.began && cusp.over && Math.abs(trace(cusp.gone) - 3) < 1e-6 && Math.abs(cusp.gone[2]) + Math.abs(cusp.gone[5]) > 0.1 && cusp.off.worst < 1e-9,
+      'a tap in the cusp above (no mark near) plays the slide once round that cusp: a motion that turns about no point of the plane, after which the picture is the one it began as', `(${cusp.off.worst.toExponential(1)} off; the motion's trace ${trace(cusp.gone).toFixed(9)})`);
+    // (a tap on another generator while one plays: the first stops where it is, and the other is played from there.
+    // The lens moves while the triangle's turn plays, so it is found and tapped in one go in the page, on the frame the
+    // turn is seen part-way, with a pointer made there: aimed from outside, a loaded machine taps where the lens was,
+    // and reads late what the half-turn has done.)
+    await D.click('#reset2'); await rest(D);
+    await D.mouse.click(at3[0], at3[1]);
+    const inter = await D.evaluate(() => new Promise((res) => {
+      const el = document.getElementById('c2'), t0 = performance.now();
+      const look = () => {
+        const first = window.fn.play();
+        if (!first || performance.now() - t0 > 4000) { res({ first: null }); return; }
+        if (!(first.done > 0.2)) { requestAnimationFrame(look); return; }
+        const r = el.getBoundingClientRect();
+        let best = null;
+        for (let y = 20; y < r.height - 20; y += 5) for (let x = 20; x < r.width - 20; x += 5) { const h = window.fn.playable(x, y); if (h && h.kind === 'turn' && Math.abs(h.total - Math.PI) < 1e-9 && (!best || h.d < best.d)) best = { d: h.d, x: r.left + x, y: r.top + y }; }
+        if (!best) { res({ first, best }); return; }
+        const g1 = window.fn.gone();
+        const ev = (type) => el.dispatchEvent(new PointerEvent(type, { pointerId: 67, pointerType: 'mouse', isPrimary: true, clientX: best.x, clientY: best.y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+        ev('pointerdown'); ev('pointerup');
+        res({ first, best, g1, second: window.fn.play() });
+      };
+      look();
+    }));
+    await rest(D);
+    const gTwo = await D.evaluate(() => window.fn.gone());
+    // (what was played after the tap, gTwo · g1⁻¹: its trace, the inverse of a motion of the hyperboloid being its transpose with the signs of the third row and column turned)
+    const after1 = inter.g1 ? gTwo.reduce((a, v, i) => a + ((Math.floor(i / 3) === 2) !== (i % 3 === 2) ? -1 : 1) * v * inter.g1[i], 0) : NaN;
+    ok(inter.first && inter.first.kind === 'turn' && inter.first.done > 0.2 && inter.first.done < inter.first.total - 1e-6 && Math.abs(trace(inter.g1) - (1 + 2 * Math.cos(inter.first.done))) < 1e-6
+      && inter.second && inter.second.kind === 'turn' && Math.abs(inter.second.total - Math.PI) < 1e-9 && inter.second.done === 0 && !(await playing(D))
+      && Math.abs(after1 + 1) < 1e-6 && Math.abs(trace(gTwo)) > 1e-3 && Math.abs(trace(gTwo) + 1) > 1e-3,
+      'a tap on a lens while the triangle\'s turn plays: that turn stops where it is and the half-turn plays from there (what is played after the tap is a half-turn, and the picture ends turned by neither alone)',
+      `(the turn stopped at ${inter.first ? ((inter.first.done * 180) / Math.PI).toFixed(0) : '?'}° of 120; the trace of what was played after it ${Number.isFinite(after1) ? after1.toFixed(9) : '?'}, a half-turn's being -1; of the whole motion ${trace(gTwo).toFixed(4)}, where a third alone has 0 and a half alone -1)`);
+    // ---- with the scissors on a tap chooses, and nothing is played
+    await D.click('#reset2'); await rest(D);
+    await D.click('#dec'); await rest(D);
+    const noGo = !(await seen(D, '#go2')), at3d = await discAt(D, 1);
+    await D.mouse.click(at3d[0], at3d[1]); await waitFrames(D, 6);
+    const chose = await state(D), quiet = !(await playing(D));
+    await D.click('#dec'); await rest(D);
+    ok(noGo && quiet && chose.sel.length === 1 && chose.dec && (await seen(D, '#go2')), 'with the scissors on a tap on the triangle chooses it and plays nothing, and the button that sets the pattern sliding is gone; it is back when the scissors are let go', `(chosen: ${chose.sel.join(' ')})`);
+    // ---- the slide that goes on
+    await D.click('#reset2'); await rest(D);
+    const b0 = await snap(D), go = await box(D, '#go2'), arrow = await box(D, '#reset2'), chart = await box(D, '#chart-btn'), p0 = await pressed(D);
+    await D.click('#go2'); await D.waitForTimeout(1000);
+    const going = await playing(D), p1 = await pressed(D), st1 = await state(D);
+    ok(clear(go, arrow) && clear(go, chart) && go[2] - go[0] >= 32 && Math.abs(go[1] - arrow[1]) < 1 && p0 === 'false' && p1 === 'true' && going && going.kind === 'go' && going.done > 0.15 && going.done < 0.75 && st1.moving,
+      'beside the round arrow a button sets the pattern sliding: it is pressed, the pattern goes, and after a second it has gone on about 0.45 of a unit of length', `(${going ? going.done.toFixed(3) : 'nothing'} after a second; the button ${(go[2] - go[0]).toFixed(0)} px)`);
+    // (a finger on the pattern, on a mark: the slide stops, and that tap plays nothing)
+    const onMark = await D.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); let best = null; for (let y = 30; y < r.height - 30; y += 5) for (let x = 30; x < r.width - 30; x += 5) { const h = window.fn.playable(x, y); if (h && h.kind === 'turn' && (!best || h.d < best.d)) best = { d: h.d, x: r.left + x, y: r.top + y }; } return best; });
+    await D.mouse.click(onMark.x, onMark.y); await waitFrames(D, 8);
+    const stopped = !(await playing(D)), p2 = await pressed(D);
+    await rest(D);
+    const slid = apart(b0, await snap(D)).worst;
+    ok(stopped && p2 === 'false' && slid > 1e-3, 'a finger on the pattern stops the slide where it is, even on a mark: that tap plays nothing, and the button is let go', `(the picture ${slid.toFixed(3)} from where it began)`);
+    const line = await D.evaluate(() => window.fn.goLine());
+    await D.click('#reset2'); await rest(D);
+    await D.evaluate((L) => window.fn.goOn(true, L), line.len);
+    await D.waitForFunction(() => !window.fn.play(), null, { timeout: 30000 }); await rest(D);
+    const round = apart(b0, await snap(D));
+    ok(line && Math.abs(line.len - 2 * Math.acosh(1.5)) < 1e-6 && round.worst < 1e-6 && round.n > 10, 'on 23∞ the slide goes along the shortest closed geodesic (2 arcosh 3/2 long), and after that length the picture is the one it began as', `(length ${line ? line.len.toFixed(6) : '?'}; ${round.worst.toExponential(1)} off over ${round.n} points and cusps)`);
+    // (what stops it: the round arrow, another chart, the scissors)
+    const stops = [];
+    for (const [what, sel, undo] of [['the round arrow', '#reset2', 0], ['another chart', '#chart-btn', 2], ['the scissors', '#dec', 1]]) {
+      await D.click('#go2'); await D.waitForFunction(() => { const p = window.fn.play(); return p && p.kind === 'go' && p.done > 0.02; }, null, { timeout: 3000 });
+      await D.click(sel); await waitFrames(D, 4);
+      if (await playing(D) || (await pressed(D)) !== 'false') stops.push(what);
+      for (let i = 0; i < undo; i++) { await D.click(sel); await rest(D); }
+      await rest(D);
+    }
+    ok(!stops.length, 'the slide is stopped by the round arrow, by another chart and by the scissors', stops.length ? `(not by ${stops.join(', ')})` : '');
+    await dc.close();
+  }
+  // ---- one whole length on other kinds of surface: the flat one, one with handles, one with a mirror, and with the commas' pane;
+  // and of the kinds that came to the page the same night: another flat group, a frieze, a crosscap (the line there is
+  // a glide's, and is gone along twice), a triangle of mirrors
+  for (const [what, hash] of [['the flat 2222', 'k=2222&print=chain'], ['two handles, oo', 'k=oo&print=chain'], ['33∗23, in its mirror', 'k=33*23&print=chain'], ['3333 in commas', 'k=3333&print=commas'],
+    ['the flat 632', 'k=632&print=chain'], ['the frieze 22∞', 'k=22i&print=chain'], ['23×, with its crosscap', 'k=23x&print=chain'], ['the triangle ∗237', 'k=*237&print=chain']]) {
+    const { ctx: lc, page: L } = await open(desk, hash, true, true);
+    await rest(L);
+    if ((await state(L)).dec) { await L.click('#dec'); await rest(L); }       // (a surface that opens with a cut on it opens with the scissors on)
+    const b0 = await snap(L), line = await L.evaluate(() => window.fn.goLine());
+    await L.evaluate((len) => window.fn.goOn(true, len / 2), line.len);
+    await L.waitForFunction(() => !window.fn.play(), null, { timeout: 30000 }); await rest(L);
+    const half = apart(b0, await snap(L));
+    // (the whole of it in one go, from where the picture opened: a second half would choose its line anew, and
+    // where several of the shortest lines cross, as on ∗237, it may take another of them)
+    await L.click('#reset2'); await rest(L);
+    await L.evaluate((len) => window.fn.goOn(true, len), line.len);
+    await L.waitForFunction(() => !window.fn.play(), null, { timeout: 40000 }); await rest(L);
+    const whole = apart(b0, await snap(L));
+    ok(line && line.len > 0.5 && half.worst > 1e-3 && whole.worst < 1e-6 && whole.n > 0, `${what}: the slide goes along a closed geodesic: half-way the picture is another, and after the whole length it is the one it began as`, `(length ${line ? line.len.toFixed(4) : '?'}; ${half.worst.toFixed(3)} off half-way, ${whole.worst.toExponential(1)} at the end, over ${whole.n} places)`);
+    if (/2222/.test(hash)) {
+      const at = await discAt(L, 0), turn = await played(L, at, 'turn');
+      ok(turn.can && Math.abs(turn.can.total - Math.PI) < 1e-9 && turn.began && turn.over && turn.off.worst < 1e-9, 'the flat 2222: a tap on a lens plays the half-turn about it, and the picture is then the one it began as', `(${turn.off.worst.toExponential(1)} off)`);
+    }
+    if (/k=632/.test(hash)) {
+      await L.click('#reset2'); await rest(L);
+      const at = await markAt(L, Math.PI / 3), turn = at ? await played(L, [at.x, at.y], 'turn') : null;
+      ok(turn && turn.began && turn.over && turn.off.worst < 1e-9 && turn.off.n > 0, 'the flat 632: a tap on a hexagon plays the turn by a sixth about it, and the picture is then the one it began as', turn ? `(${turn.off.worst.toExponential(1)} off over ${turn.off.n} points)` : '(no hexagon to tap)');
+    }
+    if (/k=22i/.test(hash)) {
+      // (a lens well away from the middle: half-way round, the strip stands upright across its fence, and is not held by it)
+      await L.click('#reset2'); await rest(L);
+      const at = await markAt(L, Math.PI, Math.PI * 1.7), turn = at ? await played(L, [at.x, at.y], 'turn') : null;
+      ok(turn && turn.began && turn.over && turn.off.worst < 1e-9 && turn.off.n > 0, 'the frieze 22∞: a tap on a lens far along the strip plays the half-turn about it, the strip going round upright, and the picture is then the one it began as', turn ? `(the lens ${(at.swing / Math.PI).toFixed(2)} from the middle; ${turn.off.worst.toExponential(1)} off over ${turn.off.n} points)` : '(no lens that far to tap)');
+    }
+    await lc.close();
+  }
+  // ---- a globe turns: about the point tapped, and on and on about its axis
+  { const { ctx: gc, page: G } = await open(desk, 'k=532&print=chain', true, true);
+    await rest(G);
+    if ((await state(G)).dec) { await G.click('#dec'); await rest(G); }
+    const b0 = await snap(G), five = await markAt(G, (2 * Math.PI) / 5), turn = five ? await played(G, [five.x, five.y], 'turn') : null;
+    ok(b0.kind === 'S' && turn && turn.began && turn.over && turn.off.worst < 1e-9 && turn.off.n > 20, 'the globe 532: a tap on a pentagon plays the globe\'s turn by a fifth about it, and the picture is then the one it began as', turn ? `(${turn.off.worst.toExponential(1)} off over ${turn.off.n} points)` : '(no pentagon to tap)');
+    await G.click('#reset2'); await rest(G);
+    const c0 = await snap(G), line = await G.evaluate(() => window.fn.goLine()), label = await G.evaluate(() => document.getElementById('go2').getAttribute('aria-label'));
+    await G.evaluate((len) => window.fn.goOn(true, len / 2), line.len);
+    await G.waitForFunction(() => !window.fn.play(), null, { timeout: 30000 }); await rest(G);
+    const half = apart(c0, await snap(G));
+    await G.click('#reset2'); await rest(G);
+    await G.evaluate((len) => window.fn.goOn(true, len), line.len);
+    await G.waitForFunction(() => !window.fn.play(), null, { timeout: 30000 }); await rest(G);
+    const whole = apart(c0, await snap(G));
+    ok(line && line.axis && line.axis[1] <= 1e-12 && Math.abs(line.len - (2 * Math.PI) / 5) < 1e-9 && /globe/.test(label) && half.worst > 1e-3 && whole.worst < 1e-9 && whole.n > 20,
+      'the globe 532: the button turns the globe on about the axis of a turn by a fifth, its near side going to the left: half a fifth on the picture is another, and after a fifth it is the one it began as', `(${half.worst.toFixed(3)} off half-way, ${whole.worst.toExponential(1)} at the end, over ${whole.n} points)`);
+    await G.click('#go2'); await G.waitForFunction(() => { const q = window.fn.play(); return q && q.kind === 'go' && q.done > 0.05; }, null, { timeout: 3000 });
+    const g = await stageOf(G);
+    await G.mouse.click(g.cx + 3, g.cy + 3); await waitFrames(G, 8);
+    ok(!(await playing(G)) && (await pressed(G)) === 'false', 'the globe 532: a finger on the globe stops it');
+    await gc.close();
+  }
+  // ---- a bad orbifold has no pattern: nothing to play
+  { const { ctx: bc, page: B } = await open(desk, 'k=23', true, true);
+    await waitFrames(B, 6);
+    const st = await state(B), went = await B.evaluate(() => window.fn.goOn(true)), any = await B.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); for (let y = 10; y < r.height; y += 20) for (let x = 10; x < r.width; x += 20) if (window.fn.playable(x, y)) return true; return false; });
+    ok(st.kind === 'B' && !(await seen(B, '#go2')) && went === false && !any && !(await playing(B)), 'the bad orbifold 23 has no pattern to play: no button, and nothing under a tap');
+    await bc.close();
+  }
+  // ---- a phone, with a finger
+  { const { ctx: pc, page: P } = await open({ viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=23i&print=chain', true, true);
+    await rest(P);
+    const go = await box(P, '#go2'), arrow = await box(P, '#reset2'), chart = await box(P, '#chart-btn'), stage = await box(P, '#stage2');
+    ok((await seen(P, '#go2')) && clear(go, arrow) && clear(go, chart) && go[0] >= stage[0] && go[2] <= stage[2] && go[1] >= stage[1], 'a phone: the button stands in the picture\'s top right corner beside the round arrow, clear of it and of the chart\'s icon', `(${go.map((v) => v.toFixed(0)).join(' ')} against ${arrow.map((v) => v.toFixed(0)).join(' ')})`);
+    const at3 = await discAt(P, 1), tri = await played(P, at3, 'turn', (x, y) => P.touchscreen.tap(x, y));
+    ok(tri.began && tri.over && Math.abs(trace(tri.gone)) < 1e-9 && tri.off.worst < 1e-9, 'a phone: a finger\'s tap on a triangle plays the turn by a third', `(${tri.off.worst.toExponential(1)} off)`);
+    await P.tap('#go2'); await P.waitForFunction(() => { const p = window.fn.play(); return p && p.kind === 'go' && p.done > 0.05; }, null, { timeout: 3000 });
+    const g = await stageOf(P);
+    await P.touchscreen.tap(g.cx, g.cy); await waitFrames(P, 8);
+    ok(!(await playing(P)) && (await pressed(P)) === 'false', 'a phone: the button sets the pattern sliding, and a finger on the pattern stops it');
+    await pc.close();
+  }
+  // ---- "reduce motion": nothing is played
+  { const { ctx: rc, page: Q } = await open({ ...desk, reducedMotion: 'reduce' }, 'k=23i&print=chain', true, true);
+    await rest(Q);
+    const g = await stageOf(Q), can = await would(Q, [g.cx, g.cy]);
+    await Q.mouse.click(g.cx, g.cy); await waitFrames(Q, 6);
+    ok(!(await seen(Q, '#go2')) && !can && !(await playing(Q)), 'where less motion is asked for nothing is played: no button, and a tap on a mark moves nothing');
+    await rc.close();
+  }
+}, 16);
 
 // ---- hyperbolic chart switcher (disc / uhp / klein). Three words in a bar chose the chart until the evening of Thu
 // 3 Dec 2026 (his note: "instead of a drop-down selecting Klein, one of three things, so maybe I should have some

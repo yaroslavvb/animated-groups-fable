@@ -463,11 +463,35 @@ export function defaultState(orders, H = 0, mirrors = 0, funnels = 0, opts = nul
   return st;
 }
 
-/** Put the middle of the cone points (with none: of the standing pair of pants) at the picture's centre. The pattern itself is not changed by a view. */
+/**
+ * The way up of a sphere with a half-turn point, a cusp and one feature more (2 q ∞: 2 3 ∞ is the modular surface,
+ * the others Hecke's, and 2 ∞ ∞ their limit): the half-turn point in the middle and its cusp straight up, or null for
+ * any other surface. His note of Thu 3 Dec 2026 on 2 3 ∞: "it's not really centered, so I need a nicer canonical
+ * orientation ... Maybe there's like four infinity points, so maybe make them in the center." The half-turn swaps
+ * the cusp above with one straight below; the third feature's nearest copies then lie level with the middle, left
+ * and right, and on 2 3 ∞ (and 2 ∞ ∞) the next two cusps are due east and west: four at the compass points. The upper
+ * half-plane, which sends the nearest cusp to its top (chart.js, defaultUhpAngle), then draws the picture of the
+ * books: the cusp at ∞ over i.
+ */
+function halfTurnView(st, geo) {
+  if (st.orders.length !== 3 || st.H || st.B || st.F || st.X || st.halfFunnels || st.mirrorDouble || st.elementary || (st.corners && st.corners.length)) return null;
+  const f2 = st.orders.indexOf(2), fi = st.orders.indexOf(Infinity);
+  if (f2 < 0 || fi < 0 || !(st.orders[3 - f2 - fi] > 2)) return null;
+  const V = toOrigin(conePoint(geo, f2));
+  const h = geo.home[fi], X = apply(V, apply(geo.M[h.y], geo.hex[h.y].end[h.i].X));
+  return mul(rot(Math.PI / 2 - Math.atan2(X[1], X[0])), V);
+}
+
+/**
+ * Put the middle of the cone points (with none: of the standing pair of pants) at the picture's centre; a surface
+ * with a way up of its own (halfTurnView) stands that way. The pattern itself is not changed by a view.
+ */
 export function centreView(st) {
   st.view = I3.slice();
   if (st.elementary) return st;
   const geo = geometry(st);
+  const up = halfTurnView(st, geo);
+  if (up) { st.view = up; return st; }
   const c = [0, 0, 0];
   for (let f = 0; f < st.orders.length; f++) { const p = conePoint(geo, f); c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
   if (!st.orders.length) { const p = apply(geo.M[st.root], geo.hex[st.root].centre); c[0] = p[0]; c[1] = p[1]; c[2] = p[2]; }

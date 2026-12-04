@@ -784,17 +784,32 @@ stays. 5 and 9 are one ask.
   the three, round and round.
 - **13, the scissors.** One pair, the last icon in the bar under the picture; none beside the title.
 - **14, the zip's text.** Out of sight; the picture has its room. A screen reader still gets the words.
+- **5 and 9, a tap on a generator.** While the scissors are off, a tap on a mark plays that point's own motion: the
+  picture turns about it by a full n-th of a turn, eased in and out, and is then the picture it began as. A corner
+  of a mirror turns so too. A cusp has no mark: a tap in its ground plays the slide once round it. A globe turns
+  about the point tapped. With the scissors on a tap chooses, as before.
+- **7, a way up for `23∞`.** It opens with its half-turn point in the middle and that point's cusp straight up:
+  four cusps at the compass points, and in the half-plane the picture of the books, the half-turn point at i. So
+  does every `2q∞`, and `2∞∞`. The round arrow comes back to it.
+- **8, a direction to go on in.** A triangle beside the round arrow sets the pattern sliding along the surface's
+  shortest closed geodesic, to the left, 0.45 of a unit of length a second; every length of that geodesic the
+  picture is the one it was. A flat pattern slides by its shortest step, and a globe turns about the axis of its
+  highest turn. It goes until the button is pressed again or a finger touches the pattern.
 
 **Built by another session** the same night: **15**, the frame meter reads 60 when no frame was skipped
 (`acbeded3`, 23:43).
 
-**Not built yet** (this session takes them next): **1**, the commas with the outlines of their cells; **5 and 9**,
-a tap on a generator plays its motion; **7**, a canonical way up for `23∞`; **8**, a direction in which a pattern
-can go on for ever.
+**Not built: 1**, the commas with the outlines of their cells. The commas and the cells are drawn by two
+renderers; outlines stroked over the commas each frame would cost the speed his other notes of the evening ask
+for, and the look wants his eye. The chainmail and Pebbles show those regions now. (README, the same section, at
+its end.)
 
 His to judge (README has the list): one icon that goes round the three charts, rather than three side by side;
 the title kept; the zip's words kept for a screen reader; the notes opened from the ⓘ; the print's icon kept on a
 wide screen while the scissors put the pattern beside the Surface; that two fingers slide the picture at one
-finger's rate and never change its size; which surfaces have a story.
+finger's rate and never change its size; which surfaces have a story. Of what the page plays: that a turn goes
+counter-clockwise; that a tap in a cusp's ground plays the slide round it (on `23∞` that is most of the picture);
+that a mirror and an end of a handle play nothing; the direction (the shortest closed geodesic, to the left, 0.45
+of a unit a second); the button's place beside the round arrow; a way up of its own only for `2q∞`.
 
 **Not tried:** a real iPad or phone; Safari's engine.

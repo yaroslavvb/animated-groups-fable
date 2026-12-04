@@ -17,7 +17,7 @@ import { createDisc } from './disc.js';
 import { buildFluidDomain, domainShapeKey, picToDomMatrix, strokeSplats, starterSplats } from './fluid-domain.js';
 import { createFluidGL } from './fluid-gl.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
-import { I3, apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, straightStep, partStep, turnAbout, ORIGIN } from './hyp.js';
+import { I3, apply, mul, inv, frameToward, frameAt, mcross, tx, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, slideRound, horoDist, ORIGIN } from './hyp.js';
 import { keyOf, tileHere, cusped, funnelled } from './tree.js';
 import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
@@ -30,7 +30,7 @@ import { stepSphere } from './sphere.js';
 import { describe, legendOf } from './describe.js';
 import { patchOf, linkOf } from './zipword.js';
 import { createZipView } from './zipview.js';
-import { markUnits } from './marks.js';
+import { markUnits, marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
 import { createFamous, sigTextOf, SHOWCASE } from './famous.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
@@ -92,6 +92,8 @@ const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl =
 let twisting = null, twistOff = 0;   // the cut whose Twist is being moved just now (a handle's tube then shows its line)
 let active = null;             // the cut whose card is pointed at or being moved
 let glide = null;              // the pattern on its way to a cut (the target on a card): { id, auto, p, b, e, t0 }
+let play = null;               // a motion the page is playing by itself: a generator's, at a tap on it, or the slide that goes on (playAt, goOn)
+let goCaught = false;          // the finger that is down stopped that slide: its tap plays nothing
 let probe = null;              // a slider has just moved: does anything in plain sight move with it? { id, before }
 let slid = null;               // the cut the picture slid to because its slider showed nothing (the page's own line says so while that holds)
 // How the picture stands to its HOME, the picture this pattern was last put up in (the page opened, or Centre): it is
@@ -358,9 +360,10 @@ function fluidBurst(count = 4) {
   request();
 }
 const disc = createDisc($('c2'), {
-  onTap: (p, unit) => { if (!decomposing) return; const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
-  onPan: (from, to, batch = false, anew = false) => { glide = null; unslide(); movePattern(from, to, batch, anew); },
-  onTurn: (p, a) => { glide = null; unslide(); turnPattern(p, a); },      // (two fingers turning about each other)
+  // (with the scissors on a tap chooses a feature; with them off it plays the generator under it: playAt)
+  onTap: (p, unit) => { if (!decomposing) { if (!goCaught) playAt(p, unit); return; } const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
+  onPan: (from, to, batch = false, anew = false) => { glide = null; stopPlay(); unslide(); movePattern(from, to, batch, anew); },
+  onTurn: (p, a) => { glide = null; stopPlay(); unslide(); turnPattern(p, a); },      // (two fingers turning about each other)
   onPanEnd: () => { settleAll(); if (!inTick) panePush(false); fluidOverlayDirty = true; dirty2 = true; request(); address(); },
   onMotion: () => request(),                                              // (a drag, a swipe, a fling: made in tick, a frame at a time)
   // Mouse, pencil, and finger all continue with two-finger-drag inertia when let go while moving (RUN_TAU = 500 ms),
@@ -504,7 +507,7 @@ function setChart(kind, quiet = false) {
   syncChartUI();
   if (!changed && quiet) return;
   endStreak();
-  glide = null; unslide(); disc.stop(); disc.resetNames();
+  glide = null; stopPlay(); unslide(); disc.stop(); disc.resetNames();
   home = ORIGIN.slice();
   if (m && m.kind === 'H') paneBuild(false, true);
   fluidOverlayDirty = true; fluidNeedsRender = true;
@@ -562,6 +565,7 @@ function setDecompose(on, quiet = false) {
   if (workEl) workEl.dataset.dec = on ? '1' : '0';
   if (decBtn) decBtn.setAttribute('aria-pressed', String(on));
   if (!changed) return;
+  if (on) stopPlay();                                                     // (what the page was playing stops: a tap now chooses)
   disc.resetNames();                                                      // (the names stand in the pictures only while cutting: they come or go at once)
   if (!on && !quiet && m) { flushSlide(false); sel = []; pv = null; active = null; say(); syncCards(); }
   // (on a wide screen the other picture comes or goes, and the main one moves aside)
@@ -866,7 +870,7 @@ let paneWatch = 0, paneStill = 0;
 function watchPane(t) {
   paneWatch = 0;
   if (!paneOn) { endStreak('pane'); return; }
-  if (panePull()) { paneStill = 0; glide = null; unslide(); dirty2 = false; draw2(); recordFrame('pane', t, motionPacer.snapshot()); } else paneStill++;
+  if (panePull()) { paneStill = 0; glide = null; stopPlay(); unslide(); dirty2 = false; draw2(); recordFrame('pane', t, motionPacer.snapshot()); } else paneStill++;
   if (pane.isUserInteracting() || paneStill < 14) paneWatch = requestAnimationFrame(watchPane);
   else { endStreak('pane'); settleAll(); refreshPreview(); dirty2 = false; draw2(); address(); }
 }
@@ -892,12 +896,12 @@ stage2.addEventListener('keydown', (ev) => {
   ev.preventDefault(); ev.stopPropagation();
   if (!d) { centre(); return; }
   const r = Math.tanh(0.35 / 2);
-  glide = null; unslide(); disc.stop();
+  glide = null; stopPlay(); unslide(); disc.stop();
   movePattern([0, 0], [d[0] * r, d[1] * r]);
   settleAll(); panePush(false);
   refreshPreview(); address();
 }, { capture: true });
-p2El.addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch' || !paneOn) return; if (!decomposing) { ev.currentTarget.style.cursor = ''; return; } const r = disc.rect(), q = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = q && hitAt(q.p, disc.unitAt(q.p)) ? 'pointer' : ''; });
+p2El.addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch' || !paneOn) return; const r = disc.rect(), q = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); if (!decomposing) { ev.currentTarget.style.cursor = q && (playable(q.p, disc.unitAt(q.p)) || {}).kind === 'turn' ? 'pointer' : ''; return; } ev.currentTarget.style.cursor = q && hitAt(q.p, disc.unitAt(q.p)) ? 'pointer' : ''; });
 /**
  * For the checks: the Pattern pane as it is seen, all its canvases one over the other (the pane's WebGL canvas, its
  * 2D canvas, this page's own), as pixels: { w, data }. The pane is drawn at once, so that its WebGL canvas can be read.
@@ -938,7 +942,7 @@ function shot() {
 function hush() { $('hint3').dataset.off = '1'; }
 /** The feature under a point of the pattern, as the engine names it (the pattern's own list numbers every feature: cone points, then the ends of handles). */
 const hitAt = (p, unit) => { const h = sc ? pick(m, { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
-$('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; if (!decomposing) { ev.currentTarget.style.cursor = ''; return; } const r = disc.rect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && hitAt(at.p, disc.unitAt(at.p)) ? 'pointer' : ''; });
+$('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = disc.rect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && (decomposing ? hitAt(at.p, disc.unitAt(at.p)) : (playable(at.p, disc.unitAt(at.p)) || {}).kind === 'turn') ? 'pointer' : ''; });
 
 /**
  * Move the pattern: what is at `from` comes to `to` (points of the disc, or of the plane), as under a finger (a drag,
@@ -991,9 +995,10 @@ function movePattern(from, to, batch = false, anew = false) {
  * in the half-plane the picture goes round the point between the fingers.
  * The picture as it then stands is home: the rule of straightStep has no turn of the hand's in it, and goes on from
  * the picture it is given. Reset turns it back (centre); the address keeps the turn (viewToken's last number).
- * A turn that would take the middle too deep into a cusp is not made (moveStep).
+ * A turn that would take the middle too deep into a cusp is not made (moveStep). On the sphere p is the axis, in
+ * the picture's own coordinates (towards the eye: counter-clockwise).
  */
-function turnPattern(p, a) {
+function turnPattern(p, a, free = false) {
   if (!p || !Number.isFinite(a) || Math.abs(a) < 1e-9 || !p.every(Number.isFinite)) return;
   if (m.kind === 'B') return;
   if (m.kind === 'S') {
@@ -1008,7 +1013,8 @@ function turnPattern(p, a) {
     const at = (q) => [R[0] * q[0] + R[1] * q[1] + R[2], R[3] * q[0] + R[4] * q[1] + R[5], 1];
     if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = at(pv[k]); }   // (what Cut would do rides along)
     m.st.view = mul(R, m.st.view); moves++;
-    if (m.euclid) fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);
+    // (free: a turn the page plays, stopPlay: half-way round, a frieze stands across its fence, and held there it would not come back onto itself)
+    if (m.euclid && !free) fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);
     disc.carryFlatBy(at); movedAt = performance.now();                    // (and the names)
     fluidOverlayDirty = true; fluidNeedsRender = true;
     dirty2 = true; request();
@@ -1079,7 +1085,7 @@ function standing() {
   // (a tile under the middle; or, in an open funnel, none: the page then stands on the tile at the middle's foot on the cuff)
   return m.st.view.every(Number.isFinite) && placed(m);
 }
-function centre() { glide = null; unslide(); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); fluidOverlayDirty = true; fluidNeedsRender = true; dirty2 = true; request(); address(); }
+function centre() { glide = null; stopPlay(); unslide(); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); fluidOverlayDirty = true; fluidNeedsRender = true; dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -1098,7 +1104,7 @@ function cutName(id) {
  */
 function showCut(id, auto = false) {
   if (m.kind !== 'H') return;
-  finishMoves(); glide = null;
+  finishMoves(); glide = null; stopPlay();
   if (!auto) slid = null;
   // (its lines in the picture as drawn; if none is there, a wider look)
   const of = (list) => list.filter((l) => String(l.c) === String(id));
@@ -1157,6 +1163,201 @@ function stepGlide(t, dtMs = NaN) {
   }
   if (u >= 1) { glide = null; settleAll(); if (!inTick) panePush(false); refreshPreview(); fluidOverlayDirty = true; fluidNeedsRender = true; dirty2 = true; address(); return false; }
   return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// motions the page plays by itself: a generator's, at a tap on it, and the slide that goes on for ever
+
+/**
+ * What a played motion is made with.
+ *   REACH_PX     a tap this near a mark (px) is a tap on it: marks are 5 px across at most, a finger is not
+ *   REACH_MIN    ... and never nearer than this on the surface, nor farther than REACH_MAX
+ *   SWING_MAX    a generator is played only if the middle of the picture goes no farther than this on the way (a
+ *                turn about a point far from the middle swings the middle round it: by the angle times sinh of how
+ *                far). Beyond it the whole picture would whirl past in a blur: such a mark is left alone.
+ *   MS           how long a played generator takes: MS[0] + MS[1] for a half-turn in place, and MS[2] more for each
+ *                unit of length the middle goes; MS[3] at most
+ *   V            the slide that goes on: units of length a second (on an iPad about 85 px a second in the middle)
+ */
+const PLAY = { REACH_PX: 26, REACH_MIN: 0.12, REACH_MAX: 1.3, SWING_MAX: 24, MS: [520, 420, 110, 3200], V: 0.45 };
+/** The order of what the picture lists as f, as draw2 hands the orders to the disc: a cone point's, a corner's of a mirror; 0 for what has no mark. */
+const orderAt = (f) => {
+  const nF = feats.length;
+  if (f < nF) { const x = feats[f]; return x && (x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0; }
+  const q = m.kind === 'H' && !m.st.mirrorDouble ? (m.st.corners || [])[f - nF] : NaN;
+  return Number.isFinite(q) ? q : 0;
+};
+/**
+ * The generator under a point of the pattern, as a motion to play, or null.
+ * A marked point within reach (the nearest: a cone point of order n, or a corner where two lines of a mirror meet at
+ * pi / n): the turn by a full n-th about it. Else a cusp whose horoball holds the point, or is within reach of it: the
+ * slide once round the cusp. Each takes the pattern onto itself.
+ * Not here: a mirror (its motion turns the plane over, and no slide of the picture makes it), an end of a handle and a
+ * funnel (neither is a point), a corner at the rim; anything on a bad orbifold, which has no pattern.
+ * On the sphere the point is on the near side of the globe, and the turn is the globe's about the axis through it.
+ */
+function playable(p, unit) {
+  if (still || !sc || !p || !m || decomposing || m.kind === 'B' || sc.kind === 'B') return null;
+  const hyp = m.kind === 'H', sph = m.kind === 'S', reach = Math.min(PLAY.REACH_MAX, Math.max(PLAY.REACH_MIN, PLAY.REACH_PX * unit));
+  let best = null;
+  for (const c of sc.cones) {
+    if (c.port && !c.corner) continue;
+    const n = orderAt(c.f);
+    if (!marked(n)) continue;
+    if (sph && !(c.p[2] > -0.05)) continue;                                // (the far side of the globe)
+    const d = hyp ? dist(c.p, p) : sph ? Math.acos(Math.max(-1, Math.min(1, c.p[0] * p[0] + c.p[1] * p[1] + c.p[2] * p[2]))) : Math.hypot(c.p[0] - p[0], c.p[1] - p[1]);
+    if (!(d < reach) || (best && d >= best.d)) continue;
+    const far = hyp ? Math.sinh(dist(ORIGIN, c.p)) : sph ? 0 : Math.hypot(c.p[0], c.p[1]), total = (2 * Math.PI) / n;
+    if (total * far > PLAY.SWING_MAX) continue;
+    best = { d, kind: 'turn', p: hyp ? unitPt(c.p) : sph ? [c.p[0], c.p[1], c.p[2]] : [c.p[0], c.p[1]], total, swing: total * far };
+  }
+  if (best || !hyp) return best;
+  for (const c of sc.ideal || []) {
+    if (c.tip) continue;
+    const d = Math.max(0, horoDist(p, c.X)), deep = horoDist(p, c.X);
+    if (!(d < reach) || c.X[2] > PLAY.SWING_MAX || (best && (d > best.d || (d === best.d && deep >= best.deep)))) continue;
+    best = { d, deep, kind: 'round', X: c.X.slice(), total: 1, swing: c.X[2] };
+  }
+  return best;
+}
+/**
+ * A tap on a generator plays its motion (his notes of Thu 3 Dec 2026: "when I tap generator, it does a visually
+ * compelling animation of the motion ... for the turning, it should be a smooth turn, but it would be nice to have
+ * for other kinds of things I can tap, other generators"; "tapping the generators to rotate would be quite nice").
+ * The picture turns about the tapped point by a full n-th of a turn, counter-clockwise, eased in and out; round a
+ * cusp it slides once round, the same way. When the motion is over the pattern lies on itself, and the picture is
+ * the one it began as. The motion is the picture's own (moveStep), so every print, the pane and the address follow.
+ * A tap on another generator while one plays: that one stops where it is, and the new one plays from there.
+ * Where a step may not be made (the middle would go too deep into a cusp: moveStep) the motion goes back the way
+ * it came. With "reduce motion" asked for there is nothing to play: made at a stroke, it shows the picture as it was.
+ */
+function playAt(p, unit) {
+  const hit = playable(p, unit);
+  if (!hit) return false;
+  glide = null; unslide(); disc.stop();
+  const dur = Math.min(PLAY.MS[3], PLAY.MS[0] + PLAY.MS[1] * (hit.kind === 'turn' ? hit.total / Math.PI : 0.25) + PLAY.MS[2] * hit.swing);
+  play = { kind: hit.kind, p: hit.p, X: hit.X, total: hit.total, done: 0, ms: 0, dur, back: null, at: encode(m) };
+  syncGo(); request();
+  return true;
+}
+/**
+ * The line the picture slides along for ever: of the shortest closed geodesics the weave knows, the line nearest
+ * the middle of the picture (a frame on it, heading the way the pattern will go), or null. A closed geodesic is the
+ * one kind of line a picture can follow without end and stay where there is something to see: it runs into no cusp
+ * and no funnel, and after its length the picture is the one it began as. (Along a line the pattern is slid along and
+ * turned over by, a glide's, the picture is itself again after twice the length: that is the `len` given.)
+ * A globe has no such line to follow and turns instead: about the axis of its highest turn, the one standing most
+ * nearly upright, and every full n-th of a turn the picture is the one it was ({ axis, len }, len an angle).
+ */
+function goLine() {
+  if (m.kind === 'B') return null;
+  if (m.kind === 'S') {
+    let top = null;
+    for (const c of scene(m, 2).cones) {
+      if (c.port && !c.corner) continue;
+      const n = orderAt(c.f);
+      if (!marked(n)) continue;
+      if (!top || n > top.n || (n === top.n && Math.abs(c.p[1]) > Math.abs(top.p[1]) + 1e-9)) top = { n, p: c.p };
+    }
+    // (the axis points down, so that the near side of the globe goes to the left, as the pattern does on the plane)
+    const a = top ? top.p : [0, 1, 0], sg = a[1] > 0 ? -1 : 1;
+    return { axis: [sg * a[0], sg * a[1], sg * a[2]], len: (2 * Math.PI) / (top ? top.n : 1) };
+  }
+  let W = wv.W && wv.at === encode(m) && wv.W.classes ? wv.W : weave(m, null, WEAVE);
+  if (!(W.lmin > 0)) W = looseWeave();
+  if (!W.classes || !W.classes.length) return null;
+  if (m.kind === 'E') {
+    let k0 = 0;
+    W.classes.forEach((c, k) => { if (c.len < W.classes[k0].len - 1e-9) k0 = k; });
+    const l = linesOf(m, W, null, 4).find((q) => q.k === k0);
+    if (!l) return null;
+    const s = l.t[0] > 1e-9 || (Math.abs(l.t[0]) <= 1e-9 && l.t[1] < 0) ? -1 : 1, h = Math.hypot(l.t[0], l.t[1]) || 1;
+    return { t: [(s * l.t[0]) / h, (s * l.t[1]) / h], len: W.classes[k0].len };
+  }
+  const lines = linesOf(m, W, scene(m, 3.6, { cache: false }).tiles || [], 3.2);
+  let best = null;
+  for (const l of lines) {
+    const c = W.classes[l.k], len = c.glide ? 2 * c.len : c.len, off = Math.abs(l.n[2]);
+    if (!best || len < best.len - 1e-6 || (len < best.len + 1e-6 && off < best.off)) best = { len, off, n: l.n };
+  }
+  if (!best) return null;
+  const foot = footOn(ORIGIN, best.n);
+  let T = mcross(foot, best.n);
+  if (T[0] > 1e-9 || (Math.abs(T[0]) <= 1e-9 && T[1] < 0)) T = [-T[0], -T[1], -T[2]];
+  const F = frameAt(foot, T);
+  return { F, Fi: inv(F), len: best.len };
+}
+/**
+ * The slide that goes on (his note of Thu 3 Dec 2026: "for each of the orbifolds I should have an interesting
+ * direction. And if I click it, it will animate in that direction. So ideally, it's something where it could just
+ * keep animating in that direction forever"). The direction is the surface's shortest closed geodesic (goLine): the
+ * pattern slides along it, to the left, PLAY.V a second, and every length of that geodesic the picture is again the
+ * one it was. It goes until it is stopped: the button again, a finger on the pattern, Centre, another chart or
+ * surface, a slider, the scissors. A globe turns about its axis instead (goLine); a bad orbifold has nothing to slide.
+ */
+function goOn(on = !(play && play.kind === 'go'), until = Infinity) {
+  if (!on) { if (play && play.kind === 'go') stopPlay(); return false; }
+  if (still || decomposing || !m || m.kind === 'B' || !shown2()) return false;
+  stopPlay(); glide = null; unslide(); disc.stop(); finishMoves();
+  const line = goLine() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : { t: [-1, 0], len: 0 });
+  // (until: how far it goes before it stops by itself; for the checks, which ask for one whole length)
+  play = { kind: 'go', F: line.F, Fi: line.Fi, t: line.t, axis: line.axis, len: line.len, done: 0, until: until > 0 ? until : Infinity, at: encode(m) };
+  syncGo(); request();
+  return true;
+}
+/** One step of a played motion, by the amount `by` (an angle, a length); false if the picture may not make it. */
+function playStep(q, by) {
+  if (m.kind === 'B') return false;
+  if (m.kind === 'S') { turnPattern(q.kind === 'go' ? q.axis : q.p, by); return true; }
+  if (m.kind === 'E') { if (q.kind === 'turn') turnPattern(q.p, by, true); else movePattern([0, 0], [q.t[0] * by, q.t[1] * by], true); return true; }
+  const before = gone;
+  moveStep({ S: q.kind === 'turn' ? turnAbout(q.p, by) : q.kind === 'round' ? slideRound(q.X, by) : mul(q.F, mul(tx(by), q.Fi)) }, 0, true);
+  home = ORIGIN.slice();
+  return gone !== before;                                                  // (a step that was not made leaves `gone` the very array it was)
+}
+/** The play is over, or is stopped where it stands: the picture rests there. */
+function stopPlay() {
+  if (!play) return;
+  play = null;
+  if (m && m.kind === 'E' && m.euclid) fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);   // (a frieze: turnPattern, free)
+  settleAll(); if (!inTick) panePush(false); refreshPreview(); fluidOverlayDirty = true; fluidNeedsRender = true; dirty2 = true; request(); address(); syncGo();
+}
+/** One frame of what is being played; true while it goes on. */
+function stepPlay(t, dtMs = NaN) {
+  const q = play;
+  if (!q) return false;
+  // (the pattern went out of sight, or is another pattern now: a slider moved, a cut was made)
+  if (!shown2() || decomposing || q.at !== encode(m)) { stopPlay(); return false; }
+  const dt = Number.isFinite(dtMs) && dtMs > 0 ? Math.min(dtMs, 100) : 1000 / 60;
+  if (q.kind === 'go') {
+    const by = Math.min((PLAY.V * dt) / 1000, q.until - q.done);
+    if (!(by > 0) || !playStep(q, by)) { stopPlay(); return false; }
+    q.done += by;
+    if (q.done >= q.until) { stopPlay(); return false; }
+    // (how far the picture has gone in all is kept for the checks; on a slide without end it would overflow)
+    if (!(Math.abs(gone[8]) < 1e9)) gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    return true;
+  }
+  q.ms += dt;
+  const u = Math.min(1, q.ms / (q.back ? q.back.dur : q.dur)), e = u * u * (3 - 2 * u);
+  const want = q.back ? q.back.from * (1 - e) : q.total * e, by = want - q.done;
+  if (by !== 0) {
+    if (playStep(q, by)) q.done = want;
+    else if (q.back) { stopPlay(); return false; }
+    else { q.back = { from: q.done, dur: Math.max(260, 0.6 * q.ms) }; q.ms = 0; return true; }
+  }
+  if (u >= 1) { stopPlay(); return false; }
+  return true;
+}
+/** The button that sets the slide going shows whether it goes. */
+function syncGo() {
+  const b = $('go2');
+  if (!b) return;
+  const on = !!play && play.kind === 'go';
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  const globe = !!m && m.kind === 'S';
+  b.setAttribute('aria-label', on ? 'Stop the pattern' : globe ? 'Let the globe turn on' : 'Let the pattern slide on');
+  b.title = on ? 'Stop the pattern' : globe ? 'Let the globe turn on, about its axis' : 'Let the pattern slide on, along its shortest closed geodesic';
 }
 
 function draw3(now, pace = null) {
@@ -1514,7 +1715,7 @@ function draw2(preRaw = null, motion = null) {
     markUnitsCached = markUnits(sc.cones, nF + extraCorners.length, m.kind === 'H');
     markUnitsFor = encKey;
   }
-  const rest = !disc.moving() && !glide && !pendingSlide && performance.now() - movedAt >= NAME_REST;
+  const rest = !disc.moving() && !glide && !play && !pendingSlide && performance.now() - movedAt >= NAME_REST;
   disc.draw({
     kind: m.kind, chart: chartKind, uhpAngle, scene: sc, weave: wovenGroups, woven: print.kind === 'kagome',
     collar: effectiveStrands ? collar : [],
@@ -1592,8 +1793,8 @@ let lastActiveAt = 0, idleTicks = 0;
 function tick(t) {
   raf = 0;
   const fluidRunning = print.kind === 'fluid' && shown2() && fluidGL.isActive() && fluidGL.isAwake();
-  const animating = phases.length > 0 || !!glide || disc.moving() || disc.holding() || !!pendingSlide || fluidRunning;
-  const isAutonomous = !pendingSlide && (!!glide || disc.isAutonomous()) && !disc.hasHand();
+  const animating = phases.length > 0 || !!glide || !!play || disc.moving() || disc.holding() || !!pendingSlide || fluidRunning;
+  const isAutonomous = !pendingSlide && (!!glide || !!play || disc.isAutonomous()) && !disc.hasHand();
   const needRestSnap = !animating && lastFrameBlurred;
   const p = motionPacer.step(t, {
     force: !animating && (dirty2 || dirty3) && !needRestSnap,
@@ -1633,7 +1834,7 @@ function tick(t) {
   frameAccE[0] = 0; frameAccE[1] = 0;
   const moved0 = moves;
   inTick = true;
-  const swiping = disc.step(t, dtMs), gliding = stepGlide(t, dtMs);
+  const swiping = disc.step(t, dtMs), gliding = stepGlide(t, dtMs), playing = stepPlay(t, dtMs);
   inTick = false;
 
   const didMove = moves !== moved0 || Math.hypot(frameAccE[0], frameAccE[1]) > 1e-9;
@@ -1681,7 +1882,7 @@ function tick(t) {
     lodGov.timer = 0;
   }
 
-  const keepMoving = phases.length > 0 || gliding || swiping;
+  const keepMoving = phases.length > 0 || gliding || swiping || playing;
   const restSnap = !didMove && lastFrameBlurred;
 
   if (paneOn && shown2() && (didMove || restSnap)) {
@@ -2129,7 +2330,8 @@ function load(model, { keepField = false, look = null } = {}) {
   disc.setChart(chartKind, uhpAngle);
   syncChartUI();
   disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; probe = null; slid = null;
+  sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; play = null; probe = null; slid = null;
+  syncGo();
   sub3Html = ''; statusHtml = ''; openCut = null;
   feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
   // (the weave is told apart by the point features it parts: the cone points and the cusps, by number)
@@ -2237,6 +2439,10 @@ $('cut').addEventListener('click', cutNow);
 $('startover').addEventListener('click', () => load(makeModel(sigOf(m))));
 $('reset3').addEventListener('click', () => { stage.resetView(); });
 $('reset2').addEventListener('click', centre);
+if ($('go2')) { $('go2').hidden = still; $('go2').addEventListener('click', () => { hush(); goOn(); }); }
+// (a finger on the pattern stops the slide that goes on, as it catches a picture that coasts; that tap plays nothing)
+// (heard on the stage, which hands the pane's touches to the disc and lets them go no further: line "for (const type of ...")
+stage2.addEventListener('pointerdown', (ev) => { if (ev.target !== $('c2') && ev.target !== p2El) return; goCaught = !!play && play.kind === 'go'; if (goCaught) stopPlay(); }, { capture: true });
 /**
  * The list offers the chainmail, the commas, the weave and the pebbles. Rings and Ripples left it on Wed 2 Dec 2026
  * (his note: "I like the Voronoi, chain, I like the weave ... maybe rings are redundant. yeah, maybe ripples also");
@@ -2436,4 +2642,4 @@ function lodStill(lod = 0, tier = 0, motion = null) {
 // (state().settling: the pattern's names are still to come up. A pattern out of sight is not drawn since 3 Dec 2026
 // (the frame loop passes it over), so its names would be "to come" for as long as the Surface is in front: only a
 // pattern that is shown can be settling. tools/check.mjs waits on this, and hung on a phone with the Surface in front.)
-window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0 } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until) => goOn(on, until), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

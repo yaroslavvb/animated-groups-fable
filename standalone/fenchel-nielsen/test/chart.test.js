@@ -202,15 +202,20 @@ test('Klein geodesics are collinear and UHP geodesics are orthogonal semicircles
   }
 });
 
-test('defaultUhpAngle puts 23∞ nearest cusp at infinity with order-2 on v≈1.025 and order-3 on v≈0.888, and returns 0 on 3333/2222', () => {
+test('defaultUhpAngle puts the nearest cusp at infinity: 23∞ is the picture of the books (order-2 at v = 1, order-3 at v = √3/2), 3∞∞ takes an angle of its own, and it returns 0 on 3333/2222', () => {
   const m3333 = makeModel(parseSignature('3333'));
   const m2222 = makeModel(parseSignature('2222'));
   assert.equal(defaultUhpAngle(m3333), 0);
   assert.equal(defaultUhpAngle(m2222), 0);
 
+  // Since Fri 4 Dec 2026 23∞ opens with its half-turn point in the middle and that point's cusp straight up
+  // (tree.js, halfTurnView; his note of Thu 3 Dec 2026: "it's not really centered, so I need a nicer canonical
+  // orientation"). The half-plane's top is then where that cusp already stands, so the angle is 0, and the two
+  // points stand where the books draw them: i and ±½ + i√3/2. (Until then the angle was not 0, and the points
+  // stood at v≈1.025 and v≈0.888.)
   const m23i = makeModel(parseSignature('23i'));
   const ang = defaultUhpAngle(m23i);
-  assert.ok(Number.isFinite(ang) && Math.abs(ang) > 0.01);
+  assert.ok(Number.isFinite(ang) && Math.abs(ang) < 1e-9, `23∞: angle ${ang}`);
   // Cached call returns identical value
   assert.equal(defaultUhpAngle(m23i), ang);
 
@@ -221,8 +226,16 @@ test('defaultUhpAngle puts 23∞ nearest cusp at infinity with order-2 on v≈1.
 
   const c2 = sc.cones.filter((c) => c.f === 0).map((c) => toUhp(G, c.p)[1]).sort((a, b) => b - a);
   const c3 = sc.cones.filter((c) => c.f === 1).map((c) => toUhp(G, c.p)[1]).sort((a, b) => b - a);
-  assert.ok(Math.abs(c2[0] - 1.025) < 0.02, `order-2 v=${c2[0]}`);
-  assert.ok(Math.abs(c3[0] - 0.888) < 0.02, `order-3 v=${c3[0]}`);
+  assert.ok(Math.abs(c2[0] - 1) < 1e-9, `order-2 v=${c2[0]}`);
+  assert.ok(Math.abs(c3[0] - Math.sqrt(3) / 2) < 1e-9, `order-3 v=${c3[0]}`);
+
+  // A surface whose nearest cusp does not stand straight up is turned to put it there.
+  const m3ii = makeModel(parseSignature('3ii'));
+  const a3 = defaultUhpAngle(m3ii);
+  assert.ok(Number.isFinite(a3) && Math.abs(a3) > 0.01, `3∞∞: angle ${a3}`);
+  assert.equal(defaultUhpAngle(m3ii), a3);
+  const G3 = chartGeom('uhp', 1000, 800, a3);
+  assert.ok(scene(m3ii, 3.5).ideal.filter((c) => projectIdeal(G3, c.X).atInf).length >= 1, '3∞∞: nearest cusp has atInf === true');
 });
 
 test('markAngleChart matches finite-difference pushforward of tangent vectors in all 3 charts', () => {

@@ -351,11 +351,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 332 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 8 on the famous ones: test/famous.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 395 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 8 on the famous ones: test/famous.test.js) (8 on what the page plays: test/play.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 672 checks across 47 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (37 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 710 checks across 48 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (37 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -2675,10 +2675,12 @@ crossing in sight, read from the picture, on `3333`, `2345`, `33333`, `44444` (3
 Fifteen notes of his that evening, 17:24 to 22:23, said with the page open on the iPad, are about what the page
 shows and how it is handled. [`REQUESTS.md`](REQUESTS.md) has each as he said it and what became of it. At 22:34
 he asked [the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93)
-(`b22b271c`) to go over the evening's notes and build those. Nine are built here, Fri 4 Dec 2026 (week 49). A
-tenth, the frame meter that reads 60 when no frame was skipped, another session built the same night
-(`acbeded3`). Five, which ask for four things, are not built yet; they are named at this section's end. His
-notes of that evening on speed, and on how a moving picture is drawn, were left to the sessions at work on that.
+(`b22b271c`) to go over the evening's notes and build those. Thirteen are built here, Fri 4 Dec 2026 (week 49):
+nine first, and then the four that ask for a tap on a generator, a way up for `23∞` and a direction to go on in
+("A tap on a generator" and the two parts after it, below). A fourteenth, the frame meter that reads 60 when no
+frame was skipped, another session built the same night (`acbeded3`). One is not built, the commas with the
+outlines of their cells: why is at this section's end. His notes of that evening on speed, and on how a moving
+picture is drawn, were left to the sessions at work on that.
 
 **Two fingers turn the pattern.** *"I just tried using two fingers to rotate on my iPad and it didn't work. So I
 kind of want the rotation to work on the pattern. Actually, rotation should work in all, in all of them."*
@@ -2772,8 +2774,86 @@ kept after it. The gray examples in the empty field are now `23i, 33s, o33, 2346
 `2346, o33, 2∞∞, 23f`), and each opens what it names. (The ∞ key that stood at the field's end went the same
 evening, for the book of famous orbifolds: "The famous ones".)
 
-**How it is checked.** `tools/check.mjs` has 24 checks more than before these notes: 15 in two new sections, the
-rest in sections that were there.
+**A tap on a generator plays its motion.** *"when I tap generator, it does a visually compelling animation of the
+motion ... for the turning, it should be a smooth turn, but it would be nice to have for other kinds of things I
+can tap, other generators."* *"clicking, tapping the generators to rotate would be quite nice."*
+
+While the scissors are off, a tap on a mark plays that point's own motion (`page.js`: `playable`, `playAt`,
+`stepPlay`), and when it is over the pattern lies on itself: the picture is the one it began as.
+
+- A cone point of order n, or a corner where two lines of a mirror meet at π/n: the picture turns about it by a
+  full n-th of a turn, counter-clockwise, eased in and out.
+- A cusp has no mark and no point to turn about. A tap in its ground, away from any mark, plays the slide once
+  round it, along its horocycles (`slideRound` in `hyp.js`: the motion that keeps the cusp's point at infinity).
+- On a globe the turn is the globe's, about the axis through the point tapped; on a flat pattern, the plane's.
+- A tap within 26 px of a mark is a tap on it (a mark is 5 px across at most; a finger is not). A mark whose turn
+  would swing the middle of the picture more than 24 units of length is left alone, since the whole picture would
+  whirl past: drag it nearer first.
+- A turn in place takes 0.5 to 0.9 s; each unit of length the middle travels adds 0.11 s, up to 3.2 s in all.
+- A tap on another mark while one plays stops the first where it is and plays the new one from there. Where a
+  step may not be made (the middle would go too deep into a cusp) the motion goes back the way it came.
+- With the scissors on a tap chooses, as before, and nothing is played. The pointer is a hand over a mark that
+  plays.
+- Not played: a mirror (its own motion turns the plane over, and no slide of the picture makes it), an end of a
+  handle, a funnel and a corner at the rim (none is a point), anything on a bad orbifold (it has no pattern), and
+  anything where the device asks for less motion.
+
+The motion is the picture's own (`moveStep`, `turnPattern`), so every print, the commas' pane and the address
+follow it.
+
+**`23∞` opens the right way up.** *"If I look at the 2-3 infinity map and click reload, it's not really centered,
+so I need a nicer canonical orientation ... Maybe there's like four infinity points, so maybe make them in the
+center."*
+
+A sphere with a half-turn point, a cusp and one feature more (`2q∞`: `23∞` is the modular surface, the others
+Hecke's; and `2∞∞`) opens with the half-turn point in the middle and its cusp straight up (`halfTurnView` in
+`tree.js`, ahead of the rule of the mean in `centreView`). The half-turn swaps the cusp above with one straight
+below. On `23∞` the next two cusps are then due east and west, four at the compass points, and the two nearest
+points of order 3 lie level with the middle, left and right. The half-plane sends the nearest cusp to its top, so
+it now draws the picture of the books: the cusp at ∞, the half-turn point at i, the points of order 3 at
+±½ + i√3/2. The round arrow comes back to this view, and it is the same however the signature is typed (`∞23`,
+`3∞2`). Every other surface opens as it did. (`test/chart.test.js` held the old view of `23∞` in the half-plane,
+its two points at 1.025 and 0.888 above the line; it now holds 1 and √3/2.)
+
+**A direction to go on in.** *"for each of the orbifolds I should have an interesting direction. And if I click
+it, it will animate in that direction. So ideally, it's something where it could just keep animating in that
+direction forever."*
+
+Beside the round arrow there is a triangle (`#go2`; `goLine`, `goOn` in `page.js`). It sets the pattern sliding
+along the surface's shortest closed geodesic: of the shortest lines the weave knows, the one nearest the middle,
+the pattern going to the left at 0.45 of a unit of length a second (about 85 px a second in the middle of an
+iPad's picture). A closed geodesic is the one kind of line a picture can follow without end and stay where there
+is something to see: it runs into no cusp and no funnel, and after its length the picture is the one it began as.
+While it goes the button shows two bars. It goes until the button is pressed again or a finger touches the pattern
+(that touch plays nothing, even on a mark); the round arrow, another chart, another surface, a slider and the
+scissors end it too. With the scissors on, and where less motion is asked for, the button is not there.
+
+- The length: `23∞` 2 arcosh(3/2) = 1.9248, `237` 0.9840, `24∞` 1.7627, `3333` 2.6339, `oo` 2.0, `33∗23` 2.4,
+  `∞∞∞` 3.5255.
+- Where the shortest line is a glide's (the pattern is slid along it and turned over: a surface with a crosscap,
+  and some with a mirror), the picture is itself again only after twice that line's length, and that is the
+  length the page goes by: `23×` 1.5329, `2∗23` 1.5329, `22∗∞` 2.4867.
+- A flat pattern slides by the shortest step that takes it onto itself (`2222` 2.0, `632` 3.7224); a frieze,
+  along its strip.
+- A globe has no such line and turns instead, about the axis of its highest turn (the one standing most nearly
+  upright), its near side going to the left: `532` is itself again every fifth of a turn.
+- A bad orbifold has no pattern, and no button.
+
+Measured in headless Chrome on the mini. A turn by a third on `23∞`: 55 frames over 0.90 s, none later than
+16.8 ms after the one before; the picture after against the picture before, 6 · 10⁻¹⁴ over 69 points and cusps.
+The slide: 120 frames in 2 s, at 0.450 of a unit a second; after one whole length the picture is the one it began
+as to 6 · 10⁻¹² on `23∞`, and to between 10⁻¹⁰ and 10⁻¹⁵ on the eight other surfaces checked. The globe `532`
+after a fifth of a turn: 3 · 10⁻¹⁴ over 62 points.
+
+The globes, the other flat groups and the friezes, crosscaps, mirrors alone and the bad orbifolds came to the page
+the same night, from another session (`b7c1c59f`); what is said above holds on them as that session left them.
+One thing of theirs is set aside while a turn plays: a frieze is held by a fence, so that its strip cannot be
+dragged out of the picture, and half-way round a played half-turn the strip stands upright across that fence.
+Held there, a lens 2.5 from the middle ended 0.84 off; let through and fenced again at the end
+(`turnPattern`'s `free`, `stopPlay`), 3.6 · 10⁻¹⁵.
+
+**How it is checked.** `tools/check.mjs` has 56 checks more than before these notes: 47 in three new sections,
+the rest in sections that were there.
 
 - "two fingers turn the pattern" (10): the turn of 30° in the half-plane, in the Klein disc, on `23∞` and on the
   flat `2222`, to the numbers above; an iPad with real touches, in the chainmail, in the commas and in the
@@ -2786,18 +2866,41 @@ rest in sections that were there.
   nothing; a second finger lands while the first drags, the first lifts, and nothing jumps; two fingers turn 30°
   about the middle of the disc; a stroke round a circle on the turned picture brings the turned picture back; and
   Centre brings the opening picture back.
+- "his notes of the evening of Thu 3 Dec 2026: what the page plays" (32): how `23∞` opens, comes back under the
+  round arrow and stands in the half-plane; a tap on a triangle, on the lens and in a cusp (part-way the picture is
+  turned by that part, and at the end it is the picture it began as); a tap on a second mark while the first
+  plays; the scissors on; the button, its rate, a finger that stops it, and what else stops it; one whole length
+  on `23∞`, `2222`, `632`, the frieze `22∞`, `oo`, `33∗23`, `3333` in commas, `23×` and `∗237`, with half the
+  length as the control; a hexagon of `632`; a far lens of the frieze; the globe `532` (a pentagon, the turn about
+  its axis, a finger that stops it); the bad `23`; a phone with a finger; less motion asked for. Alone:
+  `node tools/check-part.mjs "what the page plays"`.
+- `test/play.test.js` (8 tests): where `2q∞` stands, however it is typed, and the four cusps of `23∞`; Centre;
+  `slideRound`; each generator's motion takes the pattern onto itself, on eleven surfaces (cone points, corners
+  of a mirror, cusps), with half the motion as the control; the slide's line and length on twelve surfaces, a
+  glide's line gone along twice; every marked point of sixteen globes; turns and slides on sixteen flat groups
+  and friezes.
 - In the others: the chart's icon goes round its three charts, is not there on `2222`, and comes back as the
   address has it; the scissors are one pair, the last in the bar, with none after the title; the title's row
   holds the title, Toy and the theme; the zip's words take no room and are still in the reader's tree; `333s`
   opens `333∗`, an `s` typed between digits leaves the caret after its ∗, and each gray example opens what it
   names.
 
-The whole check on the mini, ten browsers at once: 672 of 672, and 332 of 332 tests
+The whole check on the mini, ten browsers at once, after the first nine: 672 of 672, and 332 of 332 tests
 (seven of them on what the ⓘ says). That is the run with the mini to itself. Another session ran its own whole
 check there through most of that hour, and with the two at once the checks that hang on timing failed: in one run
 five (a swipe's run-on, the names fading in, the figure led round a circle), and two tests of the weave's speed;
 in another the weave's check that no band is searched for late, which passed by itself straight after, as it has
 each time this file has had to say so. None of them is in what these notes changed.
+
+After the second batch, on the other sessions' work of the same night (`fa61adad`): 710 of 710, and
+395 of 395 tests. On the way three things failed that were this batch's own to answer. One check and one
+test held what these notes changed, and say the new thing now: that the pointer stays as it is over a feature while
+the scissors are off (it is a hand there now, since a tap plays), and where the two points of `23∞` stand in the
+half-plane. And the check of a tap on a second mark while the first plays failed once in a whole run, ten browsers
+at once, and passed alone: it aimed at the moving lens from outside the page, one call to find it and another to
+click, and read late what the half-turn had done. It now finds and taps the lens in one go in the page, on the frame
+the turn is seen part-way, and what it asserts is exact: the motion so far is the turn by the part made, and what is
+played after the tap is a half-turn (its trace -1 to nine places).
 
 **The check loses none of its output.** In the first of those runs this session read 522 of the 662 results and
 no line with the count. `check.mjs` ended with `process.exit()` straight after writing its
@@ -2822,25 +2925,42 @@ bytes to a reader that starts a second late delivers 65,536 with the old ending 
   and the steps of a loop add up to a turn by the area inside it). One finger does not, by the rule of
   1 Dec; two can undo it by turning;
 - which eighteen surfaces have a story, and which story;
-- `33s` as the gray example of the letter s.
+- `33s` as the gray example of the letter s;
+- a played turn always goes counter-clockwise;
+- a tap in a cusp's ground, away from any mark, plays the slide round that cusp: on `23∞` that is most of the
+  picture, so a tap almost anywhere there moves it;
+- 26 px as a tap's reach to a mark, and 24 units as the farthest a mark may swing the middle and still be played;
+- a mirror, an end of a handle, a funnel and a corner at the rim play nothing;
+- the direction is the shortest closed geodesic the weave knows, the line nearest the middle, the pattern going to
+  the left at 0.45 of a unit a second; a globe turns about the axis of its highest turn instead;
+- the button is a triangle beside the round arrow, is gone while the scissors are on, and a finger on the pattern
+  stops the slide without playing anything;
+- only `2q∞` and `2∞∞` have a way up of their own;
+- how long a played motion takes;
+- the simple page plays nothing: it is always cutting, so a tap there chooses.
 
-**Not built yet,** of that evening's notes (this session takes them next):
-
-- a tap on a generator plays its motion: a smooth turn about a cone point, and something as plain for a handle
-  or a mirror (18:22, 20:20);
-- `23∞` opens off centre: a canonical way up for it (19:23);
-- for each surface a direction in which the pattern can go on sliding for ever, at a tap (20:06);
-- the commas with the outlines of their Voronoi cells (17:24).
+**Not built,** of that evening's notes: the commas with the outlines of their Voronoi cells (17:24: *"Maybe if I
+choose the comma visualization, I should also have outlines of the Voronoi regions as well"*). The commas are
+drawn by a pane of their own (the canvas of Two features, two handles) and the cells by the chainmail's renderer.
+Outlines laid over the commas would be stroked copy by copy, each frame, on the page's own canvas, which costs
+the speed his other notes of that evening ask for; and how heavy a line, over or under the commas, wants his eye.
+The chainmail and Pebbles show those regions now.
 
 **Not tried:** a real iPad or phone. Safari's engine: Playwright has no WebKit on the mini, where these checks
-run. Two fingers there are what Chrome's own touches say they are.
+run. Two fingers, and a finger's tap, are there what Chrome's own touches say they are.
+
+**Live,** the first nine, as commits `6a2bd251` and `359e0d41`: Pages served the build byte for byte at 01:44 on
+Fri 4 Dec 2026, and the Spacesheep copy is version `6d2c79379373`.
 
 ## Choices of mine he has not judged
 
 - The evening notes of Thu 3 Dec 2026 (built Fri 4 Dec): one icon that goes round the three charts, rather than
   three side by side; the title kept; the zip's words kept for a screen reader; the notes opened from the ⓘ; two
-  fingers slide the picture at one finger's rate and never change its size; which surfaces have a story. The
-  list is in "The evening notes of Thu 3 Dec 2026".
+  fingers slide the picture at one finger's rate and never change its size; which surfaces have a story. What the
+  page plays: a turn goes counter-clockwise; a tap in a cusp's ground plays the slide round it; a mirror and an
+  end of a handle play nothing; the slide goes along the shortest closed geodesic, to the left, 0.45 of a unit a
+  second, and a globe turns about its highest axis; the button beside the round arrow; a way up of its own only
+  for `2q∞`. The list is in "The evening notes of Thu 3 Dec 2026".
 - Lines while the picture moves (Thu 3 Dec 2026): one pixel to the CSS pixel as the least a moving frame is drawn
   at; the fine grain in a fast frame's smear, in place of eight copies; the 2D prints' own tiers left as they
   were. The list is in "Lines stay round while the picture moves".
@@ -2964,6 +3084,8 @@ run. Two fingers there are what Chrome's own touches say they are.
 
 ## Not built
 
+- The commas with the outlines of their Voronoi cells (his note of Thu 3 Dec 2026, 17:24). Why: "The evening notes
+  of Thu 3 Dec 2026", at its end.
 - The 64 famous groups the list marks "not yet" (the sphere, the friezes and the flat ones but `2222`, a mirror
   with corners on fewer than three features, crosscaps, orders past 9, half funnels, `ff`, more than eight
   features, the bad ones): each is listed with its reason. A search in that list; the list on the other pages.

@@ -249,6 +249,19 @@ export function horoNearOn(n, X) { const s = mdot(X, n), k = 1 / Math.abs(s); re
 export const horoMark = (X) => unitPt([X[0], X[1], X[2] + 1]);
 /** The frame at the point a of X's horocycle that heads along the horocycle with the horoball on its right. */
 export function horoFrame(a, X) { return frameAt(a, mcross(a, X)); }
+/**
+ * The slide round the ideal point of X: every horocycle about that point goes into itself, and the horocycle of X
+ * moves the length s along itself, counter-clockwise as the disc is drawn (a turn about a point of the plane, turnAbout,
+ * goes over into this as the point goes out to the rim). On a cusp's X as a picture lists it (its horocycle of
+ * length 1), s = 1 is once round the cusp: a motion of the pattern onto itself.
+ * It is exp(s N) with N p = <p, U> X - <p, X> U, where U is the unit vector across X in the plane z = 0; N cubed is
+ * nothing, so the series ends after the square.
+ */
+export function slideRound(X, s) {
+  const z = X[2], U = [X[1] / z, -X[0] / z, 0], JX = [X[0], X[1], -X[2]], h = (s * s) / 2, P = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) P[3 * i + j] += s * (X[i] * U[j] - U[i] * JX[j]) - h * X[i] * JX[j];
+  return P;
+}
 
 // ---- the Poincare disc
 export const toDisc = (p) => { const k = 1 / (1 + p[2]); return [p[0] * k, p[1] * k]; };

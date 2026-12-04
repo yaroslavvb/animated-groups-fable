@@ -302,6 +302,15 @@ a { color: var(--accent); text-underline-offset: 2px; }
    different visualization types". Three words stood here in a bar until then. Each icon is the same ideal triangle
    as its chart draws it. */
 .btn-icon.on-stage.chart-cycle { left: 6px; right: auto; color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
+/* The slide that goes on (his note, Thu 3 Dec 2026: "an interesting direction ... keep animating in that direction
+   forever"): beside the round arrow. A triangle sets it going and two bars stop it. Not there while the scissors
+   are on: the picture is held still to be cut. */
+.btn-icon.on-stage.go-on { right: 44px; }
+.btn-icon.on-stage.go-on .go-stop, .btn-icon.on-stage.go-on[aria-pressed="true"] .go-play { display: none; }
+.btn-icon.on-stage.go-on[aria-pressed="true"] .go-stop { display: inline; }
+.btn-icon.on-stage.go-on[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
+.work[data-dec="1"] .btn-icon.on-stage.go-on { display: none; }
+.stage-disc[data-kind="B"] .btn-icon.on-stage.go-on { display: none; }   /* (a bad orbifold has no pattern to slide) */
 @media (hover: hover) { .btn-icon.on-stage.chart-cycle:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
 @media (pointer: coarse) { .btn-icon.on-stage.chart-cycle { width: 36px; height: 36px; } }
 .chart-cycle .ic-chart { display: none; }
