@@ -1,8 +1,11 @@
-// describe.js — a surface in a few plain words: what it is, how large it is, how it comes apart.
+// describe.js — a surface in a few plain words: what it is, where it has come up, how it comes apart.
 //
 // His ask, Thu 3 Dec 2026: "Add an extra way for user to be able to get extra information about that orbifold, some
 // short human readable description." The page shows this under the ⓘ beside the tabs. Everything here is read off the
 // signature alone ({ orders, handles, mirrors, funnels }, as parseSignature and sigOf give it): no shape, no cuts.
+// That evening: "in the descriptions, I don't need the area. Maybe instead of the area, mention some interesting
+// facts about it, where it came up". The area is no longer said (geometryOf), and the surfaces that have a story
+// have it told in a sentence or two (KNOWN, noteOf).
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const word = (n) => (Number.isInteger(n) && n >= 0 && n < WORDS.length ? WORDS[n] : String(n));
@@ -71,15 +74,13 @@ export function deficitOf(sig) {
   return [n / g, d / g];
 }
 const frac = ([n, d]) => (d === 1 ? String(n) : `${n}/${d}`);
-const fracPi = ([n, d]) => `${n === 1 ? '' : n}π${d === 1 ? '' : '/' + d}`;
 
-/** Flat or hyperbolic, the Euler characteristic and the area. */
+/** Flat or hyperbolic, and the Euler characteristic. (No area: see the head of this file.) */
 export function geometryOf(sig) {
   const p = partsOf(sig);
   if (flatOf(p)) return 'Flat: Euler characteristic 0. Its pattern fills the plane.';
-  if (p.F) return `Hyperbolic, of infinite area: beyond ${p.F === 1 ? 'its cuff the funnel' : 'their cuffs the funnels'} widen${p.F === 1 ? 's' : ''} for ever.`;
-  const [n, d] = deficitOf(sig), g = gcd(2 * n, d);
-  return `Hyperbolic: Euler characteristic −${frac([n, d])}, area ${fracPi([(2 * n) / g, d / g])}.`;
+  if (p.F) return `Hyperbolic: beyond ${p.F === 1 ? 'its cuff the funnel' : 'their cuffs the funnels'} widen${p.F === 1 ? 's' : ''} for ever.`;
+  return `Hyperbolic: Euler characteristic −${frac(deficitOf(sig))}.`;
 }
 
 /**
@@ -108,20 +109,35 @@ function keyOf(p) {
   const up = (a, b) => (a === b ? 0 : a === Infinity ? 1 : b === Infinity ? -1 : a - b);
   return 'o'.repeat(p.H) + p.orders.slice().sort(up).map(ord).join('') + 'f'.repeat(p.F) + p.mirrors.map((cs) => '*' + cs.map(ord).join('')).join('');
 }
+// Where a surface has come up, for the ones with a story. Each is a fact that can be looked up; the counts of
+// symmetries are of those that keep the surface's handedness, and each agrees with the Riemann-Hurwitz count
+// (2g - 2 = N (1 - 1/p - 1/q - 1/r): 4 = 168/42 for 237, 2 = 48/24 for 238, 6 = 120/20 for 245; test/describe.test.js).
 const KNOWN = {
-  2222: 'Known as the pillowcase: in its plainest shape, two copies of a rectangle sewn together along their edges.',
-  '23∞': 'The modular surface: the hyperbolic plane folded up by PSL(2, ℤ).',
-  237: 'No hyperbolic surface without mirrors is smaller (Hurwitz).',
-  '∞∞∞': 'The sphere with three punctures.',
+  2222: 'Known as the pillowcase: in its plainest shape, two copies of a rectangle sewn together along their edges. Its pattern is the wallpaper p2, whose only turns are half-turns.',
+  2223: 'In its plainest shape, two copies of a quadrilateral with three right angles and one of 60° (a Lambert quadrilateral), sewn together along their edges.',
+  22222: 'In its plainest shape, two right-angled pentagons sewn together along their edges.',
+  '23∞': 'The modular surface: the hyperbolic plane folded up by PSL(2, ℤ). Each of its points is the shape of a flat torus (a lattice in the plane, told up to turning and scale). It came up in Gauss\'s reduction of quadratic forms, and with elliptic functions.',
+  '2∞∞': 'The hyperbolic plane folded up by Γ₀(2): the matrices of PSL(2, ℤ) whose lower left entry is even. It covers the modular surface 23∞ three to one.',
+  '3∞∞': 'The hyperbolic plane folded up by Γ₀(3): the matrices of PSL(2, ℤ) whose lower left entry is a multiple of 3. It covers the modular surface 23∞ four to one.',
+  '33∞': 'It covers the modular surface 23∞ two to one: the cone point of order 2 is unfolded.',
+  237: 'No hyperbolic surface without mirrors is smaller (Hurwitz). A closed surface of genus g has at most 84(g − 1) symmetries that keep its handedness, and one that has them all folds onto this one. The first is Klein\'s quartic, of genus 3, with 168.',
+  238: 'Bolza\'s surface, the surface of genus 2 with the most symmetries (48 that keep its handedness), folds onto this one.',
+  245: 'Bring\'s curve, a surface of genus 4 with 120 symmetries that keep its handedness, folds onto this one.',
+  334: 'The symmetry of Escher\'s Circle Limit III, its colours aside: the fish swim round points of orders 4, 3 and 3.',
+  '∞∞∞': 'The sphere with three punctures: the plane with two points taken out. It is rigid, and it covers the modular surface 23∞ six to one. Picard unrolled it onto the hyperbolic plane to show that an analytic function defined on the whole plane, unless it is constant, misses at most one value.',
   '∞∞∞∞': 'The sphere with four punctures.',
-  'o∞': 'The torus with one puncture.',
+  'o∞': 'The torus with one puncture. In its most symmetric shape it covers the modular surface 23∞ six to one, and its closed curves that do not cross themselves have the lengths 2 arcosh(3m/2), m a Markov number: 1, 2, 5, 13, 29, … (Cohn).',
   222222: 'Every closed surface of genus 2 folds onto one of these, two to one, by a half-turn about six points.',
-  oo: 'A half-turn about six of its points folds it, two to one, onto a sphere with six cone points of order 2: 222222.',
+  oo: 'A half-turn about six of its points folds it, two to one, onto a sphere with six cone points of order 2: 222222. Its most symmetric shape is Bolza\'s surface, with 48 symmetries that keep its handedness.',
+  ooo: 'One of its shapes is Klein\'s quartic, with 168 symmetries that keep its handedness: the most a surface of genus 3 can have.',
   fff: 'A pair of pants whose three legs flare out.',
 };
 /** Something more that can be said of this one, or ''. */
 export function noteOf(sig) {
-  const p = partsOf(sig), known = KNOWN[keyOf(p)] || '';
+  const p = partsOf(sig);
+  let known = KNOWN[keyOf(p)] || '';
+  // (2q∞ with q above 3: a Hecke group. Its q = 3 is the modular group, which has its own words.)
+  if (!known && !p.H && !p.mirrors.length && !p.F && p.orders.length === 3 && p.cusps === 1 && p.cones.includes(2) && p.cones.some((q) => q > 3)) known = 'The hyperbolic plane folded up by a Hecke group, a cousin of the modular group PSL(2, ℤ), whose surface is 23∞.';
   // (a sphere with three cone points or cusps: two copies of one triangle)
   if (!p.H && !p.mirrors.length && !p.F && p.orders.length === 3) {
     const angle = (q) => (q === Infinity ? '0' : 'π/' + q), ideal = p.cusps === 3 ? 'ideal ' : '';

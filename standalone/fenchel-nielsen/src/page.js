@@ -17,7 +17,7 @@ import { createDisc } from './disc.js';
 import { buildFluidDomain, domainShapeKey, picToDomMatrix, strokeSplats, starterSplats } from './fluid-domain.js';
 import { createFluidGL } from './fluid-gl.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
-import { I3, apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, straightStep, partStep, ORIGIN } from './hyp.js';
+import { I3, apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, straightStep, partStep, turnAbout, ORIGIN } from './hyp.js';
 import { keyOf, tileHere, cusped, funnelled } from './tree.js';
 import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
@@ -30,7 +30,7 @@ import { patchOf, linkOf } from './zipword.js';
 import { createZipView } from './zipview.js';
 import { markUnits } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
-import { createFamous, sigTextOf } from './famous.js';
+import { createFamous, sigTextOf, SHOWCASE } from './famous.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 
 const $ = (id) => document.getElementById(id);
@@ -348,6 +348,7 @@ function fluidBurst(count = 4) {
 const disc = createDisc($('c2'), {
   onTap: (p, unit) => { if (!decomposing) return; const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
   onPan: (from, to, batch = false, anew = false) => { glide = null; unslide(); movePattern(from, to, batch, anew); },
+  onTurn: (p, a) => { glide = null; unslide(); turnPattern(p, a); },      // (two fingers turning about each other)
   onPanEnd: () => { settleAll(); if (!inTick) panePush(false); fluidOverlayDirty = true; dirty2 = true; request(); address(); },
   onMotion: () => request(),                                              // (a drag, a swipe, a fling: made in tick, a frame at a time)
   // Mouse, pencil, and finger all continue with two-finger-drag inertia when let go while moving (RUN_TAU = 500 ms),
@@ -430,11 +431,26 @@ const sameMat9 = (a, b) => !!(a && b && a[0] === b[0] && a[1] === b[1] && a[2] =
 try { pane = createPattern($('p2'), { canWheel: () => true, externalPacer: true }); } catch { pane = null; }
 const stage2 = $('p2').parentElement;
 let chartKind = chartOf(typeof location !== 'undefined' ? location.href : ''), uhpAngle = 0;
-const chartBtns = [...document.querySelectorAll('.chart-btn')];
+// The chart is one icon at the top left of the pattern: it shows the chart that is up, and a tap goes on to the next
+// (his note, Thu 3 Dec 2026: "instead of a drop-down ... it should be icons, and as I click through them, it cycles
+// through the different visualization types"). Until then three words stood there in a bar.
+const chartBtn = $('chart-btn');
+const CHART_SAYS = {
+  disc: 'Poincaré disc: angles are true, geodesics are circular arcs meeting the rim at right angles',
+  uhp: 'Upper half-plane: angles are true, cusps sit upright with horizontal horocycles',
+  klein: 'Beltrami–Klein disc: every geodesic is a straight chord',
+};
+const CHART_NEXT = { disc: 'Poincaré disc', uhp: 'upper half-plane', klein: 'Klein disc' };   // (as said in the middle of a sentence)
+const nextChart = (kind) => CHARTS[(CHARTS.indexOf(kind) + 1) % CHARTS.length];
 function syncChartUI() {
   stage2.dataset.kind = m ? m.kind : 'H';
   stage2.dataset.chart = chartKind;
-  for (const b of chartBtns) b.setAttribute('aria-pressed', String(b.dataset.chart === chartKind));
+  if (chartBtn) {
+    const next = CHART_NEXT[nextChart(chartKind)];
+    chartBtn.dataset.chart = chartKind;
+    chartBtn.title = `${CHART_SAYS[chartKind]}. Tap for the ${next}.`;
+    chartBtn.setAttribute('aria-label', `Chart: ${CHART_NAMES[chartKind]}. Press for the ${next}.`);
+  }
   const tabP = $('tab-pattern');
   if (tabP) tabP.title = m && m.kind === 'E' ? 'The pattern, in the flat plane' : `The pattern, in the ${CHART_NAMES[chartKind].toLowerCase()}`;
 }
@@ -482,7 +498,7 @@ function setChart(kind, quiet = false) {
   dirty2 = true; request();
   if (!quiet) address();
 }
-for (const b of chartBtns) b.addEventListener('click', () => setChart(b.dataset.chart));
+if (chartBtn) chartBtn.addEventListener('click', () => setChart(nextChart(chartKind)));
 // which picture is the main one (the tabs under the picture; the listeners are with theme(), below)
 const workEl = $('work'), slotMain = $('slot-main'), slotSmall = $('slot-small'), stage3El = $('c3').parentElement;
 const wideMq = workEl && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 900px)') : null;
@@ -490,11 +506,13 @@ let mainTab = 'pattern';
 // Cutting (his ask, Thu 3 Dec 2026: "clicking "Decompose" allows me to select the features and then activates the
 // extra controls"; then, the same day: "instead of decompose, add a little "cut" icon in bottom left corner which
 // turns on the cutting functionality. Also, add the little cut button to the end of Fenchel-Nielsen title", and
-// "The labels of features like T3, P3, they should appear only when I'm in the decompose tab"). Until a pair of
-// scissors is pressed the page is the picture: a tap chooses nothing, no feature is named in it, and the features,
-// Cut, what the page says and the cards are put away. The simplified page is nothing but this, so there it always holds.
+// "The labels of features like T3, P3, they should appear only when I'm in the decompose tab"; and that evening: "The
+// cut icon can move to the end in the bottom controls, and the Fenchel Nielsen at the top, it can be removed. So have
+// just one instance of the icon"). Until the scissors are pressed the page is the picture: a tap chooses nothing, no
+// feature is named in it, and the features, Cut, what the page says and the cards are put away. The simplified page
+// is nothing but this, so there it always holds.
 let decomposing = !workEl;
-const decBtn = $('dec'), decTop = $('dec-top'), infoEl = $('info'), infoBtn = $('info-btn');
+const decBtn = $('dec'), infoEl = $('info'), infoBtn = $('info-btn');
 let infoOpen = false;                                                      // (the ⓘ: what surface this is, in a few words)
 /** Are both pictures on the screen? (On a wide screen while Decompose is pressed, and on the simplified page.) */
 const both = () => !workEl || !wideMq || (wideMq.matches && decomposing);
@@ -529,7 +547,7 @@ function setDecompose(on, quiet = false) {
   const changed = on !== decomposing;
   decomposing = on;
   if (workEl) workEl.dataset.dec = on ? '1' : '0';
-  for (const b of [decBtn, decTop]) if (b) b.setAttribute('aria-pressed', String(on));
+  if (decBtn) decBtn.setAttribute('aria-pressed', String(on));
   if (!changed) return;
   disc.resetNames();                                                      // (the names stand in the pictures only while cutting: they come or go at once)
   if (!on && !quiet && m) { flushSlide(false); sel = []; pv = null; active = null; say(); syncCards(); }
@@ -641,13 +659,33 @@ function zipUp(at = 0) {
   zipView.open(patch, { name: describe(sigOf(m)).name, sig: sigText(m).replace(/\*/g, '∗'), at, link: linkOf(patch), from: zipOpenBtn });
 }
 if (zipOpenBtn) zipOpenBtn.addEventListener('click', () => zipUp(0));
-/** What the ⓘ shows: the surface in plain words (describe.js), and whose names stand in the pictures. */
+/** The card of the surface that is up among the famous ones (famous.js), or null: { id, name }. */
+function famousOf() {
+  if (!famous || !m) return null;
+  const sig = sigText(m);
+  let e = null;
+  try { e = famous.tree().entries.find((x) => x.live && x.text === sig) || null; } catch { e = null; }
+  return e ? { id: e.id, name: e.name } : null;
+}
+/**
+ * What the ⓘ shows: the surface in plain words (describe.js), where it has come up, and whose names stand in the
+ * pictures. (His note, Thu 3 Dec 2026: "in the descriptions, I don't need the area. Maybe instead of the area, mention
+ * some interesting facts about it, where it came up": the note of describe.js, and for a surface that is among the
+ * famous ones a way to its card there.) Its last line opens the notes, which the "?" beside the title did until that
+ * same evening ("I probably don't need the question mark next to the toy").
+ */
 function buildInfo() {
   if (!infoEl || !m) return;
-  const d = describe(sigOf(m)), legend = legendOf(feats);
+  const d = describe(sigOf(m)), legend = legendOf(feats), card = famousOf();
   infoEl.innerHTML = `<p><b class="sig">${escHtml(sigText(m).replace(/\*/g, '∗'))}</b> ${escHtml(d.name)}</p><p>${escHtml(d.geometry)}${d.note ? ' ' + escHtml(d.note) : ''}</p><p>${escHtml(d.parting)}</p>`
-    + (legend.length ? `<p class="names quiet">With the scissors on, the pictures name them: ${legend.map((g) => g.names.map((x) => `<b style="color:${x.color}">${escHtml(x.name)}</b>`).join(' ') + ' ' + escHtml(g.what)).join('; ')}.</p>` : '');
+    + (legend.length ? `<p class="names quiet">With the scissors on, the pictures name them: ${legend.map((g) => g.names.map((x) => `<b style="color:${x.color}">${escHtml(x.name)}</b>`).join(' ') + ' ' + escHtml(g.what)).join('; ')}.</p>` : '')
+    + `<p class="info-foot quiet">${card ? `<a id="info-card" href="${SHOWCASE}#id=${encodeURIComponent(card.id)}" target="_blank" rel="noopener">${escHtml(card.name)}, among the famous orbifolds</a> · ` : ''}<button class="link" type="button" id="info-notes">What is drawn</button></p>`;
 }
+if (infoEl) infoEl.addEventListener('click', (ev) => {
+  if (!(ev.target instanceof Element) || !ev.target.closest('#info-notes')) return;
+  if (toy) setInfo(false);                                                 // (the toy: the notes come up over the page, and the ⓘ lies over the picture)
+  openNotes();
+});
 function setInfo(on, quiet = false) {
   if (!infoEl) return;
   on = !!on;
@@ -906,6 +944,33 @@ function movePattern(from, to, batch = false, anew = false) {
   if (anew) home = a.slice();
   moveStep(straightStep(home, a, b), 0, batch);
   if (anew) home = ORIGIN.slice();
+}
+/**
+ * Turn the pattern by the angle a, counter-clockwise on the screen, about the point p of the picture: two fingers on
+ * the glass turning about each other (disc.js, stepTwin; his note, Thu 3 Dec 2026: "I just tried using two fingers
+ * to rotate on my iPad and it didn't work. So I kind of want the rotation to work on the pattern. Actually, rotation
+ * should work in all of them"). It is one motion of the plane in every chart, the turn about p, and each chart
+ * shows it its own way: in the disc and in Klein's chart a turn about the middle is a turn of the whole picture, and
+ * in the half-plane the picture goes round the point between the fingers.
+ * The picture as it then stands is home: the rule of straightStep has no turn of the hand's in it, and goes on from
+ * the picture it is given. Reset turns it back (centre); the address keeps the turn (viewToken's last number).
+ * A turn that would take the middle too deep into a cusp is not made (moveStep).
+ */
+function turnPattern(p, a) {
+  if (!p || !Number.isFinite(a) || Math.abs(a) < 1e-9 || !p.every(Number.isFinite)) return;
+  if (m.kind === 'E') {
+    const c = Math.cos(a), s = Math.sin(a), R = [c, -s, p[0] - c * p[0] + s * p[1], s, c, p[1] - s * p[0] - c * p[1], 0, 0, 1];
+    const at = (q) => [R[0] * q[0] + R[1] * q[1] + R[2], R[3] * q[0] + R[4] * q[1] + R[5], 1];
+    if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = at(pv[k]); }   // (what Cut would do rides along)
+    m.st.view = mul(R, m.st.view); moves++;
+    disc.carryFlatBy(at); movedAt = performance.now();                    // (and the names)
+    fluidOverlayDirty = true; fluidNeedsRender = true;
+    dirty2 = true; request();
+    return;
+  }
+  if (!(p[2] >= 1)) return;
+  moveStep({ S: turnAbout(p, a) }, 0, true);
+  home = ORIGIN.slice();
 }
 /**
  * A step of that rule is made (hyperbolic plane): the picture moves by step.S, and home is then at step.mid.
@@ -1918,8 +1983,12 @@ $('cards').addEventListener('click', (ev) => {
 // the "infinity" symbol (maybe with an easier way to enter it)": ∞ is Option-5 on a Mac, and on no key at all of a
 // phone or a tablet. A small ∞ key stood at the field's end until Thu 3 Dec 2026, when he gave its place to the book
 // that opens the famous ones: "the last icon should be instead of infinity symbol. I can get rid of it".)
+// And the letter s turns into the ∗ of a mirror (his note, Thu 3 Dec 2026: "I should be able to use S instead of a
+// star. So if I type S, it automatically convert it into asterisk, just like I converts to infinity"): a phone's
+// keyboard has the * two layers down. The gray words in the empty field begin with the two letters at work (23i, 33s:
+// "One of the examples highlighted in gray should be something using letter I. So people try it and they see").
 function typeInfinity(field) {
-  const v = field.value, w = v.replace(/infinity|inf/gi, '∞').replace(/i/gi, '∞');
+  const v = field.value, w = v.replace(/infinity|inf/gi, '∞').replace(/i/gi, '∞').replace(/s/gi, '∗');
   if (w === v) return;
   const at = field.selectionStart, cut = at === null ? null : at - (v.slice(0, at).length - v.slice(0, at).replace(/infinity|inf/gi, '∞').length);
   field.value = w;
@@ -2038,8 +2107,8 @@ if (typeof ResizeObserver === 'function') {
     }
     if (moved) { disc.invalidateRect(); stage.invalidateRect(); }
   });
-  // (on the full page that is the title, with the paragraph the "?" opens, and the row of surfaces: the features
-  // stand under the picture there since Thu 3 Dec 2026. On the simplified page they are still over the surface.)
+  // (on the full page that is the title and the row of surfaces: the features stand under the picture there since
+  // Thu 3 Dec 2026. On the simplified page they are still over the surface.)
   for (const el of [document.querySelector('header.top'), document.querySelector('.ctrl-bar'), $('pane3'), $('pane2'), workEl ? null : $('feats')]) if (el) shifted.observe(el);
 }
 function theme() {
@@ -2058,19 +2127,15 @@ function theme() {
 }
 if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if (mq.addListener) mq.addListener(theme); }
 if ($('theme')) $('theme').addEventListener('click', () => setTheme(isDark() ? 'light' : 'dark'));
-// The "?" beside the title opens what the page does, which stood over everything until Thu 3 Dec 2026 (his ask from
-// the phone: "hide the top paragraph (maybe link or expandible explanation)"); its last words open the notes.
+// The notes (a "?" beside the title opened a paragraph about the page, and its last words the notes, from the morning
+// of Thu 3 Dec 2026 until that evening: "I probably don't need the question mark next to the toy. People can figure
+// out by clicking". The notes open from the ⓘ's last line now: buildInfo.)
 {
-  const btn = $('about-btn'), box = $('about');
-  const shut = () => { if (box && !box.hidden) { box.hidden = true; if (btn) btn.setAttribute('aria-expanded', 'false'); } };
-  if (btn && box) btn.addEventListener('click', () => { box.hidden = !box.hidden; btn.setAttribute('aria-expanded', String(!box.hidden)); });
-  if ($('about-more')) $('about-more').addEventListener('click', () => { if (toy) shut(); openNotes(); });
-  if ($('notes-close')) $('notes-close').addEventListener('click', () => { closeNotes(); if (btn) btn.focus({ preventScroll: true }); });
+  if ($('notes-close')) $('notes-close').addEventListener('click', () => { closeNotes(); if (infoBtn) infoBtn.focus({ preventScroll: true }); });
   if ($('notes')) $('notes').addEventListener('toggle', () => { if (!$('notes').open) closeNotes(); });
-  // (the toy: what the "?" and the ⓘ say lies over the page, and a touch beside it puts it away)
+  // (the toy: what the ⓘ says lies over the picture, and a touch on the picture puts it away)
   document.addEventListener('pointerdown', (ev) => {
     if (!toy || !(ev.target instanceof Element)) return;
-    if (!ev.target.closest('.top')) shut();
     if (infoOpen && ev.target.closest('#slot-main')) setInfo(false);
   }, true);
 }
@@ -2080,7 +2145,7 @@ if (toyBtn) toyBtn.addEventListener('click', () => {
   try { if (toyOf(location.search) !== null) history.replaceState(null, '', location.pathname + withoutToy(location.search) + location.hash); } catch { /* a sandboxed frame may refuse */ }
   setToy(!toy, { keep: true });
 });
-for (const b of [decBtn, decTop]) if (b) b.addEventListener('click', () => setDecompose(!decomposing));
+if (decBtn) decBtn.addEventListener('click', () => setDecompose(!decomposing));
 if (infoBtn) infoBtn.addEventListener('click', () => setInfo(!infoOpen));
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -2159,4 +2224,4 @@ function lodStill(lod = 0, tier = 0, motion = null) {
 // (state().settling: the pattern's names are still to come up. A pattern out of sight is not drawn since 3 Dec 2026
 // (the frame loop passes it over), so its names would be "to come" for as long as the Surface is in front: only a
 // pattern that is shown can be settling. tools/check.mjs waits on this, and hung on a phone with the Surface in front.)
-window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), about: !!($('about') && !$('about').hidden), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: wv.W.classes.map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })) } : null), state: () => ({ sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, prints: PRINTS.slice(), listed: printEl ? [...printEl.options].map((o) => o.value) : [], fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }), motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };

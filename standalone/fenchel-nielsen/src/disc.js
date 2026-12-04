@@ -49,7 +49,7 @@ function fadeStops(ink, ratio, least = 0) {
 const EDGE_MIN = 0.8, EDGE_FLOOR = 0.2;
 const mixHex = (a, b, t) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; };
 
-export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, isPainting = () => false, onPaintStart = () => {}, onPaintMove = () => {}, onPaintEnd = () => {} } = {}) {
+export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, onTurn = () => {}, isPainting = () => false, onPaintStart = () => {}, onPaintMove = () => {}, onPaintEnd = () => {} } = {}) {
   const baseCtx = canvas.getContext('2d');
   let ctx = baseCtx;
   const PAT_TIERS = [1.0, 0.78, 0.60];
@@ -175,6 +175,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.carry = (S) => { for (const t of tags.list) t.v = apply(S, t.v); tags.picked = false; };
   /** ... or by a slide of the flat plane. */
   D.carryFlat = (dx, dy) => { for (const t of tags.list) if (t.kind === 'p') t.v = [t.v[0] + dx, t.v[1] + dy, 1]; tags.picked = false; };
+  /** ... or by any motion of the flat plane (a turn under two fingers): at(point) is where the point comes to. */
+  D.carryFlatBy = (at) => { for (const t of tags.list) if (t.kind === 'p') t.v = at(t.v); tags.picked = false; };
   /** The pattern has changed under the names (a slider): they are picked anew when it rests. */
   D.namesMoved = () => { tags.picked = false; };
   /** Another surface, or a jump of the picture: the names are put up afresh, at once. */
@@ -1619,6 +1621,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pts = new Map();
   let moved = 0, last = null, pend = null, trail = [], run = null, caught = false;
+  // Two fingers on the glass turn the picture (his note, Thu 3 Dec 2026: "I just tried using two fingers to rotate on
+  // my iPad and it didn't work. So I kind of want the rotation to work on the pattern. Actually, rotation should work
+  // in all of them"). Until then a second finger held everything still. Now the two hold the picture between them:
+  // the point half-way between them slides the picture as one finger does (as far as that point goes on the glass,
+  // so far the middle of the picture goes), and as the two turn about each other the picture turns by the same angle
+  // about the point of the pattern that lies between them. The picture has one size: fingers that part or close
+  // change nothing. The page is told once a frame (D.step, as for every other move): onPan for the slide, then
+  // onTurn(point of the picture, angle, counter-clockwise). Both are made at once, with no filter between the hand
+  // and the picture, so that the turn and the slide keep step. `twin` is the two fingers as the page was last told
+  // of them (px of the screen); `many`: more than one finger has been down in this touch, which is then no tap.
+  let twin = null, many = false;
   // While one hand is down and at work the page is asked for every frame (D.step says so), not only for the frames
   // in which a move came. A move comes late now and then; a frame asked for only when it comes is late with it, and
   // the picture then goes on in a beat of its own (the 120 Hz check counts each as a dropped frame). The asking
@@ -1710,7 +1723,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     try { (ev.target && ev.target.setPointerCapture ? ev.target : canvas).setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });
     if (pts.size === 1) {
-      moved = 0; pend = null; rectDirty = true; caught = busy && fast;
+      moved = 0; pend = null; rectDirty = true; caught = busy && fast; many = false; twin = null;
       const [x, y] = local(ev), t = performance.now();
       // (a finger on the glass: a swipe of its own, from the middle; its way is kept as it lies on the screen)
       if (soft) { last = null; acc = [0, 0]; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
@@ -1720,7 +1733,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         trail = last ? [{ x, y, t, z: last.z, p: last.p }] : [];
       }
       heldAt = t; onMotion();
-    } else { flush(); last = null; trail = []; }      // (a second finger: nothing moves until one alone is left, and then from where that one is)
+    } else {
+      // (a second finger: the two hold the picture between them, twin above; a third changes nothing, and the two
+      // that came first go on. A mouse or a pencil with a finger: nothing moves until one alone is left.)
+      flush(); last = null; trail = []; many = true;
+      if (pts.size === 2 && [...pts.values()].every((q) => q.soft && !q.painting)) { const ids = [...pts.keys()]; twin = { ids, was: ids.map((id) => [pts.get(id).x, pts.get(id).y]), dirty: false }; heldAt = performance.now(); onMotion(); }
+    }
   };
   const move = (ev) => {
     const p = pts.get(ev.pointerId);
@@ -1736,7 +1754,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     moved += Math.abs(ddx) + Math.abs(ddy);
     p.x = ev.clientX; p.y = ev.clientY;
-    if (pts.size !== 1) { last = null; return; }
+    if (pts.size !== 1) {
+      last = null;
+      if (twin && twin.ids.includes(ev.pointerId)) { twin.dirty = true; heldAt = performance.now(); onMotion(); }
+      return;
+    }
     if (moved <= 5) return;
     if (p.soft) {
       const t = performance.now();
@@ -1799,7 +1821,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       return;
     }
     flush();
+    // (one of the two lets go: what they did is done, and the one that is left goes on alone from where it is)
+    if (twin && twin.ids.includes(ev.pointerId)) { stepTwin(); twin = null; wayEnds(); onPanEnd(); }
     if (pts.size) { last = null; trail = []; return; }
+    if (many) { if (ev.type === 'pointerup' && p.soft && moved > 5) fling(false); else onPanEnd(); return; }   // (two fingers that came down and went up again chose nothing)
     if (moved <= 5 && ev.type === 'pointerup') { if (!caught) { const [x, y] = local(ev), at = D.toPoint(x, y); if (at) onTap(at.p, 1 / scaleAt(at.p)); } }
     else if (p.soft) { if (ev.type === 'pointerup') fling(false); }        // (a swipe: the frame that plays out the last of it tells the page that it is over)
     else if (!(ev.type === 'pointerup' && fling(true))) onPanEnd();        // (kind: 'mouse')
@@ -1908,9 +1933,50 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (Math.hypot(run.vx, run.vy) < RUN_END) run = null;
     return true;
   };
+  /**
+   * The two fingers' moves since the page was last told of them, made as one: the slide of the point between them,
+   * then the turn about the point of the picture that is there now. True if anything was made.
+   */
+  const stepTwin = () => {
+    if (!twin || !twin.dirty) return false;
+    twin.dirty = false;
+    const a = pts.get(twin.ids[0]), b = pts.get(twin.ids[1]);
+    if (!a || !b) return false;
+    const was = twin.was, now = [[a.x, a.y], [b.x, b.y]];
+    twin.was = now;
+    const dx = (now[0][0] + now[1][0] - was[0][0] - was[1][0]) / 2, dy = (now[0][1] + now[1][1] - was[0][1] - was[1][1]) / 2;
+    const ux = was[1][0] - was[0][0], uy = was[1][1] - was[0][1], vx = now[1][0] - now[0][0], vy = now[1][1] - now[0][1];
+    // (the angle from where the line between the two was to where it is: on the glass y runs down, in the picture up.
+    // Fingers that all but touch have no line to turn.)
+    const turn = Math.hypot(ux, uy) > 24 && Math.hypot(vx, vy) > 24 ? -Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) : 0;
+    if (!dx && !dy && !turn) return false;
+    wayEnds();
+    slideBy(dx, dy);
+    if (turn) {
+      const r = getRect(), at = D.toPoint((now[0][0] + now[1][0]) / 2 - r.left, (now[0][1] + now[1][1]) / 2 - r.top);
+      if (at) onTurn(at.p, turn);
+    }
+    return true;
+  };
+  /**
+   * The picture goes by (dx, dy) px of the screen, at once: as a swipe's step does (the middle of the picture goes as
+   * far as the fingers went), without the swipe's filter. Each is a plain slide of the middle along its own line.
+   */
+  const slideBy = (dx, dy) => {
+    if (!dx && !dy) return;
+    if (D.kind !== 'H') { onPan([0, 0], [dx / D.scaleE, -dy / D.scaleE], true); return; }
+    const G = geom();
+    if (D.chart === 'uhp') { onPan([0, 1], [dx / G.S, Math.exp(-dy / G.S)], true, true); return; }
+    const k = (D.chart === 'klein' ? 1 : 2) / G.Rpx;
+    let sx = dx * k, sy = -dy * k;
+    const sd = Math.hypot(sx, sy);
+    if (sd > 3) { sx *= 3 / sd; sy *= 3 / sd; }
+    const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
+    for (let i = 0; i < parts; i++) onPan([0, 0], fingerAt([sx / parts, sy / parts]), true, true);
+  };
   /** Is the picture still on its way (a swipe being played out, a run, a move of the finger not yet made)? */
-  D.moving = () => wheeling || !!pend || !!run;
-  D.holding = () => pts.size === 1 && performance.now() - heldAt < HOLD_MS;
+  D.moving = () => wheeling || !!pend || !!run || !!(twin && twin.dirty);
+  D.holding = () => (pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS;
   D.hasHand = () => pts.size > 0;
   D.isAutonomous = () => !!run && pts.size === 0 && !pend;
   /** One frame of the swipe being played out (now: the frame's time, ms; dtOverrideMs: paced step); true while there is more to come. */
@@ -1971,11 +2037,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
    */
   D.step = (now, dtOverrideMs = NaN) => {
     flush();
+    const tw = stepTwin();
     const g = stepRun(now, dtOverrideMs), w = stepWheel(now, dtOverrideMs);
-    return g || w || (pts.size === 1 && performance.now() - heldAt < HOLD_MS);
+    return g || w || tw || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; last = null; run = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; wayEnds(); };
+  D.stop = () => { pend = null; last = null; run = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; if (twin) twin.dirty = false; wayEnds(); };
+  /** For the checks: are two fingers holding the picture? */
+  D.twin = () => !!twin;
   canvas.addEventListener('wheel', D.wheel, { passive: false });
   canvas.addEventListener('dblclick', () => onReset());
   D.redrawGL = () => { if (chainGL) chainGL.redraw(); };

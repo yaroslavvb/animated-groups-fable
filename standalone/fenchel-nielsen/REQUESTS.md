@@ -703,3 +703,98 @@ points only with ones of order 2 (`2345`, `2333`, `2233`, `2244`), and on `44444
 still trade a band for its mirror image.
 
 **Not tried:** a real phone or tablet; Safari's engine; his own eyes at 60 Hz.
+
+## Thu 3 Dec 2026, 17:24 to 22:23, his notes with the page open on the iPad
+
+(Gone over in session `b22b271c`, on the Intel: https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93 .
+His ask there, at 22:34: to go over his notes of the evening on this page *"and implement things that are related to
+User Interface"*.)
+
+Fifteen notes on what the page shows and how it is handled, as he said them (a name that was heard wrong is set right
+in brackets):
+
+1. **17:24.** *"Maybe if I choose the comma visualization, I should also have, outlines of the [Voronoi] regions as
+   well"*
+2. **17:34.** *"I think maybe the infinity symbol can be omitted in the text box instead. One of the examples
+   highlighted in gray should be something using letter I. So people try it and they see that I, when you type I, it
+   turns, it becomes infinity. But instead of the infinity symbol, there should be some other symbol linking me to a
+   catalog. …"*
+3. **18:04.** *"if I'm in the surface visualizer view, maybe I don't need the pattern. The pattern button maybe should
+   disappear. It should only appear when I'm in the, in the pattern visualizer. The pattern selector should appear
+   then."*
+4. **18:12.** *"I should be able to use S instead of a star. So if I type S, it automatically, convert it into
+   asterisk, just like I converts to infinity"*
+5. **18:22.** *"… [animate] generator on tap. So when I tap generator, it, does a visually compelling animation of, the
+   motion. So, yeah, I think this should be implemented. So it's obvious for the, turning, it should be a smooth
+   turn, but, it would be nice to have for the other, for other kinds of, things I can tap, other generators."*
+6. **18:45.** *"I think when I'm cutting things, you can remove the zip it up, button. it should only be available in
+   the original surface browser"*
+7. **19:23.** *"If I look at the 2-3 infinity map and click reload, it, it's not really centered, so I need a nicer
+   canonical orientation. … Maybe there's like four infinity points, so maybe make them in the center."*
+8. **20:06.** *"I think for each of the, [orbifolds] I should have, an interesting direction. And if I click it, it will
+   animate in that direction. So ideally, it's something where it could just keep animating in that direction
+   forever."*
+9. **20:20.** *"clicking, tapping the generators to rotate would be quite nice"*; and again a minute later, *"The
+   tapping would be nice to do rotation."*
+10. **20:22.** *"I probably don't need the question mark next to the toy. People can figure out by clicking. And also,
+    in the descriptions, I don't need the area. Maybe instead of the area, mention some interesting facts about it,
+    where it came up"*
+11. **20:27.** *"I just tried using two fingers to rotate on my iPad and it didn't work. So I kind of want the rotation
+    to work on the pattern. Actually, rotation should work in all, in all of them"*
+12. **21:28.** *"instead of a drop-down selecting [Klein], one of three things, so maybe I should have some icons which,
+    I click, it alternates between the different types of visualizers. So there's three of them. So instead of a
+    drop-down, it should be icons, and as I click through them, it, cycles through the different visualization
+    types."*
+13. **21:40.** *"The cut icon can move, to the end in the bottom controls, and the [Fenchel] Nielsen at the top, it can
+    be removed. So have just one instance of the icon. I think we're gradually refactoring this to a general or
+    default atlas, so cutting is a secondary functionality."*
+14. **21:46.** *"When I do zip it up, there is some text description, but the text is unnecessary. You can just drop
+    it"*
+15. **22:23.** *"Make sure I'm getting 59 frames per second often. I want this measurement to reflect the amount of
+    skips. So for instance, if there's no skips at 60 frames per second, it should show at 60 frames per second"*
+
+(Thirteen more notes of that evening are about speed and about how a moving picture is drawn: a pause under a Twist,
+17:03; `22∗∞` sluggish on the phone, 17:13, and slow in the Klein chart, 22:22; cusps that take no motion blur, 17:23;
+after-images under a Twist on the Surface, 17:49, and of a mirror on `333∗`, 18:38; a funnel's Length on the Surface,
+17:50; the meter's 1 % in place of its 5 %, 17:51; the worst frames under a Twist, 18:46, and on `23∞` in the Klein
+chart, 19:44; the names on the Surface while it turns, 20:17; `2222` dropping frames in a scroll, 20:20; the commas'
+corners on `o∗` in the half-plane, 21:58. They are for the sessions at work on speed, and nothing of them was built
+here.)
+
+Read as: 2's catalog is the book of famous orbifolds, which he asked a session for that evening and which was built
+then ("of the famous groups", above); what is left of 2 is the gray example. "The gray examples" are the field's
+placeholder. In 3, "the pattern button" is the icon that opens the list of prints. In 12 the "drop-down" is the bar
+of three words, Disc, Half-plane and Klein, at the top left of the pattern. In 13, "the Fenchel Nielsen at the top"
+is the pair of scissors beside the title, since he goes on "so have just one instance of the icon"; the title
+stays. 5 and 9 are one ask.
+
+**Built** Fri 4 Dec 2026 (README, "The evening notes of Thu 3 Dec 2026"):
+
+- **2, the gray examples.** `23i, 33s, o33, 2346`: the first shows the letter i, the second the letter s, and each
+  opens what it names.
+- **3, the print's icon.** In the bar only while the pattern is the main picture.
+- **4, s for ∗.** An `s` typed in the field becomes ∗ as an `i` becomes ∞.
+- **6, Zip it up.** Its button is on the Surface only while the scissors are off.
+- **10, the "?" and the area.** The "?" beside Toy is gone, and the notes open from the ⓘ's last line. The ⓘ gives no
+  area; for eighteen surfaces and for every `2q∞` it says where the surface has come up, and for a surface among
+  the famous ones it links that card.
+- **11, two fingers.** They turn the pattern about the point between them and slide it as that point goes: in the
+  three charts, on the flat `2222`, in every print. The Surface already turned so.
+- **12, the chart.** One icon at the top left of the pattern, the chart that is up; a tap goes on to the next of
+  the three, round and round.
+- **13, the scissors.** One pair, the last icon in the bar under the picture; none beside the title.
+- **14, the zip's text.** Out of sight; the picture has its room. A screen reader still gets the words.
+
+**Built by another session** the same night: **15**, the frame meter reads 60 when no frame was skipped
+(`acbeded3`, 23:43).
+
+**Not built yet** (this session takes them next): **1**, the commas with the outlines of their cells; **5 and 9**,
+a tap on a generator plays its motion; **7**, a canonical way up for `23∞`; **8**, a direction in which a pattern
+can go on for ever.
+
+His to judge (README has the list): one icon that goes round the three charts, rather than three side by side;
+the title kept; the zip's words kept for a screen reader; the notes opened from the ⓘ; the print's icon kept on a
+wide screen while the scissors put the pattern beside the Surface; that two fingers slide the picture at one
+finger's rate and never change its size; which surfaces have a story.
+
+**Not tried:** a real iPad or phone; Safari's engine.

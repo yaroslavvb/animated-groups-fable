@@ -73,21 +73,17 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .fps-meter canvas { display: block; width: 236px; height: 16px; max-width: 100%; }
 .title-row { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
 .title-row h1 { flex: 0 1 auto; min-width: 0; margin: 0; }
-/* The scissors stand alone at the title's end; what is not about cutting (the toy, the "?", night or day) keeps to
-   the row's far end, on a phone and on a desk alike. His note, Thu 3 Dec 2026: "the two icons, the question mark
-   and the changing of night mode versus dark mode, I think it should be on the right. Where is the cut icon? Uh,
-   stay on the left. So I want to make sure the cut is especially kind of like separate, not mixed in with the
-   other icons." (Before it the three stood side by side on a desk, and 65 px apart on his phone.) */
+/* The title, and at the row's far end the toy and night or day. A pair of scissors stood after the title from the
+   morning of Thu 3 Dec 2026 and a "?" beside the toy; his notes of that evening took both away ("The cut icon can
+   move to the end in the bottom controls, and the Fenchel Nielsen at the top, it can be removed. So have just one
+   instance of the icon"; "I probably don't need the question mark next to the toy. People can figure out by
+   clicking"). The scissors are the last icon under the picture now, and the notes open from the ⓘ. */
 /* night or day: the moon while the page is light, the sun while it is dark */
 .title-row .btn-icon { width: 36px; height: 36px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
 @media (hover: hover) { .title-row .btn-icon:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
-/* the "?" opens what the page does (his ask, Thu 3 Dec 2026: "hide the top paragraph (maybe link or expandible
-   explanation)"); it is lit while that is open */
-.title-row .btn-icon[aria-expanded="true"], .title-row .btn-icon[aria-expanded="true"]:hover { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 #theme .ic-sun, #theme[aria-pressed="true"] .ic-moon { display: none; }
 #theme[aria-pressed="true"] .ic-sun { display: block; }
 .top h1 { margin: 0; font-size: clamp(22px, 3.2vw, 28px); line-height: 1.15; font-weight: 680; letter-spacing: -0.015em; }
-.lede { margin: 2px 0 12px; max-width: 54em; font-size: clamp(15px, 1.9vw, 17px); line-height: 1.42; color: var(--ink); }
 .link { display: inline; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
 /* which surface */
@@ -136,8 +132,10 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .tab[aria-selected="true"] { background: var(--ground); color: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(0,0,0,0.08); }
 /* The scissors are a switch, not a third picture: they work over whichever picture is up (his note, Thu 3 Dec 2026:
    "instead of decompose, add a little "cut" icon in bottom left corner which turns on the cutting functionality.
-   Also, add the little cut button to the end of Fenchel-Nielsen title"). Pressed, a pair looks as a chosen surface
-   does in the row above. */
+   Also, add the little cut button to the end of Fenchel-Nielsen title"). Pressed, they look as a chosen surface
+   does in the row above. That evening they went to the bar's end, the one pair on the page ("The cut icon can move to
+   the end in the bottom controls ... cutting is a secondary functionality"): the bar is the two tabs, and at its far
+   end the print, the ⓘ and the scissors. */
 .btn-scissors[aria-pressed="true"], .btn-scissors[aria-pressed="true"]:hover { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .win-bar .btn-scissors[aria-pressed="false"] { background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
 @media (hover: hover) { .tab:hover { color: var(--ink); } }
@@ -151,21 +149,27 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .win-bar .pick-icon::after { content: none; }
 .pick-icon .pick { position: absolute; left: 0; top: -3px; z-index: 1; width: 100%; height: calc(100% + 6px); max-width: none; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
 .pick-icon:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The print is the pattern's: its icon is there only while the pattern is on the screen (his note, Thu 3 Dec 2026:
+   "if I'm in the surface visualizer view, maybe I don't need the pattern. The pattern button maybe should disappear.
+   It should only appear when I'm in the pattern visualizer"). It is the first of the three icons, so the ⓘ and the
+   scissors keep their places when it goes. (On a wide screen with the scissors on, both pictures are up: it stays.) */
+.work[data-main="surface"] #print-pick { display: none; }
+@media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #print-pick { display: inline-grid; } }
 /* A phone: the bar shares out the room it has, which is the screen less the strip to scroll by. Each word begins
    as narrow as it can be read and each icon as narrow as it can be tapped, and what room is left goes to them all,
    up to the size they have on a wide screen. So the bar is one line down to 360 px, whatever the device's letters;
-   narrower than that, the two icons go to a line of their own. */
+   narrower than that, the icons go to a line of their own. */
 @media (max-width: 480px) {
   .win-bar { flex-wrap: wrap; gap: 6px 5px; padding: 6px 5px; }
   .win-bar .head-gap { display: none; }
   .win-bar .tabs { display: flex; flex: 2 1 auto; max-width: 186px; }
   .win-bar .tab { flex: 1 1 auto; min-width: 0; padding: 0 4px; }
   .win-bar .btn-icon { flex: 1 0 30px; width: auto; max-width: 38px; }
-  .win-bar #info-btn { margin-left: auto; }
+  .win-bar .tabs { margin-right: auto; }
 }
 @media (max-width: 380px) { .win-bar .tab { font-size: 13px; padding: 0 3px; } .win-bar { gap: 6px 4px; padding: 6px 4px; } }
-/* (narrower than any phone made these ten years: the words on one line, the two icons on the next, at the right) */
-@media (max-width: 345px) { .win-bar { row-gap: 3px; } .win-bar .head-gap { display: block; flex: 0 0 100%; height: 0; } }
+/* (narrower than any phone made these ten years: the words on one line, the icons on the next, at the right) */
+@media (max-width: 345px) { .win-bar { row-gap: 3px; justify-content: flex-end; } .win-bar .head-gap { display: block; flex: 0 0 100%; height: 0; } }
 /* what surface this is, in a few words: under the bar, when the ⓘ is pressed (his ask, Thu 3 Dec 2026: "Add an extra
    way for user to be able to get extra information about that orbifold, some short human readable description") */
 .win-foot { position: relative; }
@@ -175,6 +179,8 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .info .sig { margin-right: 4px; font-weight: 700; letter-spacing: 0.02em; }
 .info .quiet { color: var(--muted); }
 .info .names b { font-weight: 700; letter-spacing: 0.01em; }
+.info a { color: var(--accent); text-underline-offset: 2px; }
+.info .info-foot { margin-top: 7px; }
 /* what Decompose brings: the features and what the page says, under the bar; the cards, after the window */
 .bench { border-top: 1px solid var(--hairline); padding-top: 6px; }
 .work[data-dec="0"] .bench, .work[data-dec="0"] .cards, .work[data-dec="0"] #cut, .work[data-dec="0"] .dec-only { display: none; }
@@ -285,28 +291,17 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .stage-disc[data-print="fluid"][data-fluid-mode="draw"] > #c2:active { cursor: crosshair; }
 .stage-disc { height: auto; aspect-ratio: 1 / 1; max-height: clamp(320px, 56vh, 560px); }
 @media (min-width: 900px) { .stage-disc { aspect-ratio: auto; height: clamp(320px, 56vh, 560px); } }
-/* Hyperbolic chart switcher (Disc / Half-plane / Klein) at the top left of the pattern stage, mirroring .btn-zip. */
-.chart-bar { position: absolute; left: 8px; top: 8px; z-index: 3; display: inline-flex; align-items: center; gap: 2px; max-width: calc(100% - 50px); padding: 2px; border-radius: 9px; background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline); }
-@supports (background: color-mix(in srgb, red 50%, blue)) { .chart-bar { background: color-mix(in srgb, var(--ground) 86%, transparent); } }
-.stage-disc[data-kind="E"] .chart-bar { display: none; }
-.chart-btn { position: relative; flex: 0 1 auto; min-width: 0; height: 28px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 620; white-space: nowrap; cursor: pointer; }
-.chart-btn::after { content: ""; position: absolute; inset: -4px 0; }
-.chart-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
-@media (hover: hover) { .chart-btn:hover { color: var(--ink); } }
-.chart-short { display: none; }
-@media (pointer: coarse) { .chart-btn { height: 32px; padding: 0 10px; } }
-@media (max-width: 400px) {
-  .chart-bar { left: 6px; top: 6px; max-width: calc(100% - 46px); }
-  .chart-btn { padding: 0 7px; font-size: 12.5px; }
-}
-@media (max-width: 350px) {
-  .chart-long { display: none; }
-  .chart-short { display: inline; }
-  .chart-btn { padding: 0 6px; font-size: 12px; }
-}
-.slot-small .chart-long { display: none; }
-.slot-small .chart-short { display: inline; }
-.slot-small .chart-btn { height: 26px; padding: 0 7px; font-size: 12px; }
+/* The chart of a hyperbolic pattern: one icon at the top left of the picture, which is the chart that is up; a tap
+   goes on to the next (disc, half-plane, Klein, and round again). His note, Thu 3 Dec 2026: "instead of a drop-down
+   selecting Klein, one of three things ... it should be icons, and as I click through them, it cycles through the
+   different visualization types". Three words stood here in a bar until then. Each icon is the same ideal triangle
+   as its chart draws it. */
+.btn-icon.on-stage.chart-cycle { left: 6px; right: auto; color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
+@media (hover: hover) { .btn-icon.on-stage.chart-cycle:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
+@media (pointer: coarse) { .btn-icon.on-stage.chart-cycle { width: 36px; height: 36px; } }
+.chart-cycle .ic-chart { display: none; }
+.chart-cycle[data-chart="disc"] .ic-disc, .chart-cycle[data-chart="uhp"] .ic-uhp, .chart-cycle[data-chart="klein"] .ic-klein { display: block; }
+.stage-disc[data-kind="E"] .chart-cycle { display: none; }
 /* Fluid interaction mode toggle (Draw / Pan) at bottom right of the pattern stage. */
 .fluid-bar { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px; background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline); }
 @supports (background: color-mix(in srgb, red 50%, blue)) { .fluid-bar { background: color-mix(in srgb, var(--ground) 86%, transparent); } }
@@ -428,6 +423,9 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .btn-zip svg { display: block; color: var(--accent); }
 .btn-zip::after { content: ""; position: absolute; inset: -6px; }
 @media (hover: hover) { .btn-zip:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
+/* (not while cutting: his note, Thu 3 Dec 2026, "when I'm cutting things, you can remove the zip it up button. it
+   should only be available in the original surface browser") */
+.work[data-dec="1"] .btn-zip { display: none; }
 html.zip-open { overflow: hidden; }
 /* The famous ones (famous.js): a sheet over the page, with one list in it at a time. On a phone it stands on the
    screen's foot, as wide as the screen; on a desk it is a card in the middle. Its height is the same for every list,
@@ -492,8 +490,10 @@ html.zip-open { overflow: hidden; }
 .zipview .labels { font-size: 13.5px; line-height: 1; font-weight: 680; color: var(--ink); text-shadow: 0 0 2px var(--ground), 0 0 2px var(--ground), 0 0 3px var(--ground); }
 .zipview .labels > * { position: absolute; left: 0; top: 0; white-space: nowrap; }
 /* (what the step did: room for four lines on a phone, so that the row under it keeps its place from step to step) */
-.zip-cap { flex: none; box-sizing: border-box; margin: 0; padding: 6px 14px 2px; height: calc(4 * 1.4em + 8px); overflow: auto; font-size: 15px; line-height: 1.4; touch-action: pan-y; }
-@media (min-width: 700px) { .zip-cap { height: calc(3 * 1.4em + 8px); font-size: 16px; text-align: center; } }
+/* What each step did was said in four lines under the picture until Thu 3 Dec 2026 (his note that evening: "When I do
+   zip it up, there is some text description, but the text is unnecessary. You can just drop it"). The words are
+   still said to a screen reader, which has no picture; nothing of them is seen, and the picture has their room. */
+.zip-cap { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 .zip-nav { flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px; }
 .zip-nav .btn-icon { width: 44px; height: 46px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
 .zip-nav .btn-icon:disabled { opacity: 0.4; cursor: default; }
@@ -508,7 +508,7 @@ html.zip-open { overflow: hidden; }
 .zip-count { flex: none; min-width: 50px; text-align: center; color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .zip-foot { flex: none; box-sizing: border-box; margin: 0; padding: 0 14px 8px; text-align: center; font-size: 13px; line-height: 1.3; color: var(--muted); }
 /* (a short screen, a phone held sideways: the words get two lines and the stage what is left) */
-@media (max-height: 520px) { .zip-cap { height: calc(2 * 1.4em + 8px); font-size: 14px; } .zip-foot { display: none; } .zip-head { padding-top: 4px; } .zip-step, .zip-nav .btn-icon { height: 40px; } }
+@media (max-height: 520px) { .zip-foot { display: none; } .zip-head { padding-top: 4px; } .zip-step, .zip-nav .btn-icon { height: 40px; } }
 
 /* ---- The toy (his note, Thu 3 Dec 2026: "As a high level comment, I should avoid needing to scroll on phone, the
    layout should be compact. Maybe add version "?toy" or something that simplifies the interface for no-scroll
@@ -518,7 +518,7 @@ html.zip-open { overflow: hidden; }
    - the picture is square if there is room and is the one thing that gives way when there is not;
    - what the scissors bring keeps its height whatever it says, so nothing under a hand moves when the words change;
    - the cuts stand side by side by their numbers, one of them open with its Length and its Twist;
-   - what the "?" and the ⓘ say lies over the picture, and the notes over the page, instead of in it.
+   - what the ⓘ says lies over the picture, and the notes over the page, instead of in it.
    The band Spacesheep's viewer adds at the foot of a framed page is the body's last child and sticks to the foot of
    the screen: with the body a column as tall as the screen it has its own room there, and nothing lies under it.
    Everything below the word's own look is under html.toy: without it the page is as it was. */
@@ -527,8 +527,7 @@ html.zip-open { overflow: hidden; }
 @media (hover: hover) { .btn-word:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } .btn-word[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 1.5px var(--accent); } }
 .notes-close { display: none; }
 /* (the word needs room in the title's row: with the title at 20 px the row keeps to one line down to 360 px) */
-/* (on a narrow phone the row's gaps are 6 px, so that what is left of the row's width lies between the scissors and
-   the three at the far end: 57 px of it at 412 px, 35 at 390, 19 at 360) */
+/* (on a narrow phone the row's gaps are 6 px) */
 @media (max-width: 420px) { .title-row { gap: 6px; } }
 @media (max-width: 380px) { .top h1 { font-size: 20px; } }
 
@@ -540,7 +539,6 @@ html.toy body { display: flex; flex-direction: column; height: 100vh; height: 10
 html.toy .app { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: max(4px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); }
 html.toy .top { flex: none; position: relative; z-index: 30; }
 html.toy .title-row { margin: 0 0 4px; }
-html.toy .lede { position: absolute; left: 0; right: 0; top: 100%; margin: 0; max-width: none; max-height: min(70vh, 480px); overflow-y: auto; overscroll-behavior: contain; padding: 11px 14px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); font-size: 15px; }
 /* the surfaces: one row, which slides; its end fades, to say that there is more */
 html.toy .ctrl-bar { flex: none; position: relative; z-index: 20; margin: 0 0 8px; }
 html.toy .seg { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; margin: -3px; padding: 3px 34px 3px 3px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent); }

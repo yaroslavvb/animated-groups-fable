@@ -351,11 +351,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 320 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 8 on the famous ones: test/famous.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (6 on what the ⓘ says: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 332 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 8 on the famous ones: test/famous.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 637 checks across 44 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (9 on lines that stay round while the picture moves) (37 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 672 checks across 47 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (37 on the famous ones) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -2545,6 +2545,10 @@ three times before they compare, and draw the first level again at the end to se
 **Not tried:** a real iPad or phone. The table is the mini's card (an M4's) under Chrome: Safari on an iPad, or a
 phone's card, may show the larger picture where this one did not. Nor his eyes on the grain.
 
+**Live** as commits `056ff540` and `2736f026` (Fri 4 Dec 2026, 00:46): Pages served the build byte for byte at
+00:52, and Spacesheep serves it as version `3752d2ff991a`. Two features, two handles, which shares the blur, was
+built again and is version `5537d8f9f7c2` there.
+
 ## The Kagome weave (Thu 3 Dec 2026)
 
 His ask, in session `86eadd1b` (on the Intel, then moved to the spacesheep account), the evening after the study
@@ -2666,8 +2670,171 @@ steps with never two of a colour and no step a spike; the flat `2222`; nothing o
 crossing in sight, read from the picture, on `3333`, `2345`, `33333`, `44444` (3 of 81 wrong, in rings), `234567`,
 `222222` and the flat `2222`; the half-plane and the Klein disc. `window.fn.kagome()` and `window.fn.kagomePile()` say what is drawn and in what order.
 
+## The evening notes of Thu 3 Dec 2026
+
+Fifteen notes of his that evening, 17:24 to 22:23, said with the page open on the iPad, are about what the page
+shows and how it is handled. [`REQUESTS.md`](REQUESTS.md) has each as he said it and what became of it. At 22:34
+he asked [the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93)
+(`b22b271c`) to go over the evening's notes and build those. Nine are built here, Fri 4 Dec 2026 (week 49). A
+tenth, the frame meter that reads 60 when no frame was skipped, another session built the same night
+(`acbeded3`). Five, which ask for four things, are not built yet; they are named at this section's end. His
+notes of that evening on speed, and on how a moving picture is drawn, were left to the sessions at work on that.
+
+**Two fingers turn the pattern.** *"I just tried using two fingers to rotate on my iPad and it didn't work. So I
+kind of want the rotation to work on the pattern. Actually, rotation should work in all, in all of them."*
+
+Until now a second finger on the pattern held everything still. Now the two hold the picture between them
+(`disc.js`: `twin`, `stepTwin`, `slideBy`; `page.js`: `turnPattern`):
+
+- the point half-way between them slides the picture as one finger does: as far as that point goes on the glass,
+  so far the middle of the picture goes;
+- as the two turn about each other the picture turns by the same angle, about the point of the pattern that lies
+  between them: in the hyperbolic plane by `turnAbout(p, a)`, in the flat plane by the turn about that point;
+- the picture has one size, so fingers that part or close change nothing, and two that all but touch (under
+  24 px apart) turn nothing;
+- it is so in each of the three charts, in the flat plane, in every print, and in the small pattern beside the
+  Surface. (The commas' pane needed nothing of its own: `page.js` hands every touch on it to `disc.js`.) The
+  Surface already turned under two fingers.
+
+The slide and then the turn are made once a frame, with no filter between the hand and the picture, so that the
+two keep step. When one finger lifts, the other drags on from where it is and nothing jumps. Two fingers that
+come down and go up again choose nothing. The picture's canvases already kept the browser's own gestures off
+(`touch-action: none`), so the browser neither zooms nor scrolls the page under the two. One finger still never
+turns the picture: led round a loop on a turned picture it brings the turned picture back. The round arrow puts
+it back the way up it opened. ("Sliding the pattern" in the page's notes says all of this.)
+
+Measured in headless Chrome on the mini, two touches 90 px either side of a point, turned 30° about it in ten
+steps: the cone points end within 1.6 · 10⁻⁷ of where a turn by 30° about the point between the fingers puts them
+(a distance in the pattern's own plane) in the disc and in the Klein chart, 1.7 · 10⁻⁷ in the half-plane, 2.7 · 10⁻⁷
+on `23∞` in the half-plane, and 2.5 · 10⁻¹⁵ on the flat `2222`. With real touches (Chrome's own, through its
+debugging port, at an iPad's size) 2.1 · 10⁻⁷ in the disc and 1.3 · 10⁻⁶ in the half-plane, with the page's zoom
+at 1 and nothing scrolled. The commas' pane and the tiles under it stay together to 1.2 · 10⁻¹⁵. An address taken
+after a turn opens the same picture, to the digits an address carries (9.4 · 10⁻⁶).
+
+**One icon for the chart.** *"instead of a drop-down selecting Klein, one of three things, so maybe I should have
+some icons which I click, it alternates between the different types of visualizers. So there's three of them. So
+instead of a drop-down, it should be icons, and as I click through them, it cycles through the different
+visualization types."*
+
+The bar of three words at the top left of the pattern (Disc, Half-plane, Klein) is one icon (`#chart-btn`). It
+shows the chart that is up, and a tap goes on to the next: the Poincaré disc, the upper half-plane, the Klein
+disc, and round again (`nextChart` in `page.js`). Each icon is one ideal triangle as that chart draws it: three
+arcs in a circle, a half-circle between two uprights on a line, three chords in a circle. For a reader of the
+screen it says both where it is and where a press leads: "Chart: Poincaré disc. Press for the upper half-plane."
+It is 36 px across under a finger. The flat `2222` has one chart and no icon. The address is as it was
+(`&chart=uhp`, `&chart=klein`).
+
+**One pair of scissors, the last icon under the picture.** *"The cut icon can move to the end in the bottom
+controls, and the Fenchel Nielsen at the top, it can be removed. So have just one instance of the icon. I think
+we're gradually refactoring this to a general or default atlas, so cutting is a secondary functionality."*
+
+The pair after the title is gone (`#dec-top`). The pair in the bar under the picture went from the bar's left end
+to its far end: the two tabs at the left, and at the right the print, the ⓘ and, last, the scissors. The title's
+row is the title, and at its far end Toy and night or day.
+
+**No "?" beside Toy; the ⓘ says where a surface has come up.** *"I probably don't need the question mark next to
+the toy. People can figure out by clicking. And also, in the descriptions, I don't need the area. Maybe instead of
+the area, mention some interesting facts about it, where it came up."*
+
+- The "?" and the paragraph it opened are gone. The notes ("What is drawn") are opened from the ⓘ's last line.
+- The ⓘ no longer gives an area (`geometryOf` in `describe.js`: flat or hyperbolic, and the Euler characteristic).
+- Eighteen surfaces have a sentence or two on where they have come up (`KNOWN` in `describe.js`): `2222`, `2223`,
+  `22222`, `23∞`, `2∞∞`, `3∞∞`, `33∞`, `237`, `238`, `245`, `334`, `∞∞∞`, `∞∞∞∞`, `o∞`, `222222`, `oo`, `ooo`,
+  `fff`; and every `2q∞` with q over 3 is named as a Hecke group's surface. `237`, for one: no hyperbolic surface
+  without mirrors is smaller (Hurwitz); a closed surface of genus g has at most 84(g − 1) symmetries that keep
+  its handedness, and one that has them all folds onto this one; the first is Klein's quartic, of genus 3, with
+  168. Each is a fact that can be looked up. The counts of symmetries are tested against the Riemann–Hurwitz
+  count, and the degrees of the covers of `23∞` against the Euler characteristics (`test/describe.test.js`).
+- For a surface that is among the famous ones (the book in the field) the last line also links its card in the
+  showcase: for `237`, "Hurwitz (2,3,7) Triangle Group, among the famous orbifolds".
+
+**The print's icon only with the pattern.** *"if I'm in the surface visualizer view, maybe I don't need the
+pattern. The pattern button maybe should disappear. It should only appear when I'm in the pattern visualizer."*
+The stack of sheets is in the bar while the pattern is the main picture, and goes when Surface takes its place
+(`.work[data-main="surface"] #print-pick` in `page.css`). It is the first of the three icons, so the ⓘ and the
+scissors keep their places. On a wide screen with the scissors on, the pattern stands small beside the Surface,
+and the icon stays.
+
+**No Zip it up while cutting.** *"when I'm cutting things, you can remove the zip it up button. it should only be
+available in the original surface browser."* The button on the Surface is there only while the scissors are off
+(`.work[data-dec="1"] .btn-zip`).
+
+**Zip it up without its text.** *"When I do zip it up, there is some text description, but the text is
+unnecessary. You can just drop it."* The four lines under the zip's picture are out of sight, and the picture has
+their room. The words are still there for a screen reader, which has no picture (`.zip-cap`: one pixel, clipped,
+`aria-live="polite"`).
+
+**s types ∗, and a gray example with an i.** *"I should be able to use S instead of a star. So if I type S, it
+automatically convert it into asterisk, just like I converts to infinity."* *"One of the examples highlighted in
+gray should be something using letter I. So people try it and they see that I, when you type I, it turns, it
+becomes infinity."* In the field an `s` or `S` becomes ∗ as it is typed, as an `i` becomes ∞, with the caret
+kept after it. The gray examples in the empty field are now `23i, 33s, o33, 2346` (they were
+`2346, o33, 2∞∞, 23f`), and each opens what it names. (The ∞ key that stood at the field's end went the same
+evening, for the book of famous orbifolds: "The famous ones".)
+
+**How it is checked.** `tools/check.mjs` has 24 checks more than before these notes: 15 in two new sections, the
+rest in sections that were there.
+
+- "two fingers turn the pattern" (10): the turn of 30° in the half-plane, in the Klein disc, on `23∞` and on the
+  flat `2222`, to the numbers above; an iPad with real touches, in the chainmail, in the commas and in the
+  half-plane, with the page neither zoomed nor scrolled; an address taken after a turn opens the same picture.
+  Alone: `node tools/check-part.mjs "two fingers turn"`.
+- "his notes of the evening of Thu 3 Dec 2026: what stands where" (5): the bar on a phone with and without the
+  print's icon; Zip it up only while the scissors are off; a wide window with the Surface as the main picture;
+  what the ⓘ says of `237` and `23∞`, with no area, and its last line.
+- In "his second note on it" (both prints): two fingers side by side slide the picture the way they go and turn
+  nothing; a second finger lands while the first drags, the first lifts, and nothing jumps; two fingers turn 30°
+  about the middle of the disc; a stroke round a circle on the turned picture brings the turned picture back; and
+  Centre brings the opening picture back.
+- In the others: the chart's icon goes round its three charts, is not there on `2222`, and comes back as the
+  address has it; the scissors are one pair, the last in the bar, with none after the title; the title's row
+  holds the title, Toy and the theme; the zip's words take no room and are still in the reader's tree; `333s`
+  opens `333∗`, an `s` typed between digits leaves the caret after its ∗, and each gray example opens what it
+  names.
+
+The whole check on the mini, ten browsers at once: 672 of 672, and 332 of 332 tests
+(seven of them on what the ⓘ says). That is the run with the mini to itself. Another session ran its own whole
+check there through most of that hour, and with the two at once the checks that hang on timing failed: in one run
+five (a swipe's run-on, the names fading in, the figure led round a circle), and two tests of the weave's speed;
+in another the weave's check that no band is searched for late, which passed by itself straight after, as it has
+each time this file has had to say so. None of them is in what these notes changed.
+
+**Left as it is, and not judged by him:**
+
+- one icon that goes round the three charts, where his note may also mean three icons side by side, each a tap
+  away;
+- the title stays. "The Fenchel Nielsen at the top, it can be removed" I read as the pair of scissors beside the
+  title, since he goes on "so have just one instance of the icon"; if he meant the title, that is one line;
+- the zip's words kept for a screen reader, out of sight;
+- the notes open from the ⓘ's last line, now that the "?" is gone; on the full page they are also at its foot;
+- the print's icon stays on a wide screen while the scissors put the pattern beside the Surface;
+- under two fingers the picture slides at one finger's rate (the middle goes as far as the fingers), which is not
+  the same as holding a point of the picture under each finger: near the rim the picture then runs ahead of the
+  hand, as it does under one finger;
+- no pinch: the picture has one size;
+- two fingers led round a loop, side by side, can leave the picture a little turned (each step is a plain slide,
+  and the steps of a loop add up to a turn by the area inside it). One finger does not, by the rule of
+  1 Dec; two can undo it by turning;
+- which eighteen surfaces have a story, and which story;
+- `33s` as the gray example of the letter s.
+
+**Not built yet,** of that evening's notes (this session takes them next):
+
+- a tap on a generator plays its motion: a smooth turn about a cone point, and something as plain for a handle
+  or a mirror (18:22, 20:20);
+- `23∞` opens off centre: a canonical way up for it (19:23);
+- for each surface a direction in which the pattern can go on sliding for ever, at a tap (20:06);
+- the commas with the outlines of their Voronoi cells (17:24).
+
+**Not tried:** a real iPad or phone. Safari's engine: Playwright has no WebKit on the mini, where these checks
+run. Two fingers there are what Chrome's own touches say they are.
+
 ## Choices of mine he has not judged
 
+- The evening notes of Thu 3 Dec 2026 (built Fri 4 Dec): one icon that goes round the three charts, rather than
+  three side by side; the title kept; the zip's words kept for a screen reader; the notes opened from the ⓘ; two
+  fingers slide the picture at one finger's rate and never change its size; which surfaces have a story. The
+  list is in "The evening notes of Thu 3 Dec 2026".
 - Lines while the picture moves (Thu 3 Dec 2026): one pixel to the CSS pixel as the least a moving frame is drawn
   at; the fine grain in a fast frame's smear, in place of eight copies; the 2D prints' own tiers left as they
   were. The list is in "Lines stay round while the picture moves".
