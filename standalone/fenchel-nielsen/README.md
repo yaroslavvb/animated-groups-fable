@@ -363,6 +363,8 @@ node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list
 node tools/check-part.mjs "inertial scrolling" "a phone"   # forwards section substring filters (and optional --jobs/--url/--list/--timing) directly to check.mjs (no args: lists section names)
 node tools/shots.mjs <dir> --steps steps.json   # pictures of any states
 node tools/steady.mjs '<address>' [--print pebbles|rings|ripples]   # does a collar (or that print's cells) jump anywhere along any slider of that state? (half a minute)
+node tools/jets-sweep.mjs [--only 3333,oo] [--out file.json]   # the Jets print: every slider of every pre-coded surface end to end, does a jet jump? (no browser; twelve minutes for all on the mini; exits 1 on a jump)
+node tools/jets-gallery.mjs <dir> [--steps 900] [--dark 1] [--only 3333,oo]   # the Jets print on every pre-coded surface after 15 s of streaming: sheets of twenty pictures and stats.json (a minute and a half)
 node tools/wk-touch.mjs <site dir> [webkit|chrome]   # a finger, a pencil and a mouse on the glass, 15 lines; in Safari's engine on the M5, where Playwright has WebKit
 node tools/shutter-cost.mjs [--n 60] [--gl swiftshader]   # what a frame of the figure costs this machine's card, sharp and as the shutter shows it in 1 to 6 moments (on the mini: tools/jitter-on-mini.sh cost site shutter-cost.mjs)
 npm run test:120hz   # the other session's check of frame gaps and layout reads (tools/jitter-120hz-check.mjs): on the mini, see "Merged with the 120 Hz change"
@@ -3790,16 +3792,16 @@ pattern, so no fluid and no jets.) 67 are hyperbolic, 24 flat, 14 on the sphere.
 | 6 | 6 | `222222`, `234567`, `o2222`, `∞∞∞`, `∗∞∞∞`, `ooo` |
 | 8 | 3 | `∞∞∞∞`, `oooo`, `ooooooo` |
 
-Each was opened in the print and run for 900 steps of the fluid (15 s of streaming): no error on any, and the
-part of the picture that is inked by then is 51 % at the median, least on `ff` (25 %) and `23f` (29 %), most on
-`442` (97 %). The six sheets of pictures were looked at one by one. The flat groups with mirrors and few jets
-(`∗632`, `∗333`, `4∗2`, `3∗3`) are rosettes with white between them at 15 s.
+Each was opened in the print and run for 900 steps of the fluid, 15 s of streaming (`tools/jets-gallery.mjs`): no
+error on any, and the part of the picture that is inked by then is 51 % at the median, least on `ff` (25 %) and
+`23f` (29 %), most on `442` (97 %). The six sheets of pictures were looked at one by one. The flat groups with
+mirrors and few jets (`∗632`, `∗333`, `4∗2`, `3∗3`) are rosettes with white between them at 15 s.
 
 **The sliders.** A nozzle is built in the frame the page's scene gives its feature, the frame a comma is tied to,
 which moves continuously under a Length or a Twist; then it is carried into the fluid's tile. When a slider moves,
 a jet that keeps its name goes on as it was; the ink is carried over as the Fluid print carries it. Every slider of
-every one of the 105 was run end to end (`node`, no browser): 265 sliders on the 67 surfaces that have any, 93,121
-steps (a Length in steps of 0.02 from where it stands to its low end and up to its high end; a Twist in steps of
+every one of the 105 was run end to end (`tools/jets-sweep.mjs`, no browser): 265 sliders on the 67 surfaces that
+have any, 93,121 steps (a Length in steps of 0.02 from where it stands to its low end and up to its high end; a Twist in steps of
 0.005 from 0 to −0.5 and up to 0.5). At each step every jet was carried back through the picture into the tile of
 the step before and its move measured in its own radii; a step with a move over one radius was done again in eight
 parts, where a slide shows an eighth a part and a jump shows all of it in one.
@@ -3890,6 +3892,10 @@ of prints open.
 - its place in the list, after Fluid, and that the simplified page lists it too.
 
 **Not tried:** a real iPad or phone; Safari's engine. The 120 Hz run on the mini was skipped, at his word of 3 Dec.
+
+**Live** as commit `642ea435` (Fri 4 Dec 2026, 14:40): GitHub Pages serves both pages as `main` holds them, byte
+for byte, and "Jets print" passes against its address, 15 of 15. Spacesheep version `e51a57207d81`: read back, the
+same text as the build; opened in its frame by `#k=3333&print=jets`, four jets streaming and no error.
 
 ## Choices of mine he has not judged
 
