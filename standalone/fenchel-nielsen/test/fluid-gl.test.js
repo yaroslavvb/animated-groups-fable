@@ -97,6 +97,12 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
   assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('dFdx(') && FLUID_SHADERS.DISPLAY_FS.includes('dFdy('));
   assert.ok(FLUID_SHADERS.PRESSURE_FS.includes('uniform vec3 uGinv;'));
   assert.ok(FLUID_SHADERS.PRESSURE_FS.includes('uniform vec2 uDomHalf;'));
+  assert.ok(FLUID_SHADERS.BAKE_FOLD_LUT_FS.includes('r2Raw >= 0.94 || onBorder'));
+  assert.ok(FLUID_SHADERS.BAKE_FOLD_LUT_FS.includes('vec4(-2.0, 0.0, 0.0, 0.0)'));
+  assert.ok(FLUID_SHADERS.SYNC_VEL_FS.includes('f.x < -1.5'));
+  assert.ok(FLUID_SHADERS.PRESSURE_FS.includes('f.x < -1.5'));
+  assert.ok(FLUID_SHADERS.GRAD_SUB_FS.includes('if (sp > 28.0) vel *= 28.0 / sp;') && FLUID_SHADERS.GRAD_SUB_FS.includes('if (!(sp >= 0.0))'));
+  assert.ok(FLUID_SHADERS.ADVECT_VEL_FS.includes('if (sp > 28.0) outV *= 28.0 / sp;') && FLUID_SHADERS.ADVECT_VEL_FS.includes('if (!(sp >= 0.0))'));
 });
 
 test('graceful no-op fallback in Node when DOM/WebGL2 is absent', () => {

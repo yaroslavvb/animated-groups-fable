@@ -4291,7 +4291,42 @@ section('Fluid print', async () => {
     );
     await ic2.close();
   }
-}, 26);
+
+  {
+    const { ctx: oc, page: OF } = await open({ viewport: { width: 600, height: 600 }, deviceScaleFactor: 1, colorScheme: 'dark' }, 'k=of&chart=disc&print=fluid', true, true);
+    await OF.waitForFunction(() => window.fn && window.fn.fluid().ready && window.fn.fluid().active && window.fn.fluid().stepCount >= 30);
+    const measureOf = () => OF.evaluate(() => {
+      const fl = window.fn.fluid();
+      const gl = document.querySelector('.fluid-gl')?.getContext('webgl2');
+      const s = window.fn.shot();
+      let col = 0;
+      let tot = 0;
+      for (let i = 0; i < s.data.length; i += 16) {
+        tot++;
+        if (Math.max(s.data[i], s.data[i + 1], s.data[i + 2]) - Math.min(s.data[i], s.data[i + 1], s.data[i + 2]) > 16) col++;
+      }
+      return {
+        step: fl.stepCount,
+        glErr: gl ? gl.getError() : -1,
+        colorPct: (100 * col) / Math.max(1, tot),
+      };
+    });
+    const m30 = await measureOf();
+    const boxOf = await OF.locator('#c2').boundingBox();
+    await OF.mouse.move(boxOf.x + boxOf.width * 0.5, boxOf.y + boxOf.height * 0.18);
+    await OF.mouse.down();
+    await OF.mouse.move(boxOf.x + boxOf.width * 0.5, boxOf.y + boxOf.height * 0.42, { steps: 6 });
+    await OF.mouse.up();
+    await OF.waitForFunction(() => window.fn.fluid().stepCount >= 260, { timeout: 25000 });
+    const m260 = await measureOf();
+    ok(
+      m30.glErr === 0 && m260.glErr === 0 && m260.colorPct >= 3.0 && m260.colorPct >= 0.4 * m30.colorPct,
+      'of funnel dark Fluid stays stable past step 260 with no open-rim blowup or black wipeout',
+      `(s30=${m30.colorPct.toFixed(2)}%, s260=${m260.colorPct.toFixed(2)}%, glErr=${m260.glErr})`,
+    );
+    await oc.close();
+  }
+}, 32);
 
 // ---- dark
 section('dark', async () => {

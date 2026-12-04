@@ -74,9 +74,9 @@ out vec4 o;
 void main() {
   vec2 uv = gl_FragCoord.xy / float(uRes);
   vec2 z = uvToZ(uv, uDomCenter, uDomHalf);
-  float r2 = dot(z, z);
-  if (r2 >= 0.996) {
-    z *= inversesqrt(r2) * sqrt(0.996);
+  float r2Raw = dot(z, z);
+  if (r2Raw >= 0.996) {
+    z *= inversesqrt(r2Raw) * sqrt(0.996);
   }
   vec3 q = fromDisc(z);
   mat3 Mfold = mat3(1.0);
@@ -114,7 +114,13 @@ void main() {
     return;
   }
   if (steps == 0) {
-    o = vec4(uv, 0.0, 0.0);
+    ivec2 ij = ivec2(gl_FragCoord.xy);
+    bool onBorder = (ij.x == 0 || ij.x == uRes - 1 || ij.y == 0 || ij.y == uRes - 1);
+    if (r2Raw >= 0.94 || onBorder) {
+      o = vec4(-2.0, 0.0, 0.0, 0.0);
+    } else {
+      o = vec4(uv, 0.0, 0.0);
+    }
     return;
   }
   vec2 zIn = toDisc(q);
@@ -321,6 +327,10 @@ void main() {
   }
   vec4 f = texelFetch(uFoldSim, ij, 0);
   if (dot(f.zw, f.zw) < 0.25) {
+    if (f.x < -1.5) {
+      o = vec4(0.0, 0.0, 0.0, 1.0);
+      return;
+    }
     o = texelFetch(uVelocity, ij, 0);
     return;
   }
@@ -382,10 +392,12 @@ void main() {
     float dvx_dy = uInv.y * dvdu.x + uInv.w * dvdv.x;
     curl = dvy_dx - dvx_dy;
   } else {
-    float lL = lamH(uv - vec2(h, 0.0), uDomCenter, uDomHalf);
-    float lR = lamH(uv + vec2(h, 0.0), uDomCenter, uDomHalf);
-    float lB = lamH(uv - vec2(0.0, h), uDomCenter, uDomHalf);
-    float lT = lamH(uv + vec2(0.0, h), uDomCenter, uDomHalf);
+    vec2 uvLo = vec2(0.5 * h);
+    vec2 uvHi = vec2(1.0 - 0.5 * h);
+    float lL = lamH(clamp(uv - vec2(h, 0.0), uvLo, uvHi), uDomCenter, uDomHalf);
+    float lR = lamH(clamp(uv + vec2(h, 0.0), uvLo, uvHi), uDomCenter, uDomHalf);
+    float lB = lamH(clamp(uv - vec2(0.0, h), uvLo, uvHi), uDomCenter, uDomHalf);
+    float lT = lamH(clamp(uv + vec2(0.0, h), uvLo, uvHi), uDomCenter, uDomHalf);
     float lC = lamH(uv, uDomCenter, uDomHalf);
     float avgH = 0.5 * (uDomHalf.x + uDomHalf.y);
     float sx = avgH / max(1e-4, uDomHalf.x);
@@ -458,10 +470,12 @@ void main() {
     float vTv = uInv.z * vT.x + uInv.w * vT.y;
     div = 0.5 * ((uR - uL) + (vTv - vBv));
   } else {
-    float lL = lamH(uv - vec2(h, 0.0), uDomCenter, uDomHalf);
-    float lR = lamH(uv + vec2(h, 0.0), uDomCenter, uDomHalf);
-    float lB = lamH(uv - vec2(0.0, h), uDomCenter, uDomHalf);
-    float lT = lamH(uv + vec2(0.0, h), uDomCenter, uDomHalf);
+    vec2 uvLo = vec2(0.5 * h);
+    vec2 uvHi = vec2(1.0 - 0.5 * h);
+    float lL = lamH(clamp(uv - vec2(h, 0.0), uvLo, uvHi), uDomCenter, uDomHalf);
+    float lR = lamH(clamp(uv + vec2(h, 0.0), uvLo, uvHi), uDomCenter, uDomHalf);
+    float lB = lamH(clamp(uv - vec2(0.0, h), uvLo, uvHi), uDomCenter, uDomHalf);
+    float lT = lamH(clamp(uv + vec2(0.0, h), uvLo, uvHi), uDomCenter, uDomHalf);
     float avgH = 0.5 * (uDomHalf.x + uDomHalf.y);
     float sx = avgH / max(1e-4, uDomHalf.x);
     float sy = avgH / max(1e-4, uDomHalf.y);
@@ -517,6 +531,10 @@ void main() {
     o = vec4(texture(uPressure, vec2(abs(f.x), f.y)).x, 0.0, 0.0, 1.0);
     return;
   }
+  if (f.x < -1.5) {
+    o = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
   float pL = texture(uPressure, uv - vec2(h, 0.0)).x;
   float pR = texture(uPressure, uv + vec2(h, 0.0)).x;
   float pB = texture(uPressure, uv - vec2(0.0, h)).x;
@@ -559,6 +577,9 @@ void main() {
     vec2 scaledGrad = vec2(grad.x * (avgH / max(1e-4, uDomHalf.x)), grad.y * (avgH / max(1e-4, uDomHalf.y)));
     vel -= scaledGrad / lamH(uv, uDomCenter, uDomHalf);
   }
+  float sp = length(vel);
+  if (!(sp >= 0.0)) vel = vec2(0.0);
+  else if (sp > 28.0) vel *= 28.0 / sp;
   o = vec4(vel, 0.0, 1.0);
 }`;
 
@@ -587,6 +608,9 @@ void main() {
     uvPrev = clamp(uv - (uDt / (2.0 * uDomHalf * lC)) * vel, 0.001, 0.999);
   }
   vec2 outV = uDissip * texture(uVelocity, uvPrev).xy;
+  float sp = length(outV);
+  if (!(sp >= 0.0)) outV = vec2(0.0);
+  else if (sp > 28.0) outV *= 28.0 / sp;
   o = vec4(outV, 0.0, 1.0);
 }`;
 
