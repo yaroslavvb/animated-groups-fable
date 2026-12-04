@@ -1033,6 +1033,9 @@ try {
     };
     const rowH = (pg) => pg.evaluate(() => document.getElementById('feats').getBoundingClientRect().height);
     const h0 = await rowH(P);
+    // (a pattern out of sight is not drawn since 3 Dec 2026, so its names never come up: it must not count as
+    // settling, or the wait for rest below never ends, as it did for some hours that day: the whole check stopped here)
+    { const ts = await state(T); ok(ts.main === 'surface' && !ts.settling && !ts.moving, 'a phone with the surface in front: the pattern nobody sees is not waited for (the page is at rest)'); }
     const a0 = await top3(); await threeCuts(T); const a1 = await top3();
     const b0 = await top2(); await threeCuts(P); const b1 = await top2(), h1 = await rowH(P);
     ok(h1 > h0 + 20 && Math.abs(a1.c - a0.c) < 0.6 && Math.abs(b1.c - b0.c) < 0.6 && a1.y === 0 && b1.y === 0, 'a phone: three cuts and the row of chips takes another line, under the picture; the main picture, the surface or the pattern, stays where it is', `(the row ${Math.round(h0)} px tall, then ${Math.round(h1)}; the surface ${Math.round(a1.c - a0.c)} px lower, the pattern ${Math.round(b1.c - b0.c)})`);
