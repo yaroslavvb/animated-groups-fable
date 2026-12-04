@@ -200,11 +200,14 @@ On the Dell at 60 Hz (4 Dec 2026):
   counter's 12 held refreshes seen under a recorder, 10 came together with the strip's; the others
   were one window's picture missing a refresh while the window beside it changed.
 
-Reading two instruments together: one event can be booked a refresh apart. When the window server
-finishes a frame late, the recorder's row carries the refresh the frame was meant for and
-`presentedTime` the one it was shown at (3 of the 10 shared events), so `present-check.py` counts a
-step and a held refresh as one event when they are at most one refresh apart. A row the recorder
-received late is no sign by itself: one arrived 10 ms late with every frame in its place. And a short
+Reading two instruments together: one event can be booked a refresh apart. At 3 of the 10 shared
+events the recorder has the change in a row it received 9 to 18 ms later than usual and nothing at the
+next refresh, and the counter has its frame at that next refresh. (My reading, not measured: the
+window server finished that frame late; the row carries the refresh the frame was meant for,
+`presentedTime` the one it was shown at. At three other rows received late the two agreed.) So
+`present-check.py` counts a step and a held refresh as one event when they are at most one refresh
+apart. A row the recorder received late is no sign by itself: one arrived 10 ms late with every frame
+in its place. And a short
 trial is no check: in the first minute the counter and the strip agreed on 2 events of 2, and in the
 eleven minutes after it 5 events of 10 were one window's alone.
 

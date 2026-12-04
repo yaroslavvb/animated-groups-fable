@@ -20,8 +20,9 @@
 // Set beside the recorder on 4 Dec 2026 (present-check.py log: the display's own log of changed regions, 149 s,
 // 8,962 refreshes): the log and this counter agreed at 8,958 of them, and its 5 steps were the log's 5 refreshes
 // without a change in this window. Two things to know when reading it beside another instrument:
-//   - One event can be booked a refresh apart. When the window server finishes a frame late, the recorder's row
-//     carries the refresh the frame was meant for and presentedTime the one it was shown at.
+//   - One event can be booked a refresh apart: at 3 of 10 shared events the recorder had the change in a row it
+//     received 9 to 18 ms late and this counter had its frame at the next refresh (probably a frame the window
+//     server finished late: the row carries the refresh it was meant for, presentedTime the one it was shown at).
 //   - A step is a refresh at which THIS window's picture did not change. Most are the whole display's (10 of the 12
 //     seen under a recorder had the Core Animation strip beside it held as well); some are this window's alone.
 //     At each step the late frame had been handed over on time, a refresh after the one before: the app was not late.

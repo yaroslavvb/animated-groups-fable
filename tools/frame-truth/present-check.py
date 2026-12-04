@@ -24,10 +24,11 @@ Two small gray windows are on the display while it runs; nothing else is touched
 awake (the script keeps it awake). Build the three binaries first: swiftc -O -o NAME NAME.swift for gtcap,
 native-strip and present-times.
 
-Reading it. The log and the counter can book one event a refresh apart: when the window server finishes a frame
-late, the log's row carries the refresh that frame was meant for and the counter the one it was presented at. So a
-step of the counter and a held refresh of the log (or of the strip) count as one event when they are at most one
-refresh apart."""
+Reading it. The log and the counter can book one event a refresh apart: at some held refreshes the log has the
+change in a row that reached it late and nothing at the next refresh, while the counter has its frame at that next
+one (probably a frame the window server finished late: the row carries the refresh it was meant for, the counter the
+one it was presented at). So a step of the counter and a held refresh of the log (or of the strip) count as one event
+when they are at most one refresh apart."""
 import sys, os, csv, json, math, time, bisect, subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))

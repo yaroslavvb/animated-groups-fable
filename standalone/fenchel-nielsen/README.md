@@ -3322,16 +3322,18 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
      in eleven. At each of the 27 steps of that run the frame that came late had been handed over on time.
    - **The counter was checked first**, beside the display's own log of changed regions for 149 s: of 8,962
      refreshes the log and the counter agreed at 8,958 (at 8,954 its window changed and a frame was presented;
-     at 4 neither, and at those four nothing on the whole display changed). They differed at 2, which are one
-     event booked a refresh apart (a frame the window server finished late: the log's row carries the refresh
-     it was meant for, the counter the one it was shown at), and at 2 the log's list of regions was cut short.
+     at 4 neither, and at those four nothing on the whole display changed). At 2 the log's list of regions was
+     cut short. They differed at 2, which are one event booked a refresh apart: the log has the change in a row
+     it received 11 ms later than usual and nothing at the next refresh, the counter has its frame at that next
+     refresh. (My reading, not measured: the window server finished that frame late, and the log's row carries
+     the refresh it was meant for, the counter the one it was shown at.)
    - **Not every one is the whole display's.** With the recorder on the strip, the counter's window was held at 7
      refreshes, 5 of them together with the strip's and 2 alone; the strip's at 8, 3 of them alone. In the run
      with the display's log all 5 were shared, with nothing on the display changing. So "for every window",
      above, is right for most of them and not for all: 2 of the counter's 12 held refreshes and 3 of the
-     strip's 13 were that window's alone, its picture missing a refresh while the window beside it changed. The counts for the
-     native app alone (7 and 2 a minute; 25 in 299 s) therefore hold some of the app's own, which a recording
-     of one changing window cannot tell from the display's.
+     strip's 13 were that window's alone, its picture missing a refresh while the window beside it changed.
+     The counts for the native app alone (7 and 2 a minute; 25 in 299 s) therefore hold some of the app's own,
+     which a recording of one changing window cannot tell from the display's.
    - The first minute's trial had the counter and the strip agree on 2 events of 2, and I reported that as the
      counter checked. The eleven minutes after it had 5 events of 10 on one window alone: the check that counts
      is the one against the display's log.
