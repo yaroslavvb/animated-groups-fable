@@ -352,11 +352,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 442 tests, ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 461 tests (19 on the Jets print: test/jets.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 790 checks across 51 sections in headless Chrome, ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (44 on the famous ones, 16 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 804 checks across 52 sections in headless Chrome (15 on the Jets print), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (44 on the famous ones, 16 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -3705,8 +3705,201 @@ place and a click 3 px inside each of two corners, for a mouse and for a finger.
 
 **Not tried:** a real phone or iPad; Safari's engine.
 
+## Jets (Fri 4 Dec 2026)
+
+His ask, about 12:06, in
+[the session](https://spacesheep.dev/sessions/claude-code/d0ef3968-a427-5580-a5a5-a027950006be) (`d0ef3968`):
+
+> Implement a new pattern type called "Jets" for the fenchel-nielsen-cut.html page. The idea is that I have a few
+> strategically placed Jets which are constantly producing stuff, it's a variation on "Fluid" pattern, except I
+> don't have a way of drawing, except there are some predetermined Jets which are always streaming, and I can use my
+> finger to navigate on the orbifold. Find some way to make this visually appealing. Use nice colors and come up
+> with a way to place them on all of the pre-coded orbifolds: everything in the famous orbifold list and also the
+> ones which are listed at the top in the orbifold selector
+
+**What is built.** A print, **Jets**, the last in the list of prints, after Fluid, and in the simplified page's
+list too; an address names it as `print=jets`. It is the Fluid print's simulation (the same WebGL2 engine, on the
+same tile of the surface, folded by the same walls: `fluid-gl.js`, `fluid-domain.js`), fed by the surface's own
+features and by nothing else (`src/jets.js`, which has no DOM and no WebGL in it).
+
+- **No way of drawing.** The Fluid print's bar of Draw and Pan is not shown. A finger or a drag on the pattern
+  slides it, as in every print but Fluid; the wheel, two fingers and the sliders do what they do elsewhere.
+- **The jets always stream.** The print opens on a clean ground, and each jet comes up from nothing in 0.8 s. The
+  fluid does not go to rest while the print is up, as the Fluid print's does once its ink is still.
+- **Nothing to set.** There is no control for the jets.
+
+**The rule: every feature of the surface carries a jet (a cusp and a handle two), in the feature's own colour,
+and it blows from the feature into the body of the surface.** The group does the composing: the fluid lives on
+one tile and is shown on all of them, so one jet beside a cone point of order 3 is a pinwheel of three streams at
+every copy of that point.
+
+| the feature | its jet |
+| --- | --- |
+| a cone point of order *n* | beside the point, blowing away from it and round it: the turns about the point make it a pinwheel of *n* streams |
+| a corner of order *n* | in the middle of one wedge between its two mirrors, blowing out along the bisector: the mirrors make it one stream in every wedge |
+| a cusp | two, by its horocycle of length 1. One stands just inside and blows up the cusp and a little round it: what goes up a dead end comes back down beside it. The other stands half a turn on, just outside, and blows out into the body |
+| a corner at infinity | the same two, in the middle of a strip between two of its mirror's lines |
+| a handle | two, one in the colour of each of its ends: one on the waist, blowing through it; one half the waist further on, blowing round it |
+| a mirror, a crosscap | beside its line, blowing away from it: the mirror shows the stream twice, back to back; a crosscap's glide shows it on alternate sides. A line that is all the surface has (`∗`, `×`) carries three jets, each in a colour of its own; two where the surface has one other feature |
+| a funnel | on its cuff, blowing into the surface. A surface that is all funnel (`ff`, `22f`) has no body: there the jets blow along the core, opposite ways on its two sides |
+| a frieze's open end | at the edge of the band, blowing into it |
+| nothing at all | the torus `o`: two jets either side of the marked point, each blowing past the other. The bare sphere `1`: four, at the corners of a tetrahedron |
+
+- **How wide.** On a hyperbolic surface, by the room each jet has: the body's area, and the funnels' flare out to
+  1 unit from their cuffs, are shared out among the jets, and a nozzle's radius is 0.056 of the side of its share.
+  On the plane and the sphere, and where the surface is all funnel, by the Fluid print's own brush.
+- **How far from its feature.** Streams that start side by side shut one another's way out. So a nozzle stands six
+  of its radii from its nearest copy (round a cone point that is a distance from the point; in a wedge, a depth).
+  Where the feature has no room for that, the nozzle is made narrower first, down to 0.45 of its width.
+- **How hard.** A stream settles at 28 nozzle radii a second, whatever the surface's size: a small surface has
+  thin slow jets, a large one wide fast ones, and the pictures look alike.
+- **What moves.** A nozzle stays where it is. The way it blows sways from side to side (in its frame's own sense,
+  so that a mirror image sways as a mirror image should), its push comes in slow waves, and its ink alternates
+  between two tones of its colour every 0.55 s. Those are the bands that the flow then winds up.
+- **Where the grid is too coarse.** The fluid's grid is laid over the Poincaré disc, and its cells grow towards
+  the rim. A feature that stands out there, as most do on a surface of many handles, lends its colour to a jet on a
+  ring round the middle of the tile instead. A surface has at most 12 jets; `ooooooo` has 8 for its 14 ends.
+
+**The colours** are the features' own, in the page's order: azure for P, vermilion for Q, emerald for R, violet
+for S, then amber, cyan, rose and lime. Each is two tones of one hue, a deep and a light, and the jet alternates
+between them. The ground is the Fluid print's: white by day, the page's dark by night.
+
+**What made it look right**, each choice against what it was compared with (sheets of pictures after 4 s, 40 s
+and 2 min of streaming, by day and by night; headless Chrome on the mini):
+
+| what | tried | kept |
+| --- | --- | --- |
+| the curl the engine adds to the flow | 28 (the Fluid print's), 14, 6, 5, on `2345` and `2223`, then 6 on twelve surfaces | 6: the streams stay whole and wind up where they meet |
+| how much of the flow is left after a step, and of the ink | 0.990 and 0.992 of the flow, on `3333`, `632`, `∗532` | 0.992, with 0.998 of the ink (the Fluid print: 0.985 and 0.9975) |
+| how hard, and the ink's thread | 32 radii a second with a thread of 0.8; 40 with 0.75; 28 with 1 | 28 with 1 |
+| a nozzle on a surface that is all funnel (`ff`) | 1, 1.7 and 2.4 times the width it first had | as wide as the Fluid print's brush there: a narrower stream does not carry over a tile that is the whole disc |
+| how far out a funnel counts as room | 0, 0.7, 1.0, 1.2 units, on `23f`, `222f`, `fff`, `2f∗` and six more | 1.0: `23f` went from 16 % of the picture inked to 29 % |
+
+**Every pre-coded surface.** The book's 99 groups and the twenty chips that stood over the field that noon are
+105 surfaces: 14 of the chips are in the book, and `2345`, `33333`, `234567`, `o2222`, `o∗`, `33∗23` are not. (The
+chips left the page that afternoon at another ask of his, and Thurston's four bad orbifolds left the book: "The
+field alone; bags whose symbols choose; trays". The tests keep the twenty as they stood. A bad orbifold has no
+pattern, so no fluid and no jets.) 67 are hyperbolic, 24 flat, 14 on the sphere. All 105 have jets:
+
+| jets | surfaces | |
+| --- | --- | --- |
+| 2 | 14 | `o`, `ff`; the friezes `∞∞`, `∞×`, `∞∗`; `∗∗`, `∗×`, `××`; `3∗2`, `2∗2`, `4∗2`, `3∗3`, `3∗4`, `4∗3` |
+| 3 | 50 | the triangle groups and their kaleidoscopes (`237`, `∗237`, `532`, `∗532`, `632`, `∗632`, ...), `∗`, `×`, the friezes `22∞`, `∗∞∞`, `2∗∞`, `∗22∞`, `o∗`, `of`, `22f`, `fff`, `×××`, ... |
+| 4 | 23 | `3333`, `2222`, `2223`, `2345`, `23∞`, `o33`, `oo`, `333∗`, `33∗23`, `22∗∞`, `222f`, `1`, ... |
+| 5 | 9 | `22222`, `33333`, `2∞∞`, `3∞∞`, `222∞`, `333∗∞`, `f∞∞`, `oof`, `∗22222` |
+| 6 | 6 | `222222`, `234567`, `o2222`, `∞∞∞`, `∗∞∞∞`, `ooo` |
+| 8 | 3 | `∞∞∞∞`, `oooo`, `ooooooo` |
+
+Each was opened in the print and run for 900 steps of the fluid (15 s of streaming): no error on any, and the
+part of the picture that is inked by then is 51 % at the median, least on `ff` (25 %) and `23f` (29 %), most on
+`442` (97 %). The six sheets of pictures were looked at one by one. The flat groups with mirrors and few jets
+(`∗632`, `∗333`, `4∗2`, `3∗3`) are rosettes with white between them at 15 s.
+
+**The sliders.** A nozzle is built in the frame the page's scene gives its feature, the frame a comma is tied to,
+which moves continuously under a Length or a Twist; then it is carried into the fluid's tile. When a slider moves,
+a jet that keeps its name goes on as it was; the ink is carried over as the Fluid print carries it. Every slider of
+every one of the 105 was run end to end (`node`, no browser): 265 sliders on the 67 surfaces that have any, 93,121
+steps (a Length in steps of 0.02 from where it stands to its low end and up to its high end; a Twist in steps of
+0.005 from 0 to −0.5 and up to 0.5). At each step every jet was carried back through the picture into the tile of
+the step before and its move measured in its own radii; a step with a move over one radius was done again in eight
+parts, where a slide shows an eighth a part and a jump shows all of it in one.
+
+| | |
+| --- | --- |
+| jumps | 0 |
+| steps where a jet slid more than its radius, continuously | 5,266 (a far part of a surface moves fast in the picture) |
+| widest change of a nozzle's width in one step | 4.2 % (`22∗∞`, the Twist) |
+| jets that came or went (a stand-in taking over, or handing back) | on 81 sliders of 30 surfaces: 1,759 came, 1,759 went |
+| slowest laying of a tile with its jets | 30 ms (`ooooooo`), on a quiet machine |
+
+The first run of it had ten jumps, on two surfaces, of two causes. Both are mended:
+
+- **A far cone point taken for its own neighbour** (`234567`, a Length near its low end). The scene lists a point
+  once for every tile that meets it, and the room round a point is the distance to the nearest other one. On the
+  hyperboloid a distance is the root of twice an error: a point at height 40, listed twice, read 0.0001 to 0.0002
+  from itself, just over the threshold that told "itself" from "a neighbour". Its jet went to 45 % of its width at
+  Length 0.66 and back at 0.68. Now a point within 0.02 (or 0.00003 of its height) is itself: no two features of
+  a surface this page draws stand that near.
+- **A neighbour that fell off the list** (`33∗23`, a Length from 4.28 to 4.52). The scene was listed just far
+  enough to hold every feature; the far corner's nearest neighbour, 1.37 away, dropped out of the list at some
+  lengths, and the next, 2.71 away, was taken for it: the jet a third wider at a stroke, twice. Now a surface with
+  cone points or corners is listed one reach further than it needs (0.14 to 0.6 ms more; 3 ms on `∗237`).
+
+A feature that goes out towards the rim under a slider hands its jet to a stand-in on the ring, and takes it back
+when it returns. The jet that comes rises from nothing in 0.8 s; the one that goes is no longer fed, and its ink
+fades with the rest; a width that has to change follows in about a third of a second. Those are the 1,759.
+
+**Two faults of the Fluid print's tile, found by the jets and mended** (they change what the Fluid print shows
+on these surfaces too):
+
+- `2∗32`: its walls were not symmetries of the surface. The tile could not stand on the pair of pants under the
+  cone point, whose hexagon is flat, and the flip that belongs to that pair's frame was applied in another's. Now,
+  where the tile stands on a pair below, the tiles of both parities are the group, as in the pane.
+- The tile now stands on the pair of pants in the middle of the surface (the one whose farthest pair is fewest
+  cuts away) and no longer on the first that will do: the grid is fine at the tile's middle and coarse at the
+  rim. That moves it on eight of the 105: `33333`, `234567`, `o2222`, `333∗∞`, `oof`, `ooo`, `oooo`, `ooooooo`. On
+  `ooo` and `oof` a point and its image across a wall used to fold to two places; at rest they fold to one now.
+
+**A frieze.** By the other ask of that day a frieze opens in the commas, out of any print that cannot show a
+strip ("What a surface opens with; a larger chart button"). The Jets can, as the commas and the Fluid can: each of
+the seven has its jets at the band's open ends or beside its lines. So a frieze typed while the Jets are up stays
+in the Jets, and one typed out of the chainmail still goes to the commas.
+
+**Known limits.**
+
+- **`oooo` and `ooooooo`:** the Fluid print's tile is not exact there, and was not before: on `ooooooo` a jet's
+  image across a wall folds back 15 to 20 of its radii off. The jets stream, but what is drawn there is not all
+  through the surface's own pattern, in this print or in the Fluid.
+- **A short waist on `ooo`, `oof`, `oooo`, `ooooooo`:** while a handle's waist is shorter than about 1.0 (1.44 on
+  `ooooooo`), the carrying of the ink from one tile to the next, as a slider moves, is off by about 1.7 nozzle
+  radii a step out by the rim. The nozzles stand still there; the ink near the rim smears as that slider moves. It
+  is the Fluid print's own carry, and so in that print too. These are the sweep's four other flagged steps.
+- **A cusp's core stays bare:** the grid is too coarse up a cusp to carry ink there. The jet that blows up the
+  cusp turns back below it.
+- **With motion reduced** in the system's settings the jets still stream: the print is nothing else.
+
+**What it costs.** 60 frames a second with 4 jets (`3333`) and with 8 (`∞∞∞∞`), at 1280 × 860 and two pixels a
+point, in headless Chrome on the mini: 300 frames in 5 s, none over 25 ms, the same as the Commas and the Fluid
+print there. While the print is up the page draws every frame.
+
+**Checked.** `test/jets.test.js`, 19 tests: all 105 have jets and a bad orbifold none; every feature carries a jet
+in its own colour; the rule on the surfaces that show each line of the table; every jet finite, in the tile and
+clear of its own copies; the six radii; the packets are the engine's own; the push, the tones, the widths; a
+Length and a Twist followed without a jump; the two faults above, each pinned to the surface that showed it; the
+names of a crown's two corners; a jet that appears comes up from nothing; the three tiles. The whole unit suite:
+461 of 461. `tools/check.mjs`, a new section, "Jets print", 15 checks: chosen from the list, named by the address;
+no bar; `3333` has four jets in four inks; a clean ground; the ink spreads with no hand on the page, in each of
+the four inks; a drag slides the picture while they stream; a Length and a Twist with no jet laid anew and no
+width changed at a stroke; to Fluid and back; the three geometries, each chart, each kind of feature; a frieze
+typed while the Jets are up; a bad orbifold; the simplified page; a phone 390 wide, with a finger. The whole
+check: 798 of 804. Of the six that fail, five are frame-timing checks of the section "sync mark": run alone, that
+section gives 17 of 23 on this build and 17 of 23 on a clean checkout of `main` (`d4e64010`), the same six failing,
+on the mini with other sessions' checks running beside. The sixth is "Fluid print falls back gracefully ...", left
+failing by "The famous ones in bags; scissors on the Surface only". Looked at: the 105 on six sheets; a phone's
+width (`3333`, `632`, `23∞` by night, the simplified page with `2345`); the dark on a desk (`oo`, `∗532`); the list
+of prints open.
+
+**His to judge:**
+
+- the rule: which feature carries what; two jets for a cusp and for a handle; three on a line that is all the
+  surface has;
+- the colours: the features' own, each in two tones;
+- how hard, how wide, how curled: whether it is the look he meant;
+- that there is nothing to set, and no pause;
+- that a frieze stays in the Jets;
+- its place in the list, after Fluid, and that the simplified page lists it too.
+
+**Not tried:** a real iPad or phone; Safari's engine. The 120 Hz run on the mini was skipped, at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- Jets (Fri 4 Dec 2026): the rule itself, which feature carries what (two jets for a cusp and for a handle, three
+  on a line that is all the surface has, stand-ins on a ring where the fluid's grid is too coarse); the features'
+  own colours, each in two tones; 28 nozzle radii a second, a curl of 6 where the Fluid print has 28, and the two
+  fades; nothing to set and no pause, so the page draws every frame while the print is up, with motion reduced
+  too; a clean ground whenever the print or the surface changes; a frieze typed while the Jets are up staying in
+  the Jets; the print last in the list, and in the simplified page's list. And two changes to the Fluid print's own
+  tile, on `2∗32` and on eight surfaces whose tile now stands in the middle. The list is in "Jets".
 - What a surface opens with; a larger chart button (Fri 4 Dec 2026): a bad orbifold opens on its Surface by its bare
   address (the diagram is at `tab=pattern`) and when the field is left with it, not while it is typed; the Pattern
   comes back with the next surface that is not bad, and the
@@ -3867,6 +4060,10 @@ place and a click 3 px inside each of two corners, for a mouse and for a finger.
 
 ## Not built
 
+- Of the Jets (Fri 4 Dec 2026): any control of them (a pause, how hard, how many, jets he places himself); an
+  exact tile for `oooo` and `ooooooo`, which the Fluid print lacks too; a carry of the ink from tile to tile that
+  holds out by the rim while a handle's waist is short (`ooo`, `oof`, `oooo`, `ooooooo`); ink up a cusp's core.
+  Why: "Jets", under its known limits.
 - The mark fed from outside the page, the only way the refreshes the display passes over could be counted on it
   (Fri 4 Dec 2026): by a recording of the screen while one runs (`tools/frame-truth/live.mjs`, as on the sync
   test page), or, since the same day, by the native counter, which needs no recording and no permission

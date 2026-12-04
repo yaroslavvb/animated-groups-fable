@@ -1408,6 +1408,9 @@ export function createFluidGL(overlayCanvas) {
   let simTime = 0;
   let awakeUntilSim = 0;
   let energy = 0;
+  // (what the Fluid print runs on; the Jets print sets its own with setTuning)
+  const TUNING = { velFade: 0.985, dyeFade: 0.9975, curl: 28.0 };
+  let velFade = TUNING.velFade, dyeFade = TUNING.dyeFade, curlStrength = TUNING.curl;
   let stepCount = 0;
   let drsScale = 1.0;
   let emaFrameMs = 16.67;
@@ -2131,6 +2134,8 @@ export function createFluidGL(overlayCanvas) {
     if (!pkt || !currentDomain || pkt.kind !== currentDomain.kind) return;
     const radius = pkt.radius || currentDomain.splatRadius || 0.14;
     const color = pkt.color || [0.3, 0.85, 0.8];
+    // (a jet's ink is a finer thread than the push that carries it)
+    const dyeRadius = pkt.dyeRadius || radius;
 
     if (pkt.kind === 'E') {
       const uv = pkt.uv || [0.5, 0.5];
@@ -2152,7 +2157,7 @@ export function createFluidGL(overlayCanvas) {
       gl.uniform1i(splatDyeP.u.uFoldDye, attachFoldDye(1));
       gl.uniform1i(splatDyeP.u.uRes, DYE_RES);
       setDomainModeUniforms(splatDyeP.u);
-      gl.uniform1f(splatDyeP.u.uSplatRadius, radius);
+      gl.uniform1f(splatDyeP.u.uSplatRadius, dyeRadius);
       gl.uniform2f(splatDyeP.u.uSplatUV, uv[0], uv[1]);
       gl.uniform3f(splatDyeP.u.uSplatColor, color[0], color[1], color[2]);
       blit(dyeFbo.write.fbo, DYE_RES, DYE_RES);
@@ -2193,7 +2198,7 @@ export function createFluidGL(overlayCanvas) {
       setDomainModeUniforms(splatDyeP.u);
       gl.uniform3fv(splatDyeP.u.uSplatQ, splatQBuf);
       gl.uniform1i(splatDyeP.u.uSplatCount, count);
-      gl.uniform1f(splatDyeP.u.uSplatRadius, radius);
+      gl.uniform1f(splatDyeP.u.uSplatRadius, dyeRadius);
       gl.uniform3f(splatDyeP.u.uSplatColor, color[0], color[1], color[2]);
       blit(dyeFbo.write.fbo, DYE_RES, DYE_RES);
       dyeFbo.swap();
@@ -2229,7 +2234,7 @@ export function createFluidGL(overlayCanvas) {
     setDomainModeUniforms(splatDyeP.u);
     gl.uniform3fv(splatDyeP.u.uSplatQ, splatQBuf);
     gl.uniform1i(splatDyeP.u.uSplatCount, count);
-    gl.uniform1f(splatDyeP.u.uSplatRadius, radius);
+    gl.uniform1f(splatDyeP.u.uSplatRadius, dyeRadius);
     gl.uniform3f(splatDyeP.u.uSplatColor, color[0], color[1], color[2]);
     blit(dyeFbo.write.fbo, DYE_RES, DYE_RES);
     dyeFbo.swap();
@@ -2299,10 +2304,11 @@ export function createFluidGL(overlayCanvas) {
       }
     },
 
-    setDomain(domain, { preserve = false, remapM = null } = {}) {
+    // (burst: false opens on a clean ground, with no starter ink: the Jets print brings its own)
+    setDomain(domain, { preserve = false, remapM = null, burst = true } = {}) {
       if (!domain) return;
       if (!ready || lost) {
-        pendingDomain = { domain, opts: { preserve, remapM } };
+        pendingDomain = { domain, opts: { preserve, remapM, burst } };
         currentDomain = domain;
         return;
       }
@@ -2326,7 +2332,7 @@ export function createFluidGL(overlayCanvas) {
         } else {
           splatQueue.length = 0;
           clearAllFbos();
-          api.burst();
+          if (burst) api.burst();
         }
       } else if (domain.kind === 'S') {
         currentDomain = domain;
@@ -2338,7 +2344,7 @@ export function createFluidGL(overlayCanvas) {
         } else {
           splatQueue.length = 0;
           clearAllFbos();
-          api.burst();
+          if (burst) api.burst();
         }
       } else {
         currentDomain = domain;
@@ -2349,9 +2355,19 @@ export function createFluidGL(overlayCanvas) {
         } else {
           splatQueue.length = 0;
           clearAllFbos();
-          api.burst();
+          if (burst) api.burst();
         }
       }
+    },
+
+    /** How fast the flow and the ink fade (what is left after one frame of 1/60 s) and how hard the eddies are
+     * sharpened. Called with nothing, it puts back what the Fluid print runs on. */
+    setTuning(t = null) {
+      const num = (x, d, lo, hi) => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d);
+      velFade = num(t && t.velFade, TUNING.velFade, 0.9, 1);
+      dyeFade = num(t && t.dyeFade, TUNING.dyeFade, 0.9, 1);
+      curlStrength = num(t && t.curl, TUNING.curl, 0, 60);
+      return { velFade, dyeFade, curl: curlStrength };
     },
 
     queueSplat(packet) {
@@ -2413,7 +2429,7 @@ export function createFluidGL(overlayCanvas) {
       gl.uniform1i(vorticityP.u.uCurl, curlFbo.attach(1));
       gl.uniform1i(vorticityP.u.uRes, SIM_RES);
       setDomainModeUniforms(vorticityP.u);
-      gl.uniform1f(vorticityP.u.uCurlStrength, 28.0);
+      gl.uniform1f(vorticityP.u.uCurlStrength, curlStrength);
       gl.uniform1f(vorticityP.u.uDt, dt);
       blit(velFbo.write.fbo, SIM_RES, SIM_RES);
       velFbo.swap();
@@ -2454,7 +2470,7 @@ export function createFluidGL(overlayCanvas) {
 
       runSyncVel();
 
-      const velDissip = Math.pow(0.985, dt * 60.0);
+      const velDissip = Math.pow(velFade, dt * 60.0);
       gl.useProgram(advectVelP.prog);
       gl.uniform1i(advectVelP.u.uVelocity, velFbo.read.attach(0));
       gl.uniform1i(advectVelP.u.uRes, SIM_RES);
@@ -2466,7 +2482,7 @@ export function createFluidGL(overlayCanvas) {
 
       runSyncVel();
 
-      const dyeDissip = Math.pow(0.9975, dt * 60.0);
+      const dyeDissip = Math.pow(dyeFade, dt * 60.0);
       gl.useProgram(advectDyeP.prog);
       gl.uniform1i(advectDyeP.u.uVelocity, velFbo.read.attach(0));
       gl.uniform1i(advectDyeP.u.uDye, dyeFbo.read.attach(1));

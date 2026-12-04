@@ -328,7 +328,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 #c2 { z-index: 2; }
 .stage[data-pane="1"] > #c2 { pointer-events: none; }
 .stage[data-pane="1"] > .chain-gl { visibility: hidden; pointer-events: none; }
-.stage:not([data-print="fluid"]) > .fluid-gl { visibility: hidden; pointer-events: none; }
+.stage:not([data-print="fluid"]):not([data-print="jets"]) > .fluid-gl { visibility: hidden; pointer-events: none; }
 .stage:not([data-pane="1"]) > #p2, .stage:not([data-pane="1"]) > .pat-gl { visibility: hidden; pointer-events: none; }
 .stage-disc[data-print="fluid"][data-fluid-mode="draw"] > #c2,
 .stage-disc[data-print="fluid"][data-fluid-mode="draw"] > #c2:active { cursor: crosshair; }

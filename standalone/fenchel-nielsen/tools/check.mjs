@@ -391,7 +391,7 @@ section('six cone points: taps on the surface, a cut of a cut', async () => {
     await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
   }
   // (the cuts are no longer drawn as lines: his ask of Wed 2 Dec 2026, "remove the cuts checkbox")
-  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print-menu .print-opt').count()) === 6, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a menu (of six, including Kagome and Fluid)');
+  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print-menu .print-opt').count()) === 7, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a menu (of seven, including Kagome, Fluid and Jets)');
   await ctx.close();
 }, 19);
 
@@ -1818,11 +1818,13 @@ section('the print is chosen from a list: prints and cuts', async () => {
   const kinds = ls.prints || [];
   const names = await L.locator('#print-menu .print-opt .print-name').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].map((x) => x.dataset.print));
   ok(ls.print === 'chain' && (await checkedPrint(L)) === 'chain' && names[0] === 'Voronoi chainmail' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi chainmail", and the icon opens a menu; the page can still draw rings and ripples', `(${names.join(', ')})`);
-  ok(values.join() === 'chain,commas,weave,kagome,pebbles,fluid' && ls.listed.join() === values.join() && (await L.getAttribute('#print-pick', 'aria-label')), 'the list holds six prints (Rings and Ripples have left it; Kagome came after the Weave on 3 Dec, and Fluid joined it), and says what it is to a screen reader', `(${values.join(', ')})`);
+  ok(values.join() === 'chain,commas,weave,kagome,pebbles,fluid,jets' && ls.listed.join() === values.join() && (await L.getAttribute('#print-pick', 'aria-label')), 'the list holds seven prints (Rings and Ripples have left it; Kagome came after the Weave on 3 Dec, Fluid joined it, and Jets came after Fluid on 4 Dec), and says what it is to a screen reader', `(${values.join(', ')})`);
   let allDrawn = true, why = '';
   const glUsed = {};
   for (const k of kinds) {
     await pickPrint(L, k); await L.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k); await waitFrames(L, 2);
+    // (Jets opens on a clean ground and its jets come up from nothing: two seconds of them before the picture is taken)
+    if (k === 'jets') { await L.waitForFunction(() => window.fn.fluid().ready && !!window.fn.jets()); await L.evaluate(() => window.fn.jetsStep(120)); await waitFrames(L, 2); }
     await snap(L, 'pr_' + k);
     const s = await state(L), good = s.print === k && (k === 'chain' ? !/print=/.test(s.address) : new RegExp('&print=' + k + '(&|$)').test(s.address)) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await checkedPrint(L)) === k;
     glUsed[k] = !!s.chainGL;
@@ -1833,7 +1835,7 @@ section('the print is chosen from a list: prints and cuts', async () => {
   let least = 1, which = '';
   for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) { const d = await diff(L, 'pr_' + kinds[i], 'pr_' + kinds[j]); if (d < least) { least = d; which = kinds[i] + ' and ' + kinds[j]; } }
   ok(least > 0.03, 'no two prints draw the same picture', `(the two most alike, ${which}: ${(least * 100).toFixed(1)} % of the pixels differ)`);
-  for (const k of kinds.filter((x) => x !== 'commas' && x !== 'fluid')) {
+  for (const k of kinds.filter((x) => x !== 'commas' && x !== 'fluid' && x !== 'jets')) {
     await L.click('#startover'); await L.waitForFunction(() => window.fn.state().cuts.length === 0 && !window.fn.state().moving);
     await pickPrint(L, k); await L.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k); await waitFrames(L, 2);
     await snap(L, 'k0');
@@ -2604,7 +2606,7 @@ section('the pattern as the main window', async () => {
   const to = async (h) => { await W.evaluate((h) => { location.hash = h; }, h); await waitFrames(W, 3); await rest(W); };
   await to('k=2345&print=rings');
   const pr = await W.evaluate(() => ({ print: window.fn.state().print, value: (document.querySelector('#print-menu .print-opt[aria-checked="true"]') || {}).dataset?.print || '', listed: [...document.querySelectorAll('#print-menu .print-opt')].map((o) => o.dataset.print).join() }));
-  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'chain,commas,weave,kagome,pebbles,fluid,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
+  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'chain,commas,weave,kagome,pebbles,fluid,jets,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
   const woven = async (h) => { await to(h); await W.waitForFunction(() => !!window.fn.weave()); return W.evaluate(() => {
     const w = window.fn.weave(), hex = (t) => { const m = String(t).match(/\d+/g); return /^#/.test(t) ? t.toUpperCase() : m ? '#' + m.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, '0')).join('').toUpperCase() : ''; };
     const mir = window.fn.state().cuts.find((c) => c.mir !== undefined);
@@ -2795,7 +2797,7 @@ section('the picture first: phone', async () => {
       r2: { w: r2.width, h: r2.height, svg: !!b2.querySelector('svg'), text: b2.textContent.trim(), label: b2.getAttribute('aria-label'), onPic: r2.top >= m.top && r2.bottom <= m.bottom && r2.right <= m.right && r2.left > m.left + m.width / 2 && r2.top < m.top + 60 } };
   });
   ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.decGone && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, at the left of one bar; at its far end the print and the ⓘ, each large enough to tap; the scissors are not in it while the pattern is up (his ask, Fri 4 Dec 2026)', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
-  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Voronoi chainmail|Commas|Weave|Kagome|Pebbles|Fluid', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
+  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Voronoi chainmail|Commas|Weave|Kagome|Pebbles|Fluid|Jets', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
   await pickPrint(P, 'weave'); await P.waitForFunction(() => window.fn.state().print === 'weave' && !window.fn.state().moving); await waitFrames(P, 2);
   st = await state(P);
   ok(st.print === 'weave' && /&print=weave$/.test(st.address), 'and what is chosen there is drawn, and written in the address', `(${st.address})`);
@@ -6002,6 +6004,178 @@ section('Fluid print', async () => {
     await cc.close();
   }
 }, 32);
+
+// ---- the Jets print
+// His ask (Fri 4 Dec 2026): "a few strategically placed Jets which are constantly producing stuff, it's a variation on
+// "Fluid" pattern, except I don't have a way of drawing ... and I can use my finger to navigate on the orbifold".
+section('Jets print', async () => {
+  const err0 = errors.length;
+  const jetErrors = [];
+  const { ctx: jc, page: J } = await open({ viewport: { width: 1280, height: 900 } }, 'k=3333', true, true);
+  J.on('pageerror', (e) => jetErrors.push(e.message));
+  await rest(J);
+  const lookOf = (pg) => pg.evaluate(() => {
+    const b = document.getElementById('fluid-bar'), st2 = document.getElementById('stage2');
+    const s = window.fn.state(), fl = window.fn.fluid(), j = window.fn.jets();
+    const glC = document.querySelector('.fluid-gl'), gl = glC ? glC.getContext('webgl2') : null;
+    return { print: s.print, address: s.address, fluidActive: s.fluidActive, fluidMode: s.fluidMode, bar: b ? getComputedStyle(b).display : 'none', barHidden: b ? b.hidden : true, dataPrint: (st2 && st2.dataset.print) || '', ready: fl.ready, active: fl.active, lost: fl.lost, steps: fl.stepCount, dyeRes: fl.dyeRes, glErr: gl ? gl.getError() : -1, jets: j };
+  });
+  // (how much of the picture is coloured, and how much of it by each of four inks: on white a pixel is an ink
+  // where the channels the ink lacks are down)
+  const inksOf = (pg) => pg.evaluate(() => {
+    const d = window.fn.shot().data;
+    let n = 0, col = 0, az = 0, ve = 0, em = 0, vi = 0;
+    for (let i = 0; i < d.length; i += 16) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      n++;
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 24) col++;
+      if (b > r + 60 && b > g + 20) az++;
+      if (r > b + 70 && r > g + 40) ve++;
+      if (g > r + 40 && g > b + 20) em++;
+      if (r > g + 40 && b > g + 40) vi++;
+    }
+    return { col: (100 * col) / n, az: (100 * az) / n, ve: (100 * ve) / n, em: (100 * em) / n, vi: (100 * vi) / n };
+  });
+  const look = () => lookOf(J), inks = () => inksOf(J);
+  const up = (pg, sig) => pg.waitForFunction((sig) => { const s = window.fn.state(), fl = window.fn.fluid(); return (!sig || s.sig.replace(/∞/g, 'i').replace(/∗/g, '*').replace(/×/g, 'x') === sig) && s.print === 'jets' && fl.ready && fl.active && !s.moving && !!window.fn.jets(); }, sig || '');
+
+  await pickPrint(J, 'jets');
+  await up(J);
+  const j0 = await look(), ink0 = await inks();
+  const label = (await J.locator('#print-menu .print-opt[data-print="jets"] .print-name').textContent()).trim();
+  ok(j0.print === 'jets' && /&print=jets(&|$)/.test(j0.address) && j0.fluidActive && j0.dataPrint === 'jets' && (await checkedPrint(J)) === 'jets' && label === 'Jets', 'Jets is chosen from the list of prints, where it stands after Fluid, and the address names it', `(${j0.address}; "${label}")`);
+  ok(j0.barHidden && j0.bar === 'none', 'Jets has no way of drawing: the Fluid print\'s bar of Draw and Pan is not shown', `(hidden=${j0.barHidden}, display=${j0.bar})`);
+  ok(j0.jets && j0.jets.on && j0.jets.kind === 'H' && j0.jets.jets.map((x) => x.kind + x.order).join() === 'cone3,cone3,cone3,cone3' && j0.jets.jets.map((x) => x.ink).join() === '0,1,2,3', '3333 has four jets, one at each cone point, each in its point\'s own colour', j0.jets ? `(${j0.jets.jets.map((x) => x.name + ' ink ' + x.ink).join(', ')})` : '(no jets)');
+  // (a page that was slow to come round has streamed for a while already: the clock tells)
+  ok(j0.jets.clock > 0.6 || (ink0.col < 8 && j0.jets.jets.some((x) => x.live < 1)), 'the print opens on a clean ground, and its jets come up from nothing', `(${j0.jets.clock.toFixed(2)} s in: ${ink0.col.toFixed(1)} % of the picture coloured, the jets at ${j0.jets.jets.map((x) => x.live.toFixed(2)).join(' ')} of their push)`);
+
+  // the jets stream with no hand on the page
+  await J.waitForFunction((n) => window.fn.fluid().stepCount > n + 30, j0.steps);
+  await snap(J, 'jet0');
+  const ran = await J.evaluate(() => window.fn.jetsStep(420));
+  await waitFrames(J, 2);
+  await snap(J, 'jet1');
+  const j1 = await look(), ink1 = await inks(), spread = await diff(J, 'jet0', 'jet1');
+  ok(ran === 420 && j1.steps >= j0.steps + 450 && spread > 0.1 && ink1.col > 25 && j1.jets.jets.every((x) => x.live === 1) && j1.glErr === 0 && !j1.lost, 'the jets stream by themselves: with no hand on the page the fluid steps on and the ink spreads over the surface', `(${j1.steps - j0.steps} steps; ${(spread * 100).toFixed(0)} % of the pixels changed; ${ink1.col.toFixed(0)} % of the picture coloured)`);
+  ok(Math.min(ink1.az, ink1.ve, ink1.em, ink1.vi) > 0.4, 'each jet shows in its own ink: azure, vermilion, emerald and violet', `(azure ${ink1.az.toFixed(1)} %, vermilion ${ink1.ve.toFixed(1)} %, emerald ${ink1.em.toFixed(1)} %, violet ${ink1.vi.toFixed(1)} %)`);
+
+  // a drag navigates
+  const before = await J.evaluate(() => ({ place: window.fn.place(), view: window.fn.model().st.view.slice() }));
+  const box = await J.locator('#c2').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  await J.mouse.move(cx - 60, cy);
+  await J.mouse.down();
+  for (let i = 1; i <= 10; i++) { await J.mouse.move(cx - 60 + i * 12, cy + i * 4); await J.waitForTimeout(16); }
+  await J.mouse.up();
+  await rest(J);
+  await J.waitForTimeout(150);
+  const after = await J.evaluate(() => ({ place: window.fn.place(), view: window.fn.model().st.view.slice() }));
+  const j2 = await look();
+  const dPlace = Math.max(...before.place.map((v, i) => Math.abs(v - after.place[i]))), dView = Math.max(...before.view.map((v, i) => Math.abs(v - after.view[i])));
+  ok(dPlace > 0.1 && dView > 0.1 && j2.jets.on && j2.active && !j2.lost && j2.steps > j1.steps && j2.jets.jets.every((x) => x.live === 1), 'a drag on the pattern pans it, as in every print but Fluid, and the jets go on streaming', `(the place moved ${dPlace.toFixed(3)}, the view ${dView.toFixed(3)}; ${j2.steps - j1.steps} steps meanwhile)`);
+
+  // the sliders: the jets follow, none is laid anew, no width changes at a stroke
+  await J.evaluate(() => { window.fn.setDecompose(true); window.fn.choose({ f: 0 }); window.fn.choose({ f: 3 }); window.fn.cut(); });
+  await rest(J);
+  const ranges = await J.locator('.card input[type=range]').count();
+  const sweep = async (idx, from, to, n) => {
+    let pops = 0, reborn = 0, renamed = 0, worst = 0, prev = (await look()).jets.jets;
+    const t0 = Date.now();
+    for (let k = 1; k <= n; k++) {
+      await setRange(J, idx, from + ((to - from) * k) / n);
+      await waitFrames(J, 1);
+      const now = (await look()).jets.jets;
+      if (now.map((x) => x.name).join() !== prev.map((x) => x.name).join()) renamed++;
+      else now.forEach((x, i) => { const d = Math.abs(x.radius - prev[i].radius) / prev[i].radius; worst = Math.max(worst, d); if (d > 0.08) pops++; if (x.live < 1) reborn++; });
+      prev = now;
+    }
+    return { pops, reborn, renamed, worst, ms: (Date.now() - t0) / n };
+  };
+  const len0 = await J.evaluate(() => Number(document.querySelectorAll('.card input[type=range]')[0].value));
+  const upL = await sweep(0, len0, len0 + 1.4, 35), downL = await sweep(0, len0 + 1.4, Math.max(0.6, len0 - 1), 60), tw = await sweep(1, 0, 0.4, 25);
+  await rest(J);
+  const j3 = await look(), ink3 = await inks();
+  ok(ranges === 2 && [upL, downL, tw].every((r) => r.pops === 0 && r.reborn === 0 && r.renamed === 0) && j3.jets.on && !j3.lost && j3.glErr === 0 && ink3.col > 20, 'under the Length and the Twist sliders the jets follow their features: none is laid anew, none changes its width at a stroke, and the ink stays', `(the widest change of a width in one step: ${(100 * Math.max(upL.worst, downL.worst, tw.worst)).toFixed(1)} %; ${Math.round(Math.max(upL.ms, downL.ms, tw.ms))} ms a step with its frame; ${ink3.col.toFixed(0)} % coloured after)`);
+
+  // Fluid and back: the bar comes and goes, and the jets start afresh
+  await pickPrint(J, 'fluid');
+  await J.waitForFunction(() => window.fn.state().print === 'fluid' && window.fn.fluid().ready);
+  await waitFrames(J, 2);
+  const jf = await look();
+  await pickPrint(J, 'jets');
+  await up(J);
+  const jb = await look();
+  await pickPrint(J, 'chain');
+  await J.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving);
+  await waitFrames(J, 2);
+  const jch = await look();
+  ok(jf.print === 'fluid' && !jf.barHidden && jf.bar !== 'none' && jf.fluidMode === 'draw' && !jf.jets && jb.print === 'jets' && jb.barHidden && jb.bar === 'none' && jb.jets && jb.jets.on && jb.jets.clock < j3.jets.clock && jch.print === 'chain' && !jch.jets && !jch.fluidActive && (await inked(J, 'c2')) > 12, 'from Jets to Fluid the bar of Draw and Pan comes up and the jets stop; back in Jets they start afresh; and the chainmail after it is the chainmail', `(fluid: bar ${jf.bar}, jets ${jf.jets ? 'on' : 'off'}; back: clock ${jb.jets ? jb.jets.clock.toFixed(2) : '-'} s)`);
+
+  // the three geometries, the charts, and the kinds of feature
+  let bad = '', listed = '';
+  for (const [sig, ch, n] of [['3333', 'klein', 4], ['23i', 'uhp', 4], ['333*', 'disc', 4], ['22*i', 'disc', 4], ['oo', 'disc', 4], ['of', 'disc', 3], ['2222', '', 4], ['*632', '', 3], ['ii', '', 2], ['532', '', 3], ['1', '', 4]]) {
+    await J.evaluate(([h]) => { location.hash = h; }, [`k=${sig}${ch ? '&chart=' + ch : ''}&print=jets`]);
+    await up(J, sig);
+    const k = await J.evaluate(() => window.fn.jetsStep(200));
+    await waitFrames(J, 2);
+    const r = await look(), c = await inks();
+    listed += ` ${sig}:${r.jets ? r.jets.jets.length : 0}`;
+    if (!(k === 200 && r.jets && r.jets.on && r.jets.jets.length === n && !r.lost && r.glErr === 0 && c.col > 8 && r.barHidden)) bad += ` ${sig}${ch ? '/' + ch : ''}: jets ${r.jets ? r.jets.jets.length : 0} (${n} expected), ran ${k}, lost ${r.lost}, glErr ${r.glErr}, ${c.col.toFixed(1)} % coloured`;
+  }
+  ok(!bad, 'Jets streams on the hyperbolic plane in each chart (3333 in Klein\'s, 23∞ in the half-plane), over a mirror, a corner at infinity, handles and a funnel, on the flat 2222, ∗632 and the frieze ∞∞, and on the spheres 532 and 1', bad || `(jets:${listed})`);
+  // a frieze typed into the field opens in the commas when the print he wants cannot show a strip truly (his note of
+  // the same day); the Jets can, so out of the Jets it stays in the Jets
+  await pick(J, 'ii');
+  await up(J, 'ii');
+  const kF = await J.evaluate(() => window.fn.jetsStep(200));
+  await waitFrames(J, 2);
+  const jF = await look(), cF = await inks();
+  ok(kF === 200 && jF.print === 'jets' && jF.jets && jF.jets.on && jF.jets.jets.length === 2 && cF.col > 8 && (await checkedPrint(J)) === 'jets', 'a frieze typed into the field while the Jets are up stays in the Jets: it goes to the commas only out of a print that cannot show a strip', `(∞∞: ${jF.print}, ${jF.jets ? jF.jets.jets.length : 0} jets, ${cF.col.toFixed(0)} % coloured)`);
+  // a bad orbifold has no pattern, so nothing to stream on: nothing breaks
+  await J.evaluate(() => { location.hash = 'k=23&print=jets'; });
+  await J.waitForFunction(() => window.fn.state().kind === 'B');
+  await waitFrames(J, 3);
+  const jB = await look();
+  ok((!jB.jets || !jB.jets.on) && jetErrors.length === 0 && errors.length === err0, 'on a bad orbifold, which has no pattern, there are no jets, and nothing is thrown anywhere above', jetErrors.join(' | ') || errors.slice(err0).join(' | '));
+  await jc.close();
+
+  // the simple page lists it too
+  if (simpleUrl) {
+    const sc = await browser.newContext({ viewport: { width: 1100, height: 800 } }), Sj = await sc.newPage();
+    const sErr = [];
+    Sj.on('pageerror', (e) => sErr.push(e.message));
+    await Sj.goto(simpleUrl + '#k=3333&print=jets', { waitUntil: 'load' });
+    await Sj.waitForFunction(() => window.fn && window.fn.state);
+    await up(Sj, '3333');
+    const k = await Sj.evaluate(() => window.fn.jetsStep(240));
+    await waitFrames(Sj, 2);
+    const r = await lookOf(Sj), c = await inksOf(Sj), sel = await Sj.evaluate(() => { const e = document.getElementById('print'); return e ? { value: e.value, has: [...e.options].some((o) => o.value === 'jets' && o.textContent.trim() === 'Jets') } : null; });
+    ok(k === 240 && sel && sel.value === 'jets' && sel.has && r.jets && r.jets.on && r.jets.jets.length === 4 && c.col > 15 && !sErr.length, 'the simple page lists Jets among its prints, and an address that names it there streams', `(${sel ? sel.value : 'no list'}; ${c.col.toFixed(0)} % coloured) ${sErr.join(' | ')}`);
+    await sc.close();
+  }
+
+  // a phone: nothing of the Fluid print's bar, no strip to scroll by, and a finger pans
+  {
+    const { ctx: mc, page: M } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=3333&print=jets', true, true);
+    await up(M, '3333');
+    await M.evaluate(() => window.fn.jetsStep(240));
+    await waitFrames(M, 2);
+    const m0 = await lookOf(M), c0 = await inksOf(M);
+    const fit = await M.evaluate(() => ({ over: document.documentElement.scrollWidth - window.innerWidth, st2: document.getElementById('stage2').getBoundingClientRect().width }));
+    const place0 = await M.evaluate(() => window.fn.place());
+    const b = await M.locator('#c2').boundingBox(), x0 = b.x + b.width / 2 - 50, y0 = b.y + b.height / 2;
+    const cdp = await mc.newCDPSession(M);
+    const pt = (i) => [{ x: x0 + 10 * i, y: y0 + 3 * i, id: 1, radiusX: 8, radiusY: 8, force: 1 }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(0) });
+    await waitFrames(M, 2);
+    for (let i = 1; i <= 10; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(i) }); await waitFrames(M, 1); }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await rest(M);
+    const place1 = await M.evaluate(() => window.fn.place()), m1 = await lookOf(M);
+    const went = Math.max(...place0.map((v, i) => Math.abs(v - place1[i])));
+    ok(m0.jets && m0.jets.on && m0.jets.jets.length === 4 && m0.barHidden && m0.bar === 'none' && fit.over <= 0 && c0.col > 15 && m0.dyeRes === 256 && went > 0.05 && m1.jets.on && !m1.lost && m1.steps > m0.steps, 'on a phone (390 wide) Jets fills the pattern with no bar and no strip to scroll by, and a finger on it pans while the jets stream', `(${c0.col.toFixed(0)} % coloured; the page ${fit.over} px wider than the screen; the finger moved the place ${went.toFixed(3)}; dye ${m0.dyeRes})`);
+    await mc.close();
+  }
+}, 30);
 
 // ---- dark
 section('dark', async () => {

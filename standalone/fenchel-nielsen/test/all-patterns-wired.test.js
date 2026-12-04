@@ -1,5 +1,5 @@
-// all-patterns-wired.test.js — verifies all 8 prints ('chain', 'commas', 'weave', 'kagome', 'pebbles',
-// 'rings', 'ripples', 'fluid') across ALL 99 geometric famous orbifolds, ALL 75 orbifolds linked from
+// all-patterns-wired.test.js — verifies all 9 prints ('chain', 'commas', 'weave', 'kagome', 'pebbles',
+// 'rings', 'ripples', 'fluid', 'jets') across ALL 99 geometric famous orbifolds, ALL 75 orbifolds linked from
 // docs/fenchel-nielsen-supported-surfaces.html, pure-boundary orbifolds (fff, ffff, ***, xxx, f*, fx, *|*|*),
 // and 22f, plus sphereGroup(st) and #print template options.
 import test from 'node:test';
@@ -17,12 +17,13 @@ import {
 } from '../src/commas.js';
 import { sphereGroup, weaveSphere, defaultSphere, SPHERE_FAMILIES } from '../src/sphere.js';
 import { buildFluidDomain, domainShapeKey } from '../src/fluid-domain.js';
+import { buildJets, jetPackets, MAX_JETS } from '../src/jets.js';
 import { keyOf } from '../src/tree.js';
 import { SOURCE } from '../tools/build-famous.mjs';
 
 const showcase = JSON.parse(fs.readFileSync(SOURCE, 'utf8'));
 
-const ALL_PRINTS = ['chain', 'commas', 'weave', 'kagome', 'pebbles', 'rings', 'ripples', 'fluid'];
+const ALL_PRINTS = ['chain', 'commas', 'weave', 'kagome', 'pebbles', 'rings', 'ripples', 'fluid', 'jets'];
 const PURE_BOUNDARY = ['fff', 'ffff', '***', 'xxx', 'f*', 'fx', 'ff', '*|*|*', 'ff*', 'f*x', '**x', '****', 'xxxx'];
 
 const finiteAll = (arr) => Array.isArray(arr) && arr.every((x) => Number.isFinite(x));
@@ -178,6 +179,15 @@ function checkAllPrintsForModel(m, label) {
     if (dom.kind === 'H') assert.ok(dom.walls.length > 0, `${label} [fluid]: walls`);
     if (dom.kind === 'S') assert.ok(dom.group.length > 0 && finiteAll(dom.p0), `${label} [fluid]: sphere group`);
   }
+
+  // 9. jets: the fluid's domain carries jets wherever there is one, and what they send the fluid is finite
+  if (dom) {
+    const set = buildJets(m, dom);
+    assert.equal(set.kind, dom.kind, `${label} [jets]: the domain's geometry`);
+    assert.ok(set.jets.length >= 1 && set.jets.length <= MAX_JETS, `${label} [jets]: ${set.jets.length} jets`);
+    const flat = (x) => (Array.isArray(x) ? x.flatMap(flat) : x && typeof x === 'object' ? Object.values(x).flatMap(flat) : [x]);
+    for (const pk of jetPackets(set, 3.3, 1 / 60)) assert.ok(flat(pk).every((x) => typeof x === 'string' || Number.isFinite(x)), `${label} [jets]: a finite packet`);
+  }
 }
 
 test('sphereGroup(st) exports O(3) group matrices and interior unit p0 across all spherical families', () => {
@@ -213,7 +223,7 @@ test('pure-boundary hyperbolic orbifolds (fff, ffff, ***, xxx, f*, fx, *|*|*, et
   }
 });
 
-test('all 99 geometric famous orbifolds + 4 bad orbifolds wire all 8 prints cleanly', () => {
+test('all 99 geometric famous orbifolds + 4 bad orbifolds wire all 9 prints cleanly', () => {
   assert.equal(showcase.entries.length, 103);
   let geomCount = 0;
   for (const e of showcase.entries) {
@@ -224,7 +234,7 @@ test('all 99 geometric famous orbifolds + 4 bad orbifolds wire all 8 prints clea
   assert.equal(geomCount, 99);
 });
 
-test('all 75 orbifolds linked from docs/fenchel-nielsen-supported-surfaces.html wire all 8 prints cleanly', () => {
+test('all 75 orbifolds linked from docs/fenchel-nielsen-supported-surfaces.html wire all 9 prints cleanly', () => {
   const sigs = extractSupportedSignatures();
   assert.equal(sigs.length, 75, `expected 75 linked orbifolds, got ${sigs.length}`);
   for (const sig of sigs) {
@@ -235,13 +245,13 @@ test('all 75 orbifolds linked from docs/fenchel-nielsen-supported-surfaces.html 
   }
 });
 
-test('simple.template.html & page.template.html expose #print options compatible with all 8 PRINTS', () => {
+test('simple.template.html & page.template.html expose #print options compatible with all 9 PRINTS', () => {
   const simpleHtml = fs.readFileSync(new URL('../src/simple.template.html', import.meta.url), 'utf8');
   const pageHtml = fs.readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
   for (const p of ALL_PRINTS) {
     assert.ok(simpleHtml.includes(`value="${p}"`), `simple.template.html has option ${p}`);
   }
-  for (const p of ['chain', 'commas', 'weave', 'kagome', 'pebbles', 'fluid']) {
+  for (const p of ['chain', 'commas', 'weave', 'kagome', 'pebbles', 'fluid', 'jets']) {
     assert.ok(pageHtml.includes(`data-print="${p}"`) || pageHtml.includes(`value="${p}"`), `page.template.html has option ${p}`);
   }
 });

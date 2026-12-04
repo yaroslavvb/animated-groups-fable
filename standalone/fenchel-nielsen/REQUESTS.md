@@ -1058,3 +1058,40 @@ or a tap elsewhere (typing `237` passes `23`, which is bad), and its diagram is 
 all seven friezes in the commas, `∗22∞` too, which the chainmail draws true; 48 and 54 px, the least he asked for.
 
 **Not tried:** a real phone or iPad; Safari's engine.
+
+## Fri 4 Dec 2026, about 12:06, in the session, of the Jets
+
+> Implement a new pattern type called "Jets" for the fenchel-nielsen-cut.html page. The idea is that I have a few
+> strategically placed Jets which are constantly producing stuff, it's a variation on "Fluid" pattern, except I
+> don't have a way of drawing, except there are some predetermined Jets which are always streaming, and I can use my
+> finger to navigate on the orbifold. Find some way to make this visually appealing. Use nice colors and come up
+> with a way to place them on all of the pre-coded orbifolds: everything in the famous orbifold list and also the
+> ones which are listed at the top in the orbifold selector
+
+(Session `d0ef3968`.)
+
+**Built** (README, "Jets").
+
+- **A print, Jets**, last in the list, after Fluid; `print=jets` in an address; on the simplified page too. It is
+  the Fluid print's simulation with no bar of Draw and Pan: a finger slides the picture, and the jets stream all
+  the time, from a clean ground.
+- **The rule:** every feature carries a jet in its own colour, blowing from the feature into the surface; a cusp
+  and a handle carry two. A cone point's is beside it and the group makes it a pinwheel; a corner's is in a wedge;
+  a mirror's, a crosscap's and a funnel's beside the line; `o` has two and the bare sphere four. A jet is as wide
+  as its share of the surface allows and pushes at 28 of its radii a second, so a small surface and a large one
+  look alike. The ink alternates between two tones of the feature's colour.
+- **All of the pre-coded ones:** the book's 99 and the twenty chips of that noon are 105 surfaces, and each has
+  its jets (2 to 8). Each was run for 15 s and looked at.
+- **The sliders:** every slider of every one of them run end to end, 265 sliders and 93,121 steps: no jet jumps.
+  The first run found ten jumps of two causes, on `234567` and `33∗23`; both are mended and pinned by tests.
+
+**Found on the way, and mended:** the Fluid print's tile of `2∗32` was not a tile of that surface; and the tile
+now stands on the middle pair of pants, which moves it on eight surfaces. Both change the Fluid print there too.
+
+His to judge (README has the list): the rule and its two jets for a cusp and a handle; the colours; how hard and
+how curled; that there is nothing to set and no pause; that a frieze stays in the Jets.
+
+Known limits: `oooo` and `ooooooo`, whose tile is not exact (in the Fluid print either); the ink's carry by the rim
+while a handle's waist is short; a cusp's core stays bare.
+
+**Not tried:** a real iPad or phone; Safari's engine. The 120 Hz run on the mini was skipped, at his word of 3 Dec.

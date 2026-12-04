@@ -17,6 +17,7 @@ import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { buildFluidDomain, domainShapeKey, picToDomMatrix, strokeSplats, starterSplats } from './fluid-domain.js';
 import { createFluidGL } from './fluid-gl.js';
+import { buildJets, carryJets, easeJets, jetPackets, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
 import { I3, apply, mul, inv, frameToward, frameAt, mcross, tx, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, slideRound, horoDist, ORIGIN } from './hyp.js';
 import { keyOf, tileHere, cusped, funnelled } from './tree.js';
@@ -95,9 +96,9 @@ function ensureGeoFresh() {
   if (!geoStale) return;
   geoStale = false;
   if (m && m.kind === 'H') {
-    const oldPicToDom = print.kind === 'fluid' && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
+    const oldPicToDom = fluidy() && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
     refresh(m);
-    if (print.kind === 'fluid') ensureFluidDomain(true, oldPicToDom);
+    if (fluidy()) ensureFluidDomain(true, oldPicToDom);
   }
 }
 const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), printEl = $('print'), printPickBtn = $('print-pick'), printMenuEl = $('print-menu');
@@ -131,14 +132,15 @@ const print = { kind: 'chain', theta: [], size: [], polys: [], corner: [] };
  * I should be able to click it and select other patterns"). 'chain' is the Voronoi chainmail, what a bare address
  * shows; 'commas' the plain print; the others are made of the same cells as the chainmail (prints.js).
  */
-const PRINTS = ['chain', 'commas', 'weave', 'kagome', ...CELL_PRINTS, 'fluid'];
+const PRINTS = ['chain', 'commas', 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets'];
 /**
  * The print a surface opens in when nothing names one: the chainmail, and for a frieze the commas (his note, Fri 4 Dec
  * 2026: "There are some groups like freeze groups which only have one nice visualization, commas. So ... those special
  * case visualizations should default to the working one because the rest aren't working"). A strip has no room for the
  * prints made of cells or of bands: of ∞∞, ∞× and ∞∗ they draw the same plain stripes, and of ∗∞∞, 22∞ and 2∗∞ rings,
  * lenses or a grid with a mirror along the strip that the group has not (only ∗22∞, the largest of the seven, comes
- * out true). The commas show each as it is; so does what he draws in the Fluid.
+ * out true). The commas show each as it is; so does what he draws in the Fluid, and so do the Jets, which stream
+ * on the group's own strip (jets.js).
  */
 const isFrieze = (model) => !!model && model.kind === 'E' && !!model.st && !!model.st.frieze;
 const defaultPrintOf = (model) => (isFrieze(model) ? 'commas' : 'chain');
@@ -148,9 +150,11 @@ const defaultPrintOf = (model) => (isFrieze(model) ? 'commas' : 'chain');
  * back with the next surface that is no frieze.
  */
 let printWant = 'chain';
-const poorOnFrieze = (kind) => kind !== 'commas' && kind !== 'fluid';
+const poorOnFrieze = (kind) => kind !== 'commas' && kind !== 'fluid' && kind !== 'jets';
 /** Is the print made of strands laid at every copy of every feature (the chainmail and its kin)? */
-const strandy = () => print.kind !== 'commas' && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid';
+const strandy = () => print.kind !== 'commas' && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && print.kind !== 'jets';
+/** The two prints the fluid simulation draws: Fluid (he paints) and Jets (the surface's own features stream, he only slides the picture). */
+const fluidy = () => print.kind === 'fluid' || print.kind === 'jets';
 /** Is the print one of bands along the closed geodesics (the Weave, or the Kagome weave)? */
 const woven = () => print.kind === 'weave' || print.kind === 'kagome';
 
@@ -400,6 +404,8 @@ $('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerTy
 const fluidBarEl = $('fluid-bar'), fluidBtns = [...document.querySelectorAll('.fluid-btn')];
 let fluidMode = 'draw';
 let fluidDomain = null, fluidDomainKey = '', fluidOverlayDirty = true, fluidNeedsRender = true;
+/** The Jets print: its nozzles in the fluid's domain (jets.js), and how long they have streamed (seconds). */
+let jetSet = null, jetClock = 0;
 const paintHue = new Map();
 const DARK_FLUID_INK = [0.04, 0.05, 0.09];
 let nextPaintHue = 0.08, paintStrokeCount = 0;
@@ -425,7 +431,7 @@ function hsvToRgb(h, s, v) {
 }
 const fluidGL = createFluidGL($('c2'));
 function ensureFluidDomain(preserve = false, oldPicToDom = null) {
-  if (print.kind !== 'fluid' || !m) return null;
+  if (!fluidy() || !m) return null;
   const nextKey = domainShapeKey(m);
   if (fluidDomainKey === nextKey && (fluidDomain || !buildFluidDomain(m))) return fluidDomain;
   const prev = fluidDomain;
@@ -433,6 +439,7 @@ function ensureFluidDomain(preserve = false, oldPicToDom = null) {
   if (!next) {
     fluidDomain = null;
     fluidDomainKey = nextKey;
+    jetSet = null;
     fluidGL.setVisible(false);
     syncFluidUI();
     return null;
@@ -445,10 +452,23 @@ function ensureFluidDomain(preserve = false, oldPicToDom = null) {
   fluidDomain = next;
   fluidDomainKey = nextKey;
   if (!fluidGL.isActive()) fluidGL.setVisible(true);
-  fluidGL.setDomain(next, { preserve, remapM });
+  // (Jets opens on a clean ground: its nozzles are all the ink there is. They are laid anew with every domain.)
+  fluidGL.setTuning(print.kind === 'jets' ? JET_ENGINE : null);
+  fluidGL.setDomain(next, { preserve, remapM, burst: print.kind === 'fluid' });
+  // (a jet that was streaming goes on as it was; one that was not there comes up from nothing: jets.js, carryJets)
+  jetSet = print.kind === 'jets' ? carryJets(jetSet, buildJets(m, next)) : null;
   fluidNeedsRender = true;
   syncFluidUI();
   return next;
+}
+/** Whether the jets are streaming: the Jets print is up and the surface has nozzles. */
+const jetsOn = () => print.kind === 'jets' && !!fluidDomain && !!jetSet && jetSet.jets.length > 0;
+/** One frame of the jets' ink and push, handed to the fluid before it steps. */
+function feedJets(dt) {
+  if (!jetsOn()) return;
+  jetClock += dt;
+  easeJets(jetSet, dt);
+  for (const pk of jetPackets(jetSet, jetClock, dt)) fluidGL.queueSplat(pk);
 }
 function seedFluidBurst(count = 4) {
   if (!fluidDomain) return;
@@ -592,16 +612,18 @@ function syncChartUI() {
   if (tabP) tabP.title = !m || m.kind === 'H' ? `The pattern, in the ${CHART_NAMES[chartKind].toLowerCase()}` : m.kind === 'S' ? 'The pattern, on the sphere' : m.kind === 'B' ? 'Holonomy obstruction diagram' : 'The pattern, in the flat plane';
 }
 function syncFluidUI() {
-  const isFluid = print.kind === 'fluid' && !!fluidDomain;
-  stage2.dataset.print = isFluid ? 'fluid' : print.kind;
-  stage2.dataset.fluidMode = fluidMode;
-  if (fluidBarEl) fluidBarEl.hidden = !isFluid;
+  const isFluid = fluidy() && !!fluidDomain, isJets = isFluid && print.kind === 'jets';
+  stage2.dataset.print = print.kind;
+  stage2.dataset.fluidMode = isJets ? 'pan' : fluidMode;
+  if (fluidBarEl) fluidBarEl.hidden = !isFluid || isJets;                 // (Jets has no Draw: a drag always slides the picture)
   for (const b of fluidBtns) b.setAttribute('aria-pressed', String(b.dataset.fluidMode === fluidMode));
   const c2 = $('c2');
   if (c2) {
     c2.setAttribute(
       'aria-label',
-      isFluid
+      isJets
+        ? 'The pattern, jets: every feature of the surface streams ink into a fluid simulation. Drag to slide it. With the scissors on, tap a feature to choose it.'
+        : isFluid
         ? (fluidMode === 'draw'
           ? 'The pattern, fluid simulation. Drag to paint symmetric fluid on the surface. With the scissors on, tap a feature to choose it.'
           : 'The pattern, fluid simulation. Drag to slide it. With the scissors on, tap a feature to choose it.')
@@ -1077,17 +1099,18 @@ function shot() {
     clearTimeout(lodGov.timer); lodGov.timer = 0;
     if (needRedraw) dirty2 = true;
   }
-  if (print.kind === 'fluid' && fluidGL.isActive()) {
+  if (fluidy() && fluidGL.isActive()) {
     ensureFluidDomain(true);
     if (fluidNeedsRender && fluidDomain) {
+      feedJets(1 / 60);
       fluidGL.step(1 / 60);
       fluidGL.render({ W: box.width, H: box.height, dpr: k, chart: chartKind, uhpAngle, picToDom: picToDomMatrix(m, fluidDomain), dark: isDark(), kind: m.kind });
       fluidNeedsRender = false;
     }
     fluidGL.redraw();
   }
-  if (dirty2 || preScene || lastFrameBlurred || (print.kind === 'fluid' && fluidOverlayDirty)) { dirty2 = false; fluidOverlayDirty = false; draw2(preScene, null); lastFrameBlurred = false; }
-  else if (!paneOn && print.kind !== 'fluid') { disc.redrawGL(); }
+  if (dirty2 || preScene || lastFrameBlurred || (fluidy() && fluidOverlayDirty)) { dirty2 = false; fluidOverlayDirty = false; draw2(preScene, null); lastFrameBlurred = false; }
+  else if (!paneOn && !fluidy()) { disc.redrawGL(); }
   for (const c of stage2.querySelectorAll('canvas')) {
     if (getComputedStyle(c).visibility === 'hidden' || getComputedStyle(c).display === 'none' || !c.width || !c.height) continue;
     const r = c.getBoundingClientRect();
@@ -1761,7 +1784,7 @@ function weaveOf(raw, lit) {
  */
 function chainOf(opts = {}) {
   if (m.kind === 'B') return [];
-  const kind = print.kind === 'fluid' ? 'chain' : print.kind;
+  const kind = fluidy() ? 'chain' : print.kind;
   if (m.kind === 'S') {
     if (kind !== 'chain') return printOf(m, print.theta, kind);
     return collars(m, undefined, null, opts);
@@ -1849,9 +1872,9 @@ function scheduleDrsSnap() {
 }
 function draw2(preRaw = null, motion = null) {
   ensureGeoFresh();
-  const fluidOn = print.kind === 'fluid' && !!fluidDomain;
-  const effectiveStrands = strandy() || (print.kind === 'fluid' && !fluidOn);
-  const encKey = encode(m), key = (print.kind === 'fluid' && !fluidOn ? 'chain' : print.kind) + '|' + encKey, t0 = performance.now();
+  const fluidOn = fluidy() && !!fluidDomain;
+  const effectiveStrands = strandy() || (fluidy() && !fluidOn);
+  const encKey = encode(m), key = (fluidy() && !fluidOn ? 'chain' : print.kind) + '|' + encKey, t0 = performance.now();
   const sliding = !inLodStill && t0 < slideUntil;
   const fastCollar = effectiveStrands && sliding;
   if (m.kind === 'B') {
@@ -2097,7 +2120,7 @@ let lastActiveAt = 0, idleTicks = 0;
 function tick(t) {
   raf = 0;
   syncLag = performance.now() - t; syncLagT = t;      // (how long after the frame's own time its script began: a slow frame says so)
-  const fluidRunning = print.kind === 'fluid' && shown2() && fluidGL.isActive() && fluidGL.isAwake();
+  const fluidRunning = fluidy() && shown2() && fluidGL.isActive() && (jetsOn() || fluidGL.isAwake());
   const animating = phases.length > 0 || !!glide || !!play || disc.moving() || disc.holding() || !!pendingSlide || fluidRunning;
   const isAutonomous = !pendingSlide && (!!glide || !!play || disc.isAutonomous()) && !disc.hasHand();
   const needRestSnap = !animating && lastFrameBlurred;
@@ -2203,10 +2226,11 @@ function tick(t) {
     panePush(didMove || !!motion, motion, t);
   }
   if (dirty3 && shown3()) { dirty3 = false; draw3(t, p); }                    // (a figure out of sight is drawn when it comes back)
-  if (print.kind === 'fluid' && fluidDomain && fluidGL.isActive()) {
+  if (fluidy() && fluidDomain && fluidGL.isActive()) {
     if (shown2()) {
       ensureFluidDomain(true);
       if (fluidDomain) {
+        feedJets(p.stepSec);
         fluidGL.step(p.stepSec);
         const r2 = disc.rect(), dpr2 = Math.min(2, window.devicePixelRatio || 1);
         fluidGL.render({ W: r2.width, H: r2.height, dpr: dpr2, chart: chartKind, uhpAngle, picToDom: picToDomMatrix(m, fluidDomain), dark: isDark(), kind: m.kind });
@@ -2232,7 +2256,7 @@ function tick(t) {
   if (blurNow) blurredDrawCount++;
   lastFrameBlurred = blurNow;
 
-  const fluidActiveNow = print.kind === 'fluid' && shown2() && fluidGL.isActive() && fluidGL.isAwake();
+  const fluidActiveNow = fluidy() && shown2() && fluidGL.isActive() && (jetsOn() || fluidGL.isAwake());
   const activeDraw = didMove || (!shown3() && (hadSlide || hadPhase)) || (shown2() && restSnap) || fluidRunning;
   if (activeDraw) {
     recordFrame('pattern', t, p);
@@ -2296,7 +2320,7 @@ function say(text = null, tone = '') {
     if (statusTone !== tone) { statusTone = tone; st.dataset.tone = tone; }
   } else if (!statusHtml || statusAuto === '1' || st.dataset.auto === '1') {
     if (statusTone !== '') { statusTone = ''; st.dataset.tone = ''; }
-    const fluidNote = print.kind === 'fluid' && !fluidDomain && m.kind !== 'B' ? ' <i>(Fluid print is not available on this surface — showing chainmail.)</i>' : '';
+    const fluidNote = fluidy() && !fluidDomain && m.kind !== 'B' ? ` <i>(${print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
     const kagomeNote = print.kind === 'kagome' && kagomeState && !kagomeState.ok && m.kind !== 'B'
       ? (kagomeState.reason === 'overlaps' || kagomeState.reason === 'euclidean'
         ? ' <i>(Kagome bands overlap on this surface.)</i>'
@@ -2533,10 +2557,10 @@ function flushSlide(moving = true) {
     if (paneWant && print.kind === 'commas') paneStale = true;
     return null;
   }
-  const oldPicToDom = print.kind === 'fluid' && m.kind === 'H' && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
+  const oldPicToDom = fluidy() && m.kind === 'H' && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
   refresh(m);
   geoStale = false;
-  if (print.kind === 'fluid') ensureFluidDomain(true, oldPicToDom);
+  if (fluidy()) ensureFluidDomain(true, oldPicToDom);
   disc.namesMoved(); movedAt = performance.now();                          // (the copies move under their names: picked anew at rest)
   if (ps.was && ps.before && encode(m) !== ps.was) probe = { id: ps.id, before: ps.before };
   L = retarget(L, viewOf()); now3 = L;
@@ -2553,12 +2577,12 @@ function cutNow() {
   if (sel.length !== 2) return;
   finishMoves(); slid = null;
   const [x, y] = sel, before = { kind: m.kind, st: m.st, geo: m.geo };
-  const oldPicToDom = print.kind === 'fluid' && m.kind === 'H' && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
+  const oldPicToDom = fluidy() && m.kind === 'H' && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
   let r;
   try { r = doCut(m, x, y); } catch (e) { say(String(e.message || e).replace(/^carve: /, ''), 'warn'); return; }
   // the commas stay where they are: their angles are read again in the new pants' frames
   try { print.theta = retie(before, m, print.theta); } catch { /* keep the angles */ }
-  if (print.kind === 'fluid') ensureFluidDomain(true, oldPicToDom);
+  if (fluidy()) ensureFluidDomain(true, oldPicToDom);
   const view = viewOf(), c = cutsOf(m).find((q) => q.id === r.id);
   phases = planCut(L, view, { x: keyOf(x), y: keyOf(y), id: r.id, toward: stage.eye ? stage.eye() : null }); phaseAt = 0;
   sel = []; pv = null;
@@ -2575,9 +2599,9 @@ function joinNow(id) {
   flushSlide(false);
   ensureGeoFresh();
   finishMoves(); slid = null;
-  const oldPicToDom = print.kind === 'fluid' && m.kind === 'H' && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
+  const oldPicToDom = fluidy() && m.kind === 'H' && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
   doJoin(m, id);
-  if (print.kind === 'fluid') ensureFluidDomain(true, oldPicToDom);
+  if (fluidy()) ensureFluidDomain(true, oldPicToDom);
   const view = viewOf();
   phases = planJoin(L, view, id); phaseAt = 0;
   sel = sel.filter((e) => !(e.c !== undefined && e.c === id));
@@ -2693,6 +2717,7 @@ function load(model, { keepField = false, look = null } = {}) {
   collarFast = false; paneBuildAt = 0;
   paintHue.clear();
   fluidDomain = null; fluidDomainKey = ''; fluidOverlayDirty = true; fluidNeedsRender = true;
+  jetSet = null; jetClock = 0;
   kagomeState = null; kagomeStateKey = ''; kgProbe.W = null; kgProbe.at = '';
   closePrintMenu(false);
   m = model;
@@ -2735,13 +2760,13 @@ function load(model, { keepField = false, look = null } = {}) {
   // (every feature has its cell, the ends of handles too: any surface can be shown in any of the prints)
   listed(print.kind);
   syncPrintUI();
-  if (print.kind === 'fluid') {
+  if (fluidy()) {
     paneOff();
     fluidMode = 'draw';
     const dom = ensureFluidDomain(false);
     if (dom) {
       fluidGL.setVisible(true);
-      seedFluidBurst(4);
+      if (print.kind === 'fluid') seedFluidBurst(4);
     } else {
       fluidGL.setVisible(false);
     }
@@ -2869,7 +2894,7 @@ function printOpts() {
   return printMenuEl ? [...printMenuEl.querySelectorAll('.print-opt')] : [];
 }
 /**
- * The list offers the chainmail, the commas, the weave, kagome, pebbles, and fluid. Rings and Ripples left it on
+ * The list offers the chainmail, the commas, the weave, kagome, pebbles, fluid, and jets. Rings and Ripples left it on
  * Wed 2 Dec 2026; an address that names one of them still shows it, and the list then has its name too.
  */
 function listed(kind) {
@@ -2930,22 +2955,22 @@ function setPrint(kind) {
   if (!PRINTS.includes(kind)) return;
   printWant = kind;                                                        // (his own choice: it stays)
   endStreak();
-  const wasFluid = print.kind === 'fluid';
+  const wasFluid = fluidy();
   print.kind = kind;
   if (kind === 'kagome') evalKagomeStatus(true);
   listed(kind);
   syncPrintUI();
   collarFor = '';
-  if (kind === 'fluid') {
+  if (kind === 'fluid' || kind === 'jets') {
     paneOff();
-    disc.stop();
+    if (kind === 'fluid') disc.stop();
     fluidMode = 'draw';
     paintHue.clear();
-    fluidDomain = null; fluidDomainKey = '';
+    fluidDomain = null; fluidDomainKey = ''; jetSet = null; jetClock = 0;
     const dom = ensureFluidDomain(false);
     if (dom) {
       fluidGL.setVisible(true);
-      seedFluidBurst(4);
+      if (kind === 'fluid') seedFluidBurst(4);
     } else {
       fluidGL.setVisible(false);
     }
@@ -2956,7 +2981,7 @@ function setPrint(kind) {
     if (wasFluid) {
       paintHue.clear();
       fluidGL.setVisible(false);
-      fluidDomain = null; fluidDomainKey = '';
+      fluidDomain = null; fluidDomainKey = ''; jetSet = null;
       fluidOverlayDirty = true;
     }
     syncFluidUI();
@@ -3150,4 +3175,4 @@ function lodStill(lod = 0, tier = 0, motion = null) {
 // (state().settling: the pattern's names are still to come up. A pattern out of sight is not drawn since 3 Dec 2026
 // (the frame loop passes it over), so its names would be "to come" for as long as the Surface is in front: only a
 // pattern that is shown can be settling. tools/check.mjs waits on this, and hung on a phone with the Surface in front.)
-window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), kagomeStatus: () => ({ ...evalKagomeStatus(true) }), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => { const ks = evalKagomeStatus(true); return { sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, zipSteps, prints: PRINTS.slice(), listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [], kagomeOk: !!ks.ok, kagomeReason: ks.reason || null, fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }; }, motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, sync: { get: () => ({ ...syncMon.stats(), ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe, mark: syncMark(syncMon.stats(), performance.now()) }), reset: () => { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }, set: (cfg = {}) => { let changed = false; if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; } if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; } if (changed) { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); } return { ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe }; } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0 } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until) => goOn(on, until), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState() };
+window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), kagomeStatus: () => ({ ...evalKagomeStatus(true) }), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => { const ks = evalKagomeStatus(true); return { sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, zipSteps, prints: PRINTS.slice(), listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [], kagomeOk: !!ks.ok, kagomeReason: ks.reason || null, fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }; }, motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, sync: { get: () => ({ ...syncMon.stats(), ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe, mark: syncMark(syncMon.stats(), performance.now()) }), reset: () => { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }, set: (cfg = {}) => { let changed = false; if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; } if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; } if (changed) { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); } return { ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe }; } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0 } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until) => goOn(on, until), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState(), jets: () => (jetSet ? { on: jetsOn(), clock: jetClock, kind: jetSet.kind, radius: jetSet.radius, jets: jetSet.jets.map((j) => ({ name: j.name, kind: j.kind, order: j.order === Infinity ? 'inf' : j.order || 0, f: j.fi, ink: j.ink, radius: j.radius, wide: j.wide === undefined ? j.radius : j.wide, live: j.live === undefined ? 1 : j.live, moved: !!j.moved, copies: j.copies ? j.copies.length : 0 })) } : null), jetsTune: (o = {}) => { Object.assign(JET_TUNE, o.jets || {}); Object.assign(JET_ENGINE, o.engine || {}); if (print.kind === 'jets') { fluidGL.setTuning(JET_ENGINE); if (fluidDomain) jetSet = carryJets(jetSet, buildJets(m, fluidDomain)); } return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE } }; }, jetsStep: (n = 60, dt = 1 / 60) => { ensureFluidDomain(true); let k = 0; for (; k < n && jetsOn() && fluidGL.isActive(); k++) { feedJets(dt); fluidGL.step(dt); } fluidNeedsRender = true; request(); return k; } };

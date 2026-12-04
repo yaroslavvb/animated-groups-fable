@@ -486,6 +486,20 @@ function pickGenericEuclidUV(syms, e1, e2, frieze) {
 /**
  * Build the exact fundamental domain for any geometric orbifold (H, E, S); returns null ONLY for bad orbifolds ('B').
  */
+/** For every pair of pants, how many cuts away its farthest pair of pants is (the pairs joined along their cuts). */
+function pantsReach(st) {
+  const n = st.pants.length, at = new Map(), out = new Array(n).fill(0);
+  st.pants.forEach((pp, y) => { for (const e of pp) if (e && e.c !== undefined) { if (!at.has(e.c)) at.set(e.c, new Set()); at.get(e.c).add(y); } });
+  const next = st.pants.map((pp, y) => { const r = new Set(); for (const e of pp) if (e && e.c !== undefined) for (const z of at.get(e.c)) if (z !== y) r.add(z); return [...r]; });
+  for (let y = 0; y < n; y++) {
+    const d = new Array(n).fill(-1); d[y] = 0;
+    const todo = [y];
+    for (let i = 0; i < todo.length; i++) for (const z of next[todo[i]]) if (d[z] < 0) { d[z] = d[todo[i]] + 1; todo.push(z); }
+    out[y] = Math.max(...d);
+  }
+  return out;
+}
+
 export function buildFluidDomain(model) {
   if (!model || model.kind === 'B') return null;
   const key = domainShapeKey(model);
@@ -700,10 +714,17 @@ export function buildFluidDomain(model) {
     if (topIdx >= 0 && !geo.hex[topIdx].flat) domPants = topIdx;
   }
   if (domPants < 0) {
+    // (of the pairs of pants that will do, the one in the MIDDLE of the surface: the one whose farthest pair of
+    // pants is fewest cuts away, the first of them at a tie. The domain is the part of the plane nearer to a point
+    // of that pair than to any of its copies, and the fluid's grid is fine round that point and coarse by the
+    // rim of the disc: standing in the middle keeps the whole tile as near the middle of the grid as it can be.
+    // On a surface of seven handles the first pair of pants is three cuts from the pair the page opens on.)
+    const far = pantsReach(st);
+    let best = Infinity;
     for (let y = 0; y < geo.hex.length; y++) {
-      if (!geo.hex[y].flat && !inCollar(st.pants[y])) {
+      if (!geo.hex[y].flat && !inCollar(st.pants[y]) && far[y] < best) {
+        best = far[y];
         domPants = y;
-        break;
       }
     }
   }
@@ -750,9 +771,13 @@ export function buildFluidDomain(model) {
   // Stand local geometry directly on domPants with p0 at ORIGIN so domain is bit-independent of st.view/st.root.
   const geoC = geometry({ ...st, root: domPants, view: C0 });
   const M0ci = inv(geoC.M[domPants]);
-  const allowBothPar = st.mirrorDouble === 'poly' || st.mirrorDouble === 'two-border' || st.mirrorDouble === 'half-funnel';
+  // (a cone point over a crown: the flip across the top pair of pants is a symmetry of THAT pair's frame. Where the
+  // domain could not stand on it, its hexagon being flat, as with the cone point of order 2 of 2*32, the domain
+  // stands on a pair of pants below, and there the tiles of both parities are the group, as in pane.js.)
   const isConeCrown = st.mirrorDouble === 'cone-crown';
-  const topFlip = isConeCrown ? mul(mul(geoC.M[domPants], FLIP_X), M0ci) : null;
+  const domTop = !!(st.pants[domPants] && st.pants[domPants][1] && st.pants[domPants][1].twin);
+  const allowBothPar = st.mirrorDouble === 'poly' || st.mirrorDouble === 'two-border' || st.mirrorDouble === 'half-funnel' || (isConeCrown && !domTop);
+  const topFlip = isConeCrown && domTop ? mul(mul(geoC.M[domPants], FLIP_X), M0ci) : null;
 
   const els = [];
   const seen = new Seen(2e-3);
