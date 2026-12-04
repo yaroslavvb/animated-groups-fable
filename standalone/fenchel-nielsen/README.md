@@ -3355,8 +3355,8 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
     call, for 2 to 8 ms: pictures handed over up to 4.2 ms after the frame's time were all shown (28 of 28); at 4.2
     to 4.9 ms 1 of 10 was lost, at 4.7 to 5.4 ms 4 of 10, at 5.3 to 6.0 ms 7 of 9; from 6.4 ms on all were (18 of
     18). It is one screen's number, on one day, and the line is not sharp: in a later recording 2 of 13 frames held
-    up for 3 ms (handed over at 3.3 and 3.5 ms) were lost, exactly 3 s apart, which is the spacing Chrome's own
-    losses come at.
+    up for 3 ms (handed over at 3.3 and 3.5 ms) were lost, exactly 3 s apart, which is the spacing the display's
+    own losses come at (a whole number of seconds: point 3 above), so those two may not have been the page's.
   - **A skip says why**: `handed over 12.6 ms after the frame's time`, and, when the page's own drawing was the
     cause, what it was doing (`the tiles were walked afresh (the reach changed), scene 5.1 ms, paint 1.2 ms`). A
     drawing that takes long and is still ready in time costs nothing and is not on the mark's face; it is kept
