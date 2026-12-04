@@ -6,6 +6,8 @@ import {
   domainShapeKey,
   buildFluidDomain,
   foldPoint,
+  foldSpherePoint,
+  nearbySplatCopiesS,
   picToDomMatrix,
   tangentBasis,
   pushforwardVel,
@@ -15,6 +17,8 @@ import {
   strokeSplats,
   starterSplats,
 } from '../src/fluid-domain.js';
+import { FAMOUS } from '../src/famous-data.js';
+import { modelOfEuclid, EUCLID_WALLPAPERS, EUCLID_FRIEZES } from '../src/euclidean.js';
 import { chartGeom, defaultUhpAngle, scaleAt, unproject } from '../src/chart.js';
 import {
   I3,
@@ -756,4 +760,214 @@ test('buildFluidDomain produces discrete exact walls across modified lengths and
   verifyCase('33*23', [3.0, 3.0], [0.35, -0.35]);
   verifyCase('o33', [4.5, 2.5], [0.4, -0.35]);
   verifyCase('fff', [5.0, 5.0, 5.0], undefined);
+});
+
+test('FAMOUS 103 orbifolds: all 99 geometric succeed and all 4 bad return null', () => {
+  assert.equal(FAMOUS.entries.length, 103);
+  let geomCount = 0;
+  let badCount = 0;
+  for (const entry of FAMOUS.entries) {
+    const m = makeModel(parseSignature(entry.sig));
+    const dom = buildFluidDomain(m);
+    if (m.kind === 'B') {
+      badCount++;
+      assert.equal(dom, null, `bad orbifold ${entry.sig} should return null`);
+      continue;
+    }
+    geomCount++;
+    assert.ok(dom, `geometric orbifold ${entry.sig} (${m.kind}) returned null`);
+    assert.equal(dom.kind, m.kind, `${entry.sig}: kind mismatch`);
+    const p2d = picToDomMatrix(m, dom);
+    assert.ok(p2d && p2d.kind === m.kind, `${entry.sig}: invalid picToDomMatrix`);
+    const burst = starterSplats(dom, 4, { scale: 200 });
+    assert.ok(Array.isArray(burst) && burst.length >= 1, `${entry.sig}: empty starterSplats`);
+    for (const pkt of burst) {
+      assert.equal(pkt.kind, m.kind);
+      assert.ok(Number.isFinite(pkt.radius) && pkt.radius > 0);
+      if (m.kind === 'S') {
+        assert.ok(Array.isArray(pkt.splats) && pkt.splats.length >= 1);
+        for (const sp of pkt.splats) {
+          assert.ok(sp.p.every(Number.isFinite) && sp.v.every(Number.isFinite));
+        }
+      } else if (m.kind === 'E') {
+        assert.ok(pkt.uv.every(Number.isFinite) && pkt.v.every(Number.isFinite));
+      } else {
+        assert.ok(Array.isArray(pkt.copies) && pkt.copies.length >= 1);
+        for (const cp of pkt.copies) {
+          assert.ok(cp.q.every(Number.isFinite) && cp.v.every(Number.isFinite));
+        }
+      }
+    }
+    const stPkt = m.kind === 'S'
+      ? strokeSplats(m, dom, { p: [0, 0, 1] }, { p: [0.12, 0.08, 0.989] }, [0.2, 0.7, 0.9])
+      : strokeSplats(m, dom, { p: [0.02, 0.03, 1] }, { p: [0.14, 0.09, 1] }, [0.2, 0.7, 0.9], { scale: 200 });
+    assert.ok(Array.isArray(stPkt) && stPkt.length >= 1 && stPkt[0].kind === m.kind, `${entry.sig}: strokeSplats failed`);
+  }
+  assert.equal(geomCount, 99);
+  assert.equal(badCount, 4);
+});
+
+test('all 17 Euclidean wallpapers and 7 friezes preserve lattice and modelOfEuclid features under syms', () => {
+  const wallpapers17 = ['2222', ...EUCLID_WALLPAPERS];
+  const allEuclid = [...wallpapers17, ...EUCLID_FRIEZES];
+  assert.equal(wallpapers17.length, 17);
+  assert.equal(EUCLID_FRIEZES.length, 7);
+
+  for (const sig of allEuclid) {
+    const m = makeModel(parseSignature(sig));
+    assert.equal(m.kind, 'E');
+    const dom = buildFluidDomain(m);
+    assert.ok(dom && dom.kind === 'E', `${sig}: missing E domain`);
+    assert.ok(Array.isArray(dom.syms) && dom.syms.length >= 1 && dom.syms.length <= 12, `${sig}: invalid syms length`);
+
+    const det1 = dom.e1[0] * dom.e2[1] - dom.e1[1] * dom.e2[0];
+    assert.ok(Math.abs(det1) > 1e-6);
+
+    for (const s of dom.syms) {
+      // A is 2x2 orthogonal with det === s.det
+      const ata00 = s.A[0] * s.A[0] + s.A[2] * s.A[2];
+      const ata01 = s.A[0] * s.A[1] + s.A[2] * s.A[3];
+      const ata11 = s.A[1] * s.A[1] + s.A[3] * s.A[3];
+      assert.ok(Math.abs(ata00 - 1) < 1e-6 && Math.abs(ata11 - 1) < 1e-6 && Math.abs(ata01) < 1e-6, `${sig}: A not orthogonal`);
+      const detA = s.A[0] * s.A[3] - s.A[1] * s.A[2];
+      assert.ok(Math.abs(detA - s.det) < 1e-6, `${sig}: det(A) != det`);
+      // M is integer matrix
+      for (const mij of s.M) {
+        assert.ok(Math.abs(mij - Math.round(mij)) < 1e-6, `${sig}: non-integer M entry ${mij}`);
+      }
+      if (dom.frieze) {
+        assert.equal(s.M[1], 0, `${sig}: frieze M[1] must be 0`);
+        assert.equal(s.M[2], 0, `${sig}: frieze M[2] must be 0`);
+        assert.ok(Math.abs(s.M[0]) === 1 && Math.abs(s.M[3]) === 1, `${sig}: frieze diag M must be +-1`);
+      }
+    }
+
+    if (m.euclid) {
+      const em = modelOfEuclid(m.st);
+      const vOff = dom.frieze ? 0.5 : 0;
+      const wrapUV = ([u, v]) => [((u % 1) + 1) % 1, dom.frieze ? v : ((v % 1) + 1) % 1];
+      const xyToUV = (x, y) => [
+        dom.inv[0] * x + dom.inv[1] * y,
+        dom.inv[2] * x + dom.inv[3] * y + vOff,
+      ];
+      const uvDist = (a, b) => {
+        let du = Math.abs(a[0] - b[0]);
+        du -= Math.round(du);
+        let dv = Math.abs(a[1] - b[1]);
+        if (!dom.frieze) dv -= Math.round(dv);
+        return Math.hypot(du, dv);
+      };
+
+      const siteUVs = em.pointSites.map((p) => ({ order: p.order, uv: wrapUV(xyToUV(p.x, p.y)) }));
+      for (const s of dom.syms) {
+        for (const site of siteUVs) {
+          const img = wrapUV([
+            s.M[0] * site.uv[0] + s.M[1] * site.uv[1] + s.t[0],
+            s.M[2] * site.uv[0] + s.M[3] * site.uv[1] + s.t[1],
+          ]);
+          const matched = siteUVs.some((other) => other.order === site.order && uvDist(img, other.uv) < 1e-4);
+          assert.ok(matched, `${sig}: symmetry failed to preserve order-${site.order} pointSite`);
+        }
+        // Check mirror lines invariance (same line class / lattice shift + parallel direction)
+        if (em.mirrorLines.length > 0) {
+          const lineNormals = em.mirrorLines.map((ln) => {
+            const p0 = [ln.x, ln.y];
+            const nrm = [-ln.ty, ln.tx];
+            const nl = Math.hypot(nrm[0], nrm[1]) || 1;
+            return { p0, t: [ln.tx / nl, ln.ty / nl], n: [nrm[0] / nl, nrm[1] / nl] };
+          });
+          for (const ln of lineNormals) {
+            const uvP = xyToUV(ln.p0[0], ln.p0[1]);
+            const uvImg = wrapUV([
+              s.M[0] * uvP[0] + s.M[1] * uvP[1] + s.t[0],
+              s.M[2] * uvP[0] + s.M[3] * uvP[1] + s.t[1],
+            ]);
+            const xImg = uvImg[0] * dom.e1[0] + (uvImg[1] - vOff) * dom.e2[0];
+            const yImg = uvImg[0] * dom.e1[1] + (uvImg[1] - vOff) * dom.e2[1];
+            const tImg = [s.A[0] * ln.t[0] + s.A[1] * ln.t[1], s.A[2] * ln.t[0] + s.A[3] * ln.t[1]];
+            const matched = lineNormals.some((other) => {
+              if (Math.abs(tImg[0] * other.n[0] + tImg[1] * other.n[1]) > 1e-4) return false;
+              // Check distance between xImg and line other mod lattice (e1, e2)
+              const dx = xImg - other.p0[0];
+              const dy = yImg - other.p0[1];
+              const c1 = other.n[0] * dom.e1[0] + other.n[1] * dom.e1[1];
+              const c2 = dom.frieze ? 0 : other.n[0] * dom.e2[0] + other.n[1] * dom.e2[1];
+              const d0 = other.n[0] * dx + other.n[1] * dy;
+              for (let i = -2; i <= 2; i++) {
+                for (let j = dom.frieze ? 0 : -2; j <= (dom.frieze ? 0 : 2); j++) {
+                  if (Math.abs(d0 - i * c1 - j * c2) < 1e-4) return true;
+                }
+              }
+              return false;
+            });
+            assert.ok(matched, `${sig}: symmetry failed to preserve mirrorLine`);
+          }
+        }
+      }
+      if (dom.frieze) {
+        assert.ok(dom.stripHalf > 0, `${sig}: frieze stripHalf must be positive`);
+        const burst = starterSplats(dom, 6);
+        for (const pkt of burst) {
+          assert.ok(pkt.uv[1] > 0 && pkt.uv[1] < 1, `${sig}: frieze starterSplat v out of bounds`);
+        }
+      }
+    }
+  }
+});
+
+test('spherical orbifolds (*532, 222, 1, 22(15)) fold and splat equivariantly on S^2', () => {
+  for (const sig of ['*532', '222', '1', '22(15)']) {
+    const m = makeModel(parseSignature(sig));
+    assert.equal(m.kind, 'S');
+    const dom = buildFluidDomain(m);
+    assert.ok(dom && dom.kind === 'S');
+    assert.ok(dom.group.length >= 1);
+
+    const pTest = [0.29, -0.47, Math.sqrt(1 - 0.29 * 0.29 - 0.47 * 0.47)];
+    const f0 = foldSpherePoint(dom, pTest);
+    assert.ok(f0.q.every(Number.isFinite));
+
+    // Verify fold invariance for sample group elements
+    for (let k = 0; k < Math.min(8, dom.group.length); k++) {
+      const g = dom.group[k];
+      const gp = [
+        g[0] * pTest[0] + g[1] * pTest[1] + g[2] * pTest[2],
+        g[3] * pTest[0] + g[4] * pTest[1] + g[5] * pTest[2],
+        g[6] * pTest[0] + g[7] * pTest[1] + g[8] * pTest[2],
+      ];
+      const fk = foldSpherePoint(dom, gp);
+      const err = Math.hypot(fk.q[0] - f0.q[0], fk.q[1] - f0.q[1], fk.q[2] - f0.q[2]);
+      assert.ok(err < 1e-6, `${sig}: foldSpherePoint not equivariant (err=${err})`);
+    }
+
+    const vTan = [-0.47, -0.29, 0];
+    const dotPV = pTest[0] * vTan[0] + pTest[1] * vTan[1] + pTest[2] * vTan[2];
+    const vProj = [vTan[0] - dotPV * pTest[0], vTan[1] - dotPV * pTest[1], vTan[2] - dotPV * pTest[2]];
+    const copies = nearbySplatCopiesS(dom, pTest, vProj);
+    assert.ok(copies.length >= 1 && copies.length <= MAX_SPLAT_COPIES);
+    for (const cp of copies) {
+      const dot = cp.p[0] * cp.v[0] + cp.p[1] * cp.v[1] + cp.p[2] * cp.v[2];
+      assert.ok(Math.abs(dot) < 1e-6, `${sig}: splat velocity not tangent to S^2`);
+    }
+  }
+});
+
+test('elementary (ff, f*, fx) and half-funnel (*|*|*, *2|*|*) hyperbolic orbifolds build valid domains', () => {
+  for (const sig of ['ff', 'f*', 'fx', '*|*|*', '*2|*|*']) {
+    const m = makeModel(parseSignature(sig));
+    assert.equal(m.kind, 'H');
+    const dom = buildFluidDomain(m);
+    assert.ok(dom && dom.kind === 'H', `${sig}: expected H domain`);
+    assert.ok(dom.walls.length >= 1 && dom.walls.length <= MAX_FLUID_WALLS, `${sig}: bad wall count ${dom.walls.length}`);
+    assert.ok(dom.domHalf[0] > 0 && dom.domHalf[1] > 0);
+    const f0 = foldPoint(dom, ORIGIN, 40);
+    assert.equal(f0.steps, 0, `${sig}: ORIGIN should lie in fundamental domain`);
+    for (const [zx, zy] of [[0.45, 0.3], [-0.55, 0.25], [0.2, -0.6]]) {
+      const p = fromDisc(zx, zy);
+      const fp = foldPoint(dom, p, 48);
+      assert.ok(fp.q.every(Number.isFinite));
+      const fTwice = foldPoint(dom, fp.q, 48);
+      assert.equal(fTwice.steps, 0, `${sig}: folded point must stay inside fundamental domain`);
+    }
+  }
 });
