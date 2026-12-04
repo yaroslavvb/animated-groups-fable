@@ -1947,8 +1947,9 @@ section('the Kagome weave: one band of each colour, over and under by the colour
     ok(r.k && r.k.length === 0 && r.pile && r.pile.length === 0 && !errors.length, 'Kagome on 23∞, which has no simple closed geodesic: no band is drawn, and no error', `(${r.k ? r.k.length : 'none'} colours)`);
     // every crossing in sight (the disc, the plane): the colour that should lie on top does, read from the picture at
     // the middle of the crossing (the groups' over lists, weaving.js overOf). Crossings within a third band's halo
-    // are left out: there that band, or its gap, is what shows. Where three colours that stand in a ring cross close
-    // together one crossing has no right way: 44444 has three such as it opens (README, "Where it fails").
+    // are left out: there that band, or its gap, is what shows. (Until 4 Dec three crossings of 44444 came out wrong
+    // as it opens, where three colours that stand in a ring cross close together: the cells then ran on to 1.3 times
+    // the halo of the band under them, over the middle of the crossing beside. Now they end a pixel beyond it.)
     const tops = async (h) => {
       await L.evaluate(() => { const d = window.fn.disc; if (!d.__orig) { d.__orig = d.draw; d.draw = function (o) { window.__lastDraw = o; return d.__orig.apply(this, arguments); }; } });
       await go(h);
@@ -1989,13 +1990,204 @@ section('the Kagome weave: one band of each colour, over and under by the colour
       });
     };
     let tbad = '', tsum = '';
-    for (const [h, most] of [['k=3333&print=kagome', 0], ['k=2345&print=kagome', 0], ['k=33333&print=kagome', 0], ['k=44444&print=kagome', 3], ['k=234567&print=kagome', 0], ['k=222222&print=kagome', 0], ['k=2222&print=kagome', 0]]) {
+    for (const [h, most] of [['k=3333&print=kagome', 0], ['k=2345&print=kagome', 0], ['k=33333&print=kagome', 0], ['k=44444&print=kagome', 0], ['k=234567&print=kagome', 0], ['k=222222&print=kagome', 0], ['k=2222&print=kagome', 0]]) {
       const t = await tops(h);
       if (t.err || t.wrong > most || t.right < 12) tbad += ` ${h}: ${t.err || `${t.wrong} wrong of ${t.right + t.wrong}${t.where ? ', first ' + t.where : ''}`};`;
       tsum += ` ${h.split('&')[0].slice(2)} ${t.right}/${t.right + t.wrong}`;
     }
     await L.evaluate(() => { const d = window.fn.disc; if (d.__orig) { d.draw = d.__orig; delete d.__orig; } });
-    ok(!tbad, 'Kagome: at every crossing in sight the colour that should lie on top does, on 3333, 2345, 33333, 44444 (but three in rings), 234567, 222222 and the flat 2222', tbad || `(right:${tsum})`);
+    ok(!tbad, 'Kagome: at every crossing in sight the colour that should lie on top does, on 3333, 2345, 33333, 44444, 234567, 222222 and the flat 2222', tbad || `(right:${tsum})`);
+    // the whole picture, on a lattice of points six pixels apart: of the bands whose body, dark edge or gap covers a
+    // point, the one whose colour lies over all the others' shows there (its colour, its edge's, or the ground of its
+    // gap). This takes in the places where a third band passes through a crossing, which the crossings above leave out.
+    // Left out: points within a pixel and a half of the edge of a band, an edge or a gap; points near a cone point's
+    // mark; points of a colour none of the bands' (a mark, a name); and points whose colours, all that come within 1.3
+    // times a gap's width, stand in a ring, where no order is right.
+    const lattice = async (h) => {
+      await L.evaluate(() => { const d = window.fn.disc; if (!d.__orig) { d.__orig = d.draw; d.draw = function (o) { window.__lastDraw = o; return d.__orig.apply(this, arguments); }; } });
+      await go(h);
+      return L.evaluate(() => {
+        const d = window.fn.disc, o = window.__lastDraw, STEP = 6, M = 1.5;
+        if (!o || !o.weave) return { err: 'no draw' };
+        const cv = document.getElementById('c2'), img = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), rect = cv.getBoundingClientRect(), dpr = cv.width / rect.width;
+        const hyp = o.kind === 'H';
+        const zOf = (x, y) => { const q = d.toPoint(x, y); if (!q) return null; const p = q.p; return hyp ? [p[0] / (1 + p[2]), p[1] / (1 + p[2])] : [p[0], p[1]]; };
+        const mx = rect.width / 2, my = rect.height / 2, z0 = zOf(mx, my), zx = zOf(mx + 40, my), zy = zOf(mx, my + 40);
+        if (!z0 || !zx || !zy) return { err: 'no chart' };
+        const ax = (zx[0] - z0[0]) / 40, ay = (zy[1] - z0[1]) / 40, cxx = mx - z0[0] / ax, cyy = my - z0[1] / ay, Rs = Math.abs(1 / ax);
+        const G = o.weave.filter((g) => !g.on), over = (i, j) => (i < j ? G[i].over.includes(j) : !G[j].over.includes(i));
+        const hex = (s) => [1, 3, 5].map((t) => parseInt(s.slice(t, t + 2), 16)), mix = (a, b, t) => a.map((x, k) => Math.round(x * (1 - t) + b[k] * t));
+        const GROUND = hex('#f3faf8'), EDGE = hex('#1d1d24'), GAP = o.gap || 0.5, md = (u, v) => u[0] * v[0] + u[1] * v[1] - u[2] * v[2];
+        const B = [];
+        G.forEach((g, gi) => g.lines.forEach((l) => {
+          if (!(l.half > 0)) return;
+          const n = l.n ? l.n.map((x) => x / Math.sqrt(md(l.n, l.n))) : null;
+          if (hyp && 2 * l.half * Rs < 0.6 * (1 + Math.sqrt(1 + n[2] * n[2]))) return;
+          B.push({ gi, half: l.half, n, p: l.p, t: l.t });
+        }));
+        const dist = (X, l) => (hyp ? Math.asinh(Math.abs(md(X, l.n))) : Math.abs(-l.t[1] * (X[0] - l.p[0]) + l.t[0] * (X[1] - l.p[1])));
+        const marks = ((o.scene && o.scene.cones) || []).map((c) => { const p = c.p, z = hyp ? [p[0] / (1 + p[2]), p[1] / (1 + p[2])] : [p[0], p[1]]; return [cxx + z[0] / ax, cyy + z[1] / ay]; });
+        const cols = G.map((g) => hex(g.color)), rims = cols.map((c) => mix(c, EDGE, 0.62)), dc = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]);
+        const pal = [{ what: 'the ground', c: GROUND }];
+        G.forEach((g, p) => { pal.push({ what: g.color, c: cols[p] }); pal.push({ what: g.color + "'s edge", c: rims[p] }); });
+        let right = 0, wrong = 0, ring = 0, where = '';
+        for (let sy = STEP / 2; sy < rect.height; sy += STEP) for (let sx = STEP / 2; sx < rect.width; sx += STEP) {
+          const z = [(sx - cxx) * ax, (sy - cyy) * ay], r2 = z[0] * z[0] + z[1] * z[1];
+          if ((hyp && r2 > 0.985) || marks.some((m) => Math.hypot(m[0] - sx, m[1] - sy) < 14)) continue;
+          const X = hyp ? [(2 * z[0]) / (1 - r2), (2 * z[1]) / (1 - r2), (1 + r2) / (1 - r2)] : [z[0], z[1], 1], per = hyp ? Rs / (1 + X[2]) : Rs;
+          const zone = new Map(), reach = new Set();
+          let near = false;
+          for (const w of B) {
+            const dpx = dist(X, w) * per, hh = w.half * per, rim = hh * 1.34 + (hyp ? 0 : 0.55), halo = rim + hh * GAP + (hyp ? 0 : 0.6);
+            if (dpx < 1.3 * halo + M) reach.add(w.gi);
+            let zn;
+            if (dpx < hh - M) zn = 3; else if (dpx > hh + M && dpx < rim - M) zn = 2; else if (dpx > rim + M && dpx < halo - M) zn = 1; else if (dpx > halo + M) zn = 0; else { near = true; break; }
+            if (zn) zone.set(w.gi, Math.max(zone.get(w.gi) || 0, zn));
+          }
+          if (near) continue;
+          const rs = [...reach];
+          let rg = false;
+          for (let i = 0; i < rs.length && !rg; i++) for (let j = 0; j < rs.length && !rg; j++) for (let k = 0; k < rs.length && !rg; k++) {
+            const p = rs[i], q = rs[j], s = rs[k];
+            if (p !== q && q !== s && s !== p && over(p, q) && over(q, s) && over(s, p)) rg = true;
+          }
+          if (rg) { ring++; continue; }
+          const gs = [...zone.keys()];
+          let want = GROUND, wname = 'the ground';
+          if (gs.length) {
+            const top = gs.find((p) => gs.every((q) => q === p || over(p, q))), zt = zone.get(top);
+            if (zt === 3) { want = cols[top]; wname = G[top].color; } else if (zt === 2) { want = rims[top]; wname = G[top].color + "'s edge"; } else wname = `the ground of ${G[top].color}'s gap`;
+          }
+          const i4 = 4 * (Math.round(sy * dpr) * cv.width + Math.round(sx * dpr)), c = [img.data[i4], img.data[i4 + 1], img.data[i4 + 2]];
+          const best = pal.reduce((m, x) => (dc(c, x.c) < dc(c, m.c) ? x : m));
+          if (dc(c, best.c) > 30) continue;
+          if (dc(best.c, want) < 1 || dc(c, want) < 40) right++;
+          else { wrong++; where = where || `(${sx.toFixed(0)}, ${sy.toFixed(0)}) shows ${best.what}, want ${wname}`; }
+        }
+        return { right, wrong, ring, where };
+      });
+    };
+    let lbad = '', lsum = '';
+    for (const h of ['k=3333&print=kagome', 'k=2345&print=kagome', 'k=33333&print=kagome', 'k=44444&print=kagome', 'k=555555&print=kagome', 'k=234567&print=kagome', 'k=222222&print=kagome', 'k=2222&print=kagome']) {
+      const t = await lattice(h);
+      if (t.err || t.wrong || t.right < 1000) lbad += ` ${h}: ${t.err || `${t.wrong} of ${t.right + t.wrong} points wrong, first at ${t.where}`};`;
+      lsum += ` ${h.split('&')[0].slice(2)} ${t.right}`;
+    }
+    await L.evaluate(() => { const d = window.fn.disc; if (d.__orig) { d.draw = d.__orig; delete d.__orig; } });
+    ok(!lbad, 'Kagome, the whole picture on a lattice six pixels apart: wherever no ring of colours meets, the colour that should lie on top does, on 3333, 2345, 33333, 44444, 555555, 234567, 222222 and the flat 2222', lbad || `(points right:${lsum})`);
+    // a funnel's cuff is a band of the weave (its own colour) and no band crosses it: beyond it, between the band's
+    // dark edge and where its gap would end, the funnel's tint shows, not a pale strip of bare ground (the review of
+    // 4 Dec found that strip on every funnel whose cuff's colour was not at the bottom of the pile)
+    const cuffStrip = async (h) => {
+      await L.evaluate(() => { const d = window.fn.disc; if (!d.__orig) { d.__orig = d.draw; d.draw = function (o) { window.__lastDraw = o; return d.__orig.apply(this, arguments); }; } });
+      await go(h);
+      return L.evaluate(() => {
+        const d = window.fn.disc, o = window.__lastDraw, sc = window.fn.scene(), STEP = 3, M = 1.5;
+        if (!o || !o.weave || o.kind !== 'H') return { err: 'no draw' };
+        const cv = document.getElementById('c2'), img = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), rect = cv.getBoundingClientRect(), dpr = cv.width / rect.width;
+        const zOf = (x, y) => { const q = d.toPoint(x, y); if (!q) return null; const p = q.p; return [p[0] / (1 + p[2]), p[1] / (1 + p[2])]; };
+        const mx = rect.width / 2, my = rect.height / 2, z0 = zOf(mx, my), zx = zOf(mx + 40, my), zy = zOf(mx, my + 40);
+        if (!z0 || !zx || !zy) return { err: 'no chart' };
+        const ax = (zx[0] - z0[0]) / 40, ay = (zy[1] - z0[1]) / 40, cxx = mx - z0[0] / ax, cyy = my - z0[1] / ay, Rs = Math.abs(1 / ax);
+        const md = (u, v) => u[0] * v[0] + u[1] * v[1] - u[2] * v[2], unit = (n) => n.map((x) => x / Math.sqrt(md(n, n)));
+        const lines = [];
+        for (const g of o.weave) for (const l of g.lines) if (l.half > 0 && l.n) lines.push({ half: l.half, n: unit(l.n) });
+        const cuffs = [];
+        for (const f of sc.funnels || []) { const n = unit(f.n), band = lines.find((w) => Math.abs(Math.abs(md(w.n, n)) - 1) < 1e-6); if (band) cuffs.push({ n, band }); }
+        const GROUND = [0xf3, 0xfa, 0xf8];
+        let tint = 0, bare = 0, where = '';
+        for (let sy = STEP / 2; sy < rect.height; sy += STEP) for (let sx = STEP / 2; sx < rect.width; sx += STEP) {
+          const z = [(sx - cxx) * ax, (sy - cyy) * ay], r2 = z[0] * z[0] + z[1] * z[1];
+          if (r2 > 0.985) continue;
+          const X = [(2 * z[0]) / (1 - r2), (2 * z[1]) / (1 - r2), (1 + r2) / (1 - r2)], per = Rs / (1 + X[2]);
+          for (const c of cuffs) {
+            // (the funnel's side of its cuff: n points towards the pattern)
+            const s = md(X, c.n);
+            if (!(s < 0)) continue;
+            const dpx = Math.asinh(-s) * per, hh = c.band.half * per, rim = 1.34 * hh, halo = rim + 0.5 * hh;
+            if (!(dpx > rim + M && dpx < halo - M)) continue;
+            if (lines.some((w) => w !== c.band && Math.asinh(Math.abs(md(X, w.n))) * per < 1.84 * w.half * per + M)) continue;
+            const i4 = 4 * (Math.round(sy * dpr) * cv.width + Math.round(sx * dpr)), px = [img.data[i4], img.data[i4 + 1], img.data[i4 + 2]];
+            if (Math.hypot(px[0] - GROUND[0], px[1] - GROUND[1], px[2] - GROUND[2]) < 6) { bare++; where = where || `(${sx.toFixed(0)}, ${sy.toFixed(0)})`; } else tint++;
+          }
+        }
+        return { tint, bare, where };
+      });
+    };
+    let cbad = '', csum = '', ctot = 0;
+    for (const h of ['k=of&print=kagome', 'k=fff&print=kagome', 'k=2ff&print=kagome', 'k=333f&print=kagome']) {
+      const t = await cuffStrip(h);
+      if (t.err || t.bare) cbad += ` ${h}: ${t.err || `${t.bare} of ${t.tint + t.bare} points bare ground, first at ${t.where}`};`;
+      csum += ` ${h.split('&')[0].slice(2)} ${t.tint || 0}`; ctot += t.tint || 0;
+    }
+    await L.evaluate(() => { const d = window.fn.disc; if (d.__orig) { d.draw = d.__orig; delete d.__orig; } });
+    ok(!cbad && ctot >= 100, "Kagome beside a funnel's cuff, on of, fff, 2ff and 333f: the funnel's tint reaches the cuff's band, with no pale strip of bare ground between", cbad || `(points tinted:${csum})`);
+    // every other pixel, in the half-plane: where two coats over one band cross at a small angle on it, the one under
+    // showed across the other's edge and gap as a hairline (the second review of 4 Dec: 44 pixels of 222222 after a
+    // cut and a Twist of 0.3, at 1100 by 800), which the lattice above leaves out, as it leaves out points a pixel and
+    // a half from an edge. Here only points within three quarters of a pixel of an edge are left out, and those within
+    // 30 px of a cone point (its name), and rings
+    {
+      const { ctx: fc, page: Fp } = await open({ viewport: { width: 1100, height: 800 } }, 'k=222222&print=kagome', true, true);
+      await Fp.evaluate(() => { const d = window.fn.disc; d.__orig = d.draw; d.draw = function (o) { window.__lastDraw = o; return d.__orig.apply(this, arguments); }; });
+      await rest(Fp);
+      await Fp.evaluate(async () => {
+        const still = async () => { for (let t = 0; t < 80; t++) { if (!window.fn.state().moving) break; await new Promise((r) => setTimeout(r, 150)); } await new Promise((r) => setTimeout(r, 400)); };
+        window.fn.setChart('uhp'); await new Promise((r) => setTimeout(r, 600)); await still();
+        window.fn.choose(null); window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); await new Promise((r) => setTimeout(r, 200));
+        window.fn.cut(); await new Promise((r) => setTimeout(r, 500)); await still(); window.fn.choose(null); await still();
+        const card = [...document.querySelectorAll('.card')].find((c) => c.querySelectorAll('input[type=range]').length >= 2);
+        if (card) { const el = card.querySelectorAll('input[type=range]')[1]; el.value = '0.3'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); await still(); }
+      });
+      await rest(Fp);
+      const fine = await Fp.evaluate(() => {
+        const d = window.fn.disc, o = window.__lastDraw, STEP = 2, M = 0.75, CR = 30;
+        if (!o || !o.weave || o.kind !== 'H' || !document.querySelector('.card input[type=range]')) return { err: 'not the half-plane after a cut' };
+        const cv = document.getElementById('c2'), rect = cv.getBoundingClientRect(), dpr = cv.width / rect.width, im = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        const G = o.weave.filter((g) => !g.on), over = (i, j) => (i < j ? G[i].over.includes(j) : !G[j].over.includes(i));
+        const hex = (h) => [1, 3, 5].map((t) => parseInt(h.slice(t, t + 2), 16)), mix = (a, b, t) => a.map((x, k) => Math.round(x * (1 - t) + b[k] * t));
+        const GROUND = hex('#f3faf8'), EDGE = hex('#1d1d24'), GAP = o.gap || 0.5, md = (u, v) => u[0] * v[0] + u[1] * v[1] - u[2] * v[2];
+        const B = [];
+        G.forEach((g, gi) => g.lines.forEach((l) => { if (l.half > 0) B.push({ gi, half: l.half, n: l.n.map((x) => x / Math.sqrt(md(l.n, l.n))) }); }));
+        const cols = G.map((g) => hex(g.color)), rims = cols.map((c) => mix(c, EDGE, 0.62)), dc = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]);
+        const cones = ((o.scene && o.scene.cones) || []).map((c) => c.p);
+        let right = 0, wrong = 0, where = '';
+        for (let py = 2; py < cv.height - 2; py += STEP) for (let px = 2; px < cv.width - 2; px += STEP) {
+          const sx = (px + 0.5) / dpr, sy = (py + 0.5) / dpr, q = d.toPoint(sx, sy), q2 = q && d.toPoint(sx + 1, sy);
+          if (!q || !q2) continue;
+          const X = q.p, per = 1 / Math.acosh(Math.max(1, -md(X, q2.p)));
+          if (cones.some((c) => Math.acosh(Math.max(1, -md(X, c))) * per < CR)) continue;
+          const zone = new Map(), reach = new Set();
+          let near = false;
+          for (const w of B) {
+            const dpx = Math.asinh(Math.abs(md(X, w.n))) * per, h = w.half * per, rim = h * 1.34, halo = rim + h * GAP;
+            if (dpx < 1.3 * halo + M) reach.add(w.gi);
+            let zn;
+            if (dpx < h - M) zn = 3; else if (dpx > h + M && dpx < rim - M) zn = 2; else if (dpx > rim + M && dpx < halo - M) zn = 1; else if (dpx > halo + M) zn = 0; else { near = true; break; }
+            if (zn) zone.set(w.gi, Math.max(zone.get(w.gi) || 0, zn));
+          }
+          if (near) continue;
+          const rs = [...reach];
+          let rg = false;
+          for (let i = 0; i < rs.length && !rg; i++) for (let j = 0; j < rs.length && !rg; j++) for (let k = 0; k < rs.length && !rg; k++) {
+            const a = rs[i], b = rs[j], c = rs[k];
+            if (a !== b && b !== c && c !== a && over(a, b) && over(b, c) && over(c, a)) rg = true;
+          }
+          if (rg) continue;
+          const gs = [...zone.keys()];
+          let want = GROUND, wname = 'the ground';
+          if (gs.length) {
+            const top = gs.find((p) => gs.every((qq) => qq === p || over(p, qq))), zt = zone.get(top);
+            if (zt === 3) { want = cols[top]; wname = G[top].color; } else if (zt === 2) { want = rims[top]; wname = G[top].color + "'s edge"; } else wname = `the ground of ${G[top].color}'s gap`;
+          }
+          const i4 = 4 * (py * cv.width + px), c = [im[i4], im[i4 + 1], im[i4 + 2]];
+          if (dc(c, want) < 40) right++; else { wrong++; where = where || `(${px}, ${py}) shows rgb(${c.join(', ')}), want ${wname}`; }
+        }
+        return { right, wrong, where };
+      });
+      await fc.close();
+      ok(!fine.err && !fine.wrong && fine.right > 20000, 'Kagome in the half-plane, 222222 after a cut and a Twist of 0.3: at every other pixel but those within three quarters of a pixel of an edge, the colour that should lie on top does (where two coats over one band crossed on it, one showed across the other as a hairline)', fine.err || (fine.wrong ? `${fine.wrong} of ${fine.right + fine.wrong} pixels wrong, first at ${fine.where}` : `(${fine.right} right)`));
+    }
     // every chart
     let charts = '';
     for (const ch of ['uhp', 'klein']) { r = await go(`k=3333&print=kagome&chart=${ch}`); const dc = drawnOf(r.k); if (!(dc.length === 3 && (await inked(L, 'c2')) > 6)) charts += ` ${ch}: ${dc.length} colours`; }

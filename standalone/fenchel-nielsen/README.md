@@ -2621,24 +2621,62 @@ one lies over the other, and each lies over four and under four. On four cone po
 **Painting** (`src/disc.js`, the `o.woven` block). The colours as a pile, bottom first (`pileOf`: purple, vermilion,
 blue on four cone points). Each colour is three fills: a halo of the ground's colour, `GAP` = half a band's half-width
 beyond its dark edge, laid only where something lies below (it cuts the gap where the band crosses what is below); its
-dark edge; its band. Then each colour that lies over a colour painted after it (purple over blue) is painted again
-round each such crossing, in a cell: its halo, its edge and its band, each the part of its band within a distance of
-the other band's line, as far as that band's halo reaches, the edge's 1.15 times as far and the band's 1.3, so that the
-soft end of each falls on what the next lays down and no seam shows. In the plane a cell is a parallelogram; in the
-hyperbolic plane its long sides are equidistant curves, laid in as many pieces as keep them within a fifth of a pixel.
-A band of a third colour that lies over both colours of a cell and passes through it is painted again round its own
-crossing, after all the first cells (three colours in one order come out right), unless a band of a colour over it
-comes through the same place. Nothing is clipped. The first painter clipped each second coat to the other colour's
-halo; on the Intel Mac (UHD 630, Chrome's Skia Graphite) those clips took longer on the GPU than all the rest of a frame,
-and their soft edges left a hairline across every band painted again and a faint outline in every gap. The disc's and
-the half-plane's bands are lunes between their two equidistant arcs (as the inside of one circle less the inside of the
-other, the GPU filled both circles whole). Dragging a Twist in headless Chrome on that Mac, 1280 by 900 pixels at one
-device pixel to a pixel, mean frames a second over 120 frames, two runs: `3333` 58 (the Weave 59; the clipping painter
-36), `22222` 37 to 44 (the Weave 33; clipping 12), `234567` 32 to 38 (the Weave 41; clipping 11), the flat `2222` 60
-for all three. A Retina screen fills four times the pixels. For the paths of one colour to fill as one, every band and
-cell runs round the same way (`LUNE`): lunes and polygons are turned to match. In the Klein disc a band is an ellipse
-(the points within a distance of a line there are the inside of an ellipse inscribed in the rim where the line meets
-it; this also made the Klein chart's frame cost 4.2 ms where polygons took 11.5).
+dark edge; its band. Then each colour that lies over a colour painted after it (purple over blue) is painted again round
+each such crossing, in a cell: its halo, its edge and its band, each the part of its band within a distance of the other
+band's line: as far as that band's halo reaches, the edge half a pixel further and the band a pixel, so that the soft
+end of each falls on what the next lays down and the last on the band's own colour. In the plane a cell is a
+parallelogram; in the hyperbolic plane its sides are arcs of equidistant curves, the long ones along its band and the
+ends along the other, each laid in as many pieces as keep it within a fifth of a pixel or so of its curve (on 49 states,
+as they open and at Lengths from 0.6 to 5.5, an end 0.24 px at most and a side 0.19 in all three charts, measured on 4
+Dec; an end's pieces are counted on the curves of both its halo and its band, which near the rim, where a pixel is more
+than a halo, bend differently). A band of a third colour that passes through a cell and lies over both its colours is
+painted again after all the cells, round its crossing with the cell's band (or, where it does not cross that band, with
+the band under the cell), in the same three layers: a coat. The coats go on colour by colour, each colour's before those
+of the colours over it. Where a band of a colour over the coat's comes through the coat and has no coat of its own
+there, its strip is cut out of the coat (the halo's a pixel wider, the edge's half a pixel, the band's at its halo, each
+cut along its curve), and that band shows as the pile painted it. One that has a coat of its own over the same band goes
+on after it, and its strip is cut out of this coat only in the last pixel or two before each end, where this coat's band
+runs on past the other's halo and edge. So any number of colours in one order come out right at every point; three that
+stand in a ring have no right order, and get no coat. A funnel's cuff is a band too, and no band crosses it: it has no
+halo, which would only cut a pale strip of bare ground into the funnel's tint beyond it. Nothing is clipped. The first
+painter clipped each second coat to the other colour's halo; on the Intel Mac (UHD 630, Chrome's Skia Graphite) those
+clips took longer on the GPU than all the rest of a frame, and their soft edges left a hairline across every band
+painted again and a faint outline in every gap. The disc's and the half-plane's bands are lunes between their two
+equidistant arcs (as the inside of one circle less the inside of the other, the GPU filled both circles whole). Dragging
+a Twist in headless Chrome on that Mac, 1280 by 900 pixels at one device pixel to a pixel, mean frames a second over 120
+frames, two runs: `3333` 58 (the Weave 59; the clipping painter 36), `22222` 37 to 44 (the Weave 33; clipping 12),
+`234567` 32 to 38 (the Weave 41; clipping 11), the flat `2222` 60 for all three. A Retina screen fills four times the
+pixels. For the paths of one colour to fill as one, every band and cell runs round the same way (`LUNE`): lunes and
+polygons are turned to match. In the Klein disc a band is an ellipse (the points within a distance of a line there are
+the inside of an ellipse inscribed in the rim where the line meets it; this also made the Klein chart's frame cost 4.2
+ms where polygons took 11.5).
+
+**The repaint of Fri 4 Dec.** The first cells ran on to 1.15 and 1.3 times the halo of the band under them, and a band
+of a third colour was painted again as far round its own crossing but left out wherever a band of a colour over it came
+through. On a crowded surface a cell so reached over the middle of the crossing beside (3 of the 81 crossings in sight
+on `44444` were drawn the wrong way as it opens), and a third band left out let the cell's colour lie on top of it: on a
+lattice of points six pixels apart over 14 surfaces as they open, the wrong colour lay on top at 21 of 66,445 points,
+where now it lies at none. The cells were then made tight; laid straight, the end of a tight cell at a crossing at a
+small angle, which runs far along its band, stood off its curve by up to 4 px as the pages open (8 px at long Lengths),
+and the gap of the band under the cell showed through as a pale line inside the band over it. Now the ends, and the
+edges where a strip is cut out of a coat, follow their curves. A review of the change by other agents that morning found
+two more: the pale strip by each funnel's cuff (above), and a notch where a band of a colour over a cell runs beside the
+cell's band without crossing it (such a band is now coated round its crossing with the band under the cell). A second
+review, of the curved ends, found two more: an end's pieces were counted on its band's curve, a pixel out from its
+halo's, which near the rim bends up to twice as much (a halo's end stood 0.41 px off its curve; now both are measured),
+and where two coats over one band cross at a small angle on it, the one painted first showed across the other's edge and
+gap as a hairline, in the last pixel or two before their ends (44 pixels of the half-plane's `222222` after a cut and a
+Twist of 0.3; older than 4 Dec, but along the curved ends it ran the whole end). The search for cells and coats runs in
+functions of their own: written inside `draw` itself, a function of some 100 kB of source, the same loops ran a third to
+a half slower. Its price, dragging a Twist as above (240 frames a run, four runs of each painter, in turn), as the
+median time to paint a frame, the painter before against this one: on the mini (Apple silicon) 3.2 against 3.8 ms on
+`33333`, 2.7 against 3.0 on `44444`, 3.9 against 4.7 on `555555`, 2.8 against 3.2 on `234567` and 4.7 against 5.5 on
+`222222`, at 58 to 60 frames a second either way; on the Intel Mac, under other work, 8.0 against 9.7 ms (36 against 32
+frames a second), 6.4 against 8.1 (40 against 35), 9.5 against 12.7 (34 against 28), 6.7 against 8.9 (40 against 31)
+and 12.4 against 15.5 (29 against 25). The time goes to the pieces of the curved ends and of the cut edges, and to the
+frames and boxes of the candidates for coats, not to finding them: a grid of the screen's squares, which let the search
+read only the lines near each crossing, read a sixth as many lines (29,505 a frame on `555555`, against 189,097) and
+saved nothing.
 
 **The flat 2222.** Its bands lie half way between the rows of cone points (the study's proposal 4: through the cone
 points all three colours meet; half way between, no three do), each in the colour of its lines through the cone points.
@@ -2647,28 +2685,47 @@ points all three colours meet; half way between, no three do), each in the colou
 themselves, so no band can be drawn without crossing its own colour, and Kagome draws nothing there.
 
 **Where it fails.** Where bands of three colours that stand in a ring (each over the next) pass close to one point, no
-order is right, and one crossing is drawn the wrong way: the cell of the colour painted again lies over the third band,
-which should lie over it. On four cone points the three colours always stand in a ring, and they crowd only with cone
-points of order 2 (the study's census, at the Weave's widths: 0 of 330 four-point spheres with none, 79 of 120 with one,
-34 of 36 with two, 0 of 8 with three). Over 123 states of each
-(lengths 0.7, 1 and 1.6 times the opening ones, Twist in 41 steps), a crossing of two colours came within reach of a third
-colour's halo on 55 of `2345`, 53 of `2333`, 59 of `2233` and 63 of `2244`, and on none of `3333`, `2223` and `3344`
-(at the Weave's narrower widths 43, 31, 59 and 63). With five cone points or more, three of the nine colours may stand
-in one order or in a ring: as the pages open, 3 of the 81 crossings in sight on `44444` are drawn the wrong way, and
-none of 101 on `33333`, 28 on `234567` or 52 on `222222`. A fourth colour over the third is not looked for.
+order is right: the cell of the colour painted again lies over the third band, which should lie over it, within the
+halo of the band under the cell, and so one crossing is drawn the wrong way where all three crowd. On four cone points
+the three colours always stand in a ring, and they crowd only with cone points of order 2 (the study's census, at the
+Weave's widths: 0 of 330 four-point spheres with none, 79 of 120 with one, 34 of 36 with two, 0 of 8 with three). Over
+123 states of each (lengths 0.7, 1 and 1.6 times the opening ones, Twist in 41 steps), a crossing of two colours came
+within reach of a third colour's halo on 55 of `2345`, 53 of `2333`, 59 of `2233` and 63 of `2244`, and on none of
+`3333`, `2223` and `3344` (at the Weave's narrower widths 43, 31, 59 and 63). With five cone points or more, three of the
+nine colours may stand in one order or in a ring; as the pages open the middle of every crossing in sight comes out
+right (81 on `44444`, 101 on `33333`, 28 on `234567`, 52 on `222222`). A band of a third colour that passes through a
+cell without crossing either of its lines in sight gets no coat. In the half-plane, whose scale grows upward, a cell's
+long sides can stand off their curves by more than a fifth of a pixel: at the sharpest crossing a cell has (18° on
+`222222`), up to half a pixel at 1280 by 800, a pixel at 2560 by 1440 and a pixel and a half at 3840 by 2160 (the disc
+0.2, the Klein disc 0.1; the review's measure).
 
-**How it was checked.** `test/kagome.test.js` (10 tests): the ring; three bands, one of each colour, on four cone points;
-the tie settled in full, the twin the blue band's twist shortens; no two crossing bands of one colour drawn, on 18
-surfaces at three states each; the waists of `oo`; every first Cut of six surfaces changes no band; a Twist swept through
-the tie in 400 steps on `3333`, `2345`, `2223` and the flat `2222`, no band's share moving by 0.2 in a step; the Length
-swept at Twist 0 where the jumps above were found, on `234567` and `222222`, no band's share moving by 0.3 in a step;
-the flat lines half way; `rateOf`'s sign against the change in length a small Twist makes, on the flat `2222` and
+**How it was checked.** `test/kagome.test.js` (10 tests): the ring; three bands, one of each colour, on four cone
+points; the tie settled in full, the twin the blue band's twist shortens; no two crossing bands of one colour drawn, on
+18 surfaces at three states each; the waists of `oo`; every first Cut of six surfaces changes no band; a Twist swept
+through the tie in 400 steps on `3333`, `2345`, `2223` and the flat `2222`, no band's share moving by 0.2 in a step; the
+Length swept at Twist 0 where the jumps above were found, on `234567` and `222222`, no band's share moving by 0.3 in a
+step; the flat lines half way; `rateOf`'s sign against the change in length a small Twist makes, on the flat `2222` and
 `3333`. `tools/check.mjs`, in "the print is chosen from a list: prints and cuts": the list of six prints, with Kagome
-after the Weave; a Cut moves no pixel (0.000 %); and in a section of its own, "the Kagome weave" (run by itself after the
-pool, as the Weave's sweeps are: it sweeps a Twist too), three bands on `3333` and the paint order; purple over blue at the middle pixel; a Twist swept in 125
-steps with never two of a colour and no step a spike; the flat `2222`; nothing on `23∞`; the colour on top at every
-crossing in sight, read from the picture, on `3333`, `2345`, `33333`, `44444` (3 of 81 wrong, in rings), `234567`,
-`222222` and the flat `2222`; the half-plane and the Klein disc. `window.fn.kagome()` and `window.fn.kagomePile()` say what is drawn and in what order.
+after the Weave; a Cut moves no pixel (0.000 %); and in a section of its own, "the Kagome weave" (run by itself after
+the pool, as the Weave's sweeps are: it sweeps a Twist too), three bands on `3333` and the paint order; purple over blue
+at the middle pixel; a Twist swept in 125 steps with never two of a colour and no step a spike; the flat `2222`; nothing
+on `23∞`; the colour on top at every crossing in sight, read from the picture, on `3333`, `2345`, `33333`, `44444`,
+`234567`, `222222` and the flat `2222`; the whole picture on a lattice of points six pixels apart, the colour that
+should lie on top wherever no ring of colours meets, on those and `555555` (37,241 points); beside the cuff of a funnel,
+on `of`, `fff`, `2ff` and `333f`, the funnel's tint and no bare ground (the painter before 4 Dec: 149 of 235 points
+bare); every other pixel of the half-plane's `222222` after a cut and a Twist of 0.3, to within three quarters of a
+pixel of an edge, the colour that should lie on top (the build before the second review: 14 of 52,455 wrong, along the
+hairline); the half-plane and the Klein disc. Not in the repo (scripts in the session's scratch folder): the same
+lattice on 14 surfaces as they open (21 of 66,445 points wrong before 4 Dec, none now); three pixels apart at four
+states of `555555` at long Lengths (562 of 54,000 wrong before, 61 now, 54 of them at points the painter before gets
+wrong too; the lattice leaves out points within a pixel and a half of an edge, and does not judge washed-out colours);
+how far each piece of a cell's or coat's end and side, and of a cut edge, stands off its curve, read at 24 points a
+piece in sight (the second review's measure), on 40 states in the disc at 1280 by 900 and 9 in the half-plane and the
+Klein disc at 1280 by 800 and 2560 by 1440: an end 0.24 px at most (0.41 before the second review), a side 0.19, a cut
+edge 0.29, where straight ends stood off by up to 4 px; and where the fixed build's pixels differ from the one before,
+the colour that should lie on top (the review's judge): right at 49 more points of the half-plane's `222222` and 5 of
+the disc's, after a cut and a Twist, and wrong at none, on `222222`, `555555` and `33333` in both charts.
+`window.fn.kagome()` and `window.fn.kagomePile()` say what is drawn and in what order.
 
 ## The evening notes of Thu 3 Dec 2026
 

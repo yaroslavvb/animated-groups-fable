@@ -983,9 +983,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (isUhp) {
           const [nx, ny, nz] = uhpRotN(l.n), a = nz - ny;
           if (Math.abs(a) > 1e-7) {
-            const rc = 1 / Math.abs(a), uc = nx / a;
+            // (the band's outer edge, a circle through the line's two feet, runs out to the radius times the cosh of
+            // its width: a line that stands near upright has a band that widens upward, in sight while its foot is well
+            // past the edge of the picture)
+            const rc = 1 / Math.abs(a), uc = nx / a, ro = rc * Math.cosh(2.5 * l.half);
             if (2 * l.half * G.S * rc < bandMinEff) return true;
-            if (G.cx + G.S * (uc + rc) < -20 || G.cx + G.S * (uc - rc) > W + 20) return true;
+            if (G.cx + G.S * (uc + ro) < -20 || G.cx + G.S * (uc - ro) > W + 20) return true;
           }
           return false;
         }
@@ -999,7 +1002,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         // round each crossing, in cells (below). Nothing is clipped: on an Intel Mac Chrome's clips by the bands' paths
         // took longer on the GPU than all the rest of a frame (3333 fell from 60 frames a second to 30, 234567 to 10),
         // a clip's soft edge left a hairline across every band painted again within it, and another a faint outline in
-        // every gap. (Under the weave lie only the ground and a funnel's tint.)
+        // every gap. (Under the weave lie only the ground and a funnel's tint. A funnel's cuff is itself a line of the
+        // weave, and no band crosses it: its band has no halo, which would only cut a pale strip into the tint beyond.)
         // For the paths of a group to fill as one, every band and cell in them runs round the same way (LUNE): what is
         // laid point by point is turned so (poly), and so are the lunes of the disc and the half-plane (lune).
         const LUNE = 1;
@@ -1111,7 +1115,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const E0 = o.kind === 'H' ? 0 : 0.55 / D.scaleE, GAP = o.gap || 0.5;
         const P = o.weave.map((g) => ({ g, halo: new Path2D(), rim: new Path2D(), body: new Path2D(), glow: g.on ? new Path2D() : null, any: false, ls: [] }));
         const hyp = o.kind === 'H';
-        let cmax = 0;
+        let cmax = 0, nls = 0;
+        const cuffs = hyp && funnels ? funnels.map((f) => { const k = 1 / Math.sqrt(Math.max(1e-300, mdot(f.n, f.n))); return [f.n[0] * k, f.n[1] * k, f.n[2] * k]; }) : [];
+        const onCuff = (n) => { for (const c of cuffs) if (Math.abs(Math.abs(mdot(n, c)) - 1) < 1e-6) return true; return false; };
         for (let gi = 0; gi < P.length; gi++) {
           const q = P[gi];
           for (const l of q.g.lines) {
@@ -1119,13 +1125,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             const rim = l.half * 1.34 + E0, halo = rim + l.half * GAP + (hyp ? 0 : 0.6 / D.scaleE);
             if (q.glow) layW(q.glow, l, l.half * 2.3 + (hyp ? 0 : 2 / D.scaleE));
             if (!q.g.on) {
-              layW(q.halo, l, halo);
               // (each band's line for the cells below: its unit normal n, <x, n> = 0 on it; in the plane the normal
               // and the offset, n = (m0, m1, offset), and a point as (x, y, 1))
               let n;
               if (hyp) { const v = l.n, k = 1 / Math.sqrt(Math.max(1e-300, mdot(v, v))); n = [v[0] * k, v[1] * k, v[2] * k]; }
               else { const m0 = -l.t[1], m1 = l.t[0]; n = [m0, m1, m0 * l.p[0] + m1 * l.p[1]]; }
-              q.ls.push({ half: l.half, rim, halo, id: q.ls.length, gi, n, n0: n[0], n1: n[1], n2: n[2] });
+              if (!(cuffs.length && onCuff(n))) layW(q.halo, l, halo);
+              q.ls.push({ half: l.half, rim, halo, id: q.ls.length, gi, g: nls++, n, n0: n[0], n1: n[1], n2: n[2] });
               if (halo > cmax) cmax = halo;
             }
             layW(q.rim, l, rim); layW(q.body, l, l.half); q.any = true;
@@ -1141,17 +1147,18 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         }
         // ---- the cells. Where a colour lies over one painted after it, it is painted again round each crossing: its
         // halo (ground, which cuts the gap in the band under it), its dark edge and its band, each as far along it as
-        // the halo of the band under it reaches, the edge's 1.15 times as far and the band's 1.3, so that the soft end
-        // of each falls on what the next lays down and the last on the band's own colour: no seam. A cell is the part
-        // of a band within a distance of the other band's line: in the plane a parallelogram, in the hyperbolic plane
-        // four arcs of equidistant curves, laid point by point. Then a band of a third colour that lies over the one
-        // painted again, and passes through a cell of it, is painted again round its own crossing with it, if it lies
-        // over the band under the cell too and no band of a colour over it comes through there: three colours in one
-        // order come out right. Three that stand in a ring have no right order, and there the cell is over the third
-        // band: one crossing is drawn the wrong way. (Painted again over the band it should pass under, the third band
-        // made a block across it; and where a band over the third came through, a piece was cut out of that one.
-        // Ordering each crossing's own neighbourhood instead, the order that breaks fewest of its crossings, drew 16 of
-        // 101 crossings the wrong way on 33333 and 15 of 81 on 44444, where this draws 0 and 3: tools/check.mjs.)
+        // the halo of the band under it reaches, the edge half a pixel further and the band a pixel, so that the soft
+        // end of each falls on what the next lays down and the last on the band's own colour: no seam. A cell is the
+        // part of a band within a distance of the other band's line: in the plane a parallelogram, in the hyperbolic
+        // plane four arcs of equidistant curves, laid point by point. A band of a third colour that passes through a
+        // cell, and should lie over it, is painted again after the cells, as a coat (below): three colours in one order
+        // come out right at every point. Three that stand in a ring have no right order, and there the cell lies over
+        // the third band within the halo of the band under the cell: one crossing drawn the wrong way, that looks like
+        // any other. (Cells that ran on to 1.15 and 1.3 times that halo, and third bands painted again as far round
+        // their own crossing but left out where a band over them came through, put the wrong colour on top at 21 of
+        // 66,445 points six pixels apart on 14 surfaces, where this puts it at none; tools/check.mjs reads eight of
+        // them so. Ordering each crossing's own neighbourhood instead, the order that breaks fewest of its crossings,
+        // drew 16 of 101 crossings the wrong way on 33333 and 15 of 81 on 44444.)
         const NP = P.length, OV = new Uint8Array(NP * NP);
         for (let i = 0; i < NP; i++) for (const j of P[i].g.over || []) if (j < NP) OV[i * NP + j] = 1;
         for (let i = 0; i < NP; i++) for (let j = i + 1; j < NP; j++) if (!OV[i * NP + j]) OV[j * NP + i] = 1;
@@ -1161,12 +1168,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           for (let s = 0; s < NP; s++) if (s !== i && OV[s * NP + i] && !P[s].g.on && P[s].any) for (const c of P[s].ls) L.push(c);
           return L;
         });
+        // (the same normals one after another, and each colour's own, for the long scans below)
+        const flat3 = (L) => { const A = new Float64Array(3 * L.length); for (let k = 0; k < L.length; k++) { const c = L[k]; A[3 * k] = c.n0; A[3 * k + 1] = c.n1; A[3 * k + 2] = c.n2; } return A; };
+        const ups3 = ups.map(flat3), ls3 = P.map((q) => flat3(q.ls));
         // (how far along a line a strip of half-width w across it runs, from where the two meet; how far apart two
         // points are)
         const farOf = (w, sin) => (hyp ? Math.asinh(Math.sinh(w) / Math.max(1e-6, sin)) : w / Math.max(1e-6, sin));
         const apart = (X, Y) => (hyp ? Math.acosh(Math.max(1, -mdot(X, Y))) : Math.hypot(X[0] - Y[0], X[1] - Y[1]));
-        // (where lines a and b meet, and what their cells are laid from; null if they do not, or a cell there of half-
-        // widths wa and wb would be out of sight or less than a pixel across)
+        // (where lines a and b meet, and what their cells are laid from, with the pixels to a unit there; null if they
+        // do not, or a cell there of half-widths wa and wb would be out of sight or less than a pixel across)
         const frameOf = (a, b, wa, wb) => {
           const na = a.n, nb = b.n;
           if (hyp) {
@@ -1177,40 +1187,65 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             const sc = c[2] < 0 ? -1 : 1, k = sc / Math.sqrt(cc), X = [c[0] * k, c[1] * k, c[2] * k], q = project(G, X);
             const sin = Math.sqrt(den), px = (q[2] * (wa + wb)) / sin, m = 2 * px + 4;
             if (!(px > 1) || !(q[0] > -m && q[0] < W + m && q[1] > -m && q[1] < H + m)) return null;
-            return { X, na, nb, g, den, c, cc, sc, sin, px };
+            return { X, na, nb, g, den, id: 1 / den, c, cc, sc, k, sin, px, ppu: q[2] };
           }
           const det = na[0] * nb[1] - na[1] * nb[0];
           if (!(Math.abs(det) > 1e-9)) return null;
           const X = [(na[2] * nb[1] - na[1] * nb[2]) / det, (na[0] * nb[2] - nb[0] * na[2]) / det, 1], sin = Math.abs(det);
           const px = (D.scaleE * (wa + wb)) / sin, m = 2 * px + 4, sx = cx + D.scaleE * X[0], sy = cy - D.scaleE * X[1];
           if (!(sx > -m && sx < W + m && sy > -m && sy < H + m)) return null;
-          return { X, na, nb, det, sin, px };
+          return { X, na, nb, det, sin, px, ppu: D.scaleE };
         };
         // (the cell of line a within wa of it and wb of line b: <x, na> = u, <x, nb> = v, |u| <= sinh wa, |v| <= sinh
-        // wb; in the plane the same with the distances themselves. Its long sides, along a, are laid in as many pieces
-        // as keep them within a fifth of a pixel of the curves they stand for; its ends lie on the band's own colour.
-        // Filled, not stroked, so not closed: a fill closes each piece itself)
-        const buf = new Float64Array(80), y3 = [0, 0, 0];
+        // wb; in the plane the same with the distances themselves. Its long sides, along a, and its ends, along b, are
+        // laid in as many pieces as keep them within a fifth of a pixel or so of the curves they stand for: on 49
+        // states, as they open and at Lengths from 0.6 to 5.5, in all three charts (4 Dec), an end 0.24 px at most, a
+        // side 0.19 and a cut edge 0.29. In the half-plane, whose scale grows upward, a long side panned to the worst
+        // place can stray up to half a pixel at 1280 by 800 and a pixel and a half at 3840 by 2160 (README, "Where it
+        // fails"). Laid straight, an end of a cell at a crossing at a small angle, which runs far along its band, stood
+        // off its curve by up to 4 px as the pages open, and the gap of the band under the cell showed through as a
+        // pale line. Filled, not stroked, so not closed: a fill closes each piece itself)
+        const buf = new Float64Array(400), y3 = [0, 0, 0];
         let nb = 0;
-        const at = (F, u, v) => {
-          const { na, nb: mb, g, den, c, cc, sc } = F, al = (u - g * v) / den, be = (v - g * u) / den;
-          const ga = sc * Math.sqrt(Math.max(0, 1 + al * al + be * be + 2 * al * be * g) / cc);
-          y3[0] = al * na[0] + be * mb[0] + ga * c[0]; y3[1] = al * na[1] + be * mb[1] + ga * c[1]; y3[2] = al * na[2] + be * mb[2] + ga * c[2];
+        // (a point of the hyperboloid on the screen, into buf at nb: the Poincaré disc's here, without making an array a
+        // point, the others' by chart.js project)
+        const DISC = hyp && G.chartId !== 1 && G.chartId !== 2, GR = G.Rpx, GX = G.cx, GY = G.cy;
+        const put2 = (x0, x1, x2) => {
+          if (DISC) { const k = GR / (1 + x2); buf[nb++] = GX + k * x0; buf[nb++] = GY - k * x1; return; }
+          y3[0] = x0; y3[1] = x1; y3[2] = x2;
           const q = project(G, y3);
           buf[nb++] = q[0]; buf[nb++] = q[1];
         };
-        const pieces = (F, wa, wb) => {
-          const U = Math.sinh(wa), V = Math.sinh(wb);
-          nb = 0; at(F, U, -V); at(F, U, 0); at(F, U, V);
-          const bend = Math.hypot(buf[2] - 0.5 * (buf[0] + buf[4]), buf[3] - 0.5 * (buf[1] + buf[5]));
-          return bend < 0.2 ? 1 : bend < 0.8 ? 2 : bend < 3.2 ? 4 : bend < 12.8 ? 8 : 16;
+        const at = (F, u, v) => {
+          const { na, nb: mb, g, id, c, k } = F, al = (u - g * v) * id, be = (v - g * u) * id;
+          const ga = k * Math.sqrt(Math.max(0, 1 + al * al + be * be + 2 * al * be * g));
+          put2(al * na[0] + be * mb[0] + ga * c[0], al * na[1] + be * mb[1] + ga * c[1], al * na[2] + be * mb[2] + ga * c[2]);
         };
-        const lay = (path, F, wa, wb, side) => {
+        // (how many pieces keep a curve within a fifth of a pixel of the straight cuts that stand for it, from how far
+        // its middle stands off the cut through its ends, in pixels)
+        const piecesFor = (bend) => (bend < 0.2 ? 1 : bend < 0.8 ? 2 : bend < 3.2 ? 4 : bend < 12.8 ? 8 : 16);
+        const bendOf = (i, j, k) => Math.hypot(buf[2 * j] - 0.5 * (buf[2 * i] + buf[2 * k]), buf[2 * j + 1] - 0.5 * (buf[2 * i + 1] + buf[2 * k + 1]));
+        // (for a cell of half-width wa whose layers end from wi to wb, into PC: the pieces of its long sides, and of
+        // its ends, which lie along the equidistant curves of the other line; at a crossing at a small angle an end
+        // runs far along the band. The ends are measured on the innermost curve and the outermost: where a pixel is
+        // more than the halo, near the rim, the two bend differently)
+        const PC = { side: 1, ends: 1 };
+        const pieces = (F, wa, wb, wi) => {
+          const U = Math.sinh(wa), V = Math.sinh(wb), Vi = Math.sinh(wi);
+          nb = 0; at(F, U, -V); at(F, U, 0); at(F, U, V); at(F, 0, V); at(F, -U, V); at(F, -U, 0); at(F, -U, -V); at(F, 0, -V);
+          at(F, U, Vi); at(F, 0, Vi); at(F, -U, Vi); at(F, -U, -Vi); at(F, 0, -Vi); at(F, U, -Vi);
+          PC.side = piecesFor(Math.max(bendOf(0, 1, 2), bendOf(4, 5, 6)));
+          PC.ends = piecesFor(Math.max(bendOf(2, 3, 4), bendOf(6, 7, 0), bendOf(8, 9, 10), bendOf(11, 12, 13)));
+          return PC;
+        };
+        const lay = (path, F, wa, wb, side, ends = 1) => {
           nb = 0;
           if (hyp) {
             const U = Math.sinh(wa), V = Math.sinh(wb);
             for (let i = 0; i <= side; i++) at(F, U, -V + (2 * V * i) / side);
+            for (let k = 1; k < ends; k++) at(F, U - (2 * U * k) / ends, V);
             for (let i = 0; i <= side; i++) at(F, -U, V - (2 * V * i) / side);
+            for (let k = 1; k < ends; k++) at(F, -U + (2 * U * k) / ends, -V);
           } else {
             const { na, nb: mb, det } = F;
             for (const [u, v] of [[wa, -wb], [wa, wb], [-wa, wb], [-wa, -wb]]) {
@@ -1225,66 +1260,249 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           const fwd = (ar >= 0) === (LUNE > 0);
           for (let i = 0; i < n; i++) { const k = fwd ? i : n - 1 - i; if (i) path.lineTo(buf[2 * k], buf[2 * k + 1]); else path.moveTo(buf[2 * k], buf[2 * k + 1]); }
         };
-        const cells = new Map(), done = new Set();
-        const addCell = (lev, i, a, b, F) => {
-          let c = cells.get(lev * 1024 + i);
-          if (!c) cells.set(lev * 1024 + i, (c = { halo: new Path2D(), rim: new Path2D(), body: new Path2D() }));
-          const side = hyp ? pieces(F, a.halo, 1.3 * b.halo) : 1;
-          lay(c.halo, F, a.halo, b.halo, side); lay(c.rim, F, a.rim, 1.15 * b.halo, side); lay(c.body, F, a.half, 1.3 * b.halo, side);
+        // (the cells and coats of each colour: a path each for halo, edge and band, filled at the end)
+        const cells = new Map();
+        const cellOf = (k) => {
+          let c = cells.get(k);
+          if (!c) cells.set(k, (c = { halo: new Path2D(), rim: new Path2D(), body: new Path2D() }));
+          return c;
         };
-        // (a band of a colour over c's whose body crosses c's band within reach of where F's lines meet, along c)
-        const blocked = (c, F, reach) => {
-          const L = ups[c.gi], X0 = F.X[0], X1 = F.X[1], X2 = F.X[2], lim0 = reach + c.halo + cmax, lim = hyp ? Math.sinh(lim0) : lim0;
-          for (let k = 0; k < L.length; k++) {
-            const z = L[k], off = X0 * z.n0 + X1 * z.n1 - X2 * z.n2;
-            if (off > lim || off < -lim) continue;
-            const Fz = frameOf(z, c, z.half, c.halo);
-            if (Fz && apart(F.X, Fz.X) <= reach + farOf(z.half + c.halo, Fz.sin)) return true;
+        // (a cell or a coat as a polygon in scratch arrays, a point as x0 x1 x2: <x, na> = u and <x, nb> = v at its
+        // corners, and in the hyperbolic plane between them along its sides; with the strips of lines cut out of
+        // it, the pieces left laid as lay lays a cell. Nothing is made anew for a frame; 200 points a polygon, where a
+        // cell has 64 at most and each cut along a curve adds 17)
+        const PB = [], pbuf = (k) => PB[k] || (PB[k] = new Float64Array(3 * 200));
+        const ptInto = (F, u, v, A, j) => {
+          if (hyp) {
+            const { na, nb: mb, g, id, c, k } = F, al = (u - g * v) * id, be = (v - g * u) * id;
+            const ga = k * Math.sqrt(Math.max(0, 1 + al * al + be * be + 2 * al * be * g));
+            A[j] = al * na[0] + be * mb[0] + ga * c[0]; A[j + 1] = al * na[1] + be * mb[1] + ga * c[1]; A[j + 2] = al * na[2] + be * mb[2] + ga * c[2];
+          } else {
+            const { na, nb: mb, det } = F, ca = na[2] + u, cb = mb[2] + v;
+            A[j] = (ca * mb[1] - na[1] * cb) / det; A[j + 1] = (na[0] * cb - mb[0] * ca) / det; A[j + 2] = 1;
           }
-          return false;
         };
-        const hits = [];
-        for (let i = 0; i < NP; i++) {
-          const q = P[i];
-          if (q.g.on || !q.any || !q.g.over || !q.g.over.length) continue;
-          for (const j of q.g.over) {
-            const r = P[j];
-            if (!r || r.g.on || !r.any) continue;
-            for (const a of q.ls) for (const b of r.ls) {
-              const F = frameOf(a, b, a.halo, 1.3 * b.halo);
-              if (!F) continue;
-              addCell(1, i, a, b, F);
-              // (a band of a third colour over this one matters here only where the cell is more than a speck)
-              if (F.px < 2 || !ups[i].length) continue;
-              const reach = farOf(1.3 * b.halo, F.sin), lim = reach + a.halo + cmax;
-              hits.push({ i, j, a, X: F.X, reach, lim: hyp ? Math.sinh(lim) : lim });
+        // (the part of the cell with v from v0 to v1, sinh of the distance from b in the hyperbolic plane and the distance
+        // itself in the plane; basePoly the whole of it)
+        const polyV = (F, wa, v0, v1, side, A, ends) => {
+          const U = hyp ? Math.sinh(wa) : wa;
+          if (!hyp) { ptInto(F, U, v0, A, 0); ptInto(F, U, v1, A, 3); ptInto(F, -U, v1, A, 6); ptInto(F, -U, v0, A, 9); return 4; }
+          let n = 0;
+          for (let i = 0; i <= side; i++) ptInto(F, U, v0 + ((v1 - v0) * i) / side, A, 3 * n++);
+          for (let k = 1; k < ends; k++) ptInto(F, U - (2 * U * k) / ends, v1, A, 3 * n++);
+          for (let i = 0; i <= side; i++) ptInto(F, -U, v1 - ((v1 - v0) * i) / side, A, 3 * n++);
+          for (let k = 1; k < ends; k++) ptInto(F, -U + (2 * U * k) / ends, v0, A, 3 * n++);
+          return n;
+        };
+        const basePoly = (F, wa, wb, side, A, ends = 1) => {
+          const V = hyp ? Math.sinh(wb) : wb;
+          return polyV(F, wa, -V, V, side, A, ends);
+        };
+        // (the points of the curve <x, e> = s strictly between the point at B[i1] and x0 x1 x2, both on it, appended to B
+        // from m: as many as keep the cuts between them within a fifth of a pixel of the curve. Each end is moved onto
+        // the line e, <x, e> = 0, along its normal, and the points between come back from the line between those two)
+        const follow = (B, i1, x0, x1, x2, e, s, m) => {
+          const p0 = B[3 * i1], p1 = B[3 * i1 + 1], p2 = B[3 * i1 + 2];
+          const s1 = p0 * e.n0 + p1 * e.n1 - p2 * e.n2, s2 = x0 * e.n0 + x1 * e.n1 - x2 * e.n2, k1 = 1 / Math.sqrt(1 + s1 * s1), k2 = 1 / Math.sqrt(1 + s2 * s2);
+          const a0 = (p0 - s1 * e.n0) * k1, a1 = (p1 - s1 * e.n1) * k1, a2 = (p2 - s1 * e.n2) * k1;
+          const d0 = (x0 - s2 * e.n0) * k2 - a0, d1 = (x1 - s2 * e.n1) * k2 - a1, d2 = (x2 - s2 * e.n2) * k2 - a2, r = Math.sqrt(1 + s * s);
+          const put = (t, j) => {
+            const y0 = a0 + t * d0, y1 = a1 + t * d1, y2 = a2 + t * d2, k = r / Math.sqrt(Math.max(1e-300, y2 * y2 - y0 * y0 - y1 * y1));
+            B[j] = s * e.n0 + k * y0; B[j + 1] = s * e.n1 + k * y1; B[j + 2] = s * e.n2 + k * y2;
+          };
+          if (m > 196) return m;
+          put(0.5, 3 * m);
+          nb = 0; put2(p0, p1, p2); put2(B[3 * m], B[3 * m + 1], B[3 * m + 2]); put2(x0, x1, x2);
+          const N = piecesFor(bendOf(0, 1, 2));
+          for (let j = 1; j < N && m < 197; j++) { put(j / N, 3 * m); m++; }
+          return m;
+        };
+        // (what of the polygon in A, n points, lies where sg <x, e> <= S: into B, and how many points. Begun at a point
+        // that is kept, so that each stretch cut off ends within the round; in the hyperbolic plane the cut follows the
+        // curve <x, e> = sg S)
+        const clipInto = (A, n, e, sg, S, B) => {
+          let k0 = -1;
+          for (let k = 0; k < n; k++) if (sg * (A[3 * k] * e.n0 + A[3 * k + 1] * e.n1 - A[3 * k + 2] * e.n2) - S <= 0) { k0 = k; break; }
+          if (k0 < 0) return 0;
+          let m = 0, ex = -1;
+          for (let i = 0; i < n && m < 198; i++) {
+            const k = (k0 + i) % n, p = 3 * k, r = 3 * ((k + 1) % n);
+            const fp = sg * (A[p] * e.n0 + A[p + 1] * e.n1 - A[p + 2] * e.n2) - S, fr = sg * (A[r] * e.n0 + A[r + 1] * e.n1 - A[r + 2] * e.n2) - S;
+            if (fp <= 0) { B[3 * m] = A[p]; B[3 * m + 1] = A[p + 1]; B[3 * m + 2] = A[p + 2]; m++; }
+            if ((fp <= 0) !== (fr <= 0)) {
+              const t = fp / (fp - fr);
+              let x0 = A[p] + t * (A[r] - A[p]), x1 = A[p + 1] + t * (A[r + 1] - A[p + 1]), x2 = A[p + 2] + t * (A[r + 2] - A[p + 2]);
+              if (hyp) { const k2 = 1 / Math.sqrt(Math.max(1e-300, x2 * x2 - x0 * x0 - x1 * x1)); x0 *= k2; x1 *= k2; x2 *= k2; }
+              if (hyp && fp > 0 && ex >= 0) m = follow(B, ex, x0, x1, x2, e, sg * S, m);
+              B[3 * m] = x0; B[3 * m + 1] = x1; B[3 * m + 2] = x2; m++;
+              ex = fp <= 0 ? m - 1 : -1;
             }
           }
-        }
-        for (const h of hits) {
-          const X0 = h.X[0], X1 = h.X[1], X2 = h.X[2], lim = h.lim, L = ups[h.i];
-          for (let k = 0; k < L.length; k++) {
-            const c = L[k], off = X0 * c.n0 + X1 * c.n1 - X2 * c.n2;
-            // (a band of a third colour that comes through the cell crosses its line within this of the crossing; and
-            // it lies over the band under the cell too. Where it lies under that one the three stand in a ring, with no
-            // right order: painted again it would lie over the band it should pass under, as a block across it, so it
-            // is left, and the cell is over it: one crossing wrong, that looks like any other)
-            if (off > lim || off < -lim || !OV[c.gi * NP + h.j]) continue;
-            const key = ((c.gi * 65536 + c.id) * 64 + h.i) * 65536 + h.a.id;
-            if (done.has(key)) continue;
-            const F = frameOf(c, h.a, c.halo, 1.3 * h.a.halo);
-            if (!F || apart(h.X, F.X) > h.reach + farOf(c.halo + h.a.halo, F.sin)) continue;
-            done.add(key);
-            // (nor where the band of a colour over it comes through: painted again it would cut a piece out of that one)
-            if (blocked(c, F, farOf(1.3 * h.a.halo, F.sin))) continue;
-            addCell(2, c.gi, c, h.a, F);
+          return m;
+        };
+        const layPoly = (path, A, n) => {
+          if (n < 3) return;
+          nb = 0;
+          for (let k = 0; k < 3 * n; k += 3) {
+            if (hyp) put2(A[k], A[k + 1], A[k + 2]);
+            else { buf[nb++] = cx + D.scaleE * A[k]; buf[nb++] = cy - D.scaleE * A[k + 1]; }
+          }
+          let ar = 0;
+          for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += buf[2 * i] * buf[2 * j + 1] - buf[2 * j] * buf[2 * i + 1]; }
+          if (!Number.isFinite(ar)) return;
+          const fwd = (ar >= 0) === (LUNE > 0);
+          for (let i = 0; i < n; i++) { const k = fwd ? i : n - 1 - i; if (i) path.lineTo(buf[2 * k], buf[2 * k + 1]); else path.moveTo(buf[2 * k], buf[2 * k + 1]); }
+        };
+        // (the polygon in A with the strip of each line in outs, within its halo and wo of it, cut out: the pieces left
+        // laid in path)
+        const cutOut = (path, A, n, outs, wo, k) => {
+          if (k >= outs.length) { layPoly(path, A, n); return; }
+          const z = outs[k], W = hyp ? Math.sinh(z.halo + wo) : z.halo + wo, B = pbuf(2 + 2 * k), C = pbuf(3 + 2 * k);
+          const m1 = clipInto(A, n, z, -1, -W, B), m2 = clipInto(A, n, z, 1, -W, C);
+          if (m1 >= 3) cutOut(path, B, m1, outs, wo, k + 1);
+          if (m2 >= 3) cutOut(path, C, m2, outs, wo, k + 1);
+        };
+        // ---- level 1: a cell at each crossing of a band with one of a colour it lies over that is painted after it;
+        // and where it is more than a speck, the crossing (a hit), for the coats below. (This loop and the next are
+        // functions of their own: D.draw is too long for V8 to optimise, and within it the two took 2.5 and 3.2 ms a
+        // frame on 33333, where on their own they take 2.2 and 2.1)
+        const PC1 = { side: 1, ends: 1 };
+        const level1 = () => {
+          const hits = [];
+          for (let i = 0; i < NP; i++) {
+            const q = P[i];
+            if (q.g.on || !q.any || !q.g.over || !q.g.over.length) continue;
+            for (const j of q.g.over) {
+              const r = P[j];
+              if (!r || r.g.on || !r.any) continue;
+              const R3 = ls3[j], RL = r.ls;
+              for (const a of q.ls) for (let t = 0, kb = 0; kb < RL.length; kb++, t += 3) {
+                // (lines of the hyperbolic plane that do not meet: no cell)
+                if (hyp) { const g = a.n0 * R3[t] + a.n1 * R3[t + 1] - a.n2 * R3[t + 2]; if (!(g * g < 1 - 1e-12)) continue; }
+                const b = RL[kb], F = frameOf(a, b, a.halo, b.halo);
+                if (!F) continue;
+                const px = 1 / F.ppu, cl = cellOf(1024 + i), pp = hyp ? pieces(F, a.halo, b.halo + px, b.halo) : PC1, side = pp.side, ends = pp.ends;
+                lay(cl.halo, F, a.halo, b.halo, side, ends); lay(cl.rim, F, a.rim, b.halo + 0.5 * px, side, ends); lay(cl.body, F, a.half, b.halo + px, side, ends);
+                // (a band of a third colour over this one matters here only where the cell is more than a speck)
+                if (F.px < 2 || !ups[i].length) continue;
+                const lim = farOf(a.halo + b.halo + px, F.sin) + cmax + px;
+                hits.push({ i, j, a, b, F, px, lim: hyp ? Math.sinh(lim) : lim });
+              }
+            }
+          }
+          return hits;
+        };
+        const hits = level1();
+        // ---- the coats. A band c of a colour over the cell's band a, and over the band b under it, whose halo meets
+        // the cell (its box, a pixel either way) is painted again after all the cells: its own cell round its crossing
+        // with a, within a's halo and a pixel of a's line (round its crossing with b where it does not cross a), in the
+        // three layers of a cell. One coat of c over a's band serves every cell along it. A band z of a colour over
+        // c's whose halo meets the coat must still lie over it: where z has a coat over the same band, the coats go in
+        // the order of their colours, c's first; where it has none, z's strip is cut out of c's coat. (Where c lies
+        // under b's colour, the three stand in a ring: c has no coat, and the cell lies over it within b's halo.)
+        const byKey = new Map(), NLS = nls;
+        const findCoats = () => {
+          const cand = [], KB = new Float64Array(24);
+          for (let hi = 0; hi < hits.length; hi++) {
+            const h = hits[hi], X0 = h.F.X[0], X1 = h.F.X[1], X2 = h.F.X[2], lim = h.lim, L = ups[h.i], L3 = ups3[h.i], a = h.a, b = h.b;
+            let nk = 0;
+            for (let k = 0, t = 0; k < L.length; k++, t += 3) {
+              const off = X0 * L3[t] + X1 * L3[t + 1] - X2 * L3[t + 2];
+              if (off > lim || off < -lim) continue;
+              const c = L[k];
+              if (!OV[c.gi * NP + h.j] || byKey.has(c.g * NLS + a.g) || byKey.has(c.g * NLS + b.g)) continue;
+              // (the cell's box at its corners and the middles of its sides)
+              if (!nk) nk = basePoly(h.F, a.halo, b.halo + h.px, 2, KB, 2);
+              const W = (hyp ? Math.sinh(c.halo) : c.halo) + h.px;
+              let lo = Infinity, up = -Infinity;
+              for (let t2 = 0; t2 < 3 * nk; t2 += 3) { const o = KB[t2] * c.n0 + KB[t2 + 1] * c.n1 - KB[t2 + 2] * c.n2; if (o < lo) lo = o; if (o > up) up = o; }
+              if (lo > W || up < -W) continue;
+              let x = a, F = frameOf(c, a, c.halo, a.halo);
+              if (!F) { x = b; F = frameOf(c, b, c.halo, b.halo); if (!F) continue; }
+              // (the bands of colours over c's whose halos meet the coat, a pixel either way)
+              const pc = 1 / F.ppu, A = pbuf(0), na = basePoly(F, c.halo, x.halo + pc, 2, A, 2), Lz = ups[c.gi], Z3 = ups3[c.gi];
+              const Y0 = F.X[0], Y1 = F.X[1], Y2 = F.X[2], lz0 = farOf(c.halo + x.halo + pc, F.sin) + cmax + pc, lz = hyp ? Math.sinh(lz0) : lz0;
+              let by = null;
+              for (let k2 = 0, t2 = 0; k2 < Lz.length; k2++, t2 += 3) {
+                const o0 = Y0 * Z3[t2] + Y1 * Z3[t2 + 1] - Y2 * Z3[t2 + 2];
+                if (o0 > lz || o0 < -lz) continue;
+                const z = Lz[k2], Wz = (hyp ? Math.sinh(z.halo) : z.halo) + pc;
+                let lo2 = Infinity, up2 = -Infinity;
+                for (let t3 = 0; t3 < 3 * na; t3 += 3) { const o = A[t3] * z.n0 + A[t3 + 1] * z.n1 - A[t3 + 2] * z.n2; if (o < lo2) lo2 = o; if (o > up2) up2 = o; }
+                if (up2 > -Wz && lo2 < Wz) (by || (by = [])).push(z);
+              }
+              const q = { c, x, F, pc, by, outs: null, tops: null };
+              cand.push(q); byKey.set(c.g * NLS + x.g, q);
+            }
+          }
+          return cand;
+        };
+        const cand = findCoats();
+        // (the coats in turn: each colour's before those of the colours over it whose coats over the same band its own
+        // meet. Colours that stand in a ring there have no right order, and go in the pile's)
+        const after = new Map(), indeg = new Map();
+        for (const q of cand) {
+          const g = q.c.gi;
+          if (!indeg.has(g)) indeg.set(g, 0);
+          if (!q.by) continue;
+          let nxt = after.get(g);
+          if (!nxt) after.set(g, (nxt = new Set()));
+          for (const z of q.by) {
+            if (byKey.has(z.g * NLS + q.x.g)) { (q.tops || (q.tops = [])).push(z); if (!nxt.has(z.gi)) { nxt.add(z.gi); indeg.set(z.gi, (indeg.get(z.gi) || 0) + 1); } }
+            else (q.outs || (q.outs = [])).push(z);
           }
         }
-        for (const lev of [1, 2]) for (let i = 0; i < P.length; i++) {
-          const c = cells.get(lev * 1024 + i);
-          if (!c) continue;
-          ctx.fillStyle = ground; ctx.fill(c.halo);
-          paint(P[i], c.rim, c.body);
+        const ord2 = [], free = [...indeg.keys()].filter((g) => !indeg.get(g)).sort((x, y) => x - y);
+        while (free.length) {
+          const g = free.shift();
+          ord2.push(g);
+          for (const z of after.get(g) || []) { indeg.set(z, indeg.get(z) - 1); if (!indeg.get(z)) { free.push(z); free.sort((x, y) => x - y); } }
+        }
+        for (const g of [...indeg.keys()].sort((x, y) => x - y)) if (!ord2.includes(g)) ord2.push(g);
+        // (each coat in the three layers of a cell; with the strips of the bands over it that have no coat cut out, the
+        // halo's a pixel wider and the edge's half a pixel, so that the soft end of each falls on the next. A band over
+        // it with a coat over the same band x goes on after it; but that coat's halo stops at x's halo and its edge half
+        // a pixel on, where this one's band runs on a pixel, so in the last pixel or two before its ends this coat has
+        // that band's strip cut out too. Without, its colour showed across the other's edge and gap as a hairline where
+        // the two cross at a small angle on x: in the half-plane, 222222 after a cut and a twist)
+        const layCoats = () => {
+          for (const q of cand) {
+            const { c, x, F, pc } = q, outs = q.outs, tops = q.tops, cl = cellOf(2048 + c.gi), pp = hyp ? pieces(F, c.halo, x.halo + pc, x.halo) : PC1, side = pp.side, ends = pp.ends;
+            if (tops && x.halo > 2 * pc) {
+              const all = outs ? outs.concat(tops) : tops, vm = hyp ? Math.sinh(x.halo - pc) : x.halo - pc, A = pbuf(0);
+              for (let k = 0; k < 3; k++) {
+                const path = k === 0 ? cl.halo : k === 1 ? cl.rim : cl.body, w = k === 0 ? c.halo : k === 1 ? c.rim : c.half;
+                const xe = x.halo + 0.5 * k * pc, ve = hyp ? Math.sinh(xe) : xe, wo = (1 - 0.5 * k) * pc, se = Math.max(1, Math.ceil((side * (ve - vm)) / (2 * ve)));
+                let n = polyV(F, w, -vm, vm, side, A, ends);
+                if (n >= 3) { if (outs) cutOut(path, A, n, outs, wo, 0); else layPoly(path, A, n); }
+                n = polyV(F, w, vm, ve, se, A, ends);
+                if (n >= 3) cutOut(path, A, n, all, wo, 0);
+                n = polyV(F, w, -ve, -vm, se, A, ends);
+                if (n >= 3) cutOut(path, A, n, all, wo, 0);
+              }
+              continue;
+            }
+            if (!outs) { lay(cl.halo, F, c.halo, x.halo, side, ends); lay(cl.rim, F, c.rim, x.halo + 0.5 * pc, side, ends); lay(cl.body, F, c.half, x.halo + pc, side, ends); continue; }
+            let n = basePoly(F, c.halo, x.halo, side, pbuf(0), ends);
+            if (n >= 3) cutOut(cl.halo, pbuf(0), n, outs, pc, 0);
+            n = basePoly(F, c.rim, x.halo + 0.5 * pc, side, pbuf(0), ends);
+            if (n >= 3) cutOut(cl.rim, pbuf(0), n, outs, 0.5 * pc, 0);
+            n = basePoly(F, c.half, x.halo + pc, side, pbuf(0), ends);
+            if (n >= 3) cutOut(cl.body, pbuf(0), n, outs, 0, 0);
+          }
+        };
+        layCoats();
+        for (let i = 0; i < NP; i++) {
+          const cl = cells.get(1024 + i);
+          if (!cl) continue;
+          ctx.fillStyle = ground; ctx.fill(cl.halo);
+          paint(P[i], cl.rim, cl.body);
+        }
+        for (const i of ord2) {
+          const cl = cells.get(2048 + i);
+          if (!cl) continue;
+          ctx.fillStyle = ground; ctx.fill(cl.halo);
+          paint(P[i], cl.rim, cl.body);
         }
         // (a band that is chosen: over everything, in the glow of a chosen collar)
         for (const q of P) {
@@ -1301,9 +1519,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             if (isUhp) {
               const [nx, ny, nz] = uhpRotN(l.n), a = nz - ny;
               if (Math.abs(a) > 1e-7) {
-                const rc = 1 / Math.abs(a), uc = nx / a;
+                // (as far out as the band's outer edge: tooThin, above)
+                const rc = 1 / Math.abs(a), uc = nx / a, ro = rc * Math.cosh(2.5 * l.half);
                 if (2 * l.half * G.S * rc < bandMinEff) continue;
-                if (G.cx + G.S * (uc + rc) < -20 || G.cx + G.S * (uc - rc) > W + 20) continue;
+                if (G.cx + G.S * (uc + ro) < -20 || G.cx + G.S * (uc - ro) > W + 20) continue;
               }
             } else if (isKlein) {
               if (2 * l.half * Rpx < bandMinEff * Math.sqrt(1 + l.n[2] * l.n[2])) continue;
