@@ -23,6 +23,7 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000 } = {}) {
   const buf = new Float64Array(capacity);
   const scratch = new Float64Array(capacity);
   const streams = { pattern: 0, surface: 0, pane: 0 };
+  const streamCounts = { pattern: 0, surface: 0, pane: 0 };
 
   let head = 0;
   let count = 0;
@@ -40,6 +41,8 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000 } = {}) {
         head = (head + 1) % capacity;
         if (count < capacity) count++;
         total++;
+        if (streamCounts[stream] !== undefined) streamCounts[stream]++;
+        else streamCounts[stream] = 1;
         const newWorst = dt > peakMs;
         if (newWorst) peakMs = dt;
         return { dt, newWorst };
@@ -61,6 +64,7 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000 } = {}) {
     count = 0;
     total = 0;
     peakMs = 0;
+    for (const k of Object.keys(streamCounts)) streamCounts[k] = 0;
     breakStreak();
   }
 
@@ -68,6 +72,7 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000 } = {}) {
     if (count === 0) {
       return {
         n: 0, total: 0,
+        byStream: { ...streamCounts },
         worstMs: 0, p99Ms: 0, p95Ms: 0, medianMs: 0,
         worstFps: 0, p99Fps: 0, p95Fps: 0, medianFps: 0,
       };
@@ -85,6 +90,7 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000 } = {}) {
     return {
       n: count,
       total,
+      byStream: { ...streamCounts },
       worstMs,
       p99Ms,
       p95Ms,

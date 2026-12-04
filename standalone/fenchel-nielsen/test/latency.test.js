@@ -18,6 +18,7 @@ test('empty state and first frame baseline', () => {
   const m = createLatencyMeter();
   assert.deepEqual(m.stats(), {
     n: 0, total: 0,
+    byStream: { pattern: 0, surface: 0, pane: 0 },
     worstMs: 0, p99Ms: 0, p95Ms: 0, medianMs: 0,
     worstFps: 0, p99Fps: 0, p95Fps: 0, medianFps: 0,
   });
@@ -91,6 +92,7 @@ test('breakStreak prevents idle gaps from recording while separate streams stay 
   // Surface stream was unaffected by breakStreak('pattern')
   m.frame('surface', 121.666);
   assert.equal(m.stats().n, 4);
+  assert.deepEqual(m.stats().byStream, { pattern: 2, surface: 2, pane: 0 });
 
   m.breakStreak();
   m.frame('surface', 3000);
@@ -133,6 +135,7 @@ test('rolling capacity evicts old spikes and reset clears everything', () => {
   m.reset();
   assert.equal(m.stats().n, 0);
   assert.equal(m.stats().total, 0);
+  assert.deepEqual(m.stats().byStream, { pattern: 0, surface: 0, pane: 0 });
   m.frame('pattern', t + 50);
   assert.equal(m.stats().n, 0);
 });

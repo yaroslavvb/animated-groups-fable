@@ -229,11 +229,11 @@ function syncLatencyMeta() {
   if (!fpsBtn) return;
   const st = latencyMeter.stats();
   if (st.n === 0) {
-    fpsBtn.title = 'Frame rate during scrolling (1 / delay): worst, 1%, and 5%. Click to reset.';
-    fpsBtn.setAttribute('aria-label', 'Scroll frame rate: no samples yet. Click to reset.');
+    fpsBtn.title = 'Frame rate during motion (pattern & surface, 1 / delay): worst, 1%, and 5%. Click to reset.';
+    fpsBtn.setAttribute('aria-label', 'Frame rate during motion: no samples yet. Click to reset.');
     return;
   }
-  const msg = `Frame rate during scrolling (1 / delay) over ${st.n} frames: worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). Click to reset.`;
+  const msg = `Frame rate during motion (pattern & surface, 1 / delay) over ${st.n} frames: worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). Click to reset.`;
   fpsBtn.title = msg;
   fpsBtn.setAttribute('aria-label', msg);
 }
@@ -245,6 +245,7 @@ function recordFrame(stream, t) {
   }
 }
 function endStreak(stream) {
+  if (!stream || stream === 'pattern') { lastActiveAt = 0; idleTicks = 0; }
   latencyMeter.breakStreak(stream);
   if (metaDirty) {
     paintLatency(true);
@@ -344,6 +345,7 @@ function setMain(tab, quiet = false) {
   for (const b of document.querySelectorAll('.tab')) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
   slotMain.setAttribute('aria-labelledby', 'tab-' + tab);
   if (!changed) return;
+  endStreak();
   disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect();
   dirty2 = dirty3 = true; request();
   if (!quiet) address();
@@ -1054,6 +1056,7 @@ function buildFrameMotion(p) {
   }
   return null;
 }
+let lastActiveAt = 0, idleTicks = 0;
 function tick(t) {
   raf = 0;
   const animating = phases.length > 0 || !!glide || disc.moving() || disc.holding() || !!pendingSlide;
@@ -1064,12 +1067,24 @@ function tick(t) {
     policy: isAutonomous ? 'step' : 'catch',
   });
   if (!p.draw) {
-    if (animating || dirty2 || dirty3 || needRestSnap) request();
-    else endStreak('pattern');
+    if (animating || dirty2 || dirty3 || needRestSnap || lastActiveAt > 0) request();
+    else { motionPacer.resetCadence(); endStreak('pattern'); }
+    return;
+  }
+  if (!animating && !dirty2 && !dirty3 && !needRestSnap) {
+    if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) {
+      idleTicks++;
+      request();
+      return;
+    }
+    motionPacer.resetCadence();
+    endStreak('pattern');
     return;
   }
 
   const dtMs = p.stepSec * 1000;
+  const hadSlide = !!pendingSlide;
+  const hadPhase = phases.length > 0;
   const preScene = flushSlide(true);
   if (phases.length) {
     const ph = phases[0];
@@ -1109,12 +1124,19 @@ function tick(t) {
   if (blurNow) blurredDrawCount++;
   lastFrameBlurred = blurNow;
 
-  const activeDraw = didMove || !!preScene || phases.length > 0 || restSnap;
-  if (activeDraw) recordFrame('pattern', t);
-  else endStreak('pattern');
+  const activeDraw = didMove || hadSlide || hadPhase || restSnap;
+  if (activeDraw) {
+    recordFrame('pattern', t);
+    lastActiveAt = t;
+    idleTicks = 0;
+  } else if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) {
+    idleTicks++;
+  } else {
+    endStreak('pattern');
+  }
 
-  if (keepMoving || blurNow) request();
-  else { motionPacer.resetCadence(); endStreak('pattern'); }
+  if (keepMoving || blurNow || lastActiveAt > 0) request();
+  else motionPacer.resetCadence();
 }
 function request() { if (!raf) raf = requestAnimationFrame(tick); }
 /** Drop any move still playing: the figure stands as it will at rest. */

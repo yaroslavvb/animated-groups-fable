@@ -3389,11 +3389,39 @@ try {
     ok(l2.n === 0, 'clicking the latency indicator resets all samples');
     await L.click('#tab-surface'); await rest(L);
     const b3 = await L.locator('#c3').boundingBox();
-    await L.mouse.move(b3.x + b3.width / 2, b3.y + b3.height / 2);
+    const s3x = b3.x + b3.width / 2, s3y = b3.y + b3.height / 2;
+    await L.mouse.move(s3x, s3y);
     for (let i = 0; i < 14; i++) { await L.mouse.wheel(30, 15); await L.waitForTimeout(25); }
     await rest(L);
     const l3 = await L.evaluate(() => window.fn.latency.get());
-    ok(l3.n >= 3 && l3.worstFps > 0 && l3.worstFps <= l3.p95Fps + 1e-6, 'turning the 3D surface also records frame latency samples', `(n=${l3.n})`);
+    ok(l3.n >= 3 && l3.byStream.surface >= 3 && l3.worstFps > 0 && l3.worstFps <= l3.p95Fps + 1e-6, 'turning the 3D surface via wheel also records frame latency samples', `(n=${l3.n}, surface=${l3.byStream.surface})`);
+    await L.click('#fps-meter');
+    await L.mouse.move(s3x, s3y);
+    await L.mouse.down();
+    for (let i = 1; i <= 8; i++) { await L.mouse.move(s3x + i * 8, s3y + i * 3); await L.waitForTimeout(18); }
+    await L.waitForTimeout(250); // holding still must not record a 250ms pause
+    for (let i = 1; i <= 8; i++) { await L.mouse.move(s3x + 64 + i * 12, s3y + 24 + i * 4); await L.waitForTimeout(16); }
+    await L.mouse.up();
+    await rest(L);
+    const l3d = await L.evaluate(() => window.fn.latency.get());
+    ok(l3d.byStream.surface >= 3 && l3d.worstMs < 180, 'dragging & flinging the 3D surface records latency without false pause on stationary hold', `(surface=${l3d.byStream.surface}, worstMs=${l3d.worstMs.toFixed(1)})`);
+    await L.click('#dec'); await L.waitForTimeout(200);
+    await L.click('#fps-meter');
+    await L.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); });
+    await L.waitForTimeout(100);
+    await L.click('#cut'); await rest(L);
+    const lCut = await L.evaluate(() => window.fn.latency.get());
+    ok(lCut.n >= 3 && lCut.worstFps > 0, 'Cut 3D surface animation records latency samples', `(n=${lCut.n})`);
+    await L.click('#fps-meter');
+    const lenSl = L.locator('.card input[type=range]').first();
+    const sb = await lenSl.boundingBox();
+    await L.mouse.move(sb.x + sb.width * 0.3, sb.y + sb.height / 2);
+    await L.mouse.down();
+    for (let i = 1; i <= 12; i++) { await L.mouse.move(sb.x + sb.width * (0.3 + i * 0.035), sb.y + sb.height / 2); await L.waitForTimeout(12); }
+    await L.mouse.up();
+    await rest(L);
+    const lSl = await L.evaluate(() => window.fn.latency.get());
+    ok(lSl.n >= 3 && lSl.worstFps > 0, 'scrubbing Length slider in Chainmail on Surface tab records latency samples', `(n=${lSl.n})`);
     await lc.close();
 
     for (const [vp, hash, label] of [

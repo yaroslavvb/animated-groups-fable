@@ -751,7 +751,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         return;
       }
       if (!dirty && !wheeling && !run && !easing && !smeared) {              // (a hand that holds still: its turn passes, and nothing is drawn)
-        if (held) alive(); else { pacer.resetCadence(); if (onIdle) onIdle(); }
+        if (onIdle) onIdle();
+        if (held) alive(); else pacer.resetCadence();
         return;
       }
       dtOverrideMs = p.stepSec * 1000; pace = p;
@@ -770,7 +771,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     for (let i = 0; i < 3; i++) { const d = goal.c[i] - target[i]; if (Math.abs(d) > 1e-4) { target[i] += d * k; moving = true; } else target[i] = goal.c[i]; }
     { const d = goal.r - radius; if (Math.abs(d) > 1e-4) { radius += d * k; moving = true; } else radius = goal.r; }
     cam = matrices();
-    if (!S.pose) { paint(cam); last = ref = null; smeared = coarse = false; probe = null; return; }
+    if (!S.pose) { paint(cam); last = ref = null; smeared = coarse = false; probe = null; if (onIdle) onIdle(); return; }
     if (meshDirty) rebuildMesh();
     // the shutter: from where the eye was at the frame before, if nothing but the eye has moved since
     const w = canvas.width, h = canvas.height, cfg = pacer.getConfig();
@@ -819,7 +820,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   /** A frame is asked for: alive() one more turn of the loop (a hand is down, and the grid is kept); request() one in which there is something to draw. */
   function alive() { if (!raf) raf = requestAnimationFrame(drawRaf); }
   function request() { dirty = true; alive(); }
-  S.render = (now) => { if (raf) { cancelAnimationFrame(raf); raf = 0; } draw(now, false); };
+  S.render = (now) => { if (raf) { cancelAnimationFrame(raf); raf = 0; } if (onIdle) onIdle(); draw(now, false); };
   S.request = request;
   S.wheeling = () => wheeling || !!run || smeared;
   S.setPose = (pose, deco, opts = null) => { S.pose = pose; if (deco) S.deco = deco; meshDirty = true; if (!opts || !opts.defer) request(); };
@@ -905,7 +906,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     try { canvas.setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
     const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
     const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.abs(wRemH) + Math.abs(wRemV) + Math.abs(wLeadH) + Math.abs(wLeadV)) / TURN > CATCH_LEFT || Math.abs(wRemRo) + Math.abs(wLeadRo) > 0.05 || Math.abs(wRemZm) + Math.abs(wLeadZm) > 0.05;
-    if (busy) { run = null; wStop(); request(); }   // (it stops where it is)
+    if (busy) { run = null; wStop(); if (onIdle) onIdle(); request(); }   // (it stops where it is)
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });
     // (a hand that comes down begins its stroke anew: turn.js)
     if (pts.size === 1) { moved = 0; caught = busy && fast; rectDirty = true; turner.rest(); const t = performance.now(); downAt = { x: ev.clientX, y: ev.clientY, t }; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
