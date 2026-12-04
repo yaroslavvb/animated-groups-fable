@@ -3305,8 +3305,10 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
      resolution that is not scaled (it shows 3008 x 1692 points on 3840 x 2160 pixels).
    What sets them off is not known. No page can count them and no change to a page removes them.
    One thing these recordings cannot say: every one of them was made with ScreenCaptureKit, which is itself work
-   for the window server at every refresh, so whether the recording adds to these was not tested. (A native app
-   that asks Metal when each of its frames was presented would count them with no recording running: not built.)
+   for the window server at every refresh, so whether the recording adds to these was not tested.
+   `tools/frame-truth/present-times.swift` is made for that: a native app that asks Metal when each of its
+   frames was presented, to count them with no recording running. It ran for three seconds (its frames one
+   refresh apart) before the Mac's screen locked: it is not yet set beside the recorder, and there is no result.
 
 **What was built.**
 

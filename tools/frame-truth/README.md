@@ -161,7 +161,16 @@ laptop screen's redraws (`--other watch`: 1,646 in 90 s beside one lost refresh)
 them. What sets them off is not known; the rate went from 1 in 90 s to 7 in 60 s between recordings,
 and over a whole cycle of the two displays' clocks (`--native --seconds 300`) it was 25, at every
 alignment. All of it was seen while recording, and recording is work for the window server (Limits,
-below): whether it adds to them was not tested.
+below): whether it adds to them was not tested. `present-times.swift` is the control made for that: a
+native Metal app that keeps `CAMetalDrawable.presentedTime` for each of its frames and counts the
+steps of two refreshes, with no recording running. It is **not validated**: it ran for 3 s (frames
+one refresh apart, 39.6 ms after each was handed over) before the Mac's screen locked. To finish:
+run it while `measure.mjs --native --watch-this` records and see that its steps of two refreshes are
+the refreshes the display's log shows as passed over; then run it alone for 300 s.
+
+```bash
+tools/frame-truth/present-times --display 2 --seconds 300 --no-activate --out /tmp/present.csv
+```
 
 ## Reading the numbers
 
