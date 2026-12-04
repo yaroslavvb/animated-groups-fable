@@ -3236,6 +3236,19 @@ that morning, three of them merges):
 
 **Not tried:** a real phone or iPad; Safari's engine; a screen reader.
 
+**Live** as commit `0ce492c9` (Fri 4 Dec 2026, 10:38). GitHub cancelled that commit's own deploy when three commits
+of another session came in on top of it two minutes later; the last of them, `bc6ce21e`, has this change in its
+build (this change's sources are as they were committed here). Pages served that build byte for byte at 10:49, and
+against the Pages address "the famous ones" passed 44 of 44, "the scissors and the names" 16 of 16, and each of the
+103 groups opened from its key with no error. The Spacesheep copy was this commit's build from 10:38 (version
+`b35134a8d7f7`) and is the build of `bc6ce21e` since the other session published it (version `695ad05c5aa0`): each
+time the build with Spacesheep's own anchors for comments added (33 `data-ss-id` attributes, 905 bytes) and
+otherwise byte for byte. There the page sits in a frame, where the check does not go. In that frame, in headless
+Chrome on the mini, on a desk and at a phone's width, in both versions: the book opened eight bags with 59 symbols
+and no word; the bag of the modular ones laid out its fifteen keys; the key `24∞` put that group on the page and
+shut the sheet; the scissors were out of the bar under the pattern and in it under the Surface, and the cutting
+stayed on from one tab to the other.
+
 ## Choices of mine he has not judged
 
 - The famous ones in bags, and the scissors (Fri 4 Dec 2026): the eight signs and colours; a bag as a tray of up to
