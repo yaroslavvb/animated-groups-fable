@@ -2799,6 +2799,12 @@ five (a swipe's run-on, the names fading in, the figure led round a circle), and
 in another the weave's check that no band is searched for late, which passed by itself straight after, as it has
 each time this file has had to say so. None of them is in what these notes changed.
 
+**The check loses none of its output.** In the first of those runs this session read 522 of the 662 results and
+no line with the count. `check.mjs` ended with `process.exit()` straight after writing its
+results, and what a slow reader (here `ssh`) had not yet taken was dropped: all that was past the pipe's 65,536
+bytes. It now leaves in the callback of its last write (`leave()` in `check.mjs`). A script that writes 300,000
+bytes to a reader that starts a second late delivers 65,536 with the old ending and all 300,000 with the new.
+
 **Left as it is, and not judged by him:**
 
 - one icon that goes round the three charts, where his note may also mean three icons side by side, each a tap

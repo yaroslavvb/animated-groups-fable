@@ -4584,6 +4584,12 @@ if (listOnly) {
   process.exit(0);
 }
 
+// The check leaves only when what it wrote has gone out. process.exit() straight after the results cut them at the
+// pipe's 65,536 bytes when the reader was slow (ssh from a machine with two checks running at once, Fri 4 Dec 2026):
+// 522 lines of 663, no line with the count, and the exit code as if all had been read. The promise never settles;
+// the process ends in the write's callback, which comes after everything written before it.
+const leave = (code) => new Promise(() => { process.exitCode = code; process.stdout.write('', () => process.exit(code)); });
+
 if (isWorker) {
   browser = await launchBrowser();
   process.on('message', async (msg) => {
@@ -4647,7 +4653,7 @@ if (isWorker) {
       if (server) server.close();
     }
     console.log(`${count - failed} of ${count} checks passed`);
-    process.exit(failed ? 1 : 0);
+    await leave(failed ? 1 : 0);
   }
 
   const t0 = Date.now();
@@ -4763,5 +4769,5 @@ if (isWorker) {
     console.log('\nTop 15 slowest sections:');
     for (const t of timed) console.log(`  ${(t.ms / 1000).toFixed(2).padStart(6)}s  (w=${String(t.weight).padStart(2)})  ${t.name}`);
   }
-  process.exit(totalFailed ? 1 : 0);
+  await leave(totalFailed ? 1 : 0);
 }
