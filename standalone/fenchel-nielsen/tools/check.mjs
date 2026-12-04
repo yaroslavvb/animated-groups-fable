@@ -4660,6 +4660,131 @@ section('Fluid print', async () => {
     );
     await oc.close();
   }
+
+  {
+    const { ctx: cc, page: CP } = await open({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 1 }, 'k=o*∞&chart=disc&print=fluid', true, true);
+    await CP.waitForFunction(() => window.fn && window.fn.fluid().ready && window.fn.fluid().active && !window.fn.state().moving);
+    const setSliders = async (edits) => {
+      await CP.evaluate((list) => {
+        const cards = [...document.querySelectorAll('#cards .card')];
+        for (const e of list) {
+          const card = cards[e.idx];
+          if (!card) continue;
+          const inputs = [...card.querySelectorAll('input[type=range]')];
+          const el = e.type === 'len' ? inputs[0] : inputs[1];
+          if (!el) continue;
+          el.value = String(e.val);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }, edits);
+      await waitFrames(CP, 4);
+    };
+    const drawAndCheckMirror = async (label, edits) => {
+      await setSliders(edits);
+      const boxC = await CP.locator('#c2').boundingBox();
+      const cx = boxC.x + boxC.width * 0.5;
+      const cy = boxC.y + boxC.height * 0.5;
+      const rad = Math.min(boxC.width, boxC.height) * 0.34;
+      await CP.mouse.move(cx - rad * 0.6, cy - rad * 0.3);
+      await CP.mouse.down();
+      await CP.mouse.move(cx + rad * 0.65, cy + rad * 0.4, { steps: 10 });
+      await CP.mouse.up();
+      await waitFrames(CP, 6);
+      const res = await CP.evaluate(() => {
+        const gl = document.querySelector('.fluid-gl')?.getContext('webgl2');
+        const sc = window.fn.scene();
+        const pv = window.fn.paintView();
+        const c2 = document.getElementById('c2');
+        const prevVis = c2 ? c2.style.visibility : '';
+        if (c2) c2.style.visibility = 'hidden';
+        const s = window.fn.shot();
+        if (c2) c2.style.visibility = prevVis;
+        const segs = (sc && sc.segs) ? sc.segs.map((seg) => {
+          const a = seg[0], b = seg[1];
+          const nx = a[1] * b[2] - a[2] * b[1], ny = a[2] * b[0] - a[0] * b[2], nz = -(a[0] * b[1] - a[1] * b[0]);
+          const nm = Math.sqrt(Math.max(1e-18, nx * nx + ny * ny - nz * nz));
+          const n = [nx / nm, ny / nm, nz / nm];
+          const fraw = [n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]];
+          const flen = Math.sqrt(Math.max(1e-12, fraw[2] * fraw[2] - fraw[0] * fraw[0] - fraw[1] * fraw[1]));
+          return { n, d: Math.acosh(Math.max(1, fraw[2] / flen)) };
+        }).sort((u, v) => u.d - v.d) : [];
+        const n = segs[0] ? segs[0].n : null;
+        const dpr = s.w / pv.W;
+        const h = s.data.length / (4 * s.w);
+        const sample = (z) => {
+          const px = Math.round((pv.geom.cx + z[0] * pv.geom.Rpx) * dpr);
+          const py = Math.round((pv.geom.cy - z[1] * pv.geom.Rpx) * dpr);
+          if (px < 0 || py < 0 || px >= s.w || py >= h) return null;
+          const o = (py * s.w + px) * 4;
+          return [s.data[o], s.data[o + 1], s.data[o + 2]];
+        };
+        const sampleMin5x5 = (c1, z) => {
+          const px0 = Math.round((pv.geom.cx + z[0] * pv.geom.Rpx) * dpr);
+          const py0 = Math.round((pv.geom.cy - z[1] * pv.geom.Rpx) * dpr);
+          let best = Infinity;
+          for (let dy = -2; dy <= 2; dy++) {
+            for (let dx = -2; dx <= 2; dx++) {
+              const px = px0 + dx, py = py0 + dy;
+              if (px < 0 || py < 0 || px >= s.w || py >= h) continue;
+              const o = (py * s.w + px) * 4;
+              const d = Math.hypot(c1[0] - s.data[o], c1[1] - s.data[o + 1], c1[2] - s.data[o + 2]);
+              if (d < best) best = d;
+            }
+          }
+          return best;
+        };
+        let ink = 0, tot = 0, badSym = 0, maxDiff = 0;
+        for (let i = 0; i < s.data.length; i += 16) {
+          tot++;
+          if (Math.max(s.data[i], s.data[i + 1], s.data[i + 2]) - Math.min(s.data[i], s.data[i + 1], s.data[i + 2]) > 16) ink++;
+        }
+        if (n) {
+          for (let iy = -10; iy <= 10; iy++) {
+            for (let ix = -10; ix <= 10; ix++) {
+              const x = ix * 0.065, y = iy * 0.065;
+              const r2 = x * x + y * y;
+              if (r2 > 0.72 * 0.72) continue;
+              const k = 1 / (1 - r2);
+              const p = [2 * x * k, 2 * y * k, (1 + r2) * k];
+              const dot = p[0] * n[0] + p[1] * n[1] - p[2] * n[2];
+              if (Math.abs(dot) < 0.08) continue;
+              const q = [p[0] - 2 * dot * n[0], p[1] - 2 * dot * n[1], p[2] - 2 * dot * n[2]];
+              const zq = [q[0] / (1 + q[2]), q[1] / (1 + q[2])];
+              if (zq[0] * zq[0] + zq[1] * zq[1] > 0.78 * 0.78) continue;
+              const c1 = sample([x, y]);
+              if (!c1) continue;
+              const d5 = sampleMin5x5(c1, zq);
+              if (Number.isFinite(d5)) {
+                if (d5 > maxDiff) maxDiff = d5;
+                if (d5 > 54) badSym++;
+              }
+            }
+          }
+        }
+        return {
+          glErr: gl ? gl.getError() : -1,
+          inkPct: (100 * ink) / Math.max(1, tot),
+          badSym,
+          maxDiff: Math.round(maxDiff),
+        };
+      });
+      ok(
+        res.glErr === 0 && res.inkPct >= 4.0 && res.badSym === 0,
+        `o*∞ twisted Fluid (${label}) paints cleanly with symmetric mirror reflection`,
+        `(ink=${res.inkPct.toFixed(1)}%, badSym=${res.badSym}, maxDiff=${res.maxDiff}, glErr=${res.glErr})`,
+      );
+    };
+    await drawAndCheckMirror('default len tw2=0.20', [{ idx: 1, type: 'tw', val: 0.2 }]);
+    await drawAndCheckMirror('default len tw2=0.45', [{ idx: 1, type: 'tw', val: 0.45 }]);
+    await drawAndCheckMirror('len=5.0/4.5 tw=0.4/-0.35', [
+      { idx: 0, type: 'len', val: 5.0 },
+      { idx: 0, type: 'tw', val: 0.4 },
+      { idx: 1, type: 'len', val: 4.5 },
+      { idx: 1, type: 'tw', val: -0.35 },
+    ]);
+    await cc.close();
+  }
 }, 32);
 
 // ---- dark

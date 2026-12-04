@@ -14,7 +14,6 @@ export const MAX_SPLAT_COPIES = 12;
 
 const REACHES = [5.4, 6.8, 8.2];
 const Z_FAR = Math.cosh(13);
-const SOUND = 1e-4;
 const NUDGE_X = 0.137;
 const NUDGE_Y = 0.059;
 const NUDGE_FLAT_Y = 0.15;
@@ -47,35 +46,77 @@ function safeFromDisc(x, y) {
 }
 
 /**
- * Deduplicating hash table of hyperboloid points with orientation parity (`flip`).
+ * Maximum O(2,1) orthogonality error `||g^T J g - J||_inf` across all 6 symmetric entries.
+ */
+function o21Err(g) {
+  const c00 = g[0] * g[0] + g[3] * g[3] - g[6] * g[6] - 1;
+  const c11 = g[1] * g[1] + g[4] * g[4] - g[7] * g[7] - 1;
+  const c22 = g[2] * g[2] + g[5] * g[5] - g[8] * g[8] + 1;
+  const c01 = g[0] * g[1] + g[3] * g[4] - g[6] * g[7];
+  const c02 = g[0] * g[2] + g[3] * g[5] - g[6] * g[8];
+  const c12 = g[1] * g[2] + g[4] * g[5] - g[7] * g[8];
+  return Math.max(
+    Math.abs(c00),
+    Math.abs(c11),
+    Math.abs(c22),
+    Math.abs(c01),
+    Math.abs(c02),
+    Math.abs(c12),
+  );
+}
+
+/**
+ * Minimum squared Euclidean distance from the origin to Klein segment `a..b`.
+ */
+function segMinR2(a, b) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  if (l2 < 1e-24) return a[0] * a[0] + a[1] * a[1];
+  const t = Math.max(0, Math.min(1, -(a[0] * dx + a[1] * dy) / l2));
+  const px = a[0] + t * dx;
+  const py = a[1] + t * dy;
+  return px * px + py * py;
+}
+
+/**
+ * Deduplicating hash table of hyperboloid points with orientation parity (`flip`)
+ * using exact hyperbolic distance `-mdot(u, v) <= cosh(tolHyp)`.
  */
 class Seen {
-  constructor() {
+  constructor(tolHyp = 1e-3) {
     this.map = new Map();
+    this.coshTol = Math.cosh(tolHyp);
   }
 
   add(w, flip) {
-    const k = 1 / (1 + w[2]);
-    const x = w[0] * k;
-    const y = w[1] * k;
+    const q = w[2] * w[2] - w[0] * w[0] - w[1] * w[1];
+    if (!(q > 1e-300) || !(w[2] > 0)) return false;
+    const invNorm = 1 / Math.sqrt(q);
+    const u0 = w[0] * invNorm;
+    const u1 = w[1] * invNorm;
+    const u2 = w[2] * invNorm;
+    const k = 1 / (1 + u2);
+    const x = u0 * k;
+    const y = u1 * k;
     if (!Number.isFinite(x + y)) return false;
-    const Q = 65536;
+    const Q = 1024;
     const ix = Math.floor(x * Q);
     const iy = Math.floor(y * Q);
-    const tol = 1e-9 + 2e-6 * Math.max(0, 1 - x * x - y * y);
+    const fl = flip ? 0.5 : 0;
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
-        const cell = this.map.get((ix + dx) * 262144 + (iy + dy) + (flip ? 0.5 : 0));
+        const cell = this.map.get((ix + dx + 2048) * 8192 + (iy + dy + 2048) + fl);
         if (!cell) continue;
-        for (let q = 0; q < cell.length; q += 2) {
-          if (Math.abs(cell[q] - x) < tol && Math.abs(cell[q + 1] - y) < tol) return false;
+        for (let i = 0; i < cell.length; i += 3) {
+          if (u2 * cell[i + 2] - u0 * cell[i] - u1 * cell[i + 1] <= this.coshTol) return false;
         }
       }
     }
-    const key = ix * 262144 + iy + (flip ? 0.5 : 0);
+    const key = (ix + 2048) * 8192 + (iy + 2048) + fl;
     const cell = this.map.get(key);
-    if (cell) cell.push(x, y);
-    else this.map.set(key, [x, y]);
+    if (cell) cell.push(u0, u1, u2);
+    else this.map.set(key, [u0, u1, u2]);
     return true;
   }
 }
@@ -103,11 +144,11 @@ function polyAreaHyp(verts) {
 }
 
 /**
- * Clip a 64-gon circumscribing the Klein unit disc (`apothem = 1.0005`) against `X*w0 + Y*w1 <= w2 - 1`.
+ * Clip an exact 128-gon circumscribing the Klein unit disc (`apothem = 1.0`) against `X*w0 + Y*w1 <= w2 - 1`.
  */
 function clipKleinDomain(els) {
-  const N = 64;
-  const R = 1.0005 / Math.cos(Math.PI / N);
+  const N = 128;
+  const R = 1.0 / Math.cos(Math.PI / N);
   let P = new Array(N);
   let own = new Array(N);
   for (let i = 0; i < N; i++) {
@@ -130,7 +171,7 @@ function clipKleinDomain(els) {
     const rhs = w[2] - 1;
     const n = P.length;
     const s = new Float64Array(n);
-    const eps = 1e-12 * (1 + w[2]);
+    const eps = 1e-11 * (1 + w[2]);
     let cut = false;
     for (let i = 0; i < n; i++) {
       const sv = P[i][0] * nx + P[i][1] * ny - rhs;
@@ -165,21 +206,19 @@ function clipKleinDomain(els) {
     }
   }
 
-  // Collapse zero-length degenerate interior edges caused by triple intersections.
+  // Drop zero-length degenerate edges and phantom wall slivers lying strictly on/outside the unit circle.
   const keepP = [];
   const keepO = [];
-  const inside = (q) => q[0] * q[0] + q[1] * q[1] < 1 - 1e-12;
+  const inside = (q) => q[0] * q[0] + q[1] * q[1] < 1 - 1e-10;
   for (let i = 0; i < P.length; i++) {
     const j = (i + 1) % P.length;
-    if (
-      own[i] < 0 ||
-      !inside(P[i]) ||
-      !inside(P[j]) ||
-      dist(kleinToHyp(P[i]), kleinToHyp(P[j])) > 1e-7
-    ) {
-      keepP.push(P[i]);
-      keepO.push(own[i]);
+    if (Math.hypot(P[j][0] - P[i][0], P[j][1] - P[i][1]) < 1e-6) continue;
+    if (own[i] >= 0) {
+      if (segMinR2(P[i], P[j]) >= 1 - 1e-7) continue;
+      if (inside(P[i]) && inside(P[j]) && dist(kleinToHyp(P[i]), kleinToHyp(P[j])) <= 1e-7) continue;
     }
+    keepP.push(P[i]);
+    keepO.push(own[i]);
   }
   return keepP.length >= 3 ? { P: keepP, own: keepO } : { P, own };
 }
@@ -279,18 +318,21 @@ export function buildFluidDomain(model) {
   const M0ci = inv(geoC.M[domPants]);
 
   const els = [];
-  const seen = new Seen();
+  const seen = new Seen(2e-3);
   seen.add([0, 0, 1], false);
 
-  const take = (g, flip) => {
+  const take = (g, flip, hops = 0, errBound = 0) => {
     const w = [g[2], g[5], g[8]];
     if (!(w[2] > 1 + 1e-6) || !(w[2] <= Z_FAR) || !Number.isFinite(w[0] + w[1] + w[2])) return false;
-    if (Math.abs(w[0] * w[0] + w[1] * w[1] - w[2] * w[2] + 1) > 1e-9 * w[2] * w[2]) return false;
-    const t2 = g[0] * g[0] + g[3] * g[3] - g[6] * g[6];
-    if (Math.abs(t2 - 1) > 1e-6 * w[2] * w[2]) return false;
-    if (!seen.add(w, flip)) return false;
+    const oe = o21Err(g);
+    if (!(oe <= (hops === 0 ? 1e-4 * w[2] : 1e-7 * w[2]))) return false;
+    const totalErr = Math.max(errBound, oe);
+    if (hops > 0 && totalErr > 1e-6) return false;
     const gm = tidy(g);
-    els.push({ g: gm, w: [gm[2], gm[5], gm[8]], flip: det(gm) < 0 });
+    const wm = [gm[2], gm[5], gm[8]];
+    const flm = det(gm) < 0;
+    if (!seen.add(wm, flm)) return false;
+    els.push({ g: gm, w: wm, flip: flm, hops, err: totalErr });
     return true;
   };
 
@@ -307,13 +349,13 @@ export function buildFluidDomain(model) {
       const g = mul(t.M, M0ci);
       const flip = det(g) < 0;
       if (flip && !(st.B || st.X || st.mirrorDouble)) continue;
-      take(g, flip);
+      take(g, flip, 0, Math.max(1e-13 * g[8], o21Err(g)));
     }
 
     let closedExact = false;
     if (els.length) {
-      const near = els.slice().sort((a, b) => a.w[2] - b.w[2]).slice(0, 48);
-      for (let round = 0; round < 4; round++) {
+      const baseNear = els.filter((e) => e.hops === 0).sort((a, b) => a.w[2] - b.w[2]).slice(0, 48);
+      for (let round = 0; round < 3; round++) {
         const poly = clipKleinDomain(els);
         if (!poly) break;
         finalPoly = poly;
@@ -333,19 +375,20 @@ export function buildFluidDomain(model) {
         const before = els.length;
 
         for (const a of owners) {
-          const gi = inv(a.g);
-          take(gi, a.flip);
+          take(inv(a.g), a.flip, a.hops, a.err * 2);
         }
 
-        const pool = owners.concat(near);
         for (const a of owners) {
-          for (const b of pool) {
+          if (a.hops > 1) continue;
+          for (const b of baseNear) {
             const prod8 = a.g[8] * b.g[8];
-            const lim = Math.max(SOUND, 1e-7 * prod8) * prod8;
-            const g = mul(a.g, b.g);
-            if (g[8] <= Z_FAR && g[8] > lim && g[8] >= 1.05) take(g, a.flip !== b.flip);
-            const h = mul(b.g, a.g);
-            if (h[8] <= Z_FAR && h[8] > lim && h[8] >= 1.05) take(h, a.flip !== b.flip);
+            const baseErr = a.err + b.err + 1e-13 * prod8;
+            for (const g of [mul(a.g, b.g), mul(b.g, a.g)]) {
+              if (!(g[8] > 1 + 1e-5) || g[8] > Z_FAR) continue;
+              const errG = (prod8 / Math.max(1, g[8])) * baseErr;
+              if (errG > 1e-6) continue;
+              take(g, a.flip !== b.flip, a.hops + 1, errG);
+            }
           }
         }
         if (els.length === before || els.length > 20000) break;
@@ -374,7 +417,7 @@ export function buildFluidDomain(model) {
         }
         if (prevSig !== null && ownerSig === prevSig) break;
       }
-    } else if (reach >= 6.8 && prevSig !== null && ownerSig === prevSig) {
+    } else if (reach >= 6.8 && prevSig !== null && ownerSig === prevSig && ((st.F || 0) > 0 || rimEdges === 0)) {
       break;
     }
 
@@ -382,15 +425,16 @@ export function buildFluidDomain(model) {
   }
 
   // Extract owner walls and ensure every selected wall's inverse is included if distinct.
-  const wallSeen = new Seen();
+  const wallSeen = new Seen(2e-3);
   wallSeen.add([0, 0, 1], false);
   const selected = [];
-  const addWall = (gm) => {
+  const addWall = (g) => {
+    const gm = tidy(g);
     const w = [gm[2], gm[5], gm[8]];
     const flip = det(gm) < 0;
     if (!(w[2] > 1 + 1e-6)) return;
     if (wallSeen.add(w, flip)) {
-      selected.push({ w, g: gm, gInv: inv(gm), flip });
+      selected.push({ w, g: gm, gInv: tidy(inv(gm)), flip });
     }
   };
 

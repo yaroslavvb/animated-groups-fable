@@ -326,7 +326,7 @@ function ensureFluidDomain(preserve = false, oldPicToDom = null) {
     return null;
   }
   let remapM = null;
-  if (preserve && prev && prev.kind === 'H' && next.kind === 'H' && prev.domPants !== next.domPants && oldPicToDom && oldPicToDom.M) {
+  if (preserve && prev && prev.kind === 'H' && next.kind === 'H' && oldPicToDom && oldPicToDom.M) {
     const newPicToDom = picToDomMatrix(m, next);
     if (newPicToDom && newPicToDom.M) remapM = mul(oldPicToDom.M, inv(newPicToDom.M));
   }

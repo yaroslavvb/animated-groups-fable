@@ -45,7 +45,10 @@ import {
   settle,
   recentre,
   fence,
+  featuresOf,
+  refresh,
 } from '../src/model.js';
+import { geometry, tilesWithin } from '../src/tree.js';
 import { scene } from '../src/pattern.js';
 import { rng } from './support.js';
 
@@ -654,4 +657,103 @@ test('tight domain box captures folded points and scales 23∞ texel density and
       }
     }
   }
+});
+
+test('buildFluidDomain produces discrete exact walls across modified lengths and twists', () => {
+  const verifyCase = (sig, lens, tws, needsCut = false) => {
+    const m = makeModel(parseSignature(sig));
+    if (needsCut) {
+      const fs = featuresOf(m);
+      doCut(m, fs[0].end, fs[1].end);
+    }
+    const cuts = cutsOf(m);
+    cuts.forEach((c, i) => {
+      if (lens && lens[i] !== undefined) setLen(m, c.id, lens[i]);
+      if (tws && tws[i] !== undefined && c.mir === undefined) setTw(m, c.id, tws[i]);
+    });
+    refresh(m);
+    const dom = buildFluidDomain(m);
+    assert.ok(dom && dom.kind === 'H', `${sig}(${lens},${tws}): domain built`);
+
+    const geoC = geometry({ ...m.st, root: dom.domPants, view: dom.C0 });
+    const M0ci = inv(geoC.M[dom.domPants]);
+    const tiles = [];
+    for (const t of tilesWithin(geoC, Math.cosh(8.2))) {
+      if (t.y !== dom.domPants || t.par !== 0) continue;
+      const g = mul(t.M, M0ci);
+      const fl = det(g) < 0;
+      if (fl && !m.st.B) continue;
+      tiles.push({ g, w: [g[2], g[5], g[8]], flip: fl });
+    }
+
+    let minSame = Infinity;
+    for (let i = 0; i < dom.walls.length; i++) {
+      const wi = dom.walls[i];
+      for (let j = i + 1; j < dom.walls.length; j++) {
+        if (wi.flip === dom.walls[j].flip) minSame = Math.min(minSame, dist(wi.w, dom.walls[j].w));
+      }
+      if (wi.w[2] <= Math.cosh(8.0)) {
+        let best = Infinity;
+        for (const t of tiles) if (t.flip === wi.flip) best = Math.min(best, dist(wi.w, t.w));
+        assert.ok(best < 1e-3, `${sig}(${lens},${tws}): wall ${i} matches tilesWithin (best=${best})`);
+      }
+    }
+    assert.ok(minSame >= 0.05, `${sig}(${lens},${tws}): discrete same-flip walls minSame=${minSame}`);
+
+    for (let a = 0; a < 16; a++) {
+      for (const r of [0.5, 0.85, 0.94]) {
+        const ang = (a * Math.PI) / 8;
+        const f = foldPoint(dom, fromDisc(r * Math.cos(ang), r * Math.sin(ang)), 48);
+        assert.ok(f.steps < 28, `${sig}(${lens},${tws}): fold steps=${f.steps} < 28`);
+        let minZ = f.q[2];
+        for (const t of tiles) {
+          const zn = f.q[2] * t.w[2] - f.q[0] * t.w[0] - f.q[1] * t.w[1];
+          if (zn < minZ) minZ = zn;
+        }
+        assert.ok(minZ >= f.q[2] - 2e-3 * f.q[2], `${sig}(${lens},${tws}): missing closer wall minZ=${minZ} < q2=${f.q[2]}`);
+      }
+    }
+
+    // Mirror symmetry across collar top mirror line when crowned.
+    for (let y = 0; y < m.st.pants.length; y++) {
+      if (!m.st.pants[y][1]?.twin) continue;
+      const pic = picToDomMatrix(m, dom);
+      const Rpic = reflect(apply(m.geo.M[y], [1, 0, 0]));
+      for (const [zx, zy] of [[0.18, 0.25], [-0.32, 0.14], [0.42, -0.28], [-0.20, -0.33]]) {
+        const p1 = fromDisc(zx, zy);
+        const p2 = apply(Rpic, p1);
+        const q2 = apply(pic.M, p2);
+        const f1 = foldPoint(dom, apply(pic.M, p1), 40);
+        const f2 = foldPoint(dom, q2, 40);
+        assert.ok(dist(f1.q, f2.q) < 1e-5 + 1e-7 * q2[2], `${sig}(${lens},${tws}): mirror fold mismatch ${dist(f1.q, f2.q)}`);
+      }
+    }
+  };
+
+  for (const tw2 of [-0.48, -0.35, -0.20, 0, 0.10, 0.20, 0.35, 0.45, 0.50]) {
+    verifyCase('o*∞', undefined, [0, tw2]);
+  }
+  verifyCase('o*∞', undefined, [0.35, 0.20]);
+  verifyCase('o*∞', [5.0, 4.5], [0.4, -0.35]);
+  verifyCase('o*∞', [2.0, 4.5], [0, -0.35]);
+  verifyCase('o*∞', [0.6, 0.8], [0.4, -0.4]);
+  verifyCase('o*∞', [6.5, 2.4], [0.35, 0.2]);
+
+  for (const tw of [0, 0.10, 0.20, 0.45, -0.35]) {
+    verifyCase('22*∞', undefined, [tw]);
+  }
+  verifyCase('22*∞', [4.5], [0]);
+  verifyCase('22*∞', [6.0], [0.4]);
+
+  verifyCase('∞∞∞∞', undefined, [0.35], true);
+  verifyCase('222∞', undefined, [0.35], true);
+  verifyCase('333∞', undefined, [0.35], true);
+  verifyCase('o∞', undefined, [0.35, -0.35]);
+  verifyCase('oo', [5.0, 4.0, 3.0], [0.4, -0.3, 0.2]);
+  verifyCase('3333', [5.5], [0.4], true);
+  verifyCase('o*', [5.0, 2.0], [0.4]);
+  verifyCase('333*', [4.5, 2.0], [0.35]);
+  verifyCase('33*23', [3.0, 3.0], [0.35, -0.35]);
+  verifyCase('o33', [4.5, 2.5], [0.4, -0.35]);
+  verifyCase('fff', [5.0, 5.0, 5.0], undefined);
 });
