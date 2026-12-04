@@ -97,9 +97,9 @@ function fadeStops(ink, ratio, least = 0) {
 const EDGE_MIN = 0.8, EDGE_FLOOR = 0.2;
 const mixHex = (a, b, t) => { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t); return `rgb(${ch(16)},${ch(8)},${ch(0)})`; };
 
-export const PAT_TIER_FACTORS = [1.0, 0.78, 0.625];
-export const PAT_MAX_SIDE = 1280;
-export const PAT_PX_PER_CSS_MIN = 1.0;
+export const PAT_TIER_FACTORS = [1.0, 0.85, 0.74];
+export const PAT_MAX_SIDE = 1200;
+export const PAT_PX_PER_CSS_MIN = 1.1;
 export function patDprOf(i, dpr, W, H) {
   const d = Math.max(0.25, dpr || 1);
   const side = Math.max(1, W || 1, H || 1);

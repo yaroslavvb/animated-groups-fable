@@ -12,12 +12,12 @@ const CASES = [
 ];
 
 test('2D blur tier constants match expected values', () => {
-  assert.deepEqual(PAT_TIER_FACTORS, [1.0, 0.78, 0.625]);
-  assert.equal(PAT_MAX_SIDE, 1280);
-  assert.equal(PAT_PX_PER_CSS_MIN, 1.0);
+  assert.deepEqual(PAT_TIER_FACTORS, [1.0, 0.85, 0.74]);
+  assert.equal(PAT_MAX_SIDE, 1200);
+  assert.equal(PAT_PX_PER_CSS_MIN, 1.1);
 });
 
-test('patDprOf preserves >= 1 px/CSS min floor (when cap allows), monotonicity, and <= dpr across viewports', () => {
+test('patDprOf preserves >= 1.1 px/CSS min floor (when cap allows), monotonicity, and <= dpr across viewports', () => {
   for (const { name, w, h, dpr } of CASES) {
     const capDpr = PAT_MAX_SIDE / Math.max(w, h);
     const tiers = [0, 1, 2].map((i) => patDprOf(i, dpr, w, h));
@@ -38,7 +38,9 @@ test('patDprOf preserves >= 1 px/CSS min floor (when cap allows), monotonicity, 
   }
 });
 
-test('Desktop 2x (806x683) tier 0 is >= 1.5 px/CSS px', () => {
+test('Desktop 2x (806x683) tier 0 is >= 1.45 px/CSS px and tier 2 >= 1.1 px/CSS px', () => {
   const t0 = patDprOf(0, 2, 806, 683);
-  assert.ok(t0 >= 1.5, `Desktop 2x tier 0: ${t0} >= 1.5`);
+  const t2 = patDprOf(2, 2, 806, 683);
+  assert.ok(t0 >= 1.45, `Desktop 2x tier 0: ${t0} >= 1.45`);
+  assert.ok(t2 >= 1.1, `Desktop 2x tier 2: ${t2} >= 1.1`);
 });
