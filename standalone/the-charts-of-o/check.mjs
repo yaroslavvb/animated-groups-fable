@@ -62,6 +62,29 @@ const mathRes = await pg.evaluate(() => {
   const edgeLens = vh.map((p, i) => Math.hypot(p[0] - vh[(i + 1) % 6][0], p[1] - vh[(i + 1) % 6][1]));
   const hexEq = edgeLens.every((l) => Math.abs(l - edgeLens[0]) < 1e-9);
 
+  // c0 invariance under T and T^-1 + vertex placement under S and ST
+  const modDist = (x, y, a, b) => {
+    const { e1, e2 } = c.latticeBasis(x, y);
+    let best = 1e9;
+    for (let k = -2; k <= 2; k++) for (let m = -2; m <= 2; m++) {
+      best = Math.min(best, Math.hypot(a[0] - b[0] + m * e1[0] + k * e2[0], a[1] - b[1] + m * e1[1] + k * e2[1]));
+    }
+    return best;
+  };
+  let c0InvT = true;
+  for (const [x, y] of [[0, HT], [0.5, HT], [0, 1], [0, 2], [0.2, 1.3], [-0.35, 0.72]]) {
+    const a = c.voronoiCell(x, y).c0;
+    const b = c.voronoiCell(x + 1, y).c0;
+    const d = c.voronoiCell(x - 1, y).c0;
+    if (modDist(x, y, a, b) > 1e-9 || modDist(x, y, a, d) > 1e-9) c0InvT = false;
+  }
+  const vertexDist = (x, y) => {
+    const vc = c.voronoiCell(x, y);
+    return Math.min(...vc.verts.map((v) => modDist(x, y, [0, 0], [vc.c0[0] + v[0], vc.c0[1] + v[1]])));
+  };
+  const cornerOnVertex = [[0, 1], [-0.5, 0.5], [0, HT], [0, 2 / Math.sqrt(3)], [0.5, HT], [1.5, HT]].every(([x, y]) => vertexDist(x, y) < 1e-9);
+  const q3HashReduced = c.reduceTau(0.5, 0.866);
+
   return {
     kI: close(kI, [0, 0]),
     kR: close(kR, [0.5, 0]),
@@ -72,6 +95,9 @@ const mathRes = await pg.evaluate(() => {
     r3Ok: close([r3.x, r3.y], [0, 2]) && r3.g.join(',') === '1,-1,1,0',
     invT,
     hexEq,
+    c0InvT,
+    cornerOnVertex,
+    q3HashInFund: q3HashReduced.inFund && q3HashReduced.word === 'in ℱ',
     tileCount: c.tileCount,
     initX: c.x,
     initY: c.y,
@@ -88,6 +114,9 @@ ok('reduceTau(0, √3/2) -> (0, 2/√3) via S', mathRes.r2Ok);
 ok('reduceTau(1, 0.5) -> (0, 2) via TS', mathRes.r3Ok);
 ok('Voronoi cell invariant under T (τ=i vs τ=1+i)', mathRes.invT);
 ok('Voronoi cell at Q3 is an equilateral hexagon', mathRes.hexEq);
+ok('Voronoi c0 invariant under T and T^-1 across charts', mathRes.c0InvT);
+ok('Tile corners sit on Voronoi vertices under S and ST', mathRes.cornerOnVertex);
+ok('Rounded Q3 hash (#x=0.5&y=0.866) classifies in ℱ', mathRes.q3HashInFund);
 ok('Klein modular tiling has > 200 tiles', mathRes.tileCount > 200, `count=${mathRes.tileCount}`);
 ok('Opens at Hexagonal Q3 in ℱ', Math.abs(mathRes.initX - 0.5) < 1e-6 && Math.abs(mathRes.initY - Math.sqrt(3) / 2) < 1e-6 && mathRes.initInFund);
 
@@ -163,7 +192,91 @@ await pg.waitForTimeout(100);
 const afterReset = await pg.evaluate(() => ({ j: window.__charts.j, state: document.getElementById('jplay').dataset.state }));
 ok('Reset returns Unfold to 0 and forward play', afterReset.j === 0 && afterReset.state === 'play', JSON.stringify(afterReset));
 
-// 7. Hash state restore
+// 7. Pixel-level pattern invariance under full Dehn twist T (plane, tube, torus)
+// Warm up #plane readback so Chromium switches to CPU rasterization consistently across all captures.
+await pg.evaluate(() => {
+  const ctx = document.getElementById('plane').getContext('2d');
+  ctx.getImageData(0, 0, 1, 1);
+  ctx.getImageData(0, 0, 1, 1);
+});
+
+const compareTwistPair = async (x0, x1, y, j) => {
+  const grab = async (x) => {
+    await pg.evaluate(({ x, y, j }) => {
+      window.__charts.setJourney(j);
+      window.__charts.setTau(x, y);
+    }, { x, y, j });
+    await pg.waitForTimeout(160);
+    return await pg.evaluate(() => {
+      const pCv = document.getElementById('plane');
+      const pCtx = pCv.getContext('2d');
+      const pData = Array.from(pCtx.getImageData(0, 0, pCv.width, pCv.height).data);
+      const tCv = document.getElementById('torus');
+      const gl = tCv.getContext('webgl');
+      const tBuf = new Uint8Array(tCv.width * tCv.height * 4);
+      gl.readPixels(0, 0, tCv.width, tCv.height, gl.RGBA, gl.UNSIGNED_BYTE, tBuf);
+      return { pw: pCv.width, ph: pCv.height, pData, tw: tCv.width, th: tCv.height, tData: Array.from(tBuf) };
+    });
+  };
+  const A = await grab(x0);
+  const B = await grab(x1);
+  const diffCanvas = (w, h, a, b, tol) => {
+    const isCut = (r, g, bl) => (r - bl > 28 && r > g + 6) || (bl - g > 12);
+    const isAmber = (r, g, bl) => r - bl > 60 && r > g + 15;
+    const mask = new Uint8Array(w * h);
+    let amberA = 0, amberMoved = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const idx = 4 * (y * w + x);
+      const rA = a[idx], gA = a[idx + 1], bA = a[idx + 2];
+      const rB = b[idx], gB = b[idx + 1], bB = b[idx + 2];
+      if (isAmber(rA, gA, bA)) {
+        amberA++;
+        if (!isAmber(rB, gB, bB)) amberMoved++;
+      }
+      if (isCut(rA, gA, bA) || isCut(rB, gB, bB)) {
+        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+          const yy = y + dy, xx = x + dx;
+          if (yy >= 0 && yy < h && xx >= 0 && xx < w) mask[yy * w + xx] = 1;
+        }
+      }
+    }
+    let kept = 0, matched = 0;
+    for (let p = 0; p < w * h; p++) {
+      if (mask[p]) continue;
+      kept++;
+      const i = 4 * p;
+      const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+      if (d <= tol) matched++;
+    }
+    return { matchRatio: matched / Math.max(1, kept), amberA, amberMoveRatio: amberMoved / Math.max(1, amberA) };
+  };
+  return {
+    plane: diffCanvas(A.pw, A.ph, A.pData, B.pData, 10),
+    torus: diffCanvas(A.tw, A.th, A.tData, B.tData, 16),
+  };
+};
+
+const twistTube = await compareTwistPair(0, 1, 0.866, 0.5);
+ok('Tube (j=0.5, y=0.866): pattern invariant x=0 vs x=1 (plane & tube)',
+  twistTube.plane.matchRatio > 0.995 && twistTube.torus.matchRatio > 0.97 && twistTube.torus.amberA > 50 && twistTube.torus.amberMoveRatio > 0.3,
+  JSON.stringify(twistTube));
+
+const twistTorus = await compareTwistPair(0, 1, 0.866, 0);
+ok('Torus (j=0, y=0.866): pattern invariant x=0 vs x=1 and amber cut moves',
+  twistTorus.plane.matchRatio > 0.995 && twistTorus.torus.matchRatio > 0.97 && twistTorus.torus.amberA > 50 && twistTorus.torus.amberMoveRatio > 0.3,
+  JSON.stringify(twistTorus));
+
+const twistQ3 = await compareTwistPair(0.5, 1.5, Math.sqrt(3) / 2, 0);
+ok('Q3 (j=0, x=0.5 vs x=1.5): torus pattern invariant under T',
+  twistQ3.torus.matchRatio > 0.97 && twistQ3.torus.amberA > 50 && twistQ3.torus.amberMoveRatio > 0.3,
+  JSON.stringify(twistQ3));
+
+const twistP2 = await compareTwistPair(0, 1, 1, 0.5);
+ok('P2 (j=0.5, x=0 vs x=1): plane & tube pattern invariant under T',
+  twistP2.plane.matchRatio > 0.995 && twistP2.torus.matchRatio > 0.97 && twistP2.torus.amberMoveRatio > 0.3,
+  JSON.stringify(twistP2));
+
+// 8. Hash state restore
 const hashBase = url.split('#')[0];
 await pg.goto(hashBase + '#x=1.25&y=1.4&j=0.5', { waitUntil: 'networkidle' });
 await pg.waitForTimeout(200);
@@ -175,7 +288,7 @@ if (!url.startsWith('http')) {
   await pg.screenshot({ path: '/tmp/charts-unfold1.png' });
 }
 
-// 8. Desktop & Mobile layout overflow checks
+// 9. Desktop & Mobile layout overflow checks
 await pg.goto(hashBase, { waitUntil: 'networkidle' });
 await pg.waitForTimeout(250);
 const desktopLayout = await pg.evaluate(() => {
