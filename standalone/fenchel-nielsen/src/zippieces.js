@@ -22,9 +22,13 @@ const word = (n) => (n >= 0 && n < WORDS.length ? WORDS[n] : String(n));
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const and = (list) => (list.length <= 1 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]);
 
-const TYPES = ['point', 'handle', 'rim'];
-const PIECE = { point: ['wedge', 'wedges'], handle: ['five-sided piece', 'five-sided pieces'], rim: ['band', 'bands'] };
-const KIND = { cone: ['cone point', 'cone points'], cusp: ['cusp', 'cusps'], handle: ['handle', 'handles'], mirror: ['mirror', 'mirrors'], funnel: ['open funnel', 'open funnels'], crown: ['crown', 'crowns'] };
+const TYPES = ['point', 'handle', 'cross', 'rim'];
+const PIECE = { point: ['wedge', 'wedges'], handle: ['five-sided piece', 'five-sided pieces'], cross: ['crosscap wedge', 'crosscap wedges'], rim: ['band', 'bands'] };
+const KIND = {
+  cone: ['cone point', 'cone points'], cusp: ['cusp', 'cusps'], handle: ['handle', 'handles'], cross: ['crosscap', 'crosscaps'],
+  mirror: ['mirror', 'mirrors'], funnel: ['open funnel', 'open funnels'], crown: ['crown', 'crowns'], plate: ['mirror disc', 'mirror discs'],
+  corner: ['mirror corner', 'mirror corners'], halfFunnel: ['half-funnel', 'half-funnels'], sphere: ['sphere', 'spheres'],
+};
 
 /**
  * piecesOf(patch) -> null | { E, N, middle, parts, groups, steps, attach, words }
@@ -97,8 +101,9 @@ export function layoutOf(pieces, R = 1) {
     nx /= l; ny /= l;
     // (toward the piece's own corners, whichever way round the chord runs)
     let cx = 0, cy = 0;
+    const midN = Math.max(1, o.length - 2);
     for (let k = 1; k < o.length - 1; k++) { cx += o[k][0]; cy += o[k][1]; }
-    cx = cx / (o.length - 2) - (a[0] + b[0]) / 2; cy = cy / (o.length - 2) - (a[1] + b[1]) / 2;
+    cx = cx / midN - (a[0] + b[0]) / 2; cy = cy / midN - (a[1] + b[1]) / 2;
     return nx * cx + ny * cy >= 0 ? [nx, ny] : [-nx, -ny];
   });
   const offset = parts.map(() => [0, 0]);
@@ -123,18 +128,20 @@ export function layoutOf(pieces, R = 1) {
 }
 
 /** The mean of some points. */
-export const centreOf = (pts) => { let x = 0, y = 0; for (const p of pts) { x += p[0]; y += p[1]; } return [x / pts.length, y / pts.length]; };
+export const centreOf = (pts) => { if (!pts || !pts.length) return [0, 0]; let x = 0, y = 0; for (const p of pts) { x += p[0]; y += p[1]; } return [x / pts.length, y / pts.length]; };
 
 // ---- what the page says
 
 /** A group in words: "three wedges for the cone points and the cusp", "a band for the mirror". */
 function groupWords(g, parts) {
-  const n = g.parts.length, what = g.kinds.map((k) => { const c = g.parts.filter((i) => parts[i].kind === k).length; return 'the ' + KIND[k][c === 1 ? 0 : 1]; });
-  return (n === 1 ? 'a ' + PIECE[g.type][0] : word(n) + ' ' + PIECE[g.type][1]) + ' for ' + and(what);
+  const n = g.parts.length, piece = PIECE[g.type] || ['piece', 'pieces'];
+  const what = g.kinds.map((k) => { const c = g.parts.filter((i) => parts[i].kind === k).length, kn = KIND[k] || ['feature', 'features']; return 'the ' + kn[c === 1 ? 0 : 1]; });
+  return (n === 1 ? 'a ' + piece[0] : word(n) + ' ' + piece[1]) + ' for ' + and(what);
 }
 
 /** What lies there before anything is zipped. */
 export function sayPieces(pieces) {
+  if (!pieces || !pieces.groups || !pieces.groups.length) return '';
   const lists = pieces.groups.map((g) => groupWords(g, pieces.parts));
   if (!pieces.middle) return `Two pieces: ${and(lists)}. First the two are zipped together, gray edge to gray edge.`;
   return `${cap(word(pieces.N + 1))} pieces: the middle, and round it ${and(lists)}. First each is zipped to the middle, gray edge to gray edge.`;
@@ -142,6 +149,7 @@ export function sayPieces(pieces) {
 
 /** What step k of the putting together does. */
 export function sayJoin(pieces, k) {
+  if (!pieces || !pieces.steps) return '';
   const step = pieces.steps[k];
   if (!step) return '';
   if (!pieces.middle) return 'The two pieces are zipped together: one seam, and it is gone.';
@@ -151,15 +159,17 @@ export function sayJoin(pieces, k) {
     return one ? `The wedge is zipped to the middle. Its two coloured sides are a pair still to zip: the ${what}.` : `The wedges are zipped to the middle. The two coloured sides of each are a pair still to zip: a ${what}.`;
   }
   if (g.type === 'handle') return one ? 'The five-sided piece is zipped to the middle. Its coloured sides are two pairs still to zip: the handle.' : 'The five-sided pieces are zipped to the middle. The coloured sides of each are two pairs still to zip: a handle.';
-  const rim = kind ? KIND[kind][0] : 'rim';
+  if (g.type === 'cross') return one ? 'The crosscap wedge is zipped to the middle. Its two coloured sides point the same way: a crosscap.' : 'The crosscap wedges are zipped to the middle. The two coloured sides of each point the same way: a crosscap.';
+  const rim = kind && KIND[kind] ? KIND[kind][0] : 'rim';
   return one ? `The band is zipped to the middle. Its two ends are a pair still to zip; what lies between stays open: the ${rim}.` : `The bands are zipped to the middle. The two ends of each are a pair still to zip; what lies between stays open: a ${rim}.`;
 }
 
 /** What a step brings to the middle, in a few words (what its button says to a screen reader). */
 export function whatJoin(pieces, k) {
+  if (!pieces || !pieces.steps) return '';
   const step = pieces.steps[k];
   if (!step) return '';
   if (!pieces.middle) return 'the two pieces together';
-  const g = pieces.groups[step.groups[0]];
-  return `the ${PIECE[g.type][g.parts.length === 1 ? 0 : 1]} to the middle`;
+  const g = pieces.groups[step.groups[0]], piece = PIECE[g.type] || ['piece', 'pieces'];
+  return `the ${piece[g.parts.length === 1 ? 0 : 1]} to the middle`;
 }
