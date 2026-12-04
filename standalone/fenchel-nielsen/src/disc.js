@@ -25,6 +25,54 @@ import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/m
 const FUNNEL_LEVELS = [0.5, 1, 1.5, 2, 2.5, 3], FUNNEL_NAME_AT = 0.45;
 
 const TAU = 2 * Math.PI;
+// A comma is an outline of some thirty points (commas.js), and drawn with straight sides the round of its head shows
+// six of them (his note, Fri 4 Dec 2026: "The commas look slightly unpleasant, I can see angles, find a way to make
+// it smoother"). A copy this many px large or more is drawn as a curve instead: from the middle of each side to the
+// middle of the next, bent towards the corner between them (a quadratic with the corner as its control point). The
+// curve touches every side at its middle, so the round of the head, six sides to the half turn, becomes a circle to
+// one part in a thousand; the tail's tip, where the outline has the same point twice, stays a point. It costs two additions a
+// point and no square root (the closed Catmull-Rom spline of the pane was measured first: half as much again on a
+// flat pattern's paint). A smaller copy's sides are under 2 px long, where a corner cannot be told from a curve: it
+// keeps its straight sides, so the thousands of small ones near the rim cost what they did.
+// And a curve needs fewer points than straight sides do: along a comma's two long sides, which turn 5 to 10 degrees
+// a point, every second or third point carries it (roundKeep), so a comma is some twenty curves where it was thirty
+// lines, and the picture paints as fast as it did.
+export const COMMA_ROUND_PX = 16;
+const ROUND_KEEP = new WeakMap(), ROUND_SHARP = (24 * Math.PI) / 180, ROUND_TURN = (15 * Math.PI) / 180;
+/**
+ * Which points of a closed outline its curve is led by (indices, in order): every point where the outline turns
+ * ROUND_SHARP or more (the round of a comma's head) or that is given twice (its tip: both are kept, and the curve has
+ * its corner there), and of the others so many that the outline turns no more than ROUND_TURN between two that are
+ * kept. hyp: the points lie on the hyperboloid (their angles are read in the Poincare disc, which keeps angles).
+ */
+export function roundKeep(poly, hyp = false) {
+  let keep = ROUND_KEEP.get(poly);
+  if (keep) return keep;
+  const n = poly.length, X = new Float64Array(n), Y = new Float64Array(n), out = [];
+  for (let i = 0; i < n; i++) { const q = poly[i], w = hyp ? 1 / (1 + q[2]) : 1; X[i] = q[0] * w; Y[i] = q[1] * w; }
+  let acc = 0;
+  for (let i = 0; i < n; i++) {
+    const a = i === 0 ? n - 1 : i - 1, b = i + 1 === n ? 0 : i + 1;
+    const ux = X[i] - X[a], uy = Y[i] - Y[a], vx = X[b] - X[i], vy = Y[b] - Y[i], lu = ux * ux + uy * uy, lv = vx * vx + vy * vy;
+    const twice = !(lu > 1e-18) || !(lv > 1e-18), t = twice ? 0 : Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy));
+    if (twice || t >= ROUND_SHARP || acc + t > ROUND_TURN) { out.push(i); acc = 0; } else acc += t;
+  }
+  keep = out.length >= 3 ? Int16Array.from(out) : Int16Array.from({ length: n }, (_, i) => i);
+  ROUND_KEEP.set(poly, keep);
+  return keep;
+}
+/**
+ * The curve of a closed outline, for a test or another drawer: path gets moveTo, quadraticCurveTo and closePath.
+ * xs, ys: the outline's n points in px (a point given twice running stays a corner).
+ */
+export function roundOutline(path, xs, ys, n) {
+  if (n < 3) { for (let i = 0; i < n; i++) { if (i) path.lineTo(xs[i], ys[i]); else path.moveTo(xs[i], ys[i]); } if (n > 1) path.closePath(); return; }
+  const mx0 = (xs[0] + xs[1]) / 2, my0 = (ys[0] + ys[1]) / 2;
+  path.moveTo(mx0, my0);
+  for (let i = 1; i < n; i++) { const j = i + 1 === n ? 0 : i + 1; path.quadraticCurveTo(xs[i], ys[i], (xs[i] + xs[j]) / 2, (ys[i] + ys[j]) / 2); }
+  path.quadraticCurveTo(xs[0], ys[0], mx0, my0);
+  path.closePath();
+}
 // The ink of the lines to a corner at infinity, by how far they are drawn from the corner's place on the rim: none
 // within some r0, all of `ink` from r1 = r0 sqrt(ratio) on, and between the two as the room a line has there, which
 // goes as the square of that distance (see where the mirror of a crown is drawn). As the colour stops of a radial
@@ -196,10 +244,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   /** What the last picture marked (for the checks): { n: { order: how many shapes }, big: { order: the largest, { x, y, r, ang } in CSS px }, dots }. */
   let markStats = { n: {}, big: {}, dots: 0 };
   D.marks = () => markStats;
+  /** How the last picture drew its commas (for the checks): { round: copies drawn as curves, plain: with straight sides }. */
+  let commaStats = { round: 0, plain: 0 }, s2x = new Float64Array(64), s2y = new Float64Array(64);
+  D.commaStats = () => commaStats;
   D.names = () => tags.list.map((t) => ({ kind: t.kind, f: t.f, x: t.x, y: t.y, a: t.a, goal: t.goal, seen: t.seen }));
 
   D.draw = (o) => {
     D.kind = o.kind;
+    commaStats = { round: 0, plain: 0 };
     if (o.chart !== undefined) D.chart = o.chart === 'uhp' || o.chart === 'klein' ? o.chart : 'disc';
     if (o.uhpAngle !== undefined) D.uhpAngle = Number.isFinite(o.uhpAngle) ? o.uhpAngle : 0;
     ensureSize();
@@ -459,13 +511,26 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       // 2. Spherical commas
       if (o.sphereCommas && o.sphereCommas.polys && o.sphereCommas.polys.length) {
         const byCol = new Map();
+        const roundS2 = (path, pts, M) => {
+          const m = pts.length;
+          if (m < 3) return false;
+          if (s2x.length < m) { s2x = new Float64Array(m + 32); s2y = new Float64Array(m + 32); }
+          for (let i = 0; i < m; i++) {
+            const q = xform3(M, pts[i]);
+            if (!(q[2] >= 0)) return false;
+            s2x[i] = cx + Rpx * q[0]; s2y[i] = cy - Rpx * q[1];
+          }
+          roundOutline(path, s2x, s2y, m);
+          return true;
+        };
         for (const p of o.sphereCommas.polys) {
           const c3 = xform3(viewS, p.center);
           if (c3[2] < -0.25) continue;
           const col = o.colors[p.colorIdx % Math.max(1, o.colors.length)] || '#0072B2';
           let path = byCol.get(col);
           if (!path) byCol.set(col, (path = new Path2D()));
-          traceS2(path, p.pts, viewS, true, true);
+          // (one that faces the eye whole: the curve through its points; one the limb cuts: its straight sides, cut)
+          if (roundS2(path, p.pts, viewS)) commaStats.round++; else { traceS2(path, p.pts, viewS, true, true); commaStats.plain++; }
         }
         for (const [col, path] of byCol) { ctx.fillStyle = col; ctx.fill(path); }
       }
@@ -855,10 +920,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           }
           if (k * size < 1.4 || (over && !selC.has(f))) continue;         // a speck: its dot will do (over the pane: only the chosen ones, as outlines)
           const T = c.T, M0 = T[0] * C[0] + T[1] * C[3] + T[2] * C[6], M1 = T[0] * C[1] + T[1] * C[4] + T[2] * C[7], M2 = T[0] * C[2] + T[1] * C[5] + T[2] * C[8], M3 = T[3] * C[0] + T[4] * C[3] + T[5] * C[6], M4 = T[3] * C[1] + T[4] * C[4] + T[5] * C[7], M5 = T[3] * C[2] + T[4] * C[5] + T[5] * C[8], M6 = T[6] * C[0] + T[7] * C[3] + T[8] * C[6], M7 = T[6] * C[1] + T[7] * C[4] + T[8] * C[7], M8 = T[6] * C[2] + T[7] * C[5] + T[8] * C[8];
-          const step = k * size < 9 ? 3 : 1;
+          const step = k * size < 9 ? 3 : 1, round = k * size >= COMMA_ROUND_PX;
+          if (round) commaStats.round += polys.length; else commaStats.plain += polys.length;
           for (const poly of polys) {
-            for (let j = 0; j < poly.length; j += step) {
-              const q = poly[j], x = M0 * q[0] + M1 * q[1] + M2 * q[2], y = M3 * q[0] + M4 * q[1] + M5 * q[2], z = M6 * q[0] + M7 * q[1] + M8 * q[2];
+            let x0 = 0, y0 = 0, mx0 = 0, my0 = 0, lx = 0, ly = 0;
+            const keep = round ? roundKeep(poly, o.kind === 'H') : null, m = keep ? keep.length : poly.length;
+            for (let j = 0; j < m; j += step) {
+              const q = poly[keep ? keep[j] : j], x = M0 * q[0] + M1 * q[1] + M2 * q[2], y = M3 * q[0] + M4 * q[1] + M5 * q[2], z = M6 * q[0] + M7 * q[1] + M8 * q[2];
               let px, py;
               if (o.kind !== 'H') {
                 px = cx + D.scaleE * x; py = cy - D.scaleE * y;
@@ -872,8 +940,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
                 const pk = G.Rpx / (1 + z);
                 px = G.cx + pk * x; py = G.cy - pk * y;
               }
-              if (j === 0) path.moveTo(px, py); else path.lineTo(px, py);
+              if (round) {
+                // (from the middle of the side before this point to the middle of the side after it, bent towards the point)
+                if (j === 0) { x0 = px; y0 = py; }
+                else if (j === 1) { mx0 = (lx + px) / 2; my0 = (ly + py) / 2; path.moveTo(mx0, my0); }
+                else path.quadraticCurveTo(lx, ly, (lx + px) / 2, (ly + py) / 2);
+                lx = px; ly = py;
+              } else if (j === 0) path.moveTo(px, py); else path.lineTo(px, py);
             }
+            if (round) { path.quadraticCurveTo(lx, ly, (lx + x0) / 2, (ly + y0) / 2); path.quadraticCurveTo(x0, y0, mx0, my0); }
             path.closePath();
           }
         }
