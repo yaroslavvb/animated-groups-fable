@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFrameLoop, DEFAULT_SLACK_BUDGET_MS } from '../src/loop.js';
+import { createFrameLoop, DEFAULT_SLACK_BUDGET_MS, attachFastStepUpPacer } from '../src/loop.js';
 import { createPerf } from '../src/perf.js';
 import { createSyncMonitor, STEADY_SLOW_SHARE } from '../src/vsync.js';
+import { setFlags, resetFlags } from '../src/flags.js';
+import { createMotionPacer } from '../../two-features-two-handles/src/motion-60hz.js';
 
 function makeHarness(startNow = 1000) {
   let clock = startNow;
@@ -334,4 +336,170 @@ test('vsync.js Blind Spot #2: steady 20 ms crawl records slowFrames and top-2 pe
     fastMon.ended(sn, t + 3.0);
   }
   assert.equal(fastMon.stats().slow, 0);
+});
+
+test('pacer.fastStepUp: synthetic 60->120->60 Hz bursts lock in <4 frames with 0 false skips in vsync (handover & Android shown modes)', () => {
+  const T60 = 1000 / 60;
+  const T120 = 1000 / 120;
+  const up4 = (x) => 4 * Math.ceil(x / 4);
+
+  function runSequence({ trust, burstBeats }) {
+    resetFlags();
+    const h = makeHarness(1000);
+    const lp = createFrameLoop({ ...h.opts, perf: createPerf({ now: h.now }) });
+    const rawPacer = createMotionPacer({ rate: '60hz', shutter: 2 });
+    lp.setPacer(rawPacer);
+    assert.equal(lp.getPacer(), rawPacer, 'setPacer wraps motionPacer in-place preserving identity');
+    const mon = createSyncMonitor({ trust, absSlowShare: STEADY_SLOW_SHARE });
+
+    const presQueue = [];
+    let t = 1000;
+    let lastDrawT = 0;
+    let fastDrawsAt120 = 0;
+    let lockBeat = -1;
+    let releaseBeat = -1;
+    let drewDuringBurst = 0;
+
+    function driveBeat(nextT, phase, idx) {
+      mon.clock(nextT);
+      if (lastDrawT > 0) mon.handed(nextT, 0.5);
+      const p = rawPacer.step(nextT, { policy: 'catch' });
+      if (phase === 'burst' && lockBeat < 0 && rawPacer.div() === 2) lockBeat = idx;
+      if (phase === 'return' && releaseBeat < 0 && rawPacer.div() === 1) releaseBeat = idx;
+      if (p.draw) {
+        if (phase === 'burst') {
+          drewDuringBurst++;
+          if (lastDrawT > 0 && nextT - lastDrawT < 12) fastDrawsAt120++;
+        }
+        const sn = mon.frame('pattern', nextT, p.hz, p.div);
+        mon.ended(sn, nextT + 2.5);
+        presQueue.push([sn, nextT + 70]);
+        if (presQueue.length > 5) {
+          const [ps, at] = presQueue.shift();
+          mon.presented(ps, up4(at));
+        }
+        lastDrawT = nextT;
+      }
+      return p;
+    }
+
+    // Phase 1: 60 beats at steady 60 Hz (pacer locks to 60 Hz, every=1)
+    for (let i = 0; i < 60; i++) {
+      if (i > 0) t += T60;
+      driveBeat(t, 'pre', i);
+    }
+    assert.equal(rawPacer.hz(), 60);
+    assert.equal(rawPacer.div(), 1);
+    assert.equal(rawPacer.info().every, 1);
+    assert.equal(rawPacer.info().paceHz, 60);
+    assert.equal(mon.stats().displayHz, 60);
+    assert.equal(mon.stats().every, 1);
+    assert.equal(mon.stats().skips, 0);
+
+    // Phase 2: Chrome Android 60->120 Hz touch burst (even beat count so finger lift lands on a drawn 60 Hz beat)
+    for (let i = 1; i <= burstBeats; i++) {
+      t += T120;
+      driveBeat(t, 'burst', i);
+    }
+    assert.equal(lockBeat, 3, `expected lock on 3rd 120 Hz beat (~25 ms), got beat ${lockBeat}`);
+    assert.ok(fastDrawsAt120 < 4, `expected <4 frames drawn at 120 Hz, got ${fastDrawsAt120}`);
+    assert.equal(fastDrawsAt120, 2, `expected exactly 2 overshoot frames before div=2 kicks in, got ${fastDrawsAt120}`);
+    assert.equal(rawPacer.hz(), 120);
+    assert.equal(rawPacer.div(), 2);
+    assert.equal(rawPacer.drawHz(), 60);
+    assert.equal(rawPacer.info().every, 2);
+    assert.equal(rawPacer.info().paceHz, 120);
+    assert.equal(rawPacer.info().fastStepUp, true);
+    assert.equal(mon.stats().displayHz, 120);
+    assert.equal(mon.stats().every, 2);
+    assert.equal(mon.stats().skips, 0, `unexpected skips during 120 Hz burst: ${JSON.stringify(mon.stats().events)}`);
+
+    // Phase 3: Finger lifts -> Chrome returns 120->60 Hz
+    let returnDraws = 0;
+    for (let i = 1; i <= 30; i++) {
+      t += T60;
+      const p = driveBeat(t, 'return', i);
+      if (p.draw) returnDraws++;
+    }
+    for (const [ps, at] of presQueue) mon.presented(ps, up4(at));
+
+    assert.equal(releaseBeat, 6, `expected clean handback on 6th 60 Hz beat (~100 ms), got beat ${releaseBeat}`);
+    assert.equal(returnDraws, 30, 'every single 60 Hz beat after finger lift must draw with zero stutter');
+    assert.equal(rawPacer.hz(), 60);
+    assert.equal(rawPacer.div(), 1);
+    assert.equal(rawPacer.drawHz(), 60);
+    assert.equal(rawPacer.info().every, 1);
+    assert.equal(rawPacer.info().paceHz, 60);
+    assert.equal(rawPacer.info().fastStepUp, false);
+    assert.equal(mon.stats().displayHz, 60);
+    assert.equal(mon.stats().every, 1);
+    assert.equal(mon.stats().skips, 0, `expected 0 false skips across 60->120->60 (trust=${trust}, burst=${burstBeats}): ${JSON.stringify(mon.stats().events)}`);
+
+    lp.close();
+    return { lockBeat, fastDrawsAt120, releaseBeat, drewDuringBurst };
+  }
+
+  // Test both short touch bursts (<0.5 s where base motionPacer never catches up) and long bursts (>1.5 s where it does),
+  // under both desktop handover mode (trust: false) and Android shown mode (trust: true).
+  runSequence({ trust: false, burstBeats: 48 });
+  runSequence({ trust: true, burstBeats: 48 });
+  runSequence({ trust: false, burstBeats: 240 });
+  runSequence({ trust: true, burstBeats: 240 });
+});
+
+test('pacer.fastStepUp: quantized integer 120 Hz timestamps, stray short intervals, >100 ms / <2 ms filtering, native rate & flag off', () => {
+  resetFlags();
+  const T60 = 1000 / 60;
+  const pacer = attachFastStepUpPacer(createMotionPacer({ rate: '60hz', shutter: 2 }));
+  let t = 1000;
+
+  // Steady 60 Hz with occasional 2-beat 8.33 ms glitches (< 3 consecutive) must NOT false-trigger
+  for (let i = 0; i < 60; i++) {
+    if (i === 25 || i === 45) {
+      t += 8.33; pacer.step(t);
+      t += 8.33; pacer.step(t);
+    } else {
+      t += T60; pacer.step(t);
+    }
+    assert.equal(pacer.div(), 1, `2 stray fast beats must not step up at i=${i}`);
+  }
+
+  // Duplicate sub-2 ms burst and >100 ms idle jump are ignored cleanly
+  pacer.step(t + 0.5);
+  assert.equal(pacer.div(), 1);
+  t += 250; // idle jump > 100 ms
+  pacer.step(t);
+  assert.equal(pacer.div(), 1);
+
+  // Quantized integer Chrome Android 120 Hz timestamps (8, 9, 8, 9 ms) snap cleanly to 120 Hz / every=2
+  const deltas = [8, 9, 8, 9, 8, 9, 8, 9, 8, 9];
+  let draws = 0;
+  for (const dt of deltas) {
+    t += dt;
+    const p = pacer.step(t);
+    if (p.draw) draws++;
+  }
+  assert.equal(pacer.hz(), 120);
+  assert.equal(pacer.div(), 2);
+  assert.equal(pacer.info().fastStepUp, true);
+  assert.ok(draws <= 6, `expected ~5-6 draws over 10 quantized 120 Hz beats, got ${draws}`);
+
+  // Disabling flag('pacer.fastStepUp') immediately bypasses fast override
+  setFlags({ 'pacer.fastStepUp': false });
+  assert.equal(pacer.div(), 1);
+  assert.equal(pacer.info().fastStepUp, false);
+  setFlags({ 'pacer.fastStepUp': true });
+
+  // Re-trigger fast step-up, then verify rate:'native' forces div=1
+  for (let i = 0; i < 4; i++) { t += 8.3333; pacer.step(t); }
+  assert.equal(pacer.div(), 2);
+  pacer.setConfig({ rate: 'native' });
+  for (let i = 0; i < 6; i++) {
+    t += 8.3333;
+    const p = pacer.step(t);
+    assert.equal(p.draw, true);
+    assert.equal(p.div, 1);
+  }
+  assert.equal(pacer.div(), 1);
+  resetFlags();
 });
