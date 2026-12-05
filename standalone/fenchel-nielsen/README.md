@@ -5260,6 +5260,13 @@ the shutter's uniforms and a sphere's grid.
 **Not tried:** a real iPad or phone; Safari's engine; what the eight exposures cost a phone's card. The 120 Hz
 run on the mini was skipped, at his word of 3 Dec.
 
+**Live,** this section and "The Jets fill the surface", as commit `2dbb6cf2` (Fri 4 Dec 2026, pushed at 19:47).
+GitHub Pages served the pages as `main` held them, byte for byte, at 19:50, and "Jets print" and the kaleidoscope's section pass against its address, 23 of 23 (their 22 checks and that no error was logged).
+Spacesheep version `b1e3138e52a9`: read back, the build's text to its last line, with 34 anchors of
+Spacesheep's own in it and Spacesheep's own block before the end of the body; opened in its frame by
+`#k=238&print=jets`, three jets streaming, the bar of Draw and Pan standing with Pan pressed, no bare ground
+in the picture and no error.
+
 ## Choices of mine he has not judged
 
 - The Jets fill the surface (Fri 4 Dec 2026): ink that never fades and the seep, which is ink that arrives
