@@ -29,7 +29,7 @@ function bindInputRescue() {
   if (inputRescueBound || typeof window !== 'object' || !window || typeof window.addEventListener !== 'function') return;
   inputRescueBound = true;
   const opts = { capture: true, passive: true };
-  for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'keydown', 'keyup']) {
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'wheel', 'keydown', 'keyup']) {
     window.addEventListener(type, rescueOnInput, opts);
   }
 }

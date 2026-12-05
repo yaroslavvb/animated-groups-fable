@@ -28,6 +28,8 @@ export function createPacer({ rate = 'native', shutter = 0 } = {}) {
   const ringSort = new Float64Array(48);
   let ringN = 0, ringHead = 0, ringTick = 0;
   let fastStreak = 0, slowStreak = 0;
+  let prevHasHand = false;
+  let liftAlignUntil = 0;
 
   function observeTs(ts, { hasHand = false } = {}) {
     if (!Number.isFinite(ts) || ts <= 0) return 1;
@@ -51,13 +53,14 @@ export function createPacer({ rate = 'native', shutter = 0 } = {}) {
       slowStreak++;
       fastStreak = 0;
       // After a finger lifts on Android, Chrome steps down from 120 -> 60 Hz immediately;
-      // require 2 consecutive 60 Hz beats when !hasHand (so single 120 Hz frame drops never hide),
-      // and 8 consecutive beats while a hand is down.
-      const needSlow = hasHand ? 8 : 2;
+      // step down on the first 16.7 ms beat when targetRate === '60hz' (avoids 8.3+16.7=25 ms skip),
+      // on 2 consecutive beats when !hasHand in Native mode, and 8 beats while a hand is down.
+      const needSlow = hasHand ? 8 : (targetRate === '60hz' ? 1 : 2);
       if (slowStreak >= needSlow && hz > 75) {
         hz = 60;
         nominalMs = 1000 / 60;
         ringN = 0; ringHead = 0; ringTick = 0;
+        liftAlignUntil = 0;
       }
     } else {
       fastStreak = 0;
@@ -100,8 +103,19 @@ export function createPacer({ rate = 'native', shutter = 0 } = {}) {
     const frameT = targetMs / 1000;
     tick += ticks;
 
-    let due = !started || Math.floor(tick / div) > Math.floor(lastDrawTick / div);
-    if (started && !force && lastDrawTs > 0 && Number.isFinite(ts) && div >= 2) {
+    // On Android 120 Hz panels in 60 Hz mode (div >= 2), Chrome drops back from 120 -> 60 Hz
+    // shortly after finger lift; drawing on each 120 Hz tail beat (up to 160 ms until Chrome
+    // drops to 60 Hz) guarantees the 120->60 transition arrives in 16.7 ms instead of 8.3+16.7=25 ms.
+    if (prevHasHand && !hasHand && targetRate === '60hz' && div >= 2 && Number.isFinite(ts)) {
+      liftAlignUntil = ts + 160;
+    } else if (hasHand || div < 2) {
+      liftAlignUntil = 0;
+    }
+    prevHasHand = !!hasHand;
+    const liftAlign = liftAlignUntil > 0 && Number.isFinite(ts) && ts <= liftAlignUntil;
+
+    let due = !started || liftAlign || Math.floor(tick / div) > Math.floor(lastDrawTick / div);
+    if (started && !force && !liftAlign && lastDrawTs > 0 && Number.isFinite(ts) && div >= 2) {
       const elapsed = ts - lastDrawTs;
       const minElapsed = targetMs - 0.5 * nominalMs;
       if (elapsed >= targetMs * 0.92) due = true;
@@ -138,7 +152,7 @@ export function createPacer({ rate = 'native', shutter = 0 } = {}) {
       stepSec = (movedTicks * nominalMs) / 1000;
       if (shutterFrames <= 0) openSec = 0;
       else if (fresh) openSec = shutterFrames * frameT;
-      else openSec = Math.max(shutterFrames * frameT, stepSec);
+      else openSec = Math.min(1.5 * shutterFrames * frameT, Math.max(shutterFrames * frameT, stepSec));
     }
 
     lastDrawTick = tick;
@@ -176,6 +190,6 @@ export function createPacer({ rate = 'native', shutter = 0 } = {}) {
     getRate: () => targetRate,
     setShutter(s) { shutterFrames = Number.isFinite(s) ? Math.max(0, Math.min(2, s)) : 0; },
     getShutter: () => shutterFrames,
-    resetCadence() { started = false; lastDrawTs = 0; lastDrawTick = -1e9; },
+    resetCadence() { started = false; lastDrawTs = 0; lastDrawTick = -1e9; liftAlignUntil = 0; prevHasHand = false; },
   };
 }

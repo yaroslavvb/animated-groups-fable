@@ -86,7 +86,13 @@ function readParams() {
 }
 
 const initCfg = readParams();
-if (initCfg.sync === 'direct') setFramesAhead(false);
+// On Chrome for Android (triple-buffered Choreographer), touch resampling shifts rAF's
+// timestamp ~6-8.5 ms ahead of BeginMainFrame entry while still hitting every 120 Hz
+// SurfaceFlinger present cleanly. Drawing directly inside rAF cuts touch-to-photon latency
+// by 1 full frame, avoids DeferRendererTasksAfterInput deferral, and prevents false handover
+// skips. Desktop Chrome / Safari / iOS keep draw-ahead enabled (override via #sync=ahead|direct).
+const useDirect = initCfg.sync === 'direct' || (initCfg.sync === 'auto' && isAndroidChrome());
+if (useDirect) setFramesAhead(false);
 
 const mqDark = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -361,12 +367,14 @@ function estimateGhosting() {
   return { stepPx: +stepPx.toFixed(2), whiteLineGapPx: 0, expectedImprints: 1, valleyPct: state.blur === '1f' ? 6 : 3, mode: state.blur };
 }
 
-let lastMeterAt = -1e9, meterW = 0, meterH = 0, meterDpr = 0, lastMeterSig = '';
+let lastMeterAt = -1e9, meterW = 0, meterH = 0, meterDpr = 0, lastMeterSig = '', lastMeterSkips = -1;
 function drawMeter(now, force = false) {
-  const minGap = (state.playing || gestures.moving()) ? 250 : 120;
-  if (!force && now - lastMeterAt < minGap) return;
+  const skipChanged = syncMon.skipCount() !== lastMeterSkips;
+  const minGap = (state.playing || gestures.moving()) ? 500 : 120;
+  if (!force && !skipChanged && now - lastMeterAt < minGap) return;
   lastMeterAt = now;
   const s = syncMon.get(now);
+  lastMeterSkips = s.skips;
   const dark = isDark();
   const fpsStr = s.moving && s.fps > 0 ? `${s.fps} fps` : '— fps';
   const hzStr = `${s.clockHz} Hz`;
@@ -385,14 +393,14 @@ function drawMeter(now, force = false) {
   if (meterW !== pw || meterH !== ph || meterDpr !== dpr) {
     fpsCanvas.width = pw; fpsCanvas.height = ph;
     fpsCanvas.style.width = wCss + 'px'; fpsCanvas.style.height = hCss + 'px';
+    fpsCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fpsCtx.font = '500 12px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif';
+    fpsCtx.textBaseline = 'middle';
+    fpsCtx.textAlign = 'right';
     meterW = pw; meterH = ph; meterDpr = dpr;
   }
 
-  fpsCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   fpsCtx.clearRect(0, 0, wCss, hCss);
-  fpsCtx.font = '500 12px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif';
-  fpsCtx.textBaseline = 'middle';
-  fpsCtx.textAlign = 'right';
   const tw = fpsCtx.measureText(text).width;
   const dotX = Math.max(6, wCss - tw - 11);
 
@@ -434,13 +442,14 @@ function tick(t) {
   if (!p.draw) {
     const grace = lastActiveAt > 0 && t - lastActiveAt < 45;
     if (hasWork || grace) request();
-    else { syncMon.idle(); drawMeter(t, true); }
+    else { syncMon.idle(); pacer.resetCadence(); drawMeter(t, true); }
     return;
   }
 
   if (!hasWork) {
     if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) {
       idleTicks++;
+      syncMon.idleTick(t);
       request();
     } else {
       syncMon.idle();
@@ -505,6 +514,8 @@ function tick(t) {
       if (presProbe) presProbe.mark(serial);
       lastActiveAt = t;
       idleTicks = 0;
+    } else {
+      syncMon.idleTick(t);
     }
 
     if (trace.on) {
@@ -522,6 +533,8 @@ function tick(t) {
         speedPxSec,
       });
     }
+  } else {
+    syncMon.idleTick(t);
   }
 
   drawMeter(t);
@@ -529,6 +542,7 @@ function tick(t) {
   const keepGoing = state.playing || gestMore || gestures.moving() || gestures.holding() || lastFrameBlurred || (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45);
   if (keepGoing) request();
   else {
+    syncMon.idle();
     pacer.resetCadence();
     lastStepPx = 0;
     drawMeter(t, true);

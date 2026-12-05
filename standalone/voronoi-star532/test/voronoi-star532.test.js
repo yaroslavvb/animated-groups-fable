@@ -220,3 +220,101 @@ test('Android sync monitor counts real shown/held skips while tolerating 120->60
   mon.presented(sDrop, t + 2 * b60 + 18 + 25.0);
   assert.equal(mon.get(tDrop + 1).skips, 1, 'real 25 ms held frame must count as 1 skip');
 });
+
+test('vsync idleTick avoids false clock skips during mid-drag hand pauses while catching real drops', () => {
+  const mon = createSyncMonitor({ trust: false, android: false });
+  const dt = 1000 / 120;
+  let t = 100;
+  for (let i = 0; i < 15; i++) {
+    t += dt;
+    mon.clock(t);
+    mon.frame(t, { dueMs: dt, workMs: 0.5, div: 1, hz: 120, hasHand: true });
+  }
+  assert.equal(mon.get(t + 1).skips, 0);
+
+  // User pauses finger still for 5 frames (~42 ms) while rAF stays on-time via idleTick
+  for (let i = 0; i < 5; i++) {
+    t += dt;
+    mon.clock(t);
+    mon.idleTick(t);
+  }
+  // Finger resumes moving on the next on-time beat: must NOT count as a clock skip
+  t += dt;
+  mon.clock(t);
+  mon.frame(t, { dueMs: dt, workMs: 0.5, div: 1, hz: 120, hasHand: true });
+  assert.equal(mon.get(t + 1).skips, 0, 'mid-drag hand pause with on-time idleTick must not count as a skip');
+
+  // Genuine missed beat (25 ms gap with no idleTick) MUST count
+  t += 3 * dt;
+  mon.clock(t);
+  mon.frame(t, { dueMs: dt, workMs: 0.5, div: 1, hz: 120, hasHand: true });
+  assert.equal(mon.get(t + 1).skips, 1, 'real 25 ms gap must count as 1 skip');
+});
+
+test('vsync Android direct clock excuses 60<->120 touch ramps but catches mid-120Hz drops', () => {
+  const mon = createSyncMonitor({ trust: false, android: true });
+  const b120 = 1000 / 120;
+  const b60 = 1000 / 60;
+  let t = 100;
+  // Seed 120 Hz active drag
+  for (let i = 0; i < 10; i++) {
+    t += b120;
+    mon.clock(t);
+    mon.frame(t, { dueMs: b120, workMs: 0.4, div: 1, hz: 120, hasHand: true });
+  }
+  // Finger lifts: Chrome steps to 60 Hz coast
+  t += b60; mon.clock(t); mon.frame(t, { dueMs: b120, workMs: 0.4, div: 1, hz: 120, hasHand: false });
+  t += b60; mon.clock(t); mon.frame(t, { dueMs: b60, workMs: 0.4, div: 1, hz: 60, hasHand: false });
+  // Finger touches down to catch while Chrome is still on its 60 Hz beat before ramping to 120 Hz
+  t += b60; mon.clock(t); mon.frame(t, { dueMs: b120, workMs: 0.4, div: 1, hz: 120, hasHand: true });
+  t += b60; mon.clock(t); mon.frame(t, { dueMs: b120, workMs: 0.4, div: 1, hz: 120, hasHand: true });
+  assert.equal(mon.get(t + 1).skips, 0, '60<->120 touch ramp beats should not count as skips');
+
+  // Chrome ramps back to 120 Hz during drag
+  for (let i = 0; i < 5; i++) {
+    t += b120;
+    mon.clock(t);
+    mon.frame(t, { dueMs: b120, workMs: 0.4, div: 1, hz: 120, hasHand: true });
+  }
+  assert.equal(mon.get(t + 1).skips, 0);
+
+  // Genuine single dropped frame mid-120 Hz drag MUST count
+  t += b60;
+  mon.clock(t);
+  mon.frame(t, { dueMs: b120, workMs: 0.4, div: 1, hz: 120, hasHand: true });
+  assert.equal(mon.get(t + 1).skips, 1, 'real mid-120 Hz drop while dragging must count as 1 skip');
+});
+
+test('pacer 60hz lift-off alignment avoids 8.3 + 16.7 = 25 ms skip on Android 120->60 step-down', () => {
+  const p = createPacer({ rate: '60hz', shutter: 1 });
+  const b120 = 1000 / 120;
+  const b60 = 1000 / 60;
+  let t = 100;
+  let lastDrawT = 0;
+  // Active touch at 120 Hz -> div=2
+  for (let i = 0; i < 10; i++) {
+    t += b120;
+    const r = p.step(t, { hasHand: true });
+    if (r.draw) lastDrawT = t;
+  }
+  assert.equal(p.hz(), 120);
+  assert.equal(p.div(), 2);
+  // Ensure we just drew on the latest beat, then finger lifts before next 8.33 ms tail beat
+  if (lastDrawT !== t) {
+    t += b120;
+    const r = p.step(t, { hasHand: true });
+    assert.equal(r.draw, true);
+    lastDrawT = t;
+  }
+  // Tail 8.33 ms beat after lift-off draws to align phase
+  t += b120;
+  const rTail = p.step(t, { hasHand: false });
+  assert.equal(rTail.draw, true, 'lift-off tail beat should draw to prevent 25 ms gap');
+  lastDrawT = t;
+  // Chrome now drops to 60 Hz (+16.67 ms): gap from lastDrawT is 16.67 ms, NOT 25.0 ms!
+  t += b60;
+  const r60 = p.step(t, { hasHand: false });
+  assert.equal(r60.draw, true);
+  assert.equal(p.hz(), 60);
+  assert.ok(t - lastDrawT < 18, `expected ~16.7 ms gap after lift, got ${(t - lastDrawT).toFixed(1)} ms`);
+});

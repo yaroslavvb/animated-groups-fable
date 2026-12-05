@@ -330,14 +330,14 @@ void main() {
       col = texture(uSrc, uvCenter);
     } else {
       vec3 pj = uStartRot * vec3(q.x, q.y, sqrt(1.0 - r2));
+      vec2 uvOrigin = (uRect.xy - uSrcBox.xy) * uSrcBox.zw;
+      vec2 uvScale = uRect.z * uSrcBox.zw;
       mediump vec4 acc = vec4(0.0);
       mediump float wSum = 0.0;
       for (int j = 0; j < 12; j++) {
         if (j >= uTaps) break;
         if (pj.z > 0.002) {
-          vec2 posj = uRect.xy + pj.xy * uRect.z;
-          vec2 uvj = clamp((posj - uSrcBox.xy) * uSrcBox.zw, vec2(0.0), vec2(1.0));
-          acc += texture(uSrc, uvj);
+          acc += texture(uSrc, uvOrigin + pj.xy * uvScale);
           wSum += 1.0;
         }
         pj = uStepRot * pj;
@@ -350,14 +350,15 @@ void main() {
     float r2 = dot(q, q);
     float inv1 = 1.0 / (1.0 + r2);
     vec3 pj = uStartRot * vec3(2.0 * q * inv1, (1.0 - r2) * inv1);
+    vec2 uvOrigin = (uRect.xy - uSrcBox.xy) * uSrcBox.zw;
+    vec2 uvScale = sc * uSrcBox.zw;
     mediump vec4 acc = vec4(0.0);
     mediump float wSum = 0.0;
     for (int j = 0; j < 12; j++) {
       if (j >= uTaps) break;
       float den = 1.0 + pj.z;
       if (den > 0.02) {
-        vec2 posj = uRect.xy + (pj.xy / den) * sc;
-        vec2 uvj = (posj - uSrcBox.xy) * uSrcBox.zw;
+        vec2 uvj = uvOrigin + (pj.xy / den) * uvScale;
         if (uvj.x >= 0.0 && uvj.x <= 1.0 && uvj.y >= 0.0 && uvj.y <= 1.0) {
           acc += texture(uSrc, uvj);
           wSum += 1.0;
@@ -462,9 +463,11 @@ export function createStar532Renderer(canvas) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, sdfInfo.width, sdfInfo.height, 0, gl.RGBA, gl.FLOAT, sdfInfo.data);
   gl.bindTexture(gl.TEXTURE_2D, null);
 
-  // Lazy compact SRGB8_ALPHA8 FBO pair for 2-pass SO(3) Flow / Tent Blur
+  // Compact SRGB8_ALPHA8 FBO pair for 2-pass SO(3) Flow / Tent Blur (pre-warmed on first frame)
+  const coarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   let fboW = 0, fboH = 0;
   let sharpFbo = null, sharpTex = null, tmpFbo = null, tmpTex = null;
+  let flowWarmed = false;
 
   function ensureBlurFbos(w, h) {
     if (fboW === w && fboH === h && sharpFbo && tmpFbo) return;
@@ -664,10 +667,13 @@ export function createStar532Renderer(canvas) {
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
 
-    // Compact blur FBO dimensions (uses tight square in Globe mode + capped 1.25x blur DPR for ~4.5x fill reduction)
+    // Compact blur FBO dimensions: tight square in Globe mode + device-constant blur DPR
+    // (1.0x CSS px on mobile touch GPUs, 1.25x on desktop) so 60<->120 Hz transitions NEVER
+    // reallocate GPU textures/FBOs mid-swipe; screen pass always draws crisp rim at full native dpr.
+    const highHz = !!(motion && motion.frameT > 0 && motion.frameT < 0.0115);
     let passW = wPx, passH = hPx, passDpr = dpr, passBox = screenBox;
     if (useFlow) {
-      const fboDpr = Math.min(dpr, 1.25);
+      const fboDpr = Math.min(dpr, coarsePointer ? 1.0 : 1.25);
       passW = Math.max(2, Math.round(activeBox[2] * fboDpr));
       passH = Math.max(2, Math.round(activeBox[3] * fboDpr));
       passDpr = fboDpr;
@@ -753,6 +759,17 @@ export function createStar532Renderer(canvas) {
       passes = 1;
     } else {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // Pre-warm blur FBO pair and FLOW_S2_FS pipeline on initial static render so the
+      // user's very first manual swipe never hits a cold FBO allocation or shader compile stall.
+      if (!flowWarmed && wPx > 4 && hPx > 4) {
+        flowWarmed = true;
+        const fboDpr = Math.min(dpr, coarsePointer ? 1.0 : 1.25);
+        const wW = Math.max(2, Math.round(activeBox[2] * fboDpr));
+        const wH = Math.max(2, Math.round(activeBox[3] * fboDpr));
+        ensureBlurFbos(wW, wH);
+        runFlowPass(sharpTex, tmpFbo, wW, wH, activeBox, activeBox, cx, cy, H, Rpx, chartId, fboDpr, { wx: 0, wy: 0, wz: 0 }, 0, 0, 1, true, cols, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
     }
 
     if (useFlow) {
@@ -762,9 +779,14 @@ export function createStar532Renderer(canvas) {
         // Exact sinc^2 B-spline Tent shutter centered at +0.5T with 45-88 distinct sub-pixel moments
         // and ~42% fewer full-retina screen-pass texture reads!
         let n1 = 7, n2 = 4;
-        if (travelPx >= 22) { n1 = 11; n2 = 8; }
-        else if (travelPx >= 10) { n1 = 11; n2 = 6; }
-        else if (travelPx >= 4) { n1 = 9; n2 = 5; }
+        if (highHz) {
+          if (travelPx >= 18) { n1 = 11; n2 = 5; }
+          else if (travelPx >= 10) { n1 = 9; n2 = 4; }
+        } else {
+          if (travelPx >= 22) { n1 = 11; n2 = 8; }
+          else if (travelPx >= 10) { n1 = 11; n2 = 6; }
+          else if (travelPx >= 4) { n1 = 9; n2 = 5; }
+        }
         const T = motion.open;
         runFlowPass(sharpTex, tmpFbo, passW, passH, activeBox, activeBox, cx, cy, H, Rpx, chartId, passDpr, motion.omega, -0.5 * T, 0.5 * T, n1, true, cols, null);
         runFlowPass(tmpTex, null, wPx, hPx, activeBox, screenBox, cx, cy, H, Rpx, chartId, dpr, motion.omega, 0, T, n2, false, cols, screenScissor);

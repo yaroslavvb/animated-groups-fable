@@ -117,6 +117,10 @@ export function createSyncMonitor({ ring = 512, trust: trust0 = false, android =
   let frameSerial = 0;
   let streakStart = 0;
   let lastDrawT = 0;
+  let idleClockT = 0;
+  let idleClockPrev = 0;
+  let lastDtClock = 0;
+  let lastHasHand = false;
   let lastBeatMs = 1000 / 60;
   let lastShownSerial = -1e9;
   let lastHandedSerial = -1e9;
@@ -278,20 +282,35 @@ export function createSyncMonitor({ ring = 512, trust: trust0 = false, android =
     if (!follows) {
       streakStart = frameSerial;
       dueArr[i] = 0;
+      lastDtClock = 0;
       fpsEma = 1000 / beatMs;
     } else {
-      const dt = t - lastDrawT;
-      dueArr[i] = beatMs;
-      if (dt > 1) {
-        const instFps = 1000 / dt;
+      // Measure frame-clock continuity from the most recent frame clock tick — whether a frame
+      // was drawn or the page was legitimately idle (e.g. finger holding still mid-drag).
+      const seen = Math.max(lastDrawT, idleClockT < t ? idleClockT : idleClockPrev);
+      const still = Math.max(0, seen - lastDrawT);
+      const dtClock = t - seen;
+      dueArr[i] = still + beatMs;
+      if (dtClock > 1) {
+        const dtDraw = t - lastDrawT;
+        const instFps = 1000 / Math.max(1, dtDraw);
         fpsEma = fpsEma > 0 ? 0.85 * fpsEma + 0.15 * instFps : instFps;
-        // On non-shown platforms, flag clock jumps (ignoring Android 120->60 lift step-down)
-        if (!trusted() && dt > beatMs * 1.48 && !(android && !hasHand && dt >= 14.5 && dt <= 19.0 && div === 1)) {
-          recordSkip(t, frameSerial, 'clock', `frame interval ${dt.toFixed(1)} ms vs ${beatMs.toFixed(1)} ms beat`, { count: true });
+        // On Android Chrome, the panel switches dynamically between 60 Hz (16.7 ms) at rest/coast
+        // and 120 Hz (8.33 ms) during active touch. Excuse steady 60 Hz beats (14.5-19.0 ms) during
+        // lift-off (!hasHand) or the initial touch-down ramp from a 60 Hz beat; any mid-120 Hz
+        // drop (8.3 -> 16.7 ms while hand stays down) and all > 19 ms stalls are still flagged.
+        const android60Step = android && div === 1 && dtClock >= 14.5 && dtClock <= 19.0
+          && (!hasHand || !lastHasHand || (lastDtClock >= 14.5 && lastDtClock <= 19.0));
+        if (!trusted() && dtClock > beatMs * 1.48 && !android60Step) {
+          recordSkip(t, frameSerial, 'clock', `frame interval ${dtClock.toFixed(1)} ms vs ${beatMs.toFixed(1)} ms beat`, { count: true });
         }
+        lastDtClock = dtClock;
       }
     }
     lastDrawT = t;
+    idleClockT = 0;
+    idleClockPrev = 0;
+    lastHasHand = !!hasHand;
     lastBeatMs = beatMs;
     if (Number.isFinite(workMs) && workMs >= 0) {
       jsEma = jsEma > 0 ? 0.85 * jsEma + 0.15 * workMs : workMs;
@@ -299,8 +318,21 @@ export function createSyncMonitor({ ring = 512, trust: trust0 = false, android =
     return frameSerial;
   }
 
+  /** Record an on-time frame clock tick where nothing moved (e.g. finger paused/catching mid-drag). */
+  function idleTick(t) {
+    if (!Number.isFinite(t) || t <= 0 || lastDrawT <= 0) return;
+    if (t > idleClockT) {
+      idleClockPrev = idleClockT;
+      idleClockT = t;
+    }
+  }
+
   function idle() {
     lastDrawT = 0;
+    idleClockT = 0;
+    idleClockPrev = 0;
+    lastDtClock = 0;
+    lastHasHand = false;
     fpsEma = 0;
   }
 
@@ -352,5 +384,5 @@ export function createSyncMonitor({ ring = 512, trust: trust0 = false, android =
     };
   }
 
-  return { clock, handed, presented, frame, idle, reset, setTrust, frames, get };
+  return { clock, handed, presented, frame, idleTick, idle, reset, setTrust, frames, get, skipCount: () => skips };
 }

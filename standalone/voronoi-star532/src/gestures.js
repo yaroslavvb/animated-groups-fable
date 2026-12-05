@@ -235,7 +235,7 @@ export function attachSphereGestures(
   const onDown = (ev) => {
     if (ev.pointerType === 'mouse' && ev.button !== 0) return;
     const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen';
-    if (run || wheeling) { run = null; rem = [0, 0]; lead = [0, 0]; }
+    if (run || wheeling) { run = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; wPrev = 0; }
     try { canvas.setPointerCapture(ev.pointerId); } catch {}
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });
     if (pts.size === 1) {
