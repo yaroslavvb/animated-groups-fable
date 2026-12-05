@@ -352,11 +352,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 477 tests (19 on the Jets print: test/jets.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 493 tests (19 on the Jets print: test/jets.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 859 checks across 54 sections in headless Chrome (15 on the Jets print), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 25 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (44 on the famous ones, 16 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (41 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 894 checks across 55 sections in headless Chrome (15 on the Jets print; 14 on where a kaleidoscope stands and what the round arrow brings back; 40 on the sync mark), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -3144,7 +3144,9 @@ had three, each a board that goes in two directions, and nothing is written on i
 
 A tap on a key puts that group on the page and shuts the sheet. At the sheet's head stands the open bag's sign,
 and beside it an arrow that leads back to the bags; the cross, a tap beside the sheet, or Escape shuts it. Opened
-again, the sheet stands where it was left.
+again, the sheet stands where it was left. (Since the afternoon of that day the head of an open bag has no sign,
+and a round key back whose place to press is the whole head but the cross: "An open bag's head; where a
+kaleidoscope stands".)
 
 **The group on the page is said by colour**, not by a ring, a mark or a word: its key is filled, with white
 letters; among the bags the one that holds it is the stronger one, and its symbol there is filled too. Each hue is
@@ -3180,6 +3182,9 @@ looked at again: the names, the features to tap, Cut and the cards are there as 
 pattern still cut. To turn the cutting off, the Surface tab has the scissors, pressed. A link that carries a cut
 opens on the pattern with the cutting on and no scissors in sight. While they are out of the bar the scissors take
 no focus and are no stop of the Tab key.
+
+Since his note of 14:18 that day the scissors stand in the pattern's bar too while they are on, and only then: "An
+open bag's head; where a kaleidoscope stands".
 
 **How.** `src/famous.js`: the sheet (`createFamous`) and its pure parts, which the tests ask without a page: the
 looks (`LOOKS`, `SIGNS`, `FAMILY_TURN`, `lookOf`), what a bag shows (`peekOf`, `CELLS`), the rows (`rowsOf`), the
@@ -4329,8 +4334,227 @@ Safari itself, and a real trackpad: its gesture events are made up in Chromium, 
 and not what Safari sends. A real iPad, and a pencil beside a finger. The trackpad's twist on a sphere (it goes
 through the same turn as two fingers on glass; not measured). A screen faster than 60 Hz for the friezes.
 
+**Live** as commits `d4e64010`, `63e9537f` and `d4c372a6` (Fri 4 Dec 2026), which are "The field alone; bags whose
+symbols choose; trays" with "What a surface opens with; a larger chart button", then "What the page plays, the day
+after", then this section. The first was pushed at 14:08. GitHub's own deploy of it has stayed queued since; its
+pages went live with the next commit on `main`. Spacesheep version `ddc21f627d14`: read back, the same text as the
+build; opened in its frame on a desk and at a phone's width: no chips, the field and the book, seven bags with no
+word, a symbol in a bag chosen at once, the friezes' sign gray and dead, the trays, a frieze opening in the
+commas. The other two were pushed at 14:52: GitHub Pages served both pages as `main` held them, byte for byte, at
+14:54, and "what a surface opens with", "what the page plays" and "hands" pass against its address, 75 of 75.
+Spacesheep version `a6ef92534241`: read back, the same text as the build; in its frame, on a desk and at a
+phone's width: the button sets `3333` sliding and the frame's address says `play=1`, a second press stops it and
+takes that out; a page opened on `play=1` plays; the corners' prints of `∗238` are 0.21, 0.21 and 0.62; `22∞`
+scrolled fast is drawn with the shutter open in 59 frames of 60 and is sharp at rest; no error.
+
+## An open bag's head; where a kaleidoscope stands (Fri 4 Dec 2026)
+
+His ask in [the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93)
+(`b22b271c`) at about 14:30, and seven of his notes of that afternoon, made with the page open between 13:51 and
+14:31, while his ask of about 12:35 ("What a surface opens with") was still being worked on. REQUESTS has all of
+them whole, with four more that nothing was built on.
+
+### An open bag's head has a key back, and no sign
+
+His ask:
+
+> I have feedback about the catalog. Right now, when they click a group, there's an icon of the group category at
+> the top, but the icon is sort of crowding the rest of the group. Maybe get rid of the icon and just have something
+> that indicates that clicking there takes you back.
+
+and his note of 14:08: *"there's an icon at the top signifying the class. clicking on the icon should take me back
+to the higher level of the catalog."*
+
+**What stood there.** In the middle of the head of an open bag stood the bag's sign, a filled disc of 40 px, with
+a plain arrow at the head's left end that led back. The sign was no key: a press on it did nothing. Measured on
+the build before (`d4c372a6`): on a desk the sign came within 10 px of a tray or a tray's sign in four of the six
+bags that open (the wallpapers, the modular surface's kin, the triangles, the spheres; 70 px in the funnels' bag,
+42 in the surfaces'), and on a phone within 17 px (the triangles' bag at 448 and at 390 px; the funnels' and the
+surfaces' at 390).
+
+**What stands there now.** The sign is gone: nothing of the bag is drawn at the head. At the head's left end is a
+round key, 38 px, filled in the open bag's colour as the bag's sign is on the board, with a chevron that points
+back: white on the six darker bags, dark on the yellow one. **The whole head but the cross is that key's place to
+press**, so a press where the sign stood leads back, as he expected: 388 px across on his phone (330 on one of
+390 px), 640 on a desk. The
+sheet's grip, a hairline of 44 by 5 px, keeps the middle and takes no press of its own. Backspace leads back as
+before, and the keyboard's focus then stands on the bag's sign on the board; its ring is drawn round the round key.
+
+Measured in headless Chrome on the mini: the key's face is at least 36 px from the nearest tray or tray's sign (the
+triangles', the funnels' and the surfaces' bags on a phone 390 px wide), 47 px on his phone (448 px, the
+triangles' bag), 50 and 52 on a desk (triangles, funnels), and 65 to 161 elsewhere. A press in the middle of the
+head finds the key and leads back.
+
+### A larger play button
+
+His note, 13:51: *"the play button should be a little bigger as well. I'm missing it."*
+
+It was 32 px, the round arrow's size, and had no edge. It is **42 px with a hairline edge, 46 under a finger**,
+its triangle 22 px (24). The chart's button at the other corner is 48 (54). The round arrow beside it stays 32 px
+and stands 5 px lower (7 under a finger), so that the two are centred on one line; the Surface's round arrow is
+moved the same, so it does not jump when the tab is changed.
+
+### The scissors in the pattern's bar while they are on
+
+His note, 14:18:
+
+> Right now, the cut icon only appears in the surface view, but, if I activate cutting and switch back to pattern,
+> there is no way to turn it off from that view. So I think when I'm in the cutting view, it should appear in both
+> the pattern and the surface views. Whereas, when the cutting is not activated, the pattern should not have it
+> normally.
+
+Since the morning the scissors stood in the bar only while the Surface tab was up ("The famous ones in bags;
+scissors on the Surface only"). Now, **while the scissors are on, they stand at the end of the pattern's bar too,
+pressed**, and a press there turns them off; they then leave that bar. With the scissors off the pattern's bar is
+as it was: the tabs, the prints, the ⓘ. The bar with the scissors in it is one line at 448, 390 and 360 px (its
+items 186, 38, 38 and 38 px), and two lines at 320 px, as the plain bar is there.
+
+A surface that opens with the scissors on shows them at once. `∗2223` is one: its arc counts as a cut that was
+made (page.js, `decByDefault`), so its page opens with its card, its names and the Cut button. That is the surface
+he had up when he said this, and the scissors were on with no key for them in sight.
+
+### Where a kaleidoscope stands
+
+His notes, 14:02 and 14:31:
+
+> the star 2223, when I click reload, it's not really centered. So I want to make sure that reload chooses the
+> canonical, locations in the [Poincaré] disk at least
+
+> Looking at star 246 and clicking reload doesn't place it in a nice way, so need some kind of canonical centering
+> view
+
+Two things were wrong.
+
+1. **No point of the pattern's own was in the middle.** A kaleidoscope that is a polygon (a disc whose edge is one
+   mirror with corners: `∗246`, `∗2223`, `∗237`) stood with the middle of a pair of pants in the middle of the
+   picture. For a triangle that is the middle of its three corners, a point with no symmetry: nothing in the
+   picture was centred on anything.
+2. **The round arrow did not bring back what had opened.** A polygon of four corners or more is cut into triangles
+   by its arcs. `∗2223` was built standing on its second triangle, because its first is flat (two corners of order
+   2), and the round arrow stood it on the first. Measured on the build before: after the arrow `∗2223` stood 0.97
+   from where it had opened, `∗2222222` 2.3, `∗222∞` 3.0; and of the other kaleidoscopes with no neck, `2∗222` 1.3
+   and `∗22∗22` 2.2.
+
+**Now a corner stands in the middle, and a side of the polygon runs from it straight up** (tree.js,
+`kaleidoscopeView`). Every line of the mirror through that corner is then a line through the middle of the
+picture: the picture turns onto itself about its middle, and is its own mirror image left to right, whatever the
+polygon's shape.
+
+- **Which corner:** the one of the highest order; of several, the first in the signature.
+- **Which side:** the one to the neighbouring corner of the higher order, a corner at infinity before any other;
+  where the two are alike, the one to the next corner in the signature.
+- **`∗2 q ∞` stands as `2 q ∞` does** ("The evening notes of Thu 3 Dec 2026": the half-turn point in the middle,
+  its cusp straight up): the corner of order 2 in the middle and the corner at infinity straight up. `∗23∞` then
+  has its corners at infinity at the four compass points, and a corner wherever `23∞` has a cone point.
+- **With every corner at infinity** (`∗∞∞∞`) no corner can stand in the middle: the middle is that of the corners'
+  horocycles, and the first corner is straight up.
+
+| Surface | In the middle | Straight up |
+| --- | --- | --- |
+| `∗246` | the corner of order 6 | the corner of order 4 |
+| `∗2223` | the corner of order 3 | a corner of order 2 (the first) |
+| `∗237` | the corner of order 7 | the corner of order 3 |
+| `∗3333` | the first corner | the second |
+| `∗2222222` | the first corner | the second |
+| `∗344` | the first corner of order 4 | the other one |
+| `∗23∞`, `∗24∞`, `∗2∞∞` | the corner of order 2 | a corner at infinity |
+| `∗222∞`, `∗3∞∞` | the first corner of the highest order | a corner at infinity |
+| `∗∞∞∞` | the middle of the three horocycles | the first corner |
+
+The rule asks nothing of the pairs of pants, so it holds at every Length of the arcs: `∗2223` with its arc made
+longer has its corner of order 3 in the middle all the same.
+
+**The round arrow brings every surface back as its page opened it** (model.js, `recentre`). A state now says which
+pair of pants its page opened standing on (`st.home`, set where a surface is built and where an address is read),
+and the arrow stands it there before it looks for the middle. Until now it stood every surface on its first pair.
+Besides the kaleidoscopes above, that was wrong for every surface of six features or more, which is built standing
+on the middle pair of its tree: `ooooooo`, which he had up that afternoon, opened on its pair 11 and came back on
+its first, and `2222222222` came back turned. A state that a Cut or a Join has just made says nothing: a
+kaleidoscope with no neck is then stood as it is built (tree.js, `homeRoot`), and any other surface on its first
+pair, which is where a page opened on its address stands it.
+
+Where the middle is a corner, several tiles hold it, and the view's numbers depend on which of them the tree is
+stood on. Standing it where it stood when it opened gives the same numbers, so the address of a page at the round
+arrow says nothing of the view again (`k=∗2223&p=…&c=…`, no `v=`).
+
+**Not changed:** where any other surface opens. The view's numbers of twelve of them are held in the test
+(`3333`, `237`, `23∞`, `o33`, `oo`, `22∗3`, `3∗4`, `2∗222`, `∗3∗`, `∗22∗22`, `o∗`, `×××`), and an address that
+says where the pattern stands (`v=`) is obeyed as before.
+
+### The ⓘ says nothing of the scissors
+
+His note, 14:07, with `ooooooo` up:
+
+> there's a section about with the scissors on. the scissors is advanced functionality. I don't really need to
+> bring that up in the description. I'm talking about the information I get when I click I.
+
+The ⓘ of every surface with a feature ended *"With the scissors on, the pictures name them: P3 Q3 R3 S3 the cone
+points."* That line is gone while the scissors are off. While they are on, when those names do stand in the
+pictures, it is there as *"The pictures name them: …"*, in the features' colours; it comes and goes with the
+scissors while the ⓘ is open.
+
+### The Length of `∗2223` under two fingers
+
+His note, 14:17: *"I'm looking at star 2223, and I want the length control to be controllable using two fingers.
+Right now, this only applies to twist."* The change that made a Length's row listen ("Hands on the page") went live
+at 14:54, 37 minutes after he said this. Nothing more was built. It is tried now on the surface he named, whose
+card has a Length and no Twist: two fingers dragged 48 px sideways over it move its knob 48 px, and back from the
+number at the row's end.
+
+### How it is checked
+
+- `test/kaleidoscope-view.test.js`, 10 tests: which corner is in the middle and which is up, for 18 polygons; the
+  rule itself; the picture against its own mirror image and its own turn; `∗2 q ∞` against `2 q ∞`; every corner
+  at infinity; Centre against the opening, by the picture and by the view's numbers, for 29 kaleidoscopes and 12
+  other surfaces; a polygon with its arc made shorter and longer; a page opened on a full address; a surface after
+  a Cut against a page opened on its address; the twelve surfaces that are not stood anew.
+- `tools/check.mjs`, the new section "his notes of Fri 4 Dec 2026: where a kaleidoscope stands", 14 checks, on a
+  desk and a phone: `∗2223` and `∗246` as they open and after a drag and the round arrow, with what the address
+  says; six more polygons; `∗23∞` against `23∞`; four other kaleidoscopes; `ooooooo` and `2222222222`; an address
+  with a view of its own; `∗2223` with a longer arc; the Length of `∗2223` under two fingers. Run against the
+  build before, 9 of the 12 there were then fail. Alone:
+  `node tools/check-part.mjs "where a kaleidoscope stands"`.
+- In "the famous ones": the head of an open bag (no sign, the key's size, face, ink and place, what else stands
+  there, how near a tray comes), a press on the key and one in the middle of the head, the yellow bag's dark
+  chevron, a phone. In "what the page plays": the play button's sizes and that it is centred on the round arrow's
+  line. In "the scissors and the names" and the bar's checks: the pattern's bar with the scissors on, at four
+  widths, a press there, a link that says they are on, a wide window. In the ⓘ's checks: no word of the scissors,
+  no names while they are off, the line while they are on.
+
+The whole of `tools/check.mjs`, in headless Chrome on the mini, with this on `260a9b43` (another session's commit
+of that afternoon, the screen's own skips on the sync mark, which came in on `main` meanwhile): 882 of 894 in 55
+sections. The twelve that fail are not of this work and fail without it: eleven of the 40 checks of "sync mark"
+(four of frame timing, as on every run on the mini, and seven of that commit's own on the screen's skips; that
+commit as it stands fails twelve of the 40 there, and 13 of its 876 in all; the section run alone fails 12 of 40
+with this and 14 without), and "Fluid print falls back gracefully", stale since `6a13ef20`. Each section this
+touches passes alone: "the famous ones" 55 of
+55, "the scissors and the names" 17 of 17, "the picture first" 34 of 34 and 9 of 9, "what the page plays" 32 of
+32 and 26 of 26, the new one 14 of 14. Unit tests: 493 of 493. Before that commit came in, on `d4c372a6`: 487 of
+487 and 871 of 877.
+
+### His to judge
+
+- **The key back** at the head's left end and not in the middle; its filled look; the grip kept in the middle; the
+  whole head but the cross leading back, so that there is no place at the head that does nothing.
+- **The play button** at 42 and 46 px with an edge, and the round arrows moved down to its line on both tabs.
+- **The scissors** in the pattern's bar only while they are on. `∗2223` opening with them on is as it was.
+- **A corner in the middle**, and not the polygon's own middle: `∗3333` and `∗2222222` could as well stand with
+  their polygon in the middle, which shows the polygon whole and has no turn of the pattern about its middle.
+  Which corner, and which side up, are the rule above; `∗23∞` like `23∞`.
+- **The ⓘ's line of names** kept while the scissors are on, where it says nothing of them.
+
+### Not tried
+
+A real phone or tablet; Safari. The pictures were looked at in headless Chrome on the mini: nine polygons as they
+open and after a drag and the round arrow, at a phone's width.
+
 ## Choices of mine he has not judged
 
+- An open bag's head; where a kaleidoscope stands (Fri 4 Dec 2026): the key back at the head's left end and not in
+  its middle, its filled look, the grip, the whole head but the cross leading back; the play button at 42 and 46 px
+  with an edge, and the round arrows moved down to its line; the scissors in the pattern's bar only while they are
+  on; a corner in the middle and not the polygon's own middle, which corner and which side up, `∗23∞` like `23∞`;
+  the ⓘ's line of names kept while the scissors are on. The list is in that section.
 - Hands on the page (Fri 4 Dec 2026): in Draw a second finger ending the first one's stroke, and neither drawing
   until both are lifted; the Length under two fingers going by the knob's travel, which is coarse over its long
   range; the Surface's frame up to 9 % wider for standing still; in Safari a twist turning the pattern about the
@@ -4512,6 +4736,11 @@ through the same turn as two fingers on glass; not measured). A screen faster th
 
 ## Not built
 
+- Of his notes of the afternoon of Fri 4 Dec 2026 (REQUESTS has them): the weave of `∗2223` in more than one
+  colour (14:19: the drawing of a print, not the page's controls); a key beside the prints' that turns the
+  generators and the mirrors on and off, off in the Jets unless asked for (14:45: not in this commit); Draw in the
+  Jets (14:49: the Jets print is another session's work of that day). `∗2223` opening with the scissors on is left
+  as it is. Why: "An open bag's head; where a kaleidoscope stands".
 - Of what the page plays (his notes of Fri 4 Dec 2026): more moments in the blur's hurried mode, which is what shows
   as ghosts at the outer edge of a fast turn on a hyperbolic pattern (what a slow device can keep up with: his to
   decide); a shutter for the globe, which is drawn on the 2D canvas; any masking at the rim, where a ring now

@@ -1268,3 +1268,94 @@ its cusp; `∗|∗|∗` left as it was.
 arithmetic, not what Safari sends); a real iPad, and a pencil beside a finger; the trackpad's twist on a sphere.
 **Not built:** anything for a trackpad's twist in Chrome or Firefox on a Mac, which report none. The spherical and the flat kaleidoscopes' prints are sized by code of their own and were only looked
 at (22 in pictures, every comma apart).
+
+## Fri 4 Dec 2026, about 14:30, in the session, of an open bag's head; eleven of his notes of 13:51 to 14:49
+
+(Gone over in session `b22b271c`, on the Intel: https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93 .)
+
+His ask in the session, about 14:30:
+
+> I have feedback about the catalog. Right now, when they click a group, there's an icon of the group category at
+> the top, but the icon is sort of crowding the rest of the group. Maybe get rid of the icon and just have something
+> that indicates that clicking there takes you back.
+
+Eleven notes of that afternoon, made with the page open while his ask of about 12:35 (to go through his recent
+notes *"and fix the UI issues I've surfaced there"*) was still being worked on, as he said them (a word that was
+heard wrong is set right in brackets):
+
+1. **13:51.** *"the play button should be a little bigger as well. I'm missing it."*
+2. **14:02.** *"the star 2223, when I click reload, it's not really centered. So I want to make sure that reload
+   chooses the canonical, locations in the [Poincaré] disk at least"*
+3. **14:07.** *"I'm looking at the closed surface of [genus] 7; It's O, O, O, O, O, O, O. there's a section about
+   with the scissors on. the scissors is advanced functionality. I don't really need to bring that up in the
+   description. I'm talking about the information I get when I click I."*
+4. **14:08.** *"in the catalog view, when I'm looking at the tile with all the examples, there's an icon at the top
+   signifying the class. clicking on the icon should take me back to the higher level of the catalog."*
+5. **14:17.** *"I'm looking at star 2223, and I want the length control to be controllable using two fingers. Right
+   now, this only applies to twist."*
+6. **14:18.** *"Right now, the cut icon only appears in the surface view, but, if I activate cutting and switch back
+   to pattern, there is no way to turn it off from that view. So I think when I'm in the cutting view, it should
+   appear in both the pattern and the surface views. Whereas, when the cutting is not activated, the pattern should
+   not have it normally."*
+7. **14:19.** *"the star 2223. if I turn on the weave, the weave is quite boring. Everything is the same color. I
+   think I want this to be different colors."*
+8. **14:31.** *"Looking at star 246 and clicking reload doesn't place it in a nice way, so need some kind of
+   canonical centering view"*
+9. **14:33.** *"Oh, never mind. I was going to say I can't rotate with the two fingers, but maybe I shouldn't. But,
+   Yeah, unclear. Should I allow rotation with two fingers on my, on the [Poincaré disc]?"*
+10. **14:45.** *"I think I should have an icon next to the patterns icon that allow me to turn, generators and
+    mirrors on and off. And by default, when I switch to, jets, that gets turned off."*
+11. **14:49.** *"when I have the jets view, I should also have a way to turn on the drawing mode where I can draw on
+    the jets"*
+
+**Built** (README, "An open bag's head; where a kaleidoscope stands"). His ask, and notes 1 to 4, 6 and 8; note 5
+was met already and is checked on the surface he named.
+
+- **The ask, and 14:08: an open bag's head.** The bag's sign, a disc of 40 px in the middle of the head, is gone:
+  on the build before it came within 10 px of the groups under it on a desk, in four of the six bags that open,
+  and a press on it did nothing. At the head's left end is one round key, 38 px, filled in the bag's colour, with
+  a chevron back; the whole head but the cross is its place to press, so a press where the sign stood leads back.
+  The key's face is 36 px at least from the nearest group, 47 on his phone.
+- **13:51, the play button.** 32 px with no edge; now 42 px with a hairline edge, 46 under a finger. The round
+  arrows beside it and on the Surface stand 5 px lower (7), on its line.
+- **14:02 and 14:31, where a kaleidoscope stands.** A polygon with its edge a mirror (`∗2223`, `∗246`) stood with
+  the middle of a pair of pants in the middle of the picture, a point with no symmetry; and the round arrow stood
+  a polygon of four corners or more on another triangle than it had opened on (`∗2223` came back 0.97 from where it
+  opened). Now a corner stands in the middle with a side straight up: the corner of the highest order, and the side
+  to its neighbour of the higher order; `∗2 q ∞` stands as `2 q ∞` does. The picture then turns onto itself about
+  its middle and is its own mirror image left to right. And the round arrow brings every surface back as its page
+  opened it: `ooooooo`, which opened standing on the middle pair of its tree and came back on its first, and
+  `2222222222`, which came back turned, as well.
+- **14:07, the ⓘ.** Its last line, *"With the scissors on, the pictures name them: …"*, is gone while the scissors
+  are off. While they are on it reads *"The pictures name them: …"*.
+- **14:18, the scissors.** While they are on they stand at the end of the pattern's bar too, pressed, and a press
+  there turns them off; with them off the pattern's bar is as it was. `∗2223`, the surface he had up, opens with
+  them on (its arc counts as a cut that was made), which is why they were on with no key for them in sight.
+- **14:17, the Length under two fingers.** The change that made a Length's row listen went live at 14:54, 37
+  minutes after he said this. Nothing more was built; it is tried on `∗2223`, whose card has a Length and no
+  Twist: 48 px of the fingers are 48 px of the knob.
+
+Checked in headless Chrome on the mini: unit tests 493 of 493 (10 new,
+`test/kaleidoscope-view.test.js`); `tools/check.mjs`, the new section "his notes of Fri 4 Dec 2026: where a
+kaleidoscope stands", 14 of 14 (run against the build before, 9 of its first 12 fail there), and four more checks
+in the sections of the sheet, the bar, the play button and the ⓘ; the whole check, 882 of 894 (the twelve that fail
+are not of this work and fail without it: README, "An open bag's head; where a kaleidoscope stands", under "How it
+is checked"). The pictures were looked at: nine polygons as they open and after a drag and the round arrow, the
+head of every open bag at three widths, the bar with the scissors in it.
+
+**His to judge:** the key back at the head's left end and not in its middle, its filled look, the grip kept in the
+middle, the whole head leading back; the play button at 42 and 46 px with an edge, and the round arrows moved down
+to its line; the scissors in the pattern's bar only while they are on; a corner in the middle and not the
+polygon's own middle, which corner, which side up, and `∗23∞` like `23∞`; the ⓘ's line of names kept while the
+scissors are on.
+
+**Not tried:** a real phone or tablet; Safari.
+
+**Not built.**
+
+- **14:19, the weave of `∗2223` in one colour.** It is the drawing of a print, not the page's controls.
+- **14:33, two fingers that turn the pattern.** His own question, left to him. As the page is: two fingers on
+  glass turn the pattern (since the evening of Thu 3 Dec); on a Mac's trackpad a twist turns it in Safari only,
+  since Chrome and Firefox there report none (README, "Hands on the page").
+- **14:45, a key for the generators and the mirrors.** Not in this commit.
+- **14:49, Draw in the Jets.** A feature of the Jets print, which another session built that day; left to it.

@@ -103,9 +103,10 @@ const checkedPrint = (page) => page.evaluate(() => {
 /** The main picture: 'pattern' or 'surface' (the tabs at its head; on a narrow screen only the main one is shown). */
 const mainTab = async (page, tab) => { await page.evaluate((tab) => window.fn.setMain(tab), tab); await waitFrames(page, 2); };
 /**
- * The scissors, pressed where they stand: in the bar only while the Surface tab is up (his ask, Fri 4 Dec 2026: "the
- * "cut" button should be hidden and only appear when the "Surface" tab is active"). A check that stands on the
- * pattern goes to that tab for the press and comes back to the pattern; the cutting stays as it was pressed.
+ * The scissors, pressed where they always stand: in the bar while the Surface tab is up (his ask, Fri 4 Dec 2026:
+ * "the "cut" button should be hidden and only appear when the "Surface" tab is active"; since his note of 14:18 that
+ * day they are in the pattern's bar too, but only while the cutting is on). A check that stands on the pattern goes
+ * to the Surface tab for the press and comes back to the pattern; the cutting stays as it was pressed.
  * how: 'click' or 'tap'.
  */
 const scissors = async (page, how = 'click') => {
@@ -2837,7 +2838,7 @@ section('the picture first: phone', async () => {
       cutOn: c.top >= m.top && c.bottom <= m.bottom && c.left >= m.left, cutFoot: m.bottom - c.bottom, cutLeft: c.left - m.left, cutSize: [c.width, c.height], cutHost: document.getElementById('cut').parentElement.id, empty: (document.querySelector('.cards .empty') || {}).innerText || '',
       inSight: r('#bench').bottom <= window.innerHeight, y: window.scrollY, sw: document.documentElement.scrollWidth, vw: window.innerWidth };
   });
-  ok(g.dec && g.pressed === 'true' && /&dec=1$/.test(g.address) && g.chips === 4 && g.featsUnder >= 0 && g.featsUnder < 16 && /Tap two features/.test(g.sub) && /It takes 1 cut/.test(g.status) && /No cuts yet/.test(g.empty) && (await seen('#startover')) && !(await seen('#dec')), 'the scissors, pressed on the Surface tab, bring what cuts the surface, and it stays when the pattern is looked at again, where they are out of the bar: the four features right under the bar, what to do, what the page says, Start over, and the place of the cards', `(the features ${Math.round(g.featsUnder)} px under the bar; ${g.address})`);
+  ok(g.dec && g.pressed === 'true' && /&dec=1$/.test(g.address) && g.chips === 4 && g.featsUnder >= 0 && g.featsUnder < 16 && /Tap two features/.test(g.sub) && /It takes 1 cut/.test(g.status) && /No cuts yet/.test(g.empty) && (await seen('#startover')) && (await seen('#dec')), 'the scissors, pressed on the Surface tab, bring what cuts the surface, and it stays when the pattern is looked at again, and so do they, in its bar: the four features right under the bar, what to do, what the page says, Start over, and the place of the cards', `(the features ${Math.round(g.featsUnder)} px under the bar; ${g.address})`);
   ok(g.cutOn && g.cutHost === 'stage2' && g.cutFoot >= 0 && g.cutFoot < 20 && g.cutLeft >= 0 && g.cutLeft < 20 && g.cutSize[0] >= 60 && g.cutSize[1] >= 36, 'and Cut, on the picture: at its foot on the left, right over the bar and the features', `(${Math.round(g.cutFoot)} px from the foot, ${Math.round(g.cutLeft)} px from the left)`);
   ok(samePlace(before, await placeOf(P)) && g.inSight && g.y === 0 && g.sw <= g.vw, 'the picture has not moved and is as large as it was: nothing of all that stands over it; and it is all in sight');
   a2 = await discAt(P, 0); const b2 = await discAt(P, 1);
@@ -2856,11 +2857,18 @@ section('the picture first: phone', async () => {
   const plainAddr = st.address;
   await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2);
   g = await P.evaluate(() => { const el = document.getElementById('info'), r = el.getBoundingClientRect(), bar = document.querySelector('.win-bar').getBoundingClientRect(); return { text: el.innerText.replace(/\s+/g, ' ').trim(), under: r.top - bar.bottom, inSight: r.bottom <= window.innerHeight, names: [...el.querySelectorAll('.names b')].map((b) => b.textContent + ':' + b.style.color).join(' '), btn: document.getElementById('info-btn').getAttribute('aria-expanded'), address: window.fn.state().address }; });
-  ok((await seen('#info')) && g.btn === 'true' && g.under >= -1 && g.under < 4 && g.inSight && /^3333 A sphere with four cone points of order 3\. Hyperbolic: Euler characteristic −2\/3\. One cut parts it into two pairs of pants\. Its shape is two numbers: a Length and a Twist for the cut\. With the scissors on, the pictures name them: P3 Q3 R3 S3 the cone points\.(?: [^·]+, among the famous orbifolds ·)? What is drawn$/.test(g.text) && !/area/i.test(g.text), 'the ⓘ says what surface this is, in a few words, right under the bar: what it is, how it comes apart, which names the scissors bring into the pictures; nothing of its area (his note: "in the descriptions, I don\'t need the area")', `(${g.text})`);
-  ok(/^P3:rgb\(0, 114, 178\) Q3:rgb\(213, 94, 0\) R3:rgb\(0, 158, 115\) S3:rgb\(136, 46, 114\)$/.test(g.names) && /&info=1$/.test(g.address) && samePlace(before, await placeOf(P)), 'the names there are in their features\' colours; the address says it is open; the picture has not moved', `(${g.address})`);
+  ok((await seen('#info')) && g.btn === 'true' && g.under >= -1 && g.under < 4 && g.inSight && /^3333 A sphere with four cone points of order 3\. Hyperbolic: Euler characteristic −2\/3\. One cut parts it into two pairs of pants\. Its shape is two numbers: a Length and a Twist for the cut\.(?: [^·]+, among the famous orbifolds ·)? What is drawn$/.test(g.text) && !/area/i.test(g.text) && !/scissors/i.test(g.text), 'the ⓘ says what surface this is, in a few words, right under the bar: what it is and how it comes apart; nothing of its area (his note: "in the descriptions, I don\'t need the area") and nothing of the scissors (his note of Fri 4 Dec 2026: "the scissors is advanced functionality. I don\'t really need to bring that up in the description")', `(${g.text})`);
+  ok(g.names === '' && /&info=1$/.test(g.address) && samePlace(before, await placeOf(P)), 'no names stand there while the scissors are off; the address says it is open; the picture has not moved', `(${g.address})`);
+  // (the scissors pressed with the ⓘ open: the names that now stand in the pictures are said there too, and go with them)
+  await scissors(P, 'tap'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
+  const named = await P.evaluate(() => { const el = document.getElementById('info'); return { text: el.innerText.replace(/\s+/g, ' ').trim(), names: [...el.querySelectorAll('.names b')].map((b) => b.textContent + ':' + b.style.color).join(' '), open: window.fn.state().info }; });
+  await scissors(P, 'tap'); await P.waitForFunction(() => window.fn.state().dec === false); await waitFrames(P, 2);
+  const unnamed = await P.evaluate(() => { const el = document.getElementById('info'); return { text: el.innerText.replace(/\s+/g, ' ').trim(), names: el.querySelectorAll('.names').length, open: window.fn.state().info, address: window.fn.state().address }; });
+  ok(named.open && /a Length and a Twist for the cut\. The pictures name them: P3 Q3 R3 S3 the cone points\./.test(named.text) && !/scissors/i.test(named.text) && /^P3:rgb\(0, 114, 178\) Q3:rgb\(213, 94, 0\) R3:rgb\(0, 158, 115\) S3:rgb\(136, 46, 114\)$/.test(named.names) && unnamed.open && unnamed.names === 0 && unnamed.text === g.text && unnamed.address === g.address,
+    'while the scissors are on the ⓘ has one line more, "The pictures name them", with the names in their features\' colours; the scissors off again, it reads as it did', `(${named.text.slice(named.text.indexOf('The pictures'), named.text.indexOf('The pictures') + 60)})`);
   await pick(P, 'o33'); await P.waitForFunction(() => window.fn.state().sig === 'o33' && !window.fn.state().moving); await waitFrames(P, 2);
   g = await P.evaluate(() => ({ text: document.getElementById('info').innerText.replace(/\s+/g, ' ').trim(), dec: window.fn.state().dec, info: window.fn.state().info }));
-  ok(/^o33 A torus with two cone points of order 3\. Hyperbolic: Euler characteristic −4\/3\. One cut parts it into two pairs of pants\. Its shape is four numbers: a Length and a Twist for the cut and the waist of the handle\. With the scissors on, the pictures name them: P3 Q3 the cone points; o⁻ o⁺ the two ends of the handle, which is open at its waist\.(?: [^·]+, among the famous orbifolds ·)? What is drawn$/.test(g.text) && g.info && !g.dec, 'another surface chosen, it says what that one is (o33: a torus with two cone points)', `(${g.text})`);
+  ok(/^o33 A torus with two cone points of order 3\. Hyperbolic: Euler characteristic −4\/3\. One cut parts it into two pairs of pants\. Its shape is four numbers: a Length and a Twist for the cut and the waist of the handle\.(?: [^·]+, among the famous orbifolds ·)? What is drawn$/.test(g.text) && g.info && !g.dec, 'another surface chosen, it says what that one is (o33: a torus with two cone points)', `(${g.text})`);
   await P.fill('#custom-in', '23f'); await P.waitForFunction(() => window.fn.state().sig === '23f' && !window.fn.state().moving); await waitFrames(P, 2);
   g = await P.evaluate(() => document.getElementById('info').innerText.replace(/\s+/g, ' ').trim());
   ok(/^23f A disc with cone points of orders 2 and 3\. Its edge is an open funnel\. The funnel is an end that flares out to infinity\. Hyperbolic: beyond its cuff the funnel widens for ever\./.test(g) && /Its shape is one number: a Length for the cuff of the funnel\./.test(g), 'and of one typed into the field (23f: a disc whose edge is an open funnel, three features, one number)', `(${g})`);
@@ -2910,14 +2918,16 @@ section('the picture first: widths, desktop, simple', async () => {
     const got = [];
     for (const w of [448, 430, 412, 393, 390, 375, 360, 320]) {
       ({ ctx: xc, page: P } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
-      // (the bar of the pattern: the print and the ⓘ; the bar of the Surface: the ⓘ and the scissors, pressed here)
-      for (const tab of ['pattern', 'surface']) {
+      // (the bar of the pattern: the print and the ⓘ; the bar of the Surface: the ⓘ and the scissors, pressed here;
+      // and the bar of the pattern again with the cutting on: the print, the ⓘ and the scissors)
+      for (const tab of ['pattern', 'surface', 'cutting']) {
       if (tab === 'surface') { await P.tap('#tab-surface'); await rest(P); await P.tap('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2); }
+      if (tab === 'cutting') { await P.tap('#tab-pattern'); await rest(P); }
       got.push(await P.evaluate(([w, tab]) => { const bar = document.querySelector('.win-bar').getBoundingClientRect(), shown = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].filter((el) => el.getBoundingClientRect().width > 0), kids = shown.map((el) => el.getBoundingClientRect()); const tops = kids.map((k) => k.top + k.height / 2); const word = (b) => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), o = b.getBoundingClientRect(); return t.left >= o.left + 2 && t.right <= o.right - 2; }; return { w, tab, has: shown.map((el) => el.id || 'tabs').join(' '), line: Math.max(...tops) - Math.min(...tops) < 3, inside: kids.every((k) => k.left >= bar.left - 0.5 && k.right <= bar.right + 0.5 && k.top >= bar.top && k.bottom <= bar.bottom), flow: document.documentElement.scrollWidth <= window.innerWidth, least: Math.round(Math.min(...kids.map((k) => k.width))), words: [...document.querySelectorAll('.win-bar .tab')].every(word), end: Math.round(bar.right - kids[kids.length - 1].right) }; }, [w, tab]));
       }
       await xc.close();
     }
-    ok(got.length === 16 && got.every((x) => (x.line || x.w < 360) && x.inside && x.flow && x.words && x.least >= 30 && x.end >= 0 && x.end <= 8 && x.has === (x.tab === 'pattern' ? 'tabs print-pick info-btn' : 'tabs info-btn dec')), 'from 448 px down to 360 the bar is one line that ends at the window\'s edge: with the print and the ⓘ while the pattern is up, with the ⓘ and the scissors while the Surface is; its words are whole, with room round them, and everything in it is inside the window (at 320 px the icons take a line of their own)', `(${got.map((x) => x.w + x.tab[0] + (x.inside && x.flow && x.words ? '' : '!') + (x.line ? '' : ' in two lines') + ':' + x.least).join(' ')}: the narrowest thing to tap, px; p the pattern's bar, s the Surface's)`);
+    ok(got.length === 24 && got.every((x) => (x.line || x.w < 360) && x.inside && x.flow && x.words && x.least >= 30 && x.end >= 0 && x.end <= 8 && x.has === { pattern: 'tabs print-pick info-btn', surface: 'tabs info-btn dec', cutting: 'tabs print-pick info-btn dec' }[x.tab]), 'from 448 px down to 360 the bar is one line that ends at the window\'s edge: with the print and the ⓘ while the pattern is up, with the ⓘ and the scissors while the Surface is, and with all three while the pattern is up and the cutting on; its words are whole, with room round them, and everything in it is inside the window (at 320 px the icons take a line of their own)', `(${got.map((x) => x.w + x.tab[0] + (x.inside && x.flow && x.words ? '' : '!') + (x.line ? '' : ' in two lines') + ':' + x.least).join(' ')}: the narrowest thing to tap, px; p the pattern's bar, s the Surface's, c the pattern's with the cutting on)`);
   }
   const desk = { viewport: { width: 1440, height: 900 } };
   ({ ctx: xc, page: P } = await open(desk, '', true, true));
@@ -2971,6 +2981,10 @@ section('the picture first: widths, desktop, simple', async () => {
 // And his ask of Fri 4 Dec 2026: "the "cut" button should be hidden and only appear when the "Surface" tab is
 // active". The bar of the pattern is the print and the ⓘ, the bar of the Surface the ⓘ and the scissors. What goes
 // is the button, not the cutting: pressed on the Surface, it stays on when the pattern is looked at again.
+// And his note of the same day, 14:18: "if I activate cutting and switch back to pattern, there is no way to turn it
+// off from that view. So I think when I'm in the cutting view, it should appear in both the pattern and the surface
+// views. Whereas, when the cutting is not activated, the pattern should not have it normally." While the cutting is
+// on the scissors are in the pattern's bar too, pressed, and are let go there.
 section('the scissors and the names', async () => {
   const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
   const seen = (pg, sel) => pg.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; }, sel);
@@ -2996,7 +3010,7 @@ section('the scissors and the names', async () => {
   ok((await named(P)) === 'P3 Q3 R3 S3 T3', 'now the figure names its cone points', `(${await named(P)})`);
   await P.tap('#tab-pattern'); await rest(P);
   g = await barOf(P); st = await state(P);
-  ok((await namesUp()) === 5 && st.dec && g.dec && g.pressed === 'true' && g.order === 'tabs print-pick info-btn' && g.display === 'none' && (await seen(P, '#feats')) && (await seen(P, '#cut')) && /[&]dec=1/.test(st.address) && !/tab=/.test(st.address), 'back on the pattern the cutting is still on: the pattern names its cone points too, the features to tap and Cut are there; only the scissors are out of the bar again', `(${await namesUp()} names; the bar: ${g.order}; ${st.address})`);
+  ok((await namesUp()) === 5 && st.dec && g.dec && g.pressed === 'true' && g.order === 'tabs print-pick info-btn dec' && g.display !== 'none' && g.last && g.hit && g.inBar && g.end >= 0 && g.end < 12 && g.flow && (await seen(P, '#feats')) && (await seen(P, '#cut')) && /[&]dec=1/.test(st.address) && !/tab=/.test(st.address), 'back on the pattern the cutting is still on: the pattern names its cone points too, the features to tap and Cut are there; and the scissors are in its bar too, pressed, the last of its icons (his note of Fri 4 Dec 2026, 14:18)', `(${await namesUp()} names; the bar: ${g.order}; ${st.address})`);
   {
     const a = await discAt(P, 0), b = await discAt(P, 1);
     await P.touchscreen.tap(a[0], a[1]); await P.touchscreen.tap(b[0], b[1]); await P.waitForFunction(() => window.fn.state().sel.join() === 'f0,f1');
@@ -3017,21 +3031,31 @@ section('the scissors and the names', async () => {
     const k = await P.evaluate(() => { const b = document.getElementById('dec'); b.focus(); const got = document.activeElement === b; const stops = [...document.querySelectorAll('.win-bar button, .win-bar select')].filter((el) => el.getClientRects().length > 0 && el.tabIndex >= 0).map((el) => el.id); return { got, stops: stops.join(' ') }; });
     ok(!k.got && !/\bdec\b/.test(k.stops), 'while they are out of the bar they are out of the keyboard\'s way too: no stop of the Tab key, and they take no focus', `(the bar's stops: ${k.stops})`);
   }
+  {
+    // (and let go on the pattern: pressed on the Surface, looked at from the pattern, pressed again there)
+    await P.tap('#tab-surface'); await rest(P);
+    await P.tap('#dec'); await rest(P);
+    await P.tap('#tab-pattern'); await rest(P);
+    const on = await barOf(P), stOn = await state(P), namesOn = await namesUp();
+    await P.tap('#dec'); await rest(P);
+    const off = await barOf(P), stOff = await state(P);
+    ok(stOn.dec && stOn.main === 'pattern' && on.order === 'tabs print-pick info-btn dec' && on.pressed === 'true' && on.hit && namesOn === 5 && !stOff.dec && stOff.main === 'pattern' && off.order === 'tabs print-pick info-btn' && off.display === 'none' && off.pressed === 'false' && (await namesUp()) === 0 && !(await seen(P, '#feats')) && stOff.cuts.length === 1 && off.flow, 'a tap on the scissors in the pattern\'s bar lets them go there: the cutting is off, the names and the features are gone, the cut that was made stays, and the scissors leave that bar, since the plain pattern has none', `(${on.order} / ${off.order})`);
+  }
   await xc.close();
   {
     // (a link that carries a cut opens with the cutting on, on the pattern: the cut's card and the features are
-    // there, the scissors are not; the Surface tab has them, pressed)
+    // there, and the scissors, pressed; the Surface tab has them too)
     const { ctx: lc, page: L } = await open(phone, cutAddr, true, true);
     await rest(L);
     const l0 = await barOf(L), s0 = await state(L), feats0 = await seen(L, '#feats'), card0 = await seen(L, '.card');
     await L.tap('#tab-surface'); await rest(L);
     const l1 = await barOf(L);
-    ok(s0.dec && s0.cuts.length === 1 && s0.main === 'pattern' && feats0 && card0 && l0.order === 'tabs print-pick info-btn' && l0.display === 'none' && l1.order === 'tabs info-btn dec' && l1.pressed === 'true', 'a link that carries a cut opens on the pattern with the cutting on, its card and the features there, and no scissors in the bar; the Surface tab has them, pressed', `(${cutAddr.slice(0, 44)}…: ${l0.order} / ${l1.order})`);
+    ok(s0.dec && s0.cuts.length === 1 && s0.main === 'pattern' && feats0 && card0 && l0.order === 'tabs print-pick info-btn dec' && l0.pressed === 'true' && l0.hit && l1.order === 'tabs info-btn dec' && l1.pressed === 'true', 'a link that carries a cut opens on the pattern with the cutting on, its card and the features there, and the scissors in the bar, pressed; the Surface tab has them too', `(${cutAddr.slice(0, 44)}…: ${l0.order} / ${l1.order})`);
     await lc.close();
   }
   {
     // (a wide window: the same rule. With the scissors on both pictures are up, the main one large; the scissors
-    // are in the bar while the Surface is the main one)
+    // are in the bar while the Surface is the main one, and while the cutting is on)
     const { ctx: dc, page: D } = await open({ viewport: { width: 1280, height: 900 } }, 'k=33333', true, true);
     await rest(D);
     const b0 = await barOf(D);
@@ -3041,8 +3065,8 @@ section('the scissors and the names', async () => {
     const b2 = await barOf(D), two2 = await twoUp(D);
     await D.click('#tab-pattern'); await rest(D);
     const b3 = await barOf(D), two3 = await twoUp(D);
-    ok(b0.order === 'tabs print-pick info-btn' && b0.display === 'none' && b1.order === 'tabs info-btn dec' && b1.hit && b2.order === 'tabs print-pick info-btn dec' && b2.pressed === 'true' && two2 && b3.order === 'tabs print-pick info-btn' && b3.dec && two3 && b3.flow,
-      'a window 1280 px wide: the same. No scissors while the pattern is the main picture; with the Surface there they are in the bar, and pressed they bring the pattern beside it (and its print into the bar); the pattern made the main picture again, both pictures stay, with the cutting on, and the scissors go', `(${b0.order} / ${b1.order} / ${b2.order} / ${b3.order})`);
+    ok(b0.order === 'tabs print-pick info-btn' && b0.display === 'none' && b1.order === 'tabs info-btn dec' && b1.hit && b2.order === 'tabs print-pick info-btn dec' && b2.pressed === 'true' && two2 && b3.order === 'tabs print-pick info-btn dec' && b3.pressed === 'true' && b3.hit && b3.dec && two3 && b3.flow,
+      'a window 1280 px wide: the same. No scissors while the pattern is the main picture; with the Surface there they are in the bar, and pressed they bring the pattern beside it (and its print into the bar); the pattern made the main picture again, both pictures stay, with the cutting on, and the scissors stay too', `(${b0.order} / ${b1.order} / ${b2.order} / ${b3.order})`);
     await D.keyboard.press('ArrowRight');                                    // (the tab that was clicked has the focus: the arrow goes to the other tab)
     await D.waitForFunction(() => window.fn.state().main === 'surface'); await rest(D);
     const b4 = await barOf(D);
@@ -4604,8 +4628,8 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
     const b0 = await snap(D), go = await box(D, '#go2'), arrow = await box(D, '#reset2'), chart = await box(D, '#chart-btn'), p0 = await pressed(D);
     await D.click('#go2'); await D.waitForTimeout(1000);
     const going = await playing(D), p1 = await pressed(D), st1 = await state(D);
-    ok(clear(go, arrow) && clear(go, chart) && go[2] - go[0] >= 32 && Math.abs(go[1] - arrow[1]) < 1 && p0 === 'false' && p1 === 'true' && going && going.kind === 'go' && going.done > 0.15 && going.done < 0.75 && st1.moving,
-      'beside the round arrow a button sets the pattern sliding: it is pressed, the pattern goes, and after a second it has gone on about 0.45 of a unit of length', `(${going ? going.done.toFixed(3) : 'nothing'} after a second; the button ${(go[2] - go[0]).toFixed(0)} px)`);
+    ok(clear(go, arrow) && clear(go, chart) && go[2] - go[0] >= 42 && go[3] - go[1] >= 42 && go[2] - go[0] >= 1.25 * (arrow[2] - arrow[0]) && Math.abs((go[1] + go[3]) / 2 - (arrow[1] + arrow[3]) / 2) < 1 && p0 === 'false' && p1 === 'true' && going && going.kind === 'go' && going.done > 0.15 && going.done < 0.75 && st1.moving,
+      'beside the round arrow, on its line, a button sets the pattern sliding, larger than the arrow (his note of Fri 4 Dec 2026: "the play button should be a little bigger"): it is pressed, the pattern goes, and after a second it has gone on about 0.45 of a unit of length', `(${going ? going.done.toFixed(3) : 'nothing'} after a second; the button ${(go[2] - go[0]).toFixed(0)} px, the round arrow ${(arrow[2] - arrow[0]).toFixed(0)} px)`);
     // (a finger on the pattern, on a mark: the slide stops, and that tap plays nothing)
     const onMark = await D.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); let best = null; for (let y = 30; y < r.height - 30; y += 5) for (let x = 30; x < r.width - 30; x += 5) { const h = window.fn.playable(x, y); if (h && h.kind === 'turn' && (!best || h.d < best.d)) best = { d: h.d, x: r.left + x, y: r.top + y }; } return best; });
     await D.mouse.click(onMark.x, onMark.y); await waitFrames(D, 8);
@@ -4709,7 +4733,7 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
   { const { ctx: pc, page: P } = await open({ viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=23i&print=chain', true, true);
     await rest(P);
     const go = await box(P, '#go2'), arrow = await box(P, '#reset2'), chart = await box(P, '#chart-btn'), stage = await box(P, '#stage2');
-    ok((await seen(P, '#go2')) && clear(go, arrow) && clear(go, chart) && go[0] >= stage[0] && go[2] <= stage[2] && go[1] >= stage[1], 'a phone: the button stands in the picture\'s top right corner beside the round arrow, clear of it and of the chart\'s icon', `(${go.map((v) => v.toFixed(0)).join(' ')} against ${arrow.map((v) => v.toFixed(0)).join(' ')})`);
+    ok((await seen(P, '#go2')) && clear(go, arrow) && clear(go, chart) && go[0] >= stage[0] && go[2] <= stage[2] && go[1] >= stage[1] && go[2] - go[0] >= 46 && go[3] - go[1] >= 46 && Math.abs((go[1] + go[3]) / 2 - (arrow[1] + arrow[3]) / 2) < 1, 'a phone: the button stands in the picture\'s top right corner beside the round arrow and on its line, 46 px for a finger, clear of the arrow and of the chart\'s icon', `(${go.map((v) => v.toFixed(0)).join(' ')} against ${arrow.map((v) => v.toFixed(0)).join(' ')})`);
     const at3 = await discAt(P, 1), tri = await played(P, at3, 'turn', (x, y) => P.touchscreen.tap(x, y));
     ok(tri.began && tri.over && Math.abs(trace(tri.gone)) < 1e-9 && tri.off.worst < 1e-9, 'a phone: a finger\'s tap on a triangle plays the turn by a third', `(${tri.off.worst.toExponential(1)} off)`);
     await P.tap('#go2'); await P.waitForFunction(() => { const p = window.fn.play(); return p && p.kind === 'go' && p.done > 0.05; }, null, { timeout: 3000 });
@@ -5527,7 +5551,7 @@ section('the commas drawn round', async () => {
 // symbols are keys and whose sign opens it; then the groups of one bag, on trays sorted by what the groups are.
 const famousSheet = (pg) => pg.evaluate(() => {
   const d = document.getElementById('famous'), s = window.fn.famous.state(), r = (el) => el.getBoundingClientRect();
-  const box = d.open ? r(d.querySelector('.famous-sheet')) : null, body = document.getElementById('famous-body'), back = document.getElementById('famous-back'), at = document.getElementById('famous-at');
+  const box = d.open ? r(d.querySelector('.famous-sheet')) : null, body = document.getElementById('famous-body'), back = document.getElementById('famous-back'), head = d.querySelector('.famous-head');
   const things = [...d.querySelectorAll('.famous-bag, .famous-tile')], rects = things.map(r), br = r(body), a = document.activeElement;
   // (what is read in the sheet: every piece of text that has a place on the screen)
   const texts = [];
@@ -5568,7 +5592,21 @@ const famousSheet = (pg) => pg.evaluate(() => {
     trayOk: trays.every((t) => t.good) && trayOver === 0, trayAt: trays.map((t) => t.at).join(), trayMark: trays.length ? Math.min(...trays.map((t) => t.mark)) : 0,
     fits: body.scrollHeight <= body.clientHeight + 1, more: body.scrollHeight - body.clientHeight, at: body.scrollTop,
     wide: Math.max(body.scrollWidth - body.clientWidth, document.documentElement.scrollWidth - window.innerWidth),
-    backUp: !back.hidden, sign: at.querySelector('svg') ? at.dataset.sign || '' : '',
+    backUp: !back.hidden,
+    // (the sheet's head. headSigns: the pictures in it beside the two keys' own; there is none since his notes of
+    // Fri 4 Dec 2026, till when an open bag's sign stood in its middle. back: the key back. What is drawn of it is its
+    // face, a disc at its left end; its place to press is the head as far as the cross. So: the face's size, whether
+    // it is filled, the chevron's colour and whether it stands on the face, how far the face is from the head's left
+    // edge, how far the place to press is from the cross (reach), how near the nearest tray or tray's sign comes to
+    // the face, and what else stands in the head between the face and the cross)
+    headSigns: head.querySelectorAll('svg, [data-sign]').length - head.querySelectorAll('#famous-back svg, #famous-close svg').length,
+    back: back.hidden ? null : (() => {
+      const q = r(back), hd = r(head), face = getComputedStyle(back, '::before'), near = [...d.querySelectorAll('.famous-tray, .famous-mark')].map(r), x = r(document.getElementById('famous-close'));
+      const fw = parseFloat(face.width), k = { left: q.left + parseFloat(face.left), top: q.top + parseFloat(face.top) }; k.right = k.left + fw; k.bottom = k.top + parseFloat(face.height);
+      const gap = (t) => Math.max(t.left - k.right, k.left - t.right, t.top - k.bottom, k.top - t.bottom);
+      const between = [...head.children].filter((el) => el !== back && el.id !== 'famous-close').map(r), chev = r(back.querySelector('svg'));
+      return { size: Math.min(q.width, q.height), left: Math.round((k.left - hd.left) * 10) / 10, face: Math.round(fw), filled: /gradient/.test(face.backgroundImage), ink: getComputedStyle(back).color, onFace: chev.left >= k.left && chev.right <= k.right && chev.top >= k.top && chev.bottom <= k.bottom, reach: Math.round(x.left - q.right), clear: near.length ? Math.round(Math.min(...near.map(gap)) * 10) / 10 : null, between: between.length, tall: between.length ? Math.max(...between.map((b) => b.height)) : 0 };
+    })(),
     // (the focus: a symbol or a key by its group's id, a bag's sign as "sign:" and its kind)
     focus: a && d.contains(a) ? (a.dataset.open ? 'sign:' + a.dataset.open : a.dataset.id || a.id || '?') : (a && a.id) || '', ring: !!a && d.contains(a) && a.matches(':focus-visible'),
     texts, words: texts.filter((t) => !sigs.has(t)), tips: d.querySelectorAll('[title]').length,
@@ -5659,7 +5697,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   const moving = await F.evaluate(() => document.getElementById('famous').getAnimations({ subtree: true }).length);
   await famousStill(F);
   let s = await famousSheet(F), bags = await bagsOf(F);
-  ok(s.up && s.modal && s.level === 0 && s.bags.length === 7 && s.n === 7 && !s.bags.some((b) => b.cat === 'bad-orbifolds') && !s.backUp && s.sign === '' && moving > 0, 'the book opens a sheet over the page: seven bags, one for each kind the sheet has (the bad orbifolds have none), which pop into their places', `(${s.bags.map((b) => b.cat).join(' ')}; ${moving} things moving as it opened)`);
+  ok(s.up && s.modal && s.level === 0 && s.bags.length === 7 && s.n === 7 && !s.bags.some((b) => b.cat === 'bad-orbifolds') && !s.backUp && s.headSigns === 0 && moving > 0, 'the book opens a sheet over the page: seven bags, one for each kind the sheet has (the bad orbifolds have none), which pop into their places', `(${s.bags.map((b) => b.cat).join(' ')}; ${moving} things moving as it opened)`);
   ok(s.words.length === 0 && s.tips === 0 && s.texts.length === 55 && bags.every((b) => /: \d+ groups?$/.test(b.label) && b.role === 'group' && b.tag === 'DIV' && b.named), 'there is no word in it: all that is written there is 55 symbols of the list, a few in each bag, and nothing has a tooltip; a bag\'s name and count, and each symbol\'s group, are said to a screen reader only', s.words.length ? `(words: ${s.words.slice(0, 6).join(' | ')})` : `("${bags[0].label}", "${bags[6].label}")`);
   ok(s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= s.W && s.box[3] <= s.H && s.box[2] - s.box[0] <= 700 && Math.abs((s.box[0] + s.box[2]) / 2 - s.W / 2) < 1 && s.box[1] > 40 && s.wide <= 0 && s.cols === 4 && s.rows.join() === '4,3' && s.fits && s.overlap === 0 && s.inside && s.mid <= 1, 'on a desk it is a card in the middle of the window: the bags in rows of four and three, each row in the middle, all in sight with nothing to scroll', `(${s.box.join(', ')} of ${s.W} by ${s.H})`);
   ok(new Set(s.bags.map((b) => b.sign)).size === 7 && bags.every((b) => b.svg && b.signMid < 1.5 && b.signSize >= 30 && b.over === 0 && b.inside && b.opacity === '1' && b.transform === 'none') && s.bags.map((b) => b.peek.length).join() === '8,7,8,8,8,8,8' && bags.map((b) => b.n).join() === '8,7,8,8,8,8,8' && s.tight >= 0, 'each bag is a tray: a sign of its own in the middle, and round it up to eight of its groups\' symbols, none over another and none cut', `(signs: ${s.bags.map((b) => b.sign).join(' ')}; the tightest symbol has ${s.tight} px to spare)`);
@@ -5686,7 +5724,26 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   await toBag(F, 'modular-cusped');
   s = await famousSheet(F);
   let keys = await keysOf(F);
-  ok(gray.level === 0 && gray.up && gray2.level === 0 && s.level === 1 && s.cat === 'modular-cusped' && s.keys.length === 15 && s.n === 15 && s.backUp && s.sign === 'modular' && s.trays.map((t) => t.id + ':' + t.sign + ':' + t.n).join(' ') === 'hecke:modular:5 cusps:ideal:5 roomy:horn:5' && s.cut === '1/2 2/2' && s.focus === 'star-23i', 'a gray sign opens nothing, pressed or asked by its name; the sign of a bag with more opens it: its fifteen groups, each a key, on three trays, each tray under a sign of its own; the bag\'s sign stands at the sheet\'s head, with an arrow back', `(${s.trays.map((t) => t.id + ' ' + t.n).join(', ')}; rows of trays/lines: ${s.cut})`);
+  ok(gray.level === 0 && gray.up && gray2.level === 0 && s.level === 1 && s.cat === 'modular-cusped' && s.keys.length === 15 && s.n === 15 && s.backUp && s.trays.map((t) => t.id + ':' + t.sign + ':' + t.n).join(' ') === 'hecke:modular:5 cusps:ideal:5 roomy:horn:5' && s.cut === '1/2 2/2' && s.focus === 'star-23i', 'a gray sign opens nothing, pressed or asked by its name; the sign of a bag with more opens it: its fifteen groups, each a key, on three trays, each tray under a sign of its own', `(${s.trays.map((t) => t.id + ' ' + t.n).join(', ')}; rows of trays/lines: ${s.cut})`);
+  // (his notes of Fri 4 Dec 2026. 14:08: "there's an icon at the top signifying the class. clicking on the icon should
+  // take me back to the higher level of the catalog." About 14:30: "there's an icon of the group category at the top, but
+  // the icon is sort of crowding the rest of the group. Maybe get rid of the icon and just have something that indicates
+  // that clicking there takes you back." The bag's sign is gone from the head; the arrow back is a key that is plain to
+  // see; and a press anywhere on the head but on the cross leads back)
+  ok(s.headSigns === 0 && s.back && s.back.size >= 44 && s.back.face === 38 && s.back.filled && s.back.onFace && lumOf(s.back.ink) > 0.8 && s.back.left <= 12 && s.back.between === 1 && s.back.tall <= 6 && s.back.clear >= 24, 'the head of an open bag carries no sign of the bag: at its left end a round key back, filled in the bag\'s hue with a light chevron, at its right the cross, and between them the sheet\'s grip and nothing else; no tray and no tray\'s sign comes near the key', s.back ? `(the key drawn ${s.back.face} px, ${s.back.left} px from the head's left edge; between it and the cross ${s.back.between} thing, ${s.back.tall} px high; the nearest tray or tray's sign ${s.back.clear} px from it)` : '(no key back)');
+  {
+    const press = async (where) => {
+      const q = await F.evaluate(() => { const o = document.getElementById('famous-back').getBoundingClientRect(); return [o.left, o.top, o.width, o.height]; });
+      await F.mouse.click(where === 'key' ? q[0] + 22 : q[0] + q[2] / 2, q[1] + q[3] / 2);
+      const went = await F.waitForFunction(() => window.fn.famous.state().level === 0, null, { timeout: 3000 }).then(() => true, () => false);
+      await famousStill(F);
+      const f = (await famousSheet(F)).focus;
+      await toBag(F, 'modular-cusped');
+      return went && f === 'sign:modular-cusped';
+    };
+    const byKey = await press('key'), byMid = await press('middle'), again = await famousSheet(F);
+    ok(s.back && s.back.reach === 0 && byKey && byMid && again.level === 1 && again.cat === 'modular-cusped', 'a press on the key leads back to the bags, and so does a press in the middle of the head, where the bag\'s sign stood: the whole head as far as the cross is the key\'s place to press', `(the key: ${byKey}; the middle of the head: ${byMid}; its place ends ${s.back ? s.back.reach : '?'} px from the cross)`);
+  }
   ok(s.words.length === 0 && s.tips === 0 && s.texts.join(' ') === '∗23∞ 23∞ 24∞ 25∞ 26∞ ∗∞∞∞ 2∞∞ 3∞∞ ∞∞∞ ∞∞∞∞ 22∗∞ 333∗∞ o∗∞ 222∞ o∞' && s.texts.join(' ') === s.keys.map((k) => k.text).join(' ') && keys.every((k, i) => k.tag === 'BUTTON' && k.label.startsWith(s.keys[i].text + ', ') && k.label.length > s.keys[i].text.length + 6), 'what is written there is the fifteen orbifold symbols and nothing else; each key has its group\'s name for a screen reader', s.words.length ? `(words: ${s.words.slice(0, 6).join(' | ')})` : `("${keys[0].label}")`);
   ok(s.fits && s.wide <= 0 && s.overlap === 0 && s.inside && s.mid <= 1 && s.least === s.most && s.least >= 44 && s.least <= 68 && s.least === s.key && s.tight >= 0 && s.trayOk && s.trayMark >= 36 && keys.every((k) => k.opacity === '1' && k.transform === 'none') && new Set(keys.map((k) => k.font)).size >= 3, 'the keys are squares of one size, each inside its tray and under the tray\'s sign, a disc on the middle of its upper edge; no tray lies over another, each row of trays is in the middle of the sheet, all in sight; a longer symbol has smaller letters, and none is cut', `(keys of ${s.least} px; signs of ${s.trayMark} px; the tightest symbol has ${s.tight} px to spare; letters of ${[...new Set(keys.map((k) => k.font))].sort((x, y) => y - x).join(', ')} px)`);
   {
@@ -5717,7 +5774,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   await openBy(F);
   await toBags(F);
   s = await famousSheet(F);
-  ok(s.level === 0 && !s.backUp && s.sign === '' && s.focus === 'sign:modular-cusped' && s.bags.filter((b) => b.here).map((b) => b.cat).join() === 'modular-cusped' && (await F.evaluate(() => { const m = [...document.querySelectorAll('.famous-mini[aria-current="true"]')]; return m.length === 1 && m[0].textContent === '23∞'; })), 'the arrow at the head leads back to the bags: the focus is on the sign of the bag it came out of, which is now the bag that holds the group on the page');
+  ok(s.level === 0 && !s.backUp && s.headSigns === 0 && s.focus === 'sign:modular-cusped' && s.bags.filter((b) => b.here).map((b) => b.cat).join() === 'modular-cusped' && (await F.evaluate(() => { const m = [...document.querySelectorAll('.famous-mini[aria-current="true"]')]; return m.length === 1 && m[0].textContent === '23∞'; })), 'the key at the head leads back to the bags, and is gone there: the focus is on the sign of the bag it came out of, which is now the bag that holds the group on the page');
   {
     const walk = [];
     for (const k of ['Home', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'End', 'ArrowUp', 'ArrowDown']) { await F.keyboard.press(k); walk.push(await focusOf(F)); }
@@ -5762,7 +5819,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   s = await famousSheet(F); keys = await keysOf(F);
   {
     const cur = keys.find((k) => k.id === 'ffi');
-    ok(s.keys.find((k) => k.id === 'ffi').here && s.keys.filter((k) => k.here).length === 1 && s.focus === 'ffi' && s.keys.find((k) => k.id === 'ff').live === true && s.sign === 'flare' && lumOf(cur.color) < 0.2, 'and its key is the filled one all the same (ff, a cylinder, has a key on the tray beside it); this bag is a yellow, which is filled bright, with dark letters', `(its letters ${cur.color})`);
+    ok(s.keys.find((k) => k.id === 'ffi').here && s.keys.filter((k) => k.here).length === 1 && s.focus === 'ffi' && s.keys.find((k) => k.id === 'ff').live === true && s.cat === 'funnels-schottky' && lumOf(cur.color) < 0.2 && s.back && s.back.filled && lumOf(s.back.ink) < 0.2, 'and its key is the filled one all the same (ff, a cylinder, has a key on the tray beside it); this bag is a yellow, which is filled bright, with dark letters, and so is the key back at its head, with a dark chevron', `(its letters ${cur.color}; the chevron ${s.back ? s.back.ink : '?'})`);
   }
   await F.keyboard.press('Escape'); await waitFamousClosed(F);
   const hist1 = await F.evaluate(() => [history.length, location.hash]);
@@ -5813,7 +5870,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     ok(pb.every((b) => b.miniW >= 44 && b.miniH >= 40 && b.signSize >= 40), 'a symbol in a bag is pressed by itself, and so is the bag\'s sign: each is as large as a finger needs', `(symbols of ${Math.round(Math.min(...pb.map((b) => b.miniW)))} by ${Math.round(Math.min(...pb.map((b) => b.miniH)))} px, signs of ${Math.round(Math.min(...pb.map((b) => b.signSize)))} px, at their smallest)`);
     lightCol = await P.evaluate(() => { const g = (q, k) => getComputedStyle(document.querySelector(q))[k]; return { dark: getComputedStyle(document.getElementById('famous')).getPropertyValue('--f-dark').trim(), ink: g('.famous-mini:not([aria-current])', 'color'), ground: g('.famous-mini:not([aria-current])', 'backgroundColor') }; });
     const hit = await P.evaluate(() => [['famous-back', true], ['famous-close', false]].map(([id, hid]) => { const b = document.getElementById(id); if (hid) b.hidden = false; const r = b.getBoundingClientRect(); if (hid) b.hidden = true; return Math.min(r.width, r.height); }));
-    ok(hit.every((d) => d >= 44), 'the arrow and the cross at its head are 44 px across', `(${hit.join(' and ')} px)`);
+    ok(hit.every((d) => d >= 44), 'the key back and the cross at its head are 44 px across', `(${hit.join(' and ')} px)`);
     await P.tap('.famous-mini[data-id="frieze-22i"]'); await rest(P);
     const fr = await state(P);
     p = await famousSheet(P);
@@ -5822,6 +5879,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     await toBag(P, 'funnels-schottky', 'tap');
     p = await famousSheet(P);
     const lv1 = [p.level, p.keys.length, p.cut, p.trays.map((t) => t.sign).join(' '), p.least >= 48 && p.least === p.most, p.wide <= 0, p.backUp, p.fits, p.overlap === 0 && p.inside && p.tight >= 0 && p.trayOk && p.mid <= 1, p.words.length], keyPx = p.least;
+    ok(p.headSigns === 0 && p.back && p.back.size >= 44 && p.back.face === 38 && p.back.filled && p.back.onFace && p.back.left <= 12 && p.back.reach === 0 && p.back.between === 1 && p.back.tall <= 6 && p.back.clear >= 24, 'on a phone too the head of an open bag has the key back, the grip and the cross, and no sign of the bag; no tray comes near the key', p.back ? `(the nearest tray or tray's sign ${p.back.clear} px from the key)` : '(no key back)');
     await P.tap('.famous-tile[data-id="oof"]'); await rest(P);
     const pst = await state(P);
     p = await famousSheet(P);
@@ -6114,6 +6172,149 @@ section('his notes of Fri 4 Dec 2026: what a surface opens with', async () => {
     const pcChart = (await state(P)).chart;
     ok(p.w >= 54 && p.h >= 54 && p.icon >= 33 && p.inStage && p.clear && p.share < 0.03 && pcChart === 'uhp', 'a phone: 54 px where it was 36, clear of the other buttons, and a finger at its corner changes the chart', `(${Math.round(p.w)} by ${Math.round(p.h)} px, its drawing ${Math.round(p.icon)} px; ${pcChart})`);
     await pc.close();
+  }
+}, 12);
+
+// ---- where a kaleidoscope stands (his notes of Fri 4 Dec 2026): "the star 2223, when I click reload, it's not
+// really centered. So I want to make sure that reload chooses the canonical, locations in the [Poincaré] disk at
+// least"; "Looking at star 246 and clicking reload doesn't place it in a nice way, so need some kind of canonical
+// centering view". A kaleidoscope that is a polygon stands with a corner in the middle and a side of the polygon
+// straight up (tree.js, kaleidoscopeView), and the round arrow stands every kaleidoscope with no neck as it opened
+// (tree.js, homeRoot): until then ∗2223 opened on one of its two triangles and came back on the other.
+section('his notes of Fri 4 Dec 2026: where a kaleidoscope stands', async () => {
+  const desk = { viewport: { width: 1280, height: 860 } };
+  const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  /** What the picture lists of a kaleidoscope: its corners [k, x, y, z], those at infinity [k, X], its cone points; and what the address says. */
+  const snap = (pg) => pg.evaluate(() => { window.fn.shot(); const sc = window.fn.scene(), s = window.fn.state(); return { pts: (sc.corners || []).filter((c) => !c.ideal).map((c) => ['k' + c.k, c.p[0], c.p[1], c.p[2]]).concat((sc.cones || []).filter((c) => !c.port).map((c) => ['f' + c.f, c.p[0], c.p[1], c.p[2]])), tips: (sc.tips || []).map((c) => [c.k, c.X[0], c.X[1], c.X[2]]), address: s.address, sig: s.sig }; });
+  // (how far from the middle, by the two coordinates in the plane: the third says nothing of a point that near)
+  const far = (p) => Math.asinh(Math.hypot(p[1], p[2])), ang = (p) => Math.atan2(p[2], p[1]), gap = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))), UP = Math.PI / 2, deg = (a) => Math.round((a * 180) / Math.PI);
+  /** How far the picture b is from the picture a: each point of b near the middle has a point of a of its own kind on it. */
+  const apart = (a, b) => {
+    let worst = 0, n = 0;
+    for (const q of b.pts) { if (far(q) > 2.4) continue; let best = Infinity; for (const p of a.pts) if (p[0] === q[0]) best = Math.min(best, HY.dist(p.slice(1), q.slice(1))); worst = Math.max(worst, best); n++; }
+    for (const Y of b.tips.slice().sort((x, y) => x[3] - y[3]).slice(0, 6)) { let best = Infinity; for (const X of a.tips) if (X[0] === Y[0]) best = Math.min(best, Math.hypot(X[1] - Y[1], X[2] - Y[2], X[3] - Y[3]) / Y[3]); worst = Math.max(worst, best); n++; }
+    return { worst, n };
+  };
+  /** How the picture stands: the corner in the middle, the corner (or corner at infinity) straight up, and how far it is from its own mirror image left to right. */
+  const stands = (s) => {
+    const pts = s.pts.filter((p) => p[0][0] === 'k').sort((a, b) => far(a) - far(b)), mid = pts[0] && far(pts[0]) < 1e-9 ? pts[0][0] : null;
+    const above = pts.filter((p) => far(p) > 1e-9 && gap(ang(p), UP) < 1e-9)[0], tipUp = s.tips.slice().sort((a, b) => a[3] - b[3]).slice(0, 8).find((X) => gap(Math.atan2(X[2], X[1]), UP) < 1e-9);
+    let skew = 0, n = 0;
+    for (const q of pts) { if (far(q) > 2.2) continue; let best = Infinity; for (const p of pts) if (p[0] === q[0]) best = Math.min(best, HY.dist(p.slice(1), [-q[1], q[2], q[3]])); skew = Math.max(skew, best); n++; }
+    return { mid, up: above && (!tipUp || far(above) < 5) ? above[0] : tipUp ? 'tip' + tipUp[0] : null, skew, n };
+  };
+  const drag = async (pg, dx = 140, dy = 60) => { const g = await pg.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 }; }); await pg.mouse.move(g.cx, g.cy); await pg.mouse.down(); await pg.mouse.move(g.cx + dx, g.cy + dy, { steps: 6 }); await pg.mouse.up(); await rest(pg); };
+  // ---- the two he named, as they open and as the round arrow brings them back
+  const rows = [];
+  for (const [hash, mid, up, what] of [
+    ['k=*2223', 'k3', 'k0', 'its corner of order 3'], ['k=*246', 'k2', 'k1', 'its corner of order 6, the corner of order 4 above it'],
+    ['k=*237', 'k2', 'k1', ''], ['k=*3333', 'k0', 'k1', ''], ['k=*2222222', 'k0', 'k1', ''], ['k=*344', 'k1', 'k2', ''], ['k=*222i', 'k0', 'tip3', ''], ['k=*3ii', 'k0', 'tip1', ''],
+  ]) {
+    const { ctx, page: D } = await open(desk, hash, true, true);
+    await rest(D);
+    const s0 = await snap(D), st = stands(s0);
+    await drag(D);
+    const s1 = await snap(D), moved = apart(s0, s1).worst;
+    await D.click('#reset2'); await rest(D);
+    const s2 = await snap(D), back = apart(s0, s2);
+    const row = { hash, sig: s0.sig, st, stands: st.mid === mid && st.up === up && st.skew < 1e-7 && st.n >= (what ? 3 : 1), moved, viewed: /&v=/.test(s1.address), back, short: s2.address === s0.address && !/&v=/.test(s2.address) };
+    rows.push(row);
+    if (what) {
+      ok(row.stands, `${s0.sig} opens with ${what} in the middle and a side of the polygon straight up: the picture is its own mirror image left to right`, `(in the middle ${st.mid}, straight up ${st.up}; ${st.skew.toExponential(1)} from its mirror image over ${st.n} corners)`);
+      ok(row.moved > 0.05 && row.viewed && back.worst < 1e-9 && back.n >= 4 && row.short, `after a drag the round arrow brings ${s0.sig} back as it opened, and the address says nothing of the view again`, `(${moved.toFixed(2)} off after the drag, ${back.worst.toExponential(1)} after the arrow, over ${back.n} corners; ${s2.address})`);
+    }
+    await ctx.close();
+  }
+  const rest6 = rows.slice(2);
+  ok(rest6.every((r) => r.stands), 'so do the others: ∗237, ∗3333, ∗2222222, ∗344 with a corner of the highest order in the middle; ∗222∞ and ∗3∞∞ with a corner at infinity straight up', `(${rest6.map((r) => `${r.sig}: ${r.st.mid}, ${r.st.up}, ${r.st.skew.toExponential(0)} over ${r.st.n}`).join('; ')})`);
+  ok(rest6.every((r) => r.moved > 0.05 && r.viewed && r.back.worst < 1e-9 && r.back.n >= 3 && r.short), 'and the round arrow brings each back as it opened, the address short again', `(${rest6.map((r) => `${r.sig} ${r.back.worst.toExponential(1)}`).join(', ')})`);
+  // ---- ∗2 3 ∞ stands as 2 3 ∞ does
+  { const { ctx, page: D } = await open(desk, 'k=*23i', true, true);
+    await rest(D);
+    const s = await snap(D), st = stands(s), four = s.tips.slice().sort((a, b) => a[3] - b[3]).slice(0, 4).map((X) => Math.atan2(X[2], X[1]));
+    await D.evaluate(() => { location.hash = '#k=23i'; }); await D.waitForFunction(() => window.fn.state().sig === '23∞'); await rest(D);
+    const t = await snap(D), own = t.pts.filter((p) => far(p) < 2);
+    ok(st.mid === 'k0' && [0, UP, Math.PI, -UP].every((w) => four.some((a) => gap(a, w) < 1e-6)) && own.length >= 3 && own.every((p) => s.pts.some((q) => HY.dist(p.slice(1), q.slice(1)) < 1e-7)),
+      '∗23∞ stands as 23∞ does: its corner of order 2 in the middle, its corners at infinity at the four compass points, and a corner wherever 23∞ has a cone point', `(corners at infinity at ${four.map(deg).join(', ')}°; ${own.length} cone points of 23∞ looked up)`);
+    await ctx.close();
+  }
+  // ---- the other kaleidoscopes with no neck come back as they opened (two of them did not)
+  { const out = [];
+    for (const hash of ['k=2*222', 'k=*22*22', 'k=3*4', 'k=*3*']) {
+      const { ctx, page: D } = await open(desk, hash, true, true);
+      await rest(D);
+      const s0 = await snap(D);
+      await drag(D);
+      const moved = apart(s0, await snap(D)).worst;
+      await D.click('#reset2'); await rest(D);
+      const s2 = await snap(D), back = apart(s0, s2);
+      out.push({ sig: s0.sig, moved, back, short: s2.address === s0.address });
+      await ctx.close();
+    }
+    ok(out.every((r) => r.moved > 0.05 && r.back.worst < 1e-9 && r.back.n >= 3 && r.short), 'the round arrow brings 2∗222, ∗22∗22, 3∗4 and ∗3∗ back as they opened too', `(${out.map((r) => `${r.sig} ${r.back.worst.toExponential(1)} over ${r.back.n}`).join(', ')})`);
+  }
+  // ---- and so does a surface of six features or more, which is built standing on the middle pair of pants of its
+  // tree: the round arrow stood it on its first pair (ooooooo, which he had up that afternoon, opened on its pair 11)
+  { const out = [];
+    for (const hash of ['k=ooooooo', 'k=2222222222']) {
+      const { ctx, page: D } = await open(desk, hash, true, true);
+      await rest(D);
+      const s0 = await snap(D);
+      await D.click('#reset2'); await rest(D);
+      const sA = await snap(D);
+      await drag(D);
+      const s1 = await snap(D);
+      await D.click('#reset2'); await rest(D);
+      const s2 = await snap(D), back = apart(s0, s2);
+      out.push({ sig: s0.sig, atOnce: sA.address === s0.address, moved: s1.address !== s0.address, same: s2.address === s0.address, back, view: (s0.address.match(/&v=([^&]*)/) || [, 'none'])[1] });
+      await ctx.close();
+    }
+    ok(out.every((r) => r.atOnce && r.moved && r.same && r.back.worst < 1e-9), 'ooooooo and 2222222222 come back as they opened: the round arrow on a page just opened changes nothing, and after a drag the address is the one it opened with', `(${out.map((r) => `${r.sig}: ${r.view.split('_')[0]}; ${r.back.worst.toExponential(1)} over ${r.back.n} points`).join('; ')})`);
+  }
+  // ---- an address that says where the pattern stands is still obeyed; a changed shape still has its corner in the middle
+  { const { ctx, page: D } = await open(desk, 'k=*246&v=0_-1.1846898249_0.5255136703_-2.7983917834', true, true);
+    await rest(D);
+    const s = await snap(D), st = stands(s);
+    ok(st.mid === null && /&v=0_-1\.18468/.test(s.address), 'an address that says where ∗246 stands is obeyed: the pattern stands there, not at its corner', `(${s.address})`);
+    await ctx.close();
+    const { ctx: c2, page: E } = await open(desk, 'k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.9_0_1_a0', true, true);
+    await rest(E);
+    const e0 = await snap(E), e = stands(e0);
+    await drag(E); await E.click('#reset2'); await rest(E);
+    const e2 = await snap(E), eb = apart(e0, e2);
+    ok(e.mid === 'k3' && e.up === 'k0' && e.skew < 1e-7 && eb.worst < 1e-9 && !/&v=/.test(e2.address), '∗2223 with its arc made longer stands the same way, and comes back to it', `(in the middle ${e.mid}, up ${e.up}; ${eb.worst.toExponential(1)} after the arrow; ${e2.address})`);
+    await c2.close();
+  }
+  // ---- the Length of ∗2223's arc under two fingers (his note of that day, 14:17: "I'm looking at star 2223, and I want
+  // the length control to be controllable using two fingers. Right now, this only applies to twist": the change that
+  // made the Length's row listen went live 37 minutes after it, and is tried here on the surface he named)
+  { const { ctx, page: S } = await open(desk, 'k=*2223', true, true);
+    await rest(S);
+    const info = () => S.evaluate(() => { const i = document.getElementById('len1'); if (!i) return null; const r = i.getBoundingClientRect(), o = i.closest('.row').querySelector('output'), q = o ? o.getBoundingClientRect() : null; return { v: Number(i.value), span: Number(i.max) - Number(i.min), x: r.left, y: r.top + r.height / 2, w: r.width, num: q && q.width > 0 ? [q.left + q.width / 2, q.top + q.height / 2] : null, twist: !!document.getElementById('tw1') }; });
+    const a = await info();
+    let fwd = NaN, back = NaN, shape = NaN;
+    if (a) {
+      await S.mouse.move(a.x + a.w / 2, a.y);
+      for (let i = 0; i < 8; i++) { await S.mouse.wheel(-6, 0); await S.waitForTimeout(16); }
+      await S.waitForTimeout(450); await rest(S);
+      const b = await info(); fwd = ((b.v - a.v) / a.span) * a.w;
+      if (b.num) { await S.mouse.move(b.num[0], b.num[1]); for (let i = 0; i < 8; i++) { await S.mouse.wheel(6, 0); await S.waitForTimeout(16); } await S.waitForTimeout(450); await rest(S); }
+      const c = await info(); back = ((c.v - b.v) / a.span) * a.w;
+      shape = Math.abs((await state(S)).cuts[0].len - c.v);
+    }
+    ok(a && !a.twist && Math.abs(fwd - 48) < 1.5 && Math.abs(back + 48) < 1.5 && shape < 1e-6, 'two fingers dragged 48 px sideways over the Length of ∗2223\'s arc, which has no Twist beside it, move its knob as far, and back from the number at the row\'s end; the shape follows', `(${fwd.toFixed(1)} px, then ${back.toFixed(1)} px; the cut is ${shape.toExponential(0)} from the slider)`);
+    await ctx.close();
+  }
+  // ---- a phone
+  { const { ctx, page: P } = await open(phone, 'k=*246', true, true);
+    await rest(P);
+    const s0 = await snap(P), st = stands(s0);
+    await drag(P, 90, 50);
+    const moved = apart(s0, await snap(P)).worst;
+    await P.tap('#reset2'); await rest(P);
+    const s2 = await snap(P), back = apart(s0, s2);
+    ok(st.mid === 'k2' && st.up === 'k1' && moved > 0.05 && back.worst < 1e-9 && s2.address === s0.address, 'on a phone ∗246 stands the same way, and a finger on the round arrow brings it back', `(${moved.toFixed(2)} off, then ${back.worst.toExponential(1)})`);
+    await ctx.close();
   }
 }, 12);
 

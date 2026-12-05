@@ -19,7 +19,7 @@ import {
 } from './signature.js';
 import {
   defaultState, geometry, reposition, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot,
-  isHyperbolic, areaOf, cusped, funnelled, funnelAt, checkState, centreView, conePoint, tileHere, locate,
+  isHyperbolic, areaOf, cusped, funnelled, funnelAt, checkState, centreView, homeRoot, conePoint, tileHere, locate,
   isCross, isArc, isHalfFunnel, isElementary, isMirrorDouble,
   LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL,
 } from './tree.js';
@@ -96,6 +96,7 @@ export function makeModel(sig) {
     return { kind: 'E', euclid: true, st: defaultEuclid(obj), _rev: 0 };
   }
   const st = defaultState(obj);
+  st.home = st.root;                 // (the pair of pants it is built standing on: where Centre stands it again, recentre)
   if (!st.elementary) reroot(st);
   return { kind: 'H', st, geo: geometry(st), _rev: 0 };
 }
@@ -614,7 +615,14 @@ export function recentre(m) {
     m.st.view = move(-(p[0][0] + p[1][0] + p[2][0] + p[3][0]) / 4, -(p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4);
     return;
   }
-  m.st.root = 0;
+  // Centre is the picture this state opened with: the tree is stood on the pair of pants it stood on then (st.home:
+  // makeModel and decode say which), and the middle is looked for from there. Until Fri 4 Dec 2026 that was always
+  // the first pair. A surface built standing on another one came back otherwise than it had opened: a kaleidoscope
+  // whose first pair is flat (∗2223: his note, "when I click reload, it's not really centered"), and every surface of
+  // six features or more, which is built on the middle pair of its tree (ooooooo opened on its pair 11).
+  // A state that a Cut or a Join has made is a new one and says nothing: a kaleidoscope with no neck is then stood
+  // as it is built (tree.js, homeRoot), any other surface on its first pair, as a page opened on its address is.
+  m.st.root = Number.isInteger(m.st.home) && m.st.home >= 0 && m.st.home < m.st.pants.length ? m.st.home : homeRoot(m.st);
   centreView(m.st);
   if (!m.st.elementary) reroot(m.st);
   refreshView(m);
@@ -887,6 +895,7 @@ export function decode(text) {
     }
     if (st.pants.some((pp) => pp.length !== 3) || Object.values(st.cuts).some((x) => !Number.isFinite(x.len + x.tw)) || checkState(st)) return m;
     if (md) st.root = m.st.root;
+    st.home = st.root;
     centreView(st);
     reroot(st);
     const mm = { kind: 'H', st, geo: geometry(st), _rev: 0 };

@@ -774,6 +774,7 @@ function setDecompose(on, quiet = false) {
   if (!changed) return;
   if (on) stopPlay();                                                     // (what the page was playing stops: a tap now chooses)
   disc.resetNames();                                                      // (the names stand in the pictures only while cutting: they come or go at once)
+  if (infoOpen) buildInfo();                                              // (and the ⓘ's line of them with them)
   if (!on && !quiet && m) { flushSlide(false); sel = []; pv = null; active = null; say(); syncCards(); }
   // (on a wide screen the other picture comes or goes, and the main one moves aside)
   disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluidGL.invalidateSize();
@@ -903,13 +904,17 @@ function famousOf() {
  * some interesting facts about it, where it came up": the note of describe.js, and for a surface that is among the
  * famous ones a way to its card there.) Its last line opens the notes, which the "?" beside the title did until that
  * same evening ("I probably don't need the question mark next to the toy").
+ *   The names: until Fri 4 Dec 2026 a line said, of every surface with a feature, "With the scissors on, the pictures
+ * name them: P3 Q3 ...". His note of that day, with ooooooo up: "there's a section about with the scissors on. the
+ * scissors is advanced functionality. I don't really need to bring that up in the description". The line is there
+ * only while the scissors are on, when the names do stand in the pictures, and says "The pictures name them".
  */
 function buildInfo() {
   if (!infoEl || !m) return;
   const d = describe(sigOf(m)), legend = legendOf(feats), card = famousOf();
   const badTries = m.kind === 'B' && m.st.spec && m.st.spec.tries ? `<p class="tries">${triesHtml(m.st.spec.tries)}</p>` : '';
   infoEl.innerHTML = `<p><b class="sig">${escHtml(sigText(m).replace(/\*/g, '∗'))}</b> ${escHtml(d.name)}</p><p>${escHtml(d.geometry)}${d.note ? ' ' + escHtml(d.note) : ''}</p><p>${escHtml(d.parting)}</p>${badTries}`
-    + (legend.length ? `<p class="names quiet">With the scissors on, the pictures name them: ${legend.map((g) => g.names.map((x) => `<b style="color:${x.color}">${escHtml(x.name)}</b>`).join(' ') + ' ' + escHtml(g.what)).join('; ')}.</p>` : '')
+    + (legend.length && decomposing ? `<p class="names quiet">The pictures name them: ${legend.map((g) => g.names.map((x) => `<b style="color:${x.color}">${escHtml(x.name)}</b>`).join(' ') + ' ' + escHtml(g.what)).join('; ')}.</p>` : '')
     + `<p class="info-foot quiet">${card ? `<a id="info-card" href="${SHOWCASE}#id=${encodeURIComponent(card.id)}" target="_blank" rel="noopener">${escHtml(card.name)}, among the famous orbifolds</a> · ` : ''}<button class="link" type="button" id="info-notes">What is drawn</button></p>`;
   if (badTries) wireTryButtons(infoEl);
 }
@@ -2974,7 +2979,7 @@ function typeInfinity(field) {
 // The book at the field's end opens the sheet (famous.js): the kinds as bags, then one bag's groups on trays.
 // Whether a group opens here is asked of the reader above, and one that does is put on the page as a typed
 // surface is. The field then says it as the list writes it (ff∞, which the page's own order would write ∞ff).
-const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous'), back: $('famous-back'), close: $('famous-close'), body: $('famous-body'), list: $('famous-list'), at: $('famous-at') }, {
+const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous'), back: $('famous-back'), close: $('famous-close'), body: $('famous-body'), list: $('famous-list') }, {
   read: (ascii) => { const r = parseSignature(ascii); return r.orders ? { text: sigTextOf(r) } : { error: r.error || '' }; },
   current: () => (m ? sigText(m) : ''),
   onOpen: () => { closePrintMenu(false); hostFoot(); },

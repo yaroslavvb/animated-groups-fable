@@ -476,8 +476,8 @@ function signSvg(name) {
 }
 
 /**
- * The sheet. els: { dialog, back, close, body, list, at } (page.template.html, #famous; body is the room under the
- * sheet's head, list the board in it, at the place in the head where the open bag's sign stands);
+ * The sheet. els: { dialog, back, close, body, list } (page.template.html, #famous; body is the room under the
+ * sheet's head, list the board in it, back the key at the head that leads from an open bag to the bags);
  * opts: read (as for famousTree), current() (the signature on the page, as the page writes it), onChoose(entry)
  * (put it on the page), onOpen() (before the sheet comes up), from (what a closing sheet hands the focus back to).
  */
@@ -554,7 +554,6 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   function render() {
     const c = catOf(), now = current(), r = room();
     board.textContent = '';
-    els.at.textContent = '';
     dlg.dataset.level = c ? '1' : '0';
     board.dataset.level = c ? '1' : '0';
     if (!c) {
@@ -575,7 +574,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       board.dataset.cat = c.id;
       board.style.setProperty('--h0', String(look.hue)); board.style.setProperty('--tile', L.key + 'px');
       dlg.style.setProperty('--h0', String(look.hue));                       // (the sheet's head glows in the bag's hue)
-      els.at.style.setProperty('--h0', String(look.hue)); fillFor(els.at, look.hue); els.at.dataset.sign = look.sign; els.at.append(signSvg(look.sign));
+      fillFor(els.back, look.hue);                                           // (the key back is filled in that hue; the bag's sign is not shown again)
       const count = { i: 0 }, step = trays.length > 1 ? TRAY_TURN / (trays.length - 1) : 0;
       for (const row of L.rows) {
         const line = el('div', 'famous-row'); line.dataset.lines = String(row.lines);

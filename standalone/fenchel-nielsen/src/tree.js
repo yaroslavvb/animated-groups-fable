@@ -137,6 +137,25 @@ function firstNonFlat(st) {
   return 0;
 }
 
+/**
+ * The pair of pants a kaleidoscope with no neck stands on as it is built (defaultState: the four kinds of
+ * mirrorDouble), found again from the state alone. Centre (model.js, recentre) stands a state on the pair of pants
+ * its page opened on, which the state says (st.home); a state that says nothing, one a Cut or a Join has just made,
+ * is stood on this one. Until Fri 4 Dec 2026 Centre stood every surface on its first pair of pants, and one built on
+ * another (∗2223, whose first is flat; 2∗222; ∗22∗22) came back standing otherwise than it had opened. Where the
+ * middle is a corner or a cone point, several tiles hold it, and which of them the tree is stood on next (reroot)
+ * follows from where it stood: from the same pair of pants the view's numbers come out the same too.
+ * (Any other surface: its first pair of pants.)
+ */
+export function homeRoot(st) {
+  if (st.elementary || !st.mirrorDouble) return 0;
+  if (st.mirrorDouble === 'half-funnel' || st.mirrorDouble === 'poly') return firstNonFlat(st);
+  // (a collar's top pair of pants: [the cone point, its twin, the rest] or [the neck, its twin, the rest]; the first there is)
+  const top = st.pants.findIndex((p) => p[1].twin && ((p[0].f !== undefined && p[1].f === p[0].f) || (p[0].c !== undefined && p[1].c === p[0].c)));
+  if (st.mirrorDouble === 'cone-crown') return top >= 0 && !hexagon(st.pants[top].map((e) => endSpec(st, e))).flat ? top : firstNonFlat(st);
+  return top >= 0 ? top : 0;
+}
+
 /** Build a balanced binary triangulation of an n-gon (n >= 9) from its tangential polygon T. */
 function buildBalancedPolygon(st, ends, T, makeCut) {
   const n = ends.length;
@@ -483,14 +502,57 @@ function halfTurnView(st, geo) {
 }
 
 /**
+ * The way up of a kaleidoscope that is a polygon (a disc whose edge is one mirror with corners: ∗246, ∗2223, ∗237,
+ * ∗∞∞∞), or null for any other surface. His notes of Fri 4 Dec 2026: "the star 2223, when I click reload, it's not
+ * really centered. So I want to make sure that reload chooses the canonical, locations in the [Poincaré] disk at
+ * least", and of ∗246, "clicking reload doesn't place it in a nice way, so need some kind of canonical centering
+ * view". Until then such a surface stood with the middle of a pair of pants in the middle: of a triangle that is the
+ * middle of its three corners, where the pattern has no point of its own; and a polygon of four corners or more is
+ * cut into triangles by its arcs, and it opened on one of them and came back, at Centre, on another (∗2223: the first
+ * is flat, and it opened on the second).
+ *
+ * Now a CORNER stands in the middle and a side of the polygon runs from it straight up. Every line of the mirror
+ * through that corner is then a line through the middle, so the picture turns onto itself about its middle and is
+ * its own mirror image left to right, whatever the polygon's shape.
+ *   Which corner: the one of the highest order (of several, the first in the signature). ∗2 q ∞ stands as 2 q ∞
+ *   does (halfTurnView), the corner of order 2 in the middle and the corner at infinity straight up: then its corners
+ *   at infinity are at the compass points, as he asked of 2 3 ∞.
+ *   Which side: the one to the neighbouring corner of the higher order, a corner at infinity before any other; where
+ *   the two are alike, to the next corner in the signature.
+ *   With every corner at infinity (∗∞∞∞) no corner can stand in the middle: the middle is that of the corners'
+ *   horocycles, and the first corner is straight up.
+ * None of this asks which pair of pants the tree stands on: opening and Centre give one picture.
+ */
+function kaleidoscopeView(st, geo) {
+  if (st.mirrorDouble !== 'poly') return null;
+  const cs = st.corners || [], m = cs.length;
+  if (m < 3) return null;
+  for (let k = 0; k < m; k++) if (!geo.corner[k]) return null;
+  // (a corner as the plane has it: its point; at infinity, the vector of its ideal point)
+  const at = (k) => { const h = geo.corner[k], e = geo.hex[h.y].end[h.i]; return apply(geo.M[h.y], e.kind === 'cusp' ? e.X : e.P); };
+  let mid = -1, up = 0;
+  if (m === 3 && cs.includes(2) && cs.includes(Infinity) && cs[3 - cs.indexOf(2) - cs.indexOf(Infinity)] > 2) { mid = cs.indexOf(2); up = cs.indexOf(Infinity); }
+  else {
+    for (let k = 0; k < m; k++) if (cs[k] !== Infinity && (mid < 0 || cs[k] > cs[mid])) mid = k;
+    if (mid >= 0) { const next = (mid + 1) % m, prev = (mid + m - 1) % m; up = cs[prev] > cs[next] ? prev : next; }
+  }
+  let V;
+  if (mid >= 0) V = toOrigin(at(mid));
+  else { const c = [0, 0, 0]; for (let k = 0; k < m; k++) { const X = at(k); c[0] += X[0]; c[1] += X[1]; c[2] += X[2]; } V = toOrigin(unitPt(c)); }
+  const X = apply(V, at(up));
+  return mul(rot(Math.PI / 2 - Math.atan2(X[1], X[0])), V);
+}
+
+/**
  * Put the middle of the cone points (with none: of the standing pair of pants) at the picture's centre; a surface
- * with a way up of its own (halfTurnView) stands that way. The pattern itself is not changed by a view.
+ * with a way up of its own (halfTurnView, kaleidoscopeView) stands that way. The pattern itself is not changed by a
+ * view.
  */
 export function centreView(st) {
   st.view = I3.slice();
   if (st.elementary) return st;
   const geo = geometry(st);
-  const up = halfTurnView(st, geo);
+  const up = halfTurnView(st, geo) || kaleidoscopeView(st, geo);
   if (up) { st.view = up; return st; }
   const c = [0, 0, 0];
   for (let f = 0; f < st.orders.length; f++) { const p = conePoint(geo, f); c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
