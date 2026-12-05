@@ -9,7 +9,7 @@
 
 import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx, genDelta, SRGB_LINEAR_GLSL } from '../../two-features-two-handles/src/motion-60hz.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
-import { markRadius, marked, markAngle, MARK_UNIT, MARK_FADE } from './marks.js';
+import { markRadius, marked, markAngle, MARK_UNIT, MARK_FADE, mirrorInk4 } from './marks.js';
 import { chartGeom, projectInto, scaleMax, markAngleChart, projectIdeal } from './chart.js';
 import { discLine } from './arcs.js';
 import { defineFlag, flag } from './flags.js';
@@ -4171,7 +4171,7 @@ export function createChainGL(overlayCanvas) {
       lineCount++;
     };
 
-    const mInkDefault = dark ? [210 / 255, 222 / 255, 232 / 255, 0.8] : [70 / 255, 84 / 255, 104 / 255, 0.75];
+    const mInkDefault = mirrorInk4(dark);
     const mirrorCol = c4Over(parseCssColor(mirrorInk, mInkDefault));
 
     if (isEuclid) {

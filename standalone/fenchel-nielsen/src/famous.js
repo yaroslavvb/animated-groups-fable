@@ -282,7 +282,15 @@ export const PEEK_WIDE = 5.6;
  * as they come, each family's first ones, in the list's order; a wide symbol is left for the narrower ones. Each
  * is { entry, k }: k is its family's place among the kind's families.
  */
-export function peekOf(cat, max = 8) {
+/**
+ * A group that takes another's place among the few a bag shows, by their ids: the one left out, and the one shown
+ * where it stood. His note of Sat 5 Dec 2026: "in the catalog, top-level selector, O ... should be one of the eight
+ * groups that I can choose from ... the star six three two, replace that with O". The one left out is in the bag as
+ * before: the bag's sign opens it.
+ */
+export const PEEK_SWAP = { 'wp-star-632': 'wp-o' };
+/** What a bag shows by the rule alone, before any group takes another's place (peekOf). */
+export function peekPlain(cat, max = 8) {
   const fams = cat.subs.map((s, k) => ({ k, fit: s.entries.filter((e) => sigWidth(e.sig) <= PEEK_WIDE), rest: s.entries.filter((e) => sigWidth(e.sig) > PEEK_WIDE), take: 0 }));
   const share = Math.ceil(max / Math.max(1, fams.length));
   let left = max;
@@ -291,6 +299,16 @@ export function peekOf(cat, max = 8) {
   for (const f of fams) { const more = Math.min(left, f.fit.length - f.take); f.take += more; left -= more; }
   const out = fams.flatMap((f) => f.fit.slice(0, f.take).map((entry) => ({ entry, k: f.k })));
   for (const f of fams) { for (const entry of f.rest) { if (left <= 0) break; out.push({ entry, k: f.k }); left--; } }
+  return out;
+}
+/** The few groups a bag shows: the rule's (peekPlain), with the groups of PEEK_SWAP in the places of those they stand for. */
+export function peekOf(cat, max = 8) {
+  const out = peekPlain(cat, max);
+  for (const [gone, shown] of Object.entries(PEEK_SWAP)) {
+    const at = out.findIndex((o) => o.entry.id === gone);
+    if (at < 0 || out.some((o) => o.entry.id === shown)) continue;
+    cat.subs.some((s, k) => { const entry = s.entries.find((e) => e.id === shown); if (entry) out[at] = { entry, k }; return !!entry; });
+  }
   return out;
 }
 /** Whether a bag has more groups than it shows: only then does its sign open it. */

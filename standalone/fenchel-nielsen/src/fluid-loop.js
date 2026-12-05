@@ -113,7 +113,7 @@ function paintPtDist(kind, a, b) {
  * Create the Fluid & Jets controller.
  *
  * `deps`:
- *   canvas, stage2, fluidBarEl, fluidBtns, glowBtn
+ *   canvas, stage2, fluidBarEl, fluidBtns
  *   getModel(), getPrintKind(), getChartKind(), getUhpAngle(), isDark(), isShown2(), isDecomposing()
  *   getDisc(), hush(), hitAt(p, unit), choose(item), promote(item)
  *   onSetPrint(kind), onSyncMarksUI(), onPaneOff(), request(reason?), perf?
@@ -146,10 +146,10 @@ export function createFluidLoop(deps) {
   // The look of the Jets (jets.js, JET_LOOKS): `glow`, flashes of ink that fade, or `fill`, even ink that stays (his
   // notes of Sat 5 Dec 2026: "find a way to improve contrast and keep it aesthetically pleasing. Maybe I need to add a
   // control"; "when I click, there are bright flashes of light, and then it fades out, so I want this kind of
-  // contrast"). The page opens with `glow`; the key in the Jets' picture (glowBtn, a disc half lit) goes to `fill` and
-  // back, and the address says jets=fill while that is on. The look is the page's, not one surface's: it stays as
-  // it was set while surfaces and prints change.
-  const glowBtn = deps.glowBtn || null;
+  // contrast"). The page opens with `glow`. A key in the Jets' picture, a disc half lit, went to `fill` and back for
+  // an hour of that day, until his note of 10:45: "I actually like the new one, the contrast ... I can get rid of
+  // that control and just keep the new setting". An address that says jets=fill still opens the even look, and
+  // fn.setJetsLook sets either. The look is the page's, not one surface's: it stays while surfaces and prints change.
   let jetsLook = setJetLook('glow');
   let fluidDomain = null;
   let fluidDomainKey = '';
@@ -281,14 +281,6 @@ export function createFluidLoop(deps) {
           : 'The pattern. Drag to slide it. With the scissors on, tap a collar or a belt to choose that feature.',
       );
     }
-    if (glowBtn) {
-      glowBtn.hidden = !isJets;
-      const glow = jetsLook === 'glow';
-      glowBtn.setAttribute('aria-pressed', String(glow));
-      const says = glow ? 'Flashes: the ink is bright where it is new and fades.' : 'Even: the ink stays and fills the picture.';
-      glowBtn.title = `${says} Tap for ${glow ? 'even ink that stays' : 'flashes that fade'}.`;
-      glowBtn.setAttribute('aria-label', `${says} Press for ${glow ? 'even ink that stays' : 'flashes that fade'}.`);
-    }
     if (deps.onSyncMarksUI) deps.onSyncMarksUI();
   }
 
@@ -303,7 +295,6 @@ export function createFluidLoop(deps) {
     if (!quiet && deps.onJetsLook) deps.onJetsLook(jetsLook);
     return jetsLook;
   }
-  if (glowBtn) glowBtn.addEventListener('click', () => setJetsLook(jetsLook === 'glow' ? 'fill' : 'glow'));
 
   function setFluidMode(mode) {
     if (mode !== 'draw' && mode !== 'pan') return;

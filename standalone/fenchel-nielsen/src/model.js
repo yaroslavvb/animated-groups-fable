@@ -626,6 +626,15 @@ export function recentre(m) {
   centreView(m.st);
   if (!m.st.elementary) reroot(m.st);
   refreshView(m);
+  forgetCam(m);
+}
+/**
+ * The picture has been put somewhere else outright (Centre): the tiles that were laid for the place it left are of no
+ * use, and whoever lays tiles is to begin anew where it now stands. A step made after that (shift, which carries the
+ * tiles along) would make the old tiles pass for the new place's: so this is called again after such a step (page.js,
+ * centre: the picture is put on its line, and then turned onto it by what the arithmetic left).
+ */
+export function forgetCam(m) {
   if (m.geo) { m.geo.cam = null; m.geo._expectedView = null; m.geo._expectedRoot = -1; }
 }
 

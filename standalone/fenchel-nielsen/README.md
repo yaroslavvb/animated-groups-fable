@@ -6029,8 +6029,301 @@ drag of the picture with sparks in flight.
 **Not tried:** a real phone or the iPad, for the look and for the cost; the 120 Hz run on the mini, skipped at
 his word of Thu 3 Dec.
 
+**Live,** as commit `998c150f` (Sat 5 Dec 2026). GitHub Pages served the pages as `main` held them, byte for byte, at
+11:55 (the page's SHA-256 begins `cfabd2fa9d2d`), and the sections of this build pass against its address, 24 of 24.
+Spacesheep version `1583e5bebe06`: read back, it is this build's text to its last line.
+
+## The keys in the field's row; the picture alone on the whole screen; up for ever beside a funnel; nine of his notes (Sat 5 Dec 2026)
+
+His notes of Sat 5 Dec 2026, 09:41 to 12:12 (kept in gyroscope; the times are theirs), built on his ask of 08:59
+that day in session `cca6d512`: "Go over hi-q notes for improvements marked as feedback for Fenchel–Nielsen ...
+and implement anything UI-related". Nine of that morning's notes are of what is seen and pressed, and are built
+here. Eight more are of speed and of how the picture holds in motion; they are listed at the end.
+
+### The pattern's keys stand in the field's row
+
+> The play button looks larger than reload. They need to be the same size. Actually, both buttons need to be
+> moved, uh, in line with the box, with the [orbifold] selector box. So all three buttons can be moved there. So
+> that the top row in the half plane, the top, uh, row is unobstructed. (10:52)
+
+The chart's key, Play and the round arrow stood on the picture: the chart at its top left (48 px), Play (42 px)
+and the arrow (32 px) at its top right. In the half-plane the top of the picture is where the pattern is largest,
+and the three lay over it. They stand after the field now, in its row, at one size: each a square as tall as the
+field, 42 px under a pointer and 46 px under a finger, the size Play had. The row is one line at every width,
+and it is the field that gives way: 136 px on a phone 360 px wide, 162 at 390, 220 at 448, its full 300 on a desk.
+
+- The chart's key is there on a hyperbolic surface only, and Play is not there while the scissors are on or on a
+  bad orbifold: both as before.
+- The three are the pattern's. With the Surface in front they are put away; on a wide screen with the scissors
+  on, where both pictures are up, they stay.
+- A fourth key ends the row: the picture alone on the whole screen, below.
+- Nothing lies on the pattern's top. What still stands on that picture: the pencil of Fluid and the Jets at its
+  bottom right, and the scissors' Cut while they are on.
+
+### The zip is its icon
+
+> I can get rid of zip it up wording. Just the zipper icon is sufficient (10:46)
+
+The key at the Surface's top left was the icon and the words "Zip it up". It is the icon alone, 36 px. The words
+are its name for a screen reader, and what a pointer held over it is told.
+
+### The Jets keep their flashes, and the key for them is gone
+
+> For the jets, there is now a new control called contrast. I actually like the new one, the contrast. The new
+> version should be on by default. Uh, actually, I can get rid of that control and just keep the new setting
+> (10:45)
+
+The disc half lit beside the pencil, which went from the flashes to the even ink of Fri 4 Dec and back, is gone
+after an hour on the page. The Jets flash. An address that says `jets=fill` still opens the even look, as the
+links made in that hour do, and `fn.setJetsLook('fill')` sets it from the console. Nothing on the page does.
+
+### "What is drawn" left the page
+
+> Get rid of the what is drawn text at the bottom. We don't have the toy button, but the main functionality...
+> Yeah, the what is drawn isn't needed anymore (11:09)
+
+Gone: the notes at the foot of the page (25 paragraphs under the heading "What is drawn"), the line at the foot
+of the ⓘ's card that opened them, and the sheet the toy showed them on. The page ends under the picture and its
+cards. The built file is 52 kB smaller than main's was (2034 kB against 2087), all else in this section counted
+in. What the notes said is kept beside this file, in `WHAT-WAS-DRAWN.md`: they were the one place where the page
+said in its own words what each thing on it is.
+
+### The picture alone, on the whole screen
+
+> I should have a full screen button which just maximizes the current view to occupy the whole screen with, um,
+> yeah, with no visible control, just the pattern. So keep whatever, well, and a way to get out of the full
+> screen. (11:10)
+
+The last key of the field's row, four corners. It lays the picture that is in front, the pattern or the Surface,
+over the whole window, and asks the browser for the screen itself. Where the browser gives it, the window is the
+screen. Where it does not (an iPhone has no such call for a page; a frame may be forbidden to ask), the picture
+has the whole window and no more. The picture is drawn anew at that shape. Nothing of the page changes under it:
+the surface, the print, where the pattern stands, the scissors, the address. The Jets go on streaming.
+
+**No visible control.** Every key that stands on a picture is put away (the pencil, Cut, the zip, the Surface's
+round arrow, the hint), and while the way back is out of sight nothing of the page can be reached at all, by a
+pointer or by the keyboard.
+
+**The way back.** Esc; the round key at the picture's top right, 44 px; and whatever the browser itself has for
+leaving its full screen. That key is in sight for two and a half seconds as the picture comes up, and again
+whenever the picture is tapped or a pointer moves over it with no button down. A drag does not bring it: while
+the pattern is moved it is the pattern alone. It stays in sight while the keyboard is on it. The line of the
+rate and the skips comes and goes with the key, so that the count can be read without leaving. The page comes
+back as it was: the picture in its place at its size, the page scrolled where it stood, the keyboard on the key
+that was pressed, the pattern where it was slid to meanwhile.
+
+In Spacesheep's viewer the picture ends where the viewer's band begins, as the page's sheets do. The toy
+(`toy=1`) has the key in its row. The whole screen is of the moment: no address says it, and a page that is
+opened anew opens as a page.
+
+### No line of the group while its marks are off
+
+> The two star three two in half [plane] mode and jets pattern draws dashed line indicating light reflections, I
+> guess, even when the generators are turned off. So make sure marks like this are only drawn when I turn on the
+> generator visualization setting. It's a little button at the bottom. (11:13)
+
+> The dashed lines on jets view also appear for [frieze] groups. ... They should only appear, uh, when the
+> generators are turned on. When they're turned off, there's no point (11:16)
+
+The key for the marks of the group (Fri 4 Dec) hid the points' marks, the mirrors' lines and the dashes of a
+glide or a crosscap. Two kinds of dashed line stayed, as a choice of mine listed under that day: the **arcs** of
+a surface with a mirror and corners (on `2∗32` and `∗2223`, the sides of the pieces between the mirror's
+corners that are no mirror), and the **open edges** of a frieze, with the tint beyond them. In the Jets, which
+open with the marks off, they were the only lines in the picture. Now no line of the group is drawn while the
+marks are off, and a frieze's tint goes with its edges. What stays: a funnel's cuff, and whatever the scissors
+have chosen.
+
+Counted on the page (`fn.marksShown()`): `2∗32` in the half-plane in the Jets has 302 dashed pieces with the
+marks on and none with them off, and none as it opens; the friezes `22∞` and `∗22∞` have their two edges with
+the marks and none without. The 2D renderer and the WebGL one are given one list of lines, so the two agree
+(the tint was drawn by the first from the surface's own list, whatever the key said: seen while this was
+checked, and mended).
+
+### ○ among the wallpapers' eight
+
+> in the catalog, uh, top-level selector, O ... should be one of the eight groups that I can choose from. So
+> pick one of the groups and, uh, uh, and hide it, uh, away. Um, yeah, actually, the star six three two, uh,
+> replace that with O. (09:41)
+
+In the sheet of famous groups the wallpapers' bag shows eight of its seventeen. `○`, the torus, stands where
+`∗632` stood. `∗632` is in the bag as before: the bag's sign opens all seventeen. (`src/famous.js`, `PEEK_SWAP`:
+a group named there takes another's place among the few a bag shows; the rule that picks the few is as it was.)
+
+### Up for ever, and down, on a surface with a funnel
+
+> for the OF, Orbifold. If I keep scrolling up, I hit the funnel and make it so that the default orientation is
+> made so that I keep scrolling up forever without hitting this funnel edge. (10:53)
+
+`of` is the torus with an open funnel. It opened with the middle of a pair of pants in the middle of the picture,
+whichever way that pair came out: its funnel straight above, two units off, so that the first swipe up ran into
+the funnel's edge, where the page stops the picture.
+
+**Why a rule is needed.** On a surface with a funnel nearly every point of the rim is in a funnel: a way that
+sets out in a direction taken at random ends in one. The ways that do not are a set of no width, and among them
+are the ends of the closed geodesics: a line from anywhere to such an end runs ever nearer to that geodesic, and
+a closed geodesic goes round the surface for ever and into no funnel. A way that is to go on for ever both up
+and down must have such an end at each end, and the closed geodesic itself is the one such line to be had by
+rule.
+
+**How it opens.** A surface with an open funnel and no cusp opens standing ON its shortest closed geodesic that
+is no cuff, upright: an end of it straight up, the other straight down (`src/tree.js`, `funnelView`). The middle
+goes to the foot of where it stood, the nearest point of that line; of two ways up, the one that asks for the
+smaller turn. In the half-plane the upper end is the point at infinity. `of`, `oof`, `off`, `o2f`, `fff`, `2ff`,
+`23f`, `222f`, `2222f`, `33ff` open so, and so do the mirror surfaces with half-funnels (`∗|∗|∗`). A surface
+with a cusp stands as the books draw it, as before; a tube (`22f`) has one closed geodesic, its cuff, and stands
+as before.
+
+**How it stays there.** Opening on the line is not enough: a finger never goes quite straight, and the line is
+one the picture can only just keep to. Three things see to it (`src/page.js`, from `AIM` on).
+
+- *The hand.* While the picture is aimed, a disc moves as the half-plane does: by the one motion that takes
+  what the finger holds where the finger goes and leaves the aimed end where it is. So whichever way he set out,
+  that way goes on for ever, however the picture is then dragged, swiped, coasted, moved by the arrow keys or
+  slid to a cut. How the picture is turned depends on where it stands alone, so no round of the hand leaves it
+  turned.
+- *The rail.* While it stands on the line with both ends aimed, a step that leans from the line by no more than
+  15° goes along the line itself, by as far as the hand went that way: the picture keeps both ends, and a wheel
+  can go up, come back and go on down. In the half-plane the way down is kept by the rail alone (its own rule
+  keeps the point at infinity, which is the way up), so there the rail is wide that way: 35°.
+- *Arithmetic.* What a step is off by grows e-fold with every unit that follows: after some 25 units the picture
+  had left the line and was in a funnel (measured: 120 notches of a wheel in the half-plane). So every unit and
+  a half the page looks where the ends of the closed geodesics stand, and moves the picture back onto the one
+  it is to keep, by an amount no screen shows.
+
+**What it costs.** In a disc that is aimed, a move across swings the picture about the end that is kept, by one
+radian for every unit the middle goes sideways: what is near that end hardly moves and what is across the disc
+from it swings wide, as when the half-plane is slid sideways. A disc that is not aimed, and every other surface,
+moves by the disc's own rule as before.
+
+**What takes the aim away.** Two fingers turning the picture, a played motion, a slider, a cut, a join or
+another chart, unless the page then finds an end where it looks. The round arrow puts the picture on its line
+again, as it opened.
+
+Measured on the page with a wheel that leans a little (12 across for every 60 up): in the disc 40 notches take
+the pattern 17.9 up along its line and 80 back take it 17.9 beyond where it began, at an even 4 units for every
+8 notches to the last, and the middle is never in a funnel; in the half-plane 11.5 and 11.5. A wheel that leans
+27° goes on too: the picture leaves the line, keeps the end it goes to and lets the other go.
+
+`fn.aim()` says whether the picture is aimed and by how much its ends are off; `fn.trip()` is the page's
+odometer, the lengths of the moves made, added up. (`fn.gone()`, the product of the motions, tells how far the
+picture is from where it stood only to about 18: beyond that its entries pass 3·10⁷, their squares cancel, and
+the page starts the product again. The check of the wheel read 0.05 from the start after going 17.9, on the
+mini only, until it read the odometer.)
+
+### The mirrors' lines are gray by night
+
+> for the Star 642 visualizer in half plane on our Pixel 10. The white lines that are drawn in the Voronoi
+> visualization, they're a little too bright. I think both the regular and the motion blurred one should be more
+> subdued gray type. (12:12)
+
+By night a mirror's line was near white, `rgba(210, 222, 232, 0.8)`. Toward the rim the lines of a kaleidoscope
+crowd, and where they crowd the picture takes the ink's own colour: along the foot of the half-plane that was a
+white band. The ink is a gray now, `rgba(150, 160, 168, 0.62)`, in one place for the three renderers that draw
+those lines (`src/marks.js`, `MIRROR_INK`; the 2D canvas, the WebGL chain and the sphere), so a line at rest
+and the same line in motion are one colour. Read from the screen on `∗642` in the half-plane: the lightest row
+of the picture is 150 of 255 where it was 210, at rest and while it is dragged, and of 70 thousand gray pixels
+2.4 thousand are lighter than 190 where 43 thousand were.
+
+By day the ink is as it was, a slate on a light ground. Over the Fluid and the Jets the lines were at half
+strength already and are as they were.
+
+### In the code
+
+`src/page.template.html`: the row (`#pat-keys`, `#full-btn`), the way back (`#full-exit`); the notes are out.
+`src/page.css`: `--key`, `.bar-key`, `html.full`. `src/page.js`: `setFull`, `fullSeen`; `AIM`, `aimNow`,
+`aimedStep`, the rails, and what `moveStep` asks of a step; `trip`. `src/tree.js`: `closedLines` (the closed
+geodesics near the middle, read off the tiles), `alongFunnel`, `funnelView`. `src/model.js`: `forgetCam`.
+`src/disc.js`: the lines shown, the tint, `marksShown`. `src/marks.js`: `MIRROR_INK`. `src/famous.js`:
+`PEEK_SWAP`. `src/about.js`, `src/fluid-loop.js`: what left.
+
+### Checked
+
+`node --test`: 652 tests, all of them pass. Run on the mini: on the Intel the whole suite does not come to an end (it
+stops in `test/vsync.test.js`), and the files changed here were run there one by one. Four tests are new:
+`test/famous.test.js`, "the wallpapers' bag shows ○ where ∗632 stood; ∗632 is in the open bag as before";
+`test/funnels.test.js`, "the closed geodesics near the middle: lines of the plane with their two ends on the rim, each
+the axis of a motion of the pattern", "a surface with a funnel and no cusp opens on its shortest closed geodesic that
+is no cuff, upright: an end straight up, the other straight down", and "a surface with a cusp, a tube, and a surface
+with a way up of its own stand as before". The other ten over the 638 of the build before came with the other
+session's commits. Two older tests were given what the new opening asks: in `test/funnels.test.js` two reckonings of
+one depth agree to 1e-9 (they differ by up to 2e-12 on a view of no special kind, where the test allowed 1e-12), and
+`test/half-funnels.test.js` asks for more than ten tiles within 4.5 of the middle (from the closed geodesic there are
+12; from the old middle there were 16, and it asked for more than 12).
+
+`tools/check.mjs`: on the mini, 1062 checks in 66 sections. The whole run: 1045 pass, 16 are `n/a` there (the checks
+of frame timing), and one failed: the toy's "a tap on a cone point of the figure lands on it", a check of the build
+before that nothing here touches, and which passed in the whole run before this one. Its section was then run by
+itself there four times, 39 of 39 each time. Why it missed once was not found; the whole run has ten browsers at work
+at once.
+
+New: the section "his notes of Sat 5 Dec 2026: the keys' row, the whole screen, the lines, the funnels", 28 checks.
+The row at 360, 390, 448 and 1280 px in each chart, and nothing on the picture's top. The whole screen on a phone 390
+by 650 with the scissors on and the page scrolled (it covers the window; the way back in sight and then gone; a
+finger's slide; a tap; the key; Spacesheep's band; the Surface in front), on a computer (the screen asked for; a drag
+against a pointer's move; Esc; Enter and the keyboard on the key; the browser's own way out; the Jets going on), and
+in the toy. The dashed lines counted with the marks on and off on `2∗32`, `22∞`, `∗22∞`, `∗2223` and `∞∞`, and the
+frieze's ground read from the screen. The gray of `∗642` read from the screen at rest and dragged. `of` in the disc
+and in the half-plane under a wheel, up 40 notches, down 80, then leaning 27°, and the round arrow; `fff`, `23f`,
+`oof`, `222f` and `33ff` opening aimed.
+
+Changed with it: the checks of the keys that left the picture now look for them in the row; the toy's and the ⓘ's
+checks say that no "What is drawn" is there; the sheet of famous groups is tapped on ○; the check that reads the
+mirrors' lines of `∗732` from the screen looks for the gray; and two checks that failed in the first whole run on the
+mini for reasons of their own. The phone's "a finger drawn along the page under the picture scrolls it" sized its
+swipe for the whole of what the page is longer than the screen, which is 95 px since the notes left; with the scissors
+on the page already stands 6 px down (it brings what the press put up into sight), the swipe no longer fitted below,
+and the check sent it upward. It measures from where the page stands now. And the wheel's check of `of` read the
+distance from the start off `fn.gone()`, which holds to about 18 (above).
+
+One fault of the build was found by the mini alone: its headless Chrome has scroll bars with a width, the Intel's has
+none, and beside the picture on the whole screen a strip 15 px wide of the page's ground stood where the page keeps
+room for its scroll bar ("0 0 1265 800 of 0 0 1280 800"). `html.full` gives that room up.
+
+Looked at: the row on a phone 390 px wide in the half-plane, and at 1280; the whole screen on the phone and on a desk,
+with the way back in sight and gone; `∞∞` with the marks on and off; `of` in the disc and in the half-plane; `∗642` in
+the half-plane by night before and after; `∗|∗|∗` beside main's.
+
+**His to judge:**
+
+- the keys' size, 42 px under a pointer and 46 under a finger, and their order: chart, Play, round arrow, whole
+  screen;
+- the pattern's three keys put away while the Surface is in front;
+- the whole screen's way back: in sight for two and a half seconds, then on a tap or a pointer's move and not on
+  a drag; the line of the rate coming and going with it;
+- the whole screen in no address;
+- `jets=fill` kept in addresses, with nothing on the page that sets it;
+- the notes kept in a file of the repository and nowhere on the page;
+- every surface with a funnel and no cusp opening on its closed geodesic, the mirror ones too: `∗|∗|∗` opened
+  with its three half-funnels evenly round the middle, and now stands on its closed geodesic, off that middle;
+- an aimed disc moving by the half-plane's rule, with the swing that brings; the rails, 15° and 35°;
+- an address made before this day with `v=` in it, of a surface with a funnel: `v` is told from where the
+  surface opens, so such a link now lands elsewhere on the same pattern;
+- a slider, a cut or a join that may take the aim away, until the round arrow;
+- a frieze's tint going with the marks;
+- the gray: how dark, and that it is by night only.
+
+**Not tried:** a real phone, the iPad, Safari (the checks of this section ran in Chrome on the mini and on the
+Intel); the browser's full screen on a real Android phone; the 120 Hz run on the mini, skipped at his word of
+Thu 3 Dec.
+
+**His notes of that morning that are not of this kind** (his words are in REQUESTS): ghosting of the bright
+lines on `∗432` when dragged fast (10:21) and a measure of ghosting (11:23); skips on `2∗2` on the Pixel 10, by
+a finger and by Play (10:42, 10:43); the top of the half-plane looking blurred, and a renderer that follows the
+chart (11:03); the lessons of the multiscale fluid for the zoomed picture (11:07); `∗552` in the half-plane on
+the phone falling from high quality to low on a diagonal scroll, and coming back when the hand stops (11:08);
+`632` in the Jets on the phone looking coarse (11:17); `∗532` in Pebbles and Voronoi on the Pixel 10 (11:20).
+They are the field of the session that works on the page's speed, whose commit `4b9a5f2f` of that day names
+several of them (a ghosting metric, adaptive rest recovery, the Jets' fidelity on a phone); none is touched
+here.
+
 ## Choices of mine he has not judged
 
+- The keys in the field's row; the picture alone on the whole screen; up for ever beside a funnel (Sat 5 Dec 2026):
+  the keys' size and order; the pattern's three put away while the Surface is in front; the way back of the whole
+  screen, and the whole screen in no address; `jets=fill` kept in addresses with nothing on the page that sets it; the
+  notes kept in a file; every surface with a funnel and no cusp opening on its closed geodesic, an aimed disc moving by
+  the half-plane's rule, the rails, and old links with `v=` landing elsewhere; a frieze's tint going with the marks; the
+  gray of the mirrors' lines, by night only. The list is in that section.
 - Sparks in the Jets; the top line at its full size on a phone (Sat 5 Dec 2026): sparks whenever the Jets flash,
   with no key of their own; dots of their own over the ink and not ink; sixty a second at a beat's peak, a fifth
   of the nozzle wide, 0.9 to 2.3 seconds; nearly white by night and drops of ink by day; from the wells too; none
@@ -6041,7 +6334,9 @@ his word of Thu 3 Dec.
   day, ink that fades to white and is not whitened; the dim floor the seep keeps; no jet that emits black and
   none that takes turns; dark kept on a device that had chosen dark; the toy still opened by an address; the
   words high, medium and low, shown always; the honeycomb and the ring; the ring under a pencil's tip; the
-  title's row and the field as wide as the picture. The list is in that section.
+  title's row and the field as wide as the picture. The list is in that section. (Judged since, by his note of
+  10:45 that day, of the key that was one tap away: "I actually like the new one, the contrast ... I can get rid
+  of that control and just keep the new setting". The key is gone. "The keys in the field's row ...".)
 - The ⓘ's card: people, years, connections (Sat 5 Dec 2026): a sheet over the page; no portraits and no pictures
   made by a model; six people, then "+N"; sixteen fields; kinds read off the signature in a fixed order; dates as
   the sources give them; a surface with no story of its own showing its kind's; the research link to the
@@ -6065,7 +6360,9 @@ his word of Thu 3 Dec.
   arcs between a polygon's corners, the funnels' cuffs, a strip's edges and the names stay); what the scissors
   have chosen keeps its mark; a hidden point still turns the pattern; two choices, one for the Jets and one for
   the other prints, with Fluid among the others; the key out of the Surface's bar; `marks=` in the address. The
-  list is in that section.
+  list is in that section. (Judged since, by his notes of Sat 5 Dec, 11:13 and 11:16: the arcs and a strip's
+  edges are "only drawn when I turn on the generator visualization setting". They go with the marks now; a
+  funnel's cuff and the names stay. "The keys in the field's row ...".)
 - An open bag's head; where a kaleidoscope stands (Fri 4 Dec 2026): the key back at the head's left end and not in
   its middle, its filled look, the grip, the whole head but the cross leading back; the play button at 42 and 46 px
   with an edge, and the round arrows moved down to its line; the scissors in the pattern's bar only while they are
@@ -6262,6 +6559,16 @@ his word of Thu 3 Dec.
 
 ## Not built
 
+- Of Sat 5 Dec 2026 ("The keys in the field's row; the picture alone on the whole screen; up for ever beside a
+  funnel"): the whole screen in an address; anything on the page that sets the Jets' even look, or shows the notes; an
+  aim for a surface with a cusp and a funnel (`2∞f` stands as the books draw a cusp, and its ways up end as before) and
+  for a tube (`22f`); a way up kept through a slider, a cut or a join (the round arrow puts the picture on its line
+  again); the gray by day, where the lines are a slate as they were. His eight notes of that morning of speed and of the
+  picture in motion (10:21 to 11:23: ghosting and a measure of it, skips on the Pixel 10, a renderer that follows the
+  chart, quality that falls while the hand moves and comes back) are the other session's field and are not touched.
+  Still open of what is seen and pressed: the rosette groups, his ask of 09:48; the cuffs shown while the scissors are
+  on only, with a smooth change (5 Dec, 00:02); two fingers with the Option key turning the pattern in Chrome on a Mac
+  (4 Dec, 23:02); the weave of `∗2223` in more colours (4 Dec, 14:19); Pebbles on the sphere `2∗2` (4 Dec, 15:06).
 - Of the sparks in the Jets (Sat 5 Dec 2026): sparks on a sphere (its ink is on a cube's six faces, in a solver
   of its own, `src/fluid-sphere-gl.js`) and up a cusp (its chart, `src/fluid-cusp-gl.js`, has none); sparks kept
   through a slider on a hyperbolic surface (the ink's piece is laid anew there with every frame, and they are

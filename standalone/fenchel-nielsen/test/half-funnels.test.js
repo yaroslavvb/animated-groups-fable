@@ -52,8 +52,12 @@ test('*|*|* (3 half-funnels): 1 right-angled hexagon, 3 Length-only cuts, extend
   assert.ok(geo.open && geo.open[0].length === 3, 'all 3 cuffs marked open');
 
   // Reflections generate non-overlapping tiles: every point lies in 1 tile OR in a funnel, never both / >1
+  // (the root tile, its three neighbours and their six make ten: more than ten is a third round of reflections.
+  // The bound was 12 while the surface opened with its hexagon in the middle, where 16 tiles are within 4.5; since
+  // Sat 5 Dec 2026 a surface with funnels opens standing on a closed geodesic, tree.js funnelView, and from there
+  // 12 are)
   const tiles = tilesWithin(geo, Math.cosh(4.5));
-  assert.ok(tiles.length > 12, 'reflection Schottky group generates many tiles');
+  assert.ok(tiles.length > 10, 'reflection Schottky group generates many tiles');
   const R = rng(71);
   let inTile = 0, inFunnel = 0;
   for (let q = 0; q < 80; q++) {

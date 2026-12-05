@@ -547,9 +547,102 @@ function kaleidoscopeView(st, geo) {
 }
 
 /**
+ * The closed geodesics near the middle of the picture, each as the motion that slides the pattern along it onto
+ * itself: [{ len, n, to, from }]. len is how far that motion slides; n the line (hyp.js: the points X with
+ * mdot(X, n) = 0), of length 1; to and from its two ends on the rim, as vectors [cos, sin, 1]: `to` is where the
+ * motion carries everything, `from` where it comes from.
+ * They are read off the tiles: a tile that is the standing one over again is the standing one moved by a motion of
+ * the pattern (of a mirror image the motion is taken twice: a slide along a line with the plane turned over, a
+ * glide, is then the plain slide along that line by twice as far). Motions that turn about a point slide along no
+ * line and are passed over. One line comes up several times, slid along once, twice, by another tile: the shortest
+ * slide is kept. reach: how far off a tile may stand (the slides are no longer than that, and their lines no
+ * farther from the middle than about half of what is left).
+ */
+export function closedLines(geo, reach = 5.5) {
+  const st = geo.st;
+  if (st.elementary) return [];
+  const root = st.root, M0i = inv(geo.M[root]), byLine = new Map();
+  // (a column of (g - a)(g - b): the direction g multiplies by its third factor)
+  const kept = (g, a, b) => {
+    const A = g.slice(), B = g.slice();
+    A[0] -= a; A[4] -= a; A[8] -= a; B[0] -= b; B[4] -= b; B[8] -= b;
+    const P = mul(A, B);
+    let k = 0, top = -1;
+    for (let j = 0; j < 3; j++) { const h = Math.abs(P[j]) + Math.abs(P[3 + j]) + Math.abs(P[6 + j]); if (h > top) { top = h; k = j; } }
+    return [P[k], P[3 + k], P[6 + k]];
+  };
+  for (const t of tilesWithin(geo, Math.cosh(reach))) {
+    if (t.y !== root || t.par !== 0) continue;
+    let g = mul(t.M, M0i);
+    if (det(g) < 0) g = mul(g, g);
+    const tr = g[0] + g[4] + g[8];
+    if (!(tr > 3 + 1e-7) || !Number.isFinite(tr)) continue;
+    const len = Math.acosh((tr - 1) / 2), lam = Math.exp(len);
+    const to = kept(g, 1, 1 / lam), from = kept(g, 1, lam), n = kept(g, lam, 1 / lam);
+    const nn = mdot(n, n);
+    if (!(Math.abs(to[2]) > 1e-12) || !(Math.abs(from[2]) > 1e-12) || !(nn > 1e-12)) continue;
+    const e1 = [to[0] / to[2], to[1] / to[2], 1], e0 = [from[0] / from[2], from[1] / from[2], 1], h = 1 / Math.sqrt(nn);
+    const a1 = Math.atan2(e1[1], e1[0]), a0 = Math.atan2(e0[1], e0[0]);
+    // (one line, whichever way it is slid along)
+    const key = (a1 < a0 ? [a1, a0] : [a0, a1]).map((a) => Math.round(a * 1e7)).join(':');
+    const had = byLine.get(key);
+    if (!had || len < had.len - 1e-9) byLine.set(key, { len, n: [n[0] * h, n[1] * h, n[2] * h], to: e1, from: e0 });
+  }
+  return [...byLine.values()];
+}
+/**
+ * Does the line l (of closedLines) run along the edge of an open funnel: is there no pattern close beside it, on one
+ * hand or the other, where it passes nearest to `mid`? A funnel's cuff is such a line.
+ */
+export function alongFunnel(geo, l, mid = ORIGIN) {
+  if (!funnelled(geo.st)) return false;
+  const foot = footOn(mid, l.n), ch = Math.cosh(0.08), sh = Math.sinh(0.08);
+  const beside = (sg) => unitPt([ch * foot[0] + sg * sh * l.n[0], ch * foot[1] + sg * sh * l.n[1], ch * foot[2] + sg * sh * l.n[2]]);
+  return !!(funnelAt(geo, beside(1)) || funnelAt(geo, beside(-1)));
+}
+/**
+ * How a surface with an open funnel and no cusp opens: the view that has the middle of the picture ON a closed
+ * geodesic, and that geodesic upright, one end straight up and the other straight down; null where there is none to
+ * be had. V is the view that has the middle of the cone points in the middle (centreView).
+ * His note of Sat 5 Dec 2026, 10:53, of the torus with a funnel: "for the OF ... If I keep scrolling up, I hit the
+ * funnel and make it so that the default orientation is made so that I keep scrolling up forever without hitting
+ * this funnel edge". Such a surface stood with the middle of a pair of pants in the middle, whichever way that pair
+ * came out: `of` with its funnel straight above, two units off. On a surface with a funnel almost every way leads
+ * into one in the end: the ways that do not are a set of no width at all. The ends of the closed geodesics are
+ * among them: a line from anywhere to such an end runs ever nearer to that geodesic, and a closed geodesic goes
+ * round the surface for ever and into no funnel. A way that is to go on for ever BOTH ways must have such an end at
+ * each end, and the closed geodesic itself is the one such line to be had by rule: so the middle goes onto it (to
+ * the foot of where it stood: the nearest point of the line), and whichever way "up" is scrolled, the fingers' way
+ * or the eye's, the picture goes along it.
+ *   Which geodesic: the shortest (the line the page plays along: page.js, goLine); of several as short, the line
+ *   nearest the middle. Not one that runs along a funnel's cuff: the middle would go along the funnel's edge.
+ *   Which end up: the one that asks for the smaller turn.
+ * A surface with a way up of its own (halfTurnView, kaleidoscopeView) keeps it, and so does one with a cusp, which
+ * stands as the books draw it.
+ */
+function funnelView(st, geo, V) {
+  if (!funnelled(st) || cusped(st) || st.elementary) return null;
+  const mid = apply(inv(V), ORIGIN);
+  const wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+  // (three funnels and nothing else, fff: the shortest closed geodesic that is no cuff goes round two of them and is
+  // 5.6 long as the surface opens, so the look is widened once where the first finds none)
+  for (const reach of [5.5, 7]) {
+    const lines = closedLines(geo, reach).map((l) => ({ ...l, off: Math.abs(mdot(mid, l.n)) })).sort((a, b) => (Math.abs(a.len - b.len) > 1e-6 ? a.len - b.len : a.off - b.off));
+    for (const l of lines.slice(0, 24)) {
+      if (alongFunnel(geo, l, mid)) continue;
+      const W = toOrigin(footOn(mid, l.n)), Y = apply(W, l.to);
+      if (!Y.every(Number.isFinite)) continue;
+      const a = wrap(Math.PI / 2 - Math.atan2(Y[1], Y[0]));
+      return mul(rot(Math.abs(a) <= Math.PI / 2 ? a : wrap(a + Math.PI)), W);
+    }
+  }
+  return null;
+}
+
+/**
  * Put the middle of the cone points (with none: of the standing pair of pants) at the picture's centre; a surface
- * with a way up of its own (halfTurnView, kaleidoscopeView) stands that way. The pattern itself is not changed by a
- * view.
+ * with a way up of its own (halfTurnView, kaleidoscopeView) stands that way, and one with an open funnel and no
+ * cusp stands on its shortest closed geodesic, upright (funnelView). The pattern itself is not changed by a view.
  */
 export function centreView(st) {
   st.view = I3.slice();
@@ -561,6 +654,8 @@ export function centreView(st) {
   for (let f = 0; f < st.orders.length; f++) { const p = conePoint(geo, f); c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
   if (!st.orders.length) { const p = apply(geo.M[st.root], geo.hex[st.root].centre); c[0] = p[0]; c[1] = p[1]; c[2] = p[2]; }
   st.view = toOrigin(unitPt(c));
+  const onLine = funnelView(st, geo, st.view);
+  if (onLine) st.view = onLine;
   return st;
 }
 

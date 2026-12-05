@@ -24,7 +24,7 @@ import { FAMOUS } from '../src/famous-data.js';
 import {
   famousTree, createFamous, sigTextOf, WHY, SHOWCASE, TWO_FEATURES,
   LOOKS, FAMILY_TURN, TRAY_TURN, lookOf, SIGNS, luminance, deepOf, fillOf,
-  sigWidth, widthClass, PEEK_WIDE, peekOf, hasMore, CELLS, GAP, BAG_MIN, BAG_MAX, rowsOf, bagLayout,
+  sigWidth, widthClass, PEEK_WIDE, peekOf, peekPlain, PEEK_SWAP, hasMore, CELLS, GAP, BAG_MIN, BAG_MAX, rowsOf, bagLayout,
   BOARDS, TRAY_WIDE, traysOf, TRAY, trayLayout,
 } from '../src/famous.js';
 import { SOURCE, TARGET, render, whyOf, EXCLUDED_CATEGORIES } from '../tools/build-famous.mjs';
@@ -273,8 +273,10 @@ test('the signs are drawn inside their square of 24, the pen\'s width included',
 
 test('a bag shows eight of its groups at most, as evenly from its families as they come', () => {
   const sigs = (list) => list.map((p) => p.entry.sig).join(' ');
+  // (the rule: peekPlain. One group has since taken another's place in a bag, at his word: the test after this one)
   for (const c of tree.cats) {
-    const peek = peekOf(c);
+    const peek = peekPlain(c);
+    assert.equal(peekOf(c).length, peek.length, c.id + ': as many with the groups that took a place');
     assert.equal(peek.length, Math.min(8, c.n), c.id);
     assert.equal(new Set(peek.map((p) => p.entry.id)).size, peek.length, c.id + ': none twice');
     // (each is of this kind, with its family's place; the families come in the list's order, and in each its first)
@@ -288,7 +290,7 @@ test('a bag shows eight of its groups at most, as evenly from its families as th
     // (no wide symbol while a narrower one of the kind is left out)
     if (peek.some((p) => sigWidth(p.entry.sig) > PEEK_WIDE)) assert.ok(c.entries.filter((e) => sigWidth(e.sig) <= PEEK_WIDE).every((e) => peek.some((p) => p.entry === e)), c.id);
   }
-  const by = (id) => { const c = tree.cats.find((x) => x.id === id); return c.subs.map((s, k) => peekOf(c).filter((p) => p.k === k).length); };
+  const by = (id) => { const c = tree.cats.find((x) => x.id === id); return c.subs.map((s, k) => peekPlain(c).filter((p) => p.k === k).length); };
   assert.deepEqual(by('spherical'), [4, 4]);
   assert.deepEqual(by('friezes'), [4, 3]);
   assert.deepEqual(by('wallpapers'), [2, 2, 2, 2]);
@@ -308,6 +310,27 @@ test('a bag shows eight of its groups at most, as evenly from its families as th
   assert.equal(sigs(peekOf(kind(['ooooooo', '22', '33']))), '22 33 ooooooo');
   assert.equal(sigs(peekOf(kind(['ooooooo', '2', '3', '4', '5', '6', '7', '8', '9']))), '2 3 4 5 6 7 8 9');
   assert.ok(sigWidth('ooooooo') > PEEK_WIDE && sigWidth('22222') <= PEEK_WIDE);
+});
+
+// His note of Sat 5 Dec 2026, 09:41: "in the catalog, top-level selector, O or Wonder should be one of the eight
+// groups that I can choose from. So pick one of the groups and hide it away. Yeah, actually, the star six three
+// two, replace that with O."
+test('the wallpapers\' bag shows ○ where ∗632 stood; ∗632 is in the open bag as before', () => {
+  assert.deepEqual(PEEK_SWAP, { 'wp-star-632': 'wp-o' });
+  const c = tree.cats.find((x) => x.id === 'wallpapers'), plain = peekPlain(c), peek = peekOf(c);
+  const ids = (list) => list.map((p) => p.entry.id);
+  assert.equal(ids(plain)[0], 'wp-star-632', 'by the rule ∗632 is the bag\'s first');
+  assert.ok(!ids(plain).includes('wp-o'), 'and ○, the last of its family, is not among the eight');
+  assert.deepEqual(ids(peek), ['wp-o', ...ids(plain).slice(1)], 'one took the other\'s place, and the seven others stand as they stood');
+  assert.equal(peek[0].entry.sig, '○');
+  assert.ok(c.subs[peek[0].k].entries.includes(peek[0].entry), 'it is said to be of its own family');
+  assert.equal(new Set(ids(peek)).size, 8, 'none twice');
+  assert.ok(peek.every((p) => p.entry.live), 'each of the eight opens on the page');
+  // (nothing is lost: the open bag holds all seventeen, ∗632 among them, and the bag still has more than it shows)
+  assert.ok(hasMore(c) && c.entries.some((e) => e.id === 'wp-star-632') && c.entries.some((e) => e.id === 'wp-o') && c.n === 17);
+  assert.ok(traysOf(c).some((t) => t.lines.some((l) => l.some((e) => e && e.id === 'wp-star-632'))), 'a tray of the open bag has ∗632');
+  // (no other bag is touched)
+  for (const o of tree.cats) if (o.id !== 'wallpapers') assert.deepEqual(ids(peekOf(o)), ids(peekPlain(o)), o.id);
 });
 
 test('a bag is three by three: its sign in the middle, its symbols round it, what is empty left evenly', () => {

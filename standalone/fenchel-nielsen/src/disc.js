@@ -17,7 +17,7 @@ import { apply, mcross, mdot, unitPt } from './hyp.js';
 import { arcOn, traceDiscLine } from './arcs.js';
 import { chartGeom, projectInto, scaleAt as chartScaleAt, scaleMax, unproject, projectIdeal, markAngleChart, viewRadius, sightOf } from './chart.js';
 import { createChainGL } from './chain-gl.js';
-import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R } from './marks.js';
+import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
 import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
 import { attachPatternGestures } from './pattern-gestures.js';
@@ -314,7 +314,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   let shownRef = null;
   D.marksShown = () => {
     const r = shownRef, len = (a) => (a ? a.length : 0), count = (a, key) => { let k = 0; if (a) for (const l of a) if (l[key]) k++; return k; };
-    return r ? { off: r.off, cones: len(r.cones), mirrors: count(r.lines, 'mirror'), crosses: count(r.lines, 'cross'), segs: len(r.segs), glides: len(r.glides), ideal: len(r.ideal) } : null;
+    return r ? { off: r.off, cones: len(r.cones), lines: len(r.lines), mirrors: count(r.lines, 'mirror'), crosses: count(r.lines, 'cross'), arcs: count(r.lines, 'arc'), open: count(r.lines, 'open'), segs: len(r.segs), glides: len(r.glides), ideal: len(r.ideal) } : null;
   };
   /** How the last picture drew its commas (for the checks): { round: copies drawn as curves, plain: with straight sides, sizes: how large each feature's print is }. */
   let commaStats = { round: 0, plain: 0, sizes: [] }, s2x = new Float64Array(64), s2y = new Float64Array(64);
@@ -852,7 +852,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         }
       }
       // 4. Spherical mirror arcs & antipodal glides
-      const mInkS = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.82)' : 'rgba(70,84,104,0.78)'));
+      const mInkS = o.mirrorInk || mirrorInk(dark, isFluid);
       shownRef = { off: marksOff, cones: marksOff ? null : scS && scS.cones, lines: null, segs: marksOff ? null : scS && scS.segs, glides: marksOff ? null : scS && scS.glides, ideal: null };
       if (!marksOff && scS && scS.segs && scS.segs.length) {
         const mp = new Path2D();
@@ -948,7 +948,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // (what of the scene is drawn as marks: all of it; or, with the marks off, what the scissors have chosen)
     const lit = o.mark || null, chosen = marksOff && (selC.size > 0 || selK.size > 0 || !!(lit && lit.size));
     const conesShown = !marksOff ? sc.cones : chosen ? sc.cones.filter((c) => selC.has(c.f) || !!(lit && lit.has(c.f))) : NONE;
-    const linesShown = !marksOff || !sc.lines ? sc.lines || null : sc.lines.filter((l) => !(l.mirror || l.cross) || selK.has(l.c));
+    // (with the marks off no line of the group is drawn, a dashed one no more than a mirror's: his notes of Sat 5 Dec
+    // 2026, of 2∗32 and of the friezes in the Jets, "marks like this are only drawn when I turn on the generator
+    // visualization setting". Until then the arcs of a surface and the open edges of a frieze stayed, dashed.)
+    const linesShown = !marksOff || !sc.lines ? sc.lines || null : sc.lines.filter((l) => selK.has(l.c));
     const segsShown = marksOff ? null : sc.segs || null, glidesShown = marksOff ? null : sc.glides || null;
     const idealShown = !marksOff ? sc.ideal || null : chosen && sc.ideal ? sc.ideal.filter((c) => selC.has(c.f)) : null;
     shownRef = { off: marksOff, cones: conesShown, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown };
@@ -1294,11 +1297,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         ctx.globalAlpha = 1;
       }
     }
-    // ---- Euclidean frieze open-band tint outside |y| > L/2 (when sc.lines carries l.open)
-    if (!usedGL && o.kind === 'E' && !over && !isFluid && sc.lines && sc.lines.length) {
+    // ---- Euclidean frieze open-band tint outside |y| > L/2 (when the lines shown carry l.open: the tint goes with the
+    // dashed edge it lies beyond, as in the other renderer, which is given the same list: with the marks off neither is
+    // drawn, whichever of the two draws the frame)
+    if (!usedGL && o.kind === 'E' && !over && !isFluid && linesShown && linesShown.length) {
       let hasOpenTint = false;
       const big = Math.hypot(W, H) / D.scaleE + 4;
-      for (const l of sc.lines) {
+      for (const l of linesShown) {
         if (!l.open || !l.p || !l.t) continue;
         if (!hasOpenTint) {
           ctx.fillStyle = dark ? 'rgba(90,140,145,0.11)' : 'rgba(0,114,178,0.065)';
@@ -2464,7 +2469,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           hasArcs = true;
         }
       }
-      const mInk = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)'));
+      const mInk = o.mirrorInk || mirrorInk(dark, isFluid);
       const mW = isFluid ? 1.1 : 1.3;
       if (hasMirrors) { ctx.lineWidth = mW; ctx.strokeStyle = mInk; ctx.stroke(mirrorPath); }
       if (hasCross) {
@@ -2495,7 +2500,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     // ---- Euclidean mirror lines, vertical frieze mirror segments, and dashed glide axes
     if (!glDrewLines && o.kind === 'E' && !over) {
-      const mInkE = o.mirrorInk || (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)');
+      const mInkE = o.mirrorInk || mirrorInk(dark);
       const big = Math.hypot(W, H) / D.scaleE + 2;
       const mirP = new Path2D(), crossP = new Path2D(), openP = new Path2D();
       let hasMir = false, hasCr = false, hasOp = false;
@@ -2538,7 +2543,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     // (the mirror of a crown: stretches of line from corner to corner)
     if (!glDrewSegs && o.kind === 'H' && !over && segsShown && segsShown.length) {
-      const FADE_LO = 1, FADE_HI = 3.2, SMALL = 4, ink = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)')), stops = fadeStops(ink, FADE_HI / FADE_LO);
+      const FADE_LO = 1, FADE_HI = 3.2, SMALL = 4, ink = o.mirrorInk || mirrorInk(dark, isFluid), stops = fadeStops(ink, FADE_HI / FADE_LO);
       const plain = new Path2D(), fans = new Map();
       const fanOf = (T) => {
         const pt = projectIdeal(G, T);

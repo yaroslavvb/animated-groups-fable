@@ -174,3 +174,22 @@ export function markPath(n, r) {
   for (let k = 0; k < n; k++) { const a = a0 + (TAU * k) / n; pts.push(f(rr * Math.cos(a)) + ' ' + f(rr * Math.sin(a))); }
   return 'M' + pts.join('L') + 'Z';
 }
+
+// The ink of the mirrors' lines: one place for the three renderers that draw them (disc.js on the 2D canvas, chain-gl.js
+// and sphere-gl.js in WebGL), so that a line at rest and the same line in motion are one colour.
+// By night it was near white, rgba(210,222,232,0.8), until his note of Sat 5 Dec 2026, 12:12, of ∗642 in the half-plane
+// on his phone: "The white lines that are drawn in the Voronoi visualization, they're a little too bright. I think both
+// the regular and the motion blurred one should be more subdued gray type". Toward the rim the lines of a kaleidoscope
+// crowd, and where they crowd the picture takes the ink's own colour: that was a white band along the foot of the
+// half-plane. It is a gray now, and the band a gray one. By day the ink is as it was, a slate on a light ground; over
+// the Fluid and the Jets the lines were at half strength already, and are as they were.
+export const MIRROR_INK = {
+  night: [150, 160, 168, 0.62],
+  day: [70, 84, 104, 0.75],
+  nightFluid: [210, 222, 232, 0.44],
+  dayFluid: [50, 64, 82, 0.4],
+};
+/** The ink as CSS. fluid: over the Fluid or the Jets. */
+export const mirrorInk = (dark, fluid = false) => { const c = MIRROR_INK[(dark ? 'night' : 'day') + (fluid ? 'Fluid' : '')]; return `rgba(${c[0]},${c[1]},${c[2]},${c[3]})`; };
+/** The ink as four numbers from 0 to 1, as the WebGL renderer takes a colour. */
+export const mirrorInk4 = (dark) => { const c = MIRROR_INK[dark ? 'night' : 'day']; return [c[0] / 255, c[1] / 255, c[2] / 255, c[3]]; };

@@ -92,7 +92,10 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .link { display: inline; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
 /* which surface */
-.ctrl-bar { margin: 0 0 6px; }
+/* (--key: how tall the row is, and how large each key in it: one size for the field, the chart, Play, the round arrow
+   and the whole screen. 42 px under a pointer and 46 px under a finger, the size Play had on the picture.) */
+.ctrl-bar { margin: 0 0 6px; --key: 42px; }
+@media (pointer: coarse) { .ctrl-bar { --key: 46px; } }
 .seg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .chip {
   height: 36px; min-width: 44px; padding: 0 11px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink);
@@ -100,22 +103,40 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 }
 .chip[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 @media (hover: hover) { .chip:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } .chip[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 1.5px var(--accent); } }
-.custom-field { flex: 1 1 220px; max-width: 300px; position: relative; }
+.custom-field { flex: 1 1 110px; min-width: 0; max-width: 300px; position: relative; }
 /* The book: in the field, at its end, as quiet as the hint. It opens the famous ones (his ask, Thu 3 Dec 2026: "in the
    box where I enter the Orbifold notation, the last icon should be instead of infinity symbol. I can get rid of it; it
    should be something that gives me a pops-up widget where I can browse to select the famous groups"). The ∞ key stood
    here from 1 Dec; the letter i still types ∞. What a finger hits is larger than what is seen (::after: 44 px). */
-.field-key { position: absolute; right: 2px; top: 2px; display: inline-grid; place-items: center; width: 38px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.field-key { position: absolute; right: 2px; top: 2px; display: inline-grid; place-items: center; width: 38px; height: calc(var(--key, 36px) - 4px); padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 .field-key::after { content: ""; position: absolute; inset: -6px -6px -6px 0; }
 @media (hover: hover) { .field-key:hover { color: var(--ink); background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); } }
 .field-key:active { color: var(--accent); }
 .custom-in {
-  width: 100%; height: 36px; padding: 0 42px 0 11px; border: 0; border-radius: 8px; background: transparent; color: var(--ink);
+  width: 100%; height: var(--key, 36px); padding: 0 42px 0 11px; border: 0; border-radius: 8px; background: transparent; color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--hairline); font-size: 15px;
 }
 .custom-in::placeholder { color: var(--faint); }
 .custom-in[data-on="1"] { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
 .custom-pop { margin: 6px 0 0; font-size: 13.5px; color: var(--warn); }
+/* The pattern's keys stand in the field's row, at one size: the chart, Play, the round arrow; and after them the key
+   for the picture alone on the whole screen (his notes of Sat 5 Dec 2026, 10:52: "The play button looks larger than
+   reload. They need to be the same size. Actually, both buttons need to be moved ... in line with the box, with the
+   [orbifold] selector box. So all three buttons can be moved there. So that the top row in the half plane ... is
+   unobstructed"; and 11:10: "I should have a full screen button"). Until then the chart stood on the picture at its
+   top left, 48 px, and Play (42 px) and the arrow (32 px) at its top right. The three are the pattern's: they are
+   put away while the pattern is not on the screen (the Surface in front, and no second picture beside it). */
+.bar-keys { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.ctrl-bar[data-main="surface"] .bar-keys { display: none; }
+@media (min-width: 900px) { .ctrl-bar[data-main="surface"][data-dec="1"] .bar-keys { display: inline-flex; } }
+.btn-icon.bar-key { width: var(--key, 42px); height: var(--key, 42px); border-radius: 10px; color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+/* (a key of the row is as large as a finger needs: its field for a touch is the key itself, and nothing of it hangs
+   out of the row) */
+.btn-icon.bar-key::after { inset: 0; }
+@media (hover: hover) { .btn-icon.bar-key:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
+.btn-icon.bar-key:active { color: var(--accent); }
+.btn-icon.bar-key[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--faint); }
+@media (max-width: 380px) { .seg, .bar-keys { gap: 5px; } }
 
 /* The picture comes first, and what works on it stands under it (his ask, Thu 3 Dec 2026, from a Pixel 10: "Focus
    should be on the orbifold visualization first, Voronoi chainmail, explanations, surface visualization, fenchel
@@ -249,8 +270,9 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 /* What the page says stands under the main picture, as wide as it is: over the cards, in the column beside the
    picture, its text took a line more or less as a Twist moved, and the cards moved under the hand. */
 .win .status-row { margin: 0; padding: 4px 8px 6px 10px; }
-/* The round arrow stands on each picture, at its top right: Reset view on the surface, Centre on the pattern (his
-   ask, Thu 3 Dec 2026: "The "center" button should maybe just be a reload icon") */
+/* The round arrow stands on the surface, at its top right: Reset view (his ask, Thu 3 Dec 2026: "The "center" button
+   should maybe just be a reload icon"). The pattern's, Centre, stood on the pattern likewise until Sat 5 Dec 2026:
+   it is in the field's row now. */
 .btn-icon.on-stage { position: absolute; right: 6px; top: 6px; z-index: 3; background: color-mix(in srgb, var(--ground) 78%, transparent); }
 @media (min-width: 900px) {
   /* One picture, in the middle, as wide as it is with the cards beside it: Decompose moves it aside and sizes
@@ -357,30 +379,23 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
    selecting Klein, one of three things ... it should be icons, and as I click through them, it cycles through the
    different visualization types". Three words stood here in a bar until then. Each icon is the same ideal triangle
    as its chart draws it. */
-/* (half as large again as the other buttons on the picture, and its drawing with it: his note, Fri 4 Dec 2026, "The
-   button which [switches] between [Klein] disk, the half plane, and, Poincare disk should be at least 50% larger.
-   Right now, it's kind of hard to click": 48 px for a mouse where it was 32, 54 px for a finger where it was 36) */
-.btn-icon.on-stage.chart-cycle { left: 6px; right: auto; width: 48px; height: 48px; border-radius: 11px; color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
-.btn-icon.on-stage.chart-cycle svg { width: 30px; height: 30px; }
+/* (it was made half as large again as the other buttons on the picture on Fri 4 Dec 2026, at his note "The button
+   which [switches] between [Klein] disk, the half plane, and, Poincare disk should be at least 50% larger. Right now,
+   it's kind of hard to click": 48 px where it was 32. In the field's row since Sat 5 Dec it has the row's size, 42 px
+   under a pointer and 46 px under a finger, with every key there.) */
 /* The slide that goes on (his note, Thu 3 Dec 2026: "an interesting direction ... keep animating in that direction
-   forever"): beside the round arrow. A triangle sets it going and two bars stop it. Not there while the scissors
-   are on: the picture is held still to be cut. */
-/* (the button that sets the pattern sliding is larger than the round arrow beside it and has an edge, since his note
-   of Fri 4 Dec 2026, 13:51: "the play button should be a little bigger as well. I'm missing it." 42 px under a
-   pointer, 46 px under a finger, its triangle 22 and 24 px; the round arrows keep their size and stand on its line) */
-.btn-icon.on-stage.go-on { right: 44px; width: 42px; height: 42px; border-radius: 10px; color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
-.btn-icon.on-stage.go-on svg { width: 22px; height: 22px; }
-#reset2, #reset3 { top: 11px; }
-.btn-icon.on-stage.go-on .go-stop, .btn-icon.on-stage.go-on[aria-pressed="true"] .go-play { display: none; }
-.btn-icon.on-stage.go-on[aria-pressed="true"] .go-stop { display: inline; }
-.btn-icon.on-stage.go-on[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--faint); }
-.work[data-dec="1"] .btn-icon.on-stage.go-on { display: none; }
-.stage-disc[data-kind="B"] .btn-icon.on-stage.go-on { display: none; }   /* (a bad orbifold has no pattern to slide) */
-@media (hover: hover) { .btn-icon.on-stage.chart-cycle:hover, .btn-icon.on-stage.go-on:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
-@media (pointer: coarse) { .btn-icon.on-stage.chart-cycle { width: 54px; height: 54px; } .btn-icon.on-stage.chart-cycle svg { width: 33px; height: 33px; } .btn-icon.on-stage.go-on { width: 46px; height: 46px; } .btn-icon.on-stage.go-on svg { width: 24px; height: 24px; } #reset2, #reset3 { top: 13px; } }
+   forever"): a triangle sets it going and two bars stop it. Not there while the scissors are on: the picture is held
+   still to be cut. (Larger than the round arrow from Fri 4 Dec 2026, "the play button should be a little bigger as
+   well. I'm missing it", until his note of Sat 5 Dec: "The play button looks larger than reload. They need to be the
+   same size." Both have Play's size now.) */
+.bar-key.go-on .go-stop, .bar-key.go-on[aria-pressed="true"] .go-play { display: none; }
+.bar-key.go-on[aria-pressed="true"] .go-stop { display: inline; }
+.ctrl-bar[data-dec="1"] .bar-key.go-on { display: none; }
+.ctrl-bar[data-kind="B"] .bar-key.go-on { display: none; }   /* (a bad orbifold has no pattern to slide) */
+.bar-key[hidden] { display: none; }
 .chart-cycle .ic-chart { display: none; }
 .chart-cycle[data-chart="disc"] .ic-disc, .chart-cycle[data-chart="uhp"] .ic-uhp, .chart-cycle[data-chart="klein"] .ic-klein { display: block; }
-.stage-disc:not([data-kind="H"]) .chart-cycle { display: none; }
+.ctrl-bar:not([data-kind="H"]) .chart-cycle { display: none; }
 .try-btn { display: inline-flex; align-items: center; padding: 1px 7px; margin: 1px 2px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--accent-soft); color: var(--accent); font: 600 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; }
 .try-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
 /* Drawing, in the Fluid print and the Jets: one small pencil at the bottom right of the pattern, on or off (his notes
@@ -392,13 +407,9 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .btn-icon.on-stage.draw-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .stage-disc:not([data-print="fluid"]):not([data-print="jets"]) .draw-toggle { display: none; }
 @media (pointer: coarse) { .btn-icon.on-stage.draw-toggle { width: 36px; height: 36px; } }
-/* The look of the Jets: a disc half lit, beside the pencil (his notes of Sat 5 Dec 2026: "find a way to improve
-   contrast ... Maybe I need to add a control"). On: flashes of ink that fade, as the Jets open. Off: even ink that
-   stays and fills the picture, as they were on Fri 4 Dec. Only the Jets have it. */
-.btn-icon.on-stage.glow-toggle { top: auto; right: 44px; bottom: 6px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline); }
-.btn-icon.on-stage.glow-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.stage-disc:not([data-print="jets"]) .glow-toggle { display: none; }
-@media (pointer: coarse) { .btn-icon.on-stage.glow-toggle { width: 36px; height: 36px; right: 48px; } }
+/* (The look of the Jets had a key beside the pencil, a disc half lit, for an hour of Sat 5 Dec 2026: flashes that
+   fade, or even ink that stays. His note of 10:45: "I actually like the new one, the contrast ... I can get rid of
+   that control and just keep the new setting". An address still says jets=fill for the even look.) */
 .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; -webkit-user-select: none; user-select: none; }
 .fig-label {
   position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 13.5px; line-height: 1; font-weight: 700; letter-spacing: 0.01em;
@@ -449,11 +460,7 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .row input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
 .empty { grid-column: 1 / -1; margin: 0; padding: 12px 14px; border: 1px dashed var(--hairline); border-radius: 8px; color: var(--muted); font-size: 14.5px; }
 
-.notes { margin: 18px 0 0; border-top: 1px solid var(--hairline); padding-top: 10px; }
-.notes summary { cursor: pointer; font-weight: 650; font-size: 15px; padding: 6px 0; }
-.notes-body { max-width: 60em; color: var(--ink); font-size: 15.5px; line-height: 1.5; }
-.notes-body p { margin: 8px 0; }
-.notes-body .fine { color: var(--muted); font-size: 14.5px; }
+
 
 /* A strip to scroll by. On phones and narrow touch screens the page kept a strip at its right that no picture
    reaches into, so that a thumb could scroll past the pictures, which take every swipe that lands on them (60 px
@@ -508,9 +515,11 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
    how this surface is constructed using patches ... have a simple forward/backward navigation"). The button stands
    on the surface, at its top left. The view covers the screen, whatever its size: a head, the stage, what the step
    did, and one row to step by. Nothing of it scrolls. */
-.btn-zip { position: absolute; left: 8px; top: 8px; z-index: 3; height: 32px; padding: 0 11px 0 8px; display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 8px; background: var(--ground); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; font-weight: 620; white-space: nowrap; cursor: pointer; }
+/* (the key is its icon alone since his note of Sat 5 Dec 2026, 10:46: "I can get rid of zip it up wording. Just the
+   zipper icon is sufficient"; the words are its name for a screen reader, and what a pointer held over it is told) */
+.btn-zip { position: absolute; left: 8px; top: 8px; z-index: 3; width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: var(--ground); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; font-weight: 620; white-space: nowrap; cursor: pointer; }
 @supports (background: color-mix(in srgb, red 50%, blue)) { .btn-zip { background: color-mix(in srgb, var(--ground) 84%, transparent); } }
-.btn-zip svg { display: block; color: var(--accent); }
+.btn-zip svg { display: block; width: 20px; height: 20px; color: var(--accent); }
 .btn-zip::after { content: ""; position: absolute; inset: -6px; }
 @media (hover: hover) { .btn-zip:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
 /* (not while cutting: his note, Thu 3 Dec 2026, "when I'm cutting things, you can remove the zip it up button. it
@@ -520,6 +529,33 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
    up has zero steps, I should just not [show] that button") */
 .btn-zip[hidden] { display: none; }
 html.zip-open { overflow: hidden; }
+
+/* ---- The picture alone, on the whole screen (his note, Sat 5 Dec 2026, 11:10: "I should have a full screen button
+   which just maximizes the current view to occupy the whole screen with ... no visible control, just the pattern ...
+   and a way to get out of the full screen"). The key is the last in the field's row. <html class="full">: the main
+   picture, whichever is in front, is laid over the whole window, and every key on it is put away. Where the browser
+   lets a page have the screen (page.js, setFull) the window is the screen. The way back: Esc, or the key at the top
+   right, which comes up when the picture is tapped or a pointer moves over it and goes again after a moment. The
+   picture ends above the band of Spacesheep's viewer (--host-foot), as the other views over the page do. */
+/* (the page keeps room for its scroll bar at the right, html above: under the picture there is nothing to scroll, and
+   the room goes too, or a strip of ground would stand beside the picture where scroll bars have a width) */
+html.full { overflow: hidden; scrollbar-gutter: auto; }
+html.full .slot-main { position: fixed; left: 0; top: 0; right: 0; bottom: var(--host-foot, 0px); z-index: 90; width: auto; height: auto; min-height: 0; max-height: none; aspect-ratio: auto; background: var(--ground); }
+html.full .slot-main > .stage > canvas { border-radius: 0; }
+html.full .slot-main .btn-icon.on-stage, html.full .slot-main .btn-zip, html.full .slot-main #cut, html.full .slot-main .hint { display: none; }
+.full-exit { display: none; }
+html.full .slot-main .full-exit { display: inline-grid; position: absolute; right: max(10px, env(safe-area-inset-right, 0px)); top: max(10px, env(safe-area-inset-top, 0px)); z-index: 6; width: 44px; height: 44px; border-radius: 50%; background: var(--ground); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+@supports (background: color-mix(in srgb, red 50%, blue)) { html.full .slot-main .full-exit { background: color-mix(in srgb, var(--ground) 74%, transparent); } }
+html.full[data-full-seen="1"] .slot-main .full-exit, html.full .slot-main .full-exit:focus-visible { opacity: 1; pointer-events: auto; }
+/* (the window that holds the picture sticks to the top of a wide screen, and what sticks is a layer of its own: the
+   picture laid over the screen would lie under the line of the rate and under whatever else the page raises) */
+html.full .win { position: static; }
+/* (the line of the rate and the skips is no part of the picture: it comes and goes with the way back, so that the
+   count can be read without leaving) */
+html.full .fps-row { z-index: 92; opacity: 0; transition: opacity 0.3s; }
+html.full[data-full-seen="1"] .fps-row { opacity: 1; }
+html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { html.full .slot-main .full-exit, html.full .fps-row { transition: none; } }
 /* The famous ones (famous.js): a sheet over the page with no word in it, and two boards in it, one at a time (his
    ask, Fri 4 Dec 2026: "redo the catalog button to get rid of words ... 2 tier rather than 3 tier depth. Top level
    category should look like a bag/collection of icons. And the choice interface should be more futuristic/toy-like
@@ -879,7 +915,6 @@ html.zip-open { overflow: hidden; }
 .btn-word { flex: none; height: 36px; min-width: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 14px; font-weight: 600; letter-spacing: 0.02em; cursor: pointer; }
 .btn-word[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 @media (hover: hover) { .btn-word:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } .btn-word[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 1.5px var(--accent); } }
-.notes-close { display: none; }
 /* (the word needs room in the title's row: with the title at 20 px the row keeps to one line down to 360 px) */
 /* (on a narrow phone the row's gaps are 6 px) */
 @media (max-width: 420px) { .title-row { gap: 6px; } }
@@ -897,7 +932,7 @@ html.toy .title-row { margin: 0 0 4px; }
 html.toy .ctrl-bar { flex: none; position: relative; z-index: 20; margin: 0 0 8px; }
 html.toy .seg { flex-wrap: nowrap; }
 /* (the toy's field keeps one width: the picture under it does not move as a surface is typed) */
-html.toy .custom-field { flex: none; width: 250px; max-width: none; }
+html.toy .custom-field { flex: 1 1 110px; width: auto; min-width: 0; max-width: 250px; }
 html.toy .custom-pop { position: absolute; left: 0; top: calc(100% + 3px); max-width: 100%; margin: 0; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); box-shadow: 0 6px 20px rgba(0,0,0,0.14); }
 /* The picture, and what stands under it. The column is a grid, and the picture is its first row: 140 px at least,
    its own square at most, and between the two whatever the rows under it leave (the bar, what the scissors bring,
@@ -939,14 +974,6 @@ html.toy .card:not([data-open="1"]) .card-pick { justify-content: center; height
 html.toy .card .row { order: 2; flex: 1 1 100%; min-height: 34px; }
 html.toy .card .btn-quiet { height: 32px; }
 html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; }
-/* the notes: not in the page, but over it when asked for */
-html.toy .notes { display: none; }
-/* (the sheet ends above the viewer's band, --host-foot, so that no line of it is read through the band's own) */
-html.toy .notes[data-sheet="1"] { display: block; position: fixed; inset: 0 0 var(--host-foot, 0px) 0; z-index: 70; margin: 0; border: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--ground); padding: max(10px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
-html.toy .notes[data-sheet="1"] summary { position: sticky; top: 0; z-index: 1; padding: 6px 52px 8px 0; background: var(--ground); font-size: 18px; list-style: none; cursor: default; pointer-events: none; }
-html.toy .notes[data-sheet="1"] summary::-webkit-details-marker { display: none; }
-html.toy .notes[data-sheet="1"] .notes-close { display: inline-grid; position: fixed; right: max(10px, env(safe-area-inset-right, 0px)); top: max(8px, env(safe-area-inset-top, 0px)); z-index: 2; width: 38px; height: 38px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
-html.toy .notes[data-sheet="1"] .notes-body { margin: 0 auto; }
 /* (a phone held sideways: the cuts stand beside the picture, not under it) */
 @media (max-height: 520px) and (min-width: 600px) and (max-width: 899px) {
   html.toy .work { display: flex; flex-direction: row; align-items: flex-start; gap: 6px; }
@@ -957,7 +984,7 @@ html.toy .notes[data-sheet="1"] .notes-body { margin: 0 auto; }
 }
 @media (min-width: 900px) {
   html.toy .seg { flex-wrap: wrap; }
-  html.toy .custom-field { flex: 1 1 220px; width: auto; max-width: 300px; }
+  html.toy .custom-field { flex: 1 1 110px; width: auto; max-width: 300px; }
   /* (two columns, as on the full page: the window in the first, as tall as the screen leaves, and in it the picture gives way) */
   html.toy .work { display: grid; grid-template-rows: minmax(0, 1fr); align-content: normal; align-items: start; gap: 12px; }
   html.toy .work[data-dec="1"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }

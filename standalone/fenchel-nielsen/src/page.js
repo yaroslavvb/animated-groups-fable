@@ -12,7 +12,7 @@ import { defineFlag, flag, setFlags, resetFlags, getFlags, flagDefs, onFlagsChan
 import { defineKnob, knob, setKnob, setKnobs, forceKnobs, clearForcedKnobs, getKnobs, knobDefs, onKnobsChange } from './knobs.js';
 import { createGovernor, parseTierConfig } from './governor.js';
 import { registerApi, attachApi } from './api.js';
-import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, fence, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, restand, badDiagram, COLORS } from './model.js';
+import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, fence, settle, recentre, forgetCam, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, restand, badDiagram, COLORS } from './model.js';
 import { collars, rims, scene, pick, ribOf, protoStats as sceneStats, setSceneDefer } from './pattern.js';
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
 import { weave, linesOf, bandOf, crossingsOf, rateOf } from './weave.js';
@@ -25,7 +25,7 @@ import { createFluidLoop } from './fluid-loop.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
 import { leadUpright, lapOf } from './play.js';
 import { I3, apply, mul, inv, det, rot, frameToward, frameAt, mcross, tx, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, slideRound, horoDist, ORIGIN } from './hyp.js';
-import { keyOf, tileHere, cusped, funnelled, tilesWithin } from './tree.js';
+import { keyOf, tileHere, cusped, funnelled, tilesWithin, closedLines, alongFunnel } from './tree.js';
 import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
 import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-features-two-handles/src/ios-120hz.js';
@@ -139,6 +139,12 @@ let home = ORIGIN.slice();
 // checks: where the picture stands and how it is turned. (`home` told them that until Wed 2 Dec 2026; a swipe that
 // goes straight now takes home along.)
 let gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+// How far the picture has been moved in all, step by step, for the checks: the lengths of the moves that were made,
+// added up. `gone` tells how far the picture is from where it stood only while that is under about 18: beyond it
+// cosh^2 passes 1e15, the norm tidy() divides by cancels to nothing, and the matrix overflows and is set back to
+// the identity (seen on the mini, Sat 5 Dec 2026: a wheel run of 40 notches on `of` read 0.05 from its start after
+// going 17.9). A sum of small lengths has no such end.
+let trip = 0;
 let moves = 0;                 // how many times the picture has been moved (a scene made before a move is not the picture after it)
 // The names in the pattern ride with their copies while it moves and are picked anew once it has rested this long
 // (disc.js, tags: his note of Wed 2 Dec 2026, "they should fade in when I stop moving").
@@ -606,7 +612,6 @@ fluid = createFluidLoop({
   stage2,
   fluidBarEl: $('draw-btn'),
   fluidBtns: [$('draw-btn')].filter(Boolean),
-  glowBtn: $('glow-btn'),
   onJetsLook: () => { if (m) address(); },
   getModel: () => m,
   getPrintKind: () => print.kind,
@@ -741,6 +746,9 @@ let chartKind = chartOf(typeof location !== 'undefined' ? location.href : ''), u
 // (his note, Thu 3 Dec 2026: "instead of a drop-down ... it should be icons, and as I click through them, it cycles
 // through the different visualization types"). Until then three words stood there in a bar.
 const chartBtn = $('chart-btn');
+// (the three keys of the pattern stand in the field's row since his note of Sat 5 Dec 2026, 10:52: the row is told what
+// kind of surface is up, which picture is in front and whether the scissors are on, and page.css shows the keys by that)
+const barEl = $('ctrl-bar');
 const CHART_SAYS = {
   disc: 'Poincaré disc: angles are true, geodesics are circular arcs meeting the rim at right angles',
   uhp: 'Upper half-plane: angles are true, cusps sit upright with horizontal horocycles',
@@ -751,6 +759,7 @@ const nextChart = (kind) => CHARTS[(CHARTS.indexOf(kind) + 1) % CHARTS.length];
 function syncChartUI() {
   stage2.dataset.kind = m ? m.kind : 'H';
   if ($('work')) $('work').dataset.kind = m ? m.kind : 'H';
+  if (barEl) barEl.dataset.kind = m ? m.kind : 'H';
   stage2.dataset.chart = chartKind;
   if (chartBtn) {
     const next = CHART_NEXT[nextChart(chartKind)];
@@ -785,6 +794,151 @@ function setMarks(on, quiet = false) {
   if (!quiet) address();
 }
 if (marksBtn) marksBtn.addEventListener('click', () => setMarks(!marksOn()));
+// Up and down for ever, on a surface with an open funnel (his note of Sat 5 Dec 2026, 10:53, of the torus with a
+// funnel: "If I keep scrolling up, I hit the funnel and make it so that the default orientation is made so that I
+// keep scrolling up forever without hitting this funnel edge"). On such a surface nearly every point of the rim is
+// in a funnel; the ends of the closed geodesics are not, and a way to one of them runs ever nearer to that geodesic
+// and into no funnel. The surface opens standing ON its shortest closed geodesic, upright (tree.js, funnelView): an
+// end of it is straight up and the other straight down, and in the half-plane the first is the point at infinity
+// (uhpAngleFor). The picture is then AIMED both ways (aim.top, aim.bot), and stays so while three things are seen to.
+//   The hand. A finger never goes quite straight, and under a disc's own rule (straightStep) the first swipe that
+//   leans leaves other points of the rim straight up and down. So while a disc is aimed it moves as the half-plane
+//   does: by the one motion that takes what the finger holds where the finger goes AND leaves an end where it is
+//   (chart.js, uhpBorelMotion, about that point of the rim). Which end: the one that is aimed; with both, the end the
+//   eye is going to (the bottom when the picture is pushed up more than aside, the top otherwise). Those motions
+//   keep one end and not the other, unless they go along the line itself: so the first move that leans settles
+//   which end the picture keeps, and whichever way he set out, that way goes on for ever, however the picture is
+//   then dragged, swiped, coasted, moved by the arrow keys or slid to a cut. How the picture is turned depends on
+//   where it stands alone (the motions that keep one point of the rim are a group with one motion for every place),
+//   so no round of the hand can leave it turned.
+//   What that costs: a move across swings the picture about the point that is kept, by one radian for every unit
+//   the middle goes sideways: what is near that point hardly moves and what is across the disc from it swings wide,
+//   as when the half-plane is slid sideways. A disc that is not aimed moves by its own rule, as every other surface.
+//   The rail. While the picture is aimed both ways it stands on the line, and a step that sets out near the line and
+//   leans from it by no more than AIM.RAIL (a quarter of its length: 15 degrees) goes along the line itself, by as
+//   far as the hand went that way: the picture keeps both ends, and a wheel can go up, come back and go on down.
+//   The half-plane has one rule of its own, about its point at infinity, so there only the way up can be kept by
+//   following the hand; the way down (the picture grows out of the point under the middle: "goes down zooming in",
+//   his words of Fri 4 Dec 2026) is kept by the rail alone, which is therefore wide that way (AIM.RAIL_IN: 35
+//   degrees). A hand that goes more across than that takes the picture off the line, and that way down then ends
+//   in a funnel like any other.
+//   Arithmetic. A way to an end is a line the picture can only just keep to: what a step is off by grows e-fold with
+//   every unit that follows, so after some 25 units the picture had left the line and was in a funnel (measured: 120
+//   notches of a wheel in the half-plane). So every unit and a half the page looks where the ends of the closed
+//   geodesics stand (aimNow): one within AIM.TOL of the place it is to keep, a hundred-thousandth of a turn's sixth,
+//   and the picture is moved back by that much, which no screen shows, and nothing adds up. Far to the side of its
+//   geodesic the page cannot see an end (closedLines looks 5.5 round the middle, and a line is listed while the
+//   middle is within some 2.5 of it): the picture is then still aimed, since every step is looked at as it is made
+//   (moveStep: did it leave the end where it was?), and going on brings the line back in sight long before the
+//   arithmetic tells.
+// What takes an aim away: any step that moves that end (two fingers turning the picture, a played motion, a drag in a
+// disc that is aimed the other way only), and a slider, a cut, a join or another chart unless the page then finds an
+// end there again (aim.loose). Centre puts the picture on the line anew.
+const AIM = { TOL: 1e-5, EVERY: 1.5, SEEK: 4, FINE: 1e-12, LOOK: 5.5, WIDE: 7, RAIL: 0.27, RAIL_IN: 0.7, NEAR: 0.25, HELD: 1e-9 };
+const aim = { top: false, bot: false, loose: false, travel: 0, turns: 0 };
+const wrapTurn = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+/** Is this a surface that is aimed: hyperbolic, with an open funnel, no cusp, and more to it than a tube? */
+const aims = (model = m) => !!model && model.kind === 'H' && !!model.geo && !model.st.elementary && funnelled(model.st) && !cusped(model.st);
+/** By how much the point the chart aims at is off the disc's straight up: the half-plane's own angle; a disc's is none. */
+const aimTilt = () => (chartKind === 'uhp' ? uhpAngle : 0);
+/** By how much are the nearest ends of closed geodesics off straight up and off straight down (in the half-plane: off its point at infinity, and off the point under the middle)? Infinity where there is none. */
+function aimOffs(wide = false) {
+  const out = { top: Infinity, bot: Infinity };
+  if (!aims()) return out;
+  const up = Math.PI / 2 - aimTilt();
+  for (const l of closedLines(m.geo, wide ? AIM.WIDE : AIM.LOOK)) for (const X of [l.to, l.from]) {
+    const a = Math.atan2(X[1], X[0]), dT = wrapTurn(a - up), dB = wrapTurn(a - up - Math.PI);
+    if (Math.abs(dT) < Math.abs(out.top)) out.top = dT;
+    if (Math.abs(dB) < Math.abs(out.bot)) out.bot = dB;
+  }
+  return out;
+}
+/**
+ * The same, looked for near, and wider where an end that is wanted is not found near: three funnels and nothing else,
+ * fff, have their shortest closed geodesic that is no cuff 5.6 long, and the near look lists none of it; and a line
+ * is listed from farther to the side by the wide look. (The near look costs 0.03 to 0.2 ms, the wide one 0.1 to 0.5.)
+ */
+function aimLook(wantTop = true, wantBot = true) {
+  const off = aimOffs();
+  if ((wantTop && !(Math.abs(off.top) < AIM.TOL)) || (wantBot && !(Math.abs(off.bot) < AIM.TOL))) {
+    const far = aimOffs(true);
+    if (Math.abs(far.top) < Math.abs(off.top)) off.top = far.top;
+    if (Math.abs(far.bot) < Math.abs(off.bot)) off.bot = far.bot;
+  }
+  return off;
+}
+/** A point of the plane in the half-plane whose point at infinity is the disc's point straight up turned by -A (A = 0: straight up; pi: straight down): [u, v]; null at that point. */
+const uvAt = (A, p) => { const c = Math.cos(A), sn = Math.sin(A), den = p[2] - (sn * p[0] + c * p[1]); return den > 1e-12 ? [(c * p[0] - sn * p[1]) / den, 1 / den] : null; };
+/** The motion that keeps that point of the rim and takes a to b (points of the plane), as a step for moveStep; null if there is none. */
+const aimedStep = (a, b, A) => uhpBorelMotion(A, uvAt(A, a), uvAt(A, b));
+/**
+ * Look where the ends stand. One within AIM.TOL of straight up, or of straight down: the picture is moved back onto
+ * it, and is aimed there. None: the picture is still aimed there only if it was and the surface has not changed
+ * under it since (aim.loose): the line is then too far to the side to be seen.
+ * anew: the picture has just been put where it stands.
+ */
+function aimNow(anew = false) {
+  aim.travel = 0;
+  if (!aims()) { aim.top = aim.bot = aim.loose = false; return false; }
+  const sure = !aim.loose, A = aimTilt();
+  // (anew: the picture has been put somewhere, by Centre or by another chart: both ends are looked for, wide if need be.
+  // As the picture goes: the ends it is aimed at)
+  let off = aimLook(anew || !sure || aim.top, anew || !sure || aim.bot);
+  const onT = Math.abs(off.top) < AIM.TOL;
+  // (the end at the top: a turn about the middle. The end at the bottom, with the top held: a slide across, about the
+  // top; alone: a turn)
+  if (onT && Math.abs(off.top) > AIM.FINE) { aim.turns++; moveStep({ S: rot(-off.top) }, 0, true, true); off = { top: 0, bot: off.bot - off.top }; }
+  const onB = Math.abs(off.bot) < AIM.TOL;
+  if (onB && Math.abs(off.bot) > AIM.FINE) {
+    aim.turns++;
+    if (onT) { const step = uhpBorelMotion(A, [Math.tan(off.bot / 2), 1], [0, 1]); if (step) moveStep({ S: step.S }, 0, true, true); }
+    else moveStep({ S: rot(-off.bot) }, 0, true, true);
+  }
+  aim.top = onT || (aim.top && sure);
+  aim.bot = onB || (aim.bot && sure);
+  aim.loose = false;
+  return aim.top || aim.bot;
+}
+/** A step S has been made: is each end the picture is aimed at where it was? (moveStep) */
+function aimKept(S) {
+  const up = Math.PI / 2 - aimTilt(), c = Math.cos(up), sn = Math.sin(up);
+  const held = (sg) => { const q = apply(S, [sg * c, sg * sn, 1]); return q[0] * sg * c + q[1] * sg * sn > 0 && Math.abs(q[0] * sn - q[1] * c) < AIM.HELD * Math.abs(q[2]); };
+  if (aim.top && !held(1)) aim.top = false;
+  if (aim.bot && !held(-1)) aim.bot = false;
+}
+/**
+ * How is a disc to move now: about which point of the rim, as the angle for aimedStep (0: the top, pi: the bottom),
+ * or null: by its own rule. eyeUp: the picture is being pulled down, the eye goes up.
+ */
+function aimedDisc(eyeUp) {
+  if (chartKind === 'uhp' || !aims()) return null;
+  if (aim.loose) aimNow();
+  if (aim.top && aim.bot) return eyeUp ? 0 : Math.PI;
+  return aim.top ? 0 : aim.bot ? Math.PI : null;
+}
+/**
+ * The rail in a disc: how far along the line does this step go, if it is to go along the line (from, to: points of the
+ * disc; a, b: the same on the plane)? null: it is no step for the rail (the picture is not aimed both ways, or the
+ * step sets out far from the line, or leans).
+ */
+function railAlong(from, to, a, b) {
+  if (!aim.top || !aim.bot) return null;
+  const dx = to[0] - from[0], dy = to[1] - from[1];
+  if (!(Math.abs(dy) > 0) || Math.abs(from[0]) > AIM.NEAR || Math.abs(dx) > AIM.RAIL * Math.abs(dy)) return null;
+  const za = uvAt(0, a), zb = uvAt(0, b);
+  if (!za || !zb) return null;
+  const t = Math.log(Math.hypot(zb[0], zb[1]) / Math.hypot(za[0], za[1]));
+  return Number.isFinite(t) ? t : null;
+}
+/** The rail in the half-plane: where the step from `from` is to end, if it is to go along the line (points of the half-plane, the middle at [0, 1]); `to` itself where it is no step for the rail. */
+function railUhp(from, to) {
+  if (!aims()) return to;
+  if (aim.loose) aimNow();
+  if (!aim.top || !aim.bot || !(from[1] > 0) || !(to[1] > 0)) return to;
+  const dx = to[0] - from[0], dy = to[1] - from[1];
+  if (!(Math.abs(dy) > 0) || dx === 0 || Math.abs(from[0]) > AIM.NEAR * from[1] || Math.abs(dx) > (dy > 0 ? AIM.RAIL_IN : AIM.RAIL) * Math.abs(dy)) return to;
+  return [(from[0] * to[1]) / from[1], to[1]];
+}
 const uhpAngleCache = new Map();
 /**
  * Orientation of the upper half-plane chart for a hyperbolic surface: cusped surfaces keep their canonical cusp at
@@ -796,6 +950,19 @@ function uhpAngleFor(model, kind = chartKind) {
   if (!model || model.kind !== 'H') return 0;
   const base = defaultUhpAngle(model);
   if (kind !== 'uhp' || !model.geo || cusped(model.st) || !funnelled(model.st)) return base;
+  // (the end of a closed geodesic that stands nearest to straight up in the disc is the half-plane's point at
+  // infinity: every way up the half-plane then runs to that geodesic. As the surface opens that end IS straight up
+  // (tree.js, funnelView), and the angle is 0. What follows is for a surface that has no such line: a tube, 22f.)
+  if (aims(model)) {
+    const ends = [];
+    for (const reach of [AIM.LOOK, AIM.WIDE]) {
+      ends.length = 0;
+      for (const l of closedLines(model.geo, reach)) for (const X of [l.to, l.from]) ends.push({ l, d: wrapTurn(Math.atan2(X[1], X[0]) - Math.PI / 2) });
+      ends.sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
+      // (an end that is straight up as the surface opens is found by the near look, or, fff, by the wide one alone)
+      for (const e of ends.slice(0, 12)) if (!alongFunnel(model.geo, e.l) && (reach === AIM.WIDE || Math.abs(e.d) < AIM.TOL)) return Math.abs(e.d) < 1e-12 ? 0 : -e.d;
+    }
+  }
   const key = encode(model);
   if (uhpAngleCache.has(key)) return uhpAngleCache.get(key);
   const view0 = model.st.view.slice(), root0 = model.st.root;
@@ -874,10 +1041,14 @@ function setChart(kind, quiet = false) {
   const keepGo = !quiet && !!play && play.kind === 'go';
   const keepUntil = keepGo ? play.until : Infinity;
   const keepSpeed = keepGo && play.customV ? play.v : 0;
+  // (a picture that stands aimed keeps its end: what is straight up in a disc is the half-plane's point at infinity.
+  // Where the two charts look at different points of the rim, the page looks for an end anew.)
+  const upWas = aimTilt(), sure = !!m && aims() && aim.top && !aim.loose;
   chartKind = kind;
-  uhpAngle = m && m.kind === 'H' ? uhpAngleFor(m, chartKind) : 0;
+  uhpAngle = m && m.kind === 'H' ? (sure && kind === 'uhp' && upWas === 0 ? 0 : uhpAngleFor(m, chartKind)) : 0;
   disc.setChart(chartKind, uhpAngle);
   syncChartUI();
+  if (m) { if (aimTilt() !== upWas) { aim.top = aim.bot = false; } aimNow(true); }
   if (!changed && quiet) return;
   endStreak();
   governor.resetWindow();
@@ -951,6 +1122,7 @@ function setMain(tab, quiet = false) {
   if (big.parentElement !== slotMain) { slotSmall.append(small); slotMain.append(big); }
   if (cutBtnEl.parentElement !== big) big.prepend(cutBtnEl);                // (Cut stands on the main picture)
   workEl.dataset.main = tab;
+  if (barEl) barEl.dataset.main = tab;
   for (const b of document.querySelectorAll('.tab')) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
   slotMain.setAttribute('aria-labelledby', 'tab-' + tab);
   if (!changed) return;
@@ -973,6 +1145,7 @@ function setDecompose(on, quiet = false) {
   const changed = on !== decomposing;
   decomposing = on;
   if (workEl) workEl.dataset.dec = on ? '1' : '0';
+  if (barEl) barEl.dataset.dec = on ? '1' : '0';
   if (decBtn) decBtn.setAttribute('aria-pressed', String(on));
   if (!changed) return;
   if (!shown3()) stage.stop();
@@ -1018,7 +1191,6 @@ function setToy(on, { quiet = false } = {}) {
   if (on === toy) return;
   toy = on;
   rootEl.classList.toggle('toy', on);
-  if (!on) closeNotes();
   syncOpen();
   try { window.scrollTo(0, 0); } catch { /* nothing to scroll */ }
   // (every picture changes its size and its place)
@@ -1031,22 +1203,88 @@ function setToy(on, { quiet = false } = {}) {
   if (!quiet) { try { if (toyOf(location.search) !== null) history.replaceState(null, '', location.pathname + withoutToy(location.search) + location.hash); } catch { /* a sandboxed frame may refuse */ } }
   if (!quiet && m) address();
 }
-/** The notes ("What is drawn"): on the full page they are at its foot; in the toy they come up over the page, and scroll in themselves. */
-function openNotes() {
-  const n = $('notes');
-  if (!n) return;
-  n.open = true;
-  if (!toy) { n.scrollIntoView({ block: 'start' }); return; }
-  hostFoot();
-  n.dataset.sheet = '1'; n.scrollTop = 0;
-  const c = $('notes-close'); if (c) c.focus({ preventScroll: true });
+// The picture alone, on the whole screen (his note, Sat 5 Dec 2026, 11:10: "I should have a full screen button which
+// just maximizes the current view to occupy the whole screen with ... no visible control, just the pattern. So keep
+// whatever, well, and a way to get out of the full screen"). <html class="full"> lays the main picture, whichever is
+// in front, over the whole window (page.css), and the browser is asked for the screen itself: where it gives it, the
+// window is the screen; where it does not (an iPhone; a frame that may not ask), the picture has the whole window and
+// no more. Nothing of the page changes under it: the surface, the print, where the pattern stands, the scissors.
+// The way back: Esc; the key at the picture's top right; and whatever the browser itself offers for leaving its full
+// screen. That key is in sight for a moment when the picture comes up, and again when the picture is tapped or a
+// pointer moves over it with no button down. A drag does not bring it: while the pattern is moved it is the pattern
+// alone. The line of the rate and the skips comes and goes with the key (page.css), so that he can read the count
+// without leaving.
+let full = false, fullOwnsScreen = false, fullSeenAt = 0, fullSeenTimer = 0, fullDown = null;
+const fullBtn = $('full-btn'), fullExit = $('full-exit');
+const FULL_SEEN_MS = 2600;
+function fullSeen() {
+  if (!full || !fullExit) return;
+  fullSeenAt = performance.now();
+  if (rootEl.dataset.fullSeen !== '1') rootEl.dataset.fullSeen = '1';
+  if (fullSeenTimer) return;
+  const later = () => {
+    fullSeenTimer = 0;
+    if (!full || !fullExit) return;
+    const left = FULL_SEEN_MS - (performance.now() - fullSeenAt);
+    if (left > 15) fullSeenTimer = setTimeout(later, left); else rootEl.dataset.fullSeen = '0';
+  };
+  fullSeenTimer = setTimeout(later, FULL_SEEN_MS);
 }
-function closeNotes() {
-  const n = $('notes');
-  if (!n || n.dataset.sheet !== '1') return;
-  delete n.dataset.sheet; n.open = false;
+const screenEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+/** Lay the main picture over the whole screen, or bring the page back. screen: ask the browser for the screen itself. */
+function setFull(on, { screen = true } = {}) {
+  on = !!slotMain && !!fullBtn && !!on;
+  if (on === full) return;
+  full = on;
+  if (on) { closePrintMenu(false); hostFoot(); }
+  // (the picture leaves the page's flow: what held it keeps its height meanwhile, so that the page under the picture is
+  // as long as it was. It stays scrolled where it was, and what sticks to its foot, the band of Spacesheep's viewer,
+  // stays at the foot of the screen and does not come up over the picture)
+  const holder = slotMain.parentElement;
+  if (holder) holder.style.minHeight = on ? `${holder.getBoundingClientRect().height}px` : '';
+  rootEl.classList.toggle('full', on);
+  fullBtn.setAttribute('aria-pressed', String(on));
+  if (fullSeenTimer) { clearTimeout(fullSeenTimer); fullSeenTimer = 0; }
+  if (fullExit) fullExit.hidden = !on;
+  if (on) rootEl.dataset.fullSeen = '0'; else delete rootEl.dataset.fullSeen;
+  fullDown = null;
+  if (on) {
+    fullSeen();
+    if (fullExit) { try { fullExit.focus({ preventScroll: true }); } catch { /* no matter */ } }
+    const el = document.documentElement, ask = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (screen && ask && (document.fullscreenEnabled || document.webkitFullscreenEnabled) && !screenEl()) {
+      fullOwnsScreen = true;
+      try { const p = ask.call(el, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => { fullOwnsScreen = false; }); } catch { fullOwnsScreen = false; }
+    }
+  } else {
+    if (fullOwnsScreen && screenEl()) {
+      const leave = document.exitFullscreen || document.webkitExitFullscreen;
+      try { const p = leave.call(document); if (p && p.catch) p.catch(() => { /* already left */ }); } catch { /* already left */ }
+    }
+    fullOwnsScreen = false;
+    try { fullBtn.focus({ preventScroll: true }); } catch { /* no matter */ }
+  }
+  // (the picture changes its size and its place)
+  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
+  fluid.markDirty();
+  dirty2 = dirty3 = true; request();
+  if (!on) fitMain();
 }
-const notesUp = () => !!($('notes') && $('notes').dataset.sheet === '1');
+if (fullBtn && slotMain) {
+  fullBtn.addEventListener('click', () => setFull(!full));
+  if (fullExit) fullExit.addEventListener('click', () => setFull(false));
+  // (the browser's own way out of its full screen brings the page back too)
+  const left = () => { if (full && fullOwnsScreen && !screenEl()) setFull(false); };
+  document.addEventListener('fullscreenchange', left);
+  document.addEventListener('webkitfullscreenchange', left);
+  slotMain.addEventListener('pointermove', (ev) => { if (full && ev.pointerType === 'mouse' && !ev.buttons) fullSeen(); }, { passive: true });
+  slotMain.addEventListener('pointerdown', (ev) => { if (full) fullDown = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, t: ev.timeStamp }; }, { passive: true });
+  slotMain.addEventListener('pointerup', (ev) => {
+    const d = fullDown;
+    fullDown = null;
+    if (full && d && d.id === ev.pointerId && ev.timeStamp - d.t < 400 && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 10) fullSeen();
+  }, { passive: true });
+}
 const escHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 // Zip it up (his ask, Thu 3 Dec 2026: "under "Surface", add an option launch interactive visualization to see how
 // this surface is constructed using patches ... have a simple forward/backward navigation that lets me go forward or
@@ -1074,7 +1312,7 @@ function hostFoot() {
   rootEl.style.setProperty('--host-foot', Math.round(h) + 'px');
   return h;
 }
-window.addEventListener('resize', () => { if ((zipView && zipView.isOpen()) || notesUp() || (famous && famous.isOpen()) || infoUp()) hostFoot(); }, { passive: true });
+window.addEventListener('resize', () => { if ((zipView && zipView.isOpen()) || full || (famous && famous.isOpen()) || infoUp()) hostFoot(); }, { passive: true });
 function zipUp(at = 0) {
   const root = $('zipview');
   if (!root || !m) return;
@@ -1418,12 +1656,21 @@ function movePattern(from, to, batch = false, anew = false) {
     return;
   }
   if (chartKind === 'uhp') {
-    const step = uhpBorelMotion(uhpAngle, from, to);
+    const step = uhpBorelMotion(uhpAngle, from, railUhp(from, to));
     if (step) moveStep(step, 0, batch);
     return;
   }
   const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]);
   if (!(a[2] >= 1) || !(b[2] >= 1) || !Number.isFinite(a[2] + b[2])) return;   // (a point at or beyond the rim: no move)
+  // (a surface with an open funnel, aimed: the end the picture keeps stays where it is, see AIM)
+  const about = aimedDisc(!(to[1] - from[1] > Math.abs(to[0] - from[0])));
+  if (about !== null) {
+    const along = railAlong(from, to, a, b);
+    const step = along !== null ? uhpBorelMotion(0, [0, 1], [0, Math.exp(along)]) : aimedStep(a, b, about);
+    if (step) moveStep(step, 0, batch);
+    home = ORIGIN.slice();
+    return;
+  }
   if (anew) home = a.slice();
   moveStep(straightStep(home, a, b), 0, batch);
   if (anew) home = ORIGIN.slice();
@@ -1479,16 +1726,16 @@ function turnPattern(p, a, free = false) {
  * against the cusp sent the picture whirling.
  * batch: another step follows in this same frame (a fast swipe is made in several): the pane is shown the last only.
  */
-function moveStep(step, halved = 0, batch = false) {
+function moveStep(step, halved = 0, batch = false, aiming = false) {
   const S = step && step.S;
   if (!S || !S.every(Number.isFinite) || (step.mid && !step.mid.every(Number.isFinite))) return;
   // (what Cut would do rides along, and so does the point a slide to a cut is bringing to the middle)
   const ride = (X) => { if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); } if (glide) glide.p = apply(X, glide.p); };
-  const was = { view: m.st.view.slice(), root: m.st.root, home, gone, p: glide ? glide.p : null, depth: cuspDepth(m), fdepth: funnelDepth(m), B: paneB, cam: m.geo && m.geo.cam ? m.geo.cam.slice() : null, camPrev: m.geo && m.geo.camPrev ? m.geo.camPrev.slice() : null, camEpoch: m.geo ? (m.geo.camEpoch || 0) : 0 };
-  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; paneB = was.B; if (glide) glide.p = was.p; refreshView(m); if (m.geo) { m.geo.cam = was.cam; m.geo.camPrev = was.camPrev; m.geo.camEpoch = was.camEpoch; m.geo._expectedView = was.view.slice(); m.geo._expectedRoot = was.root; } refreshPreview(); disc.carry(inv(S)); };
+  const was = { view: m.st.view.slice(), root: m.st.root, home, gone, trip, p: glide ? glide.p : null, depth: cuspDepth(m), fdepth: funnelDepth(m), B: paneB, cam: m.geo && m.geo.cam ? m.geo.cam.slice() : null, camPrev: m.geo && m.geo.camPrev ? m.geo.camPrev.slice() : null, camEpoch: m.geo ? (m.geo.camEpoch || 0) : 0 };
+  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; trip = was.trip; paneB = was.B; if (glide) glide.p = was.p; refreshView(m); if (m.geo) { m.geo.cam = was.cam; m.geo.camPrev = was.camPrev; m.geo.camEpoch = was.camEpoch; m.geo._expectedView = was.view.slice(); m.geo._expectedRoot = was.root; } refreshPreview(); disc.carry(inv(S)); };
   ride(S);
   disc.carry(S); movedAt = performance.now();                              // (the names in the picture ride along too)
-  shift(m, S); if (step.mid) home = step.mid; gone = tidy(mul(S, gone)); if (!(Math.abs(gone[8]) < 1e12)) gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; moves++;
+  shift(m, S); if (step.mid) home = step.mid; gone = tidy(mul(S, gone)); if (!(Math.abs(gone[8]) < 1e12)) gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip += Math.acosh(Math.max(1, S[8])); moves++;
   // The page must go on standing on a pair of pants near the middle. A long swipe is many small moves with no rest
   // between them: left to the end of the gesture, the pair of pants it stood on was soon 8 away, could not be found
   // again, the picture went blank and the view overflowed (his report, Mon 30 Nov 2026: "scrolled diagonally, a
@@ -1507,8 +1754,11 @@ function moveStep(step, halved = 0, batch = false) {
       }
       if (step.F) { moveStep(partStep(step, step.d / 2), halved + 1, batch); return; }
     }
-  } else if (inTick) {
-    frameAccH = psuMul(so21StepToPSU(S), frameAccH);
+  } else {
+    if (inTick) frameAccH = psuMul(so21StepToPSU(S), frameAccH);
+    // (a surface with an open funnel keeps to the ends it is aimed at: has this step left them where they were?
+    // And every so often the page looks where they stand, aimNow. How far the middle went: S[8] is cosh of it.)
+    if (!aiming && aims()) { if (aim.top || aim.bot) aimKept(S); aim.travel += Math.acosh(Math.max(1, S[8])); if (aim.travel > (aim.top || aim.bot ? AIM.EVERY : AIM.SEEK)) aimNow(); }
   }
   // (the pane follows; when called inside tick(), tick pushes once with the full frame's motion payload)
   if (!batch && !inTick) panePush(true);
@@ -1587,7 +1837,7 @@ function setZoom(z, quiet = false) {
   if (!quiet) address();
   return patZoom;
 }
-function centre() { glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
+function centre() { glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -1661,8 +1911,16 @@ function stepGlide(t, dtMs = NaN) {
       const left = uhpBorelMotion(uhpAngle, toUhp(G, g.p), toUhp(G, g.b));
       if (left) moveStep(u >= 1 ? left : { S: left.part(share), part: left.part, rootPart: left.part, frac: share });
     } else {
-      const left = straightStep(home, g.p, g.b);
-      if (left.d > 0) moveStep(u >= 1 ? left : partStep(left, left.d * share));
+      // (an aimed disc: the slide keeps the end the picture keeps, see AIM; one end for the whole of the slide)
+      if (g.about === undefined) g.about = aimedDisc(true);
+      if (g.about !== null && aimedDisc(g.about === 0) === g.about) {
+        const left = aimedStep(g.p, g.b, g.about);
+        if (left) moveStep(u >= 1 ? left : { S: left.part(share), part: left.part, rootPart: left.part, frac: share });
+        home = ORIGIN.slice();
+      } else {
+        const left = straightStep(home, g.p, g.b);
+        if (left.d > 0) moveStep(u >= 1 ? left : partStep(left, left.d * share));
+      }
     }
   }
   if (u >= 1) { glide = null; probedSlideId = null; settleAll(); if (!inTick) panePush(false); refreshPreview(); fluid.markDirty(); dirty2 = true; address(); return false; }
@@ -3629,6 +3887,7 @@ function slide(change, id = null) {
   if (was && !had && scStale) ensureScene();
   const before = had ? had.before : (was && sc ? inSight(sc.cones) : null);
   change();
+  aim.loose = true;                                                        // (the ends of the surface's lines have moved: AIM)
   const now = performance.now();
   wv.moved = now;
   slideUntil = now + 140;
@@ -3691,6 +3950,7 @@ function cutNow() {
   ensureLayoutFresh();
   if (sel.length !== 2) return;
   finishMoves(); slid = null;
+  aim.loose = true;
   const [x, y] = sel, before = { kind: m.kind, st: m.st, geo: m.geo };
   const oldPicToDom = fluid.captureOldPicToDom();
   let r;
@@ -3715,6 +3975,7 @@ function joinNow(id) {
   ensureGeoFresh();
   ensureLayoutFresh();
   finishMoves(); slid = null;
+  aim.loose = true;
   const oldPicToDom = fluid.captureOldPicToDom();
   doJoin(m, id);
   if (fluidy()) fluid.ensureDomain(true, oldPicToDom);
@@ -3879,7 +4140,8 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   if (disc.setZoom) disc.setZoom(patZoom);
   if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
   syncChartUI();
-  disc.stop(); stage.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  disc.stop(); stage.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0;
+  aim.top = aim.bot = aim.loose = false; aim.travel = 0; aim.turns = 0; if (aims()) { const off = aimLook(); aim.top = Math.abs(off.top) < AIM.TOL; aim.bot = Math.abs(off.bot) < AIM.TOL; }   // (looked at only: nothing is moved while a surface loads)
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; play = null; probe = null; slid = null;
   syncGo();
   sub3Html = ''; statusHtml = ''; statusTone = ''; statusAuto = ''; cutBtnFlash = false; openCut = null;
@@ -4080,7 +4342,6 @@ about = $('about') && infoBtn ? createAbout({ dialog: $('about'), back: $('about
     surfaceForBad();
   },
   onTry: (text) => { const r = parseSignature(text); if (r && r.orders) load(makeModel(r)); },
-  onNotes: () => openNotes(),
   onOpen: () => { closePrintMenu(false); hostFoot(); },
   onChange: () => { if (infoBtn) infoBtn.setAttribute('aria-expanded', String(about.isOpen())); if (m) address(); },
   from: infoBtn,
@@ -4312,7 +4573,7 @@ window.addEventListener('hashchange', () => {
   if (d) openLook(d, location.hash); else { const ch = chartOf(location.hash); if (ch !== chartKind) setChart(ch, true); if (t !== null) address(); }
 });
 window.addEventListener('keydown', (ev) => {
-  if ((ev.key === 'z' || ev.key === 'Z') && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !isTypingTarget(document.activeElement) && !(famous && famous.isOpen()) && !infoUp() && !notesUp()) {
+  if ((ev.key === 'z' || ev.key === 'Z') && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !isTypingTarget(document.activeElement) && !(famous && famous.isOpen()) && !infoUp()) {
     zKeyHeld = true;
   }
 });
@@ -4320,7 +4581,7 @@ window.addEventListener('keyup', (ev) => { if (ev.key === 'z' || ev.key === 'Z')
 window.addEventListener('blur', () => { zKeyHeld = false; });
 window.addEventListener('keydown', (ev) => {
   if ((famous && famous.isOpen()) || infoUp()) return;
-  if (notesUp()) { if (ev.key === 'Escape') closeNotes(); return; }
+  if (full && ev.key === 'Escape') { setFull(false); ev.preventDefault(); return; }
   if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; }
   if (ev.key === 'Escape') { if (printMenuOpen) { closePrintMenu(true); ev.preventDefault(); } else choose(null); return; }
   if (isTypingTarget(document.activeElement) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
@@ -4387,12 +4648,10 @@ function theme() {
   dirty2 = dirty3 = true; request();
 }
 if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if (mq.addListener) mq.addListener(theme); }
-// The notes (a "?" beside the title opened a paragraph about the page, and its last words the notes, from the morning
-// of Thu 3 Dec 2026 until that evening: "I probably don't need the question mark next to the toy. People can figure
-// out by clicking". The notes open from the foot of the ⓘ's card now: about.js.)
+// (The notes, "What is drawn", stood at the foot of the page, and opened from the foot of the ⓘ's card, until his
+// note of Sat 5 Dec 2026, 11:09: "Get rid of the what is drawn text at the bottom ... the what is drawn isn't needed
+// anymore". What they said is kept beside the README, in WHAT-WAS-DRAWN.md.)
 {
-  if ($('notes-close')) $('notes-close').addEventListener('click', () => { closeNotes(); if (infoBtn) infoBtn.focus({ preventScroll: true }); });
-  if ($('notes')) $('notes').addEventListener('toggle', () => { if (!$('notes').open) closeNotes(); });
   // (clicking outside the print popover closes it)
   document.addEventListener('pointerdown', (ev) => {
     if (!(ev.target instanceof Element)) return;
@@ -4418,7 +4677,7 @@ for (const b of document.querySelectorAll('.tab')) {
  * is resized, never while a hand moves anything; a row of chips that wraps after a Cut does not resize the picture.
  */
 function fitMain() {
-  if (!slotMain) return;
+  if (!slotMain || full) return;
   const top = Math.round(slotMain.getBoundingClientRect().top + (window.scrollY || 0));
   if (fitMain.top === top) return;
   fitMain.top = top;
@@ -4622,7 +4881,7 @@ registerApi({
       info: infoUp(),
       infoAt: about ? about.token() : '',
       toy,
-      notes: notesUp(),
+      full,
       open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(),
       dark: isDark(),
       settling: shown2() && !isFluidBare() && disc.namesPending(),
@@ -4697,6 +4956,8 @@ registerApi({
   setDecompose,
   setInfo,
   setToy: (on) => setToy(on),
+  /** The picture alone over the whole window, or the page again. screen: ask the browser for the screen itself too. */
+  setFull: (on, screen = false) => setFull(on, { screen }),
   setJetsLook: (name) => fluid.setJetsLook(name),
   describe: () => describe(sigOf(m)),
   setTheme,
@@ -4716,6 +4977,8 @@ registerApi({
   stage,
   disc,
   scene: () => ensureScene(),
+  /** A surface with an open funnel: does the picture stand aimed, and by how much is the nearest end of a closed geodesic off straight up (null on another surface)? */
+  aim: () => ({ aims: aims(), top: aim.top, bot: aim.bot, loose: aim.loose, turns: aim.turns, off: aims() ? aimLook() : null }),
   model: () => m,
   collar: () => collar,
   home: () => home.slice(),
@@ -4740,6 +5003,7 @@ registerApi({
     return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null;
   },
   gone: () => gone.slice(),
+  trip: () => trip,
   place: () => apply(gone, ORIGIN),
   paneGap,
   times,

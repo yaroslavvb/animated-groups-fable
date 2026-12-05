@@ -1877,3 +1877,103 @@ iPad; the 120 Hz run on the mini, skipped at his word of 3 Dec.
 
 **Still open in this session:** the rosette groups (09:48), his note of 09:41 on the catalog, and the notes of the
 page listed at the end of the entry before this one.
+
+## Sat 5 Dec 2026, 09:41 to 12:12, his notes of that morning: the keys' row, the whole screen, a funnel, gray lines
+
+(Session `cca6d512`, on the Intel: https://spacesheep.dev/sessions/claude-code/cca6d512-2c66-5f58-82ed-918c40e3b6f9 .
+Built on his ask of 08:59, two entries above: "Go over hi-q notes ... and implement anything UI-related". The
+notes are kept in gyroscope. The times are theirs and the words are the transcript's, with a word in brackets
+where it misheard one.)
+
+**Built on nine of them** (README, "The keys in the field's row; the picture alone on the whole screen; up for
+ever beside a funnel; nine of his notes").
+
+1. **09:41.** *"in the catalog, uh, top-level selector, O ... should be one of the eight groups that I can choose
+   from. So pick one of the groups and ... hide it ... away. ... actually, the star six three two, uh, replace
+   that with O."* In the sheet of famous groups ○ stands in the wallpapers' bag where ∗632 stood. ∗632 is in the
+   open bag as before.
+2. **10:45.** *"For the jets, there is now a new control called contrast. I actually like the new one, the
+   contrast. The new version should be on by default. Uh, actually, I can get rid of that control and just keep
+   the new setting"* The key beside the pencil is gone, and the Jets flash. An address with `jets=fill` still
+   opens the even look.
+3. **10:46.** *"I can get rid of zip it up wording. Just the zipper icon is sufficient"* The key is its icon.
+4. **10:52.** *"The play button looks larger than reload. They need to be the same size. Actually, both buttons
+   need to be moved, uh, in line with the box, with the [orbifold] selector box. So all three buttons can be
+   moved there. So that the top row in the half plane, the top, uh, row is unobstructed."* The chart's key, Play
+   and the round arrow stand after the field, in its row, each a square as tall as the field (42 px under a
+   pointer, 46 under a finger). Nothing lies on the top of the picture.
+5. **10:53.** *"for the OF, Orbifold. If I keep scrolling up, I hit the funnel and make it so that the default
+   orientation is made so that I keep scrolling up forever without hitting this funnel edge."* A surface with a
+   funnel and no cusp opens standing on its shortest closed geodesic, upright, and the picture is kept on it: up
+   goes on for ever, and so does down.
+6. **11:09.** *"Get rid of the what is drawn text at the bottom. We don't have the toy button, but the main
+   functionality... Yeah, the what is drawn isn't needed anymore"* The notes left the page, and with them the
+   line of the ⓘ's card that opened them. Their words are kept in `WHAT-WAS-DRAWN.md`.
+7. **11:10.** *"I should have a full screen button which just maximizes the current view to occupy the whole
+   screen with, um, yeah, with no visible control, just the pattern. So keep whatever, well, and a way to get out
+   of the full screen."* The last key of the field's row lays the picture over the whole screen. The way back:
+   Esc, or the key that comes up at the top right on a tap or when a pointer moves.
+8. **11:13 and 11:16.** *"The two star three two in half [plane] mode and jets pattern draws dashed line
+   indicating light reflections, I guess, even when the generators are turned off. So make sure marks like this
+   are only drawn when I turn on the generator visualization setting. It's a little button at the bottom."*;
+   *"The dashed lines on jets view also appear for [frieze] groups. They should-- I'm not sure why they're there.
+   They should only appear, uh, when the generators are turned on. When they're turned off, there's no point"* No
+   line of the group is drawn while the marks are off: the arcs between a mirror's corners and a frieze's open
+   edges go with them, and a frieze's tint with its edges.
+9. **12:12.** *"for the Star 642 visualizer in half plane on our Pixel 10. The white lines that are drawn in the
+   Voronoi visualization, they're a little too bright. I think both the regular and the motion blurred one should
+   be more subdued gray type."* By night the mirrors' lines are a gray, `rgba(150, 160, 168, 0.62)` where they
+   were `rgba(210, 222, 232, 0.8)`, at rest and in motion alike. The band they make at the foot of the half-plane
+   reads 150 of 255 on the screen where it read 210.
+
+**His to judge** (README has the reasons): the keys' size and order; the pattern's three keys put away while the
+Surface is in front; the whole screen's way back (in sight for two and a half seconds, then on a tap or a
+pointer's move, not on a drag), and the whole screen in no address; `jets=fill` kept in addresses; the notes kept
+in a file and nowhere on the page; every surface with a funnel and no cusp opening on its closed geodesic, the
+mirror ones with half-funnels too; an aimed disc moving by the half-plane's rule, and the rails; links with
+`v=` made before this day landing elsewhere on a surface with a funnel; a frieze's tint going with the marks;
+the gray, and that it is by night only.
+
+**Read and left: eight notes of speed and of the picture in motion.** They are the field of the session that
+works on the page's speed (its commit `4b9a5f2f` of that day names a ghosting metric, adaptive rest recovery
+and the Jets' fidelity on a phone). None is touched here.
+
+- **10:21.** *"I'm looking at very fast dragging of the spherical groups star four three two, and at sixty hertz
+  I'm seeing ghosting. So the bright white lines, I'm seeing multiple copies of them. So I think the motion blur
+  needs to be improved to account for that."*
+- **10:42, 10:43.** *"I just opened, uh, the Two Star Two on my Pixel Ten and scrolling it, I'm seeing lots of
+  skips, like fifty skips, even though it's rendering at low quality"*; *"This was ... scrolling using my finger
+  ... scrolling by using play, there's also skips. So this is, uh, the default Voronoi, uh, pattern."*
+- **11:03.** *"Maybe when I switch to half plane view, uh, it should, uh, have an adaptive viewer. Right now ...
+  the top feels blurry ... I need to keep, um, end user pixel fidelity, so when, um, viewing in half plane, the
+  top pixels maybe need to be rendered more accurately and the bottom less accurately."*
+- **11:07.** *"I have a session doing the multiscale implementation of [Pavel's fluid]. Once it's done, maybe the
+  multiscale lessons can be incorporated into the zoomed-in version. So I feel like I should be able to zoom in
+  infinitely, and ... the turbulence structure remains fine when I zoom in."*
+- **11:08.** *"I just started with, uh, star five five two in the half plane visualization on my phone, and it
+  started in high quality, but then when I started scrolling diagonal, there were skips, and it went down to low.
+  Uh, maybe it should be adaptive ... drop to low quality while moving. But then when I stop moving, it goes up
+  to high quality again."*
+- **11:17.** *"Looking at, uh, 632 jets on my phone, it looks kind of low quality. I think the rendering quality
+  could be improved a lot there"*
+- **11:20.** *"on my Pixel 10 for the star five three two group. Uh, in the pebbles visualization, when I scroll,
+  there are both skips and, uh, ghosting. So maybe performance or motion blur can be improved for the pebbles.
+  Actually, the same thing for Voronoi. ... rotating is actually quite low quality."*
+- **11:23.** *"I want to develop a, uh, scrolling fidelity metric where you measure the ghosting ... right now I'm
+  seeing when I have bright white lines, when I scroll fast, I see ghosting. Uh, and I think I need to first
+  measure and then find a way to mitigate this."* (The gray of note 9 makes those lines less bright by night; it
+  measures nothing and mends no ghosting.)
+
+**Checked**: on the mini, `node --test` 652 of 652; the whole browser check, 1062 checks in 66 sections: 1045 pass, 16 are `n/a`
+there (frame timing), and one failed, the toy's "a tap on a cone point of the figure lands on it", which nothing here
+touches and which passed four times of four when its section was run by itself. The new section, 28 checks, passes
+there and on the Intel.
+
+**Not tried:** a real phone, the iPad, Safari; the browser's full screen on a real Android phone; the 120 Hz run
+on the mini, skipped at his word of 3 Dec.
+
+**Still open in this session:** the rosette groups, his ask of 09:48 (*"add the rosette groups ... support. Maybe
+it could just use the dot "." notation and also add the section in the catalog"*); and his older notes of what
+is seen and pressed: the cuffs shown while the scissors are on only (5 Dec, 00:02), two fingers with the Option
+key to turn the pattern in Chrome (4 Dec, 23:02), the weave of `∗2223` in more colours (4 Dec, 14:19), Pebbles
+on `2∗2` (4 Dec, 15:06).

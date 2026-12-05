@@ -9,7 +9,7 @@
 //   3. Uses a stereographic-padded intermediate target (rMax = 1.65, covering 27.5 deg past the globe limb)
 //      so Pass 2 integrates cleanly right to the silhouette rim with zero limb-clipping artifacts.
 
-import { markShape, markBadge, marked, isRingOrder, MARK_FADE, MARK_UNIT, MARK_BADGE_R, markRadius } from './marks.js';
+import { markShape, markBadge, marked, isRingOrder, MARK_FADE, MARK_UNIT, MARK_BADGE_R, markRadius, mirrorInk } from './marks.js';
 
 const TAU = 2 * Math.PI;
 const EDGE_MIN = 0.85;
@@ -790,7 +790,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 
-    const mInkS = o.mirrorInk || (dark ? 'rgba(210,222,232,0.82)' : 'rgba(70,84,104,0.78)');
+    const mInkS = o.mirrorInk || mirrorInk(dark);
     const gInkS = dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)';
     const hiStroke = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
 

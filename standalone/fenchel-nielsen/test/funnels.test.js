@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apply, inv, mdot, mul, rot, tx, fromDisc, dist, det, matDiff, ORIGIN, TAU } from '../src/hyp.js';
-import { defaultState, geometry, tilesWithin, checkState, reroot, locate, funnelAt, tileHere, isFunnel, funnelled, FUNNEL0, isHyperbolic, cloneState } from '../src/tree.js';
+import { defaultState, geometry, tilesWithin, checkState, reroot, locate, funnelAt, tileHere, isFunnel, funnelled, FUNNEL0, isHyperbolic, cloneState, closedLines, alongFunnel } from '../src/tree.js';
 import { makeModel, parseSignature, featuresOf, cutsOf, piecesOf, doCut, doJoin, setLen, setTw, encode, decode, viewToken, sigText, sigToken, sigOf, funnelsOf, shift, fence, funnelDepth, placed, FUNNEL_DEPTH_MAX, canCutM } from '../src/model.js';
 import { scene, rims, pick, RMAX, FUNNEL_DEEP } from '../src/pattern.js';
 import { rippleStep, printOf, CELL_PRINTS } from '../src/prints.js';
@@ -182,7 +182,10 @@ test('the middle of the picture may stand in a funnel: the page stands on the ti
       // and the view stays small: the tile stood on is the one at the middle's foot, or the middle's own
       const fu = funnelAt(m.geo), here = tileHere(m.geo);
       assert.ok(!!fu !== !!here, `${text}: on a tile or in a funnel`);
-      if (fu) assert.ok(fu.depth <= FUNNEL_DEPTH_MAX + 1e-9 && near(funnelDepth(m), fu.depth, 1e-12));
+      // (two reckonings of one depth, from two tiles: equal to the rounding of the two ways there. A surface with a
+      // funnel opens on a closed geodesic, slid and turned by amounts of no special kind, since Sat 5 Dec 2026
+      // (tree.js, funnelView), and the two differ by up to 2e-12 where they differed by 1e-13 before)
+      if (fu) assert.ok(fu.depth <= FUNNEL_DEPTH_MAX + 1e-9 && near(funnelDepth(m), fu.depth, 1e-9));
       else assert.equal(funnelDepth(m), -Infinity);
     }
   }
@@ -423,3 +426,78 @@ test('in the weave a cuff is a curve of its own, and no mirror: nothing is refle
   const m2 = modelOf('2f*'), cuff = cutsOf(m2).find((c) => c.open).id, mir = cutsOf(m2).find((c) => !c.open).id;
   for (const c of V.classes) { if (String(c.cut) === String(cuff)) assert.ok(!c.mirror); if (String(c.cut) === String(mir)) assert.ok(c.mirror); }
 });
+
+// His note of Sat 5 Dec 2026, 10:53, of the torus with a funnel: "If I keep scrolling up, I hit the funnel and make it
+// so that the default orientation is made so that I keep scrolling up forever without hitting this funnel edge".
+// tree.js, funnelView.
+test('the closed geodesics near the middle: lines of the plane with their two ends on the rim, each the axis of a motion of the pattern', () => {
+  for (const text of ['of', 'fff', '23f', 'oof', '222f', '33ff', '2ff']) {
+    const m = modelOf(text), lines = closedLines(m.geo, 6);
+    assert.ok(lines.length >= 2, `${text}: ${lines.length} lines`);
+    for (const l of lines) {
+      assert.ok(l.len > 0 && Number.isFinite(l.len), `${text}: a length`);
+      assert.ok(near(mdot(l.n, l.n), 1, 1e-9), `${text}: the line's vector has length 1`);
+      // (an end is a point of the rim, written [cos, sin, 1], and lies on the line)
+      for (const e of [l.to, l.from]) {
+        assert.ok(near(e[2], 1, 1e-12) && near(e[0] * e[0] + e[1] * e[1], 1, 1e-7), `${text}: an end is on the rim (${e[0] * e[0] + e[1] * e[1]})`);
+        assert.ok(Math.abs(mdot(e, l.n)) < 1e-6, `${text}: an end is on its line (${mdot(e, l.n)})`);
+      }
+      assert.ok(Math.hypot(l.to[0] - l.from[0], l.to[1] - l.from[1]) > 1e-3, `${text}: two ends`);
+    }
+    // (one line is listed once)
+    const keys = new Set(lines.map((l) => [Math.atan2(l.to[1], l.to[0]), Math.atan2(l.from[1], l.from[0])].sort((a, b) => a - b).map((a) => a.toFixed(6)).join(':')));
+    assert.equal(keys.size, lines.length, `${text}: no line twice`);
+    // (a slide along a line by its length lays the pattern on itself: a point of the line slid so far along it is
+    // the same point of the surface, so the tile that holds it is a copy of the tile that held it)
+    const l = lines.reduce((a, b) => (b.len < a.len ? b : a));
+    const foot = (() => { const c = mdot(ORIGIN, l.n); const p = [ORIGIN[0] - c * l.n[0], ORIGIN[1] - c * l.n[1], ORIGIN[2] - c * l.n[2]]; const q = Math.sqrt(-mdot(p, p)); return [p[0] / q, p[1] / q, p[2] / q]; })();
+    assert.ok(Math.abs(mdot(foot, l.n)) < 1e-9);
+    // (the direction along the line at the foot: towards `to`)
+    const t = (() => { const e = l.to, c = -mdot(e, foot); const v = [e[0] - c * foot[0], e[1] - c * foot[1], e[2] - c * foot[2]]; const q = Math.sqrt(mdot(v, v)); return [v[0] / q, v[1] / q, v[2] / q]; })();
+    const far = [Math.cosh(l.len) * foot[0] + Math.sinh(l.len) * t[0], Math.cosh(l.len) * foot[1] + Math.sinh(l.len) * t[1], Math.cosh(l.len) * foot[2] + Math.sinh(l.len) * t[2]];
+    const a = locate(m.geo, foot), b = locate(m.geo, far);
+    if (a && b) assert.equal(a.y, b.y, `${text}: the shortest line's length brings a point of it to its own copy`);
+  }
+});
+
+test('a surface with a funnel and no cusp opens on its shortest closed geodesic that is no cuff, upright: an end straight up, the other straight down', () => {
+  for (const text of ['of', 'fff', '23f', 'oof', '222f', '33ff', '2ff', 'off', 'o2f', '2222f']) {
+    const m = modelOf(text);
+    assert.ok(m.st.view.every(Number.isFinite), text);
+    const lines = closedLines(m.geo, 7);
+    // (the middle of the picture is on a line: which)
+    const on = lines.filter((l) => Math.abs(mdot(ORIGIN, l.n)) < 1e-9);
+    assert.ok(on.length >= 1, `${text}: the middle is on a closed geodesic (the nearest is ${Math.min(...lines.map((l) => Math.abs(mdot(ORIGIN, l.n)))).toExponential(1)} off)`);
+    const l = on.reduce((a, b) => (b.len < a.len ? b : a));
+    const ends = [l.to, l.from].sort((a, b) => b[1] - a[1]);
+    assert.ok(Math.abs(ends[0][0]) < 1e-9 && near(ends[0][1], 1, 1e-9), `${text}: an end straight up (${ends[0]})`);
+    assert.ok(Math.abs(ends[1][0]) < 1e-9 && near(ends[1][1], -1, 1e-9), `${text}: the other straight down (${ends[1]})`);
+    // (it is no cuff: there is pattern on both hands of it; and the middle stands on a tile, in no funnel)
+    assert.equal(alongFunnel(m.geo, l), false, `${text}: not along a funnel`);
+    assert.equal(funnelAt(m.geo), null, `${text}: the middle is in no funnel`);
+    assert.equal(funnelDepth(m), -Infinity, text);
+    // (the shortest of its kind that is seen from there)
+    for (const k of closedLines(m.geo, 5.5)) if (!alongFunnel(m.geo, k)) assert.ok(k.len > l.len - 1e-6, `${text}: a shorter one, ${k.len} against ${l.len}`);
+    // (a cuff is a closed geodesic too, and is told apart: the line of a funnel's edge has a funnel beside it)
+    const cuffs = lines.filter((k) => alongFunnel(m.geo, k));
+    for (const k of cuffs) assert.ok(Math.abs(mdot(ORIGIN, k.n)) > 1e-6, `${text}: the middle is on no cuff`);
+  }
+  // (going up along that line, and down, the middle never comes into a funnel: it is a closed geodesic of the surface)
+  for (const text of ['of', '23f', 'fff']) {
+    const m = modelOf(text);
+    for (const sg of [1, -1]) for (let d = 0.25; d <= 12; d += 0.25) {
+      const p = [0, sg * Math.sinh(d), Math.cosh(d)];
+      assert.equal(funnelAt(m.geo, p), null, `${text}: ${sg > 0 ? 'up' : 'down'} by ${d}`);
+    }
+  }
+});
+
+test('a surface with a cusp, a tube, and a surface with a way up of its own stand as before: not put on a closed geodesic', () => {
+  // (2if has a cusp and stands as the books draw it; 22f is a tube with two points on its one closed geodesic, the cuff)
+  for (const text of ['2if', 'i2ff']) {
+    const m = modelOf(text);
+    const up = closedLines(m.geo, 6).filter((l) => Math.abs(mdot(ORIGIN, l.n)) < 1e-9 && Math.abs(l.to[0]) < 1e-9 && Math.abs(l.from[0]) < 1e-9);
+    assert.equal(up.length, 0, `${text}: no closed geodesic upright through the middle`);
+  }
+});
+

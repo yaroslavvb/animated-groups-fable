@@ -55,10 +55,10 @@ export const geometryWords = (f) => (f.frieze ? 'Flat: a frieze' : f.flat ? 'Fla
  *               it, text as the page writes it, want the card the book last put up, cutting: the scissors are on,
  *               and then how it comes apart and whose names stand in the pictures; tries: a bad one's neighbours);
  *   canShow(id) the page opens that card's surface;   onShow(id) put it on the page;   onTry(text) a neighbour;
- *   onNotes()   open "What is drawn";   onOpen() before the sheet comes up;   onChange() the address is to be
+ *   onOpen() before the sheet comes up;   onChange() the address is to be
  *   written again (the sheet came or went, or stands somewhere else);   from: what a closing sheet hands the focus to.
  */
-export function createAbout(els, { current, canShow = () => false, onShow = null, onTry = null, onNotes = null, onOpen = null, onChange = null, from = null } = {}) {
+export function createAbout(els, { current, canShow = () => false, onShow = null, onTry = null, onOpen = null, onChange = null, from = null } = {}) {
   const dlg = els.dialog, body = els.body;
   let open = false;
   /** Where the sheet stands: the places gone through, the last one shown. The first is the surface on the page. */
@@ -180,7 +180,7 @@ export function createAbout(els, { current, canShow = () => false, onShow = null
     const cc = kin || kind || cut ? `<div class="ab-c">${kin}${kind}${cut}</div>` : '';
 
     const research = own && c && c.cat ? `<a class="ab-quiet" href="${SHOWCASE}#id=${encodeURIComponent(id)}" target="_blank" rel="noopener">The research on ${esc(c.sig)}${OUT}</a>` : '';
-    const foot = `<footer class="ab-foot">${id !== 'orbifold' && CARDS.orbifold ? `<button class="ab-quiet" type="button" data-go="orbifold">${esc(CARDS.orbifold.name)}${CHEVRON}</button>` : ''}<button class="ab-quiet" type="button" data-go="people">Everyone${CHEVRON}</button>${research}${base && onNotes ? '<button class="ab-quiet" type="button" data-notes="1">What is drawn</button>' : ''}${c ? sourcesOf(id, openSet) : ''}</footer>`;
+    const foot = `<footer class="ab-foot">${id !== 'orbifold' && CARDS.orbifold ? `<button class="ab-quiet" type="button" data-go="orbifold">${esc(CARDS.orbifold.name)}${CHEVRON}</button>` : ''}<button class="ab-quiet" type="button" data-go="people">Everyone${CHEVRON}</button>${research}${c ? sourcesOf(id, openSet) : ''}</footer>`;
     const fill = `--h:${hue};--on-l:${f.light}%;--on-ink:${f.ink}%`;
     return { html: `<article class="ab-card${b ? '' : ' ab-solo'}" data-place="card" data-id="${esc(id)}" data-own="${own ? 1 : 0}" style="${fill}">${a}${b}${cc}${foot}</article>`, hue, says: `${sigText ? sigText + ', ' : ''}${name || (c ? c.name : '')}` };
   }
@@ -304,7 +304,6 @@ export function createAbout(els, { current, canShow = () => false, onShow = null
     if (tr) { if (onTry) onTry(tr.dataset.try || ''); return; }
     const sh = t.closest('[data-show]');
     if (sh) { if (onShow) onShow(sh.dataset.show); return; }
-    if (t.closest('[data-notes]')) { close(); if (onNotes) onNotes(); return; }
     const g = t.closest('[data-go]');
     if (g) go(g.dataset.go, g.dataset.open || null);
   });
