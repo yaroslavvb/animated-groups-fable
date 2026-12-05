@@ -8,16 +8,9 @@ import {
   panByScreenDelta,
   pinchTransform,
 } from './math.js';
-import { generatePavelColor } from './jets.js';
+import { generateTwoFluidSplatColor } from './flow.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-
-function nextStrokeColor() {
-  const c = generatePavelColor();
-  // Boost Pavel's 0.15 dye swatch so interactive strokes are crisp across zoom levels
-  const scale = 3.2;
-  return { r: c.r * scale, g: c.g * scale, b: c.b * scale };
-}
 
 /**
  * Attach unified pointer, touch pinch+pan, mouse, trackpad, wheel, and Safari
@@ -28,6 +21,7 @@ function nextStrokeColor() {
 export function attachFluidGestures(canvas, cam, getSize, callbacks) {
   const {
     getMode = () => 'stir',
+    getPreset = () => 'mixing',
     getSplatRadius = () => 0.25,
     getSplatForce = () => 6000,
     onUserSplat = () => {},
@@ -36,6 +30,15 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
     onRefreshSize = null,
   } = callbacks || {};
 
+  let strokeIndex = 0;
+  function nextStrokeColor() {
+    if (getPreset() !== 'none') {
+      return { r: 0, g: 0, b: 0.35 };
+    }
+    const c = generateTwoFluidSplatColor(strokeIndex++);
+    return { r: c.r * 1.15, g: c.g * 1.15, b: c.b * 1.15 };
+  }
+
   const pointers = new Map();
   let touchForcePan = false;
   let activeStirId = null;
@@ -43,10 +46,11 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
   let lastClickMoved = false;
   let spaceDown = false;
 
-  // Smooth zoom spring, pan inertia/filter, continuous hold-zoom, and reset animation state
+  // Smooth zoom spring, pan inertia/filter, continuous hold-zoom, boundary pan target, and reset animation state
   const MAX_LOG_ZOOM = Math.log(MAX_ZOOM);
   const zoomSpring = { active: false, targetLogZoom: Math.log(clamp(cam.zoom, MIN_ZOOM, MAX_ZOOM)), sx: 0, sy: 0, tau: 0.045 };
   const panRem = { x: 0, y: 0, tau: 0.028 };
+  const panTarget = { active: false, wx: 0, wy: 0, tau: 0.065 };
   const holdZoom = { dir: 0, sx: 0, sy: 0 };
   let resetAnim = false;
 
@@ -61,6 +65,7 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
     zoomSpring.targetLogZoom = Math.log(clamp(cam.zoom, MIN_ZOOM, MAX_ZOOM));
     panRem.x = 0;
     panRem.y = 0;
+    panTarget.active = false;
     holdZoom.dir = 0;
     resetAnim = false;
   }
@@ -439,9 +444,19 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
     holdZoom.dir = 0;
   }
 
+  function animatePanTo(wx, wy) {
+    panRem.x = 0;
+    panRem.y = 0;
+    panTarget.wx = wx;
+    panTarget.wy = wy;
+    panTarget.active = true;
+    resetAnim = false;
+  }
+
   function resetView() {
     panRem.x = 0;
     panRem.y = 0;
+    panTarget.active = false;
     holdZoom.dir = 0;
     zoomSpring.active = false;
     if (Math.abs(cam.zoom - 1.0) < 1e-4 && Math.hypot(cam.cx, cam.cy) < 1e-5) {
@@ -466,7 +481,7 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
     let changed = false;
 
     if (holdZoom.dir !== 0) {
-      pushZoomDelta(holdZoom.dir * 1.1 * dtSafe, holdZoom.sx, holdZoom.sy, 0.035);
+      pushZoomDelta(holdZoom.dir * 1.35 * dtSafe, holdZoom.sx, holdZoom.sy, 0.035);
     }
 
     if (zoomSpring.active) {
@@ -481,6 +496,19 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
         const nextZ = Math.exp(logCur + (logTgt - logCur) * k);
         zoomAtScreenPoint(cam, nextZ / cam.zoom, zoomSpring.sx, zoomSpring.sy, cssW, cssH);
       }
+      changed = true;
+    }
+
+    if (panTarget.active) {
+      const kPan = 1 - Math.exp(-dtSafe / panTarget.tau);
+      cam.cx += (panTarget.wx - cam.cx) * kPan;
+      cam.cy += (panTarget.wy - cam.cy) * kPan;
+      if (Math.hypot(panTarget.wx - cam.cx, panTarget.wy - cam.cy) < 1e-4 / Math.max(1, cam.zoom)) {
+        cam.cx = panTarget.wx;
+        cam.cy = panTarget.wy;
+        panTarget.active = false;
+      }
+      clampCamera(cam, aspect);
       changed = true;
     }
 
@@ -535,6 +563,7 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
   return {
     stepAnimation,
     animateZoomBy,
+    animatePanTo,
     setZoomSmooth,
     startContinuousZoom,
     stopContinuousZoom,

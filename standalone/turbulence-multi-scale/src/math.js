@@ -6,12 +6,12 @@
 
 export const BASE_DOMAIN_H = 1.24;
 export const LEVEL_RATIO = 2.0;
-export const MAX_LEVELS = 14;
+export const MAX_LEVELS = 21;
 export const MIN_ZOOM = 1.0;
-export const MAX_ZOOM = 16000.0;
+export const MAX_ZOOM = 1_000_000.0;
 export const COV_MIN = 1.06;
-export const TIME_BETA = 0.78;
-export const CASCADE_ALPHA = 0.22;
+export const TIME_BETA = 1.0;
+export const CASCADE_ALPHA = 0.0;
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -304,7 +304,7 @@ export function computeEddyDt(dtWorld, level) {
 /**
  * Compute coarse-to-fine subcycle schedule for levels `0..maxActive` on `frameIndex`.
  * Both displayed levels (`>= loLevel`) and the lookahead level run every frame (period 1),
- * while coarser levels step less frequently (up to period 32) with staggered phase offsets.
+ * while coarser levels step less frequently (up to period 64) with staggered phase offsets.
  * @param {number} frameIndex
  * @param {number} maxActive
  * @param {number} viewLevel
@@ -315,7 +315,8 @@ export function computeSubcycleSchedule(frameIndex, maxActive, viewLevel, loLeve
   const schedule = [];
   const f = frameIndex | 0;
   for (let level = 0; level <= maxActive; level++) {
-    const period = level >= loLevel ? 1 : Math.min(32, 1 << (loLevel - level));
+    const diff = loLevel - level;
+    const period = level >= loLevel ? 1 : (diff >= 6 ? 64 : (1 << diff));
     const phase = (f + level * 5) % period;
     if (phase === 0) {
       schedule.push({ level, dtMult: period });

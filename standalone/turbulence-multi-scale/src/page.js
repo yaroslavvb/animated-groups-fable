@@ -11,15 +11,19 @@ import { attachFluidGestures } from './gestures.js';
 
 const canvas = document.getElementById('sim-canvas');
 const readoutEl = document.getElementById('readout');
+const regimePillEl = document.getElementById('regime-pill');
+const regimeTextEl = document.getElementById('regime-text');
 const badgeResetBtn = document.getElementById('badge-reset');
+const speedSliderEl = document.getElementById('speed-slider');
+const speedValEl = document.getElementById('speed-val');
 const modeStirBtn = document.getElementById('mode-stir');
 const modePanBtn = document.getElementById('mode-pan');
 const zoomOutBtn = document.getElementById('zoom-out');
 const zoomSliderEl = document.getElementById('zoom-slider');
 const zoomResetBtn = document.getElementById('zoom-reset');
 const zoomInBtn = document.getElementById('zoom-in');
+const edgeBtn = document.getElementById('btn-edge');
 const pauseBtn = document.getElementById('btn-pause');
-const burstBtn = document.getElementById('btn-burst');
 const settingsBtn = document.getElementById('btn-settings');
 const closeSettingsBtn = document.getElementById('btn-close-settings');
 const drawerEl = document.getElementById('settings-drawer');
@@ -92,6 +96,7 @@ const gestures = attachFluidGestures(
   () => size,
   {
     getMode: () => pointerMode,
+    getPreset: () => solver.getConfig().preset,
     getSplatRadius: () => solver.getConfig().splatRadius,
     getSplatForce: () => solver.getConfig().splatForce,
     onUserSplat: (splat) => pendingSplats.push(splat),
@@ -102,7 +107,8 @@ const gestures = attachFluidGestures(
 );
 
 function formatZoom(z) {
-  if (z >= 1000) return `${(z / 1000).toFixed(1)}k×`;
+  if (z >= 999500) return `${(z / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M×`;
+  if (z >= 1000) return `${(z / 1000).toFixed(z >= 10000 ? 0 : 1)}k×`;
   if (z >= 10) return `${Math.round(z)}×`;
   return `${z.toFixed(1)}×`;
 }
@@ -111,12 +117,20 @@ const LOG_MAX_ZOOM = Math.log(MAX_ZOOM);
 let zoomSliderDragging = false;
 
 function zoomToSliderVal(z) {
-  return Math.round((Math.log(Math.max(1, z)) / LOG_MAX_ZOOM) * 1000);
+  return Math.round((Math.log(Math.max(1, z)) / LOG_MAX_ZOOM) * 2000);
 }
 
 function syncZoomSlider() {
   if (!zoomSliderEl || zoomSliderDragging) return;
   zoomSliderEl.value = String(zoomToSliderVal(cam.zoom));
+}
+
+function updateRegimeBadge() {
+  if (!regimePillEl || !regimeTextEl) return;
+  const regime = solver.getRegime();
+  regimePillEl.dataset.regime = regime.name;
+  regimeTextEl.textContent =
+    regime.name === 'free' ? 'Free Draw' : `${regime.label} · Re ${regime.reynolds}`;
 }
 
 function updateHud(force = false, now = performance.now()) {
@@ -127,6 +141,7 @@ function updateHud(force = false, now = performance.now()) {
   const { viewLevel } = selectDisplayLevels(cam.zoom);
   const fpsStr = cfg.paused ? 'paused' : `${Math.round(fpsSmoothed)} fps`;
   readoutEl.textContent = `${formatZoom(cam.zoom)} · L${viewLevel} · ${fpsStr}`;
+  updateRegimeBadge();
 }
 
 function setMode(nextMode) {
@@ -147,18 +162,17 @@ function toggleDrawer(forceOpen) {
 
 // Slider bindings
 const SLIDER_FIELDS = [
-  { id: 'jetStrength', digits: 2 },
-  { id: 'jetSway', digits: 2 },
+  { id: 'flowSpeed', digits: 2 },
+  { id: 'viscosity', digits: 2 },
+  { id: 'perturbation', digits: 2 },
   { id: 'cascadeDetail', digits: 2 },
   { id: 'curl', digits: 0 },
-  { id: 'densityDissipation', digits: 2 },
-  { id: 'velocityDissipation', digits: 2 },
+  { id: 'streamlines', digits: 2 },
   { id: 'splatRadius', digits: 2 },
   { id: 'bloomIntensity', digits: 2 },
 ];
 
 const TOGGLE_FIELDS = [
-  'colorCycle',
   'sharpAdvection',
   'shading',
   'bloom',
@@ -166,8 +180,15 @@ const TOGGLE_FIELDS = [
   'showLevels',
 ];
 
+function syncSpeedBar(flowSpeed) {
+  const v = Number(flowSpeed);
+  if (speedSliderEl) speedSliderEl.value = String(v);
+  if (speedValEl) speedValEl.textContent = v.toFixed(2);
+}
+
 function syncControlsFromConfig() {
   const cfg = solver.getConfig();
+  syncSpeedBar(cfg.flowSpeed);
 
   for (const { id, digits } of SLIDER_FIELDS) {
     const input = document.getElementById(`ctrl-${id}`);
@@ -203,6 +224,7 @@ function syncControlsFromConfig() {
   pauseBtn.textContent = cfg.paused ? 'Resume' : 'Pause';
   pauseBtn.classList.toggle('is-active', Boolean(cfg.paused));
   pauseBtn.setAttribute('aria-pressed', String(Boolean(cfg.paused)));
+  updateRegimeBadge();
 }
 
 for (const { id, digits } of SLIDER_FIELDS) {
@@ -213,6 +235,22 @@ for (const { id, digits } of SLIDER_FIELDS) {
     const v = parseFloat(input.value);
     if (valEl) valEl.textContent = v.toFixed(digits);
     solver.setConfig({ [id]: v });
+    if (id === 'flowSpeed') syncSpeedBar(v);
+    updateRegimeBadge();
+    dismissHint();
+  });
+}
+
+if (speedSliderEl) {
+  speedSliderEl.addEventListener('input', () => {
+    const v = parseFloat(speedSliderEl.value);
+    solver.setConfig({ flowSpeed: v });
+    const ctrl = document.getElementById('ctrl-flowSpeed');
+    const valEl = document.getElementById('val-flowSpeed');
+    if (ctrl) ctrl.value = String(v);
+    if (valEl) valEl.textContent = v.toFixed(2);
+    syncSpeedBar(v);
+    updateRegimeBadge();
     dismissHint();
   });
 }
@@ -313,7 +351,7 @@ if (zoomSliderEl) {
   zoomSliderEl.addEventListener('pointercancel', endSliderDrag);
   zoomSliderEl.addEventListener('change', endSliderDrag);
   zoomSliderEl.addEventListener('input', () => {
-    const t = Math.max(0, Math.min(1, parseFloat(zoomSliderEl.value) / 1000));
+    const t = Math.max(0, Math.min(1, parseFloat(zoomSliderEl.value) / 2000));
     const targetZ = Math.pow(MAX_ZOOM, t);
     gestures.setZoomSmooth(targetZ, size.cssW * 0.5, size.cssH * 0.5);
     dismissHint();
@@ -330,16 +368,25 @@ badgeResetBtn.addEventListener('click', () => {
   dismissHint();
 });
 
+function focusNearestEdgeSmooth() {
+  const res = solver.findNearestBoundary(cam);
+  if (res.found) {
+    gestures.animatePanTo(res.wx, res.wy);
+  }
+}
+
+if (edgeBtn) {
+  edgeBtn.addEventListener('click', () => {
+    focusNearestEdgeSmooth();
+    dismissHint();
+  });
+}
+
 pauseBtn.addEventListener('click', () => {
   const next = !solver.getConfig().paused;
   solver.setConfig({ paused: next });
   syncControlsFromConfig();
   updateHud(true);
-  dismissHint();
-});
-
-burstBtn.addEventListener('click', () => {
-  solver.splatBurst(10, cam);
   dismissHint();
 });
 
@@ -390,6 +437,9 @@ window.addEventListener('keydown', (ev) => {
   } else if (ev.key === 'g' || ev.key === 'G') {
     toggleDrawer();
     dismissHint();
+  } else if (ev.key === 'e' || ev.key === 'E') {
+    focusNearestEdgeSmooth();
+    dismissHint();
   } else if (ev.key === 'l' || ev.key === 'L') {
     solver.setConfig({ showLevels: !solver.getConfig().showLevels });
     syncControlsFromConfig();
@@ -430,11 +480,24 @@ window.__turbulence = {
     return {
       cam: { cx: cam.cx, cy: cam.cy, zoom: cam.zoom },
       stats: solver.getStats(cam),
+      regime: solver.getRegime(),
       fps: Math.round(fpsSmoothed * 10) / 10,
       mode: pointerMode,
       preset: config.preset,
       config,
     };
+  },
+  focusBoundary() {
+    gestures.cancelAnimations();
+    const res = solver.findNearestBoundary(cam);
+    if (res.found) {
+      cam.cx = res.wx;
+      cam.cy = res.wy;
+      clampCamera(cam, size.cssW / Math.max(1, size.cssH));
+      solver.render(cam);
+      updateHud(true);
+    }
+    return { ...res, cx: cam.cx, cy: cam.cy, zoom: cam.zoom };
   },
   setCamera(patch = {}) {
     gestures.cancelAnimations();

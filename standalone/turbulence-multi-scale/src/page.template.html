@@ -5,16 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>Turbulence Multi-Scale</title>
-<meta name="description" content="Real-time multi-scale WebGL2 Navier-Stokes turbulence explorer with nested adaptive refinement up to 16,000x zoom and Kolmogorov time dilation.">
+<meta name="description" content="Real-time multi-scale WebGL2 Navier-Stokes explorer of the two-fluid laminar-to-turbulent boundary transition up to 1,000,000x zoom.">
 <style>/*__INLINE_CSS__*/</style>
 </head>
 <body>
-<canvas id="sim-canvas" aria-label="Interactive multi-scale fluid simulation. Drag to stir, pinch or scroll to zoom, right-drag or two-finger drag to pan." data-ss-comments="off"></canvas>
+<canvas id="sim-canvas" aria-label="Interactive two-fluid laminar-to-turbulent simulation. Adjust speed, pinch or scroll up to 1,000,000x zoom onto the boundary." data-ss-comments="off"></canvas>
 
 <div class="hud" aria-label="Simulation controls">
   <header class="hud-top-left">
     <div class="pill title-pill">
       <span class="title-text">Turbulence Multi-Scale</span>
+      <span class="regime-pill" id="regime-pill" data-regime="transitional" aria-live="polite">
+        <span class="regime-dot" aria-hidden="true"></span>
+        <span id="regime-text">Transitional · Re 1155</span>
+      </span>
       <button type="button" class="badge-btn" id="badge-reset" title="Reset view to 1x (0 / R)" aria-label="Zoom and performance readout, click to reset view">
         <span id="readout">1.0× · L0 · 60 fps</span>
       </button>
@@ -23,6 +27,12 @@
 
   <nav class="hud-bottom-left" aria-label="Quick tools">
     <div class="pill control-bar">
+      <div class="speed-group" role="group" aria-label="Flow Speed">
+        <span class="bar-label">Speed</span>
+        <input type="range" class="speed-slider" id="speed-slider" min="0.10" max="3.00" step="0.01" value="1.05" aria-label="Flow speed (laminar to turbulent)" title="Flow Speed (adjust Reynolds number)">
+        <span class="bar-val" id="speed-val">1.05</span>
+      </div>
+      <span class="bar-sep" aria-hidden="true"></span>
       <div class="seg-group" role="group" aria-label="Pointer tool">
         <button type="button" class="seg-btn is-active" id="mode-stir" aria-pressed="true" title="Drag to stir fluid">Stir</button>
         <button type="button" class="seg-btn" id="mode-pan" aria-pressed="false" title="Drag to pan camera">Pan</button>
@@ -30,13 +40,13 @@
       <span class="bar-sep" aria-hidden="true"></span>
       <div class="seg-group zoom-group" role="group" aria-label="Zoom">
         <button type="button" class="bar-btn icon-btn" id="zoom-out" title="Zoom out (-, hold for continuous)" aria-label="Zoom out">−</button>
-        <input type="range" class="zoom-slider" id="zoom-slider" min="0" max="1000" step="1" value="0" aria-label="Logarithmic scale zoom slider" title="Smooth scale zoom (1× to 16,000×)">
+        <input type="range" class="zoom-slider" id="zoom-slider" min="0" max="2000" step="1" value="0" aria-label="Logarithmic scale zoom slider" title="Smooth scale zoom (1× to 1,000,000×)">
         <button type="button" class="bar-btn" id="zoom-reset" title="Reset view to 1x (0 / R)">1×</button>
         <button type="button" class="bar-btn icon-btn" id="zoom-in" title="Zoom in (+, hold for continuous)" aria-label="Zoom in">+</button>
       </div>
       <span class="bar-sep" aria-hidden="true"></span>
+      <button type="button" class="bar-btn" id="btn-edge" title="Center nearest fluid boundary curl (E)">Edge</button>
       <button type="button" class="bar-btn" id="btn-pause" aria-pressed="false" title="Pause / Resume (P)">Pause</button>
-      <button type="button" class="bar-btn" id="btn-burst" title="Inject random splat burst (Space)">Burst</button>
       <button type="button" class="bar-btn" id="btn-settings" aria-expanded="false" aria-controls="settings-drawer" title="Toggle Settings (G)">Settings</button>
     </div>
   </nav>
@@ -49,32 +59,32 @@
 
     <div class="drawer-body">
       <section class="ctrl-section">
-        <div class="section-label">Jet Preset</div>
-        <div class="chip-grid" id="preset-chips" role="group" aria-label="Jet Preset">
-          <button type="button" class="chip is-active" data-preset="twin" aria-pressed="true">Twin Shear</button>
-          <button type="button" class="chip" data-preset="tri" aria-pressed="false">Tri-Vortex</button>
-          <button type="button" class="chip" data-preset="quad" aria-pressed="false">Quad Cross</button>
+        <div class="section-label">Flow Preset</div>
+        <div class="chip-grid" id="preset-chips" role="group" aria-label="Flow Preset">
+          <button type="button" class="chip is-active" data-preset="mixing" aria-pressed="true">Mixing Layer</button>
+          <button type="button" class="chip" data-preset="counter" aria-pressed="false">Counter-Shear</button>
+          <button type="button" class="chip" data-preset="wake" aria-pressed="false">Splitter Wake</button>
           <button type="button" class="chip" data-preset="none" aria-pressed="false">Free Draw</button>
         </div>
       </section>
 
       <section class="ctrl-section">
-        <div class="section-label">Jets &amp; Cascade</div>
+        <div class="section-label">Flow &amp; Transition</div>
         <label class="slider-row">
-          <span class="row-head"><span>Jet Strength</span><span class="val" id="val-jetStrength">1.00</span></span>
-          <input type="range" id="ctrl-jetStrength" min="0" max="2.5" step="0.05" value="1.0">
+          <span class="row-head"><span>Flow Speed</span><span class="val" id="val-flowSpeed">1.05</span></span>
+          <input type="range" id="ctrl-flowSpeed" min="0.10" max="3.00" step="0.01" value="1.05">
         </label>
         <label class="slider-row">
-          <span class="row-head"><span>Jet Sway</span><span class="val" id="val-jetSway">1.00</span></span>
-          <input type="range" id="ctrl-jetSway" min="0" max="2.5" step="0.05" value="1.0">
+          <span class="row-head"><span>Viscosity</span><span class="val" id="val-viscosity">1.00</span></span>
+          <input type="range" id="ctrl-viscosity" min="0.25" max="3.00" step="0.05" value="1.0">
         </label>
-        <label class="toggle-row">
-          <span>Color Cycle</span>
-          <input type="checkbox" id="ctrl-colorCycle" checked>
+        <label class="slider-row">
+          <span class="row-head"><span>Inlet Perturb</span><span class="val" id="val-perturbation">1.00</span></span>
+          <input type="range" id="ctrl-perturbation" min="0" max="2.50" step="0.05" value="1.0">
         </label>
         <label class="slider-row">
           <span class="row-head"><span>Cascade Detail</span><span class="val" id="val-cascadeDetail">1.00</span></span>
-          <input type="range" id="ctrl-cascadeDetail" min="0" max="2.0" step="0.05" value="1.0">
+          <input type="range" id="ctrl-cascadeDetail" min="0" max="2.00" step="0.05" value="1.0">
         </label>
         <label class="toggle-row">
           <span>Sharp MacCormack</span>
@@ -92,16 +102,12 @@
       <section class="ctrl-section">
         <div class="section-label">Fluid Physics</div>
         <label class="slider-row">
-          <span class="row-head"><span>Vorticity Curl</span><span class="val" id="val-curl">30</span></span>
-          <input type="range" id="ctrl-curl" min="0" max="60" step="1" value="30">
+          <span class="row-head"><span>Vorticity Curl</span><span class="val" id="val-curl">26</span></span>
+          <input type="range" id="ctrl-curl" min="0" max="60" step="1" value="26">
         </label>
         <label class="slider-row">
-          <span class="row-head"><span>Dye Fade</span><span class="val" id="val-densityDissipation">0.26</span></span>
-          <input type="range" id="ctrl-densityDissipation" min="0.05" max="2.0" step="0.01" value="0.26">
-        </label>
-        <label class="slider-row">
-          <span class="row-head"><span>Vel Decay</span><span class="val" id="val-velocityDissipation">0.20</span></span>
-          <input type="range" id="ctrl-velocityDissipation" min="0" max="1.5" step="0.02" value="0.2">
+          <span class="row-head"><span>Streamlines</span><span class="val" id="val-streamlines">0.75</span></span>
+          <input type="range" id="ctrl-streamlines" min="0" max="1.20" step="0.05" value="0.75">
         </label>
         <label class="slider-row">
           <span class="row-head"><span>Splat Radius</span><span class="val" id="val-splatRadius">0.25</span></span>
@@ -120,12 +126,12 @@
           <input type="checkbox" id="ctrl-bloom" checked>
         </label>
         <label class="slider-row">
-          <span class="row-head"><span>Bloom Intensity</span><span class="val" id="val-bloomIntensity">0.75</span></span>
-          <input type="range" id="ctrl-bloomIntensity" min="0" max="2.0" step="0.05" value="0.75">
+          <span class="row-head"><span>Bloom Intensity</span><span class="val" id="val-bloomIntensity">0.28</span></span>
+          <input type="range" id="ctrl-bloomIntensity" min="0" max="2.0" step="0.05" value="0.28">
         </label>
         <label class="toggle-row">
           <span>Sunrays</span>
-          <input type="checkbox" id="ctrl-sunrays" checked>
+          <input type="checkbox" id="ctrl-sunrays">
         </label>
         <div class="choice-row">
           <span>Quality</span>
@@ -142,15 +148,15 @@
       </section>
 
       <section class="ctrl-section action-row">
-        <button type="button" class="act-btn" id="act-burst">Random Burst</button>
-        <button type="button" class="act-btn" id="act-clear">Clear</button>
+        <button type="button" class="act-btn" id="act-burst">Pulse Edge</button>
+        <button type="button" class="act-btn" id="act-clear">Reset Flow</button>
         <button type="button" class="act-btn" id="act-reset">Reset View</button>
       </section>
     </div>
   </aside>
 
   <div class="hint-toast" id="hint-toast" role="status" aria-live="polite">
-    Drag to stir · Two-finger pinch to zoom · Space for burst
+    Adjust Speed to trigger turbulence · Zoom up to 1,000,000× onto the boundary
   </div>
 </div>
 

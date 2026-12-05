@@ -135,6 +135,8 @@ uniform int uHasParent;
 uniform vec2 uParentOffset;
 uniform vec2 uParentScale;
 uniform int uIsVel;
+uniform int uChannelMode;
+uniform float uTurbFactor;
 uniform vec2 uSimSize;
 uniform vec2 uNoiseOrigin;
 uniform float uTime;
@@ -156,15 +158,193 @@ void main() {
   vec4 val = sampleBicubicClamped(uParent, pUv);
   if (uIsVel == 1) {
     float spd = length(val.xy);
-    if (spd > 1e-4) {
+    if (spd > 1e-4 && uTurbFactor > 0.001) {
       vec2 nc = (vUv * uSimSize + uNoiseOrigin) * 0.0625;
       vec2 cn = curlNoise2(nc, uTime);
-      val.xy += cn * (0.01 * spd);
+      val.xy += cn * (0.012 * spd * uTurbFactor);
     }
   } else {
-    val = max(val, vec4(0.0));
+    val.g = max(val.g, 0.0);
+    val.b = max(val.b, 0.0);
+    val.r = clamp(val.r, -val.g, val.g);
+    if (uChannelMode == 1 && val.g > 0.05) {
+      float phi = clamp(val.r / max(val.g, 1e-4), -1.0, 1.0);
+      float phiSharp = (2.0 * phi) / (1.0 + phi * phi);
+      val.r = phiSharp * val.g;
+    }
   }
   fragColor = val;
+}
+`;
+
+const GLSL_CHANNEL_PROFILES = `
+float evalChannelProfileVelX(int presetId, float y, float baseSpeed) {
+  if (presetId == 1) {
+    return baseSpeed * (1.0 + 0.45 * tanh(y / 0.032));
+  }
+  if (presetId == 2) {
+    return baseSpeed * (0.75 * tanh(y / 0.032));
+  }
+  if (presetId == 3) {
+    return baseSpeed * (1.0 - 0.72 * exp(-(y * y) / (0.045 * 0.045)));
+  }
+  return 0.0;
+}
+
+vec4 evalChannelDyeTarget(int presetId, float x, float y, vec2 domainSize, float inletPhase, float streamlines) {
+  float diff = tanh(y / 0.0045);
+  float yBands = pow(0.5 + 0.5 * cos(y * 52.0), 8.0);
+  float awayEdge = smoothstep(0.014, 0.052, abs(y));
+  float uRatio = 1.0;
+  if (presetId == 2) {
+    uRatio = y >= 0.0 ? 0.75 : -0.75;
+  } else if (presetId == 1) {
+    uRatio = 1.0 + 0.45 * tanh(y / 0.032);
+  } else {
+    uRatio = max(0.28, 1.0 - 0.72 * exp(-(y * y) / (0.045 * 0.045)));
+  }
+  float denom = abs(uRatio) < 0.15 ? 0.15 : uRatio;
+  float pulseArg = inletPhase * 11.0 - (x + 0.5 * domainSize.x) * (11.0 / (0.48 * denom));
+  float pulse = 0.55 + 0.45 * pow(0.5 + 0.5 * sin(pulseArg + (y >= 0.0 ? 0.0 : 1.7)), 2.0);
+  float streak = yBands * awayEdge * pulse * streamlines;
+  return vec4(diff, 1.0, streak, 0.0);
+}
+`;
+
+export const INIT_CHANNEL_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform int uPresetId;
+uniform int uIsVel;
+uniform float uBaseSpeed;
+uniform vec2 uDomainSize;
+uniform float uInletPhase;
+uniform float uStreamlines;
+uniform float uTurbFactor;
+uniform float uPerturbation;
+out vec4 fragColor;
+${GLSL_CHANNEL_PROFILES}
+void main() {
+  if (uPresetId == 0) {
+    fragColor = vec4(0.0);
+    return;
+  }
+  vec2 pos = (vUv - 0.5) * uDomainSize;
+  float x = pos.x;
+  float y = pos.y;
+  if (uIsVel == 1) {
+    float uProf = evalChannelProfileVelX(uPresetId, y, uBaseSpeed);
+    float vSeed = 0.0;
+    if (uTurbFactor > 0.001) {
+      float xEnv = (uPresetId == 2)
+        ? exp(-(x * x) / 0.35)
+        : smoothstep(-0.28 * uDomainSize.x, 0.22 * uDomainSize.x, x);
+      float env = exp(-(y * y) / (0.048 * 0.048)) * xEnv;
+      vSeed = 0.032 * uBaseSpeed * uTurbFactor * uPerturbation * env * (sin(x * 15.0) + 0.55 * sin(x * 26.0 + 1.1));
+    }
+    fragColor = vec4(uProf, vSeed, 0.0, 1.0);
+    return;
+  }
+  fragColor = evalChannelDyeTarget(uPresetId, x, y, uDomainSize, uInletPhase, uStreamlines);
+}
+`;
+
+export const CHANNEL_BC_FS = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv;
+uniform sampler2D uTexture;
+uniform int uPresetId;
+uniform int uIsVel;
+uniform float uBaseSpeed;
+uniform vec2 uDomainSize;
+uniform float uInletPhase;
+uniform float uStreamlines;
+uniform float uTurbFactor;
+uniform float uPerturbation;
+out vec4 fragColor;
+${GLSL_CHANNEL_PROFILES}
+void main() {
+  vec4 cur = texture(uTexture, vUv);
+  if (uPresetId == 0) {
+    fragColor = cur;
+    return;
+  }
+
+  vec2 pos = (vUv - 0.5) * uDomainSize;
+  float x = pos.x;
+  float y = pos.y;
+  float uProf = evalChannelProfileVelX(uPresetId, y, uBaseSpeed);
+  vec4 dyeTgt = evalChannelDyeTarget(uPresetId, x, y, uDomainSize, uInletPhase, uStreamlines);
+
+  float pAmp = uBaseSpeed * 0.048 * uPerturbation * (0.03 + 0.97 * clamp(uTurbFactor, 0.0, 1.0));
+  float pWave = sin(uInletPhase * 15.5) + 0.62 * sin(uInletPhase * 24.7 + 1.3) + 0.38 * sin(uInletPhase * 37.3 + 2.6);
+  float vPert = pAmp * pWave * exp(-(y * y) / (0.038 * 0.038));
+
+  if (uPresetId == 1 || uPresetId == 3) {
+    float wIn = 1.0 - smoothstep(0.008, 0.034, vUv.x);
+    if (uIsVel == 1) {
+      cur.xy = mix(cur.xy, vec2(uProf, vPert), wIn);
+      float wOut = smoothstep(0.955, 1.0, vUv.x);
+      cur.y *= (1.0 - 0.18 * wOut);
+    } else {
+      cur = mix(cur, dyeTgt, wIn);
+    }
+  } else if (uPresetId == 2) {
+    float upperMask = smoothstep(-0.008, 0.008, y);
+    float lowerMask = 1.0 - upperMask;
+    float leftStrip = 1.0 - smoothstep(0.008, 0.034, vUv.x);
+    float rightStrip = smoothstep(0.966, 0.992, vUv.x);
+    float wTopIn = leftStrip * upperMask;
+    float wBotIn = rightStrip * lowerMask;
+    float wIn = max(wTopIn, wBotIn);
+    if (uIsVel == 1) {
+      vec2 velTop = vec2(0.75 * uBaseSpeed, vPert);
+      vec2 velBot = vec2(-0.75 * uBaseSpeed, vPert);
+      cur.xy = mix(cur.xy, velTop, wTopIn);
+      cur.xy = mix(cur.xy, velBot, wBotIn);
+      float wOut = max(smoothstep(0.955, 1.0, vUv.x) * upperMask, (1.0 - smoothstep(0.0, 0.045, vUv.x)) * lowerMask);
+      cur.y *= (1.0 - 0.18 * wOut);
+      float centerEnv = exp(-(x * x) / 0.04) * exp(-(y * y) / (0.036 * 0.036));
+      cur.y += 0.025 * uBaseSpeed * uTurbFactor * uPerturbation * pWave * centerEnv;
+    } else {
+      cur = mix(cur, dyeTgt, wIn);
+    }
+  }
+
+  float wBotWall = 1.0 - smoothstep(0.0, 0.015, vUv.y);
+  float wTopWall = smoothstep(0.985, 1.0, vUv.y);
+  float wWall = max(wBotWall, wTopWall);
+  if (wWall > 0.0) {
+    if (uIsVel == 1) {
+      cur.y = mix(cur.y, 0.0, wWall);
+    } else {
+      cur = mix(cur, vec4(1.0, 1.0, 0.0, 0.0), wTopWall);
+      cur = mix(cur, vec4(-1.0, 1.0, 0.0, 0.0), wBotWall);
+    }
+  }
+
+  fragColor = cur;
+}
+`;
+
+export const VISCOSITY_FS = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv;
+uniform sampler2D uVel;
+uniform sampler2D uVel0;
+uniform vec2 uTexelSize;
+uniform float uAlpha;
+out vec4 fragColor;
+void main() {
+  vec2 v0 = texture(uVel0, vUv).xy;
+  vec2 L = texture(uVel, vUv - vec2(uTexelSize.x, 0.0)).xy;
+  vec2 R = texture(uVel, vUv + vec2(uTexelSize.x, 0.0)).xy;
+  vec2 B = texture(uVel, vUv - vec2(0.0, uTexelSize.y)).xy;
+  vec2 T = texture(uVel, vUv + vec2(0.0, uTexelSize.y)).xy;
+  vec2 nextVel = (v0 + uAlpha * (L + R + B + T)) / (1.0 + 4.0 * uAlpha);
+  fragColor = vec4(nextVel, 0.0, 1.0);
 }
 `;
 
@@ -241,6 +421,8 @@ uniform float uCurlStrength;
 uniform float uDtEddy;
 uniform float uCascadeFreq;
 uniform float uCascadeAmp;
+uniform float uTurbFactor;
+uniform int uChannelMode;
 uniform vec2 uNoiseOrigin;
 uniform float uTime;
 uniform int uIsChild;
@@ -268,26 +450,38 @@ void main() {
   float confLen = length(confDelta);
   if (confLen > maxStep) confDelta *= maxStep / confLen;
 
-  // Shear + dye-gradient-triggered world-locked 2D curl-noise cascade
+  // Shear + boundary/dye-gradient-triggered world-locked 2D curl-noise cascade
   vec2 vL = texture(uVelocity, vUv - vec2(uTexelSize.x, 0.0)).xy;
   vec2 vR = texture(uVelocity, vUv + vec2(uTexelSize.x, 0.0)).xy;
   vec2 vB = texture(uVelocity, vUv - vec2(0.0, uTexelSize.y)).xy;
   vec2 vT = texture(uVelocity, vUv + vec2(0.0, uTexelSize.y)).xy;
   float shear = 0.5 * (length(vR - vL) + length(vT - vB));
 
+  vec3 dC = texture(uDye, vUv).rgb;
   vec3 dL = texture(uDye, vUv - vec2(uDyeTexelSize.x, 0.0)).rgb;
   vec3 dR = texture(uDye, vUv + vec2(uDyeTexelSize.x, 0.0)).rgb;
   vec3 dB = texture(uDye, vUv - vec2(0.0, uDyeTexelSize.y)).rgb;
   vec3 dT = texture(uDye, vUv + vec2(0.0, uDyeTexelSize.y)).rgb;
-  float dyeGrad = 0.5 * (length(dR - dL) + length(dT - dB));
 
-  float gradActivity = smoothstep(0.015, 0.35, shear * 1.6 + dyeGrad * 0.85);
-  float childActivity = 0.0;
-  if (uIsChild == 1) {
-    float dyeLum = length(texture(uDye, vUv).rgb);
-    childActivity = 0.85 * smoothstep(0.008, 0.09, dyeLum);
+  float activity = 0.0;
+  if (uChannelMode == 1) {
+    float phiC = clamp(dC.r / max(dC.g, 1e-4), -1.0, 1.0);
+    float phiL = clamp(dL.r / max(dL.g, 1e-4), -1.0, 1.0);
+    float phiR = clamp(dR.r / max(dR.g, 1e-4), -1.0, 1.0);
+    float phiB = clamp(dB.r / max(dB.g, 1e-4), -1.0, 1.0);
+    float phiT = clamp(dT.r / max(dT.g, 1e-4), -1.0, 1.0);
+    float ifaceGrad = 0.5 * (abs(phiR - phiL) + abs(phiT - phiB));
+    float mixZone = clamp(1.0 - phiC * phiC, 0.0, 1.0) * smoothstep(0.05, 0.20, dC.g);
+    float gradActivity = smoothstep(0.015, 0.28, shear * 1.5 + ifaceGrad * 1.6);
+    float childActivity = (uIsChild == 1) ? smoothstep(0.02, 0.30, mixZone + ifaceGrad * 2.5) : 0.0;
+    activity = max(gradActivity, childActivity);
+  } else {
+    float dyeGrad = 0.5 * (length(dR - dL) + length(dT - dB));
+    float gradActivity = smoothstep(0.015, 0.35, shear * 1.6 + dyeGrad * 0.85);
+    float childActivity = (uIsChild == 1) ? 0.85 * smoothstep(0.02, 0.12, dC.g) : 0.0;
+    activity = max(gradActivity, childActivity);
   }
-  float activity = max(gradActivity, childActivity);
+
   vec2 cascadeDelta = vec2(0.0);
   if (activity > 0.0 && uCascadeAmp > 0.0) {
     vec2 nc = (vUv * uSimSize + uNoiseOrigin) * uCascadeFreq;
@@ -330,6 +524,7 @@ in vec2 vUv;
 uniform sampler2D uVelocity;
 uniform vec2 uTexelSize;
 uniform int uIsChild;
+uniform int uOpenMode;
 out vec4 fragColor;
 void main() {
   float L = texture(uVelocity, vUv - vec2(uTexelSize.x, 0.0)).x;
@@ -338,10 +533,15 @@ void main() {
   float B = texture(uVelocity, vUv - vec2(0.0, uTexelSize.y)).y;
   if (uIsChild == 0) {
     vec2 C = texture(uVelocity, vUv).xy;
-    if (vUv.x - uTexelSize.x < 0.0) L = -C.x;
-    if (vUv.x + uTexelSize.x > 1.0) R = -C.x;
     if (vUv.y - uTexelSize.y < 0.0) B = -C.y;
     if (vUv.y + uTexelSize.y > 1.0) T = -C.y;
+    if (uOpenMode == 0) {
+      if (vUv.x - uTexelSize.x < 0.0) L = -C.x;
+      if (vUv.x + uTexelSize.x > 1.0) R = -C.x;
+    } else {
+      if (vUv.x - uTexelSize.x < 0.0) L = C.x;
+      if (vUv.x + uTexelSize.x > 1.0) R = C.x;
+    }
   }
   float div = 0.5 * (R - L + T - B);
   fragColor = vec4(div, 0.0, 0.0, 1.0);
@@ -369,11 +569,22 @@ uniform sampler2D uDivergence;
 uniform vec2 uTexelSize;
 uniform ivec2 uSize;
 uniform int uIsChild;
+uniform int uOpenMode;
 out vec4 fragColor;
 void main() {
+  ivec2 px = ivec2(gl_FragCoord.xy);
   if (uIsChild == 1) {
-    ivec2 px = ivec2(gl_FragCoord.xy);
     if (px.x <= 0 || px.y <= 0 || px.x >= uSize.x - 1 || px.y >= uSize.y - 1) {
+      fragColor = vec4(0.0);
+      return;
+    }
+  } else if (uOpenMode == 1) {
+    if (px.x >= uSize.x - 1) {
+      fragColor = vec4(0.0);
+      return;
+    }
+  } else if (uOpenMode == 2) {
+    if ((px.x >= uSize.x - 1 && vUv.y >= 0.5) || (px.x <= 0 && vUv.y < 0.5)) {
       fragColor = vec4(0.0);
       return;
     }
@@ -408,6 +619,13 @@ void main() {
 `;
 
 const GLSL_DYE_ANCHOR_SHARPEN = `
+vec4 sanitizeDye(vec4 v) {
+  float g = max(v.g, 0.0);
+  float b = max(v.b, 0.0);
+  float r = clamp(v.r, -g, g);
+  return vec4(r, g, b, 0.0);
+}
+
 vec4 applyChildDyeAnchorAndSharpen(
   vec4 val,
   vec2 vUv,
@@ -418,11 +636,14 @@ vec4 applyChildDyeAnchorAndSharpen(
   vec2 texelSize,
   float dtEddy,
   float detailWeight,
+  float turbFactor,
+  int channelMode,
   vec2 simSize,
   vec2 noiseOrigin,
   float time
 ) {
-  vec2 r = 28.0 * texelSize;
+  val = sanitizeDye(val);
+  vec2 r = 24.0 * texelSize;
   vec3 dyeSmooth = 0.2 * (
     texture(fieldTex, clamp(smoothUv, 0.0, 1.0)).rgb +
     texture(fieldTex, clamp(smoothUv + vec2(r.x, 0.0), 0.0, 1.0)).rgb +
@@ -430,25 +651,52 @@ vec4 applyChildDyeAnchorAndSharpen(
     texture(fieldTex, clamp(smoothUv + vec2(0.0, r.y), 0.0, 1.0)).rgb +
     texture(fieldTex, clamp(smoothUv - vec2(0.0, r.y), 0.0, 1.0)).rgb
   );
-  vec3 parentDye = max(sampleBicubicClamped(parentTex, pUv).rgb, vec3(0.0));
+  vec4 parentDye = sanitizeDye(sampleBicubicClamped(parentTex, pUv));
+  float pPhi = clamp(parentDye.r / max(parentDye.g, 1e-4), -1.0, 1.0);
+  float pPhiSharp = (channelMode == 1 && parentDye.g > 0.05) ? ((2.0 * pPhi) / (1.0 + pPhi * pPhi)) : pPhi;
+  float phiSmooth = clamp(dyeSmooth.r / max(dyeSmooth.g, 1e-4), -1.0, 1.0);
+  float phi = clamp(val.r / max(val.g, 1e-4), -1.0, 1.0);
 
   bool insideAnchor = all(greaterThanEqual(vUv, vec2(0.04))) && all(lessThanEqual(vUv, vec2(0.96)));
   if (insideAnchor) {
-    val.rgb += (parentDye - dyeSmooth) * clamp(0.9 * dtEddy, 0.0, 0.12);
-    val.rgb = max(val.rgb, vec3(0.0));
+    float alphaG = clamp(1.1 * dtEddy, 0.0, 0.14);
+    val.g = max(val.g + (parentDye.g - dyeSmooth.g) * alphaG, 0.0);
+    val.b = max(val.b + (parentDye.b - dyeSmooth.b) * alphaG, 0.0);
+    float alphaPhi = clamp(0.95 * dtEddy, 0.0, 0.12);
+    phi = clamp(phi + (pPhiSharp - phiSmooth) * alphaPhi, -1.0, 1.0);
+    val.r = phi * val.g;
   }
 
-  float pLen = length(parentDye);
-  if (detailWeight > 0.001 && pLen > 0.008) {
-    float mask = smoothstep(0.008, 0.07, pLen);
+  if (detailWeight <= 0.001) {
+    return val;
+  }
+
+  if (channelMode == 1) {
+    if (val.g > 0.05) {
+      float ifaceMask = max(clamp(1.0 - phi * phi, 0.0, 1.0), 0.65 * clamp(1.0 - pPhi * pPhi, 0.0, 1.0));
+      float turbPert = 0.0;
+      if (turbFactor > 0.001 && ifaceMask > 0.01) {
+        vec2 nc = (vUv * simSize + noiseOrigin) * 0.125;
+        vec2 w = curlNoise2(nc * 0.5, time);
+        float f = sin(potential3Octave(nc + w * 0.65, time) * 4.5);
+        turbPert = f * (3.4 * turbFactor * detailWeight * dtEddy) * ifaceMask;
+      }
+      float hiPass = (phi - phiSmooth) * (1.6 * detailWeight * dtEddy) * (0.25 + 0.75 * turbFactor);
+      phi = clamp(phi + turbPert + hiPass, -1.0, 1.0);
+      val.r = phi * val.g;
+    }
+    val.b = clamp(val.b + (val.b - dyeSmooth.b) * (0.8 * detailWeight * dtEddy), 0.0, 1.5);
+  } else if (parentDye.g > 0.01) {
+    float mask = smoothstep(0.01, 0.10, parentDye.g);
     vec2 nc = (vUv * simSize + noiseOrigin) * 0.125;
     vec2 w = curlNoise2(nc * 0.5, time);
     float f = sin(potential3Octave(nc + w * 0.65, time) * 4.5);
-    vec3 hiPass = val.rgb - dyeSmooth;
-    float modFactor = clamp(1.0 + f * (2.6 * detailWeight * dtEddy) * mask, 0.55, 1.65);
-    val.rgb = val.rgb * modFactor + hiPass * (1.85 * detailWeight * dtEddy * mask);
-    vec3 cap = max(parentDye * 2.8 + vec3(0.12), vec3(1.5));
-    val.rgb = clamp(val.rgb, vec3(0.0), cap);
+    float hiG = val.g - dyeSmooth.g;
+    float hiB = val.b - dyeSmooth.b;
+    float modFactor = clamp(1.0 + f * (2.2 * detailWeight * dtEddy) * mask, 0.55, 1.65);
+    val.g = clamp(val.g * modFactor + hiG * (1.5 * detailWeight * dtEddy * mask), 0.0, max(parentDye.g * 2.5 + 0.1, 1.5));
+    val.b = clamp(val.b + hiB * (1.5 * detailWeight * dtEddy * mask), 0.0, 1.5);
+    val.r = clamp(phi * val.g, -val.g, val.g);
   }
   return val;
 }
@@ -464,7 +712,9 @@ uniform sampler2D uParent;
 uniform float uDt;
 uniform float uDtEddy;
 uniform float uDetailWeight;
-uniform vec2 uInvDomainSize;
+uniform float uTurbFactor;
+uniform int uChannelMode;
+uniform vec2 uDtInvDom;
 uniform vec2 uDyeTexelSize;
 uniform float uDissipation;
 uniform int uIsChild;
@@ -481,7 +731,7 @@ ${GLSL_CURL_NOISE}
 ${GLSL_DYE_ANCHOR_SHARPEN}
 void main() {
   vec2 vel = texture(uVelocity, vUv).xy;
-  vec2 uvBack = vUv - uDt * vel * uInvDomainSize;
+  vec2 uvBack = vUv - vel * uDtInvDom;
   vec4 result = texture(uSource, clamp(uvBack, 0.0, 1.0));
   if (uIsChild == 1) {
     float minC = min(uvBack.x, uvBack.y);
@@ -492,14 +742,15 @@ void main() {
       result = mix(result, pVal, outW);
     }
   }
-  result /= (1.0 + uDissipation * uDt);
+  result /= (1.0 + uDissipation * abs(uDt));
   if (uIsDye == 1) {
-    result = max(result, vec4(0.0));
+    result = sanitizeDye(result);
     if (uIsChild == 1 && uSharpen == 1) {
       vec2 pUv = uParentOffset + uParentScale * vUv;
       result = applyChildDyeAnchorAndSharpen(
         result, vUv, uvBack, uSource, uParent, pUv,
-        uDyeTexelSize, uDtEddy, uDetailWeight, uSimSize, uNoiseOrigin, uTime
+        uDyeTexelSize, uDtEddy, uDetailWeight, uTurbFactor, uChannelMode,
+        uSimSize, uNoiseOrigin, uTime
       );
     }
   }
@@ -519,7 +770,9 @@ uniform sampler2D uParent;
 uniform float uDt;
 uniform float uDtEddy;
 uniform float uDetailWeight;
-uniform vec2 uInvDomainSize;
+uniform float uTurbFactor;
+uniform int uChannelMode;
+uniform vec2 uDtInvDom;
 uniform vec2 uDyeTexelSize;
 uniform float uDissipation;
 uniform int uIsChild;
@@ -535,7 +788,7 @@ ${GLSL_CURL_NOISE}
 ${GLSL_DYE_ANCHOR_SHARPEN}
 void main() {
   vec2 vel = texture(uVelocity, vUv).xy;
-  vec2 uvBack = vUv - uDt * vel * uInvDomainSize;
+  vec2 uvBack = vUv - vel * uDtInvDom;
   vec4 phiHat = texture(uPhiHat, vUv);
   vec4 phi = phiHat;
 
@@ -562,14 +815,15 @@ void main() {
     phi = clamp(phiHat + 0.5 * (phiN - phiBack), min4, max4);
   }
 
-  phi /= (1.0 + uDissipation * uDt);
+  phi /= (1.0 + uDissipation * abs(uDt));
   if (uIsDye == 1) {
-    phi = max(phi, vec4(0.0));
+    phi = sanitizeDye(phi);
     if (uIsChild == 1) {
       vec2 pUv = uParentOffset + uParentScale * vUv;
       phi = applyChildDyeAnchorAndSharpen(
         phi, vUv, vUv, uPhiHat, uParent, pUv,
-        uDyeTexelSize, uDtEddy, uDetailWeight, uSimSize, uNoiseOrigin, uTime
+        uDyeTexelSize, uDtEddy, uDetailWeight, uTurbFactor, uChannelMode,
+        uSimSize, uNoiseOrigin, uTime
       );
     }
   }
@@ -618,23 +872,113 @@ uniform vec2 uLoOffset;
 uniform vec2 uLoScale;
 uniform vec2 uHiOffset;
 uniform vec2 uHiScale;
+uniform vec2 uViewTexel;
 uniform float uBlend;
 uniform int uHasHi;
 out vec4 fragColor;
 ${GLSL_BICUBIC_CLAMPED}
+vec3 sampleChannelFast(vec2 uv) {
+  vec2 uvLo = clamp(uLoOffset + uLoScale * uv, 0.0, 1.0);
+  vec3 ch = texture(uLoTex, uvLo).rgb;
+  if (uHasHi == 1 && uBlend > 0.001) {
+    vec2 uvHi = uHiOffset + uHiScale * uv;
+    float inX = step(0.0, uvHi.x) * step(uvHi.x, 1.0);
+    float inY = step(0.0, uvHi.y) * step(uvHi.y, 1.0);
+    if (inX * inY > 0.5) {
+      ch = mix(ch, texture(uHiTex, uvHi).rgb, uBlend);
+    }
+  }
+  return ch;
+}
+
+float evalPhi(vec3 ch) {
+  return clamp(ch.r / max(ch.g, 1e-4), -1.0, 1.0);
+}
+
 void main() {
   vec2 uvLo = uLoOffset + uLoScale * vUv;
-  vec3 col = sampleBicubicClamped(uLoTex, uvLo).rgb;
+  vec3 ch = sampleBicubicClamped(uLoTex, uvLo).rgb;
   if (uHasHi == 1 && uBlend > 0.001) {
     vec2 uvHi = uHiOffset + uHiScale * vUv;
     float inX = step(0.0, uvHi.x) * step(uvHi.x, 1.0);
     float inY = step(0.0, uvHi.y) * step(uvHi.y, 1.0);
     if (inX * inY > 0.5) {
-      vec3 colHi = sampleBicubicClamped(uHiTex, uvHi).rgb;
-      col = mix(col, colHi, uBlend);
+      vec3 chHi = sampleBicubicClamped(uHiTex, uvHi).rgb;
+      ch = mix(ch, chHi, uBlend);
     }
   }
-  fragColor = vec4(max(col, vec3(0.0)), 1.0);
+  float total = max(ch.g, 0.0);
+  float streak = clamp(ch.b, 0.0, 1.5);
+  if (total < 1e-4) {
+    fragColor = vec4(vec3(0.04, 0.22, 0.36) * streak, 1.0);
+    return;
+  }
+
+  float diff = clamp(ch.r, -total, total);
+  float phi = clamp(diff / max(total, 1e-4), -1.0, 1.0);
+  float fA = 0.5 * (1.0 + phi);
+  float bulkFade = clamp(total, 0.0, 1.0);
+
+  float phiL = evalPhi(sampleChannelFast(vUv - vec2(uViewTexel.x, 0.0)));
+  float phiR = evalPhi(sampleChannelFast(vUv + vec2(uViewTexel.x, 0.0)));
+  float phiB = evalPhi(sampleChannelFast(vUv - vec2(0.0, uViewTexel.y)));
+  float phiT = evalPhi(sampleChannelFast(vUv + vec2(0.0, uViewTexel.y)));
+  float gradPhi = length(vec2(phiR - phiL, phiT - phiB));
+
+  vec3 deepA = vec3(0.005, 0.055, 0.165);
+  vec3 midA  = vec3(0.014, 0.240, 0.380);
+  vec3 deepB = vec3(0.185, 0.024, 0.006);
+  vec3 midB  = vec3(0.460, 0.135, 0.018);
+  vec3 mixMid = vec3(0.048, 0.042, 0.088);
+
+  vec3 colA = mix(midA, deepA, smoothstep(0.0, 0.75, phi)) + vec3(0.018, 0.22, 0.44) * (streak * 0.48);
+  vec3 colB = mix(midB, deepB, smoothstep(0.0, 0.75, -phi)) + vec3(0.52, 0.18, 0.025) * (streak * 0.44);
+  float iface = clamp(1.0 - phi * phi, 0.0, 1.0);
+  vec3 base = mix(phi >= 0.0 ? colA : colB, mixMid, pow(iface, 2.2) * 0.72);
+
+  float edgeSharp = clamp(gradPhi * 2.8, 0.0, 1.0);
+  vec3 rimTint = mix(vec3(0.75, 0.42, 0.14), vec3(0.16, 0.65, 0.78), fA);
+  vec3 meniscus = (rimTint * 0.32 + vec3(0.28, 0.32, 0.36) * pow(iface, 2.0)) * pow(iface, 1.2) * edgeSharp;
+
+  fragColor = vec4(max((base + meniscus) * bulkFade, vec3(0.0)), 1.0);
+}
+`;
+
+export const EDGE_SAMPLE_FS = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv;
+uniform sampler2D uLoTex;
+uniform sampler2D uHiTex;
+uniform vec2 uLoOffset;
+uniform vec2 uLoScale;
+uniform vec2 uHiOffset;
+uniform vec2 uHiScale;
+uniform vec2 uSampleTexel;
+uniform float uBlend;
+uniform int uHasHi;
+out vec4 fragColor;
+
+float readPhi(vec2 uv) {
+  vec2 uvLo = clamp(uLoOffset + uLoScale * uv, 0.0, 1.0);
+  vec3 ch = texture(uLoTex, uvLo).rgb;
+  if (uHasHi == 1 && uBlend > 0.001) {
+    vec2 uvHi = clamp(uHiOffset + uHiScale * uv, 0.0, 1.0);
+    ch = mix(ch, texture(uHiTex, uvHi).rgb, uBlend);
+  }
+  float total = max(ch.g, 0.0);
+  return total > 1e-4 ? clamp(ch.r / total, -1.0, 1.0) : 1.0;
+}
+
+void main() {
+  float phi = readPhi(vUv);
+  float phiL = readPhi(vUv - vec2(uSampleTexel.x, 0.0));
+  float phiR = readPhi(vUv + vec2(uSampleTexel.x, 0.0));
+  float phiB = readPhi(vUv - vec2(0.0, uSampleTexel.y));
+  float phiT = readPhi(vUv + vec2(0.0, uSampleTexel.y));
+  float zeroCross = clamp(1.0 - phi * phi, 0.0, 1.0);
+  float gradVal = clamp(length(vec2(phiR - phiL, phiT - phiB)) * 2.5, 0.0, 1.0);
+  fragColor = vec4(0.5 + 0.5 * phi, zeroCross, gradVal, 1.0);
 }
 `;
 

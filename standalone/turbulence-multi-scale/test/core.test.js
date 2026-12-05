@@ -30,28 +30,32 @@ import {
 } from '../src/math.js';
 
 import {
-  JET_PRESETS,
+  FLOW_PRESETS,
+  RE_CRITICAL,
+  RE_TURBULENT,
+  computeFlowRegime,
+  computeBaseSpeed,
+  computeKinematicViscosity,
   hsvToRgb,
-  generatePavelColor,
-  evaluateJets,
-} from '../src/jets.js';
+  generateTwoFluidSplatColor,
+} from '../src/flow.js';
 
-test('math constants match specification', () => {
+test('math constants match 1,000,000x (21-level) specification', () => {
   assert.equal(BASE_DOMAIN_H, 1.24);
   assert.equal(LEVEL_RATIO, 2.0);
-  assert.equal(MAX_LEVELS, 14);
+  assert.equal(MAX_LEVELS, 21);
   assert.equal(MIN_ZOOM, 1.0);
-  assert.equal(MAX_ZOOM, 16000.0);
+  assert.equal(MAX_ZOOM, 1_000_000.0);
   assert.equal(COV_MIN, 1.06);
-  assert.equal(TIME_BETA, 0.78);
-  assert.equal(CASCADE_ALPHA, 0.22);
+  assert.equal(TIME_BETA, 1.0);
+  assert.equal(CASCADE_ALPHA, 0.0);
   assert.ok(Math.abs(TIME_BETA + CASCADE_ALPHA - 1.0) < 1e-15);
 });
 
-test('screenToWorld / worldToScreen roundtrip at zoom 10000 for landscape and portrait', () => {
+test('screenToWorld / worldToScreen roundtrip at zoom 500,000 for landscape and portrait', () => {
   const cases = [
-    { cssW: 1440, cssH: 900, cx: 0.17, cy: -0.09, zoom: 10000 },
-    { cssW: 390, cssH: 844, cx: -0.11, cy: 0.23, zoom: 10000 },
+    { cssW: 1440, cssH: 900, cx: 0.17, cy: -0.09, zoom: 500_000 },
+    { cssW: 390, cssH: 844, cx: -0.11, cy: 0.23, zoom: 500_000 },
     { cssW: 1280, cssH: 720, cx: 0.0, cy: 0.0, zoom: 1 },
   ];
 
@@ -68,18 +72,17 @@ test('screenToWorld / worldToScreen roundtrip at zoom 10000 for landscape and po
   }
 });
 
-test('zoomAtScreenPoint keeps world anchor fixed (< 1e-11) at zoom 10000', () => {
+test('zoomAtScreenPoint keeps world anchor fixed (< 1e-11) at zoom 500,000', () => {
   for (const [cssW, cssH] of [[1440, 900], [390, 844]]) {
-    const cam = { cx: 0.123, cy: -0.087, zoom: 10000 };
+    const cam = { cx: 0.123, cy: -0.087, zoom: 500_000 };
     const sx = cssW * 0.37;
     const sy = cssH * 0.68;
     const before = screenToWorld(cam, sx, sy, cssW, cssH);
     zoomAtScreenPoint(cam, 1.35, sx, sy, cssW, cssH);
     const after = screenToWorld(cam, sx, sy, cssW, cssH);
-    assert.equal(cam.zoom, 13500);
+    assert.equal(cam.zoom, 675_000);
     assert.ok(Math.hypot(after.x - before.x, after.y - before.y) < 1e-11);
 
-    // Zooming back out preserves the same anchor
     const beforeOut = screenToWorld(cam, sx, sy, cssW, cssH);
     zoomAtScreenPoint(cam, 1 / 1.35, sx, sy, cssW, cssH);
     const afterOut = screenToWorld(cam, sx, sy, cssW, cssH);
@@ -87,10 +90,10 @@ test('zoomAtScreenPoint keeps world anchor fixed (< 1e-11) at zoom 10000', () =>
   }
 });
 
-test('pinchTransform preserves world anchor (< 1e-11) at zoom 10000 and handles pan/clamp', () => {
+test('pinchTransform preserves world anchor (< 1e-11) at zoom 500,000 and handles pan/clamp', () => {
   const cssW = 1280;
   const cssH = 800;
-  const cam = { cx: -0.14, cy: 0.09, zoom: 10000 };
+  const cam = { cx: -0.14, cy: 0.09, zoom: 500_000 };
   const p0a = { x: 400, y: 300 };
   const p0b = { x: 700, y: 500 };
   const p1a = { x: 350, y: 240 };
@@ -102,10 +105,9 @@ test('pinchTransform preserves world anchor (< 1e-11) at zoom 10000 and handles 
   pinchTransform(cam, p0a, p0b, p1a, p1b, cssW, cssH);
   const worldAfter = screenToWorld(cam, m1.x, m1.y, cssW, cssH);
 
-  assert.ok(cam.zoom > 10000 && cam.zoom <= MAX_ZOOM);
+  assert.ok(cam.zoom > 500_000 && cam.zoom <= MAX_ZOOM);
   assert.ok(Math.hypot(worldAfter.x - worldBefore.x, worldAfter.y - worldBefore.y) < 1e-11);
 
-  // Tiny finger separation (<= 8px) pans without zooming
   const zBefore = cam.zoom;
   pinchTransform(cam, { x: 500, y: 400 }, { x: 504, y: 403 }, { x: 520, y: 410 }, { x: 524, y: 413 }, cssW, cssH);
   assert.equal(cam.zoom, zBefore);
@@ -126,7 +128,7 @@ test('panByScreenDelta and clampCamera keep viewport inside Level 0', () => {
   assert.ok(cam.cy - vh * 0.5 >= -h0 * 0.5 - 1e-12);
   assert.ok(cam.cy + vh * 0.5 <= h0 * 0.5 + 1e-12);
 
-  cam.zoom = 99999;
+  cam.zoom = 9999999;
   clampCamera(cam, aspect);
   assert.equal(cam.zoom, MAX_ZOOM);
   cam.zoom = 0.1;
@@ -134,7 +136,7 @@ test('panByScreenDelta and clampCamera keep viewport inside Level 0', () => {
   assert.equal(cam.zoom, MIN_ZOOM);
 });
 
-test('selectDisplayLevels guarantees full viewport coverage >= COV_MIN (1.06) across zoom 1..16000', () => {
+test('selectDisplayLevels guarantees full viewport coverage >= COV_MIN (1.06) across zoom 1..1,000,000', () => {
   const aspects = [16 / 9, 1.0, 390 / 844];
   for (let i = 0; i <= 400; i++) {
     const zoom = Math.pow(MAX_ZOOM, i / 400);
@@ -158,7 +160,7 @@ test('selectDisplayLevels guarantees full viewport coverage >= COV_MIN (1.06) ac
   }
 });
 
-test('snapLevelCenter locks level 0 to origin and snaps level >= 1 to integer texels', () => {
+test('snapLevelCenter locks level 0 to origin and snaps level >= 1 to integer texels up to L20', () => {
   assert.deepEqual(snapLevelCenter(0.5, -0.5, 0, 1.6, 128, 128), { cx: 0, cy: 0, ix: 0, iy: 0 });
 
   const aspect = 16 / 9;
@@ -179,9 +181,9 @@ test('snapLevelCenter locks level 0 to origin and snaps level >= 1 to integer te
   }
 });
 
-test('computeChildToParentUV and computeCameraToLevelUV preserve float64 precision at zoom 10000', () => {
+test('computeChildToParentUV and computeCameraToLevelUV preserve float64 precision at zoom 500,000', () => {
   const aspect = 1.6;
-  const cam = { cx: 0.21345, cy: -0.14567, zoom: 10000 };
+  const cam = { cx: 0.21345, cy: -0.04567, zoom: 500_000 };
   const { lo, hi } = selectDisplayLevels(cam.zoom);
   const loDom = levelDomainSize(lo, aspect);
   const hiDom = levelDomainSize(hi, aspect);
@@ -192,7 +194,6 @@ test('computeChildToParentUV and computeCameraToLevelUV preserve float64 precisi
   const parentRect = { cx: loSnap.cx, cy: loSnap.cy, w: loDom.w, h: loDom.h };
   const uvMap = computeChildToParentUV(childRect, parentRect);
 
-  // Verify corners & center map identically to world coordinates
   for (const [u, v] of [[0, 0], [0.5, 0.5], [1, 1], [0.23, 0.81]]) {
     const wxChild = childRect.cx + (u - 0.5) * childRect.w;
     const wyChild = childRect.cy + (v - 0.5) * childRect.h;
@@ -216,24 +217,22 @@ test('computeChildToParentUV and computeCameraToLevelUV preserve float64 precisi
   }
 });
 
-test('computeScaleTimeStep and computeEddyDt enforce scale invariance and stability cap', () => {
+test('computeScaleTimeStep and computeEddyDt enforce exact scale invariance across 21 levels', () => {
   assert.equal(computeScaleTimeStep(0.5, 100, 'realtime'), 0.025);
   assert.equal(computeScaleTimeStep(0.0001, 100, 'realtime'), 0.001);
 
   const dtFrame = 1 / 60;
-  // At viewed level corresponding to zoom = 2^level, eddy dt stays ~ dtFrame across zoom 1..16000
-  for (let level = 0; level <= 13; level++) {
+  for (let level = 0; level < MAX_LEVELS; level++) {
     const zoom = Math.pow(LEVEL_RATIO, level);
     const dtWorld = computeScaleTimeStep(dtFrame, zoom, 'auto');
     const eddyDt = computeEddyDt(dtWorld, level);
     assert.ok(Math.abs(eddyDt - dtFrame) < 1e-12, `scale invariance failed at level ${level}`);
   }
 
-  // Stability cap at 0.032
-  assert.equal(computeEddyDt(0.025, 13), 0.032);
+  assert.equal(computeEddyDt(0.025, 20), 0.032);
 });
 
-test('selectDisplayLevels C2 continuity and computeLevelDetailWeight monotonicity', () => {
+test('selectDisplayLevels C2 continuity up to k=20 and computeLevelDetailWeight monotonicity', () => {
   for (let k = 1; k < MAX_LEVELS; k++) {
     const zBoundary = (Math.pow(2, k) * COV_MIN) / BASE_DOMAIN_H;
     const below = selectDisplayLevels(zBoundary * (1 - 1e-6));
@@ -263,12 +262,12 @@ test('selectDisplayLevels C2 continuity and computeLevelDetailWeight monotonicit
   }
 });
 
-test('computeSubcycleSchedule orders coarse-to-fine, runs displayed levels every frame, and averages <= 4.2 levels at viewLevel=12', () => {
-  const viewLevel = 12;
-  const loLevel = 11;
-  const maxActive = 13;
+test('computeSubcycleSchedule handles viewLevel=19 without bit-shift overflow and averages <= 4.5 levels', () => {
+  const viewLevel = 19;
+  const loLevel = 18;
+  const maxActive = 20;
   let totalStepped = 0;
-  const cycleFrames = 32;
+  const cycleFrames = 64;
 
   for (let f = 0; f < cycleFrames; f++) {
     const sched = computeSubcycleSchedule(f, maxActive, viewLevel, loLevel);
@@ -276,7 +275,7 @@ test('computeSubcycleSchedule orders coarse-to-fine, runs displayed levels every
     for (let i = 1; i < sched.length; i++) {
       assert.ok(sched[i].level > sched[i - 1].level);
     }
-    for (const level of [11, 12, 13]) {
+    for (const level of [18, 19, 20]) {
       const found = sched.find((s) => s.level === level);
       assert.ok(found && found.dtMult === 1, `displayed/lookahead level ${level} must step every frame`);
     }
@@ -284,75 +283,54 @@ test('computeSubcycleSchedule orders coarse-to-fine, runs displayed levels every
       if (item.level >= loLevel) {
         assert.equal(item.dtMult, 1);
       } else {
-        assert.equal(item.dtMult, Math.min(32, 1 << (loLevel - item.level)));
+        const diff = loLevel - item.level;
+        assert.equal(item.dtMult, diff >= 6 ? 64 : (1 << diff));
       }
     }
   }
 
   const avgStepped = totalStepped / cycleFrames;
-  assert.ok(avgStepped <= 4.2, `expected avg <= 4.2, got ${avgStepped}`);
+  assert.ok(avgStepped <= 4.5, `expected avg <= 4.5, got ${avgStepped}`);
 });
 
-test('jets presets and color helpers meet geometric and optical contracts', () => {
-  assert.deepEqual(Object.keys(JET_PRESETS), ['twin', 'tri', 'quad', 'none']);
+test('flow presets, Reynolds regime classification, and two-fluid swatch helpers', () => {
+  assert.deepEqual(Object.keys(FLOW_PRESETS), ['mixing', 'counter', 'wake', 'none']);
+  assert.equal(RE_CRITICAL, 720);
+  assert.equal(RE_TURBULENT, 1650);
+
+  const lam = computeFlowRegime(0.35, 1.0, 'mixing');
+  assert.equal(lam.name, 'laminar');
+  assert.equal(lam.turbFactor, 0);
+  assert.ok(lam.reynolds < RE_CRITICAL);
+
+  const trans = computeFlowRegime(1.05, 1.0, 'mixing');
+  assert.equal(trans.name, 'transitional');
+  assert.ok(trans.turbFactor > 0.3 && trans.turbFactor < 0.6);
+  assert.ok(trans.reynolds >= RE_CRITICAL && trans.reynolds < 1500);
+
+  const turb = computeFlowRegime(2.15, 1.0, 'mixing');
+  assert.equal(turb.name, 'turbulent');
+  assert.equal(turb.turbFactor, 1);
+  assert.ok(turb.reynolds >= RE_TURBULENT);
+
+  let prevTurb = -1;
+  for (let s = 0; s <= 3.0; s += 0.1) {
+    const r = computeFlowRegime(s, 1.0, 'mixing');
+    assert.ok(r.turbFactor >= prevTurb - 1e-15);
+    prevTurb = r.turbFactor;
+  }
+
+  const free = computeFlowRegime(0.35, 1.0, 'none');
+  assert.equal(free.name, 'free');
+  assert.equal(free.turbFactor, 1.0);
+
+  assert.ok(Math.abs(computeBaseSpeed(1.0) - 0.48) < 1e-12);
+  assert.ok(Math.abs(computeKinematicViscosity(1.0) - 0.0015) < 1e-12);
 
   const red = hsvToRgb(0, 1, 1);
   assert.deepEqual(red, { r: 1, g: 0, b: 0 });
-  const wrapped = hsvToRgb(1.25, 1, 1);
-  const direct = hsvToRgb(0.25, 1, 1);
-  assert.ok(Math.abs(wrapped.r - direct.r) < 1e-12);
-  assert.ok(Math.abs(wrapped.g - direct.g) < 1e-12);
-
-  for (let i = 0; i < 10; i++) {
-    const c = generatePavelColor();
-    assert.ok(c.r >= 0 && c.g >= 0 && c.b >= 0);
-    assert.ok(Math.max(c.r, c.g, c.b) <= 0.15 + 1e-12);
-  }
-
-  assert.deepEqual(evaluateJets('none', 1.5), []);
-
-  const twin = evaluateJets('twin', 2.0);
-  assert.equal(twin.length, 2);
-  assert.equal(twin[0].x, -0.28);
-  assert.equal(twin[0].y, -0.048);
-  assert.equal(twin[1].x, 0.28);
-  assert.equal(twin[1].y, 0.048);
-  assert.equal(twin[0].radius, 0.022);
-  assert.equal(twin[1].radius, 0.022);
-  for (const j of twin) {
-    const maxCh = Math.max(j.r, j.g, j.b);
-    assert.ok(maxCh >= 1.35 - 1e-9 && maxCh <= 1.65 + 1e-9);
-    const speed = Math.hypot(j.vx, j.vy);
-    assert.ok(speed >= 1.30 * 0.78 - 1e-9 && speed <= 1.30 * 1.38 + 1e-9);
-  }
-
-  const tri = evaluateJets('tri', 1.0);
-  assert.equal(tri.length, 3);
-  for (const j of tri) {
-    assert.ok(Math.abs(Math.hypot(j.x, j.y) - 0.36) < 1e-12);
-    assert.equal(j.radius, 0.021);
-  }
-
-  const quad = evaluateJets('quad', 1.0);
-  assert.equal(quad.length, 4);
-  for (const j of quad) {
-    assert.equal(j.radius, 0.019);
-  }
-
-  // colorCycle: false keeps normalized hue constant across time; strength: 0 zeros velocity; sway: 0 fixes angle
-  const a = evaluateJets('twin', 0.0, { strength: 0, sway: 0, colorCycle: false });
-  const b = evaluateJets('twin', 5.0, { strength: 0, sway: 0, colorCycle: false });
-  assert.equal(a[0].vx, 0);
-  assert.equal(a[0].vy, 0);
-  const maxA = Math.max(a[0].r, a[0].g, a[0].b);
-  const maxB = Math.max(b[0].r, b[0].g, b[0].b);
-  assert.ok(Math.abs(a[0].r / maxA - b[0].r / maxB) < 1e-12);
-  assert.ok(Math.abs(a[0].g / maxA - b[0].g / maxB) < 1e-12);
-  assert.ok(Math.abs(a[0].b / maxA - b[0].b / maxB) < 1e-12);
-
-  const s0 = evaluateJets('twin', 0.0, { sway: 0 });
-  const s1 = evaluateJets('twin', 3.7, { sway: 0 });
-  const ang0 = Math.atan2(s0[0].vy, s0[0].vx);
-  const ang1 = Math.atan2(s1[0].vy, s1[0].vx);
-  assert.ok(Math.abs(ang0 - ang1) < 1e-12);
+  const c0 = generateTwoFluidSplatColor(0);
+  const c1 = generateTwoFluidSplatColor(1);
+  assert.ok(c0.r > 0.8 && c0.g === 1.0);
+  assert.ok(c1.r < -0.8 && c1.g === 1.0);
 });

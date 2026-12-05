@@ -34,14 +34,14 @@ function assert(cond, msg) {
 }
 
 function startStaticServer() {
-  const sitePath = path.join(ROOT, 'site/index.html');
-  const docsPath = path.join(REPO_ROOT, 'docs/turbulence-multi-scale.html');
-  const htmlPath = fs.existsSync(sitePath) ? sitePath : docsPath;
-  if (!fs.existsSync(htmlPath)) {
-    throw new Error(`Built HTML not found at ${sitePath} or ${docsPath}. Run "npm run build" first.`);
-  }
+  const htmlPath = path.join(ROOT, 'site/index.html');
   const html = fs.readFileSync(htmlPath);
   const server = http.createServer((req, res) => {
+    if (req.url === '/favicon.ico') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -74,8 +74,9 @@ function checkNoErrors(errors, label) {
 function assertFluidHealthy(sharpness, stats, label, opts = {}) {
   const {
     minMeanLuma = 0.03,
-    minMaxLuma = 0.35,
-    minGradEnergy = 0.01,
+    minMaxLuma = 0.50,
+    minContrast = 0.20,
+    minGradEnergy = 0.0035,
     minViewLevel = 0,
   } = opts;
   assert(stats.glError === 0, `${label}: WebGL error glError=${stats.glError}`);
@@ -91,6 +92,10 @@ function assertFluidHealthy(sharpness, stats, label, opts = {}) {
   assert(
     sharpness.maxLuma > minMaxLuma,
     `${label}: maxLuma=${sharpness.maxLuma.toFixed(4)} <= ${minMaxLuma}`
+  );
+  assert(
+    sharpness.maxLuma - sharpness.meanLuma > minContrast,
+    `${label}: contrast=${(sharpness.maxLuma - sharpness.meanLuma).toFixed(4)} <= ${minContrast}`
   );
   assert(
     sharpness.gradEnergy > minGradEnergy,
@@ -161,69 +166,136 @@ async function main() {
 
     await page.goto(targetUrl, { waitUntil: 'domcontentloaded' });
     await waitForReady(page);
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(200);
 
-    // 1. Default Twin Shear at 1x
-    const z1 = await page.evaluate(() => {
+    // 1. Laminar regime (flowSpeed: 0.35) at 1x and 1000x
+    const lam1x = await page.evaluate(() => {
+      window.__turbulence.setConfig({ preset: 'mixing', flowSpeed: 0.35, paused: false });
+      window.__turbulence.clear();
       window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
-      const st = window.__turbulence.stepFrames(10, 1 / 60);
+      const st = window.__turbulence.stepFrames(60, 1 / 60);
       const sharp = window.__turbulence.sampleSharpness();
       return { st, sharp };
     });
-    assert(z1.st.preset === 'twin', `Expected default preset 'twin', got '${z1.st.preset}'`);
-    assert(z1.st.stats.viewLevel === 0, `Expected viewLevel 0 at 1x, got ${z1.st.stats.viewLevel}`);
-    assertFluidHealthy(z1.sharp, z1.st.stats, 'desktop-1x', { minViewLevel: 0 });
-    await page.screenshot({ path: path.join(shotsDir, '01-zoom-1x.png') });
-    report.desktop.zoom1x = { stats: z1.st.stats, sharpness: z1.sharp };
+    assert(lam1x.st.preset === 'mixing', `Expected 'mixing', got '${lam1x.st.preset}'`);
+    assert(lam1x.st.regime.name === 'laminar', `Expected laminar regime, got ${JSON.stringify(lam1x.st.regime)}`);
+    assert(lam1x.st.regime.turbFactor === 0, `Expected turbFactor=0 at laminar speed`);
+    assert(
+      lam1x.sharp.vertGradEnergy > 0.006 && lam1x.sharp.horizGradEnergy < 0.002,
+      `Expected sharp flat boundary at laminar 1x, got vert=${lam1x.sharp.vertGradEnergy.toFixed(5)}, horiz=${lam1x.sharp.horizGradEnergy.toFixed(5)}`
+    );
+    assertFluidHealthy(lam1x.sharp, lam1x.st.stats, 'desktop-laminar-1x', { minViewLevel: 0, minGradEnergy: 0.006 });
+    await page.screenshot({ path: path.join(shotsDir, '01-laminar-1x.png') });
+    report.desktop.laminar1x = { regime: lam1x.st.regime, stats: lam1x.st.stats, sharpness: lam1x.sharp };
 
-    // Frame timing at 1x (24 stepped frames with render)
-    const timing1x = await page.evaluate(() => {
-      const N = 24;
-      const t0 = performance.now();
-      for (let i = 0; i < N; i++) {
-        window.__turbulence.stepFrames(1, 1 / 60);
+    const lam1000x = await page.evaluate(() => {
+      for (const z of [16, 200, 1000]) {
+        const c = window.__turbulence.state().cam;
+        window.__turbulence.setCamera({ cx: c.cx, cy: c.cy, zoom: z });
+        window.__turbulence.focusBoundary();
+        window.__turbulence.stepFrames(z === 1000 ? 20 : 8, 1 / 60);
       }
-      const gl = document.getElementById('sim-canvas')?.getContext('webgl2');
-      if (gl) gl.finish();
-      const dtMs = (performance.now() - t0) / N;
-      return { avgFrameMs: Number(dtMs.toFixed(3)), steppedLevels: window.__turbulence.state().stats.steppedLevels };
-    });
-    report.desktop.timing1x = timing1x;
-
-    // 2. Zoom 12x centered on (0, 0)
-    const z12 = await page.evaluate(() => {
-      window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 12 });
-      const st = window.__turbulence.stepFrames(28, 1 / 60);
+      const st = window.__turbulence.state();
       const sharp = window.__turbulence.sampleSharpness();
       return { st, sharp };
     });
-    assertFluidHealthy(z12.sharp, z12.st.stats, 'desktop-12x', { minViewLevel: 3, minGradEnergy: 0.012 });
-    await page.screenshot({ path: path.join(shotsDir, '02-zoom-12x.png') });
-    report.desktop.zoom12x = { stats: z12.st.stats, sharpness: z12.sharp };
+    assert(
+      lam1000x.sharp.vertGradEnergy > 0.002 && lam1000x.sharp.horizGradEnergy < 0.0015,
+      `desktop-laminar-1000x expected crisp flat horizontal boundary, got vert=${lam1000x.sharp.vertGradEnergy.toFixed(5)}, horiz=${lam1000x.sharp.horizGradEnergy.toFixed(5)}`
+    );
+    assertFluidHealthy(lam1000x.sharp, lam1000x.st.stats, 'desktop-laminar-1000x', { minViewLevel: 9, minGradEnergy: 0.002 });
+    await page.screenshot({ path: path.join(shotsDir, '02-laminar-1000x.png') });
+    report.desktop.laminar1000x = { stats: lam1000x.st.stats, sharpness: lam1000x.sharp };
 
-    // 3. Zoom 120x centered on (0, 0)
-    const z120 = await page.evaluate(() => {
-      window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 120 });
-      const st = window.__turbulence.stepFrames(28, 1 / 60);
+    // 2. Transitional onset (flowSpeed: 1.05, default) at 1x and 100x on edge
+    const trans1x = await page.evaluate(() => {
+      window.__turbulence.setConfig({ preset: 'mixing', flowSpeed: 1.05 });
+      window.__turbulence.clear();
+      window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
+      const st = window.__turbulence.stepFrames(90, 1 / 60);
       const sharp = window.__turbulence.sampleSharpness();
       return { st, sharp };
     });
-    assertFluidHealthy(z120.sharp, z120.st.stats, 'desktop-120x', { minViewLevel: 6, minGradEnergy: 0.012 });
-    await page.screenshot({ path: path.join(shotsDir, '03-zoom-120x.png') });
-    report.desktop.zoom120x = { stats: z120.st.stats, sharpness: z120.sharp };
+    assert(
+      trans1x.st.regime.name === 'transitional' &&
+        trans1x.st.regime.turbFactor > 0 &&
+        trans1x.st.regime.turbFactor < 1,
+      `Expected transitional regime, got ${JSON.stringify(trans1x.st.regime)}`
+    );
+    assertFluidHealthy(trans1x.sharp, trans1x.st.stats, 'desktop-transitional-1x', { minViewLevel: 0, minGradEnergy: 0.006 });
+    await page.screenshot({ path: path.join(shotsDir, '03-transitional-1x.png') });
+    report.desktop.transitional1x = { regime: trans1x.st.regime, stats: trans1x.st.stats, sharpness: trans1x.sharp };
 
-    // 4. Zoom 1200x centered on (0, 0) + frame timing
-    const z1200 = await page.evaluate(() => {
-      window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1200 });
-      const st = window.__turbulence.stepFrames(28, 1 / 60);
+    const trans100x = await page.evaluate(() => {
+      window.__turbulence.focusBoundary();
+      for (const [z, steps] of [[10, 10], [100, 28]]) {
+        const c = window.__turbulence.state().cam;
+        window.__turbulence.setCamera({ cx: c.cx, cy: c.cy, zoom: z });
+        window.__turbulence.focusBoundary();
+        window.__turbulence.stepFrames(steps, 1 / 60);
+      }
+      window.__turbulence.focusBoundary();
+      window.__turbulence.stepFrames(4, 1 / 60);
+      const st = window.__turbulence.state();
       const sharp = window.__turbulence.sampleSharpness();
       return { st, sharp };
     });
-    assertFluidHealthy(z1200.sharp, z1200.st.stats, 'desktop-1200x', { minViewLevel: 10, minGradEnergy: 0.012 });
-    await page.screenshot({ path: path.join(shotsDir, '04-zoom-1200x.png') });
-    report.desktop.zoom1200x = { stats: z1200.st.stats, sharpness: z1200.sharp };
+    assert(
+      trans100x.sharp.horizGradEnergy > 0.001,
+      `desktop-transitional-100x expected curled boundary (horizGradEnergy > 0.001), got ${trans100x.sharp.horizGradEnergy.toFixed(5)}`
+    );
+    assertFluidHealthy(trans100x.sharp, trans100x.st.stats, 'desktop-transitional-100x', { minViewLevel: 6, minGradEnergy: 0.0045 });
+    await page.screenshot({ path: path.join(shotsDir, '04-transitional-edge-100x.png') });
+    report.desktop.transitional100x = { stats: trans100x.st.stats, sharpness: trans100x.sharp };
 
-    const timing1200x = await page.evaluate(() => {
+    // 3. Turbulent breakdown (flowSpeed: 2.15) at 1x + quantitative roughness increase vs laminar
+    const turb1x = await page.evaluate(() => {
+      window.__turbulence.setConfig({ preset: 'mixing', flowSpeed: 2.15 });
+      window.__turbulence.clear();
+      window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
+      const st = window.__turbulence.stepFrames(90, 1 / 60);
+      const sharp = window.__turbulence.sampleSharpness();
+      return { st, sharp };
+    });
+    assert(turb1x.st.regime.name === 'turbulent', `Expected turbulent regime, got ${JSON.stringify(turb1x.st.regime)}`);
+    assert(
+      turb1x.sharp.horizGradEnergy > lam1x.sharp.horizGradEnergy * 1.8,
+      `Expected turbulent horizGradEnergy (${turb1x.sharp.horizGradEnergy.toFixed(5)}) > 1.8x laminar (${lam1x.sharp.horizGradEnergy.toFixed(5)})`
+    );
+    assertFluidHealthy(turb1x.sharp, turb1x.st.stats, 'desktop-turbulent-1x', { minViewLevel: 0, minGradEnergy: 0.012 });
+    await page.screenshot({ path: path.join(shotsDir, '05-turbulent-1x.png') });
+    report.desktop.turbulent1x = { regime: turb1x.st.regime, stats: turb1x.st.stats, sharpness: turb1x.sharp };
+
+    // 4. Deep boundary zoom: 10x -> 100x -> 1k -> 10k -> 100k -> 1,000,000x (L20) + frame timing
+    const z1M = await page.evaluate(() => {
+      window.__turbulence.focusBoundary();
+      let st10k = null;
+      let focused = null;
+      for (const [z, steps] of [[10, 14], [100, 14], [1000, 14], [10000, 20], [100000, 14], [1_000_000, 28]]) {
+        const c = window.__turbulence.state().cam;
+        window.__turbulence.setCamera({ cx: c.cx, cy: c.cy, zoom: z });
+        focused = window.__turbulence.focusBoundary();
+        const st = window.__turbulence.stepFrames(steps, 1 / 60);
+        if (z === 10000) st10k = st;
+      }
+      focused = window.__turbulence.focusBoundary();
+      window.__turbulence.stepFrames(4, 1 / 60);
+      const st1M = window.__turbulence.state();
+      const sharp = window.__turbulence.sampleSharpness();
+      return { focused, st10k: st10k.stats, st1M: st1M.stats, sharp };
+    });
+    assert(z1M.st10k.viewLevel >= 13, `Expected 10,000x viewLevel >= 13, got ${z1M.st10k.viewLevel}`);
+    assert(z1M.st1M.viewLevel === 20, `Expected 1,000,000x viewLevel === 20, got ${z1M.st1M.viewLevel}`);
+    assert(z1M.focused.found === true, `Expected 1,000,000x focusBoundary found === true`);
+    assert(
+      z1M.sharp.horizGradEnergy > 0.001,
+      `desktop-turbulent-1M expected active 2D swirling boundary (horizGradEnergy > 0.001), got ${z1M.sharp.horizGradEnergy.toFixed(5)}`
+    );
+    assertFluidHealthy(z1M.sharp, z1M.st1M, 'desktop-turbulent-1M', { minViewLevel: 20, minGradEnergy: 0.0045 });
+    await page.screenshot({ path: path.join(shotsDir, '06-turbulent-1M.png') });
+    report.desktop.turbulent1M = z1M;
+
+    const timing1M = await page.evaluate(() => {
       const N = 24;
       let steppedSum = 0;
       const t0 = performance.now();
@@ -239,7 +311,11 @@ async function main() {
         avgSteppedLevels: Number((steppedSum / N).toFixed(2)),
       };
     });
-    report.desktop.timing1200x = timing1200x;
+    assert(
+      timing1M.avgSteppedLevels <= 5.0,
+      `1,000,000x avgSteppedLevels=${timing1M.avgSteppedLevels} > 5.0`
+    );
+    report.desktop.timing1M = timing1M;
 
     // 5. Zoom back out to 1x and verify deep levels (> 2) are evicted cleanly
     const evicted = await page.evaluate(() => {
@@ -265,7 +341,6 @@ async function main() {
       const vw0 = (aspect >= 1 ? aspect : 1) / 1.0;
       const vh0 = (aspect < 1 ? 1 / aspect : 1) / 1.0;
 
-      // Off-center anchor midpoint (well inside Level 0 so clampCamera does not clip)
       const m0x = 580;
       const m0y = 360;
       const worldAnchor = {
@@ -358,22 +433,40 @@ async function main() {
     );
     report.desktop.trackpadPinch = trackpadRes;
 
-    // 7b. Logarithmic zoom slider (#zoom-slider)
+    // 7b. Inline Speed slider (#speed-slider) and Logarithmic zoom slider (#zoom-slider)
+    const speedSliderRes = await page.evaluate(() => {
+      const s = document.getElementById('speed-slider');
+      s.value = '0.35';
+      s.dispatchEvent(new Event('input', { bubbles: true }));
+      const rLam = window.__turbulence.state().regime;
+      s.value = '2.15';
+      s.dispatchEvent(new Event('input', { bubbles: true }));
+      const rTurb = window.__turbulence.state().regime;
+      return { exists: Boolean(s), rLam, rTurb };
+    });
+    assert(
+      speedSliderRes.exists && speedSliderRes.rLam.name === 'laminar' && speedSliderRes.rTurb.name === 'turbulent',
+      `Speed slider failed: ${JSON.stringify(speedSliderRes)}`
+    );
+    report.desktop.speedSlider = speedSliderRes;
+
     const sliderRes = await page.evaluate(() => {
       window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
       const slider = document.getElementById('zoom-slider');
-      slider.value = '750';
+      slider.value = '1900';
       slider.dispatchEvent(new Event('input', { bubbles: true }));
-      window.__turbulence.stepFrames(15, 1 / 60);
+      window.__turbulence.stepFrames(24, 1 / 60);
       return { exists: Boolean(slider), zoom: window.__turbulence.state().cam.zoom };
     });
-    assert(sliderRes.exists && sliderRes.zoom > 1000, `Zoom slider failed: ${JSON.stringify(sliderRes)}`);
+    assert(sliderRes.exists && sliderRes.zoom > 500_000, `Zoom slider failed: ${JSON.stringify(sliderRes)}`);
     report.desktop.zoomSlider = sliderRes;
 
-    // 7c. Continuous Zoom Smoothness Sweep (1.0x -> 16.0x over 90 frames) + octave filmstrip
+    // 7c. Continuous Zoom Smoothness Sweep (1.0x -> 32.0x over 90 frames) + octave filmstrip
     await page.evaluate(() => {
+      window.__turbulence.setConfig({ preset: 'mixing', flowSpeed: 1.8 });
+      window.__turbulence.clear();
       window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
-      window.__turbulence.stepFrames(20, 1 / 60);
+      window.__turbulence.stepFrames(40, 1 / 60);
     });
     const sweepRes = { maxStepMeanLumaDelta: 0, frames: 90, filmstrip: {} };
     let prevMeanLuma = null;
@@ -385,7 +478,7 @@ async function main() {
     ];
     let nextFilmIdx = 0;
     for (let i = 0; i < 90; i++) {
-      const z = Math.pow(16.0, i / 89);
+      const z = Math.pow(32.0, i / 89);
       const frameInfo = await page.evaluate((zoomVal) => {
         window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: zoomVal });
         const st = window.__turbulence.stepFrames(1, 1 / 60);
@@ -417,7 +510,7 @@ async function main() {
     );
     report.desktop.smoothSweep = sweepRes;
 
-    // 8. 1-finger / mouse stir drag
+    // 8. 1-finger / mouse stir drag in Free Draw mode
     await page.evaluate(() => {
       window.__turbulence.setConfig({ paused: false, preset: 'none' });
       window.__turbulence.clear();
@@ -425,7 +518,7 @@ async function main() {
       window.__turbulence.stepFrames(2, 1 / 60);
     });
     const beforeStir = await page.evaluate(() => window.__turbulence.sampleSharpness());
-    assert(beforeStir.maxLuma === 0, `Expected clear canvas before stir check, got ${beforeStir.maxLuma}`);
+    assert(beforeStir.maxLuma === 0, `Expected clear canvas before Free Draw stir check, got ${beforeStir.maxLuma}`);
 
     await page.mouse.move(420, 340);
     await page.mouse.down({ button: 'left' });
@@ -449,14 +542,15 @@ async function main() {
     assert(afterStir.stats.glError === 0, `Stir glError=${afterStir.stats.glError}`);
     report.desktop.stir = { before: beforeStir, after: afterStir.sharp };
 
-    // Restore Twin Shear preset before Settings & Tri-Vortex screenshots
+    // Restore Mixing Layer before Settings & Counter-Shear screenshots
     await page.evaluate(() => {
-      window.__turbulence.setPreset('twin');
+      window.__turbulence.setConfig({ preset: 'mixing', flowSpeed: 1.45 });
+      window.__turbulence.clear();
       window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
       window.__turbulence.stepFrames(80, 1 / 60);
     });
 
-    // 9. Settings drawer open (05-settings-open.png)
+    // 9. Settings drawer open (05b-settings-open.png)
     await page.click('#btn-settings');
     await page.waitForTimeout(100);
     const drawerCheck = await page.evaluate(() => {
@@ -477,23 +571,24 @@ async function main() {
       drawerCheck.width > 200 && drawerCheck.right <= drawerCheck.innerW && drawerCheck.bottom <= drawerCheck.innerH,
       `Settings drawer clipped or malformed: ${JSON.stringify(drawerCheck)}`
     );
-    await page.screenshot({ path: path.join(shotsDir, '05-settings-open.png') });
+    await page.screenshot({ path: path.join(shotsDir, '05b-settings-open.png') });
     report.desktop.drawer = drawerCheck;
 
-    // 10. Tri-Vortex preset (06-tri-vortex.png)
-    await page.click('#preset-chips [data-preset="tri"]');
+    // 10. Counter-Shear preset (07-counter-shear.png)
+    await page.click('#preset-chips [data-preset="counter"]');
     await page.click('#btn-close-settings');
-    const triRes = await page.evaluate(() => {
+    const counterRes = await page.evaluate(() => {
+      window.__turbulence.setConfig({ flowSpeed: 1.35 });
       window.__turbulence.clear();
       window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
       const st = window.__turbulence.stepFrames(90, 1 / 60);
       const sharp = window.__turbulence.sampleSharpness();
       return { st, sharp };
     });
-    assert(triRes.st.preset === 'tri', `Expected preset 'tri', got '${triRes.st.preset}'`);
-    assertFluidHealthy(triRes.sharp, triRes.st.stats, 'desktop-tri-vortex', { minViewLevel: 0 });
-    await page.screenshot({ path: path.join(shotsDir, '06-tri-vortex.png') });
-    report.desktop.triVortex = { stats: triRes.st.stats, sharpness: triRes.sharp };
+    assert(counterRes.st.preset === 'counter', `Expected preset 'counter', got '${counterRes.st.preset}'`);
+    assertFluidHealthy(counterRes.sharp, counterRes.st.stats, 'desktop-counter-shear', { minViewLevel: 0 });
+    await page.screenshot({ path: path.join(shotsDir, '07-counter-shear.png') });
+    report.desktop.counterShear = { stats: counterRes.st.stats, sharpness: counterRes.sharp };
 
     checkNoErrors(errors, 'desktop');
     await desktopCtx.close();
@@ -518,6 +613,8 @@ async function main() {
       const cRect = document.getElementById('sim-canvas').getBoundingClientRect();
       const topHud = document.querySelector('.hud-top-left').getBoundingClientRect();
       const botHud = document.querySelector('.hud-bottom-left').getBoundingClientRect();
+      const speedRect = document.getElementById('speed-slider').getBoundingClientRect();
+      const zoomRect = document.getElementById('zoom-slider').getBoundingClientRect();
       const btns = [...document.querySelectorAll('.control-bar button')].map((b) => {
         const r = b.getBoundingClientRect();
         return {
@@ -538,6 +635,8 @@ async function main() {
         canvas: { w: cRect.width, h: cRect.height },
         topHud: { left: topHud.left, right: topHud.right, top: topHud.top, bottom: topHud.bottom },
         botHud: { left: botHud.left, right: botHud.right, top: botHud.top, bottom: botHud.bottom },
+        speedRect: { left: speedRect.left, right: speedRect.right, w: speedRect.width },
+        zoomRect: { left: zoomRect.left, right: zoomRect.right, w: zoomRect.width },
         btns,
       };
     });
@@ -554,6 +653,14 @@ async function main() {
       mobileLayout.topHud.bottom < mobileLayout.botHud.top,
       `Mobile top/bottom HUD overlap: topHud.bottom=${mobileLayout.topHud.bottom}, botHud.top=${mobileLayout.botHud.top}`
     );
+    assert(
+      mobileLayout.speedRect.w > 120 && mobileLayout.speedRect.right <= 390,
+      `Mobile speed slider malformed: ${JSON.stringify(mobileLayout.speedRect)}`
+    );
+    assert(
+      mobileLayout.zoomRect.w > 120 && mobileLayout.zoomRect.right <= 390,
+      `Mobile zoom slider malformed: ${JSON.stringify(mobileLayout.zoomRect)}`
+    );
     for (const b of mobileLayout.btns) {
       assert(
         b.left >= 0 && b.right <= 390 && b.top >= 0 && b.bottom <= 844 && b.w >= 28 && b.h >= 28,
@@ -562,16 +669,18 @@ async function main() {
     }
 
     const mob1x = await mPage.evaluate(() => {
+      window.__turbulence.setConfig({ preset: 'mixing', flowSpeed: 1.65 });
+      window.__turbulence.clear();
       window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
-      const st = window.__turbulence.stepFrames(10, 1 / 60);
+      const st = window.__turbulence.stepFrames(80, 1 / 60);
       const sharp = window.__turbulence.sampleSharpness();
       return { st, sharp };
     });
     assertFluidHealthy(mob1x.sharp, mob1x.st.stats, 'mobile-1x', { minViewLevel: 0 });
-    await mPage.screenshot({ path: path.join(shotsDir, '07-mobile-1x.png') });
+    await mPage.screenshot({ path: path.join(shotsDir, '08-mobile-1x.png') });
     report.mobile.zoom1x = { stats: mob1x.st.stats, sharpness: mob1x.sharp };
 
-    // Mobile pinch to ~25x and verify sharp fluid
+    // Mobile pinch to ~100x on edge and verify sharp boundary
     const mobPinch = await mPage.evaluate(() => {
       window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
       const canvas = document.getElementById('sim-canvas');
@@ -588,7 +697,6 @@ async function main() {
           })
         );
       };
-      // Repeated pinch-out strokes centered at (195, 422) to reach >= 25x via real touch gestures
       for (let round = 0; round < 3; round++) {
         fire('pointerdown', 201, 175, 422);
         fire('pointerdown', 202, 215, 422);
@@ -601,16 +709,27 @@ async function main() {
         fire('pointerup', 201, 75, 422);
       }
       const pinchedZoom = window.__turbulence.state().cam.zoom;
-      // Set exact 25x centered on (0, 0) for reproducible 08-mobile-pinch-25x.png
-      window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 25 });
-      const st = window.__turbulence.stepFrames(28, 1 / 60);
+      window.__turbulence.focusBoundary();
+      for (const [z, steps] of [[10, 8], [100, 28]]) {
+        const c = window.__turbulence.state().cam;
+        window.__turbulence.setCamera({ cx: c.cx, cy: c.cy, zoom: z });
+        window.__turbulence.focusBoundary();
+        window.__turbulence.stepFrames(steps, 1 / 60);
+      }
+      window.__turbulence.focusBoundary();
+      window.__turbulence.stepFrames(4, 1 / 60);
+      const st = window.__turbulence.state();
       const sharp = window.__turbulence.sampleSharpness();
       return { pinchedZoom, st, sharp };
     });
     assert(mobPinch.pinchedZoom > 10, `Mobile pinch rounds expected >10x, got ${mobPinch.pinchedZoom}`);
-    assertFluidHealthy(mobPinch.sharp, mobPinch.st.stats, 'mobile-25x', { minViewLevel: 4, minGradEnergy: 0.012 });
-    await mPage.screenshot({ path: path.join(shotsDir, '08-mobile-pinch-25x.png') });
-    report.mobile.zoom25x = { pinchedZoom: mobPinch.pinchedZoom, stats: mobPinch.st.stats, sharpness: mobPinch.sharp };
+    assert(
+      mobPinch.sharp.horizGradEnergy > 0.0008,
+      `mobile-100x expected curled boundary (horizGradEnergy > 0.0008), got ${mobPinch.sharp.horizGradEnergy.toFixed(5)}`
+    );
+    assertFluidHealthy(mobPinch.sharp, mobPinch.st.stats, 'mobile-100x', { minViewLevel: 6, minGradEnergy: 0.0045 });
+    await mPage.screenshot({ path: path.join(shotsDir, '13-mobile-pinch-100x.png') });
+    report.mobile.zoom100x = { pinchedZoom: mobPinch.pinchedZoom, stats: mobPinch.st.stats, sharpness: mobPinch.sharp };
     report.mobile.layout = {
       canvas: mobileLayout.canvas,
       docScrollW: mobileLayout.docScrollW,
