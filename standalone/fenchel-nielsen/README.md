@@ -5477,6 +5477,13 @@ that evening), and did not look further.
 anyone but me. The 120 Hz run on the mini was skipped, at his word of 3 Dec. A surface added to the famous
 list later has its kind's story until one is written: the unit test names today's 99, and does not fail.
 
+**Live,** as commit `f6cbfa15` (Fri 4 Dec 2026, pushed at 21:40). GitHub Pages served the pages as `main` held
+them, byte for byte, at 21:42, and the new section and "the scissors and the names" pass against its address,
+33 of 33 (their 32 checks and that no error was logged). Spacesheep version `7041b6dc9c8d`: read back, the
+build's text to its last line, with 34 anchors of Spacesheep's own in it and Spacesheep's own block before the
+end of the body; opened in its viewer's frame by `#k=237&info=1`, the card has the story of `237` and its two
+lines closed, and "Cutting into pairs of pants" opens under the Play button, with no error.
+
 ## Choices of mine he has not judged
 
 - The ⓘ tells a story (Fri 4 Dec 2026): the two accounts folded away, one press from sight, and what he opened
