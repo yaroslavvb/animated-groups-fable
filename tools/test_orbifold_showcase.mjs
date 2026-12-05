@@ -251,6 +251,8 @@ test('escaping, site header extraction, and optional template build', () => {
       ]) {
         assert.ok(!html.includes(ph), `Unreplaced placeholder ${ph} in ${mode} HTML`);
       }
+      assert.ok(html.includes('Even more'), `Missing "Even more" UI label in ${mode} HTML`);
+      assert.ok(html.includes('"evenMore":'), `Missing embedded evenMore catalog data in ${mode} HTML`);
     }
   }
 });
@@ -278,5 +280,50 @@ test('all 103 entries include complete expandable more metadata', () => {
 
     assert.equal(typeof e.more.personalConnections, 'string', `${e.id} more.personalConnections must be a string`);
     assert.ok(e.more.personalConnections.trim().length > 0, `${e.id} more.personalConnections must be non-empty`);
+  }
+});
+
+test('all 103 entries include complete expandable evenMore metadata', () => {
+  assert.equal(catalog.entries.length, 103);
+  for (const e of catalog.entries) {
+    assert.ok(
+      e.evenMore && typeof e.evenMore === 'object' && !Array.isArray(e.evenMore),
+      `${e.id} missing entry.evenMore object`,
+    );
+    assert.equal(typeof e.evenMore.structure, 'string', `${e.id} evenMore.structure must be a string`);
+    assert.ok(e.evenMore.structure.trim().length > 0, `${e.id} evenMore.structure must be non-empty`);
+
+    assert.ok(Array.isArray(e.evenMore.deepConnections), `${e.id} evenMore.deepConnections must be an array`);
+    assert.ok(
+      e.evenMore.deepConnections.length >= 3,
+      `${e.id} evenMore.deepConnections must have at least 3 items`,
+    );
+    for (const [idx, item] of e.evenMore.deepConnections.entries()) {
+      assert.equal(typeof item, 'string', `${e.id} evenMore.deepConnections[${idx}] must be a string`);
+      assert.ok(item.trim().length > 0, `${e.id} evenMore.deepConnections[${idx}] must be non-empty`);
+    }
+
+    assert.ok(Array.isArray(e.evenMore.subgroupWeb), `${e.id} evenMore.subgroupWeb must be an array`);
+    assert.ok(
+      e.evenMore.subgroupWeb.length >= 2,
+      `${e.id} evenMore.subgroupWeb must have at least 2 items`,
+    );
+    for (const [idx, item] of e.evenMore.subgroupWeb.entries()) {
+      assert.equal(typeof item, 'string', `${e.id} evenMore.subgroupWeb[${idx}] must be a string`);
+      assert.ok(item.trim().length > 0, `${e.id} evenMore.subgroupWeb[${idx}] must be non-empty`);
+    }
+
+    assert.ok(
+      Array.isArray(e.evenMore.subtletiesAndSources),
+      `${e.id} evenMore.subtletiesAndSources must be an array`,
+    );
+    assert.ok(
+      e.evenMore.subtletiesAndSources.length >= 2,
+      `${e.id} evenMore.subtletiesAndSources must have at least 2 items`,
+    );
+    for (const [idx, item] of e.evenMore.subtletiesAndSources.entries()) {
+      assert.equal(typeof item, 'string', `${e.id} evenMore.subtletiesAndSources[${idx}] must be a string`);
+      assert.ok(item.trim().length > 0, `${e.id} evenMore.subtletiesAndSources[${idx}] must be non-empty`);
+    }
   }
 });

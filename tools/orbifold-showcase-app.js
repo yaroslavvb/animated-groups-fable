@@ -82,6 +82,34 @@
         }
       : null;
 
+    const cleanStringList = (val) => (
+      Array.isArray(val)
+        ? val
+            .filter((item) => typeof item === "string" && item.trim())
+            .map((item) => item.trim())
+        : []
+    );
+    const rawEvenMore = raw.evenMore && typeof raw.evenMore === "object" && !Array.isArray(raw.evenMore)
+      ? raw.evenMore
+      : null;
+    let evenMore = null;
+    if (rawEvenMore) {
+      const normalizedEvenMore = {
+        structure: typeof rawEvenMore.structure === "string" ? rawEvenMore.structure.trim() : "",
+        deepConnections: cleanStringList(rawEvenMore.deepConnections),
+        subgroupWeb: cleanStringList(rawEvenMore.subgroupWeb),
+        subtletiesAndSources: cleanStringList(rawEvenMore.subtletiesAndSources)
+      };
+      if (
+        normalizedEvenMore.structure ||
+        normalizedEvenMore.deepConnections.length > 0 ||
+        normalizedEvenMore.subgroupWeb.length > 0 ||
+        normalizedEvenMore.subtletiesAndSources.length > 0
+      ) {
+        evenMore = normalizedEvenMore;
+      }
+    }
+
     return Object.assign({}, raw, {
       signature: raw.signature || raw.sig || raw.ascii || "",
       aliases,
@@ -90,6 +118,7 @@
       hook,
       story,
       more,
+      evenMore,
       citations,
       related,
       visualizers: {
@@ -167,6 +196,15 @@
           more.personalConnections || ""
         ].join(" ")
       : "";
+    const evenMore = entry.evenMore;
+    const evenMoreText = evenMore && typeof evenMore === "object"
+      ? [
+          evenMore.structure || "",
+          Array.isArray(evenMore.deepConnections) ? evenMore.deepConnections.join(" ") : "",
+          Array.isArray(evenMore.subgroupWeb) ? evenMore.subgroupWeb.join(" ") : "",
+          Array.isArray(evenMore.subtletiesAndSources) ? evenMore.subtletiesAndSources.join(" ") : ""
+        ].join(" ")
+      : "";
     const blob = normalizeSearch([
       entry.id,
       entry.signature,
@@ -181,6 +219,7 @@
       entry.story,
       entry.realWorld || "",
       moreText,
+      evenMoreText,
       (entry.tags || []).join(" "),
       (entry.lenses || []).join(" "),
       citationText
@@ -1117,6 +1156,54 @@
     return `<div class="more-sections">${blocks.join("")}</div>`;
   }
 
+  function hasEvenMoreContent(evenMore) {
+    if (!evenMore || typeof evenMore !== "object") return false;
+    return Boolean(
+      (evenMore.structure && evenMore.structure.trim()) ||
+      (Array.isArray(evenMore.deepConnections) && evenMore.deepConnections.length > 0) ||
+      (Array.isArray(evenMore.subgroupWeb) && evenMore.subgroupWeb.length > 0) ||
+      (Array.isArray(evenMore.subtletiesAndSources) && evenMore.subtletiesAndSources.length > 0)
+    );
+  }
+
+  function renderEvenMoreSectionsHTML(evenMore) {
+    if (!hasEvenMoreContent(evenMore)) return "";
+    const blocks = [];
+    if (evenMore.structure && evenMore.structure.trim()) {
+      blocks.push(`
+        <div class="more-sub">
+          <h5>Algebraic &amp; Geometric Structure</h5>
+          <p>${escapeHtml(evenMore.structure)}</p>
+        </div>
+      `);
+    }
+    if (Array.isArray(evenMore.deepConnections) && evenMore.deepConnections.length > 0) {
+      blocks.push(`
+        <div class="more-sub">
+          <h5>Deep Connections</h5>
+          <ul>${evenMore.deepConnections.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+        </div>
+      `);
+    }
+    if (Array.isArray(evenMore.subgroupWeb) && evenMore.subgroupWeb.length > 0) {
+      blocks.push(`
+        <div class="more-sub">
+          <h5>Covers, Subgroups &amp; Deformations</h5>
+          <ul>${evenMore.subgroupWeb.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+        </div>
+      `);
+    }
+    if (Array.isArray(evenMore.subtletiesAndSources) && evenMore.subtletiesAndSources.length > 0) {
+      blocks.push(`
+        <div class="more-sub">
+          <h5>Subtleties, Open Questions &amp; Key Papers</h5>
+          <ul>${evenMore.subtletiesAndSources.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+        </div>
+      `);
+    }
+    return `<div class="more-sections even-more-sections">${blocks.join("")}</div>`;
+  }
+
   function renderCardHTML(entry) {
     const primaryAlias = entry.aliases.length > 0 ? entry.aliases[0] : "";
     const secondMetric = entry.groupOrder
@@ -1124,11 +1211,21 @@
       : (entry.areaPi ? `area ${entry.areaPi}` : "");
     const moduliPill = entry.dimT === 0 ? "0D rigid" : `${entry.dimT}D moduli`;
     const moreBody = renderMoreSectionsHTML(entry.more);
+    const evenMoreBody = renderEvenMoreSectionsHTML(entry.evenMore);
     const cardMoreHtml = moreBody
       ? `<details class="card-more">
           <summary>More</summary>
           <div class="card-more-body">${moreBody}</div>
         </details>`
+      : "";
+    const cardEvenMoreHtml = evenMoreBody
+      ? `<details class="card-even-more">
+          <summary>Even more</summary>
+          <div class="card-more-body card-even-more-body">${evenMoreBody}</div>
+        </details>`
+      : "";
+    const cardDisclosuresHtml = (cardMoreHtml || cardEvenMoreHtml)
+      ? `<div class="card-disclosures">${cardMoreHtml}${cardEvenMoreHtml}</div>`
       : "";
 
     return `
@@ -1151,7 +1248,7 @@
         </div>
         <p class="card-hook">${escapeHtml(entry.hook || "")}</p>
         <div class="card-support">${renderSupportChipsHTML(entry)}</div>
-        ${cardMoreHtml}
+        ${cardDisclosuresHtml}
       </article>
     `;
   }
@@ -1403,6 +1500,7 @@
 
     const exportJsonText = JSON.stringify(cleanEntryForExport(entry), null, 2);
     const modalMoreBody = renderMoreSectionsHTML(entry.more);
+    const modalEvenMoreBody = renderEvenMoreSectionsHTML(entry.evenMore);
 
     dom.modalShell.innerHTML = `
       <div class="modal-header">
@@ -1479,6 +1577,14 @@
           ? `<details class="more-details">
               <summary>More — History, examples, applications &amp; stories</summary>
               <div class="more-details-body">${modalMoreBody}</div>
+            </details>`
+          : ""
+        }
+
+        ${modalEvenMoreBody
+          ? `<details class="more-details even-more-details">
+              <summary>Even more — Structure, deep connections, covers &amp; papers</summary>
+              <div class="more-details-body even-more-details-body">${modalEvenMoreBody}</div>
             </details>`
           : ""
         }
@@ -1743,7 +1849,7 @@
           resetAllFilters();
           return;
         }
-        if (target.closest(".card-more")) return;
+        if (target.closest(".card-disclosures, .card-more, .card-even-more")) return;
         const openTrigger = target.closest("[data-open-entry]");
         if (openTrigger) {
           openModal(openTrigger.getAttribute("data-open-entry"), openTrigger, true);
@@ -1753,7 +1859,7 @@
       dom.catalog.addEventListener("keydown", (e) => {
         if (e.key !== "Enter" && e.key !== " ") return;
         const target = e.target instanceof Element ? e.target : null;
-        if (!target || target.closest(".card-more")) return;
+        if (!target || target.closest(".card-disclosures, .card-more, .card-even-more")) return;
         const openTrigger = target.closest("[data-open-entry]");
         if (openTrigger) {
           e.preventDefault();

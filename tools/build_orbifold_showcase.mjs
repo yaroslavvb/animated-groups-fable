@@ -373,8 +373,32 @@ export function loadMoreById(moreDir = path.join(ROOT, 'tools', 'famous-orbifold
   return moreById;
 }
 
+export function loadEvenMoreById(evenMoreDir = path.join(ROOT, 'tools', 'famous-orbifolds-even-more')) {
+  const evenMoreById = Object.create(null);
+  if (!fs.existsSync(evenMoreDir)) return evenMoreById;
+
+  const files = fs
+    .readdirSync(evenMoreDir, { withFileTypes: true })
+    .filter((ent) => ent.isFile() && ent.name.endsWith('.json'))
+    .map((ent) => ent.name)
+    .sort();
+
+  for (const file of files) {
+    const fullPath = path.join(evenMoreDir, file);
+    const parsed = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error(`Expected object map in ${fullPath}`);
+    }
+    for (const [id, val] of Object.entries(parsed)) {
+      evenMoreById[id] = val;
+    }
+  }
+  return evenMoreById;
+}
+
 export function buildCatalog() {
   const moreById = loadMoreById();
+  const evenMoreById = loadEvenMoreById();
   const entryMap = new Map();
   const builtEntries = ENTRIES.map((raw) => {
     if (entryMap.has(raw.id)) {
@@ -399,6 +423,7 @@ export function buildCatalog() {
       summary: raw.summary,
       realWorld: raw.realWorld ?? null,
       more: moreById[raw.id] || null,
+      evenMore: evenMoreById[raw.id] || null,
       references: raw.references,
       related: raw.related,
       support,
