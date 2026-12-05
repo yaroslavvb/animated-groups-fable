@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en" data-page="turbulence-multi-scale">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Turbulence Multi-Scale</title>
+<meta name="description" content="Real-time multi-scale WebGL2 Navier-Stokes turbulence explorer with nested adaptive refinement up to 16,000x zoom and Kolmogorov time dilation.">
+<style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+<canvas id="sim-canvas" aria-label="Interactive multi-scale fluid simulation. Drag to stir, pinch or scroll to zoom, right-drag or two-finger drag to pan." data-ss-comments="off"></canvas>
+
+<div class="hud" aria-label="Simulation controls">
+  <header class="hud-top-left">
+    <div class="pill title-pill">
+      <span class="title-text">Turbulence Multi-Scale</span>
+      <button type="button" class="badge-btn" id="badge-reset" title="Reset view to 1x (0 / R)" aria-label="Zoom and performance readout, click to reset view">
+        <span id="readout">1.0× · L0 · 60 fps</span>
+      </button>
+    </div>
+  </header>
+
+  <nav class="hud-bottom-left" aria-label="Quick tools">
+    <div class="pill control-bar">
+      <div class="seg-group" role="group" aria-label="Pointer tool">
+        <button type="button" class="seg-btn is-active" id="mode-stir" aria-pressed="true" title="Drag to stir fluid">Stir</button>
+        <button type="button" class="seg-btn" id="mode-pan" aria-pressed="false" title="Drag to pan camera">Pan</button>
+      </div>
+      <span class="bar-sep" aria-hidden="true"></span>
+      <div class="seg-group" role="group" aria-label="Zoom">
+        <button type="button" class="bar-btn icon-btn" id="zoom-out" title="Zoom out (-)" aria-label="Zoom out">−</button>
+        <button type="button" class="bar-btn" id="zoom-reset" title="Reset view to 1x (0 / R)">1×</button>
+        <button type="button" class="bar-btn icon-btn" id="zoom-in" title="Zoom in (+)" aria-label="Zoom in">+</button>
+      </div>
+      <span class="bar-sep" aria-hidden="true"></span>
+      <button type="button" class="bar-btn" id="btn-pause" aria-pressed="false" title="Pause / Resume (P)">Pause</button>
+      <button type="button" class="bar-btn" id="btn-burst" title="Inject random splat burst (Space)">Burst</button>
+      <button type="button" class="bar-btn" id="btn-settings" aria-expanded="false" aria-controls="settings-drawer" title="Toggle Settings (G)">Settings</button>
+    </div>
+  </nav>
+
+  <aside class="drawer" id="settings-drawer" aria-label="Simulation settings" hidden>
+    <div class="drawer-head">
+      <span class="drawer-title">Settings</span>
+      <button type="button" class="drawer-close" id="btn-close-settings" aria-label="Close settings">×</button>
+    </div>
+
+    <div class="drawer-body">
+      <section class="ctrl-section">
+        <div class="section-label">Jet Preset</div>
+        <div class="chip-grid" id="preset-chips" role="group" aria-label="Jet Preset">
+          <button type="button" class="chip is-active" data-preset="twin" aria-pressed="true">Twin Shear</button>
+          <button type="button" class="chip" data-preset="tri" aria-pressed="false">Tri-Vortex</button>
+          <button type="button" class="chip" data-preset="quad" aria-pressed="false">Quad Cross</button>
+          <button type="button" class="chip" data-preset="none" aria-pressed="false">Free Draw</button>
+        </div>
+      </section>
+
+      <section class="ctrl-section">
+        <div class="section-label">Jets &amp; Cascade</div>
+        <label class="slider-row">
+          <span class="row-head"><span>Jet Strength</span><span class="val" id="val-jetStrength">1.00</span></span>
+          <input type="range" id="ctrl-jetStrength" min="0" max="2.5" step="0.05" value="1.0">
+        </label>
+        <label class="slider-row">
+          <span class="row-head"><span>Jet Sway</span><span class="val" id="val-jetSway">1.00</span></span>
+          <input type="range" id="ctrl-jetSway" min="0" max="2.5" step="0.05" value="1.0">
+        </label>
+        <label class="toggle-row">
+          <span>Color Cycle</span>
+          <input type="checkbox" id="ctrl-colorCycle" checked>
+        </label>
+        <label class="slider-row">
+          <span class="row-head"><span>Cascade Detail</span><span class="val" id="val-cascadeDetail">1.00</span></span>
+          <input type="range" id="ctrl-cascadeDetail" min="0" max="2.0" step="0.05" value="1.0">
+        </label>
+        <label class="toggle-row">
+          <span>Sharp MacCormack</span>
+          <input type="checkbox" id="ctrl-sharpAdvection" checked>
+        </label>
+        <div class="choice-row">
+          <span>Time Scale</span>
+          <div class="mini-seg" role="group" aria-label="Time Scale">
+            <button type="button" class="mini-btn is-active" data-timescale="auto" aria-pressed="true">Auto</button>
+            <button type="button" class="mini-btn" data-timescale="realtime" aria-pressed="false">Real-Time</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="ctrl-section">
+        <div class="section-label">Fluid Physics</div>
+        <label class="slider-row">
+          <span class="row-head"><span>Vorticity Curl</span><span class="val" id="val-curl">30</span></span>
+          <input type="range" id="ctrl-curl" min="0" max="60" step="1" value="30">
+        </label>
+        <label class="slider-row">
+          <span class="row-head"><span>Dye Fade</span><span class="val" id="val-densityDissipation">0.26</span></span>
+          <input type="range" id="ctrl-densityDissipation" min="0.05" max="2.0" step="0.01" value="0.26">
+        </label>
+        <label class="slider-row">
+          <span class="row-head"><span>Vel Decay</span><span class="val" id="val-velocityDissipation">0.20</span></span>
+          <input type="range" id="ctrl-velocityDissipation" min="0" max="1.5" step="0.02" value="0.2">
+        </label>
+        <label class="slider-row">
+          <span class="row-head"><span>Splat Radius</span><span class="val" id="val-splatRadius">0.25</span></span>
+          <input type="range" id="ctrl-splatRadius" min="0.05" max="0.80" step="0.01" value="0.25">
+        </label>
+      </section>
+
+      <section class="ctrl-section">
+        <div class="section-label">Rendering &amp; Debug</div>
+        <label class="toggle-row">
+          <span>Shading</span>
+          <input type="checkbox" id="ctrl-shading" checked>
+        </label>
+        <label class="toggle-row">
+          <span>Bloom</span>
+          <input type="checkbox" id="ctrl-bloom" checked>
+        </label>
+        <label class="slider-row">
+          <span class="row-head"><span>Bloom Intensity</span><span class="val" id="val-bloomIntensity">0.75</span></span>
+          <input type="range" id="ctrl-bloomIntensity" min="0" max="2.0" step="0.05" value="0.75">
+        </label>
+        <label class="toggle-row">
+          <span>Sunrays</span>
+          <input type="checkbox" id="ctrl-sunrays" checked>
+        </label>
+        <div class="choice-row">
+          <span>Quality</span>
+          <div class="mini-seg" role="group" aria-label="Quality">
+            <button type="button" class="mini-btn is-active" data-quality="auto" aria-pressed="true">Auto</button>
+            <button type="button" class="mini-btn" data-quality="high" aria-pressed="false">High</button>
+            <button type="button" class="mini-btn" data-quality="medium" aria-pressed="false">Medium</button>
+          </div>
+        </div>
+        <label class="toggle-row">
+          <span>Show Level Boxes</span>
+          <input type="checkbox" id="ctrl-showLevels">
+        </label>
+      </section>
+
+      <section class="ctrl-section action-row">
+        <button type="button" class="act-btn" id="act-burst">Random Burst</button>
+        <button type="button" class="act-btn" id="act-clear">Clear</button>
+        <button type="button" class="act-btn" id="act-reset">Reset View</button>
+      </section>
+    </div>
+  </aside>
+
+  <div class="hint-toast" id="hint-toast" role="status" aria-live="polite">
+    Drag to stir · Two-finger pinch to zoom · Space for burst
+  </div>
+</div>
+
+<script>/*__INLINE_JS__*/</script>
+</body>
+</html>

@@ -1,0 +1,444 @@
+import '../../fenchel-nielsen/src/frame-clock.js';
+import {
+  createCamera,
+  clampCamera,
+  zoomAtScreenPoint,
+  selectDisplayLevels,
+} from './math.js';
+import { DEFAULT_CONFIG, createFluidSolver } from './solver.js';
+import { attachFluidGestures } from './gestures.js';
+
+const canvas = document.getElementById('sim-canvas');
+const readoutEl = document.getElementById('readout');
+const badgeResetBtn = document.getElementById('badge-reset');
+const modeStirBtn = document.getElementById('mode-stir');
+const modePanBtn = document.getElementById('mode-pan');
+const zoomOutBtn = document.getElementById('zoom-out');
+const zoomResetBtn = document.getElementById('zoom-reset');
+const zoomInBtn = document.getElementById('zoom-in');
+const pauseBtn = document.getElementById('btn-pause');
+const burstBtn = document.getElementById('btn-burst');
+const settingsBtn = document.getElementById('btn-settings');
+const closeSettingsBtn = document.getElementById('btn-close-settings');
+const drawerEl = document.getElementById('settings-drawer');
+const hintToastEl = document.getElementById('hint-toast');
+
+// Cached viewport/canvas size updated by ResizeObserver & pointerdown/resize (never inside rAF)
+const size = {
+  cssW: Math.max(1, window.innerWidth || 800),
+  cssH: Math.max(1, window.innerHeight || 600),
+  left: 0,
+  top: 0,
+  dpr: Math.min(2, window.devicePixelRatio || 1),
+};
+
+function refreshSizeFromRect() {
+  const rect = canvas.getBoundingClientRect();
+  size.cssW = Math.max(1, Math.round(rect.width) || window.innerWidth || 800);
+  size.cssH = Math.max(1, Math.round(rect.height) || window.innerHeight || 600);
+  size.left = rect.left || 0;
+  size.top = rect.top || 0;
+  size.dpr = Math.min(2, window.devicePixelRatio || 1);
+}
+
+const cam = createCamera();
+const solver = createFluidSolver(canvas, { ...DEFAULT_CONFIG });
+refreshSizeFromRect();
+solver.resize(size.cssW, size.cssH, size.dpr);
+
+let pointerMode = 'stir';
+const pendingSplats = [];
+let fpsSmoothed = 60;
+let lastHudAt = 0;
+let prevRafTime = null;
+let lastFrameDt = 1 / 60;
+let rafId = 0;
+
+// Hint auto-fade after 6s or on first interaction
+let hintDismissed = false;
+const hintTimer = setTimeout(() => dismissHint(), 6000);
+function dismissHint() {
+  if (hintDismissed) return;
+  hintDismissed = true;
+  clearTimeout(hintTimer);
+  hintToastEl.classList.add('is-hidden');
+}
+
+const ro = new ResizeObserver((entries) => {
+  for (const entry of entries) {
+    const cr = entry.contentRect;
+    if (cr.width > 0 && cr.height > 0) {
+      size.cssW = Math.round(cr.width);
+      size.cssH = Math.round(cr.height);
+      size.dpr = Math.min(2, window.devicePixelRatio || 1);
+      clampCamera(cam, size.cssW / Math.max(1, size.cssH));
+      solver.resize(size.cssW, size.cssH, size.dpr);
+    }
+  }
+});
+ro.observe(canvas);
+
+window.addEventListener('resize', () => {
+  refreshSizeFromRect();
+  clampCamera(cam, size.cssW / Math.max(1, size.cssH));
+  solver.resize(size.cssW, size.cssH, size.dpr);
+});
+
+const gestures = attachFluidGestures(
+  canvas,
+  cam,
+  () => size,
+  {
+    getMode: () => pointerMode,
+    getSplatRadius: () => solver.getConfig().splatRadius,
+    getSplatForce: () => solver.getConfig().splatForce,
+    onUserSplat: (splat) => pendingSplats.push(splat),
+    onCameraChange: () => updateHud(true),
+    onInteract: dismissHint,
+    onRefreshSize: refreshSizeFromRect,
+  }
+);
+
+function formatZoom(z) {
+  if (z >= 1000) return `${(z / 1000).toFixed(1)}k×`;
+  if (z >= 10) return `${Math.round(z)}×`;
+  return `${z.toFixed(1)}×`;
+}
+
+function updateHud(force = false, now = performance.now()) {
+  if (!force && now - lastHudAt < 250) return;
+  lastHudAt = now;
+  const cfg = solver.getConfig();
+  const { viewLevel } = selectDisplayLevels(cam.zoom);
+  const fpsStr = cfg.paused ? 'paused' : `${Math.round(fpsSmoothed)} fps`;
+  readoutEl.textContent = `${formatZoom(cam.zoom)} · L${viewLevel} · ${fpsStr}`;
+}
+
+function setMode(nextMode) {
+  pointerMode = nextMode === 'pan' ? 'pan' : 'stir';
+  const isStir = pointerMode === 'stir';
+  modeStirBtn.classList.toggle('is-active', isStir);
+  modeStirBtn.setAttribute('aria-pressed', String(isStir));
+  modePanBtn.classList.toggle('is-active', !isStir);
+  modePanBtn.setAttribute('aria-pressed', String(!isStir));
+}
+
+function toggleDrawer(forceOpen) {
+  const open = typeof forceOpen === 'boolean' ? forceOpen : drawerEl.hidden;
+  drawerEl.hidden = !open;
+  settingsBtn.classList.toggle('is-active', open);
+  settingsBtn.setAttribute('aria-expanded', String(open));
+}
+
+// Slider bindings
+const SLIDER_FIELDS = [
+  { id: 'jetStrength', digits: 2 },
+  { id: 'jetSway', digits: 2 },
+  { id: 'cascadeDetail', digits: 2 },
+  { id: 'curl', digits: 0 },
+  { id: 'densityDissipation', digits: 2 },
+  { id: 'velocityDissipation', digits: 2 },
+  { id: 'splatRadius', digits: 2 },
+  { id: 'bloomIntensity', digits: 2 },
+];
+
+const TOGGLE_FIELDS = [
+  'colorCycle',
+  'sharpAdvection',
+  'shading',
+  'bloom',
+  'sunrays',
+  'showLevels',
+];
+
+function syncControlsFromConfig() {
+  const cfg = solver.getConfig();
+
+  for (const { id, digits } of SLIDER_FIELDS) {
+    const input = document.getElementById(`ctrl-${id}`);
+    const valEl = document.getElementById(`val-${id}`);
+    const v = Number(cfg[id]);
+    if (input) input.value = String(v);
+    if (valEl) valEl.textContent = v.toFixed(digits);
+  }
+
+  for (const id of TOGGLE_FIELDS) {
+    const input = document.getElementById(`ctrl-${id}`);
+    if (input) input.checked = Boolean(cfg[id]);
+  }
+
+  for (const btn of document.querySelectorAll('#preset-chips [data-preset]')) {
+    const active = btn.dataset.preset === cfg.preset;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+
+  for (const btn of document.querySelectorAll('[data-timescale]')) {
+    const active = btn.dataset.timescale === cfg.timeScale;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+
+  for (const btn of document.querySelectorAll('[data-quality]')) {
+    const active = btn.dataset.quality === cfg.quality;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+
+  pauseBtn.textContent = cfg.paused ? 'Resume' : 'Pause';
+  pauseBtn.classList.toggle('is-active', Boolean(cfg.paused));
+  pauseBtn.setAttribute('aria-pressed', String(Boolean(cfg.paused)));
+}
+
+for (const { id, digits } of SLIDER_FIELDS) {
+  const input = document.getElementById(`ctrl-${id}`);
+  const valEl = document.getElementById(`val-${id}`);
+  if (!input) continue;
+  input.addEventListener('input', () => {
+    const v = parseFloat(input.value);
+    if (valEl) valEl.textContent = v.toFixed(digits);
+    solver.setConfig({ [id]: v });
+    dismissHint();
+  });
+}
+
+for (const id of TOGGLE_FIELDS) {
+  const input = document.getElementById(`ctrl-${id}`);
+  if (!input) continue;
+  input.addEventListener('change', () => {
+    solver.setConfig({ [id]: input.checked });
+    dismissHint();
+  });
+}
+
+document.getElementById('preset-chips').addEventListener('click', (ev) => {
+  const btn = ev.target.closest('[data-preset]');
+  if (!btn) return;
+  solver.setConfig({ preset: btn.dataset.preset });
+  syncControlsFromConfig();
+  dismissHint();
+});
+
+for (const btn of document.querySelectorAll('[data-timescale]')) {
+  btn.addEventListener('click', () => {
+    solver.setConfig({ timeScale: btn.dataset.timescale });
+    syncControlsFromConfig();
+    dismissHint();
+  });
+}
+
+for (const btn of document.querySelectorAll('[data-quality]')) {
+  btn.addEventListener('click', () => {
+    solver.setConfig({ quality: btn.dataset.quality });
+    solver.resize(size.cssW, size.cssH, size.dpr);
+    syncControlsFromConfig();
+    dismissHint();
+  });
+}
+
+modeStirBtn.addEventListener('click', () => {
+  setMode('stir');
+  dismissHint();
+});
+
+modePanBtn.addEventListener('click', () => {
+  setMode('pan');
+  dismissHint();
+});
+
+zoomOutBtn.addEventListener('click', () => {
+  gestures.animateZoomBy(1 / 1.8, size.cssW * 0.5, size.cssH * 0.5);
+  dismissHint();
+});
+
+zoomInBtn.addEventListener('click', () => {
+  gestures.animateZoomBy(1.8, size.cssW * 0.5, size.cssH * 0.5);
+  dismissHint();
+});
+
+zoomResetBtn.addEventListener('click', () => {
+  gestures.resetView();
+  dismissHint();
+});
+
+badgeResetBtn.addEventListener('click', () => {
+  gestures.resetView();
+  dismissHint();
+});
+
+pauseBtn.addEventListener('click', () => {
+  const next = !solver.getConfig().paused;
+  solver.setConfig({ paused: next });
+  syncControlsFromConfig();
+  updateHud(true);
+  dismissHint();
+});
+
+burstBtn.addEventListener('click', () => {
+  solver.splatBurst(10, cam);
+  dismissHint();
+});
+
+settingsBtn.addEventListener('click', () => {
+  toggleDrawer();
+  dismissHint();
+});
+
+closeSettingsBtn.addEventListener('click', () => toggleDrawer(false));
+
+document.getElementById('act-burst').addEventListener('click', () => {
+  solver.splatBurst(12, cam);
+  dismissHint();
+});
+
+document.getElementById('act-clear').addEventListener('click', () => {
+  solver.clear();
+  dismissHint();
+});
+
+document.getElementById('act-reset').addEventListener('click', () => {
+  gestures.resetView();
+  dismissHint();
+});
+
+window.addEventListener('keydown', (ev) => {
+  const tag = ev.target && ev.target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+  if (ev.code === 'Space') {
+    ev.preventDefault();
+    solver.splatBurst(10, cam);
+    dismissHint();
+  } else if (ev.key === 'p' || ev.key === 'P') {
+    solver.setConfig({ paused: !solver.getConfig().paused });
+    syncControlsFromConfig();
+    updateHud(true);
+    dismissHint();
+  } else if (ev.key === '+' || ev.key === '=') {
+    gestures.animateZoomBy(1.5, size.cssW * 0.5, size.cssH * 0.5);
+    dismissHint();
+  } else if (ev.key === '-' || ev.key === '_') {
+    gestures.animateZoomBy(1 / 1.5, size.cssW * 0.5, size.cssH * 0.5);
+    dismissHint();
+  } else if (ev.key === '0' || ev.key === 'r' || ev.key === 'R') {
+    gestures.resetView();
+    dismissHint();
+  } else if (ev.key === 'g' || ev.key === 'G') {
+    toggleDrawer();
+    dismissHint();
+  } else if (ev.key === 'l' || ev.key === 'L') {
+    solver.setConfig({ showLevels: !solver.getConfig().showLevels });
+    syncControlsFromConfig();
+    dismissHint();
+  }
+});
+
+function tick(now) {
+  let dt = lastFrameDt;
+  if (prevRafTime !== null) {
+    const raw = (now - prevRafTime) / 1000;
+    if (raw > 0.001 && raw < 0.25) {
+      dt = raw;
+      lastFrameDt = raw;
+    }
+  }
+  prevRafTime = now;
+
+  const instFps = 1 / Math.max(0.001, dt);
+  fpsSmoothed = fpsSmoothed * 0.9 + instFps * 0.1;
+
+  gestures.stepAnimation(dt);
+  const splats = pendingSplats.length ? pendingSplats.splice(0, pendingSplats.length) : [];
+  solver.step(dt, cam, splats);
+  solver.render(cam);
+  updateHud(false, now);
+
+  rafId = requestAnimationFrame(tick);
+}
+
+syncControlsFromConfig();
+updateHud(true);
+rafId = requestAnimationFrame(tick);
+
+window.__turbulence = {
+  state() {
+    const config = solver.getConfig();
+    return {
+      cam: { cx: cam.cx, cy: cam.cy, zoom: cam.zoom },
+      stats: solver.getStats(cam),
+      fps: Math.round(fpsSmoothed * 10) / 10,
+      mode: pointerMode,
+      preset: config.preset,
+      config,
+    };
+  },
+  setCamera(patch = {}) {
+    if (typeof patch.cx === 'number') cam.cx = patch.cx;
+    if (typeof patch.cy === 'number') cam.cy = patch.cy;
+    if (typeof patch.zoom === 'number') cam.zoom = patch.zoom;
+    clampCamera(cam, size.cssW / Math.max(1, size.cssH));
+    solver.render(cam);
+    updateHud(true);
+    return { cx: cam.cx, cy: cam.cy, zoom: cam.zoom };
+  },
+  zoomAt(factor, sx, sy) {
+    const cx = sx ?? size.cssW * 0.5;
+    const cy = sy ?? size.cssH * 0.5;
+    zoomAtScreenPoint(cam, factor, cx, cy, size.cssW, size.cssH);
+    solver.render(cam);
+    updateHud(true);
+    return { cx: cam.cx, cy: cam.cy, zoom: cam.zoom };
+  },
+  setPreset(name) {
+    solver.setConfig({ preset: name });
+    syncControlsFromConfig();
+    return solver.getConfig().preset;
+  },
+  setConfig(patch) {
+    solver.setConfig(patch);
+    syncControlsFromConfig();
+    updateHud(true);
+    return solver.getConfig();
+  },
+  stepFrames(n, dt = 1 / 60) {
+    const count = Math.max(0, Math.floor(n));
+    for (let i = 0; i < count; i++) {
+      gestures.stepAnimation(dt);
+      const splats = pendingSplats.length ? pendingSplats.splice(0, pendingSplats.length) : [];
+      solver.step(dt, cam, splats);
+    }
+    solver.render(cam);
+    updateHud(true);
+    return this.state();
+  },
+  splat(wx, wy, vx, vy, rgb = { r: 0.2, g: 0.9, b: 1.0 }, radius) {
+    const r = Array.isArray(rgb) ? rgb[0] : (rgb?.r ?? 0.2);
+    const g = Array.isArray(rgb) ? rgb[1] : (rgb?.g ?? 0.9);
+    const b = Array.isArray(rgb) ? rgb[2] : (rgb?.b ?? 1.0);
+    const rad = typeof radius === 'number' ? radius : (solver.getConfig().splatRadius * 0.09) / cam.zoom;
+    pendingSplats.push({ x: wx, y: wy, vx, vy, radius: rad, r, g, b });
+  },
+  burst(n = 10) {
+    solver.splatBurst(n, cam);
+    solver.render(cam);
+    updateHud(true);
+  },
+  clear() {
+    pendingSplats.length = 0;
+    solver.clear();
+    solver.render(cam);
+    updateHud(true);
+  },
+  resetView() {
+    cam.cx = 0;
+    cam.cy = 0;
+    cam.zoom = 1.0;
+    clampCamera(cam, size.cssW / Math.max(1, size.cssH));
+    solver.render(cam);
+    updateHud(true);
+    return { cx: cam.cx, cy: cam.cy, zoom: cam.zoom };
+  },
+  sampleSharpness() {
+    return solver.sampleSharpness();
+  },
+};

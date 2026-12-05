@@ -106,6 +106,16 @@ loop with ← → (shift for finer steps).
   moduli spaces, and Thurston's 4 bad orbifolds), cross-linked to the
   visualizers and *Orbifolds in the world*.
 
+- **Turbulence Multi-Scale** ([docs/turbulence-multi-scale.html](docs/turbulence-multi-scale.html),
+  source in [standalone/turbulence-multi-scale/](standalone/turbulence-multi-scale/), mirror at
+  https://spacesheep.dev/@yaroslavvb/turbulence-multi-scale) —
+  reproduction of Pavel Dobryakov's WebGL Fluid Simulation with continuous
+  multi-colored jets, simultaneous two-finger pinch-to-zoom &amp; pan
+  (touch, Mac trackpad, mouse wheel), and a 14-level telescoping
+  Navier–Stokes cascade with Kolmogorov time dilation so filaments stay
+  razor-sharp from 1× up to 16,000× zoom. See its
+  [README](standalone/turbulence-multi-scale/README.md).
+
 ## The computation (`enumerate/`)
 
 The classification is recomputed from scratch in exact rational arithmetic
