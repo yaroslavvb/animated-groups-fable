@@ -1,5 +1,15 @@
 {
   "23i": {
+    "peopleAndStory": [
+      "Carl Friedrich Gauss (1801) reduced binary quadratic forms inside a triangular sliver before Richard Dedekind (1877) named its coordinate j(τ). Felix Klein and Robert Fricke (1890–1892) mapped its congruence quotients Γ₀(N) and Γ(N)—and with Georg Pick (1886) revealed that non-congruence subgroups also lurk inside PSL(2,ℤ).",
+      "A twentieth-century wave turned 23∞ into an analytic powerhouse: Hans Maass (1949) introduced non-holomorphic waveforms on it, Atle Selberg (1956) built his trace formula around its closed geodesics, and John McKay's 1978 note to John Thompson on 196884 = 1 + 196883 sparked Conway and Norton's (1979) Monstrous Moonshine—proved by Richard Borcherds (1992, Fields Medal 1998).",
+      "At the 2006 Madrid ICM, Étienne Ghys bridged topology, dynamics, and number theory—accompanied by Jos Leys's 3D animations—by proving that periodic geodesics on 23∞ are topologically identical to the chaotic Lorenz knots Joan Birman and Robert Williams (1983) had extracted from Edward Lorenz's 1963 atmospheric convection equations."
+    ],
+    "openQuestions": [
+      "Selberg's eigenvalue conjecture (1965, open in general): Atle Selberg conjectured λ₁ ≥ 1/4 for every congruence subgroup of PSL(2,ℤ), proving 3/16 himself; Henry Kim and Peter Sarnak (2003) reached 975/4096 ≈ 0.2380, while 23∞ itself clears 1/4 easily at λ₁ ≈ 91.14.",
+      "Arithmetic Quantum Unique Ergodicity (posed 1994, solved 2006–2010): Zeev Rudnick and Peter Sarnak asked whether high-energy Hecke–Maass waves on 23∞ ever scar on geodesics; Elon Lindenstrauss (2006, Fields Medal 2010) proved equidistribution up to cusp escape, and Kannan Soundararajan (2010) closed that final loophole.",
+      "Unbounded denominators (posed 1971, solved 2021/2025): A. O. L. Atkin and H. P. F. Swinnerton-Dyer asked whether bounded Fourier denominators single out congruence forms inside PSL(2,ℤ); fifty years later, Frank Calegari, Vesselin Dimitrov, and Yunqing Tang (2021; JAMS 2025) proved yes."
+    ],
     "structure": "PSL(2,ℤ) = SL(2,ℤ)/{±I} splits cleanly as the free product ℤ₂ ∗ ℤ₃ = ⟨S, R | S² = R³ = 1⟩, realized by S = [0 −1; 1 0] (order 2, fixing i) and R = ST = [0 −1; 1 1] (order 3, fixing e^{2πi/3}), with parabolic cusp generator T = S⁻¹R = [1 1; 0 1] of cusp width 1. Its abelianization is ℤ₂ × ℤ₃ ≅ ℤ₆, whereas its central extension SL(2,ℤ) ≅ ℤ₄ ∗_{ℤ₂} ℤ₆ abelianizes to ℤ₁₂—accounting for the 12th-root-of-unity multiplier of η(τ)² and the strict invariance of Δ(τ) = η(τ)²⁴. As a (2, 3, ∞) triangle orbifold (χ = −1/6, area π/3), it is arithmetic (invariant trace field ℚ) and 0D rigid.",
     "deepConnections": [
       "Bass–Serre tree: the action of PSL(2,ℤ) ≅ ℤ₂ ∗ ℤ₃ on ℍ² retracts equivariantly onto the (2, 3)-biregular Bass–Serre tree embedded along the arc between i and e^{2πi/3} (Jean-Pierre Serre, Trees, 1977/1980), turning finite-index subgroup enumeration into finite (2, 3)-bipartite coset graphs (Farey symbols).",
@@ -19,6 +29,15 @@
     ]
   },
   "star-23i": {
+    "peopleAndStory": [
+      "Splitting Dedekind's keyhole along the imaginary axis yields the reflection triangle group PGL(2,ℤ). Working at Princeton's IAS in 1945, Carl Ludwig Siegel established in the Annals of Mathematics that this (π/2, π/3, 0) chamber achieves the sharp non-compact area floor π/6—exactly seven times compact ∗237's minimum π/42.",
+      "Hans Maass's (1949) waveforms and Atle Selberg's (1956) trace formula split 23∞'s spectrum across ∗23∞'s mirrors into Dirichlet (odd) and Neumann (even) billiard modes, enabling Dennis Hejhal (1992) and quantum-chaos physicists to test high-lying Maass eigenvalues directly as waves bouncing inside three curved walls.",
+      "In 1984 Oriol Bohigas, Marie-Joya Giannoni, and Charles Schmit conjectured that classically chaotic billiards follow random-matrix GOE level repulsion; in 1992 Giannoni and Schmit—with Eugene Bogomolny and Bertrand Georgeot—found integrable-like Poisson spacing on their own chaotic ∗23∞ billiard, a departure from GOE rigorously backed by Wenzhi Luo and Peter Sarnak's (1994) number-variance proof."
+    ],
+    "openQuestions": [
+      "Exact Poisson spacing on the modular billiard (1992, still open): Bogomolny, Georgeot, Giannoni, and Schmit observed Poisson-like spacing on ∗23∞ and Luo and Sarnak (1994) proved its number variance breaks GOE predictions, yet rigorously proving that Dirichlet and Neumann Maass eigenvalues obey exact Poisson nearest-neighbor statistics remains open.",
+      "Simple-spectrum conjecture for ∗23∞ (still open): Are all Laplacian eigenvalues on the Dirichlet and Neumann ∗23∞ billiards simple (multiplicity one)? Extensive numerical searches by Dennis Hejhal and by Andrew Booker and Andreas Strömbergsson uncover zero degeneracies, yet proving spectral simplicity even on this minimal cusped billiard remains open."
+    ],
     "structure": "PGL(2,ℤ) acts on ℍ² by Möbius maps for det = +1 and anti-Möbius reflections z ↦ (az̄ + b)/(cz̄ + d) for det = −1, realizing the Coxeter reflection group [3, ∞] = ⟨r₁, r₂, r₃ | r₁² = r₂² = r₃² = (r₁r₃)² = (r₂r₃)³ = 1⟩. Its side reflections r₁(z) = −z̄, r₂(z) = 1 − z̄, and r₃(z) = 1/z̄ assemble into the amalgamated free product D₂ ∗_{ℤ₂} D₃ (with vertex stabilizers D₂ = ⟨r₁, r₃⟩ at i and D₃ = ⟨r₂, r₃⟩ at e^{πi/3} amalgamated along ⟨r₃⟩), giving abelianization ℤ₂ × ℤ₂, χ = −1/12, area π/6, arithmeticity over ℚ, and 0D rigidity.",
     "deepConnections": [
       "Arithmetic quantum chaos & Poisson statistics: Eugene Bogomolny, Bertrand Georgeot, Marie-Juliette Giannoni, and Christophe Schmit (Phys. Rev. Lett., 1992) discovered that the ∗23∞ modular billiard violates the Bohigas–Giannoni–Schmit random-matrix (GOE) conjecture—exhibiting Poisson-like level spacing instead of level repulsion—because arithmetic Hecke symmetries produce exponential degeneracies in closed geodesic lengths.",
@@ -38,6 +57,16 @@
     ]
   },
   "iii": {
+    "peopleAndStory": [
+      "Born in Legendre's elliptic modulus and Jacobi's 1829 theta ratios, Γ(2)\\ℍ² ≅ ℙ¹ \\ {0, 1, ∞} transformed complex analysis in 1879 when the 22-year-old Émile Picard used its cover λ(τ) to prove Picard's Little Theorem in barely a page—communicated to the Paris Academy by his mentor Charles Hermite.",
+      "Ivan Sanov (1947) proved Γ̄(2) is freely generated by two shears; Gennadii Belyi (1979) showed covers branched only over {0, 1, ∞} characterize curves over ℚ̄; Alexander Grothendieck (1984) cast them as dessins d'enfants; and Colin Adams (1985) made rigid ∞∞∞ a slicing tool in hyperbolic 3-manifolds.",
+      "Reading Belyi's 1979 proof in a two-page letter from Pierre Deligne, Grothendieck marveled in his 1984 Esquisse d'un Programme that \"never, without a doubt, was such a deep and disconcerting result proved in so few lines\"—realizing Gal(ℚ̄/ℚ) acts faithfully on graphs drawn on ∞∞∞."
+    ],
+    "openQuestions": [
+      "Elementary proof of Picard's theorem (1879, solved 1896–1912): Analysts immediately sought a proof bypassing modular functions; Émile Borel (1896) gave the first elementary proof via growth bounds and Paul Montel (1912) streamlined it with normal families, though Γ(2) stays its geometric core.",
+      "Grothendieck–Teichmüller group (posed 1984, open): Grothendieck asked for a combinatorial description of Gal(ℚ̄/ℚ) inside Aut(π̂₁(∞∞∞)) and complete Galois invariants for dessins; despite Vladimir Drinfeld's (1990) group GT, pinning down Gal(ℚ̄/ℚ) inside GT remains wide open.",
+      "Congruence detection among F₂ covers (1971, solved 2021/2025): Because Γ̄(2) ≅ F₂ surjects onto every two-generator finite group, non-congruence covers vastly dominate; Calegari, Dimitrov, and Tang (2021; JAMS 2025) settled Atkin–Swinnerton-Dyer by proving bounded Fourier denominators single out congruence covers."
+    ],
     "structure": "The projective principal congruence subgroup Γ̄(2) ⊂ PSL(2,ℤ) is a torsion-free free group of rank 2, F₂ = ⟨A, B⟩, generated by the parabolic matrices A = T² = [1 2; 0 1] (fixing ∞) and B = ST⁻²S⁻¹ = [1 0; 2 1] (fixing 0), with the third cusp loop around 1 given by A B⁻¹ = [−3 2; −2 1]. Its abelianization is ℤ², all three cusps have width 2 (partition [2, 2, 2], sum 6, Wohlfahrt level 2), and as the unique rigid hyperbolic thrice-punctured sphere (χ = −1, area 2π) it is arithmetic and has 0D Teichmüller space.",
     "deepConnections": [
       "Belyi's theorem & Grothendieck's dessins d'enfants: because Γ̄(2)\\ℍ² ≅ ℙ¹ \\ {0, 1, ∞}, Gennadii Belyi (1979) proved that a smooth projective curve is defined over ℚ̄ if and only if it admits a finite branched cover unramified outside {0, 1, ∞}. Alexander Grothendieck's Esquisse d'un Programme (1984) turned finite-index subgroups of F₂ = π₁(∞∞∞) into embedded bipartite graphs (dessins d'enfants) carrying a faithful action of the absolute Galois group Gal(ℚ̄/ℚ).",
@@ -57,6 +86,15 @@
     ]
   },
   "star-iii": {
+    "peopleAndStory": [
+      "A classic twist of Stigler's law: French civil servant Charles Haros tabled the mediant law |ad − bc| = 1 in 1802, British geologist John Farey sent a one-page observation without proof to the Philosophical Magazine in 1816 asking for a demonstration, and Augustin-Louis Cauchy promptly proved it—crediting Farey and cementing the Farey name.",
+      "Lester Ford (1938) hung tangent circles at every rational cusp of ∗∞∞∞; Robert Penner (1987) converted horocycle lengths across its ideal triangles into Ptolemy λ-lengths; John Conway (1997) walked its dual tree to classify binary quadratic forms; and Graham, Lagarias, Mallows, Wilks, and Yan (2003) tied its mirror reflections to integral Apollonian circle packings.",
+      "For twenty years number theorists assumed the 2003 local-global conjecture—that every large admissible curvature appears in an integral Apollonian packing—was true. In July 2023, Katherine Stange's CU Boulder group (Summer Haag, Clyde Kertzer, James Rickards, and Stange; Ann. of Math. 2024) spotted stubborn gaps in data plots and proved quadratic and quartic reciprocity obstructions defeat it."
+    ],
+    "openQuestions": [
+      "Apollonian local-global conjecture (2003, disproved 2024; refined version open): Although Jean Bourgain and Alex Kontorovich (Invent. Math., 2014) proved density-one coverage, Haag, Kertzer, Rickards, and Stange (2024) proved reciprocity obstructions kill the strict conjecture; whether a reciprocity-corrected version holds stays open.",
+      "Universal Teichmüller space via ∗∞∞∞ (Penner 1987, ongoing): Penner built punctured-surface coordinates on ∗∞∞∞'s Farey tessellation and proposed extending Ptolemy flips to universal Teichmüller space; characterizing which shear functions on its dual tree yield quasisymmetric homeomorphisms and Weil–Petersson curves stays active."
+    ],
     "structure": "The ideal triangle reflection group ∗∞∞∞ is the universal rank-3 Coxeter group [∞, ∞, ∞] = ⟨r₁, r₂, r₃ | r₁² = r₂² = r₃² = 1⟩ ≅ ℤ₂ ∗ ℤ₂ ∗ ℤ₂. Taking the ideal triangle with vertices (0, 1, ∞) gives explicit anti-Möbius generators r₁(z) = −z̄, r₂(z) = 2 − z̄, and r₃(z) = z̄/(2z̄ − 1), whose pairwise products r₂r₁ = T², r₁r₃ = [1 0; −2 1], and r₂r₃ = [3 −2; 2 −1] generate Γ̄(2). It has abelianization ℤ₂³, χ = −1/2, area π, 0D rigidity, and arithmeticity over ℚ.",
     "deepConnections": [
       "Penner's decorated Teichmüller space & Ptolemy flips: Robert Penner (Comm. Math. Phys., 1987) decorated the Farey tessellation of ∗∞∞∞ with horocycles at every rational vertex p/q; the resulting λ-lengths obey the Ptolemy relation λ_e λ_f = λ_a λ_c + λ_b λ_d across each diagonal flip, realizing the universal Ptolemy groupoid and the A-type Fock–Goncharov cluster variety.",
@@ -76,6 +114,15 @@
     ]
   },
   "2ii": {
+    "peopleAndStory": [
+      "On May 30, 1799, a 22-year-old Carl Friedrich Gauss noted in his diary that matching 1/AGM(1, √2) to the lemniscate integral would \"open an entirely new field of analysis.\" Carl Gustav Jacob Jacobi's Fundamenta Nova (1829) unveiled that field via 2-isogenies and theta functions governed by Γ₀(2) and its conjugate theta group Γ_θ.",
+      "Klein and Fricke (1890–1892) mapped X₀(2)'s genus-0 rational coordinate; A. O. L. Atkin and Joseph Lehner (1970) systematized its Fricke involution W₂; Conway and Norton (1979) matched its Hauptmodul to Monster class 2B; and Gabriela Schmithüsen (2004) with Pascal Hubert and Samuel Lelièvre (2006) pinned Γ₀(2) to the 3-square L-shaped origami.",
+      "Because the 3-square L-shaped origami looks symmetric between horizontal and vertical cylinders, geometers wondered whether flat surfaces could realize the larger Fricke group Γ₀⁺(2) ≅ G₄; Hubert and Schmidt (2001) proved none ever can, while Hubert and Lelièvre (2006) discovered that beyond this unique 3-square Γ₀(2) orbit, prime-square H(2) origamis (n ≥ 5) unexpectedly split into two SL(2,ℤ)-orbits."
+    ],
+    "openQuestions": [
+      "Selberg's λ₁ ≥ 1/4 bound at level 2 and beyond (posed 1965, Γ₀(2) solved 1985; general open): Martin Huxley (1985) verified Selberg's conjecture unconditionally for squarefree levels up to 18 (including Γ₀(2)), and Andrew Booker and Andreas Strömbergsson (2007) pushed verification to squarefree levels ≤ 857, while arbitrary Γ₀(N) stays open.",
+      "Rarity of congruence origami Veech groups (Schmithüsen 2004, open): Although the minimal 3-square origami lands cleanly on congruence Γ₀(2), Gabriela Schmithüsen and Hubert–Lelièvre showed non-congruence Veech groups rapidly overwhelm congruence ones as the number of squares grows; a complete classification of congruence origamis remains open."
+    ],
     "structure": "The Hecke congruence subgroup Γ₀(2) = {[a b; c d] ∈ PSL(2,ℤ) : 2 | c} splits as the free product ℤ ∗ ℤ₂ = ⟨T, E₂ | E₂² = 1⟩, with parabolic generator T = [1 1; 0 1] (fixing ∞, width 1) and elliptic generator E₂ = [1 −1; 2 −1] (order 2 in PSL(2,ℤ), fixing (1 + i)/2), while T⁻¹E₂ = −[1 0; −2 1] generates the width-2 cusp at 0. Its abelianization is ℤ × ℤ₂, its cusp-width partition is [1, 2] (sum 3, Wohlfahrt level 2), and as a (2, ∞, ∞) orbifold (χ = −1/2, area π) it is arithmetic and 0D rigid.",
     "deepConnections": [
       "Atkin–Lehner Fricke involution & Moonshine pairing: the Fricke involution W₂ = (1/√2)[0 −1; 2 0] (τ ↦ −1/(2τ)) normalizes Γ₀(2), swaps its two cusps 0 ↔ ∞, and splits level-2 modular and Maass forms into ±1 eigenspaces—linking the Γ₀(2) Hauptmodul T_2B(τ) = (η(τ)/η(2τ))²⁴ + 24 (Monster class 2B) directly to the Γ₀⁺(2) Hauptmodul T_2A(τ) = T_2B(τ) + 2¹²(η(2τ)/η(τ))²⁴ (Monster class 2A, Baby Monster).",
@@ -95,6 +142,15 @@
     ]
   },
   "3ii": {
+    "peopleAndStory": [
+      "After Klein and Fricke (1890) mapped Γ₀(3)'s four-keyhole fundamental domain, Srinivasa Ramanujan introduced analysts in 1914—and throughout his unpublished Second and Lost Notebooks—to a complete \"signature-3\" cubic analogue of Jacobi's elliptic theory built implicitly on Γ₀(3)'s genus-0 Hauptmodul.",
+      "Nearly eight decades later, brothers Jonathan and Peter Borwein (1991) rediscovered the cubic theta identity a³ = b³ + c³ and built a cubically convergent AGM on Γ₀(3); Bruce Berndt, S. Bhargava, and Frank Garvan (1995) reconstructed all of Ramanujan's alternative-base proofs; and Irene Bouw and Martin Möller (2010) found Γ₀(3) steering the double regular hexagon S₂,₆.",
+      "Gluing two regular hexagons edge-to-edge looks as balanced as Veech's double pentagon, yet its Veech group unexpectedly halts at Γ₀(3) instead of Hecke's larger G₆ ≅ Γ₀⁺(3): one cusp direction cuts the surface into 2 cylinders while the other cuts it into 3, blocking the Fricke swap W₃ just as Hubert and Schmidt's (2001) obstruction predicts."
+    ],
+    "openQuestions": [
+      "Proving Ramanujan's signature-3 notebook claims (posed 1914, solved 1991–1995): Ramanujan recorded dozens of unproved cubic modular equations and fast 1/π series; the Borwein brothers (1991), Borwein–Borwein–Garvan (1994), and Berndt–Bhargava–Garvan (1995) finally proved the entire signature-3 theory systematically via Γ₀(3) modular forms.",
+      "Genus-0 catalog & conceptual Moonshine (catalog solved 2003; theory ongoing): Spurred by Moonshine for Γ₀(3) (class 3B), C. J. Cummins and Sebastian Pauli (2003) classified all congruence subgroups of genus ≤ 24 (confirming 15 genus-0 levels X₀(N)), yet a case-free proof of why genus-0 Hauptmoduls govern sporadic Moonshine remains sought."
+    ],
     "structure": "The level-3 Hecke congruence subgroup Γ₀(3) = {[a b; c d] ∈ PSL(2,ℤ) : 3 | c} is isomorphic to the free product ℤ ∗ ℤ₃ = ⟨T, E₃ | E₃³ = 1⟩, generated by T = [1 1; 0 1] (cusp ∞, width 1) and the order-3 elliptic matrix E₃ = [1 −1; 3 −2] (fixing (3 + i√3)/6), while T⁻¹E₃⁻¹ = [1 0; −3 1] generates the width-3 cusp at 0. Its abelianization is ℤ × ℤ₃, its cusp widths are [1, 3] (sum 4, Wohlfahrt level 3), and as a (3, ∞, ∞) orbifold (χ = −2/3, area 4π/3) it is arithmetic and 0D rigid.",
     "deepConnections": [
       "Ramanujan's signature-3 elliptic theory: Bruce Berndt, S. Bhargava, and Frank Garvan (Trans. AMS, 1995) reconstructed Ramanujan's cubic theory of elliptic functions to base 3 directly from Γ₀(3) modular forms and the Borwein cubic theta identity a(q)³ = b(q)³ + c(q)³, where the hypergeometric inversion ₂F₁(1/3, 2/3; 1; x) uniformizes X₀(3).",
@@ -114,6 +170,16 @@
     ]
   },
   "oi": {
+    "peopleAndStory": [
+      "Andrey Markov discovered x² + y² + z² = 3xyz in his 1879–1880 St. Petersburg thesis on minimal quadratic forms without mentioning hyperbolic geometry. Seventy-five years later, Harvey Cohn (1955) surprised number theorists by revealing Markov's triples as half-traces of simple geodesics on modular o∞.",
+      "Troels Jørgensen (1977, alongside Robert Riley) and William Thurston built the figure-eight knot complement by fibering o∞ over S¹; Greg McShane found his geodesic identity in his 1991 Warwick thesis under Caroline Series; and Maryam Mirzakhani (2004/2007) generalized it into moduli-space volume recursion.",
+      "Commutator subgroups of Fuchsian groups are rarely congruence, making [PSL(2,ℤ), PSL(2,ℤ)]'s congruence at level 6 (Wohlfahrt 1964) a striking surprise—and in 2016 Jean Bourgain, Alexander Gamburd, and Peter Sarnak bridged o∞ to expander graphs by attacking Markov triples modulo primes via Vieta flips."
+    ],
+    "openQuestions": [
+      "Markoff uniqueness conjecture (Frobenius 1913, open): Ferdinand Georg Frobenius asked whether the largest entry z of a positive Markoff triple x² + y² + z² = 3xyz uniquely fixes (x, y, z)—i.e., whether no two inequivalent simple geodesics on modular o∞ share a length. Checked to vast bounds, it stays open.",
+      "Markoff strong approximation mod p (1991/2016, nearly solved 2024): Arthur Baragar and Bourgain–Gamburd–Sarnak conjectured Vieta flips connect all nonzero mod-p Markoff solutions for every prime p; after Bourgain–Gamburd–Sarnak proved almost all primes, William Y. Chen (Ann. of Math., 2024) proved all but finitely many primes.",
+      "Ending Lamination Conjecture for o∞ (Thurston 1982, solved 1999): William Thurston asked if hyperbolic 3-manifolds homeomorphic to o∞ × ℝ are determined by their ending laminations; Yair Minsky (Ann. of Math., 1999) proved o∞ first, anchoring Brock, Canary, and Minsky's full theorem (2012)."
+    ],
     "structure": "The once-punctured torus o∞ has fundamental group π₁(o∞) = ⟨A, B, P | [A, B]P = 1⟩ ≅ F₂ (free of rank 2, abelianization ℤ²), χ = −1, area 2π, and a 2-real-dimensional Teichmüller space T₁,₁ ≅ ℍ² parameterized globally by positive Fricke–Markoff trace triples (x, y, z) = (tr A, tr B, tr AB) satisfying x² + y² + z² = xyz (where x = 2 cosh(ℓ_A/2)). At the equilateral modular commutator point Γ' = [PSL(2,ℤ), PSL(2,ℤ)], explicit generators A = [2 1; 1 1] and B = [2 −1; −1 1] (traces 3, 3, 3) yield [A, B] = [−1 −6; 0 −1] = −T⁶, giving a single cusp of width 6 and Wohlfahrt level 6.",
     "deepConnections": [
       "Cohn–Bowditch Markoff geometry & strong approximation: Harvey Cohn (Ann. of Math., 1955) linked Markoff's diophantine equation a² + b² + c² = 3abc to simple closed geodesics on the modular o∞, Brian Bowditch (Proc. LMS, 1998) organized all Markoff triples on the dual binary tree to study quasi-Fuchsian punctured-torus groups (Maskit slices and Keen–Series pleating rays), and Jean Bourgain, Alexander Gamburd, and Peter Sarnak (2016) proved strong approximation for Markoff triples modulo primes via expander graphs and Vieta involutions.",
@@ -133,6 +199,15 @@
     ]
   },
   "iiii": {
+    "peopleAndStory": [
+      "Otto Hesse introduced the cubic pencil x³ + y³ + z³ − 3λxyz = 0 in 1844 purely in projective geometry while tracking the nine inflection points of a plane cubic. Three decades later, Felix Klein (1878–1884) saw that Hesse's four degenerate triangle fibers are precisely the four tetrahedral cusps of Γ̄(3)\\ℍ² with deck group A₄.",
+      "Klein and Fricke (1890–1892) canonized X(3) as the genus-0 tetrahedral modular curve; a century later, because PGL(2,𝔽₃) ≅ S₄ is solvable, Robert Langlands (1980) and Jerrold Tunnell (1981) proved mod-3 modularity—which Andrew Wiles (1995) paired with twists of X(3) and X(5) in his \"3–5 switch\" proving Fermat's Last Theorem.",
+      "Although ∞∞∞∞'s Teichmüller space T₀,₄ is biholomorphic to o∞'s T₁,₁, its four labeled punctures yield a surprising twist: its pure mapping class group drops to Γ̄(2) rather than PSL(2,ℤ), and only the single regular-tetrahedral point Γ̄(3) unlocks the full A₄ symmetry covering 23∞."
+    ],
+    "openQuestions": [
+      "Fermat's Last Theorem via level-3 twists (1637, solved 1995): When an elliptic curve's mod-3 Galois representation was reducible, Andrew Wiles's 1993 proof hit a gap; exploiting the genus-0 geometry of twisted X(3) and X(5) let him build auxiliary curves with irreducible mod-3 representations and finish the proof in 1995 (with Richard Taylor).",
+      "Algebraic solutions of Painlevé VI on T₀,₄ (solved 2014; infinite orbits open): Deforming four punctures governs the sixth Painlevé equation (Picard 1889; Fuchs 1905); Oleg Lisovyy and Yuriy Tykhyy (2014) classified all algebraic solutions via finite braid-group orbits on the ∞∞∞∞ character variety, while arithmetic dynamics of infinite orbits stays open."
+    ],
     "structure": "The four-times punctured sphere ∞∞∞∞ has fundamental group π₁(∞∞∞∞) = ⟨p₁, p₂, p₃, p₄ | p₁p₂p₃p₄ = 1⟩ ≅ F₃ (free of rank 3, abelianization ℤ³), χ = −2, area 4π, and a 2-real-dimensional Teichmüller space T₀,₄ ≅ ℍ². At the tetrahedral principal congruence point Γ̄(3) ⊂ PSL(2,ℤ), explicit free cusp generators are P_∞ = [1 3; 0 1], P₀ = [1 0; −3 1], and P₁ = [−2 3; −3 4] (with fourth cusp loop P₋₁ = [4 3; −3 −2] satisfying P_∞ P₋₁ P₀ P₁ = I), giving four cusps of width 3 (partition [3, 3, 3, 3], sum 12, Wohlfahrt level 3) and arithmeticity over ℚ.",
     "deepConnections": [
       "Hesse Hauptmodul & degree-12 tetrahedral covering map: the function field of X(3) = Γ̄(3)\\(ℍ² ∪ ℙ¹(ℚ)) is generated by the eta-quotient Hauptmodul t(τ) = (η(τ/3)/η(3τ))³ + 3 = q⁻¹/³ + 5q²/³ − 7q⁵/³ + 3q⁸/³ + …; setting λ = t/3 gives the Hesse pencil x³ + y³ + z³ − 3λxyz = 0 and the exact degree-12 Belyi map j(λ) = 27λ³(λ³ + 8)³/(λ³ − 1)³, with j − 1728 = 27(λ⁶ − 20λ³ − 8)²/(λ³ − 1)³ confirming 4 triple cusps, 4 triple zeros, and 6 double preimages of 1728.",
@@ -152,6 +227,15 @@
     ]
   },
   "24i": {
+    "peopleAndStory": [
+      "In 1936 Erich Hecke introduced his triangle groups G_q to classify all Dirichlet series obeying a Riemann-type functional equation—discovering that widening the modular strip from 1 to √2 locks cleanly into a 45° corner at G₄. In 1954 David Rosen built √2-step continued fractions to code every geodesic on 24∞.",
+      "Andrew Ogg (1974–1975) placed p = 2 first among the 15 supersingular primes where X₀⁺(p) has genus 0; Kisao Takeuchi (1977) proved G₄ is one of only three finite-q arithmetic Hecke groups; Conway and Norton (1979) linked its Hauptmodul T_2A to the Baby Monster; and Pascal Hubert and Thomas Schmidt (2001) tested G₄ against flat-surface billiards.",
+      "Two celebrated twists converge on 24∞: in 1975 Ogg offered a bottle of Jack Daniel's whiskey to explain why the 15 primes with genus-0 X₀⁺(p) (starting at X₀⁺(2) ≅ G₄) match the Monster's prime divisors; and in 2001 Hubert and Schmidt unexpectedly proved that arithmetic G₄—unlike non-arithmetic G₅—can never be the Veech group of any translation surface."
+    ],
+    "openQuestions": [
+      "Ogg's Jack Daniel's problem (1974–1975, explained 1992; conceptual proof sought): Why do the exact 15 primes where X₀⁺(p) (starting with X₀⁺(2) ≅ 24∞) has genus 0 match the prime factors of the Monster's order? Richard Borcherds (1992) proved Monstrous Moonshine including T_2A for the Baby Monster, yet a direct arithmetic explanation stays elusive.",
+      "Which Fuchsian lattices are Veech groups? (Hubert–Schmidt 2001, open): After proving G₄ and G₆ (and more generally the normalizer B(N) of Γ₀(N) for every nonsquare N, matching Γ₀⁺(p) for prime p) never arise as Veech groups of translation surfaces, Hubert and Schmidt spotlighted a central open problem of Teichmüller dynamics: completely characterize which non-cocompact Fuchsian lattices occur as Veech groups."
+    ],
     "structure": "Hecke's triangle group G₄ = ⟨S, R₄ | S² = R₄⁴ = 1⟩ ≅ ℤ₂ ∗ ℤ₄ is generated in PSL(2,ℝ) by S = [0 −1; 1 0] (order 2, fixing i) and T₄ = [1 √2; 0 1] (parabolic at ∞, λ₄ = 2 cos(π/4) = √2), with R₄ = ST₄ = [0 −1; 1 √2] of order 4 fixing e^{3πi/4}. Its abelianization is ℤ₂ × ℤ₄, and as a (2, 4, ∞) orbifold (χ = −1/4, area π/2) it is 0D rigid and arithmetic: conjugation by z ↦ z/√2 maps G₄ onto the Fricke extension Γ₀⁺(2) = ⟨Γ₀(2), W₂⟩, reducing its invariant trace field to ℚ despite trace field ℚ(√2).",
     "deepConnections": [
       "Monstrous Moonshine class 2A & Baby Monster: under the conjugation G₄ ≅ Γ₀⁺(2), the genus-0 Hauptmodul for 24∞ is the McKay–Thompson series T_2A(τ) = (η(τ)/η(2τ))²⁴ + 24 + 2¹²(η(2τ)/η(τ))²⁴ = q⁻¹ + 4372q + 96256q² + 1240002q³ + … for Monster conjugacy class 2A (centralizer 2·B, double cover of the Baby Monster sporadic group, with 4372 = 1 + 4371 matching B's smallest nontrivial irreducible degree).",
@@ -171,6 +255,16 @@
     ]
   },
   "25i": {
+    "peopleAndStory": [
+      "When Erich Hecke introduced G₅ with golden-ratio step φ = 2 cos(π/5) in 1936, its forms puzzled him by lacking Euler products. Armin Leutbecher (1967) and Kisao Takeuchi (1977) proved why: G₅ is the first non-arithmetic Hecke group, sitting like an isolated island between arithmetic G₄ and G₆.",
+      "Ralph Phillips and Peter Sarnak (1985) chose G₅ to test cusp-form fragility; Dennis Hejhal (1992) computed its spectrum; and after William Veech's (1989) landmark paper, Kariane Calta (2004) and Curtis McMullen (2003–2005) placed G₅ at the base (D = 5) of an infinite family of genus-2 Teichmüller curves W_D.",
+      "Two surprises define G₅: William Veech (1989) broke open Teichmüller dynamics by showing two glued regular pentagons have non-arithmetic lattice Veech group G₅ (the first ever found), while Hejhal (1992) and Farmer–Lemurell (2005) watched its even Maass cusp forms dissolve into resonances even as odd Maass forms stayed abundant."
+    ],
+    "openQuestions": [
+      "Do any even Maass cusp forms exist on G₅? (Phillips–Sarnak 1985, open): Despite high-precision searches by Dennis Hejhal (1992) and David Farmer and Stefan Lemurell (2005) finding zero genuine even eigenvalues, proving their complete absence on non-arithmetic G₅ remains a major open problem.",
+      "Primitive Teichmüller curves (genus 2 solved 2003–2006; g ≥ 3 open): Following Veech's G₅ pentagon, Calta and McMullen classified all primitive Teichmüller curves in genus 2; Eskin, Filip, and Wright (Ann. of Math., 2018) proved finiteness constraints for algebraically primitive curves, yet classifying g ≥ 3 stays open.",
+      "Fourier denominators on non-arithmetic Hecke groups (open): Whereas Calegari, Dimitrov, and Tang (2021/2025) settled unbounded denominators inside PSL(2,ℤ), determining the exact p-adic denominator growth and arithmetic structure of holomorphic modular forms on non-arithmetic G₅ stays open."
+    ],
     "structure": "Hecke's golden-ratio group G₅ = ⟨S, R₅ | S² = R₅⁵ = 1⟩ ≅ ℤ₂ ∗ ℤ₅ is generated by S = [0 −1; 1 0] (order 2, fixing i) and T₅ = [1 φ; 0 1] (parabolic at ∞, λ₅ = 2 cos(π/5) = φ = (1 + √5)/2), with R₅ = ST₅ = [0 −1; 1 φ] of order 5 fixing e^{4πi/5}. Its abelianization is cyclic ℤ₂ × ℤ₅ ≅ ℤ₁₀, and as a (2, 5, ∞) orbifold (χ = −3/10, area 3π/5) it is 0D rigid and the smallest non-arithmetic Hecke group: its invariant trace field is ℚ(tr R₅²) = ℚ(φ² − 2) = ℚ(√5) ≠ ℚ.",
     "deepConnections": [
       "Double regular pentagon & discriminant-5 Teichmüller curve: William Veech (Invent. Math., 1989) proved that the Veech group of the double regular pentagon (genus 2, stratum H(2)) is exactly G₅ = Δ(2, 5, ∞)—establishing the Veech dichotomy and exact quadratic Siegel–Veech asymptotics for periodic orbits. Kariane Calta (2004) and Curtis McMullen (J. AMS, 2003/2005) later placed G₅ at the base of the infinite family of primitive genus-2 Teichmüller curves W_D (here D = 5, realized also by the golden L-table).",
@@ -190,6 +284,15 @@
     ]
   },
   "26i": {
+    "peopleAndStory": [
+      "Erich Hecke (1936) introduced G₆ with translation step √3 = 2 cos(π/6) as the widest finite-order group pairing directly with classical level-3 L-functions. David Rosen (1954) built its √3 continued fractions, and Kisao Takeuchi (1977) proved G₆ is the final finite-q arithmetic Hecke group before non-arithmeticity begins permanently at q ≥ 7.",
+      "Andrew Ogg (1974–1975) placed p = 3 second on his 15-prime supersingular list for genus-0 X₀⁺(p); Conway and Norton (1979) matched its Hauptmodul T_3A to Monster class 3A (centralizer 3·Fi₂₄'); Pascal Hubert and Thomas Schmidt (2001) blocked G₆ from flat-surface geometry; and Irene Bouw, Martin Möller (2010), and W. Patrick Hooper (2013) built the double hexagon S₂,₆ inside it.",
+      "Because a single hexagon tiles the plane and a double regular hexagon mirrors Veech's double pentagon, geometers naturally expected G₆ to be a Veech group too. Pascal Hubert and Thomas Schmidt (2001) surprised the field by proving arithmetic G₆ ≅ Γ₀⁺(3) can never be the Veech group of any translation surface—forcing the double hexagon S₂,₆ down by index 2 to Γ₀(3)."
+    ],
+    "openQuestions": [
+      "Ogg's Jack Daniel's puzzle (1974–1975, explained 1992; direct proof open): Ogg offered a bottle of Jack Daniel's to explain why the 15 genus-0 primes of X₀⁺(p) (beginning with X₀⁺(2) ≅ G₄ and X₀⁺(3) ≅ G₆) equal the Monster's prime divisors; Borcherds (1992) proved Moonshine for T_3A and 3·Fi₂₄', yet a purely arithmetic proof stays elusive.",
+      "Which subgroups of G₆ occur as Veech groups? (Hubert–Schmidt 2001, open): While Hubert and Schmidt proved G₆ itself can never be realized by a translation surface and Bouw–Möller (2010) realized its index-2 subgroup Γ₀(3), characterizing precisely which finite-index subgroups of Γ₀⁺(3) (and of PSL(2,ℤ)) arise as Veech groups remains open."
+    ],
     "structure": "Hecke's triangle group G₆ = ⟨S, R₆ | S² = R₆⁶ = 1⟩ ≅ ℤ₂ ∗ ℤ₆ is generated by S = [0 −1; 1 0] (order 2, fixing i) and T₆ = [1 √3; 0 1] (parabolic at ∞, λ₆ = 2 cos(π/6) = √3), with R₆ = ST₆ = [0 −1; 1 √3] of order 6 fixing e^{5πi/6}. Its abelianization is ℤ₂ × ℤ₆, and as a (2, 6, ∞) orbifold (χ = −1/3, area 2π/3) it is 0D rigid and the largest finite-q arithmetic Hecke group: rescaling z ↦ z/√3 conjugates G₆ onto Γ₀⁺(3) = ⟨Γ₀(3), W₃⟩, collapsing its invariant trace field from ℚ(√3) to ℚ since λ₆² = 3 ∈ ℤ.",
     "deepConnections": [
       "Monstrous Moonshine class 3A & Fischer group 3·Fi₂₄': under G₆ ≅ Γ₀⁺(3), the genus-0 Hauptmodul for 26∞ is the McKay–Thompson series T_3A(τ) = (η(τ)/η(3τ))¹² + 12 + 3⁶(η(3τ)/η(τ))¹² = q⁻¹ + 783q + 8672q² + 65367q³ + 371520q⁴ + … for Monster class 3A, whose centralizer is the triple cover 3·Fi₂₄' of the largest sporadic Fischer group (with 783 and 8671 = 8672 − 1 appearing among its lowest irreducible degrees).",
@@ -209,6 +312,15 @@
     ]
   },
   "222i": {
+    "peopleAndStory": [
+      "Felix Klein and Robert Fricke (1890–1892) mapped the unique index-3 normal subgroup Γ³ of PSL(2,ℤ), and Heinrich Weber's Lehrbuch der Algebra (1908) made its Hauptmodul γ₂(τ) = j(τ)^{1/3} a classic tool for imaginary quadratic class invariants—decades before physicists realized γ₂'s coefficients count states of the affine E₈ algebra.",
+      "Bernard Maskit (1974, 1983) embedded the 2D Teichmüller space T(222∞) ≅ T₁,₁ inside Kleinian groups; Frenkel, Lepowsky, and Meurman (1988) tied Weber's γ₂ to the E₈ vertex algebra; Linda Keen and Caroline Series (1993) charted the Maskit slice with pleating rays; and Anna Felikson, Michael Shapiro, and Pavel Tumarkin (2012) built orbifold cluster algebras on 222∞.",
+      "When David Wright and David Mumford began plotting the Maskit slice of 222∞ / o∞ on computers in the 1980s (later celebrated in Indra's Pearls, 2002), its razor-sharp cusps along every rational slope revealed an intricate fractal boundary—spurring Keen and Series's (1993) pleating coordinates and helping launch Yair Minsky's (1999) Ending Lamination proof."
+    ],
+    "openQuestions": [
+      "Fine geometry of the Maskit slice boundary (partially solved 1993–2003; dimension open): Inspired by Wright's plots, Keen–Series (1993) charted the Maskit slice with pleating rays, Yair Minsky (1999) proved its boundary is a Jordan curve (hence locally connected), and Hideki Miyachi (2003) proved every rational boundary point is an inward cusp—yet its exact Hausdorff dimension stays open.",
+      "Laurent positivity for orbifold cluster algebras (posed 2012, solved 2018): When Felikson, Shapiro, and Tumarkin (2012) generalized Fomin–Zelevinsky cluster algebras to order-2 orbifolds like 222∞, positivity of Laurent expansions remained open until Mark Gross, Paul Hacking, Sean Keel, and Maxim Kontsevich (JAMS, 2018) proved it via scattering diagrams."
+    ],
     "structure": "The once-punctured pillow 222∞ has orbifold fundamental group π₁^{orb}(222∞) = ⟨a, b, c, p | a² = b² = c² = 1, abcp = 1⟩ ≅ ℤ₂ ∗ ℤ₂ ∗ ℤ₂ (abelianization ℤ₂³), χ = −1/2, area π, and a 2-real-dimensional Teichmüller space T(222∞) ≅ ℍ² biholomorphic to both T₁,₁ and T₀,₄. At the modular Γ³ point inside PSL(2,ℤ), the three order-2 cone generators S₀ = [0 −1; 1 0], S₁ = [−1 −1; 2 1], and S₂ = [−1 −2; 1 1] satisfy S₀S₁S₂ = T³ = [1 3; 0 1], yielding a single cusp of width 3 and Wohlfahrt level 3.",
     "deepConnections": [
       "Weber's γ₂ Hauptmodul & affine E₈ Kac–Moody character: because PSL(2,ℤ)/Γ³ ≅ ℤ₃, the Hauptmodul of the modular curve X(Γ³) is Weber's cube root γ₂(τ) = j(τ)^{1/3} = E₄(τ)/η(τ)⁸ = q⁻¹/³ + 248q²/³ + 4124q⁵/³ + 34752q⁸/³ + …—whose coefficients are literally the graded dimensions of the basic level-1 representation of the affine E₈ Kac–Moody algebra (248 = dim E₈, Frenkel–Lepowsky–Meurman).",
@@ -228,6 +340,15 @@
     ]
   },
   "22stari": {
+    "peopleAndStory": [
+      "Ideal mirror crowns entered modern hyperbolic geometry through Robert Penner's (1987) decorated Teichmüller spaces and Vladimir Fock and Alexander Goncharov's (2006) ciliated bordered surfaces, before Sergey Fomin, Michael Shapiro, and Dylan Thurston (Acta Math., 2008) turned marked boundary points into surface cluster algebras.",
+      "Anna Felikson, Michael Shapiro, and Pavel Tumarkin (Adv. Math., 2012) expanded triangulated-surface cluster algebras to orbifolds carrying order-2 cone points—making 22∗∞ a minimal bordered orbifold testbed—while Subhojoy Gupta (J. Topol. Anal., 2021) linked hyperbolic crowns to \"wild\" Teichmüller spaces governed by meromorphic quadratic differentials.",
+      "Unlike rigid flat frieze 2∗∞ or rigid triangles, adding a second interior half-turn unlocks a continuous 2D (waist, twist) moduli space—and at the exact untwisted waist L = 2 ln(1 + √2), 22∗∞ unexpectedly locks into an index-4 arithmetic subgroup of Hecke's reflection group ∗24∞, where its two Lambert quadrilaterals bisect diagonally."
+    ],
+    "openQuestions": [
+      "Positivity & bases for bordered orbifold cluster algebras (solved 2018; bases ongoing): Laurent positivity for order-2 orbifolds like 22∗∞ (Felikson–Shapiro–Tumarkin 2012) was proved by Gross, Hacking, Keel, and Kontsevich (2018) via scattering diagrams, while matching combinatorial bases explicitly to crowned orbifold geodesic traces stays active.",
+      "Wild Teichmüller theory for crowned orbifolds (Gupta 2021, open): Subhojoy Gupta parameterized smooth crowned surfaces via meromorphic quadratic differentials with poles of order k + 2 (order 3 for ∗∞); extending harmonic-map uniqueness, Thurston metrics, and Weil–Petersson compactifications systematically to crowned cone orbifolds like 22∗∞ remains active."
+    ],
     "structure": "The half-pillow with a 1-cusped ideal crown 22∗∞ has orbifold fundamental group π₁^{orb}(22∗∞) = ⟨a, b, m | a² = b² = m² = 1⟩ ≅ ℤ₂ ∗ ℤ₂ ∗ ℤ₂ (abelianization ℤ₂³), where a, b are interior 180° rotations whose product γ = ab translates along the separating geodesic waist of length L, m reflects across the boundary mirror, and the commutator [γ, m] = (ab)m(ab)⁻¹m is parabolic (tr([γ, m]) = −2 precisely when sinh(L/2) sinh(w) = 1). Its orbifold Euler characteristic is χ = 1 − 1/2 − 1/2 − 1/2 = −1/2 (area π), with a 2-real-dimensional Teichmüller space parameterized by waist length L > 0 and twist tw ∈ ℝ.",
     "deepConnections": [
       "Wild Teichmüller spaces & meromorphic quadratic differentials: in Subhojoy Gupta's harmonic-map theory of crowned hyperbolic surfaces, a hyperbolic crown end with k boundary cusps corresponds to a meromorphic quadratic differential having a pole of order k + 2—so the 1-cusped crown ∗∞ of 22∗∞ is the minimal 'wild' irregular case with a triple pole (order 3), beyond the simple and double poles of classical Teichmüller theory.",
@@ -247,6 +368,15 @@
     ]
   },
   "ostari": {
+    "peopleAndStory": [
+      "Bordered hyperbolic surfaces with ideal boundary spikes grew out of Robert Penner's (1987) decorated Teichmüller spaces and Vladimir Fock and Alexander Goncharov's (2006) higher Teichmüller theory; in 2008 Sergey Fomin, Michael Shapiro, and Dylan Thurston placed the once-marked one-holed torus o∗∞ front and center as the minimal genus-1 bordered cluster model.",
+      "Gabriele Mondello (J. Diff. Geom., 2009) equipped bordered triangulated surfaces like o∗∞ with an explicit combinatorial Weil–Petersson Poisson bracket via ciliated ribbon graphs; a decade later, Subhojoy Gupta (J. Topol. Anal., 2021) connected its 1-cusped crown directly to wild non-abelian Hodge theory via harmonic maps and triple-pole quadratic differentials.",
+      "Because every smooth one-holed torus of and punctured torus o∞ automatically double-covers a three-coned pillow (222f or 222∞) via its Weierstrass 180° flip, geometers are often surprised that o∗∞ cannot double-cover 222∗∞: the Weierstrass flip rotates the boundary by 180°, sending one ideal spike to a distinct antipodal spike (so o∗∞∞ → 222∗∞ instead)."
+    ],
+    "openQuestions": [
+      "Positivity for marked bordered surfaces (posed 2002/2008, solved 2015–2018): Laurent positivity for surface cluster algebras like o∗∞ (Fomin–Zelevinsky 2002; Fomin–Shapiro–Thurston 2008) was proved combinatorially by Kyungyong Lee and Ralf Schiffler (Ann. of Math., 2015) and via theta bases by Gross, Hacking, Keel, and Kontsevich (JAMS, 2018).",
+      "Wild Teichmüller compactifications for crowned surfaces (Gupta 2021, open): Building on Gupta's triple-pole differential parameterization of o∗∞ and Mondello's (2009) ribbon-graph Poisson structure, mapping global boundary degenerations, Weil–Petersson volumes, and wild Hitchin analogues for crowned surfaces remains an active frontier."
+    ],
     "structure": "The torus with a 1-cusped ideal crown o∗∞ has orbifold fundamental group π₁^{orb}(o∗∞) = ⟨α, β, m | m² = 1⟩ ≅ F₂ ∗ ℤ₂ (abelianization ℤ² × ℤ₂), where α, β generate the one-holed torus handle (with separating waist γ = [α, β] of length L), m is the reflection across the boundary mirror, and the commutator [γ, m] = [[α, β], m] is parabolic at the ideal corner ∗∞. Its orbifold Euler characteristic is χ(F₂ ∗ ℤ₂) = (−1) + 1/2 − 1 = −3/2 (area 3π), with a 4-real-dimensional Teichmüller space coupling the 3D Fricke–Klein handle parameters (L, b, τ) to the 1D crown-gluing twist tw.",
     "deepConnections": [
       "Cluster algebras of bordered surfaces (Fomin–Shapiro–Thurston 2008): modeling o∗∞ as a bordered genus-1 surface with b = 1 boundary component and c = 1 boundary marked point yields ideal triangulations with exactly 6g − 6 + 3b + c = 4 internal arcs (plus 1 frozen boundary edge, dividing the surface into 3 ideal triangles), producing a 4-variable skew-symmetric cluster algebra whose Penner λ-lengths satisfy ordinary Ptolemy flips.",
@@ -266,6 +396,15 @@
     ]
   },
   "333stari": {
+    "peopleAndStory": [
+      "Building on William Thurston's (1980) hyperbolic orbifold theory and Anna Felikson, Michael Shapiro, and Pavel Tumarkin's (2012) triangulated order-2 orbifolds, Leonid Chekhov and Michael Shapiro (IMRN, 2014) studied bordered orbifolds with order-3 cone points like 333∗∞—and uncovered a genuinely new algebraic structure: generalized cluster algebras.",
+      "Carrying Fomin, Shapiro, and Thurston's (2008) triangulated surfaces into higher torsion, Chekhov and Shapiro (2014) derived three-term reciprocal mutations for 120° cones; Subhojoy Gupta's (2021) wild Teichmüller theory framed ∗∞ via triple-pole differentials; and Amanda Burcroff, Kyungyong Lee, and Lang Mou (2024–2025) resolved generalized positivity in all ranks.",
+      "After Felikson, Shapiro, and Tumarkin (2012) tamed order-2 orbifolds inside classical cluster algebras, geometers wondered whether all cone orders obeyed binomial flips. Surprisingly, order 2 worked only because 2 cos(π/2) = 0 kills the middle trace term: once 120° cones enter 333∗∞, 2 cos(π/3) = 1 awakens a three-term exchange law, breaking Fomin–Zelevinsky's axioms."
+    ],
+    "openQuestions": [
+      "Chekhov–Shapiro positivity conjecture (2014, solved 2024–2025): Chekhov and Shapiro conjectured that three-term mutations on order-3 orbifolds like 333∗∞ keep positive integer Laurent expansions; using generalized scattering diagrams and tight Dyck-path gradings, Amanda Burcroff, Kyungyong Lee, and Lang Mou proved full positivity in all ranks.",
+      "Wild Teichmüller & braid-group bases on order-3 crowns (ongoing): Though 333∗∞ matches smooth o∗∞ in area (3π) and moduli dimension (4), extending Gupta's (2021) harmonic-map wild Teichmüller parameterization and explicit geometric theta bases—tracking orbifold geodesic lengths under the 3-strand braid group B₃—remains an active research frontier."
+    ],
     "structure": "The three-coned disk with a 1-cusped ideal crown 333∗∞ has orbifold fundamental group π₁^{orb}(333∗∞) = ⟨a, b, c, m | a³ = b³ = c³ = m² = 1⟩ ≅ ℤ₃ ∗ ℤ₃ ∗ ℤ₃ ∗ ℤ₂ (abelianization ℤ₃³ × ℤ₂), where a, b, c are interior 120° rotations with separating waist γ = abc of length b_∗, m is the mirror reflection, and [abc, m] is parabolic at the ideal corner ∗∞. Its orbifold Euler characteristic is χ = 3(1/3) + 1/2 − 3 = −3/2 (area 3π), carrying a 4-real-dimensional Teichmüller space parameterized by an internal seam length L and twist tw together with mirror waist b_∗ and corner shift τ.",
     "deepConnections": [
       "Chekhov–Shapiro generalized cluster algebras (IMRN, 2014): whereas order-2 cone points (as in 22∗∞) still satisfy ordinary binomial cluster mutations (2 cos(π/2) = 0), order-3 cone points require Leonid Chekhov and Michael Shapiro's generalized cluster algebras, in which flipping an arc across a triangle enclosing an order-3 cone produces a three-term reciprocal exchange polynomial with middle coefficient 2 cos(π/3) = 1.",

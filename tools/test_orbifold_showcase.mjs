@@ -253,6 +253,14 @@ test('escaping, site header extraction, and optional template build', () => {
       }
       assert.ok(html.includes('Even more'), `Missing "Even more" UI label in ${mode} HTML`);
       assert.ok(html.includes('"evenMore":'), `Missing embedded evenMore catalog data in ${mode} HTML`);
+      assert.ok(
+        html.includes('People, Discovery &amp; Surprises'),
+        `Missing "People, Discovery &amp; Surprises" heading in ${mode} HTML`,
+      );
+      assert.ok(
+        html.includes('Open Questions Posed &amp; Answered'),
+        `Missing "Open Questions Posed &amp; Answered" heading in ${mode} HTML`,
+      );
     }
   }
 });
@@ -290,6 +298,27 @@ test('all 103 entries include complete expandable evenMore metadata', () => {
       e.evenMore && typeof e.evenMore === 'object' && !Array.isArray(e.evenMore),
       `${e.id} missing entry.evenMore object`,
     );
+
+    assert.ok(Array.isArray(e.evenMore.peopleAndStory), `${e.id} evenMore.peopleAndStory must be an array`);
+    assert.ok(
+      e.evenMore.peopleAndStory.length >= 3,
+      `${e.id} evenMore.peopleAndStory must have at least 3 items`,
+    );
+    for (const [idx, item] of e.evenMore.peopleAndStory.entries()) {
+      assert.equal(typeof item, 'string', `${e.id} evenMore.peopleAndStory[${idx}] must be a string`);
+      assert.ok(item.trim().length > 0, `${e.id} evenMore.peopleAndStory[${idx}] must be non-empty`);
+    }
+
+    assert.ok(Array.isArray(e.evenMore.openQuestions), `${e.id} evenMore.openQuestions must be an array`);
+    assert.ok(
+      e.evenMore.openQuestions.length >= 2,
+      `${e.id} evenMore.openQuestions must have at least 2 items`,
+    );
+    for (const [idx, item] of e.evenMore.openQuestions.entries()) {
+      assert.equal(typeof item, 'string', `${e.id} evenMore.openQuestions[${idx}] must be a string`);
+      assert.ok(item.trim().length > 0, `${e.id} evenMore.openQuestions[${idx}] must be non-empty`);
+    }
+
     assert.equal(typeof e.evenMore.structure, 'string', `${e.id} evenMore.structure must be a string`);
     assert.ok(e.evenMore.structure.trim().length > 0, `${e.id} evenMore.structure must be non-empty`);
 
