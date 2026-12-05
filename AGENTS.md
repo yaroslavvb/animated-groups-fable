@@ -10,6 +10,10 @@ For every user-requested website change in this repository, treat commit, push, 
 - End every completed website-change response with a clickable affected GitHub Pages URL under `https://yaroslavvb.github.io/animated-groups-fable/` and any updated `https://spacesheep.dev/@yaroslavvb/...` URLs.
 - Do not report the task complete until the push and live verification are complete. If either fails, keep troubleshooting when safe; otherwise report the exact blocker and current commit.
 
+# Perf branches
+
+On short-lived performance optimization branches and worktrees, do not commit generated HTML bundles (`site/*.html`, `docs/*.html`) and do not deploy per commit. Build to `/tmp` with `npm run build:app -- --out /tmp/...` for stepped and device measurement, and let the integrator merge winning flags onto `main`, rebuild `site/` and `docs/`, run the full gate (`npm test` and `tools/check.mjs`), push `origin/main`, wait for GitHub Pages, and mirror to `spacesheep.dev` at checkpoints.
+
 # Local previews
 
 For preview links, host the current work on the local webserver using the existing Claude/Tailscale setup. Discover this machine's current Tailscale DNS name or IP and provide a verified URL with the server port and page path, so the user can open it from any device on their tailnet. A localhost-only link is insufficient. Reuse `.claude/launch.json` and the existing server when possible; this preference does not replace the GitHub Pages delivery steps above.
@@ -32,6 +36,8 @@ For preview links, host the current work on the local webserver using the existi
   - `tools/check.mjs` reports the sync mark's checks of frame timing as `n/a` (not judged) on a machine whose headless browser starts its frames late, and its last line says how many: the mini starts a blank page's frame `4.0 ms` after the frame's time (one in ten after `6.5 ms`), the M5 `1.7` (`2.1`), and the mark calls `5.3 ms` late. On such a machine those checks say nothing about a change: run `node tools/check.mjs --filter "sync mark"` on the M5.
 
 ## Changelog
+
+- **2026-12-04 (Fri, week 49)** — Added `# Perf branches` rule below `# Website delivery` (no generated HTML bundles or per-commit deploys on short-lived perf branches/worktrees; build to `/tmp` with `npm run build:app -- --out /tmp/...` for stepped/device measurement, and let the integrator merge winning flags onto `main`, rebuild `site/` + `docs/`, run `npm test` + `tools/check.mjs`, push `origin/main`, wait for GitHub Pages, and mirror to `spacesheep.dev` at checkpoints) and moved the oldest inline entry (28 Nov) to `AGENTS_CHANGELOG_ARCHIVE.md`. *Why:* preference — Yaroslav's approval ("2. yes") on Fri 4 Dec 2026 of keeping bundles and per-commit deploys out of perf branches, with the integrator building and deploying at checkpoints.
 
 - **2026-12-04 (Fri, week 49)** — Fifth point under `# 120 Hz smoothness & headless verification`:
   - the mark's line now reads `60 fps · 120 Hz · 2 skips`, and the point says what the Hertz is: the beat of the browser's frame clock by the mark's own measure (`fn.sync.get().clockHz`, beside `paceHz` and `every`), which on a phone can be slower than the panel;
@@ -81,4 +87,4 @@ For preview links, host the current work on the local webserver using the existi
 
 - **2026-11-29 (Sun, week 48)** — Documented WebKit cross-origin iframe `NonInteractedCrossOriginFrame` half-rate throttling (`120 → 60 Hz`) and `SyncJitterMonitor` `60 → 120 Hz` transition handling under `# 120 Hz smoothness & headless verification`. *Why:* preference + constraint — Yaroslav's ask on 29 Nov 2026 to diagnose and fix `#debug` running at 60 Hz in Chrome on iPad M4 Pro while `testufo.com` ran at 120 Hz (re-check: inspect WebKit `Document.cpp` `NonInteractedCrossOriginFrame` and run `cd standalone/two-features-two-handles && npm test`).
 
-- **2026-11-28 (Sat, week 48)** — Documented 120 Hz smoothness lessons/invariants and added the `npm run test:120hz` headless verification guideline on `mini`. *Why:* preference + constraint — Yaroslav's ask on 28 Nov 2026 to summarize 120 Hz lessons and add instrumentation for testing 120 Hz jitter in headless browser on `mini` (re-check: run `cd standalone/two-features-two-handles && npm run test:120hz`).
+Older entries are archived in [`AGENTS_CHANGELOG_ARCHIVE.md`](AGENTS_CHANGELOG_ARCHIVE.md).

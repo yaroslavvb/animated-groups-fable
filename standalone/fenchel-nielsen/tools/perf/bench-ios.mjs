@@ -1,11 +1,18 @@
 #!/usr/bin/env node
-// bench-ios.mjs — Representative Fenchel–Nielsen benchmark runner for wired iPadOS / iOS devices
-// via `xcrun devicectl` (Safari or Chrome) + local LAN HTTP coordination server.
+// bench-ios.mjs — Representative Fenchel–Nielsen benchmark runner for physical iPadOS / iOS devices
+// via `xcrun devicectl` (Safari or Chrome) + ephemeral-port local LAN HTTP coordination server.
+//
+// Captures real `window.fn.perf.summary()` (per-stage script ms, optional end-of-frame `gpuFrame=1`
+// GPU ms — NEVER per-stage `gl.finish()` on Apple TBDR!, fboPasses, cones, blurPasses, tilesRebuilt)
+// AND `window.fn.sync.get()` (skips, handoverMs, slowFrames, clockHz, paceHz, every, by, events)
+// alongside legacy rAF/draw frame-time stats.
 //
 // Usage:
-//   node tools/perf/bench-ios.mjs [--udid 00008132-0006315A01C3001C] [--browser safari|chrome]
-//                                 [--port 8765] [--host 192.168.68.62] [--label ipad-safari]
-//                                 [--filter <regex>] [--with-native] [--out <json>] [--site <dir>]
+//   node tools/perf/bench-ios.mjs [--udid m4|m1|<UDID>] [--browser safari|chrome]
+//        [--suite core|jets|all|legacy] [--filter <regex>] [--with-native]
+//        [--html <path> | --site <dir>] [--port 0] [--host <ip>] [--label <name>]
+//        [--opt k:v,...] [--q k:v,...] [--gpu-frame] [--duration 3200]
+//        [--timeout-sec 45] [--out <json>] [--list]
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -13,37 +20,288 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { getScenarios } from './scenarios.mjs';
 import { computeSkipStats, summarizeSamples, getInPageProbeBootstrap, round2, round3 } from './probe.mjs';
 
-const DEFAULT_UDID = '00008132-0006315A01C3001C';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PKG_ROOT = path.resolve(HERE, '../..');
+
+const KNOWN_IPADS = {
+  m4: {
+    alias: 'm4',
+    udid: '00008132-0006315A01C3001C',
+    name: 'Y-Pad (2)',
+    model: 'iPad Pro 13-inch (M4)',
+  },
+  m1: {
+    alias: 'm1',
+    udid: '00008103-000938423607001E',
+    name: 'Y-Pad',
+    model: 'iPad Pro (M1, iPad13,11)',
+  },
+};
+
+// ---- Jets + Core priority scenarios (aligned with traces.mjs & live Android/iPad suites) ----
+
+function buildCoreScenarios(durationMs = 3200) {
+  const sliderSteps = Math.max(60, Math.round(durationMs / (1000 / 60)));
+  const jets = [
+    {
+      id: 'jets-3333-stream',
+      catId: 'jets',
+      category: 'Jets',
+      label: '3333 Jets print, stationary stream',
+      sig: '3333',
+      chart: 'disc',
+      print: 'jets',
+      tab: 'pattern',
+      dec: 0,
+      hash: 'k=3333&print=jets',
+      gesture: { kind: 'stream', durationMs },
+    },
+    {
+      id: 'jets-3333-play',
+      catId: 'jets',
+      category: 'Jets',
+      label: '3333 Jets print, Play',
+      sig: '3333',
+      chart: 'disc',
+      print: 'jets',
+      tab: 'pattern',
+      dec: 0,
+      hash: 'k=3333&print=jets&play=1',
+      gesture: { kind: 'play', durationMs },
+    },
+    {
+      id: 'jets-o33-play',
+      catId: 'jets',
+      category: 'Jets',
+      label: 'o33 (handle + 2 cones) Jets print, Play',
+      sig: 'o33',
+      chart: 'disc',
+      print: 'jets',
+      tab: 'pattern',
+      dec: 0,
+      hash: 'k=o33&print=jets&play=1',
+      gesture: { kind: 'play', durationMs },
+    },
+    {
+      id: 'jets-2222-play',
+      catId: 'jets',
+      category: 'Jets',
+      label: '2222 (Euclidean) Jets print, Play',
+      sig: '2222',
+      chart: 'flat',
+      print: 'jets',
+      tab: 'pattern',
+      dec: 0,
+      hash: 'k=2222&print=jets&play=1',
+      gesture: { kind: 'play', durationMs },
+    },
+    {
+      id: 'jets-23i-play',
+      catId: 'jets',
+      category: 'Jets',
+      label: '23∞ (modular cusp) Jets print, Play',
+      sig: '23∞',
+      chart: 'disc',
+      print: 'jets',
+      tab: 'pattern',
+      dec: 0,
+      hash: 'k=23i&print=jets&play=1',
+      gesture: { kind: 'play', durationMs },
+    },
+    {
+      id: 'jets-3333-slider-len',
+      catId: 'jets',
+      category: 'Jets',
+      label: '3333 Jets print, Length slider scrub',
+      sig: '3333',
+      chart: 'disc',
+      print: 'jets',
+      tab: 'pattern',
+      dec: 1,
+      hash: 'k=3333&p=01a.a23&c=2.63392_0_1&print=jets&dec=1',
+      gesture: { kind: 'slider', selector: '#cards input[id^="len"]', steps: sliderSteps, intervalMs: 16.667, min: 0.9, max: 4.3, origin: 2.63392, cycles: 1.5 },
+    },
+    {
+      id: 'jets-o33-slider-tw',
+      catId: 'jets',
+      category: 'Jets',
+      label: 'o33 Jets print, Twist slider scrub',
+      sig: 'o33',
+      chart: 'disc',
+      print: 'jets',
+      tab: 'pattern',
+      dec: 1,
+      hash: 'k=o33&print=jets&dec=1',
+      gesture: { kind: 'slider', selector: '#cards input[id^="tw"]', steps: sliderSteps, intervalMs: 16.667, min: -0.45, max: 0.45, origin: 0, cycles: 1.5 },
+    },
+  ];
+
+  const nonJetsCore = [
+    {
+      id: 'weave-22222-play',
+      catId: 'play',
+      category: 'Play',
+      label: '22222 Weave print, Play',
+      sig: '22222',
+      chart: 'disc',
+      print: 'weave',
+      tab: 'pattern',
+      dec: 0,
+      hash: 'k=22222&print=weave&play=1',
+      gesture: { kind: 'play', durationMs },
+    },
+    {
+      id: 'uhp-23i-chain-play',
+      catId: 'play',
+      category: 'Play',
+      label: '23∞ (modular cusp) UHP Chainmail, Play',
+      sig: '23∞',
+      chart: 'uhp',
+      print: 'chain',
+      tab: 'pattern',
+      dec: 0,
+      hash: 'k=23i&chart=uhp&play=1',
+      gesture: { kind: 'play', durationMs },
+    },
+    {
+      id: 'commas-2222-play',
+      catId: 'play',
+      category: 'Play',
+      label: '2222 (Euclidean) Commas print, Play',
+      sig: '2222',
+      chart: 'flat',
+      print: 'commas',
+      tab: 'pattern',
+      dec: 0,
+      hash: 'k=2222&print=commas&play=1',
+      gesture: { kind: 'play', durationMs },
+    },
+    {
+      id: 'len-3333-short',
+      catId: 'sliders',
+      category: 'Sliders (dec=1)',
+      label: '3333 short-cut Length slider scrub',
+      sig: '3333',
+      chart: 'disc',
+      print: 'chain',
+      tab: 'pattern',
+      dec: 1,
+      hash: 'k=3333&p=01a.a23&c=1.0_0_1&dec=1',
+      gesture: { kind: 'slider', selector: '#cards input[id^="len"]', steps: sliderSteps, intervalMs: 16.667, min: 0.62, max: 1.65, origin: 1.0, cycles: 1.5 },
+    },
+    {
+      id: 'twist-oo-both',
+      catId: 'sliders',
+      category: 'Sliders (dec=1)',
+      label: 'oo (genus-2) dual-view Twist slider scrub',
+      sig: 'oo',
+      chart: 'disc',
+      print: 'chain',
+      tab: 'pattern',
+      dec: 1,
+      hash: 'k=oo&dec=1',
+      gesture: { kind: 'slider', selector: '#cards input[id^="tw"]', steps: sliderSteps, intervalMs: 16.667, min: -0.45, max: 0.45, origin: 0, cycles: 1.5 },
+    },
+  ];
+
+  return { jets, core: [...jets, ...nonJetsCore] };
+}
+
+function selectScenarios(opt) {
+  const { jets, core } = buildCoreScenarios(opt.durationMs);
+  let pool;
+  if (opt.suite === 'jets') {
+    pool = jets;
+  } else if (opt.suite === 'core') {
+    pool = core;
+  } else if (opt.suite === 'legacy') {
+    pool = getScenarios({ withNative: opt.withNative });
+  } else if (opt.suite === 'all') {
+    const seen = new Set(core.map((s) => s.id));
+    const legacy = getScenarios({ withNative: opt.withNative }).filter((s) => !seen.has(s.id));
+    pool = [...core, ...legacy];
+  } else {
+    throw new Error(`Invalid --suite "${opt.suite}"; expected jets, core, all, or legacy`);
+  }
+  if (!opt.filter) return pool.slice();
+  const rx = new RegExp(String(opt.filter), 'i');
+  return pool.filter((s) => rx.test(s.id) || rx.test(s.label) || rx.test(s.category) || rx.test(s.sig));
+}
 
 function parseArgs(argv) {
   const opt = {
-    udid: DEFAULT_UDID,
+    udid: null,
     browser: 'safari',
-    port: 8765,
+    port: 0,
     host: null,
     label: '',
     filter: null,
+    suite: 'core',
     withNative: false,
     out: null,
     site: null,
+    html: null,
+    opt: '',
+    q: '',
+    gpuFrame: false,
+    durationMs: 3200,
     timeoutSec: 45,
+    list: false,
+    help: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === '--help' || a === '-h') { opt.help = true; continue; }
     if (!a.startsWith('--')) continue;
     const k = a.slice(2);
     if (k === 'with-native') opt.withNative = true;
-    else if (k === 'port' && argv[i + 1]) opt.port = Number(argv[++i]);
-    else if (k === 'timeout-sec' && argv[i + 1]) opt.timeoutSec = Number(argv[++i]);
-    else if (argv[i + 1] && !argv[i + 1].startsWith('--')) opt[k] = argv[++i];
+    else if (k === 'gpu-frame') opt.gpuFrame = true;
+    else if (k === 'gpu-stage') {
+      throw new Error('--gpu-stage (per-stage gl.finish()) is disallowed on Apple TBDR iOS/iPadOS GPUs; use --gpu-frame instead');
+    } else if (k === 'list') opt.list = true;
+    else if (k === 'port' && argv[i + 1] !== undefined) opt.port = Number(argv[++i]);
+    else if (k === 'timeout-sec' && argv[i + 1] !== undefined) opt.timeoutSec = Number(argv[++i]);
+    else if (k === 'duration' && argv[i + 1] !== undefined) opt.durationMs = Math.max(500, Number(argv[++i]));
+    else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) opt[k] = argv[++i];
   }
   if (opt.browser !== 'safari' && opt.browser !== 'chrome') {
     throw new Error(`Invalid --browser ${opt.browser}; expected safari or chrome`);
   }
+  if (!Number.isInteger(opt.port) || opt.port < 0 || opt.port > 65535) {
+    throw new Error(`Invalid --port ${opt.port}; expected 0..65535`);
+  }
   return opt;
+}
+
+function printUsage() {
+  console.log(
+    'Usage: node tools/perf/bench-ios.mjs [options]\n\n'
+    + 'Device & browser:\n'
+    + '  --udid <m4|m1|UDID>       Target physical iPad/iOS device (auto-detects available iPad when omitted)\n'
+    + '  --browser safari|chrome   Browser to launch via devicectl (default: safari)\n\n'
+    + 'Scenarios & build:\n'
+    + '  --suite jets|core|all|legacy  Scenario suite (default: core = 7 Jets + 5 priority scenarios)\n'
+    + '  --filter <regex>          Filter scenarios by id/label/category/sig\n'
+    + '  --with-native             Include rate=native scenarios in all/legacy suites\n'
+    + '  --html <path>             Serve a single built HTML file directly (overrides --site)\n'
+    + '  --site <dir>              Serve built site directory (default: standalone/fenchel-nielsen/site)\n\n'
+    + 'Flags, knobs & timing:\n'
+    + '  --opt <k:v,...>           Pass ?opt=... runtime optimization flags\n'
+    + '  --q <k:v,...>             Pass ?q=... quality knob overrides\n'
+    + '  --gpu-frame               Pass ?gpuFrame=1 end-of-frame GPU timing (never per-stage gl.finish() on TBDR)\n'
+    + '  --duration <ms>           Play/stream capture duration in ms (default: 3200)\n\n'
+    + 'Server & output:\n'
+    + '  --port <N>                HTTP listen port (default: 0 = ephemeral)\n'
+    + '  --host <ip>               Host LAN/Tailscale IP reachable from iPad\n'
+    + '  --label <name>            Run label in JSON output\n'
+    + '  --timeout-sec <N>         Per-scenario watchdog timeout (default: 45)\n'
+    + '  --out <json>              Write structured JSON results\n'
+    + '  --list                    List matched scenarios and detected devicectl devices, then exit\n',
+  );
 }
 
 function detectHostIp() {
@@ -67,19 +325,180 @@ function detectHostIp() {
   return candidates[0].address;
 }
 
-function readIosDeviceInfo(udid) {
+/** Parse `xcrun devicectl list devices` column table into structured entries. */
+function listDevicectlDevices() {
+  let out = '';
   try {
-    const out = execFileSync('xcrun', ['devicectl', 'list', 'devices'], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
-    const line = out.split(/\r?\n/).find((l) => l.includes(udid));
-    if (line) {
-      return {
+    out = execFileSync('xcrun', ['devicectl', 'list', 'devices'], {
+      encoding: 'utf8',
+      maxBuffer: 4 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err), devices: [] };
+  }
+
+  const lines = out.split(/\r?\n/);
+  const dividerIdx = lines.findIndex((l) => /^-{3,}\s+-{3,}/.test(l));
+  const devices = [];
+
+  if (dividerIdx > 0) {
+    const header = lines[dividerIdx - 1];
+    const divider = lines[dividerIdx];
+    const cols = [];
+    const rx = /(-+)/g;
+    let m;
+    while ((m = rx.exec(divider)) !== null) {
+      cols.push({ start: m.index, end: m.index + m[1].length });
+    }
+    const headers = cols.map((c, idx) => {
+      const end = idx + 1 < cols.length ? cols[idx + 1].start : header.length;
+      return header.slice(c.start, end).trim().toLowerCase();
+    });
+
+    for (let i = dividerIdx + 1; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.trim()) continue;
+      const row = {};
+      for (let c = 0; c < cols.length; c++) {
+        const start = cols[c].start;
+        const end = c + 1 < cols.length ? cols[c + 1].start : line.length;
+        row[headers[c] || `col${c}`] = line.slice(start, end).trim();
+      }
+      const rawId = row.identifier || '';
+      const udidMatch = /([0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}|[0-9A-Fa-f]{40}|[0-9A-Fa-f-]{36})/.exec(rawId);
+      const udid = udidMatch ? udidMatch[1] : rawId.replace(/\s*\(UDID\)\s*$/i, '').trim();
+      if (!udid) continue;
+      const name = row.name || '';
+      const state = row.state || '';
+      const model = row.model || '';
+      const reality = row.reality || '';
+      const isSimulated = /simulated/i.test(reality) || /shutdown/i.test(state);
+      const isPhysical = /physical/i.test(reality) || (!isSimulated && /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}$/.test(udid));
+      const isAvailable = /^(available|connected)\b/i.test(state);
+      const isIpad = /ipad/i.test(model) || /pad/i.test(name)
+        || udid === KNOWN_IPADS.m4.udid || udid === KNOWN_IPADS.m1.udid;
+      const known = Object.values(KNOWN_IPADS).find((k) => k.udid.toUpperCase() === udid.toUpperCase()) || null;
+      devices.push({
         udid,
+        name,
+        hostname: row.hostname || '',
+        state,
+        model: model || (known ? known.model : 'iPadOS device'),
+        reality: reality || (isPhysical ? 'physical' : isSimulated ? 'simulated' : ''),
+        isPhysical,
+        isAvailable,
+        isIpad,
+        alias: known ? known.alias : null,
         deviceLine: line.trim(),
-        model: line.includes('iPad Pro 13-inch (M4)') ? 'iPad Pro 13-inch (M4)' : 'iPadOS device',
+      });
+    }
+  } else {
+    // Fallback regex scan if devicectl table layout changes in future Xcode versions
+    for (const line of lines) {
+      const m = /([0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}|[0-9A-Fa-f]{40})\s+\(UDID\)/.exec(line);
+      if (!m) continue;
+      const udid = m[1];
+      const known = Object.values(KNOWN_IPADS).find((k) => k.udid.toUpperCase() === udid.toUpperCase()) || null;
+      const isAvailable = /\b(available|connected)\b/i.test(line);
+      const isSimulated = /\bsimulated\b/i.test(line);
+      devices.push({
+        udid,
+        name: known ? known.name : '',
+        hostname: '',
+        state: isAvailable ? 'available' : 'unavailable',
+        model: known ? known.model : (line.includes('iPad') ? 'iPad' : 'iPadOS device'),
+        reality: isSimulated ? 'simulated' : 'physical',
+        isPhysical: !isSimulated,
+        isAvailable,
+        isIpad: /ipad|pad/i.test(line) || !!known,
+        alias: known ? known.alias : null,
+        deviceLine: line.trim(),
+      });
+    }
+  }
+
+  return { ok: true, error: null, devices };
+}
+
+function resolveTargetDevice(udidArg) {
+  const probe = listDevicectlDevices();
+  const byUdid = new Map(probe.devices.map((d) => [d.udid.toUpperCase(), d]));
+
+  if (udidArg) {
+    const low = String(udidArg).trim().toLowerCase();
+    const shortcut = KNOWN_IPADS[low] || null;
+    const wantedUdid = shortcut ? shortcut.udid : String(udidArg).trim();
+    const found = byUdid.get(wantedUdid.toUpperCase())
+      || probe.devices.find((d) => d.name.toLowerCase() === low || d.udid.toLowerCase().includes(low));
+    if (found) {
+      return {
+        udid: found.udid,
+        name: found.name || (shortcut ? shortcut.name : ''),
+        model: found.model || (shortcut ? shortcut.model : 'iPadOS device'),
+        state: found.state,
+        alias: found.alias || (shortcut ? shortcut.alias : null),
+        deviceLine: found.deviceLine,
+        detectedDevices: probe.devices.filter((d) => d.isPhysical || d.alias),
       };
     }
-  } catch {}
-  return { udid, model: 'iPadOS device' };
+    return {
+      udid: wantedUdid,
+      name: shortcut ? shortcut.name : '',
+      model: shortcut ? shortcut.model : 'iPadOS device',
+      state: 'unknown',
+      alias: shortcut ? shortcut.alias : null,
+      detectedDevices: probe.devices.filter((d) => d.isPhysical || d.alias),
+    };
+  }
+
+  // Auto-detect connected available physical iPads (checking both M4 and M1 first)
+  if (!probe.ok) {
+    throw new Error(`--udid omitted and \`xcrun devicectl list devices\` failed: ${probe.error}`);
+  }
+  const availablePhysical = probe.devices.filter((d) => d.isPhysical && d.isAvailable);
+  const availableIpads = availablePhysical.filter((d) => d.isIpad);
+  const chosen = availableIpads.find((d) => d.udid.toUpperCase() === KNOWN_IPADS.m4.udid.toUpperCase())
+    || availableIpads.find((d) => d.udid.toUpperCase() === KNOWN_IPADS.m1.udid.toUpperCase())
+    || availableIpads[0]
+    || availablePhysical[0];
+
+  if (!chosen) {
+    const knownSummary = Object.values(KNOWN_IPADS).map((k) => {
+      const seen = byUdid.get(k.udid.toUpperCase());
+      return `${k.alias} (${k.name}, ${k.udid}): ${seen ? seen.state : 'not listed'}`;
+    });
+    const others = probe.devices
+      .filter((d) => d.isPhysical && !d.alias)
+      .map((d) => `${d.name || d.model} (${d.udid}): ${d.state}`);
+    throw new Error(
+      `No available physical iPad found via \`xcrun devicectl list devices\`.\n`
+      + `  Checked known iPads: ${knownSummary.join(' | ')}`
+      + (others.length ? `\n  Other physical devices: ${others.join(' | ')}` : ''),
+    );
+  }
+
+  return {
+    udid: chosen.udid,
+    name: chosen.name,
+    model: chosen.model,
+    state: chosen.state,
+    alias: chosen.alias,
+    deviceLine: chosen.deviceLine,
+    detectedDevices: probe.devices.filter((d) => d.isPhysical || d.alias),
+  };
+}
+
+function checkDeviceLockState(udid) {
+  try {
+    const out = execFileSync('xcrun', [
+      'devicectl', 'device', 'info', 'lockState', '--device', udid,
+    ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const locked = /passcodeRequired\s*:\s*true/i.test(out) || /locked\s*:\s*true/i.test(out);
+    return { checked: true, locked, raw: out.trim() };
+  } catch {
+    return { checked: false, locked: false, raw: '' };
+  }
 }
 
 function launchOnDevice(udid, browser, httpUrl) {
@@ -110,11 +529,14 @@ function summarizeSubsystems(samples, fallbackTimes) {
   return out;
 }
 
-function detectBackend(scenario, state, discBlur) {
+function detectBackend(scenario, state, discBlur, flags) {
   if (scenario.gesture.kind === 'zip') return 'zipview-webgl2';
   if (state.main === 'surface' || scenario.tab === 'surface') return 'surface-webgl2';
+  if (state.print === 'jets') return 'jets-webgl2';
   if (state.print === 'fluid') return 'fluid-webgl2';
   if (state.kind === 'S') return 'sphere-2d';
+  if (state.print === 'weave' && flags && flags['weave.gl']) return 'weave-webgl2';
+  if (state.print === 'commas' && flags && flags['commas.gl']) return 'commas-webgl2';
   if (state.pane) return 'pane-webgl2';
   if (['weave', 'kagome', 'pebbles', 'ripples', 'commas'].includes(state.print)) {
     return '2d-canvas+gl-blur';
@@ -125,12 +547,21 @@ function detectBackend(scenario, state, discBlur) {
   return '2d-canvas';
 }
 
-function scenarioUrl(baseUrl, runId, idx, scenario) {
+function mergeCsvParam(existing, extra) {
+  if (!existing) return extra;
+  if (!extra) return existing;
+  return `${existing},${extra}`;
+}
+
+function scenarioUrl(baseUrl, runId, idx, scenario, { optStr = '', qStr = '', gpuFrame = false } = {}) {
   const params = new URLSearchParams();
   if (scenario.search) {
     const rawSearch = scenario.search.replace(/^\?/, '');
     for (const [k, v] of new URLSearchParams(rawSearch)) params.set(k, v);
   }
+  if (optStr) params.set('opt', mergeCsvParam(params.get('opt'), optStr));
+  if (qStr) params.set('q', mergeCsvParam(params.get('q'), qStr));
+  if (gpuFrame) params.set('gpuFrame', '1');
   params.set('sc', scenario.id);
   params.set('ios_run', runId);
   params.set('idx', String(idx));
@@ -167,6 +598,15 @@ ${probeBootstrap};
   if (!Number.isInteger(idx) || idx < 0 || idx >= SCENARIOS.length) return;
   const scenario = SCENARIOS[idx];
 
+  const pageErrors = [];
+  window.addEventListener('error', (e) => {
+    pageErrors.push(String((e && e.message) || e).slice(0, 200));
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    const r = e && e.reason;
+    pageErrors.push(String((r && r.message) || r || 'unhandledrejection').slice(0, 200));
+  });
+
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   function showBanner(msg) {
@@ -180,13 +620,21 @@ ${probeBootstrap};
     if (el) el.textContent = msg;
   }
 
-  async function waitSettle(timeoutMs = 12000) {
+  async function waitSettle(sc, timeoutMs = 15000) {
+    const isPlay = sc.gesture && sc.gesture.kind === 'play';
+    const isStream = sc.gesture && sc.gesture.kind === 'stream';
     const t0 = performance.now();
     while (performance.now() - t0 < timeoutMs) {
       const fn = window.fn;
       if (fn && fn.state && fn.latency && fn.motion) {
         const st = fn.state();
-        if (!st.moving && !st.settling) return st;
+        if (isPlay) {
+          if (!st.settling) return st;
+        } else if (isStream) {
+          if (!st.settling) return st;
+        } else {
+          if (!st.moving && !st.settling) return st;
+        }
       }
       await sleep(50);
     }
@@ -269,8 +717,35 @@ ${probeBootstrap};
     makePtrEv('pointerup', activeTarget, Math.round(x1), Math.round(y1), 0);
   }
 
+  async function prepareGesture(sc) {
+    const g = sc.gesture;
+    if (g.kind === 'play') {
+      if (window.fn && typeof window.fn.goOn === 'function') {
+        const playing = !!(window.fn.play && window.fn.play() && window.fn.play().kind === 'go');
+        if (!playing) window.fn.goOn(true);
+      }
+      // Warm up shaders, pacer, and vsync clockHz before resetting counters
+      await sleep(750);
+      return;
+    }
+    if (g.kind === 'stream') {
+      if (window.fn && typeof window.fn.goOn === 'function') {
+        const playing = !!(window.fn.play && window.fn.play() && window.fn.play().kind === 'go');
+        if (playing) window.fn.goOn(false);
+      }
+      await sleep(750);
+      return;
+    }
+    await sleep(360);
+  }
+
   async function runGesture(sc) {
     const g = sc.gesture;
+    if (g.kind === 'play' || g.kind === 'stream') {
+      await sleep(g.durationMs || 3200);
+      return;
+    }
+
     if (g.kind === 'fling') {
       const sel = g.target === 'surface' ? '#stage3' : '#stage2';
       const el = document.querySelector(sel);
@@ -394,10 +869,12 @@ ${probeBootstrap};
     showBanner('[' + (idx + 1) + '/' + SCENARIOS.length + '] ' + scenario.id + '…');
     let body = { idx, id: scenario.id, error: null };
     try {
-      await waitSettle(12000);
-      await sleep(320);
+      await waitSettle(scenario, 15000);
+      await prepareGesture(scenario);
 
       window.fn.latency.reset();
+      if (window.fn.sync && typeof window.fn.sync.reset === 'function') window.fn.sync.reset();
+      if (window.fn.perf && typeof window.fn.perf.reset === 'function') window.fn.perf.reset();
       if (window.fn.proto && window.fn.proto.reset) window.fn.proto.reset();
       window.__perfProbe.reset();
 
@@ -409,12 +886,18 @@ ${probeBootstrap};
 
       const probe = window.__perfProbe.stop();
       const latency = window.fn.latency.get();
+      const sync = (window.fn.sync && typeof window.fn.sync.get === 'function') ? window.fn.sync.get() : null;
+      const perf = (window.fn.perf && typeof window.fn.perf.summary === 'function') ? window.fn.perf.summary() : null;
+      const flags = (window.fn.flags && typeof window.fn.flags.get === 'function') ? window.fn.flags.get() : null;
+      const knobs = (window.fn.knobs && typeof window.fn.knobs.get === 'function') ? window.fn.knobs.get() : null;
       const motion = window.fn.motion.get();
       const lod = window.fn.motion.lod();
       const stageBlur = window.fn.stage.blurInfo();
       const discBlur = window.fn.motion.blurInfo();
       const state = window.fn.state();
-      const times = { ...window.fn.times, gl3: window.fn.times.gl3 ? { ...window.fn.times.gl3 } : null };
+      const times = window.fn.times
+        ? { ...window.fn.times, gl3: window.fn.times.gl3 ? { ...window.fn.times.gl3 } : null }
+        : null;
 
       body = {
         idx,
@@ -422,12 +905,17 @@ ${probeBootstrap};
         durationMs,
         probe,
         latency,
+        sync,
+        perf,
+        flags,
+        knobs,
         motion,
         lod,
         stageBlur,
         discBlur,
         state,
         times,
+        pageErrors,
         preDraws: (preMotion.draws || 0) + (preStageBlur.draws || 0),
         preBlurred: (preMotion.blurredDraws || 0) + (preStageBlur.smears || 0),
         env: {
@@ -439,7 +927,7 @@ ${probeBootstrap};
         },
       };
     } catch (err) {
-      body = { idx, id: scenario.id, error: String(err && err.message ? err.message : err) };
+      body = { idx, id: scenario.id, error: String(err && err.message ? err.message : err), pageErrors };
     }
 
     const res = await fetch('/api/result?run=' + encodeURIComponent(RUN_ID), {
@@ -465,6 +953,39 @@ ${probeBootstrap};
 `;
 }
 
+function summarizePerfCounts(perf, lod) {
+  const c = (perf && perf.counts) || {};
+  const pick = (name) => (c[name]
+    ? { mean: round2(c[name].mean), p50: round2(c[name].p50), max: round2(c[name].max), sum: Math.round(c[name].sum || 0) }
+    : null);
+  const tilesPerf = pick('tilesRebuilt');
+  const tilesRebuilt = tilesPerf || (lod
+    ? {
+        sum: (lod.addedTiles || 0),
+        fullRebuilds: (lod.fullRebuilds || 0),
+        reusedTiles: (lod.reusedTiles || 0),
+        evictedTiles: (lod.evictedTiles || 0),
+      }
+    : null);
+  return {
+    fboPasses: pick('fboPasses'),
+    cones: pick('cones'),
+    blurPasses: pick('blurPasses'),
+    tilesRebuilt,
+    bands: pick('bands'),
+    fluidSplats: pick('fluidSplats'),
+  };
+}
+
+function pickTopStages(stages, limit = 4) {
+  if (!stages) return [];
+  return Object.entries(stages)
+    .filter(([, v]) => v && v.mean > 0.01)
+    .sort((a, b) => b[1].mean - a[1].mean)
+    .slice(0, limit)
+    .map(([name, v]) => `${name}=${round2(v.mean)}ms`);
+}
+
 function finalizeScenarioResult(scenario, body) {
   if (body.error) {
     return {
@@ -473,13 +994,19 @@ function finalizeScenarioResult(scenario, body) {
       category: scenario.category,
       label: scenario.label,
       error: body.error,
+      pageErrors: body.pageErrors || [],
     };
   }
-  const { probe, latency, motion, lod, stageBlur, discBlur, state, times, durationMs, preDraws, preBlurred } = body;
+  const {
+    probe, latency, sync, perf, flags, knobs,
+    motion, lod, stageBlur, discBlur, state, times,
+    durationMs, preDraws, preBlurred, pageErrors,
+  } = body;
+
   const rafSummary = summarizeSamples(probe.rafDts);
   const estRafHz = rafSummary.p50 > 0 ? Math.round(1000 / rafSummary.p50) : 60;
-  const hz = motion.hz || estRafHz || 60;
-  const div = motion.div || (motion.rate === 'native' ? 1 : Math.max(1, Math.round(hz / 60)));
+  const hz = (sync && sync.clockHz) || motion.hz || estRafHz || 60;
+  const div = (sync && sync.every) || motion.div || (motion.rate === 'native' ? 1 : Math.max(1, Math.round(hz / 60)));
 
   const rafQuant = computeSkipStats(probe.rafDts, hz, 1);
   const drawQuant = computeSkipStats(probe.drawDts, hz, div);
@@ -500,6 +1027,29 @@ function finalizeScenarioResult(scenario, body) {
   const drawsDelta = ((motion.draws || 0) + (stageBlur.draws || 0)) - (preDraws || 0);
   const blurredDelta = ((motion.blurredDraws || 0) + (stageBlur.smears || 0)) - (preBlurred || 0);
 
+  const perfScript = perf && perf.scriptTotalMs && perf.scriptTotalMs.n > 0 ? perf.scriptTotalMs : null;
+  const perfGpu = perf && perf.gpuTotalMs && perf.gpuTotalMs.n > 0 ? perf.gpuTotalMs : null;
+  const perfCounts = summarizePerfCounts(perf, lod);
+
+  const syncCompact = sync ? {
+    frames: sync.frames || 0,
+    skips: sync.skips || 0,
+    skipPct: sync.frames > 0 ? round2((100 * (sync.skips || 0)) / sync.frames) : 0,
+    handoverMs: sync.handoverMs
+      ? { usual: round2(sync.handoverMs.usual), worst: round2(sync.handoverMs.worst) }
+      : null,
+    slowFrames: Array.isArray(sync.slowFrames) ? sync.slowFrames : [],
+    clockHz: round2(sync.clockHz || 0),
+    paceHz: round2(sync.paceHz || 0),
+    displayHz: round2(sync.displayHz || 0),
+    drawHz: round2(sync.drawHz || 0),
+    every: sync.every || 1,
+    by: sync.by || '',
+    ahead: !!sync.ahead,
+    face: sync.mark ? sync.mark.face : '',
+    events: Array.isArray(sync.events) ? sync.events : [],
+  } : null;
+
   return {
     id: scenario.id,
     catId: scenario.catId,
@@ -511,9 +1061,10 @@ function finalizeScenarioResult(scenario, body) {
     tab: state.main || scenario.tab,
     dec: state.dec ? 1 : 0,
     rate: motion.rate || '60hz',
-    backend: detectBackend(scenario, state, discBlur),
+    backend: detectBackend(scenario, state, discBlur, flags),
     durationMs,
 
+    // Legacy frame-time / latency metrics (kept for backward compatibility)
     p99Fps: round2(primary.p99Fps),
     worstFps: round2(primary.worstFps),
     p95Fps: round2(primary.p95Fps),
@@ -522,11 +1073,35 @@ function finalizeScenarioResult(scenario, body) {
     worstMs: round2(primary.worstMs),
     p95Ms: round2(primary.p95Ms),
     medianMs: round2(primary.medianMs),
-    skips: primary.skips || 0,
-    skipPct: round2(primary.skipPct || 0),
+    skips: syncCompact ? syncCompact.skips : (primary.skips || 0),
+    skipPct: syncCompact ? syncCompact.skipPct : round2(primary.skipPct || 0),
+    legacySkips: primary.skips || 0,
     skippedRefreshes: primary.skippedRefreshes ?? drawQuant.skippedRefreshes ?? 0,
-    nSamples: primary.n || 0,
+    nSamples: syncCompact && syncCompact.frames ? syncCompact.frames : (primary.n || 0),
 
+    // New in-page perf.js ruler metrics (ahead.js-accurate script + optional gpuFrame=1 GPU)
+    scriptP50Ms: perfScript ? round2(perfScript.p50) : round2(jsSummary.p50),
+    scriptP95Ms: perfScript ? round2(perfScript.p95) : round2(jsSummary.p95),
+    scriptP99Ms: perfScript ? round2(perfScript.p99) : round2(jsSummary.p99),
+    scriptMeanMs: perfScript ? round2(perfScript.mean) : round2(jsSummary.mean),
+    scriptMaxMs: perfScript ? round2(perfScript.max) : round2(jsSummary.max),
+    gpuP50Ms: perfGpu ? round2(perfGpu.p50) : null,
+    gpuP95Ms: perfGpu ? round2(perfGpu.p95) : null,
+    gpuMeanMs: perfGpu ? round2(perfGpu.mean) : null,
+    gpuMaxMs: perfGpu ? round2(perfGpu.max) : null,
+    perfFrames: perf ? perf.frames : 0,
+    stages: perf ? perf.stages : null,
+    counts: perfCounts,
+    perf,
+
+    // New vsync.js sync mark metrics
+    sync: syncCompact,
+
+    // Active flags & knobs
+    flags,
+    knobs,
+
+    // Legacy rAF & callback timing
     rafP99Fps: round2(rafQuant.p99Fps),
     rafWorstMs: round2(rafQuant.worstMs),
     rafFrames: probe.rafCount,
@@ -536,7 +1111,7 @@ function finalizeScenarioResult(scenario, body) {
     jsMaxMs: round2(jsSummary.max),
     longtasks: { count: longtasks.length, totalMs: round2(longtaskTotalMs), maxMs: round2(longtaskMaxMs) },
 
-    hz,
+    hz: round2(hz),
     div,
     drawsDelta,
     blurredDelta,
@@ -546,28 +1121,65 @@ function finalizeScenarioResult(scenario, body) {
     lod,
     stageBlur,
     discBlur,
+    pageErrors: pageErrors || [],
   };
 }
 
+// ---- Main entrypoint ----
+
 const opt = parseArgs(process.argv.slice(2));
-const here = path.dirname(new URL(import.meta.url).pathname);
-const siteDir = path.resolve(opt.site || path.join(here, '..', '..', 'site'));
-const indexPath = path.join(siteDir, 'index.html');
-if (!fs.existsSync(indexPath)) {
-  throw new Error(`Built site not found at ${siteDir}; run npm run build first`);
+if (opt.help) {
+  printUsage();
+  process.exit(0);
 }
-const scenarios = getScenarios({ withNative: opt.withNative, filter: opt.filter });
+
+const scenarios = selectScenarios(opt);
 if (!scenarios.length) {
-  console.error(`No scenarios matched filter: ${opt.filter}`);
+  console.error(`No scenarios matched suite=${opt.suite} filter=${opt.filter || '(none)'}`);
   process.exit(2);
+}
+
+if (opt.list) {
+  const probe = listDevicectlDevices();
+  console.log(`Suite "${opt.suite}" (${scenarios.length} scenarios):`);
+  for (const s of scenarios) {
+    console.log(`  ${s.id.padEnd(26)} [${s.gesture.kind.padEnd(8)}] #${s.hash}`);
+  }
+  console.log('\nDetected devicectl physical/known devices:');
+  if (!probe.ok) {
+    console.log(`  (devicectl unavailable on this host: ${probe.error})`);
+  } else {
+    const phys = probe.devices.filter((d) => d.isPhysical || d.alias);
+    if (!phys.length) console.log('  (none)');
+    for (const d of phys) {
+      console.log(`  ${(d.alias || '--').padEnd(4)} ${d.udid} | ${d.state.padEnd(18)} | ${d.name} (${d.model})`);
+    }
+  }
+  process.exit(0);
+}
+
+// Resolve built HTML file (--html takes precedence over --site)
+let indexPath;
+let assetDir;
+if (opt.html) {
+  indexPath = path.resolve(opt.html);
+  assetDir = path.dirname(indexPath);
+  if (!fs.existsSync(indexPath)) {
+    throw new Error(`HTML file not found: ${indexPath}`);
+  }
+} else {
+  assetDir = path.resolve(opt.site || path.join(PKG_ROOT, 'site'));
+  indexPath = path.join(assetDir, 'index.html');
+  if (!fs.existsSync(indexPath)) {
+    throw new Error(`Built site not found at ${assetDir}; run npm run build (or pass --html /tmp/...)`);
+  }
 }
 
 const hostIp = opt.host || detectHostIp();
 const runId = crypto.randomBytes(4).toString('hex');
-const deviceInfo = readIosDeviceInfo(opt.udid);
-const baseUrl = `http://${hostIp}:${opt.port}/index.html`;
-const runnerJs = buildIosRunnerScript(runId, scenarios, baseUrl);
+const deviceInfo = resolveTargetDevice(opt.udid);
 const indexHtml = fs.readFileSync(indexPath, 'utf8');
+const urlParams = { optStr: opt.opt, qStr: opt.q, gpuFrame: opt.gpuFrame };
 
 const results = new Array(scenarios.length).fill(null);
 let completedCount = 0;
@@ -579,19 +1191,43 @@ let currentRetries = 0;
 let finishResolve;
 const donePromise = new Promise((r) => { finishResolve = r; });
 
+let actualPort = opt.port;
+let baseUrl = '';
+let runnerJs = '';
+
+function resolveSwPath() {
+  const candidates = [
+    path.join(assetDir, 'fenchel-nielsen-coi-sw.js'),
+    path.join(PKG_ROOT, 'site', 'fenchel-nielsen-coi-sw.js'),
+    path.join(PKG_ROOT, 'src', 'fenchel-nielsen-coi-sw.js'),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) || null;
+}
+
 function writeOutputFile() {
   if (!opt.out) return;
   const outPath = path.resolve(opt.out);
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  const label = opt.label || `ipad-${opt.browser}`;
+  const label = opt.label || `ipad-${deviceInfo.alias || opt.browser}`;
   const payload = {
+    schema: 'fn-bench-ios/v2',
     meta: {
       runner: 'bench-ios',
       label,
       browser: opt.browser,
+      suite: opt.suite,
+      html: indexPath,
+      opt: opt.opt || null,
+      q: opt.q || null,
+      gpuFrame: opt.gpuFrame,
+      durationMs: opt.durationMs,
       host: hostIp,
-      port: opt.port,
-      ...deviceInfo,
+      port: actualPort,
+      udid: deviceInfo.udid,
+      deviceName: deviceInfo.name,
+      deviceAlias: deviceInfo.alias,
+      model: deviceInfo.model,
+      deviceState: deviceInfo.state,
       ...envInfo,
       timestamp: new Date().toISOString(),
       command: `node tools/perf/bench-ios.mjs ${process.argv.slice(2).join(' ')}`.trim(),
@@ -602,7 +1238,7 @@ function writeOutputFile() {
 }
 
 const server = http.createServer((req, res) => {
-  const urlObj = new URL(req.url, `http://${hostIp}:${opt.port}`);
+  const urlObj = new URL(req.url, `http://${hostIp}:${actualPort || 80}`);
   const pathname = urlObj.pathname;
 
   if (pathname === '/favicon.ico') {
@@ -617,7 +1253,8 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathname === '/fenchel-nielsen-coi-sw.js') {
-    const swPath = path.join(siteDir, 'fenchel-nielsen-coi-sw.js');
+    const swPath = resolveSwPath();
+    if (!swPath) { res.writeHead(404).end('Not found'); return; }
     fs.readFile(swPath, (err, buf) => {
       if (err) { res.writeHead(404).end('Not found'); return; }
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -643,16 +1280,25 @@ const server = http.createServer((req, res) => {
         const row = finalizeScenarioResult(sc, body);
         if (!results[idx]) completedCount++;
         results[idx] = row;
-        if (row.error) errors++;
+        if (row.error || (row.pageErrors && row.pageErrors.length)) errors++;
 
         const tag = `[${String(idx + 1).padStart(2)}/${String(scenarios.length).padStart(2)}]`;
         if (row.error) {
-          console.error(`${tag} ${sc.id.padEnd(30)} | ERROR: ${row.error}`);
+          console.error(`${tag} ${sc.id.padEnd(24)} | ERROR: ${row.error}`);
         } else {
+          const gpuCol = row.gpuP50Ms !== null ? ` gpu=${row.gpuP50Ms}/${row.gpuP95Ms}ms` : '';
+          const hoCol = row.sync && row.sync.handoverMs
+            ? ` ho=${row.sync.handoverMs.usual}/${row.sync.handoverMs.worst}ms`
+            : '';
+          const fboCol = row.counts && row.counts.fboPasses ? ` fbo=${row.counts.fboPasses.p50}` : '';
+          const topSt = pickTopStages(row.stages, 3);
+          const stageStr = topSt.length ? ` [${topSt.join(' ')}]` : '';
+          const errStr = row.pageErrors && row.pageErrors.length ? ` ERR=${row.pageErrors.length}` : '';
+          const syncBy = row.sync ? row.sync.by : 'lat';
           console.log(
-            `${tag} ${sc.id.padEnd(30)} | p99=${String(row.p99Fps).padStart(5)} worst=${String(row.worstFps).padStart(5)} ` +
-            `skips=${row.skips}/${row.nSamples} (${row.skipPct.toFixed(1)}%) js=${row.jsP50Ms}/${row.jsMaxMs}ms ` +
-            `hz=${row.hz}/${row.div} ${row.backend}`,
+            `${tag} ${sc.id.padEnd(24)} | scr=${String(row.scriptP50Ms).padStart(5)}/${String(row.scriptP95Ms).padStart(5)}ms`
+            + `${gpuCol}${hoCol} | skips=${row.skips}/${row.nSamples} (${row.skipPct.toFixed(1)}% ${syncBy}) `
+            + `hz=${row.hz}/${row.div}${fboCol} ${row.backend}${stageStr}${errStr}`,
           );
         }
 
@@ -661,7 +1307,7 @@ const server = http.createServer((req, res) => {
         currentRetries = 0;
         writeOutputFile();
 
-        const nextUrl = nextIdx >= 0 ? scenarioUrl(baseUrl, runId, nextIdx, scenarios[nextIdx]) : null;
+        const nextUrl = nextIdx >= 0 ? scenarioUrl(baseUrl, runId, nextIdx, scenarios[nextIdx], urlParams) : null;
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify({ ok: true, nextUrl }));
         if (nextIdx < 0) finishResolve();
@@ -688,14 +1334,29 @@ await new Promise((resolve, reject) => {
   server.listen(opt.port, '0.0.0.0', resolve);
 });
 
-const label = opt.label || `ipad-${opt.browser}`;
+actualPort = server.address().port;
+baseUrl = `http://${hostIp}:${actualPort}/index.html`;
+runnerJs = buildIosRunnerScript(runId, scenarios, baseUrl);
+
+const label = opt.label || `ipad-${deviceInfo.alias || opt.browser}`;
 console.log(
-  `iOS bench (${label}: ${deviceInfo.model}, browser=${opt.browser}, udid=${opt.udid}, ` +
-  `url=${baseUrl}, ${scenarios.length} scenarios)`,
+  `iOS bench (${label}: ${deviceInfo.name ? `${deviceInfo.name} / ` : ''}${deviceInfo.model}, `
+  + `browser=${opt.browser}, udid=${deviceInfo.udid}, suite=${opt.suite}, `
+  + `url=${baseUrl}, ${scenarios.length} scenarios`
+  + `${opt.gpuFrame ? ', gpuFrame=1' : ''}${opt.opt ? `, opt=${opt.opt}` : ''}${opt.q ? `, q=${opt.q}` : ''})`,
 );
 
-const firstUrl = scenarioUrl(baseUrl, runId, 0, scenarios[0]);
-launchOnDevice(opt.udid, opt.browser, firstUrl);
+const firstUrl = scenarioUrl(baseUrl, runId, 0, scenarios[0], urlParams);
+const lockInfo = checkDeviceLockState(deviceInfo.udid);
+if (lockInfo.locked) {
+  server.close();
+  if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+  throw new Error(
+    `Target iPad (${deviceInfo.name || deviceInfo.model}, ${deviceInfo.udid}) is locked (${lockInfo.raw.replace(/\s+/g, ' ')}). `
+    + 'Unlock the iPad and re-run (this tool never alters device lock settings).',
+  );
+}
+launchOnDevice(deviceInfo.udid, opt.browser, firstUrl);
 
 const watchdog = setInterval(() => {
   const idleMs = Date.now() - lastActivityAt;
@@ -707,15 +1368,21 @@ const watchdog = setInterval(() => {
     lastActivityAt = Date.now();
     console.warn(`[watchdog] Relaunching idx=${currentIdx} (${sc.id}), attempt ${currentRetries}/2`);
     try {
-      launchOnDevice(opt.udid, opt.browser, scenarioUrl(baseUrl, runId, currentIdx, sc));
+      launchOnDevice(deviceInfo.udid, opt.browser, scenarioUrl(baseUrl, runId, currentIdx, sc, urlParams));
     } catch (err) {
       console.warn(`[watchdog] Relaunch failed: ${err.message}`);
     }
     return;
   }
   errors++;
-  results[currentIdx] = { id: sc.id, catId: sc.catId, category: sc.category, label: sc.label, error: `Timeout after ${opt.timeoutSec}s (2 retries)` };
-  console.error(`[${String(currentIdx + 1).padStart(2)}/${String(scenarios.length).padStart(2)}] ${sc.id.padEnd(30)} | ERROR: timeout`);
+  results[currentIdx] = {
+    id: sc.id,
+    catId: sc.catId,
+    category: sc.category,
+    label: sc.label,
+    error: `Timeout after ${opt.timeoutSec}s (2 retries)`,
+  };
+  console.error(`[${String(currentIdx + 1).padStart(2)}/${String(scenarios.length).padStart(2)}] ${sc.id.padEnd(24)} | ERROR: timeout`);
   writeOutputFile();
   const nextIdx = results.findIndex((r) => r === null);
   currentIdx = nextIdx;
@@ -725,7 +1392,7 @@ const watchdog = setInterval(() => {
     finishResolve();
   } else {
     try {
-      launchOnDevice(opt.udid, opt.browser, scenarioUrl(baseUrl, runId, nextIdx, scenarios[nextIdx]));
+      launchOnDevice(deviceInfo.udid, opt.browser, scenarioUrl(baseUrl, runId, nextIdx, scenarios[nextIdx], urlParams));
     } catch {}
   }
 }, 2000);
@@ -737,4 +1404,5 @@ if (opt.out) {
   console.log(`Wrote ${completedCount} scenario results to ${path.resolve(opt.out)}`);
 }
 server.close();
+if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
 process.exit(errors ? 1 : 0);
