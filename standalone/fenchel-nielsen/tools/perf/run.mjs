@@ -208,17 +208,82 @@ export function buildLedgerRecordsFromKernels(payload, stamp) {
   return records;
 }
 
+/** Convert an ingested bench-safari.mjs or bench-ios.mjs JSON report into JSONL ledger records. */
+export function buildLedgerRecordsFromSafari(payload, stamp) {
+  const records = [];
+  const meta = payload && payload.meta ? payload.meta : {};
+  const runs = Array.isArray(payload && payload.runs) ? payload.runs : [];
+  const source = payload && payload.schema === 'fn-bench-ios/v1' ? 'ios' : 'safari';
+  for (const r of runs) {
+    if (!r || r.err) continue;
+    records.push({
+      schema: 'fn-perf-ledger/v1',
+      source,
+      timestamp: stamp.timestamp,
+      label: stamp.label,
+      commit: stamp.commit,
+      branch: stamp.branch,
+      dirty: stamp.dirty,
+      machine: {
+        ...stamp.machine,
+        browser: meta.browser || (source === 'ios' ? 'iOS Safari' : 'Safari'),
+        browserVersion: meta.browserVersion || null,
+        gpuRenderer: r.gpuRenderer || meta.gpuRenderer || null,
+        device: meta.device || null,
+      },
+      flags: { opt: meta.opt ?? stamp.flags.opt, inPage: r.flags || null },
+      knobs: { q: meta.q ?? stamp.knobs.q, inPage: r.knobs || null },
+      notes: stamp.notes,
+      scenario: r.id,
+      priority: r.priority ?? null,
+      group: r.group ?? null,
+      run: r.run ?? 1,
+      frames: r.frames ?? meta.frames ?? 180,
+      software: false,
+      gpuStage: false,
+      script: r.script || {
+        mean: r.scriptMean ?? 0,
+        p50: r.scriptP50 ?? 0,
+        p95: r.scriptP95 ?? 0,
+        p99: r.scriptP99 ?? 0,
+        max: r.scriptMax ?? 0,
+      },
+      gpu: r.gpu || (r.gpuP50 != null ? {
+        mean: r.gpuMean ?? 0,
+        p50: r.gpuP50 ?? 0,
+        p95: r.gpuP95 ?? 0,
+        p99: r.gpuP99 ?? 0,
+        max: r.gpuMax ?? 0,
+      } : null),
+      sync: r.sync || null,
+      stages: r.stages || null,
+      meta: {
+        mode: r.mode || meta.mode || null,
+        gls: r.gls ?? 0,
+        errs: r.errs ?? 0,
+        glErrs: r.glErrs ?? 0,
+        fboPassesP50: r.counts && r.counts.fboPasses ? r.counts.fboPasses.p50 : null,
+        html: meta.html || null,
+        viewport: meta.viewport || null,
+      },
+    });
+  }
+  return records;
+}
+
 /** Auto-detect JSON payload shape and convert into ledger records. */
 export function buildLedgerRecordsFromIngest(payload, stamp, { source = 'auto', scenario = '' } = {}) {
   let kind = source;
   if (kind === 'auto') {
     if (payload && payload.schema === 'fn-stepped-cost/v1') kind = 'stepped';
+    else if (payload && (payload.schema === 'fn-bench-safari/v1' || payload.schema === 'fn-bench-ios/v1')) kind = 'safari';
     else if (payload && (payload.panelHz !== undefined || (payload.sync && payload.compared !== undefined))) kind = 'android';
     else if (payload && (payload.kernels || payload.benchmarks || payload.runtime || (Array.isArray(payload) && payload[0] && (payload[0].checksum !== undefined || payload[0].warmMedianMs !== undefined || payload[0].coldMs !== undefined)))) kind = 'kernels';
     else if (payload && Array.isArray(payload.runs)) kind = 'stepped';
-    else throw new Error('Unable to auto-detect ingested JSON source; pass --source stepped|android|kernels');
+    else throw new Error('Unable to auto-detect ingested JSON source; pass --source stepped|safari|android|kernels');
   }
   if (kind === 'stepped') return buildLedgerRecordsFromStepped(payload, stamp);
+  if (kind === 'safari' || kind === 'ios') return buildLedgerRecordsFromSafari(payload, stamp);
   if (kind === 'android') return buildLedgerRecordsFromAndroid(payload, stamp, { scenario });
   if (kind === 'kernels') return buildLedgerRecordsFromKernels(payload, stamp);
   throw new Error(`Unsupported --source: ${kind}`);

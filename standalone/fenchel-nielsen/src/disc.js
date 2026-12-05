@@ -846,24 +846,34 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     shownRef = { off: marksOff, cones: conesShown, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown };
     const RIB = o.ribbon || 0.075;
     const MARK_SHAPE_MIN = 1.6;          // (px: a mark smaller than this is a dot)
-    const canUseChainGL = (collar) => {
+    const canUseChainGL = (collar, allowRipples = false, allowPebbles = false) => {
       if (!collar || !collar.length) return false;
       for (let i = 0; i < collar.length; i++) {
         const got = collar[i];
         if (!got || !got.strands) continue;
         for (let j = 0; j < got.length; j++) {
           const s = got[j];
-          if (s && ((s.look || 'mail') !== 'mail' || s.level !== undefined)) return false;
+          if (!s) continue;
+          const look = s.look || 'mail';
+          if (s.level !== undefined) {
+            if (!allowRipples || (look !== 'plain' && look !== 'mail')) return false;
+          } else if (look === 'plain') {
+            if (!allowRipples) return false;
+          } else if (look === 'fill' || look === 'edge') {
+            if (!allowPebbles) return false;
+          } else if (look !== 'mail') {
+            return false;
+          }
         }
       }
       return true;
     };
     let usedGL = false;
-    let glPlainWeave = false;
+    let glWeave = false;
     let glCommas = false;
-    // (chain-gl.js draws hyperbolic and Euclidean ribbon-only prints: chainmail rims, any print whose strands are
-    // all 'mail' ribbons, such as Rings, open funnels, mirror/crosscap/arc/glide lines, crown segments, and ideal
-    // dots; plus plain Weave and Commas during motion when enabled. Filled/plain/edge prints and Kagome stay 2D.)
+    // (chain-gl.js draws hyperbolic and Euclidean ribbon-only prints: chainmail rims, Rings, open funnels,
+    // mirror/crosscap/arc/glide lines, crown segments, and ideal dots; plus plain Weave, Kagome, Commas,
+    // Ripples, and Pebbles during motion when enabled so Safari/WebKit avoids synchronous 2D->GL uploads.)
     const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
     if (!isFluid && chainGL && chainGL.isReady() && (o.kind === 'H' || o.kind === 'E') && !over) {
       const chartScaleGL = isUhp ? G.S : Rpx;
@@ -875,17 +885,24 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const hasAnyWeave = !!(o.weave && o.weave.length);
       const hasAnyCommas = !!(o.commas && o.commas.polys && o.commas.polys.some(Boolean));
       const hasAnyCollar = !!(o.collar && o.collar.length);
-      const glChain = !hasAnyWeave && canUseChainGL(o.collar);
-      glPlainWeave = !glChain && hasAnyWeave && !o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('weave.gl') && (willMotionBlur || !!flag('weave.glRest'));
+      const allowRipplesGL = !!flag('ripples.gl') && (willMotionBlur || !!flag('ripples.glRest'));
+      const allowPebblesGL = !!flag('pebbles.gl') && (willMotionBlur || !!flag('pebbles.glRest'));
+      const glChain = !hasAnyWeave && canUseChainGL(o.collar, allowRipplesGL, allowPebblesGL);
+      const glPlainWeave = !glChain && hasAnyWeave && !o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('weave.gl') && (willMotionBlur || !!flag('weave.glRest'));
+      const glKagome = !glChain && hasAnyWeave && !!o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('kagome.gl') && (willMotionBlur || !!flag('kagome.glRest'));
+      glWeave = glPlainWeave || glKagome;
       glCommas = !glChain && !hasAnyWeave && hasAnyCommas && !hasAnyCollar && !selC.size && !!flag('commas.gl') && (willMotionBlur || !!flag('commas.glRest'));
-      if (glChain || glPlainWeave || glCommas) {
+      if (glChain || glWeave || glCommas) {
         usedGL = chainGL.render({
           W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, kind: o.kind, ground, edge, dark, ribbon: RIB,
           collar: glChain ? o.collar : NONE, byF, rims: sc.rims, colors: o.colors, selC, selK, n,
           motion: o.motion || null, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
           funnels, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown,
           orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
-          weave: glPlainWeave ? o.weave : null,
+          weave: glWeave ? o.weave : null,
+          woven: glKagome,
+          gap: o.gap || 0.5,
+          levelGap: o.levelGap || 0,
           commas: glCommas ? o.commas : null,
           chart, uhpAngle, lod, drsTier,
         });
@@ -1321,7 +1338,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       path.closePath();
       return path;
     };
-    if (o.weave && o.weave.length && !over && !isFluid && !(usedGL && glPlainWeave)) {
+    if (o.weave && o.weave.length && !over && !isFluid && !(usedGL && glWeave)) {
       // (a band in the disc or the half-plane: the lune between its two curves, each an arc of a circle through the
       // line's two ends at infinity A and B, laid from A to B along one and back along the other. Two whole circles,
       // the inside of one less the inside of the other, cost the GPU their whole insides — hundreds of megapixels of

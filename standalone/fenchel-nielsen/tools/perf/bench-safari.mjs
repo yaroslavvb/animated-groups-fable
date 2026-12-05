@@ -23,7 +23,7 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { TRACES, TRACE_BY_ID, resolveTraces } from './traces.mjs';
 
@@ -36,10 +36,15 @@ export const SAFARI_CORE_TRACE_IDS = [
   'jets-3333-play',
   'jets-o33-play',
   'jets-2222-play',
+  'jets-2star2-play',
+  'jets-23i-play',
   'jets-3333-slider-len',
   'play-22222-weave',
   'uhp-23i-chain-play',
   'disc-2222-commas-pan',
+  'disc-3333-pebbles-pan',
+  'disc-3333-ripples-pan',
+  'disc-3333-kagome-pan',
   'len-3333-short',
 ];
 
@@ -836,13 +841,21 @@ function topStagesText(stages, limit = 3) {
   return items.length ? ` [${items.join(' ')}]` : '';
 }
 
-function buildTraceUrl(port, trace, { opt, q, gpuFrame, nonce }) {
+function buildTraceUrl(port, trace, { opt, q, tier, gpuFrame, nonce }) {
   const qs = [`safari_run=${encodeURIComponent(nonce)}`];
   if (opt) qs.push(`opt=${encodeURIComponent(opt)}`);
   if (q) qs.push(`q=${encodeURIComponent(q)}`);
+  if (tier) qs.push(`tier=${encodeURIComponent(tier)}`);
   if (gpuFrame) qs.push('gpuFrame=1');
   const hash = trace.hash ? `#${trace.hash}` : '';
   return `http://127.0.0.1:${port}/index.html?${qs.join('&')}${hash}`;
+}
+
+function activateSafariMac() {
+  if (process.platform !== 'darwin') return;
+  try {
+    execFileSync('osascript', ['-e', 'tell application "Safari" to activate'], { stdio: 'ignore', timeout: 3000 });
+  } catch {}
 }
 
 /** Run Safari WebKit/Metal benchmarks across resolved traces and return structured report. */
@@ -851,11 +864,13 @@ export async function runSafariBench(opts = {}) {
   const traces = resolveSafariTraces(opts.trace || 'core');
   const stepped = !!opts.stepped;
   const gpuFrame = stepped ? (opts.noGpu ? false : true) : !!opts.gpuFrame;
+  const activate = opts.activate !== undefined ? !!opts.activate : !stepped;
   const framesOverride = opts.frames ? Math.max(1, Math.floor(Number(opts.frames))) : null;
   const warmupOverride = opts.warmup !== undefined && opts.warmup !== null ? Math.max(0, Math.floor(Number(opts.warmup))) : null;
   const repeats = Math.max(1, Math.floor(Number(opts.repeats ?? 1)));
   const optStr = opts.opt || '';
   const qStr = opts.q || '';
+  const tierStr = opts.tier !== undefined && opts.tier !== null ? String(opts.tier) : '';
   const viewport = typeof opts.viewport === 'string'
     ? parseViewport(opts.viewport)
     : (opts.viewport || { width: 1280, height: 960 });
@@ -864,8 +879,18 @@ export async function runSafariBench(opts = {}) {
 
   const srv = await startSafariHtmlServer(htmlPath, { stepped });
   const driver = new SafariDriverClient(driverBin);
+  let caffeinateProc = null;
+  if (activate && process.platform === 'darwin') {
+    try {
+      // Assert brief user activity so an idle-dimmed display wakes, then keep it awake for the suite.
+      execFileSync('caffeinate', ['-u', '-t', '2'], { stdio: 'ignore', timeout: 3000 });
+      caffeinateProc = spawn('caffeinate', ['-d', '-i', '-w', String(process.pid)], { stdio: 'ignore' });
+      caffeinateProc.unref();
+    } catch {}
+  }
 
   const onSig = async () => {
+    if (caffeinateProc) { try { caffeinateProc.kill('SIGTERM'); } catch {} }
     await driver.close();
     await srv.close();
     process.exit(130);
@@ -883,6 +908,7 @@ export async function runSafariBench(opts = {}) {
     browserVersion = driver.capabilities.browserVersion || driver.capabilities['safari:platformVersion'] || '';
     await driver.navigate(`http://127.0.0.1:${srv.port}/index.html?safari_run=viewport_init#k=3333`);
     actualViewport = await driver.setViewport(viewport.width, viewport.height);
+    if (activate) activateSafariMac();
 
     if (!quiet) {
       const modeTag = stepped
@@ -892,7 +918,7 @@ export async function runSafariBench(opts = {}) {
         `bench-safari (${os.hostname()} | Safari ${browserVersion || 'unknown'} | ${modeTag} | `
         + `vp=${actualViewport.width}x${actualViewport.height}@${actualViewport.dpr}x`
         + `${actualViewport.width !== viewport.width ? ` [req ${viewport.width}x${viewport.height}]` : ''}`
-        + `${optStr ? ` | opt=${optStr}` : ''}${qStr ? ` | q=${qStr}` : ''})`,
+        + `${optStr ? ` | opt=${optStr}` : ''}${qStr ? ` | q=${qStr}` : ''}${tierStr ? ` | tier=${tierStr}` : ''})`,
       );
       console.log(`  html=${htmlPath} | ${traces.length} trace(s) x ${repeats} repeat(s)`);
     }
@@ -905,9 +931,10 @@ export async function runSafariBench(opts = {}) {
 
       for (let r = 0; r < repeats; r++) {
         const nonce = `${trace.id}_${r + 1}_${crypto.randomBytes(3).toString('hex')}`;
-        const url = buildTraceUrl(srv.port, trace, { opt: optStr, q: qStr, gpuFrame, nonce });
+        const url = buildTraceUrl(srv.port, trace, { opt: optStr, q: qStr, tier: tierStr, gpuFrame, nonce });
 
         await driver.navigate(url);
+        if (activate) activateSafariMac();
         const script = stepped ? STEPPED_TRACE_SCRIPT : REALTIME_TRACE_SCRIPT;
         const rawJson = await driver.execAsync(script, [{
           nFrames,
@@ -1013,6 +1040,7 @@ export async function runSafariBench(opts = {}) {
             ? ` | skips=${String(sync.skips).padStart(2)}/${sync.frames} (${sync.skipPct.toFixed(1)}% ${sync.by}) `
               + `ho=${sync.handoverMs ? `${f2(sync.handoverMs.usual)}/${f2(sync.handoverMs.worst)}` : '-'}ms `
               + `hz=${Math.round(sync.clockHz || sync.displayHz)}/${sync.every}`
+              + `${sync.frames > 0 && sync.clockHz > 0 && sync.clockHz < 55 ? ' [30Hz-throttled]' : ''}`
             : '';
           const fboStr = counts.fboPasses ? ` fbo=${counts.fboPasses.p50}` : '';
           const errStr = totalErrors ? ` ERR=${row.errs} GLERR=${row.glErrs}` : '';
@@ -1029,6 +1057,7 @@ export async function runSafariBench(opts = {}) {
   } finally {
     process.off('SIGINT', onSig);
     process.off('SIGTERM', onSig);
+    if (caffeinateProc) { try { caffeinateProc.kill('SIGTERM'); } catch {} }
     await driver.close();
     await srv.close();
   }
@@ -1132,6 +1161,8 @@ function parseCliArgs(argv) {
     repeats: 1,
     opt: '',
     q: '',
+    tier: '',
+    activate: undefined,
     viewport: '1280x960',
     json: false,
     out: null,
@@ -1146,6 +1177,8 @@ function parseCliArgs(argv) {
     if (a === '--stepped') { opts.stepped = true; continue; }
     if (a === '--gpu-frame') { opts.gpuFrame = true; continue; }
     if (a === '--no-gpu') { opts.noGpu = true; continue; }
+    if (a === '--activate') { opts.activate = true; continue; }
+    if (a === '--no-activate') { opts.activate = false; continue; }
     if (a === '--json') { opts.json = true; continue; }
     if (a === '--mobile') {
       const next = argv[i + 1];
@@ -1165,6 +1198,7 @@ function parseCliArgs(argv) {
     else if (a === '--repeats') { opts.repeats = Number(next); i++; }
     else if (a === '--opt') { opts.opt = next || ''; i++; }
     else if (a === '--q') { opts.q = next || ''; i++; }
+    else if (a === '--tier') { opts.tier = next || ''; i++; }
     else if (a === '--viewport') { opts.viewport = next; i++; }
     else if (a === '--out') { opts.out = next; i++; }
     else if (a === '--safaridriver') { opts.safaridriver = next; i++; }
@@ -1183,6 +1217,8 @@ function printUsage() {
     + '  --no-gpu                  Disable ?gpuFrame=1 in --stepped mode\n'
     + '  --opt <k:v,...>           Runtime optimization flags (?opt=...)\n'
     + '  --q <k:v,...>             Quality knob overrides (?q=...)\n'
+    + '  --tier <auto|0|1|2>       Quality tier override (?tier=...)\n'
+    + '  --activate / --no-activate Activate Safari & keep display awake in real-time mode (default: on in real-time)\n'
     + '  --frames <N>              Override frame count per trace (default: trace.frames = 180)\n'
     + '  --warmup <N>              Override warmup frames\n'
     + '  --repeats <N>             Repeats per trace (default: 1)\n'

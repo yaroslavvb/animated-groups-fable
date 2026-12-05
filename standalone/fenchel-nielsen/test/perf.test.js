@@ -301,10 +301,12 @@ test('playTrace drives sliders, pointer strokes, play, and events strictly by fr
 
 test('canonical traces cover all Priority 1 Jets and Priority 2 scenarios', () => {
   const required = [
-    'jets-3333-play', 'jets-o33-play', 'jets-2222-play', 'jets-3333-pan',
-    'jets-3333-slider-len', 'jets-3333-slider-tw', 'jets-o33-slider-tw',
+    'jets-3333-play', 'jets-o33-play', 'jets-2222-play', 'jets-2star2-play',
+    'jets-23i-play', 'jets-iii-play', 'jets-25i-uhp-play', 'jets-star2223-play',
+    'jets-3333-pan', 'jets-3333-slider-len', 'jets-3333-slider-tw', 'jets-o33-slider-tw',
     'fluid-3333-play', 'fluid-3333-draw', 'uhp-23i-chain-play', 'uhp-22stari-chain-play',
-    'play-22222-weave', 'disc-2222-commas-pan', 'disc-3333-ripples-pan', 'disc-3333-kagome-pan',
+    'play-22222-weave', 'disc-2222-commas-pan', 'disc-3333-rings-pan', 'disc-3333-pebbles-pan',
+    'disc-3333-ripples-pan', 'disc-3333-kagome-pan',
     'len-3333-short', 'len-oooo-short', 'twist-oo-both', 'twist-3333-surface',
     'len-222f-surface', 'rest-idle',
   ];
@@ -315,8 +317,8 @@ test('canonical traces cover all Priority 1 Jets and Priority 2 scenarios', () =
     assert.ok(tr.hash && tr.hash.includes('k='));
   }
   assert.equal(TRACES.length, required.length);
-  assert.equal(resolveTraces('jets').length, 7);
-  assert.equal(resolveTraces('all').length, 21);
+  assert.equal(resolveTraces('jets').length, 12);
+  assert.equal(resolveTraces('all').length, 28);
   assert.deepEqual(resolveTraces('jets-3333-play,len-3333-short').map((t) => t.id), ['jets-3333-play', 'len-3333-short']);
   assert.throws(() => resolveTraces('does-not-exist-xyz'), /Unknown trace/);
 });
@@ -459,6 +461,20 @@ test('run.mjs ledger builders and compareLedger compare script, GPU, stages, and
   assert.equal(kernelRecs[0].source, 'kernels');
   assert.equal(kernelRecs[0].script.p50, 0.42);
   assert.equal(kernelRecs[0].meta.checksum, 'abc123');
+
+  const safariRecs = buildLedgerRecordsFromIngest(
+    {
+      schema: 'fn-bench-safari/v1',
+      meta: { browser: 'Safari', browserVersion: '26.6.2', gpuRenderer: 'Apple GPU', mode: 'stepped' },
+      runs: [{ id: 'disc-3333-ripples-pan', priority: 2, group: 'pan', run: 1, frames: 180, scriptP50: 0.51, gpuP50: 0.74, sync: { frames: 180, skips: 0 } }],
+    },
+    candStamp,
+  );
+  assert.equal(safariRecs.length, 1);
+  assert.equal(safariRecs[0].source, 'safari');
+  assert.equal(safariRecs[0].script.p50, 0.51);
+  assert.equal(safariRecs[0].gpu.p50, 0.74);
+  assert.equal(safariRecs[0].machine.browser, 'Safari');
 });
 
 test('summarizeValues handles empty and non-finite inputs cleanly', () => {
