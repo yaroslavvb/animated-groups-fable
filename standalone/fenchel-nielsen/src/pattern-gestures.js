@@ -10,7 +10,7 @@ import { dist } from './hyp.js';
 export function attachPatternGestures(
   canvas,
   D,
-  { getRect, getWheelRect, invalidateRect, getRpx, getCx, getCy, geom, scaleAt },
+  { getRect, getWheelRect, invalidateRect, getRpx, getCx, getCy, geom, sphereGeom = null, scaleAt },
   {
     onTap = () => {},
     onPan = () => {},
@@ -130,9 +130,15 @@ export function attachPatternGestures(
   /** A hand that is no swipe moves the picture: the swipe that follows sets out afresh. */
   const wayEnds = () => { way.steps.length = 0; way.at = -1e9; way.straight = false; way.fresh = false; };
   const flush = () => { if (!pend) return false; const p = pend; pend = null; wayEnds(); onPan(p.from, p.to); return true; };
+  const getSphereGeom = () => (sphereGeom ? sphereGeom() : { chart: D.sphereChart || 'globe', chartId: D.sphereChart === 'stereo' ? 1 : D.sphereChart === 'peirce' ? 2 : 0, Rpx: getRpx(), S: getRpx(), originScale: getRpx() });
+  const activeChart = () => (D.kind === 'S' ? (D.sphereChart || 'globe') : D.chart);
   const coordAt = (at, x, y) => {
     if (!at) return null;
     if (D.kind === 'H' && D.chart === 'uhp') { const G = geom(); return [(x - G.cx) / G.S, (G.y0 - y) / G.S]; }
+    if (D.kind === 'S') {
+      if (D.sphereChart === 'stereo') return at.p;
+      if (D.sphereChart === 'peirce') return at.pq || at.z;
+    }
     return at.z;
   };
   /** What the fingers have painted since the page opened: strokes begun, moves of a stroke handed on, taps (for the checks). */
@@ -168,7 +174,7 @@ export function attachPatternGestures(
       }
     }
     const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
-    const originScale = D.kind === 'H' ? geom().originScale : D.kind === 'S' ? getRpx() : D.scaleE;
+    const originScale = D.kind === 'H' ? geom().originScale : D.kind === 'S' ? (D.sphereChart === 'peirce' ? getSphereGeom().S : getSphereGeom().originScale) : D.scaleE;
     const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.hypot(rem[0], rem[1]) + Math.hypot(lead[0], lead[1])) * originScale > CATCH_LEFT;
     const endDirect = !!(run && run.direct) && !wheeling;
     if (busy) { run = null; rem = [0, 0]; lead = [0, 0]; if (endDirect) onPanEnd(); } // (it stops where it is; a wheel swipe ends at the next frame)
@@ -262,6 +268,15 @@ export function attachPatternGestures(
         vx *= gain; vy *= gain;
         s = Math.hypot(vx, vy);
       }
+    } else if (direct && D.kind === 'S' && D.sphereChart === 'stereo' && first.p && end.p) {
+      const Gs = getSphereGeom();
+      const dScr = Math.hypot(end.x - first.x, end.y - first.y) / Gs.originScale;
+      const dS = 2 * Math.asin(Math.min(1, Math.hypot(end.p[0] - first.p[0], end.p[1] - first.p[1], end.p[2] - first.p[2]) / 2));
+      if (dScr > 1e-6 && Number.isFinite(dS)) {
+        const gain = Math.max(0.35, Math.min(2.5, dS / dScr));
+        vx *= gain; vy *= gain;
+        s = Math.hypot(vx, vy);
+      }
     }
     if (s > RUN_MAX) { vx *= RUN_MAX / s; vy *= RUN_MAX / s; }
     run = { vx, vy, prev: 0, direct };
@@ -329,7 +344,8 @@ export function attachPatternGestures(
   const swipe = (dx, dy, when) => {
     if (D.kind === 'B') return;
     if (D.lockY) { dy = 0; if (!dx) return; }
-    if (wheelKind !== D.kind || wheelChart !== D.chart) { rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wheelKind = D.kind; wheelChart = D.chart; }
+    const curChart = activeChart();
+    if (wheelKind !== D.kind || wheelChart !== curChart) { rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wheelKind = D.kind; wheelChart = curChart; }
     if (!wheeling && when - lastWheel > 250) acc = [0, 0];
     lastWheel = when;
     let vx, vy;
@@ -346,10 +362,15 @@ export function attachPatternGestures(
       const vd = Math.hypot(vx, vy);
       if (vd > 12) { vx *= 12 / vd; vy *= 12 / vd; }
     } else if (D.kind === 'S') {
-      const Rpx = getRpx();
-      vx = -dx / Rpx; vy = dy / Rpx;
-      const vd = Math.hypot(vx, vy);
-      if (vd > 6) { vx *= 6 / vd; vy *= 6 / vd; }
+      const Gs = getSphereGeom();
+      if (Gs.chartId === 2) {
+        vx = -dx / Gs.S; vy = dy / Gs.S;
+      } else {
+        const sc = Gs.originScale || getRpx();
+        vx = -dx / sc; vy = dy / sc;
+        const vd = Math.hypot(vx, vy);
+        if (vd > 6) { vx *= 6 / vd; vy *= 6 / vd; }
+      }
     } else {
       vx = -dx / D.scaleE; vy = dy / D.scaleE;
     }
@@ -521,12 +542,18 @@ export function attachPatternGestures(
           }
         }
       } else if (D.kind === 'S') {
-        const Rpx = getRpx();
-        const sx = (run.vx * far) / Rpx, sy = (-run.vy * far) / Rpx;
-        const d = Math.hypot(sx, sy);
-        if (d > 1e-6) {
-          const parts = Math.max(1, Math.ceil(d / 0.45));
-          for (let i = 0; i < parts; i++) onPan([0, 0], [sx / parts, sy / parts], i + 1 < parts);
+        const Gs = getSphereGeom();
+        if (Gs.chartId === 2) {
+          const sx = (run.vx * far) / Gs.S, sy = (-run.vy * far) / Gs.S;
+          if (sx || sy) onPan([0, 0], [sx, sy], false);
+        } else {
+          const sc = Gs.originScale || getRpx();
+          const sx = (run.vx * far) / sc, sy = (-run.vy * far) / sc;
+          const d = Math.hypot(sx, sy);
+          if (d > 1e-6) {
+            const parts = Math.max(1, Math.ceil(d / 0.45));
+            for (let i = 0; i < parts; i++) onPan([0, 0], [sx / parts, sy / parts], i + 1 < parts);
+          }
         }
       } else if (D.kind !== 'B') {
         const sx = (run.vx * far) / D.scaleE, sy = (-run.vy * far) / D.scaleE;
@@ -583,7 +610,12 @@ export function attachPatternGestures(
     if (D.lockY) dy = 0;
     if (!dx && !dy) return;
     if (D.kind === 'B') return;
-    if (D.kind === 'S') { const Rpx = getRpx(); onPan([0, 0], [dx / Rpx, -dy / Rpx], true); return; }
+    if (D.kind === 'S') {
+      const Gs = getSphereGeom();
+      const sc = Gs.chartId === 2 ? Gs.S : (Gs.originScale || getRpx());
+      onPan([0, 0], [dx / sc, -dy / sc], true);
+      return;
+    }
     if (D.kind !== 'H') { onPan([0, 0], [dx / D.scaleE, -dy / D.scaleE], true); return; }
     const G = geom();
     if (D.chart === 'uhp') { onPan([0, 1], [dx / G.S, Math.exp(-dy / G.S)], true, true); return; }
@@ -682,10 +714,14 @@ export function attachPatternGestures(
         }
       }
     } else if (wheelKind === 'S') {
-      const d = Math.hypot(sx, sy);
-      if (d > 1e-6) {
-        const parts = Math.max(1, Math.ceil(d / 0.45));
-        for (let i = 0; i < parts; i++) onPan([0, 0], [sx / parts, sy / parts], i + 1 < parts);
+      if (wheelChart === 'peirce') {
+        if (sx || sy) onPan([0, 0], [sx, sy], false);
+      } else {
+        const d = Math.hypot(sx, sy);
+        if (d > 1e-6) {
+          const parts = Math.max(1, Math.ceil(d / 0.45));
+          for (let i = 0; i < parts; i++) onPan([0, 0], [sx / parts, sy / parts], i + 1 < parts);
+        }
       }
     } else if (wheelKind !== 'B' && (sx || sy)) {
       onPan([0, 0], [sx, sy], false);

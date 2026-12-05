@@ -16,6 +16,8 @@
 import { apply, mcross, mdot, unitPt } from './hyp.js';
 import { arcOn, traceDiscLine } from './arcs.js';
 import { chartGeom, projectInto, scaleAt as chartScaleAt, scaleMax, unproject, projectIdeal, markAngleChart, viewRadius, sightOf } from './chart.js';
+import { SPHERE_CHARTS, normSphereChart, sphereChartGeom, projectSphereInto, unprojectSphere, sphereScaleAt } from './sphere-chart.js';
+import { createSphereDrawer } from './sphere-draw.js';
 import { createChainGL } from './chain-gl.js';
 import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
@@ -168,10 +170,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
   const textWidths = new Map();
   const uhpCollarInfoCache = new WeakMap();
-  const D = { canvas, kind: 'H', chart: 'disc', uhpAngle: 0, scaleE: 1, zoom: 1 };
+  const D = { canvas, kind: 'H', chart: 'disc', sphereChart: 'globe', peircePan: [0, 0], uhpAngle: 0, scaleE: 1, zoom: 1 };
+  const drawSphereProjected = createSphereDrawer();
   let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, RpxBase = 1, Rpx = 1;
   let rectLeft = 0, rectTop = 0, sizeDirty = true, rectDirty = true;
   const geom = () => chartGeom(D.chart, W, H, D.uhpAngle, D.zoom);
+  const sphereGeom = () => sphereChartGeom(D.sphereChart, W, H, D.peircePan, D.zoom);
+  D.sphereGeom = () => { ensureSize(); return sphereGeom(); };
+  D.setPeircePan = (pan) => { D.peircePan = Array.isArray(pan) && pan.length >= 2 ? [pan[0] || 0, pan[1] || 0] : [0, 0]; };
   function syncUhpViewport(G0 = null) {
     if (D.chart === 'uhp' && W > 2 && H > 2) {
       const G = G0 || geom();
@@ -197,6 +203,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     return D.zoom;
   };
   D.setChart = (chart, uhpAngle = 0) => {
+    if (SPHERE_CHARTS.includes(chart)) {
+      D.sphereChart = chart;
+      return;
+    }
     D.chart = chart === 'uhp' || chart === 'klein' ? chart : 'disc';
     D.uhpAngle = Number.isFinite(uhpAngle) ? uhpAngle : 0;
     drawG = null;
@@ -254,17 +264,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     ensureSize();
     if (D.kind === 'B') return null;
     if (D.kind === 'H') return unproject(geom(), x, y);
-    if (D.kind === 'S') {
-      const u = (x - cx) / Rpx, v = -(y - cy) / Rpx, r2 = u * u + v * v;
-      if (r2 > 1) return null;
-      return { z: [u, v], p: [u, v, Math.sqrt(Math.max(0, 1 - r2))] };
-    }
+    if (D.kind === 'S') return unprojectSphere(sphereGeom(), x, y);
     const u = (x - cx) / D.scaleE, v = -(y - cy) / D.scaleE;
     return { z: [u, v], p: [u, v, 1] };
   };
   let drawG = null;
   /** css pixels per unit of length at a point. */
-  const scaleAt = (p) => (D.kind === 'H' ? chartScaleAt(drawG || geom(), p) : D.kind === 'S' ? Rpx : D.scaleE);
+  const scaleAt = (p) => (D.kind === 'H' ? chartScaleAt(drawG || geom(), p) : D.kind === 'S' ? sphereScaleAt(sphereGeom(), p) : D.scaleE);
   D.unitAt = (p) => 1 / scaleAt(p);
   /** A band of the weave narrower than this where it is widest (px) is left out. */
   const BAND_MIN = 0.6;
@@ -272,8 +278,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.sightOf = (half) => { ensureSize(); return sightOf(geom(), half, BAND_MIN); };
   const _proj = [0, 0, 0], _projV = [0, 0, 0];
   const kagomeBuf = new Float64Array(400), kagomeY3 = [0, 0, 0], kagomePB = [];
-  const X = (p) => (D.kind === 'H' ? projectInto(drawG || geom(), p, _proj)[0] : D.kind === 'S' ? cx + Rpx * p[0] : cx + D.scaleE * p[0]);
-  const Y = (p) => (D.kind === 'H' ? projectInto(drawG || geom(), p, _proj)[1] : D.kind === 'S' ? cy - Rpx * p[1] : cy - D.scaleE * p[1]);
+  const X = (p) => (D.kind === 'H' ? projectInto(drawG || geom(), p, _proj)[0] : D.kind === 'S' ? projectSphereInto(sphereGeom(), p, _proj)[0] : cx + D.scaleE * p[0]);
+  const Y = (p) => (D.kind === 'H' ? projectInto(drawG || geom(), p, _proj)[1] : D.kind === 'S' ? projectSphereInto(sphereGeom(), p, _proj)[1] : cy - D.scaleE * p[1]);
   let X2Buf = new Float64Array(128), Y2Buf = new Float64Array(128), K2Buf = new Float64Array(128);
 
   // The names in the picture (his note, Wed 2 Dec 2026: "when I scroll, my corner point indicators are rapidly moving,
@@ -324,7 +330,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.draw = (o) => {
     D.kind = o.kind;
     commaStats = { round: 0, plain: 0, sizes: o.commas && o.commas.size ? Array.from(o.commas.size) : [] };
-    if (o.chart !== undefined) D.chart = o.chart === 'uhp' || o.chart === 'klein' ? o.chart : 'disc';
+    if (o.chart !== undefined) {
+      if (SPHERE_CHARTS.includes(o.chart)) D.sphereChart = o.chart;
+      else D.chart = o.chart === 'uhp' || o.chart === 'klein' ? o.chart : 'disc';
+    }
+    if (o.sphereChart !== undefined) D.sphereChart = normSphereChart(o.sphereChart);
+    if (o.peircePan !== undefined) D.setPeircePan(o.peircePan);
     if (o.uhpAngle !== undefined) D.uhpAngle = Number.isFinite(o.uhpAngle) ? o.uhpAngle : 0;
     if (o.zoom !== undefined) D.setZoom(o.zoom);
     ensureSize();
@@ -488,7 +499,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       return;
     }
 
-    // ---- Spherical orbifolds ('S'): orthographic front-hemisphere globe
+    // ---- Spherical orbifolds ('S'): 3D globe (orthographic), Stereographic, or Peirce Quincuncial
     if (o.kind === 'S') {
       tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;
       const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -499,8 +510,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         M[6] * q[0] + M[7] * q[1] + M[8] * q[2],
       ];
 
-      // Hardware WebGL2 cubemap + exact SO(3) coprime 2-pass tent blur fast path (for all non-fluid prints!)
-      if (!isFluid && o.sphereCanonScene && chainGL && chainGL.isReady() && typeof chainGL.renderSphere === 'function') {
+      // Hardware WebGL2 cubemap + exact SO(3) coprime 2-pass tent blur fast path (for 3D Globe non-fluid prints!)
+      if (D.sphereChart === 'globe' && !isFluid && o.sphereCanonScene && chainGL && chainGL.isReady() && typeof chainGL.renderSphere === 'function') {
         const isPhoneS = typeof window !== 'undefined' && (
           (typeof screen !== 'undefined' && Math.min(screen.width || 9999, screen.height || 9999) <= 500) ||
           (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500)
@@ -594,6 +605,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       baseCtx.clearRect(0, 0, W, H);
       ctx = baseCtx;
+      if (D.sphereChart !== 'globe') {
+        shownRef = { off: marksOff, cones: marksOff ? null : scS && scS.cones, lines: null, segs: marksOff ? null : scS && scS.segs, glides: marksOff ? null : scS && scS.glides, ideal: null };
+        markStats = { n: {}, big: {}, dots: 0 };
+        drawSphereProjected(ctx, sphereGeom(), o, { ground, edge, ink, dark, isFluid, marksOff, roundOutline, commaStats, markStats });
+        return;
+      }
       const byFS = Array.from({ length: nS }, () => []);
       for (const c of (scS && scS.cones) || []) if (c.f >= 0 && c.f < nS) byFS[c.f].push(c);
       const selCS = (o.sel && o.sel.cones) || new Set();
@@ -2878,6 +2895,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       getCx: () => cx,
       getCy: () => cy,
       geom,
+      sphereGeom,
       scaleAt,
     },
     { onTap, onPan, onPanEnd, onReset, onMotion, onTurn, onZoom, isWheelZoomKey, isPainting, onPaintStart, onPaintMove, onPaintEnd },
@@ -2890,19 +2908,21 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.paintView = () => {
     ensureSize();
     const G = D.kind === 'H' ? geom() : null;
+    const Gs = D.kind === 'S' ? sphereGeom() : null;
     return {
       kind: D.kind,
-      chart: D.chart,
+      chart: D.kind === 'S' ? D.sphereChart : D.chart,
       W,
       H,
       zoom: D.zoom,
-      originScale: G ? G.originScale : D.kind === 'S' ? Rpx : D.scaleE,
+      originScale: G ? G.originScale : Gs ? Gs.originScale : D.scaleE,
       scaleE: D.scaleE,
       Rpx,
       cx,
       cy,
       geom: G,
-      scaleAt: (p) => (G ? chartScaleAt(G, p) : D.kind === 'S' ? Rpx : D.scaleE),
+      sphereGeom: Gs,
+      scaleAt: (p) => (G ? chartScaleAt(G, p) : Gs ? sphereScaleAt(Gs, p) : D.scaleE),
       targetPx: Math.max(11, Math.min(20, 0.028 * Math.min(W, H))),
     };
   };

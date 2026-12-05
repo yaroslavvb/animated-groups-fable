@@ -17,6 +17,7 @@
 //     splat batching.
 
 import { defineFlag, flag } from './flags.js';
+import { sphereChartGeom, PEIRCE_GLSL, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 
 defineFlag('fluid.sphereMrt', true, { desc: 'Render all 6 sphere cubemap faces in 1 WebGL2 MRT drawBuffers pass instead of 6 separate FBO binds' });
 defineFlag('fluid.sphereDyeMrt', 0, { type: 'number', desc: 'Override MRT width (0=auto, 1, 3, or 6) for 512x512 sphere dye passes' });
@@ -46,10 +47,17 @@ void main() {
 const SPHERE_DISPLAY_VS = `#version 300 es
 precision highp float;
 precision highp int;
+uniform int uMeshMode;
 uniform vec2 uCenter;
 uniform vec2 uSize;
 uniform float uMeshR;
 void main() {
+  if (uMeshMode == 0) {
+    float x = float((gl_VertexID & 1) << 2) - 1.0;
+    float y = float((gl_VertexID & 2) << 1) - 1.0;
+    gl_Position = vec4(x, y, 0.0, 1.0);
+    return;
+  }
   // Circumscribed regular 12-gon as 10 wide chord triangles (30 verts, zero hub overdraw)
   int tri = gl_VertexID / 3;
   int s = tri + (gl_VertexID - tri * 3);
@@ -758,6 +766,10 @@ const DISPLAY_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform samplerCube uDyeCube;
+uniform int uSphereChart;
+uniform float uSphereScale;
+uniform vec2 uPeircePan;
+uniform vec2 uPeircePanPrev;
 uniform vec2 uCenter;
 uniform float uRpx;
 uniform float uDpr;
@@ -770,57 +782,114 @@ uniform float uOpen;
 uniform int uTaps;
 uniform float uTurn;
 out vec4 o;
+${PEIRCE_GLSL}
 float tapPhase() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
 }
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
   vec3 ground = uDark > 0.5 ? vec3(0.035, 0.055, 0.062) : vec3(0.953, 0.980, 0.973);
-  float distRim = length(pos - uCenter) - uRpx;
-  float rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
-  if (rimCov <= 0.002) discard;
-  float rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
-
-  vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
-  float r2 = dot(uvDisk, uvDisk);
-  if (r2 >= 1.0) {
-    uvDisk *= inversesqrt(r2) * 0.9999;
-    r2 = dot(uvDisk, uvDisk);
-  }
-  vec3 pScreen = vec3(uvDisk, sqrt(max(0.0, 1.0 - r2)));
-  vec3 pWorld = normalize(uPicToDom * pScreen);
-
   int taps = uOpen > 0.0 ? min(uTaps, 16) : 0;
   float ph = taps > 1 ? tapPhase() : 0.0;
-  vec4 dye = vec4(0.0);
-  if (taps > 1) {
-    vec3 pBefore = normalize(uPicToDomPrev * pScreen);
-    float cTh = clamp(dot(pWorld, pBefore), -1.0, 1.0);
-    vec3 dVec = pBefore - cTh * pWorld;
-    float sTh = length(dVec);
-    float th = atan(sTh, cTh);
-    vec3 tanDir = sTh > 1e-5 ? (dVec / sTh) : vec3(0.0);
-    // Tent-weighted exact geodesic shutter: under shutter=2 (uOpen=2), T=0.5*uOpen=1 frame -> support [-0.5T, +1.5T]
-    float tentT = uOpen > 1.25 ? 0.5 * uOpen : uOpen;
-    float wSum = 0.0;
-    float invT = 1.0 / float(taps);
-    for (int j = 0; j < 16; j++) {
-      if (j >= taps) break;
-      float s = (float(j) + ph) * invT; // [0, 1]
-      float u = -0.5 + 2.0 * s;         // [-0.5, +1.5]
-      float w = max(0.02, 1.0 - abs(u - 0.5));
-      float ang = th * (u * tentT);
-      vec3 dir = sTh > 1e-5 ? normalize(cos(ang) * pWorld + sin(ang) * tanDir) : pWorld;
-      dye += w * textureLod(uDyeCube, dir, 0.0);
-      wSum += w;
-    }
-    dye /= max(1e-5, wSum);
-  } else {
-    dye = textureLod(uDyeCube, pWorld, 0.0);
-  }
-  dye = clamp(dye, vec4(0.0), vec4(1.0));
-  float globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
+  float tentT = uOpen > 1.25 ? 0.5 * uOpen : uOpen;
 
+  float rimCov = 1.0;
+  float rimSoft = 1.0;
+  float specMask = 1.0;
+  float globeShade = 1.0;
+  vec4 dye = vec4(0.0);
+
+  if (uSphereChart == 0) {
+    float distRim = length(pos - uCenter) - uRpx;
+    rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+    if (rimCov <= 0.002) discard;
+    rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
+    specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
+
+    vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(uvDisk, uvDisk);
+    if (r2 >= 1.0) {
+      uvDisk *= inversesqrt(r2) * 0.9999;
+      r2 = dot(uvDisk, uvDisk);
+    }
+    vec3 pScreen = vec3(uvDisk, sqrt(max(0.0, 1.0 - r2)));
+    vec3 pWorld = normalize(uPicToDom * pScreen);
+    if (taps > 1) {
+      vec3 pBefore = normalize(uPicToDomPrev * pScreen);
+      float cTh = clamp(dot(pWorld, pBefore), -1.0, 1.0);
+      vec3 dVec = pBefore - cTh * pWorld;
+      float sTh = length(dVec);
+      float th = atan(sTh, cTh);
+      vec3 tanDir = sTh > 1e-5 ? (dVec / sTh) : vec3(0.0);
+      float wSum = 0.0;
+      float invT = 1.0 / float(taps);
+      for (int j = 0; j < 16; j++) {
+        if (j >= taps) break;
+        float s = (float(j) + ph) * invT;
+        float u = -0.5 + 2.0 * s;
+        float w = max(0.02, 1.0 - abs(u - 0.5));
+        float ang = th * (u * tentT);
+        vec3 dir = sTh > 1e-5 ? normalize(cos(ang) * pWorld + sin(ang) * tanDir) : pWorld;
+        dye += w * textureLod(uDyeCube, dir, 0.0);
+        wSum += w;
+      }
+      dye /= max(1e-5, wSum);
+    } else {
+      dye = textureLod(uDyeCube, pWorld, 0.0);
+    }
+    globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
+  } else if (uSphereChart == 1) {
+    vec2 uv = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
+    float r2 = dot(uv, uv);
+    vec3 pScreen = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);
+    vec3 pWorld = normalize(uPicToDom * pScreen);
+    if (taps > 1) {
+      vec3 pBefore = normalize(uPicToDomPrev * pScreen);
+      float cTh = clamp(dot(pWorld, pBefore), -1.0, 1.0);
+      vec3 dVec = pBefore - cTh * pWorld;
+      float sTh = length(dVec);
+      float th = atan(sTh, cTh);
+      vec3 tanDir = sTh > 1e-5 ? (dVec / sTh) : vec3(0.0);
+      float wSum = 0.0;
+      float invT = 1.0 / float(taps);
+      for (int j = 0; j < 16; j++) {
+        if (j >= taps) break;
+        float s = (float(j) + ph) * invT;
+        float u = -0.5 + 2.0 * s;
+        float w = max(0.02, 1.0 - abs(u - 0.5));
+        float ang = th * (u * tentT);
+        vec3 dir = sTh > 1e-5 ? normalize(cos(ang) * pWorld + sin(ang) * tanDir) : pWorld;
+        dye += w * textureLod(uDyeCube, dir, 0.0);
+        wSum += w;
+      }
+      dye /= max(1e-5, wSum);
+    } else {
+      dye = textureLod(uDyeCube, pWorld, 0.0);
+    }
+  } else {
+    vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
+    if (taps > 1) {
+      float wSum = 0.0;
+      float invT = 1.0 / float(taps);
+      for (int j = 0; j < 16; j++) {
+        if (j >= taps) break;
+        float s = (float(j) + ph) * invT;
+        float u = -0.5 + 2.0 * s;
+        float w = max(0.02, 1.0 - abs(u - 0.5));
+        float f = u * tentT;
+        vec3 pSc = peirceToS2(baseZ - mix(uPeircePan, uPeircePanPrev, f));
+        vec3 pW = normalize(mix(uPicToDom * pSc, uPicToDomPrev * pSc, f));
+        dye += w * textureLod(uDyeCube, pW, 0.0);
+        wSum += w;
+      }
+      dye /= max(1e-5, wSum);
+    } else {
+      vec3 pWorld = normalize(uPicToDom * peirceToS2(baseZ - uPeircePan));
+      dye = textureLod(uDyeCube, pWorld, 0.0);
+    }
+  }
+
+  dye = clamp(dye, vec4(0.0), vec4(1.0));
   float inkAmt = clamp(dye.a, 0.0, 1.0);
   float relief = max(dot(dye.rgb, vec3(0.299, 0.587, 0.114)), inkAmt * 0.35);
   float dx = dFdx(relief);
@@ -835,7 +904,7 @@ void main() {
     float s2 = ndl * ndl;
     float s4 = s2 * s2;
     float s8 = s4 * s4;
-    float spec = s8 * s8 * s2 * smoothstep(1.0, 3.0, -distRim * uDpr);
+    float spec = s8 * s8 * s2 * specMask;
     if (uDark > 0.5) {
       vec3 litInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum));
       col = mix(groundShaded, litInk, inkAmt);
@@ -1999,18 +2068,25 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
       return true;
     },
 
-    render({ wPx, hPx, W, H, cx, cy, Rpx, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, turn = 0 } = {}) {
+    render({ wPx, hPx, W, H, cx, cy, Rpx, chart = 'globe', zoom = 1, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, turn = 0 } = {}) {
       if (!currentDomain) return false;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, wPx, hPx);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+      const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
+      if (Gs.chartId === 0) {
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
       setPassState();
 
       const curDpr = wPx / W;
       const meshR = (Rpx + 3.0 / curDpr) / 0.9659258262890683;
       gl.useProgram(displayP.prog);
+      gl.uniform1i(displayP.u.uMeshMode, Gs.chartId === 0 ? 1 : 0);
       gl.uniform1i(displayP.u.uDyeCube, dyeCube.read.attach(0));
+      gl.uniform1i(displayP.u.uSphereChart, Gs.chartId);
+      gl.uniform1f(displayP.u.uSphereScale, Gs.S);
+      gl.uniform2f(displayP.u.uPeircePan, Gs.ox, Gs.oy);
       gl.uniform2f(displayP.u.uCenter, cx, cy);
       gl.uniform1f(displayP.u.uRpx, Rpx);
       gl.uniform1f(displayP.u.uMeshR, meshR);
@@ -2029,10 +2105,17 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
         const B = before.view;
         const Bt = [B[0], B[3], B[6], B[1], B[4], B[7], B[2], B[5], B[8]];
         gl.uniformMatrix3fv(displayP.u.uPicToDomPrev, false, toColMajor3(Bt, mat3Scratch));
+        const bp = before.peircePan || [Gs.ox, Gs.oy];
+        let dux = bp[0] - Gs.ox, duy = bp[1] - Gs.oy;
+        if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
+        if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+        gl.uniform2f(displayP.u.uPeircePanPrev, Gs.ox + dux, Gs.oy + duy);
+      } else {
+        gl.uniform2f(displayP.u.uPeircePanPrev, Gs.ox, Gs.oy);
       }
 
       gl.bindVertexArray(ownedVao);
-      gl.drawArrays(gl.TRIANGLES, 0, 30);
+      gl.drawArrays(gl.TRIANGLES, 0, Gs.chartId === 0 ? 30 : 3);
       gl.bindVertexArray(null);
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
       lastFbo = null;

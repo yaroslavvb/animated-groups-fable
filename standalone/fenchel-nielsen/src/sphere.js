@@ -13,6 +13,7 @@
 import { half } from '../../classification-of-surfaces/src/sym/domains.js';
 import { analyse, tiles as symTiles } from '../../classification-of-surfaces/src/sym/orbifold.js';
 import { I3, mul, apply, det } from '../../classification-of-surfaces/src/sym/geom.js';
+import { wrapPeircePan } from './sphere-chart.js';
 
 const TAU = 2 * Math.PI;
 const OVERLAP = 1.08;
@@ -667,6 +668,7 @@ export function defaultSphere(sig) {
     domain: data.domain,
     view: data.defaultView.slice(),
     defaultView: data.defaultView.slice(),
+    peircePan: [0, 0],
   };
 }
 
@@ -746,9 +748,18 @@ export function stepSphere(st, wx, wy, wz = 0) {
   return st;
 }
 
+/** Pan the infinite doubly-periodic Peirce Quincuncial plane by (dx, dy) in Peirce Z-units (wrapped mod 4K). */
+export function panPeirce(st, dx, dy) {
+  if (!st || !Number.isFinite(dx + dy)) return st;
+  const cur = st.peircePan || [0, 0];
+  st.peircePan = wrapPeircePan(cur[0] + dx, cur[1] + dy);
+  return st;
+}
+
 export function recentreSphere(st) {
   const data = getGroupData(st.spec);
   st.view = data.defaultView.slice();
+  st.peircePan = [0, 0];
   return st;
 }
 
@@ -1173,12 +1184,13 @@ export function weaveSphere(st) {
 // ---------------------------------------------------------------------------------------------------------------
 // Picking & URL view encoding
 
-export function pickSphere(st, sc, p3, reach = 0.25) {
+export function pickSphere(st, sc, p3, reach = 0.25, fullSphere = false) {
   const p = liftToS2(p3);
   if (!p || !sc) return null;
+  const clipBack = !fullSphere && p[2] >= -0.05;
   let best = null;
   for (const c of sc.cones || []) {
-    if (c.p[2] < -0.05) continue;
+    if (clipBack && c.p[2] < -0.05) continue;
     const d = sdist(c.p, p);
     if (d < reach && (!best || d < best.d)) best = { d, hit: { f: c.f } };
   }
@@ -1230,14 +1242,19 @@ function quatToMat3(q) {
 export function viewTokenSphere(st) {
   if (!st || !st.view || !st.view.every(Number.isFinite)) return '';
   const q = mat3ToQuat(st.view);
-  return `${fine(q[0])}_${fine(q[1])}_${fine(q[2])}_${fine(q[3])}`;
+  const pan = st.peircePan;
+  const panned = Array.isArray(pan) && (Math.abs(pan[0]) > 1e-5 || Math.abs(pan[1]) > 1e-5);
+  return panned
+    ? `${fine(q[0])}_${fine(q[1])}_${fine(q[2])}_${fine(q[3])}_${fine(pan[0])}_${fine(pan[1])}`
+    : `${fine(q[0])}_${fine(q[1])}_${fine(q[2])}_${fine(q[3])}`;
 }
 
 export function applyViewSphere(st, token) {
   const parts = String(token || '').split('_').map(Number);
-  if (parts.length !== 4 || !parts.every(Number.isFinite)) return false;
+  if ((parts.length !== 4 && parts.length !== 6) || !parts.every(Number.isFinite)) return false;
   const M = quatToMat3(parts);
   if (!M) return false;
   st.view = M;
+  st.peircePan = parts.length === 6 ? wrapPeircePan(parts[4], parts[5]) : [0, 0];
   return true;
 }

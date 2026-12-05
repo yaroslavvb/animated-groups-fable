@@ -28,6 +28,7 @@ import { sigText } from './model.js';
 import { AREA, modelOf } from './flat.js';
 import { modelOfEuclid } from './euclidean.js';
 import * as sphereMod from './sphere.js';
+import { PEIRCE_TILE, PEIRCE_PERIOD, sphereScaleAt } from './sphere-chart.js';
 import { buildPlaneLattice } from '../../two-features-two-handles/src/motion-60hz.js';
 import { scaleAt as chartScaleAt } from './chart.js';
 
@@ -1640,7 +1641,11 @@ export function foldPoint(domain, q, maxSteps = 48) {
  */
 export function picToDomMatrix(model, domain) {
   if (domain.kind === 'S') {
-    return { kind: 'S', view: model.st.view.slice() };
+    return {
+      kind: 'S',
+      view: model.st.view.slice(),
+      peircePan: model.st.peircePan ? model.st.peircePan.slice() : [0, 0],
+    };
   }
   if (domain.kind === 'E') {
     return { kind: 'E', Vi: invE(model.st.view) };
@@ -1746,12 +1751,24 @@ export function picToDomBefore(now, was, domain = null) {
     if (!now.view || !was.view) return null;
     const A = now.view, B = was.view;
     // (a point of the picture, p: the point of the sphere there is transpose(A) p, and a frame ago it was drawn at B of that)
-    const travel = far(ring(0.6), (z) => {
+    let travel = far(ring(0.6), (z) => {
       const p = [z[0], z[1], Math.sqrt(Math.max(0, 1 - z[0] * z[0] - z[1] * z[1]))];
       const w = [A[0] * p[0] + A[3] * p[1] + A[6] * p[2], A[1] * p[0] + A[4] * p[1] + A[7] * p[2], A[2] * p[0] + A[5] * p[1] + A[8] * p[2]];
       return [B[0] * w[0] + B[1] * w[1] + B[2] * w[2], B[3] * w[0] + B[4] * w[1] + B[5] * w[2]];
     }, 0.72);
-    return travel < 0 ? null : { kind: 'S', view: was.view, travel };
+    if (travel < 0) return null;
+    let panBefore = was.peircePan ? was.peircePan.slice() : [0, 0];
+    if (now.peircePan && was.peircePan) {
+      let dux = was.peircePan[0] - now.peircePan[0];
+      let duy = was.peircePan[1] - now.peircePan[1];
+      if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
+      if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+      const panD = Math.hypot(dux, duy);
+      if (panD > 1.4) return null;
+      panBefore = [now.peircePan[0] + dux, now.peircePan[1] + duy];
+      travel = Math.max(travel, panD * 0.55);
+    }
+    return { kind: 'S', view: was.view, peircePan: panBefore, travel };
   }
   return null;
 }
@@ -2256,7 +2273,7 @@ export function viewSplatRadius(domain, p, opts = null) {
   } else if (domain.kind === 'H' && opts.geom) {
     k = chartScaleAt(opts.geom, p);
   } else if (domain.kind === 'S') {
-    k = opts.scaleS || opts.originScale;
+    k = opts.sphereGeom ? sphereScaleAt(opts.sphereGeom, p) : (opts.scaleS || opts.originScale);
   } else {
     k = opts.scaleE;
   }
@@ -2289,10 +2306,12 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
 
   if (domain.kind === 'S') {
     const Vt = transpose3(model.st.view || I3);
-    const p0 = norm3(apply3(Vt, liftToS2Screen(fromPt)));
-    const p1 = norm3(apply3(Vt, liftToS2Screen(toPt)));
-    const r0 = viewSplatRadius(domain, p0, o);
-    const r1 = viewSplatRadius(domain, p1, o);
+    const p0Scr = liftToS2Screen(fromPt);
+    const p1Scr = liftToS2Screen(toPt);
+    const p0 = norm3(apply3(Vt, p0Scr));
+    const p1 = norm3(apply3(Vt, p1Scr));
+    const r0 = viewSplatRadius(domain, p0Scr, o);
+    const r1 = viewSplatRadius(domain, p1Scr, o);
     const rMinStep = Math.min(r0, r1);
     const d = sdist(p0, p1);
     const nSteps = Math.max(1, Math.min(maxSteps, Math.ceil(d / Math.max(1e-4, 0.45 * rMinStep))));
@@ -2303,7 +2322,8 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
       const t1 = k / nSteps;
       const pA = interpS2(p0, p1, d, t0);
       const pB = interpS2(p0, p1, d, t1);
-      const rStep = viewSplatRadius(domain, pB, o);
+      const pBScr = interpS2(p0Scr, p1Scr, d, t1);
+      const rStep = viewSplatRadius(domain, pBScr, o);
       const dStep = sdist(pA, pB);
       let v3 = [0, 0, 0];
       if (dStep > 1e-8) {

@@ -108,13 +108,17 @@ knowing, the people who found it, its history by years, where it turns up in oth
 has a chevron opens, a person or a relative leads on to a card of their own, and the arrow at the head leads back; the
 card’s foot opens these notes. The page is dark or light as the device is.
 
-**Three charts.** A hyperbolic surface can be seen in three charts. The icon at the top left of the pattern is the
-chart that is up, and a tap goes on to the next, round and round: the **Poincaré disc** (angles are true, and
-geodesics are circular arcs meeting the rim at right angles), the **upper half-plane** (angles are true, geodesics are
-vertical rays or semicircles meeting the boundary line at right angles, a nearest cusp sits at infinity with
-horizontal horocycles, and dragging pans along the half-plane without turning), and the **Klein disc** (every geodesic
-is a straight chord). Each icon is the same triangle with its three corners at infinity, as that chart draws it. Flat,
-spherical, and bad orbifolds have no hyperbolic chart switcher, so the icon is hidden there.
+**Three charts.** Both hyperbolic and spherical surfaces can be seen in three charts. The chart icon beside the
+signature field is the chart that is up, and a tap goes on to the next, round and round. For hyperbolic surfaces: the
+**Poincaré disc** (angles are true, and geodesics are circular arcs meeting the rim at right angles), the **upper
+half-plane** (angles are true, geodesics are vertical rays or semicircles meeting the boundary line at right angles, a
+nearest cusp sits at infinity with horizontal horocycles, and dragging pans along the half-plane without turning), and
+the **Klein disc** (every geodesic is a straight chord). Each hyperbolic icon is the same triangle with its three
+corners at infinity, as that chart draws it. For spherical surfaces: the **3D globe** (the orthographic hemisphere,
+dragged to turn), the **stereographic projection** (conformal projection of the whole sphere onto the plane, the direct
+spherical analog of the Poincaré disc), and the **Peirce quincuncial map** (a conformal, doubly periodic square tiling
+of the whole sphere that pans seamlessly forever in every direction). Flat and bad orbifolds have no chart switcher, so
+the icon is hidden there.
 
 **The scissors**, the last of the icons under the Surface's picture (and under the pattern's too, as long as they are
 on), bring up what cuts the surface: its features to tap, their names in the pictures, Cut, and a card for every cut

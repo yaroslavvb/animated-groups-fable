@@ -23,6 +23,7 @@ import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { createFluidLoop } from './fluid-loop.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
+import { SPHERE_CHARTS, SPHERE_CHART_NAMES, sphereChartOf } from './sphere-chart.js';
 import { leadUpright, lapOf } from './play.js';
 import { I3, apply, mul, inv, det, rot, frameToward, frameAt, mcross, tx, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, slideRound, horoDist, ORIGIN } from './hyp.js';
 import { keyOf, tileHere, cusped, funnelled, tilesWithin, closedLines, alongFunnel } from './tree.js';
@@ -33,7 +34,7 @@ import { createMotionPacer, parseMotionConfig, genLog, genIsZero, so21StepToPSU,
 import { psuI, psuMul } from '../../two-features-two-handles/src/handles.js';
 import { modelOf } from './flat.js';
 import { modelOfEuclid } from './euclidean.js';
-import { stepSphere, sceneSphere } from './sphere.js';
+import { stepSphere, sceneSphere, panPeirce } from './sphere.js';
 import { sphereDeltaOmega } from './sphere-gl.js';
 import { describe, legendOf } from './describe.js';
 import { createAbout } from './about.js';
@@ -615,7 +616,7 @@ fluid = createFluidLoop({
   onJetsLook: () => { if (m) address(); },
   getModel: () => m,
   getPrintKind: () => print.kind,
-  getChartKind: () => chartKind,
+  getChartKind: () => activeChart(),
   getUhpAngle: () => uhpAngle,
   getMotionShutter: () => motionPacer.getConfig().shutter,
   isDark,
@@ -742,6 +743,8 @@ function holdTier(next) {
   return snap;
 }
 let chartKind = chartOf(typeof location !== 'undefined' ? location.href : ''), uhpAngle = 0;
+let sphereChart = sphereChartOf(typeof location !== 'undefined' ? location.href : '');
+const activeChart = () => (m && m.kind === 'S' ? sphereChart : chartKind);
 // The chart is one icon at the top left of the pattern: it shows the chart that is up, and a tap goes on to the next
 // (his note, Thu 3 Dec 2026: "instead of a drop-down ... it should be icons, and as I click through them, it cycles
 // through the different visualization types"). Until then three words stood there in a bar.
@@ -755,20 +758,41 @@ const CHART_SAYS = {
   klein: 'Beltrami–Klein disc: every geodesic is a straight chord',
 };
 const CHART_NEXT = { disc: 'Poincaré disc', uhp: 'upper half-plane', klein: 'Klein disc' };   // (as said in the middle of a sentence)
+const SPHERE_CHART_SAYS = {
+  globe: '3D Globe: orthographic hemisphere, drag to turn',
+  stereo: 'Stereographic projection: conformal map of the whole sphere onto the plane',
+  peirce: 'Peirce Quincuncial: conformal square-tiled whole-sphere map, pan infinitely',
+};
+const SPHERE_CHART_NEXT = { globe: '3D globe', stereo: 'stereographic projection', peirce: 'Peirce quincuncial map' };
 const nextChart = (kind) => CHARTS[(CHARTS.indexOf(kind) + 1) % CHARTS.length];
+const nextSphereChart = (kind) => SPHERE_CHARTS[(SPHERE_CHARTS.indexOf(kind) + 1) % SPHERE_CHARTS.length];
 function syncChartUI() {
-  stage2.dataset.kind = m ? m.kind : 'H';
-  if ($('work')) $('work').dataset.kind = m ? m.kind : 'H';
-  if (barEl) barEl.dataset.kind = m ? m.kind : 'H';
-  stage2.dataset.chart = chartKind;
+  const k = m ? m.kind : 'H';
+  stage2.dataset.kind = k;
+  if ($('work')) $('work').dataset.kind = k;
+  if (barEl) barEl.dataset.kind = k;
+  const cur = k === 'S' ? sphereChart : chartKind;
+  stage2.dataset.chart = cur;
   if (chartBtn) {
-    const next = CHART_NEXT[nextChart(chartKind)];
-    chartBtn.dataset.chart = chartKind;
-    chartBtn.title = `${CHART_SAYS[chartKind]}. Tap for the ${next}.`;
-    chartBtn.setAttribute('aria-label', `Chart: ${CHART_NAMES[chartKind]}. Press for the ${next}.`);
+    chartBtn.dataset.chart = cur;
+    if (k === 'S') {
+      const next = SPHERE_CHART_NEXT[nextSphereChart(sphereChart)];
+      chartBtn.title = `${SPHERE_CHART_SAYS[sphereChart]}. Tap for the ${next}.`;
+      chartBtn.setAttribute('aria-label', `Chart: ${SPHERE_CHART_NAMES[sphereChart]}. Press for the ${next}.`);
+    } else {
+      const next = CHART_NEXT[nextChart(chartKind)];
+      chartBtn.title = `${CHART_SAYS[chartKind]}. Tap for the ${next}.`;
+      chartBtn.setAttribute('aria-label', `Chart: ${CHART_NAMES[chartKind]}. Press for the ${next}.`);
+    }
   }
   const tabP = $('tab-pattern');
-  if (tabP) tabP.title = !m || m.kind === 'H' ? `The pattern, in the ${CHART_NAMES[chartKind].toLowerCase()}` : m.kind === 'S' ? 'The pattern, on the sphere' : m.kind === 'B' ? 'Holonomy obstruction diagram' : 'The pattern, in the flat plane';
+  if (tabP) {
+    tabP.title = !m || m.kind === 'H'
+      ? `The pattern, in the ${CHART_NAMES[chartKind].toLowerCase()}`
+      : m.kind === 'S'
+        ? (sphereChart === 'peirce' ? 'The pattern, on the Peirce quincuncial map' : sphereChart === 'stereo' ? 'The pattern, in stereographic projection' : 'The pattern, on the 3D globe')
+        : m.kind === 'B' ? 'Holonomy obstruction diagram' : 'The pattern, in the flat plane';
+  }
 }
 /** The marks' key says what it would do. It is no use on a bad orbifold, whose picture is a diagram and has no marks. */
 function syncMarksUI() {
@@ -1036,17 +1060,25 @@ function uhpAngleFor(model, kind = chartKind) {
 }
 
 function setChart(kind, quiet = false) {
-  if (!CHARTS.includes(kind)) return;
-  const changed = kind !== chartKind;
+  const isSphere = SPHERE_CHARTS.includes(kind);
+  const isHyp = CHARTS.includes(kind);
+  if (!isSphere && !isHyp) return;
+  const changed = isSphere ? kind !== sphereChart : kind !== chartKind;
   const keepGo = !quiet && !!play && play.kind === 'go';
   const keepUntil = keepGo ? play.until : Infinity;
   const keepSpeed = keepGo && play.customV ? play.v : 0;
   // (a picture that stands aimed keeps its end: what is straight up in a disc is the half-plane's point at infinity.
   // Where the two charts look at different points of the rim, the page looks for an end anew.)
   const upWas = aimTilt(), sure = !!m && aims() && aim.top && !aim.loose;
-  chartKind = kind;
-  uhpAngle = m && m.kind === 'H' ? (sure && kind === 'uhp' && upWas === 0 ? 0 : uhpAngleFor(m, chartKind)) : 0;
-  disc.setChart(chartKind, uhpAngle);
+  if (isSphere) {
+    sphereChart = kind;
+    disc.setChart(sphereChart);
+    if (m && m.kind === 'S') disc.setPeircePan(m.st.peircePan);
+  } else {
+    chartKind = kind;
+    uhpAngle = m && m.kind === 'H' ? (sure && kind === 'uhp' && upWas === 0 ? 0 : uhpAngleFor(m, chartKind)) : 0;
+    disc.setChart(chartKind, uhpAngle);
+  }
   syncChartUI();
   if (m) { if (aimTilt() !== upWas) { aim.top = aim.bot = false; } aimNow(true); }
   if (!changed && quiet) return;
@@ -1056,7 +1088,8 @@ function setChart(kind, quiet = false) {
   if (keepGo) { play = null; } else { stopPlay(); }
   unslide(); probedSlideId = null; tagsSeeded = false; disc.stop(); disc.resetNames();
   home = ORIGIN.slice();
-  if (m && m.kind === 'H') paneBuild(false, true);
+  if (!isSphere && m && m.kind === 'H') paneBuild(false, true);
+  if (isSphere && m && m.kind === 'S') say();
   fluid.markDirty();
   dirty2 = true;
   if (keepGo) {
@@ -1066,7 +1099,7 @@ function setChart(kind, quiet = false) {
     if (!quiet) address();
   }
 }
-if (chartBtn) chartBtn.addEventListener('click', () => setChart(nextChart(chartKind)));
+if (chartBtn) chartBtn.addEventListener('click', () => setChart(m && m.kind === 'S' ? nextSphereChart(sphereChart) : nextChart(chartKind)));
 // which picture is the main one (the tabs under the picture; the listeners are with theme(), below)
 const workEl = $('work'), slotMain = $('slot-main'), slotSmall = $('slot-small'), stage3El = $('c3').parentElement;
 const wideMq = workEl && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 900px)') : null;
@@ -1603,7 +1636,7 @@ function shot() {
 }
 function hush() { $('hint3').dataset.off = '1'; }
 /** The feature under a point of the pattern, as the engine names it (the pattern's own list numbers every feature: cone points, then the ends of handles). */
-const hitAt = (p, unit) => { ensureScene(); const h = sc ? pick(m, { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
+const hitAt = (p, unit) => { ensureScene(); const h = sc ? pick(m, { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit), m.kind === 'S' && sphereChart !== 'globe') : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
 let lastC2Cursor = '';
 $('c2').addEventListener('pointermove', (ev) => {
   if (ev.buttons || ev.pointerType === 'touch') return;
@@ -1629,7 +1662,12 @@ function movePattern(from, to, batch = false, anew = false) {
   if (m.kind === 'B') return;
   probedSlideId = null;
   if (m.kind === 'S') {
-    pan(m, from, to);
+    if (sphereChart === 'peirce') {
+      panPeirce(m.st, to[0] - from[0], to[1] - from[1]);
+      disc.setPeircePan(m.st.peircePan);
+    } else {
+      pan(m, from, to);
+    }
     moves++;
     movedAt = performance.now();
     fluid.markDirty();
@@ -1814,7 +1852,8 @@ function zoomPattern(factor, x = NaN, y = NaN) {
       if (afterPt && r2(beforePt.z) < 0.96 && r2(afterPt.z) < 0.96) movePattern(beforePt.z, afterPt.z, true, true);
     } else if (m.kind === 'S' && beforePt) {
       const afterPt = disc.toPoint(x, y);
-      if (afterPt && beforePt.p && afterPt.p) movePattern(beforePt.p, afterPt.p, true, true);
+      if (sphereChart === 'peirce' && afterPt && beforePt.pq && afterPt.pq) movePattern(beforePt.pq, afterPt.pq, true, true);
+      else if (afterPt && beforePt.p && afterPt.p) movePattern(beforePt.p, afterPt.p, true, true);
     }
   }
   if (inTick) frameZoomChanged = true;
@@ -1837,7 +1876,7 @@ function setZoom(z, quiet = false) {
   if (!quiet) address();
   return patZoom;
 }
-function centre() { glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
+function centre() { glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -1969,7 +2008,7 @@ function playable(p, unit) {
     if (c.port && !c.corner) continue;
     const n = orderAt(c.f);
     if (!marked(n)) continue;
-    if (sph && !(c.p[2] > -0.05)) continue;                                // (the far side of the globe)
+    if (sph && sphereChart === 'globe' && !(c.p[2] > -0.05)) continue;                                // (the far side of the globe)
     const d = hyp ? dist(c.p, p) : sph ? Math.acos(Math.max(-1, Math.min(1, c.p[0] * p[0] + c.p[1] * p[1] + c.p[2] * p[2]))) : Math.hypot(c.p[0] - p[0], c.p[1] - p[1]);
     if (!(d < reach) || (best && d >= best.d)) continue;
     const far = hyp ? Math.sinh(dist(ORIGIN, c.p)) : sph ? 0 : Math.hypot(c.p[0], c.p[1]), total = (2 * Math.PI) / n;
@@ -2983,14 +3022,15 @@ const EMPTY_COMMAS = { polys: [], frames: [], size: [], usesRims: [] };
 function draw2BareFluid() {
   ensureGeoFresh();
   disc.kind = m.kind;
-  disc.setChart(chartKind, uhpAngle);
+  disc.setChart(activeChart(), uhpAngle);
+  if (m.kind === 'S') disc.setPeircePan(m.st.peircePan);
   if (sub2El) {
-    const nextSub2 = m.kind === 'S' ? 'the sphere' : m.kind === 'H' ? CHART_NAMES[chartKind] : m.euclid && m.st.frieze ? 'frieze strip' : 'the plane';
+    const nextSub2 = m.kind === 'S' ? SPHERE_CHART_NAMES[sphereChart] : m.kind === 'H' ? CHART_NAMES[chartKind] : m.euclid && m.st.frieze ? 'frieze strip' : 'the plane';
     if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; }
   }
   const box = disc.rect();
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const rimKey = `${m.kind}|${chartKind}|${uhpAngle}|${patZoom.toFixed(4)}|${isDark() ? 1 : 0}|${Math.round(box.width)}|${Math.round(box.height)}|${dpr}`;
+  const rimKey = `${m.kind}|${activeChart()}|${uhpAngle}|${patZoom.toFixed(4)}|${isDark() ? 1 : 0}|${Math.round(box.width)}|${Math.round(box.height)}|${dpr}`;
   times.collars = 0;
   times.scene = 0;
   times.weave = 0;
@@ -3005,7 +3045,7 @@ function draw2BareFluid() {
   try {
     if (m.kind === 'S') {
       disc.draw({
-        kind: 'S', scene: emptySc, sphereView: m.st.view, sphereCommas: null, sphereWeave: null,
+        kind: 'S', sphereChart, peircePan: m.st.peircePan, scene: emptySc, sphereView: m.st.view, sphereCommas: null, sphereWeave: null,
         woven: false, collar: [], colors: feats.map((x) => x.color),
         orders: feats.map(() => 0), sel: EMPTY_SEL,
         names: feats.map(() => null), dark: isDark(), fluid: true, marks: false, zoom: patZoom,
@@ -3061,9 +3101,13 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   } else times.collars = 0;
   if (!effectiveStrands) collarFast = false;
   disc.kind = m.kind;
-  disc.setChart(chartKind, uhpAngle);
+  disc.setChart(activeChart(), uhpAngle);
   if (m.kind === 'S') {
-    if (sub2El && sub2Text !== 'the sphere') { sub2Text = 'the sphere'; sub2El.textContent = sub2Text; }
+    disc.setPeircePan(m.st.peircePan);
+    if (sub2El) {
+      const nextSub2 = SPHERE_CHART_NAMES[sphereChart];
+      if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; }
+    }
     // Cache canonical model-space S^2 scene, commas, and weave per orbifold key (zero per-frame rebuild while spinning!)
     const sKey = m.st.key || encode(m);
     if (!sphereCanonCache || sphereCanonCache.key !== sKey) {
@@ -3074,7 +3118,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
         weave: null,
       };
     }
-    const useSphereGL = !fluidOn && disc.chainGL() && flag('sphere.gl');
+    const useSphereGL = sphereChart === 'globe' && !fluidOn && disc.chainGL() && flag('sphere.gl');
     const skipViewScene = useSphereGL && !!(motion || disc.moving() || glide || play);
     const t1 = performance.now();
     if (skipViewScene) {
@@ -3131,7 +3175,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     perf.startSpan(spanDiscDraw);
     try {
       disc.draw({
-        kind: 'S', scene: skipViewScene ? null : sc, sphereCanonScene: sphereCanonCache.canonScene,
+        kind: 'S', sphereChart, peircePan: m.st.peircePan, scene: skipViewScene ? null : sc, sphereCanonScene: sphereCanonCache.canonScene,
         sphereView: m.st.view, sphereCommas, sphereWeave,
         woven: print.kind === 'kagome',
         collar: effectiveStrands ? collar : [],
@@ -3656,7 +3700,7 @@ function say(text = null, tone = '') {
   if ($('steps')) { const next = ready ? 2 : sel.length || made === 0 ? 1 : 3; for (const li of $('steps').children) { const v = String(Number(li.dataset.step) === next); if (li.dataset.on !== v) li.dataset.on = v; } }
   let nextSub;
   if (m.kind === 'B') nextSub = 'Bad orbifold: no constant-curvature tiling';
-  else if (m.kind === 'S') nextSub = 'Spherical orbifold: rigid (drag the globe to rotate)';
+  else if (m.kind === 'S') nextSub = sphereChart === 'peirce' ? 'Spherical orbifold: rigid (drag to pan infinitely)' : sphereChart === 'stereo' ? 'Spherical orbifold: rigid (drag to turn stereographically)' : 'Spherical orbifold: rigid (drag the globe to rotate)';
   else if (m.kind === 'E' && m.euclid) nextSub = m.st.frieze ? 'Frieze strip: rigid' : cutsOf(m).length ? 'Flat orbifold: adjust its shape on the card' : 'Flat orbifold: rigid';
   else if (m.kind === 'H' && (m.st.mirrorDouble || m.st.elementary)) nextSub = cutsOf(m).length ? 'Adjust the shape on the cards' : 'Rigid mirror polygon: nothing to cut';
   else if (sel.length === 0) nextSub = made >= total ? (total ? 'Every piece is a pair of pants' : 'One pair of pants: nothing to cut') : 'Tap two features';
@@ -4030,6 +4074,7 @@ function fullAddress() {
   ensureLayoutFresh();
   const base = encode(m), tok = endTokens(m), f = freshOf(base, tok), parts = [base];
   if (m.kind === 'H' && chartKind !== 'disc') parts.push('chart=' + chartKind);
+  if (m.kind === 'S' && sphereChart !== 'globe') parts.push('chart=' + sphereChart);
   if (print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);  // (a bare address shows the chainmail; of a frieze, the commas)
   if (marksOn() !== marksDefault()) parts.push('marks=' + (marksOn() ? 1 : 0));   // (the marks of the group: said only where they are not as the print has them)
   if (print.kind === 'jets' && fluid.getJetsLook() === 'fill') parts.push('jets=fill');   // (the Jets' even ink that stays: said only while it is on; flashes that fade are how they open)
@@ -4090,6 +4135,7 @@ function lookOf(hash, model) {
   return {
     chart: chartOf(hash),
     zoom: Number.isFinite(zv) && zv > 0 ? clampPatZoom(zv) : 1,
+    sphereChart: sphereChartOf(hash),
     named: PRINTS.includes(q.get('print')),
     print: PRINTS.includes(q.get('print')) ? q.get('print') : defaultPrintOf(model), theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
     eye: (eye.length === 3 || eye.length === 4) && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -Math.PI / 2, Math.PI / 2), zoom: lim(eye[2], 0.45, 3.5), roll: eye.length === 4 ? eye[3] : 0 } : { ...EYE0 },
@@ -4131,11 +4177,13 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   kagomeState = null; kagomeStateKey = ''; kgProbe.W = null; kgProbe.at = '';
   closePrintMenu(false);
   m = model;
-  if (look && look.chart) chartKind = look.chart;
+  if (look && m.kind === 'H' && look.chart) chartKind = look.chart;
+  if (look && m.kind === 'S' && look.sphereChart) sphereChart = look.sphereChart;
   uhpAngle = m.kind === 'H' ? uhpAngleFor(m, chartKind) : 0;
   disc.kind = m.kind;
   disc.lockY = isFrieze(m);
-  disc.setChart(chartKind, uhpAngle);
+  disc.setChart(activeChart(), uhpAngle);
+  if (m.kind === 'S') disc.setPeircePan(m.st.peircePan);
   patZoom = look ? look.zoom : 1;
   if (disc.setZoom) disc.setZoom(patZoom);
   if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
@@ -4570,7 +4618,7 @@ window.addEventListener('hashchange', () => {
   const t = toyOf(location.hash);
   if (t !== null) setToy(t, { quiet: true });
   const d = decode(location.hash);
-  if (d) openLook(d, location.hash); else { const ch = chartOf(location.hash); if (ch !== chartKind) setChart(ch, true); if (t !== null) address(); }
+  if (d) openLook(d, location.hash); else { const ch = m && m.kind === 'S' ? sphereChartOf(location.hash) : chartOf(location.hash); if (ch !== activeChart()) setChart(ch, true); if (t !== null) address(); }
 });
 window.addEventListener('keydown', (ev) => {
   if ((ev.key === 'z' || ev.key === 'Z') && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !isTypingTarget(document.activeElement) && !(famous && famous.isOpen()) && !infoUp()) {
@@ -4852,7 +4900,7 @@ registerApi({
     return {
       sig: sigText(m),
       kind: m.kind,
-      chart: chartKind,
+      chart: activeChart(),
       uhpAngle,
       zoom: patZoom,
       feats: feats.map((x) => x.key),

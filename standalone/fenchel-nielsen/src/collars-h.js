@@ -1366,9 +1366,9 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
 }
 
 /** The nearest thing to the point x of the picture: { f } or { c }, within the given reaches (distances); else null. */
-export function pick(model, sc, x, reachCone, reachLine) {
+export function pick(model, sc, x, reachCone, reachLine, fullSphere = false) {
   if (model.kind === 'B') return null;
-  if (model.kind === 'S') return pickSphere(model.st, sc, x, reachCone);
+  if (model.kind === 'S') return pickSphere(model.st, sc, x, reachCone, fullSphere);
   if (model.kind === 'E' && model.euclid) return pickEuclid(model.st, sc, x, reachCone, reachLine);
   let best = null;
   if (model.kind === 'H') {

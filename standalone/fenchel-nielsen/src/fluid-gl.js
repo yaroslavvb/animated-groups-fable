@@ -3,6 +3,7 @@
 // supporting Poincaré disc, upper half-plane, and Klein disc charts.
 
 import { chartGeom } from './chart.js';
+import { sphereChartGeom, PEIRCE_GLSL, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { defineFlag, flag } from './flags.js';
 import { knob, knobDefs } from './knobs.js';
 import {
@@ -1933,6 +1934,10 @@ precision highp int;
 uniform sampler2D uDye;
 uniform int uMode;
 uniform int uChart;
+uniform int uSphereChart;
+uniform float uSphereScale;
+uniform vec2 uPeircePan;
+uniform vec2 uPeircePanPrev;
 uniform vec4 uUhp;
 uniform vec2 uCenter;
 uniform float uRpx;
@@ -1970,7 +1975,7 @@ uniform int uTaps;
 uniform float uTurn;
 ` + CUSP_DISPLAY_UNIFORMS_GLSL + `
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + CUSP_DISPLAY_GLSL + `
+` + HYP_GLSL + OCT_GLSL + PEIRCE_GLSL + CUSP_DISPLAY_GLSL + `
 vec2 wrapTap(vec2 tc, float eps, int wrapMode) {
   if (wrapMode == 3) return octWrapUV(tc);
   if (wrapMode == 2) return vec2(tc.x, clamp(tc.y, eps, 1.0 - eps));
@@ -2097,29 +2102,61 @@ void main() {
       dye = inkE(xm);
     }
   } else if (uMode == 2) {
-    float distRim = length(pos - uCenter) - uRpx;
-    rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
-    if (rimCov <= 0.002) discard;
-    rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
-    vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
-    float r2 = dot(uvDisk, uvDisk);
-    if (r2 >= 1.0) {
-      uvDisk *= inversesqrt(r2) * 0.9999;
-      r2 = dot(uvDisk, uvDisk);
-    }
-    vec3 pScreen = vec3(uvDisk, sqrt(max(0.0, 1.0 - r2)));
-    vec3 pWorld = normalize(uPicToDom * pScreen);
-    if (taps > 1) {
-      vec3 pBefore = normalize(uPicToDomPrev * pScreen);
-      for (int j = 0; j < 8; j++) {
-        if (j >= taps) break;
-        dye += sampleDyeFilter(uDye, octEncode(normalize(mix(pWorld, pBefore, uOpen * (float(j) + ph) / float(taps)))), float(uDyeRes), 3);
+    if (uSphereChart == 0) {
+      float distRim = length(pos - uCenter) - uRpx;
+      rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+      if (rimCov <= 0.002) discard;
+      rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
+      vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+      float r2 = dot(uvDisk, uvDisk);
+      if (r2 >= 1.0) {
+        uvDisk *= inversesqrt(r2) * 0.9999;
+        r2 = dot(uvDisk, uvDisk);
       }
-      dye /= float(taps);
+      vec3 pScreen = vec3(uvDisk, sqrt(max(0.0, 1.0 - r2)));
+      vec3 pWorld = normalize(uPicToDom * pScreen);
+      if (taps > 1) {
+        vec3 pBefore = normalize(uPicToDomPrev * pScreen);
+        for (int j = 0; j < 8; j++) {
+          if (j >= taps) break;
+          dye += sampleDyeFilter(uDye, octEncode(normalize(mix(pWorld, pBefore, uOpen * (float(j) + ph) / float(taps)))), float(uDyeRes), 3);
+        }
+        dye /= float(taps);
+      } else {
+        dye = sampleDyeFilter(uDye, octEncode(pWorld), float(uDyeRes), 3);
+      }
+      globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
+    } else if (uSphereChart == 1) {
+      vec2 uv = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
+      float r2 = dot(uv, uv);
+      vec3 pScreen = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);
+      vec3 pWorld = normalize(uPicToDom * pScreen);
+      if (taps > 1) {
+        vec3 pBefore = normalize(uPicToDomPrev * pScreen);
+        for (int j = 0; j < 8; j++) {
+          if (j >= taps) break;
+          dye += sampleDyeFilter(uDye, octEncode(normalize(mix(pWorld, pBefore, uOpen * (float(j) + ph) / float(taps)))), float(uDyeRes), 3);
+        }
+        dye /= float(taps);
+      } else {
+        dye = sampleDyeFilter(uDye, octEncode(pWorld), float(uDyeRes), 3);
+      }
     } else {
-      dye = sampleDyeFilter(uDye, octEncode(pWorld), float(uDyeRes), 3);
+      vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
+      if (taps > 1) {
+        for (int j = 0; j < 8; j++) {
+          if (j >= taps) break;
+          float f = uOpen * (float(j) + ph) / float(taps);
+          vec3 pSc = peirceToS2(baseZ - mix(uPeircePan, uPeircePanPrev, f));
+          vec3 pW = normalize(mix(normalize(uPicToDom * pSc), normalize(uPicToDomPrev * pSc), f));
+          dye += sampleDyeFilter(uDye, octEncode(pW), float(uDyeRes), 3);
+        }
+        dye /= float(taps);
+      } else {
+        vec3 pWorld = normalize(uPicToDom * peirceToS2(baseZ - uPeircePan));
+        dye = sampleDyeFilter(uDye, octEncode(pWorld), float(uDyeRes), 3);
+      }
     }
-    globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
   } else {
     float distRim = uChart == 1 ? (pos.y - uUhp.x) : (length(pos - uCenter) - uRpx);
     rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
@@ -2198,7 +2235,7 @@ void main() {
   float dy = dFdy(relief);
   vec3 nrm = normalize(vec3(-dx * 18.0, dy * 18.0, 1.0));
   float spec = pow(max(0.0, dot(nrm, normalize(vec3(0.45, 0.65, 0.85)))), 18.0);
-  if (uMode == 0 || uMode == 2) {
+  if (uMode == 0 || (uMode == 2 && uSphereChart == 0)) {
     float distRimSpec = (uMode == 0 && uChart == 1) ? (pos.y - uUhp.x) : (length(pos - uCenter) - uRpx);
     spec *= smoothstep(1.0, 3.0, -distRimSpec * uDpr);
   }
@@ -2880,6 +2917,10 @@ const DISPLAY_S_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uDye;
+uniform int uSphereChart;
+uniform float uSphereScale;
+uniform vec2 uPeircePan;
+uniform vec2 uPeircePanPrev;
 uniform vec2 uCenter;
 uniform float uRpx;
 uniform float uDpr;
@@ -2894,7 +2935,7 @@ uniform float uDark;
 uniform int uDyeRes;
 uniform int uFilter;
 out vec4 o;
-` + OCT_GLSL + SHADE_FLUID_GLSL + `
+` + OCT_GLSL + PEIRCE_GLSL + SHADE_FLUID_GLSL + `
 float tapPhaseS() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
 }
@@ -2926,34 +2967,72 @@ vec4 sampleDyeOct(sampler2D tex, vec2 uv, float res, int filt) {
 }
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
-  float distRim = length(pos - uCenter) - uRpx;
-  float rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
-  if (rimCov <= 0.002) discard;
-  float rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
-  vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
-  float r2 = dot(uvDisk, uvDisk);
-  if (r2 >= 1.0) {
-    uvDisk *= inversesqrt(r2) * 0.9999;
-    r2 = dot(uvDisk, uvDisk);
-  }
-  vec3 pScreen = vec3(uvDisk, sqrt(max(0.0, 1.0 - r2)));
-  vec3 pWorld = normalize(uPicToDom * pScreen);
   int taps = uOpen > 0.0 ? min(uTaps, 8) : 0;
   vec4 dye = vec4(0.0);
+  if (uSphereChart == 0) {
+    float distRim = length(pos - uCenter) - uRpx;
+    float rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+    if (rimCov <= 0.002) discard;
+    float rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
+    vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+    float r2 = dot(uvDisk, uvDisk);
+    if (r2 >= 1.0) {
+      uvDisk *= inversesqrt(r2) * 0.9999;
+      r2 = dot(uvDisk, uvDisk);
+    }
+    vec3 pScreen = vec3(uvDisk, sqrt(max(0.0, 1.0 - r2)));
+    vec3 pWorld = normalize(uPicToDom * pScreen);
+    if (taps > 1) {
+      float ph = tapPhaseS();
+      vec3 pBefore = normalize(uPicToDomPrev * pScreen);
+      for (int j = 0; j < 8; j++) {
+        if (j >= taps) break;
+        dye += sampleDyeOct(uDye, octEncode(normalize(mix(pWorld, pBefore, uOpen * (float(j) + ph) / float(taps)))), float(uDyeRes), uFilter);
+      }
+      dye /= float(taps);
+    } else {
+      dye = sampleDyeOct(uDye, octEncode(pWorld), float(uDyeRes), uFilter);
+    }
+    float globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
+    float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
+    o = shadeFluid(dye, uDark, rimCov, rimSoft, globeShade, specMask, 0.0);
+    return;
+  }
+  if (uSphereChart == 1) {
+    vec2 uv = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
+    float r2 = dot(uv, uv);
+    vec3 pScreen = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);
+    vec3 pWorld = normalize(uPicToDom * pScreen);
+    if (taps > 1) {
+      float ph = tapPhaseS();
+      vec3 pBefore = normalize(uPicToDomPrev * pScreen);
+      for (int j = 0; j < 8; j++) {
+        if (j >= taps) break;
+        dye += sampleDyeOct(uDye, octEncode(normalize(mix(pWorld, pBefore, uOpen * (float(j) + ph) / float(taps)))), float(uDyeRes), uFilter);
+      }
+      dye /= float(taps);
+    } else {
+      dye = sampleDyeOct(uDye, octEncode(pWorld), float(uDyeRes), uFilter);
+    }
+    o = shadeFluid(dye, uDark, 1.0, 1.0, 1.0, 1.0, 0.0);
+    return;
+  }
+  vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
   if (taps > 1) {
     float ph = tapPhaseS();
-    vec3 pBefore = normalize(uPicToDomPrev * pScreen);
     for (int j = 0; j < 8; j++) {
       if (j >= taps) break;
-      dye += sampleDyeOct(uDye, octEncode(normalize(mix(pWorld, pBefore, uOpen * (float(j) + ph) / float(taps)))), float(uDyeRes), uFilter);
+      float f = uOpen * (float(j) + ph) / float(taps);
+      vec3 pSc = peirceToS2(baseZ - mix(uPeircePan, uPeircePanPrev, f));
+      vec3 pW = normalize(mix(normalize(uPicToDom * pSc), normalize(uPicToDomPrev * pSc), f));
+      dye += sampleDyeOct(uDye, octEncode(pW), float(uDyeRes), uFilter);
     }
     dye /= float(taps);
   } else {
+    vec3 pWorld = normalize(uPicToDom * peirceToS2(baseZ - uPeircePan));
     dye = sampleDyeOct(uDye, octEncode(pWorld), float(uDyeRes), uFilter);
   }
-  float globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
-  float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
-  o = shadeFluid(dye, uDark, rimCov, rimSoft, globeShade, specMask, 0.0);
+  o = shadeFluid(dye, uDark, 1.0, 1.0, 1.0, 1.0, 0.0);
 }`;
 
 export const FLUID_SHADERS = Object.freeze({
@@ -5685,6 +5764,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             cx,
             cy,
             Rpx,
+            chart,
+            zoom,
             dark,
             picToDom,
             before,
@@ -5748,12 +5829,23 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               gl.uniform4f(displayP.u.uVi1p, before.Vi[3], before.Vi[4], before.Vi[5], 0);
             }
           } else if (kindNow === 'S') {
+            const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
             const V = (picToDom && picToDom.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
             const Vt = [V[0], V[3], V[6], V[1], V[4], V[7], V[2], V[5], V[8]];
+            gl.uniform1i(displayP.u.uSphereChart, Gs.chartId);
+            gl.uniform1f(displayP.u.uSphereScale, Gs.S);
+            gl.uniform2f(displayP.u.uPeircePan, Gs.ox, Gs.oy);
             gl.uniformMatrix3fv(displayP.u.uPicToDom, false, toColMajor3(Vt, mat3Scratch));
             if (shut) {
               const B = before.view;
               gl.uniformMatrix3fv(displayP.u.uPicToDomPrev, false, toColMajor3([B[0], B[3], B[6], B[1], B[4], B[7], B[2], B[5], B[8]], mat3Scratch));
+              const bp = before.peircePan || [Gs.ox, Gs.oy];
+              let dux = bp[0] - Gs.ox, duy = bp[1] - Gs.oy;
+              if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
+              if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+              gl.uniform2f(displayP.u.uPeircePanPrev, Gs.ox + dux, Gs.oy + duy);
+            } else {
+              gl.uniform2f(displayP.u.uPeircePanPrev, Gs.ox, Gs.oy);
             }
           } else {
             const M = (picToDom && picToDom.M) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -5865,15 +5957,21 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             curVpW = wPx;
             curVpH = hPx;
           }
-          gl.clearColor(0, 0, 0, 0);
-          gl.clear(gl.COLOR_BUFFER_BIT);
+          const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
+          if (Gs.chartId === 0) {
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+          }
           const V = (picToDom && picToDom.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
           mat3Scratch.set(V);
           const meshR = (Rpx + 3.0 / curDpr) / COS_PI_12;
           gl.useProgram(displaySP.prog);
-          setMeshUniforms(displaySP.u, 1, meshR, H);
+          setMeshUniforms(displaySP.u, Gs.chartId === 0 ? 1 : 0, meshR, H);
           gl.uniform1i(displaySP.u.uDye, dyeFbo.read.attach(0));
           gl.uniform1i(displaySP.u.uDyeRes, DYE_RES);
+          gl.uniform1i(displaySP.u.uSphereChart, Gs.chartId);
+          gl.uniform1f(displaySP.u.uSphereScale, Gs.S);
+          gl.uniform2f(displaySP.u.uPeircePan, Gs.ox, Gs.oy);
           gl.uniform1f(displaySP.u.uRpx, Rpx);
           gl.uniform1f(displaySP.u.uDpr, curDpr);
           gl.uniform2f(displaySP.u.uInvPxScale, W / wPx, H / hPx);
@@ -5884,11 +5982,18 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           if (shut) {
             mat3Scratch.set(before.view);
             gl.uniformMatrix3fv(displaySP.u.uPicToDomPrev, false, mat3Scratch);
+            const bp = before.peircePan || [Gs.ox, Gs.oy];
+            let dux = bp[0] - Gs.ox, duy = bp[1] - Gs.oy;
+            if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
+            if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+            gl.uniform2f(displaySP.u.uPeircePanPrev, Gs.ox + dux, Gs.oy + duy);
+          } else {
+            gl.uniform2f(displaySP.u.uPeircePanPrev, Gs.ox, Gs.oy);
           }
           gl.uniform1f(displaySP.u.uDark, dark ? 1.0 : 0.0);
           gl.uniform1i(displaySP.u.uFilter, shutFilter);
           gl.bindVertexArray(emptyVao);
-          gl.drawArrays(gl.TRIANGLES, 0, 30);
+          gl.drawArrays(gl.TRIANGLES, 0, Gs.chartId === 0 ? 30 : 3);
         } else {
           const M = (picToDom && picToDom.M) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
           const wallCount = Math.min(MAX_FLUID_WALLS, currentDomain.walls ? currentDomain.walls.length : 0);
