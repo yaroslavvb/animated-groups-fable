@@ -116,6 +116,19 @@ loop with ← → (shift for finer steps).
   razor-sharp from 1× up to 16,000× zoom. See its
   [README](standalone/turbulence-multi-scale/README.md).
 
+- **238 Voronoi — Fast-Scroll Playground** ([docs/voronoi-238.html](docs/voronoi-238.html),
+  source in [standalone/voronoi-238/](standalone/voronoi-238/), mirror at
+  https://spacesheep.dev/@yaroslavvb/voronoi-238) —
+  standalone WebGL2 **(2,3,8)** hyperbolic Voronoi chainmail factored out
+  for high-speed scrolling and ghosting inspection: analytic reflection
+  folding into $\Delta(\pi/2,\pi/3,\pi/8)$ + a pre-baked `192×192`
+  `RGBA16F` SDF texture (zero CPU tiling, `< 0.2 ms` JS/frame at 120 Hz,
+  infinite rim detail, exact $\Delta^+(2,3,8)$ camera re-anchoring),
+  bright high-contrast colors, Native/60/30 Hz rate pacing, and
+  Sharp / 2-pass Flow / single-pass Exact analytic motion blur across
+  Poincaré disc, upper half-plane, and Klein disc. See its
+  [README](standalone/voronoi-238/README.md).
+
 ## The computation (`enumerate/`)
 
 The classification is recomputed from scratch in exact rational arithmetic
