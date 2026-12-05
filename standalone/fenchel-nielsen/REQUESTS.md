@@ -1752,3 +1752,87 @@ his word of 3 Dec.
 **Not built, and not begun:** his notes of the page's controls that the entries before this one list as open
 (among them 20:13's "Toy does nothing, so you can remove that"), at his word "Don't start any new features based on
 the notes".
+
+## Sat 5 Dec 2026, 08:59 to 09:23, in the session: his notes kept for Fable, the Jets' contrast, the heading
+
+> I had another session do a lot of improvements, in particular, address some of the hi-q notes
+> (https://spacesheep.dev/sessions/antigravity/a5729778-43f4-46d0-9f10-1c3d46044ff4), some were reserved
+> specifically for Fable. Go over hi-q notes for improvements marked as feedback for Fenchel–Nielsen (under
+> gyroscope, also mirrored in http://intel/gyroscope/recent-checkins.html), and implement anything UI-related.
+
+(Session `cca6d512`, on the Intel: https://spacesheep.dev/sessions/claude-code/cca6d512-2c66-5f58-82ed-918c40e3b6f9 .
+08:59. Two more asks came while it was being built, at 09:14 with a picture of the page's top left corner, and at
+09:23.)
+
+> Also, for the jet visualization, I found it more artistically pleasing when I had some black spots. The thing I
+> asked Fable to refactor to cover no black spots because some of the black spots were static. There were some
+> constant circles around some of the high-order generators, so Fable did that. But the downside is that when I'm
+> using the jets pattern setting, there's less contrast, so find a way to improve contrast and keep it
+> aesthetically pleasing. Maybe I need to add a control, like maybe I either need to alternate jets, or I need to
+> have some jets emit black color. Another note: currently, the heading is offset, which is a little displeasing
+> on the browser (picture attached)
+
+> For jets, I like, in particular, the default style/intensity/contrast in
+> https://paveldogreat.github.io/WebGL-Fluid-Simulation/, when I click, there are bright flashes of light, and then
+> it fades out, so I want this kind of contrast. Current jets: things are kind of just static brightness. I need
+> more contrast happening.
+
+**Built** (README, "Flashes in the Jets; the heading over the picture; six of his notes").
+
+- **The Jets come in flashes that fade.** The ink fades again (half of it is gone in two and a half seconds), so
+  the ground goes dark where no stream has just been; every jet beats, each in its own time: as a beat begins it
+  pushes more than twice as hard, its thread of ink is wider and the ink is nearly white, and it falls off until
+  the next; the well on a cone point or a corner gives ink for a second in six and lets it fade, so there is no
+  circle that stays. Measured on nine surfaces by night, from fifteen seconds in: 8 to 41 % of the picture dark and
+  12 to 28 % bright, where the even look has none dark and 68 to 94 % bright. **The control** he thought of is a
+  key beside the pencil, a disc half lit: pressed (as the Jets open) the flashes, not pressed the even ink of
+  Fri 4 Dec that stays and fills the picture. An address says `jets=fill` for that one.
+- **The heading stands over the picture.** With the scissors off the one picture is in the middle of a wide
+  window, two thirds of it wide; the line of the rate, the title and the field stood at the page's left edge, 206
+  px to the left of it on a window 1280 wide. They have the picture's width and place now, on every width.
+
+**Built on six of his notes** (kept in gyroscope; the times are theirs):
+
+1. **Fri 4 Dec, 20:13.** *"I think maybe I don't need the light dark visualizer. I've been going on dark, so it can
+   go away. Eventually toy will also go away"* The sun and the moon left the title's row. The page is dark or
+   light as the device is; a device on which the key had made it dark keeps it dark.
+2. **Fri 4 Dec, 20:13.** *"Actually, Toy does nothing, so you can remove that"* The word left the title's row,
+   and its paragraph left the notes. An address with `toy=1` (or `?toy`) still opens the page on one screen, as
+   the links made before do; no device remembers it.
+3. **Fri 4 Dec, 20:17 and 22:37.** *"instead of the [draw-pan] bar, I think maybe I should just have a single,
+   small icon with a pencil. And when I select it, it lets me draw"*; *"it should just be a little draw icon which
+   can be active or inactive. When it's active, I can draw with a pen, and if it's inactive ... it'll just
+   [pan]"* One pencil at the bottom right of the picture, in Fluid and in the Jets, lit while it draws.
+4. **Fri 4 Dec, 16:12.** *"I think I should use less ... words and more icons. So for instance, the pattern and
+   surface should also get some icons"* The two tabs are a honeycomb and a ring.
+5. **Sat 5 Dec, 08:56.** *"the top bar should also indicate which quality level ... I'm running currently"* The
+   line ends `· high quality`, `· medium quality` or `· low quality`; its note says who chose the level.
+6. **Sat 5 Dec, 09:05.** *"I have a pencil with hover, so if possible, it should detect the hover and ...
+   incorporate it into the UI. So for instance, in the catalog browser, hovering over a button"* Under a pencil
+   that hovers, the keys and the catalog's tiles look as they do under a mouse, and over the pictures a small ring
+   stands under its tip.
+
+**His to judge** (README has the reasons): the flashes as the way the Jets open, and their numbers; no jet emits
+black and none alternates, his two other thoughts; by day the ink fades to white and no white is mixed in; the
+page dark on a device that had chosen dark, where "it can go away" might mean follow the device everywhere; the
+toy still reachable by an address; the words high, medium and low; the two icons of the tabs; the ring's sizes.
+
+**Read and left**: his note of Sat 5 Dec, 09:03, *"I want to see if there is a way to drag with two fingers on the
+pad to specify things"*, says neither what is to be specified nor on which picture. Two fingers on a Mac's
+trackpad slide the pattern already, turn the figure, and move a Twist when the pointer is on its row. Listed in
+the README under "Not built", with what it might mean.
+
+**Checked**: on the mini, `node --test` 623 tests, 622 pass and the one that did not (a timer of 20 ms in
+`test/vsync.test.js`, run while the browser check loaded the machine) passes when its file is run alone, 22 of 22;
+the whole browser check, 989 checks in 63 sections: 971 pass, 17 are `n/a` there (frame timing), and one fails that main's own build fails there too (the sync mark's "what it kept of skips and slow frames is well formed"; it passes when its section is run by itself, as it did here in a run of the changed sections, 141 of 141).
+
+**Not tried:** an Apple Pencil over a real iPad (the pen of the checks is Chrome's own); a real phone. The 120 Hz
+run on the mini was skipped, at his word of 3 Dec.
+
+**Open when this was pushed, and next in this session:** the rosette groups, his ask of 09:48 (*"add the rosette
+groups ... support. Maybe it could just use the dot "." notation and also add the section in the catalog"*); his
+note of 09:41 on the catalog (*"O ... should be one of the eight groups that I can choose from ... the star six
+three two, uh, replace that with O"*); and his notes of the page that the entries before this one list as open,
+where they are of what is seen and pressed: the cuffs shown while the scissors are on only (5 Dec, 00:02), two
+fingers with the Option key to turn the pattern in Chrome (4 Dec, 23:02), the weave of `∗2223` in more colours
+(4 Dec, 14:19), Pebbles on `2∗2` (4 Dec, 15:06).

@@ -74,7 +74,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
    it does not show through its numbers; and nothing but the meter itself takes a tap. */
 .fps-row { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 40; flex: none; display: flex; align-items: center; margin: 0; height: 16px; pointer-events: none; }
 /* One rate and the skips: the sync mark (vsync.js) and its dot. On a screen narrower than the line the canvas is as wide as the screen lets it be, and page.js sets the line smaller: nothing of it is cut off. */
-.fps-meter { display: inline-flex; flex: 0 1 240px; align-items: center; min-width: 0; height: 16px; padding: 0; border: 0; border-radius: 4px; background: linear-gradient(90deg, var(--ground) calc(var(--fps-tab, 240px) - 8px), transparent var(--fps-tab, 240px)); cursor: pointer; line-height: 0; pointer-events: auto; }
+.fps-meter { display: inline-flex; flex: 0 1 300px; align-items: center; min-width: 0; height: 16px; padding: 0; border: 0; border-radius: 4px; background: linear-gradient(90deg, var(--ground) calc(var(--fps-tab, 300px) - 8px), transparent var(--fps-tab, 300px)); cursor: pointer; line-height: 0; pointer-events: auto; }
 .fps-meter canvas { display: block; width: 100%; height: 16px; }
 /* (Zip it up covers the page: the counter stays where it stood, above the view, whose head stands a line lower for it) */
 html.zip-open .fps-row { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 4px); left: max(var(--pad), env(safe-area-inset-left, 0px)); right: max(var(--pad), env(safe-area-inset-right, 0px)); z-index: 62; }
@@ -84,16 +84,10 @@ html.zip-open .zip-head { padding-top: 22px; }
 html.zip-open .app::before { content: ''; display: block; flex: none; height: 16px; }
 .title-row { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
 .title-row h1 { flex: 0 1 auto; min-width: 0; margin: 0; }
-/* The title, and at the row's far end the toy and night or day. A pair of scissors stood after the title from the
-   morning of Thu 3 Dec 2026 and a "?" beside the toy; his notes of that evening took both away ("The cut icon can
-   move to the end in the bottom controls, and the Fenchel Nielsen at the top, it can be removed. So have just one
-   instance of the icon"; "I probably don't need the question mark next to the toy. People can figure out by
-   clicking"). The scissors are the last icon under the picture now, and the notes open from the ⓘ. */
-/* night or day: the moon while the page is light, the sun while it is dark */
-.title-row .btn-icon { width: 36px; height: 36px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
-@media (hover: hover) { .title-row .btn-icon:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
-#theme .ic-sun, #theme[aria-pressed="true"] .ic-moon { display: none; }
-#theme[aria-pressed="true"] .ic-sun { display: block; }
+/* The title has its row to itself. The toy and the key for night or day stood at its far end until his notes of Fri 4
+   Dec 2026, 20:13: "I don't need the light-dark [key]. I've been going on dark, so it can go away"; "Toy does nothing,
+   so you can remove that". (A pair of scissors and a "?" stood here too on Thu 3 Dec, for a day.) The page is dark or
+   light as the device is. */
 .top h1 { margin: 0; font-size: clamp(22px, 3.2vw, 28px); line-height: 1.15; font-weight: 680; letter-spacing: -0.015em; }
 .link { display: inline; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
@@ -139,7 +133,11 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .win { border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); display: flex; flex-direction: column; min-width: 0; }
 .win-bar { display: flex; align-items: center; gap: 6px; padding: 6px; border-top: 1px solid var(--hairline); }
 .tabs { display: inline-flex; flex: none; padding: 3px; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
-.tab { height: 32px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
+/* The two tabs are icons: a honeycomb for the pattern, a ring for the surface (his note, Fri 4 Dec 2026, 16:12: "I
+   should use less ... words and more icons. So for instance, the pattern and surface should also get some icons").
+   The words Pattern and Surface stood in them until then; a screen reader still hears them, and a pointer at rest. */
+.tab { display: inline-grid; place-items: center; height: 32px; min-width: 44px; padding: 0 11px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
+.tab svg { display: block; }
 .tab[aria-selected="true"] { background: var(--ground); color: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(0,0,0,0.08); }
 /* The scissors are a switch, not a third picture: they work over whichever picture is up (his note, Thu 3 Dec 2026:
    "instead of decompose, add a little "cut" icon in bottom left corner which turns on the cutting functionality.
@@ -150,7 +148,7 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .btn-scissors[aria-pressed="true"], .btn-scissors[aria-pressed="true"]:hover { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .win-bar .btn-scissors[aria-pressed="false"] { background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
 @media (hover: hover) { .tab:hover { color: var(--ink); } }
-@media (pointer: coarse) { .tab { height: 38px; padding: 0 14px; } }
+@media (pointer: coarse) { .tab { height: 38px; padding: 0 13px; } }
 .win-bar .btn-icon { width: 38px; height: 38px; }
 .win-bar .btn-icon::after { inset: -3px 0; }
 .win-bar .btn-icon[aria-expanded="true"], .win-bar .btn-icon[aria-expanded="true"]:hover { color: var(--ink); background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
@@ -224,7 +222,7 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 @media (max-width: 480px) {
   .win-bar { flex-wrap: wrap; gap: 6px 5px; padding: 6px 5px; }
   .win-bar .head-gap { display: none; }
-  .win-bar .tabs { display: flex; flex: 2 1 auto; max-width: 186px; }
+  .win-bar .tabs { display: flex; flex: 2 1 auto; max-width: 124px; }
   .win-bar .tab { flex: 1 1 auto; min-width: 0; padding: 0 4px; }
   .win-bar .btn-icon { flex: 1 0 30px; width: auto; max-width: 38px; }
   .win-bar .tabs { margin-right: auto; }
@@ -261,6 +259,11 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
   .work { --under: 70px; }
   .work[data-dec="0"][data-kind="B"] { --under: 168px; }
   .work[data-dec="0"] .win { width: calc((100% - 12px) * 2 / 3); justify-self: center; }
+  /* (and what stands over the picture begins where the picture does: the line of the rate, the title and the box
+     for the surface were at the left edge of the page while the one picture stood in its middle. His note with a
+     picture of it, Sat 5 Dec 2026: "the heading is offset, which is a little displeasing on the browser". With the
+     scissors on, the picture is at the left edge and so are they.) */
+  .app:has(> .work[data-dec="0"]) > .top, .app:has(> .work[data-dec="0"]) > .ctrl-bar, html:not(.zip-open) .app:has(> .work[data-dec="0"]) > .fps-row { width: calc((100% - 12px) * 2 / 3); margin-left: auto; margin-right: auto; }
   .work[data-dec="1"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); --under: 156px; }
   .work[data-dec="1"][data-kind="B"] { --under: 214px; }
   /* (the main window keeps its place while the cards beside it are scrolled) */
@@ -332,7 +335,7 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .stage { position: relative; flex: 1 1 auto; height: clamp(320px, 56vh, 560px); min-height: 0; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
 .stage > canvas, #c2, #p2, #gl2, #fluid-gl, .fluid-gl, .chain-gl, .pat-gl { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
 .stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 0 0 7px 7px; outline-offset: -3px; cursor: grab; }
-.stage > button, .stage .fluid-bar, .stage .fluid-btn { touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.stage > button { touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .stage > canvas:active { cursor: grabbing; }
 /* the pattern: the pane of Two features, two handles (#p2, with its own WebGL canvas put in before it) and, over it,
    this page's own canvas (#c2): what is chosen, the names, the cuts. While the pane draws, #c2 lets every touch through */
@@ -380,21 +383,22 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .stage-disc:not([data-kind="H"]) .chart-cycle { display: none; }
 .try-btn { display: inline-flex; align-items: center; padding: 1px 7px; margin: 1px 2px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--accent-soft); color: var(--accent); font: 600 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; }
 .try-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
-/* Fluid interaction mode toggle (Draw / Pan) at bottom right of the pattern stage. */
-.fluid-bar { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px; background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline); }
-@supports (background: color-mix(in srgb, red 50%, blue)) { .fluid-bar { background: color-mix(in srgb, var(--ground) 86%, transparent); } }
-.stage-disc:not([data-print="fluid"]):not([data-print="jets"]) .fluid-bar { display: none; }
-.fluid-btn { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 620; white-space: nowrap; cursor: pointer; }
-.fluid-btn::after { content: ""; position: absolute; inset: -4px 0; }
-.fluid-btn svg { flex: none; display: block; }
-.fluid-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
-@media (hover: hover) { .fluid-btn:hover { color: var(--ink); } }
-@media (pointer: coarse) { .fluid-btn { height: 32px; padding: 0 10px; } }
-@media (max-width: 400px) {
-  .fluid-bar { right: 6px; bottom: 6px; }
-  .fluid-btn { padding: 0 7px; font-size: 12.5px; }
-}
-.slot-small .fluid-btn { height: 26px; padding: 0 7px; font-size: 12px; }
+/* Drawing, in the Fluid print and the Jets: one small pencil at the bottom right of the pattern, on or off (his notes
+   of Fri 4 Dec 2026, 20:17: "instead of the [draw-pan] bar, I think maybe I should just have a single, small icon with
+   a pencil. And when I select it, it lets me draw"; and 22:37: "it should just be a little draw icon which can be
+   active or inactive. When it's active, I can draw with a pen, and if it's inactive ... it'll just [pan]"). A bar of
+   two words, Draw and Pan, stood here until then. On, it looks as the scissors do while they are on. */
+.btn-icon.on-stage.draw-toggle { top: auto; right: 6px; bottom: 6px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline); }
+.btn-icon.on-stage.draw-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.stage-disc:not([data-print="fluid"]):not([data-print="jets"]) .draw-toggle { display: none; }
+@media (pointer: coarse) { .btn-icon.on-stage.draw-toggle { width: 36px; height: 36px; } }
+/* The look of the Jets: a disc half lit, beside the pencil (his notes of Sat 5 Dec 2026: "find a way to improve
+   contrast ... Maybe I need to add a control"). On: flashes of ink that fade, as the Jets open. Off: even ink that
+   stays and fills the picture, as they were on Fri 4 Dec. Only the Jets have it. */
+.btn-icon.on-stage.glow-toggle { top: auto; right: 44px; bottom: 6px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline); }
+.btn-icon.on-stage.glow-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.stage-disc:not([data-print="jets"]) .glow-toggle { display: none; }
+@media (pointer: coarse) { .btn-icon.on-stage.glow-toggle { width: 36px; height: 36px; right: 48px; } }
 .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; -webkit-user-select: none; user-select: none; }
 .fig-label {
   position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 13.5px; line-height: 1; font-weight: 700; letter-spacing: 0.01em;
@@ -411,6 +415,13 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .hint[data-off="1"] { opacity: 0; }
 /* (on a phone, with Decompose pressed, Cut stands at the foot of the picture on the left: the line stands beside it) */
 @media (max-width: 480px) { .work[data-dec="1"] .slot-main .hint { left: auto; right: 8px; transform: none; max-width: calc(100% - 94px); } }
+/* A pencil that hovers over a picture (his note, Sat 5 Dec 2026: "I have a pencil with hover ... it should detect the
+   hover and ... incorporate it into the UI"): a small ring under its tip, where a mouse would show its pointer. Wider
+   and in the accent over what a tap would choose or turn; a dot of the brush where it would paint. The script moves
+   it (page.js); it takes no touch. */
+.pen-ring { position: fixed; left: 0; top: 0; z-index: 70; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 2.5px var(--ground); opacity: 0.75; pointer-events: none; will-change: transform; }
+.pen-ring[data-act="tap"] { width: 26px; height: 26px; margin: -13px 0 0 -13px; box-shadow: 0 0 0 2px var(--accent), 0 0 0 3px var(--ground); opacity: 1; }
+.pen-ring[data-act="draw"] { width: 10px; height: 10px; margin: -5px 0 0 -5px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--ground); opacity: 0.85; }
 /* (what a trackpad can do is said only where there may be one: a mouse or a trackpad, not a finger on glass) */
 .pad-only { display: none; }
 @media (hover: hover) and (pointer: fine) { .pad-only { display: inline; } }

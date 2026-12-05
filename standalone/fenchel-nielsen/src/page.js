@@ -68,15 +68,17 @@ const same = (a, b) => keyOf(a) === keyOf(b);
 const endOf = (e) => (e.f !== undefined ? { f: e.f } : e.k !== undefined ? { k: e.k } : e.s !== undefined ? { c: e.c, s: e.s } : { c: e.c });
 const RGB = COLORS.map(hex3);
 const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-// Night or day (his ask, Wed 2 Dec 2026: "I need the night mode"). The page follows the device, as it did, until the
-// sun or the moon beside the title is pressed: then <html data-theme> says which, the page keeps it, and it wins.
-// A choice that is the device's own is no choice: the page follows the device again.
+// Night or day (his ask, Wed 2 Dec 2026: "I need the night mode"). The page follows the device. A sun or a moon
+// beside the title turned it from then until his note of Fri 4 Dec 2026, 20:13: "I don't need the light-dark [key].
+// I've been going on dark, so it can go away". A device on which that key had made the page dark keeps it dark
+// (<html data-theme>, kept in THEME_KEY): there is nothing left to press, and dark is what he goes by. One on which
+// it had made the page light follows the device again, or it would be light for good.
 // (where a frieze is drawn: the address keeps its #k on GitHub Pages, which a space's link may drop)
 const FRIEZE_PAGE = 'https://yaroslavvb.github.io/animated-groups-fable/two-features-two-handles.html';
 const THEME_KEY = 'fn_theme_v1', rootEl = document.documentElement;
 // (the choice kept from last time is put on the page first of all, so that everything below is drawn in it. The build
 // allows the page one script, this one, so it cannot be done any earlier)
-try { const kept = localStorage.getItem(THEME_KEY); if (kept === 'dark' || kept === 'light') rootEl.dataset.theme = kept; } catch { /* nothing kept */ }
+try { const kept = localStorage.getItem(THEME_KEY); if (kept === 'dark') rootEl.dataset.theme = kept; else if (kept !== null) localStorage.removeItem(THEME_KEY); } catch { /* nothing kept */ }
 const isDark = () => (rootEl.dataset.theme === 'dark' ? true : rootEl.dataset.theme === 'light' ? false : !!(mq && mq.matches));
 function setTheme(want) {
   if (want !== 'dark' && want !== 'light') return;
@@ -249,7 +251,7 @@ function promote(item) {
 const latencyMeter = createLatencyMeter({ capacity: 300 });
 const fpsBtn = $('fps-meter'), fpsCanvas = $('fps-c');
 const fpsCtx = fpsCanvas && fpsCanvas.getContext ? fpsCanvas.getContext('2d') : null;
-const FPS_W = 240, FPS_H = 16;
+const FPS_W = 300, FPS_H = 16;
 // (metaDirty from the start: the note is written at the first hover or focus, with what the mark counts and how the
 // screen itself can be watched; until then it is the template's short one)
 let fpsDpr = 1, fpsW = FPS_W, lastMeterPaint = 0, lastMeterKey = '', metaDirty = true, fpsTabW = 0;
@@ -270,6 +272,14 @@ let meterPal = { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c25
 // Android"; "Make sure there is instrumentation that never skips"): on his Pixel 9 they were what Android itself
 // recorded of the frames it presented, picture for picture, while the handover times missed most of the pictures that
 // came late (vsync.js). `sync=noprobe` leaves them out there, and `sync=shown` makes them the count anywhere.
+// Last in the line is the level of detail the page draws at (his note, Sat 5 Dec 2026: "the top bar should also
+// indicate which quality level ... I'm running currently"): `high quality`, `medium quality` or `low quality`, the
+// three tiers of governor.js (0, 1, 2), which a phone's GPU can be put on from the start and which the page steps
+// between by itself while frames come late. `qualityNow` is the governor's last word (it tells of every change); the
+// note says whether the level is the page's own choice, this device's for good, or held by the address (tier=).
+const QUALITY_NAMES = ['high', 'medium', 'low'];
+let qualityNow = null;
+const qualityName = (q = qualityNow) => (q && QUALITY_NAMES[q.tier] ? QUALITY_NAMES[q.tier] : '');
 const syncCfg = parseSyncConfig(typeof location !== 'undefined' ? location.search : '', typeof location !== 'undefined' ? location.hash : '');
 const SYNC_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
 let syncProbeOn = syncCfg.probe || (SYNC_ANDROID && !syncCfg.noprobe);      // (the browser is asked when each frame was shown)
@@ -412,13 +422,14 @@ function meterFace(now = performance.now()) {
   const sm = syncMark(syncStats(), now);
   const skips = sm.skips || '0 skips', skipTone = sm.skips ? sm.skipTone : st.n === 0 ? 'faint' : 'muted';
   const scr = screenHz(), hz = String(Math.round(scr.hz)), hzTone = scr.sure ? 'muted' : 'faint';
-  return { fps, fpsTone, hz, hzTone, screenHz: scr.hz, skips, skipTone, screens: sm.skips ? sm.screens : '', sm, text: `${fps} fps · ${hz} Hz · ${skips}${sm.skips && sm.screens ? `, ${sm.screens}` : ''}` };
+  const quality = qualityName(), qualityTone = qualityNow && qualityNow.tier > 0 ? 'ink' : 'muted';
+  return { fps, fpsTone, hz, hzTone, screenHz: scr.hz, skips, skipTone, screens: sm.skips ? sm.screens : '', sm, quality, qualityTone, text: `${fps} fps · ${hz} Hz · ${skips}${sm.skips && sm.screens ? `, ${sm.screens}` : ''}${quality ? ` · ${quality} quality` : ''}` };
 }
 function paintLatency(force = false, now = performance.now()) {
   if (!fpsCtx) return;
   if (!force && now - lastMeterPaint < 150) return;
   const f = meterFace(performance.now()), sm = f.sm;
-  const key = `${f.fps}|${f.fpsTone}|${f.hz}|${f.hzTone}|${f.skips}|${f.skipTone}|${f.screens}|${isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.ring ? 1 : 0}`;
+  const key = `${f.fps}|${f.fpsTone}|${f.hz}|${f.hzTone}|${f.skips}|${f.skipTone}|${f.screens}|${f.quality}|${isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.ring ? 1 : 0}`;
   lastMeterPaint = now;
   if (!force && key === lastMeterKey) return;
   lastMeterKey = key;
@@ -433,6 +444,7 @@ function paintLatency(force = false, now = performance.now()) {
   const DOT = null, mu = meterPal.muted, LEAD = 3, AFTER = sm.ring ? 12.5 : 11;      // (the ring takes a little room of its own)
   const segs = [DOT, [f.fps, 1, meterPal[f.fpsTone]], [' fps', 0, mu], [' · ', 0, mu], [f.hz, 1, meterPal[f.hzTone]], [' Hz', 0, mu], [' · ', 0, mu], [f.skips, 1, meterPal[f.skipTone]]];
   if (f.screens) segs.push([', ', 0, mu], [f.screens, 0, meterPal.screen]);
+  if (f.quality) segs.push([' · ', 0, mu], [f.quality, 1, meterPal[f.qualityTone]], [' quality', 0, mu]);
   const fontOf = (kind, px) => (kind ? `650 ${px}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace` : `500 ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`);
   // (on a screen narrower than the line it is set smaller, not cut off)
   let px = 11;
@@ -466,10 +478,18 @@ function paintLatency(force = false, now = performance.now()) {
     fpsBtn.style.setProperty('--fps-tab', `${tab}px`);
   }
 }
+/** What the note says of the level of detail: which, and who chose it. */
+function qualityNote() {
+  let q = qualityNow;
+  try { q = governor.snapshot(); } catch (e) { /* (the governor is made further down: not yet) */ }
+  if (!q || !qualityName(q)) return '';
+  const who = q.mode === 'manual' ? 'held there by the address (tier=)' : q.mode === 'locked' ? 'this device draws everything in full' : 'the page lowers the detail by itself while frames come late, and raises it again';
+  return ` Quality: ${qualityName(q)} (level ${q.tier + 1} of 3; ${who}).`;
+}
 function syncLatencyMeta() {
   if (!fpsBtn) return;
   const st = latencyMeter.stats();
-  const syncTxt = syncTitle(syncStats(), { ahead: framesAhead() });
+  const syncTxt = syncTitle(syncStats(), { ahead: framesAhead() }) + qualityNote();
   // (the Hertz in the line: the screen's rate by the frame clock, and how the page's pacer stands to it)
   const scr = screenHz();
   const screenTxt = screenRateNote(scr.hz, { paceHz: scr.paceHz, every: scr.every, phone: SYNC_ANDROID });
@@ -566,8 +586,10 @@ let disc = null;
 fluid = createFluidLoop({
   canvas: $('c2'),
   stage2,
-  fluidBarEl: $('fluid-bar'),
-  fluidBtns: [...document.querySelectorAll('.fluid-btn')],
+  fluidBarEl: $('draw-btn'),
+  fluidBtns: [$('draw-btn')].filter(Boolean),
+  glowBtn: $('glow-btn'),
+  onJetsLook: () => { if (m) address(); },
   getModel: () => m,
   getPrintKind: () => print.kind,
   getChartKind: () => chartKind,
@@ -655,7 +677,10 @@ const governor = createGovernor({
   isPhone: fluidInitStats ? !!fluidInitStats.isPhone : undefined,
   isTouch: fluidInitStats ? !!fluidInitStats.isMobile : undefined,
   baseIters: fluidInitStats && Number.isFinite(fluidInitStats.pressureIters) ? fluidInitStats.pressureIters : undefined,
-  onTierChange: () => {
+  onTierChange: (snap) => {
+    qualityNow = snap || qualityNow;
+    metaDirty = true;
+    paintLatency(true);
     knobsSnap = getKnobs();
     if (m) {
       if (fluid && fluidy()) fluid.markDirty();
@@ -665,6 +690,17 @@ const governor = createGovernor({
   },
 });
 knobsSnap = getKnobs();
+qualityNow = governor.snapshot();
+/**
+ * The level is held where an address or a check says, or given back to the page. The governor tells of a change of
+ * level only, and who holds it may change while the level stays: the line's note is written anew either way.
+ */
+function holdTier(next) {
+  const snap = governor.setTier(next);
+  try { qualityNow = governor.snapshot(); } catch (e) { /* as it was */ }
+  metaDirty = true; paintLatency(true);
+  return snap;
+}
 let chartKind = chartOf(typeof location !== 'undefined' ? location.href : ''), uhpAngle = 0;
 // The chart is one icon at the top left of the pattern: it shows the chart that is up, and a tap goes on to the next
 // (his note, Thu 3 Dec 2026: "instead of a drop-down ... it should be icons, and as I click through them, it cycles
@@ -919,11 +955,13 @@ function setDecompose(on, quiet = false) {
 }
 // The toy (his note, Thu 3 Dec 2026: "As a high level comment, I should avoid needing to scroll on phone, the layout
 // should be compact. Maybe add version "?toy" or something that simplifies the interface for no-scroll operation and
-// a way to get to it from the main screen"). The word after the title switches it: <html class="toy"> lays the page
-// out on one screen (page.css), nothing of it scrolls, and the picture is what gives way. The address says toy=1
-// while it is on (and ?toy, or #toy alone, asks for it); the device keeps what the word was last pressed to. The
-// simplified page has no such word, and is never a toy.
-const TOY_KEY = 'fn_toy_v1', toyBtn = $('toy');
+// a way to get to it from the main screen"). <html class="toy"> lays the page out on one screen (page.css), nothing
+// of it scrolls, and the picture is what gives way. The word "toy" after the title switched it until his note of Fri
+// 4 Dec 2026, 20:13: "Toy does nothing, so you can remove that". Nothing on the page leads to it now; an address
+// that says toy=1 (or ?toy, or #toy alone) still opens the page so, as the links made before that do, and says
+// toy=1 while it is on. What a device had kept of the word is forgotten. The simplified page is never a toy.
+const TOY_KEY = 'fn_toy_v1';
+try { localStorage.removeItem(TOY_KEY); } catch { /* nothing kept */ }
 let toy = false;
 let openCut = null;            // (the toy: the cut whose card is open; the last of them unless another was tapped)
 /** The toy: which card is open. The others show their number only, and a tap on a number opens that card. */
@@ -939,11 +977,9 @@ function syncOpen() {
     else { pick.removeAttribute('aria-expanded'); pick.title = pick.dataset.title; }
   });
 }
-/** Make the page a toy, or the full page again. quiet: the address is being read, not written. keep: the device remembers. */
-function setToy(on, { quiet = false, keep = false } = {}) {
-  on = !!workEl && !!toyBtn && !!on;
-  if (keep) { try { if (on) localStorage.setItem(TOY_KEY, '1'); else localStorage.removeItem(TOY_KEY); } catch { /* a page that may keep nothing still switches */ } }
-  if (toyBtn) { toyBtn.setAttribute('aria-pressed', String(on)); toyBtn.title = on ? 'The full page again' : 'Toy: the whole page on one screen, with nothing to scroll'; }
+/** Make the page a toy, or the full page again. quiet: the address is being read, not written. */
+function setToy(on, { quiet = false } = {}) {
+  on = !!workEl && !!on;
   if (on === toy) return;
   toy = on;
   rootEl.classList.toggle('toy', on);
@@ -955,6 +991,9 @@ function setToy(on, { quiet = false, keep = false } = {}) {
   fluid.markDirty();
   dirty2 = dirty3 = true; request();
   fitMain();
+  // (said by the page and not read from an address: a "?toy" the address came with is taken out of it, or the page
+  // would open as a toy again whatever was said since)
+  if (!quiet) { try { if (toyOf(location.search) !== null) history.replaceState(null, '', location.pathname + withoutToy(location.search) + location.hash); } catch { /* a sandboxed frame may refuse */ } }
   if (!quiet && m) address();
 }
 /** The notes ("What is drawn"): on the full page they are at its foot; in the toy they come up over the page, and scroll in themselves. */
@@ -3548,6 +3587,7 @@ function fullAddress() {
   if (m.kind === 'H' && chartKind !== 'disc') parts.push('chart=' + chartKind);
   if (print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);  // (a bare address shows the chainmail; of a frieze, the commas)
   if (marksOn() !== marksDefault()) parts.push('marks=' + (marksOn() ? 1 : 0));   // (the marks of the group: said only where they are not as the print has them)
+  if (print.kind === 'jets' && fluid.getJetsLook() === 'fill') parts.push('jets=fill');   // (the Jets' even ink that stays: said only while it is on; flashes that fade are how they open)
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
   const v = viewToken(m);
   if (v && !sameView(v, f.v)) parts.push('v=' + v);
@@ -3610,6 +3650,7 @@ function lookOf(hash, model) {
     zip: q.has('zip') && /^\d+$/.test(q.get('zip')) ? Number(q.get('zip')) : null,
     go: q.get('play') === '1',
     marks: q.has('marks') ? q.get('marks') !== '0' : null,
+    jets: q.get('jets') === 'fill' ? 'fill' : q.get('jets') === 'glow' ? 'glow' : null,
   };
 }
 /**
@@ -3684,6 +3725,8 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   // (every feature has its cell, the ends of handles too: any surface can be shown in any of the prints)
   listed(print.kind);
   syncPrintUI();
+  // (an address that names the Jets says which look they have: flashes unless it says jets=fill. Otherwise as it was.)
+  if (look && (look.jets || (look.named && look.print === 'jets'))) fluid.setJetsLook(look.jets || 'glow', true);
   fluid.applyOnLoad();
   // (an address: the marks as it says, or as its print has them. A surface typed or picked: as he had them.)
   if (look) { marksPick.jets = marksPick.rest = null; if (typeof look.marks === 'boolean' && look.marks !== marksDefault()) marksPick[marksSlot()] = look.marks; }
@@ -4008,10 +4051,68 @@ if (printPickBtn && printMenuEl) {
     else if (ev.key === 'End' && opts.length) { ev.preventDefault(); opts[opts.length - 1].focus(); }
   });
 }
+// A pencil that hovers (his note, Sat 5 Dec 2026: "I have a pencil with hover, so if possible, it should detect the
+// hover and ... incorporate it into the UI. So for instance, in the catalog browser, hovering over a button"). An iPad
+// says its pointer is a finger, which cannot hover, so every look the stylesheet keeps for a pointer at rest over a
+// key (@media (hover: hover)) was kept from the pencil too. The first time a pencil is seen over the page with its tip
+// up, those rules are written once more for <html class="pen-hover">, and the class is on from then until a finger
+// touches the glass (a finger leaves its last key "hovered" for good, which is why the rules are kept from it). So a
+// tile of the catalog rises under the pencil before it is touched, a key of the bar lights, a row of the list of
+// prints is marked. Over the two pictures, where a mouse shows by its pointer what a tap would do, the pencil has a
+// small ring under its tip: wider and in the page's accent over what a tap would choose or turn, and a dot of the
+// brush where it would paint. Nothing here is asked of a mouse or a finger beyond one test of what kind it is.
+{
+  const splitTop = (sel) => { const out = []; let depth = 0, from = 0; for (let i = 0; i < sel.length; i++) { const ch = sel[i]; if (ch === '(' || ch === '[') depth++; else if (ch === ')' || ch === ']') depth--; else if (ch === ',' && !depth) { out.push(sel.slice(from, i)); from = i + 1; } } out.push(sel.slice(from)); return out.map((x) => x.trim()).filter(Boolean); };
+  let widened = false, penOn = false, ring = null, ringShown = false;
+  /** Every rule kept for a pointer that can hover is given to the hovering pencil too. Once. How many were written. */
+  const widen = () => {
+    if (widened) return 0;
+    widened = true;
+    let n = 0;
+    try {
+      for (const sheet of document.styleSheets) {
+        let rules = null;
+        try { rules = sheet.cssRules; } catch { rules = null; }
+        if (!rules) continue;
+        for (let i = rules.length - 1; i >= 0; i--) {
+          const r = rules[i];
+          if (!r || !r.media || !r.cssRules || String(r.conditionText || r.media.mediaText || '').replace(/\s+/g, '') !== '(hover:hover)') continue;
+          let at = i + 1;
+          for (const inner of r.cssRules) {
+            if (!inner.selectorText || !inner.style) continue;
+            const sel = splitTop(inner.selectorText).map((x) => `html.pen-hover ${x}`).join(', ');
+            try { sheet.insertRule(`${sel} { ${inner.style.cssText} }`, at); at++; n++; } catch { /* a rule this browser will not take twice */ }
+          }
+        }
+      }
+    } catch { /* a page whose stylesheet may not be read keeps its looks as they are */ }
+    return n;
+  };
+  const setPen = (on) => { if (on === penOn) return; penOn = on; if (on) widen(); rootEl.classList.toggle('pen-hover', on); };
+  const hideRing = () => { if (ring && ringShown) { ring.hidden = true; ringShown = false; } };
+  const pictures = [$('c2'), p2El, $('c3')].filter(Boolean);
+  document.addEventListener('pointermove', (ev) => {
+    if (ev.pointerType !== 'pen') return;
+    if (ev.buttons) { hideRing(); return; }                     // (the tip is down: what it does is seen)
+    setPen(true);
+    const t = ev.target;
+    if (!pictures.includes(t)) { hideRing(); return; }
+    if (!ring) { ring = document.createElement('div'); ring.className = 'pen-ring'; ring.setAttribute('aria-hidden', 'true'); ring.hidden = true; document.body.appendChild(ring); }
+    const draws = t !== $('c3') && stage2 && (stage2.dataset.print === 'fluid' || stage2.dataset.print === 'jets') && stage2.dataset.fluidMode === 'draw';
+    const act = t.style.cursor === 'pointer' ? 'tap' : draws ? 'draw' : '';
+    if (ring.dataset.act !== act) ring.dataset.act = act;
+    ring.style.transform = `translate(${ev.clientX}px, ${ev.clientY}px)`;
+    if (!ringShown) { ring.hidden = false; ringShown = true; }
+  }, { passive: true });
+  document.addEventListener('pointerdown', (ev) => { hideRing(); if (ev.pointerType === 'touch') setPen(false); }, { passive: true, capture: true });
+  document.addEventListener('pointerout', (ev) => { if (ev.pointerType === 'pen' && !ev.relatedTarget) hideRing(); }, { passive: true });
+  window.addEventListener('blur', hideRing);
+  registerApi({ penHover: () => ({ on: penOn, widened, ring: ringShown, act: ring ? ring.dataset.act || '' : '' }) });
+}
 // (an address typed or pasted into the bar, or handed down by the page around this one)
 window.addEventListener('hashchange', () => {
   { const scr = parseSyncConfig(location.search, location.hash).screen; if (scr !== null) setScreenWatch(scr); }      // (sync=screen or sync=noscreen typed into the bar of an open page)
-  { const tCfg = parseTierConfig('', location.hash); if (tCfg.explicit) governor.setTier(tCfg.mode === 'manual' ? tCfg.tier : 'auto'); }
+  { const tCfg = parseTierConfig('', location.hash); if (tCfg.explicit) holdTier(tCfg.mode === 'manual' ? tCfg.tier : 'auto'); }
   let h = location.hash.slice(1);
   try { h = decodeURIComponent(h); } catch { /* as it is */ }
   if (h === fullAddress()) return;
@@ -4058,7 +4159,6 @@ function theme() {
   }
   paintLatency(true);
   if (zipView) zipView.theme();
-  { const b = $('theme'); if (b) { b.setAttribute('aria-pressed', String(dark)); b.title = dark ? 'Day mode' : 'Night mode'; b.setAttribute('aria-label', b.title); } }
   try { cutInkCached = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || (dark ? '#3cb8ab' : '#0f766e'); } catch { cutInkCached = dark ? '#3cb8ab' : '#0f766e'; }
   // (cut: the colour of the Cut button, for the loop it will pinch)
   stage.setTheme(dark ? { front: [0.42, 0.74, 0.7], back: [0.88, 0.78, 0.52], ink: [0.93, 0.93, 0.95], hi: [1.0, 0.84, 0.25], cut: [0.235, 0.722, 0.671] } : { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.77, 0.0], cut: [0.03, 0.36, 0.33] });
@@ -4066,7 +4166,6 @@ function theme() {
   dirty2 = dirty3 = true; request();
 }
 if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if (mq.addListener) mq.addListener(theme); }
-if ($('theme')) $('theme').addEventListener('click', () => setTheme(isDark() ? 'light' : 'dark'));
 // The notes (a "?" beside the title opened a paragraph about the page, and its last words the notes, from the morning
 // of Thu 3 Dec 2026 until that evening: "I probably don't need the question mark next to the toy. People can figure
 // out by clicking". The notes open from the foot of the ⓘ's card now: about.js.)
@@ -4079,12 +4178,6 @@ if ($('theme')) $('theme').addEventListener('click', () => setTheme(isDark() ? '
     if (printMenuOpen && !ev.target.closest('#print-menu') && !ev.target.closest('#print-pick')) closePrintMenu(false);
   }, true);
 }
-// (pressed, the word has the say from then on: a ?toy that the address came with is taken out of it, or the page
-// would open as a toy again whatever was pressed)
-if (toyBtn) toyBtn.addEventListener('click', () => {
-  try { if (toyOf(location.search) !== null) history.replaceState(null, '', location.pathname + withoutToy(location.search) + location.hash); } catch { /* a sandboxed frame may refuse */ }
-  setToy(!toy, { keep: true });
-});
 if (decBtn) decBtn.addEventListener('click', () => setDecompose(!decomposing));
 if (infoBtn) infoBtn.addEventListener('click', () => setInfo(true));
 
@@ -4142,10 +4235,10 @@ loop.bindVisibility(document, {
   },
 });
 
-// (the toy: where the address asks for it, or does not want it; otherwise as this device last had it)
+// (the toy: only where the address asks for it)
 // (the screen's own count: where the address asks for it, or says not to; otherwise as this browser last had it)
 { let kept = false; try { kept = localStorage.getItem(SCREEN_KEY) === '1'; } catch { /* nothing kept */ } if (syncCfg.screen !== null) setScreenWatch(syncCfg.screen); else if (kept) setScreenWatch(true, { keep: false }); }
-{ const asked = [toyOf(location.hash), toyOf(location.search)].find((t) => t !== null); let kept = false; try { kept = localStorage.getItem(TOY_KEY) === '1'; } catch { /* nothing kept */ } setToy(asked !== undefined ? asked : kept, { quiet: true }); }
+{ const asked = [toyOf(location.hash), toyOf(location.search)].find((t) => t !== null); setToy(asked !== undefined ? asked : false, { quiet: true }); }
 { const d = decode(location.hash); if (d) openLook(d, location.hash); else load(makeModel([3, 3, 3, 3])); }
 sizeLatencyCanvas();
 fitMain();
@@ -4182,7 +4275,7 @@ registerApi({
     stages: () => perf.stageNames(),
     gls: () => perf.glContexts(),
     finishGl: (opts) => perf.finishGl(opts),
-    tier: (next) => (next === undefined ? governor.snapshot() : governor.setTier(next)),
+    tier: (next) => (next === undefined ? governor.snapshot() : holdTier(next)),
     playTrace,
     createDomTraceDrivers,
   },
@@ -4297,6 +4390,8 @@ registerApi({
       kagomeOk: !!ks.ok,
       kagomeReason: ks.reason || null,
       fluidMode: fluid.getMode(),
+      jetsLook: fluid.getJetsLook(),
+      quality: qualityName(),
       fluidActive: fluid.isActive(),
       main: mainTab,
       dec: decomposing,
@@ -4373,7 +4468,8 @@ registerApi({
   setMain,
   setDecompose,
   setInfo,
-  setToy: (on, keep = false) => setToy(on, { keep }),
+  setToy: (on) => setToy(on),
+  setJetsLook: (name) => fluid.setJetsLook(name),
   describe: () => describe(sigOf(m)),
   setTheme,
   setMarks: (on) => setMarks(on),

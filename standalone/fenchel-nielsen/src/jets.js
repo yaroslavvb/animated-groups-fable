@@ -96,6 +96,27 @@
 // so that a mirror image sways as a mirror image should), its push comes in slow waves, and its ink alternates
 // between two tones of its colour, which is what draws the bands that the flow then winds up.
 //
+// TWO LOOKS (JET_LOOKS). The one above is `fill`: ink that stays, so that no ground is bare. A day later he wrote of
+// it (Sat 5 Dec 2026): "I found it more artistically pleasing when I had some black spots. The thing I asked Fable to
+// refactor to cover no black spots because some of the black spots were static. There were some constant circles
+// around some of the high-order generators ... But the downside is that when I'm using the jets pattern setting,
+// there's less contrast, so find a way to improve contrast and keep it aesthetically pleasing. Maybe I need to add a
+// control"; and, of the simulation the Fluid print began from: "when I click, there are bright flashes of light, and
+// then it fades out, so I want this kind of contrast. Current jets: things are kind of just static brightness. I need
+// more contrast happening." So the page opens the Jets in the other look, `glow`, and a key in the picture goes back
+// to `fill`:
+//   the ink FADES again (dyeFade: to a third in four seconds), so a stream is brightest where it leaves its nozzle
+//   and goes dark as it ages: the dark is what the streams have not just crossed, and it moves as they do;
+//   every jet comes in FLASHES (jetFlash): a burst every few seconds, each jet in its own time, when it pushes more
+//   than twice as hard, its thread of ink widens and the ink is hot, white in its colour; between two bursts it
+//   streams on, weaker. So the brightness of the picture goes round from jet to jet;
+//   a WELL flashes too: it gives its ink for a second, hot at first, and then nothing for five, while what it gave
+//   fades. The points no stream comes to (the "constant circles") are lit and go dark by turns, and none of them is a
+//   black hole that stays;
+//   the SEEP keeps a floor of thin ink (seepCap 0.1 where `fill` has 0.7): ground that nothing reaches is dim, in the
+//   colour of what is nearest, and never quite bare.
+// On a light page the ink is not made white (TUNE.hot 0): white would be the colour of the ground there.
+//
 // Pure module: no DOM, no WebGL. The packets it makes are the Fluid engine's own (fluid-gl.js, queueSplat).
 
 import { mul, apply, mdot, toDisc, horo, rot, coordOn, det, dist, frameToward, ORIGIN } from './hyp.js';
@@ -141,9 +162,29 @@ export const TUNE = {
   brim: 6,        // and where the lowest of them begins: where the cusp is this many nozzle radii round
   out: 1,         // whether a funnel has a second jet, out along its flare
   splay: 0.75,    // on a surface that is all funnel: how far the jets are turned from along the core, out into the flare (radians)
+  flash: 0,       // the look: 0 the streams are even (`fill`), 1 they come in flashes (`glow`); setJetLook sets it
+  hot: 0.6,       // how white the ink of a flash is at its peak (0: its own colour; the page sets 0 on a light ground)
 };
-/** What the fluid runs on under the jets (fluid-gl.js, setTuning). The ink does not fade: what a jet has filled stays filled. */
-export const JET_ENGINE = { velFade: 0.992, dyeFade: 1, curl: 6, seep: 0.1, seepCap: 0.7, seepReach: 2 };
+/**
+ * What the fluid runs on under the jets (fluid-gl.js, setTuning), for each of the two looks. `fill`: the ink does not
+ * fade, and what a jet has filled stays filled; ground that holds little takes thin ink up to seepCap. `glow`: the ink
+ * fades to a third in four seconds (0.9955 a sixtieth of a second), and the seep keeps a dim floor under it.
+ */
+export const JET_LOOKS = {
+  fill: { velFade: 0.992, dyeFade: 1, curl: 6, seep: 0.1, seepCap: 0.7, seepReach: 2 },
+  glow: { velFade: 0.992, dyeFade: 0.9955, curl: 6, seep: 0.1, seepCap: 0.1, seepReach: 2 },
+};
+/** The engine's numbers as they stand (the look that is on; tools may change them: fluid-loop.js, jetsTune). This module opens with `fill`, the look its own tests measure; the page opens with `glow` (fluid-loop.js). */
+export const JET_ENGINE = { ...JET_LOOKS.fill };
+/** Put a look on: the engine's numbers and the way the jets stream. Gives back the look's name (`glow` unless `fill` is asked). */
+export function setJetLook(name) {
+  const k = name === 'fill' ? 'fill' : 'glow';
+  Object.assign(JET_ENGINE, JET_LOOKS[k]);
+  TUNE.flash = k === 'glow' ? 1 : 0;
+  return k;
+}
+/** The look that is on. */
+export const jetLook = () => (TUNE.flash > 0 ? 'glow' : 'fill');
 
 /**
  * The inks, in the order of the page's feature colours (blue, vermilion, green, purple, amber, sky, pink, olive),
@@ -1265,6 +1306,21 @@ export function jetColor(jet, t) {
 }
 
 /**
+ * The flashes of the `glow` look. A jet flashes once in FLASH_SEC seconds, and a little more by its number, so that no
+ * two keep step; the golden section sets them apart at the start. A flash comes up in FLASH_UP of that time and dies
+ * away with FLASH_DOWN of it for its time constant. A well gives ink for WELL_ON of its own round (WELL_FLASH_SEC).
+ */
+export const FLASH_SEC = 4.6, FLASH_UP = 0.07, FLASH_DOWN = 0.2, WELL_FLASH_SEC = 6.2, WELL_ON = 0.16;
+const GOLD = 0.6180339887498949, frac = (x) => x - Math.floor(x);
+/** How far into its flash the jet of number k is at the time t (seconds): 0 between two flashes, 1 at the peak. */
+export function jetFlash(k, t) {
+  const ph = frac(t / (FLASH_SEC + 0.43 * (k % 5)) + GOLD * k);
+  return ph < FLASH_UP ? smooth(ph / FLASH_UP) : Math.exp(-(ph - FLASH_UP) / FLASH_DOWN);
+}
+/** Where in its round the well of number i is at the time t: it gives ink while this is under WELL_ON. */
+export const wellPhase = (i, t) => frac(t / (WELL_FLASH_SEC + 0.37 * (i % 7)) + GOLD * i + 0.31);
+
+/**
  * What the jets add to the fluid in one frame: the engine's packets (fluid-gl.js, queueSplat).
  * `t` is the time since the print opened and `dt` the length of the frame, both in seconds.
  */
@@ -1276,6 +1332,7 @@ export function jetPackets(set, t, dt = 1 / 60) {
   const every = Math.max(1, Math.round(TUNE.every)), tick = (set.tick = ((set.tick || 0) + 1) % 1048576);
   const speed = TUNE.speed, upMin = TUNE.up, swayTune = TUNE.sway, inkTune = TUNE.ink;
   const invBand = 1 / TUNE.band, tauT = TAU * t, invSway26 = 1 / (2.6 * SWAY_SEC);
+  const flashing = TUNE.flash > 0, hot = flashing ? clamp(TUNE.hot, 0, 1) : 0;
   for (let ji = 0; ji < nj; ji++) {
     const j = jets[ji];
     // (a jet that is coming up, carryJets: its push from nothing, its ink from a third of its width)
@@ -1283,7 +1340,9 @@ export function jetPackets(set, t, dt = 1 / 60) {
     // the stream settles where what a frame adds is what the flow carries off: speed^2 / (2 r) a second
     const u0 = speed * (j.base || r);
     const u = (j.up && upMin > u0 ? upMin : u0) * j.gain;
-    const wave = 0.78 + 0.22 * Math.sin(tauT / (WAVE_SEC + 0.61 * k) + 1.7 * k);
+    // (even: a slow swell. In flashes: weaker between two of them, more than twice as hard in one)
+    const fl = flashing ? jetFlash(k, t) : 0;
+    const wave = flashing ? 0.58 + 1.05 * fl : 0.78 + 0.22 * Math.sin(tauT / (WAVE_SEC + 0.61 * k) + 1.7 * k);
     const push = ((u * u) / (2 * r)) * step * wave * live;
     const ang = swayTune * j.sway * Math.sin(tauT / (SWAY_SEC + 0.83 * k) + 2.4 * k) + (j.turn ? 0.25 * j.turn * Math.sin(tauT * invSway26 + k) : 0);
     const ca = push * Math.cos(ang), sa = push * Math.sin(ang);
@@ -1292,7 +1351,9 @@ export function jetPackets(set, t, dt = 1 / 60) {
     const ct = smooth(clamp((tri - 0.3) / 0.4, 0, 1));
     const ia = ink.a, ib = ink.b;
     const color = [ia[0] + (ib[0] - ia[0]) * ct, ia[1] + (ib[1] - ia[1]) * ct, ia[2] + (ib[2] - ia[2]) * ct];
-    const dyeRadius = inkTune * r * (0.34 + 0.66 * live);
+    // (the ink of a flash is hot: white in its colour at the peak; and its thread is wider)
+    if (hot > 0 && fl > 0) { const w = hot * fl * fl; color[0] += (1 - color[0]) * w; color[1] += (1 - color[1]) * w; color[2] += (1 - color[2]) * w; }
+    const dyeRadius = inkTune * r * (0.34 + 0.66 * live) * (flashing ? 0.8 + 0.45 * fl : 1);
     if (kind === 'H') {
       const jc = j.copies, nc = jc.length, copies = new Array(nc);
       for (let ci = 0; ci < nc; ci++) {
@@ -1316,7 +1377,11 @@ export function jetPackets(set, t, dt = 1 / 60) {
     // (a well that is coming up widens from nothing, as a jet's ink does)
     const live = wl.live === undefined ? 1 : smooth(clamp(wl.live, 0, 1));
     if (!(live > 0)) continue;
+    // (in flashes a well gives its ink for the first part of its round, hot at first, and then lets it fade)
+    const wph = flashing ? wellPhase(wl.index, t) : 0;
+    if (flashing && wph >= WELL_ON) continue;
     const R = wl.radius * (0.2 + 0.8 * live), color = wellColor(wl, t);
+    if (hot > 0) { const w = hot * 0.9 * (1 - wph / WELL_ON); color[0] += (1 - color[0]) * w; color[1] += (1 - color[1]) * w; color[2] += (1 - color[2]) * w; }
     if (set.kind === 'E') out.push({ kind: 'E', uv: wl.uv, v: [0, 0], color, radius: R, dyeRadius: R, inkOnly: true });
     else if (set.kind === 'H') out.push({ kind: 'H', copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true, deep: wl.deep || 0 });
     else out.push({ kind: 'S', splats: wl.copies, copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true });

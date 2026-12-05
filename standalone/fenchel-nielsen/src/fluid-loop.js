@@ -7,7 +7,7 @@
 
 import { buildFluidDomain, domainShapeKey, picToDomMatrix, picToDomBefore, strokeSplats, starterSplats } from './fluid-domain.js';
 import { createFluidGL } from './fluid-gl.js';
-import { buildJets, carryJets, easeJets, jetPackets, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
+import { buildJets, carryJets, easeJets, jetPackets, setJetLook, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
 import { fromDisc, mul, inv, apply, unitPt, dist } from './hyp.js';
 import { perf as defaultPerf } from './perf.js';
 import { defineFlag, flag } from './flags.js';
@@ -22,6 +22,7 @@ const SLIDER_DOMAIN_STRIDE = 4;
 const SLIDER_SLACK_STRIDE = 6;
 const NOOP_GPU = () => {};
 const DARK_FLUID_INK = [0.04, 0.05, 0.09];
+const JET_HOT = JET_TUNE.hot;      // (how white the ink of a jet's flash is on a dark ground: jets.js, TUNE.hot)
 
 function readRealNow() {
   if (typeof globalThis !== 'undefined' && typeof globalThis.__perfRealNow === 'function') {
@@ -112,7 +113,7 @@ function paintPtDist(kind, a, b) {
  * Create the Fluid & Jets controller.
  *
  * `deps`:
- *   canvas, stage2, fluidBarEl, fluidBtns
+ *   canvas, stage2, fluidBarEl, fluidBtns, glowBtn
  *   getModel(), getPrintKind(), getChartKind(), getUhpAngle(), isDark(), isShown2(), isDecomposing()
  *   getDisc(), hush(), hitAt(p, unit), choose(item), promote(item)
  *   onSetPrint(kind), onSyncMarksUI(), onPaneOff(), request(reason?), perf?
@@ -134,10 +135,22 @@ export function createFluidLoop(deps) {
   let fluidMode = 'draw';
   // The Jets can be drawn on too (his note of Fri 4 Dec 2026, 14:49: "when I have the jets view, I should also have a
   // way to turn on the drawing mode where I can draw on the jets"). They open as they did, a finger sliding the picture
-  // (his ask for them: "I can use my finger to navigate on the orbifold"), and the Fluid print's bar of Draw and Pan
-  // stands in their picture with Pan pressed. Each print keeps its own choice.
+  // (his ask for them: "I can use my finger to navigate on the orbifold"), and the Fluid print's pencil stands in
+  // their picture, not pressed. Each print keeps its own choice.
+  // The pencil is one small key, on or off (his notes of that evening, 20:17 and 22:37: "a single, small icon with a
+  // pencil. And when I select it, it lets me draw"; "a little draw icon which can be active or inactive"): `fluidBtns`
+  // is that one key (data-fluid-toggle), which says `draw` while it is pressed. A bar of two, Draw and Pan, stood
+  // there until then, and a list of keys that each name a mode (data-fluid-mode) is still understood.
   let jetsMode = 'pan';
   const inkMode = () => (deps.getPrintKind() === 'jets' ? jetsMode : fluidMode);
+  // The look of the Jets (jets.js, JET_LOOKS): `glow`, flashes of ink that fade, or `fill`, even ink that stays (his
+  // notes of Sat 5 Dec 2026: "find a way to improve contrast and keep it aesthetically pleasing. Maybe I need to add a
+  // control"; "when I click, there are bright flashes of light, and then it fades out, so I want this kind of
+  // contrast"). The page opens with `glow`; the key in the Jets' picture (glowBtn, a disc half lit) goes to `fill` and
+  // back, and the address says jets=fill while that is on. The look is the page's, not one surface's: it stays as
+  // it was set while surfaces and prints change.
+  const glowBtn = deps.glowBtn || null;
+  let jetsLook = setJetLook('glow');
   let fluidDomain = null;
   let fluidDomainKey = '';
   let fluidDomainTopo = '';
@@ -245,8 +258,14 @@ export function createFluidLoop(deps) {
       stage2.dataset.print = printKind;
       stage2.dataset.fluidMode = curMode;
     }
-    if (fluidBarEl) fluidBarEl.hidden = !isFluid;                           // (the Jets have the bar too, with Pan pressed until Draw is)
-    for (const b of fluidBtns) b.setAttribute('aria-pressed', String(b.dataset.fluidMode === curMode));
+    if (fluidBarEl) fluidBarEl.hidden = !isFluid;                           // (the Jets have the pencil too, not pressed until it is)
+    for (const b of fluidBtns) {
+      b.setAttribute('aria-pressed', String(b.dataset.fluidMode === curMode));
+      if (b.dataset.fluidToggle === undefined) continue;
+      const says = curMode === 'draw' ? 'Drawing: a drag paints.' : 'Draw: a drag slides the picture now.';
+      b.title = `${says} Tap to ${curMode === 'draw' ? 'slide the picture instead' : 'paint with it instead'}.`;
+      b.setAttribute('aria-label', `${says} Press to ${curMode === 'draw' ? 'slide the picture instead' : 'paint with it instead'}.`);
+    }
     const c2 = deps.canvas;
     if (c2) {
       c2.setAttribute(
@@ -262,8 +281,29 @@ export function createFluidLoop(deps) {
           : 'The pattern. Drag to slide it. With the scissors on, tap a collar or a belt to choose that feature.',
       );
     }
+    if (glowBtn) {
+      glowBtn.hidden = !isJets;
+      const glow = jetsLook === 'glow';
+      glowBtn.setAttribute('aria-pressed', String(glow));
+      const says = glow ? 'Flashes: the ink is bright where it is new and fades.' : 'Even: the ink stays and fills the picture.';
+      glowBtn.title = `${says} Tap for ${glow ? 'even ink that stays' : 'flashes that fade'}.`;
+      glowBtn.setAttribute('aria-label', `${says} Press for ${glow ? 'even ink that stays' : 'flashes that fade'}.`);
+    }
     if (deps.onSyncMarksUI) deps.onSyncMarksUI();
   }
+
+  /** Put a look of the Jets on (`glow` or `fill`). The ink that is in the picture stays, and goes on under the new rule. */
+  function setJetsLook(name, quiet = false) {
+    const next = name === 'fill' ? 'fill' : 'glow';
+    if (next !== jetsLook || JET_TUNE.flash !== (next === 'glow' ? 1 : 0)) {
+      jetsLook = setJetLook(next);
+      if (deps.getPrintKind() === 'jets') { fluidGL.setTuning(JET_ENGINE); fluidNeedsRender = true; reqFrame('jets-look'); }
+    }
+    syncFluidUI();
+    if (!quiet && deps.onJetsLook) deps.onJetsLook(jetsLook);
+    return jetsLook;
+  }
+  if (glowBtn) glowBtn.addEventListener('click', () => setJetsLook(jetsLook === 'glow' ? 'fill' : 'glow'));
 
   function setFluidMode(mode) {
     if (mode !== 'draw' && mode !== 'pan') return;
@@ -276,7 +316,7 @@ export function createFluidLoop(deps) {
     reqFrame('fluid-mode');
   }
 
-  for (const b of fluidBtns) b.addEventListener('click', () => setFluidMode(b.dataset.fluidMode));
+  for (const b of fluidBtns) b.addEventListener('click', () => setFluidMode(b.dataset.fluidToggle !== undefined ? (inkMode() === 'draw' ? 'pan' : 'draw') : b.dataset.fluidMode));
 
   function captureOldPicToDom() {
     const m = deps.getModel();
@@ -506,6 +546,7 @@ export function createFluidLoop(deps) {
     try {
       jetClock += dt;
       easeJets(jetSet, dt);
+      JET_TUNE.hot = deps.isDark && !deps.isDark() ? 0 : JET_HOT;            // (white ink would be the colour of a light ground)
       for (const pk of jetPackets(jetSet, jetClock, dt)) fluidGL.queueSplat(pk);
     } finally {
       perf.endSpan(spanJetsFeed, NOOP_GPU);
@@ -992,6 +1033,8 @@ export function createFluidLoop(deps) {
     getDomain: () => fluidDomain,
     getMode: () => inkMode(),
     setMode: setFluidMode,
+    getJetsLook: () => jetsLook,
+    setJetsLook,
     wasShut: () => lastRenderedShut,
     getOverlayDirty: () => fluidOverlayDirty,
     setOverlayDirty: (v) => { fluidOverlayDirty = !!v; },

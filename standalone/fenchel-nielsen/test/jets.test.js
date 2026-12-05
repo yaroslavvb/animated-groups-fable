@@ -16,6 +16,7 @@ import { FAMOUS } from '../src/famous-data.js';
 import {
   buildJets, carryJets, easeJets, jetAnchors, jetNozzles, jetPackets, jetColor, wellColor, jetBase, jetRadius, bodyArea, cellAt,
   TUNE, JET_ENGINE, JET_INKS, MAX_JETS, MAX_WELLS, FADE_SEC, WIDTH_SEC, WELL_SEC,
+  JET_LOOKS, setJetLook, jetLook, jetFlash, wellPhase, FLASH_SEC, FLASH_UP, FLASH_DOWN, WELL_FLASH_SEC, WELL_ON,
 } from '../src/jets.js';
 
 const CHIPS = ['3333', '2222', '2223', '2345', '22222', '33333', '222222', '234567', '23∞', '∞∞∞∞', 'o33', 'oo', 'o2222', '333*', 'o*', '33*23', '22*∞', '22f', 'of', '222f'];
@@ -785,4 +786,105 @@ test('the fluid\'s domain is a domain of the surface\'s own group on 2*32, ooo a
       }
     }
   }
+});
+
+// ---- the two looks. His words of Sat 5 Dec 2026: "I found it more artistically pleasing when I had some black
+// spots ... there's less contrast, so find a way to improve contrast and keep it aesthetically pleasing", and of the
+// fluid simulation he likes: "when I click, there are bright flashes of light, and then it fades out, so I want this
+// kind of contrast. Current jets: things are kind of just static brightness". The even look ('fill') is the one of
+// Fri 4 Dec, measured by everything above, and stays this module's own; the page opens the Jets with the flashes
+// ('glow'): an ink that fades, a seep that leaves the ground dim, jets that beat and wells that flash and go out.
+test('the two looks: the even one is the module\'s own; the flashes set a fading ink and a dim floor, and leave the flow alone', () => {
+  assert.equal(jetLook(), 'fill');
+  assert.deepEqual({ ...JET_ENGINE }, { ...JET_LOOKS.fill });
+  try {
+    assert.equal(setJetLook('glow'), 'glow');
+    assert.equal(jetLook(), 'glow');
+    assert.equal(TUNE.flash, 1);
+    assert.deepEqual({ ...JET_ENGINE }, { ...JET_LOOKS.glow });
+    // (the ink fades: at sixty steps a second half of it is gone in two to four seconds, so a stream that has moved
+    // on leaves a trail and then the dark)
+    const half = Math.log(0.5) / Math.log(JET_ENGINE.dyeFade) / 60;
+    assert.ok(JET_ENGINE.dyeFade < 1 && half > 1.5 && half < 5, `half of the ink is gone in ${half.toFixed(2)} s`);
+    // (the seep leaves the ground dim: far under a stream's ink, so that the dark is not flat black)
+    assert.ok(JET_ENGINE.seepCap > 0 && JET_ENGINE.seepCap <= 0.15 && JET_ENGINE.seepCap < JET_LOOKS.fill.seepCap / 4);
+    // (the flow is the even look's)
+    for (const key of ['velFade', 'curl', 'seep', 'seepReach']) assert.equal(JET_ENGINE[key], JET_LOOKS.fill[key], key);
+    assert.equal(setJetLook('anything else'), 'glow');                      // (only 'fill' names the even look)
+    assert.equal(setJetLook('fill'), 'fill');
+    assert.equal(TUNE.flash, 0);
+    assert.deepEqual({ ...JET_ENGINE }, { ...JET_LOOKS.fill });
+  } finally { setJetLook('fill'); }
+});
+
+test('a flash is up at once and then falls away, and the jets beat out of step', () => {
+  const N = 4000;
+  let peak = 0, peakAt = -1, low = 1, bright = 0;
+  for (let i = 0; i < N; i++) {
+    const ph = i / N, f = jetFlash(0, ph * FLASH_SEC);                      // (jet 0: its beat is FLASH_SEC long and begins at 0)
+    assert.ok(f >= 0 && f <= 1, `at ${ph} of the beat: ${f}`);
+    if (f > peak) { peak = f; peakAt = ph; }
+    if (f < low) low = f;
+    if (f > 0.5) bright++;
+  }
+  assert.ok(peak > 0.999 && Math.abs(peakAt - FLASH_UP) < 0.002, `the peak ${peak} at ${peakAt} of the beat`);
+  assert.ok(FLASH_UP < 0.1, 'it is up in under a tenth of the beat');
+  assert.ok(Math.abs(jetFlash(0, (FLASH_UP + FLASH_DOWN) * FLASH_SEC) - Math.exp(-1)) < 1e-9, 'and falls to 1/e in FLASH_DOWN of it');
+  assert.ok(low < 0.02, `between two beats it is nearly out (${low})`);
+  assert.ok(bright / N > 0.1 && bright / N < 0.25, `over a half for ${(100 * bright / N).toFixed(0)} % of the beat`);
+  assert.ok(FLASH_SEC > 3 && FLASH_SEC < 8, 'a beat every few seconds');
+  // (out of step: over two minutes four jets are hardly ever all bright at once, some one of them is bright for a
+  // good part of the time, and no two of the first eight have the same beat or begin together)
+  let all = 0, some = 0;
+  const M = 12000;
+  for (let i = 0; i < M; i++) { const t = i * 0.01, fs = [0, 1, 2, 3].map((k) => jetFlash(k, t)); if (fs.every((f) => f > 0.5)) all++; if (fs.some((f) => f > 0.5)) some++; }
+  assert.ok(all / M < 0.02, `all four bright ${(100 * all / M).toFixed(1)} % of the time`);
+  assert.ok(some / M > 0.35 && some / M < 0.8, `some one of four bright ${(100 * some / M).toFixed(0)} % of the time`);
+  for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) {
+    let apart = 0;
+    for (let i = 0; i < 400; i++) apart = Math.max(apart, Math.abs(jetFlash(a, i * 0.05) - jetFlash(b, i * 0.05)));
+    assert.ok(apart > 0.5, `jets ${a} and ${b} beat together (never more than ${apart.toFixed(2)} apart)`);
+  }
+});
+
+test('in the flashes a jet pushes harder, wider and whiter at its peak than between two beats; by day no white is mixed in; and a well gives ink for the first part of its round only', () => {
+  const { m, d } = of('3333');
+  const hot = TUNE.hot;
+  try {
+    setJetLook('glow');
+    const set = buildJets(m, d), j = set.jets[0], k = j.index, per = FLASH_SEC + 0.43 * (k % 5);
+    let tHi = 0, tLo = 0;
+    for (let i = 0; i < 4000; i++) { const t = (i / 4000) * per; if (jetFlash(k, t) > jetFlash(k, tHi)) tHi = t; if (jetFlash(k, t) < jetFlash(k, tLo)) tLo = t; }
+    const hi = jetPackets(set, tHi, 1 / 60)[0], lo = jetPackets(set, tLo, 1 / 60)[0];
+    const pushOf = (p) => Math.hypot(...p.copies[0].v), whiteOf = (p) => Math.min(...p.color);
+    assert.ok(pushOf(hi) > 2 * pushOf(lo), `the push at the peak ${pushOf(hi).toExponential(2)}, between two beats ${pushOf(lo).toExponential(2)}`);
+    assert.ok(hi.dyeRadius > 1.3 * lo.dyeRadius && hi.radius === lo.radius, 'its ink is wider at the peak, the push as wide as ever');
+    assert.ok(whiteOf(hi) > whiteOf(lo) + 0.3 && hi.color.every((c) => c <= 1), `its ink is whiter at the peak (${whiteOf(hi).toFixed(2)} against ${whiteOf(lo).toFixed(2)})`);
+    // (between two beats the ink is the jet's own colour)
+    const own = jetColor(j, tLo);
+    assert.ok(lo.color.every((c, i) => Math.abs(c - own[i]) < 0.02), 'between two beats the ink is the jet\'s own');
+    // (on a light ground the page sets TUNE.hot to 0: white ink on white would be no ink)
+    TUNE.hot = 0;
+    const day = jetPackets(set, tHi, 1 / 60)[0], ownHi = jetColor(j, tHi);
+    assert.ok(day.color.every((c, i) => Math.abs(c - ownHi[i]) < 1e-12), 'by day the ink of a flash is the jet\'s own colour');
+    assert.ok(Math.abs(pushOf(day) - pushOf(hi)) < 1e-12 * (1 + pushOf(hi)), 'and it pushes as hard as by night');
+    TUNE.hot = hot;
+    // a well: ink while its round is in its first part (WELL_ON of it), none after: no spot that stays
+    const w = set.wells[0], wper = WELL_FLASH_SEC + 0.37 * (w.index % 7);
+    let on = 0, off = 0, gave = 0, first = null, last = null;
+    for (let f = 0; f < Math.round(wper * 60) * 3; f++) {
+      const t = f / 60, mine = jetPackets(set, t, 1 / 60).slice(set.jets.length).find((p) => p.copies === w.copies);
+      if (wellPhase(w.index, t) < WELL_ON) { on++; if (mine) { gave++; if (!first || wellPhase(w.index, t) < first.ph) first = { ph: wellPhase(w.index, t), white: Math.min(...mine.color) }; if (!last || wellPhase(w.index, t) > last.ph) last = { ph: wellPhase(w.index, t), white: Math.min(...mine.color) }; } }
+      else { off++; assert.ok(!mine, `a well gave ink ${t.toFixed(2)} s in, in the dark part of its round`); }
+    }
+    assert.ok(gave >= 3 && off > 3 * on, `it gave ink ${gave} times in three rounds; lit for ${on} frames, dark for ${off}`);
+    assert.ok(first.white > last.white + 0.15, `its ink is whitest as the flash begins (${first.white.toFixed(2)}, then ${last.white.toFixed(2)})`);
+    assert.ok(WELL_ON > 0.05 && WELL_ON < 0.3 && WELL_FLASH_SEC > 3 && WELL_FLASH_SEC < 12);
+    // (and in the even look every well gives ink all the time, as before)
+    setJetLook('fill');
+    const even = buildJets(m, d);
+    let gaveEven = 0;
+    for (let f = 0; f < 6 * TUNE.every; f++) if (jetPackets(even, f / 60, 1 / 60).slice(even.jets.length).some((p) => p.copies === even.wells[0].copies)) gaveEven++;
+    assert.equal(gaveEven, 6);
+  } finally { TUNE.hot = hot; setJetLook('fill'); }
 });

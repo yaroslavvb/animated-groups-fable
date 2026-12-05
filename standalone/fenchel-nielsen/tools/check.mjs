@@ -96,6 +96,15 @@ const pickPrint = async (page, k) => {
     await page.evaluate((k) => window.fn.setPrint(k), k);
   }
 };
+/**
+ * The pencil on the picture, in Fluid and in the Jets (his notes of Fri 4 Dec 2026, 20:17 and 22:37: "a single small
+ * icon with a pencil, and when I select it, it lets me draw"). Lit, a drag paints ('draw'); not lit, it slides the
+ * picture ('pan'). This presses it until a drag does `mode`.
+ */
+const inkTo = async (page, mode) => {
+  if ((await page.evaluate(() => document.getElementById('stage2').dataset.fluidMode)) !== mode) await page.click('#draw-btn');
+  await page.waitForFunction((m) => document.getElementById('stage2').dataset.fluidMode === m, mode);
+};
 const checkedPrint = (page) => page.evaluate(() => {
   const b = document.querySelector('#print-menu .print-opt[aria-checked="true"]');
   if (b) return b.dataset.print;
@@ -2550,11 +2559,11 @@ section('the pattern as the main window', async () => {
   await rest(W);
   const lay = () => W.evaluate(() => {
     const box = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }, host = (id) => document.getElementById(id).closest('.slot').id, s = window.fn.state(), v = window.fn.stage.view;
-    return { c2: box('c2'), c3: box('c3'), host2: host('c2'), host3: host('c3'), cut: document.getElementById('cut').closest('.stage').id, main: s.main, address: s.address, bar: decodeURIComponent(location.hash.slice(1)), place: window.fn.place(), eye: [v.az, v.el, v.zoom, v.roll], tabs: [...document.querySelectorAll('.tab')].map((b) => b.textContent.trim() + ':' + b.getAttribute('aria-selected')).join(' '), head: document.getElementById('win').innerText, status: box('status'), inWin: !!document.getElementById('status').closest('#win'), cards: box('cards') };
+    return { c2: box('c2'), c3: box('c3'), host2: host('c2'), host3: host('c3'), cut: document.getElementById('cut').closest('.stage').id, main: s.main, address: s.address, bar: decodeURIComponent(location.hash.slice(1)), place: window.fn.place(), eye: [v.az, v.el, v.zoom, v.roll], tabs: [...document.querySelectorAll('.tab')].map((b) => (b.getAttribute('aria-label') || '') + ':' + b.getAttribute('aria-selected')).join(' '), tabInk: [...document.querySelectorAll('.tab')].map((b) => (b.querySelector('svg') ? 'an icon' : 'no icon') + (b.textContent.trim() ? ' and a word' : '')).join(', '), head: document.getElementById('win').innerText, status: box('status'), inWin: !!document.getElementById('status').closest('#win'), cards: box('cards') };
   });
   const same = (a, b) => a.place.every((x, i) => Math.abs(x - b.place[i]) < 1e-9) && a.eye.every((x, i) => Math.abs(x - b.eye[i]) < 1e-9);
   const l0 = await lay();
-  ok(l0.tabs === 'Pattern:true Surface:false' && l0.main === 'pattern' && l0.host2 === 'slot-main' && l0.host3 === 'slot-small' && l0.c2[2] > 1.7 * l0.c3[2] && l0.c3[0] >= l0.c2[0] + l0.c2[2] && !/Poincar/i.test(l0.head) && !/tab=/.test(l0.address), 'the pattern is the main window, with two tabs at its head, Pattern and Surface; the surface stands small to its right; nothing there says "Pattern · Poincaré disc"', `(the pattern ${l0.c2[2]} px wide, the surface ${l0.c3[2]})`);
+  ok(l0.tabs === 'Pattern:true Surface:false' && l0.tabInk === 'an icon, an icon' && l0.main === 'pattern' && l0.host2 === 'slot-main' && l0.host3 === 'slot-small' && l0.c2[2] > 1.7 * l0.c3[2] && l0.c3[0] >= l0.c2[0] + l0.c2[2] && !/Poincar/i.test(l0.head) && !/tab=/.test(l0.address), 'the pattern is the main window, with two tabs, Pattern and Surface, each an icon that says its name to a reader of the screen (his note of Fri 4 Dec 2026, 16:12: "the pattern and surface should also get some icons"); the surface stands small to its right; nothing there says "Pattern · Poincaré disc"', `(the pattern ${l0.c2[2]} px wide, the surface ${l0.c3[2]}; the tabs: ${l0.tabInk})`);
   await W.click('#tab-surface'); await W.waitForFunction(() => window.fn.state().main === 'surface'); await waitFrames(W, 2);
   const l1 = await lay();
   ok(l1.tabs === 'Pattern:false Surface:true' && l1.main === 'surface' && l1.host3 === 'slot-main' && l1.host2 === 'slot-small' && l1.c3[2] > 1.7 * l1.c2[2] && l1.cut === 'stage3' && l0.cut === 'stage2' && /(^|&)tab=surface(&|$)/.test(l1.address) && l1.bar === l1.address && (await inked(W, 'c2')) > 12, 'the Surface tab puts the surface in the main window and the pattern small beside it; Cut goes with the main picture, and the address says which it is', `(the surface ${l1.c3[2]} px wide, the pattern ${l1.c2[2]})`);
@@ -2593,21 +2602,21 @@ section('the pattern as the main window', async () => {
     ok(before.inWin && before.status[1] > before.c2[1] + before.c2[3] - 2 && before.status[1] + before.status[3] <= 900 && after.cards === before.cards[1] && after.c2 === before.c2[1] && after.lines > before.status[3], 'what the page says stands under the main picture, in sight as the page opens; a longer line there moves neither the picture nor a card', `(the line ${before.status[3]} px high, ${after.lines} when it is long)`);
   }
   const tone = (pg) => pg.evaluate(() => {
-    const rgb = (t) => (t.match(/[\d.]+/g) || []).slice(0, 3).map(Number), lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], d = window.fn.shot().data, b = document.getElementById('theme');
+    const rgb = (t) => (t.match(/[\d.]+/g) || []).slice(0, 3).map(Number), lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], d = window.fn.shot().data, b = document.getElementById('theme'), kept = (() => { try { return localStorage.getItem('fn_theme_v1'); } catch { return 'no storage'; } })();
     let sum = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 53) { sum += lum([d[i], d[i + 1], d[i + 2]]); n++; }
-    return { ground: lum(rgb(getComputedStyle(document.body).backgroundColor)), ink: lum(rgb(getComputedStyle(document.body).color)), pattern: sum / n, dark: window.fn.state().dark, attr: document.documentElement.dataset.theme || '', pressed: b.getAttribute('aria-pressed'), label: b.getAttribute('aria-label'), size: Math.round(Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height)) };
+    return { ground: lum(rgb(getComputedStyle(document.body).backgroundColor)), ink: lum(rgb(getComputedStyle(document.body).color)), pattern: sum / n, dark: window.fn.state().dark, attr: document.documentElement.dataset.theme || '', key: !!b, kept };
   });
   const d0 = await tone(W);
-  await W.click('#theme'); await W.waitForFunction(() => window.fn.state().dark === true); await waitFrames(W, 2);
+  await W.evaluate(() => window.fn.setTheme('dark')); await W.waitForFunction(() => window.fn.state().dark === true); await waitFrames(W, 2);
   const d1 = await tone(W);
-  ok(!d0.dark && d0.pressed === 'false' && d0.label === 'Night mode' && d0.ground > 200 && d0.ink < 80 && d1.dark && d1.attr === 'dark' && d1.pressed === 'true' && d1.label === 'Day mode' && d1.ground < 60 && d1.ink > 180 && d1.pattern < d0.pattern - 40 && d0.size >= 30, 'a button at the head turns night mode on: the page dark with light ink, and the pattern painted on a dark ground', `(the page's ground ${Math.round(d0.ground)} to ${Math.round(d1.ground)}, the pattern's mean ${Math.round(d0.pattern)} to ${Math.round(d1.pattern)})`);
+  ok(!d0.dark && !d0.key && d0.kept === null && d0.ground > 200 && d0.ink < 80 && d1.dark && d1.attr === 'dark' && d1.kept === 'dark' && d1.ground < 60 && d1.ink > 180 && d1.pattern < d0.pattern - 40, 'no key at the head turns night mode on any more (his note of Fri 4 Dec 2026, 20:13: "I don\'t need the light dark ... it can go away"): the page follows the device; made dark, it is dark with light ink, and the pattern is painted on a dark ground', `(the page's ground ${Math.round(d0.ground)} to ${Math.round(d1.ground)}, the pattern's mean ${Math.round(d0.pattern)} to ${Math.round(d1.pattern)})`);
   await W.reload({ waitUntil: 'load' }); await W.waitForFunction(() => window.fn && window.fn.state); await waitFrames(W, 2);
   const d2 = await tone(W);
-  await W.click('#theme'); await W.waitForFunction(() => window.fn.state().dark === false); await waitFrames(W, 2);
+  await W.evaluate(() => window.fn.setTheme('light')); await W.waitForFunction(() => window.fn.state().dark === false); await waitFrames(W, 2);
   const d3 = await tone(W);
   await W.reload({ waitUntil: 'load' }); await W.waitForFunction(() => window.fn && window.fn.state); await waitFrames(W, 2);
   const d4 = await tone(W);
-  ok(d2.dark && d2.ground < 60 && d2.pattern < d0.pattern - 40 && !d3.dark && d3.attr === '' && d3.ground > 200 && !d4.dark && d4.ground > 200 && Math.abs(d4.pattern - d0.pattern) < 6, 'night mode is kept when the page is opened again; the button turns it off, and then the page follows the device as before', `(opened again: ground ${Math.round(d2.ground)}; turned off and opened again: ${Math.round(d4.ground)})`);
+  ok(d2.dark && d2.ground < 60 && d2.pattern < d0.pattern - 40 && !d3.dark && d3.attr === '' && d3.ground > 200 && !d4.dark && d4.ground > 200 && Math.abs(d4.pattern - d0.pattern) < 6, 'a device on which the page had been made dark keeps it dark when the page is opened again; made light where the device is light, it follows the device as before', `(opened again: ground ${Math.round(d2.ground)}; turned off and opened again: ${Math.round(d4.ground)})`);
   const to = async (h) => { await W.evaluate((h) => { location.hash = h; }, h); await waitFrames(W, 3); await rest(W); };
   await to('k=2345&print=rings');
   const pr = await W.evaluate(() => ({ print: window.fn.state().print, value: (document.querySelector('#print-menu .print-opt[aria-checked="true"]') || {}).dataset?.print || '', listed: [...document.querySelectorAll('#print-menu .print-opt')].map((o) => o.dataset.print).join() }));
@@ -2781,17 +2790,17 @@ section('the picture first: phone', async () => {
   let st;
   let { ctx: xc, page: P } = await open(phone, '', true, true);
   const seen = (sel) => seenOn(P, sel);
-  let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const m = r('#slot-main'), ctrl = r('.ctrl-bar'), bar = r('.win-bar'), s = window.fn.state(); return { gap: m.top - ctrl.bottom, top: m.top, barUnder: bar.top - m.bottom, barBottom: bar.bottom, vh: window.innerHeight, sw: document.documentElement.scrollWidth, vw: window.innerWidth, dec: s.dec, info: s.info, address: s.address, chips: document.querySelectorAll('.chip').length, field: !!document.getElementById('custom-in'), head: [...document.querySelectorAll('.title-row > *')].filter((el) => !el.classList.contains('head-gap') && el.getBoundingClientRect().width > 0).map((el) => el.id || el.tagName.toLowerCase()).join(' '), gone: ['about-btn', 'about-more', 'dec-top'].filter((id) => document.getElementById(id)).concat(document.querySelector('#about:not(dialog)') ? ['about'] : []).join(' '), scissors: document.querySelectorAll('.btn-scissors').length }; });
+  let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const m = r('#slot-main'), ctrl = r('.ctrl-bar'), bar = r('.win-bar'), s = window.fn.state(); return { gap: m.top - ctrl.bottom, top: m.top, barUnder: bar.top - m.bottom, barBottom: bar.bottom, vh: window.innerHeight, sw: document.documentElement.scrollWidth, vw: window.innerWidth, dec: s.dec, info: s.info, address: s.address, chips: document.querySelectorAll('.chip').length, field: !!document.getElementById('custom-in'), head: [...document.querySelectorAll('.title-row > *')].filter((el) => !el.classList.contains('head-gap') && el.getBoundingClientRect().width > 0).map((el) => el.id || el.tagName.toLowerCase()).join(' '), gone: ['about-btn', 'about-more', 'dec-top', 'toy', 'theme'].filter((id) => document.getElementById(id)).concat(document.querySelector('#about:not(dialog)') ? ['about'] : []).join(' '), scissors: document.querySelectorAll('.btn-scissors').length }; });
   ok(g.gap >= 0 && g.gap < 20 && g.barUnder >= 0 && g.barUnder < 4 && g.barBottom <= g.vh && g.sw <= g.vw && g.chips === 0 && g.field, 'a phone, as the page opens: under the title only the field for the surface, with its book (no row of presets any more), then the picture, and the bar right under it; all of it in sight, nothing sticks out sideways', `(the picture begins ${Math.round(g.top)} px down; the bar ends at ${Math.round(g.barBottom)} of ${g.vh})`);
   // (his notes of that evening: "I probably don't need the question mark next to the toy. People can figure out by
   // clicking", and "The cut icon can move to the end in the bottom controls, and the Fenchel Nielsen at the top, it
   // can be removed. So have just one instance of the icon")
-  ok(g.head === 'h1 toy theme' && g.gone === '' && g.scissors === 1, 'beside the title only the word toy and night mode: no "?" and no paragraph for it to open, and no pair of scissors there (one pair on the page)', `(the title's row: ${g.head}; ${g.scissors} pair of scissors)`);
+  ok(g.head === 'h1' && g.gone === '' && g.scissors === 1, 'the title stands alone in its row: no word toy and no night mode beside it (his notes of Fri 4 Dec 2026, 20:13: "I don\'t need the light dark ... it can go away", "toy does nothing, so you can remove that"), no "?" and no paragraph for it to open, and no pair of scissors there (one pair on the page)', `(the title's row: ${g.head}; ${g.scissors} pair of scissors)`);
   ok(!g.dec && !(await seen('#feats')) && !(await seen('#cut')) && !(await seen('#cards')) && !(await seen('#status')) && !(await seen('#startover')), 'and so is what cuts the surface: no row of features, no Cut, no line of the page\'s, no cards');
   ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+$/.test(g.address), 'its address is as short as it was', `(${g.address})`);
   g = await P.evaluate(() => {
     const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r('#slot-main'), bar = r('.win-bar');
-    const tabs = [...document.querySelectorAll('.tab')].map((b) => ({ t: b.textContent, r: b.getBoundingClientRect(), on: b.getAttribute('aria-selected') })), dec = r('#dec'), info = r('#info-btn'), icon = r('#print-pick');
+    const tabs = [...document.querySelectorAll('.tab')].map((b) => ({ t: b.getAttribute('aria-label') || '', r: b.getBoundingClientRect(), on: b.getAttribute('aria-selected') })), dec = r('#dec'), info = r('#info-btn'), icon = r('#print-pick');
     const pick = document.getElementById('print-pick'), menu = document.getElementById('print-menu'), b2 = document.getElementById('reset2'), r2 = b2.getBoundingClientRect(), all = [...tabs.map((x) => x.r), info, icon];
     const hit = document.elementFromPoint(icon.left + icon.width / 2, icon.top + icon.height / 2);
     return { tabs: tabs.map((x) => x.t + ':' + x.on).join(' '), dec: (document.getElementById('dec').querySelector('svg') && !document.getElementById('dec').textContent.trim() ? 'scissors' : document.getElementById('dec').textContent) + ':' + document.getElementById('dec').getAttribute('aria-pressed'),
@@ -3012,7 +3021,7 @@ section('the scissors and the names', async () => {
   const namesUp = () => P.evaluate(() => window.fn.names().filter((t) => t.goal > 0).length);
   let g = await barOf(P);
   ok(g.main === 'pattern' && g.order === 'tabs print-pick marks-btn info-btn' && g.display === 'none' && g.size[0] === 0 && g.size[1] === 0 && !g.word && g.pressed === 'false' && g.flow, 'while the pattern is the picture there are no scissors in the bar under it: its icons are the print, the marks\' key and the ⓘ', `(the bar: ${g.order})`);
-  ok(g.pairs === 1 && !g.top && g.head === 'h1 toy theme', 'and the page has one pair, in that bar: none after the title any more', `(the title's row: ${g.head})`);
+  ok(g.pairs === 1 && !g.top && g.head === 'h1', 'and the page has one pair, in that bar: none after the title any more', `(the title's row: ${g.head})`);
   ok((await namesUp()) === 0, 'until it is pressed the pattern carries no names');
   await P.tap('#tab-surface'); await rest(P);
   g = await barOf(P);
@@ -3469,7 +3478,7 @@ function toyHelpers() {
     const shown = (el) => { if (!el) return false; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
     const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, r: b.right, b: b.bottom }; };
     const seen = [], out = [];
-    for (const id of ['toy', 'theme', 'dec', 'chart-btn', 'tab-pattern', 'tab-surface', 'info-btn', 'print-pick', 'marks-btn', 'slot-main', 'feats', 'sub3', 'status', 'startover', 'cards', 'cut', 'reset2', 'reset3', 'zip-open']) {
+    for (const id of ['dec', 'chart-btn', 'tab-pattern', 'tab-surface', 'info-btn', 'print-pick', 'marks-btn', 'slot-main', 'feats', 'sub3', 'status', 'startover', 'cards', 'cut', 'reset2', 'reset3', 'zip-open']) {
       const el = document.getElementById(id);
       if (!shown(el)) continue;
       seen.push(id);
@@ -3503,20 +3512,20 @@ section('the toy: phone controls, cuts, and device state', async () => {
   const { lie, still, sameBox, px, rowOf, cardsOf, kept, cutPair } = toyHelpers();
   const { ctx: xc, page: P } = await open(phone, 'k=234567', true, true);
   await rest(P);
-  let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), b = document.getElementById('toy'), t = r('#toy'), h = r('.title-row h1'), row = r('.title-row'); return { text: b.textContent.trim(), pressed: b.getAttribute('aria-pressed'), title: b.title, mid: Math.abs((t.top + t.bottom) / 2 - (h.top + h.bottom) / 2), inScreen: t.left >= 0 && t.right <= window.innerWidth && t.top >= 0, size: [t.width, t.height], oneLine: h.height < 34, rowH: row.height, afterTitle: t.left > h.right }; });
+  let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), h = r('.title-row h1'), row = r('.title-row'); return { word: !!document.getElementById('toy'), said: /\btoy\b/i.test(document.querySelector('.top').textContent), oneLine: h.height < 34, rowH: row.height }; });
   const full = await lie(P); let st = await state(P);
-  ok(g.text === 'toy' && g.pressed === 'false' && g.mid < 6 && g.inScreen && g.afterTitle && g.size[0] >= 40 && g.size[1] >= 36 && g.oneLine && /one screen/.test(g.title), 'the main screen has the word "toy" in the title\'s row, large enough for a finger, and the title keeps to one line', `(${Math.round(g.size[0])} by ${Math.round(g.size[1])} px; the row ${Math.round(g.rowH)} px tall)`);
-  ok(!st.toy && !full.cls && !/toy/.test(st.address) && (await kept(P)) === null && (await rowOf(P)).says === '234567', 'until it is pressed the page is the full one: no word of the toy in the address, nothing kept on the device');
+  ok(!g.word && !g.said && g.oneLine, 'the main screen has no word "toy" any more (his note of Fri 4 Dec 2026, 20:13: "toy does nothing, so you can remove that"): nothing on the page leads to the toy, and the title keeps to one line', `(the row ${Math.round(g.rowH)} px tall)`);
+  ok(!st.toy && !full.cls && !/toy/.test(st.address) && (await kept(P)) === null && (await rowOf(P)).says === '234567', 'the page is the full one: no word of the toy in the address, nothing kept on the device');
   {
     const { ctx: nc, page: N } = await open({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true);
-    const n = await N.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), h = r('.title-row h1'), t = r('#toy'), last = r('#theme'); return { oneLine: h.height < 34, rowH: r('.title-row').height, inScreen: t.right <= window.innerWidth && last.right <= window.innerWidth, sw: document.documentElement.scrollWidth, vw: window.innerWidth }; });
-    ok(n.oneLine && n.rowH <= 37 && n.inScreen && n.sw <= n.vw, 'a phone 360 px wide: the title, the scissors, the word and the two icons stand on one line (the title took two there before)', `(the row ${Math.round(n.rowH)} px tall)`);
+    const n = await N.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), h = r('.title-row h1'); return { oneLine: h.height < 34, rowH: r('.title-row').height, inScreen: h.left >= 0 && h.right <= window.innerWidth, sw: document.documentElement.scrollWidth, vw: window.innerWidth }; });
+    ok(n.oneLine && n.rowH <= 37 && n.inScreen && n.sw <= n.vw, 'a phone 360 px wide: the title stands on one line, inside the screen (it took two lines there once)', `(the row ${Math.round(n.rowH)} px tall)`);
     await nc.close();
   }
-  await P.tap('#toy'); await rest(P);
+  await P.evaluate(() => window.fn.setToy(true)); await rest(P);
   st = await state(P);
   const t0 = await lie(P);
-  ok(st.toy && t0.cls && /[&]toy=1$/.test(st.address) && (await kept(P)) === '1' && (await P.getAttribute('#toy', 'aria-pressed')) === 'true', 'pressed, the page is a toy: the word is lit, the address ends in toy=1, and the device keeps the choice', `(${st.address})`);
+  ok(st.toy && t0.cls && /[&]toy=1$/.test(st.address) && (await kept(P)) === null, 'asked for (fn.setToy, as an address that says toy=1 asks), the page is a toy: the address ends in toy=1, and the device keeps nothing of it', `(${st.address})`);
   ok(still(t0) && t0.out.length === 0, 'nothing of it scrolls, and everything shown is inside the screen', `(${t0.seen.length} controls${t0.out.length ? '; outside: ' + t0.out.join(' ') : ''})`);
   ok(Math.abs(t0.slot.w - t0.slot.h) < 1 && t0.slot.w >= 448 - 20 && t0.slot.w >= full.slot.w, 'the picture is square and as wide as the screen', `(${px(t0.slot)}; on the full page ${px(full.slot)})`);
   g = await P.evaluate(() => { const h = document.querySelector('.lane-hint'), n = document.getElementById('notes'); return { hint: !!h && getComputedStyle(h).display !== 'none', notes: getComputedStyle(n).display, html: getComputedStyle(document.documentElement).overflowY }; });
@@ -3588,7 +3597,7 @@ section('the toy: phone controls, cuts, and device state', async () => {
     await P.tap('#about [data-notes]'); await P.waitForFunction(() => window.fn.state().notes === true); await waitFrames(P, 2);
     st = await state(P);
     o = await P.evaluate(() => { const n = document.getElementById('notes'), r = n.getBoundingClientRect(), c = document.getElementById('notes-close').getBoundingClientRect(); n.scrollTop = 300; return { open: n.open, pos: getComputedStyle(n).position, covers: r.left <= 0.5 && r.top <= 0.5 && r.right >= window.innerWidth - 0.5 && r.bottom >= window.innerHeight - 0.5, scrolls: n.scrollHeight > n.clientHeight + 200, at: n.scrollTop, close: c.width >= 36 && c.top >= 0 && c.right <= window.innerWidth, toyText: /Toy/.test(n.innerText), page: window.scrollY }; });
-    ok(st.notes && !st.info && o.open && o.pos === 'fixed' && o.covers && o.scrolls && o.at === 300 && o.close && o.toyText && o.page === 0, 'at the card\'s foot, "What is drawn": the notes come up over the whole page and scroll in themselves, with a button to close them; the card is put away, and the page under them does not move');
+    ok(st.notes && !st.info && o.open && o.pos === 'fixed' && o.covers && o.scrolls && o.at === 300 && o.close && !o.toyText && o.page === 0, 'at the card\'s foot, "What is drawn": the notes come up over the whole page and scroll in themselves, with a button to close them; the card is put away, and the page under them does not move (and they tell of no word Toy: the page has none since Sat 5 Dec 2026)');
     await P.tap('#notes-close'); await P.waitForFunction(() => window.fn.state().notes === false); await waitFrames(P, 2);
     now = await lie(P);
     ok(!(await state(P)).notes && (await P.evaluate(() => getComputedStyle(document.getElementById('notes')).display)) === 'none' && sameBox(before.slot, now.slot) && still(now), 'the button puts them away, and the page is as it was');
@@ -3620,19 +3629,23 @@ section('the toy: phone controls, cuts, and device state', async () => {
   ok(!(await P.evaluate(() => window.fn.zip.state().open)) && (await state(P)).toy && still(s1) && s1.out.length === 0, 'and closed, the toy is as it was');
   await P.tap('#dec'); await rest(P);
   await P.tap('#tab-pattern'); await rest(P);
-  await P.tap('#theme'); await P.waitForFunction(() => window.fn.state().dark === true); await waitFrames(P, 2);
+  await P.evaluate(() => window.fn.setTheme('dark')); await P.waitForFunction(() => window.fn.state().dark === true); await waitFrames(P, 2);
   ok((await state(P)).dark && (await inked(P, 'c2')) > 12 && still(await lie(P)), 'night mode: the toy paints, and is still one screen');
-  await P.tap('#theme'); await P.waitForFunction(() => window.fn.state().dark === false); await waitFrames(P, 2);
+  await P.evaluate(() => window.fn.setTheme('light')); await P.waitForFunction(() => window.fn.state().dark === false); await waitFrames(P, 2);
   {
     const P2 = await xc.newPage();
     P2.on('pageerror', (e) => errors.push('toy: ' + e.message));
     const go = async (tail) => { await P2.goto('about:blank'); await P2.goto(base + tail, { waitUntil: 'load' }); await P2.waitForFunction(() => window.fn && window.fn.state); await waitFrames(P2, 2); };
     await go('');
     let s2 = await state(P2); const l2 = await lie(P2);
-    ok(s2.toy && s2.sig === '3333' && /[&]toy=1$/.test(s2.address) && still(l2) && l2.out.length === 0, 'the page opened afresh on this device, at its bare address, is a toy: the device remembers', `(${s2.address})`);
+    ok(!s2.toy && !l2.cls && s2.sig === '3333' && !/toy/.test(s2.address), 'the page opened afresh on this device, at its bare address, is the full page: no device remembers the toy any more', `(${s2.address})`);
+    await P2.evaluate(() => { try { localStorage.setItem('fn_toy_v1', '1'); } catch { /* no storage */ } });
+    await go('');
+    s2 = await state(P2);
+    ok(!s2.toy && (await kept(P2)) === null, 'a device that had kept the word from before opens the full page too, and what it had kept is forgotten');
     await go('#k=o33&toy=0');
     s2 = await state(P2);
-    ok(!s2.toy && s2.sig === 'o33' && !/toy/.test(s2.address) && (await kept(P2)) === '1', 'an address that says toy=0 opens the full page all the same, and leaves what the device keeps alone');
+    ok(!s2.toy && s2.sig === 'o33' && !/toy/.test(s2.address) && (await kept(P2)) === null, 'an address that says toy=0 opens the full page, and the device keeps nothing');
     await P2.evaluate(() => { location.hash = 'k=2345&toy=1'; }); await P2.waitForFunction(() => window.fn.state().sig === '2345' && window.fn.state().toy === true); await waitFrames(P2, 2);
     s2 = await state(P2);
     ok(s2.toy && s2.sig === '2345', 'an address handed to the open page (as the viewer round a framed page does) is read for the toy too: toy=1 makes it one');
@@ -3640,10 +3653,10 @@ section('the toy: phone controls, cuts, and device state', async () => {
     ok(!(await state(P2)).toy, 'and toy=0 the full page again');
     await P2.close();
   }
-  await P.tap('#toy'); await rest(P);
+  await P.evaluate(() => window.fn.setToy(false)); await rest(P);
   st = await state(P);
   const back = await lie(P);
-  ok(!st.toy && !back.cls && !/toy/.test(st.address) && (await kept(P)) === null && Math.abs(back.slot.w - full.slot.w) < 1 && st.cuts.length === 2, 'pressed again, the word gives the full page back, with what was cut: the picture as wide as it was there, and nothing kept on the device', `(the picture ${px(back.slot)})`);
+  ok(!st.toy && !back.cls && !/toy/.test(st.address) && (await kept(P)) === null && Math.abs(back.slot.w - full.slot.w) < 1 && st.cuts.length === 2, 'let go again (fn.setToy(false)), the full page is back, with what was cut: the picture as wide as it was there, and nothing kept on the device', `(the picture ${px(back.slot)})`);
   g = await P.evaluate(() => { const picks = [...document.querySelectorAll('#cards .card-pick')], cards = [...document.querySelectorAll('#cards .card')]; return { rows: cards.every((c) => [...c.querySelectorAll('.row')].every((r) => r.getClientRects().length > 0)), noExpanded: picks.every((p) => !p.hasAttribute('aria-expanded')), n: cards.length }; });
   ok(g.n === 2 && g.rows && g.noExpanded, 'and there every card shows its sliders again');
   await xc.close();
@@ -3668,9 +3681,9 @@ section('the toy: links, viewer band, wide screen, and simple', async () => {
     await Q.goto(base + (base.includes('?') ? '&' : '?') + 'toy', { waitUntil: 'load' });
     await Q.waitForFunction(() => window.fn && window.fn.state); await waitFrames(Q, 2);
     const q0 = await state(Q), had = await Q.evaluate(() => /(^|[?&])toy($|[&=])/.test(location.search));
-    await Q.tap('#toy'); await rest(Q);
+    await Q.evaluate(() => window.fn.setToy(false)); await rest(Q);
     const q1 = await state(Q), has = await Q.evaluate(() => /(^|[?&])toy($|[&=])/.test(location.search));
-    ok(q0.toy && had && !q1.toy && !has, '?toy asks for it as well; and when the word is then pressed, the ?toy leaves the address, so that the page does not open as a toy again');
+    ok(q0.toy && had && !q1.toy && !has, '?toy asks for it as well; and when the toy is then let go, the ?toy leaves the address, so that the page does not open as a toy again');
     await qc.close();
   }
   {
@@ -3732,57 +3745,155 @@ section('the toy: links, viewer band, wide screen, and simple', async () => {
   }
 }, 16);
 
-// ---- the title's row (his note, Thu 3 Dec 2026: "the two icons, the question mark and the changing of night mode
-// versus dark mode, I think it should be on the right. Where is the cut icon? Uh, stay on the left." That evening
-// the two this was about left the row: "The cut icon can move to the end in the bottom controls, and the Fenchel
-// Nielsen at the top, it can be removed", "I probably don't need the question mark next to the toy". What is left:
-// the title, and at the far end the word toy and night mode.)
+// ---- the title's row. His note of Thu 3 Dec 2026 put the keys of that row at its right end; that evening the
+// scissors and the "?" left it; and his notes of Fri 4 Dec 2026, 20:13, took the last two away: "I don't need the
+// light dark ... it can go away", "toy does nothing, so you can remove that". What is left is the title. On a wide
+// window the picture stands in the middle while the scissors are off, two thirds of the page wide; the title, the
+// field under it and the line above it begin where the picture begins (his note of Sat 5 Dec 2026, with a picture of
+// the title standing far to the left of the picture: "currently, the heading is offset, which is a little
+// displeasing on the browser").
 section("the title's row", async () => {
   const titleRow = (pg) => pg.evaluate(() => {
-    const r = (q) => document.querySelector(q).getBoundingClientRect(), mid = (b) => (b.top + b.bottom) / 2;
-    const row = r('.title-row'), h = r('.title-row h1'), toy = r('#toy'), th = r('#theme');
-    const app = document.querySelector('.app'), ab = app.getBoundingClientRect(), cs = getComputedStyle(app);
+    const r = (q) => document.querySelector(q).getBoundingClientRect();
+    const row = r('.title-row'), h = r('.title-row h1'), win = r('#win'), field = r('.custom-field'), line = r('#fps-meter');
     return {
-      order: [...document.querySelector('.title-row').children].filter((c) => /^(H1|BUTTON)$/.test(c.tagName) && c.getClientRects().length).map((c) => c.id || 'h1').join(' '),
-      free: toy.left - h.right, between: th.left - toy.right,
-      end: row.right - th.right, toScreen: window.innerWidth - th.right, toPage: (ab.right - parseFloat(cs.paddingRight)) - th.right,
-      level: Math.max(...[toy, th].map((b) => Math.abs(mid(b) - mid(h)))), rowH: row.height, wide: document.documentElement.scrollWidth - window.innerWidth,
+      order: [...document.querySelector('.title-row').children].filter((c) => c.getClientRects().length).map((c) => c.id || c.tagName.toLowerCase()).join(' '),
+      keys: ['toy', 'theme'].filter((id) => document.getElementById(id)).join(' '),
+      rowH: row.height, wide: document.documentElement.scrollWidth - window.innerWidth, inScreen: h.left >= 0 && h.right <= window.innerWidth,
+      title: h.left, field: field.left, line: line.left, picture: win.left, pictureW: win.width, vw: window.innerWidth, dec: window.fn.state().dec,
+      mid: (() => { const k = r('.work'); return k.left + k.width / 2; })(),
     };
   });
-  const says = (t) => `(${t.order}: ${Math.round(t.free)} px free after the title; the word and night mode ${Math.round(t.between)} px apart; the last ${Math.round(t.toScreen)} px from the screen's edge)`;
+  const off = (t) => Math.max(Math.abs(t.title - t.picture), Math.abs(t.field - t.picture), Math.abs(t.line - t.picture));
+  const says = (t) => `(the title at ${Math.round(t.title)} px, the field at ${Math.round(t.field)}, the line at ${Math.round(t.line)}, the picture at ${Math.round(t.picture)}; the row ${Math.round(t.rowH)} px tall)`;
   const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 
   const { ctx: xc, page: P } = await open(phone, 'k=234567', true, true);
   await rest(P);
   const t = await titleRow(P);
-  ok(t.order === 'h1 toy theme' && t.level < 6 && t.rowH <= 37, 'the title\'s row on his phone: the title, the word toy and night mode, on the title\'s one line; no scissors and no "?" in it', `(${t.order})`);
-  ok(Math.abs(t.end) <= 0.5 && t.toScreen <= 12 && t.wide <= 0 && t.between >= 4 && t.between <= 12 && t.free >= 60, 'the word and night mode stand at the right end of the row, and the row ends at the screen\'s edge', says(t));
-  await P.tap('#theme'); await P.waitForFunction(() => document.documentElement.dataset.theme === 'dark'); await waitFrames(P, 2);
-  ok((await P.evaluate(() => document.documentElement.dataset.theme)) === 'dark' && (await P.getAttribute('#theme', 'aria-pressed')) === 'true', 'and night mode, at the very end of the row, still turns the page dark');
+  ok(t.order === 'h1' && t.keys === '' && t.rowH <= 37 && t.inScreen && t.wide <= 0, 'the title\'s row on his phone: the title alone, on one line; no word toy, no night mode, no scissors and no "?" in it', says(t));
+  ok(off(t) < 1.5, 'and the title, the field and the line begin where the picture begins', says(t));
   await xc.close();
 
   for (const w of [412, 390, 360]) {
     const { ctx: nc, page: N } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=234567', true, true);
     const n = await titleRow(N);
-    ok(n.order === t.order && n.rowH <= 37 && Math.abs(n.end) <= 0.5 && n.toScreen <= 12 && n.wide <= 0 && n.free >= 8, `a phone ${w} px wide: one line still, and night mode at the screen's edge`, says(n));
+    ok(n.order === 'h1' && n.rowH <= 37 && n.inScreen && n.wide <= 0 && off(n) < 1.5, `a phone ${w} px wide: one line still, beginning at the picture's left edge`, says(n));
     await nc.close();
   }
 
   for (const w of [700, 1280, 1600]) {
-    const { ctx: dc, page: D } = await open({ viewport: { width: w, height: 800 } }, 'k=234567', true, true);
+    const { ctx: dc, page: D } = await open({ viewport: { width: w, height: 800 } }, 'k=of', true, true);
+    await rest(D);
     const d = await titleRow(D);
-    ok(d.order === t.order && d.level < 6 && Math.abs(d.end) <= 0.5 && Math.abs(d.toPage) <= 1 && d.wide <= 0, `a window ${w} px wide: the title, and the word and night mode at the far end of the page's width`, says(d));
+    // (from 900 px on the picture is two thirds of the page wide and stands in its middle: so far from the page's left edge)
+    const inMiddle = w < 900 || (d.picture > 0.12 * d.vw && Math.abs(d.picture + d.pictureW / 2 - d.mid) < 2);
+    ok(d.order === 'h1' && !d.dec && inMiddle && off(d) < 1.5 && d.wide <= 0, `a window ${w} px wide, the scissors off: the title, the field and the line stand over the picture, each beginning where it begins${w >= 900 ? ' (the picture in the middle of the page; the title stood at the page\'s left edge before, his picture of Sat 5 Dec 2026)' : ''}`, says(d));
+    await D.evaluate(() => window.fn.setDecompose(true)); await rest(D); await waitFrames(D, 3);
+    const e = await titleRow(D);
+    ok(e.dec && off(e) < 1.5 && e.wide <= 0, `${w} px, the scissors on (the other picture and the cuts are beside the main one): they begin where the main picture begins there too`, says(e));
     await dc.close();
+  }
+
+  {
+    const { ctx: zc, page: Z } = await open({ viewport: { width: 1280, height: 800 } }, 'k=o33&tab=surface', true, true);
+    await rest(Z);
+    await Z.click('#zip-open'); await Z.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(Z, 2);
+    const z = await Z.evaluate(() => { const l = document.getElementById('fps-meter').getBoundingClientRect(); return { left: l.left, right: l.right, vw: window.innerWidth }; });
+    ok(z.left >= 0 && z.right <= z.vw, 'with Zip it up open over the page the line stays inside the window', `(from ${Math.round(z.left)} to ${Math.round(z.right)} px of ${z.vw})`);
+    await zc.close();
   }
 
   {
     const { ctx: tc, page: T } = await open(phone, 'k=234567&toy=1', true, true);
     await rest(T);
     const y = await titleRow(T);
-    ok((await state(T)).toy && y.order === t.order && Math.abs(y.end) <= 0.5 && y.toScreen <= 12, 'the toy has the same row', says(y));
+    ok((await state(T)).toy && y.order === 'h1' && y.inScreen && y.wide <= 0, 'the toy, which an address still opens, has the same row', says(y));
     await tc.close();
+    const { ctx: wc, page: W } = await open({ viewport: { width: 1280, height: 800 } }, 'k=234567&toy=1', true, true);
+    await rest(W);
+    const yw = await titleRow(W);
+    ok((await state(W)).toy && yw.order === 'h1' && yw.inScreen && yw.wide <= 0 && yw.title >= 0 && yw.line >= 0, 'and on a wide window the toy\'s title and line are inside it', says(yw));
+    await wc.close();
   }
 }, 12);
+
+// ---- the quality in the top line (his note of Sat 5 Dec 2026, 08:56: "the top bar should also indicate which
+// quality level I'm running currently"). The page draws at one of three levels (governor.js: tiers 0, 1, 2), which
+// the line names high, medium and low; its note says who chose the level.
+section('the quality in the top line', async () => {
+  const { ctx: qc, page: Q } = await open({ viewport: { width: 1280, height: 860 } }, 'k=3333', true, true);
+  await rest(Q);
+  const read = () => Q.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return { face: window.fn.sync.get().mark.face, q: window.fn.state().quality, snap: window.fn.perf.tier(), title: b.title }; });
+  const noteOf = (r) => (/Quality:[^.]*\./.exec(r.title) || [''])[0];
+  const q0 = await read();
+  ok(/ · (high|medium|low) quality$/.test(q0.face) && q0.face.endsWith(` · ${q0.q} quality`) && q0.q === ['high', 'medium', 'low'][q0.snap.tier] && new RegExp(`Quality: ${q0.q} \\(level ${q0.snap.tier + 1} of 3; `).test(q0.title), 'the line at the top ends with the quality the page draws at, and its note says which of the three levels that is and who chose it', `("${q0.face}"; "${noteOf(q0)}")`);
+  const seen = [];
+  for (const tier of [1, 2, 0]) {
+    await Q.evaluate((t) => window.fn.perf.tier(t), tier); await waitFrames(Q, 3);
+    const r = await read();
+    seen.push(`${tier}: ${r.q}${r.face.endsWith(` · ${r.q} quality`) ? '' : ' (not on the line)'}${/held there by the address \(tier=\)/.test(r.title) ? '' : ' (the note does not say who holds it)'}`);
+  }
+  ok(seen.join(', ') === '1: medium, 2: low, 0: high', 'the three levels read high, medium and low: held at each in turn, as tier= in an address holds it, the line says so at once and the note says the address holds it', `(${seen.join(', ')})`);
+  await Q.evaluate(() => window.fn.perf.tier('auto')); await waitFrames(Q, 3);
+  const q1 = await read();
+  ok(q1.snap.mode !== 'manual' && !/held there by the address/.test(q1.title) && / · (high|medium|low) quality$/.test(q1.face), 'given back to the page, the note no longer says the address holds it', `(${q1.snap.mode}: "${noteOf(q1)}")`);
+  await qc.close();
+  // a phone: the line is longer by two words, and still inside the screen
+  const { ctx: pc, page: P } = await open({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=3333&tier=2', true, true);
+  await rest(P);
+  const p = await P.evaluate(() => {
+    const c = document.getElementById('fps-c'), r = c.getBoundingClientRect(), x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height).data;
+    let last = -1;
+    for (let i = 0; i < c.width; i++) for (let j = 0; j < c.height; j++) if (d[4 * (j * c.width + i) + 3] > 40) { last = i; break; }
+    return { face: window.fn.sync.get().mark.face, q: window.fn.state().quality, left: r.left, right: r.right, w: r.width, vw: window.innerWidth, wide: document.documentElement.scrollWidth - window.innerWidth, inkTo: last / c.width };
+  });
+  ok(/ · low quality$/.test(p.face) && p.q === 'low' && p.left >= 0 && p.right <= p.vw && p.wide <= 0 && p.inkTo > 0.3 && p.inkTo < 0.99, 'a phone 360 px wide, held at the lowest level by tier=2 in its address: the line says "low quality", and all of it is inside the screen', `("${p.face}"; ink to ${(100 * p.inkTo).toFixed(0)} % of the line's ${Math.round(p.w)} px)`);
+  await pc.close();
+}, 8);
+
+// ---- a pencil that hovers (his note of Sat 5 Dec 2026, 09:05, of the iPad: the page should show something where
+// the Apple Pencil hovers, before it touches). An iPad says it cannot hover, so none of the page's hover styles
+// applies there (they stand under "@media (hover: hover)"); once a pen is seen above the glass the page gives them to
+// <html class="pen-hover">, and over the pictures a small ring stands under the tip: larger where a tap would do
+// something, a dot where a stroke would paint.
+section('a pencil that hovers', async () => {
+  const { ctx: hc, page: H } = await open({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, hasTouch: true }, 'k=3333', true, true);
+  await rest(H);
+  const cdp = await hc.newCDPSession(H);
+  const mid = (sel) => H.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+  const pen = async (x, y) => { await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, pointerType: 'pen', button: 'none', buttons: 0 }); await waitFrames(H, 2); };
+  const ringOf = () => H.evaluate(() => { const r = document.querySelector('.pen-ring'); if (!r) return null; const q = r.getBoundingClientRect(); return { hidden: r.hidden || getComputedStyle(r).display === 'none', x: q.left + q.width / 2, y: q.top + q.height / 2, w: q.width, act: r.dataset.act || '', takes: getComputedStyle(r).pointerEvents }; });
+  const h0 = await H.evaluate(() => ({ ...window.fn.penHover(), cls: document.documentElement.classList.contains('pen-hover') }));
+  let [x, y] = await mid('#tab-surface');
+  await pen(x - 4, y); await pen(x, y);
+  const h1 = await H.evaluate(() => ({ ...window.fn.penHover(), cls: document.documentElement.classList.contains('pen-hover') }));
+  ok(!h0.on && !h0.cls && h1.on && h1.cls && h1.widened > 0, 'until a pen is seen nothing is changed; a pencil that hovers over the page is seen, and the page\'s hover styles are given to it', `(${h1.widened} rules that were for a mouse alone)`);
+  [x, y] = await mid('#c2');
+  await pen(x + 40, y + 30); await pen(x + 46, y + 32);
+  const r1 = await ringOf();
+  ok(r1 && !r1.hidden && Math.abs(r1.x - (x + 46)) < 2 && Math.abs(r1.y - (y + 32)) < 2 && r1.takes === 'none', 'over the picture a ring stands under its tip, and takes no tap for itself', r1 ? `(${Math.round(r1.w)} px across, ${Math.abs(r1.x - (x + 46)).toFixed(1)} px from the tip)` : '(no ring)');
+  await pen(x + 90, y - 60);
+  const r2 = await ringOf();
+  ok(r2 && !r2.hidden && Math.abs(r2.x - (x + 90)) < 2 && Math.abs(r2.y - (y - 60)) < 2, 'and follows it');
+  // (Fluid: a stroke would paint there, and the ring is a dot)
+  await H.evaluate(() => window.fn.setPrint('fluid'));
+  await H.waitForFunction(() => window.fn.state().print === 'fluid' && window.fn.fluid().ready && window.fn.fluid().active);
+  await waitFrames(H, 2);
+  await pen(x + 60, y + 10); await pen(x + 64, y + 12);
+  const r3 = await ringOf();
+  ok(r3 && !r3.hidden && r3.act === 'draw' && r3.w < r1.w, 'in Fluid, with the pencil\'s key lit, the ring is a dot: a stroke would paint there', r3 ? `(${Math.round(r3.w)} px, "${r3.act}")` : '(no ring)');
+  // (off the pictures there is no ring; and a finger ends it)
+  [x, y] = await mid('#custom-in');
+  await pen(x, y); await pen(x + 2, y);
+  const r4 = await ringOf();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y: 300, id: 1 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await waitFrames(H, 2);
+  const h5 = await H.evaluate(() => ({ ...window.fn.penHover(), cls: document.documentElement.classList.contains('pen-hover') }));
+  ok(r4 && r4.hidden && !h5.on && !h5.cls, 'off the pictures the ring is gone, and a finger on the glass puts the hover styles away again (a finger leaves no hover behind)');
+  await hc.close();
+}, 8);
 
 // ---- peak latency indicator at the top
 section('peak latency indicator', async () => {
@@ -3935,14 +4046,14 @@ section('sync mark', async () => {
   await rest(S);
   const s0 = await S.evaluate(() => ({ ...window.fn.sync.get(), title: document.getElementById('fps-meter').title, reb: window.fn.proto.fullRebuilds, swaps: window.fn.proto.aheadSwaps }));
   ok(s0.ahead === true && s0.probe === false && s0.canSee === chromium && s0.skips === 0 && s0.mark && /sync/i.test(s0.title), 'the sync mark is there before anything moves, and frames are drawn ahead', `(frames=${s0.frames})`);
-  ok(/^\S+ fps · \d+ Hz · 0 skips$/.test(s0.mark.face) && s0.mark.hz === String(s0.screenHz), 'the line reads one rate, the screen\'s Hertz and the count of skips, which stands at 0 from the start', `("${s0.mark.face}")`);
+  ok(/^\S+ fps · \d+ Hz · 0 skips · (high|medium|low) quality$/.test(s0.mark.face) && s0.mark.hz === String(s0.screenHz), 'the line reads one rate, the screen\'s Hertz, the count of skips, which stands at 0 from the start, and the quality the page draws at (his note of Sat 5 Dec 2026, 08:56: \"the top bar should also indicate which quality level I\'m running currently\")', `("${s0.mark.face}")`);
   await S.evaluate(() => window.fn.sync.reset());
   await S.click('#go2');
   await S.waitForTimeout(7000);
   const s1 = await S.evaluate(() => ({ ...window.fn.sync.get(), reb: window.fn.proto.fullRebuilds, why: window.fn.proto.lastRebuildWhy, swaps: window.fn.proto.aheadSwaps, el: !!document.querySelector('.sync-probe') }));
   ok(s1.frames >= 250 && s1.drawHz >= 59 && /Hz$/.test(s1.mark.rate), 'Play is counted frame by frame, at the rate the page draws', `(frames=${s1.frames}, ${s1.mark.rate}, skips=${s1.skips}, slow=${s1.slow})`);
-  const f1 = /^(\d+) fps · (\d+) Hz · (\d+) skips?$/.exec(s1.mark.face);
-  ok(f1 && Math.abs(Number(f1[1]) - s1.drawHz) <= 3 && Number(f1[3]) === s1.skips, 'under Play the line reads the rate the frames came at, the screen\'s Hertz and the count, nothing else', `("${s1.mark.face}")`);
+  const f1 = /^(\d+) fps · (\d+) Hz · (\d+) skips? · (high|medium|low) quality$/.exec(s1.mark.face);
+  ok(f1 && Math.abs(Number(f1[1]) - s1.drawHz) <= 3 && Number(f1[3]) === s1.skips, 'under Play the line reads the rate the frames came at, the screen\'s Hertz, the count and the quality, nothing else', `("${s1.mark.face}")`);
   // the Hertz: the beat of the browser's frame clock, which the monitor measures for itself while the page moves
   const n1 = await S.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return b.title; });
   ok(f1 && s1.clockHz > 0 && Number(f1[2]) === s1.clockHz && s1.screenHz === s1.clockHz && s1.clockHz === s1.displayHz && new RegExp(`The screen: ${s1.clockHz} Hz, by the beat of the browser's frame clock\\.`).test(n1) && !/On a phone/.test(n1), 'the Hertz is the screen\'s refresh rate by the beat of the frame clock, measured while the page moves, and the note says so', `(${s1.clockHz} Hz; the pacer goes by ${s1.displayHz})`);
@@ -3955,7 +4066,7 @@ section('sync mark', async () => {
   await S.evaluate(() => { const t = performance.now(); while (performance.now() - t < 70) { /* held */ } });
   await S.waitForTimeout(400);
   const s2 = await S.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return { ...window.fn.sync.get(), title: b.title }; });
-  ok(s2.skips >= k0 + 1 && /skip/.test(s2.mark.skips) && new RegExp(` Hz · ${s2.skips} skips?$`).test(s2.mark.face) && s2.mark.dot === 'bad' && /\d+ skips? in \d+ frames/.test(s2.title) && s2.events[s2.events.length - 1].kinds.includes('late'), 'a held main thread shows as a skip beside the rate, in red, and the tooltip names it', `(skips ${k0} -> ${s2.skips}: ${s2.events[s2.events.length - 1].kinds.join('+')})`);
+  ok(s2.skips >= k0 + 1 && /skip/.test(s2.mark.skips) && new RegExp(` Hz · ${s2.skips} skips? · \\w+ quality$`).test(s2.mark.face) && s2.mark.dot === 'bad' && /\d+ skips? in \d+ frames/.test(s2.title) && s2.events[s2.events.length - 1].kinds.includes('late'), 'a held main thread shows as a skip beside the rate, in red, and the tooltip names it', `(skips ${k0} -> ${s2.skips}: ${s2.events[s2.events.length - 1].kinds.join('+')})`);
   await S.waitForTimeout(1900);
   const s3 = await S.evaluate(() => window.fn.sync.get());
   ok(s3.skips >= s2.skips && (s3.skips > s2.skips || s3.mark.dot === 'warn'), 'the count stays, in amber, once the skip is a second and a half old', `(${s3.mark.dot}, ${s3.mark.skips})`);
@@ -3980,7 +4091,7 @@ section('sync mark', async () => {
   okT(s4b.skips === s4.skips, 'a frame held up for 2 ms is still in time: no skip', `(skips ${s4.skips} -> ${s4b.skips})`);
   await S.click('#fps-meter');
   const s5 = await S.evaluate(() => window.fn.sync.get());
-  ok(s5.skips === 0 && s5.slow === 0 && !s5.mark.skips && / Hz · 0 skips$/.test(s5.mark.face) && s5.clockHz === s1.clockHz, 'a click on the meter clears the skips with the rate: the count stands at 0 again, and the screen\'s Hertz stays', `("${s5.mark.face}")`);
+  ok(s5.skips === 0 && s5.slow === 0 && !s5.mark.skips && / Hz · 0 skips · \w+ quality$/.test(s5.mark.face) && s5.clockHz === s1.clockHz, 'a click on the meter clears the skips with the rate: the count stands at 0 again, and the screen\'s Hertz stays', `("${s5.mark.face}")`);
   await sc.close();
 
   // a hand on the pattern: the page takes it itself (stage2's listeners, disc.pointer and disc.wheel), so a drag, the
@@ -4239,7 +4350,7 @@ section('sync mark', async () => {
     await A.waitForTimeout(700);
     const a2 = await told(A), e2 = a2.events[a2.events.length - 1] || { kinds: [], cause: '' };
     const said2 = a2.title.match(/\d+ skips?\b/g) || [];
-    okT(a2.skips >= ak + 1 && (e2.kinds.includes('held') || e2.kinds.includes('lost')) && /^\d+ ms late/.test(e2.cause) && new RegExp(` Hz · ${a2.skips} skips?$`).test(a2.mark.face), 'a frame held up for 40 ms there: its picture came late to the screen, and that is the skip, with how late', `(skips ${ak} -> ${a2.skips}: ${e2.kinds.join('+')}; ${e2.cause})`);
+    okT(a2.skips >= ak + 1 && (e2.kinds.includes('held') || e2.kinds.includes('lost')) && /^\d+ ms late/.test(e2.cause) && new RegExp(` Hz · ${a2.skips} skips? · \\w+ quality$`).test(a2.mark.face), 'a frame held up for 40 ms there: its picture came late to the screen, and that is the skip, with how late', `(skips ${ak} -> ${a2.skips}: ${e2.kinds.join('+')}; ${e2.cause})`);
     ok(said2.length === 1 && said2[0] === `${a2.skips} skip${a2.skips === 1 ? '' : 's'}`, 'its note has one count of skips too, the one on the face', `(${said2.join(', ')})`);
     ok(/ fps · \d+ Hz · /.test(a2.mark.face) && a2.clockHz > 0 && /The screen: \d+ Hz, by the beat of the browser's frame clock[.;]/.test(a2.title) && /On a phone the browser may run that clock slower than the panel refreshes[^.]*\), and a page cannot see the panel itself\./.test(a2.title), 'the line has the screen\'s Hertz there too, and the note says what a phone may hide: the panel can refresh faster than the browser\'s clock', `("${a2.mark.face}")`);
     const fr = await A.evaluate(() => window.fn.sync.frames());
@@ -4290,7 +4401,7 @@ section('sync mark', async () => {
     await rest(Z);
     await Z.waitForTimeout(700);      // (the pacer's look at the clock, and the line written after it)
     const z0 = await Z.evaluate(() => window.fn.sync.get());
-    ok(/^\S+ fps · 120 Hz · 0 skips$/.test(z0.mark.face) && z0.screenHz === 120, 'on a screen of 120 Hz the line says 120 Hz before anything has moved', `("${z0.mark.face}")`);
+    ok(/^\S+ fps · 120 Hz · 0 skips · \w+ quality$/.test(z0.mark.face) && z0.screenHz === 120, 'on a screen of 120 Hz the line says 120 Hz before anything has moved', `("${z0.mark.face}")`);
     await Z.evaluate(() => window.fn.sync.reset());
     await Z.click('#go2');
     await Z.waitForTimeout(3000);
@@ -4932,7 +5043,9 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
         if (!(first.done > 0.2)) { requestAnimationFrame(look); return; }
         const r = el.getBoundingClientRect();
         let best = null;
-        for (let y = 20; y < r.height - 20; y += 5) for (let x = 20; x < r.width - 20; x += 5) { const h = window.fn.playable(x, y); if (h && h.kind === 'turn' && Math.abs(h.total - Math.PI) < 1e-9 && (!best || h.d < best.d)) best = { d: h.d, x: r.left + x, y: r.top + y }; }
+        // (of the lenses with a place of the grid on their mark, the one nearest the middle: a lens out by the rim
+        // would take the middle too deep into a cusp, and the page takes such a turn back)
+        for (let y = 20; y < r.height - 20; y += 4) for (let x = 20; x < r.width - 20; x += 4) { const h = window.fn.playable(x, y); if (!h || h.kind !== 'turn' || Math.abs(h.total - Math.PI) > 1e-9 || h.d > 0.03) continue; const off = Math.hypot(x - r.width / 2, y - r.height / 2); if (!best || off < best.off) best = { off, d: h.d, x: r.left + x, y: r.top + y }; }
         if (!best) { res({ first, best }); return; }
         const g1 = window.fn.gone();
         const ev = (type) => el.dispatchEvent(new PointerEvent(type, { pointerId: 67, pointerType: 'mouse', isPrimary: true, clientX: best.x, clientY: best.y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
@@ -5258,7 +5371,7 @@ section('his notes of Fri 4 Dec 2026: what the page plays', async () => {
   }
   // ---- a finger that draws stops nothing: Fluid's Draw mode, where a finger on the pattern lays colour and moves nothing
   { const { ctx, page: F } = await up(desk, 'k=3333&print=fluid');
-    await F.click('#fluid-bar .fluid-btn[data-fluid-mode="draw"]');
+    await inkTo(F, 'draw');
     const g = await stageOf(F);
     await F.click('#go2');
     const went = await going(F), s0 = await moment(F);
@@ -5269,7 +5382,7 @@ section('his notes of Fri 4 Dec 2026: what the page plays', async () => {
     const s1 = await moment(F), by = s0.p && s1.p ? s1.p.done - s0.p.done : NaN, D = HY.mul(s1.gone, HY.inv(s0.gone));
     ok(went && s0.mode === 'draw' && s1.p && s1.p.kind === 'go' && by > 0.05 && Math.abs(trace(D) - (1 + 2 * Math.cosh(by))) < 1e-6 * Math.cosh(by) && s1.steps > s0.steps && (await pressed(F)) === 'true',
       'Fluid in Draw mode: a stroke drawn on the pattern and a tap on it leave the pattern sliding, and move nothing: what the picture went by meanwhile is the slide alone', `(slid on by ${Number.isFinite(by) ? by.toFixed(3) : '?'} under the stroke and the tap; the fluid stepped ${s1.steps - s0.steps} times)`);
-    await F.click('#fluid-bar .fluid-btn[data-fluid-mode="pan"]'); await waitFrames(F, 3);
+    await inkTo(F, 'pan'); await waitFrames(F, 3);
     const on = await playing(F);
     await F.mouse.click(g.cx + 30, g.cy + 40); await waitFrames(F, 6);
     ok(on && on.kind === 'go' && !(await playing(F)) && (await pressed(F)) === 'false', 'Fluid in Pan mode: choosing the mode leaves the slide going, and a finger on the pattern then stops it, as on every other print');
@@ -6986,7 +7099,7 @@ section('the 99 famous ones live: interactive reps 2/2 & Fluid', async () => {
     await rest(A);
     const s = await state(A);
     const ink = await inked(A, 'c2');
-    const barHid = await A.evaluate(() => document.getElementById('fluid-bar').hidden);
+    const barHid = await A.evaluate(() => document.getElementById('draw-btn').hidden);
     if (!s.fluidActive || barHid || ink <= 4) fbLiveBad.push(`${tok}:active=${s.fluidActive},barHid=${barHid},ink=${ink}`);
   }
   ok(fbLiveBad.length === 0 && errors.length === errLive0, 'Fluid print activates cleanly with zero errors on Sphere (*532) and extended Euclidean (o)', fbLiveBad.join('; '));
@@ -7000,7 +7113,7 @@ section('the 99 famous ones live: interactive reps 2/2 & Fluid', async () => {
   {
     const s = await state(A);
     const ink = await inked(A, 'c2');
-    const barHid = await A.evaluate(() => document.getElementById('fluid-bar').hidden);
+    const barHid = await A.evaluate(() => document.getElementById('draw-btn').hidden);
     if (s.fluidActive || !barHid || ink <= 4) fbBad.push(`23:active=${s.fluidActive},barHid=${barHid},ink=${ink}`);
   }
   ok(fbBad.length === 0 && errors.length === errFb0, 'Fluid print falls back gracefully with zero errors on Bad (23)', fbBad.join('; '));
@@ -7016,23 +7129,27 @@ section('Fluid print', async () => {
   await rest(F);
 
   const barState = () => F.evaluate(() => {
-    const b = document.getElementById('fluid-bar');
+    // (one key, the pencil: lit, a drag paints; not lit, it slides the picture. `panPressed` is what the bar's
+    // second button said before his notes of Fri 4 Dec 2026, 20:17 and 22:37, made the two one)
+    const b = document.getElementById('draw-btn');
     const st2 = document.getElementById('stage2');
-    const drawBtn = b.querySelector('.fluid-btn[data-fluid-mode="draw"]');
-    const panBtn = b.querySelector('.fluid-btn[data-fluid-mode="pan"]');
-    const cs = getComputedStyle(b);
+    const cs = getComputedStyle(b), r = b.getBoundingClientRect();
     return {
       hidden: b.hidden,
       display: cs.display,
       dataPrint: st2.dataset.print || '',
       dataFluidMode: st2.dataset.fluidMode || '',
-      drawPressed: drawBtn ? drawBtn.getAttribute('aria-pressed') : null,
-      panPressed: panBtn ? panBtn.getAttribute('aria-pressed') : null,
+      drawPressed: b.getAttribute('aria-pressed'),
+      panPressed: String(b.getAttribute('aria-pressed') !== 'true'),
+      old: !!document.getElementById('fluid-bar') || document.querySelectorAll('.fluid-btn').length > 0,
+      icon: !!b.querySelector('svg') && !b.textContent.trim(),
+      size: [Math.round(r.width), Math.round(r.height)],
+      label: b.getAttribute('aria-label') || '',
     };
   });
 
   const fb0 = await barState();
-  ok(fb0.hidden && fb0.display === 'none', 'on chain, #fluid-bar is hidden', `(${fb0.hidden}, ${fb0.display})`);
+  ok(fb0.hidden && fb0.display === 'none' && !fb0.old, 'on chain, the pencil is hidden, and there is no bar of Draw and Pan on the page', `(${fb0.hidden}, ${fb0.display})`);
 
   await pickPrint(F, 'fluid');
   await F.waitForFunction(() => window.fn.state().print === 'fluid' && window.fn.fluid().ready && window.fn.fluid().active && !window.fn.state().moving);
@@ -7044,9 +7161,10 @@ section('Fluid print', async () => {
     && /&print=fluid(&|$)/.test(stF.address)
     && !fbF.hidden && fbF.display !== 'none'
     && fbF.dataPrint === 'fluid' && fbF.dataFluidMode === 'draw'
-    && fbF.drawPressed === 'true' && fbF.panPressed === 'false',
-    'switching to Fluid shows #fluid-bar with Draw pressed by default and updates URL',
-    `(${stF.address})`,
+    && fbF.drawPressed === 'true' && fbF.panPressed === 'false'
+    && fbF.icon && fbF.size[0] >= 28 && fbF.size[0] <= 40 && fbF.size[1] >= 28 && fbF.size[1] <= 40 && /^Drawing: a drag paints\./.test(fbF.label),
+    'switching to Fluid shows one small key with a pencil, lit (his notes of Fri 4 Dec 2026: "a single small icon with a pencil, and when I select it, it lets me draw"), and updates URL',
+    `(${stF.address}; the key ${fbF.size.join(' by ')} px: "${fbF.label}")`,
   );
 
   let allHidden = true, hidWhy = '';
@@ -7057,12 +7175,12 @@ section('Fluid print', async () => {
     const fb = await barState();
     if (!(fb.hidden && fb.display === 'none')) { allHidden = false; hidWhy += ` ${p}:hidden=${fb.hidden},display=${fb.display}`; }
   }
-  ok(allHidden, 'switching to chain, commas, weave, or pebbles hides #fluid-bar', hidWhy);
+  ok(allHidden, 'switching to chain, commas, weave, or pebbles hides the pencil', hidWhy);
 
   await pickPrint(F, 'fluid');
   await F.waitForFunction(() => window.fn.state().print === 'fluid' && window.fn.fluid().ready);
   await waitFrames(F, 2);
-  await F.click('#fluid-bar .fluid-btn[data-fluid-mode="pan"]');
+  await inkTo(F, 'pan');
   await F.waitForFunction(() => window.fn.state().fluidMode === 'pan');
   await waitFrames(F, 2);
   const panMode = await state(F);
@@ -7113,7 +7231,7 @@ section('Fluid print', async () => {
     `(placeDiff=${drawPlaceDiff.toExponential(1)}, viewDiff=${drawViewDiff.toExponential(1)}, pixelDiff=${(drawPixelDiff * 100).toFixed(2)}%, steps=${drawCheck.steps}->${drawAfter.steps})`,
   );
 
-  await F.click('#fluid-bar .fluid-btn[data-fluid-mode="pan"]');
+  await inkTo(F, 'pan');
   await F.waitForFunction(() => window.fn.state().fluidMode === 'pan');
   await waitFrames(F, 2);
   const panBefore = await F.evaluate(() => ({ place: window.fn.place(), view: window.fn.model().st.view.slice() }));
@@ -7177,14 +7295,14 @@ section('Fluid print', async () => {
       if (label === '390x844' && tag === 'dec=0') phoneDyeRes = await M.evaluate(() => window.fn.fluid().dyeRes);
       const geo = await M.evaluate(() => {
         const st2 = document.getElementById('stage2').getBoundingClientRect();
-        const fb = document.getElementById('fluid-bar').getBoundingClientRect();
+        const fb = document.getElementById('draw-btn').getBoundingClientRect();
         const cb = document.getElementById('chart-btn').getBoundingClientRect();
         const rs = document.getElementById('reset2').getBoundingClientRect();
         const cutEl = document.getElementById('cut');
         const cut = cutEl && cutEl.getClientRects().length ? cutEl.getBoundingClientRect() : null;
         const overlap = (a, q) => !!(q && a.left < q.right - 0.5 && a.right > q.left + 0.5 && a.top < q.bottom - 0.5 && a.bottom > q.top + 0.5);
         return {
-          vis: getComputedStyle(document.getElementById('fluid-bar')).display !== 'none' && fb.width > 50 && fb.height >= 24,
+          vis: getComputedStyle(document.getElementById('draw-btn')).display !== 'none' && fb.width >= 32 && fb.height >= 32,
           inside: fb.left >= st2.left - 0.5 && fb.right <= st2.right + 0.5 && fb.top >= st2.top - 0.5 && fb.bottom <= st2.bottom + 0.5,
           noCut: !overlap(fb, cut),
           noChart: !overlap(fb, cb),
@@ -7195,7 +7313,7 @@ section('Fluid print', async () => {
       });
       ok(
         geo.vis && geo.inside && geo.noCut && geo.noChart && geo.noReset && geo.noOverflow,
-        `mobile ${label} (${tag}): #fluid-bar fits inside #stage2 without overlapping #cut, the chart's icon, or #reset2 and without horizontal overflow`,
+        `mobile ${label} (${tag}): the pencil fits inside #stage2, large enough for a finger, without overlapping #cut, the chart's icon, or #reset2 and without horizontal overflow`,
         `(bar=${geo.fb.join('x')}, inside=${geo.inside}, noCut=${geo.noCut}, noChart=${geo.noChart}, noReset=${geo.noReset}, noOverflow=${geo.noOverflow})`,
       );
       await mc.close();
@@ -7484,11 +7602,12 @@ section('Jets print', async () => {
   J.on('pageerror', (e) => jetErrors.push(e.message));
   await rest(J);
   const lookOf = (pg) => pg.evaluate(() => {
-    const b = document.getElementById('fluid-bar'), st2 = document.getElementById('stage2');
+    // (the pencil: `pressed` is what a drag does now, 'draw' while the key is lit and 'pan' while it is not)
+    const b = document.getElementById('draw-btn'), st2 = document.getElementById('stage2'), gb = document.getElementById('glow-btn');
     const s = window.fn.state(), fl = window.fn.fluid(), j = window.fn.jets();
     const glC = document.querySelector('.fluid-gl'), gl = glC ? glC.getContext('webgl2') : null;
-    const pressed = [...document.querySelectorAll('.fluid-btn')].filter((x) => x.getAttribute('aria-pressed') === 'true').map((x) => x.dataset.fluidMode).join();
-    return { print: s.print, address: s.address, fluidActive: s.fluidActive, fluidMode: s.fluidMode, pressed, bar: b ? getComputedStyle(b).display : 'none', barHidden: b ? b.hidden : true, dataPrint: (st2 && st2.dataset.print) || '', ready: fl.ready, active: fl.active, lost: fl.lost, steps: fl.stepCount, dyeRes: fl.dyeRes, frames: fl.frames, shutFrames: fl.shutFrames, shut: fl.shut, apart: window.fn.fluidShutter().apart, glErr: gl ? gl.getError() : -1, jets: j };
+    const pressed = b && b.getAttribute('aria-pressed') === 'true' ? 'draw' : 'pan';
+    return { jetsLook: s.jetsLook, glowKey: gb ? { shown: getComputedStyle(gb).display !== 'none' && !gb.hidden, pressed: gb.getAttribute('aria-pressed'), label: gb.getAttribute('aria-label') || '' } : null, print: s.print, address: s.address, fluidActive: s.fluidActive, fluidMode: s.fluidMode, pressed, bar: b ? getComputedStyle(b).display : 'none', barHidden: b ? b.hidden : true, dataPrint: (st2 && st2.dataset.print) || '', ready: fl.ready, active: fl.active, lost: fl.lost, steps: fl.stepCount, dyeRes: fl.dyeRes, frames: fl.frames, shutFrames: fl.shutFrames, shut: fl.shut, apart: window.fn.fluidShutter().apart, glErr: gl ? gl.getError() : -1, jets: j };
   });
   // (how much of the picture is bare ground: on white, a pixel no ink has reached. The Jets come up with no marks on
   // them, so what is counted is the fluid; a hyperbolic or a spherical picture is counted inside its round edge)
@@ -7528,7 +7647,17 @@ section('Jets print', async () => {
   const j0 = await look(), ink0 = await inks();
   const label = (await J.locator('#print-menu .print-opt[data-print="jets"] .print-name').textContent()).trim();
   ok(j0.print === 'jets' && /&print=jets(&|$)/.test(j0.address) && j0.fluidActive && j0.dataPrint === 'jets' && (await checkedPrint(J)) === 'jets' && label === 'Jets', 'Jets is chosen from the list of prints, where it stands after Fluid, and the address names it', `(${j0.address}; "${label}")`);
-  ok(!j0.barHidden && j0.bar !== 'none' && j0.fluidMode === 'pan' && j0.pressed === 'pan', 'the Jets open with a finger sliding the picture, and the bar of Draw and Pan stands in it with Pan pressed (his note of Fri 4 Dec 2026: "when I have the jets view, I should also have a way to turn on the drawing mode")', `(hidden=${j0.barHidden}, display=${j0.bar}, mode ${j0.fluidMode}, pressed ${j0.pressed})`);
+  ok(!j0.barHidden && j0.bar !== 'none' && j0.fluidMode === 'pan' && j0.pressed === 'pan', 'the Jets open with a finger sliding the picture, and the pencil stands in it, not lit (his note of Fri 4 Dec 2026: "when I have the jets view, I should also have a way to turn on the drawing mode")', `(hidden=${j0.barHidden}, display=${j0.bar}, mode ${j0.fluidMode}, a drag would ${j0.pressed})`);
+  // The Jets open with ink that flashes and fades (his words of Sat 5 Dec 2026: "bright flashes of light, and then it
+  // fades out, so I want this kind of contrast"). The look before it, even ink that stays and fills the picture (his
+  // ask of Fri 4 Dec 2026: "avoid any black space"), is behind the key beside the pencil and behind jets=fill in an
+  // address. What follows measures that look: the wells, the seep, the ground filled. The flashes have their own
+  // section below.
+  ok(j0.jetsLook === 'glow' && j0.glowKey && j0.glowKey.shown && j0.glowKey.pressed === 'true' && /^Flashes/.test(j0.glowKey.label) && !/jets=/.test(j0.address), 'the Jets open with ink that flashes and fades: the key for it stands beside the pencil, lit, and the address says nothing of it', `(${j0.jetsLook}; "${j0.glowKey ? j0.glowKey.label : 'no key'}")`);
+  await J.click('#glow-btn');
+  await J.waitForFunction(() => window.fn.state().jetsLook === 'fill');
+  const jFill = await look();
+  ok(jFill.jetsLook === 'fill' && jFill.glowKey.pressed === 'false' && /^Even/.test(jFill.glowKey.label) && /&print=jets&jets=fill(&|$)/.test(jFill.address) && jFill.jets.clock >= j0.jets.clock, 'the key pressed, the ink is even and stays: the key is no longer lit, the address says jets=fill, and the jets stream on (none starts afresh)', `(${jFill.address})`);
   const tune0 = await J.evaluate(() => window.fn.jetsTune());
   ok(j0.jets.wells && j0.jets.wells.length === 4 && j0.jets.wells.every((x) => x.copies > 0 && !x.deep) && j0.jets.wells.map((x) => x.ink).join() === '0,1,2,3' && tune0.engine.dyeFade === 1 && tune0.engine.seep > 0 && tune0.engine.seepCap > 0.4, 'on each cone point stands a well of that point\'s ink (a stream closes in on a cone point of order 3 slowly, and on one of high order hardly at all), the ink does not fade, and bare ground takes ink by the seep', `(${j0.jets.wells ? j0.jets.wells.map((x) => x.name + ' ink ' + x.ink).join(', ') : 'no wells'}; fade ${tune0.engine.dyeFade}, seep ${tune0.engine.seep} up to ${tune0.engine.seepCap})`);
   ok(j0.jets && j0.jets.on && j0.jets.kind === 'H' && j0.jets.jets.map((x) => x.kind + x.order).join() === 'cone3,cone3,cone3,cone3' && j0.jets.jets.map((x) => x.ink).join() === '0,1,2,3', '3333 has four jets, one at each cone point, each in its point\'s own colour', j0.jets ? `(${j0.jets.jets.map((x) => x.name + ' ink ' + x.ink).join(', ')})` : '(no jets)');
@@ -7576,7 +7705,7 @@ section('Jets print', async () => {
   // (with the shutter turned off in the address, mblur=0, no frame is exposed: looked at below, with the charts)
 
   // Draw, in the Jets (his note of Fri 4 Dec 2026, 14:49)
-  await J.locator('.fluid-btn[data-fluid-mode="draw"]').click();
+  await inkTo(J, 'draw');
   await waitFrames(J, 2);
   const jw0 = await look(), wBefore = await J.evaluate(() => ({ place: window.fn.place(), cur: getComputedStyle(document.getElementById('c2')).cursor, painted: window.fn.painted() }));
   await snap(J, 'jw0');
@@ -7588,7 +7717,7 @@ section('Jets print', async () => {
   await snap(J, 'jw1');
   const wAfter = await J.evaluate(() => window.fn.place()), drawn = await diff(J, 'jw0', 'jw1'), jw1 = await look(), laid = await J.evaluate(() => window.fn.painted());
   const wMoved = Math.max(...wBefore.place.map((v, i) => Math.abs(v - wAfter[i])));
-  await J.locator('.fluid-btn[data-fluid-mode="pan"]').click();
+  await inkTo(J, 'pan');
   await waitFrames(J, 2);
   await J.mouse.move(cx - 40, cy + 30);
   await J.mouse.down();
@@ -7597,7 +7726,7 @@ section('Jets print', async () => {
   await rest(J);
   const pAfter = await J.evaluate(() => window.fn.place()), jw2 = await look(), laid2 = await J.evaluate(() => window.fn.painted());
   const pMoved = Math.max(...wAfter.map((v, i) => Math.abs(v - pAfter[i])));
-  ok(jw0.fluidMode === 'draw' && jw0.pressed === 'draw' && wBefore.cur === 'crosshair' && wMoved < 1e-9 && laid.strokes === wBefore.painted.strokes + 1 && laid.splats - wBefore.painted.splats >= 8 && drawn > 0.02 && jw1.jets.on && jw2.fluidMode === 'pan' && jw2.pressed === 'pan' && pMoved > 0.05 && laid2.splats === laid.splats, 'Draw pressed, a drag lays ink on the Jets and the picture stays where it is, the jets streaming on; Pan pressed, a drag slides it again and lays none', `(Draw: the place moved ${wMoved.toExponential(1)}, one stroke of ${laid.splats - wBefore.painted.splats} splats of ink, ${(100 * drawn).toFixed(0)} % of the pixels changed; Pan: the place moved ${pMoved.toFixed(3)}, ${laid2.splats - laid.splats} splats)`);
+  ok(jw0.fluidMode === 'draw' && jw0.pressed === 'draw' && wBefore.cur === 'crosshair' && wMoved < 1e-9 && laid.strokes === wBefore.painted.strokes + 1 && laid.splats - wBefore.painted.splats >= 8 && drawn > 0.02 && jw1.jets.on && jw2.fluidMode === 'pan' && jw2.pressed === 'pan' && pMoved > 0.05 && laid2.splats === laid.splats, 'the pencil lit, a drag lays ink on the Jets and the picture stays where it is, the jets streaming on; let go, a drag slides it again and lays none', `(Draw: the place moved ${wMoved.toExponential(1)}, one stroke of ${laid.splats - wBefore.painted.splats} splats of ink, ${(100 * drawn).toFixed(0)} % of the pixels changed; Pan: the place moved ${pMoved.toFixed(3)}, ${laid2.splats - laid.splats} splats)`);
 
   // the sliders: the jets follow, none is laid anew, no width changes at a stroke
   await J.evaluate(() => { window.fn.setDecompose(true); window.fn.choose({ f: 0 }); window.fn.choose({ f: 3 }); window.fn.cut(); });
@@ -7634,14 +7763,14 @@ section('Jets print', async () => {
   await J.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving);
   await waitFrames(J, 2);
   const jch = await look();
-  ok(jf.print === 'fluid' && !jf.barHidden && jf.bar !== 'none' && jf.fluidMode === 'draw' && jf.pressed === 'draw' && !jf.jets && jb.print === 'jets' && !jb.barHidden && jb.fluidMode === 'pan' && jb.pressed === 'pan' && jb.jets && jb.jets.on && jb.jets.clock < j3.jets.clock && jch.print === 'chain' && jch.bar === 'none' && !jch.jets && !jch.fluidActive && (await inked(J, 'c2')) > 12, 'from Jets to Fluid the bar has Draw pressed and the jets stop; back in Jets they start afresh with Pan pressed; and the chainmail after it is the chainmail, with no bar', `(fluid: ${jf.pressed}, jets ${jf.jets ? 'on' : 'off'}; back: ${jb.pressed}, clock ${jb.jets ? jb.jets.clock.toFixed(2) : '-'} s; chainmail: bar ${jch.bar})`);
+  ok(jf.print === 'fluid' && !jf.barHidden && jf.bar !== 'none' && jf.fluidMode === 'draw' && jf.pressed === 'draw' && !jf.jets && jf.glowKey && !jf.glowKey.shown && jb.glowKey.shown && jb.jetsLook === 'fill' && jb.print === 'jets' && !jb.barHidden && jb.fluidMode === 'pan' && jb.pressed === 'pan' && jb.jets && jb.jets.on && jb.jets.clock < j3.jets.clock && jch.print === 'chain' && jch.bar === 'none' && !jch.jets && !jch.fluidActive && (await inked(J, 'c2')) > 12, 'from Jets to Fluid the pencil is lit and the jets stop; back in Jets they start afresh with the pencil not lit; and the chainmail after it is the chainmail, with no pencil', `(fluid: ${jf.pressed}, jets ${jf.jets ? 'on' : 'off'}; back: ${jb.pressed}, clock ${jb.jets ? jb.jets.clock.toFixed(2) : '-'} s; chainmail: bar ${jch.bar})`);
 
   // the three geometries, the charts, and the kinds of feature
   // (of: a funnel that has a body carries two jets since Fri 4 Dec 2026, one into the surface and one out along its
   // flare. The last number is how many wells: one on each cone point and corner, four up a cusp)
   let bad = '', listed = '', grids = '';
   for (const [sig, ch, n, wells] of [['3333', 'klein', 4, 4], ['23i', 'uhp', 4, 6], ['333*', 'disc', 4, 3], ['22*i', 'disc', 4, 6], ['oo', 'disc', 4, 0], ['of', 'disc', 4, 0], ['2222', '', 4, 4], ['*632', '', 3, 3], ['ii', '', 2, 0], ['532', '', 3, 3], ['1', '', 4, 0]]) {
-    await J.evaluate(([h]) => { location.hash = h; }, [`k=${sig}${ch ? '&chart=' + ch : ''}&print=jets`]);
+    await J.evaluate(([h]) => { location.hash = h; }, [`k=${sig}${ch ? '&chart=' + ch : ''}&print=jets&jets=fill`]);
     await up(J, sig);
     const k = await J.evaluate(() => window.fn.jetsStep(200));
     await waitFrames(J, 2);
@@ -7655,7 +7784,7 @@ section('Jets print', async () => {
   // no black space on the kinds of surface that had the most of it: a funnel, a cusp, mirrors that meet, a sphere
   let bareBad = '', bareList = '';
   for (const [sig, lim] of [['23f', 2], ['23i', 2], ['*632', 1], ['2*2', 1]]) {
-    await J.evaluate(([h]) => { location.hash = h; }, [`k=${sig}&print=jets`]);
+    await J.evaluate(([h]) => { location.hash = h; }, [`k=${sig}&print=jets&jets=fill`]);
     await up(J, sig);
     const k = await J.evaluate(() => window.fn.jetsStep(1500));
     await waitFrames(J, 2);
@@ -7702,7 +7831,7 @@ section('Jets print', async () => {
   };
   const vJetsO = await vOf('k=o&print=jets'), vChainO = await vOf('k=o&print=chain'), vJetsH = await vOf('k=3333&print=jets');
   ok(Math.abs(vJetsO - 0.9) < 1e-9 && Math.abs(vChainO - 0.45) < 1e-9 && Math.abs(vJetsH - 0.45) < 1e-9, 'the slide that goes on is twice as fast on the torus o in the Jets as in the chainmail, and on the disc it is as it was', `(o in the Jets ${vJetsO} of a unit a second, o in the chainmail ${vChainO}, 3333 in the Jets ${vJetsH})`);
-  await J.evaluate(() => { location.hash = 'k=3333&print=jets'; });
+  await J.evaluate(() => { location.hash = 'k=3333&print=jets&jets=fill'; });
   await up(J, '3333');
   // a frieze typed into the field opens in the commas when the print he wants cannot show a strip truly (his note of
   // the same day); the Jets can, so out of the Jets it stays in the Jets
@@ -7725,7 +7854,7 @@ section('Jets print', async () => {
     const sc = await browser.newContext({ viewport: { width: 1100, height: 800 } }), Sj = await sc.newPage();
     const sErr = [];
     Sj.on('pageerror', (e) => sErr.push(e.message));
-    await Sj.goto(simpleUrl + '#k=3333&print=jets', { waitUntil: 'load' });
+    await Sj.goto(simpleUrl + '#k=3333&print=jets&jets=fill', { waitUntil: 'load' });
     await Sj.waitForFunction(() => window.fn && window.fn.state);
     await up(Sj, '3333');
     const k = await Sj.evaluate(() => window.fn.jetsStep(240));
@@ -7737,7 +7866,7 @@ section('Jets print', async () => {
 
   // a phone: nothing of the Fluid print's bar, no strip to scroll by, and a finger pans
   {
-    const { ctx: mc, page: M } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=3333&print=jets', true, true);
+    const { ctx: mc, page: M } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=3333&print=jets&jets=fill', true, true);
     await up(M, '3333');
     await M.evaluate(() => window.fn.jetsStep(240));
     await waitFrames(M, 2);
@@ -7754,12 +7883,109 @@ section('Jets print', async () => {
     await rest(M);
     const place1 = await M.evaluate(() => window.fn.place()), m1 = await lookOf(M);
     const went = Math.max(...place0.map((v, i) => Math.abs(v - place1[i])));
-    // (the bar of Draw and Pan stands at the foot of the picture, clear of the keys at its head and wholly inside it)
-    const barFit = await M.evaluate(() => { const b = document.getElementById('fluid-bar').getBoundingClientRect(), st = document.getElementById('stage2').getBoundingClientRect(); const others = [...document.querySelectorAll('#stage2 .on-stage, #stage2 #chart-btn')].filter((e) => e.offsetParent !== null).map((e) => e.getBoundingClientRect()); const hits = others.filter((r) => !(r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom)).length; return { inside: b.left >= st.left - 0.5 && b.right <= st.right + 0.5 && b.top >= st.top - 0.5 && b.bottom <= st.bottom + 0.5, hits, w: b.width, h: b.height }; });
-    ok(m0.jets && m0.jets.on && m0.jets.jets.length === 4 && !m0.barHidden && m0.pressed === 'pan' && barFit.inside && barFit.hits === 0 && barFit.h >= 28 && fit.over <= 0 && c0.col > 15 && m0.dyeRes === 256 && went > 0.05 && m1.jets.on && !m1.lost && m1.steps > m0.steps, 'on a phone (390 wide) Jets fills the pattern with no strip to scroll by, the bar of Draw and Pan stands inside the picture clear of its keys with Pan pressed, and a finger on the picture pans while the jets stream', `(${c0.col.toFixed(0)} % coloured; the page ${fit.over} px wider than the screen; the bar ${Math.round(barFit.w)} x ${Math.round(barFit.h)}, over ${barFit.hits} keys; the finger moved the place ${went.toFixed(3)}; dye ${m0.dyeRes})`);
+    // (the pencil, and the key of the two looks beside it, stand at the foot of the picture, clear of the keys at its head and of each other, and wholly inside it)
+    const barFit = await M.evaluate(() => { const b = document.getElementById('draw-btn').getBoundingClientRect(), st = document.getElementById('stage2').getBoundingClientRect(); const others = [...document.querySelectorAll('#stage2 .on-stage, #stage2 #chart-btn')].filter((e) => e.id !== 'draw-btn' && e.offsetParent !== null).map((e) => e.getBoundingClientRect()); const hits = others.filter((r) => !(r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom)).length; return { inside: b.left >= st.left - 0.5 && b.right <= st.right + 0.5 && b.top >= st.top - 0.5 && b.bottom <= st.bottom + 0.5, hits, w: b.width, h: b.height }; });
+    ok(m0.jets && m0.jets.on && m0.jets.jets.length === 4 && !m0.barHidden && m0.pressed === 'pan' && barFit.inside && barFit.hits === 0 && barFit.h >= 28 && fit.over <= 0 && c0.col > 15 && m0.dyeRes === 256 && went > 0.05 && m1.jets.on && !m1.lost && m1.steps > m0.steps, 'on a phone (390 wide) Jets fills the pattern with no strip to scroll by, the pencil stands inside the picture clear of its other keys, not lit, and a finger on the picture pans while the jets stream', `(${c0.col.toFixed(0)} % coloured; the page ${fit.over} px wider than the screen; the pencil ${Math.round(barFit.w)} x ${Math.round(barFit.h)}, over ${barFit.hits} keys; the finger moved the place ${went.toFixed(3)}; dye ${m0.dyeRes})`);
     await mc.close();
   }
 }, 30);
+
+// ---- the Jets: flashes that fade. His words of Sat 5 Dec 2026: "for the jet visualization, I found it more
+// artistically pleasing when I had some black spots ... there's less contrast, so find a way to improve contrast and
+// keep it aesthetically pleasing", and of the fluid simulation he likes: "when I click, there are bright flashes of
+// light, and then it fades out, so I want this kind of contrast. Current jets: things are kind of just static
+// brightness. I need more contrast happening." The Jets open so now. The ink fades, so the ground goes dark again
+// where no stream feeds it; each jet beats, bright and wide as a beat begins and falling off after it, the jets out
+// of step with one another; and the wells on the cone points flash and go out, so none is a spot that stays (the
+// "constant circles" he had asked to be rid of on Fri 4 Dec). The even look of that day, ink that stays and fills
+// the picture, is behind the key beside the pencil and behind jets=fill in an address.
+section('Jets: flashes that fade', async () => {
+  const lightOf = (pg) => pg.evaluate(() => {
+    const sh = window.fn.shot(), d = sh.data, w = sh.w, h = d.length / 4 / w, kind = window.fn.state().kind;
+    const cx = w / 2, cy = h / 2, R = 0.44 * Math.min(w, h);
+    let n = 0, dark = 0, bright = 0, sum = 0;
+    for (let y = 2; y < h - 2; y += 3) for (let x = 2; x < w - 2; x += 3) {
+      if (kind !== 'E' && (x - cx) * (x - cx) + (y - cy) * (y - cy) > R * R) continue;
+      const i = 4 * (y * w + x), mx = Math.max(d[i], d[i + 1], d[i + 2]);
+      n++; sum += mx; if (mx < 60) dark++; if (mx > 190) bright++;
+    }
+    return { dark: (100 * dark) / n, bright: (100 * bright) / n, light: sum / n };
+  });
+  // (fifteen seconds of the jets, then a look every half second for six more)
+  const watch = async (pg) => {
+    await pg.evaluate(() => window.fn.jetsStep(900));
+    const rows = [];
+    for (let k = 0; k < 12; k++) { await pg.evaluate(() => window.fn.jetsStep(30)); rows.push(await lightOf(pg)); }
+    const col = (key) => rows.map((r) => r[key]), mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+    return { dark: mean(col('dark')), bright: mean(col('bright')), light: mean(col('light')), beat: Math.max(...col('bright')) / Math.max(0.01, Math.min(...col('bright'))) };
+  };
+  const upJ = (pg, sig) => pg.waitForFunction((sig) => { const s = window.fn.state(), fl = window.fn.fluid(); return (!sig || s.sig === sig) && s.print === 'jets' && fl.ready && fl.active && !s.moving && !!window.fn.jets(); }, sig || '');
+  const says = (r) => `dark ${r.dark.toFixed(0)} %, bright ${r.bright.toFixed(0)} %, the bright part at its most ${r.beat.toFixed(2)} times its least, ${r.light.toFixed(0)} of 255 of light in all`;
+  const night = { viewport: { width: 1100, height: 900 }, colorScheme: 'dark' };
+  const { ctx: gc, page: G } = await open(night, 'k=3333&print=jets', true, true);
+  await upJ(G);
+  const t0 = await G.evaluate(() => ({ look: window.fn.state().jetsLook, t: window.fn.jetsTune() }));
+  ok(t0.look === 'glow' && t0.t.engine.dyeFade > 0.99 && t0.t.engine.dyeFade < 1 && t0.t.engine.seepCap <= 0.15 && t0.t.jets.flash === 1, 'the Jets open with ink that fades: every step leaves a little less of it, and the seep fills bare ground only to a dim floor', `(${t0.t.engine.dyeFade} of the ink is left after a step; the seep fills up to ${t0.t.engine.seepCap})`);
+  const glow = await watch(G);
+  ok(glow.dark > 10 && glow.bright > 5 && glow.bright < 45 && glow.beat > 1.2, '3333 at night, from fifteen seconds in: part of the disc is dark again and part of it bright, and how much is bright rises and falls as the jets beat', `(${says(glow)})`);
+  await G.click('#glow-btn');
+  await G.waitForFunction(() => window.fn.state().jetsLook === 'fill');
+  const a1 = await state(G), k1 = await G.evaluate(() => ({ pressed: document.getElementById('glow-btn').getAttribute('aria-pressed'), title: document.getElementById('glow-btn').title }));
+  const fill = await watch(G);
+  ok(/&print=jets&jets=fill(&|$)/.test(a1.address) && k1.pressed === 'false' && /^Even/.test(k1.title) && fill.dark < 1 && fill.bright > 55 && fill.beat < 1.12 && glow.light < 0.75 * fill.light, 'the key beside the pencil goes to the even look, and the address says jets=fill: the same disc has no dark ground then, most of it is bright, and it is steady', `(${says(fill)})`);
+  await G.click('#glow-btn');
+  await G.waitForFunction(() => window.fn.state().jetsLook === 'glow');
+  const a2 = await state(G);
+  ok(!/jets=/.test(a2.address) && (await G.getAttribute('#glow-btn', 'aria-pressed')) === 'true', 'pressed again, the flashes are back and the address says nothing of the look');
+  // (addresses)
+  await G.evaluate(() => window.fn.setJetsLook('fill'));
+  await G.evaluate(() => { location.hash = 'k=238&print=jets'; });
+  await upJ(G, '238');
+  const a3 = await state(G);
+  await G.evaluate(() => { location.hash = 'k=238&print=jets&jets=fill'; });
+  await G.waitForFunction(() => window.fn.state().jetsLook === 'fill');
+  const a4 = await state(G);
+  ok(a3.jetsLook === 'glow' && !/jets=/.test(a3.address) && a4.jetsLook === 'fill' && /&jets=fill(&|$)/.test(a4.address), 'an address that names the Jets and no look opens them with the flashes, whatever was up before; one that says jets=fill opens the even look', `(${a3.address.replace(/&p=.*$/, '')} / ${a4.address.replace(/^.*&print=/, '…&print=')})`);
+  // (other surfaces: flat, a sphere, mirrors)
+  let bad = '', list = '';
+  for (const sig of ['2222', '2*2', '*632']) {
+    await G.evaluate(([h]) => { location.hash = h; }, [`k=${sig}&print=jets`]);
+    await upJ(G);
+    const r = await watch(G), fl = await G.evaluate(() => ({ lost: window.fn.fluid().lost, look: window.fn.state().jetsLook }));
+    list += ` ${sig}: ${says(r)};`;
+    if (!(fl.look === 'glow' && !fl.lost && r.dark > 4 && r.bright > 5 && r.bright < 50 && r.beat > 1.15)) bad += ` ${sig}: ${says(r)}, look ${fl.look}, lost ${fl.lost};`;
+  }
+  ok(!bad, 'on the flat 2222, the sphere 2∗2 and the kaleidoscope ∗632 it is the same: dark ground, bright ink, and a beat', bad || `(${list})`);
+  await gc.close();
+  // (by day the ground is white, and the ink fades to it: no white is mixed into the ink there)
+  const { ctx: dc, page: D } = await open({ viewport: { width: 1100, height: 900 }, colorScheme: 'light' }, 'k=3333&print=jets', true, true);
+  await upJ(D);
+  await D.evaluate(() => window.fn.jetsStep(900));
+  const day = await D.evaluate(() => {
+    const sh = window.fn.shot(), d = sh.data, w = sh.w, h = d.length / 4 / w, cx = w / 2, cy = h / 2, R = 0.44 * Math.min(w, h);
+    let n = 0, bare = 0, ink = 0;
+    for (let y = 2; y < h - 2; y += 3) for (let x = 2; x < w - 2; x += 3) {
+      if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > R * R) continue;
+      const i = 4 * (y * w + x), mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+      n++; if (mn > 205) bare++; if (mx - mn > 60) ink++;
+    }
+    return { bare: (100 * bare) / n, ink: (100 * ink) / n, hot: window.fn.jetsTune().jets.hot, look: window.fn.state().jetsLook };
+  });
+  ok(day.look === 'glow' && day.hot === 0 && day.bare > 5 && day.ink > 15, 'by day the Jets fade too, to the white ground: some of the disc is bare, a good part of it inked, and no white is mixed into the ink', `(bare ${day.bare.toFixed(0)} %, inked ${day.ink.toFixed(0)} %)`);
+  await dc.close();
+  // (a phone: the two keys stand side by side at the foot of the picture, each large enough for a finger)
+  const { ctx: mc, page: M } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' }, 'k=3333&print=jets', true, true);
+  await upJ(M);
+  const keys = await M.evaluate(() => {
+    const r = (id) => document.getElementById(id).getBoundingClientRect(), a = r('glow-btn'), b = r('draw-btn'), st = r('stage2');
+    const others = [...document.querySelectorAll('#stage2 .on-stage, #stage2 #chart-btn')].filter((e) => e.id !== 'glow-btn' && e.offsetParent !== null).map((e) => e.getBoundingClientRect());
+    return { a: [a.width, a.height], b: [b.width, b.height], apart: b.left - a.right, level: Math.abs(a.top - b.top), inside: a.left >= st.left && b.right <= st.right + 0.5 && a.bottom <= st.bottom + 0.5 && a.top >= st.top, hits: others.filter((q) => !(q.right <= a.left || q.left >= a.right || q.bottom <= a.top || q.top >= a.bottom)).length };
+  });
+  await M.tap('#glow-btn');
+  await M.waitForFunction(() => window.fn.state().jetsLook === 'fill');
+  ok(Math.min(...keys.a, ...keys.b) >= 34 && keys.apart >= 2 && keys.level < 1 && keys.inside && keys.hits === 0, 'on a phone the key of the looks stands beside the pencil at the foot of the picture, each large enough for a finger, over no other key; a tap on it goes to the even look', `(${keys.a.map(Math.round).join(' by ')} px and ${keys.b.map(Math.round).join(' by ')} px, ${Math.round(keys.apart)} px apart)`);
+  await mc.close();
+}, 24);
 
 // ---- a kaleidoscope opens with all its lines (his note of Fri 4 Dec 2026, of *732: "there are some uncomfortably
 // bright white lines on the corners, on the sides of the disc ... And the rest is gray. But when I move once,
