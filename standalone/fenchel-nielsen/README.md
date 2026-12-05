@@ -356,7 +356,7 @@ node --test          # 493 tests (19 on the Jets print: test/jets.test.js; 10 on
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 894 checks across 55 sections in headless Chrome (15 on the Jets print; 14 on where a kaleidoscope stands and what the round arrow brings back; 40 on the sync mark), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 907 checks across 56 sections in headless Chrome (15 on the Jets print; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group; 40 on the sync mark), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -4407,7 +4407,8 @@ Since the morning the scissors stood in the bar only while the Surface tab was u
 scissors on the Surface only"). Now, **while the scissors are on, they stand at the end of the pattern's bar too,
 pressed**, and a press there turns them off; they then leave that bar. With the scissors off the pattern's bar is
 as it was: the tabs, the prints, the ⓘ. The bar with the scissors in it is one line at 448, 390 and 360 px (its
-items 186, 38, 38 and 38 px), and two lines at 320 px, as the plain bar is there.
+items 186, 38, 38 and 38 px), and two lines at 320 px, as the plain bar is there. (The commit after this one puts
+a fourth icon in that bar, the key for the marks of the group: "A key for the marks of the group".)
 
 A surface that opens with the scissors on shows them at once. `∗2223` is one: its arc counts as a cut that was
 made (page.js, `decByDefault`), so its page opens with its card, its names and the Cut button. That is the surface
@@ -4548,8 +4549,169 @@ touches passes alone: "the famous ones" 55 of
 A real phone or tablet; Safari. The pictures were looked at in headless Chrome on the mini: nine polygons as they
 open and after a drag and the round arrow, at a phone's width.
 
+**Live** as commit `181e0e17` (Fri 4 Dec 2026), pushed at about 16:05. GitHub Pages served the three pages as
+`main` held them, byte for byte, at 16:07, and "where a kaleidoscope stands", "the famous ones: desktop", "his
+notes of Fri 4 Dec 2026: what the page plays", "the scissors and the names" and "the picture first" pass against
+its address, 150 of 150. Spacesheep version `1945a91a3635`: read back, the same text as the build; in its frame,
+on a desk and at a phone's width: the play button is 42 px (46 under a finger) and centred on the round arrow's
+line; an open bag's head has no sign, its key back takes the head (640 of 700 px on a desk, 373 of 433 at a
+phone's width), and a press in the head's middle leads back; `∗2223` opens with its corner of order 3 in the
+middle and the scissors pressed in the pattern's bar, a drag puts a view in the address, the round arrow takes it
+out again, and a press on the scissors there lets them go; the ⓘ of `ooooooo` has no word of the scissors; no
+error.
+
+## A key for the marks of the group (Fri 4 Dec 2026)
+
+His note of 14:45 that afternoon, made with the page open while
+[the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93) (`b22b271c`) was
+on the commit before this one:
+
+> I think I should have an icon next to the patterns icon that allow me to turn, generators and mirrors on and off.
+> And by default, when I switch to, jets, that gets turned off.
+
+### The key
+
+In the bar under the picture, right after the prints' key (the stack of sheets), stands a key with no word: **a
+mirror's line with a lens on one side and a triangle on the other**, the marks of points of order 2 and 3. It is
+38 px, as the other icons of the bar are. While the marks are shown it looks as they do. While they are hidden
+its drawing is faint and struck through. A press, a tap, Enter or the space bar turns it. It stands wherever the
+prints' key stands: in the pattern's bar, and not in the Surface's (in a wide window with the scissors on, where
+both pictures are up, both keys are there). On a bad orbifold, whose picture is a diagram, it is of no use and is
+greyed.
+
+The bar with it is one line at 448, 390 and 360 px, also with the scissors in it (five items then; at 360 px the
+tabs are 162 px wide in place of 186); at 320 px its icons take a line of their own, as before. A key of the bar
+that is of no use is greyed by a new rule of the bar (`.win-bar .btn-icon:disabled`), which greys the prints' key
+on a bad orbifold too.
+
+### What it hides
+
+"Generators and mirrors" is read as **the marks of the group**, all of them:
+
+- the mark at a point: the lens, the triangle, the square and so on that crystallographers draw, a ring with its
+  number at a point of high order, a dot where a copy is too small for a shape;
+- a mirror's line, and a crown's stretches of mirror;
+- the dashed line of a glide or a crosscap;
+- the dot at a point at infinity.
+
+What stays, since it is no mark of the group: the print itself; the arcs between a polygon's corners, the funnels'
+cuffs and a strip's edges; and all that the scissors show (the names, the dashed curve of a cut that can be made,
+the Cut button). **What the scissors have chosen keeps its mark and its line**, lit as before: with the marks
+hidden that is the one mark in the picture, and it says which feature is chosen.
+
+**A point whose mark is hidden is the same place to press**: a tap on it still turns the pattern about it ("What
+the page plays").
+
+### The Jets come up bare
+
+In the Jets the marks are **hidden unless asked for**; in every other print they are shown unless hidden. Where
+the Jets cannot be shown and the chainmail stands in for them, the marks are as in the other prints. Fluid, the
+print he paints on, keeps them: his note names the Jets.
+
+**His choice is kept apart for the Jets and for the other prints.** So the Jets come up bare whatever the key
+said elsewhere, and the print after them is as he left the prints before them: a press that showed the marks in
+the Jets is there when he comes back to the Jets, and a press that hid them in the chainmail holds through a
+visit to the Jets.
+
+### The address
+
+The address says `marks=0` or `marks=1` only where the marks are not as the print has them: `marks=0` on a print
+whose marks he hid, `marks=1` on Jets whose marks he showed. A link opens as it says. One that says nothing of
+the marks opens them as its print has them, whatever the key said on that page before. A surface that is typed
+into the field or picked from the book is drawn as the key stands.
+
+### The shared pane leaves its marks out
+
+The commas of a closed hyperbolic surface in the disc are laid by the pane of Two features, two handles
+(`../two-features-two-handles/src/pattern-ext.js` and `pattern-gl.js`), which draws marks and mirrors of its own,
+in its own blue and red, and had no way to leave them out. The first build of this key gave the pane up while the
+marks were hidden, and the page drew those commas itself: the whole picture then changed with the key, from the
+pane's one teal to the page's four colours. So the pane has a new option, **`model.bare`**: nothing of the group
+is marked (no mirror's line, no glide's axis, no mark at a gyration point or where mirrors cross, and no tint of
+the mirrors' red at the rim); the tiles, the print and the caller's own lines are drawn as ever. It is off unless
+asked for, in the pane's 2D drawing and in its WebGL2 one. This page asks for it while the key is off, and hands
+the pane the pattern anew with its view kept: the commas stand where they stood.
+
+Two features, two handles is built from the same two files, so its page is built anew with this commit. It never
+asks for the option, and its picture is as it was: 34 pictures of it before and after, under "How it is checked".
+
+### How it is drawn
+
+`disc.js`, `D.draw`: `o.marks === false` leaves the lists of marks empty before either drawer reads them (WebGL2
+and the 2D canvas draw from the same lists), but for what the scissors have chosen. With no point to mark, a
+picture in motion takes the same short path as one whose points WebGL2 has drawn. `D.marksShown()` says, for the
+checks, what the last picture was handed to mark.
+
+`page.js`: `marksPick` (his choice in the Jets and in the rest), `marksOn()`, `setMarks(on)`, `syncMarksUI()`;
+the word in `fullAddress` and `lookOf`; `bare` in the model `paneBuild` hands the pane. For the checks:
+`fn.state().marksOn`, `fn.setMarks(on)`, `fn.marksShown()`.
+
+### How it is checked
+
+`tools/check.mjs`, the new section "his note of Fri 4 Dec 2026: the marks' key", 13 checks, on a desk and a
+phone. Alone: `node tools/check-part.mjs "the marks' key"` (it then prints 14: the last says no error was
+logged).
+
+- The key: where it stands in the bar, its size, that it has no word, what it says to a screen reader, its look
+  while off; Enter and the space bar.
+- `3333` in the chainmail: 28 shapes and 20 dots with the key on, none with it off; 0.19 % of the picture
+  changes; with the key on again the picture is the first one to the pixel, and the address says nothing again.
+- A point whose mark is hidden still turns the pattern when pressed.
+- Mirrors and the rest, each picture back to the pixel: `∗632` (22 mirrors on the plane), `22×` (20 glides),
+  `3∗4` (3060 stretches of a crown's mirror), `23∞` (212 dots at infinity), `∗532` (180 stretches on the sphere),
+  `2∗22`.
+- The scissors: on `2345` with the key off no mark stands and the four names do; a chosen feature has its mark
+  (86 points of 249), and loses it when let go.
+- The pane: `3333` and `3∗4` in the commas keep the pane; its blue goes from 192 px to none and back, its red
+  from 13608 px to none and back; the commas stand where they stood.
+- The Jets: bare as they open, with no word in the address; a press shows the marks and the address says
+  `marks=1`; the two choices are kept apart through six changes of print.
+- A surface that is typed keeps the key; a plain address shows the marks; a bad orbifold's key is greyed.
+- Links: `marks=0`, `marks=1` on the Jets, and a `marks=1` that says what the print would do anyway.
+- A phone: the key in the pattern's bar, one line; a finger on it; out of the Surface's bar; with the scissors.
+
+The checks that spell the bar's order say it with the key in it, and the one that tries the bar from 448 px down
+to 320 px tries it with four icons.
+
+The whole of `tools/check.mjs`, in headless Chrome on the mini, with this on `181e0e17`: 893 of 907 in 56
+sections. The 14 that fail are not of this work and fail without it: thirteen of the 40 checks of "sync mark"
+(frame timing and the screen's helper on the mini; which of them fail changes from run to run: 14 in the run
+before this one, and the section run alone fails 14 of 40 with this and 15 of 40 on `181e0e17`), and "Fluid print
+falls back gracefully", stale since `6a13ef20`. The new section alone: 14 of 14 (its 13 and that no error was
+logged). Unit tests: 493 of 493, none new: the key is of the page and its drawing, which the checks in a browser
+try.
+
+Two features, two handles: its unit tests 113 of 113. Its page before and after, 17 addresses (the nine chips, a
+surface with five cone points, two friezes, five others typed) at a desk's size and a phone's: 33 of the 34
+pictures are the same file byte for byte. The other (`333∗` at a phone's width) differs in 132 px of 1 576 960,
+by 13 levels of 255 at most, all at the rounded corners of that page's two Pair chips and three at the page's
+edge, none in the pattern; `o33` differs from itself by the same 132 px between two pictures of one build.
+
+### His to judge
+
+- **The icon**: a mirror's line with a lens and a triangle; off, faint and struck through.
+- **What counts as a mark.** The arcs between a polygon's corners, the funnels' cuffs and a strip's edges stay;
+  so do the names and all else of the scissors.
+- **What the scissors have chosen keeps its mark** while the marks are hidden.
+- **A hidden point still turns the pattern** when it is pressed.
+- **Two choices**, one for the Jets and one for the other prints; Fluid counted with the other prints.
+- **The key out of the Surface's bar**, as the prints' key is.
+- **`marks=` in the address**, and that a link which says nothing of the marks shows them as its print has them.
+
+### Not tried
+
+A real phone or tablet; Safari. How much faster a picture with no marks is drawn was not measured. The pictures
+were looked at in headless Chrome on the mini: the chainmail of `3333`, `∗2223` (with the scissors), `∗632` and
+`∗532` with the key off, the commas of `3333` and `3∗4` in the pane with it off and on, the Jets of `3333` as
+they open and with the marks shown, the bar on a phone, and the key itself enlarged, light and dark.
+
 ## Choices of mine he has not judged
 
+- A key for the marks of the group (Fri 4 Dec 2026): the icon and its look while off; what counts as a mark (the
+  arcs between a polygon's corners, the funnels' cuffs, a strip's edges and the names stay); what the scissors
+  have chosen keeps its mark; a hidden point still turns the pattern; two choices, one for the Jets and one for
+  the other prints, with Fluid among the others; the key out of the Surface's bar; `marks=` in the address. The
+  list is in that section.
 - An open bag's head; where a kaleidoscope stands (Fri 4 Dec 2026): the key back at the head's left end and not in
   its middle, its filled look, the grip, the whole head but the cross leading back; the play button at 42 and 46 px
   with an edge, and the round arrows moved down to its line; the scissors in the pattern's bar only while they are
@@ -4737,10 +4899,16 @@ open and after a drag and the round arrow, at a phone's width.
 ## Not built
 
 - Of his notes of the afternoon of Fri 4 Dec 2026 (REQUESTS has them): the weave of `∗2223` in more than one
-  colour (14:19: the drawing of a print, not the page's controls); a key beside the prints' that turns the
-  generators and the mirrors on and off, off in the Jets unless asked for (14:45: not in this commit); Draw in the
-  Jets (14:49: the Jets print is another session's work of that day). `∗2223` opening with the scissors on is left
-  as it is. Why: "An open bag's head; where a kaleidoscope stands".
+  colour (14:19: the drawing of a print, not the page's controls); Draw in the Jets (14:49: the Jets print is
+  another session's work of that day). `∗2223` opening with the scissors on is left as it is. Why: "An open bag's
+  head; where a kaleidoscope stands". (The key of his note of 14:45 is built: "A key for the marks of the
+  group".)
+- Of his notes of 15:02 to 15:40 that day, which came while that key was built (REQUESTS has them): the two keys
+  at the page's top moved beside the field or into the bar (15:02: which, he does not say; left for his word);
+  a frieze's strip held at one height, sliding left and right only (15:10: not in this commit); and five of the drawing of
+  prints, four of them the Jets (15:03, 15:05, 15:14, 15:40: holes at a point of order 8, coarse jets on `2∗2`,
+  jets that should stand off the symmetric places, no blur while the Jets are scrolled) and one of Pebbles on the
+  sphere `2∗2` (15:06).
 - Of what the page plays (his notes of Fri 4 Dec 2026): more moments in the blur's hurried mode, which is what shows
   as ghosts at the outer edge of a fast turn on a hyperbolic pattern (what a slow device can keep up with: his to
   decide); a shutter for the globe, which is drawn on the 2D canvas; any masking at the rim, where a ring now

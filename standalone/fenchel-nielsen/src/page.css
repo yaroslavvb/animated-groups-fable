@@ -186,6 +186,17 @@ a { color: var(--accent); text-underline-offset: 2px; }
    the scissors on, both pictures are up: it stays.) */
 .work[data-main="surface"] #print-pick { display: none; }
 @media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #print-pick { display: inline-grid; } }
+/* The marks' key stands beside the prints' key, and only where that one stands (his note of Fri 4 Dec 2026, 14:45: "an
+   icon next to the patterns icon that allow me to turn generators and mirrors on and off"). It has no word: a mirror's
+   line with a lens and a triangle beside it, the marks of points of order 2 and 3. While the marks are shown it is
+   as the other icons are; while they are hidden its drawing is faint and struck through. */
+.work[data-main="surface"] #marks-btn { display: none; }
+@media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #marks-btn { display: inline-grid; } }
+#marks-btn .marks-strike { display: none; }
+#marks-btn[aria-pressed="false"] .marks-art { opacity: 0.38; }
+#marks-btn[aria-pressed="false"] .marks-strike { display: inline; }
+/* (a key of the bar that is of no use, as the prints' and the marks' are on a bad orbifold, looks it) */
+.win-bar .btn-icon:disabled { opacity: 0.4; cursor: default; }
 /* And the scissors are the surface's: they are in the bar only while the Surface tab is the one chosen (his ask,
    Fri 4 Dec 2026: "the "cut" button should be hidden and only appear when the "Surface" tab is active"). So the bar
    of the pattern is the print and the ⓘ, and the bar of the surface the ⓘ and the scissors. It is the button that

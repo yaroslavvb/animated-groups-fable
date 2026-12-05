@@ -38,6 +38,9 @@
 //   model.design(D)                     a print of one's own in place of Paisley
 //   model.lines = [{ a, b, color, width, dash, alpha, once, steps }]   lines in the tile's coordinates: on every tile, or once in the outlined one
 //   model.marks = [class id, ...]       corner classes brought out together
+//   model.bare = true                   nothing of the group is marked: no mirror's line, no glide's axis, no mark at
+//                                       a gyration point or where mirrors cross. The tiles, the print and the caller's
+//                                       own lines are drawn as ever (the Fenchel-Nielsen page's key for the marks, Dec 2026)
 // For a tile with no far side (a frieze's, frieze.js: it runs off to an end at infinity); all of it off unless given:
 //   model.area, model.reach             what the pane reads off a tile's corners: the area its scale is set by, and
 //                                       how far from its middle a tile matters (which tiles are listed and drawn)
@@ -1076,7 +1079,7 @@ export function createPattern(canvas, opts = {}) {
       return sPx >= 20 ? 0 : sPx >= 7 ? 1 : 2;
     };
     // the corner classes that get a mark, and from which corner each is drawn
-    const marked = A.classes.filter((c) => c.n > 1 && Number.isFinite(c.n)).map((c) => {
+    const marked = model.bare ? [] : A.classes.filter((c) => c.n > 1 && Number.isFinite(c.n)).map((c) => {
       const ref = model.markRefs && model.markRefs[c.id];
       const v = ref ? ref.v : c.verts[0];
       let toward = null;
@@ -1226,9 +1229,9 @@ export function createPattern(canvas, opts = {}) {
     ctx.fillStyle = css(FRONT_INK); ctx.fill(ink);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     if (showEdges) [[0.9, 0.2], [0.7, 0.16], [0.5, 0.12]].forEach(([w, a], b) => { ctx.lineWidth = w; ctx.strokeStyle = css(DARK, a); ctx.stroke(edge[b]); });
-    // mirrors and glide axes: red
+    // mirrors and glide axes: red (none of them on a bare pattern)
     const widths = [2.1, 1.4, 0.8];
-    A.stars.forEach((s, k) => {
+    if (!model.bare) A.stars.forEach((s, k) => {
       // chosen: bold. One of its corners chosen: left at full strength, since that corner is where these mirrors cross
       const on = pick && pick.t === '*' && pick.star === k, near = pick && pick.t === 'd' && pick.role === 'corner' && pick.star === k;
       if (on) {
@@ -1238,7 +1241,7 @@ export function createPattern(canvas, opts = {}) {
       ctx.strokeStyle = css(RED, on || near || !pick ? 1 : dim);
       mirrors[k].forEach((p, b) => { ctx.lineWidth = widths[b] * (on ? 1.85 : 1); ctx.stroke(p); });
     });
-    A.glides.forEach((g, k) => {
+    if (!model.bare) A.glides.forEach((g, k) => {
       const on = pick && pick.t === 'x' && pick.k % A.glides.length === k;
       const a0 = on || !pick ? 1 : dim;
       if (on) {
@@ -1329,7 +1332,7 @@ export function createPattern(canvas, opts = {}) {
           if (glow > 0) schedule();
           ctx.lineWidth = 2.6; ctx.strokeStyle = css(DARK, 0.95); ctx.stroke(out);
           // mirrors of the tile on top of its outline, in red
-          for (let i = 0; i < n; i++) if (starOf[i] >= 0) { const p = new Path2D(); line(p, Q[i], Q[(i + 1) % n], stepsFor(Q[i], Q[(i + 1) % n])); const on = pick && pick.t === '*' && pick.star === starOf[i]; ctx.strokeStyle = css(RED, on || !pick ? 1 : 0.6); ctx.lineWidth = on ? 4.4 : 3; ctx.stroke(p); }
+          if (!model.bare) for (let i = 0; i < n; i++) if (starOf[i] >= 0) { const p = new Path2D(); line(p, Q[i], Q[(i + 1) % n], stepsFor(Q[i], Q[(i + 1) % n])); const on = pick && pick.t === '*' && pick.star === starOf[i]; ctx.strokeStyle = css(RED, on || !pick ? 1 : 0.6); ctx.lineWidth = on ? 4.4 : 3; ctx.stroke(p); }
           // glued edges: the two of a pair alike, in the pair's colour and with its number of arrowheads (pairs.js)
           const glued = [];
           for (let i = 0; i < n; i++) {

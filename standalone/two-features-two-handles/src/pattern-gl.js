@@ -1394,8 +1394,10 @@ export function createHyperbolicGL(canvas2d) {
         commaSamples.push({ atH, atD: toDisc(atH), rad: desRad[si] || 0, pts });
       }
 
+      // (model.bare: nothing of the group is marked: no glide's axis here, no mark and no mirror's line below)
+      const bare = !!model.bare;
       const repSegs = [];
-      A.glides.forEach((g, k) => {
+      if (!bare) A.glides.forEach((g, k) => {
         if (g.seg) repSegs.push({
           a: g.seg[0], b: g.seg[1], color: RED, alpha: 1, width: 2.1, dash: [2.1 * 3.2, 2.1 * 3],
           kind: 0, grpIdx: k, scaleMode: 0, groupId: k,
@@ -1417,7 +1419,7 @@ export function createHyperbolicGL(canvas2d) {
       });
 
       const alsoSet = model.marks ? new Set(model.marks) : null;
-      const marked = A.classes.filter((c) => c.n > 1 && Number.isFinite(c.n)).map((c) => {
+      const marked = bare ? [] : A.classes.filter((c) => c.n > 1 && Number.isFinite(c.n)).map((c) => {
         const ref = model.markRefs && model.markRefs[c.id];
         const v = ref ? ref.v : c.verts[0];
         let toward = null;
@@ -1513,7 +1515,7 @@ export function createHyperbolicGL(canvas2d) {
       for (let i = 0; i < n; i++) {
         const N = norms[i], im = invMaps2[i], Se = S_edges[i];
         const e = D.edges[i], nextLast = e.mirror ? i : e.to;
-        putVec4(foldData, 0 * MAX_EDGES, i, N[0], N[1], N[2], starOf[i] + 1);
+        putVec4(foldData, 0 * MAX_EDGES, i, N[0], N[1], N[2], bare ? 0 : starOf[i] + 1);   // (the star's number is read only to draw its mirror)
         putVec4(foldData, 1 * MAX_EDGES, i, im[0], im[1], im[2], im[3]);
         putVec4(foldData, 2 * MAX_EDGES, i, im[4] ? 1 : 0, nextLast, edgeLens[i], N[3]);
         putVec4(foldData, 3 * MAX_EDGES, i, Se[0], Se[1], Se[2], Se[3]);
@@ -1573,7 +1575,7 @@ export function createHyperbolicGL(canvas2d) {
       }
 
       const inkFrac = Math.min(0.42, Math.max(0.10, totalCommaArea / Math.max(0.05, area)));
-      const baseMix = (A.stars.length && !hasIdealCorners) ? 0.35 : 0;
+      const baseMix = (A.stars.length && !hasIdealCorners && !bare) ? 0.35 : 0;
       const baseC = [
         FRONT[0] + (RED[0] - FRONT[0]) * baseMix,
         FRONT[1] + (RED[1] - FRONT[1]) * baseMix,
@@ -1589,7 +1591,7 @@ export function createHyperbolicGL(canvas2d) {
         atD: toDisc(D.at),
         hScale,
         showEdges: model.tileEdges !== false ? 1 : 0,
-        hasMirrors: A.stars.length > 0 ? 1 : 0,
+        hasMirrors: A.stars.length > 0 && !bare ? 1 : 0,
         dimMarks: model.dimMarks === false ? 0 : 1,
         maxSegHalfW,
         nEdges: n,

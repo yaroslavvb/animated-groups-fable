@@ -103,7 +103,7 @@ function ensureGeoFresh() {
     if (fluidy()) ensureFluidDomain(true, oldPicToDom);
   }
 }
-const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), printEl = $('print'), printPickBtn = $('print-pick'), printMenuEl = $('print-menu');
+const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), printEl = $('print'), printPickBtn = $('print-pick'), printMenuEl = $('print-menu'), marksBtn = $('marks-btn');
 let twisting = null, twistOff = 0;   // the cut whose Twist is being moved just now (a handle's tube then shows its line)
 let active = null;             // the cut whose card is pointed at or being moved
 let glide = null;              // the pattern on its way to a cut (the target on a card): { id, auto, p, b, e, t0 }
@@ -157,6 +157,16 @@ const poorOnFrieze = (kind) => kind !== 'commas' && kind !== 'fluid' && kind !==
 const strandy = () => print.kind !== 'commas' && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && print.kind !== 'jets';
 /** The two prints the fluid simulation draws: Fluid (he paints) and Jets (the surface's own features stream, he only slides the picture). */
 const fluidy = () => print.kind === 'fluid' || print.kind === 'jets';
+// The marks of the group in the pattern: the points' marks (his "generators") and the mirrors' lines. A key beside the
+// prints' key turns them off and on (his note of Fri 4 Dec 2026, 14:45: "I should have an icon next to the patterns
+// icon that allow me to turn generators and mirrors on and off. And by default, when I switch to jets, that gets
+// turned off"). In the Jets they are off unless asked for; in every other print, and where the Jets cannot be shown
+// and the chainmail stands in, on. His choice is kept apart for the Jets and for the other prints: so the Jets come
+// up bare whatever he had elsewhere, and the print after them is as he left the prints before them.
+const marksPick = { jets: null, rest: null };                             // (his choice in each: true, false, or null for the print's own answer)
+const marksSlot = () => (print.kind === 'jets' && !!fluidDomain ? 'jets' : 'rest');
+const marksDefault = () => marksSlot() !== 'jets';
+const marksOn = () => { const pick = marksPick[marksSlot()]; return pick === null ? marksDefault() : pick; };
 /** Is the print one of bands along the closed geodesics (the Weave, or the Kagome weave)? */
 const woven = () => print.kind === 'weave' || print.kind === 'kagome';
 
@@ -669,7 +679,32 @@ function syncFluidUI() {
         : 'The pattern. Drag to slide it. With the scissors on, tap a collar or a belt to choose that feature.'
     );
   }
+  syncMarksUI();                                                          // (the Jets come and go here, and with them what the marks' key shows)
 }
+/** The marks' key says what it would do. It is no use on a bad orbifold, whose picture is a diagram and has no marks. */
+function syncMarksUI() {
+  if (!marksBtn) return;
+  const on = marksOn(), isBad = !!m && m.kind === 'B';
+  marksBtn.setAttribute('aria-pressed', String(on));
+  marksBtn.disabled = isBad;
+  marksBtn.title = isBad ? 'Bad orbifold: no marks to show' : on ? 'The points\u2019 marks and the mirrors\u2019 lines are shown: tap to hide them' : 'The points\u2019 marks and the mirrors\u2019 lines are hidden: tap to show them';
+  marksBtn.setAttribute('aria-label', on ? 'Marks of the group: shown. Press to hide the points\u2019 marks and the mirrors\u2019 lines.' : 'Marks of the group: hidden. Press to show the points\u2019 marks and the mirrors\u2019 lines.');
+}
+/** The marks of the group, on or off: the pattern is drawn anew where it stands. */
+function setMarks(on, quiet = false) {
+  on = !!on;
+  if (on === marksOn()) { syncMarksUI(); return; }
+  marksPick[marksSlot()] = on === marksDefault() ? null : on;
+  syncMarksUI();
+  endStreak();
+  // (the shared pane draws the marks of the commas it lays: it is handed the pattern anew, bare or marked, and keeps
+  // its view, so the picture stands where it stood)
+  if (!fluidy()) paneBuild(false, false);
+  fluidOverlayDirty = true; fluidNeedsRender = true;
+  dirty2 = true; request();
+  if (!quiet) address();
+}
+if (marksBtn) marksBtn.addEventListener('click', () => setMarks(!marksOn()));
 function setFluidMode(mode) {
   if (mode !== 'draw' && mode !== 'pan') return;
   if (mode === fluidMode) { syncFluidUI(); return; }
@@ -1005,7 +1040,8 @@ function paneBuild(moving = false, fresh = false) {
   // (everything is handed over in the tile's own frame: picture = Ci frame)
   const paneR = moving ? Math.min(disc.radius(), 4.2) : disc.radius();
   const raw = scene(m, paneR), shapes = designOf(raw).map((sh) => ({ pts: sh.pts.map((q) => apply(T.C, q)) })), refs = markRefsOf(T, raw);
-  const model = { D: T.D, A: T.A, design: () => shapes, lines: [], dots: [], markRefs: refs, outline: false, tileEdges: false, dimMarks: false, center: [0, 0, 1] };
+  // (bare: with the marks' key off the pane leaves its mirrors' lines and its points' marks out)
+  const model = { D: T.D, A: T.A, design: () => shapes, lines: [], dots: [], markRefs: refs, outline: false, tileEdges: false, dimMarks: false, bare: !marksOn(), center: [0, 0, 1] };
   try {
     const v = paneOn && !fresh ? pane.getView() : null;
     if (!v) pane.set({ ...model, firstV: T.Ci.slice() }, {});
@@ -2039,7 +2075,7 @@ function draw2(preRaw = null, motion = null) {
       sel: { cones, cuts: new Set() },
       names: feats.map((x) => (!decomposing ? null : x.name)),
       dark: isDark(),
-      fluid: fluidOn,
+      fluid: fluidOn, marks: marksOn(),
     });
     times.paint = performance.now() - t2;
     return;
@@ -2161,7 +2197,7 @@ function draw2(preRaw = null, motion = null) {
     preview: sel.length === 2 ? pv : null,
     names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(extraCorners.map(() => null)),
     rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion,
-    lod: lodGov.lod, drsTier: lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false,
+    lod: lodGov.lod, drsTier: lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(),
   });
   times.paint = performance.now() - t2;
   const jsFrame = times.scene + times.paint + times.weave + times.collars;
@@ -2781,6 +2817,7 @@ function fullAddress() {
   const base = encode(m), tok = endTokens(m), f = freshOf(base, tok), parts = [base];
   if (m.kind === 'H' && chartKind !== 'disc') parts.push('chart=' + chartKind);
   if (print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);  // (a bare address shows the chainmail; of a frieze, the commas)
+  if (marksOn() !== marksDefault()) parts.push('marks=' + (marksOn() ? 1 : 0));   // (the marks of the group: said only where they are not as the print has them)
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
   const v = viewToken(m);
   if (v && !sameView(v, f.v)) parts.push('v=' + v);
@@ -2837,6 +2874,7 @@ function lookOf(hash, model) {
     dec: q.has('dec') ? q.get('dec') !== '0' : decByDefault(model, !!q.get('s')), info: q.get('info') === '1',
     zip: q.has('zip') && /^\d+$/.test(q.get('zip')) ? Number(q.get('zip')) : null,
     go: q.get('play') === '1',
+    marks: q.has('marks') ? q.get('marks') !== '0' : null,
   };
 }
 /**
@@ -2919,6 +2957,9 @@ function load(model, { keepField = false, look = null } = {}) {
     fluidGL.setVisible(false);
     syncFluidUI();
   }
+  // (an address: the marks as it says, or as its print has them. A surface typed or picked: as he had them.)
+  if (look) { marksPick.jets = marksPick.rest = null; if (typeof look.marks === 'boolean' && look.marks !== marksDefault()) marksPick[marksSlot()] = look.marks; }
+  syncMarksUI();
   // (from an address: the figure as it stood, and where he looked at it from)
   L = (look && look.g && layoutFrom(viewOf(), look.g, endTokens(m).end)) || build(viewOf()); now3 = L;
   if (look) stage.view = { ...look.eye };
@@ -3330,4 +3371,4 @@ function lodStill(lod = 0, tier = 0, motion = null) {
 // (state().settling: the pattern's names are still to come up. A pattern out of sight is not drawn since 3 Dec 2026
 // (the frame loop passes it over), so its names would be "to come" for as long as the Surface is in front: only a
 // pattern that is shown can be settling. tools/check.mjs waits on this, and hung on a phone with the Surface in front.)
-window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), kagomeStatus: () => ({ ...evalKagomeStatus(true) }), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => { const ks = evalKagomeStatus(true); return { sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, zipSteps, prints: PRINTS.slice(), listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [], kagomeOk: !!ks.ok, kagomeReason: ks.reason || null, fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }; }, motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, sync: { get: () => { const st = syncStats(); return { ...st, ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe, mark: { ...syncMark(st, performance.now()), face: meterFace().text } }; }, reset: () => { syncMon.reset(); screenLink.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }, set: (cfg = {}) => { let changed = false; if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; } if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; } if (changed) { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); } /* (screen: true or false, or a helper's own port or address on this computer, which is not kept) */ if (cfg.screen !== undefined) setScreenWatch(!!cfg.screen, { url: typeof cfg.screen === 'string' || typeof cfg.screen === 'number' ? cfg.screen : null, keep: cfg.keep !== false }); return { ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe, screen: screenLink.stats().asked }; } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, names: () => disc.names(), marks: () => disc.marks(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0, laps: play.laps || 0, lead: !!play.lead, F: play.kind === 'go' && play.F ? play.F.slice() : null } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until, speed) => goOn(on, until, speed), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState(), jets: () => (jetSet ? { on: jetsOn(), clock: jetClock, kind: jetSet.kind, radius: jetSet.radius, jets: jetSet.jets.map((j) => ({ name: j.name, kind: j.kind, order: j.order === Infinity ? 'inf' : j.order || 0, f: j.fi, ink: j.ink, radius: j.radius, wide: j.wide === undefined ? j.radius : j.wide, live: j.live === undefined ? 1 : j.live, moved: !!j.moved, copies: j.copies ? j.copies.length : 0 })) } : null), jetsTune: (o = {}) => { Object.assign(JET_TUNE, o.jets || {}); Object.assign(JET_ENGINE, o.engine || {}); if (print.kind === 'jets') { fluidGL.setTuning(JET_ENGINE); if (fluidDomain) jetSet = carryJets(jetSet, buildJets(m, fluidDomain)); } return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE } }; }, jetsStep: (n = 60, dt = 1 / 60) => { ensureFluidDomain(true); let k = 0; for (; k < n && jetsOn() && fluidGL.isActive(); k++) { feedJets(dt); fluidGL.step(dt); } fluidNeedsRender = true; request(); return k; } };
+window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), kagomeStatus: () => ({ ...evalKagomeStatus(true) }), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => { const ks = evalKagomeStatus(true); return { sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, zipSteps, prints: PRINTS.slice(), listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [], kagomeOk: !!ks.ok, kagomeReason: ks.reason || null, fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, marksOn: marksOn(), info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }; }, motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, sync: { get: () => { const st = syncStats(); return { ...st, ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe, mark: { ...syncMark(st, performance.now()), face: meterFace().text } }; }, reset: () => { syncMon.reset(); screenLink.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }, set: (cfg = {}) => { let changed = false; if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; } if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; } if (changed) { syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); } /* (screen: true or false, or a helper's own port or address on this computer, which is not kept) */ if (cfg.screen !== undefined) setScreenWatch(!!cfg.screen, { url: typeof cfg.screen === 'string' || typeof cfg.screen === 'number' ? cfg.screen : null, keep: cfg.keep !== false }); return { ahead: framesAhead(), probe: syncProbeOn, canSee: !!syncProbe, screen: screenLink.stats().asked }; } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, setMarks: (on) => setMarks(on), names: () => disc.names(), marks: () => disc.marks(), marksShown: () => disc.marksShown(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0, laps: play.laps || 0, lead: !!play.lead, F: play.kind === 'go' && play.F ? play.F.slice() : null } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until, speed) => goOn(on, until, speed), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState(), jets: () => (jetSet ? { on: jetsOn(), clock: jetClock, kind: jetSet.kind, radius: jetSet.radius, jets: jetSet.jets.map((j) => ({ name: j.name, kind: j.kind, order: j.order === Infinity ? 'inf' : j.order || 0, f: j.fi, ink: j.ink, radius: j.radius, wide: j.wide === undefined ? j.radius : j.wide, live: j.live === undefined ? 1 : j.live, moved: !!j.moved, copies: j.copies ? j.copies.length : 0 })) } : null), jetsTune: (o = {}) => { Object.assign(JET_TUNE, o.jets || {}); Object.assign(JET_ENGINE, o.engine || {}); if (print.kind === 'jets') { fluidGL.setTuning(JET_ENGINE); if (fluidDomain) jetSet = carryJets(jetSet, buildJets(m, fluidDomain)); } return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE } }; }, jetsStep: (n = 60, dt = 1 / 60) => { ensureFluidDomain(true); let k = 0; for (; k < n && jetsOn() && fluidGL.isActive(); k++) { feedJets(dt); fluidGL.step(dt); } fluidNeedsRender = true; request(); return k; } };

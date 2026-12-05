@@ -109,6 +109,7 @@ export function patDprOf(i, dpr, W, H) {
   return Math.max(floorDpr, baseDpr * f);
 }
 
+const NONE = Object.freeze([]);
 export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, onTurn = () => {}, isPainting = () => false, onPaintStart = () => {}, onPaintMove = () => {}, onPaintEnd = () => {} } = {}) {
   const baseCtx = canvas.getContext('2d');
   let ctx = baseCtx;
@@ -270,6 +271,16 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   /** What the last picture marked (for the checks): { n: { order: how many shapes }, big: { order: the largest, { x, y, r, ang } in CSS px }, dots }. */
   let markStats = { n: {}, big: {}, dots: 0 };
   D.marks = () => markStats;
+  /**
+   * What of the group's marks the last picture was handed to draw (for the checks; WebGL2 and the 2D path draw from
+   * the same lists): { off: the marks' key is off, cones: points with a mark, mirrors, crosses: lines of crosscaps,
+   * segs: a crown's stretches of mirror, glides, ideal: dots of points at infinity }.
+   */
+  let shownRef = null;
+  D.marksShown = () => {
+    const r = shownRef, len = (a) => (a ? a.length : 0), count = (a, key) => { let k = 0; if (a) for (const l of a) if (l[key]) k++; return k; };
+    return r ? { off: r.off, cones: len(r.cones), mirrors: count(r.lines, 'mirror'), crosses: count(r.lines, 'cross'), segs: len(r.segs), glides: len(r.glides), ideal: len(r.ideal) } : null;
+  };
   /** How the last picture drew its commas (for the checks): { round: copies drawn as curves, plain: with straight sides, sizes: how large each feature's print is }. */
   let commaStats = { round: 0, plain: 0, sizes: [] }, s2x = new Float64Array(64), s2y = new Float64Array(64);
   D.commaStats = () => commaStats;
@@ -321,6 +332,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const traceDiscGeodesic = (path, n) => traceDiscLine(path, n, cx, cy, Rpx);
     const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
     const isFluid = !!o.fluid;
+    // The marks of the group, off (o.marks === false; his note of Fri 4 Dec 2026, 14:45: "an icon next to the patterns
+    // icon that allow me to turn generators and mirrors on and off"). Then nothing of these is drawn: a point's mark
+    // (the lens, the triangle, the square, a ring with its number, a dot), a mirror's line, a crown's stretches of
+    // mirror, the dashed line of a crosscap or a glide, the dot of a point at infinity. What the scissors have chosen
+    // keeps its mark and its line, lit as before: that is the cutting's own display, and it says which. The arcs
+    // between a polygon's corners, the funnels' cuffs and a strip's edges are no marks, and stay.
+    const marksOff = o.marks === false;
 
     // ---- Thurston bad orbifolds ('B'): lifted-cover holonomy obstruction diagram
     if (o.kind === 'B') {
@@ -707,14 +725,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
       // 4. Spherical mirror arcs & antipodal glides
       const mInkS = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.82)' : 'rgba(70,84,104,0.78)'));
-      if (scS && scS.segs && scS.segs.length) {
+      shownRef = { off: marksOff, cones: marksOff ? null : scS && scS.cones, lines: null, segs: marksOff ? null : scS && scS.segs, glides: marksOff ? null : scS && scS.glides, ideal: null };
+      if (!marksOff && scS && scS.segs && scS.segs.length) {
         const mp = new Path2D();
         for (const seg of scS.segs) {
           if (Array.isArray(seg) && seg.length >= 2) traceS2(mp, seg, null, false, false);
         }
         ctx.lineWidth = isFluid ? 1.1 : 1.4; ctx.strokeStyle = mInkS; ctx.stroke(mp);
       }
-      if (scS && scS.glides && scS.glides.length) {
+      if (!marksOff && scS && scS.glides && scS.glides.length) {
         const gp = new Path2D();
         for (const g of scS.glides) {
           const pts = g.pts || g;
@@ -729,7 +748,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const ordsS = o.orders || null, ringBadgesS = [];
       ctx.beginPath();
       let hasDotsS = false;
-      for (const c of (scS && scS.cones) || []) {
+      for (const c of (!marksOff && scS && scS.cones) || []) {
         if (!c.p || c.p[2] < 0.02) continue;
         const ord = ordsS ? ordsS[c.f] : (c.order || 0);
         const px = cx + Rpx * c.p[0], py = cy - Rpx * c.p[1];
@@ -798,6 +817,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const sc = o.scene, n = o.colors.length && o.names ? o.names.length : o.collar.length, selC = (o.sel && o.sel.cones) || new Set(), selK = (o.sel && o.sel.cuts) || new Set();
     const byF = Array.from({ length: n }, () => []);
     for (const c of sc.cones) byF[c.f].push(c);
+    // (what of the scene is drawn as marks: all of it; or, with the marks off, what the scissors have chosen)
+    const lit = o.mark || null, chosen = marksOff && (selC.size > 0 || selK.size > 0 || !!(lit && lit.size));
+    const conesShown = !marksOff ? sc.cones : chosen ? sc.cones.filter((c) => selC.has(c.f) || !!(lit && lit.has(c.f))) : NONE;
+    const linesShown = !marksOff || !sc.lines ? sc.lines || null : sc.lines.filter((l) => !(l.mirror || l.cross) || selK.has(l.c));
+    const segsShown = marksOff ? null : sc.segs || null, glidesShown = marksOff ? null : sc.glides || null;
+    const idealShown = !marksOff ? sc.ideal || null : chosen && sc.ideal ? sc.ideal.filter((c) => selC.has(c.f)) : null;
+    shownRef = { off: marksOff, cones: conesShown, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown };
     const RIB = o.ribbon || 0.075;
     const MARK_SHAPE_MIN = 1.6;          // (px: a mark smaller than this is a dot)
     const canUseChainGL = (collar) => {
@@ -821,8 +847,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       usedGL = chainGL.render({
         W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, kind: o.kind, ground, edge, dark, ribbon: RIB,
         collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, selK, n,
-        motion: o.motion || null, cones: sc.cones, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
-        funnels, lines: sc.lines || null, segs: sc.segs || null, glides: sc.glides || null, ideal: sc.ideal || null,
+        motion: o.motion || null, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
+        funnels, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown,
         orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
         chart, uhpAngle, lod, drsTier,
       });
@@ -833,24 +859,25 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const glDrewSegs = !!(glInfo && (glInfo.drewSegs || glInfo.drewOverlay));
     const glDrewIdeal = !!(glInfo && (glInfo.drewIdeal || glInfo.drewOverlay));
 
-    const hasRingOrder = !!(o.orders && o.orders.some(isRingOrder));
+    const hasRingOrder = !!(o.orders && o.orders.some(isRingOrder)) && conesShown.length > 0;
     // #c2 overlay fast path: when WebGL2 already drew ribbons + cones and there are no dynamic 2D overlays,
     // keep the static outer rim cached on #c2 without clearRect or 2D Skia rasterization.
-    if (usedGL && glDrewCones) {
+    // (with the marks off there are no cone points for WebGL2 to draw: the same path while it blurs)
+    if (usedGL && (glDrewCones || (marksOff && !conesShown.length && !!glInfo && !!glInfo.blurActive))) {
       let hasLineArt = false;
-      if (!glDrewLines && o.kind === 'H' && !over && sc.lines) {
-        for (let i = 0; i < sc.lines.length; i++) if (sc.lines[i].mirror || sc.lines[i].cross || sc.lines[i].arc) { hasLineArt = true; break; }
+      if (!glDrewLines && o.kind === 'H' && !over && linesShown) {
+        for (let i = 0; i < linesShown.length; i++) if (linesShown[i].mirror || linesShown[i].cross || linesShown[i].arc) { hasLineArt = true; break; }
       }
       if (!glDrewLines && o.kind === 'E' && !over) {
-        if (sc.glides && sc.glides.length) hasLineArt = true;
-        else if (sc.lines) {
-          for (let i = 0; i < sc.lines.length; i++) if (sc.lines[i].mirror || sc.lines[i].cross || sc.lines[i].open) { hasLineArt = true; break; }
+        if (glidesShown && glidesShown.length) hasLineArt = true;
+        else if (linesShown) {
+          for (let i = 0; i < linesShown.length; i++) if (linesShown[i].mirror || linesShown[i].cross || linesShown[i].open) { hasLineArt = true; break; }
         }
       }
       const hasRungs = !!(o.kind === 'H' && !over && sc.rungs && sc.rungs.length);
-      const hasSegs = !glDrewSegs && !over && !!(sc.segs && sc.segs.length);
+      const hasSegs = !glDrewSegs && !over && !!(segsShown && segsShown.length);
       const hasPreview = !!(o.preview && o.preview.a);
-      const hasIdeal = !glDrewIdeal && !!(o.kind === 'H' && sc.ideal && sc.ideal.length);
+      const hasIdeal = !glDrewIdeal && !!(o.kind === 'H' && idealShown && idealShown.length);
       const rest = o.rest === undefined ? true : !!o.rest;
       const hasNames = !!(o.names && (tags.list.length > 0 || tags.fresh || tags.force || (rest && o.names.some(Boolean))));
       if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder) {
@@ -2047,7 +2074,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const selPorts = new Path2D();
         let hasSelPort = false;
         ctx.beginPath();
-        for (const c of sc.cones) {
+        for (const c of conesShown) {
           if (c.corner && !(ords && marked(ords[c.f]))) continue;
           if (!selC.has(c.f)) continue;
           let px, py, k;
@@ -2072,7 +2099,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         }
       }
       ctx.beginPath();
-      for (const c of sc.cones) {
+      for (const c of conesShown) {
         if (c.port && !c.corner) continue;                                  // (an end of a handle is no point: its comma is all of it)
         if (c.corner && !(ords && marked(ords[c.f]))) continue;             // (a corner at infinity has its dot on the rim)
         if (over && !(big && big.has(c.f))) continue;                       // (the pane marks the cone points itself)
@@ -2126,7 +2153,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
     } else if (hasRingOrder) {
       // Overlay crisp integer ring badges on #c2 over WebGL2 hollow rings for orders >= 10 (2,3,13; 2,3,30; ...)
-      for (const c of sc.cones) {
+      for (const c of conesShown) {
         if (c.port && !c.corner) continue;
         const ord = ords ? ords[c.f] : 0;
         if (!isRingOrder(ord)) continue;
@@ -2162,7 +2189,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           traceDiscGeodesic(target, n);       // (the arc itself, at rest and in motion alike: see arcOn)
         }
       };
-      for (const l of sc.lines || []) {
+      for (const l of linesShown || []) {
         if (l.mirror) {
           const target = selK.has(l.c) ? new Path2D() : mirrorPath;
           traceHypLine(target, l.n);
@@ -2211,7 +2238,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const big = Math.hypot(W, H) / D.scaleE + 2;
       const mirP = new Path2D(), crossP = new Path2D(), openP = new Path2D();
       let hasMir = false, hasCr = false, hasOp = false;
-      for (const l of sc.lines || []) {
+      for (const l of linesShown || []) {
         if (!l.p || !l.t) continue;
         const ax = cx + D.scaleE * (l.p[0] - l.t[0] * big), ay = cy - D.scaleE * (l.p[1] - l.t[1] * big);
         const bx = cx + D.scaleE * (l.p[0] + l.t[0] * big), by = cy - D.scaleE * (l.p[1] + l.t[1] * big);
@@ -2219,7 +2246,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         else if (l.cross) { crossP.moveTo(ax, ay); crossP.lineTo(bx, by); hasCr = true; }
         else if (l.open) { openP.moveTo(ax, ay); openP.lineTo(bx, by); hasOp = true; }
       }
-      for (const seg of sc.segs || []) {
+      for (const seg of segsShown || []) {
         if (Array.isArray(seg) && seg.length >= 2) {
           mirP.moveTo(cx + D.scaleE * seg[0][0], cy - D.scaleE * seg[0][1]);
           mirP.lineTo(cx + D.scaleE * seg[1][0], cy - D.scaleE * seg[1][1]);
@@ -2232,9 +2259,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         ctx.strokeStyle = dark ? 'rgba(130,190,210,0.48)' : 'rgba(0,114,178,0.38)';
         ctx.stroke(openP);
       }
-      if (hasCr || (sc.glides && sc.glides.length)) {
+      if (hasCr || (glidesShown && glidesShown.length)) {
         const gp = crossP;
-        for (const g of sc.glides || []) {
+        for (const g of glidesShown || []) {
           if (!g.p || !g.t) continue;
           gp.moveTo(cx + D.scaleE * (g.p[0] - g.t[0] * big), cy - D.scaleE * (g.p[1] - g.t[1] * big));
           gp.lineTo(cx + D.scaleE * (g.p[0] + g.t[0] * big), cy - D.scaleE * (g.p[1] + g.t[1] * big));
@@ -2249,7 +2276,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (hasOp || hasCr) ctx.setLineDash([]);
     }
     // (the mirror of a crown: stretches of line from corner to corner)
-    if (!glDrewSegs && o.kind === 'H' && !over && sc.segs && sc.segs.length) {
+    if (!glDrewSegs && o.kind === 'H' && !over && segsShown && segsShown.length) {
       const FADE_LO = 1, FADE_HI = 3.2, SMALL = 4, ink = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.8)' : 'rgba(70,84,104,0.75)')), stops = fadeStops(ink, FADE_HI / FADE_LO);
       const plain = new Path2D(), fans = new Map();
       const fanOf = (T) => {
@@ -2262,7 +2289,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (!f) fans.set(key, (f = { path: new Path2D(), x: pt.x, y: pt.y, r1, least: r1 >= 2 * SMALL ? 0 : Math.round(FADE_LEVELS * (2 - r1 / SMALL)) }));
         return f.path;
       };
-      for (const [a, b, spread, tips] of sc.segs) {
+      for (const [a, b, spread, tips] of segsShown) {
         const hasAtInf = isUhp && tips && tips.some((T) => projectIdeal(G, T).atInf);
         // (a line has nowhere more than four times its spread to itself: one with too little is not drawn at all)
         if (!hasAtInf && spread !== undefined && 4 * chartScale * spread <= FADE_LO) continue;
@@ -2564,6 +2591,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (pt.atInf || pt.rad < 2.5) continue;
         if (isUhp && (pt.x < -10 || pt.x > W + 10)) continue;
         const x = pt.x, y = pt.y, r = Math.max(1.3, Math.min(3.6, 0.2 * pt.rad)), on = selC.has(c.f);
+        if (marksOff && !on) continue;
         if (on) { cuspHi.moveTo(x + r + 2.6, y); cuspHi.arc(x, y, r + 2.6, 0, TAU); hasCuspHi = true; }
         cuspInk.moveTo(x + r, y); cuspInk.arc(x, y, r, 0, TAU); hasCuspInk = true;
       }

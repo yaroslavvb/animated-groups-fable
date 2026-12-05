@@ -1357,5 +1357,74 @@ scissors are on.
 - **14:33, two fingers that turn the pattern.** His own question, left to him. As the page is: two fingers on
   glass turn the pattern (since the evening of Thu 3 Dec); on a Mac's trackpad a twist turns it in Safari only,
   since Chrome and Firefox there report none (README, "Hands on the page").
-- **14:45, a key for the generators and the mirrors.** Not in this commit.
+- **14:45, a key for the generators and the mirrors.** Not in this commit. Built in the next one: the entry after
+  this.
 - **14:49, Draw in the Jets.** A feature of the Jets print, which another session built that day; left to it.
+
+## Fri 4 Dec 2026, his note of 14:45: a key for the marks of the group; seven notes of 15:02 to 15:40
+
+(Gone over in session `b22b271c`, on the Intel: https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93 .)
+
+His note of 14:45, the tenth of the entry before this one, which that entry's commit left unbuilt:
+
+> I think I should have an icon next to the patterns icon that allow me to turn, generators and mirrors on and off.
+> And by default, when I switch to, jets, that gets turned off.
+
+**Built** (README, "A key for the marks of the group").
+
+- **The key.** In the bar under the picture, right after the prints' key: a mirror's line with a lens and a
+  triangle, no word, 38 px. Off, it is faint and struck through. It stands wherever the prints' key stands.
+- **What it hides.** The marks of the group: the lens, triangle, square, ring or dot at a point; a mirror's line
+  and a crown's stretches of mirror; the dashed line of a glide or a crosscap; the dot at a point at infinity.
+  The print stays, and so do the arcs between a polygon's corners, the funnels' cuffs, a strip's edges and all
+  that the scissors show. What the scissors have chosen keeps its mark. A point whose mark is hidden still turns
+  the pattern when pressed.
+- **The Jets.** Their marks are hidden unless asked for. His choice there and his choice in the other prints are
+  kept apart: the Jets come up bare whatever the key said elsewhere, and the print after them is as he left it.
+- **The address.** `marks=0` or `marks=1`, only where the marks are not as the print has them.
+- **The shared pane.** The commas of a closed hyperbolic surface are laid by the pane of Two features, two
+  handles, which marked its own points and mirrors and could not leave them out. It has a new option,
+  `model.bare`, off unless asked for; this page asks for it while the key is off. That page is built anew from
+  the same files and is as it was.
+- **Besides.** A key of the bar that is of no use (the prints' and the marks' on a bad orbifold) is greyed. The
+  page's own "What is drawn" says what the key does.
+
+Checked in headless Chrome on the mini: unit tests 493 of 493 (none new); `tools/check.mjs`, the new
+section "his note of Fri 4 Dec 2026: the marks' key", 14 of 14 alone (its 13 checks and that no error was logged);
+the checks that spell the bar's order say it with the key in it; the whole check, 893 of 907 (the 14 that fail
+are not of this work and fail without it: thirteen of "sync mark", which fails as often on the commit before, and
+one stale check of Fluid; README, "A key for the marks of the group", under "How it is checked"). Two features,
+two handles: its 113 unit tests pass, and 34 pictures of its page before and after are the same but for 132 px at
+the corners of two of its chips in one of them. The pictures were looked at: `3333`, `∗2223` with the scissors,
+`∗632` and `∗532` with the key off; the commas of `3333` and `3∗4` in the pane, off and on; the Jets of `3333` as
+they open and with the marks shown; the bar on a phone; the key enlarged, light and dark.
+
+**His to judge:** the icon and its look while off; what counts as a mark (the arcs, the cuffs, a strip's edges
+and the names stay); that what the scissors have chosen keeps its mark; that a hidden point still turns the
+pattern; two choices, one for the Jets and one for the other prints, with Fluid among the others; the key out of
+the Surface's bar, as the prints' key is; the word in the address.
+
+**Not tried:** a real phone or tablet; Safari. How much faster a picture with no marks is drawn was not measured.
+
+Seven notes that came while this was built, as he said them (a word that was heard wrong is set right in
+brackets). **Nothing was built on them.**
+
+1. **15:02.** *"Now that the top, top bar is shorter, maybe I can move the icons from the top icons inside the
+   visualizing view. I can move them, move them next to the selection bar"* Read as: the two keys at the page's
+   top right (toy, and light or dark) moved down beside the field or into the bar under the picture. Which of the
+   two he means is not said, and he says "maybe": left for his word.
+2. **15:03.** *"the [238] Jets view, there's big black holes around generators. maybe they could be pointed so that
+   there isn't a hole. So for instance, the generators three and two are fine, but the generator eight, [there's]
+   a kind of a hole there"* The drawing of the Jets print, which another session built that day.
+3. **15:05.** *"The two star two is a circle, so the jets are kind of low resolution. I think it can be improved"*
+   The Jets print.
+4. **15:06.** *"The two star two pebble layer looks a little weird. Isn't this supposed to be a surface of the
+   bowl? when I'm scrolling, it seems like the pattern can't decide if it's a bowl or not"* The drawing of a
+   print (Pebbles on the sphere), not the page's controls.
+5. **15:10.** *"for the [frieze] patterns. right now this strip moves up and down, but maybe it should be fixed
+   in one place and just left and right should be, enforced, and it should be fixed symmetrically in one place"*
+   How a frieze is dragged, which is of the page's controls. Not in this commit.
+6. **15:14.** *"The star [333] looks suspiciously symmetric. Yeah, maybe it's fine, but need to make sure that for
+   the jets visualization that, things are offset when possible"* The Jets print.
+7. **15:40.** *"I'm looking at [3333] group using jets, and, it seems like there is no blurring on scroll. So the
+   motion blur needs to be present there."* The Jets print.

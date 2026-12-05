@@ -2918,8 +2918,8 @@ section('the picture first: widths, desktop, simple', async () => {
     const got = [];
     for (const w of [448, 430, 412, 393, 390, 375, 360, 320]) {
       ({ ctx: xc, page: P } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
-      // (the bar of the pattern: the print and the ⓘ; the bar of the Surface: the ⓘ and the scissors, pressed here;
-      // and the bar of the pattern again with the cutting on: the print, the ⓘ and the scissors)
+      // (the bar of the pattern: the print, the marks' key and the ⓘ; the bar of the Surface: the ⓘ and the scissors,
+      // pressed here; and the bar of the pattern again with the cutting on: the print, the marks' key, the ⓘ and the scissors)
       for (const tab of ['pattern', 'surface', 'cutting']) {
       if (tab === 'surface') { await P.tap('#tab-surface'); await rest(P); await P.tap('#dec'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2); }
       if (tab === 'cutting') { await P.tap('#tab-pattern'); await rest(P); }
@@ -2927,7 +2927,7 @@ section('the picture first: widths, desktop, simple', async () => {
       }
       await xc.close();
     }
-    ok(got.length === 24 && got.every((x) => (x.line || x.w < 360) && x.inside && x.flow && x.words && x.least >= 30 && x.end >= 0 && x.end <= 8 && x.has === { pattern: 'tabs print-pick info-btn', surface: 'tabs info-btn dec', cutting: 'tabs print-pick info-btn dec' }[x.tab]), 'from 448 px down to 360 the bar is one line that ends at the window\'s edge: with the print and the ⓘ while the pattern is up, with the ⓘ and the scissors while the Surface is, and with all three while the pattern is up and the cutting on; its words are whole, with room round them, and everything in it is inside the window (at 320 px the icons take a line of their own)', `(${got.map((x) => x.w + x.tab[0] + (x.inside && x.flow && x.words ? '' : '!') + (x.line ? '' : ' in two lines') + ':' + x.least).join(' ')}: the narrowest thing to tap, px; p the pattern's bar, s the Surface's, c the pattern's with the cutting on)`);
+    ok(got.length === 24 && got.every((x) => (x.line || x.w < 360) && x.inside && x.flow && x.words && x.least >= 30 && x.end >= 0 && x.end <= 8 && x.has === { pattern: 'tabs print-pick marks-btn info-btn', surface: 'tabs info-btn dec', cutting: 'tabs print-pick marks-btn info-btn dec' }[x.tab]), 'from 448 px down to 360 the bar is one line that ends at the window\'s edge: with the print, the marks\' key and the ⓘ while the pattern is up, with the ⓘ and the scissors while the Surface is, and with all four while the pattern is up and the cutting on; its words are whole, with room round them, and everything in it is inside the window (at 320 px the icons take a line of their own)', `(${got.map((x) => x.w + x.tab[0] + (x.inside && x.flow && x.words ? '' : '!') + (x.line ? '' : ' in two lines') + ':' + x.least).join(' ')}: the narrowest thing to tap, px; p the pattern's bar, s the Surface's, c the pattern's with the cutting on)`);
   }
   const desk = { viewport: { width: 1440, height: 900 } };
   ({ ctx: xc, page: P } = await open(desk, '', true, true));
@@ -2996,7 +2996,7 @@ section('the scissors and the names', async () => {
   await rest(P);
   const namesUp = () => P.evaluate(() => window.fn.names().filter((t) => t.goal > 0).length);
   let g = await barOf(P);
-  ok(g.main === 'pattern' && g.order === 'tabs print-pick info-btn' && g.display === 'none' && g.size[0] === 0 && g.size[1] === 0 && !g.word && g.pressed === 'false' && g.flow, 'while the pattern is the picture there are no scissors in the bar under it: its icons are the print and the ⓘ', `(the bar: ${g.order})`);
+  ok(g.main === 'pattern' && g.order === 'tabs print-pick marks-btn info-btn' && g.display === 'none' && g.size[0] === 0 && g.size[1] === 0 && !g.word && g.pressed === 'false' && g.flow, 'while the pattern is the picture there are no scissors in the bar under it: its icons are the print, the marks\' key and the ⓘ', `(the bar: ${g.order})`);
   ok(g.pairs === 1 && !g.top && g.head === 'h1 toy theme', 'and the page has one pair, in that bar: none after the title any more', `(the title's row: ${g.head})`);
   ok((await namesUp()) === 0, 'until it is pressed the pattern carries no names');
   await P.tap('#tab-surface'); await rest(P);
@@ -3010,7 +3010,7 @@ section('the scissors and the names', async () => {
   ok((await named(P)) === 'P3 Q3 R3 S3 T3', 'now the figure names its cone points', `(${await named(P)})`);
   await P.tap('#tab-pattern'); await rest(P);
   g = await barOf(P); st = await state(P);
-  ok((await namesUp()) === 5 && st.dec && g.dec && g.pressed === 'true' && g.order === 'tabs print-pick info-btn dec' && g.display !== 'none' && g.last && g.hit && g.inBar && g.end >= 0 && g.end < 12 && g.flow && (await seen(P, '#feats')) && (await seen(P, '#cut')) && /[&]dec=1/.test(st.address) && !/tab=/.test(st.address), 'back on the pattern the cutting is still on: the pattern names its cone points too, the features to tap and Cut are there; and the scissors are in its bar too, pressed, the last of its icons (his note of Fri 4 Dec 2026, 14:18)', `(${await namesUp()} names; the bar: ${g.order}; ${st.address})`);
+  ok((await namesUp()) === 5 && st.dec && g.dec && g.pressed === 'true' && g.order === 'tabs print-pick marks-btn info-btn dec' && g.display !== 'none' && g.last && g.hit && g.inBar && g.end >= 0 && g.end < 12 && g.flow && (await seen(P, '#feats')) && (await seen(P, '#cut')) && /[&]dec=1/.test(st.address) && !/tab=/.test(st.address), 'back on the pattern the cutting is still on: the pattern names its cone points too, the features to tap and Cut are there; and the scissors are in its bar too, pressed, the last of its icons (his note of Fri 4 Dec 2026, 14:18)', `(${await namesUp()} names; the bar: ${g.order}; ${st.address})`);
   {
     const a = await discAt(P, 0), b = await discAt(P, 1);
     await P.touchscreen.tap(a[0], a[1]); await P.touchscreen.tap(b[0], b[1]); await P.waitForFunction(() => window.fn.state().sel.join() === 'f0,f1');
@@ -3039,7 +3039,7 @@ section('the scissors and the names', async () => {
     const on = await barOf(P), stOn = await state(P), namesOn = await namesUp();
     await P.tap('#dec'); await rest(P);
     const off = await barOf(P), stOff = await state(P);
-    ok(stOn.dec && stOn.main === 'pattern' && on.order === 'tabs print-pick info-btn dec' && on.pressed === 'true' && on.hit && namesOn === 5 && !stOff.dec && stOff.main === 'pattern' && off.order === 'tabs print-pick info-btn' && off.display === 'none' && off.pressed === 'false' && (await namesUp()) === 0 && !(await seen(P, '#feats')) && stOff.cuts.length === 1 && off.flow, 'a tap on the scissors in the pattern\'s bar lets them go there: the cutting is off, the names and the features are gone, the cut that was made stays, and the scissors leave that bar, since the plain pattern has none', `(${on.order} / ${off.order})`);
+    ok(stOn.dec && stOn.main === 'pattern' && on.order === 'tabs print-pick marks-btn info-btn dec' && on.pressed === 'true' && on.hit && namesOn === 5 && !stOff.dec && stOff.main === 'pattern' && off.order === 'tabs print-pick marks-btn info-btn' && off.display === 'none' && off.pressed === 'false' && (await namesUp()) === 0 && !(await seen(P, '#feats')) && stOff.cuts.length === 1 && off.flow, 'a tap on the scissors in the pattern\'s bar lets them go there: the cutting is off, the names and the features are gone, the cut that was made stays, and the scissors leave that bar, since the plain pattern has none', `(${on.order} / ${off.order})`);
   }
   await xc.close();
   {
@@ -3050,7 +3050,7 @@ section('the scissors and the names', async () => {
     const l0 = await barOf(L), s0 = await state(L), feats0 = await seen(L, '#feats'), card0 = await seen(L, '.card');
     await L.tap('#tab-surface'); await rest(L);
     const l1 = await barOf(L);
-    ok(s0.dec && s0.cuts.length === 1 && s0.main === 'pattern' && feats0 && card0 && l0.order === 'tabs print-pick info-btn dec' && l0.pressed === 'true' && l0.hit && l1.order === 'tabs info-btn dec' && l1.pressed === 'true', 'a link that carries a cut opens on the pattern with the cutting on, its card and the features there, and the scissors in the bar, pressed; the Surface tab has them too', `(${cutAddr.slice(0, 44)}…: ${l0.order} / ${l1.order})`);
+    ok(s0.dec && s0.cuts.length === 1 && s0.main === 'pattern' && feats0 && card0 && l0.order === 'tabs print-pick marks-btn info-btn dec' && l0.pressed === 'true' && l0.hit && l1.order === 'tabs info-btn dec' && l1.pressed === 'true', 'a link that carries a cut opens on the pattern with the cutting on, its card and the features there, and the scissors in the bar, pressed; the Surface tab has them too', `(${cutAddr.slice(0, 44)}…: ${l0.order} / ${l1.order})`);
     await lc.close();
   }
   {
@@ -3065,7 +3065,7 @@ section('the scissors and the names', async () => {
     const b2 = await barOf(D), two2 = await twoUp(D);
     await D.click('#tab-pattern'); await rest(D);
     const b3 = await barOf(D), two3 = await twoUp(D);
-    ok(b0.order === 'tabs print-pick info-btn' && b0.display === 'none' && b1.order === 'tabs info-btn dec' && b1.hit && b2.order === 'tabs print-pick info-btn dec' && b2.pressed === 'true' && two2 && b3.order === 'tabs print-pick info-btn dec' && b3.pressed === 'true' && b3.hit && b3.dec && two3 && b3.flow,
+    ok(b0.order === 'tabs print-pick marks-btn info-btn' && b0.display === 'none' && b1.order === 'tabs info-btn dec' && b1.hit && b2.order === 'tabs print-pick marks-btn info-btn dec' && b2.pressed === 'true' && two2 && b3.order === 'tabs print-pick marks-btn info-btn dec' && b3.pressed === 'true' && b3.hit && b3.dec && two3 && b3.flow,
       'a window 1280 px wide: the same. No scissors while the pattern is the main picture; with the Surface there they are in the bar, and pressed they bring the pattern beside it (and its print into the bar); the pattern made the main picture again, both pictures stay, with the cutting on, and the scissors stay too', `(${b0.order} / ${b1.order} / ${b2.order} / ${b3.order})`);
     await D.keyboard.press('ArrowRight');                                    // (the tab that was clicked has the focus: the arrow goes to the other tab)
     await D.waitForFunction(() => window.fn.state().main === 'surface'); await rest(D);
@@ -3074,7 +3074,7 @@ section('the scissors and the names', async () => {
     while (hops < 6 && (await D.evaluate(() => document.activeElement && document.activeElement.id)) !== 'dec') { await D.keyboard.press('Tab'); hops++; }
     const onDec = (await D.evaluate(() => document.activeElement && document.activeElement.id)) === 'dec';
     await D.keyboard.press('Enter'); await rest(D);
-    ok(b4.order === 'tabs print-pick info-btn dec' && b4.pressed === 'true' && onDec && hops >= 1 && hops <= 4 && !(await state(D)).dec, 'with the keys: an arrow on the tabs goes to the Surface, Tab goes on to the scissors, and Enter lets them go', `(${hops} presses of Tab)`);
+    ok(b4.order === 'tabs print-pick marks-btn info-btn dec' && b4.pressed === 'true' && onDec && hops >= 1 && hops <= 4 && !(await state(D)).dec, 'with the keys: an arrow on the tabs goes to the Surface, Tab goes on to the scissors, and Enter lets them go', `(${hops} presses of Tab)`);
     await dc.close();
   }
 }, 12);
@@ -3454,7 +3454,7 @@ function toyHelpers() {
     const shown = (el) => { if (!el) return false; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
     const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, r: b.right, b: b.bottom }; };
     const seen = [], out = [];
-    for (const id of ['toy', 'theme', 'dec', 'chart-btn', 'tab-pattern', 'tab-surface', 'info-btn', 'print-pick', 'slot-main', 'feats', 'sub3', 'status', 'startover', 'cards', 'cut', 'reset2', 'reset3', 'zip-open']) {
+    for (const id of ['toy', 'theme', 'dec', 'chart-btn', 'tab-pattern', 'tab-surface', 'info-btn', 'print-pick', 'marks-btn', 'slot-main', 'feats', 'sub3', 'status', 'startover', 'cards', 'cut', 'reset2', 'reset3', 'zip-open']) {
       const el = document.getElementById(id);
       if (!shown(el)) continue;
       seen.push(id);
@@ -4146,7 +4146,7 @@ section('his notes of the evening of Thu 3 Dec 2026: what stands where', async (
     const b0 = await bar(P), p0 = await seen(P, '#print-pick');
     await P.tap('#tab-surface'); await rest(P);
     const b1 = await bar(P), p1 = await seen(P, '#print-pick'), z1 = await seen(P, '#zip-open');
-    ok(p0 && b0 === 'tabs print-pick info-btn' && !p1 && b1 === 'tabs info-btn dec', 'a phone: the list of prints is in the bar while the pattern is the picture, and gone from it while the Surface is; the scissors are in it while the Surface is the picture, and gone from it while the pattern is', `(${b0} / ${b1})`);
+    ok(p0 && b0 === 'tabs print-pick marks-btn info-btn' && !p1 && b1 === 'tabs info-btn dec', 'a phone: the list of prints is in the bar while the pattern is the picture, and gone from it while the Surface is; the scissors are in it while the Surface is the picture, and gone from it while the pattern is', `(${b0} / ${b1})`);
     await P.tap('#dec'); await rest(P);
     const z2 = await seen(P, '#zip-open'), d2 = (await state(P)).dec;
     await P.tap('#dec'); await rest(P);
@@ -6314,6 +6314,189 @@ section('his notes of Fri 4 Dec 2026: where a kaleidoscope stands', async () => 
     await P.tap('#reset2'); await rest(P);
     const s2 = await snap(P), back = apart(s0, s2);
     ok(st.mid === 'k2' && st.up === 'k1' && moved > 0.05 && back.worst < 1e-9 && s2.address === s0.address, 'on a phone ∗246 stands the same way, and a finger on the round arrow brings it back', `(${moved.toFixed(2)} off, then ${back.worst.toExponential(1)})`);
+    await ctx.close();
+  }
+}, 12);
+
+// ---- the marks' key (his note of Fri 4 Dec 2026, 14:45): "I think I should have an icon next to the patterns icon
+// that allow me to turn, generators and mirrors on and off. And by default, when I switch to, jets, that gets turned
+// off." A key beside the prints' key. Off, the pattern is drawn with no point's mark, no mirror's line, no dashed
+// line of a glide or a crosscap and no dot of a point at infinity; what the scissors have chosen keeps its mark.
+// In the Jets the marks are off unless asked for; his choice there and his choice in the other prints are kept
+// apart. The address says marks=0 or marks=1 only where the marks are not as the print has them.
+section('his note of Fri 4 Dec 2026: the marks\' key', async () => {
+  const desk = { viewport: { width: 1280, height: 860 } };
+  const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  /** The key as it stands in the bar, and what the page says of the marks. */
+  const key = (pg) => pg.evaluate(() => {
+    const b = document.getElementById('marks-btn'), q = b.getBoundingClientRect(), s = window.fn.state();
+    const kids = [...document.querySelectorAll('.win-bar .tabs, .win-bar .btn-icon')].filter((el) => el.getBoundingClientRect().width > 0), ids = kids.map((el) => el.id || 'tabs');
+    const mids = kids.map((el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; });
+    const at = q.width > 0 ? document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) : null, strike = b.querySelector('.marks-strike'), art = b.querySelector('.marks-art');
+    return { on: s.marksOn, pressed: b.getAttribute('aria-pressed'), w: q.width, h: q.height, order: ids.join(' '), line: Math.max(...mids) - Math.min(...mids) < 3, hit: !!at && !!at.closest('#marks-btn'), svg: !!b.querySelector('svg'), text: b.textContent.trim(), label: b.getAttribute('aria-label') || '', title: b.title || '', disabled: b.disabled, strike: !!strike && getComputedStyle(strike).display !== 'none', faint: art ? Number(getComputedStyle(art).opacity) : 1, word: ((s.address.match(/[#&]marks=[01]/) || [''])[0]).slice(1), print: s.print, pane: s.pane, sig: s.sig, main: s.main, dec: s.dec, inside: q.left >= 0 && q.right <= window.innerWidth + 0.5 };
+  });
+  /** What the picture marked: the shapes and dots it drew at points, and what of the group it was handed to draw. */
+  const drawn = (pg) => pg.evaluate(() => { window.fn.shot(); const m = window.fn.marks(), sh = window.fn.marksShown(); return { shapes: Object.values(m.n).reduce((a, b) => a + b, 0), dots: m.dots, ...sh }; });
+  const none = (d) => d.off && d.shapes === 0 && d.dots === 0 && d.cones === 0 && d.mirrors === 0 && d.crosses === 0 && d.segs === 0 && d.glides === 0 && d.ideal === 0;
+  /** The pane's own inks in the picture: the blue of its gyration points' marks and the red of its mirrors' lines. */
+  const inks = (pg) => pg.evaluate(() => { const d = window.fn.shot().data; let blue = 0, red = 0; for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2]; if (r + Math.abs(g - 114) + Math.abs(b - 178) < 40) blue++; else if (Math.abs(r - 213) + Math.abs(g - 94) + b < 40) red++; } return { blue, red }; });
+  const go = async (pg, hash, sig) => { await pg.evaluate((h) => { location.hash = '#' + h; }, hash); await waitFrames(pg, 2); await pg.waitForFunction((sig) => window.fn.state().sig === sig, sig); await rest(pg); };
+  const press = async (pg) => { await pg.click('#marks-btn'); await rest(pg); };
+  const setPrint = async (pg, k) => { await pg.evaluate((k) => window.fn.setPrint(k), k); await pg.waitForFunction((k) => window.fn.state().print === k, k); await rest(pg); };
+  const pct = (x) => (100 * x).toFixed(2) + ' %';
+  {
+    const { ctx, page: D } = await open(desk, 'k=3333&print=chain', true, true);
+    await rest(D);
+    // ---- the key
+    const k0 = await key(D), d0 = await drawn(D);
+    await snap(D, 'mk0');
+    ok(k0.order === 'tabs print-pick marks-btn info-btn' && k0.line && k0.svg && !k0.text && k0.hit && k0.inside && Math.abs(k0.w - 38) < 0.6 && Math.abs(k0.h - 38) < 0.6 && k0.pressed === 'true' && k0.on && !k0.strike && k0.faint === 1 && /shown/.test(k0.label) && /hide/.test(k0.title) && !k0.word,
+      'beside the prints\' key stands a key for the marks of the group: an icon with no word, 38 px, pressed while the marks are shown, and the address says nothing of it', `(the bar: ${k0.order}; ${k0.w} by ${k0.h} px; "${k0.label}")`);
+    await press(D);
+    const k1 = await key(D), d1 = await drawn(D);
+    await snap(D, 'mk1');
+    const f01 = await diff(D, 'mk0', 'mk1');
+    ok(d0.shapes >= 4 && d0.cones >= d0.shapes && !d0.off && k1.pressed === 'false' && !k1.on && k1.strike && k1.faint < 0.5 && /hidden/.test(k1.label) && /show/.test(k1.title) && none(d1) && f01 > 0 && f01 < 0.01 && k1.word === 'marks=0',
+      'a press hides the marks of 3333: no triangle is drawn at its points, the rest of the picture is as it was, the key is struck through, and the address says marks=0', `(${d0.shapes} shapes and ${d0.dots} dots, then ${d1.shapes} and ${d1.dots}; ${pct(f01)} of the picture changed; ${k1.word})`);
+    await press(D);
+    const k2 = await key(D), d2 = await drawn(D);
+    await snap(D, 'mk2');
+    const f02 = await diff(D, 'mk0', 'mk2');
+    ok(k2.pressed === 'true' && k2.on && !k2.strike && d2.shapes === d0.shapes && d2.cones === d0.cones && f02 === 0 && !k2.word, 'a second press brings them back: the picture is the first one to the pixel, and the address says nothing again', `(${d2.shapes} shapes; ${pct(f02)} differ)`);
+    // ---- the keys of the keyboard
+    await D.focus('#marks-btn'); await D.keyboard.press('Enter'); await rest(D);
+    const kk = await key(D);
+    await D.keyboard.press('Space'); await rest(D);
+    ok(!kk.on && kk.pressed === 'false' && (await key(D)).on, 'with the keys: Enter on the key hides them, the space bar shows them');
+    // ---- a hidden generator still turns the pattern
+    {
+      const at = await D.evaluate(() => { window.fn.shot(); const b = window.fn.marks().big[3]; return b ? [b.x, b.y] : null; });
+      const can0 = at ? await D.evaluate(([x, y]) => window.fn.playable(x, y), at) : null;
+      await press(D);
+      const can1 = at ? await D.evaluate(([x, y]) => window.fn.playable(x, y), at) : null;
+      await press(D);
+      ok(!!at && !!can0 && !!can1 && can1.kind === can0.kind && can1.total === can0.total, 'a point whose mark is hidden is the same place to press: it turns the pattern as it did', `(${can0 ? can0.kind : 'nothing'} with the marks, ${can1 ? can1.kind : 'nothing'} without)`);
+    }
+    // ---- mirrors, glides, a crown's stretches, points at infinity, the sphere
+    {
+      const got = [];
+      for (const [hash, sig, has] of [['k=*632&print=chain', '*632', 'mirrors'], ['k=22x&print=chain', '22×', 'glides'], ['k=3*4&print=chain', '3*4', 'segs'], ['k=23i&print=chain', '23∞', 'ideal'], ['k=*532&print=chain', '*532', 'segs'], ['k=2*22&print=chain', '2*22', 'cones']]) {
+        await go(D, hash, sig);
+        const a = await drawn(D); await snap(D, 'ma');
+        await press(D);
+        const b = await drawn(D), kb = await key(D); await snap(D, 'mb');
+        const f = await diff(D, 'ma', 'mb');
+        await press(D);
+        await snap(D, 'mc');
+        got.push({ sig, has, n: a[has], a, off: none(b), f, back: await diff(D, 'ma', 'mc'), word: kb.word });
+      }
+      ok(got.every((x) => x.n > 0 && !x.a.off && x.a.cones > 0 && x.off && x.f > 0 && x.back === 0 && x.word === 'marks=0'),
+        'the mirrors\' lines go with them, on the plane, the hyperbolic plane and the sphere, and so do a glide\'s dashes, a crown\'s stretches of mirror and the dots of points at infinity; each picture comes back to the pixel',
+        `(${got.map((x) => `${x.sig}: ${x.n} ${x.has}, ${x.a.cones} points, ${pct(x.f)} changed${x.off ? '' : ' NOT BARE'}${x.back === 0 ? '' : ' NOT BACK'}`).join('; ')})`);
+    }
+    // ---- what the scissors have chosen keeps its mark
+    {
+      await go(D, 'k=2345&print=chain', '2345');
+      const all = await drawn(D);
+      await press(D);
+      await D.evaluate(() => window.fn.setDecompose(true)); await rest(D);
+      const bare = await drawn(D), names = await D.evaluate(() => window.fn.names().filter((t) => t.goal > 0).length);
+      await D.click('.feat >> nth=0'); await rest(D);
+      const one = await drawn(D), chosen = (await state(D)).sel.length;
+      await D.click('.feat >> nth=0'); await rest(D);
+      const again = await drawn(D);
+      await D.evaluate(() => window.fn.setDecompose(false)); await rest(D);
+      await press(D);
+      ok(none(bare) && names >= 4 && chosen === 1 && one.off && one.cones > 0 && one.cones < all.cones && one.shapes + one.dots > 0 && none(again),
+        'with the scissors on and the marks off the names stand and no mark does; a feature that is chosen keeps its mark, and loses it when it is let go', `(${all.cones} points marked with the key on; with it off ${bare.cones}, with one feature chosen ${one.cones}, let go ${again.cones}; ${names} names)`);
+    }
+    // ---- the shared pane leaves its own marks out, and stays
+    {
+      const got = [];
+      for (const [hash, sig] of [['k=3333&print=commas', '3333'], ['k=3*4&print=commas', '3*4']]) {
+        await go(D, hash, sig);
+        const ka = await key(D), a = await inks(D), view = (await state(D)).address.replace(/&marks=\d/, ''); await snap(D, 'pa');
+        await press(D);
+        const kb = await key(D), b = await inks(D), gap = await D.evaluate(() => { const g = window.fn.paneGap(); return g ? g.gap : null; }), view1 = (await state(D)).address.replace(/&marks=\d/, ''); await snap(D, 'pb');
+        const f = await diff(D, 'pa', 'pb');
+        await press(D);
+        const c = await inks(D); await snap(D, 'pc');
+        got.push({ sig, paneA: ka.pane, paneB: kb.pane, a, b, c, f, gap, same: view === view1, back: await diff(D, 'pa', 'pc') });
+      }
+      const [p3, p4] = got;
+      ok(got.every((x) => x.paneA && x.paneB && x.b.blue === 0 && x.b.red === 0 && x.same && x.gap !== null && x.gap < 1e-6 && x.f > 0 && x.f < 0.2 && x.back < 0.0005) && p3.a.blue > 30 && p3.c.blue > 30 && p4.a.red > 1000 && p4.c.red > 1000,
+        'in the commas of a closed hyperbolic surface the picture is the shared pane\'s: with the key off it lays the same commas with no blue mark and no red mirror, where they stood, and with the key on again its marks are back',
+        `(${got.map((x) => `${x.sig}: blue ${x.a.blue} then ${x.b.blue} then ${x.c.blue}, red ${x.a.red} then ${x.b.red} then ${x.c.red}; ${pct(x.f)} changed, ${pct(x.back)} after; pane ${x.paneA && x.paneB ? 'kept' : 'LOST'}`).join('; ')})`);
+    }
+    // ---- the Jets come up bare, and keep a choice of their own
+    {
+      await go(D, 'k=3333&print=jets', '3333');
+      const live = await D.evaluate(() => { const j = window.fn.jets(); return !!(j && j.on); });
+      const j0 = await key(D), dj0 = await drawn(D);
+      await press(D);
+      const j1 = await key(D), dj1 = await drawn(D);
+      await setPrint(D, 'chain');
+      const c1 = await key(D);
+      await setPrint(D, 'jets');
+      const j2 = await key(D);
+      await press(D);
+      const j3 = await key(D);
+      await setPrint(D, 'chain');
+      await press(D);
+      const c2 = await key(D);
+      await setPrint(D, 'jets');
+      const j4 = await key(D);
+      await setPrint(D, 'chain');
+      const c3 = await key(D), dc3 = await drawn(D);
+      await press(D);
+      ok(live && !j0.on && j0.pressed === 'false' && !j0.word && none(dj0) && j1.on && j1.word === 'marks=1' && dj1.cones > 0 && dj1.shapes >= 4,
+        'the Jets open with the marks off, and their address says nothing of it; a press shows them there, and the address says marks=1', `(${dj0.shapes} shapes, then ${dj1.shapes}; ${j1.word})`);
+      ok(c1.on && !c1.word && j2.on && j2.word === 'marks=1' && !j3.on && !j3.word && !c2.on && c2.word === 'marks=0' && !j4.on && !j4.word && !c3.on && c3.word === 'marks=0' && none(dc3),
+        'his choice in the Jets and his choice in the other prints are kept apart: the chainmail after the Jets is marked as it was left, the Jets after it as they were left',
+        `(chainmail ${c1.on ? 'on' : 'off'}, Jets ${j2.on ? 'on' : 'off'}; pressed off there ${j3.on ? 'on' : 'off'}; chainmail pressed off ${c2.on ? 'on' : 'off'}, Jets ${j4.on ? 'on' : 'off'}, chainmail ${c3.on ? 'on' : 'off'})`);
+    }
+    // ---- a surface that is typed keeps the choice; a bad orbifold has no marks to show
+    {
+      await go(D, 'k=3333&print=chain', '3333');
+      await press(D);
+      await D.fill('#custom-in', '237'); await D.keyboard.press('Enter'); await D.waitForFunction(() => window.fn.state().sig === '237'); await rest(D);
+      const t = await key(D), dt = await drawn(D);
+      await go(D, 'k=237&print=chain', '237');
+      const u = await key(D);
+      await go(D, 'k=23', '23');
+      await D.evaluate(() => window.fn.setMain('pattern')); await rest(D);
+      const bad = await key(D);
+      ok(!t.on && t.word === 'marks=0' && none(dt) && u.on && !u.word && bad.disabled, 'a surface that is typed is drawn as the key stands; an address that says nothing of the marks shows them; on a bad orbifold the key is of no use', `(typed 237: ${t.on ? 'on' : 'off'}; its plain address: ${u.on ? 'on' : 'off'})`);
+    }
+    await ctx.close();
+  }
+  // ---- links
+  {
+    const { ctx, page: L } = await open(desk, 'k=3333&print=chain&marks=0', true, true);
+    await rest(L);
+    const a = await key(L), da = await drawn(L);
+    await go(L, 'k=3333&print=jets&marks=1', '3333');
+    const b = await key(L), db = await drawn(L);
+    await go(L, 'k=3333&print=chain&marks=1', '3333');
+    const c = await key(L);
+    ok(!a.on && a.pressed === 'false' && none(da) && a.word === 'marks=0' && b.on && b.word === 'marks=1' && db.cones > 0 && c.on && !c.word, 'a link that says marks=0 opens bare, one that says marks=1 on the Jets opens them marked, and where the word says what the print would do anyway the page leaves it out', `(${a.word || 'no word'}; ${b.word || 'no word'}; ${c.word || 'no word'})`);
+    await ctx.close();
+  }
+  // ---- a phone
+  {
+    const { ctx, page: P } = await open(phone, 'k=3333&print=chain', true, true);
+    await rest(P);
+    const a = await key(P), da = await drawn(P);
+    await P.tap('#marks-btn'); await rest(P);
+    const b = await key(P), db = await drawn(P);
+    await P.tap('#tab-surface'); await rest(P);
+    const s = await key(P);
+    await P.tap('#tab-pattern'); await rest(P);
+    const c = await key(P);
+    await go(P, 'k=*2223', '*2223');
+    const d = await key(P);
+    ok(a.order === 'tabs print-pick marks-btn info-btn' && a.line && a.hit && a.inside && a.w >= 30 && a.on && da.shapes >= 4 && !b.on && none(db) && s.w === 0 && !/marks-btn/.test(s.order) && c.w >= 30 && !c.on && d.order === 'tabs print-pick marks-btn info-btn dec' && d.line && d.inside && d.on,
+      'on a phone the key is in the pattern\'s bar, one line with the rest; a finger on it hides the marks; it is out of the Surface\'s bar; with the scissors on the bar is still one line', `(${a.order}; ${a.w} px; on the Surface: ${s.order}; with the scissors: ${d.order})`);
     await ctx.close();
   }
 }, 12);

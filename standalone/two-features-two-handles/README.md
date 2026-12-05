@@ -9,6 +9,17 @@ Incorporates Vladimir Bulatov's and Chaim Goodman-Strauss's email feedback after
 - **Hub:** [Chaim · Scott · Vladimir Hub](https://spacesheep.dev/@yaroslavvb/chaim-scott-vladimir-hub)
 - **Companions:** [Classification of Surfaces](https://spacesheep.dev/@yaroslavvb/classification-of-surfaces), [Orbifold Showcase](https://spacesheep.dev/@yaroslavvb/orbifold-showcase)
 
+## The pane can leave the marks of the group out (Fri 4 Dec 2026, week 49)
+
+This page is as it was. The change is in the two files the Fenchel–Nielsen page shares with it.
+
+His note of that afternoon, of the Fenchel–Nielsen page ([the session](https://spacesheep.dev/sessions/claude-code/b22b271c-270e-565e-b3cf-941704594d93) that went over his notes): *"I think I should have an icon next to the patterns icon that allow me to turn, generators and mirrors on and off."* That page lays the commas of a closed hyperbolic surface with this page's pane, which marked its points and mirrors and could not leave them out.
+
+- **`model.bare`** (`src/pattern-ext.js`, and the same in WebGL2, `src/pattern-gl.js`): with it nothing of the group is marked. No mirror's line, no glide's axis, no mark at a gyration point or where mirrors cross, and no tint of the mirrors' red at the rim. The tiles, the print and the caller's own lines and dots are drawn as ever. It is off unless asked for.
+- **This page never asks for it.** It is built anew because its two files changed.
+- **Checked** in headless Chrome on the mini: the 113 unit tests pass; 17 addresses (the nine chips, `23456`, two friezes, five others typed) at a desk's size and a phone's, in the build before and in this one: 33 of the 34 pictures are the same file byte for byte. The other (`333∗` at a phone's width) differs in 132 px of 1 576 960, by 13 levels of 255 at most, at the rounded corners of the two Pair chips and three at the page's edge, none in the pattern; `o33` differs from itself by the same 132 px between two pictures of one build. With the option on, the Fenchel–Nielsen page's checks count the pane's blue and red: `3∗4` from 13 and 13608 px to none and back ([its README](../fenchel-nielsen/README.md), "A key for the marks of the group").
+- **Not tried:** this page's own checks in a real Chrome (`tools/custom-check.mjs` and the others), which need the Intel's browser door; Safari; a phone.
+
 ## A strip to scroll by, and a faint word in it (Thu 3 Dec 2026, week 49)
 
 Two notes of his that morning. The first was said of the Fenchel–Nielsen page, whose strip he had asked to be made wider the evening before; the second brought it here. This section is their record.
