@@ -579,7 +579,9 @@ export function createFluidLoop(deps) {
   function fluidShutter(pic, p, W, H) {
     const was = fluidWas, at = typeof performance !== 'undefined' ? performance.now() : 0;
     const chartKind = deps.getChartKind(), uhpAngle = deps.getUhpAngle();
-    fluidWas = { pic, key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, W, H, at, shut: false };
+    const disc = deps.getDisc ? deps.getDisc() : null;
+    const zoom = disc && Number.isFinite(disc.zoom) ? disc.zoom : 1;
+    fluidWas = { pic, key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, zoom, W, H, at, shut: false };
     if (was && was.shut && p && !p.fresh && p.div > 0) {
       if (p.gap > p.div) {
         SHUT_MOST.fine = 0;
@@ -600,13 +602,12 @@ export function createFluidLoop(deps) {
     const knobCap = knob('fluid.shutterTaps');
     if (Number.isFinite(knobCap) && knobCap < 2) return null;
     if (!was || !pic || !p || !(p.openSec > 0) || !(p.stepSec > 1e-6) || shutterCfg <= 0) return null;
-    if (was.key !== fluidDomainKey || was.chart !== chartKind || was.uhp !== uhpAngle || was.W !== W || was.H !== H) return null;
+    if (was.key !== fluidDomainKey || was.chart !== chartKind || was.uhp !== uhpAngle || was.zoom !== zoom || was.W !== W || was.H !== H) return null;
     if (at - was.at > Math.max(70, 3000 * p.stepSec)) return null;
     const before = picToDomBefore(pic, was.pic, fluidDomain);
     if (!before) { fluidShutLog.apart++; return null; }
     const open = Math.min(2.5, p.openSec / p.stepSec);
-    const disc = deps.getDisc ? deps.getDisc() : null;
-    const px = before.travel * open * (pic.kind === 'E' ? (disc ? disc.scaleE : 1) : ((disc && disc.Rpx()) || 0.47 * Math.min(W, H)));
+    const px = before.travel * open * (pic.kind === 'E' ? (disc && Number.isFinite(disc.scaleE) ? disc.scaleE : 1) : ((disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H)));
     const fastShut = !!flag('fluid.fastShutter');
     if (!(px >= (fastShut ? 1.0 : 0.75))) return null;
     const cap = Number.isFinite(knobCap) ? Math.min(fluidShutLog.most, knobCap) : fluidShutLog.most;
@@ -663,6 +664,9 @@ export function createFluidLoop(deps) {
       dpr: dpr2,
       chart: deps.getChartKind(),
       uhpAngle: deps.getUhpAngle(),
+      zoom: disc && Number.isFinite(disc.zoom) ? disc.zoom : 1,
+      Rpx: disc && typeof disc.Rpx === 'function' ? disc.Rpx() : undefined,
+      scaleE: disc ? disc.scaleE : undefined,
       picToDom: pic,
       dark: deps.isDark(),
       kind: m.kind,
@@ -680,6 +684,7 @@ export function createFluidLoop(deps) {
     flushPaintMoves();
     if (fluidNeedsRender && fluidDomain) {
       const m = deps.getModel();
+      const disc = deps.getDisc ? deps.getDisc() : null;
       feedJets(1 / 60);
       fluidGL.step(1 / 60);
       fluidGL.render({
@@ -688,6 +693,9 @@ export function createFluidLoop(deps) {
         dpr,
         chart: deps.getChartKind(),
         uhpAngle: deps.getUhpAngle(),
+        zoom: disc && Number.isFinite(disc.zoom) ? disc.zoom : 1,
+        Rpx: disc && typeof disc.Rpx === 'function' ? disc.Rpx() : undefined,
+        scaleE: disc ? disc.scaleE : undefined,
         picToDom: picToDomMatrix(m, fluidDomain),
         dark: deps.isDark(),
         kind: m.kind,

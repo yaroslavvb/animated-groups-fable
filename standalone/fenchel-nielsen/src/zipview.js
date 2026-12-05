@@ -85,7 +85,7 @@ export function stepCountOf(patch) {
  *          and nothing had moved, the motion is over
  */
 export function createZipView(els, { isDark = () => false, onChange = () => {}, onFrame = null, onStill = null, onIdle = null } = {}) {
-  let stage = null, patch = null, all = null, pos = 0, busy = null, open = false, picks = [], name = '', sig = '', back = null, plays = 0;
+  let stage = null, patch = null, all = null, pos = 0, busy = null, open = false, picks = [], name = '', sig = '', back = null, plays = 0, zipZHeld = false;
   const capturedPhases = new WeakMap();
   let preCapTimer = 0;
   // The pieces the patch opens in (null: a patch with one feature), where they lie, and how many presses bring them
@@ -110,6 +110,27 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     if (mq && mq.addEventListener) mq.addEventListener('change', () => { syncTheme(); if (open && !busy) show(false); });
     syncTheme();
     for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) els.canvas.addEventListener(type, watchView, { passive: true });
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', (ev) => { if (open && (ev.key === 'z' || ev.key === 'Z') && !ev.metaKey && !ev.ctrlKey && !ev.altKey) zipZHeld = true; });
+      window.addEventListener('keyup', (ev) => { if (ev.key === 'z' || ev.key === 'Z') zipZHeld = false; });
+      window.addEventListener('blur', () => { zipZHeld = false; });
+    }
+    els.root.addEventListener('wheel', (ev) => {
+      if (!open || !stage || ev.target !== els.canvas) return;
+      if (!(ev.altKey || ev.metaKey || zipZHeld)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
+      const dy = Math.max(-1600, Math.min(1600, ev.deltaY * unit));
+      if (!dy) return;
+      const dZm = Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
+      const v = stage.R.getView();
+      if (!v || !v.q) return;
+      const nz = Math.max(0.5, Math.min(3.2, (v.zoom || 1) * Math.exp(dZm)));
+      stage.R.setView({ q: v.q, zoom: nz });
+      stage.R.render();
+      watchView();
+    }, { capture: true, passive: false });
     return stage;
   }
   // The frames a hand draws when it turns the patch. The steps report theirs as they play (routed through
@@ -369,6 +390,16 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     if (ev.key === 'ArrowRight' || ev.key === ' ' || ev.key === 'Enter') { if (ev.target === els.close || ev.target === els.first || ev.target === els.more || (ev.key !== 'ArrowRight' && (ev.target === els.back || ev.target === els.next))) return; go(1); ev.preventDefault(); ev.stopPropagation(); }
     else if (ev.key === 'ArrowLeft') { go(-1); ev.preventDefault(); ev.stopPropagation(); }
     else if (ev.key === 'Home') { to(0); ev.preventDefault(); ev.stopPropagation(); }
+    else if ((ev.key === '+' || ev.key === '=' || ev.key === '-' || ev.key === '_' || ev.key === '0') && !ev.metaKey && !ev.ctrlKey && !ev.altKey && stage) {
+      const v = stage.R.getView();
+      if (v && v.q) {
+        const nz = ev.key === '0' ? 1 : Math.max(0.5, Math.min(3.2, (v.zoom || 1) * (ev.key === '+' || ev.key === '=' ? 1.2 : 1 / 1.2)));
+        stage.R.setView({ q: v.q, zoom: nz });
+        stage.R.render();
+        watchView();
+        ev.preventDefault(); ev.stopPropagation();
+      }
+    }
     else if (ev.key === 'Escape') { api.close(); ev.preventDefault(); ev.stopPropagation(); }
   }, true);
 
@@ -403,6 +434,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       if (watchId) { cancelAnimationFrame(watchId); watchId = 0; watchLive = false; }
       if (stage) stage.stopAll();
       if (onIdle) onIdle();
+      zipZHeld = false;
       open = false; els.root.hidden = true;
       document.documentElement.classList.remove('zip-open');
       onChange();
@@ -420,7 +452,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
      */
     state: () => ({ open, pos, steps: N(), pre: T, phase: !all ? '' : pos < T ? 'pieces' : 'patch', pieces: pcs ? pcs.N + (pcs.middle ? 1 : 0) : 0, apart: pcs && pos < T ? pcs.parts.filter((p) => p.step >= pos).length : 0, pieceWords: pcs ? pcs.words.slice() : [], names: els.labels ? [...els.labels.children].filter((x) => x.style.display !== 'none').map((x) => x.textContent).filter(Boolean) : [],
       shapes: pcs && stage && pos < T && !busy ? [...pcs.parts.map((p) => lay.placed(p.i, 0, p.step < pos ? 1 : 0)), ...(pcs.middle ? [lay.middle(0)] : [])].map((pts) => pts.map((q) => { const s = stage.R.project([q[0], q[1], 0]); return [Math.round(s[0]), Math.round(s[1])]; })) : [],
-      busy: !!busy, plays, done: !!(all && all.done && pos >= N()), tooBig: !!(all && all.tooBig), word: patch ? patch.words[0] : '', order: patch ? patch.order.slice() : [], kinds: all ? all.steps.map((s) => s.info.kind) : [], counts: all ? all.counts : [], looks: all && pos >= T ? all.hist[pos - T].looks.map((l) => l.kind) : [], picks: picks.length, drawn: !!(stage && stage.R.ok), cap: els.cap.textContent }),
+      busy: !!busy, plays, done: !!(all && all.done && pos >= N()), tooBig: !!(all && all.tooBig), word: patch ? patch.words[0] : '', order: patch ? patch.order.slice() : [], kinds: all ? all.steps.map((s) => s.info.kind) : [], counts: all ? all.counts : [], looks: all && pos >= T ? all.hist[pos - T].looks.map((l) => l.kind) : [], picks: picks.length, drawn: !!(stage && stage.R.ok), zoom: stage && stage.R.getView ? stage.R.getView().zoom : 1, cap: els.cap.textContent }),
   };
   return api;
 }

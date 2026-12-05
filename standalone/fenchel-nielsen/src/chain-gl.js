@@ -2863,8 +2863,24 @@ export function createChainGL(overlayCanvas) {
     return fallback;
   }
 
-  function resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx) {
-    const G = chartGeom(chart, W, H, uhpAngle);
+  const clampPatZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(0.35, Math.min(8.0, z)) : 1);
+
+  function resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom = 1) {
+    let G = chartGeom(chart, W, H, uhpAngle, zoom);
+    if (G.zoom === undefined) {
+      const zm = clampPatZoom(zoom);
+      if (zm !== 1) {
+        const RpxBase = G.Rpx;
+        const y0Base = G.y0;
+        const SBase = G.S;
+        const cyUhp = y0Base - SBase;
+        const S = SBase * zm;
+        const y0 = cyUhp + S;
+        const zRpx = RpxBase * zm;
+        const originScale = G.chartId === 1 ? S : G.chartId === 2 ? zRpx : zRpx / 2;
+        G = { ...G, Rpx: zRpx, RpxBase, y0, y0Base, S, SBase, originScale, zoom: zm };
+      }
+    }
     if (cx !== undefined || cy !== undefined || Rpx !== undefined) {
       return {
         ...G,
@@ -2883,10 +2899,11 @@ export function createChainGL(overlayCanvas) {
       motion = null, cones = null, mark = null, ink = null, mirrorInk = null, funnels = null, orders = null, frames = null, markUnit = null,
       lines = null, segs = null, glides = null, ideal = null,
       weave = null, woven = false, gap = 0.5, levelGap = 0, commas = null,
-      chart = 'disc', uhpAngle = 0, lod = 0, drsTier = 0,
+      chart = 'disc', uhpAngle = 0, zoom = 1, lod = 0, drsTier = 0,
     } = args;
     const isEuclid = kind === 'E';
-    const G = resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx);
+    const zWmax = Math.max(1, Number.isFinite(zoom) && zoom > 0 ? zoom : 1);
+    const G = resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom);
     const wPx = Math.max(2, Math.round(W * dpr));
     const hPx = Math.max(2, Math.round(H * dpr));
     if (glCanvas.width !== wPx || glCanvas.height !== hPx) {
@@ -3802,7 +3819,7 @@ export function createChainGL(overlayCanvas) {
         gl.uniform1f(progObj.u.uRpx, chartRpx);
         gl.uniform1f(progObj.u.uDpr, fboDpr);
         gl.uniform1f(progObj.u.uRib2, (poly.rib || ribbon) * 2);
-        gl.uniform1f(progObj.u.uWmax, poly.wmax || 11.0);
+        gl.uniform1f(progObj.u.uWmax, (poly.wmax || 11.0) * zWmax);
         setChartUniforms(progObj.u, G, isEuclid);
         if (entry.collapsed) {
           gl.uniform3f(progObj.u.uPt, entry.pt[0], entry.pt[1], entry.pt[2]);
@@ -3885,8 +3902,8 @@ export function createChainGL(overlayCanvas) {
         let midCount = 0;
         let loCount = 0;
         let hiCount = 0;
-        const euPad = isEuclid ? scaleE * entry.maxExtent + (poly.wmax || 11) + 4 : 0;
-        const uhpPad = isUhp ? (poly.wmax || 11) + 12 : 0;
+        const euPad = isEuclid ? scaleE * entry.maxExtent + (poly.wmax || 11) * zWmax + 4 : 0;
+        const uhpPad = isUhp ? (poly.wmax || 11) * zWmax + 12 : 0;
         const useLodHere = allowStripLod && !entry.collapsed && !!(entry.tiny || entry.mid);
         const hasLevel = poly.level !== undefined && levelGap > 0;
         const packList = (list) => {
@@ -4484,8 +4501,8 @@ export function createChainGL(overlayCanvas) {
   }
 
   /** Upload a sharp 2D pattern canvas (Weave, 2222, Prints, Funnels) and run the WebGL2 flow blur. */
-  function blurCanvas2D({ sourceCanvas, W, H, dpr, cx, cy, Rpx, scaleE, kind = 'H', chart = 'disc', uhpAngle = 0, motion = null, patScale = 1.0 }) {
-    const G = resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx);
+  function blurCanvas2D({ sourceCanvas, W, H, dpr, cx, cy, Rpx, scaleE, kind = 'H', chart = 'disc', uhpAngle = 0, zoom = 1, motion = null, patScale = 1.0 }) {
+    const G = resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom);
     const useFastBlur = !!flag('blur.fast') && (!motion || !(motion.gate > 0));
     const useChartBlur = kind === 'H' && G.chartId !== 0;
     const blurCapable = useChartBlur

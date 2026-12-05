@@ -434,7 +434,7 @@ export function createPattern(canvas, opts = {}) {
   let usingGL = false, overlayDirty = true, overlayHidden = false;
   let glScaleOverride = 0;
   let activeMotion = null, lastFrameBlurred = false, cachedLatticeBase = null;
-  let model = null, G = null, V = I3.slice(), base = I3.slice(), sel = null, quick = false;
+  let model = null, G = null, V = I3.slice(), base = I3.slice(), zoom = 1, sel = null, quick = false;
   let cachedMarks = null, cachedMarksSet = null;
   let cachedHasHandleLines = false, cachedHasOnce = false, cachedHasDots = false;
   // Does V turn the plane over? Does base? Kept as facts (each flips when the middle of the view crosses onto a
@@ -622,8 +622,8 @@ export function createPattern(canvas, opts = {}) {
   const lay = () => {
     const half = Math.min(W, H) / 2;
     // on the plane: a tile is about as large on a phone as on a desk, so a small pane shows fewer of them
-    if (G.kind === 'E') return { cx: W / 2, cy: H / 2, R: half / (Math.max(2.1, Math.min(3.1, half / 88)) * Math.sqrt(area)), half };
-    return { cx: W / 2, cy: H / 2, R: half * 0.94, half };
+    if (G.kind === 'E') return { cx: W / 2, cy: H / 2, R: (half / (Math.max(2.1, Math.min(3.1, half / 88)) * Math.sqrt(area))) * zoom, half };
+    return { cx: W / 2, cy: H / 2, R: half * 0.94 * zoom, half };
   };
   /** Under a pointer: the point of the geometry (in view coordinates). */
   function unproject(x, y) {
@@ -2034,7 +2034,18 @@ export function createPattern(canvas, opts = {}) {
       draw(o.frameTs);
     },
     select(i) { const next = i === undefined ? null : i; if (next === sel) return; sel = next; if (model) schedule(); },
-    resetView() { stopMotion(false); if (!model) return; hCache = null; emaMs = 8; budget = H_FULL_MAX; firstView(); quick = false; schedule(); },
+    getZoom() { return zoom; },
+    setZoom(z, o = {}) {
+      const nz = Number.isFinite(z) && z > 0 ? Math.max(0.25, Math.min(16, z)) : 1;
+      if (Math.abs(nz - zoom) < 1e-9) return zoom;
+      zoom = nz;
+      if (model) {
+        if (o.sync) draw(o.frameTs);
+        else schedule();
+      }
+      return zoom;
+    },
+    resetView() { stopMotion(false); zoom = 1; if (!model) return; hCache = null; emaMs = 8; budget = H_FULL_MAX; firstView(); quick = false; schedule(); },
     /** Where the pattern and its outlined tile are on the screen, to hand to another screen: { V, base, turned } (turned: base turns the plane over; null: no pattern). */
     getView() { return model ? { V: V.slice(), base: base.slice(), turned: bRev } : null; },
     /** Put the pattern where another screen has it (what its getView() gave). Anything else is left alone. */

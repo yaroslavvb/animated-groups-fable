@@ -684,7 +684,7 @@ export function buildExtendedMesh(pose, deco = {}, theme = { front: [0.5, 0.79, 
   return { verts, idx, beads };
 }
 
-export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer: extPacer = null, loop: extLoop = null, perf: perfHooks = defaultPerf } = {}) {
+export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer: extPacer = null, loop: extLoop = null, perf: perfHooks = defaultPerf, isWheelZoomKey = () => false } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
   const S = { ok: !!gl, gl: gl || null, canvas, pose: null, deco: null, tubeLines: [], theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] }, times: { meshMs: 0, drawMs: 0, labelMs: 0 } };
   // Where the eye is: any view at all (turn.js), and how near. Until Thu 3 Dec 2026 it was an azimuth and an
@@ -1810,6 +1810,13 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   S.setTheme = (t) => { Object.assign(S.theme, t); meshDirty = true; request(); };
   S.frame = (c, r, immediate = false, opts = null) => { goal = { c: c.slice(), r }; if (immediate) { target = c.slice(); radius = r; } if (!opts || !opts.defer) request(); };
   S.resetView = () => { lastPoseAt = 0; poseIdleTicks = 0; run = null; wStop(); if (onIdle) onIdle(); S.view = EYE0; request(); };
+  S.zoomBy = (factor) => {
+    if (!Number.isFinite(factor) || !(factor > 0)) return;
+    wRemZm += Math.log(factor);
+    run = null;
+    if (!wheeling) { wheeling = true; wPrev = 0; }
+    request();
+  };
   S.stop = () => {
     if (raf) { cancelFrame(raf); raf = 0; }
     if (meshSnapTimer) { clearTimeout(meshSnapTimer); meshSnapTimer = 0; }
@@ -2050,8 +2057,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     run = null;
     const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
     const dx = Math.max(-1600, Math.min(1600, ev.deltaX * unit)), dy = Math.max(-1600, Math.min(1600, ev.deltaY * unit));
-    if (ev.ctrlKey) {
-      wRemZm += -dy * 0.012;
+    const wantZoom = !!(ev.ctrlKey || ev.altKey || ev.metaKey || isWheelZoomKey());
+    if (wantZoom) {
+      const trackpadPinch = ev.ctrlKey && !ev.altKey && !ev.metaKey && !isWheelZoomKey() && ev.deltaMode === 0 && Math.abs(dy) < 40;
+      const dZm = trackpadPinch ? -dy * 0.012 : Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
+      wRemZm += dZm;
     } else {
       wRemH -= dx * 0.0045;
       wRemV -= dy * 0.0045;
@@ -2138,13 +2148,14 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   canvas.addEventListener('pointerleave', gForget);
   if (typeof window !== 'undefined') window.addEventListener('blur', gForget);
   canvas.addEventListener('keydown', (ev) => {
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
     // (as before: Left and Right turn the figure as a hand moving that way does; Up and Down move the eye up and
     // down, so the figure's front goes the other way. A key's step is a jump, and is drawn sharp.)
     const step = 0.09, t = performance.now();
     if (ev.key === 'ArrowLeft') turner.turn(-step, 0, t); else if (ev.key === 'ArrowRight') turner.turn(step, 0, t); else if (ev.key === 'ArrowUp') turner.turn(0, step, t); else if (ev.key === 'ArrowDown') turner.turn(0, -step, t);
-    else if (ev.key === '+' || ev.key === '=') zoom = clampZoom(zoom * 1.12); else if (ev.key === '-') zoom = clampZoom(zoom / 1.12); else if (ev.key === '0' || ev.key === 'Home') S.view = EYE0; else return;
+    else if (ev.key === '+' || ev.key === '=') zoom = clampZoom(zoom * 1.12); else if (ev.key === '-' || ev.key === '_') zoom = clampZoom(zoom / 1.12); else if (ev.key === '0' || ev.key === 'Home') S.view = EYE0; else return;
     viewSet = true;
-    ev.preventDefault(); request();
+    ev.preventDefault(); ev.stopPropagation(); request();
   });
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => { sizeDirty = true; rectDirty = true; request(); }).observe(canvas);
   S.hex3 = hex3;

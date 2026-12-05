@@ -5047,11 +5047,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           lastCanvasH = hPx;
         }
 
-        const G = chartGeom(chart, W, H, uhpAngle);
+        const zoom = Number.isFinite(args.zoom) && args.zoom > 0 ? args.zoom : 1;
+        const G = chartGeom(chart, W, H, uhpAngle, zoom);
         const cx = args.cx ?? G.cx;
         const cy = args.cy ?? G.cy;
         const Rpx = args.Rpx ?? G.Rpx;
-        const scaleE = args.scaleE ?? (Rpx / 2.35);
+        const scaleE = args.scaleE ?? (G.Rpx / 2.35);
         const curDpr = wPx / W;
 
         setPassState();

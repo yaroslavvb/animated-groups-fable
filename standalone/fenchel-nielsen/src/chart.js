@@ -12,6 +12,10 @@ export const CHART_NAMES = {
   klein: 'Klein disc',
 };
 
+export const ZOOM_MIN = 0.35;
+export const ZOOM_MAX = 8.0;
+export const clampZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z)) : 1);
+
 const normChart = (chart) => (chart === 'uhp' || chart === 1 ? 'uhp' : chart === 'klein' || chart === 2 ? 'klein' : 'disc');
 
 /**
@@ -112,18 +116,23 @@ export function defaultUhpAngle(m) {
 /**
  * Screen geometry and projection parameters for a chart on a W x H CSS-pixel canvas.
  */
-export function chartGeom(chart, W, H, uhpAngle = 0) {
+export function chartGeom(chart, W, H, uhpAngle = 0, zoom = 1) {
   const c = normChart(chart);
   const chartId = c === 'uhp' ? 1 : c === 'klein' ? 2 : 0;
   const cx = W / 2;
   const cy = H / 2;
-  const Rpx = Math.max(10, (0.94 * Math.min(W, H)) / 2);
-  const y0 = H - Math.max(10, Math.min(14, Math.round(H * 0.03)));
-  const S = Math.max(10, 0.38 * Math.min(W, y0 - 8));
+  const zm = clampZoom(zoom);
+  const RpxBase = Math.max(10, (0.94 * Math.min(W, H)) / 2);
+  const Rpx = RpxBase * zm;
+  const y0Base = H - Math.max(10, Math.min(14, Math.round(H * 0.03)));
+  const SBase = Math.max(10, 0.38 * Math.min(W, y0Base - 8));
+  const cyUhp = y0Base - SBase;
+  const S = SBase * zm;
+  const y0 = cyUhp + S;
   const cosA = Math.cos(uhpAngle);
   const sinA = Math.sin(uhpAngle);
   const originScale = c === 'uhp' ? S : c === 'klein' ? Rpx : Rpx / 2;
-  return { chart: c, chartId, W, H, cx, cy, Rpx, y0, S, uhpAngle, cosA, sinA, originScale };
+  return { chart: c, chartId, W, H, cx, cy, Rpx, RpxBase, y0, y0Base, S, SBase, uhpAngle, cosA, sinA, originScale, zoom: zm };
 }
 
 /**
@@ -278,12 +287,31 @@ export function markAngleChart(chart, uhpAngle, T, C, p) {
 export function viewRadius(G) {
   if (G.chartId === 1) {
     const uMax = G.W / (2 * G.S);
-    return Math.min(6.6, Math.acosh(Math.max(1.5, ((1 + uMax * uMax) * G.S) / 3.2)));
+    const vMinRes = 3.2 / G.S;
+    const vMinScr = G.y0 > G.H ? ((G.y0 - G.H) / G.S) * 0.65 : 0;
+    const vMin = Math.max(vMinRes, vMinScr);
+    const vMax = Math.max(1, G.y0 / G.S);
+    const zBot = (1 + uMax * uMax) / vMin;
+    const zTop = (1 + uMax * uMax + vMax * vMax) / (2 * vMax);
+    return Math.min(6.6, Math.acosh(Math.max(1.5, zBot, zTop)));
   }
   if (G.chartId === 2) {
-    return Math.min(5.2, Math.acosh(Math.max(1.5, G.Rpx / 3.2)));
+    const zRes = Math.max(1.5, G.Rpx / 3.2);
+    const kCorner = Math.hypot(G.W / 2, G.H / 2) / G.Rpx;
+    if (kCorner < 0.96) {
+      const kVis = Math.min(0.995, kCorner + 0.08);
+      const zCorner = Math.max(Math.cosh(1.8), 1 / Math.sqrt(Math.max(1e-4, 1 - kVis * kVis)));
+      return Math.min(5.2, Math.acosh(Math.max(1.5, Math.min(zRes, zCorner))));
+    }
+    return Math.min(5.2, Math.acosh(zRes));
   }
-  return Math.min(6.6, 2 * Math.atanh(Math.max(0.5, 1 - 3.2 / G.Rpx)));
+  const rRes = Math.max(0.5, 1 - 3.2 / G.Rpx);
+  const rCorner = Math.hypot(G.W / 2, G.H / 2) / G.Rpx;
+  if (rCorner < 0.99) {
+    const rVis = Math.min(rRes, Math.min(0.995, rCorner + 0.08));
+    return Math.min(6.6, Math.max(1.8, 2 * Math.atanh(Math.max(0.5, rVis))));
+  }
+  return Math.min(6.6, 2 * Math.atanh(rRes));
 }
 
 /**

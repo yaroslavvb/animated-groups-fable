@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {
   CHARTS,
   CHART_NAMES,
+  ZOOM_MIN,
+  ZOOM_MAX,
+  clampZoom,
   chartOf,
   uhpTranslate,
   uhpBorelStep,
@@ -10,6 +13,7 @@ import {
   defaultUhpAngle,
   chartGeom,
   project,
+  projectInto,
   scaleMax,
   scaleAt,
   toUhp,
@@ -274,5 +278,73 @@ test('viewRadius and sightOf return finite positive reaches across all 3 charts'
     const sr = sightOf(G, 0.15);
     assert.ok(Number.isFinite(vr) && vr > 2 && vr <= 6.6, `${chart} viewRadius=${vr}`);
     assert.ok(Number.isFinite(sr) && sr > 1, `${chart} sightOf=${sr}`);
+  }
+});
+
+test('clampZoom, chartGeom, viewRadius, projectInto/unproject round-trip and UHP ORIGIN invariance across zoom levels', () => {
+  assert.equal(ZOOM_MIN, 0.35);
+  assert.equal(ZOOM_MAX, 8.0);
+  assert.equal(clampZoom(0.1), ZOOM_MIN);
+  assert.equal(clampZoom(20), ZOOM_MAX);
+  assert.equal(clampZoom(2.5), 2.5);
+  assert.equal(clampZoom(NaN), 1);
+  assert.equal(clampZoom(0), 1);
+  assert.equal(clampZoom(-2), 1);
+
+  const zooms = [0.35, 1, 2, 4, 8];
+  const pts = [
+    ORIGIN,
+    fromDisc(0.2, -0.15),
+    fromDisc(-0.35, 0.25),
+    fromDisc(0.1, 0.42),
+  ];
+
+  for (const chart of CHARTS) {
+    const Gbase = chartGeom(chart, 1000, 800, 0.4);
+    const G1 = chartGeom(chart, 1000, 800, 0.4, 1);
+    assert.equal(G1.Rpx, G1.RpxBase);
+    assert.equal(G1.S, G1.SBase);
+    assert.equal(G1.y0, G1.y0Base);
+    assert.equal(G1.zoom, 1);
+    assert.equal(G1.Rpx, Gbase.Rpx);
+    assert.equal(G1.S, Gbase.S);
+    assert.equal(G1.y0, Gbase.y0);
+    assert.equal(viewRadius(G1), viewRadius(Gbase));
+
+    const vr1 = viewRadius(G1);
+    for (const z of zooms) {
+      const G = chartGeom(chart, 1000, 800, 0.4, z);
+      assert.equal(G.zoom, z);
+      assert.ok(Math.abs(G.Rpx - G.RpxBase * z) < 1e-12);
+      assert.ok(Math.abs(G.S - G.SBase * z) < 1e-12);
+
+      // UHP ORIGIN invariance: ORIGIN stays anchored at (cx, y0Base - SBase) with k = SBase * z
+      if (chart === 'uhp') {
+        const out = [0, 0, 0];
+        projectInto(G, ORIGIN, out);
+        assert.equal(out[0], G.cx);
+        assert.ok(Math.abs(out[1] - (G.y0Base - G.SBase)) < 1e-12, `z=${z} sy=${out[1]} != ${G.y0Base - G.SBase}`);
+        assert.ok(Math.abs(out[2] - G.SBase * z) < 1e-12, `z=${z} k=${out[2]} != ${G.SBase * z}`);
+        if (z >= 2) assert.ok(G.y0 > G.H, `z=${z} y0=${G.y0} pushed below canvas H=${G.H}`);
+        if (z < 1) assert.ok(G.y0 < G.y0Base, `z=${z} y0=${G.y0} rises into canvas < y0Base=${G.y0Base}`);
+      }
+
+      const vr = viewRadius(G);
+      const maxVr = chart === 'klein' ? 5.2 : 6.6;
+      assert.ok(Number.isFinite(vr) && vr >= Math.acosh(1.5) - 1e-12 && vr <= maxVr, `${chart} z=${z} viewRadius=${vr}`);
+      if (z >= 4) {
+        assert.ok(vr <= vr1 + 1e-9, `${chart} z=${z} viewRadius=${vr} does not exceed zoom=1 vr=${vr1}`);
+      }
+
+      const out = [0, 0, 0];
+      for (const p of pts) {
+        projectInto(G, p, out);
+        assert.ok(Number.isFinite(out[0]) && Number.isFinite(out[1]) && out[2] > 0);
+        const back = unproject(G, out[0], out[1]);
+        assert.ok(back !== null, `${chart} z=${z} unproject returned null`);
+        const err = Math.hypot(back.p[0] - p[0], back.p[1] - p[1], back.p[2] - p[2]);
+        assert.ok(err < 1e-10, `${chart} z=${z} round-trip err=${err}`);
+      }
+    }
   }
 });

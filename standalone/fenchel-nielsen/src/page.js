@@ -143,6 +143,10 @@ let moves = 0;                 // how many times the picture has been moved (a s
 // (disc.js, tags: his note of Wed 2 Dec 2026, "they should fade in when I stop moving").
 const NAME_REST = 180;
 let movedAt = 0, restTimer = 0;
+const PAT_ZOOM_MIN = 0.35, PAT_ZOOM_MAX = 8.0;
+const clampPatZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(PAT_ZOOM_MIN, Math.min(PAT_ZOOM_MAX, z)) : 1);
+let patZoom = 1, frameZoomChanged = false, zKeyHeld = false;
+const isTypingTarget = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable));
 /** The picture is where he put it again (a drag, Centre, a Cut, another slider): the line about the slide goes. */
 const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
 // the print: the chainmail (what a page opens with: his ask of Mon 30 Nov 2026, "make the chainmail setting the
@@ -579,6 +583,7 @@ const stage = createStage3($('c3'), $('labels3'), {
   pacer: motionPacer,
   loop,
   perf,
+  isWheelZoomKey: () => zKeyHeld,
 });
 let eyeSeen = null;
 $('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; if (!decomposing) { ev.currentTarget.style.cursor = ''; return; } const r = stage.rect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
@@ -635,6 +640,8 @@ disc = createDisc($('c2'), {
   // Mouse, pencil, and finger all continue with two-finger-drag inertia when let go while moving (RUN_TAU = 500 ms),
   // while dragging strictly 1:1 under the pointer while held down and stopping strictly if rested before release.
   onReset: () => centre(),
+  onZoom: (factor, x, y) => { glide = null; unslide(); zoomPattern(factor, x, y); },
+  isWheelZoomKey: () => zKeyHeld,
   isPainting: () => fluid.isPainting(),
   onPaintStart: (at, pointerId, localXY) => fluid.onPaintStart(at, pointerId, localXY),
   onPaintMove: (fromPt, toPt, pointerId, localXY) => fluid.onPaintMove(fromPt, toPt, pointerId, localXY),
@@ -1200,6 +1207,7 @@ function paneBuild(moving = false, fresh = false) {
     // (the pane keeps its view, and is told by what motion this frame differs from the last one's: then nothing moves on the screen)
     else pane.set(model, { keepView: true, moving, carry: spinorOf(mul(inv(mul(v.V, v.base)), T.Ci)) });
   } catch { paneOff(); return null; }
+  if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
   paneOn = true; stage2.dataset.pane = '1'; paneBuilds++;
   if (!paneGl && stage2) {
     paneGl = stage2.querySelector('canvas.pat-gl')?.getContext('webgl2') || null;
@@ -1259,6 +1267,7 @@ function panePush(moving = false, motion = null, frameTs = NaN) {
  * names and lines this page draws over it by that much, for good.)
  */
 function settleAll() {
+  if (!m || !m.st || !m.st.view) return;
   const before = m.st.view.slice();
   settle(m);
   if (paneOn && paneB && !sameMat9(m.st.view, before)) paneB = mul(paneB, mul(inv(before), m.st.view));
@@ -1371,6 +1380,7 @@ function movePattern(from, to, batch = false, anew = false) {
     pan(m, from, to);
     moves++;
     movedAt = performance.now();
+    fluid.markDirty();
     dirty2 = true; request();
     return;
   }
@@ -1424,6 +1434,7 @@ function turnPattern(p, a, free = false) {
     stepSphere(m.st, p[0] * a, p[1] * a, p[2] * a);
     moves++;
     movedAt = performance.now();
+    fluid.markDirty();
     dirty2 = true; request();
     return;
   }
@@ -1505,7 +1516,64 @@ function standing() {
   // (a tile under the middle; or, in an open funnel, none: the page then stands on the tile at the middle's foot on the cuff)
   return m.st.view.every(Number.isFinite) && placed(m);
 }
-function centre() { glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
+function zoomPattern(factor, x = NaN, y = NaN) {
+  if (!Number.isFinite(factor) || !(factor > 0)) return false;
+  const nextZoom = clampPatZoom(patZoom * factor);
+  if (Math.abs(nextZoom - patZoom) < 1e-9) return false;
+  const isPlaying = !!(play && play.kind === 'go');
+  let beforePt = null, beforeUhp = null, box = null;
+  if (!isPlaying && Number.isFinite(x) && Number.isFinite(y) && m && m.kind !== 'B') {
+    if (m.kind === 'H' && chartKind === 'uhp') {
+      box = disc.rect();
+      if (box && box.width > 0 && box.height > 0) {
+        const G1 = chartGeom('uhp', box.width, box.height, uhpAngle, patZoom);
+        beforeUhp = [(x - G1.cx) / G1.S, (G1.y0 - y) / G1.S];
+      }
+    } else {
+      beforePt = disc.toPoint(x, y);
+    }
+  }
+  patZoom = nextZoom;
+  if (disc.setZoom) disc.setZoom(patZoom);
+  if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
+  if (!isPlaying && m && m.kind !== 'B') {
+    if (m.kind === 'E' && beforePt) {
+      const afterPt = disc.toPoint(x, y);
+      if (afterPt) movePattern(beforePt.z, afterPt.z, true, true);
+    } else if (m.kind === 'H' && chartKind === 'uhp' && beforeUhp && box && box.width > 0 && box.height > 0) {
+      const G2 = chartGeom('uhp', box.width, box.height, uhpAngle, nextZoom);
+      const u2 = (x - G2.cx) / G2.S, v2 = (G2.y0 - y) / G2.S;
+      if (beforeUhp[1] > 0.004 && v2 > 0.01) movePattern(beforeUhp, [u2, v2], true, true);
+    } else if (m.kind === 'H' && beforePt) {
+      const afterPt = disc.toPoint(x, y);
+      const r2 = (z) => z[0] * z[0] + z[1] * z[1];
+      if (afterPt && r2(beforePt.z) < 0.96 && r2(afterPt.z) < 0.96) movePattern(beforePt.z, afterPt.z, true, true);
+    } else if (m.kind === 'S' && beforePt) {
+      const afterPt = disc.toPoint(x, y);
+      if (afterPt && beforePt.p && afterPt.p) movePattern(beforePt.p, afterPt.p, true, true);
+    }
+  }
+  if (inTick) frameZoomChanged = true;
+  else { if (paneOn) panePush(false); touch(); }
+  fluid.markDirty();
+  dirty2 = true;
+  movedAt = performance.now();
+  request();
+  return true;
+}
+function setZoom(z, quiet = false) {
+  patZoom = clampPatZoom(z);
+  if (disc.setZoom) disc.setZoom(patZoom);
+  if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
+  if (paneOn) panePush(false);
+  fluid.markDirty();
+  dirty2 = true;
+  movedAt = performance.now();
+  request();
+  if (!quiet) address();
+  return patZoom;
+}
+function centre() { glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -2340,6 +2408,7 @@ function chainOf(opts = {}) {
  * wide), or pieces of rim near the edge would come and go as the picture moves.
  */
 function sceneRadius() {
+  if (m.kind === 'E') return Math.min(20, disc.radius());
   let reach = 0;
   if (strandy() && collar && m.kind === 'H') for (const p of collar) if (p && p.reach > reach) reach = p.reach;
   return Math.min(7.4, disc.radius() + Math.max(0, reach - 1));
@@ -2483,7 +2552,7 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, al
   if (m.kind === 'H' && !preRaw && !paneOn && chartKind === 'uhp' && !inLodStill) {
     const box = disc.rect();
     if (box && box.width > 0 && box.height > 0) {
-      const G = chartGeom('uhp', box.width, box.height, uhpAngle);
+      const G = chartGeom('uhp', box.width, box.height, uhpAngle, patZoom);
       let maxReach = 0;
       if (strandy() && collar) for (let i = 0; i < collar.length; i++) if (collar[i] && collar[i].reach > maxReach) maxReach = collar[i].reach;
       const reach = maxReach > 0 ? maxReach : 1.6;
@@ -2640,7 +2709,7 @@ function draw2BareFluid() {
   }
   const box = disc.rect();
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const rimKey = `${m.kind}|${chartKind}|${uhpAngle}|${isDark() ? 1 : 0}|${Math.round(box.width)}|${Math.round(box.height)}|${dpr}`;
+  const rimKey = `${m.kind}|${chartKind}|${uhpAngle}|${patZoom.toFixed(4)}|${isDark() ? 1 : 0}|${Math.round(box.width)}|${Math.round(box.height)}|${dpr}`;
   times.collars = 0;
   times.scene = 0;
   times.weave = 0;
@@ -2658,7 +2727,7 @@ function draw2BareFluid() {
         kind: 'S', scene: emptySc, sphereView: m.st.view, sphereCommas: null, sphereWeave: null,
         woven: false, collar: [], colors: feats.map((x) => x.color),
         orders: feats.map(() => 0), sel: EMPTY_SEL,
-        names: feats.map(() => null), dark: isDark(), fluid: true, marks: false,
+        names: feats.map(() => null), dark: isDark(), fluid: true, marks: false, zoom: patZoom,
       });
     } else {
       disc.draw({
@@ -2667,7 +2736,7 @@ function draw2BareFluid() {
         colors: [], orders: [], markUnit: null, sel: EMPTY_SEL,
         mark: null, preview: null, names: [], rest: true, dark: isDark(), over: false,
         cutInk: cutInkCached, motion: null, lod: 0, drsTier: 0, fluid: true,
-        fluidOverlaySkip: false, marks: false,
+        fluidOverlaySkip: false, marks: false, zoom: patZoom,
       });
     }
   } finally {
@@ -2691,7 +2760,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     sc = { kind: 'B', cones: [], lines: [] };
     perf.startSpan(spanDiscDraw);
     try {
-      disc.draw({ kind: 'B', bad: badDiagram(m.st), scene: sc, collar: [], colors: feats.map((x) => x.color), names: [], dark: isDark() });
+      disc.draw({ kind: 'B', bad: badDiagram(m.st), scene: sc, collar: [], colors: feats.map((x) => x.color), names: [], dark: isDark(), zoom: patZoom });
     } finally {
       perf.endSpan(spanDiscDraw, finishChainGl);
     }
@@ -2765,7 +2834,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
         sel: { cones, cuts: new Set() },
         names: feats.map((x) => (!decomposing ? null : x.name)),
         dark: isDark(),
-        fluid: fluidOn, marks: marksOn(),
+        fluid: fluidOn, marks: marksOn(), zoom: patZoom,
       });
     } finally {
       perf.endSpan(spanDiscDraw, finishChainGl);
@@ -2872,7 +2941,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
       preview: sel.length === 2 ? pv : null,
       names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(extraCorners.map(() => null)),
       rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion,
-      lod: onlyLinesUsed ? Math.max(lodGov.lod, 0.3) : lodGov.lod, drsTier: lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(),
+      lod: onlyLinesUsed ? Math.max(lodGov.lod, 0.3) : lodGov.lod, drsTier: lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom,
     });
     if (!onlyLinesUsed && decomposing) tagsSeeded = true;
   } finally {
@@ -2961,6 +3030,7 @@ const fstate = {
   preScene: null,
   moved0: 0,
   didMove: false,
+  zoomChanged: false,
   motion: null,
   keepMoving: false,
   restSnap: false,
@@ -3028,7 +3098,7 @@ loop.configure({
     const fluidActiveNow = fluid.isRunning();
     // Blind Spot #1 fix: when both() is active during sliders/phases, attribute pattern work too
     // (syncMon.frame deduplicates same-t streams and marks syncDrew2 alongside syncDrew3).
-    const activeDraw = fstate.didMove || (shown2() && (fstate.hadSlide || fstate.hadPhase)) || (shown2() && fstate.restSnap) || fstate.fluidRunning;
+    const activeDraw = fstate.didMove || fstate.zoomChanged || (shown2() && (fstate.hadSlide || fstate.hadPhase)) || (shown2() && fstate.restSnap) || fstate.fluidRunning;
     if (activeDraw) {
       recordFrame('pattern', t, p);
       lastActiveAt = t;
@@ -3083,12 +3153,13 @@ loop.registerStage('input.step', (ctx) => {
   frameAccH = psuI();
   frameAccE = eI();
   fstate.moved0 = moves;
+  frameZoomChanged = false;
   inTick = true;
   const swiping = disc.step(t, dtMs), gliding = stepGlide(t, dtMs), playing = stepPlay(t, dtMs);
   inTick = false;
 
   const didMove = moves !== fstate.moved0 || Math.hypot(frameAccE[2], frameAccE[3]) > 1e-9;
-  const motion = didMove ? buildFrameMotion(p) : null;
+  const motion = didMove && !frameZoomChanged ? buildFrameMotion(p) : null;
   if (didMove && p.stepSec > 1e-6) {
     let vNorm = 0;
     if (m.kind === 'H') {
@@ -3134,6 +3205,7 @@ loop.registerStage('input.step', (ctx) => {
   }
 
   fstate.didMove = didMove;
+  fstate.zoomChanged = frameZoomChanged;
   fstate.motion = motion;
   fstate.keepMoving = phases.length > 0 || gliding || swiping || playing;
   fstate.restSnap = !didMove && lastFrameBlurred;
@@ -3148,7 +3220,7 @@ loop.registerStage('input.step', (ctx) => {
 }, { order: 10, perfSpan: false });
 
 loop.registerStage('pane.sync', (ctx) => {
-  if (paneOn && shown2() && (fstate.didMove || fstate.restSnap)) {
+  if (paneOn && shown2() && (fstate.didMove || fstate.zoomChanged || fstate.restSnap)) {
     panePush(fstate.didMove || !!fstate.motion, fstate.motion, ctx.t);
   }
 }, { order: 20, perfSpan: false });
@@ -3171,13 +3243,13 @@ loop.registerStage('pattern.render', () => {
   if (fluidy() && fluid.hasDomain() && fluid.isActive()) {
     if (isFluidBare()) {
       dirty2 = false;
-      if (shown2() && fluid.getOverlayDirty()) {
+      if (shown2() && (fluid.getOverlayDirty() || fstate.zoomChanged)) {
         fluid.setOverlayDirty(false);
         draw2BareFluid();
       } else if (fstate.didMove || fstate.hadSlide) {
         scStale = true;
       }
-    } else if (shown2() && (fluid.getOverlayDirty() || fstate.didMove || fstate.hadSlide || disc.fading() || !fluid.hasDomain())) {
+    } else if (shown2() && (fluid.getOverlayDirty() || fstate.didMove || fstate.zoomChanged || fstate.hadSlide || disc.fading() || !fluid.hasDomain())) {
       const nowT = performance.now();
       const restNow = !disc.moving() && !glide && !play && !pendingSlide && nowT - movedAt >= NAME_REST;
       const canSkipFluidDraw2 = !!(
@@ -3193,6 +3265,7 @@ loop.registerStage('pattern.render', () => {
         (!decomposing || tagsSeeded) &&
         (fstate.hadSlide || nowT < slideUntil) &&
         !fstate.didMove &&
+        !fstate.zoomChanged &&
         !restNow
       );
       dirty2 = false;
@@ -3623,6 +3696,7 @@ function fullAddress() {
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
   const v = viewToken(m);
   if (v && !sameView(v, f.v)) parts.push('v=' + v);
+  if (Math.abs(patZoom - 1) > 5e-4) parts.push('z=' + r3(patZoom));
   const e = stage.view;
   // (where the eye is: its azimuth, its elevation, the zoom; and a fourth number when the picture is turned about the
   // line of sight, which it could not be before 3 Dec 2026: gl3.js, S.view)
@@ -3671,9 +3745,11 @@ function touch() { if (!addrTimer) addrTimer = setTimeout(address, 350); }
 function lookOf(hash, model) {
   const q = new URLSearchParams(String(hash || '').replace(/^#/, '')), n = featuresOf(model).length;
   const a = (q.get('a') || '').split(/[,_]/).map(Number), eye = (q.get('eye') || '').split('_').map(Number);
+  const zv = Number(q.get('z'));
   const lim = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   return {
     chart: chartOf(hash),
+    zoom: Number.isFinite(zv) && zv > 0 ? clampPatZoom(zv) : 1,
     named: PRINTS.includes(q.get('print')),
     print: PRINTS.includes(q.get('print')) ? q.get('print') : defaultPrintOf(model), theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
     eye: (eye.length === 3 || eye.length === 4) && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -Math.PI / 2, Math.PI / 2), zoom: lim(eye[2], 0.45, 3.5), roll: eye.length === 4 ? eye[3] : 0 } : { ...EYE0 },
@@ -3720,6 +3796,9 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   disc.kind = m.kind;
   disc.lockY = isFrieze(m);
   disc.setChart(chartKind, uhpAngle);
+  patZoom = look ? look.zoom : 1;
+  if (disc.setZoom) disc.setZoom(patZoom);
+  if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
   syncChartUI();
   disc.stop(); stage.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; play = null; probe = null; slid = null;
@@ -4153,7 +4232,38 @@ window.addEventListener('hashchange', () => {
   const d = decode(location.hash);
   if (d) openLook(d, location.hash); else { const ch = chartOf(location.hash); if (ch !== chartKind) setChart(ch, true); if (t !== null) address(); }
 });
-window.addEventListener('keydown', (ev) => { if ((famous && famous.isOpen()) || infoUp()) return; if (notesUp()) { if (ev.key === 'Escape') closeNotes(); return; } if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; } if (ev.key === 'Escape') { if (printMenuOpen) { closePrintMenu(true); ev.preventDefault(); } else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
+window.addEventListener('keydown', (ev) => {
+  if ((ev.key === 'z' || ev.key === 'Z') && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !isTypingTarget(document.activeElement) && !(famous && famous.isOpen()) && !infoUp() && !notesUp()) {
+    zKeyHeld = true;
+  }
+});
+window.addEventListener('keyup', (ev) => { if (ev.key === 'z' || ev.key === 'Z') zKeyHeld = false; });
+window.addEventListener('blur', () => { zKeyHeld = false; });
+window.addEventListener('keydown', (ev) => {
+  if ((famous && famous.isOpen()) || infoUp()) return;
+  if (notesUp()) { if (ev.key === 'Escape') closeNotes(); return; }
+  if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; }
+  if (ev.key === 'Escape') { if (printMenuOpen) { closePrintMenu(true); ev.preventDefault(); } else choose(null); return; }
+  if (isTypingTarget(document.activeElement) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if ((ev.key === 'c' || ev.key === 'C') && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); return; }
+  const surfActive = shown3() && (document.activeElement === $('c3') || (!both() && mainTab === 'surface'));
+  if (ev.key === '+' || ev.key === '=') {
+    if (surfActive) { if (stage.zoomBy) stage.zoomBy(1.2); }
+    else if (shown2() && disc.zoomBy) disc.zoomBy(Math.log(1.2));
+    else return;
+    ev.preventDefault();
+  } else if (ev.key === '-' || ev.key === '_') {
+    if (surfActive) { if (stage.zoomBy) stage.zoomBy(1 / 1.2); }
+    else if (shown2() && disc.zoomBy) disc.zoomBy(-Math.log(1.2));
+    else return;
+    ev.preventDefault();
+  } else if (ev.key === '0' || ev.key === 'Home') {
+    if (surfActive) stage.resetView();
+    else if (shown2()) centre();
+    else return;
+    ev.preventDefault();
+  }
+});
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); fluid.invalidateSize(); fluid.markDirty(); dirty2 = true; request(); }).observe($('c2'));
 // Where the two canvases lie on the page is kept from one use to the next (no layout is read while a hand moves), and
 // read anew after a scroll, a resize, and when a hand comes down. What stands above them can grow with none of these:
@@ -4406,6 +4516,7 @@ registerApi({
       kind: m.kind,
       chart: chartKind,
       uhpAngle,
+      zoom: patZoom,
       feats: feats.map((x) => x.key),
       cuts: cutsOf(m),
       pieces: piecesOf(m),
@@ -4495,6 +4606,7 @@ registerApi({
 registerApi({
   choose: (k) => choose(k),
   setChart,
+  setZoom,
   setPrint,
   paintView: () => disc.paintView(),
   setMain,

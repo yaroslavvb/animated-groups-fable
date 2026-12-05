@@ -115,7 +115,8 @@ export function patDprOf(i, dpr, W, H) {
 }
 
 const NONE = Object.freeze([]);
-export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, onTurn = () => {}, isPainting = () => false, onPaintStart = () => {}, onPaintMove = () => {}, onPaintEnd = () => {} } = {}) {
+const clampPatZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(0.35, Math.min(8.0, z)) : 1);
+export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, onTurn = () => {}, onZoom = () => {}, isWheelZoomKey = () => false, isPainting = () => false, onPaintStart = () => {}, onPaintMove = () => {}, onPaintEnd = () => {} } = {}) {
   const baseCtx = canvas.getContext('2d');
   let ctx = baseCtx;
   const patPools = PAT_TIER_FACTORS.map(() => {
@@ -167,21 +168,34 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
   const textWidths = new Map();
   const uhpCollarInfoCache = new WeakMap();
-  const D = { canvas, kind: 'H', chart: 'disc', uhpAngle: 0, scaleE: 1 };
-  let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, Rpx = 1;
+  const D = { canvas, kind: 'H', chart: 'disc', uhpAngle: 0, scaleE: 1, zoom: 1 };
+  let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, RpxBase = 1, Rpx = 1;
   let rectLeft = 0, rectTop = 0, sizeDirty = true, rectDirty = true;
-  const geom = () => chartGeom(D.chart, W, H, D.uhpAngle);
+  const geom = () => chartGeom(D.chart, W, H, D.uhpAngle, D.zoom);
   function syncUhpViewport(G0 = null) {
     if (D.chart === 'uhp' && W > 2 && H > 2) {
       const G = G0 || geom();
       setUhpViewport({
         W: G.W, H: G.H, cx: G.cx, y0: G.y0, S: G.S, cosA: G.cosA, sinA: G.sinA,
-        xMin: -G.cx / G.S, xMax: (G.W - G.cx) / G.S, yMin: 0, yMax: G.y0 / G.S,
+        xMin: -G.cx / G.S, xMax: (G.W - G.cx) / G.S, yMin: Math.max(0, (G.y0 - G.H) / G.S), yMax: G.y0 / G.S,
       });
     } else {
       setUhpViewport(null);
     }
   }
+  D.setZoom = (z) => {
+    const nz = clampPatZoom(z);
+    if (Math.abs(nz - D.zoom) < 1e-9) return D.zoom;
+    D.zoom = nz;
+    if (W > 2 && H > 2) {
+      Rpx = RpxBase * D.zoom;
+      D.scaleE = (RpxBase / 2.35) * D.zoom;
+    }
+    drawG = null;
+    c2RimKey = '';
+    syncUhpViewport();
+    return D.zoom;
+  };
   D.setChart = (chart, uhpAngle = 0) => {
     D.chart = chart === 'uhp' || chart === 'klein' ? chart : 'disc';
     D.uhpAngle = Number.isFinite(uhpAngle) ? uhpAngle : 0;
@@ -196,7 +210,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-      W = r.width; H = r.height; cx = W / 2; cy = H / 2; Rpx = Math.max(10, 0.94 * Math.min(W, H) / 2);
+      W = r.width; H = r.height; cx = W / 2; cy = H / 2;
+      RpxBase = Math.max(10, (0.94 * Math.min(W, H)) / 2);
+      Rpx = RpxBase * D.zoom;
       for (let i = 0; i < patPools.length; i++) {
         const pd = patDprOf(i, dpr, W, H);
         const bw = Math.max(2, Math.round(W * pd));
@@ -208,7 +224,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
       if (chainGL && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, w, h, dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));
       // (the disc is as large as on the pane of Two features, two handles, which lies under this canvas: 0.94 of the half)
-      D.scaleE = Rpx / 2.35;
+      D.scaleE = (RpxBase / 2.35) * D.zoom;
       c2RimKey = '';
       drawG = null;
       sizeDirty = false;
@@ -310,6 +326,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     commaStats = { round: 0, plain: 0, sizes: o.commas && o.commas.size ? Array.from(o.commas.size) : [] };
     if (o.chart !== undefined) D.chart = o.chart === 'uhp' || o.chart === 'klein' ? o.chart : 'disc';
     if (o.uhpAngle !== undefined) D.uhpAngle = Number.isFinite(o.uhpAngle) ? o.uhpAngle : 0;
+    if (o.zoom !== undefined) D.setZoom(o.zoom);
     ensureSize();
     const G = geom();
     drawG = G;
@@ -376,6 +393,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const rG = Math.max(24, Rpx * 0.72);
       const gx = (u) => cx + rG * u, gy = (v) => cy - rG * v;
       ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
       ctx.lineJoin = 'round'; ctx.lineCap = 'round';
       // Soft backdrop sphere
       const bgGrad = ctx.createRadialGradient(cx - 0.25 * rG, cy - 0.25 * rG, 0.08 * rG, cx, cy, rG * 1.06);
@@ -708,7 +726,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           for (const poly of strands) {
             if (!poly || poly.length < 2) continue;
             const open = !!poly.open, look = poly.look || 'mail';
-            const rib = poly.rib || RIB_S, wmax = poly.wmax || 11;
+            const rib = poly.rib || RIB_S, wmax = (poly.wmax || 11) * Math.max(1, D.zoom);
             const wPx = Math.max(0.9, Math.min(wmax, rib * 2 * Rpx));
             for (const c of at) {
               if (look === 'fill') {
@@ -894,7 +912,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       glCommas = !glChain && !hasAnyWeave && hasAnyCommas && !hasAnyCollar && !selC.size && !!flag('commas.gl') && (willMotionBlur || !!flag('commas.glRest'));
       if (glChain || glWeave || glCommas) {
         usedGL = chainGL.render({
-          W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, kind: o.kind, ground, edge, dark, ribbon: RIB,
+          W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, ground, edge, dark, ribbon: RIB,
           collar: glChain ? o.collar : NONE, byF, rims: sc.rims, colors: o.colors, selC, selK, n,
           motion: o.motion || null, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
           funnels, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown,
@@ -1001,7 +1019,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const rest = o.rest === undefined ? true : !!o.rest;
       const hasNames = !!(o.names && (tags.list.length > 0 || tags.fresh || tags.force || (rest && o.names.some(Boolean))));
       if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder) {
-        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0);
+        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);
         if (c2RimKey !== rimKey) {
           baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
           baseCtx.clearRect(0, 0, W, H);
@@ -2023,7 +2041,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       for (const poly of strands) {
         const m = poly ? poly.length : 0, open = !!(poly && poly.open);
         if (m < (got.strands && open ? 2 : 3)) continue;
-        const rib = poly.rib || RIB, wmax = poly.wmax || 11, look = poly.look || 'mail', map = look === 'edge' ? lines : look === 'plain' ? plains : buckets;
+        const rib = poly.rib || RIB, wmax = (poly.wmax || 11) * Math.max(1, D.zoom), look = poly.look || 'mail', map = look === 'edge' ? lines : look === 'plain' ? plains : buckets;
         // (a fine ribbon, the chainmail's: where it is under half a pixel wide it is listed at its own width, and drawn fainter for it below)
         const wFloor = poly.fine && look === 'mail' ? 0.06 : 0.5;
         let X2 = X2Buf, Y2 = Y2Buf, K2 = K2Buf;
@@ -2524,7 +2542,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
     if (wants2DBlur) {
       ctx.restore();
-      const blurred2D = chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, kind: o.kind, chart, uhpAngle, motion: o.motion, patScale });
+      const blurred2D = chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, chart, uhpAngle, motion: o.motion, patScale });
       ctx = baseCtx;
       if (!blurred2D) {
         chainGL.setVisible(false);
@@ -2692,7 +2710,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           else if (isDisc) { k = Rpx / (1 + vp[2]); px = cx + k * vp[0]; py = cy - k * vp[1]; }
           else { projectInto(G, vp, _proj); px = _proj[0]; py = _proj[1]; k = _proj[2]; }
           if (isUhp && (px < -20 || px > W + 20 || py < 8 || py > G.y0 - 4)) continue;
-          const k0 = !hyp ? 1 : isUhp ? 0.14 * G.S : 0.07 * Rpx;
+          const baseS = G.SBase || G.S, baseR = G.RpxBase || Rpx;
+          const k0 = !hyp ? 1 : isUhp ? 0.14 * baseS : 0.07 * baseR;
           const ringOff = ords && isRingOrder(ords[t.f]) ? 22 : (over ? 19 : 13);
           put(t, px, py - ringOff, ramp((k - k0) / (0.3 * k0)));       // (over the pane or ring badge: clear of its mark)
         } else if (t.kind === 'x') {
@@ -2766,7 +2785,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       geom,
       scaleAt,
     },
-    { onTap, onPan, onPanEnd, onReset, onMotion, onTurn, isPainting, onPaintStart, onPaintMove, onPaintEnd },
+    { onTap, onPan, onPanEnd, onReset, onMotion, onTurn, onZoom, isWheelZoomKey, isPainting, onPaintStart, onPaintMove, onPaintEnd },
   );
   D.redrawGL = () => { if (chainGL) chainGL.redraw(); };
   D.chainGL = () => !!(chainGL && chainGL.isActive());
@@ -2781,6 +2800,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       chart: D.chart,
       W,
       H,
+      zoom: D.zoom,
       originScale: G ? G.originScale : D.kind === 'S' ? Rpx : D.scaleE,
       scaleE: D.scaleE,
       Rpx,

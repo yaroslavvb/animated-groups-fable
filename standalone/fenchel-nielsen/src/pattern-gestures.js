@@ -18,6 +18,8 @@ export function attachPatternGestures(
     onReset = () => {},
     onMotion = () => {},
     onTurn = () => {},
+    onZoom = () => {},
+    isWheelZoomKey = () => false,
     isPainting = () => false,
     onPaintStart = () => {},
     onPaintMove = () => {},
@@ -137,7 +139,7 @@ export function attachPatternGestures(
   const painted = { strokes: 0, moves: 0, taps: 0 };
   D.painted = () => ({ ...painted });
   const down = (ev) => {
-    if (D.kind === 'B') return;
+    if (D.kind === 'B' && ev.pointerType !== 'touch') return;
     // Where the page paints (the Fluid print's Draw), ONE finger draws, and two do what two do everywhere else: they
     // hold the picture between them, slide it and turn it (his note, Thu 3 Dec 2026, 23:38: "in the [Poincaré] disk,
     // I'm drawing with one finger. I can use two fingers to pan"). Until then every finger that came down drew a
@@ -146,7 +148,7 @@ export function attachPatternGestures(
     // neither draws again until both are lifted (the one that is left when the other lifts slides the picture on, as
     // it does with any print). A pencil goes on drawing whatever a finger does, and so does a mouse.
     const sliding = pts.size > 0 && [...pts.values()].some((q) => !q.painting);   // (fingers that already hold the picture: one more is theirs)
-    if (isPainting() && !sliding && !(ev.pointerType === 'mouse' && ev.button !== 0)) {
+    if (D.kind !== 'B' && isPainting() && !sliding && !(ev.pointerType === 'mouse' && ev.button !== 0)) {
       const only = pts.size === 1 ? pts.entries().next().value : null;
       if (ev.pointerType === 'touch' && only && only[1].painting && only[1].touch) {
         onPaintEnd(only[0], false, null, 0, null);
@@ -209,6 +211,7 @@ export function attachPatternGestures(
       if (twin && twin.ids.includes(ev.pointerId)) { twin.dirty = true; heldAt = performance.now(); onMotion(); }
       return;
     }
+    if (D.kind === 'B') return;
     if (moved <= 5) return;
     if (p.soft) {
       const t = performance.now();
@@ -279,6 +282,7 @@ export function attachPatternGestures(
     // (one of the two lets go: what they did is done, and the one that is left goes on alone from where it is)
     if (twin && twin.ids.includes(ev.pointerId)) { stepTwin(); twin = null; wayEnds(); onPanEnd(); }
     if (pts.size) { last = null; trail = []; return; }
+    if (D.kind === 'B') { if (many) onPanEnd(); return; }
     if (many) { if (ev.type === 'pointerup' && p.soft && moved > 5) fling(false); else onPanEnd(); return; }   // (two fingers that came down and went up again chose nothing)
     if (moved <= 5 && ev.type === 'pointerup') { if (!caught) { const [x, y] = local(ev), at = D.toPoint(x, y); if (at) onTap(at.p, 1 / scaleAt(at.p)); } }
     else if (p.soft) { if (ev.type === 'pointerup') fling(false); }        // (a swipe: the frame that plays out the last of it tells the page that it is over)
@@ -291,7 +295,7 @@ export function attachPatternGestures(
    * its own): taken here instead, as this canvas's own. True if it was taken (the page then keeps it from the pane).
    */
   D.pointer = (ev) => {
-    if (ev.type === 'pointerdown') { if (ev.pointerType === 'mouse' && ev.button !== 0) return false; down(ev); return true; }
+    if (ev.type === 'pointerdown') { if (D.kind === 'B' && ev.pointerType !== 'touch') return false; if (ev.pointerType === 'mouse' && ev.button !== 0) return false; down(ev); return true; }
     if (!pts.has(ev.pointerId)) return false;
     if (ev.type === 'pointermove') move(ev); else up(ev);
     return true;
@@ -309,7 +313,17 @@ export function attachPatternGestures(
   // Played out frame by frame at full 120 Hz across BOTH hyperbolic (H) and Euclidean (E, 2222) geometries via the
   // 2-stage exponential tangent-space filter (30 ms per stage), seeding frame-1 dt from prior rAF intervals.
   const WHEEL_TAU = 30, WHEEL_EPS = 4e-5;
+  const ZOOM_TAU = 24, ZOOM_EPS = 5e-4;
   let acc = [0, 0], lastWheel = -1e9, rem = [0, 0], lead = [0, 0], wPrev = 0, frameMs = 8.3333, frameN = 0, wheeling = false, wheelKind = 'H', wheelChart = 'disc';
+  let zRem = 0, zLead = 0, zPrev = 0, zooming = false, zAnchor = null;
+  const queueZoom = (dLogZ, x, y) => {
+    if (!Number.isFinite(dLogZ) || !dLogZ) return;
+    zRem += dLogZ;
+    zAnchor = [x, y];
+    if (!zooming) { zooming = true; zPrev = 0; }
+    onMotion();
+  };
+  D.zoomBy = (dLogZ, x = getCx(), y = getCy()) => queueZoom(dLogZ, x, y);
   const fingerAt = (v) => { const d = Math.hypot(v[0], v[1]); if (d < 1e-12) return [0, 0]; const r = Math.tanh(d / 2) / d; return [v[0] * r, v[1] * r]; };
   /** A swipe goes on by (dx, dy), as a wheel tells of it (css pixels; the picture goes the other way), at the time `when`. */
   const swipe = (dx, dy, when) => {
@@ -344,9 +358,27 @@ export function attachPatternGestures(
   };
   /** A wheel event over the disc: true if it was taken (the page then scrolls nothing). */
   D.wheel = (ev) => {
-    const r = wheeling ? getWheelRect() : getRect();
-    const at = D.toPoint(ev.clientX - r.left, ev.clientY - r.top);
-    if (!at || ev.ctrlKey) return false;
+    const r = wheeling || zooming ? getWheelRect() : getRect();
+    const x = ev.clientX - r.left, y = ev.clientY - r.top;
+    const wantZoom = !!(ev.ctrlKey || ev.altKey || ev.metaKey || isWheelZoomKey());
+    if (wantZoom) {
+      const box = Number.isFinite(r.width) && Number.isFinite(r.height) ? r : getRect();
+      const bx = ev.clientX - box.left, by = ev.clientY - box.top;
+      const inBox = bx >= 0 && bx <= box.width && by >= 0 && by <= box.height;
+      if (!inBox) return false;
+      ev.preventDefault();
+      const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
+      const dy = Math.max(-1600, Math.min(1600, ev.deltaY * unit));
+      if (!dy) return true;
+      const isPinch = ev.ctrlKey && !ev.altKey && !ev.metaKey && !isWheelZoomKey() && ev.deltaMode === 0 && Math.abs(dy) < 40;
+      const dLogZ = isPinch ? -dy * 0.01 : Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
+      const [ax, ay] = D.toPoint(bx, by) ? [bx, by] : [getCx(), getCy()];
+      run = null;
+      queueZoom(dLogZ, ax, ay);
+      return true;
+    }
+    const at = D.toPoint(x, y);
+    if (!at) return false;
     ev.preventDefault();
     const unit = ev.deltaMode === 1 ? 30 : ev.deltaMode === 2 ? 300 : 1, dx = Math.max(-2000, Math.min(2000, ev.deltaX * unit)), dy = D.lockY ? 0 : Math.max(-2000, Math.min(2000, ev.deltaY * unit));
     if (!dx && !dy) return true;
@@ -366,27 +398,90 @@ export function attachPatternGestures(
   // taken here: the browser zooms the page) and are told NOTHING of a twist, so there is nothing to listen to there.
   // A number that leaps (a run whose start was not seen here) is taken up from where it is and turns nothing; two
   // fingers on a touch screen are pointers, and their gesture events are let go.
-  const TWIST_LEAP = 40;
-  const gest = { runs: 0, rot: 0, turn: 0, x: 0, y: 0, made: false, over: false };
-  const gForget = () => { gest.runs = 0; gest.rot = 0; if (gest.made && !gest.over) { gest.over = true; onMotion(); } };
+  const DEG = Math.PI / 180, PINCH_LEAP = 0.35, TWIST_LEAP = 40;
+  const G_ZM_DEAD = 0.045, G_ZM_LOCKED = 0.08, G_RO_DEAD = 4, G_RO_LOCKED = 7;
+  const gest = { runs: 0, rot: 0, scale: 1, turn: 0, pendZm: 0, pendRo: 0, zmOn: false, roOn: false, x: 0, y: 0, made: false, over: false };
+  const gForget = () => {
+    gest.runs = 0; gest.rot = 0; gest.scale = 1;
+    gest.pendZm = 0; gest.pendRo = 0; gest.zmOn = false; gest.roOn = false;
+    if ((gest.made || gest.turn) && !gest.over) { gest.over = true; onMotion(); }
+  };
   /** A gesture event of Safari's over the picture: true if it was taken (the page then keeps it from the pane). */
   D.gesture = (ev) => {
-    if (D.kind === 'B') return false;
     const r = getRect(), has = Number.isFinite(ev.clientX) && Number.isFinite(ev.clientY) && (ev.clientX || ev.clientY);
     const x = has ? ev.clientX - r.left : getCx(), y = has ? ev.clientY - r.top : getCy();
-    if (!D.toPoint(x, y)) return false;
+    if (x < 0 || x > r.width || y < 0 || y > r.height) return false;
     ev.preventDefault();
     if (pts.size) return true;                                             // (fingers on the glass: the twin's)
-    if (ev.type === 'gesturestart') { if (gest.runs <= 0) { gest.runs = 0; gest.rot = 0; } gest.runs++; return true; }
-    if (ev.type === 'gestureend') { gest.runs = Math.max(0, gest.runs - 1); if (!gest.runs && gest.made) { gest.over = true; onMotion(); } return true; }
+    if (ev.type === 'gesturestart') {
+      if (gest.runs <= 0) {
+        gest.runs = 0; gest.rot = 0; gest.scale = 1;
+        gest.pendZm = 0; gest.pendRo = 0; gest.zmOn = false; gest.roOn = false;
+      }
+      gest.runs++;
+      return true;
+    }
+    if (ev.type === 'gestureend') {
+      gest.runs = Math.max(0, gest.runs - 1);
+      if (gest.runs <= 0) gForget();
+      return true;
+    }
+    const sc = Number.isFinite(ev.scale) && ev.scale > 0 && ev.scale !== 1 ? ev.scale : null;
     const ro = Number.isFinite(ev.rotation) && ev.rotation !== 0 ? ev.rotation : null;
-    if (gest.runs <= 0) { gest.runs = 1; gest.rot = ro || 0; return true; }
-    if (ro === null) return true;
-    const d = ro - gest.rot;
-    gest.rot = ro;
-    if (!d || Math.abs(d) >= TWIST_LEAP) return true;
-    gest.turn -= (d * Math.PI) / 180; gest.x = x; gest.y = y;
-    onMotion();
+    if (gest.runs <= 0) {
+      gest.runs = 1; gest.rot = ro || 0; gest.scale = sc || 1;
+      gest.pendZm = 0; gest.pendRo = 0; gest.zmOn = false; gest.roOn = false;
+      return true;
+    }
+    let dZm = 0, dRo = 0;
+    if (sc !== null) { const d = Math.log(sc / gest.scale); gest.scale = sc; if (Math.abs(d) < PINCH_LEAP) dZm = d; }
+    if (ro !== null) { const d = ro - gest.rot; gest.rot = ro; if (Math.abs(d) < TWIST_LEAP) dRo = d; }
+    const atPt = D.toPoint(x, y);
+    if (D.kind === 'B' || !atPt) dRo = 0;
+    const hasZm = dZm !== 0, hasRo = dRo !== 0;
+    const competingRo = gest.roOn || hasRo || Math.abs(gest.pendRo) > 1e-4;
+    const competingZm = gest.zmOn || hasZm || Math.abs(gest.pendZm) > 1e-4;
+    const ax = atPt ? x : getCx(), ay = atPt ? y : getCy();
+    let any = false;
+    if (hasZm) {
+      if (gest.zmOn || !competingRo) {
+        gest.zmOn = true;
+        run = null;
+        queueZoom(gest.pendZm + dZm, ax, ay);
+        gest.pendZm = 0;
+        any = true;
+      } else {
+        gest.pendZm += dZm;
+        const thr = gest.roOn ? G_ZM_LOCKED : G_ZM_DEAD;
+        if (Math.abs(gest.pendZm) >= thr) {
+          gest.zmOn = true;
+          run = null;
+          queueZoom(gest.pendZm, ax, ay);
+          gest.pendZm = 0;
+          any = true;
+        }
+      }
+    }
+    if (hasRo) {
+      if (gest.roOn || !competingZm) {
+        gest.roOn = true;
+        gest.turn -= (gest.pendRo + dRo) * DEG;
+        gest.pendRo = 0;
+        gest.x = x; gest.y = y;
+        any = true;
+      } else {
+        gest.pendRo += dRo;
+        const thr = gest.zmOn ? G_RO_LOCKED : G_RO_DEAD;
+        if (Math.abs(gest.pendRo) >= thr) {
+          gest.roOn = true;
+          gest.turn -= gest.pendRo * DEG;
+          gest.pendRo = 0;
+          gest.x = x; gest.y = y;
+          any = true;
+        }
+      }
+    }
+    if (any) onMotion();
     return true;
   };
   /** The turn two fingers on a trackpad have made since the page was last told, made as one. True if anything was made. */
@@ -395,7 +490,7 @@ export function attachPatternGestures(
     if (gest.turn) {
       const a = gest.turn, at = D.toPoint(gest.x, gest.y);
       gest.turn = 0;
-      if (at) { run = null; wayEnds(); onTurn(at.p, a); gest.made = true; any = true; }
+      if (at && D.kind !== 'B') { run = null; wayEnds(); onTurn(at.p, a); gest.made = true; any = true; }
     }
     if (gest.over) { gest.over = false; if (gest.made) { gest.made = false; onPanEnd(); } }
     return any;
@@ -465,12 +560,17 @@ export function attachPatternGestures(
     const ux = was[1][0] - was[0][0], uy = was[1][1] - was[0][1], vx = now[1][0] - now[0][0], vy = now[1][1] - now[0][1];
     // (the angle from where the line between the two was to where it is: on the glass y runs down, in the picture up.
     // Fingers that all but touch have no line to turn.)
-    const turn = Math.hypot(ux, uy) > 24 && Math.hypot(vx, vy) > 24 ? -Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) : 0;
-    if (!dx && !dy && !turn) return false;
-    wayEnds();
-    slideBy(dx, dy);
-    if (turn) {
-      const r = getRect(), at = D.toPoint((now[0][0] + now[1][0]) / 2 - r.left, (now[0][1] + now[1][1]) / 2 - r.top);
+    const d0 = Math.hypot(ux, uy), d1 = Math.hypot(vx, vy), apart = d0 > 24 && d1 > 24;
+    const turn = apart ? -Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) : 0;
+    const rawLogZ = apart ? Math.log(d1 / d0) : 0;
+    const dLogZ = Math.abs(rawLogZ) > 1e-6 ? Math.max(-0.5, Math.min(0.5, rawLogZ)) : 0;
+    if (!dx && !dy && !turn && !dLogZ) return false;
+    if (D.kind !== 'B' && (dx || dy)) { wayEnds(); slideBy(dx, dy); }
+    const r = getRect();
+    const mx = (now[0][0] + now[1][0]) / 2 - r.left, my = (now[0][1] + now[1][1]) / 2 - r.top;
+    if (dLogZ) { wayEnds(); onZoom(Math.exp(dLogZ), mx, my); }
+    if (D.kind !== 'B' && turn) {
+      const at = D.toPoint(mx, my);
       if (at) onTurn(at.p, turn);
     }
     return true;
@@ -494,11 +594,47 @@ export function attachPatternGestures(
     const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
     for (let i = 0; i < parts; i++) onPan([0, 0], fingerAt([sx / parts, sy / parts]), true, true);
   };
-  /** Is the picture still on its way (a swipe being played out, a run, a move of the finger not yet made)? */
-  D.moving = () => wheeling || !!pend || !!run || !!(twin && twin.dirty) || !!gest.turn || gest.over;
+  /** Is the picture still on its way (a swipe being played out, a zoom, a run, a move of the finger not yet made)? */
+  D.moving = () => wheeling || zooming || !!pend || !!run || !!(twin && twin.dirty) || !!gest.turn || gest.over;
   D.holding = () => (pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS;
   D.hasHand = () => pts.size > 0;
   D.isAutonomous = () => !!run && pts.size === 0 && !pend;
+  /** One frame of the zoom being played out via 2-stage exponential filter; true while there is more to come. */
+  const stepZoom = (now, dtOverrideMs = NaN) => {
+    if (!zooming) return false;
+    let dt = frameMs;
+    if (Number.isFinite(dtOverrideMs) && dtOverrideMs > 0) {
+      dt = Math.min(50, Math.max(2, dtOverrideMs));
+    } else if (zPrev) {
+      const raw = now - zPrev;
+      dt = raw > 0 ? Math.min(40, Math.max(2, raw)) : frameMs;
+    }
+    zPrev = now;
+    const a = 1 - Math.exp(-dt / ZOOM_TAU);
+    const m = zRem * a;
+    zRem -= m;
+    zLead += m;
+    let step = zLead * a;
+    zLead -= step;
+    const more = Math.abs(zRem) >= ZOOM_EPS || Math.abs(zLead) >= ZOOM_EPS;
+    if (!more) {
+      step += zRem + zLead;
+      zRem = 0;
+      zLead = 0;
+    }
+    if (step) {
+      const ax = zAnchor ? zAnchor[0] : getCx();
+      const ay = zAnchor ? zAnchor[1] : getCy();
+      onZoom(Math.exp(step), ax, ay);
+    }
+    if (!more) {
+      zooming = false;
+      zPrev = 0;
+      zAnchor = null;
+      onPanEnd();
+    }
+    return more;
+  };
   /** One frame of the swipe being played out (now: the frame's time, ms; dtOverrideMs: paced step); true while there is more to come. */
   const stepWheel = (now, dtOverrideMs = NaN) => {
     if (!wheeling) return false;
@@ -565,11 +701,11 @@ export function attachPatternGestures(
   D.step = (now, dtOverrideMs = NaN) => {
     flush();
     const tw = stepTwin(), gs = stepGesture();
-    const g = stepRun(now, dtOverrideMs), w = stepWheel(now, dtOverrideMs);
-    return g || w || tw || gs || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
+    const g = stepRun(now, dtOverrideMs), w = stepWheel(now, dtOverrideMs), z = stepZoom(now, dtOverrideMs);
+    return g || w || z || tw || gs || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; last = null; run = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; if (twin) twin.dirty = false; gest.turn = 0; gest.made = false; gest.over = false; wayEnds(); };
+  D.stop = () => { pend = null; last = null; run = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zPrev = 0; zAnchor = null; if (twin) twin.dirty = false; gest.turn = 0; gest.pendZm = 0; gest.pendRo = 0; gest.zmOn = false; gest.roOn = false; gest.made = false; gest.over = false; wayEnds(); };
   /** For the checks: are two fingers holding the picture? */
   D.twin = () => !!twin;
   canvas.addEventListener('wheel', D.wheel, { passive: false });
