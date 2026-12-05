@@ -103,7 +103,12 @@ try {
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errs.push(m.text()); });
+  page.on('console', (m) => {
+    if (m.type() === 'error') {
+      const loc = m.location && m.location().url ? m.location().url : '';
+      if (!/favicon/i.test(m.text()) && !/favicon/i.test(loc)) errs.push(m.text());
+    }
+  });
 
   await page.goto(baseUrl + '#theme=light', { waitUntil: 'load' });
   await page.waitForFunction(() => window.v238 && window.v238.state().frames >= 1);
@@ -199,7 +204,12 @@ try {
   const mPage = await mCtx.newPage();
   const mErrs = [];
   mPage.on('pageerror', (e) => mErrs.push(e.message));
-  mPage.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) mErrs.push(m.text()); });
+  mPage.on('console', (m) => {
+    if (m.type() === 'error') {
+      const loc = m.location && m.location().url ? m.location().url : '';
+      if (!/favicon/i.test(m.text()) && !/favicon/i.test(loc)) mErrs.push(m.text());
+    }
+  });
 
   await mPage.goto(baseUrl + '#theme=dark', { waitUntil: 'load' });
   await mPage.waitForFunction(() => window.v238 && window.v238.state().frames >= 1);
