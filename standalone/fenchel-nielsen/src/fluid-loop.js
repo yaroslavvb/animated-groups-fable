@@ -10,11 +10,31 @@ import { createFluidGL } from './fluid-gl.js';
 import { buildJets, carryJets, easeJets, jetPackets, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
 import { fromDisc, mul, inv } from './hyp.js';
 import { perf as defaultPerf } from './perf.js';
+import { defineFlag, flag } from './flags.js';
 import { defineKnob, knob, knobDefs, onKnobsChange } from './knobs.js';
 import { request as defaultRequest } from './loop.js';
 
+defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
+defineFlag('fluid.coalescePaint', true, { desc: 'Coalesce high-rate pointermove paint events to one strokeSplats call per pointer per frame' });
+
+const SLIDER_DOMAIN_STRIDE = 4;
 const NOOP_GPU = () => {};
 const DARK_FLUID_INK = [0.04, 0.05, 0.09];
+
+function domainTopologyKey(m, shapeKey) {
+  if (!m || !shapeKey) return '';
+  if (m.kind === 'H') {
+    const p1 = shapeKey.indexOf('|');
+    const p2 = p1 >= 0 ? shapeKey.indexOf('|', p1 + 1) : -1;
+    const p3 = p2 >= 0 ? shapeKey.indexOf('|', p2 + 1) : -1;
+    return p3 >= 0 ? shapeKey.slice(0, p3) : shapeKey;
+  }
+  if (m.kind === 'E') {
+    if (m.euclid && m.st) return 'E|' + String(m.st.key || '');
+    return 'E|' + (m.st && Array.isArray(m.st.pair) ? m.st.pair.join(',') : '');
+  }
+  return shapeKey;
+}
 
 function hsvToRgb(h, s, v) {
   const x = (((h % 1) + 1) % 1) * 6;
@@ -48,10 +68,19 @@ export function createFluidLoop(deps) {
   let fluidMode = 'draw';
   let fluidDomain = null;
   let fluidDomainKey = '';
+  let fluidDomainTopo = '';
   let fluidOverlayDirty = true;
   let fluidNeedsRender = true;
   let jetSet = null;
   let jetClock = 0;
+
+  // Slider domain pacing state (eliminates per-frame heavy rebuild storms during continuous scrub)
+  let stepFrame = 0;
+  let lastDomainRebuildFrame = -999;
+  let lastDomainKeyChangeFrame = -999;
+  let lastSeenDomainKey = '';
+  let deferredDomainPending = false;
+  let pendingOldPicToDom = null;
 
   // Step-rate cadence state (for fluid.stepRate === 2; default 1 steps every frame identically)
   let stepTick = 0;
@@ -59,6 +88,7 @@ export function createFluidLoop(deps) {
 
   // Paint stroke state
   const paintHue = new Map();
+  const pendingPaintMoves = new Map();
   let nextPaintHue = 0.08;
   let paintStrokeCount = 0;
 
@@ -144,7 +174,7 @@ export function createFluidLoop(deps) {
     fluidMode = mode;
     const disc = deps.getDisc ? deps.getDisc() : null;
     if (mode === 'draw') { if (disc) disc.stop(); }
-    else paintHue.clear();
+    else { paintHue.clear(); pendingPaintMoves.clear(); }
     syncFluidUI();
     reqFrame('fluid-mode');
   }
@@ -157,11 +187,49 @@ export function createFluidLoop(deps) {
     return picToDomMatrix(m, fluidDomain);
   }
 
-  function ensureFluidDomain(preserve = false, oldPicToDom = null) {
+  function clearDeferredDomain() {
+    deferredDomainPending = false;
+    pendingOldPicToDom = null;
+  }
+
+  function ensureFluidDomain(preserve = false, oldPicToDom = null, opts = null) {
     const m = deps.getModel();
     if (!isFluidPrint() || !m) return null;
     const nextKey = domainShapeKey(m);
-    if (fluidDomainKey === nextKey && (fluidDomain || !buildFluidDomain(m))) return fluidDomain;
+    if (fluidDomainKey === nextKey && (fluidDomain || !buildFluidDomain(m))) {
+      clearDeferredDomain();
+      lastSeenDomainKey = nextKey;
+      return fluidDomain;
+    }
+
+    const force = !!(opts && opts.force);
+    const nextTopo = domainTopologyKey(m, nextKey);
+    if (nextKey !== lastSeenDomainKey) {
+      lastSeenDomainKey = nextKey;
+      lastDomainKeyChangeFrame = stepFrame;
+    }
+
+    if (
+      !force &&
+      preserve &&
+      flag('fluid.deferSliderDomain') &&
+      fluidDomain &&
+      fluidDomain.kind === m.kind &&
+      fluidDomainTopo === nextTopo
+    ) {
+      const sinceRebuild = stepFrame - lastDomainRebuildFrame;
+      const sinceChange = stepFrame - lastDomainKeyChangeFrame;
+      if (sinceRebuild < SLIDER_DOMAIN_STRIDE && sinceChange < 1) {
+        if (!deferredDomainPending) {
+          pendingOldPicToDom = oldPicToDom || captureOldPicToDom();
+          deferredDomainPending = true;
+        }
+        return fluidDomain;
+      }
+    }
+
+    const effectiveOldPicToDom = pendingOldPicToDom || oldPicToDom;
+    clearDeferredDomain();
 
     perf.startSpan(spanDomain);
     try {
@@ -170,18 +238,21 @@ export function createFluidLoop(deps) {
       if (!next) {
         fluidDomain = null;
         fluidDomainKey = nextKey;
+        fluidDomainTopo = '';
         jetSet = null;
         fluidGL.setVisible(false);
         syncFluidUI();
         return null;
       }
       let remapM = null;
-      if (preserve && prev && prev.kind === 'H' && next.kind === 'H' && oldPicToDom && oldPicToDom.M) {
+      if (preserve && prev && prev.kind === 'H' && next.kind === 'H' && effectiveOldPicToDom && effectiveOldPicToDom.M) {
         const newPicToDom = picToDomMatrix(m, next);
-        if (newPicToDom && newPicToDom.M) remapM = mul(oldPicToDom.M, inv(newPicToDom.M));
+        if (newPicToDom && newPicToDom.M) remapM = mul(effectiveOldPicToDom.M, inv(newPicToDom.M));
       }
       fluidDomain = next;
       fluidDomainKey = nextKey;
+      fluidDomainTopo = nextTopo;
+      lastDomainRebuildFrame = stepFrame;
       if (!fluidGL.isActive()) fluidGL.setVisible(true);
       const printKind = deps.getPrintKind();
       fluidGL.setTuning(printKind === 'jets' ? JET_ENGINE : null);
@@ -236,6 +307,7 @@ export function createFluidLoop(deps) {
     if (!deps.isShown2()) return false;
     ensureFluidDomain(true);
     if (!fluidDomain) return false;
+    flushPaintMoves();
 
     const rate = knob('fluid.stepRate') === 2 ? 2 : 1;
     if (rate <= 1) {
@@ -270,13 +342,15 @@ export function createFluidLoop(deps) {
       kind: m.kind,
     });
     fluidNeedsRender = false;
+    stepFrame++;
     return true;
   }
 
   /** Step & redraw for `shot()` snapshot capture. */
   function stepForShot(box, dpr) {
     if (!isFluidPrint() || !fluidGL.isActive()) return;
-    ensureFluidDomain(true);
+    ensureFluidDomain(true, null, { force: true });
+    flushPaintMoves();
     if (fluidNeedsRender && fluidDomain) {
       const m = deps.getModel();
       feedJets(1 / 60);
@@ -298,8 +372,14 @@ export function createFluidLoop(deps) {
 
   function resetOnLoad() {
     paintHue.clear();
+    pendingPaintMoves.clear();
     fluidDomain = null;
     fluidDomainKey = '';
+    fluidDomainTopo = '';
+    lastSeenDomainKey = '';
+    lastDomainRebuildFrame = -999;
+    lastDomainKeyChangeFrame = -999;
+    clearDeferredDomain();
     fluidOverlayDirty = true;
     fluidNeedsRender = true;
     jetSet = null;
@@ -333,8 +413,14 @@ export function createFluidLoop(deps) {
       if (kind === 'fluid' && disc) disc.stop();
       fluidMode = 'draw';
       paintHue.clear();
+      pendingPaintMoves.clear();
       fluidDomain = null;
       fluidDomainKey = '';
+      fluidDomainTopo = '';
+      lastSeenDomainKey = '';
+      lastDomainRebuildFrame = -999;
+      lastDomainKeyChangeFrame = -999;
+      clearDeferredDomain();
       jetSet = null;
       jetClock = 0;
       stepTick = 0;
@@ -353,9 +439,13 @@ export function createFluidLoop(deps) {
     }
     if (wasFluid) {
       paintHue.clear();
+      pendingPaintMoves.clear();
       fluidGL.setVisible(false);
       fluidDomain = null;
       fluidDomainKey = '';
+      fluidDomainTopo = '';
+      lastSeenDomainKey = '';
+      clearDeferredDomain();
       jetSet = null;
       fluidOverlayDirty = true;
     }
@@ -366,8 +456,36 @@ export function createFluidLoop(deps) {
   // ---- Paint callbacks wired to disc.js
   const isPainting = () => deps.getPrintKind() === 'fluid' && !!fluidDomain && fluidMode === 'draw';
 
+  function applyPaintSegment(fromPt, toPt, pointerId) {
+    const m = deps.getModel();
+    if (deps.getPrintKind() !== 'fluid' || fluidMode !== 'draw' || !m || !fluidGL.isActive()) return;
+    ensureFluidDomain(true);
+    if (!fluidDomain) return;
+    let entry = paintHue.get(pointerId);
+    if (!entry) { entry = { dark: false, hue: nextPaintHue }; paintHue.set(pointerId, entry); }
+    const rgb = fluidStrokeRgb(entry, true);
+    const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, deps.getDisc().paintView());
+    for (const s of splats) fluidGL.queueSplat(s);
+  }
+
+  function flushPaintMoves(onlyPointerId = undefined) {
+    if (pendingPaintMoves.size === 0) return;
+    if (onlyPointerId !== undefined) {
+      const seg = pendingPaintMoves.get(onlyPointerId);
+      if (!seg) return;
+      pendingPaintMoves.delete(onlyPointerId);
+      applyPaintSegment(seg.fromPt, seg.toPt, onlyPointerId);
+      return;
+    }
+    for (const [pid, seg] of pendingPaintMoves) {
+      applyPaintSegment(seg.fromPt, seg.toPt, pid);
+    }
+    pendingPaintMoves.clear();
+  }
+
   function onPaintStart(_at, pointerId) {
     if (deps.hush) deps.hush();
+    pendingPaintMoves.delete(pointerId);
     paintStrokeCount++;
     if (paintStrokeCount % 5 === 0) {
       paintHue.set(pointerId, { dark: true, hue: nextPaintHue });
@@ -380,17 +498,19 @@ export function createFluidLoop(deps) {
   function onPaintMove(fromPt, toPt, pointerId) {
     const m = deps.getModel();
     if (deps.getPrintKind() !== 'fluid' || fluidMode !== 'draw' || !m || !fluidGL.isActive()) return;
-    ensureFluidDomain(true);
-    if (!fluidDomain) return;
-    let entry = paintHue.get(pointerId);
-    if (!entry) { entry = { dark: false, hue: nextPaintHue }; paintHue.set(pointerId, entry); }
-    const rgb = fluidStrokeRgb(entry, true);
-    const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, deps.getDisc().paintView());
-    for (const s of splats) fluidGL.queueSplat(s);
+    if (flag('fluid.coalescePaint')) {
+      const prev = pendingPaintMoves.get(pointerId);
+      if (prev) prev.toPt = toPt;
+      else pendingPaintMoves.set(pointerId, { fromPt, toPt });
+      reqFrame('fluid-paint');
+      return;
+    }
+    applyPaintSegment(fromPt, toPt, pointerId);
     reqFrame('fluid-paint');
   }
 
   function onPaintEnd(pointerId, wasTap, pt, unit, screenXY) {
+    flushPaintMoves(pointerId);
     const entry = paintHue.get(pointerId);
     paintHue.delete(pointerId);
     const m = deps.getModel();
@@ -468,7 +588,7 @@ export function createFluidLoop(deps) {
   }
 
   function jetsStep(n = 60, dt = 1 / 60) {
-    ensureFluidDomain(true);
+    ensureFluidDomain(true, null, { force: true });
     let k = 0;
     for (; k < n && isJetsOn() && fluidGL.isActive(); k++) {
       feedJets(dt);
@@ -483,7 +603,7 @@ export function createFluidLoop(deps) {
     gl: fluidGL,
     isFluidPrint,
     isActive: () => fluidGL.isActive(),
-    isRunning: () => isFluidPrint() && deps.isShown2() && fluidGL.isActive() && (isJetsOn() || fluidGL.isAwake()),
+    isRunning: () => isFluidPrint() && deps.isShown2() && fluidGL.isActive() && (isJetsOn() || fluidGL.isAwake() || pendingPaintMoves.size > 0 || deferredDomainPending),
     isJetsOn,
     isPainting,
     hasDomain: () => !!fluidDomain,

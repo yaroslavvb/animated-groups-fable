@@ -4,10 +4,14 @@ import {
   createFluidGL,
   MAX_FLUID_WALLS,
   MAX_SPLAT_COPIES,
+  MAX_BATCH_COPIES,
+  MAX_BATCH_JETS,
   FLUID_SHADERS,
 } from '../src/fluid-gl.js';
+import { createFluidLoop } from '../src/fluid-loop.js';
+import { setFlags, resetFlags } from '../src/flags.js';
 import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats } from '../src/fluid-domain.js';
-import { makeModel, parseSignature } from '../src/model.js';
+import { makeModel, parseSignature, cutsOf, setLen, refresh } from '../src/model.js';
 
 function stripComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
@@ -33,16 +37,21 @@ function checkBalancedDelimiters(src, name) {
 test('module exports expected constants, factory, and shader registry', () => {
   assert.equal(MAX_FLUID_WALLS, 48);
   assert.equal(MAX_SPLAT_COPIES, 12);
+  assert.equal(MAX_BATCH_COPIES, 64);
+  assert.equal(MAX_BATCH_JETS, 12);
   assert.equal(typeof createFluidGL, 'function');
   assert.ok(FLUID_SHADERS && typeof FLUID_SHADERS === 'object');
   assert.equal(FLUID_SHADERS.uboName, 'WallBlock');
+  assert.equal(FLUID_SHADERS.splatUboName, 'SplatBlock');
   assert.equal(FLUID_SHADERS.maxWalls, 48);
   assert.equal(FLUID_SHADERS.maxSplatCopies, 12);
+  assert.equal(FLUID_SHADERS.maxBatchCopies, 64);
+  assert.equal(FLUID_SHADERS.maxBatchJets, 12);
 });
 
 test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/UBO', () => {
   const shaderEntries = Object.entries(FLUID_SHADERS).filter(([k, v]) => (k.endsWith('_VS') || k.endsWith('_FS')) && typeof v === 'string');
-  assert.equal(shaderEntries.length, 17);
+  assert.equal(shaderEntries.length, 25);
 
   for (const [name, src] of shaderEntries) {
     assert.ok(src.startsWith('#version 300 es\n'), `${name}: must start with #version 300 es`);
@@ -65,7 +74,7 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
     }
   }
 
-  for (const name of ['BAKE_FOLD_LUT_FS', 'REMAP_FS', 'DISPLAY_FS']) {
+  for (const name of ['BAKE_FOLD_LUT_FS', 'REMAP_FS', 'DISPLAY_FS', 'DISPLAY_H_FS', 'BAKE_DISPLAY_UV_FS']) {
     const src = FLUID_SHADERS[name];
     assert.ok(src.includes('layout(std140) uniform WallBlock'), `${name}: missing WallBlock std140 UBO`);
     assert.ok(src.includes('vec4 uWallW[48];'), `${name}: missing uWallW[48]`);
@@ -74,6 +83,14 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
     assert.ok(src.includes('vec4 uWallInv2[48];'), `${name}: missing uWallInv2[48]`);
     assert.ok(src.includes('uniform int uWallCount;'), `${name}: missing uWallCount`);
     assert.ok(src.includes('uniform int uMaxFoldSteps;'), `${name}: missing uMaxFoldSteps`);
+  }
+  for (const name of ['BATCH_SPLAT_VEL_FS', 'BATCH_SPLAT_DYE_FS']) {
+    const src = FLUID_SHADERS[name];
+    assert.ok(src.includes('layout(std140) uniform SplatBlock'), `${name}: missing SplatBlock std140 UBO`);
+    assert.ok(src.includes('vec4 uBatchQ[64];'), `${name}: missing uBatchQ[64]`);
+    assert.ok(src.includes('vec4 uBatchV[64];'), `${name}: missing uBatchV[64]`);
+    assert.ok(src.includes('vec4 uJetColor[12];'), `${name}: missing uJetColor[12]`);
+    assert.ok(src.includes('vec4 uJetRange[12];'), `${name}: missing uJetRange[12]`);
   }
 
   for (const name of ['SPLAT_VEL_FS', 'SPLAT_DYE_FS']) {
@@ -216,6 +233,7 @@ function createMockWebGL2Env({ fboFloatComplete = true } = {}) {
       RG16F: 0x822f,
       R16F: 0x822d,
       RGBA32F: 0x8814,
+      RG32F: 0x8230,
       RGBA8: 0x8058,
       RGBA: 0x1908,
       RG: 0x8227,
@@ -320,7 +338,7 @@ function createMockWebGL2Env({ fboFloatComplete = true } = {}) {
       else children.push(newEl);
     },
   };
-  const overlayCanvas = { parentElement: parent };
+  const overlayCanvas = { parentElement: parent, setAttribute() {} };
   children.push(overlayCanvas);
 
   const gl = makeGl();
@@ -393,8 +411,8 @@ test('lazy WebGL2 setup, domain baking, simulation step, render, and context los
     assert.equal(f.isReady(), true);
     assert.equal(f.isActive(), true);
     assert.equal(env.createdCanvas.style.visibility, '');
-    assert.equal(env.events.programsCompiled, 16);
-    assert.equal(env.events.uniformBlockBindings, 3);
+    assert.equal(env.events.programsCompiled, 23);
+    assert.equal(env.events.uniformBlockBindings, 7);
     assert.equal(f.stats().format, 'R16F/RG16F/RGBA16F');
 
     // Set hyperbolic domain (preserve: false) -> uploads walls, bakes fold LUTs, triggers fallback burst
@@ -572,6 +590,178 @@ test('handles E wallpapers, E friezes, S spherical LUTs, and H elementary/half-f
       assert.equal(okRender, true, `${sig}: render failed`);
     }
   } finally {
+    env.restore();
+  }
+});
+
+test('batchSplat, fusePasses, and fastDisplay cut FBO passes and cache static hyperbolic uvDom', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const drawVerts = [];
+  const origDraw = env.gl.drawArrays;
+  env.gl.drawArrays = (mode, first, count) => {
+    drawVerts.push(count);
+    return origDraw(mode, first, count);
+  };
+  try {
+    resetFlags();
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    const m = makeModel(parseSignature('3333'));
+    const dom = buildFluidDomain(m);
+    f.setDomain(dom, { preserve: false, burst: false });
+
+    const queueFourJets = () => {
+      for (let j = 0; j < 4; j++) {
+        f.queueSplat({
+          kind: 'H',
+          copies: [{ q: [0.1 * j, 0.05, Math.hypot(1, 0.1 * j, 0.05)], v: [1.5, -0.5] }],
+          color: [0.2, 0.6, 0.9],
+          radius: 0.08,
+          dyeRadius: 0.06,
+        });
+      }
+    };
+
+    // Baseline: batchSplat=0, fusePasses=0 -> 37 FBO passes (10 splat + 21 pressure + 6 advect)
+    setFlags({ 'fluid.batchSplat': false, 'fluid.fusePasses': false });
+    queueFourJets();
+    let before = env.events.drawArraysCalls;
+    f.step(1 / 60);
+    const passesUnopt = env.events.drawArraysCalls - before;
+    assert.equal(passesUnopt, 37);
+
+    // Optimized: batchSplat=1, fusePasses=1 -> 23 FBO passes (2 splat + 18 pressure + 3 advect)
+    setFlags({ 'fluid.batchSplat': true, 'fluid.fusePasses': true });
+    queueFourJets();
+    before = env.events.drawArraysCalls;
+    f.step(1 / 60);
+    const passesOpt = env.events.drawArraysCalls - before;
+    assert.equal(passesOpt, 23);
+
+    // 12 jets still batch into 2 passes (all <= 64 copies)
+    for (let k = 0; k < 3; k++) queueFourJets();
+    before = env.events.drawArraysCalls;
+    f.step(1 / 60);
+    assert.equal(env.events.drawArraysCalls - before, 23);
+
+    // fastDisplay uses 12-gon chord mesh (30 verts), UHP quad (6 verts), and caches static uvDom on frame 2
+    setFlags({ 'fluid.fastDisplay': true });
+    const p2d = picToDomMatrix(m, dom);
+    drawVerts.length = 0;
+    f.render({ W: 800, H: 600, dpr: 2, chart: 'disc', picToDom: p2d, dark: false });
+    assert.deepEqual(drawVerts, [30]); // frame 1: live fast display
+    drawVerts.length = 0;
+    f.render({ W: 800, H: 600, dpr: 2, chart: 'disc', picToDom: p2d, dark: false });
+    assert.deepEqual(drawVerts, [30, 30]); // frame 2: bake uvDom FBO + cached draw
+    drawVerts.length = 0;
+    f.render({ W: 800, H: 600, dpr: 2, chart: 'disc', picToDom: p2d, dark: false });
+    assert.deepEqual(drawVerts, [30]); // frame 3: cached draw only (zero fold!)
+
+    drawVerts.length = 0;
+    f.render({ W: 800, H: 600, dpr: 2, chart: 'uhp', picToDom: p2d, dark: false });
+    assert.deepEqual(drawVerts, [6]); // UHP bounding quad
+  } finally {
+    resetFlags();
+    env.restore();
+  }
+});
+
+test('fluid-loop deferSliderDomain paces continuous slider rebuilds and snaps immediately on rest', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    const m = makeModel(parseSignature('o33'));
+    const cid = cutsOf(m)[0].id;
+    let domainCalls = 0;
+    const fakePerf = {
+      registerStage: (name) => name,
+      registerGl: () => {},
+      unregisterGl: () => {},
+      startSpan: (s) => { if (s === 'fluid.domain') domainCalls++; },
+      endSpan: () => {},
+      addCount: () => {},
+    };
+    const loopCtrl = createFluidLoop({
+      canvas: env.overlayCanvas,
+      getModel: () => m,
+      getPrintKind: () => 'jets',
+      getChartKind: () => 'disc',
+      getUhpAngle: () => 0,
+      isDark: () => false,
+      isShown2: () => true,
+      isDecomposing: () => true,
+      getDisc: () => ({ rect: () => ({ width: 800, height: 600 }), stop: () => {}, paintView: () => ({ W: 800, H: 600, targetPx: 20, originScale: 200 }) }),
+      request: () => {},
+      perf: fakePerf,
+    });
+    loopCtrl.applyOnLoad();
+    assert.equal(domainCalls, 1);
+    for (let w = 0; w < 5; w++) loopCtrl.stepAndRender(1 / 60);
+
+    // Simulate 8 consecutive frames of continuous Length slider drag
+    domainCalls = 0;
+    for (let f = 0; f < 8; f++) {
+      const oldP = loopCtrl.captureOldPicToDom();
+      setLen(m, cid, 2.0 + 0.1 * (f + 1), true);
+      refresh(m);
+      loopCtrl.ensureDomain(true, oldP);
+      loopCtrl.stepAndRender(1 / 60);
+    }
+    // Stride 4 -> should rebuild at most 2 times during 8 continuous drag frames (vs 8 unpaced)
+    assert.equal(domainCalls, 2);
+
+    // Next frame at rest (slider stopped) -> snaps immediately to exact final domain!
+    loopCtrl.stepAndRender(1 / 60);
+    assert.equal(domainCalls, 3);
+    // Subsequent resting frame -> zero rebuilds
+    loopCtrl.stepAndRender(1 / 60);
+    assert.equal(domainCalls, 3);
+  } finally {
+    resetFlags();
+    env.restore();
+  }
+});
+
+test('fluid-loop coalescePaint collapses multiple pointermove events into one stroke per frame', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    const m = makeModel(parseSignature('3333'));
+    let paintViewCalls = 0;
+    const loopCtrl = createFluidLoop({
+      canvas: env.overlayCanvas,
+      getModel: () => m,
+      getPrintKind: () => 'fluid',
+      getChartKind: () => 'disc',
+      getUhpAngle: () => 0,
+      isDark: () => false,
+      isShown2: () => true,
+      isDecomposing: () => false,
+      getDisc: () => ({
+        rect: () => ({ width: 800, height: 600 }),
+        stop: () => {},
+        paintView: () => {
+          paintViewCalls++;
+          return { W: 800, H: 600, targetPx: 20, originScale: 200 };
+        },
+      }),
+      request: () => {},
+    });
+    loopCtrl.applyOnLoad();
+    paintViewCalls = 0;
+
+    setFlags({ 'fluid.coalescePaint': true });
+    loopCtrl.onPaintStart(null, 1);
+    // 4 high-rate pointermove events within a single frame -> 0 strokeSplats until stepAndRender
+    for (let i = 0; i < 4; i++) {
+      const a = 0.02 * i, b = 0.02 * (i + 1);
+      loopCtrl.onPaintMove({ z: [a, 0], p: [a, 0, Math.hypot(1, a)] }, { z: [b, 0], p: [b, 0, Math.hypot(1, b)] }, 1);
+    }
+    assert.equal(paintViewCalls, 0);
+    loopCtrl.stepAndRender(1 / 60);
+    assert.equal(paintViewCalls, 1);
+  } finally {
+    resetFlags();
     env.restore();
   }
 });
