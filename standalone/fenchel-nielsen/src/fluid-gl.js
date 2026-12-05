@@ -4,6 +4,14 @@
 
 import { chartGeom } from './chart.js';
 import { defineFlag, flag } from './flags.js';
+import {
+  createSphereFluidGL,
+  SPHERE_SIM_RES_DESKTOP,
+  SPHERE_SIM_RES_PHONE,
+  SPHERE_DYE_RES_DESKTOP,
+  SPHERE_DYE_RES_PHONE,
+} from './fluid-sphere-gl.js';
+import { createFluidCuspGL } from './fluid-cusp-gl.js';
 
 export const MAX_FLUID_WALLS = 48;
 export const MAX_SPLAT_COPIES = 12;
@@ -266,6 +274,32 @@ uniform int uIsVel;
 uniform mat3 uRemapM;
 out vec4 o;
 ` + HYP_GLSL + `
+vec4 sampleDyeCrispClamp(sampler2D tex, vec2 uv, float res) {
+  vec2 samplePos = uv * res;
+  vec2 texPos1 = floor(samplePos - 0.5) + 0.5;
+  vec2 f = samplePos - texPos1;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+  vec2 w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w12 = w1 + w2;
+  vec2 offset12 = w2 / max(vec2(1e-5), w12);
+  vec2 tc0 = (texPos1 - 1.0) / res;
+  vec2 tc3 = (texPos1 + 2.0) / res;
+  vec2 tc12 = (texPos1 + offset12) / res;
+  float eps = 0.5 / res;
+  float s0 = w0.x * w12.y;
+  float s1 = w12.x * w0.y;
+  float s2 = w12.x * w12.y;
+  float s3 = w12.x * w3.y;
+  float s4 = w3.x * w12.y;
+  vec4 acc = s0 * textureLod(tex, clamp(vec2(tc0.x, tc12.y), vec2(eps), vec2(1.0 - eps)), 0.0)
+           + s1 * textureLod(tex, clamp(vec2(tc12.x, tc0.y), vec2(eps), vec2(1.0 - eps)), 0.0)
+           + s2 * textureLod(tex, clamp(vec2(tc12.x, tc12.y), vec2(eps), vec2(1.0 - eps)), 0.0)
+           + s3 * textureLod(tex, clamp(vec2(tc12.x, tc3.y), vec2(eps), vec2(1.0 - eps)), 0.0)
+           + s4 * textureLod(tex, clamp(vec2(tc3.x, tc12.y), vec2(eps), vec2(1.0 - eps)), 0.0);
+  return clamp(acc / max(1e-5, s0 + s1 + s2 + s3 + s4), vec4(0.0), vec4(1.0));
+}
 void main() {
   vec2 uv = gl_FragCoord.xy / float(uRes);
   vec2 zNew = uvToZ(uv, uNewDomCenter, uNewDomHalf);
@@ -279,7 +313,7 @@ void main() {
   if (uIsVel == 0 && uUseOldFold != 0) {
     if (q.z <= uOldInradiusCosh) {
       vec2 uvOld = zToUv(toDisc(q), uOldDomCenter, uOldDomHalf);
-      o = texture(uSrc, uvOld);
+      o = sampleDyeCrispClamp(uSrc, uvOld, float(uRes));
       return;
     }
     vec2 z1 = toDisc(q);
@@ -287,7 +321,7 @@ void main() {
     if (uv1.x >= 0.002 && uv1.x <= 0.998 && uv1.y >= 0.002 && uv1.y <= 0.998) {
       vec4 f = texture(uOldFoldDye, uv1);
       vec2 uvOld = f.z > 0.5 ? uv1 : f.xy;
-      o = texture(uSrc, uvOld);
+      o = sampleDyeCrispClamp(uSrc, uvOld, float(uRes));
       return;
     }
   }
@@ -321,7 +355,7 @@ void main() {
   if (uIsVel == 0) {
     vec2 zOld = toDisc(q);
     vec2 uvOld = zToUv(zOld, uOldDomCenter, uOldDomHalf);
-    o = texture(uSrc, uvOld);
+    o = sampleDyeCrispClamp(uSrc, uvOld, float(uRes));
     return;
   }
   vec2 zOld = toDisc(q);
@@ -518,7 +552,7 @@ void main() {
       wSum = min(1.2, wSum);
     }
   }
-  float alpha = clamp(1.0 - exp(-wSum * 1.5), 0.0, 1.0);
+  float alpha = clamp(1.0 - exp(-wSum * (uSplatHard > 0.5 ? 0.14 : 1.5)), 0.0, 1.0);
   vec3 srcRgb = clamp(uSplatColor, 0.0, 1.0) * alpha;
   vec3 nextRgb = srcRgb + cur.rgb * (1.0 - alpha);
   float nextA = alpha + cur.a * (1.0 - alpha);
@@ -713,7 +747,7 @@ void main() {
       }
       wSum = min(1.2, wSum) * friezeMask;
       if (wSum > 1e-5) {
-        float alpha = clamp(1.0 - exp(-wSum * 1.5), 0.0, 1.0);
+        float alpha = clamp(1.0 - exp(-wSum * (isHard > 0.5 ? 0.14 : 1.5)), 0.0, 1.0);
         vec3 srcRgb = clamp(uJetColor[j].rgb, 0.0, 1.0) * alpha;
         cur.rgb = clamp(srcRgb + cur.rgb * (1.0 - alpha), 0.0, 1.0);
         cur.a = clamp(alpha + cur.a * (1.0 - alpha), 0.0, 1.0);
@@ -745,7 +779,7 @@ void main() {
       }
       if (wSum > 1e-5) {
         wSum = min(1.2, wSum);
-        float alpha = clamp(1.0 - exp(-wSum * 1.5), 0.0, 1.0);
+        float alpha = clamp(1.0 - exp(-wSum * (isHard > 0.5 ? 0.14 : 1.5)), 0.0, 1.0);
         vec3 srcRgb = clamp(uJetColor[j].rgb, 0.0, 1.0) * alpha;
         cur.rgb = clamp(srcRgb + cur.rgb * (1.0 - alpha), 0.0, 1.0);
         cur.a = clamp(alpha + cur.a * (1.0 - alpha), 0.0, 1.0);
@@ -777,7 +811,7 @@ void main() {
       }
       if (wSum > 1e-5) {
         wSum = min(1.2, wSum);
-        float alpha = clamp(1.0 - exp(-wSum * 1.5), 0.0, 1.0);
+        float alpha = clamp(1.0 - exp(-wSum * (isHard > 0.5 ? 0.14 : 1.5)), 0.0, 1.0);
         vec3 srcRgb = clamp(uJetColor[j].rgb, 0.0, 1.0) * alpha;
         cur.rgb = clamp(srcRgb + cur.rgb * (1.0 - alpha), 0.0, 1.0);
         cur.a = clamp(alpha + cur.a * (1.0 - alpha), 0.0, 1.0);
@@ -1186,7 +1220,8 @@ void main() {
   float sx2 = sx * sx;
   float sy2 = sy * sy;
   float p = (uPrevScale * (sx2 * (pL + pR) + sy2 * (pB + pT)) - div) / max(1e-6, 2.0 * (sx2 + sy2));
-  o = vec4(p, 0.0, 0.0, 1.0);
+  float pC = uPrevScale * texelFetch(uPressure, ij, 0).x;
+  o = vec4(mix(pC, p, 0.85), 0.0, 0.0, 1.0);
 }`;
 
 const GRAD_SUB_FS = `#version 300 es
@@ -1550,6 +1585,84 @@ void main() {
   o = outC;
 }`;
 
+const CUSP_DISPLAY_UNIFORMS_GLSL = `
+uniform int uCuspCount;
+uniform mat3 uCuspInv[4];
+uniform vec2 uCuspSRange;
+uniform vec2 uCuspDyeSize;
+uniform sampler2D uCuspDye0;
+uniform sampler2D uCuspDye1;
+uniform sampler2D uCuspDye2;
+uniform sampler2D uCuspDye3;`;
+
+const CUSP_DISPLAY_GLSL = `
+vec4 sampleDyeCrispRect(sampler2D tex, vec2 uv, vec2 res) {
+  vec2 samplePos = uv * res;
+  vec2 texPos1 = floor(samplePos - 0.5) + 0.5;
+  vec2 f = samplePos - texPos1;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+  vec2 w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w12 = w1 + w2;
+  vec2 offset12 = w2 / max(vec2(1e-5), w12);
+  vec2 tc0 = (texPos1 - 1.0) / res;
+  vec2 tc3 = (texPos1 + 2.0) / res;
+  vec2 tc12 = (texPos1 + offset12) / res;
+  float epsY = 0.5 / max(1.0, res.y);
+  float s0 = w0.x * w12.y;
+  float s1 = w12.x * w0.y;
+  float s2 = w12.x * w12.y;
+  float s3 = w12.x * w3.y;
+  float s4 = w3.x * w12.y;
+  vec4 acc = s0 * textureLod(tex, vec2(fract(tc0.x), clamp(tc12.y, epsY, 1.0 - epsY)), 0.0)
+           + s1 * textureLod(tex, vec2(fract(tc12.x), clamp(tc0.y, epsY, 1.0 - epsY)), 0.0)
+           + s2 * textureLod(tex, vec2(fract(tc12.x), clamp(tc12.y, epsY, 1.0 - epsY)), 0.0)
+           + s3 * textureLod(tex, vec2(fract(tc12.x), clamp(tc3.y, epsY, 1.0 - epsY)), 0.0)
+           + s4 * textureLod(tex, vec2(fract(tc3.x), clamp(tc12.y, epsY, 1.0 - epsY)), 0.0);
+  return clamp(acc / max(1e-5, s0 + s1 + s2 + s3 + s4), vec4(0.0), vec4(1.0));
+}
+vec4 sampleCuspDye(int idx, vec2 uv) {
+  if (uFilter == 1) {
+    float epsY = 0.5 / max(1.0, uCuspDyeSize.y);
+    vec2 uvc = vec2(fract(uv.x), clamp(uv.y, epsY, 1.0 - epsY));
+    if (idx == 0) return clamp(textureLod(uCuspDye0, uvc, 0.0), vec4(0.0), vec4(1.0));
+    if (idx == 1) return clamp(textureLod(uCuspDye1, uvc, 0.0), vec4(0.0), vec4(1.0));
+    if (idx == 2) return clamp(textureLod(uCuspDye2, uvc, 0.0), vec4(0.0), vec4(1.0));
+    return clamp(textureLod(uCuspDye3, uvc, 0.0), vec4(0.0), vec4(1.0));
+  }
+  if (idx == 0) return sampleDyeCrispRect(uCuspDye0, uv, uCuspDyeSize);
+  if (idx == 1) return sampleDyeCrispRect(uCuspDye1, uv, uCuspDyeSize);
+  if (idx == 2) return sampleDyeCrispRect(uCuspDye2, uv, uCuspDyeSize);
+  return sampleDyeCrispRect(uCuspDye3, uv, uCuspDyeSize);
+}
+vec4 blendCuspInkH(vec4 base, vec3 q) {
+  if (uCuspCount <= 0) return base;
+  int bestC = -1;
+  float bestS = -1e9;
+  float bestX = 0.0;
+  for (int c = 0; c < 4; c++) {
+    if (c >= uCuspCount) break;
+    vec3 pl = uCuspInv[c] * q;
+    float den = pl.y + pl.z;
+    if (den > 1e-6) {
+      float y = 1.0 / den;
+      float s = log(y);
+      if (s > bestS) {
+        bestS = s;
+        bestC = c;
+        bestX = pl.x * y;
+      }
+    }
+  }
+  if (bestC < 0 || bestS <= 0.60) return base;
+  float epsY = 0.5 / max(1.0, uCuspDyeSize.y);
+  float v = clamp((bestS - uCuspSRange.x) / max(1e-5, uCuspSRange.y - uCuspSRange.x), epsY, 1.0 - epsY);
+  vec4 cInk = sampleCuspDye(bestC, vec2(fract(bestX), v));
+  float w = smoothstep(0.60, 0.95, bestS);
+  return mix(base, cInk, w);
+}`;
+
 const DISPLAY_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -1592,8 +1705,9 @@ uniform vec4 uVi1p;
 uniform float uOpen;
 uniform int uTaps;
 uniform float uTurn;
+` + CUSP_DISPLAY_UNIFORMS_GLSL + `
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + `
+` + HYP_GLSL + OCT_GLSL + CUSP_DISPLAY_GLSL + `
 vec2 wrapTap(vec2 tc, float eps, int wrapMode) {
   if (wrapMode == 3) return octWrapUV(tc);
   if (wrapMode == 2) return vec2(tc.x, clamp(tc.y, eps, 1.0 - eps));
@@ -1682,7 +1796,8 @@ vec3 overWall(vec3 q, int i) {
   return q;
 }
 vec4 inkH(vec3 q) {
-  return sampleDyeFilter(uDye, zToUv(toDisc(q), uDomCenter, uDomHalf), float(uDyeRes), 0);
+  vec4 base = sampleDyeFilter(uDye, zToUv(toDisc(q), uDomCenter, uDomHalf), float(uDyeRes), 0);
+  return blendCuspInkH(base, q);
 }
 // Where in the frame's exposure each pixel begins: interleaved gradient noise, turned from frame to frame.
 float tapPhase() {
@@ -1985,7 +2100,7 @@ vec3 overWallFast(vec3 q, int i) {
   vec2 qxy = uWallInv0[i].xy * q.x + uWallInv1[i].xy * q.y + uWallInv2[i].xy * q.z;
   return vec3(qxy, sqrt(1.0 + dot(qxy, qxy)));
 }
-vec2 computeHypUvDom(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx, mat3 picToDom, int wallCount, int maxFoldSteps, float inradiusCosh, vec2 domCenter, vec2 domHalf) {
+vec3 foldHypQ(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx, mat3 picToDom, int wallCount, int maxFoldSteps, float inradiusCosh) {
   vec3 qPic = screenToQPic(pos, chart, uhpParam, center, rpx);
   vec3 q = picToDom * qPic;
   q.z = sqrt(1.0 + q.x * q.x + q.y * q.y);
@@ -1995,6 +2110,10 @@ vec2 computeHypUvDom(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx,
     if (best < 0) break;
     q = overWallFast(q, best);
   }
+  return q;
+}
+vec2 computeHypUvDom(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx, mat3 picToDom, int wallCount, int maxFoldSteps, float inradiusCosh, vec2 domCenter, vec2 domHalf) {
+  vec3 q = foldHypQ(pos, chart, uhpParam, center, rpx, picToDom, wallCount, maxFoldSteps, inradiusCosh);
   return zToUv(toDisc(q), domCenter, domHalf);
 }`;
 
@@ -2023,8 +2142,9 @@ uniform vec2 uDomCenter;
 uniform vec2 uDomHalf;
 uniform int uDyeRes;
 uniform int uFilter;
+` + CUSP_DISPLAY_UNIFORMS_GLSL + `
 out vec4 o;
-` + HYP_GLSL + FOLD_H_DISPLAY_GLSL + SAMPLE_CLAMPED_GLSL + SHADE_FLUID_GLSL + `
+` + HYP_GLSL + FOLD_H_DISPLAY_GLSL + SAMPLE_CLAMPED_GLSL + CUSP_DISPLAY_GLSL + SHADE_FLUID_GLSL + `
 float tapPhaseH() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
 }
@@ -2066,12 +2186,12 @@ void main() {
         if (best < 0) break;
         qs = overWallFast(qs, best);
       }
-      dye += sampleDyeClamped(uDye, zToUv(toDisc(qs), uDomCenter, uDomHalf), float(uDyeRes), uFilter);
+      dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(qs), uDomCenter, uDomHalf), float(uDyeRes), uFilter), qs);
     }
     dye /= float(taps);
   } else {
-    vec2 uvDom = computeHypUvDom(pos, uChart, uUhp, uCenter, uRpx, uPicToDom, uWallCount, uMaxFoldSteps, uInradiusCosh, uDomCenter, uDomHalf);
-    dye = sampleDyeClamped(uDye, uvDom, float(uDyeRes), uFilter);
+    vec3 q = foldHypQ(pos, uChart, uUhp, uCenter, uRpx, uPicToDom, uWallCount, uMaxFoldSteps, uInradiusCosh);
+    dye = blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(q), uDomCenter, uDomHalf), float(uDyeRes), uFilter), q);
   }
   float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
   o = shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask);
@@ -2102,8 +2222,9 @@ uniform vec2 uDomCenter;
 uniform vec2 uDomHalf;
 uniform int uDyeRes;
 uniform int uFilter;
+` + CUSP_DISPLAY_UNIFORMS_GLSL + `
 out vec4 o;
-` + HYP_GLSL + FOLD_H_DISPLAY_GLSL + SAMPLE_CLAMPED_GLSL + SHADE_FLUID_GLSL + `
+` + HYP_GLSL + FOLD_H_DISPLAY_GLSL + SAMPLE_CLAMPED_GLSL + CUSP_DISPLAY_GLSL + SHADE_FLUID_GLSL + `
 float tapPhaseHFast() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
 }
@@ -2139,7 +2260,7 @@ void main() {
     }
     if (foldSteps >= uMaxFoldSteps) {
       // Non-converged deep rim/cusp speck: sample once rather than stalling the SIMD warp for taps x maxFoldSteps.
-      dye = sampleDyeClamped(uDye, zToUv(toDisc(q), uDomCenter, uDomHalf), float(uDyeRes), uFilter);
+      dye = blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(q), uDomCenter, uDomHalf), float(uDyeRes), uFilter), q);
     } else {
       vec2 endXY = mix(q.xy, qp.xy, uOpen);
       qp = vec3(endXY, sqrt(1.0 + dot(endXY, endXY)));
@@ -2153,7 +2274,7 @@ void main() {
           vec3 v = mix(q, qp, a);
           float s = sqrt(max(1e-6, v.z * v.z - dot(v.xy, v.xy)));
           vec2 zTap = v.xy / (s + v.z);
-          dye += sampleDyeClamped(uDye, zToUv(zTap, uDomCenter, uDomHalf), float(uDyeRes), uFilter);
+          dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(zTap, uDomCenter, uDomHalf), float(uDyeRes), uFilter), v / s);
         }
       } else {
         // Incremental geodesic marching: advance cur toward qp tap-by-tap, crossing each wall along the shutter arc once total.
@@ -2177,14 +2298,14 @@ void main() {
             qp = vec3(pxy, sqrt(1.0 + dot(pxy, pxy)));
             subUsed++;
           }
-          dye += sampleDyeClamped(uDye, zToUv(toDisc(q), uDomCenter, uDomHalf), float(uDyeRes), uFilter);
+          dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(q), uDomCenter, uDomHalf), float(uDyeRes), uFilter), q);
         }
       }
       dye *= invTaps;
     }
   } else {
-    vec2 uvDom = computeHypUvDom(pos, uChart, uUhp, uCenter, uRpx, uPicToDom, uWallCount, uMaxFoldSteps, uInradiusCosh, uDomCenter, uDomHalf);
-    dye = sampleDyeClamped(uDye, uvDom, float(uDyeRes), uFilter);
+    vec3 q = foldHypQ(pos, uChart, uUhp, uCenter, uRpx, uPicToDom, uWallCount, uMaxFoldSteps, uInradiusCosh);
+    dye = blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(q), uDomCenter, uDomHalf), float(uDyeRes), uFilter), q);
   }
   float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
   o = shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask);
@@ -2663,6 +2784,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   // the grid each way (setDyeGrid, from setDomain). The flow's grid is left as it is: the streams are tuned to it.
   const DYE_RES_FLAT = isPhone ? 256 : 512, DYE_RES_SPHERE = 2 * DYE_RES_FLAT;
   let DYE_RES = DYE_RES_FLAT;
+  const SPHERE_SIM_FACE_RES = isPhone ? SPHERE_SIM_RES_PHONE : SPHERE_SIM_RES_DESKTOP;
+  const SPHERE_DYE_FACE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP;
   const PRESSURE_ITERS = isPhone ? 10 : 14;
   const MAX_FOLD_STEPS = isPhone ? 28 : 40;
 
@@ -2676,6 +2799,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
   let currentDomain = null;
   let pendingDomain = null;
+  let sphereGL = null;
+  let cuspGL = null;
   let simTime = 0;
   let awakeUntilSim = 0;
   let energy = 0;
@@ -2702,6 +2827,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
 
   const makeStats = (extra = {}) => {
+    const isSphere = !!(currentDomain && currentDomain.kind === 'S');
     const box = currentDomain && currentDomain.kind === 'H' ? domainBox(currentDomain) : null;
     return {
       ready: false,
@@ -2709,10 +2835,15 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       lost: false,
       awake: false,
       mode: currentDomain ? currentDomain.kind : null,
-      simRes: SIM_RES,
-      dyeRes: DYE_RES,
-      pressureIters: PRESSURE_ITERS,
+      simRes: isSphere ? SPHERE_SIM_FACE_RES : SIM_RES,
+      dyeRes: isSphere ? 2 * SPHERE_DYE_FACE_RES : DYE_RES,
+      pressureIters: isSphere ? (sphereGL ? sphereGL.pressureIters : (isPhone ? 12 : 14)) : PRESSURE_ITERS,
       maxFoldSteps: MAX_FOLD_STEPS,
+      ...(isSphere ? {
+        sphereSolver: 'cubemap',
+        sphereSimFaceRes: SPHERE_SIM_FACE_RES,
+        sphereDyeFaceRes: SPHERE_DYE_FACE_RES,
+      } : {}),
       domCenter: box ? [box.cx, box.cy] : null,
       domHalf: box ? [box.hx, box.hy] : null,
       drsScale,
@@ -2725,6 +2856,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       frames: 0,
       shutFrames: 0,
       shut: null,
+      cuspCount: cuspGL ? cuspGL.count() : 0,
       ...extra,
     };
   };
@@ -2771,7 +2903,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let simFormatName = 'none';
   let lastRenderArgs = null;
   let shutTurn = 0, renderCount = 0, shutCount = 0, lastShut = null;      // (the shutter: fluid-gl's render, `before`)
-  let dyeFmtNow = null, lutFmtNow = null;                                 // (the formats the grids were made in: setDyeGrid)
+  let velFmtNow = null, scalarFmtNow = null, dyeFmtNow = null, lutFmtNow = null; // (the formats the grids were made in)
   let lastCanvasW = 0;
   let lastCanvasH = 0;
   let curVpW = 0;
@@ -3064,7 +3196,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     gl.bindBuffer(gl.UNIFORM_BUFFER, null);
 
     velFbo = createDoubleFbo(SIM_RES, SIM_RES, velFmt.internal, velFmt.format, velFmt.type, velFmt.filter);
-    dyeFmtNow = dyeFmt; lutFmtNow = lutFmt;
+    velFmtNow = velFmt; scalarFmtNow = scalarFmt; dyeFmtNow = dyeFmt; lutFmtNow = lutFmt;
+    sphereGL = null;
+    cuspGL = null;
     dyeFbo = createDoubleFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
     dyeTmpFbo = createFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
     pressureFbo = createDoubleFbo(SIM_RES, SIM_RES, scalarFmt.internal, scalarFmt.format, scalarFmt.type, scalarFmt.filter);
@@ -3129,6 +3263,34 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
   if (perfHooks) bindPerf(perfHooks);
 
+  function ensureSphereGL() {
+    if (!sphereGL && gl && ready && !lost) {
+      sphereGL = createSphereFluidGL(gl, { isPhone, emptyVao });
+    }
+    return sphereGL;
+  }
+
+  function ensureCuspGL() {
+    if (cuspGL || !gl || !ready || lost) return cuspGL;
+    try {
+      cuspGL = createFluidCuspGL(gl, {
+        isPhone,
+        velFmt: velFmtNow,
+        dyeFmt: dyeFmtNow,
+        scalarFmt: scalarFmtNow,
+        lutFmt: lutFmtNow,
+        emptyVao,
+        maxFoldSteps: MAX_FOLD_STEPS,
+      });
+      cuspGL.setTuning({ velFade, dyeFade, curl: curlStrength, seep: seepRate, seepCap, seepReach });
+      curVpW = 0;
+      curVpH = 0;
+    } catch {
+      cuspGL = null;
+    }
+    return cuspGL;
+  }
+
   function ensureGL() {
     if (ready && !lost) return true;
     if (initTried && !lost) return false;
@@ -3146,6 +3308,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     lost = true;
     ready = false;
     active = false;
+    sphereGL = null;
+    cuspGL = null;
     sphereFoldSimTex = null;
     sphereFoldDyeTex = null;
     sphereFoldDomainKey = null;
@@ -3928,7 +4092,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         return;
       }
       const oldDomain = currentDomain;
-      setDyeGrid(domain.kind === 'S' ? DYE_RES_SPHERE : DYE_RES_FLAT);
+      if (domain.kind !== 'S') setDyeGrid(DYE_RES_FLAT);
       const canPreserveH = !!(preserve && oldDomain && oldDomain.kind === 'H' && domain.kind === 'H');
       const canPreserveE = !!(preserve && oldDomain && oldDomain.kind === 'E' && domain.kind === 'E');
       const canPreserveS = !!(preserve && oldDomain && oldDomain.kind === 'S' && domain.kind === 'S' && oldDomain.key === domain.key);
@@ -3954,20 +4118,31 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           clearAllFbos();
           if (burst) api.burst();
         }
+        const hasCusps = Array.isArray(domain.cusps) && domain.cusps.length > 0;
+        if (hasCusps) {
+          const cg = ensureCuspGL();
+          if (cg) {
+            cg.setDomain(domain, { preserve: canPreserveH, remapM, box: domainBox(domain) });
+            curVpW = 0;
+            curVpH = 0;
+          }
+        } else if (cuspGL) {
+          cuspGL.setDomain(null);
+        }
       } else if (domain.kind === 'S') {
+        if (cuspGL) cuspGL.setDomain(null);
         currentDomain = domain;
         syncDomainCache(domain);
-        setSimWrap(gl.CLAMP_TO_EDGE, gl.CLAMP_TO_EDGE);
-        bakeSphereFoldLuts(domain);
-        if (canPreserveS) {
-          runSyncVel();
-          runSyncDye();
-        } else {
+        const sg = ensureSphereGL();
+        if (sg) sg.setDomain(domain, { preserve: canPreserveS });
+        curVpW = 0;
+        curVpH = 0;
+        if (!canPreserveS) {
           splatQueue.length = 0;
-          clearAllFbos();
           if (burst) api.burst();
         }
       } else {
+        if (cuspGL) cuspGL.setDomain(null);
         currentDomain = domain;
         syncDomainCache(domain);
         setSimWrap(gl.REPEAT, domain.frieze ? gl.CLAMP_TO_EDGE : gl.REPEAT);
@@ -3995,7 +4170,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       seepRate = num(t && t.seep, TUNING.seep, 0, 1);
       seepCap = num(t && t.seepCap, TUNING.seepCap, 0, 1);
       seepReach = Math.round(num(t && t.seepReach, TUNING.seepReach, 1, 8));
-      return { velFade, dyeFade, curl: curlStrength, seep: seepRate, seepCap, seepReach };
+      const out = { velFade, dyeFade, curl: curlStrength, seep: seepRate, seepCap, seepReach };
+      if (cuspGL) cuspGL.setTuning(out);
+      return out;
     },
 
     queueSplat(packet) {
@@ -4024,7 +4201,18 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       splatQueue.length = 0;
       energy = 0;
       awakeUntilSim = simTime;
-      clearAllFbos();
+      if (currentDomain && currentDomain.kind === 'S') {
+        if (sphereGL) sphereGL.clear();
+        curVpW = 0;
+        curVpH = 0;
+      } else {
+        clearAllFbos();
+        if (cuspGL) {
+          cuspGL.clear();
+          curVpW = 0;
+          curVpH = 0;
+        }
+      }
     },
 
     step(dtSec = 1 / 60, stepOpts = null) {
@@ -4032,6 +4220,44 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       updateDrs();
       const dt = Math.max(1 / 240, Math.min(1 / 20, Number.isFinite(dtSec) ? dtSec : 1 / 60));
       simTime += dt;
+
+      if (currentDomain.kind === 'S') {
+        const sg = ensureSphereGL();
+        if (!sg) return false;
+        const hadSplats = splatQueue.length > 0;
+        if (perfHooks) {
+          perfHooks.startSpan(spanAdvect);
+          if (hadSplats) perfHooks.addCount('fluidSplats', splatQueue.length);
+        }
+        let ok = false;
+        try {
+          ok = sg.step({
+            dt,
+            splats: hadSplats ? splatQueue : null,
+            velFade,
+            dyeFade,
+            curlStrength,
+            seepRate,
+            seepCap,
+            seepReach,
+          });
+          curVpW = 0;
+          curVpH = 0;
+          lastWrittenFbo = null;
+          lastWrittenIsFloat = false;
+        } finally {
+          if (perfHooks) perfHooks.endSpan(spanAdvect, finishFluidGl);
+        }
+        if (hadSplats) {
+          splatQueue.length = 0;
+          wake(18);
+        }
+        energy *= Math.pow(0.995, dt * 60.0);
+        if (energy < 0.01) energy = 0;
+        stepCount++;
+        return ok;
+      }
+
       setPassState();
 
       const kIters = stepOpts && Number.isFinite(stepOpts.pressureIters)
@@ -4054,7 +4280,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         try {
           if (useBatchSplat) {
             applySplatBatch(splatQueue, useFuse);
-            splatQueue.length = 0;
             if (!useFuse) {
               runSyncVel();
               runSyncDye();
@@ -4063,10 +4288,18 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             for (let i = 0; i < splatQueue.length; i++) {
               applySplatPacket(splatQueue[i]);
             }
-            splatQueue.length = 0;
             runSyncVel();
             runSyncDye();
           }
+          if (mode === 0 && cuspGL && cuspGL.count() > 0) {
+            for (let i = 0; i < splatQueue.length; i++) {
+              cuspGL.applySplatPacket(splatQueue[i]);
+            }
+            setPassState();
+            curVpW = 0;
+            curVpH = 0;
+          }
+          splatQueue.length = 0;
           wake(18);
         } finally {
           if (perfHooks) perfHooks.endSpan(spanSplat, finishFluidGl);
@@ -4254,6 +4487,14 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         }
 
         if (!useFuse) runSyncDye();
+
+        if (mode === 0 && cuspGL && cuspGL.count() > 0) {
+          cuspGL.step(dt, velFbo.read, dyeFbo.read, DYE_RES);
+          curVpW = 0;
+          curVpH = 0;
+          lastWrittenFbo = null;
+          lastWrittenIsFloat = false;
+        }
       } finally {
         if (perfHooks) perfHooks.endSpan(spanAdvect, finishFluidGl);
       }
@@ -4319,6 +4560,43 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         if (shut) shutCount++;
         lastShut = shut ? { taps: nTaps, open: shutOpen } : null;
 
+        if (kindNow === 'S') {
+          const sg = ensureSphereGL();
+          if (!sg) return false;
+          const ok = sg.render({
+            wPx,
+            hPx,
+            W,
+            H,
+            cx,
+            cy,
+            Rpx,
+            dark,
+            picToDom,
+            before,
+            nTaps,
+            open: shutOpen,
+            turn: turnVal,
+          });
+          curVpW = wPx;
+          curVpH = hPx;
+          lastWrittenFbo = null;
+          lastWrittenIsFloat = false;
+          return ok;
+        }
+
+        const hasCusps = kindNow === 'H' && !!(cuspGL && cuspGL.count() > 0);
+        const bindCuspDisplay = (u) => {
+          if (hasCusps) {
+            cuspGL.bindForDisplay(u, 0);
+          } else {
+            if (u.uCuspCount !== undefined && u.uCuspCount !== null) gl.uniform1i(u.uCuspCount, 0);
+            for (const name of ['uCuspDye0', 'uCuspDye1', 'uCuspDye2', 'uCuspDye3']) {
+              if (u[name] !== undefined && u[name] !== null) gl.uniform1i(u[name], 0);
+            }
+          }
+        };
+
         if (!flag('fluid.fastDisplay')) {
           gl.bindFramebuffer(gl.FRAMEBUFFER, null);
           if (curVpW !== wPx || curVpH !== hPx) {
@@ -4371,9 +4649,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             gl.uniform1i(displayP.u.uMaxFoldSteps, MAX_FOLD_STEPS);
           }
 
+          bindCuspDisplay(displayP.u);
+
           gl.bindVertexArray(emptyVao);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
           gl.bindVertexArray(null);
+          gl.activeTexture(gl.TEXTURE0);
           gl.bindTexture(gl.TEXTURE_2D, null);
           lastWrittenFbo = null;
           lastWrittenIsFloat = false;
@@ -4526,7 +4807,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             staticUvValid = false;
           }
 
-          if (!shut && displayUvFmt && staticUvStreak >= 1 && !staticUvValid && (!isUhp || meshYMax > 0)) {
+          if (!shut && !hasCusps && displayUvFmt && staticUvStreak >= 1 && !staticUvValid && (!isUhp || meshYMax > 0)) {
             if (!displayUvFbo || displayUvFbo.w !== wPx || displayUvFbo.h !== hPx) {
               if (displayUvFbo) {
                 gl.deleteFramebuffer(displayUvFbo.fbo);
@@ -4569,7 +4850,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           gl.clear(gl.COLOR_BUFFER_BIT);
 
           if (!isUhp || meshYMax > 0) {
-            if (!shut && staticUvValid && displayUvFbo) {
+            if (!shut && !hasCusps && staticUvValid && displayUvFbo) {
               gl.useProgram(displayCachedHP.prog);
               setMeshUniforms(displayCachedHP.u, meshMode, meshR, meshYMax);
               gl.uniform1i(displayCachedHP.u.uDye, dyeFbo.read.attach(0));
@@ -4605,6 +4886,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               gl.uniform2f(dispH.u.uDomHalf, domHx, domHy);
               gl.uniform1i(dispH.u.uDyeRes, DYE_RES);
               gl.uniform1i(dispH.u.uFilter, shutFilter);
+              bindCuspDisplay(dispH.u);
             }
             gl.bindVertexArray(emptyVao);
             gl.drawArrays(gl.TRIANGLES, 0, drawVerts);
@@ -4612,6 +4894,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         }
 
         gl.bindVertexArray(null);
+        gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, null);
         lastWrittenFbo = null;
         lastWrittenIsFloat = false;
@@ -4640,7 +4923,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       active,
       lost,
       awake: api.isAwake(),
-      format: simFormatName,
+      format: currentDomain && currentDomain.kind === 'S' && sphereGL ? sphereGL.format : simFormatName,
       frames: renderCount,           // (pictures drawn, and how many of them with the shutter open)
       shutFrames: shutCount,
       shut: lastShut ? { ...lastShut } : null,

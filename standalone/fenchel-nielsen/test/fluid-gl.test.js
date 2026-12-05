@@ -228,11 +228,14 @@ function createMockWebGL2Env({ fboFloatComplete = true } = {}) {
       LINK_STATUS: 0x8b82,
       ACTIVE_UNIFORMS: 0x8b86,
       TEXTURE_2D: 0x0de1,
+      TEXTURE_CUBE_MAP: 0x8513,
+      TEXTURE_CUBE_MAP_POSITIVE_X: 0x8515,
       TEXTURE0: 0x84c0,
       TEXTURE_MIN_FILTER: 0x2801,
       TEXTURE_MAG_FILTER: 0x2800,
       TEXTURE_WRAP_S: 0x2802,
       TEXTURE_WRAP_T: 0x2803,
+      TEXTURE_WRAP_R: 0x8072,
       LINEAR: 0x2601,
       NEAREST: 0x2600,
       CLAMP_TO_EDGE: 0x812f,
@@ -330,7 +333,9 @@ function createMockWebGL2Env({ fboFloatComplete = true } = {}) {
       disable: () => {},
       drawArrays: () => { events.drawArraysCalls++; },
       uniform1i: () => {},
+      uniform1iv: () => {},
       uniform1f: () => {},
+      uniform1fv: () => {},
       uniform2f: () => {},
       uniform3f: () => {},
       uniform4f: () => {},
@@ -586,7 +591,14 @@ test('handles E wallpapers, E friezes, S spherical LUTs, and H elementary/half-f
       const dom = buildFluidDomain(m);
       assert.ok(dom, `expected non-null domain for ${sig}`);
       f.setDomain(dom, { preserve: false });
-      assert.equal(f.stats().mode, dom.kind);
+      const stNow = f.stats();
+      assert.equal(stNow.mode, dom.kind);
+      if (dom.kind === 'S') {
+        assert.equal(stNow.sphereSolver, 'cubemap');
+        assert.equal(stNow.dyeRes, 1024);
+        assert.equal(stNow.sphereSimFaceRes, 96);
+        assert.equal(stNow.sphereDyeFaceRes, 512);
+      }
 
       const bursts = starterSplats(dom, 3, { scale: 200 });
       for (const pkt of bursts) f.queueSplat(pkt);
@@ -1074,11 +1086,16 @@ test('fastShutter uses zero-array DISPLAY_H_FAST_FS, bilinear shutter sampling, 
     f.render({ W: 400, H: 400, dpr: 2, picToDom: { kind: 'E', Vi: I }, dark: false, before: { kind: 'E', Vi: I }, open: 1.5, taps: 4 });
     assert.equal(filterCalls[filterCalls.length - 1], 1, 'E active shutter uses bilinear');
 
+    // S uses the dedicated cubemap solver (hardware bilinear textureLod(uDyeCube, ...) per tap)
+    // and respects shutter parameters & fluid.shutterTaps
     const mS = makeModel(parseSignature('532'));
     f.setDomain(buildFluidDomain(mS), { preserve: false, burst: false });
-    filterCalls.length = 0;
     f.render({ W: 400, H: 400, dpr: 2, picToDom: { kind: 'S', view: I }, dark: false, before: { kind: 'S', view: I }, open: 1.5, taps: 4 });
-    assert.equal(filterCalls[filterCalls.length - 1], 1, 'S active shutter uses bilinear');
+    assert.equal(f.stats().sphereSolver, 'cubemap', 'S renders via cubemap solver');
+    assert.deepEqual(f.stats().shut, { taps: 4, open: 1.5 }, 'S active shutter uses configured taps/open');
+    capVal = 0;
+    f.render({ W: 400, H: 400, dpr: 2, picToDom: { kind: 'S', view: I }, dark: false, before: { kind: 'S', view: I }, open: 1.5, taps: 4 });
+    assert.equal(f.stats().shut, null, 'S respects fluid.shutterTaps=0');
     setKnob('fluid.shutterTaps', 8);
   } finally {
     resetFlags();
