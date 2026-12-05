@@ -1201,6 +1201,7 @@ export function tilesNear(geo, R, { from = null, max = 60000, dirCull = null } =
 }
 
 const sameMat9 = (a, b) => !!(a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5] && a[6] === b[6] && a[7] === b[7] && a[8] === b[8]);
+export const AHEAD_MARGIN = 0.3;
 
 /**
  * Incremental directional-frontier tiler. Maintains active tiles + boundary frontier in an anchor frame,
@@ -1359,7 +1360,7 @@ export function createIncrementalTiler() {
   // A set made ahead reaches this much further than asked, so that it still holds every tile in view once the view
   // has gone on by less than that; it is asked for when the view is this far from the anchor (3.0 is where the
   // tiles are walked afresh at the latest), or has come this long a way.
-  const AHEAD_MARGIN = 0.3, Z_AHEAD_FITS = Math.cosh(AHEAD_MARGIN - 0.02), Z_AHEAD_AT = Math.cosh(2.5), TRAVEL_AHEAD_AT = 4.4;
+  const Z_AHEAD_FITS = Math.cosh(AHEAD_MARGIN - 0.02), Z_AHEAD_AT = Math.cosh(2.5), TRAVEL_AHEAD_AT = 4.4;
 
   function dropAhead() {
     const job = ahead;
@@ -1383,6 +1384,7 @@ export function createIncrementalTiler() {
    * not there in time, the walk happens inside the frame as before: nothing depends on the set made ahead.
    */
   function makeAhead(geo, R, max, needM, cam, defer, warm) {
+    if (ahead) dropAhead();
     const start = tileHere(geo) || { y: geo.st.root, par: 0, M: geo.M[geo.st.root] };
     const job = ahead = { geo, R, max, needM, y: start.y, par: start.par, M: Float64Array.from(start.M), cam: cam.slice(), set: null, list: null, done: false };
     defer(() => {
@@ -1395,6 +1397,7 @@ export function createIncrementalTiler() {
       if (warm) for (let i = 0; i < job.list.length; i++) warm(geo, job.list[i]);
       job.done = true;
     });
+    return job;
   }
 
   /** The set made ahead becomes the set: its anchor is where the view stood when it was asked for, `rel` the way from there to here. */
@@ -1598,7 +1601,27 @@ export function createIncrementalTiler() {
     return { tiles: out, rebuilt: false, swapped, reused: reusedCount, added: addedCount, evicted: evictedCount, relView };
   }
 
-  return { update, reset };
+  return { update, reset, fullRebuild, makeAhead, dropAhead };
+}
+
+/**
+ * Standalone plain-function entrypoint for `fullRebuild`: walks all tiles reaching within `R` of the picture origin
+ * without going through `update()`'s incremental frontier diffing. Pass `{ tiler }` to reuse an existing tiler's
+ * tile pool and TileSet across calls, or omit to allocate a fresh one.
+ */
+export function fullRebuild(geo, R, { max = 60000, relViewIn = null, needM = false, why = '', tiler = null } = {}) {
+  const t = tiler || createIncrementalTiler();
+  return t.fullRebuild(geo, R, max, relViewIn, needM, why);
+}
+
+/**
+ * Standalone plain-function entrypoint for `makeAhead`: builds the ahead tile set (radius `R + AHEAD_MARGIN`) and
+ * optionally warms each tile via `warm(geo, tile)`. Defaults to synchronous execution (`defer = fn => fn()`) so
+ * callers and benchmarks can time and inspect the completed job directly.
+ */
+export function makeAhead(geo, R, { max = 60000, needM = false, cam = null, defer = null, warm = null, tiler = null } = {}) {
+  const t = tiler || createIncrementalTiler();
+  return t.makeAhead(geo, R, max, needM, cam || geo.cam || I3, defer || ((fn) => fn()), warm);
 }
 
 export function tilesIncremental(geo, R, relView = null, dirVec = null, opts = {}) {

@@ -1210,7 +1210,8 @@ function buildTubePose(p, view, L) {
  *   tubes: [{ c, a, b (the two ports), rho, tw, path: [points of its middle line] }],
  *   centre, radius }
  */
-export function pose(L, view) {
+/** Place pieces, tubes, and bounding blobs for a layout and view without running `frameOf` yet. */
+export function poseFrameInput(L, view) {
   const out = [], byId = {}, ports = [], hung = {};                        // hung: the piece each piece hangs on, and by which cut
   const place = (id, c, F) => {
     const p = L.pieces[id];
@@ -1341,28 +1342,20 @@ export function pose(L, view) {
       else if (e.rimC && Number.isFinite(e.rimR)) blobs.push([e.rimC, e.rimR + 0.12, p.id]);
     }
   }
-  // The frame holds the figure for EVERY value of every Twist, and so stands still while a Twist moves (his note,
-  // Fri 4 Dec 2026: "when I'm twisting the handles ... the surface visualizer changes scale, so it looks like the
-  // shape is moving back and forward ... the viewport has to be fixed before I twist the handles, and it should be
-  // adjusted so that the handles fit for all values of the twist"). Until then the frame was the box round the
-  // figure as it stood: a Twist turns the far piece about its neck, a handle whose two ends stand on two pieces
-  // swings its tube round with it, and the box, and the eye's distance with it, went in and out by up to a fifth.
-  //   A Twist turns a piece, and all that hangs on it, about the line from its parent's middle to its own. A blob
-  // that stands on a piece goes, as that Twist goes its whole range, round a ring about that line; the next Twist
-  // up carries the ring about the next line, and so on to the root, which no Twist turns. The frame is a ball that
-  // holds all of that. A ring about the LAST line is measured exactly. A ring about a line further in is taken at
-  // RING points of it, and what must stay clear round each grows by the little the ring bulges out between two of
-  // them: a ball that holds those points, however they are then turned, holds what they span. The RING points are
-  // counted from a direction that stands still in the PARENT's frame, so they are the same points whatever the
-  // Twist is. Past two such rings in a chain, the innermost are held in balls about their lines.
-  //   A handle's tube whose two ends stand on two pieces changes its shape with the Twists between the two. Its
-  // line is laid again for those Twists a step at a time (24 steps of one Twist, 12 by 12 of two, 8 by 8 by 8 of
-  // three; the steps too are counted from the parents' frames), as blobs of the piece where the two branches part.
-  // Past three, its four control points are held, with the longest arms a tube has.
-  //   A cut that is still pinching apart (sep below 1) has no Twist to give yet: the frame goes from the figure as
-  // it stands there to the figure for every Twist of it as the two pieces come apart, and so never jumps when a
-  // cut is made or joined (a ball between two balls that each hold a thing holds it too).
-  const lines = new Map(), chains = new Map();
+  return { pieces: out, byId, tubes, hung, blobs };
+}
+
+/**
+ * Standalone twist-invariant bounding frame (`{ centre, radius }`) for a posed figure.
+ * Accepts either a precomputed `poseFrameInput(L, view)` object `(input, firm = false)` or `(L, view, firm = false)`.
+ * `firm`: only the Twists of cuts that stand open count (a cut still pinching: the figure as it stands).
+ */
+export function frameOf(input, firm = false, optFirm = false) {
+  if (input && input.pieces && !Array.isArray(input.pieces) && input.cuts && firm && typeof firm === 'object') {
+    return frameOf(poseFrameInput(input, firm), !!optFirm);
+  }
+  const { blobs, tubes, byId, hung } = input;
+  const lines = input.lines || new Map(), chains = input.chains || new Map();
   /**
    * The line a piece is turned about by the Twist of the cut it hangs on (null: the root). at, u: a point of it and
    * its direction; e1, e2: two directions across it that stand still in the parent's frame; ph: how far round the
@@ -1394,75 +1387,98 @@ export function pose(L, view) {
   /** A piece and all it hangs on, up to the root. */
   const upsOf = (id) => { const ups = [id]; for (let at = id, n = 0; hung[at] && n < 64; at = hung[at].up, n++) ups.push(hung[at].up); return ups; };
   const about = (ln, p, t) => V.add(ln.at, V.turn(V.sub(p, ln.at), ln.u, t));
-  /** The frame. firm: only the Twists of cuts that stand open count (a cut still pinching: the figure as it stands). */
-  const frameOf = (firm) => {
-    const chain2 = (id) => (firm ? chainOf(id).filter((ln) => !ln.soft) : chainOf(id));
-    const rings = [];                                                      // [its middle, the line's direction (null: a point), how wide, what stays clear round it]
-    /** All the places the blob (q, pad) of piece `id` can come to. spare: how many lines short of the last get RING points (the rest: balls). */
-    const sweep = (q, pad, id, spare = 2) => {
-      const chain = chain2(id);
-      let pts = [[q, pad]];
-      for (let i = 0; i < chain.length - 1; i++) {
-        const ln = chain[i], ball = chain.length - 1 - i > spare, next = [];
-        for (const [p, pd] of pts) {
-          const z = V.dot(V.sub(p, ln.at), ln.u), K = V.add(ln.at, V.scale(ln.u, z)), wide = len3(V.sub(p, K));
-          if (wide < 1e-6) next.push([p, pd]);
-          else if (ball) next.push([K, pd + wide]);
-          else for (let j = 0; j < RING; j++) { const an = (TAU * j) / RING; next.push([V.add(K, V.add(V.scale(ln.e1, wide * Math.cos(an)), V.scale(ln.e2, wide * Math.sin(an)))), pd + wide * RING_SAG]); }
-        }
-        pts = next;
-      }
-      const last = chain[chain.length - 1];
+  const chain2 = (id) => (firm ? chainOf(id).filter((ln) => !ln.soft) : chainOf(id));
+  const rings = [];                                                      // [its middle, the line's direction (null: a point), how wide, what stays clear round it]
+  /** All the places the blob (q, pad) of piece `id` can come to. spare: how many lines short of the last get RING points (the rest: balls). */
+  const sweep = (q, pad, id, spare = 2) => {
+    const chain = chain2(id);
+    let pts = [[q, pad]];
+    for (let i = 0; i < chain.length - 1; i++) {
+      const ln = chain[i], ball = chain.length - 1 - i > spare, next = [];
       for (const [p, pd] of pts) {
-        if (!last) { rings.push([p, null, 0, pd]); continue; }
-        const z = V.dot(V.sub(p, last.at), last.u), K = V.add(last.at, V.scale(last.u, z));
-        rings.push([K, last.u, len3(V.sub(p, K)), pd]);
+        const z = V.dot(V.sub(p, ln.at), ln.u), K = V.add(ln.at, V.scale(ln.u, z)), wide = len3(V.sub(p, K));
+        if (wide < 1e-6) next.push([p, pd]);
+        else if (ball) next.push([K, pd + wide]);
+        else for (let j = 0; j < RING; j++) { const an = (TAU * j) / RING; next.push([V.add(K, V.add(V.scale(ln.e1, wide * Math.cos(an)), V.scale(ln.e2, wide * Math.sin(an)))), pd + wide * RING_SAG]); }
       }
-    };
-    for (const [q, pad, id] of blobs) sweep(q, pad, id);
-    for (const t of tubes) {
-      const pad = t.rho + 0.25;
-      // (the Twists above the piece where the two branches part turn the two ends alike: the tube keeps its shape under them)
-      const ub = new Set(upsOf(t.b.piece)), stem = upsOf(t.a.piece).find((id) => ub.has(id)) ?? t.a.piece, shared = chainOf(stem).length;
-      let A = chainOf(t.a.piece), B = chainOf(t.b.piece);
-      A = A.slice(0, A.length - shared); B = B.slice(0, B.length - shared);
-      if (firm) { A = A.filter((ln) => !ln.soft); B = B.filter((ln) => !ln.soft); }
-      const k = A.length + B.length;
-      if (!k) { for (const q of t.path) sweep(q, pad, stem); continue; }
-      if (k > 3) {
-        for (const e of [t.a, t.b]) { sweep(e.rimC, pad, e.piece); sweep(V.add(e.rimC, V.scale(e.dir, 3.2)), pad, e.piece); }
-        continue;
-      }
-      // (between two steps the tube stands a little outside what the steps span: slack)
-      const n = k === 1 ? 24 : k === 2 ? 12 : 8, at = new Array(k).fill(0), slack = 3.5 * k * (1 - Math.cos(Math.PI / n));
-      const turned = (chain, from, e) => {
-        let rimC = e.rimC, dir = e.dir;
-        chain.forEach((ln, i) => { const an = (TAU * at[from + i]) / n - ln.ph; rimC = about(ln, rimC, an); dir = V.turn(dir, ln.u, an); });
-        return { rimC, dir };
-      };
-      for (;;) {
-        for (const q of tubePath(turned(A, 0, t.a), turned(B, A.length, t.b), 12)) sweep(q, pad + slack, stem, Math.max(0, 2 - k));
-        let j = 0;
-        while (j < k && ++at[j] === n) { at[j] = 0; j++; }
-        if (j === k) break;
-      }
+      pts = next;
     }
-    // (the box round the rings gives the frame's middle; how far the farthest point of a ring is from it, the frame's size)
-    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (const [K, u, wide, pad] of rings) for (let k = 0; k < 3; k++) { const w = pad + (u ? wide * Math.sqrt(Math.max(0, 1 - u[k] * u[k])) : 0); lo[k] = Math.min(lo[k], K[k] - w); hi[k] = Math.max(hi[k], K[k] + w); }
-    const centre = rings.length ? [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2] : [0, 0, 0];
-    let radius = 1;
-    for (const [K, u, wide, pad] of rings) {
-      const d = V.sub(centre, K), z = u ? V.dot(d, u) : 0, off = u ? len3(V.sub(d, V.scale(u, z))) : len3(d);
-      radius = Math.max(radius, (u ? Math.hypot(z, off + wide) : off) + pad);
+    const last = chain[chain.length - 1];
+    for (const [p, pd] of pts) {
+      if (!last) { rings.push([p, null, 0, pd]); continue; }
+      const z = V.dot(V.sub(p, last.at), last.u), K = V.add(last.at, V.scale(last.u, z));
+      rings.push([K, last.u, len3(V.sub(p, K)), pd]);
     }
-    return { centre, radius };
   };
-  let { centre, radius } = frameOf(false);
+  for (const [q, pad, id] of blobs) sweep(q, pad, id);
+  for (const t of tubes) {
+    const pad = t.rho + 0.25;
+    // (the Twists above the piece where the two branches part turn the two ends alike: the tube keeps its shape under them)
+    const ub = new Set(upsOf(t.b.piece)), stem = upsOf(t.a.piece).find((id) => ub.has(id)) ?? t.a.piece, shared = chainOf(stem).length;
+    let A = chainOf(t.a.piece), B = chainOf(t.b.piece);
+    A = A.slice(0, A.length - shared); B = B.slice(0, B.length - shared);
+    if (firm) { A = A.filter((ln) => !ln.soft); B = B.filter((ln) => !ln.soft); }
+    const k = A.length + B.length;
+    if (!k) { for (const q of t.path) sweep(q, pad, stem); continue; }
+    if (k > 3) {
+      for (const e of [t.a, t.b]) { sweep(e.rimC, pad, e.piece); sweep(V.add(e.rimC, V.scale(e.dir, 3.2)), pad, e.piece); }
+      continue;
+    }
+    // (between two steps the tube stands a little outside what the steps span: slack)
+    const n = k === 1 ? 24 : k === 2 ? 12 : 8, at = new Array(k).fill(0), slack = 3.5 * k * (1 - Math.cos(Math.PI / n));
+    const turned = (chain, from, e) => {
+      let rimC = e.rimC, dir = e.dir;
+      chain.forEach((ln, i) => { const an = (TAU * at[from + i]) / n - ln.ph; rimC = about(ln, rimC, an); dir = V.turn(dir, ln.u, an); });
+      return { rimC, dir };
+    };
+    for (;;) {
+      for (const q of tubePath(turned(A, 0, t.a), turned(B, A.length, t.b), 12)) sweep(q, pad + slack, stem, Math.max(0, 2 - k));
+      let j = 0;
+      while (j < k && ++at[j] === n) { at[j] = 0; j++; }
+      if (j === k) break;
+    }
+  }
+  // (the box round the rings gives the frame's middle; how far the farthest point of a ring is from it, the frame's size)
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const [K, u, wide, pad] of rings) for (let k = 0; k < 3; k++) { const w = pad + (u ? wide * Math.sqrt(Math.max(0, 1 - u[k] * u[k])) : 0); lo[k] = Math.min(lo[k], K[k] - w); hi[k] = Math.max(hi[k], K[k] + w); }
+  const centre = rings.length ? [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2] : [0, 0, 0];
+  let radius = 1;
+  for (const [K, u, wide, pad] of rings) {
+    const d = V.sub(centre, K), z = u ? V.dot(d, u) : 0, off = u ? len3(V.sub(d, V.scale(u, z))) : len3(d);
+    radius = Math.max(radius, (u ? Math.hypot(z, off + wide) : off) + pad);
+  }
+  return { centre, radius };
+}
+
+export function pose(L, view) {
+  const { pieces: out, byId, tubes, hung, blobs } = poseFrameInput(L, view);
+  // The frame holds the figure for EVERY value of every Twist, and so stands still while a Twist moves (his note,
+  // Fri 4 Dec 2026: "when I'm twisting the handles ... the surface visualizer changes scale, so it looks like the
+  // shape is moving back and forward ... the viewport has to be fixed before I twist the handles, and it should be
+  // adjusted so that the handles fit for all values of the twist"). Until then the frame was the box round the
+  // figure as it stood: a Twist turns the far piece about its neck, a handle whose two ends stand on two pieces
+  // swings its tube round with it, and the box, and the eye's distance with it, went in and out by up to a fifth.
+  //   A Twist turns a piece, and all that hangs on it, about the line from its parent's middle to its own. A blob
+  // that stands on a piece goes, as that Twist goes its whole range, round a ring about that line; the next Twist
+  // up carries the ring about the next line, and so on to the root, which no Twist turns. The frame is a ball that
+  // holds all of that. A ring about the LAST line is measured exactly. A ring about a line further in is taken at
+  // RING points of it, and what must stay clear round each grows by the little the ring bulges out between two of
+  // them: a ball that holds those points, however they are then turned, holds what they span. The RING points are
+  // counted from a direction that stands still in the PARENT's frame, so they are the same points whatever the
+  // Twist is. Past two such rings in a chain, the innermost are held in balls about their lines.
+  //   A handle's tube whose two ends stand on two pieces changes its shape with the Twists between the two. Its
+  // line is laid again for those Twists a step at a time (24 steps of one Twist, 12 by 12 of two, 8 by 8 by 8 of
+  // three; the steps too are counted from the parents' frames), as blobs of the piece where the two branches part.
+  // Past three, its four control points are held, with the longest arms a tube has.
+  //   A cut that is still pinching apart (sep below 1) has no Twist to give yet: the frame goes from the figure as
+  // it stands there to the figure for every Twist of it as the two pieces come apart, and so never jumps when a
+  // cut is made or joined (a ball between two balls that each hold a thing holds it too).
+  const ctx = { blobs, tubes, byId, hung, lines: new Map(), chains: new Map() };
+  let { centre, radius } = frameOf(ctx, false);
   let open = 1;
   for (const id of Object.keys(hung)) if (hung[id].cut.sep < 1) open = Math.min(open, smooth(hung[id].cut.sep));
   if (open < 1) {
-    const firm = frameOf(true);
+    const firm = frameOf(ctx, true);
     centre = [lerp(firm.centre[0], centre[0], open), lerp(firm.centre[1], centre[1], open), lerp(firm.centre[2], centre[2], open)];
     radius = lerp(firm.radius, radius, open);
   }
