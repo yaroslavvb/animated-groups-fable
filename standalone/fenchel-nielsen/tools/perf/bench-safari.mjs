@@ -32,6 +32,35 @@ const PKG_ROOT = path.resolve(HERE, '../..');
 const DEFAULT_HTML = path.join(PKG_ROOT, 'site/index.html');
 const PERF_SRC = path.join(PKG_ROOT, 'src/perf.js');
 
+export const KNOWN_IOS_UDIDS = {
+  m1: '00008103-000938423607001E',
+  m4: '00008132-0006315A01C3001C',
+};
+
+function resolveIosUdid(spec) {
+  if (!spec) return null;
+  const s = String(spec).trim();
+  return KNOWN_IOS_UDIDS[s.toLowerCase()] || s;
+}
+
+function detectLanIp() {
+  const ifaces = os.networkInterfaces();
+  const candidates = [];
+  for (const [name, list] of Object.entries(ifaces)) {
+    for (const info of list || []) {
+      if (info.family !== 'IPv4' || info.internal) continue;
+      if (info.address.startsWith('169.254.')) continue;
+      const prio = /^en0$/.test(name) ? 0
+        : /^en\d+$/.test(name) ? 1
+        : info.address.startsWith('192.168.') || info.address.startsWith('10.') ? 2
+        : info.address.startsWith('100.') ? 3 : 4;
+      candidates.push({ address: info.address, prio });
+    }
+  }
+  candidates.sort((a, b) => a.prio - b.prio);
+  return candidates.length ? candidates[0].address : '127.0.0.1';
+}
+
 export const SAFARI_CORE_TRACE_IDS = [
   'jets-3333-play',
   'jets-o33-play',
@@ -301,8 +330,8 @@ function buildSafariInitScript({ stepped }) {
 `;
 }
 
-/** Ephemeral localhost HTTP server injecting `/__safari_init.js` into `<head>` before page scripts run. */
-function startSafariHtmlServer(htmlPath, { stepped }) {
+/** Ephemeral HTTP server injecting `/__safari_init.js` into `<head>` before page scripts run. */
+function startSafariHtmlServer(htmlPath, { stepped, bindHost = '127.0.0.1' }) {
   const absHtml = path.resolve(htmlPath);
   if (!fs.existsSync(absHtml)) {
     throw new Error(`HTML file not found: ${absHtml}`);
@@ -359,7 +388,7 @@ function startSafariHtmlServer(htmlPath, { stepped }) {
 
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(0, bindHost, () => {
       resolve({
         server,
         port: server.address().port,
@@ -375,8 +404,9 @@ function startSafariHtmlServer(htmlPath, { stepped }) {
 // ---- Minimal W3C WebDriver client for `/usr/bin/safaridriver` (zero external deps) ----
 
 class SafariDriverClient {
-  constructor(binPath) {
+  constructor(binPath, { iosUdid = null } = {}) {
     this.binPath = binPath;
+    this.iosUdid = iosUdid;
     this.port = 0;
     this.proc = null;
     this.sessionId = null;
@@ -415,15 +445,16 @@ class SafariDriverClient {
       throw new Error(`safaridriver did not become ready on port ${this.port}: ${this.stderr.trim()}`);
     }
 
+    const alwaysMatch = { browserName: 'safari' };
+    if (this.iosUdid) {
+      alwaysMatch.platformName = 'iOS';
+      alwaysMatch['safari:deviceUDID'] = this.iosUdid;
+    }
     const res = await fetch(`${this.baseUrl}/session`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        capabilities: {
-          alwaysMatch: {
-            browserName: 'safari',
-          },
-        },
+        capabilities: { alwaysMatch },
       }),
     });
     const text = await res.text();
@@ -488,14 +519,16 @@ class SafariDriverClient {
 
   /** Set inner viewport size accurately by measuring and compensating for Safari window chrome. */
   async setViewport(width, height) {
-    await this.setWindowRect({ x: 24, y: 24, width, height: height + 88 });
-    const dims = await this.execSync(
-      'return { iw: window.innerWidth, ih: window.innerHeight, ow: window.outerWidth, oh: window.outerHeight };',
-    );
-    if (dims && dims.iw > 0 && dims.ih > 0) {
-      const dx = Math.max(0, dims.ow - dims.iw);
-      const dy = Math.max(0, dims.oh - dims.ih);
-      await this.setWindowRect({ x: 24, y: 24, width: width + dx, height: height + dy });
+    if (!this.iosUdid && this.capabilities?.setWindowRect !== false) {
+      await this.setWindowRect({ x: 24, y: 24, width, height: height + 88 });
+      const dims = await this.execSync(
+        'return { iw: window.innerWidth, ih: window.innerHeight, ow: window.outerWidth, oh: window.outerHeight };',
+      );
+      if (dims && dims.iw > 0 && dims.ih > 0) {
+        const dx = Math.max(0, dims.ow - dims.iw);
+        const dy = Math.max(0, dims.oh - dims.ih);
+        await this.setWindowRect({ x: 24, y: 24, width: width + dx, height: height + dy });
+      }
     }
     const actual = await this.execSync(
       'return { width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio, crossOriginIsolated: !!window.crossOriginIsolated, ua: navigator.userAgent };',
@@ -841,14 +874,14 @@ function topStagesText(stages, limit = 3) {
   return items.length ? ` [${items.join(' ')}]` : '';
 }
 
-function buildTraceUrl(port, trace, { opt, q, tier, gpuFrame, nonce }) {
+function buildTraceUrl(host, port, trace, { opt, q, tier, gpuFrame, nonce }) {
   const qs = [`safari_run=${encodeURIComponent(nonce)}`];
   if (opt) qs.push(`opt=${encodeURIComponent(opt)}`);
   if (q) qs.push(`q=${encodeURIComponent(q)}`);
   if (tier) qs.push(`tier=${encodeURIComponent(tier)}`);
   if (gpuFrame) qs.push('gpuFrame=1');
   const hash = trace.hash ? `#${trace.hash}` : '';
-  return `http://127.0.0.1:${port}/index.html?${qs.join('&')}${hash}`;
+  return `http://${host}:${port}/index.html?${qs.join('&')}${hash}`;
 }
 
 function activateSafariMac() {
@@ -864,7 +897,10 @@ export async function runSafariBench(opts = {}) {
   const traces = resolveSafariTraces(opts.trace || 'core');
   const stepped = !!opts.stepped;
   const gpuFrame = stepped ? (opts.noGpu ? false : true) : !!opts.gpuFrame;
-  const activate = opts.activate !== undefined ? !!opts.activate : !stepped;
+  const iosUdid = resolveIosUdid(opts.iosUdid);
+  const serveHost = opts.host || (iosUdid ? detectLanIp() : '127.0.0.1');
+  const bindHost = iosUdid ? '0.0.0.0' : '127.0.0.1';
+  const activate = iosUdid ? false : (opts.activate !== undefined ? !!opts.activate : !stepped);
   const framesOverride = opts.frames ? Math.max(1, Math.floor(Number(opts.frames))) : null;
   const warmupOverride = opts.warmup !== undefined && opts.warmup !== null ? Math.max(0, Math.floor(Number(opts.warmup))) : null;
   const repeats = Math.max(1, Math.floor(Number(opts.repeats ?? 1)));
@@ -877,8 +913,8 @@ export async function runSafariBench(opts = {}) {
   const quiet = !!opts.quiet || !!opts.json;
   const driverBin = resolveSafariDriverBin(opts.safaridriver);
 
-  const srv = await startSafariHtmlServer(htmlPath, { stepped });
-  const driver = new SafariDriverClient(driverBin);
+  const srv = await startSafariHtmlServer(htmlPath, { stepped, bindHost });
+  const driver = new SafariDriverClient(driverBin, { iosUdid });
   let caffeinateProc = null;
   if (activate && process.platform === 'darwin') {
     try {
@@ -902,11 +938,13 @@ export async function runSafariBench(opts = {}) {
   let actualViewport = null;
   let gpuRenderer = '';
   let browserVersion = '';
+  let deviceName = '';
 
   try {
     await driver.start();
     browserVersion = driver.capabilities.browserVersion || driver.capabilities['safari:platformVersion'] || '';
-    await driver.navigate(`http://127.0.0.1:${srv.port}/index.html?safari_run=viewport_init#k=3333`);
+    deviceName = driver.capabilities['safari:deviceName'] || '';
+    await driver.navigate(`http://${serveHost}:${srv.port}/index.html?safari_run=viewport_init#k=3333`);
     actualViewport = await driver.setViewport(viewport.width, viewport.height);
     if (activate) activateSafariMac();
 
@@ -914,10 +952,13 @@ export async function runSafariBench(opts = {}) {
       const modeTag = stepped
         ? `stepped 1/60s${gpuFrame ? ' + gpuFrame=1' : ''}`
         : `real-time${gpuFrame ? ' + gpuFrame=1' : ''}`;
+      const targetTag = iosUdid
+        ? `${deviceName || iosUdid} | iPadOS/iOS Safari ${browserVersion || 'unknown'}`
+        : `${os.hostname()} | Safari ${browserVersion || 'unknown'}`;
       console.log(
-        `bench-safari (${os.hostname()} | Safari ${browserVersion || 'unknown'} | ${modeTag} | `
+        `bench-safari (${targetTag} | ${modeTag} | `
         + `vp=${actualViewport.width}x${actualViewport.height}@${actualViewport.dpr}x`
-        + `${actualViewport.width !== viewport.width ? ` [req ${viewport.width}x${viewport.height}]` : ''}`
+        + `${!iosUdid && actualViewport.width !== viewport.width ? ` [req ${viewport.width}x${viewport.height}]` : ''}`
         + `${optStr ? ` | opt=${optStr}` : ''}${qStr ? ` | q=${qStr}` : ''}${tierStr ? ` | tier=${tierStr}` : ''})`,
       );
       console.log(`  html=${htmlPath} | ${traces.length} trace(s) x ${repeats} repeat(s)`);
@@ -931,7 +972,7 @@ export async function runSafariBench(opts = {}) {
 
       for (let r = 0; r < repeats; r++) {
         const nonce = `${trace.id}_${r + 1}_${crypto.randomBytes(3).toString('hex')}`;
-        const url = buildTraceUrl(srv.port, trace, { opt: optStr, q: qStr, tier: tierStr, gpuFrame, nonce });
+        const url = buildTraceUrl(serveHost, srv.port, trace, { opt: optStr, q: qStr, tier: tierStr, gpuFrame, nonce });
 
         await driver.navigate(url);
         if (activate) activateSafariMac();
@@ -1124,8 +1165,10 @@ export async function runSafariBench(opts = {}) {
     ok: runs.length > 0 && runs.every((r) => r.ok === true),
     meta: {
       runner: 'bench-safari',
-      browser: 'Safari',
+      browser: iosUdid ? 'iOS Safari' : 'Safari',
       browserVersion,
+      device: iosUdid ? (deviceName || iosUdid) : null,
+      iosUdid: iosUdid || null,
       gpuRenderer,
       html: htmlPath,
       traceSpec: opts.trace || 'core',
@@ -1162,6 +1205,8 @@ function parseCliArgs(argv) {
     opt: '',
     q: '',
     tier: '',
+    iosUdid: '',
+    host: '',
     activate: undefined,
     viewport: '1280x960',
     json: false,
@@ -1199,6 +1244,8 @@ function parseCliArgs(argv) {
     else if (a === '--opt') { opts.opt = next || ''; i++; }
     else if (a === '--q') { opts.q = next || ''; i++; }
     else if (a === '--tier') { opts.tier = next || ''; i++; }
+    else if (a === '--ios-udid' || a === '--udid') { opts.iosUdid = next || ''; i++; }
+    else if (a === '--host') { opts.host = next || ''; i++; }
     else if (a === '--viewport') { opts.viewport = next; i++; }
     else if (a === '--out') { opts.out = next; i++; }
     else if (a === '--safaridriver') { opts.safaridriver = next; i++; }
@@ -1218,6 +1265,8 @@ function printUsage() {
     + '  --opt <k:v,...>           Runtime optimization flags (?opt=...)\n'
     + '  --q <k:v,...>             Quality knob overrides (?q=...)\n'
     + '  --tier <auto|0|1|2>       Quality tier override (?tier=...)\n'
+    + '  --ios-udid <m1|m4|UDID>   Drive physical iPad/iOS Safari over USB via safaridriver (no Developer Mode needed)\n'
+    + '  --host <ip>               Host LAN IP for --ios-udid (default: auto-detected en0 IP)\n'
     + '  --activate / --no-activate Activate Safari & keep display awake in real-time mode (default: on in real-time)\n'
     + '  --frames <N>              Override frame count per trace (default: trace.frames = 180)\n'
     + '  --warmup <N>              Override warmup frames\n'
