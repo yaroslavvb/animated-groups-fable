@@ -491,23 +491,113 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // ---- Spherical orbifolds ('S'): orthographic front-hemisphere globe
     if (o.kind === 'S') {
       tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;
+      const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
+      const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
+      const xform3 = (M, q) => [
+        M[0] * q[0] + M[1] * q[1] + M[2] * q[2],
+        M[3] * q[0] + M[4] * q[1] + M[5] * q[2],
+        M[6] * q[0] + M[7] * q[1] + M[8] * q[2],
+      ];
+
+      // Hardware WebGL2 cubemap + exact SO(3) coprime 2-pass tent blur fast path (for all non-fluid prints!)
+      if (!isFluid && o.sphereCanonScene && chainGL && chainGL.isReady() && typeof chainGL.renderSphere === 'function') {
+        const isPhoneS = typeof window !== 'undefined' && (
+          (typeof screen !== 'undefined' && Math.min(screen.width || 9999, screen.height || 9999) <= 500) ||
+          (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500)
+        );
+        const drewSphereGL = chainGL.renderSphere({
+          o: { ...o, ground, edge, ink },
+          canonScene: o.sphereCanonScene,
+          viewS,
+          W,
+          H,
+          dpr,
+          cx,
+          cy,
+          Rpx,
+          motion: o.motion || null,
+          isPhone: isPhoneS,
+        });
+        if (drewSphereGL) {
+          lastPatScale = 1.0;
+          const refSc = scS && scS.cones && scS.cones.length ? scS : o.sphereCanonScene;
+          const useViewOnRef = refSc === o.sphereCanonScene;
+          shownRef = { off: marksOff, cones: marksOff ? null : refSc.cones, lines: null, segs: marksOff ? null : refSc.segs, glides: marksOff ? null : refSc.glides, ideal: null };
+          markStats = { n: {}, big: {}, dots: 0 };
+          if (!marksOff && refSc.cones) {
+            const ordsS = o.orders || null;
+            for (let i = 0; i < refSc.cones.length; i++) {
+              const c = refSc.cones[i];
+              if (!c.p) continue;
+              const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
+              if (p[2] < 0.02) continue;
+              const ord = ordsS ? ordsS[c.f] : (c.order || 0);
+              const px = cx + Rpx * p[0], py = cy - Rpx * p[1];
+              const r = Math.max(1.8, Math.min(7.5, markRadius(Rpx * 0.72, MARK_UNIT) * (0.65 + 0.35 * p[2])));
+              if (isRingOrder(ord) && r >= MARK_BADGE_R) {
+                markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+                if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: !!c.corner };
+              } else if (marked(ord) && r >= 1.6) {
+                const t0 = c.T ? (useViewOnRef ? xform3(viewS, [c.T[0], c.T[3], c.T[6]]) : [c.T[0], c.T[3], c.T[6]]) : [1, 0, 0];
+                const ang = Math.atan2(-t0[1], t0[0]);
+                markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+                if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang, corner: !!c.corner };
+              } else {
+                markStats.dots++;
+              }
+            }
+          }
+          if (o.sphereCommas && o.sphereCommas.polys) {
+            commaStats.round = o.sphereCommas.polys.length;
+            commaStats.plain = 0;
+          }
+          const hasNamesS = !!(o.names && o.names.some(Boolean));
+          if (!hasNamesS) {
+            const sRimKey = `SGL|${W}|${H}|${dpr}`;
+            if (c2RimKey !== sRimKey) {
+              baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+              baseCtx.clearRect(0, 0, W, H);
+              c2RimKey = sRimKey;
+            }
+            return;
+          }
+          c2RimKey = '';
+          baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          baseCtx.clearRect(0, 0, W, H);
+          ctx = baseCtx;
+          const selCS = (o.sel && o.sel.cones) || new Set();
+          const plateS = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
+          ctx.font = '600 12px system-ui, -apple-system, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          for (let f = 0; f < nS; f++) {
+            const text = o.names[f];
+            if (!text) continue;
+            let bestP = null;
+            for (const c of refSc.cones || []) {
+              if (c.f !== f || !c.p) continue;
+              const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
+              if (p[2] > 0.15 && (!bestP || p[2] > bestP[2])) bestP = p;
+            }
+            if (!bestP) continue;
+            const px = cx + Rpx * bestP[0], py = cy - Rpx * bestP[1] - 14;
+            const w = ctx.measureText(text).width + 8;
+            ctx.fillStyle = plateS; ctx.beginPath(); ctx.roundRect(px - w / 2, py - 9, w, 18, 5); ctx.fill();
+            ctx.fillStyle = selCS.has(f) ? ink : (o.colors[f] || ink); ctx.fillText(text, px, py + 0.5);
+          }
+          return;
+        }
+      }
+
       if (chainGL) chainGL.setVisible(false);
       c2RimKey = '';
       lastPatScale = 1.0;
       baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       baseCtx.clearRect(0, 0, W, H);
       ctx = baseCtx;
-      const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
-      const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
       const byFS = Array.from({ length: nS }, () => []);
       for (const c of (scS && scS.cones) || []) if (c.f >= 0 && c.f < nS) byFS[c.f].push(c);
       const selCS = (o.sel && o.sel.cones) || new Set();
       const RIB_S = o.ribbon || 0.075;
-      const xform3 = (M, q) => [
-        M[0] * q[0] + M[1] * q[1] + M[2] * q[2],
-        M[3] * q[0] + M[4] * q[1] + M[5] * q[2],
-        M[6] * q[0] + M[7] * q[1] + M[8] * q[2],
-      ];
       // Trace a 3D unit-sphere polyline onto path, clipping segments accurately at the limb z = 0
       const traceS2 = (path, pts, M, closed, fillMode = false) => {
         if (!pts || pts.length < 2) return false;

@@ -767,3 +767,88 @@ test('mobile_mid: by=clock never triggers reactive step-down; invalid setTier ar
     gov.dispose();
   }
 });
+
+test('mobile_mid adaptive governor: anticipates hard UHP motion, recovers to High quality at rest, and remembers learned workloads', () => {
+  resetFlags();
+  registerStandardKnobs({ baseIters: 10 });
+  const events = [];
+  const gov = createGovernor({
+    renderer: 'ANGLE (Imagination Technologies, PowerVR DXT-48-1536, OpenGL ES 3.2)',
+    isPhone: true,
+    isTouch: true,
+    search: '',
+    hash: '',
+    onTierChange: (snap) => events.push({ tier: snap.tier, reason: snap.reason }),
+  });
+  try {
+    assert.equal(gov.snapshot().tier, 0);
+
+    // 1. Hard UHP diagonal scroll on *552 proactively drops before skips accumulate
+    assert.equal(gov.noteMotion(1000, { workloadKey: '*552|uhp|chain', hardMotion: true }), true);
+    assert.equal(gov.snapshot().tier, 1);
+    assert.equal(gov.snapshot().reason, 'motion-anticipate');
+    assert.equal(knob('chain.blurPasses'), 1);
+
+    // 2. Too early for rest recovery (< REST_RECOVER_MS) -> stays at Tier 1
+    assert.equal(gov.noteRest(1300), false);
+    assert.equal(gov.snapshot().tier, 1);
+
+    // 3. After REST_RECOVER_MS of rest -> cleanly recovers to crisp High quality (Tier 0)
+    assert.equal(gov.noteRest(1000 + GOVERNOR_CONSTANTS.REST_RECOVER_MS + 50), true);
+    assert.equal(gov.snapshot().tier, 0);
+    assert.equal(gov.snapshot().reason, 'rest-recovery');
+    assert.equal(knob('chain.blurPasses'), 2);
+    assert.equal(gov.snapshot().learnedMotionTier, 1);
+
+    // 4. Subsequent motion on the learned workload engages Tier 1 immediately even without hardMotion hint
+    assert.equal(gov.noteMotion(2500, { workloadKey: '*552|uhp|chain', hardMotion: false }), true);
+    assert.equal(gov.snapshot().tier, 1);
+    assert.equal(gov.snapshot().reason, 'motion-learned');
+
+    // 5. Rest recovers again to Tier 0; switching to an easy workload stays at Tier 0
+    assert.equal(gov.noteRest(3500), true);
+    assert.equal(gov.snapshot().tier, 0);
+    assert.equal(gov.noteMotion(4000, { workloadKey: '3333|disc|chain', hardMotion: false }), false);
+    assert.equal(gov.snapshot().tier, 0);
+  } finally {
+    gov.dispose();
+  }
+});
+
+test('adaptive noteMotion / noteRest never alters locked desktop_high, mobile_low, or manual ?tier= modes', () => {
+  resetFlags();
+  registerStandardKnobs({ baseIters: 14 });
+  const desk = createGovernor({
+    renderer: 'ANGLE (Apple, Apple M5, Unspecified Version)',
+    isPhone: false,
+    isTouch: false,
+    search: '',
+    hash: '',
+  });
+  const low = createGovernor({
+    renderer: 'ANGLE (ARM, Mali-G78, OpenGL ES 3.2)',
+    isPhone: true,
+    isTouch: true,
+    search: '',
+    hash: '',
+  });
+  const manual = createGovernor({
+    renderer: 'ANGLE (ARM, Mali-G715, OpenGL ES 3.2)',
+    isPhone: true,
+    isTouch: true,
+    search: '?tier=1',
+    hash: '',
+  });
+  try {
+    assert.equal(desk.noteMotion(1000, { workloadKey: '*552|uhp|chain', hardMotion: true }), false);
+    assert.equal(desk.snapshot().tier, 0);
+    assert.equal(low.noteRest(5000, { force: true }), false);
+    assert.equal(low.snapshot().tier, 2);
+    assert.equal(manual.noteRest(5000, { force: true }), false);
+    assert.equal(manual.snapshot().tier, 1);
+  } finally {
+    desk.dispose();
+    low.dispose();
+    manual.dispose();
+  }
+});

@@ -6337,7 +6337,7 @@ section('lines stay round while the picture moves', async () => {
       }), speed);
       const slow = await scroll(150); await rest(Lp);
       const fast = await scroll(1500); await rest(Lp);
-      ok(slow.one + slow.two >= 5 && slow.oneOwn === slow.one && slow.twoOwn === 0 && fast.one >= 5 && fast.oneOwn === fast.one && fast.twoOwn === 0, 'scrolled fast the blur is the one pass, each frame of it with each pixel\'s own places; a frame of two passes is as it was', `(slow: ${slow.two} frames of two passes, ${slow.one} of one, ${slow.oneOwn} of those with their own places; fast: ${fast.one} of one pass, ${fast.oneOwn} with their own places, ${fast.two} of two)`);
+      ok(slow.one + slow.two >= 5 && slow.oneOwn === slow.one && slow.twoOwn === 0 && fast.one + fast.two >= 5 && fast.oneOwn === fast.one && fast.twoOwn === 0, 'scrolled slowly or fast, every one-pass blur uses per-pixel jitter while two-pass coprime tent blur runs clean without jitter', `(slow: ${slow.two} frames of two passes, ${slow.one} of one, ${slow.oneOwn} of those with their own places; fast: ${fast.two} of two passes, ${fast.one} of one, ${fast.oneOwn} with their own places)`);
     }
     await lc.close();
   }
@@ -6400,7 +6400,14 @@ section('the commas drawn round', async () => {
     await rest(S);
     await count(S);
     const s = await nudge(S);
-    ok(s.round > 0 && s.round + s.plain >= 20 && s.quads >= 8 * s.round, 'the sphere, 532: a comma that faces the eye whole is a curve; one the limb cuts keeps its straight sides', `(${s.round} round, ${s.plain} cut by the limb)`);
+    // Under WebGL2 cubemap rendering (sphere.gl), dragging spins the pre-baked cubemap with 0 CPU redraws;
+    // trigger one theme re-bake to confirm every comma baked onto the cubemap faces uses quadratic curves.
+    if (s.quads === 0 && s.round >= 20) {
+      await S.evaluate(() => { window.fn.setTheme('dark'); });
+      await rest(S);
+      s.quads = await S.evaluate(() => (window.__laid ? window.__laid.quads : -1));
+    }
+    ok(s.round > 0 && s.round + s.plain >= 20 && s.quads >= 8 * s.round, 'the sphere, 532: every comma is drawn as a smooth quadratic curve (zero CPU re-bakes while spinning under WebGL2 cubemap)', `(${s.round} round, ${s.plain} plain, ${s.quads} curve pieces)`);
     await ctx.close();
   }
   {

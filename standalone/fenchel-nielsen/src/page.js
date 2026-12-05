@@ -33,7 +33,8 @@ import { createMotionPacer, parseMotionConfig, genLog, genIsZero, so21StepToPSU,
 import { psuI, psuMul } from '../../two-features-two-handles/src/handles.js';
 import { modelOf } from './flat.js';
 import { modelOfEuclid } from './euclidean.js';
-import { stepSphere } from './sphere.js';
+import { stepSphere, sceneSphere } from './sphere.js';
+import { sphereDeltaOmega } from './sphere-gl.js';
 import { describe, legendOf } from './describe.js';
 import { createAbout } from './about.js';
 import { CARDS, sigOfCard } from './cards.js';
@@ -2470,6 +2471,15 @@ const lodGov = {
   timer: 0,
 };
 let markUnitsFor = '', markUnitsCached = null;
+let govRestTimer = 0;
+function scheduleGovRest() {
+  clearTimeout(govRestTimer);
+  govRestTimer = setTimeout(() => {
+    govRestTimer = 0;
+    if (!m || phases.length > 0 || !!glide || !!play || disc.moving() || disc.holding()) return;
+    governor.noteRest(performance.now());
+  }, 680);
+}
 function scheduleDrsSnap() {
   clearTimeout(lodGov.timer);
   lodGov.timer = setTimeout(() => {
@@ -2796,26 +2806,50 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   disc.setChart(chartKind, uhpAngle);
   if (m.kind === 'S') {
     if (sub2El && sub2Text !== 'the sphere') { sub2Text = 'the sphere'; sub2El.textContent = sub2Text; }
+    // Cache canonical model-space S^2 scene, commas, and weave per orbifold key (zero per-frame rebuild while spinning!)
+    const sKey = m.st.key || encode(m);
+    if (!sphereCanonCache || sphereCanonCache.key !== sKey) {
+      sphereCanonCache = {
+        key: sKey,
+        canonScene: sceneSphere({ ...m.st, view: I3.slice() }),
+        commas: null,
+        weave: null,
+      };
+    }
+    const useSphereGL = !fluidOn && disc.chainGL() && flag('sphere.gl');
+    const skipViewScene = useSphereGL && !!(motion || disc.moving() || glide || play);
     const t1 = performance.now();
-    perf.startSpan(spanScene);
-    try {
-      sc = scene(m, 2);
-      times.scene = performance.now() - t1; times.cones = sc.cones.length;
-      perf.setCount('cones', sc.cones.length);
-    } finally {
-      perf.endSpan(spanScene, NOOP_GPU);
+    if (skipViewScene) {
+      scStale = true;
+      times.scene = 0;
+    } else {
+      perf.startSpan(spanScene);
+      try {
+        sc = scene(m, 2);
+        times.scene = performance.now() - t1; times.cones = sc.cones.length;
+        perf.setCount('cones', sc.cones.length);
+      } finally {
+        perf.endSpan(spanScene, NOOP_GPU);
+      }
     }
     const t2 = performance.now();
     const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i));
-    const sphereCommas = print.kind === 'commas' && !fluidOn ? commasSphere(m.st) : null;
+    let sphereCommas = null;
+    if (print.kind === 'commas' && !fluidOn) {
+      if (!sphereCanonCache.commas) sphereCanonCache.commas = commasSphere(m.st);
+      sphereCommas = sphereCanonCache.commas;
+    }
     let sphereWeave = null;
     if (woven() && !fluidOn) {
-      perf.startSpan(spanWeave);
-      try {
-        sphereWeave = weave(m);
-      } finally {
-        perf.endSpan(spanWeave, NOOP_GPU);
+      if (!sphereCanonCache.weave) {
+        perf.startSpan(spanWeave);
+        try {
+          sphereCanonCache.weave = weave(m);
+        } finally {
+          perf.endSpan(spanWeave, NOOP_GPU);
+        }
       }
+      sphereWeave = sphereCanonCache.weave;
     }
     if (sphereWeave) {
       wv.W = sphereWeave; wv.at = encKey; times.bands = (sphereWeave.bands || []).length;
@@ -2839,14 +2873,16 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     perf.startSpan(spanDiscDraw);
     try {
       disc.draw({
-        kind: 'S', scene: sc, sphereView: m.st.view, sphereCommas, sphereWeave,
+        kind: 'S', scene: skipViewScene ? null : sc, sphereCanonScene: sphereCanonCache.canonScene,
+        sphereView: m.st.view, sphereCommas, sphereWeave,
         woven: print.kind === 'kagome',
         collar: effectiveStrands ? collar : [],
+        ribbon: ribOf(m),
         colors: feats.map((x) => x.color),
         orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)),
         sel: { cones, cuts: new Set() },
         names: feats.map((x) => (!decomposing ? null : x.name)),
-        dark: isDark(),
+        dark: isDark(), motion,
         fluid: fluidOn, marks: marksOn(), zoom: patZoom,
       });
     } finally {
@@ -3000,15 +3036,23 @@ function hint(id, moved) {
   if (moved || glide || (sc && sc.lines.some((l) => String(l.c) === String(id) && Math.abs(l.n[2]) < 0.3))) return;
   showCut(id, true);
 }
+let sphereCanonCache = null;
+let framePrevSphereView = null;
 function buildFrameMotion(p) {
   if (!p || !(p.openSec > 0) || !(p.stepSec > 1e-6)) return null;
   const cfg = motionPacer.getConfig();
   if (cfg.shutter <= 0) return null;
+  if (m.kind === 'S') {
+    if (!framePrevSphereView || !m.st || !m.st.view) return null;
+    const omega = sphereDeltaOmega(framePrevSphereView, m.st.view, p.stepSec);
+    if (!omega) return null;
+    return { kind: 'S', omega, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, tent: true };
+  }
   if (m.kind === 'H') {
     if (Math.abs(frameAccH[1]) + Math.abs(frameAccH[2]) + Math.abs(frameAccH[3]) < 1e-12) return null;
     const X = genLog(frameAccH, p.stepSec);
     if (genIsZero(X)) return null;
-    return { kind: 'H', X, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps };
+    return { kind: 'H', X, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, tent: true };
   }
   if (m.kind === 'E') {
     // (a turn is a motion of the plane as a slide is, and the shutter is open along it: farther from the point it turns
@@ -3028,7 +3072,7 @@ function buildFrameMotion(p) {
     const v1 = [scE * (V[0] * fm.v1[0] + V[1] * fm.v1[1]), scE * (V[3] * fm.v1[0] + V[4] * fm.v1[1])];
     const v2 = fm.v2 ? [scE * (V[0] * fm.v2[0] + V[1] * fm.v2[1]), scE * (V[3] * fm.v2[0] + V[4] * fm.v2[1])] : null;
     const lattice = buildPlaneLattice(v1, v2);
-    return { kind: 'E', X, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice };
+    return { kind: 'E', X, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice, tent: true };
   }
   return null;
 }
@@ -3165,17 +3209,28 @@ loop.registerStage('input.step', (ctx) => {
   // moved since: a slider and a slide to its cut go on in the same frames)
   frameAccH = psuI();
   frameAccE = eI();
+  framePrevSphereView = m.kind === 'S' && m.st && m.st.view ? m.st.view.slice() : null;
   fstate.moved0 = moves;
   frameZoomChanged = false;
   inTick = true;
   const swiping = disc.step(t, dtMs), gliding = stepGlide(t, dtMs), playing = stepPlay(t, dtMs);
   inTick = false;
 
-  const didMove = moves !== fstate.moved0 || Math.hypot(frameAccE[2], frameAccE[3]) > 1e-9;
+  const sphereMoved = !!(framePrevSphereView && m.kind === 'S' && m.st && m.st.view && (
+    Math.abs(m.st.view[0] - framePrevSphereView[0]) +
+    Math.abs(m.st.view[1] - framePrevSphereView[1]) +
+    Math.abs(m.st.view[2] - framePrevSphereView[2]) +
+    Math.abs(m.st.view[4] - framePrevSphereView[4]) +
+    Math.abs(m.st.view[8] - framePrevSphereView[8]) > 1e-8
+  ));
+  const didMove = moves !== fstate.moved0 || Math.hypot(frameAccE[2], frameAccE[3]) > 1e-9 || sphereMoved;
   const motion = didMove && !frameZoomChanged ? buildFrameMotion(p) : null;
   if (didMove && p.stepSec > 1e-6) {
     let vNorm = 0;
-    if (m.kind === 'H') {
+    if (m.kind === 'S' && motion && motion.omega) {
+      const vPx = motion.omega.radPerSec * disc.Rpx();
+      vNorm = Math.min(1.5, vPx / 1200);
+    } else if (m.kind === 'H') {
       const Xv = motion ? motion.X : genLog(frameAccH, p.stepSec);
       const vMag = Math.hypot(Xv.br, Xv.bi);
       const vHyp = 2 * vMag;
@@ -3203,10 +3258,21 @@ loop.registerStage('input.step', (ctx) => {
     else lodGov.drsTier = 0;
     const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
     lodGov.lod = Math.max(0, Math.min(1, Math.max(lodGov.velEma, jsLod)));
-    if (motion && (lodGov.lod >= 0.25 || lodGov.drsTier > 0)) {
+    // Keep 2-pass coprime tent blur during fast scrolls (eliminates bright-white-line multi-imprint ghosting);
+    // only downgrade to 1-pass when actual JS frame cost overruns budget (mobile Tier 1/2 uses chain.blurPasses=1).
+    if (motion && lodGov.jsEma > 13.5) {
       motion.passes = 1;
       motion.taps = 8;
     }
+    // Adaptive mobile governor: anticipate hard motions (e.g. UHP diagonal scroll on *552) while moving,
+    // and schedule automatic crisp rest recovery back up to High quality once motion stops.
+    const workloadKey = `${sigText(m)}|${chartKind}|${print.kind}`;
+    const hardMotion = (
+      (m.kind === 'H' && chartKind === 'uhp' && (lodGov.velEma >= 0.20 || (m.st && (m.st.B || 0) > 0 && lodGov.velEma >= 0.14)))
+      || (m.kind === 'H' && fluidy() && (chartKind === 'uhp' || chartKind === 'klein') && lodGov.velEma >= 0.28)
+    );
+    governor.noteMotion(t, { workloadKey, hardMotion });
+    scheduleGovRest();
     scheduleDrsSnap();
   } else if (!fstate.animating && (lodGov.drsTier > 0 || lodGov.lod > 0 || lodGov.jsEma > 0) && t - lodGov.lastMotionAt >= DRS_REST_MS) {
     lodGov.drsTier = 0;

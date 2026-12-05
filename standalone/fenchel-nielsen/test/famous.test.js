@@ -22,7 +22,7 @@ import { parseSignature as modelParseSignature, makeModel, sigText } from '../sr
 import { parseSignature, sigTextOf as canonicalSigTextOf, sigTokenOf, classifySignature } from '../src/signature.js';
 import { FAMOUS } from '../src/famous-data.js';
 import {
-  famousTree, sigTextOf, WHY, SHOWCASE, TWO_FEATURES,
+  famousTree, createFamous, sigTextOf, WHY, SHOWCASE, TWO_FEATURES,
   LOOKS, FAMILY_TURN, TRAY_TURN, lookOf, SIGNS, luminance, deepOf, fillOf,
   sigWidth, widthClass, PEEK_WIDE, peekOf, hasMore, CELLS, GAP, BAG_MIN, BAG_MAX, rowsOf, bagLayout,
   BOARDS, TRAY_WIDE, traysOf, TRAY, trayLayout,
@@ -608,4 +608,113 @@ test('what is filled can be read: white on a fill as deep as its hue needs, dark
   assert.equal(fillOf(22).ink, 100);
   assert.equal(fillOf(140).ink, 100);
   assert.equal(fillOf(212).light, deepOf(212));
+});
+
+test('Apple Pencil taps on catalog keys survive touchmove micro-jitter and fire once via pointerup fallback', () => {
+  class FakeEl {
+    constructor(tag, cls = '') {
+      this.tagName = tag;
+      this.className = cls;
+      this.dataset = {};
+      this.attrs = {};
+      this.children = [];
+      this.parent = null;
+      this.listeners = new Map();
+      this.style = { setProperty() {}, removeProperty() {} };
+      this.scrollHeight = 400;
+      this.clientHeight = 400;
+      this.clientWidth = 600;
+      this.scrollTop = 0;
+      this.hidden = false;
+      this.open = false;
+      this.disabled = false;
+      this.isConnected = true;
+    }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    getAttribute(k) { return this.attrs[k] ?? null; }
+    removeAttribute(k) { delete this.attrs[k]; }
+    append(...nodes) { for (const n of nodes) { if (n && typeof n === 'object') { n.parent = this; this.children.push(n); } } }
+    replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+    addEventListener(type, fn) { if (!this.listeners.has(type)) this.listeners.set(type, []); this.listeners.get(type).push(fn); }
+    dispatch(type, ev) {
+      ev.target = ev.target || this;
+      for (const fn of this.listeners.get(type) || []) fn(ev);
+      if (this.parent) this.parent.dispatch(type, ev);
+    }
+    matches(sel) {
+      return sel.split(',').some((s) => {
+        const cls = s.trim().replace(/^\./, '');
+        return this.className.split(/\s+/).includes(cls);
+      });
+    }
+    closest(sel) {
+      let cur = this;
+      while (cur) { if (cur.matches(sel)) return cur; cur = cur.parent; }
+      return null;
+    }
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (n) => { for (const c of n.children) { if (c.matches(sel)) out.push(c); walk(c); } };
+      walk(this);
+      return out;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    showModal() { this.open = true; }
+    close() { this.open = false; }
+    focus() {}
+  }
+
+  const prevDoc = globalThis.document;
+  const prevEl = globalThis.Element;
+  const prevGcs = globalThis.getComputedStyle;
+  globalThis.Element = FakeEl;
+  globalThis.getComputedStyle = () => ({ paddingLeft: '14px', paddingRight: '14px', paddingTop: '6px', paddingBottom: '16px' });
+  globalThis.document = {
+    createElement: (tag) => new FakeEl(tag),
+    createElementNS: (_ns, tag) => new FakeEl(tag),
+    activeElement: null,
+  };
+  try {
+    const dlg = new FakeEl('dialog', 'famous');
+    const body = new FakeEl('div', 'famous-body');
+    const board = new FakeEl('div', 'famous-board');
+    const back = new FakeEl('button', 'famous-back');
+    const shut = new FakeEl('button', 'famous-shut');
+    const head = new FakeEl('div', 'famous-head');
+    body.append(board);
+    head.append(back, shut);
+    dlg.append(head, body);
+
+    const chosen = [];
+    const sheet = createFamous(
+      { dialog: dlg, body, head, list: board, back, close: shut },
+      { read, current: () => '3333', onChoose: (e) => chosen.push(e.id) },
+    );
+    sheet.open();
+    const firstMini = board.querySelector('.famous-mini');
+    assert.ok(firstMini && firstMini.dataset.id, 'catalog renders mini keys');
+
+    // 1. Sub-slop touchmove (2 px Apple Pencil jitter) must NOT call preventDefault()
+    let prev1 = false;
+    firstMini.dispatch('touchstart', { touches: [{ clientX: 100, clientY: 100 }] });
+    firstMini.dispatch('touchmove', { touches: [{ clientX: 102, clientY: 101 }], preventDefault() { prev1 = true; } });
+    assert.equal(prev1, false, '2 px touchmove micro-jitter must not cancel click synthesis');
+
+    // 2. Real drag (> 8 px) DOES still call preventDefault() to stop background scroll bounce
+    let prev2 = false;
+    firstMini.dispatch('touchmove', { touches: [{ clientX: 100, clientY: 120 }], preventDefault() { prev2 = true; } });
+    assert.equal(prev2, true, '20 px drag on non-scrollable sheet still prevents page bounce');
+    firstMini.dispatch('touchend', { touches: [] });
+
+    // 3. Pen pointerdown -> pointerup chooses the key even when WebKit omits click, and dedupes any follow-up click
+    firstMini.dispatch('pointerdown', { pointerType: 'pen', isPrimary: true, pointerId: 7, clientX: 100, clientY: 100 });
+    firstMini.dispatch('pointerup', { pointerType: 'pen', isPrimary: true, pointerId: 7, clientX: 101.5, clientY: 102 });
+    assert.deepEqual(chosen, [firstMini.dataset.id], 'Apple Pencil tap selects group on pointerup');
+    firstMini.dispatch('click', {});
+    assert.deepEqual(chosen, [firstMini.dataset.id], 'synthesized follow-up click is deduplicated');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.Element = prevEl;
+    globalThis.getComputedStyle = prevGcs;
+  }
 });

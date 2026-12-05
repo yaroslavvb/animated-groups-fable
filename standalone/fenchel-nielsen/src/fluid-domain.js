@@ -811,6 +811,20 @@ export function buildFluidDomain(model) {
       { M: [-1, 0, 0, -1], t: [0, 0], A: [-1, 0, 0, -1], det: 1 },
     ];
     const uv0 = pickGenericEuclidUV(syms, lat.e1, lat.e2, false);
+    const rawDet = fm.v1[0] * fm.v2[1] - fm.v1[1] * fm.v2[0];
+    let gaussU = [1, 0, 0, 1];
+    if (Math.abs(rawDet) > 1e-12) {
+      // Exact integer matrix G in GL_2(Z) with [e1, e2] = [fm.v1, fm.v2] * G.
+      // Preserves exact discrete Gauss basis changes across arbitrary twist/len jumps.
+      const g00 = Math.round((fm.v2[1] * lat.e1[0] - fm.v2[0] * lat.e1[1]) / rawDet);
+      const g10 = Math.round((-fm.v1[1] * lat.e1[0] + fm.v1[0] * lat.e1[1]) / rawDet);
+      const g01 = Math.round((fm.v2[1] * lat.e2[0] - fm.v2[0] * lat.e2[1]) / rawDet);
+      const g11 = Math.round((-fm.v1[1] * lat.e2[0] + fm.v1[0] * lat.e2[1]) / rawDet);
+      if (Math.abs(g00 * g11 - g01 * g10) === 1) {
+        gaussU = [g00, g01, g10, g11];
+      }
+    }
+    const gaussPair = Array.isArray(model.st.pair) ? model.st.pair.join(',') : '';
     return {
       kind: 'E',
       key,
@@ -824,6 +838,8 @@ export function buildFluidDomain(model) {
       splatRadius: 0.14,
       syms,
       uv0,
+      gaussU,
+      gaussPair,
     };
   }
 
@@ -2471,4 +2487,67 @@ export function starterSplats(domain, count = 4, opts = {}) {
     });
   }
   return out;
+}
+
+/**
+ * Exact discrete integer unimodular basis remap U in GL_2(Z) between two non-frieze
+ * Euclidean fluid domains (e.g. when 2222 Gauss lattice reduction snaps across tw = +/-0.25
+ * or swaps/flips basis vectors as len changes).
+ *
+ * Returns null if no discrete basis change occurred (U == I) or domains are incompatible;
+ * otherwise returns `{ U, Uinv, det }` where:
+ *   - `old_uv = fract(U * new_uv)` maps a new-basis torus coordinate to the same physical
+ *     point's old-basis torus coordinate (for texture remap of vel/dye/pressure/sparkInk),
+ *   - `new_uv = fract(Uinv * old_uv)` maps particle coordinates (sparkState) forward.
+ */
+export function unimodularLatticeRemap(oldDomain, newDomain) {
+  if (!oldDomain || !newDomain) return null;
+  if (oldDomain.kind !== 'E' || newDomain.kind !== 'E') return null;
+  if (oldDomain.frieze || newDomain.frieze) return null;
+  if (oldDomain.euclidKey !== newDomain.euclidKey) return null;
+
+  let u00, u01, u10, u11;
+  if (
+    Array.isArray(oldDomain.gaussU) &&
+    Array.isArray(newDomain.gaussU) &&
+    oldDomain.gaussPair === newDomain.gaussPair
+  ) {
+    const [a, b, c, d] = oldDomain.gaussU;
+    const [e, f, g, h] = newDomain.gaussU;
+    const detOld = a * d - b * c;
+    if (Math.abs(detOld) !== 1) return null;
+    // U = G_old^{-1} * G_new (exact integers since |detOld| === 1)
+    u00 = (d * e - b * g) / detOld;
+    u01 = (d * f - b * h) / detOld;
+    u10 = (-c * e + a * g) / detOld;
+    u11 = (-c * f + a * h) / detOld;
+  } else {
+    if (!oldDomain.inv || !newDomain.e1 || !newDomain.e2) return null;
+    const [a, b, c, d] = oldDomain.inv;
+    const [e1x, e1y] = newDomain.e1;
+    const [e2x, e2y] = newDomain.e2;
+    const m00 = a * e1x + b * e1y;
+    const m01 = a * e2x + b * e2y;
+    const m10 = c * e1x + d * e1y;
+    const m11 = c * e2x + d * e2y;
+    u00 = Math.round(m00);
+    u01 = Math.round(m01);
+    u10 = Math.round(m10);
+    u11 = Math.round(m11);
+    const maxErr = Math.max(
+      Math.abs(m00 - u00),
+      Math.abs(m01 - u01),
+      Math.abs(m10 - u10),
+      Math.abs(m11 - u11),
+    );
+    if (maxErr > 0.25) return null;
+  }
+
+  const detU = u00 * u11 - u01 * u10;
+  if (Math.abs(detU) !== 1) return null;
+  if (u00 === 1 && u01 === 0 && u10 === 0 && u11 === 1) return null;
+  const z = (v) => (v === 0 ? 0 : v);
+  const U = [z(u00), z(u01), z(u10), z(u11)];
+  const Uinv = [z(u11 / detU), z(-u01 / detU), z(-u10 / detU), z(u00 / detU)];
+  return { U, Uinv, det: detU };
 }

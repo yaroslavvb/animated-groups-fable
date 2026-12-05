@@ -790,16 +790,31 @@ void main() {
   vec3 pScreen = vec3(uvDisk, sqrt(max(0.0, 1.0 - r2)));
   vec3 pWorld = normalize(uPicToDom * pScreen);
 
-  int taps = uOpen > 0.0 ? min(uTaps, 8) : 0;
+  int taps = uOpen > 0.0 ? min(uTaps, 16) : 0;
   float ph = taps > 1 ? tapPhase() : 0.0;
   vec4 dye = vec4(0.0);
   if (taps > 1) {
     vec3 pBefore = normalize(uPicToDomPrev * pScreen);
-    for (int j = 0; j < 8; j++) {
+    float cTh = clamp(dot(pWorld, pBefore), -1.0, 1.0);
+    vec3 dVec = pBefore - cTh * pWorld;
+    float sTh = length(dVec);
+    float th = atan(sTh, cTh);
+    vec3 tanDir = sTh > 1e-5 ? (dVec / sTh) : vec3(0.0);
+    // Tent-weighted exact geodesic shutter: under shutter=2 (uOpen=2), T=0.5*uOpen=1 frame -> support [-0.5T, +1.5T]
+    float tentT = uOpen > 1.25 ? 0.5 * uOpen : uOpen;
+    float wSum = 0.0;
+    float invT = 1.0 / float(taps);
+    for (int j = 0; j < 16; j++) {
       if (j >= taps) break;
-      dye += textureLod(uDyeCube, normalize(mix(pWorld, pBefore, uOpen * (float(j) + ph) / float(taps))), 0.0);
+      float s = (float(j) + ph) * invT; // [0, 1]
+      float u = -0.5 + 2.0 * s;         // [-0.5, +1.5]
+      float w = max(0.02, 1.0 - abs(u - 0.5));
+      float ang = th * (u * tentT);
+      vec3 dir = sTh > 1e-5 ? normalize(cos(ang) * pWorld + sin(ang) * tanDir) : pWorld;
+      dye += w * textureLod(uDyeCube, dir, 0.0);
+      wSum += w;
     }
-    dye /= float(taps);
+    dye /= max(1e-5, wSum);
   } else {
     dye = textureLod(uDyeCube, pWorld, 0.0);
   }

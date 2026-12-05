@@ -645,13 +645,60 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     close();
     if (onChoose) onChoose(e);
   }
-  board.addEventListener('click', (ev) => { const b = ev.target instanceof Element ? ev.target.closest('.famous-sign, .famous-mini, .famous-tile') : null; if (b) press(b); });
-  els.back.addEventListener('click', back);
-  els.close.addEventListener('click', close);
+  // Apple Pencil on iPadOS emits high-rate sub-millimeter touchmove jitter while pressing a key, and
+  // WebKit cancels synthesized clicks when touchmove calls preventDefault() or when :active shifts the key
+  // beneath the nib. Allow small touch slop before blocking overscroll AND fire pen taps directly on pointerup
+  // (deduplicating any synthesized click that follows).
+  let lastPenPressAt = 0;
+  let lastPenTarget = null;
+  let activePen = null;
+  const recentPenDup = (target) => {
+    if (!lastPenPressAt || target !== lastPenTarget) return false;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - lastPenPressAt < 450) {
+      lastPenPressAt = 0;
+      lastPenTarget = null;
+      return true;
+    }
+    return false;
+  };
+  const notePenPress = (target) => {
+    lastPenPressAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    lastPenTarget = target;
+  };
+  const keyAt = (target) => (target instanceof Element ? target.closest('.famous-sign, .famous-mini, .famous-tile') : null);
+  board.addEventListener('click', (ev) => {
+    const b = keyAt(ev.target);
+    if (!b || recentPenDup(b)) return;
+    press(b);
+  });
+  els.back.addEventListener('click', () => { if (!recentPenDup(els.back)) back(); });
+  els.close.addEventListener('click', () => { if (!recentPenDup(els.close)) close(); });
   // (a tap beside the sheet shuts it: the dialog itself is the ground round the sheet)
-  dlg.addEventListener('click', (ev) => { if (ev.target === dlg) close(); });
+  dlg.addEventListener('click', (ev) => { if (ev.target === dlg && !recentPenDup(dlg)) close(); });
+  dlg.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType !== 'pen' || ev.isPrimary === false) return;
+    const b = keyAt(ev.target);
+    const hit = b || (ev.target instanceof Element && ev.target.closest('.famous-back')) || (ev.target instanceof Element && ev.target.closest('.famous-shut')) || (ev.target === dlg ? dlg : null);
+    if (!hit) return;
+    activePen = { id: ev.pointerId, hit, x: ev.clientX, y: ev.clientY };
+  });
+  dlg.addEventListener('pointerup', (ev) => {
+    if (!activePen || ev.pointerId !== activePen.id) return;
+    const start = activePen;
+    activePen = null;
+    if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 14) return;
+    const hit = start.hit;
+    if (hit === els.back) { notePenPress(els.back); back(); return; }
+    if (hit === els.close) { notePenPress(els.close); close(); return; }
+    if (hit === dlg) { if (ev.target === dlg) { notePenPress(dlg); close(); } return; }
+    if (hit.isConnected !== false) { notePenPress(hit); press(hit); }
+  });
+  dlg.addEventListener('pointercancel', (ev) => {
+    if (activePen && ev.pointerId === activePen.id) activePen = null;
+  });
   dlg.addEventListener('cancel', (ev) => { ev.preventDefault(); close(); });
-  dlg.addEventListener('close', () => { open = false; });
+  dlg.addEventListener('close', () => { open = false; activePen = null; });
   /** What can be pressed, as it stands on the board: in lines from the top, each from the left. (Two things are in
    * one line where their middles are less than half the smaller one's height apart.) */
   function lines() {
@@ -687,13 +734,36 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       to(next.of.reduce((a, q) => (Math.abs(q.x - me.x) < Math.abs(a.x - me.x) - 0.5 ? q : a), next.of[0]).b);
     }
   });
-  // (the page under the sheet keeps still: a wheel or a finger moves the board alone, and only where it has more to show)
-  const hold = (ev) => {
+  // (the page under the sheet keeps still: a wheel or a finger moves the board alone, and only where it has more to show;
+  //  preserve <= 8 px touch slop so Apple Pencil / finger taps never lose synthesized clicks to preventDefault)
+  let touchX0 = 0;
+  let touchY0 = 0;
+  let hasTouch0 = false;
+  dlg.addEventListener('touchstart', (ev) => {
+    if (ev.touches && ev.touches.length === 1) {
+      touchX0 = ev.touches[0].clientX;
+      touchY0 = ev.touches[0].clientY;
+      hasTouch0 = true;
+    } else {
+      hasTouch0 = false;
+    }
+  }, { passive: true });
+  dlg.addEventListener('touchend', () => { hasTouch0 = false; }, { passive: true });
+  dlg.addEventListener('touchcancel', () => { hasTouch0 = false; }, { passive: true });
+  const holdWheel = (ev) => {
     const inBody = ev.target instanceof Element && ev.target.closest('.famous-body');
     if (!inBody || els.body.scrollHeight <= els.body.clientHeight + 1) ev.preventDefault();
   };
-  dlg.addEventListener('wheel', hold, { passive: false });
-  dlg.addEventListener('touchmove', hold, { passive: false });
+  const holdTouch = (ev) => {
+    if (hasTouch0 && ev.touches && ev.touches.length === 1) {
+      const dx = ev.touches[0].clientX - touchX0;
+      const dy = ev.touches[0].clientY - touchY0;
+      if (Math.hypot(dx, dy) <= 8) return;
+    }
+    holdWheel(ev);
+  };
+  dlg.addEventListener('wheel', holdWheel, { passive: false });
+  dlg.addEventListener('touchmove', holdTouch, { passive: false });
   if (typeof window !== 'undefined') window.addEventListener('resize', relay, { passive: true });
 
   return {

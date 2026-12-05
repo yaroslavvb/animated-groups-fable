@@ -11,7 +11,7 @@ import {
 import { createFluidLoop } from '../src/fluid-loop.js';
 import { setFlags, resetFlags } from '../src/flags.js';
 import { defineKnob, setKnob, forceKnobs, clearForcedKnobs } from '../src/knobs.js';
-import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats } from '../src/fluid-domain.js';
+import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats, unimodularLatticeRemap } from '../src/fluid-domain.js';
 import { makeModel, parseSignature, cutsOf, setLen, refresh } from '../src/model.js';
 
 function stripComments(src) {
@@ -1330,4 +1330,74 @@ test('the sparks: shaders, the row they are kept in, and what the engine tells o
   } finally {
     poor.restore();
   }
+});
+
+test('2222 unimodularLatticeRemap catches every Gauss reduction snap with exact raw-torus invariance', () => {
+  const frac = (x) => {
+    const r = x - Math.floor(x);
+    return r >= 1 || r < 0 ? 0 : r;
+  };
+  const torDist = (a, b) => {
+    let d = Math.abs(frac(a) - frac(b));
+    if (d > 0.5) d = 1 - d;
+    return d;
+  };
+  const make2222 = (len, tw) => {
+    const m = makeModel(parseSignature('2222'));
+    m.st.len = len;
+    m.st.tw = tw;
+    return buildFluidDomain(m);
+  };
+
+  // Sweep tw across [-0.5, +0.5] at default len = 2 (the 2 flips at tw = +/-0.25) and sheared len = 3.5 (14 snaps incl. det = -1).
+  for (const [len, minSnaps] of [[2, 2], [3.5, 10]]) {
+    let prev = null;
+    let snaps = 0;
+    for (let i = -50; i <= 50; i++) {
+      const tw = i / 100;
+      const d = make2222(len, tw);
+      assert.ok(Array.isArray(d.gaussU) && d.gaussU.length === 4, `len=${len} tw=${tw}: gaussU present`);
+      if (prev) {
+        const remap = unimodularLatticeRemap(prev, d);
+        if (remap) {
+          snaps++;
+          const { U, Uinv, det } = remap;
+          assert.equal(Math.abs(det), 1, `len=${len} tw=${tw}: |det(U)| === 1`);
+          // U * Uinv === I
+          assert.equal(U[0] * Uinv[0] + U[1] * Uinv[2], 1);
+          assert.equal(U[0] * Uinv[1] + U[1] * Uinv[3], 0);
+          assert.equal(U[2] * Uinv[0] + U[3] * Uinv[2], 0);
+          assert.equal(U[2] * Uinv[1] + U[3] * Uinv[3], 1);
+          // For any raw pillow torus coordinate r = (r1, r2), old_uv = fract(U * new_uv) exactly!
+          const [ga, gb, gc, gd] = prev.gaussU;
+          const detOld = ga * gd - gb * gc;
+          const [na, nb, nc, nd] = d.gaussU;
+          const detNew = na * nd - nb * nc;
+          for (const [r1, r2] of [[0.13, 0.29], [0.71, 0.83], [0.42, 0.05]]) {
+            const oldU = frac((gd * r1 - gb * r2) / detOld);
+            const oldV = frac((-gc * r1 + ga * r2) / detOld);
+            const newU = frac((nd * r1 - nb * r2) / detNew);
+            const newV = frac((-nc * r1 + na * r2) / detNew);
+            const mappedOldU = frac(U[0] * newU + U[1] * newV);
+            const mappedOldV = frac(U[2] * newU + U[3] * newV);
+            assert.ok(torDist(mappedOldU, oldU) < 1e-10 && torDist(mappedOldV, oldV) < 1e-10, `len=${len} tw=${tw}: old_uv = fract(U * new_uv)`);
+            const mappedNewU = frac(Uinv[0] * oldU + Uinv[1] * oldV);
+            const mappedNewV = frac(Uinv[2] * oldU + Uinv[3] * oldV);
+            assert.ok(torDist(mappedNewU, newU) < 1e-10 && torDist(mappedNewV, newV) < 1e-10, `len=${len} tw=${tw}: new_uv = fract(Uinv * old_uv)`);
+          }
+        }
+      }
+      prev = d;
+    }
+    assert.ok(snaps >= minSnaps, `len=${len}: expected >= ${minSnaps} snaps, got ${snaps}`);
+  }
+
+  // Smooth step without Gauss snap returns null (no redundant resampling blur on normal drag frames).
+  assert.equal(unimodularLatticeRemap(make2222(2, 0.1), make2222(2, 0.12)), null);
+  // Large 1-frame jump across both snaps still resolves cleanly without rounding ambiguity.
+  const jump = unimodularLatticeRemap(make2222(2, -0.45), make2222(2, 0.45));
+  assert.ok(jump && Math.abs(jump.det) === 1, 'large single-frame twist jump yields exact unimodular remap');
+  // REMAP_FS supports Euclidean unimodular mode while preserving the 27-shader registry.
+  assert.ok(FLUID_SHADERS.REMAP_FS.includes('uniform vec4 uEuclidU;'));
+  assert.ok(FLUID_SHADERS.REMAP_FS.includes('if (uMode == 1)'));
 });

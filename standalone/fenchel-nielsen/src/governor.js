@@ -35,6 +35,7 @@ export const GOVERNOR_CONSTANTS = Object.freeze({
   COOLDOWN_DROP1_MS: 20000,
   COOLDOWN_DROP2_MS: 60000,
   LATCH_DROPS: 2,
+  REST_RECOVER_MS: 650,
 });
 
 function defaultNow() {
@@ -299,6 +300,14 @@ export function createGovernor(opts = {}) {
   let lastSampleAt = -Infinity;
   let graceUntil = -Infinity;
 
+  // Motion-aware adaptive recovery (Hi-Q 2026-12-05 11:08):
+  // Learn per-workload motion tiers on mobile_mid (auto) so hard motions (e.g. UHP diagonal scroll on *552)
+  // drop proactively while moving and restore to crisp High quality (floorTier) as soon as motion stops.
+  const hardWorkloads = new Map();
+  let curWorkloadKey = '';
+  let lastMotionAt = -Infinity;
+  let anticipatedDuringMotion = false;
+
   function clearRing() {
     ringHead = 0;
     ringCount = 0;
@@ -380,6 +389,7 @@ export function createGovernor(opts = {}) {
 
   function snapshot() {
     maybeProbeGl();
+    const learnedTier = curWorkloadKey && hardWorkloads.has(curWorkloadKey) ? hardWorkloads.get(curWorkloadKey) : 0;
     return {
       tier,
       mode,
@@ -391,6 +401,8 @@ export function createGovernor(opts = {}) {
       recentGpuSkipPct,
       transitions,
       latched,
+      learnedMotionTier: learnedTier,
+      motionAnticipated: anticipatedDuringMotion,
     };
   }
 
@@ -420,6 +432,8 @@ export function createGovernor(opts = {}) {
     dropCount = 0;
     latched = false;
     cooldownUntil = 0;
+    hardWorkloads.clear();
+    anticipatedDuringMotion = false;
     const autoReason = gpuInfo.gpuClass === 'mobile_mid' ? 'auto-reset' : null;
     const st = resolveAutoState(autoReason);
     tier = st.tier;
@@ -553,6 +567,10 @@ export function createGovernor(opts = {}) {
       cooldownUntil = ts + (dropCount >= C.LATCH_DROPS ? C.COOLDOWN_DROP2_MS : C.COOLDOWN_DROP1_MS);
       if (dropCount >= C.LATCH_DROPS) latched = true;
       reason = extreme ? 'gpu-skips-extreme' : (byShown ? 'gpu-skips' : 'handover-skips');
+      if (curWorkloadKey) {
+        const prevLearned = hardWorkloads.get(curWorkloadKey) || 0;
+        if (tier > prevLearned) hardWorkloads.set(curWorkloadKey, tier);
+      }
       clearRing();
       calmFrames = 0;
       applyKnobsForTier(tier);
@@ -608,6 +626,64 @@ export function createGovernor(opts = {}) {
     }
   });
 
+  /**
+   * Inform the governor of active motion on a workload (`workloadKey`, optional `hardMotion` hint).
+   * On `mobile_mid` in `auto` mode, proactively engages the learned or anticipated motion tier
+   * BEFORE skips happen; never modifies locked desktop/mobile_low or manual `?tier=` modes.
+   */
+  function noteMotion(t = nowFn(), ctx = {}) {
+    if (!glProbed) maybeProbeGl();
+    const ts = Number.isFinite(t) ? t : nowFn();
+    lastMotionAt = ts;
+    if (ctx && typeof ctx.workloadKey === 'string') {
+      curWorkloadKey = ctx.workloadKey;
+    }
+    if (mode === 'manual' || mode === 'locked' || flag('perf.governor') !== true) return false;
+
+    const learned = curWorkloadKey && hardWorkloads.has(curWorkloadKey) ? hardWorkloads.get(curWorkloadKey) : 0;
+    const predicted = (ctx && ctx.hardMotion && isPhone) ? Math.min(gpuInfo.maxTier, Math.max(1, ctx.hardTier || 1)) : 0;
+    const wantTier = Math.min(gpuInfo.maxTier, Math.max(learned, predicted));
+    if (wantTier > tier) {
+      tier = wantTier;
+      anticipatedDuringMotion = true;
+      transitions++;
+      reason = learned >= predicted && learned > 0 ? 'motion-learned' : 'motion-anticipate';
+      clearRing();
+      calmFrames = 0;
+      applyKnobsForTier(tier);
+      if (onTierChange) onTierChange(snapshot());
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Inform the governor that the user has stopped moving and the view is resting.
+   * After `REST_RECOVER_MS` of rest, restores `mobile_mid` (auto) back up to crisp `floorTier` (0 = High),
+   * while remembering the workload's motion tier so the next hard scroll stays smooth without skips.
+   */
+  function noteRest(t = nowFn(), { force = false } = {}) {
+    if (!glProbed) maybeProbeGl();
+    if (mode === 'manual' || mode === 'locked' || flag('perf.governor') !== true) return false;
+    if (tier <= gpuInfo.floorTier) return false;
+    const ts = Number.isFinite(t) ? t : nowFn();
+    if (!force && lastMotionAt > -Infinity && ts - lastMotionAt < C.REST_RECOVER_MS) return false;
+
+    if (curWorkloadKey) {
+      const prevLearned = hardWorkloads.get(curWorkloadKey) || 0;
+      if (tier > prevLearned) hardWorkloads.set(curWorkloadKey, tier);
+    }
+    tier = gpuInfo.floorTier;
+    anticipatedDuringMotion = false;
+    transitions++;
+    reason = 'rest-recovery';
+    clearRing();
+    calmFrames = 0;
+    applyKnobsForTier(tier);
+    if (onTierChange) onTierChange(snapshot());
+    return true;
+  }
+
   function dispose() {
     unsubFlags();
   }
@@ -616,6 +692,8 @@ export function createGovernor(opts = {}) {
     snapshot,
     setTier,
     sample,
+    noteMotion,
+    noteRest,
     resetWindow,
     dispose,
     get tier() { return tier; },
