@@ -10,11 +10,12 @@
 // 3. Both go into the template's placeholders; the shared glyph table goes right after <body>.
 // 4. Checks: one file, one inline <script>, no external script / stylesheet / image, no URL except the ones allowed below.
 //
-//   node build.mjs [--no-minify] [--out dist/x.html] [--hide prove,name] [--template T --entry E --css A,B]
+//   node build.mjs [--no-minify] [--out dist/x.html] [--hide prove,name] [--template T --entry E --css A,B] [--allow F]
 //     --out   write another file (a helper's build never touches dist/index.html)
 //     --template, --entry, --css   another page from the same source: the Orbifold showcase is
 //             node build.mjs --template src/showcase.template.html --entry src/showcase.js --css src/styles.css,src/showcase.css --out ../2026-11-17-orbifold-showcase/site/index.html
 //     --hide  tabs whose button stays hidden in this build (a tab that is not ready is not published)
+//     --allow a JSON list of addresses this page may hold besides the ones allowed below, each exactly as written
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -48,6 +49,12 @@ const ALLOW = [
   'http://127.0.0.1:',                          // the visitor's own computer: the Fenchel-Nielsen page's sync mark listens to a helper there, and only when its address says sync=screen (fenchel-nielsen/src/screen.js)
   'http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xhtml', 'http://www.w3.org/1999/xlink', 'http://www.w3.org/1998/Math/MathML',
 ];
+
+// A page may bring a list of its own: --allow <file.json>, a list of addresses, each allowed exactly as it is written
+// there and no other way (the cards of the Fenchel-Nielsen page name their sources: its tools/build-cards.mjs writes
+// the list from the cards, so nothing but a card's source can come into the page through it).
+const ALLOW_FILE = argOf('--allow', '');
+const ALLOW_EXACT = new Set(ALLOW_FILE ? JSON.parse(fs.readFileSync(abs(ALLOW_FILE), 'utf8')) : []);
 
 function fail(message) { console.error('build.mjs: ' + message); process.exit(1); }
 
@@ -120,7 +127,7 @@ if (/<link\b/.test(lower)) problems.push('a <link> is left');
 if (/<(?:img|iframe|video|audio|source|object|embed)\b/.test(lower)) problems.push('an external resource is embedded');
 if (/@import\b/i.test(css)) problems.push('the CSS has an @import');
 if (/url\(\s*["']?(?!data:|#)/i.test(css)) problems.push('the CSS has a url() that is not a data: URI');
-const urls = [...new Set(html.match(/\b(?:https?|wss?|ftp):\/\/[^\s"'`<>)\\]+/gi) || [])].filter((u) => !ALLOW.some((p) => u.startsWith(p)));
+const urls = [...new Set(html.match(/\b(?:https?|wss?|ftp):\/\/[^\s"'`<>)\\]+/gi) || [])].filter((u) => !ALLOW.some((p) => u.startsWith(p)) && !ALLOW_EXACT.has(u));
 if (urls.length) problems.push('URLs that are not on the allow list:\n      ' + urls.join('\n      '));
 if (problems.length) fail(OUT + ' was NOT written:\n  - ' + problems.join('\n  - '));
 

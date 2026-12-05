@@ -1629,7 +1629,7 @@ the disc) is his own, left to him.
 It came three quarters of an hour after his word to stop, "Don't start any new features based on the notes", and
 lifts that word for the cards alone. Nothing else of his notes was begun.)
 
-**Built** (README, "The ⓘ tells a story"). It also answers two of his notes that the entry before this one lists
+**Built** (README, "The ⓘ tells a story"); **replaced** the next day by the entry after this one. It also answers two of his notes that the entry before this one lists
 as not built: 16:13 (*"some background about what this represents"*) and 18:13 (*"historical information why the
 [orbifold] was proposed, what's special about it, when somebody was first talking about it ... focus more on
 this human element rather than technical stuff"*).
@@ -1691,3 +1691,64 @@ of the cards. None was begun. As he said them (a word that was heard wrong is se
      sphere."*
    - the bar of Draw and Pan: *"instead of the draw [pan] bar, I think maybe I should just have a single, small
      icon with a pencil. And when I select it, it lets me draw."*
+
+## Fri 4 Dec 2026, 22:27 to 22:40, in the session, of the ⓘ's card: people, years, connections
+
+> Do a deep pass on the information cards inside the Fenchel-Nielsen web app. It's the things that pop up when I
+> hit the "i" button. I have done some research, given in https://spacesheep.dev/@yaroslavvb/famous-orbifolds
+> (Maybe there is also a local GitHub copy), but the point is that when clicking on i, it should pop up some
+> information explaining why that orbifold is significant. Maybe make it a larger card, which pops up on the
+> screen and has compelling lay out explaining why it's significant, personal connections, maybe connections with
+> other fields. Actually, you can make this card interactive, so it pops up, and then people can click to view
+> more things. So for each of the orbifolds which are listed in there or directly access create this information
+> card. This information card should be viewable on mobile and just let the person explore a bit more background
+> about this group, including the history. Use visual diagrams if needed. Feel free to use agy to generate
+> images. The idea is that when I click I, it should give a nice interactive card where I can click around and
+> see what the group is about. It shouldn't be very heavy on text, but heavy on history, connection, and people.
+
+Two more while it was being built, and one the next morning:
+
+- **22:35.** *"By the way, I have another session writing "even more" sections
+  (https://spacesheep.dev/sessions/antigravity/5f9cf025-ebe9-40ee-9ced-c23e56b8d86d), I think I should be done in
+  an hour, so also check those sections for relevant information."*
+- **22:40.** *"By the way, current information cards have information based on the earlier Fenchel-Nielsen about
+  cutting into pairs of pants, but the focus has shifted. The Fenchel-Nielsen functionality is advanced, so it's
+  hidden away, and instead they should have more generally available information there."*
+- **Sat 5 Dec, morning**, after the agents that wrote and read the cards had stopped at a limit of use: *"I
+  switched to opus, finish this task"*.
+
+(Session `0509b394`, on the Intel.)
+
+**Built** (README, "The ⓘ's card: people, years, connections"). It takes the place of the card of the entry before
+this one, "The ⓘ tells a story", and of its 99 stories.
+
+- **The ⓘ opens a sheet** over the page: from the foot of the screen on a phone, in the middle of the window on
+  a wide screen. It is read by pressing: the people of a surface (each a page of everything they did on every
+  card), its years (each opens a sentence or two), its connections to other fields (each field a page), its
+  relatives (each their own card), its kind. Going about changes nothing on the page; only "Show … on the page"
+  does.
+- **116 cards**: every surface of the famous list (103), the eleven kinds a surface can be of (any other
+  surface has its kind's card under its own head), and two accounts, of orbifolds and of pairs of pants. In all: 295 events, 265 connections in sixteen fields, 463 relatives, 274 people, 362 sources.
+- **His word of 22:40**: nothing of the cutting while the scissors are off. With them on, the card of the
+  surface on the page has a last part on how it comes apart, and the account of pairs of pants.
+- **His word of 22:35**: the "Even more" sections, as they stood at 00:09 on 5 Dec (the other session's commit
+  `961a0ab4`), were read for every card; 30 lines of the cards came from them, and 40 of their claims were found wrong.
+- **Pictures**: drawn by the page, not by a model: the trays' signs of the famous list, the seven friezes'
+  footprints, a sign for each field. No portraits: a person is a disc with two letters.
+- **Kept:** his two rules of the card's words, nothing of the area and nothing of the scissors.
+
+**Checked**: on the mini, `node --test` 620 of 620; the whole browser check, 965 checks in 60 sections: 948 pass, 16 are `n/a` there (frame timing), and one fails that main's own build fails there too (the sync mark's "what it kept of skips and slow frames is well formed"). The card's section: 25 of 25.
+
+**Found wrong in the research** (`cards/ERRATA.md`): 66 claims of the list's texts and 40 of its Even more sections, each with the page that says
+otherwise. The list itself was not changed: it is the showcase's.
+
+**His to judge** (README has the list): a sheet over the page; no portraits and no pictures made by a model; six people, then
+"+N"; sixteen fields; kinds read off the signature in a fixed order; dates as the sources give them; a surface with
+no story of its own showing its kind's.
+
+**Not tried:** a real phone or iPad; Safari's engine; a screen reader. The 120 Hz run on the mini was skipped, at
+his word of 3 Dec.
+
+**Not built, and not begun:** his notes of the page's controls that the entries before this one list as open
+(among them 20:13's "Toy does nothing, so you can remove that"), at his word "Don't start any new features based on
+the notes".

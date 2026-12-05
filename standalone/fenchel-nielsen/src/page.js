@@ -35,12 +35,13 @@ import { modelOf } from './flat.js';
 import { modelOfEuclid } from './euclidean.js';
 import { stepSphere } from './sphere.js';
 import { describe, legendOf } from './describe.js';
-import { storyOf, CUT_STORY, ORBIFOLD_STORY } from './stories.js';
+import { createAbout } from './about.js';
+import { CARDS, sigOfCard } from './cards.js';
 import { patchOf, linkOf } from './zipword.js';
 import { createZipView, stepCountOf } from './zipview.js';
 import { markUnits, marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
-import { createFamous, sigTextOf, SHOWCASE } from './famous.js';
+import { createFamous, sigTextOf } from './famous.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
 import { createScreenLink } from './screen.js';
@@ -839,9 +840,10 @@ let mainTab = 'pattern';
 // picture: a tap chooses nothing, no feature is named in it, and the features, Cut, what the page says and the
 // cards are put away. The simplified page is nothing but this, so there it always holds.
 let decomposing = !workEl;
-const decBtn = $('dec'), infoEl = $('info'), infoBtn = $('info-btn');
-let infoOpen = false;                                                      // (the ⓘ: what surface this is, in a few words)
-const infoMore = { cut: false, orb: false };                               // (its two longer accounts, of the cut and of the word: which are open)
+const decBtn = $('dec'), infoBtn = $('info-btn');
+let about = null;                                                          // (the ⓘ's card: about.js, made below once the page can load a surface)
+/** Is the ⓘ's card up? */
+const infoUp = () => !!(about && about.isOpen());
 /** Are both pictures on the screen? (On a wide screen while Decompose is pressed, and on the simplified page.) */
 const both = () => !workEl || !wideMq || (wideMq.matches && decomposing);
 /** Is the pattern on the screen? Is the figure? */
@@ -906,7 +908,7 @@ function setDecompose(on, quiet = false) {
   if (on) stopPlay();                                                     // (what the page was playing stops: a tap now chooses)
   tagsSeeded = false;
   disc.resetNames();                                                      // (the names stand in the pictures only while cutting: they come or go at once)
-  if (infoOpen) buildInfo();                                              // (and the ⓘ's line of them with them)
+  if (about) about.refresh();                                             // (and the card's part about the cutting with them)
   if (!on && !quiet && m) { flushSlide(false); sel = []; pv = null; active = null; say(); syncCards(); }
   // (on a wide screen the other picture comes or goes, and the main one moves aside)
   disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
@@ -998,7 +1000,7 @@ function hostFoot() {
   rootEl.style.setProperty('--host-foot', Math.round(h) + 'px');
   return h;
 }
-window.addEventListener('resize', () => { if ((zipView && zipView.isOpen()) || notesUp() || (famous && famous.isOpen())) hostFoot(); }, { passive: true });
+window.addEventListener('resize', () => { if ((zipView && zipView.isOpen()) || notesUp() || (famous && famous.isOpen()) || infoUp()) hostFoot(); }, { passive: true });
 function zipUp(at = 0) {
   const root = $('zipview');
   if (!root || !m) return;
@@ -1022,65 +1024,48 @@ function wireTryButtons(root) {
     });
   }
 }
-/** The card of the surface that is up among the famous ones (famous.js), or null: { id, name }. */
-function famousOf() {
-  if (!famous || !m) return null;
-  const sig = sigText(m);
-  let e = null;
-  try { e = famous.tree().entries.find((x) => x.live && x.text === sig) || null; } catch { e = null; }
-  return e ? { id: e.id, name: e.name } : null;
-}
 /**
- * What the ⓘ shows: the surface in plain words (describe.js), where it has come up, and whose names stand in the
- * pictures. (His note, Thu 3 Dec 2026: "in the descriptions, I don't need the area. Maybe instead of the area, mention
- * some interesting facts about it, where it came up": the note of describe.js, and for a surface that is among the
- * famous ones a way to its card there.) Its last line opens the notes, which the "?" beside the title did until that
- * same evening ("I probably don't need the question mark next to the toy").
- *   The names: until Fri 4 Dec 2026 a line said, of every surface with a feature, "With the scissors on, the pictures
- * name them: P3 Q3 ...". His note of that day, with ooooooo up: "there's a section about with the scissors on. the
- * scissors is advanced functionality. I don't really need to bring that up in the description". The line is there
- * only while the scissors are on, when the names do stand in the pictures, and says "The pictures name them".
- *   The story: his ask of that evening, about 20:20, "The information cards should say stuff about the Orbifold ,
- * the whole thing about cutting into parts, just basic information, and some historical information about who
- * looked at it, when it appeared, how, why it's significant." After what the surface is comes its story
- * (stories.js: its own if it is on the famous list, however it is written, else its kind's). After how it comes
- * apart, and the line of names while the scissors are on, come the two accounts that hold for every surface, of the
- * cut and of the word, each folded away until its line is pressed; one that he has opened stays open from surface
- * to surface (infoMore).
+ * The card the book, or the ⓘ's card itself, last put on the page (load is told): a surface the list has twice (∗245
+ * and ∗452 are one triangle) then has the card of the entry that was pressed. Any other way of putting a surface up
+ * forgets it.
  */
-function buildInfo() {
-  if (!infoEl || !m) return;
-  const d = describe(sigOf(m)), legend = legendOf(feats), card = famousOf(), story = storyOf(sigOf(m), card ? card.id : null);
-  const more = (s) => `<details class="more" data-more="${s.key}"${infoMore[s.key] ? ' open' : ''}><summary>${escHtml(s.title)}</summary>${s.paras.map((t) => `<p>${escHtml(t)}</p>`).join('')}</details>`;
-  const badTries = m.kind === 'B' && m.st.spec && m.st.spec.tries ? `<p class="tries">${triesHtml(m.st.spec.tries)}</p>` : '';
-  infoEl.innerHTML = `<p><b class="sig">${escHtml(sigText(m).replace(/\*/g, '∗'))}</b> ${escHtml(d.name)}</p><p>${escHtml(d.geometry)}${d.note ? ' ' + escHtml(d.note) : ''}</p>${story.text ? `<p class="story" data-story="${story.own ? story.id : 'kind'}">${escHtml(story.text)}</p>` : ''}<p>${escHtml(d.parting)}</p>${badTries}`
-    + (legend.length && decomposing ? `<p class="names quiet">The pictures name them: ${legend.map((g) => g.names.map((x) => `<b style="color:${x.color}">${escHtml(x.name)}</b>`).join(' ') + ' ' + escHtml(g.what)).join('; ')}.</p>` : '')
-    + more(CUT_STORY) + more(ORBIFOLD_STORY)
-    + `<p class="info-foot quiet">${card ? `<a id="info-card" href="${SHOWCASE}#id=${encodeURIComponent(card.id)}" target="_blank" rel="noopener">${escHtml(card.name)}, among the famous orbifolds</a> · ` : ''}<button class="link" type="button" id="info-notes">What is drawn</button></p>`;
-  if (badTries) wireTryButtons(infoEl);
-  const shown = sigText(m);
-  if (buildInfo.sig !== shown) { buildInfo.sig = shown; infoEl.scrollTop = 0; }   // (another surface: where the card scrolls within itself, it is read from its head again)
+let chosenCard = null;
+/**
+ * The ⓘ: a card about the surface that is up (about.js is the card on the screen, cards.js what it is made of, the
+ * files of cards/ its words). How it came to be:
+ *   Thu 3 Dec 2026: "Add an extra way for user to be able to get extra information about that orbifold, some short
+ * human readable description": a few lines under the bar. That evening: "in the descriptions, I don't need the area.
+ * Maybe instead of the area, mention some interesting facts about it, where it came up".
+ *   Fri 4 Dec 2026, of a line that named the features: "the scissors is advanced functionality. I don't really need to
+ * bring that up in the description"; and that evening: "The information cards should say stuff about the Orbifold ...
+ * and some historical information about who looked at it, when it appeared, how, why it's significant": a story in a
+ * paragraph, and two accounts folded away under it.
+ *   Late that night: "Do a deep pass on the information cards ... make it a larger card, which pops up on the screen
+ * and has compelling lay out explaining why it's significant, personal connections, maybe connections with other
+ * fields ... interactive, so it pops up, and then people can click to view more things ... viewable on mobile ... It
+ * shouldn't be very heavy on text, but heavy on history, connection, and people"; and: "the focus has shifted. The
+ * Fenchel-Nielsen functionality is advanced, so it's hidden away, and instead they should have more generally
+ * available information there". So the ⓘ now brings a sheet up over the page, and nothing on it speaks of cutting
+ * unless the scissors are on: then the card of the surface that is up ends with how it comes apart (describe.js)
+ * and whose names stand in the pictures, as the lines under the bar did.
+ * What the card is told of the surface that is up:
+ */
+function aboutNow() {
+  if (!m) return null;
+  const sig = sigOf(m);
+  let parting = '';
+  if (decomposing) { try { parting = describe(sig).parting; } catch { parting = ''; } }
+  return {
+    sig, text: sigText(m), want: chosenCard, cutting: decomposing, parting, legend: decomposing ? legendOf(feats) : [],
+    tries: m.kind === 'B' && m.st.spec && m.st.spec.tries ? m.st.spec.tries : null,
+  };
 }
-// (which of the card's two longer accounts he has opened: they stay so from surface to surface, while the page is up)
-if (infoEl) infoEl.addEventListener('toggle', (ev) => { const el = ev.target; if (el instanceof HTMLDetailsElement && el.dataset.more) infoMore[el.dataset.more] = el.open; }, true);
-// (how tall the picture is, told to the stylesheet: where the card lies over the picture, on a wide screen and in the
-// toy, it is held under the buttons at the picture's head and scrolls within itself. Read when the picture's box
-// changes, never while a hand moves anything.)
-if (infoEl && slotMain && typeof ResizeObserver === 'function') new ResizeObserver((es) => { const h = Math.round(es[es.length - 1].contentRect.height); if (h > 0) infoEl.style.setProperty('--pic-h', h + 'px'); }).observe(slotMain);
-if (infoEl) infoEl.addEventListener('click', (ev) => {
-  if (!(ev.target instanceof Element) || !ev.target.closest('#info-notes')) return;
-  if (toy) setInfo(false);                                                 // (the toy: the notes come up over the page, and the ⓘ lies over the picture)
-  openNotes();
-});
-function setInfo(on, quiet = false) {
-  if (!infoEl) return;
+/** Bring the card up, or put it away. quiet: the address is being read, not written. token: where in it (an address said so). */
+function setInfo(on, quiet = false, token = null) {
+  if (!about) return;
   on = !!on;
-  if (on === infoOpen) return;
-  if (on) closePrintMenu(false);
-  infoOpen = on; infoEl.hidden = !on;
-  if (infoBtn) infoBtn.setAttribute('aria-expanded', String(on));
-  if (on) buildInfo();
-  if (!quiet) { address(); if (on) reveal(infoEl); }
+  if (on !== about.isOpen()) { if (on) about.open(token, quiet); else about.close(quiet); }
+  if (infoBtn) infoBtn.setAttribute('aria-expanded', String(about.isOpen()));
 }
 /**
  * What a press has just put up under the picture is brought into sight, if it lies below the foot of the screen: the
@@ -3576,7 +3561,7 @@ function fullAddress() {
   if (sel.length) parts.push('s=' + sel.map(tok.of).join(''));
   if (mainTab !== defaultTabOf(m)) parts.push('tab=' + mainTab);           // (a bare address has the pattern in front; of a bad orbifold, the surface)
   // (the simplified page has neither: Decompose always holds there, and it has no ⓘ)
-  if (workEl) { const d = decFlag(); if (d) parts.push(d); if (infoOpen) parts.push('info=1'); }
+  if (workEl) { const d = decFlag(); if (d) parts.push(d); const at = about ? about.token() : ''; if (at) parts.push('info=' + at); }
   if (toy) parts.push('toy=1');                                            // (the page on one screen)
   if (zipView && zipView.isOpen()) parts.push('zip=' + zipView.pos());    // (Zip it up is open, with so many pairs zipped)
   if (play && play.kind === 'go') parts.push('play=1');                    // (the slide that goes on is going: a page opened on this sets it going)
@@ -3621,7 +3606,7 @@ function lookOf(hash, model) {
     print: PRINTS.includes(q.get('print')) ? q.get('print') : defaultPrintOf(model), theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
     eye: (eye.length === 3 || eye.length === 4) && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -Math.PI / 2, Math.PI / 2), zoom: lim(eye[2], 0.45, 3.5), roll: eye.length === 4 ? eye[3] : 0 } : { ...EYE0 },
     g: q.get('g') || '', s: q.get('s') || '', tabNamed: q.has('tab'), tab: q.has('tab') ? (q.get('tab') === 'surface' ? 'surface' : 'pattern') : defaultTabOf(model),
-    dec: q.has('dec') ? q.get('dec') !== '0' : decByDefault(model, !!q.get('s')), info: q.get('info') === '1',
+    dec: q.has('dec') ? q.get('dec') !== '0' : decByDefault(model, !!q.get('s')), info: q.has('info') && q.get('info') !== '0' && q.get('info') !== '', infoAt: q.get('info') && q.get('info') !== '1' ? q.get('info') : null,
     zip: q.has('zip') && /^\d+$/.test(q.get('zip')) ? Number(q.get('zip')) : null,
     go: q.get('play') === '1',
     marks: q.has('marks') ? q.get('marks') !== '0' : null,
@@ -3639,12 +3624,13 @@ function openLook(model, hash) {
   load(model, { look });
   if (look.go) goOn(true);
 }
-function load(model, { keepField = false, look = null } = {}) {
+function load(model, { keepField = false, look = null, card = null } = {}) {
   const keepGo = !look && ((!!play && play.kind === 'go') || (keepField && playPausedForBad));
   const keepUntil = !look && play && play.kind === 'go' ? play.until : Infinity;
   const keepSpeed = !look && play && play.kind === 'go' && play.customV ? play.v : 0;
   endStreak();
   governor.resetWindow();
+  chosenCard = card;
   pendingSlide = null;
   geoStale = false;
   layoutStale = false;
@@ -3685,7 +3671,7 @@ function load(model, { keepField = false, look = null } = {}) {
   if (look) { print.kind = look.print; printWant = look.named ? look.print : 'chain'; }
   else print.kind = isFrieze(m) && poorOnFrieze(printWant) ? 'commas' : printWant;
   // (an address: its tab, and of a bad orbifold whose address names none, the Surface, put there by the page)
-  if (look) { setMain(look.tab, true); setDecompose(look.dec, true); setInfo(look.info, true); tabForBad = m.kind === 'B' && !look.tabNamed && look.tab === 'surface'; }
+  if (look) { setMain(look.tab, true); setDecompose(look.dec, true); setInfo(look.info, true, look.infoAt); tabForBad = m.kind === 'B' && !look.tabNamed && look.tab === 'surface'; }
   // (the page had put a bad orbifold on the Surface: the first surface after it that is not bad, typed or picked,
   // has the Pattern in front again, unless he turned a tab himself meanwhile)
   else if (tabForBad && m.kind !== 'B') setMain('pattern', true);
@@ -3718,7 +3704,7 @@ function load(model, { keepField = false, look = null } = {}) {
   field.dataset.on = chip ? '0' : '1';
   { const pop = $('custom-pop'); pop.hidden = true; pop.textContent = ''; }   // (and its link, if it named a frieze, goes with it)
   buildCards(); $('status').innerHTML = '';
-  if (infoOpen) buildInfo();
+  if (about) about.refresh();
   // (and what was chosen)
   if (look && look.s) { const tok = endTokens(m); sel = [...look.s].map((ch) => tok.end(ch)).filter(Boolean).slice(-2); refreshPreview(); }
   say(); syncCards();
@@ -3776,7 +3762,7 @@ const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous
   onChoose: (e) => {
     const r = parseSignature(e.ascii);
     if (!r.orders) return;
-    load(makeModel(r));
+    load(makeModel(r), { card: e.id });
     $('custom-in').value = e.sig;
     surfaceForBad();                                                       // (were one of the bad ones a key again)
   },
@@ -3846,6 +3832,26 @@ if (famous && typeof document !== 'undefined') {
     }
   }, { capture: true });
 }
+// The ⓘ's card (about.js): made here, where the page can put a surface up. It reads the surface that is up when it
+// opens (aboutNow), and is told when another comes (load) or the scissors come or go (setDecompose). Browsing in it
+// changes nothing on the page; "Show it" on a relative's card puts that surface up as the book does, and a bad
+// orbifold's sound neighbours as the old card's keys did.
+about = $('about') && infoBtn ? createAbout({ dialog: $('about'), back: $('about-back'), close: $('about-close'), body: $('about-body') }, {
+  current: aboutNow,
+  canShow: (id) => !!sigOfCard(id),
+  onShow: (id) => {
+    const r = sigOfCard(id);
+    if (!r) return;
+    load(makeModel(r), { card: id });
+    $('custom-in').value = CARDS[id].sig;
+    surfaceForBad();
+  },
+  onTry: (text) => { const r = parseSignature(text); if (r && r.orders) load(makeModel(r)); },
+  onNotes: () => openNotes(),
+  onOpen: () => { closePrintMenu(false); hostFoot(); },
+  onChange: () => { if (infoBtn) infoBtn.setAttribute('aria-expanded', String(about.isOpen())); if (m) address(); },
+  from: infoBtn,
+}) : null;
 // The field. It holds the surface that is up, lit; what is typed in it is put up as soon as it reads as a surface,
 // and while it does not, the field is not lit and the line under it says why. A field that is entered offers its
 // whole text, so that what is typed next takes its place (a second click puts the caret where it is wanted); Enter
@@ -3936,7 +3942,6 @@ function syncPrintUI() {
 }
 function openPrintMenu(focusItem = false) {
   if (!printMenuEl || !printPickBtn) return;
-  if (infoOpen) setInfo(false, true);
   evalKagomeStatus(true);
   listed(print.kind);
   syncPrintUI();
@@ -4015,7 +4020,7 @@ window.addEventListener('hashchange', () => {
   const d = decode(location.hash);
   if (d) openLook(d, location.hash); else { const ch = chartOf(location.hash); if (ch !== chartKind) setChart(ch, true); if (t !== null) address(); }
 });
-window.addEventListener('keydown', (ev) => { if (famous && famous.isOpen()) return; if (notesUp()) { if (ev.key === 'Escape') closeNotes(); return; } if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; } if (ev.key === 'Escape') { if (printMenuOpen) { closePrintMenu(true); ev.preventDefault(); } else if (!sel.length && infoOpen) setInfo(false); else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
+window.addEventListener('keydown', (ev) => { if ((famous && famous.isOpen()) || infoUp()) return; if (notesUp()) { if (ev.key === 'Escape') closeNotes(); return; } if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; } if (ev.key === 'Escape') { if (printMenuOpen) { closePrintMenu(true); ev.preventDefault(); } else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); fluid.invalidateSize(); fluid.markDirty(); dirty2 = true; request(); }).observe($('c2'));
 // Where the two canvases lie on the page is kept from one use to the next (no layout is read while a hand moves), and
 // read anew after a scroll, a resize, and when a hand comes down. What stands above them can grow with none of these:
@@ -4064,15 +4069,14 @@ if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if
 if ($('theme')) $('theme').addEventListener('click', () => setTheme(isDark() ? 'light' : 'dark'));
 // The notes (a "?" beside the title opened a paragraph about the page, and its last words the notes, from the morning
 // of Thu 3 Dec 2026 until that evening: "I probably don't need the question mark next to the toy. People can figure
-// out by clicking". The notes open from the ⓘ's last line now: buildInfo.)
+// out by clicking". The notes open from the foot of the ⓘ's card now: about.js.)
 {
   if ($('notes-close')) $('notes-close').addEventListener('click', () => { closeNotes(); if (infoBtn) infoBtn.focus({ preventScroll: true }); });
   if ($('notes')) $('notes').addEventListener('toggle', () => { if (!$('notes').open) closeNotes(); });
-  // (clicking outside the print popover closes it; in toy mode, a touch on the picture also puts ⓘ away)
+  // (clicking outside the print popover closes it)
   document.addEventListener('pointerdown', (ev) => {
     if (!(ev.target instanceof Element)) return;
     if (printMenuOpen && !ev.target.closest('#print-menu') && !ev.target.closest('#print-pick')) closePrintMenu(false);
-    if (toy && infoOpen && ev.target.closest('#slot-main')) setInfo(false);
   }, true);
 }
 // (pressed, the word has the say from then on: a ?toy that the address came with is taken out of it, or the page
@@ -4082,7 +4086,7 @@ if (toyBtn) toyBtn.addEventListener('click', () => {
   setToy(!toy, { keep: true });
 });
 if (decBtn) decBtn.addEventListener('click', () => setDecompose(!decomposing));
-if (infoBtn) infoBtn.addEventListener('click', () => setInfo(!infoOpen));
+if (infoBtn) infoBtn.addEventListener('click', () => setInfo(true));
 
 // ---------------------------------------------------------------------------------------------------------------
 // Which picture is the main one (his ask, Wed 2 Dec 2026: "the Poincaré disk should be the main window, and I should
@@ -4235,6 +4239,14 @@ registerApi({
 });
 
 registerApi({
+  about: about ? {
+    state: () => about.state(),
+    go: (t, o) => about.go(t, o),
+    back: () => about.back(),
+    open: (t) => setInfo(true, false, t),
+    close: () => setInfo(false),
+    token: () => about.token(),
+  } : null,
   famous: famous ? {
     open: () => famous.open(),
     close: () => famous.close(),
@@ -4289,7 +4301,8 @@ registerApi({
       main: mainTab,
       dec: decomposing,
       marksOn: marksOn(),
-      info: infoOpen,
+      info: infoUp(),
+      infoAt: about ? about.token() : '',
       toy,
       notes: notesUp(),
       open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(),

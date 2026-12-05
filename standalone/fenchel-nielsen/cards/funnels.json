@@ -1,0 +1,1213 @@
+{
+  "cards": {
+    "kind-funnel": {
+      "name": "Surfaces with funnels",
+      "hook": "Surfaces with open ends that widen for ever: almost every straight path on one runs out through an end and never comes back.",
+      "family": null,
+      "events": [
+        {
+          "y": 1875,
+          "who": [
+            "schottky"
+          ],
+          "head": "Schottky’s three circles",
+          "text": "Friedrich Schottky’s thesis mirrors the region between three separate circles in them without end: surfaces with funnels come of it. Midway he was arrested on Christmas Eve to serve as a common soldier; in six weeks the army sent him home."
+        },
+        {
+          "y": 1898,
+          "who": [
+            "hadamard"
+          ],
+          "head": "Hadamard follows the paths that stay",
+          "text": "Jacques Hadamard studies saddle-shaped surfaces with flaring sheets. Paths that never leave form a dust; the least change of direction can send one away. If planets do so, he writes, to ask if their system is stable would have no meaning."
+        },
+        {
+          "y": 1976,
+          "who": [
+            "patterson"
+          ],
+          "head": "Patterson measures the dust",
+          "text": "Samuel Patterson, born in Belfast and trained at Cambridge, puts a measure on the dust of directions that never escape. When the dust is thick enough, its dimension fixes the lowest note the surface can sound."
+        },
+        {
+          "y": 1989,
+          "who": [
+            "gaspard",
+            "rice",
+            "cvitanovic",
+            "eckhardt"
+          ],
+          "head": "Physicists play pinball with three discs",
+          "text": "A ball bouncing among three discs on a table becomes the physicists’ model of chaotic scattering. Three mirrors in the hyperbolic plane that never meet play the same game, on a surface that is half of a pair of pants."
+        },
+        {
+          "y": 2003,
+          "who": [
+            "fenchel",
+            "nielsen"
+          ],
+          "head": "Fenchel and Nielsen’s book is printed",
+          "text": "Begun in Copenhagen before the Second World War and passed from hand to hand for decades, it measures a surface by the pairs of pants it is built from. A leg left unjoined flares out into a funnel."
+        },
+        {
+          "y": 2016,
+          "who": [
+            "bourgain",
+            "dyatlov"
+          ],
+          "head": "Bourgain and Dyatlov bound the decay",
+          "text": "Jean Bourgain and Semyon Dyatlov prove that on every surface with funnels and no cusps all but finitely many notes die away at no less than a fixed rate. The main new ingredient of the proof is a fractal uncertainty principle."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "y": 1906,
+          "who": [
+            "duhem",
+            "hadamard"
+          ],
+          "head": "Duhem’s bull",
+          "text": "Pierre Duhem, Hadamard’s friend from student days, put the surface into his book on physical theory: a bull’s forehead, he wrote, with horns and ears drawn out without end. Such a deduction, he said, is for ever useless to a physicist."
+        },
+        {
+          "field": "music",
+          "y": 1999,
+          "who": [
+            "zworski"
+          ],
+          "head": "Notes that die away",
+          "text": "A note has a pitch and a rate of dying away; on these surfaces it dies because the wave leaks out through the funnels. Maciej Zworski: “Resonances are most readily associated with musical instruments or with the Tacoma bridge disaster.”"
+        },
+        {
+          "field": "number",
+          "y": 2009,
+          "who": [
+            "bourgain",
+            "gamburd",
+            "sarnak"
+          ],
+          "head": "A sieve for numbers with few factors",
+          "text": "By Selberg’s theorem, number theory’s surfaces lack certain low notes. Jean Bourgain, Alex Gamburd and Peter Sarnak prove the like for surfaces with funnels defined by whole numbers, and use it to sieve for numbers with few prime factors."
+        }
+      ],
+      "kin": [
+        {
+          "id": "fff",
+          "why": "the pair of pants"
+        },
+        {
+          "id": "of",
+          "why": "a torus with one funnel"
+        },
+        {
+          "id": "star-bar-3",
+          "why": "three mirrors: the pinball"
+        },
+        {
+          "id": "ffff",
+          "why": "Schottky’s sphere with four funnels"
+        },
+        {
+          "id": "ff",
+          "why": "the plain tube, simplest of all"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Friedrich Schottky (MacTutor)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Schottky/"
+        },
+        {
+          "t": "J. Hadamard, Les surfaces à courbures opposées et leurs lignes géodésiques (1898, Numdam)",
+          "u": "https://www.numdam.org/item/JMPA_1898_5_4__27_0.pdf"
+        },
+        {
+          "t": "M. Zworski, Resonances in physics and geometry (Notices of the AMS, 1999)",
+          "u": "https://www.ams.org/notices/199903/zworski.pdf"
+        },
+        {
+          "t": "J. Bourgain and S. Dyatlov, Spectral gaps without the pressure condition (arXiv, 2016)",
+          "u": "https://arxiv.org/abs/1612.09040"
+        }
+      ]
+    },
+    "fff": {
+      "name": "The pair of pants",
+      "hook": "The building block of surfaces: any surface with two or more handles comes apart into pairs of pants, each fixed by three lengths.",
+      "family": "kind-funnel",
+      "events": [
+        {
+          "y": 1933,
+          "who": [
+            "fenchel",
+            "nielsen"
+          ],
+          "head": "Fenchel comes to Copenhagen",
+          "text": "Werner Fenchel leaves Göttingen when the Nazi laws put Jews out of their posts. In Copenhagen he and Jakob Nielsen write the book that measures every surface by its pairs of pants: a length and a twist wherever two legs are joined."
+        },
+        {
+          "y": 1975,
+          "when": "1970s",
+          "who": [
+            "thurston"
+          ],
+          "head": "Thurston makes pants an everyday tool",
+          "text": "William Thurston makes pairs of pants an everyday tool of geometry. The reason they work is plain: three arcs split a pair into two right-angled hexagons, and such a hexagon has one shape for each choice of three alternate sides."
+        },
+        {
+          "y": 1980,
+          "who": [
+            "hatcher",
+            "thurston"
+          ],
+          "head": "Hatcher and Thurston join all the splittings",
+          "text": "A surface comes apart into pants in endlessly many ways. Allen Hatcher and William Thurston show that any two ways are joined by a chain of simple moves, each replacing one curve by another that crosses it once or twice."
+        },
+        {
+          "y": 2013,
+          "who": [
+            "borthwick"
+          ],
+          "head": "Borthwick plots its resonances",
+          "text": "David Borthwick computes the resonances of pants with three funnels and sees them fall into chains, as those of the physicists’ three discs do. For hyperbolic surfaces no one had predicted it. Tobias Weich proves it in 2014 for long necks."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "y": 1995,
+          "who": [
+            "brill"
+          ],
+          "head": "Three black holes",
+          "text": "Dieter Brill of the University of Maryland shows that in a universe with two dimensions of space this surface is one moment in the life of three black holes: each funnel is an outside, and the closed curve round its neck is a horizon."
+        },
+        {
+          "field": "physics",
+          "head": "Two loops become one",
+          "text": "In topological quantum field theory a pair of pants is an event: two closed loops merge into one, or one splits in two. It supplies the theory’s multiplication."
+        },
+        {
+          "field": "craft",
+          "y": 1997,
+          "who": [
+            "taimina"
+          ],
+          "head": "Crochet",
+          "text": "Daina Taimiņa crocheted her first hyperbolic plane in 1997, as a sturdy model for her geometry class at Cornell. The next step, she writes, was to learn what a hyperbolic pair of pants is: she had never had a class in topology."
+        },
+        {
+          "field": "everyday",
+          "head": "The name",
+          "text": "The name is the topologists’: one of the three openings is the waist, and the other two are the cuffs."
+        }
+      ],
+      "kin": [
+        {
+          "id": "iii",
+          "why": "its three legs drawn out to cusps"
+        },
+        {
+          "id": "star-bar-3",
+          "why": "the same folded in half by a mirror"
+        },
+        {
+          "id": "star-star-star",
+          "why": "mirrors in place of its funnels"
+        },
+        {
+          "id": "ffff",
+          "why": "two of them joined"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Pair of pants (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Pair_of_pants_(mathematics)"
+        },
+        {
+          "t": "D. Brill, Multi-black-hole geometries in (2+1)-dimensional gravity (arXiv, 1995)",
+          "u": "https://arxiv.org/abs/gr-qc/9511022"
+        },
+        {
+          "t": "D. Borthwick, Distribution of resonances for hyperbolic surfaces (arXiv, 2013)",
+          "u": "https://arxiv.org/abs/1305.4850"
+        },
+        {
+          "t": "D. Taimina, What I learned in 25 years crocheting hyperbolic planes (Bridges 2022)",
+          "u": "https://archive.bridgesmathart.org/2022/bridges2022-6.pdf"
+        }
+      ]
+    },
+    "star-star-star": {
+      "name": "Pants with three mirrors",
+      "hook": "No one’s name is on it. One mirror bounds half a sphere, two bound a flat band; with three the surface turns hyperbolic.",
+      "family": "kind-mirror",
+      "events": [],
+      "links": [
+        {
+          "field": "algebra",
+          "y": 1876,
+          "who": [
+            "harnack",
+            "klein"
+          ],
+          "head": "Curves in three pieces",
+          "text": "The real points of a curve given by an equation form ovals, and Felix Klein in 1882 folded its surface along them as in a mirror. Axel Harnack had bounded their number for plane curves. Two handles allow at most three; then the fold is ∗∗∗."
+        }
+      ],
+      "kin": [
+        {
+          "id": "fff",
+          "why": "funnels in place of its mirrors"
+        },
+        {
+          "id": "oo",
+          "why": "two copies joined along the mirrors"
+        },
+        {
+          "id": "wp-star-star",
+          "why": "one mirror fewer: flat"
+        },
+        {
+          "id": "star-hemi",
+          "why": "one mirror only: half a sphere"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Harnack’s curve theorem (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Harnack%27s_curve_theorem"
+        },
+        {
+          "t": "Klein surface (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Klein_surface"
+        },
+        {
+          "t": "Pair of pants (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Pair_of_pants_(mathematics)"
+        }
+      ]
+    },
+    "ffi": {
+      "name": "Two funnels and a cusp",
+      "hook": "A pair of pants with two flaring legs and the third drawn out to a cusp: both kinds of open end on one small surface.",
+      "family": "kind-funnel",
+      "events": [
+        {
+          "y": 1997,
+          "who": [
+            "mcmullen"
+          ],
+          "head": "McMullen measures its dust",
+          "text": "Curtis McMullen computes the dimension of the dust of directions that never escape, on such surfaces with the two funnels alike. However wide the funnels, the cusp keeps it above one half; on a surface with no cusp there is no such floor."
+        },
+        {
+          "y": 2007,
+          "who": [
+            "borthwick"
+          ],
+          "head": "Borthwick gathers the theory in a book",
+          "text": "David Borthwick of Emory University in Atlanta gathers into one book the theory of waves on surfaces with funnels and cusps: how they scatter and die away, where on a closed surface they would ring for ever."
+        }
+      ],
+      "links": [
+        {
+          "field": "number",
+          "who": [
+            "hecke"
+          ],
+          "head": "Hecke’s groups, past step 2",
+          "text": "Erich Hecke’s groups are made by a half-turn and a slide by a fixed step. With a step above 2 they give a surface with a cone point, a cusp and a funnel, and this surface, its two funnels alike, covers that one twice."
+        }
+      ],
+      "kin": [
+        {
+          "id": "fff",
+          "why": "its cusp opened into a funnel"
+        },
+        {
+          "id": "fii",
+          "why": "a second leg drawn out to a cusp"
+        },
+        {
+          "id": "iii",
+          "why": "all three legs drawn out to cusps"
+        }
+      ],
+      "sources": [
+        {
+          "t": "D. Borthwick, Spectral Theory of Infinite-Area Hyperbolic Surfaces (Birkhäuser, 2007)",
+          "u": "https://link.springer.com/book/10.1007/978-0-8176-4653-0"
+        },
+        {
+          "t": "M. Zworski, Resonances in physics and geometry (Notices of the AMS, 1999)",
+          "u": "https://www.ams.org/notices/199903/zworski.pdf"
+        },
+        {
+          "t": "C. McMullen, Hausdorff dimension and conformal dynamics III (preprint of 1997; Amer. J. Math., 1998)",
+          "u": "https://people.math.harvard.edu/~ctm/papers/home/text/papers/dimIII/dimIII.pdf"
+        }
+      ]
+    },
+    "fii": {
+      "name": "Two cusps and a funnel",
+      "hook": "Two cusps and one funnel, with a single number of shape: shrink the funnel’s neck to nothing and it becomes the rigid ∞∞∞.",
+      "family": "kind-funnel",
+      "events": [
+        {
+          "y": 1947,
+          "who": [
+            "sanov"
+          ],
+          "head": "Sanov: two shears, no relation",
+          "text": "Ivan Sanov, once a student in Leningrad, proves that shears by 2 along the two axes obey no relation at all. Two fellow students who began the work had died in the war. As motions of the hyperbolic plane the two shears fold it into ∞∞∞."
+        },
+        {
+          "y": 1955,
+          "who": [
+            "brenner"
+          ],
+          "head": "Brenner widens the step",
+          "text": "Joel Brenner shows the same for every step of 2 or more. Past 2 one cusp of ∞∞∞ opens into a funnel: the surface is this one, and the size of the step is its one number of shape."
+        }
+      ],
+      "links": [
+        {
+          "field": "algebra",
+          "y": 1969,
+          "who": [
+            "lyndon",
+            "ullman"
+          ],
+          "head": "An open question about fractions",
+          "text": "With a step below 2 the surface is lost. Roger Lyndon and Joseph Ullman at Ann Arbor wrote in 1969 that they knew no fraction below 2 for which the two shears obey no relation. In 2024 none was known still."
+        }
+      ],
+      "kin": [
+        {
+          "id": "iii",
+          "why": "its funnel shrunk to a third cusp"
+        },
+        {
+          "id": "ffi",
+          "why": "one cusp opened into a funnel"
+        },
+        {
+          "id": "fff",
+          "why": "both cusps opened into funnels"
+        }
+      ],
+      "sources": [
+        {
+          "t": "R. C. Lyndon and J. L. Ullman, Groups generated by two parabolic linear fractional transformations (1969)",
+          "u": "https://doi.org/10.4153/CJM-1969-153-1"
+        },
+        {
+          "t": "The theory of one-relator groups: history and recent progress (arXiv, 2025)",
+          "u": "https://arxiv.org/abs/2501.18306"
+        },
+        {
+          "t": "R. Yaari, Long relators in groups generated by two parabolic elements (arXiv, 2024)",
+          "u": "https://arxiv.org/abs/2409.08086"
+        },
+        {
+          "t": "Ivan Nikolaevich Sanov, obituary (Uspekhi Matematicheskikh Nauk, 1969)",
+          "u": "https://www.mathnet.ru/eng/rm5524"
+        }
+      ]
+    },
+    "ff": {
+      "name": "The hyperbolic cylinder",
+      "hook": "The simplest hyperbolic surface with a closed curve on it; every funnel on any other surface is exactly one half of this tube.",
+      "family": "kind-funnel",
+      "events": [
+        {
+          "y": 1839,
+          "who": [
+            "minding"
+          ],
+          "head": "Minding finds the shape of its waist",
+          "text": "In Berlin Ferdinand Minding finds the three kinds of surface of revolution with constant negative curvature. One is the pseudosphere, a piece of a cusp. Another, waisted like an hourglass, is a band round the middle of this tube."
+        },
+        {
+          "y": 1877,
+          "who": [
+            "dyck"
+          ],
+          "head": "Dyck makes a model of it",
+          "text": "In Munich the young Walther Dyck designs a model of that band for a series of mathematical models sold from a catalogue. In 1911 the catalogue asks 14 marks for it; the universities of Kharkiv and Tokyo keep such models still."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "y": 1992,
+          "who": [
+            "banados",
+            "teitelboim",
+            "zanelli"
+          ],
+          "head": "A black hole in two dimensions",
+          "text": "Máximo Bañados, Claudio Teitelboim and Jorge Zanelli surprise physicists by finding a black hole in a universe whose space is a surface. At one moment that surface is this tube: the waist is the horizon, with an outside world on each side."
+        }
+      ],
+      "kin": [
+        {
+          "id": "frieze-ii",
+          "why": "its flat cousin: a plain cylinder"
+        },
+        {
+          "id": "22f",
+          "why": "the same folded by a half-turn"
+        },
+        {
+          "id": "fff",
+          "why": "three funnels in place of two"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Surface of revolution of constant negative curvature, hyperboloid type (Kharkiv University, collection of models)",
+          "u": "https://touch-geometry.karazin.ua/m/surface-of-revolution-of-constant-negative-gaussian-curvature-hyperboloid-type"
+        },
+        {
+          "t": "Ferdinand Minding (MacTutor)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Minding/"
+        },
+        {
+          "t": "BTZ black hole (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/BTZ_black_hole"
+        }
+      ]
+    },
+    "of": {
+      "name": "The one-holed torus",
+      "hook": "A torus with one flaring hole. A closed torus is flat; open a hole in it and it takes hyperbolic shapes, three numbers’ worth.",
+      "family": "kind-funnel",
+      "events": [
+        {
+          "y": 1897,
+          "who": [
+            "fricke",
+            "klein"
+          ],
+          "head": "Fricke and Klein chart every shape",
+          "text": "Their lectures on automorphic functions give each shape three numbers, one for each of three loops, tied to the size of the hole by one equation. Robert Fricke, who had married Felix Klein’s niece, was really the author; Klein advised."
+        },
+        {
+          "y": 1988,
+          "who": [
+            "buser",
+            "semmler"
+          ],
+          "head": "Buser and Semmler: lengths tell the shape",
+          "text": "Peter Buser and Klaus-Dieter Semmler in Lausanne prove that the lengths of all its closed curves fix its shape: no two different tori with a hole share one list. Some closed surfaces with more handles share a list and yet differ."
+        },
+        {
+          "y": 2003,
+          "who": [
+            "goldman"
+          ],
+          "head": "Goldman finds order beside chaos",
+          "text": "William Goldman at the University of Maryland lets the three numbers take any real values. Changing the loops moves the points that stand for surfaces about in an orderly way, and stirs up all the others without end."
+        },
+        {
+          "y": 2004,
+          "who": [
+            "mirzakhani",
+            "mcshane"
+          ],
+          "head": "Mirzakhani extends McShane’s identity",
+          "text": "On a torus with a cusp, Greg McShane found in 1991, a sum with a term for each closed curve that does not cross itself is one half whatever the shape. Maryam Mirzakhani’s thesis extends it to surfaces with holes of any size, this one too."
+        }
+      ],
+      "links": [
+        {
+          "field": "number",
+          "head": "A fraction for every curve",
+          "text": "Its closed curves that never cross themselves, the loop round the hole apart, are named by fractions: so many turns one way to so many the other. Two cross just once exactly when their fractions are Farey neighbours, as 1/2 and 2/3 are."
+        },
+        {
+          "field": "topology",
+          "y": 1934,
+          "who": [
+            "seifert"
+          ],
+          "head": "The trefoil’s surface",
+          "text": "Herbert Seifert gave a recipe in 1934 that spans any knot with a two-sided surface. For the trefoil it yields a torus with one hole. Among such surfaces only an unknotted loop is spanned by anything simpler."
+        },
+        {
+          "field": "physics",
+          "y": 1997,
+          "who": [
+            "brill"
+          ],
+          "head": "A torus behind a horizon",
+          "text": "Four physicists in Stockholm, one at a secondary school, and Dieter Brill study black holes where space has two dimensions, not three. In one, space at one moment is this surface: the funnel is the outside, the handle hidden inside."
+        }
+      ],
+      "kin": [
+        {
+          "id": "oi",
+          "why": "its hole shrunk to a cusp"
+        },
+        {
+          "id": "222f",
+          "why": "the same folded by its half-turn"
+        },
+        {
+          "id": "o2",
+          "why": "a cone point where the hole is"
+        },
+        {
+          "id": "oof",
+          "why": "one handle more"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Robert Fricke (MacTutor)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Fricke/"
+        },
+        {
+          "t": "W. Goldman, The modular group action on real characters of a one-holed torus (arXiv, 2003)",
+          "u": "https://arxiv.org/abs/math/0305096"
+        },
+        {
+          "t": "McShane’s identity (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/McShane%27s_identity"
+        },
+        {
+          "t": "Seifert surface (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Seifert_surface"
+        }
+      ]
+    },
+    "22f": {
+      "name": "Two half-turns and a funnel",
+      "hook": "No one’s name is on it: the strip pattern 22∞ carried into the hyperbolic plane, and the simplest surface with cone points and a funnel.",
+      "family": "kind-funnel",
+      "events": [],
+      "links": [
+        {
+          "field": "everyday",
+          "head": "A row of the letter S",
+          "text": "In a row of the letter S the half-turn points sit in each letter and between letters, and their spacing only sets the scale. In the hyperbolic plane the spacing is the surface’s one number of shape: the funnel’s neck is twice as long."
+        }
+      ],
+      "kin": [
+        {
+          "id": "frieze-22i",
+          "why": "its flat cousin, a strip pattern"
+        },
+        {
+          "id": "ff",
+          "why": "two copies of it: the plain tube"
+        },
+        {
+          "id": "222f",
+          "why": "one half-turn point more"
+        },
+        {
+          "id": "23f",
+          "why": "a third-turn for one half-turn"
+        }
+      ],
+      "sources": []
+    },
+    "23f": {
+      "name": "The modular surface, opened",
+      "hook": "No one’s name is on it: set the two turning points of the modular surface 23∞ a little further apart and its cusp opens into a funnel.",
+      "family": "kind-funnel",
+      "events": [],
+      "links": [],
+      "kin": [
+        {
+          "id": "23i",
+          "why": "its funnel closed to a cusp"
+        },
+        {
+          "id": "237",
+          "why": "its two points nearer: a cone point"
+        },
+        {
+          "id": "222f",
+          "why": "three copies of it, joined"
+        },
+        {
+          "id": "of",
+          "why": "six copies of it, joined"
+        }
+      ],
+      "sources": []
+    },
+    "222f": {
+      "name": "Three half-turns and a funnel",
+      "hook": "Every torus with one hole has a half-turn symmetry. Folded in half by it, the torus becomes this: three half-turn points and a funnel.",
+      "family": "kind-funnel",
+      "events": [],
+      "links": [
+        {
+          "field": "craft",
+          "y": 1973,
+          "who": [
+            "birman",
+            "hilden"
+          ],
+          "head": "A plait of three strands",
+          "text": "Lead its three half-turn points round one another like strands of a plait, and the torus that folds onto it twists along. With the rim of the hole held fast, Joan Birman and Hugh Hilden’s theorem matches plaits and twistings one for one."
+        }
+      ],
+      "kin": [
+        {
+          "id": "of",
+          "why": "its double, the torus with a hole"
+        },
+        {
+          "id": "222i",
+          "why": "its funnel closed to a cusp"
+        },
+        {
+          "id": "22f",
+          "why": "one half-turn point fewer"
+        },
+        {
+          "id": "23f",
+          "why": "one third of its most even shape"
+        }
+      ],
+      "sources": [
+        {
+          "t": "D. Margalit and R. Winarski, The Birman–Hilden theory (arXiv, 2017)",
+          "u": "https://arxiv.org/abs/1703.03448"
+        },
+        {
+          "t": "Joan Birman (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Joan_Birman"
+        }
+      ]
+    },
+    "ffff": {
+      "name": "The sphere with four funnels",
+      "hook": "A sphere with four flaring holes and six numbers of shape: the groups named after Schottky, which pair off circles, give such surfaces.",
+      "family": "kind-funnel",
+      "events": [
+        {
+          "y": 1877,
+          "who": [
+            "schottky",
+            "weierstrass"
+          ],
+          "head": "Schottky’s thesis is printed",
+          "text": "Six circles on a line, paired off neighbour with neighbour by motions of the hyperbolic plane, give this surface. The method goes back to Friedrich Schottky’s thesis of 1875, which Karl Weierstrass called one of the best he had examined."
+        },
+        {
+          "y": 1938,
+          "who": [
+            "dehn"
+          ],
+          "head": "Dehn finds a relation among seven twists",
+          "text": "Max Dehn, forced out of his chair at Frankfurt three years before, publishes a relation among the twists about seven closed curves on a sphere with four holes. Early in 1939 he flees Germany."
+        },
+        {
+          "y": 1979,
+          "who": [
+            "johnson-d"
+          ],
+          "head": "Johnson finds the lantern again",
+          "text": "Dennis Johnson comes upon Dehn’s relation afresh, forty-one years on. It is known as the lantern relation, and several lists of the relations from which all others among the twists of a surface follow include it."
+        }
+      ],
+      "links": [
+        {
+          "field": "music",
+          "y": 1959,
+          "who": [
+            "johnson-d"
+          ],
+          "head": "November, for solo piano",
+          "text": "Dennis Johnson left mathematics at Caltech to study music. His piano piece November, of 1959, runs for nearly six hours and is counted among the first minimal compositions. Around 1962 he gave music up and went back to mathematics."
+        }
+      ],
+      "kin": [
+        {
+          "id": "fff",
+          "why": "two of these, joined, make it"
+        },
+        {
+          "id": "iiii",
+          "why": "its funnels closed to cusps"
+        },
+        {
+          "id": "wp-2222",
+          "why": "cone points for funnels: flat"
+        },
+        {
+          "id": "222f",
+          "why": "one quarter of it, funnels alike"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Friedrich Schottky (MacTutor)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Schottky/"
+        },
+        {
+          "t": "E. Hironaka, Generalized lantern relations and planar line arrangements (arXiv, 2011)",
+          "u": "https://arxiv.org/abs/1107.0476"
+        },
+        {
+          "t": "Lantern relation (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Lantern_relation"
+        },
+        {
+          "t": "Dennis Johnson (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Dennis_Johnson_(composer)"
+        }
+      ]
+    },
+    "oof": {
+      "name": "Two handles and a funnel",
+      "hook": "Two handles and a flaring hole, with nine numbers of shape. Some closed curves on it split it in two; others do not.",
+      "family": "kind-funnel",
+      "events": [
+        {
+          "y": 2007,
+          "who": [
+            "mirzakhani"
+          ],
+          "head": "Mirzakhani measures the space of shapes",
+          "text": "Fix the length round each hole of a surface and take all the shapes it can have. Maryam Mirzakhani shows that the size of this space of shapes is a polynomial in the lengths, and draws from it a new proof of a conjecture of Edward Witten’s."
+        },
+        {
+          "y": 2008,
+          "who": [
+            "mirzakhani"
+          ],
+          "head": "Mirzakhani counts both kinds of curve",
+          "text": "Maryam Mirzakhani counts the closed curves that do not cross themselves on a surface with two handles. Among the long ones, the share that split the surface comes out the same whatever its shape."
+        }
+      ],
+      "links": [
+        {
+          "field": "topology",
+          "head": "A knot with five crossings",
+          "text": "The cinquefoil, the knot of five crossings that can be drawn on a torus, is the edge of a two-sided surface with two handles and of none with fewer: as a rubber sheet, that surface is this one."
+        }
+      ],
+      "kin": [
+        {
+          "id": "oo",
+          "why": "the same with the hole closed up"
+        },
+        {
+          "id": "of",
+          "why": "one handle fewer"
+        },
+        {
+          "id": "fff",
+          "why": "three of these, joined, make it"
+        }
+      ],
+      "sources": [
+        {
+          "t": "A. Wright, A tour through Mirzakhani’s work on moduli spaces of Riemann surfaces (arXiv, 2019)",
+          "u": "https://arxiv.org/abs/1905.01753"
+        },
+        {
+          "t": "Cinquefoil knot (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Cinquefoil_knot"
+        }
+      ]
+    },
+    "2fstar": {
+      "name": "Cone point, funnel, mirror",
+      "hook": "No one’s name is on it: a cone point, a funnel and a mirror, three different kinds of end on a single pair of pants.",
+      "family": "kind-funnel",
+      "events": [],
+      "links": [],
+      "kin": [
+        {
+          "id": "wp-22star",
+          "why": "a cone point for its funnel: flat"
+        },
+        {
+          "id": "22f",
+          "why": "a cone point for its mirror"
+        },
+        {
+          "id": "fff",
+          "why": "funnels at all three ends"
+        },
+        {
+          "id": "star-star-star",
+          "why": "mirrors at all three ends"
+        }
+      ],
+      "sources": []
+    },
+    "star-bar-3": {
+      "name": "The hyperbolic pinball",
+      "hook": "Three mirrors that never meet, even at infinity: light among them is a pinball among three bumpers, and almost every shot escapes.",
+      "family": "kind-funnel",
+      "events": [
+        {
+          "y": 1987,
+          "who": [
+            "eckhardt"
+          ],
+          "head": "Eckhardt sets three discs on a table",
+          "text": "Bruno Eckhardt proposes the flat version of the game: a ball bouncing among three discs. With one disc no path is caught; with two, just one, to and fro between them; with three, endlessly many."
+        },
+        {
+          "y": 1989,
+          "who": [
+            "gaspard",
+            "rice",
+            "cvitanovic",
+            "eckhardt"
+          ],
+          "head": "Two teams work the game out at once",
+          "text": "Pierre Gaspard, a young researcher from Brussels, and Stuart Rice study it in Chicago in a series of papers; Predrag Cvitanović and Eckhardt do so independently. It has been the stock example of a chaotic scatterer since."
+        },
+        {
+          "y": 1997,
+          "who": [
+            "mcmullen"
+          ],
+          "head": "McMullen computes the size of the dust",
+          "text": "Curtis McMullen computes the dimension of the dust of points at infinity that the trapped paths aim at, for three equal mirrors set evenly round the plane. It tends to 0 as the mirrors draw apart and reaches 1 when they touch at infinity."
+        },
+        {
+          "y": 1999,
+          "who": [],
+          "head": "Microwaves play the game for real",
+          "text": "At Northeastern University in Boston, physicists stand two, three and four discs in a thin microwave cavity and measure the pitch and the width of its resonances. They agree with the theory built on the paths that bounce for ever."
+        }
+      ],
+      "links": [
+        {
+          "field": "games",
+          "head": "Pinball",
+          "text": "A path caught among the three mirrors for ever is named by the order in which it strikes them. Every endless order names exactly one path, so long as no mirror comes twice running."
+        },
+        {
+          "field": "everyday",
+          "y": 1999,
+          "head": "Seen in coloured light",
+          "text": "David Sweet, Edward Ott and James Yorke stacked four mirrored balls like cannonballs and gave each gap between them a colour. Seen through one gap, the colours are so finely mixed that wherever two meet, the others do too."
+        }
+      ],
+      "kin": [
+        {
+          "id": "fff",
+          "why": "two copies of it: the pair of pants"
+        },
+        {
+          "id": "star-iii",
+          "why": "its mirrors touching at infinity"
+        },
+        {
+          "id": "star-star-star",
+          "why": "three mirrors that are closed rings"
+        },
+        {
+          "id": "wp-star-333",
+          "why": "three mirrors that meet: flat"
+        }
+      ],
+      "sources": [
+        {
+          "t": "D. Sweet, E. Ott and J. A. Yorke, Topology in chaotic scattering (Nature, 1999)",
+          "u": "https://www.nature.com/articles/20573"
+        },
+        {
+          "t": "B. Eckhardt and others, Pinball scattering",
+          "u": "https://cns.gatech.edu/~predrag//papers/CERRS.pdf"
+        },
+        {
+          "t": "C. McMullen, Hausdorff dimension and conformal dynamics III (preprint of 1997; Amer. J. Math., 1998)",
+          "u": "https://people.math.harvard.edu/~ctm/papers/home/text/papers/dimIII/dimIII.pdf"
+        },
+        {
+          "t": "W. Lu and others, Microwave study of quantum n-disk scattering (arXiv, 1999)",
+          "u": "https://arxiv.org/abs/cond-mat/9909237"
+        }
+      ]
+    }
+  },
+  "people": {
+    "schottky": {
+      "name": "Friedrich Schottky",
+      "born": 1851,
+      "died": 1935,
+      "tag": "function theorist, Berlin"
+    },
+    "fricke": {
+      "name": "Robert Fricke",
+      "born": 1861,
+      "died": 1930,
+      "tag": "mathematician, Braunschweig"
+    },
+    "klein": {
+      "name": "Felix Klein",
+      "born": 1849,
+      "died": 1925,
+      "tag": "geometer, Göttingen"
+    },
+    "hadamard": {
+      "name": "Jacques Hadamard",
+      "born": 1865,
+      "died": 1963,
+      "tag": "mathematician, Bordeaux and Paris"
+    },
+    "duhem": {
+      "name": "Pierre Duhem",
+      "born": 1861,
+      "died": 1916,
+      "tag": "physicist and philosopher, Bordeaux"
+    },
+    "patterson": {
+      "name": "Samuel Patterson",
+      "born": 1948,
+      "died": null,
+      "tag": "mathematician, Göttingen"
+    },
+    "eckhardt": {
+      "name": "Bruno Eckhardt",
+      "born": 1960,
+      "died": 2019,
+      "tag": "physicist, Marburg"
+    },
+    "gaspard": {
+      "name": "Pierre Gaspard",
+      "born": 1959,
+      "died": null,
+      "tag": "physicist, Brussels"
+    },
+    "rice": {
+      "name": "Stuart Rice",
+      "born": 1932,
+      "died": 2024,
+      "tag": "chemist, Chicago"
+    },
+    "cvitanovic": {
+      "name": "Predrag Cvitanović",
+      "born": 1946,
+      "died": null,
+      "tag": "physicist, Copenhagen"
+    },
+    "fenchel": {
+      "name": "Werner Fenchel",
+      "born": 1905,
+      "died": 1988,
+      "tag": "geometer, Göttingen and Copenhagen"
+    },
+    "nielsen": {
+      "name": "Jakob Nielsen",
+      "born": 1890,
+      "died": 1959,
+      "tag": "mathematician, Copenhagen"
+    },
+    "bourgain": {
+      "name": "Jean Bourgain",
+      "born": 1954,
+      "died": 2018,
+      "tag": "analyst, Fields medallist of 1994"
+    },
+    "dyatlov": {
+      "name": "Semyon Dyatlov",
+      "born": null,
+      "died": null,
+      "tag": "mathematician, MIT"
+    },
+    "zworski": {
+      "name": "Maciej Zworski",
+      "born": 1963,
+      "died": null,
+      "tag": "analyst, Berkeley"
+    },
+    "gamburd": {
+      "name": "Alex Gamburd",
+      "born": null,
+      "died": null,
+      "tag": "mathematician, New York"
+    },
+    "sarnak": {
+      "name": "Peter Sarnak",
+      "born": 1953,
+      "died": null,
+      "tag": "number theorist, Princeton"
+    },
+    "thurston": {
+      "name": "William Thurston",
+      "born": 1946,
+      "died": 2012,
+      "tag": "topologist and geometer, Princeton"
+    },
+    "hatcher": {
+      "name": "Allen Hatcher",
+      "born": 1944,
+      "died": null,
+      "tag": "topologist"
+    },
+    "borthwick": {
+      "name": "David Borthwick",
+      "born": null,
+      "died": null,
+      "tag": "mathematician, Emory University"
+    },
+    "brill": {
+      "name": "Dieter Brill",
+      "born": null,
+      "died": null,
+      "tag": "physicist, University of Maryland"
+    },
+    "taimina": {
+      "name": "Daina Taimiņa",
+      "born": 1954,
+      "died": null,
+      "tag": "mathematician, Cornell"
+    },
+    "harnack": {
+      "name": "Axel Harnack",
+      "born": 1851,
+      "died": 1888,
+      "tag": "mathematician, Dresden"
+    },
+    "sanov": {
+      "name": "Ivan Sanov",
+      "born": 1919,
+      "died": 1968,
+      "tag": "algebraist, Leningrad"
+    },
+    "brenner": {
+      "name": "Joel Brenner",
+      "born": 1912,
+      "died": 1997,
+      "tag": "matrix theorist, California"
+    },
+    "lyndon": {
+      "name": "Roger Lyndon",
+      "born": 1917,
+      "died": 1988,
+      "tag": "algebraist, Ann Arbor"
+    },
+    "ullman": {
+      "name": "Joseph Ullman",
+      "born": 1923,
+      "died": 1995,
+      "tag": "analyst, Ann Arbor"
+    },
+    "minding": {
+      "name": "Ferdinand Minding",
+      "born": 1806,
+      "died": 1885,
+      "tag": "geometer, Berlin and Dorpat"
+    },
+    "dyck": {
+      "name": "Walther Dyck",
+      "born": 1856,
+      "died": 1934,
+      "tag": "mathematician, Munich"
+    },
+    "banados": {
+      "name": "Máximo Bañados",
+      "born": null,
+      "died": null,
+      "tag": "physicist, Chile"
+    },
+    "teitelboim": {
+      "name": "Claudio Teitelboim",
+      "born": 1947,
+      "died": null,
+      "tag": "physicist, Chile; now named Bunster"
+    },
+    "zanelli": {
+      "name": "Jorge Zanelli",
+      "born": null,
+      "died": null,
+      "tag": "physicist, Valdivia, Chile"
+    },
+    "buser": {
+      "name": "Peter Buser",
+      "born": 1946,
+      "died": null,
+      "tag": "geometer, Lausanne"
+    },
+    "semmler": {
+      "name": "Klaus-Dieter Semmler",
+      "born": null,
+      "died": null,
+      "tag": "geometer, Lausanne"
+    },
+    "goldman": {
+      "name": "William Goldman",
+      "born": 1955,
+      "died": null,
+      "tag": "geometer, University of Maryland"
+    },
+    "mirzakhani": {
+      "name": "Maryam Mirzakhani",
+      "born": 1977,
+      "died": 2017,
+      "tag": "geometer, Tehran and Stanford"
+    },
+    "mcshane": {
+      "name": "Greg McShane",
+      "born": null,
+      "died": null,
+      "tag": "geometer; thesis at Warwick, 1991"
+    },
+    "seifert": {
+      "name": "Herbert Seifert",
+      "born": 1907,
+      "died": 1996,
+      "tag": "topologist, Heidelberg"
+    },
+    "dehn": {
+      "name": "Max Dehn",
+      "born": 1878,
+      "died": 1952,
+      "tag": "topologist, Frankfurt"
+    },
+    "johnson-d": {
+      "name": "Dennis Johnson",
+      "born": 1938,
+      "died": 2018,
+      "tag": "mathematician and composer"
+    },
+    "mcmullen": {
+      "name": "Curtis McMullen",
+      "born": 1958,
+      "died": null,
+      "tag": "mathematician, Harvard"
+    },
+    "weierstrass": {
+      "name": "Karl Weierstrass",
+      "born": 1815,
+      "died": 1897,
+      "tag": "analyst, Berlin"
+    },
+    "birman": {
+      "name": "Joan Birman",
+      "born": 1927,
+      "died": null,
+      "tag": "topologist, Barnard College"
+    },
+    "hilden": {
+      "name": "Hugh Hilden",
+      "born": null,
+      "died": null,
+      "tag": "topologist, University of Hawaii"
+    },
+    "hecke": {
+      "name": "Erich Hecke",
+      "born": 1887,
+      "died": 1947,
+      "tag": "number theorist, Hamburg"
+    }
+  }
+}

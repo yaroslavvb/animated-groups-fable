@@ -232,29 +232,7 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 @media (max-width: 380px) { .win-bar .tab { font-size: 13px; padding: 0 3px; } .win-bar { gap: 6px 4px; padding: 6px 4px; } }
 /* (narrower than any phone made these ten years: the words on one line, the icons on the next, at the right) */
 @media (max-width: 345px) { .win-bar { row-gap: 3px; justify-content: flex-end; } .win-bar .head-gap { display: block; flex: 0 0 100%; height: 0; } }
-/* what surface this is, in a few words: under the bar, when the ⓘ is pressed (his ask, Thu 3 Dec 2026: "Add an extra
-   way for user to be able to get extra information about that orbifold, some short human readable description") */
 .win-foot { position: relative; }
-.info { padding: 9px 12px 10px; border-top: 1px solid var(--hairline); font-size: 14.5px; line-height: 1.45; color: var(--ink); }
-.info p { margin: 0 0 5px; max-width: 58em; }
-.info p:last-child { margin-bottom: 0; }
-.info .sig { margin-right: 4px; font-weight: 700; letter-spacing: 0.02em; }
-.info .quiet { color: var(--muted); }
-.info .names b { font-weight: 700; letter-spacing: 0.01em; }
-.info a { color: var(--accent); text-underline-offset: 2px; }
-.info .info-foot { margin-top: 7px; }
-/* (his ask, Fri 4 Dec 2026: "some historical information about who looked at it, when it appeared, how, why it's
-   significant": the surface's story, and the two accounts that hold for every surface, each folded away under its
-   own line until it is pressed) */
-.info details.more { margin: 6px 0 0; padding-top: 5px; border-top: 1px solid var(--hairline); }
-.info details.more > summary { min-height: 30px; display: flex; align-items: center; gap: 7px; cursor: pointer; font-weight: 600; list-style: none; -webkit-tap-highlight-color: transparent; }
-.info details.more > summary::-webkit-details-marker { display: none; }
-@media (pointer: coarse) { .info details.more > summary { min-height: 40px; } }
-.info details.more > summary::before { content: ''; flex: 0 0 auto; width: 6px; height: 6px; border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted); transform: rotate(-45deg); transition: transform 0.12s; }
-.info details.more[open] > summary::before { transform: rotate(45deg); }
-.info details.more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.info details.more > p { margin: 3px 0 7px; }
-.info details.more + .info-foot { padding-top: 7px; border-top: 1px solid var(--hairline); }
 /* what Decompose brings: the features and what the page says, under the bar; the cards, after the window */
 .bench { border-top: 1px solid var(--hairline); padding-top: 6px; }
 .work[data-dec="0"] .bench, .work[data-dec="0"] .cards, .work[data-dec="0"] #cut, .work[data-dec="0"] .dec-only { display: none; }
@@ -290,13 +268,6 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
   /* (the main picture is as tall as leaves all of it, and what stands under it, in sight when the page opens:
      --main-top is where it begins on the page, read by the script when the page opens and when the window is resized) */
   .slot-main { max-height: max(320px, calc(100vh - var(--main-top, 160px) - var(--under))); }
-  /* (on a wide screen the bar is at the foot of the window when the page opens, so what the ⓘ says comes up over
-     the corner of the picture, right above its button: under the bar it would be out of sight) */
-  .info { position: absolute; right: 8px; bottom: calc(100% + 8px); z-index: 4; width: min(430px, calc(100% - 16px)); padding: 11px 14px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16);
-    /* (with its story, and an account opened, it can be taller than the picture it stands over: it is held under
-       the buttons at the picture's head and scrolls within itself. --pic-h: the picture's height, which the script
-       tells the card; until it has, the height the picture may have) */
-    max-height: max(296px, calc(var(--pic-h, calc(100vh - var(--main-top, 160px) - var(--under))) - 68px)); overflow-y: auto; overscroll-behavior: contain; }
   .work[data-dec="1"] .slot-small { position: relative; left: auto; top: auto; width: 100%; height: clamp(230px, 34vh, 330px); visibility: visible; pointer-events: auto; border: 1px solid var(--hairline); border-radius: 8px; margin: 0 0 10px; overflow: hidden; }
 }
 
@@ -676,6 +647,178 @@ html.zip-open { overflow: hidden; }
 @keyframes famous-pop { from { opacity: 0; transform: translateY(10px) scale(0.72); } }
 @keyframes famous-up { from { opacity: 0; transform: translateY(26px); } }
 @media (prefers-reduced-motion: reduce) { .famous-sheet, .famous-bag, .famous-mini, .famous-sign, .famous-tray, .famous-tile, .famous-back, .famous-back::before { animation: none; transition: none; } }
+/* The ⓘ's card (about.js): a sheet over the page, read by pressing things (his ask, Fri 4 Dec 2026, late: "make it a
+   larger card, which pops up on the screen and has compelling lay out explaining why it's significant, personal
+   connections, maybe connections with other fields ... interactive, so it pops up, and then people can click to view
+   more things ... viewable on mobile ... It shouldn't be very heavy on text, but heavy on history, connection, and
+   people"). It is built as the book of the famous ones is: the dialog is the dimmed ground (a tap on it shuts the
+   sheet) and ends above the band of Spacesheep's viewer; on a phone the sheet stands on the screen's foot and is as
+   tall as what it holds, up to the screen; where there is room it is a card in the middle, in two columns when it has
+   a history to show beside its head. A card has the hue of its kind (--h, the hue of its bag in the book), and
+   everything coloured in it is that hue at a lightness the theme gives: the numbers below. --on-l and --on-ink, set
+   by about.js beside --h, are the lightness at which that hue is filled and that of what stands on it (famous.js,
+   fillOf: white, or dark on the yellows). */
+.about { position: fixed; inset: 0; z-index: 82; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) var(--host-foot, 0px) env(safe-area-inset-left, 0px); border: 0; background: rgba(12,12,16,0.46); color: var(--ink); overflow: hidden;
+  --h: 174; --a-top: #ffffff; --a-low: #f6f6fa; --a-rim: rgba(18,18,40,0.10); --a-shade: rgba(20,20,45,0.26); --a-glow: 0.14;
+  --a-ink-s: 66%; --a-ink-l: 29%; --a-soft-s: 72%; --a-soft-l: 95%; --a-soft2-l: 90%; --a-line-s: 46%; --a-line-l: 80%; --a-dot-s: 64%; --a-dot-l: 44%; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .about { --a-top: #1e1e26; --a-low: #131318; --a-rim: rgba(255,255,255,0.10); --a-shade: rgba(0,0,0,0.55); --a-glow: 0.18;
+    --a-ink-s: 72%; --a-ink-l: 77%; --a-soft-s: 34%; --a-soft-l: 17%; --a-soft2-l: 23%; --a-line-s: 30%; --a-line-l: 33%; --a-dot-s: 66%; --a-dot-l: 62%; }
+}
+:root[data-theme="dark"] .about { --a-top: #1e1e26; --a-low: #131318; --a-rim: rgba(255,255,255,0.10); --a-shade: rgba(0,0,0,0.55); --a-glow: 0.18;
+  --a-ink-s: 72%; --a-ink-l: 77%; --a-soft-s: 34%; --a-soft-l: 17%; --a-soft2-l: 23%; --a-line-s: 30%; --a-line-l: 33%; --a-dot-s: 66%; --a-dot-l: 62%; }
+/* (the colours themselves, of the sheet and of whatever in it has a hue of its own: a relative's key, a kind's tile) */
+.about, .ab-card, .ab-tile, .ab-sigkey { --a-ink: hsl(var(--h), var(--a-ink-s), var(--a-ink-l)); --a-soft: hsl(var(--h), var(--a-soft-s), var(--a-soft-l)); --a-soft2: hsl(var(--h), var(--a-soft-s), var(--a-soft2-l)); --a-line: hsl(var(--h), var(--a-line-s), var(--a-line-l)); --a-dot: hsl(var(--h), var(--a-dot-s), var(--a-dot-l));
+  --a-fill: linear-gradient(160deg, hsl(var(--h), 74%, calc(var(--on-l, 40%) + 5%)), hsl(calc(var(--h) + 14), 74%, calc(var(--on-l, 40%) - 5%))); --a-fill-low: hsl(var(--h), 74%, calc(var(--on-l, 40%) - 16%)); --a-on: hsl(var(--h), 70%, var(--on-ink, 100%)); }
+.about[open] { display: flex; align-items: flex-end; justify-content: center; }
+.about:not([open]) { display: none; }
+.about::backdrop { background: transparent; }
+.about :focus-visible { outline: 2.5px solid hsl(var(--h), 80%, 46%); outline-offset: 2px; }
+.about-sheet { display: flex; flex-direction: column; width: 100%; max-width: 620px; max-height: calc(100% - 22px); border-radius: 26px 26px 0 0; background: radial-gradient(130% 250px at 50% 0%, hsla(var(--h), 95%, 58%, var(--a-glow)), transparent 72%), linear-gradient(var(--a-top), var(--a-low)); box-shadow: inset 0 0 0 1px var(--a-rim), 0 -10px 40px var(--a-shade); overflow: hidden; padding-bottom: env(safe-area-inset-bottom, 0px); animation: famous-up 0.26s cubic-bezier(0.2, 1.1, 0.4, 1) backwards; }
+.about-head { flex: none; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; height: 50px; padding: 6px 8px 0; }
+.about-head .btn-icon { width: 44px; height: 44px; border-radius: 50%; background: transparent; color: var(--ink); }
+.about-head .about-back { grid-column: 1; color: var(--a-ink); }
+.about-head .about-back[hidden] { display: none; }
+.about-grip { grid-column: 2; justify-self: center; width: 44px; height: 5px; border-radius: 3px; background: var(--hairline); pointer-events: none; }
+.about-shut { grid-column: 3; }
+@media (hover: hover) { .about-head .btn-icon:hover { background: var(--card); } }
+.about-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 2px 18px 22px; }
+.about-body:focus { outline: none; }
+@media (min-width: 700px) and (min-height: 560px) {
+  .about[open] { align-items: center; }
+  .about-sheet { border-radius: 26px; max-height: min(800px, calc(100% - 56px)); box-shadow: inset 0 0 0 1px var(--a-rim), 0 18px 60px var(--a-shade); }
+  .about-grip { visibility: hidden; }
+  .about-body { padding: 2px 26px 26px; }
+}
+/* a card: its head (a), what happened and where it turns up (b), its relatives and its kind (c), its foot */
+.ab-card { max-width: 580px; margin: 0 auto; font-size: 15px; line-height: 1.45; }
+.ab-card h2, .ab-card h3, .ab-card p, .ab-card ol, .ab-card ul, .ab-card dl { margin: 0; padding: 0; }
+.ab-card ol, .ab-card ul { list-style: none; }
+.ab-card button { font-family: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.ab-more[hidden] { display: none; }
+.ab-hero { display: flex; gap: 14px; align-items: center; }
+/* (the key: the signature as the book's keys have it, filled in the card's hue, with the card's sign over it) */
+.ab-key { flex: none; display: grid; align-content: center; justify-items: center; gap: 5px; width: 104px; height: 104px; padding: 8px; border-radius: 26px; background: var(--a-fill); color: var(--a-on); box-shadow: 0 4px 0 var(--a-fill-low), 0 16px 24px -14px hsla(var(--h), 70%, 30%, 0.6); }
+.ab-sign svg { display: block; width: auto; height: 38px; opacity: 0.94; }
+.ab-sign svg[viewBox="-24 -8 48 16"] { width: 86px; height: auto; }
+.ab-key[data-art="sign"] .ab-sign svg { height: 62px; }
+.ab-sig { max-width: 100%; font-size: 31px; font-weight: 800; line-height: 1; letter-spacing: 0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ab-key[data-w="4"] .ab-sig { font-size: 26px; }
+.ab-key[data-w="5"] .ab-sig { font-size: 21.5px; }
+.ab-key[data-w="6"] .ab-sig { font-size: 18px; }
+.ab-key[data-w="7"] .ab-sig { font-size: 15.5px; }
+.ab-key[data-w="8"] .ab-sig { font-size: 13.5px; }
+.ab-title { min-width: 0; }
+.ab-name { font-size: 21px; font-weight: 750; line-height: 1.18; letter-spacing: -0.01em; text-wrap: balance; }
+.ab-what { margin-top: 4px !important; color: var(--muted); font-size: 13.5px; line-height: 1.35; }
+.ab-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px !important; }
+.ab-pill { display: inline-flex; align-items: center; gap: 2px; height: 25px; padding: 0 10px; border: 0; border-radius: 13px; background: var(--a-soft); color: var(--a-ink); font-size: 12px; font-weight: 650; line-height: 1; white-space: nowrap; }
+.ab-pill-btn { padding-right: 6px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--a-line); cursor: pointer; }
+.ab-chev { flex: none; color: var(--faint); transition: transform 0.12s; }
+.ab-pill-btn .ab-chev, .ab-quiet .ab-chev { color: inherit; opacity: 0.7; }
+[aria-expanded="true"] > .ab-chev { transform: rotate(90deg); }
+/* (how its signature is read: a symbol, then what it says) */
+.ab-reading { display: grid; gap: 7px; margin-top: 12px !important; padding: 11px 13px !important; border-radius: 16px; background: var(--a-soft); }
+.ab-reading > div { display: grid; grid-template-columns: minmax(46px, auto) minmax(0, 1fr); gap: 11px; align-items: baseline; }
+.ab-reading dt { color: var(--a-ink); font-size: 16px; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap; }
+.ab-reading dd { margin: 0; font-size: 14px; line-height: 1.4; }
+.ab-hook { margin-top: 15px !important; font-size: 17px; font-weight: 500; line-height: 1.38; text-wrap: pretty; }
+.ab-kindline { display: block; margin-bottom: 7px; color: var(--muted); font-size: 14px; font-weight: 400; line-height: 1.4; }
+.ab-kindline b { color: var(--ink); font-weight: 650; }
+.ab-tries { margin-top: 12px !important; font-size: 14px; }
+.ab-put { margin-top: 14px !important; }
+.ab-show { min-height: 42px; padding: 0 18px; border: 0; border-radius: 21px; background: var(--a-fill); color: var(--a-on); box-shadow: 0 3px 0 var(--a-fill-low); font-size: 14.5px; font-weight: 700; cursor: pointer; }
+.ab-show:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--a-fill-low); }
+.ab-sec { margin-top: 21px; }
+.ab-label { margin-bottom: 8px !important; color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; }
+/* the people: a disc with two letters, a name, the years */
+.ab-chips, .ab-who { display: flex; flex-wrap: wrap; gap: 7px; }
+.ab-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 4px 11px 4px 5px; border: 0; border-radius: 22px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink); text-align: left; cursor: pointer; }
+.ab-face { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--a-soft2); color: var(--a-ink); font-size: 12.5px; font-weight: 750; letter-spacing: 0.02em; }
+.ab-face-big { width: 104px; height: 104px; background: var(--a-fill); color: var(--a-on); box-shadow: 0 4px 0 var(--a-fill-low), 0 16px 24px -14px hsla(var(--h), 70%, 30%, 0.6); font-size: 38px; --on-l: 42%; }
+.ab-chip-t { display: grid; line-height: 1.15; }
+.ab-chip-t b { font-size: 13.5px; font-weight: 650; }
+.ab-chip-t i { color: var(--muted); font-size: 11px; font-style: normal; font-variant-numeric: tabular-nums; }
+.ab-chips-rest { display: contents; }
+.ab-chips-rest[hidden] { display: none; }
+.ab-chip-more { padding: 4px 14px; color: var(--a-ink); font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ab-chip-more[aria-expanded="true"] { display: none; }
+.ab-era:first-child { margin-top: 16px; }
+/* the history: a line of years; a year's few words open into a sentence or two */
+.ab-line { position: relative; --yw: 56px; }
+.ab-line[data-long="1"] { --yw: 82px; }
+.ab-line::before { content: ""; position: absolute; left: calc(var(--yw) + 11px); top: 16px; bottom: 16px; width: 2px; border-radius: 1px; background: var(--a-line); }
+.ab-row { display: grid; grid-template-columns: var(--yw, 56px) 24px minmax(0, 1fr) auto; align-items: start; width: 100%; min-height: 44px; padding: 10px 2px 10px 0; border: 0; border-radius: 12px; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.ab-y { justify-self: end; padding-top: 2px; color: var(--a-ink); font-size: 13px; font-weight: 750; line-height: 1.25; text-align: right; font-variant-numeric: tabular-nums; }
+.ab-dot { position: relative; z-index: 1; justify-self: center; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--a-top); box-shadow: 0 0 0 2.5px var(--a-dot); }
+.ab-row[aria-expanded="true"] .ab-dot { background: var(--a-dot); }
+.ab-head { padding-right: 6px; font-size: 15px; font-weight: 600; line-height: 1.32; }
+.ab-ev > .ab-row > .ab-chev { margin-top: 4px; }
+.ab-ev > .ab-more { margin: -2px 0 8px calc(var(--yw) + 24px); }
+.ab-more > p { margin-bottom: 9px !important; font-size: 14.5px; line-height: 1.46; }
+.ab-who .ab-chip { min-height: 40px; }
+.ab-who .ab-face { width: 30px; height: 30px; font-size: 11.5px; }
+.ab-kindstory { opacity: 0.96; }
+/* the connections: a field's sign, its word, the thing itself */
+.ab-links { display: grid; gap: 8px; }
+.ab-link { border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
+.ab-link > .ab-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px; align-items: center; padding: 8px 11px 8px 8px; }
+.ab-field { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--a-soft); color: var(--a-ink); }
+.ab-field svg { width: 23px; height: 23px; }
+.ab-linkt { display: grid; min-width: 0; }
+.ab-linkt i { color: var(--muted); font-size: 11px; font-style: normal; font-weight: 700; letter-spacing: 0.07em; line-height: 1.3; text-transform: uppercase; }
+.ab-linkt b { font-size: 15px; font-weight: 600; line-height: 1.28; }
+.ab-link > .ab-more { padding: 2px 14px 4px 59px; }
+.ab-link .ab-who { margin-bottom: 8px !important; align-items: center; }
+/* the relatives: each a key with its signature, and why it is one */
+.ab-kin { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.ab-kin > li { display: grid; }
+.ab-kinkey { display: grid; align-content: start; justify-items: start; gap: 7px; width: 100%; min-height: 78px; padding: 10px 11px 11px; border: 0; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink); text-align: left; cursor: pointer; }
+.ab-sigkey { display: inline-grid; place-items: center; min-width: 46px; height: 32px; padding: 0 10px; border-radius: 10px; background: var(--a-fill); color: var(--a-on); box-shadow: 0 2.5px 0 var(--a-fill-low); font-size: 16px; font-weight: 800; line-height: 1; letter-spacing: 0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ab-sigkey svg { width: 19px; height: 19px; }
+.ab-sigkey-s { min-width: 36px; height: 26px; padding: 0 7px; border-radius: 8px; box-shadow: 0 2px 0 var(--a-fill-low); font-size: 12.5px; }
+.ab-sigkey-s[data-w="6"], .ab-sigkey-s[data-w="7"], .ab-sigkey-s[data-w="8"] { font-size: 11px; padding: 0 5px; }
+.ab-why { color: var(--muted); font-size: 13px; line-height: 1.3; }
+/* a way to another card: its kind, the account of the pants */
+.ab-tile { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; padding: 10px 12px 10px 10px; border: 0; border-radius: 18px; background: var(--a-soft); color: var(--ink); text-align: left; cursor: pointer; }
+.ab-tile-sign { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 15px; background: var(--a-fill); color: var(--a-on); box-shadow: 0 2.5px 0 var(--a-fill-low); }
+.ab-tile-sign svg { width: 27px; height: 27px; }
+.ab-tile-t { display: grid; gap: 1px; min-width: 0; }
+.ab-tile-t b { font-size: 15px; font-weight: 650; line-height: 1.25; }
+.ab-tile-t i { display: -webkit-box; overflow: hidden; color: var(--muted); font-size: 13px; font-style: normal; line-height: 1.32; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.ab-tile .ab-chev { color: var(--a-ink); }
+.ab-cut > p { margin-bottom: 9px !important; font-size: 14.5px; }
+.ab-names b { font-weight: 700; letter-spacing: 0.01em; }
+/* the foot: quiet ways on, and where the card's facts were read */
+.ab-foot { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 2px 4px; margin-top: 22px; padding-top: 10px; border-top: 1px solid var(--hairline); }
+.ab-quiet { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 18px; background: transparent; color: var(--a-ink); font-size: 13.5px; font-weight: 600; line-height: 1.2; text-decoration: none; cursor: pointer; }
+.ab-who .ab-quiet { margin-left: auto; padding-right: 2px; }
+.ab-out { flex: none; opacity: 0.75; }
+.ab-sources { flex: 1 1 100%; }
+.ab-sources > ul { display: grid; gap: 0; padding: 0 0 2px 10px !important; }
+.ab-sources a { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; color: var(--a-ink); font-size: 13.5px; text-decoration: underline; text-decoration-color: var(--a-line); text-underline-offset: 3px; }
+@media (pointer: coarse) { .ab-quiet, .ab-sources a { min-height: 40px; } .ab-pill-btn { height: 30px; border-radius: 15px; } }
+@media (hover: hover) {
+  .ab-chip:hover, .ab-kinkey:hover, .ab-link:hover { box-shadow: inset 0 0 0 1.5px var(--a-line); }
+  .ab-ev > .ab-row:hover .ab-head, .ab-quiet:hover { color: var(--a-ink); }
+  .ab-quiet:hover { background: var(--a-soft); }
+  .ab-tile:hover { background: var(--a-soft2); }
+}
+.ab-chip:active, .ab-kinkey:active, .ab-tile:active { transform: translateY(1px); }
+/* (a phone held upright and narrow: the key gives the words more room) */
+@media (max-width: 380px) { .ab-key { width: 88px; height: 88px; border-radius: 22px; } .ab-sig { font-size: 27px; } .ab-key[data-w="4"] .ab-sig { font-size: 22.5px; } .ab-key[data-w="5"] .ab-sig { font-size: 18.5px; } .ab-key[data-w="6"] .ab-sig { font-size: 15.5px; } .ab-key[data-w="7"] .ab-sig { font-size: 13.5px; } .ab-key[data-w="8"] .ab-sig { font-size: 12px; } .ab-sign svg { height: 28px; } .ab-sign svg[viewBox="-24 -8 48 16"] { width: 72px; } .ab-name { font-size: 19px; } .ab-face-big { width: 88px; height: 88px; font-size: 32px; } }
+/* (where there is room: two columns, the history beside the head) */
+@media (min-width: 900px) and (min-height: 560px) {
+  .about[data-wide="1"] .about-sheet { max-width: 960px; }
+  .about[data-wide="1"] .about-body { padding: 4px 32px 28px; }
+  .about[data-wide="1"] .ab-card { display: grid; grid-template-columns: minmax(0, 350px) minmax(0, 1fr); grid-template-rows: auto 1fr auto; grid-template-areas: "a b" "c b" "f f"; column-gap: 38px; max-width: none; }
+  .about[data-wide="1"] .ab-a { grid-area: a; }
+  .about[data-wide="1"] .ab-b { grid-area: b; }
+  .about[data-wide="1"] .ab-c { grid-area: c; }
+  .about[data-wide="1"] .ab-foot { grid-area: f; }
+  .about[data-wide="1"] .ab-b > .ab-sec:first-child { margin-top: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .about-sheet, .ab-chev { animation: none; transition: none; } }
 /* (--host-foot: the band Spacesheep's viewer lays over the foot of a framed page; the view ends above it. page.js, hostFoot) */
 .zipview { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; background: var(--ground); color: var(--ink); padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) calc(env(safe-area-inset-bottom, 0px) + var(--host-foot, 0px)) env(safe-area-inset-left, 0px); overscroll-behavior: contain; }
 .zipview > * { width: 100%; max-width: 980px; }
@@ -763,7 +906,6 @@ html.toy .win-foot, html.toy .bench, html.toy .side { flex: none; }
   html.toy .slot-main { align-self: stretch; min-height: 0; }
   html.toy .side { grid-row: 4; margin-top: 6px; }
 }
-html.toy .info { position: absolute; right: 8px; bottom: calc(100% + 8px); z-index: 4; width: min(430px, calc(100% - 16px)); max-height: min(60vh, 420px, max(170px, calc(var(--pic-h, 488px) - 68px))); overflow-y: auto; overscroll-behavior: contain; padding: 11px 14px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
 html.toy .bench { padding-top: 4px; }
 html.toy .feat-bar { display: block; min-height: 0; padding: 0; }
 html.toy .feat-bar .feat-row { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; min-height: 38px; padding: 3px 26px 3px 8px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent); }

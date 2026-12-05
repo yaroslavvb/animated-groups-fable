@@ -1,0 +1,1585 @@
+{
+  "cards": {
+    "23i": {
+      "name": "The modular surface",
+      "hook": "Each of its points is one shape of a lattice in the plane, which is why the theory of numbers keeps coming back to it.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1877,
+          "who": [
+            "dedekind"
+          ],
+          "head": "Dedekind describes it in a letter",
+          "text": "From Brunswick, Richard Dedekind, once a student of Gauss, writes to the editor of a journal about the function that maps this surface onto the sphere. The letter, dated 12 June, is printed that September. It has no picture."
+        },
+        {
+          "y": 1878,
+          "who": [
+            "klein"
+          ],
+          "head": "Klein prints the picture",
+          "text": "In May 1878 Felix Klein, 29 and a professor in Munich, publishes the drawing: a keyhole-shaped region and its copies, filling the half-plane. He adds that it is the very picture Dedekind starts from."
+        },
+        {
+          "y": 1952,
+          "who": [
+            "heegner"
+          ],
+          "head": "A radio engineer settles Gauss’s question",
+          "text": "Kurt Heegner, a private scholar and radio engineer in Berlin, uses the surface’s function to settle a question Gauss had left open. He is not believed. In Dorian Goldfeld’s words he “died before anyone really understood what he had done”."
+        },
+        {
+          "y": 1978,
+          "who": [
+            "mckay"
+          ],
+          "head": "McKay sees 196884",
+          "text": "John McKay notices that 196884, a number from the function that maps this surface onto the sphere, is one more than 196883, a number from the Monster: a group that had been predicted and not yet built."
+        },
+        {
+          "y": 1979,
+          "who": [
+            "conway",
+            "norton"
+          ],
+          "head": "Conway and Norton call it moonshine",
+          "text": "John Conway and Simon Norton work out what the match would mean for every element of the Monster and print their conjectures as “Monstrous Moonshine”: moonshine in the sense of a crazy idea."
+        },
+        {
+          "y": 1992,
+          "who": [
+            "borcherds"
+          ],
+          "head": "Borcherds proves it is no accident",
+          "text": "Richard Borcherds, who had been Conway’s student, proves the conjectures of Conway and Norton, thirteen years after they were printed. He receives a Fields Medal in 1998."
+        }
+      ],
+      "links": [
+        {
+          "field": "topology",
+          "y": 2006,
+          "who": [
+            "ghys"
+          ],
+          "head": "A trefoil knot and the weather",
+          "text": "The directions at all the points of this surface form the space around a trefoil knot. Étienne Ghys showed that its closed paths, lifted there, are the very knots traced by the equations of the meteorologist Edward Lorenz (1963)."
+        },
+        {
+          "field": "computing",
+          "y": 1988,
+          "head": "The digits of π",
+          "text": "The formula that David and Gregory Chudnovsky published in 1988 is built on one value of this surface’s function. Each term gives about 14 more digits, and record computations of π since 2009 have used it."
+        },
+        {
+          "field": "games",
+          "y": 1975,
+          "who": [
+            "gardner"
+          ],
+          "head": "An April Fool",
+          "text": "In April 1975 Martin Gardner told readers of Scientific American that a number built from e, π and 163 is whole. It misses by under a millionth of a millionth. The surface’s function explains why; Charles Hermite knew the number in 1859."
+        },
+        {
+          "field": "physics",
+          "head": "Strings on a torus",
+          "text": "In string theory the diagram with one loop is a torus. To work it out, physicists add up over every shape the torus can have: an integral over this surface. What is added must not depend on how a shape is described."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-23i",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "iii",
+          "why": "six copies of it make ∞∞∞"
+        },
+        {
+          "id": "wp-o",
+          "why": "a flat torus is one point of it"
+        },
+        {
+          "id": "24i",
+          "why": "next in Hecke’s row"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Modular group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Modular_group"
+        },
+        {
+          "t": "Monstrous moonshine (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Monstrous_moonshine"
+        },
+        {
+          "t": "L. Le Bruyn, Dedekind or Klein? (neverendingbooks.org)",
+          "u": "https://neverendingbooks.org/dedekind-or-klein/"
+        },
+        {
+          "t": "J. Birman, Lorenz knots (arXiv, 2012)",
+          "u": "https://arxiv.org/abs/1201.0214"
+        }
+      ]
+    },
+    "star-23i": {
+      "name": "The modular triangle",
+      "hook": "A ray of light bouncing in this triangle of mirrors spells out a continued fraction. Nothing with a cusp or a corner at infinity is smaller.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1770,
+          "who": [
+            "lagrange"
+          ],
+          "head": "Lagrange finds the fractions that repeat",
+          "text": "In Berlin, Joseph-Louis Lagrange proves that the continued fraction of a number repeats itself when the number is a root of a quadratic equation with whole coefficients. A ray that returns onto its own track spells a fraction of that kind."
+        },
+        {
+          "y": 1800,
+          "when": "about 1800",
+          "who": [
+            "gauss"
+          ],
+          "head": "Gauss counts the digits",
+          "text": "Carl Friedrich Gauss works out how often each whole number turns up in the continued fraction of a number taken at random: 1 more than 41 times in 100, 2 about 17. Rodion Kuzmin shows in 1928 how fast the counts settle."
+        },
+        {
+          "y": 1924,
+          "who": [
+            "artin"
+          ],
+          "head": "Artin reads paths as continued fractions",
+          "text": "After letters with his old teacher Gustav Herglotz, Emil Artin, in Hamburg, lets a point move freely on the modular surface, made of two such triangles. Reading each path as a continued fraction, he finds paths that come near every point."
+        },
+        {
+          "y": 1945,
+          "who": [
+            "siegel"
+          ],
+          "head": "Siegel proves it the smallest with a cusp",
+          "text": "At Princeton, Carl Ludwig Siegel proves that no surface folded from the hyperbolic plane without mirrors is smaller than 237, and none with a cusp smaller than 23∞. Mirrors can halve these at best: to ∗237, and to this triangle."
+        }
+      ],
+      "links": [
+        {
+          "field": "number",
+          "head": "The best fractions",
+          "text": "Stop a continued fraction early and what is left comes nearer to the number than any fraction with a smaller denominator. For π the first stops give 3, then 22/7, 333/106 and 355/113."
+        },
+        {
+          "field": "physics",
+          "y": 1992,
+          "head": "Energy levels out of line",
+          "text": "A chaotic billiard is expected to have energy levels with the statistics of random matrices. Some do not. In 1992 four physicists traced these to tables built on whole numbers, as this one is: their levels fall as in an orderly system."
+        },
+        {
+          "field": "crystals",
+          "head": "The five kinds of lattice",
+          "text": "Each point of this triangle is a shape of lattice, mirror images counted as one. Two corners are the square and hexagonal lattices. One side holds the rectangular ones, two the rhombic, the inside the rest: crystallography’s five kinds."
+        }
+      ],
+      "kin": [
+        {
+          "id": "23i",
+          "why": "two of these triangles, back to back"
+        },
+        {
+          "id": "star-iii",
+          "why": "made of six of these triangles"
+        },
+        {
+          "id": "star-237",
+          "why": "the smallest of all, with no cusp"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Artin billiard (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Artin_billiard"
+        },
+        {
+          "t": "Simple continued fraction (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Simple_continued_fraction"
+        },
+        {
+          "t": "R. Kellerhals, Hyperbolic orbifolds of minimal volume (2014)",
+          "u": "https://folia.unifr.ch/unifr/documents/303775"
+        },
+        {
+          "t": "E. Bogomolny and others, Chaotic billiards generated by arithmetic groups (Physical Review Letters, 1992)",
+          "u": "https://journals.aps.org/prl/abstract/10.1103/PhysRevLett.69.1477"
+        }
+      ]
+    },
+    "star-iii": {
+      "name": "The ideal triangle",
+      "hook": "A triangle of mirrors with all three corners at infinity. In its copies every fraction is a corner, and the sides follow Farey’s rule.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1802,
+          "who": [
+            "haros"
+          ],
+          "head": "Haros lists every fraction",
+          "text": "Charles Haros, a geometer at the French land registry, prepares a table that turns fractions into decimals for the new metric system. To list all 3,003 fractions with denominators under 100 he adds numerators and adds denominators."
+        },
+        {
+          "y": 1816,
+          "who": [
+            "farey",
+            "cauchy"
+          ],
+          "head": "Farey asks, Cauchy answers",
+          "text": "John Farey, a geologist, notices the rule in a table of decimals by Henry Goodwyn and asks in a letter to the Philosophical Magazine whether it is known or can be proved. Augustin-Louis Cauchy reads the letter and proves it the same year."
+        },
+        {
+          "y": 1938,
+          "who": [
+            "ford"
+          ],
+          "head": "Ford sets a circle on every fraction",
+          "text": "Lester Ford draws a circle above each fraction, smaller as the denominator grows. No two overlap, and two of them touch exactly when Farey’s rule joins their fractions."
+        },
+        {
+          "y": 1940,
+          "who": [
+            "hardy"
+          ],
+          "head": "Hardy passes judgement",
+          "text": "In A Mathematician’s Apology G. H. Hardy remarks that “history sometimes plays strange tricks”: Farey is “immortal because he failed to understand a theorem” that Haros had proved fourteen years before."
+        }
+      ],
+      "links": [
+        {
+          "field": "craft",
+          "y": 1861,
+          "who": [
+            "brocot"
+          ],
+          "head": "A clockmaker’s gears",
+          "text": "In 1861 Achille Brocot, a clockmaker in Paris, built a tree of all fractions by Farey’s rule of adding numerators and adding denominators. He used it to find gear wheels whose tooth counts come nearest to a ratio he wanted."
+        },
+        {
+          "field": "art",
+          "y": 1824,
+          "head": "A votive tablet from Japan",
+          "text": "A wooden tablet of 1824 from Gunma, of the kind hung as offerings in Japan’s shrines and temples, asks for the circle that fits between two touching circles and the line under them. The answer is the rule of Ford’s circles, 114 years early."
+        },
+        {
+          "field": "physics",
+          "head": "Rhythms that lock together",
+          "text": "When one rhythm drives another, the two lock in step at simple ratios, and the widest zones of locking come in the order of Farey’s fractions. The effect is met in the orbits of moons, in electronic circuits and in the beating of the heart."
+        }
+      ],
+      "kin": [
+        {
+          "id": "iii",
+          "why": "two copies of it make ∞∞∞"
+        },
+        {
+          "id": "star-23i",
+          "why": "six copies of ∗23∞ make it"
+        },
+        {
+          "id": "frieze-star-ii",
+          "why": "the flat strip: two such corners"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Farey sequence (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Farey_sequence"
+        },
+        {
+          "t": "Charles Haros (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Charles_Haros"
+        },
+        {
+          "t": "Ford circle (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Ford_circle"
+        },
+        {
+          "t": "Stern–Brocot tree (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Stern%E2%80%93Brocot_tree"
+        }
+      ]
+    },
+    "2ii": {
+      "name": "The modular curve of level 2",
+      "hook": "Fermat’s Last Theorem ends on this surface: a counterexample would need it to have a handle, and it has none.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1799,
+          "when": "30 May 1799",
+          "who": [
+            "gauss"
+          ],
+          "head": "Gauss checks a mean to eleven places",
+          "text": "Carl Friedrich Gauss, 22, notes in his diary that the arithmetic–geometric mean of 1 and the square root of 2 matches a number from the lemniscate to eleven places. Proving it, he adds, “will surely open an entirely new field of analysis”."
+        },
+        {
+          "y": 1955,
+          "who": [
+            "taniyama"
+          ],
+          "head": "Taniyama poses his problems",
+          "text": "At a symposium in Tokyo and Nikkō, Yutaka Taniyama poses 36 problems. Two of them grow into a conjecture: every elliptic curve with rational coefficients is the image of a surface of this family, which has one member for each whole number."
+        },
+        {
+          "y": 1985,
+          "who": [
+            "frey"
+          ],
+          "head": "Frey ties the conjecture to Fermat",
+          "text": "In a lecture at Oberwolfach, Gerhard Frey argues that a counterexample to Fermat’s Last Theorem would give an elliptic curve that could not fit Taniyama’s conjecture."
+        },
+        {
+          "y": 1986,
+          "who": [
+            "ribet"
+          ],
+          "head": "Ribet brings it down to level 2",
+          "text": "In the summer of 1986 Ken Ribet, at Berkeley, proves that the form belonging to such a curve could be moved down the family as far as this surface. And this surface, having no handle, carries no such form."
+        },
+        {
+          "y": 1994,
+          "when": "1993–94",
+          "who": [
+            "wiles",
+            "taylor"
+          ],
+          "head": "Wiles proves enough of the conjecture",
+          "text": "Andrew Wiles met the theorem at 10, in a library book. After more than six years of work in near secrecy he announces a proof in Cambridge on 23 June 1993. A gap is found; he closes it with Richard Taylor on 19 September 1994."
+        },
+        {
+          "y": 2001,
+          "who": [
+            "taylor"
+          ],
+          "head": "The whole conjecture is proved",
+          "text": "Christophe Breuil, Brian Conrad, Fred Diamond and Richard Taylor finish the proof for every elliptic curve with rational coefficients. The conjecture becomes the modularity theorem."
+        }
+      ],
+      "links": [
+        {
+          "field": "computing",
+          "y": 1975,
+          "head": "Gauss’s mean and the digits of π",
+          "text": "One step of Gauss’s arithmetic–geometric mean takes a lattice to a sublattice of index 2: such a pair is a point of this surface. In 1975 Richard Brent and Eugene Salamin each turned it into a rule that doubles the digits of π each time."
+        },
+        {
+          "field": "physics",
+          "head": "The swing of a pendulum",
+          "text": "A pendulum let go from the horizontal takes 18 per cent longer over each swing than the schoolbook formula says. The exact figure comes from Gauss’s arithmetic–geometric mean of 1 and the square root of 2, the mean in his diary of 1799."
+        }
+      ],
+      "kin": [
+        {
+          "id": "23i",
+          "why": "three copies of 23∞ make it"
+        },
+        {
+          "id": "3ii",
+          "why": "next in the family"
+        },
+        {
+          "id": "24i",
+          "why": "this surface folded in half"
+        },
+        {
+          "id": "iii",
+          "why": "two copies of it make ∞∞∞"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Ribet’s theorem (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Ribet%27s_theorem"
+        },
+        {
+          "t": "Wiles’s proof of Fermat’s Last Theorem (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Wiles%27s_proof_of_Fermat%27s_Last_Theorem"
+        },
+        {
+          "t": "Modularity theorem (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Modularity_theorem"
+        },
+        {
+          "t": "D. Cox, The arithmetic-geometric mean of Gauss (1984)",
+          "u": "https://webspace.science.uu.nl/~wepst101/elliptic/cox_agm.pdf"
+        }
+      ]
+    },
+    "3ii": {
+      "name": "The modular curve of level 3",
+      "hook": "A lattice with one of its four sublattices of index 3 picked out is a point of it. Ramanujan’s cubic identities live on this surface.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1914,
+          "who": [
+            "ramanujan"
+          ],
+          "head": "Ramanujan leaves one sentence",
+          "text": "In a paper on π printed in 1914, the year he sails from Madras to England, Srinivasa Ramanujan writes “There are corresponding theories” and gives two series for π from the one built on 3. Of the theories themselves he says nothing more."
+        },
+        {
+          "y": 1991,
+          "who": [
+            "borwein-j",
+            "borwein-p"
+          ],
+          "head": "Two brothers find the cubic mean",
+          "text": "At Dalhousie University in Canada the brothers Jonathan and Peter Borwein find a twin of Gauss’s arithmetic–geometric mean with 3 in the place of 2, and the identity that makes it work. Experiments on a computer had a part in the discovery."
+        },
+        {
+          "y": 1995,
+          "who": [
+            "berndt",
+            "bhargava",
+            "garvan"
+          ],
+          "head": "Berndt, Bhargava and Garvan fill it in",
+          "text": "Bruce Berndt, the editor of Ramanujan’s notebooks, S. Bhargava and Frank Garvan take the Borweins’ identity and write out the theory that Ramanujan’s sentence of 1914 had only named. It fills 82 pages."
+        }
+      ],
+      "links": [
+        {
+          "field": "computing",
+          "y": 1991,
+          "who": [
+            "borwein-j",
+            "borwein-p"
+          ],
+          "head": "The digits of π, tripled",
+          "text": "From their mean the Borweins drew a rule that computes π and triples the number of correct digits at every step. The rule built on Gauss’s own mean, which belongs to the surface 2∞∞, doubles them."
+        },
+        {
+          "field": "number",
+          "head": "Fermat’s equation, in series",
+          "text": "No whole numbers above zero satisfy Fermat’s equation for cubes. The Borweins’ identity says that three series do: two of them, cubed, add up to the cube of the third, which counts the points of the triangular lattice."
+        }
+      ],
+      "kin": [
+        {
+          "id": "23i",
+          "why": "four copies of 23∞ make it"
+        },
+        {
+          "id": "2ii",
+          "why": "the one before it in the family"
+        },
+        {
+          "id": "26i",
+          "why": "this surface folded in half"
+        },
+        {
+          "id": "iiii",
+          "why": "three copies make one shape of ∞∞∞∞"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Borwein’s algorithm (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Borwein%27s_algorithm"
+        },
+        {
+          "t": "S. Ramanujan, Modular equations and approximations to π (1914)",
+          "u": "https://ramanujan.sirinudi.org/Volumes/published/ram06.html"
+        },
+        {
+          "t": "R. Brent, Jonathan Michael Borwein 1951–2016: life and legacy (arXiv, 2021)",
+          "u": "https://arxiv.org/abs/2107.06030"
+        },
+        {
+          "t": "H. H. Chan and others, On Schultz’s generalization of Borweins’ cubic identity (arXiv, 2025)",
+          "u": "https://arxiv.org/abs/2511.15519"
+        }
+      ]
+    },
+    "24i": {
+      "name": "Hecke’s surface of order 4",
+      "hook": "First of the fifteen surfaces of Ogg’s puzzle: a bottle of Jack Daniel’s for whoever explained what ties them to the Monster.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1936,
+          "who": [
+            "hecke"
+          ],
+          "head": "Hecke changes the slide",
+          "text": "In Hamburg, Erich Hecke asks which series of numbers have a symmetry of the kind Riemann’s zeta function has. He needs groups that slide the half-plane by amounts other than 1. This one slides it by the square root of 2."
+        },
+        {
+          "y": 1967,
+          "who": [
+            "leutbecher"
+          ],
+          "head": "Leutbecher sorts Hecke’s row",
+          "text": "Armin Leutbecher shows that in the row 23∞, 24∞, 25∞ and so on only three surfaces come from the arithmetic of whole numbers: the modular surface, this one and 26∞. His paper appears in the journal of the Hamburg seminar."
+        },
+        {
+          "y": 1975,
+          "who": [
+            "ogg"
+          ],
+          "head": "Ogg offers a bottle of whiskey",
+          "text": "In Paris, Andrew Ogg hears Jacques Tits state the size of the Monster. Its prime factors are the fifteen primes for which a certain surface has no handle: for 2, this surface. Ogg offers a bottle of Jack Daniel’s for an explanation."
+        }
+      ],
+      "links": [
+        {
+          "field": "algebra",
+          "y": 1979,
+          "who": [
+            "conway",
+            "norton"
+          ],
+          "head": "The Monster’s elements of order 2",
+          "text": "In the moonshine of Conway and Norton each kind of element of the Monster has a surface of its own, with no handle. This surface belongs to one kind of element of order 2."
+        },
+        {
+          "field": "computing",
+          "y": 1914,
+          "who": [
+            "ramanujan"
+          ],
+          "head": "Ramanujan’s series for π",
+          "text": "The last series for π in Srinivasa Ramanujan’s paper of 1914, the one with 1103 in it, is built on a value of this surface’s function. Each term adds about eight digits. In 1985 Bill Gosper took it to 17 million digits, then a record."
+        }
+      ],
+      "kin": [
+        {
+          "id": "2ii",
+          "why": "2∞∞ folded in half gives it"
+        },
+        {
+          "id": "23i",
+          "why": "first in Hecke’s row"
+        },
+        {
+          "id": "25i",
+          "why": "next in the row"
+        },
+        {
+          "id": "26i",
+          "why": "its twin: 3∞∞ folded in half"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Monstrous moonshine (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Monstrous_moonshine"
+        },
+        {
+          "t": "J. Duncan and K. Ono, The Jack Daniels problem (arXiv, 2014)",
+          "u": "https://arxiv.org/abs/1411.5354"
+        },
+        {
+          "t": "Erich Hecke (MacTutor)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Hecke/"
+        },
+        {
+          "t": "Ramanujan–Sato series (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Ramanujan%E2%80%93Sato_series"
+        }
+      ]
+    },
+    "25i": {
+      "name": "Hecke’s surface of order 5",
+      "hook": "Erich Hecke’s group that slides the half-plane by the golden ratio. Half a century later it turned up on a pentagonal billiard table.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1936,
+          "who": [
+            "hecke"
+          ],
+          "head": "Hecke’s row gets its first outsider",
+          "text": "In the row of groups that Erich Hecke sets up in Hamburg, 23∞, 24∞, 25∞ and so on, this is the first that does not come from the arithmetic of whole numbers. For fifty years it stays a curiosity."
+        },
+        {
+          "y": 1989,
+          "who": [
+            "veech"
+          ],
+          "head": "Veech glues two pentagons",
+          "text": "Four years after telling Rice University’s chemists that their cage of sixty carbon atoms was “a soccer ball”, William Veech glues two regular pentagons along an edge. The symmetries of the surface they make are ruled by this group."
+        }
+      ],
+      "links": [
+        {
+          "field": "games",
+          "y": 1989,
+          "who": [
+            "veech"
+          ],
+          "head": "Billiards on a pentagon",
+          "text": "On a table shaped like a regular pentagon a ball behaves almost as simply as on a square one: in any direction, either every path closes up or every path spreads evenly over the table. This group is the reason."
+        },
+        {
+          "field": "art",
+          "y": 2012,
+          "head": "A thesis, danced",
+          "text": "In 2012 Diana Davis, a student at Brown University, turned her thesis into a dance: a dancer glues two pentagons into a surface and walks it in straight lines. It won Science magazine’s prize for danced theses in physics and mathematics."
+        }
+      ],
+      "kin": [
+        {
+          "id": "24i",
+          "why": "the one before it in Hecke’s row"
+        },
+        {
+          "id": "26i",
+          "why": "the one after it in Hecke’s row"
+        },
+        {
+          "id": "23i",
+          "why": "plays this part for a square table"
+        },
+        {
+          "id": "2-3-13",
+          "why": "likewise the first outsider of a row"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Translation surface (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Translation_surface"
+        },
+        {
+          "t": "William A. Veech (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/William_A._Veech"
+        },
+        {
+          "t": "Diana Davis dances her Ph.D. (Brown University, 2012)",
+          "u": "https://archive2.news.brown.edu/2007-2015/articles/2012/10/phddance.html"
+        },
+        {
+          "t": "D. Davis, Cutting Sequences on the Double Pentagon (imaginary.org)",
+          "u": "https://www.imaginary.org/node/744"
+        }
+      ]
+    },
+    "26i": {
+      "name": "Hecke’s surface of order 6",
+      "hook": "Erich Hecke’s group that slides the half-plane by the square root of 3. It is the surface 3∞∞ folded in half.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1967,
+          "who": [
+            "leutbecher"
+          ],
+          "head": "Leutbecher closes the list at 6",
+          "text": "Armin Leutbecher shows that this is the last surface of Hecke’s row to come from the arithmetic of whole numbers. From 27∞ on, none does."
+        }
+      ],
+      "links": [
+        {
+          "field": "algebra",
+          "y": 1979,
+          "who": [
+            "conway",
+            "norton"
+          ],
+          "head": "The Monster’s elements of order 3",
+          "text": "In the moonshine of Conway and Norton this surface belongs to one kind of element of order 3 in the Monster. It is also the second of the fifteen surfaces in Andrew Ogg’s puzzle of 1975, the one for the prime 3."
+        }
+      ],
+      "kin": [
+        {
+          "id": "3ii",
+          "why": "3∞∞ folded in half gives it"
+        },
+        {
+          "id": "24i",
+          "why": "its twin: 2∞∞ folded in half"
+        },
+        {
+          "id": "25i",
+          "why": "the one before it in Hecke’s row"
+        },
+        {
+          "id": "2ii",
+          "why": "where Hecke’s row is heading"
+        }
+      ],
+      "sources": [
+        {
+          "t": "J. Duncan and K. Ono, The Jack Daniels problem (arXiv, 2014)",
+          "u": "https://arxiv.org/abs/1411.5354"
+        },
+        {
+          "t": "A. Leutbecher, Über die Heckeschen Gruppen (1967)",
+          "u": "https://doi.org/10.1007/BF02992399"
+        }
+      ]
+    },
+    "iii": {
+      "name": "The thrice-punctured sphere",
+      "hook": "A sphere with three punctures has only one shape, yet every curve with an equation in algebraic numbers can be laid over it.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1879,
+          "who": [
+            "picard"
+          ],
+          "head": "Picard, at 22, proves his theorem",
+          "text": "Émile Picard proves that a complex function, differentiable on the whole plane, that misses two values must be constant. The plane with two points taken out is this surface, and his proof unrolls it onto the disc."
+        },
+        {
+          "y": 1879,
+          "who": [
+            "klein"
+          ],
+          "head": "Klein draws line-tracks",
+          "text": "Felix Klein uses diagrams of dots and lines to build a map that lays the sphere eleven times over itself, branching above three points only. He calls them Linienzüge, line-tracks. A century later they get another name."
+        },
+        {
+          "y": 1979,
+          "who": [
+            "belyi"
+          ],
+          "head": "Belyi proves it in a few lines",
+          "text": "Gennady Belyi, a research student in Moscow, shows that the curves given by equations with algebraic numbers are exactly those that can be laid over this surface, branching only at its three punctures. The proof fits on two small pages."
+        },
+        {
+          "y": 1984,
+          "who": [
+            "grothendieck"
+          ],
+          "head": "Grothendieck draws children’s drawings",
+          "text": "Alexander Grothendieck had guessed the result and found the guess “so crazy that I was almost embarrassed” to ask. In a job application of 1984 he builds on it his “children’s drawings”: dots and lines on a surface that fix a whole curve."
+        }
+      ],
+      "links": [
+        {
+          "field": "analysis",
+          "y": 1857,
+          "who": [
+            "gauss",
+            "riemann"
+          ],
+          "head": "The hypergeometric equation",
+          "text": "Studied by Euler and in full by Gauss in 1813, it has three special points: 0, 1 and infinity. Riemann showed in 1857 that these points, and what the solutions do at each, fix it. Remove them from the sphere and this surface remains."
+        },
+        {
+          "field": "physics",
+          "y": 1994,
+          "who": [
+            "seiberg",
+            "witten"
+          ],
+          "head": "The ground states of a quantum theory",
+          "text": "In 1994 Nathan Seiberg and Edward Witten found the ground states of a quantum field theory with supersymmetry. They form a sphere with three special points: this surface’s punctures. At two, a particle with magnetic charge loses its mass."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-iii",
+          "why": "two copies of ∗∞∞∞ make it"
+        },
+        {
+          "id": "23i",
+          "why": "six copies of 23∞ make it"
+        },
+        {
+          "id": "iiii",
+          "why": "its points are the shapes of ∞∞∞∞"
+        },
+        {
+          "id": "fff",
+          "why": "the same with funnels for cusps"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Picard theorem (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Picard_theorem"
+        },
+        {
+          "t": "Dessin d’enfant (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Dessin_d%27enfant"
+        },
+        {
+          "t": "Seiberg–Witten theory (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Seiberg%E2%80%93Witten_theory"
+        },
+        {
+          "t": "A. Grothendieck, Sketch of a Programme (English translation)",
+          "u": "https://webusers.imj-prg.fr/~leila.schneps/grothendieckcircle/EsquisseEng.pdf"
+        }
+      ]
+    },
+    "oi": {
+      "name": "The punctured torus",
+      "hook": "A torus with one puncture: the simplest surface with a handle and a cusp, and the home of the Markov numbers 1, 2, 5, 13, 29.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1879,
+          "who": [
+            "markov"
+          ],
+          "head": "Markov meets the numbers",
+          "text": "In St Petersburg, Andrey Markov asks how badly a number can be approximated by fractions. The answer is ruled by an endless list of whole numbers, now named after him."
+        },
+        {
+          "y": 1913,
+          "who": [
+            "frobenius"
+          ],
+          "head": "Frobenius raises a question",
+          "text": "Markov’s numbers come in threes. Georg Frobenius remarks that each seems to be the largest of only one triple. More than a century later this is still a conjecture."
+        },
+        {
+          "y": 1955,
+          "who": [
+            "cohn"
+          ],
+          "head": "Cohn finds the numbers on a torus",
+          "text": "Harvey Cohn, an early user of computers in the theory of numbers, sees that Markov’s numbers give the lengths of the closed curves that do not cross themselves on one punctured torus."
+        },
+        {
+          "y": 1991,
+          "who": [
+            "mcshane"
+          ],
+          "head": "McShane finds a sum that never changes",
+          "text": "In his thesis at Warwick, Greg McShane takes a sum over all the closed curves that do not cross themselves. It comes to the same on every punctured torus, whatever its shape."
+        },
+        {
+          "y": 2004,
+          "who": [
+            "mirzakhani"
+          ],
+          "head": "Mirzakhani makes the sum a tool",
+          "text": "In her thesis at Harvard, Maryam Mirzakhani turns McShane’s identity into a way of computing the volumes of the spaces of all surfaces. In 2014 she becomes the first woman to receive a Fields Medal."
+        }
+      ],
+      "links": [
+        {
+          "field": "number",
+          "head": "Fibonacci numbers inside",
+          "text": "Every second Fibonacci number is a Markov number: 1, 2, 5, 13, 34, 89 and so on."
+        },
+        {
+          "field": "topology",
+          "who": [
+            "thurston"
+          ],
+          "head": "Two knots",
+          "text": "The space around a trefoil knot is filled by punctured tori, one for each point of a circle. So is the space around the figure-eight knot, which William Thurston built in the 1970s out of two tetrahedra of hyperbolic space."
+        }
+      ],
+      "kin": [
+        {
+          "id": "222i",
+          "why": "this torus folded by its half-turn"
+        },
+        {
+          "id": "23i",
+          "why": "six copies of 23∞ make one shape"
+        },
+        {
+          "id": "o2",
+          "why": "a cone point in place of the cusp"
+        },
+        {
+          "id": "wp-o",
+          "why": "the flat torus, with no puncture"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Markov number (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Markov_number"
+        },
+        {
+          "t": "McShane’s identity (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/McShane%27s_identity"
+        },
+        {
+          "t": "Maryam Mirzakhani (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Maryam_Mirzakhani"
+        },
+        {
+          "t": "Figure-eight knot (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Figure-eight_knot_(mathematics)"
+        }
+      ]
+    },
+    "iiii": {
+      "name": "The four-punctured sphere",
+      "hook": "Its shape is one complex number: the cross-ratio of its four punctures, once numbered. Those shapes form the sphere with three punctures.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1837,
+          "who": [
+            "chasles"
+          ],
+          "head": "Chasles names the number",
+          "text": "Michel Chasles gives the name “rapport anharmonique” to the number that four points on a line keep under every projection. Pappus of Alexandria had used it without a name; Lazare Carnot had brought it back in 1803."
+        },
+        {
+          "y": 1844,
+          "who": [
+            "hesse"
+          ],
+          "head": "Hesse studies nine points on a cubic curve",
+          "text": "In Königsberg, Otto Hesse studies a cubic curve’s nine points of inflection. The cubics through the nine form a family; four of them break into three lines, and the rest answer to the points of this surface in its most symmetric shape."
+        },
+        {
+          "y": 1878,
+          "who": [
+            "clifford"
+          ],
+          "head": "Clifford gives it its English name",
+          "text": "William Kingdon Clifford, professor at University College London, introduces the word “cross-ratio”. The next year he dies of tuberculosis on Madeira, aged 33."
+        }
+      ],
+      "links": [
+        {
+          "field": "games",
+          "who": [
+            "conway"
+          ],
+          "head": "Conway’s rope trick",
+          "text": "Four volunteers hold the ends of two ropes and tangle them by two moves, a twist and a turn. The four ends mark a sphere with four punctures. John Conway kept count with a single fraction, which also tells how to undo the tangle."
+        },
+        {
+          "field": "biology",
+          "y": 1990,
+          "who": [
+            "ernst",
+            "sumners"
+          ],
+          "head": "Enzymes at work on DNA",
+          "text": "Conway’s fractions name the simplest tangles of two strings in a ball. In 1990 Claus Ernst and De Witt Sumners turned them into a calculus for the action of an enzyme that recombines DNA."
+        },
+        {
+          "field": "analysis",
+          "y": 1888,
+          "who": [
+            "heun"
+          ],
+          "head": "Heun’s equation",
+          "text": "Karl Heun, a lecturer in Munich, writes down in 1888 the equation with four special points where Gauss’s has three. The fourth point may lie anywhere, and its place is the number that fixes the shape of this surface."
+        }
+      ],
+      "kin": [
+        {
+          "id": "iii",
+          "why": "the surface that its shapes form"
+        },
+        {
+          "id": "222i",
+          "why": "what every ∞∞∞∞ folds onto, 4 to 1"
+        },
+        {
+          "id": "3ii",
+          "why": "a third of its most symmetric shape"
+        },
+        {
+          "id": "ffff",
+          "why": "the same with funnels for cusps"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Cross-ratio (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Cross-ratio"
+        },
+        {
+          "t": "Hesse pencil (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Hesse_pencil"
+        },
+        {
+          "t": "N. Salter, Ropes, fractions, and moduli spaces (arXiv, 2023)",
+          "u": "https://arxiv.org/abs/2309.11311"
+        },
+        {
+          "t": "Tangle (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Tangle_(mathematics)"
+        }
+      ]
+    },
+    "222i": {
+      "name": "A pillow with a cusp",
+      "hook": "No one’s name is on it. Fold a punctured torus by its half-turn and this is left: a pillow with three corners and a cusp.",
+      "family": "kind-cusp",
+      "events": [],
+      "links": [
+        {
+          "field": "analysis",
+          "who": [
+            "weierstrass"
+          ],
+          "head": "Weierstrass’s function ℘",
+          "text": "The fold that makes it is the one done by Karl Weierstrass’s function ℘, from his lectures of the 1860s: a torus laid two to one on a sphere, turning at four points. With the puncture at one of the four, the other three become the corners."
+        }
+      ],
+      "kin": [
+        {
+          "id": "oi",
+          "why": "the punctured torus folds onto it"
+        },
+        {
+          "id": "iiii",
+          "why": "every ∞∞∞∞ folds onto it too"
+        },
+        {
+          "id": "wp-2222",
+          "why": "the flat pillow: four corners"
+        },
+        {
+          "id": "2223",
+          "why": "a cone point in place of the cusp"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Weierstrass elliptic function (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Weierstrass_elliptic_function"
+        }
+      ]
+    },
+    "22stari": {
+      "name": "Two half-turns and a crown",
+      "hook": "No one’s name is on it. It is the strip pattern 2∗∞ with one more half-turn point: no longer flat, and its shape takes two numbers.",
+      "family": "kind-cusp",
+      "events": [],
+      "links": [],
+      "kin": [
+        {
+          "id": "frieze-2stari",
+          "why": "the flat strip it grows from"
+        },
+        {
+          "id": "ostari",
+          "why": "a handle in place of the half-turns"
+        },
+        {
+          "id": "333stari",
+          "why": "three cone points in place of two"
+        }
+      ],
+      "sources": []
+    },
+    "ostari": {
+      "name": "A handle and a crown",
+      "hook": "No one’s name is on it. It is the simplest surface with a handle and a mirror whose corner lies at infinity; its shape takes four numbers.",
+      "family": "kind-cusp",
+      "events": [],
+      "links": [],
+      "kin": [
+        {
+          "id": "oi",
+          "why": "a handle and a cusp, no mirror"
+        },
+        {
+          "id": "22stari",
+          "why": "half-turns in place of the handle"
+        },
+        {
+          "id": "of",
+          "why": "a funnel in place of the crown"
+        }
+      ],
+      "sources": []
+    },
+    "333stari": {
+      "name": "Three cone points and a crown",
+      "hook": "No one’s name is on it. It is what 333∗2, 333∗3, 333∗4 and so on tend to, as the corner on the mirror goes off to infinity.",
+      "family": "kind-cusp",
+      "events": [],
+      "links": [],
+      "kin": [
+        {
+          "id": "333star",
+          "why": "the same mirror with no corner"
+        },
+        {
+          "id": "22stari",
+          "why": "two half-turns in place of the three"
+        },
+        {
+          "id": "ostari",
+          "why": "a handle in place of the cone points"
+        }
+      ],
+      "sources": []
+    },
+    "kind-cusp": {
+      "name": "Surfaces with cusps",
+      "hook": "A cusp is a horn that narrows for ever and never closes: what remains where a point is taken out. A corner at infinity is half of one.",
+      "family": null,
+      "events": [
+        {
+          "y": 1801,
+          "who": [
+            "gauss"
+          ],
+          "head": "Gauss reduces quadratic forms",
+          "text": "Carl Friedrich Gauss refines Lagrange’s rule for bringing a quadratic form in two unknowns to a standard shape. Read as geometry, the rule marks out a region that runs off to infinity. Drawings of such regions lie among his papers."
+        },
+        {
+          "y": 1868,
+          "who": [
+            "beltrami"
+          ],
+          "head": "Beltrami sets the new geometry on a horn",
+          "text": "Eugenio Beltrami shows that Lobachevsky’s geometry holds on the pseudosphere, a horn made by spinning a curve about a line. A colleague’s objection had held his essay back a year. Far enough out, every cusp has that horn’s shape."
+        },
+        {
+          "y": 1878,
+          "when": "1877–78",
+          "who": [
+            "dedekind",
+            "klein"
+          ],
+          "head": "Dedekind and Klein map the first one",
+          "text": "Richard Dedekind describes the surface whose points are the shapes of lattices in the plane, and Felix Klein prints its picture the year after. It has one cusp: the end a lattice heads for as it grows ever thinner."
+        },
+        {
+          "y": 1882,
+          "who": [
+            "poincare"
+          ],
+          "head": "Poincaré builds them from polygons",
+          "text": "Henri Poincaré shows how a polygon in the hyperbolic plane, its sides matched in pairs, makes a surface. A corner of the polygon set on the rim of the plane becomes a cusp."
+        },
+        {
+          "y": 1907,
+          "who": [
+            "poincare",
+            "koebe"
+          ],
+          "head": "Poincaré and Koebe give every surface a geometry",
+          "text": "Henri Poincaré and Paul Koebe each prove what had been guessed in the 1880s: a surface on which angles can be measured carries a geometry of constant curvature. As a rule, a point taken out of the surface becomes a cusp in it."
+        },
+        {
+          "y": 1936,
+          "when": "1936–37",
+          "who": [
+            "ramanujan",
+            "hecke"
+          ],
+          "head": "Hecke explains Ramanujan’s numbers",
+          "text": "Near a cusp, a function belonging to the surface unrolls into a list of numbers. In 1916 Srinivasa Ramanujan guessed three laws for one such list; Louis Mordell proved two within a year. Erich Hecke now gives the theory behind them."
+        }
+      ],
+      "links": [
+        {
+          "field": "number",
+          "y": 1994,
+          "who": [
+            "wiles"
+          ],
+          "head": "Fermat’s Last Theorem",
+          "text": "The proof that Andrew Wiles finished in 1994 runs through a family of surfaces with cusps, one for each whole number. It shows that elliptic curves of a large class are images of them."
+        },
+        {
+          "field": "computing",
+          "y": 2011,
+          "head": "A cipher that fell in an hour",
+          "text": "A family of surfaces with cusps records the steps from one elliptic curve to the next. A cipher built from such steps was proposed in 2011 against quantum computers. In July 2022 its smallest version fell to one computer in about an hour."
+        },
+        {
+          "field": "algebra",
+          "y": 1979,
+          "who": [
+            "belyi"
+          ],
+          "head": "Curves with algebraic equations",
+          "text": "Gennady Belyi showed in 1979 that a curve has an equation in algebraic numbers exactly when it can be laid over the sphere with three punctures. Such a curve, with the points above the punctures removed, is a surface with cusps."
+        }
+      ],
+      "kin": [
+        {
+          "id": "23i",
+          "why": "the modular surface"
+        },
+        {
+          "id": "iii",
+          "why": "a sphere with three punctures"
+        },
+        {
+          "id": "oi",
+          "why": "a torus with one puncture"
+        },
+        {
+          "id": "star-iii",
+          "why": "a triangle with corners at infinity"
+        },
+        {
+          "id": "2ii",
+          "why": "where Fermat’s Last Theorem ends"
+        }
+      ],
+      "sources": [
+        {
+          "t": "D. Cox, The arithmetic-geometric mean of Gauss (1984)",
+          "u": "https://webspace.science.uu.nl/~wepst101/elliptic/cox_agm.pdf"
+        },
+        {
+          "t": "Eugenio Beltrami (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Eugenio_Beltrami"
+        },
+        {
+          "t": "Uniformization theorem (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Uniformization_theorem"
+        },
+        {
+          "t": "Supersingular isogeny key exchange (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Supersingular_isogeny_key_exchange"
+        }
+      ]
+    }
+  },
+  "people": {
+    "dedekind": {
+      "name": "Richard Dedekind",
+      "born": 1831,
+      "died": 1916,
+      "tag": "mathematician, Braunschweig"
+    },
+    "klein": {
+      "name": "Felix Klein",
+      "born": 1849,
+      "died": 1925,
+      "tag": "geometer, Göttingen"
+    },
+    "heegner": {
+      "name": "Kurt Heegner",
+      "born": 1893,
+      "died": 1965,
+      "tag": "radio engineer and scholar, Berlin"
+    },
+    "mckay": {
+      "name": "John McKay",
+      "born": 1939,
+      "died": 2022,
+      "tag": "mathematician, Montreal"
+    },
+    "conway": {
+      "name": "John Conway",
+      "born": 1937,
+      "died": 2020,
+      "tag": "mathematician, Cambridge and Princeton"
+    },
+    "norton": {
+      "name": "Simon Norton",
+      "born": 1952,
+      "died": 2019,
+      "tag": "group theorist, Cambridge"
+    },
+    "borcherds": {
+      "name": "Richard Borcherds",
+      "born": 1959,
+      "died": null,
+      "tag": "mathematician, Berkeley"
+    },
+    "ghys": {
+      "name": "Étienne Ghys",
+      "born": 1954,
+      "died": null,
+      "tag": "geometer, Lyon"
+    },
+    "gardner": {
+      "name": "Martin Gardner",
+      "born": 1914,
+      "died": 2010,
+      "tag": "writer on mathematics and games"
+    },
+    "haros": {
+      "name": "Charles Haros",
+      "born": null,
+      "died": null,
+      "tag": "geometer, French land registry"
+    },
+    "farey": {
+      "name": "John Farey",
+      "born": 1766,
+      "died": 1826,
+      "tag": "geologist and surveyor, London"
+    },
+    "cauchy": {
+      "name": "Augustin-Louis Cauchy",
+      "born": 1789,
+      "died": 1857,
+      "tag": "mathematician, Paris"
+    },
+    "ford": {
+      "name": "Lester Ford",
+      "born": 1886,
+      "died": 1967,
+      "tag": "mathematician, United States"
+    },
+    "hardy": {
+      "name": "G. H. Hardy",
+      "born": 1877,
+      "died": 1947,
+      "tag": "number theorist, Cambridge"
+    },
+    "taniyama": {
+      "name": "Yutaka Taniyama",
+      "born": 1927,
+      "died": 1958,
+      "tag": "number theorist, Tokyo"
+    },
+    "frey": {
+      "name": "Gerhard Frey",
+      "born": 1944,
+      "died": null,
+      "tag": "number theorist, Germany"
+    },
+    "ribet": {
+      "name": "Ken Ribet",
+      "born": 1948,
+      "died": null,
+      "tag": "number theorist, Berkeley"
+    },
+    "wiles": {
+      "name": "Andrew Wiles",
+      "born": 1953,
+      "died": null,
+      "tag": "number theorist, Princeton and Oxford"
+    },
+    "taylor": {
+      "name": "Richard Taylor",
+      "born": 1962,
+      "died": null,
+      "tag": "number theorist, once Wiles’s student"
+    },
+    "hecke": {
+      "name": "Erich Hecke",
+      "born": 1887,
+      "died": 1947,
+      "tag": "number theorist, Hamburg"
+    },
+    "leutbecher": {
+      "name": "Armin Leutbecher",
+      "born": 1934,
+      "died": 2022,
+      "tag": "number theorist, Munich"
+    },
+    "ogg": {
+      "name": "Andrew Ogg",
+      "born": 1934,
+      "died": null,
+      "tag": "number theorist, Berkeley"
+    },
+    "picard": {
+      "name": "Émile Picard",
+      "born": 1856,
+      "died": 1941,
+      "tag": "analyst, Paris"
+    },
+    "belyi": {
+      "name": "G. V. Belyi",
+      "born": 1951,
+      "died": 2001,
+      "tag": "number theorist, Moscow and Vladimir"
+    },
+    "grothendieck": {
+      "name": "Alexander Grothendieck",
+      "born": 1928,
+      "died": 2014,
+      "tag": "geometer, Paris and Montpellier"
+    },
+    "markov": {
+      "name": "Andrey Markov",
+      "born": 1856,
+      "died": 1922,
+      "tag": "mathematician, St Petersburg"
+    },
+    "frobenius": {
+      "name": "Georg Frobenius",
+      "born": 1849,
+      "died": 1917,
+      "tag": "algebraist, Berlin"
+    },
+    "cohn": {
+      "name": "Harvey Cohn",
+      "born": 1923,
+      "died": 2014,
+      "tag": "number theorist, New York"
+    },
+    "mcshane": {
+      "name": "Greg McShane",
+      "born": null,
+      "died": null,
+      "tag": "geometer; thesis at Warwick, 1991"
+    },
+    "mirzakhani": {
+      "name": "Maryam Mirzakhani",
+      "born": 1977,
+      "died": 2017,
+      "tag": "geometer, Tehran and Stanford"
+    },
+    "ramanujan": {
+      "name": "Srinivasa Ramanujan",
+      "born": 1887,
+      "died": 1920,
+      "tag": "mathematician, Madras and Cambridge"
+    },
+    "borwein-j": {
+      "name": "Jonathan Borwein",
+      "born": 1951,
+      "died": 2016,
+      "tag": "mathematician, Canada and Australia"
+    },
+    "borwein-p": {
+      "name": "Peter Borwein",
+      "born": 1953,
+      "died": 2020,
+      "tag": "mathematician, Simon Fraser University"
+    },
+    "berndt": {
+      "name": "Bruce Berndt",
+      "born": 1939,
+      "died": null,
+      "tag": "number theorist, Illinois"
+    },
+    "garvan": {
+      "name": "Frank Garvan",
+      "born": 1955,
+      "died": null,
+      "tag": "number theorist, Florida"
+    },
+    "bhargava": {
+      "name": "S. Bhargava",
+      "born": 1940,
+      "died": null,
+      "tag": "mathematician, University of Mysore"
+    },
+    "veech": {
+      "name": "William Veech",
+      "born": 1938,
+      "died": 2016,
+      "tag": "mathematician, Rice"
+    },
+    "chasles": {
+      "name": "Michel Chasles",
+      "born": 1793,
+      "died": 1880,
+      "tag": "geometer, Paris"
+    },
+    "hesse": {
+      "name": "Otto Hesse",
+      "born": 1811,
+      "died": 1874,
+      "tag": "geometer, Königsberg and Munich"
+    },
+    "clifford": {
+      "name": "William Kingdon Clifford",
+      "born": 1845,
+      "died": 1879,
+      "tag": "mathematician and philosopher, London"
+    },
+    "heun": {
+      "name": "Karl Heun",
+      "born": 1859,
+      "died": 1929,
+      "tag": "mathematician, Munich and Karlsruhe"
+    },
+    "ernst": {
+      "name": "Claus Ernst",
+      "born": null,
+      "died": null,
+      "tag": "topologist, Western Kentucky University"
+    },
+    "sumners": {
+      "name": "De Witt Sumners",
+      "born": null,
+      "died": null,
+      "tag": "topologist, Florida State University"
+    },
+    "lagrange": {
+      "name": "Joseph-Louis Lagrange",
+      "born": 1736,
+      "died": 1813,
+      "tag": "mathematician, Turin, Berlin and Paris"
+    },
+    "gauss": {
+      "name": "Carl Friedrich Gauss",
+      "born": 1777,
+      "died": 1855,
+      "tag": "mathematician, Göttingen"
+    },
+    "artin": {
+      "name": "Emil Artin",
+      "born": 1898,
+      "died": 1962,
+      "tag": "algebraist, Hamburg"
+    },
+    "beltrami": {
+      "name": "Eugenio Beltrami",
+      "born": 1835,
+      "died": 1900,
+      "tag": "geometer, Bologna, Pisa, Rome and Pavia"
+    },
+    "poincare": {
+      "name": "Henri Poincaré",
+      "born": 1854,
+      "died": 1912,
+      "tag": "mathematician, Caen and Paris"
+    },
+    "koebe": {
+      "name": "Paul Koebe",
+      "born": 1882,
+      "died": 1945,
+      "tag": "analyst, Leipzig and Jena"
+    },
+    "brocot": {
+      "name": "Achille Brocot",
+      "born": 1817,
+      "died": 1878,
+      "tag": "clockmaker, Paris"
+    },
+    "thurston": {
+      "name": "William Thurston",
+      "born": 1946,
+      "died": 2012,
+      "tag": "topologist and geometer, Princeton"
+    },
+    "weierstrass": {
+      "name": "Karl Weierstrass",
+      "born": 1815,
+      "died": 1897,
+      "tag": "analyst, Berlin"
+    },
+    "riemann": {
+      "name": "Bernhard Riemann",
+      "born": 1826,
+      "died": 1866,
+      "tag": "mathematician, Göttingen"
+    },
+    "siegel": {
+      "name": "Carl Ludwig Siegel",
+      "born": 1896,
+      "died": 1981,
+      "tag": "number theorist, Göttingen and Princeton"
+    },
+    "seiberg": {
+      "name": "Nathan Seiberg",
+      "born": 1956,
+      "died": null,
+      "tag": "physicist, Rutgers and Princeton"
+    },
+    "witten": {
+      "name": "Edward Witten",
+      "born": 1951,
+      "died": null,
+      "tag": "physicist, Princeton"
+    }
+  }
+}

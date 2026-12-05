@@ -54,6 +54,8 @@ const waitFrames = (page, n = 2) => page.evaluate((k) => new Promise((r) => {
   const step = () => (--k <= 0 ? r() : requestAnimationFrame(step));
   requestAnimationFrame(step);
 }), n);
+// (the ⓘ's card comes up from the foot in a quarter of a second: where it stands is read once it has come to rest)
+const aboutRest = (page) => page.evaluate(() => { const d = document.getElementById('about'); return d ? Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))).then(() => true) : true; });
 const settled = async (page) => {
   await page.waitForFunction(() => window.fn && window.fn.state && !window.fn.state().moving, null, { timeout: 15000 });
   await waitFrames(page, 2);
@@ -2779,7 +2781,7 @@ section('the picture first: phone', async () => {
   let st;
   let { ctx: xc, page: P } = await open(phone, '', true, true);
   const seen = (sel) => seenOn(P, sel);
-  let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const m = r('#slot-main'), ctrl = r('.ctrl-bar'), bar = r('.win-bar'), s = window.fn.state(); return { gap: m.top - ctrl.bottom, top: m.top, barUnder: bar.top - m.bottom, barBottom: bar.bottom, vh: window.innerHeight, sw: document.documentElement.scrollWidth, vw: window.innerWidth, dec: s.dec, info: s.info, address: s.address, chips: document.querySelectorAll('.chip').length, field: !!document.getElementById('custom-in'), head: [...document.querySelectorAll('.title-row > *')].filter((el) => !el.classList.contains('head-gap') && el.getBoundingClientRect().width > 0).map((el) => el.id || el.tagName.toLowerCase()).join(' '), gone: ['about-btn', 'about', 'about-more', 'dec-top'].filter((id) => document.getElementById(id)).join(' '), scissors: document.querySelectorAll('.btn-scissors').length }; });
+  let g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const m = r('#slot-main'), ctrl = r('.ctrl-bar'), bar = r('.win-bar'), s = window.fn.state(); return { gap: m.top - ctrl.bottom, top: m.top, barUnder: bar.top - m.bottom, barBottom: bar.bottom, vh: window.innerHeight, sw: document.documentElement.scrollWidth, vw: window.innerWidth, dec: s.dec, info: s.info, address: s.address, chips: document.querySelectorAll('.chip').length, field: !!document.getElementById('custom-in'), head: [...document.querySelectorAll('.title-row > *')].filter((el) => !el.classList.contains('head-gap') && el.getBoundingClientRect().width > 0).map((el) => el.id || el.tagName.toLowerCase()).join(' '), gone: ['about-btn', 'about-more', 'dec-top'].filter((id) => document.getElementById(id)).concat(document.querySelector('#about:not(dialog)') ? ['about'] : []).join(' '), scissors: document.querySelectorAll('.btn-scissors').length }; });
   ok(g.gap >= 0 && g.gap < 20 && g.barUnder >= 0 && g.barUnder < 4 && g.barBottom <= g.vh && g.sw <= g.vw && g.chips === 0 && g.field, 'a phone, as the page opens: under the title only the field for the surface, with its book (no row of presets any more), then the picture, and the bar right under it; all of it in sight, nothing sticks out sideways', `(the picture begins ${Math.round(g.top)} px down; the bar ends at ${Math.round(g.barBottom)} of ${g.vh})`);
   // (his notes of that evening: "I probably don't need the question mark next to the toy. People can figure out by
   // clicking", and "The cut icon can move to the end in the bottom controls, and the Fenchel Nielsen at the top, it
@@ -2819,18 +2821,19 @@ section('the picture first: phone', async () => {
   st = await state(P);
   ok(st.sel.length === 0 && !st.dec && !/[&]s=/.test(st.address), 'a tap on a feature chooses nothing while Decompose is not pressed');
   await rest(P);                                                            // (since Fri 4 Dec 2026 that tap plays the point's turn: it ends on the picture it began as)
-  // (the notes: a "?" beside the title opened a paragraph whose last words opened them, until that evening. Now the
-  // last line of what the ⓘ says does.)
+  // (the notes: a "?" beside the title opened a paragraph whose last words opened them, until that evening. Then the
+  // last line of what the ⓘ said did. Since Sat 5 Dec 2026 the ⓘ opens a card over the page, and its foot has the line.)
   const before = await placeOf(P);
-  await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2);
-  g = await P.evaluate(() => { const el = document.getElementById('info'), b = document.getElementById('info-notes'); return { foot: (el.querySelector('.info-foot') || {}).innerText || '', btn: !!b && b.tagName === 'BUTTON', last: !!b && el.lastElementChild === b.parentElement }; });
-  ok((await seen('#info')) && g.btn && g.last && /What is drawn$/.test(g.foot.trim()), 'the ⓘ opens what is said of this surface, and its last line is "What is drawn"', `("${g.foot.trim()}")`);
-  await P.tap('#info-notes'); await P.waitForFunction(() => document.getElementById('notes').open === true); await waitFrames(P, 2);
-  g = await P.evaluate(() => { const n = document.getElementById('notes'), r = n.getBoundingClientRect(); return { open: n.open, top: r.top, vh: window.innerHeight }; });
-  ok(g.open && g.top >= -1 && g.top < g.vh - 40, 'a tap on it opens the notes and brings them up', `(the notes begin ${Math.round(g.top)} px down the screen)`);
+  await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2); await aboutRest(P);
+  g = await P.evaluate(() => { const d = document.getElementById('about'), b = d.querySelector('[data-notes]'), foot = d.querySelector('.ab-foot'); return { foot: foot ? foot.innerText.replace(/\s+/g, ' ').trim() : '', btn: !!b && b.tagName === 'BUTTON' && !!b.closest('.ab-foot'), modal: d.matches(':modal') }; });
+  ok((await seen('#about')) && g.modal && g.btn && /What is drawn/.test(g.foot), 'the ⓘ opens the card of this surface over the page, and its foot has "What is drawn"', `("${g.foot}")`);
+  await P.tap('#about [data-notes]'); await P.waitForFunction(() => document.getElementById('notes').open === true); await waitFrames(P, 2);
+  g = await P.evaluate(() => { const n = document.getElementById('notes'), r = n.getBoundingClientRect(); return { open: n.open, top: r.top, vh: window.innerHeight, info: window.fn.state().info }; });
+  ok(g.open && !g.info && g.top >= -1 && g.top < g.vh - 40, 'a tap on it puts the card away, opens the notes and brings them up', `(the notes begin ${Math.round(g.top)} px down the screen)`);
   await P.evaluate(() => { document.getElementById('notes').open = false; window.scrollTo(0, 0); }); await waitFrames(P, 2);
-  await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === false); await waitFrames(P, 2);
-  ok(!(await seen('#info')) && samePlace(before, await placeOf(P)), 'and the ⓘ pressed again puts its words away: the picture is where it was');
+  await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2); await aboutRest(P);
+  await P.tap('#about-close'); await P.waitForFunction(() => window.fn.state().info === false); await waitFrames(P, 2);
+  ok(!(await seen('#about')) && samePlace(before, await placeOf(P)), 'and the cross on the card puts it away: the picture is where it was');
   await scissors(P, 'tap'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
   g = await P.evaluate(() => {
     const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r('#slot-main'), bar = r('.win-bar'), c = r('#cut'), f = r('#feats'), s = window.fn.state();
@@ -2855,25 +2858,37 @@ section('the picture first: phone', async () => {
   st = await state(P);
   ok(!st.dec && st.cuts.length === 1 && st.sel.length === 0 && /&dec=0$/.test(st.address) && !(await seen('#feats')) && !(await seen('#cut')) && !(await seen('.card')) && !(await seen('#status')) && samePlace(before, await placeOf(P)), 'pressed again on the Surface tab, the scissors put all of it away; the cut that was made stays, and the address says the page is plain', `(${st.address})`);
   const plainAddr = st.address;
-  await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2);
-  g = await P.evaluate(() => { const el = document.getElementById('info'), r = el.getBoundingClientRect(), bar = document.querySelector('.win-bar').getBoundingClientRect(); return { text: el.innerText.replace(/\s+/g, ' ').trim(), under: r.top - bar.bottom, inSight: r.bottom <= window.innerHeight, names: [...el.querySelectorAll('.names b')].map((b) => b.textContent + ':' + b.style.color).join(' '), btn: document.getElementById('info-btn').getAttribute('aria-expanded'), address: window.fn.state().address }; });
-  ok((await seen('#info')) && g.btn === 'true' && g.under >= -1 && g.under < 4 && g.inSight && /^3333 A sphere with four cone points of order 3\. Hyperbolic: Euler characteristic −2\/3\. A pillow with four corners of 120°\. [^·]+ No one’s name is on it\. One cut parts it into two pairs of pants\. Its shape is two numbers: a Length and a Twist for the cut\. Cutting into pairs of pants Orbifolds, and who named them(?: [^·]+, among the famous orbifolds ·)? What is drawn$/.test(g.text) && !/area/i.test(g.text) && !/scissors/i.test(g.text), 'the ⓘ says what surface this is, right under the bar: what it is, its story, how it comes apart, and the lines of its two longer accounts, which are folded away; nothing of its area (his note: "in the descriptions, I don\'t need the area") and nothing of the scissors (his note of Fri 4 Dec 2026: "the scissors is advanced functionality. I don\'t really need to bring that up in the description")', `(${g.text})`);
+  // (the ⓘ: since Sat 5 Dec 2026 a card over the page, which fn.about.state() reads. The page under it cannot be
+  // touched while it is up, so each step here brings it up, reads it and puts it away.)
+  const aboutOf = (pg) => pg.evaluate(() => {
+    const d = document.getElementById('about'), s = window.fn.about.state(), cut = d.querySelector('.ab-cut'), r = d.querySelector('.about-sheet').getBoundingClientRect();
+    return { ...s, text: d.innerText.replace(/\s+/g, ' ').trim(), cutText: cut ? cut.innerText.replace(/\s+/g, ' ').trim() : '', names: [...d.querySelectorAll('.ab-names b')].map((b) => b.textContent + ':' + b.style.color).join(' '), btn: document.getElementById('info-btn').getAttribute('aria-expanded'), address: window.fn.state().address, modal: d.matches(':modal'), inSight: r.top >= 0 && r.bottom <= window.innerHeight + 0.5 && r.left >= -0.5 && r.right <= window.innerWidth + 0.5 };
+  });
+  const aboutUp = async (pg) => { await pg.tap('#info-btn'); await pg.waitForFunction(() => window.fn.state().info === true); await waitFrames(pg, 2); await aboutRest(pg); return aboutOf(pg); };
+  const aboutDown = async (pg) => { await pg.tap('#about-close'); await pg.waitForFunction(() => window.fn.state().info === false); await waitFrames(pg, 2); };
+  g = await aboutUp(P);
+  ok((await seen('#about')) && g.modal && g.btn === 'true' && g.inSight && g.id === '3333' && g.own && g.sig === '3333' && g.name.length > 3 && g.pills.includes('Hyperbolic') && g.pills.includes('2 numbers of shape') && g.hook.length > 40 && /A sphere with four cone points of order 3\./.test(g.text) && !g.cut && !/\barea\b/i.test(g.text) && !/scissors/i.test(g.text),
+    'the ⓘ opens the card of this surface, over the page and all in sight: its signature, its name, what it is, a line of why it matters; nothing of how it is cut while the scissors are off (his word of Fri 4 Dec 2026: "The Fenchel-Nielsen functionality is advanced, so it\'s hidden away"), nothing of its area (his note: "in the descriptions, I don\'t need the area") and nothing of the scissors', `(${g.text.slice(0, 170)})`);
   ok(g.names === '' && /&info=1$/.test(g.address) && samePlace(before, await placeOf(P)), 'no names stand there while the scissors are off; the address says it is open; the picture has not moved', `(${g.address})`);
-  // (the scissors pressed with the ⓘ open: the names that now stand in the pictures are said there too, and go with them)
+  await aboutDown(P);
+  // (the scissors on: the card has one part more, how this surface comes apart, with the names that now stand in the pictures)
   await scissors(P, 'tap'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
-  const named = await P.evaluate(() => { const el = document.getElementById('info'); return { text: el.innerText.replace(/\s+/g, ' ').trim(), names: [...el.querySelectorAll('.names b')].map((b) => b.textContent + ':' + b.style.color).join(' '), open: window.fn.state().info }; });
+  const named = await aboutUp(P);
+  await aboutDown(P);
   await scissors(P, 'tap'); await P.waitForFunction(() => window.fn.state().dec === false); await waitFrames(P, 2);
-  const unnamed = await P.evaluate(() => { const el = document.getElementById('info'); return { text: el.innerText.replace(/\s+/g, ' ').trim(), names: el.querySelectorAll('.names').length, open: window.fn.state().info, address: window.fn.state().address }; });
-  ok(named.open && /a Length and a Twist for the cut\. The pictures name them: P3 Q3 R3 S3 the cone points\./.test(named.text) && !/scissors/i.test(named.text) && /^P3:rgb\(0, 114, 178\) Q3:rgb\(213, 94, 0\) R3:rgb\(0, 158, 115\) S3:rgb\(136, 46, 114\)$/.test(named.names) && unnamed.open && unnamed.names === 0 && unnamed.text === g.text && unnamed.address === g.address,
-    'while the scissors are on the ⓘ has one line more, "The pictures name them", with the names in their features\' colours; the scissors off again, it reads as it did', `(${named.text.slice(named.text.indexOf('The pictures'), named.text.indexOf('The pictures') + 60)})`);
+  const unnamed = await aboutUp(P);
+  ok(named.cut && named.cutText.toLowerCase().startsWith('cut into pairs of pants one cut parts it into two pairs of pants. its shape is two numbers: a length and a twist for the cut. the pictures name them: p3 q3 r3 s3 the cone points.') && !/scissors/i.test(named.text) && /^P3:rgb\(0, 114, 178\) Q3:rgb\(213, 94, 0\) R3:rgb\(0, 158, 115\) S3:rgb\(136, 46, 114\)$/.test(named.names) && !unnamed.cut && unnamed.names === '' && unnamed.text === g.text && unnamed.address === g.address,
+    'while the scissors are on the card has one part more, "Cut into pairs of pants": how this surface comes apart, and "The pictures name them", with the names in their features\' colours; the scissors off again, it reads as it did', `(${named.cutText.slice(0, 160)})`);
+  await aboutDown(P);
   await pick(P, 'o33'); await P.waitForFunction(() => window.fn.state().sig === 'o33' && !window.fn.state().moving); await waitFrames(P, 2);
-  g = await P.evaluate(() => ({ text: document.getElementById('info').innerText.replace(/\s+/g, ' ').trim(), dec: window.fn.state().dec, info: window.fn.state().info }));
-  ok(/^o33 A torus with two cone points of order 3\. Hyperbolic: Euler characteristic −4\/3\. No one’s name is on this one\. [^·]+ One cut parts it into two pairs of pants\. Its shape is four numbers: a Length and a Twist for the cut and the waist of the handle\. Cutting into pairs of pants Orbifolds, and who named them(?: [^·]+, among the famous orbifolds ·)? What is drawn$/.test(g.text) && g.info && !g.dec, 'another surface chosen, it says what that one is, and its story (o33: a torus with two cone points; no one\'s name is on it)', `(${g.text})`);
-  await P.fill('#custom-in', '23f'); await P.waitForFunction(() => window.fn.state().sig === '23f' && !window.fn.state().moving); await waitFrames(P, 2);
-  g = await P.evaluate(() => document.getElementById('info').innerText.replace(/\s+/g, ' ').trim());
-  ok(/^23f A disc with cone points of orders 2 and 3\. Its edge is an open funnel\. The funnel is an end that flares out to infinity\. Hyperbolic: beyond its cuff the funnel widens for ever\./.test(g) && /Its shape is one number: a Length for the cuff of the funnel\./.test(g), 'and of one typed into the field (23f: a disc whose edge is an open funnel, three features, one number)', `(${g})`);
-  await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === false); await waitFrames(P, 2);
-  ok(!(await seen('#info')) && !(await state(P)).info && !/info=/.test((await state(P)).address), 'the ⓘ again puts it away');
+  g = await aboutUp(P);
+  ok(g.id === 'o33' && g.own && g.sig === 'o33' && /A torus with two cone points of order 3\./.test(g.text) && g.pills.includes('4 numbers of shape') && g.hook.length > 40 && !g.cut && !(await state(P)).dec, 'another surface chosen, the card is that one\'s (o33: a torus with two cone points; four numbers of shape)', `(${g.name}: ${g.hook})`);
+  await aboutDown(P);
+  await pick(P, '24f'); await P.waitForFunction(() => window.fn.state().sig === '24f' && !window.fn.state().moving); await waitFrames(P, 2);
+  g = await aboutUp(P);
+  ok(g.id === 'kind-funnel' && !g.own && g.sig === '24f' && g.name === 'A disc with cone points of orders 2 and 4' && /Its edge is an open funnel\./.test(g.text) && /^No story is told of this one alone\. Its kind: /.test(g.hook) && g.pills.includes('one number of shape') && g.events.length + g.links.length > 0, 'and one typed into the field that no card was written for has its kind\'s card under its own head (24f: a disc whose edge is an open funnel, one number of shape; the story is the funnels\')', `(${g.name}. ${g.hook.slice(0, 100)})`);
+  await aboutDown(P);
+  ok(!(await seen('#about')) && !(await state(P)).info && !/info=/.test((await state(P)).address), 'the cross puts it away, and the address says nothing of it');
   await P.tap('#tab-surface'); await P.waitForFunction(() => window.fn.state().main === 'surface' && !window.fn.state().moving); await waitFrames(P, 2);
   g = await P.evaluate(() => ({ hint: document.getElementById('hint3').innerText.trim(), main: window.fn.state().main, r3: (() => { const b = document.getElementById('reset3').getBoundingClientRect(), m = document.getElementById('slot-main').getBoundingClientRect(); return b.width > 0 && b.top >= m.top && b.right <= m.right && b.top < m.top + 60; })() }));
   ok(g.main === 'surface' && g.hint === 'Drag to turn' && g.r3, 'the tab Surface puts the figure there, with the same round arrow at its top right; its line says how to turn it and nothing of tapping', `("${g.hint}")`);
@@ -2894,7 +2909,7 @@ section('the picture first: phone', async () => {
   await xc.close();
   ({ ctx: xc, page: P } = await open(phone, plainAddr + '&info=1', true, true));
   st = await state(P);
-  ok(!st.dec && st.cuts.length === 1 && st.info && !(await seenOn(P, '.card')) && (await seenOn(P, '#info')), 'one opened on the address of the plain page with that cut is plain, with the cut kept; and info=1 opens the ⓘ');
+  ok(!st.dec && st.cuts.length === 1 && st.info && !(await seenOn(P, '.card')) && (await seenOn(P, '#about')), 'one opened on the address of the plain page with that cut is plain, with the cut kept; and info=1 opens the ⓘ\'s card');
   await xc.close();
   ({ ctx: xc, page: P } = await open(phone, 'k=3333&s=01', true, true));
   st = await state(P);
@@ -2931,7 +2946,7 @@ section('the picture first: widths, desktop, simple', async () => {
   }
   const desk = { viewport: { width: 1440, height: 900 } };
   ({ ctx: xc, page: P } = await open(desk, '', true, true));
-  const lay = () => P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), vis = (q) => { const el = document.querySelector(q), b = el.getBoundingClientRect(), cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && b.right > 0; }; const m = r('#slot-main'), w = r('#win'), app = r('.app'); return { cx: m.left + m.width / 2, mid: app.left + app.width / 2, mw: m.width, mh: m.height, left: m.left, winBottom: w.bottom, vh: window.innerHeight, c3: vis('#c3'), c2: vis('#c2'), small: r('#slot-small'), cards: vis('#cards'), feats: vis('#feats'), cut: vis('#cut'), lede: !!document.getElementById('about'), bar: r('.win-bar').top - m.bottom }; });
+  const lay = () => P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), vis = (q) => { const el = document.querySelector(q), b = el.getBoundingClientRect(), cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && b.right > 0; }; const m = r('#slot-main'), w = r('#win'), app = r('.app'); return { cx: m.left + m.width / 2, mid: app.left + app.width / 2, mw: m.width, mh: m.height, left: m.left, winBottom: w.bottom, vh: window.innerHeight, c3: vis('#c3'), c2: vis('#c2'), small: r('#slot-small'), cards: vis('#cards'), feats: vis('#feats'), cut: vis('#cut'), lede: !!document.querySelector('#about:not(dialog)'), bar: r('.win-bar').top - m.bottom }; });
   const d0 = await lay();
   ok(Math.abs(d0.cx - d0.mid) < 2 && d0.c2 && !d0.c3 && !d0.cards && !d0.feats && !d0.cut && !d0.lede && d0.bar >= 0 && d0.bar < 4 && d0.winBottom <= d0.vh, 'a wide screen, as the page opens: one picture, in the middle of the page, with the bar under it, all in sight; no paragraph, no second picture, nothing of the cutting', `(the picture ${Math.round(d0.mw)} by ${Math.round(d0.mh)} px; the window ends at ${Math.round(d0.winBottom)} of ${d0.vh})`);
   {
@@ -2954,11 +2969,11 @@ section('the picture first: widths, desktop, simple', async () => {
   ok(d1.c3 && d1.c2 && d1.cards && d1.feats && d1.cut && g.beside && g.ratio > 1.5 && g.cardsBeside && Math.abs(d1.mw - d0.mw) < 1.5 && d1.left < d0.left - 100 && d1.winBottom <= d1.vh && g.foot >= 0 && g.foot < 20 && g.left >= 0 && g.left < 20 && g.under >= 0 && g.under < 16, 'Decompose pressed: the picture moves aside, as wide as it was; the other picture stands small beside it, over the cards; the features and the line stand under the bar, Cut at the picture\'s foot; and the whole window is still in sight', `(the picture ${Math.round(d1.mw)} by ${Math.round(d1.mh)} px, ${Math.round(d0.left - d1.left)} px to the left; the window ends at ${Math.round(d1.winBottom)} of ${d1.vh})`);
   {
     const m0 = await placeOf(P);
-    await P.click('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2);
-    g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), i = r('#info'), bar = r('.win-bar'), m = r('#slot-main'), b = r('#info-btn'); return { over: i.bottom <= bar.top && i.top >= m.top && i.left >= m.left && i.right <= m.right + 1, by: Math.abs(i.right - b.right) < 60, inSight: i.top >= 0 && i.bottom <= window.innerHeight, w: i.width, text: document.getElementById('info').innerText.replace(/\s+/g, ' ').trim(), pos: getComputedStyle(document.getElementById('info')).position }; });
-    ok(g.over && g.by && g.inSight && g.pos === 'absolute' && g.w <= 440 && /^3333 A sphere with four cone points of order 3\./.test(g.text) && samePlace(m0, await placeOf(P)), 'the ⓘ on a wide screen opens over the corner of the picture, right above its button, in sight, and moves nothing', `(${Math.round(g.w)} px wide)`);
+    await P.click('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2); await aboutRest(P);
+    g = await P.evaluate(() => { const d = document.getElementById('about'), i = d.querySelector('.about-sheet').getBoundingClientRect(), s = window.fn.about.state(); const root = document.documentElement.getBoundingClientRect(); return { mid: Math.abs((i.left + i.right) / 2 - (root.left + root.width / 2)), inSight: i.top >= 0 && i.bottom <= window.innerHeight && i.left >= 0 && i.right <= window.innerWidth, w: i.width, modal: d.matches(':modal'), id: s.id, cut: s.cut, text: d.innerText.replace(/\s+/g, ' ').trim() }; });
+    ok(g.modal && g.mid < 1.5 && g.inSight && g.w >= 480 && g.w <= 1000 && g.id === '3333' && g.cut && /A sphere with four cone points of order 3\./.test(g.text) && samePlace(m0, await placeOf(P)), 'the ⓘ on a wide screen opens its card in the middle of the window, in sight, and moves nothing (the scissors are on here, so it says how the surface is cut too)', `(${Math.round(g.w)} px wide)`);
     await P.keyboard.press('Escape'); await P.waitForFunction(() => window.fn.state().info === false); await waitFrames(P, 2);
-    ok(!(await seenOn(P, '#info')) && !(await state(P)).info, 'Escape puts it away');
+    ok(!(await seenOn(P, '#about')) && !(await state(P)).info, 'Escape puts it away');
   }
   await scissors(P); await P.waitForFunction(() => window.fn.state().dec === false); await waitFrames(P, 2);
   const d2 = await lay();
@@ -3560,24 +3575,24 @@ section('the toy: phone controls, cuts, and device state', async () => {
   }
   {
     const before = await lie(P);
-    await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2);
-    let o = await P.evaluate(() => { const el = document.getElementById('info'), r = el.getBoundingClientRect(), s = document.getElementById('slot-main').getBoundingClientRect(); return { pos: getComputedStyle(el).position, over: r.top < s.bottom - 20 && r.bottom <= s.bottom + 12 && r.top >= s.top, inScreen: r.left >= 0 && r.right <= window.innerWidth, text: el.innerText.length }; });
+    await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2); await aboutRest(P);
+    let o = await P.evaluate(() => { const d = document.getElementById('about'), r = d.querySelector('.about-sheet').getBoundingClientRect(); return { modal: d.matches(':modal'), inScreen: r.left >= -0.5 && r.right <= window.innerWidth + 0.5 && r.top >= 0 && r.bottom <= window.innerHeight + 0.5, foot: window.innerHeight - r.bottom, top: r.top, text: d.innerText.length }; });
     let now = await lie(P);
-    ok((await state(P)).info && o.pos === 'absolute' && o.over && o.inScreen && o.text > 80 && sameBox(before.slot, now.slot) && sameBox(before.cards, now.cards) && still(now), 'the ⓘ: what this surface is comes up over the foot of the picture, and pushes nothing');
-    await P.touchscreen.tap(now.slot.x + 14, now.slot.y + 14); await P.waitForFunction(() => window.fn.state().info === false); await waitFrames(P, 2);
+    ok((await state(P)).info && o.modal && o.inScreen && o.foot < 1 && o.top >= 12 && o.text > 80 && sameBox(before.slot, now.slot) && sameBox(before.cards, now.cards) && still(now), 'the ⓘ: the card of this surface comes up from the foot of the screen, over the toy, and pushes nothing', `(the card from ${Math.round(o.top)} px down)`);
+    await P.touchscreen.tap(Math.round(now.slot.x + now.slot.w / 2), 5); await P.waitForFunction(() => window.fn.state().info === false); await waitFrames(P, 2);
     st = await state(P);
-    ok(!st.info && st.sel.length === 0, 'a touch on the picture puts it away');
+    ok(!st.info && st.sel.length === 0, 'a touch on the dimmed page above the card puts it away');
     // (the notes: a "?" beside the title opened a paragraph whose last words opened them, until the evening of Thu 3
-    // Dec 2026; the last line of what the ⓘ says does now)
-    await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2);
-    await P.tap('#info-notes'); await P.waitForFunction(() => window.fn.state().notes === true); await waitFrames(P, 2);
+    // Dec 2026; then the last line of what the ⓘ said did, and now the foot of the ⓘ's card does)
+    await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2); await aboutRest(P);
+    await P.tap('#about [data-notes]'); await P.waitForFunction(() => window.fn.state().notes === true); await waitFrames(P, 2);
     st = await state(P);
     o = await P.evaluate(() => { const n = document.getElementById('notes'), r = n.getBoundingClientRect(), c = document.getElementById('notes-close').getBoundingClientRect(); n.scrollTop = 300; return { open: n.open, pos: getComputedStyle(n).position, covers: r.left <= 0.5 && r.top <= 0.5 && r.right >= window.innerWidth - 0.5 && r.bottom >= window.innerHeight - 0.5, scrolls: n.scrollHeight > n.clientHeight + 200, at: n.scrollTop, close: c.width >= 36 && c.top >= 0 && c.right <= window.innerWidth, toyText: /Toy/.test(n.innerText), page: window.scrollY }; });
-    ok(st.notes && !st.info && o.open && o.pos === 'fixed' && o.covers && o.scrolls && o.at === 300 && o.close && o.toyText && o.page === 0, 'its last line, "What is drawn": the notes come up over the whole page and scroll in themselves, with a button to close them; what the ⓘ said is put away, and the page under them does not move');
+    ok(st.notes && !st.info && o.open && o.pos === 'fixed' && o.covers && o.scrolls && o.at === 300 && o.close && o.toyText && o.page === 0, 'at the card\'s foot, "What is drawn": the notes come up over the whole page and scroll in themselves, with a button to close them; the card is put away, and the page under them does not move');
     await P.tap('#notes-close'); await P.waitForFunction(() => window.fn.state().notes === false); await waitFrames(P, 2);
     now = await lie(P);
     ok(!(await state(P)).notes && (await P.evaluate(() => getComputedStyle(document.getElementById('notes')).display)) === 'none' && sameBox(before.slot, now.slot) && still(now), 'the button puts them away, and the page is as it was');
-    await P.evaluate(() => { document.getElementById('info-btn').click(); document.getElementById('info-notes').click(); }); await P.waitForFunction(() => window.fn.state().notes === true);
+    await P.evaluate(() => { document.getElementById('info-btn').click(); document.querySelector('#about [data-notes]').click(); }); await P.waitForFunction(() => window.fn.state().notes === true);
     const up = (await state(P)).notes;
     await P.keyboard.press('Escape'); await P.waitForFunction(() => window.fn.state().notes === false); await waitFrames(P, 2);
     ok(up && !(await state(P)).notes && (await state(P)).cuts.length === 2, 'and so does Escape');
@@ -3665,9 +3680,13 @@ section('the toy: links, viewer band, wide screen, and simple', async () => {
     let v = await lie(V);
     ok(v.toy && (await state(V)).cuts.length === 3 && still(v) && v.out.length === 0 && v.band.h >= 49.5 && Math.abs(v.band.b - v.H) < 1 && v.cards.b <= v.band.y + 0.5, 'with the band Spacesheep\'s viewer adds at the foot of a framed page: the band keeps its room, and the whole toy, with three cuts, ends above it', `(the band from ${Math.round(v.band.y)} px of ${v.H}; the cuts' box ends at ${Math.round(v.cards.b)})`);
     ok(v.slot.h < v.slot.w - 20 && v.slot.h >= 140 && v.slot.w >= 448 - 20, 'on a screen this short the picture gives way, and nothing else does', `(${px(v.slot)})`);
-    await V.evaluate(() => { document.getElementById('info-btn').click(); document.getElementById('info-notes').click(); }); await V.waitForFunction(() => window.fn.state().notes === true); await waitFrames(V, 2);
+    await V.evaluate(() => { document.getElementById('info-btn').click(); document.querySelector('#about [data-notes]').click(); }); await V.waitForFunction(() => window.fn.state().notes === true); await waitFrames(V, 2);
     g = await V.evaluate(() => { const n = document.getElementById('notes').getBoundingClientRect(), b = document.querySelector('[data-ss-colophon]').getBoundingClientRect(); return { sheet: n.bottom, band: b.top }; });
     ok((await state(V)).notes && g.sheet <= g.band + 0.5 && g.sheet > g.band - 2, 'and the notes\' sheet ends at the band\'s head: no line of it is read through the band', `(the sheet ends at ${Math.round(g.sheet)}, the band begins at ${Math.round(g.band)})`);
+    await V.evaluate(() => { document.getElementById('notes-close').click(); }); await V.waitForFunction(() => window.fn.state().notes === false); await waitFrames(V, 2);
+    await V.evaluate(() => window.fn.about.open()); await V.waitForFunction(() => window.fn.state().info === true); await waitFrames(V, 2); await aboutRest(V);
+    g = await V.evaluate(() => { const s = document.querySelector('#about .about-sheet').getBoundingClientRect(), b = document.querySelector('[data-ss-colophon]').getBoundingClientRect(); return { sheet: s.bottom, top: s.top, band: b.top }; });
+    ok(g.sheet <= g.band + 0.5 && g.sheet > g.band - 2 && g.top >= 0, 'and so does the ⓘ\'s card: it comes up from the band\'s head, not from under it', `(the card ends at ${Math.round(g.sheet)}, the band begins at ${Math.round(g.band)})`);
     await vc.close();
     const { ctx: mc, page: M } = await open({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, cut3, true, true);
     await addBand(M); await rest(M);
@@ -4355,61 +4374,92 @@ section('his notes of the evening of Thu 3 Dec 2026: what stands where', async (
   }
   { const { ctx: ic, page: I } = await open({ viewport: { width: 1280, height: 900 } }, 'k=237&info=1', true, true);
     await rest(I);
-    const told = async (sig) => { if (sig) { await I.fill('#custom-in', sig); await I.waitForFunction((s) => window.fn.state().sig === s, sig.replace(/i/g, '∞')); await waitFrames(I, 2); } return I.evaluate(() => document.getElementById('info').innerText.replace(/\s+/g, ' ').trim()); };
+    // (the card is over the page: it is put away, the surface typed, and the card brought up again)
+    const told = async (sig) => { if (sig) { await I.evaluate(() => window.fn.about.close()); await I.fill('#custom-in', sig); await I.waitForFunction((s) => window.fn.state().sig === s, sig.replace(/i/g, '∞')); await I.evaluate(() => window.fn.about.open()); await waitFrames(I, 2); await aboutRest(I); } return I.evaluate(() => document.getElementById('about').innerText.replace(/\s+/g, ' ').trim()); };
     const t237 = await told(''), t23i = await told('23i'), t2346 = await told('2346');
-    ok(/^237 /.test(t237) && /Hurwitz/.test(t237) && /Klein.s quartic/.test(t237) && /^23∞ /.test(t23i) && /modular surface/.test(t23i) && /Gauss/.test(t23i) && ![t237, t23i, t2346].some((t) => /\barea\b/i.test(t)) && [t237, t23i, t2346].every((t) => /Euler characteristic/.test(t) && /What is drawn$/.test(t)), 'the ⓘ says of a surface where it has come up (237: Hurwitz, and Klein\'s quartic; 23∞: the modular surface), and of none its area', `(237: ${t237.length} letters; 23∞: ${t23i.length}; 2346, which has no story: ${t2346.length})`);
+    ok(/237/.test(t237) && /Hurwitz/.test(t237) && /Klein/.test(t237) && /23∞/.test(t23i) && /modular/i.test(t23i) && ![t237, t23i, t2346].some((t) => /\barea\b/i.test(t)) && [t237, t23i, t2346].every((t) => /What is drawn/.test(t)), 'the ⓘ\'s card says of a surface where it has come up (237: Hurwitz, and Klein; 23∞: the modular surface), and of none its area', `(237: ${t237.length} letters; 23∞: ${t23i.length}; 2346, which has no card of its own: ${t2346.length})`);
     await ic.close();
   }
 }, 8);
 
-// ---- the ⓘ tells a story (his ask, Fri 4 Dec 2026, about 20:20: "The information cards should say stuff about the
-// Orbifold , the whole thing about cutting into parts, just basic information, and some historical information about
-// who looked at it, when it appeared, how, why it's significant"; his note of 18:13 that day: "focus more on this
-// human element rather than technical stuff")
-section('the ⓘ tells a story', async () => {
+// ---- the ⓘ's card (his ask, Fri 4 Dec 2026: "when clicking on i, it should pop up some information explaining why
+// that orbifold is significant. Maybe make it a larger card, which pops up on the screen and has compelling lay out
+// explaining why it's significant, personal connections, maybe connections with other fields. Actually, you can make
+// this card interactive, so it pops up, and then people can click to view more things … This information card should
+// be viewable on mobile … It shouldn't be very heavy on text, but heavy on history, connection, and people"; and his
+// word that evening on the cutting into pairs of pants: "The Fenchel-Nielsen functionality is advanced, so it's hidden
+// away, and instead they should have more generally available information there". Until then the ⓘ told a story in a
+// paragraph under the bar, with two accounts folded under it: his ask of 20:20 that day.)
+section('the ⓘ\'s card', async () => {
   const card = (P) => P.evaluate(() => {
-    const el = document.getElementById('info'), r = el.getBoundingClientRect(), m = document.getElementById('slot-main').getBoundingClientRect(), s = el.querySelector('.story');
-    const go = document.getElementById('go2'), gr = go && go.getClientRects().length ? go.getBoundingClientRect() : null;
+    const d = document.getElementById('about'), r = d.querySelector('.about-sheet').getBoundingClientRect(), body = document.getElementById('about-body'), s = window.fn.about.state();
+    const box = (q) => { const e = d.querySelector(q); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
+    const up = (e) => e.getClientRects().length > 0;
     return {
-      story: s ? s.dataset.story : null, text: s ? s.textContent : '', all: el.innerText.replace(/\s+/g, ' ').trim(),
-      more: [...el.querySelectorAll('details.more')].map((d) => ({ key: d.dataset.more, open: d.open, line: d.querySelector('summary').textContent, h: d.querySelector('summary').getBoundingClientRect().height, n: d.querySelectorAll('p').length, said: [...d.querySelectorAll('p')].map((p) => p.textContent).join(' ') })),
-      top: r.top, bottom: r.bottom, mainTop: m.top, goBottom: gr ? gr.bottom : null, scrolls: el.scrollHeight > el.clientHeight + 1, at: el.scrollTop, wide: document.documentElement.scrollWidth - window.innerWidth, tall: document.documentElement.scrollHeight,
-      order: [...el.children].map((c) => (c.matches('.story') ? 'story' : c.matches('details.more') ? c.dataset.more : c.matches('.info-foot') ? 'foot' : 'p')).join(' '),
+      ...s, text: d.innerText.replace(/\s+/g, ' ').trim(), modal: d.matches(':modal'), back: !document.getElementById('about-back').hidden,
+      // (the middle is the root's: where a desk's browser keeps a gutter for the scrollbar, the root is narrower than the window, and the sheet stands in the root)
+      sheet: { x: r.left, y: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }, vw: window.innerWidth, vh: window.innerHeight, mid: (() => { const b = document.documentElement.getBoundingClientRect(); return b.left + b.width / 2; })(),
+      a: box('.ab-a'), b: box('.ab-b'), scrolls: body.scrollHeight > body.clientHeight + 1, at: body.scrollTop, wide: document.documentElement.scrollWidth - window.innerWidth,
+      years: [...d.querySelectorAll('.ab-history:not(.ab-kindstory) .ab-y')].map((y) => y.textContent), rows: [...d.querySelectorAll('.ab-row')].filter(up).map((b) => b.getBoundingClientRect().height),
+      chips: [...d.querySelectorAll('.ab-chip')].filter(up).map((c) => c.getBoundingClientRect().height), kindline: !!d.querySelector('.ab-kindline'), tile: (d.querySelector('.ab-tile[data-go^="kind-"]') || { dataset: {} }).dataset.go || '',
+      labels: [...d.querySelectorAll('.ab-label')].map((l) => l.textContent), address: window.fn.state().address, page: window.fn.state().sig, expanded: document.getElementById('info-btn').getAttribute('aria-expanded'),
     };
   });
   const shown = (P, sig) => P.waitForFunction((s) => window.fn.state().sig === s, sig).then(() => waitFrames(P, 2));
-  const tell = async (P, typed, sig = typed) => { await P.fill('#custom-in', typed); await shown(P, sig); return card(P); };
+  // (the card is over the page, and the page under it cannot be typed in: it is put away, the surface typed, and brought up again)
+  const tell = async (P, typed, sig = typed) => { await P.evaluate(() => window.fn.about.close()); await P.fill('#custom-in', typed); await P.evaluate(() => document.getElementById('custom-in').blur()); await shown(P, sig); await P.evaluate(() => window.fn.about.open()); await waitFrames(P, 2); await aboutRest(P); return card(P); };
+  const press = async (P, sel) => { await P.click(sel); await waitFrames(P, 2); return card(P); };
 
   // ---- a desk
   const { ctx: dc, page: D } = await open({ viewport: { width: 1280, height: 860 } }, 'k=237&info=1', true, true);
-  await rest(D);
+  await rest(D); await aboutRest(D);
   let g = await card(D);
-  ok(g.story === '237' && /Hurwitz proved his bound in 1893/.test(g.text) && /Fricke found it in 1899/.test(g.text) && g.order === 'p p story p cut orb foot', 'a surface of the famous list has its story on the card: who, and when, after what it is and before how it comes apart (237: Hurwitz, 1893; Fricke, 1899)', `(${g.text.length} letters; ${g.order})`);
-  ok(g.more.length === 2 && g.more.every((x) => !x.open) && g.more[0].line === 'Cutting into pairs of pants' && g.more[1].line === 'Orbifolds, and who named them' && !/Fenchel and Jakob Nielsen/.test(g.all), 'the two accounts that hold for every surface, of the cut and of the word, are two lines on the card, folded away', `("${g.more.map((x) => x.line).join('", "')}")`);
-  ok(g.top >= g.mainTop && !g.scrolls && g.wide <= 0, 'as it opens the card stands over the picture, all of it in sight', `(top ${Math.round(g.top)}, the picture's ${Math.round(g.mainTop)})`);
-  const before = await state(D);
-  await D.click('#info details[data-more="cut"] > summary'); await waitFrames(D, 3);
+  ok(g.open && g.modal && g.id === '237' && g.own && g.base && g.sig === '237' && /Hurwitz/.test(g.name) && g.hook.length > 40 && g.pills.includes('Hyperbolic') && g.pills.includes('one shape only') && g.expanded === 'true', 'an address with info=1 opens the card of the surface on the page: its signature on a key, its name, what it is, and a line of why it matters (237: the Hurwitz orbifold; hyperbolic; one shape only)', `(${g.name}: ${g.hook})`);
+  ok(g.people.includes('hurwitz') && g.people.includes('klein') && g.years.includes('1893') && g.events.length >= 3 && g.links.length >= 2 && g.kin.length >= 2 && g.tile === 'kind-triangle' && g.labels.join(', ') === 'People, History, Connections, Relatives, Its kind', 'it is of people, history and connections: who (Klein and Hurwitz among them), a line of years (1893 among them), the fields it turns up in, its relatives, its kind', `(${g.people.length} people; ${g.years.join(' ')}; ${g.links.join(', ')}; ${g.kin.join(' ')})`);
+  ok(Math.abs((g.sheet.x + g.sheet.r) / 2 - g.mid) < 1.5 && g.sheet.y >= 0 && g.sheet.b <= g.vh && g.a && g.b && g.b.x >= g.a.r - 1 && Math.abs(g.a.y - g.b.y) < 40 && g.wide <= 0, 'on a wide screen the card stands in the middle of the window, in two columns: the surface and its people on the left, its history and connections on the right', `(the sheet ${Math.round(g.sheet.w)} by ${Math.round(g.sheet.h)} px)`);
+  ok(!/\barea\b/i.test(g.text) && !/scissors/i.test(g.text) && !g.cut && !g.labels.includes('Cut into pairs of pants'), 'nothing on it of the area or of the scissors, and nothing of how this surface is cut: that is put away with the scissors');
+  // (a year of the history opens in place)
+  const before = await state(D), k93 = g.years.indexOf('1893');
+  g = await press(D, `#about [data-toggle="237:events:${k93}"]`);
+  const more = await D.evaluate((k) => { const li = document.querySelector(`#about [data-item="237:events:${k}"]`), m = li.querySelector('.ab-more'), b = li.querySelector('.ab-row'); return { open: b.getAttribute('aria-expanded'), seen: m.getClientRects().length > 0, text: m.querySelector('p').textContent, who: [...m.querySelectorAll('.ab-chip')].map((c) => c.dataset.go) }; }, k93);
+  ok(more.open === 'true' && more.seen && /Hurwitz/.test(more.text) && more.text.length <= 240 && more.who.includes('p-hurwitz') && g.opened.includes(`237:events:${k93}`) && (await state(D)).address === before.address, 'a year pressed opens what happened then, in a sentence or two, with who did it; the address is as it was', `("${more.text}")`);
+  // (a person)
+  g = await press(D, `#about [data-item="237:events:${k93}"] .ab-chip[data-go="p-hurwitz"]`);
+  ok(g.place === 'person' && g.id === 'hurwitz' && g.name === 'Adolf Hurwitz' && /1859–1919/.test(g.text) && g.depth === 1 && g.back && g.events.length >= 1 && /&info=p-hurwitz$/.test(g.address) && g.page === '237', 'a person pressed: their page, with their years and where they come in on these cards; the address says where the card stands, and the page under it has not changed', `(${g.text.slice(0, 110)})`);
+  g = await press(D, '#about .ab-ev .ab-row[data-go="237"]');
+  ok(g.place === 'card' && g.id === '237' && g.depth === 2 && !g.base && !g.put && g.opened.some((x) => /^237:events:\d+$/.test(x)), 'a line of theirs pressed leads to the card it is on, with that line open (and no offer to show 237 on the page: it is there)');
+  await D.click('#about-back'); await waitFrames(D, 2); await D.keyboard.press('Backspace'); await waitFrames(D, 2);
   g = await card(D);
-  ok(g.more[0].open && !g.more[1].open && g.more[0].n === 3 && /pairs of pants: pieces with three ends/.test(g.more[0].said) && /Length, and the Twist/.test(g.more[0].said) && /Riemann counted in 1857/.test(g.more[0].said) && /Fenchel and Jakob Nielsen worked this out in Copenhagen/.test(g.more[0].said) && /printed only in 2003/.test(g.more[0].said) && /Mirzakhani/.test(g.more[0].said), 'its line pressed, the account of the cut opens: what cutting into pairs of pants is, then who thought of it and when (Riemann 1857; Fenchel and Nielsen, printed in 2003; Mirzakhani)');
-  ok(g.top >= g.mainTop && g.scrolls && (g.goBottom === null || g.top >= g.goBottom - 1) && (await state(D)).address === before.address, 'opened, the card is held under the buttons at the picture\'s head and scrolls within itself; the address is as it was', `(top ${Math.round(g.top)}, the button's foot ${g.goBottom === null ? 'n/a' : Math.round(g.goBottom)})`);
-  await D.click('#info details[data-more="orb"] > summary'); await waitFrames(D, 3);
+  ok(g.depth === 0 && g.base && g.id === '237' && !g.back && /&info=1$/.test(g.address) && g.opened.includes(`237:events:${k93}`), 'Back, and then the Backspace key, lead the way he came: the first card again, the line he opened still open');
+  // (a connection, and its field)
+  await D.click('#about [data-toggle="237:links:0"]'); await waitFrames(D, 2);
+  const field = await D.evaluate(() => { const li = document.querySelector('#about [data-item="237:links:0"]'), b = li.querySelector('.ab-more [data-go^="f-"]'); return { seen: li.querySelector('.ab-more').getClientRects().length > 0, go: b ? b.dataset.go : '', text: li.querySelector('.ab-more p').textContent }; });
+  g = await press(D, `#about [data-item="237:links:0"] .ab-more [data-go="${field.go}"]`);
+  ok(field.seen && /^f-[a-z]+$/.test(field.go) && field.text.length > 40 && field.text.length <= 240 && g.place === 'field' && 'f-' + g.id === field.go && g.links.length >= 1 && g.depth === 1 && g.address.endsWith('&info=' + field.go), 'a connection pressed opens what it is; "More in" its field leads to every place the cards meet that field', `(${field.go}: ${g.links.length} places)`);
+  await D.click('#about-back'); await waitFrames(D, 2);
+  // (a relative: its card is read without the page changing, until he asks for it)
   g = await card(D);
-  ok(g.more[1].open && g.more[1].n === 2 && /An orbifold is a pattern folded up/.test(g.more[1].said) && /John Conway’s notation of 1992/.test(g.more[1].said) && /Satake defined the general object in 1956/.test(g.more[1].said) && /a vote in William Thurston’s course at Princeton in 1976–77/.test(g.more[1].said), 'the account of the word opens likewise: what an orbifold is and how the signature lists it, then Satake (1956) and the vote in Thurston\'s course (1976–77)');
-  await D.click('#info details[data-more="orb"] > summary'); await waitFrames(D, 3);
-  const down = await D.evaluate(() => { const el = document.getElementById('info'); el.scrollTop = 300; return el.scrollTop; });
-  g = await tell(D, 'oi', 'o∞');
-  ok(g.story === 'oi' && /Markov met those numbers in 1879/.test(g.text) && /McShane/.test(g.text) && g.more[0].open && !g.more[1].open, 'another surface has another story (o∞: Markov, 1879; McShane), and the account he opened is still open, the other still folded');
-  ok(down >= 250 && g.at === 0, 'the card had been scrolled down within itself: with another surface it is read from its head again', `(from ${Math.round(down)} px to ${Math.round(g.at)})`);
-  await D.click('#info details[data-more="cut"] > summary'); await waitFrames(D, 3);
+  const rel = g.kin[0];
+  g = await press(D, `#about .ab-kinkey[data-go="${rel}"]`);
+  ok(g.place === 'card' && g.id === rel && g.own && !g.base && g.put && g.depth === 1 && g.page === '237', 'a relative pressed: its card, and the page under it still has 237', `(${rel}: ${g.name})`);
+  await D.click('#about .ab-show'); await D.waitForFunction(() => { const s = window.fn.about.state(); return s.base && s.depth === 0; }); await rest(D); await aboutRest(D);
+  g = await card(D);
+  ok(g.open && g.id === rel && g.base && g.depth === 0 && !g.put && !g.back && g.page !== '237' && /&info=1$/.test(g.address) && (await D.evaluate((id) => window.fn.famous.tree().entries.find((e) => e.id === id).text === window.fn.state().sig, rel)), '"Show it on the page" puts that surface up: the card is now of the surface on the page', `(${g.page})`);
+  // (its kind; everyone)
+  g = await tell(D, '237');
+  g = await press(D, '#about .ab-tile[data-go="kind-triangle"]');
+  ok(g.id === 'kind-triangle' && !g.own && g.sig === '' && g.name.length > 3 && g.events.length >= 3 && g.kin.length >= 3 && g.labels.includes('Among them') && g.depth === 1, 'its kind has a card too: the kind\'s own history, and surfaces of that kind to go to', `(${g.name}: ${g.events.length} years; ${g.kin.join(' ')})`);
+  g = await press(D, '#about .ab-foot [data-go="people"]');
+  ok(g.place === 'people' && g.depth === 2 && g.chips.length >= 100 && g.labels[0] === 'Born before 1800' && /&info=people$/.test(g.address), '"Everyone": all the people of the cards, by the half century they were born in', `(${g.chips.length} people; ${g.labels.join(', ')})`);
+  await D.keyboard.press('Escape'); await D.waitForFunction(() => window.fn.state().info === false); await waitFrames(D, 2);
+  ok(!(await D.locator('#about').isVisible()) && !/info=/.test((await state(D)).address) && (await D.evaluate(() => document.getElementById('info-btn').getAttribute('aria-expanded') === 'false' && document.activeElement === document.getElementById('info-btn'))), 'Escape puts the card away from wherever it stands; the address says nothing of it, and the keys are back on the ⓘ');
+  // (surfaces with no card of their own, and one written another way)
   g = await tell(D, '732');
-  ok(g.story === '237' && /Hurwitz proved his bound in 1893/.test(g.text) && g.more.every((x) => !x.open), 'the same surface written another way has the same story (732 is 237); an account he closed stays closed');
-  g = await tell(D, '2346');
-  ok(g.story === 'kind' && /^Henri Poincaré showed in 1882/.test(g.text), 'a surface that is not on the list has the story of its kind (2346: Poincaré, 1882)');
-  g = await tell(D, '2,3,11', '23(11)');
-  const tri = g;
+  ok(g.id === '237' && g.own && /Hurwitz/.test(g.name), 'the same surface written another way has the same card (732 is 237)');
+  const t2346 = await tell(D, '2346'), tri = await tell(D, '2,3,11', '23(11)');
   g = await tell(D, 'ooooo');
-  ok(tri.story === 'kind' && /^A triangle group/.test(tri.text) && /omnibus at Coutances/.test(tri.text) && g.story === 'kind' && /^A closed surface with five handles\. Bernhard Riemann counted in 1857/.test(g.text) && /Here they are 24/.test(g.text), 'a triangle that is not on the list has the triangles\' story (Schwarz, Poincaré); a closed surface with five handles has Riemann\'s count, 24');
-  // (a sample of the list, one or two of each kind: each opens with its own story, and none speaks of the area or the scissors)
+  ok(t2346.id === 'kind-cone' && !t2346.own && t2346.kindline && t2346.name === 'A sphere with cone points of orders 2, 3, 4 and 6' && t2346.pills.includes('2 numbers of shape') && t2346.events.length >= 2 && tri.id === 'kind-triangle' && tri.kindline && tri.pills.includes('one shape only') && g.id === 'kind-closed' && g.kindline && g.pills.includes('24 numbers of shape'), 'a surface that is not on the list has its kind\'s card under its own head: what it is and how many numbers its shape takes are its own, the story its kind\'s (2346; 2,3,11, a triangle; five handles, 24 numbers)', `(${t2346.name}; ${tri.name}; ${g.name})`);
+  // (a sample of the list, one or two of each kind: each opens with a card of its own, and none speaks of the area or the scissors)
   const sample = ['star-532', 'cross-rp2', 'frieze-ix', 'wp-2star22', 'wp-o', 'star-642', '2-3-13', '23i', '25i', 'fff', 'star-bar-3', 'ooo', '22222', 'xxx'];
   const list = await D.evaluate(() => window.fn.famous.tree().entries.map((e) => ({ id: e.id, ascii: e.ascii, text: e.text })));
   const bad = [];
@@ -4417,31 +4467,47 @@ section('the ⓘ tells a story', async () => {
     const e = list.find((x) => x.id === id);
     if (!e) { bad.push(id + ': not on the list'); continue; }
     const c = await tell(D, e.ascii, e.text);
-    if (c.story !== id || c.text.length < 90 || /\barea\b/i.test(c.all) || /scissors/i.test(c.all) || !/What is drawn$/.test(c.all)) bad.push(`${id}: ${c.story}, ${c.text.length} letters`);
+    if (c.id !== id || !c.own || c.name.length < 3 || c.hook.length < 40 || c.events.length + c.kindEvents + c.links.length < 1 || /\barea\b/i.test(c.text) || /scissors/i.test(c.text) || !/What is drawn/.test(c.text)) bad.push(`${id}: ${c.id}, "${c.name}"`);
   }
-  ok(bad.length === 0, `fourteen of the list, one or two of each kind, each open with a story of their own; none speaks of the area or of the scissors`, bad.length ? `(${bad.join('; ')})` : `(${sample.join(' ')})`);
-  await D.keyboard.press('Escape'); await D.waitForFunction(() => window.fn.state().info === false);
-  ok(!(await D.locator('#info').isVisible()), 'Escape puts the card away, as before');
+  ok(bad.length === 0, 'fourteen of the list, one or two of each kind, each open with a card of their own: a name, a line of why, and some history or connection; none speaks of the area or of the scissors', bad.length ? `(${bad.join('; ')})` : `(${sample.join(' ')})`);
   await dc.close();
 
   // ---- a phone
   const { ctx: pc, page: P } = await open({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=23i&info=1', true, true);
-  await rest(P);
+  await rest(P); await aboutRest(P);
   g = await card(P);
-  ok(g.story === '23i' && /John McKay noticed that 196884/.test(g.text) && g.wide <= 0 && g.more.every((x) => !x.open && x.h >= 40), 'on a phone the card is under the bar with its story (23∞: McKay, 196884), nothing wider than the screen, and each account\'s line is tall enough for a finger', `(lines ${g.more.map((x) => Math.round(x.h)).join(' and ')} px tall)`);
-  await P.tap('#info details[data-more="cut"] > summary'); await waitFrames(P, 3);
+  ok(g.id === '23i' && g.own && g.sheet.x <= 0.5 && g.sheet.r >= g.vw - 0.5 && Math.abs(g.sheet.b - g.vh) < 1 && g.sheet.y >= 12 && g.wide <= 0 && g.rows.length > 2 && g.rows.every((h) => h >= 40) && g.chips.every((h) => h >= 40) && (!g.a || !g.b || g.b.y >= g.a.b - 1), 'on a phone the card comes up from the foot of the screen, as wide as the screen, in one column; nothing is wider than the screen, and every line and every person is tall enough for a finger', `(${g.name}; lines ${Math.round(Math.min(...g.rows))} px tall or more)`);
+  const y0 = await P.evaluate(() => window.scrollY);
+  await P.evaluate(() => { document.getElementById('about-body').scrollTop = 240; }); await waitFrames(P, 2);
   g = await card(P);
-  ok(g.more[0].open && !g.scrolls && g.wide <= 0 && g.tall >= g.bottom + (await P.evaluate(() => window.scrollY)) - 1, 'tapped, the account opens in the page, which is read by scrolling the page: the card does not scroll within itself here');
+  ok(g.scrolls && g.at >= 200 && (await P.evaluate(() => window.scrollY)) === y0, 'it scrolls within itself, and the page under it keeps still', `(the card at ${Math.round(g.at)} px)`);
+  await P.evaluate(() => window.fn.about.go('people')); await waitFrames(P, 2);
+  const there = await card(P);
+  await P.tap('#about-back'); await waitFrames(P, 2);
+  g = await card(P);
+  ok(there.place === 'people' && there.at === 0 && there.back && g.place === 'card' && g.id === '23i' && g.at >= 200, 'another place is read from its head; Back brings the card again, where it was being read', `(at ${Math.round(g.at)} px)`);
+  await P.tap('#about .ab-people .ab-chip[data-go]'); await waitFrames(P, 2);
+  g = await card(P);
+  ok(g.place === 'person' && g.depth === 1 && g.back && g.events.length >= 1 && g.wide <= 0, 'a person tapped: their page');
   await pc.close();
 
-  // ---- the toy: the card lies over the picture there, and leaves the picture's head free
+  // ---- an address that names a place of the card
+  const { ctx: ac, page: A } = await open({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=237&info=p-klein', true, true);
+  await rest(A); await aboutRest(A);
+  g = await card(A);
+  ok(g.open && g.place === 'person' && g.id === 'klein' && g.depth === 1 && g.back && /&info=p-klein$/.test(g.address), 'an address can name where the card stands (info=p-klein: Felix Klein\'s page, over the card of 237)', `(${g.name}: ${g.events.length} places)`);
+  await A.tap('#about-back'); await waitFrames(A, 2);
+  g = await card(A);
+  ok(g.place === 'card' && g.id === '237' && g.base && /&info=1$/.test(g.address), 'and Back from it is the card of the surface on the page');
+  await ac.close();
+
+  // ---- the toy: the card comes up over it likewise
   const { ctx: tc, page: T } = await open({ viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=237&toy=1&info=1', true, true);
-  await rest(T);
+  await rest(T); await aboutRest(T);
   g = await card(T);
-  const tg = await T.evaluate(() => { const el = document.getElementById('info'), s = document.getElementById('slot-main').getBoundingClientRect(), r = el.getBoundingClientRect(); return { toy: window.fn.state().toy, pos: getComputedStyle(el).position, below: r.top - s.top, foot: r.bottom - s.bottom, pic: s.height, h: r.height }; });
-  ok(tg.toy && g.story === '237' && tg.pos === 'absolute' && tg.below >= 48 && (g.goBottom === null || g.top >= g.goBottom - 1) && tg.foot <= 12 && g.scrolls && g.wide <= 0, 'in the toy the card lies over the picture, under the buttons at its head, and scrolls within itself', `(the picture ${Math.round(tg.pic)} px tall, the card ${Math.round(tg.h)}, its top ${Math.round(tg.below)} px below the picture's)`);
+  ok((await state(T)).toy && g.id === '237' && g.modal && g.sheet.y >= 12 && Math.abs(g.sheet.b - g.vh) < 1 && g.wide <= 0, 'in the toy the card comes up over the toy likewise', `(the sheet ${Math.round(g.sheet.h)} px tall of ${g.vh})`);
   await tc.close();
-}, 6);
+}, 8);
 
 // ---- two fingers turn the pattern (his note, Thu 3 Dec 2026: "I just tried using two fingers to rotate on my iPad
 // and it didn't work. So I kind of want the rotation to work on the pattern. Actually, rotation should work in all,

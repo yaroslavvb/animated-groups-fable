@@ -1,0 +1,1179 @@
+{
+  "cards": {
+    "orbifold": {
+      "name": "Orbifolds",
+      "hook": "A pattern folded up so that every repeat lies on one copy. Such surfaces had been in use for almost a century when a class vote named them.",
+      "family": null,
+      "events": [
+        {
+          "y": 1881,
+          "who": [
+            "poincare",
+            "klein"
+          ],
+          "head": "Poincaré and Klein quarrel over a name",
+          "text": "Henri Poincaré, 27, at Caen, folds the hyperbolic plane by groups of motions and calls his functions Fuchsian. Felix Klein, who has been doing the same, writes from Leipzig: “I reject the name”; Poincaré answers: “I will not change it.”"
+        },
+        {
+          "y": 1956,
+          "who": [
+            "satake"
+          ],
+          "head": "Satake defines the V-manifold",
+          "text": "Ichirô Satake, 28, teaching in Tokyo and three years short of his doctorate, defines such spaces in any number of dimensions and calls them V-manifolds. His thesis carries the theorem of Gauss and Bonnet over to them."
+        },
+        {
+          "y": 1976,
+          "when": "1976–77",
+          "who": [
+            "thurston",
+            "browder"
+          ],
+          "head": "Thurston’s class votes on a word",
+          "text": "At Princeton William Thurston, 30, needs such spaces to study three-dimensional ones. He tries “foldamani”, then “manifolded”; after two months, his notes say, “we held a vote, and ‘orbifold’ won.” The word was William Browder’s."
+        },
+        {
+          "y": 1978,
+          "when": "1978–80",
+          "who": [
+            "thurston"
+          ],
+          "head": "Thurston sorts them all",
+          "text": "His notes sort the closed two-dimensional orbifolds: all are hyperbolic but four families he calls bad and a short table of folded spheres and planes. “The reader should unfold these orbifolds for himself, to appreciate their beauty.”"
+        },
+        {
+          "y": 1991,
+          "who": [
+            "conway",
+            "doyle",
+            "gilman",
+            "thurston"
+          ],
+          "head": "Orbifolds go to summer school",
+          "text": "In Minneapolis John Conway, Peter Doyle, Jane Gilman and William Thurston teach two weeks of geometry to school pupils, students and teachers in one class. Among the handouts: “The orbifold shop” and “A field guide to the orbifolds”."
+        },
+        {
+          "y": 1992,
+          "who": [
+            "conway",
+            "macbeath"
+          ],
+          "head": "Conway writes the features in a row",
+          "text": "John Conway’s notation names an orbifold by its features: a number for a cone point, ∗ for a mirror, o for a handle, × for a crosscap. He later calls it a form of the “signature” Murray Macbeath gave in 1967, which went back to Klein."
+        },
+        {
+          "y": 2008,
+          "who": [
+            "conway",
+            "burgiel",
+            "goodman-strauss"
+          ],
+          "head": "Three authors publish The Symmetries of Things",
+          "text": "John Conway, Heidi Burgiel and Chaim Goodman-Strauss publish their book of patterns and the orbifolds behind them, written in spurts over several years. “Conway is one of the best notation-makers in the world,” Goodman-Strauss says."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "y": 1985,
+          "who": [
+            "dixon",
+            "harvey",
+            "vafa",
+            "witten"
+          ],
+          "head": "Strings on orbifolds",
+          "text": "At Princeton Lance Dixon, Jeffrey Harvey, Cumrun Vafa and Edward Witten let strings move on a flat torus folded by a group of symmetries, and find a theory they can solve exactly. Folding became a standard way to make new string theories."
+        },
+        {
+          "field": "music",
+          "y": 2006,
+          "who": [
+            "tymoczko"
+          ],
+          "head": "The geometry of chords",
+          "text": "Dmitri Tymoczko, a composer at Princeton, shows in Science that chords are points of an orbifold: two-note chords fill a Möbius band with a mirror for an edge. Princeton calls it the first paper on music theory in the journal’s 127 years."
+        },
+        {
+          "field": "crystals",
+          "y": 2001,
+          "who": [
+            "fedorov",
+            "schoenflies",
+            "conway",
+            "thurston"
+          ],
+          "head": "The 230 symmetries of crystals",
+          "text": "In 1891 Evgraf Fedorov and Arthur Schoenflies each list the ways a crystal can repeat in space; by letter they settle on 230 by 1892. In 2001 Conway, Thurston and two others derive the list afresh, most of it from the 17 wallpaper patterns."
+        },
+        {
+          "field": "everyday",
+          "who": [
+            "thurston"
+          ],
+          "head": "A barber shop and a billiard table",
+          "text": "Thurston’s chapter on orbifolds begins with rooms: one mirror on a wall, a barber shop with mirrors on facing walls, a billiard table. The room is the orbifold; the pattern is the room together with all its reflections."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-star-2222",
+          "why": "Thurston’s billiard table"
+        },
+        {
+          "id": "wp-2222",
+          "why": "Thurston’s rectangular pillow"
+        },
+        {
+          "id": "wp-star-cross",
+          "why": "the space of two-note chords"
+        },
+        {
+          "id": "23i",
+          "why": "among the first, from number theory"
+        },
+        {
+          "id": "bad-3",
+          "why": "the teardrop: no pattern folds to it"
+        }
+      ],
+      "sources": [
+        {
+          "t": "W. Thurston, The Geometry and Topology of Three-Manifolds, chapter 13: Orbifolds (notes of 1980)",
+          "u": "https://library.slmath.org/books/gt3m/PDF/13.pdf"
+        },
+        {
+          "t": "M. Davis, Lectures on orbifolds and reflection groups (2008), with a participant’s account of the vote",
+          "u": "https://people.math.osu.edu/davis.12/papers/lectures%20on%20orbifolds.pdf"
+        },
+        {
+          "t": "University of Arkansas News on The Symmetries of Things, with Goodman-Strauss’s words (2008)",
+          "u": "https://news.uark.edu/articles/10488/mathematicians-reveal-secrets-of-the-ancient-and-universal-art-of-symmetry"
+        },
+        {
+          "t": "Orbifold (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Orbifold"
+        }
+      ]
+    },
+    "pants": {
+      "name": "Pairs of pants",
+      "hook": "A sphere with three openings, a waist and two cuffs. Sewn cuff to cuff, such pieces make every surface with two handles or more.",
+      "family": null,
+      "events": [
+        {
+          "y": 1857,
+          "who": [
+            "riemann"
+          ],
+          "head": "Riemann counts, and names no numbers",
+          "text": "At Göttingen Bernhard Riemann counts how many numbers fix the shape of a surface with handles, by arguments he never makes exact, and calls them moduli. Which measurements the numbers are, he leaves unsaid."
+        },
+        {
+          "y": 1897,
+          "when": "1897–1912",
+          "who": [
+            "fricke",
+            "klein",
+            "ahlfors"
+          ],
+          "head": "Fricke and Klein join small surfaces",
+          "text": "In 1,300 pages Robert Fricke and Felix Klein study the pair of pants and join such pieces edge to edge, one new number for each join. Lars Ahlfors later wrote that “an incredibly patient reader” might have discerned what the book foresaw."
+        },
+        {
+          "y": 1938,
+          "when": "1938–45",
+          "who": [
+            "nielsen",
+            "fenchel"
+          ],
+          "head": "Nielsen and Fenchel write a book in Copenhagen",
+          "text": "Jakob Nielsen lectures in Copenhagen in 1938–39 on the motions of the hyperbolic plane and begins a book. Werner Fenchel, dismissed at Göttingen in 1933 as a Jew and a refugee in Sweden from 1943 to 1945, writes it with him."
+        },
+        {
+          "y": 1978,
+          "when": "1978–80",
+          "who": [
+            "thurston"
+          ],
+          "head": "Thurston puts pants to daily use",
+          "text": "William Thurston’s Princeton notes cut a surface into pieces “called ‘pairs of pants’ from now on” and say the lengths and twists that fix its shape “are due to Nielsen and Fenchel”. His work makes their unprinted manuscript known."
+        },
+        {
+          "y": 1982,
+          "when": "1980s",
+          "who": [
+            "wolpert"
+          ],
+          "head": "Wolpert finds what the numbers measure",
+          "text": "Scott Wolpert shows that each length and its twist together measure volume in the space of all shapes, and that the measure comes out the same whichever curves are chosen. Geometers call it Wolpert’s magic formula."
+        },
+        {
+          "y": 2003,
+          "who": [
+            "fenchel",
+            "nielsen",
+            "schmidt-a"
+          ],
+          "head": "The manuscript is printed at last",
+          "text": "A draft meant for a Princeton series in 1948 never appeared: the authors kept revising, Nielsen died in 1959, and the original was stolen from Fenchel’s car. Asmus Schmidt of Copenhagen edits the book, 15 years after Fenchel’s death."
+        },
+        {
+          "y": 2004,
+          "who": [
+            "mirzakhani"
+          ],
+          "head": "Mirzakhani counts curves by removing pants",
+          "text": "In her Harvard thesis Maryam Mirzakhani finds the volume of the space of shapes one pair of pants at a time, and with it counts the closed curves that never cross themselves. On two handles their number grows as the sixth power of length."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "head": "A string splitting in two",
+          "text": "In string theory the picture of one closed string splitting into two is a pair of pants; physicists call it the pants diagram. Pictures of many strings meeting and parting are sewn from such pieces."
+        },
+        {
+          "field": "physics",
+          "y": 2019,
+          "who": [
+            "saad",
+            "shenker",
+            "stanford-d",
+            "mirzakhani"
+          ],
+          "head": "Gravity in two dimensions",
+          "text": "Phil Saad, Stephen Shenker and Douglas Stanford find exact answers for a model of gravity with one dimension of space and one of time. A key fact, they write, is Mirzakhani’s rule for the volumes."
+        },
+        {
+          "field": "topology",
+          "y": 2009,
+          "who": [
+            "kahn",
+            "markovic",
+            "agol"
+          ],
+          "head": "Good pants in three dimensions",
+          "text": "Jeremy Kahn and Vladimir Markovic show that every closed hyperbolic space of three dimensions has a surface with handles wrapped in it, sewn from pants with near-equal cuffs. Ian Agol’s 2012 proof of the virtual Haken conjecture uses it."
+        },
+        {
+          "field": "everyday",
+          "head": "The tailor’s words",
+          "text": "Geometers keep the tailor’s words: the three shortest paths from cuff to cuff are the seams, and a pair opened along its seams falls into two hexagons with six right angles each. In German the piece is a Hose."
+        }
+      ],
+      "kin": [
+        {
+          "id": "fff",
+          "why": "the pair of pants itself"
+        },
+        {
+          "id": "iii",
+          "why": "pants with three cusps for cuffs"
+        },
+        {
+          "id": "oo",
+          "why": "two pairs sewn along three curves"
+        },
+        {
+          "id": "of",
+          "why": "one pair, two of its cuffs sewn"
+        },
+        {
+          "id": "star-star-star",
+          "why": "pants with a mirror at each cuff"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Pair of pants (mathematics) (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Pair_of_pants_(mathematics)"
+        },
+        {
+          "t": "Jakob Nielsen (MacTutor biography, with the story of the manuscript)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Nielsen_Jakob/"
+        },
+        {
+          "t": "W. Thurston, The Geometry and Topology of Three-Manifolds, chapter 5 (notes of 1980)",
+          "u": "https://library.slmath.org/books/gt3m/PDF/5.pdf"
+        },
+        {
+          "t": "A. Wright, A tour through Mirzakhani’s work on moduli spaces of Riemann surfaces (2019)",
+          "u": "https://arxiv.org/abs/1905.01753"
+        }
+      ]
+    },
+    "kind-closed": {
+      "name": "Surfaces with handles",
+      "hook": "A sphere with handles and no edge. Counting the handles tells what it is; the shapes it can take have been studied since Riemann.",
+      "family": null,
+      "events": [
+        {
+          "y": 1857,
+          "who": [
+            "riemann",
+            "weierstrass"
+          ],
+          "head": "Riemann counts the shapes",
+          "text": "Bernhard Riemann’s paper on Abelian functions counts the shapes of surfaces with handles: six numbers for two handles, six more for each further one. Karl Weierstrass, who has sent the Berlin Academy a paper on the subject, withdraws it."
+        },
+        {
+          "y": 1882,
+          "who": [
+            "klein",
+            "poincare",
+            "koebe"
+          ],
+          "head": "Klein and Poincaré race for one theorem",
+          "text": "Felix Klein and Henri Poincaré each claim that every surface with two or more handles is the hyperbolic plane rolled up; Klein’s health gives way that autumn. Proofs come only in 1907, from Poincaré and from Paul Koebe."
+        },
+        {
+          "y": 1939,
+          "who": [
+            "teichmuller",
+            "fenchel"
+          ],
+          "head": "Teichmüller maps the space of all shapes",
+          "text": "Oswald Teichmüller finds that the shapes of one surface, its curves labelled, fill a space as plain as flat space. A Nazi, he had led the 1933 boycott of his Jewish professor Edmund Landau, whose assistant Werner Fenchel had taught him."
+        },
+        {
+          "y": 1948,
+          "who": [
+            "fenchel",
+            "nielsen"
+          ],
+          "head": "Fenchel and Nielsen say which numbers",
+          "text": "In a manuscript written in Copenhagen, Werner Fenchel and Jakob Nielsen give Riemann’s numbers a meaning: the lengths of closed curves that divide the surface into pairs of pants, and the twists with which the pieces are joined."
+        },
+        {
+          "y": 1958,
+          "when": "1958–61",
+          "who": [
+            "ahlfors",
+            "bers"
+          ],
+          "head": "Ahlfors and Bers prove him right",
+          "text": "Teichmüller was lost on the Eastern Front in 1943, at 30. Lars Ahlfors and Lipman Bers, a Jewish refugee from Riga, rebuild his theory and confirm it; Bers cites Plutarch: a work may delight though its maker earns no esteem."
+        },
+        {
+          "y": 1975,
+          "when": "1975–76",
+          "who": [
+            "thurston",
+            "nielsen"
+          ],
+          "head": "Thurston sorts the maps of a surface",
+          "text": "In a Princeton course William Thurston sorts the ways a surface can be mapped onto itself into three kinds, and closes up the space of its shapes to do it. He had not known, he wrote, of “some neglected articles by Nielsen” that came close."
+        },
+        {
+          "y": 2014,
+          "who": [
+            "mirzakhani"
+          ],
+          "head": "Mirzakhani receives the Fields Medal",
+          "text": "Maryam Mirzakhani of Stanford is honoured for her work on these surfaces and the spaces of their shapes, the first woman in the 78 years of the prize. She works by drawing, which her daughter calls painting; she dies in 2017, aged 40."
+        }
+      ],
+      "links": [
+        {
+          "field": "number",
+          "y": 1983,
+          "who": [
+            "faltings",
+            "mordell"
+          ],
+          "head": "Equations with few solutions",
+          "text": "A polynomial equation in two unknowns has a surface of complex solutions. With one handle or none it may have endless solutions in fractions; with two or more, finitely many: Louis Mordell’s guess of 1922, proved by Gerd Faltings in 1983."
+        },
+        {
+          "field": "computing",
+          "y": 1997,
+          "who": [
+            "kitaev"
+          ],
+          "head": "Quantum bits kept in a handle",
+          "text": "Alexei Kitaev’s code of 1997 keeps two quantum bits in a lattice drawn on a torus; they live in the two ways of looping round it. Codes drawn since on hyperbolic surfaces with many handles trade storage against protection on better terms."
+        },
+        {
+          "field": "games",
+          "y": 1989,
+          "who": [
+            "veech"
+          ],
+          "head": "Billiards in a polygon",
+          "text": "Reflected copies of a billiard table whose angles are fractions of a turn join edge to edge into a surface with handles, where the ball runs straight: four copies of a square make a torus. William Veech studied regular polygons so in 1989."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-o",
+          "why": "the flat torus, with one handle"
+        },
+        {
+          "id": "oo",
+          "why": "the first with hyperbolic geometry"
+        },
+        {
+          "id": "ooo",
+          "why": "the surface of Klein’s quartic"
+        },
+        {
+          "id": "oooo",
+          "why": "the surface of Bring’s curve"
+        },
+        {
+          "id": "ooooooo",
+          "why": "the surface of Macbeath’s curve"
+        }
+      ],
+      "sources": [
+        {
+          "t": "A’Campo, Ji and Papadopoulos, On the early history of moduli and Teichmüller spaces (2016)",
+          "u": "https://arxiv.org/abs/1602.07208"
+        },
+        {
+          "t": "Oswald Teichmüller (MacTutor biography)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Teichmuller/"
+        },
+        {
+          "t": "C. McMullen, The work of Maryam Mirzakhani (2014)",
+          "u": "https://abel.math.harvard.edu/~ctm/papers/home/text/papers/icm14/icm14.pdf"
+        },
+        {
+          "t": "Teichmüller space (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Teichm%C3%BCller_space"
+        }
+      ]
+    },
+    "kind-cone": {
+      "name": "Pillows and cone points",
+      "hook": "A cone point is the tip of a paper cone: the surface around it is short of a full turn. A sphere with a few of them is a pillow.",
+      "family": null,
+      "events": [
+        {
+          "y": 1630,
+          "when": "about 1630",
+          "who": [
+            "descartes",
+            "leibniz"
+          ],
+          "head": "Descartes adds up the missing angles",
+          "text": "René Descartes finds that the corners of a convex solid with flat faces, each short of a full turn, are short by two full turns in all. His manuscript, soaked in the Seine in a shipwreck, survives in a copy by Leibniz found about 1860."
+        },
+        {
+          "y": 1854,
+          "who": [
+            "weierstrass"
+          ],
+          "head": "Weierstrass, schoolteacher, makes his name",
+          "text": "Karl Weierstrass, 38, teaches mathematics, botany and gymnastics at a school in Braunsberg. His paper on the integrals of surfaces that fold by a half-turn onto a pillow of many corners brings an honorary doctorate, then a Berlin chair."
+        },
+        {
+          "y": 1882,
+          "who": [
+            "poincare"
+          ],
+          "head": "Poincaré’s polygons leave cone points",
+          "text": "In the first paper of the new journal Acta Mathematica, Henri Poincaré folds polygons of the hyperbolic plane edge to edge. Where the corners that meet make half a turn, a third, or another such part, a cone point is left."
+        },
+        {
+          "y": 1907,
+          "who": [
+            "volterra"
+          ],
+          "head": "Volterra cuts a wedge from a solid",
+          "text": "Vito Volterra works out the strain in an elastic body when a wedge is cut out and the faces are joined. In a sheet of atoms in hexagons the missing wedge leaves a ring of five at a cone point: the fault that physicists call a disclination."
+        },
+        {
+          "y": 1941,
+          "when": "1940s",
+          "who": [
+            "aleksandrov"
+          ],
+          "head": "Aleksandrov proves the converse",
+          "text": "Aleksandr Aleksandrov, geometer and mountaineer, proves that every flat sphere with cone points each short of a full turn is the surface of exactly one convex solid. The solid may be flat itself, a polygon covered on both sides: a pillow."
+        },
+        {
+          "y": 1998,
+          "who": [
+            "thurston"
+          ],
+          "head": "Thurston sorts the shapes of solids",
+          "text": "William Thurston takes all the flat spheres with cone points of given angles at once: their shapes fill a space with a hyperbolic geometry of its own. From it he learns how a ball can be covered with triangles, six or fewer at each corner."
+        }
+      ],
+      "links": [
+        {
+          "field": "chemistry",
+          "y": 1997,
+          "head": "Cones of carbon",
+          "text": "A sheet of carbon hexagons closes into a cone when a wedge of one to five sixths of a turn is missing, with as many rings of five at the tip. A microscope study of 1997 finds just those five cone angles, among them the half-turn cone point."
+        },
+        {
+          "field": "physics",
+          "y": 1976,
+          "who": [
+            "kibble"
+          ],
+          "head": "The space around a cosmic string",
+          "text": "Tom Kibble proposed in 1976 that the early universe may have left long thin faults in space, cosmic strings. Space around one would be flat with a wedge missing, a cone, steeper the heavier the string; none has been found."
+        },
+        {
+          "field": "computing",
+          "y": 2015,
+          "who": [
+            "aigerman",
+            "lipman"
+          ],
+          "head": "Laying a scanned surface flat",
+          "text": "Noam Aigerman and Yaron Lipman lay the mesh of a ball-like surface, such as a scanned head of David, flat with no seam: three or four of its points become the cone points of a flat pillow, and the flat picture tiles the plane."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-2222",
+          "why": "the pillowcase: a flat torus, folded"
+        },
+        {
+          "id": "2223",
+          "why": "the first hyperbolic pillow of four"
+        },
+        {
+          "id": "22222",
+          "why": "a pillow of five half-turn corners"
+        },
+        {
+          "id": "222222",
+          "why": "a two-handled surface, folded in two"
+        },
+        {
+          "id": "3333",
+          "why": "four corners of a third of a turn"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Descartes on Polyhedra (Wikipedia, on the book about De solidorum elementis)",
+          "u": "https://en.wikipedia.org/wiki/Descartes_on_Polyhedra"
+        },
+        {
+          "t": "Alexandrov’s theorem on polyhedra (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Alexandrov%27s_theorem_on_polyhedra"
+        },
+        {
+          "t": "W. Thurston, Shapes of polyhedra and triangulations of the sphere (1998)",
+          "u": "https://arxiv.org/abs/math/9801088"
+        },
+        {
+          "t": "Carbon nanocone (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Carbon_nanocone"
+        }
+      ]
+    },
+    "kind-mirror": {
+      "name": "Mirrors and kaleidoscopes",
+      "hook": "A surface edged by mirrors: the pattern is everything the mirrors show. Where two mirrors meet, their angle divides a half-turn evenly.",
+      "family": null,
+      "events": [
+        {
+          "y": 1646,
+          "who": [
+            "kircher"
+          ],
+          "head": "Kircher opens two mirrors like a book",
+          "text": "Athanasius Kircher, a Jesuit at the Roman College, hinges two mirrors like a book: an object between them shows as often as their angle goes into a full turn. Brewster will fault him: for odd numbers a lopsided object’s copies do not join."
+        },
+        {
+          "y": 1814,
+          "when": "1814–17",
+          "who": [
+            "brewster"
+          ],
+          "head": "Brewster sees a candle in a ring",
+          "text": "David Brewster is studying light reflected to and fro between plates of glass when he notices “the images of a candle round a centre”. He lets it drop, sees it again in February 1815, and in July 1817 patents the kaleidoscope."
+        },
+        {
+          "y": 1934,
+          "who": [
+            "coxeter"
+          ],
+          "head": "Coxeter sorts every set of mirrors",
+          "text": "H. S. M. Coxeter, 27, of Cambridge, finds every way to set mirrors, in any number of dimensions, so that their reflections close up into a finite pattern. His film of 1966 is Dihedral Kaleidoscopes; his selected papers, Kaleidoscopes."
+        },
+        {
+          "y": 1967,
+          "who": [
+            "macbeath",
+            "fricke",
+            "klein"
+          ],
+          "head": "Macbeath lists the hyperbolic patterns",
+          "text": "Murray Macbeath of Birmingham classifies the patterns of the hyperbolic plane that have mirrors or slides with a flip; Fricke and Klein had done those without. Each gets a signature that names its mirrors and their corners."
+        },
+        {
+          "y": 1978,
+          "when": "1978–80",
+          "who": [
+            "thurston"
+          ],
+          "head": "Thurston makes the mirror an edge",
+          "text": "In William Thurston’s notes the edge of a surface “becomes a ‘mirror’”, and the points where mirrors cross are corner reflectors. A polygon of mirrors with five corners or more is always hyperbolic, and can change shape."
+        }
+      ],
+      "links": [
+        {
+          "field": "algebra",
+          "who": [
+            "weyl"
+          ],
+          "head": "Mirrors inside the Lie groups",
+          "text": "Each simple Lie group, a kind of continuous symmetry that algebra and physics use, carries a finite set of mirrors, its Weyl group, after Hermann Weyl. The mirrors of the cube and the tetrahedron arise this way; the icosahedron’s do not."
+        },
+        {
+          "field": "physics",
+          "head": "A billiard at the Big Bang",
+          "text": "Close to a singularity such as the Big Bang, Einstein’s equations make the shape of space behave like a billiard ball in a room of hyperbolic space: its whole history is a run of reflections in the walls of a hyperbolic kaleidoscope."
+        },
+        {
+          "field": "everyday",
+          "y": 1857,
+          "who": [
+            "kerner"
+          ],
+          "head": "Inkblots",
+          "text": "Ink dropped on paper, the sheet folded in half and opened: the crease is a mirror, and the blot has matching halves. In 1857 Justinus Kerner, a poet going blind, began drawing such blots into figures for a book of verse, printed in 1890."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-star-632",
+          "why": "three mirrors at 90°, 60° and 30°"
+        },
+        {
+          "id": "wp-star-2222",
+          "why": "a room with four mirror walls"
+        },
+        {
+          "id": "star-532",
+          "why": "the mirrors of the icosahedron"
+        },
+        {
+          "id": "star-237",
+          "why": "the smallest hyperbolic kaleidoscope"
+        },
+        {
+          "id": "star-22222",
+          "why": "five mirrors, every corner square"
+        }
+      ],
+      "sources": [
+        {
+          "t": "R. Goodman, The Mathematics of Mirrors and Kaleidoscopes (American Mathematical Monthly, 2004)",
+          "u": "https://sites.math.rutgers.edu/~goodman/pub/monthly.pdf"
+        },
+        {
+          "t": "Kaleidoscope (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Kaleidoscope"
+        },
+        {
+          "t": "W. Thurston, The Geometry and Topology of Three-Manifolds, chapter 13: Orbifolds",
+          "u": "https://library.slmath.org/books/gt3m/PDF/13.pdf"
+        },
+        {
+          "t": "Coxeter group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Coxeter_group"
+        }
+      ]
+    },
+    "kind-crosscap": {
+      "name": "One-sided surfaces",
+      "hook": "A crosscap gives a surface one side only. The Symmetries of Things calls it a miracle: a mirror image reached with no mirror crossed.",
+      "family": null,
+      "events": [
+        {
+          "y": 225,
+          "when": "about 200–250",
+          "who": [],
+          "head": "A Roman mosaic maker twists the zodiac band",
+          "text": "In a mosaic from a villa at Sentinum in Italy, now in Munich, the god Aion stands inside the band of the zodiac, and the band has a half twist. It may only be a way to keep every sign in view: nothing shows the maker knew it had one side."
+        },
+        {
+          "y": 1858,
+          "who": [
+            "listing",
+            "mobius"
+          ],
+          "head": "Listing is first, and Möbius gets the name",
+          "text": "In July Johann Listing of Göttingen, who gave topology its name, notes a band with one side and one edge; in September August Möbius of Leipzig finds it too, working on a Paris prize question. Listing prints first; the name goes to Möbius."
+        },
+        {
+          "y": 1882,
+          "who": [
+            "klein"
+          ],
+          "head": "Klein passes a rubber tube through itself",
+          "text": "Felix Klein describes, in words alone, the closed one-sided surface now called his bottle: “a piece of india-rubber tubing”, one end turned inside out and pushed through itself to the other. Two one-sided bands sewn edge to edge make one."
+        },
+        {
+          "y": 1888,
+          "who": [
+            "dyck"
+          ],
+          "head": "Dyck draws the first crosscap",
+          "text": "Walther Dyck says when two closed surfaces are the same: one number agrees, and both are one-sided or neither is. His plates hold the first sketch of a crosscap; he avoids the word one-sided, as sides depend on how a surface sits in space."
+        },
+        {
+          "y": 1901,
+          "who": [
+            "boy",
+            "hilbert"
+          ],
+          "head": "Boy finds a smooth model of the simplest",
+          "text": "A closed one-sided surface cannot sit in space without passing through itself. Werner Boy, set by David Hilbert to prove that the simplest of them cannot even do so smoothly, finds a way with no pinched point."
+        },
+        {
+          "y": 1921,
+          "who": [
+            "brahana",
+            "mobius"
+          ],
+          "head": "Brahana’s thesis proves the list",
+          "text": "Möbius listed the two-sided closed surfaces in 1861, by arguments that would not pass today. Roy Brahana’s Princeton thesis proves the full list by cutting and pasting: a sphere with handles or with crosscaps. Most later proofs follow his."
+        },
+        {
+          "y": 1992,
+          "when": "about 1992",
+          "who": [
+            "conway"
+          ],
+          "head": "Conway zips the proof shut",
+          "text": "John Conway’s proof wastes nothing: a surface is unzipped along every seam, then zipped up seam by seam as handles and crosscaps form. He wants the name ZIP proof kept, as “everyone who hears it immediately regards it as the obvious proof”."
+        }
+      ],
+      "links": [
+        {
+          "field": "craft",
+          "y": 1871,
+          "head": "Belts with a half twist",
+          "text": "Ismail al-Jazari drew the chain of a water pump with a half twist in 1206. A rule in Scientific American in 1871 laces a drive belt with one end turned over, to run “first one side out, and then the other” and draw alike on both sides."
+        },
+        {
+          "field": "chemistry",
+          "y": 1982,
+          "head": "A molecule with a half twist",
+          "text": "In 1982 David Walba and two colleagues closed a ladder-shaped molecule into a ring with a half twist. With its rungs broken it opened into one large ring, where an untwisted ladder gives two, just as paper bands do."
+        },
+        {
+          "field": "physics",
+          "head": "Threads in a liquid crystal",
+          "text": "The rod-like molecules of a nematic liquid, as in display screens, lie along a direction with no head or tail. Such directions form a projective plane; a loop on it that will not shrink marks a thread-like fault: nematic means thread-like."
+        },
+        {
+          "field": "everyday",
+          "y": 1970,
+          "who": [
+            "anderson-g"
+          ],
+          "head": "Three chasing arrows",
+          "text": "The recycling symbol is a one-sided band folded flat into a triangle. Gary Anderson, a student of 23, drew it in 1970 for a contest held by a maker of recycled cardboard; it was never made a trademark, and anyone may use it."
+        }
+      ],
+      "kin": [
+        {
+          "id": "cross-rp2",
+          "why": "the projective plane: one crosscap"
+        },
+        {
+          "id": "wp-xx",
+          "why": "the Klein bottle, made flat"
+        },
+        {
+          "id": "wp-star-cross",
+          "why": "a Möbius band edged by a mirror"
+        },
+        {
+          "id": "xxx",
+          "why": "Dyck’s surface: three crosscaps"
+        },
+        {
+          "id": "frieze-ix",
+          "why": "the frieze of a walker’s footprints"
+        }
+      ],
+      "sources": [
+        {
+          "t": "J. Gallier and D. Xu, A Guide to the Classification Theorem for Compact Surfaces (2013), with its history",
+          "u": "https://cs.brynmawr.edu/~dxu/surfclassif.pdf"
+        },
+        {
+          "t": "Cartwright and González, Möbius strips before Möbius (Mathematical Intelligencer, 2016)",
+          "u": "https://arxiv.org/abs/1609.07779"
+        },
+        {
+          "t": "G. Francis and J. Weeks, Conway’s ZIP Proof (American Mathematical Monthly, 1999)",
+          "u": "https://www.maths.ed.ac.uk/~v1ranick/papers/francisweeks.pdf"
+        },
+        {
+          "t": "Möbius strip (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/M%C3%B6bius_strip"
+        }
+      ]
+    }
+  },
+  "people": {
+    "poincare": {
+      "name": "Henri Poincaré",
+      "born": 1854,
+      "died": 1912,
+      "tag": "mathematician, Caen and Paris"
+    },
+    "klein": {
+      "name": "Felix Klein",
+      "born": 1849,
+      "died": 1925,
+      "tag": "geometer, Göttingen"
+    },
+    "satake": {
+      "name": "Ichirô Satake",
+      "born": 1927,
+      "died": 2014,
+      "tag": "mathematician, Tokyo and Berkeley"
+    },
+    "thurston": {
+      "name": "William Thurston",
+      "born": 1946,
+      "died": 2012,
+      "tag": "topologist and geometer, Princeton"
+    },
+    "conway": {
+      "name": "John Conway",
+      "born": 1937,
+      "died": 2020,
+      "tag": "mathematician, Cambridge and Princeton"
+    },
+    "doyle": {
+      "name": "Peter Doyle",
+      "born": null,
+      "died": null,
+      "tag": "mathematician, Dartmouth"
+    },
+    "gilman": {
+      "name": "Jane Gilman",
+      "born": 1945,
+      "died": null,
+      "tag": "mathematician, Rutgers"
+    },
+    "macbeath": {
+      "name": "Murray Macbeath",
+      "born": 1923,
+      "died": 2014,
+      "tag": "mathematician, Dundee and Birmingham"
+    },
+    "browder": {
+      "name": "William Browder",
+      "born": 1934,
+      "died": 2025,
+      "tag": "topologist, Princeton"
+    },
+    "burgiel": {
+      "name": "Heidi Burgiel",
+      "born": 1968,
+      "died": null,
+      "tag": "mathematician, Massachusetts"
+    },
+    "goodman-strauss": {
+      "name": "Chaim Goodman-Strauss",
+      "born": 1967,
+      "died": null,
+      "tag": "geometer, Arkansas and MoMath"
+    },
+    "dixon": {
+      "name": "Lance Dixon",
+      "born": 1961,
+      "died": null,
+      "tag": "physicist, Stanford"
+    },
+    "harvey": {
+      "name": "Jeffrey Harvey",
+      "born": 1955,
+      "died": null,
+      "tag": "physicist, Chicago"
+    },
+    "vafa": {
+      "name": "Cumrun Vafa",
+      "born": 1960,
+      "died": null,
+      "tag": "physicist, Harvard"
+    },
+    "witten": {
+      "name": "Edward Witten",
+      "born": 1951,
+      "died": null,
+      "tag": "physicist, Princeton"
+    },
+    "tymoczko": {
+      "name": "Dmitri Tymoczko",
+      "born": 1969,
+      "died": null,
+      "tag": "composer and music theorist, Princeton"
+    },
+    "fedorov": {
+      "name": "Evgraf Fedorov",
+      "born": 1853,
+      "died": 1919,
+      "tag": "crystallographer, St Petersburg"
+    },
+    "schoenflies": {
+      "name": "Arthur Schoenflies",
+      "born": 1853,
+      "died": 1928,
+      "tag": "mathematician, Göttingen and Frankfurt"
+    },
+    "riemann": {
+      "name": "Bernhard Riemann",
+      "born": 1826,
+      "died": 1866,
+      "tag": "mathematician, Göttingen"
+    },
+    "fricke": {
+      "name": "Robert Fricke",
+      "born": 1861,
+      "died": 1930,
+      "tag": "mathematician, Braunschweig"
+    },
+    "ahlfors": {
+      "name": "Lars Ahlfors",
+      "born": 1907,
+      "died": 1996,
+      "tag": "analyst, Helsinki and Harvard"
+    },
+    "nielsen": {
+      "name": "Jakob Nielsen",
+      "born": 1890,
+      "died": 1959,
+      "tag": "mathematician, Copenhagen"
+    },
+    "fenchel": {
+      "name": "Werner Fenchel",
+      "born": 1905,
+      "died": 1988,
+      "tag": "geometer, Göttingen and Copenhagen"
+    },
+    "wolpert": {
+      "name": "Scott Wolpert",
+      "born": 1950,
+      "died": null,
+      "tag": "geometer, Maryland"
+    },
+    "schmidt-a": {
+      "name": "Asmus Schmidt",
+      "born": null,
+      "died": 2021,
+      "tag": "number theorist, Copenhagen"
+    },
+    "mirzakhani": {
+      "name": "Maryam Mirzakhani",
+      "born": 1977,
+      "died": 2017,
+      "tag": "geometer, Tehran and Stanford"
+    },
+    "saad": {
+      "name": "Phil Saad",
+      "born": null,
+      "died": null,
+      "tag": "physicist, Stanford"
+    },
+    "shenker": {
+      "name": "Stephen Shenker",
+      "born": 1953,
+      "died": null,
+      "tag": "physicist, Stanford"
+    },
+    "stanford-d": {
+      "name": "Douglas Stanford",
+      "born": null,
+      "died": null,
+      "tag": "physicist, Stanford"
+    },
+    "kahn": {
+      "name": "Jeremy Kahn",
+      "born": 1969,
+      "died": null,
+      "tag": "mathematician, Brown"
+    },
+    "markovic": {
+      "name": "Vladimir Markovic",
+      "born": 1973,
+      "died": null,
+      "tag": "mathematician, Oxford"
+    },
+    "agol": {
+      "name": "Ian Agol",
+      "born": 1970,
+      "died": null,
+      "tag": "topologist, Berkeley"
+    },
+    "weierstrass": {
+      "name": "Karl Weierstrass",
+      "born": 1815,
+      "died": 1897,
+      "tag": "analyst, Berlin"
+    },
+    "koebe": {
+      "name": "Paul Koebe",
+      "born": 1882,
+      "died": 1945,
+      "tag": "analyst, Leipzig and Jena"
+    },
+    "teichmuller": {
+      "name": "Oswald Teichmüller",
+      "born": 1913,
+      "died": 1943,
+      "tag": "mathematician, Göttingen and Berlin"
+    },
+    "bers": {
+      "name": "Lipman Bers",
+      "born": 1914,
+      "died": 1993,
+      "tag": "analyst, Riga and New York"
+    },
+    "faltings": {
+      "name": "Gerd Faltings",
+      "born": 1954,
+      "died": null,
+      "tag": "number theorist, Bonn"
+    },
+    "mordell": {
+      "name": "Louis Mordell",
+      "born": 1888,
+      "died": 1972,
+      "tag": "number theorist, Manchester, Cambridge"
+    },
+    "kitaev": {
+      "name": "Alexei Kitaev",
+      "born": 1963,
+      "died": null,
+      "tag": "physicist, Caltech"
+    },
+    "veech": {
+      "name": "William Veech",
+      "born": 1938,
+      "died": 2016,
+      "tag": "mathematician, Rice"
+    },
+    "descartes": {
+      "name": "René Descartes",
+      "born": 1596,
+      "died": 1650,
+      "tag": "philosopher and mathematician"
+    },
+    "leibniz": {
+      "name": "Gottfried Wilhelm Leibniz",
+      "born": 1646,
+      "died": 1716,
+      "tag": "philosopher and mathematician, Hanover"
+    },
+    "volterra": {
+      "name": "Vito Volterra",
+      "born": 1860,
+      "died": 1940,
+      "tag": "mathematician and physicist, Rome"
+    },
+    "aleksandrov": {
+      "name": "Aleksandr Aleksandrov",
+      "born": 1912,
+      "died": 1999,
+      "tag": "geometer, Leningrad"
+    },
+    "kibble": {
+      "name": "Tom Kibble",
+      "born": 1932,
+      "died": 2016,
+      "tag": "physicist, Imperial College London"
+    },
+    "aigerman": {
+      "name": "Noam Aigerman",
+      "born": null,
+      "died": null,
+      "tag": "computer scientist, Weizmann Institute"
+    },
+    "lipman": {
+      "name": "Yaron Lipman",
+      "born": 1977,
+      "died": null,
+      "tag": "computer scientist, Weizmann Institute"
+    },
+    "kircher": {
+      "name": "Athanasius Kircher",
+      "born": 1602,
+      "died": 1680,
+      "tag": "Jesuit scholar, Rome"
+    },
+    "brewster": {
+      "name": "David Brewster",
+      "born": 1781,
+      "died": 1868,
+      "tag": "physicist and inventor"
+    },
+    "coxeter": {
+      "name": "H. S. M. Coxeter",
+      "born": 1907,
+      "died": 2003,
+      "tag": "geometer, Toronto"
+    },
+    "weyl": {
+      "name": "Hermann Weyl",
+      "born": 1885,
+      "died": 1955,
+      "tag": "mathematician, Zürich and Princeton"
+    },
+    "kerner": {
+      "name": "Justinus Kerner",
+      "born": 1786,
+      "died": 1862,
+      "tag": "poet and physician, Weinsberg"
+    },
+    "listing": {
+      "name": "Johann Listing",
+      "born": 1808,
+      "died": 1882,
+      "tag": "mathematician and physicist, Göttingen"
+    },
+    "mobius": {
+      "name": "August Möbius",
+      "born": 1790,
+      "died": 1868,
+      "tag": "mathematician and astronomer, Leipzig"
+    },
+    "dyck": {
+      "name": "Walther Dyck",
+      "born": 1856,
+      "died": 1934,
+      "tag": "mathematician, Munich"
+    },
+    "boy": {
+      "name": "Werner Boy",
+      "born": 1879,
+      "died": 1914,
+      "tag": "mathematician and schoolteacher"
+    },
+    "hilbert": {
+      "name": "David Hilbert",
+      "born": 1862,
+      "died": 1943,
+      "tag": "mathematician, Göttingen"
+    },
+    "brahana": {
+      "name": "Roy Brahana",
+      "born": 1895,
+      "died": 1972,
+      "tag": "mathematician, Princeton and Illinois"
+    },
+    "anderson-g": {
+      "name": "Gary Anderson",
+      "born": 1947,
+      "died": null,
+      "tag": "graphic designer and architect"
+    }
+  }
+}

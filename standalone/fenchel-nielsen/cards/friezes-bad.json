@@ -1,0 +1,1334 @@
+{
+  "cards": {
+    "kind-frieze": {
+      "name": "The seven strip patterns",
+      "hook": "A design that repeats along a line, as on a ribbon or the border of a rug, has one of exactly seven kinds of symmetry.",
+      "family": null,
+      "events": [
+        {
+          "y": 1924,
+          "when": "1924–27",
+          "who": [
+            "polya",
+            "niggli",
+            "speiser"
+          ],
+          "head": "Three men in Zürich count seven",
+          "text": "George Pólya lists the seven in 1924, Paul Niggli in 1926 and Andreas Speiser in 1927. All three teach in Zürich. Speiser gives ornament a whole chapter of his textbook on the theory of groups."
+        },
+        {
+          "y": 1935,
+          "when": "1935–36",
+          "who": [
+            "woods"
+          ],
+          "head": "Woods draws the borders for textile designers",
+          "text": "H. J. Woods, a textile scientist at Leeds, publishes four papers on the geometrical basis of pattern design. The first treats borders. His are the first published drawings of the two-colour strips as borders filled from edge to edge."
+        },
+        {
+          "y": 1948,
+          "who": [
+            "shepard"
+          ],
+          "head": "Anna Shepard sorts pottery by symmetry",
+          "text": "Anna Shepard, an archaeologist with a doctorate in chemistry, writes a monograph on the symmetry of abstract design in pottery decoration. George Brainerd had put the idea to American archaeologists in a short paper of 1942."
+        },
+        {
+          "y": 1971,
+          "who": [
+            "crowe"
+          ],
+          "head": "Crowe tries the seven on African art",
+          "text": "In Nigeria, where Donald Crowe taught from 1959 to 1962, a colleague dated the parting of two languages from word lists. He had misplaced a decimal, but the idea stayed with Crowe: compare patterns. His paper on Bakuba art appears in 1971."
+        },
+        {
+          "y": 1988,
+          "who": [
+            "washburn",
+            "crowe"
+          ],
+          "head": "Washburn and Crowe write the handbook",
+          "text": "Dorothy Washburn had rebuilt much of the classification on her own, to study ancient Pueblo pottery. With Crowe she writes Symmetries of Culture, a handbook that teaches anthropologists and archaeologists to tell the seven apart."
+        },
+        {
+          "y": 1991,
+          "when": "by 1991",
+          "who": [
+            "conway"
+          ],
+          "head": "Conway names the seven after footprints",
+          "text": "John Conway calls each strip after a way of leaving footprints. A sheet in his hand, printed in the handouts of a Minneapolis summer course, runs from hop to spinning jump; such tables, the handouts tease, “appear to be mainly gibberish”."
+        },
+        {
+          "y": 2008,
+          "who": [
+            "conway",
+            "burgiel",
+            "goodman-strauss"
+          ],
+          "head": "Conway’s book sets the prints in sand",
+          "text": "The Symmetries of Things, by Conway, Heidi Burgiel and Chaim Goodman-Strauss, shows the seven as footprints “in the sand of an infinite desert plane”. The spinning hop, jump and sidle are now the dizzy hop, jump and sidle."
+        }
+      ],
+      "links": [
+        {
+          "field": "building",
+          "head": "A word from the temple front",
+          "text": "In classical building the frieze is the broad band above the columns, lying on the main beam and under the cornice. It may be plain or carved along its whole length. Its name passed to every design that repeats along a line."
+        },
+        {
+          "field": "topology",
+          "head": "Seven ways round the world",
+          "text": "A strip can be wrapped round a vase or a globe until its ends meet. So each of the seven has a row of relatives among the patterns on a sphere. The 2008 book’s caption: “Tripping around the world in seven different ways!”"
+        },
+        {
+          "field": "craft",
+          "head": "Two colours, and a waterfall",
+          "who": [
+            "crowe"
+          ],
+          "text": "With two colours that may change places there are 17 strips. In the bark cloth of Cakaudrove in Fiji, Crowe and Dénes Nagy counted 12 of them. A small stencil that evens the black against the white is called “completion of the waterfall”."
+        },
+        {
+          "field": "art",
+          "head": "All seven, or a favourite",
+          "who": [
+            "crowe"
+          ],
+          "text": "Crowe found all seven in the art of the Bakuba of central Africa, in that of the old kingdom of Benin and at San Ildefonso pueblo in New Mexico. Other traditions keep mostly to one, and which one tells peoples apart."
+        }
+      ],
+      "kin": [
+        {
+          "id": "frieze-ii",
+          "why": "the plainest: one shape, repeated"
+        },
+        {
+          "id": "frieze-ix",
+          "why": "the track of a walk"
+        },
+        {
+          "id": "frieze-22i",
+          "why": "the strip of the Greek key"
+        },
+        {
+          "id": "frieze-2stari",
+          "why": "the zigzag"
+        },
+        {
+          "id": "frieze-star-22i",
+          "why": "the fullest: a ladder"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Frieze group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Frieze_group"
+        },
+        {
+          "t": "Donald Crowe, Symmetries of Culture (VisMath, archived)",
+          "u": "https://web.archive.org/web/20210415072510/https://www.mi.sanu.ac.rs/vismath/crowe1/index.html"
+        },
+        {
+          "t": "Conway, Doyle, Gilman and Thurston, Geometry and the Imagination (course handouts)",
+          "u": "https://math.dartmouth.edu/~doyle/docs/gi/gi.pdf"
+        },
+        {
+          "t": "The Symmetries of Things (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/The_Symmetries_of_Things"
+        }
+      ]
+    },
+    "frieze-ii": {
+      "name": "The hop",
+      "hook": "The track of hopping on one foot: a single print, set down again and again along a line, with no other symmetry.",
+      "family": "kind-frieze",
+      "events": [
+        {
+          "y": -3500,
+          "when": "about 3500 BC",
+          "who": [],
+          "head": "Seal cutters roll a picture into clay",
+          "text": "Rolled up, one period of the hop is a tube open at both ends. The cylinder seals of Uruk and Susa are that tube, engraved: rolled over wet clay, a seal prints its scene again and again in a band, one period to a turn."
+        },
+        {
+          "y": 1783,
+          "who": [
+            "bell"
+          ],
+          "head": "Thomas Bell patents printing from a roller",
+          "text": "Thomas Bell, a Scot, puts the seal’s trick to work on cloth. An engraved copper roller turns against the fabric and lays down its design once in every turn, for as long as the cloth runs."
+        }
+      ],
+      "links": [
+        {
+          "field": "music",
+          "head": "A ground bass",
+          "who": [
+            "pachelbel"
+          ],
+          "text": "In Pachelbel’s Canon the bass plays the same eight notes 28 times over, under three violins. Written with time along the strip and pitch across it, those two bars repeat and have no symmetry besides."
+        },
+        {
+          "field": "building",
+          "head": "Waves along a wall",
+          "text": "The wave scroll, also called the running dog, is a row of curling breakers that all run one way. It runs under the lip of the bronze Vix krater of about 530 BC. A mosaic border in the Alcázar of Córdoba is another."
+        }
+      ],
+      "kin": [
+        {
+          "id": "frieze-ix",
+          "why": "a hop with alternate prints flipped"
+        },
+        {
+          "id": "frieze-22i",
+          "why": "a hop with half-turns added"
+        },
+        {
+          "id": "wp-o",
+          "why": "a repeat in two directions: a torus"
+        },
+        {
+          "id": "ff",
+          "why": "the same tube with flaring ends"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Frieze group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Frieze_group"
+        },
+        {
+          "t": "Cylinder seal (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Cylinder_seal"
+        },
+        {
+          "t": "Roller printing on textiles (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Roller_printing_on_textiles"
+        },
+        {
+          "t": "Pachelbel’s Canon (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Pachelbel%27s_Canon"
+        }
+      ]
+    },
+    "frieze-ix": {
+      "name": "The step",
+      "hook": "The footprints of someone walking: each print is the one before it, slid along and flipped, and there is no mirror anywhere.",
+      "family": "kind-frieze",
+      "events": [
+        {
+          "y": 1858,
+          "who": [
+            "listing",
+            "mobius"
+          ],
+          "head": "Listing and Möbius find a one-sided band",
+          "text": "Johann Listing and August Möbius each describe the band with one side, a few months apart. Roll this strip up so that each print lies on the next, and that band is what comes out."
+        },
+        {
+          "y": 1971,
+          "who": [
+            "coxeter",
+            "conway"
+          ],
+          "head": "Coxeter builds friezes out of numbers",
+          "text": "H. S. M. Coxeter fills a strip with numbers by one rule of arithmetic and proves that the array always repeats flipped over and slid along: a step. With Conway, in 1973, he matches strips of whole numbers to polygons cut into triangles."
+        }
+      ],
+      "links": [
+        {
+          "field": "nature",
+          "head": "Leaves along a stem",
+          "text": "Grasses set their leaves by turns to the left and to the right of the stem, each half a period on from the last: this strip, grown."
+        },
+        {
+          "field": "everyday",
+          "head": "A walk in wet sand",
+          "text": "A line of footprints is never a mirror pattern, because the left foot is ahead of the right, and it is more than a plain repeat, because left and right are mirror images."
+        },
+        {
+          "field": "music",
+          "head": "A canon that turns over",
+          "y": 1974,
+          "who": [
+            "bach"
+          ],
+          "text": "Fourteen canons by Bach were found in 1974 in his own copy of the Goldberg Variations. In the fifth, each voice takes up the motif of two bars before, upside down. Its score could be written round a Möbius band."
+        },
+        {
+          "field": "games",
+          "head": "The glider of Life",
+          "who": [
+            "guy",
+            "conway"
+          ],
+          "text": "Richard Guy found the glider in Conway’s game of Life. Every two ticks the little shape is its own mirror image, moved along. Conway later wished he had named it otherwise: animated, it looked to him like an ant walking."
+        }
+      ],
+      "kin": [
+        {
+          "id": "frieze-ii",
+          "why": "two steps make one hop"
+        },
+        {
+          "id": "wp-xx",
+          "why": "tracks side by side: a Klein bottle"
+        },
+        {
+          "id": "cross-rp2",
+          "why": "the step, once round a globe"
+        },
+        {
+          "id": "frieze-2stari",
+          "why": "the step with mirrors across it"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Frieze group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Frieze_group"
+        },
+        {
+          "t": "Möbius strip (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/M%C3%B6bius_strip"
+        },
+        {
+          "t": "Glide reflection (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Glide_reflection"
+        },
+        {
+          "t": "Sophie Morier-Genoud, Coxeter’s frieze patterns at the crossroads of algebra, geometry and combinatorics",
+          "u": "https://arxiv.org/abs/1503.05049"
+        }
+      ]
+    },
+    "frieze-istar": {
+      "name": "The jump",
+      "hook": "Both feet together, again and again: the two rows of prints are mirror images across a line that runs down the middle of the strip.",
+      "family": "kind-frieze",
+      "events": [],
+      "links": [
+        {
+          "field": "nature",
+          "head": "Animals that bound",
+          "text": "Kangaroos move their hind legs together instead of by turns, and so do jerboas, springhares and hopping mice. Where two hind feet land side by side at every bound, the trail is this strip."
+        },
+        {
+          "field": "biology",
+          "head": "A body in segments",
+          "text": "A centipede has one pair of legs to every segment of its body. Seen from above, the pairs repeat along a mirror line that runs from head to tail."
+        },
+        {
+          "field": "nature",
+          "head": "Leaflets in pairs",
+          "text": "Many compound leaves and fern fronds are pinnate, from the Latin pinna, a feather: leaflets on both sides of a midrib. Where the leaflets stand in pairs the leaf is a jump; where they come by turns, a step."
+        },
+        {
+          "field": "topology",
+          "head": "Folded, then rolled",
+          "text": "Fold the strip along its mirror and roll up one period. The result is a tube with a mirror for one rim, while the other rim is the open edge of the strip."
+        }
+      ],
+      "kin": [
+        {
+          "id": "frieze-star-22i",
+          "why": "the jump with mirrors across it"
+        },
+        {
+          "id": "frieze-ii",
+          "why": "either of its two rows alone"
+        },
+        {
+          "id": "frieze-ix",
+          "why": "a jump less every other print"
+        },
+        {
+          "id": "wp-star-star",
+          "why": "jumps stacked into a wallpaper"
+        },
+        {
+          "id": "star-hemi",
+          "why": "one jump, right round a globe"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Frieze group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Frieze_group"
+        },
+        {
+          "t": "Terrestrial locomotion (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Terrestrial_locomotion"
+        },
+        {
+          "t": "Centipede (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Centipede"
+        },
+        {
+          "t": "Pinnation (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Pinnation"
+        }
+      ]
+    },
+    "frieze-star-ii": {
+      "name": "The sidle",
+      "hook": "Mirrors stand across the strip, two to every period, as in a row of pointed fence posts or the view between two facing mirrors.",
+      "family": "kind-frieze",
+      "events": [
+        {
+          "y": 1972,
+          "who": [
+            "macdonald",
+            "jacobi"
+          ],
+          "head": "Macdonald reads an old identity off two mirrors",
+          "text": "Ian Macdonald finds an infinite product identity for every system of mirrors that repeats through a space. For the simplest system, two facing mirrors, it is the triple product identity that Carl Jacobi published in 1829."
+        },
+        {
+          "y": 1978,
+          "when": "1978–80",
+          "who": [
+            "thurston"
+          ],
+          "head": "Thurston begins in a barber shop",
+          "text": "William Thurston’s notes introduce orbifolds by examples: first one mirror, then two on facing walls, “as commonly seen in a barber shop”. All that the two mirrors leave of the room is the slab between them, a mirror on either side."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "head": "Light kept between two mirrors",
+          "y": 1899,
+          "who": [
+            "fabry",
+            "perot"
+          ],
+          "text": "Charles Fabry and Alfred Perot built an instrument round two facing mirrors in 1899. Each arm of the detectors that caught the first gravitational wave, in 2015, holds such a pair: light runs some 1,200 kilometres in a tube of four."
+        },
+        {
+          "field": "music",
+          "head": "The keys of a piano",
+          "who": [
+            "part"
+          ],
+          "text": "Seven white keys and five black to the octave: the row has a mirror at every D and at every A flat, and no other symmetry. Arvo Pärt called a piece of 1978 for violin and piano Spiegel im Spiegel, mirror in the mirror."
+        },
+        {
+          "field": "craft",
+          "head": "Potters turn to mirrors",
+          "who": [
+            "washburn",
+            "crowe"
+          ],
+          "text": "After the long droughts of the late 1100s the bands on Pueblo pottery change, and mirror patterns such as this one come in. Dorothy Washburn and Donald Crowe suspect the mark of villages newly divided into two halves."
+        },
+        {
+          "field": "building",
+          "head": "Egg and dart",
+          "text": "The moulding of Greek temples sets an egg, then a dart, then an egg. A mirror stands through the middle of each, and the row has no other symmetry. The Erechtheion in Athens, begun about 421 BC, carries it."
+        }
+      ],
+      "kin": [
+        {
+          "id": "frieze-2stari",
+          "why": "the sidle with half-turns between"
+        },
+        {
+          "id": "frieze-star-22i",
+          "why": "the sidle with a mirror along it"
+        },
+        {
+          "id": "wp-star-star",
+          "why": "the same mirrors on a whole wall"
+        },
+        {
+          "id": "star-iii",
+          "why": "the same with a third mirror"
+        }
+      ],
+      "sources": [
+        {
+          "t": "William Thurston, The Geometry and Topology of Three-Manifolds, chapter 13",
+          "u": "https://library.slmath.org/nonmsri/gt3m/PDF/13.pdf"
+        },
+        {
+          "t": "Fabry–Pérot interferometer (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Fabry%E2%80%93P%C3%A9rot_interferometer"
+        },
+        {
+          "t": "Washburn and Crowe, Cultural Insights from Symmetry Studies (Bridges 2006)",
+          "u": "https://archive.bridgesmathart.org/2006/bridges2006-19.pdf"
+        },
+        {
+          "t": "Jacobi triple product (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Jacobi_triple_product"
+        }
+      ]
+    },
+    "frieze-22i": {
+      "name": "The spinning hop",
+      "hook": "Half-turns about points along the middle of the strip and no mirror at all, as in a border of running S-shaped scrolls.",
+      "family": "kind-frieze",
+      "events": [
+        {
+          "y": 900,
+          "when": "about 900–1175",
+          "who": [
+            "washburn",
+            "crowe"
+          ],
+          "head": "Pueblo potters keep to one strip",
+          "text": "From about 900 this is the usual band on the pottery of farming villages in the American Southwest: Crowe reports it in some 70 of every 100 strips. Washburn and Crowe read it as a figure of the give and take that kept such villages going."
+        }
+      ],
+      "links": [
+        {
+          "field": "building",
+          "head": "The Greek key",
+          "text": "A single line that turns in on itself and out again, called meander after a winding river of Asia Minor. Greek potters used it from the Geometric period on. Turned upside down it is unchanged; in a mirror its hooks run the other way."
+        },
+        {
+          "field": "art",
+          "head": "Three kinds of fret",
+          "who": [
+            "washburn",
+            "crowe"
+          ],
+          "text": "Amor Fenn’s pattern book of 1930, Abstract Design, calls borders of several kinds frets. Among his frets Washburn and Crowe found three of the seven: this one, the spinning sidle and the spinning jump."
+        },
+        {
+          "field": "craft",
+          "head": "S-twist and Z-twist",
+          "text": "The strands of a rope slant one of two ways, named after the middle strokes of the letters S and Z. A row of slanting strands turns into itself by a half-turn and never by a mirror: the mirror makes Z-twist of S-twist."
+        },
+        {
+          "field": "topology",
+          "head": "Half a pillow",
+          "text": "Fold one period about its two half-turn points and it closes into half a pillow: two points where the strip is doubled back on itself, and one open end."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-2222",
+          "why": "half-turns over a whole plane"
+        },
+        {
+          "id": "222",
+          "why": "this strip, twice round a globe"
+        },
+        {
+          "id": "22f",
+          "why": "the half pillow with a flaring end"
+        },
+        {
+          "id": "frieze-2stari",
+          "why": "the same half-turns, plus mirrors"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Frieze group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Frieze_group"
+        },
+        {
+          "t": "Donald Crowe, Symmetries of Culture (VisMath, archived)",
+          "u": "https://web.archive.org/web/20210415072510/https://www.mi.sanu.ac.rs/vismath/crowe1/index.html"
+        },
+        {
+          "t": "Washburn and Crowe, Cultural Insights from Symmetry Studies (Bridges 2006)",
+          "u": "https://archive.bridgesmathart.org/2006/bridges2006-19.pdf"
+        },
+        {
+          "t": "Meander (art) (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Meander_(art)"
+        }
+      ]
+    },
+    "frieze-2stari": {
+      "name": "The spinning sidle",
+      "hook": "The zigzag and the sine wave: mirrors stand at the crests and troughs, half-turn points where the wave crosses its middle line.",
+      "family": "kind-frieze",
+      "events": [
+        {
+          "y": -500000,
+          "when": "about 500,000 BC",
+          "who": [
+            "dubois",
+            "joordens"
+          ],
+          "head": "Someone scratches a zigzag on a shell",
+          "text": "A mussel shell from Trinil in Java bears a zigzag, cut probably with a shark’s tooth between 540,000 and 430,000 years ago. Eugène Dubois dug it up in the 1890s. Josephine Joordens’s team, who made it known in 2014, credit Homo erectus."
+        },
+        {
+          "y": 1986,
+          "who": [
+            "oneale",
+            "washburn"
+          ],
+          "head": "Washburn sorts basket hats, blind",
+          "text": "Around 1930 Lila O’Neale learned from Yurok and Karok weavers which hats were good, for ceremony, and which were for sale. Sorting pictures by symmetry alone, Washburn parts them exactly: good hats use this strip or the spinning hop."
+        }
+      ],
+      "links": [
+        {
+          "field": "building",
+          "head": "A bridge of triangles",
+          "y": 1848,
+          "who": [
+            "warren"
+          ],
+          "text": "The truss that James Warren patented in 1848 joins two long beams by slanting bars alone. The triangles between stand by turns point up and point down. Seen from the side it is this strip, mirrors and half-turns and all."
+        },
+        {
+          "field": "physics",
+          "head": "Only the odd harmonics",
+          "text": "Slide a sine wave half a period along and turn it over, and it lands on itself. A sound wave that does so holds only odd harmonics. Square and triangle waves do it, and the tone of a clarinet comes near."
+        },
+        {
+          "field": "topology",
+          "head": "A cone whose rim is part mirror",
+          "text": "Fold one period on its mirrors and about its half-turn points and a cone is left. A half-turn point is its tip. Its rim is part mirror and part the open edge of the strip."
+        }
+      ],
+      "kin": [
+        {
+          "id": "2-star-2",
+          "why": "a tennis ball’s seam: a closed wave"
+        },
+        {
+          "id": "frieze-ix",
+          "why": "the walk inside every zigzag"
+        },
+        {
+          "id": "frieze-star-ii",
+          "why": "this strip without its half-turns"
+        },
+        {
+          "id": "frieze-22i",
+          "why": "this strip without its mirrors"
+        },
+        {
+          "id": "wp-22star",
+          "why": "zigzag stripes over a whole plane"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Frieze group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Frieze_group"
+        },
+        {
+          "t": "Pseudodon shell DUB1006-fL (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Pseudodon_shell_DUB1006-fL"
+        },
+        {
+          "t": "Washburn and Crowe, Cultural Insights from Symmetry Studies (Bridges 2006)",
+          "u": "https://archive.bridgesmathart.org/2006/bridges2006-19.pdf"
+        },
+        {
+          "t": "Warren truss (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Warren_truss"
+        }
+      ]
+    },
+    "frieze-star-22i": {
+      "name": "The spinning jump",
+      "hook": "A mirror along the strip and mirrors across it, as on a ladder: the fullest of the seven, with the other six inside it.",
+      "family": "kind-frieze",
+      "events": [
+        {
+          "y": 1981,
+          "who": [
+            "crowe",
+            "coxeter"
+          ],
+          "head": "Crowe counts the pipes of Begho",
+          "text": "Begho was a trading town in what is now Ghana, at its height from the 1500s to the 1700s. On the smoking pipes from its site Donald Crowe finds this strip nearly 70 times in 100. The count appears in a volume for his teacher, Coxeter."
+        }
+      ],
+      "links": [
+        {
+          "field": "everyday",
+          "head": "A row of dots",
+          "text": "The plainest patterns of all have this symmetry: a row of dots, the dashes down the middle of a road, a railway track seen from above. So has a line of the letters H, I, O or X."
+        },
+        {
+          "field": "building",
+          "head": "Octagons on a bench",
+          "text": "A band of eight-sided rosettes runs along the back of a bench in the baths of María de Padilla, in the Alcázar of Seville. Each rosette brings its own mirrors, upright and level, to the row."
+        },
+        {
+          "field": "topology",
+          "head": "Folded on every mirror",
+          "text": "Fold one period on all its mirrors and a single panel is left, with a mirror on three sides and two square corners. The fourth side is the open edge of the strip."
+        }
+      ],
+      "kin": [
+        {
+          "id": "frieze-istar",
+          "why": "this strip without the cross mirrors"
+        },
+        {
+          "id": "frieze-star-ii",
+          "why": "this strip without the long mirror"
+        },
+        {
+          "id": "frieze-22i",
+          "why": "its half-turns alone, no mirrors"
+        },
+        {
+          "id": "wp-star-2222",
+          "why": "the same mirrors over a whole plane"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Frieze group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Frieze_group"
+        },
+        {
+          "t": "Donald Crowe, Symmetries of Culture (VisMath, archived)",
+          "u": "https://web.archive.org/web/20210415072510/https://www.mi.sanu.ac.rs/vismath/crowe1/index.html"
+        },
+        {
+          "t": "Begho (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Begho"
+        },
+        {
+          "t": "Seven Frieze Patterns (Mathematical Association of America, archived)",
+          "u": "https://web.archive.org/web/20240416134709/https://maa.org/sites/default/files/images/upload_library/4/vol1/architecture/Math/seven.html"
+        }
+      ]
+    },
+    "kind-bad": {
+      "name": "The bad orbifolds",
+      "hook": "Four kinds of orbifold that no pattern folds up into, whether on the sphere, the plane or the hyperbolic plane.",
+      "family": null,
+      "events": [
+        {
+          "y": 1978,
+          "when": "1978–80",
+          "who": [
+            "thurston"
+          ],
+          "head": "Thurston sorts orbifolds into good and bad",
+          "text": "In his Princeton notes William Thurston calls an orbifold good when it unfolds into an ordinary surface with no special points, and bad when it does not."
+        },
+        {
+          "y": 1978,
+          "when": "1978–80",
+          "who": [
+            "thurston"
+          ],
+          "head": "Thurston finds only four kinds",
+          "text": "The notes prove that a closed orbifold of two dimensions carries a round, flat or hyperbolic geometry unless it is bad, and that the bad ones are a sphere with one cone point, or with two unlike ones, and the mirror halves of these."
+        },
+        {
+          "y": 1988,
+          "who": [
+            "hamilton-r"
+          ],
+          "head": "Hamilton tries his flow on them",
+          "text": "Richard Hamilton’s Ricci flow evens out the curvature of a surface. A bad orbifold has no evenly curved shape to settle into. In his paper on surfaces Hamilton finds, on these, shapes that keep their form as the flow runs."
+        },
+        {
+          "y": 1991,
+          "who": [
+            "wu-lf",
+            "chow"
+          ],
+          "head": "Wu and Chow show every shape flows there",
+          "text": "Lang-Fang Wu and Bennett Chow prove that the flow draws any starting shape on a bad orbifold to Hamilton’s: a natural shape for each, though not an evenly curved one. Thurston’s notes had asked how nearly even the curvature could be made."
+        },
+        {
+          "y": 1991,
+          "who": [
+            "conway",
+            "doyle",
+            "gilman",
+            "thurston"
+          ],
+          "head": "A course handout calls them too skimpy",
+          "text": "The Minneapolis course of Conway, Peter Doyle, Jane Gilman and Thurston presents the parts of a pattern as goods in an Orbifold Shop. Its experts know “the four bad configurations which are too skimpy to be viable”."
+        },
+        {
+          "y": 2022,
+          "who": [
+            "lehman",
+            "rieck"
+          ],
+          "head": "Lehman and Rieck take bad spaces apart",
+          "text": "Thurston’s notes give a conjecture: an orbifold of three dimensions is bad only if a bad surface sits inside it. That is now a theorem for closed, orientable ones, and R. Lehman and Yo’av Rieck build on it a description of all such spaces."
+        }
+      ],
+      "links": [
+        {
+          "field": "everyday",
+          "head": "Poles come in like pairs",
+          "text": "A spinning ball turns about two poles, by the same amount at each. Two mirrors through its centre cross at two opposite points, at the same angle at both. A lone special point, or two unlike, has no such picture."
+        },
+        {
+          "field": "topology",
+          "head": "Three points are always enough",
+          "who": [
+            "thurston"
+          ],
+          "text": "Give a sphere a third cone point, or a mirror a third corner, and the trouble is over: Thurston’s notes show that such orbifolds are always good. No signature that calls for the hyperbolic plane is bad."
+        }
+      ],
+      "kin": [
+        {
+          "id": "bad-3",
+          "why": "the teardrop: one cone point"
+        },
+        {
+          "id": "bad-23",
+          "why": "the spindle: two unlike points"
+        },
+        {
+          "id": "bad-star3",
+          "why": "half a teardrop, edged by a mirror"
+        },
+        {
+          "id": "bad-star23",
+          "why": "half a spindle, edged by a mirror"
+        }
+      ],
+      "sources": [
+        {
+          "t": "William Thurston, The Geometry and Topology of Three-Manifolds, chapter 13",
+          "u": "https://library.slmath.org/nonmsri/gt3m/PDF/13.pdf"
+        },
+        {
+          "t": "Conway, Doyle, Gilman and Thurston, Geometry and the Imagination (course handouts)",
+          "u": "https://math.dartmouth.edu/~doyle/docs/gi/gi.pdf"
+        },
+        {
+          "t": "Daniel Ramos, doctoral thesis on the Ricci flow on cone surfaces (Barcelona, 2014)",
+          "u": "https://arxiv.org/abs/1707.01486"
+        },
+        {
+          "t": "R. Lehman and Yo’av Rieck, A Structure Theorem for Bad 3-Orbifolds",
+          "u": "https://arxiv.org/abs/2202.00208"
+        }
+      ]
+    },
+    "bad-3": {
+      "name": "The teardrop",
+      "hook": "A sphere with one cone point, a third of a turn round, and nothing else: the first shape that Thurston called bad.",
+      "family": "kind-bad",
+      "events": [
+        {
+          "y": 1978,
+          "when": "1978–80",
+          "who": [
+            "thurston"
+          ],
+          "head": "Thurston argues by two caps",
+          "text": "His notes take the teardrop as two caps, one with the cone point and one without. Any unwrapping of the one must fit an unwrapping of the other, and none does. The reader, he writes, “may easily see” it."
+        },
+        {
+          "y": 1983,
+          "who": [
+            "scott"
+          ],
+          "head": "Scott puts the reason in one line",
+          "text": "Peter Scott, in his survey of the eight geometries: a sphere less one point has no loop that cannot be shrunk away, so it has nothing to unwrap, and the teardrop has no coverings at all."
+        },
+        {
+          "y": 2022,
+          "who": [
+            "lehman",
+            "rieck"
+          ],
+          "head": "A paper on bad spaces opens with tears",
+          "text": "R. Lehman and Yo’av Rieck head their study of bad orbifolds of three dimensions with a line from Saint-Exupéry’s The Little Prince: “C’est tellement mystérieux, le pays des larmes.” It is so mysterious, the land of tears."
+        }
+      ],
+      "links": [
+        {
+          "field": "everyday",
+          "head": "A cone of paper",
+          "text": "Cut a wedge from a paper disc and join the cut edges: a cone. Round its tip the paper makes less than a full turn. At the point of this teardrop it makes a third of a turn, as if two thirds of the disc had been cut away."
+        },
+        {
+          "field": "topology",
+          "head": "A three-sphere of circles",
+          "text": "The sphere of three dimensions can be filled with circles, one of them special: each of the others runs three times alongside it before closing. Count every circle as one point, and the points make up the teardrop."
+        }
+      ],
+      "kin": [
+        {
+          "id": "bad-23",
+          "why": "a teardrop with a second cone point"
+        },
+        {
+          "id": "bad-star3",
+          "why": "the teardrop halved by a mirror"
+        },
+        {
+          "id": "3ii",
+          "why": "a teardrop opened by two cusps"
+        },
+        {
+          "id": "wp-333",
+          "why": "three such points on one sphere"
+        }
+      ],
+      "sources": [
+        {
+          "t": "William Thurston, The Geometry and Topology of Three-Manifolds, chapter 13",
+          "u": "https://library.slmath.org/nonmsri/gt3m/PDF/13.pdf"
+        },
+        {
+          "t": "Peter Scott, The geometries of 3-manifolds (1983)",
+          "u": "https://www.maths.gla.ac.uk/~mpowell/Scott%20-%20Geometries_of_three-manifolds.pdf"
+        },
+        {
+          "t": "R. Lehman and Yo’av Rieck, A Structure Theorem for Bad 3-Orbifolds",
+          "u": "https://arxiv.org/abs/2202.00208"
+        }
+      ]
+    },
+    "bad-23": {
+      "name": "The spindle",
+      "hook": "A sphere with two cone points that do not match, one a half-turn round and one a third of a turn, and nothing else.",
+      "family": "kind-bad",
+      "events": [
+        {
+          "y": 1978,
+          "when": "1978–80",
+          "who": [
+            "thurston"
+          ],
+          "head": "Thurston adds it in one sentence",
+          "text": "After the teardrop the notes give its neighbour a single sentence: a sphere with two cone points is bad too, unless the two are alike. They give it no name. Later writers call it a football or a spindle."
+        }
+      ],
+      "links": [
+        {
+          "field": "topology",
+          "head": "A sphere full of trefoil knots",
+          "y": 1933,
+          "who": [
+            "seifert"
+          ],
+          "text": "In 1933 Herbert Seifert sorted the spaces filled with circles. Fill the sphere of three dimensions with circles that turn twice one way and three times the other: all but two are trefoil knots. Count each circle as one point: this spindle."
+        },
+        {
+          "field": "physics",
+          "head": "Branes wrapped on a spindle",
+          "y": 2020,
+          "who": [
+            "ferrero",
+            "gauntlett",
+            "perez-ipina",
+            "martelli",
+            "sparks"
+          ],
+          "text": "Pietro Ferrero, Jerome Gauntlett, Juan Manuel Pérez Ipiña, Dario Martelli and James Sparks wrap the D3-branes of string theory on a spindle. The cone points do no harm: the full space of ten dimensions comes out smooth."
+        }
+      ],
+      "kin": [
+        {
+          "id": "bad-3",
+          "why": "a spindle with one point smoothed"
+        },
+        {
+          "id": "bad-star23",
+          "why": "the spindle halved by a mirror"
+        },
+        {
+          "id": "23i",
+          "why": "the spindle with a cusp: now good"
+        },
+        {
+          "id": "332",
+          "why": "the spindle with a third point"
+        }
+      ],
+      "sources": [
+        {
+          "t": "William Thurston, The Geometry and Topology of Three-Manifolds, chapter 13",
+          "u": "https://library.slmath.org/nonmsri/gt3m/PDF/13.pdf"
+        },
+        {
+          "t": "Peter Scott, The geometries of 3-manifolds (1983)",
+          "u": "https://www.maths.gla.ac.uk/~mpowell/Scott%20-%20Geometries_of_three-manifolds.pdf"
+        },
+        {
+          "t": "Ferrero, Gauntlett, Pérez Ipiña, Martelli and Sparks, D3-branes wrapped on a spindle",
+          "u": "https://arxiv.org/abs/2011.10579"
+        },
+        {
+          "t": "Daniel Ramos, doctoral thesis on the Ricci flow on cone surfaces (Barcelona, 2014)",
+          "u": "https://arxiv.org/abs/1707.01486"
+        }
+      ]
+    },
+    "bad-star3": {
+      "name": "The half teardrop",
+      "hook": "A disc edged by a mirror with a single corner in it: the teardrop cut in half through its point.",
+      "family": "kind-bad",
+      "events": [
+        {
+          "y": 1991,
+          "who": [
+            "conway",
+            "doyle",
+            "gilman",
+            "thurston"
+          ],
+          "head": "The Orbifold Shop lists it as bad",
+          "text": "The experts of the Orbifold Shop, in the handouts of the Minneapolis course, know four combinations of parts that make no pattern. The third on their list: “A mirror with a single corner reflector, and no other parts, is bad.”"
+        }
+      ],
+      "links": [
+        {
+          "field": "everyday",
+          "head": "A kaleidoscope that cannot close",
+          "text": "Two mirrors hinged at 60 degrees show six copies of whatever lies in the wedge between them. Close the wedge off at the back and the mirrors must meet again, in a second corner. With one corner only, a mirror would have to cross itself."
+        },
+        {
+          "field": "topology",
+          "head": "Two halves, one teardrop",
+          "text": "Two copies joined along the mirror make a whole teardrop. A pattern that folded into the half would fold into the whole as well. None does, so the half is bad too."
+        }
+      ],
+      "kin": [
+        {
+          "id": "bad-3",
+          "why": "two of these joined at the mirror"
+        },
+        {
+          "id": "bad-star23",
+          "why": "this with a second, unlike corner"
+        },
+        {
+          "id": "wp-star-333",
+          "why": "three such corners: a flat triangle"
+        },
+        {
+          "id": "star-hemi",
+          "why": "this with the corner smoothed away"
+        }
+      ],
+      "sources": [
+        {
+          "t": "William Thurston, The Geometry and Topology of Three-Manifolds, chapter 13",
+          "u": "https://library.slmath.org/nonmsri/gt3m/PDF/13.pdf"
+        },
+        {
+          "t": "Conway, Doyle, Gilman and Thurston, Geometry and the Imagination (course handouts)",
+          "u": "https://math.dartmouth.edu/~doyle/docs/gi/gi.pdf"
+        }
+      ]
+    },
+    "bad-star23": {
+      "name": "The half spindle",
+      "hook": "A disc edged by a mirror with two corners that do not match, one a right angle and one of 60 degrees.",
+      "family": "kind-bad",
+      "events": [],
+      "links": [
+        {
+          "field": "nature",
+          "head": "A lune has two like corners",
+          "text": "Two half circles drawn from pole to pole on a globe enclose a lune, named after the Moon, whose lit part is one. So is the peel of one segment of an orange. A lune has the same angle at both ends, and this shape asks for unlike ones."
+        },
+        {
+          "field": "topology",
+          "head": "The half condemns the whole",
+          "y": 2008,
+          "who": [
+            "conway",
+            "burgiel",
+            "goodman-strauss"
+          ],
+          "text": "The Symmetries of Things argues from this shape to the spindle. Lay a pattern with two unlike turning points over its own mirror image and the result would fold into the half spindle. No lune allows that, so the spindle falls as well."
+        }
+      ],
+      "kin": [
+        {
+          "id": "bad-23",
+          "why": "this shape doubled across the mirror"
+        },
+        {
+          "id": "bad-star3",
+          "why": "the same with only one corner"
+        },
+        {
+          "id": "star-23i",
+          "why": "this with a third corner at infinity"
+        },
+        {
+          "id": "star-332",
+          "why": "this with a third corner: now good"
+        }
+      ],
+      "sources": [
+        {
+          "t": "William Thurston, The Geometry and Topology of Three-Manifolds, chapter 13",
+          "u": "https://library.slmath.org/nonmsri/gt3m/PDF/13.pdf"
+        },
+        {
+          "t": "Spherical lune (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Spherical_lune"
+        },
+        {
+          "t": "The Symmetries of Things (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/The_Symmetries_of_Things"
+        }
+      ]
+    }
+  },
+  "people": {
+    "conway": {
+      "name": "John Conway",
+      "born": 1937,
+      "died": 2020,
+      "tag": "mathematician, Cambridge and Princeton"
+    },
+    "thurston": {
+      "name": "William Thurston",
+      "born": 1946,
+      "died": 2012,
+      "tag": "topologist and geometer, Princeton"
+    },
+    "polya": {
+      "name": "George Pólya",
+      "born": 1887,
+      "died": 1985,
+      "tag": "mathematician, Zürich and Stanford"
+    },
+    "niggli": {
+      "name": "Paul Niggli",
+      "born": 1888,
+      "died": 1953,
+      "tag": "crystallographer, Zürich"
+    },
+    "speiser": {
+      "name": "Andreas Speiser",
+      "born": 1885,
+      "died": 1970,
+      "tag": "group theorist, Zürich"
+    },
+    "woods": {
+      "name": "H. J. Woods",
+      "born": 1903,
+      "died": 1984,
+      "tag": "textile scientist, Leeds"
+    },
+    "shepard": {
+      "name": "Anna Shepard",
+      "born": 1903,
+      "died": 1971,
+      "tag": "archaeologist of ceramics"
+    },
+    "crowe": {
+      "name": "Donald Crowe",
+      "born": 1927,
+      "died": 2022,
+      "tag": "geometer, Wisconsin; Coxeter’s student"
+    },
+    "washburn": {
+      "name": "Dorothy Washburn",
+      "born": 1945,
+      "died": null,
+      "tag": "anthropologist of pattern"
+    },
+    "burgiel": {
+      "name": "Heidi Burgiel",
+      "born": 1968,
+      "died": null,
+      "tag": "mathematician, Massachusetts"
+    },
+    "goodman-strauss": {
+      "name": "Chaim Goodman-Strauss",
+      "born": 1967,
+      "died": null,
+      "tag": "geometer, Arkansas and MoMath"
+    },
+    "listing": {
+      "name": "Johann Listing",
+      "born": 1808,
+      "died": 1882,
+      "tag": "mathematician and physicist, Göttingen"
+    },
+    "mobius": {
+      "name": "August Möbius",
+      "born": 1790,
+      "died": 1868,
+      "tag": "mathematician and astronomer, Leipzig"
+    },
+    "coxeter": {
+      "name": "H. S. M. Coxeter",
+      "born": 1907,
+      "died": 2003,
+      "tag": "geometer, Toronto"
+    },
+    "guy": {
+      "name": "Richard Guy",
+      "born": 1916,
+      "died": 2020,
+      "tag": "mathematician, Calgary"
+    },
+    "bach": {
+      "name": "Johann Sebastian Bach",
+      "born": 1685,
+      "died": 1750,
+      "tag": "composer"
+    },
+    "pachelbel": {
+      "name": "Johann Pachelbel",
+      "born": 1653,
+      "died": 1706,
+      "tag": "Baroque composer"
+    },
+    "bell": {
+      "name": "Thomas Bell",
+      "born": null,
+      "died": null,
+      "tag": "Scottish inventor of roller printing"
+    },
+    "fabry": {
+      "name": "Charles Fabry",
+      "born": 1867,
+      "died": 1945,
+      "tag": "French physicist"
+    },
+    "perot": {
+      "name": "Alfred Perot",
+      "born": 1863,
+      "died": 1925,
+      "tag": "French physicist"
+    },
+    "part": {
+      "name": "Arvo Pärt",
+      "born": 1935,
+      "died": null,
+      "tag": "Estonian composer"
+    },
+    "dubois": {
+      "name": "Eugène Dubois",
+      "born": 1858,
+      "died": 1940,
+      "tag": "Dutch palaeoanthropologist, Java Man"
+    },
+    "joordens": {
+      "name": "Josephine Joordens",
+      "born": null,
+      "died": null,
+      "tag": "biologist, Leiden"
+    },
+    "oneale": {
+      "name": "Lila O’Neale",
+      "born": 1886,
+      "died": 1948,
+      "tag": "anthropologist of textiles, Berkeley"
+    },
+    "warren": {
+      "name": "James Warren",
+      "born": 1806,
+      "died": 1908,
+      "tag": "British engineer"
+    },
+    "scott": {
+      "name": "Peter Scott",
+      "born": 1944,
+      "died": 2023,
+      "tag": "topologist"
+    },
+    "seifert": {
+      "name": "Herbert Seifert",
+      "born": 1907,
+      "died": 1996,
+      "tag": "topologist, Heidelberg"
+    },
+    "macdonald": {
+      "name": "Ian Macdonald",
+      "born": 1928,
+      "died": 2023,
+      "tag": "mathematician, Manchester and London"
+    },
+    "jacobi": {
+      "name": "Carl Jacobi",
+      "born": 1804,
+      "died": 1851,
+      "tag": "mathematician, Königsberg"
+    },
+    "hamilton-r": {
+      "name": "Richard Hamilton",
+      "born": 1943,
+      "died": 2024,
+      "tag": "geometer of the Ricci flow"
+    },
+    "wu-lf": {
+      "name": "Lang-Fang Wu",
+      "born": null,
+      "died": null,
+      "tag": "geometer"
+    },
+    "chow": {
+      "name": "Bennett Chow",
+      "born": null,
+      "died": null,
+      "tag": "geometer"
+    },
+    "doyle": {
+      "name": "Peter Doyle",
+      "born": null,
+      "died": null,
+      "tag": "mathematician, Dartmouth"
+    },
+    "gilman": {
+      "name": "Jane Gilman",
+      "born": 1945,
+      "died": null,
+      "tag": "mathematician, Rutgers"
+    },
+    "lehman": {
+      "name": "R. Lehman",
+      "born": null,
+      "died": null,
+      "tag": "topologist, Arkansas"
+    },
+    "rieck": {
+      "name": "Yo’av Rieck",
+      "born": null,
+      "died": null,
+      "tag": "topologist, Arkansas"
+    },
+    "ferrero": {
+      "name": "Pietro Ferrero",
+      "born": null,
+      "died": null,
+      "tag": "theoretical physicist"
+    },
+    "gauntlett": {
+      "name": "Jerome Gauntlett",
+      "born": null,
+      "died": null,
+      "tag": "theoretical physicist"
+    },
+    "perez-ipina": {
+      "name": "Juan Manuel Pérez Ipiña",
+      "born": null,
+      "died": null,
+      "tag": "theoretical physicist",
+      "short": "Pérez Ipiña"
+    },
+    "martelli": {
+      "name": "Dario Martelli",
+      "born": null,
+      "died": null,
+      "tag": "theoretical physicist"
+    },
+    "sparks": {
+      "name": "James Sparks",
+      "born": null,
+      "died": null,
+      "tag": "theoretical physicist"
+    }
+  }
+}

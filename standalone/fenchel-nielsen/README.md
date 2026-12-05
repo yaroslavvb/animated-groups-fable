@@ -352,11 +352,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 522 tests (6 on the ⓘ's stories: test/stories.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 27 on the Jets print: test/jets.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 620 tests (15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 27 on the Jets print: test/jets.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 953 checks across 58 sections in headless Chrome (16 on the story the ⓘ tells; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 965 checks across 60 sections in headless Chrome (25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -5269,6 +5269,9 @@ in the picture and no error.
 
 ## The ⓘ tells a story (Fri 4 Dec 2026)
 
+**Replaced** on Sat 5 Dec by "The ⓘ's card: people, years, connections", below: the panel, `src/stories.js`
+and its 99 stories are gone. This section is kept as the record of what was built that evening.
+
 His ask, at about 20:20, in the session (`af60e3f5`), three quarters of an hour after he had stopped the work on
 his notes of the page's controls:
 
@@ -5484,8 +5487,219 @@ build's text to its last line, with 34 anchors of Spacesheep's own in it and Spa
 end of the body; opened in its viewer's frame by `#k=237&info=1`, the card has the story of `237` and its two
 lines closed, and "Cutting into pairs of pants" opens under the Play button, with no error.
 
+## The ⓘ's card: people, years, connections (Fri 4 Dec 2026, late, and Sat 5 Dec)
+
+His ask, at 22:27 on Fri 4 Dec 2026, in the session (`0509b394`, on the Intel):
+
+> Do a deep pass on the information cards inside the Fenchel-Nielsen web app. It's the things that pop up when I
+> hit the "i" button. I have done some research, given in https://spacesheep.dev/@yaroslavvb/famous-orbifolds
+> (Maybe there is also a local GitHub copy), but the point is that when clicking on i, it should pop up some
+> information explaining why that orbifold is significant. Maybe make it a larger card, which pops up on the
+> screen and has compelling lay out explaining why it's significant, personal connections, maybe connections with
+> other fields. Actually, you can make this card interactive, so it pops up, and then people can click to view
+> more things. So for each of the orbifolds which are listed in there or directly access create this information
+> card. This information card should be viewable on mobile and just let the person explore a bit more background
+> about this group, including the history. Use visual diagrams if needed. Feel free to use agy to generate
+> images. The idea is that when I click I, it should give a nice interactive card where I can click around and
+> see what the group is about. It shouldn't be very heavy on text, but heavy on history, connection, and people.
+
+Two more, while it was being built:
+
+- 22:35: *"I have another session writing "even more" sections (…), I think I should be done in an hour, so also
+  check those sections for relevant information."*
+- 22:40: *"current information cards have information based on the earlier Fenchel-Nielsen about cutting into
+  pairs of pants, but the focus has shifted. The Fenchel-Nielsen functionality is advanced, so it's hidden away,
+  and instead they should have more generally available information there."*
+
+The card of the section before this one ("The ⓘ tells a story": a panel of prose under the bar) is gone, with
+its 99 stories. What they said that had been checked went into the new cards as leads.
+
+### What the ⓘ opens now
+
+A sheet over the page. On a phone it comes up from the foot of the screen, as wide as the screen, in one column,
+and scrolls within itself; on a wide screen it stands in the middle of the window, in two columns. It is read by
+pressing things. From its head to its foot, for `237`:
+
+| | What stands there | What a press does |
+|---|---|---|
+| 1 | the signature on a key with the surface's sign; its name ("The Hurwitz orbifold"); what surface it is, in a sentence | |
+| 2 | pills: its geometry; how many numbers its shape takes; **Read 237** | opens the signature read symbol by symbol |
+| 3 | one sentence of why it is worth knowing | |
+| 4 | **People**: a disc with two letters, a name and years for each; the first six, then "+N" | a person's page |
+| 5 | **History**: a line of years, each with a few words | opens a sentence or two, and who was in it |
+| 6 | **Connections**: where it turns up in other fields, each with its field's sign | opens a sentence or two; "More in physics" leads to that field |
+| 7 | **Relatives**: keys of other surfaces, each with a few words | that surface's card |
+| 8 | **Its kind**: a tile | the kind's card |
+| 9 | the foot: Orbifolds; Everyone; The research on 237; What is drawn; Sources | the account of the word; all the people; the famous list's page; the page's notes; the pages to read on |
+
+- **A person's page**: who they were, their years, and every line of every card they stand on, by year (within a
+  year by month, where the line names one). A line there leads to that card, with that line open.
+- **A field's page**: every connection to it, on every card. Sixteen fields, from number theory to everyday
+  things.
+- **Everyone**: all the people of the cards, by the half century they were born in.
+- **Going about is reading, not choosing.** The page under the sheet keeps its surface. A relative's card has
+  "Show ∗237 on the page" where the page can open it, and only that changes the page. The arrow at the sheet's
+  head, and the Backspace key, lead back the way he came; Escape, the cross, or a touch outside put the sheet
+  away.
+- **The address** says where the card stands: `info=1` for the card of the surface on the page, `info=p-klein`,
+  `info=f-physics`, `info=kind-triangle`, `info=people`.
+- **Nothing of the cutting while the scissors are off** (his word of 22:40). With the scissors on, the card of
+  the surface on the page has a last part, "Cut into pairs of pants": how this surface comes apart, how many
+  numbers its shape takes, the names in the pictures, and a line to the account of pairs of pants.
+- **His two older rules hold**: nothing of the area, nothing of the scissors. A surface's card says nothing of
+  Lengths and Twists either.
+
+### Which card a surface has
+
+- **Every surface of the famous list has its own**: 103 cards. Written another way it has the same one (`732` is
+  `237`, `∞32` is `23∞`). `∗245` and `∗452` are one surface on two cards of the list: the page opens the one it
+  was asked for.
+- **Any other surface has its kind's card under its own head**: what it is and how many numbers its shape takes
+  are its own; then "No story is told of this one alone. Its kind: …", and the kind's people, history and
+  connections. Eleven kinds, read off the signature (`src/kinds.js`):
+
+| Kind | Its card | What puts a surface in it (asked in this order) | Of the list | For example |
+|---|---|---|---|---|
+| `kind-bad` | The bad orbifolds | one that no surface covers: a teardrop (`3`), a spindle of two unequal orders (`23`), or half of one (`∗3`) | 4 | `3`, `23`, `∗3` |
+| `kind-sphere` | Patterns on the sphere | the sphere is what covers it: a finite group | 14 | `222`, `332`, `432` |
+| `kind-frieze` | The seven strip patterns | flat, a strip with two open edges | 7 | `∞∞`, `∞×`, `∞∗` |
+| `kind-wallpaper` | The seventeen wallpapers | flat and closed: the 17 of the plane | 17 | `∗632`, `∗442`, `∗333` |
+| `kind-funnel` | Surfaces with funnels | an open end (`f`, or a half funnel `F` on a mirror) | 12 | `fff`, `ff∞`, `f∞∞` |
+| `kind-crosscap` | One-sided surfaces | a crosscap (`×`) | 3 | `23×`, `×××`, `333×` |
+| `kind-cusp` | Surfaces with cusps | a cone point or a corner of order `∞` | 15 | `23∞`, `∗23∞`, `∞∞∞` |
+| `kind-triangle` | Triangle groups | three cone points, or one mirror with three corners, and nothing else | 13 | `237`, `238`, `245` |
+| `kind-mirror` | Mirrors and kaleidoscopes | a mirror, otherwise | 8 | `2∗32`, `3∗4`, `4∗3` |
+| `kind-closed` | Surfaces with handles | a handle, otherwise | 6 | `oo`, `ooo`, `oooo` |
+| `kind-cone` | Pillows and cone points | what is left: a sphere with four or more cone points | 4 | `2223`, `3333`, `22222` |
+
+- **A surface of the list with no story of its own** (sixteen say "No one’s name is on it") shows the story of
+  its kind below its own lines.
+- **Two accounts** have a card each: **Orbifolds** (the word, and who named it), at every card's foot, and
+  **Pairs of pants**, reached from the cutting part while the scissors are on.
+
+### What a card holds, and where it came from
+
+- **What a card holds** (`cards/BRIEF.md` has the rules and the limits): a name and one sentence of why the
+  surface is worth knowing; up to seven events, each a year, a few words, a sentence or two and the people in it;
+  up to four connections to other fields; up to five relatives, each with a few words that say what it is, seen
+  from this card; up to four sources. A person is a name, their years and a few words.
+- **In all**: 116 cards (103 of the list, 11 kinds, 2 accounts); 295 events; 265 connections in 16 fields
+  (physics 35, topology 31, craft 22, everyday things 22, computing 21, algebra 20, games 18, number theory 17,
+  art 16, building 16, crystals 13, biology 9, chemistry 9, nature 7, music 6, analysis 3); 463 relatives; 362
+  sources; 74 quotes; 274 people, every one of them named in an event or a connection.
+- **Written** on the night of 4 Dec by eight AI agents, one for each group of surfaces, from the famous list's
+  texts (`docs/data/famous-orbifolds.json`). The texts were leads, not sources: every person, year, number and
+  quote was read on a page the agent opened, and each kept a record of what it read where
+  (`cards/<group>.checks.md`).
+- **Read a second time** on 5 Dec by eight more agents, none of them the writer of the file it read
+  (`cards/EDITOR.md`, `cards/<group>.review.md`): every fact and quote again, and the "Even more" sections (his
+  ask of 22:35) as they stood at 00:09 that night, the other session's commit `961a0ab4`. Of the 618 items they
+  recorded, 383 were confirmed, 174 changed, 7 dropped, 30 came from the Even more sections, and 24 are left
+  unsettled, each said so in the record. Three of the readers stopped half way at a limit of use; what they had
+  done was taken from their transcripts, and three more agents finished it.
+- **Read a third time**, by me (`cards/THIRD-READING.md`): the mathematics of each line; every relative's folding
+  against the Euler characteristics; one result dated one way on every card; one head on one card. Nine lines
+  changed.
+- **Found wrong in the research** (`cards/ERRATA.md`): 66 claims of the famous list's texts and 40 of its Even
+  more sections, by surface, each with the page that says otherwise. Among them: `∗3333` called the "true"
+  symmetry of Circle Limit IV (Dunham's paper of 2009 says it was his own mistaken belief; the print has three
+  mirrors only); McShane's thesis said to be supervised by Caroline Series (Warwick's record names D. B. A.
+  Epstein); pyrite put under `∗432` (it is `3∗2`); a corner-cube reflector put under `∗432` (three mirrors at
+  right angles make `∗222`). Nothing in the list was changed: it is the showcase's.
+
+### What is not on a card
+
+- **No portraits.** The page is one file with no pictures from outside (its builder refuses an `<img>`), and a
+  portrait of each of 274 people would need its licence read. A person is a disc with two letters, in a
+  hue of their own.
+- **No pictures made by a model** ("Feel free to use agy to generate images"). A drawn orbifold must have the
+  right symmetry, and a drawn mathematician the right face; a model gives neither for certain. The signs are
+  drawn by the page: the trays' signs of the book of famous ones; for the seven friezes the footprints Conway
+  named them after, each made by that frieze's own motions (a unit test holds that each has exactly its
+  symmetries); a sign for each field.
+- **No formulas and no group names.** The technical side is one press away: "The research on 237" opens the
+  famous list's page, where the "Even more" sections now are.
+
+### In the code
+
+- `cards/*.json`: the cards, a file for each group (`cusped`, `friezes-bad`, `funnels`, `general`, `spherical`,
+  `surfaces`, `triangles`, `wallpapers`). `cards/BRIEF.md`, what a card holds and how it is written;
+  `cards/EDITOR.md`, how it was read a second time; `cards/<group>.checks.md` and `cards/<group>.review.md`, where
+  each fact was read; `cards/THIRD-READING.md`, what I changed after the second readers, and why;
+  `cards/ERRATA.md`, what the checks found wrong in the research.
+- `tools/build-cards.mjs`: puts the files together, refuses what the brief forbids (a line too long, a word of
+  praise, an em dash, the area, the scissors, "this page", a person no file defines, events out of order, a
+  relative that is not on the list), and writes `src/cards-data.js` and `cards/links.json`. `npm run build` runs
+  it. The shared builder (`../classification-of-surfaces/build.mjs`) has a new `--allow <file>`: the exact
+  addresses of the cards' sources, beside the hosts it allowed before.
+- `src/kinds.js`: the kind of a surface, from its signature. `src/cards.js`: which card a surface has, who is on
+  it, how a signature is read, the pages of people and fields, how a date is written in the narrow column of
+  years (`shortWhen`: "Dec 1959") and ordered on a person's page (`dayOf`); pure. A person may carry `short`, the
+  name on their chip where it is not the last word of their name ("Pérez Ipiña"). `src/emblem.js`: the signs.
+  `src/about.js`: the sheet (a modal `<dialog>`). `src/page.js`: the ⓘ opens it; `info=` in the address;
+  `window.fn.about`.
+- `src/stories.js` and its test are removed.
+- The page is 2,018,835 bytes (670,892 gzipped): 290,415 more than without the cards (88,630 gzipped), most of it their words (`src/cards-data.js`, 288.5 kB).
+
+### How it is checked
+
+- `test/cards.test.js`, 15 tests: the cards on the page are what `cards/` gives, and the builder refuses what
+  the brief forbids; every surface of the list has its card, and so has every kind; every line fits its place;
+  his two rules of the words; the kind of a surface read off its signature; which card a surface has, however it
+  is written; a signature read symbol by symbol; the seven friezes' footprints have exactly their frieze's
+  symmetries; every card and field has a sign; a person's years, their lines in order of year and month (and two
+  lines of one card and one year in the card's order), their name on a chip; an address token leads back to its
+  place.
+- `tools/check.mjs`, the section "the ⓘ's card", 25 checks in headless Chrome: it opens as a modal sheet on a
+  phone and on a desk, says the surface on the page, opens a line, a person, a field, a relative, Everyone and
+  the kinds; Back and Escape; the address `info=`; the page under it keeps still while it scrolls; the scissors'
+  part; the toy; no error.
+- Run on the mini (headless Chrome, ten workers), on the build of the commit: `node --test`, 620 of 620; the whole of `tools/check.mjs`, 965 checks in 60 sections, of which 948 pass, 16 are `n/a` there (checks of frame timing) and one fails, not of this work: the sync mark's "what it kept of skips and slow frames is well formed", which main's own build (`f8996549`) fails there too when its section runs alone. The card's section, "the ⓘ's card": 25 of 25, on the mini and on this Mac. The 120 Hz run was skipped, at his word of 3 Dec.
+- Looked at, at 412 by 915 points and at 1440 by 900: the card of `3333` (no story of its own: its kind's below),
+  of `433`, of `23∞` on a desk, Escher's page (his lines of one year in the order of their months), and the card
+  of `2224` (its kind's) in dark.
+
+### Choices of mine he has not judged
+
+- **A sheet over the page**, not a panel under the bar as before: while he reads, the picture is covered (on a
+  wide screen only behind the sheet). What he reads does not change the page; only "Show … on the page" does.
+- **No portraits, no pictures made by a model**: a person is a disc with two letters in a hue of their own; the
+  signs are drawn by the page. His word allowed agy's pictures; I did not use it (above).
+- **Six people, then "+N"**; the people of a card are those named in its lines, in the order they first come.
+- **Words of the sheet's parts**: People, History, Connections, Relatives, Its kind; "Read 237" for the signature
+  read symbol by symbol.
+- **Sixteen fields**, each with a sign of its own, from number theory to everyday things. Where a connection could
+  stand in two, it stands in one.
+- **The kind of a surface is read off its signature in a fixed order** (an open end, then a crosscap, then a cusp,
+  then a triangle, then mirrors, then handles): `∗23∞` is of the cusps, not of the mirrors; `2∗32` is of the mirrors,
+  not of the triangles. Three surfaces of the list that its file puts with the triangles stand with the mirrors
+  for this reason.
+- **A relative's words say what the relative is, seen from this card** ("its double cover", "half of a
+  mirror-symmetric one"); only foldings the Euler characteristics allow are called by a number.
+- **Dates as the sources give them**: "about 300 BC", "1814–17", "Dec 1959" (the month cut to three letters for
+  the narrow column).
+- **A surface of the list with no story of its own** (a line that says "No one's name is on it") shows its kind's
+  story below its own lines, rather than nothing.
+- **`∗245` and `∗452`**, one surface on two cards of the list, keep their two cards: the page opens the one it was
+  asked for.
+- **"The research on 237"** opens the famous list's page on GitHub Pages in a new tab, not its Spacesheep copy.
+- **The cards' words are mine and the agents'**, not the famous list's: the list's texts and "Even more" sections
+  were leads, and each line was read again at a source.
+- **The page grows by 290,415 bytes (88,630 gzipped), to 2,018,835 (670,892): most of it the cards' words.**
+
+### Not tried
+
+- A real phone or iPad; Safari's engine; a screen reader. The 120 Hz run on the mini was skipped, at his word of
+  3 Dec.
+- Every source was read by an AI agent, and a line in the records is its reading. Where two readers disagreed, or
+  a page could not be opened, the record says so; nothing on a card rests on a page nobody opened.
+
 ## Choices of mine he has not judged
 
+- The ⓘ's card: people, years, connections (Sat 5 Dec 2026): a sheet over the page; no portraits and no pictures
+  made by a model; six people, then "+N"; sixteen fields; kinds read off the signature in a fixed order; dates as
+  the sources give them; a surface with no story of its own showing its kind's; the research link to the
+  famous list on GitHub Pages; the page 290 kB larger. The list is in that section.
 - The ⓘ tells a story (Fri 4 Dec 2026): the two accounts folded away, one press from sight, and what he opened
   kept while the page is up; the story's place on the card, and the card's own notes left beside it; "No one's
   name is on it"; my words and not the showcase's; the card scrolling within itself where it lies over the
@@ -5702,6 +5916,9 @@ lines closed, and "Cutting into pairs of pants" opens under the Play button, wit
 
 ## Not built
 
+- Of the ⓘ's card (Sat 5 Dec 2026): portraits; pictures made by agy; a card of its own for a surface that is not
+  on the famous list (it has its kind's). And nothing of his open notes of the page's controls was begun (his word
+  of 19:35 on 4 Dec stands): among them 20:13's "Toy does nothing, so you can remove that".
 - Of his notes of the page's controls, Fri 4 Dec 2026, 15:02 to 19:18 (REQUESTS has each in his words, with
   how it was read, in the entry "of the Jets that leave black"): the keys at the page's top into the bar under
   the picture (15:02); a frieze's strip held in the middle, sliding left and right only (15:10); icons for the

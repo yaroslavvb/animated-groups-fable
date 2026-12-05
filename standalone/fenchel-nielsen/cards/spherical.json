@@ -1,0 +1,1688 @@
+{
+  "cards": {
+    "222": {
+      "name": "Klein’s four-group",
+      "hook": "Half-turns about three axes at right angles, four motions in all: the smallest group that is not one motion repeated.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1843,
+          "who": [
+            "hamilton"
+          ],
+          "head": "Hamilton carves i, j and k into a bridge",
+          "text": "On 16 October 1843, walking by the Royal Canal in Dublin with his wife, William Rowan Hamilton finds the rules for three new numbers i, j and k and carves them into Broom Bridge. Used to turn space, the three give these half-turns."
+        },
+        {
+          "y": 1884,
+          "who": [
+            "klein"
+          ],
+          "head": "Klein names the four-group",
+          "text": "In his Lectures on the Icosahedron, Felix Klein calls these four motions the Vierergruppe, the four-group. The name has stayed: Klein’s four-group, often written V."
+        }
+      ],
+      "links": [
+        {
+          "field": "everyday",
+          "y": 2005,
+          "who": [
+            "hayes"
+          ],
+          "head": "Turning the mattress",
+          "text": "A mattress fits its bed in four ways. Brian Hayes looked for one move that, made the same way at every turning, would bring all four round in turn. There is none: each of the three turns, done twice, undoes itself."
+        },
+        {
+          "field": "computing",
+          "head": "Two switches",
+          "text": "Two light switches can be changed in four ways: flip one, flip the other, flip both, or leave both alone. The four combine just as these motions do. A computer’s exclusive-or on two bits is the same thing."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-222",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "wp-2222",
+          "why": "its flat cousin: half-turns only"
+        },
+        {
+          "id": "332",
+          "why": "holds it: the tetrahedron’s turns"
+        },
+        {
+          "id": "frieze-22i",
+          "why": "the end of its row: a strip"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Klein four-group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Klein_four-group"
+        },
+        {
+          "t": "History of quaternions (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/History_of_quaternions"
+        },
+        {
+          "t": "Brian Hayes, Group Theory in the Bedroom (American Scientist, 2005)",
+          "u": "https://www.americanscientist.org/article/group-theory-in-the-bedroom"
+        }
+      ]
+    },
+    "332": {
+      "name": "The tetrahedron’s turns",
+      "hook": "The twelve turns of a regular tetrahedron: the smallest of the seven kinds that go with the solids, and each of the other six holds it.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1990,
+          "who": [
+            "kondepudi"
+          ],
+          "head": "Kondepudi stirs, and one hand wins",
+          "text": "Left alone, a solution of sodium chlorate gives left and right crystals in equal numbers. Dilip Kondepudi and two colleagues stir it as the crystals form, and 99.7 in a hundred of a batch come out of one hand: now left, now right."
+        },
+        {
+          "y": 2005,
+          "who": [],
+          "head": "Viedma grinds the crystals to one hand",
+          "text": "The geologist Cristobal Viedma stirs left and right crystals of sodium chlorate in water with glass beads that grind them. In time one hand vanishes. How the molecules of living things came to be all of one hand is still not known."
+        }
+      ],
+      "links": [
+        {
+          "field": "algebra",
+          "who": [
+            "lagrange"
+          ],
+          "head": "A rule that fails backwards",
+          "text": "The size of a group inside a group always divides the size of the whole: Lagrange’s rule. It does not run backwards, and these turns are the smallest case: six divides twelve, and no six of them form a group."
+        },
+        {
+          "field": "crystals",
+          "head": "Left and right crystals",
+          "text": "Crystals of sodium chlorate, a weedkiller, have these twelve turns and no mirror. So they grow in two forms, a left and a right, each the mirror image of the other."
+        },
+        {
+          "field": "biology",
+          "head": "A shield for DNA",
+          "text": "A starving bacterium makes a protein called Dps that guards its DNA from damage. Twelve copies close into a hollow shell, set out by these twelve turns."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-332",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "3-star-2",
+          "why": "the same with pyrite’s mirrors"
+        },
+        {
+          "id": "432",
+          "why": "the cube’s turns: twice as many"
+        },
+        {
+          "id": "222",
+          "why": "its three half-turns"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Tetrahedral symmetry (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Tetrahedral_symmetry"
+        },
+        {
+          "t": "Lagrange’s theorem (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Lagrange%27s_theorem_(group_theory)"
+        },
+        {
+          "t": "DNA-binding protein from starved cells (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/DNA-binding_protein_from_starved_cells"
+        },
+        {
+          "t": "Viedma ripening (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Viedma_ripening"
+        }
+      ]
+    },
+    "432": {
+      "name": "The cube’s turns",
+      "hook": "The 24 turns of a cube: each shuffles its four long diagonals, and every shuffle of the four comes from exactly one turn.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1540,
+          "who": [
+            "ferrari"
+          ],
+          "head": "Ferrari solves the fourth degree",
+          "text": "Lodovico Ferrari, still in his teens, who began as Gerolamo Cardano’s servant, finds how to solve the equation of the fourth degree. Cardano prints the method in 1545, beside the solution of the third degree."
+        },
+        {
+          "y": 1619,
+          "who": [
+            "kepler"
+          ],
+          "head": "Kepler names the snub cube",
+          "text": "In his Harmonices Mundi, Johannes Kepler names a solid of six squares and thirty-two triangles the snub cube. It has all 24 turns of the cube and no mirror, so it comes in a left form and a right form."
+        },
+        {
+          "y": 1770,
+          "who": [
+            "lagrange"
+          ],
+          "head": "Lagrange asks why the formulas work",
+          "text": "In Berlin, Joseph-Louis Lagrange studies how the known formulas behave when an equation’s roots are shuffled. Four roots have 24 shuffles, matched by the cube’s 24 turns. With five roots his method leads to a harder equation."
+        }
+      ],
+      "links": [
+        {
+          "field": "algebra",
+          "who": [
+            "ferrari"
+          ],
+          "head": "Why a cubic comes first",
+          "text": "Every turn of the cube also shuffles its three axes through opposite faces. In the same way four roots split into two pairs in three ways, which is why Ferrari’s method passes through an equation of the third degree."
+        },
+        {
+          "field": "biology",
+          "head": "Ferritin, the iron store",
+          "text": "Ferritin keeps iron in the cells of almost every living thing. It is a hollow shell of 24 protein chains, one for each of these turns, with the iron inside."
+        },
+        {
+          "field": "everyday",
+          "head": "Twenty-four ways to set down a cube",
+          "text": "A cube can be put on a table with any of its six faces down and then any of four faces to the front: 24 ways, one for each turn."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-432",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "332",
+          "why": "half of it: the tetrahedron’s turns"
+        },
+        {
+          "id": "532",
+          "why": "next in the row"
+        },
+        {
+          "id": "wp-442",
+          "why": "its quarter-turns, laid flat"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Octahedral symmetry (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Octahedral_symmetry"
+        },
+        {
+          "t": "Quartic function (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Quartic_function"
+        },
+        {
+          "t": "Lodovico Ferrari (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Lodovico_Ferrari"
+        },
+        {
+          "t": "Ferritin (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Ferritin"
+        }
+      ]
+    },
+    "532": {
+      "name": "The icosahedron’s turns",
+      "hook": "The sixty turns of an icosahedron: the group that stands in the way of a formula for the equation of the fifth degree.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1824,
+          "who": [
+            "abel"
+          ],
+          "head": "Abel proves that no formula exists",
+          "text": "In Christiania, Niels Henrik Abel proves that no formula made of sums, products and roots solves the general equation of the fifth degree. He pays for the printing himself and keeps the proof to six pages to save money."
+        },
+        {
+          "y": 1832,
+          "who": [
+            "galois"
+          ],
+          "head": "Galois writes a last letter",
+          "text": "On the eve of a duel, Évariste Galois, 20, outlines his ideas in a letter to Auguste Chevalier and annotates his papers. He dies two days later. His theory tells, from how an equation’s solutions can be shuffled, whether a formula exists."
+        },
+        {
+          "y": 1858,
+          "who": [
+            "hermite"
+          ],
+          "head": "Hermite solves it another way",
+          "text": "Charles Hermite solves the general equation of the fifth degree with the help of elliptic functions, where roots alone had failed. Leopold Kronecker and Francesco Brioschi get there at about the same time."
+        },
+        {
+          "y": 1884,
+          "who": [
+            "klein"
+          ],
+          "head": "Klein ties the equation to the icosahedron",
+          "text": "At Leipzig, two years after his health gave way, Felix Klein publishes his Lectures on the Icosahedron. The book explains why Hermite’s functions had to appear: the equation and the solid share these sixty symmetries."
+        }
+      ],
+      "links": [
+        {
+          "field": "biology",
+          "y": 1962,
+          "who": [
+            "caspar",
+            "klug",
+            "fuller"
+          ],
+          "head": "The coats of small viruses",
+          "text": "Donald Caspar and Aaron Klug explained in 1962 how a small virus builds its round coat from many copies of one protein, set out by these turns. A protein has a handedness, so the coat has no mirrors. Klug said Fuller’s domes inspired him."
+        },
+        {
+          "field": "games",
+          "y": 1857,
+          "who": [
+            "hamilton"
+          ],
+          "head": "Hamilton’s Icosian game",
+          "text": "William Rowan Hamilton wrote down the algebra of these turns in 1856 and showed a puzzle made from it the next year: a round trip along a dodecahedron’s edges through every corner. A London toymaker paid him £25; it sold badly."
+        },
+        {
+          "field": "topology",
+          "y": 1904,
+          "who": [
+            "poincare"
+          ],
+          "head": "Poincaré’s dodecahedral space",
+          "text": "An icosahedron’s positions about its centre form a closed three-dimensional space. With it Henri Poincaré refuted in 1904 his own claim of 1900: it passes his test for a sphere and is not one. In 2003 it was proposed as the shape of space."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-532",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "432",
+          "why": "the one before it in the row"
+        },
+        {
+          "id": "wp-632",
+          "why": "next in the row, and flat"
+        },
+        {
+          "id": "237",
+          "why": "next but one: hyperbolic"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Quintic equation (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Quintic_equation"
+        },
+        {
+          "t": "Capsid (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Capsid"
+        },
+        {
+          "t": "Icosian game (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Icosian_game"
+        },
+        {
+          "t": "Homology sphere (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Homology_sphere"
+        }
+      ]
+    },
+    "kind-sphere": {
+      "name": "Patterns on the sphere",
+      "hook": "Fourteen kinds of pattern fit on a sphere: seven that go with the regular solids, and seven endless rows that go with prisms.",
+      "family": null,
+      "events": [
+        {
+          "y": -360,
+          "when": "about 360 BC",
+          "who": [
+            "plato"
+          ],
+          "head": "Plato builds the world from five solids",
+          "text": "In the Timaeus, earth is made of cubes, air of octahedra, water of icosahedra and fire of tetrahedra. Of the fifth solid, the dodecahedron, Plato says that the god used it “for arranging the constellations on the whole heaven”."
+        },
+        {
+          "y": -300,
+          "when": "about 300 BC",
+          "who": [
+            "euclid"
+          ],
+          "head": "Euclid ends the Elements with the solids",
+          "text": "The thirteenth and last book of the Elements constructs the five regular solids and argues that there are no others. Much of it probably comes from Theaetetus, a mathematician of Plato’s time."
+        },
+        {
+          "y": 1595,
+          "who": [
+            "kepler"
+          ],
+          "head": "Kepler sets the solids between the planets",
+          "text": "On 19 July 1595, teaching in Graz, Johannes Kepler, 23, has an idea: geometry sets the spacing of the planets. He tries polygons, then the five solids, nested one inside another: five gaps for the six known planets. He prints it in 1596."
+        },
+        {
+          "y": 1830,
+          "who": [
+            "hessel"
+          ],
+          "head": "Hessel counts the symmetries of crystals",
+          "text": "Johann Hessel, professor of mineralogy at Marburg, proves that a crystal can have one of just 32 symmetries. His work goes unnoticed for sixty years; Axel Gadolin finds the 32 anew in 1867, not knowing of it."
+        },
+        {
+          "y": 1875,
+          "who": [
+            "klein"
+          ],
+          "head": "Klein lists every finite group of turns",
+          "text": "Felix Klein shows that a finite group of turns of the sphere is of one of five sorts: the turns about one axis, those of a prism, of the tetrahedron, of the cube and of the icosahedron."
+        },
+        {
+          "y": 1992,
+          "who": [
+            "conway",
+            "thurston"
+          ],
+          "head": "Conway writes each kind as a signature",
+          "text": "John Conway publishes a notation that names each pattern by the surface it folds onto, an idea of William Thurston’s. The fourteen kinds get fourteen short signatures, and each of the seven rows carries a number N."
+        }
+      ],
+      "links": [
+        {
+          "field": "crystals",
+          "head": "No fives in a crystal",
+          "text": "A pattern that repeats through space can have turns by a half, a third, a quarter or a sixth, and no others. So crystals take 27 of their symmetries from the seven rows and 5 from the seven that go with the solids."
+        },
+        {
+          "field": "chemistry",
+          "y": 1891,
+          "who": [
+            "schoenflies"
+          ],
+          "head": "A label for every molecule",
+          "text": "Chemists sort molecules by these same kinds, in letters that go back to Arthur Schoenflies in 1891. The kind tells which lines a molecule can show in a spectrum and whether it can come in left and right forms."
+        },
+        {
+          "field": "craft",
+          "head": "Seven friezes, wrapped round",
+          "text": "The seven rows are the seven frieze patterns, each bent into a ring: a border that closes after N repeats, round a pot, a drum or a bead."
+        },
+        {
+          "field": "physics",
+          "y": 1929,
+          "who": [
+            "bethe"
+          ],
+          "head": "Why metal salts have colour",
+          "text": "In 1929 Hans Bethe worked out how the symmetry of the atoms round a metal atom in a crystal splits the atom’s energy levels. The theory accounts for the colours of many compounds of metals."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-532",
+          "why": "the football’s symmetry"
+        },
+        {
+          "id": "star-432",
+          "why": "the cube’s, and table salt’s"
+        },
+        {
+          "id": "star-332",
+          "why": "the tetrahedron’s, and methane’s"
+        },
+        {
+          "id": "star-hemi",
+          "why": "one mirror: a face, a leaf"
+        },
+        {
+          "id": "cross-rp2",
+          "why": "the projective plane"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Point groups in three dimensions (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Point_groups_in_three_dimensions"
+        },
+        {
+          "t": "Platonic solid (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Platonic_solid"
+        },
+        {
+          "t": "Johann F. C. Hessel (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Johann_F._C._Hessel"
+        },
+        {
+          "t": "J. H. Conway, The orbifold notation for surface groups (1992)",
+          "u": "https://www.cambridge.org/core/books/groups-combinatorics-and-geometry/orbifold-notation-for-surface-groups/4419D16F1C755B0D8E3C83CEB2CCA3A2"
+        }
+      ]
+    },
+    "star-532": {
+      "name": "The icosahedron",
+      "hook": "The 120 symmetries of an icosahedron, mirrors among them: a football of twelve pentagons and twenty hexagons has them all.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1619,
+          "when": "about 1619",
+          "who": [
+            "kepler"
+          ],
+          "head": "Kepler counts two star solids as regular",
+          "text": "Johannes Kepler extends the edges or faces of a dodecahedron until they meet again and gets two solids shaped like stars. He recognises them as regular, as the five solids of the Greeks are."
+        },
+        {
+          "y": 1811,
+          "who": [
+            "poinsot",
+            "cauchy"
+          ],
+          "head": "Cauchy closes the list of star solids",
+          "text": "Louis Poinsot found Kepler’s two again in 1809, and two more, and could not tell whether there were others. Two years on, Augustin Cauchy, 21, proves that there are none. All four have the icosahedron’s symmetry."
+        },
+        {
+          "y": 1970,
+          "who": [
+            "osawa"
+          ],
+          "head": "Osawa predicts a football of carbon",
+          "text": "The chemist Eiji Osawa predicts in a Japanese journal that sixty carbon atoms can close into a ball shaped like a football. Word of it does not reach Europe or America; the cage is found fifteen years later."
+        },
+        {
+          "y": 1985,
+          "who": [
+            "kroto",
+            "curl",
+            "smalley"
+          ],
+          "head": "Kroto, Curl and Smalley find the carbon ball",
+          "text": "At Rice University in Texas, Harold Kroto, Robert Curl and Richard Smalley find a molecule of sixty carbon atoms, shaped like a football. They name it after the architect Buckminster Fuller, and share a Nobel Prize in 1996."
+        },
+        {
+          "y": 2010,
+          "who": [],
+          "head": "A telescope finds the cage in space",
+          "text": "NASA’s Spitzer telescope picks out the light of the sixty-carbon cage, and of a cage of seventy, in a cloud of dust round a star 6,500 light years away."
+        }
+      ],
+      "links": [
+        {
+          "field": "games",
+          "y": 1970,
+          "head": "The 1970 World Cup ball",
+          "text": "The Telstar, used at the World Cup of 1970 in Mexico, was the first World Cup ball of this pattern, with the pentagons black and the hexagons white. The firm Select had brought in the ball of 32 panels in 1962."
+        },
+        {
+          "field": "building",
+          "y": 1926,
+          "who": [
+            "bauersfeld",
+            "fuller"
+          ],
+          "head": "Domes on an icosahedron’s plan",
+          "text": "Walther Bauersfeld, an engineer at Zeiss in Jena, designed the first geodesic dome, for a planetarium; a larger one opened there in 1926. Most such domes are laid out on an icosahedron. Buckminster Fuller patented his in America in 1954."
+        },
+        {
+          "field": "crystals",
+          "y": 1982,
+          "who": [
+            "shechtman"
+          ],
+          "head": "Shechtman’s forbidden pattern",
+          "text": "On 8 April 1982 Dan Shechtman sees an alloy ordered like an icosahedron, as no crystal can be. He is asked to leave his group. Linus Pauling: “There is no such thing as quasicrystals, only quasi-scientists.” The Nobel Prize comes in 2011."
+        },
+        {
+          "field": "nature",
+          "who": [
+            "haeckel"
+          ],
+          "head": "A one-celled icosahedron",
+          "text": "Radiolaria are single cells about a tenth of a millimetre across, with skeletons of silica. Ernst Haeckel described one, Circogonia icosahedra, whose skeleton has the shape of a regular icosahedron."
+        }
+      ],
+      "kin": [
+        {
+          "id": "532",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "star-432",
+          "why": "the one before it in the row"
+        },
+        {
+          "id": "wp-star-632",
+          "why": "next in the row, and flat"
+        },
+        {
+          "id": "star-237",
+          "why": "next but one: hyperbolic"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Icosahedral symmetry (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Icosahedral_symmetry"
+        },
+        {
+          "t": "Kepler–Poinsot polyhedron (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Kepler%E2%80%93Poinsot_polyhedron"
+        },
+        {
+          "t": "Buckminsterfullerene (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Buckminsterfullerene"
+        },
+        {
+          "t": "Adidas Telstar (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Adidas_Telstar"
+        }
+      ]
+    },
+    "star-432": {
+      "name": "The cube",
+      "hook": "The 48 symmetries of a cube or an octahedron, mirrors among them: the most a crystal can have, and table salt has them all.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1887,
+          "who": [
+            "kelvin"
+          ],
+          "head": "Kelvin asks for the best foam",
+          "text": "Lord Kelvin asks how to divide space into cells of equal volume with the least wall between them. His answer is built from a solid with this symmetry: an octahedron with its six corners sliced away. No one does better until 1993."
+        },
+        {
+          "y": 1893,
+          "who": [
+            "werner"
+          ],
+          "head": "Werner puts six neighbours round a metal",
+          "text": "Alfred Werner, 26 and new at the University of Zürich, proposes that a cobalt atom holds six partners at the corners of an octahedron. The idea founds a branch of chemistry and brings him the Nobel Prize of 1913."
+        },
+        {
+          "y": 1913,
+          "who": [
+            "bragg-wl",
+            "bragg-wh"
+          ],
+          "head": "Lawrence Bragg places the atoms in salt",
+          "text": "Table salt is the first crystal whose atoms are placed by X-rays, by Lawrence Bragg: each atom has six of the other kind round it, at the corners of an octahedron. Two years on, at 25, he shares the Nobel Prize with his father."
+        }
+      ],
+      "links": [
+        {
+          "field": "crystals",
+          "head": "Cubes of salt and galena",
+          "text": "Rock salt and galena, the chief ore of lead, grow as cubes with this symmetry. Galena grows as octahedra too: the same symmetry, with corners where the cube has faces."
+        },
+        {
+          "field": "games",
+          "head": "Dice",
+          "text": "A cube makes a fair die because a symmetry carries any face to any other. Among dice dug up at Mohenjo-daro, some four thousand years old, one already has opposite faces that add up to seven."
+        }
+      ],
+      "kin": [
+        {
+          "id": "432",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "star-332",
+          "why": "half of it: the tetrahedron’s"
+        },
+        {
+          "id": "3-star-2",
+          "why": "half of it: pyrite’s"
+        },
+        {
+          "id": "star-532",
+          "why": "next in the row"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Octahedral symmetry (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Octahedral_symmetry"
+        },
+        {
+          "t": "X-ray crystallography (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/X-ray_crystallography"
+        },
+        {
+          "t": "Alfred Werner (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Alfred_Werner"
+        },
+        {
+          "t": "Weaire–Phelan structure (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Weaire%E2%80%93Phelan_structure"
+        }
+      ]
+    },
+    "star-332": {
+      "name": "The tetrahedron",
+      "hook": "The 24 symmetries of a regular tetrahedron, one for each way of permuting its four corners; the molecule of methane has them.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1874,
+          "who": [
+            "van-t-hoff",
+            "le-bel"
+          ],
+          "head": "Two chemists give carbon a shape",
+          "text": "Jacobus van ’t Hoff, 22, in a Dutch pamphlet, and Joseph Le Bel, each on his own, propose that the four bonds of a carbon atom point to the corners of a tetrahedron. It explains molecules that differ as a left hand from a right."
+        },
+        {
+          "y": 1877,
+          "who": [
+            "kolbe",
+            "van-t-hoff"
+          ],
+          "head": "Kolbe mocks the idea in print",
+          "text": "While van ’t Hoff works at the veterinary school in Utrecht, Hermann Kolbe writes that he has mounted Pegasus, “apparently borrowed from the Veterinary School”. In 1901 van ’t Hoff wins the first Nobel Prize in Chemistry."
+        },
+        {
+          "y": 1913,
+          "who": [
+            "bragg-wh",
+            "bragg-wl"
+          ],
+          "head": "The Braggs find the tetrahedron in diamond",
+          "text": "William Henry Bragg and his son Lawrence read the structure of diamond from X-rays. Every carbon atom has four neighbours at the corners of a tetrahedron, as van ’t Hoff and Le Bel had said of carbon’s bonds 39 years before."
+        }
+      ],
+      "links": [
+        {
+          "field": "building",
+          "y": 1950,
+          "head": "Tetrapods on the sea wall",
+          "text": "Concrete blocks with four legs, set like the four bonds of a carbon atom, were devised in Grenoble in 1950 and first used at Casablanca. They lock together and let the waves run round them."
+        },
+        {
+          "field": "games",
+          "head": "The dice of Ur",
+          "text": "The Royal Game of Ur, played four and a half thousand years ago, used dice in the shape of a tetrahedron, with two of the four corners marked."
+        },
+        {
+          "field": "crystals",
+          "head": "Zinc blende",
+          "text": "Sphalerite, the chief ore of zinc, crystallises with this symmetry. Each atom of zinc sits among four of sulphur, and each of sulphur among four of zinc."
+        }
+      ],
+      "kin": [
+        {
+          "id": "332",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "star-432",
+          "why": "next in the row: twice as many"
+        },
+        {
+          "id": "2-star-2",
+          "why": "sits inside it in three ways"
+        },
+        {
+          "id": "3-star-2",
+          "why": "as many motions, other mirrors"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Tetrahedral symmetry (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Tetrahedral_symmetry"
+        },
+        {
+          "t": "Jacobus Henricus van ’t Hoff (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Jacobus_Henricus_van_%27t_Hoff"
+        },
+        {
+          "t": "Tetrapod (structure) (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Tetrapod_(structure)"
+        },
+        {
+          "t": "Royal Game of Ur (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Royal_Game_of_Ur"
+        }
+      ]
+    },
+    "3-star-2": {
+      "name": "Pyrite’s symmetry",
+      "hook": "The symmetry of fool’s gold and of the classic volleyball: third-turns about four axes, and three mirrors that none of the axes lies in.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 2006,
+          "who": [
+            "sullivan"
+          ],
+          "head": "The mathematicians’ union takes it as a logo",
+          "text": "At the International Congress of Mathematicians in Madrid, the International Mathematical Union shows its new logo, by John Sullivan: three rings, no two linked, that cannot be pulled apart. Drawn tight in space, they have this symmetry."
+        }
+      ],
+      "links": [
+        {
+          "field": "crystals",
+          "head": "The grooves on fool’s gold",
+          "text": "A cube of pyrite often has fine grooves on each face, at right angles to those on the next, so it keeps 24 of a cube’s 48 symmetries and no quarter-turns. Pyrite’s twelve-faced crystals are never the regular dodecahedron: no crystal can be."
+        },
+        {
+          "field": "games",
+          "head": "Eighteen panels",
+          "text": "The classic volleyball has six sets of three panels, each set lying across the sets next to it. In 2008 the international federation adopted a ball of only eight panels."
+        },
+        {
+          "field": "building",
+          "who": [
+            "fuller"
+          ],
+          "head": "Fuller’s jitterbug",
+          "text": "Buckminster Fuller’s jitterbug is a moving frame that opens from an octahedron through an icosahedron to a cuboctahedron. It keeps this symmetry at every stage."
+        },
+        {
+          "field": "topology",
+          "head": "Three golden rectangles",
+          "text": "Three golden rectangles at right angles to one another have this symmetry, and their rims link like the rings of the logo. Their twelve corners are those of an icosahedron, which holds this symmetry in five ways."
+        }
+      ],
+      "kin": [
+        {
+          "id": "332",
+          "why": "its turns: half of it"
+        },
+        {
+          "id": "star-432",
+          "why": "the cube’s: twice as many motions"
+        },
+        {
+          "id": "star-532",
+          "why": "holds it in five ways"
+        },
+        {
+          "id": "wp-4star2",
+          "why": "next in the row, and flat"
+        }
+      ],
+      "sources": [
+        {
+          "t": "C. Gunn and J. M. Sullivan, The Borromean Rings: a video about the new IMU logo (Bridges 2008)",
+          "u": "https://archive.bridgesmathart.org/2008/bridges2008-63.html"
+        },
+        {
+          "t": "Tetrahedral symmetry (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Tetrahedral_symmetry"
+        },
+        {
+          "t": "Pyrite (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Pyrite"
+        },
+        {
+          "t": "Borromean rings (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Borromean_rings"
+        }
+      ]
+    },
+    "2-star-2": {
+      "name": "The tennis-ball seam",
+      "hook": "The symmetry of the seam of a tennis ball or a baseball: two mirrors at right angles, and half-turns about two axes that lie in neither.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1858,
+          "who": [],
+          "head": "A shoemaker’s son or a colonel draws the seam",
+          "text": "No one agrees who devised the figure-of-eight stitching of a baseball: Ellis Drake, a shoemaker’s son, or Colonel William Cutler, who sold the design in 1858 to William Harwood, builder of America’s first baseball factory."
+        },
+        {
+          "y": 1994,
+          "who": [
+            "arnold"
+          ],
+          "head": "Arnold names the tennis ball theorem",
+          "text": "Vladimir Arnold publishes the “tennis ball theorem”: a smooth closed curve that divides the sphere into two equal halves must change the side it bends to at least four times. A tennis ball’s seam is such a curve."
+        }
+      ],
+      "links": [
+        {
+          "field": "chemistry",
+          "y": 1875,
+          "who": [
+            "van-t-hoff"
+          ],
+          "head": "Allene",
+          "text": "Allene is three carbon atoms in a row with two hydrogens at each end, one pair set a quarter-turn from the other: this symmetry. In 1875 van ’t Hoff predicted that its relatives come in left and right forms; it was shown in 1935."
+        },
+        {
+          "field": "crystals",
+          "head": "The chief ore of copper",
+          "text": "Chalcopyrite, a mineral of copper, iron and sulphur, crystallises with this symmetry. It has been the most important ore of copper since the Bronze Age."
+        },
+        {
+          "field": "games",
+          "head": "One seam, 108 stitches",
+          "text": "A baseball’s leather cover is two pieces shaped like saddles, joined along a single seam by 108 stitches. A tennis ball’s seam follows the same kind of curve."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-222",
+          "why": "as many motions, three mirrors"
+        },
+        {
+          "id": "222",
+          "why": "its half-turns: half of it"
+        },
+        {
+          "id": "3-star-2",
+          "why": "next in the row"
+        },
+        {
+          "id": "star-332",
+          "why": "holds it in three ways"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Tennis ball theorem (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Tennis_ball_theorem"
+        },
+        {
+          "t": "Baseball (ball) (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Baseball_(ball)"
+        },
+        {
+          "t": "Allene (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Allene"
+        },
+        {
+          "t": "Dihedral symmetry in three dimensions (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Dihedral_symmetry_in_three_dimensions"
+        }
+      ]
+    },
+    "star-222": {
+      "name": "The brick",
+      "hook": "The symmetry of a brick: three mirrors at right angles, which divide the sphere into eight triangles with three right angles each.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1834,
+          "who": [
+            "jacobi"
+          ],
+          "head": "Jacobi finds a new shape for a spinning body",
+          "text": "Carl Jacobi shows that a spinning mass of fluid can settle into an ellipsoid with three unequal axes, a shape with this symmetry. Lagrange had ruled it out. The dwarf planet Haumea, turning once in under four hours, has such a shape."
+        },
+        {
+          "y": 1969,
+          "who": [],
+          "head": "Apollo 11 leaves mirrors on the Moon",
+          "text": "On 21 July 1969 the crew of Apollo 11 set out a panel of corner reflectors, each with three reflecting faces at right angles. Lasers on Earth still time the trip of their light to the panel and back."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "head": "Why a corner sends light back",
+          "text": "Each of three mirrors at right angles reverses one of the three directions of a ray, so the ray leaves the way it came. Ships, buoys and lifeboats carry such corners to show up on radar, and surveyors aim at them."
+        },
+        {
+          "field": "games",
+          "head": "A basketball’s seams",
+          "text": "The seams of a basketball have this symmetry: the ball matches itself left to right, front to back and top to bottom."
+        },
+        {
+          "field": "chemistry",
+          "head": "Ethylene",
+          "text": "Ethylene, two carbon atoms and four hydrogens lying flat, has this symmetry. More of it is made than of any other organic compound, much of it for polythene. Plants make it too, and it ripens fruit."
+        },
+        {
+          "field": "crystals",
+          "head": "Olivine",
+          "text": "Olivine, the yellow-green mineral that is the chief part of the Earth’s upper mantle, crystallises with this symmetry. Cut as a gem it is called peridot."
+        }
+      ],
+      "kin": [
+        {
+          "id": "222",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "star-225",
+          "why": "further along its row"
+        },
+        {
+          "id": "wp-star-2222",
+          "why": "its flat cousin: four mirrors"
+        },
+        {
+          "id": "frieze-star-22i",
+          "why": "the end of its row: a strip"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Dihedral symmetry in three dimensions (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Dihedral_symmetry_in_three_dimensions"
+        },
+        {
+          "t": "Corner reflector (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Corner_reflector"
+        },
+        {
+          "t": "Lunar Laser Ranging experiments (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Lunar_Laser_Ranging_experiments"
+        },
+        {
+          "t": "Jacobi ellipsoid (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Jacobi_ellipsoid"
+        }
+      ]
+    },
+    "star-225": {
+      "name": "The five-sided prism",
+      "hook": "The symmetry of a prism on a regular pentagon: five upright mirrors and a level one, twenty motions, and no crystal can have it.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1951,
+          "who": [
+            "pauson"
+          ],
+          "head": "Pauson and Kealy make ferrocene by chance",
+          "text": "At Duquesne University, Peter Pauson and Thomas Kealy try to join two rings of five carbon atoms and get an orange powder instead: a compound of iron, more stable than the structure they draw for it can explain."
+        },
+        {
+          "y": 1952,
+          "who": [
+            "woodward",
+            "wilkinson",
+            "fischer-eo"
+          ],
+          "head": "Three groups find the sandwich",
+          "text": "Three groups, each on its own, find how the powder is built, among them Robert Woodward and Geoffrey Wilkinson at Harvard and Ernst Otto Fischer in Munich: an iron atom between two flat rings. With the rings lined up, it has this symmetry."
+        },
+        {
+          "y": 1985,
+          "who": [
+            "kroto",
+            "curl",
+            "smalley"
+          ],
+          "head": "Kroto’s team finds a cage of seventy",
+          "text": "Beside the football of sixty carbon atoms, Harold Kroto, Robert Curl and Richard Smalley find a cage of seventy: the football with a belt of five more hexagons round its middle, shaped like a rugby ball. It has this symmetry."
+        }
+      ],
+      "links": [
+        {
+          "field": "chemistry",
+          "head": "Seven fluorines round an iodine",
+          "text": "In iodine heptafluoride, five fluorine atoms make a ring round the iodine and two more sit above and below: two five-sided pyramids set base to base."
+        },
+        {
+          "field": "everyday",
+          "head": "The row of prisms",
+          "text": "The same symmetry with six in place of five belongs to a pencil before it is sharpened; with three, to the glass prism that splits light; with two, to a brick."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-222",
+          "why": "the same row, with two for five"
+        },
+        {
+          "id": "frieze-star-22i",
+          "why": "the end of its row: a strip"
+        },
+        {
+          "id": "star-hemi",
+          "why": "one of its six mirrors, alone"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Ferrocene (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Ferrocene"
+        },
+        {
+          "t": "C70 fullerene (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/C70_fullerene"
+        },
+        {
+          "t": "Dihedral symmetry in three dimensions (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Dihedral_symmetry_in_three_dimensions"
+        }
+      ]
+    },
+    "star-hemi": {
+      "name": "One mirror",
+      "hook": "One mirror and nothing else: the symmetry of a face, a leaf, a butterfly, an aeroplane.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1921,
+          "who": [
+            "rorschach"
+          ],
+          "head": "Rorschach chooses ten inkblots",
+          "text": "Hermann Rorschach, a Swiss psychiatrist whose school friends called him Klex, “inkblot”, tries several hundred blots of his own making and keeps ten for his test. Each has this single mirror, nearly perfect. He dies the next year, at 37."
+        },
+        {
+          "y": 1951,
+          "who": [
+            "weyl"
+          ],
+          "head": "Weyl begins with left and right",
+          "text": "Hermann Weyl opens his lectures on symmetry at Princeton with the single mirror: left and right in painting, in sculpture and in philosophy. They become the book Symmetry of 1952, which he called his swan song."
+        }
+      ],
+      "links": [
+        {
+          "field": "biology",
+          "head": "Animals that move head first",
+          "text": "About ninety-nine in a hundred kinds of animal have a left side and a right side that mirror each other. An animal that moves mainly one way has a head end and a tail end, a back and a belly; only its two sides are left to be alike."
+        },
+        {
+          "field": "nature",
+          "head": "Flowers with one mirror",
+          "text": "An orchid can be halved in one way only, like a face; a buttercup or a lily in several. Flowers with one mirror are in the minority, and fewer kinds of visitor come to them than to the others."
+        },
+        {
+          "field": "topology",
+          "head": "Half a sphere",
+          "text": "Folded along the mirror, the sphere becomes half a sphere with the mirror for its rim."
+        }
+      ],
+      "kin": [
+        {
+          "id": "trivial-1",
+          "why": "the same without the mirror"
+        },
+        {
+          "id": "cross-rp2",
+          "why": "halves the sphere with no mirror"
+        },
+        {
+          "id": "star-222",
+          "why": "three such mirrors at right angles"
+        },
+        {
+          "id": "star-532",
+          "why": "fifteen such mirrors together"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Hermann Weyl (MacTutor)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Weyl/"
+        },
+        {
+          "t": "Rorschach test (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Rorschach_test"
+        },
+        {
+          "t": "Symmetry in biology (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Symmetry_in_biology"
+        },
+        {
+          "t": "Floral symmetry (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Floral_symmetry"
+        }
+      ]
+    },
+    "cross-rp2": {
+      "name": "The projective plane",
+      "hook": "Every point of the sphere matched with the point opposite: the plane of perspective drawing with its horizon added, and it has one side.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1639,
+          "who": [
+            "desargues"
+          ],
+          "head": "Desargues lets parallel lines meet",
+          "text": "Girard Desargues of Lyon treats parallel lines as lines that meet infinitely far away, as they seem to in a perspective drawing. A few copies of his draft are printed in Paris and ignored; a handwritten copy turns up in 1845."
+        },
+        {
+          "y": 1813,
+          "when": "1813–14",
+          "who": [
+            "poncelet"
+          ],
+          "head": "Poncelet works it out as a prisoner",
+          "text": "Jean-Victor Poncelet, an engineer in Napoleon’s army, is captured in the Russian campaign of 1812 and held at Saratov. There he works out the geometry of projection, which he prints in 1822."
+        },
+        {
+          "y": 1844,
+          "who": [
+            "steiner"
+          ],
+          "head": "Steiner finds a model in Rome",
+          "text": "On a stay in Rome, Jakob Steiner finds a way to set the whole surface in ordinary space. It passes through itself and has six sharp pinches. It is called the Roman surface."
+        },
+        {
+          "y": 1901,
+          "who": [
+            "hilbert",
+            "boy"
+          ],
+          "head": "Boy builds what Hilbert thought impossible",
+          "text": "David Hilbert sets his student Werner Boy to prove that the surface cannot be built in space without a sharp pinch. Boy builds it instead: smooth everywhere, but passing through itself. He becomes a schoolteacher and dies a soldier in 1914."
+        },
+        {
+          "y": 1978,
+          "who": [
+            "morin"
+          ],
+          "head": "Morin puts Boy’s surface into formulas",
+          "text": "Seventy-seven years after Boy drew the surface, Bernard Morin, a topologist at Strasbourg who lost his sight at six, is the first to give explicit formulas for it."
+        }
+      ],
+      "links": [
+        {
+          "field": "art",
+          "y": 1991,
+          "head": "The model at Oberwolfach",
+          "text": "A large model of Boy’s surface, built of steel strips, stands in front of the mathematics institute at Oberwolfach in Germany. Mercedes-Benz made it and gave it in January 1991."
+        },
+        {
+          "field": "computing",
+          "y": 1827,
+          "who": [
+            "mobius"
+          ],
+          "head": "How a computer draws in perspective",
+          "text": "In 1827 August Möbius gave each point one coordinate more than seems needed. Points infinitely far away then get coordinates like any others, and a view in perspective becomes one multiplication. Computer graphics is built on it."
+        },
+        {
+          "field": "physics",
+          "y": 1956,
+          "who": [
+            "wu"
+          ],
+          "head": "Parity",
+          "text": "The swap that makes this surface, each point for the one opposite, is called parity in physics. Nature’s laws were thought to be blind to it. In December 1956 Chien-Shiung Wu’s experiment on cobalt nuclei showed that the weak force is not."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-hemi",
+          "why": "halves the sphere with a mirror"
+        },
+        {
+          "id": "wp-xx",
+          "why": "two crosscaps: the Klein bottle"
+        },
+        {
+          "id": "xxx",
+          "why": "three crosscaps: hyperbolic"
+        },
+        {
+          "id": "frieze-ix",
+          "why": "the end of its row: a Möbius band"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Real projective plane (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Real_projective_plane"
+        },
+        {
+          "t": "Boy’s surface (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Boy%27s_surface"
+        },
+        {
+          "t": "Jean-Victor Poncelet (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Jean-Victor_Poncelet"
+        },
+        {
+          "t": "Homogeneous coordinates (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Homogeneous_coordinates"
+        }
+      ]
+    },
+    "trivial-1": {
+      "name": "The plain sphere",
+      "hook": "No symmetry at all, as in a shoe, a potato or the globe with its continents: the surface is the whole sphere, with nothing folded.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1750,
+          "who": [
+            "euler"
+          ],
+          "head": "Euler counts corners, edges and faces",
+          "text": "Leonhard Euler finds that in any solid with flat faces and no dents, the corners and the faces together number two more than the edges. The two belongs to the sphere, however it is divided into faces. He prints it in 1758."
+        },
+        {
+          "y": 1827,
+          "who": [
+            "gauss"
+          ],
+          "head": "Gauss shows a sphere cannot be flattened",
+          "text": "Carl Friedrich Gauss proves that the curving of a surface can be measured from within it and does not change when the surface is bent without stretching. So every flat map of the round Earth must get some distances wrong."
+        },
+        {
+          "y": 1958,
+          "who": [
+            "smale"
+          ],
+          "head": "Smale turns the sphere inside out",
+          "text": "Stephen Smale proves that a sphere can be turned inside out with no crease, if it may pass through itself. His teacher Raoul Bott at first tells him it must be wrong. A way to do it is found later, in part by Bernard Morin, who is blind."
+        }
+      ],
+      "links": [
+        {
+          "field": "chemistry",
+          "y": 1893,
+          "who": [
+            "kelvin"
+          ],
+          "head": "Left hand, right hand",
+          "text": "A hand has no symmetry, so its mirror image is a different thing: the other hand. Lord Kelvin gave such shapes the name chiral, from the Greek for hand, in a lecture at Oxford in 1893."
+        },
+        {
+          "field": "crystals",
+          "head": "A clay with no symmetry",
+          "text": "Kaolinite, the mineral of china clay, crystallises with no symmetry beyond its repeats, the least a crystal can have. Kaolin is the name of a Chinese village, Gaoling; it reached Europe in French reports of 1712 on Jingdezhen porcelain."
+        },
+        {
+          "field": "topology",
+          "head": "The number of layers",
+          "text": "Every other pattern on the sphere folds this sphere onto a smaller surface, and the number of layers is the number of the pattern’s motions: 120 for the icosahedron with its mirrors, 2 for a single mirror."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-hemi",
+          "why": "the same with one mirror"
+        },
+        {
+          "id": "cross-rp2",
+          "why": "this, with opposite points matched"
+        },
+        {
+          "id": "star-532",
+          "why": "this sphere in 120 layers"
+        },
+        {
+          "id": "wp-o",
+          "why": "the flat pattern with repeats only"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Euler characteristic (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Euler_characteristic"
+        },
+        {
+          "t": "Theorema Egregium (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Theorema_Egregium"
+        },
+        {
+          "t": "Sphere eversion (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Sphere_eversion"
+        },
+        {
+          "t": "Kaolinite (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Kaolinite"
+        }
+      ]
+    }
+  },
+  "people": {
+    "rorschach": {
+      "name": "Hermann Rorschach",
+      "born": 1884,
+      "died": 1922,
+      "tag": "psychiatrist, Switzerland"
+    },
+    "weyl": {
+      "name": "Hermann Weyl",
+      "born": 1885,
+      "died": 1955,
+      "tag": "mathematician, Zürich and Princeton"
+    },
+    "desargues": {
+      "name": "Girard Desargues",
+      "born": 1591,
+      "died": 1661,
+      "tag": "mathematician and engineer, Lyon"
+    },
+    "poncelet": {
+      "name": "Jean-Victor Poncelet",
+      "born": 1788,
+      "died": 1867,
+      "tag": "engineer and mathematician, Metz"
+    },
+    "steiner": {
+      "name": "Jakob Steiner",
+      "born": 1796,
+      "died": 1863,
+      "tag": "Swiss geometer, Berlin"
+    },
+    "hilbert": {
+      "name": "David Hilbert",
+      "born": 1862,
+      "died": 1943,
+      "tag": "mathematician, Göttingen"
+    },
+    "boy": {
+      "name": "Werner Boy",
+      "born": 1879,
+      "died": 1914,
+      "tag": "mathematician and schoolteacher"
+    },
+    "morin": {
+      "name": "Bernard Morin",
+      "born": 1931,
+      "died": 2018,
+      "tag": "topologist, Strasbourg"
+    },
+    "mobius": {
+      "name": "August Möbius",
+      "born": 1790,
+      "died": 1868,
+      "tag": "mathematician and astronomer, Leipzig"
+    },
+    "wu": {
+      "name": "Chien-Shiung Wu",
+      "born": 1912,
+      "died": 1997,
+      "tag": "experimental physicist"
+    },
+    "euler": {
+      "name": "Leonhard Euler",
+      "born": 1707,
+      "died": 1783,
+      "tag": "mathematician, St Petersburg and Berlin"
+    },
+    "gauss": {
+      "name": "Carl Friedrich Gauss",
+      "born": 1777,
+      "died": 1855,
+      "tag": "mathematician, Göttingen"
+    },
+    "hayes": {
+      "name": "Brian Hayes",
+      "born": 1949,
+      "died": null,
+      "tag": "science writer, American Scientist"
+    },
+    "pauson": {
+      "name": "Peter Pauson",
+      "born": 1925,
+      "died": 2013,
+      "tag": "organic chemist, Strathclyde"
+    },
+    "sullivan": {
+      "name": "John M. Sullivan",
+      "born": 1963,
+      "died": null,
+      "tag": "mathematician, Berlin"
+    },
+    "arnold": {
+      "name": "Vladimir Arnold",
+      "born": 1937,
+      "died": 2010,
+      "tag": "mathematician, born in Odessa"
+    },
+    "kelvin": {
+      "name": "Lord Kelvin (William Thomson)",
+      "born": 1824,
+      "died": 1907,
+      "tag": "physicist and engineer"
+    },
+    "werner": {
+      "name": "Alfred Werner",
+      "born": 1866,
+      "died": 1919,
+      "tag": "chemist, Zürich"
+    },
+    "bragg-wl": {
+      "name": "Lawrence Bragg",
+      "born": 1890,
+      "died": 1971,
+      "tag": "physicist, X-ray crystallographer"
+    },
+    "bragg-wh": {
+      "name": "William Henry Bragg",
+      "born": 1862,
+      "died": 1942,
+      "tag": "physicist, X-ray crystallographer"
+    },
+    "ferrari": {
+      "name": "Lodovico Ferrari",
+      "born": 1522,
+      "died": 1565,
+      "tag": "mathematician, Bologna"
+    },
+    "lagrange": {
+      "name": "Joseph-Louis Lagrange",
+      "born": 1736,
+      "died": 1813,
+      "tag": "mathematician, Turin, Berlin and Paris"
+    },
+    "van-t-hoff": {
+      "name": "Jacobus van ’t Hoff",
+      "born": 1852,
+      "died": 1911,
+      "tag": "chemist, Utrecht and Amsterdam"
+    },
+    "le-bel": {
+      "name": "Joseph Le Bel",
+      "born": 1847,
+      "died": 1930,
+      "tag": "chemist, France"
+    },
+    "kolbe": {
+      "name": "Hermann Kolbe",
+      "born": 1818,
+      "died": 1884,
+      "tag": "chemist, Leipzig"
+    },
+    "plato": {
+      "name": "Plato",
+      "born": null,
+      "died": null,
+      "tag": "philosopher, Athens, about 428–347 BC"
+    },
+    "euclid": {
+      "name": "Euclid",
+      "born": null,
+      "died": null,
+      "tag": "geometer, Alexandria, about 300 BC"
+    },
+    "kepler": {
+      "name": "Johannes Kepler",
+      "born": 1571,
+      "died": 1630,
+      "tag": "astronomer and mathematician"
+    },
+    "hessel": {
+      "name": "Johann Hessel",
+      "born": 1796,
+      "died": 1872,
+      "tag": "mineralogist, Marburg"
+    },
+    "klein": {
+      "name": "Felix Klein",
+      "born": 1849,
+      "died": 1925,
+      "tag": "geometer, Göttingen"
+    },
+    "conway": {
+      "name": "John Conway",
+      "born": 1937,
+      "died": 2020,
+      "tag": "mathematician, Cambridge and Princeton"
+    },
+    "thurston": {
+      "name": "William Thurston",
+      "born": 1946,
+      "died": 2012,
+      "tag": "topologist and geometer, Princeton"
+    },
+    "schoenflies": {
+      "name": "Arthur Schoenflies",
+      "born": 1853,
+      "died": 1928,
+      "tag": "mathematician, Göttingen and Frankfurt"
+    },
+    "bethe": {
+      "name": "Hans Bethe",
+      "born": 1906,
+      "died": 2005,
+      "tag": "physicist"
+    },
+    "poinsot": {
+      "name": "Louis Poinsot",
+      "born": 1777,
+      "died": 1859,
+      "tag": "mathematician, Paris"
+    },
+    "cauchy": {
+      "name": "Augustin-Louis Cauchy",
+      "born": 1789,
+      "died": 1857,
+      "tag": "mathematician, Paris"
+    },
+    "osawa": {
+      "name": "Eiji Osawa",
+      "born": 1935,
+      "died": null,
+      "tag": "chemist, Japan"
+    },
+    "kroto": {
+      "name": "Harold Kroto",
+      "born": 1939,
+      "died": 2016,
+      "tag": "chemist, Sussex"
+    },
+    "curl": {
+      "name": "Robert Curl",
+      "born": 1933,
+      "died": 2022,
+      "tag": "chemist, Rice University"
+    },
+    "smalley": {
+      "name": "Richard Smalley",
+      "born": 1943,
+      "died": 2005,
+      "tag": "chemist, Rice University"
+    },
+    "fuller": {
+      "name": "Buckminster Fuller",
+      "born": 1895,
+      "died": 1983,
+      "tag": "architect and inventor"
+    },
+    "bauersfeld": {
+      "name": "Walther Bauersfeld",
+      "born": 1879,
+      "died": 1959,
+      "tag": "engineer, Zeiss works, Jena"
+    },
+    "shechtman": {
+      "name": "Dan Shechtman",
+      "born": 1941,
+      "died": null,
+      "tag": "materials scientist, Technion"
+    },
+    "haeckel": {
+      "name": "Ernst Haeckel",
+      "born": 1834,
+      "died": 1919,
+      "tag": "zoologist, Jena"
+    },
+    "abel": {
+      "name": "Niels Henrik Abel",
+      "born": 1802,
+      "died": 1829,
+      "tag": "mathematician, Norway"
+    },
+    "galois": {
+      "name": "Évariste Galois",
+      "born": 1811,
+      "died": 1832,
+      "tag": "mathematician, Paris"
+    },
+    "hermite": {
+      "name": "Charles Hermite",
+      "born": 1822,
+      "died": 1901,
+      "tag": "mathematician, Paris"
+    },
+    "caspar": {
+      "name": "Donald Caspar",
+      "born": 1927,
+      "died": 2021,
+      "tag": "structural biologist"
+    },
+    "klug": {
+      "name": "Aaron Klug",
+      "born": 1926,
+      "died": 2018,
+      "tag": "biophysicist, Cambridge"
+    },
+    "hamilton": {
+      "name": "William Rowan Hamilton",
+      "born": 1805,
+      "died": 1865,
+      "tag": "mathematician and astronomer, Dublin"
+    },
+    "poincare": {
+      "name": "Henri Poincaré",
+      "born": 1854,
+      "died": 1912,
+      "tag": "mathematician, Caen and Paris"
+    },
+    "kondepudi": {
+      "name": "Dilip Kondepudi",
+      "born": 1952,
+      "died": null,
+      "tag": "chemist, Wake Forest University"
+    },
+    "jacobi": {
+      "name": "Carl Jacobi",
+      "born": 1804,
+      "died": 1851,
+      "tag": "mathematician, Königsberg"
+    },
+    "woodward": {
+      "name": "Robert Burns Woodward",
+      "born": 1917,
+      "died": 1979,
+      "tag": "organic chemist, Harvard"
+    },
+    "wilkinson": {
+      "name": "Geoffrey Wilkinson",
+      "born": 1921,
+      "died": 1996,
+      "tag": "chemist, Harvard and Imperial College"
+    },
+    "fischer-eo": {
+      "name": "Ernst Otto Fischer",
+      "born": 1918,
+      "died": 2007,
+      "tag": "chemist, Munich"
+    },
+    "smale": {
+      "name": "Stephen Smale",
+      "born": 1930,
+      "died": null,
+      "tag": "mathematician, United States"
+    }
+  }
+}

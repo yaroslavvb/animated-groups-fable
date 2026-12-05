@@ -1,0 +1,1631 @@
+{
+  "cards": {
+    "kind-wallpaper": {
+      "name": "The seventeen wallpapers",
+      "hook": "A flat pattern that repeats in two directions has one of seventeen symmetries, a list proved complete twice, 33 years apart.",
+      "family": null,
+      "events": [
+        {
+          "y": 1891,
+          "who": [
+            "fedorov"
+          ],
+          "head": "Fedorov proves there are seventeen",
+          "text": "Evgraf Fedorov, a St Petersburg crystallographer who as a young man kept a secret revolutionary press in his flat, proves the list complete. His paper is in Russian, in the proceedings of a mineralogical society."
+        },
+        {
+          "y": 1911,
+          "when": "1911–12",
+          "who": [
+            "bieberbach",
+            "hilbert"
+          ],
+          "head": "Bieberbach answers Hilbert",
+          "text": "David Hilbert asked in 1900 whether every dimension has only finitely many kinds of repeating pattern. Ludwig Bieberbach proves it. The plane has 17, space 230; four dimensions, counted much later, 4,894."
+        },
+        {
+          "y": 1924,
+          "who": [
+            "polya",
+            "niggli"
+          ],
+          "head": "Pólya proves it again, with pictures",
+          "text": "In Zürich George Pólya, who does not know of Fedorov’s paper, proves the count afresh and prints a chart with one pattern for each of the seventeen. Paul Niggli’s paper on the same symmetries follows it in the journal."
+        },
+        {
+          "y": 1937,
+          "who": [
+            "escher",
+            "escher-b",
+            "polya"
+          ],
+          "head": "Escher copies Pólya’s chart",
+          "text": "M. C. Escher’s half-brother Berend, a geologist, sends him a list of crystallographers’ papers. Escher copies Pólya’s by hand, sketches its seventeen pictures and sends a woodcut in thanks. Pólya sends him a tiling of snakes."
+        },
+        {
+          "y": 1944,
+          "who": [
+            "muller",
+            "speiser"
+          ],
+          "head": "Müller searches the Alhambra",
+          "text": "For her Zürich thesis under Andreas Speiser, Edith Müller sorts the Alhambra’s ornament by symmetry and finds most of the seventeen. Later a solar astronomer, she is the first woman General Secretary of the International Astronomical Union."
+        },
+        {
+          "y": 1978,
+          "when": "1978–80",
+          "who": [
+            "thurston"
+          ],
+          "head": "Thurston folds each pattern into a surface",
+          "text": "William Thurston’s Princeton notes list the seventeen as small flat surfaces with cone points and mirror edges. He adds: “Another pleasant exercise is to identify the orbifolds associated with some of Escher’s prints.”"
+        },
+        {
+          "y": 1992,
+          "who": [
+            "conway"
+          ],
+          "head": "Conway writes them as signatures",
+          "text": "John Conway names each pattern by the features of its folded surface. Each feature counts for a fixed amount, and the seventeen are exactly the signatures whose amounts add up to 2."
+        }
+      ],
+      "links": [
+        {
+          "field": "crystals",
+          "y": 1891,
+          "who": [
+            "fedorov",
+            "schoenflies"
+          ],
+          "head": "The 230 patterns of a crystal",
+          "text": "The plane was settled just after a harder count. In 1891 Fedorov and Arthur Schoenflies each listed the 230 ways a pattern can fill space. Each list had slips, and the two men put them right by letter by 1892."
+        },
+        {
+          "field": "art",
+          "who": [
+            "grunbaum",
+            "montesinos"
+          ],
+          "head": "The Alhambra count",
+          "text": "Whether all seventeen are on the walls of the Alhambra is disputed. Branko Grünbaum found thirteen in 1983; José María Montesinos printed photographs for all seventeen in 1987. It turns on whether colour and interlacing count."
+        },
+        {
+          "field": "craft",
+          "y": 1988,
+          "who": [
+            "washburn",
+            "crowe"
+          ],
+          "head": "A tool for archaeologists",
+          "text": "In Symmetries of Culture (1988) the anthropologist Dorothy Washburn and the mathematician Donald Crowe give flow charts for sorting the patterns on pots and cloth by symmetry. They wrote it for archaeologists and art historians."
+        },
+        {
+          "field": "biology",
+          "head": "The coats of bacteria",
+          "text": "Many bacteria and nearly all archaea wear a coat one protein thick, a flat crystal. These coats show only five of the seventeen symmetries, those without mirrors or slides with a flip: a protein is not its own mirror image."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-star-632",
+          "why": "the honeycomb’s symmetry"
+        },
+        {
+          "id": "wp-star-442",
+          "why": "square tiles on a floor"
+        },
+        {
+          "id": "wp-2star22",
+          "why": "an ordinary brick wall"
+        },
+        {
+          "id": "wp-xx",
+          "why": "footprints: a flat Klein bottle"
+        },
+        {
+          "id": "wp-o",
+          "why": "plain repeats: a flat torus"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Wallpaper group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Wallpaper_group"
+        },
+        {
+          "t": "D. Schattschneider, The mathematical side of M. C. Escher (Notices of the AMS, 2010)",
+          "u": "https://www.ams.org/notices/201006/rtx100600706p.pdf"
+        },
+        {
+          "t": "B. Grünbaum, What symmetry groups are present in the Alhambra? (Notices of the AMS, 2006)",
+          "u": "https://faculty.washington.edu/moishe/branko/BG262.Alhambra.pdf"
+        },
+        {
+          "t": "Orbifold notation (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Orbifold_notation"
+        }
+      ]
+    },
+    "wp-star-632": {
+      "name": "The honeycomb kaleidoscope",
+      "hook": "The symmetry of a honeycomb and of a sheet of graphene: what three mirrors show when they stand at 90°, 60° and 30°.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": -36,
+          "when": "36 BC",
+          "who": [
+            "varro"
+          ],
+          "head": "Varro writes down the bees’ rule",
+          "text": "The first record of the honeycomb conjecture is from the Roman scholar Marcus Terentius Varro: of all ways to divide the plane into cells of equal size, the hexagons of the bees need the least wall."
+        },
+        {
+          "y": 1819,
+          "who": [
+            "brewster"
+          ],
+          "head": "Brewster sets mirrors at 90°, 60° and 30°",
+          "text": "David Brewster’s Treatise on the Kaleidoscope describes this one among others. Each corner of a triangle of mirrors must divide a half-turn evenly, and only three triangles do; this is the one with three unlike corners."
+        },
+        {
+          "y": 1951,
+          "who": [
+            "husimi"
+          ],
+          "head": "Husimi names the kagome lattice",
+          "text": "The physicist Kôdi Husimi calls a net of triangles and hexagons kagome, after a Japanese basket: kago, basket, and me, eye. The name first appears in a paper of 1951 by his assistant Ichirō Shōji. The net has this symmetry."
+        },
+        {
+          "y": 1999,
+          "who": [
+            "hales"
+          ],
+          "head": "Hales proves the honeycomb conjecture",
+          "text": "Thomas Hales proves the bees’ rule in full, more than two thousand years after Varro wrote it down. A special case had been proved in 1943."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "y": 2004,
+          "who": [
+            "geim",
+            "novoselov"
+          ],
+          "head": "Graphene",
+          "text": "In 2004 Andre Geim and Konstantin Novoselov, in Manchester, lifted sheets of carbon one atom thick from graphite with adhesive tape. The atoms sit at the corners of a honeycomb. The Nobel Prize in Physics followed in 2010."
+        },
+        {
+          "field": "games",
+          "y": 1942,
+          "who": [
+            "hein",
+            "nash"
+          ],
+          "head": "Hex",
+          "text": "The board game Hex is played on a rhombus of hexagons, usually eleven to a side. The Dane Piet Hein introduced it in 1942. John Nash brought it out at Princeton in 1948 or 1949 and insisted that he had found it on his own; Hein doubted it."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-632",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "wp-star-333",
+          "why": "this with half the mirrors gone"
+        },
+        {
+          "id": "star-532",
+          "why": "its neighbour on the sphere"
+        },
+        {
+          "id": "star-237",
+          "why": "its hyperbolic neighbour"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Honeycomb theorem (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Honeycomb_theorem"
+        },
+        {
+          "t": "Trihexagonal tiling (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Trihexagonal_tiling"
+        },
+        {
+          "t": "Graphene (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Graphene"
+        },
+        {
+          "t": "Kaleidoscope (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Kaleidoscope"
+        }
+      ]
+    },
+    "wp-star-442": {
+      "name": "The square kaleidoscope",
+      "hook": "Square tiles, squared paper, a chessboard: the pattern three mirrors show when they stand at 90°, 45° and 45°.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": 1819,
+          "who": [
+            "brewster"
+          ],
+          "head": "Brewster finds it “very pleasing”",
+          "text": "In his Treatise on the Kaleidoscope David Brewster describes an instrument on a triangle of mirrors with one right angle and two corners of 45°. The effect, he writes, is “very pleasing”."
+        }
+      ],
+      "links": [
+        {
+          "field": "number",
+          "y": 1832,
+          "who": [
+            "gauss"
+          ],
+          "head": "Gauss’s whole numbers",
+          "text": "The complex whole numbers that Carl Friedrich Gauss introduced in 1832, in a paper on fourth powers, are the points of a square grid. Multiplying by the square root of minus one turns the grid a quarter-turn; taking conjugates is a mirror."
+        },
+        {
+          "field": "physics",
+          "y": 1944,
+          "who": [
+            "onsager"
+          ],
+          "head": "A magnet on a square grid",
+          "text": "In 1944 Lars Onsager published an exact solution of the Ising model on the square grid: small magnets at the grid’s points, each acting only on its nearest neighbours. With an outside magnetic field added, no exact solution has been found."
+        },
+        {
+          "field": "games",
+          "head": "Chess and go",
+          "text": "A chessboard is this pattern with the squares coloured by turns, which leaves the symmetry of the same kind. A go board is the same grid, played on its crossings."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-442",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "wp-4star2",
+          "why": "the same turns, fewer mirrors"
+        },
+        {
+          "id": "star-432",
+          "why": "its neighbour on the sphere"
+        },
+        {
+          "id": "star-245",
+          "why": "its hyperbolic neighbour"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Wallpaper group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Wallpaper_group"
+        },
+        {
+          "t": "Gaussian integer (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Gaussian_integer"
+        },
+        {
+          "t": "Square lattice Ising model (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Square_lattice_Ising_model"
+        }
+      ]
+    },
+    "wp-star-333": {
+      "name": "The three-mirror kaleidoscope",
+      "hook": "Three equal mirrors with 60° at every corner: the view is one triangle, repeated without end in every direction.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": 1817,
+          "who": [
+            "brewster"
+          ],
+          "head": "Brewster’s kaleidoscope is copied at once",
+          "text": "David Brewster’s patent is granted in July 1817. Copies are on sale before his own: an estimated 200,000 in London and Paris in three months. Of this instrument’s effects he later writes “uncommonly splendid”."
+        },
+        {
+          "y": 1833,
+          "who": [
+            "lame"
+          ],
+          "head": "Lamé cools a three-sided prism",
+          "text": "Studying how a bar with an equilateral triangle for its cross-section cools, Gabriel Lamé finds exact solutions built from simple waves. Across a side kept cold, each continues as its mirror image, hot for cold, and so fills the plane."
+        },
+        {
+          "y": 1952,
+          "who": [
+            "escher"
+          ],
+          "head": "Escher draws earth, water and air",
+          "text": "M. C. Escher fills a sheet with lizards, fish and bats: three of a kind meet head to head, each backbone on a mirror. In 1963 he and the collector C. V. S. Roosevelt have the netsuke carver Masatoshi carve the pattern on an ivory ball."
+        }
+      ],
+      "links": [
+        {
+          "field": "building",
+          "y": 1986,
+          "who": [
+            "grunbaum",
+            "coxeter"
+          ],
+          "head": "Found in Toledo, not in the Alhambra",
+          "text": "In 1986 Branko Grünbaum and two co-authors could not find four wallpapers in the Alhambra; they showed this one on a synagogue wall in Toledo. Of the examples published a year later, H. S. M. Coxeter accepted three and doubted this one."
+        },
+        {
+          "field": "chemistry",
+          "head": "Graphene’s white cousin",
+          "text": "Put boron and nitrogen by turns at the corners of graphene’s honeycomb and the sixth-turns are lost, with half of the mirrors. A sheet of boron nitride, white and an insulator, has this symmetry."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-333",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "wp-star-632",
+          "why": "this with more mirrors"
+        },
+        {
+          "id": "wp-3star3",
+          "why": "its near twin"
+        },
+        {
+          "id": "star-332",
+          "why": "its neighbour on the sphere"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Kaleidoscope (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Kaleidoscope"
+        },
+        {
+          "t": "D. Dunham, A family of “three element” M. C. Escher patterns (2010)",
+          "u": "https://www.d.umn.edu/~ddunham/dunicgg10.pdf"
+        },
+        {
+          "t": "Grünbaum, Grünbaum and Shephard, Symmetry in Moorish and other ornaments (1986)",
+          "u": "https://sites.uwm.edu/ancel/files/2017/04/Grunbaum-Grunbaum-Shephard.Symmetry-in-Moorish-and-other-ornaments.1986-12jyvah.pdf"
+        },
+        {
+          "t": "B. McCartin, Laplacian Eigenstructure of the Equilateral Triangle (2011)",
+          "u": "https://www.m-hikari.com/mccartin-3.pdf"
+        }
+      ]
+    },
+    "wp-star-2222": {
+      "name": "The mirror room",
+      "hook": "A room with four mirror walls; alone among the flat kaleidoscopes it can change shape, from a square room to a long corridor.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": 1819,
+          "who": [
+            "brewster"
+          ],
+          "head": "Brewster builds it with four mirrors",
+          "text": "David Brewster’s Treatise on the Kaleidoscope describes instruments of four mirrors, set in a square or in a rectangle. His three triangles each have one fixed shape; for this one any rectangle will do."
+        },
+        {
+          "y": 1978,
+          "when": "1978–80",
+          "who": [
+            "thurston"
+          ],
+          "head": "Thurston plays billiards in it",
+          "text": "William Thurston’s notes take a billiard table as the model. The balls and all their reflections fill the plane, and to make ball x hit ball y, he writes, “it suffices to aim it at any of the images of y”."
+        }
+      ],
+      "links": [
+        {
+          "field": "art",
+          "y": 1965,
+          "head": "Kusama’s mirror room",
+          "text": "In 1965 Yayoi Kusama showed her first mirror room, Phalli’s Field: a chamber lined with mirrors, in which her soft sculptures repeat without end in every direction."
+        },
+        {
+          "field": "building",
+          "head": "Tiles laid joint above joint",
+          "text": "Oblong tiles or bricks set in straight rows and columns, every joint above the last, have this symmetry: a mirror along each joint and through the middle of each tile. Shift every other row by half a tile and it becomes 2∗22."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-2222",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "wp-2star22",
+          "why": "a brick wall: its staggered cousin"
+        },
+        {
+          "id": "frieze-star-22i",
+          "why": "this room with one wall taken away"
+        },
+        {
+          "id": "star-22222",
+          "why": "a room of five right angles"
+        }
+      ],
+      "sources": [
+        {
+          "t": "W. Thurston, The Geometry and Topology of Three-Manifolds, chapter 13",
+          "u": "https://library.slmath.org/books/gt3m/PDF/13.pdf"
+        },
+        {
+          "t": "Kaleidoscope (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Kaleidoscope"
+        },
+        {
+          "t": "Yayoi Kusama (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Yayoi_Kusama"
+        }
+      ]
+    },
+    "wp-632": {
+      "name": "The handed honeycomb",
+      "hook": "The honeycomb’s turns with every mirror taken out, so that a pattern with this symmetry comes in a left and a right form.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": 1619,
+          "who": [
+            "kepler"
+          ],
+          "head": "Kepler studies tilings by regular polygons",
+          "text": "Kepler’s Harmony of the World gives the first systematic account of such tilings. Of the eleven in which every corner is alike, just one has no mirror: triangles round hexagons, in a left and a right version. It has this symmetry."
+        },
+        {
+          "y": 1942,
+          "who": [
+            "escher"
+          ],
+          "head": "Escher sorts his triangle systems",
+          "text": "In the second part of a notebook, dated Baarn, October 1942, M. C. Escher sets out the ways his interlocking creatures can repeat. One of his two triangle systems has centres of turns by 60°, 120° and 180°: this symmetry."
+        }
+      ],
+      "links": [
+        {
+          "field": "craft",
+          "head": "The kagome basket",
+          "text": "A Japanese kagome basket is woven of strips in three directions. Drawn as flat lines the mesh has mirrors. In the basket the three strips round each triangle pass over one another in turn, always the same way round: no mirror keeps that."
+        },
+        {
+          "field": "biology",
+          "head": "The coat of an archaeon",
+          "text": "The microbe Methanocorpusculum sinense wears a coat one protein thick, a flat crystal whose sixth-turn centres lie about 16 nanometres apart. This is one of the five wallpapers such a coat can have."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-star-632",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "wp-333",
+          "why": "its third-turns alone"
+        },
+        {
+          "id": "532",
+          "why": "its neighbour on the sphere"
+        },
+        {
+          "id": "237",
+          "why": "its hyperbolic neighbour"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Snub trihexagonal tiling (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Snub_trihexagonal_tiling"
+        },
+        {
+          "t": "Trihexagonal tiling (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Trihexagonal_tiling"
+        },
+        {
+          "t": "S-layer (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/S-layer"
+        },
+        {
+          "t": "D. Schattschneider, The mathematical side of M. C. Escher (Notices of the AMS, 2010)",
+          "u": "https://www.ams.org/notices/201006/rtx100600706p.pdf"
+        }
+      ]
+    },
+    "wp-442": {
+      "name": "The pinwheel",
+      "hook": "Quarter-turns about two kinds of point, half-turns about a third, and no mirror: a quilt of pinwheels all spinning one way.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": 1937,
+          "who": [
+            "escher",
+            "polya"
+          ],
+          "head": "Escher’s lizards make their first quarter-turn",
+          "text": "Pólya’s chart shows M. C. Escher symmetries he had not recorded in the Alhambra, among them quarter-turns with no mirror. Within a month he draws lizards interlocked four at a time, and sets them at the centre of his woodcut Development I."
+        }
+      ],
+      "links": [
+        {
+          "field": "building",
+          "head": "A floor that proves Pythagoras",
+          "text": "Floors are often laid with squares of two sizes, a tiling with this symmetry. Lay a grid of larger squares over it and it proves the theorem of Pythagoras, as al-Nayrizi and Thābit ibn Qurra showed in the ninth century."
+        },
+        {
+          "field": "craft",
+          "who": [
+            "grunbaum"
+          ],
+          "head": "Over and under",
+          "text": "Interlacing can remove mirrors. Branko Grünbaum shows an interlaced pattern from the Alhambra that has quarter-turns and no mirrors when the crossings of its bands are counted, and mirrors when they are not."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-star-442",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "wp-4star2",
+          "why": "pinwheels turning both ways"
+        },
+        {
+          "id": "432",
+          "why": "its neighbour on the sphere"
+        },
+        {
+          "id": "245",
+          "why": "its hyperbolic neighbour"
+        }
+      ],
+      "sources": [
+        {
+          "t": "D. Schattschneider, The mathematical side of M. C. Escher (Notices of the AMS, 2010)",
+          "u": "https://www.ams.org/notices/201006/rtx100600706p.pdf"
+        },
+        {
+          "t": "Pythagorean tiling (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Pythagorean_tiling"
+        },
+        {
+          "t": "B. Grünbaum, What symmetry groups are present in the Alhambra? (Notices of the AMS, 2006)",
+          "u": "https://faculty.washington.edu/moishe/branko/BG262.Alhambra.pdf"
+        }
+      ]
+    },
+    "wp-333": {
+      "name": "The three-cornered cushion",
+      "hook": "Third-turns about three kinds of point and nothing else; folded up, two triangles sewn edge to edge: a cushion with three corners.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": 1939,
+          "who": [
+            "escher"
+          ],
+          "head": "Escher fits lizards round third-turns",
+          "text": "M. C. Escher’s symmetry drawing 25 is a sheet of interlocked lizards, turned by thirds about three kinds of point. On its back he writes out the definition of a regular division of the plane that guided all his tilings."
+        },
+        {
+          "y": 1943,
+          "who": [
+            "escher"
+          ],
+          "head": "The lizards climb out of the sheet",
+          "text": "In the lithograph Reptiles, first printed in March 1943, the drawing lies on a desk. Lizards at one edge come to life, crawl over a book, a set square and a dodecahedron, and go back into the pattern at the other edge."
+        },
+        {
+          "y": 1988,
+          "who": [
+            "coxeter"
+          ],
+          "head": "Coxeter works out the lizards’ symmetry",
+          "text": "In a paper called Escher’s lizards, H. S. M. Coxeter finds the symmetry of the pattern in Reptiles: third-turns about alternate corners of a grid of hexagons, and nothing else."
+        }
+      ],
+      "links": [
+        {
+          "field": "biology",
+          "y": 1975,
+          "who": [
+            "henderson",
+            "unwin"
+          ],
+          "head": "The purple membrane",
+          "text": "The microbe Halobacterium keeps a light-catching protein in flat crystals, threes of molecules about third-turn points. That let Richard Henderson and Nigel Unwin, in Cambridge in 1975, draw the first model of a membrane protein."
+        },
+        {
+          "field": "everyday",
+          "head": "A pavement in Zakopane",
+          "text": "A street pavement in Zakopane, in Poland, is laid in this symmetry."
+        },
+        {
+          "field": "craft",
+          "y": 1936,
+          "head": "No black-and-white version",
+          "text": "The other sixteen have black-and-white versions, where some symmetries swap the colours: 46 in all, first listed by H. J. Woods in a textile journal in 1936. This one has none: it is built from third-turns, which cannot swap two colours."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-star-333",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "wp-632",
+          "why": "this with sixth-turns added"
+        },
+        {
+          "id": "332",
+          "why": "its neighbour on the sphere"
+        },
+        {
+          "id": "433",
+          "why": "its hyperbolic neighbour"
+        }
+      ],
+      "sources": [
+        {
+          "t": "H. S. M. Coxeter, Escher’s lizards (Structural Topology 15, 1988)",
+          "u": "https://www.alhambra-patronato.es/ria/bitstream/handle/10514/41/Escher%20s%20lizards.pdf?sequence=3"
+        },
+        {
+          "t": "Reptiles (M. C. Escher) (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Reptiles_(M._C._Escher)"
+        },
+        {
+          "t": "Bacteriorhodopsin (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Bacteriorhodopsin"
+        },
+        {
+          "t": "Dichromatic symmetry (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Dichromatic_symmetry"
+        }
+      ]
+    },
+    "wp-2222": {
+      "name": "The pillowcase",
+      "hook": "A flat torus folded in two by a half-turn: a pillow with four corners, at work in mathematics long before orbifolds had a name.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": 1860,
+          "when": "1860s",
+          "who": [
+            "weierstrass"
+          ],
+          "head": "Weierstrass’s function folds a torus",
+          "text": "In his lectures Karl Weierstrass introduces the function ℘. It lays a flat torus two to one onto a sphere, with four special points where the fold turns: exactly this folding."
+        },
+        {
+          "y": 1918,
+          "who": [
+            "lattes"
+          ],
+          "head": "Lattès finds maps that stir the whole sphere",
+          "text": "Samuel Lattès publishes a short paper on maps of the sphere that are chaotic at every point. Many of them are simple maps of a torus, carried down to the sphere through this fold. He dies of typhoid fever a few months later."
+        },
+        {
+          "y": 1978,
+          "when": "1978–80",
+          "who": [
+            "thurston"
+          ],
+          "head": "Thurston calls it a rectangular pillow",
+          "text": "William Thurston’s notes call it a “rectangular pillow” and set an exercise: on a tetrahedron with four equal faces, which is such a pillow, no straight path crosses itself. “This may be tested with a cardboard model and string”."
+        }
+      ],
+      "links": [
+        {
+          "field": "everyday",
+          "y": 1944,
+          "who": [
+            "wallenberg",
+            "rausing"
+          ],
+          "head": "The milk tetrahedron",
+          "text": "A paper tube pressed flat at one end, and crosswise at the other, is a tetrahedron whose surface is this pillow. Erik Wallenberg had the idea in 1944; the first machine of Ruben Rausing’s company Tetra Pak, in 1952, packed cream that way."
+        },
+        {
+          "field": "craft",
+          "head": "Any four-sided tile will do",
+          "text": "Every four-sided tile, however lopsided or dented, covers the plane: turn a copy half round about the middle of each side, and go on. With an irregular tile the tiling has exactly this symmetry."
+        },
+        {
+          "field": "building",
+          "y": 1986,
+          "who": [
+            "grunbaum"
+          ],
+          "head": "A church floor in Toledo",
+          "text": "Branko Grünbaum and his co-authors, who could not find this pattern in the Alhambra, show it on the floor of a church in Toledo. Without its three colours that tiling has the honeycomb’s full symmetry; the colouring leaves only half-turns."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-o",
+          "why": "its double: a flat torus"
+        },
+        {
+          "id": "wp-star-2222",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "222",
+          "why": "three such corners, on a sphere"
+        },
+        {
+          "id": "2223",
+          "why": "one corner sharper: hyperbolic"
+        }
+      ],
+      "sources": [
+        {
+          "t": "J. Milnor, On Lattès maps (2004)",
+          "u": "https://arxiv.org/abs/math/0402147"
+        },
+        {
+          "t": "W. Thurston, The Geometry and Topology of Three-Manifolds, chapter 13",
+          "u": "https://library.slmath.org/books/gt3m/PDF/13.pdf"
+        },
+        {
+          "t": "Tetra Pak (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Tetra_Pak"
+        },
+        {
+          "t": "Disphenoid (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Disphenoid"
+        }
+      ]
+    },
+    "wp-4star2": {
+      "name": "The plain weave",
+      "hook": "Plain woven cloth drawn flat, and Escher’s angels and devils: quarter-turn points off the mirrors, spinning opposite ways by turns.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": 1941,
+          "who": [
+            "escher"
+          ],
+          "head": "Escher draws angels and devils",
+          "text": "M. C. Escher’s symmetry drawing 45 fits angels and devils together. A mirror runs down the middle of every figure, and the wing tips meet four at a time at points that no mirror passes through."
+        },
+        {
+          "y": 1942,
+          "who": [
+            "escher"
+          ],
+          "head": "Escher carves them on a maple ball",
+          "text": "He carves the motif round a ball of maple, with heaven at one pole and hell at the other. Had he carved every figure to the same depth, Douglas Dunham notes, the ball would have the neighbouring symmetry on the sphere, 3∗2."
+        },
+        {
+          "y": 1960,
+          "who": [
+            "escher"
+          ],
+          "head": "Circle Limit IV: the third geometry",
+          "text": "With the woodcut Circle Limit IV the angels and devils reach the hyperbolic plane. It is the only motif Escher carried out in all three geometries: flat, on a sphere and hyperbolic."
+        }
+      ],
+      "links": [
+        {
+          "field": "craft",
+          "head": "Cloth and fly screens",
+          "text": "Weave one thread over, one under, and draw the result flat: each visible stretch of thread is a small oblong, turned a quarter-turn from its four neighbours. That drawing has this symmetry, and so has the mesh of a fly screen."
+        },
+        {
+          "field": "building",
+          "head": "Basket-weave brick and Cairo’s pavements",
+          "text": "Paving of bricks in pairs, laid across and upright by turns, has this symmetry; bricklayers call it basket weave. So has the tiling by equal five-sided tiles named after Cairo, where it is used as paving."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-star-442",
+          "why": "this with more mirrors"
+        },
+        {
+          "id": "wp-442",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "3-star-2",
+          "why": "its neighbour on the sphere"
+        },
+        {
+          "id": "4-star-3",
+          "why": "Circle Limit IV in outline"
+        }
+      ],
+      "sources": [
+        {
+          "t": "D. Dunham, The symmetry of Circle Limit IV and related patterns (Bridges 2009)",
+          "u": "https://www.d.umn.edu/~ddunham/bridges09.pdf"
+        },
+        {
+          "t": "Wallpaper group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Wallpaper_group"
+        },
+        {
+          "t": "Cairo pentagonal tiling (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Cairo_pentagonal_tiling"
+        }
+      ]
+    },
+    "wp-3star3": {
+      "name": "Third-turns off the mirrors",
+      "hook": "The only wallpaper with mirrors in which some third-turn points lie off them; telling it from its twin ∗333 is a classic exercise.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": 1992,
+          "who": [
+            "conway"
+          ],
+          "head": "Conway’s signature tells the twins apart",
+          "text": "The crystallographers’ names for this pattern and for ∗333 are the same four characters in a different order. In John Conway’s signatures the difference is plain: a 3 before the star is a turn that no mirror passes through."
+        }
+      ],
+      "links": [
+        {
+          "field": "topology",
+          "head": "A cone with a mirror rim",
+          "text": "Folded up, the pattern is a cone. Its tip is the third-turn point that lies off the mirrors; its rim is a mirror with one corner, where three mirrors cross. Of every three third-turn points in the pattern, two fold onto the tip."
+        },
+        {
+          "field": "everyday",
+          "y": 2006,
+          "head": "Coins of two sizes",
+          "text": "Only nine ratios of size let circles of two sizes pack the plane so that every gap lies between three circles that touch one another, as Tom Kennedy showed in 2006. One of the nine packings has this symmetry."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-star-333",
+          "why": "its near twin"
+        },
+        {
+          "id": "wp-star-632",
+          "why": "this with more mirrors"
+        },
+        {
+          "id": "3-star-2",
+          "why": "its neighbour on the sphere"
+        },
+        {
+          "id": "3-star-4",
+          "why": "its hyperbolic neighbour"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Wallpaper group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Wallpaper_group"
+        },
+        {
+          "t": "Circle packing (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Circle_packing"
+        },
+        {
+          "t": "Orbifold notation (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Orbifold_notation"
+        }
+      ]
+    },
+    "wp-2star22": {
+      "name": "The brick wall",
+      "hook": "The symmetry of an ordinary brick wall, each course shifted half a brick; of the seventeen it may be the one seen most often.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": 1848,
+          "who": [
+            "bravais"
+          ],
+          "head": "Bravais counts the lattices",
+          "text": "Auguste Bravais proves that points spaced regularly in space form one of fourteen kinds of lattice. His memoir covers the plane as well, where there are five. One of them, rectangles with a point at each centre, has this symmetry."
+        }
+      ],
+      "links": [
+        {
+          "field": "building",
+          "head": "Running bond",
+          "text": "Bricklayers call the pattern running bond or stretcher bond. Mirrors run through the middle of every brick, upright and level; the half-turn points that lie off the mirrors are in the joints between the courses."
+        },
+        {
+          "field": "everyday",
+          "head": "Diamonds",
+          "text": "A lattice of diamonds has the same symmetry: a garden trellis, the leaded panes of an old window. Mirrors run along both diagonals of each diamond, and the half-turn points off the mirrors are the middles of its sides."
+        },
+        {
+          "field": "topology",
+          "head": "A disc with one cone point",
+          "text": "Folded up, the pattern is a disc with a half-turn point inside and a mirror for its rim, and the rim has two square corners. A quarter of one brick holds the whole pattern."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-star-2222",
+          "why": "bricks laid joint above joint"
+        },
+        {
+          "id": "wp-star-cross",
+          "why": "this without the half-turns"
+        },
+        {
+          "id": "2-star-2",
+          "why": "one corner fewer: on a sphere"
+        },
+        {
+          "id": "2-star-32",
+          "why": "one corner sharper: hyperbolic"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Wallpaper group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Wallpaper_group"
+        },
+        {
+          "t": "Brickwork (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Brickwork"
+        },
+        {
+          "t": "Auguste Bravais (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Auguste_Bravais"
+        },
+        {
+          "t": "Lattice (group) (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Lattice_(group)"
+        }
+      ]
+    },
+    "wp-22star": {
+      "name": "The zigzag",
+      "hook": "Rows of waves stacked crest over crest; folded up, a disc with a mirror for its rim and two half-turn points inside.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": 1856,
+          "who": [
+            "jones"
+          ],
+          "head": "Owen Jones prints a cloth from Hawaii",
+          "text": "The Grammar of Ornament, by the architect Owen Jones, reproduces a cloth from Hawaii, then called the Sandwich Islands. Its pattern has this symmetry."
+        }
+      ],
+      "links": [
+        {
+          "field": "craft",
+          "head": "Chevrons",
+          "text": "Zigzag stripes stacked one above the other have this symmetry: a mirror through every peak and every trough, and half-turn points on the slopes, halfway between peak and trough."
+        },
+        {
+          "field": "topology",
+          "head": "Half a pillowcase",
+          "text": "Fold the pillowcase 2222 in half along a line that misses all four corners, and this disc is the result. Fold it through two of the corners and it is the brick wall’s disc, 2∗22; through all four, the mirror room, ∗2222."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-22x",
+          "why": "this with no mirror left"
+        },
+        {
+          "id": "frieze-2stari",
+          "why": "a single row of the zigzag"
+        },
+        {
+          "id": "wp-2222",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "wp-star-star",
+          "why": "this without the half-turns"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Wallpaper group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Wallpaper_group"
+        },
+        {
+          "t": "The Hawaiian cloth, from The Grammar of Ornament (Wikimedia Commons)",
+          "u": "https://commons.wikimedia.org/wiki/File:Wallpaper_group-pmg-1.jpg"
+        }
+      ]
+    },
+    "wp-star-star": {
+      "name": "The mirrored band",
+      "hook": "Stripes of upright tulips: mirrors in one direction and a plain repeat along them; folded up, a flat band with a mirror at each edge.",
+      "family": "kind-wallpaper",
+      "events": [],
+      "links": [
+        {
+          "field": "topology",
+          "head": "Four flat surfaces",
+          "text": "In four of the seventeen wallpapers nothing turns. Folded up they are the four flat surfaces without special points: this band, the Möbius band of ∗×, the Klein bottle of ×× and the torus of o."
+        },
+        {
+          "field": "physics",
+          "head": "Strings at one loop",
+          "text": "In string theory with open and unoriented strings, the diagrams with one loop are exactly these four surfaces: torus, Klein bottle, band and Möbius band."
+        },
+        {
+          "field": "everyday",
+          "head": "A sheet of the letter A",
+          "text": "A sheet typed full of a letter with an upright mirror line, such as A, in straight rows and columns, has this symmetry: mirrors down the middle of every letter and between neighbours, and nothing that turns."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-star-cross",
+          "why": "the same with rows staggered"
+        },
+        {
+          "id": "frieze-star-ii",
+          "why": "one row of the tulips"
+        },
+        {
+          "id": "wp-o",
+          "why": "this without the mirrors"
+        },
+        {
+          "id": "star-star-star",
+          "why": "three mirror edges: hyperbolic"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Wallpaper group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Wallpaper_group"
+        },
+        {
+          "t": "C. Angelantonj and A. Sagnotti, Open strings (2002)",
+          "u": "https://arxiv.org/abs/hep-th/0204089"
+        }
+      ]
+    },
+    "wp-star-cross": {
+      "name": "The mirrored Möbius band",
+      "hook": "Staggered rows of anything upright, such as the scales of a fish; folded up, a Möbius band with a mirror for its edge.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": 1858,
+          "who": [
+            "listing",
+            "mobius"
+          ],
+          "head": "Listing and Möbius find the one-sided band",
+          "text": "Johann Listing and August Möbius each describe, in the same year, the band with one side and one edge. This wallpaper folds up into that band, made flat, with a mirror running along the edge."
+        }
+      ],
+      "links": [
+        {
+          "field": "nature",
+          "head": "Scales and roof tiles",
+          "text": "Rows of a shape with one upright mirror line, each row shifted half a step against the next, have this symmetry: the scales of a fish, the overlapping tiles of a roof."
+        },
+        {
+          "field": "craft",
+          "head": "Abu Simbel and the Alhambra",
+          "text": "The pattern on the dress of the god Amun at Abu Simbel, in Egypt, has this symmetry; so has the ornament in the spandrels of arches in the Alhambra."
+        },
+        {
+          "field": "topology",
+          "head": "Why a Möbius band",
+          "text": "Halfway between two neighbouring mirrors runs a line along which the pattern slides and flips. Fold along the mirrors and a strip is left between two of them; the slide with a flip swaps its two sides and joins it up with a half twist."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-star-star",
+          "why": "the same, rows not staggered"
+        },
+        {
+          "id": "wp-xx",
+          "why": "this with no mirror left"
+        },
+        {
+          "id": "frieze-ix",
+          "why": "footprints: an open Möbius band"
+        },
+        {
+          "id": "wp-2star22",
+          "why": "this with half-turns added"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Wallpaper group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Wallpaper_group"
+        },
+        {
+          "t": "Orbifold notation (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Orbifold_notation"
+        }
+      ]
+    },
+    "wp-22x": {
+      "name": "The herringbone",
+      "hook": "Herringbone brick and parquet: half-turns, slides with a flip two ways, and not one mirror; among the hardest to recognise by eye.",
+      "family": "kind-wallpaper",
+      "events": [],
+      "links": [
+        {
+          "field": "building",
+          "head": "Parquet, paving, a basketball court",
+          "text": "Herringbone is laid in wood, brick and tile; bricklayers call it herringbone bond. When the Brooklyn Nets opened at Barclays Center in 2012, they played on a herringbone floor of maple."
+        },
+        {
+          "field": "topology",
+          "head": "A projective plane with two cone points",
+          "text": "Folded up, the pattern is a one-sided surface: a projective plane with two half-turn points. Two bricks that meet at a right angle are each other’s image under a slide with a flip, never under a mirror."
+        },
+        {
+          "field": "craft",
+          "y": 1986,
+          "who": [
+            "grunbaum",
+            "coxeter"
+          ],
+          "head": "Scarce in Islamic ornament",
+          "text": "Branko Grünbaum and his co-authors wrote in 1986 that they had found this pattern and ×× nowhere in the Alhambra, nor in Islamic ornament at large. In 1987 R. Pérez-Gómez published both from the Alhambra’s floors; H. S. M. Coxeter agreed."
+        },
+        {
+          "field": "physics",
+          "y": 2018,
+          "head": "Wallpaper fermions",
+          "text": "The surface of a crystal has one of the seventeen symmetries. In 2018 Benjamin Wieder and eight colleagues predicted a new kind of electron state on surfaces with this symmetry or with 4∗2, and no other. They called it a wallpaper fermion."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-xx",
+          "why": "this without the half-turns"
+        },
+        {
+          "id": "wp-22star",
+          "why": "this with a mirror one way"
+        },
+        {
+          "id": "wp-2222",
+          "why": "its two-sided double"
+        },
+        {
+          "id": "23x",
+          "why": "one cone point sharper: hyperbolic"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Herringbone pattern (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Herringbone_pattern"
+        },
+        {
+          "t": "Grünbaum, Grünbaum and Shephard, Symmetry in Moorish and other ornaments (1986)",
+          "u": "https://sites.uwm.edu/ancel/files/2017/04/Grunbaum-Grunbaum-Shephard.Symmetry-in-Moorish-and-other-ornaments.1986-12jyvah.pdf"
+        },
+        {
+          "t": "R. Pérez-Gómez, The four regular mosaics missing in the Alhambra (1987)",
+          "u": "https://sites.uwm.edu/ancel/files/2017/04/Perez-Gomez.Four-regular-mosaics-missing-in-the-Alhambra-1987-2hzk7vy.pdf"
+        },
+        {
+          "t": "B. Wieder and others, Wallpaper fermions and the nonsymmorphic Dirac insulator (2018)",
+          "u": "https://arxiv.org/abs/1705.01617"
+        }
+      ]
+    },
+    "wp-xx": {
+      "name": "The flat Klein bottle",
+      "hook": "Parallel tracks of footprints, left, right, left: slides with a flip and nothing else; folded up, a Klein bottle made flat.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": 1882,
+          "who": [
+            "klein"
+          ],
+          "head": "Klein describes a closed one-sided surface",
+          "text": "Felix Klein describes the closed surface with one side that now has his name. A model of it in space has to pass through itself. Folded from this wallpaper it needs no such trick: it is flat at every point."
+        },
+        {
+          "y": 1937,
+          "who": [
+            "escher",
+            "polya"
+          ],
+          "head": "Escher meets the slide with a flip",
+          "text": "Among the pictures in Pólya’s chart that M. C. Escher copies out is a tiling whose only symmetries, besides its repeats, are slides with a flip. He had recorded nothing like it in the Alhambra."
+        },
+        {
+          "y": 1946,
+          "who": [
+            "escher"
+          ],
+          "head": "Escher’s Horseman rides both ways",
+          "text": "In M. C. Escher’s Horseman the riders of one colour go left and those of the other go right. Each kind is the mirror image of the other: a slide with a flip turns a rider into one of the opposite colour."
+        }
+      ],
+      "links": [
+        {
+          "field": "everyday",
+          "head": "A sheet of p and b",
+          "text": "A sheet typed with p and b by turns along every line has this symmetry. In many typefaces b is p flipped top to bottom, so each letter slides and flips onto the next; there is no mirror and nothing turns."
+        },
+        {
+          "field": "topology",
+          "head": "A torus covers it twice",
+          "text": "Two slides with a flip, one after the other, make a plain slide. So the pattern also repeats without flipping, at twice the step, and the torus folded from those repeats wraps twice round this bottle."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-o",
+          "why": "its two-sided double: a torus"
+        },
+        {
+          "id": "frieze-ix",
+          "why": "a single track of footprints"
+        },
+        {
+          "id": "wp-22x",
+          "why": "this with half-turns added"
+        },
+        {
+          "id": "xxx",
+          "why": "one crosscap more: hyperbolic"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Wallpaper group (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Wallpaper_group"
+        },
+        {
+          "t": "D. Schattschneider, The mathematical side of M. C. Escher (Notices of the AMS, 2010)",
+          "u": "https://www.ams.org/notices/201006/rtx100600706p.pdf"
+        }
+      ]
+    },
+    "wp-o": {
+      "name": "The flat torus",
+      "hook": "Repeats in two directions and nothing else; folded up, a torus: a screen where whatever leaves at one edge comes back at the opposite one.",
+      "family": "kind-wallpaper",
+      "events": [
+        {
+          "y": 1739,
+          "who": [
+            "euler"
+          ],
+          "head": "Euler draws a net of musical notes",
+          "text": "Leonhard Euler lays out the notes of the scale in a net, by fifths and major thirds. With twelve equal notes to the octave such a net repeats in two directions, and rolled up it is a torus of 12 notes and 24 triads."
+        },
+        {
+          "y": 1953,
+          "who": [
+            "metropolis"
+          ],
+          "head": "Metropolis simulates a liquid with no walls",
+          "text": "At Los Alamos, Nicholas Metropolis and four colleagues follow 224 particles in a square on the MANIAC computer. To be rid of the walls, a particle that leaves “re-enters the square from the opposite side”. Simulations still do this."
+        },
+        {
+          "y": 1979,
+          "who": [],
+          "head": "Asteroids wraps the screen",
+          "text": "In the arcade game Asteroids a ship that leaves at the right comes back at the left, and one that leaves at the top comes back at the bottom: the screen is a flat torus."
+        }
+      ],
+      "links": [
+        {
+          "field": "number",
+          "head": "The surface of all tori",
+          "text": "A flat torus can be square, skewed, or long and thin. Its possible shapes, laid side by side, form a surface of their own: the modular surface, 23∞."
+        },
+        {
+          "field": "games",
+          "head": "Pac-Man is only a tube",
+          "text": "The maze of Pac-Man joins its left side to its right, but not its top to its bottom. Rolled up it is a tube, not a torus."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-2222",
+          "why": "this folded by a half-turn"
+        },
+        {
+          "id": "wp-xx",
+          "why": "this folded by a slide with a flip"
+        },
+        {
+          "id": "23i",
+          "why": "the surface of all its shapes"
+        },
+        {
+          "id": "oo",
+          "why": "two handles: hyperbolic"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Tonnetz (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Tonnetz"
+        },
+        {
+          "t": "N. Metropolis and others, Equation of state calculations by fast computing machines (1953)",
+          "u": "https://bayes.wustl.edu/Manual/EquationOfState.pdf"
+        },
+        {
+          "t": "Asteroids (video game) (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Asteroids_(video_game)"
+        }
+      ]
+    }
+  },
+  "people": {
+    "fedorov": {
+      "name": "Evgraf Fedorov",
+      "born": 1853,
+      "died": 1919,
+      "tag": "crystallographer, St Petersburg"
+    },
+    "schoenflies": {
+      "name": "Arthur Schoenflies",
+      "born": 1853,
+      "died": 1928,
+      "tag": "mathematician, Göttingen and Frankfurt"
+    },
+    "hilbert": {
+      "name": "David Hilbert",
+      "born": 1862,
+      "died": 1943,
+      "tag": "mathematician, Göttingen"
+    },
+    "bieberbach": {
+      "name": "Ludwig Bieberbach",
+      "born": 1886,
+      "died": 1982,
+      "tag": "mathematician, Berlin"
+    },
+    "polya": {
+      "name": "George Pólya",
+      "born": 1887,
+      "died": 1985,
+      "tag": "mathematician, Zürich and Stanford"
+    },
+    "niggli": {
+      "name": "Paul Niggli",
+      "born": 1888,
+      "died": 1953,
+      "tag": "crystallographer, Zürich"
+    },
+    "speiser": {
+      "name": "Andreas Speiser",
+      "born": 1885,
+      "died": 1970,
+      "tag": "group theorist, Zürich"
+    },
+    "muller": {
+      "name": "Edith Müller",
+      "born": 1918,
+      "died": 1995,
+      "tag": "mathematician, later solar astronomer"
+    },
+    "escher": {
+      "name": "M. C. Escher",
+      "born": 1898,
+      "died": 1972,
+      "tag": "graphic artist, the Netherlands"
+    },
+    "escher-b": {
+      "name": "Berend Escher",
+      "born": 1885,
+      "died": 1967,
+      "tag": "geologist, half-brother of M. C. Escher"
+    },
+    "thurston": {
+      "name": "William Thurston",
+      "born": 1946,
+      "died": 2012,
+      "tag": "topologist and geometer, Princeton"
+    },
+    "conway": {
+      "name": "John Conway",
+      "born": 1937,
+      "died": 2020,
+      "tag": "mathematician, Cambridge and Princeton"
+    },
+    "grunbaum": {
+      "name": "Branko Grünbaum",
+      "born": 1929,
+      "died": 2018,
+      "tag": "geometer, Seattle"
+    },
+    "montesinos": {
+      "name": "José María Montesinos",
+      "born": 1944,
+      "died": null,
+      "tag": "topologist, Madrid"
+    },
+    "washburn": {
+      "name": "Dorothy Washburn",
+      "born": 1945,
+      "died": null,
+      "tag": "anthropologist of pattern"
+    },
+    "crowe": {
+      "name": "Donald Crowe",
+      "born": 1927,
+      "died": 2022,
+      "tag": "geometer, Wisconsin; Coxeter’s student"
+    },
+    "brewster": {
+      "name": "David Brewster",
+      "born": 1781,
+      "died": 1868,
+      "tag": "physicist and inventor"
+    },
+    "lame": {
+      "name": "Gabriel Lamé",
+      "born": 1795,
+      "died": 1870,
+      "tag": "mathematician and engineer, Paris"
+    },
+    "bravais": {
+      "name": "Auguste Bravais",
+      "born": 1811,
+      "died": 1863,
+      "tag": "French physicist and crystallographer"
+    },
+    "varro": {
+      "name": "Marcus Terentius Varro",
+      "born": -116,
+      "died": -27,
+      "tag": "Roman scholar"
+    },
+    "husimi": {
+      "name": "Kôdi Husimi",
+      "born": 1909,
+      "died": 2008,
+      "tag": "theoretical physicist, Japan"
+    },
+    "hales": {
+      "name": "Thomas Hales",
+      "born": 1958,
+      "died": null,
+      "tag": "American mathematician"
+    },
+    "geim": {
+      "name": "Andre Geim",
+      "born": 1958,
+      "died": null,
+      "tag": "physicist, Manchester"
+    },
+    "novoselov": {
+      "name": "Konstantin Novoselov",
+      "born": 1974,
+      "died": null,
+      "tag": "physicist, Manchester"
+    },
+    "hein": {
+      "name": "Piet Hein",
+      "born": 1905,
+      "died": 1996,
+      "tag": "Danish inventor and poet"
+    },
+    "nash": {
+      "name": "John Nash",
+      "born": 1928,
+      "died": 2015,
+      "tag": "mathematician, Princeton"
+    },
+    "onsager": {
+      "name": "Lars Onsager",
+      "born": 1903,
+      "died": 1976,
+      "tag": "physical chemist, Yale"
+    },
+    "kepler": {
+      "name": "Johannes Kepler",
+      "born": 1571,
+      "died": 1630,
+      "tag": "astronomer and mathematician"
+    },
+    "coxeter": {
+      "name": "H. S. M. Coxeter",
+      "born": 1907,
+      "died": 2003,
+      "tag": "geometer, Toronto"
+    },
+    "henderson": {
+      "name": "Richard Henderson",
+      "born": 1945,
+      "died": null,
+      "tag": "molecular biologist, Cambridge"
+    },
+    "unwin": {
+      "name": "Nigel Unwin",
+      "born": 1942,
+      "died": null,
+      "tag": "molecular biologist, Cambridge"
+    },
+    "weierstrass": {
+      "name": "Karl Weierstrass",
+      "born": 1815,
+      "died": 1897,
+      "tag": "analyst, Berlin"
+    },
+    "lattes": {
+      "name": "Samuel Lattès",
+      "born": 1873,
+      "died": 1918,
+      "tag": "French mathematician"
+    },
+    "wallenberg": {
+      "name": "Erik Wallenberg",
+      "born": 1915,
+      "died": 1999,
+      "tag": "Swedish engineer"
+    },
+    "rausing": {
+      "name": "Ruben Rausing",
+      "born": 1895,
+      "died": 1983,
+      "tag": "industrialist, founder of Tetra Pak"
+    },
+    "jones": {
+      "name": "Owen Jones",
+      "born": 1809,
+      "died": 1874,
+      "tag": "architect and designer, London"
+    },
+    "listing": {
+      "name": "Johann Listing",
+      "born": 1808,
+      "died": 1882,
+      "tag": "mathematician and physicist, Göttingen"
+    },
+    "mobius": {
+      "name": "August Möbius",
+      "born": 1790,
+      "died": 1868,
+      "tag": "mathematician and astronomer, Leipzig"
+    },
+    "klein": {
+      "name": "Felix Klein",
+      "born": 1849,
+      "died": 1925,
+      "tag": "geometer, Göttingen"
+    },
+    "euler": {
+      "name": "Leonhard Euler",
+      "born": 1707,
+      "died": 1783,
+      "tag": "mathematician, St Petersburg and Berlin"
+    },
+    "metropolis": {
+      "name": "Nicholas Metropolis",
+      "born": 1915,
+      "died": 1999,
+      "tag": "physicist, Los Alamos"
+    },
+    "gauss": {
+      "name": "Carl Friedrich Gauss",
+      "born": 1777,
+      "died": 1855,
+      "tag": "mathematician, Göttingen"
+    }
+  }
+}

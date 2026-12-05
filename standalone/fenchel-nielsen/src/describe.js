@@ -284,7 +284,7 @@ function keyOf(p) {
     : p.mirrors.map((cs) => '*' + cs.slice().sort(up).map(orderText).join('')).join('');
   return 'o'.repeat(p.H) + p.orders.slice().sort(up).map(orderText).join('') + 'f'.repeat(p.F) + ms + '×'.repeat(p.X);
 }
-/** The same key for a signature as parseSignature and sigOf give it: one surface, however it is written (stories.js). */
+/** The same key for a signature as parseSignature and sigOf give it: one surface, however it is written (cards.js). */
 export const keyOfSig = (sig) => keyOf(partsOf(sig));
 // Where a surface has come up, for the ones with a story. Each is a fact that can be looked up; the counts of
 // symmetries are of those that keep the surface's handedness, and each agrees with the Riemann-Hurwitz count

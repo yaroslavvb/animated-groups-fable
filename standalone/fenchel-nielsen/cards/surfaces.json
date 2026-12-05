@@ -1,0 +1,1155 @@
+{
+  "cards": {
+    "2223": {
+      "name": "A pillow with one sharp corner",
+      "hook": "The flat pillowcase with one corner sharpened to 120°. With no mirror or crosscap, nothing hyperbolic that can change shape is smaller.",
+      "family": "kind-cone",
+      "events": [
+        {
+          "y": 1766,
+          "who": [
+            "lambert"
+          ],
+          "head": "Lambert studies three right angles",
+          "text": "To prove Euclid’s parallel postulate, Johann Heinrich Lambert studies the quadrilateral with three right angles. Its fourth angle, he remarks, would be sharp on a sphere of imaginary radius. Two with a fourth angle of 60° make this pillow."
+        }
+      ],
+      "links": [],
+      "kin": [
+        {
+          "id": "wp-2222",
+          "why": "the flat pillowcase it comes from"
+        },
+        {
+          "id": "3333",
+          "why": "folds onto this pillow four to one"
+        },
+        {
+          "id": "222i",
+          "why": "its sharp corner drawn out to a cusp"
+        },
+        {
+          "id": "23x",
+          "why": "as small, with a crosscap"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Lambert quadrilateral (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Lambert_quadrilateral"
+        },
+        {
+          "t": "Johann Heinrich Lambert (MacTutor)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Lambert/"
+        },
+        {
+          "t": "Non-Euclidean geometry (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Non-Euclidean_geometry"
+        }
+      ]
+    },
+    "3333": {
+      "name": "The pillow with 120° corners",
+      "hook": "No one’s name is on it. Three corners of 120° make a flat pattern; a fourth makes a hyperbolic one, whose shape takes two numbers.",
+      "family": "kind-cone",
+      "events": [],
+      "links": [],
+      "kin": [
+        {
+          "id": "wp-333",
+          "why": "three such corners, and flat"
+        },
+        {
+          "id": "star-3333",
+          "why": "the same cut in half by a mirror"
+        },
+        {
+          "id": "2223",
+          "why": "what its half-turns fold it into"
+        },
+        {
+          "id": "333x",
+          "why": "one corner traded for a crosscap"
+        }
+      ],
+      "sources": []
+    },
+    "22222": {
+      "name": "The pillow with five corners",
+      "hook": "Five points of half-turn on a sphere: one more than the flat pillowcase has, which makes it hyperbolic, with four numbers of shape.",
+      "family": "kind-cone",
+      "events": [
+        {
+          "y": 1898,
+          "who": [
+            "petersen",
+            "kempe"
+          ],
+          "head": "Petersen prints a graph of ten dots",
+          "text": "Julius Petersen prints a graph of ten dots and fifteen lines, first drawn by Alfred Kempe in 1886. On this pillow a loop can fence off any two of the five points: ten pairs, the ten dots. A line joins two pairs whose loops need not cross."
+        }
+      ],
+      "links": [
+        {
+          "field": "computing",
+          "who": [
+            "knuth"
+          ],
+          "head": "A graph that says no",
+          "text": "Petersen built it as a graph whose lines cannot be coloured in three colours without two alike meeting at a dot. Donald Knuth calls it “a counterexample to many optimistic predictions”."
+        }
+      ],
+      "kin": [
+        {
+          "id": "wp-2222",
+          "why": "one corner fewer, and flat"
+        },
+        {
+          "id": "222222",
+          "why": "one corner more"
+        },
+        {
+          "id": "star-22222",
+          "why": "half of a mirror-symmetric one"
+        },
+        {
+          "id": "oo",
+          "why": "can fold onto this, four to one"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Petersen graph (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Petersen_graph"
+        },
+        {
+          "t": "Julius Petersen (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Julius_Petersen"
+        }
+      ]
+    },
+    "222222": {
+      "name": "The pillow with six corners",
+      "hook": "Every surface with two handles has a half-turn that folds it onto this pillow: a sphere with six points of half-turn.",
+      "family": "kind-cone",
+      "events": [
+        {
+          "y": 1971,
+          "who": [
+            "birman",
+            "hilden"
+          ],
+          "head": "Birman and Hilden print their theorem",
+          "text": "Joan Birman began graduate study at evening classes thirteen years after college. On her first day teaching at Stevens Institute a graduate student, Hugh Hilden, asked at lunch what she worked on. Many lunches later their paper is in print."
+        },
+        {
+          "y": 2017,
+          "who": [
+            "birman",
+            "hilden"
+          ],
+          "head": "Birman and Hilden correct a theorem",
+          "text": "A theorem in a later paper of theirs, from 1973, turns out to fail for some folds, though not for the fold onto this pillow: Tyrone Ghaswala and Rebecca Winarski find the exceptions. Birman and Hilden print the correction, 44 years on."
+        }
+      ],
+      "links": [
+        {
+          "field": "topology",
+          "y": 1971,
+          "who": [
+            "birman",
+            "hilden"
+          ],
+          "head": "Braids of six strands",
+          "text": "The fold carries everything with it: the shapes of the pillow and of the surface with two handles match one for one, and so do the ways of stirring them. To study two handles it is enough to braid six points on a sphere."
+        },
+        {
+          "field": "algebra",
+          "who": [
+            "bolza"
+          ],
+          "head": "Six roots of an equation",
+          "text": "A surface with two handles is the curve of an equation with six roots, and the roots are the six corners of the pillow. Set them at the corners of an octahedron and the surface is Oskar Bolza’s, the most symmetric that two handles allow."
+        }
+      ],
+      "kin": [
+        {
+          "id": "oo",
+          "why": "the surface that folds onto it"
+        },
+        {
+          "id": "wp-2222",
+          "why": "the torus folded the same way"
+        },
+        {
+          "id": "238",
+          "why": "its octahedral shape folds onto it"
+        },
+        {
+          "id": "22222",
+          "why": "one corner fewer"
+        }
+      ],
+      "sources": [
+        {
+          "t": "J. Birman, My favorite paper (2016)",
+          "u": "https://www.math.columbia.edu/~jb/favorite-paper.pdf"
+        },
+        {
+          "t": "Margalit and Winarski, The Birman–Hilden theory (arXiv)",
+          "u": "https://arxiv.org/abs/1703.03448"
+        }
+      ]
+    },
+    "oo": {
+      "name": "The surface with two handles",
+      "hook": "A sphere can be round and a torus flat; with two handles a surface has to be hyperbolic, and its shape takes six numbers.",
+      "family": "kind-closed",
+      "events": [
+        {
+          "y": 1857,
+          "who": [
+            "riemann",
+            "dedekind"
+          ],
+          "head": "Riemann counts the numbers of shape",
+          "text": "Bernhard Riemann prints the theory he had taught in Göttingen to a class of three, Richard Dedekind among them. He counts the numbers that fix a surface’s shape, six for two handles, and calls them moduli. He does not say what they are."
+        },
+        {
+          "y": 1887,
+          "who": [
+            "bolza",
+            "klein"
+          ],
+          "head": "Bolza finds the most symmetric one",
+          "text": "Oskar Bolza, 30 and Felix Klein’s assistant in Göttingen, finds the surface with two handles and 48 symmetries, mirrors not counted: the most there can be. Sure he is not good enough for a post in Germany, he emigrates to America in 1888."
+        },
+        {
+          "y": 1939,
+          "who": [
+            "teichmuller",
+            "landau"
+          ],
+          "head": "Teichmüller maps all the shapes",
+          "text": "In Berlin, Oswald Teichmüller shows that all the shapes together make a space as simple as flat space of six dimensions. A Nazi who had led the boycott of Edmund Landau’s lectures in Göttingen, he is killed on the Eastern Front in 1943."
+        },
+        {
+          "y": 2008,
+          "who": [
+            "mirzakhani"
+          ],
+          "head": "Mirzakhani weighs two kinds of curve",
+          "text": "A closed curve that does not cross itself may or may not cut this surface in two. Maryam Mirzakhani proves that among long curves the share that do is the same for every shape. Her paper says 1 in 7; two misprints hid the true 1 in 49."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "y": 1898,
+          "who": [
+            "hadamard",
+            "gutzwiller"
+          ],
+          "head": "A model of chaos",
+          "text": "Jacques Hadamard showed in 1898 that on a surface curved like this one every straight path is unstable: neighbours part at a growing rate. In the 1980s Martin Gutzwiller, at IBM, studied the same motion as a model of quantum chaos."
+        },
+        {
+          "field": "physics",
+          "y": 2021,
+          "who": [
+            "maciejko",
+            "rayan"
+          ],
+          "head": "Crystals in the hyperbolic plane",
+          "text": "In a crystal, an electron’s waves are sorted by a torus. For a lattice of octagons in the hyperbolic plane, Joseph Maciejko and Steven Rayan found that the torus has four dimensions and comes from Bolza’s surface."
+        },
+        {
+          "field": "computing",
+          "y": 1989,
+          "who": [
+            "koblitz"
+          ],
+          "head": "Cryptography on two handles",
+          "text": "Cryptography uses the arithmetic of elliptic curves, which have one handle. Neal Koblitz proposed in 1989 to use curves with more. Curves with three handles or more turned out weaker, which leaves those with two."
+        },
+        {
+          "field": "physics",
+          "y": 2001,
+          "who": [
+            "dhoker",
+            "phong"
+          ],
+          "head": "String theory at two loops",
+          "text": "In string theory the paths of strings are surfaces, and those with two handles give the second correction to how strings scatter. In 2001 Eric D’Hoker and Duong Phong derived from first principles how each shape is to be weighed."
+        }
+      ],
+      "kin": [
+        {
+          "id": "222222",
+          "why": "what its half-turn folds it into"
+        },
+        {
+          "id": "238",
+          "why": "Bolza’s surface folds onto it"
+        },
+        {
+          "id": "ooo",
+          "why": "one handle more: Klein’s quartic"
+        },
+        {
+          "id": "xxx",
+          "why": "a one-sided surface it covers twice"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Bolza surface (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Bolza_surface"
+        },
+        {
+          "t": "Bernhard Riemann (MacTutor)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Riemann/"
+        },
+        {
+          "t": "Oswald Teichmüller (MacTutor)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Teichmuller/"
+        },
+        {
+          "t": "M. Bell, Experimental statistics for Mirzakhani’s Theorem (arXiv, 2019)",
+          "u": "https://arxiv.org/abs/1910.08155"
+        }
+      ]
+    },
+    "ooo": {
+      "name": "Klein’s quartic",
+      "hook": "One shape of the surface with three handles has 168 symmetries, mirrors not counted, the most that three handles allow: Klein’s quartic.",
+      "family": "kind-closed",
+      "events": [
+        {
+          "y": 1878,
+          "who": [
+            "klein",
+            "jordan"
+          ],
+          "head": "Klein finds it behind an equation",
+          "text": "Felix Klein, 29, studies an equation of the seventh degree from elliptic functions and finds a surface that 24 heptagons tile, three at every corner. Its symmetry group is missing from Camille Jordan’s new list; Jordan concedes by letter."
+        },
+        {
+          "y": 1880,
+          "who": [
+            "dyck"
+          ],
+          "head": "Dyck describes twelve octagons",
+          "text": "Walther Dyck, 23, who follows Klein to Leipzig as his assistant, describes another shape of the surface with three handles: twelve octagons, three at every corner, with 96 symmetries."
+        },
+        {
+          "y": 1882,
+          "who": [
+            "klein",
+            "poincare"
+          ],
+          "head": "Klein lies awake over his figure",
+          "text": "Klein had not seen that his figure of the surface lies in the hyperbolic plane; Henri Poincaré saw it. In the night of 22 to 23 March 1882, sleepless and thinking the figure over, Klein grasps how far Poincaré’s idea reaches."
+        },
+        {
+          "y": 1993,
+          "who": [
+            "ferguson"
+          ],
+          "head": "Ferguson carves it in marble",
+          "text": "On 14 November Helaman Ferguson’s The Eightfold Way is unveiled at the mathematics institute in Berkeley: Klein’s surface in Carrara marble on a black seven-sided column. Its base is stone, not sand: the institute keeps a cat named Gauss."
+        }
+      ],
+      "links": [
+        {
+          "field": "number",
+          "y": 1999,
+          "who": [
+            "elkies"
+          ],
+          "head": "Fermat’s Last Theorem, for seven",
+          "text": "Three whole numbers, none of them nought, whose seventh powers add up to nought would mark a point on Klein’s quartic. Noam Elkies sets out why there is no such point, by the method of descent that Fermat himself used."
+        },
+        {
+          "field": "chemistry",
+          "y": 1996,
+          "who": [
+            "vanderbilt",
+            "tersoff",
+            "king"
+          ],
+          "head": "A carbon that might be",
+          "text": "David Vanderbilt and Jerry Tersoff proposed in 1992 a carbon with 24 heptagons and 56 hexagons in each cell. Bruce King saw in 1996 that it is Klein’s tiling with a hexagon set on each corner, as a buckyball is a dodecahedron so treated."
+        },
+        {
+          "field": "craft",
+          "y": 1991,
+          "who": [
+            "ferguson",
+            "thurston"
+          ],
+          "head": "Sewn from cloth",
+          "text": "Margaret Thurston, an expert seamstress and William Thurston’s mother, sewed 24 stuffed heptagons into Klein’s surface. Helaman Ferguson found it in Minneapolis during the Halloween blizzard of 1991, and his carving grew from what he saw."
+        },
+        {
+          "field": "algebra",
+          "head": "The smallest projective plane",
+          "text": "Seven points and seven lines, three points on every line and three lines through every point, make the smallest projective plane. Its 168 symmetries combine exactly as those of Klein’s quartic do."
+        }
+      ],
+      "kin": [
+        {
+          "id": "237",
+          "why": "Klein’s quartic folds onto it"
+        },
+        {
+          "id": "238",
+          "why": "Dyck’s shape of it folds onto it"
+        },
+        {
+          "id": "ooooooo",
+          "why": "the next to reach Hurwitz’s limit"
+        },
+        {
+          "id": "oo",
+          "why": "one handle fewer"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Klein quartic (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Klein_quartic"
+        },
+        {
+          "t": "The Eightfold Way, edited by S. Levy (MSRI Publications 35, 1999)",
+          "u": "https://library.slmath.org/books/Book35/contents.html"
+        },
+        {
+          "t": "J. Gray, From the history of a simple group (in The Eightfold Way)",
+          "u": "https://library.slmath.org/books/Book35/files/gray.pdf"
+        },
+        {
+          "t": "R. B. King, Riemann surfaces as descriptors for negative curvature carbon (2002)",
+          "u": "https://hrcak.srce.hr/file/188305"
+        }
+      ]
+    },
+    "oooo": {
+      "name": "Bring’s curve",
+      "hook": "The most symmetric surface with four handles: 120 symmetries, mirrors not counted, one for each way of putting five things in order.",
+      "family": "kind-closed",
+      "events": [
+        {
+          "y": 1619,
+          "who": [
+            "kepler"
+          ],
+          "head": "Kepler describes a star solid",
+          "text": "In Harmonice Mundi, Johannes Kepler describes a solid of twelve five-pointed stars, five meeting at every point. Taken as a surface, each star a pentagon, it is the surface with four handles in its most symmetric shape."
+        },
+        {
+          "y": 1786,
+          "who": [
+            "bring",
+            "jerrard"
+          ],
+          "head": "A history professor tames the quintic",
+          "text": "Erland Bring, professor of history at Lund, strips the general equation of the fifth degree down to three terms. It is printed as a thesis under a pupil’s name and forgotten. George Jerrard finds the method again nearly fifty years later."
+        },
+        {
+          "y": 1809,
+          "who": [
+            "poinsot"
+          ],
+          "head": "Poinsot’s count comes out at −6",
+          "text": "Louis Poinsot finds Kepler’s star solids again and counts this one’s corners, edges and faces: 12, 30 and 12. Corners less edges plus faces should make 2, by Euler’s rule; it makes −6, the number that belongs to a surface with four handles."
+        },
+        {
+          "y": 1884,
+          "who": [
+            "klein"
+          ],
+          "head": "Klein names the curve for Bring",
+          "text": "In his Lectures on the Icosahedron, Felix Klein names a curve after Bring: the curve on which the roots of Bring’s three-term equations all lie."
+        },
+        {
+          "y": 1895,
+          "who": [
+            "wiman"
+          ],
+          "head": "Wiman proves that 120 is the most",
+          "text": "Anders Wiman, then teaching at Lund, where Bring had been professor, shows that no surface with four handles has more than 120 symmetries, and that only Bring’s curve has so many. Hurwitz’s limit would have allowed 252."
+        }
+      ],
+      "links": [
+        {
+          "field": "art",
+          "y": 1430,
+          "who": [
+            "uccello"
+          ],
+          "head": "A floor in Venice",
+          "text": "The star solid is inlaid in marble in the floor of St Mark’s in Venice, about 1430: nearly two centuries before Kepler. The work is sometimes attributed to Paolo Uccello."
+        },
+        {
+          "field": "art",
+          "y": 1952,
+          "who": [
+            "escher"
+          ],
+          "head": "Escher’s Gravitation",
+          "text": "In M. C. Escher’s print Gravitation, finished in June 1952, twelve turtles without shells of their own share the star solid as one shell. Every wall has a doorway, and through the doorways come their heads and legs."
+        },
+        {
+          "field": "everyday",
+          "y": 2022,
+          "head": "A pentagon of five equal rods",
+          "text": "Hinge five equal rods into a pentagon and let it flex. All its shapes in the plane together make a surface with four handles. Measured in a natural way it is Bring’s curve, Lyle Ramshaw showed in 2022: its symmetries reorder the rods."
+        },
+        {
+          "field": "computing",
+          "y": 2017,
+          "who": [
+            "terhal"
+          ],
+          "head": "Eight quantum bits in thirty",
+          "text": "Put a quantum bit on each of the star solid’s 30 edges. Jonathan Conrad, Barbara Terhal and two colleagues showed in 2017 that the thirty can store eight quantum bits guarded against error."
+        }
+      ],
+      "kin": [
+        {
+          "id": "245",
+          "why": "Bring’s curve folds onto it"
+        },
+        {
+          "id": "star-552",
+          "why": "its twelve pentagons, with mirrors"
+        },
+        {
+          "id": "star-532",
+          "why": "the symmetry of Kepler’s star solid"
+        },
+        {
+          "id": "ooo",
+          "why": "one handle fewer: Klein’s quartic"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Bring’s curve (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Bring%27s_curve"
+        },
+        {
+          "t": "Erland Bring (MacTutor)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Bring/"
+        },
+        {
+          "t": "M. Weber, Kepler’s small stellated dodecahedron as a Riemann surface (2005)",
+          "u": "https://msp.org/pjm/2005/220-1/p09.xhtml"
+        },
+        {
+          "t": "Small stellated dodecahedron (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Small_stellated_dodecahedron"
+        }
+      ]
+    },
+    "ooooooo": {
+      "name": "Macbeath’s surface",
+      "hook": "After Klein’s quartic, the next surface with all the symmetries Hurwitz’s limit allows: seven handles, 504 symmetries, mirrors not counted.",
+      "family": "kind-closed",
+      "events": [
+        {
+          "y": 1899,
+          "who": [
+            "fricke",
+            "burnside",
+            "klein"
+          ],
+          "head": "Fricke answers a three-page note",
+          "text": "William Burnside sends a three-page note on a group of 504 operations to the journal Felix Klein edits. Klein has Robert Fricke check it. Fricke answers with nineteen pages and six detailed drawings: the surface with seven handles."
+        },
+        {
+          "y": 1965,
+          "who": [
+            "macbeath",
+            "siegel"
+          ],
+          "head": "Macbeath finds it again",
+          "text": "Murray Macbeath, who broke Japanese naval ciphers at Bletchley Park, meets Hurwitz’s limit in the late 1950s in an article by Carl Siegel. His paper of 1965 on a curve with seven handles does not cite Fricke. The surface takes his name."
+        },
+        {
+          "y": 1990,
+          "who": [
+            "serre"
+          ],
+          "head": "Serre matches the two",
+          "text": "In a letter of 24 July 1990, Jean-Pierre Serre notes that Macbeath’s curve is the one Fricke had drawn ninety-one years before."
+        }
+      ],
+      "links": [
+        {
+          "field": "algebra",
+          "head": "A group that cannot be taken apart",
+          "text": "Its 504 symmetries form a simple group: a building block that cannot itself be taken apart. Leaving plain cycles aside, only three such blocks are smaller, with 60, 168 and 360 members. The 60 turn an icosahedron; the 168 are Klein’s."
+        },
+        {
+          "field": "computing",
+          "y": 2014,
+          "head": "A first picture, then a polyhedron",
+          "text": "In 2014 Jarke van Wijk’s program drew the surface in space, a first by his account: 168 triangles, seven at every corner. In 2018 Jürgen Bokowski and Michael Cuntz gave it flat faces, a polyhedron that nowhere passes through itself."
+        },
+        {
+          "field": "algebra",
+          "y": 1999,
+          "who": [
+            "macbeath"
+          ],
+          "head": "Equations for only two",
+          "text": "Macbeath proved in 1961 that infinitely many surfaces reach Hurwitz’s limit. In a book of 1999 he wrote that equations were known for just two of them: Klein’s quartic and this one."
+        }
+      ],
+      "kin": [
+        {
+          "id": "237",
+          "why": "Macbeath’s surface folds onto it"
+        },
+        {
+          "id": "ooo",
+          "why": "the one before it at the limit"
+        },
+        {
+          "id": "oooo",
+          "why": "four handles: Bring’s curve"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Macbeath surface (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Macbeath_surface"
+        },
+        {
+          "t": "A. M. Macbeath, Hurwitz groups and surfaces (in The Eightfold Way, 1999)",
+          "u": "https://library.slmath.org/books/Book35/files/macbeath.pdf"
+        },
+        {
+          "t": "Adelmann and Gerbracht, Letters from William Burnside to Robert Fricke (arXiv)",
+          "u": "https://arxiv.org/abs/0712.4296"
+        },
+        {
+          "t": "J. van Wijk, Visualization of regular maps: the chase continues (2014)",
+          "u": "https://vis.cs.ucdavis.edu/vis2014papers/TVCG/papers/2614_20tvcg12-vanwijk-2352952.pdf"
+        }
+      ]
+    },
+    "o2": {
+      "name": "A handle and one cone point",
+      "hook": "No one’s name is on it. A flat torus has no room for a cone point; with one it is hyperbolic, and keeps the torus’s two numbers of shape.",
+      "family": "kind-closed",
+      "events": [],
+      "links": [],
+      "kin": [
+        {
+          "id": "oi",
+          "why": "its cone point drawn out to a cusp"
+        },
+        {
+          "id": "of",
+          "why": "its cone point opened to a funnel"
+        },
+        {
+          "id": "o33",
+          "why": "a handle and two cone points"
+        },
+        {
+          "id": "wp-o",
+          "why": "the flat torus, with no cone point"
+        }
+      ],
+      "sources": []
+    },
+    "o33": {
+      "name": "A handle and two cone points",
+      "hook": "No one’s name is on it. It is among the smallest surfaces with both a handle and cone points, and its shape takes four numbers.",
+      "family": "kind-closed",
+      "events": [],
+      "links": [],
+      "kin": [
+        {
+          "id": "o2",
+          "why": "the same with one cone point"
+        },
+        {
+          "id": "oi",
+          "why": "a handle and a cusp: Markov’s torus"
+        },
+        {
+          "id": "oo",
+          "why": "two handles, no cone points"
+        }
+      ],
+      "sources": []
+    },
+    "star-22222": {
+      "name": "The right-angled pentagon",
+      "hook": "No one’s name is on it. No flat pentagon has five right angles; the hyperbolic plane has a whole family of them, with two numbers of shape.",
+      "family": "kind-mirror",
+      "events": [],
+      "links": [
+        {
+          "field": "algebra",
+          "y": 1614,
+          "who": [
+            "napier",
+            "gauss"
+          ],
+          "head": "Napier’s pentagram on a sphere",
+          "text": "In 1614 John Napier described a five-pointed star on a sphere with a right angle at every corner. Carl Friedrich Gauss found five equations that tie numbers read off its arcs. Numbers read off the sides of this pentagon obey the same five."
+        }
+      ],
+      "kin": [
+        {
+          "id": "22222",
+          "why": "two of them, sewn back to back"
+        },
+        {
+          "id": "star-452",
+          "why": "the regular one, cut by its mirrors"
+        },
+        {
+          "id": "wp-star-2222",
+          "why": "its flat cousin, the rectangle"
+        },
+        {
+          "id": "oo",
+          "why": "eight of them sew up into it"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Pentagramma mirificum (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Pentagramma_mirificum"
+        },
+        {
+          "t": "John Napier (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/John_Napier"
+        }
+      ]
+    },
+    "23x": {
+      "name": "Two cone points and a crosscap",
+      "hook": "No one’s name is on it. The modular surface with a crosscap for a cusp. With no mirror, nothing hyperbolic that can change shape is smaller.",
+      "family": "kind-crosscap",
+      "events": [],
+      "links": [],
+      "kin": [
+        {
+          "id": "23i",
+          "why": "a cusp in place of the crosscap"
+        },
+        {
+          "id": "2223",
+          "why": "as small, and two-sided"
+        },
+        {
+          "id": "wp-22x",
+          "why": "its flat cousin: two half-turns"
+        },
+        {
+          "id": "3333",
+          "why": "can fold onto this, four to one"
+        }
+      ],
+      "sources": []
+    },
+    "xxx": {
+      "name": "Dyck’s surface",
+      "hook": "The smallest closed one-sided surface that is hyperbolic: three crosscaps, or just as well a torus with one.",
+      "family": "kind-crosscap",
+      "events": [
+        {
+          "y": 1888,
+          "who": [
+            "dyck",
+            "klein"
+          ],
+          "head": "Dyck trades a handle for two crosscaps",
+          "text": "Walther Dyck, once Felix Klein’s student and assistant, shows that a handle beside a crosscap can be traded for two more crosscaps. Now the list of closed surfaces can be written down: a sphere with handles, or a sphere with crosscaps."
+        },
+        {
+          "y": 1906,
+          "who": [
+            "dyck",
+            "kepler"
+          ],
+          "head": "Dyck turns to a museum and to Kepler",
+          "text": "Dyck, one of the three who set up the Deutsches Museum in Munich, takes on the publication of Johannes Kepler’s complete works, letters and all."
+        }
+      ],
+      "links": [],
+      "kin": [
+        {
+          "id": "wp-xx",
+          "why": "two crosscaps: the flat Klein bottle"
+        },
+        {
+          "id": "cross-rp2",
+          "why": "one crosscap: the projective plane"
+        },
+        {
+          "id": "oo",
+          "why": "its two-sided double cover"
+        },
+        {
+          "id": "star-22222",
+          "why": "four right-angled pentagons make it"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Surface (topology) (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Surface_(topology)"
+        },
+        {
+          "t": "Walther von Dyck (MacTutor)",
+          "u": "https://mathshistory.st-andrews.ac.uk/Biographies/Von_Dyck/"
+        }
+      ]
+    },
+    "star-3-star": {
+      "name": "A band with one corner",
+      "hook": "No one’s name is on it. A band between two mirrors, one smooth and one bent at a corner of 60°; its shape takes one number.",
+      "family": "kind-mirror",
+      "events": [],
+      "links": [],
+      "kin": [
+        {
+          "id": "wp-star-star",
+          "why": "the flat band, with no corner"
+        },
+        {
+          "id": "star-star-star",
+          "why": "three smooth mirrors, no corner"
+        },
+        {
+          "id": "333star",
+          "why": "one smooth mirror, three cone points"
+        }
+      ],
+      "sources": []
+    },
+    "333x": {
+      "name": "Three corners and a crosscap",
+      "hook": "No one’s name is on it. Three cone points of 120° and a crosscap: a walk across it can come back mirror-reversed.",
+      "family": "kind-crosscap",
+      "events": [],
+      "links": [],
+      "kin": [
+        {
+          "id": "3333",
+          "why": "a corner in place of the crosscap"
+        },
+        {
+          "id": "333star",
+          "why": "a mirror in place of the crosscap"
+        },
+        {
+          "id": "23x",
+          "why": "two cone points and a crosscap"
+        },
+        {
+          "id": "xxx",
+          "why": "three crosscaps and no cone points"
+        }
+      ],
+      "sources": []
+    },
+    "333star": {
+      "name": "Three corners and a mirror",
+      "hook": "No one’s name is on it. Three cone points of 120° inside one smooth mirror; laid against its reflection it is a sphere with six cone points.",
+      "family": "kind-mirror",
+      "events": [],
+      "links": [],
+      "kin": [
+        {
+          "id": "3333",
+          "why": "a corner in place of the mirror"
+        },
+        {
+          "id": "333x",
+          "why": "a crosscap in place of the mirror"
+        },
+        {
+          "id": "333stari",
+          "why": "the same, with a corner at infinity"
+        }
+      ],
+      "sources": []
+    }
+  },
+  "people": {
+    "riemann": {
+      "name": "Bernhard Riemann",
+      "born": 1826,
+      "died": 1866,
+      "tag": "mathematician, Göttingen"
+    },
+    "dedekind": {
+      "name": "Richard Dedekind",
+      "born": 1831,
+      "died": 1916,
+      "tag": "mathematician, Braunschweig"
+    },
+    "bolza": {
+      "name": "Oskar Bolza",
+      "born": 1857,
+      "died": 1942,
+      "tag": "mathematician, Chicago and Freiburg"
+    },
+    "klein": {
+      "name": "Felix Klein",
+      "born": 1849,
+      "died": 1925,
+      "tag": "geometer, Göttingen"
+    },
+    "teichmuller": {
+      "name": "Oswald Teichmüller",
+      "born": 1913,
+      "died": 1943,
+      "tag": "mathematician, Göttingen and Berlin"
+    },
+    "mirzakhani": {
+      "name": "Maryam Mirzakhani",
+      "born": 1977,
+      "died": 2017,
+      "tag": "geometer, Tehran and Stanford"
+    },
+    "hadamard": {
+      "name": "Jacques Hadamard",
+      "born": 1865,
+      "died": 1963,
+      "tag": "mathematician, Bordeaux and Paris"
+    },
+    "gutzwiller": {
+      "name": "Martin Gutzwiller",
+      "born": 1925,
+      "died": 2014,
+      "tag": "physicist, IBM"
+    },
+    "maciejko": {
+      "name": "Joseph Maciejko",
+      "born": null,
+      "died": null,
+      "tag": "theoretical physicist, Alberta"
+    },
+    "rayan": {
+      "name": "Steven Rayan",
+      "born": null,
+      "died": null,
+      "tag": "mathematician, Saskatchewan"
+    },
+    "koblitz": {
+      "name": "Neal Koblitz",
+      "born": 1948,
+      "died": null,
+      "tag": "mathematician and cryptographer"
+    },
+    "dhoker": {
+      "name": "Eric D’Hoker",
+      "born": 1956,
+      "died": null,
+      "tag": "theoretical physicist"
+    },
+    "phong": {
+      "name": "Duong Phong",
+      "born": 1953,
+      "died": null,
+      "tag": "mathematician, Columbia"
+    },
+    "jordan": {
+      "name": "Camille Jordan",
+      "born": 1838,
+      "died": 1922,
+      "tag": "mathematician, Paris"
+    },
+    "poincare": {
+      "name": "Henri Poincaré",
+      "born": 1854,
+      "died": 1912,
+      "tag": "mathematician, Caen and Paris"
+    },
+    "dyck": {
+      "name": "Walther Dyck",
+      "born": 1856,
+      "died": 1934,
+      "tag": "mathematician, Munich"
+    },
+    "ferguson": {
+      "name": "Helaman Ferguson",
+      "born": 1940,
+      "died": null,
+      "tag": "sculptor and mathematician"
+    },
+    "thurston": {
+      "name": "William Thurston",
+      "born": 1946,
+      "died": 2012,
+      "tag": "topologist and geometer, Princeton"
+    },
+    "elkies": {
+      "name": "Noam Elkies",
+      "born": 1966,
+      "died": null,
+      "tag": "number theorist, Harvard"
+    },
+    "vanderbilt": {
+      "name": "David Vanderbilt",
+      "born": 1954,
+      "died": null,
+      "tag": "physicist, Rutgers"
+    },
+    "tersoff": {
+      "name": "Jerry Tersoff",
+      "born": 1945,
+      "died": null,
+      "tag": "physicist, IBM"
+    },
+    "king": {
+      "name": "R. Bruce King",
+      "born": null,
+      "died": null,
+      "tag": "chemist, University of Georgia"
+    },
+    "kepler": {
+      "name": "Johannes Kepler",
+      "born": 1571,
+      "died": 1630,
+      "tag": "astronomer and mathematician"
+    },
+    "bring": {
+      "name": "Erland Bring",
+      "born": 1736,
+      "died": 1798,
+      "tag": "professor of history, Lund"
+    },
+    "jerrard": {
+      "name": "George Jerrard",
+      "born": 1804,
+      "died": 1863,
+      "tag": "mathematician, Britain"
+    },
+    "poinsot": {
+      "name": "Louis Poinsot",
+      "born": 1777,
+      "died": 1859,
+      "tag": "mathematician, Paris"
+    },
+    "wiman": {
+      "name": "Anders Wiman",
+      "born": 1865,
+      "died": 1959,
+      "tag": "mathematician, Lund"
+    },
+    "uccello": {
+      "name": "Paolo Uccello",
+      "born": 1397,
+      "died": 1475,
+      "tag": "painter, Florence"
+    },
+    "escher": {
+      "name": "M. C. Escher",
+      "born": 1898,
+      "died": 1972,
+      "tag": "graphic artist, the Netherlands"
+    },
+    "terhal": {
+      "name": "Barbara Terhal",
+      "born": 1969,
+      "died": null,
+      "tag": "physicist, Delft"
+    },
+    "fricke": {
+      "name": "Robert Fricke",
+      "born": 1861,
+      "died": 1930,
+      "tag": "mathematician, Braunschweig"
+    },
+    "burnside": {
+      "name": "William Burnside",
+      "born": 1852,
+      "died": 1927,
+      "tag": "mathematician, England"
+    },
+    "macbeath": {
+      "name": "Murray Macbeath",
+      "born": 1923,
+      "died": 2014,
+      "tag": "mathematician, Dundee and Birmingham"
+    },
+    "serre": {
+      "name": "Jean-Pierre Serre",
+      "born": 1926,
+      "died": null,
+      "tag": "mathematician, Paris"
+    },
+    "lambert": {
+      "name": "Johann Heinrich Lambert",
+      "born": 1728,
+      "died": 1777,
+      "tag": "self-taught mathematician, Berlin"
+    },
+    "petersen": {
+      "name": "Julius Petersen",
+      "born": 1839,
+      "died": 1910,
+      "tag": "mathematician, Copenhagen"
+    },
+    "kempe": {
+      "name": "Alfred Kempe",
+      "born": 1849,
+      "died": 1922,
+      "tag": "mathematician, London"
+    },
+    "birman": {
+      "name": "Joan Birman",
+      "born": 1927,
+      "died": null,
+      "tag": "topologist, Barnard College"
+    },
+    "hilden": {
+      "name": "Hugh Hilden",
+      "born": null,
+      "died": null,
+      "tag": "topologist, University of Hawaii"
+    },
+    "landau": {
+      "name": "Edmund Landau",
+      "born": 1877,
+      "died": 1938,
+      "tag": "number theorist, Göttingen"
+    },
+    "siegel": {
+      "name": "Carl Ludwig Siegel",
+      "born": 1896,
+      "died": 1981,
+      "tag": "number theorist, Göttingen and Princeton"
+    },
+    "knuth": {
+      "name": "Donald Knuth",
+      "born": 1938,
+      "died": null,
+      "tag": "computer scientist, Stanford"
+    },
+    "napier": {
+      "name": "John Napier",
+      "born": 1550,
+      "died": 1617,
+      "tag": "discoverer of logarithms, Edinburgh"
+    },
+    "gauss": {
+      "name": "Carl Friedrich Gauss",
+      "born": 1777,
+      "died": 1855,
+      "tag": "mathematician, Göttingen"
+    }
+  }
+}
