@@ -51,8 +51,17 @@ export function cornerFrame(geo, f) {
 
 /** A corner's base frame on pants y end i (reuses geo._sceneMeta when present, else computes identically). */
 function cornerEndFrame(geo, st, y, i) {
-  const cached = geo._sceneMeta && geo._sceneMeta[y] && geo._sceneMeta[y].ends[i];
-  if (cached) return geo.hex[y].end[i].kind === 'cusp' ? cached.cuspCornerF : cached.cornerT;
+  const m = geo._sceneMeta && geo._sceneMeta[y];
+  if (m && m.activeEnds) {
+    const e = st.pants[y][i];
+    for (let j = 0; j < m.activeEnds.length; j++) {
+      const ae = m.activeEnds[j];
+      if (ae.e === e && ae.isCorner) {
+        const cached = ae.isCornerCusp ? ae.cuspCornerF0 : ae.cornerT0;
+        if (cached) return cached;
+      }
+    }
+  }
   const H = geo.hex[y], top = !!st.pants[y][1].twin;
   if (H.end[i].kind === 'cusp') return top ? mul(H.end[i].K, horo(0.25)) : H.end[i].K;
   const P = H.end[i].P;

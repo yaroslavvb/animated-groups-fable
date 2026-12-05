@@ -723,6 +723,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   S.blurInfo = () => ({ ok: false, blurActive: false, travel: 0, taps: 0, shutter: 0, draws: 0, smears: 0 }); S.setMotion = () => null;
   S.loopState = () => ({ wantTick: false, dirty: false, animating: false, autonomous: false, smeared: false, grace: false });
   S.tick = () => false;
+  S.stop = () => {};
   if (!gl) { S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
   const compile = (vs, fs) => {
     const p = gl.createProgram();
@@ -1809,6 +1810,29 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   S.setTheme = (t) => { Object.assign(S.theme, t); meshDirty = true; request(); };
   S.frame = (c, r, immediate = false, opts = null) => { goal = { c: c.slice(), r }; if (immediate) { target = c.slice(); radius = r; } if (!opts || !opts.defer) request(); };
   S.resetView = () => { lastPoseAt = 0; poseIdleTicks = 0; run = null; wStop(); if (onIdle) onIdle(); S.view = EYE0; request(); };
+  S.stop = () => {
+    if (raf) { cancelFrame(raf); raf = 0; }
+    if (meshSnapTimer) { clearTimeout(meshSnapTimer); meshSnapTimer = 0; }
+    if (meshBuiltCoarse) meshDirty = true;
+    wantTick = false;
+    dirty = false;
+    lastPoseAt = 0;
+    poseIdleTicks = 0;
+    run = null;
+    wStop();
+    pts.clear();
+    trail = [];
+    gForget();
+    target = goal.c.slice();
+    radius = goal.r;
+    smeared = false;
+    coarse = false;
+    before = null;
+    last = ref = null;
+    probe = null;
+    if (!extLoop) pacer.resetCadence();
+    if (onIdle) onIdle();
+  };
 
   // ---- picking: the end under a tap
   S.pick = (x, y) => {

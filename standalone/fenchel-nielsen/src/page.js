@@ -743,6 +743,7 @@ function setMain(tab, quiet = false) {
   slotMain.setAttribute('aria-labelledby', 'tab-' + tab);
   if (!changed) return;
   endStreak();
+  if (!shown3()) stage.stop();
   disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
   if (shown2() && paneStale) { paneStale = false; paneBuild(false, true); }
   fluid.markDirty();
@@ -761,6 +762,7 @@ function setDecompose(on, quiet = false) {
   if (workEl) workEl.dataset.dec = on ? '1' : '0';
   if (decBtn) decBtn.setAttribute('aria-pressed', String(on));
   if (!changed) return;
+  if (!shown3()) stage.stop();
   if (on) stopPlay();                                                     // (what the page was playing stops: a tap now chooses)
   disc.resetNames();                                                      // (the names stand in the pictures only while cutting: they come or go at once)
   if (infoOpen) buildInfo();                                              // (and the ⓘ's line of them with them)
@@ -2957,7 +2959,7 @@ function load(model, { keepField = false, look = null } = {}) {
   disc.kind = m.kind;
   disc.setChart(chartKind, uhpAngle);
   syncChartUI();
-  disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  disc.stop(); stage.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; play = null; probe = null; slid = null;
   syncGo();
   sub3Html = ''; statusHtml = ''; statusTone = ''; statusAuto = ''; cutBtnFlash = false; openCut = null;
@@ -3332,7 +3334,7 @@ function fitMain() {
 }
 if (slotMain) window.addEventListener('resize', fitMain, { passive: true });
 window.addEventListener('resize', sizeLatencyCanvas, { passive: true });
-if (wideMq) { const on = () => { disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize(); fluid.markDirty(); dirty2 = dirty3 = true; request(); }; if (wideMq.addEventListener) wideMq.addEventListener('change', on); else if (wideMq.addListener) wideMq.addListener(on); }
+if (wideMq) { const on = () => { if (!shown3()) stage.stop(); disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize(); fluid.markDirty(); dirty2 = dirty3 = true; request(); }; if (wideMq.addEventListener) wideMq.addEventListener('change', on); else if (wideMq.addListener) wideMq.addListener(on); }
 
 const coiTag = SIMPLE ? 'fn_simple' : 'fn_cut';
 const coiCtrl = createIos120HzController({
@@ -3492,7 +3494,7 @@ registerApi({
       cuts: cutsOf(m),
       pieces: piecesOf(m),
       sel: sel.map(keyOf),
-      moving: phases.length > 0 || !!glide || !!play || disc.moving() || stage.wheeling(),
+      moving: phases.length > 0 || !!glide || !!play || disc.moving() || (shown3() && stage.wheeling()),
       address: fullAddress(),
       gliding: glide ? glide.id : null,
       pane: paneOn,
