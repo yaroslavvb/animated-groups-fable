@@ -10,6 +10,7 @@ import {
 } from '../src/fluid-gl.js';
 import { createFluidLoop } from '../src/fluid-loop.js';
 import { setFlags, resetFlags } from '../src/flags.js';
+import { setKnob, clearForcedKnobs } from '../src/knobs.js';
 import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats } from '../src/fluid-domain.js';
 import { makeModel, parseSignature, cutsOf, setLen, refresh } from '../src/model.js';
 
@@ -51,7 +52,7 @@ test('module exports expected constants, factory, and shader registry', () => {
 
 test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/UBO', () => {
   const shaderEntries = Object.entries(FLUID_SHADERS).filter(([k, v]) => (k.endsWith('_VS') || k.endsWith('_FS')) && typeof v === 'string');
-  assert.equal(shaderEntries.length, 26);
+  assert.equal(shaderEntries.length, 27);
 
   for (const [name, src] of shaderEntries) {
     assert.ok(src.startsWith('#version 300 es\n'), `${name}: must start with #version 300 es`);
@@ -74,7 +75,7 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
     }
   }
 
-  for (const name of ['BAKE_FOLD_LUT_FS', 'REMAP_FS', 'DISPLAY_FS', 'DISPLAY_H_FS', 'BAKE_DISPLAY_UV_FS']) {
+  for (const name of ['BAKE_FOLD_LUT_FS', 'REMAP_FS', 'DISPLAY_FS', 'DISPLAY_H_FS', 'DISPLAY_H_FAST_FS', 'BAKE_DISPLAY_UV_FS']) {
     const src = FLUID_SHADERS[name];
     assert.ok(src.includes('layout(std140) uniform WallBlock'), `${name}: missing WallBlock std140 UBO`);
     assert.ok(src.includes('vec4 uWallW[48];'), `${name}: missing uWallW[48]`);
@@ -422,8 +423,8 @@ test('lazy WebGL2 setup, domain baking, simulation step, render, and context los
     assert.equal(f.isReady(), true);
     assert.equal(f.isActive(), true);
     assert.equal(env.createdCanvas.style.visibility, '');
-    assert.equal(env.events.programsCompiled, 24);
-    assert.equal(env.events.uniformBlockBindings, 7);
+    assert.equal(env.events.programsCompiled, 25);
+    assert.equal(env.events.uniformBlockBindings, 8);
     assert.equal(f.stats().format, 'R16F/RG16F/RGBA16F');
 
     // Set hyperbolic domain (preserve: false) -> uploads walls, bakes fold LUTs, triggers fallback burst
@@ -1007,6 +1008,81 @@ test('fast-path parity: batched wells (inkOnly), fused seep, sphere dyeRes doubl
     assert.deepEqual(f.stats().shut, { taps: 6, open: 1.2 });
   } finally {
     resetFlags();
+    env.restore();
+  }
+});
+
+test('fastShutter uses zero-array DISPLAY_H_FAST_FS, bilinear shutter sampling, and respects fluid.shutterTaps knob', () => {
+  assert.ok(typeof FLUID_SHADERS.DISPLAY_H_FAST_FS === 'string');
+  assert.ok(!FLUID_SHADERS.DISPLAY_H_FAST_FS.includes('way['), 'DISPLAY_H_FAST_FS must not declare a dynamic local way[] array');
+  assert.ok(FLUID_SHADERS.DISPLAY_H_FAST_FS.includes('bool endInD'), 'DISPLAY_H_FAST_FS must include Dirichlet convexity fast path');
+
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const filterCalls = [];
+  env.gl.uniform1i = (loc, val) => {
+    if (loc && loc.name === 'uFilter') filterCalls.push(val);
+  };
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    let capVal = 8;
+    const f = createFluidGL(env.overlayCanvas, {
+      getKnob: (name) => (name === 'fluid.shutterTaps' ? capVal : undefined),
+    });
+    f.setVisible(true);
+    const mH = makeModel(parseSignature('23i'));
+    const domH = buildFluidDomain(mH);
+    f.setDomain(domH, { preserve: false, burst: false });
+    const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const pH = { kind: 'H', M: I, flip: false };
+
+    // Rest frame -> Catmull-Rom (uFilter = 0)
+    setFlags({ 'fluid.fastDisplay': true, 'fluid.fastShutter': true });
+    filterCalls.length = 0;
+    f.render({ W: 400, H: 400, dpr: 2, chart: 'disc', picToDom: pH, dark: false });
+    assert.equal(filterCalls[filterCalls.length - 1], 0, 'rest frame keeps Catmull-Rom (uFilter=0)');
+
+    // Active shutter with fastShutter ON -> bilinear (uFilter = 1)
+    filterCalls.length = 0;
+    f.render({ W: 400, H: 400, dpr: 2, chart: 'disc', picToDom: pH, dark: false, before: pH, open: 2.0, taps: 6 });
+    assert.equal(filterCalls[filterCalls.length - 1], 1, 'active shutter with fastShutter=1 uses bilinear (uFilter=1)');
+    assert.deepEqual(f.stats().shut, { taps: 6, open: 2.0 });
+
+    // Active shutter with fastShutter OFF -> Catmull-Rom (uFilter = 0)
+    setFlags({ 'fluid.fastShutter': false });
+    filterCalls.length = 0;
+    f.render({ W: 400, H: 400, dpr: 2, chart: 'disc', picToDom: pH, dark: false, before: pH, open: 2.0, taps: 6 });
+    assert.equal(filterCalls[filterCalls.length - 1], 0, 'fastShutter=0 falls back to Catmull-Rom (uFilter=0)');
+
+    // Knob fluid.shutterTaps caps and disables shutter cleanly
+    setFlags({ 'fluid.fastShutter': true });
+    capVal = 4;
+    f.render({ W: 400, H: 400, dpr: 2, chart: 'disc', picToDom: pH, dark: false, before: pH, open: 2.0, taps: 8 });
+    assert.deepEqual(f.stats().shut, { taps: 4, open: 2.0 });
+
+    capVal = 0;
+    filterCalls.length = 0;
+    f.render({ W: 400, H: 400, dpr: 2, chart: 'disc', picToDom: pH, dark: false, before: pH, open: 2.0, taps: 8 });
+    assert.equal(f.stats().shut, null, 'fluid.shutterTaps=0 disables shutter');
+    assert.equal(filterCalls[filterCalls.length - 1], 0, 'disabled shutter uses Catmull-Rom (uFilter=0)');
+
+    // E and S also use bilinear during active shutter when fastShutter=1
+    capVal = 8;
+    const mE = makeModel(parseSignature('2222'));
+    f.setDomain(buildFluidDomain(mE), { preserve: false, burst: false });
+    filterCalls.length = 0;
+    f.render({ W: 400, H: 400, dpr: 2, picToDom: { kind: 'E', Vi: I }, dark: false, before: { kind: 'E', Vi: I }, open: 1.5, taps: 4 });
+    assert.equal(filterCalls[filterCalls.length - 1], 1, 'E active shutter uses bilinear');
+
+    const mS = makeModel(parseSignature('532'));
+    f.setDomain(buildFluidDomain(mS), { preserve: false, burst: false });
+    filterCalls.length = 0;
+    f.render({ W: 400, H: 400, dpr: 2, picToDom: { kind: 'S', view: I }, dark: false, before: { kind: 'S', view: I }, open: 1.5, taps: 4 });
+    assert.equal(filterCalls[filterCalls.length - 1], 1, 'S active shutter uses bilinear');
+    setKnob('fluid.shutterTaps', 8);
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
     env.restore();
   }
 });

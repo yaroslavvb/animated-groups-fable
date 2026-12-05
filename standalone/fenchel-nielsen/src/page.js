@@ -92,8 +92,10 @@ let now3 = null;              // the figure as drawn (L, or between two layouts 
 let phases = [], phaseAt = 0; // the moves still to play
 let sel = [];                 // the features chosen: the last two count
 let pv = null;                // what Cut would do with them
+defineFlag('fluid.skipBareScene', true, { desc: 'Skip unused scene() and per-frame #c2 redraws during bare Fluid/Jets motion' });
+
 let collar = null, collarFor = '';
-let dirty2 = true, dirty3 = true, sc = null;
+let dirty2 = true, dirty3 = true, sc = null, scStale = true, scMoves = -1, scKey = '', bareFluidRimKey = '';
 let fluid = null;
 let pendingSlide = null;
 let geoStale = false, slideUntil = 0, slideRestTimer = 0, paneBuildAt = 0, collarFast = false, inLodStill = false;
@@ -271,7 +273,11 @@ const spanDiscDraw = perf.registerStage('disc.draw');
 const spanPanePush = perf.registerStage('pane.push');
 const spanGl3Pose = perf.registerStage('gl3.pose');
 let flagsSnap = getFlags(), knobsSnap = getKnobs();
-onFlagsChange(() => { flagsSnap = getFlags(); });
+onFlagsChange(() => {
+  flagsSnap = getFlags();
+  bareFluidRimKey = '';
+  if (fluid && fluidy()) { fluid.setOverlayDirty(true); dirty2 = true; }
+});
 onKnobsChange(() => { knobsSnap = getKnobs(); });
 
 const syncMon = createSyncMonitor({ absSlowShare: STEADY_SLOW_SHARE });
@@ -1129,7 +1135,7 @@ function shot() {
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, o.width, o.height);
   if (paneOn) { try { pane.draw(); } catch { /* as it stands */ } }
   // (a picture that is read shows the names as they stand at rest, not half-way in)
-  if (disc.namesPending()) { disc.settleNames(); dirty2 = true; }
+  if (!isFluidBare() && disc.namesPending()) { disc.settleNames(); dirty2 = true; }
   if (lodGov.drsTier > 0 || lodGov.lod > 0 || lodGov.jsEma > 0) {
     const needRedraw = lodGov.drsTier > 0 || lodGov.lod > 0;
     lodGov.drsTier = 0; lodGov.lod = 0; lodGov.velEma = 0; lodGov.jsEma = 0;
@@ -1137,7 +1143,11 @@ function shot() {
     if (needRedraw) dirty2 = true;
   }
   fluid.stepForShot(box, k);
-  if (dirty2 || preScene || lastFrameBlurred || (fluidy() && fluid.getOverlayDirty())) { dirty2 = false; fluid.setOverlayDirty(false); draw2(preScene, null); lastFrameBlurred = false; }
+  if (dirty2 || preScene || lastFrameBlurred || (fluidy() && fluid.getOverlayDirty())) {
+    dirty2 = false; fluid.setOverlayDirty(false);
+    if (isFluidBare()) draw2BareFluid(); else draw2(preScene, null);
+    lastFrameBlurred = false;
+  }
   else if (!paneOn && !fluidy()) { disc.redrawGL(); }
   for (const c of stage2.querySelectorAll('canvas')) {
     if (getComputedStyle(c).visibility === 'hidden' || getComputedStyle(c).display === 'none' || !c.width || !c.height) continue;
@@ -1148,7 +1158,7 @@ function shot() {
 }
 function hush() { $('hint3').dataset.off = '1'; }
 /** The feature under a point of the pattern, as the engine names it (the pattern's own list numbers every feature: cone points, then the ends of handles). */
-const hitAt = (p, unit) => { const h = sc ? pick(m, { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
+const hitAt = (p, unit) => { ensureScene(); const h = sc ? pick(m, { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
 $('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = disc.rect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && (decomposing ? hitAt(at.p, disc.unitAt(at.p)) : (playable(at.p, disc.unitAt(at.p)) || {}).kind === 'turn') ? 'pointer' : ''; });
 
 /**
@@ -1318,6 +1328,7 @@ function showCut(id, auto = false) {
   finishMoves(); glide = null; stopPlay();
   if (!auto) slid = null;
   // (its lines in the picture as drawn; if none is there, a wider look)
+  ensureScene();
   const of = (list) => list.filter((l) => String(l.c) === String(id));
   let lines = sc ? of(sc.lines) : [];
   if (!lines.length) lines = of(scene(m, 7, { cache: false }).lines);
@@ -1409,7 +1420,9 @@ const orderAt = (f) => {
  * On the sphere the point is on the near side of the globe, and the turn is the globe's about the axis through it.
  */
 function playable(p, unit) {
-  if (still || !sc || !p || !m || decomposing || m.kind === 'B' || sc.kind === 'B') return null;
+  if (still || !p || !m || decomposing || m.kind === 'B') return null;
+  ensureScene();
+  if (!sc || sc.kind === 'B') return null;
   const hyp = m.kind === 'H', sph = m.kind === 'S', reach = Math.min(PLAY.REACH_MAX, Math.max(PLAY.REACH_MIN, PLAY.REACH_PX * unit));
   let best = null;
   for (const c of sc.cones) {
@@ -1976,7 +1989,190 @@ function scheduleDrsSnap() {
     }
   }, DRS_REST_MS);
 }
+function fluidHasStructuralOverlay() {
+  if (!m || m.kind === 'B') return true;
+  if (m.kind === 'H') {
+    if (m.st.elementary || (m.st.F || 0) > 0 || (m.st.halfFunnels || 0) > 0) return true;
+    if (cutsOf(m).some((c) => c.arc !== undefined)) return true;
+    return false;
+  }
+  if (m.kind === 'E') return !!(m.euclid && m.st && m.st.frieze);
+  return false;
+}
+function isFluidBare() {
+  return !!(
+    flag('fluid.skipBareScene') &&
+    fluidy() &&
+    fluid &&
+    fluid.hasDomain() &&
+    fluid.isActive() &&
+    m &&
+    m.kind !== 'B' &&
+    !marksOn() &&
+    !decomposing &&
+    sel.length === 0 &&
+    active === null &&
+    !pv &&
+    !probe &&
+    !disc.fading() &&
+    !fluidHasStructuralOverlay()
+  );
+}
+function buildSceneForCurrent(preRaw = null, sliding = false, moving = false) {
+  ensureGeoFresh();
+  if (!m || m.kind === 'B') {
+    sc = { kind: 'B', cones: [], lines: [] };
+    scStale = false; scMoves = moves; scKey = m ? encode(m) : '';
+    return { raw: sc, frames: [], euclidCommas: null };
+  }
+  if (m.kind === 'S') {
+    sc = scene(m, 2);
+    scStale = false; scMoves = moves; scKey = encode(m);
+    return { raw: sc, frames: [], euclidCommas: null };
+  }
+  const nF = feats.length;
+  const isMD = m.kind === 'H' && !!m.st.mirrorDouble;
+  const extraCorners = m.kind === 'H' && !isMD ? m.st.corners || [] : [];
+  const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  let rBase = sceneRadius();
+  if (both() && mainTab === 'surface') rBase = Math.min(rBase, 3.6);
+  const fluidOn = fluidy() && fluid.hasDomain();
+  const slimFluid = !!(
+    !inLodStill &&
+    flag('fluid.skipBareScene') &&
+    fluidOn &&
+    !marksOn() &&
+    !sel.length &&
+    active === null &&
+    !pv &&
+    !(m.kind === 'H' && (m.st.elementary || (m.st.F || 0) > 0 || (m.st.halfFunnels || 0) > 0)) &&
+    !(m.kind === 'E' && m.euclid && m.st && m.st.frieze)
+  );
+  if (slimFluid) {
+    const hasArcs = m.kind === 'H' && cutsOf(m).some((c) => c.arc !== undefined);
+    rBase = Math.min(rBase, hasArcs ? 3.8 : 3.4);
+  } else if (sliding) {
+    rBase = Math.min(rBase, 4.3);
+  }
+  const useDirCull = m.kind === 'H' && !m.st.elementary && !preRaw && !paneOn && lodGov.jsEma > 12.0 && lodGov.lod >= 0.45 && lodGov.hasDir;
+  let dirCull = null;
+  if (useDirCull) {
+    const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
+    const rFront = rBase;
+    const rBack = Math.max(Math.min(rBase, 4.4), rBase - 0.45 * jsLod);
+    dirCull = { ux: lodGov.ux, uy: lodGov.uy, rFront, rBack, zFront: Math.cosh(rFront), zBack: Math.cosh(rBack), stats: protoStats };
+  }
+  let uhpCull = null;
+  if (m.kind === 'H' && !preRaw && !paneOn && chartKind === 'uhp' && !inLodStill) {
+    const box = disc.rect();
+    if (box && box.width > 0 && box.height > 0) {
+      const G = chartGeom('uhp', box.width, box.height, uhpAngle);
+      let maxReach = 0;
+      if (strandy() && collar) for (let i = 0; i < collar.length; i++) if (collar[i] && collar[i].reach > maxReach) maxReach = collar[i].reach;
+      const reach = maxReach > 0 ? maxReach : 1.6;
+      const er = Math.exp(reach + 0.6);
+      uhpCull = {
+        cosA: G.cosA,
+        sinA: G.sinA,
+        maxDen: Math.max(10, (G.S * er) / 1.0),
+        uMax: G.W / (2 * G.S) + er * 0.65 + 1.5,
+      };
+    }
+  }
+  const sceneOpts = dirCull || uhpCull ? { ...(dirCull ? { dirCull } : null), ...(uhpCull ? { uhpCull } : null) } : null;
+  const raw = preRaw || scene(m, rBase, sceneOpts);
+  let frames, euclidCommas = null;
+  if (m.kind === 'E' && m.euclid) {
+    euclidCommas = commasEuclid(m.st);
+    frames = euclidCommas.frames;
+    // Extended Euclidean scene ALREADY merges corners & o's center into raw.cones and keeps band rims in raw.rims!
+    sc = raw;
+  } else {
+    frames = framesOf(m, print.theta);
+    const edgeFeat = (e) => (e.s !== undefined ? featAt.get('c' + e.c + (e.s ? '+' : '-')) : null) || featAt.get('c' + e.c);
+    const funnelFeat = (l, idx) => (l.s !== undefined ? featAt.get('c' + l.c + (l.s ? '+' : '-')) : null)
+      || (m.kind === 'H' && m.st.elementary === 'ff' ? featAt.get(idx === 0 ? 'c1-' : 'c1+') : featAt.get('c' + l.c));
+    sc = {
+      ...raw,
+      funnels: (raw.funnels || []).map((l, idx) => { const x = funnelFeat(l, idx); return x ? { c: l.c, n: l.n, f: x.i } : null; }).filter(Boolean),
+      rims: (raw.edges || []).map((e) => { const x = edgeFeat(e); return x ? { f: x.i, T: e.F, p: e.p } : null; }).filter(Boolean),
+      cones: raw.cones.concat(
+        (raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)) || featAt.get('c' + r.c); if (!x) return null; const T = r.F, C = frames[x.i] || ID, q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }).filter(Boolean),
+        (raw.cusps || []).map((r) => { const T = r.F, C = frames[r.f] || ID, q = mul(T, C); return { f: r.f, T, p: [q[2], q[5], q[8]], port: true, cusp: true }; }),
+        (raw.corners || []).map((c) => {
+          const cf = isMD ? featAt.get('k' + c.k) : null;
+          return { f: cf ? cf.i : nF + c.k, T: c.T, p: c.p, port: true, corner: !c.ideal };
+        })
+      ),
+      ideal: (raw.ideal || []).concat((raw.tips || []).map((c) => {
+        const cf = isMD ? featAt.get('k' + c.k) : null;
+        return { f: cf ? cf.i : nF + c.k, X: c.X, tip: true };
+      })),
+    };
+  }
+  if (print.corner.length !== extraCorners.length) print.corner = extraCorners.map((p, k) => kaleidoPolys(p, print.cornerSize[k] ?? CORNER_SIZE));
+  scStale = false;
+  scMoves = moves;
+  scKey = encode(m);
+  return { raw, frames, euclidCommas };
+}
+function ensureScene() {
+  if (!m) return null;
+  if (!scStale && sc && scMoves === moves && scKey === encode(m)) return sc;
+  buildSceneForCurrent(null, false);
+  return sc;
+}
+const EMPTY_SEL = { cones: new Set(), cuts: new Set() };
+const EMPTY_COMMAS = { polys: [], frames: [], size: [], usesRims: [] };
+function draw2BareFluid() {
+  ensureGeoFresh();
+  disc.kind = m.kind;
+  disc.setChart(chartKind, uhpAngle);
+  if (sub2El) {
+    const nextSub2 = m.kind === 'S' ? 'the sphere' : m.kind === 'H' ? CHART_NAMES[chartKind] : m.euclid && m.st.frieze ? 'frieze strip' : 'the plane';
+    if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; }
+  }
+  const box = disc.rect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const rimKey = `${m.kind}|${chartKind}|${uhpAngle}|${isDark() ? 1 : 0}|${Math.round(box.width)}|${Math.round(box.height)}|${dpr}`;
+  times.collars = 0;
+  times.scene = 0;
+  times.weave = 0;
+  scStale = true;
+  if (bareFluidRimKey === rimKey) {
+    times.paint = 0;
+    return;
+  }
+  const t2 = performance.now();
+  const emptySc = { kind: m.kind, cones: [], lines: [], segs: [], glides: [], ideal: [], funnels: [], rims: [], rungs: [] };
+  perf.startSpan(spanDiscDraw);
+  try {
+    if (m.kind === 'S') {
+      disc.draw({
+        kind: 'S', scene: emptySc, sphereView: m.st.view, sphereCommas: null, sphereWeave: null,
+        woven: false, collar: [], colors: feats.map((x) => x.color),
+        orders: feats.map(() => 0), sel: EMPTY_SEL,
+        names: feats.map(() => null), dark: isDark(), fluid: true, marks: false,
+      });
+    } else {
+      disc.draw({
+        kind: m.kind, chart: chartKind, uhpAngle, scene: emptySc, weave: null, woven: false,
+        collar: [], levelGap: 0, commas: EMPTY_COMMAS,
+        colors: [], orders: [], markUnit: null, sel: EMPTY_SEL,
+        mark: null, preview: null, names: [], rest: true, dark: isDark(), over: false,
+        cutInk: cutInkCached, motion: null, lod: 0, drsTier: 0, fluid: true,
+        fluidOverlaySkip: false, marks: false,
+      });
+    }
+  } finally {
+    perf.endSpan(spanDiscDraw, finishChainGl);
+  }
+  bareFluidRimKey = rimKey;
+  times.paint = performance.now() - t2;
+}
 function draw2(preRaw = null, motion = null) {
+  bareFluidRimKey = '';
+  scStale = false;
   ensureGeoFresh();
   const fluidOn = fluidy() && fluid.hasDomain();
   const effectiveStrands = strandy() || (fluidy() && !fluidOn);
@@ -2080,65 +2276,11 @@ function draw2(preRaw = null, motion = null) {
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   perf.startSpan(spanScene);
   try {
-    let rBase = sceneRadius();
-    if (both() && mainTab === 'surface') rBase = Math.min(rBase, 3.6);
-    if (sliding) rBase = Math.min(rBase, 4.3);
-    const useDirCull = m.kind === 'H' && !m.st.elementary && !preRaw && !paneOn && lodGov.jsEma > 12.0 && lodGov.lod >= 0.45 && lodGov.hasDir;
-    let dirCull = null;
-    if (useDirCull) {
-      const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
-      const rFront = rBase;
-      const rBack = Math.max(Math.min(rBase, 4.4), rBase - 0.45 * jsLod);
-      dirCull = { ux: lodGov.ux, uy: lodGov.uy, rFront, rBack, zFront: Math.cosh(rFront), zBack: Math.cosh(rBack), stats: protoStats };
-    }
-    let uhpCull = null;
-    if (m.kind === 'H' && !preRaw && !paneOn && chartKind === 'uhp' && !inLodStill) {
-      const box = disc.rect();
-      if (box && box.width > 0 && box.height > 0) {
-        const G = chartGeom('uhp', box.width, box.height, uhpAngle);
-        let maxReach = 0;
-        if (strandy() && collar) for (let i = 0; i < collar.length; i++) if (collar[i] && collar[i].reach > maxReach) maxReach = collar[i].reach;
-        const reach = maxReach > 0 ? maxReach : 1.6;
-        const er = Math.exp(reach + 0.6);
-        uhpCull = {
-          cosA: G.cosA,
-          sinA: G.sinA,
-          maxDen: Math.max(10, (G.S * er) / 1.0),
-          uMax: G.W / (2 * G.S) + er * 0.65 + 1.5,
-        };
-      }
-    }
-    const sceneOpts = dirCull || uhpCull ? { ...(dirCull ? { dirCull } : null), ...(uhpCull ? { uhpCull } : null) } : null;
-    raw = preRaw || scene(m, rBase, sceneOpts);
-    if (m.kind === 'E' && m.euclid) {
-      euclidCommas = commasEuclid(m.st);
-      frames = euclidCommas.frames;
-      // Extended Euclidean scene ALREADY merges corners & o's center into raw.cones and keeps band rims in raw.rims!
-      sc = raw;
-    } else {
-      frames = framesOf(m, print.theta);
-      const edgeFeat = (e) => (e.s !== undefined ? featAt.get('c' + e.c + (e.s ? '+' : '-')) : null) || featAt.get('c' + e.c);
-      const funnelFeat = (l, idx) => (l.s !== undefined ? featAt.get('c' + l.c + (l.s ? '+' : '-')) : null)
-        || (m.kind === 'H' && m.st.elementary === 'ff' ? featAt.get(idx === 0 ? 'c1-' : 'c1+') : featAt.get('c' + l.c));
-      sc = {
-        ...raw,
-        funnels: (raw.funnels || []).map((l, idx) => { const x = funnelFeat(l, idx); return x ? { c: l.c, n: l.n, f: x.i } : null; }).filter(Boolean),
-        rims: (raw.edges || []).map((e) => { const x = edgeFeat(e); return x ? { f: x.i, T: e.F, p: e.p } : null; }).filter(Boolean),
-        cones: raw.cones.concat(
-          (raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)) || featAt.get('c' + r.c); if (!x) return null; const T = r.F, C = frames[x.i] || ID, q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }).filter(Boolean),
-          (raw.cusps || []).map((r) => { const T = r.F, C = frames[r.f] || ID, q = mul(T, C); return { f: r.f, T, p: [q[2], q[5], q[8]], port: true, cusp: true }; }),
-          (raw.corners || []).map((c) => {
-            const cf = isMD ? featAt.get('k' + c.k) : null;
-            return { f: cf ? cf.i : nF + c.k, T: c.T, p: c.p, port: true, corner: !c.ideal };
-          })
-        ),
-        ideal: (raw.ideal || []).concat((raw.tips || []).map((c) => {
-          const cf = isMD ? featAt.get('k' + c.k) : null;
-          return { f: cf ? cf.i : nF + c.k, X: c.X, tip: true };
-        })),
-      };
-    }
-    if (print.corner.length !== extraCorners.length) print.corner = extraCorners.map((p, k) => kaleidoPolys(p, print.cornerSize[k] ?? CORNER_SIZE));
+    const movingOverlay = !!(motion || disc.moving() || glide || play);
+    const built = buildSceneForCurrent(preRaw, sliding, movingOverlay);
+    raw = built.raw;
+    frames = built.frames;
+    euclidCommas = built.euclidCommas;
     times.scene = performance.now() - t1; times.cones = sc.cones.length;
     perf.setCount('cones', sc.cones.length);
   } finally {
@@ -2501,7 +2643,15 @@ loop.registerStage('fluid.step', (ctx) => {
 
 loop.registerStage('pattern.render', () => {
   if (fluidy() && fluid.hasDomain() && fluid.isActive()) {
-    if (shown2() && (fluid.getOverlayDirty() || fstate.didMove || fstate.hadSlide || disc.fading() || !fluid.hasDomain())) {
+    if (isFluidBare()) {
+      dirty2 = false;
+      if (shown2() && fluid.getOverlayDirty()) {
+        fluid.setOverlayDirty(false);
+        draw2BareFluid();
+      } else if (fstate.didMove || fstate.hadSlide) {
+        scStale = true;
+      }
+    } else if (shown2() && (fluid.getOverlayDirty() || fstate.didMove || fstate.hadSlide || disc.fading() || !fluid.hasDomain())) {
       dirty2 = false;
       fluid.setOverlayDirty(false);
       draw2(moves === fstate.moved0 ? fstate.preScene : null, fstate.motion);
@@ -2774,6 +2924,7 @@ function slide(change, id = null) {
   if (slid !== null && slid !== id) slid = null;
   const had = pendingSlide;
   const was = had ? had.was : (id !== null && m.kind === 'H' ? encode(m) : '');
+  if (was && !had && scStale) ensureScene();
   const before = had ? had.before : (was && sc ? inSight(sc.cones) : null);
   change();
   const now = performance.now();
@@ -2982,6 +3133,7 @@ function load(model, { keepField = false, look = null } = {}) {
   geoStale = false;
   clearTimeout(slideRestTimer); slideRestTimer = 0; slideUntil = 0;
   collarFast = false; paneBuildAt = 0;
+  bareFluidRimKey = ''; scStale = true;
   fluid.resetOnLoad();
   kagomeState = null; kagomeStateKey = ''; kgProbe.W = null; kgProbe.at = '';
   closePrintMenu(false);
@@ -3547,7 +3699,7 @@ registerApi({
       notes: notesUp(),
       open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(),
       dark: isDark(),
-      settling: shown2() && disc.namesPending(),
+      settling: shown2() && !isFluidBare() && disc.namesPending(),
       theta: print.theta.slice(),
       canCut: !$('cut').disabled,
     };
@@ -3631,7 +3783,7 @@ registerApi({
   layout: () => L,
   stage,
   disc,
-  scene: () => sc,
+  scene: () => ensureScene(),
   model: () => m,
   collar: () => collar,
   home: () => home.slice(),

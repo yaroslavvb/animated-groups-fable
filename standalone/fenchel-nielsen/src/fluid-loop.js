@@ -147,10 +147,13 @@ export function createFluidLoop(deps) {
   });
 
   // Register policy-free Fluid quality knobs (defaulting to exact current device values)
-  const baseIters = fluidGL.stats().pressureIters;
+  const glInitStats = fluidGL.stats();
+  const baseIters = glInitStats.pressureIters;
+  const isPhoneGl = !!glInitStats.isPhone;
   defineKnob('fluid.pressureIters', [14, 10, 8, 6, 4], baseIters);
   defineKnob('fluid.dyeAdvect', ['maccormack', 'semilag'], 'maccormack');
   defineKnob('fluid.displayFilter', ['catmull', 'bilinear'], 'catmull');
+  defineKnob('fluid.shutterTaps', [8, 6, 4, 2, 0], 8);
   defineKnob('fluid.stepRate', [1, 2], 1);
   defineKnob('fluid.drsScale', [1, 0.85, 0.75, 0.62, 0.5], 1);
   refreshDrsOverride();
@@ -233,8 +236,9 @@ export function createFluidLoop(deps) {
       return false;
     }
 
-    // Slice 1 (after Frame N handover): pure CPU domain + picToDom + jets build, then yield
-    // so Slice 2 (WebGL remap + LUT bake + commit) runs after Frame N+1's handover.
+    // Slice 1 (after Frame N handover): pure CPU domain + picToDom build, then yield so
+    // Slice 1b (buildJets when in Jets mode) and Slice 2 (WebGL remap + LUT bake + commit)
+    // each stay well inside a single 120 Hz touch slack window on mobile CPUs.
     if (!stagedRebuild) {
       const nextKey = domainShapeKey(m);
       if (nextKey === fluidDomainKey) {
@@ -262,14 +266,24 @@ export function createFluidLoop(deps) {
       if (fluidDomain.kind === 'H' && next.kind === 'H') {
         newPicToDom = picToDomMatrix(m, next);
       }
-      const nextJets = printKind === 'jets' ? buildJets(m, next) : null;
       stagedRebuild = {
         domain: next,
         key: nextKey,
         topo: nextTopo,
         newPicToDom,
-        jets: nextJets,
+        jets: null,
+        needsJets: printKind === 'jets',
       };
+      slackQueued = true;
+      return true;
+    }
+
+    // Slice 1b (Jets only): build new jet packets on its own slack turn so buildFluidDomain + buildJets never stack.
+    if (stagedRebuild.needsJets) {
+      stagedRebuild.needsJets = false;
+      if (deps.getPrintKind() === 'jets') {
+        stagedRebuild.jets = buildJets(m, stagedRebuild.domain);
+      }
       slackQueued = true;
       return true;
     }
@@ -461,6 +475,8 @@ export function createFluidLoop(deps) {
       }
     }
     const shutterCfg = typeof deps.getMotionShutter === 'function' ? deps.getMotionShutter() : 0;
+    const knobCap = knob('fluid.shutterTaps');
+    if (Number.isFinite(knobCap) && knobCap < 2) return null;
     if (!was || !pic || !p || !(p.openSec > 0) || !(p.stepSec > 1e-6) || shutterCfg <= 0) return null;
     if (was.key !== fluidDomainKey || was.chart !== chartKind || was.uhp !== uhpAngle || was.W !== W || was.H !== H) return null;
     if (at - was.at > Math.max(70, 3000 * p.stepSec)) return null;
@@ -469,10 +485,15 @@ export function createFluidLoop(deps) {
     const open = Math.min(2.5, p.openSec / p.stepSec);
     const disc = deps.getDisc ? deps.getDisc() : null;
     const px = before.travel * open * (pic.kind === 'E' ? (disc ? disc.scaleE : 1) : ((disc && disc.Rpx()) || 0.47 * Math.min(W, H)));
-    if (!(px >= 0.75)) return null;
+    const fastShut = !!flag('fluid.fastShutter');
+    if (!(px >= (fastShut ? 1.0 : 0.75))) return null;
+    const cap = Number.isFinite(knobCap) ? Math.min(fluidShutLog.most, knobCap) : fluidShutLog.most;
+    const taps = fastShut
+      ? Math.max(2, Math.min(isPhoneGl ? Math.min(cap, 6) : cap, Math.ceil(px / 3.5)))
+      : Math.max(2, Math.min(cap, Math.max(3, Math.ceil(px / 3))));
     fluidShutLog.shut++;
     fluidWas.shut = true;
-    return { before, open, taps: Math.max(3, Math.min(fluidShutLog.most, Math.ceil(px / 3))) };
+    return { before, open, taps };
   }
 
   /** Advance one frame of Fluid/Jets simulation & render to the WebGL2 fluid canvas. */
