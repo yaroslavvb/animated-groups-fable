@@ -13,7 +13,11 @@
 //
 //   node tools/sync-android.mjs [--serial S] [--do play|swipe|slide|turn|watch|drag|slowdrag|flick|two|slider|surface]
 //        [--print chain|commas|weave|kagome|jets|...] [--hash 'k=...'] [--url https://...] [--seconds 10]
-//        [--stall EVERY:MS[,MS...]] [--out DIR] [--json] [--quiet]
+//        [--stall EVERY:MS[,MS...]] [--faces] [--out DIR] [--json] [--quiet]
+//
+// It also sets the Hertz in the line (the page's measure of the browser's frame clock, vsync.js clock()) beside the
+// clock as this tool's own loop meets it, ten times a second, with the rate the page's pacer went by and the moments
+// at which the page drew more than 75 frames a second.
 //
 //   --do      what moves the page. `play`: Play on the pattern (the default). adb's own finger, which comes through
 //             Android's input as a hand's does: `swipe` across the pattern, `slide` along a Length slider, `turn` on
@@ -25,6 +29,8 @@
 //             it is the case to check it on; it is not what a hand does.
 //   --stall   hold up one frame in every EVERY ms for the next of MS (the frames that should be counted)
 //   --url     another copy of the page (the live one) in place of site/ served from this computer
+//   --faces   also read the whole line ten times a second, and print it wherever it changed. (That asks the page for
+//             its whole count each time: leave it out of a run whose skips are to be compared.)
 //   --out     keep the raw record there, with a picture of the phone's screen at the end
 //
 // The phone: USB or wireless debugging on, its screen unlocked. The tool never unlocks it and changes none of its
@@ -113,13 +119,13 @@ function serve(root, port) {
 
 // what runs in the page beside it: the mark's frames and skips gathered once a second (the mark keeps the last 512
 // frames and 24 skips), the frame clock itself, a frame held up on purpose now and then, and where a finger landed
-const inPage = (stall) => `(() => {
-  const S = window.__syncTool = { frames: new Map(), events: new Map(), late: new Map(), top: -1, from: -1, on: true, clock: [], held: [], touches: [] };
+const inPage = (stall, faces = false) => `(() => {
+  const S = window.__syncTool = { frames: new Map(), events: new Map(), late: new Map(), top: -1, from: -1, on: true, clock: [], held: [], touches: [], hz: [], faces: [] };
   // (the count starts here: the frames drawn before this are not looked at)
   S.start = () => {
     window.fn.sync.reset(); window.fn.latency.reset();
     const f = window.fn.sync.frames(); S.from = S.top = f.length ? f[f.length - 1][0] : -1;
-    S.frames.clear(); S.events.clear(); S.late.clear(); S.clock.length = 0; S.held.length = 0; S.touches.length = 0;
+    S.frames.clear(); S.events.clear(); S.late.clear(); S.clock.length = 0; S.held.length = 0; S.touches.length = 0; S.hz.length = 0; S.faces.length = 0;
   };
   S.start();
   S.pull = () => {
@@ -130,8 +136,10 @@ const inPage = (stall) => `(() => {
   };
   S.timer = setInterval(S.pull, 1000);
   const spec = ${JSON.stringify(stall)}, every = spec ? Number(spec.split(':')[0]) : 0, list = spec ? spec.split(':')[1].split(',').map(Number) : [];
-  let stallAt = 0, k = 0;
+  let stallAt = 0, k = 0, hzAt = 0;
   const loop = (t) => {
+    // (the Hertz in the line, ten times a second: what the page makes of the frame clock, and what its pacer goes by)
+    if (t - hzAt >= 100 && window.fn.sync.hz) { hzAt = t; const h = window.fn.sync.hz(); S.hz.push([t, h.clock, h.pace]); if (${faces ? 'true' : 'false'}) S.faces.push([t, window.fn.sync.get().mark.face]); }
     if (every && t - stallAt >= every) { stallAt = t; const ms = list[k++ % list.length], t0 = performance.now(); while (performance.now() - t0 < ms) { /* held */ } S.held.push([t, ms]); }
     S.clock.push(t);
     if (S.on) requestAnimationFrame(loop);
@@ -226,7 +234,7 @@ async function main() {
   let layer = layers[0];
   if (layers.length > 1) { let best = -1; for (const l of layers) { const k = (await dump(l)).split('\n').filter((x) => /^\d{6,}\s/.test(x)).length; if (k > best) { best = k; layer = l; } } }
 
-  await ev(inPage(stall));
+  await ev(inPage(stall, has('--faces')));
   const pic = await box(what === 'surface' || what === 'turn' ? '#c3' : '#c2');
   if (!pic) throw new Error('the page shows no picture to move');
   const cx = pic[0] + pic[2] / 2, cy = pic[1] + pic[3] / 2, R = Math.min(pic[2], pic[3]) * 0.28;
@@ -302,7 +310,7 @@ async function main() {
 
   const met = Object.fromEntries((await page.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
   const got = await ev(`(() => { const S = window.__syncTool; S.on = false; clearInterval(S.timer); S.pull(); const g = window.fn.sync.get(); const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); const r = b.getBoundingClientRect();
-    return { frames: [...S.frames.values()], events: [...S.events.values()], late: [...S.late.values()], clock: S.clock, held: S.held, touches: S.touches,
+    return { frames: [...S.frames.values()], events: [...S.events.values()], late: [...S.late.values()], clock: S.clock, held: S.held, touches: S.touches, hz: S.hz, faces: S.faces,
       sync: { face: g.mark.face, skips: g.skips, frames: g.frames, by: g.by, byShown: g.byShown, hz: g.displayHz, every: g.every, inTimeSkips: g.inTimeSkips, pageLate: g.pageLate ? g.pageLate.frames : null, title: b.title },
       meter: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], view: [innerWidth, innerHeight, devicePixelRatio], scroll: Math.round(scrollY), agent: navigator.userAgent }; })()`);
   if (outDir) {
@@ -361,6 +369,46 @@ function compare({ got, dumps, nav }) {
   const backed = inSpan.filter((e) => bad.concat(partial, early).some((b) => near(e, b.frame)));
   const cadence = {};
   for (let i = 1; i < got.clock.length; i++) { const k = Math.round((got.clock[i] - got.clock[i - 1]) / period); cadence[k] = (cadence[k] || 0) + 1; }
+  // The Hertz in the line beside the frame clock itself. This tool's own loop is called in every frame the browser
+  // gives, so the usual interval of its times over the half second before a look IS the clock's beat then. The line
+  // shows the fastest beat the clock kept in its last sixty calls of the page (a second at 60 Hz): so a look agrees
+  // if the line's Hertz is within a tenth of a beat this tool found at that look or within 1.2 s before it. Only the
+  // looks at which the page was moving are judged (a frame of its own in the 0.3 s before): at rest the browser does
+  // not call the page, and the line keeps the rate of its last motion.
+  // And the page's own rate beside it: the quarter seconds in which it drew more than 75 frames (a page that aims at
+  // 60 and draws every beat of a 120 Hz clock, as this one does for a moment before its pacer has followed the clock).
+  const t0 = got.clock.length ? got.clock[0] : 0, looks = (got.hz || []).filter((h) => h[1] > 0);
+  const beatAt = (t) => {
+    const gaps = [];
+    for (let i = got.clock.length - 1; i > 0 && got.clock[i] > t - 500; i--) if (got.clock[i] <= t) gaps.push(got.clock[i] - got.clock[i - 1]);
+    if (gaps.length < 6) return 0;
+    gaps.sort((a, b) => a - b);
+    return 1000 / gaps[gaps.length >> 1];
+  };
+  const runs = (list, pick) => { const out = []; for (const h of list) { const v = pick(h); if (v > 0 && (!out.length || out[out.length - 1][1] !== v)) out.push([(h[0] - t0) / 1000, v]); } return out; };
+  const snap = (x) => [60, 90, 120, 144].reduce((b, v) => (Math.abs(v - x) < Math.abs(b - x) ? v : b), 30);
+  let agreed = 0, judgedLooks = 0;
+  const beatsSeen = (got.hz || []).map((h) => [h[0], beatAt(h[0])]).filter((h) => h[1] > 0);
+  const drawnAt = got.frames.map((f) => f[1]).sort((a, b) => a - b);
+  const moving = (t) => { let lo = 0, hi = drawnAt.length; while (lo < hi) { const m = (lo + hi) >> 1; if (drawnAt[m] <= t) lo = m + 1; else hi = m; } return lo > 0 && t - drawnAt[lo - 1] <= 300; };
+  for (const h of looks) {
+    const near = beatsSeen.filter((b) => b[0] <= h[0] && b[0] > h[0] - 1200);
+    if (!near.length || !moving(h[0])) continue;
+    judgedLooks++;
+    if (near.some((b) => Math.abs(h[1] - b[1]) <= 0.1 * b[1])) agreed++;
+  }
+  const fast = [];                                   // (quarter seconds in which the page drew more than 75 frames a second)
+  if (got.clock.length > 1) {
+    const n = Math.ceil((got.clock[got.clock.length - 1] - t0) / 250), per = new Array(n).fill(0);
+    for (const f of got.frames) { const k = Math.floor((f[1] - t0) / 250); if (k >= 0 && k < n) per[k]++; }
+    for (let k = 0; k < n; k++) if (per[k] * 4 > 75) fast.push([k * 0.25, per[k] * 4]);
+  }
+  const hertz = {
+    line: runs(looks, (h) => h[1]), pacer: runs(got.hz || [], (h) => h[2]),
+    clock: runs((got.hz || []).map((h) => [h[0], beatAt(h[0])]).filter((h) => h[1] > 0), (h) => snap(h[1])),
+    looks: judgedLooks, agreed, fast,
+    faces: (got.faces || []).reduce((out, [t, f]) => { if (!out.length || out[out.length - 1][1] !== f) out.push([(t - t0) / 1000, f]); return out; }, []),
+  };
   // the frames held up on purpose: was the picture after it late in Android's record, and did the count go up
   const heldRows = {};
   for (const [t, ms] of got.held) {
@@ -376,7 +424,7 @@ function compare({ got, dumps, nav }) {
   return {
     ok: compared > 30 && unmatched <= 0.2 * timed && missed.length === 0 && bare.length === 0,
     seconds: secs, period, panelHz: 1000 / period, face: got.sync.face, by: got.sync.by, sync: got.sync, meter: got.meter, view: got.view, scroll: got.scroll, touches: got.touches,
-    frames: frames.length, timed, compared, unmatched, cadence,
+    frames: frames.length, timed, compared, unmatched, cadence, hertz,
     late: late.length, lost: lost.length, counted: counted.length, partial: partial.length, early: early.length,
     skips: inSpan.length, backed: backed.length, pageLateFrames: got.sync.pageLate, heldRows,
     missed: missed.slice(0, 12), bare: bare.slice(0, 12).map((e) => ({ first: e.first, last: e.last, kinds: e.kinds, cause: e.cause })),
@@ -393,6 +441,15 @@ function report(r) {
   console.log(`  the meter on the phone: at ${r.meter[0]}, ${r.meter[1]} (${r.meter[2]} x ${r.meter[3]}) of a ${r.view[0]} x ${r.view[1]} screen${r.scroll ? `, the page scrolled ${r.scroll} px` : ''}`);
   if (r.touches.length) console.log(`  the finger came down on: ${[...new Set(r.touches.map((t) => t[2]))].join(', ')} (first at ${r.touches[0][0]}, ${r.touches[0][1]})`);
   console.log(`  the frame clock came ${Object.entries(r.cadence).sort((a, b) => a[0] - b[0]).map(([k, n]) => `${n} times after ${ms(Number(k))}`).join(', ')}`);
+  if (r.hertz && r.hertz.line.length) {
+    const said = (list) => list.map(([at, v]) => `${v} Hz from ${at.toFixed(1)} s`).join(', ');
+    console.log(`  the Hertz in the line: ${said(r.hertz.line)}`);
+    console.log(`  the frame clock by this tool's own loop: ${said(r.hertz.clock)}`);
+    console.log(`  while the page moved, the line showed a beat the clock kept within the second before in ${r.hertz.agreed} of ${r.hertz.looks} looks`);
+    if (r.hertz.pacer.length) console.log(`  the page's pacer went by: ${said(r.hertz.pacer)}`);
+    if (r.hertz.faces.length) console.log(`  the line as it read: ${r.hertz.faces.slice(0, 40).map(([at, f]) => `"${f}" from ${at.toFixed(1)} s`).join(', ')}${r.hertz.faces.length > 40 ? ', …' : ''}`);
+    if (r.hertz.fast.length) console.log(`  the page drew more than 75 frames a second in ${r.hertz.fast.length} quarter second${r.hertz.fast.length === 1 ? '' : 's'}: ${r.hertz.fast.slice(0, 8).map(([at, v]) => `${v} a second at ${at.toFixed(2)} s`).join(', ')}${r.hertz.fast.length > 8 ? ', …' : ''}`);
+  }
   console.log(`  frames of the page: ${r.frames}; with a time from the browser: ${r.timed}; found in Android's record and compared: ${r.compared}${r.unmatched ? `; not found there: ${r.unmatched}` : ''}`);
   console.log(`  pictures Android presented late: ${r.late}, never alone on the screen: ${r.lost}; of these at a counted skip: ${r.counted} of ${r.late + r.lost}`);
   console.log(`  skips counted in those frames: ${r.skips}; with a late picture in Android's record: ${r.backed} of ${r.skips}${Object.keys(r.skipKinds).length ? `  (${Object.entries(r.skipKinds).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}`);

@@ -3859,7 +3859,8 @@ section('peak latency indicator', async () => {
 // is fixed. Next time, when something like this is happening ... my indicator at the top is confirming that there is
 // a skip." The mark in the meter's line (src/vsync.js), on the state he gave as the example. And of the line itself, the
 // same evening: "Right now, it shows three different FPS settings. Maybe just keep a single FPS and then the skips."
-// It reads one rate and the count: "60 fps · 0 skips".
+// It reads one rate, the screen's Hertz and the count: "60 fps · 60 Hz · 0 skips" (the Hertz since the evening of
+// Fri 4 Dec 2026: "that indicator should also have a Hertz representing the underlying screen").
 /**
  * A stand-in for tools/frame-truth/present-live.mjs on a loopback port of its own: the same lines on /events, sent
  * when a check says so. Its clock has another zero than any page's, and its one display holds every window.
@@ -3915,14 +3916,17 @@ section('sync mark', async () => {
   await rest(S);
   const s0 = await S.evaluate(() => ({ ...window.fn.sync.get(), title: document.getElementById('fps-meter').title, reb: window.fn.proto.fullRebuilds, swaps: window.fn.proto.aheadSwaps }));
   ok(s0.ahead === true && s0.probe === false && s0.canSee === chromium && s0.skips === 0 && s0.mark && /sync/i.test(s0.title), 'the sync mark is there before anything moves, and frames are drawn ahead', `(frames=${s0.frames})`);
-  ok(/^\S+ fps · 0 skips$/.test(s0.mark.face), 'the line reads one rate and the count of skips, which stands at 0 from the start', `("${s0.mark.face}")`);
+  ok(/^\S+ fps · \d+ Hz · 0 skips$/.test(s0.mark.face) && s0.mark.hz === String(s0.screenHz), 'the line reads one rate, the screen\'s Hertz and the count of skips, which stands at 0 from the start', `("${s0.mark.face}")`);
   await S.evaluate(() => window.fn.sync.reset());
   await S.click('#go2');
   await S.waitForTimeout(7000);
   const s1 = await S.evaluate(() => ({ ...window.fn.sync.get(), reb: window.fn.proto.fullRebuilds, why: window.fn.proto.lastRebuildWhy, swaps: window.fn.proto.aheadSwaps, el: !!document.querySelector('.sync-probe') }));
   ok(s1.frames >= 250 && s1.drawHz >= 59 && /Hz$/.test(s1.mark.rate), 'Play is counted frame by frame, at the rate the page draws', `(frames=${s1.frames}, ${s1.mark.rate}, skips=${s1.skips}, slow=${s1.slow})`);
-  const f1 = /^(\d+) fps · (\d+) skips?$/.exec(s1.mark.face);
-  ok(f1 && Math.abs(Number(f1[1]) - s1.drawHz) <= 3 && Number(f1[2]) === s1.skips, 'under Play the line reads the rate the frames came at and the count, nothing else', `("${s1.mark.face}")`);
+  const f1 = /^(\d+) fps · (\d+) Hz · (\d+) skips?$/.exec(s1.mark.face);
+  ok(f1 && Math.abs(Number(f1[1]) - s1.drawHz) <= 3 && Number(f1[3]) === s1.skips, 'under Play the line reads the rate the frames came at, the screen\'s Hertz and the count, nothing else', `("${s1.mark.face}")`);
+  // the Hertz: the beat of the browser's frame clock, which the monitor measures for itself while the page moves
+  const n1 = await S.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return b.title; });
+  ok(f1 && s1.clockHz > 0 && Number(f1[2]) === s1.clockHz && s1.screenHz === s1.clockHz && s1.clockHz === s1.displayHz && new RegExp(`The screen: ${s1.clockHz} Hz, by the beat of the browser's frame clock\\.`).test(n1) && !/On a phone/.test(n1), 'the Hertz is the screen\'s refresh rate by the beat of the frame clock, measured while the page moves, and the note says so', `(${s1.clockHz} Hz; the pacer goes by ${s1.displayHz})`);
   ok(s1.by === 'handover' && s1.mark.solid && !s1.el && s1.browser === null, 'the handover of every frame is timed (the solid dot), and the browser is not asked for times of its own', `(by=${s1.by}, late after ${s1.lateAfterMs ? s1.lateAfterMs.toFixed(1) : '?'} ms)`);
   ok(s1.swaps > s0.swaps && !(s1.reb !== s0.reb && /no set made ahead/.test(s1.why)), 'under Play the tiles are walked ahead, outside the frames: no frame has to walk them because the view went on', `(walks inside a frame ${s0.reb} -> ${s1.reb}${s1.reb !== s0.reb ? ': ' + s1.why : ''}, sets made ahead ${s0.swaps} -> ${s1.swaps})`);
   okT(s1.handoverMs && s1.handoverMs.usual >= 0 && s1.handoverMs.usual < 3, 'each frame was drawn ahead: when the browser asked, the picture was handed over at once', `(handed over ${s1.handoverMs ? s1.handoverMs.usual.toFixed(2) : '?'} ms after the frame's time as a rule, ${s1.handoverMs ? s1.handoverMs.worst.toFixed(1) : '?'} at worst)`);
@@ -3932,7 +3936,7 @@ section('sync mark', async () => {
   await S.evaluate(() => { const t = performance.now(); while (performance.now() - t < 70) { /* held */ } });
   await S.waitForTimeout(400);
   const s2 = await S.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return { ...window.fn.sync.get(), title: b.title }; });
-  ok(s2.skips >= k0 + 1 && /skip/.test(s2.mark.skips) && new RegExp(` fps · ${s2.skips} skips?$`).test(s2.mark.face) && s2.mark.dot === 'bad' && /\d+ skips? in \d+ frames/.test(s2.title) && s2.events[s2.events.length - 1].kinds.includes('late'), 'a held main thread shows as a skip beside the rate, in red, and the tooltip names it', `(skips ${k0} -> ${s2.skips}: ${s2.events[s2.events.length - 1].kinds.join('+')})`);
+  ok(s2.skips >= k0 + 1 && /skip/.test(s2.mark.skips) && new RegExp(` Hz · ${s2.skips} skips?$`).test(s2.mark.face) && s2.mark.dot === 'bad' && /\d+ skips? in \d+ frames/.test(s2.title) && s2.events[s2.events.length - 1].kinds.includes('late'), 'a held main thread shows as a skip beside the rate, in red, and the tooltip names it', `(skips ${k0} -> ${s2.skips}: ${s2.events[s2.events.length - 1].kinds.join('+')})`);
   await S.waitForTimeout(1900);
   const s3 = await S.evaluate(() => window.fn.sync.get());
   ok(s3.skips >= s2.skips && (s3.skips > s2.skips || s3.mark.dot === 'warn'), 'the count stays, in amber, once the skip is a second and a half old', `(${s3.mark.dot}, ${s3.mark.skips})`);
@@ -3957,7 +3961,7 @@ section('sync mark', async () => {
   okT(s4b.skips === s4.skips, 'a frame held up for 2 ms is still in time: no skip', `(skips ${s4.skips} -> ${s4b.skips})`);
   await S.click('#fps-meter');
   const s5 = await S.evaluate(() => window.fn.sync.get());
-  ok(s5.skips === 0 && s5.slow === 0 && !s5.mark.skips && / fps · 0 skips$/.test(s5.mark.face), 'a click on the meter clears the skips with the rate: the count stands at 0 again', `("${s5.mark.face}")`);
+  ok(s5.skips === 0 && s5.slow === 0 && !s5.mark.skips && / Hz · 0 skips$/.test(s5.mark.face) && s5.clockHz === s1.clockHz, 'a click on the meter clears the skips with the rate: the count stands at 0 again, and the screen\'s Hertz stays', `("${s5.mark.face}")`);
   await sc.close();
 
   // a hand on the pattern: the page takes it itself (stage2's listeners, disc.pointer and disc.wheel), so a drag, the
@@ -4216,8 +4220,9 @@ section('sync mark', async () => {
     await A.waitForTimeout(700);
     const a2 = await told(A), e2 = a2.events[a2.events.length - 1] || { kinds: [], cause: '' };
     const said2 = a2.title.match(/\d+ skips?\b/g) || [];
-    okT(a2.skips >= ak + 1 && (e2.kinds.includes('held') || e2.kinds.includes('lost')) && /^\d+ ms late/.test(e2.cause) && new RegExp(` fps · ${a2.skips} skips?$`).test(a2.mark.face), 'a frame held up for 40 ms there: its picture came late to the screen, and that is the skip, with how late', `(skips ${ak} -> ${a2.skips}: ${e2.kinds.join('+')}; ${e2.cause})`);
+    okT(a2.skips >= ak + 1 && (e2.kinds.includes('held') || e2.kinds.includes('lost')) && /^\d+ ms late/.test(e2.cause) && new RegExp(` Hz · ${a2.skips} skips?$`).test(a2.mark.face), 'a frame held up for 40 ms there: its picture came late to the screen, and that is the skip, with how late', `(skips ${ak} -> ${a2.skips}: ${e2.kinds.join('+')}; ${e2.cause})`);
     ok(said2.length === 1 && said2[0] === `${a2.skips} skip${a2.skips === 1 ? '' : 's'}`, 'its note has one count of skips too, the one on the face', `(${said2.join(', ')})`);
+    ok(/ fps · \d+ Hz · /.test(a2.mark.face) && a2.clockHz > 0 && /The screen: \d+ Hz, by the beat of the browser's frame clock[.;]/.test(a2.title) && /On a phone the browser may run that clock slower than the panel refreshes[^.]*\), and a page cannot see the panel itself\./.test(a2.title), 'the line has the screen\'s Hertz there too, and the note says what a phone may hide: the panel can refresh faster than the browser\'s clock', `("${a2.mark.face}")`);
     const fr = await A.evaluate(() => window.fn.sync.frames());
     ok(fr.length > 60 && fr.every((r) => r.length === 5) && fr.filter((r) => r[3] > 0).length >= 0.8 * fr.length && fr.filter((r) => Math.abs(r[2] - 1000 / 60) < 0.6).length > 0.5 * fr.length && fr[fr.length - 1][0] - fr[0][0] === fr.length - 1, 'fn.sync.frames() lists each frame with its time, what it was due after, and the browser\'s time for its picture (what tools/sync-android.mjs reads)', `(${fr.length} frames)`);
     await ac.close();
@@ -4235,6 +4240,46 @@ section('sync mark', async () => {
     const w1 = await told(W);
     ok(w1.probe === true && w1.byShown === true && w1.by === 'shown', 'sync=shown in the address makes the browser\'s times the count anywhere', `(by ${w1.by})`);
     await wc.close();
+  }
+
+  // A screen of 120 Hz (his ask of the evening of Fri 4 Dec 2026: "that indicator should also have a Hertz representing
+  // the underlying screen. Which would be 120 in some situations. But I still aim to keep frames per second at 60").
+  // A clock of timers stands in for the browser's, as in tools/jitter-120hz-check.mjs: it calls the page 8.33 ms apart.
+  {
+    const zc = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await zc.addInitScript(() => {
+      const PERIOD = 1000 / 120;
+      let nextId = 1, queue = new Map(), timer = 0, vNow = performance.now();
+      function pump() {
+        timer = 0;
+        const wall = performance.now();
+        while (vNow + PERIOD <= wall + 0.25) vNow += PERIOD;
+        const ts = vNow, batch = [...queue.entries()];
+        queue.clear();
+        for (const [, cb] of batch) { try { cb(ts); } catch (e) { console.error(e); } }
+        if (queue.size) schedule();
+      }
+      function schedule() { if (!timer) timer = setTimeout(pump, Math.max(0, (vNow + PERIOD) - performance.now())); }
+      window.requestAnimationFrame = (cb) => { const id = nextId++; queue.set(id, cb); schedule(); return id; };
+      window.cancelAnimationFrame = (id) => { queue.delete(id); };
+    });
+    const Z = await zc.newPage();
+    Z.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
+    Z.on('pageerror', (e) => errors.push(e.message));
+    await Z.goto(base + '#' + HIS, { waitUntil: 'load' });
+    await Z.waitForFunction(() => window.fn && window.fn.state && window.fn.sync);
+    await rest(Z);
+    await Z.waitForTimeout(700);      // (the pacer's look at the clock, and the line written after it)
+    const z0 = await Z.evaluate(() => window.fn.sync.get());
+    ok(/^\S+ fps · 120 Hz · 0 skips$/.test(z0.mark.face) && z0.screenHz === 120, 'on a screen of 120 Hz the line says 120 Hz before anything has moved', `("${z0.mark.face}")`);
+    await Z.evaluate(() => window.fn.sync.reset());
+    await Z.click('#go2');
+    await Z.waitForTimeout(3000);
+    const z1 = await Z.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return { ...window.fn.sync.get(), title: b.title }; });
+    const zf = /^(\d+) fps · (\d+) Hz · /.exec(z1.mark.face);
+    ok(zf && Math.abs(Number(zf[1]) - 60) <= 4 && zf[2] === '120' && z1.clockHz === 120 && z1.displayHz === 120 && z1.every === 2 && /The screen: 120 Hz, by the beat of the browser's frame clock; the page draws every second refresh, 60 frames a second\./.test(z1.title),
+      'and under Play there it reads 60 frames a second on 120 Hz: the page draws every second refresh, as the note says', `("${z1.mark.face}", the clock's beat ${z1.clockHz} Hz, every ${z1.every})`);
+    await zc.close();
   }
 
   if (fake) {

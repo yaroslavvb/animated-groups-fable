@@ -8,7 +8,7 @@ globalThis.cancelAnimationFrame = (id) => { waiting = waiting.filter((w) => w.id
 const frame = (t) => { const list = waiting; waiting = []; for (const w of list) w.cb(t); };
 const task = () => new Promise((r) => setTimeout(r, 5));
 
-const { requestFrame, cancelFrame, setFramesAhead, framesAhead, onHandover } = await import('../src/ahead.js');
+const { requestFrame, cancelFrame, setFramesAhead, framesAhead, onHandover, onClock } = await import('../src/ahead.js');
 
 test('a frame asked for through requestFrame is drawn in a task after the browser\'s frame, with that frame\'s time', async () => {
   assert.equal(framesAhead(), true);
@@ -84,4 +84,26 @@ test('setFramesAhead(false): the callback runs inside the browser\'s frame, as w
   order.push('frame over');
   await task();
   assert.deepEqual(order, ['frame over', 'ahead']);
+});
+
+test('onClock is told of every frame the browser called a loop for, once, drawn ahead or inside the call', async () => {
+  const told = [];
+  onClock((t) => told.push(t));
+  requestFrame(() => {});
+  requestFrame(() => {});
+  frame(5000);
+  assert.deepEqual(told, [5000], 'two loops in one frame are one beat, told inside the frame');
+  await task();
+  setFramesAhead(false);
+  const seen = [];
+  requestFrame((t) => seen.push(t));
+  frame(5016.7);
+  setFramesAhead(true);
+  assert.deepEqual(told, [5000, 5016.7]);
+  assert.deepEqual(seen, [5016.7], 'and the loop is called as before');
+  onClock(null);
+  requestFrame(() => {});
+  frame(5033.4);
+  await task();
+  assert.deepEqual(told, [5000, 5016.7], 'nobody is told once the listener is gone');
 });

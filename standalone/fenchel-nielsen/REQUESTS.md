@@ -1058,6 +1058,35 @@ page "takes the 120 Hz screen for a 60 Hz one". It is Chrome on Android that ask
 rest, and at 120 under a finger. The 120 Hz run on the mini was skipped, at his word of 3 Dec; the sync mark's
 checks of frame timing are not judged on the mini, whose headless browser starts its frames 4 ms late.
 
+Later that evening, with the one rate live:
+
+> So maybe the indicator— I used to have a Hertz indicator, 60 Hz, 120 Hz, so maybe in addition to frames per
+> second, that indicator should also have a Hertz representing the underlying screen. Which would be 120 in some
+> situations. But I still aim to keep frames per second at 60.
+
+**Built** (README, "In step with the screen": "The screen's Hertz"; "The Hertz beside the frame clock").
+
+- **The line reads `60 fps · 120 Hz · 2 skips`**: the frames a second the page showed, the screen's refreshes a
+  second, the skips. The page still aims at 60 frames a second: on a 120 Hz screen it draws every second
+  refresh, and the tooltip says so.
+- **The Hertz is the beat of the browser's frame clock**, measured by the mark itself while the page moves, from
+  the short intervals between frames. Before anything has moved it is what the pacer found when the page opened,
+  in a fainter tone. (The `60 Hz` of the line before that evening was the rate the page drew at.)
+- **On the Pixel 9** it reads `60 Hz` under Play and `120 Hz` under adb's finger, as Chrome's frame clock itself
+  does: in 348 of 350 looks at which the page was moving, the line showed a beat the clock had kept within the
+  second before. The skips agree with Android's record in every one of those runs, as before.
+- **Nothing in how the page draws was changed**, at his word of that evening.
+
+**What the Hertz showed.** At the first touch after the page opens it draws at every beat of the faster clock, 80
+to 120 frames a second, for the first three quarter seconds, until its pacer has followed the clock (0.8 to 1.1 s).
+The line reads `120 fps · 120 Hz` then, and `60 fps · 120 Hz` from 1.9 s. That is against his aim of 60, and it was
+left alone: he had said *"Don't optimize things for now."*
+
+**What it cannot say:** the panel's own rate where the browser's clock runs slower. Under Play on the phone the
+line reads `60 Hz` while Android gives the panel's period as 8.3 ms. **Not checked:** a computer's screen at 120 Hz
+(the M5's panel is set to 60 Hertz: a frame clock of timers stood in the checks); a hand on the phone; an iPad or
+iPhone. The 120 Hz run on the mini was skipped, at his word of 3 Dec.
+
 ## Fri 4 Dec 2026, about noon, in the session, of the row of surfaces and the sheet of famous groups
 
 > Okay, I like the catalog, so do the further simplification. Get rid of all the previous orbifold symbols. Just

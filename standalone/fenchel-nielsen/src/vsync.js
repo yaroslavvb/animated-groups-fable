@@ -85,6 +85,12 @@ const MERGE_FRAMES = 4;         // (slips within this many frames of a skip's fi
 const RECENT_MS = 1500;         // (how long the mark stays red after a skip)
 const GRACE_FRAMES = 3;         // (the first frames of a stretch of motion are not judged: the browser's own start from rest shows there, as a frame held or lost before anything was moving)
 const LATE_SHARE = 0.32;        // (a picture handed over later than this share of a refresh after the frame's time has missed that refresh: 5.3 ms of 16.7 on his Dell, where half of such pictures were lost; see the head of this file)
+// The beat of the browser's frame clock: the screen's refresh rate as far as a page can know it (clock(), below).
+const CLOCK_KEEP = 60;          // (the last intervals of the clock that are kept)
+const CLOCK_SHARE = 0.15;       // (the beat is the interval that this share of them did not exceed)
+const CLOCK_FIRST = 16;         // (nothing is said of the clock before this many intervals)
+const CLOCK_REST_MS = 100;      // (a longer interval is the clock at rest, not a beat of it)
+const CLOCK_RATES = [24, 25, 30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 200, 240];
 const SHOWN_LATE_MS = 5;        // (the browser's own times, where they are the count: a picture that came to the screen this much later than its frame allows was late. Chrome gives those times in steps of 4 ms, so a picture in time reads up to 3.7 ms late and one a refresh late at least 6.1, on panels of 60, 90, 120 and 144 Hz)
 const IDLE_KEEP = 3.5;          // (a stretch goes on over this many frames in which the page had nothing to draw; after more, the next frame begins a new one)
 const TRUST_REACH = 40;         // (the browser's times are the count for as long as one has come within this many frames)
@@ -110,6 +116,8 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false 
   let events = [], beside = [], besideN = 0, slowFrames = [];
   let lastShown = -1e9, lastHanded = -1e9, answerN = 0, answerHead = 0, answerWorst = 0;
   let trust = !!trust0;
+  const tickGaps = new Float64Array(CLOCK_KEEP), tickSort = new Float64Array(CLOCK_KEEP);
+  let tickLast = 0, tickN = 0, tickHead = 0, tickSince = 0, tickHz = 0;      // (the frame clock's own beat: clock())
   const answerBuf = new Float64Array(64), answerSort = new Float64Array(64);
   const notes = new Map();
 
@@ -304,6 +312,47 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false 
     if (!(t > 0) || !inStreak) return;
     if (t > clockT) { clockPrev = clockT; clockT = t; }
   }
+  /**
+   * The browser's frame clock came at time t: a frame in which it called one of the page's loops, whether anything
+   * was drawn in it or not (ahead.js, onClock). From the beat of those times comes the screen's refresh rate, the
+   * Hertz in the line (his ask of Fri 4 Dec 2026: "that indicator should also have a Hertz representing the
+   * underlying screen. Which would be 120 in some situations. But I still aim to keep frames per second at 60").
+   * The pacers measure the same clock for their own use (motion-60hz.js), and follow a change slowly on purpose.
+   * This is the instrument's own word beside theirs: a page that draws 120 frames a second on a 120 Hz clock reads
+   * `120 fps · 120 Hz`, and is seen to be off its 60.
+   *
+   * The beat is read from the SHORT intervals. A frame the page was late for, or was not called in, makes an
+   * interval longer and never shorter: so the beat is the interval that 15% of the last 60 did not exceed (and at
+   * least four of them: two stray short ones among the first few are not a faster screen), and of those within a
+   * quarter of it the mean (a browser that gives its times in whole milliseconds has 16 and 17 for 16.7). Nothing
+   * is said before sixteen intervals. A faster clock shows after nine of its beats; a slower one when fewer than
+   * nine of the last sixty are fast, which is a second of it at 60 Hz. A rest of the clock is no interval.
+   * Returns true if the rate changed.
+   */
+  function clock(t) {
+    if (!(t > 0)) return false;
+    const dt = t - tickLast;
+    if (!(tickLast > 0) || dt < 0 || dt > CLOCK_REST_MS) { tickLast = t; return false; }
+    if (dt < 3.6) return false;                    // (the same frame again, or a burst of the browser's: no beat of the screen)
+    tickLast = t;
+    tickGaps[tickHead] = dt; tickHead = (tickHead + 1) % CLOCK_KEEP; if (tickN < CLOCK_KEEP) tickN++;
+    tickSince++;
+    if (tickN < CLOCK_FIRST || tickSince < 4) return false;
+    tickSince = 0;
+    const s = tickSort.subarray(0, tickN);
+    s.set(tickGaps.subarray(0, tickN));
+    s.sort();
+    const q = s[Math.max(3, Math.floor(CLOCK_SHARE * (tickN - 1)))];
+    let sum = 0, k = 0;
+    for (let i = 0; i < tickN && s[i] <= 1.25 * q; i++) if (s[i] >= 0.75 * q) { sum += s[i]; k++; }
+    const est = 1000 * k / sum;
+    let near = CLOCK_RATES[0];
+    for (const r of CLOCK_RATES) if (Math.abs(r - est) < Math.abs(near - est)) near = r;
+    const got = Math.abs(near - est) <= 0.05 * near ? near : Math.round(est);
+    if (got === tickHz) return false;
+    tickHz = got;
+    return true;
+  }
   /** A stream has come to rest (no name: all of them). The next frame begins a new stretch, and is not measured against the last. */
   function rest(stream) {
     if (stream === undefined || stream === null) active.clear();
@@ -432,6 +481,8 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false 
       // of the skips, those that are the screen's alone (a helper's word: see screen()), and whether the last skip was one
       screenSkips: trust ? 0 : inTime, lastSkipScreen,
       displayHz: hz, every: div, drawHz: hz / div,
+      // (the screen's refresh rate by the frame clock's own beat, 0 until it has been measured: clock())
+      clockHz: tickHz,
       // how a skip is known: by the browser's own time for every picture on the screen ("shown": where those times are
       // trusted), by the time of every handover ("handover": frames drawn ahead), or by the frame clock alone ("clock")
       by: byShown ? 'shown' : serial - lastHanded <= 90 ? 'handover' : 'clock',
@@ -451,7 +502,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false 
       events: events.map(told), slowFrames: slowFrames.map((f) => ({ ...f })),
     };
   }
-  return { frame, idle, rest, presented, handed, screen, ended, reset, setTrust, trace, stats, /** How many skips so far (cheap: for a caller that asks in every frame). */ skips: () => skips };
+  return { frame, idle, clock, /** The screen's refresh rate by the frame clock's beat; 0: not measured yet. */ clockHz: () => tickHz, rest, presented, handed, screen, ended, reset, setTrust, trace, stats, /** How many skips so far (cheap: for a caller that asks in every frame). */ skips: () => skips };
 }
 
 const plural = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;
@@ -526,6 +577,26 @@ export function syncTitle(st, { ahead = true } = {}) {
   out.push(screenSentence(st.screen));
   if (st.browser) out.push(`The browser's own times for the frames (sync=probe) call ${st.browser.reports} more late or lost; they are not counted.`);
   return out.join(' ');
+}
+
+/**
+ * What the middle number of the line is, in a sentence for its note: the screen's refresh rate (his ask of Fri 4 Dec
+ * 2026: "that indicator should also have a Hertz representing the underlying screen. Which would be 120 in some
+ * situations. But I still aim to keep frames per second at 60"). A page knows that rate only as the beat of the
+ * browser's frame clock (clock(), above; before anything has moved, what the pacer made of it when the page opened).
+ * `paceHz` and `every`: the rate the page's pacer goes by, and every how-manyth refresh it draws; where the pacer
+ * has not followed the clock yet, the sentence says so. `phone`: Chrome on Android, whose frame clock need not be
+ * the panel's: on a Pixel 9 Pro XL it ran at 60 Hz at rest and under Play, and at the panel's 120 Hz while a finger
+ * was down.
+ */
+export function screenRateNote(hz, { paceHz = 0, every = 1, phone = false } = {}) {
+  const h = hz > 0 ? hz : 60, p = paceHz > 0 ? paceHz : h, d = Math.max(1, Math.round(every || 1));
+  const nth = d === 2 ? 'second' : d === 3 ? 'third' : `${d}th`;
+  let s = `The screen: ${hzText(h)} Hz, by the beat of the browser's frame clock`;
+  if (p !== h) s += `; the page paces itself by ${hzText(p)} Hz just now.`;
+  else s += d > 1 ? `; the page draws every ${nth} refresh, ${hzText(h / d)} frames a second.` : '.';
+  if (phone) s += ' On a phone the browser may run that clock slower than the panel refreshes (Chrome on a Pixel 9: 60 Hz under Play, 120 Hz under a finger), and a page cannot see the panel itself.';
+  return s;
 }
 
 /**

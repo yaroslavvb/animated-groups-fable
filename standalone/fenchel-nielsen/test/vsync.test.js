@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSyncMonitor, syncMark, syncTitle, parseSyncConfig, createPresentationProbe, createFrameEndClock } from '../src/vsync.js';
+import { createSyncMonitor, syncMark, syncTitle, screenRateNote, parseSyncConfig, createPresentationProbe, createFrameEndClock } from '../src/vsync.js';
 
 const T = 1000 / 60;
 /** n frames, one every `step` ms from t0; each ends `work` ms after it began, and (if lat) is shown lat ms after. */
@@ -596,4 +596,99 @@ test('the end-of-frame clock reads the time first, then runs what was put off', 
   assert.deepEqual(seen[2], ['alone']);
   assert.equal(seen.length, 3);
   clock.close();
+});
+
+// The Hertz in the line (his ask of Fri 4 Dec 2026, evening: "that indicator should also have a Hertz representing the
+// underlying screen. Which would be 120 in some situations. But I still aim to keep frames per second at 60").
+/** n more beats of the frame clock, `step` ms apart, after time t; returns the time of the last. */
+const beats = (mon, t, n, step) => { for (let i = 0; i < n; i++) { t += step; mon.clock(t); } return t; };
+
+test('the screen\'s rate is the beat of the frame clock: known after sixteen intervals, and kept through a reset', () => {
+  const m = createSyncMonitor();
+  assert.equal(m.clockHz(), 0, 'not measured before the clock has come');
+  assert.equal(m.clock(1000), false);
+  let t = beats(m, 1000, 15, T);
+  assert.equal(m.clockHz(), 0, 'fifteen intervals are too few');
+  assert.equal(m.clock(t += T), true, 'the sixteenth gives the rate, and says that it changed');
+  assert.equal(m.clockHz(), 60);
+  assert.equal(m.stats().clockHz, 60);
+  assert.equal(m.clock(t += T), false);
+  m.reset();
+  assert.equal(m.clockHz(), 60, 'a reset of the count does not forget the screen');
+  const m2 = createSyncMonitor();
+  m2.clock(1000); beats(m2, 1000, 16, T / 2);
+  assert.equal(m2.clockHz(), 120);
+  for (const [hz, want] of [[59.94, 60], [119.88, 120], [143.86, 144], [165, 165], [90, 90], [75, 75], [72, 72], [50, 50], [30, 30], [85, 85], [240, 240]]) {
+    const k = createSyncMonitor();
+    k.clock(500); beats(k, 500, 24, 1000 / hz);
+    assert.equal(k.clockHz(), want, `${hz} Hz`);
+  }
+});
+
+test('the beat is read from the short intervals: frames the page was late for, or was not called in, do not slow the screen down', () => {
+  // a 60 Hz clock, and the page late for every other frame: 16.7 and 33.3 ms in turn
+  const m = createSyncMonitor();
+  let t = 1000; m.clock(t);
+  for (let i = 0; i < 90; i++) { t += i % 2 ? T : 2 * T; m.clock(t); }
+  assert.equal(m.clockHz(), 60);
+  // most frames missed: one interval in five is a single beat
+  const m2 = createSyncMonitor();
+  t = 1000; m2.clock(t);
+  for (let i = 0; i < 120; i++) { t += i % 5 ? 3 * T : T; m2.clock(t); }
+  assert.equal(m2.clockHz(), 60);
+  // a 120 Hz clock that comes 8.3 and 16.7 ms apart in no order (Chrome on Android under a touch put in by a tool)
+  const m3 = createSyncMonitor();
+  t = 1000; m3.clock(t);
+  for (let i = 0; i < 120; i++) { t += (i * 7) % 3 === 0 ? T : T / 2; m3.clock(t); }
+  assert.equal(m3.clockHz(), 120);
+  // a 60 Hz clock with a stray short interval now and then (4 in 683 under Play on his Pixel 9) stays 60
+  const m4 = createSyncMonitor();
+  t = 1000; m4.clock(t);
+  for (let i = 0; i < 400; i++) { if (i % 30 === 7) { t += T / 2; m4.clock(t); t += T / 2; m4.clock(t); } else { t += T; m4.clock(t); } assert.ok(m4.clockHz() === 0 || m4.clockHz() === 60, `at beat ${i}: ${m4.clockHz()}`); }
+  assert.equal(m4.clockHz(), 60);
+});
+
+test('a faster clock shows within a dozen beats, a slower one within a second; a rest of the clock is no interval', () => {
+  const m = createSyncMonitor();
+  m.clock(1000);
+  let t = beats(m, 1000, 60, T);
+  assert.equal(m.clockHz(), 60);
+  t = beats(m, t, 8, T / 2);
+  assert.equal(m.clockHz(), 60, 'eight fast beats are not yet the rule');
+  t = beats(m, t, 4, T / 2);
+  assert.equal(m.clockHz(), 120, 'twelve are (a finger comes down on the phone)');
+  t = beats(m, t, 60, T / 2);
+  t = beats(m, t, 40, T);
+  assert.equal(m.clockHz(), 120, 'forty slow beats later the fast ones are still in mind');
+  t = beats(m, t, 20, T);
+  assert.equal(m.clockHz(), 60, 'after sixty the clock is a 60 Hz one again');
+  // a rest: the clock stops for two seconds between two short stretches
+  const r = createSyncMonitor();
+  r.clock(1000); t = beats(r, 1000, 8, T);
+  assert.equal(r.clockHz(), 0);
+  t += 2000; r.clock(t); t = beats(r, t, 8, T);
+  assert.equal(r.clockHz(), 60, 'sixteen intervals over the two stretches, and the rest not among them');
+});
+
+test('times in whole milliseconds, the same frame told twice and a burst of the browser\'s are taken as they are meant', () => {
+  const m = createSyncMonitor();
+  for (let i = 0; i <= 40; i++) m.clock(Math.round(2000 + i * T));          // 16 and 17 ms
+  assert.equal(m.clockHz(), 60);
+  const m2 = createSyncMonitor();
+  for (let i = 0; i <= 40; i++) m2.clock(Math.round(2000 + i * T / 2));     // 8 and 9 ms
+  assert.equal(m2.clockHz(), 120);
+  const m3 = createSyncMonitor();
+  let t = 3000;
+  for (let i = 0; i <= 40; i++, t += T) { m3.clock(t); m3.clock(t); m3.clock(t + 2); }      // (two loops in one frame; a callback 2 ms on)
+  assert.equal(m3.clockHz(), 60);
+  assert.equal(m3.clock(0), false); assert.equal(m3.clock(NaN), false);
+});
+
+test('the note says what the Hertz is, how the page draws on it, and what a phone hides', () => {
+  assert.equal(screenRateNote(60), 'The screen: 60 Hz, by the beat of the browser\'s frame clock.');
+  assert.equal(screenRateNote(120, { paceHz: 120, every: 2 }), 'The screen: 120 Hz, by the beat of the browser\'s frame clock; the page draws every second refresh, 60 frames a second.');
+  assert.equal(screenRateNote(120, { paceHz: 60, every: 1 }), 'The screen: 120 Hz, by the beat of the browser\'s frame clock; the page paces itself by 60 Hz just now.');
+  assert.equal(screenRateNote(0), screenRateNote(60));
+  const ph = screenRateNote(60, { phone: true });
+  assert.ok(ph.startsWith(screenRateNote(60)) && /On a phone the browser may run that clock slower than the panel refreshes/.test(ph) && /a page cannot see the panel itself\.$/.test(ph), ph);
 });

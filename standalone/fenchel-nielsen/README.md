@@ -352,11 +352,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 498 tests (13 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 19 on the Jets print: test/jets.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 504 tests (18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 19 on the Jets print: test/jets.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 925 checks across 56 sections in headless Chrome (58 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 15 on the Jets print; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 929 checks across 56 sections in headless Chrome (62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 15 on the Jets print; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -3395,8 +3395,8 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
   frame as before. Under Play a set is taken every 293 frames and no frame walks the tiles.
   (Tried first and dropped: moving the old tiles to the new anchor in place. After four moves the tiles were 1e-7
   off and some were held twice: the error grows with e to the distance travelled.)
-- **The sync mark** (`src/vsync.js`), the meter's line at the top: a dot, one rate and the count,
-  `60 fps · 2 skips`. Green: every frame on its beat. Red for a second and a half after a skip, amber after it
+- **The sync mark** (`src/vsync.js`), the meter's line at the top: a dot, one rate, the screen's Hertz and the
+  count, `60 fps · 120 Hz · 2 skips`. Green: every frame on its beat. Red for a second and a half after a skip, amber after it
   until a click on the meter clears it. The dot is solid while every handover is timed (frames drawn ahead: Play,
   and a hand's drag, coast and wheel), hollow where the mark stands on the frame clock alone (`sync=direct`).
   - **One rate** (the evening of 4 Dec). The line read `worst 60 · 1% 60 · 5% 60 fps ● 60 Hz · 2 skips`. His
@@ -3404,9 +3404,41 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
     single FPS and then the skips."* The rate is how many frames a second the last 60 frames of motion came at
     (`latency.js`, `recentFps`): 59 for a second after one skipped refresh, 30 on a device that draws every
     second refresh; amber under 85 in 100 of the rate the page draws at, red under 45. The count stands in the
-    line from the start, at `0 skips`, so that the counter is seen to be there. The worst, the 1% and the 5%,
-    and the screen's rate with how many of its refreshes the page draws, are in the tooltip.
-    `fn.sync.get().mark.face` is the line as it reads.
+    line from the start, at `0 skips`, so that the counter is seen to be there. The worst, the 1% and the 5%
+    are in the tooltip. (The screen's rate went there too, and came back into the line later that evening: the
+    next point.) `fn.sync.get().mark.face` is the line as it reads.
+  - **The screen's Hertz** (later that evening). His words: *"I used to have a Hertz indicator, 60 Hz, 120 Hz, so
+    maybe in addition to frames per second, that indicator should also have a Hertz representing the underlying
+    screen. Which would be 120 in some situations. But I still aim to keep frames per second at 60."* The line
+    reads `60 fps · 120 Hz · 2 skips`: the frames a second the page showed, the refreshes a second of the screen
+    it shows them on, the skips. (The `60 Hz` of the old line was the rate the page drew at: 60 on a 120 Hz
+    screen too.) Nothing in how the page draws or paces was changed for it.
+    - **What it is.** The beat of the browser's frame clock, which is all a page knows of the screen. The
+      monitor measures it for itself (`clock()` in `src/vsync.js`): `src/ahead.js` tells it of every frame in
+      which the browser calls one of the page's drawing loops (`onClock`), drawn in or not. Of the last 60
+      intervals it takes the short ones, since a late or a missed frame only makes an interval longer: the
+      interval 15 in 100 of the way up from the shortest (the fourth at least), and the mean of those within a
+      quarter of it. It says the nearest of the usual rates (24 to 240 Hz) when that is within 5 in 100, else
+      the whole number, and nothing before 16 intervals. A faster clock shows after nine of its beats; a slower
+      one when fewer than nine of the last sixty intervals are fast, a second at 60 Hz.
+    - **Why not the pacer's rate.** The pacers (`two-features-two-handles/src/motion-60hz.js`) follow a change
+      of the clock slowly on purpose, and the meter is to say what is, not what the page goes by. Where the two
+      differ the tooltip says so (`the page paces itself by 60 Hz just now`); where they agree it says how the
+      page draws on that screen (`the page draws every second refresh, 60 frames a second`).
+    - **Before anything has moved** the browser calls no loop of the page. The number is then what the pacer
+      found when the page opened, in the faint tone; after 16 beats of motion it is the monitor's own, in the
+      muted tone. A click on the meter clears the skips and keeps the Hertz.
+    - **What it read.** Headless Chrome: `— fps · 60 Hz · 0 skips` at rest, `60 fps · 60 Hz · 0 skips` under
+      Play. With a frame clock of timers at 120 Hz in the checks: `— fps · 120 Hz · 0 skips` at rest and
+      `60 fps · 120 Hz · 0 skips` under Play, the page drawing every second refresh. On the Pixel 9: `60 Hz`
+      under Play, `120 Hz` from the first tenths of a second under adb's finger, `60 Hz` again within a second
+      of the last touch ("The Hertz beside the frame clock", below).
+    - **What it cannot see:** the panel behind the browser's clock. Chrome on that phone runs the frame clock
+      at 60 Hz under Play while Android gives the panel's period as 8.3 ms, and a page has no other word of the
+      screen. So `60 Hz` there is Chrome's clock, not the panel; the tooltip says so on a phone.
+    - **For an agent:** `fn.sync.get()` has `clockHz` (the monitor's measure; 0 until it has one), `screenHz`
+      (the number in the line), `paceHz` and `every` (what the page goes by) and `mark.hz`; `fn.sync.hz()`
+      gives `{ clock, pace }` alone.
   - A **skip**, on a computer, is a frame the page was late for. Either the frame clock itself came late (1.4
     beats or more after the last), or the picture drawn for the frame was handed to the browser too late for its
     refresh: more than 0.32 of a refresh after the frame's time, 5.3 ms at 60 Hz. Slips within four frames of each
@@ -3488,8 +3520,10 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
     number is Chrome's reckoning from its own hand-over, and it was wrong there ("What is not counted on a
     computer", below).
   - **The frame clock changes its beat there.** Chrome asks the page for frames at 60 Hz at rest and under Play,
-    and at the panel's 120 Hz while a finger is down. The pacer follows after some forty frames, and stays at 120
-    when the finger lifts. A fixed frame of 16.7 ms read such stretches as late, or as early, so each picture is
+    and at the panel's 120 Hz while a finger is down. The pacer follows 0.8 to 1.1 s later (seven runs later that
+    night; "some forty frames", as this said, was read off the code), and stays at 120 when the finger lifts.
+    The line's Hertz shows the beat as it is ("The screen's Hertz", above). A fixed frame of 16.7 ms read such
+    stretches as late, or as early, so each picture is
     held against its own frame's interval, and a handover against the frame clock's own beat. (That evening I
     told him the page "takes the 120 Hz screen for a 60 Hz one". That was wrong: it is Chrome that asks for 60.)
   - **The counter stays in sight** (*"I want it to be reported while I'm browsing things"*). The line is the
@@ -3506,9 +3540,14 @@ that counts frames, read back with ScreenCaptureKit), the page's own clocks besi
     runs at 40 frames a second there, and the Kagome print brings a picture late to the screen four to six times
     a second; when a finger lifts off the pattern a picture can stand for 50 ms (2 lifts of 4 in one run; the
     page's main thread was busy for 18 ms at the lift, and I have not looked at what with); a Length slider under
-    adb's finger gave 14 to 20 skips in 8 s, run after run. One thing read off the code and not tried: while a finger is down and the
-    pacer still reads 60, the frames come twice as often, so Play may run at twice its speed for some forty
-    frames.
+    adb's finger gave 14 to 20 skips in 8 s, run after run. One thing was read off the code that evening and
+    measured later that night, once the tool set the pacer's rate beside the clock: at the first touch after
+    the page opens the pacer still reads 60 while the clock runs at 120, and the page draws at every beat, 80
+    to 120 frames a second, for the first three quarter seconds, until the pacer reads 120 (five runs of adb's
+    finger: 108, 120 and 96 a second in one, 120, 120 and 80 in another). The line shows it: `120 fps · 120 Hz`
+    at 0.2 s, and `60 fps · 120 Hz` from 1.9 s (the rate is of the last 60 frames). A drag follows the finger,
+    so nothing runs fast in it; whether Play, under a finger in that second, steps twice as often is still not
+    tried. Not mended either.
 - **Other refresh rates** (the shared `two-features-two-handles/src/motion-60hz.js`). The pacer knew 60, 120, 144
   and 240 Hz. On a 72, 75, 90, 100, 165, 180 or 200 Hz screen its rate stayed "60", and motion that steps once a
   frame ran 1.2 to 3.3 times too fast. Those rates are now found (on steadier evidence than the four, and never on
@@ -3546,7 +3585,7 @@ another display's and not counted: a window takes only the skips of the display 
 `tools/sync-android.mjs`, each run six to fifteen seconds). The tool finds every frame the page drew in Android's own list of
 when each of Chrome's buffers was presented, and asks two things: of the pictures Android presented later than
 their frame allows (by more than three quarters of a refresh of the panel), how many fall at a skip the mark
-counted; and of the skips the mark counted, how many have such a picture.
+counted; and of the skips the mark counted, how many have such a picture. (The line had no Hertz in it yet.)
 
 | the run | lasted | the meter read | late pictures in Android's record, counted | skips with a late picture in it |
 | --- | --- | --- | --- | --- |
@@ -3584,6 +3623,37 @@ frame clock 8.3 and 16.7 ms apart in no order and brings many pictures late agai
 the screen, the count follows them, and it is the hard case to check the count on; it is not what a hand does.
 Not held against the count either way: a picture a part of a refresh late (between a third and three quarters of
 one), and the first three frames of a stretch.
+
+**The Hertz beside the frame clock** (the same phone, later that night; the build with the Hertz in the line). The
+tool's own loop meets the frame clock as the page does, and ten times a second it sets the line's Hertz beside the
+beat that clock had in the half second before. A look agrees if the line shows a beat the clock kept at that look
+or within 1.2 s before it (the line holds a faster rate for up to a second, as it is meant to). Only looks at
+which the page was moving are judged: at rest the browser calls no loop of the page, and the line keeps the rate
+of its last motion.
+
+| the run | lasted | the meter read at the end | the Hertz in the line | the pacer went by | looks that agree | late pictures counted | skips with a late picture |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Play | 11.5 s | `61 fps · 60 Hz · 5 skips` | 60 Hz from 0.7 s | 60 Hz | 90 of 90 | 6 of 6 | 5 of 5 |
+| adb's finger: swipes across the pattern | 10.6 s | `60 fps · 60 Hz · 11 skips` | 120 Hz from the start, 60 Hz from 9.7 s | 60 Hz, 120 Hz from 1.0 s | 94 of 95 | 13 of 13 | 11 of 11 |
+| adb's finger: along a Length slider | 10.1 s | `59 fps · 120 Hz · 21 skips` | 120 Hz from the start | 60 Hz, 120 Hz from 1.1 s | 69 of 70 | 28 of 28 | 21 of 21 |
+| adb's finger: a turn of the Surface | 10.7 s | `60 fps · 60 Hz · 13 skips` | 120 Hz from 0.2 s, 60 Hz from 9.6 s | 60 Hz, 120 Hz from 0.9 s | 95 of 95 | 23 of 23 | 13 of 13 |
+
+Under the swipes the clock itself ran at 120 Hz for about 1.4 s at a time, five times, with 0.4 to 0.6 s at 60 Hz
+between; the line stayed at `120 Hz` through those gaps and fell to `60 Hz` when the last swipe was over. Under
+Play the clock came 685 times after 16.7 ms and 3 times after 8.3 ms, while Android gave the panel's period as
+8.3 ms.
+
+The line itself, read ten times a second in two shorter runs (`--faces`; not for comparing skips, since each look
+asks the page for its whole count):
+
+- adb's finger across the pattern, the first touch after the page opened: `— fps · 120 Hz · 0 skips` at 0.1 s,
+  `120 fps · 120 Hz` at 0.2 s, 98 to 120 fps until 1.0 s, then down through `87`, `75` and `65` to
+  `60 fps · 120 Hz · 2 skips` at 1.9 s, where the rate stayed; `60 fps · 60 Hz · 7 skips` from 5.8 s, after the
+  last swipe. The pacer read 60 Hz until 0.9 s: the page drew at every beat of the faster clock for that long
+  ("Nothing was mended", above).
+- Play: `— fps · 60 Hz · 0 skips`, then `30 fps · 60 Hz` at 0.4 s, rising to `60 fps · 60 Hz · 2 skips` at 1.4 s
+  and `61 fps · 60 Hz · 3 skips` at the end. (The low rate at the start I read as this: the rate is the mean of
+  the last 60 frames' intervals, and a long first interval stays in it for a second. Not looked into.)
 
 **What is not counted on a computer, because it was wrong on that screen: the browser's own time for each frame.** Chrome and
 Edge say when a frame reached the screen (Element Timing: a mark of a few pixels given a fresh first paint in
@@ -3641,13 +3711,18 @@ helper that goes away; and of the evening's work: the counter at the top of a sc
 every third frame with no skip between its steps, the counter above Zip it up, a step of the zip and a hand's
 turn of its patch counted, and Chrome on Android's way: asked without being told, the times as the count, a frame
 held up for 40 ms a skip with how late, one count of skips in its note, `fn.sync.frames()`, `sync=noprobe`,
-`sync=shown`); `test/screen.test.js` and `test/latency.test.js`; the recordings above; and the Pixel 9 beside
+`sync=shown`; and of the Hertz: in the line at rest and under Play, equal to the monitor's measure of the frame
+clock, kept through a reset, the phone's sentence in the note on the emulated phone, and with a frame clock of
+timers at 120 Hz, `120 Hz` before anything has moved and 60 frames a second on it under Play);
+`test/screen.test.js` and `test/latency.test.js`; the recordings above; and the Pixel 9 beside
 Android's record. On a machine whose headless browser starts its frames late the checks of frame timing cannot be
 made: the mini starts a blank page's frame 4.0 ms after the frame's time as a rule and one in ten after 6.5 ms,
 where the M5 has 1.7 and 2.1, and the mark, rightly, counts 30 skips in three seconds of Play there. Those 16
 checks are reported as not judged there (`n/a`, with the machine's numbers) when they fail; other sessions had
 them as "thirteen of the 40 checks of sync mark" that fail on the mini.
-**Not checked:** a hand on the phone (the fingers were adb's and the debugger's; `--do watch` records while he
+**Not checked:** the Hertz on a computer's screen at 120 Hz (the M5's own panel is set to 60 Hertz and the Dell
+runs at 60: a frame clock of timers stood in), or on any real screen at a rate other than 60 and 120; a hand on
+the phone (the fingers were adb's and the debugger's; `--do watch` records while he
 moves it); an iPad or iPhone, where the count is the page's lateness; another Android phone, and Chrome there in
 desktop mode; a screen at one of the new rates (they are simulated in the test); a screen
 other than the Dell for where "too late" begins; a real hand (the drags and the wheel above were sent through the
@@ -3681,11 +3756,14 @@ node tools/sync-android.mjs --print weave                      # (or kagome, com
 node tools/sync-android.mjs --stall 700:2,3,4,5,6,8,12 --seconds 14   # frames held up on purpose
 node tools/sync-android.mjs --do swipe                         # adb's finger across the pattern (or slide, turn)
 node tools/sync-android.mjs --do watch --seconds 20            # nothing is moved: a hand on the phone does it
+node tools/sync-android.mjs --do swipe --faces --seconds 6     # the whole line as it read, ten times a second (a look: not for comparing skips)
 node tools/sync-android.mjs --do drag                          # touches through the debugger (slowdrag, flick, two, slider, surface)
 node tools/sync-android.mjs --url https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html
 ```
 
-It prints what the meter read, the beats the frame clock came at, how many pictures Android presented late and how
+It prints what the meter read, the beats the frame clock came at, the Hertz in the line beside that clock as the
+tool's own loop meets it (with the rate the pacer went by, and the quarter seconds in which the page drew more
+than 75 frames a second), how many pictures Android presented late and how
 many of them are in the count, and each skip with its cause; it ends with `agrees with Android's record` (exit 0)
 or says which frames do not. `--out DIR` keeps the record and a picture of the phone's screen.
 
@@ -4899,7 +4977,11 @@ they open and with the marks shown, the bar on a phone, and the key itself enlar
   that a count of 60 after eight seconds may be one fault and not sixty; that the line is pinned to the top of the
   screen, over whatever scrolls under it, on a strip of ground as wide as its text; the heading of Zip it up a
   line lower; that a tap on the meter still clears the count, so that the note with the causes cannot be read on
-  a touch screen.
+  a touch screen. Of the Hertz (later that evening): that it is the beat of the frame clock as it is just now,
+  and so reads `60 Hz` under Play on his phone, and not the fastest beat the clock has been seen at; its place
+  in the middle of the line, in the muted tone; that before anything has moved it is the pacer's finding, in
+  the faint tone; that a faster clock shows after a dozen beats and a slower one after a second; the rates it
+  rounds to, within 5 in 100.
 - The famous ones in bags, and the scissors (Fri 4 Dec 2026): the eight signs and colours; a bag as a tray of up to
   eight of its own symbols round its sign; no word anywhere on the sheet, the names kept for a screen reader; the
   book kept as the icon; the scissors hidden strictly, on a wide window and with the cutting on too, so the ⓘ

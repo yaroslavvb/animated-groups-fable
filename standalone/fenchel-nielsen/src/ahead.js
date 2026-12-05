@@ -26,6 +26,8 @@ let port = null, posted = false, queue = [], nextId = 1;
 const waiting = new Map();        // our id -> { id, cb, raf, t }
 let handover = null;              // (told of every frame the browser asked for: its time, and how long after it the page answered)
 let lastT = -1;
+let clock = null, clockT = -1;    // (told of every frame in which the browser called a loop of the page, drawn in or not: its time, once)
+function beat(t) { if (clock && t !== clockT) { clockT = t; clock(t); } }
 
 function report(err) {
   if (typeof reportError === 'function') reportError(err);
@@ -61,11 +63,12 @@ function post() {
 
 /** As requestAnimationFrame(cb), for a loop that draws: cb(t) runs straight after the frame of time t, not inside it. */
 export function requestFrame(cb) {
-  if (!on || typeof MessageChannel !== 'function') return requestAnimationFrame(cb);
+  if (!on || typeof MessageChannel !== 'function') return requestAnimationFrame(clock ? (t) => { beat(t); cb(t); } : cb);
   const e = { id: nextId++, cb, raf: 0, t: 0 };
   waiting.set(e.id, e);
   e.raf = requestAnimationFrame((t) => {
     e.raf = 0;
+    beat(t);
     if (!e.cb) return;
     e.t = t;
     queue.push(e);
@@ -92,3 +95,9 @@ export function framesAhead() { return on && typeof MessageChannel === 'function
  * browser asked (a drawing that ran into the next frame), or something else on the page held the frame up.
  */
 export function onHandover(fn) { handover = typeof fn === 'function' ? fn : null; }
+/**
+ * fn(t) is called once for every frame in which the browser called one of the page's loops, whether anything is
+ * drawn in it or not: t the frame's time. The beat of those times is the screen's refresh rate as far as a page can
+ * know it (vsync.js, clock(): the Hertz in the line at the top). Nothing more is asked of the browser for it.
+ */
+export function onClock(fn) { clock = typeof fn === 'function' ? fn : null; }
