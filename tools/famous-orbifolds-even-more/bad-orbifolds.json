@@ -1,5 +1,15 @@
 {
   "bad-3": {
+    "peopleAndStory": [
+      "Ichiro Satake coined V-manifolds in 1956–1957 while studying Siegel modular varieties. In his 1976–1977 Princeton seminar, William Thurston sought a better name—trying 'manifolded' and 'foldamani' before a class vote pitting Chuck Giffen's 'origam', Dennis Sullivan's 'spatial dollop', and Bill Browder's 'orbifold' crowned orbifold.",
+      "In his 1978–1980 Princeton notes (Theorem 13.3.6), Thurston highlighted four small 'bad' exceptions at the heart of 2-orbifold uniformization, led by the teardrop S²(n). Peter Scott (1983) linked S²(n) to Herbert Seifert's 1933 fibrations of S³ and lens spaces, while Werner Geigle and Helmut Lenzing (1987) made ℙ(1, n) central to weighted projective lines.",
+      "Because S²(n) forbids constant curvature (Marc Troyanov 1991; Feng Luo and Gang Tian 1992) and fails K-stability (Julius Ross and Richard Thomas 2011), geometers asked what canonical metric survives. Lang-Fang Wu (1991, with Bennett Chow) proved normalized Ricci flow converges to a shrinking Ricci soliton, while Robert Bryant (2001) gave explicit Bochner–Kähler extremal metrics."
+    ],
+    "openQuestions": [
+      "High-dimensional orbifold connectivity (Michael Davis's question): Davis asked if every contractible orbifold is a manifold. Answering yes, Alexander Lytchak (2013) proved (2n − 2)-connected n-orbifolds are manifolds, and Christian Lange and Marco Radeschi (2023) sharpened the bound to n-connected n-orbifolds while constructing arbitrarily highly connected compact bad orbifolds; bad 4-orbifolds remain unclassified.",
+      "Orbifold Geometrization and Ricci flow: Thurston's 1981 Orbifold Theorem for 3-orbifolds without bad 2-suborbifolds was proved by Daryl Cooper, Craig Hodgson, and Steven Kerckhoff (2000), Michel Boileau, Bernhard Leeb, and Joan Porti (2005), and via Ricci flow by Bruce Kleiner and John Lott (2014); 4D orbifold Ricci flow stays open.",
+      "Orbifold Yau–Tian–Donaldson correspondence: Ross and Thomas (2011) introduced orbifold K-stability using ℙ(1, n) to explain why cscK metrics fail here; proving full equivalence between canonical Kähler metrics and stability for general singular polarized stacks remains an active frontier."
+    ],
     "structure": "Splitting the teardrop S²(3) into an orbifold disk D²(3) ≅ D² / ℤ₃ (π₁^orb = ⟨a | a³ = 1⟩) and a smooth cap D² glued along S¹ yields, via orbifold Van Kampen, π₁^orb(S²(3)) = ⟨a | a³ = 1, a = 1⟩ = 1. Hence S²(3) is orbifold simply connected and its own singular universal orbifold cover, proving it is bad (non-developable; χ_orb = 4/3, cost $2/3). Algebraically it is the effective smooth 1D Deligne–Mumford stack ℙ(1, 3) = [(ℂ² \\ {0}) / ℂ*] of weights (1, 3) over coarse space ℙ¹.",
     "deepConnections": [
       "Chen–Ruan orbifold cohomology and Geigle–Lenzing theory: the inertia stack I(ℙ(1, 3)) combines the untwisted sector (degrees 0, 2) with two twisted ℤ₃-sectors at [0 : 1] of ages 1/3 and 2/3, giving dim H*_{CR}(ℙ(1, 3); ℂ) = 4 and Poincaré polynomial 1 + t^{2/3} + t^{4/3} + t² (satisfying t²P(t⁻¹) = P(t)). In Geigle & Lenzing's (1987) weighted projective line theory, Coh(ℙ(1, 3)) is domestic (χ_orb > 0) with Grothendieck rank 1 + 3 = 4.",
@@ -16,6 +26,16 @@
     ]
   },
   "bad-23": {
+    "peopleAndStory": [
+      "Decades before V-manifolds or orbifolds existed, Herbert Seifert's landmark 1933 Acta Mathematica paper built circle fibrations of S³ whose regular fibers are (p, q) torus knots (such as the trefoil T(2, 3))—unknowingly realizing the non-uniformizable bad spindle S²(p, q) as the leaf space of a smooth 3-manifold.",
+      "Pierre Deligne and David Mumford (1969) compactified elliptic-curve moduli into a stack ℳ̄_{1,1} whose rigidification is ℙ(2, 3), tying the bad spindle to modular forms ℂ[E₄, E₆]. Thurston (1978–1980, Theorem 13.3.6) placed unequal spindles beside teardrops as the second orientable bad family, and Peter Scott (1983) translated Seifert's lens-space fibrations into orbifold geometry.",
+      "In 2020–2021, Pietro Ferrero, Jerome Gauntlett, Juan Manuel Pérez Ipiña, Dario Martelli, and James Sparks opened a new branch of holography by finding supersymmetric AdS₃ × S²(p, q) and AdS₂ × S²(p, q) black-hole solutions via an unexpected 'anti-twist' mechanism—going beyond topological-twist assumptions and uplifting 5D spindles to smooth 10D geometries via Seifert's 1933 circle fibration."
+    ],
+    "openQuestions": [
+      "Gravitational blocks and spindle holography: following Ferrero et al. (2021), Seyed Morteza Hosseini, Kiril Hristov, and Alberto Zaffaroni (2021) and Andrea Boido, Gauntlett, Martelli, and Sparks (2022–2023) explained spindle entropies via pole-glued gravitational blocks; extending off-shell localization beyond toric models stays open.",
+      "Twist versus anti-twist and accelerating black holes: constructing global rotating multi-charge accelerating AdS black holes with spindle horizons—and explaining why regular solutions with active scalars arise readily in the anti-twist class yet stay elusive in the twist class—remains open in supergravity.",
+      "Extremal Kähler metrics on weighted projective orbifolds: Ross and Thomas (2011) proved the Futaki/K-stability obstruction kills cscK metrics on ℙ(p, q) (p ≠ q) while Bryant (2001) gave Bochner–Kähler extremal metrics; characterizing extremal Kähler existence across general higher-dimensional weighted projective orbifolds stays open."
+    ],
     "structure": "Gluing orbifold disks D²(2) and D²(3) along S¹ yields, via orbifold Van Kampen, π₁^orb(S²(2, 3)) = ⟨a, b | a² = b³ = ab = 1⟩ = 1 (more generally π₁^orb(S²(p, q)) ≅ ℤ_d with d = gcd(p, q) and universal orbifold cover S²(p/d, q/d)). Because gcd(2, 3) = 1, the spindle is its own singular universal orbifold cover, hence bad (χ_orb = 5/6, cost $1 1/6); algebraically it is the effective weighted projective line ℙ(2, 3) = [(ℂ² \\ {0}) / ℂ*] with stabilizers ℤ₂ at [1 : 0] and ℤ₃ at [0 : 1].",
     "deepConnections": [
       "Moduli stack of elliptic curves ℳ̄_{1,1} and modular forms: over ℂ, the Deligne–Mumford compactification ℳ̄_{1,1} ≅ ℙ(4, 6) (Weierstrass coordinates g₂, g₃) is a μ₂-gerbe from the generic involution [−1]; its μ₂-rigidification is literally ℙ(2, 3). Puncturing the smooth cusp j = ∞ turns bad 23 (χ = 5/6) into the hyperbolic modular orbifold 23∞ = ℍ / PSL(2, ℤ) (χ = −1/6). Moreover, H⁰(ℙ(2, 3), 𝒪(k)) ≅ M_{2k}(SL(2, ℤ)) = ℂ[E₄, E₆]_{2k}, so Kawasaki's Riemann–Roch (1979) on ℙ(2, 3) recovers dim M_{2k}(SL(2, ℤ)) (including dim M₂ = 0 and dim M₁₂ = 2).",
@@ -33,6 +53,15 @@
     ]
   },
   "bad-star3": {
+    "peopleAndStory": [
+      "In Theorem 13.3.6 of his 1978–1980 Princeton lecture notes, William Thurston completed the bad 2-orbifold census by adding the mirror quotients of teardrops and spindles. In 1992, John Conway compressed Thurston's D²(; 3) into the stark two-character symbol ∗3, immediately highlighting that an Euler cost below 2 does not guarantee a spherical manifold cover.",
+      "Peter Scott's 1983 survey proved that no smooth Seifert 3-manifold can fiber over a base bearing corner reflectors like ∗3, because D₃ cannot act freely on a fibered solid torus. Francis Bonahon and Laurent Siebenmann (1985) and William Dunbar (1981 Princeton PhD thesis; 1988 Geometric orbifolds) extended Seifert theory to 3-orbifolds, proving good spherical 3-orbifolds do fiber over ∗3.",
+      "The mirror teardrop ∗3 springs a classic double trap on anyone testing goodness with quick shortcuts: unlike S²(3), it is NOT orbifold simply connected (π₁^orb ≅ ℤ₂), AND its Euler ratio 2/χ_orb = 3 is an exact integer matching the good cyclic sphere 33—yet Lagrange's theorem rules it out immediately because its corner stabilizer D₃ has order 6 > 3."
+    ],
+    "openQuestions": [
+      "Bad higher-dimensional orbifolds with reflector corners: Bonahon–Siebenmann (1985), Dunbar (1988), and Michel Boileau, Sylvain Maillot, and Joan Porti (2003) showed how 3-orbifold geometrization controls reflector strata once bad 2-suborbifolds like ∗3 are excluded; classifying non-developable 4-orbifolds with mirror corners remains wide open.",
+      "Boundary Ricci flow and real orbifold invariants: Lang-Fang Wu's (1991) shrinking Ricci soliton on S²(3) is meridian-symmetric and descends to ∗3; characterizing Ricci-flow convergence on general orbifolds with totally geodesic mirror boundaries and corner reflectors—and computing real Gromov–Witten invariants of [ℙ(1, n)/ℤ₂]—remains active research."
+    ],
     "structure": "A topological disk bounded by one mirror arc pinched at a single 60° corner reflector (local group D₃ = ⟨r₁, r₂ | r₁² = r₂² = (r₁r₂)³ = 1⟩), the mirror teardrop ∗3 = D²(; 3) identifies both corner edges along the same smooth boundary loop, forcing r₁ = r₂ and collapsing π₁^orb(D²(; 3)) to ⟨r | r² = 1⟩ ≅ ℤ₂. Despite nontrivial π₁^orb, its universal orbifold cover stops at the singular teardrop S²(3) (degree 2), proving it is bad (χ_orb = 2/3, cost $1 1/3). Algebraically it is the ℤ₂ real-structure quotient ℙ(1, 3) / Gal(ℂ/ℝ) under [z₀ : z₁] ↦ [z̄₀ : z̄₁].",
     "deepConnections": [
       "No constant-curvature geodesic monogons: Gauss–Bonnet for a geodesic 1-gon of interior angle α demands ∫ K dA = π + α. On S² (K = +1), every closed geodesic is a great circle closing smoothly at α = π (hemisphere ∗), while E² and H² geodesics never self-intersect—ruling out any constant-curvature 60° monogon. In real algebraic geometry, ∗3 is the real orbifold quotient of ℙ(1, 3) along its real locus ℝℙ(1, 3) ≅ S¹.",
@@ -49,6 +78,15 @@
     ]
   },
   "bad-star23": {
+    "peopleAndStory": [
+      "Completing Thurston's four-family bad list in Theorem 13.3.6 (1978–1980), the unequal mirror lune D²(; p, q) (p ≠ q) received John Conway's label ∗23 in 1992. In The Symmetries of Things (2008, with Heidi Burgiel and Chaim Goodman-Strauss), Conway set ∗23 beside the good spherical lunes ∗22 and ∗33 to dramatize how one digit breaks uniformizability.",
+      "Robert Fricke and Felix Klein (1890) studied the modular reflection triangle ∗23∞ = ℍ / PGL(2, ℤ) and the real locus of elliptic curves; sealing its cusp at j = ∞ turns that hyperbolic triangle straight into bad ∗23 = ℙ(2, 3) / Gal(ℂ/ℝ). Francis Bonahon and Laurent Siebenmann (1985), William Dunbar (1988), and Boileau–Maillot–Porti (2003) classified spherical Seifert 3-orbifolds over ∗pq.",
+      "In physics, slicing spindles into bordered disks sparked a surprise right after the 2020–2021 spindle breakthrough: Ibrahima Bah, Federico Bonetti, Ruben Minasian, and Emily Nardoni (2021) alongside Christopher Couzens, Koen Stemerdink, and Damian van de Heisteeg (2021) built supersymmetric supergravity solutions on 'discs' (half-spindles with brane boundaries) dual to 4D Argyres–Douglas SCFTs."
+    ],
+    "openQuestions": [
+      "Holography on orbifold discs and orientifolded spindles: extending gravitational-block and anomaly-inflow formalisms from closed spindles S²(p, q) to bordered orbifold discs, half-spindles, and orientifolded ∗pq reductions—and matching exact superconformal indices for Argyres–Douglas duals—remains active in string theory.",
+      "Real moduli and non-developable mirror cobordisms: just as ∗23 compactifies ℍ / PGL(2, ℤ) as the real quotient of ℙ(2, 3), characterizing real algebraic stacks with corner-reflector quotients and deciding which higher-dimensional reflection orbifolds bound good or bad orbifolds (beyond 3D Seifert theory) remains open."
+    ],
     "structure": "As a topological disk bounded by two mirror arcs meeting at 90° (D₂) and 60° (D₃) corner reflectors, the mirror spindle ∗23 = D²(; 2, 3) has orbifold Van Kampen presentation π₁^orb(D²(; 2, 3)) = ⟨r₁, r₂ | r₁² = r₂² = (r₁r₂)² = (r₁r₂)³ = 1⟩. Since (r₁r₂)² = (r₁r₂)³ = 1 forces r₁ = r₂, both boundary reflections collapse to one involution in π₁^orb ≅ ℤ₂ (in general π₁^orb(D²(; p, q)) ≅ D_d of order 2d, d = gcd(p, q), with universal cover S²(p/d, q/d)). Here d = 1, so the universal orbifold cover stops at bad S²(2, 3) (χ_orb = 5/12, cost $1 7/12).",
     "deepConnections": [
       "Compactification of modular reflection orbifold ∗23∞ = PGL(2, ℤ): just as ℙ(2, 3) compactifies 23∞ = ℍ / PSL(2, ℤ) at j = ∞, ∗23 = ℙ(2, 3) / Gal(ℂ/ℝ) compactifies ∗23∞ = ℍ / PGL(2, ℤ). Filling in the cusp τ = i∞ merges the vertical mirrors Re(τ) = 0 and Re(τ) = 1/2 smoothly across j = ∞, yielding a mirror lune whose interior parametrizes elliptic curves up to conjugation and whose boundary arcs parametrize real elliptic curves split at j = 0 and j = 1728.",

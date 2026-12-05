@@ -16,6 +16,16 @@
       "Universal generic ℤ₂ stabilizer: Because every genus-2 curve admits a unique hyperelliptic involution ι, M₂ carries a generic ℤ₂ orbifold stabilizer at every point—a phenomenon that never recurs for g ≥ 3, where generic curves have trivial automorphism group.",
       "Minimal non-trivial Hatcher–Thurston pants complex: Σ₂ is the smallest closed surface admitting two distinct topological pants graphs (theta and dumbbell), linked by elementary A-moves and S-moves in an infinite 1-connected pants complex (Hatcher & Thurston 1980).",
       "Key sources: D. Mumford (J. Analyse Math. 18, 1967); J. S. Birman & H. M. Hilden (Ann. of Math. 97, 1973); S. P. Humphries (LNM 722, 1979); S. A. Wolpert (Ann. of Math. 117, 1983); M. Mirzakhani (Invent. Math. 167, 2007); A. Strohmaier & V. Uski (Comm. Math. Phys. 317, 2013); J. Bonifacio (JHEP 2022)."
+    ],
+    "peopleAndStory": [
+      "Origin: Bernhard Riemann launched moduli theory in 1857 by counting 3g − 3 complex parameters—making genus 2 (three complex moduli) the first case varying beyond elliptic curves. Oswald Teichmüller (1939–1940) then introduced marked surfaces and extremal quasiconformal maps before his wartime death in 1943.",
+      "Lineage: Because Teichmüller’s wartime papers lacked full analytic proofs, Lars Ahlfors (1954) and Lipman Bers (1960) rebuilt the theory via Beltrami differentials. David Mumford (1967) found H₁(Mod(Σ₂)) ≅ ℤ₁₀, Joan Birman & Hugh Hilden (1971–1973) tied Mod(Σ₂) to 6-braids, and Maryam Mirzakhani (2004, 2007)—later collaborating with Peter Zograf (2015)—computed Weil–Petersson volumes.",
+      "Surprise: In late 2021–2022, physicists Petr Kravchuk, Dalimil Mazáč & Sridip Pal and James Bonifacio brought conformal-bootstrap crossing equations from quantum field theory onto hyperbolic surfaces. Using semidefinite programming instead of trace formulas, Bonifacio’s bound λ₁ ≤ 3.8388977 landed within 1.1 × 10⁻⁵ of Bolza’s 3.8388873."
+    ],
+    "openQuestions": [
+      "Does Bolza maximize λ₁? (open): Felix Jenni (1984) proved the Bolza surface uniquely maximizes the genus-2 systole, and Bonifacio’s 2022 bootstrap leaves a margin barely over 10⁻⁵, yet an exact proof that Bolza maximizes λ₁ across all hyperbolic genus-2 metrics remains open.",
+      "Genus-2 isospectrality (open): After Marie-France Vignéras (1980), Toshikazu Sunada (1985), Peter Buser (1986), and Robert Brooks & Richard Tse (1987) built isospectral non-isometric hyperbolic surfaces for all g ≥ 4, genus 2 resisted; no constant-curvature pair is believed to exist, still unproved.",
+      "Linearity (2000–2001) & Witten’s conjecture (2004–2007): Mustafa Korkmaz (2000) and Stephen Bigelow & Ryan Budney (2001) proved Mod(Σ₂) is linear via Birman–Hilden and Lawrence–Krammer braids, while Mirzakhani’s 2004 thesis re-proved Edward Witten’s 1991 conjecture (first proved by Maxim Kontsevich in 1992) purely via hyperbolic geometry."
     ]
   },
   "ooo": {
@@ -35,6 +45,16 @@
       "Codimension-1 hyperelliptic locus and Torelli ramification subtlety: Unlike genus 2, H₃ has complex dimension 2g − 1 = 5 inside 6-dimensional M₃; hyperelliptic genus-3 curves map 2-to-1 onto a smooth conic in ℙ² rather than embedding as quartics, and by Noether's theorem and Oort & Steenbrink (1980), the differential of the Torelli map 𝒯₃ → ℍ₃ is injective off H₃ while ramifying of order 2 along H₃ (where the hyperelliptic involution ι induces −I ∈ Aut(Jac C), unlike non-hyperelliptic curves where −I is not induced by any curve automorphism).",
       "Compact Klein metric vs. cusped congruence quotient ℍ²/Γ(7): The compact hyperbolic Klein quartic is ℍ²/K for the index-168 normal subgroup K ◁ Δ(2, 3, 7), whereas the congruence quotient ℍ²/Γ(7) of PSL(2, ℤ) (23∞) is a 24-times punctured genus-3 surface whose compactification by filling its 24 cusps recovers the same complex algebraic curve X(7) with a completely distinct hyperbolic metric.",
       "Key sources: F. Klein (Math. Ann. 14, 1879); J. Powell (Proc. AMS 68, 1978); D. Johnson (Ann. of Math. 118, 1983); P. Schmutz (Geom. Funct. Anal. 3, 1993); M. Kontsevich & A. Zorich (Invent. Math. 153, 2003); M. Fortier Bourque & B. Petri (2023); S. Levy (ed.), The Eightfold Way (1999)."
+    ],
+    "peopleAndStory": [
+      "Origin: Before Felix Klein’s 1879 modular quartic, Julius Plücker (1834) discovered that every smooth plane quartic carries 28 bitangent lines, igniting a century of genus-3 geometry. Frans Oort & Kenji Ueno (1973) confirmed genus 3 is the last genus where every indecomposable principally polarized abelian variety is a Jacobian.",
+      "Lineage: Mapping class groups reach generic behavior at genus 3: Jerome Powell (1978) proved Mod(Σ_g) is perfect for g ≥ 3 (erasing Mumford’s ℤ₁₀ torsion), Dennis Johnson (1983) defined his homomorphism on the Torelli group I(Σ₃), Pavel Katsylo (1996) proved M₃ is rational, and Maxime Fortier Bourque & Bram Petri (2021/2024) proved Klein maximizes λ₁ multiplicity at 8.",
+      "Surprise: Geometers long assumed maximal symmetry forces maximal systole—as Bolza does at genus 2—until Paul Schmutz (1993) built an arithmetic surface M(3) from the (2, 3, 12) triangle group with systole 2 arccosh(2 + √3) ≈ 3.983, beating Klein’s 3.936. Likewise, Takuya Sakasai (2012) resolved the lingering ℤ₂ ambiguity in H₂(Mod(Σ₃)) ≅ ℤ ⊕ ℤ₂."
+    ],
+    "openQuestions": [
+      "Global genus-3 systole maximizer (open): Paul Schmutz (1993) conjectured that his arithmetic surface M(3) maximizes the systole across all of M₃, yet proving rigorously that no point in 12-dimensional T₃ exceeds 2 arccosh(2 + √3) remains unsolved.",
+      "Linearity of Mod(Σ₃) & genus-3 isospectrality (open): Because generic genus-3 curves are non-hyperelliptic, the 2000–2001 linearity proofs stop at genus 2, leaving linearity of Mod(Σ_g) open for g ≥ 3. Likewise, while Brooks & Tse (1987) built variable-curvature isospectral genus-3 surfaces, hyperbolic pairs remain open.",
+      "Spectral gap at Klein’s quartic (open): James Bonifacio’s 2022 conformal bootstrap proved λ₁ ≤ 2.678483 in genus 3—hugging Klein’s λ₁ ≈ 2.678—and Fortier Bourque & Petri (2021/2024) proved Klein uniquely maximizes λ₁ multiplicity at 8, yet whether Klein maximizes λ₁ itself remains open."
     ]
   },
   "oooo": {
@@ -54,6 +74,16 @@
       "Why no genus-4 Hurwitz surface exists: Hurwitz's formula 84(g − 1) permits order 252 at g = 4, yet no group of order 252 = 2² · 3² · 7 is a quotient of the perfect triangle group Δ(2, 3, 7) (every group of order 252 is solvable and cannot be generated by elements of orders 2, 3, 7 with product 1); Wiman (1895) proved S₅ (order 120, realized uniquely by Bring's curve) is the sharp maximum at genus 4.",
       "Genus 4 as a multi-front geometric threshold: At g = 4, M_g first acquires positive codimension inside A_g (Schottky problem), the hyperelliptic locus first reaches codimension ≥ 2, and generic curves carry exactly two g¹₃ trigonal series before trigonal curves themselves become special at g = 5.",
       "Key sources: F. Schottky (J. Reine Angew. Math. 102, 1888); A. Wiman (1895); J.-I. Igusa (J. Fac. Sci. Univ. Tokyo 28, 1981); J. Harer (Invent. Math. 72, 1983); G. Riera & R. E. Rodríguez (Pacific J. Math. 154, 1992); M. Weber (Pacific J. Math. 220, 2005); T. Sakasai (Algebr. Geom. Topol. 12, 2012); H. W. Braden & L. Disney-Hogg (Eur. J. Math., 2024)."
+    ],
+    "peopleAndStory": [
+      "Origin: In 1888 Friedrich Schottky noticed Riemann’s 3g − 3 count (9) first drops below the g(g + 1)/2 dimension (10) of abelian varieties, finding a weight-8 Siegel cusp form J₈ vanishing on genus-4 Jacobians. Earlier, George Jerrard (1834) revived Erland Bring’s 1786 quintic before Klein (1884) and Anders Wiman (1895) crowned Bring’s curve.",
+      "Lineage: Resolving Schottky united three fields: Jun-ichi Igusa (1981) proved J₈ = 0 is irreducible and cuts out J̄₄ exactly; Takahiro Shiota (1986) proved Sergei Novikov’s KP-hierarchy conjecture in every genus; John Harer (1983, g ≥ 5) and Korkmaz & Stipsicz (2003, after Pitsch 1999) proved H₂(Mod(Σ_g)) stabilizes to ℤ at g = 4; and Riera–Rodríguez (1992) and Matthias Weber (2005) split Bring’s Jacobian.",
+      "Surprise: Because Schottky’s single theta equation J₈ = 0 worked so cleanly at genus 4, geometers hoped Schottky–Jung relations would isolate Jacobians in higher genera too. Ron Donagi (1987) overturned that hope at genus 5 by proving the big Schottky locus contains extraneous components—including intermediate Jacobians of cubic threefolds."
+    ],
+    "openQuestions": [
+      "Geometric Schottky problem for g ≥ 5 (open): Igusa (1981) settled genus 4 via J₈ = 0 and Shiota (1986) settled every genus via Novikov’s KP soliton conjecture, yet finding minimal Siegel modular forms cutting out J̄_g with no extraneous components for g ≥ 5 remains open.",
+      "Coleman–Oort conjecture (disproved at g = 4, open for g ≥ 8): Robert Coleman and Frans Oort asked if positive-dimensional Shimura subvarieties can lie generically in the Torelli locus for g ≥ 4. Johan de Jong & Rutger Noot (1991) found counterexamples at g = 4 (e.g. y⁵ = x(x − 1)(x − λ)), pushing the threshold to g ≥ 8.",
+      "Minimal isospectral genus (1987) & genus-4 systole (open): Robert Brooks & Richard Tse (1987) proved genus 4 is the smallest known genus with isospectral non-isometric closed hyperbolic surfaces (after Vignéras 1980 and Buser 1986), while the global maximal-systole surface in T₄ remains unknown."
     ]
   },
   "ooooooo": {
@@ -73,6 +103,16 @@
       "Why three order-7 classes in PSL(2, 8) still give a UNIQUE genus-7 Hurwitz curve: Although PSL(2, 8) has three conjugacy classes of order-7 elements—potentially giving three distinct kernels in Δ(2, 3, 7)—the Frobenius field automorphism x ↦ x² of 𝔽₈ generates Gal(𝔽₈/𝔽₂) ≅ ℤ₃ and cycles all three classes in PΓL(2, 8) = PSL(2, 8) ⋊ ℤ₃, identifying the three quotients into a single curve defined over ℚ (Macbeath 1965).",
       "Homological stability of Mod(Σ₇): Generated by 2g + 1 = 15 Humphries Dehn twists, Mod(Σ₇) sits comfortably inside Harer's stability regime, where H₁ = 0, H₂ ≅ ℤ, and low-degree rational cohomology matches the Mumford–Morita–Miller tautological ring ℚ[κ₁, κ₂, …] (Madsen & Weiss 2007).",
       "Key sources: A. M. Macbeath (Proc. London Math. Soc. 15, 1965); K. Wohlfahrt (Glasgow Math. J. 27, 1985); P. Buser & P. Sarnak (Invent. Math. 117, 1994); S. Mukai (Amer. J. Math. 117, 1995); M. Katz, M. Schaps & U. Vishne (Math. Res. Lett. 14, 2007); R. A. Hidalgo (2017); J. Maciejko & S. Rayan (PNAS 119, 2022)."
+    ],
+    "peopleAndStory": [
+      "Origin: Robert Fricke noted the order-504 group PSL(2, 8) acting on a genus-7 quotient of (2, 3, 7) in 1899, yet its explicit geometry waited for Alexander Murray Macbeath (1965) and Klaus Wohlfahrt’s 1985 equations over ℚ(cos 2π/7). Meanwhile, Francesco Severi (1915) proved M_g is unirational for g ≤ 10, inspiring hopes that every M_g was unirational.",
+      "Lineage: Genus 7 became an unexpected crossroads: Shigeru Mukai (1995) realized general genus-7 curves as linear sections OG(5, 10) ∩ ℙ⁶ of the spinor variety; Peter Buser & Peter Sarnak (1994) and Mikhail Katz, Mary Schaps & Uzi Vishne (2007) built logarithmic-systole towers from Macbeath’s surface; and Maciejko & Rayan (2022) used it for hyperbolic Bloch bands.",
+      "Surprise: Severi’s unirationality conjecture collapsed when Joe Harris & David Mumford (1982, odd g ≥ 25) and David Eisenbud & Joe Harris (1987, g ≥ 24) proved M_g is of general type (extended to g = 22, 23 by Farkas, Jensen & Payne 2020–2021). That made Mukai’s 1995 spinor model doubly striking: at genus 7, one Spin(10) representation still parametrizes general curves linearly."
+    ],
+    "openQuestions": [
+      "Breaking (4/3) log g systoles (open): Buser & Sarnak (1994) and Katz, Schaps & Vishne (2007) built Hurwitz congruence towers from Macbeath’s Σ₇ with systole ≥ (4/3) log g − C vs. the 2 log g upper bound. Shotaro Makisumi (2013) proved 4/3 is sharp for congruence towers, leaving non-congruence surfaces open.",
+      "Is g = 7 the Coleman–Oort ceiling? (open): Positive-dimensional Shimura subvarieties generically inside the Torelli locus are known up through genus 7, while Xin Lu & Kang Zuo ruled them out on the hyperelliptic locus for g ≥ 8; proving whether g = 7 is the global ceiling across M_g remains open.",
+      "Large-genus spectral gap (resolved 2023–2025) & rationality of M₇ (open): Will Hide & Michael Magee (2023, random covers) and Nalini Anantharaman & Laura Monk (2025, random Weil–Petersson surfaces) proved large-genus surfaces reach λ₁ → 1/4 (joining Ib Madsen & Michael Weiss’s 2007 proof of Mumford’s 1983 conjecture), while rationality of M₇ remains open."
     ]
   },
   "o2": {
@@ -92,6 +132,15 @@
       "Torsion-free H₁^orb despite elliptic torsion: H₁^orb(o2) ≅ ℤ² has zero torsion even though π₁^orb(o2) contains order-2 rotations—an algebraic obstruction forcing every abelian cover of o2 to remain singular at all preimages of the cone point.",
       "Single cusp end in moduli space: Because o2 carries only one cone point, no cone-collision boundary exists; M(o2) has a single cusp end (ℓ → 0 → 2∞∞), mirroring the single cusp of the modular curve M_{1,1} ≅ ℍ²/PSL(2, ℤ).",
       "Key sources: M. Troyanov (Trans. AMS 324, 1991); W. M. Goldman (Geom. Topol. 7, 2003); S. P. Tan, Y. L. Wong & Y. Zhang, 'Generalizations of McShane's identity to hyperbolic cone-surfaces' (J. Diff. Geom. 72, 2006); N. Do & P. Norbury, 'Weil–Petersson volumes and cone surfaces' (Geom. Dedicata 141, 2009)."
+    ],
+    "peopleAndStory": [
+      "Origin: Hyperbolic cone surfaces crystallized in William Thurston’s 1978–1980 Princeton notes on orbifolds and 3-manifold Dehn surgery, where widening a cone angle deforms a cusp into a closed manifold. Robert McOwen (1988) and Marc Troyanov (1991) supplied the PDE uniformization theorem guaranteeing a unique hyperbolic metric on o2 for every angle θ < 2π.",
+      "Lineage: Its trace variety x² + y² + z² − xyz = 2—studied since Robert Fricke & Felix Klein (1897) and mapped dynamically by William Goldman (2003)—tied character varieties to moduli volumes. Ser Peow Tan, Yan Loi Wong & Ying Zhang (2006) extended Greg McShane’s torus identity to θ ≤ π, and Norman Do & Paul Norbury (2009) evaluated Mirzakhani’s V_{1,1}(L) at L = iπ.",
+      "Surprise: Researchers initially hoped Mirzakhani’s imaginary-length trick L = iθ would compute Weil–Petersson volumes uniformly up to θ = 2π. Instead, Tan–Wong–Zhang (2006) and Do–Norbury (2009) uncovered a sharp geometric barrier right at o2’s exact angle θ = π: past π, simple-geodesic pants decompositions fail, breaking naive analytic continuation."
+    ],
+    "openQuestions": [
+      "Weil–Petersson volumes past θ = π (active): Why does Mirzakhani’s polynomial continuation hold through o2 (θ = π) yet break down for π < θ < 2π? Do, Norbury, Greg McShane, and later authors traced the obstruction to failing pants decompositions and wall-crossing in Penner-type λ-lengths, leaving general closed-form large-angle volumes active.",
+      "Hyperbolic (1988–1991) vs. spherical cone metrics (active): McOwen (1988) and Troyanov (1991) completely settled hyperbolic cone metrics like o2 from Gauss–Bonnet alone, whereas spherical cone metrics resisted classification until Gabriele Mondello & Dmitri Panov (2016) uncovered subtle holonomy and angle constraints, with moduli topology still open."
     ]
   },
   "o33": {
@@ -111,6 +160,15 @@
       "Why a second cone unlocks an abelian manifold cover: On a once-coned torus o3, [a, b] c = 1 forces c = 0 in abelianization and prevents any abelian manifold cover (just as on o2); adding a second 3-cone gives [a, b] c₁ c₂ = 1, whose abelianization c₁ + c₂ = 0 admits the faithful ℤ₃ quotient c₁ ↦ 1, c₂ ↦ −1 resolving both singularities simultaneously.",
       "Two distinct pants-graph topologies on o33: T(o33) admits both a separating pants decomposition (handle cuff + separating waist enclosing both cones) and a non-separating decomposition (two non-separating loops separating the cones into two 3ff pants), linked by a single Hatcher–Thurston elementary move.",
       "Key sources: J. S. Birman (Comm. Pure Appl. Math. 22, 1969); M. Troyanov (Trans. AMS 324, 1991); S. P. Tan, Y. L. Wong & Y. Zhang (J. Diff. Geom. 72, 2006); C. T. McMullen (Ann. of Math. 165, 2007); N. Do & P. Norbury (Geom. Dedicata 141, 2009)."
+    ],
+    "peopleAndStory": [
+      "Origin: The moduli space T_{1,2} behind o33 rests on Joan Birman’s 1969 exact sequence 1 → π₁(Σ_{1,1}) → PMod(Σ_{1,2}) → Mod(Σ_{1,1}) → 1, proving that pushing one marked point around loops of a torus creates mapping classes unseen on a once-marked torus. Combined with McOwen (1988) and Troyanov (1991), o33 realizes T_{1,2} cleanly with two 120° cones.",
+      "Lineage: Three traditions converge on o33: Birman’s (1969) braid-and-pushing topology; Tan, Wong & Zhang (2006) and Do & Norbury (2009), who placed o33 (angle 2π/3 < π) strictly inside the polynomial Weil–Petersson regime; and Curtis McMullen (2007), who used twice-marked tori in M_{1,2} to parametrize genus-2 covers sweeping out eigenform loci in H(1, 1).",
+      "Surprise: Adding a second 120° cone looks like extra complexity compared with o2, yet it actually unlocks an abelian manifold cover. On o2 (or o3), [a, b]c = 1 kills the lone cone in abelianization, blocking every abelian cover; on o33, c₁ + c₂ = 0 in H₁^orb ≅ ℤ² ⊕ ℤ₃ lets the two cones cancel cleanly into a 3-sheeted cyclic cover by Σ₃."
+    ],
+    "openQuestions": [
+      "Conical Weil–Petersson completions & collisions (active): Because o33’s angles satisfy 2π/3 < π, Do & Norbury’s (2009) volume 175π⁴/972 is exact; understanding the full metric completion and curvature of conical Weil–Petersson moduli (Rafe Mazzeo & Hartmut Weiss 2017) as angles cross θ₁ + θ₂ = 2π and cone points collide remains active.",
+      "Orbit closures of branched torus covers (g = 2 solved, higher g open): Curtis McMullen (2007) classified SL(2, ℝ)-orbit closures of genus-2 covers branched over M_{1,2}, foreshadowing Alex Eskin & Maryam Mirzakhani’s (2013/2018) measure-rigidity theorem; classifying all algebraic orbit closures in higher-genus branched-torus loci remains open."
     ]
   },
   "2223": {
@@ -130,6 +188,15 @@
       "Why the minimal Galois manifold cover is D₆ (degree 12) and not A₄: Because x₄ vanishes in H₁^orb(2223) ≅ ℤ₂², resolving all four cones requires a non-abelian quotient generated by three involutions whose product has order 3; A₄ fails (all involutions in A₄ lie in V₄), whereas D₆ ≅ S₃ × ℤ₂ succeeds via two reflections plus the central 180° involution, giving the minimal degree-12 genus-2 cover oo → 2223.",
       "Tying 23× at area π/3 while doubling ∗2223: 2223 shares the exact minimal area π/3 with Conway's mirror-free non-orientable 23× (1D moduli), whereas permitting mirror boundaries allows deformable hyperbolic orbifolds down to ∗2223 (area π/6, 1D moduli).",
       "Key sources: C. L. Siegel (Ann. of Math. 46, 1945); W. P. Thurston, Geometry and Topology of Three-Manifolds (Ch. 13, 1978–1980); L. A. Takhtajan & P. G. Zograf (Trans. Amer. Math. Soc. 355, 2003); S. Baba & H. Granath (Canad. J. Math. 60, 2008); N. Do & P. Norbury (Geom. Dedicata 141, 2009)."
+    ],
+    "peopleAndStory": [
+      "Origin: After Carl Ludwig Siegel (1945) proved the rigid triangle 237 minimizes orientable hyperbolic area (π/21), William Thurston’s 1978–1980 Princeton notes (Ch. 13) and John Conway’s 1992 Durham census singled out 2223 (area π/3) as the exact minimal-area threshold where continuous Teichmüller moduli first awaken among closed orientable 2-orbifolds.",
+      "Lineage: Uniformizing four-cone spheres reaches back to Henri Poincaré (1884) and Karl Heun’s 1889 differential equation. A century later, Leon Takhtajan & Peter Zograf (1987, 2003) proved Heun accessory parameters equal derivatives of the Liouville action (the Weil–Petersson Kähler potential), while Srinath Baba & Håkan Granath (2008) pinned down its discriminant-6 Shimura point.",
+      "Surprise: Even for 2223’s tiny group, intuition about its minimal Galois manifold cover misfires: one might guess A₄ (order 12) resolves its three 2-cones and one 3-cone into Σ₂, mirroring A₄ on o2. Yet every involution in A₄ lies inside abelian V₄, so three involutions can never multiply to order 3—forcing the minimal Galois cover onto D₆ ≅ S₃ × ℤ₂."
+    ],
+    "openQuestions": [
+      "Poincaré’s accessory parameter problem (open in closed form): Posed by Felix Klein and Henri Poincaré in 1884, expressing the Fuchsian accessory parameter of a Heun equation like 2223 in closed form remains open; Takhtajan & Zograf (1987, 2003) tied it to the Liouville action, and CFT recursion computes it numerically, but no closed formula exists.",
+      "Arithmetic fibers in deformable orbifold moduli (active): Whereas Kisao Takeuchi (1977) completely enumerated all 85 arithmetic triangle groups, deformable 1D families like T(2223) hold only sporadic arithmetic points such as the discriminant-6 Shimura quotient (Baba & Granath 2008); classifying all arithmetic fibers in cone-sphere moduli remains open."
     ]
   },
   "3333": {
@@ -149,6 +216,15 @@
       "Why V_{0,4}(3333) = 4 V_{0,4}(2223) exactly: Because 3333 → 2223 is a universal degree-4 orbifold covering across all of T_{0,4}, pulling back the hyperbolic metric multiplies the Weil–Petersson Kähler form on the 1-complex-dimensional Teichmüller disk by 4, explaining the exact ratio 10π²/9 = 4 × (5π²/18).",
       "Generic V₄ orbifold stabilizer vs. 2223: Although T(3333) and T(2223) are identically ℍ², the unlabeled moduli stack M(3333) carries generic stabilizer V₄ everywhere because all four cones share order 3, whereas M(2223) has trivial generic stabilizer because its unique order-3 cone breaks V₄.",
       "Key sources: É. Picard (Acta Math. 2, 1883); P. Deligne & G. D. Mostow (Publ. Math. IHÉS 63, 1986); S. P. Tan, Y. L. Wong & Y. Zhang (J. Diff. Geom. 72, 2006); N. Do & P. Norbury (Geom. Dedicata 141, 2009); B. Farb & D. Margalit, A Primer on Mapping Class Groups (2012)."
+    ],
+    "peopleAndStory": [
+      "Origin: Spheres with four equal order-3 cones entered complex analysis via Émile Picard’s 1883 study of hypergeometric periods of triple covers y³ = ∏(x − aᵢ)^{mᵢ}. Decades later, M. C. Escher’s 1960 woodcut Circle Limit IV (Heaven and Hell) materialized its mirror quotient ∗3333 long before graphics tools made 3333 the standard four-cone pillow testbed.",
+      "Lineage: Pierre Deligne & G. Daniel Mostow (1986) built Picard’s monodromy into a celebrated classification of complex hyperbolic lattices and ball quotients from cone spheres. William Thurston (1987 preprint; published 1998 in Shapes of Polyhedra) re-derived and enlarged their list via flat cone metrics on S², while Tan–Wong–Zhang (2006) and Do–Norbury (2009) computed 3333’s volume 10π²/9.",
+      "Surprise: Thurston’s 1987 geometric rediscovery of the Deligne–Mostow list deeply impressed peers—including Mostow, to whom Thurston demonstrated his computer program visualizing these complex hyperbolic orbifolds—when elementary flat cone-angle polyhedra on S² reproduced and enlarged years of intricate hypergeometric monodromy calculations. On 3333 itself, its universal degree-4 V₄ cover over 2223 scales the Weil–Petersson volume by exactly 4."
+    ],
+    "openQuestions": [
+      "Non-arithmetic complex hyperbolic lattices (open): Deligne & Mostow (1986) and Thurston (1998) extracted rare non-arithmetic lattices in PU(n, 1) from multi-cone spheres generalizing Picard’s 3333 family, yet only finitely many commensurability classes are known—and none for n ≥ 4—leaving open whether infinitely many non-arithmetic ball quotients exist.",
+      "Accessory parameters and spectral extrema on 3333 (open): As on 2223, closed-form Fuchsian accessory parameters across T(3333) remain open since Poincaré (1884), and proving rigorously whether the tetrahedral A₄-symmetric point uniquely maximizes λ₁ across all hyperbolic 3333 pillows remains an open spectral-geometry question."
     ]
   },
   "22222": {
@@ -168,6 +244,15 @@
       "Parity obstruction against hyperelliptic double covers: Unlike 222222 (6 cones, even, universally double-covered by oo), 22222 has an odd number of order-2 cones and therefore cannot be the 2-sheeted quotient of any closed orientable surface by Riemann–Hurwitz—forcing its minimal manifold cover up to degree 4 (oo → 22222 with deck group V₄).",
       "Zero-area (2, 2) caps and the 15-vertex flip graph: In every pants decomposition of 22222, both terminal 22f caps collapse onto geodesic crease segments of length ℓᵢ/2 with zero area, concentrating the full area π onto the central 2ff pants; elementary associativity flips among unbraided pairings trace the 15-vertex, 4-regular line graph of the Petersen graph (the 1-skeleton of the 12-pentagon tiling of M̄_{0,5}(ℝ), sitting inside the infinite Hatcher–Thurston pants complex of S²_{0,5}).",
       "Key sources: J. S. Birman, Braids, Links, and Mapping Class Groups (1974); A. Hatcher & W. Thurston (Topology 19, 1980); S. Keel (Trans. AMS 330, 1992); M. Kapranov (J. Algebraic Geom. 2, 1993); S. L. Devadoss (Contemp. Math. 239, 1999)."
+    ],
+    "peopleAndStory": [
+      "Origin: The combinatorial soul of 22222 began in homotopy theory, not hyperbolic geometry: Jim Stasheff (1963) built the pentagon associahedron K₄ to track homotopy associativity of five-fold H-space products. Allen Hatcher & William Thurston (1980) then introduced the surface pants complex to present mapping class groups, showing the 15 unbraided pairings follow the Petersen graph.",
+      "Lineage: In the 1990s, algebra and geometry merged on M̄_{0,5}: Sean Keel (1992) identified it as the degree-5 del Pezzo surface, Mikhail Kapranov (1993) linked it to associahedra, Satyan Devadoss (1999) tiled M̄_{0,5}(ℝ) with 12 pentagons, Joan Birman (1974) tied Mod(22222) to 5-braids, and Jeffrey Brock (2003) proved the pants complex models Weil–Petersson space.",
+      "Surprise: Geometers familiar with 222222’s universal genus-2 double cover oo are often tripped up by 22222’s parity obstruction: five is odd, so Riemann–Hurwitz forbids any 2-sheeted smooth manifold cover. Resolving all five 180° cones forces a degree-4 Klein four-group cover oo → 22222—and sitting right on θ = π lets Mirzakhani’s polynomial yield 5π⁴/8 before failing past π."
+    ],
+    "openQuestions": [
+      "Coarse Weil–Petersson geometry (answered 2003, active): Before 2003, the large-scale geometry of the incomplete Weil–Petersson metric was poorly understood; Jeffrey Brock (2003) resolved Thurston’s conjecture on quasifuchsian convex-core volumes by showing the Hatcher–Thurston pants complex (prototyped by 22222) is quasi-isometric to (T(S), d_WP), launching boundary studies.",
+      "Optimal flip distances and large-angle deformations (active): While the 15-vertex line graph of the Petersen graph governs unbraided flips on 22222, computing exact shortest flip paths and Weil–Petersson geodesics inside the infinite pants graph of S²_{0,5}—and tracking its volume past θ = π—remains an active problem."
     ]
   },
   "222222": {
@@ -187,6 +272,15 @@
       "Exact correspondence of pants graphs under oo → 222222: The two pants topologies of 222222 (star vs. caterpillar) lift under the hyperelliptic double cover precisely to the two pants topologies of oo (theta graph of three non-separating curves vs. dumbbell graph with one separating waist), with each zero-area 22f crease of length ℓ/2 lifting to a closed geodesic of length ℓ on Σ₂.",
       "Factor-of-2 metric scaling on T_{0,6} ≅ T₂: Although T(222222) and T₂ are biholomorphic, pulling back the hyperbolic metric along the degree-2 cover scales the Weil–Petersson Kähler form by 2 (hence its 6D volume form by 2³ = 8), linking the cone-angle volume of M_{0,6}(iπ,…,iπ) directly to V_{2,0} = 43π⁶/2160 after accounting for 6! = 720 labelings and the 1/2 involution factor.",
       "Key sources: J. S. Birman & H. M. Hilden (Ann. of Math. Studies 66, 1971; Ann. of Math. 97, 1973); G. van der Geer (Math. Ann. 260, 1982); B. Hunt, The Geometry of Some Special Arithmetic Quotients (LNM 1637, 1996); S. L. Devadoss (Contemp. Math. 239, 1999)."
+    ],
+    "peopleAndStory": [
+      "Origin: Long before hyperbolic pillows, James Joseph Sylvester (1844) invented his 15 \"duads\" and 15 \"synthemes\" on six symbols to build the exceptional outer automorphism of S₆—the exact symmetry permuting 222222’s 15 star pants decompositions. In 1971–1973, Joan Birman & Hugh Hilden proved oo → 222222 makes Mod(Σ₂) a central ℤ₂-extension of the spherical 6-braid quotient Mod(S²_{0,6}).",
+      "Lineage: Six points on ℙ¹ united three fields: Corrado Segre, Jun-ichi Igusa, Gerard van der Geer (1982), and Bruce Hunt (1996) tied M_{0,6} to the Segre cubic and Igusa quartic threefolds; Satyan Devadoss (1999) tiled M̄_{0,6}(ℝ) with 60 Stasheff associahedra K₅; and Mustafa Korkmaz (2000) and Stephen Bigelow & Ryan Budney (2001) used Birman–Hilden’s bridge to prove Mod(Σ₂) is linear.",
+      "Surprise: Birman & Hilden’s classic 1973 Annals of Mathematics paper stood for 43 years until Tyrone Ghaswala found a counterexample to Lemma 5.1 in 2016 and, with Rebecca Winarski (2017), pinned down exact lifting conditions for cyclic branched sphere covers. Remarkably, Birman and Hilden reunited four decades later for a 2017 Annals erratum—leaving their core genus-2 theorem intact."
+    ],
+    "openQuestions": [
+      "Scope of the Birman–Hilden property (clarified 2017, active): After Ghaswala & Winarski (2017) found counterexamples to Birman & Hilden’s 1973 Lemma 5.1 among higher-degree cyclic branched covers of S², classifying exactly which regular and irregular branched covers satisfy the Birman–Hilden lifting and isotopy properties grew into an active program (surveyed by Margalit & Winarski 2021).",
+      "Why linearity stalls beyond 222222 (open for g ≥ 3): Korkmaz (2000) and Bigelow & Budney (2001) proved Mod(Σ₂) is linear precisely because every genus-2 surface covers 222222; whether full mapping class groups Mod(Σ_g) remain linear once generic curves escape the hyperelliptic locus at g ≥ 3 is a landmark open problem."
     ]
   },
   "star-22222": {
@@ -206,6 +300,15 @@
       "Unconstrained non-adjacent coordinates vs. constrained adjacent coordinates: Parameterizing T(∗22222) by adjacent sides (a₁, a₂) requires sinh a₁ · sinh a₂ > 1 (whose boundary sends the opposite side a₄ → 0 into ∗222∞), whereas two non-adjacent sides (a₁, a₃) range freely over all of ℝ_{>0}² with zero inequalities and feed directly into the type-A₂ cluster variables zₖ = sinh²(a_{2k}).",
       "Why n = 5 is the exact hyperbolic polygon threshold: By Gauss–Bonnet, an n-gon with all 90° corners has area (n − 4)π/2, so n = 3 is spherical (∗222), n = 4 is Euclidean (∗2222, area 0, 1D aspect ratio), and n = 5 (∗22222, area π/2, dim T = n − 3 = 2) is the smallest hyperbolic right-angled polygon, already possessing a 2D moduli space matching M_{0,5}(ℝ).",
       "Key sources: H. S. M. Coxeter (Acta Arith. 18, 1971); E. M. Andreev (Math. USSR-Sb. 10, 1970); S. L. Devadoss (Contemp. Math. 239, 1999); S. Kojima, H. Nishi & Y. Yamashita (Topology 38, 1999); S. Fomin & A. Zelevinsky (J. AMS 15, 2002); M. W. Davis, The Geometry and Topology of Coxeter Groups (2008)."
+    ],
+    "peopleAndStory": [
+      "Origin: The algebra of ∗22222 predates hyperbolic geometry by two centuries: John Napier (1614) discovered the spherical Pentagramma Mirificum, and Carl Friedrich Gauss studied its five-fold identities. In 1942, British schoolteacher R. C. Lyness showed x_{n+2} = (x_{n+1} + 1)/x_n always repeats with period 5—before H. S. M. Coxeter (1971) linked it to hyperbolic right-angled pentagons.",
+      "Lineage: Modern geometry made ∗22222 a Rosetta stone: E. M. Andreev (1970) and William Thurston (1978) built 3D hyperbolic dodecahedra from ∗22222 faces; Mikhail Kapranov (1993), Satyan Devadoss (1999), and Sadayoshi Kojima, Haruko Nishi & Yasushi Yamashita (1999) tiled M̄_{0,5}(ℝ) ≅ #⁵ ℝℙ² with 12 copies; and Sergey Fomin & Andrei Zelevinsky (2002) canonized its type-A₂ cluster law.",
+      "Surprise: In the 1990s, Kapranov, Devadoss, and Kojima–Nishi–Yamashita revealed an unexpected geometric incarnation of Jim Stasheff’s 1963 homotopy-associativity pentagon K₄: twelve right-angled hyperbolic pentagons ∗22222 glue smoothly into a constant-curvature-−1 surface realizing all of M̄_{0,5}(ℝ), fusing homotopy theory, cluster mutations, and hyperbolic tilings."
+    ],
+    "openQuestions": [
+      "Hyperbolic metrics on higher M̄_{0,n}(ℝ) (answered 1998–2003): Inspired by ∗22222 giving M̄_{0,5}(ℝ) a hyperbolic metric, geometers asked if M̄_{0,n}(ℝ) is hyperbolic for n ≥ 6; Michael Davis, Tadeusz Januszkiewicz & Richard Scott (1998, 2003) proved every M̄_{0,n}(ℝ) has a CAT(0) cubical metric, yet constant negative curvature ends at n = 5 (M̄_{0,6}(ℝ) holds flat tori).",
+      "Dimension ceilings for right-angled hyperbolic polytopes (compact 1985; finite-volume & ideal 2026 preprint): Using Nikulin’s (1981) inequality and ∗22222’s ≥ 5-side face bound, Ernest Vinberg (1985) proved compact right-angled polytopes vanish above dimension 4 (capping at the 4D 120-cell). Potyagailo & Vinberg (2005) built finite-volume examples up to n = 8 and proved n ≤ 14 (lowered to 12 by Dufour 2010), and a 2026 preprint by Alexander Kolpakov announced sharp bounds n ≤ 8 (finite-volume) and n ≤ 4 (ideal)."
     ]
   },
   "23x": {
@@ -225,6 +328,15 @@
       "Why 23× has 1D moduli (not 2D) despite a separating cuff: Cutting along the closed geodesic γ = ab = d⁻² yields a 23f pair of pants (1D length L > 0) capped by a crosscap; closing γ via the antipodal orientation-reversing glide x ↦ x + L/2 commutes with every rotation of γ, eliminating any independent twist parameter and fixing dim T = 1.",
       "Why the mod-6 abelian cover is 222222 rather than a manifold: Because no closed orientable surface has χ = −1, a degree-6 orientable cover of χ = −1/6 cannot be torsion-free; algebraically, a = 6d ≡ 0 (mod 6) forces the order-2 cone into the kernel, splitting it into six order-2 cones (222222) and postponing manifold resolution to degree 12 (oo).",
       "Key sources: H. C. Wilkie (Math. Z. 91, 1966); A. M. Macbeath (Canad. J. Math. 19, 1967); E. Bujalance, J. J. Etayo, J. M. Gamboa & G. Gromadzki, Automorphism Groups of Compact Bordered Klein Surfaces (LNM 1439, 1990); J. H. Conway, H. Burgiel & C. Goodman-Strauss (2008, p. 219); P. Norbury (2008)."
+    ],
+    "peopleAndStory": [
+      "Origin: Orientation-reversing hyperbolic groups were first classified systematically as Non-Euclidean Crystallographic (NEC) groups by H. C. Wilkie (1966) and A. M. Macbeath (1967). In his 1992 Durham paper and The Symmetries of Things (2008, p. 219), John Conway recast Macbeath’s NEC signatures in William Thurston’s 1978 orbifold language and chose 23× to open his hyperbolic chapter.",
+      "Lineage: Over four decades, 23× bridged NEC algebra, Klein surfaces, and moduli geometry: Emilio Bujalance, José Javier Etayo, José Manuel Gamboa & Grzegorz Gromadzki (1990) built a comprehensive Klein-surface automorphism theory on Wilkie–Macbeath signatures, while Conway, Heidi Burgiel & Chaim Goodman-Strauss (2008) spotlighted 23× as the minimal-area mirror-free non-orientable orbifold.",
+      "Surprise: Even for a 1D orbifold as tiny as 23×, its cyclic abelian cover tower springs a neat twist: H₁^orb(23×) ≅ ℤ₁₂ is cyclic, tempting one to expect its degree-6 orientable cover (χ = −1) to be a smooth manifold. Yet no closed orientable surface has χ = −1, and algebra enforces topology: a = 6d ≡ 0 (mod 6) traps the 2-cone in the kernel, yielding 222222 and delaying smoothness to degree 12."
+    ],
+    "openQuestions": [
+      "Crosscap divergence in non-orientable moduli volumes (2008–2023, active): Paul Norbury (2008) and Matthieu Gendulphe (2017) proved shrinking a one-sided crosscap core like 23×’s geodesic ℓ → 0 lacks a collar bound and makes Weil–Petersson volumes diverge—leading Douglas Stanford & Edward Witten (2020) and Stanford (2023) to regularize crosscap integrals via Reidemeister torsion.",
+      "Minimal-volume non-orientable hyperbolic orbifolds across dimensions (2D solved, higher active): Carl Ludwig Siegel (1945) settled the minimal 2D reflection orbifold (∗237, π/42) and NEC classification pins down 23× (π/3) without mirrors, whereas identifying minimal-volume non-orientable hyperbolic orbifolds in dimensions 3 and 4 remains active."
     ]
   },
   "xxx": {
@@ -244,6 +356,16 @@
       "Zero twists in the three-crosscap parametrization: Cutting N₃ along three disjoint one-sided cores yields a single fff pair of pants with cuff lengths (2ℓ₁, 2ℓ₂, 2ℓ₃), and re-gluing each cuff antipodally with orientation reversal absorbs any cuff rotation—so T(N₃) ≅ ℝ_{>0}³ needs three lengths and ZERO twists (contrast T₂ ≅ ℝ⁶, which requires three lengths and three twists).",
       "Failure of the Keen–Halpern collar lemma for one-sided geodesics: Two disjoint one-sided geodesics on N₃ can simultaneously shrink toward zero length without forcing a long transverse collar, driving both the divergence of Norbury's non-orientable Weil–Petersson volume and distinctive degeneration behavior at ∂M(N₃).",
       "Key sources: W. von Dyck (Math. Ann. 32, 1888); W. B. R. Lickorish (Proc. Cambridge Philos. Soc. 59, 1963; 61, 1965); J. S. Birman & D. R. J. Chillingworth (Proc. Cambridge Philos. Soc. 71, 1972); C. Bavard (1992); P. Norbury (2008); B. Szepietowski (Geom. Dedicata 160, 2012); E. Bujalance, J. J. Etayo & E. Martínez (Rev. Mat. Complut. 27, 2014); M. Gendulphe (2017)."
+    ],
+    "peopleAndStory": [
+      "Origin: In his 1888 Mathematische Annalen memoir, Walther von Dyck proved attaching a crosscap to a torus melts its handle into two more crosscaps (T² # ℝℙ² ≅ K # ℝℙ² ≅ N₃)—classifying closed non-orientable surfaces. Six years earlier, Felix Klein (1882) viewed such surfaces as real curves without real points, formalized by Norman Alling & Newcomb Greenleaf (1971) and Mika Seppälä (1978).",
+      "Lineage: N₃ anchored non-orientable topology: W. B. R. Lickorish (1963, 1965) proved Dehn twists alone never generate Mod(N_k) and discovered the essential Y-homeomorphism (crosscap slide); Joan Birman & David Chillingworth (1972) proved Mod(N₃) ≅ GL(2, ℤ); Mustafa Korkmaz (2002) and Błażej Szepietowski (2002–2012) built finite and involution generating sets; and Christophe Bavard (1992) bounded systoles.",
+      "Surprise: Three documented surprises mark N₃: Dyck’s vanishing handle has defied geometric intuition since 1888; C. L. May (2001, proving Thomas W. Tucker’s conjecture) showed NO finite group has symmetric crosscap number 3 (echoed by Bujalance–Etayo–Martínez 2014 capping Aut(N₃) at D₆); and Paul Norbury (2008) & Matthieu Gendulphe (2017) proved M(N₃)’s Weil–Petersson volume diverges."
+    ],
+    "openQuestions": [
+      "Simple-geodesic growth on non-orientable surfaces (open): Matthieu Gendulphe (2017) proved Mirzakhani’s (2008) polynomial law breaks down on N₃ because one-sided leaves break minimality of Mod(N_k); despite orbit-closure breakthroughs by Erlandsson, Gendulphe, Pasquinelli & Souto (2023) and Michael Magee (2020, non-integer growth on thrice-punctured ℝℙ²), exact universal asymptotics across all N_k remain open.",
+      "Linearity of Mod(N_k) for k ≥ 4 (open): Because Birman & Chillingworth (1972) proved Mod(N₃) ≅ GL(2, ℤ), genus 3 is manifestly linear—and Szepietowski (2014) tightly constrained low-dimensional representations for k ≥ 5—yet whether Mod(N_k) is linear for k ≥ 4 remains wide open.",
+      "Crosscap gap (2001) & regularized JT gravity (2020–2023): C. L. May (2001) confirmed Thomas W. Tucker’s conjecture that 3 is never a finite group’s symmetric crosscap number, while Douglas Stanford & Edward Witten (2020) and Stanford (2023) built regularized Mirzakhani recursions for non-orientable moduli matching random-matrix ensembles."
     ]
   },
   "star-3-star": {
@@ -263,6 +385,15 @@
       "Non-Coxeter self-conjugate corner relation: Unlike polygon kaleidoscopes (∗22222), a closed boundary circle bearing a single corner (∗3) is NOT generated by two reflections meeting at a vertex; its single mirror arc loops all the way around the annulus to meet its own translate t r₂ t⁻¹ at 60°, forcing the non-Coxeter NEC relation (r₂ t r₂ t⁻¹)³ = 1.",
       "Exact collar asymmetry between smooth and cornered rims: Because cosh y = 2 cosh x and cosh h = 2 cosh w on the half-domain Lambert quadrilateral, neither the cornered wall perimeter 2y nor the corner-to-wall altitude h can ever collapse below 2 arccosh(2) ≈ 2.6339 and arccosh(2) ≈ 1.3170 respectively, whereas both x and w approach 0 freely at opposite ends of T(∗3∗).",
       "Key sources: A. M. Macbeath (Canad. J. Math. 19, 1967); E. Bujalance, J. J. Etayo, J. M. Gamboa & G. Gromadzki (LNM 1439, 1990); P. Buser, Geometry and Spectra of Compact Riemann Surfaces (1992, Ch. 2 on Lambert quadrilaterals); J. H. Conway, H. Burgiel & C. Goodman-Strauss (2008, Ch. 18, p. 238)."
+    ],
+    "peopleAndStory": [
+      "Origin: Half of ∗3∗ is a hyperbolic Lambert quadrilateral—first studied by Johann Heinrich Lambert in his 1766 manuscript Die Theorie der Parallellinien (published 1786) while trying to prove Euclid’s parallel postulate by contradiction, only to uncover hyperbolic trigonometry instead. Two centuries later, John Conway (1992; 2008, p. 238) spotlighted ∗3∗ as a stretchable compact hyperbolic annulus.",
+      "Lineage: Three fields meet on ∗3∗: Axel Harnack (1876) and Felix Klein (1882) classified real elliptic curves with two real ovals (Klein’s dividing species, of which ∗3∗ is a cornered quotient); A. M. Macbeath (1967) and Bujalance, Etayo, Gamboa & Gromadzki (1990) classified its NEC group; and Peter Buser (1992) made Lambert quadrilaterals standard tools of hyperbolic spectral geometry.",
+      "Surprise: Both flat-space intuition and reflection-group habits misfire on ∗3∗: widening a flat belt expands its area, yet pulling ∗3∗’s rims apart cinches both perimeters inward while locking the cornered rim above 2 arccosh(2) ≈ 2.6339 at fixed area 2π/3. Algebraically, its single mirror ∗3 loops completely around the annulus to meet its own translate at 60°, forming a non-Coxeter NEC group."
+    ],
+    "openQuestions": [
+      "Fixed-area Neumann spectral optimization (open): Because ∗3∗ sweeps a 1D family of compact hyperbolic Neumann billiards whose area never leaves 2π/3, its Laplacian eigenvalues vary with zero Weyl-area drift; locating exact global spectral extrema (such as maximizing λ₁ over w > 0) and ruling out accidental Neumann degeneracies remain open.",
+      "Quantum unique ergodicity on non-arithmetic hyperbolic billiards (open): Zeev Rudnick & Peter Sarnak (1994) conjectured QUE for negatively curved surfaces (proved in the arithmetic case by Elon Lindenstrauss in 2006), whereas for non-arithmetic compact hyperbolic billiards with geodesic mirrors and 60° corners like ∗3∗, proving full QUE remains open."
     ]
   },
   "333x": {
@@ -282,6 +413,15 @@
       "Same χ, area, dim T, double cover, AND H₁^orb as 333∗—yet non-isomorphic π₁^orb: Both 333× and 333∗ have χ = −1, area 2π, dim T = 3, orientable double cover 333333, and H₁^orb ≅ ℤ₃ ⊕ ℤ₃ ⊕ ℤ₆, yet their fundamental groups are algebraically distinct—π₁^orb(333×) is completely 2-torsion-free (every torsion element has order 3, since the glide d has infinite order), whereas π₁^orb(333∗) contains order-2 reflections.",
       "Why trading a 3-cone for a crosscap raises dim T from 2 to 3: Compared with 3333 (χ_U = 2, k = 4, dim T = −6 + 8 = 2), replacing one cone by a crosscap lowers χ_U from 2 to 1 (adding +3 to −3χ_U) while removing one cone (−2), yielding a net gain of +1 real modulus (dim T = −3(1) + 2(3) = 3)—precisely the positive crosscap-core length ℓ_×.",
       "Key sources: A. M. Macbeath (Canad. J. Math. 19, 1967); N. L. Alling & N. Greenleaf, Foundations of the Theory of Klein Surfaces (LNM 219, 1971); E. Bujalance, J. J. Etayo, J. M. Gamboa & G. Gromadzki (LNM 1439, 1990); M. Korkmaz (Geom. Dedicata 89, 2002); P. Norbury (2008)."
+    ],
+    "peopleAndStory": [
+      "Origin: A projective plane carrying three order-3 cones, 333× was classified algebraically in the NEC census of H. C. Wilkie (1966) and A. M. Macbeath (1967), and placed geometrically inside the theory of non-orientable Klein surfaces (real algebraic curves with empty real locus) formalized by Norman Alling & Newcomb Greenleaf (1971) after Felix Klein’s 1882 treatise.",
+      "Lineage: Symmetries and moduli of coned non-orientable surfaces built directly on W. B. R. Lickorish’s (1963) Y-homeomorphism: Mustafa Korkmaz (2002) found explicit finite generating sets for punctured non-orientable mapping class groups (including crosscap-pushing moves reversing cone orientation), Błażej Szepietowski found presentations, and Norbury (2008) & Gendulphe (2017) analyzed its collar-free moduli.",
+      "Surprise: Beside its mirror twin 333∗, 333× springs an algebraic-geometric trap: both share identical χ = −1, area 2π, 3D Teichmüller space, orientable double cover 333333, and the exact same abelianization H₁^orb ≅ ℤ₃ ⊕ ℤ₃ ⊕ ℤ₆. Yet π₁^orb(333×) has zero 2-torsion, and its one-sided crosscap lacks a collar—making its Weil–Petersson volume diverge while 333∗ stays collared."
+    ],
+    "openQuestions": [
+      "Regularized recursion for coned non-orientable orbifolds (active): Following Paul Norbury (2008), Matthieu Gendulphe (2017), Douglas Stanford & Edward Witten (2020), and Stanford’s (2023) regularized Mirzakhani recursion for non-orientable surfaces, unifying crosscap regularization with cone-angle imaginary lengths on mixed orbifolds like 333× remains an active frontier.",
+      "Geodesic counting on coned non-orientable orbifolds (open): While Korkmaz (2002) supplied finite generators for punctured non-orientable mapping class groups and Erlandsson, Gendulphe, Pasquinelli & Souto (2023) classified lamination orbit closures on non-orientable surfaces, exact simple-geodesic counting laws on coned non-orientable orbifolds like 333× remain open."
     ]
   },
   "333star": {
@@ -301,6 +441,15 @@
       "Why the degree-3 abelian cover has THREE mirror boundaries (o∗∗∗), not one: Under (a₁, a₂, a₃, r) ↦ (1, 1, 1, 0) ∈ ℤ₃, the boundary loop e = (a₁ a₂ a₃)⁻¹ maps to −3 ≡ 0 (mod 3), so the smooth mirror circle ∗ lifts trivially into three disjoint mirror boundaries rather than a single triple-length mirror—forcing the degree-3 bordered manifold cover to have genus 1 and three boundary components (o∗∗∗, χ = −3).",
       "Collar protection separating 333∗ from its twin 333×: Despite sharing identical χ = −1, area 2π, dim T = 3, H₁^orb ≅ ℤ₃² ⊕ ℤ₆, and double cover 333333 with 333×, the smooth mirror ∗ in 333∗ is protected by the two-sided hyperbolic collar lemma of 333333 (ensuring finite-volume bordered moduli behavior), whereas the one-sided crosscap of 333× lacks a collar.",
       "Key sources: A. M. Macbeath (Canad. J. Math. 19, 1967); N. L. Alling & N. Greenleaf, Foundations of the Theory of Klein Surfaces (LNM 219, 1971); M. Seppälä (Ann. Acad. Sci. Fenn. 1978); L. Hillairet (J. Funct. Anal. 226, 2005); B. Farb & D. Margalit, A Primer on Mapping Class Groups (2012, Ch. 9)."
+    ],
+    "peopleAndStory": [
+      "Origin: Bordered Klein surfaces—whose smooth mirrors represent real ovals splitting a real curve’s complex double—originated in Felix Klein’s 1882 treatise and received modern analytic foundations from Norman Alling & Newcomb Greenleaf (1971) and Mika Seppälä (1978). In the Wilkie (1966) and Macbeath (1967) NEC census, 333∗ is 333×’s dividing real partner, trading a crosscap for a mirror.",
+      "Lineage: Four lines of research intersect on 333∗: Emil Artin’s (1925) 3-strand disk braid group B₃ governs its mapping class group B₃/Z(B₃) ≅ PSL(2, ℤ); Linda Keen’s (1974) collar lemma protects its smooth mirror rim from pinching collisions; Maryam Mirzakhani (2007) built bordered Weil–Petersson polynomials around geodesic cuffs; and Luc Hillairet (2005) quantified wave-trace diffraction at cone vertices.",
+      "Surprise: Spectral analysts studying conical billiards expect interior cone vertices to inject Sommerfeld diffraction terms into the wave trace—as Hillairet (2005) proved for generic cone angles α ≠ 2π/m. On 333∗, however, every cone angle is an exact orbifold divisor 2π/3 = 120°, so local 3-fold covers resolve the vertices smoothly and Sommerfeld diffraction vanishes identically."
+    ],
+    "openQuestions": [
+      "Neumann–Dirichlet inequalities on hyperbolic cone-disks (open): Reflecting across ∗ splits 333333’s spectrum into Neumann and Dirichlet spectra of 333∗; while Leonid Friedlander (1991), Rafe Mazzeo (1991), and Nikolai Filonov (2004) proved μ_{k+1} ≤ λ_k (indexing 0 = μ₁) on Euclidean and smooth hyperbolic domains, sharp comparisons on hyperbolic orbifold-disks like 333∗ remain subtle and open.",
+      "Real bordered Klein-surface volumes and wall crossings (active): Uniting Mika Seppälä’s (1978–1980s) real curve moduli with Maryam Mirzakhani’s (2007) bordered recursion and Norman Do & Paul Norbury’s (2009) cone-surface volumes—especially tracking real bordered moduli spaces as cone angles cross π—remains an active geometric frontier."
     ]
   }
 }

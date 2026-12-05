@@ -1,5 +1,14 @@
 {
   "star-532": {
+    "peopleAndStory": [
+      "Origin & spherical mirrors: Hermann Amandus Schwarz (1873) mapped the 120 (π/5, π/3, π/2) triangles of ∗532 while classifying algebraic solutions of Gauss's hypergeometric equation, refining August Ferdinand Möbius's (1852) polyhedral symmetry theory; earlier, Louis Poinsot (1809) and Augustin-Louis Cauchy (1813) tied all four star polyhedra to these mirrors.",
+      "Cross-century lineage: After Schwarz, Felix Klein (1884), and H. S. M. Coxeter (1934) codified H₃ abstractly, Alan Mackay (1982) simulated 10-fold diffraction from Roger Penrose's (1974) tiling—heralding Dan Shechtman's (1982/1984) quasicrystals, Kroto, Curl, and Smalley's (1985) C₆₀, and Luca Bindi and Paul Steinhardt's (2009) natural meteoritic icosahedrite.",
+      "Notebook disbelief & rejection: On April 8, 1982 at NBS, Dan Shechtman saw crisp 10-fold electron diffraction in Al–Mn and jotted '(10 fold ???)' in his notebook; his group leader asked him to leave the team, and Linus Pauling dismissed him ('no such thing as quasicrystals, only quasi-scientists') until global replications earned Shechtman the 2011 Nobel Prize."
+    ],
+    "openQuestions": [
+      "Optimal designs & universal optimality: László Fejes Tóth (1943) proved the 12-vertex icosahedron solves N = 12 cap packing and Cohn and Kumar (2007) proved it universally optimal on S², while Bondarenko, Radchenko, and Viazovska (2013) proved O(t²) scaling for spherical t-designs—yet exact minimal sizes at higher degrees remain open.",
+      "Quasicrystal ground states: Even after Shechtman (1984) and Bindi–Steinhardt's (2009) Khatyrka meteorite discovery of natural Al₆₃Cu₂₄Fe₁₃ icosahedrite, proving whether finite-range isotropic potentials stabilize a ∗532 quasicrystal at zero temperature—rather than periodic approximants—remains open."
+    ],
     "structure": "As the irreducible Coxeter group H₃ (order 120, χ = 1/60, cost $1 59/60), ∗532 has presentation ⟨r₁, r₂, r₃ | r₁² = r₂² = r₃² = (r₁r₂)⁵ = (r₂r₃)³ = (r₁r₃)² = 1⟩ and splits as I_h ≅ A₅ × ℤ₂. Its center is Z(I_h) = {±I} ≅ ℤ₂ (the longest element w₀ = (r₁r₂r₃)⁵ of length 15), its commutator subgroup is [I_h, I_h] = I ≅ A₅, and its abelianization is I_h^ab ≅ ℤ₂ via det. Its rotational half 532 lifts in SU(2) ≅ S³ to the binary icosahedral group 2I ≅ SL(2, 𝔽₅) (order 120), while I_h lifts to 2I × ℤ₂ in Pin⁻(3) and 2I ∘ ℤ₄ in Pin⁺(3). On S², its fundamental domain is a single (π/5, π/3, π/2) Schwarz triangle of area π/30 = 4π/120.",
     "deepConnections": [
       "Coxeter invariants and Molien series: H₃ has Coxeter number h = 10, exponents (1, 5, 9) summing to its 15 reflections, and free invariant ring ℝ[x, y, z]^{H₃} = ℝ[f₂, f₆, f₁₀] in degrees 2, 6, 10 (Molien series 1/((1 − t²)(1 − t⁶)(1 − t¹⁰))), by Chevalley (1955) and Shephard–Todd (1954).",
@@ -18,6 +27,16 @@
     ]
   },
   "532": {
+    "peopleAndStory": [
+      "First non-abelian presentation: Building on Évariste Galois's (1832) algebraic A₅, William Rowan Hamilton invented the icosian calculus in 1856 (ι² = κ³ = λ⁵ = 1, λ = ικ)—one of the earliest presentations by generators and relations—and marketed his 1857 Icosian Game on a dodecahedron, giving graph theory 'Hamiltonian circuits.'",
+      "Cross-era lineage: Hamilton (1856) and Felix Klein (1876–1884) linked 532 to quintics and modular curve X(5); Henri Poincaré (1904) built S³/2I; John McKay (1979), Gérard Gonzalez-Sprinberg and Jean-Louis Verdier (1983), and Robert Steinberg (1985) decoded its Ê₈ geometry; and Jean-Pierre Luminet et al. (2003) tested S³/2I as a finite cosmos.",
+      "Two historic reversals: In 1900 Poincaré conjectured homology alone characterizes S³, then refuted himself in his 1904 Cinquième complément using S³/2I (perfect 2I kills H₁ while π₁ ≠ 1), reframing his conjecture via π₁. Decades later, McKay's (1979) observation that 2I's tensor graph matches affine Ê₈ remained an unexplained correspondence until Gonzalez-Sprinberg and Verdier (1983) proved it geometrically."
+    ],
+    "openQuestions": [
+      "Poincaré & Elliptization Conjectures: After S³/2I broke his 1900 homology criterion, Poincaré (1904) asked whether trivial π₁ forces S³, and William Thurston (1982) conjectured every closed 3-manifold with finite π₁ is S³/Γ; Grigori Perelman settled both in 2002–2003 via Richard Hamilton's Ricci flow.",
+      "Dodecahedral cosmos: Luminet et al. (2003) proposed S³/2I to explain WMAP's suppressed large-angle microwave correlations; Planck satellite searches (2013–2015) ruled out matched sky circles inside the observable horizon, leaving super-horizon cosmic topology open.",
+      "Exotic 2I quantum codes: Because 2I lies outside the Clifford hierarchy, Joshua Gross (2021) and Eric Kubischta and Ian Teixeira (2023) built spin codes with transversal 2I gates; classifying optimal high-distance 2I-covariant codes with competitive thresholds remains active."
+    ],
     "structure": "Realizing I ≅ A₅ ≅ PSL(2, 𝔽₅) ≅ PSL(2, 𝔽₄) (order 60, χ = 1/30, cost $1 29/30), 532 has presentation ⟨a, b, c | a⁵ = b³ = c² = abc = 1⟩. Because A₅ is non-abelian simple, its center is trivial (Z(I) = 1), its commutator subgroup is [I, I] = I, and its abelianization vanishes (I^ab = 1). Its double cover in SU(2) ≅ S³ is the binary icosahedral group 2I ≅ SL(2, 𝔽₅) = ⟨a, b, c | a⁵ = b³ = c² = abc⟩ of order 120—the unique perfect group of order 120, with Z(2I) = {±1} and 2I^ab = 1. Its fundamental domain on S² doubles the (π/5, π/3, π/2) triangle (area π/15 = 4π/60), folding into a sphere with cone angles 2π/5, 2π/3, and π.",
     "deepConnections": [
       "McKay correspondence and E₈ Kleinian singularity: Acting on ℂ² via 2I ⊂ SU(2), Klein's invariants of degrees 12, 20, 30 (vertices, faces, edges) obey one degree-60 syzygy x² + y³ + z⁵ = 0—the E₈ Du Val rational double point whose resolution and tensor graphs match E₈ and affine Ê₈ (Klein 1884; Du Val 1934; McKay 1980).",
@@ -37,6 +56,15 @@
     ]
   },
   "star-432": {
+    "peopleAndStory": [
+      "Forgotten 1830 classification: Johann Friedrich Christian Hessel first derived all 32 crystal classes—capped by cubic holohedry ∗432 (m3̄m)—in an 1830 article in Gehler's Physikalisches Wörterbuch, yet his work sat unread for 61 years while Auguste Bravais (1849) and Axel Gadolin (1867) re-derived the list, until Leonhard Sohncke (1891) unearthed Hessel's priority.",
+      "From lattices to quantum fields: Evgraf Fedorov and Arthur Schoenflies (1891) built the 230 space groups atop Hessel's classes (10 holohedral in m3̄m); Max von Laue (1912) and William Henry and William Lawrence Bragg (1913) solved the first atomic crystal structure—rock salt NaCl in Fm3̄m; and Hans Bethe (1929) founded crystal-field theory via O_h orbital splitting.",
+      "Resistance over rock salt: When W. L. Bragg's 1913 X-ray map of ∗432 NaCl showed zero discrete molecules—only an alternating checkerboard of Na⁺ and Cl⁻ ions—prominent chemist Henry Edward Armstrong protested in a famous 1927 Nature letter ('Poor Common Salt!') that it was 'more than repugnant to common sense... not chemical cricket,' before solid-state chemistry proved Bragg right."
+    ],
+    "openQuestions": [
+      "The Kelvin foam problem: Lord Kelvin (1887) conjectured his ∗432 bitruncated cubic honeycomb minimizes surface area among equal-volume foams. Over a century later, Denis Weaire and Robert Phelan (1994) beat it by ~0.3% with a two-cell Pm3̄n clathrate (still point group ∗432), yet whether Weaire–Phelan is truly optimal remains open.",
+      "Kepler & Ulam packings: Johannes Kepler's (1611) conjecture that FCC packing (local ∗432 symmetry, density π/√18 ≈ 74.05%) maximizes 3D sphere density was proved by Thomas Hales and Samuel Ferguson (1998) and formally verified by Flyspeck (2017)—while Stanisław Ulam's conjecture that balls pack worst among all 3D convex bodies remains open."
+    ],
     "structure": "As the irreducible Coxeter/Weyl group W(B₃) = W(C₃) (order 48, χ = 1/24, cost $1 23/24), ∗432 has presentation ⟨r₁, r₂, r₃ | r₁² = r₂² = r₃² = (r₁r₂)⁴ = (r₂r₃)³ = (r₁r₃)² = 1⟩ and is isomorphic to S₄ × ℤ₂ and the wreath product ℤ₂ ≀ S₃ = ℤ₂³ ⋊ S₃. Its center is Z(O_h) = {±I} ≅ ℤ₂ (longest element w₀ of length 9), its commutator subgroup is [O_h, O_h] = T ≅ A₄ (index 4), and its abelianization is O_h^ab ≅ ℤ₂ × ℤ₂. Its rotational subgroup 432 lifts in SU(2) ≅ S³ to the binary octahedral group 2O (order 48), while O_h lifts to 2O × ℤ₂ in Pin⁻(3) and 2O ∘ ℤ₄ in Pin⁺(3). On S², its nine mirrors cut the sphere into 48 congruent (π/4, π/3, π/2) triangles of area π/12 = 4π/48.",
     "deepConnections": [
       "Weyl group of SO(7)/Sp(6) and Chevalley invariants: W(B₃) has Coxeter number h = 6, exponents (1, 3, 5) summing to 9 reflections, and free invariant ring ℝ[x, y, z]^{B₃} = ℝ[e₁, e₂, e₃] in the elementary symmetric polynomials of (x², y², z²) of degrees 2, 4, 6 (Molien series 1/((1 − t²)(1 − t⁴)(1 − t⁶))).",
@@ -55,6 +83,16 @@
     ]
   },
   "432": {
+    "peopleAndStory": [
+      "From quartics to gyroids: While Lodovico Ferrari (1545) and Joseph-Louis Lagrange (1770) met S₄ solving quartic equations, crystallographers from Hessel (1830) to Gadolin (1867) named its chiral cubic realization the gyroidal class 432, and Camille Jordan (1869) and Felix Klein (1876) linked it explicitly to cube rotations and PGL(2, 𝔽₃).",
+      "Manifolds, butterflies & qubits: Issai Schur (1911) split S₄'s two double covers (2O vs. GL(2, 𝔽₃)); Threlfall and Seifert (1930–1932) classified S³/2O; Alan Schoen (1970) discovered the minimal gyroid (single-gyroid I4₁32, class 432), found by Vinodkumar Saranathan et al. (2010) in butterfly wings; and Daniel Gottesman (1997) built stabilizer codes on Clifford 2O.",
+      "Phantom class & packing twist: For a century mineralogists misassigned cuprite (Cu₂O) to class 432 only for X-rays to restore mirrors (Pn3̄m), leaving rare petzite (Ag₃AuTe₂, I4₁32) among few true minerals. Yet Raphael Robinson (1961) proved a striking twist: breaking mirrors to the chiral 432 snub cube yields the unique optimal 24-point Tammes packing on S²."
+    ],
+    "openQuestions": [
+      "Clifford–Klein Space-Form Problem: Felix Klein (1890) asked which manifolds admit constant positive curvature; Heinz Hopf (1926) and Threlfall–Seifert (1930–1932) solved dimension 3 (identifying S³/2O as the unique octahedral space form), and Joseph Wolf (1967) completed all dimensions.",
+      "Why class 432 is among nature's rarest: Across crystal databases (ICSD and CSD), chiral cubic class 432 is among the least populated of all 32 point groups (well under 0.1% of entries). Explaining why atomic crystals shun mirror-free cubic packing while butterfly scales self-assemble I4₁32 photonic gyroids remains open.",
+      "Beyond single-qubit Cliffords: Because 2O (the single-qubit Clifford group) is finite, the Gottesman–Knill theorem (1998) proves Clifford circuits are classically simulable; minimizing non-Clifford T-gate counts for SU(2) synthesis and optimizing 2O-covariant spin codes remain active."
+    ],
     "structure": "Realizing O ≅ S₄ ≅ PGL(2, 𝔽₃) (order 24, χ = 1/12, cost $1 11/12), 432 has presentation ⟨a, b, c | a⁴ = b³ = c² = abc = 1⟩. Its center is trivial (Z(O) = 1), its commutator subgroup is [O, O] = T ≅ A₄ (index 2), and its abelianization is O^ab ≅ ℤ₂ (diagonal-permutation parity). Its double cover in SU(2) ≅ S³ is the binary octahedral group 2O = ⟨a, b, c | a⁴ = b³ = c² = abc⟩ of order 48, with Z(2O) = {±1}, [2O, 2O] = 2T, and 2O^ab ≅ ℤ₂. On S², its fundamental domain doubles the (π/4, π/3, π/2) triangle (area π/6 = 4π/24), folding into a sphere with cone angles π/2, 2π/3, and π.",
     "deepConnections": [
       "McKay correspondence and E₇ Kleinian singularity: Acting on ℂ² via 2O ⊂ SU(2), Klein's invariants of degrees 8, 12, 18 obey one degree-36 syzygy x² + y³ + yz³ = 0—the E₇ Du Val rational double point matching the E₇ and affine Ê₇ McKay graphs (Klein 1884; Du Val 1934; McKay 1980).",
@@ -73,6 +111,15 @@
     ]
   },
   "star-332": {
+    "peopleAndStory": [
+      "Chemistry enters 3D: In 1874, 22-year-old Jacobus Henricus van 't Hoff and Joseph Achille Le Bel independently proposed that carbon's four bonds point to the vertices of a ∗332 regular tetrahedron—explaining optical isomerism and founding stereochemistry, decades before Hermann Weyl and H. S. M. Coxeter (1934) codified ∗332 as reflection group A₃.",
+      "Carbon to quantum foundations: Max Dehn (1900) used the tetrahedron's dihedral angle arccos(1/3) to solve Hilbert's 3rd problem and Issai Schur (1911) split S₄'s Pin⁺/Pin⁻ covers; later, Gerhard Zauner (1999) and Renes, Blume-Kohout, Scott, and Caves (2004) anchored SIC-POVMs at the ∗332 Bloch tetrahedron, tied by Appleby, Flammia, McConnell, and Yard (2017) to number theory.",
+      "Kolbe's infamous Pegasus attack: In 1877, German chemist Hermann Kolbe ridiculed van 't Hoff's tetrahedral carbon in Journal für praktische Chemie, sneering that a Utrecht Veterinary School lecturer had 'mounted Pegasus (apparently borrowed from the Veterinary School)' to hallucinate atoms in space—before ∗332 stereochemistry won van 't Hoff the first Nobel Prize in Chemistry (1901)."
+    ],
+    "openQuestions": [
+      "Zauner's SIC-POVM Conjecture: Generalizing the four ∗332 tetrahedral vertices on the Bloch sphere, Gerhard Zauner (1999) conjectured d² equiangular quantum states exist in ℂᵈ for every d ≥ 2. Despite deep links to Stark units and Hilbert's 12th problem (Appleby et al. 2017; Gene Kopp 2021), existence for all d remains open.",
+      "Dissection & tetrahedron packing: Max Dehn (1900) solved Hilbert's 3rd problem by proving a regular tetrahedron is not scissors-congruent to a cube (after Regiomontanus refuted Aristotle's space-tiling claim). Conway and Torquato (2006) revived packing records, and Chen, Engel, and Glotzer (2010) hit density 4000/4671 ≈ 85.63%, yet optimality remains open."
+    ],
     "structure": "As the irreducible Coxeter/Weyl group A₃ (order 24, χ = 1/12, cost $1 11/12), ∗332 has presentation ⟨r₁, r₂, r₃ | r₁² = r₂² = r₃² = (r₁r₂)³ = (r₂r₃)³ = (r₁r₃)² = 1⟩ and is isomorphic to S₄ permuting the four vertices of a regular tetrahedron. It has trivial center (Z(T_d) = 1, no −I), commutator subgroup [T_d, T_d] = T ≅ A₄ (index 2), and abelianization T_d^ab ≅ ℤ₂ (det). Its rotational half 332 lifts in SU(2) to 2T ≅ SL(2, 𝔽₃) (order 24), while T_d lifts to BOTH Schur double covers of S₄: GL(2, 𝔽₃) = 2·S₄⁺ in Pin⁺(3) and 2O = 2·S₄⁻ in Pin⁻(3). On S², its six mirrors cut the sphere into 24 congruent (π/3, π/3, π/2) isosceles right triangles of area π/6 = 4π/24.",
     "deepConnections": [
       "A₃ ≅ D₃ Lie accident and Weyl invariants: The Coxeter isomorphism A₃ ≅ D₃ underlies Spin(6) ≅ SU(4); A₃ has Coxeter number h = 4, exponents (1, 2, 3) summing to 6 reflections, and free invariant ring ℝ[x, y, z]^{A₃} = ℝ[x² + y² + z², xyz, x⁴ + y⁴ + z⁴] of degrees 2, 3, 4 (Molien series 1/((1 − t²)(1 − t³)(1 − t⁴))), where the odd invariant xyz witnesses the absence of −I.",
@@ -91,6 +138,15 @@
     ]
   },
   "3-star-2": {
+    "peopleAndStory": [
+      "Haüy's pyrite puzzle: In Traité de Minéralogie (1801), René Just Haüy measured natural iron pyrite (FeS₂) dodecahedra and proved their 12 pentagons cannot be regular Platonic faces—instead obeying rational cubic decrements (2, 1, 0)—leading Christian Samuel Weiss (1815) and Johann Hessel (1830) to classify pyritohedral class m3̄ (3∗2) as a cubic hemihedry.",
+      "Pyrite to buckyballs & shaky solids: W. L. Bragg (1914) solved pyrite's Pa3̄ crystal structure; Børge Jessen (1967) built his right-angled, non-convex, infinitesimally flexible 3∗2 orthogonal icosahedron; W. I. F. David et al. and P. A. Heiney et al. (1991) found solid C₆₀ freezing below ~260 K into pyrite's space group Pa3̄; and Glen Slack (1995) championed Im3̄ skutterudite thermoelectrics.",
+      "Two structural surprises: Mineralogists long wondered why cubic pyrite crystals carry perpendicular striations on adjacent faces—until Bragg's 1914 X-ray map exposed tilted S₂ dumbbells along the body diagonals killing 90° turns while keeping three mirrors. Similarly, in 1991 solid C₆₀ was found to drop from ∗432 upon cooling and lock into pyrite's 3∗2 (Pa3̄) order."
+    ],
+    "openQuestions": [
+      "Shaky vs. flexible polyhedra & Bellows Conjecture: Jessen's 3∗2 orthogonal icosahedron (1967) is infinitesimally flexible yet strictly rigid, helping inspire Robert Connelly's (1977) first embedded flexible polyhedron and the Bellows Conjecture (constant flexing volume), proved by Idzhad Sabitov (1996) and Connelly, Sabitov, and Walz (1997).",
+      "Pyritohedral approximants & fullerides: Because 3∗2 (T_h) is the largest crystallographic subgroup inside ∗532, cubic Im3̄ approximants (Bergman/Tsai phases) compete with icosahedral quasicrystals; predicting when periodic 3∗2 phases beat quasicrystals at T = 0—and how Pa3̄ glassiness tunes fulleride transport—remains open."
+    ],
     "structure": "Realizing the pyritohedral group T_h ≅ A₄ × ℤ₂ ≅ ℤ₂ ≀ ℤ₃ = ℤ₂³ ⋊ ℤ₃ (order 24, χ = 1/12, cost $1 11/12), 3∗2 has orbifold presentation ⟨c, r | c³ = r² = (rcrc⁻¹)² = 1⟩ (a 3-fold turn c cyclically permuting three orthogonal mirrors), equivalently ⟨a, b, z | a³ = b² = (ab)³ = z² = 1, az = za, bz = zb⟩ with z = −I. Unlike 432 and ∗332, it has center Z(T_h) = {±I} ≅ ℤ₂, commutator subgroup [T_h, T_h] = V₄ (order 4, index 6), and cyclic abelianization T_h^ab ≅ ℤ₆. Its rotational half 332 lifts in SU(2) to 2T (order 24), while T_h lifts in Pin⁻(3) to 2T × ℤ₂ (order 48). On S², its fundamental domain is one third of an octant—a symmetric kite of angles (2π/3, π/2, π/2, π/2) and area π/6 = 4π/24 whose legs at 2π/3 glue by c, leaving one π/2 mirror corner and one interior 3-fold cone.",
     "deepConnections": [
       "Non-free invariant ring (Chevalley–Shephard–Todd failure): Because 3∗2 is NOT generated by reflections (its three mirrors generate only index-3 ∗222), ℝ[x, y, z]^{T_h} cannot be a polynomial ring; its Molien series is (1 + t⁶)/((1 − t²)(1 − t⁴)(1 − t⁶)), adjoining the degree-6 alternating Vandermonde polynomial (x² − y²)(y² − z²)(z² − x²) to the three B₃ invariants e₁, e₂, e₃(x², y², z²).",
@@ -109,6 +165,16 @@
     ]
   },
   "332": {
+    "peopleAndStory": [
+      "Failed converse & Hurwitz's units: Attacking the quintic, Paolo Ruffini (1799) showed S₅ lacks index-3 and index-4 subgroups—refuting Lagrange's naive converse—before Pietro Abbati (1803) and Cauchy (1815) formalized permutation groups, where A₄ (order 12, lacking an order-6 subgroup) stands as the smallest counterexample. Independently, Adolf Hurwitz (1896) adjoined half-integer quaternions to Q₈, finding 24 units (2T, covering 332) that proved Lagrange's four-square theorem.",
+      "Chiral crystals to 4D spheres: Hermann Marbach (1854) first saw optical activity in cubic NaClO₃ (class 23 = 332); Kipping and Pope (1898), Dilip Kondepudi, Rebecca Kaufman, and Nolini Singh (1990), and Cristóbal Viedma (2005) made it the paradigm of chiral symmetry breaking; Korkine and Zolotarev (1872) and Oleg Musin (2008) studied 2T's 4D D₄ kissing shell.",
+      "Two twists from NaClO₃: In 1854 Marbach surprised physicists by showing isotropic cubic NaClO₃ crystals twist polarized light equally in every direction despite achiral dissolved ions. In 1990 Kondepudi et al. showed that a simple stir bar drives a 50:50 batch to 99.7% single handedness—and Viedma (2005) reached 100% homochirality by grinding with glass beads."
+    ],
+    "openQuestions": [
+      "Biological homochirality: Inspired by 332 NaClO₃ autocatalytic amplification (Kondepudi 1990; Viedma 2005), how prebiotic chemistry selected exclusively L-amino acids and D-sugars—via stochastic amplification or parity-violating biases—remains open.",
+      "4D kissing & sphere packing: The 24 units of 2T form the kissing shell of the 4D D₄ lattice. Oleg Musin (2008) proved τ₄ = 24 is the exact 4D kissing number, yet proving D₄ is the densest of all (including non-lattice) 4D sphere packings remains open (only dims 1, 2, 3, 8, 24 are solved).",
+      "Classifying CLT groups: Since Ruffini's (1799) refutation of Lagrange's converse—whose smallest non-CLT counterexample is A₄ (332)—Philip Hall (1928), Henry Bray (1968), and John Humphreys (1975) placed CLT groups strictly between supersolvable and solvable groups, yet no clean classification is known."
+    ],
     "structure": "Realizing T ≅ A₄ ≅ PSL(2, 𝔽₃) ≅ V₄ ⋊ ℤ₃ (order 12, χ = 1/6, cost $1 5/6), 332 has presentation ⟨a, b, c | a³ = b³ = c² = abc = 1⟩. Its center is trivial (Z(T) = 1), its commutator subgroup is the normal Klein four-group [T, T] = V₄ (order 4, index 3), and its abelianization is T^ab ≅ ℤ₃. Its double cover in SU(2) ≅ S³ is the binary tetrahedral group 2T ≅ SL(2, 𝔽₃) ≅ Q₈ ⋊ ℤ₃ = ⟨a, b, c | a³ = b³ = c² = abc⟩ of order 24, with Z(2T) = {±1}, [2T, 2T] = Q₈, and 2T^ab ≅ ℤ₃. On S², its fundamental domain doubles the (π/3, π/3, π/2) triangle (area π/3 = 4π/12), folding into a sphere with cone angles 2π/3, 2π/3, and π.",
     "deepConnections": [
       "McKay correspondence and E₆ Kleinian singularity: Acting on ℂ² via 2T ⊂ SU(2), Klein's invariants of degrees 6, 8, 12 obey one degree-24 syzygy x² + y³ + z⁴ = 0—the E₆ Du Val rational double point matching the E₆ and affine Ê₆ McKay graphs (Klein 1884; Du Val 1934; McKay 1980).",
@@ -127,6 +193,15 @@
     ]
   },
   "2-star-2": {
+    "peopleAndStory": [
+      "A 60-year prediction & stitched sphere: In La Chimie dans l'Espace (1875), Jacobus van 't Hoff predicted that substituting the orthogonal 2∗2 planes of allene (H₂C=C=CH₂) creates optical activity without any chiral carbon; meanwhile, in 1858–1860s Massachusetts, Ellis Drake and Col. William Cutler replaced fragile 'lemon-peel' baseballs with the interlocking 2∗2 figure-8 cover.",
+      "Chemistry, optics & exact models: Peter Maitland and William Hobson Mills (1935) synthesized the first chiral allene; Georg Busch and Paul Scherrer (1935) discovered ferroelectricity in 2∗2 KDP (KH₂PO₄); Slater (1941), Elliott Lieb (1967), and Rodney Baxter (1971) built exact vertex models; Giordmaine and Maker et al. (1962) phase-matched SHG in KDP; and Vladimir Arnold (1994) named the Tennis Ball Theorem.",
+      "Sixty years of doubt & an ice constant: Chemists doubted van 't Hoff's 1875 prediction of axially chiral allenes for six decades until Maitland and Mills's (1935) asymmetric synthesis vindicated him. In statistical mechanics, Elliott Lieb's (1967) Bethe-ansatz solution of 2D square ice / KDP achieved a landmark by deriving the exact residual entropy constant (4/3)^(3/2) ≈ 1.53960 analytically."
+    ],
+    "openQuestions": [
+      "3D KDP & giant isotope effect: While Lieb (1967) and Baxter solved 2D KDP/ice vertex models exactly, finding an exact solution for the 3D Slater–Takagi KDP lattice—and separating quantum proton tunneling from O–H···O bond expansion behind the jump from KH₂PO₄ (T_c ≈ 122 K) to KD₂PO₄ (T_c ≈ 213–229 K)—remains open.",
+      "Arnold's Tennis Ball Theorem & seams: Vladimir Arnold (1994–1995) proved every smooth simple closed curve bisecting S²'s area has at least four inflection points (realized symmetrically by the 2∗2 seam); higher-dimensional analogues and minimal-bending two-panel developable sphere covers remain active in differential geometry."
+    ],
     "structure": "As the n = 2 base case of the antiprismatic family 2∗n (point group D_2d, Hermann–Mauguin 4̄2m, order 8, χ = 1/4, cost $1 3/4), 2∗2 has presentation ⟨s, r | s⁴ = r² = (sr)² = 1⟩, where s is the 90° improper rotoreflection S₄ and r is a vertical reflection. Abstractly isomorphic to the non-abelian dihedral group D₄, it has center Z(D_2d) = [D_2d, D_2d] = {1, s²} ≅ ℤ₂ (a proper 180° rotation, NOT −I) and abelianization D_2d^ab ≅ ℤ₂ × ℤ₂. Its rotational core 222 lifts in SU(2) to Q₈ (order 8), while D_2d itself lifts to generalized quaternion Q₁₆ in Pin⁻(3) and semidihedral SD₁₆ in Pin⁺(3). On S², a fundamental domain is one northern octant (π/2, π/2, π/2) of area π/2 = 4π/8 whose two mirror meridians meet at the north pole (π/2 corner) and whose equatorial arc folds onto itself at its midpoint (interior order-2 cone).",
     "deepConnections": [
       "Non-Coxeter Molien ring and saddle harmonic: Having only two mirrors (generating index-2 ∗22), D_2d is not a reflection group; its non-free invariant ring ℝ[x, y, z]^{D_2d} has Molien series (1 + t³)/((1 − t²)²(1 − t⁴)), generated by x² + y², z², x²y², and the degree-3 saddle harmonic (x² − y²)z (whose vanishing cone models the tennis-ball seam).",
@@ -145,6 +220,15 @@
     ]
   },
   "star-222": {
+    "peopleAndStory": [
+      "Principal axes & orthorhombic holohedry: Leonhard Euler (1765) showed every 3D rigid body has three orthogonal principal axes defining a ∗222 inertia ellipsoid, while Christian Samuel Weiss (1815) and Friedrich Mohs (1822) defined the orthorhombic system with holohedry mmm (∗222). In December 1838, Carl Gustav Jacob Jacobi integrated geodesics on the triaxial ∗222 ellipsoid.",
+      "Spinning stars to qubits: Jacobi (1834, 1838) established triaxial fluid equilibria and ellipsoid geodesics; Henri Poincaré (1885) studied bifurcations of rotating ∗222 Jacobi ellipsoids (seen today in dwarf planet Haumea); Wolfgang Pauli (1927) introduced spin matrices whose order-16 group lifts ∗222 into Pin⁺(3); and Daniel Gottesman (1997) built stabilizer codes on the Pauli group.",
+      "Jacobi's 1834 rotating-fluid reversal: For a century, Newton, Maclaurin, and Lagrange assumed every uniformly spinning, self-gravitating fluid mass stays axially symmetric—Lagrange (1811) even argued triaxial figures were impossible. In 1834 Jacobi refuted him—writing it was a 'grave mistake' to assume only figures of revolution exist—by proving fast-spinning fluids bifurcate into a ∗222 triaxial Jacobi ellipsoid."
+    ],
+    "openQuestions": [
+      "Birkhoff's Conjecture & hearing ellipses: Inspired by Jacobi's (1838) integrable ∗222 geodesics, George Birkhoff (1927) conjectured ellipses are the only smooth convex integrable billiards. Avila–De Simoi–Kaloshin (2016) and Kaloshin–Sorrentino (2018) proved local rigidity—letting Hezari and Zelditch (2022) hear nearly circular ellipses—yet global and 3D cases remain open.",
+      "Umbilics & Carathéodory's Conjecture: A triaxial ∗222 ellipsoid has four umbilic points (each index +1/2, summing to χ = 2). Constantin Carathéodory (1924) conjectured every smooth strictly convex surface in ℝ³ has at least two umbilics: proved for real-analytic surfaces (Hamburger 1940; Bol 1943; Klotz 1959), the smooth C^∞ case was disproved in August 2026 when Levent Alpöge (with John-Paul Smith) constructed a strictly convex C^∞ surface with one index-2 umbilic, independently simplified by Naoya Ando and Masaaki Umehara (October 2026)."
+    ],
     "structure": "As the reducible Coxeter/Weyl group A₁³ = A₁ × A₁ × A₁ (point group D_2h, Hermann–Mauguin mmm, order 8, χ = 1/4, cost $1 3/4), ∗222 has presentation ⟨r₁, r₂, r₃ | r₁² = r₂² = r₃² = (r₁r₂)² = (r₂r₃)² = (r₁r₃)² = 1⟩ and is isomorphic to the elementary abelian 2-group ℤ₂³. Being abelian, Z(D_2h) = D_2h^ab ≅ ℤ₂³ and [D_2h, D_2h] = 1, with longest element w₀ = r₁r₂r₃ = −I. Its rotational core 222 lifts in SU(2) to Q₈ (order 8), while D_2h lifts to Q₈ × ℤ₂ in Pin⁻(3) and to Q₈ ∘ ℤ₄ (order 16, the single-qubit Pauli group) in Pin⁺(3). On S², its three mutually orthogonal mirrors partition the sphere into 8 congruent (π/2, π/2, π/2) octants of area π/2 = 4π/8.",
     "deepConnections": [
       "Reducible Weyl invariants: A₁³ is the Weyl group of SU(2)³, with Coxeter exponents (1, 1, 1) summing to 3 reflections and free invariant ring ℝ[x, y, z]^{A₁³} = ℝ[x², y², z²] of degrees (2, 2, 2) and Molien series 1/(1 − t²)³, governing Cartesian/ellipsoidal separation of variables.",
@@ -163,6 +247,15 @@
     ]
   },
   "222": {
+    "peopleAndStory": [
+      "Spinning tops to Hamiltonian Q₈: Long before Felix Klein named V₄ the Vierergruppe (1884), Leonhard Euler (1758) and Louis Poinsot (1834) studied torque-free asymmetric tops whose inertia and momentum ellipsoids share 222 symmetry. In 1897 Richard Dedekind formalized Q₈ (the SU(2) cover of 222) as the smallest 'Hamiltonian' group—non-abelian yet having every subgroup normal.",
+      "Mechanics, algebra & ferroelectrics: The Seignette apothecary family (Pierre or Élie, ~1672) prepared Rochelle salt, in which graduate student Joseph Valasek (1920) discovered ferroelectricity—the first known ferroelectric, emerging from chiral class 222; Eduard Study (1913) and Élie Cartan (1925) uncovered Spin(8) / D₄ triality echoing Q₈'s three axes; and Ashbaugh, Chicone, and Cushman (1991) proved the Tennis Racket theorem.",
+      "Salyut 7 flip & spin anticommutation: In 1985 aboard Salyut 7, cosmonaut Vladimir Dzhanibekov watched a spinning wingnut unscrewed in microgravity repeatedly flip 180°—a stark display of Poinsot's instability around 222's middle axis. Equally striking in quantum mechanics, lifting commuting 180° flips of abelian 222 to spin-1/2 gives anticommuting Q₈ (ij = −ji)."
+    ],
+    "openQuestions": [
+      "Realizing Q₈ as a Galois group: Building on Emmy Noether's program, Ernst Witt (1936) solved exactly when Q₈ (double cover of 222) occurs as a Galois group over ℚ via a sum-of-three-squares obstruction—launching modern Galois embedding theory while the overarching Inverse Galois Problem over ℚ remains wide open.",
+      "Rochelle salt's double Curie point: Discovered by Joseph Valasek (1920), Rochelle salt is remarkable for losing and regaining 222 symmetry twice—chiral 222 above 24 °C, ferroelectric class 2 between −18 °C and 24 °C, and reverting to 222 below −18 °C. Reproducing both transitions from first-principles quantum lattice dynamics remains a classic benchmark."
+    ],
     "structure": "Realizing Klein's Vierergruppe D₂ ≅ V₄ ≅ ℤ₂ × ℤ₂ (order 4, χ = 1/2, cost $1 1/2), 222 has presentation ⟨a, b, c | a² = b² = c² = abc = 1⟩ from 180° turns about three orthogonal axes. Being abelian, Z(D₂) = D₂^ab ≅ ℤ₂² and [D₂, D₂] = 1. Its double cover in SU(2) ≅ S³ is the non-abelian quaternion group Q₈ = {±1, ±i, ±j, ±k} = ⟨i, j, k | i² = j² = k² = ijk⟩ of order 8, with Z(Q₈) = [Q₈, Q₈] = {±1} and Q₈^ab ≅ ℤ₂². On S², its fundamental domain is a π/2 lune (two octants, area π = 4π/4), folding into a seamless sphere with three cone angles of π.",
     "deepConnections": [
       "McKay correspondence, D₄ singularity, and triality: Acting on ℂ² via Q₈ = 2D₂ ⊂ SU(2), Klein's invariants of degrees 4, 4, 6 satisfy one degree-12 syzygy x² + y²z + z³ = 0—the D₄ Du Val singularity whose Dynkin diagram exhibits unique S₃ triality permuting its three outer legs (the subgroups ⟨i⟩, ⟨j⟩, ⟨k⟩ of Q₈, geometrically permuted by 432 ≅ S₄) (Du Val 1934; McKay 1980).",
@@ -181,6 +274,16 @@
     ]
   },
   "star-225": {
+    "peopleAndStory": [
+      "Accidental sandwich & C₇₀: In 1951, Kealy and Pauson—and independently Miller, Tebboth, and Tremaine—accidentally isolated ultra-stable orange ferrocene Fe(C₅H₅)₂; Wilkinson, Woodward, and Fischer (1952) solved its sandwich structure (Wilkinson & Fischer, Nobel 1973). Later, Kroto, Curl, and Smalley (1985) spotted D_5h C₇₀ beside C₆₀, isolated in bulk by Krätschmer and Huffman (1990).",
+      "Debating fivefold stacking: Dunitz, Orgel, and Rich (1956), Haaland and Nilsson (1968), and Seiler and Dunitz (1979, 1982) resolved ferrocene's eclipsed ∗225 vs. staggered 2∗5 rings; Lawrence Bartell (1965–1970) uncovered fluxional puckering in IF₇; and after Bendersky and Chattopadhyay (1985) found decagonal quasicrystals, Petra Gummelt (1996) built their decagon model.",
+      "The ferrocene reversal: After Dunitz, Orgel, and Rich (1956) assigned room-temperature ferrocene staggered D_5d (2∗5) symmetry, textbooks taught staggered rings for a decade—until Haaland and Nilsson (1968) found eclipsed ∗225 favored in gas phase (~4 kJ/mol), and Seiler and Dunitz showed the room-temperature crystal is disordered, transforming into a ~9°-twisted triclinic phase (1979) alongside a strictly eclipsed ∗225 orthorhombic polymorph at 98 K (1982)."
+    ],
+    "openQuestions": [
+      "Local rules for decagonal order: Gummelt (1996) showed overlapping decagons force 5-fold order, and Smith, Myers, Kaplan, and Goodman-Strauss (2023) solved the 2D aperiodic monotile problem—yet whether finite-range potentials enforce a defect-free ∗225 decagonal quasicrystal ground state remains open.",
+      "Flexibility from a pentagonal bipyramid: In October 2024, Gallet, Grasegger, Legerský, and Schicho solved a 46-year rigidity problem by subdividing one face of a deformed flexible pentagonal bipyramid (topologically matching the ∗225 solid) to build the smallest embedded flexible polyhedron (8 vertices), breaking Steffen's 1978 nine-vertex record.",
+      "Tiny barriers & fluxional cages: Pinning down the ~4 kJ/mol dispersion-and-orbital balance favoring eclipsed ∗225 over 2∗5 in ferrocene—and modeling vibronic pseudorotation in seven-coordinate D_5h IF₇—remains a sharp quantum-chemistry benchmark."
+    ],
     "structure": "As the reducible Coxeter group I₂(5) × A₁ (point group D_5h, order 20, χ = 1/10, cost $1 9/10), ∗225 has presentation ⟨r₁, r₂, r₃ | r₁² = r₂² = r₃² = (r₁r₂)⁵ = (r₁r₃)² = (r₂r₃)² = 1⟩ and is abstractly isomorphic to D₅ × ℤ₂ ≅ D₁₀ (since gcd(5, 2) = 1). Its center is Z(D_5h) = {1, r₃} ≅ ℤ₂—the equatorial reflection σ_h rather than −I—its commutator subgroup is [D_5h, D_5h] = C₅ ≅ ℤ₅ (index 4), and its abelianization is D_5h^ab ≅ ℤ₂ × ℤ₂. Its rotational core 225 (D₅, order 10) lifts in SU(2) to the binary dihedral/dicyclic group 2D₅ (order 20). On S², its five vertical mirrors and equatorial mirror cut the sphere into 20 congruent (π/5, π/2, π/2) triangles of area π/5 = 4π/20.",
     "deepConnections": [
       "Coxeter invariants and Molien series: I₂(5) × A₁ has exponents (1, 1, 4) summing to its 6 reflections and free invariant ring ℝ[x, y, z]^{D_5h} = ℝ[x² + y², z², Re((x + iy)⁵)] of fundamental degrees (2, 2, 5) and Molien series 1/((1 − t²)²(1 − t⁵)).",
@@ -199,6 +302,16 @@
     ]
   },
   "star-hemi": {
+    "peopleAndStory": [
+      "Humanity's oldest symmetry: Hermann Weyl's Symmetry (1952) traced bilateral reflection ∗ from ancient art and Vitruvius's symmetria to its formalizations—Auguste Bravais's (1849) minimal mirror crystal class m and Hermann Amandus Schwarz's (1869–1870) reflection principle extending holomorphic maps across analytic mirror arcs.",
+      "Topology to particle physics: Brouwer (1919), Kerékjártó (1919), and Samuel Eilenberg (1934) proved every topological reflection on S² is conjugate to ∗; Paul A. Smith (1939) asked the 3D knotted-axis analogue; Lee and Yang (1956) and Chien-Shiung Wu (1957) overturned exact mirror conservation in beta decay; and Martin Gardner (1964) popularized it in The Ambidextrous Universe.",
+      "Pauli's 'weak left-hander' wager: Until January 1957, physicists considered mirror symmetry ∗ (parity) inviolable. On January 17, 1957—as Wu's cobalt-60 results broke—Wolfgang Pauli wrote to Victor Weisskopf, 'I cannot believe that God is a weak left-hander,' ready to bet on symmetric decay; days later, Wu's asymmetry left Pauli relieved no one took his wager."
+    ],
+    "openQuestions": [
+      "The Ozma Problem: Martin Gardner (1964) asked if we could define 'left' vs. 'right' to distant aliens by radio alone. Wu's 1957 parity violation answered yes for matter—until an antimatter twist remained, resolved when Cronin and Fitch (1964) found CP violation in neutral kaons.",
+      "The Smith Conjecture: After Brouwer and Eilenberg proved every S² reflection is standard ∗, Paul A. Smith (1939) asked if periodic maps of S³ fixing S¹ have an unknotted fixed circle—settled in 1978 (Morgan & Bass 1984) via Thurston's hyperbolization, whereas exotic involutions exist on Sⁿ (n ≥ 4).",
+      "The Strong CP Problem: While the weak force violates ∗ maximally, the strong force preserves parity and CP to better than 10⁻¹⁰. Explaining this—via Peccei–Quinn (1977) axions or restored left–right symmetry—remains a premier open problem in physics."
+    ],
     "structure": "As the rank-1 Coxeter reflection group A₁ acting on ℝ³ by planar reflection (point group C_s, Hermann–Mauguin m, order 2, χ = 1, cost $1), ∗ has presentation ⟨r | r² = 1⟩ with det(r) = −1, tr(r) = +1, and fixed-point circle S¹ ⊂ S². It is abelian with Z(C_s) = C_s^ab ≅ ℤ₂ and trivial commutator subgroup; its orientation-preserving subgroup is trivial 1, while C_s lifts to ℤ₂ × ℤ₂ in Pin⁺(3) (r̃² = +1) and ℤ₄ in Pin⁻(3) (r̃² = −1). On S², its fundamental domain is a closed hemisphere D²₊ (area 2π = 4π/2) bounded by a single cornerless mirror equator S¹.",
     "deepConnections": [
       "Coxeter invariants and Schwarz reflection: Acting via (x, y, z) ↦ (x, y, −z), A₁ has invariant ring ℝ[x, y, z]^{A₁} = ℝ[x, y, z²] of degrees (1, 1, 2) and Molien series 1/((1 − t)²(1 − t²)); on the Riemann sphere ℂℙ¹ ≅ S², z ↦ z̄ is the Schwarz reflection principle extending holomorphic functions and minimal surfaces across analytic mirror arcs.",
@@ -217,6 +330,16 @@
     ]
   },
   "cross-rp2": {
+    "peopleAndStory": [
+      "Perspective & a prison camp: After Desargues (1639) added a 'line at infinity' to perspective, Napoleonic engineer Jean-Victor Poncelet—imprisoned in Saratov (1813–1814) without books—rebuilt projective geometry from memory (Traité, 1822). Möbius (1827) added homogeneous coordinates, and Klein (1874) clarified ℝℙ² as antipodal S²/{±I}.",
+      "Sculpting & measuring ℝℙ²: After Steiner (1844) and Boy (1901), Borsuk (1933) proved Ulam's antipodal theorem; Pao Ming Pu (1952) launched systolic geometry on ℝℙ²; Banchoff (1974) and Li–Yau (1982) linked triple points to Willmore energy; and blind topologist Bernard Morin (1970s), Apéry (1986), Bryant (1984), and Kusner (1989) built optimal models.",
+      "85 years without a formula & Pu's systolic bound: After Boy's 1901 drawings, geometers lacked an explicit equation for 85 years until blind topologist Bernard Morin sculpted its stages, guiding Apéry (1986) to its degree-6 formula and Bryant–Kusner to its 12π Willmore minimum. Earlier, Pu (1952) proved round ℝℙ² uniquely minimizes Area/sys² (≥ 2/π)."
+    ],
+    "openQuestions": [
+      "Willmore & Kusner conjectures: While Li–Yau (1982), Banchoff (1974), and Bryant–Kusner pinned ℝℙ²'s Willmore minimum in ℝ³ at 12π (6π in ℝ⁴) and Marques–Neves (2014) settled the torus conjecture (2π²), Rob Kusner's (1989) conjectures for higher non-orientable surfaces—including ××—remain open.",
+      "The Blaschke Conjecture: Wilhelm Blaschke (1921) asked if the round metric is the sole Wiedersehen (Blaschke) metric on S² and ℝℙ² (every point's cut locus at constant distance—stronger on S² than equal-length closed geodesics, which non-round Zoll surfaces admit). Leon Green (1963) proved yes for S² and ℝℙ², and Berger, Kazdan, Weinstein, and Yang (1978–1980) resolved all Sⁿ and ℝℙⁿ—yet complex and quaternionic projective spaces remain open.",
+      "Borsuk's Partition Conjecture: In the 1933 paper proving Borsuk–Ulam on S² → ℝℙ², Borsuk asked if every bounded body in ℝⁿ splits into n + 1 smaller-diameter pieces. Kahn and Kalai (1993) disproved it in high dimensions, tightened by Bondarenko (2013), Jenrich–Brouwer (2014) to n = 64, and Max Grinsztajn (May 2026) to n = 63 for finite sets; in September 2026 an OpenAI Lean-verified preprint built a compact ℝℙ³-based counterexample in n = 9 (rank-1 projectors uuᵀ in trace-1 symmetric 4×4 matrices), narrowing the open range to 4 ≤ n ≤ 8."
+    ],
     "structure": "Realizing central inversion C_i = {±I} ≅ ℤ₂ (Hermann–Mauguin 1̄, order 2, χ = 1, cost $1), × has presentation ⟨ι | ι² = 1⟩ acting freely on S² by ι(x) = −x (det = −1, tr = −3). It is abelian with Z(C_i) = C_i^ab ≅ ℤ₂, trivial commutator subgroup, smooth quotient ℝℙ² = S²/{±I} with π₁(ℝℙ²) ≅ H₁(ℝℙ²; ℤ) ≅ ℤ₂, and cohomology ring H*(ℝℙ²; ℤ₂) ≅ ℤ₂[α]/(α³). It lifts to ℤ₂² in Pin⁻(3) and ℤ₄ in Pin⁺(3), and its unit tangent bundle UT(ℝℙ²) ≅ SO(3)/ℤ₂ ≅ S³/ℤ₄ is the lens space L(4, 1). On S², a fundamental domain is a closed hemisphere (area 2π = 4π/2) with antipodal equator points identified to form one crosscap.",
     "deepConnections": [
       "Veronese embedding, Q-tensors, and non-free Molien ring: Lacking reflections, ℝ[x, y, z]^{C_i} (even-degree polynomials) has Molien series (1 + 3t²)/(1 − t²)³ generated by the six quadratic monomials x², y², z², xy, yz, zx, giving the Veronese embedding ℝℙ² ↪ ℝℙ⁵ and—via traceless symmetric matrices x xᵀ − (1/3)I (the traceless parts of rank-1 projectors)—a minimal isometric embedding (up to scale) into S⁴ that is the exact Q-tensor order-parameter space of uniaxial nematics.",
@@ -235,6 +358,16 @@
     ]
   },
   "trivial-1": {
+    "peopleAndStory": [
+      "Archimedes' tomb to Hopf's fibration: Archimedes (~225 BCE) memorialized S²'s area 4πr² and sphere-cylinder ratio on his tomb, and Euler (1750) discovered V − E + F = 2. Two centuries later, Heinz Hopf (1931) overturned expectations via his linked fibration S³ → S², showing essential maps S³ → S² exist (giving π₃(S²) ≅ ℤ) when topologists suspected higher-dimensional spheres mapped only trivially to lower ones.",
+      "Eversion & optimal packings: After Gauss (1827) and Poincaré–Koebe (1907), Stephen Smale (1958–1959) proved S² can be everted smoothly, inspiring Arnold Shapiro (1961), Anthony Phillips (1966), blind topologist Bernard Morin (1967–1978), and Thurston's corrugations (1994); meanwhile J. J. Thomson (1904) and P. M. L. Tammes (1930) launched sphere packings.",
+      "Raoul Bott's disbelief: When young Stephen Smale announced in 1958 that S² can be turned inside out smoothly in ℝ³ (as π₂(SO(3)) = 0), his advisor Raoul Bott flatly disbelieved him, insisting the Gauss map forbade it. Smale stood by his proof and convinced Bott—yet with no recipe, geometers waited years until Shapiro, Phillips, and Morin pictured halfway models."
+    ],
+    "openQuestions": [
+      "Thomson's & Smale's 7th problem: J. J. Thomson (1904) asked how N charges minimize Coulomb energy on S², and Smale (1998) made polynomial-time near-optimal logarithmic placement his 7th problem. Exact Thomson minima are proved only for N = 2, 3, 4, 6, 12 (classical/Yudin), N = 5 (Schwartz 2013), and N = 7 (a Lean-verified pentagonal-bipyramid proof announced by Hung Tran in September 2026), leaving N = 8, almost all larger N, and Smale's 7th open.",
+      "Tammes pollen-pore packing: Botanist Pieter Tammes (1930) asked how to place N pores on a pollen grain maximizing minimum separation. Exact optima were classically proved for N ≤ 14 and N = 24—with Musin and Tarasov solving N = 13 (2012) and N = 14 (2015)—and a 2026 Lean 4 computer-assisted proof addressed N = 15 (two non-isomorphic optima), leaving N = 16 and almost all larger N open.",
+      "Higher homotopy groups π_k(S²): Since Heinz Hopf's 1931 discovery that π₃(S²) ≅ ℤ, computing π_k(S²) (= π_k(S³) for k ≥ 3) for arbitrary k has resisted every closed formula, standing among topology's deepest open problems despite Adams-spectral calculations past k = 60."
+    ],
     "structure": "Representing the trivial group C₁ = {1} (order 1, χ = 2, cost $0), 1 has empty presentation ⟨ | ⟩ with trivial center, commutator, and abelianization, leaving the entire unit 2-sphere S² (area 4π) as its fundamental domain. Under SU(2) → SO(3), even 1 lifts to a non-trivial binary cover—the center {±I} ≅ ℤ₂ ⊂ SU(2), whose quotient S³/{±I} = ℝℙ³ ≅ SO(3) is the unit tangent bundle UT(S²). Its invariant ring is all of ℝ[x, y, z] (Molien series 1/(1 − t)³), and its conformal automorphism group on S² ≅ ℂℙ¹ is PSL(2, ℂ).",
     "deepConnections": [
       "Hopf fibration and π₃(S²) ≅ ℤ: S² ≅ ℂℙ¹ is the base of the Hopf bundle S¹ ↪ S³ → S² (Hopf 1931), realizing the first higher homotopy group π₃(S²) ≅ ℤ, identifying S² with the single-qubit Bloch sphere modulo global U(1) phase, and fibering every spherical 3-manifold S³/Γ̃ over S²/Γ.",

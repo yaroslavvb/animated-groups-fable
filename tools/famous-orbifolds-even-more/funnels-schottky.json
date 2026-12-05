@@ -1,5 +1,15 @@
 {
   "fff": {
+    "peopleAndStory": [
+      "Werner Fenchel and Jakob Nielsen finished the first English draft of their Copenhagen treatise in 1948, yet withheld publication while revising. Mimeographed copies circulated for 55 years—outliving Nielsen (1959) and Fenchel (1988)—until Asmus L. Schmidt edited it into print in 2003, establishing fff as hyperbolic geometry's atomic building block.",
+      "Spectral geometry of fff grew from Samuel James Patterson (1976) and Dennis Sullivan (1979), who linked the limit set's Hausdorff dimension δ(Γ) to the ground state λ₀ = δ(1 − δ). Frédéric Naud (2005) proved a gap below δ for every δ—extending essential spectral gaps past Re(s) = 1/2 up to δ ≤ 1/2 via Dolgopyat's method—and in 2018 Jean Bourgain and Semyon Dyatlov removed all dimension barriers via the Fractal Uncertainty Principle.",
+      "A striking algebraic surprise emerged a century after Fricke and Klein (1897): William Goldman (2003) proved that on the real SL(2, ℝ) character surface κ = tr([A, B]) = t for t > 18, Out(F₂) does not mix everything—its orbit of fff splits off an open wandering domain Ω of properly discontinuous action, while acting ergodically on the complement κ⁻¹(t) \\ Ω."
+    ],
+    "openQuestions": [
+      "Fractal Weyl law lower bound (posed by Sjöstrand 1990 and Zworski 1999): Guillopé, Lin & Zworski (2004) proved resonance counts in {|Im(s)| ≤ T, Re(s) ≥ −C} grow at most O(T^{1+δ}), and numerical spectra match T^{1+δ}, yet a general matching lower bound Ω(T^{1+δ}) remains open.",
+      "Jakobson–Naud resonance conjecture (2012): Dmitry Jakobson and Frédéric Naud conjectured that for every convex cocompact fff, only finitely many resonances lie in Re(s) > δ/2 + ε. Bourgain–Dyatlov (2018) secured an unconditional gap below 1/2, Magee–Naud (2020) proved explicit 3δ/4 + ε gaps for random covers, and Calderón–Magee–Naud (2024) reached the optimal δ/2 + ε gap for typical random Schottky surfaces—yet the deterministic conjecture for every individual fff stays open.",
+      "Are all rank-2 Fuchsian Schottky groups classical? After Albert Marden (1974) proved non-classical Schottky groups exist in PSL(2, ℂ) and Hiroshi Yamamoto (1991) built an explicit example, Jack Button (1998) answered yes in PSL(2, ℝ): every fff admits disjoint boundary circles orthogonal to ℝ."
+    ],
     "structure": "π₁(Σ_{0,3}) ≅ F₂ = ⟨a, b, c | abc = 1⟩, realized in PSL(2, ℝ) as a rank-2 convex cocompact Fuchsian Schottky group whose generator axes are disjoint (non-crossing semicircle pairing on ℝ), lifting to SL(2, ℝ) with tr(A) = 2 cosh(L₁/2) > 2, tr(B) = 2 cosh(L₂/2) > 2, and tr(AB) = −2 cosh(L₃/2) < −2. Its compact convex core C(X) = N(Γ)/Γ has area −2πχ = 2π and attaches along the three cuff geodesics to infinite-area funnels with metric ds² = dr² + (Lᵢ/2π)² cosh²(r) dθ² (r ≥ 0, θ ∈ ℝ/2πℤ). The limit set Λ(Γ) ⊂ ∂ℍ² is a measure-zero Cantor set of Hausdorff dimension δ(Γ) ∈ (0, 1), and its Teichmüller space is ℝ₊³ (3D: purely cuff lengths, zero twists).",
     "deepConnections": [
       "Patterson–Sullivan phase transition & unconditional spectral gaps: when the cuffs are short enough that δ(Γ) > 1/2, the Laplacian acquires a unique L² ground-state eigenvalue λ₀ = δ(1 − δ) ∈ (0, 1/4) below the continuous spectrum [1/4, ∞), whereas wide cuffs (δ ≤ 1/2) yield empty discrete spectrum. Extending Naud (2005), Bourgain & Dyatlov (2018) used the Fractal Uncertainty Principle to prove an essential resonance-free strip Re(s) > 1/2 − β for every convex cocompact fff with no restriction on δ, while Magee & Naud (2020) established explicit uniform spectral gaps for random degree-n covers.",
@@ -19,6 +29,16 @@
     ]
   },
   "star-star-star": {
+    "peopleAndStory": [
+      "In 1876 Axel Harnack proved that a smooth real algebraic curve of genus g has at most g + 1 real ovals, and Felix Klein (1882) viewed such maximal M-curves through their mirrored half-surfaces. For genus 2, cutting an M-curve along its three disjoint real ovals yields ∗∗∗—turning a 19th-century real-algebraic milestone into a compact 3-parameter hyperbolic orbifold.",
+      "Right-angled hyperbolic hexagons—the half-tiles of ∗∗∗—entered 3D topology in 1931 when Frank Löbell used two equilateral hexagons and twelve pentagons to build the first closed orientable hyperbolic 3-manifold. Later, Peter Buser (1977–1992) made the compact mirrored pants core his central engine for estimating Neumann spectra and Cheeger constants.",
+      "The spectral twist of ∗∗∗ is counterintuitive: even though its mirrors trap all geodesics inside fixed finite area 2π with zero open ends, stretching all three mirror loops large pinches the three orthogonal seams s₁, s₂, s₃ toward zero (splitting ∗∗∗ into two area-π hexagons across vanishing necks)—letting the first nonzero Neumann eigenvalue λ₁ drop arbitrarily close to 0 inside a single pants piece."
+    ],
+    "openQuestions": [
+      "Sharp count of small eigenvalues (λ ≤ 1/4): Peter Buser (1977) built closed genus-g surfaces with 2g − 2 eigenvalues in [0, 1/4) (2g − 3 nonzero) from thin-cuff pants; Jean-Pierre Otal and Eulalio Rosas (2009) proved λ_{2g−2} > 1/4 is sharp for hyperbolic metrics (bounding ∗∗∗ via its genus-2 double oo to λ₂^N > 1/4), and Ballmann, Matthiesen & Mondal (2016–2017) extended the −χ bound to general complete surfaces of finite type.",
+      "Real-curve oval arrangements (David Hilbert's 16th problem, Part I, 1900): while ∗∗∗ completely parametrizes the dividing genus-2 M-curves of three ovals inside ℳ₂, classifying the isotopy types and moduli geometry of real ovals for higher-degree planar curves remains one of Hilbert's iconic open problems.",
+      "Extremal Steklov spectra on compact pants: maximizing normalized Dirichlet-to-Neumann eigenvalues σ_k L(∂Y) across the 3D moduli space ℝ₊³ of ∗∗∗—comparing symmetric cuffs against thin-cuff degenerations—remains an active frontier in geometric spectral optimization."
+    ],
     "structure": "π₁^orb(∗∗∗) = ⟨c₁, c₂, c₃, r₁, r₂, r₃ | c₁c₂c₃ = 1, rᵢ² = 1, [rᵢ, cᵢ] = 1 (i = 1, 2, 3)⟩, amalgamating the free group F₂ = ⟨c₁, c₂⟩ with three commuting ℤ × ℤ₂ boundary-mirror stabilizers (abelianization H₁^orb(∗∗∗) ≅ ℤ² ⊕ ℤ₂³). Unlike fff, ∗∗∗ is a cocompact discrete NEC group of the first kind in PGL(2, ℝ) (not purely reflection-generated, though its index-2 overgroup ∗222222 is a Coxeter reflection group): its three closed boundary mirrors trap every geodesic inside a compact orbifold of finite area −2πχ = 2π, so its limit set is the full circle Λ(Γ) = ∂ℍ² (δ(Γ) = 1), and its Teichmüller space is ℝ₊³ (the three closed mirror perimeters L₁, L₂, L₃ with zero twists).",
     "deepConnections": [
       "Harnack's M-curve bound & Klein's symmetric Riemann surfaces: Harnack (1876) proved that a smooth real algebraic curve of genus g has at most g + 1 real ovals. Doubling ∗∗∗ across its three mirrors sweeps out the entire 3-real-dimensional component of genus-2 dividing M-curves (g + 1 = 3 ovals) inside the 6-real-dimensional moduli space ℳ₂, realized as the fixed-point locus of an antiholomorphic involution on Teichmüller space.",
@@ -37,6 +57,15 @@
     ]
   },
   "ffi": {
+    "peopleAndStory": [
+      "Geometrically finite surfaces mixing cusps and funnels took center stage after Lars Ahlfors's 1964 Finiteness Theorem showed finitely generated Kleinian groups have finite-type quotients. Four years later, Alan Beardon (1968) proved the striking bound that a single rank-1 parabolic cusp forces the limit set's Hausdorff dimension strictly above 1/2.",
+      "Samuel James Patterson (1976) and Dennis Sullivan (1979) turned Beardon's bound into spectral geometry: δ > 1/2 forces an L² ground state λ₀ = δ(1 − δ) < 1/4 on every ff∞. Peter Lax and Ralph Phillips (1982–1985) built the wave-scattering framework, and Laurent Guillopé, Maciej Zworski (1995–1997), and David Borthwick (2007) resolved the coupled cusp-funnel resolvent.",
+      "Two dual surprises define ff∞: unlike finite-area cusped surfaces, adding funnels wipes out every embedded Maass cusp form inside [1/4, ∞) (Lax–Phillips), yet the lone cusp prevents the discrete spectrum below 1/4 from ever disappearing—no matter how wide both funnels flare, λ₀ = δ(1 − δ) survives."
+    ],
+    "openQuestions": [
+      "Essential spectral gap in the presence of cusps: Bourgain & Dyatlov (2018) proved an unconditional gap Re(s) > 1/2 − β for convex cocompact surfaces (no cusps), but extending general fractal uncertainty principles and uniform resonance-free strips to arbitrary geometrically finite surfaces with cusps like ff∞ remains an active frontier.",
+      "Sharp resonance counting with both cusps and funnels: Guillopé & Zworski (1997) proved global disk counts N(r) ≍ r² for geometrically finite surfaces, Borthwick & Guillarmou (2016) bounded resonances in strips, and Naud, Pohl & Soares (2019) proved fractal upper bounds for Hecke-group cusped quotients—yet sharp general T^{1+δ} strip asymptotics (and lower bounds) on arbitrary ff∞ remain open."
+    ],
     "structure": "π₁(ff∞) ≅ F₂ = ⟨a, b, p | abp = 1⟩, realized in PSL(2, ℝ) as a geometrically finite, non-convex-cocompact Fuchsian group of the second kind with two hyperbolic cuff generators (tr(A) = 2 cosh(L₁/2) > 2, tr(B) = 2 cosh(L₂/2) > 2) whose product is parabolic (tr(AB) = −2 in the standard SL(2, ℝ) lift). Its convex core C(X) is non-compact—containing a finite-area parabolic cusp horn—yet has finite area −2πχ = 2π, attached along the two cuffs to infinite-area funnels ds² = dr² + (Lᵢ/2π)² cosh²(r) dθ². The limit set Λ(Γ) ⊂ ∂ℍ² is a measure-zero Cantor set containing dense parabolic fixed points, and its Teichmüller space is ℝ₊² (2D: lengths L₁, L₂ > 0, zero twists).",
     "deepConnections": [
       "Beardon's theorem δ(Γ) > 1/2 & mandatory L² ground state: because ff∞ is non-elementary and contains a rank-1 parabolic cusp, Beardon (1968) proved that its Patterson–Sullivan dimension satisfies 1/2 < δ(L₁, L₂) < 1 strictly for EVERY (L₁, L₂) ∈ ℝ₊². By Patterson (1976) and Sullivan (1979), the Laplacian on ff∞ therefore ALWAYS possesses a unique simple L² base eigenvalue λ₀ = δ(1 − δ) ∈ (0, 1/4) below the continuous spectrum [1/4, ∞), no matter how wide the two funnels become.",
@@ -55,6 +84,15 @@
     ]
   },
   "fii": {
+    "peopleAndStory": [
+      "In 1936 Erich Hecke introduced the 1-parameter groups G(λ) = ⟨z ↦ −1/z, z ↦ z + λ⟩; for λ > 2 they cease to be lattices and acquire an open funnel alongside a cusp, with f∞∞ sitting directly above G(λ) as its index-2 torsion-free cover. Alan Beardon (1968) used such parabolic-generated free groups to prove that cusps lock δ(L) strictly above 1/2.",
+      "Because f∞∞ varies along a single length L > 0, Laurent Guillopé and Maciej Zworski (1997) and David Borthwick (2014) adopted it as the cleanest laboratory for tracking Selberg zeta zeros as a funnel opens from Γ(2). Anke Pohl and Louis Soares later built Mayer-type transfer operators for these cusped Hecke families to compute dimensions and resonances cleanly.",
+      "The dramatic twist occurs at L = 0⁺: although f∞∞ has zero embedded eigenvalues in [1/4, ∞) for every L > 0 (Lax–Phillips), shrinking the lone funnel toward zero recovers the rigid thrice-punctured sphere ∞∞∞ (Γ(2)), whose dense infinite tower of embedded Maass cusp forms must emerge as scattering resonances migrating right up to the critical line Re(s) = 1/2."
+    ],
+    "openQuestions": [
+      "How do embedded Maass eigenvalues dissolve into resonances? Inspired by Ralph Phillips and Peter Sarnak (1985), tracking how each cusp form of Γ(2) leaves Re(s) = 1/2 as the funnel cuff L opens on f∞∞—and proving rigorous multiplicity-preserving convergence as L → 0⁺—remains a delicate testbed in perturbation theory.",
+      "Asymptotics of δ(L) → 1/2⁺ as L → ∞: Beardon (1968) proved δ(L) > 1/2 for every L > 0 and Curtis McMullen (1998) investigated its decay; recent Mayer transfer-operator analyses by Louis Soares and Anke Pohl yield explicit large-L expansions for δ(L) − 1/2, while sharp strip resonance bounds near δ = 1/2 stay open."
+    ],
     "structure": "π₁(f∞∞) ≅ F₂ = ⟨p₁, p₂⟩, generated in PSL(2, ℝ) by two non-commuting parabolic elements (tr(P₁) = tr(P₂) = 2) whose product is hyperbolic around the lone funnel cuff (tr(P₁P₂) = −2 cosh(L/2) < −2). This geometrically finite, non-convex-cocompact Fuchsian group of the second kind has a non-compact convex core of finite area −2πχ = 2π (two cusp horns joined to one cuff of length L > 0) attached to one infinite-area funnel ds² = dr² + (L/2π)² cosh²(r) dθ². Its limit set Λ(Γ) ⊂ ∂ℍ² is a measure-zero Cantor set with 1/2 < δ(L) < 1, and its Teichmüller space is ℝ₊ (1D: solely L > 0).",
     "deepConnections": [
       "Guaranteed L² ground state across the entire 1D moduli ray: by Beardon's theorem (1968), the presence of parabolic cusps forces 1/2 < δ(L) < 1 for every L > 0, with δ(L) → 1⁻ as L → 0⁺ and δ(L) → (1/2)⁺ as L → ∞. Consequently, f∞∞ retains a simple L² ground-state eigenvalue λ₀(L) = δ(L)(1 − δ(L)) ∈ (0, 1/4) for all L > 0, sliding monotonically up toward the continuous-spectrum threshold 1/4 as the funnel widens.",
@@ -73,6 +111,15 @@
     ]
   },
   "ff": {
+    "peopleAndStory": [
+      "Henri Poincaré analyzed cyclic hyperbolic groups ⟨z ↦ e^L z⟩ in his 1882 Acta Mathematica memoirs as the simplest Fuchsian building blocks. In 1959 John Tate circulated unpublished notes reimagining the exact same quotient K*/q^ℤ over a p-adic field—creating the Tate curve, the rank-1 blueprint for all non-Archimedean Schottky uniformization.",
+      "In spectral scattering, Rafe Mazzeo and Richard Melrose (1987) and Laurent Guillopé and Maciej Zworski (1995) turned half of ff into the exact analytic parametrix for every funnel end. David Borthwick, Christopher Judge, and Peter Perry (2005) then exploited its closed-form Selberg zeta function to pin down its exact rectangular resonance lattice.",
+      "A foundational surprise in quantum scattering is that ff has zero chaos—its limit set is just two points {0, ∞} (δ = 0) and only one periodic geodesic exists—yet its Laplacian still generates an infinite rectangular lattice of scattering resonances s = −k + 2πin/L, purely from radial curvature diffraction along the single hyperbolic waist."
+    ],
+    "openQuestions": [
+      "Can you hear a hyperbolic cylinder from its scattering data? Answered yes: the vertical spacing 2π/L of ff's resonance lattice s = −k + 2πin/L determines the waist length L uniquely. For multi-funnel surfaces, Brooks & Davidovich built non-isometric isopolar pairs via Sunada's method and Borthwick, Judge & Perry (2003) proved compactness of isopolar classes, while general inverse-resonance rigidity and finiteness remain open.",
+      "Resonance chains when funnels attach to chaotic cores: while ff's isolated resonances sit cleanly on Re(s) = −k, understanding how these vertical funnel ladders hybridize with chaotic trapped orbits—forming tilted resonance chains observed numerically by Borthwick (2014) and analyzed by Tobias Weich (2015)—remains open for general surfaces."
+    ],
     "structure": "π₁(ff) = ⟨h⟩ ≅ ℤ, an elementary Fuchsian group generated by a single hyperbolic (loxodromic) dilation h(z) = e^L z (|tr(H)| = 2 cosh(L/2) > 2). Because its limit set Λ(Γ) = {0, ∞} ⊂ ∂ℍ² contains only two points (Hausdorff dimension δ(Γ) = 0), the Nielsen convex hull N(Γ) collapses to the single geodesic axis iℝ₊, yielding a degenerate 1D convex core of length L and area 0 (χ = 0) flanked by two symmetric infinite-area funnels ds² = dr² + (L/2π)² cosh²(r) dθ² (r ∈ ℝ, θ ∈ ℝ/2πℤ). Its Teichmüller space is ℝ₊ (1D: waist length L > 0).",
     "deepConnections": [
       "Closed-form Selberg zeta function & vertical resonance lattice: because ff contains only two primitive oriented closed geodesics (the waist r = 0 traversed in either orientation, both of length L), its Selberg zeta function evaluates in closed form to Z_{ff}(s) = ∏_{k=0}^∞ (1 − e^{−(s+k)L})², placing all scattering resonances on an exact rectangular lattice s = −k + 2πin/L (k ∈ ℤ_{≥0}, n ∈ ℤ) of multiplicity 2 (Borthwick, Judge & Perry 2005).",
@@ -90,6 +137,16 @@
     ]
   },
   "of": {
+    "peopleAndStory": [
+      "Henri Vogt (1889) and Robert Fricke (1896) independently derived the cubic trace identity x² + y² + z² − xyz = 2 + tr([A, B]) for SL(2) representations of F₂, which Fricke and Felix Klein enshrined in their 1897 Vorlesungen to parametrize the one-holed torus of—more than a century before its symplectic and dynamical depths were uncovered.",
+      "William Goldman (1984, 2003) revived the Fricke cubic as a symplectic dynamical system for Out(F₂). Meanwhile Greg McShane (1991 Warwick thesis under Caroline Series, published 1998) found his identity for o∞, Brian Bowditch (1998) gave a Markoff-tree proof, and Maryam Mirzakhani (2007) generalized it to arbitrary cuff length L > 0 on of.",
+      "Goldman's 2003 analysis uncovered a dramatic phase portrait across the single cubic family κ(x, y, z) = t: while GL(2, ℤ) acts properly discontinuously on the four Teichmüller components of of (t < −2), crossing into −2 < t < 2 creates a compact SU(2) oval where the action turns ergodic, and for 2 < t ≤ 18 ergodicity engulfs the entire real surface."
+    ],
+    "openQuestions": [
+      "Complex Out(F₂) dynamics in SL(2, ℂ): Goldman (2003) asked for the maximal discontinuity domain on the complex character variety. Yair Minsky (2013) introduced primitive-stable representations (linked to Bowditch's BQ-set by Series and Lee–Xu), while ergodicity of Out(F₂) on the complement remains open.",
+      "Markoff uniqueness conjecture (Georg Frobenius, 1913): as L → 0 on of, integer points on x² + y² + z² − xyz = 0 yield Markoff triples encoding simple geodesics; whether the largest entry uniquely determines each triple remains open after more than a century.",
+      "Higher-rank McShane identities: building on Mirzakhani (2007), François Labourie and Greg McShane (2009) extended the boundary-length sum on of to PSL(n, ℝ) Hitchin representations, while full Weil–Petersson-style volume recursions for higher-rank moduli spaces remain open."
+    ],
     "structure": "π₁(Σ_{1,1}) ≅ F₂ = ⟨a, b⟩, realized in PSL(2, ℝ) as a rank-2 convex cocompact Fuchsian Schottky group whose generator axes intersect transversely in ℍ² (alternating/crossed pairing of four semicircles on ℝ), with boundary commutator c = [a, b] lifting to SL(2, ℝ) with strictly negative trace tr([A, B]) = −2 cosh(L/2) < −2. Its compact convex core has area −2πχ = 2π and opens across the cuff into one infinite-area funnel ds² = dr² + (L/2π)² cosh²(r) dθ². The limit set Λ(Γ) ⊂ ∂ℍ² is a Cantor set of Hausdorff dimension δ(Γ) ∈ (0, 1), and its Teichmüller space is 3D: boundary length L > 0 plus one internal Fenchel–Nielsen handle pair (ℓ, τ) ∈ ℝ₊ × ℝ.",
     "deepConnections": [
       "Goldman Poisson-symplectic geometry & Out(F₂) dynamics: on the real SL(2, ℝ) character variety ℝ³ of F₂, the Fricke–Vogt invariant κ(x, y, z) = x² + y² + z² − xyz − 2 = tr([A, B]) is the Casimir of Goldman's Poisson bracket ({x, y} = 2z − xy up to normalization; Goldman 1984, 2003). Each fixed-L level surface κ = −2 cosh(L/2) < −2 splits into four contractible Fricke-space sign-lift components on whose union GL(2, ℤ) acts properly discontinuously (preserving the (+, +, +) component and permuting the other three via GL(2, ℤ) → GL(2, 𝔽₂) ≅ S₃), preserving the area form dx ∧ dy / (2z − xy) proportional to Wolpert's Weil–Petersson symplectic form dℓ ∧ dτ.",
@@ -109,6 +166,15 @@
     ]
   },
   "22f": {
+    "peopleAndStory": [
+      "Two half-turns generating the infinite dihedral group D_∞ = ℤ₂ ∗ ℤ₂ were classical elementary examples for Felix Klein and Henri Poincaré, yet their orbifold identity crystallized when William Thurston (1978–1979 Princeton notes) classified 2D orbifolds and John Conway (1992) gave them the signature 22f—making the cone-capped tube a standard leaf in Fenchel–Nielsen trees.",
+      "Alan Beardon (1983) used ⟨a, b | a² = b² = 1⟩ as the archetype of an elementary non-abelian discrete group, while Troels Jørgensen (1976) and Jane Gilman & Bernard Maskit (1991) made half-turn pairs the geometric backbone of discreteness algorithms in PSL(2, ℝ). David Borthwick (2007) later analyzed its exact orbifold scattering spectrum.",
+      "Two geometric twists catch newcomers off guard: unlike the flat frieze 22∞ where pin spacing is merely a scale factor, in ℍ² moving the two order-2 pins apart by d > 0 fixes a genuine hyperbolic waist L = 2d despite zero convex-core area (χ = 0); and gluing two 22f caps cuff-to-cuff forces all area to vanish, collapsing back to the Euclidean pillow 2222."
+    ],
+    "openQuestions": [
+      "Deciding discreteness for 2-generator groups: while every pair of distinct hyperbolic half-turns in PSL(2, ℝ) is automatically discrete (giving 22f), deciding when general 2-generator Möbius groups are discrete took decades—solved algorithmically in PSL(2, ℝ) by Gilman & Maskit (1991), while a complete effective test in PSL(2, ℂ) remains open.",
+      "Can scattering resonances distinguish 22f from the smooth cylinder ff? Because 22f has half the resonance multiplicity of ff(2d) (reflecting the even sector of the half-turn involution), its spectrum immediately detects the cone points; extending this to general isoresonant orbifolds (cf. Dryden, Gordon, Greenwald & Webb 2008 for closed orbifolds) remains open."
+    ],
     "structure": "π₁^orb(22f) = ⟨a, b | a² = b² = 1⟩ ≅ ℤ₂ ∗ ℤ₂ ≅ D_∞ (the infinite dihedral group, virtually cyclic of index 2 over ⟨ab⟩ ≅ ℤ), realized in PSL(2, ℝ) as an elementary Fuchsian group of the second kind generated by two 180° rotations separated by hyperbolic distance d > 0 (|tr(ab)| = 2 cosh d, waist length L = 2d). Because its limit set Λ(Γ) = {0, ∞} ⊂ ∂ℍ² has only two points (δ(Γ) = 0), its convex core collapses to the 1D geodesic segment of length d between the two cone points (area 0, χ = 0), encircled by one flaring funnel ds² = dr² + (L/2π)² cosh²(r) dθ². Its Teichmüller space is ℝ₊ (1D: d > 0).",
     "deepConnections": [
       "Exact orbifold scattering spectrum & even sector of ff: because the hyperbolic cylinder ff(2d) is an index-2 cover of 22f(d) under the half-turn involution (r, θ) ↦ (−r, −θ), the Laplace spectrum of 22f is the exact involution-even half of ff's spectrum—purely continuous on [1/4, ∞) with zero L² eigenvalues (δ = 0) and exact scattering resonances on the vertical lattice s = −k + πin/d (k ∈ ℤ_{≥0}, n ∈ ℤ).",
@@ -127,6 +193,16 @@
     ]
   },
   "23f": {
+    "peopleAndStory": [
+      "Although Felix Klein (1879) made PSL(2, ℤ) ≅ ℤ₂ ∗ ℤ₃ the cornerstone of modular forms, its infinite-area deformations entered discrete-group classification via Anthony Knapp (1968), who mapped all discrete representations of ⟨a, b | a^p = b^q = 1⟩ in PSL(2, ℝ), and Alan Beardon (1983), who cleanly separated the super-critical funnel 23f from parabolic lattices.",
+      "Curtis McMullen (1998) used transfer operators on excised continued-fraction repellers to compute δ(L), while Oliver Jenkinson & Mark Pollicott (2001; 2018) refined periodic-orbit algorithms to 100+ rigorous decimal digits on continued-fraction Cantor sets. David Borthwick (2014) plotted 23f's resonances and Bourgain–Dyatlov (2018) proved its essential gap.",
+      "Two sharp twists surround 23f: first, it defies Mostow rigidity in 2D—keeping the exact abstract group ℤ₂ ∗ ℤ₃ of PSL(2, ℤ) while replacing area π/3 and δ = 1 by infinite area and Cantor dust δ(L) ∈ (0, 1); second, literature often mislabels Erich Hecke's (1936) λ > 2 groups as 23f, when G(λ > 2) actually realizes ℤ₂ ∗ ℤ (orbifold 2∞f) instead."
+    ],
+    "openQuestions": [
+      "Zaremba's conjecture (1971/1972) & excised continued fractions: 23f's Markov coding closely parallels bounded-partial-quotient Cantor sets E_A. Bourgain & Kontorovich (2014) proved Zaremba's conjecture for density-one denominators with A = 50 and Shinn-Yih Huang (2015) lowered the density-one bound to A = 5, while the full conjecture for every denominator with A = 5 remains open.",
+      "Sharp resonance gap along 23f: David Ruelle (1982) proved δ(L) varies real-analytically in L and Bourgain–Dyatlov (2018) gave an essential gap below 1/2 for all L > 0, yet the Jakobson–Naud (2012) conjecture Re(s) < δ(L)/2 stays open even on this 1D family.",
+      "Uniform gaps in finite covers: Michael Magee and Frédéric Naud (2020) proved explicit 3δ/4 + ε spectral gaps for typical random covers of convex cocompact quotients like 23f, and Calderón, Magee & Naud (2024) reached the optimal δ/2 + ε threshold for random Schottky surfaces, while deterministic uniform cover gaps (paralleling Bourgain–Gamburd–Sarnak 2011) stay open."
+    ],
     "structure": "π₁^orb(23f) = ⟨a, b | a² = b³ = 1⟩ ≅ ℤ₂ ∗ ℤ₃, abstractly isomorphic to the modular group PSL(2, ℤ) yet realized in PSL(2, ℝ) as a discrete, faithful, convex cocompact Fuchsian group of the second kind with cone separation d > arccosh(2/√3) ≈ 0.5493, hyperbolic product |tr(ab)| = √3 cosh(d) > 2, and cuff length L = 2 arccosh((√3/2) cosh d). Its compact convex core has area −2πχ = π/3 and opens across the cuff into one infinite-area funnel ds² = dr² + (L/2π)² cosh²(r) dθ². Its limit set Λ(Γ) ⊂ ∂ℍ² is a measure-zero Cantor set of Hausdorff dimension δ(L) ∈ (0, 1), and its Teichmüller space is ℝ₊ (1D: d or L).",
     "deepConnections": [
       "Continuous trace bridge from Euclidean 236 through Hurwitz 237 and modular 23∞ to 23f: in the 1D PSL(2, ℝ) representation space of ℤ₂ ∗ ℤ₃, the exact formula |tr(AB)| = √3 cosh(d) interpolates smoothly from the rescaled flat hexagonal crystal 236 (d → 0⁺, |tr| → √3; at d = 0 the unrescaled group collapses to finite ℤ₆), through the discrete hyperbolic triangle groups 23n (|tr| = 2 cos(π/n) for n ≥ 7, beginning at Hurwitz 237 at d ≈ 0.2831) and the modular cusp 23∞ (d = arccosh(2/√3) ≈ 0.5493, |tr| = 2), into the super-critical convex cocompact funnel regime 23f (d > arccosh(2/√3)).",
@@ -145,6 +221,15 @@
     ]
   },
   "222f": {
+    "peopleAndStory": [
+      "The idea of writing any 2-generator Fuchsian group through three half-turns goes back to Fricke and Klein (1897), while Joan Birman and Hugh Hilden (1971, 1973) established the topological bridge: lifting mapping classes across the hyperelliptic branched cover of → 222f identifies the torus's mapping class group directly with the 3-strand braid group on a punctured pillow.",
+      "Troels Jørgensen (1976) and Jane Gilman & Bernard Maskit (1991) turned the three-involution decomposition ⟨a, b, c | a² = b² = c² = 1⟩ into a geometric decision procedure for discreteness. William Goldman (2003, 2009) used it to explain the Fricke cubic, and Ser Peow Tan, Yan Loi Wong & Ying Zhang (2006) derived McShane's identity directly for cone pillows like 222f.",
+      "Two algebraic-geometric surprises meet on 222f: it shares the exact abstract group ℤ₂ ∗ ℤ₂ ∗ ℤ₂, area π, and 3D moduli with the 3-mirror billiard ∗|∗|∗ yet lives in an opposite topological world (one funnel vs three half-funnels); and its inter-cone traces satisfy literally the same Fricke cubic as of, with the cuff neatly halving (L_{of} = 2 L_{222f})."
+    ],
+    "openQuestions": [
+      "McShane identities for arbitrary cone angles: Ser Peow Tan, Yan Loi Wong & Ying Zhang (2006) proved their cone-surface identity on 222f for all cone angles ≤ π (covering every hyperbolic orbifold), whereas extending clean geometric length sums to general cone angles > π (studied by Hu, Tan & Zhang 2015) remains only partially understood.",
+      "When does the Birman–Hilden property hold? Birman & Hilden (1973) proved every isotopy class of symmetric homeomorphisms lifts faithfully for 222f ← of and all hyperelliptic covers; for general irregular or higher-degree branched covers, the lifting question produced surprising counterexamples (surveyed by Dan Margalit and Rebecca Winarski, 2021)."
+    ],
     "structure": "π₁^orb(222f) = ⟨a, b, c | a² = b² = c² = 1⟩ ≅ ℤ₂ ∗ ℤ₂ ∗ ℤ₂, realized in PSL(2, ℝ) as a convex cocompact Fuchsian group of the second kind generated by three 180° rotations whose product abc is hyperbolic around the lone funnel cuff (|tr(ABC)| = 2 cosh(L/2) > 2). Its compact convex core has area −2πχ = π and opens across the cuff into one infinite-area funnel ds² = dr² + (L/2π)² cosh²(r) dθ². Its limit set Λ(Γ) ⊂ ∂ℍ² is a Cantor set of Hausdorff dimension δ(Γ) ∈ (0, 1), and its 3D Teichmüller space (one internal length-twist pair plus cuff length L) is globally isomorphic to 𝒯(of).",
     "deepConnections": [
       "Exact inter-cone distance Fricke cubic: lifting a, b, c to traceless matrices A, B, C ∈ SL(2, ℝ) (A² = B² = C² = −I) with pairwise inter-cone distances d₁₂, d₂₃, d₃₁ gives positive traces x = −tr(AB) = 2 cosh(d₁₂), y = −tr(BC) = 2 cosh(d₂₃), z = −tr(CA) = 2 cosh(d₃₁) obeying x² + y² + z² − xyz = 4 − tr(ABC)² = −4 sinh²(L/2) = 2 − 2 cosh(L). Because the index-2 commutator satisfies [AB, BC] = −(ACB)² in SL(2, ℝ), this is literally the Fricke–Klein cubic of its double cover of with cuff length L_{of} = 2L.",
@@ -163,6 +248,16 @@
     ]
   },
   "ffff": {
+    "peopleAndStory": [
+      "In his 1875 Berlin thesis under Karl Weierstrass and Hermann von Helmholtz (published 1877, expanded 1887), Friedrich Schottky invented circle-pairing groups—praised by Weierstrass as one of the finest dissertations he had read. In 1909–1910 Paul Koebe (whose Berlin defense Schottky examined) proved the Retrosection Theorem: every closed Riemann surface admits Schottky uniformization.",
+      "David Mumford (1972) opened a new p-adic frontier by transplanting Schottky groups to Bruhat–Tits trees ('Mumford curves')—and later co-authored Indra's Pearls (2002) with Caroline Series and David Wright to draw their fractal limit sets. Meanwhile Michio Jimbo (1982) linked ffff's Fricke cubic to Painlevé VI, and Jeffrey Brock (2003) tied its Weil–Petersson metric to the Farey graph.",
+      "Two twists mark ffff: gluing two pants along an internal waist makes it the simplest funnelled sphere where Fenchel–Nielsen twisting changes the metric; and while Albert Marden (1974) surprised Kleinian-group theorists by proving non-classical Schottky groups exist in PSL(2, ℂ), Jack Button (1998) proved every Fuchsian ffff stays classical."
+    ],
+    "openQuestions": [
+      "Classical vs non-classical Schottky boundary (Marden 1974): Hiroshi Yamamoto (1991) built the first explicit non-classical rank-2 Schottky group in PSL(2, ℂ) and Jack Button (1998) settled the Fuchsian case positively, yet explicitly characterizing the classical Schottky locus in PSL(2, ℂ) remains open already at rank ≥ 2 (including rank-3 ffff).",
+      "Algebraic solutions of Painlevé VI: after Michio Jimbo (1982) tied Painlevé VI monodromy to ffff's Fricke cubic, Dubrovin, Mazzocco, and Boalch hunted finite braid orbits; Oleg Lisovyy and Yuriy Tykhyy (2014) solved the problem completely, classifying all algebraic solutions into continuous families plus 45 exceptional orbits.",
+      "Character-variety dynamics on Σ_{0,4}: William Goldman (1997) proved ergodicity of the pure mapping class group on the compact SU(2) relative variety, while Serge Cantat (2009) and Junho Peter Whang (2020) studied complex and integral orbits; full classification across all real SL(2, ℝ) chambers stays active."
+    ],
     "structure": "π₁(Σ_{0,4}) ≅ F₃ = ⟨a, b, c⟩ (with fourth cuff d = (abc)⁻¹), realized in PSL(2, ℝ) as a rank-3 convex cocompact Fuchsian Schottky group pairing three pairs of mutually disjoint semicircles orthogonal to ℝ in non-crossing cyclic order. Its compact convex core has area −2πχ = 4π and attaches along four closed cuff geodesics to infinite-area funnels ds² = dr² + (Lᵢ/2π)² cosh²(r) dθ². The limit set Λ(Γ) ⊂ ∂ℍ² is a Cantor set of Hausdorff dimension δ(Γ) ∈ (0, 1), and its 6D Teichmüller space ℝ₊⁴ × ℝ₊ × ℝ is parametrized by four cuff lengths (L₁, L₂, L₃, L₄) plus one internal Fenchel–Nielsen waist length ℓ and twist τ.",
     "deepConnections": [
       "Jimbo–Fricke / Painlevé VI cubic surface & Goldman symplectic leaves: fixing the four boundary traces (a, b, c, d) (|a| = 2 cosh(L₁/2), etc.), the relative SL(2, ℝ) character variety of F₃ is the 2D affine cubic x² + y² + z² + xyz − (ab + cd)x − (bc + ad)y − (ca + bd)z + (a² + b² + c² + d² + abcd − 4) = 0 in the three internal waist traces (x, y, z) = (tr(AB), tr(BC), tr(CA))—the monodromy manifold of Painlevé VI—whose Goldman symplectic form matches Wolpert's dℓ ∧ dτ.",
@@ -182,6 +277,15 @@
     ]
   },
   "oof": {
+    "peopleAndStory": [
+      "After Scott Wolpert (1983) proved that the Weil–Petersson symplectic form takes the canonical Fenchel–Nielsen shape ∑ dℓᵢ ∧ dτᵢ, Maryam Mirzakhani—in her 2004 Harvard thesis under Curtis McMullen (published 2007–2008)—made Σ_{2,1} (oof) the first higher-genus proving ground for her volume recursion, yielding a geometric proof of Edward Witten's 1991 conjecture (first proved combinatorially by Maxim Kontsevich in 1992).",
+      "Bertrand Eynard and Nicolas Orantin (2007) recognized Mirzakhani's recursion for polynomials like V_{2,1}(L) as the Laplace transform of their universal topological recursion. Norman Do and Paul Norbury (2009) then decoded its cone-surface continuation, setting the stage for large-genus Weil–Petersson random-surface theory from Mirzakhani & Zograf (2015) to Anantharaman & Monk (2023–2025).",
+      "Two sharp twists sit right on oof: setting L = 0 in Mirzakhani's V_{2,1}(L) gives the punctured surface oo∞, NOT closed genus 2—Do and Norbury (2009) showed instead that differentiating at the imaginary boundary length L = 2πi recovers V_{2,0} via the dilaton equation; meanwhile, cutting a single hole in genus 2 breaks the universal hyperelliptic symmetry of oo outside a codimension-2 sublocus."
+    ],
+    "openQuestions": [
+      "Do typical higher-genus Weil–Petersson surfaces achieve the optimal spectral gap 1/4? Inspired by Mirzakhani's volume formulas (starting with V_{1,1} and V_{2,1}), Wu–Xue and Lipnowski–Wright pushed bounds toward 3/16, and Nalini Anantharaman and Laura Monk (2023–2025) answered yes—proving λ₁ > 1/4 − ε asymptotically almost surely as g → ∞.",
+      "Large-genus asymptotics of Weil–Petersson volumes (Mirzakhani & Zograf, 2015): while the exact recursion computes V_{2,1}(L) and every finite V_{g,n}(L), proving Mirzakhani–Zograf's full asymptotic expansion and understanding typical geometric statistics for bordered surfaces with large boundary lengths L_i growing with g remain active."
+    ],
     "structure": "π₁(Σ_{2,1}) ≅ F₄ = ⟨a₁, b₁, a₂, b₂⟩ (rank-4 free group), realized in PSL(2, ℝ) as a rank-4 convex cocompact Fuchsian Schottky group whose lone boundary cuff is the product of commutators c = [a₁, b₁][a₂, b₂]. Its compact convex core has area −2πχ = 6π and opens across the cuff of length L > 0 into one infinite-area funnel ds² = dr² + (L/2π)² cosh²(r) dθ². The limit set Λ(Γ) ⊂ ∂ℍ² is a Cantor set of Hausdorff dimension δ(Γ) ∈ (0, 1), and its 9D Teichmüller space ℝ₊ × (ℝ₊ × ℝ)⁴ (6g − 6 + 3b = 9) is parametrized by L together with four internal Fenchel–Nielsen length-twist pairs.",
     "deepConnections": [
       "Wolpert–Goldman 8D symplectic leaves & Hodge intersection numbers: fixing the cuff length L cuts out an 8-dimensional symplectic leaf 𝒯_{2,1}(L) carrying Wolpert's Weil–Petersson form ω_{WP} = ∑_{i=1}^4 dℓᵢ ∧ dτᵢ (matching Goldman's 1984 symplectic structure on the relative SL(2, ℝ) character variety of F₄). Mirzakhani (2007, J. Amer. Math. Soc.) proved that the coefficients of V_{2,1}(L) (degree 8 in L) are exact rational multiples of top ψ- and κ₁-class intersection numbers on ℳ̄_{2,1}, forming a key step in her geometric proof of Witten's conjecture.",
@@ -201,6 +305,15 @@
     ]
   },
   "2fstar": {
+    "peopleAndStory": [
+      "Discrete hyperbolic groups combining reflections, rotations, and translations—Non-Euclidean Crystallographic (NEC) groups—were classified algebraically by H. C. Wilkie (1966), A. M. Macbeath (1967), and David Singerman (1974). William Thurston (1978–1979) and John Conway (1992) recast them as mirrored orbifolds, isolating 2f∗ as the lone pants atom mixing cone, mirror, and open funnel.",
+      "Peter Buser (1992) systematized the right-angled hyperbolic pentagon identities that tile 2f∗, while David Borthwick (2007, 2016) analyzed Neumann scattering on mirror-bounded open quotients. On the moduli side, Paul Norbury (2008) extended McShane's identity to non-orientable and reflection-symmetric surfaces, followed by Matthieu Gendulphe's (2017) study of their curve growth.",
+      "Two twists make 2f∗ deceptively tame: adding a closed geodesic mirror wall ∗ never confines the dynamics to finite area (unlike compact ∗∗∗) because the lone funnel opens a full escape arc on ∂ℍ² leaving a measure-zero Cantor limit set; yet combining all three boundary types eliminates every internal twist, locking its moduli space rigidly to ℝ₊²."
+    ],
+    "openQuestions": [
+      "Can Mirzakhani's volume theory extend to general NEC orbifolds? Paul Norbury (2008) generalized McShane's identity to non-orientable bordered surfaces, yet Norbury and Matthieu Gendulphe (2017) proved that natural Weil–Petersson volumes diverge when one-sided curves shrink—leaving thick-part truncations and mirror-locus recursions an open frontier.",
+      "How do mirror boundary conditions split open scattering spectra? Because 2f∗ supplies the Neumann (even) half of 22ff's resonances while sharing its Cantor dimension δ(L_∗, L_f), establishing sharp separate fractal Weyl lower bounds and Jakobson–Naud gaps for Neumann vs Dirichlet sectors on mirror-bounded open orbifolds remains open."
+    ],
     "structure": "π₁^orb(2f∗) = ⟨a, m, r | a² = r² = 1, [r, m] = 1⟩ ≅ ℤ₂ ∗ (ℤ × ℤ₂), combining an order-2 rotation a, a smooth closed geodesic mirror reflection r commuting with its boundary translation m (perimeter L_∗), and a hyperbolic funnel loop c = (am)⁻¹ (cuff length L_f). Realized as a convex cocompact discrete group of the second kind in PGL(2, ℝ), its compact convex core has area −2πχ = π (bounded by the closed mirror L_∗ and truncated cuff L_f) and flares across the cuff into one infinite-area funnel ds² = dr² + (L_f/2π)² cosh²(r) dθ². Its limit set Λ(Γ) ⊂ ∂ℍ² is a Cantor set of Hausdorff dimension δ(L_∗, L_f) ∈ (0, 1), and its Teichmüller space is ℝ₊² (2D: lengths L_∗, L_f > 0, zero twists).",
     "deepConnections": [
       "Complete right-angled pentagon trigonometry: cutting the convex core along its three perpendicular seams splits 2f∗ into two congruent right-angled hyperbolic pentagons (area π/2 each) whose non-adjacent half-sides L_∗/2 and L_f/2 determine all three seams explicitly: the mirror-to-funnel common perpendicular cosh(b) = coth(L_∗/2) coth(L_f/2), the funnel-to-cone seam sinh(u) = cosh(L_∗/2) / sinh(L_f/2), and the mirror-to-cone seam sinh(v) = cosh(L_f/2) / sinh(L_∗/2) (obeying sinh(u) sinh(v) = cosh(b)).",
@@ -219,6 +332,16 @@
     ]
   },
   "star-bar-3": {
+    "peopleAndStory": [
+      "Rufus Bowen and Caroline Series (1979, published posthumously after Bowen's sudden death at 31 in 1978) built Markov codings for Fuchsian limit sets. A decade later, Pierre Gaspard & Stuart Rice (1989) and Predrag Cvitanović & Bruno Eckhardt (1989) independently turned the 3-disk open billiard—Euclidean cousin of ∗|∗|∗—into the Drosophila of chaotic scattering.",
+      "Laurent Guillopé, Kevin Lin & Maciej Zworski (2004) proved transfer-operator resonance bounds for ∗|∗|∗, and in 2013 Sonja Barkhofen, Tobias Weich, Alexander Potzuweit, Ulrich Kuhl, Hans-Jürgen Stöckmann & Maciej Zworski brought theory into the lab—measuring the predicted open-billiard spectral gap directly in a microwave cavity.",
+      "Two surprises explain ∗|∗|∗'s appeal: unlike Euclidean disks—whose curved walls create grazing orbits and pruned grammars at tight spacing—geodesic mirrors in ℍ² keep the 3-symbol no-backtrack grammar exact for EVERY spacing (d₁₂, d₂₃, d₃₁) > 0, and its abstract spectral gap still materializes in laboratory microwave cavities."
+    ],
+    "openQuestions": [
+      "Fractal Weyl law lower bound: Guillopé, Lin & Zworski (2004) bounded resonance counts on ∗|∗|∗ by O(T^{1+δ}), and numerical spectra (Lu–Sridhar–Zworski 2003; Borthwick 2014) plus microwave data support T^{1+δ} growth, yet proving a matching lower bound Ω(T^{1+δ}) remains a central open problem.",
+      "Exact resonance frontier on ∗|∗|∗: Naud (2005) proved a gap below δ and Bourgain–Dyatlov (2018) proved an essential gap below 1/2 for all δ, yet verifying Jakobson & Naud's (2012) conjecture that only finitely many resonances lie right of Re(s) = δ/2 remains open.",
+      "Semiclassical resonant-state measures: unlike closed surfaces where eigenfunctions equidistribute toward Liouville measure, open resonant states on ∗|∗|∗ localize on the backward-trapped Cantor set; classifying all limiting semiclassical measures (Nonnenmacher, Dyatlov, Jin & Zworski) remains open."
+    ],
     "structure": "π₁^orb(∗|∗|∗) = ⟨r₁, r₂, r₃ | r₁² = r₂² = r₃² = 1⟩ ≅ ℤ₂ ∗ ℤ₂ ∗ ℤ₂, generated by three orientation-reversing reflections r₁, r₂, r₃ ∈ PGL(2, ℝ) \\ PSL(2, ℝ) across mutually ultraparallel geodesics in ℍ² at pairwise hyperbolic distances (d₁₂, d₂₃, d₃₁) ∈ ℝ₊³. This convex cocompact reflection Schottky group of the second kind has a single right-angled hyperbolic hexagon of area −2πχ = π as its compact convex core, flanked across the three common perpendiculars by three infinite-area half-funnels (ds² = dr² + (L_k/2π)² cosh²(r) dθ² restricted to θ ∈ [0, π], with L_k = 2 d_{ij}). Its limit set Λ(Γ) ⊂ ∂ℍ² is a Cantor set of Hausdorff dimension δ(d₁₂, d₂₃, d₃₁) ∈ (0, 1), and its Teichmüller space is ℝ₊³ (3D: the three inter-mirror distances).",
     "deepConnections": [
       "Gaspard–Rice & Cvitanović–Eckhardt chaotic scattering and escape-rate thermodynamics: the trapped Cantor repeller of bouncing trajectories satisfies the conformal Kantz–Grassberger escape-rate identity γ_cl = λ − h_KS = (1 − δ)λ (linking escape rate γ_cl, Lyapunov exponent λ, Kolmogorov–Sinai entropy h_KS, and Hausdorff dimension δ), while Ruelle's dynamical zeta function 1/ζ_R(s) = ∏_p (1 − e^{−s L_p}) admits rapidly convergent cycle expansions reproducing the exact scattering resonances of ∗|∗|∗.",

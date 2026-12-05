@@ -95,12 +95,16 @@
     let evenMore = null;
     if (rawEvenMore) {
       const normalizedEvenMore = {
+        peopleAndStory: cleanStringList(rawEvenMore.peopleAndStory),
+        openQuestions: cleanStringList(rawEvenMore.openQuestions),
         structure: typeof rawEvenMore.structure === "string" ? rawEvenMore.structure.trim() : "",
         deepConnections: cleanStringList(rawEvenMore.deepConnections),
         subgroupWeb: cleanStringList(rawEvenMore.subgroupWeb),
         subtletiesAndSources: cleanStringList(rawEvenMore.subtletiesAndSources)
       };
       if (
+        normalizedEvenMore.peopleAndStory.length > 0 ||
+        normalizedEvenMore.openQuestions.length > 0 ||
         normalizedEvenMore.structure ||
         normalizedEvenMore.deepConnections.length > 0 ||
         normalizedEvenMore.subgroupWeb.length > 0 ||
@@ -199,6 +203,8 @@
     const evenMore = entry.evenMore;
     const evenMoreText = evenMore && typeof evenMore === "object"
       ? [
+          Array.isArray(evenMore.peopleAndStory) ? evenMore.peopleAndStory.join(" ") : "",
+          Array.isArray(evenMore.openQuestions) ? evenMore.openQuestions.join(" ") : "",
           evenMore.structure || "",
           Array.isArray(evenMore.deepConnections) ? evenMore.deepConnections.join(" ") : "",
           Array.isArray(evenMore.subgroupWeb) ? evenMore.subgroupWeb.join(" ") : "",
@@ -1159,6 +1165,8 @@
   function hasEvenMoreContent(evenMore) {
     if (!evenMore || typeof evenMore !== "object") return false;
     return Boolean(
+      (Array.isArray(evenMore.peopleAndStory) && evenMore.peopleAndStory.length > 0) ||
+      (Array.isArray(evenMore.openQuestions) && evenMore.openQuestions.length > 0) ||
       (evenMore.structure && evenMore.structure.trim()) ||
       (Array.isArray(evenMore.deepConnections) && evenMore.deepConnections.length > 0) ||
       (Array.isArray(evenMore.subgroupWeb) && evenMore.subgroupWeb.length > 0) ||
@@ -1169,11 +1177,19 @@
   function renderEvenMoreSectionsHTML(evenMore) {
     if (!hasEvenMoreContent(evenMore)) return "";
     const blocks = [];
-    if (evenMore.structure && evenMore.structure.trim()) {
+    if (Array.isArray(evenMore.peopleAndStory) && evenMore.peopleAndStory.length > 0) {
       blocks.push(`
-        <div class="more-sub">
-          <h5>Algebraic &amp; Geometric Structure</h5>
-          <p>${escapeHtml(evenMore.structure)}</p>
+        <div class="more-sub even-more-human">
+          <h5>People, Discovery &amp; Surprises</h5>
+          <ul>${evenMore.peopleAndStory.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+        </div>
+      `);
+    }
+    if (Array.isArray(evenMore.openQuestions) && evenMore.openQuestions.length > 0) {
+      blocks.push(`
+        <div class="more-sub even-more-questions">
+          <h5>Open Questions Posed &amp; Answered</h5>
+          <ul>${evenMore.openQuestions.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
         </div>
       `);
     }
@@ -1182,6 +1198,14 @@
         <div class="more-sub">
           <h5>Deep Connections</h5>
           <ul>${evenMore.deepConnections.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+        </div>
+      `);
+    }
+    if (evenMore.structure && evenMore.structure.trim()) {
+      blocks.push(`
+        <div class="more-sub">
+          <h5>Algebraic &amp; Geometric Structure</h5>
+          <p>${escapeHtml(evenMore.structure)}</p>
         </div>
       `);
     }
@@ -1196,7 +1220,7 @@
     if (Array.isArray(evenMore.subtletiesAndSources) && evenMore.subtletiesAndSources.length > 0) {
       blocks.push(`
         <div class="more-sub">
-          <h5>Subtleties, Open Questions &amp; Key Papers</h5>
+          <h5>Subtleties &amp; Classic Papers</h5>
           <ul>${evenMore.subtletiesAndSources.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
         </div>
       `);
@@ -1583,7 +1607,7 @@
 
         ${modalEvenMoreBody
           ? `<details class="more-details even-more-details">
-              <summary>Even more — Structure, deep connections, covers &amp; papers</summary>
+              <summary>Even more — People, surprises, open questions, structure &amp; covers</summary>
               <div class="more-details-body even-more-details-body">${modalEvenMoreBody}</div>
             </details>`
           : ""

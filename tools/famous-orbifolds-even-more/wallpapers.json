@@ -1,5 +1,15 @@
 {
   "wp-star-632": {
+    "peopleAndStory": [
+      "Fedorov’s overlooked proof & 1924 rediscovery: Evgraf Fedorov first proved in Simmetriya na ploskosti (1891) that exactly 17 plane groups exist, with p6mm at the hexagonal apex. Published only in Russian, it stayed unread in the West for 33 years until George Pólya and Paul Niggli published companion papers side by side in Zeitschrift für Kristallographie (1924).",
+      "Escher’s 1937 hand-copied notebook: After his second Alhambra trip (1936), M. C. Escher showed his sketches to half-brother Berend, a Leiden crystallography professor, who sent him Pólya’s 1924 paper. Unable to read its algebra, Escher painstakingly hand-copied all 17 diagrams into his notebook in October 1937 (documented by Doris Schattschneider, 1987).",
+      "Conway’s two-page proof & 2D optimality: A century after Fedorov’s 46-page monograph, John H. Conway re-derived all 17 groups in two pages (1992) via his orbifold Magic Theorem (∗632 spends its entire two-dollar budget on three mirrors). Building on Thue (1892/1910) and Fejes Tóth (1940), Hugh Montgomery (1988) proved p6mm uniquely minimizes lattice theta energy."
+    ],
+    "openQuestions": [
+      "Cohn–Kumar universal optimality in 2D (open): Henry Cohn and Abhinav Kumar (2007) conjectured that the p6mm hexagonal lattice minimizes every completely monotonic pair potential among all equal-density 2D configurations. Cohn, Kumar, Miller, Radchenko, and Viazovska proved 8D (E₈) and 24D (Leech) in 2022, and Thomas Leblé (2025) proved universal local optimality in 2D, yet global 2D optimality stays open.",
+      "General 2D crystallization (open): Does the p6mm hexagonal lattice remain the unique ground state for physical Lennard-Jones-type potentials across arbitrary finite-to-infinite particle clouds? Florian Theil (2006) proved it for a narrow short-range class, while general 2D crystallization remains open.",
+      "Topological notation for 4D crystals (open): Conway, Delgado-Friedrichs, Huson, and Thurston (2001) extended Conway’s 2D method into a fibrifold census of all 219 affine 3D space groups (184 fibered over the 17 wallpaper groups, 35 irreducible); an analogous geometric notation for the 4,783 4D space groups (Brown et al., 1978) remains open."
+    ],
     "structure": "Plane group No. 17 (p6mm) is the symmorphic semidirect product ℤ² ⋊ D₆ on the hexagonal lattice hp, splitting 0 → ℤ² → G → D₆ → 1 with H²(D₆, ℤ²) = 0. Its Coxeter presentation ⟨s₁, s₂, s₃ | s₁² = s₂² = s₃² = (s₁s₂)⁶ = (s₂s₃)³ = (s₁s₃)² = 1⟩ realizes the affine Weyl group G̃₂ on a rigid 30°–60°–90° alcove (0D shape moduli up to similarity). Because (s₂s₃)³ = 1 forces s₂ ~ s₃ while s₁ stays separate, its abelianization is G/[G, G] ≅ ℤ₂² (order 4).",
     "deepConnections": [
       "Self-dual affine Lie theory (G̃₂): Unlike A₂ or B₂, the exceptional root system G₂ has trivial fundamental group Ω = P^∨/Q^∨ = 1, so W_aff(G₂) = W_ext(G₂) = p6mm identically; its 30°–60°–90° alcove parametrizes conjugacy classes of the compact Lie group G₂.",
@@ -17,6 +27,16 @@
     ]
   },
   "wp-star-442": {
+    "peopleAndStory": [
+      "The Fedorov–Schoenflies letters (1889–1891): While Evgraf Fedorov worked geometrically in Russia, German mathematician Arthur Schoenflies attacked space groups algebraically, publishing 227 in 1889. An intense 1890–1891 correspondence let each catch omissions and duplicates in the other’s list before both converged on all 230 3D groups (encoding p4mm) in 1891.",
+      "Onsager’s 1944 Ising breakthrough: Building on Kramers and Wannier’s 1941 self-duality of the p4mm square lattice, Lars Onsager announced (1942) and published in Physical Review (1944) the exact zero-field 2D square Ising free energy—proving rigorously that short-range interactions drive sharp phase transitions and transforming statistical physics.",
+      "Weyl’s law to Pólya’s square-tiling bound: Hermann Weyl (1911–1912) proved the leading asymptotic eigenvalue count of planar drums, leading George Pólya (1954) to conjecture that Weyl’s term bounds every individual eigenvalue strictly—a bound Pólya proved in 1961 for all plane-tiling domains, including the 45°–45°–90° ∗442 alcove."
+    ],
+    "openQuestions": [
+      "Pólya’s conjecture beyond tiling domains (open): After Pólya (1961) proved his spectral bound for tiling domains like ∗442, Nikolay Filonov, Michael Levitin, Iosif Polterovich, and David Sher (2023) proved it for the round disk—the first non-tiling planar domain—yet general bounded domains remain open.",
+      "Gauss circle error exponent on ℤ² (open): Counting p4mm square-lattice points inside a radius-R circle yields πR² + O(R^θ). Hardy and Landau proved θ > 1/2, Jean Bourgain and Nigel Watt (2017) reached θ ≤ 517/824 ≈ 0.6274, and Xi Cen, Xitao Gao, Cheng Zhang, and Junyong Zhang (October 2026 preprint) lowered it to 209/335 ≈ 0.6239, yet Gauss’s conjectured threshold θ = 1/2 + ε remains open.",
+      "2D square Ising model in a field (open): Over eight decades after Onsager’s exact 1944 zero-field solution on the p4mm square lattice, a uniform external magnetic field breaks transfer-matrix integrability; whether any exact closed-form free energy exists for the nonzero-field 2D Ising model remains open."
+    ],
     "structure": "Plane group No. 11 (p4mm) is the symmorphic semidirect product ℤ² ⋊ D₄ on the square lattice tp, realizing the zero class in H²(D₄, ℤ²) ≅ ℤ₂ (whose nonzero class is p4gm). Presented as the affine Coxeter group B̃₂ = C̃₂ = [4, 4] = ⟨s₁, s₂, s₃ | s_i² = (s₁s₂)⁴ = (s₂s₃)⁴ = (s₁s₃)² = 1⟩ on a rigid 45°–45°–90° alcove (0D shape moduli up to similarity), all exponents are even so all three mirrors remain non-conjugate, giving abelianization G/[G, G] ≅ ℤ₂³ (order 8).",
     "deepConnections": [
       "Affine Weyl duality (B̃₂ = C̃₂): Dual root systems B₂ (SO(5)) and C₂ (Sp(4)) share W_aff ≅ p4mm, while Ω = P^∨/Q^∨ ≅ ℤ₂ extends Q^∨ ⋊ D₄ to W_ext = P^∨ ⋊ D₄ — again p4mm on the 45°-rotated 1/√2 square lattice, explaining why p4mm is its own index-2 k-subgroup.",
@@ -34,6 +54,15 @@
     ]
   },
   "wp-star-333": {
+    "peopleAndStory": [
+      "Gabriel Lamé’s 1833 reflection solution: Nearly sixty years before Fedorov named p3m1, French engineer-mathematician Gabriel Lamé (1833, expanded 1852) solved heat flow in an equilateral triangular prism by unfolding across its 60° walls—unknowingly finding the exact spectrum of Ã₂, whose completeness Mark Pinsky proved in 1980–1985.",
+      "The Alhambra’s most disputed group: In her 1944 Zurich PhD thesis under Andreas Speiser, Edith Müller documented 12 wallpaper groups in Granada’s Alhambra; Rafael Pérez-Gómez and José María Montesinos (1987) later claimed all 17 appear. Branko Grünbaum (Notices AMS, 2006) rebutted that claim, flagging p3m1 (with p2, pg, pgg) as absent under strict color-consistent criteria.",
+      "A two-digit notation trap: Because p3m1 and p31m share the same hexagonal lattice, point group D₃, and symmorphicity, Carl Hermann (1928) and Charles-Victor Mauguin (1931) encoded their 30° mirror rotation by swapping m1 and 1m in the 1935 Internationale Tabellen—a code Doris Schattschneider (1978) untangled before Conway’s ∗333 made the three mirror corners visual."
+    ],
+    "openQuestions": [
+      "Periodic orbits in every obtuse triangle (open): Every acute triangle (including ∗333 via Fagnano’s 1775 orthic path) and every right triangle (Holt, 1993) admits a periodic billiard orbit. Richard Evan Schwartz (2006–2009) proved existence up to obtuse angle 100° and Tokarsky, Garber, Marinov, and Moore (2018) extended this to 112.3°, yet obtuse triangles up to 180° remain open.",
+      "Hearing convex polygons (triangles solved, general case open): Answering Mark Kac (1966) for triangles, Catherine Durso (1988)—and Daniel Grieser and Svenja Maronna (2013)—proved every triangle (including ∗333) is spectrally determined; Gordon, Webb, and Wolpert (1992) built isospectral non-convex drums, leaving convex polygons open."
+    ],
     "structure": "Plane group No. 14 (p3m1) is a symmorphic semidirect product ℤ² ⋊ D₃ on the hexagonal lattice hp with H²(D₃, ℤ²) = 0 and mirrors perpendicular to the shortest lattice vectors. Its Coxeter presentation ⟨s₁, s₂, s₃ | s_i² = (s₁s₂)³ = (s₂s₃)³ = (s₁s₃)³ = 1⟩ realizes the affine Weyl group Ã₂ on a rigid equilateral triangle (0D shape moduli up to similarity). Because all pairwise orders are odd (3), all three mirrors are conjugate and G/[G, G] ≅ ℤ₂ — the smallest abelianization among all 17 wallpaper groups.",
     "deepConnections": [
       "Affine Weyl group Ã₂ & SU(3): p3m1 is literally W_aff(A₂) = Q(A₂) ⋊ S₃ on the root lattice of SU(3); its equilateral alcove parametrizes SU(3) conjugacy classes, its three 3m corners 1a, 1b, 1c represent Z(SU(3)) ≅ ℤ₃, and adjoining the weight-lattice shift Ω = P/Q ≅ ℤ₃ embeds p3m1 normally at index 3 inside W_ext(A₂) ≅ p31m (3∗3).",
@@ -51,6 +80,15 @@
     ]
   },
   "wp-star-2222": {
+    "peopleAndStory": [
+      "Camille Jordan’s 1868–1869 pioneer list: Applying Galois-style group theory to rigid motions two decades before Fedorov, Camille Jordan wrote Mémoire sur les groupes de mouvements (1868–1869) in Annali di Matematica, implicitly deriving 16 of the 17 plane groups—including p2mm—while missing only one subtle double-glide group (pgg) later noted by crystallographers.",
+      "Untangling a century of clashing symbols: Across mathematics and crystallography, p2mm wore incompatible labels (C₂v¹, D₂¹, V¹, p2mm, pmm, ∗2222). In her classic 1978 American Mathematical Monthly guide, Doris Schattschneider—alongside Marjorie Senechal’s historical work—reconciled the notations of Fedorov, Schoenflies, Fricke–Klein, Pólya, Niggli, and Speiser.",
+      "Quantum chaos’s integrable yardstick (1977): Michael Berry and M. Tabor (1977) used the separable ∗2222 rectangular billiard—whose aspect ratio varies continuously—to predict that generic integrable spectra obey uncorrelated Poisson spacings, contrasting with chaotic random-matrix repulsion and linking billiards to quadratic forms."
+    ],
+    "openQuestions": [
+      "Berry–Tabor conjecture for explicit rectangles (open): Using quantitative Oppenheim bounds for signature-(2, 2) forms, Eskin, Margulis, and Mozes (2005) with Jens Marklof (1998–2003) proved Poisson pair correlations for Diophantine ∗2222 rectangles, yet proving full Poisson spacing for an explicit ratio like a²/b² = √2 remains open.",
+      "Non-perfect n-colorings for general n (open): H. J. Woods (1935–1936) and Belov–Tarkhova (1956) classified the 46 two-colorings (five on p2mm), and Thomas Wieting (1982, reviewed by Marjorie Senechal) listed perfect n-colorings up to n = 60; classifying general non-perfect and multi-orbit n-colorings of p2mm for arbitrary n remains open."
+    ],
     "structure": "Plane group No. 6 (p2mm) is the symmorphic direct product D_∞ × D_∞ ≅ ℤ² ⋊ D₂ on the primitive rectangular lattice op, realizing the zero class in H²(D₂, ℤ²) ≅ ℤ₂² (whose nonzero classes yield non-symmorphic p2mg and p2gg). Presented as the affine Coxeter group Ã₁ × Ã₁ = ⟨r₁, r₂, r₃, r₄ | r_i² = (r₁r₂)² = (r₂r₃)² = (r₃r₄)² = (r₄r₁)² = 1⟩, its mirror rectangle has 1D similarity moduli space [1, ∞) (aspect ratio ρ ≥ 1 up to axis swap, enhancing to p4mm at ρ = 1) and abelianization G/[G, G] ≅ ℤ₂⁴ (order 16, largest finite abelianization of all 17).",
     "deepConnections": [
       "Affine Weyl group Ã₁ × Ã₁ & Spin(4)/SO(4) lattices: As W_aff(A₁ × A₁) on Q^∨ = 2ℤ × 2ℤ (Spin(4)), its coweight quotient Ω = P^∨/Q^∨ ≅ ℤ₂² has four nontrivial extensions: full P^∨ gives index-4 p2mm (SO(3) × SO(3)), while the diagonal index-2 SO(4) lattice {(a,b) : a + b even} yields centered c2mm (2∗22).",
@@ -68,6 +106,16 @@
     ]
   },
   "wp-632": {
+    "peopleAndStory": [
+      "Leonhard Sohncke’s chiral prelude (1874): Seventeen years before Fedorov’s 17-group proof, German physicist Leonhard Sohncke classified regular planar point systems under direct motions in Crelle’s Journal (1874), isolating the five chiral wallpaper groups (p1, p2, p3, p4, p6) as a 2D rehearsal for his famed 1879 list of 65 chiral 3D space groups.",
+      "Karl Reinhardt’s floret pentagon (1918): In his 1918 Frankfurt dissertation under Ludwig Bieberbach, Karl Reinhardt proved that only three convex hexagon types tile the plane and discovered the first five tiling convex pentagons—including Type 5, whose six-petal rosettes interlock strictly under chiral p6 symmetry with zero mirror lines.",
+      "The magic-angle graphene earthquake (2011–2018): When Rafi Bistritzer and Allan MacDonald (PNAS, 2011) predicted ultra-flat bands in twisted bilayer graphene (commensurate p6 moiré superlattices) near 1.1°, many doubted atomic sheets could be aligned so precisely—until Yuan Cao, Pablo Jarillo-Herrero et al. (Nature, 2018) found correlated insulators and superconductivity at 1.1°."
+    ],
+    "openQuestions": [
+      "Pairing mechanism in magic-angle graphene (open): Since Cao and Jarillo-Herrero’s 2018 discovery, whether superconductivity in p6-symmetric twisted bilayer graphene stems from acoustic phonons, purely repulsive electronic/skyrmion fluctuations, or topological heavy-fermion Kondo physics remains a central open question.",
+      "Infinitely many real magic angles (open): Tarnopolsky, Kruchkov, and Vishwanath (2019) found exact flat bands in a chiral Bistritzer–MacDonald limit; Becker, Embree, Wittsten, Humbert, and Zworski (2021–2023) linked magic parameters to scattering resonances and proved infinitely many complex ones exist, while infinitely many real magic angles remain open.",
+      "Predicting 2D homochiral self-assembly (open): Explaining from first principles when achiral molecules adsorbed on hexagonal metal surfaces spontaneously segregate into homochiral p6 monolayers rather than mirror-symmetric p6mm racemates remains an open challenge in surface chemistry."
+    ],
     "structure": "Plane group No. 16 (p6) is the symmorphic orientation-preserving semidirect product ℤ² ⋊ C₆ on the hexagonal lattice hp, with H²(C₆, ℤ²) = 0. Presented as the Euclidean triangle group Δ(2, 3, 6) = ⟨a, b | a⁶ = b³ = (ab)² = 1⟩, its orbifold is a rigid flat 2-sphere with cone angles π/3, 2π/3, π (0D shape moduli up to similarity). Because det(R₆ − I) = 1 makes (R₆ − I) an automorphism of ℤ², every translation is a commutator and G/[G, G] ≅ C₆ ≅ ℤ₆.",
     "deepConnections": [
       "Twisted bilayer graphene commensurate moiré approximants: AA-stacked graphene sheets twisted by a commensurate angle around a hexagon center realize chiral layer symmetry p622 projecting to wallpaper group p6 (Zou–Po–Vishwanath–Senthil, 2018), where C₂ and C₃ subgroups protect Dirac points and fragile flat-band topology without mirrors.",
@@ -85,6 +133,15 @@
     ]
   },
   "wp-442": {
+    "peopleAndStory": [
+      "Gauss’s 1832 integers predict chiral sublattices: Four decades before Sohncke isolated p4, Carl Friedrich Gauss (1832) introduced the Gaussian integers ℤ[i] for biquadratic reciprocity—unknowingly supplying the exact algebra of chiral p4 sublattices, where prime norms p ≡ 1 (mod 4) split into tilted enantiomorphic grids impossible in p4mm.",
+      "Reinhardt (1918), Kershner (1968), and the p4 pentagon: Karl Reinhardt’s 1918 thesis uncovered the Type 4 convex pentagon, forming four-blade pinwheels with pure p4 symmetry; fifty years later Richard Kershner (1968) added Types 6–8 and prematurely declared the pentagon list closed—sparking recreational geometry’s most famous amateur chase.",
+      "Heinrich Heesch’s interlocking tile grammar (1935–1963): After building the first 2D anisohedral tile in 1935 toward Hilbert’s 18th problem, Heinrich Heesch partnered with engineer Otto Kienzle (Flächenschluss, 1963) to classify all 28 zero-waste asymmetric prototile types—proving asymmetric tiles realize only the seven mirror-free wallpaper groups (including p4)."
+    ],
+    "openQuestions": [
+      "Heesch’s problem on finite corona records (open): Posed by Heinrich Heesch (1968), how many concentric rings (coronas) can a non-tiling planar shape wear? Casey Mann set a 17-year record of 5 in 2004 and Bojan Bašić reached 6 in 2021 (Math. Intelligencer), yet whether arbitrarily large finite Heesch numbers exist in ℝ² remains open.",
+      "Optimal k-isohedral chiral prototiles (open): While Heesch and Kienzle classified 1-isohedral asymmetric tilings (including p4 pinwheels) and Dress and Huson formalized k-isohedral Delaney–Dress symbols, bounding the maximum isohedral number of a convex polygon or classifying chiral k-isohedral p4 tiles for general k remains open."
+    ],
     "structure": "Plane group No. 10 (p4) is the symmorphic orientation-preserving semidirect product ℤ² ⋊ C₄ on the square lattice tp, with H²(C₄, ℤ²) = 0. Presented as the Euclidean triangle group Δ(2, 4, 4) = ⟨a, b | a⁴ = b⁴ = (ab)² = 1⟩, its orbifold is a rigid flat 2-sphere with cone angles π/2, π/2, π (0D shape moduli up to similarity). Since det(R₄ − I) = 2 leaves an index-2 translation parity class outside [p4, p4] = (1 + i)ℤ[i], its abelianization is G/[G, G] ≅ ℤ₂ × ℤ₄ (order 8).",
     "deepConnections": [
       "Gaussian integers & chiral sublattices: On ℤ[i], C₄-invariant sublattices are principal ideals (a + bi)ℤ[i] of norm a² + b². Primes p ≡ 1 (mod 4) split into enantiomorphic pairs (e.g. 5 = (2 ± i), 13 = (3 ± 2i)), producing chiral p-colorings impossible in mirror-bearing p4mm or p4gm.",
@@ -102,6 +159,15 @@
     ]
   },
   "wp-333": {
+    "peopleAndStory": [
+      "The lone group that refuses two colors: In 1935–1936 Leeds textile physicist H. J. Woods classified all 46 two-color plane groups—twenty years before Soviet crystallographers N. V. Belov and T. N. Tarkhova (1956) used Shubnikov antisymmetry—revealing that p3 is the ONLY wallpaper group admitting zero two-colorings (its abelianization ℤ₃² has odd order 9).",
+      "Escher’s independent color-symmetry system: Doris Schattschneider (Visions of Symmetry, 1990) showed that although Escher drew early p3 archetypes from Chinese lattices and Pólya’s 1924 table, in 1938–1942 he independently invented his own classification of chiral and color-permuting tilings—unaware of parallel work by Heesch and Woods.",
+      "Zero-field fractional quantum Hall breakthrough (2023–2024): Long assumed to require giant magnets, fractional quantum Hall states appeared at ZERO magnetic field in C₃-symmetric polar moiré flat bands—first in twisted MoTe₂ (Jiaqi Cai, Heonjoon Park, Xiaodong Xu et al., Nature 2023) and soon after in pentalayer graphene on hBN (Zhengguang Lu, Long Ju et al., Nature 2024)."
+    ],
+    "openQuestions": [
+      "Non-Abelian anyons in zero-field C₃ moiré bands (open): After the 2023–2024 discoveries of Abelian fractional quantum anomalous Hall plateaus in twisted MoTe₂ and pentalayer graphene, whether even-denominator fillings stabilize true non-Abelian Moore–Read or Fibonacci anyons at zero field remains one of condensed matter’s hottest open questions.",
+      "Polychromatic k-colorings of p3 (open): Belov and Tarkhova (1956) pioneered 3- and 6-color extensions where p3 finally admits colorings, and Thomas Wieting (1982) enumerated perfect n-colorings up to n = 60, yet a general classification of non-perfect and multi-orbit n-colorings on p3 for arbitrary n remains open."
+    ],
     "structure": "Plane group No. 13 (p3) is the symmorphic orientation-preserving semidirect product ℤ² ⋊ C₃ on the hexagonal lattice hp, with H²(C₃, ℤ²) = 0. Presented as the Euclidean triangle group Δ(3, 3, 3) = ⟨a, b | a³ = b³ = (ab)³ = 1⟩, its orbifold is a rigid flat 2-sphere with three equal 120° cone points (0D shape moduli up to similarity). Since det(R₃ − I) = 3 leaves [p3, p3] = (1 − ω)ℤ[ω] at index 3 inside ℤ², its abelianization is G/[G, G] ≅ ℤ₃² (order 9).",
     "deepConnections": [
       "Zero two-colorings (unique among all 17 wallpaper groups!): Because |G/[G, G]| = 9 is odd, p3 has NO homomorphism onto ℤ₂ and NO index-2 subgroup of any kind, making it the sole wallpaper group contributing 0 to the 46 dichromatic Shubnikov plane groups; its smallest proper colorings have index 3 (one p1 [t3] and three normal, affinely equivalent p3 [k3]).",
@@ -119,6 +185,16 @@
     ]
   },
   "wp-2222": {
+    "peopleAndStory": [
+      "A 99-year convex pentagon saga (1918–2017): From Karl Reinhardt’s Types 1–2 (1918) to Rolf Stein’s rigid Type 14 (1985, pure p2), p2 anchored pentagonal tilings. After 30 years, Casey Mann, Jennifer McLoud-Mann, and undergraduate David Von Derau discovered Type 15 in 2015 (p2 on chiral pairs, pgg overall)—until Michaël Rao’s 2017 proof closed the list at 15.",
+      "Conway’s kitchen-table tiling criterion (1980): In the 1970s John Conway spotted a simple boundary recipe—published by Doris Schattschneider (Math. Mag., 1980)—showing any tile bounded by one translated edge pair plus four centrosymmetric arcs tiles ℝ² by 180° half-turns under p2, immediately proving every quadrilateral (even non-convex) tiles the plane.",
+      "Missing from Granada’s walls?: Although p2 is the most widely shared rotation subgroup in the 17-group lattice (inside six supergroups), Branko Grünbaum (Notices AMS, 2006) challenged Pérez-Gómez and Montesinos’s 1987 all-17 Alhambra claim by flagging p2 as one of four groups lacking an undamaged, color-consistent Nasrid mosaic."
+    ],
+    "openQuestions": [
+      "Formal proof of Rao’s 15-pentagon theorem (open): Michaël Rao’s 2017 computer search closed the century-old convex pentagon problem (and Thomas Hales independently checked key parts in Mathematica in July 2017), yet a complete proof-assistant formalization and full journal verification across all branches remain awaited.",
+      "Isohedral ceiling for polygons (open for non-convex): Every tiling convex hexagon tiles 1-isohedrally (Reinhardt, 1918), while Type 14 (p2) and Type 15 pentagons force 3-isohedral tilings—fixing 3 as the convex ceiling conditional on Rao’s (2017) exhaustive proof—whereas for non-convex planar tiles (where Joseph Myers reached k = 10) whether isohedral numbers are unbounded remains open.",
+      "SL(2, ℝ) orbit closures beyond Q(−1⁴) (active frontier): While the p2 pillowcase stratum has clean modular dynamics on ℍ/PSL(2, ℤ) and Eskin–Mirzakhani–Mohammadi (2015) proved orbit closures are affine submanifolds, classifying higher-genus orbit closures and origami asymptotics remains an active open program."
+    ],
     "structure": "Plane group No. 2 (p2) is the symmorphic orientation-preserving semidirect product ℤ² ⋊ C₂ on the oblique lattice mp, where C₂ acts by negation v ↦ −v and H²(C₂, ℤ²) = 0. Presented as ⟨a, b, c, d | a² = b² = c² = d² = abcd = 1⟩, its flat pillowcase orbifold has a 2D similarity moduli space ℍ/PSL(2, ℤ) (3D including area). Because [a, t] = t⁻² puts all even translations 2ℤ² into [p2, p2], its abelianization is finite elementary abelian of order 8: G/[G, G] ≅ ℤ₂³.",
     "deepConnections": [
       "Half-translation surfaces & quadratic differentials: The 2222 pillowcase is the minimal meromorphic quadratic-differential stratum Q(−1⁴) (a flat sphere with four cone-angle-π poles). Its double cover is the elliptic curve ℂ/Λ via Weierstrass ℘ branched at the four 2-torsion points, and its SL(2, ℝ) Teichmüller flow acts directly on the modular curve ℍ/PSL(2, ℤ) (Zorich, 2006).",
@@ -136,6 +212,15 @@
     ]
   },
   "wp-4star2": {
+    "peopleAndStory": [
+      "Bieberbach, Zassenhaus, and the four non-symmorphic rebels: Ludwig Bieberbach (1910–1912) solved Hilbert’s 18th problem on finiteness of space groups, yet non-splitting extensions stayed opaque until Hans Zassenhaus (1948) recoded them via group cohomology H²(G, ℤⁿ)—marking p4gm as the SOLE non-symmorphic square or hexagonal plane group.",
+      "From MacMahon’s pastime to Cairo pavers: Percy Alexander MacMahon illustrated the p4gm pentagonal net in New Mathematical Pastimes (1921) decades before Martin Gardner’s July 1975 Scientific American column popularized it as the Cairo pentagonal tiling after Egypt’s street pavers—sparking letters that brought Richard James III and Marjorie Rice to fame.",
+      "The 4-fold wallpaper-fermion surprise (2015–2018): Steve Young and Charles Kane (PRL, 2015) showed p4gm’s glides enforce spin-orbit-coupled 2D Dirac nodes; Benjamin Wieder, Barry Bradlyn, Jennifer Cano, Zhijun Wang, B. Andrei Bernevig et al. (Science, 2018) proved p4gm (with p2gg) is one of ONLY TWO surface groups protecting a single 4-fold surface wallpaper fermion."
+    ],
+    "openQuestions": [
+      "Clean ARPES observation of a p4gm wallpaper fermion (open): Although Wieder et al. (2018) predicted a fourfold p4gm surface Dirac cone on Sr₂Pb₃ (001), bulk metallic states overlap it; synthesizing a bulk-insulating p4gm crystal (such as ternary tellurides or Kondo insulators) to image an isolated wallpaper fermion remains open.",
+      "Interacting symmetric phases at nonsymmorphic fillings (open): Watanabe, Po, Vishwanath, and Zaletel (PNAS, 2015) proved free p4gm electrons cannot form a trivial insulator at filling 4n + 2; determining which strongly correlated p4gm Hamiltonians stabilize gapped, symmetry-preserving topologically ordered spin liquids remains open."
+    ],
     "structure": "Plane group No. 12 (p4gm) is one of ONLY FOUR non-symmorphic wallpaper groups (with pg, pmg, pgg): on the square lattice tp with point group D₄ (order 8), 0 → ℤ² → G → D₄ → 1 realizes the unique nonzero class in H²(D₄, ℤ²) ≅ ℤ₂, so no point has full site symmetry D₄. Its 2-generator presentation ⟨a, r | a⁴ = r² = (a r a⁻¹ r)² = 1⟩ (a = off-mirror 90° turn, r = diagonal mirror) encodes a rigid flat orbifold (0D shape moduli up to similarity) with abelianization G/[G, G] ≅ ℤ₂ × ℤ₄ (order 8).",
     "deepConnections": [
       "Wallpaper fermions & nonsymmorphic 2D Dirac semimetals: Young & Kane (2015) showed p4gm's orthogonal axial glides enforce spin-orbit-coupled 2D Dirac points, and Wieder–Bradlyn et al. (2018, Science 361, 246) proved p4gm (with p2gg) is one of ONLY TWO surface wallpaper groups protecting a single anomalous fourfold-degenerate surface 'wallpaper fermion' (predicted on Sr₂Pb₃ (001)).",
@@ -153,6 +238,15 @@
     ]
   },
   "wp-3star3": {
+    "peopleAndStory": [
+      "The first arithmetic crystal-class twins (1891): When Fedorov and Schoenflies completed the 17 plane groups in 1891, p31m and p3m1 delivered an algebraic surprise: both share the same hexagonal lattice, point group D₃, and symmorphicity (H² = 0), yet are non-isomorphic because their mirrors lie in two GL(2, ℤ)-inequivalent orientations 30° apart.",
+      "Paul Niggli (1924) and the 31m-vs-3m1 puzzle: To separate these twins cleanly, Paul Niggli (1924), Carl Hermann (1928), and Charles-Victor Mauguin (1931) encoded lattice-axis order straight into the 1935 Internationale Tabellen symbols p3m1 and p31m—a convention that tripped students until Schattschneider (1978) and Conway’s visual 3∗3.",
+      "Accepted in Granada while its twin stays disputed: Although p31m’s off-mirror 3-fold hubs often look subtler on paper than p3m1’s mirror triangles, Branko Grünbaum (Notices AMS, 2006) confirmed p31m among the 13 authentic Nasrid Alhambra groups while rejecting p3m1—because Islamic star-rosette geometry naturally places mirrors between 3-fold centers."
+    ],
+    "openQuestions": [
+      "Counting arithmetic crystal classes in dimensions n ≥ 7 (open): The p3m1/p31m split is the lowest-dimensional warning that one geometric class splits into multiple GL(n, ℤ) arithmetic classes. Wilhelm Plesken and Tilman Schulz (Exp. Math., 2000) enumerated all 85,308 arithmetic crystal classes (splitting 7,103 geometric classes) in 6D via CARAT, while exact counts for n ≥ 7 remain open.",
+      "Electronic corner states in breathing-kagome crystals (open): After Motohiko Ezawa (2018) predicted fractional e/3 corner modes on breathing-kagome lattices—quickly realized in acoustic and photonic arrays—whether long-range hopping and edge reconstructions preserve clean electronic corner states in real kagome metals remains actively debated."
+    ],
     "structure": "Plane group No. 15 (p31m) is a symmorphic semidirect product ℤ² ⋊ D₃ on the hexagonal lattice hp, with H²(D₃, ℤ²) = 0 and mirrors running parallel to the shortest lattice vectors (30° rotated from p3m1). Its 2-generator presentation ⟨a, r | a³ = r² = (a r a⁻¹ r)³ = 1⟩ (a = off-mirror 120° turn, r = mirror) realizes a rigid flat kite (0D shape moduli up to similarity) whose abelianization is G/[G, G] ≅ ℤ₆ — strictly larger than p3m1's ℤ₂.",
     "deepConnections": [
       "Extended affine Weyl group W_ext(A₂): Letting s_k = a^k r a^{-k} be the three mirrors framing the off-mirror 3-fold hub a, ⟨s₀, s₁, s₂⟩ is literally W_aff(A₂) = Ã₂ = p3m1, and p31m = Ã₂ ⋊ ℤ₃ = P(A₂) ⋊ W(A₂) = W_ext(A₂) — the extended affine Weyl group of PSU(3) = PGL(3), with p31m/p3m1 ≅ P/Q ≅ Z(SU(3)) ≅ ℤ₃.",
@@ -170,6 +264,15 @@
     ]
   },
   "wp-2star22": {
+    "peopleAndStory": [
+      "Auguste Bravais’s 1848–1850 centered-net insight: Four decades before Fedorov’s 17 groups, Auguste Bravais famously corrected Moritz Frankenheim’s 1842 list of 15 3D lattices down to 14 and established the five 2D Bravais nets—separating the centered-rectangular (oc) lattice that gives running-bond c2mm its distinct life from stack-bond p2mm.",
+      "The symmorphic-with-glides surprise: Generations of textbooks loosely equated glide axes with non-symmorphic groups, yet Rolph Schwarzenberger (1980) and Howard Hiller (Amer. Math. Monthly, 1986) stressed that c2mm (like cm) is strictly SYMMORPHIC (H² = 0): its glides arise from composing mirrors with the (1/2, 1/2) centering shift while origins keep full D₂ symmetry.",
+      "Strained Dirac cones in optical lattices (2009–2012): Gilles Montambaux, Frédéric Piéchon, Jean-Noël Fuchs, and Mark Goerbig (PRB, 2009) predicted uniaxial strain lowers graphene’s p6mm to c2mm, driving its two Dirac cones to merge and annihilate—a c2mm Lifshitz transition realized three years later by Leticia Tarruell et al. (Nature, 2012) in ultracold lattices."
+    ],
+    "openQuestions": [
+      "Uniaxial Dirac merger in pristine graphene (open): While the p6mm → c2mm semi-Dirac transition has been observed in ultracold optical lattices (Tarruell et al., 2012) and microwave honeycombs, reaching the ~23% uniaxial strain needed to merge Dirac cones directly in real monolayer graphene without fracture remains unrealized.",
+      "Maximum facets of a 3D convex space-filler (open): Karl Reinhardt (1918) proved all three convex hexagon tilings admit simple planar realizations (such as c2mm/p2/p3); the 3D analog—bounding the maximum faces of a convex space-filling polyhedron—stands at Peter Engel’s 1980 record of 38 (proved sharp for Voronoi plesiohedra by Moritz Schmitt, 2016) with the general convex ceiling open."
+    ],
     "structure": "Plane group No. 9 (c2mm) is a SYMMORPHIC semidirect product ℤ² ⋊ D₂ on the centered rectangular (rhombic) lattice oc, with vanishing extension cohomology H²(D₂, ℤ²) = 0 (unlike primitive op where H² ≅ ℤ₂²). Presented as ⟨r₁, r₂, a | r₁² = r₂² = a² = (r₁r₂)² = (a r₁ a r₂)² = 1⟩ (two orthogonal mirrors plus an off-mirror half-turn), its 1D similarity moduli space is [1, ∞) (rhombic aspect ratio ρ ≥ 1 up to axis swap) and its abelianization is G/[G, G] ≅ ℤ₂³ (order 8).",
     "deepConnections": [
       "Dual-enhancement moduli curve (square AND hexagonal!): c2mm is the UNIQUE rectangular wallpaper group whose 1D moduli ray [1, ∞) hits BOTH maximally symmetric 2D crystal systems — enhancing at ρ = 1 (square) to p4mm at index 2 and at ρ = √3 (60°/120° rhombus) to p6mm at index 3. Thus c2mm is the universal symmetry of uniaxially strained graphene, where Dirac cones migrate along mirror lines 4d/4e and merge at M (Montambaux et al., 2009).",
@@ -187,6 +290,15 @@
     ]
   },
   "wp-22star": {
+    "peopleAndStory": [
+      "Fedorov’s 1891 non-symmorphic quartet: Evgraf Fedorov (1891) first separated p2mg from symmorphic p2mm and c2mm, placing it in the exclusive quartet of non-symmorphic plane groups (pg, p2mg, p2gg, p4gm) where no point carries the full point-group stabilizer—reformulated via H²(D₂, ℤ²) by Hans Zassenhaus (1948) and Howard Hiller (1986).",
+      "Axis-swap collapse & isohedral tiling maps: Although H²(D₂, ℤ²) ≅ ℤ₂² holds four extension classes on a primitive rectangle, swapping x and y fuses (1, 0) and (0, 1) into a single affine group p2mg between p2mm and p2gg. In Tilings and Patterns (1987), Branko Grünbaum and Geoffrey Shephard mapped how p2mg governs classic woven and wavy isohedral tilings.",
+      "Hourglass surface fermions predicted and imaged (2016–2017): Zhijun Wang, Aris Alexandradinata, Robert Cava, and B. Andrei Bernevig (Nature, 2016) proved the nonsymmorphic p2mg surface of KHgSb locks surface bands into an unbreakable hourglass crossing—photographed one year later via ARPES by J.-Z. Ma, H. Ding, and colleagues (Science Advances, 2017)."
+    ],
+    "openQuestions": [
+      "Quantized transport in p2mg hourglass devices (open): Although ARPES verified KHgSb’s p2mg-protected hourglass surface states (Ma et al., 2017), engineering clean thin films or heterostructures that isolate quantized edge/hinge conductance without bulk metallic shunting or air degradation remains an active materials challenge.",
+      "Asymptotic growth of k-isohedral tilings (open): Grünbaum and Shephard (1987) enumerated all 81 (93 marked) 1-isohedral planar tiling types across the 17 groups, and Andreas Dress and Daniel Huson built Delaney–Dress algorithms for small k ≥ 2, yet exact asymptotic growth laws for k-isohedral tilings (including p2mg) as k → ∞ remain open."
+    ],
     "structure": "Plane group No. 7 (p2mg) is one of ONLY FOUR non-symmorphic wallpaper groups: on the primitive rectangular lattice op with point group D₂ (order 4), 0 → ℤ² → G → D₂ → 1 realizes one of the two axis-swapped nonzero classes (1, 0) or (0, 1) in H²(D₂, ℤ²) ≅ ℤ₂² (no point has stabilizer D₂). Its 3-generator presentation ⟨a, b, r | a² = b² = r² = 1, r(ab) = (ab)r⟩ exhibits it as the amalgamated free product D_∞ ∗_ℤ (ℤ × ℤ₂), with 1D similarity moduli space (0, ∞) (inequivalent mirror vs glide axes) and abelianization G/[G, G] ≅ ℤ₂³ (order 8).",
     "deepConnections": [
       "2D nonsymmorphic Dirac semimetals & hourglass surface states: Young & Kane (2015) proved p2mg protects spin-orbit-coupled 2D Dirac semimetals at zone-boundary momenta via its glide perpendicular to the mirror; on 3D crystalline insulator surfaces (e.g. KHgSb, Wang–Alexandradinata–Cava–Bernevig, 2016), p2mg symmetry enforces interlocking 'hourglass' surface-band dispersions.",
@@ -204,6 +316,15 @@
     ]
   },
   "wp-star-star": {
+    "peopleAndStory": [
+      "A textile physicist beats crystallography by twenty years: In 1935–1936 H. J. Woods of Leeds University’s Textile Department published the first complete classification of the 46 two-color plane groups in Journal of the Textile Institute—two decades before N. V. Belov and T. N. Tarkhova (1956)—showing humble pm generates five distinct dichromatic types.",
+      "Hawaiian woven mats & Escher’s rare use: As Doris Schattschneider noted in her 1978 Monthly survey and Visions of Symmetry (1990), textbook exemplars of pm had to be drawn from non-Western textiles such as traditional Hawaiian (Sandwich Islands) woven mats—because European ornament and even M. C. Escher seldom stayed in pm, preferring glide-rich cm and pg.",
+      "Atomic-thin in-plane ferroelectricity (2016): Because pm leaves translations along its mirrors unconstrained, polar 2D semiconductors can hold spontaneous in-plane polarization down to one atomic layer—confirmed when Kai Chang et al. (Science, 2016) measured ferroelectricity up to 270 K in single-unit-cell tin telluride (SnTe) and above room temperature in 2- to 4-unit-cell films, overturning depolarization fears."
+    ],
+    "openQuestions": [
+      "Why is polar pm scarce in world ornament? (open): Since Dorothy Washburn and Donald Crowe’s Symmetries of Culture (1988), cross-cultural surveys repeatedly find artisans favoring pmm and cmm over unidirectional pm; separating human visual-symmetry biases from loom and masonry mechanics remains an open question in cognitive archaeology.",
+      "Ultrafast domain-wall switching in polar pm monolayers (open): Following Chang et al.’s 2016 SnTe discovery, pinning down microscopic domain-wall nucleation barriers, coercive fields, and coupling between in-plane pm ferroelectricity and topological crystalline edge states at room temperature remains open in 2D nanoelectronics."
+    ],
     "structure": "Plane group No. 3 (p1m1, short pm) is the symmorphic direct product ℤ × D_∞ ≅ ℤ² ⋊ D₁ on the primitive rectangular lattice op, realizing the zero class in H²(D₁, ℤ²) ≅ ℤ₂ (whose nonzero class is pg). Presented as ⟨t, r₁, r₂ | r₁² = r₂² = 1, [t, r₁] = [t, r₂] = 1⟩ (t translating along parallel mirrors r₁, r₂), its flat annulus orbifold has 1D similarity moduli space (0, ∞) and infinite abelianization G/[G, G] ≅ ℤ × ℤ₂².",
     "deepConnections": [
       "Direct product & infinite center: Together with pmm ≅ D_∞ × D_∞, pm ≅ ℤ × D_∞ is one of only two wallpaper groups splitting as a nontrivial direct product of lower-dimensional crystallographic groups, carrying an infinite cyclic center Z(pm) = ⟨t⟩ ≅ ℤ along the mirror direction.",
@@ -221,6 +342,15 @@
     ]
   },
   "wp-star-cross": {
+    "peopleAndStory": [
+      "A century from paper band to wallpaper orbifold (1858–1992): August Ferdinand Möbius and Johann Benedict Listing independently described the one-sided Möbius strip in 1858, yet over a century elapsed before William Thurston (1978–1980) and John Conway (1992) showed that ordinary staggered-chevron cm wallpaper (∗×) literally has a flat Möbius strip with one mirror rim as its orbifold.",
+      "The symmorphic twin that fools algebraists: Both cm and the Klein-bottle group pg share identical point group D₁ and identical abelianization ℤ × ℤ₂, yet Fedorov (1891) and later cohomologists (Schwarzenberger, 1980; Hiller, 1986) stressed their sharp divide: cm is symmorphic (H² = 0) despite harboring parallel glide axes, while pg is torsion-free and non-symmorphic.",
+      "Owen Jones (1856) to Escher’s staggered columns: Thirty-five years before Fedorov’s proof, architect Owen Jones illustrated staggered chevron, scale, and Moorish cm patterns throughout The Grammar of Ornament (1856). A century later M. C. Escher embraced cm eagerly—using its interleaved glides to march symmetric beetles and birds in half-shifted columns."
+    ],
+    "openQuestions": [
+      "Paper Möbius strip conjecture — solved in 2023, multi-twist open!: Benjamin Halpern and Charles Weaver (1977) conjectured any smooth, embedded flat paper Möbius band (∗× in ℝ³) needs aspect ratio L/W > √3. In August 2023 Richard Evan Schwartz (preprint; Annals of Math., 2025) proved the √3 bound—leaving optimal ratios for 3-, 5-, and higher half-twist bands open.",
+      "Coupling cm polarity to multiferroic switching (open): Engineering van der Waals bilayers and stepped metal terraces (fcc(311)) whose centered cm mirror-glide symmetry cleanly links in-plane polar ferroelectricity to low-power magnetoelectric switching without domain pinning remains an active open challenge in 2D materials."
+    ],
     "structure": "Plane group No. 5 (c1m1, short cm) is a SYMMORPHIC semidirect product ℤ² ⋊ D₁ on the centered rectangular (rhombic) lattice oc, where the reflection swaps the two primitive rhombic basis vectors and H²(D₁, ℤ²) = 0 vanishes identically. Its 2-generator presentation ⟨r, g | r² = 1, r g² = g² r⟩ (r = mirror, g = parallel glide; x = rg and y = gr commute automatically) realizes a flat Möbius band with one mirror rim (∗×), 1D similarity moduli space (0, ∞), and infinite abelianization G/[G, G] ≅ ℤ × ℤ₂.",
     "deepConnections": [
       "Three-way enhancement along a single 1D modulus: Varying the conventional centered-cell aspect ratio ρ = b/a ∈ (0, ∞) (mirror along a) drives cm through THREE higher-symmetry landmarks: ρ = 1/√3 (60° rhombus, mirror perpendicular to shortest vectors) enhances at index 3 to p3m1 (∗333); ρ = 1 (square, diagonal mirror) enhances at index 4 to p4mm and p4gm (via index-2 cmm, which contains cm at every ρ); and ρ = √3 (120° rhombus, mirror along shortest vectors) enhances at index 3 to p31m (3∗3).",
@@ -238,6 +368,16 @@
     ]
   },
   "wp-22x": {
+    "peopleAndStory": [
+      "The single group Camille Jordan missed (1869): When Camille Jordan pioneered the group-theoretic enumeration of Euclidean motion groups in Mémoire sur les groupes de mouvements (1868–1869), he implicitly derived 16 of the 17 wallpaper groups—and p2gg, hiding two orthogonal glide families behind zero mirrors, was the elusive 17th group missed until Fedorov’s 1891 proof.",
+      "Marjorie Rice’s kitchen-table triumph (1976–1977): After Martin Gardner’s July 1975 Scientific American column reported convex pentagonal tilings ended at 8 types, San Diego homemaker Marjorie Rice—using high-school math and an original notation invented at her kitchen table—discovered FOUR new pentagon families (Types 9, 11, 12, 13, yielding p2gg tilings), verified by Doris Schattschneider.",
+      "Alhambra flashpoint to 4-fold wallpaper fermions (1944–2018): Absent from Edith Müller’s 1944 Alhambra thesis, claimed by Pérez-Gómez and Montesinos (1987), and disputed by Branko Grünbaum (2006), p2gg leaped into physics when Wieder, Bradlyn, Cano, Wang, Bernevig et al. (Science, 2018) proved it shares with p4gm the sole ability to protect a single 4-fold surface wallpaper fermion."
+    ],
+    "openQuestions": [
+      "Resolving the Alhambra’s 13-vs-17 census (open debate): Because Grünbaum (2006) demanded undamaged, color-consistent Nasrid panels (finding at most 13 groups, excluding p2gg, pg, p2, p3m1) while Pérez-Gómez and Montesinos counted uncolored tile grids and old drawings (claiming 17), a room-by-room archival consensus remains debated.",
+      "Charge mobility in herringbone p2gg organic crystals (open): Pentacene and rubrene pack into p2gg herringbone layers whose orthogonal glides enforce zone-edge band sticking, yet explaining quantitatively how they sustain band-like room-temperature mobility despite strong thermal molecular fluctuations remains open.",
+      "Direct ARPES imaging of a clean p2gg wallpaper fermion (open): Theory guarantees that nonsymmorphic topological crystalline insulators cleaved on a p2gg face host an anomalous fourfold surface Dirac cone (Wieder et al., 2018), yet finding and measuring an ideal bulk-insulating p2gg-surface compound experimentally remains open."
+    ],
     "structure": "Plane group No. 8 (p2gg) is one of ONLY FOUR non-symmorphic wallpaper groups: on the primitive rectangular lattice op with point group D₂ (order 4), 0 → ℤ² → G → D₂ → 1 realizes the axis-symmetric nonzero class (1, 1) in H²(D₂, ℤ²) ≅ ℤ₂² (no mirrors and no point of stabilizer D₂). Presented either by two orthogonal glides ⟨x, y | (xy)² = (x⁻¹y)² = 1⟩ or via its ℝℙ²(2, 2) orbifold ⟨a, b, g | a² = b² = abg² = 1⟩, it has 1D similarity moduli space [1, ∞) (enhancing to p4gm at ρ = 1) and abelianization G/[G, G] ≅ ℤ₂ × ℤ₄ (order 8).",
     "deepConnections": [
       "Wallpaper fermions & 2D Dirac semimetals: Alongside p4gm, p2gg is one of ONLY TWO surface wallpaper groups capable of protecting a single anomalous fourfold-degenerate surface 'wallpaper fermion' evading fermion doubling (Wieder–Bradlyn et al., 2018, Science 361, 246), and also enforces spin-orbit-coupled 2D Dirac semimetals (Young & Kane, 2015).",
@@ -255,6 +395,16 @@
     ]
   },
   "wp-xx": {
+    "peopleAndStory": [
+      "A German pun that named a topological icon (1882): When Felix Klein described his boundaryless one-sided surface in 1882, he called it a Kleinsche Fläche (“Klein surface”); a linguistic slip or pun in translation turned Fläche into Flasche (“bottle”), fixing “Klein bottle” in mathematics nine years before Fedorov (1891) listed its planar deck group pg.",
+      "Hilbert’s 18th problem launches flat manifolds (1900–2001): Answering David Hilbert’s 1900 problem, Ludwig Bieberbach (1910–1912) proved torsion-free space groups classify compact flat n-manifolds—leaving only TWO in 2D (torus p1 and Klein bottle pg) and launching the census: 10 in 3D (Hantzsche–Wendt, 1935), 74 in 4D, and 38,746 in 6D (Cid–Schulz, 2001).",
+      "Elusive in folk art, cherished by Escher: Cross-cultural surveys (Washburn & Crowe, 1988) and Grünbaum’s 2006 Alhambra review found glide-only pg notably scarce in historical ornament (absent from authentic Nasrid Alhambra walls, with Schattschneider tracing classic exemplars to Chinese lattices), whereas M. C. Escher prized pg for marching figures like his 1946 Horseman."
+    ],
+    "openQuestions": [
+      "The Auslander conjecture in dimensions n ≥ 7 (open): Extending Bieberbach’s theorems to affine transformations, Louis Auslander (1964) conjectured every compact complete affine flat n-manifold has virtually solvable fundamental group. Abels, Margulis, and Soifer proved all n ≤ 6 (2012–2020), leaving n ≥ 7 open.",
+      "Minimal flat-manifold dimension for finite holonomy (open): Extending the Klein bottle’s ℤ₂ holonomy in 2D, Louis Auslander and Masatake Kuranishi (1957) proved every finite group G occurs as the holonomy of some compact flat n-manifold, yet finding the minimal dimension μ(G) for an arbitrary finite group G remains open.",
+      "Nodal geometry on non-orientable flat manifolds (open frontier): Although the flat Klein bottle’s Laplace spectrum is an explicit half-subspectrum of a rectangular torus, sharp nodal-domain counts and eigenfunction localization on non-orientable flat manifolds and higher-dimensional Bieberbach spaces remain actively open."
+    ],
     "structure": "Plane group No. 4 (p1g1, short pg) is one of ONLY FOUR non-symmorphic wallpaper groups and one of ONLY TWO torsion-free (Bieberbach) plane groups (with p1): on the primitive rectangular lattice op with point group D₁ (order 2), 0 → ℤ² → G → D₁ → 1 realizes the unique nonzero class in H²(D₁, ℤ²) ≅ ℤ₂. Presented as ⟨g₁, g₂ | g₁² g₂² = 1⟩ (Conway ××) or as the solvable Baumslag–Solitar group ℤ ⋊ ℤ = BS(1, −1) = ⟨g, t | g t g⁻¹ = t⁻¹⟩, it is the fundamental group of the flat Klein bottle K, with 1D similarity moduli space (0, ∞) and abelianization G/[G, G] ≅ ℤ × ℤ₂.",
     "deepConnections": [
       "Bieberbach flat 2-manifolds: By Bieberbach's theorems (1911–1912), torsion-free crystallographic groups classify compact flat n-manifolds up to diffeomorphism; in 2D there are just two — the flat torus T² (p1) and the flat Klein bottle K (pg), compared with 10 in 3D and 74 in 4D (Charlap, 1986).",
@@ -272,6 +422,16 @@
     ]
   },
   "wp-o": {
+    "peopleAndStory": [
+      "Gauss (1831), Frankenheim (1842), and Bravais’s fix (1848): Carl Friedrich Gauss’s 1831 review of Seeber’s ternary quadratic forms founded lattice geometry; Moritz Frankenheim (1842) proposed 15 3D lattices before Auguste Bravais (1848–1850) proved two coincided—fixing the 14 3D Bravais lattices and 5 planar nets built atop pure p1 translations.",
+      "Bieberbach’s load-bearing skeleton (1910–1912): Solving Hilbert’s 18th problem in 1910–1912, Ludwig Bieberbach proved in his First Theorem that EVERY crystallographic group in any dimension contains a unique maximal normal translation subgroup p1 ≅ ℤⁿ of finite index—making pure translation the structural backbone beneath all 17 plane and 230 space groups.",
+      "Bloch’s thesis (1928) to the TKNN milestone (1982): Felix Bloch’s 1928 doctoral thesis under Werner Heisenberg turned p1 periodicity into crystal momentum and band theory; 54 years later, Thouless, Kohmoto, Nightingale, and den Nijs (1982; 2016 Nobel Prize) reshaped condensed-matter physics by proving that even with ZERO symmetry beyond p1, 2D bands carry a quantized Chern number."
+    ],
+    "openQuestions": [
+      "Periodic Tiling Conjecture — proved in ℤ² (2020), disproved down to ℤ³ (2024–2026): Grünbaum–Shephard (1987) and Lagarias–Wang (1996) asked if every translational (p1) monotile of ℤ^d tiles periodically. Siddhartha Bhattacharya (2020) proved YES in ℤ², Rachel Greenfeld and Terence Tao (Annals, 2024) disproved it in high d, and a September 2026 Lean-verified OpenAI preprint lowered the counterexample all the way to ℤ³, pinning the sharp threshold at d = 3 (leaving minimal tile size and connectedness questions open).",
+      "The Einstein monotile frontier (2D 2023, 3D Chair44 2026): After David Smith, Joseph Samuel Myers, Craig Kaplan, and Chaim Goodman-Strauss solved 2D in 2023 with the Hat and reflection-free Spectre, Ioannis Tsiokos announced Chair44 in September 2026—a decorated 7-cube 3D strongly aperiodic monotile analyzed and clarified by Chaim Goodman-Strauss and Felix Flicker—leaving simpler unmarked or convex-like 3D einsteins open.",
+      "Hardness of high-dimensional lattice reduction (open): Lagrange and Gauss (1801) solved 2D p1 shortest-vector reduction in polynomial time, yet in high dimensions the worst-case complexity of the Shortest Vector Problem (SVP)—whether subexponential classical or quantum algorithms exist—remains a central open problem securing post-quantum cryptography."
+    ],
     "structure": "Plane group No. 1 (p1) is the free abelian group ℤ² = ⟨x, y | [x, y] = 1⟩ acting purely by translations on the oblique lattice mp, with trivial point group C₁ (order 1), H²(C₁, ℤ²) = 0, and abelianization G/[G, G] = ℤ² (the sole abelian and rank-2 wallpaper group). Together with pg (××), it is one of only two torsion-free (Bieberbach) plane groups; its quotient orbifold ○ is a smooth flat 2-torus T² = ℂ/(ℤ + ℤτ) with 2D similarity moduli space ℍ/PSL(2, ℤ) (3D including area).",
     "deepConnections": [
       "Modular curve & Klein j-invariant: Marked flat tori form the Teichmüller upper half-plane ℍ; quotienting by Aut⁺(ℤ²) = SL(2, ℤ) yields the modular curve M_{1,1} = ℍ/PSL(2, ℤ) (itself the hyperbolic orbifold 23∞), parametrized by j(τ) with orbifold enhancements at τ = i (p4/p4mm, j = 1728) and τ = e^{iπ/3} (p3/p6/p6mm, j = 0).",
