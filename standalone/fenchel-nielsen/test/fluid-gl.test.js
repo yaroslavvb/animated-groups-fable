@@ -722,6 +722,163 @@ test('fluid-loop deferSliderDomain paces continuous slider rebuilds and snaps im
   }
 });
 
+test('Euclidean 2222 and *632 fuse all 5 sync passes via fold LUTs (37 -> 23 FBO passes)', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+
+    // 2222: 4 jets
+    const m2222 = makeModel(parseSignature('2222'));
+    const dom2222 = buildFluidDomain(m2222);
+    f.setDomain(dom2222, { preserve: false, burst: false });
+    const queueFourE = () => {
+      for (let j = 0; j < 4; j++) {
+        f.queueSplat({ kind: 'E', uv: [0.15 + 0.15 * j, 0.3], v: [2.0, -1.0], color: [0.3, 0.8, 0.7], radius: 0.1, dyeRadius: 0.08 });
+      }
+    };
+
+    // Baseline: batchSplat=0, fusePasses=0 -> 37 FBO passes (10 splat + 21 pressure + 6 advect)
+    setFlags({ 'fluid.batchSplat': false, 'fluid.fusePasses': false });
+    queueFourE();
+    let before = env.events.drawArraysCalls;
+    f.step(1 / 60);
+    assert.equal(env.events.drawArraysCalls - before, 37);
+
+    // Pass 2 optimized: batchSplat=1, fusePasses=1 -> 23 FBO passes (2 splat + 18 pressure + 3 advect)
+    setFlags({ 'fluid.batchSplat': true, 'fluid.fusePasses': true });
+    for (let s = 0; s < 17; s++) {
+      queueFourE();
+      before = env.events.drawArraysCalls;
+      f.step(1 / 60);
+      assert.equal(env.events.drawArraysCalls - before, 23, `2222 step ${s} should always be 23 passes`);
+    }
+    const p2d = picToDomMatrix(m2222, dom2222);
+    assert.equal(f.render({ W: 800, H: 600, dpr: 2, chart: 'disc', picToDom: p2d, dark: false }), true);
+
+    // *632 (12-symmetry hexagonal lattice): also fused via fold LUTs -> 23 passes on every frame!
+    const m632 = makeModel(parseSignature('*632'));
+    const dom632 = buildFluidDomain(m632);
+    f.setDomain(dom632, { preserve: false, burst: false });
+    for (let s = 0; s < 16; s++) {
+      queueFourE();
+      before = env.events.drawArraysCalls;
+      f.step(1 / 60);
+      assert.equal(env.events.drawArraysCalls - before, 23, `*632 step ${s} should always be 23 passes`);
+    }
+  } finally {
+    resetFlags();
+    env.restore();
+  }
+});
+
+test('fluid-loop sliderDomainSlack runs deferred slider rebuilds in 2 post-frame slack slices with 0 in-frame spikes', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    setFlags({ 'fluid.deferSliderDomain': true, 'fluid.sliderDomainSlack': true });
+    const m = makeModel(parseSignature('o33'));
+    const cid = cutsOf(m)[0].id;
+    let syncDomainCalls = 0;
+    const fakePerf = {
+      registerStage: (name) => name,
+      registerGl: () => {},
+      unregisterGl: () => {},
+      startSpan: (s) => { if (s === 'fluid.domain') syncDomainCalls++; },
+      endSpan: () => {},
+      addCount: () => {},
+    };
+    const slackMap = new Map();
+    let cancelCalls = 0;
+    const mockLater = (key, fn, budgetMs) => {
+      slackMap.set(key, { fn, budgetMs });
+      return () => { slackMap.delete(key); };
+    };
+    const mockCancelLater = (key) => {
+      if (slackMap.delete(key)) cancelCalls++;
+    };
+    const runOneSlackTurn = () => {
+      const entry = slackMap.get('fluid.domain');
+      if (!entry) return false;
+      slackMap.delete('fluid.domain');
+      const more = entry.fn(entry.budgetMs) === true;
+      if (more && !slackMap.has('fluid.domain')) slackMap.set('fluid.domain', entry);
+      return true;
+    };
+
+    const loopCtrl = createFluidLoop({
+      canvas: env.overlayCanvas,
+      getModel: () => m,
+      getPrintKind: () => 'jets',
+      getChartKind: () => 'disc',
+      getUhpAngle: () => 0,
+      isDark: () => false,
+      isShown2: () => true,
+      isDecomposing: () => true,
+      getDisc: () => ({ rect: () => ({ width: 800, height: 600 }), stop: () => {}, paintView: () => ({ W: 800, H: 600, targetPx: 20, originScale: 200 }) }),
+      request: () => {},
+      later: mockLater,
+      cancelLater: mockCancelLater,
+      perf: fakePerf,
+    });
+    loopCtrl.applyOnLoad();
+    assert.equal(syncDomainCalls, 1);
+    for (let w = 0; w < 8; w++) loopCtrl.stepAndRender(1 / 60);
+
+    // 10 continuous slider frames: ZERO synchronous in-frame fluid.domain calls!
+    syncDomainCalls = 0;
+    let slackSlicesRun = 0;
+    let domainUpdates = 0;
+    let prevDom = loopCtrl.getDomain();
+    for (let f = 0; f < 10; f++) {
+      const oldP = loopCtrl.captureOldPicToDom();
+      setLen(m, cid, 2.0 + 0.08 * (f + 1), true);
+      refresh(m);
+      loopCtrl.ensureDomain(true, oldP);
+      loopCtrl.stepAndRender(1 / 60);
+      assert.equal(syncDomainCalls, 0, `frame ${f} must not block synchronously in fluid.domain`);
+      // Simulate post-frame drainSlack running at most 1 slice per frame
+      if (runOneSlackTurn()) slackSlicesRun++;
+      if (loopCtrl.getDomain() !== prevDom) {
+        domainUpdates++;
+        prevDom = loopCtrl.getDomain();
+      }
+    }
+    assert.equal(syncDomainCalls, 0);
+    assert.ok(slackSlicesRun >= 2, `expected 2+ post-frame slack slices, got ${slackSlicesRun}`);
+    assert.ok(domainUpdates >= 1, `expected at least 1 committed domain update during drag, got ${domainUpdates}`);
+
+    // At rest: loop stays running until Slice 1 + Slice 2 snap to exact final domain, still 0 sync spikes
+    let restFrames = 0;
+    while (slackMap.has('fluid.domain') || restFrames < 4) {
+      loopCtrl.stepAndRender(1 / 60);
+      runOneSlackTurn();
+      restFrames++;
+      if (restFrames > 10) break;
+    }
+    assert.equal(syncDomainCalls, 0);
+    assert.equal(slackMap.size, 0);
+
+    // Forced snapshot while slack is queued cancels pending slack and commits synchronously
+    const oldP = loopCtrl.captureOldPicToDom();
+    setLen(m, cid, 3.15, true);
+    refresh(m);
+    loopCtrl.ensureDomain(true, oldP);
+    loopCtrl.stepAndRender(1 / 60);
+    // Next frame (sinceChange >= 1) queues post-frame slack; stepForShot cancels it and snaps immediately
+    loopCtrl.stepAndRender(1 / 60);
+    assert.equal(slackMap.has('fluid.domain'), true);
+    loopCtrl.stepForShot({ width: 800, height: 600 }, 2);
+    assert.equal(slackMap.size, 0);
+    assert.ok(cancelCalls >= 1);
+    assert.equal(syncDomainCalls, 1);
+  } finally {
+    resetFlags();
+    env.restore();
+  }
+});
+
 test('fluid-loop coalescePaint collapses multiple pointermove events into one stroke per frame', () => {
   const env = createMockWebGL2Env({ fboFloatComplete: true });
   try {

@@ -12,12 +12,14 @@ import { fromDisc, mul, inv } from './hyp.js';
 import { perf as defaultPerf } from './perf.js';
 import { defineFlag, flag } from './flags.js';
 import { defineKnob, knob, knobDefs, onKnobsChange } from './knobs.js';
-import { request as defaultRequest } from './loop.js';
+import { request as defaultRequest, later as defaultLater, cancelLater as defaultCancelLater } from './loop.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
+defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
 defineFlag('fluid.coalescePaint', true, { desc: 'Coalesce high-rate pointermove paint events to one strokeSplats call per pointer per frame' });
 
 const SLIDER_DOMAIN_STRIDE = 4;
+const SLIDER_SLACK_STRIDE = 6;
 const NOOP_GPU = () => {};
 const DARK_FLUID_INK = [0.04, 0.05, 0.09];
 
@@ -60,6 +62,12 @@ function hsvToRgb(h, s, v) {
 export function createFluidLoop(deps) {
   const perf = deps.perf || defaultPerf;
   const reqFrame = deps.request || defaultRequest;
+  const scheduleLater = typeof deps.later === 'function'
+    ? deps.later
+    : (typeof window !== 'undefined' ? defaultLater : null);
+  const unscheduleLater = typeof deps.cancelLater === 'function'
+    ? deps.cancelLater
+    : (typeof window !== 'undefined' ? defaultCancelLater : null);
   const stage2 = deps.stage2 || null;
   const fluidBarEl = deps.fluidBarEl || null;
   const fluidBtns = deps.fluidBtns || [];
@@ -81,6 +89,8 @@ export function createFluidLoop(deps) {
   let lastSeenDomainKey = '';
   let deferredDomainPending = false;
   let pendingOldPicToDom = null;
+  let stagedRebuild = null;
+  let slackQueued = false;
 
   // Step-rate cadence state (for fluid.stepRate === 2; default 1 steps every frame identically)
   let stepTick = 0;
@@ -187,9 +197,112 @@ export function createFluidLoop(deps) {
     return picToDomMatrix(m, fluidDomain);
   }
 
+  function cancelSliderSlack() {
+    if (slackQueued && unscheduleLater) unscheduleLater('fluid.domain');
+    slackQueued = false;
+    stagedRebuild = null;
+  }
+
   function clearDeferredDomain() {
+    cancelSliderSlack();
     deferredDomainPending = false;
     pendingOldPicToDom = null;
+  }
+
+  function runSliderSlackSlice() {
+    slackQueued = false;
+    const m = deps.getModel();
+    if (!isFluidPrint() || !fluidGL.isActive() || !m || !fluidDomain || fluidDomain.kind !== m.kind) {
+      clearDeferredDomain();
+      return false;
+    }
+
+    // Slice 1 (after Frame N handover): pure CPU domain + picToDom + jets build, then yield
+    // so Slice 2 (WebGL remap + LUT bake + commit) runs after Frame N+1's handover.
+    if (!stagedRebuild) {
+      const nextKey = domainShapeKey(m);
+      if (nextKey === fluidDomainKey) {
+        clearDeferredDomain();
+        return false;
+      }
+      const nextTopo = domainTopologyKey(m, nextKey);
+      if (nextTopo !== fluidDomainTopo) {
+        stagedRebuild = null;
+        return false;
+      }
+      const next = buildFluidDomain(m);
+      if (!next) {
+        fluidDomain = null;
+        fluidDomainKey = nextKey;
+        fluidDomainTopo = '';
+        jetSet = null;
+        clearDeferredDomain();
+        fluidGL.setVisible(false);
+        syncFluidUI();
+        return false;
+      }
+      const printKind = deps.getPrintKind();
+      let newPicToDom = null;
+      if (fluidDomain.kind === 'H' && next.kind === 'H') {
+        newPicToDom = picToDomMatrix(m, next);
+      }
+      const nextJets = printKind === 'jets' ? buildJets(m, next) : null;
+      stagedRebuild = {
+        domain: next,
+        key: nextKey,
+        topo: nextTopo,
+        newPicToDom,
+        jets: nextJets,
+      };
+      slackQueued = true;
+      return true;
+    }
+
+    // Slice 2 (after Frame N+1 handover): upload & remap GL domain and atomically commit state.
+    const staged = stagedRebuild;
+    stagedRebuild = null;
+    if (!fluidDomain || fluidDomain.kind !== staged.domain.kind || fluidDomainTopo !== staged.topo) {
+      return false;
+    }
+    const effectiveOldPicToDom = pendingOldPicToDom;
+    let remapM = null;
+    if (
+      fluidDomain.kind === 'H' &&
+      staged.domain.kind === 'H' &&
+      effectiveOldPicToDom &&
+      effectiveOldPicToDom.M &&
+      staged.newPicToDom &&
+      staged.newPicToDom.M
+    ) {
+      remapM = mul(effectiveOldPicToDom.M, inv(staged.newPicToDom.M));
+    }
+    fluidDomain = staged.domain;
+    fluidDomainKey = staged.key;
+    fluidDomainTopo = staged.topo;
+    lastDomainRebuildFrame = stepFrame;
+    const printKind = deps.getPrintKind();
+    fluidGL.setTuning(printKind === 'jets' ? JET_ENGINE : null);
+    fluidGL.setDomain(staged.domain, { preserve: true, remapM, burst: printKind === 'fluid' });
+    jetSet = printKind === 'jets' ? carryJets(jetSet, staged.jets || buildJets(m, staged.domain)) : null;
+    fluidNeedsRender = true;
+    syncFluidUI();
+
+    const curKey = domainShapeKey(m);
+    if (curKey !== staged.key) {
+      deferredDomainPending = true;
+      pendingOldPicToDom = staged.newPicToDom || captureOldPicToDom();
+    } else {
+      deferredDomainPending = false;
+      pendingOldPicToDom = null;
+    }
+    reqFrame('fluid-domain-slack');
+    return false;
+  }
+
+  function scheduleSliderSlack() {
+    if (slackQueued || !scheduleLater) return;
+    slackQueued = true;
+    scheduleLater('fluid.domain', runSliderSlackSlice, 0.01);
   }
 
   function ensureFluidDomain(preserve = false, oldPicToDom = null, opts = null) {
@@ -219,6 +332,16 @@ export function createFluidLoop(deps) {
     ) {
       const sinceRebuild = stepFrame - lastDomainRebuildFrame;
       const sinceChange = stepFrame - lastDomainKeyChangeFrame;
+      if (flag('fluid.sliderDomainSlack') && scheduleLater) {
+        if (!deferredDomainPending) {
+          pendingOldPicToDom = oldPicToDom || captureOldPicToDom();
+          deferredDomainPending = true;
+        }
+        if (!slackQueued && (sinceRebuild >= SLIDER_SLACK_STRIDE || sinceChange >= 1)) {
+          scheduleSliderSlack();
+        }
+        return fluidDomain;
+      }
       if (sinceRebuild < SLIDER_DOMAIN_STRIDE && sinceChange < 1) {
         if (!deferredDomainPending) {
           pendingOldPicToDom = oldPicToDom || captureOldPicToDom();
@@ -603,7 +726,7 @@ export function createFluidLoop(deps) {
     gl: fluidGL,
     isFluidPrint,
     isActive: () => fluidGL.isActive(),
-    isRunning: () => isFluidPrint() && deps.isShown2() && fluidGL.isActive() && (isJetsOn() || fluidGL.isAwake() || pendingPaintMoves.size > 0 || deferredDomainPending),
+    isRunning: () => isFluidPrint() && deps.isShown2() && fluidGL.isActive() && (isJetsOn() || fluidGL.isAwake() || pendingPaintMoves.size > 0 || deferredDomainPending || slackQueued || !!stagedRebuild),
     isJetsOn,
     isPainting,
     hasDomain: () => !!fluidDomain,
