@@ -102,6 +102,9 @@ async function attachErrorListeners(page) {
   const errors = { console: [], page: [] };
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
+      const loc = msg.location ? msg.location() : null;
+      const url = loc && loc.url ? loc.url : '';
+      if (/favicon\.ico/i.test(url) || /favicon/i.test(msg.text())) return;
       errors.console.push(msg.text());
     }
   });
