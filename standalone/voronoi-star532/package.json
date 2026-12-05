@@ -1,0 +1,11 @@
+{
+  "name": "voronoi-star532",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "build": "node tools/build.mjs",
+    "check": "node tools/check.mjs",
+    "test:120hz": "node tools/jitter-120hz-check.mjs"
+  }
+}

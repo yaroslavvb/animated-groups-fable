@@ -129,6 +129,19 @@ loop with ← → (shift for finer steps).
   Poincaré disc, upper half-plane, and Klein disc. See its
   [README](standalone/voronoi-238/README.md).
 
+- **∗532 Voronoi — Spherical Fast-Scroll Playground** ([docs/voronoi-star532.html](docs/voronoi-star532.html),
+  source in [standalone/voronoi-star532/](standalone/voronoi-star532/), mirror at
+  https://spacesheep.dev/@yaroslavvb/voronoi-star532) —
+  standalone WebGL2 **∗532** icosahedral spherical Voronoi chainmail factored
+  out for fast spherical scrolling and ghosting inspection: GPU icosahedral
+  reflection folding into $\Delta(\pi/2,\pi/3,\pi/5)$ (at most 5 reflections)
+  + a pre-baked `192×192` `RGBA16F` exact spherical SDF texture with all 15
+  mirror great circles and 62 crystallographer's marks (`0.1 ms` CPU / `0.55 ms`
+  GPU sharp at 120 Hz), bright high-contrast colors, Native/60/30 Hz rate pacing,
+  and Sharp / single-pass limb-exact `Exact` / 2-pass `Flow` `SO(3)` motion blur
+  across Globe (orthographic) and Stereographic projections. See its
+  [README](standalone/voronoi-star532/README.md).
+
 ## The computation (`enumerate/`)
 
 The classification is recomputed from scratch in exact rational arithmetic

@@ -1,0 +1,274 @@
+:root {
+  --bg: #f6f8f9;
+  --surface: #ffffff;
+  --surface-glass: rgba(255, 255, 255, 0.82);
+  --border: rgba(20, 30, 44, 0.12);
+  --border-strong: rgba(20, 30, 44, 0.22);
+  --text: #141b24;
+  --muted: #5a6676;
+  --pill-bg: rgba(20, 30, 44, 0.055);
+  --pill-on-bg: #141b24;
+  --pill-on-fg: #ffffff;
+  --accent: #008cff;
+  --radius: 12px;
+}
+
+html[data-theme="dark"] {
+  --bg: #05080d;
+  --surface: #0b1018;
+  --surface-glass: rgba(14, 21, 32, 0.80);
+  --border: rgba(185, 212, 240, 0.14);
+  --border-strong: rgba(185, 212, 240, 0.28);
+  --text: #eef4fb;
+  --muted: #8b9bb0;
+  --pill-bg: rgba(185, 212, 240, 0.08);
+  --pill-on-bg: #1cc8ff;
+  --pill-on-fg: #04101a;
+  --accent: #1cc8ff;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1120px;
+  height: 100dvh;
+  margin: 0 auto;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  gap: 8px;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 0 0 auto;
+  min-height: 28px;
+}
+
+.title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.sub {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.fps-meter {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  margin: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.fps-meter:hover { background: var(--pill-bg); }
+.fps-meter canvas {
+  display: block;
+  height: 18px;
+  width: auto;
+  max-width: 100%;
+}
+
+.stage-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 220px;
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#gl {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+}
+#gl:active { cursor: grabbing; }
+
+.btn-icon {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-glass);
+  color: var(--text);
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
+}
+.btn-icon:hover { border-color: var(--border-strong); }
+.btn-icon:active { transform: scale(0.95); }
+.btn-sm { width: 32px; height: 30px; border-radius: 8px; }
+
+.on-stage {
+  position: absolute;
+  top: 10px;
+  z-index: 2;
+}
+.chart-cycle { left: 10px; }
+.on-stage-right {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+}
+.on-stage-right .on-stage { position: static; }
+
+.ic-chart { display: none; }
+.chart-cycle[data-chart="globe"] .ic-globe { display: block; }
+.chart-cycle[data-chart="stereo"] .ic-stereo { display: block; }
+
+.go-on .go-stop { display: none; }
+.go-on[aria-pressed="true"] {
+  background: var(--pill-on-bg);
+  color: var(--pill-on-fg);
+  border-color: transparent;
+}
+.go-on[aria-pressed="true"] .go-play { display: none; }
+.go-on[aria-pressed="true"] .go-stop { display: block; }
+
+#marks-btn[aria-pressed="true"] .marks-strike { display: none; }
+#marks-btn[aria-pressed="false"] { color: var(--muted); }
+
+.ic-sun { display: none; }
+html[data-theme="dark"] .ic-moon { display: none; }
+html[data-theme="dark"] .ic-sun { display: block; }
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lbl {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  user-select: none;
+}
+
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--pill-bg);
+  gap: 2px;
+}
+
+.seg-sub[data-dim="1"] { opacity: 0.42; }
+
+.pill {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 500 12px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  padding: 6px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 110ms ease, color 110ms ease;
+}
+.pill:hover { background: rgba(128, 148, 175, 0.14); }
+.pill[aria-pressed="true"] {
+  background: var(--pill-on-bg);
+  color: var(--pill-on-fg);
+  font-weight: 600;
+}
+
+.grp-speed {
+  flex: 1 1 170px;
+  max-width: 240px;
+  min-width: 145px;
+}
+#speed-in {
+  flex: 1 1 auto;
+  min-width: 72px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
+}
+.val {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 46px;
+  text-align: right;
+}
+
+.grp-util { margin-left: auto; }
+
+@media (max-width: 720px) {
+  .app { padding: max(6px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); gap: 6px; }
+  .top { flex-wrap: wrap; gap: 4px 8px; }
+  h1 { font-size: 15px; }
+  .bar { padding: 7px 8px; gap: 6px 8px; }
+  .pill { padding: 6px 7px; font-size: 11.5px; }
+  .grp-speed { flex: 1 1 100%; max-width: none; order: 10; }
+  .grp-util { margin-left: 0; }
+}

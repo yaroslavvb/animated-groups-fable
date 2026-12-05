@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en" data-page="voronoi-star532">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>∗532 Voronoi — Spherical Scroll Playground</title>
+<meta name="description" content="Standalone ultra-fast WebGL2 icosahedral *532 spherical Voronoi chainmail playground for debugging smooth scrolling, SO(3) motion blur, frame pacing, and ghosting.">
+<style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+<main class="app">
+  <header class="top">
+    <div class="title-wrap">
+      <h1>∗532 Voronoi</h1>
+      <span class="sub" id="chart-label">Globe</span>
+    </div>
+    <button class="fps-meter" type="button" id="fps-meter" aria-label="Frame sync telemetry. Click to reset skips." title="Drawn fps · display clock Hz · skips · surface speed · JS time. Click to reset skips.">
+      <canvas id="fps-c" width="380" height="18" aria-hidden="true"></canvas>
+    </button>
+  </header>
+
+  <section class="stage-wrap" id="stage" aria-label="*532 spherical Voronoi tiling">
+    <canvas id="gl" tabindex="0" aria-label="*532 spherical Voronoi pattern. Drag, swipe, or scroll to spin the globe; two fingers to twist; double-click to reset." data-ss-comments="off"></canvas>
+
+    <button class="btn-icon on-stage chart-cycle" type="button" id="chart-btn" data-chart="globe" aria-label="Projection: Globe. Press to switch projection." title="Switch spherical projection (C): Globe (orthographic) ↔ Stereographic">
+      <svg class="ic-chart ic-globe" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.6"/><ellipse cx="10" cy="10" rx="3.4" ry="7.6"/><path d="M2.6 10h14.8"/></svg>
+      <svg class="ic-chart ic-stereo" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.6" y="2.6" width="14.8" height="14.8" rx="2.4"/><circle cx="10" cy="10" r="4.4"/><path d="M10 2.6v14.8M2.6 10h14.8"/></svg>
+    </button>
+
+    <div class="on-stage-right">
+      <button class="btn-icon on-stage go-on" type="button" id="play-btn" aria-pressed="false" aria-label="Auto-spin (Space)" title="Play / Pause continuous spin (Space)">
+        <svg class="ic-go" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round">
+          <path class="go-play" d="M5.2 3.4v9.2L12.6 8z"/>
+          <path class="go-stop" d="M4.6 3.6h2v8.8h-2zM9.4 3.6h2v8.8h-2z"/>
+        </svg>
+      </button>
+      <button class="btn-icon on-stage" type="button" id="reset-btn" aria-label="Reset globe orientation (R)" title="Reset orientation (R)">
+        <svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 10.4A5.2 5.2 0 1 0 4.6 4.5L2.3 6.6"/><path d="M2.3 2.9v3.7H6"/></svg>
+      </button>
+    </div>
+  </section>
+
+  <footer class="bar" id="bar" aria-label="Scrolling playground controls">
+    <div class="grp">
+      <span class="lbl">Rate</span>
+      <div class="seg" role="group" aria-label="Frame rate">
+        <button type="button" class="pill" data-rate="native" aria-pressed="true" title="Native display refresh rate (120 Hz on ProMotion)">Native</button>
+        <button type="button" class="pill" data-rate="60hz" aria-pressed="false" title="Lock to 60 Hz refresh grid">60 Hz</button>
+        <button type="button" class="pill" data-rate="30hz" aria-pressed="false" title="Lock to 30 Hz refresh grid">30 Hz</button>
+      </div>
+    </div>
+
+    <div class="grp">
+      <span class="lbl">Blur</span>
+      <div class="seg" role="group" aria-label="Motion blur shutter">
+        <button type="button" class="pill" data-blur="0" aria-pressed="true" title="No motion blur — sharp frames to inspect raw ghosting">Off</button>
+        <button type="button" class="pill" data-blur="1" aria-pressed="false" title="1-frame SO(3) shutter exposure">1f</button>
+        <button type="button" class="pill" data-blur="2" aria-pressed="false" title="2-frame SO(3) shutter exposure">2f</button>
+      </div>
+      <div class="seg seg-sub" id="blur-mode-seg" role="group" aria-label="Blur method">
+        <button type="button" class="pill" data-bmode="exact" aria-pressed="true" title="Single-pass limb-exact analytic SO(3) temporal integration">Exact</button>
+        <button type="button" class="pill" data-bmode="flow" aria-pressed="false" title="2-pass 144-moment SRGB8 SO(3) flow blur">Flow</button>
+      </div>
+    </div>
+
+    <div class="grp grp-speed">
+      <label class="lbl" for="speed-in">Speed</label>
+      <input type="range" id="speed-in" min="0.2" max="6.0" step="0.1" value="1.6" aria-label="Auto-spin speed in radians per second">
+      <span class="val" id="speed-val">1.6 r/s</span>
+    </div>
+
+    <div class="grp grp-util">
+      <div class="seg" role="group" aria-label="Color palette">
+        <button type="button" class="pill" data-pal="bright" aria-pressed="true" title="Bright high-contrast colors to see ghosting clearly (P)">Bright</button>
+        <button type="button" class="pill" data-pal="classic" aria-pressed="false" title="Original Fenchel-Nielsen Okabe-Ito colors (P)">Classic</button>
+      </div>
+      <button class="btn-icon btn-sm" type="button" id="marks-btn" aria-pressed="true" aria-label="Toggle mirror web and corner marks (M)" title="Show / hide mirrors &amp; corner marks (M)">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 2.4v15.2"/>
+          <path d="M5 5.6c2.3 2.6 2.3 6.2 0 8.8c-2.3-2.6-2.3-6.2 0-8.8z" fill="currentColor" stroke="none"/>
+          <path d="M13 6.1l5 3.9l-5 3.9z" fill="currentColor" stroke="none"/>
+          <path class="marks-strike" d="M3.2 16.8L16.8 3.2"/>
+        </svg>
+      </button>
+      <button class="btn-icon btn-sm" type="button" id="theme-btn" aria-pressed="false" aria-label="Toggle dark mode (T)" title="Toggle Dark / Light theme (T)">
+        <svg class="ic-moon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16.6 12.1A7 7 0 0 1 7.9 3.4a7 7 0 1 0 8.7 8.7z"/></svg>
+        <svg class="ic-sun" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.2v1.9M10 15.9v1.9M2.2 10h1.9M15.9 10h1.9M4.5 4.5l1.3 1.3M14.2 14.2l1.3 1.3M4.5 15.5l1.3-1.3M14.2 5.8l1.3-1.3"/></svg>
+      </button>
+    </div>
+  </footer>
+</main>
+<script>/*__INLINE_JS__*/</script>
+</body>
+</html>

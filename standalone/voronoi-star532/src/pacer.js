@@ -1,0 +1,170 @@
+// pacer.js — Display refresh detector & selectable rate grid (Native / 60 Hz / 30 Hz)
+// with fast 60<->120 Hz step-up/step-down tracking and shutter exposure calculation.
+
+const STANDARD_HZ = [24, 30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 200, 240];
+const FRESH_GAP_FRAMES = 6;
+
+function snapHz(rawHz) {
+  let best = 60, diff = Infinity;
+  for (let i = 0; i < STANDARD_HZ.length; i++) {
+    const d = Math.abs(STANDARD_HZ[i] - rawHz);
+    if (d < diff) { diff = d; best = STANDARD_HZ[i]; }
+  }
+  return diff / best <= 0.08 ? best : Math.round(rawHz);
+}
+
+export function createPacer({ rate = 'native', shutter = 0 } = {}) {
+  let targetRate = rate === '60hz' || rate === '30hz' ? rate : 'native';
+  let shutterFrames = Number.isFinite(shutter) ? Math.max(0, Math.min(2, shutter)) : 0;
+
+  let hz = 60;
+  let nominalMs = 1000 / 60;
+  let lastTs = 0;
+  let tick = 0;
+  let lastDrawTick = -1e9;
+  let lastDrawTs = 0;
+  let started = false;
+  const ring = [];
+  let fastStreak = 0, slowStreak = 0;
+
+  function observeTs(ts) {
+    if (!Number.isFinite(ts) || ts <= 0) return 1;
+    if (!lastTs) { lastTs = ts; return 1; }
+    const dt = ts - lastTs;
+    lastTs = ts;
+    if (!(dt > 0)) return 0;
+    if (dt > 250) { fastStreak = 0; slowStreak = 0; return 1; }
+    if (dt < 3.4) return 0; // sub-frame burst guard
+
+    // Fast 60 <-> 120 Hz detector (for touch-driven 120 Hz bursts on Android / ProMotion)
+    if (dt >= 6.5 && dt <= 10.5) {
+      fastStreak++;
+      slowStreak = 0;
+      if (fastStreak >= 3 && hz < 100) {
+        hz = 120;
+        nominalMs = 1000 / 120;
+        ring.length = 0;
+      }
+    } else if (dt >= 14.0 && dt <= 20.0) {
+      slowStreak++;
+      fastStreak = 0;
+      if (slowStreak >= 6 && hz > 75) {
+        hz = 60;
+        nominalMs = 1000 / 60;
+        ring.length = 0;
+      }
+    } else {
+      fastStreak = 0;
+      slowStreak = 0;
+    }
+
+    if (dt <= 45) {
+      ring.push(dt);
+      if (ring.length > 48) ring.shift();
+      if (ring.length >= 12) {
+        const sorted = ring.slice().sort((a, b) => a - b);
+        const q = sorted[Math.floor(sorted.length * 0.25)];
+        if (q > 3.5 && q < 45) {
+          const cand = snapHz(1000 / q);
+          if (cand >= 48 && cand <= 240) {
+            hz = cand;
+            nominalMs = 1000 / hz;
+          }
+        }
+      }
+    }
+    return Math.max(1, Math.min(12, Math.round(dt / nominalMs)));
+  }
+
+  function currentDiv() {
+    if (targetRate === 'native') return 1;
+    if (targetRate === '30hz') return Math.max(1, Math.round(hz / 30));
+    return Math.max(1, Math.floor(hz / 60 + 0.02));
+  }
+
+  function step(ts, { force = false, policy = 'catch' } = {}) {
+    const ticks = observeTs(ts);
+    const div = currentDiv();
+    const targetMs = div * nominalMs;
+    const frameT = targetMs / 1000;
+    tick += ticks;
+
+    let due = !started || Math.floor(tick / div) > Math.floor(lastDrawTick / div);
+    if (started && !force && lastDrawTs > 0 && Number.isFinite(ts) && div >= 2) {
+      const elapsed = ts - lastDrawTs;
+      const minElapsed = targetMs - 0.5 * nominalMs;
+      if (elapsed >= targetMs * 0.92) due = true;
+      else if (elapsed > 0 && elapsed < minElapsed) due = false;
+    }
+
+    if (!due && !force) {
+      return {
+        draw: false,
+        fresh: false,
+        ticks,
+        tick,
+        gap: 0,
+        div,
+        hz,
+        drawHz: hz / div,
+        nominalMs,
+        frameT,
+        stepSec: 0,
+        openSec: 0,
+      };
+    }
+
+    const gap = started && lastDrawTs > 0 && Number.isFinite(ts)
+      ? Math.max(1, Math.round((ts - lastDrawTs) / nominalMs))
+      : div;
+    const fresh = !started || gap > FRESH_GAP_FRAMES * div;
+    let stepSec, openSec;
+    if (policy === 'step') {
+      stepSec = frameT;
+      openSec = shutterFrames > 0 ? shutterFrames * frameT : 0;
+    } else {
+      const movedTicks = fresh ? div : Math.max(1, gap);
+      stepSec = (movedTicks * nominalMs) / 1000;
+      if (shutterFrames <= 0) openSec = 0;
+      else if (fresh) openSec = shutterFrames * frameT;
+      else openSec = Math.max(shutterFrames * frameT, stepSec);
+    }
+
+    lastDrawTick = tick;
+    if (Number.isFinite(ts) && ts > 0) lastDrawTs = ts;
+    started = true;
+
+    return {
+      draw: true,
+      fresh,
+      ticks,
+      tick,
+      gap,
+      div,
+      hz,
+      drawHz: hz / div,
+      nominalMs,
+      frameT,
+      stepSec,
+      openSec,
+    };
+  }
+
+  return {
+    step,
+    observeTs,
+    hz: () => hz,
+    div: currentDiv,
+    drawHz: () => hz / currentDiv(),
+    nominalMs: () => nominalMs,
+    frameMs: () => currentDiv() * nominalMs,
+    setRate(r) {
+      targetRate = r === '60hz' || r === '30hz' ? r : 'native';
+      lastDrawTick = tick;
+    },
+    getRate: () => targetRate,
+    setShutter(s) { shutterFrames = Number.isFinite(s) ? Math.max(0, Math.min(2, s)) : 0; },
+    getShutter: () => shutterFrames,
+    resetCadence() { started = false; lastDrawTs = 0; lastDrawTick = -1e9; },
+  };
+}
