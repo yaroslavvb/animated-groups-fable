@@ -27,7 +27,33 @@ const waiting = new Map();        // our id -> { id, cb, raf, t }
 let handover = null;              // (told of every frame the browser asked for: its time, and how long after it the page answered)
 let lastT = -1;
 let clock = null, clockT = -1;    // (told of every frame in which the browser called a loop of the page, drawn in or not: its time, once)
+let inputRescueBound = false;
 function beat(t) { if (clock && t !== clockT) { clockT = t; clock(t); } }
+function hasPostTask() {
+  return typeof scheduler === 'object' && scheduler !== null && typeof scheduler.postTask === 'function';
+}
+function canDefer() {
+  return hasPostTask() || typeof MessageChannel === 'function';
+}
+// Chromium's DeferRendererTasksAfterInput pauses ALL renderer JS tasks (including MessageChannel
+// and user-blocking scheduler.postTask!) between a discrete input event (MouseDown/MouseUp/etc.)
+// and the next BeginMainFrame commit. If discrete input arrives in the sub-millisecond window
+// after BeginMainFrame::commit but before flush() gets its turn, flush() is starved for a full
+// 16.67 ms vsync and misses scheduling the next frame's rAF (real dropped frame + 17+ ms skip).
+// Input events never dispatch after FireAnimationFrame inside BeginMainFrame, so any trusted
+// discrete input that arrives while `posted && queue.length` is strictly post-commit and can
+// safely flush the draw-ahead queue immediately before DeferRendererTasksAfterInput pauses tasks.
+function rescueOnInput(ev) {
+  if (ev && ev.isTrusted && posted && queue.length) flush();
+}
+function bindInputRescue() {
+  if (inputRescueBound || typeof window !== 'object' || !window || typeof window.addEventListener !== 'function') return;
+  inputRescueBound = true;
+  const opts = { capture: true, passive: true };
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'keydown', 'keyup']) {
+    window.addEventListener(type, rescueOnInput, opts);
+  }
+}
 
 function report(err) {
   if (typeof reportError === 'function') reportError(err);
@@ -51,6 +77,13 @@ function flush() {
 function post() {
   if (posted) return;
   posted = true;
+  bindInputRescue();
+  // Prefer Prioritized Task Scheduling at user-blocking priority when available (Chrome/Edge),
+  // falling back to MessageChannel on Safari/WebKit and older runtimes.
+  if (hasPostTask()) {
+    scheduler.postTask(flush, { priority: 'user-blocking' }).catch(report);
+    return;
+  }
   // (made at the first use, and never in a test under node: an open port keeps a process alive)
   if (!port) {
     const ch = new MessageChannel();
@@ -63,7 +96,8 @@ function post() {
 
 /** As requestAnimationFrame(cb), for a loop that draws: cb(t) runs straight after the frame of time t, not inside it. */
 export function requestFrame(cb) {
-  if (!on || typeof MessageChannel !== 'function') return requestAnimationFrame(clock ? (t) => { beat(t); cb(t); } : cb);
+  if (!on || !canDefer()) return requestAnimationFrame(clock ? (t) => { beat(t); cb(t); } : cb);
+  bindInputRescue();
   const e = { id: nextId++, cb, raf: 0, t: 0 };
   waiting.set(e.id, e);
   e.raf = requestAnimationFrame((t) => {
@@ -87,7 +121,7 @@ export function cancelFrame(id) {
 }
 /** Frames drawn ahead (true, the default) or inside the browser's call (false). Takes hold with the next frame asked for. */
 export function setFramesAhead(v) { on = !!v; }
-export function framesAhead() { return on && typeof MessageChannel === 'function'; }
+export function framesAhead() { return on && canDefer(); }
 /**
  * fn(t, tookMs) is called once for every frame the browser asked for while frames are drawn ahead, straight after
  * it: t the frame's time, tookMs how long after that time the frame was out of the way. In that frame the picture

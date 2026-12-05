@@ -615,3 +615,30 @@ test('loop.js dispatches slack on empty odd (!p.draw) beats at div>=2 and falls 
     resetFlags();
   }
 });
+
+test('reused afterFrame endInfo object records each frame live handoverMs without sticking on frame 0', () => {
+  const h = makeHarness(1000);
+  const p = createPerf({ now: h.now });
+  const sharedEndInfo = { keepGoing: true, flags: null, knobs: null, skip: false, lateKind: '', cause: '' };
+  const lp = createFrameLoop({
+    ...h.opts,
+    perf: p,
+    onHandoverEvent() {},
+    beforeFrame() { return { run: true, keepGoing: true }; },
+    afterFrame() { return sharedEndInfo; },
+  });
+  lp.registerStage('noop', () => {}, { order: 10 });
+  lp.request('init');
+
+  const handovers = [7.8, 0.9, 1.3, 0.7];
+  for (let i = 0; i < handovers.length; i++) {
+    const t = 1000 + i * 16.6667;
+    h.emitHandover(t, handovers[i]);
+    h.stepFrame(t);
+  }
+  lp.close();
+
+  assert.equal(sharedEndInfo.handoverMs, undefined, 'loop must not mutate caller reused endInfo object');
+  const got = p.ring().map((r) => Number(r.handoverMs.toFixed(1)));
+  assert.deepEqual(got, handovers, 'perf ring must reflect each frame handoverMs instead of freezing on frame 0');
+});

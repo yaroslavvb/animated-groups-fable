@@ -1060,6 +1060,11 @@ test('picToDomBefore: the flat plane and the sphere', () => {
   assert.ok(bS && bS.kind === 'S' && bS.view === s0.view, 'sphere: the frame before is the earlier view itself');
   // (a turn of 0.1 about the upright axis moves the middle of the picture by sin 0.1)
   assert.ok(Math.abs(bS.travel - Math.sin(0.1)) < 1e-9, `sphere: travel ${bS.travel}`);
+  // fast human sphere drag (0.6 rad in one frame) keeps motion-blur shutter active instead of strobing
+  let sFast = s1;
+  for (let k = 0; k < 5; k++) sFast = { kind: 'S', view: turned(sFast.view) };
+  const bFast = picToDomBefore(sFast, s0, domS);
+  assert.ok(bFast && bFast.kind === 'S' && bFast.view === s0.view, 'sphere: fast drag of 0.6 rad keeps shutter active');
   let s2 = s1;
   for (let k = 0; k < 8; k++) s2 = { kind: 'S', view: turned(s2.view) };
   assert.equal(picToDomBefore(s2, s0, domS), null, 'sphere: a turn of 0.9 in a frame is a jump');

@@ -66,6 +66,7 @@ export const SAFARI_CORE_TRACE_IDS = [
   'jets-o33-play',
   'jets-2222-play',
   'jets-2star2-play',
+  'jets-star432-flicks',
   'jets-23i-play',
   'jets-3333-slider-len',
   'play-22222-weave',

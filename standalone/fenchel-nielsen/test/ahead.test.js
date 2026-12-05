@@ -107,3 +107,45 @@ test('onClock is told of every frame the browser called a loop for, once, drawn 
   await task();
   assert.deepEqual(told, [5000, 5016.7], 'nobody is told once the listener is gone');
 });
+
+test('scheduler.postTask user-blocking priority and trusted discrete input rescue flush queued frames', async () => {
+  const prevScheduler = globalThis.scheduler;
+  const prevWindow = globalThis.window;
+  const listeners = new Map();
+  const postTasks = [];
+  globalThis.scheduler = {
+    postTask(fn, opts) {
+      postTasks.push({ fn, opts });
+      return Promise.resolve();
+    },
+  };
+  globalThis.window = {
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+  };
+  try {
+    const seen = [];
+    requestFrame((t) => seen.push(['first', t]));
+    frame(6000);
+    assert.equal(postTasks.length, 1);
+    assert.equal(postTasks[0].opts.priority, 'user-blocking');
+    assert.deepEqual(seen, [], 'deferred task has not flushed yet');
+
+    // Untrusted synthetic event must NOT prematurely flush the draw-ahead queue.
+    for (const fn of listeners.get('pointerdown') || []) fn({ isTrusted: false });
+    assert.deepEqual(seen, [], 'untrusted event does not flush');
+
+    // Trusted discrete input (e.g. MouseDown/PointerDown arriving post-commit before Chromium pauses tasks) rescues immediately.
+    for (const fn of listeners.get('pointerdown') || []) fn({ isTrusted: true });
+    assert.deepEqual(seen, [['first', 6000]], 'trusted pointerdown flushes queued frame before DeferRendererTasksAfterInput');
+
+    // When the deferred postTask later runs, queue is already empty so callback runs strictly once.
+    postTasks[0].fn();
+    assert.deepEqual(seen, [['first', 6000]], 'deferred task after rescue is a no-op');
+  } finally {
+    if (prevScheduler === undefined) delete globalThis.scheduler; else globalThis.scheduler = prevScheduler;
+    if (prevWindow === undefined) delete globalThis.window; else globalThis.window = prevWindow;
+  }
+});

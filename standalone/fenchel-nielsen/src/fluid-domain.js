@@ -1734,7 +1734,7 @@ export function picToDomBefore(now, was, domain = null) {
       const p = [z[0], z[1], Math.sqrt(Math.max(0, 1 - z[0] * z[0] - z[1] * z[1]))];
       const w = [A[0] * p[0] + A[3] * p[1] + A[6] * p[2], A[1] * p[0] + A[4] * p[1] + A[7] * p[2], A[2] * p[0] + A[5] * p[1] + A[8] * p[2]];
       return [B[0] * w[0] + B[1] * w[1] + B[2] * w[2], B[3] * w[0] + B[4] * w[1] + B[5] * w[2]];
-    }, 0.5);
+    }, 0.72);
     return travel < 0 ? null : { kind: 'S', view: was.view, travel };
   }
   return null;

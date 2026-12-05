@@ -460,6 +460,16 @@ export function createFrameLoop(initialOpts = {}) {
     meta: null,
     plan: null,
   };
+  const _perfEnd = {
+    handoverMs: NaN,
+    skip: undefined,
+    lateKind: undefined,
+    cause: undefined,
+    flags: undefined,
+    knobs: undefined,
+    gpuTotalMs: undefined,
+    scriptTotalMs: undefined,
+  };
 
   function bindAheadHooks() {
     if (hooksBound) return;
@@ -709,12 +719,25 @@ export function createFrameLoop(initialOpts = {}) {
       inTick = false;
       if (perf) {
         if (endInfo && typeof endInfo === 'object') {
-          if (endInfo.handoverMs === undefined && Number.isFinite(ctx.handoverMs)) {
-            endInfo.handoverMs = ctx.handoverMs;
-          }
-          perf.endFrame(endInfo);
+          _perfEnd.handoverMs = endInfo.handoverMs !== undefined ? endInfo.handoverMs : ctx.handoverMs;
+          _perfEnd.skip = endInfo.skip;
+          _perfEnd.lateKind = endInfo.lateKind;
+          _perfEnd.cause = endInfo.cause;
+          _perfEnd.flags = endInfo.flags;
+          _perfEnd.knobs = endInfo.knobs;
+          _perfEnd.gpuTotalMs = endInfo.gpuTotalMs;
+          _perfEnd.scriptTotalMs = endInfo.scriptTotalMs;
+          perf.endFrame(_perfEnd);
         } else if (Number.isFinite(ctx.handoverMs)) {
-          perf.endFrame({ handoverMs: ctx.handoverMs });
+          _perfEnd.handoverMs = ctx.handoverMs;
+          _perfEnd.skip = undefined;
+          _perfEnd.lateKind = undefined;
+          _perfEnd.cause = undefined;
+          _perfEnd.flags = undefined;
+          _perfEnd.knobs = undefined;
+          _perfEnd.gpuTotalMs = undefined;
+          _perfEnd.scriptTotalMs = undefined;
+          perf.endFrame(_perfEnd);
         } else {
           perf.endFrame();
         }

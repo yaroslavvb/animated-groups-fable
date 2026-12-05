@@ -303,7 +303,7 @@ test('canonical traces cover all Priority 1 Jets and Priority 2 scenarios', () =
   const required = [
     'jets-3333-play', 'jets-o33-play', 'jets-2222-play', 'jets-2star2-play',
     'jets-23i-play', 'jets-iii-play', 'jets-25i-uhp-play', 'jets-star2223-play',
-    'jets-3333-pan', 'jets-3333-slider-len', 'jets-3333-slider-tw', 'jets-o33-slider-tw',
+    'jets-3333-pan', 'jets-star432-flicks', 'jets-3333-slider-len', 'jets-3333-slider-tw', 'jets-o33-slider-tw',
     'fluid-3333-play', 'fluid-3333-draw', 'uhp-23i-chain-play', 'uhp-22stari-chain-play',
     'play-22222-weave', 'disc-2222-commas-pan', 'disc-3333-rings-pan', 'disc-3333-pebbles-pan',
     'disc-3333-ripples-pan', 'disc-3333-kagome-pan',
@@ -317,8 +317,8 @@ test('canonical traces cover all Priority 1 Jets and Priority 2 scenarios', () =
     assert.ok(tr.hash && tr.hash.includes('k='));
   }
   assert.equal(TRACES.length, required.length);
-  assert.equal(resolveTraces('jets').length, 12);
-  assert.equal(resolveTraces('all').length, 28);
+  assert.equal(resolveTraces('jets').length, 13);
+  assert.equal(resolveTraces('all').length, 29);
   assert.deepEqual(resolveTraces('jets-3333-play,len-3333-short').map((t) => t.id), ['jets-3333-play', 'len-3333-short']);
   assert.throws(() => resolveTraces('does-not-exist-xyz'), /Unknown trace/);
 });

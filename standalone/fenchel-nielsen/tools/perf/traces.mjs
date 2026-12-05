@@ -8,6 +8,20 @@ const PAN_STROKES_2 = [
   { startFrame: 94, endFrame: 112, from: [0.66, 0.36], to: [0.32, 0.62], arc: -0.03, ease: 'linear', lift: true },
 ];
 
+const SPHERE_FLICK_STROKES = Array.from({ length: 12 }, (_, i) => {
+  const f0 = 4 + i * 14;
+  const flip = i & 1;
+  return {
+    startFrame: f0,
+    endFrame: f0 + 7,
+    from: [flip ? 0.68 : 0.32, flip ? 0.62 : 0.38],
+    to: [flip ? 0.32 : 0.68, flip ? 0.38 : 0.62],
+    arc: flip ? -0.04 : 0.04,
+    ease: 'linear',
+    lift: true,
+  };
+});
+
 const FLUID_DRAW_STROKES = [
   { startFrame: 5, endFrame: 40, from: [0.32, 0.56], to: [0.68, 0.38], arc: 0.08, ease: 'smooth', lift: true },
   { startFrame: 85, endFrame: 120, from: [0.64, 0.62], to: [0.34, 0.36], arc: -0.08, ease: 'smooth', lift: true },
@@ -158,6 +172,22 @@ export const TRACES = [
     warmup: 90,
     oracleFrames: [0, 20, 90, 179],
     actions: [{ kind: 'pointer', target: 'pattern', mode: 'pan', strokes: PAN_STROKES_2 }],
+  },
+  {
+    id: 'jets-star432-flicks',
+    priority: 1,
+    group: 'jets',
+    label: '*432 (Spherical toy) Jets print, rapid ball flick-catch',
+    sig: '*432',
+    chart: 'disc',
+    print: 'jets',
+    tab: 'pattern',
+    dec: 0,
+    hash: 'k=*432&print=jets&v=-0.5126526_0.2430367_0.4447275_0.6930641&eye=2.446_-0.858_1_-1.303&toy=1',
+    frames: 180,
+    warmup: 60,
+    oracleFrames: [0, 30, 90, 179],
+    actions: [{ kind: 'pointer', target: 'pattern', mode: 'pan', strokes: SPHERE_FLICK_STROKES }],
   },
   {
     id: 'jets-3333-slider-len',

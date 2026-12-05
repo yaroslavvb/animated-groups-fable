@@ -36,7 +36,7 @@ function checkBalancedDelimiters(src, name) {
   assert.equal(stack.length, 0, `${name}: unclosed delimiters ${stack.join('')}`);
 }
 
-function createMockSphereGL({ fboFloatComplete = true, maxDrawBuffers = 0, maxColorAttachments = 0 } = {}) {
+function createMockSphereGL({ fboFloatComplete = true, maxDrawBuffers = 0, maxColorAttachments = 0, maxTileBytes = Infinity } = {}) {
   let nextId = 1;
   const uniformNames = new Map();
   const progSources = new Map();
@@ -180,6 +180,10 @@ function createMockSphereGL({ fboFloatComplete = true, maxDrawBuffers = 0, maxCo
       if (!fboFloatComplete && (gl._lastFmt === gl.RGBA16F || gl._lastFmt === gl.R16F || gl._lastFmt === gl.RGBA32F)) {
         return gl.FRAMEBUFFER_UNSUPPORTED;
       }
+      if (Number.isFinite(maxTileBytes) && curFbo && curFbo._bufs) {
+        const bpp = gl._lastFmt === gl.RGBA32F ? 16 : gl._lastFmt === gl.RGBA16F ? 8 : gl._lastFmt === gl.R16F ? 2 : 4;
+        if (bpp * curFbo._bufs > maxTileBytes) return gl.FRAMEBUFFER_UNSUPPORTED;
+      }
       return gl.FRAMEBUFFER_COMPLETE;
     },
     viewport: () => {},
@@ -210,7 +214,10 @@ function createMockSphereGL({ fboFloatComplete = true, maxDrawBuffers = 0, maxCo
       if (pname === gl.MAX_COLOR_ATTACHMENTS) return maxColorAttachments || maxDrawBuffers;
       return 0;
     };
-    gl.drawBuffers = () => { stats.drawBuffersCalls++; };
+    gl.drawBuffers = (bufs) => {
+      stats.drawBuffersCalls++;
+      if (curFbo && Array.isArray(bufs)) curFbo._bufs = bufs.length;
+    };
     gl.texImage3D = (_target, _lvl, internalFormat) => { gl._lastFmt = internalFormat; };
     gl.framebufferTextureLayer = () => {};
   }
@@ -540,6 +547,24 @@ test('MRT-6 and MRT-3 shaders compile cleanly and cut cubemap FBO passes from 16
   assert.equal(solver3.step({ dt: 1 / 60, splats: null, seepRate: 0.1 }), true);
   assert.equal(s3.drawsByProgram.get('PRESSURE_FS'), 14 * 2);
   solver3.destroy();
+
+  // Apple7 / M1 64 B/px tile memory limit: RGBA32F x 6 (96 B/px) fails, while RGBA16F x 6 (48 B/px),
+  // R16F x 6 (12 B/px), and RGBA32F x 3 (48 B/px) succeed -> full MRT-6 per-frame sim (27 FBO passes, not 48!).
+  const { gl: glM1, stats: sM1 } = createMockSphereGL({ fboFloatComplete: true, maxDrawBuffers: 8, maxColorAttachments: 8, maxTileBytes: 64 });
+  let m1Fbo = 0;
+  const solverM1 = createSphereFluidGL(glM1, { isPhone: false, perf: { addCount(k, n) { if (k === 'fboPasses') m1Fbo += n; } } });
+  assert.equal(solverM1.hwMrtWidth, 6, 'Apple7/M1 64 B/px tile limit must still unlock MRT-6 for per-frame RGBA16F/R16F sim passes');
+  assert.equal(solverM1.mrtWidth(), 6);
+  solverM1.setDomain(d2, { preserve: false });
+  assert.equal(sM1.drawsByProgram.get('BAKE_FOLD_FS'), 3, '2x MRT-3 for RGBA32F sim fold + 1x MRT-6 for R16F dye fold');
+  sM1.drawsByProgram.clear();
+  sM1.offscreenDraws = 0;
+  m1Fbo = 0;
+  assert.equal(solverM1.step({ dt: 1 / 60, splats: starterSplats(d2, 2), seepRate: 0.1 }), true);
+  assert.equal(sM1.drawsByProgram.get('PRESSURE_FS'), 14, '14 MRT-6 pressure passes (not 28)');
+  assert.equal(m1Fbo, 27, '27 per-frame FBO passes on Apple7/M1 (down from 48)');
+  solverM1.destroy();
+  assert.equal(sM1.deletedPrograms, sM1.programsCompiled, 'extra bakeFold shader program must be cleaned up on destroy');
 });
 
 test('phone configuration and RGBA8 fallback work cleanly', () => {

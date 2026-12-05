@@ -749,20 +749,48 @@ export function createPresentationProbe(shown, { doc = typeof document !== 'unde
  * read: work that may wait until the frame is out of the way (the tiler's walk ahead) is not counted against it.
  */
 export function createFrameEndClock(ended) {
-  if (typeof MessageChannel !== 'function') return { arm() {}, after(fn) { setTimeout(fn, 0); }, close() {} };
-  const ch = new MessageChannel(), later = [];
-  let armed = false, cur = -1;
-  ch.port1.onmessage = () => {
+  const usePostTask = typeof scheduler === 'object' && scheduler !== null && typeof scheduler.postTask === 'function';
+  if (!usePostTask && typeof MessageChannel !== 'function') return { arm() {}, after(fn) { setTimeout(fn, 0); }, close() {} };
+  const ch = usePostTask ? null : new MessageChannel(), later = [];
+  let armed = false, cur = -1, closed = false;
+  const run = () => {
+    if (closed || !armed) return;
     const t = performance.now(), s = cur;
     armed = false; cur = -1;
     if (s >= 0) ended(s, t);
     while (later.length) { const fn = later.shift(); try { fn(); } catch (err) { console.error(err); } }
   };
-  const post = () => { if (!armed) { armed = true; ch.port2.postMessage(0); } };
+  if (ch) {
+    ch.port1.onmessage = run;
+    if (typeof ch.port1.unref === 'function') ch.port1.unref();
+    if (typeof ch.port2.unref === 'function') ch.port2.unref();
+  }
+  // Same Chromium DeferRendererTasksAfterInput guard as ahead.js: if discrete input preempts the
+  // post-frame end-of-work task, flush immediately before the scheduler defers tasks across the vsync.
+  const rescueTypes = ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'keydown', 'keyup'];
+  const onInput = (ev) => { if (ev && ev.isTrusted && armed) run(); };
+  const hasWin = typeof window === 'object' && window && typeof window.addEventListener === 'function';
+  if (hasWin) {
+    const opts = { capture: true, passive: true };
+    for (const type of rescueTypes) window.addEventListener(type, onInput, opts);
+  }
+  const post = () => {
+    if (armed || closed) return;
+    armed = true;
+    if (usePostTask) scheduler.postTask(run, { priority: 'user-blocking' }).catch((err) => console.error(err));
+    else ch.port2.postMessage(0);
+  };
   return {
     arm(n) { cur = n; post(); },
     after(fn) { later.push(fn); post(); },
     /** Let go of the clock (outside a browser an open port keeps the process alive). */
-    close() { ch.port1.close(); ch.port2.close(); },
+    close() {
+      closed = true;
+      if (hasWin && typeof window.removeEventListener === 'function') {
+        const opts = { capture: true, passive: true };
+        for (const type of rescueTypes) window.removeEventListener(type, onInput, opts);
+      }
+      if (ch) { ch.port1.close(); ch.port2.close(); }
+    },
   };
 }

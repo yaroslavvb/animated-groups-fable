@@ -1088,7 +1088,11 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
     : foldSimFmt;
 
   // Probe WebGL2 MRT capability (6 faces in 1 pass when >= 6, else 2x3 when >= 3, else 6x1 fallback).
+  // Decouple one-time fold-LUT baking width (RGBA32F x 6 = 96 B/px exceeds 64 B/px tile memory on
+  // Apple7/M1/iPad/iPhone Metal GPUs!) from per-frame sim MRT width (RGBA16F x 6 = 48 B/px <= 64 B/px).
   let hwMrtWidth = 1;
+  let foldSimArrMrtW = 1;
+  let foldDyeArrMrtW = 1;
   const hasMrtApi = typeof gl.drawBuffers === 'function'
     && typeof gl.getParameter === 'function'
     && typeof gl.texImage3D === 'function'
@@ -1100,14 +1104,29 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
     const maxDraw = gl.getParameter(gl.MAX_DRAW_BUFFERS) || 0;
     const maxAtt = gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) || 0;
     const cap = Math.min(maxDraw, maxAtt);
-    if (cap >= 6
-      && probeCubeMrt(6, vecFmt) && probeCubeMrt(6, scalarFmt)
-      && probeArrayMrt(6, foldSimFmt) && probeArrayMrt(6, foldDyeFmt)) {
-      hwMrtWidth = 6;
-    } else if (cap >= 3
-      && probeCubeMrt(3, vecFmt) && probeCubeMrt(3, scalarFmt)
-      && probeArrayMrt(3, foldSimFmt) && probeArrayMrt(3, foldDyeFmt)) {
-      hwMrtWidth = 3;
+    const probeArrWidth = (fmt, maxW) => {
+      if (maxW >= 6 && probeArrayMrt(6, fmt)) return 6;
+      if (maxW >= 3 && probeArrayMrt(3, fmt)) return 3;
+      if (probeArrayMrt(1, fmt)) return 1;
+      return 0;
+    };
+    if (cap >= 6 && probeCubeMrt(6, vecFmt) && probeCubeMrt(6, scalarFmt)) {
+      const fsW = probeArrWidth(foldSimFmt, 6);
+      const fdW = probeArrWidth(foldDyeFmt, 6);
+      if (fsW > 0 && fdW > 0) {
+        hwMrtWidth = 6;
+        foldSimArrMrtW = fsW;
+        foldDyeArrMrtW = fdW;
+      }
+    }
+    if (hwMrtWidth === 1 && cap >= 3 && probeCubeMrt(3, vecFmt) && probeCubeMrt(3, scalarFmt)) {
+      const fsW = probeArrWidth(foldSimFmt, 3);
+      const fdW = probeArrWidth(foldDyeFmt, 3);
+      if (fsW > 0 && fdW > 0) {
+        hwMrtWidth = 3;
+        foldSimArrMrtW = fsW;
+        foldDyeArrMrtW = fdW;
+      }
     }
   }
 
@@ -1244,7 +1263,7 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
     return faces;
   }
 
-  function createFaceArrayFbo(res, fmt) {
+  function createFaceArrayFbo(res, fmt, bakeMrtW = hwMrtWidth) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -1252,7 +1271,7 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, fmt.internal, res, res, 6, 0, fmt.format, fmt.type, null);
-    const passes = 6 / hwMrtWidth;
+    const passes = 6 / bakeMrtW;
     const mrtFbos = new Array(passes);
     gl.clearColor(0, 0, 0, 0);
     gl.viewport(0, 0, res, res);
@@ -1260,9 +1279,9 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
       const fbo = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       const bufs = [];
-      for (let k = 0; k < hwMrtWidth; k++) {
+      for (let k = 0; k < bakeMrtW; k++) {
         const att = gl.COLOR_ATTACHMENT0 + k;
-        gl.framebufferTextureLayer(gl.FRAMEBUFFER, att, tex, 0, p * hwMrtWidth + k);
+        gl.framebufferTextureLayer(gl.FRAMEBUFFER, att, tex, 0, p * bakeMrtW + k);
         bufs.push(att);
       }
       gl.drawBuffers(bufs);
@@ -1274,6 +1293,7 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
     return {
       tex,
       mrtFbos,
+      bakeMrtW,
       res,
       attach(unit) {
         gl.activeTexture(gl.TEXTURE0 + unit);
@@ -1287,6 +1307,14 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
 
   const simProgSets = { 1: null, 3: null, 6: null };
   const dyeProgSets = { 1: null, 3: null, 6: null };
+  const extraBakeFoldProgs = { 1: null, 3: null, 6: null };
+  function getBakeFoldProg(w) {
+    if (simProgSets[w]) return simProgSets[w].bakeFoldP;
+    if (!extraBakeFoldProgs[w]) {
+      extraBakeFoldProgs[w] = compileProgram(QUAD_VS, w === 1 ? BAKE_FOLD_FS : buildFaceShader(BAKE_FOLD_SPEC, w));
+    }
+    return extraBakeFoldProgs[w];
+  }
   function getSimProgs(w) {
     if (simProgSets[w]) return simProgSets[w];
     const mk = (spec, fallback1) => compileProgram(QUAD_VS, w === 1 ? fallback1 : buildFaceShader(spec, w));
@@ -1438,8 +1466,8 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
   function ensureFoldResources(mrtW) {
     ensureGroupTex();
     if (mrtW > 1) {
-      if (!foldSimArr) foldSimArr = createFaceArrayFbo(SIM_RES, foldSimFmt);
-      if (!foldDyeArr) foldDyeArr = createFaceArrayFbo(DYE_RES, foldDyeFmt);
+      if (!foldSimArr) foldSimArr = createFaceArrayFbo(SIM_RES, foldSimFmt, foldSimArrMrtW);
+      if (!foldDyeArr) foldDyeArr = createFaceArrayFbo(DYE_RES, foldDyeFmt, foldDyeArrMrtW);
     } else {
       if (!foldSimFaces) foldSimFaces = createFace2DFbos(SIM_RES, foldSimFmt);
       if (!foldDyeFaces) foldDyeFaces = createFace2DFbos(DYE_RES, foldDyeFmt);
@@ -1508,36 +1536,35 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
       gl.bindTexture(gl.TEXTURE_2D, null);
     }
 
-    const ps = getSimProgs(mrtW);
     setPassState();
-    gl.useProgram(ps.bakeFoldP.prog);
-    gl.uniform1i(ps.bakeFoldP.u.uGroupTex, attachGroupTex(0));
-    gl.uniform1i(ps.bakeFoldP.u.uGroupSize, G);
-    gl.uniform1i(ps.bakeFoldP.u.uIdIdx, idIdx);
+    const runBakeArr = (arr, res, isVel) => {
+      const bp = getBakeFoldProg(arr.bakeMrtW);
+      gl.useProgram(bp.prog);
+      gl.uniform1i(bp.u.uGroupTex, attachGroupTex(0));
+      gl.uniform1i(bp.u.uGroupSize, G);
+      gl.uniform1i(bp.u.uIdIdx, idIdx);
+      gl.uniform1i(bp.u.uRes, res);
+      gl.uniform1i(bp.u.uIsVel, isVel);
+      gl.viewport(0, 0, res, res);
+      for (let p = 0; p < arr.mrtFbos.length; p++) {
+        if (arr.bakeMrtW === 1 && bp.u.uFace !== null) gl.uniform1i(bp.u.uFace, p);
+        else if (arr.bakeMrtW === 3 && bp.u.uFaceBase !== null) gl.uniform1i(bp.u.uFaceBase, p * 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, arr.mrtFbos[p]);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        countPass();
+      }
+    };
 
     if (mrtW > 1) {
       bakedMrtKey = domain.key;
-      // Bake foldSimArr (6 layers in 1 or 2 MRT draws)
-      gl.uniform1i(ps.bakeFoldP.u.uRes, SIM_RES);
-      gl.uniform1i(ps.bakeFoldP.u.uIsVel, 1);
-      gl.viewport(0, 0, SIM_RES, SIM_RES);
-      for (let p = 0; p < foldSimArr.mrtFbos.length; p++) {
-        if (mrtW === 3 && ps.bakeFoldP.u.uFaceBase !== null) gl.uniform1i(ps.bakeFoldP.u.uFaceBase, p * 3);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, foldSimArr.mrtFbos[p]);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        countPass();
-      }
-      // Bake foldDyeArr
-      gl.uniform1i(ps.bakeFoldP.u.uRes, DYE_RES);
-      gl.uniform1i(ps.bakeFoldP.u.uIsVel, 0);
-      gl.viewport(0, 0, DYE_RES, DYE_RES);
-      for (let p = 0; p < foldDyeArr.mrtFbos.length; p++) {
-        if (mrtW === 3 && ps.bakeFoldP.u.uFaceBase !== null) gl.uniform1i(ps.bakeFoldP.u.uFaceBase, p * 3);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, foldDyeArr.mrtFbos[p]);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        countPass();
-      }
+      runBakeArr(foldSimArr, SIM_RES, 1);
+      runBakeArr(foldDyeArr, DYE_RES, 0);
     } else {
+      const ps = getSimProgs(1);
+      gl.useProgram(ps.bakeFoldP.prog);
+      gl.uniform1i(ps.bakeFoldP.u.uGroupTex, attachGroupTex(0));
+      gl.uniform1i(ps.bakeFoldP.u.uGroupSize, G);
+      gl.uniform1i(ps.bakeFoldP.u.uIdIdx, idIdx);
       bakedSingleKey = domain.key;
       // Bake foldSimFaces[0..5]
       gl.uniform1i(ps.bakeFoldP.u.uRes, SIM_RES);
@@ -2031,6 +2058,11 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
         if (pd) {
           for (const p of Object.values(pd)) gl.deleteProgram(p.prog);
           dyeProgSets[w] = null;
+        }
+        const eb = extraBakeFoldProgs[w];
+        if (eb) {
+          gl.deleteProgram(eb.prog);
+          extraBakeFoldProgs[w] = null;
         }
       }
       gl.deleteProgram(displayP.prog);

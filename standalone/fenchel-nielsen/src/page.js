@@ -611,12 +611,26 @@ fluid = createFluidLoop({
 });
 knobsSnap = getKnobs();
 
+let lastPanAddrAt = -Infinity;
 disc = createDisc($('c2'), {
   // (with the scissors on a tap chooses a feature; with them off it plays the generator under it: playAt)
   onTap: (p, unit) => { if (!decomposing) { if (!goCaught) playAt(p, unit); return; } const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
   onPan: (from, to, batch = false, anew = false) => { glide = null; stopPlay(); unslide(); movePattern(from, to, batch, anew); },
   onTurn: (p, a) => { glide = null; stopPlay(); unslide(); turnPattern(p, a); },      // (two fingers turning about each other)
-  onPanEnd: () => { settleAll(); if (!inTick) panePush(false); probedSlideId = null; fluid.setOverlayDirty(true); dirty2 = true; request(); later('pan.address', () => { address(); }); },
+  onPanEnd: () => {
+    settleAll();
+    if (!inTick) panePush(false);
+    probedSlideId = null;
+    fluid.setOverlayDirty(true);
+    dirty2 = true;
+    request();
+    later('pan.address', () => {
+      const now = performance.now();
+      if (disc.hasHand() || now - lastPanAddrAt < 350) { touch(); return; }
+      lastPanAddrAt = now;
+      address();
+    });
+  },
   onMotion: () => request(),                                              // (a drag, a swipe, a fling: made in tick, a frame at a time)
   // Mouse, pencil, and finger all continue with two-finger-drag inertia when let go while moving (RUN_TAU = 500 ms),
   // while dragging strictly 1:1 under the pointer while held down and stopping strictly if rested before release.
@@ -1281,7 +1295,16 @@ stage2.addEventListener('keydown', (ev) => {
   settleAll(); panePush(false);
   refreshPreview(); address();
 }, { capture: true });
-p2El.addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch' || !paneOn) return; const r = disc.rect(), q = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); if (!decomposing) { ev.currentTarget.style.cursor = q && (playable(q.p, disc.unitAt(q.p)) || {}).kind === 'turn' ? 'pointer' : ''; return; } ev.currentTarget.style.cursor = q && hitAt(q.p, disc.unitAt(q.p)) ? 'pointer' : ''; });
+let lastP2Cursor = '';
+p2El.addEventListener('pointermove', (ev) => {
+  if (ev.buttons || ev.pointerType === 'touch' || !paneOn) return;
+  let next = '';
+  if (decomposing || !disc.moving()) {
+    const r = disc.rect(), q = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top);
+    next = q && (decomposing ? hitAt(q.p, disc.unitAt(q.p)) : (playable(q.p, disc.unitAt(q.p)) || {}).kind === 'turn') ? 'pointer' : '';
+  }
+  if (next !== lastP2Cursor) { lastP2Cursor = next; ev.currentTarget.style.cursor = next; }
+});
 /**
  * For the checks: the Pattern pane as it is seen, all its canvases one over the other (the pane's WebGL canvas, its
  * 2D canvas, this page's own), as pixels: { w, data }. The pane is drawn at once, so that its WebGL canvas can be read.
@@ -1320,7 +1343,16 @@ function shot() {
 function hush() { $('hint3').dataset.off = '1'; }
 /** The feature under a point of the pattern, as the engine names it (the pattern's own list numbers every feature: cone points, then the ends of handles). */
 const hitAt = (p, unit) => { ensureScene(); const h = sc ? pick(m, { ...sc, lines: sc.lines.filter((l) => l.mirror) }, p, Math.min(1.3, Math.max(0.42, 15 * unit)), Math.max(0.1, 7 * unit)) : null; return h && h.f !== undefined ? (h.f < feats.length ? feats[h.f].end : (feats.find((x) => x.kind === 'crown' && x.corners.includes(h.f - feats.length)) || {}).end || null) : h; };
-$('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; const r = disc.rect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top); ev.currentTarget.style.cursor = at && (decomposing ? hitAt(at.p, disc.unitAt(at.p)) : (playable(at.p, disc.unitAt(at.p)) || {}).kind === 'turn') ? 'pointer' : ''; });
+let lastC2Cursor = '';
+$('c2').addEventListener('pointermove', (ev) => {
+  if (ev.buttons || ev.pointerType === 'touch') return;
+  let next = '';
+  if (decomposing || !disc.moving()) {
+    const r = disc.rect(), at = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top);
+    next = at && (decomposing ? hitAt(at.p, disc.unitAt(at.p)) : (playable(at.p, disc.unitAt(at.p)) || {}).kind === 'turn') ? 'pointer' : '';
+  }
+  if (next !== lastC2Cursor) { lastC2Cursor = next; ev.currentTarget.style.cursor = next; }
+});
 
 /**
  * Move the pattern: what is at `from` comes to `to` (points of the disc, or of the plane), as under a finger (a drag,
