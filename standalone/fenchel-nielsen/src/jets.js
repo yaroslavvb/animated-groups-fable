@@ -57,11 +57,12 @@
 //
 // Pure module: no DOM, no WebGL. The packets it makes are the Fluid engine's own (fluid-gl.js, queueSplat).
 
-import { mul, apply, mdot, toDisc, horo, rot, coordOn } from './hyp.js';
+import { mul, apply, mdot, toDisc, horo, rot, coordOn, det, dist, frameToward, ORIGIN } from './hyp.js';
 import { scene, cornerFrame } from './pattern.js';
+import { TileSet, coshGap, tileHere } from './tree.js';
 import { featuresOf, sigOf } from './model.js';
 import { chiOf } from './signature.js';
-import { picToDomMatrix, foldPoint, foldSpherePoint, nearbySplatCopies, nearbySplatCopiesS, tangentBasis, MAX_SPLAT_COPIES } from './fluid-domain.js';
+import { picToDomMatrix, foldPoint, foldSpherePoint, nearbySplatCopies2, nearbySplatCopiesS2, tangentBasis, MAX_SPLAT_COPIES } from './fluid-domain.js';
 
 /** At most this many jets on one surface (each costs the engine two passes a frame). */
 export const MAX_JETS = 12;
@@ -167,6 +168,478 @@ export function bodyArea(model) {
  */
 const SELF = (h) => Math.max(0.02, 3e-5 * h);
 
+const FLIP_X = [-1, 0, 0, 0, 1, 0, 0, 0, 1];
+const BESIDE = [0, Math.sinh(0.5), Math.cosh(0.5)];
+
+// Reusable scratch buffers for fast hyperbolic anchor extraction (avoids full scene() + segs/lines/funnels work)
+const _jtPool = [];
+function acquireJetTileSet(cap = 512) {
+  const ts = _jtPool.pop();
+  if (ts) { ts.clear(); return ts; }
+  return new TileSet(cap);
+}
+function releaseJetTileSet(ts) {
+  if (_jtPool.length < 10) _jtPool.push(ts);
+}
+let _jwCap = 2048;
+let _jwY = new Int32Array(_jwCap);
+let _jwPar = new Uint8Array(_jwCap);
+let _jwIn3 = new Uint8Array(_jwCap);
+let _jwMc = new Float64Array(_jwCap * 9);
+function ensureJwCap(need) {
+  if (need <= _jwCap) return;
+  let cap = _jwCap;
+  while (cap < need) cap <<= 1;
+  const nY = new Int32Array(cap), nP = new Uint8Array(cap), nI = new Uint8Array(cap), nM = new Float64Array(cap * 9);
+  nY.set(_jwY); nP.set(_jwPar); nI.set(_jwIn3); nM.set(_jwMc);
+  _jwCap = cap; _jwY = nY; _jwPar = nP; _jwIn3 = nI; _jwMc = nM;
+}
+let _jwPtBuf = new Float64Array(3072);
+function ensureJwPtCap(needFloats) {
+  if (needFloats <= _jwPtBuf.length) return;
+  let cap = _jwPtBuf.length;
+  while (cap < needFloats) cap <<= 1;
+  const nb = new Float64Array(cap);
+  nb.set(_jwPtBuf);
+  _jwPtBuf = nb;
+}
+const _jwTmpMc = new Float64Array(9);
+const _jwV3 = new Float64Array(3);
+
+/** Precompute centre-frame local point & frame descriptors per (pants y, par, end i) on geo._jetMeta. */
+function getJetMeta(geo, st) {
+  if (geo._jetMeta) return geo._jetMeta;
+  const nP = st.pants.length;
+  const meta = new Array(nP);
+  const allMirSeams = st.mirrorDouble === 'poly' || st.mirrorDouble === 'half-funnel';
+  for (let y = 0; y < nP; y++) {
+    const H = geo.hex[y], pp = st.pants[y], Ci = geo.Ci[y];
+    const top = !!pp[1].twin, collar = top || allMirSeams || pp.some((e) => e.k !== undefined);
+    const byPar = [[], []];
+    for (let i = 0; i < 3; i++) {
+      const e = pp[i];
+      const twinCone = !!(e.twin && e.f !== undefined);
+      const twinBorder = !!(e.twin && st.mirrorDouble === 'two-border' && e.c !== undefined && (st.cuts[e.c].mir !== undefined || st.cuts[e.c].cross !== undefined));
+      if (e.twin && !twinCone && !twinBorder) continue;
+      const end = H.end[i];
+      const refl = H.refl[(i + 1) % 3];
+      const cut = e.c !== undefined ? st.cuts[e.c] : null;
+      const isMir = !!(cut && cut.mir !== undefined);
+      const isCr = !!(cut && cut.cross !== undefined);
+      const edgeOk = !collar || st.mirrorDouble === 'half-funnel' || (st.mirrorDouble === 'two-border' && (isMir || isCr));
+      const isRow = e.s !== undefined;
+      const isEdge = e.c !== undefined && edgeOk && (isMir || cut.crown !== undefined || isCr);
+      const halfLenLim = cut ? cut.len / 2 + 0.6 : 0;
+
+      let cornerT = null, cuspCornerF = null;
+      if (e.k !== undefined) {
+        if (end.kind === 'cusp') {
+          cuspCornerF = top ? mul(end.K, horo(0.25)) : end.K;
+        } else {
+          const P = end.P;
+          if (top) {
+            cornerT = frameToward(P, ORIGIN);
+          } else {
+            const idx = H.verts.indexOf(P);
+            let q = P;
+            for (let s = 1; s <= H.verts.length && dist(q, P) < 1e-9; s++) q = H.verts[(idx + s) % H.verts.length];
+            cornerT = dist(q, P) > 1e-9 ? frameToward(P, q) : I3.slice();
+          }
+        }
+      }
+
+      for (let par = 0; par < 2; par++) {
+        const evenM = par === 0 ? Ci : mul(Ci, refl);
+        if (e.k !== undefined && end.kind === 'cusp') {
+          const F = mul(top ? evenM : Ci, cuspCornerF);
+          byPar[par].push({ kind: 4, k: e.k, F, p0: F[2], p1: F[5], p2: F[8] });
+          continue;
+        }
+        if (e.k !== undefined) {
+          const T = mul(top ? evenM : Ci, cornerT);
+          byPar[par].push({ kind: 3, k: e.k, F: T, p0: T[2], p1: T[5], p2: T[8] });
+          continue;
+        }
+        if (isRow) {
+          const F = mul(evenM, end.K);
+          byPar[par].push({ kind: 5, c: e.c, cNum: Number(e.c), cStr: String(e.c), s: e.s, halfLenLim, F, p0: F[2], p1: F[5], p2: F[8] });
+        } else if (isEdge) {
+          const F = mul(evenM, end.K);
+          const bs = apply(F, BESIDE);
+          byPar[par].push({ kind: 6, c: e.c, cNum: Number(e.c), cStr: String(e.c), halfLenLim, flip: det(F) < 0 ? 1 : 0, b0: bs[0], b1: bs[1], b2: bs[2], F, p0: F[2], p1: F[5], p2: F[8] });
+        }
+        if (twinCone) {
+          const Te = mul(evenM, FLIP_X), E0 = H.end[0];
+          if (E0.kind === 'cusp') {
+            const F = mul(Te, E0.K);
+            byPar[par].push({ kind: 2, f: e.f, F, p0: F[2], p1: F[5], p2: F[8] });
+          } else {
+            const p = apply(Te, E0.P);
+            byPar[par].push({ kind: 1, f: e.f, F: Te, p0: p[0], p1: p[1], p2: p[2] });
+          }
+        } else if (e.f !== undefined && end.kind === 'cusp') {
+          const F = mul(evenM, end.K);
+          byPar[par].push({ kind: 2, f: e.f, F, p0: F[2], p1: F[5], p2: F[8] });
+        } else if (e.f !== undefined) {
+          const p = apply(evenM, end.P);
+          byPar[par].push({ kind: 1, f: e.f, F: evenM, p0: p[0], p1: p[1], p2: p[2] });
+        }
+      }
+    }
+    meta[y] = byPar;
+  }
+  geo._jetMeta = meta;
+  return meta;
+}
+
+/**
+ * Fast exact hyperbolic anchor extraction when `jetNozzles` is called without a prebuilt scene.
+ * Preserves the exact tile order, deduplication, nearest-copy selection, and room measurements of
+ * calling `scene(model, SCENE_REACH[k], { cache: false })` + `jetAnchors(model, sc)`, while skipping
+ * unused scene features (`segs`, `lines`, `funnels`, `ideal`, `tips`), avoiding per-tile matrix
+ * multiplications for non-winning copies, and avoiding the wasted R=3.0 walk whenever R=4.4 proves
+ * every feature is already present within R=3.0.
+ */
+function hyperbolicAnchors(model) {
+  const { st, geo } = model;
+  const feats = featuresOf(model);
+  const meta = getJetMeta(geo, st);
+  const start = tileHere(geo) || { y: st.root, par: 0, M: geo.M[st.root] };
+
+  // Build descriptor slots matching jetAnchors(model, sc) feature order
+  const slots = [];
+  const coneSlot = new Map(), cuspSlot = new Map(), rowSlot = new Map(), edgeSlot = new Map(), cornerSlot = new Map();
+  let hasPointFeat = false;
+  for (let fi = 0; fi < feats.length; fi++) {
+    const x = feats[fi], e = x.end || {};
+    if (x.kind === 'cone') {
+      hasPointFeat = true;
+      const idx = slots.length;
+      slots.push({ x, kind: 'cone', f: e.f, order: x.order, fi: x.i, cf: cornerFrame(geo, e.f) });
+      coneSlot.set(e.f, idx);
+    } else if (x.kind === 'cusp') {
+      const idx = slots.length;
+      slots.push({ x, kind: 'cusp', f: e.f, fi: x.i });
+      cuspSlot.set(e.f, idx);
+    } else if (x.kind === 'port') {
+      const cut = st.cuts && st.cuts[e.c];
+      const cStr = String(e.c);
+      const idx = slots.length;
+      slots.push({ x, kind: e.s === 0 ? 'port' : 'round', cStr, fi: x.i, len: cut ? cut.len : 0 });
+      const prev = rowSlot.get(cStr);
+      if (prev) prev.push(idx); else rowSlot.set(cStr, [idx]);
+    } else if (x.kind === 'mirror' || x.kind === 'cross' || x.kind === 'funnel' || x.kind === 'halfFunnel') {
+      const cut = st.cuts && st.cuts[e.c];
+      const cStr = String(e.c);
+      const idx = slots.length;
+      slots.push({ x, kind: x.kind, cStr, fi: x.i, len: cut ? cut.len : 0, side: e.s });
+      const prev = edgeSlot.get(cStr);
+      if (prev) prev.push(idx); else edgeSlot.set(cStr, [idx]);
+    } else if (x.kind === 'crown') {
+      const cs = x.corners || [];
+      for (let j = 0; j < cs.length; j++) {
+        const k = cs[j];
+        const ord = (x.orders && x.orders[j]) || 2;
+        if (st.corners[k] !== Infinity) hasPointFeat = true;
+        const idx = slots.length;
+        slots.push({ x, kind: 'corner', k, ord, fi: x.i, sub: j });
+        cornerSlot.set(k, idx);
+      }
+    } else if (x.kind === 'corner' || x.kind === 'ideal-corner') {
+      if (x.kind === 'corner' && st.corners[e.k] !== Infinity) hasPointFeat = true;
+      const idx = slots.length;
+      slots.push({ x, kind: 'corner', k: e.k, ord: x.order, fi: x.i, sub: undefined });
+      cornerSlot.set(e.k, idx);
+    }
+  }
+
+  const nSlots = slots.length;
+  const bestZ = new Float64Array(nSlots);
+  const bestPx = new Float64Array(nSlots);
+  const bestPy = new Float64Array(nSlots);
+  const bestIdeal = new Uint8Array(nSlots);
+  const bestTileIdx = new Int32Array(nSlots);
+  const bestItem = new Array(nSlots);
+  const foundInCheckR = new Uint8Array(nSlots);
+
+  const collectAt = (R, checkR = 0) => {
+    const zmax = Math.cosh(R), shmax = Math.sqrt(Math.max(0, zmax * zmax - 1));
+    const zCuspLim = Math.cosh(R + 1.1);
+    const checkZ = checkR > 0 ? Math.cosh(checkR) : 0;
+    const checkCuspZ = checkR > 0 ? Math.cosh(checkR + 1.1) : 0;
+    const coshLimCache = new Map();
+    const getCoshLim = (lim) => { let v = coshLimCache.get(lim); if (v === undefined) { v = Math.cosh(R + lim); coshLimCache.set(lim, v); } return v; };
+    const checkLimCache = checkR > 0 ? new Map() : null;
+    const getCheckLim = (lim) => { let v = checkLimCache.get(lim); if (v === undefined) { v = Math.cosh(checkR + lim); checkLimCache.set(lim, v); } return v; };
+
+    bestZ.fill(Infinity);
+    bestTileIdx.fill(-1);
+    bestIdeal.fill(0);
+    foundInCheckR.fill(0);
+    let ptCount = 0;
+
+    const tileSeen = acquireJetTileSet(512);
+    const seenP = acquireJetTileSet(256);
+    const seenK = acquireJetTileSet(256);
+    const seenC = acquireJetTileSet(64);
+    const seenR = acquireJetTileSet(64);
+    const seenE = acquireJetTileSet(64);
+
+    try {
+      // Seed walk identically to tilesNear(geo, R, { from: start })
+      const m0 = start.M, c0 = geo.C[start.y];
+      _jwMc[0] = m0[0] * c0[0] + m0[1] * c0[3] + m0[2] * c0[6];
+      _jwMc[1] = m0[0] * c0[1] + m0[1] * c0[4] + m0[2] * c0[7];
+      _jwMc[2] = m0[0] * c0[2] + m0[1] * c0[5] + m0[2] * c0[8];
+      _jwMc[3] = m0[3] * c0[0] + m0[4] * c0[3] + m0[5] * c0[6];
+      _jwMc[4] = m0[3] * c0[1] + m0[4] * c0[4] + m0[5] * c0[7];
+      _jwMc[5] = m0[3] * c0[2] + m0[4] * c0[5] + m0[5] * c0[8];
+      _jwMc[6] = m0[6] * c0[0] + m0[7] * c0[3] + m0[8] * c0[6];
+      _jwMc[7] = m0[6] * c0[1] + m0[7] * c0[4] + m0[8] * c0[7];
+      _jwMc[8] = m0[6] * c0[2] + m0[7] * c0[5] + m0[8] * c0[8];
+      _jwY[0] = start.y;
+      _jwPar[0] = start.par;
+      _jwIn3[0] = checkR > 0 ? 1 : 0;
+      _jwV3[0] = _jwMc[2]; _jwV3[1] = _jwMc[5]; _jwV3[2] = _jwMc[8];
+      tileSeen.add(start.y, start.par, _jwV3);
+
+      let qLen = 1;
+      for (let q = 0; q < qLen && qLen < 60000; q++) {
+        const ty = _jwY[q], tpar = _jwPar[q], tin3 = _jwIn3[q];
+        const off = q * 9;
+        const a0 = _jwMc[off], a1 = _jwMc[off + 1], a2 = _jwMc[off + 2];
+        const a3 = _jwMc[off + 3], a4 = _jwMc[off + 4], a5 = _jwMc[off + 5];
+        const a6 = _jwMc[off + 6], a7 = _jwMc[off + 7], a8 = _jwMc[off + 8];
+
+        // Extract features for tile q in exact scene() order
+        const items = meta[ty][tpar];
+        for (let ii = 0; ii < items.length; ii++) {
+          const it = items[ii];
+          const pz = a6 * it.p0 + a7 * it.p1 + a8 * it.p2;
+          const knd = it.kind;
+          if (knd === 1) {
+            // cone
+            if (pz > zmax) continue;
+            const px = a0 * it.p0 + a1 * it.p1 + a2 * it.p2;
+            const py = a3 * it.p0 + a4 * it.p1 + a5 * it.p2;
+            _jwV3[0] = px; _jwV3[1] = py; _jwV3[2] = pz;
+            if (!seenP.add(it.f, 0, _jwV3)) continue;
+            const pOff = ptCount * 3;
+            if (pOff + 3 > _jwPtBuf.length) ensureJwPtCap(pOff + 3);
+            _jwPtBuf[pOff] = px; _jwPtBuf[pOff + 1] = py; _jwPtBuf[pOff + 2] = pz;
+            ptCount++;
+            const sl = coneSlot.get(it.f);
+            if (sl !== undefined) {
+              if (tin3 && pz <= checkZ) foundInCheckR[sl] = 1;
+              if (pz < bestZ[sl]) { bestZ[sl] = pz; bestPx[sl] = px; bestPy[sl] = py; bestTileIdx[sl] = q; bestItem[sl] = it; }
+            }
+          } else if (knd === 3) {
+            // finite corner
+            if (pz > zmax) continue;
+            const px = a0 * it.p0 + a1 * it.p1 + a2 * it.p2;
+            const py = a3 * it.p0 + a4 * it.p1 + a5 * it.p2;
+            _jwV3[0] = px; _jwV3[1] = py; _jwV3[2] = pz;
+            if (!seenK.add(it.k, 0, _jwV3)) continue;
+            const pOff = ptCount * 3;
+            if (pOff + 3 > _jwPtBuf.length) ensureJwPtCap(pOff + 3);
+            _jwPtBuf[pOff] = px; _jwPtBuf[pOff + 1] = py; _jwPtBuf[pOff + 2] = pz;
+            ptCount++;
+            const sl = cornerSlot.get(it.k);
+            if (sl !== undefined) {
+              if (tin3 && pz <= checkZ) foundInCheckR[sl] = 1;
+              if (pz < bestZ[sl]) { bestZ[sl] = pz; bestPx[sl] = px; bestPy[sl] = py; bestIdeal[sl] = 0; bestTileIdx[sl] = q; bestItem[sl] = it; }
+            }
+          } else if (knd === 4) {
+            // ideal corner
+            if (pz > zCuspLim) continue;
+            const px = a0 * it.p0 + a1 * it.p1 + a2 * it.p2;
+            const py = a3 * it.p0 + a4 * it.p1 + a5 * it.p2;
+            _jwV3[0] = px; _jwV3[1] = py; _jwV3[2] = pz;
+            if (!seenK.add(it.k, 0, _jwV3)) continue;
+            const sl = cornerSlot.get(it.k);
+            if (sl !== undefined) {
+              if (tin3 && pz <= checkCuspZ) foundInCheckR[sl] = 1;
+              if (pz < bestZ[sl]) { bestZ[sl] = pz; bestPx[sl] = px; bestPy[sl] = py; bestIdeal[sl] = 1; bestTileIdx[sl] = q; bestItem[sl] = it; }
+            }
+          } else if (knd === 2) {
+            // cusp
+            if (pz > zCuspLim) continue;
+            const px = a0 * it.p0 + a1 * it.p1 + a2 * it.p2;
+            const py = a3 * it.p0 + a4 * it.p1 + a5 * it.p2;
+            _jwV3[0] = px; _jwV3[1] = py; _jwV3[2] = pz;
+            if (!seenC.add(it.f, 0, _jwV3)) continue;
+            const sl = cuspSlot.get(it.f);
+            if (sl !== undefined) {
+              if (tin3 && pz <= checkCuspZ) foundInCheckR[sl] = 1;
+              if (pz < bestZ[sl]) { bestZ[sl] = pz; bestPx[sl] = px; bestPy[sl] = py; bestTileIdx[sl] = q; bestItem[sl] = it; }
+            }
+          } else if (knd === 5) {
+            // row (handle waist)
+            if (pz > getCoshLim(it.halfLenLim)) continue;
+            const px = a0 * it.p0 + a1 * it.p1 + a2 * it.p2;
+            const py = a3 * it.p0 + a4 * it.p1 + a5 * it.p2;
+            _jwV3[0] = px; _jwV3[1] = py; _jwV3[2] = pz;
+            if (!seenR.add(it.cNum, it.s, _jwV3)) continue;
+            if (it.s === 0) {
+              const sls = rowSlot.get(it.cStr);
+              if (sls) {
+                const in3Ok = tin3 && pz <= getCheckLim(it.halfLenLim);
+                for (let si = 0; si < sls.length; si++) {
+                  const sl = sls[si];
+                  if (in3Ok) foundInCheckR[sl] = 1;
+                  if (pz < bestZ[sl]) { bestZ[sl] = pz; bestPx[sl] = px; bestPy[sl] = py; bestTileIdx[sl] = q; bestItem[sl] = it; }
+                }
+              }
+            }
+          } else {
+            // edge (mirror / cross / funnel / halfFunnel)
+            if (pz > getCoshLim(it.halfLenLim)) continue;
+            const px = a0 * it.p0 + a1 * it.p1 + a2 * it.p2;
+            const py = a3 * it.p0 + a4 * it.p1 + a5 * it.p2;
+            _jwV3[0] = a0 * it.b0 + a1 * it.b1 + a2 * it.b2;
+            _jwV3[1] = a3 * it.b0 + a4 * it.b1 + a5 * it.b2;
+            _jwV3[2] = a6 * it.b0 + a7 * it.b1 + a8 * it.b2;
+            if (!seenE.add(it.cNum, it.flip, _jwV3)) continue;
+            const sls = edgeSlot.get(it.cStr);
+            if (sls) {
+              const in3Ok = tin3 && pz <= getCheckLim(it.halfLenLim);
+              for (let si = 0; si < sls.length; si++) {
+                const sl = sls[si];
+                if (in3Ok) foundInCheckR[sl] = 1;
+                if (pz < bestZ[sl]) { bestZ[sl] = pz; bestPx[sl] = px; bestPy[sl] = py; bestTileIdx[sl] = q; bestItem[sl] = it; }
+              }
+            }
+          }
+        }
+
+        // Expand neighbors identically to tilesNear(geo, R), computing cz & row-2 before full 3x3 mul
+        const list = geo.nb[ty][tpar];
+        for (let k = 0; k < list.length; k++) {
+          const r = list[k], rM = r.Mc, H = geo.hc[r.y];
+          const b2 = rM[2], b5 = rM[5], b8 = rM[8];
+          const cz = a6 * b2 + a7 * b5 + a8 * b8;
+          if (H.maxCoshR !== undefined && cz > (zmax * H.maxCoshR + shmax * H.maxSinhR) * (1 + 1e-9)) continue;
+          const b0 = rM[0], b1 = rM[1], b3 = rM[3], b4 = rM[4], b6 = rM[6], b7 = rM[7];
+          _jwTmpMc[6] = a6 * b0 + a7 * b3 + a8 * b6;
+          _jwTmpMc[7] = a6 * b1 + a7 * b4 + a8 * b7;
+          _jwTmpMc[8] = cz;
+          const gap = coshGap(H, _jwTmpMc, zmax, shmax);
+          if (!(gap <= zmax)) continue;
+          const cx = a0 * b2 + a1 * b5 + a2 * b8;
+          const cy = a3 * b2 + a4 * b5 + a5 * b8;
+          _jwV3[0] = cx; _jwV3[1] = cy; _jwV3[2] = cz;
+          if (!tileSeen.add(r.y, r.par, _jwV3, TileSet.slack(cz))) continue;
+          if (qLen >= _jwCap) ensureJwCap(qLen + 1);
+          const nOff = qLen * 9;
+          _jwMc[nOff]     = a0 * b0 + a1 * b3 + a2 * b6;
+          _jwMc[nOff + 1] = a0 * b1 + a1 * b4 + a2 * b7;
+          _jwMc[nOff + 2] = cx;
+          _jwMc[nOff + 3] = a3 * b0 + a4 * b3 + a5 * b6;
+          _jwMc[nOff + 4] = a3 * b1 + a4 * b4 + a5 * b7;
+          _jwMc[nOff + 5] = cy;
+          _jwMc[nOff + 6] = _jwTmpMc[6];
+          _jwMc[nOff + 7] = _jwTmpMc[7];
+          _jwMc[nOff + 8] = cz;
+          _jwY[qLen] = r.y;
+          _jwPar[qLen] = r.par;
+          _jwIn3[qLen] = tin3 && gap <= checkZ ? 1 : 0;
+          qLen++;
+          if (qLen >= 60000) break;
+        }
+      }
+
+      let missing = 0, missingInCheck = 0;
+      for (let sl = 0; sl < nSlots; sl++) {
+        if (bestTileIdx[sl] < 0) missing++;
+        if (!foundInCheckR[sl]) missingInCheck++;
+      }
+
+      const buildResult = () => {
+        const out = [];
+        out.missing = missing;
+        const roomOf = (px, py, pz) => {
+          const chOwn = Math.cosh(SELF(pz));
+          let bestCh = Infinity;
+          const n3 = ptCount * 3;
+          for (let j = 0; j < n3; j += 3) {
+            const ch = pz * _jwPtBuf[j + 2] - px * _jwPtBuf[j] - py * _jwPtBuf[j + 1];
+            if (ch > chOwn && ch < bestCh) bestCh = ch;
+          }
+          return bestCh < Infinity ? Math.acosh(Math.max(1, bestCh)) : Infinity;
+        };
+        for (let sl = 0; sl < nSlots; sl++) {
+          const tIdx = bestTileIdx[sl];
+          if (tIdx < 0) continue;
+          const s = slots[sl], it = bestItem[sl];
+          const off = tIdx * 9;
+          const Mc = [_jwMc[off], _jwMc[off + 1], _jwMc[off + 2], _jwMc[off + 3], _jwMc[off + 4], _jwMc[off + 5], _jwMc[off + 6], _jwMc[off + 7], _jwMc[off + 8]];
+          const F = mul(Mc, it.F);
+          if (s.kind === 'cone') {
+            out.push({ kind: 'cone', order: s.order, B: mul(F, s.cf), fi: s.fi, room: roomOf(bestPx[sl], bestPy[sl], bestZ[sl]) });
+          } else if (s.kind === 'cusp') {
+            out.push({ kind: 'cusp', order: Infinity, B: F, fi: s.fi });
+          } else if (s.kind === 'port' || s.kind === 'round') {
+            out.push({ kind: s.kind, B: F, fi: s.fi, len: s.len });
+          } else if (s.kind === 'corner') {
+            const ideal = !!bestIdeal[sl];
+            const rec = { kind: ideal ? 'ideal-corner' : 'corner', order: ideal ? Infinity : s.ord, B: F, fi: s.fi, room: ideal ? Infinity : roomOf(bestPx[sl], bestPy[sl], bestZ[sl]) };
+            if (s.sub !== undefined) rec.sub = s.sub;
+            out.push(rec);
+          } else {
+            out.push({ kind: s.kind, B: F, fi: s.fi, len: s.len, side: s.side });
+          }
+        }
+        return out;
+      };
+
+      return { missing, missingInCheck, buildResult };
+    } finally {
+      releaseJetTileSet(tileSeen);
+      releaseJetTileSet(seenP);
+      releaseJetTileSet(seenK);
+      releaseJetTileSet(seenC);
+      releaseJetTileSet(seenR);
+      releaseJetTileSet(seenE);
+    }
+  };
+
+  if (hasPointFeat) {
+    // Almost every surface finds all features within R=3.0 and then steps to R=4.4 for roomOf;
+    // check R=4.4 directly while proving R=3.0 coverage in the same single walk!
+    const r1 = collectAt(SCENE_REACH[1], SCENE_REACH[0]);
+    if (r1.missing === 0 && r1.missingInCheck === 0) return r1.buildResult();
+    if (r1.missing === 0) {
+      // Rare: all found at 4.4, check if 3.0 actually missed any (if so, step to 5.8)
+      let anyBeyond3 = false;
+      const z3 = Math.cosh(SCENE_REACH[0]);
+      for (let sl = 0; sl < nSlots; sl++) {
+        if (!foundInCheckR[sl] && slots[sl].kind === 'cone' && bestZ[sl] > z3) { anyBeyond3 = true; break; }
+      }
+      if (!anyBeyond3) {
+        const r0 = collectAt(SCENE_REACH[0]);
+        if (r0.missing === 0) return collectAt(SCENE_REACH[1]).buildResult();
+      }
+      return collectAt(SCENE_REACH[2]).buildResult();
+    }
+    // Missing at 4.4 too -> continue from k = 2 (5.8, 7.2)
+    for (let k = 2; k < SCENE_REACH.length; k++) {
+      const rk = collectAt(SCENE_REACH[k]);
+      if (rk.missing === 0) {
+        if (k + 1 < SCENE_REACH.length) return collectAt(SCENE_REACH[k + 1]).buildResult();
+        return rk.buildResult();
+      }
+      if (k === SCENE_REACH.length - 1) return rk.buildResult();
+    }
+  }
+
+  let last = null;
+  for (let k = 0; k < SCENE_REACH.length; k++) {
+    last = collectAt(SCENE_REACH[k]);
+    if (last.missing === 0) return last.buildResult();
+  }
+  return last ? last.buildResult() : Object.assign([], { missing: nSlots });
+}
+
 /** The picture's frame of every feature that carries a jet: [{ kind, order, B, fi, len? }]. */
 export function jetAnchors(model, sc) {
   const K = model.kind, out = [];
@@ -181,9 +654,41 @@ export function jetAnchors(model, sc) {
   // some 2e-6 h from itself once a slider has been dragged for long (the picture's frame is then off by 1e-12, the
   // product of two such points by 1e-12 h^2, and a distance is the root of twice that). A far cone point of 234567
   // stands at h = 40 and read 1e-4 to 2e-4 from itself. So: under SELF(h) is the point itself.)
-  const far = K === 'H' ? (a, b) => Math.acosh(Math.max(1, a[2] * b[2] - a[0] * b[0] - a[1] * b[1])) : K === 'E' ? (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) : (a, b) => Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1));
-  const self = K === 'H' ? (p) => SELF(p[2]) : () => 1e-5;
-  const roomOf = (p) => { const own = self(p); let best = Infinity; for (const list of [sc.cones, K === 'H' ? sc.corners : null]) for (const q of list || []) { if (q.ideal) continue; const d = far(p, q.p); if (d > own && d < best) best = d; } return best; };
+  const roomOf = K === 'H'
+    ? (p) => {
+      const p0 = p[0], p1 = p[1], p2 = p[2], chOwn = Math.cosh(SELF(p2));
+      let bestCh = Infinity;
+      for (const list of [sc.cones, sc.corners]) {
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const q = list[i];
+          if (q.ideal) continue;
+          const qp = q.p, ch = p2 * qp[2] - p0 * qp[0] - p1 * qp[1];
+          if (ch > chOwn && ch < bestCh) bestCh = ch;
+        }
+      }
+      return bestCh < Infinity ? Math.acosh(Math.max(1, bestCh)) : Infinity;
+    }
+    : K === 'E'
+    ? (p) => {
+      let best = Infinity;
+      for (const q of sc.cones || []) {
+        if (q.ideal) continue;
+        const d = Math.hypot(p[0] - q.p[0], p[1] - q.p[1]);
+        if (d > 1e-5 && d < best) best = d;
+      }
+      return best;
+    }
+    : (p) => {
+      const cosOwn = Math.cos(1e-5);
+      let bestDot = -Infinity;
+      for (const q of sc.cones || []) {
+        if (q.ideal) continue;
+        const dp = clamp(p[0] * q.p[0] + p[1] * q.p[1] + p[2] * q.p[2], -1, 1);
+        if (dp < cosOwn && dp > bestDot) bestDot = dp;
+      }
+      return bestDot > -Infinity ? Math.acos(bestDot) : Infinity;
+    };
   out.missing = 0;
   if (K === 'H') {
     const st = model.st, feats = featuresOf(model);
@@ -286,10 +791,11 @@ export function jetNozzles(model, domain, sc = null) {
   let anchors = null;
   if (sc) anchors = jetAnchors(model, sc);
   else if (K !== 'H') anchors = jetAnchors(model, scene(model, 3.2, { cache: false }));
-  else {
+  else if (model.st && model.st.elementary) {
     let k = 0;
     for (; k < SCENE_REACH.length; k++) { anchors = jetAnchors(model, scene(model, SCENE_REACH[k], { cache: false })); if (!anchors.missing) break; }
-    if (!anchors.missing && k + 1 < SCENE_REACH.length && anchors.some((a) => a.kind === 'cone' || a.kind === 'corner')) anchors = jetAnchors(model, scene(model, SCENE_REACH[k + 1], { cache: false }));
+  } else {
+    anchors = hyperbolicAnchors(model);
   }
   const P2D = K === 'H' ? picToDomMatrix(model, domain).M : K === 'E' ? invE(model.st.view) : transpose(model.st.view || I3);
   // (how many jets there will be. A mirror or a crosscap that is all the surface has gets several along its
@@ -414,29 +920,71 @@ export function buildJets(model, domain, sc = null) {
   const K = domain.kind, jets = [];
   // (which of a nozzle's copies are places of their own. A domain that is not exact, as that of oooo, hands the
   // nozzle itself back several times, a thousandth of its radius apart: five jets in one, and five times the push.)
-  const gap = K === 'S' ? (a, b) => Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1)) : (a, b) => Math.acosh(Math.max(1, a[2] * b[2] - a[0] * b[0] - a[1] * b[1]));
   // (the nearest to the nozzle first, so that of the nozzle's own copies the exact one is the one kept)
-  const distinct = (pts, r, at) => {
-    const keep = [], order = pts.map((_, i) => i).sort((x, y) => gap(at, pts[x]) - gap(at, pts[y]));
-    for (const i of order) if (!keep.some((k) => gap(pts[k], pts[i]) < 0.5 * r)) keep.push(i);
+  const distinctH = (copies, r, at) => {
+    const n = copies.length, at0 = at[0], at1 = at[1], at2 = at[2];
+    const order = new Array(n);
+    const chAt = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      order[i] = i;
+      const q = copies[i].q;
+      chAt[i] = at2 * q[2] - at0 * q[0] - at1 * q[1];
+    }
+    order.sort((x, y) => chAt[x] - chAt[y]);
+    const chLim = Math.cosh(0.5 * r);
+    const keep = [];
+    for (let oi = 0; oi < n; oi++) {
+      const ci = copies[order[oi]], qi = ci.q;
+      const q0 = qi[0], q1 = qi[1], q2 = qi[2];
+      let dup = false;
+      for (let j = 0; j < keep.length; j++) {
+        const qk = keep[j].q;
+        if (q2 * qk[2] - q0 * qk[0] - q1 * qk[1] < chLim) { dup = true; break; }
+      }
+      if (!dup) keep.push(ci);
+    }
+    return keep;
+  };
+  const distinctS = (copies, r, at) => {
+    const n = copies.length, at0 = at[0], at1 = at[1], at2 = at[2];
+    const order = new Array(n);
+    const dotAt = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      order[i] = i;
+      const p = copies[i].p;
+      dotAt[i] = at0 * p[0] + at1 * p[1] + at2 * p[2];
+    }
+    order.sort((x, y) => dotAt[y] - dotAt[x]);
+    const cosLim = Math.cos(0.5 * r);
+    const keep = [];
+    for (let oi = 0; oi < n; oi++) {
+      const ci = copies[order[oi]], pi = ci.p;
+      const p0 = pi[0], p1 = pi[1], p2 = pi[2];
+      let dup = false;
+      for (let j = 0; j < keep.length; j++) {
+        const pk = keep[j].p;
+        if (p0 * pk[0] + p1 * pk[1] + p2 * pk[2] > cosLim) { dup = true; break; }
+      }
+      if (!dup) keep.push(ci);
+    }
     return keep;
   };
   const nozzles = jetNozzles(model, domain, sc);
   const lost = [];
-  nozzles.forEach((nz) => {
-    if (jets.length >= MAX_JETS) return;
-    const J = nz.J, r = nz.radius, i = jets.length, base = { index: i, kind: nz.kind, fi: nz.fi, order: nz.order, part: nz.part || 0, sway: nz.sway, gain: nz.gain, turn: nz.turn || 0, radius: r, base: nz.base || r, sub: nz.sub || 0, up: nz.up || 0 };
-    if (![J[0], J[1], J[2], J[3], J[4], J[5], J[6], J[7], J[8]].every(Number.isFinite)) return;
+  for (let ni = 0; ni < nozzles.length; ni++) {
+    if (jets.length >= MAX_JETS) break;
+    const nz = nozzles[ni], J = nz.J, r = nz.radius, i = jets.length;
+    if (!(Number.isFinite(J[0]) && Number.isFinite(J[1]) && Number.isFinite(J[2]) && Number.isFinite(J[3]) && Number.isFinite(J[4]) && Number.isFinite(J[5]) && Number.isFinite(J[6]) && Number.isFinite(J[7]) && Number.isFinite(J[8]))) continue;
+    const base = { index: i, kind: nz.kind, fi: nz.fi, order: nz.order, part: nz.part || 0, sway: nz.sway, gain: nz.gain, turn: nz.turn || 0, radius: r, base: nz.base || r, sub: nz.sub || 0, up: nz.up || 0 };
     if (K === 'H') {
       const f = foldPoint(domain, [J[2], J[5], J[8]]);
       const q = f.q, z = toDisc(q);
       // (out by the rim, where the fluid's grid ends, or where it is too coarse to carry a stream)
-      if (!(z[0] * z[0] + z[1] * z[1] < 0.985) || cellAt(domain, z) > TUNE.coarse * (nz.base || r)) { lost.push(nz); return; }
+      if (!(z[0] * z[0] + z[1] * z[1] < 0.985) || cellAt(domain, z) > TUNE.coarse * (nz.base || r)) { lost.push(nz); continue; }
       const tb = tangentBasis(z), t = apply(f.M, [J[0], J[3], J[6]]), l = apply(f.M, [J[1], J[4], J[7]]);
       const ahead = [mdot(t, tb.e1), mdot(t, tb.e2)], left = [mdot(l, tb.e1), mdot(l, tb.e2)];
-      const ca = nearbySplatCopies(domain, q, ahead, r, MAX_SPLAT_COPIES), cl = nearbySplatCopies(domain, q, left, r, MAX_SPLAT_COPIES);
-      if (ca.length !== cl.length) return;
-      jets.push({ ...base, q, ahead, left, copies: distinct(ca.map((c) => c.q), r, q).map((k) => ({ q: ca[k].q, a: ca[k].v, l: cl[k].v })) });
+      const rawCopies = nearbySplatCopies2(domain, q, ahead, left, r, MAX_SPLAT_COPIES);
+      jets.push({ ...base, q, ahead, left, copies: distinctH(rawCopies, r, q) });
     } else if (K === 'E') {
       const [ia, ib, ic, id] = domain.inv, x = J[2], y = J[5];
       const u = wrap01(ia * x + ib * y), vRaw = domain.frieze ? 0.5 + ic * x + id * y : wrap01(ic * x + id * y);
@@ -445,12 +993,11 @@ export function buildJets(model, domain, sc = null) {
       jets.push({ ...base, uv: [u, v], ahead: [J[0] / na, J[3] / na], left: [J[1] / nl, J[4] / nl] });
     } else {
       const p = [J[2], J[5], J[8]], t = [J[0], J[3], J[6]], l = [J[1], J[4], J[7]];
-      const ca = nearbySplatCopiesS(domain, p, t, r, MAX_SPLAT_COPIES), cl = nearbySplatCopiesS(domain, p, l, r, MAX_SPLAT_COPIES);
-      if (ca.length !== cl.length) return;
-      const home = ca.length ? ca[0].p : p;
-      jets.push({ ...base, p: home, copies: distinct(ca.map((c) => c.p), r, home).map((k) => ({ p: ca[k].p, a: ca[k].v, l: cl[k].v })) });
+      const rawCopies = nearbySplatCopiesS2(domain, p, t, l, r, MAX_SPLAT_COPIES);
+      const home = rawCopies.length ? rawCopies[0].p : p;
+      jets.push({ ...base, p: home, copies: distinctS(rawCopies, r, home) });
     }
-  });
+  }
   // A surface of many handles: its tile runs out to the rim of the disc, where the fluid's grid cannot carry a
   // stream. A feature that stands out there lends its colour to a jet nearer the middle: on a ring round the
   // middle of the fluid's domain, well inside it, each as far from the others as the ring allows, blowing round.
@@ -470,10 +1017,9 @@ export function buildJets(model, domain, sc = null) {
       const q = [best[2], best[5], best[8]], z = toDisc(q), r = nz.base || nz.radius;
       const tb = tangentBasis(z), t = [best[0], best[3], best[6]], l = [best[1], best[4], best[7]];
       const ahead = [mdot(t, tb.e1), mdot(t, tb.e2)], left = [mdot(l, tb.e1), mdot(l, tb.e2)];
-      const ca = nearbySplatCopies(domain, q, ahead, r, MAX_SPLAT_COPIES), cl = nearbySplatCopies(domain, q, left, r, MAX_SPLAT_COPIES);
-      if (ca.length !== cl.length) continue;
+      const rawCopies = nearbySplatCopies2(domain, q, ahead, left, r, MAX_SPLAT_COPIES);
       placed.push(q);
-      jets.push({ index: jets.length, kind: nz.kind, fi: nz.fi, order: nz.order, part: nz.part || 0, sway: 0.45, gain: 1, turn: 0, radius: r, base: r, sub: 0, up: 0, moved: 1, slot, q, ahead, left, copies: distinct(ca.map((c) => c.q), r, q).map((k) => ({ q: ca[k].q, a: ca[k].v, l: cl[k].v })) });
+      jets.push({ index: jets.length, kind: nz.kind, fi: nz.fi, order: nz.order, part: nz.part || 0, sway: 0.45, gain: 1, turn: 0, radius: r, base: r, sub: 0, up: 0, moved: 1, slot, q, ahead, left, copies: distinctH(rawCopies, r, q) });
     }
   }
   // (the colours: a feature's own, in the order the page colours its features. The second jet of a cusp keeps its
@@ -554,22 +1100,43 @@ export function jetColor(jet, t) {
  */
 export function jetPackets(set, t, dt = 1 / 60) {
   if (!set || !set.jets || !set.jets.length) return [];
-  const out = [], step = clamp(dt, 1 / 240, 1 / 20);
-  for (const j of set.jets) {
+  const jets = set.jets, nj = jets.length, kind = set.kind;
+  const out = new Array(nj), step = clamp(dt, 1 / 240, 1 / 20);
+  const speed = TUNE.speed, upMin = TUNE.up, swayTune = TUNE.sway, inkTune = TUNE.ink;
+  const invBand = 1 / TUNE.band, tauT = TAU * t, invSway26 = 1 / (2.6 * SWAY_SEC);
+  for (let ji = 0; ji < nj; ji++) {
+    const j = jets[ji];
     // (a jet that is coming up, carryJets: its push from nothing, its ink from a third of its width)
     const k = j.index, r = j.wide === undefined ? j.radius : j.wide, live = j.live === undefined ? 1 : smooth(clamp(j.live, 0, 1));
     // the stream settles where what a frame adds is what the flow carries off: speed^2 / (2 r) a second
-    const u = Math.max(TUNE.speed * (j.base || r), j.up ? TUNE.up : 0) * j.gain, wave = 0.78 + 0.22 * Math.sin((TAU * t) / (WAVE_SEC + 0.61 * k) + 1.7 * k);
+    const u0 = speed * (j.base || r);
+    const u = (j.up && upMin > u0 ? upMin : u0) * j.gain;
+    const wave = 0.78 + 0.22 * Math.sin(tauT / (WAVE_SEC + 0.61 * k) + 1.7 * k);
     const push = ((u * u) / (2 * r)) * step * wave * live;
-    const ang = TUNE.sway * j.sway * Math.sin((TAU * t) / (SWAY_SEC + 0.83 * k) + 2.4 * k) + (j.turn ? 0.25 * j.turn * Math.sin((TAU * t) / (2.6 * SWAY_SEC) + k) : 0);
-    const ca = push * Math.cos(ang), sa = push * Math.sin(ang), color = jetColor(j, t), dyeRadius = TUNE.ink * r * (0.34 + 0.66 * live);
-    if (set.kind === 'H') {
-      out.push({ kind: 'H', copies: j.copies.map((c) => ({ q: c.q, v: [ca * c.a[0] + sa * c.l[0], ca * c.a[1] + sa * c.l[1]] })), color, radius: r, dyeRadius });
-    } else if (set.kind === 'E') {
-      out.push({ kind: 'E', uv: j.uv, v: [ca * j.ahead[0] + sa * j.left[0], ca * j.ahead[1] + sa * j.left[1]], color, radius: r, dyeRadius });
+    const ang = swayTune * j.sway * Math.sin(tauT / (SWAY_SEC + 0.83 * k) + 2.4 * k) + (j.turn ? 0.25 * j.turn * Math.sin(tauT * invSway26 + k) : 0);
+    const ca = push * Math.cos(ang), sa = push * Math.sin(ang);
+    const ink = JET_INKS[j.ink % JET_INKS.length];
+    const ph = (t * invBand + 0.37 * k) % 2, tri = ph < 1 ? ph : 2 - ph;
+    const ct = smooth(clamp((tri - 0.3) / 0.4, 0, 1));
+    const ia = ink.a, ib = ink.b;
+    const color = [ia[0] + (ib[0] - ia[0]) * ct, ia[1] + (ib[1] - ia[1]) * ct, ia[2] + (ib[2] - ia[2]) * ct];
+    const dyeRadius = inkTune * r * (0.34 + 0.66 * live);
+    if (kind === 'H') {
+      const jc = j.copies, nc = jc.length, copies = new Array(nc);
+      for (let ci = 0; ci < nc; ci++) {
+        const c = jc[ci];
+        copies[ci] = { q: c.q, v: [ca * c.a[0] + sa * c.l[0], ca * c.a[1] + sa * c.l[1]] };
+      }
+      out[ji] = { kind: 'H', copies, color, radius: r, dyeRadius };
+    } else if (kind === 'E') {
+      out[ji] = { kind: 'E', uv: j.uv, v: [ca * j.ahead[0] + sa * j.left[0], ca * j.ahead[1] + sa * j.left[1]], color, radius: r, dyeRadius };
     } else {
-      const copies = j.copies.map((c) => ({ p: c.p, v: [ca * c.a[0] + sa * c.l[0], ca * c.a[1] + sa * c.l[1], ca * c.a[2] + sa * c.l[2]] }));
-      out.push({ kind: 'S', splats: copies, copies, color, radius: r, dyeRadius });
+      const jc = j.copies, nc = jc.length, copies = new Array(nc);
+      for (let ci = 0; ci < nc; ci++) {
+        const c = jc[ci];
+        copies[ci] = { p: c.p, v: [ca * c.a[0] + sa * c.l[0], ca * c.a[1] + sa * c.l[1], ca * c.a[2] + sa * c.l[2]] };
+      }
+      out[ji] = { kind: 'S', splats: copies, copies, color, radius: r, dyeRadius };
     }
   }
   return out;

@@ -717,13 +717,24 @@ export function lensAt(s, { RX, alpha }, Rcap, Roth, rhoC) {
  * 49 points (steps + 1), evenly spaced in the curve's own parameter.
  */
 export function tubePath(a, b, steps = 48) {
-  const P0 = a.rimC, P3 = b.rimC, chord = Math.hypot(P3[0] - P0[0], P3[1] - P0[1], P3[2] - P0[2]);
+  const P0 = a.rimC, P3 = b.rimC;
+  const p0x = P0[0], p0y = P0[1], p0z = P0[2];
+  const p3x = P3[0], p3y = P3[1], p3z = P3[2];
+  const dx = p3x - p0x, dy = p3y - p0y, dz = p3z - p0z;
+  const chord = Math.hypot(dx, dy, dz);
+  const invC = chord > 0 ? 1 / chord : 1;
+  const ux = dx * invC, uy = dy * invC, uz = dz * invC;
+  const ad = a.dir, bd = b.dir;
   // (two ports that face away from each other need a longer swing than two that face each other)
-  const away = 1 - V.dot(a.dir, V.norm(V.sub(P3, P0))) + 1 + V.dot(b.dir, V.norm(V.sub(P3, P0))), h = clamp(0.38 * chord * (0.7 + 0.45 * away), 0.45, 3.2);
-  const P1 = V.add(P0, V.scale(a.dir, h)), P2 = V.add(P3, V.scale(b.dir, h)), out = [];
+  const away = 2 - (ad[0] * ux + ad[1] * uy + ad[2] * uz) + (bd[0] * ux + bd[1] * uy + bd[2] * uz);
+  const h = clamp(0.38 * chord * (0.7 + 0.45 * away), 0.45, 3.2);
+  const p1x = p0x + ad[0] * h, p1y = p0y + ad[1] * h, p1z = p0z + ad[2] * h;
+  const p2x = p3x + bd[0] * h, p2y = p3y + bd[1] * h, p2z = p3z + bd[2] * h;
+  const out = new Array(steps + 1);
+  const invS = 1 / steps;
   for (let i = 0; i <= steps; i++) {
-    const t = i / steps, u = 1 - t, k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t;
-    out.push([k0 * P0[0] + k1 * P1[0] + k2 * P2[0] + k3 * P3[0], k0 * P0[1] + k1 * P1[1] + k2 * P2[1] + k3 * P3[1], k0 * P0[2] + k1 * P1[2] + k2 * P2[2] + k3 * P3[2]]);
+    const t = i * invS, u = 1 - t, k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t;
+    out[i] = [k0 * p0x + k1 * p1x + k2 * p2x + k3 * p3x, k0 * p0y + k1 * p1y + k2 * p2y + k3 * p3y, k0 * p0z + k1 * p1z + k2 * p2z + k3 * p3z];
   }
   return out;
 }
@@ -1213,6 +1224,9 @@ function buildTubePose(p, view, L) {
 /** Place pieces, tubes, and bounding blobs for a layout and view without running `frameOf` yet. */
 export function poseFrameInput(L, view) {
   const out = [], byId = {}, ports = [], hung = {};                        // hung: the piece each piece hangs on, and by which cut
+  const allCuts = Object.values(L.cuts);
+  let hasAnyLens = false;
+  for (let i = 0; i < allCuts.length; i++) if (allCuts[i].sep < 1 && allCuts[i].lens) { hasAnyLens = true; break; }
   const place = (id, c, F) => {
     const p = L.pieces[id];
     if (p.shape === 'plate') {
@@ -1229,7 +1243,13 @@ export function poseFrameInput(L, view) {
     }
     let R = p.R;
     // while a cut of this piece is still pinching, the piece's radius is the lens's
-    const myLens = Object.values(L.cuts).find((cc) => cc.sep < 1 && cc.lens && (cc.a === id || cc.b === id));
+    let myLens = null;
+    if (hasAnyLens) {
+      for (let i = 0; i < allCuts.length; i++) {
+        const cc = allCuts[i];
+        if (cc.sep < 1 && cc.lens && (cc.a === id || cc.b === id)) { myLens = cc; break; }
+      }
+    }
     let lens = null;
     if (myLens) {
       const capP = L.pieces[myLens.lens.cap], othP = L.pieces[myLens.a === myLens.lens.cap ? myLens.b : myLens.a];
@@ -1350,12 +1370,62 @@ export function poseFrameInput(L, view) {
  * Accepts either a precomputed `poseFrameInput(L, view)` object `(input, firm = false)` or `(L, view, firm = false)`.
  * `firm`: only the Twists of cuts that stand open count (a cut still pinching: the figure as it stands).
  */
+// Precomputed trig / Bezier tables & reusable flat scratch buffers for frameOf()
+const RING_COS = new Float64Array(RING);
+const RING_SIN = new Float64Array(RING);
+for (let j = 0; j < RING; j++) {
+  const an = (TAU * j) / RING;
+  RING_COS[j] = Math.cos(an);
+  RING_SIN[j] = Math.sin(an);
+}
+const BEZ12_K0 = new Float64Array(13), BEZ12_K1 = new Float64Array(13), BEZ12_K2 = new Float64Array(13), BEZ12_K3 = new Float64Array(13);
+for (let i = 0; i <= 12; i++) {
+  const t = i / 12, u = 1 - t;
+  BEZ12_K0[i] = u * u * u;
+  BEZ12_K1[i] = 3 * u * u * t;
+  BEZ12_K2[i] = 3 * u * t * t;
+  BEZ12_K3[i] = t * t * t;
+}
+
+let _frCap = 4096;
+let _frKx = new Float64Array(_frCap), _frKy = new Float64Array(_frCap), _frKz = new Float64Array(_frCap);
+let _frUx = new Float64Array(_frCap), _frUy = new Float64Array(_frCap), _frUz = new Float64Array(_frCap);
+let _frW = new Float64Array(_frCap), _frPad = new Float64Array(_frCap), _frHasU = new Uint8Array(_frCap);
+function ensureFrCap(need) {
+  if (need <= _frCap) return;
+  let cap = _frCap;
+  while (cap < need) cap <<= 1;
+  const grow = (src, Ctor) => { const n = new Ctor(cap); n.set(src); return n; };
+  _frKx = grow(_frKx, Float64Array); _frKy = grow(_frKy, Float64Array); _frKz = grow(_frKz, Float64Array);
+  _frUx = grow(_frUx, Float64Array); _frUy = grow(_frUy, Float64Array); _frUz = grow(_frUz, Float64Array);
+  _frW = grow(_frW, Float64Array); _frPad = grow(_frPad, Float64Array); _frHasU = grow(_frHasU, Uint8Array);
+  _frCap = cap;
+}
+
+let _swCap = 256;
+let _swAx = new Float64Array(_swCap), _swAy = new Float64Array(_swCap), _swAz = new Float64Array(_swCap), _swAp = new Float64Array(_swCap);
+let _swBx = new Float64Array(_swCap), _swBy = new Float64Array(_swCap), _swBz = new Float64Array(_swCap), _swBp = new Float64Array(_swCap);
+function ensureSwCap(need) {
+  if (need <= _swCap) return;
+  let cap = _swCap;
+  while (cap < need) cap <<= 1;
+  _swCap = cap;
+  _swAx = new Float64Array(cap); _swAy = new Float64Array(cap); _swAz = new Float64Array(cap); _swAp = new Float64Array(cap);
+  _swBx = new Float64Array(cap); _swBy = new Float64Array(cap); _swBz = new Float64Array(cap); _swBp = new Float64Array(cap);
+}
+
+/**
+ * Standalone twist-invariant bounding frame (`{ centre, radius }`) for a posed figure.
+ * Accepts either a precomputed `poseFrameInput(L, view)` object `(input, firm = false)` or `(L, view, firm = false)`.
+ * `firm`: only the Twists of cuts that stand open count (a cut still pinching: the figure as it stands).
+ */
 export function frameOf(input, firm = false, optFirm = false) {
   if (input && input.pieces && !Array.isArray(input.pieces) && input.cuts && firm && typeof firm === 'object') {
     return frameOf(poseFrameInput(input, firm), !!optFirm);
   }
   const { blobs, tubes, byId, hung } = input;
   const lines = input.lines || new Map(), chains = input.chains || new Map();
+  const chainsFirm = firm ? new Map() : null;
   /**
    * The line a piece is turned about by the Twist of the cut it hangs on (null: the root). at, u: a point of it and
    * its direction; e1, e2: two directions across it that stand still in the parent's frame; ph: how far round the
@@ -1369,118 +1439,328 @@ export function frameOf(input, firm = false, optFirm = false) {
       const d = V.sub(me.c, up.c), l = len3(d);
       if (l > 1e-9) {
         const u = V.scale(d, 1 / l);
-        // (a direction across the line that goes with the frame F: which of F's own it is made from never changes
-        // with a Twist, because how far each of them leans along the line does not)
         const across = (F) => { const f = Math.abs(V.dot(F[0], u)) < 0.9 ? F[0] : F[1]; return V.norm(V.sub(f, V.scale(u, V.dot(f, u)))); };
         const e1 = across(up.F), e2 = V.turn(e1, u, Math.PI / 2), w = across(me.F);
-        ln = { at: me.c, u, e1, e2, ph: Math.atan2(V.dot(w, e2), V.dot(w, e1)), up: up.id, soft: hung[id].cut.sep < 1 };
+        ln = {
+          at: me.c, u, e1, e2, ph: Math.atan2(V.dot(w, e2), V.dot(w, e1)), up: up.id, soft: hung[id].cut.sep < 1,
+          // Precompute sin of angle to each coordinate axis for fast AABB projection
+          su0: Math.sqrt(Math.max(0, 1 - u[0] * u[0])),
+          su1: Math.sqrt(Math.max(0, 1 - u[1] * u[1])),
+          su2: Math.sqrt(Math.max(0, 1 - u[2] * u[2])),
+        };
       }
     }
     lines.set(id, ln);
     return ln;
   };
-  /** The lines a piece is turned about, from its own up to the root's children: the nearest first. */
   const chainOf = (id) => {
     if (!chains.has(id)) { const ch = []; for (let at = id, n = 0; hung[at] && n < 64; at = hung[at].up, n++) { const ln = lineOf(at); if (ln) ch.push(ln); } chains.set(id, ch); }
     return chains.get(id);
   };
-  /** A piece and all it hangs on, up to the root. */
   const upsOf = (id) => { const ups = [id]; for (let at = id, n = 0; hung[at] && n < 64; at = hung[at].up, n++) ups.push(hung[at].up); return ups; };
-  const about = (ln, p, t) => V.add(ln.at, V.turn(V.sub(p, ln.at), ln.u, t));
-  const chain2 = (id) => (firm ? chainOf(id).filter((ln) => !ln.soft) : chainOf(id));
-  const rings = [];                                                      // [its middle, the line's direction (null: a point), how wide, what stays clear round it]
-  /** All the places the blob (q, pad) of piece `id` can come to. spare: how many lines short of the last get RING points (the rest: balls). */
-  const sweep = (q, pad, id, spare = 2) => {
-    const chain = chain2(id);
-    let pts = [[q, pad]];
-    for (let i = 0; i < chain.length - 1; i++) {
-      const ln = chain[i], ball = chain.length - 1 - i > spare, next = [];
-      for (const [p, pd] of pts) {
-        const z = V.dot(V.sub(p, ln.at), ln.u), K = V.add(ln.at, V.scale(ln.u, z)), wide = len3(V.sub(p, K));
-        if (wide < 1e-6) next.push([p, pd]);
-        else if (ball) next.push([K, pd + wide]);
-        else for (let j = 0; j < RING; j++) { const an = (TAU * j) / RING; next.push([V.add(K, V.add(V.scale(ln.e1, wide * Math.cos(an)), V.scale(ln.e2, wide * Math.sin(an)))), pd + wide * RING_SAG]); }
-      }
-      pts = next;
+  const chain2 = (id) => {
+    if (!firm) return chainOf(id);
+    let ch = chainsFirm.get(id);
+    if (!ch) { ch = chainOf(id).filter((ln) => !ln.soft); chainsFirm.set(id, ch); }
+    return ch;
+  };
+
+  let nRings = 0;
+  let lo0 = Infinity, lo1 = Infinity, lo2 = Infinity;
+  let hi0 = -Infinity, hi1 = -Infinity, hi2 = -Infinity;
+
+  const pushPointRing = (kx, ky, kz, pad) => {
+    if (nRings >= _frCap) ensureFrCap(nRings + 1);
+    const i = nRings++;
+    _frKx[i] = kx; _frKy[i] = ky; _frKz[i] = kz;
+    _frW[i] = 0; _frPad[i] = pad; _frHasU[i] = 0;
+    if (kx - pad < lo0) lo0 = kx - pad; if (kx + pad > hi0) hi0 = kx + pad;
+    if (ky - pad < lo1) lo1 = ky - pad; if (ky + pad > hi1) hi1 = ky + pad;
+    if (kz - pad < lo2) lo2 = kz - pad; if (kz + pad > hi2) hi2 = kz + pad;
+  };
+
+  const pushCircleRing = (kx, ky, kz, ln, wide, pad) => {
+    if (nRings >= _frCap) ensureFrCap(nRings + 1);
+    const i = nRings++;
+    const u = ln.u;
+    _frKx[i] = kx; _frKy[i] = ky; _frKz[i] = kz;
+    _frUx[i] = u[0]; _frUy[i] = u[1]; _frUz[i] = u[2];
+    _frW[i] = wide; _frPad[i] = pad; _frHasU[i] = 1;
+    const w0 = pad + wide * ln.su0;
+    const w1 = pad + wide * ln.su1;
+    const w2 = pad + wide * ln.su2;
+    if (kx - w0 < lo0) lo0 = kx - w0; if (kx + w0 > hi0) hi0 = kx + w0;
+    if (ky - w1 < lo1) lo1 = ky - w1; if (ky + w1 > hi1) hi1 = ky + w1;
+    if (kz - w2 < lo2) lo2 = kz - w2; if (kz + w2 > hi2) hi2 = kz + w2;
+  };
+
+  /** Zero-allocation sweep of point (qx, qy, qz, pad) along `chain`. */
+  const sweepChain = (qx, qy, qz, pad, chain, spare = 2) => {
+    const cLen = chain.length;
+    if (cLen === 0) {
+      pushPointRing(qx, qy, qz, pad);
+      return;
     }
-    const last = chain[chain.length - 1];
-    for (const [p, pd] of pts) {
-      if (!last) { rings.push([p, null, 0, pd]); continue; }
-      const z = V.dot(V.sub(p, last.at), last.u), K = V.add(last.at, V.scale(last.u, z));
-      rings.push([K, last.u, len3(V.sub(p, K)), pd]);
+    if (cLen === 1) {
+      const last = chain[0], at = last.at, u = last.u;
+      const dx = qx - at[0], dy = qy - at[1], dz = qz - at[2];
+      const z = dx * u[0] + dy * u[1] + dz * u[2];
+      const kx = at[0] + u[0] * z, ky = at[1] + u[1] * z, kz = at[2] + u[2] * z;
+      pushCircleRing(kx, ky, kz, last, Math.hypot(qx - kx, qy - ky, qz - kz), pad);
+      return;
+    }
+    let ax = _swAx, ay = _swAy, az = _swAz, ap = _swAp;
+    let bx = _swBx, by = _swBy, bz = _swBz, bp = _swBp;
+    ax[0] = qx; ay[0] = qy; az[0] = qz; ap[0] = pad;
+    let count = 1;
+    for (let i = 0; i < cLen - 1; i++) {
+      const ln = chain[i], ball = cLen - 1 - i > spare;
+      const at = ln.at, u = ln.u, e1 = ln.e1, e2 = ln.e2;
+      const at0 = at[0], at1 = at[1], at2 = at[2], u0 = u[0], u1 = u[1], u2 = u[2];
+      const e10 = e1[0], e11 = e1[1], e12 = e1[2], e20 = e2[0], e21 = e2[1], e22 = e2[2];
+      const maxOut = ball ? count : count * RING;
+      if (maxOut > _swCap) {
+        const oldAx = ax, oldAy = ay, oldAz = az, oldAp = ap;
+        ensureSwCap(maxOut);
+        ax = _swAx; ay = _swAy; az = _swAz; ap = _swAp;
+        bx = _swBx; by = _swBy; bz = _swBz; bp = _swBp;
+        for (let t = 0; t < count; t++) { ax[t] = oldAx[t]; ay[t] = oldAy[t]; az[t] = oldAz[t]; ap[t] = oldAp[t]; }
+      }
+      let nextN = 0;
+      for (let pi = 0; pi < count; pi++) {
+        const px = ax[pi], py = ay[pi], pz = az[pi], pd = ap[pi];
+        const dx = px - at0, dy = py - at1, dz = pz - at2;
+        const z = dx * u0 + dy * u1 + dz * u2;
+        const kx = at0 + u0 * z, ky = at1 + u1 * z, kz = at2 + u2 * z;
+        const wide = Math.hypot(px - kx, py - ky, pz - kz);
+        if (wide < 1e-6) {
+          bx[nextN] = px; by[nextN] = py; bz[nextN] = pz; bp[nextN] = pd; nextN++;
+        } else if (ball) {
+          bx[nextN] = kx; by[nextN] = ky; bz[nextN] = kz; bp[nextN] = pd + wide; nextN++;
+        } else {
+          const pdSag = pd + wide * RING_SAG;
+          for (let j = 0; j < RING; j++) {
+            const wc = wide * RING_COS[j], ws = wide * RING_SIN[j];
+            bx[nextN] = kx + e10 * wc + e20 * ws;
+            by[nextN] = ky + e11 * wc + e21 * ws;
+            bz[nextN] = kz + e12 * wc + e22 * ws;
+            bp[nextN] = pdSag;
+            nextN++;
+          }
+        }
+      }
+      let tmp = ax; ax = bx; bx = tmp;
+      tmp = ay; ay = by; by = tmp;
+      tmp = az; az = bz; bz = tmp;
+      tmp = ap; ap = bp; bp = tmp;
+      count = nextN;
+    }
+    const last = chain[cLen - 1], at = last.at, u = last.u;
+    const at0 = at[0], at1 = at[1], at2 = at[2], u0 = u[0], u1 = u[1], u2 = u[2];
+    for (let pi = 0; pi < count; pi++) {
+      const px = ax[pi], py = ay[pi], pz = az[pi], pd = ap[pi];
+      const z = (px - at0) * u0 + (py - at1) * u1 + (pz - at2) * u2;
+      const kx = at0 + u0 * z, ky = at1 + u1 * z, kz = at2 + u2 * z;
+      pushCircleRing(kx, ky, kz, last, Math.hypot(px - kx, py - ky, pz - kz), pd);
     }
   };
-  for (const [q, pad, id] of blobs) sweep(q, pad, id);
-  for (const t of tubes) {
+
+  for (let bi = 0; bi < blobs.length; bi++) {
+    const b = blobs[bi], q = b[0];
+    sweepChain(q[0], q[1], q[2], b[1], chain2(b[2]), 2);
+  }
+
+  // Helper to precompute all n^len turned (rimC, dir) poses of one branch of a handle tube
+  const precomputeBranch = (chain, n, e) => {
+    const len = chain.length;
+    let total = 1;
+    for (let i = 0; i < len; i++) total *= n;
+    const rx = new Float64Array(total), ry = new Float64Array(total), rz = new Float64Array(total);
+    const dx = new Float64Array(total), dy = new Float64Array(total), dz = new Float64Array(total);
+    if (len === 0) {
+      rx[0] = e.rimC[0]; ry[0] = e.rimC[1]; rz[0] = e.rimC[2];
+      dx[0] = e.dir[0]; dy[0] = e.dir[1]; dz[0] = e.dir[2];
+      return { total, rx, ry, rz, dx, dy, dz };
+    }
+    // Precompute cos/sin for each step at each chain level
+    const cs = new Float64Array(len * n), sn = new Float64Array(len * n);
+    for (let i = 0; i < len; i++) {
+      const ph = chain[i].ph;
+      for (let s = 0; s < n; s++) {
+        const an = (TAU * s) / n - ph;
+        cs[i * n + s] = Math.cos(an);
+        sn[i * n + s] = Math.sin(an);
+      }
+    }
+    const idx = new Int32Array(len);
+    for (let p = 0; p < total; p++) {
+      let px = e.rimC[0], py = e.rimC[1], pz = e.rimC[2];
+      let vx = e.dir[0], vy = e.dir[1], vz = e.dir[2];
+      for (let i = 0; i < len; i++) {
+        const ln = chain[i], at = ln.at, u = ln.u;
+        const u0 = u[0], u1 = u[1], u2 = u[2];
+        const c = cs[i * n + idx[i]], s = sn[i * n + idx[i]], omc = 1 - c;
+        // about(ln, p, an)
+        const ox = px - at[0], oy = py - at[1], oz = pz - at[2];
+        const kpx = u1 * oz - u2 * oy, kpy = u2 * ox - u0 * oz, kpz = u0 * oy - u1 * ox;
+        const kdp = (u0 * ox + u1 * oy + u2 * oz) * omc;
+        px = at[0] + ox * c + kpx * s + u0 * kdp;
+        py = at[1] + oy * c + kpy * s + u1 * kdp;
+        pz = at[2] + oz * c + kpz * s + u2 * kdp;
+        // turn(dir, u, an)
+        const kvx = u1 * vz - u2 * vy, kvy = u2 * vx - u0 * vz, kvz = u0 * vy - u1 * vx;
+        const kdv = (u0 * vx + u1 * vy + u2 * vz) * omc;
+        const nvx = vx * c + kvx * s + u0 * kdv;
+        const nvy = vy * c + kvy * s + u1 * kdv;
+        const nvz = vz * c + kvz * s + u2 * kdv;
+        vx = nvx; vy = nvy; vz = nvz;
+      }
+      rx[p] = px; ry[p] = py; rz[p] = pz;
+      dx[p] = vx; dy[p] = vy; dz[p] = vz;
+      let j = 0;
+      while (j < len && ++idx[j] === n) { idx[j] = 0; j++; }
+    }
+    return { total, rx, ry, rz, dx, dy, dz };
+  };
+
+  for (let ti = 0; ti < tubes.length; ti++) {
+    const t = tubes[ti];
     const pad = t.rho + 0.25;
-    // (the Twists above the piece where the two branches part turn the two ends alike: the tube keeps its shape under them)
     const ub = new Set(upsOf(t.b.piece)), stem = upsOf(t.a.piece).find((id) => ub.has(id)) ?? t.a.piece, shared = chainOf(stem).length;
+    const stemChain = chain2(stem);
     let A = chainOf(t.a.piece), B = chainOf(t.b.piece);
     A = A.slice(0, A.length - shared); B = B.slice(0, B.length - shared);
     if (firm) { A = A.filter((ln) => !ln.soft); B = B.filter((ln) => !ln.soft); }
     const k = A.length + B.length;
-    if (!k) { for (const q of t.path) sweep(q, pad, stem); continue; }
-    if (k > 3) {
-      for (const e of [t.a, t.b]) { sweep(e.rimC, pad, e.piece); sweep(V.add(e.rimC, V.scale(e.dir, 3.2)), pad, e.piece); }
+    if (!k) {
+      const path = t.path;
+      for (let i = 0; i < path.length; i++) { const q = path[i]; sweepChain(q[0], q[1], q[2], pad, stemChain, 2); }
       continue;
     }
-    // (between two steps the tube stands a little outside what the steps span: slack)
-    const n = k === 1 ? 24 : k === 2 ? 12 : 8, at = new Array(k).fill(0), slack = 3.5 * k * (1 - Math.cos(Math.PI / n));
-    const turned = (chain, from, e) => {
-      let rimC = e.rimC, dir = e.dir;
-      chain.forEach((ln, i) => { const an = (TAU * at[from + i]) / n - ln.ph; rimC = about(ln, rimC, an); dir = V.turn(dir, ln.u, an); });
-      return { rimC, dir };
-    };
-    for (;;) {
-      for (const q of tubePath(turned(A, 0, t.a), turned(B, A.length, t.b), 12)) sweep(q, pad + slack, stem, Math.max(0, 2 - k));
-      let j = 0;
-      while (j < k && ++at[j] === n) { at[j] = 0; j++; }
-      if (j === k) break;
+    if (k > 3) {
+      for (const e of [t.a, t.b]) {
+        const ch = chain2(e.piece), rc = e.rimC, ed = e.dir;
+        sweepChain(rc[0], rc[1], rc[2], pad, ch, 2);
+        sweepChain(rc[0] + ed[0] * 3.2, rc[1] + ed[1] * 3.2, rc[2] + ed[2] * 3.2, pad, ch, 2);
+      }
+      continue;
+    }
+    const n = k === 1 ? 24 : k === 2 ? 12 : 8;
+    const padSlack = pad + 3.5 * k * (1 - Math.cos(Math.PI / n));
+    const spareT = k < 2 ? 2 - k : 0;
+    const pA = precomputeBranch(A, n, t.a);
+    const pB = precomputeBranch(B, n, t.b);
+    const aTotal = pA.total, bTotal = pB.total;
+    const aRx = pA.rx, aRy = pA.ry, aRz = pA.rz, aDx = pA.dx, aDy = pA.dy, aDz = pA.dz;
+    const bRx = pB.rx, bRy = pB.ry, bRz = pB.rz, bDx = pB.dx, bDy = pB.dy, bDz = pB.dz;
+    for (let ib = 0; ib < bTotal; ib++) {
+      const p3x = bRx[ib], p3y = bRy[ib], p3z = bRz[ib];
+      const bdx = bDx[ib], bdy = bDy[ib], bdz = bDz[ib];
+      for (let ia = 0; ia < aTotal; ia++) {
+        const p0x = aRx[ia], p0y = aRy[ia], p0z = aRz[ia];
+        const adx = aDx[ia], ady = aDy[ia], adz = aDz[ia];
+        const cdx = p3x - p0x, cdy = p3y - p0y, cdz = p3z - p0z;
+        const chord = Math.hypot(cdx, cdy, cdz);
+        const invC = chord > 0 ? 1 / chord : 1;
+        const ux = cdx * invC, uy = cdy * invC, uz = cdz * invC;
+        const away = 2 - (adx * ux + ady * uy + adz * uz) + (bdx * ux + bdy * uy + bdz * uz);
+        const h = clamp(0.38 * chord * (0.7 + 0.45 * away), 0.45, 3.2);
+        const p1x = p0x + adx * h, p1y = p0y + ady * h, p1z = p0z + adz * h;
+        const p2x = p3x + bdx * h, p2y = p3y + bdy * h, p2z = p3z + bdz * h;
+        for (let s = 0; s <= 12; s++) {
+          const k0 = BEZ12_K0[s], k1 = BEZ12_K1[s], k2 = BEZ12_K2[s], k3 = BEZ12_K3[s];
+          sweepChain(
+            k0 * p0x + k1 * p1x + k2 * p2x + k3 * p3x,
+            k0 * p0y + k1 * p1y + k2 * p2y + k3 * p3y,
+            k0 * p0z + k1 * p1z + k2 * p2z + k3 * p3z,
+            padSlack, stemChain, spareT,
+          );
+        }
+      }
     }
   }
-  // (the box round the rings gives the frame's middle; how far the farthest point of a ring is from it, the frame's size)
-  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (const [K, u, wide, pad] of rings) for (let k = 0; k < 3; k++) { const w = pad + (u ? wide * Math.sqrt(Math.max(0, 1 - u[k] * u[k])) : 0); lo[k] = Math.min(lo[k], K[k] - w); hi[k] = Math.max(hi[k], K[k] + w); }
-  const centre = rings.length ? [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2] : [0, 0, 0];
+
+  const cx = nRings ? (lo0 + hi0) * 0.5 : 0;
+  const cy = nRings ? (lo1 + hi1) * 0.5 : 0;
+  const cz = nRings ? (lo2 + hi2) * 0.5 : 0;
   let radius = 1;
-  for (const [K, u, wide, pad] of rings) {
-    const d = V.sub(centre, K), z = u ? V.dot(d, u) : 0, off = u ? len3(V.sub(d, V.scale(u, z))) : len3(d);
-    radius = Math.max(radius, (u ? Math.hypot(z, off + wide) : off) + pad);
+  for (let i = 0; i < nRings; i++) {
+    const dx = cx - _frKx[i], dy = cy - _frKy[i], dz = cz - _frKz[i];
+    let r;
+    if (_frHasU[i]) {
+      const u0 = _frUx[i], u1 = _frUy[i], u2 = _frUz[i];
+      const z = dx * u0 + dy * u1 + dz * u2;
+      const off = Math.hypot(dx - u0 * z, dy - u1 * z, dz - u2 * z);
+      r = Math.hypot(z, off + _frW[i]) + _frPad[i];
+    } else {
+      r = Math.hypot(dx, dy, dz) + _frPad[i];
+    }
+    if (r > radius) radius = r;
   }
-  return { centre, radius };
+  return { centre: [cx, cy, cz], radius };
+}
+
+// Twist-invariant frameOf() memo cache (LRU of size 8) so pure Twist drags hit in <0.01ms even across retarget() clones,
+// while ANY change to piece radii/end directions, cut lengths/rho, sep, orders, or topology invalidates cleanly.
+const _frameCache = new Map();
+const FRAME_CACHE_MAX = 8;
+
+function frameMemoKey(L, view, out) {
+  const orders = view && view.orders;
+  let key = String(L.root);
+  for (let pi = 0; pi < out.length; pi++) {
+    const rec = out[pi];
+    if (rec.shape === 'plate' || rec.shape === 'tube') return null;
+    const p = L.pieces[rec.id];
+    key += `|P${p.id}:${p.R}`;
+    const ends = p.ends;
+    for (let ei = 0; ei < ends.length; ei++) {
+      const e = ends[ei], d = e.d, fr = e.fr;
+      if (e.f !== undefined) {
+        const ord = (orders && orders[e.f]) || e.order || 2;
+        key += `;f${e.f}:${ord}:${d[0]},${d[1]},${d[2]}`;
+      } else {
+        const xRho = e.c === undefined && isCrossEnd(e, L.cuts) ? (e.rho || rhoOf(e.len ?? 2.4)) : 0;
+        key += `;${e.key}:${e.s ?? ''}:${xRho}:${d[0]},${d[1]},${d[2]}:${fr ? `${fr[0]},${fr[1]},${fr[2]}` : ''}`;
+      }
+    }
+  }
+  const cids = Object.keys(L.cuts);
+  for (let ci = 0; ci < cids.length; ci++) {
+    const c = L.cuts[cids[ci]];
+    // Exclude roll, base, tw: frameOf is twist-invariant for open cuts (sep >= 1)!
+    key += `|C${c.id}:${c.a},${c.b}:${c.rho}:${c.sep}:${c.waist ? 1 : 0}${c.mirror ? 1 : 0}${c.flare ? 1 : 0}${c.cross ? 1 : 0}${c.crown ? c.crown.join('.') : ''}`;
+  }
+  return key;
 }
 
 export function pose(L, view) {
   const { pieces: out, byId, tubes, hung, blobs } = poseFrameInput(L, view);
-  // The frame holds the figure for EVERY value of every Twist, and so stands still while a Twist moves (his note,
-  // Fri 4 Dec 2026: "when I'm twisting the handles ... the surface visualizer changes scale, so it looks like the
-  // shape is moving back and forward ... the viewport has to be fixed before I twist the handles, and it should be
-  // adjusted so that the handles fit for all values of the twist"). Until then the frame was the box round the
-  // figure as it stood: a Twist turns the far piece about its neck, a handle whose two ends stand on two pieces
-  // swings its tube round with it, and the box, and the eye's distance with it, went in and out by up to a fifth.
-  //   A Twist turns a piece, and all that hangs on it, about the line from its parent's middle to its own. A blob
-  // that stands on a piece goes, as that Twist goes its whole range, round a ring about that line; the next Twist
-  // up carries the ring about the next line, and so on to the root, which no Twist turns. The frame is a ball that
-  // holds all of that. A ring about the LAST line is measured exactly. A ring about a line further in is taken at
-  // RING points of it, and what must stay clear round each grows by the little the ring bulges out between two of
-  // them: a ball that holds those points, however they are then turned, holds what they span. The RING points are
-  // counted from a direction that stands still in the PARENT's frame, so they are the same points whatever the
-  // Twist is. Past two such rings in a chain, the innermost are held in balls about their lines.
-  //   A handle's tube whose two ends stand on two pieces changes its shape with the Twists between the two. Its
-  // line is laid again for those Twists a step at a time (24 steps of one Twist, 12 by 12 of two, 8 by 8 by 8 of
-  // three; the steps too are counted from the parents' frames), as blobs of the piece where the two branches part.
-  // Past three, its four control points are held, with the longest arms a tube has.
-  //   A cut that is still pinching apart (sep below 1) has no Twist to give yet: the frame goes from the figure as
-  // it stands there to the figure for every Twist of it as the two pieces come apart, and so never jumps when a
-  // cut is made or joined (a ball between two balls that each hold a thing holds it too).
-  const ctx = { blobs, tubes, byId, hung, lines: new Map(), chains: new Map() };
-  let { centre, radius } = frameOf(ctx, false);
   let open = 1;
   for (const id of Object.keys(hung)) if (hung[id].cut.sep < 1) open = Math.min(open, smooth(hung[id].cut.sep));
-  if (open < 1) {
+  let centre, radius;
+  if (open >= 1) {
+    const mk = frameMemoKey(L, view, out);
+    const hit = mk !== null ? _frameCache.get(mk) : undefined;
+    if (hit) {
+      centre = [hit.cx, hit.cy, hit.cz];
+      radius = hit.radius;
+    } else {
+      const ctx = { blobs, tubes, byId, hung, lines: new Map(), chains: new Map() };
+      const res = frameOf(ctx, false);
+      centre = res.centre;
+      radius = res.radius;
+      if (mk !== null) {
+        if (_frameCache.size >= FRAME_CACHE_MAX) _frameCache.delete(_frameCache.keys().next().value);
+        _frameCache.set(mk, { cx: centre[0], cy: centre[1], cz: centre[2], radius });
+      }
+    }
+  } else {
+    const ctx = { blobs, tubes, byId, hung, lines: new Map(), chains: new Map() };
+    const full = frameOf(ctx, false);
     const firm = frameOf(ctx, true);
-    centre = [lerp(firm.centre[0], centre[0], open), lerp(firm.centre[1], centre[1], open), lerp(firm.centre[2], centre[2], open)];
-    radius = lerp(firm.radius, radius, open);
+    centre = [lerp(firm.centre[0], full.centre[0], open), lerp(firm.centre[1], full.centre[1], open), lerp(firm.centre[2], full.centre[2], open)];
+    radius = lerp(firm.radius, full.radius, open);
   }
   return { pieces: out, byId, centre, radius, tubes };
 }

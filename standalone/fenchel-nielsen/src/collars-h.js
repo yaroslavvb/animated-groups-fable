@@ -2,9 +2,9 @@
 //
 // Re-exported verbatim from pattern.js so all existing importers remain unbroken.
 
-import { I3, mul, apply, inv, mdot, dist, frameToward, footOn, tx, rot, ty, horo, horoMark, horoDist, ORIGIN } from './hyp.js';
-import { TileSet, inCollar } from './tree.js';
-import { Heap, gapTo, _segStart as segStart } from './carve.js';
+import { I3, mul, mulInto, apply, applyInto, inv, mdot, dist, frameToward, footOn, tx, rot, ty, horo, horoMark, horoDist, ORIGIN } from './hyp.js';
+import { TileSet, inCollar, coshGap } from './tree.js';
+import { gapTo, _segStart as segStart } from './carve.js';
 import { pickEuclid } from './euclidean.js';
 import { pickSphere } from './sphere.js';
 
@@ -146,6 +146,207 @@ export function neckDepth(model, id) {
  */
 const DEEP = Math.exp(CUSP_DEEP);
 const CH5 = Math.cosh(0.5), SH5 = Math.sinh(0.5);
+
+// Pooled TileSets and scratch buffers for around() / feel()
+const _arTsPool = [];
+function acquireArTs(cap = 512) {
+  const ts = _arTsPool.pop();
+  if (ts) { ts.clear(); return ts; }
+  return new TileSet(cap);
+}
+function releaseArTs(ts) {
+  if (_arTsPool.length < 16) _arTsPool.push(ts);
+}
+// Reusable flat storage for around() heap nodes (zero Float64Array / object allocations per tile)
+let _hnCap = 2048;
+let _hnY = new Int32Array(_hnCap);
+let _hnPar = new Uint8Array(_hnCap);
+let _hnLb = new Float64Array(_hnCap);
+let _hnMc = new Float64Array(_hnCap * 9);
+function ensureHnCap(need) {
+  if (need <= _hnCap) return;
+  let cap = _hnCap;
+  while (cap < need) cap <<= 1;
+  const nY = new Int32Array(cap), nP = new Uint8Array(cap), nL = new Float64Array(cap), nM = new Float64Array(cap * 9);
+  nY.set(_hnY); nP.set(_hnPar); nL.set(_hnLb); nM.set(_hnMc);
+  _hnCap = cap; _hnY = nY; _hnPar = nP; _hnLb = nL; _hnMc = nM;
+}
+
+class IdMinHeap {
+  constructor() {
+    this.ids = new Int32Array(256);
+    this.lbs = new Float64Array(256);
+    this.size = 0;
+  }
+  reset() { this.size = 0; }
+  push(id, lb) {
+    let i = this.size;
+    if (i >= this.ids.length) {
+      const cap = this.ids.length << 1;
+      const nI = new Int32Array(cap), nL = new Float64Array(cap);
+      nI.set(this.ids); nL.set(this.lbs);
+      this.ids = nI; this.lbs = nL;
+    }
+    const ids = this.ids, lbs = this.lbs;
+    this.size = i + 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (lbs[p] <= lb) break;
+      ids[i] = ids[p];
+      lbs[i] = lbs[p];
+      i = p;
+    }
+    ids[i] = id;
+    lbs[i] = lb;
+  }
+  pop() {
+    const ids = this.ids, lbs = this.lbs;
+    const top = ids[0];
+    const n = --this.size;
+    if (n > 0) {
+      const lastId = ids[n], lb = lbs[n];
+      let i = 0;
+      for (;;) {
+        let m = i, mlb = lb;
+        const l = (i << 1) + 1, r = l + 1;
+        if (l < n && lbs[l] < mlb) { m = l; mlb = lbs[l]; }
+        if (r < n && lbs[r] < mlb) { m = r; }
+        if (m === i) break;
+        ids[i] = ids[m];
+        lbs[i] = lbs[m];
+        i = m;
+      }
+      ids[i] = lastId;
+      lbs[i] = lb;
+    }
+    return top;
+  }
+}
+const _arHeapPool = [];
+function acquireArHeap() {
+  const h = _arHeapPool.pop();
+  if (h) { h.reset(); return h; }
+  return new IdMinHeap();
+}
+function releaseArHeap(h) {
+  if (_arHeapPool.length < 4) _arHeapPool.push(h);
+}
+
+const _arMc = new Float64Array(9);
+const _arV3 = new Float64Array(3);
+const _arVx = new Float64Array(16), _arVy = new Float64Array(16), _arVz = new Float64Array(16);
+const _arNx = new Float64Array(16), _arNy = new Float64Array(16), _arNz = new Float64Array(16);
+const _arDu = new Float64Array(16), _arDv = new Float64Array(16);
+const _arXs = new Float64Array(16), _arYs = new Float64Array(16);
+
+function ensureHexSideTrig(H) {
+  if (H.sideInvS) return;
+  const verts = H.verts, m = verts.length;
+  if (!H.sideCosh) {
+    H.sideCosh = verts.map((v, k) => -mdot(v, verts[(k + 1) % m]));
+    H.zs = new Float64Array(m);
+  }
+  const s = new Float64Array(m), invS = new Float64Array(m);
+  for (let k = 0; k < m; k++) {
+    const c = H.sideCosh[k], d = c * c - 1, sv = d > 0 ? Math.sqrt(d) : 0;
+    s[k] = sv;
+    invS[k] = sv > 1e-12 ? 1 / sv : 0;
+  }
+  H.sideSinh = s;
+  H.sideInvS = invS;
+}
+
+/**
+ * Zero-allocation exact hyperbolic distance from a segment `[u, v]` on the x-axis (normal `[0, 1, 0]`)
+ * to the hexagon `H` carried by `M`. Assumes `_arVx/_arVy/_arVz` already hold transformed `H.verts` when `vertsReady=true`.
+ */
+function gapToXSeg(u0, u2, v0, v2, uvC, H, M, vertsReady = false) {
+  const verts = H.verts, sides = H.sides, m = verts.length;
+  if (!H.sideInvS) ensureHexSideTrig(H);
+  const sideCosh = H.sideCosh;
+  const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
+
+  let inU = !H.flat, inV = !H.flat;
+  for (let k = 0; k < m; k++) {
+    if (!vertsReady) {
+      const pt = verts[k], p0 = pt[0], p1 = pt[1], p2 = pt[2];
+      _arVx[k] = m0 * p0 + m1 * p1 + m2 * p2;
+      _arVy[k] = m3 * p0 + m4 * p1 + m5 * p2;
+      _arVz[k] = m6 * p0 + m7 * p1 + m8 * p2;
+    }
+    const sn = sides[k].n, s0 = sn[0], s1 = sn[1], s2 = sn[2];
+    const n0 = m0 * s0 + m1 * s1 + m2 * s2;
+    const n1 = m3 * s0 + m4 * s1 + m5 * s2;
+    const n2 = m6 * s0 + m7 * s1 + m8 * s2;
+    _arNx[k] = n0; _arNy[k] = n1; _arNz[k] = n2;
+    if (inU && u0 * n0 - u2 * n2 > 1e-12) inU = false;
+    if (inV && v0 * n0 - v2 * n2 > 1e-12) inV = false;
+  }
+  if (inU || inV) return 0;
+
+  let bestCosh = Infinity;
+  // 1. Vertex distances to segment [u, v] on x-axis (computed once per vertex)
+  for (let k = 0; k < m; k++) {
+    const vx = _arVx[k], vy = _arVy[k], vz = _arVz[k];
+    const duk = vz * u2 - vx * u0;
+    const dvk = vz * v2 - vx * v0;
+    _arDu[k] = duk;
+    _arDv[k] = dvk;
+    const w = Math.sqrt(1 + vy * vy);
+    const lim = uvC * w;
+    if (duk <= lim && dvk <= lim) {
+      if (w < bestCosh) bestCosh = w;
+    } else {
+      const dm = duk < dvk ? duk : dvk;
+      if (dm < bestCosh) bestCosh = dm;
+    }
+  }
+
+  // 2. Side-to-segment intersections, ultraparallel common perpendiculars, and endpoints u, v to side
+  for (let k = 0; k < m; k++) {
+    const k2 = k + 1 < m ? k + 1 : 0;
+    const abC = sideCosh[k] * (1 + 1e-9) + 1e-9;
+    const n0 = _arNx[k], n1 = _arNy[k], n2 = _arNz[k];
+    const g = Math.abs(n1);
+    if (g < 1 - 1e-12) {
+      const q = n0 * n0 - n2 * n2;
+      const invQ = (n0 < 0 ? -1 : 1) / Math.sqrt(q > 1e-300 ? q : 1e-300);
+      const x0 = n2 * invQ, x2 = n0 * invQ;
+      if (u2 * x2 - u0 * x0 <= uvC && v2 * x2 - v0 * x0 <= uvC) {
+        if (_arVz[k] * x2 - _arVx[k] * x0 <= abC && _arVz[k2] * x2 - _arVx[k2] * x0 <= abC) return 0;
+      }
+    } else if (g > 1 + 1e-12 && g < bestCosh) {
+      const q = n2 * n2 - n0 * n0;
+      const invS = 1 / Math.sqrt(q > 1e-300 ? q : 1e-300);
+      const sgn1 = n2 < 0 ? -invS : invS;
+      const f1_0 = n0 * sgn1, f1_2 = n2 * sgn1;
+      if (u2 * f1_2 - u0 * f1_0 <= uvC && v2 * f1_2 - v0 * f1_0 <= uvC) {
+        const c0 = n1 * n0, c1 = q, c2 = n1 * n2;
+        const sgn2 = c2 < 0 ? -invS : invS;
+        const f2_0 = c0 * sgn2, f2_1 = c1 * sgn2, f2_2 = c2 * sgn2;
+        if (_arVz[k] * f2_2 - _arVx[k] * f2_0 - _arVy[k] * f2_1 <= abC &&
+            _arVz[k2] * f2_2 - _arVx[k2] * f2_0 - _arVy[k2] * f2_1 <= abC) {
+          bestCosh = g;
+          continue;
+        }
+      }
+    }
+    const su = u0 * n0 - u2 * n2;
+    const wu = Math.sqrt(1 + su * su);
+    if (wu < bestCosh) {
+      const limU = abC * wu;
+      if (_arDu[k] <= limU && _arDu[k2] <= limU) bestCosh = wu;
+    }
+    const sv = v0 * n0 - v2 * n2;
+    const wv = Math.sqrt(1 + sv * sv);
+    if (wv < bestCosh) {
+      const limV = abC * wv;
+      if (_arDv[k] <= limV && _arDv[k2] <= limV) bestCosh = wv;
+    }
+  }
+  return Math.acosh(bestCosh > 1 ? bestCosh : 1);
+}
+
 /** The cuts whose line is measured from a curve beyond it: { cut: how far beyond } (open funnels, and the necks of neckDepth). */
 export function deepCuts(model) {
   const out = {};
@@ -156,106 +357,276 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
   // (how near to the feature's own line another copy of that line can pass at most: two copies of a closed geodesic of
   // length L keep 2 asinh(1 / sinh(L / 2)) apart, the collar; a quarter of the sinh of half of that is the mark)
   const ownTol = ownCut === null ? 0 : 0.25 * (1 / Math.sinh(Math.max(0.05, model.st.cuts[ownCut].len) / 2));
-  const { st, geo } = model, heap = new Heap(), seenT = new TileSet(), seenP = new TileSet(), seenL = new TileSet(), seenH = new TileSet(), pts = [], lines = [], horos = [];
+  const { st, geo } = model, heap = acquireArHeap();
+  const seenT = acquireArTs(512), seenP = acquireArTs(256), seenL = acquireArTs(256), seenH = acquireArTs(64);
+  const pts = [], lines = [], horos = [];
   // (the start lies within `ext` of the origin: so a tile is no nearer to it than its centre is to the origin, less its
   // own radius and ext)
   const slack = start.slack || 0, ext = start.kind === 'pt' ? slack : start.len;
-  // A tile is carried by the frame at its centre (geometry: Mc, hc), and told by where that centre lies; a place far
-  // out is matched as loosely as rounding has left it. Of a neighbour the centre is looked at first, and its motion
-  // worked out only if it is new.
-  const add = (y, par, Mc, c) => {
-    if ((oneSide && c[1] < -1e-9) || !seenT.add(y, par, c, TileSet.slack(c[2]))) return;
-    const t = { y, par, Mc: Mc() };
-    // The distance to a tile far off comes out of numbers that have lost their digits, and then it can come out as 0:
-    // such a tile was looked at next, its neighbours after it, and the walk ran off towards the rim without end (seen
-    // on his second state with a Length moved to 1). So no tile is taken for nearer than its centre allows; one
-    // whose distance is no number is left out.
-    t.lb = Math.max(gapTo(start, geo.hc[y], t.Mc) - slack, Math.acosh(Math.max(1, c[2])) - geo.hc[y].radius - ext);
-    if (t.lb > -1e9) { if (t.lb < 0) t.lb = 0; heap.push(t); }
+  const isOriginPt = start.kind === 'pt' && start.p[0] === 0 && start.p[1] === 0 && start.p[2] === 1;
+  const isXSeg = start.kind === 'seg' && start.n[0] === 0 && start.n[1] === 1 && start.n[2] === 0 && start.u[1] === 0 && start.v[1] === 0;
+  const xU0 = isXSeg ? start.u[0] : 0, xU2 = isXSeg ? start.u[2] : 0;
+  const xV0 = isXSeg ? start.v[0] : 0, xV2 = isXSeg ? start.v[2] : 0;
+  const xUvC = isXSeg ? (xU2 * xV2 - xU0 * xV0) * (1 + 1e-9) + 1e-9 : 0;
+
+  // Precompute per-pants cutoff cosh(maxRho + H.radius + ext) cache updated only when maxRho tightens
+  const nPants = geo.hc.length;
+  for (let y = 0; y < nPants; y++) if (!geo.hc[y].sideInvS) ensureHexSideTrig(geo.hc[y]);
+  const zCut = new Float64Array(nPants).fill(Infinity);
+  let lastMaxRho = Infinity;
+  const updateZCut = (maxRho) => {
+    if (maxRho === lastMaxRho) return;
+    lastMaxRho = maxRho;
+    if (!Number.isFinite(maxRho)) { zCut.fill(Infinity); return; }
+    for (let y = 0; y < nPants; y++) zCut[y] = Math.cosh(maxRho + geo.hc[y].radius + ext + 1e-6);
   };
-  { const M0 = mul(from.M, geo.C[from.y]); add(from.y, from.par, () => M0, [M0[2], M0[5], M0[8]]); }
+
+  // Precompute per-pants-end metadata to avoid repeated object/string/inCollar lookups inside the BFS
+  const collarOf = new Uint8Array(nPants);
+  for (let y = 0; y < nPants; y++) collarOf[y] = inCollar(st.pants[y]) ? 1 : 0;
+  const deepCh = {}, deepSh = {};
+  for (const cid of Object.keys(deeps)) { deepCh[cid] = Math.cosh(deeps[cid]); deepSh[cid] = Math.sinh(deeps[cid]); }
+
+  // NOTE: `around` uses the shared flat node store ONLY while active (rims() uses one around() at a time).
+  // For external callers that might hold multiple around() instances simultaneously, fall back if nested.
+  let nodeCount = 0;
+  const useFlat = _hnInUse === 0;
+  if (useFlat) _hnInUse = 1;
+  const localNodes = useFlat ? null : [];
+
+  const pushNode = (y, par, Mc, lb) => {
+    if (useFlat) {
+      const id = nodeCount++;
+      if (id >= _hnCap) ensureHnCap(id + 1);
+      _hnY[id] = y;
+      _hnPar[id] = par;
+      _hnLb[id] = lb;
+      const off = id * 9;
+      _hnMc[off] = Mc[0]; _hnMc[off + 1] = Mc[1]; _hnMc[off + 2] = Mc[2];
+      _hnMc[off + 3] = Mc[3]; _hnMc[off + 4] = Mc[4]; _hnMc[off + 5] = Mc[5];
+      _hnMc[off + 6] = Mc[6]; _hnMc[off + 7] = Mc[7]; _hnMc[off + 8] = Mc[8];
+      heap.push(id, lb);
+    } else {
+      const id = localNodes.length;
+      localNodes.push({ y, par, Mc: Float64Array.from(Mc), lb });
+      heap.push(id, lb);
+    }
+  };
+
+  const computeLb = (H, Mc, cz, vertsReady = false) => {
+    const lbC = Math.acosh(cz > 1 ? cz : 1) - H.radius - ext;
+    let g;
+    if (isOriginPt) {
+      const cg = coshGap(H, Mc);
+      g = cg <= 1 ? 0 : Math.acosh(cg);
+    } else if (isXSeg) {
+      g = gapToXSeg(xU0, xU2, xV0, xV2, xUvC, H, Mc, vertsReady);
+    } else {
+      g = gapTo(start, H, Mc);
+    }
+    const lbG = g - slack;
+    return lbG > lbC ? lbG : lbC;
+  };
+
+  {
+    const M0 = mul(from.M, geo.C[from.y]);
+    const c0 = M0[2], c1 = M0[5], c2 = M0[8];
+    if (!(oneSide && c1 < -1e-9)) {
+      _arV3[0] = c0; _arV3[1] = c1; _arV3[2] = c2;
+      if (seenT.add(from.y, from.par, _arV3, TileSet.slack(c2))) {
+        let lb = computeLb(geo.hc[from.y], M0, c2);
+        if (lb > -1e9) { if (lb < 0) lb = 0; pushNode(from.y, from.par, M0, lb); }
+      }
+    }
+  }
   let looked = 0;
-  const upTo = (rho, wanted = null) => {
+  const upTo = (rho, wanted = null, maxRho = Infinity, flatWanted = null, wantedUsesLb = true) => {
+    updateZCut(maxRho);
+    const hasMaxRho = Number.isFinite(maxRho);
     // (no cell of a surface this page takes needs anywhere near 40000 tiles: more would be a walk gone wrong, and is not made)
-    while (heap.size && heap.a[0].lb <= rho && looked++ < 40000) {
-      const t = heap.pop(), H = geo.hc[t.y], pp = st.pants[t.y], M = t.Mc;
-      if (wanted && !wanted(t, H.verts.map((v) => apply(M, v)))) continue;
+    while (heap.size && heap.lbs[0] <= rho && looked++ < 40000) {
+      const id = heap.pop();
+      let ty, tpar, tlb, m0, m1, m2, m3, m4, m5, m6, m7, m8;
+      if (useFlat) {
+        ty = _hnY[id]; tpar = _hnPar[id]; tlb = _hnLb[id];
+        const off = id * 9;
+        m0 = _hnMc[off]; m1 = _hnMc[off + 1]; m2 = _hnMc[off + 2];
+        m3 = _hnMc[off + 3]; m4 = _hnMc[off + 4]; m5 = _hnMc[off + 5];
+        m6 = _hnMc[off + 6]; m7 = _hnMc[off + 7]; m8 = _hnMc[off + 8];
+      } else {
+        const nd = localNodes[id], M = nd.Mc;
+        ty = nd.y; tpar = nd.par; tlb = nd.lb;
+        m0 = M[0]; m1 = M[1]; m2 = M[2]; m3 = M[3]; m4 = M[4]; m5 = M[5]; m6 = M[6]; m7 = M[7]; m8 = M[8];
+      }
+      const H = geo.hc[ty], pp = st.pants[ty];
+      if (flatWanted) {
+        const verts = H.verts, nv = verts.length;
+        for (let vi = 0; vi < nv; vi++) {
+          const v = verts[vi], v0 = v[0], v1 = v[1], v2 = v[2];
+          _arVx[vi] = m0 * v0 + m1 * v1 + m2 * v2;
+          _arVy[vi] = m3 * v0 + m4 * v1 + m5 * v2;
+          _arVz[vi] = m6 * v0 + m7 * v1 + m8 * v2;
+        }
+        if (!flatWanted(tlb, _arVx, _arVy, _arVz, nv, H)) continue;
+      } else if (wanted) {
+        const M = [m0, m1, m2, m3, m4, m5, m6, m7, m8];
+        if (!wanted({ y: ty, par: tpar, Mc: M, lb: tlb }, H.verts.map((v) => apply(M, v)))) continue;
+      }
       for (let i = 0; i < 3; i++) {
         const e = pp[i];
         const twinCone = !!(e.twin && e.f !== undefined);
         const twinBorder = !!(e.twin && st.mirrorDouble === 'two-border' && e.c !== undefined && (st.cuts[e.c].mir !== undefined || st.cuts[e.c].cross !== undefined));
         if (e.twin && !twinCone && !twinBorder) continue;
         if (e.k !== undefined) {
-          // A corner at infinity holds a rim back as a cusp does, by the same horocycle. On mirror-double surfaces
-          // (reflective polygons, cone+crown, two-border crowns, half-funnels), finite corners are features too.
           if (H.end[i].kind === 'cusp') {
-            const X1 = apply(M, H.end[i].X), X = [DEEP * X1[0], DEEP * X1[1], DEEP * X1[2]], mine = 'k' + e.k === key;
-            if (mine && start.cusp && Math.abs(X[0]) + Math.abs(X[1] + 1) + Math.abs(X[2] - 1) < 1e-6) continue;
-            const q = horoMark(X);
-            if (seenH.add(-(e.k + 1), 0, q, TileSet.slack(q[2]))) horos.push({ X, own: mine });
+            const Xe = H.end[i].X;
+            const X0 = DEEP * (m0 * Xe[0] + m1 * Xe[1] + m2 * Xe[2]);
+            const X1 = DEEP * (m3 * Xe[0] + m4 * Xe[1] + m5 * Xe[2]);
+            const X2 = DEEP * (m6 * Xe[0] + m7 * Xe[1] + m8 * Xe[2]);
+            const mine = 'k' + e.k === key;
+            if (mine && start.cusp && Math.abs(X0) + Math.abs(X1 + 1) + Math.abs(X2 - 1) < 1e-6) continue;
+            const q2 = X2 + 1, qq = q2 * q2 - X0 * X0 - X1 * X1, qk = (q2 < 0 ? -1 : 1) / Math.sqrt(qq > 1e-300 ? qq : 1e-300);
+            _arV3[0] = X0 * qk; _arV3[1] = X1 * qk; _arV3[2] = q2 * qk;
+            if (seenH.add(-(e.k + 1), 0, _arV3, TileSet.slack(_arV3[2]))) horos.push({ X: [X0, X1, X2], own: mine });
           } else if (st.mirrorDouble) {
-            const p = apply(M, H.end[i].P), mine = 'k' + e.k === key;
-            if ((!mine || p[2] > 1 + 1e-9) && seenP.add(-(e.k + 1), 0, p, TileSet.slack(p[2]))) pts.push({ p, own: mine });
+            const Pe = H.end[i].P;
+            const p0 = m0 * Pe[0] + m1 * Pe[1] + m2 * Pe[2];
+            const p1 = m3 * Pe[0] + m4 * Pe[1] + m5 * Pe[2];
+            const p2 = m6 * Pe[0] + m7 * Pe[1] + m8 * Pe[2];
+            const mine = 'k' + e.k === key;
+            _arV3[0] = p0; _arV3[1] = p1; _arV3[2] = p2;
+            if ((!mine || p2 > 1 + 1e-9) && seenP.add(-(e.k + 1), 0, _arV3, TileSet.slack(p2))) pts.push({ p: [p0, p1, p2], own: mine });
           }
           continue;
         }
         if (e.f !== undefined && H.end[i].kind === 'cusp') {
-          // (a cusp: the horocycle its rim is measured from, e^CUSP_DEEP times the null vector of the one of length 1.
-          // Not the feature's own, which runs through the origin with its ideal point straight below)
-          const X1 = apply(M, H.end[i].X), X = [DEEP * X1[0], DEEP * X1[1], DEEP * X1[2]], mine = 'f' + e.f === key;
-          if (mine && start.cusp && Math.abs(X[0]) + Math.abs(X[1] + 1) + Math.abs(X[2] - 1) < 1e-6) continue;
-          const q = horoMark(X);
-          if (seenH.add(e.f, 0, q, TileSet.slack(q[2]))) horos.push({ X, own: mine });
+          const Xe = H.end[i].X;
+          const X0 = DEEP * (m0 * Xe[0] + m1 * Xe[1] + m2 * Xe[2]);
+          const X1 = DEEP * (m3 * Xe[0] + m4 * Xe[1] + m5 * Xe[2]);
+          const X2 = DEEP * (m6 * Xe[0] + m7 * Xe[1] + m8 * Xe[2]);
+          const mine = 'f' + e.f === key;
+          if (mine && start.cusp && Math.abs(X0) + Math.abs(X1 + 1) + Math.abs(X2 - 1) < 1e-6) continue;
+          const q2 = X2 + 1, qq = q2 * q2 - X0 * X0 - X1 * X1, qk = (q2 < 0 ? -1 : 1) / Math.sqrt(qq > 1e-300 ? qq : 1e-300);
+          _arV3[0] = X0 * qk; _arV3[1] = X1 * qk; _arV3[2] = q2 * qk;
+          if (seenH.add(e.f, 0, _arV3, TileSet.slack(_arV3[2]))) horos.push({ X: [X0, X1, X2], own: mine });
           continue;
         }
         if (e.f !== undefined) {
-          const p = apply(M, H.end[i].P);
-          // (not the feature itself, which stands at the origin. Another feature's frame may stand AT a cone point: a
-          // cuff's, with two cone points of order 2 on it (22f). That point is a neighbour like any other: left out,
-          // the funnel's cell ran on over the cone point's own, on the stretch of the cuff the frame stood on and on
-          // no other. A line that is measured from itself is held back by no point on it, wherever the frame stands.)
+          const Pe = H.end[i].P;
+          const p0 = m0 * Pe[0] + m1 * Pe[1] + m2 * Pe[2];
+          const p1 = m3 * Pe[0] + m4 * Pe[1] + m5 * Pe[2];
+          const p2 = m6 * Pe[0] + m7 * Pe[1] + m8 * Pe[2];
           const mine = 'f' + e.f === key;
-          if ((!mine || p[2] > 1 + 1e-9) && seenP.add(e.f, 0, p, TileSet.slack(p[2]))) pts.push({ p, own: mine });
+          _arV3[0] = p0; _arV3[1] = p1; _arV3[2] = p2;
+          if ((!mine || p2 > 1 + 1e-9) && seenP.add(e.f, 0, _arV3, TileSet.slack(p2))) pts.push({ p: [p0, p1, p2], own: mine });
           continue;
         }
         const cut = st.cuts[e.c], waist = cut.o !== undefined;
         if (st.mirrorDouble === 'two-border' && cut.crown !== undefined) continue;
         if (!waist && cut.mir === undefined && cut.crown === undefined && cut.cross === undefined) continue;
-        let n = apply(M, H.end[i].n);
+        const Ne = H.end[i].n;
+        let n0 = m0 * Ne[0] + m1 * Ne[1] + m2 * Ne[2];
+        let n1 = m3 * Ne[0] + m4 * Ne[1] + m5 * Ne[2];
+        let n2 = m6 * Ne[0] + m7 * Ne[1] + m8 * Ne[2];
         const dp = deeps[e.c];
         if (dp !== undefined) {
-          // An open funnel. It lies beyond its cuff, on the side away from this tile, whichever side the feature is
-          // on: n is not turned. (Its own line met again along it: the one whose tiles lie above it, as the
-          // feature's own do. On 22f the same line is the cuff of the funnel's other copy too, with its tiles
-          // below, which are the same segments: that one is a neighbour.) Told apart by a point half a unit beyond
-          // the cuff, not by the foot of the origin on it: the two copies on one line have that foot in common.
-          // A crown measured from within its collar (neckDepth) is the same, its collar in the funnel's place: the
-          // curve lies beyond the neck from the flat pair of pants outside it. Met from a tile of the collar, that
-          // is on the tile's own side: n is turned.
-          if (!cut.open && inCollar(pp)) n = [-n[0], -n[1], -n[2]];
-          if (ownCut !== null && String(e.c) === ownCut && Math.abs(n[2]) < ownTol && n[1] > 0) continue;
-          const ft = footOn(ORIGIN, n), q = [ft[0] * CH5 - n[0] * SH5, ft[1] * CH5 - n[1] * SH5, ft[2] * CH5 - n[2] * SH5];
-          if (!seenL.add(Number(e.c), 1, q, TileSet.slack(q[2]))) continue;
-          lines.push({ n, own: 'c' + e.c === key, deep: dp, ch: Math.cosh(dp), sh: Math.sinh(dp) });
+          if (!cut.open && collarOf[ty]) { n0 = -n0; n1 = -n1; n2 = -n2; }
+          if (ownCut !== null && String(e.c) === ownCut && Math.abs(n2) < ownTol && n1 > 0) continue;
+          const w = Math.sqrt(1 + n2 * n2), invW = 1 / w;
+          const ft0 = n0 * n2 * invW, ft1 = n1 * n2 * invW, ft2 = w;
+          _arV3[0] = ft0 * CH5 - n0 * SH5; _arV3[1] = ft1 * CH5 - n1 * SH5; _arV3[2] = ft2 * CH5 - n2 * SH5;
+          if (!seenL.add(Number(e.c), 1, _arV3, TileSet.slack(_arV3[2]))) continue;
+          lines.push({ n: [n0, n1, n2], own: 'c' + e.c === key, deep: dp, ch: deepCh[e.c], sh: deepSh[e.c] });
           continue;
         }
-        // The feature's own line, met again along it: it passes through the origin. Told by the cut it belongs to
-        // and by passing nearer to the origin than another copy of that line ever can (the collar: two copies of a
-        // closed curve 7 long keep 0.12 apart), not by passing through it to seven digits: a tile 10 away along the
-        // line has it right to five or six only. (Held to seven, the own line was taken for a neighbour there, and
-        // the rim fell onto its own line.)
-        if (ownCut !== null && String(e.c) === ownCut && Math.abs(n[2]) < ownTol) continue;
-        const foot = footOn(ORIGIN, n);
-        if (!seenL.add(Number(e.c), 0, foot, TileSet.slack(foot[2]))) continue;
-        // n points to this tile's side of the line. Which end of a handle the line is depends on the side it is seen from.
-        const here = n[2] < 0, face = waist ? 'c' + e.c + ((here ? e.s : 1 - e.s) ? '+' : '-') : 'c' + e.c;
-        lines.push({ n: here ? n : [-n[0], -n[1], -n[2]], own: face === key });
+        if (ownCut !== null && String(e.c) === ownCut && Math.abs(n2) < ownTol) continue;
+        const w = Math.sqrt(1 + n2 * n2), invW = 1 / w;
+        _arV3[0] = n0 * n2 * invW; _arV3[1] = n1 * n2 * invW; _arV3[2] = w;
+        if (!seenL.add(Number(e.c), 0, _arV3, TileSet.slack(w))) continue;
+        const here = n2 < 0, face = waist ? 'c' + e.c + ((here ? e.s : 1 - e.s) ? '+' : '-') : 'c' + e.c;
+        lines.push({ n: here ? [n0, n1, n2] : [-n0, -n1, -n2], own: face === key });
       }
-      for (const r of geo.nb[t.y][t.par]) { const R = r.Mc; add(r.y, r.par, () => mul(M, R), [M[0] * R[2] + M[1] * R[5] + M[2] * R[8], M[3] * R[2] + M[4] * R[5] + M[5] * R[8], M[6] * R[2] + M[7] * R[5] + M[8] * R[8]]); }
+      const list = geo.nb[ty][tpar];
+      for (let ni = 0; ni < list.length; ni++) {
+        const r = list[ni], R = r.Mc, ry = r.y;
+        const r2 = R[2], r5 = R[5], r8 = R[8];
+        const cy = m3 * r2 + m4 * r5 + m5 * r8;
+        if (oneSide && cy < -1e-9) continue;
+        const cz = m6 * r2 + m7 * r5 + m8 * r8;
+        if (cz > zCut[ry]) continue;
+        const cx = m0 * r2 + m1 * r5 + m2 * r8;
+        _arV3[0] = cx; _arV3[1] = cy; _arV3[2] = cz;
+        if (!seenT.add(ry, r.par, _arV3, TileSet.slack(cz))) continue;
+        const r0 = R[0], r1 = R[1], r3 = R[3], r4 = R[4], r6 = R[6], r7 = R[7];
+        const nrH = geo.hc[ry];
+        if (isOriginPt) {
+          // For origin point, coshGap only needs row 2 (_arMc[6..8]) — skip rows 0..1 when lb > maxRho!
+          _arMc[6] = m6 * r0 + m7 * r3 + m8 * r6;
+          _arMc[7] = m6 * r1 + m7 * r4 + m8 * r7;
+          _arMc[8] = cz;
+          const cg = coshGap(nrH, _arMc);
+          const lbC = Math.acosh(cz > 1 ? cz : 1) - nrH.radius - ext;
+          const lbG = (cg <= 1 ? 0 : Math.acosh(cg)) - slack;
+          let lb = lbG > lbC ? lbG : lbC;
+          if (!(lb > -1e9)) continue;
+          if (lb < 0) lb = 0;
+          if (hasMaxRho && lb > maxRho) continue;
+          _arMc[0] = m0 * r0 + m1 * r3 + m2 * r6; _arMc[1] = m0 * r1 + m1 * r4 + m2 * r7; _arMc[2] = cx;
+          _arMc[3] = m3 * r0 + m4 * r3 + m5 * r6; _arMc[4] = m3 * r1 + m4 * r4 + m5 * r7; _arMc[5] = cy;
+          if (flatWanted) {
+            const verts = nrH.verts, nv = verts.length;
+            const c0 = _arMc[0], c1 = _arMc[1], c2 = _arMc[2], c3 = _arMc[3], c4 = _arMc[4], c5 = _arMc[5], c6 = _arMc[6], c7 = _arMc[7], c8 = _arMc[8];
+            for (let vi = 0; vi < nv; vi++) {
+              const v = verts[vi], v0 = v[0], v1 = v[1], v2 = v[2];
+              _arVx[vi] = c0 * v0 + c1 * v1 + c2 * v2;
+              _arVy[vi] = c3 * v0 + c4 * v1 + c5 * v2;
+              _arVz[vi] = c6 * v0 + c7 * v1 + c8 * v2;
+            }
+            if (!flatWanted(lb, _arVx, _arVy, _arVz, nv, nrH)) continue;
+          }
+          pushNode(ry, r.par, _arMc, lb);
+        } else {
+          _arMc[0] = m0 * r0 + m1 * r3 + m2 * r6; _arMc[1] = m0 * r1 + m1 * r4 + m2 * r7; _arMc[2] = cx;
+          _arMc[3] = m3 * r0 + m4 * r3 + m5 * r6; _arMc[4] = m3 * r1 + m4 * r4 + m5 * r7; _arMc[5] = cy;
+          _arMc[6] = m6 * r0 + m7 * r3 + m8 * r6; _arMc[7] = m6 * r1 + m7 * r4 + m8 * r7; _arMc[8] = cz;
+          let vertsReady = false;
+          if (flatWanted && !wantedUsesLb) {
+            // Check flatWanted BEFORE gapToXSeg — drops out-of-cone tiles before computing normals/segSeg/acosh!
+            const verts = nrH.verts, nv = verts.length;
+            const c0 = _arMc[0], c1 = _arMc[1], c2 = _arMc[2], c3 = _arMc[3], c4 = _arMc[4], c5 = _arMc[5], c6 = _arMc[6], c7 = _arMc[7], c8 = _arMc[8];
+            for (let vi = 0; vi < nv; vi++) {
+              const v = verts[vi], v0 = v[0], v1 = v[1], v2 = v[2];
+              _arVx[vi] = c0 * v0 + c1 * v1 + c2 * v2;
+              _arVy[vi] = c3 * v0 + c4 * v1 + c5 * v2;
+              _arVz[vi] = c6 * v0 + c7 * v1 + c8 * v2;
+            }
+            if (!flatWanted(0, _arVx, _arVy, _arVz, nv, nrH)) continue;
+            vertsReady = true;
+          }
+          let lb = computeLb(nrH, _arMc, cz, vertsReady);
+          if (lb > -1e9) {
+            if (lb < 0) lb = 0;
+            if (hasMaxRho && lb > maxRho) continue;
+            pushNode(ry, r.par, _arMc, lb);
+          }
+        }
+      }
     }
   };
-  return { pts, lines, horos, upTo, next: () => (heap.size && looked < 40000 ? heap.a[0].lb : Infinity) };
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    if (useFlat) _hnInUse = 0;
+    releaseArHeap(heap);
+    releaseArTs(seenT);
+    releaseArTs(seenP);
+    releaseArTs(seenL);
+    releaseArTs(seenH);
+  };
+  return { pts, lines, horos, upTo, next: () => (heap.size && looked < 40000 ? heap.lbs[0] : Infinity), release };
 }
+let _hnInUse = 0;
 
 /**
  * The chainmail: a rim for EVERY feature (his note from the page's board, Mon 30 Nov 2026, on oo2: "I only have a
@@ -326,78 +697,101 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
    * neighbours; bins(k) -> which stretch of the rays the ray k belongs to (of nb); wanted(T) -> the test a tile must
    * pass, given T[b]: tanh of how far the rays of stretch b can still be held back from.
    */
-  const feel = (G, n, A, V, nb, binOf, wantedFor, extra = 0) => {
+  const feel = (G, n, A, V, nb, binOf, wantedFor, extra = 0, wantedUsesLb = true) => {
     const tOwn = new Float64Array(n).fill(TMAX), tOth = new Float64Array(n).fill(TMAX), rs = new Float64Array(n), T = new Float64Array(nb);
-    let nP = 0, nL = 0, nH = 0, top = RMAX;
+    const binIdx = new Int32Array(n), binMaxR = new Float64Array(nb);
+    const ax = new Float64Array(n), ay = new Float64Array(n), az = new Float64Array(n);
+    const vx = new Float64Array(n), vy = new Float64Array(n), vz = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      binIdx[k] = binOf(k);
+      const ak = A[k], vk = V[k];
+      ax[k] = ak[0]; ay[k] = ak[1]; az[k] = ak[2];
+      vx[k] = vk[0]; vy[k] = vk[1]; vz[k] = vk[2];
+    }
+    let nP = 0, nL = 0, nH = 0, top = RMAX, tVersion = 0;
     const absorb = () => {
       const P = G.pts, L = G.lines, Hc = G.horos;
-      if (nP < P.length || nL < L.length || nH < Hc.length) for (let k = 0; k < n; k++) {
-        const a = A[k], v = V[k];
-        let own = tOwn[k], oth = tOth[k];
-        // A feature may lie ON another's line: with two cone points of order 2 and a crown (22*3, 22*∞) the crown's
-        // neck is the segment between the two, there and back, and runs through both. Then nothing is nearer to the
-        // cone point than to that line: its rim is the point itself, on every ray. And the point holds the line's
-        // rim back nowhere but straight above itself, which is no stretch of it: it is left out. (Both came out as
-        // 0 / 0 before: the ray across the line, and the one foot under the point, were whatever rounding made of
-        // them, and a blob at the cone point and a notch in the crown's rim came and went as the Length moved.)
-        for (let i = nP; i < P.length; i++) {
-          const p = P[i].p, B = v[0] * p[0] + v[1] * p[1] - v[2] * p[2];
-          if (!(B > 1e-9)) continue;
-          const t = (a[2] * p[2] - a[0] * p[0] - a[1] * p[1] - 1) / B;
-          if (P[i].own) { if (t < own) own = t; } else if (t < oth) oth = t;
-        }
-        for (let i = nL; i < L.length; i++) {
-          if (L[i].deep) {
-            // (an open funnel, by the hypercycle d = FUNNEL_DEEP beyond its cuff n, or a crown by the one neckDepth
-            // within its collar: the ray's point is as far from that as from its own feature at
-            // tanh r = (<a, n> + sinh d) / (cosh d - <v, n>).
-            // A crown's curve is met from its far side too: a mirror image of the crown, across its mirror, turns
-            // its collar this way, and the ray sets out beyond that curve from its line. From there the curve is
-            // nearer than the line by d: tanh r = -(<a, n> + sinh d) / (cosh d + <v, n>). Taken for the near side,
-            // such an image counted as touching the ray's foot, and a cone point lost its whole rim as soon as its
-            // walk reached that far: with a neck 4 long, one of the two on 22*22 and not the other.)
-            const m = L[i].n, B = v[0] * m[0] + v[1] * m[1] - v[2] * m[2], s = a[0] * m[0] + a[1] * m[1] - a[2] * m[2] + L[i].sh;
-            const D = s < 0 ? L[i].ch + B : L[i].ch - B;
-            if (!(D > 0)) continue;
-            const t = Math.abs(s) / D;
-            if (L[i].own) { if (t < own) own = t; } else if (t < oth) oth = t;
-            continue;
+      const pLen = P.length, lLen = L.length, hLen = Hc.length;
+      let changed = nP === 0 && nL === 0 && nH === 0 && top === RMAX;
+      if (nP < pLen || nL < lLen || nH < hLen) {
+        for (let i = nP; i < pLen; i++) {
+          const item = P[i], p = item.p, p0 = p[0], p1 = p[1], p2 = p[2];
+          const arr = item.own ? tOwn : tOth;
+          for (let k = 0; k < n; k++) {
+            const B = vx[k] * p0 + vy[k] * p1 - vz[k] * p2;
+            if (!(B > 1e-9)) continue;
+            const t = (az[k] * p2 - ax[k] * p0 - ay[k] * p1 - 1) / B;
+            if (t < arr[k]) { arr[k] = t; changed = true; }
           }
-          const m = L[i].n, D = 1 - (v[0] * m[0] + v[1] * m[1] - v[2] * m[2]), A = Math.max(0, a[0] * m[0] + a[1] * m[1] - a[2] * m[2]);
-          if (!(A < 1e-9) && !(D > 0)) continue;
-          const t = A < 1e-9 ? 0 : A / D;
-          if (L[i].own) { if (t < own) own = t; } else if (t < oth) oth = t;
         }
-        // (a cusp, by its horocycle of length 1: the ray's point is as far from that as from its own feature at
-        // tanh r = (-<a, X> - 1) / (1 + <v, X>))
-        for (let i = nH; i < Hc.length; i++) {
-          const X = Hc[i].X, D = 1 + (v[0] * X[0] + v[1] * X[1] - v[2] * X[2]);
-          if (!(D > 0)) continue;
-          const t = Math.max(0, a[2] * X[2] - a[0] * X[0] - a[1] * X[1] - 1) / D;
-          if (Hc[i].own) { if (t < own) own = t; } else if (t < oth) oth = t;
+        for (let i = nL; i < lLen; i++) {
+          const item = L[i], m = item.n, m0 = m[0], m1 = m[1], m2 = m[2];
+          const arr = item.own ? tOwn : tOth;
+          if (item.deep) {
+            const ch = item.ch, sh = item.sh;
+            for (let k = 0; k < n; k++) {
+              const B = vx[k] * m0 + vy[k] * m1 - vz[k] * m2;
+              const s = ax[k] * m0 + ay[k] * m1 - az[k] * m2 + sh;
+              const D = s < 0 ? ch + B : ch - B;
+              if (!(D > 0)) continue;
+              const t = Math.abs(s) / D;
+              if (t < arr[k]) { arr[k] = t; changed = true; }
+            }
+          } else {
+            for (let k = 0; k < n; k++) {
+              const D = 1 - (vx[k] * m0 + vy[k] * m1 - vz[k] * m2);
+              const rawA = ax[k] * m0 + ay[k] * m1 - az[k] * m2;
+              const Ak = rawA > 0 ? rawA : 0;
+              if (!(Ak < 1e-9) && !(D > 0)) continue;
+              const t = Ak < 1e-9 ? 0 : Ak / D;
+              if (t < arr[k]) { arr[k] = t; changed = true; }
+            }
+          }
         }
-        tOwn[k] = own; tOth[k] = oth;
+        for (let i = nH; i < hLen; i++) {
+          const item = Hc[i], X = item.X, X0 = X[0], X1 = X[1], X2 = X[2];
+          const arr = item.own ? tOwn : tOth;
+          for (let k = 0; k < n; k++) {
+            const D = 1 + (vx[k] * X0 + vy[k] * X1 - vz[k] * X2);
+            if (!(D > 0)) continue;
+            const num = az[k] * X2 - ax[k] * X0 - ay[k] * X1 - 1;
+            const t = (num > 0 ? num : 0) / D;
+            if (t < arr[k]) { arr[k] = t; changed = true; }
+          }
+        }
       }
-      nP = P.length; nL = L.length; nH = Hc.length;
-      T.fill(0); top = 0;
+      nP = pLen; nL = lLen; nH = hLen;
+      if (!changed) return;
+      tVersion++;
+      binMaxR.fill(0); top = 0;
+      const invHold = 1 / hold;
       for (let k = 0; k < n; k++) {
-        rs[k] = Math.min(hold * (tOwn[k] < TMAX ? Math.atanh(tOwn[k]) : RMAX), overlap * (tOth[k] < TMAX ? Math.atanh(tOth[k]) : RMAX));
-        // (nothing farther than this along the ray can hold its rim back any more, whichever kind it is)
-        const R = Math.min(RMAX, rs[k] / hold), b = binOf(k);
+        const to = tOwn[k], th2 = tOth[k];
+        const r1 = hold * (to < TMAX ? Math.atanh(to) : RMAX);
+        const r2 = overlap * (th2 < TMAX ? Math.atanh(th2) : RMAX);
+        const rk = r1 < r2 ? r1 : r2;
+        rs[k] = rk;
+        const R = rk * invHold < RMAX ? rk * invHold : RMAX;
         if (R > top) top = R;
-        const th = Math.tanh(R);
-        if (th > T[b]) T[b] = th;
+        const b = binIdx[k];
+        if (R > binMaxR[b]) binMaxR[b] = R;
       }
+      for (let b = 0; b < nb; b++) T[b] = Math.tanh(binMaxR[b]);
     };
-    absorb();
-    const wanted = everything ? null : wantedFor(T);
-    for (let guard = 0; guard < 400; guard++) {
-      const at = G.next();
-      // (what is farther than twice the reach cannot hold anything back; `extra`: the rays set out that far behind
-      // the line the walk counts its distances from)
-      if (!(at <= 2 * top + extra)) break;
-      G.upTo(Math.min(2 * top + extra, at + STEP), wanted);
+    try {
       absorb();
+      const flatWanted = everything ? null : wantedFor(T, () => tVersion);
+      for (let guard = 0; guard < 400; guard++) {
+        const at = G.next();
+        const maxRho = 2 * top + extra;
+        // (what is farther than twice the reach cannot hold anything back; `extra`: the rays set out that far behind
+        // the line the walk counts its distances from)
+        if (!(at <= maxRho)) break;
+        G.upTo(Math.min(maxRho, at + STEP), null, maxRho, flatWanted, wantedUsesLb);
+        absorb();
+      }
+    } finally {
+      if (G.release) G.release();
     }
     // (room: how near the nearest wall of the cell comes, to another feature and to another copy of this one.
     // What a ribbon's width is taken from: ribOf, below)
@@ -415,29 +809,37 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     if (raw || !(v > 0)) return rs;
     return softenArr(rs, v, fast);
   };
+  const INV_TAU = 1 / (2 * Math.PI);
   // ---- cone points: a ring, its rays counted from the direction the cone point's comma is turned to
   for (let f = 0; f < st.orders.length; f++) {
     if (st.orders[f] === Infinity) continue;                              // (a cusp: below)
     const h = geo.home[f], key = 'f' + f, Phi = mul(cornerFrame(geo, f), rot(starts[key] || 0));
     const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y: h.y, par: 0, M: inv(Phi) }, false, null, deeps);
-    const p = st.orders[f], n = ringFor(p), dirs = [], feet = [], NB = 24, w = (2 * Math.PI) / NB;
+    const p = st.orders[f], n = ringFor(p), dirs = [], feet = [], NB = 24, w = (2 * Math.PI) / NB, hw = w * 0.5;
     for (let k = 0; k < n; k++) { const a = (2 * Math.PI * k) / n; dirs.push([Math.cos(a), Math.sin(a), 0]); feet.push(ORIGIN); }
-    // A tile seen from the cone point between two directions, the nearest of it lb away: a point of it at the
-    // distance D in the direction phi holds the ray phi_k back to r with tanh r = tanh(D / 2) / cos(phi - phi_k).
-    const wantedFor = (T) => (t, corners) => {
-      const th = Math.tanh(t.lb / 2);
-      let lo = Infinity, hi = -Infinity, base = null;
-      for (const v of corners) { const a = Math.atan2(v[1], v[0]); if (base === null) base = a; let d = a - base; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); if (d < lo) lo = d; if (d > hi) hi = d; }
-      const mid = base + (lo + hi) / 2, half = (hi - lo) / 2;
+    const wantedFor = (T) => (tlb, vx, vy, vz, m) => {
+      const th = Math.tanh(tlb * 0.5);
+      let lo = 0, hi = 0;
+      const base = Math.atan2(vy[0], vx[0]);
+      for (let j = 1; j < m; j++) {
+        let d = Math.atan2(vy[j], vx[j]) - base;
+        d -= 2 * Math.PI * Math.round(d * INV_TAU);
+        if (d < lo) lo = d;
+        if (d > hi) hi = d;
+      }
+      const mid = base + (lo + hi) * 0.5, half = (hi - lo) * 0.5 + hw;
       for (let b = 0; b < NB; b++) {
-        if (T[b] < th) continue;
-        let d = mid - (b + 0.5) * w; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
-        const gap = Math.max(0, Math.abs(d) - half - w / 2);
-        if (gap < Math.PI / 2 && T[b] * Math.cos(gap) >= th) return true;
+        const Tb = T[b];
+        if (Tb < th) continue;
+        let d = mid - (b + 0.5) * w;
+        d -= 2 * Math.PI * Math.round(d * INV_TAU);
+        const gap = Math.abs(d) - half;
+        if (gap <= 0) return true;
+        if (gap < Math.PI / 2 && Tb * Math.cos(gap) >= th) return true;
       }
       return false;
     };
-    const felt = feel(G, n, feet, dirs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / n)), wantedFor), blur = ((ROUND * n) / (2 * Math.PI)) ** 2;
+    const felt = feel(G, n, feet, dirs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / n)), wantedFor, 0, true), blur = ((ROUND * n) / (2 * Math.PI)) ** 2;
     if (make) {
       out[key] = make({ kind: 'cone', key, order: p, n, open: false, rs: felt, round: (a) => soften(a, blur), gap: (r) => ((2 * Math.PI) / n) * Math.sinh(r), reach: (r) => r,
         pt: (k, r) => { const a = (2 * Math.PI * k) / n; return apply(Phi, [Math.sinh(r) * Math.cos(a), Math.sinh(r) * Math.sin(a), Math.cosh(r)]); } });
@@ -448,10 +850,6 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     out[key] = { open: false, reach, room: felt.room, h: ((2 * Math.PI) / n) * Math.sinh(0.7 * reach), pts: rs.map((r, k) => apply(Phi, [Math.sinh(r) * dirs[k][0], Math.sinh(r) * dirs[k][1], Math.cosh(r)])) };
   }
   // ---- the ends of handles, mirrors and necks: beside the line, on the feature's side of it
-  // An OPEN FUNNEL's rays (deep = FUNNEL_DEEP) set out from the hypercycle that far beyond its cuff, straight towards
-  // the cuff and on (and so do those of a crown that is measured from within its collar, deep = neckDepth): the ray at u along the line leaves [sinh u cosh d, -sinh d, cosh u cosh d] in the direction
-  // [-sinh u sinh d, cosh d, -cosh u sinh d], and its point at the distance r stands r - d above the line (below it,
-  // in the funnel, while r < d).
   const UP = [0, 1, 0];
   const along = (key, c, sd, deep = 0) => {
     const K = geo.hex[sd.y].end[sd.i].K, len = st.cuts[c].len, N = bandN, h = len / N, chd = Math.cosh(deep), shd = Math.sinh(deep);
@@ -464,36 +862,61 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     }
     const at = (u, r) => { const q = r - deep; return [Math.sinh(u) * Math.cosh(q), Math.sinh(q), Math.cosh(u) * Math.cosh(q)]; };
     const G = around(model, key, segStart(tx(-len / 2), len + h), { y: sd.y, par: 0, M: inv(K) }, true, String(c), deeps);
-    // A point u along the line and y = sinh(its height) off it holds the ray at u_k back to r with
-    // tanh r = (cosh(u - u_k) cosh h - 1) / sinh h: so only if cosh(u - u_k) <= (1 + T y) / sqrt(1 + y^2), T = tanh r.
-    // (From the hypercycle d below the line: only if cosh(u - u_k) <= (k + T2 y) / sqrt(1 + y^2), with
-    // k = cosh r / cosh(r - d) = 1 / (cosh d - T sinh d) and T2 = tanh(r - d); d = 0 gives the line above.)
     const NB = Math.max(1, Math.ceil(len / 0.25)), wb = len / NB;
-    const wantedFor = (T) => (t, corners) => {
-      let u1 = Infinity, u2 = -Infinity, ymin = Infinity;
-      for (let j = 0; j < corners.length; j++) {
-        const p = corners[j], q = corners[(j + 1) % corners.length], u = Math.atanh(Math.max(-1 + 1e-15, Math.min(1 - 1e-15, p[0] / p[2])));
-        if (u < u1) u1 = u;
-        if (u > u2) u2 = u;
-        // (the lowest point of the side from p to q: an end of it, or where it turns)
-        const C = p[2] * q[2] - p[0] * q[0] - p[1] * q[1], S = Math.sqrt(Math.max(0, C * C - 1));
-        let low = Math.min(p[1], q[1]);
-        if (S > 1e-12) { const be = (q[1] - p[1] * C) / S; if (be < 0 && -be * C < p[1] * S) low = Math.sqrt(Math.max(0, p[1] * p[1] - be * be)); }
-        if (low < ymin) ymin = low;
-      }
-      ymin = Math.max(0, ymin);
-      for (let b = 0; b < NB; b++) {
-        const Tb = T[b];
-        if (!(Tb > 0)) continue;
-        const kk = 1 / (chd - Tb * shd), T2 = (Tb * chd - shd) * kk;
-        const most = T2 > 0 && ymin * kk <= T2 ? Math.hypot(kk, T2) : (kk + T2 * ymin) / Math.sqrt(1 + ymin * ymin);
-        if (most < 1) continue;
-        const gap = Math.max(0, u1 - (first + (b + 1) * wb), first + b * wb - u2);
-        if (Math.cosh(gap) <= most) return true;
-      }
-      return false;
+    const wantedFor = (T, getVer) => {
+      // Cache per-bin hyperbolic coefficients whenever T changes (only a few times per feature!)
+      const bKk = new Float64Array(NB), bT2 = new Float64Array(NB), bHyp = new Float64Array(NB);
+      const bLo = new Float64Array(NB), bHi = new Float64Array(NB);
+      for (let b = 0; b < NB; b++) { bLo[b] = first + b * wb; bHi[b] = first + (b + 1) * wb; }
+      let ver = -1;
+      return (_tlb, vx, vy, vz, m, H) => {
+        const cv = getVer();
+        if (cv !== ver) {
+          ver = cv;
+          for (let b = 0; b < NB; b++) {
+            const Tb = T[b];
+            if (!(Tb > 0)) { bKk[b] = 0; continue; }
+            const kk = 1 / (chd - Tb * shd), T2 = (Tb * chd - shd) * kk;
+            bKk[b] = kk; bT2[b] = T2; bHyp[b] = Math.hypot(kk, T2);
+          }
+        }
+        const sideCosh = H.sideCosh, sideSinh = H.sideSinh, sideInvS = H.sideInvS;
+        let minRatio = 1, maxRatio = -1, ymin = Infinity;
+        for (let j = 0; j < m; j++) {
+          const j2 = j + 1 < m ? j + 1 : 0;
+          const p1 = vy[j], q1 = vy[j2];
+          const ratio = vx[j] / vz[j];
+          if (ratio < minRatio) minRatio = ratio;
+          if (ratio > maxRatio) maxRatio = ratio;
+          let low = p1 < q1 ? p1 : q1;
+          const invS = sideInvS[j];
+          if (invS > 0) {
+            const C = sideCosh[j], be = (q1 - p1 * C) * invS;
+            if (be < 0 && -be * C < p1 * sideSinh[j]) {
+              const d2 = p1 * p1 - be * be;
+              low = d2 > 0 ? Math.sqrt(d2) : 0;
+            }
+          }
+          if (low < ymin) ymin = low;
+        }
+        const u1 = Math.atanh(minRatio < -1 + 1e-15 ? -1 + 1e-15 : (minRatio > 1 - 1e-15 ? 1 - 1e-15 : minRatio));
+        const u2 = Math.atanh(maxRatio < -1 + 1e-15 ? -1 + 1e-15 : (maxRatio > 1 - 1e-15 ? 1 - 1e-15 : maxRatio));
+        if (ymin < 0) ymin = 0;
+        const invSqrtY = 1 / Math.sqrt(1 + ymin * ymin);
+        for (let b = 0; b < NB; b++) {
+          const kk = bKk[b];
+          if (!(kk > 0)) continue;
+          const T2 = bT2[b];
+          const most = T2 > 0 && ymin * kk <= T2 ? bHyp[b] : (kk + T2 * ymin) * invSqrtY;
+          if (most < 1) continue;
+          const g1 = u1 - bHi[b], g2 = bLo[b] - u2;
+          const gap = g1 > 0 ? g1 : (g2 > 0 ? g2 : 0);
+          if (gap === 0 || Math.cosh(gap) <= most) return true;
+        }
+        return false;
+      };
     };
-    const felt = feel(G, N, feet, ups, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor, deep);
+    const felt = feel(G, N, feet, ups, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor, deep, false);
     if (make) {
       // (an open funnel's distances are counted from the hypercycle its rim is measured from, `deep` beyond its cuff:
       // the floor of its cell is that curve)
@@ -509,55 +932,49 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     out[key] = { open: true, room: felt.room, reach: Math.max(...rs.map((r) => Math.abs(r - deep))), h, i0: Math.ceil((-len / 2 - u0) / h - 1e-9), pts, prev: at(first - h, rs[N - 1]), next: at(first + h * (N + 1), rs[1 % N]), ...(deep ? { off: rs, deep } : {}) };
   };
   // ---- cusps: beside the horocycle the rim is measured from (CUSP_DEEP inside the one of length 1), outside it.
-  // In the frame Kr on that horocycle straight below the frame K of the cusp's end (the origin on the horocycle, the
-  // cusp straight below): the point s along it is horo(s) O, the ray there leaves it straight outward, and one turn
-  // about the cusp is half a unit (a whole one along the horocycle of length 1: the rim is counted in those, u = 2 s).
   for (let f = 0; f < st.orders.length; f++) {
     if (st.orders[f] !== Infinity) continue;
     const hm = geo.home[f], key = 'f' + f, N = bandN, turn = Math.exp(-CUSP_DEEP), h = turn / N, Kr = mul(geo.hex[hm.y].end[hm.i].K, ty(-CUSP_DEEP)), down = ty(-CUSP_DEEP);
     const s0 = (starts[key] || 0) * turn, first = s0 + h * Math.ceil((-turn / 2 - s0) / h - 1e-9), feet = [], outs = [];
     for (let k = 0; k < N; k++) { const u = first + h * k, q = (u * u) / 2; feet.push([u, -q, 1 + q]); outs.push([u, 1 - q, q]); }
-    // (the turn it sets out from lies within 0.27 of the origin: 2 asinh of an eighth and a bit)
     const G = around(model, key, { kind: 'pt', p: ORIGIN, slack: 0.27, cusp: true }, { y: hm.y, par: 0, M: inv(Kr) }, false, null, deeps);
-    // In the half plane where the cusp is at infinity and that horocycle is the line y = 1 (a point p of the walk
-    // stands at x = p0 / (p1 + p2), y = 1 / (p1 + p2)): the point (x, y) holds the ray at u back to r only if
-    // (x - u)^2 <= (y - E)(1 - y), E = e^(-2 r). A tile's x runs between its corners', its y from its lowest corner
-    // to the top of its highest side.
     const NB = 4, wb = turn / NB;
-    const wantedFor = (T) => (t, corners) => {
+    const wantedFor = (T) => (_tlb, vx, vy, vz, m) => {
       let x1 = Infinity, x2 = -Infinity, y1 = Infinity, y2 = 0;
-      const m = corners.length, xs = new Array(m), ys = new Array(m);
-      for (let j = 0; j < m; j++) { const p = corners[j], lam = p[1] + p[2]; xs[j] = p[0] / lam; ys[j] = 1 / lam; if (xs[j] < x1) x1 = xs[j]; if (xs[j] > x2) x2 = xs[j]; if (ys[j] < y1) y1 = ys[j]; }
       for (let j = 0; j < m; j++) {
-        const i2 = (j + 1) % m, dx = xs[j] - xs[i2];
-        let top = Math.max(ys[j], ys[i2]);
-        if (Math.abs(dx) > 1e-12) { const c = (xs[j] * xs[j] + ys[j] * ys[j] - xs[i2] * xs[i2] - ys[i2] * ys[i2]) / (2 * dx); if ((c - xs[j]) * (c - xs[i2]) < 0) top = Math.hypot(xs[j] - c, ys[j]); }
+        const lam = vy[j] + vz[j], xj = vx[j] / lam, yj = 1 / lam;
+        _arXs[j] = xj; _arYs[j] = yj;
+        if (xj < x1) x1 = xj; if (xj > x2) x2 = xj; if (yj < y1) y1 = yj;
+      }
+      for (let j = 0; j < m; j++) {
+        const i2 = j + 1 < m ? j + 1 : 0, xj = _arXs[j], yj = _arYs[j], x2j = _arXs[i2], y2j = _arYs[i2], dx = xj - x2j;
+        let top = yj > y2j ? yj : y2j;
+        if (Math.abs(dx) > 1e-12) {
+          const c = (xj * xj + yj * yj - x2j * x2j - y2j * y2j) / (2 * dx);
+          if ((c - xj) * (c - x2j) < 0) top = Math.hypot(xj - c, yj);
+        }
         if (top > y2) y2 = top;
       }
       for (let b = 0; b < NB; b++) {
         const Tb = T[b];
         if (!(Tb > 0)) continue;
-        const E = (1 - Tb) / (1 + Tb), lo = Math.max(y1, E), hi = Math.min(y2, 1);
+        const E = (1 - Tb) / (1 + Tb), lo = y1 > E ? y1 : E, hi = y2 < 1 ? y2 : 1;
         if (lo > hi) continue;
-        const ym = Math.max(lo, Math.min(hi, (1 + E) / 2)), most = (ym - E) * (1 - ym);
+        const ym = Math.max(lo, Math.min(hi, (1 + E) * 0.5)), most = (ym - E) * (1 - ym);
         const gap = Math.max(0, x1 - (first + (b + 1) * wb), first + b * wb - x2);
         if (gap * gap <= most) return true;
       }
       return false;
     };
-    const felt = feel(G, N, feet, outs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor);
+    const felt = feel(G, N, feet, outs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / N)), wantedFor, 0, false);
     if (make) {
-      // (a cusp's distances are counted from the horocycle its rim is measured from: far below that is the cusp itself)
       out[key] = make({ kind: 'cusp', key, n: N, open: true, rs: felt, round: (a) => soften(a, (SOFT / (h / turn)) ** 2), gap: (r) => h * Math.exp(r), reach: (r) => Math.max(0, r - CUSP_DEEP), i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), floor: -9,
         pt: (k, r) => { const u = first + h * k, e = Math.exp(r), q = (u * u * e) / 2; return apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q]); } });
       continue;
     }
     const rs = soften(felt, (SOFT / (h / turn)) ** 2), pts = [];
     const atCusp = (k) => { const u = first + h * k, r = rs[((k % N) + N) % N], e = Math.exp(r), q = (u * u * e) / 2; return apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q]); };
-    // (the points, in the frame K: what a scene's entry for the cusp is laid by)
     for (let k = 0; k <= N; k++) pts.push(atCusp(k));
-    // (reach: how far the rim stands off the horocycle of length 1, which is what a scene lists a cusp by)
-    // (i0: which point of the rim's own row of points the first one is, counted from where the cusp's comma stands: see `along`)
     out[key] = { open: true, cusp: true, room: felt.room, reach: Math.max(0, Math.max(...rs) - CUSP_DEEP), off: rs, h: h / turn, i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), pts, prev: atCusp(-1), next: atCusp(N + 1) };
   }
   // ---- corners on mirror-double surfaces (reflective polygons, cone+crown, two-border crowns, half-funnels with corners)
@@ -573,28 +990,34 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
         for (let j = 0; j < N; j++) { const u = first + h * j, q = (u * u) / 2; feet.push([u, -q, 1 + q]); outs.push([u, 1 - q, q]); }
         const G = around(model, key, { kind: 'pt', p: ORIGIN, slack: 0.27, cusp: true }, { y: hm.y, par: 0, M: inv(Kr) }, false, null, deeps);
         const NB = 4, wb = turn / NB;
-        const wantedFor = (T) => (t, corners) => {
+        const wantedFor = (T) => (_tlb, vx, vy, vz, m) => {
           let x1 = Infinity, x2 = -Infinity, y1 = Infinity, y2 = 0;
-          const m = corners.length, xs = new Array(m), ys = new Array(m);
-          for (let j = 0; j < m; j++) { const pt = corners[j], lam = pt[1] + pt[2]; xs[j] = pt[0] / lam; ys[j] = 1 / lam; if (xs[j] < x1) x1 = xs[j]; if (xs[j] > x2) x2 = xs[j]; if (ys[j] < y1) y1 = ys[j]; }
           for (let j = 0; j < m; j++) {
-            const i2 = (j + 1) % m, dx = xs[j] - xs[i2];
-            let top = Math.max(ys[j], ys[i2]);
-            if (Math.abs(dx) > 1e-12) { const c = (xs[j] * xs[j] + ys[j] * ys[j] - xs[i2] * xs[i2] - ys[i2] * ys[i2]) / (2 * dx); if ((c - xs[j]) * (c - xs[i2]) < 0) top = Math.hypot(xs[j] - c, ys[j]); }
+            const lam = vy[j] + vz[j], xj = vx[j] / lam, yj = 1 / lam;
+            _arXs[j] = xj; _arYs[j] = yj;
+            if (xj < x1) x1 = xj; if (xj > x2) x2 = xj; if (yj < y1) y1 = yj;
+          }
+          for (let j = 0; j < m; j++) {
+            const i2 = j + 1 < m ? j + 1 : 0, xj = _arXs[j], yj = _arYs[j], x2j = _arXs[i2], y2j = _arYs[i2], dx = xj - x2j;
+            let top = yj > y2j ? yj : y2j;
+            if (Math.abs(dx) > 1e-12) {
+              const c = (xj * xj + yj * yj - x2j * x2j - y2j * y2j) / (2 * dx);
+              if ((c - xj) * (c - x2j) < 0) top = Math.hypot(xj - c, yj);
+            }
             if (top > y2) y2 = top;
           }
           for (let b = 0; b < NB; b++) {
             const Tb = T[b];
             if (!(Tb > 0)) continue;
-            const E = (1 - Tb) / (1 + Tb), lo = Math.max(y1, E), hi = Math.min(y2, 1);
+            const E = (1 - Tb) / (1 + Tb), lo = y1 > E ? y1 : E, hi = y2 < 1 ? y2 : 1;
             if (lo > hi) continue;
-            const ym = Math.max(lo, Math.min(hi, (1 + E) / 2)), most = (ym - E) * (1 - ym);
+            const ym = Math.max(lo, Math.min(hi, (1 + E) * 0.5)), most = (ym - E) * (1 - ym);
             const gap = Math.max(0, x1 - (first + (b + 1) * wb), first + b * wb - x2);
             if (gap * gap <= most) return true;
           }
           return false;
         };
-        const felt = feel(G, N, feet, outs, NB, (j) => Math.min(NB - 1, Math.floor((j * NB) / N)), wantedFor);
+        const felt = feel(G, N, feet, outs, NB, (j) => Math.min(NB - 1, Math.floor((j * NB) / N)), wantedFor, 0, false);
         if (make) {
           out[key] = make({ kind: 'cusp', key, n: N, open: true, rs: felt, round: (a) => soften(a, (SOFT / (h / turn)) ** 2), gap: (r) => h * Math.exp(r), reach: (r) => Math.max(0, r - CUSP_DEEP), i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), floor: -9,
             pt: (j, r) => { const u = first + h * j, e = Math.exp(r), q = (u * u * e) / 2; return apply(down, [u * e, Math.sinh(r) - q, Math.cosh(r) + q]); } });
@@ -607,18 +1030,27 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       } else {
         const baseF = cornerEndFrame(geo, st, hm.y, hm.i), sAng = starts[key] || 0, Phi = mul(baseF, rot(sAng));
         const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y: hm.y, par: 0, M: inv(Phi) }, false, null, deeps);
-        const n = ringFor(p), dirs = [], feet = [], NB = 24, w = (2 * Math.PI) / NB;
+        const n = ringFor(p), dirs = [], feet = [], NB = 24, w = (2 * Math.PI) / NB, hw = w * 0.5;
         for (let j = 0; j < n; j++) { const a = (2 * Math.PI * j) / n; dirs.push([Math.cos(a), Math.sin(a), 0]); feet.push(ORIGIN); }
-        const wantedFor = (T) => (t, corners) => {
-          const th = Math.tanh(t.lb / 2);
-          let lo = Infinity, hi = -Infinity, base = null;
-          for (const v of corners) { const a = Math.atan2(v[1], v[0]); if (base === null) base = a; let d = a - base; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); if (d < lo) lo = d; if (d > hi) hi = d; }
-          const mid = base + (lo + hi) / 2, half = (hi - lo) / 2;
+        const wantedFor = (T) => (tlb, vx, vy, vz, m) => {
+          const th = Math.tanh(tlb * 0.5);
+          let lo = 0, hi = 0;
+          const base = Math.atan2(vy[0], vx[0]);
+          for (let j = 1; j < m; j++) {
+            let d = Math.atan2(vy[j], vx[j]) - base;
+            d -= 2 * Math.PI * Math.round(d * INV_TAU);
+            if (d < lo) lo = d;
+            if (d > hi) hi = d;
+          }
+          const mid = base + (lo + hi) * 0.5, half = (hi - lo) * 0.5 + hw;
           for (let b = 0; b < NB; b++) {
-            if (T[b] < th) continue;
-            let d = mid - (b + 0.5) * w; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
-            const gap = Math.max(0, Math.abs(d) - half - w / 2);
-            if (gap < Math.PI / 2 && T[b] * Math.cos(gap) >= th) return true;
+            const Tb = T[b];
+            if (Tb < th) continue;
+            let d = mid - (b + 0.5) * w;
+            d -= 2 * Math.PI * Math.round(d * INV_TAU);
+            const gap = Math.abs(d) - half;
+            if (gap <= 0) return true;
+            if (gap < Math.PI / 2 && Tb * Math.cos(gap) >= th) return true;
           }
           return false;
         };

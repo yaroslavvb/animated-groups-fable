@@ -2,8 +2,28 @@
 // transport, hyperbolic tangent-vector pushforward, and symmetric multi-copy splat packet generation
 // for the Fluid print across all hyperbolic orbifolds and flat 2222. Pure ES module (zero DOM/WebGL).
 
-import { I3, ORIGIN, mdot, unitPt, mul, apply, inv, det, toDisc, fromDisc, toOrigin, dist, tidy } from './hyp.js';
-import { geometry, tilesWithin, areaOf, inCollar, keyOf, cusped, tx } from './tree.js';
+import { I3, ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, det, toDisc, fromDisc, toOrigin, dist, tidy } from './hyp.js';
+import { geometry, tilesWithin, TileSet, areaOf, inCollar, keyOf, cusped, tx } from './tree.js';
+
+/** Zero-allocation tidy(M) matching hyp.js tidy(M) rounding bit-for-bit. */
+function tidyExactInto(out, M) {
+  const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
+  const pq = -(m2 * m2 + m5 * m5 - m8 * m8);
+  const pk = (m8 < 0 ? -1 : 1) / Math.sqrt(pq > 1e-300 ? pq : 1e-300);
+  const p0 = m2 * pk, p1 = m5 * pk, p2 = m8 * pk;
+  const c = m0 * p0 + m3 * p1 - m6 * p2;
+  let t0 = m0 + c * p0, t1 = m3 + c * p1, t2 = m6 + c * p2;
+  const tq = t0 * t0 + t1 * t1 - t2 * t2;
+  const tk = 1 / Math.sqrt(tq > 1e-300 ? tq : 1e-300);
+  t0 *= tk; t1 *= tk; t2 *= tk;
+  let n0 = p1 * t2 - p2 * t1, n1 = p2 * t0 - p0 * t2, n2 = -(p0 * t1 - p1 * t0);
+  const d = m0 * (m4 * m8 - m5 * m7) - m1 * (m3 * m8 - m5 * m6) + m2 * (m3 * m7 - m4 * m6);
+  if (d < 0) { n0 = -n0; n1 = -n1; n2 = -n2; }
+  out[0] = t0; out[1] = n0; out[2] = p0;
+  out[3] = t1; out[4] = n1; out[5] = p1;
+  out[6] = t2; out[7] = n2; out[8] = p2;
+  return out;
+}
 import { sigText } from './model.js';
 import { AREA, modelOf } from './flat.js';
 import { modelOfEuclid } from './euclidean.js';
@@ -109,44 +129,196 @@ function segMinR2(a, b) {
 /**
  * Deduplicating hash table of hyperboloid points with orientation parity (`flip`)
  * using exact hyperbolic distance `-mdot(u, v) <= cosh(tolHyp)`.
+ * Flat open-addressing typed-array hash table with generation-counter O(1) reset.
  */
+function seenHash(ix, iy, fl) {
+  let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(fl, 1597334677)) | 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b | 0);
+  h ^= h >>> 13;
+  return h;
+}
+
 class Seen {
-  constructor(tolHyp = 1e-3) {
-    this.map = new Map();
+  constructor(tolHyp = 1e-3, initialCap = 256) {
+    let cap = 64;
+    while (cap < initialCap) cap <<= 1;
+    this.cap = cap;
+    this.mask = cap - 1;
+    this.limit = (cap * 0.625) | 0;
+    this.gen = 1;
+    this.n = 0;
+    this.slotGen = new Int32Array(cap);
+    this.slotIx = new Int32Array(cap);
+    this.slotIy = new Int32Array(cap);
+    this.slotFl = new Int32Array(cap);
+    this.slotU0 = new Float64Array(cap);
+    this.slotU1 = new Float64Array(cap);
+    this.slotU2 = new Float64Array(cap);
     this.coshTol = Math.cosh(tolHyp);
+    this.halfSin = Math.sinh(0.5 * tolHyp);
   }
 
-  add(w, flip) {
-    const q = w[2] * w[2] - w[0] * w[0] - w[1] * w[1];
-    if (!(q > 1e-300) || !(w[2] > 0)) return false;
+  reset(tolHyp = 1e-3) {
+    this.coshTol = Math.cosh(tolHyp);
+    this.halfSin = Math.sinh(0.5 * tolHyp);
+    this.n = 0;
+    this.gen++;
+    if (this.gen >= 0x7fffffff) {
+      this.slotGen.fill(0);
+      this.gen = 1;
+    }
+  }
+
+  _grow() {
+    const oldCap = this.cap, oldGen = this.slotGen, oldIx = this.slotIx, oldIy = this.slotIy, oldFl = this.slotFl;
+    const oldU0 = this.slotU0, oldU1 = this.slotU1, oldU2 = this.slotU2, g = this.gen;
+    const cap = oldCap << 1;
+    this.cap = cap;
+    this.mask = cap - 1;
+    this.limit = (cap * 0.625) | 0;
+    const slotGen = this.slotGen = new Int32Array(cap);
+    const slotIx = this.slotIx = new Int32Array(cap);
+    const slotIy = this.slotIy = new Int32Array(cap);
+    const slotFl = this.slotFl = new Int32Array(cap);
+    const slotU0 = this.slotU0 = new Float64Array(cap);
+    const slotU1 = this.slotU1 = new Float64Array(cap);
+    const slotU2 = this.slotU2 = new Float64Array(cap);
+    const mask = this.mask;
+    for (let i = 0; i < oldCap; i++) {
+      if (oldGen[i] !== g) continue;
+      const ix = oldIx[i], iy = oldIy[i], fl = oldFl[i];
+      let s = seenHash(ix, iy, fl) & mask;
+      while (slotGen[s] === g) s = (s + 1) & mask;
+      slotGen[s] = g;
+      slotIx[s] = ix; slotIy[s] = iy; slotFl[s] = fl;
+      slotU0[s] = oldU0[i]; slotU1[s] = oldU1[i]; slotU2[s] = oldU2[i];
+    }
+  }
+
+  hasXYZ(w0, w1, w2, flip) {
+    const q = w2 * w2 - w0 * w0 - w1 * w1;
+    if (!(q > 1e-300) || !(w2 > 0)) return false;
     const invNorm = 1 / Math.sqrt(q);
-    const u0 = w[0] * invNorm;
-    const u1 = w[1] * invNorm;
-    const u2 = w[2] * invNorm;
-    const k = 1 / (1 + u2);
-    const x = u0 * k;
-    const y = u1 * k;
+    const u0 = w0 * invNorm, u1 = w1 * invNorm, u2 = w2 * invNorm;
+    const k = 1 / (1 + u2), x = u0 * k, y = u1 * k;
     if (!Number.isFinite(x + y)) return false;
-    const Q = 1024;
-    const ix = Math.floor(x * Q);
-    const iy = Math.floor(y * Q);
-    const fl = flip ? 0.5 : 0;
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 1; dy++) {
-        const cell = this.map.get((ix + dx + 2048) * 8192 + (iy + dy + 2048) + fl);
-        if (!cell) continue;
-        for (let i = 0; i < cell.length; i += 3) {
-          if (u2 * cell[i + 2] - u0 * cell[i] - u1 * cell[i + 1] <= this.coshTol) return false;
+    const fx = x * 1024, fy = y * 1024, ix = Math.floor(fx), iy = Math.floor(fy), fl = flip ? 1 : 0;
+    const r2 = x * x + y * y;
+    const tq = Math.min(1, this.halfSin * Math.sqrt(r2 < 1 ? 1 - r2 : 0) * 1024 + 1e-7);
+    const x0 = fx - ix < tq ? -1 : 0, x1 = fx - ix >= 1 - tq ? 1 : 0;
+    const y0 = fy - iy < tq ? -1 : 0, y1 = fy - iy >= 1 - tq ? 1 : 0;
+    const g = this.gen, mask = this.mask, coshTol = this.coshTol;
+    const slotGen = this.slotGen, slotIx = this.slotIx, slotIy = this.slotIy, slotFl = this.slotFl;
+    const slotU0 = this.slotU0, slotU1 = this.slotU1, slotU2 = this.slotU2;
+    for (let dx = x0; dx <= x1; dx++) {
+      const cx = ix + dx;
+      for (let dy = y0; dy <= y1; dy++) {
+        const cy = iy + dy;
+        let s = seenHash(cx, cy, fl) & mask;
+        while (slotGen[s] === g) {
+          if (slotIx[s] === cx && slotIy[s] === cy && slotFl[s] === fl) {
+            if (u2 * slotU2[s] - u0 * slotU0[s] - u1 * slotU1[s] <= coshTol) return true;
+          }
+          s = (s + 1) & mask;
         }
       }
     }
-    const key = (ix + 2048) * 8192 + (iy + 2048) + fl;
-    const cell = this.map.get(key);
-    if (cell) cell.push(u0, u1, u2);
-    else this.map.set(key, [u0, u1, u2]);
+    return false;
+  }
+
+  addXYZ(w0, w1, w2, flip) {
+    const q = w2 * w2 - w0 * w0 - w1 * w1;
+    if (!(q > 1e-300) || !(w2 > 0)) return false;
+    const invNorm = 1 / Math.sqrt(q);
+    const u0 = w0 * invNorm, u1 = w1 * invNorm, u2 = w2 * invNorm;
+    const k = 1 / (1 + u2), x = u0 * k, y = u1 * k;
+    if (!Number.isFinite(x + y)) return false;
+    const fx = x * 1024, fy = y * 1024, ix = Math.floor(fx), iy = Math.floor(fy), fl = flip ? 1 : 0;
+    const r2 = x * x + y * y;
+    const tq = Math.min(1, this.halfSin * Math.sqrt(r2 < 1 ? 1 - r2 : 0) * 1024 + 1e-7);
+    const x0 = fx - ix < tq ? -1 : 0, x1 = fx - ix >= 1 - tq ? 1 : 0;
+    const y0 = fy - iy < tq ? -1 : 0, y1 = fy - iy >= 1 - tq ? 1 : 0;
+    const g = this.gen, mask = this.mask, coshTol = this.coshTol;
+    const slotGen = this.slotGen, slotIx = this.slotIx, slotIy = this.slotIy, slotFl = this.slotFl;
+    const slotU0 = this.slotU0, slotU1 = this.slotU1, slotU2 = this.slotU2;
+    for (let dx = x0; dx <= x1; dx++) {
+      const cx = ix + dx;
+      for (let dy = y0; dy <= y1; dy++) {
+        if (dx === 0 && dy === 0) continue;
+        const cy = iy + dy;
+        let s = seenHash(cx, cy, fl) & mask;
+        while (slotGen[s] === g) {
+          if (slotIx[s] === cx && slotIy[s] === cy && slotFl[s] === fl) {
+            if (u2 * slotU2[s] - u0 * slotU0[s] - u1 * slotU1[s] <= coshTol) return false;
+          }
+          s = (s + 1) & mask;
+        }
+      }
+    }
+    const h0 = seenHash(ix, iy, fl);
+    let s0 = h0 & mask;
+    while (slotGen[s0] === g) {
+      if (slotIx[s0] === ix && slotIy[s0] === iy && slotFl[s0] === fl) {
+        if (u2 * slotU2[s0] - u0 * slotU0[s0] - u1 * slotU1[s0] <= coshTol) return false;
+      }
+      s0 = (s0 + 1) & mask;
+    }
+    if (this.n >= this.limit) {
+      this._grow();
+      const m2 = this.mask, sg2 = this.slotGen;
+      s0 = h0 & m2;
+      while (sg2[s0] === g) s0 = (s0 + 1) & m2;
+    }
+    this.slotGen[s0] = g;
+    this.slotIx[s0] = ix; this.slotIy[s0] = iy; this.slotFl[s0] = fl;
+    this.slotU0[s0] = u0; this.slotU1[s0] = u1; this.slotU2[s0] = u2;
+    this.n++;
     return true;
   }
+
+  add(w, flip) {
+    return this.addXYZ(w[0], w[1], w[2], flip);
+  }
 }
+
+const _seenPool = [];
+function acquireSeen(tolHyp = 1e-3, cap = 512) {
+  const s = _seenPool.pop();
+  if (s) { s.reset(tolHyp); return s; }
+  return new Seen(tolHyp, cap);
+}
+function releaseSeen(s) {
+  if (_seenPool.length < 8) _seenPool.push(s);
+}
+const _domTileSetPool = [];
+function acquireTileSet() {
+  const ts = _domTileSetPool.pop();
+  if (ts) { ts.clear(); return ts; }
+  return new TileSet(1024);
+}
+function releaseTileSet(ts) {
+  if (_domTileSetPool.length < 4) _domTileSetPool.push(ts);
+}
+// Reusable flat BFS buffers & scratch matrices for buildFluidDomain (zero per-tile allocations)
+let _bfsCap = 4096;
+let _bfsY = new Int32Array(_bfsCap);
+let _bfsPar = new Uint8Array(_bfsCap);
+let _bfsFlip = new Uint8Array(_bfsCap);
+let _bfsM = new Float64Array(_bfsCap * 9);
+function ensureBfsCap(need) {
+  if (need <= _bfsCap) return;
+  let cap = _bfsCap;
+  while (cap < need) cap <<= 1;
+  const nY = new Int32Array(cap), nP = new Uint8Array(cap), nF = new Uint8Array(cap), nM = new Float64Array(cap * 9);
+  nY.set(_bfsY); nP.set(_bfsPar); nF.set(_bfsFlip); nM.set(_bfsM);
+  _bfsCap = cap; _bfsY = nY; _bfsPar = nP; _bfsFlip = nF; _bfsM = nM;
+}
+const _domMTmp = new Float64Array(9);
+const _domGTmp = new Float64Array(9);
+const _domG1Tmp = new Float64Array(9);
+const _domGTidy = new Float64Array(9);
+const _domV3 = new Float64Array(3);
 
 const kleinToHyp = (q) => {
   const k = 1 / Math.sqrt(Math.max(1e-300, 1 - q[0] * q[0] - q[1] * q[1]));
@@ -170,84 +342,165 @@ function polyAreaHyp(verts) {
   return Math.abs(sum);
 }
 
+const CK_INIT_N = 128;
+const CK_INIT_R = 1.0 / Math.cos(Math.PI / CK_INIT_N);
+const CK_INIT_X = new Float64Array(CK_INIT_N);
+const CK_INIT_Y = new Float64Array(CK_INIT_N);
+for (let i = 0; i < CK_INIT_N; i++) {
+  const a = (i * 2 * Math.PI) / CK_INIT_N;
+  CK_INIT_X[i] = CK_INIT_R * Math.cos(a);
+  CK_INIT_Y[i] = CK_INIT_R * Math.sin(a);
+}
+const CK_Z_INF = Math.cosh(36) * (1 + 1e-9);
+let _ckCap = 512;
+let _ckPx = new Float64Array(_ckCap), _ckPy = new Float64Array(_ckCap), _ckPo = new Int32Array(_ckCap);
+let _ckQx = new Float64Array(_ckCap), _ckQy = new Float64Array(_ckCap), _ckQo = new Int32Array(_ckCap);
+let _ckS = new Float64Array(_ckCap);
+function ensureCkCap(need) {
+  if (need <= _ckCap) return;
+  let cap = _ckCap;
+  while (cap < need) cap <<= 1;
+  _ckCap = cap;
+  _ckPx = new Float64Array(cap); _ckPy = new Float64Array(cap); _ckPo = new Int32Array(cap);
+  _ckQx = new Float64Array(cap); _ckQy = new Float64Array(cap); _ckQo = new Int32Array(cap);
+  _ckS = new Float64Array(cap);
+}
+
 /**
  * Clip an exact 128-gon circumscribing the Klein unit disc (`apothem = 1.0`) against `X*w0 + Y*w1 <= w2 - 1`.
  */
-function clipKleinDomain(els) {
-  const N = 128;
-  const R = 1.0 / Math.cos(Math.PI / N);
-  let P = new Array(N);
-  let own = new Array(N);
-  for (let i = 0; i < N; i++) {
-    const a = (i * 2 * Math.PI) / N;
-    P[i] = [R * Math.cos(a), R * Math.sin(a)];
-    own[i] = -1;
+function clipKleinDomain(els, preOrder = null) {
+  let n = CK_INIT_N;
+  let px = _ckPx, py = _ckPy, po = _ckPo;
+  let qx = _ckQx, qy = _ckQy, qo = _ckQo;
+  for (let i = 0; i < n; i++) {
+    px[i] = CK_INIT_X[i];
+    py[i] = CK_INIT_Y[i];
+    po[i] = -1;
   }
 
-  const order = els.map((_, i) => i).sort((a, b) => els[a].w[2] - els[b].w[2]);
-  let r2 = R * R;
+  let order;
+  if (preOrder) {
+    order = preOrder;
+  } else {
+    order = new Array(els.length);
+    for (let i = 0; i < els.length; i++) order[i] = i;
+    order.sort((a, b) => els[a].w[2] - els[b].w[2]);
+  }
+  let r2 = CK_INIT_R * CK_INIT_R;
+  let zCutoff = CK_Z_INF;
+  let minX = -CK_INIT_R, maxX = CK_INIT_R, minY = -CK_INIT_R, maxY = CK_INIT_R;
 
   for (let idx = 0; idx < order.length; idx++) {
     const k = order[idx];
     const w = els[k].w;
-    const rho = r2 < 1 ? Math.atanh(Math.min(1 - 1e-15, Math.sqrt(r2))) : 18;
-    if (w[2] > Math.cosh(2 * rho) * (1 + 1e-9)) break;
+    const w2 = w[2];
+    if (w2 > zCutoff) break;
 
     const nx = w[0];
     const ny = w[1];
-    const rhs = w[2] - 1;
-    const n = P.length;
-    const s = new Float64Array(n);
-    const eps = 1e-11 * (1 + w[2]);
+    const rhs = w2 - 1;
+    const eps = 1e-11 * (1 + w2);
+    // Exact AABB early-reject: if max corner of bounding box is <= rhs + eps, no vertex can exceed eps.
+    if ((nx >= 0 ? maxX : minX) * nx + (ny >= 0 ? maxY : minY) * ny <= rhs + eps) continue;
+
+    if (2 * n + 4 > _ckCap) {
+      const oldPx = px, oldPy = py, oldPo = po;
+      ensureCkCap(2 * n + 4);
+      px = _ckPx; py = _ckPy; po = _ckPo;
+      qx = _ckQx; qy = _ckQy; qo = _ckQo;
+      for (let i = 0; i < n; i++) { px[i] = oldPx[i]; py[i] = oldPy[i]; po[i] = oldPo[i]; }
+    }
+    const s = _ckS;
     let cut = false;
     for (let i = 0; i < n; i++) {
-      const sv = P[i][0] * nx + P[i][1] * ny - rhs;
+      const sv = px[i] * nx + py[i] * ny - rhs;
       s[i] = sv;
       if (sv > eps) cut = true;
     }
     if (!cut) continue;
 
-    const Q = [];
-    const qo = [];
+    let qn = 0;
+    let nr2 = 0;
+    let nMinX = Infinity, nMaxX = -Infinity, nMinY = Infinity, nMaxY = -Infinity;
     for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const ina = s[i] <= eps;
-      const inb = s[j] <= eps;
+      const j = i + 1 < n ? i + 1 : 0;
+      const si = s[i], sj = s[j];
+      const ina = si <= eps;
+      const inb = sj <= eps;
       if (ina) {
-        Q.push(P[i]);
-        qo.push(own[i]);
+        const vx = px[i], vy = py[i];
+        qx[qn] = vx; qy[qn] = vy; qo[qn] = po[i]; qn++;
+        const v2 = vx * vx + vy * vy;
+        if (v2 > nr2) nr2 = v2;
+        if (vx < nMinX) nMinX = vx;
+        if (vx > nMaxX) nMaxX = vx;
+        if (vy < nMinY) nMinY = vy;
+        if (vy > nMaxY) nMaxY = vy;
       }
       if (ina !== inb) {
-        const t = s[i] / (s[i] - s[j]);
-        Q.push([P[i][0] + t * (P[j][0] - P[i][0]), P[i][1] + t * (P[j][1] - P[i][1])]);
-        qo.push(ina ? k : own[i]);
+        const t = si / (si - sj);
+        const vx = px[i] + t * (px[j] - px[i]);
+        const vy = py[i] + t * (py[j] - py[i]);
+        qx[qn] = vx; qy[qn] = vy; qo[qn] = ina ? k : po[i]; qn++;
+        const v2 = vx * vx + vy * vy;
+        if (v2 > nr2) nr2 = v2;
+        if (vx < nMinX) nMinX = vx;
+        if (vx > nMaxX) nMaxX = vx;
+        if (vy < nMinY) nMinY = vy;
+        if (vy > nMaxY) nMaxY = vy;
       }
     }
-    if (Q.length < 3) return null;
-    P = Q;
-    own = qo;
-    r2 = 0;
-    for (let i = 0; i < P.length; i++) {
-      const q2 = P[i][0] * P[i][0] + P[i][1] * P[i][1];
-      if (q2 > r2) r2 = q2;
+    if (qn < 3) return null;
+    const tx0 = px; px = qx; qx = tx0;
+    const ty0 = py; py = qy; qy = ty0;
+    const to0 = po; po = qo; qo = to0;
+    n = qn;
+    r2 = nr2;
+    minX = nMinX; maxX = nMaxX; minY = nMinY; maxY = nMaxY;
+    if (r2 < 1) {
+      const rho = Math.atanh(Math.min(1 - 1e-15, Math.sqrt(r2)));
+      zCutoff = Math.cosh(2 * rho) * (1 + 1e-9);
+    } else {
+      zCutoff = CK_Z_INF;
     }
   }
 
   // Drop zero-length degenerate edges and phantom wall slivers lying strictly on/outside the unit circle.
   const keepP = [];
   const keepO = [];
-  const inside = (q) => q[0] * q[0] + q[1] * q[1] < 1 - 1e-10;
-  for (let i = 0; i < P.length; i++) {
-    const j = (i + 1) % P.length;
-    if (Math.hypot(P[j][0] - P[i][0], P[j][1] - P[i][1]) < 1e-6) continue;
-    if (own[i] >= 0) {
-      if (segMinR2(P[i], P[j]) >= 1 - 1e-7) continue;
-      if (inside(P[i]) && inside(P[j]) && dist(kleinToHyp(P[i]), kleinToHyp(P[j])) <= 1e-7) continue;
+  for (let i = 0; i < n; i++) {
+    const j = i + 1 < n ? i + 1 : 0;
+    const ax = px[i], ay = py[i], bx = px[j], by = py[j];
+    const dx = bx - ax, dy = by - ay;
+    if (Math.hypot(dx, dy) < 1e-6) continue;
+    const oi = po[i];
+    if (oi >= 0) {
+      const l2 = dx * dx + dy * dy;
+      let mr2;
+      if (l2 < 1e-24) mr2 = ax * ax + ay * ay;
+      else {
+        const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2));
+        const mx = ax + t * dx, my = ay + t * dy;
+        mr2 = mx * mx + my * my;
+      }
+      if (mr2 >= 1 - 1e-7) continue;
+      const ar2 = ax * ax + ay * ay, br2 = bx * bx + by * by;
+      if (ar2 < 1 - 1e-10 && br2 < 1 - 1e-10) {
+        const ka = 1 / Math.sqrt(Math.max(1e-300, 1 - ar2));
+        const kb = 1 / Math.sqrt(Math.max(1e-300, 1 - br2));
+        const d0 = ax * ka - bx * kb, d1 = ay * ka - by * kb, d2 = ka - kb;
+        const m = d0 * d0 + d1 * d1 - d2 * d2;
+        if (2 * Math.asinh(Math.sqrt(m > 0 ? m : 0) / 2) <= 1e-7) continue;
+      }
     }
-    keepP.push(P[i]);
-    keepO.push(own[i]);
+    keepP.push([ax, ay]);
+    keepO.push(oi);
   }
-  return keepP.length >= 3 ? { P: keepP, own: keepO } : { P, own };
+  if (keepP.length >= 3) return { P: keepP, own: keepO };
+  const P = new Array(n), own = new Array(n);
+  for (let i = 0; i < n; i++) { P[i] = [px[i], py[i]]; own[i] = po[i]; }
+  return { P, own };
 }
 
 /**
@@ -768,154 +1021,381 @@ export function buildFluidDomain(model) {
 
   const C0 = toOrigin(p0);
   const C0inv = inv(C0);
-  // Stand local geometry directly on domPants with p0 at ORIGIN so domain is bit-independent of st.view/st.root.
-  const geoC = geometry({ ...st, root: domPants, view: C0 });
-  const M0ci = inv(geoC.M[domPants]);
+  // Stand local walk directly on domPants with p0 at ORIGIN so domain is bit-independent of st.view/st.root.
+  // geo.hex and geo.nb are intrinsic (independent of root/view), so start = { y: domPants, par: 0, M: C0 } and M0ci = C0inv.
+  const M0ci = C0inv;
   // (a cone point over a crown: the flip across the top pair of pants is a symmetry of THAT pair's frame. Where the
   // domain could not stand on it, its hexagon being flat, as with the cone point of order 2 of 2*32, the domain
   // stands on a pair of pants below, and there the tiles of both parities are the group, as in pane.js.)
   const isConeCrown = st.mirrorDouble === 'cone-crown';
   const domTop = !!(st.pants[domPants] && st.pants[domPants][1] && st.pants[domPants][1].twin);
   const allowBothPar = st.mirrorDouble === 'poly' || st.mirrorDouble === 'two-border' || st.mirrorDouble === 'half-funnel' || (isConeCrown && !domTop);
-  const topFlip = isConeCrown && domTop ? mul(mul(geoC.M[domPants], FLIP_X), M0ci) : null;
+  const topFlip = isConeCrown && domTop ? mul(mul(C0, FLIP_X), M0ci) : null;
+  const allowFlip = !!(st.B || st.X || st.mirrorDouble);
 
   const els = [];
-  const seen = new Seen(2e-3);
-  seen.add([0, 0, 1], false);
-
-  const take = (g, flip, hops = 0, errBound = 0) => {
-    const w = [g[2], g[5], g[8]];
-    if (!(w[2] > 1 + 1e-6) || !(w[2] <= Z_FAR) || !Number.isFinite(w[0] + w[1] + w[2])) return false;
-    const oe = o21Err(g);
-    if (!(oe <= (hops === 0 ? 1e-4 * w[2] : 1e-7 * w[2]))) return false;
-    const totalErr = Math.max(errBound, oe);
-    if (hops > 0 && totalErr > 1e-6) return false;
-    const gm = tidy(g);
-    const wm = [gm[2], gm[5], gm[8]];
-    const flm = det(gm) < 0;
-    if (!seen.add(wm, flm)) return false;
-    els.push({ g: gm, w: wm, flip: flm, hops, err: totalErr });
-    return true;
-  };
-
+  const seen = acquireSeen(2e-3, 1024);
+  const tileSeen = acquireTileSet();
+  let finalPoly = null;
   let surfArea = areaOf(st.orders, st.H || 0, mirrorsOf(st), st.X || 0, st.halfFunnels || 0);
   const isCompact = !cusped(st) && !(st.F > 0) && !(st.halfFunnels > 0);
 
-  let finalPoly = null;
-  let prevSig = null;
+  // Reuse module-level scratch buffers for zero-alloc matrix ops inside take & BFS
+  const _mTmp = _domMTmp;
+  const _gTmp = _domGTmp;
+  const _gTidy = _domGTidy;
+  const _v3 = _domV3;
 
-  for (const reach of REACHES) {
-    const z = Math.cosh(reach);
-    for (const t of tilesWithin(geoC, z)) {
-      if (t.y !== domPants) continue;
-      if (!allowBothPar && t.par !== 0) continue;
-      const g = mul(t.M, M0ci);
-      const flip = det(g) < 0;
-      if (flip && !(st.B || st.X || st.mirrorDouble)) continue;
-      take(g, flip, 0, Math.max(1e-13 * g[8], o21Err(g)));
+  try {
+    seen.addXYZ(0, 0, 1, false);
+
+    // Maintain stably sorted index list of `els` across clips to avoid re-sorting already-sorted prefixes.
+    let sortedOrder = [];
+    let sortedLen = 0;
+    let elsDirty = false;
+    const getSortedOrder = () => {
+      const len = els.length;
+      if (sortedLen === len) return sortedOrder;
+      if (sortedLen === 0) {
+        const arr = new Array(len);
+        for (let i = 0; i < len; i++) arr[i] = i;
+        arr.sort((a, b) => els[a].w[2] - els[b].w[2]);
+        sortedOrder = arr;
+        sortedLen = len;
+        return sortedOrder;
+      }
+      const addLen = len - sortedLen;
+      const added = new Array(addLen);
+      for (let i = 0; i < addLen; i++) added[i] = sortedLen + i;
+      added.sort((a, b) => els[a].w[2] - els[b].w[2]);
+      const merged = new Array(len);
+      let ia = 0, ib = 0, outI = 0;
+      while (ia < sortedLen && ib < addLen) {
+        if (els[sortedOrder[ia]].w[2] <= els[added[ib]].w[2]) merged[outI++] = sortedOrder[ia++];
+        else merged[outI++] = added[ib++];
+      }
+      while (ia < sortedLen) merged[outI++] = sortedOrder[ia++];
+      while (ib < addLen) merged[outI++] = added[ib++];
+      sortedOrder = merged;
+      sortedLen = len;
+      return sortedOrder;
+    };
+
+    const takeFromMat = (g, flipKnown, hops = 0, errBound = 0, preErr = -1) => {
+      const w0 = g[2], w1 = g[5], w2 = g[8];
+      if (!(w2 > 1 + 1e-6) || !(w2 <= Z_FAR) || !Number.isFinite(w0 + w1 + w2)) return false;
+      const oe = preErr >= 0 ? preErr : o21Err(g);
+      if (!(oe <= (hops === 0 ? 1e-4 * w2 : 1e-7 * w2))) return false;
+      const totalErr = errBound > oe ? errBound : oe;
+      if (hops > 0 && totalErr > 1e-6) return false;
+      tidyExactInto(_gTidy, g);
+      const wm0 = _gTidy[2], wm1 = _gTidy[5], wm2 = _gTidy[8];
+      const flm = flipKnown !== null ? flipKnown : det(_gTidy) < 0;
+      if (!seen.addXYZ(wm0, wm1, wm2, flm)) return false;
+      const gm = [_gTidy[0], _gTidy[1], wm0, _gTidy[3], _gTidy[4], wm1, _gTidy[6], _gTidy[7], wm2];
+      const wm = [wm0, wm1, wm2];
+      els.push({ id: els.length, g: gm, w: wm, flip: flm, hops, err: totalErr, invDone: false });
+      elsDirty = true;
+      return true;
+    };
+
+    // Precompute r.M * hex[r.y].centre and det(r.M) < 0 for each neighbor edge in geo.nb so BFS checks cz in 3 muls.
+    let nbCentres = geo._domNbCentres;
+    let nbFlips = geo._domNbFlips;
+    if (!nbCentres) {
+      nbCentres = new Array(geo.nb.length);
+      nbFlips = new Array(geo.nb.length);
+      for (let y = 0; y < geo.nb.length; y++) {
+        nbCentres[y] = [null, null];
+        nbFlips[y] = [null, null];
+        for (let par = 0; par < 2; par++) {
+          const list = geo.nb[y][par];
+          const arr = new Float64Array(list.length * 3);
+          const fl = new Uint8Array(list.length);
+          for (let k = 0; k < list.length; k++) {
+            const r = list[k], c0 = geo.hex[r.y].centre, rM = r.M;
+            arr[k * 3] = rM[0] * c0[0] + rM[1] * c0[1] + rM[2] * c0[2];
+            arr[k * 3 + 1] = rM[3] * c0[0] + rM[4] * c0[1] + rM[5] * c0[2];
+            arr[k * 3 + 2] = rM[6] * c0[0] + rM[7] * c0[1] + rM[8] * c0[2];
+            fl[k] = det(rM) < 0 ? 1 : 0;
+          }
+          nbCentres[y][par] = arr;
+          nbFlips[y][par] = fl;
+        }
+      }
+      geo._domNbCentres = nbCentres;
+      geo._domNbFlips = nbFlips;
+    }
+
+    // Fast flat-typed-array tile BFS reusing pooled tileSeen and precomputed nbCentres (preserves exact tilesWithin BFS order)
+    const startC = apply(C0, geo.hex[domPants].centre);
+    const closedPairs = new Set();
+    const mc0 = M0ci[0], mc1 = M0ci[1], mc2 = M0ci[2], mc3 = M0ci[3], mc4 = M0ci[4], mc5 = M0ci[5], mc6 = M0ci[6], mc7 = M0ci[7], mc8 = M0ci[8];
+
+    const processDomTileFlat = (bM, off, par, flipByte) => {
+      if (!allowBothPar && par !== 0) return;
+      const flip = flipByte !== 0;
+      if (flip && !allowFlip) return;
+      const a0 = bM[off], a1 = bM[off + 1], a2 = bM[off + 2];
+      const a3 = bM[off + 3], a4 = bM[off + 4], a5 = bM[off + 5];
+      const a6 = bM[off + 6], a7 = bM[off + 7], a8 = bM[off + 8];
+      const g8 = a6 * mc2 + a7 * mc5 + a8 * mc8;
+      if (!topFlip) {
+        if (!(g8 > 1 + 1e-6) || !(g8 <= Z_FAR)) return;
+        const g2 = a0 * mc2 + a1 * mc5 + a2 * mc8;
+        const g5 = a3 * mc2 + a4 * mc5 + a5 * mc8;
+        if (seen.hasXYZ(g2, g5, g8, flip)) return;
+      }
+      _gTmp[0] = a0 * mc0 + a1 * mc3 + a2 * mc6; _gTmp[1] = a0 * mc1 + a1 * mc4 + a2 * mc7; _gTmp[2] = a0 * mc2 + a1 * mc5 + a2 * mc8;
+      _gTmp[3] = a3 * mc0 + a4 * mc3 + a5 * mc6; _gTmp[4] = a3 * mc1 + a4 * mc4 + a5 * mc7; _gTmp[5] = a3 * mc2 + a4 * mc5 + a5 * mc8;
+      _gTmp[6] = a6 * mc0 + a7 * mc3 + a8 * mc6; _gTmp[7] = a6 * mc1 + a7 * mc4 + a8 * mc7; _gTmp[8] = g8;
+      const oe = o21Err(_gTmp);
+      const eb = 1e-13 * g8;
+      takeFromMat(_gTmp, flip, 0, eb > oe ? eb : oe, oe);
       if (topFlip) {
-        const g2 = mul(g, topFlip);
-        take(g2, det(g2) < 0, 0, Math.max(1e-13 * g2[8], o21Err(g2)));
+        _domG1Tmp.set(_gTmp);
+        mulInto(_gTmp, _domG1Tmp, topFlip);
+        const flip2 = det(_gTmp) < 0;
+        const oe2 = o21Err(_gTmp);
+        const eb2 = 1e-13 * _gTmp[8];
+        takeFromMat(_gTmp, flip2, 0, eb2 > oe2 ? eb2 : oe2, oe2);
       }
-    }
+    };
 
-    let closedExact = false;
-    if (els.length) {
-      const baseNear = els.filter((e) => e.hops === 0).sort((a, b) => a.w[2] - b.w[2]).slice(0, 48);
-      for (let round = 0; round < 3; round++) {
-        const poly = clipKleinDomain(els);
-        if (!poly) break;
-        finalPoly = poly;
-        if (isCompact) {
-          let rim = 0;
-          for (let i = 0; i < poly.own.length; i++) if (poly.own[i] < 0) rim++;
-          if (rim === 0 && poly.P.every((p) => p[0] * p[0] + p[1] * p[1] < 1 - 1e-12)) {
-            const area = polyAreaHyp(poly.P.map(kleinToHyp));
-            if (Math.abs(area - surfArea) < 1e-3 * (1 + surfArea)) {
-              closedExact = true;
-              break;
+    let prevSig = null;
+
+    for (let rIdx = 0; rIdx < REACHES.length; rIdx++) {
+      const reach = REACHES[rIdx];
+      const z = Math.cosh(reach);
+
+      tileSeen.clear();
+      _v3[0] = startC[0]; _v3[1] = startC[1]; _v3[2] = startC[2];
+      tileSeen.add(domPants, 0, _v3);
+      _bfsY[0] = domPants;
+      _bfsPar[0] = 0;
+      _bfsFlip[0] = 0;
+      _bfsM[0] = C0[0]; _bfsM[1] = C0[1]; _bfsM[2] = C0[2];
+      _bfsM[3] = C0[3]; _bfsM[4] = C0[4]; _bfsM[5] = C0[5];
+      _bfsM[6] = C0[6]; _bfsM[7] = C0[7]; _bfsM[8] = C0[8];
+      let qLen = 1;
+      if (rIdx === 0 && topFlip) processDomTileFlat(_bfsM, 0, 0, 0);
+
+      for (let q = 0; q < qLen && qLen < 60000; q++) {
+        const ty = _bfsY[q], tpar = _bfsPar[q], tfl = _bfsFlip[q];
+        const off = q * 9;
+        const m0 = _bfsM[off], m1 = _bfsM[off + 1], m2 = _bfsM[off + 2];
+        const m3 = _bfsM[off + 3], m4 = _bfsM[off + 4], m5 = _bfsM[off + 5];
+        const m6 = _bfsM[off + 6], m7 = _bfsM[off + 7], m8 = _bfsM[off + 8];
+        const list = geo.nb[ty][tpar];
+        const rcArr = nbCentres[ty][tpar];
+        const flArr = nbFlips[ty][tpar];
+        for (let k = 0; k < list.length; k++) {
+          const rc0 = rcArr[k * 3], rc1 = rcArr[k * 3 + 1], rc2 = rcArr[k * 3 + 2];
+          const cz = m6 * rc0 + m7 * rc1 + m8 * rc2;
+          if (cz > z) continue;
+          const r = list[k];
+          _v3[0] = m0 * rc0 + m1 * rc1 + m2 * rc2;
+          _v3[1] = m3 * rc0 + m4 * rc1 + m5 * rc2;
+          _v3[2] = cz;
+          if (!tileSeen.add(r.y, r.par, _v3)) continue;
+          if (qLen >= _bfsCap) ensureBfsCap(qLen + 1);
+          const nOff = qLen * 9;
+          const rM = r.M;
+          const b0 = rM[0], b1 = rM[1], b2 = rM[2], b3 = rM[3], b4 = rM[4], b5 = rM[5], b6 = rM[6], b7 = rM[7], b8 = rM[8];
+          _bfsM[nOff]     = m0 * b0 + m1 * b3 + m2 * b6; _bfsM[nOff + 1] = m0 * b1 + m1 * b4 + m2 * b7; _bfsM[nOff + 2] = m0 * b2 + m1 * b5 + m2 * b8;
+          _bfsM[nOff + 3] = m3 * b0 + m4 * b3 + m5 * b6; _bfsM[nOff + 4] = m3 * b1 + m4 * b4 + m5 * b7; _bfsM[nOff + 5] = m3 * b2 + m4 * b5 + m5 * b8;
+          _bfsM[nOff + 6] = m6 * b0 + m7 * b3 + m8 * b6; _bfsM[nOff + 7] = m6 * b1 + m7 * b4 + m8 * b7; _bfsM[nOff + 8] = m6 * b2 + m7 * b5 + m8 * b8;
+          const nfl = tfl ^ flArr[k];
+          _bfsY[qLen] = r.y;
+          _bfsPar[qLen] = r.par;
+          _bfsFlip[qLen] = nfl;
+          qLen++;
+          if (r.y === domPants) processDomTileFlat(_bfsM, nOff, r.par, nfl);
+          if (qLen >= 60000) break;
+        }
+      }
+
+      let closedExact = false;
+      if (els.length) {
+        const baseNear = [];
+        const ord0 = getSortedOrder();
+        for (let i = 0; i < ord0.length && baseNear.length < 48; i++) {
+          const e = els[ord0[i]];
+          if (e.hops === 0) baseNear.push(e);
+        }
+        for (let round = 0; round < 3; round++) {
+          const poly = clipKleinDomain(els, getSortedOrder());
+          elsDirty = false;
+          if (!poly) break;
+          finalPoly = poly;
+          if (isCompact) {
+            let rim = 0;
+            for (let i = 0; i < poly.own.length; i++) if (poly.own[i] < 0) rim++;
+            if (rim === 0) {
+              let allIn = true;
+              for (let i = 0; i < poly.P.length; i++) {
+                const pp = poly.P[i];
+                if (!(pp[0] * pp[0] + pp[1] * pp[1] < 1 - 1e-12)) { allIn = false; break; }
+              }
+              if (allIn) {
+                const area = polyAreaHyp(poly.P.map(kleinToHyp));
+                if (Math.abs(area - surfArea) < 1e-3 * (1 + surfArea)) {
+                  closedExact = true;
+                  break;
+                }
+              }
             }
           }
-        }
-        const ownerIdx = [...new Set(poly.own.filter((q) => q >= 0))];
-        const owners = ownerIdx.map((q) => els[q]);
-        const before = els.length;
-
-        for (const a of owners) {
-          take(inv(a.g), a.flip, a.hops, a.err * 2);
-        }
-
-        for (const a of owners) {
-          if (a.hops > 1) continue;
-          for (const b of baseNear) {
-            const prod8 = a.g[8] * b.g[8];
-            const baseErr = a.err + b.err + 1e-13 * prod8;
-            for (const g of [mul(a.g, b.g), mul(b.g, a.g)]) {
-              if (!(g[8] > 1 + 1e-5) || g[8] > Z_FAR) continue;
-              const errG = (prod8 / Math.max(1, g[8])) * baseErr;
-              if (errG > 1e-6) continue;
-              take(g, a.flip !== b.flip, a.hops + 1, errG);
+          const ownerSeen = new Set();
+          const owners = [];
+          for (let i = 0; i < poly.own.length; i++) {
+            const q = poly.own[i];
+            if (q >= 0 && !ownerSeen.has(q)) {
+              ownerSeen.add(q);
+              owners.push(els[q]);
             }
           }
+          const before = els.length;
+
+          for (let oi = 0; oi < owners.length; oi++) {
+            const a = owners[oi];
+            if (a.invDone) continue;
+            a.invDone = true;
+            const ag = a.g;
+            const iw0 = -ag[6], iw1 = -ag[7], iw2 = ag[8];
+            if (iw2 > 1 + 1e-6 && iw2 <= Z_FAR && !seen.hasXYZ(iw0, iw1, iw2, a.flip)) {
+              _mTmp[0] = ag[0]; _mTmp[1] = ag[3]; _mTmp[2] = iw0;
+              _mTmp[3] = ag[1]; _mTmp[4] = ag[4]; _mTmp[5] = iw1;
+              _mTmp[6] = -ag[2]; _mTmp[7] = -ag[5]; _mTmp[8] = iw2;
+              takeFromMat(_mTmp, a.flip, a.hops, a.err * 2);
+            }
+          }
+
+          for (let oi = 0; oi < owners.length; oi++) {
+            const a = owners[oi];
+            if (a.hops > 1) continue;
+            const ag = a.g, aid = a.id, aFlip = a.flip, aErr = a.err, aHops1 = a.hops + 1;
+            const a0 = ag[0], a1 = ag[1], a2 = ag[2], a3 = ag[3], a4 = ag[4], a5 = ag[5], a6 = ag[6], a7 = ag[7], a8 = ag[8];
+            const aBase = aid * 32768;
+            for (let bi = 0; bi < baseNear.length; bi++) {
+              const b = baseNear[bi];
+              const pk = aBase + b.id;
+              if (closedPairs.has(pk)) continue;
+              closedPairs.add(pk);
+              const bg = b.g;
+              const b0 = bg[0], b1 = bg[1], b2 = bg[2], b3 = bg[3], b4 = bg[4], b5 = bg[5], b6 = bg[6], b7 = bg[7], b8 = bg[8];
+              const prod8 = a8 * b8;
+              const baseErr = aErr + b.err + 1e-13 * prod8;
+              const flipAB = aFlip !== b.flip;
+
+              // Candidate 1: a.g * b.g (check g[8], errG, and seen.hasXYZ before full 3x3 mul!)
+              const g1_8 = a6 * b2 + a7 * b5 + a8 * b8;
+              if (g1_8 > 1 + 1e-5 && g1_8 <= Z_FAR) {
+                const errG = (prod8 / (g1_8 > 1 ? g1_8 : 1)) * baseErr;
+                if (errG <= 1e-6) {
+                  const g1_2 = a0 * b2 + a1 * b5 + a2 * b8;
+                  const g1_5 = a3 * b2 + a4 * b5 + a5 * b8;
+                  if (!seen.hasXYZ(g1_2, g1_5, g1_8, flipAB)) {
+                    mulInto(_gTmp, ag, bg);
+                    takeFromMat(_gTmp, flipAB, aHops1, errG);
+                  }
+                }
+              }
+
+              // Candidate 2: b.g * a.g
+              const g2_8 = b6 * a2 + b7 * a5 + b8 * a8;
+              if (g2_8 > 1 + 1e-5 && g2_8 <= Z_FAR) {
+                const errG = (prod8 / (g2_8 > 1 ? g2_8 : 1)) * baseErr;
+                if (errG <= 1e-6) {
+                  const g2_2 = b0 * a2 + b1 * a5 + b2 * a8;
+                  const g2_5 = b3 * a2 + b4 * a5 + b5 * a8;
+                  if (!seen.hasXYZ(g2_2, g2_5, g2_8, flipAB)) {
+                    mulInto(_gTmp, bg, ag);
+                    takeFromMat(_gTmp, flipAB, aHops1, errG);
+                  }
+                }
+              }
+            }
+          }
+          if (els.length === before || els.length > 20000) break;
         }
-        if (els.length === before || els.length > 20000) break;
       }
-    }
 
-    if (!closedExact) finalPoly = clipKleinDomain(els);
-    if (!finalPoly) continue;
-    if (closedExact) break;
+      if (!closedExact && (elsDirty || !finalPoly)) {
+        finalPoly = clipKleinDomain(els, getSortedOrder());
+        elsDirty = false;
+      }
+      if (!finalPoly) continue;
+      if (closedExact) break;
 
-    let rimEdges = 0;
-    const ownerSet = new Set();
-    for (let i = 0; i < finalPoly.own.length; i++) {
-      const o = finalPoly.own[i];
-      if (o < 0) rimEdges++;
-      else ownerSet.add(o);
-    }
-    const ownerSig = [...ownerSet].sort((a, b) => a - b).join(',');
+      let rimEdges = 0;
+      const ownerSet = new Set();
+      for (let i = 0; i < finalPoly.own.length; i++) {
+        const o = finalPoly.own[i];
+        if (o < 0) rimEdges++;
+        else ownerSet.add(o);
+      }
+      const ownerSig = [...ownerSet].sort((a, b) => a - b).join(',');
 
-    if (isCompact) {
-      if (rimEdges === 0) {
-        const insideAll = finalPoly.P.every((p) => p[0] * p[0] + p[1] * p[1] < 1 - 1e-12);
-        if (insideAll) {
-          const polyArea = polyAreaHyp(finalPoly.P.map(kleinToHyp));
-          if (Math.abs(polyArea - surfArea) < 1e-3 * (1 + surfArea)) break;
+      if (isCompact) {
+        if (rimEdges === 0) {
+          let insideAll = true;
+          for (let i = 0; i < finalPoly.P.length; i++) {
+            const pp = finalPoly.P[i];
+            if (!(pp[0] * pp[0] + pp[1] * pp[1] < 1 - 1e-12)) { insideAll = false; break; }
+          }
+          if (insideAll) {
+            const polyArea = polyAreaHyp(finalPoly.P.map(kleinToHyp));
+            if (Math.abs(polyArea - surfArea) < 1e-3 * (1 + surfArea)) break;
+          }
+          if (prevSig !== null && ownerSig === prevSig) break;
         }
-        if (prevSig !== null && ownerSig === prevSig) break;
+      } else if (reach >= 6.8 && prevSig !== null && ownerSig === prevSig && ((st.F || 0) > 0 || rimEdges === 0)) {
+        break;
       }
-    } else if (reach >= 6.8 && prevSig !== null && ownerSig === prevSig && ((st.F || 0) > 0 || rimEdges === 0)) {
-      break;
-    }
 
-    prevSig = ownerSig;
+      prevSig = ownerSig;
+    }
+  } finally {
+    releaseSeen(seen);
+    releaseTileSet(tileSeen);
   }
 
   // Extract owner walls and ensure every selected wall's inverse is included if distinct.
-  const wallSeen = new Seen(2e-3);
-  wallSeen.add([0, 0, 1], false);
+  const wallSeen = acquireSeen(2e-3, 128);
   const selected = [];
-  const addWall = (g) => {
-    const gm = tidy(g);
-    const w = [gm[2], gm[5], gm[8]];
-    const flip = det(gm) < 0;
-    if (!(w[2] > 1 + 1e-6)) return;
-    if (wallSeen.add(w, flip)) {
-      selected.push({ w, g: gm, gInv: tidy(inv(gm)), flip });
-    }
-  };
+  try {
+    wallSeen.addXYZ(0, 0, 1, false);
+    const addWall = (g) => {
+      tidyExactInto(_gTidy, g);
+      const w0 = _gTidy[2], w1 = _gTidy[5], w2 = _gTidy[8];
+      if (!(w2 > 1 + 1e-6)) return;
+      const flip = det(_gTidy) < 0;
+      if (wallSeen.addXYZ(w0, w1, w2, flip)) {
+        const gm = [_gTidy[0], _gTidy[1], w0, _gTidy[3], _gTidy[4], w1, _gTidy[6], _gTidy[7], w2];
+        _mTmp[0] = gm[0]; _mTmp[1] = gm[3]; _mTmp[2] = -gm[6];
+        _mTmp[3] = gm[1]; _mTmp[4] = gm[4]; _mTmp[5] = -gm[7];
+        _mTmp[6] = -gm[2]; _mTmp[7] = -gm[5]; _mTmp[8] = gm[8];
+        tidyExactInto(_gTidy, _mTmp);
+        const gInv = [_gTidy[0], _gTidy[1], _gTidy[2], _gTidy[3], _gTidy[4], _gTidy[5], _gTidy[6], _gTidy[7], _gTidy[8]];
+        selected.push({ w: [w0, w1, w2], g: gm, gInv, flip });
+      }
+    };
 
-  if (finalPoly) {
-    const used = new Set();
-    for (let i = 0; i < finalPoly.own.length; i++) {
-      const q = finalPoly.own[i];
-      if (q >= 0 && !used.has(q)) {
-        used.add(q);
-        const e = els[q];
-        addWall(e.g);
-        addWall(inv(e.g));
+    if (finalPoly) {
+      const used = new Set();
+      for (let i = 0; i < finalPoly.own.length; i++) {
+        const q = finalPoly.own[i];
+        if (q >= 0 && !used.has(q)) {
+          used.add(q);
+          const e = els[q];
+          addWall(e.g);
+          addWall(inv(e.g));
+        }
       }
     }
+  } finally {
+    releaseSeen(wallSeen);
   }
 
   selected.sort((a, b) => a.w[2] - b.w[2]);
@@ -1023,17 +1503,20 @@ export function buildFluidDomain(model) {
 /**
  * Float64 greedy Dirichlet descent folding `q` into `domain`.
  */
+const _fpM0 = new Float64Array(9), _fpM1 = new Float64Array(9);
 export function foldPoint(domain, q, maxSteps = 48) {
-  let curQ = [q[0], q[1], Math.hypot(1, q[0], q[1])];
-  let M = I3.slice();
+  let q0 = q[0], q1 = q[1], q2 = Math.hypot(1, q0, q1);
   let flip = false;
   let steps = 0;
   const walls = domain.walls || [];
+  let mCur = _fpM0, mNxt = _fpM1;
+  mCur[0] = 1; mCur[1] = 0; mCur[2] = 0;
+  mCur[3] = 0; mCur[4] = 1; mCur[5] = 0;
+  mCur[6] = 0; mCur[7] = 0; mCur[8] = 1;
 
   for (let s = 0; s < maxSteps; s++) {
     let bestWall = null;
-    let bestZn = curQ[2];
-    const q0 = curQ[0], q1 = curQ[1], q2 = curQ[2];
+    let bestZn = q2;
     for (let i = 0; i < walls.length; i++) {
       const wall = walls[i];
       const w = wall.w;
@@ -1044,14 +1527,24 @@ export function foldPoint(domain, q, maxSteps = 48) {
       }
     }
     if (!bestWall || !(bestZn < q2 - 1e-9 * q2)) break;
-    curQ = apply(bestWall.gInv, curQ);
-    curQ[2] = Math.hypot(1, curQ[0], curQ[1]);
-    M = mul(bestWall.gInv, M);
+    const gi = bestWall.gInv;
+    const n0 = gi[0] * q0 + gi[1] * q1 + gi[2] * q2;
+    const n1 = gi[3] * q0 + gi[4] * q1 + gi[5] * q2;
+    q0 = n0;
+    q1 = n1;
+    q2 = Math.hypot(1, n0, n1);
+    mulInto(mNxt, gi, mCur);
+    const tmp = mCur; mCur = mNxt; mNxt = tmp;
     flip = flip !== bestWall.flip;
     steps++;
   }
 
-  return { q: curQ, M, flip, steps };
+  return {
+    q: [q0, q1, q2],
+    M: [mCur[0], mCur[1], mCur[2], mCur[3], mCur[4], mCur[5], mCur[6], mCur[7], mCur[8]],
+    flip,
+    steps,
+  };
 }
 
 /**
@@ -1173,67 +1666,188 @@ export function pushforwardVel(M, zFrom, vFrom) {
 }
 
 /**
- * Symmetric nearby copies of a folded splat inside the expanded simulation box.
+ * Symmetric nearby copies of a folded spherical splat around `domain.p0`, pushing forward two basis vectors in one pass.
  */
-export function nearbySplatCopies(domain, qIn, vIn, rHyp, maxCopies = MAX_SPLAT_COPIES) {
-  const qBase = [qIn[0], qIn[1], Math.hypot(1, qIn[0], qIn[1])];
-  const zIn = toDisc(qBase);
+export function nearbySplatCopiesS2(domain, pIn, vAIn, vBIn, _rS, maxCopies = MAX_SPLAT_COPIES) {
+  const f = foldSpherePoint(domain, pIn);
+  const q0 = f.q;
+  const vARaw = apply3(f.M, vAIn);
+  const dA = dot3(vARaw, q0);
+  const vA0 = [vARaw[0] - dA * q0[0], vARaw[1] - dA * q0[1], vARaw[2] - dA * q0[2]];
+  const vBRaw = apply3(f.M, vBIn);
+  const dB = dot3(vBRaw, q0);
+  const vB0 = [vBRaw[0] - dB * q0[0], vBRaw[1] - dB * q0[1], vBRaw[2] - dB * q0[2]];
+
+  const group = domain.group || [];
+  const p0 = domain.p0 || [0, 0, 1];
+  const cands = new Array(group.length);
+  for (let k = 0; k < group.length; k++) {
+    const g = group[k];
+    const pk = norm3(apply3(g, q0));
+    const va = apply3(g, vA0);
+    const vb = apply3(g, vB0);
+    const isId = Math.abs(g[0] - 1) + Math.abs(g[4] - 1) + Math.abs(g[8] - 1) < 1e-9 && det3(g) > 0;
+    const score = dot3(pk, p0) + (isId ? 1e-12 : 0);
+    cands[k] = { p: pk, a: va, l: vb, score };
+  }
+  cands.sort((a, b) => b.score - a.score);
+  const n = Math.min(maxCopies, cands.length);
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) out[i] = { p: cands[i].p, a: cands[i].a, l: cands[i].l };
+  return out;
+}
+
+/**
+ * Symmetric nearby copies of a folded splat inside the expanded simulation box.
+ * Internal shared BFS supporting 1 vector (`vB === null`) or 2 vectors (`vB !== null`) in a single walk.
+ */
+function nearbySplatCopiesImpl(domain, qIn, vA, vB, rHyp, maxCopies) {
+  const qB0 = qIn[0], qB1 = qIn[1], qB2 = Math.hypot(1, qB0, qB1);
+  const qBase = [qB0, qB1, qB2];
+  const kIn = 1 / (1 + qB2);
+  const zIn0 = qB0 * kIn, zIn1 = qB1 * kIn;
   const walls = domain.walls || [];
+  const nWalls = walls.length;
 
   const dc = domain.domCenter || [0, 0];
   const dh = domain.domHalf || [domain.rBox, domain.rBox];
-  const inExpandedBox = (zK) => {
-    const r2 = zK[0] * zK[0] + zK[1] * zK[1];
-    if (r2 >= 0.996) return false;
-    const margin = 2.2 * rHyp * Math.max(0.05, 0.5 * (1 - r2));
-    return Math.abs(zK[0] - dc[0]) <= dh[0] + margin && Math.abs(zK[1] - dc[1]) <= dh[1] + margin;
-  };
+  const dc0 = dc[0], dc1 = dc[1], dh0 = dh[0], dh1 = dh[1];
+  const rHyp22 = 2.2 * rHyp;
 
-  const kept = [{ g: I3, q: qBase, v: [vIn[0], vIn[1]] }];
-  const seen = new Seen();
-  seen.add([0, 0, 1], false);
+  // Hoist loop-invariant tangent basis & safeFromDisc(zIn) for pushforwardVel
+  const r2In = zIn0 * zIn0 + zIn1 * zIn1;
+  const sIn = 1 / Math.max(1e-9, 1 - r2In);
+  const e10 = sIn * (1 + zIn0 * zIn0 - zIn1 * zIn1), e11 = sIn * (2 * zIn0 * zIn1), e12 = sIn * (2 * zIn0);
+  const e20 = e11, e21 = sIn * (1 - zIn0 * zIn0 + zIn1 * zIn1), e22 = sIn * (2 * zIn1);
+  const vA30 = vA[0] * e10 + vA[1] * e20, vA31 = vA[0] * e11 + vA[1] * e21, vA32 = vA[0] * e12 + vA[1] * e22;
+  let vB30 = 0, vB31 = 0, vB32 = 0;
+  if (vB) {
+    vB30 = vB[0] * e10 + vB[1] * e20;
+    vB31 = vB[0] * e11 + vB[1] * e21;
+    vB32 = vB[0] * e12 + vB[1] * e22;
+  }
+  const pFrom = safeFromDisc(zIn0, zIn1);
+  const pf0 = pFrom[0], pf1 = pFrom[1], pf2 = pFrom[2];
 
-  // Precompute wall images of qBase so depth checks cost 3 multiplies before matrix products.
-  const wq = walls.map((wall) => apply(wall.g, qBase));
-  const qExpandLim = Math.max(400, 8 * qBase[2]);
-  const gExpandLim = Math.cosh(11);
+  const kept = vB
+    ? [{ q: qBase, a: [vA[0], vA[1]], l: [vB[0], vB[1]] }]
+    : [{ q: qBase, v: [vA[0], vA[1]] }];
 
-  const queue = [{ g: I3, flip: false, depth: 0, q2: qBase[2] }];
-  for (let head = 0; head < queue.length && queue.length < 1024; head++) {
-    const node = queue[head];
-    if (node.depth >= 4) continue;
-    const g = node.g;
-    const g6 = g[6], g7 = g[7], g8 = g[8];
+  const seen = acquireSeen(1e-3, 1024);
+  try {
+    seen.addXYZ(0, 0, 1, false);
 
-    for (let i = 0; i < walls.length; i++) {
-      const wall = walls[i];
-      const wqi = wq[i];
-      const qN2 = g6 * wqi[0] + g7 * wqi[1] + g8 * wqi[2];
-      if (qN2 > qExpandLim) continue;
+    // Precompute wall images of qBase in flat array so depth checks cost 3 multiplies before matrix products.
+    const wq = new Float64Array(nWalls * 3);
+    for (let i = 0; i < nWalls; i++) {
+      const wg = walls[i].g;
+      wq[i * 3] = wg[0] * qB0 + wg[1] * qB1 + wg[2] * qB2;
+      wq[i * 3 + 1] = wg[3] * qB0 + wg[4] * qB1 + wg[5] * qB2;
+      wq[i * 3 + 2] = wg[6] * qB0 + wg[7] * qB1 + wg[8] * qB2;
+    }
+    const qExpandLim = Math.max(400, 8 * qB2);
+    const gExpandLim = Math.cosh(11);
 
-      const gn = mul(g, wall.g);
-      if (gn[8] > gExpandLim) continue;
-      const flipN = node.flip !== wall.flip;
-      if (!seen.add([gn[2], gn[5], gn[8]], flipN)) continue;
+    const queue = [{ g: I3, flip: false, depth: 0 }];
+    for (let head = 0; head < queue.length && queue.length < 1024; head++) {
+      const node = queue[head];
+      const depth = node.depth;
+      if (depth >= 4) continue;
+      const g = node.g;
+      const g0 = g[0], g1 = g[1], g2 = g[2], g3 = g[3], g4 = g[4], g5 = g[5], g6 = g[6], g7 = g[7], g8 = g[8];
+      const isLeaf = depth === 3;
+      const nodeFlip = node.flip;
 
-      const qK = apply(gn, qBase);
-      qK[2] = Math.hypot(1, qK[0], qK[1]);
-      const zK = toDisc(qK);
+      for (let i = 0; i < nWalls; i++) {
+        const wqx = wq[i * 3], wqy = wq[i * 3 + 1], wqz = wq[i * 3 + 2];
+        const qN2 = g6 * wqx + g7 * wqy + g8 * wqz;
+        if (qN2 > qExpandLim) continue;
 
-      if (inExpandedBox(zK)) {
-        const pf = pushforwardVel(gn, zIn, vIn);
-        kept.push({ g: gn, q: pf.qTo, v: pf.vTo });
-      }
+        const wall = walls[i];
+        const w = wall.w;
+        const w0 = w[0], w1 = w[1], w2 = w[2];
+        const gn8 = g6 * w0 + g7 * w1 + g8 * w2;
+        if (gn8 > gExpandLim) continue;
 
-      if (node.depth + 1 < 4) {
-        queue.push({ g: gn, flip: flipN, depth: node.depth + 1, q2: qK[2] });
+        // Leaf fast-reject: depth-3 nodes are never enqueued, so if qK is strictly outside expanded box we skip Seen & mul!
+        if (isLeaf) {
+          const fk0 = g0 * wqx + g1 * wqy + g2 * wqz;
+          const fk1 = g3 * wqx + g4 * wqy + g5 * wqz;
+          const fk2 = Math.hypot(1, fk0, fk1);
+          const fkk = 1 / (1 + fk2);
+          const fz0 = fk0 * fkk, fz1 = fk1 * fkk;
+          const fr2 = fz0 * fz0 + fz1 * fz1;
+          if (fr2 >= 0.996 + 1e-6) continue;
+          const fMargin = rHyp22 * Math.max(0.05, 0.5 * (1 - fr2)) + 1e-6;
+          if (Math.abs(fz0 - dc0) > dh0 + fMargin || Math.abs(fz1 - dc1) > dh1 + fMargin) continue;
+        }
+
+        const gn2 = g0 * w0 + g1 * w1 + g2 * w2;
+        const gn5 = g3 * w0 + g4 * w1 + g5 * w2;
+        const flipN = nodeFlip !== wall.flip;
+        if (!seen.addXYZ(gn2, gn5, gn8, flipN)) continue;
+
+        const gn = mul(g, wall.g);
+        const qK0 = gn[0] * qB0 + gn[1] * qB1 + gn[2] * qB2;
+        const qK1 = gn[3] * qB0 + gn[4] * qB1 + gn[5] * qB2;
+        const qK2 = Math.hypot(1, qK0, qK1);
+        const kk = 1 / (1 + qK2);
+        const zK0 = qK0 * kk, zK1 = qK1 * kk;
+        const r2K = zK0 * zK0 + zK1 * zK1;
+        if (r2K < 0.996) {
+          const margin = rHyp22 * Math.max(0.05, 0.5 * (1 - r2K));
+          if (Math.abs(zK0 - dc0) <= dh0 + margin && Math.abs(zK1 - dc1) <= dh1 + margin) {
+            const qt0 = gn[0] * pf0 + gn[1] * pf1 + gn[2] * pf2;
+            const qt1 = gn[3] * pf0 + gn[4] * pf1 + gn[5] * pf2;
+            const qt2 = Math.hypot(1, qt0, qt1);
+            const kt = 1 / (1 + qt2);
+            const zt0 = qt0 * kt, zt1 = qt1 * kt;
+            const r2t = zt0 * zt0 + zt1 * zt1;
+            const st = 1 / Math.max(1e-9, 1 - r2t);
+            const te10 = st * (1 + zt0 * zt0 - zt1 * zt1), te11 = st * (2 * zt0 * zt1), te12 = st * (2 * zt0);
+            const te20 = te11, te21 = st * (1 - zt0 * zt0 + zt1 * zt1), te22 = st * (2 * zt1);
+            const vpA0 = gn[0] * vA30 + gn[1] * vA31 + gn[2] * vA32;
+            const vpA1 = gn[3] * vA30 + gn[4] * vA31 + gn[5] * vA32;
+            const vpA2 = gn[6] * vA30 + gn[7] * vA31 + gn[8] * vA32;
+            const outA = [vpA0 * te10 + vpA1 * te11 - vpA2 * te12, vpA0 * te20 + vpA1 * te21 - vpA2 * te22];
+            if (vB) {
+              const vpB0 = gn[0] * vB30 + gn[1] * vB31 + gn[2] * vB32;
+              const vpB1 = gn[3] * vB30 + gn[4] * vB31 + gn[5] * vB32;
+              const vpB2 = gn[6] * vB30 + gn[7] * vB31 + gn[8] * vB32;
+              const outB = [vpB0 * te10 + vpB1 * te11 - vpB2 * te12, vpB0 * te20 + vpB1 * te21 - vpB2 * te22];
+              kept.push({ q: [qt0, qt1, qt2], a: outA, l: outB });
+            } else {
+              kept.push({ q: [qt0, qt1, qt2], v: outA });
+            }
+          }
+        }
+
+        if (!isLeaf) {
+          queue.push({ g: gn, flip: flipN, depth: depth + 1 });
+        }
       }
     }
+  } finally {
+    releaseSeen(seen);
   }
 
   // Sort by hyperboloid height ascending (identity first, nearest domain-center copies preserved).
   kept.sort((a, b) => a.q[2] - b.q[2]);
-  return kept.slice(0, maxCopies).map(({ q, v }) => ({ q, v }));
+  return kept.length > maxCopies ? kept.slice(0, maxCopies) : kept;
+}
+
+/**
+ * Symmetric nearby copies of a folded splat inside the expanded simulation box.
+ */
+export function nearbySplatCopies(domain, qIn, vIn, rHyp, maxCopies = MAX_SPLAT_COPIES) {
+  return nearbySplatCopiesImpl(domain, qIn, vIn, null, rHyp, maxCopies);
+}
+
+/**
+ * Symmetric nearby copies of a folded splat pushing forward two tangent vectors (ahead, left) in one BFS walk.
+ */
+export function nearbySplatCopies2(domain, qIn, vA, vB, rHyp, maxCopies = MAX_SPLAT_COPIES) {
+  return nearbySplatCopiesImpl(domain, qIn, vA, vB, rHyp, maxCopies);
 }
 
 function interpHyp(p0, p1, d, t) {
