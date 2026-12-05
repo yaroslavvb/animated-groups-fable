@@ -17,6 +17,7 @@ import {
   buildJets, carryJets, easeJets, jetAnchors, jetNozzles, jetPackets, jetColor, wellColor, jetBase, jetRadius, bodyArea, cellAt,
   TUNE, JET_ENGINE, JET_INKS, MAX_JETS, MAX_WELLS, FADE_SEC, WIDTH_SEC, WELL_SEC,
   JET_LOOKS, setJetLook, jetLook, jetFlash, wellPhase, FLASH_SEC, FLASH_UP, FLASH_DOWN, WELL_FLASH_SEC, WELL_ON,
+  sparkTint, SPARK_WELL_ON, SPARK_EMITTERS,
 } from '../src/jets.js';
 
 const CHIPS = ['3333', '2222', '2223', '2345', '22222', '33333', '222222', '234567', '23∞', '∞∞∞∞', 'o33', 'oo', 'o2222', '333*', 'o*', '33*23', '22*∞', '22f', 'of', '222f'];
@@ -887,4 +888,80 @@ test('in the flashes a jet pushes harder, wider and whiter at its peak than betw
     for (let f = 0; f < 6 * TUNE.every; f++) if (jetPackets(even, f / 60, 1 / 60).slice(even.jets.length).some((p) => p.copies === even.wells[0].copies)) gaveEven++;
     assert.equal(gaveEven, 6);
   } finally { TUNE.hot = hot; setJetLook('fill'); }
+});
+
+// (his ask of Sat 5 Dec 2026, with a picture of Pavel Dobryakov's fluid: "there's also some bright dots that are going
+// in addition to just the regular streams")
+test('in a flash a jet throws sparks, more the nearer its peak; a well throws them outwards as its ink comes on; none in the even look, none on a sphere', () => {
+  const { m, d } = of('3333');
+  const keep = { sparks: TUNE.sparks, sparkWell: TUNE.sparkWell, sparkDay: TUNE.sparkDay, sparkOff: TUNE.sparkOff };
+  try {
+    setJetLook('glow');
+    const set = buildJets(m, d), j = set.jets[0], k = j.index, per = FLASH_SEC + 0.43 * (k % 5), ink = JET_INKS[j.ink % JET_INKS.length];
+    // one beat of the first jet, frame by frame: what it asks for is the square of the flash, added up
+    let born = 0, due = 0, low = 0, first = null;
+    const frames = Math.round(per * 60);
+    for (let f = 0; f < frames; f++) {
+      const t = f / 60, fl = jetFlash(k, t), pk = jetPackets(set, t, 1 / 60)[0];
+      if (fl > 0.15) due += TUNE.sparks * fl * fl / 60;
+      if (pk.sparks) {
+        born += pk.sparks;
+        first = first || pk;
+        assert.ok(fl > 0.15, `sparks ${t.toFixed(2)} s in, where the flash is at ${fl.toFixed(2)}`);
+        if (fl < 0.5) low += pk.sparks;
+        assert.ok(Number.isInteger(pk.sparks) && pk.sparks > 0 && pk.sparks <= 4);
+        assert.equal(pk.sparkFrom, 0);
+      }
+    }
+    assert.ok(Math.abs(born - due) <= 1.01, `a beat threw ${born} sparks; the flash's square over the beat makes ${due.toFixed(1)}`);
+    assert.ok(born >= 12 && born <= 80, `${born} sparks in a beat`);
+    assert.ok(low < 0.35 * born, `most of them while the flash is over half (${born - low} of ${born})`);
+    // what a packet says of them
+    const u = TUNE.speed * (j.base || j.radius) * j.gain;
+    assert.ok(Math.abs(first.sparkKick - TUNE.sparkKick * u) < 1e-9 * (1 + u) && first.sparkKick > 0, 'thrown at a part of the stream\'s own speed');
+    assert.equal(first.sparkSpread, TUNE.sparkSpread);
+    assert.ok(first.sparkRho > 0 && first.sparkRho <= first.radius, 'they begin inside the nozzle');
+    assert.ok(Math.abs(first.sparkSize - TUNE.sparkSize * (j.base || j.radius)) < 1e-12 && first.sparkSize > 0.05 * first.radius && first.sparkSize < 0.5 * first.radius, 'each a small part of the nozzle\'s width');
+    assert.ok(!first.sparkRadial);
+    // their colour: nearly white by night, never past white; a drop of the jet's own ink by day
+    assert.ok(first.sparkTint.every((c, i) => c >= ink.b[i] - 1e-12 && c <= 1) && Math.min(...first.sparkTint) > 0.7, `by night ${first.sparkTint.map((c) => c.toFixed(2))}`);
+    TUNE.sparkDay = 1;
+    assert.deepEqual(sparkTint(ink), [...ink.a]);
+    TUNE.sparkDay = 0;
+    // a well: outwards, while its ink is at its hottest, under its own number
+    const w = set.wells[0], wper = WELL_FLASH_SEC + 0.37 * (w.index % 7);
+    let wb = 0, wOn = 0;
+    for (let f = 0; f < Math.round(wper * 60) * 2; f++) {
+      const t = f / 60, mine = jetPackets(set, t, 1 / 60).slice(set.jets.length).find((p) => p.copies === w.copies);
+      const hot = wellPhase(w.index, t) < SPARK_WELL_ON * WELL_ON;
+      if (hot) wOn++;
+      if (mine && mine.sparks) {
+        wb += mine.sparks;
+        assert.ok(hot, 'a well\'s sparks come with the first of its ink');
+        assert.equal(mine.sparkRadial, 1);
+        assert.equal(mine.sparkFrom, MAX_JETS + w.index);
+        assert.ok(mine.sparkKick > 0 && mine.sparkRho > 0 && mine.sparkRho < w.radius && mine.sparkSize > 0 && mine.sparkSize < 0.5 * w.radius && mine.inkOnly);
+      }
+    }
+    assert.ok(Math.abs(wb - TUNE.sparkWell * wOn / 60) <= 2.01 && wb >= 4, `a well threw ${wb} sparks in two rounds (${(TUNE.sparkWell * wOn / 60).toFixed(1)} due)`);
+    assert.ok(MAX_JETS + MAX_WELLS <= SPARK_EMITTERS);
+    // none where the page turns them off
+    TUNE.sparks = 0; TUNE.sparkWell = 0;
+    const off = buildJets(m, d);
+    for (let f = 0; f < 600; f++) assert.ok(jetPackets(off, f / 60, 1 / 60).every((p) => !p.sparks));
+    TUNE.sparks = keep.sparks; TUNE.sparkWell = keep.sparkWell;
+    // none at the page's lowest level of quality (it sets sparkOff there), with the rates as they are
+    TUNE.sparkOff = 1;
+    const lowest = buildJets(m, d);
+    for (let f = 0; f < 600; f++) assert.ok(jetPackets(lowest, f / 60, 1 / 60).every((p) => !p.sparks));
+    TUNE.sparkOff = 0;
+    assert.ok(jetPackets(buildJets(m, d), 0.4, 1 / 60).length > 0);
+    // none on a sphere (the engine keeps none there)
+    const ball = of('*532'), bset = buildJets(ball.m, ball.d);
+    for (let f = 0; f < 600; f++) assert.ok(jetPackets(bset, f / 60, 1 / 60).every((p) => !p.sparks));
+    // and none in the even look
+    setJetLook('fill');
+    const even = buildJets(m, d);
+    for (let f = 0; f < 600; f++) assert.ok(jetPackets(even, f / 60, 1 / 60).every((p) => !p.sparks));
+  } finally { Object.assign(TUNE, keep); setJetLook('fill'); }
 });

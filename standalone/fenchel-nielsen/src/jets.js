@@ -164,6 +164,15 @@ export const TUNE = {
   splay: 0.75,    // on a surface that is all funnel: how far the jets are turned from along the core, out into the flare (radians)
   flash: 0,       // the look: 0 the streams are even (`fill`), 1 they come in flashes (`glow`); setJetLook sets it
   hot: 0.6,       // how white the ink of a flash is at its peak (0: its own colour; the page sets 0 on a light ground)
+  sparks: 60,     // in a flash a jet throws off sparks: this many a second at the peak (0: none). The `glow` look only
+  sparkKick: 0.9, // how hard they are thrown, as a part of the stream's own speed
+  sparkSpread: 1.1, // and how far to either side of the stream (radians)
+  sparkWell: 16,  // a well throws this many a second, outwards, while its ink is at its hottest (0: none)
+  sparkWellKick: 12, // how hard: this many of the well's radii a second
+  sparkSize: 0.19, // a spark's radius, as a part of its nozzle's
+  sparkWhite: 0.72, // a spark's colour: this far from its jet's towards white
+  sparkDay: 0,    // on a light ground white would not show: the page sets 1 there, and a spark is a drop of its jet's ink
+  sparkOff: 0,    // the page sets 1 at its lowest level of quality: none are thrown there (a step is about a fifth dearer with them)
 };
 /**
  * What the fluid runs on under the jets (fluid-gl.js, setTuning), for each of the two looks. `fill`: the ink does not
@@ -1317,6 +1326,16 @@ export function jetFlash(k, t) {
   const ph = frac(t / (FLASH_SEC + 0.43 * (k % 5)) + GOLD * k);
   return ph < FLASH_UP ? smooth(ph / FLASH_UP) : Math.exp(-(ph - FLASH_UP) / FLASH_DOWN);
 }
+/** A well throws sparks for this part of the time it gives ink (the first, while the ink is at its hottest). */
+export const SPARK_WELL_ON = 0.35;
+/** How many things can throw sparks at once (fluid-gl.js keeps a colour and a push for each): the jets, then the wells. */
+export const SPARK_EMITTERS = 40;
+/** The colour of a spark of this ink: nearly white on a dark ground; on a light one the ink's own deeper tone, whole (a drop of it). */
+export function sparkTint(ink) {
+  if (TUNE.sparkDay > 0) return [ink.a[0], ink.a[1], ink.a[2]];
+  const w = clamp(TUNE.sparkWhite, 0, 1), c = ink.b;
+  return [c[0] + (1 - c[0]) * w, c[1] + (1 - c[1]) * w, c[2] + (1 - c[2]) * w];
+}
 /** Where in its round the well of number i is at the time t: it gives ink while this is under WELL_ON. */
 export const wellPhase = (i, t) => frac(t / (WELL_FLASH_SEC + 0.37 * (i % 7)) + GOLD * i + 0.31);
 
@@ -1333,6 +1352,8 @@ export function jetPackets(set, t, dt = 1 / 60) {
   const speed = TUNE.speed, upMin = TUNE.up, swayTune = TUNE.sway, inkTune = TUNE.ink;
   const invBand = 1 / TUNE.band, tauT = TAU * t, invSway26 = 1 / (2.6 * SWAY_SEC);
   const flashing = TUNE.flash > 0, hot = flashing ? clamp(TUNE.hot, 0, 1) : 0;
+  const sparking = flashing && !(TUNE.sparkOff > 0);
+  const sparkRate = sparking ? Math.max(0, TUNE.sparks) : 0, sparkWell = sparking ? Math.max(0, TUNE.sparkWell) : 0;
   for (let ji = 0; ji < nj; ji++) {
     const j = jets[ji];
     // (a jet that is coming up, carryJets: its push from nothing, its ink from a third of its width)
@@ -1371,6 +1392,22 @@ export function jetPackets(set, t, dt = 1 / 60) {
       }
       out[ji] = { kind: 'S', splats: copies, copies, color, radius: r, dyeRadius };
     }
+    // (the sparks of a flash: more of them the nearer its peak. The engine keeps none on a sphere.)
+    if (sparkRate > 0 && kind !== 'S' && fl > 0.15 && live > 0.5) {
+      j.sparkAcc = (j.sparkAcc || 0) + sparkRate * fl * fl * step;
+      const n = Math.floor(j.sparkAcc);
+      if (n > 0) {
+        j.sparkAcc -= n;
+        const pk = out[ji];
+        pk.sparks = n;
+        pk.sparkFrom = ji;
+        pk.sparkKick = TUNE.sparkKick * u;
+        pk.sparkSpread = TUNE.sparkSpread;
+        pk.sparkRho = 0.9 * r;
+        pk.sparkSize = TUNE.sparkSize * (j.base || r);
+        pk.sparkTint = sparkTint(ink);
+      }
+    }
   }
   for (const wl of set.wells || []) {
     if ((tick + 3 * wl.index) % every) continue;
@@ -1385,6 +1422,22 @@ export function jetPackets(set, t, dt = 1 / 60) {
     if (set.kind === 'E') out.push({ kind: 'E', uv: wl.uv, v: [0, 0], color, radius: R, dyeRadius: R, inkOnly: true });
     else if (set.kind === 'H') out.push({ kind: 'H', copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true, deep: wl.deep || 0 });
     else out.push({ kind: 'S', splats: wl.copies, copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true });
+    // (as its ink comes on, a well throws sparks outwards: all round the point it stands on. Not up a cusp, and not on a sphere.)
+    if (sparkWell > 0 && set.kind !== 'S' && !wl.deep && live > 0.5 && wph < SPARK_WELL_ON * WELL_ON && wl.index < SPARK_EMITTERS - MAX_JETS) {
+      wl.sparkAcc = (wl.sparkAcc || 0) + sparkWell * step * every;
+      const n = Math.floor(wl.sparkAcc);
+      if (n > 0) {
+        wl.sparkAcc -= n;
+        const pk = out[out.length - 1];
+        pk.sparks = n;
+        pk.sparkFrom = MAX_JETS + wl.index;
+        pk.sparkRadial = 1;
+        pk.sparkKick = TUNE.sparkWellKick * wl.radius;
+        pk.sparkRho = 0.5 * wl.radius;
+        pk.sparkSize = (TUNE.sparkSize * wl.radius) / Math.max(0.5, TUNE.well);
+        pk.sparkTint = sparkTint(JET_INKS[wl.ink % JET_INKS.length]);
+      }
+    }
   }
   return out;
 }

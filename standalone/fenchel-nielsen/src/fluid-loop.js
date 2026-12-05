@@ -546,7 +546,10 @@ export function createFluidLoop(deps) {
     try {
       jetClock += dt;
       easeJets(jetSet, dt);
-      JET_TUNE.hot = deps.isDark && !deps.isDark() ? 0 : JET_HOT;            // (white ink would be the colour of a light ground)
+      const onLight = !!(deps.isDark && !deps.isDark());
+      JET_TUNE.hot = onLight ? 0 : JET_HOT;            // (white ink would be the colour of a light ground)
+      JET_TUNE.sparkDay = onLight ? 1 : 0;             // (and so would a white spark: there it is its jet's colour, deep)
+      JET_TUNE.sparkOff = deps.getTier && deps.getTier() >= 2 ? 1 : 0;   // (none at the lowest level of quality: there every pass counts)
       for (const pk of jetPackets(jetSet, jetClock, dt)) fluidGL.queueSplat(pk);
     } finally {
       perf.endSpan(spanJetsFeed, NOOP_GPU);
@@ -1010,12 +1013,13 @@ export function createFluidLoop(deps) {
   function jetsTune(o = {}) {
     Object.assign(JET_TUNE, o.jets || {});
     Object.assign(JET_ENGINE, o.engine || {});
+    if (o.sparks && typeof fluidGL.setSparkLook === 'function') fluidGL.setSparkLook(o.sparks);
     if (deps.getPrintKind() === 'jets') {
       fluidGL.setTuning(JET_ENGINE);
       const m = deps.getModel();
       if (fluidDomain && m) jetSet = carryJets(jetSet, buildJets(m, fluidDomain));
     }
-    return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE } };
+    return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE }, sparks: typeof fluidGL.setSparkLook === 'function' ? fluidGL.setSparkLook() : null };
   }
 
   function jetsStep(n = 60, dt = 1 / 60) {

@@ -330,6 +330,14 @@ function createMockWebGL2Env({ fboFloatComplete = true } = {}) {
       viewport: () => {},
       clearColor: () => {},
       clear: () => {},
+      enable: () => {},
+      blendFunc: () => {},
+      blendColor: () => {},
+      texSubImage2D: () => { events.texSubImages = (events.texSubImages || 0) + 1; },
+      POINTS: 0x0000,
+      ZERO: 0,
+      ONE: 1,
+      CONSTANT_COLOR: 0x8001,
       disable: () => {},
       drawArrays: () => { events.drawArraysCalls++; },
       uniform1i: () => {},
@@ -428,7 +436,7 @@ test('lazy WebGL2 setup, domain baking, simulation step, render, and context los
     assert.equal(f.isReady(), true);
     assert.equal(f.isActive(), true);
     assert.equal(env.createdCanvas.style.visibility, '');
-    assert.equal(env.events.programsCompiled, 25);
+    assert.equal(env.events.programsCompiled, 29);      // (25 of the fluid's own, and the four of the sparks)
     assert.equal(env.events.uniformBlockBindings, 8);
     assert.equal(f.stats().format, 'R16F/RG16F/RGBA16F');
 
@@ -1214,5 +1222,112 @@ test('updateDrs skips internal drsScale throttling under fluid.stepRate:2 or per
     resetFlags();
     clearForcedKnobs();
     env.restore();
+  }
+});
+
+// ---- the sparks (his ask of Sat 5 Dec 2026: "some bright dots that are going in addition to just the regular streams")
+test('the sparks: shaders, the row they are kept in, and what the engine tells of them', async () => {
+  const { SPARK_SHADERS, SPARK_N, SPARK_EMITTERS, SPARK_LOOK, sparkLifePart } = await import('../src/fluid-gl.js');
+  const jets = await import('../src/jets.js');
+  const names = Object.keys(SPARK_SHADERS);
+  assert.deepEqual(names, ['SPARK_UPDATE_FS', 'SPARK_DRAW_VS', 'SPARK_DRAW_FS', 'SPARK_FADE_FS', 'SPARK_LIT_FS']);
+  for (const [name, src] of Object.entries(SPARK_SHADERS)) {
+    assert.ok(src.startsWith('#version 300 es\n'), `${name}: #version 300 es`);
+    assert.ok(src.includes('precision highp float;') && src.includes('precision highp int;'), `${name}: precision`);
+    assert.ok(!src.includes('${'), `${name}: nothing left of a template`);
+    checkBalancedDelimiters(src, name);
+  }
+  assert.ok(SPARK_SHADERS.SPARK_UPDATE_FS.includes(`uniform float uKick[${SPARK_EMITTERS}];`) && SPARK_SHADERS.SPARK_DRAW_VS.includes(`uniform vec4 uTint[${SPARK_EMITTERS}];`) && SPARK_SHADERS.SPARK_DRAW_VS.includes(`uniform float uRad[${SPARK_EMITTERS}];`));
+  assert.equal(SPARK_EMITTERS, jets.SPARK_EMITTERS, 'the jets and the engine count what throws sparks alike');
+  assert.ok(jets.MAX_JETS + jets.MAX_WELLS <= SPARK_EMITTERS, 'every jet and every well has a number of its own');
+  assert.ok(SPARK_N >= 256 && SPARK_N <= 4096);
+  for (let i = 0; i < SPARK_N; i++) { const p = sparkLifePart(i); assert.ok(p >= 0.55 && p < 1.45 + 1e-9); }
+  assert.ok(SPARK_LOOK.life > 0.5 && SPARK_LOOK.life < 4 && SPARK_LOOK.tau > 0.05 && SPARK_LOOK.tau < SPARK_LOOK.life && SPARK_LOOK.size > 0 && SPARK_LOOK.trail > 0 && SPARK_LOOK.trail < 1);
+
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    const m = makeModel(parseSignature('3333')), dom = buildFluidDomain(m);
+    f.setDomain(dom, { preserve: false, burst: false });
+    assert.deepEqual(f.stats().sparks, { on: true, alive: 0, born: 0, lit: false });
+    const pk = (extra = {}) => ({ kind: 'H', copies: [{ q: [0, 0, 1], v: [1.5, -0.5] }], color: [0.2, 0.6, 0.9], radius: 0.08, dyeRadius: 0.06, ...extra });
+    // (a packet that asks for none: no pass more than before)
+    f.queueSplat(pk());
+    let before = env.events.drawArraysCalls;
+    f.step(1 / 60);
+    const plain = env.events.drawArraysCalls - before;
+    assert.equal(f.stats().sparks.alive, 0);
+    assert.equal(f.stats().sparks.lit, false);
+    // (seven sparks from the middle of the domain: they are in the row, and the picture is drawn from the lit ink)
+    const up0 = env.events.texSubImages || 0;
+    f.queueSplat(pk({ sparks: 7, sparkFrom: 0, sparkKick: 2, sparkSpread: 0.6, sparkRho: 0.05, sparkTint: [1, 1, 1] }));
+    before = env.events.drawArraysCalls;
+    f.step(1 / 60);
+    const st = f.stats().sparks;
+    assert.equal(st.alive, 7);
+    assert.equal(st.born, 7);
+    assert.equal(st.lit, true);
+    assert.equal((env.events.texSubImages || 0) - up0, 1, 'laid in the row in one piece');
+    // (their own step: they move, what they drew fades, they draw themselves and their glow, the ink goes under them)
+    assert.equal(env.events.drawArraysCalls - before, plain + 5);
+    // (they die: after the longest life and the fading of the last trail, nothing more is drawn for them)
+    for (let i = 0; i < Math.ceil((1.45 * SPARK_LOOK.life + 0.7) * 60); i++) f.step(1 / 60);
+    assert.deepEqual(f.stats().sparks, { on: true, alive: 0, born: 7, lit: false });
+    before = env.events.drawArraysCalls;
+    f.step(1 / 60);
+    assert.ok(env.events.drawArraysCalls - before < plain, 'a step with no splat and no spark');
+    // (a number that names nothing throws nothing; one that begins outside the disc is not laid)
+    f.queueSplat(pk({ sparks: 3, sparkFrom: SPARK_EMITTERS }));
+    f.queueSplat(pk({ sparks: 3, sparkFrom: 1, copies: [{ q: [200, 0, Math.hypot(1, 200)], v: [1, 0] }] }));
+    f.step(1 / 60);
+    assert.equal(f.stats().sparks.born, 7);
+    // (a ground wiped, and another surface, begin without them)
+    f.queueSplat(pk({ sparks: 5, sparkFrom: 2, sparkRadial: 1 }));
+    f.step(1 / 60);
+    assert.equal(f.stats().sparks.alive, 5);
+    f.clear();
+    assert.equal(f.stats().sparks.alive, 0);
+    assert.equal(f.stats().sparks.lit, false);
+    f.queueSplat(pk({ sparks: 5, sparkFrom: 2 }));
+    f.step(1 / 60);
+    assert.equal(f.stats().sparks.alive, 5);
+    f.setDomain(buildFluidDomain(makeModel(parseSignature('2222'))), { preserve: false, burst: false });
+    assert.equal(f.stats().sparks.alive, 0);
+    // (a flat surface: laid by the packet's place on the lattice; and a slider there keeps them)
+    const flat = buildFluidDomain(makeModel(parseSignature('2222')));
+    f.setDomain(flat, { preserve: false, burst: false });
+    f.queueSplat({ kind: 'E', uv: [0.3, 0.6], v: [1, 0], color: [1, 0, 0], radius: 0.08, dyeRadius: 0.05, sparks: 4, sparkFrom: 3, sparkKick: 1 });
+    f.step(1 / 60);
+    assert.equal(f.stats().sparks.alive, 4);
+    f.setDomain(flat, { preserve: true });
+    assert.equal(f.stats().sparks.alive, 4, 'kept while the lattice is the ink\'s own grid');
+    // (none on a sphere)
+    const ball = buildFluidDomain(makeModel(parseSignature('*532')));
+    f.setDomain(ball, { preserve: false, burst: false });
+    assert.equal(f.stats().sparks.alive, 0);
+    // (their look: what stands, and what is put there, held to sensible bounds)
+    assert.deepEqual(f.setSparkLook(), { ...SPARK_LOOK });
+    assert.deepEqual(f.setSparkLook({ life: 99, size: 0, trail: 2, halo: -1, tau: 'x' }), { life: 6, tau: SPARK_LOOK.tau, size: 0.2, trail: 0.99, halo: 0, show: 1 });
+    assert.equal(f.setSparkLook({ show: 0 }).show, 0);
+    assert.equal(f.setSparkLook({ show: 1 }).show, 1);
+  } finally {
+    resetFlags();
+    env.restore();
+  }
+
+  // (no grid of whole floats to draw to: no sparks, and a packet that asks for them is as any other)
+  const poor = createMockWebGL2Env({ fboFloatComplete: false });
+  try {
+    const f = createFluidGL(poor.overlayCanvas);
+    f.setVisible(true);
+    f.setDomain(buildFluidDomain(makeModel(parseSignature('3333'))), { preserve: false, burst: false });
+    assert.equal(f.stats().sparks.on, false);
+    f.queueSplat({ kind: 'H', copies: [{ q: [0, 0, 1], v: [1, 0] }], color: [1, 1, 1], radius: 0.08, sparks: 9, sparkFrom: 0 });
+    assert.equal(f.step(1 / 60), true);
+    assert.deepEqual(f.stats().sparks, { on: false, alive: 0, born: 0, lit: false });
+  } finally {
+    poor.restore();
   }
 });

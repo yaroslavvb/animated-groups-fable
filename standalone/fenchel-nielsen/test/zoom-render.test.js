@@ -247,6 +247,7 @@ function createMinimalFluidGLMockEnv() {
     FLOAT: 0x1406, UNSIGNED_BYTE: 0x1401, UNIFORM_BUFFER: 0x8a11, DYNAMIC_DRAW: 0x88e8,
     COLOR_BUFFER_BIT: 0x4000, SCISSOR_TEST: 0x0c11, BLEND: 0x0be2, DEPTH_TEST: 0x0b71,
     CULL_FACE: 0x0b44, TRIANGLES: 0x0004, INVALID_INDEX: 0xffffffff,
+    POINTS: 0x0000, ZERO: 0, ONE: 1, CONSTANT_COLOR: 0x8001,
     getExtension: () => ({}),
     createProgram: () => ({ id: nextId++, uniforms: [] }),
     deleteProgram: () => {},
@@ -280,6 +281,10 @@ function createMinimalFluidGLMockEnv() {
     bindTexture: () => {},
     texParameteri: () => {},
     texImage2D: () => {},
+    texSubImage2D: () => {},        // (the Jets' sparks are laid into their row with it, and drawn with a blend)
+    enable: () => {},
+    blendFunc: () => {},
+    blendColor: () => {},
     createFramebuffer: () => ({ id: nextId++ }),
     deleteFramebuffer: () => {},
     bindFramebuffer: () => {},

@@ -3846,9 +3846,25 @@ section('the quality in the top line', async () => {
     const c = document.getElementById('fps-c'), r = c.getBoundingClientRect(), x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height).data;
     let last = -1;
     for (let i = 0; i < c.width; i++) for (let j = 0; j < c.height; j++) if (d[4 * (j * c.width + i) + 3] > 40) { last = i; break; }
-    return { face: window.fn.sync.get().mark.face, q: window.fn.state().quality, left: r.left, right: r.right, w: r.width, vw: window.innerWidth, wide: document.documentElement.scrollWidth - window.innerWidth, inkTo: last / c.width };
+    return { face: window.fn.sync.get().mark.face, q: window.fn.state().quality, fit: window.fn.state().meterFit, left: r.left, right: r.right, w: r.width, vw: window.innerWidth, wide: document.documentElement.scrollWidth - window.innerWidth, inkTo: last / c.width };
   });
-  ok(/ · low quality$/.test(p.face) && p.q === 'low' && p.left >= 0 && p.right <= p.vw && p.wide <= 0 && p.inkTo > 0.3 && p.inkTo < 0.99, 'a phone 360 px wide, held at the lowest level by tier=2 in its address: the line says "low quality", and all of it is inside the screen', `("${p.face}"; ink to ${(100 * p.inkTo).toFixed(0)} % of the line's ${Math.round(p.w)} px)`);
+  ok(/ · low quality$/.test(p.face) && p.q === 'low' && p.left >= 0 && p.right <= p.vw && p.wide <= 0 && p.inkTo > 0.3 && p.inkTo < 0.97 && p.fit && p.fit.px === 11, 'a phone 360 px wide, held at the lowest level by tier=2 in its address: the line says "low quality", all of it is inside the screen, and it is set at its full size (where a count of the screen\'s own skips makes it too long, the word "quality" goes first: the sync mark\'s check at 360 px)', `("${p.face}"; ink to ${(100 * p.inkTo).toFixed(0)} % of the line's ${Math.round(p.w)} px, at ${p.fit ? p.fit.px : '?'} px${p.fit && !p.fit.word ? ', without the word' : ''})`);
+  // (the line at its longest: a count of the screen's own skips beside the page's, which a helper on the computer
+  // gives. The sync mark's check of it at 360 px is one of frame timing and judged on few machines; here the line is
+  // painted once as it would stand, and read.)
+  const longest = (as) => P.evaluate((as) => {
+    const fit = window.fn.sync.paintAs(as);
+    const c = document.getElementById('fps-c'), x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height).data;
+    let last = -1;
+    for (let i = 0; i < c.width; i++) for (let j = 0; j < c.height; j++) if (d[4 * (j * c.width + i) + 3] > 40) { last = i; break; }
+    return { fit, inkTo: last / c.width };
+  }, as);
+  const l1 = await longest({ fps: '56', hz: '60', skips: '16 skips', screens: "1 the screen's", quality: 'high', sm: { ring: true } });
+  ok(l1.fit.px === 11 && l1.fit.word === false && l1.inkTo > 0.6 && l1.inkTo < 0.97, 'with a count of the screen\'s own skips in it ("56 fps · 60 Hz · 16 skips, 1 the screen\'s · high quality") the line is too long for a phone: the word "quality" goes, the numbers keep their full size, and the ink stops short of the line\'s end', `(set at ${l1.fit.px} px${l1.fit.word ? ' with the word' : ' without the word'}; ink to ${(100 * l1.inkTo).toFixed(0)} %)`);
+  const l2 = await longest({ fps: '56', hz: '120', skips: '1234 skips', screens: "567 the screen's", quality: 'medium', sm: { ring: true } });
+  ok(l2.fit.px < 11 && l2.fit.px >= 7 && l2.fit.word === false && l2.inkTo > 0.6 && l2.inkTo < 0.97, 'counts in the hundreds make it too long even so: then it is set smaller, all of it, and still stops short of the line\'s end', `(set at ${l2.fit.px} px; ink to ${(100 * l2.inkTo).toFixed(0)} %)`);
+  const l3 = await longest({ fps: '56', hz: '120', skips: '1234 skips', screens: '', quality: 'medium' });
+  ok(l3.fit.px === 11 && l3.fit.word === true && l3.inkTo < 0.97, 'and without the screen\'s count the word stays, at the full size, whatever the page\'s own count', `(set at ${l3.fit.px} px${l3.fit.word ? ' with the word' : ' without the word'}; ink to ${(100 * l3.inkTo).toFixed(0)} %)`);
   await pc.close();
 }, 8);
 
@@ -4060,7 +4076,12 @@ section('sync mark', async () => {
   ok(s1.by === 'handover' && s1.mark.solid && !s1.el && s1.browser === null, 'the handover of every frame is timed (the solid dot), and the browser is not asked for times of its own', `(by=${s1.by}, late after ${s1.lateAfterMs ? s1.lateAfterMs.toFixed(1) : '?'} ms)`);
   ok(s1.swaps > s0.swaps && !(s1.reb !== s0.reb && /no set made ahead/.test(s1.why)), 'under Play the tiles are walked ahead, outside the frames: no frame has to walk them because the view went on', `(walks inside a frame ${s0.reb} -> ${s1.reb}${s1.reb !== s0.reb ? ': ' + s1.why : ''}, sets made ahead ${s0.swaps} -> ${s1.swaps})`);
   okT(s1.handoverMs && s1.handoverMs.usual >= 0 && s1.handoverMs.usual < 3, 'each frame was drawn ahead: when the browser asked, the picture was handed over at once', `(handed over ${s1.handoverMs ? s1.handoverMs.usual.toFixed(2) : '?'} ms after the frame's time as a rule, ${s1.handoverMs ? s1.handoverMs.worst.toFixed(1) : '?'} at worst)`);
-  ok(s1.events.every((e) => e.kinds.every((k) => k === 'late')) && s1.slowFrames.every((f) => f.ms > f.usualMs) && Math.abs(s1.lateAfterMs - 0.32 * 1000 / s1.displayHz) < 1e-6, 'what it kept of skips and slow frames is well formed');
+  // (a frame is kept as slow by one of two rules, src/vsync.js: far over the usual frame's work, or over 45 % of a beat whatever the
+  // usual is, STEADY_SLOW_SHARE, which is how a steady crawl is seen at all. On a machine whose usual frame is itself that slow the
+  // second rule keeps frames that are not over the usual: the mini under load, 5 Dec 2026, 7.6 ms against a usual 8.1. The beat is
+  // the monitor's own measure of it, so 3 % of slack.)
+  const slowByRule = (f) => f.ms > f.usualMs || f.ms > 0.97 * 0.45 * 1000 / s1.displayHz;
+  ok(s1.events.every((e) => e.kinds.every((k) => k === 'late')) && s1.slowFrames.every(slowByRule) && Math.abs(s1.lateAfterMs - 0.32 * 1000 / s1.displayHz) < 1e-6, 'what it kept of skips and slow frames is well formed', `(${s1.events.length} skips kept, of kinds ${[...new Set(s1.events.flatMap((e) => e.kinds))].join('+') || 'none'}; ${s1.slowFrames.length} slow frames, ${s1.slowFrames.filter((f) => !(f.ms > f.usualMs)).length} of them not over the usual but over 45 % of a beat${s1.slowFrames.filter((f) => !slowByRule(f)).slice(0, 2).map((f) => ` [by neither rule: ${f.ms.toFixed(2)} ms against a usual ${f.usualMs.toFixed(2)}]`).join('')}; late after ${s1.lateAfterMs} ms at ${s1.displayHz} Hz)`);
   // the main thread held for 70 ms in the middle of Play: a skip, in red, and the tooltip says what kind
   const k0 = s1.skips;
   await S.evaluate(() => { const t = performance.now(); while (performance.now() - t < 70) { /* held */ } });
@@ -8400,6 +8421,90 @@ section('Jets: flashes that fade', async () => {
   ok(Math.min(...keys.a, ...keys.b) >= 34 && keys.apart >= 2 && keys.level < 1 && keys.inside && keys.hits === 0, 'on a phone the key of the looks stands beside the pencil at the foot of the picture, each large enough for a finger, over no other key; a tap on it goes to the even look', `(${keys.a.map(Math.round).join(' by ')} px and ${keys.b.map(Math.round).join(' by ')} px, ${Math.round(keys.apart)} px apart)`);
   await mc.close();
 }, 24);
+
+// ---- sparks in the Jets (his ask of Sat 5 Dec 2026, with a picture of Pavel Dobryakov's fluid: "there's also some
+// bright dots that are going in addition to just the regular streams")
+section('Jets: sparks in a flash', async () => {
+  const upJ = (pg, sig) => pg.waitForFunction((sig) => { const s = window.fn.state(), fl = window.fn.fluid(); return (!sig || s.sig === sig) && s.print === 'jets' && fl.ready && fl.active && !s.moving && !!window.fn.jets(); }, sig || '');
+  const go = async (pg, hash) => { await pg.evaluate(([h]) => { location.hash = h; }, [hash]); await upJ(pg); };
+  const sparks = (pg) => pg.evaluate(() => window.fn.fluid().sparks);
+  // (on until at least so many are in flight, a third of a second at a time)
+  const until = async (pg, least) => { let s = await sparks(pg); for (let k = 0; k < 90 && s.alive < least; k++) { await pg.evaluate(() => window.fn.jetsStep(20)); s = await sparks(pg); } return s; };
+  // one state of the fluid drawn twice, with the sparks and without them: where the two pictures differ, a spark is
+  const pair = (pg) => pg.evaluate(() => {
+    const a = window.fn.shot();
+    window.fn.jetsTune({ sparks: { show: 0 } });
+    const b = window.fn.shot();
+    const look = window.fn.jetsTune({ sparks: { show: 1 } }).sparks;
+    const A = a.data, B = b.data, same = A.length === B.length;
+    let n = 0, lit = 0, deep = 0;
+    for (let i = 0; i < A.length && same; i += 4) {
+      const la = A[i] + A[i + 1] + A[i + 2], lb = B[i] + B[i + 1] + B[i + 2];
+      n++;
+      if (la > lb + 90) lit++; else if (la < lb - 90) deep++;
+    }
+    const s = window.fn.fluid().sparks;
+    return { same, n, lit, deep, litPct: (100 * lit) / Math.max(1, n), deepPct: (100 * deep) / Math.max(1, n), alive: s.alive, born: s.born, isLit: s.lit, show: look.show };
+  });
+  const says = (p) => `${p.alive} in flight; ${p.lit} px of ${p.n} lighter with them (${p.litPct.toFixed(2)} %), ${p.deep} darker (${p.deepPct.toFixed(2)} %)`;
+  const night = { viewport: { width: 1100, height: 900 }, colorScheme: 'dark' };
+  const { ctx: gc, page: G } = await open(night, 'k=3333&print=jets', true, true);
+  await upJ(G);
+  const t0 = await G.evaluate(() => ({ on: window.fn.fluid().sparks.on, born: window.fn.fluid().sparks.born, t: window.fn.jetsTune() }));
+  await G.evaluate(() => window.fn.jetsStep(600));
+  const s1 = await until(G, 12);
+  ok(t0.on && t0.t.jets.sparks > 0 && t0.t.sparks && t0.t.sparks.show === 1 && s1.born >= t0.born + 40 && s1.alive >= 12 && s1.lit, '3333 at night: in ten seconds of the Jets a good many sparks are thrown, and at some time a dozen are in flight at once', `(${s1.born - t0.born} thrown, ${s1.alive} in flight)`);
+  const p1 = await pair(G);
+  ok(p1.same && p1.show === 1 && p1.alive >= 6 && p1.litPct > 0.01 && p1.litPct < 4 && p1.deepPct < 0.01, 'the same state drawn with them and without: with them some of the picture is lighter, in small places (they are dots, not a wash), and none of it darker', `(${says(p1)})`);
+  // (none where they are turned off; those in flight live out their time)
+  const b0 = (await sparks(G)).born;
+  await G.evaluate(() => { window.fn.jetsTune({ jets: { sparks: 0, sparkWell: 0 } }); window.fn.jetsStep(420); });
+  const s2 = await sparks(G);
+  ok(s2.born === b0 && s2.alive === 0 && !s2.lit, 'with their two rates at nothing no spark is thrown in seven seconds, and the last of them is gone', `(${s2.born - b0} thrown, ${s2.alive} in flight)`);
+  await G.evaluate(() => window.fn.jetsTune({ jets: { sparks: 60, sparkWell: 16 } }));
+  // (the even look has none)
+  await G.evaluate(() => window.fn.setJetsLook('fill'));
+  await G.waitForFunction(() => window.fn.state().jetsLook === 'fill');
+  const b1 = (await sparks(G)).born;
+  await G.evaluate(() => window.fn.jetsStep(600));
+  const s3 = await sparks(G);
+  ok(s3.born === b1 && s3.alive === 0, 'the even look has none: ten seconds of it throw no spark', `(${s3.born - b1} thrown)`);
+  await G.evaluate(() => window.fn.setJetsLook('glow'));
+  await G.waitForFunction(() => window.fn.state().jetsLook === 'glow');
+  // (other surfaces: a flat one, mirrors, a strip, a cusp; and none on a sphere)
+  let bad = '', list = '';
+  for (const sig of ['2222', '*632', '22i', '23i']) {
+    await go(G, `k=${sig}&print=jets`);
+    const b = (await sparks(G)).born;
+    await G.evaluate(() => window.fn.jetsStep(600));
+    const s = await until(G, 6), p = await pair(G), lost = await G.evaluate(() => window.fn.fluid().lost);
+    list += ` ${sig}: ${s.born - b} thrown, ${says(p)};`;
+    if (!(!lost && s.born >= b + 15 && p.same && p.litPct > 0.004 && p.litPct < 5 && p.deepPct < 0.01)) bad += ` ${sig}: ${s.born - b} thrown, ${says(p)}, lost ${lost};`;
+  }
+  ok(!bad, 'on the flat 2222, the kaleidoscope ∗632, the strip 22∞ and the cusped 23∞ it is the same: sparks are thrown, and the picture is lighter where they are', bad || `(${list})`);
+  await go(G, 'k=2*2&print=jets');
+  const b2 = (await sparks(G)).born;
+  await G.evaluate(() => window.fn.jetsStep(600));
+  const s4 = await sparks(G);
+  ok(s4.born === b2 && s4.alive === 0 && !s4.lit, 'a sphere has none yet: ten seconds of the Jets on 2∗2 throw no spark', `(${s4.born - b2} thrown)`);
+  await gc.close();
+  // (by day a spark is a drop of its jet's ink: darker than the ground it flies over, never lighter)
+  const { ctx: dc, page: D } = await open({ viewport: { width: 1100, height: 900 }, colorScheme: 'light' }, 'k=3333&print=jets', true, true);
+  await upJ(D);
+  await D.evaluate(() => window.fn.jetsStep(600));
+  await until(D, 12);
+  const pd = await pair(D), dayTune = await D.evaluate(() => window.fn.jetsTune().jets.sparkDay);
+  ok(dayTune === 1 && pd.same && pd.alive >= 6 && pd.deepPct > 0.01 && pd.deepPct < 4 && pd.litPct < 0.01, 'by day a spark is a drop of its jet\'s ink: with them some of the picture is darker, in small places, and none of it lighter', `(${says(pd)})`);
+  await dc.close();
+  // (at the lowest level of quality there are none: a step of the ink is about a fifth dearer with them)
+  const { ctx: lc, page: L } = await open(night, 'k=3333&print=jets&tier=2', true, true);
+  await upJ(L);
+  const l0 = await L.evaluate(() => ({ born: window.fn.fluid().sparks.born, q: window.fn.state().quality }));
+  await L.evaluate(() => window.fn.jetsStep(600));
+  const l1 = await L.evaluate(() => ({ s: window.fn.fluid().sparks, off: window.fn.jetsTune().jets.sparkOff, flash: window.fn.jetsTune().jets.flash }));
+  ok(l0.q === 'low' && l1.off === 1 && l1.flash > 0 && l1.s.born === l0.born && l1.s.alive === 0 && !l1.s.lit, 'held at the lowest level of quality by tier=2 in its address, the Jets still flash and throw no spark: ten seconds of them', `(${l0.q} quality; ${l1.s.born - l0.born} thrown)`);
+  await lc.close();
+}, 30);
 
 // ---- a kaleidoscope opens with all its lines (his note of Fri 4 Dec 2026, of *732: "there are some uncomfortably
 // bright white lines on the corners, on the sides of the disc ... And the rest is gray. But when I move once,

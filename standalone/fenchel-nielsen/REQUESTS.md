@@ -1836,3 +1836,44 @@ three two, uh, replace that with O"*); and his notes of the page that the entrie
 where they are of what is seen and pressed: the cuffs shown while the scissors are on only (5 Dec, 00:02), two
 fingers with the Option key to turn the pattern in Chrome (4 Dec, 23:02), the weave of `∗2223` in more colours
 (4 Dec, 14:19), Pebbles on `2∗2` (4 Dec, 15:06).
+
+## Sat 5 Dec 2026, about 10:45, in the session, with a picture of Pavel's fluid: bright dots besides the streams
+
+> For inspiration, here's what it looks like if I use Pavel's app. So there's also some bright dots that are going
+> in addition to just the regular streams.
+
+(Session `cca6d512`, on the Intel: https://spacesheep.dev/sessions/claude-code/cca6d512-2c66-5f58-82ed-918c40e3b6f9 .
+The picture: a navy ground, thin bright blue ink in whirls, small white dots scattered round the head of the
+plume, a soft glow. It follows his two asks of 09:14 and 09:23 of the Jets' contrast, in the entry before this
+one.)
+
+**Built** (README, "Sparks in the Jets; the top line at its full size on a phone").
+
+- **Sparks.** In a flash a jet throws off small bright dots: sixty a second at the peak of its beat, 34 to 43 in
+  a beat, thrown along the stream and to its sides; after a quarter of a second each rides the flow as the ink
+  does, twinkles, and is out in one to two seconds. A well throws a few, outwards. By night they are nearly
+  white with a soft glow; by day they are drops of the jet's own ink. They are seen in every tile. They are dots
+  drawn over the ink, not ink: nothing of them stays.
+- **Where not:** in the even look; on a sphere; at the lowest level of quality (a step of the ink is a fifth
+  dearer with them: 0.2 ms on the mini).
+
+**Mended with it, from the build before** (the complaint: the other session's commit `dd11337c`, "lone failure
+is pre-existing 360px top-line width check from 299f55d0"). On a phone 360 px wide, with a count of the screen's
+own skips in the top line, the words "· high quality" made the line too long and all of it was set smaller; the
+sync mark's check of the line's size failed for it on the M5, the one machine that judges it. The word "quality"
+goes first now and the numbers keep their size; three checks that need no frame timing say so (the line painted
+as it would stand, `fn.sync.paintAs`). The sync mark's own check stayed `n/a` in this session's two runs on the
+M5, which went over ssh.
+
+**His to judge** (README has the reasons): sparks whenever the Jets flash, with no key of their own; dots of their
+own and not ink; their number, size and life; nearly white by night and ink by day; from the wells too; none at
+the lowest level; the word "quality" leaving a narrow phone's line.
+
+**Checked**: `node --test` 638 of 638, on the mini. `tools/check.mjs` on the mini, 1038 checks in 65 sections: 1021 pass, 16 `n/a` (frame timing), and one failed that main's build fails there too, the sync mark's "what it kept of skips and slow frames is well formed": the check did not know the monitor's second rule for a slow frame, and does now (its section: 45 of 45). On the M5 over ssh: four sections, 72 of 72, the checks of frame timing `n/a`.
+
+**Not built:** sparks on a sphere and up a cusp; sparks kept through a slider on a hyperbolic surface; a glow
+over all bright ink, as Pavel's has; sparks from the pencil; a key for them. **Not tried:** a real phone or the
+iPad; the 120 Hz run on the mini, skipped at his word of 3 Dec.
+
+**Still open in this session:** the rosette groups (09:48), his note of 09:41 on the catalog, and the notes of the
+page listed at the end of the entry before this one.

@@ -259,6 +259,7 @@ const FPS_W = 300, FPS_H = 16;
 // (metaDirty from the start: the note is written at the first hover or focus, with what the mark counts and how the
 // screen itself can be watched; until then it is the template's short one)
 let fpsDpr = 1, fpsW = FPS_W, lastMeterPaint = 0, lastMeterKey = '', metaDirty = true, fpsTabW = 0;
+let meterFit = { px: 11, word: true };      // (how the line was last set: its size, and whether the word "quality" stands in it)
 let meterPal = { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' };
 // The line reads one rate, the screen's Hertz and the skips: `60 fps · 120 Hz · 2 skips` (his asks of Fri 4 Dec 2026:
 // "Right now, it shows three different FPS settings. Maybe just keep a single FPS and then the skips", and that
@@ -429,10 +430,13 @@ function meterFace(now = performance.now()) {
   const quality = qualityName(), qualityTone = qualityNow && qualityNow.tier > 0 ? 'ink' : 'muted';
   return { fps, fpsTone, hz, hzTone, screenHz: scr.hz, skips, skipTone, screens: sm.skips ? sm.screens : '', sm, quality, qualityTone, text: `${fps} fps · ${hz} Hz · ${skips}${sm.skips && sm.screens ? `, ${sm.screens}` : ''}${quality ? ` · ${quality} quality` : ''}` };
 }
-function paintLatency(force = false, now = performance.now()) {
+function paintLatency(force = false, now = performance.now(), as = null) {
   if (!fpsCtx) return;
   if (!force && now - lastMeterPaint < 150) return;
-  const f = meterFace(performance.now()), sm = f.sm;
+  // (`as`: a check paints the line once as it would stand with other parts in it, fn.meterAs)
+  let f = meterFace(performance.now());
+  if (as) f = { ...f, ...as, sm: { ...f.sm, ...(as.sm || {}) } };
+  const sm = f.sm;
   const key = `${f.fps}|${f.fpsTone}|${f.hz}|${f.hzTone}|${f.skips}|${f.skipTone}|${f.screens}|${f.quality}|${isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.ring ? 1 : 0}`;
   lastMeterPaint = now;
   if (!force && key === lastMeterKey) return;
@@ -446,17 +450,25 @@ function paintLatency(force = false, now = performance.now()) {
   // what stands in the line: the sync mark's dot (in a ring while the screen itself is watched), the rate, the
   // screen's Hertz, the count of skips, and how many of them were the screen's own; words (0) and numbers (1)
   const DOT = null, mu = meterPal.muted, LEAD = 3, AFTER = sm.ring ? 12.5 : 11;      // (the ring takes a little room of its own)
-  const segs = [DOT, [f.fps, 1, meterPal[f.fpsTone]], [' fps', 0, mu], [' · ', 0, mu], [f.hz, 1, meterPal[f.hzTone]], [' Hz', 0, mu], [' · ', 0, mu], [f.skips, 1, meterPal[f.skipTone]]];
+  let segs = [DOT, [f.fps, 1, meterPal[f.fpsTone]], [' fps', 0, mu], [' · ', 0, mu], [f.hz, 1, meterPal[f.hzTone]], [' Hz', 0, mu], [' · ', 0, mu], [f.skips, 1, meterPal[f.skipTone]]];
   if (f.screens) segs.push([', ', 0, mu], [f.screens, 0, meterPal.screen]);
-  if (f.quality) segs.push([' · ', 0, mu], [f.quality, 1, meterPal[f.qualityTone]], [' quality', 0, mu]);
+  const qSegs = f.quality ? [[' · ', 0, mu], [f.quality, 1, meterPal[f.qualityTone]], [' quality', 0, mu]] : [];
   const fontOf = (kind, px) => (kind ? `650 ${px}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace` : `500 ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`);
-  // (on a screen narrower than the line it is set smaller, not cut off)
-  let px = 11;
-  for (; px > 7; px -= 0.5) {
+  const widthAt = (list, px) => {
     let w = 0;
-    for (const g of segs) { if (g === DOT) { w += (LEAD + AFTER) * px / 11; continue; } ctx.font = fontOf(g[1], px); w += ctx.measureText(g[0]).width; }
-    if (w <= fpsW) break;
-  }
+    for (const g of list) { if (g === DOT) { w += (LEAD + AFTER) * px / 11; continue; } ctx.font = fontOf(g[1], px); w += ctx.measureText(g[0]).width; }
+    return w;
+  };
+  // (on a screen narrower than the line: first the word "quality" goes and the level's name stays, so that the rate
+  // and the count keep their full size, which is what he reads; a line still too long is set smaller, not cut off.
+  // The line's last 4 % stay clear either way: ink that touches its end reads as cut off, and is checked as such.)
+  const room = 0.96 * fpsW;
+  let word = qSegs.length > 0;
+  if (word && widthAt(segs.concat(qSegs), 11) > room) word = false;
+  segs = segs.concat(word ? qSegs : qSegs.slice(0, 2));
+  let px = 11;
+  for (; px > 7; px -= 0.5) if (widthAt(segs, px) <= room) break;
+  meterFit = { px, word };
   let x = 0;
   for (const g of segs) {
     if (g === DOT) {
@@ -601,6 +613,7 @@ fluid = createFluidLoop({
   getUhpAngle: () => uhpAngle,
   getMotionShutter: () => motionPacer.getConfig().shutter,
   isDark,
+  getTier: () => (qualityNow ? qualityNow.tier : 0),
   isShown2: () => shown2(),
   isDecomposing: () => decomposing,
   getDisc: () => disc,
@@ -4535,6 +4548,7 @@ registerApi({
       fluidMode: fluid.getMode(),
       jetsLook: fluid.getJetsLook(),
       quality: qualityName(),
+      meterFit: { px: meterFit.px, word: meterFit.word },
       fluidActive: fluid.isActive(),
       main: mainTab,
       dec: decomposing,
@@ -4584,6 +4598,10 @@ registerApi({
       };
     },
     reset: () => { syncMon.reset(); screenLink.reset(); syncSkipsSeen = 0; perfSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); },
+    /* (for a check: the line painted once as it would stand with these parts in it, for instance { skips: '16 skips',
+       screens: "1 the screen's", sm: { ring: true } }, a count of the screen's own skips being what makes it longest;
+       says how it was set. The next paint of the line as it is takes it away.) */
+    paintAs: (as = {}) => { paintLatency(true, performance.now(), as); return { px: meterFit.px, word: meterFit.word }; },
     skips: () => syncMon.skips(),
     /* (the screen's Hertz as the line has it, and the rate the pacer of the last frame went by; cheap: for a tool that asks ten times a second) */
     hz: () => ({ clock: syncMon.clockHz(), pace: syncSerial >= 0 ? paceOpts.hz : 0 }),

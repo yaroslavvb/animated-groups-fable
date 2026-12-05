@@ -352,11 +352,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 623 tests (15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 30 on the Jets print: test/jets.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 638 tests (15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 989 checks across 63 sections in headless Chrome (25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print and 8 on its flashes; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1038 checks across 65 sections in headless Chrome (25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -5825,7 +5825,8 @@ steps of its solver, the exposures of the shutter). The line ends with which: `6
 quality`, or `medium`, or `low`, in the ink's colour when it is not high. Its note (held under a pointer, read
 by a screen reader) adds who chose it: this device draws everything in full; or the page lowers the detail by
 itself while frames come late, and raises it again; or the address holds it there (`tier=`). The line is 60 px
-longer for it and still inside a phone 360 px wide.
+longer for it and still inside a phone 360 px wide. (With a count of the screen's own skips in it, it was not:
+mended later that day, "Sparks in the Jets; the top line at its full size on a phone".)
 
 ### A pencil that hovers
 
@@ -5891,8 +5892,150 @@ them, byte for byte, at 10:31, and the four new sections pass against its addres
 `242b8c31c35e`, put on top of `8a2636b7910f` (which read back as main's build of the commit before): read back,
 it is this build's text to its last line.
 
+## Sparks in the Jets; the top line at its full size on a phone (Sat 5 Dec 2026)
+
+His ask of about 10:45 (session `cca6d512`), with a picture of Pavel Dobryakov's fluid simulation: a navy ground,
+thin bright ink in whirls, and small white dots scattered round the head of the plume:
+
+> For inspiration, here's what it looks like if I use Pavel's app. So there's also some bright dots that are going
+> in addition to just the regular streams.
+
+It came an hour after the flashes ("Flashes in the Jets ...", the section before this one) and is the same wish:
+more contrast in the Jets. This section is the sparks, and one mend of that earlier build which another session's
+run on the M5 found.
+
+### What a spark is
+
+In a flash a jet throws off **sparks**: small bright dots that fly out along the stream, ride the flow as the
+ink does, and go out.
+
+- **When.** Only while a jet is in its beat (`jetFlash` over 0.15 of its peak), by the square of the beat: sixty
+  a second at the very peak, 34 to 43 in one beat. A well throws a few too, outwards all round, in the first third
+  of the second in which it gives ink (five or six). On `3333` that is 33 sparks a second, with about forty in
+  flight at a time; on the torus `o`, which has two jets and no well, 15 a second.
+- **How it flies.** It begins inside the nozzle and is thrown along the stream, up to 63° to either side, at 0.3
+  to 1.2 of the stream's own speed. That push dies away in a quarter of a second; from then on the spark goes
+  where the fluid goes, so the sparks of one flash curl with the whirl the flash made.
+- **How long.** 0.9 to 2.3 seconds, each its own. It is at its brightest at once, dims to nothing over its life,
+  and twinkles by a fifth as it goes.
+- **How large.** A fifth of its nozzle's width, a little more or less from one to the next, and never under three
+  quarters of a cell of the ink's grid. In the hyperbolic plane it grows small towards the rim, as everything
+  there does.
+- **Its colour.** By night nearly white: 72 % of the way from its jet's colour to white, with a soft glow round
+  it three and a half times as wide and a fifth as bright, and a trail a tenth of a second long. By day white
+  would not show on the white ground, and a spark is a drop of its jet's ink in its deeper tone.
+- **In every tile.** The sparks are kept on the one piece of the surface the ink is kept on, and the picture
+  reads them through the same table that lays the ink over the plane: every copy of the surface has them,
+  mirrored where the ink is mirrored. A spark that crosses the edge of that piece goes on from the place that is
+  the same on the other side, and what is left of its push is turned as the surface turns there.
+
+They are dots of their own, drawn over the ink: they are not ink. Nothing of them stays in the picture, they do
+not add up to a wash, and the ink's own rules (how it fades, how it fills) are as they were.
+
+**Where there are none.** In the even look (`jets=fill`): they belong to the flashes. On a sphere (`2∗2`,
+`∗532`, ...): its ink is kept on the six faces of a cube by a solver of its own. At the page's lowest level of
+quality (`low quality` in the top line; `TUNE.sparkOff`): see the cost below. Up a cusp: a spark that flies into
+one goes out at the edge of the piece.
+
+**Under the hands.** A drag of the picture keeps them: they are on the surface, not on the screen. A slider on a
+flat surface keeps them too. A slider on a hyperbolic surface lays the ink's piece anew with every frame, and
+the sparks in flight are dropped then; the next flash throws new ones.
+
+**No key.** They come with the flashes and go with them. From the console, `fn.jetsTune({ jets: { sparks: 0,
+sparkWell: 0 } })` stops them, `fn.jetsTune({ sparks: { show: 0 } })` hides those in flight, and the numbers are
+`TUNE.spark*` in `src/jets.js` and `SPARK_LOOK` in `src/fluid-gl.js`. `fn.fluid().sparks` says how many are in
+flight and how many were thrown.
+
+### How it is made
+
+`src/fluid-gl.js`, from `SPARK_UPDATE_FS` on. A row of 512 sparks is kept in a texture of floats: where each is
+on the ink's grid, its age, who threw it and which way. One small pass moves them all: it reads the fluid's
+velocity where each stands, adds what is left of the spark's own push, and folds a spark that has left the
+piece back into it through the ink's table. They are then drawn as points into a layer of their own, which keeps
+a part of what it held (the trail), and one pass lays that layer over the ink for the picture to read. While none
+is alight the picture reads the ink as before and none of this runs. What differs from spark to spark (its life,
+its push, its size) comes from its place in the row, so nothing more is kept. `src/jets.js` (`jetPackets`) says
+when a jet or a well throws how many; `src/fluid-loop.js` passes the day, the level of quality and the tuning.
+
+### What it costs
+
+Measured on the mini (an M4, headless Chrome, the ink on a grid of 512), a step of the Jets with the sparks and
+without, 240 steps a round, five rounds each, the picture read at the end of every round so that the card
+finishes its work: **0.2 ms more a step** on `3333`, `∗632`, `2222` and `22∞` (1.2 ms against 1.0) and on the
+cusped `23∞` (2.0 against 1.8). That is a fifth of the ink's step and an eightieth of a frame at 60 Hz. It is one
+more pass over the ink's grid, one blend over it, and three small draws.
+
+A phone held at the lowest level is there because its frames come late, and a fifth more is the wrong way: at
+that level the Jets flash and throw no sparks. Not measured on a phone, on the iPad or in Safari.
+
+A card that will not make the sparks' buffers (a row of whole floats to draw to) leaves the Jets without
+sparks and the ink as it was: `fn.fluid().sparks.on` says which.
+
+### The top line at its full size on a phone
+
+The earlier build of this day put the level of quality at the end of the top line (`· high quality`). A run of
+the browser check on the M5 by the session that works on the page's speed found one check failing since then
+(its commit `dd11337c`: "lone failure is pre-existing 360px top-line width check from 299f55d0"): the sync
+mark's "at 360 px the rate and the skips stand in the line at their full size, with a skip counted and one of
+the screen's beside it". With a count of the screen's own skips beside the page's (`60 fps · 60 Hz · 3 skips,
+2 screen · high quality`) the line was longer than the 300 px it has on a phone 360 wide, and the page set all
+of it smaller, as it does with a line too long. That check is one of frame timing: it is `n/a` on the mini and
+on the Intel, where the earlier build was checked, and judged on the M5 only.
+
+Now the word "quality" goes first: a line too long at its full size keeps the level's name alone (`· high`), and
+the rate and the count, which are what he reads, stay at 11 px. Only a line still too long is set smaller, and
+either way the last 4 % of the line stay clear (ink that reaches the line's end is what that check takes for a
+line cut off). In the page's own fonts `56 fps · 60 Hz · 16 skips, 1 the screen's · high quality` is 315 px
+wide and 276 px without the word; the line has 300.
+
+`fn.state().meterFit` says how the line was last set (its size, and whether the word stands in it), and
+`fn.sync.paintAs({ ... })` paints it once as it would stand with other counts in it, which is how it is checked
+on a machine that cannot judge frame timing: three new checks in "the quality in the top line" (with the
+screen's count the word goes and the numbers stay at 11 px; with counts in the hundreds all of it is set
+smaller; without the screen's count the word stays). The sync mark's own check of it could not be judged from
+this session: its two runs on the M5 went over ssh, where the headless browser's frame clock is as late as the
+mini's (4.1 and 4.6 ms where the M5 at its own desk has 1.7), and reported it `n/a`.
+
+### Checked
+
+`node --test`: 638 tests, all of them pass. Run on the mini: on the Intel the whole suite does not come to an end (it stops in `test/vsync.test.js`), and the files changed here were run there one by one. Two tests are new here; the other thirteen over the 623 of the build before came with the other session's zoom. That session's `test/zoom-render.test.js` stands the engine on a card of its own making, which had none of the calls the sparks' buffers need: two of its tests failed until the card had them, and until the engine took a card that will not make those buffers as one without sparks.
+
+`tools/check.mjs`: on the mini, 1038 checks in 65 sections. The whole run: 1021 pass, 16 are `n/a` there (the checks of frame timing), and one failed: the sync mark's "what it kept of skips and slow frames is well formed". Main's own build fails it there too: the section was run on main's build and on this one, turn and turn about, twice each, and it failed all four times. The check was older than the second of the monitor's two rules for a slow frame (`crawl` in `src/vsync.js`, the other session's: a frame over 45 % of a beat is kept as slow whatever the usual frame takes), and that hour the mini's usual frame took 8 ms (a daemon of the system's own, `suggestd`, had held 93 % of a core there for 16 hours). The check knows both rules now, and its section passes there: 45 of 45, 17 `n/a`. One more check of that section failed in two of those four runs, once on each build ("the note gives one count of skips, the one on the face", with 94 and 96 skips counted): the load again, and it passed in the whole run. It is left as it is.
+
+New: `test/fluid-gl.test.js`, "the sparks: shaders, the row they are kept in, and what the engine tells of
+them"; `test/jets.test.js`, "in a flash a jet throws sparks, more the nearer its peak ..."; the section "Jets:
+sparks in a flash" of the browser check, nine checks: sparks are thrown and in flight on `3333`; one state of
+the fluid drawn with them and without differs in small places only, lighter by night (0.8 % of the picture) and
+darker by day (0.2 %), never the other way; with their rates at nothing none is thrown and the last goes out;
+none in the even look; the same on `2222`, `∗632`, `22∞` and `23∞`; none on the sphere `2∗2`; none at the lowest
+level of quality; no error.
+
+On the M5, over ssh: the sync mark's section, the top line's, the sparks' and the title's row, 72 of 72 with 16 `n/a`; the sync mark's alone, 45 of 45 with 17 `n/a`. The checks of frame timing are `n/a` there that way, as said above.
+
+Looked at: `3333`, `∗632`, `23∞` and `22∞` by night at 1100 px, `2222` on a phone 448 px wide, `3333` by day; a
+drag of the picture with sparks in flight.
+
+**His to judge:**
+
+- sparks whenever the Jets flash, with no key of their own;
+- that they are dots of their own over the ink and not ink: in Pavel's picture they may be drops of the ink
+  itself, lit by his glow, which I did not look into;
+- how many, how large and how long: sixty a second at a beat's peak, a fifth of the nozzle, 0.9 to 2.3 seconds;
+- nearly white by night, drops of ink by day;
+- that the wells throw them too;
+- none at the lowest level of quality;
+- the word "quality" leaving the top line of a narrow phone when the screen's own count stands in it.
+
+**Not tried:** a real phone or the iPad, for the look and for the cost; the 120 Hz run on the mini, skipped at
+his word of Thu 3 Dec.
+
 ## Choices of mine he has not judged
 
+- Sparks in the Jets; the top line at its full size on a phone (Sat 5 Dec 2026): sparks whenever the Jets flash,
+  with no key of their own; dots of their own over the ink and not ink; sixty a second at a beat's peak, a fifth
+  of the nozzle wide, 0.9 to 2.3 seconds; nearly white by night and drops of ink by day; from the wells too; none
+  at the lowest level of quality; the word "quality" leaving the top line of a narrow phone when the screen's own
+  count stands in it. The list is in that section.
 - Flashes in the Jets; the heading over the picture; six of his notes (Sat 5 Dec 2026): the flashes as the way
   the Jets open, with the even look of the day before one tap away; the numbers of a beat and of the fading; by
   day, ink that fades to white and is not whitened; the dim floor the seep keeps; no jet that emits black and
@@ -6119,6 +6262,12 @@ it is this build's text to its last line.
 
 ## Not built
 
+- Of the sparks in the Jets (Sat 5 Dec 2026): sparks on a sphere (its ink is on a cube's six faces, in a solver
+  of its own, `src/fluid-sphere-gl.js`) and up a cusp (its chart, `src/fluid-cusp-gl.js`, has none); sparks kept
+  through a slider on a hyperbolic surface (the ink's piece is laid anew there with every frame, and they are
+  dropped); a glow over all the bright ink, which Pavel's picture has and which here is round each spark only;
+  sparks from a stroke of the pencil; a key or a word in the address for them (the console's `fn.jetsTune` is
+  all there is).
 - Of Sat 5 Dec 2026 ("Flashes in the Jets; the heading over the picture; six of his notes"): a jet that emits
   black, and jets that take turns, his two other thoughts of the Jets' contrast (the section says what stands in
   for them and why). And his note of 09:03 that day, *"I want to see if there is a way to drag with two fingers on

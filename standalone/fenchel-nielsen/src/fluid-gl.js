@@ -1736,6 +1736,180 @@ vec4 blendCuspInkH(vec4 base, vec3 q) {
   return mix(base, cInk, w);
 }`;
 
+// ---- The sparks of the Jets print (his ask of Sat 5 Dec 2026, with a picture of Pavel Dobryakov's fluid: "there's
+// also some bright dots that are going in addition to just the regular streams"). A jet throws them off in a flash.
+// They ride the flow as the ink does, with a push of their own that dies away in a quarter of a second, on the piece
+// of the surface the ink is kept on, and are drawn over the ink. Where each is, is kept in a texture SPARK_N texels
+// long: (u, v) on the ink's grid, its age in seconds (SPARK_DEAD: there is none), and 8 e + the direction of its
+// push, e being the number of what threw it (64 more once the push is spent). What differs from one to the next (how
+// long it lives, how hard it is thrown, how large it is) comes from its place in the row, so that nothing else is kept.
+export const SPARK_N = 512;
+export const SPARK_EMITTERS = 40;
+const SPARK_DEAD = 1.0e6;
+/** How long the spark in the slot `i` lives, as a part of the engine's `life` (the shaders say the same). */
+export const sparkLifePart = (i) => 0.55 + 0.9 * ((i * 0.6180339887) % 1);
+/** The sparks' look as the engine opens with it (setSparkLook says what each number is). */
+export const SPARK_LOOK = { life: 1.6, tau: 0.25, size: 1, trail: 0.7, halo: 0.2, show: 1 };
+
+const SPARK_UPDATE_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uState;
+uniform sampler2D uVelocity;
+uniform sampler2D uFoldDye;
+uniform sampler2D uFoldSim;
+uniform int uMode;
+uniform int uFrieze;
+uniform int uRes;
+uniform vec2 uDomCenter;
+uniform vec2 uDomHalf;
+uniform vec4 uInv;
+uniform float uDt;
+uniform float uLife;
+uniform float uKickTau;
+uniform float uKick[${SPARK_EMITTERS}];
+out vec4 o;
+` + HYP_GLSL + `
+void main() {
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  vec4 s = texelFetch(uState, ij, 0);
+  if (s.z >= 1.0e5) { o = s; return; }
+  float slot = float(ij.x);
+  float life = uLife * (0.55 + 0.9 * fract(slot * 0.6180339887));
+  float age = s.z + uDt;
+  if (age >= life) { o = vec4(s.xy, 1.0e6, s.w); return; }
+  float ef = floor(s.w / 8.0);
+  float th = s.w - 8.0 * ef;
+  vec2 uv = s.xy;
+  vec2 vel = texture(uVelocity, uv).xy;
+  bool kicking = ef < 63.5;
+  if (kicking) {
+    float m = uKick[int(ef + 0.5)] * (0.35 + 0.95 * fract(slot * 0.7548776662)) * exp(-s.z / uKickTau);
+    vel += m * vec2(cos(th), sin(th));
+  }
+  if (uMode == 1) {
+    uv += uDt * vec2(uInv.x * vel.x + uInv.y * vel.y, uInv.z * vel.x + uInv.w * vel.y);
+    uv.x = fract(uv.x);
+    if (uFrieze == 0) uv.y = fract(uv.y);
+    else if (uv.y < 0.04 || uv.y > 0.96) { o = vec4(s.xy, 1.0e6, s.w); return; }
+  } else {
+    float lC = lamH(uv, uDomCenter, uDomHalf);
+    uv += (uDt / (2.0 * uDomHalf * lC)) * vel;
+    vec2 z = uvToZ(uv, uDomCenter, uDomHalf);
+    if (uv.x < 0.003 || uv.x > 0.997 || uv.y < 0.003 || uv.y > 0.997 || dot(z, z) > 0.985) { o = vec4(s.xy, 1.0e6, s.w); return; }
+  }
+  ivec2 tj = clamp(ivec2(floor(uv * float(uRes))), ivec2(0), ivec2(uRes - 1));
+  vec4 f = texelFetch(uFoldDye, tj, 0);
+  if (f.z <= 0.5) {
+    // it has left the piece of the surface the ink is kept on: it goes on from the place there that is the same,
+    // and what is left of its push is turned as the surface is (the table of the flow's images says how)
+    vec4 g = texture(uFoldSim, uv);
+    uv = f.xy;
+    if (kicking) {
+      if (dot(g.zw, g.zw) >= 0.25) {
+        float ph = atan(g.w, g.z);
+        th = mod(g.x < 0.0 ? ph - th : th + ph, 6.283185307179586);
+      } else {
+        ef += 64.0;
+      }
+    }
+  }
+  o = vec4(uv, age, 8.0 * ef + th);
+}`;
+
+const SPARK_DRAW_VS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uState;
+uniform int uMode;
+uniform vec2 uDomCenter;
+uniform vec2 uDomHalf;
+uniform float uLife;
+uniform float uScale;
+uniform float uSigma;
+uniform float uGain;
+uniform vec4 uTint[${SPARK_EMITTERS}];
+uniform float uRad[${SPARK_EMITTERS}];
+out vec4 vCol;
+out float vSize;
+out float vInvRho;
+` + HYP_GLSL + `
+void main() {
+  vec4 s = texelFetch(uState, ivec2(gl_VertexID, 0), 0);
+  float slot = float(gl_VertexID);
+  float life = uLife * (0.55 + 0.9 * fract(slot * 0.6180339887));
+  if (s.z >= life) {
+    gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
+    gl_PointSize = 1.0;
+    vCol = vec4(0.0);
+    vSize = 1.0;
+    vInvRho = 1.0;
+    return;
+  }
+  float a = s.z / life;
+  float r3 = fract(slot * 0.5698402910);
+  // (bright at once, then dying away; and it twinkles)
+  float b = smoothstep(0.0, 0.04, a) * pow(1.0 - a, 1.15) * (0.78 + 0.22 * sin(31.0 * s.z + 40.0 * r3));
+  int e = int(mod(floor(s.w / 8.0), 64.0) + 0.5);
+  gl_Position = vec4(s.xy * 2.0 - 1.0, 0.0, 1.0);
+  // (its radius on the surface: what threw it says how large, a little more or less from one to the next. In the
+  // hyperbolic plane a length is half as much on the disc at its middle, and less further out, as everything is.
+  // Never under 3/4 of a texel.)
+  float rho = uRad[e] * uScale * (0.75 + 0.6 * r3);
+  if (uMode == 0) {
+    vec2 z = uvToZ(s.xy, uDomCenter, uDomHalf);
+    rho *= 0.5 * max(0.2, 1.0 - dot(z, z));
+  }
+  rho = max(rho, 0.75 * uSigma);
+  vSize = max(1.0, 2.0 * rho / uSigma);
+  vInvRho = 1.0 / rho;
+  gl_PointSize = vSize;
+  vCol = vec4(uTint[e].rgb, 1.0) * (uGain * b);
+}`;
+
+const SPARK_DRAW_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec4 uTexel;
+in vec4 vCol;
+in float vSize;
+in float vInvRho;
+out vec4 o;
+void main() {
+  // (where this is in the dot, on the surface: the grid's texels are not squares of it, and a dot round on the grid
+  // would be an oval in the picture. Whole out to a third of its radius, and soft from there.)
+  vec2 p = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y) * vSize;
+  vec2 d = vec2(uTexel.x * p.x + uTexel.z * p.y, uTexel.y * p.x + uTexel.w * p.y);
+  float w = 1.0 - smoothstep(0.3, 1.0, length(d) * vInvRho);
+  o = vCol * w;
+}`;
+
+/** (drawn with a blend that keeps a part of what is there: the trail a spark leaves) */
+const SPARK_FADE_FS = `#version 300 es
+precision highp float;
+precision highp int;
+out vec4 o;
+void main() {
+  o = vec4(0.0);
+}`;
+
+/** The ink with the sparks over it: what the picture is drawn from while there are any. */
+const SPARK_LIT_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uDye;
+uniform sampler2D uSpark;
+uniform sampler2D uFoldDye;
+out vec4 o;
+void main() {
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  vec4 d = texelFetch(uDye, ij, 0);
+  vec4 f = texelFetch(uFoldDye, ij, 0);
+  vec4 s = f.z > 0.5 ? texelFetch(uSpark, ij, 0) : textureLod(uSpark, f.xy, 0.0);
+  s = clamp(s, vec4(0.0), vec4(1.0));
+  o = vec4(d.rgb * (1.0 - s.a) + s.rgb, d.a + (1.0 - d.a) * s.a);
+}`;
+
 const DISPLAY_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -2761,6 +2935,9 @@ export const FLUID_SHADERS = Object.freeze({
   maxBatchJets: MAX_BATCH_JETS,
 });
 
+/** The sparks' shaders (kept apart from FLUID_SHADERS, whose count the tests of the fluid's own passes hold). */
+export const SPARK_SHADERS = Object.freeze({ SPARK_UPDATE_FS, SPARK_DRAW_VS, SPARK_DRAW_FS, SPARK_FADE_FS, SPARK_LIT_FS });
+
 function detectDevice() {
   const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
   const smallScreen = typeof screen !== 'undefined' && Math.min(screen.width || 9999, screen.height || 9999) <= 500;
@@ -2990,6 +3167,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       setVisible: () => {},
       setDomain: (domain) => { currentDomain = domain || null; },
       setTuning: () => ({ velFade, dyeFade, curl: curlStrength, seep: seepRate, seepCap, seepReach }),
+      setSparkLook: () => ({ ...SPARK_LOOK }),
       setPerf: () => {},
       setKnobGetter: () => {},
       finishGl: () => {},
@@ -3051,6 +3229,18 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let curlP, vorticityP, divP, clearP, pressureP, gradSubP, advectVelP, advectDyeP, macCormackDyeP, seepDyeP;
   let displayP, displayHP, displayHFastP, bakeDisplayUvP, displayCachedHP, displayEP, displaySP;
   let velFbo, dyeFbo, dyeTmpFbo, pressureFbo, divFbo, curlFbo, foldSimFbo, foldDyeFbo;
+  // (the sparks: SPARK_UPDATE_FS. sparkOk: there is a grid of whole floats to keep them on; sparkLit: litFbo holds
+  // this step's ink with the sparks over it, and the picture is drawn from that)
+  let sparkUpdateP = null, sparkDrawP = null, sparkFadeP = null, sparkLitP = null;
+  let sparkStateFbo = null, sparkInkFbo = null, litFbo = null;
+  let sparkOk = false, sparkLit = false;
+  let sparkHead = 0, sparkPendingN = 0, sparkBorn = 0, sparkAliveUntil = 0, sparkGlowUntil = 0, sparkSeed = 0x2545F491;
+  let sparkLife = SPARK_LOOK.life, sparkTau = SPARK_LOOK.tau, sparkSize = SPARK_LOOK.size, sparkTrail = SPARK_LOOK.trail, sparkHalo = SPARK_LOOK.halo, sparkShow = true;
+  const sparkDeath = new Float64Array(SPARK_N);
+  const sparkNewBuf = new Float32Array(SPARK_N * 4);
+  const sparkKickBuf = new Float32Array(SPARK_EMITTERS);
+  const sparkTintBuf = new Float32Array(SPARK_EMITTERS * 4);
+  const sparkRadBuf = new Float32Array(SPARK_EMITTERS);
   let displayUvFbo = null;
   let displayUvFmt = null;
   let displayUvCuspFmt = null;
@@ -3210,6 +3400,19 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     dyeFbo = createDoubleFbo(DYE_RES, DYE_RES, dyeFmtNow.internal, dyeFmtNow.format, dyeFmtNow.type, dyeFmtNow.filter);
     dyeTmpFbo = createFbo(DYE_RES, DYE_RES, dyeFmtNow.internal, dyeFmtNow.format, dyeFmtNow.type, dyeFmtNow.filter);
     foldDyeFbo = createFbo(DYE_RES, DYE_RES, lutFmtNow.internal, lutFmtNow.format, lutFmtNow.type, gl.NEAREST);
+    if (sparkOk) {
+      // (a card that will not make them leaves the Jets without sparks, not the page without ink)
+      try {
+        for (const f of [sparkInkFbo, litFbo]) { if (f) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); } }
+        sparkInkFbo = litFbo = null;
+        sparkInkFbo = createFbo(DYE_RES, DYE_RES, dyeFmtNow.internal, dyeFmtNow.format, dyeFmtNow.type, dyeFmtNow.filter);
+        litFbo = createFbo(DYE_RES, DYE_RES, dyeFmtNow.internal, dyeFmtNow.format, dyeFmtNow.type, dyeFmtNow.filter);
+        sparkKill();
+      } catch {
+        sparkOk = false;
+        sparkLit = false;
+      }
+    }
     sphereFoldDomainKey = null;                       // (the sphere's table of images is as large as the grid)
     // (the new textures clamp at their edges; the others may wrap, for a flat surface: say so to all of them again)
     const ws = currentWrapS, wt = currentWrapT;
@@ -3224,6 +3427,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     currentWrapS = wrapS;
     currentWrapT = wrapT;
     const list = [velFbo.read, velFbo.write, dyeFbo.read, dyeFbo.write, dyeTmpFbo, pressureFbo.read, pressureFbo.write, divFbo, curlFbo];
+    if (litFbo) list.push(litFbo);
     for (let i = 0; i < list.length; i++) {
       gl.bindTexture(gl.TEXTURE_2D, list[i].tex);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapS);
@@ -3321,6 +3525,21 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     displayCachedHP = compileProgram(DISPLAY_VS, DISPLAY_CACHED_H_FS);
     displayEP = compileProgram(DISPLAY_VS, DISPLAY_E_FS);
     displaySP = compileProgram(DISPLAY_VS, DISPLAY_S_FS);
+    // (the sparks: without a grid of whole floats that can be drawn to, or if their shaders do not build, there are none)
+    sparkOk = false;
+    sparkLit = false;
+    sparkUpdateP = sparkDrawP = sparkFadeP = sparkLitP = null;
+    if (rgba32fNearest) {
+      try {
+        sparkUpdateP = compileProgram(QUAD_VS, SPARK_UPDATE_FS);
+        sparkDrawP = compileProgram(SPARK_DRAW_VS, SPARK_DRAW_FS);
+        sparkFadeP = compileProgram(QUAD_VS, SPARK_FADE_FS);
+        sparkLitP = compileProgram(QUAD_VS, SPARK_LIT_FS);
+        sparkOk = true;
+      } catch {
+        sparkOk = false;
+      }
+    }
 
     emptyVao = gl.createVertexArray();
     wallUbo = gl.createBuffer();
@@ -3344,6 +3563,19 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     curlFbo = createFbo(SIM_RES, SIM_RES, scalarFmt.internal, scalarFmt.format, scalarFmt.type, scalarFmt.filter);
     foldSimFbo = createFbo(SIM_RES, SIM_RES, lutFmt.internal, lutFmt.format, lutFmt.type, gl.NEAREST);
     foldDyeFbo = createFbo(DYE_RES, DYE_RES, lutFmt.internal, lutFmt.format, lutFmt.type, gl.NEAREST);
+    sparkStateFbo = sparkInkFbo = litFbo = null;
+    if (sparkOk) {
+      // (a card that will not make them leaves the Jets without sparks, not the page without ink)
+      try {
+        sparkStateFbo = createDoubleFbo(SPARK_N, 1, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+        sparkInkFbo = createFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
+        litFbo = createFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
+        sparkKill();
+      } catch {
+        sparkOk = false;
+        sparkLit = false;
+      }
+    }
     displayUvFbo = null;
     staticUvStreak = 0;
     staticUvValid = false;
@@ -3460,6 +3692,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     cuspVisValid = false;
     cuspWarmupFrames = 0;
     lastWrittenFbo = null;
+    sparkOk = false;
+    sparkLit = false;
+    sparkStateFbo = sparkInkFbo = litFbo = null;
     glCanvas.style.visibility = 'hidden';
     if (perfHooks && typeof perfHooks.unregisterGl === 'function') perfHooks.unregisterGl('fluid');
     if (onGlChange) onGlChange(null);
@@ -4502,6 +4737,215 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     lastStepPerfNow = now;
   }
 
+  // ---- the sparks (the shaders are at SPARK_UPDATE_FS)
+  /** No sparks: none in flight, none drawn. A domain that changed, or a ground wiped, starts without them. */
+  function sparkKill() {
+    sparkPendingN = 0;
+    sparkLit = false;
+    sparkAliveUntil = 0;
+    sparkGlowUntil = 0;
+    sparkDeath.fill(0);
+    if (!sparkOk || !gl || lost) return;
+    for (let i = 0; i < SPARK_N; i++) {
+      sparkNewBuf[4 * i] = 0;
+      sparkNewBuf[4 * i + 1] = 0;
+      sparkNewBuf[4 * i + 2] = SPARK_DEAD;
+      sparkNewBuf[4 * i + 3] = 0;
+    }
+    const pair = [sparkStateFbo.read, sparkStateFbo.write];
+    for (let i = 0; i < 2; i++) {
+      gl.bindTexture(gl.TEXTURE_2D, pair[i].tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SPARK_N, 1, gl.RGBA, gl.FLOAT, sparkNewBuf);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sparkInkFbo.fbo);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /** (a generator of its own, so that a run can be told again: mulberry32) */
+  function sparkRand() {
+    sparkSeed = (sparkSeed + 0x6D2B79F5) | 0;
+    let t = Math.imul(sparkSeed ^ (sparkSeed >>> 15), 1 | sparkSeed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  /**
+   * A packet that asks for sparks (`sparks`: how many; `sparkFrom`: the number of what throws them, under
+   * SPARK_EMITTERS; `sparkKick`: how hard, in the surface's units a second; `sparkSpread`: how far to either side of
+   * the packet's own push, radians; `sparkRadial`: thrown outwards from the packet's place, as a well's are;
+   * `sparkTint`: their colour; `sparkRho`: how far round the place they begin; `sparkSize`: the radius of one, in the
+   * surface's units). They are laid where the packet is,
+   * on the ink's grid; the first step folds those that began beside the piece the ink is kept on.
+   */
+  function sparkSpawn(pkt) {
+    const d = currentDomain;
+    if (!sparkOk || !d || pkt.kind !== d.kind || d.kind === 'S') return;
+    const e = pkt.sparkFrom | 0;
+    if (!(e >= 0 && e < SPARK_EMITTERS)) return;
+    const n = Math.min(64, pkt.sparks | 0);
+    const rho = Number.isFinite(pkt.sparkRho) ? pkt.sparkRho : (pkt.dyeRadius || pkt.radius || d.splatRadius || 0.1);
+    const spread = Number.isFinite(pkt.sparkSpread) ? pkt.sparkSpread : 0.5;
+    const tint = pkt.sparkTint || [1, 1, 1];
+    sparkKickBuf[e] = Number.isFinite(pkt.sparkKick) ? pkt.sparkKick : 0;
+    sparkTintBuf[4 * e] = tint[0];
+    sparkTintBuf[4 * e + 1] = tint[1];
+    sparkTintBuf[4 * e + 2] = tint[2];
+    sparkTintBuf[4 * e + 3] = 1;
+    // (how large one is, on the surface: a part of its nozzle's width, so that it is as large beside its stream on any surface)
+    sparkRadBuf[e] = Number.isFinite(pkt.sparkSize) && pkt.sparkSize > 0 ? pkt.sparkSize : 0.19 * (pkt.radius || d.splatRadius || 0.1);
+    const flat = d.kind === 'E';
+    let x0 = 0, y0 = 0, th0 = null, v = null;
+    if (flat) {
+      if (!pkt.uv) return;
+      x0 = pkt.uv[0]; y0 = pkt.uv[1]; v = pkt.v;
+    } else {
+      const c0 = pkt.copies && pkt.copies[0];
+      if (!c0 || !c0.q) return;
+      const k = 1 / (1 + c0.q[2]);
+      x0 = c0.q[0] * k; y0 = c0.q[1] * k; v = c0.v;
+    }
+    if (!pkt.sparkRadial && v && Math.hypot(v[0], v[1]) > 1e-9) th0 = Math.atan2(v[1], v[0]);
+    const TWO_PI = 2 * Math.PI;
+    for (let i = 0; i < n; i++) {
+      if (sparkPendingN >= SPARK_N) break;
+      const rr = rho * Math.sqrt(sparkRand()), ph = TWO_PI * sparkRand();
+      const ox = rr * Math.cos(ph), oy = rr * Math.sin(ph);
+      let th = th0 === null ? ph : th0 + spread * (2 * sparkRand() - 1);
+      let u, w;
+      if (flat) {
+        const inv = d.inv;
+        u = x0 + inv[0] * ox + inv[1] * oy;
+        w = y0 + inv[2] * ox + inv[3] * oy;
+        u -= Math.floor(u);
+        if (d.frieze) { if (w < 0.05 || w > 0.95) continue; } else w -= Math.floor(w);
+      } else {
+        const lam = 2 / Math.max(0.03, 1 - x0 * x0 - y0 * y0);
+        const px = x0 + ox / lam, py = y0 + oy / lam;
+        u = (px - domCx) / (2 * domHx) + 0.5;
+        w = (py - domCy) / (2 * domHy) + 0.5;
+        if (!(u > 0.004 && u < 0.996 && w > 0.004 && w < 0.996) || px * px + py * py > 0.98) continue;
+      }
+      th -= TWO_PI * Math.floor(th / TWO_PI);
+      const o = 4 * sparkPendingN++;
+      sparkNewBuf[o] = u;
+      sparkNewBuf[o + 1] = w;
+      sparkNewBuf[o + 2] = 0;
+      sparkNewBuf[o + 3] = 8 * e + th;
+    }
+  }
+
+  /** The sparks asked for in this step go into the row, over the oldest. */
+  function sparkUpload() {
+    const n = sparkPendingN;
+    if (n === 0) return;
+    sparkPendingN = 0;
+    gl.bindTexture(gl.TEXTURE_2D, sparkStateFbo.read.tex);
+    let done = 0;
+    while (done < n) {
+      const run = Math.min(n - done, SPARK_N - sparkHead);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, sparkHead, 0, run, 1, gl.RGBA, gl.FLOAT, sparkNewBuf.subarray(4 * done, 4 * (done + run)));
+      for (let i = 0; i < run; i++) {
+        const until = simTime + sparkLife * sparkLifePart(sparkHead + i);
+        sparkDeath[sparkHead + i] = until;
+        if (until > sparkAliveUntil) sparkAliveUntil = until;
+      }
+      sparkHead = (sparkHead + run) % SPARK_N;
+      done += run;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    sparkBorn += n;
+    sparkGlowUntil = sparkAliveUntil + 0.6;        // (the trail of the last one fades out after it)
+  }
+
+  /** One step of the sparks, after the ink's own: they move, they draw themselves over what they drew before, and the ink is laid under them for the picture. */
+  function stepSparks(dt) {
+    if (!sparkOk) return;
+    sparkUpload();
+    const alive = simTime < sparkAliveUntil;
+    if (!alive && !(simTime < sparkGlowUntil)) { sparkLit = false; return; }
+    if (alive) {
+      const p = sparkUpdateP;
+      gl.useProgram(p.prog);
+      gl.uniform1i(p.u.uState, sparkStateFbo.read.attach(0));
+      gl.uniform1i(p.u.uVelocity, velFbo.read.attach(1));
+      gl.uniform1i(p.u.uFoldDye, attachFoldDye(2));
+      gl.uniform1i(p.u.uFoldSim, attachFoldSim(3));
+      setDomainModeUniforms(p.u);
+      gl.uniform1i(p.u.uRes, DYE_RES);
+      gl.uniform1f(p.u.uDt, dt);
+      gl.uniform1f(p.u.uLife, sparkLife);
+      gl.uniform1f(p.u.uKickTau, sparkTau);
+      gl.uniform1fv(p.u.uKick, sparkKickBuf);
+      blit(sparkStateFbo.write.fbo, SPARK_N, 1);
+      sparkStateFbo.swap();
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sparkInkFbo.fbo);
+    gl.viewport(0, 0, DYE_RES, DYE_RES);
+    curVpW = DYE_RES;
+    curVpH = DYE_RES;
+    gl.enable(gl.BLEND);
+    const keep = Math.pow(sparkTrail, dt * 60.0);
+    gl.blendColor(keep, keep, keep, keep);
+    gl.blendFunc(gl.ZERO, gl.CONSTANT_COLOR);
+    gl.useProgram(sparkFadeP.prog);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (alive) {
+      const p = sparkDrawP;
+      // (what one texel of the ink's grid is on the surface, a step in u and a step in v, and the least it stretches)
+      let ta, tb, tc, td;
+      if (currentDomain.kind === 'E') {
+        const e1 = currentDomain.e1, e2 = currentDomain.e2;
+        ta = e1[0] / DYE_RES; tb = e1[1] / DYE_RES; tc = e2[0] / DYE_RES; td = e2[1] / DYE_RES;
+      } else {
+        ta = (2 * domHx) / DYE_RES; tb = 0; tc = 0; td = (2 * domHy) / DYE_RES;
+      }
+      const det = Math.abs(ta * td - tb * tc), q = 0.5 * (ta * ta + tb * tb + tc * tc + td * td);
+      const sigma = Math.sqrt(Math.max(1e-14, q - Math.sqrt(Math.max(0, q * q - det * det))));
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.useProgram(p.prog);
+      gl.uniform1i(p.u.uState, sparkStateFbo.read.attach(0));
+      setDomainModeUniforms(p.u);
+      gl.uniform1f(p.u.uLife, sparkLife);
+      gl.uniform4f(p.u.uTexel, ta, tb, tc, td);
+      gl.uniform1f(p.u.uSigma, sigma);
+      gl.uniform4fv(p.u.uTint, sparkTintBuf);
+      gl.uniform1fv(p.u.uRad, sparkRadBuf);
+      if (sparkHalo > 0) {
+        gl.uniform1f(p.u.uScale, 3.5 * sparkSize);
+        gl.uniform1f(p.u.uGain, sparkHalo);
+        gl.drawArrays(gl.POINTS, 0, SPARK_N);
+      }
+      gl.uniform1f(p.u.uScale, sparkSize);
+      gl.uniform1f(p.u.uGain, 1);
+      gl.drawArrays(gl.POINTS, 0, SPARK_N);
+    }
+    gl.disable(gl.BLEND);
+    if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
+    const p = sparkLitP;
+    gl.useProgram(p.prog);
+    gl.uniform1i(p.u.uDye, dyeFbo.read.attach(0));
+    gl.uniform1i(p.u.uSpark, sparkInkFbo.attach(1));
+    gl.uniform1i(p.u.uFoldDye, attachFoldDye(2));
+    blit(litFbo.fbo, DYE_RES, DYE_RES);
+    sparkLit = true;
+  }
+
+  /** The ink the picture is drawn from: with the sparks over it while there are any. */
+  const shownDye = () => (sparkShow && sparkLit && litFbo ? litFbo : dyeFbo.read);
+
+  /** How many sparks are in flight (by the times they were given to live: one that left the ink's grid early still counts). */
+  function sparkCount() {
+    if (!(simTime < sparkAliveUntil)) return 0;
+    let n = 0;
+    for (let i = 0; i < SPARK_N; i++) if (sparkDeath[i] > simTime) n++;
+    return n;
+  }
+
   const api = {
     canvas: glCanvas,
     get gl() { return ready && !lost ? gl : null; },
@@ -4546,6 +4990,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       const canPreserveH = !!(preserve && oldDomain && oldDomain.kind === 'H' && domain.kind === 'H');
       const canPreserveE = !!(preserve && oldDomain && oldDomain.kind === 'E' && domain.kind === 'E');
       const canPreserveS = !!(preserve && oldDomain && oldDomain.kind === 'S' && domain.kind === 'S' && oldDomain.key === domain.key);
+      if (!(canPreserveE && !!oldDomain.frieze === !!domain.frieze)) sparkKill();
       domainSeq++;
       staticUvValid = false;
       staticUvStreak = 0;
@@ -4630,6 +5075,23 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       return out;
     },
 
+    /** The sparks' look: `life` and `tau` (how long one lives, and how long its own push lasts; seconds), `size` (1: as large
+     * as what threw them says), `trail` (what a sixtieth of a second keeps of what they drew), `halo` (how bright the glow round one), and
+     * `show` (0: the picture is drawn from the ink alone, the sparks going on unseen; the checks compare the two). Called
+     * with nothing, it says what stands. */
+    setSparkLook(o = null) {
+      const num = (x, d, lo, hi) => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d);
+      if (o) {
+        sparkLife = num(o.life, sparkLife, 0.1, 6);
+        sparkTau = num(o.tau, sparkTau, 0.02, 3);
+        sparkSize = num(o.size, sparkSize, 0.2, 6);
+        sparkTrail = num(o.trail, sparkTrail, 0, 0.99);
+        sparkHalo = num(o.halo, sparkHalo, 0, 1);
+        if (o.show !== undefined) sparkShow = !!o.show;
+      }
+      return { life: sparkLife, tau: sparkTau, size: sparkSize, trail: sparkTrail, halo: sparkHalo, show: sparkShow ? 1 : 0 };
+    },
+
     queueSplat(packet) {
       if (!packet) return;
       if (splatQueue.length >= 64) splatQueue.shift();
@@ -4662,6 +5124,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         curVpH = 0;
       } else {
         clearAllFbos();
+        sparkKill();
         if (cuspGL) {
           cuspGL.clear();
           cuspWarmupFrames = 0;
@@ -4755,6 +5218,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       }
 
       if (splatQueue.length > 0) {
+        if (sparkOk) {
+          for (let i = 0; i < splatQueue.length; i++) {
+            if (splatQueue[i].sparks > 0) sparkSpawn(splatQueue[i]);
+          }
+        }
         if (perfHooks) {
           perfHooks.startSpan(spanSplat);
           perfHooks.addCount('fluidSplats', splatQueue.length);
@@ -4997,6 +5465,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
         if (!useFuse) runSyncDye();
 
+        stepSparks(dt);
+
         if (hasActiveCusps) {
           cuspGL.step(dt, velFbo.read, dyeFbo.read, DYE_RES, {
             useFuse,
@@ -5121,7 +5591,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             curVpH = hPx;
           }
           gl.useProgram(displayP.prog);
-          gl.uniform1i(displayP.u.uDye, dyeFbo.read.attach(0));
+          gl.uniform1i(displayP.u.uDye, shownDye().attach(0));
           setDomainModeUniforms(displayP.u);
           gl.uniform1i(displayP.u.uDyeRes, DYE_RES);
           gl.uniform1i(displayP.u.uChart, G.chartId);
@@ -5219,7 +5689,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           const skipSymFold = !!(flag('fluid.fusePasses') && !currentDomain.frieze);
           gl.useProgram(displayEP.prog);
           setMeshUniforms(displayEP.u, 0, 0, H);
-          gl.uniform1i(displayEP.u.uDye, dyeFbo.read.attach(0));
+          gl.uniform1i(displayEP.u.uDye, shownDye().attach(0));
           setDomainModeUniforms(displayEP.u, skipSymFold);
           gl.uniform1i(displayEP.u.uDyeRes, DYE_RES);
           gl.uniform2f(displayEP.u.uInvPxScale, invPxX, invPxY);
@@ -5402,7 +5872,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             if (!shut && canCacheUv && staticUvValid && displayUvFbo && displayUvFbo.isCusp === needCuspUv) {
               gl.useProgram(displayCachedHP.prog);
               setMeshUniforms(displayCachedHP.u, meshMode, meshR, meshYMax);
-              gl.uniform1i(displayCachedHP.u.uDye, dyeFbo.read.attach(0));
+              gl.uniform1i(displayCachedHP.u.uDye, shownDye().attach(0));
               if (needCuspUv) {
                 bindCuspDisplay(displayCachedHP.u);
               } else {
@@ -5428,7 +5898,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               const dispH = useFastShutter ? displayHFastP : displayHP;
               gl.useProgram(dispH.prog);
               setMeshUniforms(dispH.u, meshMode, meshR, meshYMax);
-              gl.uniform1i(dispH.u.uDye, dyeFbo.read.attach(0));
+              gl.uniform1i(dispH.u.uDye, shownDye().attach(0));
               gl.uniform1i(dispH.u.uChart, G.chartId);
               gl.uniform4f(dispH.u.uUhp, G.y0, G.S, G.cosA, G.sinA);
               gl.uniform1f(dispH.u.uRpx, Rpx);
@@ -5488,6 +5958,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       frames: renderCount,           // (pictures drawn, and how many of them with the shutter open)
       shutFrames: shutCount,
       shut: lastShut ? { ...lastShut } : null,
+      sparks: { on: sparkOk, alive: sparkCount(), born: sparkBorn, lit: sparkLit },
     }),
   };
 

@@ -213,6 +213,14 @@ function createMockWebGL2() {
     viewport: () => {},
     clearColor: () => {},
     clear: () => {},
+    enable: () => {},
+    blendFunc: () => {},
+    blendColor: () => {},
+    texSubImage2D: () => { events.texSubImages = (events.texSubImages || 0) + 1; },
+    POINTS: 0x0000,
+    ZERO: 0,
+    ONE: 1,
+    CONSTANT_COLOR: 0x8001,
     disable: () => {},
     drawArrays: () => {
       events.drawArraysCalls++;
@@ -247,21 +255,21 @@ test('createFluidGL lazily initializes cusp solver on cusped domains and handles
   try {
     const f = createFluidGL(env.overlayCanvas);
     f.setVisible(true);
-    // Default init compiles only the 25 core programs (zero cusp overhead on non-cusped surfaces)
-    assert.equal(env.events.programsCompiled, 25);
+    // Default init compiles only the 25 core programs and the four of the sparks (zero cusp overhead on non-cusped surfaces)
+    assert.equal(env.events.programsCompiled, 29);
     assert.equal(f.stats().cuspCount, 0);
 
     // Non-cusped hyperbolic domain keeps cuspGL uninitialized
     const d3333 = buildFluidDomain(makeModel(parseSignature('3333')));
     f.setDomain(d3333, { preserve: false });
-    assert.equal(env.events.programsCompiled, 25);
+    assert.equal(env.events.programsCompiled, 29);
     assert.equal(f.stats().cuspCount, 0);
 
     // Cusped domain (25i) lazily compiles the 17 cusp programs and activates 1 cusp patch
     const m25i = makeModel(parseSignature('25i'));
     const d25i = buildFluidDomain(m25i);
     f.setDomain(d25i, { preserve: false, burst: false });
-    assert.equal(env.events.programsCompiled, 42);
+    assert.equal(env.events.programsCompiled, 46);
     assert.equal(f.stats().cuspCount, 1);
 
     // Feed real Jets packets (jets + deep wells) and step + render across all charts
