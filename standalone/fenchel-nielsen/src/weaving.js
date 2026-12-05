@@ -248,7 +248,12 @@ function kindColour(W, k, lines, pts, nF, memo, opts, famOf) {
 
 export function groupsOf(W, lines, bandOf, pts, nF, memo, opts = {}) {
   const by = new Map();
-  for (const l of lines) { let g = by.get(l.k); if (!g) by.set(l.k, g = []); g.push(l); }
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    let g = by.get(l.k);
+    if (!g) by.set(l.k, g = []);
+    g.push(l);
+  }
   const groups = new Map(), lit = [];
   const tier = (c) => (TIER.has(c) ? TIER.get(c) : 0.5);
   // Which handles every class of the weave runs through, and the shortest class through each set of handles: of
@@ -267,16 +272,31 @@ export function groupsOf(W, lines, bandOf, pts, nF, memo, opts = {}) {
     const b = famOf(c), l0 = b > 0 ? least.get(b) : 0, u = l0 > 0 ? c.len / l0 - 1 : 0;
     const paint = l0 > 0 ? shadeOf(b, u) : color, z = tier(color) + (l0 > 0 ? 0.9 * rampStep(u) : 0);
     shown.set(c.key, paint);
-    const mine = ls.map((l) => (l.n ? { n: l.n, half } : { p: l.p, t: l.t, half }));
     // (a group is a colour at one place in the pile: a ramp's colour can be the colour of a way of parting as well,
     // and the two are then two groups, each where it belongs)
     const gk = paint + '@' + z;
     let g = groups.get(gk);
     if (!g) groups.set(gk, g = { color: paint, z, lines: [] });
-    for (const l of mine) g.lines.push(l);
-    if (opts.lit && opts.lit(c)) lit.push({ color: paint, z, on: true, lines: mine });
+    const glines = g.lines;
+    const isLit = !!(opts.lit && opts.lit(c));
+    if (isLit) {
+      const mine = new Array(ls.length);
+      for (let i = 0; i < ls.length; i++) {
+        const l = ls[i];
+        const entry = l.n ? { n: l.n, half } : { p: l.p, t: l.t, half };
+        mine[i] = entry;
+        glines.push(entry);
+      }
+      lit.push({ color: paint, z, on: true, lines: mine });
+    } else {
+      for (let i = 0; i < ls.length; i++) {
+        const l = ls[i];
+        glines.push(l.n ? { n: l.n, half } : { p: l.p, t: l.t, half });
+      }
+    }
   }
-  return [...groups.values()].sort((a, b) => a.z - b.z || (a.color < b.color ? -1 : 1)).concat(lit);
+  const out = [...groups.values()].sort((a, b) => a.z - b.z || (a.color < b.color ? -1 : 1));
+  return lit.length ? out.concat(lit) : out;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

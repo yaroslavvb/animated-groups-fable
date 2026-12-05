@@ -21,6 +21,9 @@ import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_
 import { subdivideH2, subdivideE2 } from './smooth.js';
 import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
 import { attachPatternGestures } from './pattern-gestures.js';
+import { defineFlag, flag } from './flags.js';
+
+defineFlag('weave.lune2d', true, { desc: 'Use bounded circular lunes instead of two full circles for 2D plain Weave' });
 
 /** The curves drawn in an open funnel: how far beyond its cuff each runs. And how far beyond the cuff its name stands. */
 const FUNNEL_LEVELS = [0.5, 1, 1.5, 2, 2.5, 3], FUNNEL_NAME_AT = 0.45;
@@ -840,19 +843,37 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       return true;
     };
     let usedGL = false;
+    let glPlainWeave = false;
+    let glCommas = false;
     // (chain-gl.js draws hyperbolic and Euclidean ribbon-only prints: chainmail rims, any print whose strands are
     // all 'mail' ribbons, such as Rings, open funnels, mirror/crosscap/arc/glide lines, crown segments, and ideal
-    // dots; filled/plain/edge prints and weave overlays are drawn on the 2D canvas below)
+    // dots; plus plain Weave and Commas during motion when enabled. Filled/plain/edge prints and Kagome stay 2D.)
     const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
-    if (!isFluid && chainGL && chainGL.isReady() && (o.kind === 'H' || o.kind === 'E') && !over && !(o.weave && o.weave.length) && canUseChainGL(o.collar)) {
-      usedGL = chainGL.render({
-        W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, kind: o.kind, ground, edge, dark, ribbon: RIB,
-        collar: o.collar, byF, rims: sc.rims, colors: o.colors, selC, selK, n,
-        motion: o.motion || null, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
-        funnels, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown,
-        orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
-        chart, uhpAngle, lod, drsTier,
-      });
+    if (!isFluid && chainGL && chainGL.isReady() && (o.kind === 'H' || o.kind === 'E') && !over) {
+      const chartScaleGL = isUhp ? G.S : Rpx;
+      const willMotionBlur = !!(o.motion && o.motion.open > 0) && (
+        o.kind === 'E'
+          ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 0.35
+          : psuMaxTravel(o.motion.X, o.motion.open) * chartScaleGL >= 0.35
+      );
+      const hasAnyWeave = !!(o.weave && o.weave.length);
+      const hasAnyCommas = !!(o.commas && o.commas.polys && o.commas.polys.some(Boolean));
+      const hasAnyCollar = !!(o.collar && o.collar.length);
+      const glChain = !hasAnyWeave && canUseChainGL(o.collar);
+      glPlainWeave = !glChain && hasAnyWeave && !o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('weave.gl') && (willMotionBlur || !!flag('weave.glRest'));
+      glCommas = !glChain && !hasAnyWeave && hasAnyCommas && !hasAnyCollar && !selC.size && !!flag('commas.gl') && (willMotionBlur || !!flag('commas.glRest'));
+      if (glChain || glPlainWeave || glCommas) {
+        usedGL = chainGL.render({
+          W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, kind: o.kind, ground, edge, dark, ribbon: RIB,
+          collar: glChain ? o.collar : NONE, byF, rims: sc.rims, colors: o.colors, selC, selK, n,
+          motion: o.motion || null, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
+          funnels, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown,
+          orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
+          weave: glPlainWeave ? o.weave : null,
+          commas: glCommas ? o.commas : null,
+          chart, uhpAngle, lod, drsTier,
+        });
+      }
     }
     const glInfo = usedGL && chainGL && chainGL.blurInfo ? chainGL.blurInfo() : null;
     const glDrewCones = !!(glInfo && glInfo.drewCones);
@@ -1090,14 +1111,37 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
     }
     // ---- the plain print: a pinwheel of commas round every copy of every cone point (o.commas), one fill per cone point
-    if (o.commas && !isFluid) {
+    if (o.commas && !isFluid && !(usedGL && glCommas)) {
+      const isHypC = o.kind === 'H';
       for (let f = n - 1; f >= 0; f--) {
         const polys = o.commas.polys[f], C = o.commas.frames[f], size = o.commas.size[f], path = new Path2D();
         if (!polys || !C) continue;
         const list = (o.commas.usesRims && o.commas.usesRims[f] && sc.rims) ? sc.rims.filter((r) => r.f === f) : byF[f];
+        if (!list.length) continue;
+        const C0 = C[0], C1 = C[1], C2 = C[2], C3 = C[3], C4 = C[4], C5 = C[5], C6 = C[6], C7 = C[7], C8 = C[8];
+        const pre = new Array(polys.length);
+        let euMaxR = 0;
+        for (let pi = 0; pi < polys.length; pi++) {
+          const poly = polys[pi], mAll = poly.length;
+          const allPts = new Float64Array(mAll * 3);
+          for (let j = 0; j < mAll; j++) {
+            const q = poly[j], q0 = q[0], q1 = q[1], q2 = q[2];
+            const rx = C0 * q0 + C1 * q1 + C2 * q2, ry = C3 * q0 + C4 * q1 + C5 * q2, rz = C6 * q0 + C7 * q1 + C8 * q2;
+            allPts[3 * j] = rx; allPts[3 * j + 1] = ry; allPts[3 * j + 2] = rz;
+            if (!isHypC) { const rr = Math.hypot(rx, ry); if (rr > euMaxR) euMaxR = rr; }
+          }
+          const keep = roundKeep(poly, isHypC), mKeep = keep.length;
+          const keepPts = new Float64Array(mKeep * 3);
+          for (let j = 0; j < mKeep; j++) {
+            const idx3 = 3 * keep[j];
+            keepPts[3 * j] = allPts[idx3]; keepPts[3 * j + 1] = allPts[idx3 + 1]; keepPts[3 * j + 2] = allPts[idx3 + 2];
+          }
+          pre[pi] = { allPts, mAll, keepPts, mKeep };
+        }
+        const euPad = isHypC ? 0 : D.scaleE * euMaxR + 12;
         for (const c of list) {
           let k;
-          if (o.kind === 'H') {
+          if (isHypC) {
             projectInto(G, c.p, _proj);
             const cx0 = _proj[0], cy0 = _proj[1];
             k = _proj[2];
@@ -1107,18 +1151,22 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             }
           } else {
             k = D.scaleE;
+            const tx0 = cx + k * c.T[2], ty0 = cy - k * c.T[5];
+            if (tx0 + euPad < 0 || tx0 - euPad > W || ty0 + euPad < 0 || ty0 - euPad > H) continue;
           }
           if (k * size < 1.4 || (over && !selC.has(f))) continue;         // a speck: its dot will do (over the pane: only the chosen ones, as outlines)
-          const T = c.T, M0 = T[0] * C[0] + T[1] * C[3] + T[2] * C[6], M1 = T[0] * C[1] + T[1] * C[4] + T[2] * C[7], M2 = T[0] * C[2] + T[1] * C[5] + T[2] * C[8], M3 = T[3] * C[0] + T[4] * C[3] + T[5] * C[6], M4 = T[3] * C[1] + T[4] * C[4] + T[5] * C[7], M5 = T[3] * C[2] + T[4] * C[5] + T[5] * C[8], M6 = T[6] * C[0] + T[7] * C[3] + T[8] * C[6], M7 = T[6] * C[1] + T[7] * C[4] + T[8] * C[7], M8 = T[6] * C[2] + T[7] * C[5] + T[8] * C[8];
+          const T = c.T, T0 = T[0], T1 = T[1], T2 = T[2], T3 = T[3], T4 = T[4], T5 = T[5], T6 = T[6], T7 = T[7], T8 = T[8];
           const step = k * size < 9 ? 3 : 1, round = k * size >= COMMA_ROUND_PX;
           if (round) commaStats.round += polys.length; else commaStats.plain += polys.length;
-          for (const poly of polys) {
+          for (let pi = 0; pi < pre.length; pi++) {
+            const pr = pre[pi];
+            const pts = round ? pr.keepPts : pr.allPts, m = round ? pr.mKeep : pr.mAll;
             let x0 = 0, y0 = 0, mx0 = 0, my0 = 0, lx = 0, ly = 0;
-            const keep = round ? roundKeep(poly, o.kind === 'H') : null, m = keep ? keep.length : poly.length;
             for (let j = 0; j < m; j += step) {
-              const q = poly[keep ? keep[j] : j], x = M0 * q[0] + M1 * q[1] + M2 * q[2], y = M3 * q[0] + M4 * q[1] + M5 * q[2], z = M6 * q[0] + M7 * q[1] + M8 * q[2];
+              const j3 = 3 * j, q0 = pts[j3], q1 = pts[j3 + 1], q2 = pts[j3 + 2];
+              const x = T0 * q0 + T1 * q1 + T2 * q2, y = T3 * q0 + T4 * q1 + T5 * q2, z = T6 * q0 + T7 * q1 + T8 * q2;
               let px, py;
-              if (o.kind !== 'H') {
+              if (!isHypC) {
                 px = cx + D.scaleE * x; py = cy - D.scaleE * y;
               } else if (isUhp) {
                 const rx = G.cosA * x - G.sinA * y, ry = G.sinA * x + G.cosA * y, pk = G.S / Math.max(1e-9, z - ry);
@@ -1192,13 +1240,32 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       path.closePath();
       return path;
     };
-    if (o.weave && o.weave.length && !over && !isFluid) {
-      // In the disc the two curves at one distance from a line are circles through the line's two ends on the rim:
-      // centre (n0, n1) / (n2 -+ s), radius cosh(half) / (n2 -+ s), with s = sinh(half) and n turned so that the
-      // middle of the picture lies on its negative side. The nearer is run one way round and the farther the other:
-      // inside the disc the band then counts once and all else not at all, so the bands of a group are one path of
-      // circles, two to a line, and one fill. (A line through the middle, or nearly: its circles are too large for
-      // that, and its band is laid point by point.)
+    if (o.weave && o.weave.length && !over && !isFluid && !(usedGL && glPlainWeave)) {
+      // (a band in the disc or the half-plane: the lune between its two curves, each an arc of a circle through the
+      // line's two ends at infinity A and B, laid from A to B along one and back along the other. Two whole circles,
+      // the inside of one less the inside of the other, cost the GPU their whole insides — hundreds of megapixels of
+      // Skia stencil-and-cover on plain Weave, collapsing 22222 Play to 36–44 fps on Pixels and 139 ms on Intel!)
+      const LUNE = 1;
+      const arcIn = (x, y, r, sx, sy, ex, ey, inside) => {
+        const s0 = Math.atan2(sy - y, sx - x), e0 = Math.atan2(ey - y, ex - x);
+        let d = e0 - s0;
+        if (d < 0) d += TAU;
+        const m = s0 + d / 2, mx = x + r * Math.cos(m), my = y + r * Math.sin(m), cw = inside(mx, my);
+        return { s0, e0, ccw: !cw, mx: cw ? mx : 2 * x - mx, my: cw ? my : 2 * y - my };
+      };
+      const lune = (path, x1, y1, r1, x2, y2, r2, ax, ay, bx, by, inside) => {
+        const p = arcIn(x1, y1, r1, ax, ay, bx, by, inside), q = arcIn(x2, y2, r2, bx, by, ax, ay, inside);
+        // (A, the middle of the first arc, B and the middle of the second, for the way round: as poly's)
+        const ar = ax * p.my - p.mx * ay + p.mx * by - bx * p.my + bx * q.my - q.mx * by + q.mx * ay - ax * q.my;
+        if ((ar >= 0) === (LUNE > 0)) {
+          path.moveTo(ax, ay); path.arc(x1, y1, r1, p.s0, p.e0, p.ccw); path.arc(x2, y2, r2, q.s0, q.e0, q.ccw);
+        } else {
+          const p2 = arcIn(x2, y2, r2, ax, ay, bx, by, inside), q2 = arcIn(x1, y1, r1, bx, by, ax, ay, inside);
+          path.moveTo(ax, ay); path.arc(x2, y2, r2, p2.s0, p2.e0, p2.ccw); path.arc(x1, y1, r1, q2.s0, q2.e0, q2.ccw);
+        }
+      };
+      const inDisc = (x, y) => (x - cx) * (x - cx) + (y - cy) * (y - cy) < Rpx * Rpx, inUhp = (x, y) => y < G.y0;
+      const useLune2D = !!flag('weave.lune2d');
       const lay = (path, slow, l, half) => {
         if (o.kind !== 'H') { const q = band(l, half); if (q) slow.push(q); return; }
         if (isKlein) {
@@ -1221,8 +1288,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             const sx = G.cx + G.S * (nx / a);
             if (sx + rPx < -10 || sx - rPx > W + 10) return;
             const sy1 = G.y0 - G.S * (s / absA), sy2 = G.y0 + G.S * (s / absA);
-            path.moveTo(sx + rPx, sy1); path.arc(sx, sy1, rPx, 0, TAU, false);
-            path.moveTo(sx + rPx, sy2); path.arc(sx, sy2, rPx, 0, TAU, true);
+            if (useLune2D) {
+              const dy = sy1 - G.y0, dx = Math.sqrt(Math.max(0, rPx * rPx - dy * dy));
+              lune(path, sx, sy1, rPx, sx, sy2, rPx, sx - dx, G.y0, sx + dx, G.y0, inUhp);
+            } else {
+              path.moveTo(sx + rPx, sy1); path.arc(sx, sy1, rPx, 0, TAU, false);
+              path.moveTo(sx + rPx, sy2); path.arc(sx, sy2, rPx, 0, TAU, true);
+            }
             return;
           }
           const vTop = (G.y0 + 8) / G.S, N = 14;
@@ -1243,8 +1315,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (n[2] - s < 0.03) { const q = band(l, half); if (q) slow.push(q); return; }
         const u = 1 / (n[2] + s), w = 1 / (n[2] - s);
         const x1 = cx + Rpx * n[0] * u, y1 = cy - Rpx * n[1] * u, r1 = Rpx * ch * u, x2 = cx + Rpx * n[0] * w, y2 = cy - Rpx * n[1] * w, r2 = Rpx * ch * w;
-        path.moveTo(x1 + r1, y1); path.arc(x1, y1, r1, 0, TAU, false);
-        path.moveTo(x2 + r2, y2); path.arc(x2, y2, r2, 0, TAU, true);
+        if (useLune2D) {
+          const mm = Math.hypot(n[0], n[1]), e0 = n[0] / mm, e1 = n[1] / mm, k0 = n[2] / mm, k1 = 1 / mm;
+          const ax = k0 * e0 - k1 * e1, ay = k0 * e1 + k1 * e0, bx = k0 * e0 + k1 * e1, by = k0 * e1 - k1 * e0;
+          lune(path, x1, y1, r1, x2, y2, r2, cx + Rpx * ax, cy - Rpx * ay, cx + Rpx * bx, cy - Rpx * by, inDisc);
+        } else {
+          path.moveTo(x1 + r1, y1); path.arc(x1, y1, r1, 0, TAU, false);
+          path.moveTo(x2 + r2, y2); path.arc(x2, y2, r2, 0, TAU, true);
+        }
       };
       const bandMinEff = BAND_MIN;
       // (a band too narrow to draw, or out of sight: left out)
@@ -1276,7 +1354,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         // weave, and no band crosses it: its band has no halo, which would only cut a pale strip into the tint beyond.)
         // For the paths of a group to fill as one, every band and cell in them runs round the same way (LUNE): what is
         // laid point by point is turned so (poly), and so are the lunes of the disc and the half-plane (lune).
-        const LUNE = 1;
         const poly = (path, pts) => {
           let a = 0;
           for (let i = 0, n = pts.length; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; }
@@ -1324,29 +1401,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           }
           return pts;
         };
-        // (a band in the disc or the half-plane: the lune between its two curves, each an arc of a circle through the
-        // line's two ends at infinity A and B, laid from A to B along one and back along the other. Two whole circles,
-        // the inside of one less the inside of the other, cost the GPU their whole insides: a halo of each band of the
-        // weave was most of a frame on an Intel Mac)
-        const arcIn = (x, y, r, sx, sy, ex, ey, inside) => {
-          const s0 = Math.atan2(sy - y, sx - x), e0 = Math.atan2(ey - y, ex - x);
-          let d = e0 - s0;
-          if (d < 0) d += TAU;
-          const m = s0 + d / 2, mx = x + r * Math.cos(m), my = y + r * Math.sin(m), cw = inside(mx, my);
-          return { s0, e0, ccw: !cw, mx: cw ? mx : 2 * x - mx, my: cw ? my : 2 * y - my };
-        };
-        const lune = (path, x1, y1, r1, x2, y2, r2, ax, ay, bx, by, inside) => {
-          const p = arcIn(x1, y1, r1, ax, ay, bx, by, inside), q = arcIn(x2, y2, r2, bx, by, ax, ay, inside);
-          // (A, the middle of the first arc, B and the middle of the second, for the way round: as poly's)
-          const ar = ax * p.my - p.mx * ay + p.mx * by - bx * p.my + bx * q.my - q.mx * by + q.mx * ay - ax * q.my;
-          if ((ar >= 0) === (LUNE > 0)) {
-            path.moveTo(ax, ay); path.arc(x1, y1, r1, p.s0, p.e0, p.ccw); path.arc(x2, y2, r2, q.s0, q.e0, q.ccw);
-          } else {
-            const p2 = arcIn(x2, y2, r2, ax, ay, bx, by, inside), q2 = arcIn(x1, y1, r1, bx, by, ax, ay, inside);
-            path.moveTo(ax, ay); path.arc(x2, y2, r2, p2.s0, p2.e0, p2.ccw); path.arc(x1, y1, r1, q2.s0, q2.e0, q2.ccw);
-          }
-        };
-        const inDisc = (x, y) => (x - cx) * (x - cx) + (y - cy) * (y - cy) < Rpx * Rpx, inUhp = (x, y) => y < G.y0;
         const layW = (path, l, half) => {
           if (o.kind === 'H' && isKlein) {
             // (in the Klein disc the points within `half` of a line are the inside of an ellipse, inscribed in the rim

@@ -81,7 +81,13 @@ function kitOf(geo) {
     const V = h.verts, m = V.length, real = [];
     // (the chord that cuts a cusp off for measuring is no side of the tile)
     geo.hex[y].sides.forEach((s, j) => { if (s.chord === undefined) real.push(j); });
-    return { V, sn: h.sides.map((s) => s.n), real, sideCosh: V.map((v, j) => -mdot(v, V[(j + 1) % m])), zs: new Float64Array(m), flat: !!h.flat, radius: h.radius };
+    const sn = h.sides.map((s) => s.n);
+    const snReal = new Float64Array(real.length * 3);
+    for (let q = 0; q < real.length; q++) {
+      const s = sn[real[q]];
+      snReal[3 * q] = s[0]; snReal[3 * q + 1] = s[1]; snReal[3 * q + 2] = s[2];
+    }
+    return { V, sn, snReal, real, sideCosh: V.map((v, j) => -mdot(v, V[(j + 1) % m])), zs: new Float64Array(m), flat: !!h.flat, radius: h.radius };
   });
   // A crown's collar is built as the double of what it is (tree.js): the group there has more in it than the walk's
   // labels say. The seams of a collar's pants are mirrors, so the front and the back of such a pair of pants are ONE
@@ -809,24 +815,57 @@ export function rateOf(model, W) {
 
 /** Lines already listed, by class and by the foot of the picture's centre on them (and their direction: at the centre itself a foot says nothing). */
 class Feet {
-  constructor() { this.map = new Map(); this.crowded = 0; }
-  add(k, n) {
-    const w = Math.sqrt(1 + n[2] * n[2]), q = n[2] / (w + w * w), x = n[0] * q, y = n[1] * q, dx = n[0] / w, dy = n[1] / w;
+  constructor() {
+    this.map = new Map();
+    this.pts = new Float64Array(4096 * 4);
+    this.next = new Int32Array(4096);
+    this.len = 0;
+    this.crowded = 0;
+  }
+  reset() {
+    this.map.clear();
+    this.len = 0;
+    this.crowded = 0;
+  }
+  addXYZ(k, n0, n1, n2) {
+    const w = Math.sqrt(1 + n2 * n2), q = n2 / (w + w * w), x = n0 * q, y = n1 * q, dx = n0 / w, dy = n1 / w;
     const Q = 8192, tol = 1e-9 + 1e-6 * (1 - x * x - y * y), fx = x * Q, fy = y * Q, ix = Math.floor(fx), iy = Math.floor(fy), tq = tol * Q;
     const x0 = fx - ix < tq ? -1 : 0, x1 = fx - ix >= 1 - tq ? 1 : 0, y0 = fy - iy < tq ? -1 : 0, y1 = fy - iy >= 1 - tq ? 1 : 0;
+    const pts = this.pts, next = this.next;
     for (let a = x0; a <= x1; a++) for (let b = y0; b <= y1; b++) {
-      const cell = this.map.get(((ix + a + 16384) * 32768 + (iy + b + 16384)) * 4096 + k);
-      if (!cell) continue;
-      for (let j = 0; j < cell.length; j += 4) if (Math.abs(cell[j] - x) < tol && Math.abs(cell[j + 1] - y) < tol && Math.abs(Math.abs(cell[j + 2] * dx + cell[j + 3] * dy) - 1) < 1e-6) return false;
+      let idx = this.map.get(((ix + a + 16384) * 32768 + (iy + b + 16384)) * 4096 + k);
+      while (idx !== undefined) {
+        const o = idx * 4;
+        if (Math.abs(pts[o] - x) < tol && Math.abs(pts[o + 1] - y) < tol && Math.abs(Math.abs(pts[o + 2] * dx + pts[o + 3] * dy) - 1) < 1e-6) return false;
+        const nx = next[idx];
+        idx = nx >= 0 ? nx : undefined;
+      }
     }
-    const key = ((ix + 16384) * 32768 + (iy + 16384)) * 4096 + k, cell = this.map.get(key);
+    const key = ((ix + 16384) * 32768 + (iy + 16384)) * 4096 + k;
+    const head = this.map.get(key);
     // (lines of one class whose feet fall in one cell, a ten-thousandth wide, are the few that cross at one point. A
     // cell that fills up holds one line over and over, each time a little off: tiles that geometry's rough steps
     // have doubled. Those are let go, and the list says it is not to be trusted.)
-    if (cell) { if (cell.length >= 256) { this.crowded++; return false; } cell.push(x, y, dx, dy); } else this.map.set(key, [x, y, dx, dy]);
+    if (head !== undefined) {
+      let cnt = 1, cur = head;
+      while (next[cur] >= 0) { cur = next[cur]; if (++cnt >= 64) { this.crowded++; return false; } }
+      if (cnt >= 64) { this.crowded++; return false; }
+    }
+    const slot = this.len++;
+    if (slot >= next.length) {
+      const cap = next.length * 2;
+      const npts = new Float64Array(cap * 4); npts.set(pts); this.pts = npts;
+      const nnext = new Int32Array(cap); nnext.set(next); this.next = nnext;
+    }
+    const o = slot * 4;
+    this.pts[o] = x; this.pts[o + 1] = y; this.pts[o + 2] = dx; this.pts[o + 3] = dy;
+    this.next[slot] = head !== undefined ? head : -1;
+    this.map.set(key, slot);
     return true;
   }
+  add(k, n) { return this.addXYZ(k, n[0], n[1], n[2]); }
 }
+const sharedFeet = new Feet();
 
 /**
  * Every line of every class in sight that passes within R of the picture's centre, each once.
@@ -848,27 +887,32 @@ export function linesOf(model, W, tiles, R) {
     const n = apply(model.st.view, [0, 1, 0]);
     return Math.abs(Math.asinh(n[2])) <= R + 1 ? [{ n, k: 0 }] : [];
   }
-  const geo = model.geo || geometry(model.st), kit = kitOf(geo), sh = Math.sinh(R), out = [], seen = new Feet();
+  const geo = model.geo || geometry(model.st), kit = kitOf(geo), sh = Math.sinh(R), out = [];
   if (!W.pack || !W.pack.size) return out;
+  const seen = sharedFeet;
+  seen.reset();
+  const both = kit.both, polys = kit.poly, pack = W.pack;
   let work = 0;
-  for (const t of tiles) {
-    const pk = W.pack.get(kit.typeOf(t.y, t.par));
+  for (let ti = 0; ti < tiles.length; ti++) {
+    const t = tiles[ti];
+    const pk = pack.get(both[t.y] ? 2 * t.y : 2 * t.y + t.par);
     if (!pk) continue;
     // (a picture is a few thousand tiles and a few hundred lines to try in each: a million tries, and some tens of
     // thousands of lines. Where the numbers are far beyond the sliders tilesNear may hand over its 60 000 tiles, most
     // of them twice: the list then stops short, and says so)
     if ((work += pk.m) > MAX_TRIES || out.length > MAX_LINES) { out.capped = true; break; }
-    const M = t.Mc || mul(t.M, geo.C[t.y]), P = kit.poly[t.y], S = P.sn, real = P.real, a = pk.a;
-    const o0 = -M[6], o1 = -M[7], o2 = M[8];                                // the picture's centre, in the tile's frame
-    for (let j = 0; j < pk.m; j++) {
-      const n0 = a[4 * j], n1 = a[4 * j + 1], n2 = a[4 * j + 2], s = o0 * n0 + o1 * n1 - o2 * n2;
+    const M = t.Mc || mul(t.M, geo.C[t.y]), P = polys[t.y], snReal = P.snReal, snLen = snReal.length, a = pk.a, pm = pk.m;
+    const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
+    const o0 = -m6, o1 = -m7, o2 = m8;                                       // the picture's centre, in the tile's frame
+    for (let j = 0, aj = 0; j < pm; j++, aj += 4) {
+      const n0 = a[aj], n1 = a[aj + 1], n2 = a[aj + 2], s = o0 * n0 + o1 * n1 - o2 * n2;
       if (s > sh || s < -sh) continue;
       const f0 = o0 - s * n0, f1 = o1 - s * n1, f2 = o2 - s * n2, tol = 1e-9 * f2;     // its foot on the line
       let inside = true;
-      for (let q = 0; q < real.length; q++) { const m = S[real[q]]; if (f0 * m[0] + f1 * m[1] - f2 * m[2] > tol) { inside = false; break; } }
+      for (let q = 0; q < snLen; q += 3) { if (f0 * snReal[q] + f1 * snReal[q + 1] - f2 * snReal[q + 2] > tol) { inside = false; break; } }
       if (!inside) continue;
-      const n = [M[0] * n0 + M[1] * n1 + M[2] * n2, M[3] * n0 + M[4] * n1 + M[5] * n2, M[6] * n0 + M[7] * n1 + M[8] * n2], k = a[4 * j + 3];
-      if (seen.add(k, n)) out.push({ n, k });
+      const nx = m0 * n0 + m1 * n1 + m2 * n2, ny = m3 * n0 + m4 * n1 + m5 * n2, nz = m6 * n0 + m7 * n1 + m8 * n2, k = a[aj + 3];
+      if (seen.addXYZ(k, nx, ny, nz)) out.push({ n: [nx, ny, nz], k });
     }
   }
   if (seen.crowded) out.capped = true;
