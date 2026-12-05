@@ -5694,6 +5694,12 @@ pressing things. From its head to its foot, for `237`:
 - Every source was read by an AI agent, and a line in the records is its reading. Where two readers disagreed, or
   a page could not be opened, the record says so; nothing on a card rests on a page nobody opened.
 
+**Live,** as commit `a4843ced` (Sat 5 Dec 2026, pushed at 09:26). GitHub Pages served the pages as `main` held
+them, byte for byte, at 09:28, and the card's section passes against its address, 25 of 25. Spacesheep version
+`8a2636b7910f`: read back, the build's text to its last line, with Spacesheep's own block before the end of
+the body; opened in its viewer's frame by `#k=237&info=1`, the card of `237` opens, Felix Klein's page puts
+`info=p-klein` in the viewer's address, Back brings the card again, and no error is logged.
+
 ## Choices of mine he has not judged
 
 - The ⓘ's card: people, years, connections (Sat 5 Dec 2026): a sheet over the page; no portraits and no pictures
