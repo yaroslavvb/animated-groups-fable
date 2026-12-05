@@ -19,6 +19,8 @@ import { marked, markPath } from './marks.js';
 import { createTurner, viewOf, azElRollOf, axesOf, qmul, qconj, qpow, qunit, qangle } from './turn.js';
 import { createBlur3, createGuard } from './blur3.js';
 import { requestFrame, cancelFrame } from './ahead.js';
+import { perf as defaultPerf } from './perf.js';
+import { onPacerReset } from './loop.js';
 
 export const MAXE = 24;
 const VS_BALL = `#version 300 es
@@ -669,9 +671,9 @@ export function buildExtendedMesh(pose, deco = {}, theme = { front: [0.5, 0.79, 
   return { verts, idx, beads };
 }
 
-export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null } = {}) {
+export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer: extPacer = null, loop: extLoop = null, perf: perfHooks = defaultPerf } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
-  const S = { ok: !!gl, canvas, pose: null, deco: null, tubeLines: [], theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] }, times: { meshMs: 0, drawMs: 0, labelMs: 0 } };
+  const S = { ok: !!gl, gl: gl || null, canvas, pose: null, deco: null, tubeLines: [], theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] }, times: { meshMs: 0, drawMs: 0, labelMs: 0 } };
   // Where the eye is: any view at all (turn.js), and how near. Until Thu 3 Dec 2026 it was an azimuth and an
   // elevation, the elevation stopped short of each pole (his note that day: "I can't rotate the shape freely, when I
   // scroll vertically it rotates until hitting some kind of wall at which point rotation stops").
@@ -706,6 +708,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // (with no WebGL, or shaders that will not compile, the page still asks these of the stage)
   S.rect = () => ({ left: 0, top: 0, width: 2, height: 2 }); S.wheeling = () => false; S.invalidateRect = () => {};
   S.blurInfo = () => ({ ok: false, blurActive: false, travel: 0, taps: 0, shutter: 0, draws: 0, smears: 0 }); S.setMotion = () => null;
+  S.loopState = () => ({ wantTick: false, dirty: false, animating: false, autonomous: false, smeared: false, grace: false });
+  S.tick = () => false;
   if (!gl) { S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
   const compile = (vs, fs) => {
     const p = gl.createProgram();
@@ -718,6 +722,26 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   };
   let ball, patch, bead;
   try { ball = compile(VS_BALL, FS_BALL); patch = compile(VS_PATCH, FS_PATCH); bead = compile(VS_BEAD, FS_BEAD); } catch (e) { S.ok = false; S.error = String(e.message || e); S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
+  const NOOP_GPU = () => {};
+  const gl3SyncPx = new Uint8Array(4);
+  const gl3Finish = () => {
+    try {
+      if (gl && (!gl.isContextLost || !gl.isContextLost())) {
+        if (typeof gl.finish === 'function') gl.finish();
+        if (typeof gl.readPixels === 'function') {
+          const prevFb = typeof gl.getParameter === 'function' ? gl.getParameter(gl.FRAMEBUFFER_BINDING) : null;
+          if (prevFb) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, gl3SyncPx);
+          if (prevFb) gl.bindFramebuffer(gl.FRAMEBUFFER, prevFb);
+        }
+      }
+    } catch { /* context lost */ }
+  };
+  const spanMesh = perfHooks && typeof perfHooks.registerStage === 'function' ? perfHooks.registerStage('gl3.mesh') : -1;
+  const spanDraw = perfHooks && typeof perfHooks.registerStage === 'function' ? perfHooks.registerStage('gl3.draw') : -1;
+  const spanBlur = perfHooks && typeof perfHooks.registerStage === 'function' ? perfHooks.registerStage('blur') : -1;
+  const spanLabels = perfHooks && typeof perfHooks.registerStage === 'function' ? perfHooks.registerStage('gl3.labels') : -1;
+  if (perfHooks && typeof perfHooks.registerGl === 'function') perfHooks.registerGl('gl3', gl);
   const ico = icosphere(4), icoHull = icosphere(3), icoSmall = icosphere(2);
   const mkMesh = (m) => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, m.pos, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW); gl.bindVertexArray(null); return { vao, n: m.idx.length }; };
   const ballMesh = mkMesh(ico), hullMesh = mkMesh(icoHull), beadMesh = mkMesh(icoSmall);
@@ -1189,11 +1213,17 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   let wRemH = 0, wRemV = 0, wRemRo = 0, wRemZm = 0, wLeadH = 0, wLeadV = 0, wLeadRo = 0, wLeadZm = 0;
   const wStop = () => { wRemH = wRemV = wRemRo = wRemZm = wLeadH = wLeadV = wLeadRo = wLeadZm = 0; wheeling = false; wPrev = 0; };
   let wPrev = 0, wFrameMs = 16.6667, wFrameN = 0, wheeling = false;
-  const pacer = createMotionPacer(parseMotionConfig(
+  const pacer = extPacer || createMotionPacer(parseMotionConfig(
     typeof location !== 'undefined' ? location.search : '',
     typeof location !== 'undefined' ? location.hash : '',
   ));
-  pacer.probeDisplayHz(14);
+  if (!extPacer) {
+    pacer.probeDisplayHz(14);
+    onPacerReset(({ probe = 14 } = {}) => {
+      pacer.resetDisplayRate();
+      if (probe > 0) pacer.probeDisplayHz(probe);
+    });
+  }
   function stepWheel(now, dtOverrideMs = NaN) {
     if (!wheeling) return false;
     let dt = wFrameMs;
@@ -1326,7 +1356,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // Frames first: when the frames that follow smeared ones come late too often (five of sixty), less is drawn from
   // then on, and more is tried again a step at a time after a calm while (the guard, blur3.js). All of it comes back
   // at once when the canvas changes its size or the page sets the shutter anew.
-  const blur = createBlur3(gl, compile), guard = createGuard();
+  const blur = createBlur3(gl, compile, { perf: perfHooks }), guard = createGuard();
   const SMEAR_MIN = 0.35, STEP = 4;   // px: the least way that is smeared; and (css px) the way to each further moment drawn
   let shape = 0;                // a number that changes when the figure's own shape does (rebuildMesh)
   let last = null, ref = null;  // the eye at the latest frame drawn, and at the latest frame drawn before this one's time
@@ -1426,16 +1456,26 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   }
   /** One exposure, from the eye `start` to the eye `cam`: K moments of it drawn (small, or the one as fine as the canvas) and added up, and joined along each point's way. */
   function expose(start, K, taps, small) {
-    for (let k = 0; k < K; k++) { paint(eyeBetween(start, cam, (k + 0.5) / K, cam.P, _camMoment), small); if (small) blur.end(k, K); else blur.take(); }
-    blur.hull(cam, start.VP);
-    const u = blur.prog.u;
-    gl.bindVertexArray(hullMesh.vao);
-    for (const bd of cachedBallDraws) { gl.uniform4f(u.uBall, bd.c[0], bd.c[1], bd.c[2], bd.R); gl.drawElements(gl.TRIANGLES, hullMesh.n, gl.UNSIGNED_INT, 0); }
-    if (pi > 0) { gl.uniform4f(u.uBall, 0, 0, 0, 0); gl.bindVertexArray(pvao); gl.drawElements(gl.TRIANGLES, pi, gl.UNSIGNED_INT, 0); }
-    gl.bindVertexArray(beadMesh.vao);
-    for (const b of cachedBeads) { gl.uniform4f(u.uBall, b.c[0], b.c[1], b.c[2], b.r); gl.drawElements(gl.TRIANGLES, beadMesh.n, gl.UNSIGNED_INT, 0); }
-    gl.bindVertexArray(null);
-    blur.gather(taps, K, small);
+    if (perfHooks) perfHooks.startSpan(spanDraw);
+    try {
+      for (let k = 0; k < K; k++) { paint(eyeBetween(start, cam, (k + 0.5) / K, cam.P, _camMoment), small); if (small) blur.end(k, K); else blur.take(); }
+    } finally {
+      if (perfHooks) perfHooks.endSpan(spanDraw, gl3Finish);
+    }
+    if (perfHooks) perfHooks.startSpan(spanBlur);
+    try {
+      blur.hull(cam, start.VP);
+      const u = blur.prog.u;
+      gl.bindVertexArray(hullMesh.vao);
+      for (const bd of cachedBallDraws) { gl.uniform4f(u.uBall, bd.c[0], bd.c[1], bd.c[2], bd.R); gl.drawElements(gl.TRIANGLES, hullMesh.n, gl.UNSIGNED_INT, 0); }
+      if (pi > 0) { gl.uniform4f(u.uBall, 0, 0, 0, 0); gl.bindVertexArray(pvao); gl.drawElements(gl.TRIANGLES, pi, gl.UNSIGNED_INT, 0); }
+      gl.bindVertexArray(beadMesh.vao);
+      for (const b of cachedBeads) { gl.uniform4f(u.uBall, b.c[0], b.c[1], b.c[2], b.r); gl.drawElements(gl.TRIANGLES, beadMesh.n, gl.UNSIGNED_INT, 0); }
+      gl.bindVertexArray(null);
+      blur.gather(taps, K, small);
+    } finally {
+      if (perfHooks) perfHooks.endSpan(spanBlur, gl3Finish);
+    }
   }
   /**
    * What the shutter did at the latest frame: was it smeared (blurActive), how far anything went (travel, canvas px),
@@ -1454,25 +1494,30 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   };
 
   let lastPoseAt = 0, poseIdleTicks = 0;
+  let wantTick = false, lastRenderedAt = -1;
   const POSE_GRACE_MS = 45;
   const poseGraceActive = (at) => lastPoseAt > 0 && at >= lastPoseAt && (at - lastPoseAt) < POSE_GRACE_MS && poseIdleTicks < 8;
+  const isEasing = () => Math.abs(goal.r - radius) > 1e-4 || Math.abs(goal.c[0] - target[0]) > 1e-4 || Math.abs(goal.c[1] - target[1]) > 1e-4 || Math.abs(goal.c[2] - target[2]) > 1e-4;
+  const isHeld = () => pts.size > 0 && moved > 5;
+  const isAnim = () => wheeling || !!run || isEasing() || isHeld();
 
   function draw(now, fromRaf = false, extPace = null) {
     raf = 0;
+    wantTick = false;
     const at = Number.isFinite(now) ? now : performance.now();
     let dtOverrideMs = NaN, pace = extPace;
     if (fromRaf) {
-      const easing = Math.abs(goal.r - radius) > 1e-4 || Math.abs(goal.c[0] - target[0]) > 1e-4 || Math.abs(goal.c[1] - target[1]) > 1e-4 || Math.abs(goal.c[2] - target[2]) > 1e-4;
+      const easing = isEasing();
       // (a hand that is down and has begun to drag: the frames keep to their grid for as long as it is down)
-      const held = pts.size > 0 && moved > 5;
+      const held = isHeld();
       const anim = wheeling || !!run || easing || held;
       const isAutonomous = !!run && pts.size === 0;
       const poseGrace = poseGraceActive(at);
       // (the sharp frame that follows a smeared one waits for its turn on the grid, as the frames before it did)
-      const p = pacer.step(now, { force: !anim && dirty && !smeared, policy: isAutonomous ? 'step' : 'catch' });
+      const p = extPace || pacer.step(now, { force: !anim && dirty && !smeared, policy: isAutonomous ? 'step' : 'catch' });
       if (!p.draw) {
         if (anim || dirty || smeared || poseGrace) alive();
-        else { lastPoseAt = 0; poseIdleTicks = 0; pacer.resetCadence(); if (onIdle) onIdle(); }
+        else { lastPoseAt = 0; poseIdleTicks = 0; if (!extLoop) pacer.resetCadence(); if (onIdle) onIdle(); }
         return;
       }
       if (!dirty && !wheeling && !run && !easing && !smeared) {              // (a hand that holds still: its turn passes, and nothing is drawn)
@@ -1486,7 +1531,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         } else {
           lastPoseAt = 0; poseIdleTicks = 0;
           if (onIdle) onIdle();
-          pacer.resetCadence();
+          if (!extLoop) pacer.resetCadence();
         }
         return;
       }
@@ -1497,8 +1542,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     }
     before = null;
     dirty = false;
+    lastRenderedAt = at;
     ensureSize();
-    const wasMoving = wheeling || !!run || (pts.size > 0 && moved > 5) || Math.abs(goal.r - radius) > 1e-4 || Math.abs(goal.c[0] - target[0]) > 1e-4 || Math.abs(goal.c[1] - target[1]) > 1e-4 || Math.abs(goal.c[2] - target[2]) > 1e-4;
+    const wasMoving = isAnim();
     stepRun(now, dtOverrideMs);
     const stillWheeling = stepWheel(now, dtOverrideMs);
     // ease the frame
@@ -1508,7 +1554,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     { const d = goal.r - radius; if (Math.abs(d) > 1e-4) { radius += d * k; moving = true; } else radius = goal.r; }
     cam = matrices();
     if (!S.pose) {
-      paint(cam); last = ref = null; smeared = coarse = false; probe = null;
+      if (perfHooks) perfHooks.startSpan(spanDraw);
+      try { paint(cam); } finally { if (perfHooks) perfHooks.endSpan(spanDraw, gl3Finish); }
+      last = ref = null; smeared = coarse = false; probe = null;
       S.times.meshMs = 0; S.times.drawMs = 0; S.times.labelMs = 0;
       lastPoseAt = 0; poseIdleTicks = 0;
       if (onIdle) onIdle();
@@ -1516,9 +1564,18 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     }
     const hadMesh = meshDirty;
     const tMesh0 = hadMesh ? performance.now() : 0;
-    if (hadMesh) rebuildMesh();
+    if (hadMesh) {
+      if (perfHooks) perfHooks.startSpan(spanMesh);
+      try {
+        rebuildMesh();
+        S.times.meshMs = performance.now() - tMesh0;
+      } finally {
+        if (perfHooks) perfHooks.endSpan(spanMesh, gl3Finish);
+      }
+    } else {
+      S.times.meshMs = 0;
+    }
     const tDraw0 = performance.now();
-    S.times.meshMs = hadMesh ? (tDraw0 - tMesh0) : 0;
     // the shutter: from where the eye was at the frame before, if nothing but the eye has moved since
     const w = canvas.width, h = canvas.height, cfg = pacer.getConfig();
     if (blur.w !== w || blur.h !== h) guard.reset();
@@ -1547,8 +1604,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       if (blur.small) expose(cam, blur.many ? 2 : 1, 12, true);
       expose(cam, 1, 12, false);
       warm = false;
-    } else if (start) expose(start, K, taps, small);
-    else paint(cam);
+    } else if (start) {
+      expose(start, K, taps, small);
+    } else {
+      if (perfHooks) perfHooks.startSpan(spanDraw);
+      try { paint(cam); } finally { if (perfHooks) perfHooks.endSpan(spanDraw, gl3Finish); }
+    }
     smeared = !!start;
     if (smeared && pace) before = { K, small };
     probe = null; viewSet = false;
@@ -1561,8 +1622,13 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     lastFar = far; lastTaps = start ? taps : 0; lastK = start ? K : 0; lastSmall = !!start && small;
     const tLabel0 = performance.now();
     S.times.drawMs = tLabel0 - tDraw0;
-    placeLabels();
-    S.times.labelMs = performance.now() - tLabel0;
+    if (perfHooks) perfHooks.startSpan(spanLabels);
+    try {
+      placeLabels();
+      S.times.labelMs = performance.now() - tLabel0;
+    } finally {
+      if (perfHooks) perfHooks.endSpan(spanLabels, NOOP_GPU);
+    }
     onChange();
     const activeMotion = wasMoving || moving || smeared || hadMesh;
     if ((fromRaf || extPace) && activeMotion && onFrame) onFrame(at, pace);
@@ -1571,13 +1637,38 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (moving || smeared) request();
     else if (pts.size > 0 && moved > 5) alive();
     else if (poseGraceActive(at)) alive();
-    else { lastPoseAt = 0; poseIdleTicks = 0; pacer.resetCadence(); if (onIdle) onIdle(); }
+    else { lastPoseAt = 0; poseIdleTicks = 0; if (!extLoop) pacer.resetCadence(); if (onIdle) onIdle(); }
   }
   const drawRaf = (now) => draw(now, true);
   /** A frame is asked for: alive() one more turn of the loop (a hand is down, and the grid is kept); request() one in which there is something to draw. */
-  function alive() { if (!raf) raf = requestFrame(drawRaf); }
+  function alive() {
+    if (extLoop) {
+      wantTick = true;
+      extLoop.request('surface');
+      return;
+    }
+    if (!raf) raf = requestFrame(drawRaf);
+  }
   function request() { dirty = true; alive(); }
+  S.loopState = (at) => ({
+    wantTick,
+    dirty,
+    animating: isAnim(),
+    autonomous: !!run && pts.size === 0,
+    smeared,
+    grace: poseGraceActive(at),
+  });
+  S.tick = (now, pace) => {
+    if (!wantTick) return false;
+    if (Number.isFinite(now) && lastRenderedAt === now) {
+      wantTick = false;
+      return false;
+    }
+    draw(now, true, pace);
+    return wantTick;
+  };
   S.render = (now, pace = null) => {
+    wantTick = false;
     if (raf) { cancelFrame(raf); raf = 0; }
     if (!pace) {
       lastPoseAt = 0; poseIdleTicks = 0;

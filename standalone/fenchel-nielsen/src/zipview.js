@@ -33,6 +33,7 @@ import { addCornerPoly } from '../../classification-of-surfaces/src/zipper/parts
 import { wordLines } from '../../classification-of-surfaces/src/zipper/draw.js';
 import { sayStart, sayZip, sayDone, whatOf } from './zipword.js';
 import { piecesOf, layoutOf, centreOf, sayPieces, sayJoin, whatJoin } from './zippieces.js';
+import { requestFrame, cancelFrame } from './ahead.js';
 
 const rgbOf = (hex) => { const h = String(hex || '').replace('#', ''), v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h; const n = parseInt(v, 16); return Number.isFinite(n) && v.length === 6 ? [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] : [0.4, 0.4, 0.45]; };
 
@@ -111,13 +112,10 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) els.canvas.addEventListener(type, watchView, { passive: true });
     return stage;
   }
-  // The frames a hand draws when it turns the patch. The steps report theirs as they play; a turn, a pinch or the
-  // wheel is drawn by the stage itself (turning.js, the renderer), and until Fri 4 Dec 2026 the page's counter of
-  // frames and skips never heard of those (his ask that day: "make sure that the app is instrumented so that all
-  // skips are counted"). While the view is being moved, every animation frame in which it has changed is reported
-  // as a frame, and one in which it has not as a frame with nothing to draw.
-  // (the time of the animation frame that is running: what requestAnimationFrame hands its callbacks)
-  const frameTime = () => (typeof document !== 'undefined' && document.timeline && typeof document.timeline.currentTime === 'number' ? document.timeline.currentTime : performance.now());
+  // The frames a hand draws when it turns the patch. The steps report theirs as they play (routed through
+  // ahead.js requestFrame with the exact rAF timestamp `t`); a turn, a pinch or the wheel is drawn by the
+  // stage itself (turning.js, the renderer). While the view is being moved, every animation frame in which
+  // it has changed is reported as a frame, and one in which it has not as a frame with nothing to draw.
   let watchId = 0, watchKey = '', watchStill = 0, watchLive = false;
   const viewKey = () => { try { return JSON.stringify(stage.R.getView()); } catch { return ''; } };
   function watchTick(t) {
@@ -133,6 +131,29 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     if (!stage || !(onFrame || onIdle)) return;
     watchStill = 0;
     if (!watchId) { if (!watchLive) watchKey = viewKey(); watchId = requestAnimationFrame(watchTick); }
+  }
+  /** Run one animation phase on ahead.js requestFrame(), passing exact rAF timestamp `t` to step(u, t). */
+  function animatePhase(seconds, step, done) {
+    if (!stage || stage.R.reducedMotion || !(seconds > 0)) {
+      step(1, NaN);
+      if (stage) stage.refresh();
+      if (done) done();
+      return () => {};
+    }
+    let t0 = -1, id = 0, stopped = false;
+    const durMs = 1000 * seconds;
+    const tick = (t) => {
+      id = 0;
+      if (stopped) return;
+      if (t0 < 0) t0 = t - 1000 / 60;
+      const u = Math.max(0, Math.min(1, (t - t0) / durMs));
+      step(u, t);
+      stage.refresh();
+      if (u < 1) id = requestFrame(tick);
+      else if (done) done();
+    };
+    id = requestFrame(tick);
+    return () => { stopped = true; if (id) { cancelFrame(id); id = 0; } };
   }
 
   /**
@@ -278,7 +299,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       const ph = phases[i]; i += dir;
       if (!ph.scene && dir < 0) { run(); return; }                    // (the rest at a zip's end: nothing to run backwards)
       if (ph.scene) { ph.step(dir > 0 ? 0 : 1); stage.setScene(ph.scene, ph.frame, false); }
-      stop = stage.animate(ph.seconds * (dir > 0 ? 1 : 0.85), (u) => { ph.step(dir > 0 ? u : 1 - u); if (onFrame) onFrame(frameTime()); }, run);
+      stop = animatePhase(ph.seconds * (dir > 0 ? 1 : 0.85), (u, t) => { ph.step(dir > 0 ? u : 1 - u); if (onFrame && Number.isFinite(t)) onFrame(t); }, run);
     };
     busy = { finish() { if (over) return; over = true; if (stop) stop(); busy = null; if (onIdle) onIdle(); land(); } };
     els.root.dataset.busy = '1';
@@ -306,7 +327,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       const ph = phases[i]; i += dir;
       // (the view closes in on the patch as it settles, and draws back as it comes apart again)
       if (ph.radius) stage.R.setFrame({ center: [0, 0, 0], radius: ph.radius[dir > 0 ? 1 : 0] }, false);
-      stop = stage.animate(ph.seconds * (dir > 0 ? 1 : 0.85), (u) => { ph.set(dir > 0 ? u : 1 - u); if (onFrame) onFrame(frameTime()); }, run);
+      stop = animatePhase(ph.seconds * (dir > 0 ? 1 : 0.85), (u, t) => { ph.set(dir > 0 ? u : 1 - u); if (onFrame && Number.isFinite(t)) onFrame(t); }, run);
     };
     busy = { finish() { if (over) return; over = true; if (stop) stop(); busy = null; if (onIdle) onIdle(); land(); } };
     els.root.dataset.busy = '1';
@@ -379,6 +400,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       if (!open) return;
       cancelPreCapture();
       settle();
+      if (watchId) { cancelAnimationFrame(watchId); watchId = 0; watchLive = false; }
       if (stage) stage.stopAll();
       if (onIdle) onIdle();
       open = false; els.root.hidden = true;

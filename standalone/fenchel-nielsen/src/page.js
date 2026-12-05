@@ -1,11 +1,16 @@
+import './frame-clock.js'; // first: full-rate requestAnimationFrame inside spacesheep's frame on WebKit, before any tap
 // page.js — Fenchel–Nielsen: choose two features, Cut, and move the Length and Twist of every cut made.
 //
 // The model (model.js) is the surface and its cuts; the figure (figure.js, gl3.js) shows how the pieces hang
 // together and comes apart at a cut; the pattern (pattern.js, disc.js) is the surface's own chainmail, which no cut
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
-import './frame-clock.js'; // first: full-rate requestAnimationFrame inside spacesheep's frame on WebKit, before any tap
-import { requestFrame, setFramesAhead, framesAhead, onHandover, onClock } from './ahead.js';
+import { setFramesAhead, framesAhead } from './ahead.js';
+import { loop, request, later } from './loop.js';
+import { perf, playTrace, createDomTraceDrivers } from './perf.js';
+import { defineFlag, flag, setFlags, resetFlags, getFlags, flagDefs, onFlagsChange } from './flags.js';
+import { defineKnob, knob, setKnob, setKnobs, forceKnobs, clearForcedKnobs, getKnobs, knobDefs, onKnobsChange } from './knobs.js';
+import { registerApi, attachApi } from './api.js';
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, fence, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, restand, badDiagram, COLORS } from './model.js';
 import { collars, rims, scene, pick, ribOf, protoStats as sceneStats, setSceneDefer } from './pattern.js';
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
@@ -15,9 +20,7 @@ import { sizesFor, cornerSizes, polysFor, framesOf, retie, kaleidoPolys, CORNER_
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
-import { buildFluidDomain, domainShapeKey, picToDomMatrix, strokeSplats, starterSplats } from './fluid-domain.js';
-import { createFluidGL } from './fluid-gl.js';
-import { buildJets, carryJets, easeJets, jetPackets, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
+import { createFluidLoop } from './fluid-loop.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
 import { leadUpright, lapOf } from './play.js';
 import { I3, apply, mul, inv, frameToward, frameAt, mcross, tx, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, slideRound, horoDist, ORIGIN } from './hyp.js';
@@ -37,7 +40,7 @@ import { markUnits, marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
 import { createFamous, sigTextOf, SHOWCASE } from './famous.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
-import { createSyncMonitor, createPresentationProbe, createFrameEndClock, syncMark, syncTitle, screenRateNote, parseSyncConfig } from './vsync.js';
+import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
 import { createScreenLink } from './screen.js';
 
 const $ = (id) => document.getElementById(id);
@@ -89,7 +92,8 @@ let phases = [], phaseAt = 0; // the moves still to play
 let sel = [];                 // the features chosen: the last two count
 let pv = null;                // what Cut would do with them
 let collar = null, collarFor = '';
-let dirty2 = true, dirty3 = true, raf = 0, sc = null;
+let dirty2 = true, dirty3 = true, sc = null;
+let fluid = null;
 let pendingSlide = null;
 let geoStale = false, slideUntil = 0, slideRestTimer = 0, paneBuildAt = 0, collarFast = false, inLodStill = false;
 let cutInkCached = '#0f766e';
@@ -98,9 +102,9 @@ function ensureGeoFresh() {
   if (!geoStale) return;
   geoStale = false;
   if (m && m.kind === 'H') {
-    const oldPicToDom = fluidy() && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
+    const oldPicToDom = fluid ? fluid.captureOldPicToDom() : null;
     refresh(m);
-    if (fluidy()) ensureFluidDomain(true, oldPicToDom);
+    if (fluidy() && fluid) fluid.ensureDomain(true, oldPicToDom);
   }
 }
 const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), printEl = $('print'), printPickBtn = $('print-pick'), printMenuEl = $('print-menu'), marksBtn = $('marks-btn');
@@ -164,7 +168,7 @@ const fluidy = () => print.kind === 'fluid' || print.kind === 'jets';
 // and the chainmail stands in, on. His choice is kept apart for the Jets and for the other prints: so the Jets come
 // up bare whatever he had elsewhere, and the print after them is as he left the prints before them.
 const marksPick = { jets: null, rest: null };                             // (his choice in each: true, false, or null for the print's own answer)
-const marksSlot = () => (print.kind === 'jets' && !!fluidDomain ? 'jets' : 'rest');
+const marksSlot = () => (print.kind === 'jets' && !!(fluid && fluid.hasDomain()) ? 'jets' : 'rest');
 const marksDefault = () => marksSlot() !== 'jets';
 const marksOn = () => { const pick = marksPick[marksSlot()]; return pick === null ? marksDefault() : pick; };
 /** Is the print one of bands along the closed geodesics (the Weave, or the Kagome weave)? */
@@ -258,8 +262,19 @@ const SYNC_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigat
 let syncProbeOn = syncCfg.probe || (SYNC_ANDROID && !syncCfg.noprobe);      // (the browser is asked when each frame was shown)
 let syncTrust = syncCfg.shown || SYNC_ANDROID;                              // (and what it says is the count, not a word beside it)
 setFramesAhead(syncCfg.ahead);        // (each frame is drawn straight after the last was handed over: ahead.js)
-const syncMon = createSyncMonitor();
-let syncSerial = -1, syncSerialT = 0, syncDrew2 = -1, syncDrew3 = -1, syncRebuildsSeen = 0, syncFade = 0, syncSkipsSeen = 0, syncLag = 0, syncLagT = 0;
+const NOOP_GPU = () => {};
+const spanCollars = perf.registerStage('collars');
+const spanScene = perf.registerStage('scene');
+const spanWeave = perf.registerStage('weave');
+const spanDiscDraw = perf.registerStage('disc.draw');
+const spanPanePush = perf.registerStage('pane.push');
+const spanGl3Pose = perf.registerStage('gl3.pose');
+let flagsSnap = getFlags(), knobsSnap = getKnobs();
+onFlagsChange(() => { flagsSnap = getFlags(); });
+onKnobsChange(() => { knobsSnap = getKnobs(); });
+
+const syncMon = createSyncMonitor({ absSlowShare: STEADY_SLOW_SHARE });
+let syncSerial = -1, syncSerialT = 0, syncDrew2 = -1, syncDrew3 = -1, syncRebuildsSeen = 0, syncFade = 0, syncSkipsSeen = 0, perfSkipsSeen = 0, syncLag = 0, syncLagT = 0;
 function syncChanged() {
   const st = syncMon.stats();
   metaDirty = true;
@@ -275,13 +290,7 @@ if (syncProbe) syncProbe.set(syncProbeOn);
 /** Are the browser's times the count? Where it can be asked, is asked, and its times are trusted. */
 const syncByShown = () => !!syncProbe && syncProbeOn && syncTrust;
 syncMon.setTrust(syncByShown());
-// (frames drawn ahead: the browser asks for a frame, and the page answers by handing over what it drew before; an
-// answer that comes late is a frame handed over late)
-onHandover((t, late) => { if (syncMon.handed(t, late)) syncChanged(); });
-// (every frame the browser calls a loop of the page for: from their beat the monitor has the screen's rate. A change
-// is written into the line a moment later, out of the frame's way.)
 let hzPaint = 0;
-onClock((t) => { if (syncMon.clock(t)) { metaDirty = true; clearTimeout(hzPaint); hzPaint = setTimeout(() => paintLatency(true), 200); } });
 // The screen's own word (screen.js): a helper on the Mac (tools/frame-truth/present-live.mjs) says which refreshes
 // the display passed over, with nothing recorded; one that fell while the page was moving is a skip, the screen's
 // own, in the same count. Asked for with `sync=screen` in the address, and kept for this browser until
@@ -308,17 +317,38 @@ function frameNote() {
   const parts = [];
   if (syncLagT === syncSerialT && syncLag >= 1.5) parts.push(`its script began ${syncLag.toFixed(1)} ms late`);
   if (sceneStats.fullRebuilds > syncRebuildsSeen) parts.push(`the tiles were walked afresh${sceneStats.lastRebuildWhy ? ` (${sceneStats.lastRebuildWhy})` : ''}`);
-  const add = (name, ms) => { if (ms >= 1) parts.push(`${name} ${ms.toFixed(1)} ms`); };
-  if (syncDrew2 === syncSerial) { add('scene', times.scene); add('paint', times.paint); add('weave', times.weave); add('collars', times.collars); }
-  if (syncDrew3 === syncSerial && times.gl3) for (const [k, v] of Object.entries(times.gl3)) if (typeof v === 'number') add(`surface ${k}`, v);
+  // Attribute top-2 perf.js stages for this frame (works for Fluid/Jets, sliders, both(), and steady crawls).
+  const rec = perf.ring(1)[0];
+  let addedPerf = 0;
+  if (rec && rec.stages && rec.tRaf === syncSerialT) {
+    let top1Name = '', top1Ms = 0, top2Name = '', top2Ms = 0;
+    for (const [k, v] of Object.entries(rec.stages)) {
+      if (!(v >= 0.5)) continue;
+      if (v > top1Ms) { top2Name = top1Name; top2Ms = top1Ms; top1Name = k; top1Ms = v; }
+      else if (v > top2Ms) { top2Name = k; top2Ms = v; }
+    }
+    if (top1Name) { parts.push(`${top1Name} ${top1Ms.toFixed(1)} ms`); addedPerf++; }
+    if (top2Name) { parts.push(`${top2Name} ${top2Ms.toFixed(1)} ms`); addedPerf++; }
+  }
+  if (!addedPerf) {
+    const add = (name, ms) => { if (ms >= 1) parts.push(`${name} ${ms.toFixed(1)} ms`); };
+    if (syncDrew2 === syncSerial) { add('scene', times.scene); add('paint', times.paint); add('weave', times.weave); add('collars', times.collars); }
+    if (syncDrew3 === syncSerial && times.gl3) for (const [k, v] of Object.entries(times.gl3)) if (typeof v === 'number') add(`surface ${k}`, v);
+  }
   return parts.join(', ');
 }
-const frameEnd = createFrameEndClock((n, at) => {
-  if (syncMon.ended(n, at, frameNote)) syncChanged();
-  syncRebuildsSeen = sceneStats.fullRebuilds;
+// (frames drawn ahead, frame clock, and post-frame end clock are owned by loop.js)
+loop.configure({
+  perf,
+  onHandoverEvent: (t, late) => { if (syncMon.handed(t, late)) syncChanged(); },
+  onClockEvent: (t) => { if (syncMon.clock(t)) { metaDirty = true; clearTimeout(hzPaint); hzPaint = setTimeout(() => paintLatency(true), 200); } },
+  onFrameEnd: (n, at) => {
+    if (syncMon.ended(n, at, frameNote)) syncChanged();
+    syncRebuildsSeen = sceneStats.fullRebuilds;
+  },
 });
-// (the tiler's walk ahead waits for the same moment, after the frame's time has been read: pattern.js, setSceneDefer)
-setSceneDefer((fn) => frameEnd.after(fn));
+// (the tiler's walk ahead waits for post-frame slack, after the frame's time has been read: loop.js, later)
+setSceneDefer((fn) => later('scene.ahead', fn));
 function sizeLatencyCanvas() {
   if (!fpsCanvas || !fpsCtx) return;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -436,7 +466,7 @@ function recordFrame(stream, t, pace = null) {
     syncSerial = sn;
     syncSerialT = t;
     if (syncProbe) syncProbe.mark(sn);
-    frameEnd.arm(sn);
+    loop.armFrameEnd(sn);
   }
   if (stream === 'surface') syncDrew3 = sn; else syncDrew2 = sn;
   const r = latencyMeter.frame(stream, t, paceOpts);
@@ -461,6 +491,7 @@ if (fpsBtn) {
     syncMon.reset();
     screenLink.reset();
     syncSkipsSeen = 0;
+    perfSkipsSeen = 0;
     metaDirty = false;
     paintLatency(true);
     syncLatencyMeta();
@@ -471,6 +502,17 @@ if (fpsBtn) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // the two pictures
+const stage2 = $('p2').parentElement;
+const motionPacer = createMotionPacer(parseMotionConfig(
+  typeof location !== 'undefined' ? location.search : '',
+  typeof location !== 'undefined' ? location.hash : '',
+));
+loop.setPacer(motionPacer);
+motionPacer.probeDisplayHz(14);
+// (the line's Hertz stands on that probe until something moves: written once it is done, and once more for a slow start)
+const paintAfterProbe = () => { for (const ms of [450, 1500]) setTimeout(() => { metaDirty = true; paintLatency(true); }, ms); };
+paintAfterProbe();
+
 let eyeAt = null;             // where the eye was when the loop round the two chosen was last worked out
 const stage = createStage3($('c3'), $('labels3'), {
   // (a tap chooses only while Decompose is pressed: until then the picture is only looked at)
@@ -485,178 +527,70 @@ const stage = createStage3($('c3'), $('labels3'), {
   onFrame: (at, pace) => recordFrame('surface', at, pace),
   onIdle: () => endStreak('surface'),
   onStill: (at) => syncMon.idle(at),
+  pacer: motionPacer,
+  loop,
+  perf,
 });
 let eyeSeen = null;
 $('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; if (!decomposing) { ev.currentTarget.style.cursor = ''; return; } const r = stage.rect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
-const fluidBarEl = $('fluid-bar'), fluidBtns = [...document.querySelectorAll('.fluid-btn')];
-let fluidMode = 'draw';
-let fluidDomain = null, fluidDomainKey = '', fluidOverlayDirty = true, fluidNeedsRender = true;
-/** The Jets print: its nozzles in the fluid's domain (jets.js), and how long they have streamed (seconds). */
-let jetSet = null, jetClock = 0;
-const paintHue = new Map();
-const DARK_FLUID_INK = [0.04, 0.05, 0.09];
-let nextPaintHue = 0.08, paintStrokeCount = 0;
-function fluidStrokeRgb(entry, advance = false) {
-  if (entry && entry.dark) return DARK_FLUID_INK;
-  let hue = entry ? entry.hue : nextPaintHue;
-  if (advance) {
-    hue = (hue + 0.008) % 1;
-    if (entry) entry.hue = hue;
-  }
-  return hsvToRgb(hue, 0.88, 0.95);
-}
-function hsvToRgb(h, s, v) {
-  const x = (((h % 1) + 1) % 1) * 6;
-  const i = Math.floor(x), f = x - i;
-  const p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
-  if (i === 0) return [v, t, p];
-  if (i === 1) return [q, v, p];
-  if (i === 2) return [p, v, t];
-  if (i === 3) return [p, q, v];
-  if (i === 4) return [t, p, v];
-  return [v, p, q];
-}
-const fluidGL = createFluidGL($('c2'));
-function ensureFluidDomain(preserve = false, oldPicToDom = null) {
-  if (!fluidy() || !m) return null;
-  const nextKey = domainShapeKey(m);
-  if (fluidDomainKey === nextKey && (fluidDomain || !buildFluidDomain(m))) return fluidDomain;
-  const prev = fluidDomain;
-  const next = buildFluidDomain(m);
-  if (!next) {
-    fluidDomain = null;
-    fluidDomainKey = nextKey;
-    jetSet = null;
-    fluidGL.setVisible(false);
-    syncFluidUI();
-    return null;
-  }
-  let remapM = null;
-  if (preserve && prev && prev.kind === 'H' && next.kind === 'H' && oldPicToDom && oldPicToDom.M) {
-    const newPicToDom = picToDomMatrix(m, next);
-    if (newPicToDom && newPicToDom.M) remapM = mul(oldPicToDom.M, inv(newPicToDom.M));
-  }
-  fluidDomain = next;
-  fluidDomainKey = nextKey;
-  if (!fluidGL.isActive()) fluidGL.setVisible(true);
-  // (Jets opens on a clean ground: its nozzles are all the ink there is. They are laid anew with every domain.)
-  fluidGL.setTuning(print.kind === 'jets' ? JET_ENGINE : null);
-  fluidGL.setDomain(next, { preserve, remapM, burst: print.kind === 'fluid' });
-  // (a jet that was streaming goes on as it was; one that was not there comes up from nothing: jets.js, carryJets)
-  jetSet = print.kind === 'jets' ? carryJets(jetSet, buildJets(m, next)) : null;
-  fluidNeedsRender = true;
-  syncFluidUI();
-  return next;
-}
-/** Whether the jets are streaming: the Jets print is up and the surface has nozzles. */
-const jetsOn = () => print.kind === 'jets' && !!fluidDomain && !!jetSet && jetSet.jets.length > 0;
-/** One frame of the jets' ink and push, handed to the fluid before it steps. */
-function feedJets(dt) {
-  if (!jetsOn()) return;
-  jetClock += dt;
-  easeJets(jetSet, dt);
-  for (const pk of jetPackets(jetSet, jetClock, dt)) fluidGL.queueSplat(pk);
-}
-function seedFluidBurst(count = 4) {
-  if (!fluidDomain) return;
-  const pv = disc.paintView();
-  const domR = fluidDomain.kind === 'H' && fluidDomain.rMaxP > 0.05 && fluidDomain.rMaxP < 0.45
-    ? Math.max(0.036, Math.min(fluidDomain.splatRadius, 0.165 * fluidDomain.rMaxP))
-    : fluidDomain.splatRadius;
-  const splats = starterSplats(fluidDomain, count, {
-    radius: Math.min(domR, (1.15 * pv.targetPx) / Math.max(1, pv.originScale)),
-  });
-  if (typeof fluidGL.burst === 'function') fluidGL.burst(splats);
-  else for (const s of splats) fluidGL.queueSplat(s);
-}
-function fluidBurst(count = 4) {
-  if (!m) return;
-  if (print.kind !== 'fluid') setPrint('fluid');
-  ensureFluidDomain(true);
-  seedFluidBurst(count);
-  request();
-}
-const disc = createDisc($('c2'), {
+
+let disc = null;
+fluid = createFluidLoop({
+  canvas: $('c2'),
+  stage2,
+  fluidBarEl: $('fluid-bar'),
+  fluidBtns: [...document.querySelectorAll('.fluid-btn')],
+  getModel: () => m,
+  getPrintKind: () => print.kind,
+  getChartKind: () => chartKind,
+  getUhpAngle: () => uhpAngle,
+  isDark,
+  isShown2: () => shown2(),
+  isDecomposing: () => decomposing,
+  getDisc: () => disc,
+  hush: () => hush(),
+  hitAt: (p, unit) => hitAt(p, unit),
+  choose: (item) => choose(item),
+  promote: (item) => promote(item),
+  onSetPrint: (kind) => setPrint(kind),
+  onSyncMarksUI: () => syncMarksUI(),
+  onPaneOff: () => paneOff(),
+  request,
+  perf,
+});
+knobsSnap = getKnobs();
+
+disc = createDisc($('c2'), {
   // (with the scissors on a tap chooses a feature; with them off it plays the generator under it: playAt)
   onTap: (p, unit) => { if (!decomposing) { if (!goCaught) playAt(p, unit); return; } const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
   onPan: (from, to, batch = false, anew = false) => { glide = null; stopPlay(); unslide(); movePattern(from, to, batch, anew); },
   onTurn: (p, a) => { glide = null; stopPlay(); unslide(); turnPattern(p, a); },      // (two fingers turning about each other)
-  onPanEnd: () => { settleAll(); if (!inTick) panePush(false); fluidOverlayDirty = true; dirty2 = true; request(); address(); },
+  onPanEnd: () => { settleAll(); if (!inTick) panePush(false); fluid.setOverlayDirty(true); dirty2 = true; request(); address(); },
   onMotion: () => request(),                                              // (a drag, a swipe, a fling: made in tick, a frame at a time)
   // Mouse, pencil, and finger all continue with two-finger-drag inertia when let go while moving (RUN_TAU = 500 ms),
   // while dragging strictly 1:1 under the pointer while held down and stopping strictly if rested before release.
   onReset: () => centre(),
-  isPainting: () => print.kind === 'fluid' && !!fluidDomain && fluidMode === 'draw',
-  onPaintStart: (at, pointerId) => {
-    hush();
-    paintStrokeCount++;
-    if (paintStrokeCount % 5 === 0) {
-      paintHue.set(pointerId, { dark: true, hue: nextPaintHue });
-    } else {
-      nextPaintHue = (nextPaintHue + 0.19) % 1;
-      paintHue.set(pointerId, { dark: false, hue: nextPaintHue });
-    }
-  },
-  onPaintMove: (fromPt, toPt, pointerId) => {
-    if (print.kind !== 'fluid' || fluidMode !== 'draw' || !m || !fluidGL.isActive()) return;
-    ensureFluidDomain(true);
-    if (!fluidDomain) return;
-    let entry = paintHue.get(pointerId);
-    if (!entry) { entry = { dark: false, hue: nextPaintHue }; paintHue.set(pointerId, entry); }
-    const rgb = fluidStrokeRgb(entry, true);
-    const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, disc.paintView());
-    for (const s of splats) fluidGL.queueSplat(s);
-    request();
-  },
-  onPaintEnd: (pointerId, wasTap, pt, unit, screenXY) => {
-    const entry = paintHue.get(pointerId);
-    paintHue.delete(pointerId);
-    if (!wasTap || !pt || print.kind !== 'fluid' || fluidMode !== 'draw' || !m) return;
-    if (decomposing) {
-      const hit = hitAt(pt.p, unit);
-      if (hit) { choose(promote(hit)); return; }
-    }
-    if (!fluidGL.isActive()) return;
-    ensureFluidDomain(true);
-    if (!fluidDomain) return;
-    const rgb = fluidStrokeRgb(entry, false);
-    const pv = disc.paintView();
-    let toPt = null;
-    if (Array.isArray(screenXY) && Number.isFinite(screenXY[0]) && Number.isFinite(screenXY[1])) {
-      const dxPx = screenXY[0] >= pv.W / 2 ? -10 : 10;
-      const dyPx = screenXY[1] >= pv.H / 2 ? -10 : 10;
-      toPt = disc.toPoint(screenXY[0] + dxPx, screenXY[1] + dyPx) || disc.toPoint(screenXY[0] - dxPx, screenXY[1] - dyPx);
-    }
-    if (!toPt) {
-      if (m.kind === 'H') {
-        const r2 = pt.z[0] * pt.z[0] + pt.z[1] * pt.z[1];
-        const step = 0.045 * Math.max(0.15, 1 - r2);
-        const dx = pt.z[0] >= 0 ? -step : step, dy = pt.z[1] >= 0 ? -step : step;
-        const z2 = [pt.z[0] + dx, pt.z[1] + dy];
-        toPt = { z: z2, p: fromDisc(z2[0], z2[1]) };
-      } else if (m.kind === 'S') {
-        const u = pt.z[0], v = pt.z[1], step = 0.06;
-        const u2 = u + (u >= 0 ? -step : step), v2 = v + (v >= 0 ? -step : step);
-        const r2 = u2 * u2 + v2 * v2, k = r2 > 1 ? 1 / Math.sqrt(r2) : 1;
-        const nu = u2 * k, nv = v2 * k;
-        toPt = { z: [nu, nv], p: [nu, nv, Math.sqrt(Math.max(0, 1 - nu * nu - nv * nv))] };
-      } else {
-        toPt = { z: [pt.z[0] + 0.08, pt.z[1] + 0.06], p: [pt.p[0] + 0.08, pt.p[1] + 0.06, 1] };
-      }
-    }
-    const splats = strokeSplats(m, fluidDomain, pt, toPt, rgb, { ...pv, radiusScale: 1.15, forceScale: 1.25, maxSteps: 1 });
-    for (const s of splats) fluidGL.queueSplat(s);
-    request();
-  },
+  isPainting: () => fluid.isPainting(),
+  onPaintStart: (at, pointerId) => fluid.onPaintStart(at, pointerId),
+  onPaintMove: (fromPt, toPt, pointerId) => fluid.onPaintMove(fromPt, toPt, pointerId),
+  onPaintEnd: (pointerId, wasTap, pt, unit, screenXY) => fluid.onPaintEnd(pointerId, wasTap, pt, unit, screenXY),
 });
-const motionPacer = createMotionPacer(parseMotionConfig(
-  typeof location !== 'undefined' ? location.search : '',
-  typeof location !== 'undefined' ? location.hash : '',
-));
-motionPacer.probeDisplayHz(14);
-// (the line's Hertz stands on that probe until something moves: written once it is done, and once more for a slow start)
-const paintAfterProbe = () => { for (const ms of [450, 1500]) setTimeout(() => { metaDirty = true; paintLatency(true); }, ms); };
-paintAfterProbe();
+const chainGl = stage2 ? stage2.querySelector('canvas.chain-gl')?.getContext('webgl2') : null;
+if (chainGl) perf.registerGl('chain', chainGl);
+const _syncPx = new Uint8Array(4);
+const finishGlSync = (gl) => {
+  if (!gl || (gl.isContextLost && gl.isContextLost())) return;
+  try {
+    if (typeof gl.finish === 'function') gl.finish();
+    if (typeof gl.readPixels === 'function') {
+      const prevFb = typeof gl.getParameter === 'function' ? gl.getParameter(gl.FRAMEBUFFER_BINDING) : null;
+      if (prevFb) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, _syncPx);
+      if (prevFb) gl.bindFramebuffer(gl.FRAMEBUFFER, prevFb);
+    }
+  } catch { /* context lost */ }
+};
+const finishChainGl = () => finishGlSync(chainGl);
 let inTick = false;
 let frameAccH = psuI();
 // (the flat plane: what this frame's moves come to, slides and turns alike, as one motion [cos, sin, x, y] of the picture's own
@@ -677,7 +611,15 @@ let frameDrawCount = 0, blurredDrawCount = 0;
 let pane = null, paneOn = false, paneStale = false, paneB = null, paneV = null, paneReach = 0, paneSig = '', paneWant = true, paneBuilds = 0, paneMark = null;
 const sameMat9 = (a, b) => !!(a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5] && a[6] === b[6] && a[7] === b[7] && a[8] === b[8]);
 try { pane = createPattern($('p2'), { canWheel: () => true, externalPacer: true }); } catch { pane = null; }
-const stage2 = $('p2').parentElement;
+let paneGl = stage2 ? stage2.querySelector('canvas.pat-gl')?.getContext('webgl2') : null;
+if (paneGl) perf.registerGl('pane', paneGl);
+const finishPaneGl = () => {
+  if (!paneGl && stage2) {
+    paneGl = stage2.querySelector('canvas.pat-gl')?.getContext('webgl2') || null;
+    if (paneGl) perf.registerGl('pane', paneGl);
+  }
+  finishGlSync(paneGl);
+};
 let chartKind = chartOf(typeof location !== 'undefined' ? location.href : ''), uhpAngle = 0;
 // The chart is one icon at the top left of the pattern: it shows the chart that is up, and a tap goes on to the next
 // (his note, Thu 3 Dec 2026: "instead of a drop-down ... it should be icons, and as I click through them, it cycles
@@ -703,27 +645,6 @@ function syncChartUI() {
   const tabP = $('tab-pattern');
   if (tabP) tabP.title = !m || m.kind === 'H' ? `The pattern, in the ${CHART_NAMES[chartKind].toLowerCase()}` : m.kind === 'S' ? 'The pattern, on the sphere' : m.kind === 'B' ? 'Holonomy obstruction diagram' : 'The pattern, in the flat plane';
 }
-function syncFluidUI() {
-  const isFluid = fluidy() && !!fluidDomain, isJets = isFluid && print.kind === 'jets';
-  stage2.dataset.print = print.kind;
-  stage2.dataset.fluidMode = isJets ? 'pan' : fluidMode;
-  if (fluidBarEl) fluidBarEl.hidden = !isFluid || isJets;                 // (Jets has no Draw: a drag always slides the picture)
-  for (const b of fluidBtns) b.setAttribute('aria-pressed', String(b.dataset.fluidMode === fluidMode));
-  const c2 = $('c2');
-  if (c2) {
-    c2.setAttribute(
-      'aria-label',
-      isJets
-        ? 'The pattern, jets: every feature of the surface streams ink into a fluid simulation. Drag to slide it. With the scissors on, tap a feature to choose it.'
-        : isFluid
-        ? (fluidMode === 'draw'
-          ? 'The pattern, fluid simulation. Drag to paint symmetric fluid on the surface. With the scissors on, tap a feature to choose it.'
-          : 'The pattern, fluid simulation. Drag to slide it. With the scissors on, tap a feature to choose it.')
-        : 'The pattern. Drag to slide it. With the scissors on, tap a collar or a belt to choose that feature.'
-    );
-  }
-  syncMarksUI();                                                          // (the Jets come and go here, and with them what the marks' key shows)
-}
 /** The marks' key says what it would do. It is no use on a bad orbifold, whose picture is a diagram and has no marks. */
 function syncMarksUI() {
   if (!marksBtn) return;
@@ -743,21 +664,11 @@ function setMarks(on, quiet = false) {
   // (the shared pane draws the marks of the commas it lays: it is handed the pattern anew, bare or marked, and keeps
   // its view, so the picture stands where it stood)
   if (!fluidy()) paneBuild(false, false);
-  fluidOverlayDirty = true; fluidNeedsRender = true;
+  fluid.markDirty();
   dirty2 = true; request();
   if (!quiet) address();
 }
 if (marksBtn) marksBtn.addEventListener('click', () => setMarks(!marksOn()));
-function setFluidMode(mode) {
-  if (mode !== 'draw' && mode !== 'pan') return;
-  if (mode === fluidMode) { syncFluidUI(); return; }
-  fluidMode = mode;
-  if (mode === 'draw') disc.stop();
-  else paintHue.clear();
-  syncFluidUI();
-  request();
-}
-for (const b of fluidBtns) b.addEventListener('click', () => setFluidMode(b.dataset.fluidMode));
 function setChart(kind, quiet = false) {
   if (!CHARTS.includes(kind)) return;
   const changed = kind !== chartKind;
@@ -770,7 +681,7 @@ function setChart(kind, quiet = false) {
   glide = null; stopPlay(); unslide(); disc.stop(); disc.resetNames();
   home = ORIGIN.slice();
   if (m && m.kind === 'H') paneBuild(false, true);
-  fluidOverlayDirty = true; fluidNeedsRender = true;
+  fluid.markDirty();
   dirty2 = true; request();
   if (!quiet) address();
 }
@@ -832,9 +743,9 @@ function setMain(tab, quiet = false) {
   slotMain.setAttribute('aria-labelledby', 'tab-' + tab);
   if (!changed) return;
   endStreak();
-  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluidGL.invalidateSize();
+  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
   if (shown2() && paneStale) { paneStale = false; paneBuild(false, true); }
-  fluidOverlayDirty = true; fluidNeedsRender = true;
+  fluid.markDirty();
   dirty2 = dirty3 = true; request();
   if (!quiet) address();
 }
@@ -855,9 +766,9 @@ function setDecompose(on, quiet = false) {
   if (infoOpen) buildInfo();                                              // (and the ⓘ's line of them with them)
   if (!on && !quiet && m) { flushSlide(false); sel = []; pv = null; active = null; say(); syncCards(); }
   // (on a wide screen the other picture comes or goes, and the main one moves aside)
-  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluidGL.invalidateSize();
+  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
   if (shown2() && paneStale) { paneStale = false; paneBuild(false, true); }
-  fluidOverlayDirty = true; fluidNeedsRender = true;
+  fluid.markDirty();
   dirty2 = dirty3 = true; request();
   if (!quiet) { address(); if (on) reveal($('bench')); }
 }
@@ -895,8 +806,8 @@ function setToy(on, { quiet = false, keep = false } = {}) {
   syncOpen();
   try { window.scrollTo(0, 0); } catch { /* nothing to scroll */ }
   // (every picture changes its size and its place)
-  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluidGL.invalidateSize();
-  fluidOverlayDirty = true; fluidNeedsRender = true;
+  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
+  fluid.markDirty();
   dirty2 = dirty3 = true; request();
   fitMain();
   if (!quiet && m) address();
@@ -1092,6 +1003,10 @@ function paneBuild(moving = false, fresh = false) {
     else pane.set(model, { keepView: true, moving, carry: spinorOf(mul(inv(mul(v.V, v.base)), T.Ci)) });
   } catch { paneOff(); return null; }
   paneOn = true; stage2.dataset.pane = '1'; paneBuilds++;
+  if (!paneGl && stage2) {
+    paneGl = stage2.querySelector('canvas.pat-gl')?.getContext('webgl2') || null;
+    if (paneGl) perf.registerGl('pane', paneGl);
+  }
   paneSync();
   // (for the checks: one cone point of the pattern, in the frame of the tile the pane now has)
   paneMark = null;
@@ -1130,27 +1045,13 @@ function panePush(moving = false, motion = null, frameTs = NaN) {
   if (!(V[8] < PANE_FAR)) { paneBuild(moving); return; }
   // (while the page moves the picture the pane draws at once, in this very frame: a frame late, the names and marks
   // this page draws over it would run ahead of it)
-  pane.setView({ V, base: v.base, turned: v.turned }, { moving, sync: moving || !!motion || lastFrameBlurred, motion, frameTs });
-  paneV = pane.getView().V.slice();
-}
-/** The pane moved the picture (a drag, its coast, the wheel, the arrow keys): the page's state follows. True if it had moved. */
-function panePull() {
-  const v = paneOn ? pane.getView() : null;
-  if (!v || !paneB || sameMat9(v.V, paneV)) return false;
-  paneV = v.V.slice();
-  if (!v.V.every(Number.isFinite)) { panePush(false); return false; }
-  // (beyond a mirror the pane's view turns the plane over, and so does this page's then: it stands on a mirror image)
-  const was = m.st.view, wasRoot = m.st.root, wasB = paneB, wasCam = m.geo && m.geo.cam ? m.geo.cam.slice() : null;
-  m.st.view = tidy(mul(v.V, paneB)); refreshView(m); moves++;
-  // (what Cut would do rides along)
-  const X = mul(m.st.view, inv(was));
-  if (m.geo) { m.geo.cam = tidy(mul(X, m.geo.cam || I3)); m.geo._expectedView = m.st.view.slice(); m.geo._expectedRoot = m.st.root; }
-  if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); }
-  disc.carry(X); movedAt = performance.now();                              // (and the names)
-  // (the pane keeps its own view small by stepping from copy to copy; then this page stands on the pair of pants
-  // under the middle again. If it cannot, the pane is put back where the page last stood)
-  if (!standing()) { m.st.view = was; m.st.root = wasRoot; paneB = wasB; refreshView(m); if (m.geo) { m.geo.cam = wasCam; m.geo._expectedView = was.slice(); m.geo._expectedRoot = wasRoot; } panePush(false); refreshPreview(); disc.carry(inv(X)); }
-  return true;
+  perf.startSpan(spanPanePush);
+  try {
+    pane.setView({ V, base: v.base, turned: v.turned }, { moving, sync: moving || !!motion || lastFrameBlurred, motion, frameTs });
+    paneV = pane.getView().V.slice();
+  } finally {
+    perf.endSpan(spanPanePush, finishPaneGl);
+  }
 }
 /**
  * Stand the page on the pair of pants under the middle again (the numbers stay small). The picture is the same, told
@@ -1164,16 +1065,6 @@ function settleAll() {
   settle(m);
   if (paneOn && paneB && !sameMat9(m.st.view, before)) paneB = mul(paneB, mul(inv(before), m.st.view));
 }
-// while the pane is being moved (and for a moment after: it coasts), the page follows it in the SAME rAF
-let paneWatch = 0, paneStill = 0;
-function watchPane(t) {
-  paneWatch = 0;
-  if (!paneOn) { endStreak('pane'); return; }
-  if (panePull()) { paneStill = 0; glide = null; stopPlay(); unslide(); dirty2 = false; draw2(); recordFrame('pane', t, motionPacer.snapshot()); } else { paneStill++; syncMon.idle(t); }
-  if (pane.isUserInteracting() || paneStill < 14) paneWatch = requestAnimationFrame(watchPane);
-  else { endStreak('pane'); settleAll(); refreshPreview(); dirty2 = false; draw2(); address(); }
-}
-for (const type of ['pointerdown', 'wheel', 'keydown']) $('p2').addEventListener(type, () => { paneStill = 0; if (!paneWatch) paneWatch = requestAnimationFrame(watchPane); }, { passive: true });
 // A hand on the pane: this page takes every move of the pattern itself, before the pane does, and shows the pane
 // where it has the pattern (as when the page slides to a cut). Left to itself the pane makes of a stroke one slide
 // from where it began (a long stroke begins afresh on the way, and so does every new stroke), and of a wheel step or
@@ -1224,17 +1115,8 @@ function shot() {
     clearTimeout(lodGov.timer); lodGov.timer = 0;
     if (needRedraw) dirty2 = true;
   }
-  if (fluidy() && fluidGL.isActive()) {
-    ensureFluidDomain(true);
-    if (fluidNeedsRender && fluidDomain) {
-      feedJets(1 / 60);
-      fluidGL.step(1 / 60);
-      fluidGL.render({ W: box.width, H: box.height, dpr: k, chart: chartKind, uhpAngle, picToDom: picToDomMatrix(m, fluidDomain), dark: isDark(), kind: m.kind });
-      fluidNeedsRender = false;
-    }
-    fluidGL.redraw();
-  }
-  if (dirty2 || preScene || lastFrameBlurred || (fluidy() && fluidOverlayDirty)) { dirty2 = false; fluidOverlayDirty = false; draw2(preScene, null); lastFrameBlurred = false; }
+  fluid.stepForShot(box, k);
+  if (dirty2 || preScene || lastFrameBlurred || (fluidy() && fluid.getOverlayDirty())) { dirty2 = false; fluid.setOverlayDirty(false); draw2(preScene, null); lastFrameBlurred = false; }
   else if (!paneOn && !fluidy()) { disc.redrawGL(); }
   for (const c of stage2.querySelectorAll('canvas')) {
     if (getComputedStyle(c).visibility === 'hidden' || getComputedStyle(c).display === 'none' || !c.width || !c.height) continue;
@@ -1278,7 +1160,7 @@ function movePattern(from, to, batch = false, anew = false) {
     const held = m.euclid && fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);
     if (inTick) frameAccE = eMul([1, 0, dx, held ? m.st.view[5] - y0 : dy], frameAccE);
     disc.carryFlat(dx, dy); movedAt = performance.now();   // (the names ride along)
-    fluidOverlayDirty = true; fluidNeedsRender = true;
+    fluid.markDirty();
     dirty2 = true; request();
     return;
   }
@@ -1324,7 +1206,7 @@ function turnPattern(p, a, free = false) {
     // (free: a turn the page plays, stopPlay: half-way round, a frieze stands across its fence, and held there it would not come back onto itself)
     if (m.euclid && !free) fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);
     disc.carryFlatBy(at); movedAt = performance.now();                    // (and the names)
-    fluidOverlayDirty = true; fluidNeedsRender = true;
+    fluid.markDirty();
     dirty2 = true; request();
     return;
   }
@@ -1375,7 +1257,7 @@ function moveStep(step, halved = 0, batch = false) {
   }
   // (the pane follows; when called inside tick(), tick pushes once with the full frame's motion payload)
   if (!batch && !inTick) panePush(true);
-  fluidOverlayDirty = true; fluidNeedsRender = true;
+  fluid.markDirty();
   dirty2 = true; request();
 }
 /**
@@ -1393,7 +1275,7 @@ function standing() {
   // (a tile under the middle; or, in an open funnel, none: the page then stands on the tile at the middle's foot on the cuff)
   return m.st.view.every(Number.isFinite) && placed(m);
 }
-function centre() { glide = null; stopPlay(); unslide(); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); fluidOverlayDirty = true; fluidNeedsRender = true; dirty2 = true; request(); address(); }
+function centre() { glide = null; stopPlay(); unslide(); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -1469,7 +1351,7 @@ function stepGlide(t, dtMs = NaN) {
       if (left.d > 0) moveStep(u >= 1 ? left : partStep(left, left.d * share));
     }
   }
-  if (u >= 1) { glide = null; settleAll(); if (!inTick) panePush(false); refreshPreview(); fluidOverlayDirty = true; fluidNeedsRender = true; dirty2 = true; address(); return false; }
+  if (u >= 1) { glide = null; settleAll(); if (!inTick) panePush(false); refreshPreview(); fluid.markDirty(); dirty2 = true; address(); return false; }
   return true;
 }
 
@@ -1685,7 +1567,7 @@ function stopPlay() {
   if (!play) return;
   play = null;
   if (m && m.kind === 'E' && m.euclid) fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);   // (a frieze: turnPattern, free)
-  settleAll(); if (!inTick) panePush(false); refreshPreview(); fluidOverlayDirty = true; fluidNeedsRender = true; dirty2 = true; request(); address(); syncGo();
+  settleAll(); if (!inTick) panePush(false); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); syncGo();
 }
 /** One frame of what is being played; true while it goes on. */
 function stepPlay(t, dtMs = NaN) {
@@ -1728,30 +1610,35 @@ function syncGo() {
 }
 
 function draw3(now, pace = null) {
-  const view = viewOf(), P = pose(now3, view), selected = new Set(sel.map(keyOf));
-  if (active !== null) selected.add('c' + active);
-  let loop = null;
-  if (sel.length === 2) {
-    // the arc between the two chosen ends, and the loop Cut will pinch if nothing has to move first
-    eyeAt = stage.eye ? stage.eye() : null;
-    const ka = keyOf(sel[0]), kb = keyOf(sel[1]), cap = capOf(now3, view, ka, kb, eyeAt), p = cap && P.byId[cap.piece];
-    if (p) {
-      const a = p.ends.find((e) => e.key === ka).dir, b = p.ends.find((e) => e.key === kb).dir;
-      const cr = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-      // (two that stand opposite each other: the arc over the loop's middle)
-      let n = cr(a, b);
-      if (Math.hypot(n[0], n[1], n[2]) < 0.06) n = cr(a, cap.u);
-      const nl = Math.hypot(n[0], n[1], n[2]) || 1;
-      loop = { piece: p.id, a, b, n: [n[0] / nl, n[1] / nl, n[2] / nl], total: Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))), cap: cap.still ? [cap.u[0], cap.u[1], cap.u[2], cap.alpha] : null };
+  perf.startSpan(spanGl3Pose);
+  try {
+    const view = viewOf(), P = pose(now3, view), selected = new Set(sel.map(keyOf));
+    if (active !== null) selected.add('c' + active);
+    let loopCap = null;
+    if (sel.length === 2) {
+      // the arc between the two chosen ends, and the loop Cut will pinch if nothing has to move first
+      eyeAt = stage.eye ? stage.eye() : null;
+      const ka = keyOf(sel[0]), kb = keyOf(sel[1]), cap = capOf(now3, view, ka, kb, eyeAt), p = cap && P.byId[cap.piece];
+      if (p) {
+        const a = p.ends.find((e) => e.key === ka).dir, b = p.ends.find((e) => e.key === kb).dir;
+        const cr = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        // (two that stand opposite each other: the arc over the loop's middle)
+        let n = cr(a, b);
+        if (Math.hypot(n[0], n[1], n[2]) < 0.06) n = cr(a, cap.u);
+        const nl = Math.hypot(n[0], n[1], n[2]) || 1;
+        loopCap = { piece: p.id, a, b, n: [n[0] / nl, n[1] / nl, n[2] / nl], total: Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))), cap: cap.still ? [cap.u[0], cap.u[1], cap.u[2], cap.alpha] : null };
+      }
     }
+    // (The pose keeps the features it was made with: a frame of the figure may still be drawn from it after the page
+    // has gone on to another surface, whose list is shorter. Seen live, Thu 3 Dec 2026: 3333 to 23∞ with the figure
+    // as the main picture threw "reading 'order'" of a fourth feature that 23∞ has not.)
+    const F = feats, FA = featAt;
+    stage.setPose(P, { color: (f) => RGB[f], name: (f) => (decomposing && F[f] ? F[f].name : ''), order: (f) => (F[f] ? F[f].order : 0), port: (key) => { const x = FA.get(key); return x ? { name: decomposing ? x.name : '', color: RGB[x.i % RGB.length] } : null; }, twisting, selected, loop: loopCap, cutNo: (id) => (decomposing ? cutNo(id) : ''), cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) }, { defer: true });
+    stage.frame(P.centre, P.radius, draw3.first, { defer: true });
+    draw3.first = false;
+  } finally {
+    perf.endSpan(spanGl3Pose, NOOP_GPU);
   }
-  // (The pose keeps the features it was made with: a frame of the figure may still be drawn from it after the page
-  // has gone on to another surface, whose list is shorter. Seen live, Thu 3 Dec 2026: 3333 to 23∞ with the figure
-  // as the main picture threw "reading 'order'" of a fourth feature that 23∞ has not.)
-  const F = feats, FA = featAt;
-  stage.setPose(P, { color: (f) => RGB[f], name: (f) => (decomposing && F[f] ? F[f].name : ''), order: (f) => (F[f] ? F[f].order : 0), port: (key) => { const x = FA.get(key); return x ? { name: decomposing ? x.name : '', color: RGB[x.i % RGB.length] } : null; }, twisting, selected, loop, cutNo: (id) => (decomposing ? cutNo(id) : ''), cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) }, { defer: true });
-  stage.frame(P.centre, P.radius, draw3.first, { defer: true });
-  draw3.first = false;
   stage.render(now, pace);
 }
 const times = { collars: 0, scene: 0, paint: 0, cones: 0, build: 0, builds: 0, weave: 0, bands: 0, gl3: stage.times };
@@ -2060,7 +1947,7 @@ function scheduleDrsSnap() {
 }
 function draw2(preRaw = null, motion = null) {
   ensureGeoFresh();
-  const fluidOn = fluidy() && !!fluidDomain;
+  const fluidOn = fluidy() && fluid.hasDomain();
   const effectiveStrands = strandy() || (fluidy() && !fluidOn);
   const encKey = encode(m), key = (fluidy() && !fluidOn ? 'chain' : print.kind) + '|' + encKey, t0 = performance.now();
   const sliding = !inLodStill && t0 < slideUntil;
@@ -2069,15 +1956,25 @@ function draw2(preRaw = null, motion = null) {
     if (sub2El && sub2Text !== 'bad orbifold') { sub2Text = 'bad orbifold'; sub2El.textContent = sub2Text; }
     disc.kind = 'B';
     sc = { kind: 'B', cones: [], lines: [] };
-    disc.draw({ kind: 'B', bad: badDiagram(m.st), scene: sc, collar: [], colors: feats.map((x) => x.color), names: [], dark: isDark() });
+    perf.startSpan(spanDiscDraw);
+    try {
+      disc.draw({ kind: 'B', bad: badDiagram(m.st), scene: sc, collar: [], colors: feats.map((x) => x.color), names: [], dark: isDark() });
+    } finally {
+      perf.endSpan(spanDiscDraw, finishChainGl);
+    }
     return;
   }
   const builtCollars = effectiveStrands && (key !== collarFor || collarFast !== fastCollar);
   if (builtCollars) {
-    collar = chainOf(fastCollar ? { fast: true } : {});
-    collarFor = key;
-    collarFast = fastCollar;
-    times.collars = performance.now() - t0;
+    perf.startSpan(spanCollars);
+    try {
+      collar = chainOf(fastCollar ? { fast: true } : {});
+      collarFor = key;
+      collarFast = fastCollar;
+      times.collars = performance.now() - t0;
+    } finally {
+      perf.endSpan(spanCollars, NOOP_GPU);
+    }
   } else times.collars = 0;
   if (!effectiveStrands) collarFast = false;
   disc.kind = m.kind;
@@ -2085,14 +1982,29 @@ function draw2(preRaw = null, motion = null) {
   if (m.kind === 'S') {
     if (sub2El && sub2Text !== 'the sphere') { sub2Text = 'the sphere'; sub2El.textContent = sub2Text; }
     const t1 = performance.now();
-    sc = scene(m, 2);
-    times.scene = performance.now() - t1; times.cones = sc.cones.length;
+    perf.startSpan(spanScene);
+    try {
+      sc = scene(m, 2);
+      times.scene = performance.now() - t1; times.cones = sc.cones.length;
+      perf.setCount('cones', sc.cones.length);
+    } finally {
+      perf.endSpan(spanScene, NOOP_GPU);
+    }
     const t2 = performance.now();
     const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i));
     const sphereCommas = print.kind === 'commas' && !fluidOn ? commasSphere(m.st) : null;
-    const sphereWeave = woven() && !fluidOn ? weave(m) : null;
+    let sphereWeave = null;
+    if (woven() && !fluidOn) {
+      perf.startSpan(spanWeave);
+      try {
+        sphereWeave = weave(m);
+      } finally {
+        perf.endSpan(spanWeave, NOOP_GPU);
+      }
+    }
     if (sphereWeave) {
       wv.W = sphereWeave; wv.at = encKey; times.bands = (sphereWeave.bands || []).length;
+      perf.setCount('bands', times.bands);
       if (print.kind === 'kagome') {
         const byCol = new Map();
         for (const b of sphereWeave.bands || []) {
@@ -2109,87 +2021,98 @@ function draw2(preRaw = null, motion = null) {
     } else {
       wv.W = null; wv.picked = null; wv.pile = null;
     }
-    disc.draw({
-      kind: 'S', scene: sc, sphereView: m.st.view, sphereCommas, sphereWeave,
-      woven: print.kind === 'kagome',
-      collar: effectiveStrands ? collar : [],
-      colors: feats.map((x) => x.color),
-      orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)),
-      sel: { cones, cuts: new Set() },
-      names: feats.map((x) => (!decomposing ? null : x.name)),
-      dark: isDark(),
-      fluid: fluidOn, marks: marksOn(),
-    });
+    perf.startSpan(spanDiscDraw);
+    try {
+      disc.draw({
+        kind: 'S', scene: sc, sphereView: m.st.view, sphereCommas, sphereWeave,
+        woven: print.kind === 'kagome',
+        collar: effectiveStrands ? collar : [],
+        colors: feats.map((x) => x.color),
+        orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)),
+        sel: { cones, cuts: new Set() },
+        names: feats.map((x) => (!decomposing ? null : x.name)),
+        dark: isDark(),
+        fluid: fluidOn, marks: marksOn(),
+      });
+    } finally {
+      perf.endSpan(spanDiscDraw, finishChainGl);
+    }
     times.paint = performance.now() - t2;
     return;
   }
   const t1 = performance.now();
-  let rBase = sceneRadius();
-  if (both() && mainTab === 'surface') rBase = Math.min(rBase, 3.6);
-  if (sliding) rBase = Math.min(rBase, 4.3);
-  const useDirCull = m.kind === 'H' && !m.st.elementary && !preRaw && !paneOn && lodGov.jsEma > 12.0 && lodGov.lod >= 0.45 && lodGov.hasDir;
-  let dirCull = null;
-  if (useDirCull) {
-    const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
-    const rFront = rBase;
-    const rBack = Math.max(Math.min(rBase, 4.4), rBase - 0.45 * jsLod);
-    dirCull = { ux: lodGov.ux, uy: lodGov.uy, rFront, rBack, zFront: Math.cosh(rFront), zBack: Math.cosh(rBack), stats: protoStats };
-  }
-  let uhpCull = null;
-  if (m.kind === 'H' && !preRaw && !paneOn && chartKind === 'uhp' && !inLodStill) {
-    const box = disc.rect();
-    if (box && box.width > 0 && box.height > 0) {
-      const G = chartGeom('uhp', box.width, box.height, uhpAngle);
-      let maxReach = 0;
-      if (strandy() && collar) for (let i = 0; i < collar.length; i++) if (collar[i] && collar[i].reach > maxReach) maxReach = collar[i].reach;
-      const reach = maxReach > 0 ? maxReach : 1.6;
-      const er = Math.exp(reach + 0.6);
-      uhpCull = {
-        cosA: G.cosA,
-        sinA: G.sinA,
-        maxDen: Math.max(10, (G.S * er) / 1.0),
-        uMax: G.W / (2 * G.S) + er * 0.65 + 1.5,
-      };
-    }
-  }
-  const sceneOpts = dirCull || uhpCull ? { ...(dirCull ? { dirCull } : null), ...(uhpCull ? { uhpCull } : null) } : null;
-  const raw = preRaw || scene(m, rBase, sceneOpts);
+  let raw, frames, euclidCommas = null;
   const nF = feats.length;
   const isMD = m.kind === 'H' && !!m.st.mirrorDouble;
   const extraCorners = m.kind === 'H' && !isMD ? m.st.corners || [] : [];
   const crownOf = (k) => feats.find((x) => x.kind === 'crown' && x.corners.includes(k));
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  let frames, euclidCommas = null;
-  if (m.kind === 'E' && m.euclid) {
-    euclidCommas = commasEuclid(m.st);
-    frames = euclidCommas.frames;
-    // Extended Euclidean scene ALREADY merges corners & o's center into raw.cones and keeps band rims in raw.rims!
-    sc = raw;
-  } else {
-    frames = framesOf(m, print.theta);
-    const edgeFeat = (e) => (e.s !== undefined ? featAt.get('c' + e.c + (e.s ? '+' : '-')) : null) || featAt.get('c' + e.c);
-    const funnelFeat = (l, idx) => (l.s !== undefined ? featAt.get('c' + l.c + (l.s ? '+' : '-')) : null)
-      || (m.kind === 'H' && m.st.elementary === 'ff' ? featAt.get(idx === 0 ? 'c1-' : 'c1+') : featAt.get('c' + l.c));
-    sc = {
-      ...raw,
-      funnels: (raw.funnels || []).map((l, idx) => { const x = funnelFeat(l, idx); return x ? { c: l.c, n: l.n, f: x.i } : null; }).filter(Boolean),
-      rims: (raw.edges || []).map((e) => { const x = edgeFeat(e); return x ? { f: x.i, T: e.F, p: e.p } : null; }).filter(Boolean),
-      cones: raw.cones.concat(
-        (raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)) || featAt.get('c' + r.c); if (!x) return null; const T = r.F, C = frames[x.i] || ID, q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }).filter(Boolean),
-        (raw.cusps || []).map((r) => { const T = r.F, C = frames[r.f] || ID, q = mul(T, C); return { f: r.f, T, p: [q[2], q[5], q[8]], port: true, cusp: true }; }),
-        (raw.corners || []).map((c) => {
+  perf.startSpan(spanScene);
+  try {
+    let rBase = sceneRadius();
+    if (both() && mainTab === 'surface') rBase = Math.min(rBase, 3.6);
+    if (sliding) rBase = Math.min(rBase, 4.3);
+    const useDirCull = m.kind === 'H' && !m.st.elementary && !preRaw && !paneOn && lodGov.jsEma > 12.0 && lodGov.lod >= 0.45 && lodGov.hasDir;
+    let dirCull = null;
+    if (useDirCull) {
+      const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
+      const rFront = rBase;
+      const rBack = Math.max(Math.min(rBase, 4.4), rBase - 0.45 * jsLod);
+      dirCull = { ux: lodGov.ux, uy: lodGov.uy, rFront, rBack, zFront: Math.cosh(rFront), zBack: Math.cosh(rBack), stats: protoStats };
+    }
+    let uhpCull = null;
+    if (m.kind === 'H' && !preRaw && !paneOn && chartKind === 'uhp' && !inLodStill) {
+      const box = disc.rect();
+      if (box && box.width > 0 && box.height > 0) {
+        const G = chartGeom('uhp', box.width, box.height, uhpAngle);
+        let maxReach = 0;
+        if (strandy() && collar) for (let i = 0; i < collar.length; i++) if (collar[i] && collar[i].reach > maxReach) maxReach = collar[i].reach;
+        const reach = maxReach > 0 ? maxReach : 1.6;
+        const er = Math.exp(reach + 0.6);
+        uhpCull = {
+          cosA: G.cosA,
+          sinA: G.sinA,
+          maxDen: Math.max(10, (G.S * er) / 1.0),
+          uMax: G.W / (2 * G.S) + er * 0.65 + 1.5,
+        };
+      }
+    }
+    const sceneOpts = dirCull || uhpCull ? { ...(dirCull ? { dirCull } : null), ...(uhpCull ? { uhpCull } : null) } : null;
+    raw = preRaw || scene(m, rBase, sceneOpts);
+    if (m.kind === 'E' && m.euclid) {
+      euclidCommas = commasEuclid(m.st);
+      frames = euclidCommas.frames;
+      // Extended Euclidean scene ALREADY merges corners & o's center into raw.cones and keeps band rims in raw.rims!
+      sc = raw;
+    } else {
+      frames = framesOf(m, print.theta);
+      const edgeFeat = (e) => (e.s !== undefined ? featAt.get('c' + e.c + (e.s ? '+' : '-')) : null) || featAt.get('c' + e.c);
+      const funnelFeat = (l, idx) => (l.s !== undefined ? featAt.get('c' + l.c + (l.s ? '+' : '-')) : null)
+        || (m.kind === 'H' && m.st.elementary === 'ff' ? featAt.get(idx === 0 ? 'c1-' : 'c1+') : featAt.get('c' + l.c));
+      sc = {
+        ...raw,
+        funnels: (raw.funnels || []).map((l, idx) => { const x = funnelFeat(l, idx); return x ? { c: l.c, n: l.n, f: x.i } : null; }).filter(Boolean),
+        rims: (raw.edges || []).map((e) => { const x = edgeFeat(e); return x ? { f: x.i, T: e.F, p: e.p } : null; }).filter(Boolean),
+        cones: raw.cones.concat(
+          (raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)) || featAt.get('c' + r.c); if (!x) return null; const T = r.F, C = frames[x.i] || ID, q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }).filter(Boolean),
+          (raw.cusps || []).map((r) => { const T = r.F, C = frames[r.f] || ID, q = mul(T, C); return { f: r.f, T, p: [q[2], q[5], q[8]], port: true, cusp: true }; }),
+          (raw.corners || []).map((c) => {
+            const cf = isMD ? featAt.get('k' + c.k) : null;
+            return { f: cf ? cf.i : nF + c.k, T: c.T, p: c.p, port: true, corner: !c.ideal };
+          })
+        ),
+        ideal: (raw.ideal || []).concat((raw.tips || []).map((c) => {
           const cf = isMD ? featAt.get('k' + c.k) : null;
-          return { f: cf ? cf.i : nF + c.k, T: c.T, p: c.p, port: true, corner: !c.ideal };
-        })
-      ),
-      ideal: (raw.ideal || []).concat((raw.tips || []).map((c) => {
-        const cf = isMD ? featAt.get('k' + c.k) : null;
-        return { f: cf ? cf.i : nF + c.k, X: c.X, tip: true };
-      })),
-    };
+          return { f: cf ? cf.i : nF + c.k, X: c.X, tip: true };
+        })),
+      };
+    }
+    if (print.corner.length !== extraCorners.length) print.corner = extraCorners.map((p, k) => kaleidoPolys(p, print.cornerSize[k] ?? CORNER_SIZE));
+    times.scene = performance.now() - t1; times.cones = sc.cones.length;
+    perf.setCount('cones', sc.cones.length);
+  } finally {
+    perf.endSpan(spanScene, NOOP_GPU);
   }
-  if (print.corner.length !== extraCorners.length) print.corner = extraCorners.map((p, k) => kaleidoPolys(p, print.cornerSize[k] ?? CORNER_SIZE));
-  times.scene = performance.now() - t1; times.cones = sc.cones.length;
   if (probe) { const pr = probe; probe = null; if (shown2()) hint(pr.id, movedInSight(pr.before, sc.cones)); }
   const t2 = performance.now();
   if (sub2El) {
@@ -2222,26 +2145,42 @@ function draw2(preRaw = null, motion = null) {
   // (the weave: the band of a cut that is chosen, or whose card is pointed at, is lit; and a chosen feature, which
   // has neither a collar nor a comma there, is drawn large as the cone points on a cut's carved side are)
   let wovenGroups = null;
-  if (weaving) { const t3 = performance.now(), lit = new Set([...cuts].map(String)); if (active !== null) lit.add(String(active)); wovenGroups = weaveOf(raw, lit); times.weave = performance.now() - t3; } else times.weave = 0;
+  if (weaving) {
+    const t3 = performance.now(), lit = new Set([...cuts].map(String));
+    if (active !== null) lit.add(String(active));
+    perf.startSpan(spanWeave);
+    try {
+      wovenGroups = weaveOf(raw, lit);
+      times.weave = performance.now() - t3;
+      perf.setCount('bands', times.bands);
+    } finally {
+      perf.endSpan(spanWeave, NOOP_GPU);
+    }
+  } else times.weave = 0;
   const marked = active !== null ? new Set(carvedSide(active)) : null, mark = weaving && cones.size ? new Set([...cones, ...(marked || [])]) : marked;
   if (encKey !== markUnitsFor || !markUnitsCached) {
     markUnitsCached = markUnits(sc.cones, nF + extraCorners.length, m.kind === 'H');
     markUnitsFor = encKey;
   }
   const rest = !disc.moving() && !glide && !play && !pendingSlide && performance.now() - movedAt >= NAME_REST;
-  disc.draw({
-    kind: m.kind, chart: chartKind, uhpAngle, scene: sc, weave: wovenGroups, woven: print.kind === 'kagome',
-    collar: effectiveStrands ? collar : [],
-    levelGap: print.kind === 'ripples' ? rippleStep(m) : 0,
-    commas: commasArg,
-    colors: feats.map((x) => x.color).concat(extraCorners.map((_, k) => (crownOf(k) || { color: '#555' }).color)),
-    orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)).concat(extraCorners.map((p) => (Number.isFinite(p) ? p : 0))),
-    markUnit: markUnitsCached, sel: { cones, cuts }, mark,
-    preview: sel.length === 2 ? pv : null,
-    names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(extraCorners.map(() => null)),
-    rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion,
-    lod: lodGov.lod, drsTier: lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(),
-  });
+  perf.startSpan(spanDiscDraw);
+  try {
+    disc.draw({
+      kind: m.kind, chart: chartKind, uhpAngle, scene: sc, weave: wovenGroups, woven: print.kind === 'kagome',
+      collar: effectiveStrands ? collar : [],
+      levelGap: print.kind === 'ripples' ? rippleStep(m) : 0,
+      commas: commasArg,
+      colors: feats.map((x) => x.color).concat(extraCorners.map((_, k) => (crownOf(k) || { color: '#555' }).color)),
+      orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)).concat(extraCorners.map((p) => (Number.isFinite(p) ? p : 0))),
+      markUnit: markUnitsCached, sel: { cones, cuts }, mark,
+      preview: sel.length === 2 ? pv : null,
+      names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(extraCorners.map(() => null)),
+      rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion,
+      lod: lodGov.lod, drsTier: lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(),
+    });
+  } finally {
+    perf.endSpan(spanDiscDraw, finishChainGl);
+  }
   times.paint = performance.now() - t2;
   const jsFrame = times.scene + times.paint + times.weave + times.collars;
   if ((!!motion || disc.moving() || !!glide || !!play) && !builtCollars && times.collars === 0) {
@@ -2250,6 +2189,7 @@ function draw2(preRaw = null, motion = null) {
   const li = disc.lodInfo ? disc.lodInfo() : { blurPasses: 0, drsScale: 1, patScale: 1 };
   const actualScale = Math.min(li.drsScale || 1, li.patScale || 1);
   protoStats.blurPasses += li.blurPasses || 0;
+  if (li.blurPasses) perf.addCount('blurPasses', li.blurPasses);
   if (actualScale < protoStats.minScale) protoStats.minScale = actualScale;
   protoStats._scaleSum += actualScale;
   protoStats._coneSum += sc.cones.length;
@@ -2257,8 +2197,8 @@ function draw2(preRaw = null, motion = null) {
   protoStats.avgScale = protoStats._scaleSum / protoStats._frames;
   protoStats.avgCones = protoStats._coneSum / protoStats._frames;
   clearTimeout(restTimer); restTimer = 0;
-  if (disc.fading()) { dirty2 = true; if (fluidOn) fluidOverlayDirty = true; request(); }
-  else if (!rest) restTimer = setTimeout(() => { restTimer = 0; dirty2 = true; if (fluidOn) fluidOverlayDirty = true; request(); }, Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8);
+  if (disc.fading()) { dirty2 = true; if (fluidOn) fluid.setOverlayDirty(true); request(); }
+  else if (!rest) restTimer = setTimeout(() => { restTimer = 0; dirty2 = true; if (fluidOn) fluid.setOverlayDirty(true); request(); }, Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8);
 }
 /** What is printed in plain sight: the copies of the features within SIGHT of the picture's centre (a comma there is a fifth of its full size). */
 const SIGHT = 2.4;
@@ -2314,38 +2254,122 @@ function buildFrameMotion(p) {
   return null;
 }
 let lastActiveAt = 0, idleTicks = 0;
-function tick(t) {
-  raf = 0;
-  syncLag = performance.now() - t; syncLagT = t;      // (how long after the frame's own time its script began: a slow frame says so)
-  const fluidRunning = fluidy() && shown2() && fluidGL.isActive() && (jetsOn() || fluidGL.isAwake());
-  const animating = phases.length > 0 || !!glide || !!play || disc.moving() || disc.holding() || !!pendingSlide || fluidRunning;
-  const isAutonomous = !pendingSlide && (!!glide || !!play || disc.isAutonomous()) && !disc.hasHand();
-  const needRestSnap = !animating && lastFrameBlurred;
-  const p = motionPacer.step(t, {
-    force: !animating && (dirty2 || dirty3) && !needRestSnap,
-    policy: isAutonomous ? 'step' : 'catch',
-  });
-  if (!p.draw) {
-    if (animating || (dirty2 && shown2()) || (dirty3 && shown3()) || needRestSnap || (lastActiveAt > 0 && t - lastActiveAt < 45)) request();
-    else { motionPacer.resetCadence(); if (lastActiveAt > 0) endStreak('pattern'); }
-    return;
-  }
-  if (!animating && !(dirty2 && shown2()) && !(dirty3 && shown3()) && !needRestSnap) {
-    if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) {
-      idleTicks++;
-      syncMon.idle(t);          // (the frame clock came, and there was nothing to draw: the frame after it is not late for that)
-      request();
-      return;
-    }
-    motionPacer.resetCadence();
-    if (lastActiveAt > 0) endStreak('pattern');
-    return;
-  }
+// Reusable per-frame scratch state shared across loop.js stages (zero per-frame allocations).
+const fstate = {
+  hadSlide: false,
+  hadPhase: false,
+  fluidRunning: false,
+  animating: false,
+  preScene: null,
+  moved0: 0,
+  didMove: false,
+  motion: null,
+  keepMoving: false,
+  restSnap: false,
+};
+const _endInfo = {
+  keepGoing: false,
+  flags: null,
+  knobs: null,
+  skip: false,
+  lateKind: '',
+  cause: '',
+};
 
-  const dtMs = p.stepSec * 1000;
-  const hadSlide = !!pendingSlide;
-  const hadPhase = phases.length > 0;
-  const preScene = flushSlide(true);
+loop.configure({
+  beforeFrame(t) {
+    syncLag = performance.now() - t; syncLagT = t;      // (how long after the frame's own time its script began: a slow frame says so)
+    const fluidRunning = fluid.isRunning();
+    const patAnim = phases.length > 0 || !!glide || !!play || disc.moving() || disc.holding() || !!pendingSlide || fluidRunning;
+    const patDirty = (dirty2 && shown2()) || (dirty3 && shown3());
+    const needRestSnap = !patAnim && lastFrameBlurred;
+    const st3 = shown3() ? stage.loopState(t) : null;
+    const surfActive = !!(st3 && st3.wantTick && (st3.dirty || st3.animating || st3.smeared));
+    const surfWant = !!(st3 && st3.wantTick);
+    const animating = patAnim || !!(st3 && st3.wantTick && st3.animating);
+    const isAutonomous = !pendingSlide && (!!glide || !!play || disc.isAutonomous() || (surfActive && st3.autonomous)) && !disc.hasHand();
+    const hasRealWork = patAnim || patDirty || needRestSnap || surfActive;
+    const p = motionPacer.step(t, {
+      force: !animating && (dirty2 || dirty3 || !!(st3 && st3.dirty)) && !needRestSnap && !(st3 && st3.smeared),
+      policy: isAutonomous ? 'step' : 'catch',
+    });
+    if (!p.draw) {
+      const patGrace = lastActiveAt > 0 && t - lastActiveAt < 45;
+      if (hasRealWork || patGrace || (surfWant && st3.grace)) {
+        return { run: false, keepGoing: true };
+      }
+      if (surfWant) stage.tick(t, p);
+      if (lastActiveAt > 0) endStreak('pattern');
+      return { run: false, keepGoing: false, resetCadence: true };
+    }
+    if (!hasRealWork) {
+      let keep = false;
+      if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) {
+        idleTicks++;
+        syncMon.idle(t);          // (the frame clock came, and there was nothing to draw: the frame after it is not late for that)
+        keep = true;
+      } else if (lastActiveAt > 0) {
+        endStreak('pattern');
+      }
+      if (surfWant && stage.tick(t, p)) keep = true;
+      return { run: false, keepGoing: keep, resetCadence: !keep };
+    }
+    fstate.fluidRunning = fluidRunning;
+    fstate.animating = patAnim;
+    return { run: true, pace: p, keepGoing: false, resetCadence: true };
+  },
+  afterFrame(ctx) {
+    const t = ctx.t, p = ctx.pace;
+    const blurNow = paneOn && pane && pane.state().glInfo
+      ? !!pane.state().glInfo.blurActive
+      : !!(disc.blurInfo && disc.blurInfo().blurActive);
+    frameDrawCount++;
+    if (blurNow) blurredDrawCount++;
+    lastFrameBlurred = blurNow;
+
+    const fluidActiveNow = fluid.isRunning();
+    // Blind Spot #1 fix: when both() is active during sliders/phases, attribute pattern work too
+    // (syncMon.frame deduplicates same-t streams and marks syncDrew2 alongside syncDrew3).
+    const activeDraw = fstate.didMove || (shown2() && (fstate.hadSlide || fstate.hadPhase)) || (shown2() && fstate.restSnap) || fstate.fluidRunning;
+    if (activeDraw) {
+      recordFrame('pattern', t, p);
+      lastActiveAt = t;
+      idleTicks = 0;
+    } else if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) {
+      idleTicks++;
+      syncMon.idle(t);
+    } else if (lastActiveAt > 0) {
+      endStreak('pattern');
+    }
+
+    const surfKeep = shown3() && stage.loopState(t).wantTick;
+    _endInfo.keepGoing = fstate.keepMoving || blurNow || fluidActiveNow || (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) || surfKeep;
+    _endInfo.flags = flagsSnap;
+    _endInfo.knobs = knobsSnap;
+    const curSkips = syncMon.skips();
+    if (curSkips !== perfSkipsSeen) {
+      perfSkipsSeen = curSkips;
+      const evs = syncMon.stats().events;
+      const lastEv = evs[evs.length - 1];
+      _endInfo.skip = true;
+      _endInfo.lateKind = lastEv ? lastEv.kinds.join('+') : 'late';
+      _endInfo.cause = lastEv ? lastEv.cause : '';
+    } else {
+      _endInfo.skip = false;
+      _endInfo.lateKind = '';
+      _endInfo.cause = '';
+    }
+    return _endInfo;
+  },
+});
+
+// Coordinated stages run in deterministic order inside loop.js (container stages use perfSpan: false
+// so leaf spans never nest under ?gpuStage=1).
+loop.registerStage('input.step', (ctx) => {
+  const t = ctx.t, p = ctx.pace, dtMs = ctx.dtMs;
+  fstate.hadSlide = !!pendingSlide;
+  fstate.hadPhase = phases.length > 0;
+  fstate.preScene = flushSlide(true);
   if (phases.length) {
     const ph = phases[0];
     if (!phaseAt) phaseAt = t;
@@ -2358,12 +2382,12 @@ function tick(t) {
   // moved since: a slider and a slide to its cut go on in the same frames)
   frameAccH = psuI();
   frameAccE = eI();
-  const moved0 = moves;
+  fstate.moved0 = moves;
   inTick = true;
   const swiping = disc.step(t, dtMs), gliding = stepGlide(t, dtMs), playing = stepPlay(t, dtMs);
   inTick = false;
 
-  const didMove = moves !== moved0 || Math.hypot(frameAccE[2], frameAccE[3]) > 1e-9;
+  const didMove = moves !== fstate.moved0 || Math.hypot(frameAccE[2], frameAccE[3]) > 1e-9;
   const motion = didMove ? buildFrameMotion(p) : null;
   if (didMove && p.stepSec > 1e-6) {
     let vNorm = 0;
@@ -2400,7 +2424,7 @@ function tick(t) {
       motion.taps = 8;
     }
     scheduleDrsSnap();
-  } else if (!animating && (lodGov.drsTier > 0 || lodGov.lod > 0 || lodGov.jsEma > 0) && t - lodGov.lastMotionAt >= DRS_REST_MS) {
+  } else if (!fstate.animating && (lodGov.drsTier > 0 || lodGov.lod > 0 || lodGov.jsEma > 0) && t - lodGov.lastMotionAt >= DRS_REST_MS) {
     lodGov.drsTier = 0;
     lodGov.lod = 0;
     lodGov.velEma = 0;
@@ -2409,9 +2433,11 @@ function tick(t) {
     lodGov.timer = 0;
   }
 
-  const keepMoving = phases.length > 0 || gliding || swiping || playing;
-  const restSnap = !didMove && lastFrameBlurred;
-  if (restSnap) {
+  fstate.didMove = didMove;
+  fstate.motion = motion;
+  fstate.keepMoving = phases.length > 0 || gliding || swiping || playing;
+  fstate.restSnap = !didMove && lastFrameBlurred;
+  if (fstate.restSnap) {
     lodGov.drsTier = 0;
     lodGov.lod = 0;
     lodGov.velEma = 0;
@@ -2419,58 +2445,40 @@ function tick(t) {
     clearTimeout(lodGov.timer);
     lodGov.timer = 0;
   }
+}, { order: 10, perfSpan: false });
 
-  if (paneOn && shown2() && (didMove || restSnap)) {
-    panePush(didMove || !!motion, motion, t);
+loop.registerStage('pane.sync', (ctx) => {
+  if (paneOn && shown2() && (fstate.didMove || fstate.restSnap)) {
+    panePush(fstate.didMove || !!fstate.motion, fstate.motion, ctx.t);
   }
-  if (dirty3 && shown3()) { dirty3 = false; draw3(t, p); }                    // (a figure out of sight is drawn when it comes back)
-  if (fluidy() && fluidDomain && fluidGL.isActive()) {
-    if (shown2()) {
-      ensureFluidDomain(true);
-      if (fluidDomain) {
-        feedJets(p.stepSec);
-        fluidGL.step(p.stepSec);
-        const r2 = disc.rect(), dpr2 = Math.min(2, window.devicePixelRatio || 1);
-        fluidGL.render({ W: r2.width, H: r2.height, dpr: dpr2, chart: chartKind, uhpAngle, picToDom: picToDomMatrix(m, fluidDomain), dark: isDark(), kind: m.kind });
-        fluidNeedsRender = false;
-      }
-    }
-    if (shown2() && (fluidOverlayDirty || didMove || hadSlide || disc.fading() || !fluidDomain)) {
+}, { order: 20, perfSpan: false });
+
+loop.registerStage('surface.render', (ctx) => {
+  if (!shown3()) return;
+  if (dirty3) { dirty3 = false; draw3(ctx.t, ctx.pace); }                    // (a figure out of sight is drawn when it comes back)
+  else if (stage.loopState(ctx.t).wantTick) stage.tick(ctx.t, ctx.pace);
+}, { order: 30, perfSpan: false });
+
+loop.registerStage('fluid.step', (ctx) => {
+  if (fluidy() && fluid.hasDomain() && fluid.isActive() && shown2()) {
+    fluid.stepAndRender(ctx.dtSec);
+  }
+}, { order: 40, perfSpan: false });
+
+loop.registerStage('pattern.render', () => {
+  if (fluidy() && fluid.hasDomain() && fluid.isActive()) {
+    if (shown2() && (fluid.getOverlayDirty() || fstate.didMove || fstate.hadSlide || disc.fading() || !fluid.hasDomain())) {
       dirty2 = false;
-      fluidOverlayDirty = false;
-      draw2(moves === moved0 ? preScene : null, motion);
+      fluid.setOverlayDirty(false);
+      draw2(moves === fstate.moved0 ? fstate.preScene : null, fstate.motion);
     } else {
       dirty2 = false;
     }
-  } else if ((dirty2 || restSnap) && shown2()) {
+  } else if ((dirty2 || fstate.restSnap) && shown2()) {
     dirty2 = false;
-    draw2(moves === moved0 ? preScene : null, motion);
+    draw2(moves === fstate.moved0 ? fstate.preScene : null, fstate.motion);
   }
-
-  const blurNow = paneOn && pane && pane.state().glInfo
-    ? !!pane.state().glInfo.blurActive
-    : !!(disc.blurInfo && disc.blurInfo().blurActive);
-  frameDrawCount++;
-  if (blurNow) blurredDrawCount++;
-  lastFrameBlurred = blurNow;
-
-  const fluidActiveNow = fluidy() && shown2() && fluidGL.isActive() && (jetsOn() || fluidGL.isAwake());
-  const activeDraw = didMove || (!shown3() && (hadSlide || hadPhase)) || (shown2() && restSnap) || fluidRunning;
-  if (activeDraw) {
-    recordFrame('pattern', t, p);
-    lastActiveAt = t;
-    idleTicks = 0;
-  } else if (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) {
-    idleTicks++;
-    syncMon.idle(t);
-  } else if (lastActiveAt > 0) {
-    endStreak('pattern');
-  }
-
-  if (keepMoving || blurNow || fluidActiveNow || (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45)) request();
-  else motionPacer.resetCadence();
-}
-function request() { if (!raf) raf = requestFrame(tick); }
+}, { order: 50, perfSpan: false });
 /** Drop any move still playing: the figure stands as it will at rest. */
 function finishMoves() { if (phases.length) { L = retarget(phases[phases.length - 1].to, viewOf()); phases = []; phaseAt = 0; now3 = L; } }
 
@@ -2488,7 +2496,7 @@ function choose(item) {
   refreshPreview();
   say(); syncCards();
   address();
-  fluidOverlayDirty = true;
+  fluid.setOverlayDirty(true);
   dirty2 = dirty3 = true; request();
 }
 function say(text = null, tone = '') {
@@ -2519,7 +2527,7 @@ function say(text = null, tone = '') {
     if (statusTone !== tone) { statusTone = tone; st.dataset.tone = tone; }
   } else if (!statusHtml || statusAuto === '1' || st.dataset.auto === '1') {
     if (statusTone !== '') { statusTone = ''; st.dataset.tone = ''; }
-    const fluidNote = fluidy() && !fluidDomain && m.kind !== 'B' ? ` <i>(${print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
+    const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
     const kagomeNote = print.kind === 'kagome' && kagomeState && !kagomeState.ok && m.kind !== 'B'
       ? (kagomeState.reason === 'overlaps' || kagomeState.reason === 'euclidean'
         ? ' <i>(Kagome bands overlap on this surface.)</i>'
@@ -2678,7 +2686,7 @@ function buildCards() {
     for (const el of [len, tw]) if (el) el.addEventListener('change', () => { clearTimeout(slideRestTimer); slideRestTimer = 0; slideUntil = 0; flushSlide(false); ensureGeoFresh(); settleAll(); const preScene = shown2() ? paneBuild(false) : (paneWant && print.kind === 'commas' && (paneStale = true), null); if (preScene && shown2()) { dirty2 = false; draw2(preScene); } address(); });
     for (const el of [len, tw]) if (el) wheelSlide(el);
     card.querySelector('.card-pick').addEventListener('click', () => { if (waist) { choose(null); choose(promote({ c: c.id, s: 0 })); choose(promote({ c: c.id, s: 1 })); } else choose(promote({ c: c.id })); });
-    const point = (on) => { const next = on ? c.id : (active === c.id ? null : active); if (next !== active) { active = next; fluidOverlayDirty = true; dirty2 = dirty3 = true; request(); } };
+    const point = (on) => { const next = on ? c.id : (active === c.id ? null : active); if (next !== active) { active = next; fluid.setOverlayDirty(true); dirty2 = dirty3 = true; request(); } };
     card.addEventListener('pointerenter', () => point(true)); card.addEventListener('pointerleave', () => point(false));
     card.addEventListener('focusin', () => point(true)); card.addEventListener('focusout', () => point(false));
     if (!fixed) card.querySelector('.join').addEventListener('click', () => joinNow(c.id));
@@ -2761,21 +2769,21 @@ function flushSlide(moving = true) {
     L = retarget(L, viewOf()); now3 = L;
     if (sel.length === 2) refreshPreview();
     say();
-    fluidOverlayDirty = true; fluidNeedsRender = true;
+    fluid.markDirty();
     dirty2 = dirty3 = true;
     if (paneWant && print.kind === 'commas') paneStale = true;
     return null;
   }
-  const oldPicToDom = fluidy() && m.kind === 'H' && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
+  const oldPicToDom = fluid.captureOldPicToDom();
   refresh(m);
   geoStale = false;
-  if (fluidy()) ensureFluidDomain(true, oldPicToDom);
+  if (fluidy()) fluid.ensureDomain(true, oldPicToDom);
   disc.namesMoved(); movedAt = performance.now();                          // (the copies move under their names: picked anew at rest)
   if (ps.was && ps.before && encode(m) !== ps.was) probe = { id: ps.id, before: ps.before };
   L = retarget(L, viewOf()); now3 = L;
   if (sel.length === 2) refreshPreview();
   say();
-  fluidOverlayDirty = true; fluidNeedsRender = true;
+  fluid.markDirty();
   dirty2 = dirty3 = true;
   if (!shown2()) { if (paneWant && print.kind === 'commas') paneStale = true; return null; }
   return moving ? paneBuild(true) : null;
@@ -2786,12 +2794,12 @@ function cutNow() {
   if (sel.length !== 2) return;
   finishMoves(); slid = null;
   const [x, y] = sel, before = { kind: m.kind, st: m.st, geo: m.geo };
-  const oldPicToDom = fluidy() && m.kind === 'H' && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
+  const oldPicToDom = fluid.captureOldPicToDom();
   let r;
   try { r = doCut(m, x, y); } catch (e) { say(String(e.message || e).replace(/^carve: /, ''), 'warn'); return; }
   // the commas stay where they are: their angles are read again in the new pants' frames
   try { print.theta = retie(before, m, print.theta); } catch { /* keep the angles */ }
-  if (fluidy()) ensureFluidDomain(true, oldPicToDom);
+  if (fluidy()) fluid.ensureDomain(true, oldPicToDom);
   const view = viewOf(), c = cutsOf(m).find((q) => q.id === r.id);
   phases = planCut(L, view, { x: keyOf(x), y: keyOf(y), id: r.id, toward: stage.eye ? stage.eye() : null }); phaseAt = 0;
   sel = []; pv = null;
@@ -2801,16 +2809,16 @@ function cutNow() {
   say(`Cut <b>${cutNo(r.id)}</b>: ${names(c.sides[0])} | ${names(c.sides[1])}, length ${c.len.toFixed(2)}, twist ${fmtTw(c.tw)}.` + (r.fresh ? ' The pattern has not moved; the coordinates were read off it afresh.' : ''));
   paneBuild(false);
   address();
-  fluidOverlayDirty = true; fluidNeedsRender = true;
+  fluid.markDirty();
   dirty2 = dirty3 = true; request();
 }
 function joinNow(id) {
   flushSlide(false);
   ensureGeoFresh();
   finishMoves(); slid = null;
-  const oldPicToDom = fluidy() && m.kind === 'H' && fluidDomain && fluidDomain.kind === 'H' ? picToDomMatrix(m, fluidDomain) : null;
+  const oldPicToDom = fluid.captureOldPicToDom();
   doJoin(m, id);
-  if (fluidy()) ensureFluidDomain(true, oldPicToDom);
+  if (fluidy()) fluid.ensureDomain(true, oldPicToDom);
   const view = viewOf();
   phases = planJoin(L, view, id); phaseAt = 0;
   sel = sel.filter((e) => !(e.c !== undefined && e.c === id));
@@ -2820,7 +2828,7 @@ function joinNow(id) {
   buildCards(); say(''); say();
   paneBuild(false);
   address();
-  fluidOverlayDirty = true; fluidNeedsRender = true;
+  fluid.markDirty();
   dirty2 = dirty3 = true; request();
 }
 
@@ -2940,9 +2948,7 @@ function load(model, { keepField = false, look = null } = {}) {
   geoStale = false;
   clearTimeout(slideRestTimer); slideRestTimer = 0; slideUntil = 0;
   collarFast = false; paneBuildAt = 0;
-  paintHue.clear();
-  fluidDomain = null; fluidDomainKey = ''; fluidOverlayDirty = true; fluidNeedsRender = true;
-  jetSet = null; jetClock = 0;
+  fluid.resetOnLoad();
   kagomeState = null; kagomeStateKey = ''; kgProbe.W = null; kgProbe.at = '';
   closePrintMenu(false);
   m = model;
@@ -2987,21 +2993,7 @@ function load(model, { keepField = false, look = null } = {}) {
   // (every feature has its cell, the ends of handles too: any surface can be shown in any of the prints)
   listed(print.kind);
   syncPrintUI();
-  if (fluidy()) {
-    paneOff();
-    fluidMode = 'draw';
-    const dom = ensureFluidDomain(false);
-    if (dom) {
-      fluidGL.setVisible(true);
-      if (print.kind === 'fluid') seedFluidBurst(4);
-    } else {
-      fluidGL.setVisible(false);
-    }
-    syncFluidUI();
-  } else {
-    fluidGL.setVisible(false);
-    syncFluidUI();
-  }
+  fluid.applyOnLoad();
   // (an address: the marks as it says, or as its print has them. A surface typed or picked: as he had them.)
   if (look) { marksPick.jets = marksPick.rest = null; if (typeof look.marks === 'boolean' && look.marks !== marksDefault()) marksPick[marksSlot()] = look.marks; }
   syncMarksUI();
@@ -3123,7 +3115,7 @@ if ($('go2')) { $('go2').hidden = still; $('go2').addEventListener('click', () =
 // and moves nothing (disc.js, down: isPainting), so the slide goes on under it, and the button stops it.
 stage2.addEventListener('pointerdown', (ev) => {
   if (ev.target !== $('c2') && ev.target !== p2El) return;
-  const draws = print.kind === 'fluid' && !!fluidDomain && fluidMode === 'draw' && !(ev.pointerType === 'mouse' && ev.button !== 0);
+  const draws = fluid.isPainting() && !(ev.pointerType === 'mouse' && ev.button !== 0);
   goCaught = !draws && !!play && play.kind === 'go';
   if (goCaught) stopPlay();
 }, { capture: true });
@@ -3199,33 +3191,9 @@ function setPrint(kind) {
   listed(kind);
   syncPrintUI();
   collarFor = '';
-  if (kind === 'fluid' || kind === 'jets') {
-    paneOff();
-    if (kind === 'fluid') disc.stop();
-    fluidMode = 'draw';
-    paintHue.clear();
-    fluidDomain = null; fluidDomainKey = ''; jetSet = null; jetClock = 0;
-    const dom = ensureFluidDomain(false);
-    if (dom) {
-      fluidGL.setVisible(true);
-      if (kind === 'fluid') seedFluidBurst(4);
-    } else {
-      fluidGL.setVisible(false);
-    }
-    syncFluidUI();
-    say();
-    fluidOverlayDirty = true; fluidNeedsRender = true;
-  } else {
-    if (wasFluid) {
-      paintHue.clear();
-      fluidGL.setVisible(false);
-      fluidDomain = null; fluidDomainKey = ''; jetSet = null;
-      fluidOverlayDirty = true;
-    }
-    syncFluidUI();
-    say();
-    paneBuild(false, true);
-  }
+  const isNowFluid = fluid.applyOnPrintChange(kind, wasFluid);
+  say();
+  if (!isNowFluid) paneBuild(false, true);
   address(); dirty2 = true; request();
 }
 if (printEl) printEl.addEventListener('change', (ev) => setPrint(ev.target.value));
@@ -3269,7 +3237,7 @@ window.addEventListener('hashchange', () => {
   if (d) openLook(d, location.hash); else { const ch = chartOf(location.hash); if (ch !== chartKind) setChart(ch, true); if (t !== null) address(); }
 });
 window.addEventListener('keydown', (ev) => { if (famous && famous.isOpen()) return; if (notesUp()) { if (ev.key === 'Escape') closeNotes(); return; } if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; } if (ev.key === 'Escape') { if (printMenuOpen) { closePrintMenu(true); ev.preventDefault(); } else if (!sel.length && infoOpen) setInfo(false); else choose(null); } else if ((ev.key === 'c' || ev.key === 'C') && !ev.metaKey && !ev.ctrlKey && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); } });
-if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); fluidGL.invalidateSize(); fluidOverlayDirty = true; fluidNeedsRender = true; dirty2 = true; request(); }).observe($('c2'));
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); fluid.invalidateSize(); fluid.markDirty(); dirty2 = true; request(); }).observe($('c2'));
 // Where the two canvases lie on the page is kept from one use to the next (no layout is read while a hand moves), and
 // read anew after a scroll, a resize, and when a hand comes down. What stands above them can grow with none of these:
 // the row of chips takes another line after a Cut (on a phone the figure then lies 37 px lower, and the pointer over
@@ -3310,7 +3278,7 @@ function theme() {
   try { cutInkCached = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || (dark ? '#3cb8ab' : '#0f766e'); } catch { cutInkCached = dark ? '#3cb8ab' : '#0f766e'; }
   // (cut: the colour of the Cut button, for the loop it will pinch)
   stage.setTheme(dark ? { front: [0.42, 0.74, 0.7], back: [0.88, 0.78, 0.52], ink: [0.93, 0.93, 0.95], hi: [1.0, 0.84, 0.25], cut: [0.235, 0.722, 0.671] } : { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.77, 0.0], cut: [0.03, 0.36, 0.33] });
-  fluidOverlayDirty = true; fluidNeedsRender = true;
+  fluid.markDirty();
   dirty2 = dirty3 = true; request();
 }
 if (mq) { if (mq.addEventListener) mq.addEventListener('change', theme); else if (mq.addListener) mq.addListener(theme); }
@@ -3358,13 +3326,13 @@ function fitMain() {
   if (fitMain.top === top) return;
   fitMain.top = top;
   rootEl.style.setProperty('--main-top', top + 'px');
-  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluidGL.invalidateSize();
-  fluidOverlayDirty = true; fluidNeedsRender = true;
+  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
+  fluid.markDirty();
   dirty2 = dirty3 = true; request();
 }
 if (slotMain) window.addEventListener('resize', fitMain, { passive: true });
 window.addEventListener('resize', sizeLatencyCanvas, { passive: true });
-if (wideMq) { const on = () => { disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluidGL.invalidateSize(); fluidOverlayDirty = true; fluidNeedsRender = true; dirty2 = dirty3 = true; request(); }; if (wideMq.addEventListener) wideMq.addEventListener('change', on); else if (wideMq.addListener) wideMq.addListener(on); }
+if (wideMq) { const on = () => { disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize(); fluid.markDirty(); dirty2 = dirty3 = true; request(); }; if (wideMq.addEventListener) wideMq.addEventListener('change', on); else if (wideMq.addListener) wideMq.addListener(on); }
 
 const coiTag = SIMPLE ? 'fn_simple' : 'fn_cut';
 const coiCtrl = createIos120HzController({
@@ -3377,14 +3345,17 @@ const coiCtrl = createIos120HzController({
   beforeNavigate: () => { flushSlide(false); address(); },
   canAutoRelockNow: () => ({ tab: 'play', editingCustomInput: document.activeElement === $('custom-in') }),
 });
-document.addEventListener('visibilitychange', () => {
-  coiCtrl.onVisibilityChange(document.hidden);
-  if (document.hidden) { endStreak(); screenLink.pause(); } else screenLink.resume();      // (a page out of sight lets the helper put its counters away)
-  if (!document.hidden) {
-    motionPacer.resetDisplayRate();
-    motionPacer.probeDisplayHz(14);
+loop.bindVisibility(document, {
+  onHide: () => {
+    coiCtrl.onVisibilityChange(true);
+    endStreak();
+    screenLink.pause();
+  },
+  onShow: () => {
+    coiCtrl.onVisibilityChange(false);
+    screenLink.resume();      // (a page out of sight lets the helper put its counters away)
     paintAfterProbe();
-  }
+  },
 });
 
 // (the toy: where the address asks for it, or does not want it; otherwise as this device last had it)
@@ -3413,8 +3384,247 @@ function lodStill(lod = 0, tier = 0, motion = null) {
   dirty2 = true; request();
   return true;
 }
-// for the checks (tools/check.mjs): the page's state in plain words
+
+// for the checks (tools/check.mjs) and performance harness (tools/perf/stepped-cost.mjs): modular window.fn surface
 // (state().settling: the pattern's names are still to come up. A pattern out of sight is not drawn since 3 Dec 2026
 // (the frame loop passes it over), so its names would be "to come" for as long as the Surface is in front: only a
 // pattern that is shown can be settling. tools/check.mjs waits on this, and hung on a phone with the Surface in front.)
-window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), kagomeStatus: () => ({ ...evalKagomeStatus(true) }), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => { const ks = evalKagomeStatus(true); return { sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, zipSteps, prints: PRINTS.slice(), listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [], kagomeOk: !!ks.ok, kagomeReason: ks.reason || null, fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, marksOn: marksOn(), info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }; }, motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, sync: { get: () => { const st = syncStats(); return { ...st, ahead: framesAhead(), probe: syncProbeOn, byShown: syncByShown(), canSee: !!syncProbe, screenHz: screenHz().hz, paceHz: screenHz().paceHz, mark: { ...syncMark(st, performance.now()), face: meterFace().text, hz: meterFace().hz } }; }, reset: () => { syncMon.reset(); screenLink.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }, skips: () => syncMon.skips(), /* (the screen's Hertz as the line has it, and the rate the pacer of the last frame went by; cheap: for a tool that asks ten times a second) */ hz: () => ({ clock: syncMon.clockHz(), pace: syncSerial >= 0 ? paceOpts.hz : 0 }), /* (the frames after number `since`, each [number, frame time, due after the one before, the browser's time for it, handed over after]: for tools/sync-android.mjs) */ frames: (since = -1) => syncMon.trace(since), set: (cfg = {}) => { let changed = false; if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; } if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; } /* (trust: the browser's times are the count, as in Chrome on Android) */ if (cfg.trust !== undefined) { syncTrust = !!cfg.trust; changed = true; } if (changed) { syncMon.setTrust(syncByShown()); syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); } /* (screen: true or false, or a helper's own port or address on this computer, which is not kept) */ if (cfg.screen !== undefined) setScreenWatch(!!cfg.screen, { url: typeof cfg.screen === 'string' || typeof cfg.screen === 'number' ? cfg.screen : null, keep: cfg.keep !== false }); return { ahead: framesAhead(), probe: syncProbeOn, byShown: syncByShown(), canSee: !!syncProbe, screen: screenLink.stats().asked }; } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, setMarks: (on) => setMarks(on), names: () => disc.names(), marks: () => disc.marks(), marksShown: () => disc.marksShown(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0, laps: play.laps || 0, lead: !!play.lead, F: play.kind === 'go' && play.F ? play.F.slice() : null } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until, speed) => goOn(on, until, speed), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState(), jets: () => (jetSet ? { on: jetsOn(), clock: jetClock, kind: jetSet.kind, radius: jetSet.radius, jets: jetSet.jets.map((j) => ({ name: j.name, kind: j.kind, order: j.order === Infinity ? 'inf' : j.order || 0, f: j.fi, ink: j.ink, radius: j.radius, wide: j.wide === undefined ? j.radius : j.wide, live: j.live === undefined ? 1 : j.live, moved: !!j.moved, copies: j.copies ? j.copies.length : 0 })) } : null), jetsTune: (o = {}) => { Object.assign(JET_TUNE, o.jets || {}); Object.assign(JET_ENGINE, o.engine || {}); if (print.kind === 'jets') { fluidGL.setTuning(JET_ENGINE); if (fluidDomain) jetSet = carryJets(jetSet, buildJets(m, fluidDomain)); } return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE } }; }, jetsStep: (n = 60, dt = 1 / 60) => { ensureFluidDomain(true); let k = 0; for (; k < n && jetsOn() && fluidGL.isActive(); k++) { feedJets(dt); fluidGL.step(dt); } fluidNeedsRender = true; request(); return k; } };
+registerApi({
+  perf: {
+    summary: (n) => perf.summary(n),
+    ring: (n) => perf.ring(n),
+    reset: () => perf.reset(),
+    config: (patch) => (patch ? perf.setConfig(patch) : perf.getConfig()),
+    stages: () => perf.stageNames(),
+    gls: () => perf.glContexts(),
+    finishGl: (opts) => perf.finishGl(opts),
+    playTrace,
+    createDomTraceDrivers,
+  },
+  flags: {
+    get: () => getFlags(),
+    set: (patch) => setFlags(patch),
+    reset: (opts) => resetFlags(opts),
+    defs: () => flagDefs(),
+    flag,
+    define: defineFlag,
+  },
+  knobs: {
+    get: () => getKnobs(),
+    set: (patch) => setKnobs(patch),
+    setOne: (name, val) => setKnob(name, val),
+    force: (patch) => forceKnobs(patch),
+    clearForced: (opts) => clearForcedKnobs(opts),
+    defs: () => knobDefs(),
+    knob,
+    define: defineKnob,
+  },
+  loop: {
+    stats: () => loop.stats(),
+    stages: () => loop.stageNames(),
+    request: (reason) => loop.request(reason),
+    later: (k, fn, budgetMs) => loop.later(k, fn, budgetMs),
+  },
+});
+
+registerApi(fluid.apiSlice());
+
+registerApi({
+  proto: protoStats,
+  lodStill,
+  kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null),
+  kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null),
+  kagomeStatus: () => ({ ...evalKagomeStatus(true) }),
+  weave: () => (wv.W ? {
+    kind: wv.W.kind,
+    lmin: wv.W.lmin,
+    loose: wv.loose,
+    stale: wv.W.stale,
+    classes: (wv.W.classes || []).map((c, k) => ({
+      key: c.key,
+      len: c.len,
+      cut: c.cut,
+      half: bandOf(wv.W, k).half,
+      color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null,
+      kind: wv.memo.get(c.key) || null,
+      through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0,
+    })),
+    bands: (wv.W.bands || []).length,
+  } : null),
+});
+
+registerApi({
+  famous: famous ? {
+    open: () => famous.open(),
+    close: () => famous.close(),
+    back: () => famous.back(),
+    go: (c, s) => famous.go(c, s),
+    state: () => famous.state(),
+    tree: () => {
+      const t = famous.tree();
+      return {
+        n: t.n,
+        live: t.live,
+        cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })),
+        entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })),
+      };
+    },
+  } : null,
+  zip: {
+    open: (at = 0) => zipUp(at),
+    close: () => { if (zipView) zipView.close(); },
+    go: (d) => { if (zipView) zipView.go(d); },
+    to: (k) => { if (zipView) zipView.to(k); },
+    settle: () => { if (zipView) zipView.settle(); },
+    state: () => (zipView ? zipView.state() : { open: false }),
+  },
+});
+
+registerApi({
+  state: () => {
+    const ks = evalKagomeStatus(true);
+    return {
+      sig: sigText(m),
+      kind: m.kind,
+      chart: chartKind,
+      uhpAngle,
+      feats: feats.map((x) => x.key),
+      cuts: cutsOf(m),
+      pieces: piecesOf(m),
+      sel: sel.map(keyOf),
+      moving: phases.length > 0 || !!glide || !!play || disc.moving() || stage.wheeling(),
+      address: fullAddress(),
+      gliding: glide ? glide.id : null,
+      pane: paneOn,
+      chainGL: disc.chainGL(),
+      print: print.kind,
+      zipSteps,
+      prints: PRINTS.slice(),
+      listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [],
+      kagomeOk: !!ks.ok,
+      kagomeReason: ks.reason || null,
+      fluidMode: fluid.getMode(),
+      fluidActive: fluid.isActive(),
+      main: mainTab,
+      dec: decomposing,
+      marksOn: marksOn(),
+      info: infoOpen,
+      toy,
+      notes: notesUp(),
+      open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(),
+      dark: isDark(),
+      settling: shown2() && disc.namesPending(),
+      theta: print.theta.slice(),
+      canCut: !$('cut').disabled,
+    };
+  },
+  motion: {
+    get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }),
+    set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); },
+    blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()),
+    lod: () => ({
+      ...protoStats,
+      culledTrailing: protoStats.culledTrailing,
+      reuseRatio: protoStats.reuseRatio,
+      frames: protoStats.frames,
+      reusedTiles: protoStats.reusedTiles,
+      addedTiles: protoStats.addedTiles,
+      evictedTiles: protoStats.evictedTiles,
+      fullRebuilds: protoStats.fullRebuilds,
+    }),
+  },
+  latency: {
+    get: () => latencyMeter.stats(),
+    reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); },
+  },
+  sync: {
+    get: () => {
+      const st = syncStats();
+      return {
+        ...st,
+        ahead: framesAhead(),
+        probe: syncProbeOn,
+        byShown: syncByShown(),
+        canSee: !!syncProbe,
+        screenHz: screenHz().hz,
+        paceHz: screenHz().paceHz,
+        mark: { ...syncMark(st, performance.now()), face: meterFace().text, hz: meterFace().hz },
+      };
+    },
+    reset: () => { syncMon.reset(); screenLink.reset(); syncSkipsSeen = 0; perfSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); },
+    skips: () => syncMon.skips(),
+    /* (the screen's Hertz as the line has it, and the rate the pacer of the last frame went by; cheap: for a tool that asks ten times a second) */
+    hz: () => ({ clock: syncMon.clockHz(), pace: syncSerial >= 0 ? paceOpts.hz : 0 }),
+    /* (the frames after number `since`, each [number, frame time, due after the one before, the browser's time for it, handed over after]: for tools/sync-android.mjs) */
+    frames: (since = -1) => syncMon.trace(since),
+    set: (cfg = {}) => {
+      let changed = false;
+      if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; }
+      if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; }
+      /* (trust: the browser's times are the count, as in Chrome on Android) */
+      if (cfg.trust !== undefined) { syncTrust = !!cfg.trust; changed = true; }
+      if (changed) { syncMon.setTrust(syncByShown()); syncMon.reset(); syncSkipsSeen = 0; perfSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }
+      /* (screen: true or false, or a helper's own port or address on this computer, which is not kept) */
+      if (cfg.screen !== undefined) setScreenWatch(!!cfg.screen, { url: typeof cfg.screen === 'string' || typeof cfg.screen === 'number' ? cfg.screen : null, keep: cfg.keep !== false });
+      return { ahead: framesAhead(), probe: syncProbeOn, byShown: syncByShown(), canSee: !!syncProbe, screen: screenLink.stats().asked };
+    },
+  },
+});
+
+registerApi({
+  choose: (k) => choose(k),
+  setChart,
+  setPrint,
+  paintView: () => disc.paintView(),
+  setMain,
+  setDecompose,
+  setInfo,
+  setToy: (on, keep = false) => setToy(on, { keep }),
+  describe: () => describe(sigOf(m)),
+  setTheme,
+  setMarks: (on) => setMarks(on),
+  names: () => disc.names(),
+  marks: () => disc.marks(),
+  marksShown: () => disc.marksShown(),
+  commaStats: () => disc.commaStats(),
+  cut: cutNow,
+  join: joinNow,
+  show: showCut,
+  shot,
+  pane: () => (pane && paneOn ? pane.state() : null),
+  usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); },
+  paneApi: () => pane,
+  layout: () => L,
+  stage,
+  disc,
+  scene: () => sc,
+  model: () => m,
+  collar: () => collar,
+  home: () => home.slice(),
+  play: () => (play ? {
+    kind: play.kind,
+    done: play.done,
+    total: play.total || 0,
+    back: !!play.back,
+    len: play.len || 0,
+    laps: play.laps || 0,
+    lead: !!play.lead,
+    F: play.kind === 'go' && play.F ? play.F.slice() : null,
+  } : null),
+  playable: (x, y) => {
+    const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null;
+    return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null;
+  },
+  goOn: (on, until, speed) => goOn(on, until, speed),
+  goLine: () => {
+    const l = goLine();
+    return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null;
+  },
+  gone: () => gone.slice(),
+  place: () => apply(gone, ORIGIN),
+  paneGap,
+  times,
+  coi: () => coiCtrl.getState(),
+});
+
+attachApi(window, 'fn');

@@ -1,0 +1,526 @@
+// fluid-loop.js — Fluid & Jets simulation orchestration, perf spans, and policy-free quality knobs.
+//
+// Extracts Fluid/Jets state and per-frame stepping out of `page.js` behind an explicit deps object.
+// Registers granular `perf.js` spans (`fluid.domain`, `jets.feed`, `fluid.splat`, `fluid.pressure`,
+// `fluid.advect`, `fluid.render`) + `fboPasses` counter and policy-free `knobs.js` hooks whose
+// defaults preserve exact existing rendering and simulation behavior.
+
+import { buildFluidDomain, domainShapeKey, picToDomMatrix, strokeSplats, starterSplats } from './fluid-domain.js';
+import { createFluidGL } from './fluid-gl.js';
+import { buildJets, carryJets, easeJets, jetPackets, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
+import { fromDisc, mul, inv } from './hyp.js';
+import { perf as defaultPerf } from './perf.js';
+import { defineKnob, knob, knobDefs, onKnobsChange } from './knobs.js';
+import { request as defaultRequest } from './loop.js';
+
+const NOOP_GPU = () => {};
+const DARK_FLUID_INK = [0.04, 0.05, 0.09];
+
+function hsvToRgb(h, s, v) {
+  const x = (((h % 1) + 1) % 1) * 6;
+  const i = Math.floor(x), f = x - i;
+  const p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
+  if (i === 0) return [v, t, p];
+  if (i === 1) return [q, v, p];
+  if (i === 2) return [p, v, t];
+  if (i === 3) return [p, q, v];
+  if (i === 4) return [t, p, v];
+  return [v, p, q];
+}
+
+/**
+ * Create the Fluid & Jets controller.
+ *
+ * `deps`:
+ *   canvas, stage2, fluidBarEl, fluidBtns
+ *   getModel(), getPrintKind(), getChartKind(), getUhpAngle(), isDark(), isShown2(), isDecomposing()
+ *   getDisc(), hush(), hitAt(p, unit), choose(item), promote(item)
+ *   onSetPrint(kind), onSyncMarksUI(), onPaneOff(), request(reason?), perf?
+ */
+export function createFluidLoop(deps) {
+  const perf = deps.perf || defaultPerf;
+  const reqFrame = deps.request || defaultRequest;
+  const stage2 = deps.stage2 || null;
+  const fluidBarEl = deps.fluidBarEl || null;
+  const fluidBtns = deps.fluidBtns || [];
+
+  // Shared Fluid & Jets state
+  let fluidMode = 'draw';
+  let fluidDomain = null;
+  let fluidDomainKey = '';
+  let fluidOverlayDirty = true;
+  let fluidNeedsRender = true;
+  let jetSet = null;
+  let jetClock = 0;
+
+  // Step-rate cadence state (for fluid.stepRate === 2; default 1 steps every frame identically)
+  let stepTick = 0;
+  let accumDt = 0;
+
+  // Paint stroke state
+  const paintHue = new Map();
+  let nextPaintHue = 0.08;
+  let paintStrokeCount = 0;
+
+  function fluidStrokeRgb(entry, advance = false) {
+    if (entry && entry.dark) return DARK_FLUID_INK;
+    let hue = entry ? entry.hue : nextPaintHue;
+    if (advance) {
+      hue = (hue + 0.008) % 1;
+      if (entry) entry.hue = hue;
+    }
+    return hsvToRgb(hue, 0.88, 0.95);
+  }
+
+  // Register perf stages upfront so column-major Float64Arrays are preallocated once
+  const spanDomain = perf.registerStage('fluid.domain');
+  const spanJetsFeed = perf.registerStage('jets.feed');
+
+  // Policy-free drsScale override cache (zero per-frame allocations)
+  let drsOverride = null;
+  const refreshDrsOverride = () => {
+    const d = knobDefs()['fluid.drsScale'];
+    drsOverride = d && (d.isForced || d.value !== d.def) ? d.value : null;
+  };
+
+  const getKnobForGl = (name) => {
+    if (name === 'fluid.drsScaleOverride') return drsOverride;
+    return knob(name);
+  };
+
+  const fluidGL = createFluidGL(deps.canvas, {
+    perf,
+    getKnob: getKnobForGl,
+  });
+
+  // Register policy-free Fluid quality knobs (defaulting to exact current device values)
+  const baseIters = fluidGL.stats().pressureIters;
+  defineKnob('fluid.pressureIters', [14, 10, 8, 6, 4], baseIters);
+  defineKnob('fluid.dyeAdvect', ['maccormack', 'semilag'], 'maccormack');
+  defineKnob('fluid.displayFilter', ['catmull', 'bilinear'], 'catmull');
+  defineKnob('fluid.stepRate', [1, 2], 1);
+  defineKnob('fluid.drsScale', [1, 0.85, 0.75, 0.62, 0.5], 1);
+  refreshDrsOverride();
+  onKnobsChange((changed) => {
+    if ('fluid.drsScale' in changed) refreshDrsOverride();
+  });
+
+  const isFluidPrint = () => {
+    const k = deps.getPrintKind();
+    return k === 'fluid' || k === 'jets';
+  };
+
+  const isJetsOn = () => deps.getPrintKind() === 'jets' && !!fluidDomain && !!jetSet && jetSet.jets.length > 0;
+
+  function syncFluidUI() {
+    const printKind = deps.getPrintKind();
+    const isFluid = isFluidPrint() && !!fluidDomain;
+    const isJets = isFluid && printKind === 'jets';
+    if (stage2) {
+      stage2.dataset.print = printKind;
+      stage2.dataset.fluidMode = isJets ? 'pan' : fluidMode;
+    }
+    if (fluidBarEl) fluidBarEl.hidden = !isFluid || isJets;
+    for (const b of fluidBtns) b.setAttribute('aria-pressed', String(b.dataset.fluidMode === fluidMode));
+    const c2 = deps.canvas;
+    if (c2) {
+      c2.setAttribute(
+        'aria-label',
+        isJets
+          ? 'The pattern, jets: every feature of the surface streams ink into a fluid simulation. Drag to slide it. With the scissors on, tap a feature to choose it.'
+          : isFluid
+          ? (fluidMode === 'draw'
+            ? 'The pattern, fluid simulation. Drag to paint symmetric fluid on the surface. With the scissors on, tap a feature to choose it.'
+            : 'The pattern, fluid simulation. Drag to slide it. With the scissors on, tap a feature to choose it.')
+          : 'The pattern. Drag to slide it. With the scissors on, tap a collar or a belt to choose that feature.',
+      );
+    }
+    if (deps.onSyncMarksUI) deps.onSyncMarksUI();
+  }
+
+  function setFluidMode(mode) {
+    if (mode !== 'draw' && mode !== 'pan') return;
+    if (mode === fluidMode) { syncFluidUI(); return; }
+    fluidMode = mode;
+    const disc = deps.getDisc ? deps.getDisc() : null;
+    if (mode === 'draw') { if (disc) disc.stop(); }
+    else paintHue.clear();
+    syncFluidUI();
+    reqFrame('fluid-mode');
+  }
+
+  for (const b of fluidBtns) b.addEventListener('click', () => setFluidMode(b.dataset.fluidMode));
+
+  function captureOldPicToDom() {
+    const m = deps.getModel();
+    if (!isFluidPrint() || !m || m.kind !== 'H' || !fluidDomain || fluidDomain.kind !== 'H') return null;
+    return picToDomMatrix(m, fluidDomain);
+  }
+
+  function ensureFluidDomain(preserve = false, oldPicToDom = null) {
+    const m = deps.getModel();
+    if (!isFluidPrint() || !m) return null;
+    const nextKey = domainShapeKey(m);
+    if (fluidDomainKey === nextKey && (fluidDomain || !buildFluidDomain(m))) return fluidDomain;
+
+    perf.startSpan(spanDomain);
+    try {
+      const prev = fluidDomain;
+      const next = buildFluidDomain(m);
+      if (!next) {
+        fluidDomain = null;
+        fluidDomainKey = nextKey;
+        jetSet = null;
+        fluidGL.setVisible(false);
+        syncFluidUI();
+        return null;
+      }
+      let remapM = null;
+      if (preserve && prev && prev.kind === 'H' && next.kind === 'H' && oldPicToDom && oldPicToDom.M) {
+        const newPicToDom = picToDomMatrix(m, next);
+        if (newPicToDom && newPicToDom.M) remapM = mul(oldPicToDom.M, inv(newPicToDom.M));
+      }
+      fluidDomain = next;
+      fluidDomainKey = nextKey;
+      if (!fluidGL.isActive()) fluidGL.setVisible(true);
+      const printKind = deps.getPrintKind();
+      fluidGL.setTuning(printKind === 'jets' ? JET_ENGINE : null);
+      fluidGL.setDomain(next, { preserve, remapM, burst: printKind === 'fluid' });
+      jetSet = printKind === 'jets' ? carryJets(jetSet, buildJets(m, next)) : null;
+      fluidNeedsRender = true;
+      syncFluidUI();
+      return next;
+    } finally {
+      perf.endSpan(spanDomain, fluidGL.finishGl);
+    }
+  }
+
+  function feedJets(dt) {
+    if (!isJetsOn()) return;
+    perf.startSpan(spanJetsFeed);
+    try {
+      jetClock += dt;
+      easeJets(jetSet, dt);
+      for (const pk of jetPackets(jetSet, jetClock, dt)) fluidGL.queueSplat(pk);
+    } finally {
+      perf.endSpan(spanJetsFeed, NOOP_GPU);
+    }
+  }
+
+  function seedFluidBurst(count = 4) {
+    if (!fluidDomain) return;
+    const disc = deps.getDisc();
+    const pv = disc.paintView();
+    const domR = fluidDomain.kind === 'H' && fluidDomain.rMaxP > 0.05 && fluidDomain.rMaxP < 0.45
+      ? Math.max(0.036, Math.min(fluidDomain.splatRadius, 0.165 * fluidDomain.rMaxP))
+      : fluidDomain.splatRadius;
+    const splats = starterSplats(fluidDomain, count, {
+      radius: Math.min(domR, (1.15 * pv.targetPx) / Math.max(1, pv.originScale)),
+    });
+    if (typeof fluidGL.burst === 'function') fluidGL.burst(splats);
+    else for (const s of splats) fluidGL.queueSplat(s);
+  }
+
+  function fluidBurst(count = 4) {
+    const m = deps.getModel();
+    if (!m) return;
+    if (deps.getPrintKind() !== 'fluid' && deps.onSetPrint) deps.onSetPrint('fluid');
+    ensureFluidDomain(true);
+    seedFluidBurst(count);
+    reqFrame('fluid-burst');
+  }
+
+  /** Advance one frame of Fluid/Jets simulation & render to the WebGL2 fluid canvas. */
+  function stepAndRender(stepSec) {
+    if (!isFluidPrint() || !fluidDomain || !fluidGL.isActive()) return false;
+    if (!deps.isShown2()) return false;
+    ensureFluidDomain(true);
+    if (!fluidDomain) return false;
+
+    const rate = knob('fluid.stepRate') === 2 ? 2 : 1;
+    if (rate <= 1) {
+      accumDt = 0;
+      stepTick = 0;
+      feedJets(stepSec);
+      fluidGL.step(stepSec);
+    } else {
+      accumDt += stepSec;
+      const runStep = (stepTick & 1) === 0;
+      stepTick++;
+      if (runStep) {
+        const dt = accumDt;
+        accumDt = 0;
+        feedJets(dt);
+        fluidGL.step(dt);
+      }
+    }
+
+    const m = deps.getModel();
+    const disc = deps.getDisc();
+    const r2 = disc.rect();
+    const dpr2 = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+    fluidGL.render({
+      W: r2.width,
+      H: r2.height,
+      dpr: dpr2,
+      chart: deps.getChartKind(),
+      uhpAngle: deps.getUhpAngle(),
+      picToDom: picToDomMatrix(m, fluidDomain),
+      dark: deps.isDark(),
+      kind: m.kind,
+    });
+    fluidNeedsRender = false;
+    return true;
+  }
+
+  /** Step & redraw for `shot()` snapshot capture. */
+  function stepForShot(box, dpr) {
+    if (!isFluidPrint() || !fluidGL.isActive()) return;
+    ensureFluidDomain(true);
+    if (fluidNeedsRender && fluidDomain) {
+      const m = deps.getModel();
+      feedJets(1 / 60);
+      fluidGL.step(1 / 60);
+      fluidGL.render({
+        W: box.width,
+        H: box.height,
+        dpr,
+        chart: deps.getChartKind(),
+        uhpAngle: deps.getUhpAngle(),
+        picToDom: picToDomMatrix(m, fluidDomain),
+        dark: deps.isDark(),
+        kind: m.kind,
+      });
+      fluidNeedsRender = false;
+    }
+    fluidGL.redraw();
+  }
+
+  function resetOnLoad() {
+    paintHue.clear();
+    fluidDomain = null;
+    fluidDomainKey = '';
+    fluidOverlayDirty = true;
+    fluidNeedsRender = true;
+    jetSet = null;
+    jetClock = 0;
+    stepTick = 0;
+    accumDt = 0;
+  }
+
+  function applyOnLoad() {
+    if (isFluidPrint()) {
+      if (deps.onPaneOff) deps.onPaneOff();
+      fluidMode = 'draw';
+      const dom = ensureFluidDomain(false);
+      if (dom) {
+        fluidGL.setVisible(true);
+        if (deps.getPrintKind() === 'fluid') seedFluidBurst(4);
+      } else {
+        fluidGL.setVisible(false);
+      }
+      syncFluidUI();
+    } else {
+      fluidGL.setVisible(false);
+      syncFluidUI();
+    }
+  }
+
+  function applyOnPrintChange(kind, wasFluid) {
+    if (kind === 'fluid' || kind === 'jets') {
+      if (deps.onPaneOff) deps.onPaneOff();
+      const disc = deps.getDisc ? deps.getDisc() : null;
+      if (kind === 'fluid' && disc) disc.stop();
+      fluidMode = 'draw';
+      paintHue.clear();
+      fluidDomain = null;
+      fluidDomainKey = '';
+      jetSet = null;
+      jetClock = 0;
+      stepTick = 0;
+      accumDt = 0;
+      const dom = ensureFluidDomain(false);
+      if (dom) {
+        fluidGL.setVisible(true);
+        if (kind === 'fluid') seedFluidBurst(4);
+      } else {
+        fluidGL.setVisible(false);
+      }
+      syncFluidUI();
+      fluidOverlayDirty = true;
+      fluidNeedsRender = true;
+      return true;
+    }
+    if (wasFluid) {
+      paintHue.clear();
+      fluidGL.setVisible(false);
+      fluidDomain = null;
+      fluidDomainKey = '';
+      jetSet = null;
+      fluidOverlayDirty = true;
+    }
+    syncFluidUI();
+    return false;
+  }
+
+  // ---- Paint callbacks wired to disc.js
+  const isPainting = () => deps.getPrintKind() === 'fluid' && !!fluidDomain && fluidMode === 'draw';
+
+  function onPaintStart(_at, pointerId) {
+    if (deps.hush) deps.hush();
+    paintStrokeCount++;
+    if (paintStrokeCount % 5 === 0) {
+      paintHue.set(pointerId, { dark: true, hue: nextPaintHue });
+    } else {
+      nextPaintHue = (nextPaintHue + 0.19) % 1;
+      paintHue.set(pointerId, { dark: false, hue: nextPaintHue });
+    }
+  }
+
+  function onPaintMove(fromPt, toPt, pointerId) {
+    const m = deps.getModel();
+    if (deps.getPrintKind() !== 'fluid' || fluidMode !== 'draw' || !m || !fluidGL.isActive()) return;
+    ensureFluidDomain(true);
+    if (!fluidDomain) return;
+    let entry = paintHue.get(pointerId);
+    if (!entry) { entry = { dark: false, hue: nextPaintHue }; paintHue.set(pointerId, entry); }
+    const rgb = fluidStrokeRgb(entry, true);
+    const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, deps.getDisc().paintView());
+    for (const s of splats) fluidGL.queueSplat(s);
+    reqFrame('fluid-paint');
+  }
+
+  function onPaintEnd(pointerId, wasTap, pt, unit, screenXY) {
+    const entry = paintHue.get(pointerId);
+    paintHue.delete(pointerId);
+    const m = deps.getModel();
+    if (!wasTap || !pt || deps.getPrintKind() !== 'fluid' || fluidMode !== 'draw' || !m) return;
+    if (deps.isDecomposing()) {
+      const hit = deps.hitAt(pt.p, unit);
+      if (hit) { deps.choose(deps.promote(hit)); return; }
+    }
+    if (!fluidGL.isActive()) return;
+    ensureFluidDomain(true);
+    if (!fluidDomain) return;
+    const rgb = fluidStrokeRgb(entry, false);
+    const disc = deps.getDisc();
+    const pv = disc.paintView();
+    let toPt = null;
+    if (Array.isArray(screenXY) && Number.isFinite(screenXY[0]) && Number.isFinite(screenXY[1])) {
+      const dxPx = screenXY[0] >= pv.W / 2 ? -10 : 10;
+      const dyPx = screenXY[1] >= pv.H / 2 ? -10 : 10;
+      toPt = disc.toPoint(screenXY[0] + dxPx, screenXY[1] + dyPx) || disc.toPoint(screenXY[0] - dxPx, screenXY[1] - dyPx);
+    }
+    if (!toPt) {
+      if (m.kind === 'H') {
+        const r2 = pt.z[0] * pt.z[0] + pt.z[1] * pt.z[1];
+        const step = 0.045 * Math.max(0.15, 1 - r2);
+        const dx = pt.z[0] >= 0 ? -step : step, dy = pt.z[1] >= 0 ? -step : step;
+        const z2 = [pt.z[0] + dx, pt.z[1] + dy];
+        toPt = { z: z2, p: fromDisc(z2[0], z2[1]) };
+      } else if (m.kind === 'S') {
+        const u = pt.z[0], v = pt.z[1], step = 0.06;
+        const u2 = u + (u >= 0 ? -step : step), v2 = v + (v >= 0 ? -step : step);
+        const r2 = u2 * u2 + v2 * v2, k = r2 > 1 ? 1 / Math.sqrt(r2) : 1;
+        const nu = u2 * k, nv = v2 * k;
+        toPt = { z: [nu, nv], p: [nu, nv, Math.sqrt(Math.max(0, 1 - nu * nu - nv * nv))] };
+      } else {
+        toPt = { z: [pt.z[0] + 0.08, pt.z[1] + 0.06], p: [pt.p[0] + 0.08, pt.p[1] + 0.06, 1] };
+      }
+    }
+    const splats = strokeSplats(m, fluidDomain, pt, toPt, rgb, { ...pv, radiusScale: 1.15, forceScale: 1.25, maxSteps: 1 });
+    for (const s of splats) fluidGL.queueSplat(s);
+    reqFrame('fluid-tap');
+  }
+
+  // ---- window.fn API helpers
+  function jetsState() {
+    if (!jetSet) return null;
+    return {
+      on: isJetsOn(),
+      clock: jetClock,
+      kind: jetSet.kind,
+      radius: jetSet.radius,
+      jets: jetSet.jets.map((j) => ({
+        name: j.name,
+        kind: j.kind,
+        order: j.order === Infinity ? 'inf' : j.order || 0,
+        f: j.fi,
+        ink: j.ink,
+        radius: j.radius,
+        wide: j.wide === undefined ? j.radius : j.wide,
+        live: j.live === undefined ? 1 : j.live,
+        moved: !!j.moved,
+        copies: j.copies ? j.copies.length : 0,
+      })),
+    };
+  }
+
+  function jetsTune(o = {}) {
+    Object.assign(JET_TUNE, o.jets || {});
+    Object.assign(JET_ENGINE, o.engine || {});
+    if (deps.getPrintKind() === 'jets') {
+      fluidGL.setTuning(JET_ENGINE);
+      const m = deps.getModel();
+      if (fluidDomain && m) jetSet = carryJets(jetSet, buildJets(m, fluidDomain));
+    }
+    return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE } };
+  }
+
+  function jetsStep(n = 60, dt = 1 / 60) {
+    ensureFluidDomain(true);
+    let k = 0;
+    for (; k < n && isJetsOn() && fluidGL.isActive(); k++) {
+      feedJets(dt);
+      fluidGL.step(dt);
+    }
+    fluidNeedsRender = true;
+    reqFrame('jets-step');
+    return k;
+  }
+
+  return {
+    gl: fluidGL,
+    isFluidPrint,
+    isActive: () => fluidGL.isActive(),
+    isRunning: () => isFluidPrint() && deps.isShown2() && fluidGL.isActive() && (isJetsOn() || fluidGL.isAwake()),
+    isJetsOn,
+    isPainting,
+    hasDomain: () => !!fluidDomain,
+    getDomain: () => fluidDomain,
+    getMode: () => fluidMode,
+    setMode: setFluidMode,
+    getOverlayDirty: () => fluidOverlayDirty,
+    setOverlayDirty: (v) => { fluidOverlayDirty = !!v; },
+    getNeedsRender: () => fluidNeedsRender,
+    setNeedsRender: (v) => { fluidNeedsRender = !!v; },
+    markDirty() { fluidOverlayDirty = true; fluidNeedsRender = true; },
+    invalidateSize: () => fluidGL.invalidateSize(),
+    captureOldPicToDom,
+    ensureDomain: ensureFluidDomain,
+    feedJets,
+    stepAndRender,
+    stepForShot,
+    seedBurst: seedFluidBurst,
+    burst: fluidBurst,
+    resetOnLoad,
+    applyOnLoad,
+    applyOnPrintChange,
+    syncUI: syncFluidUI,
+    onPaintStart,
+    onPaintMove,
+    onPaintEnd,
+    stats: () => fluidGL.stats(),
+    jetsState,
+    jetsTune,
+    jetsStep,
+    apiSlice: () => ({
+      setFluidMode,
+      fluid: () => fluidGL.stats(),
+      fluidBurst,
+      jets: jetsState,
+      jetsTune,
+      jetsStep,
+    }),
+  };
+}

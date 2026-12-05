@@ -232,7 +232,8 @@ export function createGuard(watch = 60, late = 5, calm = 300) {
  *                           opened); after it the caller draws every surface with B.prog (uBall, then its mesh)
  *   B.gather(taps, K, small)  the smear is made, onto the canvas, of the K moments (small: were they drawn small?)
  */
-export function createBlur3(gl, compile) {
+export function createBlur3(gl, compile, opts = {}) {
+  const perfHooks = opts && opts.perf ? opts.perf : null;
   const B = { ok: false, small: false, many: false, prog: null, w: 0, h: 0, mw: 0, mh: 0 };
   let gather = null, adder = null;
   try { B.prog = compile(HULL_VS, HULL_FS); gather = compile(FULL_VS, GATHER_FS); adder = compile(FULL_VS, ADD_FS); } catch (e) { B.error = String(e.message || e); B.size = B.take = B.begin = B.end = B.hull = B.gather = () => {}; return B; }
@@ -304,6 +305,7 @@ export function createBlur3(gl, compile) {
       gl.bindTexture(gl.TEXTURE_2D, little);
       gl.useProgram(adder.p); gl.bindVertexArray(tri);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
       gl.bindTexture(gl.TEXTURE_2D, null);
     }
   };
@@ -317,6 +319,7 @@ export function createBlur3(gl, compile) {
     gl.useProgram(B.prog.p);
     gl.uniformMatrix4fv(u.uVP, false, cam.VP); gl.uniformMatrix4fv(u.uVPs, false, VPs);
     gl.uniform3fv(u.uRight, cam.r); gl.uniform3fv(u.uUp, cam.u); gl.uniform2f(u.uHalf, B.w / 2, B.h / 2);
+    if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
   };
   B.gather = (taps, K, small) => {
     const n = Math.max(4, Math.min(16, taps | 0)), u = gather.u;
@@ -332,6 +335,7 @@ export function createBlur3(gl, compile) {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, way);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, !small ? shot : K < 2 ? little : sum);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('blurPasses', 1);
     gl.bindVertexArray(null); gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);

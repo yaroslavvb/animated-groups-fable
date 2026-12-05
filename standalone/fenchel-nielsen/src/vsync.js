@@ -96,12 +96,15 @@ const IDLE_KEEP = 3.5;          // (a stretch goes on over this many frames in w
 const TRUST_REACH = 40;         // (the browser's times are the count for as long as one has come within this many frames)
 const SCREEN_LAG = 2.5;         // (refreshes from a frame's time to its picture on the screen: 1.5, 2.5 or 3.5 from one browser session to the next, on his Dell)
 const SCREEN_REACH = 1.6;       // (a refresh the screen passed over is this page's skip if a frame was due on the screen within this many refreshes of it)
+export const STEADY_SLOW_SHARE = 0.45;  // (absolute slow-frame ceiling: catches steady crawls where usualMs is itself slow)
 
 /**
  * Follow the frames a page draws. Every time is in milliseconds on the clock of requestAnimationFrame.
  * `trust`: the browser's own times for the frames are the count (setTrust says when: Chrome on Android).
+ * `absSlowShare`: optional absolute slow-frame ceiling as a share of the frame beat (e.g. STEADY_SLOW_SHARE = 0.45)
+ * so steady crawls where `usualMs` is itself elevated still record `slowFrames` and stage culprits in `cause`.
  */
-export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false } = {}) {
+export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false, absSlowShare = 0 } = {}) {
   const tRaf = new Float64Array(ring), tPres = new Float64Array(ring), work = new Float64Array(ring), beat = new Float64Array(ring), due = new Float64Array(ring);
   const handMs = new Float32Array(ring).fill(-1);
   const linked = new Uint8Array(ring), judged = new Uint8Array(ring), heavy = new Uint8Array(ring), pos = new Uint8Array(ring);
@@ -426,7 +429,10 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false 
     work[i] = w;
     if (w > worstWork) worstWork = w;
     let isSlow = false;
-    if (usualN >= 20 && w > Math.max(1.8 * usual, usual + 2, 0.3 * beat[i] * div)) {
+    const beatBudget = beat[i] * div;
+    const spike = usualN >= 20 && w > Math.max(1.8 * usual, usual + 2, 0.3 * beatBudget);
+    const crawl = absSlowShare > 0 && pos[i] > GRACE_FRAMES && w > absSlowShare * beatBudget;
+    if (spike || crawl) {
       isSlow = true;
       heavy[i] = 1;
       slow++;
@@ -435,7 +441,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false 
       if (what) notes.set(s, what);
       slowFrames.push({ at: tRaf[i], frame: s, ms: w, usualMs: usual, what });
       if (slowFrames.length > log) slowFrames.shift();
-      for (const e of events) if (!e.cause && s >= e.first - 2 && s <= e.last) { e.note = what || `a frame of ${w.toFixed(1)} ms`; describe(e); }
+      for (const e of events) if (!e.note && s >= e.first - 2 && s <= e.last) { e.note = what || `a frame of ${w.toFixed(1)} ms`; describe(e); }
     }
     usualBuf[usualHead] = w; usualHead = (usualHead + 1) % usualBuf.length; if (usualN < usualBuf.length) usualN++;
     usualSort.set(usualBuf);
