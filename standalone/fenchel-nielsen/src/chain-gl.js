@@ -1383,6 +1383,40 @@ function rgbToLin(rgb) {
 function rgbaToLin(rgba) {
   return [srgbChanToLin(rgba[0]), srgbChanToLin(rgba[1]), srgbChanToLin(rgba[2]), rgba[3]];
 }
+// Normalize a semi-transparent sRGB overlay color [r, g, b, a] for linear blending in an SRGB8_ALPHA8 target
+// over `gRgb` (sRGB) / `gLin` (linear) so the resulting encoded pixel matches rest 2D/RGBA8 sRGB compositing
+// (prevents generator marks, mirrors, and tints from jumping brighter during motion blur).
+export function rgbaOverGroundToLin(rgba, gRgb, gLin) {
+  const a = rgba[3];
+  if (!(a > 0)) return [0, 0, 0, 0];
+  if (a >= 1) return [srgbChanToLin(rgba[0]), srgbChanToLin(rgba[1]), srgbChanToLin(rgba[2]), 1];
+  const m0 = srgbChanToLin(a * rgba[0] + (1 - a) * gRgb[0]);
+  const m1 = srgbChanToLin(a * rgba[1] + (1 - a) * gRgb[1]);
+  const m2 = srgbChanToLin(a * rgba[2] + (1 - a) * gRgb[2]);
+  const c0 = srgbChanToLin(rgba[0]);
+  const c1 = srgbChanToLin(rgba[1]);
+  const c2 = srgbChanToLin(rgba[2]);
+  const g0 = gLin[0], g1 = gLin[1], g2 = gLin[2];
+  const d0 = c0 - g0, d1 = c1 - g1, d2 = c2 - g2;
+  const e0 = m0 - g0, e1 = m1 - g1, e2 = m2 - g2;
+  const den = d0 * d0 + d1 * d1 + d2 * d2;
+  const aBest = den > 1e-12 ? (e0 * d0 + e1 * d1 + e2 * d2) / den : a;
+  let aMin = 1e-4;
+  if (g0 > 1e-6) { const lo = 1 - m0 / g0; if (lo > aMin) aMin = lo; }
+  if (g0 < 1 - 1e-6) { const hi = (m0 - g0) / (1 - g0); if (hi > aMin) aMin = hi; }
+  if (g1 > 1e-6) { const lo = 1 - m1 / g1; if (lo > aMin) aMin = lo; }
+  if (g1 < 1 - 1e-6) { const hi = (m1 - g1) / (1 - g1); if (hi > aMin) aMin = hi; }
+  if (g2 > 1e-6) { const lo = 1 - m2 / g2; if (lo > aMin) aMin = lo; }
+  if (g2 < 1 - 1e-6) { const hi = (m2 - g2) / (1 - g2); if (hi > aMin) aMin = hi; }
+  const aL = Math.max(aMin, Math.min(1, aBest));
+  const clamp01 = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : v);
+  return [
+    clamp01((m0 - (1 - aL) * g0) / aL),
+    clamp01((m1 - (1 - aL) * g1) / aL),
+    clamp01((m2 - (1 - aL) * g2) / aL),
+    aL,
+  ];
+}
 
 function genExp4(X, tau) {
   const k = X.k || 0, br = X.br || 0, bi = X.bi || 0;
@@ -2801,6 +2835,7 @@ export function createChainGL(overlayCanvas) {
     // 1. Ground region (disc / Klein disc / upper half-plane / Euclidean plane)
     const gRgb = parseHexRgb(ground);
     const gCol = c3(gRgb);
+    const c4Over = (rgba) => (sharpLinear ? rgbaOverGroundToLin(rgba, gRgb, gCol) : rgba);
     gl.disable(gl.BLEND);
     gl.useProgram(groundP.prog);
     gl.bindVertexArray(emptyVao);
@@ -2818,7 +2853,7 @@ export function createChainGL(overlayCanvas) {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     const edgeRgb = parseHexRgb(edge);
-    const hiCol = c4(dark ? [1, 214 / 255, 64 / 255, 0.9] : [1, 196 / 255, 0, 0.95]);
+    const hiCol = c4Over(dark ? [1, 214 / 255, 64 / 255, 0.9] : [1, 196 / 255, 0, 0.95]);
 
     if (isEuclid && lines && lines.length) {
       let openCount = 0;
@@ -2849,7 +2884,7 @@ export function createChainGL(overlayCanvas) {
         gl.useProgram(flatP.prog);
         gl.bindVertexArray(flatVao);
         gl.uniform2f(flatP.u.uSize, W, H);
-        const openFill = c4(dark ? [90 / 255, 140 / 255, 145 / 255, 0.11] : [0, 114 / 255, 178 / 255, 0.065]);
+        const openFill = c4Over(dark ? [90 / 255, 140 / 255, 145 / 255, 0.11] : [0, 114 / 255, 178 / 255, 0.065]);
         gl.uniform4f(flatP.u.uColor, openFill[0], openFill[1], openFill[2], openFill[3]);
         gl.drawArrays(gl.TRIANGLES, 0, openCount * 6);
       }
@@ -2882,7 +2917,11 @@ export function createChainGL(overlayCanvas) {
           showLevels = rho >= 30 || nz >= 0 ? 1 : 0;
         }
         const on = selC.has(l.f);
-        const fc = c3(safeHexRgb(colors[l.f], gRgb));
+        const fcRgb = safeHexRgb(colors[l.f], gRgb);
+        const fc = c3(fcRgb);
+        const tintA = baseTint * (on ? 2 : 1);
+        const tintAL = sharpLinear ? c4Over([fcRgb[0], fcRgb[1], fcRgb[2], tintA])[3] : tintA;
+        const levelAL = sharpLinear ? c4Over([fcRgb[0], fcRgb[1], fcRgb[2], baseLevel])[3] : baseLevel;
         const o = funnelCount * 12;
         funnelBuf[o] = nx;
         funnelBuf[o + 1] = ny;
@@ -2891,9 +2930,9 @@ export function createChainGL(overlayCanvas) {
         funnelBuf[o + 4] = fc[0];
         funnelBuf[o + 5] = fc[1];
         funnelBuf[o + 6] = fc[2];
-        funnelBuf[o + 7] = baseTint * (on ? 2 : 1);
+        funnelBuf[o + 7] = tintAL;
         funnelBuf[o + 8] = on ? 1 : 0;
-        funnelBuf[o + 9] = baseLevel;
+        funnelBuf[o + 9] = levelAL;
         funnelBuf[o + 10] = 0;
         funnelBuf[o + 11] = 0;
         funnelCount++;
@@ -3317,102 +3356,7 @@ export function createChainGL(overlayCanvas) {
       }
     }
 
-    // 4. During flow blur, render cone-point dots/marks into sharpFbo so they blur along the exact same flow
-    // (at rest, disc.js draws them on the 2D overlay identically as before).
-    const inkRgb = safeHexRgb(ink, dark ? [0.91, 0.91, 0.93] : [0.133, 0.133, 0.165]);
-    const inkLin = c3(inkRgb);
-    lastDrewCones = false;
-    if (useBlur && cones && cones.length) {
-      ensureConeCap(cones.length);
-      let count = 0;
-      const bigList = [];
-      const coneMinR = 0.9;
-      const shapeOf = (c, r, o) => {
-        const nn = orders ? orders[c.f] : 0;
-        if (!marked(nn) || r < 1.6 || !c.T) { coneBuf[o + 12] = 0; coneBuf[o + 13] = 0; return; }
-        coneBuf[o + 12] = nn;
-        coneBuf[o + 13] = isEuclid
-          ? markAngle(false, c.T, c.corner ? null : frames && frames[c.f], c.p)
-          : markAngleChart(G.chart, G.uhpAngle, c.T, c.corner ? null : frames && frames[c.f], c.p);
-      };
-      for (let i = 0; i < cones.length; i++) {
-        const c = cones[i];
-        if (c.port && !c.corner) continue;
-        if (c.corner && !(orders && marked(orders[c.f]))) continue;
-        if (mark && mark.has(c.f)) { bigList.push(c); continue; }
-        let px, py, k;
-        if (isEuclid) {
-          k = scaleE;
-          px = G.cx + k * c.p[0];
-          py = G.cy - k * c.p[1];
-          if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
-        } else if (isDisc) {
-          k = G.Rpx / (1 + c.p[2]);
-          px = G.cx + k * c.p[0];
-          py = G.cy - k * c.p[1];
-        } else {
-          projectInto(G, c.p, _p3);
-          px = _p3[0]; py = _p3[1]; k = _p3[2];
-          if (useCull && isUhp && (px < -24 || px > W + 24 || py < -24 || py > G.y0 + 24)) continue;
-        }
-        const r = markRadius(k, (markUnit && markUnit[c.f]) || MARK_UNIT);
-        if (r < coneMinR) continue;
-        const o = count * CONE_FLOATS;
-        coneBuf[o] = px;
-        coneBuf[o + 1] = py;
-        coneBuf[o + 2] = mark ? r * 0.8 : r;
-        coneBuf[o + 3] = 0;
-        coneBuf[o + 4] = inkLin[0]; coneBuf[o + 5] = inkLin[1]; coneBuf[o + 6] = inkLin[2]; coneBuf[o + 7] = MARK_FADE;
-        coneBuf[o + 8] = 0; coneBuf[o + 9] = 0; coneBuf[o + 10] = 0; coneBuf[o + 11] = 0;
-        shapeOf(c, coneBuf[o + 2], o);
-        count++;
-      }
-      for (let i = 0; i < bigList.length; i++) {
-        const c = bigList[i];
-        let px, py, k;
-        if (isEuclid) {
-          k = scaleE;
-          px = G.cx + k * c.p[0];
-          py = G.cy - k * c.p[1];
-          if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
-        } else if (isDisc) {
-          k = G.Rpx / (1 + c.p[2]);
-          px = G.cx + k * c.p[0];
-          py = G.cy - k * c.p[1];
-        } else {
-          projectInto(G, c.p, _p3);
-          px = _p3[0]; py = _p3[1]; k = _p3[2];
-          if (useCull && isUhp && (px < -24 || px > W + 24 || py < -24 || py > G.y0 + 24)) continue;
-        }
-        const r2 = Math.max(1.6, Math.min(8.5, 1.3 * ((markUnit && markUnit[c.f]) || MARK_UNIT) * k));
-        const fc = c3(safeHexRgb(colors[c.f], inkRgb));
-        const o = count * CONE_FLOATS;
-        coneBuf[o] = px;
-        coneBuf[o + 1] = py;
-        coneBuf[o + 2] = r2;
-        coneBuf[o + 3] = Math.max(0.6, r2 * 0.22);
-        coneBuf[o + 4] = fc[0]; coneBuf[o + 5] = fc[1]; coneBuf[o + 6] = fc[2]; coneBuf[o + 7] = 1;
-        coneBuf[o + 8] = inkLin[0]; coneBuf[o + 9] = inkLin[1]; coneBuf[o + 10] = inkLin[2]; coneBuf[o + 11] = 1;
-        shapeOf(c, r2, o);
-        count++;
-      }
-      if (count > 0) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, coneVbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, coneBuf.subarray(0, count * CONE_FLOATS));
-        gl.useProgram(coneP.prog);
-        gl.bindVertexArray(coneVao);
-        gl.uniform2f(coneP.u.uSize, W, H);
-        gl.uniform2f(coneP.u.uCenter, G.cx, G.cy);
-        gl.uniform1f(coneP.u.uRpx, chartRpx);
-        gl.uniform1f(coneP.u.uDpr, fboDpr);
-        if (coneP.u.uClipRim) gl.uniform1f(coneP.u.uClipRim, 1.0);
-        setChartUniforms(coneP.u, G, isEuclid);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-      }
-      lastDrewCones = true;
-    }
-
-    // 5. Open funnel cuffs (1.6 px line + yellow selection halo) over ribbons and cones, inside flow blur
+    // 4. Open funnel cuffs (1.6 px line + yellow selection halo) over ribbons, inside flow blur
     if (funnelCount > 0) {
       gl.useProgram(funnelCuffP.prog);
       gl.bindVertexArray(funnelVao);
@@ -3425,8 +3369,10 @@ export function createChainGL(overlayCanvas) {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, funnelCount);
     }
 
-    // 6. Analytic geodesic lines (mirrors, crosscaps, arcs, Euclidean glides/open), crown segments (smooth tip fade),
+    // 5. Analytic geodesic lines (mirrors, crosscaps, arcs, Euclidean glides/open), crown segments (smooth tip fade),
     // and ideal cusp dots rendered directly into sharpFbo before flow blur (and at rest, skipping #c2 overlay work).
+    const inkRgb = safeHexRgb(ink, dark ? [0.91, 0.91, 0.93] : [0.133, 0.133, 0.165]);
+    const inkLin = c3(inkRgb);
     let lineCount = 0;
     const pushLineInst = (n0, n1, n2, halfW, ax, ay, bx, by, col, dashOn, dashOff, isSeg, clipRim, tip0 = null, tip1 = null) => {
       ensureLineCap(lineCount + 1);
@@ -3457,14 +3403,14 @@ export function createChainGL(overlayCanvas) {
     };
 
     const mInkDefault = dark ? [210 / 255, 222 / 255, 232 / 255, 0.8] : [70 / 255, 84 / 255, 104 / 255, 0.75];
-    const mirrorCol = c4(parseCssColor(mirrorInk, mInkDefault));
+    const mirrorCol = c4Over(parseCssColor(mirrorInk, mInkDefault));
 
     if (isEuclid) {
       const big = Math.hypot(W, H) / Math.max(1e-6, scaleE) + 2;
       const halfDiag = 0.5 * Math.hypot(W, H) + 20;
       const midX = 0.5 * W, midY = 0.5 * H;
-      const openColE = c4(dark ? [130 / 255, 190 / 255, 210 / 255, 0.48] : [0, 114 / 255, 178 / 255, 0.38]);
-      const crossColE = c4(dark ? [235 / 255, 196 / 255, 136 / 255, 0.72] : [130 / 255, 78 / 255, 38 / 255, 0.62]);
+      const openColE = c4Over(dark ? [130 / 255, 190 / 255, 210 / 255, 0.48] : [0, 114 / 255, 178 / 255, 0.38]);
+      const crossColE = c4Over(dark ? [235 / 255, 196 / 255, 136 / 255, 0.72] : [130 / 255, 78 / 255, 38 / 255, 0.62]);
       const pushInfE = (l, halfW, col, dashOn, dashOff) => {
         const px0 = G.cx + scaleE * l.p[0], py0 = G.cy - scaleE * l.p[1];
         const tl = Math.hypot(l.t[0], l.t[1]) || 1;
@@ -3499,8 +3445,8 @@ export function createChainGL(overlayCanvas) {
         }
       }
     } else {
-      const crossColH = c4(dark ? [235 / 255, 196 / 255, 136 / 255, 0.78] : [130 / 255, 78 / 255, 38 / 255, 0.70]);
-      const arcColH = c4(dark ? [190 / 255, 206 / 255, 214 / 255, 0.48] : [60 / 255, 76 / 255, 92 / 255, 0.42]);
+      const crossColH = c4Over(dark ? [235 / 255, 196 / 255, 136 / 255, 0.78] : [130 / 255, 78 / 255, 38 / 255, 0.70]);
+      const arcColH = c4Over(dark ? [190 / 255, 206 / 255, 214 / 255, 0.48] : [60 / 255, 76 / 255, 92 / 255, 0.42]);
       const vTopUhp = (G.y0 + 8) / G.S;
       const emitHypLine = (rawN, halfW, col, dashOn, dashOff) => {
         let n0 = rawN[0], n1 = rawN[1], n2 = rawN[2];
@@ -3632,7 +3578,7 @@ export function createChainGL(overlayCanvas) {
     }
 
     if (!isEuclid && ideal && ideal.length) {
-      const hiCuspCol = c4(dark ? [1, 214 / 255, 64 / 255, 0.95] : [1, 196 / 255, 0, 0.98]);
+      const hiCuspCol = c4Over(dark ? [1, 214 / 255, 64 / 255, 0.95] : [1, 196 / 255, 0, 0.98]);
       let hiCount = 0;
       const inkItems = [];
       for (let i = 0; i < ideal.length; i++) {
@@ -3682,6 +3628,100 @@ export function createChainGL(overlayCanvas) {
         setChartUniforms(coneP.u, G, false);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cnt);
       }
+    }
+
+    // 6. During flow blur, render cone-point & corner marks on top of mirrors/crown segs (matching rest #c2 z-order)
+    // with sRGB-normalized intensity over ground so marks keep the exact same gray intensity as at rest.
+    lastDrewCones = false;
+    if (useBlur && cones && cones.length) {
+      const coneMarkCol = c4Over([inkRgb[0], inkRgb[1], inkRgb[2], MARK_FADE]);
+      ensureConeCap(cones.length);
+      let count = 0;
+      const bigList = [];
+      const coneMinR = 0.9;
+      const shapeOf = (c, r, o) => {
+        const nn = orders ? orders[c.f] : 0;
+        if (!marked(nn) || r < 1.6 || !c.T) { coneBuf[o + 12] = 0; coneBuf[o + 13] = 0; return; }
+        coneBuf[o + 12] = nn;
+        coneBuf[o + 13] = isEuclid
+          ? markAngle(false, c.T, c.corner ? null : frames && frames[c.f], c.p)
+          : markAngleChart(G.chart, G.uhpAngle, c.T, c.corner ? null : frames && frames[c.f], c.p);
+      };
+      for (let i = 0; i < cones.length; i++) {
+        const c = cones[i];
+        if (c.port && !c.corner) continue;
+        if (c.corner && !(orders && marked(orders[c.f]))) continue;
+        if (mark && mark.has(c.f)) { bigList.push(c); continue; }
+        let px, py, k;
+        if (isEuclid) {
+          k = scaleE;
+          px = G.cx + k * c.p[0];
+          py = G.cy - k * c.p[1];
+          if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
+        } else if (isDisc) {
+          k = G.Rpx / (1 + c.p[2]);
+          px = G.cx + k * c.p[0];
+          py = G.cy - k * c.p[1];
+        } else {
+          projectInto(G, c.p, _p3);
+          px = _p3[0]; py = _p3[1]; k = _p3[2];
+          if (useCull && isUhp && (px < -24 || px > W + 24 || py < -24 || py > G.y0 + 24)) continue;
+        }
+        const r = markRadius(k, (markUnit && markUnit[c.f]) || MARK_UNIT);
+        if (r < coneMinR) continue;
+        const o = count * CONE_FLOATS;
+        coneBuf[o] = px;
+        coneBuf[o + 1] = py;
+        coneBuf[o + 2] = mark ? r * 0.8 : r;
+        coneBuf[o + 3] = 0;
+        coneBuf[o + 4] = coneMarkCol[0]; coneBuf[o + 5] = coneMarkCol[1]; coneBuf[o + 6] = coneMarkCol[2]; coneBuf[o + 7] = coneMarkCol[3];
+        coneBuf[o + 8] = 0; coneBuf[o + 9] = 0; coneBuf[o + 10] = 0; coneBuf[o + 11] = 0;
+        shapeOf(c, coneBuf[o + 2], o);
+        count++;
+      }
+      for (let i = 0; i < bigList.length; i++) {
+        const c = bigList[i];
+        let px, py, k;
+        if (isEuclid) {
+          k = scaleE;
+          px = G.cx + k * c.p[0];
+          py = G.cy - k * c.p[1];
+          if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
+        } else if (isDisc) {
+          k = G.Rpx / (1 + c.p[2]);
+          px = G.cx + k * c.p[0];
+          py = G.cy - k * c.p[1];
+        } else {
+          projectInto(G, c.p, _p3);
+          px = _p3[0]; py = _p3[1]; k = _p3[2];
+          if (useCull && isUhp && (px < -24 || px > W + 24 || py < -24 || py > G.y0 + 24)) continue;
+        }
+        const r2 = Math.max(1.6, Math.min(8.5, 1.3 * ((markUnit && markUnit[c.f]) || MARK_UNIT) * k));
+        const fc = c3(safeHexRgb(colors[c.f], inkRgb));
+        const o = count * CONE_FLOATS;
+        coneBuf[o] = px;
+        coneBuf[o + 1] = py;
+        coneBuf[o + 2] = r2;
+        coneBuf[o + 3] = Math.max(0.6, r2 * 0.22);
+        coneBuf[o + 4] = fc[0]; coneBuf[o + 5] = fc[1]; coneBuf[o + 6] = fc[2]; coneBuf[o + 7] = 1;
+        coneBuf[o + 8] = inkLin[0]; coneBuf[o + 9] = inkLin[1]; coneBuf[o + 10] = inkLin[2]; coneBuf[o + 11] = 1;
+        shapeOf(c, r2, o);
+        count++;
+      }
+      if (count > 0) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, coneVbo);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, coneBuf.subarray(0, count * CONE_FLOATS));
+        gl.useProgram(coneP.prog);
+        gl.bindVertexArray(coneVao);
+        gl.uniform2f(coneP.u.uSize, W, H);
+        gl.uniform2f(coneP.u.uCenter, G.cx, G.cy);
+        gl.uniform1f(coneP.u.uRpx, chartRpx);
+        gl.uniform1f(coneP.u.uDpr, fboDpr);
+        if (coneP.u.uClipRim) gl.uniform1f(coneP.u.uClipRim, 1.0);
+        setChartUniforms(coneP.u, G, isEuclid);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+      }
+      lastDrewCones = true;
     }
 
     lastDrewLines = true;

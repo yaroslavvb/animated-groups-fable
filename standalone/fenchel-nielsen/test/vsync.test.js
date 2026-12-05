@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSyncMonitor, syncMark, syncTitle, screenRateNote, parseSyncConfig, createPresentationProbe, createFrameEndClock } from '../src/vsync.js';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { createSyncMonitor, defaultMaxClockHz, syncMark, syncTitle, screenRateNote, parseSyncConfig, createPresentationProbe, createFrameEndClock } from '../src/vsync.js';
+import { rgbaOverGroundToLin } from '../src/chain-gl.js';
 
 const T = 1000 / 60;
 /** n frames, one every `step` ms from t0; each ends `work` ms after it began, and (if lat) is shown lat ms after. */
@@ -691,4 +694,201 @@ test('the note says what the Hertz is, how the page draws on it, and what a phon
   assert.equal(screenRateNote(0), screenRateNote(60));
   const ph = screenRateNote(60, { phone: true });
   assert.ok(ph.startsWith(screenRateNote(60)) && /On a phone the browser may run that clock slower than the panel refreshes/.test(ph) && /a page cannot see the panel itself\.$/.test(ph), ph);
+});
+
+test('120 Hz clocks with WebKit/iPadOS phase jitter, catch-up pairs, alternating skew, or split-tick bursts never report > 120 Hz', () => {
+  const P120 = 1000 / 120;
+
+  // 1. Symmetric ±1.8 ms WebKit timestamp jitter around 8.333 ms (used to left-tail-truncate to ~128–132 Hz)
+  {
+    const m = createSyncMonitor();
+    let t = 1000;
+    m.clock(t);
+    for (let i = 1; i <= 200; i++) {
+      // Deterministic pseudo-jitter in [-1.8, +1.8] ms applied to nominal timestamps
+      const jitter = 1.8 * Math.sin(i * 1.6180339) * Math.cos(i * 0.73205);
+      m.clock(1000 + i * P120 + jitter);
+      assert.ok(m.clockHz() <= 120, `symmetric jitter beat ${i} reported ${m.clockHz()} Hz`);
+    }
+    assert.equal(m.clockHz(), 120);
+  }
+
+  // 2. Periodic late callback (+2.5 ms) + catch-up (-2.5 ms) every 5th frame (10.83 / 5.83 ms; used to jump to 165–171 Hz!)
+  {
+    const m = createSyncMonitor();
+    let t = 1000;
+    m.clock(t);
+    for (let i = 1; i <= 180; i++) {
+      const mod = i % 5;
+      t += mod === 1 ? P120 + 2.5 : mod === 2 ? P120 - 2.5 : P120;
+      m.clock(t);
+      assert.ok(m.clockHz() <= 120, `catch-up pair beat ${i} reported ${m.clockHz()} Hz`);
+    }
+    assert.equal(m.clockHz(), 120);
+  }
+
+  // 3. Severe alternating early/late jitter (5.0 ms, 11.67 ms repeating; pair mean = 8.333 ms = 120 Hz)
+  {
+    const m = createSyncMonitor();
+    let t = 1000;
+    m.clock(t);
+    for (let i = 1; i <= 120; i++) {
+      t += i % 2 ? 5.0 : (2 * P120 - 5.0);
+      m.clock(t);
+      assert.ok(m.clockHz() <= 120, `alternating jitter beat ${i} reported ${m.clockHz()} Hz`);
+    }
+    assert.equal(m.clockHz(), 120);
+  }
+
+  // 4. Short burst of 12 split ticks (~4.17 ms) amid a 120 Hz stream must not jump to 240 Hz
+  {
+    const m = createSyncMonitor();
+    let t = 1000;
+    m.clock(t);
+    t = beats(m, t, 40, P120);
+    assert.equal(m.clockHz(), 120);
+    t = beats(m, t, 12, P120 / 2);
+    assert.equal(m.clockHz(), 120, 'brief split-tick burst should not jump above 120 Hz');
+    t = beats(m, t, 40, P120);
+    assert.equal(m.clockHz(), 120);
+  }
+
+  // 5. Desktop 144 Hz / 165 Hz / 240 Hz (steady and with 1-in-5 dropped frames) still report accurately
+  for (const hz of [144, 165, 240]) {
+    const step = 1000 / hz;
+    const m = createSyncMonitor();
+    let t = 1000;
+    m.clock(t);
+    for (let i = 1; i <= 90; i++) {
+      t += i % 5 === 0 ? 2 * step : step;
+      m.clock(t);
+    }
+    assert.equal(m.clockHz(), hz, `desktop ${hz} Hz with occasional drops`);
+  }
+});
+
+test('defaultMaxClockHz caps iOS/iPadOS (including desktop-mode iPad Chrome) at 120 Hz while leaving desktop/Android uncapped', () => {
+  assert.equal(defaultMaxClockHz({ userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 CriOS/131.0', maxTouchPoints: 5 }), 120);
+  assert.equal(defaultMaxClockHz({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Safari/604.1', maxTouchPoints: 5 }), 120);
+  assert.equal(defaultMaxClockHz({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15', maxTouchPoints: 5 }), 120);
+  assert.equal(defaultMaxClockHz({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0', maxTouchPoints: 0 }), Infinity);
+  assert.equal(defaultMaxClockHz({ userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9 Pro XL) AppleWebKit/537.36 Chrome/131.0', maxTouchPoints: 5 }), Infinity);
+
+  const m = createSyncMonitor({ maxClockHz: 120 });
+  let t = 1000;
+  m.clock(t);
+  beats(m, t, 40, 1000 / 240);
+  assert.equal(m.clockHz(), 120);
+});
+
+test('frame-clock.js deduplicates sub-frame CSS/rAF collisions and hands off cleanly on first tap without >120 Hz ticks or stranded callbacks', () => {
+  const src = fs.readFileSync(new URL('../src/frame-clock.js', import.meta.url), 'utf8');
+  let wall = 1000;
+  let timelineNow = 1000;
+  let rafId = 1;
+  const nativeQueue = new Map();
+  const listeners = new Map();
+  const fakeAnim = { playState: 'paused', play() { this.playState = 'running'; }, pause() { this.playState = 'paused'; } };
+  const fakeEl = {
+    addEventListener(type, fn) { (listeners.get(type) || listeners.set(type, []).get(type)).push(fn); },
+    getAnimations() { return [fakeAnim]; },
+  };
+  const fakeHost = {
+    isConnected: false,
+    style: { setProperty() {} },
+    setAttribute() {},
+    attachShadow() { return { appendChild() {} }; },
+  };
+  const ua = { hasBeenActive: false };
+  const win = {
+    parent: { get location() { throw new Error('cross-origin'); } },
+    navigator: { vendor: 'Apple Computer, Inc.', userActivation: ua },
+    performance: { now: () => wall },
+    AnimationEvent: function AnimationEvent() {},
+    requestAnimationFrame(cb) { const id = rafId++; nativeQueue.set(id, cb); return id; },
+    cancelAnimationFrame(id) { nativeQueue.delete(id); },
+    Element: { prototype: { attachShadow() {}, getAnimations() {} } },
+    document: {
+      timeline: { get currentTime() { return timelineNow; } },
+      documentElement: { appendChild(h) { h.isConnected = true; } },
+      querySelector() { return null; },
+      createElement(tag) { return tag === 'ss-frame-clock' ? fakeHost : tag === 'i' ? fakeEl : { textContent: '' }; },
+    },
+  };
+  win.window = win;
+  vm.runInNewContext(src, win);
+  assert.equal(win.__ssFrameClock.mode, 'relay');
+
+  const fireClock = (t, type = 'animationiteration') => {
+    timelineNow = t;
+    wall = t;
+    for (const fn of listeners.get(type) || []) fn();
+  };
+  const fireNativeRaf = (t) => {
+    wall = t;
+    const batch = Array.from(nativeQueue.entries());
+    nativeQueue.clear();
+    for (const [, cb] of batch) cb(t);
+  };
+
+  const times = [];
+  const mon = createSyncMonitor();
+  const loop = (t) => {
+    times.push(t);
+    mon.clock(t);
+    win.requestAnimationFrame(loop);
+  };
+  win.requestAnimationFrame(loop);
+
+  // Simulate 40 beats at 120 Hz where animationstart/iteration + throttled native rAF collide 1–3 ms after CSS ticks
+  const P = 1000 / 120;
+  for (let i = 0; i < 40; i++) {
+    const t = 1000 + i * P;
+    fireClock(t, i === 0 ? 'animationstart' : 'animationiteration');
+    fireClock(t + 1.2, 'animationiteration'); // sub-frame duplicate must be ignored
+    if (i % 2 === 0) fireNativeRaf(t + 2.4);  // colliding native rAF 2.4 ms later must be ignored
+  }
+  assert.equal(times.length, 40, 'every beat fires exactly once');
+  assert.equal(mon.clockHz(), 120);
+
+  // First tap happens right after beat 39, and native rAF fires 2.0 ms later (within MIN_GAP):
+  // must NOT double-fire AND must NOT strand queued loop callback!
+  const lastT = times[times.length - 1];
+  ua.hasBeenActive = true;
+  fireNativeRaf(lastT + 2.0);
+  assert.equal(times.length, 40, 'colliding handoff rAF within MIN_GAP is suppressed');
+  assert.equal(win.__ssFrameClock.mode, 'native');
+
+  // Next real native vsync (+8.33 ms) must drain the queued loop and keep running natively
+  fireNativeRaf(lastT + P);
+  assert.equal(times.length, 41, 'queued callback was not stranded across handoff');
+  for (let i = 2; i <= 25; i++) fireNativeRaf(lastT + i * P);
+  assert.equal(times.length, 65);
+  assert.equal(mon.clockHz(), 120);
+  for (let i = 1; i < times.length; i++) {
+    assert.ok(times[i] - times[i - 1] >= 3.5, `sub-frame gap ${(times[i] - times[i - 1]).toFixed(2)} ms at idx ${i}`);
+  }
+});
+
+test('rgbaOverGroundToLin matches 2D sRGB compositing to <= 1/255 in both light and dark modes', () => {
+  const srgbToLin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const linToSrgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+  const cases = [
+    { name: 'light generator', fg: [34 / 255, 34 / 255, 42 / 255, 0.5], bg: [243 / 255, 250 / 255, 248 / 255] },
+    { name: 'dark generator', fg: [232 / 255, 232 / 255, 238 / 255, 0.5], bg: [23 / 255, 34 / 255, 32 / 255] },
+    { name: 'light mirror', fg: [70 / 255, 84 / 255, 104 / 255, 0.75], bg: [243 / 255, 250 / 255, 248 / 255] },
+    { name: 'dark mirror', fg: [210 / 255, 222 / 255, 232 / 255, 0.8], bg: [23 / 255, 34 / 255, 32 / 255] },
+  ];
+  for (const { name, fg, bg } of cases) {
+    const bgLin = bg.map(srgbToLin);
+    const adj = rgbaOverGroundToLin(fg, bg, bgLin);
+    assert.ok(adj[3] > 0 && adj[3] <= 1, `${name} alpha in (0,1]`);
+    for (let ch = 0; ch < 3; ch++) {
+      assert.ok(adj[ch] >= 0 && adj[ch] <= 1, `${name} ch${ch} in [0,1]`);
+      const wantSrgb = Math.round((fg[3] * fg[ch] + (1 - fg[3]) * bg[ch]) * 255);
+      const gotLin = adj[3] * adj[ch] + (1 - adj[3]) * bgLin[ch];
+      const gotSrgb = Math.round(linToSrgb(gotLin) * 255);
+      assert.ok(Math.abs(gotSrgb - wantSrgb) <= 1, `${name} ch${ch}: got ${gotSrgb} vs want ${wantSrgb}`);
+    }
+  }
 });

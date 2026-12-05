@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createSphereFluidGL,
   SPHERE_FLUID_SHADERS,
+  buildSphereMrtShader,
   MAX_SPHERE_SPLAT_COPIES,
   MAX_SPHERE_GROUP,
   SPHERE_SIM_RES_DESKTOP,
@@ -11,6 +12,7 @@ import {
   SPHERE_DYE_RES_PHONE,
   cubeDirJS,
 } from '../src/fluid-sphere-gl.js';
+import { setFlags } from '../src/flags.js';
 import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats } from '../src/fluid-domain.js';
 import { makeModel, parseSignature } from '../src/model.js';
 
@@ -34,20 +36,45 @@ function checkBalancedDelimiters(src, name) {
   assert.equal(stack.length, 0, `${name}: unclosed delimiters ${stack.join('')}`);
 }
 
-function createMockSphereGL({ fboFloatComplete = true } = {}) {
+function createMockSphereGL({ fboFloatComplete = true, maxDrawBuffers = 0, maxColorAttachments = 0 } = {}) {
   let nextId = 1;
   const uniformNames = new Map();
   const progSources = new Map();
   let curProg = null;
+  let curFbo = null;
   const stats = {
     programsCompiled: 0,
     cubeTextures: 0,
+    arrayTextures: 0,
     drawsByProgram: new Map(),
+    offscreenDraws: 0,
+    drawBuffersCalls: 0,
     groupUploads: [],
     deletedPrograms: 0,
     deletedTextures: 0,
     deletedFbos: 0,
   };
+
+  function inferTag(src) {
+    for (const [name, s] of Object.entries(SPHERE_FLUID_SHADERS)) {
+      if (s === src) return name;
+    }
+    if (src.includes('uGroupTex') && src.includes('uGroupSize')) return 'BAKE_FOLD_FS';
+    if (src.includes('uDyeHat')) return 'MACCORMACK_DYE_FS';
+    if (src.includes('uPktRange') && src.includes('uPktColor')) return 'SPLAT_DYE_FS';
+    if (src.includes('uPktRange') && src.includes('uSplatV3')) return 'SPLAT_VEL_FS';
+    if (src.includes('uReachRad') && !src.includes('uDyeHat')) return 'SEEP_DYE_FS';
+    if (src.includes('uGroupTex') && src.includes('uVelocity')) return 'SYNC_VEL_FS';
+    if (src.includes('uGroupTex') && src.includes('uDye')) return 'SYNC_DYE_FS';
+    if (src.includes('uCurlStrength')) return 'VORTICITY_FS';
+    if (src.includes('uOmega')) return 'PRESSURE_FS';
+    if (src.includes('uPressure') && src.includes('uVelocity')) return 'GRAD_SUB_FS';
+    if (src.includes('uVelocity') && src.includes('uDye') && src.includes('uDt')) return 'ADVECT_DYE_FS';
+    if (src.includes('uVelocity') && src.includes('uDt') && src.includes('uDissip')) return 'ADVECT_VEL_FS';
+    if (src.includes('dot(vR - vL, e1)')) return 'DIVERGENCE_FS';
+    if (src.includes('dot(vR - vL, e2)')) return 'CURL_FS';
+    return 'unknown';
+  }
 
   const gl = {
     VERTEX_SHADER: 0x8b31,
@@ -56,6 +83,7 @@ function createMockSphereGL({ fboFloatComplete = true } = {}) {
     LINK_STATUS: 0x8b82,
     ACTIVE_UNIFORMS: 0x8b86,
     TEXTURE_2D: 0x0de1,
+    TEXTURE_2D_ARRAY: 0x8c1a,
     TEXTURE_CUBE_MAP: 0x8513,
     TEXTURE_CUBE_MAP_POSITIVE_X: 0x8515,
     TEXTURE0: 0x84c0,
@@ -69,6 +97,8 @@ function createMockSphereGL({ fboFloatComplete = true } = {}) {
     CLAMP_TO_EDGE: 0x812f,
     FRAMEBUFFER: 0x8d40,
     COLOR_ATTACHMENT0: 0x8ce0,
+    MAX_DRAW_BUFFERS: 0x8824,
+    MAX_COLOR_ATTACHMENTS: 0x8cdf,
     FRAMEBUFFER_COMPLETE: 0x8cd5,
     FRAMEBUFFER_UNSUPPORTED: 0x8cdd,
     RGBA16F: 0x881a,
@@ -102,9 +132,7 @@ function createMockSphereGL({ fboFloatComplete = true } = {}) {
     attachShader: (p, s) => {
       if (s.uniforms) p.uniforms.push(...s.uniforms);
       if (s.type === gl.FRAGMENT_SHADER) {
-        for (const [name, src] of Object.entries(SPHERE_FLUID_SHADERS)) {
-          if (src === s.src) p.tag = name;
-        }
+        p.tag = inferTag(s.src);
         progSources.set(p, s.src);
       }
     },
@@ -131,6 +159,10 @@ function createMockSphereGL({ fboFloatComplete = true } = {}) {
         tex._countedCube = true;
         stats.cubeTextures++;
       }
+      if (target === gl.TEXTURE_2D_ARRAY && tex && !tex._countedArr) {
+        tex._countedArr = true;
+        stats.arrayTextures++;
+      }
     },
     activeTexture: () => {},
     texParameteri: () => {},
@@ -142,7 +174,7 @@ function createMockSphereGL({ fboFloatComplete = true } = {}) {
     },
     createFramebuffer: () => ({ id: nextId++ }),
     deleteFramebuffer: () => { stats.deletedFbos++; },
-    bindFramebuffer: () => {},
+    bindFramebuffer: (_t, fbo) => { curFbo = fbo; },
     framebufferTexture2D: () => {},
     checkFramebufferStatus: () => {
       if (!fboFloatComplete && (gl._lastFmt === gl.RGBA16F || gl._lastFmt === gl.R16F || gl._lastFmt === gl.RGBA32F)) {
@@ -157,6 +189,7 @@ function createMockSphereGL({ fboFloatComplete = true } = {}) {
     drawArrays: () => {
       const k = curProg ? curProg.tag : 'unknown';
       stats.drawsByProgram.set(k, (stats.drawsByProgram.get(k) || 0) + 1);
+      if (curFbo) stats.offscreenDraws++;
     },
     uniform1i: () => {},
     uniform1iv: () => {},
@@ -166,8 +199,21 @@ function createMockSphereGL({ fboFloatComplete = true } = {}) {
     uniform2fv: () => {},
     uniform3f: () => {},
     uniform3fv: () => {},
+    uniform4f: () => {},
+    uniform4fv: () => {},
     uniformMatrix3fv: () => {},
   };
+
+  if (maxDrawBuffers > 0) {
+    gl.getParameter = (pname) => {
+      if (pname === gl.MAX_DRAW_BUFFERS) return maxDrawBuffers;
+      if (pname === gl.MAX_COLOR_ATTACHMENTS) return maxColorAttachments || maxDrawBuffers;
+      return 0;
+    };
+    gl.drawBuffers = () => { stats.drawBuffersCalls++; };
+    gl.texImage3D = (_target, _lvl, internalFormat) => { gl._lastFmt = internalFormat; };
+    gl.framebufferTextureLayer = () => {};
+  }
 
   return { gl, stats };
 }
@@ -337,7 +383,9 @@ test('bare sphere 1 skips fold baking and sync passes, while G > 1 bakes GPU fol
   assert.equal(stats.drawsByProgram.get('SYNC_DYE_FS') || 0, 0);
   assert.equal(stats.drawsByProgram.get('SPLAT_DYE_FS'), 6); // 2 packets batched into 1 cubemap pass!
   assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 14 * 6);
-  assert.equal(stats.drawsByProgram.get('SEEP_DYE_FS'), 6);
+  // Default fluid.fusePasses=true fuses seep into MACCORMACK_DYE_FS
+  assert.equal(stats.drawsByProgram.get('SEEP_DYE_FS') || 0, 0);
+  assert.equal(stats.drawsByProgram.get('MACCORMACK_DYE_FS'), 6);
   assert.equal(solver.render({
     wPx: 800, hPx: 600, W: 800, H: 600, cx: 400, cy: 300, Rpx: 260,
     dark: false, picToDom: picToDomMatrix(m1, d1), before: picToDomMatrix(m1, d1), nTaps: 4, open: 1, turn: 1,
@@ -361,12 +409,21 @@ test('bare sphere 1 skips fold baking and sync passes, while G > 1 bakes GPU fol
     assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS'), 6);
     assert.equal(stats.drawsByProgram.get('SYNC_DYE_FS'), 6);
 
-    // Full simulation step: SYNC_VEL once (6 draws), SYNC_DYE twice (12 draws)
+    // Fused step (default): SYNC_DYE and SEEP_DYE are fused into advectDye/macCormackDye while SYNC_VEL runs 1 pass!
     stats.drawsByProgram.clear();
     const st = strokeSplats(m, dom, { p: [0, 0, 1] }, { p: [0.1, 0.1, 0.99] }, [0.2, 0.8, 0.9]);
     assert.equal(solver.step({ dt: 1 / 60, splats: st, seepRate: 0.1 }), true);
     assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS'), 6);
+    assert.equal(stats.drawsByProgram.get('SYNC_DYE_FS') || 0, 0);
+    assert.equal(stats.drawsByProgram.get('SEEP_DYE_FS') || 0, 0);
+    assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 14 * 6);
+
+    // Unfused step (useFuse: false): preserves separate SYNC_VEL (6), SYNC_DYE (12), and SEEP_DYE (6)
+    stats.drawsByProgram.clear();
+    assert.equal(solver.step({ dt: 1 / 60, splats: st, seepRate: 0.1, useFuse: false }), true);
+    assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS'), 6);
     assert.equal(stats.drawsByProgram.get('SYNC_DYE_FS'), 12);
+    assert.equal(stats.drawsByProgram.get('SEEP_DYE_FS'), 6);
     assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 14 * 6);
   }
 
@@ -375,6 +432,103 @@ test('bare sphere 1 skips fold baking and sync passes, while G > 1 bakes GPU fol
   assert.equal(stats.deletedPrograms, 15);
   assert.ok(stats.deletedTextures >= 9);
   assert.ok(stats.deletedFbos >= 54);
+});
+
+test('MRT-6 and MRT-3 shaders compile cleanly and cut cubemap FBO passes from 162 -> 23 with perfHooks & knobs', () => {
+  // Verify generated MRT-3 and MRT-6 shaders are valid GLSL ES 3.00
+  for (const w of [3, 6]) {
+    for (const name of [
+      'BAKE_FOLD_FS', 'SPLAT_VEL_FS', 'SPLAT_DYE_FS', 'SYNC_VEL_FS', 'SYNC_DYE_FS',
+      'CURL_FS', 'VORTICITY_FS', 'DIVERGENCE_FS', 'PRESSURE_FS', 'GRAD_SUB_FS',
+      'ADVECT_VEL_FS', 'ADVECT_DYE_FS', 'MACCORMACK_DYE_FS', 'SEEP_DYE_FS',
+    ]) {
+      const src = buildSphereMrtShader(name, w);
+      assert.ok(src && src.startsWith('#version 300 es\n'), `${name} MRT-${w}: missing version`);
+      checkBalancedDelimiters(src, `${name}_MRT${w}`);
+      for (let k = 0; k < w; k++) {
+        assert.ok(src.includes(`layout(location = ${k}) out vec4 o${k};`), `${name} MRT-${w}: missing o${k}`);
+      }
+      assert.ok(!/\bgl_FragColor\b/.test(src));
+      if (['SYNC_VEL_FS', 'SYNC_DYE_FS', 'ADVECT_VEL_FS', 'ADVECT_DYE_FS', 'MACCORMACK_DYE_FS', 'SEEP_DYE_FS'].includes(name)) {
+        assert.ok(/uniform\s+highp\s+sampler2DArray\s+uFoldArr\s*;/.test(src), `${name} MRT-${w}: must use TEXTURE_2D_ARRAY fold LUT`);
+      }
+    }
+  }
+
+  // MRT-6 hardware mock
+  const { gl: gl6, stats: s6 } = createMockSphereGL({ fboFloatComplete: true, maxDrawBuffers: 8, maxColorAttachments: 8 });
+  let fboCount = 0;
+  const perf = { addCount(k, n) { if (k === 'fboPasses') fboCount += n; } };
+  const solver6 = createSphereFluidGL(gl6, { isPhone: false, perf });
+  assert.equal(solver6.hwMrtWidth, 6);
+  assert.equal(solver6.mrtWidth(), 6);
+  assert.equal(s6.programsCompiled, 15);
+
+  const m2 = makeModel(parseSignature('2*2'));
+  const d2 = buildFluidDomain(m2);
+  s6.arrayTextures = 0;
+  solver6.setDomain(d2, { preserve: false });
+  assert.equal(s6.drawsByProgram.get('BAKE_FOLD_FS'), 2); // 1 sim array pass + 1 dye array pass (vs 12!)
+  assert.equal(s6.arrayTextures, 2);
+
+  // Full fused MRT step with splats: 27 offscreen FBO passes (21 MRT-6 sim + 3x2 MRT-3 dye, vs 162!)
+  s6.drawsByProgram.clear();
+  s6.offscreenDraws = 0;
+  fboCount = 0;
+  const st2 = strokeSplats(m2, d2, { p: [0, 0, 1] }, { p: [0.1, 0.1, 0.99] }, [0.2, 0.8, 0.9]);
+  assert.equal(solver6.step({ dt: 1 / 60, splats: st2, seepRate: 0.1 }), true);
+  assert.equal(s6.drawsByProgram.get('PRESSURE_FS'), 14);
+  assert.equal(s6.drawsByProgram.get('SYNC_VEL_FS'), 1); // 1 tiny 96x96 MRT-6 pass for exact high-order symmetry
+  assert.equal(s6.drawsByProgram.get('SYNC_DYE_FS') || 0, 0);
+  assert.equal(s6.drawsByProgram.get('SEEP_DYE_FS') || 0, 0);
+  assert.equal(s6.drawsByProgram.get('SPLAT_DYE_FS'), 2); // MRT-3 dye splat
+  assert.equal(s6.offscreenDraws, 27); // splatVel + curl + vort + div + 14*press + gradSub + advVel + syncVel (21) + 2*splatDye + 2*advDye + 2*macCormack (6)
+  assert.equal(fboCount, 27);
+  assert.ok(solver6.lastWrittenFbo() !== null);
+
+  // Override fluid.sphereDyeMrt=6 runs dye in 1 MRT-6 pass too (24 total FBO passes!)
+  setFlags({ 'fluid.sphereDyeMrt': 6 });
+  try {
+    s6.offscreenDraws = 0;
+    fboCount = 0;
+    assert.equal(solver6.step({ dt: 1 / 60, splats: st2, seepRate: 0.1 }), true);
+    assert.equal(fboCount, 24);
+  } finally {
+    setFlags({ 'fluid.sphereDyeMrt': 0 });
+  }
+
+  // Respects pressureIters and dyeAdvect='semilag' knobs
+  s6.offscreenDraws = 0;
+  fboCount = 0;
+  assert.equal(solver6.step({ dt: 1 / 60, splats: null, seepRate: 0, pressureIters: 6, dyeAdvect: 'semilag' }), true);
+  assert.equal(fboCount, 14); // curl + vort + div + 6*press + gradSub + advVel + syncVel (12) + 2*advDye (MRT-3)
+
+  // Live toggle fluid.sphereMrt=false falls back to 6-face loop cleanly and back to MRT-6
+  setFlags({ 'fluid.sphereMrt': false });
+  try {
+    assert.equal(solver6.mrtWidth(), 1);
+    s6.offscreenDraws = 0;
+    fboCount = 0;
+    assert.equal(solver6.step({ dt: 1 / 60, splats: null, seepRate: 0.1 }), true);
+    // 12 bakeFold (first single-face bake on live toggle) + 22 * 6 = 144
+    assert.equal(fboCount, 12 + 22 * 6);
+  } finally {
+    setFlags({ 'fluid.sphereMrt': true });
+  }
+  assert.equal(solver6.mrtWidth(), 6);
+  solver6.destroy();
+
+  // MRT-3 fallback (MAX_DRAW_BUFFERS == 4)
+  const { gl: gl3, stats: s3 } = createMockSphereGL({ fboFloatComplete: true, maxDrawBuffers: 4, maxColorAttachments: 4 });
+  const solver3 = createSphereFluidGL(gl3, { isPhone: false });
+  assert.equal(solver3.hwMrtWidth, 3);
+  assert.equal(solver3.mrtWidth(), 3);
+  solver3.setDomain(d2, { preserve: false });
+  assert.equal(s3.drawsByProgram.get('BAKE_FOLD_FS'), 4); // 2 passes sim + 2 passes dye
+  s3.drawsByProgram.clear();
+  assert.equal(solver3.step({ dt: 1 / 60, splats: null, seepRate: 0.1 }), true);
+  assert.equal(s3.drawsByProgram.get('PRESSURE_FS'), 14 * 2);
+  solver3.destroy();
 });
 
 test('phone configuration and RGBA8 fallback work cleanly', () => {

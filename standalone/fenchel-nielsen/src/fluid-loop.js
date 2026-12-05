@@ -8,7 +8,7 @@
 import { buildFluidDomain, domainShapeKey, picToDomMatrix, picToDomBefore, strokeSplats, starterSplats } from './fluid-domain.js';
 import { createFluidGL } from './fluid-gl.js';
 import { buildJets, carryJets, easeJets, jetPackets, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
-import { fromDisc, mul, inv } from './hyp.js';
+import { fromDisc, mul, inv, apply, unitPt, dist } from './hyp.js';
 import { perf as defaultPerf } from './perf.js';
 import { defineFlag, flag } from './flags.js';
 import { defineKnob, knob, knobDefs, onKnobsChange } from './knobs.js';
@@ -48,6 +48,54 @@ function hsvToRgb(h, s, v) {
   if (i === 3) return [p, q, v];
   if (i === 4) return [t, p, v];
   return [v, p, q];
+}
+
+/** Map a point from a prior frame's picture coordinates (`prevPt` under `prevPic`) into the current picture (`curPic`). */
+function mapHeldPrevPt(m, domain, prevPt, prevPic, curPic) {
+  if (!m || !domain || !prevPt || !prevPic || !curPic || prevPic.kind !== curPic.kind) return null;
+  const before = picToDomBefore(curPic, prevPic, domain);
+  if (!before) return null;
+  if (curPic.kind === 'H') {
+    const pPrev = prevPt.p || (prevPt.z ? fromDisc(prevPt.z[0], prevPt.z[1]) : null);
+    if (!pPrev) return null;
+    const q = apply(before.M, pPrev);
+    const pNow = unitPt(apply(inv(curPic.M), q));
+    if (!pNow || !pNow.every(Number.isFinite) || !(pNow[2] >= 1) || pNow[2] > 1e4) return null;
+    const k = 1 / (1 + pNow[2]);
+    return { p: pNow, z: [pNow[0] * k, pNow[1] * k] };
+  }
+  if (curPic.kind === 'E') {
+    const pPrev = prevPt.p || (prevPt.z ? [prevPt.z[0], prevPt.z[1], 1] : null);
+    if (!pPrev) return null;
+    const w = apply(before.Vi, pPrev);
+    const pNow = apply(m.st.view, w);
+    if (!pNow || !Number.isFinite(pNow[0]) || !Number.isFinite(pNow[1])) return null;
+    return { p: [pNow[0], pNow[1], 1], z: [pNow[0], pNow[1]] };
+  }
+  if (curPic.kind === 'S') {
+    const pPrev = prevPt.p;
+    if (!pPrev || pPrev.length < 3) return null;
+    const A = curPic.view, B = before.view;
+    if (!A || !B) return null;
+    const q0 = B[0] * pPrev[0] + B[3] * pPrev[1] + B[6] * pPrev[2];
+    const q1 = B[1] * pPrev[0] + B[4] * pPrev[1] + B[7] * pPrev[2];
+    const q2 = B[2] * pPrev[0] + B[5] * pPrev[1] + B[8] * pPrev[2];
+    const r0 = A[0] * q0 + A[1] * q1 + A[2] * q2;
+    const r1 = A[3] * q0 + A[4] * q1 + A[5] * q2;
+    const r2 = A[6] * q0 + A[7] * q1 + A[8] * q2;
+    const len = Math.hypot(r0, r1, r2);
+    if (!(len > 1e-9)) return null;
+    const pNow = [r0 / len, r1 / len, r2 / len];
+    return { p: pNow, z: [pNow[0], pNow[1]] };
+  }
+  return null;
+}
+
+function paintPtDist(kind, a, b) {
+  if (!a || !b || !a.p || !b.p) return 0;
+  if (kind === 'H') return dist(a.p, b.p);
+  if (kind === 'S') return Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1], b.p[2] - a.p[2]);
+  return Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]);
 }
 
 /**
@@ -111,6 +159,9 @@ export function createFluidLoop(deps) {
   // Paint stroke state
   const paintHue = new Map();
   const pendingPaintMoves = new Map();
+  // Active held pointers in Draw mode: project screen coordinates through the moving view each frame
+  // so holding a pen/finger stationary during Play or coast paints a continuous trail on the surface.
+  const heldPaint = new Map();
   let nextPaintHue = 0.08;
   let paintStrokeCount = 0;
   let paintSplatCount = 0;
@@ -203,7 +254,7 @@ export function createFluidLoop(deps) {
     if (deps.getPrintKind() === 'jets') jetsMode = mode; else fluidMode = mode;
     const disc = deps.getDisc ? deps.getDisc() : null;
     if (mode === 'draw') { if (disc) disc.stop(); }
-    else { paintHue.clear(); pendingPaintMoves.clear(); }
+    else { paintHue.clear(); pendingPaintMoves.clear(); heldPaint.clear(); }
     syncFluidUI();
     reqFrame('fluid-mode');
   }
@@ -503,6 +554,10 @@ export function createFluidLoop(deps) {
     if (!deps.isShown2()) return false;
     ensureFluidDomain(true);
     if (!fluidDomain) return false;
+    const m = deps.getModel();
+    const disc = deps.getDisc();
+    const pic = picToDomMatrix(m, fluidDomain);
+    stepHeldPaint(pic);
     flushPaintMoves();
 
     const rate = knob('fluid.stepRate') === 2 ? 2 : 1;
@@ -523,11 +578,8 @@ export function createFluidLoop(deps) {
       }
     }
 
-    const m = deps.getModel();
-    const disc = deps.getDisc();
     const r2 = disc.rect();
     const dpr2 = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
-    const pic = picToDomMatrix(m, fluidDomain);
     const shut = fluidShutter(pic, pace, r2.width, r2.height);
     lastRenderedShut = !!shut;
     fluidGL.render({
@@ -573,6 +625,7 @@ export function createFluidLoop(deps) {
   function resetOnLoad() {
     paintHue.clear();
     pendingPaintMoves.clear();
+    heldPaint.clear();
     fluidDomain = null;
     fluidDomainKey = '';
     fluidDomainTopo = '';
@@ -618,6 +671,7 @@ export function createFluidLoop(deps) {
       jetsMode = 'pan';
       paintHue.clear();
       pendingPaintMoves.clear();
+      heldPaint.clear();
       fluidDomain = null;
       fluidDomainKey = '';
       fluidDomainTopo = '';
@@ -646,6 +700,7 @@ export function createFluidLoop(deps) {
     if (wasFluid) {
       paintHue.clear();
       pendingPaintMoves.clear();
+      heldPaint.clear();
       fluidGL.setVisible(false);
       fluidDomain = null;
       fluidDomainKey = '';
@@ -692,7 +747,53 @@ export function createFluidLoop(deps) {
     pendingPaintMoves.clear();
   }
 
-  function onPaintStart(_at, pointerId) {
+  function stepHeldPaint(curPic) {
+    if (heldPaint.size === 0 || !isFluidPrint() || inkMode() !== 'draw' || !fluidDomain || !fluidGL.isActive()) return;
+    const m = deps.getModel();
+    const disc = deps.getDisc ? deps.getDisc() : null;
+    if (!m || !disc) return;
+    const chart = deps.getChartKind();
+    for (const [pid, h] of heldPaint) {
+      const toPt = disc.toPoint(h.lx, h.ly);
+      if (!toPt) {
+        h.picPt = null;
+        h.pic = curPic;
+        h.domKey = fluidDomainKey;
+        h.chart = chart;
+        continue;
+      }
+      if (!h.picPt || !h.pic || h.domKey !== fluidDomainKey || h.chart !== chart) {
+        h.picPt = toPt;
+        h.pic = curPic;
+        h.domKey = fluidDomainKey;
+        h.chart = chart;
+        continue;
+      }
+      const pend = pendingPaintMoves.get(pid);
+      const fromPt = mapHeldPrevPt(m, fluidDomain, h.picPt, h.pic, curPic);
+      if (pend) {
+        if (fromPt) pend.fromPt = fromPt;
+        pend.toPt = toPt;
+        h.picPt = toPt;
+        h.pic = curPic;
+        h.trailed = true;
+        continue;
+      }
+      if (!fromPt) {
+        h.picPt = toPt;
+        h.pic = curPic;
+        continue;
+      }
+      if (paintPtDist(m.kind, fromPt, toPt) > 1e-4) {
+        applyPaintSegment(fromPt, toPt, pid);
+        h.picPt = toPt;
+        h.pic = curPic;
+        h.trailed = true;
+      }
+    }
+  }
+
+  function onPaintStart(at, pointerId, localXY) {
     if (deps.hush) deps.hush();
     pendingPaintMoves.delete(pointerId);
     paintStrokeCount++;
@@ -702,11 +803,32 @@ export function createFluidLoop(deps) {
       nextPaintHue = (nextPaintHue + 0.19) % 1;
       paintHue.set(pointerId, { dark: false, hue: nextPaintHue });
     }
+    if (Array.isArray(localXY) && Number.isFinite(localXY[0]) && Number.isFinite(localXY[1])) {
+      const m = deps.getModel();
+      if (isFluidPrint() && m) ensureFluidDomain(true);
+      const pic = fluidDomain && m ? picToDomMatrix(m, fluidDomain) : null;
+      heldPaint.set(pointerId, {
+        lx: localXY[0],
+        ly: localXY[1],
+        picPt: at || null,
+        pic,
+        domKey: fluidDomainKey,
+        chart: deps.getChartKind(),
+        trailed: false,
+      });
+    } else {
+      heldPaint.delete(pointerId);
+    }
   }
 
-  function onPaintMove(fromPt, toPt, pointerId) {
+  function onPaintMove(fromPt, toPt, pointerId, localXY) {
     const m = deps.getModel();
     if (!isFluidPrint() || inkMode() !== 'draw' || !m || !fluidGL.isActive()) return;
+    const h = heldPaint.get(pointerId);
+    if (h && Array.isArray(localXY) && Number.isFinite(localXY[0]) && Number.isFinite(localXY[1])) {
+      h.lx = localXY[0];
+      h.ly = localXY[1];
+    }
     if (flag('fluid.coalescePaint')) {
       const prev = pendingPaintMoves.get(pointerId);
       if (prev) prev.toPt = toPt;
@@ -715,15 +837,22 @@ export function createFluidLoop(deps) {
       return;
     }
     applyPaintSegment(fromPt, toPt, pointerId);
+    if (h) {
+      h.picPt = toPt;
+      h.pic = fluidDomain ? picToDomMatrix(m, fluidDomain) : null;
+      h.trailed = true;
+    }
     reqFrame('fluid-paint');
   }
 
   function onPaintEnd(pointerId, wasTap, pt, unit, screenXY) {
     flushPaintMoves(pointerId);
+    const held = heldPaint.get(pointerId);
+    heldPaint.delete(pointerId);
     const entry = paintHue.get(pointerId);
     paintHue.delete(pointerId);
     const m = deps.getModel();
-    if (!wasTap || !pt || !isFluidPrint() || inkMode() !== 'draw' || !m) return;
+    if (!wasTap || (held && held.trailed) || !pt || !isFluidPrint() || inkMode() !== 'draw' || !m) return;
     if (deps.isDecomposing()) {
       const hit = deps.hitAt(pt.p, unit);
       if (hit) { deps.choose(deps.promote(hit)); return; }

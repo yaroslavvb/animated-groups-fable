@@ -91,6 +91,16 @@ const CLOCK_SHARE = 0.15;       // (the beat is the interval that this share of 
 const CLOCK_FIRST = 16;         // (nothing is said of the clock before this many intervals)
 const CLOCK_REST_MS = 100;      // (a longer interval is the clock at rest, not a beat of it)
 const CLOCK_RATES = [24, 25, 30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 200, 240];
+const CLOCK_HIGH_HZ = 126;      // (above 120 Hz + 5% snap: require sustained beats & consecutive fast pairs to rule out jitter/split ticks)
+const CLOCK_HIGH_MIN_MS = 1000 / CLOCK_HIGH_HZ;
+/** Whether the current navigator is an iPhone/iPad (including iPadOS desktop-mode UA with touch points), whose displays top out at 120 Hz. */
+export function defaultMaxClockHz(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  if (!nav) return Infinity;
+  const ua = String(nav.userAgent || '');
+  if (/iPad|iPhone|iPod/.test(ua)) return 120;
+  if (/Macintosh/.test(ua) && (nav.maxTouchPoints || 0) > 1) return 120;
+  return Infinity;
+}
 const SHOWN_LATE_MS = 5;        // (the browser's own times, where they are the count: a picture that came to the screen this much later than its frame allows was late. Chrome gives those times in steps of 4 ms, so a picture in time reads up to 3.7 ms late and one a refresh late at least 6.1, on panels of 60, 90, 120 and 144 Hz)
 const IDLE_KEEP = 3.5;          // (a stretch goes on over this many frames in which the page had nothing to draw; after more, the next frame begins a new one)
 const TRUST_REACH = 40;         // (the browser's times are the count for as long as one has come within this many frames)
@@ -103,13 +113,15 @@ export const STEADY_SLOW_SHARE = 0.45;  // (absolute slow-frame ceiling: catches
  * `trust`: the browser's own times for the frames are the count (setTrust says when: Chrome on Android).
  * `absSlowShare`: optional absolute slow-frame ceiling as a share of the frame beat (e.g. STEADY_SLOW_SHARE = 0.45)
  * so steady crawls where `usualMs` is itself elevated still record `slowFrames` and stage culprits in `cause`.
+ * `maxClockHz`: optional upper ceiling for the measured frame-clock Hertz (defaults to 120 on iOS/iPadOS, Infinity elsewhere).
  */
-export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false, absSlowShare = 0 } = {}) {
+export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false, absSlowShare = 0, maxClockHz } = {}) {
   const tRaf = new Float64Array(ring), tPres = new Float64Array(ring), work = new Float64Array(ring), beat = new Float64Array(ring), due = new Float64Array(ring);
   const handMs = new Float32Array(ring).fill(-1);
   const linked = new Uint8Array(ring), judged = new Uint8Array(ring), heavy = new Uint8Array(ring), pos = new Uint8Array(ring);
   const usualBuf = new Float64Array(90), usualSort = new Float64Array(90), latBuf = new Float64Array(64), latSort = new Float64Array(64);
   const active = new Set();
+  const capHz = maxClockHz > 0 ? maxClockHz : defaultMaxClockHz();
   let serial = -1, lastT = 0, inStreak = false, hz = 60, div = 1;
   let clockT = 0, clockPrev = 0;                   // (the last two times the frame clock came and the page had nothing to draw: idle())
   let streakFrom = 0;                              // (the number of the first frame of the stretch of motion that is running, or of the first frame after a reset)
@@ -119,8 +131,9 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
   let events = [], beside = [], besideN = 0, slowFrames = [];
   let lastShown = -1e9, lastHanded = -1e9, answerN = 0, answerHead = 0, answerWorst = 0;
   let trust = !!trust0;
-  const tickGaps = new Float64Array(CLOCK_KEEP), tickSort = new Float64Array(CLOCK_KEEP);
-  let tickLast = 0, tickN = 0, tickHead = 0, tickSince = 0, tickHz = 0;      // (the frame clock's own beat: clock())
+  const tickGaps = new Float64Array(CLOCK_KEEP), tickSort = new Float64Array(CLOCK_KEEP), tickPairSort = new Float64Array(CLOCK_KEEP);
+  const tickCont = new Uint8Array(CLOCK_KEEP);
+  let tickLast = 0, tickN = 0, tickHead = 0, tickSince = 0, tickHz = 0, tickBroken = true; // (the frame clock's own beat: clock())
   const answerBuf = new Float64Array(64), answerSort = new Float64Array(64);
   const notes = new Map();
 
@@ -335,23 +348,82 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
   function clock(t) {
     if (!(t > 0)) return false;
     const dt = t - tickLast;
-    if (!(tickLast > 0) || dt < 0 || dt > CLOCK_REST_MS) { tickLast = t; return false; }
+    if (!(tickLast > 0) || dt < 0 || dt > CLOCK_REST_MS) { tickLast = t; tickBroken = true; return false; }
     if (dt < 3.6) return false;                    // (the same frame again, or a burst of the browser's: no beat of the screen)
     tickLast = t;
-    tickGaps[tickHead] = dt; tickHead = (tickHead + 1) % CLOCK_KEEP; if (tickN < CLOCK_KEEP) tickN++;
+    tickGaps[tickHead] = dt;
+    tickCont[tickHead] = tickBroken ? 0 : 1;
+    tickBroken = false;
+    tickHead = (tickHead + 1) % CLOCK_KEEP;
+    if (tickN < CLOCK_KEEP) tickN++;
     tickSince++;
     if (tickN < CLOCK_FIRST || tickSince < 4) return false;
     tickSince = 0;
     const s = tickSort.subarray(0, tickN);
     s.set(tickGaps.subarray(0, tickN));
     s.sort();
+    const recenter = (seed, loMul = 0.65, hiMul = 1.45) => {
+      let c = seed;
+      for (let pass = 0; pass < 3; pass++) {
+        const lo = loMul * c, hi = hiMul * c;
+        let sum = 0, k = 0;
+        for (let i = 0; i < tickN && s[i] <= hi; i++) if (s[i] >= lo) { sum += s[i]; k++; }
+        if (k > 0) c = sum / k;
+      }
+      return c;
+    };
     const q = s[Math.max(3, Math.floor(CLOCK_SHARE * (tickN - 1)))];
-    let sum = 0, k = 0;
-    for (let i = 0; i < tickN && s[i] <= 1.25 * q; i++) if (s[i] >= 0.75 * q) { sum += s[i]; k++; }
-    const est = 1000 * k / sum;
+    let c = recenter(q, 0.65, 1.45);
+    let est = 1000 / c;
+    if (est > CLOCK_HIGH_HZ) {
+      let tightN = 0;
+      const loT = 0.85 * c, hiT = 1.15 * c;
+      for (let i = 0; i < tickN && s[i] <= hiT; i++) if (s[i] >= loT) tightN++;
+      let pairN = 0, fastPairs = 0;
+      const start = tickN < CLOCK_KEEP ? 0 : tickHead;
+      const hiP = 1.2 * c;
+      for (let i = 1; i < tickN; i++) {
+        const idx = (start + i) % CLOCK_KEEP;
+        if (!tickCont[idx]) continue;
+        const g0 = tickGaps[(start + i - 1) % CLOCK_KEEP];
+        const g1 = tickGaps[idx];
+        tickPairSort[pairN++] = 0.5 * (g0 + g1);
+        if (g0 <= hiP && g1 <= hiP) fastPairs++;
+      }
+      const needTight = Math.max(12, Math.ceil(0.5 * tickN));
+      const needPairs = Math.max(6, Math.floor(0.25 * tickN));
+      if (tightN < needTight) {
+        let firstSlow = 0;
+        while (firstSlow < tickN && s[firstSlow] < CLOCK_HIGH_MIN_MS) firstSlow++;
+        if (firstSlow < tickN) {
+          const slowSeed = s[firstSlow + Math.floor(CLOCK_SHARE * (tickN - 1 - firstSlow))];
+          c = recenter(slowSeed, 0.55, 1.45);
+        } else if (pairN >= 4) {
+          const ps = tickPairSort.subarray(0, pairN);
+          ps.sort();
+          const pSeed = ps[Math.max(2, Math.floor(0.25 * (pairN - 1)))];
+          let pSum = 0, pK = 0;
+          for (let i = 0; i < pairN && ps[i] <= 1.25 * pSeed; i++) if (ps[i] >= 0.75 * pSeed) { pSum += ps[i]; pK++; }
+          if (pK > 0) c = pSum / pK;
+        }
+        est = 1000 / c;
+      } else if (fastPairs < needPairs && pairN >= 4) {
+        const ps = tickPairSort.subarray(0, pairN);
+        ps.sort();
+        const pSeed = ps[Math.max(2, Math.floor(0.25 * (pairN - 1)))];
+        let pSum = 0, pK = 0;
+        for (let i = 0; i < pairN && ps[i] <= 1.25 * pSeed; i++) if (ps[i] >= 0.75 * pSeed) { pSum += ps[i]; pK++; }
+        if (pK > 0) { c = pSum / pK; est = 1000 / c; }
+      }
+    }
+    if (est > capHz) est = capHz;
     let near = CLOCK_RATES[0];
-    for (const r of CLOCK_RATES) if (Math.abs(r - est) < Math.abs(near - est)) near = r;
-    const got = Math.abs(near - est) <= 0.05 * near ? near : Math.round(est);
+    for (const r of CLOCK_RATES) {
+      if (r > capHz) break;
+      if (Math.abs(r - est) < Math.abs(near - est)) near = r;
+    }
+    let got = Math.abs(near - est) <= 0.05 * near ? near : Math.round(est);
+    if (got > capHz) got = capHz;
     if (got === tickHz) return false;
     tickHz = got;
     return true;

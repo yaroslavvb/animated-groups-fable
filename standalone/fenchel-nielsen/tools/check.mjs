@@ -1820,7 +1820,7 @@ section('the print is chosen from a list: prints and cuts', async () => {
   const ls = await state(L);
   const kinds = ls.prints || [];
   const names = await L.locator('#print-menu .print-opt .print-name').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].map((x) => x.dataset.print));
-  ok(ls.print === 'chain' && (await checkedPrint(L)) === 'chain' && names[0] === 'Voronoi chainmail' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi chainmail", and the icon opens a menu; the page can still draw rings and ripples', `(${names.join(', ')})`);
+  ok(ls.print === 'chain' && (await checkedPrint(L)) === 'chain' && names[0] === 'Voronoi' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi", and the icon opens a menu; the page can still draw rings and ripples', `(${names.join(', ')})`);
   ok(values.join() === 'chain,commas,weave,kagome,pebbles,fluid,jets' && ls.listed.join() === values.join() && (await L.getAttribute('#print-pick', 'aria-label')), 'the list holds seven prints (Rings and Ripples have left it; Kagome came after the Weave on 3 Dec, Fluid joined it, and Jets came after Fluid on 4 Dec), and says what it is to a screen reader', `(${values.join(', ')})`);
   let allDrawn = true, why = '';
   const glUsed = {};
@@ -2800,7 +2800,7 @@ section('the picture first: phone', async () => {
       r2: { w: r2.width, h: r2.height, svg: !!b2.querySelector('svg'), text: b2.textContent.trim(), label: b2.getAttribute('aria-label'), onPic: r2.top >= m.top && r2.bottom <= m.bottom && r2.right <= m.right && r2.left > m.left + m.width / 2 && r2.top < m.top + 60 } };
   });
   ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.decGone && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, at the left of one bar; at its far end the print and the ⓘ, each large enough to tap; the scissors are not in it while the pattern is up (his ask, Fri 4 Dec 2026)', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
-  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Voronoi chainmail|Commas|Weave|Kagome|Pebbles|Fluid|Jets', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
+  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Voronoi|Commas|Weave|Kagome|Pebbles|Fluid|Jets', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
   await pickPrint(P, 'weave'); await P.waitForFunction(() => window.fn.state().print === 'weave' && !window.fn.state().moving); await waitFrames(P, 2);
   st = await state(P);
   ok(st.print === 'weave' && /&print=weave$/.test(st.address), 'and what is chosen there is drawn, and written in the address', `(${st.address})`);
@@ -4912,13 +4912,11 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
     await D.waitForFunction(() => !window.fn.play(), null, { timeout: 30000 }); await rest(D);
     const round = apart(b0, await snap(D));
     ok(line && Math.abs(line.len - 2 * Math.acosh(1.5)) < 1e-6 && round.worst < 1e-6 && round.n > 10, 'on 23∞ the slide goes along the shortest closed geodesic (2 arcosh 3/2 long), and after that length the picture is the one it began as', `(length ${line ? line.len.toFixed(6) : '?'}; ${round.worst.toExponential(1)} off over ${round.n} points and cusps)`);
-    // (what stops it: the round arrow, another chart, and the pattern leaving the screen for the Surface, which is
-    // the one way to the scissors since his ask of Fri 4 Dec 2026. The cutting stops it too: it is turned on here by
-    // the page's own interface, as a link that carries a cut turns it on, with the pattern still on the screen.)
+    // (what stops it: the round arrow, the Surface tab leaving the pattern, and the cutting. Since his Hi-Q ask
+    // of Fri 4 Dec 2026 18:04, Play is sticky across chart, print, slider, and orbifold changes.)
     const stops = [];
     for (const [what, act, undo] of [
       ['the round arrow', () => D.click('#reset2'), null],
-      ['another chart', () => D.click('#chart-btn'), async () => { await D.click('#chart-btn'); await rest(D); await D.click('#chart-btn'); }],
       ['the Surface tab', () => D.click('#tab-surface'), () => D.click('#tab-pattern')],
       ['the cutting', () => D.evaluate(() => window.fn.setDecompose(true)), () => D.evaluate(() => window.fn.setDecompose(false))],
     ]) {
@@ -4929,7 +4927,13 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
       if (went || mark !== 'false' || (await playing(D)) || (await pressed(D)) !== 'false') stops.push(what);
       await rest(D);
     }
-    ok(!stops.length, 'the slide is stopped by the round arrow, by another chart, by the Surface tab (the pattern is off the screen then; the scissors are there) and by the cutting, and it does not start again by itself', stops.length ? `(not by ${stops.join(', ')})` : '');
+    ok(!stops.length, 'the slide is stopped by the round arrow, by the Surface tab (the pattern is off the screen then; the scissors are there) and by the cutting, and it does not start again by itself', stops.length ? `(not by ${stops.join(', ')})` : '');
+    await D.click('#go2'); await D.waitForFunction(() => { const p = window.fn.play(); return p && p.kind === 'go' && p.done > 0.02; }, null, { timeout: 3000 });
+    await D.click('#chart-btn'); await waitFrames(D, 4);
+    const keptChart = (await playing(D)) && (await pressed(D)) === 'true';
+    await D.click('#go2'); await rest(D);
+    await D.click('#chart-btn'); await rest(D); await D.click('#chart-btn'); await rest(D);
+    ok(keptChart, 'Play is sticky when switching charts');
     await dc.close();
   }
   // ---- one whole length on other kinds of surface: the flat one, one with handles, one with a mirror, and with the commas' pane;

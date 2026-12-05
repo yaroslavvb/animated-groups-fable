@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { makeModel, parseSignature, setLen, setTw } from '../src/model.js';
 import { buildFluidDomain, foldPoint, MAX_FLUID_CUSPS } from '../src/fluid-domain.js';
 import { apply, mdot } from '../src/hyp.js';
+import { setFlags } from '../src/flags.js';
 import { createFluidGL, FLUID_SHADERS } from '../src/fluid-gl.js';
 import {
   MAX_CUSP_PATCHES,
@@ -17,6 +18,7 @@ import {
   toCuspXY,
   cuspBasis,
   domainVelToCusp,
+  createFluidCuspGL,
 } from '../src/fluid-cusp-gl.js';
 import { TUNE, buildJets, jetPackets } from '../src/jets.js';
 
@@ -133,8 +135,23 @@ test('buildFluidDomain extracts accurate cusps and ideal corners across orbifold
 
 function createMockWebGL2() {
   let nextId = 1;
-  const events = { programsCompiled: 0, drawArraysCalls: 0, uboBindings: 0 };
+  const events = {
+    programsCompiled: 0,
+    drawArraysCalls: 0,
+    uboBindings: 0,
+    drawsByTag: new Map(),
+    deletedPrograms: 0,
+    deletedFbos: 0,
+    deletedTextures: 0,
+    lastDisplayUvUnit: -1,
+  };
   const uniformNames = new Map();
+  let curProg = null;
+  function tagShader(src) {
+    for (const [k, v] of Object.entries(CUSP_SHADERS)) if (v === src) return k;
+    for (const [k, v] of Object.entries(FLUID_SHADERS)) if (v === src) return k;
+    return 'unknown';
+  }
   const gl = {
     VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82,
     ACTIVE_UNIFORMS: 0x8b86, TEXTURE_2D: 0x0de1, TEXTURE0: 0x84c0,
@@ -147,8 +164,8 @@ function createMockWebGL2() {
     SCISSOR_TEST: 0x0c11, BLEND: 0x0be2, DEPTH_TEST: 0x0b71, CULL_FACE: 0x0b44,
     TRIANGLES: 0x0004, INVALID_INDEX: 0xffffffff,
     getExtension: () => ({}),
-    createProgram: () => ({ id: nextId++, uniforms: [] }),
-    deleteProgram: () => {},
+    createProgram: () => ({ id: nextId++, uniforms: [], tag: '' }),
+    deleteProgram: () => { events.deletedPrograms++; },
     createShader: (type) => ({ id: nextId++, type, src: '' }),
     deleteShader: () => {},
     shaderSource: (s, src) => { s.src = src; },
@@ -158,7 +175,10 @@ function createMockWebGL2() {
     },
     getShaderParameter: () => true,
     getShaderInfoLog: () => '',
-    attachShader: (p, s) => { if (s.uniforms) p.uniforms.push(...s.uniforms); },
+    attachShader: (p, s) => {
+      if (s.uniforms) p.uniforms.push(...s.uniforms);
+      if (s.type === gl.FRAGMENT_SHADER) p.tag = tagShader(s.src);
+    },
     linkProgram: (p) => {
       events.programsCompiled++;
       p.uniforms = [...new Set(p.uniforms)];
@@ -170,7 +190,7 @@ function createMockWebGL2() {
     getUniformLocation: (p, name) => ({ p, name }),
     getUniformBlockIndex: () => 0,
     uniformBlockBinding: () => { events.uboBindings++; },
-    useProgram: () => {},
+    useProgram: (p) => { curProg = p; },
     createVertexArray: () => ({ id: nextId++ }),
     bindVertexArray: () => {},
     createBuffer: () => ({ id: nextId++ }),
@@ -179,13 +199,13 @@ function createMockWebGL2() {
     bufferSubData: () => {},
     bindBufferBase: () => {},
     createTexture: () => ({ id: nextId++ }),
-    deleteTexture: () => {},
+    deleteTexture: () => { events.deletedTextures++; },
     bindTexture: () => {},
     activeTexture: () => {},
     texParameteri: () => {},
     texImage2D: () => {},
     createFramebuffer: () => ({ id: nextId++ }),
-    deleteFramebuffer: () => {},
+    deleteFramebuffer: () => { events.deletedFbos++; },
     bindFramebuffer: () => {},
     framebufferTexture2D: () => {},
     checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
@@ -193,8 +213,15 @@ function createMockWebGL2() {
     clearColor: () => {},
     clear: () => {},
     disable: () => {},
-    drawArrays: () => { events.drawArraysCalls++; },
-    uniform1i: () => {}, uniform1f: () => {}, uniform2f: () => {}, uniform3f: () => {}, uniform4f: () => {},
+    drawArrays: () => {
+      events.drawArraysCalls++;
+      const tag = curProg ? curProg.tag : 'unknown';
+      events.drawsByTag.set(tag, (events.drawsByTag.get(tag) || 0) + 1);
+    },
+    uniform1i: (loc, v) => {
+      if (loc && loc.name === 'uDisplayUv') events.lastDisplayUvUnit = v;
+    },
+    uniform1f: () => {}, uniform1fv: () => {}, uniform2f: () => {}, uniform3f: () => {}, uniform4f: () => {},
     uniform2fv: () => {}, uniform3fv: () => {}, uniform4fv: () => {}, uniformMatrix3fv: () => {},
   };
   const listeners = new Map();
@@ -278,6 +305,130 @@ test('createFluidGL lazily initializes cusp solver on cusped domains and handles
     env.listeners.get('webglcontextrestored')();
     assert.equal(f.stats().cuspCount, 1);
     assert.equal(f.step(1 / 60), true);
+  } finally {
+    env.restore();
+  }
+});
+
+test('cusp solver fuses mirror sync + seep, batches splats, reports perfHooks/knobs, caches static displayUvFbo, and paces peripheral cusps', () => {
+  const env = createMockWebGL2();
+  try {
+    let fboPasses = 0;
+    const perf = {
+      registerStage: () => 0,
+      registerGl: () => {},
+      unregisterGl: () => {},
+      startSpan: () => {},
+      endSpan: () => {},
+      addCount: (k, n) => { if (k === 'fboPasses') fboPasses += n; },
+    };
+    const f = createFluidGL(env.overlayCanvas, { perf });
+    f.setVisible(true);
+
+    // 1. Ideal corner (*23i): fused mirror symmetry + fused seep eliminate all CUSP_SYNC_* and CUSP_SEEP_DYE_FS draws
+    const mStar = makeModel(parseSignature('*23i'));
+    const dStar = buildFluidDomain(mStar);
+    f.setDomain(dStar, { preserve: false, burst: false });
+    f.setTuning({ seep: 0.15, seepCap: 0.7, seepReach: 2 });
+    const jetsStar = buildJets(mStar, dStar);
+    for (const pkt of jetPackets(jetsStar, 0.5, 1 / 60)) f.queueSplat(pkt);
+    env.events.drawsByTag.clear();
+    fboPasses = 0;
+    assert.equal(f.step(1 / 60), true);
+    assert.equal(env.events.drawsByTag.get('CUSP_SYNC_VEL_FS') || 0, 0, 'fused *23i must skip CUSP_SYNC_VEL_FS');
+    assert.equal(env.events.drawsByTag.get('CUSP_SYNC_DYE_FS') || 0, 0, 'fused *23i must skip CUSP_SYNC_DYE_FS');
+    assert.equal(env.events.drawsByTag.get('CUSP_SEEP_DYE_FS') || 0, 0, 'fused *23i must fuse CUSP_SEEP_DYE_FS');
+    assert.ok((env.events.drawsByTag.get('CUSP_SPLAT_DYE_FS') || 0) <= 1, 'batched cusp splats collapse to <=1 dye pass');
+    assert.ok(fboPasses > 30, `perfHooks must include cusp FBO passes, got ${fboPasses}`);
+
+    // Unfused fallback restores explicit sync & seep passes
+    setFlags({ 'fluid.fusePasses': false });
+    try {
+      env.events.drawsByTag.clear();
+      assert.equal(f.step(1 / 60), true);
+      assert.ok((env.events.drawsByTag.get('CUSP_SYNC_VEL_FS') || 0) >= 4);
+      assert.ok((env.events.drawsByTag.get('CUSP_SYNC_DYE_FS') || 0) >= 1);
+      assert.equal(env.events.drawsByTag.get('CUSP_SEEP_DYE_FS'), 1);
+    } finally {
+      setFlags({ 'fluid.fusePasses': true });
+    }
+
+    // 2. Knobs: fluid.pressureIters and fluid.dyeAdvect='semilag' reduce cusp passes
+    env.events.drawsByTag.clear();
+    assert.equal(f.step(1 / 60, { pressureIters: 5, dyeAdvect: 'semilag' }), true);
+    assert.equal(env.events.drawsByTag.get('CUSP_PRESSURE_FS'), 5);
+    assert.equal(env.events.drawsByTag.get('CUSP_MACCORMACK_DYE_FS') || 0, 0);
+
+    // 3. Static displayUvFbo caching on stationary cusped views (25i UHP) using texture unit 5
+    const m25i = makeModel(parseSignature('25i'));
+    const d25i = buildFluidDomain(m25i);
+    f.setDomain(d25i, { preserve: false, burst: false });
+    const renderArgs = { W: 800, H: 600, dpr: 2, chart: 'uhp', picToDom: { kind: 'H', M: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, dark: true };
+    env.events.drawsByTag.clear();
+    assert.equal(f.render(renderArgs), true); // streak 0 -> direct DISPLAY_H_FAST_FS
+    assert.equal(env.events.drawsByTag.get('BAKE_DISPLAY_UV_FS') || 0, 0);
+    assert.equal(f.render(renderArgs), true); // streak 1 -> bakes RGBA32F displayUvFbo + draws DISPLAY_CACHED_H_FS
+    assert.equal(env.events.drawsByTag.get('BAKE_DISPLAY_UV_FS'), 1);
+    assert.equal(env.events.drawsByTag.get('DISPLAY_CACHED_H_FS'), 1);
+    assert.equal(env.events.lastDisplayUvUnit, 5, 'uDisplayUv must bind to unit 5 to avoid uCuspDye0..3 on units 1..4');
+    assert.equal(f.render(renderArgs), true); // streak 2 -> reuses cache with 0 rebake!
+    assert.equal(env.events.drawsByTag.get('BAKE_DISPLAY_UV_FS'), 1);
+    assert.equal(env.events.drawsByTag.get('DISPLAY_CACHED_H_FS'), 2);
+
+    // 4. Visibility-gated cusp pacing (fluid.lazyCusp): 23i disc stays 1x, iiii disc staggers velocity
+    const m23i = makeModel(parseSignature('23i'));
+    f.setDomain(buildFluidDomain(m23i), { preserve: false, burst: false });
+    const discArgs = { W: 1280, H: 960, dpr: 2, chart: 'disc', picToDom: { kind: 'H', M: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, dark: true };
+    f.render(discArgs);
+    for (let i = 0; i < 8; i++) f.step(1 / 60);
+    env.events.drawsByTag.clear();
+    f.step(1 / 60);
+    assert.equal(env.events.drawsByTag.get('CUSP_PRESSURE_FS'), 10, 'prominent 23i cusp must stay at full 1x rate');
+    assert.equal(env.events.drawsByTag.get('CUSP_MACCORMACK_DYE_FS'), 1, 'prominent 23i cusp keeps MacCormack dye');
+
+    const m4 = makeModel(parseSignature('iiii'));
+    f.setDomain(buildFluidDomain(m4), { preserve: false, burst: false });
+    f.render(discArgs);
+    for (let i = 0; i < 8; i++) f.step(1 / 60);
+    env.events.drawsByTag.clear();
+    let lazyPress = 0;
+    for (let i = 0; i < 6; i++) {
+      f.step(1 / 60);
+    }
+    lazyPress = env.events.drawsByTag.get('CUSP_PRESSURE_FS') || 0;
+    setFlags({ 'fluid.lazyCusp': false });
+    let fullPress = 0;
+    try {
+      env.events.drawsByTag.clear();
+      for (let i = 0; i < 6; i++) f.step(1 / 60);
+      fullPress = env.events.drawsByTag.get('CUSP_PRESSURE_FS') || 0;
+    } finally {
+      setFlags({ 'fluid.lazyCusp': true });
+    }
+    assert.equal(fullPress, 6 * 4 * 10);
+    assert.ok(lazyPress < fullPress * 0.5, `lazyCusp should cut peripheral iiii velocity/pressure passes by >50% (got ${lazyPress} vs ${fullPress})`);
+  } finally {
+    env.restore();
+  }
+});
+
+test('createFluidCuspGL dispose releases all GL programs, textures, and FBOs', () => {
+  const env = createMockWebGL2();
+  try {
+    const gl = env.overlayCanvas.parentElement ? null : null;
+    void gl;
+    // Create directly through document mock canvas context
+    const ctx = globalThis.document.createElement('canvas').getContext('webgl2');
+    const fmt = { internal: ctx.RGBA16F, format: ctx.RGBA, type: ctx.HALF_FLOAT, filter: ctx.LINEAR };
+    const cg = createFluidCuspGL(ctx, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, lutFmt: fmt });
+    const d25i = buildFluidDomain(makeModel(parseSignature('25i')));
+    cg.setDomain(d25i, { box: { cx: 0, cy: 0, hx: 0.96, hy: 0.96 } });
+    assert.equal(cg.count(), 1);
+    cg.dispose();
+    assert.equal(cg.count(), 0);
+    assert.equal(env.events.deletedPrograms, 17);
+    assert.ok(env.events.deletedFbos >= 11);
+    assert.ok(env.events.deletedTextures >= 11);
   } finally {
     env.restore();
   }

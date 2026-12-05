@@ -6,9 +6,25 @@
 // isotropic 4-point geodesic stencils everywhere on S^2, solves pressure on the full sphere
 // via damped Jacobi (no mirror-copy freeze), and enforces orbifold symmetry G via GPU-baked
 // per-face fold LUTs with exact mirror/cone stabilizer projection.
+//
+// Performance architecture:
+//   - WebGL2 MRT (fluid.sphereMrt): attaches all 6 cubemap faces to COLOR_ATTACHMENT0..5 of a
+//     single framebuffer (or 2x3 faces when MAX_DRAW_BUFFERS is 3..5, falling back cleanly to 6x1
+//     when MRT/2D_ARRAY is absent) and stores fold LUTs in a 6-layer TEXTURE_2D_ARRAY, reducing
+//     6 separate FBO binds + draws per pass down to 1.
+//   - Pass fusion (fluid.fusePasses): fuses syncVel into advectVel, syncDye into advectDye, and
+//     macCormack + seep + syncDye into a single 512x512 dye pass, plus dense 8-packet/64-copy
+//     splat batching.
+
+import { defineFlag, flag } from './flags.js';
+
+defineFlag('fluid.sphereMrt', true, { desc: 'Render all 6 sphere cubemap faces in 1 WebGL2 MRT drawBuffers pass instead of 6 separate FBO binds' });
+defineFlag('fluid.sphereDyeMrt', 0, { type: 'number', desc: 'Override MRT width (0=auto, 1, 3, or 6) for 512x512 sphere dye passes' });
+defineFlag('fluid.fusePasses', true, { desc: 'Fuse clearP and fold-LUT symmetry sync passes into simulation shaders' });
 
 export const MAX_SPHERE_SPLAT_COPIES = 12;
-export const MAX_SPHERE_SPLAT_BATCH = 4;
+export const MAX_SPHERE_SPLAT_BATCH = 8;
+export const MAX_SPHERE_BATCH_COPIES = 64;
 export const MAX_SPHERE_GROUP = 512;
 
 export const SPHERE_SIM_RES_DESKTOP = 96;
@@ -27,6 +43,22 @@ void main() {
   gl_Position = vec4(x, y, 0.0, 1.0);
 }`;
 
+const SPHERE_DISPLAY_VS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uCenter;
+uniform vec2 uSize;
+uniform float uMeshR;
+void main() {
+  // Circumscribed regular 12-gon as 10 wide chord triangles (30 verts, zero hub overdraw)
+  int tri = gl_VertexID / 3;
+  int s = tri + (gl_VertexID - tri * 3);
+  int k = (s & 1) == 0 ? ((12 - (s >> 1)) % 12) : ((s + 1) >> 1);
+  float a = float(k) * 0.5235987755982988;
+  vec2 p = uCenter + uMeshR * vec2(cos(a), sin(a));
+  gl_Position = vec4((p.x / uSize.x) * 2.0 - 1.0, 1.0 - (p.y / uSize.y) * 2.0, 0.0, 1.0);
+}`;
+
 // Exact OpenGL ES 3.0 cube map face directions (GLES 3.0 Spec Table 8.19).
 // For uv = gl_FragCoord.xy / float(res) in (0, 1)^2, sampling textureLod(cube, cubeUnit(face, uv), 0.0)
 // round-trips to the exact texel across all 6 faces, 12 edges, and 8 corners.
@@ -39,6 +71,14 @@ vec3 cubeDir(int face, vec2 uv) {
   if (face == 3) return vec3( st.x, -1.0, -st.y);
   if (face == 4) return vec3( st.x, -st.y,  1.0);
   return vec3(-st.x, -st.y, -1.0);
+}
+vec3 cubeUnitPre(int face, vec2 st, float invLen) {
+  if (face == 0) return vec3( 1.0, -st.y, -st.x) * invLen;
+  if (face == 1) return vec3(-1.0, -st.y,  st.x) * invLen;
+  if (face == 2) return vec3( st.x,  1.0,  st.y) * invLen;
+  if (face == 3) return vec3( st.x, -1.0, -st.y) * invLen;
+  if (face == 4) return vec3( st.x, -st.y,  1.0) * invLen;
+  return vec3(-st.x, -st.y, -1.0) * invLen;
 }
 vec3 cubeUnit(int face, vec2 uv) {
   return normalize(cubeDir(face, uv));
@@ -77,13 +117,16 @@ vec3 parallelTransport(vec3 w, vec3 a, vec3 b) {
   vec3 outV = w - (dot(w, b) / denom) * (a + b);
   return outV - dot(outV, b) * b;
 }
-vec3 rk2Trace(samplerCube velCube, vec3 p, float dt) {
-  vec3 v0 = textureLod(velCube, p, 0.0).xyz;
-  v0 -= dot(v0, p) * p;
+vec3 rk2TraceV0(samplerCube velCube, vec3 p, vec3 v0, float dt) {
   vec3 pMid = geoStep(p, v0, 0.5 * dt);
   vec3 vMid = textureLod(velCube, pMid, 0.0).xyz;
   vec3 vBar = parallelTransport(vMid, pMid, p);
   return geoStep(p, vBar, dt);
+}
+vec3 rk2Trace(samplerCube velCube, vec3 p, float dt) {
+  vec3 v0 = textureLod(velCube, p, 0.0).xyz;
+  v0 -= dot(v0, p) * p;
+  return rk2TraceV0(velCube, p, v0, dt);
 }`;
 
 const GROUP_GLSL = `
@@ -99,20 +142,64 @@ vec3 applyGT(vec3 r0, vec3 r1, vec3 r2, vec3 p) {
   return r0 * p.x + r1 * p.y + r2 * p.z;
 }`;
 
-const BAKE_FOLD_FS = `#version 300 es
+// Build a 1-face, 3-face MRT, or 6-face MRT fragment shader sharing the exact same evalFace() kernel.
+function buildFaceShader({ uniforms, helpers = '', evalBody, usesFold = false }, mrtWidth = 1) {
+  const foldDecl = usesFold
+    ? (mrtWidth > 1
+      ? 'uniform highp sampler2DArray uFoldArr;\n#define FETCH_FOLD(face, ij) texelFetch(uFoldArr, ivec3(ij, face), 0)\n'
+      : 'uniform sampler2D uFoldFace;\n#define FETCH_FOLD(face, ij) texelFetch(uFoldFace, ij, 0)\n')
+    : '';
+  const faceDecl = mrtWidth === 1
+    ? 'uniform int uFace;\nout vec4 o;\n'
+    : mrtWidth === 3
+      ? 'uniform int uFaceBase;\nlayout(location = 0) out vec4 o0;\nlayout(location = 1) out vec4 o1;\nlayout(location = 2) out vec4 o2;\n'
+      : 'layout(location = 0) out vec4 o0;\nlayout(location = 1) out vec4 o1;\nlayout(location = 2) out vec4 o2;\nlayout(location = 3) out vec4 o3;\nlayout(location = 4) out vec4 o4;\nlayout(location = 5) out vec4 o5;\n';
+  const mainBody = mrtWidth === 1
+    ? `void main() {
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  vec2 st = (gl_FragCoord.xy / float(uRes)) * 2.0 - 1.0;
+  float invLen = inversesqrt(1.0 + dot(st, st));
+  o = evalFace(uFace, ij, st, invLen);
+}`
+    : mrtWidth === 3
+      ? `void main() {
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  vec2 st = (gl_FragCoord.xy / float(uRes)) * 2.0 - 1.0;
+  float invLen = inversesqrt(1.0 + dot(st, st));
+  o0 = evalFace(uFaceBase, ij, st, invLen);
+  o1 = evalFace(uFaceBase + 1, ij, st, invLen);
+  o2 = evalFace(uFaceBase + 2, ij, st, invLen);
+}`
+      : `void main() {
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  vec2 st = (gl_FragCoord.xy / float(uRes)) * 2.0 - 1.0;
+  float invLen = inversesqrt(1.0 + dot(st, st));
+  o0 = evalFace(0, ij, st, invLen);
+  o1 = evalFace(1, ij, st, invLen);
+  o2 = evalFace(2, ij, st, invLen);
+  o3 = evalFace(3, ij, st, invLen);
+  o4 = evalFace(4, ij, st, invLen);
+  o5 = evalFace(5, ij, st, invLen);
+}`;
+  return `#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D uGroupTex;
+${uniforms}
+${foldDecl}${faceDecl}${SPHERE_CUBE_GLSL}${helpers}
+vec4 evalFace(int face, ivec2 ij, vec2 st, float invLen) {
+${evalBody}
+}
+${mainBody}`;
+}
+
+const BAKE_FOLD_SPEC = {
+  uniforms: `uniform sampler2D uGroupTex;
 uniform int uGroupSize;
 uniform int uIdIdx;
-uniform int uFace;
 uniform int uRes;
-uniform int uIsVel;
-out vec4 o;
-` + SPHERE_CUBE_GLSL + GROUP_GLSL + `
-void main() {
-  vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 p = cubeUnit(uFace, uv);
+uniform int uIsVel;`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
   int bestK = uIdIdx;
   float bestDot = -2.0;
   int mirrorCount = 0;
@@ -156,41 +243,28 @@ void main() {
   }
 
   if (uIsVel != 0) {
-    if (hasRotStab || mirrorCount >= 2) {
-      o = vec4(-1.0, 0.0, 0.0, 0.0);
-    } else if (mirrorCount == 1) {
-      o = vec4(float(bestK), mirrorN);
-    } else {
-      o = vec4(float(bestK), 0.0, 0.0, 0.0);
-    }
-  } else {
-    o = vec4(float(bestK), 0.0, 0.0, 0.0);
+    if (hasRotStab || mirrorCount >= 2) return vec4(-1.0, 0.0, 0.0, 0.0);
+    if (mirrorCount == 1) return vec4(float(bestK), mirrorN);
+    return vec4(float(bestK), 0.0, 0.0, 0.0);
   }
-}`;
+  return vec4(float(bestK), 0.0, 0.0, 0.0);`,
+};
 
-const SPLAT_VEL_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uTarget;
-uniform sampler2D uFoldFace;
-uniform sampler2D uGroupTex;
+const SPLAT_VEL_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uTarget;
+uniform sampler2D uGrpTex;
 uniform int uUseFold;
 uniform int uIdIdx;
-uniform int uFace;
 uniform int uRes;
-uniform vec3 uSplatQ[48];
-uniform vec3 uSplatV3[48];
+uniform vec3 uSplatQ[64];
+uniform vec3 uSplatV3[64];
 uniform int uPktCount;
-uniform int uPktCopyCount[4];
-uniform float uPktRadius[4];
-out vec4 o;
-` + SPHERE_CUBE_GLSL + GROUP_GLSL + `
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 p = cubeUnit(uFace, uv);
+uniform vec4 uPktRange[8];`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
   vec3 vel = textureLod(uTarget, p, 0.0).xyz;
-  float minR = 1.15 * cubeDelta(p, uRes);
+  float minR = 1.15 * (2.0 / float(uRes)) * invLen;
 
   vec3 q = p;
   vec3 r0 = vec3(1.0, 0.0, 0.0);
@@ -201,14 +275,11 @@ void main() {
   bool hasMirror = false;
 
   if (uUseFold != 0) {
-    vec4 f = texelFetch(uFoldFace, ij, 0);
+    vec4 f = FETCH_FOLD(face, ij);
     int k = int(floor(f.x + 0.5));
-    if (k < 0) {
-      o = vec4(0.0, 0.0, 0.0, 1.0);
-      return;
-    }
+    if (k < 0) return vec4(0.0, 0.0, 0.0, 1.0);
     if (k != uIdIdx) {
-      loadGroupMat(uGroupTex, k, r0, r1, r2);
+      loadGroupMat(uGrpTex, k, r0, r1, r2);
       q = normalize(applyGT(r0, r1, r2, p));
       folded = true;
     }
@@ -219,19 +290,21 @@ void main() {
   }
 
   vec3 vAddQ = vec3(0.0);
-  for (int m = 0; m < 4; m++) {
+  for (int m = 0; m < 8; m++) {
     if (m >= uPktCount) break;
-    int cnt = uPktCopyCount[m];
-    float rEff = max(uPktRadius[m], minR);
+    vec4 pr = uPktRange[m];
+    int iStart = int(pr.x + 0.5);
+    int iEnd = int(pr.y + 0.5);
+    float rEff = max(pr.z, minR);
     float r2Inv = 1.0 / max(1e-6, rEff * rEff);
-    int base = m * 12;
-    for (int j = 0; j < 12; j++) {
-      if (j >= cnt) break;
-      vec3 d = q - uSplatQ[base + j];
-      float w = exp(-dot(d, d) * r2Inv);
-      vec3 vk = uSplatV3[base + j];
-      vk -= dot(vk, q) * q;
-      vAddQ += w * vk;
+    for (int j = iStart; j < iEnd && j < 64; j++) {
+      vec3 d = q - uSplatQ[j];
+      float arg = dot(d, d) * r2Inv;
+      if (arg < 14.0) {
+        vec3 vk = uSplatV3[j];
+        vk -= dot(vk, q) * q;
+        vAddQ += exp(-arg) * vk;
+      }
     }
   }
 
@@ -244,92 +317,79 @@ void main() {
   float sp = length(vel);
   if (!(sp >= 0.0)) vel = vec3(0.0);
   else if (sp > 28.0) vel *= 28.0 / sp;
-  o = vec4(vel, 1.0);
-}`;
+  return vec4(vel, 1.0);`,
+};
 
-const SPLAT_DYE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uTarget;
-uniform sampler2D uFoldFace;
-uniform sampler2D uGroupTex;
+const SPLAT_DYE_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uTarget;
+uniform sampler2D uGrpTex;
 uniform int uUseFold;
 uniform int uIdIdx;
-uniform int uFace;
 uniform int uRes;
-uniform vec3 uSplatQ[48];
+uniform vec3 uSplatQ[64];
 uniform int uPktCount;
-uniform int uPktCopyCount[4];
-uniform vec3 uPktColor[4];
-uniform vec2 uPktParams[4];
-out vec4 o;
-` + SPHERE_CUBE_GLSL + GROUP_GLSL + `
+uniform vec4 uPktRange[8];
+uniform vec3 uPktColor[8];`,
+  helpers: GROUP_GLSL + `
 float splatW(float x, float hard) {
   return hard > 0.5 ? 1.0 - smoothstep(0.42, 1.0, x) : exp(-x);
-}
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 p = cubeUnit(uFace, uv);
+}`,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
   vec4 cur = textureLod(uTarget, p, 0.0);
-  float minR = 0.85 * cubeDelta(p, uRes);
+  float minR = 0.85 * (2.0 / float(uRes)) * invLen;
 
   vec3 q = p;
   if (uUseFold != 0) {
-    vec4 f = texelFetch(uFoldFace, ij, 0);
+    vec4 f = FETCH_FOLD(face, ij);
     int k = int(floor(f.x + 0.5));
     if (k >= 0 && k != uIdIdx) {
       vec3 r0, r1, r2;
-      loadGroupMat(uGroupTex, k, r0, r1, r2);
+      loadGroupMat(uGrpTex, k, r0, r1, r2);
       q = normalize(applyGT(r0, r1, r2, p));
     }
   }
 
-  for (int m = 0; m < 4; m++) {
+  for (int m = 0; m < 8; m++) {
     if (m >= uPktCount) break;
-    int cnt = uPktCopyCount[m];
-    float rEff = max(uPktParams[m].x, minR);
+    vec4 pr = uPktRange[m];
+    int iStart = int(pr.x + 0.5);
+    int iEnd = int(pr.y + 0.5);
+    float rEff = max(pr.z, minR);
     float r2Inv = 1.0 / max(1e-6, rEff * rEff);
-    float hard = uPktParams[m].y;
-    int base = m * 12;
+    float hard = pr.w;
     float wSum = 0.0;
-    for (int j = 0; j < 12; j++) {
-      if (j >= cnt) break;
-      vec3 d = q - uSplatQ[base + j];
-      wSum += splatW(dot(d, d) * r2Inv, hard);
+    for (int j = iStart; j < iEnd && j < 64; j++) {
+      vec3 d = q - uSplatQ[j];
+      float arg = dot(d, d) * r2Inv;
+      if (hard > 0.5 ? arg < 1.0 : arg < 14.0) {
+        wSum += splatW(arg, hard);
+      }
     }
-    wSum = min(1.2, wSum);
-    float alpha = clamp(1.0 - exp(-wSum * (hard > 0.5 ? 0.14 : 1.5)), 0.0, 1.0);
-    vec3 srcRgb = clamp(uPktColor[m], 0.0, 1.0) * alpha;
-    cur = vec4(
-      clamp(srcRgb + cur.rgb * (1.0 - alpha), 0.0, 1.0),
-      clamp(alpha + cur.a * (1.0 - alpha), 0.0, 1.0)
-    );
+    if (wSum > 1e-5) {
+      wSum = min(1.2, wSum);
+      float alpha = clamp(1.0 - exp(-wSum * (hard > 0.5 ? 0.14 : 1.5)), 0.0, 1.0);
+      vec3 srcRgb = clamp(uPktColor[m], 0.0, 1.0) * alpha;
+      cur = vec4(
+        clamp(srcRgb + cur.rgb * (1.0 - alpha), 0.0, 1.0),
+        clamp(alpha + cur.a * (1.0 - alpha), 0.0, 1.0)
+      );
+    }
   }
-  o = cur;
-}`;
+  return cur;`,
+};
 
-const SYNC_VEL_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uVelocity;
-uniform sampler2D uFoldFace;
+const SYNC_VEL_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uVelocity;
 uniform sampler2D uGroupTex;
 uniform int uIdIdx;
-uniform int uFace;
-uniform int uRes;
-out vec4 o;
-` + SPHERE_CUBE_GLSL + GROUP_GLSL + `
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 p = cubeUnit(uFace, uv);
-  vec4 f = texelFetch(uFoldFace, ij, 0);
+uniform int uRes;`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+  vec4 f = FETCH_FOLD(face, ij);
   int k = int(floor(f.x + 0.5));
-  if (k < 0) {
-    o = vec4(0.0, 0.0, 0.0, 1.0);
-    return;
-  }
+  if (k < 0) return vec4(0.0, 0.0, 0.0, 1.0);
   vec3 v;
   if (k == uIdIdx) {
     v = textureLod(uVelocity, p, 0.0).xyz;
@@ -348,75 +408,51 @@ void main() {
   float sp = length(v);
   if (!(sp >= 0.0)) v = vec3(0.0);
   else if (sp > 28.0) v *= 28.0 / sp;
-  o = vec4(v, 1.0);
-}`;
+  return vec4(v, 1.0);`,
+};
 
-const SYNC_DYE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uDye;
-uniform sampler2D uFoldFace;
+const SYNC_DYE_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uDye;
 uniform sampler2D uGroupTex;
 uniform int uIdIdx;
-uniform int uFace;
-uniform int uRes;
-out vec4 o;
-` + SPHERE_CUBE_GLSL + GROUP_GLSL + `
-void main() {
-  ivec2 ij = ivec2(gl_FragCoord.xy);
-  vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 p = cubeUnit(uFace, uv);
-  int k = int(floor(texelFetch(uFoldFace, ij, 0).x + 0.5));
-  if (k < 0 || k == uIdIdx) {
-    o = textureLod(uDye, p, 0.0);
-    return;
-  }
+uniform int uRes;`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+  int k = int(floor(FETCH_FOLD(face, ij).x + 0.5));
+  if (k < 0 || k == uIdIdx) return textureLod(uDye, p, 0.0);
   vec3 r0, r1, r2;
   loadGroupMat(uGroupTex, k, r0, r1, r2);
   vec3 q = normalize(applyGT(r0, r1, r2, p));
-  o = textureLod(uDye, q, 0.0);
-}`;
+  return textureLod(uDye, q, 0.0);`,
+};
 
-const CURL_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uVelocity;
-uniform int uFace;
-uniform int uRes;
-out vec4 o;
-` + SPHERE_CUBE_GLSL + `
-void main() {
-  vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 p = cubeUnit(uFace, uv);
+const CURL_SPEC = {
+  uniforms: `uniform samplerCube uVelocity;
+uniform int uRes;`,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
   vec3 e1, e2;
-  faceFrame(uFace, p, e1, e2);
-  float delta = cubeDelta(p, uRes);
+  faceFrame(face, p, e1, e2);
+  float delta = (2.0 / float(uRes)) * invLen;
   float c = cos(delta), s = sin(delta);
   vec3 vR = textureLod(uVelocity, c * p + s * e1, 0.0).xyz;
   vec3 vL = textureLod(uVelocity, c * p - s * e1, 0.0).xyz;
   vec3 vT = textureLod(uVelocity, c * p + s * e2, 0.0).xyz;
   vec3 vB = textureLod(uVelocity, c * p - s * e2, 0.0).xyz;
   float curl = 0.5 * (dot(vR - vL, e2) - dot(vT - vB, e1));
-  o = vec4(curl, 0.0, 0.0, 1.0);
-}`;
+  return vec4(curl, 0.0, 0.0, 1.0);`,
+};
 
-const VORTICITY_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uVelocity;
+const VORTICITY_SPEC = {
+  uniforms: `uniform samplerCube uVelocity;
 uniform samplerCube uCurl;
-uniform int uFace;
 uniform int uRes;
 uniform float uCurlStrength;
-uniform float uDt;
-out vec4 o;
-` + SPHERE_CUBE_GLSL + `
-void main() {
-  vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 p = cubeUnit(uFace, uv);
+uniform float uDt;`,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
   vec3 e1, e2;
-  faceFrame(uFace, p, e1, e2);
-  float delta = cubeDelta(p, uRes);
+  faceFrame(face, p, e1, e2);
+  float delta = (2.0 / float(uRes)) * invLen;
   float c = cos(delta), s = sin(delta);
   float cC = textureLod(uCurl, p, 0.0).x;
   float cR = abs(textureLod(uCurl, c * p + s * e1, 0.0).x);
@@ -432,49 +468,35 @@ void main() {
   float sp = length(vel);
   if (!(sp >= 0.0)) vel = vec3(0.0);
   else if (sp > 28.0) vel *= 28.0 / sp;
-  o = vec4(vel, 1.0);
-}`;
+  return vec4(vel, 1.0);`,
+};
 
-const DIVERGENCE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uVelocity;
-uniform int uFace;
-uniform int uRes;
-out vec4 o;
-` + SPHERE_CUBE_GLSL + `
-void main() {
-  vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 p = cubeUnit(uFace, uv);
+const DIVERGENCE_SPEC = {
+  uniforms: `uniform samplerCube uVelocity;
+uniform int uRes;`,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
   vec3 e1, e2;
-  faceFrame(uFace, p, e1, e2);
-  float delta = cubeDelta(p, uRes);
+  faceFrame(face, p, e1, e2);
+  float delta = (2.0 / float(uRes)) * invLen;
   float c = cos(delta), s = sin(delta);
   vec3 vR = textureLod(uVelocity, c * p + s * e1, 0.0).xyz;
   vec3 vL = textureLod(uVelocity, c * p - s * e1, 0.0).xyz;
   vec3 vT = textureLod(uVelocity, c * p + s * e2, 0.0).xyz;
   vec3 vB = textureLod(uVelocity, c * p - s * e2, 0.0).xyz;
   float div = (dot(vR - vL, e1) + dot(vT - vB, e2)) / (2.0 * delta);
-  o = vec4(div, 0.0, 0.0, 1.0);
-}`;
+  return vec4(div, 0.0, 0.0, 1.0);`,
+};
 
-const PRESSURE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uPressure;
+const PRESSURE_SPEC = {
+  uniforms: `uniform samplerCube uPressure;
 uniform samplerCube uDivergence;
-uniform int uFace;
 uniform int uRes;
 uniform float uScale;
-uniform float uOmega;
-out vec4 o;
-` + SPHERE_CUBE_GLSL + `
-void main() {
-  vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 p = cubeUnit(uFace, uv);
+uniform float uOmega;`,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
   vec3 e1, e2;
-  faceFrame(uFace, p, e1, e2);
-  float delta = cubeDelta(p, uRes);
+  faceFrame(face, p, e1, e2);
+  float delta = (2.0 / float(uRes)) * invLen;
   float c = cos(delta), s = sin(delta);
   float pC = uScale * textureLod(uPressure, p, 0.0).x;
   float pR = uScale * textureLod(uPressure, c * p + s * e1, 0.0).x;
@@ -484,24 +506,17 @@ void main() {
   float div = textureLod(uDivergence, p, 0.0).x;
   float pJac = 0.25 * (pR + pL + pT + pB - delta * delta * div);
   float pOut = mix(pC, pJac, uOmega);
-  o = vec4(pOut, 0.0, 0.0, 1.0);
-}`;
+  return vec4(pOut, 0.0, 0.0, 1.0);`,
+};
 
-const GRAD_SUB_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uPressure;
+const GRAD_SUB_SPEC = {
+  uniforms: `uniform samplerCube uPressure;
 uniform samplerCube uVelocity;
-uniform int uFace;
-uniform int uRes;
-out vec4 o;
-` + SPHERE_CUBE_GLSL + `
-void main() {
-  vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 p = cubeUnit(uFace, uv);
+uniform int uRes;`,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
   vec3 e1, e2;
-  faceFrame(uFace, p, e1, e2);
-  float delta = cubeDelta(p, uRes);
+  faceFrame(face, p, e1, e2);
+  float delta = (2.0 / float(uRes)) * invLen;
   float c = cos(delta), s = sin(delta);
   float pR = textureLod(uPressure, c * p + s * e1, 0.0).x;
   float pL = textureLod(uPressure, c * p - s * e1, 0.0).x;
@@ -513,122 +528,206 @@ void main() {
   float sp = length(vel);
   if (!(sp >= 0.0)) vel = vec3(0.0);
   else if (sp > 28.0) vel *= 28.0 / sp;
-  o = vec4(vel, 1.0);
-}`;
+  return vec4(vel, 1.0);`,
+};
 
-const ADVECT_VEL_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uVelocity;
-uniform int uFace;
+const ADVECT_VEL_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uVelocity;
+uniform sampler2D uGrpTex;
+uniform int uFuseFold;
+uniform int uIdIdx;
 uniform int uRes;
 uniform float uDt;
-uniform float uDissip;
-out vec4 o;
-` + SPHERE_CUBE_GLSL + `
-void main() {
-  vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 p = cubeUnit(uFace, uv);
-  vec3 pPrev = rk2Trace(uVelocity, p, -uDt);
+uniform float uDissip;`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+  vec3 q = p;
+  vec3 r0 = vec3(1.0, 0.0, 0.0);
+  vec3 r1 = vec3(0.0, 1.0, 0.0);
+  vec3 r2 = vec3(0.0, 0.0, 1.0);
+  bool folded = false;
+  vec3 mirrorN = vec3(0.0);
+  bool hasMirror = false;
+  if (uFuseFold != 0) {
+    vec4 f = FETCH_FOLD(face, ij);
+    int k = int(floor(f.x + 0.5));
+    if (k < 0) return vec4(0.0, 0.0, 0.0, 1.0);
+    if (k != uIdIdx) {
+      loadGroupMat(uGrpTex, k, r0, r1, r2);
+      q = normalize(applyGT(r0, r1, r2, p));
+      folded = true;
+    }
+    if (dot(f.yzw, f.yzw) > 0.25) {
+      mirrorN = normalize(f.yzw);
+      hasMirror = true;
+    }
+  }
+  vec3 pPrev = rk2Trace(uVelocity, q, -uDt);
   vec3 vPrev = textureLod(uVelocity, pPrev, 0.0).xyz;
-  vec3 outV = uDissip * parallelTransport(vPrev, pPrev, p);
+  vec3 outV = uDissip * parallelTransport(vPrev, pPrev, q);
+  if (folded) outV = applyG(r0, r1, r2, outV);
   outV -= dot(outV, p) * p;
+  if (hasMirror) outV -= dot(outV, mirrorN) * mirrorN;
   float sp = length(outV);
   if (!(sp >= 0.0)) outV = vec3(0.0);
   else if (sp > 28.0) outV *= 28.0 / sp;
-  o = vec4(outV, 1.0);
-}`;
+  return vec4(outV, 1.0);`,
+};
 
-const ADVECT_DYE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uVelocity;
+const ADVECT_DYE_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uVelocity;
 uniform samplerCube uDye;
-uniform int uFace;
+uniform sampler2D uGrpTex;
+uniform int uFuseFold;
+uniform int uIdIdx;
 uniform int uRes;
 uniform float uDt;
-uniform float uDissip;
-out vec4 o;
-` + SPHERE_CUBE_GLSL + `
-void main() {
-  vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 p = cubeUnit(uFace, uv);
-  vec3 pPrev = rk2Trace(uVelocity, p, -uDt);
+uniform float uDissip;`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+  vec3 q = p;
+  if (uFuseFold != 0) {
+    int k = int(floor(FETCH_FOLD(face, ij).x + 0.5));
+    if (k >= 0 && k != uIdIdx) {
+      vec3 r0, r1, r2;
+      loadGroupMat(uGrpTex, k, r0, r1, r2);
+      q = normalize(applyGT(r0, r1, r2, p));
+    }
+  }
+  vec3 pPrev = rk2Trace(uVelocity, q, -uDt);
   vec4 outC = uDissip * textureLod(uDye, pPrev, 0.0);
-  o = clamp(outC, vec4(0.0), vec4(1.0));
-}`;
+  return clamp(outC, vec4(0.0), vec4(1.0));`,
+};
 
-const MACCORMACK_DYE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uVelocity;
+const MACCORMACK_DYE_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uVelocity;
 uniform samplerCube uDye;
 uniform samplerCube uDyeHat;
-uniform int uFace;
+uniform sampler2D uGrpTex;
+uniform int uFuseFold;
+uniform int uIdIdx;
 uniform int uRes;
 uniform float uDt;
 uniform float uDissip;
-out vec4 o;
-` + SPHERE_CUBE_GLSL + `
-void main() {
-  vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 p = cubeUnit(uFace, uv);
-  vec3 pBack = rk2Trace(uVelocity, p, -uDt);
-  vec3 pFwd = rk2Trace(uVelocity, p, uDt);
+uniform float uSeepRate;
+uniform float uSeepCap;
+uniform vec2 uReachCS;`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+  vec3 q = p;
+  if (uFuseFold != 0) {
+    int k = int(floor(FETCH_FOLD(face, ij).x + 0.5));
+    if (k >= 0 && k != uIdIdx) {
+      vec3 r0, r1, r2;
+      loadGroupMat(uGrpTex, k, r0, r1, r2);
+      q = normalize(applyGT(r0, r1, r2, p));
+    }
+  }
+  vec3 v0 = textureLod(uVelocity, q, 0.0).xyz;
+  v0 -= dot(v0, q) * q;
+  vec3 pBack = rk2TraceV0(uVelocity, q, v0, -uDt);
+  vec3 pFwd = rk2TraceV0(uVelocity, q, v0, uDt);
 
-  vec4 phi0 = textureLod(uDye, p, 0.0);
-  vec4 phiHat = textureLod(uDyeHat, p, 0.0);
+  vec4 phi0 = textureLod(uDye, q, 0.0);
+  vec4 phiHat = textureLod(uDyeHat, q, 0.0);
   vec4 phiRev = textureLod(uDyeHat, pFwd, 0.0);
   vec4 phiCorr = phiHat + 0.5 * (phi0 - phiRev);
 
   vec3 b1, b2;
   pointFrame(pBack, b1, b2);
   float hd = 0.65 * cubeDelta(pBack, uRes);
-  vec4 s0 = textureLod(uDye, normalize(pBack + hd * ( b1 + b2)), 0.0);
-  vec4 s1 = textureLod(uDye, normalize(pBack + hd * ( b1 - b2)), 0.0);
-  vec4 s2 = textureLod(uDye, normalize(pBack + hd * (-b1 + b2)), 0.0);
-  vec4 s3 = textureLod(uDye, normalize(pBack + hd * (-b1 - b2)), 0.0);
+  vec4 s0 = textureLod(uDye, pBack + hd * ( b1 + b2), 0.0);
+  vec4 s1 = textureLod(uDye, pBack + hd * ( b1 - b2), 0.0);
+  vec4 s2 = textureLod(uDye, pBack + hd * (-b1 + b2), 0.0);
+  vec4 s3 = textureLod(uDye, pBack + hd * (-b1 - b2), 0.0);
   vec4 cMin = min(phiHat, min(min(s0, s1), min(s2, s3)));
   vec4 cMax = max(phiHat, max(max(s0, s1), max(s2, s3)));
 
-  vec4 outC = uDissip * clamp(phiCorr, cMin, cMax);
-  o = clamp(outC, vec4(0.0), vec4(1.0));
-}`;
+  vec4 cur = clamp(uDissip * clamp(phiCorr, cMin, cMax), vec4(0.0), vec4(1.0));
+  if (uSeepRate > 0.0) {
+    float need = uSeepCap - cur.a;
+    if (need > 0.0) {
+      vec3 e1, e2;
+      pointFrame(q, e1, e2);
+      float c = uReachCS.x, s = uReachCS.y;
+      float sd = s * 0.70710678;
+      vec4 sum = textureLod(uDyeHat, c * q + s * e1, 0.0)
+               + textureLod(uDyeHat, c * q - s * e1, 0.0)
+               + textureLod(uDyeHat, c * q + s * e2, 0.0)
+               + textureLod(uDyeHat, c * q - s * e2, 0.0)
+               + textureLod(uDyeHat, c * q + sd * ( e1 + e2), 0.0)
+               + textureLod(uDyeHat, c * q + sd * ( e1 - e2), 0.0)
+               + textureLod(uDyeHat, c * q + sd * (-e1 + e2), 0.0)
+               + textureLod(uDyeHat, c * q + sd * (-e1 - e2), 0.0);
+      float a = 0.125 * sum.a;
+      if (a > 1e-4) {
+        float add = min(need, uSeepRate * a);
+        cur = clamp(cur + add * vec4(sum.rgb / sum.a, 1.0), vec4(0.0), vec4(1.0));
+      }
+    }
+  }
+  return cur;`,
+};
 
-const SEEP_DYE_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform samplerCube uDye;
-uniform int uFace;
+const SEEP_DYE_SPEC = {
+  usesFold: true,
+  uniforms: `uniform samplerCube uDye;
+uniform sampler2D uGrpTex;
+uniform int uFuseFold;
+uniform int uIdIdx;
 uniform int uRes;
 uniform float uRate;
 uniform float uCap;
-uniform float uReachRad;
-out vec4 o;
-` + SPHERE_CUBE_GLSL + `
-void main() {
-  vec2 uv = gl_FragCoord.xy / float(uRes);
-  vec3 p = cubeUnit(uFace, uv);
-  vec4 cur = textureLod(uDye, p, 0.0);
+uniform float uReachRad;`,
+  helpers: GROUP_GLSL,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+  vec3 q = p;
+  if (uFuseFold != 0) {
+    int k = int(floor(FETCH_FOLD(face, ij).x + 0.5));
+    if (k >= 0 && k != uIdIdx) {
+      vec3 r0, r1, r2;
+      loadGroupMat(uGrpTex, k, r0, r1, r2);
+      q = normalize(applyGT(r0, r1, r2, p));
+    }
+  }
+  vec4 cur = textureLod(uDye, q, 0.0);
   float need = uCap - cur.a;
-  if (need <= 0.0) { o = cur; return; }
+  if (need <= 0.0) return cur;
   vec3 e1, e2;
-  faceFrame(uFace, p, e1, e2);
+  pointFrame(q, e1, e2);
   float c = cos(uReachRad), s = sin(uReachRad);
   float sd = s * 0.70710678;
-  vec4 sum = textureLod(uDye, c * p + s * e1, 0.0)
-           + textureLod(uDye, c * p - s * e1, 0.0)
-           + textureLod(uDye, c * p + s * e2, 0.0)
-           + textureLod(uDye, c * p - s * e2, 0.0)
-           + textureLod(uDye, c * p + sd * ( e1 + e2), 0.0)
-           + textureLod(uDye, c * p + sd * ( e1 - e2), 0.0)
-           + textureLod(uDye, c * p + sd * (-e1 + e2), 0.0)
-           + textureLod(uDye, c * p + sd * (-e1 - e2), 0.0);
+  vec4 sum = textureLod(uDye, c * q + s * e1, 0.0)
+           + textureLod(uDye, c * q - s * e1, 0.0)
+           + textureLod(uDye, c * q + s * e2, 0.0)
+           + textureLod(uDye, c * q - s * e2, 0.0)
+           + textureLod(uDye, c * q + sd * ( e1 + e2), 0.0)
+           + textureLod(uDye, c * q + sd * ( e1 - e2), 0.0)
+           + textureLod(uDye, c * q + sd * (-e1 + e2), 0.0)
+           + textureLod(uDye, c * q + sd * (-e1 - e2), 0.0);
   float a = 0.125 * sum.a;
-  if (a <= 1e-4) { o = cur; return; }
+  if (a <= 1e-4) return cur;
   float add = min(need, uRate * a);
-  o = clamp(cur + add * vec4(sum.rgb / sum.a, 1.0), vec4(0.0), vec4(1.0));
-}`;
+  return clamp(cur + add * vec4(sum.rgb / sum.a, 1.0), vec4(0.0), vec4(1.0));`,
+};
+
+const BAKE_FOLD_FS = buildFaceShader(BAKE_FOLD_SPEC, 1);
+const SPLAT_VEL_FS = buildFaceShader(SPLAT_VEL_SPEC, 1);
+const SPLAT_DYE_FS = buildFaceShader(SPLAT_DYE_SPEC, 1);
+const SYNC_VEL_FS = buildFaceShader(SYNC_VEL_SPEC, 1);
+const SYNC_DYE_FS = buildFaceShader(SYNC_DYE_SPEC, 1);
+const CURL_FS = buildFaceShader(CURL_SPEC, 1);
+const VORTICITY_FS = buildFaceShader(VORTICITY_SPEC, 1);
+const DIVERGENCE_FS = buildFaceShader(DIVERGENCE_SPEC, 1);
+const PRESSURE_FS = buildFaceShader(PRESSURE_SPEC, 1);
+const GRAD_SUB_FS = buildFaceShader(GRAD_SUB_SPEC, 1);
+const ADVECT_VEL_FS = buildFaceShader(ADVECT_VEL_SPEC, 1);
+const ADVECT_DYE_FS = buildFaceShader(ADVECT_DYE_SPEC, 1);
+const MACCORMACK_DYE_FS = buildFaceShader(MACCORMACK_DYE_SPEC, 1);
+const SEEP_DYE_FS = buildFaceShader(SEEP_DYE_SPEC, 1);
 
 const DISPLAY_FS = `#version 300 es
 precision highp float;
@@ -683,27 +782,31 @@ void main() {
   float globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
 
   float inkAmt = clamp(dye.a, 0.0, 1.0);
-  vec3 inkCol = inkAmt > 1e-4 ? clamp(dye.rgb / inkAmt, 0.0, 1.0) : vec3(0.0);
-  float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
   float relief = max(dot(dye.rgb, vec3(0.299, 0.587, 0.114)), inkAmt * 0.35);
   float dx = dFdx(relief);
   float dy = dFdy(relief);
-  vec3 nrm = normalize(vec3(-dx * 18.0, dy * 18.0, 1.0));
-  float spec = pow(max(0.0, dot(nrm, normalize(vec3(0.45, 0.65, 0.85)))), 18.0);
-  spec *= smoothstep(1.0, 3.0, -distRim * uDpr);
-
   vec3 groundShaded = ground * globeShade;
-  vec3 col;
-  if (uDark > 0.5) {
-    vec3 litInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum));
-    col = mix(groundShaded, litInk, inkAmt);
-    col += vec3(0.16, 0.20, 0.22) * spec * smoothstep(0.08, 0.45, lum) * inkAmt;
-    col = clamp(col, 0.0, 1.0);
-  } else {
-    vec3 jewel = pow(inkCol, vec3(1.18)) * 0.90;
-    col = mix(groundShaded, jewel, inkAmt);
-    col += vec3(0.12) * spec * smoothstep(0.06, 0.4, inkAmt);
-    col = clamp(col, 0.0, 1.0);
+  vec3 col = groundShaded;
+  if (inkAmt > 1e-4) {
+    vec3 inkCol = clamp(dye.rgb / inkAmt, 0.0, 1.0);
+    float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
+    vec3 nrm = normalize(vec3(-dx * 18.0, dy * 18.0, 1.0));
+    float ndl = max(0.0, dot(nrm, vec3(0.38832158, 0.56090895, 0.73349632)));
+    float s2 = ndl * ndl;
+    float s4 = s2 * s2;
+    float s8 = s4 * s4;
+    float spec = s8 * s8 * s2 * smoothstep(1.0, 3.0, -distRim * uDpr);
+    if (uDark > 0.5) {
+      vec3 litInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum));
+      col = mix(groundShaded, litInk, inkAmt);
+      col += vec3(0.16, 0.20, 0.22) * spec * smoothstep(0.08, 0.45, lum) * inkAmt;
+      col = clamp(col, 0.0, 1.0);
+    } else {
+      vec3 jewel = pow(inkCol, vec3(1.18)) * 0.90;
+      col = mix(groundShaded, jewel, inkAmt);
+      col += vec3(0.12) * spec * smoothstep(0.06, 0.4, inkAmt);
+      col = clamp(col, 0.0, 1.0);
+    }
   }
 
   col = mix(groundShaded, col, rimSoft);
@@ -730,6 +833,28 @@ export const SPHERE_FLUID_SHADERS = Object.freeze({
   maxSplatCopies: MAX_SPHERE_SPLAT_COPIES,
   maxGroup: MAX_SPHERE_GROUP,
 });
+
+/** Build the MRT-variant source for a named shader (exported for unit tests). */
+export function buildSphereMrtShader(name, mrtWidth = 6) {
+  const specs = {
+    BAKE_FOLD_FS: BAKE_FOLD_SPEC,
+    SPLAT_VEL_FS: SPLAT_VEL_SPEC,
+    SPLAT_DYE_FS: SPLAT_DYE_SPEC,
+    SYNC_VEL_FS: SYNC_VEL_SPEC,
+    SYNC_DYE_FS: SYNC_DYE_SPEC,
+    CURL_FS: CURL_SPEC,
+    VORTICITY_FS: VORTICITY_SPEC,
+    DIVERGENCE_FS: DIVERGENCE_SPEC,
+    PRESSURE_FS: PRESSURE_SPEC,
+    GRAD_SUB_FS: GRAD_SUB_SPEC,
+    ADVECT_VEL_FS: ADVECT_VEL_SPEC,
+    ADVECT_DYE_FS: ADVECT_DYE_SPEC,
+    MACCORMACK_DYE_FS: MACCORMACK_DYE_SPEC,
+    SEEP_DYE_FS: SEEP_DYE_SPEC,
+  };
+  const spec = specs[name];
+  return spec ? buildFaceShader(spec, mrtWidth) : null;
+}
 
 /** Pure JS reference of GLES 3.0 cubemap face direction for unit tests and verification. */
 export function cubeDirJS(face, u, v) {
@@ -761,18 +886,23 @@ function toColMajor3(M, out) {
   return out;
 }
 
-export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {}) {
+export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf = null } = {}) {
   const SIM_RES = isPhone ? SPHERE_SIM_RES_PHONE : SPHERE_SIM_RES_DESKTOP;
   const DYE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP;
   const PRESSURE_ITERS = isPhone ? 12 : 14;
 
-  const splatQBuf = new Float32Array(MAX_SPHERE_SPLAT_BATCH * MAX_SPHERE_SPLAT_COPIES * 3);
-  const splatV3Buf = new Float32Array(MAX_SPHERE_SPLAT_BATCH * MAX_SPHERE_SPLAT_COPIES * 3);
-  const pktCopyCountBuf = new Int32Array(MAX_SPHERE_SPLAT_BATCH);
-  const pktRadiusBuf = new Float32Array(MAX_SPHERE_SPLAT_BATCH);
+  let perfHooks = perf || null;
+  let lastFbo = null;
+
+  const splatQBuf = new Float32Array(MAX_SPHERE_BATCH_COPIES * 3);
+  const splatV3Buf = new Float32Array(MAX_SPHERE_BATCH_COPIES * 3);
+  const pktRangeBuf = new Float32Array(MAX_SPHERE_SPLAT_BATCH * 4);
   const pktColorBuf = new Float32Array(MAX_SPHERE_SPLAT_BATCH * 3);
-  const pktParamsBuf = new Float32Array(MAX_SPHERE_SPLAT_BATCH * 2);
   const mat3Scratch = new Float32Array(9);
+
+  function countPass() {
+    if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
+  }
 
   function compileProgram(vsSrc, fsSrc) {
     const prog = gl.createProgram();
@@ -854,7 +984,124 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
     return ok;
   }
 
-  function createCubeFbo(res, fmt) {
+  function probeCubeMrt(facesPerPass, fmt) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, tex);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, fmt.filter);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, fmt.filter);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    for (let face = 0; face < 6; face++) {
+      gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, fmt.internal, 4, 4, 0, fmt.format, fmt.type, null);
+    }
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    const bufs = [];
+    for (let k = 0; k < facesPerPass; k++) {
+      const att = gl.COLOR_ATTACHMENT0 + k;
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, att, gl.TEXTURE_CUBE_MAP_POSITIVE_X + k, tex, 0);
+      bufs.push(att);
+    }
+    gl.drawBuffers(bufs);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+    gl.deleteFramebuffer(fbo);
+    gl.deleteTexture(tex);
+    return ok;
+  }
+
+  function probeArrayMrt(facesPerPass, fmt) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, fmt.internal, 4, 4, 6, 0, fmt.format, fmt.type, null);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    const bufs = [];
+    for (let k = 0; k < facesPerPass; k++) {
+      const att = gl.COLOR_ATTACHMENT0 + k;
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, att, tex, 0, k);
+      bufs.push(att);
+    }
+    gl.drawBuffers(bufs);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+    gl.deleteFramebuffer(fbo);
+    gl.deleteTexture(tex);
+    return ok;
+  }
+
+  const rgba16f = probeCubeFormat(gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+  const r16f = rgba16f && probeCubeFormat(gl.R16F, gl.RED, gl.HALF_FLOAT, gl.LINEAR);
+  const rgba32f2D = probe2DFormat(gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+  const rgba16f2D = probe2DFormat(gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
+  const r16f2D = rgba16f2D && probe2DFormat(gl.R16F, gl.RED, gl.HALF_FLOAT, gl.NEAREST);
+
+  const vecFmt = rgba16f
+    ? { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR }
+    : { internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, filter: gl.LINEAR };
+  const scalarFmt = r16f
+    ? { internal: gl.R16F, format: gl.RED, type: gl.HALF_FLOAT, filter: gl.LINEAR }
+    : vecFmt;
+  const scalarNearestFmt = r16f
+    ? { internal: gl.R16F, format: gl.RED, type: gl.HALF_FLOAT, filter: gl.NEAREST }
+    : { ...vecFmt, filter: gl.NEAREST };
+  // Keep 32-bit exact mirror normals on tiny 96x96x6 foldSim (884 KB), while packing 512x512x6 foldDye
+  // (integer group index 0..511, exact in FP16) into R16F (3.1 MB instead of 25.2 MB — 8x less DRAM traffic!).
+  const foldSimFmt = rgba32f2D
+    ? { internal: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT }
+    : rgba16f2D
+      ? { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT }
+      : { internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE };
+  const foldDyeFmt = r16f2D
+    ? { internal: gl.R16F, format: gl.RED, type: gl.HALF_FLOAT }
+    : foldSimFmt;
+
+  // Probe WebGL2 MRT capability (6 faces in 1 pass when >= 6, else 2x3 when >= 3, else 6x1 fallback).
+  let hwMrtWidth = 1;
+  const hasMrtApi = typeof gl.drawBuffers === 'function'
+    && typeof gl.getParameter === 'function'
+    && typeof gl.texImage3D === 'function'
+    && typeof gl.framebufferTextureLayer === 'function'
+    && gl.TEXTURE_2D_ARRAY !== undefined
+    && gl.MAX_DRAW_BUFFERS !== undefined
+    && gl.MAX_COLOR_ATTACHMENTS !== undefined;
+  if (hasMrtApi) {
+    const maxDraw = gl.getParameter(gl.MAX_DRAW_BUFFERS) || 0;
+    const maxAtt = gl.getParameter(gl.MAX_COLOR_ATTACHMENTS) || 0;
+    const cap = Math.min(maxDraw, maxAtt);
+    if (cap >= 6
+      && probeCubeMrt(6, vecFmt) && probeCubeMrt(6, scalarFmt)
+      && probeArrayMrt(6, foldSimFmt) && probeArrayMrt(6, foldDyeFmt)) {
+      hwMrtWidth = 6;
+    } else if (cap >= 3
+      && probeCubeMrt(3, vecFmt) && probeCubeMrt(3, scalarFmt)
+      && probeArrayMrt(3, foldSimFmt) && probeArrayMrt(3, foldDyeFmt)) {
+      hwMrtWidth = 3;
+    }
+  }
+
+  function currentMrtWidth() {
+    return (hwMrtWidth > 1 && flag('fluid.sphereMrt') !== false) ? hwMrtWidth : 1;
+  }
+
+  function currentDyeMrtWidth(simMrtW = currentMrtWidth()) {
+    if (simMrtW === 1) return 1;
+    const ov = Number(flag('fluid.sphereDyeMrt')) || 0;
+    if (ov === 1) return 1;
+    if (ov === 3 && hwMrtWidth >= 3) return 3;
+    if (ov === 6 && hwMrtWidth >= 6) return 6;
+    // On TBDR GPUs (Apple Metal, Mali, PowerVR), 3x RGBA16F = 24 B/px fits in the fast 32 B/px tile tier
+    // (6x RGBA16F = 48 B/px spills tile memory & doubles register pressure at 512x512).
+    return simMrtW === 6 ? 3 : simMrtW;
+  }
+
+  function createCubeFbo(res, fmt, alsoMrt3 = false) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, tex);
     gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, fmt.filter);
@@ -876,14 +1123,50 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
       const fbo = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, target, tex, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (hwMrtWidth === 1) gl.clear(gl.COLOR_BUFFER_BIT);
       fbos[face] = fbo;
+    }
+    let mrtFbos = null;
+    if (hwMrtWidth > 1) {
+      const passes = 6 / hwMrtWidth;
+      mrtFbos = new Array(passes);
+      for (let p = 0; p < passes; p++) {
+        const fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        const bufs = [];
+        for (let k = 0; k < hwMrtWidth; k++) {
+          const att = gl.COLOR_ATTACHMENT0 + k;
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, att, gl.TEXTURE_CUBE_MAP_POSITIVE_X + p * hwMrtWidth + k, tex, 0);
+          bufs.push(att);
+        }
+        gl.drawBuffers(bufs);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        mrtFbos[p] = fbo;
+      }
+    }
+    let mrt3Fbos = null;
+    if (alsoMrt3 && hwMrtWidth === 6) {
+      mrt3Fbos = new Array(2);
+      for (let p = 0; p < 2; p++) {
+        const fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        const bufs = [];
+        for (let k = 0; k < 3; k++) {
+          const att = gl.COLOR_ATTACHMENT0 + k;
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, att, gl.TEXTURE_CUBE_MAP_POSITIVE_X + p * 3 + k, tex, 0);
+          bufs.push(att);
+        }
+        gl.drawBuffers(bufs);
+        mrt3Fbos[p] = fbo;
+      }
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
     return {
       tex,
       fbos,
+      mrtFbos,
+      mrt3Fbos,
       res,
       attach(unit) {
         gl.activeTexture(gl.TEXTURE0 + unit);
@@ -893,9 +1176,9 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
     };
   }
 
-  function createDoubleCubeFbo(res, fmt) {
-    let a = createCubeFbo(res, fmt);
-    let b = createCubeFbo(res, fmt);
+  function createDoubleCubeFbo(res, fmt, alsoMrt3 = false) {
+    let a = createCubeFbo(res, fmt, alsoMrt3);
+    let b = createCubeFbo(res, fmt, alsoMrt3);
     return {
       res,
       get read() { return a; },
@@ -936,49 +1219,92 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
     return faces;
   }
 
-  const rgba16f = probeCubeFormat(gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
-  const r16f = rgba16f && probeCubeFormat(gl.R16F, gl.RED, gl.HALF_FLOAT, gl.LINEAR);
-  const rgba16f2D = probe2DFormat(gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const r16f2D = rgba16f2D && probe2DFormat(gl.R16F, gl.RED, gl.HALF_FLOAT, gl.NEAREST);
-
-  const vecFmt = rgba16f
-    ? { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR }
-    : { internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, filter: gl.LINEAR };
-  const scalarFmt = r16f
-    ? { internal: gl.R16F, format: gl.RED, type: gl.HALF_FLOAT, filter: gl.LINEAR }
-    : vecFmt;
-  const scalarNearestFmt = r16f
-    ? { internal: gl.R16F, format: gl.RED, type: gl.HALF_FLOAT, filter: gl.NEAREST }
-    : { ...vecFmt, filter: gl.NEAREST };
-  const foldSimFmt = rgba16f2D
-    ? { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT }
-    : { internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE };
-  const foldDyeFmt = r16f2D
-    ? { internal: gl.R16F, format: gl.RED, type: gl.HALF_FLOAT }
-    : foldSimFmt;
+  function createFaceArrayFbo(res, fmt) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, fmt.internal, res, res, 6, 0, fmt.format, fmt.type, null);
+    const passes = 6 / hwMrtWidth;
+    const mrtFbos = new Array(passes);
+    gl.clearColor(0, 0, 0, 0);
+    gl.viewport(0, 0, res, res);
+    for (let p = 0; p < passes; p++) {
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      const bufs = [];
+      for (let k = 0; k < hwMrtWidth; k++) {
+        const att = gl.COLOR_ATTACHMENT0 + k;
+        gl.framebufferTextureLayer(gl.FRAMEBUFFER, att, tex, 0, p * hwMrtWidth + k);
+        bufs.push(att);
+      }
+      gl.drawBuffers(bufs);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      mrtFbos[p] = fbo;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+    return {
+      tex,
+      mrtFbos,
+      res,
+      attach(unit) {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+        return unit;
+      },
+    };
+  }
 
   const formatName = rgba16f ? (r16f ? 'R16F/RGBA16F' : 'RGBA16F') : 'RGBA8';
 
-  const bakeFoldP = compileProgram(QUAD_VS, BAKE_FOLD_FS);
-  const splatVelP = compileProgram(QUAD_VS, SPLAT_VEL_FS);
-  const splatDyeP = compileProgram(QUAD_VS, SPLAT_DYE_FS);
-  const syncVelP = compileProgram(QUAD_VS, SYNC_VEL_FS);
-  const syncDyeP = compileProgram(QUAD_VS, SYNC_DYE_FS);
-  const curlP = compileProgram(QUAD_VS, CURL_FS);
-  const vorticityP = compileProgram(QUAD_VS, VORTICITY_FS);
-  const divP = compileProgram(QUAD_VS, DIVERGENCE_FS);
-  const pressureP = compileProgram(QUAD_VS, PRESSURE_FS);
-  const gradSubP = compileProgram(QUAD_VS, GRAD_SUB_FS);
-  const advectVelP = compileProgram(QUAD_VS, ADVECT_VEL_FS);
-  const advectDyeP = compileProgram(QUAD_VS, ADVECT_DYE_FS);
-  const macCormackDyeP = compileProgram(QUAD_VS, MACCORMACK_DYE_FS);
-  const seepDyeP = compileProgram(QUAD_VS, SEEP_DYE_FS);
-  const displayP = compileProgram(QUAD_VS, DISPLAY_FS);
+  const simProgSets = { 1: null, 3: null, 6: null };
+  const dyeProgSets = { 1: null, 3: null, 6: null };
+  function getSimProgs(w) {
+    if (simProgSets[w]) return simProgSets[w];
+    const mk = (spec, fallback1) => compileProgram(QUAD_VS, w === 1 ? fallback1 : buildFaceShader(spec, w));
+    const set = {
+      bakeFoldP: mk(BAKE_FOLD_SPEC, BAKE_FOLD_FS),
+      splatVelP: mk(SPLAT_VEL_SPEC, SPLAT_VEL_FS),
+      syncVelP: mk(SYNC_VEL_SPEC, SYNC_VEL_FS),
+      curlP: mk(CURL_SPEC, CURL_FS),
+      vorticityP: mk(VORTICITY_SPEC, VORTICITY_FS),
+      divP: mk(DIVERGENCE_SPEC, DIVERGENCE_FS),
+      pressureP: mk(PRESSURE_SPEC, PRESSURE_FS),
+      gradSubP: mk(GRAD_SUB_SPEC, GRAD_SUB_FS),
+      advectVelP: mk(ADVECT_VEL_SPEC, ADVECT_VEL_FS),
+    };
+    simProgSets[w] = set;
+    return set;
+  }
+  function getDyeProgs(w) {
+    if (dyeProgSets[w]) return dyeProgSets[w];
+    const mk = (spec, fallback1) => compileProgram(QUAD_VS, w === 1 ? fallback1 : buildFaceShader(spec, w));
+    const set = {
+      splatDyeP: mk(SPLAT_DYE_SPEC, SPLAT_DYE_FS),
+      syncDyeP: mk(SYNC_DYE_SPEC, SYNC_DYE_FS),
+      advectDyeP: mk(ADVECT_DYE_SPEC, ADVECT_DYE_FS),
+      macCormackDyeP: mk(MACCORMACK_DYE_SPEC, MACCORMACK_DYE_FS),
+      seepDyeP: mk(SEEP_DYE_SPEC, SEEP_DYE_FS),
+    };
+    dyeProgSets[w] = set;
+    return set;
+  }
+
+  // Compile active program set + display shader upfront (9 sim + 5 dye + 1 display = 15 programs total).
+  {
+    const initSimW = currentMrtWidth();
+    getSimProgs(initSimW);
+    getDyeProgs(currentDyeMrtWidth(initSimW));
+  }
+  const displayP = compileProgram(SPHERE_DISPLAY_VS, DISPLAY_FS);
 
   const ownedVao = emptyVao || gl.createVertexArray();
   const velCube = createDoubleCubeFbo(SIM_RES, vecFmt);
-  const dyeCube = createDoubleCubeFbo(DYE_RES, vecFmt);
-  const dyeTmpCube = createCubeFbo(DYE_RES, vecFmt);
+  const dyeCube = createDoubleCubeFbo(DYE_RES, vecFmt, true);
+  const dyeTmpCube = createCubeFbo(DYE_RES, vecFmt, true);
   const pressureCube = createDoubleCubeFbo(SIM_RES, scalarFmt);
   const divCube = createCubeFbo(SIM_RES, scalarNearestFmt);
   const curlCube = createCubeFbo(SIM_RES, scalarFmt);
@@ -986,8 +1312,12 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
   // Lazily allocated on first domain with |G| > 1 so bare sphere `1` allocates zero fold LUTs.
   let foldSimFaces = null;
   let foldDyeFaces = null;
+  let foldSimArr = null;
+  let foldDyeArr = null;
   let groupTex = null;
-  let bakedDomainKey = null;
+  let uploadedGroupKey = null;
+  let bakedSingleKey = null;
+  let bakedMrtKey = null;
   let currentDomain = null;
   let groupSize = 1;
   let idIdx = 0;
@@ -1000,19 +1330,51 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
     gl.bindVertexArray(ownedVao);
   }
 
-  function blitCube(cubeTarget, faceLoc, onFace = null) {
+  function blitCube(cubeTarget, prog, mrtW, foldSrc = null, foldUnit = 1) {
     const res = cubeTarget.res;
     gl.viewport(0, 0, res, res);
+    const fboList = mrtW === 3
+      ? (cubeTarget.mrt3Fbos || (hwMrtWidth === 3 ? cubeTarget.mrtFbos : null))
+      : (mrtW === 6 ? cubeTarget.mrtFbos : null);
+    if (mrtW > 1 && fboList) {
+      if (foldSrc && prog.u.uFoldArr !== undefined && prog.u.uFoldArr !== null) {
+        gl.uniform1i(prog.u.uFoldArr, foldSrc.attach(foldUnit));
+      }
+      const passes = fboList.length;
+      for (let p = 0; p < passes; p++) {
+        if (mrtW === 3 && prog.u.uFaceBase !== undefined && prog.u.uFaceBase !== null) {
+          gl.uniform1i(prog.u.uFaceBase, p * 3);
+        }
+        const fbo = fboList[p];
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        lastFbo = fbo;
+        countPass();
+      }
+      return;
+    }
     for (let face = 0; face < 6; face++) {
-      gl.uniform1i(faceLoc, face);
-      if (onFace) onFace(face);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, cubeTarget.fbos[face]);
+      gl.uniform1i(prog.u.uFace, face);
+      if (foldSrc && prog.u.uFoldFace !== undefined && prog.u.uFoldFace !== null) {
+        gl.uniform1i(prog.u.uFoldFace, foldSrc[face].attach(foldUnit));
+      }
+      const fbo = cubeTarget.fbos[face];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      lastFbo = fbo;
+      countPass();
     }
   }
 
   function clearCube(cube) {
     gl.viewport(0, 0, cube.res, cube.res);
+    if (cube.mrtFbos) {
+      for (let p = 0; p < cube.mrtFbos.length; p++) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, cube.mrtFbos[p]);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+      return;
+    }
     for (let face = 0; face < 6; face++) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, cube.fbos[face]);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1032,10 +1394,11 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
     clearCube(pressureCube.write);
     clearCube(divCube);
     clearCube(curlCube);
+    lastFbo = null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  function ensureFoldResources() {
+  function ensureGroupTex() {
     if (!groupTex) {
       groupTex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, groupTex);
@@ -1045,8 +1408,17 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.bindTexture(gl.TEXTURE_2D, null);
     }
-    if (!foldSimFaces) foldSimFaces = createFace2DFbos(SIM_RES, foldSimFmt);
-    if (!foldDyeFaces) foldDyeFaces = createFace2DFbos(DYE_RES, foldDyeFmt);
+  }
+
+  function ensureFoldResources(mrtW) {
+    ensureGroupTex();
+    if (mrtW > 1) {
+      if (!foldSimArr) foldSimArr = createFaceArrayFbo(SIM_RES, foldSimFmt);
+      if (!foldDyeArr) foldDyeArr = createFaceArrayFbo(DYE_RES, foldDyeFmt);
+    } else {
+      if (!foldSimFaces) foldSimFaces = createFace2DFbos(SIM_RES, foldSimFmt);
+      if (!foldDyeFaces) foldDyeFaces = createFace2DFbos(DYE_RES, foldDyeFmt);
+    }
   }
 
   function attachGroupTex(unit) {
@@ -1055,7 +1427,7 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
     return unit;
   }
 
-  function bakeGroupAndFolds(domain) {
+  function bakeGroupAndFolds(domain, mrtW = currentMrtWidth()) {
     const group = Array.isArray(domain.group) && domain.group.length > 0
       ? domain.group
       : [[1, 0, 0, 0, 1, 0, 0, 0, 1]];
@@ -1067,107 +1439,132 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
       return;
     }
 
-    ensureFoldResources();
-    if (bakedDomainKey === domain.key) return;
-    bakedDomainKey = domain.key;
+    ensureFoldResources(mrtW);
+    const alreadyBaked = mrtW > 1 ? (bakedMrtKey === domain.key) : (bakedSingleKey === domain.key);
+    if (alreadyBaked) return;
 
-    const p0raw = domain.p0 || [0.17, 0.31, 0.935];
-    const p0Len = Math.hypot(p0raw[0], p0raw[1], p0raw[2]) || 1;
-    const p0x = p0raw[0] / p0Len, p0y = p0raw[1] / p0Len, p0z = p0raw[2] / p0Len;
+    if (uploadedGroupKey !== domain.key) {
+      uploadedGroupKey = domain.key;
+      const p0raw = domain.p0 || [0.17, 0.31, 0.935];
+      const p0Len = Math.hypot(p0raw[0], p0raw[1], p0raw[2]) || 1;
+      const p0x = p0raw[0] / p0Len, p0y = p0raw[1] / p0Len, p0z = p0raw[2] / p0Len;
 
-    let bestId = 0;
-    let bestIdErr = Infinity;
-    // 4 texels wide x G rows tall RGBA32F:
-    //   x=0: row 0 of g_k, x=1: row 1 of g_k, x=2: row 2 of g_k, x=3: (g_k * p0, det(g_k))
-    const gData = new Float32Array(4 * G * 4);
-    for (let k = 0; k < G; k++) {
-      const g = group[k];
-      const err = Math.abs(g[0] - 1) + Math.abs(g[4] - 1) + Math.abs(g[8] - 1)
-        + Math.abs(g[1]) + Math.abs(g[2]) + Math.abs(g[3])
-        + Math.abs(g[5]) + Math.abs(g[6]) + Math.abs(g[7]);
-      if (err < bestIdErr) { bestIdErr = err; bestId = k; }
+      let bestId = 0;
+      let bestIdErr = Infinity;
+      // 4 texels wide x G rows tall RGBA32F:
+      //   x=0: row 0 of g_k, x=1: row 1 of g_k, x=2: row 2 of g_k, x=3: (g_k * p0, det(g_k))
+      const gData = new Float32Array(4 * G * 4);
+      for (let k = 0; k < G; k++) {
+        const g = group[k];
+        const err = Math.abs(g[0] - 1) + Math.abs(g[4] - 1) + Math.abs(g[8] - 1)
+          + Math.abs(g[1]) + Math.abs(g[2]) + Math.abs(g[3])
+          + Math.abs(g[5]) + Math.abs(g[6]) + Math.abs(g[7]);
+        if (err < bestIdErr) { bestIdErr = err; bestId = k; }
 
-      const qx = g[0] * p0x + g[1] * p0y + g[2] * p0z;
-      const qy = g[3] * p0x + g[4] * p0y + g[5] * p0z;
-      const qz = g[6] * p0x + g[7] * p0y + g[8] * p0z;
-      const ql = Math.hypot(qx, qy, qz) || 1;
-      const d = det3(g) >= 0 ? 1.0 : -1.0;
+        const qx = g[0] * p0x + g[1] * p0y + g[2] * p0z;
+        const qy = g[3] * p0x + g[4] * p0y + g[5] * p0z;
+        const qz = g[6] * p0x + g[7] * p0y + g[8] * p0z;
+        const ql = Math.hypot(qx, qy, qz) || 1;
+        const d = det3(g) >= 0 ? 1.0 : -1.0;
 
-      const row = k * 16;
-      gData[row] = g[0];      gData[row + 1] = g[1];  gData[row + 2] = g[2];  gData[row + 3] = 0.0;
-      gData[row + 4] = g[3];  gData[row + 5] = g[4];  gData[row + 6] = g[5];  gData[row + 7] = 0.0;
-      gData[row + 8] = g[6];  gData[row + 9] = g[7];  gData[row + 10] = g[8]; gData[row + 11] = 0.0;
-      gData[row + 12] = qx / ql;
-      gData[row + 13] = qy / ql;
-      gData[row + 14] = qz / ql;
-      gData[row + 15] = d;
+        const row = k * 16;
+        gData[row] = g[0];      gData[row + 1] = g[1];  gData[row + 2] = g[2];  gData[row + 3] = 0.0;
+        gData[row + 4] = g[3];  gData[row + 5] = g[4];  gData[row + 6] = g[5];  gData[row + 7] = 0.0;
+        gData[row + 8] = g[6];  gData[row + 9] = g[7];  gData[row + 10] = g[8]; gData[row + 11] = 0.0;
+        gData[row + 12] = qx / ql;
+        gData[row + 13] = qy / ql;
+        gData[row + 14] = qz / ql;
+        gData[row + 15] = d;
+      }
+      idIdx = bestId;
+
+      gl.bindTexture(gl.TEXTURE_2D, groupTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, G, 0, gl.RGBA, gl.FLOAT, gData);
+      gl.bindTexture(gl.TEXTURE_2D, null);
     }
-    idIdx = bestId;
 
-    gl.bindTexture(gl.TEXTURE_2D, groupTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, G, 0, gl.RGBA, gl.FLOAT, gData);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-
+    const ps = getSimProgs(mrtW);
     setPassState();
-    gl.useProgram(bakeFoldP.prog);
-    gl.uniform1i(bakeFoldP.u.uGroupTex, attachGroupTex(0));
-    gl.uniform1i(bakeFoldP.u.uGroupSize, G);
-    gl.uniform1i(bakeFoldP.u.uIdIdx, idIdx);
+    gl.useProgram(ps.bakeFoldP.prog);
+    gl.uniform1i(ps.bakeFoldP.u.uGroupTex, attachGroupTex(0));
+    gl.uniform1i(ps.bakeFoldP.u.uGroupSize, G);
+    gl.uniform1i(ps.bakeFoldP.u.uIdIdx, idIdx);
 
-    // Bake foldSimFaces[0..5]
-    gl.uniform1i(bakeFoldP.u.uRes, SIM_RES);
-    gl.uniform1i(bakeFoldP.u.uIsVel, 1);
-    gl.viewport(0, 0, SIM_RES, SIM_RES);
-    for (let face = 0; face < 6; face++) {
-      gl.uniform1i(bakeFoldP.u.uFace, face);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, foldSimFaces[face].fbo);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    }
-
-    // Bake foldDyeFaces[0..5]
-    gl.uniform1i(bakeFoldP.u.uRes, DYE_RES);
-    gl.uniform1i(bakeFoldP.u.uIsVel, 0);
-    gl.viewport(0, 0, DYE_RES, DYE_RES);
-    for (let face = 0; face < 6; face++) {
-      gl.uniform1i(bakeFoldP.u.uFace, face);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, foldDyeFaces[face].fbo);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (mrtW > 1) {
+      bakedMrtKey = domain.key;
+      // Bake foldSimArr (6 layers in 1 or 2 MRT draws)
+      gl.uniform1i(ps.bakeFoldP.u.uRes, SIM_RES);
+      gl.uniform1i(ps.bakeFoldP.u.uIsVel, 1);
+      gl.viewport(0, 0, SIM_RES, SIM_RES);
+      for (let p = 0; p < foldSimArr.mrtFbos.length; p++) {
+        if (mrtW === 3 && ps.bakeFoldP.u.uFaceBase !== null) gl.uniform1i(ps.bakeFoldP.u.uFaceBase, p * 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, foldSimArr.mrtFbos[p]);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        countPass();
+      }
+      // Bake foldDyeArr
+      gl.uniform1i(ps.bakeFoldP.u.uRes, DYE_RES);
+      gl.uniform1i(ps.bakeFoldP.u.uIsVel, 0);
+      gl.viewport(0, 0, DYE_RES, DYE_RES);
+      for (let p = 0; p < foldDyeArr.mrtFbos.length; p++) {
+        if (mrtW === 3 && ps.bakeFoldP.u.uFaceBase !== null) gl.uniform1i(ps.bakeFoldP.u.uFaceBase, p * 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, foldDyeArr.mrtFbos[p]);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        countPass();
+      }
+    } else {
+      bakedSingleKey = domain.key;
+      // Bake foldSimFaces[0..5]
+      gl.uniform1i(ps.bakeFoldP.u.uRes, SIM_RES);
+      gl.uniform1i(ps.bakeFoldP.u.uIsVel, 1);
+      gl.viewport(0, 0, SIM_RES, SIM_RES);
+      for (let face = 0; face < 6; face++) {
+        gl.uniform1i(ps.bakeFoldP.u.uFace, face);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, foldSimFaces[face].fbo);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        countPass();
+      }
+      // Bake foldDyeFaces[0..5]
+      gl.uniform1i(ps.bakeFoldP.u.uRes, DYE_RES);
+      gl.uniform1i(ps.bakeFoldP.u.uIsVel, 0);
+      gl.viewport(0, 0, DYE_RES, DYE_RES);
+      for (let face = 0; face < 6; face++) {
+        gl.uniform1i(ps.bakeFoldP.u.uFace, face);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, foldDyeFaces[face].fbo);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        countPass();
+      }
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  function runSyncVel() {
+  function runSyncVel(ps, mrtW) {
     if (groupSize <= 1) return;
-    gl.useProgram(syncVelP.prog);
-    gl.uniform1i(syncVelP.u.uVelocity, velCube.read.attach(0));
-    gl.uniform1i(syncVelP.u.uGroupTex, attachGroupTex(2));
-    gl.uniform1i(syncVelP.u.uIdIdx, idIdx);
-    gl.uniform1i(syncVelP.u.uRes, SIM_RES);
-    blitCube(velCube.write, syncVelP.u.uFace, (face) => {
-      gl.uniform1i(syncVelP.u.uFoldFace, foldSimFaces[face].attach(1));
-    });
+    gl.useProgram(ps.syncVelP.prog);
+    gl.uniform1i(ps.syncVelP.u.uVelocity, velCube.read.attach(0));
+    gl.uniform1i(ps.syncVelP.u.uGroupTex, attachGroupTex(2));
+    gl.uniform1i(ps.syncVelP.u.uIdIdx, idIdx);
+    gl.uniform1i(ps.syncVelP.u.uRes, SIM_RES);
+    blitCube(velCube.write, ps.syncVelP, mrtW, mrtW > 1 ? foldSimArr : foldSimFaces, 1);
     velCube.swap();
   }
 
-  function runSyncDye(srcCube, dstCube) {
+  function runSyncDye(srcCube, dstCube, ps, mrtW) {
     if (groupSize <= 1) return;
-    gl.useProgram(syncDyeP.prog);
-    gl.uniform1i(syncDyeP.u.uDye, srcCube.attach(0));
-    gl.uniform1i(syncDyeP.u.uGroupTex, attachGroupTex(2));
-    gl.uniform1i(syncDyeP.u.uIdIdx, idIdx);
-    gl.uniform1i(syncDyeP.u.uRes, DYE_RES);
-    blitCube(dstCube, syncDyeP.u.uFace, (face) => {
-      gl.uniform1i(syncDyeP.u.uFoldFace, foldDyeFaces[face].attach(1));
-    });
+    gl.useProgram(ps.syncDyeP.prog);
+    gl.uniform1i(ps.syncDyeP.u.uDye, srcCube.attach(0));
+    gl.uniform1i(ps.syncDyeP.u.uGroupTex, attachGroupTex(2));
+    gl.uniform1i(ps.syncDyeP.u.uIdIdx, idIdx);
+    gl.uniform1i(ps.syncDyeP.u.uRes, DYE_RES);
+    blitCube(dstCube, ps.syncDyeP, mrtW, mrtW > 1 ? foldDyeArr : foldDyeFaces, 1);
   }
 
-  function applySplatPackets(splats) {
+  function applySplatPackets(splats, psSim, psDye, simMrtW, dyeMrtW) {
     if (!splats || !splats.length || !currentDomain) return;
     const useFold = groupSize > 1 ? 1 : 0;
+    const simFold = useFold ? (simMrtW > 1 ? foldSimArr : foldSimFaces) : null;
+    const dyeFold = useFold ? (dyeMrtW > 1 ? foldDyeArr : foldDyeFaces) : null;
 
-    // Collect valid sphere packets and process in batches of MAX_SPHERE_SPLAT_BATCH (4).
-    // Velocity push packets and dye packets are batched separately so inkOnly wells never
-    // trigger velocity passes and 3-4 simultaneous jets execute in a single cubemap pass.
     const velPkts = [];
     const dyePkts = [];
     for (let i = 0; i < splats.length; i++) {
@@ -1179,83 +1576,117 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
       if (!pkt.inkOnly) velPkts.push(pkt);
     }
 
-    for (let off = 0; off < velPkts.length; off += MAX_SPHERE_SPLAT_BATCH) {
-      const n = Math.min(MAX_SPHERE_SPLAT_BATCH, velPkts.length - off);
-      for (let m = 0; m < n; m++) {
-        const pkt = velPkts[off + m];
-        const copies = pkt.splats || pkt.copies || [];
-        const cnt = Math.min(MAX_SPHERE_SPLAT_COPIES, copies.length);
-        pktCopyCountBuf[m] = cnt;
-        pktRadiusBuf[m] = pkt.radius || currentDomain.splatRadius || 0.14;
-        const base = m * MAX_SPHERE_SPLAT_COPIES * 3;
-        for (let j = 0; j < cnt; j++) {
-          const cp = copies[j];
-          splatQBuf[base + j * 3] = cp.p[0];
-          splatQBuf[base + j * 3 + 1] = cp.p[1];
-          splatQBuf[base + j * 3 + 2] = cp.p[2];
-          splatV3Buf[base + j * 3] = cp.v[0];
-          splatV3Buf[base + j * 3 + 1] = cp.v[1];
-          splatV3Buf[base + j * 3 + 2] = cp.v[2];
-        }
+    // Densely packed velocity splats (up to 8 packets / 64 copies per cubemap pass)
+    const flushVel = (pktCount) => {
+      if (pktCount <= 0) return;
+      gl.useProgram(psSim.splatVelP.prog);
+      gl.uniform1i(psSim.splatVelP.u.uTarget, velCube.read.attach(0));
+      if (psSim.splatVelP.u.uFoldFace !== undefined && psSim.splatVelP.u.uFoldFace !== null) {
+        gl.uniform1i(psSim.splatVelP.u.uFoldFace, 1);
       }
-      gl.useProgram(splatVelP.prog);
-      gl.uniform1i(splatVelP.u.uTarget, velCube.read.attach(0));
-      gl.uniform1i(splatVelP.u.uFoldFace, 1);
-      gl.uniform1i(splatVelP.u.uGroupTex, useFold ? attachGroupTex(2) : 2);
-      gl.uniform1i(splatVelP.u.uUseFold, useFold);
-      gl.uniform1i(splatVelP.u.uIdIdx, idIdx);
-      gl.uniform1i(splatVelP.u.uRes, SIM_RES);
-      gl.uniform3fv(splatVelP.u.uSplatQ, splatQBuf);
-      gl.uniform3fv(splatVelP.u.uSplatV3, splatV3Buf);
-      gl.uniform1i(splatVelP.u.uPktCount, n);
-      gl.uniform1iv(splatVelP.u.uPktCopyCount, pktCopyCountBuf);
-      gl.uniform1fv(splatVelP.u.uPktRadius, pktRadiusBuf);
-      blitCube(velCube.write, splatVelP.u.uFace, useFold ? (face) => {
-        gl.uniform1i(splatVelP.u.uFoldFace, foldSimFaces[face].attach(1));
-      } : null);
+      if (psSim.splatVelP.u.uFoldArr !== undefined && psSim.splatVelP.u.uFoldArr !== null) {
+        gl.uniform1i(psSim.splatVelP.u.uFoldArr, 1);
+      }
+      gl.uniform1i(psSim.splatVelP.u.uGrpTex, useFold ? attachGroupTex(2) : 2);
+      gl.uniform1i(psSim.splatVelP.u.uUseFold, useFold);
+      gl.uniform1i(psSim.splatVelP.u.uIdIdx, idIdx);
+      gl.uniform1i(psSim.splatVelP.u.uRes, SIM_RES);
+      gl.uniform3fv(psSim.splatVelP.u.uSplatQ, splatQBuf);
+      gl.uniform3fv(psSim.splatVelP.u.uSplatV3, splatV3Buf);
+      gl.uniform1i(psSim.splatVelP.u.uPktCount, pktCount);
+      gl.uniform4fv(psSim.splatVelP.u.uPktRange, pktRangeBuf);
+      blitCube(velCube.write, psSim.splatVelP, simMrtW, simFold, 1);
       velCube.swap();
-    }
+    };
 
-    for (let off = 0; off < dyePkts.length; off += MAX_SPHERE_SPLAT_BATCH) {
-      const n = Math.min(MAX_SPHERE_SPLAT_BATCH, dyePkts.length - off);
-      for (let m = 0; m < n; m++) {
-        const pkt = dyePkts[off + m];
-        const copies = pkt.splats || pkt.copies || [];
-        const cnt = Math.min(MAX_SPHERE_SPLAT_COPIES, copies.length);
-        const radius = pkt.radius || currentDomain.splatRadius || 0.14;
-        const dyeRadius = pkt.dyeRadius || radius;
-        const color = pkt.color || [0.3, 0.85, 0.8];
-        pktCopyCountBuf[m] = cnt;
-        pktColorBuf[m * 3] = color[0];
-        pktColorBuf[m * 3 + 1] = color[1];
-        pktColorBuf[m * 3 + 2] = color[2];
-        pktParamsBuf[m * 2] = dyeRadius;
-        pktParamsBuf[m * 2 + 1] = pkt.inkOnly ? 1.0 : 0.0;
-        const base = m * MAX_SPHERE_SPLAT_COPIES * 3;
-        for (let j = 0; j < cnt; j++) {
-          const cp = copies[j];
-          splatQBuf[base + j * 3] = cp.p[0];
-          splatQBuf[base + j * 3 + 1] = cp.p[1];
-          splatQBuf[base + j * 3 + 2] = cp.p[2];
-        }
+    let vPkts = 0, vCopies = 0;
+    for (let i = 0; i < velPkts.length; i++) {
+      const pkt = velPkts[i];
+      const copies = pkt.splats || pkt.copies || [];
+      const cnt = Math.min(MAX_SPHERE_SPLAT_COPIES, copies.length);
+      if (vPkts >= MAX_SPHERE_SPLAT_BATCH || vCopies + cnt > MAX_SPHERE_BATCH_COPIES) {
+        flushVel(vPkts);
+        vPkts = 0;
+        vCopies = 0;
       }
-      gl.useProgram(splatDyeP.prog);
-      gl.uniform1i(splatDyeP.u.uTarget, dyeCube.read.attach(0));
-      gl.uniform1i(splatDyeP.u.uFoldFace, 1);
-      gl.uniform1i(splatDyeP.u.uGroupTex, useFold ? attachGroupTex(2) : 2);
-      gl.uniform1i(splatDyeP.u.uUseFold, useFold);
-      gl.uniform1i(splatDyeP.u.uIdIdx, idIdx);
-      gl.uniform1i(splatDyeP.u.uRes, DYE_RES);
-      gl.uniform3fv(splatDyeP.u.uSplatQ, splatQBuf);
-      gl.uniform1i(splatDyeP.u.uPktCount, n);
-      gl.uniform1iv(splatDyeP.u.uPktCopyCount, pktCopyCountBuf);
-      gl.uniform3fv(splatDyeP.u.uPktColor, pktColorBuf);
-      gl.uniform2fv(splatDyeP.u.uPktParams, pktParamsBuf);
-      blitCube(dyeCube.write, splatDyeP.u.uFace, useFold ? (face) => {
-        gl.uniform1i(splatDyeP.u.uFoldFace, foldDyeFaces[face].attach(1));
-      } : null);
-      dyeCube.swap();
+      const start = vCopies;
+      const radius = pkt.radius || currentDomain.splatRadius || 0.14;
+      for (let j = 0; j < cnt; j++) {
+        const cp = copies[j];
+        const o3 = vCopies * 3;
+        splatQBuf[o3] = cp.p[0];
+        splatQBuf[o3 + 1] = cp.p[1];
+        splatQBuf[o3 + 2] = cp.p[2];
+        splatV3Buf[o3] = cp.v[0];
+        splatV3Buf[o3 + 1] = cp.v[1];
+        splatV3Buf[o3 + 2] = cp.v[2];
+        vCopies++;
+      }
+      const o4 = vPkts * 4;
+      pktRangeBuf[o4] = start;
+      pktRangeBuf[o4 + 1] = vCopies;
+      pktRangeBuf[o4 + 2] = radius;
+      pktRangeBuf[o4 + 3] = 0.0;
+      vPkts++;
     }
+    if (vPkts > 0) flushVel(vPkts);
+
+    // Densely packed dye splats (up to 8 packets / 64 copies per cubemap pass — fits 3 jets + 3 wells in 1 pass!)
+    const flushDye = (pktCount) => {
+      if (pktCount <= 0) return;
+      gl.useProgram(psDye.splatDyeP.prog);
+      gl.uniform1i(psDye.splatDyeP.u.uTarget, dyeCube.read.attach(0));
+      if (psDye.splatDyeP.u.uFoldFace !== undefined && psDye.splatDyeP.u.uFoldFace !== null) {
+        gl.uniform1i(psDye.splatDyeP.u.uFoldFace, 1);
+      }
+      if (psDye.splatDyeP.u.uFoldArr !== undefined && psDye.splatDyeP.u.uFoldArr !== null) {
+        gl.uniform1i(psDye.splatDyeP.u.uFoldArr, 1);
+      }
+      gl.uniform1i(psDye.splatDyeP.u.uGrpTex, useFold ? attachGroupTex(2) : 2);
+      gl.uniform1i(psDye.splatDyeP.u.uUseFold, useFold);
+      gl.uniform1i(psDye.splatDyeP.u.uIdIdx, idIdx);
+      gl.uniform1i(psDye.splatDyeP.u.uRes, DYE_RES);
+      gl.uniform3fv(psDye.splatDyeP.u.uSplatQ, splatQBuf);
+      gl.uniform1i(psDye.splatDyeP.u.uPktCount, pktCount);
+      gl.uniform4fv(psDye.splatDyeP.u.uPktRange, pktRangeBuf);
+      gl.uniform3fv(psDye.splatDyeP.u.uPktColor, pktColorBuf);
+      blitCube(dyeCube.write, psDye.splatDyeP, dyeMrtW, dyeFold, 1);
+      dyeCube.swap();
+    };
+
+    let dPkts = 0, dCopies = 0;
+    for (let i = 0; i < dyePkts.length; i++) {
+      const pkt = dyePkts[i];
+      const copies = pkt.splats || pkt.copies || [];
+      const cnt = Math.min(MAX_SPHERE_SPLAT_COPIES, copies.length);
+      if (dPkts >= MAX_SPHERE_SPLAT_BATCH || dCopies + cnt > MAX_SPHERE_BATCH_COPIES) {
+        flushDye(dPkts);
+        dPkts = 0;
+        dCopies = 0;
+      }
+      const start = dCopies;
+      const radius = pkt.radius || currentDomain.splatRadius || 0.14;
+      const dyeRadius = pkt.dyeRadius || radius;
+      const color = pkt.color || [0.3, 0.85, 0.8];
+      for (let j = 0; j < cnt; j++) {
+        const cp = copies[j];
+        const o3 = dCopies * 3;
+        splatQBuf[o3] = cp.p[0];
+        splatQBuf[o3 + 1] = cp.p[1];
+        splatQBuf[o3 + 2] = cp.p[2];
+        dCopies++;
+      }
+      const o4 = dPkts * 4;
+      pktRangeBuf[o4] = start;
+      pktRangeBuf[o4 + 1] = dCopies;
+      pktRangeBuf[o4 + 2] = dyeRadius;
+      pktRangeBuf[o4 + 3] = pkt.inkOnly ? 1.0 : 0.0;
+      pktColorBuf[dPkts * 3] = color[0];
+      pktColorBuf[dPkts * 3 + 1] = color[1];
+      pktColorBuf[dPkts * 3 + 2] = color[2];
+      dPkts++;
+    }
+    if (dPkts > 0) flushDye(dPkts);
   }
 
   return {
@@ -1264,16 +1695,24 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
     dyeRes: 2 * DYE_RES,
     pressureIters: PRESSURE_ITERS,
     format: formatName,
+    isFloat: rgba16f,
+    hwMrtWidth,
+    mrtWidth: () => currentMrtWidth(),
+    lastWrittenFbo: () => lastFbo,
+    setPerf(p) { perfHooks = p || null; },
 
     setDomain(domain, { preserve = false } = {}) {
       if (!domain || domain.kind !== 'S') return;
       currentDomain = domain;
-      bakeGroupAndFolds(domain);
+      const mrtW = currentMrtWidth();
+      bakeGroupAndFolds(domain, mrtW);
       setPassState();
       if (preserve) {
         if (groupSize > 1) {
-          runSyncVel();
-          runSyncDye(dyeCube.read, dyeCube.write);
+          const dyeMrtW = currentDyeMrtWidth(mrtW);
+          if (dyeMrtW === 1 && mrtW > 1) bakeGroupAndFolds(domain, 1);
+          runSyncVel(getSimProgs(mrtW), mrtW);
+          runSyncDye(dyeCube.read, dyeCube.write, getDyeProgs(dyeMrtW), dyeMrtW);
           dyeCube.swap();
         }
       } else {
@@ -1282,124 +1721,205 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
       gl.bindTexture(gl.TEXTURE_2D, null);
+      if (mrtW > 1 && gl.TEXTURE_2D_ARRAY !== undefined) gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
     },
 
     clear() {
       clearAll();
     },
 
-    step({ dt = 1 / 60, splats = null, velFade = 0.985, dyeFade = 0.9975, curlStrength = 28.0, seepRate = 0, seepCap = 0.7, seepReach = 2 } = {}) {
+    step({
+      dt = 1 / 60,
+      splats = null,
+      velFade = 0.985,
+      dyeFade = 0.9975,
+      curlStrength = 28.0,
+      seepRate = 0,
+      seepCap = 0.7,
+      seepReach = 2,
+      pressureIters = undefined,
+      dyeAdvect = undefined,
+      useFuse = undefined,
+    } = {}) {
       if (!currentDomain) return false;
+      const mrtW = currentMrtWidth();
+      const dyeMrtW = currentDyeMrtWidth(mrtW);
+      const fuse = useFuse !== undefined ? !!useFuse : flag('fluid.fusePasses') !== false;
+      const iters = Number.isFinite(pressureIters) && pressureIters >= 1 ? Math.round(pressureIters) : PRESSURE_ITERS;
+      const advMode = dyeAdvect === 'semilag' ? 'semilag' : 'maccormack';
+      const useFold = groupSize > 1 ? 1 : 0;
+
+      // If fluid.sphereMrt / sphereDyeMrt was toggled live, ensure the matching fold LUT format is baked.
+      if (useFold) {
+        bakeGroupAndFolds(currentDomain, mrtW);
+        if (dyeMrtW === 1 && mrtW > 1) bakeGroupAndFolds(currentDomain, 1);
+      }
+
+      const ps = getSimProgs(mrtW);
+      const psDye = getDyeProgs(dyeMrtW);
+      const simFold = useFold ? (mrtW > 1 ? foldSimArr : foldSimFaces) : null;
+      const dyeFold = useFold ? (dyeMrtW > 1 ? foldDyeArr : foldDyeFaces) : null;
       setPassState();
 
       if (splats && splats.length > 0) {
-        applySplatPackets(splats);
+        applySplatPackets(splats, ps, psDye, mrtW, dyeMrtW);
       }
 
       // 1. Curl on S^2
-      gl.useProgram(curlP.prog);
-      gl.uniform1i(curlP.u.uVelocity, velCube.read.attach(0));
-      gl.uniform1i(curlP.u.uRes, SIM_RES);
-      blitCube(curlCube, curlP.u.uFace);
+      gl.useProgram(ps.curlP.prog);
+      gl.uniform1i(ps.curlP.u.uVelocity, velCube.read.attach(0));
+      gl.uniform1i(ps.curlP.u.uRes, SIM_RES);
+      blitCube(curlCube, ps.curlP, mrtW);
 
       // 2. Vorticity confinement on S^2
-      gl.useProgram(vorticityP.prog);
-      gl.uniform1i(vorticityP.u.uVelocity, velCube.read.attach(0));
-      gl.uniform1i(vorticityP.u.uCurl, curlCube.attach(1));
-      gl.uniform1i(vorticityP.u.uRes, SIM_RES);
-      gl.uniform1f(vorticityP.u.uCurlStrength, curlStrength);
-      gl.uniform1f(vorticityP.u.uDt, dt);
-      blitCube(velCube.write, vorticityP.u.uFace);
+      gl.useProgram(ps.vorticityP.prog);
+      gl.uniform1i(ps.vorticityP.u.uVelocity, velCube.read.attach(0));
+      gl.uniform1i(ps.vorticityP.u.uCurl, curlCube.attach(1));
+      gl.uniform1i(ps.vorticityP.u.uRes, SIM_RES);
+      gl.uniform1f(ps.vorticityP.u.uCurlStrength, curlStrength);
+      gl.uniform1f(ps.vorticityP.u.uDt, dt);
+      blitCube(velCube.write, ps.vorticityP, mrtW);
       velCube.swap();
 
       // 3. Covariant divergence on S^2
-      gl.useProgram(divP.prog);
-      gl.uniform1i(divP.u.uVelocity, velCube.read.attach(0));
-      gl.uniform1i(divP.u.uRes, SIM_RES);
-      blitCube(divCube, divP.u.uFace);
+      gl.useProgram(ps.divP.prog);
+      gl.uniform1i(ps.divP.u.uVelocity, velCube.read.attach(0));
+      gl.uniform1i(ps.divP.u.uRes, SIM_RES);
+      blitCube(divCube, ps.divP, mrtW);
 
       // 4. Full-sphere damped Jacobi pressure solve (warm-start 0.8 on iter 0, NO domain-copy freeze)
-      gl.useProgram(pressureP.prog);
-      gl.uniform1i(pressureP.u.uDivergence, divCube.attach(1));
-      gl.uniform1i(pressureP.u.uRes, SIM_RES);
-      gl.uniform1f(pressureP.u.uOmega, PRESSURE_OMEGA);
-      for (let i = 0; i < PRESSURE_ITERS; i++) {
-        gl.uniform1f(pressureP.u.uScale, i === 0 ? 0.8 : 1.0);
-        gl.uniform1i(pressureP.u.uPressure, pressureCube.read.attach(0));
-        blitCube(pressureCube.write, pressureP.u.uFace);
+      gl.useProgram(ps.pressureP.prog);
+      gl.uniform1i(ps.pressureP.u.uDivergence, divCube.attach(1));
+      gl.uniform1i(ps.pressureP.u.uRes, SIM_RES);
+      gl.uniform1f(ps.pressureP.u.uOmega, PRESSURE_OMEGA);
+      for (let i = 0; i < iters; i++) {
+        gl.uniform1f(ps.pressureP.u.uScale, i === 0 ? 0.8 : 1.0);
+        gl.uniform1i(ps.pressureP.u.uPressure, pressureCube.read.attach(0));
+        blitCube(pressureCube.write, ps.pressureP, mrtW);
         pressureCube.swap();
       }
 
       // 5. Pressure gradient subtraction
-      gl.useProgram(gradSubP.prog);
-      gl.uniform1i(gradSubP.u.uPressure, pressureCube.read.attach(0));
-      gl.uniform1i(gradSubP.u.uVelocity, velCube.read.attach(1));
-      gl.uniform1i(gradSubP.u.uRes, SIM_RES);
-      blitCube(velCube.write, gradSubP.u.uFace);
+      gl.useProgram(ps.gradSubP.prog);
+      gl.uniform1i(ps.gradSubP.u.uPressure, pressureCube.read.attach(0));
+      gl.uniform1i(ps.gradSubP.u.uVelocity, velCube.read.attach(1));
+      gl.uniform1i(ps.gradSubP.u.uRes, SIM_RES);
+      blitCube(velCube.write, ps.gradSubP, mrtW);
       velCube.swap();
 
       // 6. Velocity RK2 geodesic advection + exact parallel transport
       const velDissip = Math.pow(velFade, dt * 60.0);
-      gl.useProgram(advectVelP.prog);
-      gl.uniform1i(advectVelP.u.uVelocity, velCube.read.attach(0));
-      gl.uniform1i(advectVelP.u.uRes, SIM_RES);
-      gl.uniform1f(advectVelP.u.uDt, dt);
-      gl.uniform1f(advectVelP.u.uDissip, velDissip);
-      blitCube(velCube.write, advectVelP.u.uFace);
+      gl.useProgram(ps.advectVelP.prog);
+      gl.uniform1i(ps.advectVelP.u.uVelocity, velCube.read.attach(0));
+      if (ps.advectVelP.u.uFoldFace !== undefined && ps.advectVelP.u.uFoldFace !== null) gl.uniform1i(ps.advectVelP.u.uFoldFace, 1);
+      if (ps.advectVelP.u.uFoldArr !== undefined && ps.advectVelP.u.uFoldArr !== null) gl.uniform1i(ps.advectVelP.u.uFoldArr, 1);
+      gl.uniform1i(ps.advectVelP.u.uGrpTex, 2);
+      gl.uniform1i(ps.advectVelP.u.uFuseFold, 0);
+      gl.uniform1i(ps.advectVelP.u.uIdIdx, idIdx);
+      gl.uniform1i(ps.advectVelP.u.uRes, SIM_RES);
+      gl.uniform1f(ps.advectVelP.u.uDt, dt);
+      gl.uniform1f(ps.advectVelP.u.uDissip, velDissip);
+      blitCube(velCube.write, ps.advectVelP, mrtW);
       velCube.swap();
 
-      // 7. Orbifold symmetry sync ONCE per step after advectVel (skipped when |G| == 1)
-      if (groupSize > 1) runSyncVel();
+      // 7. Orbifold velocity symmetry sync (1 tiny 96x96 MRT-6 pass; bilinear read smooths high-order *532 mirror/cone junctions)
+      if (useFold) runSyncVel(ps, mrtW);
 
-      // 8. Dye RK2 advection predictor -> dyeTmpCube (with syncDye if |G| > 1)
+      // 8. Dye RK2 advection predictor (+ fused syncDye when fluid.fusePasses is on)
       const dyeDissip = Math.pow(dyeFade, dt * 60.0);
-      gl.useProgram(advectDyeP.prog);
-      gl.uniform1i(advectDyeP.u.uVelocity, velCube.read.attach(0));
-      gl.uniform1i(advectDyeP.u.uDye, dyeCube.read.attach(1));
-      gl.uniform1i(advectDyeP.u.uRes, DYE_RES);
-      gl.uniform1f(advectDyeP.u.uDt, dt);
-      gl.uniform1f(advectDyeP.u.uDissip, 1.0);
-      if (groupSize > 1) {
-        blitCube(dyeCube.write, advectDyeP.u.uFace);
-        runSyncDye(dyeCube.write, dyeTmpCube);
+      const fuseDyeSync = useFold && fuse ? 1 : 0;
+      const effSeep = seepRate > 0 && seepCap > 0 ? 1.0 - Math.pow(1.0 - seepRate, dt * 60.0) : 0.0;
+      const reachRad = seepReach * (Math.PI / 512.0);
+
+      gl.useProgram(psDye.advectDyeP.prog);
+      gl.uniform1i(psDye.advectDyeP.u.uVelocity, velCube.read.attach(0));
+      gl.uniform1i(psDye.advectDyeP.u.uDye, dyeCube.read.attach(1));
+      if (psDye.advectDyeP.u.uFoldFace !== undefined && psDye.advectDyeP.u.uFoldFace !== null) gl.uniform1i(psDye.advectDyeP.u.uFoldFace, 2);
+      if (psDye.advectDyeP.u.uFoldArr !== undefined && psDye.advectDyeP.u.uFoldArr !== null) gl.uniform1i(psDye.advectDyeP.u.uFoldArr, 2);
+      gl.uniform1i(psDye.advectDyeP.u.uGrpTex, fuseDyeSync ? attachGroupTex(3) : 3);
+      gl.uniform1i(psDye.advectDyeP.u.uFuseFold, fuseDyeSync);
+      gl.uniform1i(psDye.advectDyeP.u.uIdIdx, idIdx);
+      gl.uniform1i(psDye.advectDyeP.u.uRes, DYE_RES);
+      gl.uniform1f(psDye.advectDyeP.u.uDt, dt);
+      gl.uniform1f(psDye.advectDyeP.u.uDissip, advMode === 'semilag' ? dyeDissip : 1.0);
+
+      if (advMode === 'semilag') {
+        blitCube(dyeCube.write, psDye.advectDyeP, dyeMrtW, fuseDyeSync ? dyeFold : null, 2);
+        dyeCube.swap();
+        if (effSeep > 0) {
+          gl.useProgram(psDye.seepDyeP.prog);
+          gl.uniform1i(psDye.seepDyeP.u.uDye, dyeCube.read.attach(0));
+          if (psDye.seepDyeP.u.uFoldFace !== undefined && psDye.seepDyeP.u.uFoldFace !== null) gl.uniform1i(psDye.seepDyeP.u.uFoldFace, 1);
+          if (psDye.seepDyeP.u.uFoldArr !== undefined && psDye.seepDyeP.u.uFoldArr !== null) gl.uniform1i(psDye.seepDyeP.u.uFoldArr, 1);
+          gl.uniform1i(psDye.seepDyeP.u.uGrpTex, fuseDyeSync ? attachGroupTex(2) : 2);
+          gl.uniform1i(psDye.seepDyeP.u.uFuseFold, fuseDyeSync);
+          gl.uniform1i(psDye.seepDyeP.u.uIdIdx, idIdx);
+          gl.uniform1i(psDye.seepDyeP.u.uRes, DYE_RES);
+          gl.uniform1f(psDye.seepDyeP.u.uRate, effSeep);
+          gl.uniform1f(psDye.seepDyeP.u.uCap, seepCap);
+          gl.uniform1f(psDye.seepDyeP.u.uReachRad, reachRad);
+          blitCube(dyeCube.write, psDye.seepDyeP, dyeMrtW, fuseDyeSync ? dyeFold : null, 1);
+          dyeCube.swap();
+        }
+        if (useFold && !fuse) {
+          runSyncDye(dyeCube.read, dyeCube.write, psDye, dyeMrtW);
+          dyeCube.swap();
+        }
       } else {
-        blitCube(dyeTmpCube, advectDyeP.u.uFace);
-      }
+        if (useFold && !fuse) {
+          blitCube(dyeCube.write, psDye.advectDyeP, dyeMrtW);
+          runSyncDye(dyeCube.write, dyeTmpCube, psDye, dyeMrtW);
+        } else {
+          // Fused (or |G| == 1): advected predictor is already symmetric -> write directly to dyeTmpCube!
+          blitCube(dyeTmpCube, psDye.advectDyeP, dyeMrtW, fuseDyeSync ? dyeFold : null, 2);
+        }
 
-      // 9. MacCormack dye correction clamped against local geodesic neighborhood around pBack
-      gl.useProgram(macCormackDyeP.prog);
-      gl.uniform1i(macCormackDyeP.u.uVelocity, velCube.read.attach(0));
-      gl.uniform1i(macCormackDyeP.u.uDye, dyeCube.read.attach(1));
-      gl.uniform1i(macCormackDyeP.u.uDyeHat, dyeTmpCube.attach(2));
-      gl.uniform1i(macCormackDyeP.u.uRes, DYE_RES);
-      gl.uniform1f(macCormackDyeP.u.uDt, dt);
-      gl.uniform1f(macCormackDyeP.u.uDissip, dyeDissip);
-      blitCube(dyeCube.write, macCormackDyeP.u.uFace);
-      dyeCube.swap();
-
-      // 10. Geodesic 8-tap seep into bare ground (Jets print)
-      if (seepRate > 0 && seepCap > 0) {
-        const effRate = 1.0 - Math.pow(1.0 - seepRate, dt * 60.0);
-        const reachRad = seepReach * (Math.PI / 512.0);
-        gl.useProgram(seepDyeP.prog);
-        gl.uniform1i(seepDyeP.u.uDye, dyeCube.read.attach(0));
-        gl.uniform1i(seepDyeP.u.uRes, DYE_RES);
-        gl.uniform1f(seepDyeP.u.uRate, effRate);
-        gl.uniform1f(seepDyeP.u.uCap, seepCap);
-        gl.uniform1f(seepDyeP.u.uReachRad, reachRad);
-        blitCube(dyeCube.write, seepDyeP.u.uFace);
+        // 9+10+11. MacCormack dye correction (+ fused geodesic seep + fused dye splat + fused symmetry sync)
+        gl.useProgram(psDye.macCormackDyeP.prog);
+        gl.uniform1i(psDye.macCormackDyeP.u.uVelocity, velCube.read.attach(0));
+        gl.uniform1i(psDye.macCormackDyeP.u.uDye, dyeCube.read.attach(1));
+        gl.uniform1i(psDye.macCormackDyeP.u.uDyeHat, dyeTmpCube.attach(2));
+        if (psDye.macCormackDyeP.u.uFoldFace !== undefined && psDye.macCormackDyeP.u.uFoldFace !== null) gl.uniform1i(psDye.macCormackDyeP.u.uFoldFace, 3);
+        if (psDye.macCormackDyeP.u.uFoldArr !== undefined && psDye.macCormackDyeP.u.uFoldArr !== null) gl.uniform1i(psDye.macCormackDyeP.u.uFoldArr, 3);
+        gl.uniform1i(psDye.macCormackDyeP.u.uGrpTex, fuseDyeSync ? attachGroupTex(4) : 4);
+        gl.uniform1i(psDye.macCormackDyeP.u.uFuseFold, fuseDyeSync);
+        gl.uniform1i(psDye.macCormackDyeP.u.uIdIdx, idIdx);
+        gl.uniform1i(psDye.macCormackDyeP.u.uRes, DYE_RES);
+        gl.uniform1f(psDye.macCormackDyeP.u.uDt, dt);
+        gl.uniform1f(psDye.macCormackDyeP.u.uDissip, dyeDissip);
+        gl.uniform1f(psDye.macCormackDyeP.u.uSeepRate, fuse ? effSeep : 0.0);
+        gl.uniform1f(psDye.macCormackDyeP.u.uSeepCap, seepCap);
+        gl.uniform2f(psDye.macCormackDyeP.u.uReachCS, Math.cos(reachRad), Math.sin(reachRad));
+        blitCube(dyeCube.write, psDye.macCormackDyeP, dyeMrtW, fuseDyeSync ? dyeFold : null, 3);
         dyeCube.swap();
-      }
 
-      // 11. Final dye symmetry sync (skipped when |G| == 1)
-      if (groupSize > 1) {
-        runSyncDye(dyeCube.read, dyeCube.write);
-        dyeCube.swap();
+        if (!fuse) {
+          if (effSeep > 0) {
+            gl.useProgram(psDye.seepDyeP.prog);
+            gl.uniform1i(psDye.seepDyeP.u.uDye, dyeCube.read.attach(0));
+            if (psDye.seepDyeP.u.uFoldFace !== undefined && psDye.seepDyeP.u.uFoldFace !== null) gl.uniform1i(psDye.seepDyeP.u.uFoldFace, 1);
+            if (psDye.seepDyeP.u.uFoldArr !== undefined && psDye.seepDyeP.u.uFoldArr !== null) gl.uniform1i(psDye.seepDyeP.u.uFoldArr, 1);
+            gl.uniform1i(psDye.seepDyeP.u.uGrpTex, 2);
+            gl.uniform1i(psDye.seepDyeP.u.uFuseFold, 0);
+            gl.uniform1i(psDye.seepDyeP.u.uIdIdx, idIdx);
+            gl.uniform1i(psDye.seepDyeP.u.uRes, DYE_RES);
+            gl.uniform1f(psDye.seepDyeP.u.uRate, effSeep);
+            gl.uniform1f(psDye.seepDyeP.u.uCap, seepCap);
+            gl.uniform1f(psDye.seepDyeP.u.uReachRad, reachRad);
+            blitCube(dyeCube.write, psDye.seepDyeP, dyeMrtW);
+            dyeCube.swap();
+          }
+          if (useFold) {
+            runSyncDye(dyeCube.read, dyeCube.write, psDye, dyeMrtW);
+            dyeCube.swap();
+          }
+        }
       }
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
       gl.bindTexture(gl.TEXTURE_2D, null);
+      if (mrtW > 1 && gl.TEXTURE_2D_ARRAY !== undefined) gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
       return true;
     },
 
@@ -1411,11 +1931,14 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
       gl.clear(gl.COLOR_BUFFER_BIT);
       setPassState();
 
+      const curDpr = wPx / W;
+      const meshR = (Rpx + 3.0 / curDpr) / 0.9659258262890683;
       gl.useProgram(displayP.prog);
       gl.uniform1i(displayP.u.uDyeCube, dyeCube.read.attach(0));
       gl.uniform2f(displayP.u.uCenter, cx, cy);
       gl.uniform1f(displayP.u.uRpx, Rpx);
-      gl.uniform1f(displayP.u.uDpr, wPx / W);
+      gl.uniform1f(displayP.u.uMeshR, meshR);
+      gl.uniform1f(displayP.u.uDpr, curDpr);
       gl.uniform2f(displayP.u.uSize, W, H);
       gl.uniform2f(displayP.u.uInvPxScale, W / wPx, H / hPx);
       gl.uniform1f(displayP.u.uDark, dark ? 1.0 : 0.0);
@@ -1433,9 +1956,10 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
       }
 
       gl.bindVertexArray(ownedVao);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.drawArrays(gl.TRIANGLES, 0, 30);
       gl.bindVertexArray(null);
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+      lastFbo = null;
       return true;
     },
 
@@ -1443,6 +1967,8 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
       const delCube = (c) => {
         if (!c) return;
         for (let i = 0; i < 6; i++) gl.deleteFramebuffer(c.fbos[i]);
+        if (c.mrtFbos) for (let i = 0; i < c.mrtFbos.length; i++) gl.deleteFramebuffer(c.mrtFbos[i]);
+        if (c.mrt3Fbos) for (let i = 0; i < c.mrt3Fbos.length; i++) gl.deleteFramebuffer(c.mrt3Fbos[i]);
         gl.deleteTexture(c.tex);
       };
       delCube(velCube.read); delCube(velCube.write);
@@ -1452,10 +1978,28 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null } = {
       delCube(divCube); delCube(curlCube);
       if (foldSimFaces) for (const f of foldSimFaces) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); }
       if (foldDyeFaces) for (const f of foldDyeFaces) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); }
-      if (groupTex) gl.deleteTexture(groupTex);
-      for (const p of [bakeFoldP, splatVelP, splatDyeP, syncVelP, syncDyeP, curlP, vorticityP, divP, pressureP, gradSubP, advectVelP, advectDyeP, macCormackDyeP, seepDyeP, displayP]) {
-        gl.deleteProgram(p.prog);
+      if (foldSimArr) {
+        for (const fbo of foldSimArr.mrtFbos) gl.deleteFramebuffer(fbo);
+        gl.deleteTexture(foldSimArr.tex);
       }
+      if (foldDyeArr) {
+        for (const fbo of foldDyeArr.mrtFbos) gl.deleteFramebuffer(fbo);
+        gl.deleteTexture(foldDyeArr.tex);
+      }
+      if (groupTex) gl.deleteTexture(groupTex);
+      for (const w of [1, 3, 6]) {
+        const ps = simProgSets[w];
+        if (ps) {
+          for (const p of Object.values(ps)) gl.deleteProgram(p.prog);
+          simProgSets[w] = null;
+        }
+        const pd = dyeProgSets[w];
+        if (pd) {
+          for (const p of Object.values(pd)) gl.deleteProgram(p.prog);
+          dyeProgSets[w] = null;
+        }
+      }
+      gl.deleteProgram(displayP.prog);
     },
   };
 }

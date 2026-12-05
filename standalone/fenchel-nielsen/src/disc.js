@@ -21,6 +21,7 @@ import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_
 import { subdivideH2, subdivideE2 } from './smooth.js';
 import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
 import { attachPatternGestures } from './pattern-gestures.js';
+import { setUhpViewport, setUhpCollarForTiles } from './pattern.js';
 import { defineFlag, flag } from './flags.js';
 
 defineFlag('weave.lune2d', true, { desc: 'Use bounded circular lunes instead of two full circles for 2D plain Weave' });
@@ -165,15 +166,28 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     return entry;
   };
   const textWidths = new Map();
+  const uhpCollarInfoCache = new WeakMap();
   const D = { canvas, kind: 'H', chart: 'disc', uhpAngle: 0, scaleE: 1 };
   let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, Rpx = 1;
   let rectLeft = 0, rectTop = 0, sizeDirty = true, rectDirty = true;
+  const geom = () => chartGeom(D.chart, W, H, D.uhpAngle);
+  function syncUhpViewport(G0 = null) {
+    if (D.chart === 'uhp' && W > 2 && H > 2) {
+      const G = G0 || geom();
+      setUhpViewport({
+        W: G.W, H: G.H, cx: G.cx, y0: G.y0, S: G.S, cosA: G.cosA, sinA: G.sinA,
+        xMin: -G.cx / G.S, xMax: (G.W - G.cx) / G.S, yMin: 0, yMax: G.y0 / G.S,
+      });
+    } else {
+      setUhpViewport(null);
+    }
+  }
   D.setChart = (chart, uhpAngle = 0) => {
     D.chart = chart === 'uhp' || chart === 'klein' ? chart : 'disc';
     D.uhpAngle = Number.isFinite(uhpAngle) ? uhpAngle : 0;
     drawG = null;
+    syncUhpViewport();
   };
-  const geom = () => chartGeom(D.chart, W, H, D.uhpAngle);
   function syncRect() {
     const r = canvas.getBoundingClientRect();
     rectLeft = r.left; rectTop = r.top;
@@ -198,6 +212,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       c2RimKey = '';
       drawG = null;
       sizeDirty = false;
+      syncUhpViewport();
     }
   }
   function ensureSize() {
@@ -298,6 +313,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     ensureSize();
     const G = geom();
     drawG = G;
+    syncUhpViewport(G);
     const lod = Math.max(0, Math.min(1, o.lod || 0));
     const drsTier = o.drsTier || 0;
     const fastLod = lod >= 0.25;
@@ -880,6 +896,71 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const glDrewLines = !!(glInfo && (glInfo.drewLines || glInfo.drewOverlay));
     const glDrewSegs = !!(glInfo && (glInfo.drewSegs || glInfo.drewOverlay));
     const glDrewIdeal = !!(glInfo && (glInfo.drewIdeal || glInfo.drewOverlay));
+
+    if (o.kind === 'H' && isUhp && !over && sc && sc.tiles) {
+      const hasWeave = !!(o.weave && o.weave.length);
+      const cacheKey = (o.collar && o.collar.length ? o.collar : null) || (o.commas && o.commas.polys ? o.commas : null);
+      if (cacheKey) {
+        let info = uhpCollarInfoCache.get(cacheKey);
+        if (!info || !info.complete || info.is2D !== !usedGL || info.hasWeave !== hasWeave) {
+          const coneR = new Float64Array(n);
+          const originR = new Float64Array(n);
+          let maxR = 0.4;
+          let complete = true;
+          for (let f = 0; f < n; f++) {
+            let rO = 0, rP = 0, ribF = RIB;
+            const got = o.collar && o.collar[f];
+            const strands = got ? (got.strands ? got : [got]) : null;
+            let sample = byF[f] && byF[f].length ? byF[f][0] : null;
+            if (!sample && sc.rims) {
+              for (let ri = 0; ri < sc.rims.length; ri++) {
+                if (sc.rims[ri] && sc.rims[ri].f === f) { sample = sc.rims[ri]; break; }
+              }
+            }
+            if (strands && strands.length) {
+              let maxZ = 1, maxChP = 1;
+              for (let si = 0; si < strands.length; si++) {
+                const poly = strands[si];
+                if (!poly || !poly.length) continue;
+                if (poly.rib > ribF) ribF = poly.rib;
+                for (let pi = 0; pi < poly.length; pi++) {
+                  const q = poly[pi];
+                  if (!q) continue;
+                  if (q[2] > maxZ) maxZ = q[2];
+                  if (sample && sample.T && sample.p) {
+                    const w = apply(sample.T, q);
+                    const ch = -mdot(w, sample.p);
+                    if (ch > maxChP) maxChP = ch;
+                  }
+                }
+              }
+              rO = Math.acosh(Math.max(1, maxZ));
+              if (sample && sample.T && sample.p) {
+                const dP = Math.acosh(Math.max(1, maxChP));
+                rP = sample.port ? Math.max(dP, rO) : dP;
+              } else {
+                complete = false;
+                rP = rO + 1.0;
+              }
+            }
+            if (o.commas && o.commas.size && o.commas.size[f] > 0) {
+              const cs = o.commas.size[f];
+              if (cs > rP) rP = cs;
+              if (cs > rO) rO = cs;
+            }
+            coneR[f] = rP;
+            originR[f] = rO;
+            const rUsed = (byF[f] && byF[f].length && !byF[f][0].port) ? rP : Math.max(rP, rO);
+            if (rUsed > maxR) maxR = rUsed;
+          }
+          info = { maxR, coneR, originR, is2D: !usedGL, hasWeave, complete };
+          uhpCollarInfoCache.set(cacheKey, info);
+        }
+        setUhpCollarForTiles(sc.tiles, info);
+      } else if (hasWeave) {
+        setUhpCollarForTiles(sc.tiles, { maxR: 0.5, coneR: null, originR: null, is2D: !usedGL, hasWeave: true });
+      }
+    }
 
     const hasRingOrder = !!(o.orders && o.orders.some(isRingOrder)) && conesShown.length > 0;
     // #c2 overlay fast path: when WebGL2 already drew ribbons + cones and there are no dynamic 2D overlays,

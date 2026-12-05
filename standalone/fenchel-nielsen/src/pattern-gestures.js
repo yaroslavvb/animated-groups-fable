@@ -46,6 +46,7 @@ export function attachPatternGestures(
   // was all but at rest (slower than CATCH_SPEED px a ms, with less than CATCH_LEFT px of its way still to be played
   // out): a tap/click on a picture that looks still chooses normally. None where motion is to be reduced.
   const RUN_TAU = 500, RUN_MIN = 0.08, RUN_MAX = 3, RUN_END = 0.02, CATCH_SPEED = 0.15, CATCH_LEFT = 12;
+  if (D.lockY === undefined) D.lockY = false;
   const calm = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pts = new Map();
   let moved = 0, last = null, pend = null, trail = [], run = null, caught = false;
@@ -155,13 +156,12 @@ export function attachPatternGestures(
         const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen';
         try { (ev.target && ev.target.setPointerCapture ? ev.target : canvas).setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the paint works without */ }
         if (pts.size === 0) invalidateRect();
-        // (a picture that still runs on from two fingers' slide stops where it is: the paint goes on a picture that stands)
-        if (run) { const direct = !!run.direct; run = null; rem = [0, 0]; lead = [0, 0]; if (direct) onPanEnd(); }
+        // (keep any ongoing Play or coast running while painting so a held pen paints a continuous trail over the moving surface)
         const [x, y] = local(ev);
         const lastAt = D.toPoint(x, y);
         pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, touch: ev.pointerType === 'touch', painting: true, moved: 0, lastAt });
         painted.strokes++;
-        onPaintStart(lastAt, ev.pointerId);
+        onPaintStart(lastAt, ev.pointerId, [x, y]);
         return;
       }
     }
@@ -198,7 +198,7 @@ export function attachPatternGestures(
       p.moved += Math.abs(ddx) + Math.abs(ddy);
       p.x = ev.clientX; p.y = ev.clientY;
       const [x, y] = local(ev), at = D.toPoint(x, y);
-      if (p.lastAt && at) { painted.moves++; onPaintMove(p.lastAt, at, ev.pointerId); }
+      if (p.lastAt && at) { painted.moves++; onPaintMove(p.lastAt, at, ev.pointerId, [x, y]); }
       p.lastAt = at;
       return;
     }
@@ -213,9 +213,10 @@ export function attachPatternGestures(
     if (p.soft) {
       const t = performance.now();
       heldAt = t;
-      trail.push({ x: p.x, y: p.y, t });
+      const ty = D.lockY && trail.length ? trail[0].y : p.y;
+      trail.push({ x: p.x, y: ty, t });
       while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
-      swipe(-ddx, -ddy, t);
+      swipe(-ddx, D.lockY ? 0 : -ddy, t);
       return;
     }
     const [x, y] = local(ev), at = D.toPoint(x, y), now = at ? { z: coordAt(at, x, y), p: at.p } : null, t = performance.now();
@@ -223,9 +224,12 @@ export function attachPatternGestures(
     // takes hold again where it now is; trail and heldAt are only updated while inside the disc)
     if (last && now) {
       heldAt = t;
-      trail.push({ x, y, t, z: now.z, p: now.p });
+      const zFrom = pend ? pend.from : last.z;
+      const zNow = D.lockY ? [now.z[0], zFrom[1]] : now.z;
+      const ty = D.lockY && trail.length ? trail[0].y : y;
+      trail.push({ x, y: ty, t, z: zNow, p: now.p });
       while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
-      pend = { from: pend ? pend.from : last.z, to: now.z };
+      pend = { from: zFrom, to: zNow };
       onMotion();
     } else if (now) {
       heldAt = t;
@@ -243,7 +247,7 @@ export function attachPatternGestures(
     if (first === end) first = trail[trail.length - 2];                   // (moves that come far apart, as where a frame takes long: the one before the last)
     const dt = end.t - first.t;
     if (dt < 8) return false;
-    let vx = (end.x - first.x) / dt, vy = (end.y - first.y) / dt;
+    let vx = (end.x - first.x) / dt, vy = D.lockY ? 0 : (end.y - first.y) / dt;
     let s = Math.hypot(vx, vy);
     if (s < RUN_MIN) return false;
     if (direct && D.kind === 'H' && first.p && end.p) {
@@ -310,6 +314,7 @@ export function attachPatternGestures(
   /** A swipe goes on by (dx, dy), as a wheel tells of it (css pixels; the picture goes the other way), at the time `when`. */
   const swipe = (dx, dy, when) => {
     if (D.kind === 'B') return;
+    if (D.lockY) { dy = 0; if (!dx) return; }
     if (wheelKind !== D.kind || wheelChart !== D.chart) { rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wheelKind = D.kind; wheelChart = D.chart; }
     if (!wheeling && when - lastWheel > 250) acc = [0, 0];
     lastWheel = when;
@@ -343,7 +348,7 @@ export function attachPatternGestures(
     const at = D.toPoint(ev.clientX - r.left, ev.clientY - r.top);
     if (!at || ev.ctrlKey) return false;
     ev.preventDefault();
-    const unit = ev.deltaMode === 1 ? 30 : ev.deltaMode === 2 ? 300 : 1, dx = Math.max(-2000, Math.min(2000, ev.deltaX * unit)), dy = Math.max(-2000, Math.min(2000, ev.deltaY * unit));
+    const unit = ev.deltaMode === 1 ? 30 : ev.deltaMode === 2 ? 300 : 1, dx = Math.max(-2000, Math.min(2000, ev.deltaX * unit)), dy = D.lockY ? 0 : Math.max(-2000, Math.min(2000, ev.deltaY * unit));
     if (!dx && !dy) return true;
     run = null;                                                            // (a swipe takes over from a run)
     swipe(dx, dy, Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now());
@@ -398,6 +403,7 @@ export function attachPatternGestures(
   /** One frame of a run (now: the frame's time, ms; dtOverrideMs: paced nominal step): direct inertia glides along a geodesic without filter startup lag. */
   const stepRun = (now, dtOverrideMs = NaN) => {
     if (!run) return false;
+    if (D.lockY) run.vy = 0;
     const dt = Number.isFinite(dtOverrideMs) && dtOverrideMs > 0
       ? Math.min(50, Math.max(2, dtOverrideMs))
       : (run.prev ? Math.min(50, Math.max(2, now - run.prev)) : frameMs);
@@ -474,6 +480,7 @@ export function attachPatternGestures(
    * far as the fingers went), without the swipe's filter. Each is a plain slide of the middle along its own line.
    */
   const slideBy = (dx, dy) => {
+    if (D.lockY) dy = 0;
     if (!dx && !dy) return;
     if (D.kind === 'B') return;
     if (D.kind === 'S') { const Rpx = getRpx(); onPan([0, 0], [dx / Rpx, -dy / Rpx], true); return; }
@@ -508,6 +515,7 @@ export function attachPatternGestures(
       dt = raw > 0 ? Math.min(40, Math.max(2, raw)) : frameMs;
     }
     wPrev = now;
+    if (D.lockY) { rem[1] = 0; lead[1] = 0; }
     const a = 1 - Math.exp(-dt / WHEEL_TAU), mx = rem[0] * a, my = rem[1] * a;
     rem[0] -= mx; rem[1] -= my; lead[0] += mx; lead[1] += my;
     let sx = lead[0] * a, sy = lead[1] * a;
@@ -570,4 +578,8 @@ export function attachPatternGestures(
   canvas.addEventListener('pointerleave', gForget);
   if (typeof window !== 'undefined') window.addEventListener('blur', gForget);
   canvas.addEventListener('dblclick', () => onReset());
+  // Suppress iPadOS long-press Look Up / Copy callout and text selection on the pattern canvas.
+  canvas.addEventListener('contextmenu', (ev) => { ev.preventDefault(); });
+  canvas.addEventListener('selectstart', (ev) => { ev.preventDefault(); });
+  canvas.addEventListener('touchstart', (ev) => { if (ev.target === canvas) ev.preventDefault(); }, { passive: false });
 }

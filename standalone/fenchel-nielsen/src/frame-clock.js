@@ -30,21 +30,27 @@
   var nRaf = w.requestAnimationFrame, nCaf = w.cancelAnimationFrame;
   if (typeof nRaf !== "function" || !d.timeline || !w.AnimationEvent || !Element.prototype.attachShadow || !Element.prototype.getAnimations) return;
 
-  var queue = [], current = null, next = BASE, served = -1e9, last = 0, busyAt = 0;
+  var queue = [], current = null, handoffs = [], next = BASE, served = -1e9, servedWall = -1e9, servedFrom = "", last = 0, busyAt = 0;
   var pending = 0, host = null, anim = null, running = false, native = false, off = false;
+  var MIN_GAP = 3.5; // ms: rejects same-update / sub-frame duplicate ticks across CSS clock & native rAF (< 240 Hz = 4.17 ms)
   st.mode = "relay";
 
   function report(e) { if (w.reportError) w.reportError(e); else setTimeout(function () { throw e; }); }
+  function wallNow(fallback) { return w.performance && typeof w.performance.now === "function" ? w.performance.now() : fallback; }
 
   // Runs the waiting callbacks once per rendering update, with the update's time.
   function serve(t, from) {
-    if (!(t > served + 0.5)) return;
+    if (!queue.length) return;
+    if (!(t > served + MIN_GAP)) return;
+    var now = wallNow(t);
+    if ((from === "clock" || (servedFrom && from !== servedFrom)) && now - servedWall < MIN_GAP) return;
     served = t;
+    servedWall = now;
+    servedFrom = from;
     if (t < last) t = last;
     last = t;
     var batch = queue;
     queue = [];
-    if (!batch.length) return;
     busyAt = t;
     st[from]++;
     current = batch;
@@ -67,7 +73,7 @@
     // run in the next update, so none runs twice in this one.
     if (!native && ua.hasBeenActive) goNative();
     serve(t, "raf");
-    if (!native && queue.length && !pending) pending = nRaf.call(w, onRaf);
+    if (queue.length && !pending) pending = nRaf.call(w, onRaf);
   }
 
   function onClock() {
@@ -122,7 +128,26 @@
 
   function raf(cb) {
     if (native || typeof cb !== "function") return nRaf.call(w, cb);
-    if (ua.hasBeenActive && !queue.length && !current) { goNative(); return nRaf.call(w, cb); }
+    if (ua.hasBeenActive && !queue.length && !current) {
+      goNative();
+      var cutoff = served + MIN_GAP;
+      if (wallNow(cutoff) - servedWall < MIN_GAP) {
+        var hid = next++;
+        var hRec = { id: hid, cb: cb, nid: 0 };
+        handoffs.push(hRec);
+        hRec.nid = nRaf.call(w, function handoff(t) {
+          if (!hRec.cb) return;
+          if (t <= cutoff) { hRec.nid = nRaf.call(w, handoff); return; }
+          var fn = hRec.cb;
+          hRec.cb = null;
+          var idx = handoffs.indexOf(hRec);
+          if (idx >= 0) handoffs.splice(idx, 1);
+          fn(t);
+        });
+        return hid;
+      }
+      return nRaf.call(w, cb);
+    }
     var id = next++;
     queue.push({ id: id, cb: cb });
     if (!pending) pending = nRaf.call(w, onRaf);
@@ -134,6 +159,13 @@
     if (id >= BASE) {
       var lists = [queue, current || []];
       for (var j = 0; j < 2; j++) for (var i = 0; i < lists[j].length; i++) if (lists[j][i].id === id) lists[j][i].cb = null;
+      for (var k = handoffs.length - 1; k >= 0; k--) {
+        if (handoffs[k].id === id) {
+          handoffs[k].cb = null;
+          if (handoffs[k].nid) nCaf.call(w, handoffs[k].nid);
+          handoffs.splice(k, 1);
+        }
+      }
       return;
     }
     nCaf.call(w, id);

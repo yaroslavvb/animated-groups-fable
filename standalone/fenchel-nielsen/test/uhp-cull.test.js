@@ -1,0 +1,260 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeModel, parseSignature, shift, fence, settle } from '../src/model.js';
+import { tilesWithin, tilesNear, createIncrementalTiler, tileHere } from '../src/tree.js';
+import { scene, setUhpViewport, setUhpCollarForTiles, rims } from '../src/pattern.js';
+import { chartGeom, defaultUhpAngle, viewRadius, uhpBorelMotion, projectInto, projectIdeal } from '../src/chart.js';
+import { tx, rot, apply, mdot } from '../src/hyp.js';
+import { flag, setFlags } from '../src/flags.js';
+
+function tileKey(t) {
+  const cx = t.Mc ? t.Mc[2] : (t.cx || 0);
+  const cy = t.Mc ? t.Mc[5] : (t.cy || 0);
+  const cz = t.Mc ? t.Mc[8] : (t.cz || 1);
+  return `${t.y}:${t.par}:${Math.round(cx * 1e3)}:${Math.round(cy * 1e3)}:${Math.round(cz * 1e3)}`;
+}
+
+test('uhp.frustumPrune flag defaults true and scene() without UHP options is unchanged', () => {
+  assert.equal(flag('uhp.frustumPrune'), true);
+  setUhpViewport(null);
+
+  const m1 = makeModel(parseSignature('23i'));
+  const scDefault = scene(m1, 4.2);
+  const scUncached = scene(m1, 4.2, { cache: false });
+
+  setFlags({ 'uhp.frustumPrune': false });
+  try {
+    const m2 = makeModel(parseSignature('23i'));
+    const scOff = scene(m2, 4.2);
+    assert.equal(scDefault.cones.length, scOff.cones.length);
+    assert.equal(scDefault.cusps.length, scOff.cusps.length);
+    assert.equal(scDefault.ideal.length, scOff.ideal.length);
+    assert.equal(scDefault.tiles.length, scOff.tiles.length);
+    assert.equal(scDefault.cones.length, scUncached.cones.length);
+    assert.equal(scDefault.cusps.length, scUncached.cusps.length);
+  } finally {
+    setFlags({ 'uhp.frustumPrune': true });
+  }
+});
+
+test('tilesWithin and tilesNear prune off-screen UHP subtrees while keeping all visible tiles', () => {
+  const m = makeModel(parseSignature('23i'));
+  const G = chartGeom('uhp', 800, 780, defaultUhpAngle(m));
+  const R = viewRadius(G);
+  const zmax = Math.cosh(R);
+  const xMin = -(G.cx + 36) / G.S;
+  const xMax = (G.W - G.cx + 36) / G.S;
+  const uf = {
+    cosA: G.cosA,
+    sinA: G.sinA,
+    xMin,
+    xMax,
+    maxDen: (G.S / 1.01) * Math.exp(1.2),
+    sh: Math.sinh(1.2),
+  };
+
+  const fullNear = tilesNear(m.geo, R, { from: tileHere(m.geo) });
+  const prunedNear = tilesNear(m.geo, R, { from: tileHere(m.geo), uhpFrustum: uf });
+  assert.ok(prunedNear.length < fullNear.length * 0.75, `expected substantial UHP tile pruning (${prunedNear.length} vs ${fullNear.length})`);
+  assert.ok(prunedNear.length > 400, `expected non-trivial tile set (${prunedNear.length})`);
+
+  // Every tile from fullNear whose center lies strictly inside the viewport (with margin) must appear in prunedNear
+  const prunedSet = new Set(prunedNear.map(tileKey));
+  const innerXMin = -G.cx / G.S, innerXMax = (G.W - G.cx) / G.S, innerMaxDen = G.S / 1.2;
+  let checked = 0;
+  for (const t of fullNear) {
+    const cx = t.Mc[2], cy = t.Mc[5], cz = t.Mc[8];
+    const rx = G.cosA * cx - G.sinA * cy;
+    const ry = G.sinA * cx + G.cosA * cy;
+    const den = cz - ry;
+    if (den <= innerMaxDen && rx >= innerXMin * den && rx <= innerXMax * den) {
+      checked++;
+      assert.ok(prunedSet.has(tileKey(t)), `visible tile missing from pruned tilesNear at den=${den.toFixed(1)}, u=${(rx / den).toFixed(2)}`);
+    }
+  }
+  assert.ok(checked > 300);
+
+  // Also test tilesWithin with array [xMin, xMax, yMin, yMax]
+  const fullWithin = tilesWithin(m.geo, Math.min(zmax, 80));
+  const prunedWithin = tilesWithin(m.geo, Math.min(zmax, 80), { uhpFrustum: [xMin, xMax, 1 / (G.S * 1.5), G.y0 / G.S] });
+  assert.ok(prunedWithin.length < fullWithin.length, `expected tilesWithin pruning (${prunedWithin.length} vs ${fullWithin.length})`);
+});
+
+test('createIncrementalTiler UHP frustum keeps full parity across Borel pan, geodesic slide, and pure rotation', () => {
+  const m = makeModel(parseSignature('23i'));
+  const G = chartGeom('uhp', 780, 760, defaultUhpAngle(m));
+  const R = 5.0;
+  const uf = {
+    cosA: G.cosA,
+    sinA: G.sinA,
+    xMin: -(G.cx + 36) / G.S,
+    xMax: (G.W - G.cx + 36) / G.S,
+    maxDen: (G.S / 1.0) * Math.exp(1.15),
+    sh: Math.sinh(1.15),
+  };
+  const tiler = createIncrementalTiler();
+  const borelStep = uhpBorelMotion(G.uhpAngle, [0, 1], [0.06, 1.02]).S;
+  const steps = [
+    ...Array.from({ length: 12 }, () => borelStep),
+    ...Array.from({ length: 10 }, () => tx(0.05)),
+    ...Array.from({ length: 8 }, () => rot(0.08)),
+  ];
+
+  // Initial build
+  tiler.update(m.geo, R, null, null, { uhpFrustum: uf });
+
+  const innerXMin = -G.cx / G.S, innerXMax = (G.W - G.cx) / G.S, innerMaxDen = G.S / 1.3;
+  for (let i = 0; i < steps.length; i++) {
+    shift(m, steps[i]);
+    fence(m);
+    const res = tiler.update(m.geo, R, null, null, { uhpFrustum: uf });
+    if (i === 5 || i === 11 || i === 16 || i === 21 || i === 25 || i === 29) {
+      const fresh = tilesNear(m.geo, R, { from: tileHere(m.geo), uhpFrustum: uf });
+      const incKeys = new Set(res.tiles.map(tileKey));
+      for (const f of fresh) {
+        const cx = f.Mc[2], cy = f.Mc[5], cz = f.Mc[8];
+        const rx = G.cosA * cx - G.sinA * cy;
+        const ry = G.sinA * cx + G.cosA * cy;
+        const den = cz - ry;
+        if (cz < Math.cosh(R - 0.15) && den <= innerMaxDen && rx >= innerXMin * den && rx <= innerXMax * den) {
+          assert.ok(incKeys.has(tileKey(f)), `incremental UHP tiler missing interior tile at step ${i}`);
+        }
+      }
+    }
+  }
+});
+
+test('scene() with UHP viewport / collar radii prunes off-screen elements without dropping any on-screen collar or ideal', () => {
+  for (const sig of ['23i', '22*i', '3333']) {
+    const m = makeModel(parseSignature(sig));
+    const G = chartGeom('uhp', 798, 785, defaultUhpAngle(m));
+    const R = viewRadius(G);
+    const rm = rims(m);
+    const er = Math.exp(1.6 + 0.6);
+    const uhpCull = {
+      cosA: G.cosA,
+      sinA: G.sinA,
+      maxDen: Math.max(10, G.S * er),
+      uMax: G.W / (2 * G.S) + er * 0.65 + 1.5,
+    };
+
+    // Unpruned reference
+    setUhpViewport(null);
+    const mRef = makeModel(parseSignature(sig));
+    const scRef = scene(mRef, R, { cache: false });
+
+    // Pruned with viewport + measured collar radii
+    setUhpViewport({
+      W: G.W, H: G.H, cx: G.cx, y0: G.y0, S: G.S, cosA: G.cosA, sinA: G.sinA,
+      xMin: -G.cx / G.S, xMax: (G.W - G.cx) / G.S, yMin: 0, yMax: G.y0 / G.S,
+    });
+    const sc0 = scene(m, R, { uhpCull });
+    // Compute exact per-feature radii as disc.js does
+    const keys = Object.keys(rm);
+    const coneR = new Float64Array(keys.length);
+    const originR = new Float64Array(keys.length);
+    let maxR = 0.4;
+    for (let f = 0; f < keys.length; f++) {
+      const val = rm[keys[f]];
+      const poly = Array.isArray(val) ? val : (val && (val.pts || val.poly || val.rim));
+      if (!Array.isArray(poly)) continue;
+      let maxZ = 1, maxChP = 1;
+      const sample = sc0.cones.find((c) => c.f === f) || sc0.cusps.find((c) => c.f === f);
+      const T = sample && (sample.T || sample.F);
+      for (const q of poly) {
+        if (q[2] > maxZ) maxZ = q[2];
+        if (T && sample.p) {
+          const w = apply(T, q);
+          const ch = -mdot(w, sample.p);
+          if (ch > maxChP) maxChP = ch;
+        }
+      }
+      originR[f] = Math.acosh(Math.max(1, maxZ));
+      coneR[f] = sample ? Math.acosh(Math.max(1, maxChP)) : originR[f] + 1;
+      const rUsed = sc0.cones.some((c) => c.f === f) ? coneR[f] : Math.max(coneR[f], originR[f]);
+      if (rUsed > maxR) maxR = rUsed;
+    }
+    setUhpCollarForTiles(sc0.tiles, { maxR, coneR, originR, is2D: false, hasWeave: false });
+    const sc1 = scene(m, R, { uhpCull });
+
+    assert.ok(sc1.tiles.length < scRef.tiles.length * 0.78, `${sig}: expected tile reduction (${sc1.tiles.length} vs ${scRef.tiles.length})`);
+    assert.ok(sc1.cones.length + sc1.cusps.length < (scRef.cones.length + scRef.cusps.length) * 0.78, `${sig}: expected cone+cusp reduction (${sc1.cones.length + sc1.cusps.length} vs ${scRef.cones.length + scRef.cusps.length})`);
+
+    // Verify ZERO visible cones, cusps, or ideal dots from scRef were dropped!
+    const p3 = [0, 0, 0];
+    const hasPoint = (arr, f, p) => arr.some((x) => x.f === f && Math.hypot(x.p[0] - p[0], x.p[1] - p[1], x.p[2] - p[2]) < 1e-4 * Math.max(1, p[2]));
+    for (const c of scRef.cones) {
+      projectInto(G, c.p, p3);
+      const r = coneR[c.f] || maxR;
+      if (p3[2] * Math.exp(r) > 1.05 && p3[0] + p3[2] * Math.sinh(r) + 20 >= 0 && p3[0] - p3[2] * Math.sinh(r) - 20 <= G.W) {
+        assert.ok(hasPoint(sc1.cones, c.f, c.p), `${sig}: visible cone f=${c.f} at sx=${p3[0].toFixed(1)}, k=${p3[2].toFixed(2)} missing`);
+      }
+    }
+    for (const c of scRef.cusps) {
+      projectInto(G, c.p, p3);
+      const r = originR[c.f] || maxR;
+      if (p3[2] * Math.exp(r) > 1.05 && p3[0] + p3[2] * Math.sinh(r) + 20 >= 0 && p3[0] - p3[2] * Math.sinh(r) - 20 <= G.W) {
+        assert.ok(hasPoint(sc1.cusps, c.f, c.p), `${sig}: visible cusp f=${c.f} at sx=${p3[0].toFixed(1)}, k=${p3[2].toFixed(2)} missing`);
+      }
+    }
+    for (const id of scRef.ideal) {
+      const pt = projectIdeal(G, id.X);
+      if (pt.atInf || (pt.rad >= 2.5 && pt.x >= -10 && pt.x <= G.W + 10)) {
+        const found = sc1.ideal.some((x) => x.f === id.f && Math.abs(x.X[0] / x.X[2] - id.X[0] / id.X[2]) + Math.abs(x.X[1] / x.X[2] - id.X[1] / id.X[2]) < 1e-4);
+        assert.ok(found, `${sig}: visible ideal f=${id.f} (atInf=${pt.atInf}, rad=${pt.rad}) missing`);
+      }
+    }
+
+    // Explicit uhpViewport array API test
+    setUhpViewport(null);
+    const scExplicit = scene(makeModel(parseSignature(sig)), R, {
+      uhpViewport: [-1.2, 1.2, 1 / G.S, G.y0 / G.S],
+    });
+    assert.ok(scExplicit.tiles.length < scRef.tiles.length, `${sig}: explicit uhpViewport should prune tiles`);
+  }
+  setUhpViewport(null);
+});
+
+test('UHP frustum pruning preserves the full central core (r < 2.6) under 30° rotation on 23i', () => {
+  const m = makeModel(parseSignature('23i'));
+  const G = chartGeom('uhp', 798, 725, defaultUhpAngle(m));
+  const R = viewRadius(G);
+  const er = Math.exp(1.6 + 0.6);
+  const uhpCull = {
+    cosA: G.cosA,
+    sinA: G.sinA,
+    maxDen: Math.max(10, G.S * er),
+    uMax: G.W / (2 * G.S) + er * 0.65 + 1.5,
+  };
+  setUhpViewport({
+    W: G.W, H: G.H, cx: G.cx, y0: G.y0, S: G.S, cosA: G.cosA, sinA: G.sinA,
+    xMin: -G.cx / G.S, xMax: (G.W - G.cx) / G.S, yMin: 0, yMax: G.y0 / G.S,
+  });
+  try {
+    const sc0 = scene(m, R, { uhpCull });
+    const A = Math.PI / 6;
+    for (let i = 0; i < 10; i++) {
+      shift(m, rot(A / 10));
+      fence(m);
+      scene(m, R, { uhpCull });
+    }
+    const sc1 = scene(m, R, { uhpCull });
+    const cA = Math.cos(A), sA = Math.sin(A);
+    const near0 = sc0.cones.filter((c) => c.p[2] < Math.cosh(2.6));
+    assert.ok(near0.length >= 20, `expected >=20 central cones, got ${near0.length}`);
+    let worst = 0;
+    for (const c of near0) {
+      const want = [c.p[0] * cA - c.p[1] * sA, c.p[0] * sA + c.p[1] * cA, c.p[2]];
+      let best = Infinity;
+      for (const q of sc1.cones) {
+        if (q.f !== c.f) continue;
+        const d = Math.acosh(Math.max(1, q.p[2] * want[2] - q.p[0] * want[0] - q.p[1] * want[1]));
+        if (d < best) best = d;
+      }
+      if (best > worst) worst = best;
+    }
+    assert.ok(worst < 1e-6, `expected all central cones (r<2.6) to match after 30° turn, worst=${worst}`);
+  } finally {
+    setUhpViewport(null);
+  }
+});
