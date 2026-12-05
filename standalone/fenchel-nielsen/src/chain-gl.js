@@ -1600,12 +1600,21 @@ export function createChainGL(overlayCanvas) {
     gl.bufferData(gl.ARRAY_BUFFER, funnelBuf.byteLength, gl.DYNAMIC_DRAW);
   }
 
+  // The lines are put in one at a time, and room is asked for before each: what is in the buffer already has to
+  // come along when it grows. Until Fri 4 Dec 2026 it did not: in the one frame where the buffer grew, every line put
+  // in before the growth was nothing, and only the last ones were drawn. They are the farthest, so a kaleidoscope of
+  // many lines opened with its mirrors drawn in a band by the rim and nowhere else, and was right from the next
+  // frame on (his note of that day, of *732: "there are some uncomfortably bright white lines on the corners, on the
+  // sides of the disc ... And the rest is gray. But when I move once, everything becomes white. So there's a bug in
+  // the original placement"). The same held for the flat strips below (ensureFlatCap).
   function ensureLineCap(count) {
     const need = count * LINE_FLOATS;
     if (need <= lineBuf.length) return;
     let next = lineBuf.length;
     while (next < need) next *= 2;
-    lineBuf = new Float32Array(next);
+    const grown = new Float32Array(next);
+    grown.set(lineBuf);
+    lineBuf = grown;
     gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
     gl.bufferData(gl.ARRAY_BUFFER, lineBuf.byteLength, gl.DYNAMIC_DRAW);
   }
@@ -1614,7 +1623,9 @@ export function createChainGL(overlayCanvas) {
     if (floatsNeeded <= flatBuf.length) return;
     let next = flatBuf.length;
     while (next < floatsNeeded) next *= 2;
-    flatBuf = new Float32Array(next);
+    const grown = new Float32Array(next);
+    grown.set(flatBuf);                              // (filled a strip at a time, as the lines are: see ensureLineCap)
+    flatBuf = grown;
     gl.bindBuffer(gl.ARRAY_BUFFER, flatVbo);
     gl.bufferData(gl.ARRAY_BUFFER, flatBuf.byteLength, gl.DYNAMIC_DRAW);
   }

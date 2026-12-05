@@ -10,11 +10,12 @@ import assert from 'node:assert/strict';
 import { makeModel, parseSignature, featuresOf, setLen, setTw } from '../src/model.js';
 import { buildFluidDomain, foldPoint, picToDomMatrix, MAX_SPLAT_COPIES } from '../src/fluid-domain.js';
 import { scene } from '../src/pattern.js';
-import { apply, inv, mul } from '../src/hyp.js';
+import { apply, inv, mul, mdot } from '../src/hyp.js';
+import * as hypMod from '../src/hyp.js';
 import { FAMOUS } from '../src/famous-data.js';
 import {
-  buildJets, carryJets, easeJets, jetAnchors, jetPackets, jetColor, jetBase, jetRadius, bodyArea, cellAt,
-  TUNE, JET_ENGINE, JET_INKS, MAX_JETS, FADE_SEC, WIDTH_SEC,
+  buildJets, carryJets, easeJets, jetAnchors, jetNozzles, jetPackets, jetColor, wellColor, jetBase, jetRadius, bodyArea, cellAt,
+  TUNE, JET_ENGINE, JET_INKS, MAX_JETS, MAX_WELLS, FADE_SEC, WIDTH_SEC, WELL_SEC,
 } from '../src/jets.js';
 
 const CHIPS = ['3333', '2222', '2223', '2345', '22222', '33333', '222222', '234567', '23∞', '∞∞∞∞', 'o33', 'oo', 'o2222', '333*', 'o*', '33*23', '22*∞', '22f', 'of', '222f'];
@@ -89,13 +90,17 @@ test('the rules, on the surfaces that show them', () => {
     o: 'free free',                                // the torus: two
     ff: 'funnel funnel',                           // all funnel: one each side of the core
     '22f': 'cone2 cone2 funnel',
-    '*|*|*': 'halfFunnel halfFunnel halfFunnel',
+    '23f': 'cone2 cone3 funnel funnel',            // a funnel with a body: two, into the body and out along the flare
+    of: 'port round funnel funnel',
+    '*|*|*': 'halfFunnel halfFunnel halfFunnel halfFunnel halfFunnel halfFunnel',
     ii: 'end end',                                 // a frieze's open ends
     '33*23': 'cone3 cone3 corner2 corner3',        // a crown: a jet a corner
   };
   for (const [sig, want] of Object.entries(rules)) assert.equal(kindsOf(sig), want, sig);
-  // the second jet of a cusp is its first one's colour; the corners of one crown are told apart
+  // the second jet of a cusp is its first one's colour, and so is a funnel's; the corners of one crown are told apart
   assert.deepEqual(of('23i').set.jets.map((j) => j.ink), [0, 1, 2, 2]);
+  assert.deepEqual(of('23f').set.jets.map((j) => j.ink), [0, 1, 2, 2]);
+  assert.deepEqual(of('*|*|*').set.jets.map((j) => j.ink), [0, 0, 1, 1, 2, 2]);
   assert.deepEqual(of('33*23').set.jets.map((j) => j.ink), [0, 1, 2, 3]);
   assert.deepEqual(of('*').set.jets.map((j) => j.ink), [0, 1, 2]);
   // a cusp's first jet blows up the cusp, and no slower than TUNE.up however small the surface
@@ -136,7 +141,8 @@ test('every jet is finite, stands in the fluid\'s domain, and is clear of its ow
     const { d, set } = of(sig);
     for (const j of set.jets) {
       const where = `${sig}: jet ${j.index} (${j.kind})`;
-      assert.ok(j.radius > 0.008 && j.radius < 0.45, `${where}: radius ${j.radius}`);
+      // (the narrowest: the stream of a corner of order 7 on the smallest surface there is, *237)
+      assert.ok(j.radius > 0.005 && j.radius < 0.45, `${where}: radius ${j.radius}`);
       assert.ok(j.base > 0.008 && j.base <= 0.13 + 1e-12, `${where}: base ${j.base}`);
       // (how far every copy of the nozzle stands from it: one of them is the nozzle itself)
       const gaps = [];
@@ -173,12 +179,14 @@ test('every jet is finite, stands in the fluid\'s domain, and is clear of its ow
       // (a point is 1e-7 from itself on the hyperboloid, by rounding alone: the nozzle itself is told by 1e-4)
       assert.equal(gaps.filter((x) => x < 1e-4).length, 1, `${where}: no copy of the nozzle stands on it`);
       const sep = Math.min(Infinity, ...gaps.filter((x) => x >= 1e-4));
-      // (a mirror's jet stands 1.3 radii off its line, so 2.6 from its image: the closest any jet comes)
-      assert.ok(sep >= 2.4 * j.radius, `${where}: ${(sep / j.radius).toFixed(2)} radii from its nearest copy`);
+      // (a mirror's jet stands 1.3 radii off its line, so 2.6 from its image. A corner's stands TUNE.lean of the
+      // way across its wedge, beside one of the two mirrors, and its image across that mirror is the closest any
+      // jet comes to a copy: the two blow side by side along the mirror, as one stream.)
+      assert.ok(sep >= (j.kind === 'corner' ? 1.9 : 2.4) * j.radius, `${where}: ${(sep / j.radius).toFixed(2)} radii from its nearest copy`);
       closest = Math.min(closest, sep / j.radius);
     }
   }
-  assert.ok(closest < 3, 'the mirrors\' jets are the close ones');
+  assert.ok(closest < 2.4, 'the corners\' jets are the close ones');
 });
 
 test('a cone point\'s jet stands TUNE.apart radii from its own next copy, where it has the room', () => {
@@ -207,9 +215,11 @@ test('the packets are the Fluid engine\'s own, and finite at every time', () => 
     const { set } = of(sig);
     for (const t of [0, 0.31, 7.7, 123.4, 3600]) {
       const pk = jetPackets(set, t, 1 / 60);
-      assert.equal(pk.length, set.jets.length, `${sig}: a packet a jet`);
+      // (a packet a jet, every frame; then the wells whose turn it is)
+      assert.ok(pk.length >= set.jets.length && pk.length <= set.jets.length + set.wells.length, `${sig}: ${pk.length} packets for ${set.jets.length} jets and ${set.wells.length} wells`);
       pk.forEach((p, i) => {
-        const where = `${sig} t=${t} jet ${i}`;
+        const where = `${sig} t=${t} ${i < set.jets.length ? 'jet' : 'well'} ${i}`;
+        assert.equal(!!p.inkOnly, i >= set.jets.length, `${where}: a jet pushes, a well does not`);
         assert.equal(p.kind, set.kind, where);
         assert.ok(finite(p.color) && p.color.length === 3 && p.color.every((c) => c >= 0 && c <= 1), `${where}: colour`);
         assert.ok(p.radius > 0 && p.dyeRadius > 0 && p.dyeRadius <= p.radius * Math.max(1, TUNE.ink) + 1e-12, `${where}: radii`);
@@ -450,10 +460,288 @@ test('a jet that appears comes up from nothing, and one that was streaming goes 
   for (const sig of GEOMETRIC) { const names = of(sig).set.jets.map((j) => j.name); assert.equal(new Set(names).size, names.length, `${sig}: ${names.join(' ')}`); }
 });
 
-test('the engine under the jets: slower to fade and far less curled than the Fluid print\'s', () => {
+test('the engine under the jets: the ink stays, the flow fades slower and curls far less than the Fluid print\'s, and ink seeps into bare ground', () => {
   assert.ok(JET_ENGINE.velFade > 0.985 && JET_ENGINE.velFade < 1);
-  assert.ok(JET_ENGINE.dyeFade > 0.9975 && JET_ENGINE.dyeFade < 1);
+  // (his ask of 4 Dec 2026: "aimed so that fluid eventually fills everything": what a jet has filled stays filled)
+  assert.equal(JET_ENGINE.dyeFade, 1);
   assert.ok(JET_ENGINE.curl >= 0 && JET_ENGINE.curl < 28);
+  assert.ok(JET_ENGINE.seep > 0 && JET_ENGINE.seep <= 0.3);
+  // (thinner than a stream's ink, so that a stream shows on it)
+  assert.ok(JET_ENGINE.seepCap >= 0.5 && JET_ENGINE.seepCap <= 0.85);
+  assert.ok(Number.isInteger(JET_ENGINE.seepReach) && JET_ENGINE.seepReach >= 1 && JET_ENGINE.seepReach <= 8);
+});
+
+// ---- the wells, and where the nozzles stand (his ask of 4 Dec 2026, about 15:45: "Redo the jets placement ... to
+// ideally avoid any black space. So they should be aimed so that fluid eventually fills everything, if possible.")
+const keyOf = (o) => `${o.kind}:${o.fi}:${o.part || 0}`;
+const dH = (a, b) => Math.acosh(Math.max(1, a[2] * b[2] - a[0] * b[0] - a[1] * b[1]));
+const dS = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
+// (a point of a flat surface's cell, in the plane; and its images near the cell, the group's and the lattice's)
+const planeOf = (d, uv) => [uv[0] * d.e1[0] + uv[1] * d.e2[0], uv[0] * d.e1[1] + uv[1] * d.e2[1]];
+const imagesE = (d, uv, n = 2) => {
+  const out = [];
+  for (const g of d.syms) for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) out.push(planeOf(d, [g.M[0] * uv[0] + g.M[1] * uv[1] + g.t[0] + a, g.M[2] * uv[0] + g.M[3] * uv[1] + g.t[1] + b]));
+  return out;
+};
+const from = (C, pts) => pts.map((p) => [p[0] - C[0], p[1] - C[1]]);
+const nearestOf = (vs) => vs.reduce((a, b) => (Math.hypot(...b) < Math.hypot(...a) ? b : a));
+
+test('every cone point and corner has a well on it: at the middle of the ring of its streams, in its own ink', () => {
+  let seen = 0;
+  for (const sig of GEOMETRIC) {
+    const { d, set } = of(sig);
+    assert.ok(set.wells.length <= MAX_WELLS, `${sig}: ${set.wells.length} wells`);
+    assert.equal(new Set(set.wells.map((w) => w.name)).size, set.wells.length, `${sig}: every well has a name of its own`);
+    set.wells.forEach((w, i) => {
+      assert.equal(w.index, i, `${sig}: the wells are numbered in order`);
+      assert.ok(w.ink >= 0 && w.ink < JET_INKS.length && w.radius > 0 && w.radius <= 0.7, `${sig}: ${w.name}`);
+      assert.ok(w.name.startsWith('well:' + w.key + ':'), `${sig}: ${w.name}`);
+    });
+    for (const j of set.jets) {
+      if ((j.kind !== 'cone' && j.kind !== 'corner') || j.moved) continue;
+      const where = `${sig}: ${j.name}`, mine = set.wells.filter((w) => w.key === keyOf(j));
+      assert.equal(mine.length, 1, `${where}: one well`);
+      const w = mine[0];
+      assert.equal(w.ink, j.ink, `${where}: the well is in the jet's ink`);
+      assert.ok(!w.deep && w.radius >= TUNE.well * j.radius * (1 - 1e-9) && w.radius <= TUNE.well * 2.2 * j.base * (1 + 1e-9), `${where}: the well is ${(w.radius / j.radius).toFixed(2)} nozzle radii wide`);
+      // how far the point is from each copy of the nozzle
+      let gaps;
+      if (set.kind === 'E') gaps = from(planeOf(d, w.uv), imagesE(d, j.uv)).map((v) => Math.hypot(...v));
+      else if (set.kind === 'H') { const c = w.copies.map((k) => k.q).reduce((a, b) => (dH(b, j.q) < dH(a, j.q) ? b : a)); gaps = j.copies.map((k) => dH(c, k.q)); }
+      else { const c = w.copies.map((k) => k.p).reduce((a, b) => (dS(b, j.p) < dS(a, j.p) ? b : a)); gaps = j.copies.map((k) => dS(c, k.p)); }
+      const rho = Math.min(...gaps);
+      // (the streams of a point of high order are thin and many, and stand in a ring that many radii round: on the
+      // corner of order 9 of *239, 11.6 of their own radii out)
+      assert.ok(rho > 1.15 * j.radius && rho < (3 + 1.3 * j.order) * j.radius, `${where}: the point is ${(rho / j.radius).toFixed(2)} nozzle radii from its stream`);
+      // (the well's own disc ends short of the nozzle's middle)
+      assert.ok(w.radius < rho, `${where}: the well (${w.radius.toFixed(3)}) reaches the nozzle (${rho.toFixed(3)} off)`);
+      seen++;
+    }
+  }
+  assert.ok(seen > 150, `${seen} point features with a well`);
+  // (the point is the middle of the ring: the rotations about it carry the nozzle to its copies, all as far off)
+  for (const sig of ['2222', '333', '442', '632', '*632']) {
+    const { d, set } = of(sig);
+    for (const j of set.jets) {
+      const w = set.wells.find((x) => x.key === keyOf(j)), gaps = from(planeOf(d, w.uv), imagesE(d, j.uv)).map((v) => Math.hypot(...v)).sort((a, b) => a - b);
+      const ring = gaps.filter((g) => g < gaps[0] * (1 + 1e-6)).length / d.syms.length;
+      // (each image is listed once for every symmetry that makes it: a cone point of order n has n streams round
+      // it, a corner of order n has 2n)
+      assert.ok(Math.abs(ring * d.syms.length - Math.round(ring * d.syms.length)) < 1e-9 && gaps.filter((g) => g < gaps[0] * (1 + 1e-6)).length >= (j.kind === 'corner' ? 2 : 1) * j.order, `${sig}: ${j.name} has ${gaps.filter((g) => g < gaps[0] * (1 + 1e-6)).length} copies in its ring`);
+    }
+  }
+  // a surface with no point to stand a well on has none
+  for (const sig of ['oo', 'o', '1', '*', 'x', 'ii', 'ff', 'of', '*|*|*']) assert.equal(of(sig).set.wells.length, 0, sig);
+});
+
+test('no well on a point out by the rim, where the grid cannot show it: 234567 with a Length from 0.9 down to 0.7', () => {
+  // (4 Dec 2026, found by the sweep of every slider end to end, once it took the wells in: at these lengths cone
+  // point 4 of 234567 stands 0.983 to 0.996 of the way to the rim of the fluid's domain, where one cell of the grid
+  // is three to seven of the well's radii wide and a point does not fold to one place. Its well went 15 of its
+  // radii at a stroke at Length 0.752 and back at 0.780, and 5 at Length 1.18 of the next cut.)
+  const { toDisc } = hypMod;
+  let left = 0, kept = 0, steps = 0;
+  for (const [cut, from, to] of [[2, 0.9, 0.7], [3, 1.3, 1.1]]) {
+    const m = makeModel(parseSignature('234567'));
+    const v0 = m.st.cuts[cut].len;
+    for (let v = v0 - 0.02; v > to - 1e-9; v -= 0.02) {
+      setLen(m, cut, v);
+      if (v > from) continue;
+      steps++;
+      const d = buildFluidDomain(m), set = buildJets(m, d);
+      for (const w of set.wells) {
+        if (w.deep) continue;
+        const z = toDisc(w.copies[0].q);
+        assert.ok(cellAt(d, z) <= TUNE.wellCoarse * w.radius + 1e-9, `cut ${cut} at ${v.toFixed(3)}: ${w.name} stands where a cell is ${(cellAt(d, z) / w.radius).toFixed(1)} of its radii wide`);
+        kept++;
+      }
+      // (every cone point has its jet or a stand-in for it all the same)
+      assert.equal(set.jets.length, 6, `cut ${cut} at ${v.toFixed(3)}: ${set.jets.length} jets`);
+      left += 6 - set.wells.length;
+    }
+  }
+  assert.ok(steps > 15 && left > 10 && kept > 40, `${steps} steps, ${left} wells left out, ${kept} laid`);
+});
+
+test('a cusp has wells one above another, in its ink\'s two tones in turn', () => {
+  for (const [sig, kind, n] of [['23i', 'cusp', 1], ['22*i', 'ideal-corner', 1], ['fii', 'cusp', 2]]) {
+    const { set } = of(sig);
+    const stacks = new Map();
+    for (const w of set.wells) if (w.deep) stacks.set(w.key, [...(stacks.get(w.key) || []), w]);
+    assert.equal(stacks.size, n, `${sig}: ${n} cusp${n > 1 ? 's' : ''} with wells`);
+    for (const [key, ws] of stacks) {
+      assert.ok(key.startsWith(kind + ':'), `${sig}: ${key}`);
+      assert.equal(ws.length, TUNE.deep, `${sig}: ${key} has ${ws.length} wells`);
+      const up = set.jets.find((j) => keyOf(j) === key && j.up);
+      assert.ok(up, `${sig}: ${key} has a jet that blows up the cusp`);
+      // how far up each is from that jet, by their nearest copies: one bore and a half from one to the next
+      const far = ws.map((w) => Math.min(...w.copies.flatMap((c) => up.copies.map((k) => dH(c.q, k.q)))));
+      ws.forEach((w, k) => {
+        assert.equal(w.radius, TUNE.bore, `${sig}: ${w.name}`);
+        assert.equal(w.tone, k % 2, `${sig}: ${w.name} is in tone ${w.tone}`);
+        assert.equal(w.ink, up.ink, `${sig}: ${w.name} is in its cusp's ink`);
+        if (k > 0) assert.ok(Math.abs(far[k] - far[k - 1] - 1.5 * TUNE.bore) < 1e-6, `${sig}: ${w.name} stands ${(far[k] - far[k - 1]).toFixed(4)} above the one before`);
+      });
+      // (the lowest begins above where a stream turns back: where the cusp is TUNE.brim nozzle radii round)
+      assert.ok(far[0] > TUNE.bore, `${sig}: the lowest well of ${key} is ${far[0].toFixed(2)} above the jet`);
+    }
+  }
+});
+
+test('the streams round a point share a width: the higher the order, the narrower each', () => {
+  const part = (sig) => of(sig).set.jets.map((j) => j.radius / j.base);
+  // (TUNE.share nozzle widths between the n of them, never more than one each, never under TUNE.thin)
+  const want = (n) => Math.max(TUNE.thin, Math.min(1, TUNE.share / n));
+  part('2345').forEach((x, k) => assert.ok(Math.abs(x - want(k + 2)) < 1e-9, `2345: the jet of order ${k + 2} is ${x.toFixed(3)} of a nozzle wide`));
+  assert.ok(Math.abs(part('238')[2] - TUNE.thin) < 1e-9 && Math.abs(part('*238')[2] - TUNE.thin) < 1e-9, 'order 8: as thin as a nozzle goes');
+  assert.ok(want(2) === 1 && want(3) === 1 && want(4) < 1);
+  // so the ring of an order-8 point is no wider than that of an order-3 one, in the surface's own measure
+  const { set } = of('238'), ring = (j) => { const w = set.wells.find((x) => x.key === keyOf(j)), c = w.copies.map((k) => k.q).reduce((a, b) => (dH(b, j.q) < dH(a, j.q) ? b : a)); return dH(c, j.q); };
+  assert.ok(ring(set.jets[2]) < 1.35 * ring(set.jets[1]), `238: the ring of order 8 is ${(ring(set.jets[2]) / ring(set.jets[1])).toFixed(2)} of the ring of order 3`);
+});
+
+test('a cone point\'s nozzle stands off the lines to its neighbours, and off the lines midway between them', () => {
+  // (his note of 4 Dec 2026, 15:14: "need to make sure that for the jets visualization that, things are offset when
+  // possible". A nozzle on such a line gives the picture a mirror the surface does not have.)
+  const laidE = (sig) => {
+    const m = makeModel(parseSignature(sig)), d = buildFluidDomain(m), set = buildJets(m, d);
+    return set.jets.map((j) => {
+      const w = set.wells.find((x) => x.key === keyOf(j)), C = planeOf(d, w.uv), N = nearestOf(from(C, imagesE(d, j.uv)));
+      // the lines from this point to the nearest copies of every cone point, its own too
+      const lines = [];
+      for (const o of set.wells) {
+        const vs = from(C, imagesE(d, o.uv)).filter((v) => Math.hypot(...v) > 1e-6), near = Math.min(...vs.map((v) => Math.hypot(...v)));
+        for (const v of vs) if (Math.hypot(...v) <= 1.02 * near) lines.push(Math.atan2(v[1], v[0]));
+      }
+      return { name: j.name, order: j.order, at: Math.atan2(N[1], N[0]), lines };
+    });
+  };
+  const was = TUNE.spin;
+  let seen = 0;
+  try {
+    for (const sig of ['2222', '333', '442', '632']) {
+      TUNE.spin = 0;
+      const plain = laidE(sig);
+      TUNE.spin = 1;
+      const spun = laidE(sig);
+      spun.forEach((j, k) => {
+        const step = Math.PI / j.order, off = (a) => { const x = (((a % step) + step) % step) / step; return Math.min(x, 1 - x); };
+        // unturned, the nozzle is on a line to a neighbour: the frame's own axis is such a line
+        assert.ok(plain[k].lines.some((l) => off(plain[k].at - l) < 1e-6), `${sig}: ${j.name}, unturned, stands on a line to a neighbour`);
+        // turned, it is clear of that line, of the lines the point's own rotations and a mirror would make of it,
+        // and of the lines midway between those
+        const x = (((j.at - plain[k].at) % step) + step) % step / step, clear = Math.min(x % 0.5, 0.5 - (x % 0.5));
+        assert.ok(clear >= 0.15 - 1e-9, `${sig}: ${j.name} stands ${x.toFixed(3)} of the way from one such line to the next`);
+        seen++;
+      });
+    }
+  } finally { TUNE.spin = was; }
+  assert.equal(seen, 13);
+  // and no two features of a surface stand alike
+  const turns = of('2222').set.jets.map((j) => j.fi).map((fi) => (fi % 2 ? 0.75 : 0.25) + 0.2 * ((((0.37 + 0.618034 * fi) % 1) + 1) % 1 - 0.5));
+  assert.equal(new Set(turns.map((x) => x.toFixed(3))).size, 4);
+});
+
+test('the corners of a kaleidoscope blow one way round: each mirror has the stream of one corner beside it', () => {
+  // (a nozzle on its wedge's bisector made every corner an emblem of its own, mirrored in the bisector too. Now each
+  // stands TUNE.lean of the way across, beside the mirror that leads to the NEXT corner the same way round, so the
+  // three streams follow one another round the triangle.)
+  for (const sig of ['*333', '*442', '*632']) {
+    const { d, set } = of(sig);
+    const sides = [];
+    for (const j of set.jets) {
+      assert.equal(j.kind, 'corner', sig);
+      const w = set.wells.find((x) => x.key === keyOf(j)), C = planeOf(d, w.uv), N = nearestOf(from(C, imagesE(d, j.uv))), aN = Math.atan2(N[1], N[0]);
+      // the corners next to this one, each kind at its own nearest: the far ends of the mirrors through it
+      let best = null;
+      for (const o of set.wells) {
+        if (o === w) continue;
+        const vs = from(C, imagesE(d, o.uv)), near = Math.min(...vs.map((v) => Math.hypot(...v)));
+        for (const v of vs) {
+          if (Math.hypot(...v) > 1.02 * near) continue;
+          const a = Math.abs(Math.atan2(Math.sin(Math.atan2(v[1], v[0]) - aN), Math.cos(Math.atan2(v[1], v[0]) - aN)));
+          if (!best || a < best.a) best = { a, to: o.fi };
+        }
+      }
+      assert.ok(Math.abs(best.a - (TUNE.lean * Math.PI) / j.order) < 1e-6, `${sig}: ${j.name} stands ${(best.a / (Math.PI / j.order)).toFixed(3)} of its wedge from the nearer mirror`);
+      sides.push([j.fi, best.to].sort().join('-'));
+    }
+    assert.equal(new Set(sides).size, 3, `${sig}: the three streams run beside the mirrors ${sides.join(', ')}`);
+  }
+});
+
+test('a funnel that has a body has two jets: one blows into the body, one out along the flare', () => {
+  for (const [sig, kind] of [['23f', 'funnel'], ['of', 'funnel'], ['2f*', 'funnel'], ['*|*|*', 'halfFunnel']]) {
+    const { m, d, set } = of(sig);
+    const sc = scene(m, 3.2, { cache: false }), anchors = jetAnchors(m, sc), nozzles = jetNozzles(m, d, sc), P = picToDomMatrix(m, d).M;
+    const cuffs = anchors.filter((a) => a.kind === kind);
+    assert.ok(cuffs.length >= 1, `${sig}: a ${kind}`);
+    for (const a of cuffs) {
+      // (the cuff's own frame: the body is on its left)
+      const D = mul(P, a.B), left = [D[1], D[4], D[7]];
+      const mine = nozzles.filter((x) => x.kind === kind && x.fi === a.fi);
+      assert.equal(mine.length, 2, `${sig}: two jets on feature ${a.fi}`);
+      const [into, out] = mine;
+      assert.ok(!into.sub && !into.up && out.sub === 1 && out.up === 1, `${sig}: the second is the one that blows out`);
+      const side = (nz) => mdot([nz.J[2], nz.J[5], nz.J[8]], left), heads = (nz) => mdot([nz.J[0], nz.J[3], nz.J[6]], left);
+      assert.ok(side(into) > 0 && side(out) < 0, `${sig}: one stands on each side of the cuff (${side(into).toFixed(3)}, ${side(out).toFixed(3)})`);
+      assert.ok(heads(into) > 0.5 && heads(out) < -0.5, `${sig}: each blows away from the cuff (${heads(into).toFixed(2)}, ${heads(out).toFixed(2)})`);
+    }
+    // one feature, one ink, two names
+    for (const j of set.jets.filter((x) => x.kind === kind && x.sub)) {
+      const first = set.jets.find((x) => x.kind === kind && x.fi === j.fi && !x.sub);
+      assert.ok(first && first.ink === j.ink && first.name !== j.name, `${sig}: ${j.name} beside ${first && first.name}`);
+    }
+  }
+  // (TUNE.out off: one jet a funnel, as before)
+  const m = makeModel(parseSignature('23f')), d = buildFluidDomain(m), was = TUNE.out;
+  try { TUNE.out = 0; assert.equal(buildJets(m, d).jets.length, 3); } finally { TUNE.out = was; }
+});
+
+test('a well gives ink and no push, once in TUNE.every frames, and comes up from nothing', () => {
+  const { m, d } = of('3333');
+  const set = buildJets(m, d), turns = new Map();
+  assert.equal(set.wells.length, 4);
+  for (let f = 0; f < 4 * TUNE.every; f++) {
+    const pk = jetPackets(set, f / 60, 1 / 60), wells = pk.slice(set.jets.length);
+    assert.ok(wells.length <= Math.ceil(set.wells.length / TUNE.every), `frame ${f}: ${wells.length} wells at once`);
+    for (const p of wells) {
+      const w = set.wells.find((x) => x.copies === p.copies);
+      assert.ok(w && p.inkOnly === true && p.radius === w.radius && p.dyeRadius === w.radius, `frame ${f}: a well's packet`);
+      for (const c of p.copies) assert.equal(Math.hypot(...c.v), 0, 'no push');
+      turns.set(w.name, (turns.get(w.name) || 0) + 1);
+    }
+  }
+  for (const w of set.wells) assert.equal(turns.get(w.name), 4, `${w.name} gave ink ${turns.get(w.name)} times in ${4 * TUNE.every} frames`);
+  // its colour: its feature's ink, somewhere between the two tones, and slow to change
+  for (const w of set.wells) {
+    const ink = JET_INKS[w.ink], span = Math.hypot(ink.a[0] - ink.b[0], ink.a[1] - ink.b[1], ink.a[2] - ink.b[2]);
+    let lo = Infinity, hi = -Infinity;
+    for (let t = 0; t < 3 * WELL_SEC; t += 0.1) {
+      const c = wellColor(w, t), da = Math.hypot(c[0] - ink.a[0], c[1] - ink.a[1], c[2] - ink.a[2]), db = Math.hypot(c[0] - ink.b[0], c[1] - ink.b[1], c[2] - ink.b[2]);
+      assert.ok(Math.abs(da + db - span) < 1e-9, `${w.name}: between its two tones`);
+      const n = wellColor(w, t + 1 / 60);
+      assert.ok(Math.hypot(n[0] - c[0], n[1] - c[1], n[2] - c[2]) < 0.01 * span + 1e-12, `${w.name}: no blink`);
+      lo = Math.min(lo, da); hi = Math.max(hi, da);
+    }
+    assert.ok(lo < 0.05 * span && hi > 0.95 * span, `${w.name}: it shows both tones in time`);
+  }
+  // just laid: nothing; then it widens to its own radius over FADE_SEC, and a new laying carries it over by its name
+  const fresh = carryJets(null, buildJets(m, d));
+  for (const w of fresh.wells) assert.equal(w.live, 0);
+  for (let f = 0; f < 2 * TUNE.every; f++) assert.equal(jetPackets(fresh, 0, 1 / 60).length, fresh.jets.length, 'no ink from a well that is not up');
+  easeJets(fresh, FADE_SEC / 2);
+  const half = [];
+  for (let f = 0; f < TUNE.every; f++) half.push(...jetPackets(fresh, 1, 1 / 60).slice(fresh.jets.length));
+  assert.equal(half.length, 4);
+  for (const p of half) assert.ok(p.radius > 0.2 * fresh.wells[0].radius && p.radius < fresh.wells[0].radius, 'a well that is coming up is narrower');
+  easeJets(fresh, FADE_SEC);
+  for (const w of fresh.wells) assert.equal(w.live, 1);
+  const again = carryJets(fresh, buildJets(m, d));
+  for (const w of again.wells) assert.equal(w.live, 1);
+  assert.equal(again.tick, fresh.tick, 'the wells keep their turns');
+  const fewer = { ...fresh, wells: fresh.wells.slice(1) };
+  assert.deepEqual(carryJets(fewer, buildJets(m, d)).wells.map((w) => w.live), [0, 1, 1, 1]);
 });
 
 test('the fluid\'s domain is a domain of the surface\'s own group on 2*32, ooo and oof', () => {

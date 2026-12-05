@@ -15,7 +15,7 @@ import { sizesFor, cornerSizes, polysFor, framesOf, retie, kaleidoPolys, CORNER_
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
-import { buildFluidDomain, domainShapeKey, picToDomMatrix, strokeSplats, starterSplats } from './fluid-domain.js';
+import { buildFluidDomain, domainShapeKey, picToDomMatrix, picToDomBefore, strokeSplats, starterSplats } from './fluid-domain.js';
 import { createFluidGL } from './fluid-gl.js';
 import { buildJets, carryJets, easeJets, jetPackets, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
@@ -490,12 +490,20 @@ let eyeSeen = null;
 $('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; if (!decomposing) { ev.currentTarget.style.cursor = ''; return; } const r = stage.rect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
 const fluidBarEl = $('fluid-bar'), fluidBtns = [...document.querySelectorAll('.fluid-btn')];
 let fluidMode = 'draw';
+// The Jets can be drawn on too (his note of Fri 4 Dec 2026, 14:49: "when I have the jets view, I should also have a
+// way to turn on the drawing mode where I can draw on the jets"). They open as they did, a finger sliding the picture
+// (his ask for them: "I can use my finger to navigate on the orbifold"), and the Fluid print's bar of Draw and Pan
+// stands in their picture with Pan pressed. Each print keeps its own choice.
+let jetsMode = 'pan';
+const inkMode = () => (print.kind === 'jets' ? jetsMode : fluidMode);
 let fluidDomain = null, fluidDomainKey = '', fluidOverlayDirty = true, fluidNeedsRender = true;
 /** The Jets print: its nozzles in the fluid's domain (jets.js), and how long they have streamed (seconds). */
 let jetSet = null, jetClock = 0;
 const paintHue = new Map();
 const DARK_FLUID_INK = [0.04, 0.05, 0.09];
 let nextPaintHue = 0.08, paintStrokeCount = 0;
+// (how many splats of ink the strokes have laid: for the checks)
+let paintSplatCount = 0;
 function fluidStrokeRgb(entry, advance = false) {
   if (entry && entry.dark) return DARK_FLUID_INK;
   let hue = entry ? entry.hue : nextPaintHue;
@@ -586,7 +594,7 @@ const disc = createDisc($('c2'), {
   // Mouse, pencil, and finger all continue with two-finger-drag inertia when let go while moving (RUN_TAU = 500 ms),
   // while dragging strictly 1:1 under the pointer while held down and stopping strictly if rested before release.
   onReset: () => centre(),
-  isPainting: () => print.kind === 'fluid' && !!fluidDomain && fluidMode === 'draw',
+  isPainting: () => fluidy() && !!fluidDomain && inkMode() === 'draw',
   onPaintStart: (at, pointerId) => {
     hush();
     paintStrokeCount++;
@@ -598,7 +606,7 @@ const disc = createDisc($('c2'), {
     }
   },
   onPaintMove: (fromPt, toPt, pointerId) => {
-    if (print.kind !== 'fluid' || fluidMode !== 'draw' || !m || !fluidGL.isActive()) return;
+    if (!fluidy() || inkMode() !== 'draw' || !m || !fluidGL.isActive()) return;
     ensureFluidDomain(true);
     if (!fluidDomain) return;
     let entry = paintHue.get(pointerId);
@@ -606,12 +614,13 @@ const disc = createDisc($('c2'), {
     const rgb = fluidStrokeRgb(entry, true);
     const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, disc.paintView());
     for (const s of splats) fluidGL.queueSplat(s);
+    paintSplatCount += splats.length;
     request();
   },
   onPaintEnd: (pointerId, wasTap, pt, unit, screenXY) => {
     const entry = paintHue.get(pointerId);
     paintHue.delete(pointerId);
-    if (!wasTap || !pt || print.kind !== 'fluid' || fluidMode !== 'draw' || !m) return;
+    if (!wasTap || !pt || !fluidy() || inkMode() !== 'draw' || !m) return;
     if (decomposing) {
       const hit = hitAt(pt.p, unit);
       if (hit) { choose(promote(hit)); return; }
@@ -646,6 +655,7 @@ const disc = createDisc($('c2'), {
     }
     const splats = strokeSplats(m, fluidDomain, pt, toPt, rgb, { ...pv, radiusScale: 1.15, forceScale: 1.25, maxSteps: 1 });
     for (const s of splats) fluidGL.queueSplat(s);
+    paintSplatCount += splats.length;
     request();
   },
 });
@@ -706,15 +716,17 @@ function syncChartUI() {
 function syncFluidUI() {
   const isFluid = fluidy() && !!fluidDomain, isJets = isFluid && print.kind === 'jets';
   stage2.dataset.print = print.kind;
-  stage2.dataset.fluidMode = isJets ? 'pan' : fluidMode;
-  if (fluidBarEl) fluidBarEl.hidden = !isFluid || isJets;                 // (Jets has no Draw: a drag always slides the picture)
-  for (const b of fluidBtns) b.setAttribute('aria-pressed', String(b.dataset.fluidMode === fluidMode));
+  stage2.dataset.fluidMode = inkMode();
+  if (fluidBarEl) fluidBarEl.hidden = !isFluid;                           // (the Jets have the bar too, with Pan pressed until Draw is)
+  for (const b of fluidBtns) b.setAttribute('aria-pressed', String(b.dataset.fluidMode === inkMode()));
   const c2 = $('c2');
   if (c2) {
     c2.setAttribute(
       'aria-label',
       isJets
-        ? 'The pattern, jets: every feature of the surface streams ink into a fluid simulation. Drag to slide it. With the scissors on, tap a feature to choose it.'
+        ? (jetsMode === 'draw'
+          ? 'The pattern, jets: every feature of the surface streams ink into a fluid simulation. Drag to paint more of it. With the scissors on, tap a feature to choose it.'
+          : 'The pattern, jets: every feature of the surface streams ink into a fluid simulation. Drag to slide it. With the scissors on, tap a feature to choose it.')
         : isFluid
         ? (fluidMode === 'draw'
           ? 'The pattern, fluid simulation. Drag to paint symmetric fluid on the surface. With the scissors on, tap a feature to choose it.'
@@ -750,8 +762,8 @@ function setMarks(on, quiet = false) {
 if (marksBtn) marksBtn.addEventListener('click', () => setMarks(!marksOn()));
 function setFluidMode(mode) {
   if (mode !== 'draw' && mode !== 'pan') return;
-  if (mode === fluidMode) { syncFluidUI(); return; }
-  fluidMode = mode;
+  if (mode === inkMode()) { syncFluidUI(); return; }
+  if (print.kind === 'jets') jetsMode = mode; else fluidMode = mode;
   if (mode === 'draw') disc.stop();
   else paintHue.clear();
   syncFluidUI();
@@ -1486,8 +1498,9 @@ function stepGlide(t, dtMs = NaN) {
  *   MS           how long a played generator takes: MS[0] + MS[1] for a half-turn in place, and MS[2] more for each
  *                unit of length the middle goes; MS[3] at most
  *   V            the slide that goes on: units of length a second (on an iPad about 85 px a second in the middle)
+ *   INK_FLAT     ... and this many times as fast where a flat surface is shown in ink (goSpeed)
  */
-const PLAY = { REACH_PX: 26, REACH_MIN: 0.12, REACH_MAX: 1.3, SWING_MAX: 24, MS: [520, 420, 110, 3200], V: 0.45 };
+const PLAY = { REACH_PX: 26, REACH_MIN: 0.12, REACH_MAX: 1.3, SWING_MAX: 24, MS: [520, 420, 110, 3200], V: 0.45, INK_FLAT: 2 };
 /** The order of what the picture lists as f, as draw2 hands the orders to the disc: a cone point's, a corner's of a mirror; 0 for what has no mark. */
 const orderAt = (f) => {
   const nF = feats.length;
@@ -1619,14 +1632,23 @@ function goLine() {
  * animation": the address says play=1 while the slide goes (fullAddress), and a page opened on such an address
  * sets it going (openLook).
  */
-function goOn(on = !(play && play.kind === 'go'), until = Infinity, speed = PLAY.V) {
+/**
+ * How fast the slide goes, where nothing else is asked. His note of Fri 4 Dec 2026, 17:03: "I just pressed the play
+ * button on the [o] symmetry using the jets visualizer, and it's moving but very slowly. So it should maybe move twice
+ * as fast there". A flat surface in ink is the picture with the least in it to go by: the torus is one cell 1.4 units
+ * across, the ink in it is as large as the cell, and at PLAY.V the picture went 74 px a second with nothing small
+ * passing. So a flat surface in the Jets or the Fluid print slides at twice PLAY.V. The disc is left as it was (there
+ * the pattern streams out of one point of the rim and into another, and reads as fast), and so are the other prints.
+ */
+const goSpeed = () => PLAY.V * (fluidy() && m && m.kind === 'E' ? PLAY.INK_FLAT : 1);
+function goOn(on = !(play && play.kind === 'go'), until = Infinity, speed = 0) {
   if (!on) { if (play && play.kind === 'go') stopPlay(); return false; }
   if (still || decomposing || !m || m.kind === 'B' || !shown2()) return false;
   stopPlay(); glide = null; unslide(); disc.stop(); finishMoves();
   const line = goLine() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : { t: [-1, 0], len: 0 });
   // (until: how far it goes before it stops by itself, and speed: how fast, in units of length a second; for the
   // checks, which ask for one whole length, and for the way five minutes take in a few seconds)
-  play = { kind: 'go', F: line.F, Fi: line.Fi, t: line.t, axis: line.axis, len: line.len, done: 0, until: until > 0 ? until : Infinity, v: speed > 0 && Number.isFinite(speed) ? speed : PLAY.V, at: encode(m), lead: null, lap: null, laps: 0 };
+  play = { kind: 'go', F: line.F, Fi: line.Fi, t: line.t, axis: line.axis, len: line.len, done: 0, until: until > 0 ? until : Infinity, v: speed > 0 && Number.isFinite(speed) ? speed : goSpeed(), at: encode(m), lead: null, lap: null, laps: 0 };
   if (m.kind === 'H') {
     const lead = chartKind === 'uhp' && line.len > 0 ? leadUpright(line.F, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0]) : null;
     if (lead && lead.ms > 0) { play.F = lead.F0; play.Fi = inv(lead.F0); play.lead = { ...lead, e: 0, t: 0 }; }
@@ -2313,6 +2335,44 @@ function buildFrameMotion(p) {
   }
   return null;
 }
+// The fluid's picture has a shutter as every other print has (his note of Fri 4 Dec 2026, 15:40, of 3333 in the Jets:
+// "it seems like there is no blurring on scroll. So the motion blur needs to be present there"). The fluid is not
+// drawn by the pane, and no motion was handed to it: scrolled, it was drawn sharp at every frame, one beside the
+// last. Now the frame's picture is given to the engine beside the one before it (fluid-domain.js, picToDomBefore),
+// with the part of the way between them the shutter is open over (the pacer's, as for the other prints), and the
+// engine takes several exposures of the ink between the two. On the sphere too, where the other prints have none.
+// Nothing is blurred when the surface itself changed (a slider: the domain is another one), when the chart or the
+// picture's size did, when the last picture is an old one, or when the picture went under a pixel.
+let fluidWas = null;
+const fluidShutLog = { shut: 0, apart: 0, most: 8 };   // (frames drawn with the shutter open; frames whose picture was set down far from the last; the most exposures a frame may take now)
+// How many exposures a frame may take at the most: eight, where the card keeps up. Each exposure folds its pixel
+// home again, and a pixel up a cusp is many steps from home. Measured on the Intel's own card (UHD 630, 1280 x 860
+// at two pixels to the point, Fri 4 Dec 2026): 3333 holds 60 frames a second with eight exposures; the four cusps of
+// iiii slid fast went at 40 with eight and at 60 with three. So where the frame after an exposed one comes late,
+// twice, the most is lowered by two, down to three. It comes back up one at a time, after a stretch of exposed frames
+// on time that is twice as long each time it had to be lowered: a card that cannot is not asked again and again.
+const SHUT_MOST = { top: 8, least: 3, late: 0, fine: 0, wait: 240 };
+function fluidShutter(pic, p, W, H) {
+  const was = fluidWas, at = performance.now();
+  fluidWas = { pic, key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, W, H, at, shut: false };
+  if (was && was.shut && p && !p.fresh && p.div > 0) {
+    if (p.gap > p.div) {
+      SHUT_MOST.fine = 0;
+      if (++SHUT_MOST.late >= 2) { SHUT_MOST.late = 0; if (fluidShutLog.most > SHUT_MOST.least) { fluidShutLog.most = Math.max(SHUT_MOST.least, fluidShutLog.most - 2); SHUT_MOST.wait = Math.min(14400, 2 * SHUT_MOST.wait); } }
+    } else if (++SHUT_MOST.fine >= SHUT_MOST.wait) { SHUT_MOST.fine = 0; SHUT_MOST.late = 0; if (fluidShutLog.most < SHUT_MOST.top) fluidShutLog.most++; }
+  }
+  if (!was || !pic || !p || !(p.openSec > 0) || !(p.stepSec > 1e-6) || motionPacer.getConfig().shutter <= 0) return null;
+  if (was.key !== fluidDomainKey || was.chart !== chartKind || was.uhp !== uhpAngle || was.W !== W || was.H !== H) return null;
+  if (at - was.at > Math.max(70, 3000 * p.stepSec)) return null;
+  const before = picToDomBefore(pic, was.pic, fluidDomain);
+  if (!before) { fluidShutLog.apart++; return null; }
+  const open = Math.min(2.5, p.openSec / p.stepSec);
+  const px = before.travel * open * (pic.kind === 'E' ? disc.scaleE : disc.Rpx() || 0.47 * Math.min(W, H));
+  if (!(px >= 0.75)) return null;
+  fluidShutLog.shut++;
+  fluidWas.shut = true;
+  return { before, open, taps: Math.max(3, Math.min(fluidShutLog.most, Math.ceil(px / 3))) };
+}
 let lastActiveAt = 0, idleTicks = 0;
 function tick(t) {
   raf = 0;
@@ -2424,6 +2484,7 @@ function tick(t) {
     panePush(didMove || !!motion, motion, t);
   }
   if (dirty3 && shown3()) { dirty3 = false; draw3(t, p); }                    // (a figure out of sight is drawn when it comes back)
+  let fluidShutNow = false;
   if (fluidy() && fluidDomain && fluidGL.isActive()) {
     if (shown2()) {
       ensureFluidDomain(true);
@@ -2431,7 +2492,9 @@ function tick(t) {
         feedJets(p.stepSec);
         fluidGL.step(p.stepSec);
         const r2 = disc.rect(), dpr2 = Math.min(2, window.devicePixelRatio || 1);
-        fluidGL.render({ W: r2.width, H: r2.height, dpr: dpr2, chart: chartKind, uhpAngle, picToDom: picToDomMatrix(m, fluidDomain), dark: isDark(), kind: m.kind });
+        const pic = picToDomMatrix(m, fluidDomain), shut = fluidShutter(pic, p, r2.width, r2.height);
+        fluidShutNow = !!shut;
+        fluidGL.render({ W: r2.width, H: r2.height, dpr: dpr2, chart: chartKind, uhpAngle, picToDom: pic, dark: isDark(), kind: m.kind, ...(shut || {}) });
         fluidNeedsRender = false;
       }
     }
@@ -2452,7 +2515,7 @@ function tick(t) {
     : !!(disc.blurInfo && disc.blurInfo().blurActive);
   frameDrawCount++;
   if (blurNow) blurredDrawCount++;
-  lastFrameBlurred = blurNow;
+  lastFrameBlurred = blurNow || fluidShutNow;       // (a fluid left blurred where it stopped is drawn once more, sharp)
 
   const fluidActiveNow = fluidy() && shown2() && fluidGL.isActive() && (jetsOn() || fluidGL.isAwake());
   const activeDraw = didMove || (!shown3() && (hadSlide || hadPhase)) || (shown2() && restSnap) || fluidRunning;
@@ -2989,7 +3052,7 @@ function load(model, { keepField = false, look = null } = {}) {
   syncPrintUI();
   if (fluidy()) {
     paneOff();
-    fluidMode = 'draw';
+    fluidMode = 'draw'; jetsMode = 'pan';
     const dom = ensureFluidDomain(false);
     if (dom) {
       fluidGL.setVisible(true);
@@ -3123,7 +3186,7 @@ if ($('go2')) { $('go2').hidden = still; $('go2').addEventListener('click', () =
 // and moves nothing (disc.js, down: isPainting), so the slide goes on under it, and the button stops it.
 stage2.addEventListener('pointerdown', (ev) => {
   if (ev.target !== $('c2') && ev.target !== p2El) return;
-  const draws = print.kind === 'fluid' && !!fluidDomain && fluidMode === 'draw' && !(ev.pointerType === 'mouse' && ev.button !== 0);
+  const draws = fluidy() && !!fluidDomain && inkMode() === 'draw' && !(ev.pointerType === 'mouse' && ev.button !== 0);
   goCaught = !draws && !!play && play.kind === 'go';
   if (goCaught) stopPlay();
 }, { capture: true });
@@ -3202,7 +3265,7 @@ function setPrint(kind) {
   if (kind === 'fluid' || kind === 'jets') {
     paneOff();
     if (kind === 'fluid') disc.stop();
-    fluidMode = 'draw';
+    fluidMode = 'draw'; jetsMode = 'pan';
     paintHue.clear();
     fluidDomain = null; fluidDomainKey = ''; jetSet = null; jetClock = 0;
     const dom = ensureFluidDomain(false);
@@ -3417,4 +3480,4 @@ function lodStill(lod = 0, tier = 0, motion = null) {
 // (state().settling: the pattern's names are still to come up. A pattern out of sight is not drawn since 3 Dec 2026
 // (the frame loop passes it over), so its names would be "to come" for as long as the Surface is in front: only a
 // pattern that is shown can be settling. tools/check.mjs waits on this, and hung on a phone with the Surface in front.)
-window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), kagomeStatus: () => ({ ...evalKagomeStatus(true) }), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => { const ks = evalKagomeStatus(true); return { sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, zipSteps, prints: PRINTS.slice(), listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [], kagomeOk: !!ks.ok, kagomeReason: ks.reason || null, fluidMode, fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, marksOn: marksOn(), info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }; }, motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, sync: { get: () => { const st = syncStats(); return { ...st, ahead: framesAhead(), probe: syncProbeOn, byShown: syncByShown(), canSee: !!syncProbe, screenHz: screenHz().hz, paceHz: screenHz().paceHz, mark: { ...syncMark(st, performance.now()), face: meterFace().text, hz: meterFace().hz } }; }, reset: () => { syncMon.reset(); screenLink.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }, skips: () => syncMon.skips(), /* (the screen's Hertz as the line has it, and the rate the pacer of the last frame went by; cheap: for a tool that asks ten times a second) */ hz: () => ({ clock: syncMon.clockHz(), pace: syncSerial >= 0 ? paceOpts.hz : 0 }), /* (the frames after number `since`, each [number, frame time, due after the one before, the browser's time for it, handed over after]: for tools/sync-android.mjs) */ frames: (since = -1) => syncMon.trace(since), set: (cfg = {}) => { let changed = false; if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; } if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; } /* (trust: the browser's times are the count, as in Chrome on Android) */ if (cfg.trust !== undefined) { syncTrust = !!cfg.trust; changed = true; } if (changed) { syncMon.setTrust(syncByShown()); syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); } /* (screen: true or false, or a helper's own port or address on this computer, which is not kept) */ if (cfg.screen !== undefined) setScreenWatch(!!cfg.screen, { url: typeof cfg.screen === 'string' || typeof cfg.screen === 'number' ? cfg.screen : null, keep: cfg.keep !== false }); return { ahead: framesAhead(), probe: syncProbeOn, byShown: syncByShown(), canSee: !!syncProbe, screen: screenLink.stats().asked }; } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, setMarks: (on) => setMarks(on), names: () => disc.names(), marks: () => disc.marks(), marksShown: () => disc.marksShown(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0, laps: play.laps || 0, lead: !!play.lead, F: play.kind === 'go' && play.F ? play.F.slice() : null } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until, speed) => goOn(on, until, speed), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState(), jets: () => (jetSet ? { on: jetsOn(), clock: jetClock, kind: jetSet.kind, radius: jetSet.radius, jets: jetSet.jets.map((j) => ({ name: j.name, kind: j.kind, order: j.order === Infinity ? 'inf' : j.order || 0, f: j.fi, ink: j.ink, radius: j.radius, wide: j.wide === undefined ? j.radius : j.wide, live: j.live === undefined ? 1 : j.live, moved: !!j.moved, copies: j.copies ? j.copies.length : 0 })) } : null), jetsTune: (o = {}) => { Object.assign(JET_TUNE, o.jets || {}); Object.assign(JET_ENGINE, o.engine || {}); if (print.kind === 'jets') { fluidGL.setTuning(JET_ENGINE); if (fluidDomain) jetSet = carryJets(jetSet, buildJets(m, fluidDomain)); } return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE } }; }, jetsStep: (n = 60, dt = 1 / 60) => { ensureFluidDomain(true); let k = 0; for (; k < n && jetsOn() && fluidGL.isActive(); k++) { feedJets(dt); fluidGL.step(dt); } fluidNeedsRender = true; request(); return k; } };
+window.fn = { proto: protoStats, kagome: () => (print.kind === 'kagome' && wv.picked ? wv.picked.map((p) => ({ color: p.color, classes: p.classes.map((c) => ({ ...c })) })) : null), kagomePile: () => (print.kind === 'kagome' && wv.pile ? wv.pile.map((g) => ({ color: g.color, over: g.over.slice() })) : null), kagomeStatus: () => ({ ...evalKagomeStatus(true) }), lodStill, famous: famous ? { open: () => famous.open(), close: () => famous.close(), back: () => famous.back(), go: (c, s) => famous.go(c, s), state: () => famous.state(), tree: () => { const t = famous.tree(); return { n: t.n, live: t.live, cats: t.cats.map((c) => ({ id: c.id, n: c.n, live: c.live, subs: c.subs.map((s) => ({ id: s.id, n: s.n, live: s.live })) })), entries: t.entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, live: e.live, text: e.text, cat: e.cat, sub: e.sub })) }; } } : null, zip: { open: (at = 0) => zipUp(at), close: () => { if (zipView) zipView.close(); }, go: (d) => { if (zipView) zipView.go(d); }, to: (k) => { if (zipView) zipView.to(k); }, settle: () => { if (zipView) zipView.settle(); }, state: () => (zipView ? zipView.state() : { open: false }) }, weave: () => (wv.W ? { kind: wv.W.kind, lmin: wv.W.lmin, loose: wv.loose, stale: wv.W.stale, classes: (wv.W.classes || []).map((c, k) => ({ key: c.key, len: c.len, cut: c.cut, half: bandOf(wv.W, k).half, color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null, kind: wv.memo.get(c.key) || null, through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0 })), bands: (wv.W.bands || []).length } : null), state: () => { const ks = evalKagomeStatus(true); return { sig: sigText(m), kind: m.kind, chart: chartKind, uhpAngle, feats: feats.map((x) => x.key), cuts: cutsOf(m), pieces: piecesOf(m), sel: sel.map(keyOf), moving: phases.length > 0 || !!glide || !!play || !!paneWatch || disc.moving() || stage.wheeling(), address: fullAddress(), gliding: glide ? glide.id : null, pane: paneOn, chainGL: disc.chainGL(), print: print.kind, zipSteps, prints: PRINTS.slice(), listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [], kagomeOk: !!ks.ok, kagomeReason: ks.reason || null, fluidMode: inkMode(), fluidActive: fluidGL.isActive(), main: mainTab, dec: decomposing, marksOn: marksOn(), info: infoOpen, toy, notes: notesUp(), open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })(), dark: isDark(), settling: shown2() && disc.namesPending(), theta: print.theta.slice(), canCut: !$('cut').disabled }; }, motion: { get: () => ({ ...motionPacer.snapshot(), draws: frameDrawCount, blurredDraws: blurredDrawCount, lastBlur: lastFrameBlurred }), set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); dirty2 = true; request(); return motionPacer.snapshot(); }, blurInfo: () => (paneOn && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()), lod: () => ({ ...protoStats, culledTrailing: protoStats.culledTrailing, reuseRatio: protoStats.reuseRatio, frames: protoStats.frames, reusedTiles: protoStats.reusedTiles, addedTiles: protoStats.addedTiles, evictedTiles: protoStats.evictedTiles, fullRebuilds: protoStats.fullRebuilds }) }, latency: { get: () => latencyMeter.stats(), reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); } }, sync: { get: () => { const st = syncStats(); return { ...st, ahead: framesAhead(), probe: syncProbeOn, byShown: syncByShown(), canSee: !!syncProbe, screenHz: screenHz().hz, paceHz: screenHz().paceHz, mark: { ...syncMark(st, performance.now()), face: meterFace().text, hz: meterFace().hz } }; }, reset: () => { syncMon.reset(); screenLink.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }, skips: () => syncMon.skips(), /* (the screen's Hertz as the line has it, and the rate the pacer of the last frame went by; cheap: for a tool that asks ten times a second) */ hz: () => ({ clock: syncMon.clockHz(), pace: syncSerial >= 0 ? paceOpts.hz : 0 }), /* (the frames after number `since`, each [number, frame time, due after the one before, the browser's time for it, handed over after]: for tools/sync-android.mjs) */ frames: (since = -1) => syncMon.trace(since), set: (cfg = {}) => { let changed = false; if (cfg.ahead !== undefined) { setFramesAhead(!!cfg.ahead); changed = true; } if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; } /* (trust: the browser's times are the count, as in Chrome on Android) */ if (cfg.trust !== undefined) { syncTrust = !!cfg.trust; changed = true; } if (changed) { syncMon.setTrust(syncByShown()); syncMon.reset(); syncSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); } /* (screen: true or false, or a helper's own port or address on this computer, which is not kept) */ if (cfg.screen !== undefined) setScreenWatch(!!cfg.screen, { url: typeof cfg.screen === 'string' || typeof cfg.screen === 'number' ? cfg.screen : null, keep: cfg.keep !== false }); return { ahead: framesAhead(), probe: syncProbeOn, byShown: syncByShown(), canSee: !!syncProbe, screen: screenLink.stats().asked }; } }, choose: (k) => choose(k), setChart, setPrint, setFluidMode, fluid: () => fluidGL.stats(), fluidBurst, paintView: () => disc.paintView(), setMain, setDecompose, setInfo, setToy: (on, keep = false) => setToy(on, { keep }), describe: () => describe(sigOf(m)), setTheme, setMarks: (on) => setMarks(on), names: () => disc.names(), marks: () => disc.marks(), marksShown: () => disc.marksShown(), commaStats: () => disc.commaStats(), cut: cutNow, join: joinNow, show: showCut, shot, pane: () => (pane && paneOn ? pane.state() : null), usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); }, paneApi: () => pane, layout: () => L, stage, disc, scene: () => sc, model: () => m, collar: () => collar, home: () => home.slice(), play: () => (play ? { kind: play.kind, done: play.done, total: play.total || 0, back: !!play.back, len: play.len || 0, laps: play.laps || 0, lead: !!play.lead, v: play.v || 0, F: play.kind === 'go' && play.F ? play.F.slice() : null } : null), playable: (x, y) => { const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null; return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null; }, goOn: (on, until, speed) => goOn(on, until, speed), goLine: () => { const l = goLine(); return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null; }, gone: () => gone.slice(), place: () => apply(gone, ORIGIN), paneGap, times, coi: () => coiCtrl.getState(), jets: () => (jetSet ? { on: jetsOn(), clock: jetClock, kind: jetSet.kind, radius: jetSet.radius, jets: jetSet.jets.map((j) => ({ name: j.name, kind: j.kind, order: j.order === Infinity ? 'inf' : j.order || 0, f: j.fi, ink: j.ink, radius: j.radius, wide: j.wide === undefined ? j.radius : j.wide, live: j.live === undefined ? 1 : j.live, moved: !!j.moved, copies: j.copies ? j.copies.length : 0 })), wells: (jetSet.wells || []).map((w) => ({ name: w.name, f: w.fi, ink: w.ink, radius: w.radius, deep: !!w.deep, live: w.live === undefined ? 1 : w.live, copies: w.copies ? w.copies.length : 0 })) } : null), jetsTune: (o = {}) => { Object.assign(JET_TUNE, o.jets || {}); Object.assign(JET_ENGINE, o.engine || {}); if (print.kind === 'jets') { fluidGL.setTuning(JET_ENGINE); if (fluidDomain) jetSet = carryJets(jetSet, buildJets(m, fluidDomain)); } return { jets: { ...JET_TUNE }, engine: { ...JET_ENGINE } }; }, jetsStep: (n = 60, dt = 1 / 60) => { ensureFluidDomain(true); let k = 0; for (; k < n && jetsOn() && fluidGL.isActive(); k++) { feedJets(dt); fluidGL.step(dt); } fluidNeedsRender = true; request(); return k; }, fluidShutter: () => ({ ...fluidShutLog }), painted: () => ({ strokes: paintStrokeCount, splats: paintSplatCount }) };

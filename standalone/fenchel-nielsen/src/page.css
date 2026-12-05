@@ -355,7 +355,9 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .stage:not([data-print="fluid"]):not([data-print="jets"]) > .fluid-gl { visibility: hidden; pointer-events: none; }
 .stage:not([data-pane="1"]) > #p2, .stage:not([data-pane="1"]) > .pat-gl { visibility: hidden; pointer-events: none; }
 .stage-disc[data-print="fluid"][data-fluid-mode="draw"] > #c2,
-.stage-disc[data-print="fluid"][data-fluid-mode="draw"] > #c2:active { cursor: crosshair; }
+.stage-disc[data-print="fluid"][data-fluid-mode="draw"] > #c2:active,
+.stage-disc[data-print="jets"][data-fluid-mode="draw"] > #c2,
+.stage-disc[data-print="jets"][data-fluid-mode="draw"] > #c2:active { cursor: crosshair; }
 .stage-disc { height: auto; aspect-ratio: 1 / 1; max-height: clamp(320px, 56vh, 560px); }
 @media (min-width: 900px) { .stage-disc { aspect-ratio: auto; height: clamp(320px, 56vh, 560px); } }
 /* The chart of a hyperbolic pattern: one icon at the top left of the picture, which is the chart that is up; a tap
@@ -392,7 +394,7 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 /* Fluid interaction mode toggle (Draw / Pan) at bottom right of the pattern stage. */
 .fluid-bar { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px; background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline); }
 @supports (background: color-mix(in srgb, red 50%, blue)) { .fluid-bar { background: color-mix(in srgb, var(--ground) 86%, transparent); } }
-.stage-disc:not([data-print="fluid"]) .fluid-bar { display: none; }
+.stage-disc:not([data-print="fluid"]):not([data-print="jets"]) .fluid-bar { display: none; }
 .fluid-btn { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 620; white-space: nowrap; cursor: pointer; }
 .fluid-btn::after { content: ""; position: absolute; inset: -4px 0; }
 .fluid-btn svg { flex: none; display: block; }

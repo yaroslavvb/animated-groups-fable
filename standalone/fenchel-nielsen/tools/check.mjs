@@ -7308,7 +7308,22 @@ section('Jets print', async () => {
     const b = document.getElementById('fluid-bar'), st2 = document.getElementById('stage2');
     const s = window.fn.state(), fl = window.fn.fluid(), j = window.fn.jets();
     const glC = document.querySelector('.fluid-gl'), gl = glC ? glC.getContext('webgl2') : null;
-    return { print: s.print, address: s.address, fluidActive: s.fluidActive, fluidMode: s.fluidMode, bar: b ? getComputedStyle(b).display : 'none', barHidden: b ? b.hidden : true, dataPrint: (st2 && st2.dataset.print) || '', ready: fl.ready, active: fl.active, lost: fl.lost, steps: fl.stepCount, dyeRes: fl.dyeRes, glErr: gl ? gl.getError() : -1, jets: j };
+    const pressed = [...document.querySelectorAll('.fluid-btn')].filter((x) => x.getAttribute('aria-pressed') === 'true').map((x) => x.dataset.fluidMode).join();
+    return { print: s.print, address: s.address, fluidActive: s.fluidActive, fluidMode: s.fluidMode, pressed, bar: b ? getComputedStyle(b).display : 'none', barHidden: b ? b.hidden : true, dataPrint: (st2 && st2.dataset.print) || '', ready: fl.ready, active: fl.active, lost: fl.lost, steps: fl.stepCount, dyeRes: fl.dyeRes, frames: fl.frames, shutFrames: fl.shutFrames, shut: fl.shut, apart: window.fn.fluidShutter().apart, glErr: gl ? gl.getError() : -1, jets: j };
+  });
+  // (how much of the picture is bare ground: on white, a pixel no ink has reached. The Jets come up with no marks on
+  // them, so what is counted is the fluid; a hyperbolic or a spherical picture is counted inside its round edge)
+  const bareOf = (pg) => pg.evaluate(() => {
+    const sh = window.fn.shot(), d = sh.data, w = sh.w, h = d.length / 4 / w, kind = window.fn.state().kind;
+    const cx = w / 2, cy = h / 2, R = 0.44 * Math.min(w, h);
+    let n = 0, bare = 0;
+    for (let y = 2; y < h - 2; y += 3) for (let x = 2; x < w - 2; x += 3) {
+      if (kind !== 'E' && (x - cx) * (x - cx) + (y - cy) * (y - cy) > R * R) continue;
+      const i = 4 * (y * w + x);
+      n++;
+      if (Math.min(d[i], d[i + 1], d[i + 2]) > 205) bare++;
+    }
+    return n ? (100 * bare) / n : 100;
   });
   // (how much of the picture is coloured, and how much of it by each of four inks: on white a pixel is an ink
   // where the channels the ink lacks are down)
@@ -7334,7 +7349,9 @@ section('Jets print', async () => {
   const j0 = await look(), ink0 = await inks();
   const label = (await J.locator('#print-menu .print-opt[data-print="jets"] .print-name').textContent()).trim();
   ok(j0.print === 'jets' && /&print=jets(&|$)/.test(j0.address) && j0.fluidActive && j0.dataPrint === 'jets' && (await checkedPrint(J)) === 'jets' && label === 'Jets', 'Jets is chosen from the list of prints, where it stands after Fluid, and the address names it', `(${j0.address}; "${label}")`);
-  ok(j0.barHidden && j0.bar === 'none', 'Jets has no way of drawing: the Fluid print\'s bar of Draw and Pan is not shown', `(hidden=${j0.barHidden}, display=${j0.bar})`);
+  ok(!j0.barHidden && j0.bar !== 'none' && j0.fluidMode === 'pan' && j0.pressed === 'pan', 'the Jets open with a finger sliding the picture, and the bar of Draw and Pan stands in it with Pan pressed (his note of Fri 4 Dec 2026: "when I have the jets view, I should also have a way to turn on the drawing mode")', `(hidden=${j0.barHidden}, display=${j0.bar}, mode ${j0.fluidMode}, pressed ${j0.pressed})`);
+  const tune0 = await J.evaluate(() => window.fn.jetsTune());
+  ok(j0.jets.wells && j0.jets.wells.length === 4 && j0.jets.wells.every((x) => x.copies > 0 && !x.deep) && j0.jets.wells.map((x) => x.ink).join() === '0,1,2,3' && tune0.engine.dyeFade === 1 && tune0.engine.seep > 0 && tune0.engine.seepCap > 0.4, 'on each cone point stands a well of that point\'s ink (a stream closes in on a cone point of order 3 slowly, and on one of high order hardly at all), the ink does not fade, and bare ground takes ink by the seep', `(${j0.jets.wells ? j0.jets.wells.map((x) => x.name + ' ink ' + x.ink).join(', ') : 'no wells'}; fade ${tune0.engine.dyeFade}, seep ${tune0.engine.seep} up to ${tune0.engine.seepCap})`);
   ok(j0.jets && j0.jets.on && j0.jets.kind === 'H' && j0.jets.jets.map((x) => x.kind + x.order).join() === 'cone3,cone3,cone3,cone3' && j0.jets.jets.map((x) => x.ink).join() === '0,1,2,3', '3333 has four jets, one at each cone point, each in its point\'s own colour', j0.jets ? `(${j0.jets.jets.map((x) => x.name + ' ink ' + x.ink).join(', ')})` : '(no jets)');
   // (a page that was slow to come round has streamed for a while already: the clock tells)
   ok(j0.jets.clock > 0.6 || (ink0.col < 8 && j0.jets.jets.some((x) => x.live < 1)), 'the print opens on a clean ground, and its jets come up from nothing', `(${j0.jets.clock.toFixed(2)} s in: ${ink0.col.toFixed(1)} % of the picture coloured, the jets at ${j0.jets.jets.map((x) => x.live.toFixed(2)).join(' ')} of their push)`);
@@ -7348,13 +7365,25 @@ section('Jets print', async () => {
   const j1 = await look(), ink1 = await inks(), spread = await diff(J, 'jet0', 'jet1');
   ok(ran === 420 && j1.steps >= j0.steps + 450 && spread > 0.1 && ink1.col > 25 && j1.jets.jets.every((x) => x.live === 1) && j1.glErr === 0 && !j1.lost, 'the jets stream by themselves: with no hand on the page the fluid steps on and the ink spreads over the surface', `(${j1.steps - j0.steps} steps; ${(spread * 100).toFixed(0)} % of the pixels changed; ${ink1.col.toFixed(0)} % of the picture coloured)`);
   ok(Math.min(ink1.az, ink1.ve, ink1.em, ink1.vi) > 0.4, 'each jet shows in its own ink: azure, vermilion, emerald and violet', `(azure ${ink1.az.toFixed(1)} %, vermilion ${ink1.ve.toFixed(1)} %, emerald ${ink1.em.toFixed(1)} %, violet ${ink1.vi.toFixed(1)} %)`);
+  // no black space (his ask of Fri 4 Dec 2026: "Redo the jets placement ... to ideally avoid any black space. So they
+  // should be aimed so that fluid eventually fills everything")
+  const bare7 = await bareOf(J);
+  const ran2 = await J.evaluate(() => window.fn.jetsStep(780));
+  await waitFrames(J, 2);
+  const bare20 = await bareOf(J), ink20 = await inks();
+  ok(ran2 === 780 && bare20 < 1 && Math.min(ink20.az, ink20.ve, ink20.em, ink20.vi) > 2, '3333 fills: twenty seconds in, no bare ground is left in the disc, round the cone points or between the streams, and all four inks are still there', `(bare ground: ${bare7.toFixed(1)} % after 7 s, ${bare20.toFixed(2)} % after 20 s; azure ${ink20.az.toFixed(0)} %, vermilion ${ink20.ve.toFixed(0)} %, emerald ${ink20.em.toFixed(0)} %, violet ${ink20.vi.toFixed(0)} %)`);
 
   // a drag navigates
   const before = await J.evaluate(() => ({ place: window.fn.place(), view: window.fn.model().st.view.slice() }));
   const box = await J.locator('#c2').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const jd0 = await look();
+  // (what the shutter did in each frame of the drag is read from inside the page, frame by frame: by the time the
+  // drag is over the picture is at rest and drawn sharp)
+  await J.evaluate(() => { const w = window; w.__sh = { on: true, taps: 0, open: 0, n: 0 }; const f = () => { const x = w.fn.fluid().shut; if (x) { w.__sh.n++; w.__sh.taps = Math.max(w.__sh.taps, x.taps); w.__sh.open = Math.max(w.__sh.open, x.open); } if (w.__sh.on) requestAnimationFrame(f); }; requestAnimationFrame(f); });
   await J.mouse.move(cx - 60, cy);
   await J.mouse.down();
   for (let i = 1; i <= 10; i++) { await J.mouse.move(cx - 60 + i * 12, cy + i * 4); await J.waitForTimeout(16); }
+  const jd1 = await look(), seen = await J.evaluate(() => { window.__sh.on = false; return window.__sh; });
   await J.mouse.up();
   await rest(J);
   await J.waitForTimeout(150);
@@ -7362,6 +7391,34 @@ section('Jets print', async () => {
   const j2 = await look();
   const dPlace = Math.max(...before.place.map((v, i) => Math.abs(v - after.place[i]))), dView = Math.max(...before.view.map((v, i) => Math.abs(v - after.view[i])));
   ok(dPlace > 0.1 && dView > 0.1 && j2.jets.on && j2.active && !j2.lost && j2.steps > j1.steps && j2.jets.jets.every((x) => x.live === 1), 'a drag on the pattern pans it, as in every print but Fluid, and the jets go on streaming', `(the place moved ${dPlace.toFixed(3)}, the view ${dView.toFixed(3)}; ${j2.steps - j1.steps} steps meanwhile)`);
+  // the shutter (his note of Fri 4 Dec 2026, of 3333 in the Jets: "there is no blurring on scroll. So the motion blur
+  // needs to be present there")
+  ok(jd1.shutFrames - jd0.shutFrames >= 5 && seen.taps >= 3 && seen.taps <= 8 && seen.open > 0 && seen.open <= 2.5 && j2.apart === jd0.apart && j2.shut === null && j2.glErr === 0, 'while the picture is dragged the fluid is drawn with its shutter open, three to eight exposures between the last frame\'s place and this one\'s; no frame is found set down apart from the one before; and at rest it is sharp again', `(${jd1.shutFrames - jd0.shutFrames} of ${jd1.frames - jd0.frames} frames exposed, up to ${seen.taps} exposures over ${seen.open.toFixed(2)} of the way; apart ${j2.apart - jd0.apart}; at rest ${JSON.stringify(j2.shut)})`);
+  // (with the shutter turned off in the address, mblur=0, no frame is exposed: looked at below, with the charts)
+
+  // Draw, in the Jets (his note of Fri 4 Dec 2026, 14:49)
+  await J.locator('.fluid-btn[data-fluid-mode="draw"]').click();
+  await waitFrames(J, 2);
+  const jw0 = await look(), wBefore = await J.evaluate(() => ({ place: window.fn.place(), cur: getComputedStyle(document.getElementById('c2')).cursor, painted: window.fn.painted() }));
+  await snap(J, 'jw0');
+  await J.mouse.move(cx - 90, cy - 70);
+  await J.mouse.down();
+  for (let i = 1; i <= 12; i++) { await J.mouse.move(cx - 90 + i * 15, cy - 70 + i * 11); await J.waitForTimeout(16); }
+  await J.mouse.up();
+  await waitFrames(J, 3);
+  await snap(J, 'jw1');
+  const wAfter = await J.evaluate(() => window.fn.place()), drawn = await diff(J, 'jw0', 'jw1'), jw1 = await look(), laid = await J.evaluate(() => window.fn.painted());
+  const wMoved = Math.max(...wBefore.place.map((v, i) => Math.abs(v - wAfter[i])));
+  await J.locator('.fluid-btn[data-fluid-mode="pan"]').click();
+  await waitFrames(J, 2);
+  await J.mouse.move(cx - 40, cy + 30);
+  await J.mouse.down();
+  for (let i = 1; i <= 8; i++) { await J.mouse.move(cx - 40 + i * 10, cy + 30 - i * 3); await J.waitForTimeout(16); }
+  await J.mouse.up();
+  await rest(J);
+  const pAfter = await J.evaluate(() => window.fn.place()), jw2 = await look(), laid2 = await J.evaluate(() => window.fn.painted());
+  const pMoved = Math.max(...wAfter.map((v, i) => Math.abs(v - pAfter[i])));
+  ok(jw0.fluidMode === 'draw' && jw0.pressed === 'draw' && wBefore.cur === 'crosshair' && wMoved < 1e-9 && laid.strokes === wBefore.painted.strokes + 1 && laid.splats - wBefore.painted.splats >= 8 && drawn > 0.02 && jw1.jets.on && jw2.fluidMode === 'pan' && jw2.pressed === 'pan' && pMoved > 0.05 && laid2.splats === laid.splats, 'Draw pressed, a drag lays ink on the Jets and the picture stays where it is, the jets streaming on; Pan pressed, a drag slides it again and lays none', `(Draw: the place moved ${wMoved.toExponential(1)}, one stroke of ${laid.splats - wBefore.painted.splats} splats of ink, ${(100 * drawn).toFixed(0)} % of the pixels changed; Pan: the place moved ${pMoved.toFixed(3)}, ${laid2.splats - laid.splats} splats)`);
 
   // the sliders: the jets follow, none is laid anew, no width changes at a stroke
   await J.evaluate(() => { window.fn.setDecompose(true); window.fn.choose({ f: 0 }); window.fn.choose({ f: 3 }); window.fn.cut(); });
@@ -7398,20 +7455,76 @@ section('Jets print', async () => {
   await J.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving);
   await waitFrames(J, 2);
   const jch = await look();
-  ok(jf.print === 'fluid' && !jf.barHidden && jf.bar !== 'none' && jf.fluidMode === 'draw' && !jf.jets && jb.print === 'jets' && jb.barHidden && jb.bar === 'none' && jb.jets && jb.jets.on && jb.jets.clock < j3.jets.clock && jch.print === 'chain' && !jch.jets && !jch.fluidActive && (await inked(J, 'c2')) > 12, 'from Jets to Fluid the bar of Draw and Pan comes up and the jets stop; back in Jets they start afresh; and the chainmail after it is the chainmail', `(fluid: bar ${jf.bar}, jets ${jf.jets ? 'on' : 'off'}; back: clock ${jb.jets ? jb.jets.clock.toFixed(2) : '-'} s)`);
+  ok(jf.print === 'fluid' && !jf.barHidden && jf.bar !== 'none' && jf.fluidMode === 'draw' && jf.pressed === 'draw' && !jf.jets && jb.print === 'jets' && !jb.barHidden && jb.fluidMode === 'pan' && jb.pressed === 'pan' && jb.jets && jb.jets.on && jb.jets.clock < j3.jets.clock && jch.print === 'chain' && jch.bar === 'none' && !jch.jets && !jch.fluidActive && (await inked(J, 'c2')) > 12, 'from Jets to Fluid the bar has Draw pressed and the jets stop; back in Jets they start afresh with Pan pressed; and the chainmail after it is the chainmail, with no bar', `(fluid: ${jf.pressed}, jets ${jf.jets ? 'on' : 'off'}; back: ${jb.pressed}, clock ${jb.jets ? jb.jets.clock.toFixed(2) : '-'} s; chainmail: bar ${jch.bar})`);
 
   // the three geometries, the charts, and the kinds of feature
-  let bad = '', listed = '';
-  for (const [sig, ch, n] of [['3333', 'klein', 4], ['23i', 'uhp', 4], ['333*', 'disc', 4], ['22*i', 'disc', 4], ['oo', 'disc', 4], ['of', 'disc', 3], ['2222', '', 4], ['*632', '', 3], ['ii', '', 2], ['532', '', 3], ['1', '', 4]]) {
+  // (of: a funnel that has a body carries two jets since Fri 4 Dec 2026, one into the surface and one out along its
+  // flare. The last number is how many wells: one on each cone point and corner, four up a cusp)
+  let bad = '', listed = '', grids = '';
+  for (const [sig, ch, n, wells] of [['3333', 'klein', 4, 4], ['23i', 'uhp', 4, 6], ['333*', 'disc', 4, 3], ['22*i', 'disc', 4, 6], ['oo', 'disc', 4, 0], ['of', 'disc', 4, 0], ['2222', '', 4, 4], ['*632', '', 3, 3], ['ii', '', 2, 0], ['532', '', 3, 3], ['1', '', 4, 0]]) {
     await J.evaluate(([h]) => { location.hash = h; }, [`k=${sig}${ch ? '&chart=' + ch : ''}&print=jets`]);
     await up(J, sig);
     const k = await J.evaluate(() => window.fn.jetsStep(200));
     await waitFrames(J, 2);
-    const r = await look(), c = await inks();
-    listed += ` ${sig}:${r.jets ? r.jets.jets.length : 0}`;
-    if (!(k === 200 && r.jets && r.jets.on && r.jets.jets.length === n && !r.lost && r.glErr === 0 && c.col > 8 && r.barHidden)) bad += ` ${sig}${ch ? '/' + ch : ''}: jets ${r.jets ? r.jets.jets.length : 0} (${n} expected), ran ${k}, lost ${r.lost}, glErr ${r.glErr}, ${c.col.toFixed(1)} % coloured`;
+    const r = await look(), c = await inks(), kind = (await state(J)).kind;
+    listed += ` ${sig}:${r.jets ? r.jets.jets.length : 0}+${r.jets && r.jets.wells ? r.jets.wells.length : 0}`;
+    grids += ` ${sig}:${r.dyeRes}`;
+    // (a sphere's ink has twice the grid: his note of that day, of 2*2, "the jets are kind of low resolution")
+    if (!(k === 200 && r.jets && r.jets.on && r.jets.jets.length === n && r.jets.wells.length === wells && !r.lost && r.glErr === 0 && c.col > 8 && !r.barHidden && r.pressed === 'pan' && r.dyeRes === (kind === 'S' ? 1024 : 512))) bad += ` ${sig}${ch ? '/' + ch : ''}: jets ${r.jets ? r.jets.jets.length : 0} (${n} expected), wells ${r.jets && r.jets.wells ? r.jets.wells.length : 0} (${wells}), ran ${k}, lost ${r.lost}, glErr ${r.glErr}, ${c.col.toFixed(1)} % coloured, grid ${r.dyeRes}, pressed ${r.pressed}`;
   }
-  ok(!bad, 'Jets streams on the hyperbolic plane in each chart (3333 in Klein\'s, 23∞ in the half-plane), over a mirror, a corner at infinity, handles and a funnel, on the flat 2222, ∗632 and the frieze ∞∞, and on the spheres 532 and 1', bad || `(jets:${listed})`);
+  ok(!bad, 'Jets streams on the hyperbolic plane in each chart (3333 in Klein\'s, 23∞ in the half-plane), over a mirror, a corner at infinity, handles and a funnel, on the flat 2222, ∗632 and the frieze ∞∞, and on the spheres 532 and 1; every cone point and corner has its well, a cusp four; a sphere\'s ink has a grid of 1024, the others of 512', bad || `(jets+wells:${listed}; grids:${grids})`);
+  // no black space on the kinds of surface that had the most of it: a funnel, a cusp, mirrors that meet, a sphere
+  let bareBad = '', bareList = '';
+  for (const [sig, lim] of [['23f', 2], ['23i', 2], ['*632', 1], ['2*2', 1]]) {
+    await J.evaluate(([h]) => { location.hash = h; }, [`k=${sig}&print=jets`]);
+    await up(J, sig);
+    const k = await J.evaluate(() => window.fn.jetsStep(1500));
+    await waitFrames(J, 2);
+    const b = await bareOf(J), r = await look();
+    bareList += ` ${sig}: ${b.toFixed(2)} %`;
+    if (!(k === 1500 && b < lim && !r.lost && r.glErr === 0)) bareBad += ` ${sig}: ${b.toFixed(2)} % bare after ${k} steps (under ${lim} % asked), lost ${r.lost}, glErr ${r.glErr}`;
+  }
+  ok(!bareBad, 'twenty-five seconds in, no bare ground is left on a funnel\'s far side (23f), up a cusp (23∞), in the corners of a kaleidoscope (∗632), or on a sphere (2∗2)', bareBad || `(bare ground:${bareList})`);
+  // the shutter on each kind of picture, on a surface whose domain is small (237: a fast drag leaves it over two
+  // walls in a frame), and not at all when the shutter is turned off (mblur=0 in the address does that as the page
+  // loads; here it is set on the open page)
+  const dragShut = async (hash, shutter) => {
+    await J.evaluate(([h]) => { location.hash = h; }, [hash]);
+    await J.waitForFunction((h) => { const s = window.fn.state(), want = decodeURIComponent(h.split('&')[0].slice(2)); return s.print === 'jets' && s.address.includes(want) && !s.moving && window.fn.fluid().active; }, hash);
+    await J.evaluate((v) => window.fn.motion.set({ shutter: v }), shutter);
+    await waitFrames(J, 4);
+    const b = await J.locator('#c2').boundingBox(), x0 = b.x + b.width / 2, y0 = b.y + b.height / 2;
+    const a0 = await look();
+    await J.mouse.move(x0 - 80, y0 - 20);
+    await J.mouse.down();
+    for (let i = 1; i <= 14; i++) { await J.mouse.move(x0 - 80 + i * 13, y0 - 20 + i * 5); await J.waitForTimeout(16); }
+    const a1 = await look();
+    await J.mouse.up();
+    await rest(J);
+    const out = { shut: a1.shutFrames - a0.shutFrames, frames: a1.frames - a0.frames, apart: (await look()).apart - a0.apart, glErr: a1.glErr };
+    await J.evaluate(() => window.fn.motion.set({ shutter: 2 }));
+    return out;
+  };
+  let shutBad = '', shutList = '';
+  for (const [hash, shutter] of [['k=3333&chart=uhp&print=jets', 2], ['k=237&print=jets', 2], ['k=*732&print=jets', 2], ['k=2222&print=jets', 2], ['k=532&print=jets', 2], ['k=3333&print=jets', 0]]) {
+    const r = await dragShut(hash, shutter);
+    shutList += ` ${hash.replace(/&print=jets/, '').slice(2)}${shutter ? '' : ', shutter off'}: ${r.shut} of ${r.frames}`;
+    if (!((shutter ? r.shut >= 5 : r.shut === 0) && r.apart === 0 && r.glErr === 0)) shutBad += ` ${hash}: ${r.shut} of ${r.frames} frames exposed (${shutter ? 'five or more' : 'none'} asked), ${r.apart} apart, glErr ${r.glErr}`;
+  }
+  ok(!shutBad, 'a drag is drawn with the shutter open in the half-plane, on the small domains of 237 and ∗732, on the flat 2222 and on the sphere 532, with no frame set down apart from the one before; and with the shutter turned off no frame is exposed', shutBad || `(frames exposed:${shutList})`);
+  // the slide that goes on: a flat surface in ink goes twice as fast (his note of Fri 4 Dec 2026, 17:03, of o in the
+  // Jets: "it's moving but very slowly. So it should maybe move twice as fast there")
+  const vOf = async (hash) => {
+    await J.evaluate(([h]) => { location.hash = h; }, [hash]);
+    await J.waitForFunction((h) => { const s = window.fn.state(); return s.address.includes(h.split('&')[0].slice(2)) && !s.moving; }, hash);
+    await waitFrames(J, 3);
+    const v = await J.evaluate(() => { window.fn.goOn(true); const p = window.fn.play(); const v = p ? p.v : 0; window.fn.goOn(false); return v; });
+    return v;
+  };
+  const vJetsO = await vOf('k=o&print=jets'), vChainO = await vOf('k=o&print=chain'), vJetsH = await vOf('k=3333&print=jets');
+  ok(Math.abs(vJetsO - 0.9) < 1e-9 && Math.abs(vChainO - 0.45) < 1e-9 && Math.abs(vJetsH - 0.45) < 1e-9, 'the slide that goes on is twice as fast on the torus o in the Jets as in the chainmail, and on the disc it is as it was', `(o in the Jets ${vJetsO} of a unit a second, o in the chainmail ${vChainO}, 3333 in the Jets ${vJetsH})`);
+  await J.evaluate(() => { location.hash = 'k=3333&print=jets'; });
+  await up(J, '3333');
   // a frieze typed into the field opens in the commas when the print he wants cannot show a strip truly (his note of
   // the same day); the Jets can, so out of the Jets it stays in the Jets
   await pick(J, 'ii');
@@ -7462,10 +7575,48 @@ section('Jets print', async () => {
     await rest(M);
     const place1 = await M.evaluate(() => window.fn.place()), m1 = await lookOf(M);
     const went = Math.max(...place0.map((v, i) => Math.abs(v - place1[i])));
-    ok(m0.jets && m0.jets.on && m0.jets.jets.length === 4 && m0.barHidden && m0.bar === 'none' && fit.over <= 0 && c0.col > 15 && m0.dyeRes === 256 && went > 0.05 && m1.jets.on && !m1.lost && m1.steps > m0.steps, 'on a phone (390 wide) Jets fills the pattern with no bar and no strip to scroll by, and a finger on it pans while the jets stream', `(${c0.col.toFixed(0)} % coloured; the page ${fit.over} px wider than the screen; the finger moved the place ${went.toFixed(3)}; dye ${m0.dyeRes})`);
+    // (the bar of Draw and Pan stands at the foot of the picture, clear of the keys at its head and wholly inside it)
+    const barFit = await M.evaluate(() => { const b = document.getElementById('fluid-bar').getBoundingClientRect(), st = document.getElementById('stage2').getBoundingClientRect(); const others = [...document.querySelectorAll('#stage2 .on-stage, #stage2 #chart-btn')].filter((e) => e.offsetParent !== null).map((e) => e.getBoundingClientRect()); const hits = others.filter((r) => !(r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom)).length; return { inside: b.left >= st.left - 0.5 && b.right <= st.right + 0.5 && b.top >= st.top - 0.5 && b.bottom <= st.bottom + 0.5, hits, w: b.width, h: b.height }; });
+    ok(m0.jets && m0.jets.on && m0.jets.jets.length === 4 && !m0.barHidden && m0.pressed === 'pan' && barFit.inside && barFit.hits === 0 && barFit.h >= 28 && fit.over <= 0 && c0.col > 15 && m0.dyeRes === 256 && went > 0.05 && m1.jets.on && !m1.lost && m1.steps > m0.steps, 'on a phone (390 wide) Jets fills the pattern with no strip to scroll by, the bar of Draw and Pan stands inside the picture clear of its keys with Pan pressed, and a finger on the picture pans while the jets stream', `(${c0.col.toFixed(0)} % coloured; the page ${fit.over} px wider than the screen; the bar ${Math.round(barFit.w)} x ${Math.round(barFit.h)}, over ${barFit.hits} keys; the finger moved the place ${went.toFixed(3)}; dye ${m0.dyeRes})`);
     await mc.close();
   }
 }, 30);
+
+// ---- a kaleidoscope opens with all its lines (his note of Fri 4 Dec 2026, of *732: "there are some uncomfortably
+// bright white lines on the corners, on the sides of the disc ... And the rest is gray. But when I move once,
+// everything becomes white. So there's a bug in the original placement coloring of those geodesics, which goes away
+// once, once I start scrolling"). The renderer's buffer of lines lost what was in it whenever it grew (chain-gl.js,
+// ensureLineCap), so the frame in which it grew drew only the last lines put in, those by the rim; where that frame
+// was the last one of the opening, the picture stood so until it was moved. Read from the screen, as he saw it: the
+// page's own picture (fn.shot) draws the pattern anew, and so shows nothing of this.
+section('his note of Fri 4 Dec 2026: a kaleidoscope opens with all its lines', async () => {
+  const { ctx, page: K } = await open({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 2, colorScheme: 'dark' }, 'k=*732', true, true);
+  await rest(K);
+  await K.waitForTimeout(900);
+  // (the mirrors' lines are near white on the night ground: pixels with no colour in them, and light)
+  const lineInk = async () => {
+    const b64 = (await K.locator('#stage2').screenshot()).toString('base64');
+    return K.evaluate(async (b64) => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+      const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, cv.width, cv.height).data, w = cv.width, h = cv.height, cx = w / 2, cy = h / 2, R = 0.3 * Math.min(w, h);
+      let mid = 0, all = 0;
+      for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { const i = 4 * (y * w + x), mn = Math.min(d[i], d[i + 1], d[i + 2]), mx = Math.max(d[i], d[i + 1], d[i + 2]); if (mx - mn < 18 && mn > 110) { all++; if ((x - cx) * (x - cx) + (y - cy) * (y - cy) < R * R) mid++; } }
+      return { mid, all };
+    }, b64);
+  };
+  const opened = await lineInk(), marks = await K.evaluate(() => window.fn.marksShown());
+  const box = await K.locator('#c2').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  await K.mouse.move(cx, cy); await K.mouse.down();
+  for (let i = 1; i <= 6; i++) { await K.mouse.move(cx + 2 * i, cy + i); await K.waitForTimeout(16); }
+  await K.waitForTimeout(200); await K.mouse.up();
+  await rest(K);
+  await K.waitForTimeout(900);
+  const moved = await lineInk();
+  ok(marks.segs > 5000 && opened.mid > 2000 && opened.mid > 0.85 * moved.mid && opened.mid < 1.15 * moved.mid && opened.all > 0.85 * moved.all, '∗732 opens with its mirrors\' lines drawn all over the disc, as many in its middle as after the first move: none are missing until the picture is touched', `(${marks.segs} stretches of mirror; light pixels in the middle of the disc: ${opened.mid} as it opens, ${moved.mid} after a move; in the whole picture ${opened.all} and ${moved.all})`);
+  await ctx.close();
+}, 8);
 
 // ---- dark
 section('dark', async () => {
