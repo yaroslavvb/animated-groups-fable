@@ -1,0 +1,34 @@
+// api.js — flat, zero-dep modular registry for the `window.fn` debug/test/perf surface.
+// Modules register their own slice via `registerApi(part)` without colliding on a single giant literal in `page.js`.
+
+const api = {};
+
+/**
+ * Merge own enumerable properties (values, methods, or getter/setter descriptors) from `part` into the shared API object.
+ * Warns and preserves the existing property on accidental duplicate keys unless `{ override: true }` is passed.
+ */
+export function registerApi(part, opts = {}) {
+  if (!part || typeof part !== 'object') return api;
+  const override = !!(opts && opts.override);
+  for (const key of Object.keys(part)) {
+    if (Object.prototype.hasOwnProperty.call(api, key) && !override) {
+      console.warn(`[fn.api] duplicate key "${key}" ignored (pass { override: true } to replace)`);
+      continue;
+    }
+    const desc = Object.getOwnPropertyDescriptor(part, key);
+    if (!desc) continue;
+    Object.defineProperty(api, key, { ...desc, configurable: true });
+  }
+  return api;
+}
+
+/** Return the shared API object. */
+export function getApi() {
+  return api;
+}
+
+/** Attach the shared API object onto `win[name]` (defaults to `globalThis.fn`). */
+export function attachApi(win = globalThis, name = 'fn') {
+  if (win && typeof win === 'object') win[name] = api;
+  return api;
+}

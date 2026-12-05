@@ -6689,7 +6689,7 @@ section('his note of Fri 4 Dec 2026: the marks\' key', async () => {
   }
 }, 12);
 
-section('the 99 famous ones live', async () => {
+section('the 99 famous ones live: sheet & #k=...', async () => {
   const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
   const tree = await A.evaluate(() => window.fn.famous.tree());
   const live = tree.entries.filter((e) => e.live), notYet = tree.entries.filter((e) => !e.live);
@@ -6735,26 +6735,30 @@ section('the 99 famous ones live', async () => {
     if (as.sig !== wantSig || c2Ink <= 4 || !c3Ok) hashWrong.push(`${id}(#k=${tok}) -> ${as.sig} c2=${c2Ink} c3=${c3Ok}`);
   }
   ok(hashPairs.length === 99 && hashWrong.length === 0 && errors.length === errHash0, 'the 99 famous ones live (#k=...): all 99 load directly from URL hash with non-blank 2D & 3D and zero errors', hashWrong.length ? `(${hashWrong.slice(0, 6).join('; ')})` : '(99/99)');
+  await ac.close();
+}, 18);
 
-  const reps = [
-    { k: '*532', wantSig: '*532', wantKind: 'S', drag: true, slider: false },
-    { k: '22i', wantSig: '22∞', wantKind: 'E', drag: true, slider: false },
-    { k: 'o', wantSig: 'o', wantKind: 'E', drag: true, slider: true },
-    { k: '*2222', wantSig: '*2222', wantKind: 'E', drag: true, slider: true },
-    { k: '22x', wantSig: '22×', wantKind: 'E', drag: true, slider: true },
-    { k: '*237', wantSig: '*237', wantKind: 'H', drag: true, slider: false },
-    { k: '*22222', wantSig: '*22222', wantKind: 'H', drag: true, slider: true },
-    { k: '2*32', wantSig: '2*32', wantKind: 'H', drag: true, slider: true },
-    { k: '*3*', wantSig: '*3*', wantKind: 'H', drag: true, slider: true },
-    { k: '23x', wantSig: '23×', wantKind: 'H', drag: true, slider: true },
-    { k: 'xxx', wantSig: '×××', wantKind: 'H', drag: true, slider: true },
-    { k: '333x', wantSig: '333×', wantKind: 'H', drag: true, slider: true },
-    { k: '2.3.13', wantSig: '23(13)', wantKind: 'H', drag: true, slider: false },
-    { k: 'ff', wantSig: 'ff', wantKind: 'H', drag: true, slider: true },
-    { k: '*_*_*', wantSig: '*|*|*', wantKind: 'H', drag: true, slider: true },
-    { k: 'ooooooo', wantSig: 'ooooooo', wantKind: 'H', drag: true, slider: true },
-    { k: '23', wantSig: '23', wantKind: 'B', drag: false, slider: false },
-  ];
+const FAMOUS_LIVE_REPS = [
+  { k: '*532', wantSig: '*532', wantKind: 'S', drag: true, slider: false },
+  { k: '22i', wantSig: '22∞', wantKind: 'E', drag: true, slider: false },
+  { k: 'o', wantSig: 'o', wantKind: 'E', drag: true, slider: true },
+  { k: '*2222', wantSig: '*2222', wantKind: 'E', drag: true, slider: true },
+  { k: '22x', wantSig: '22×', wantKind: 'E', drag: true, slider: true },
+  { k: '*237', wantSig: '*237', wantKind: 'H', drag: true, slider: false },
+  { k: '*22222', wantSig: '*22222', wantKind: 'H', drag: true, slider: true },
+  { k: '2*32', wantSig: '2*32', wantKind: 'H', drag: true, slider: true },
+  { k: '*3*', wantSig: '*3*', wantKind: 'H', drag: true, slider: true },
+  { k: '23x', wantSig: '23×', wantKind: 'H', drag: true, slider: true },
+  { k: 'xxx', wantSig: '×××', wantKind: 'H', drag: true, slider: true },
+  { k: '333x', wantSig: '333×', wantKind: 'H', drag: true, slider: true },
+  { k: '2.3.13', wantSig: '23(13)', wantKind: 'H', drag: true, slider: false },
+  { k: 'ff', wantSig: 'ff', wantKind: 'H', drag: true, slider: true },
+  { k: '*_*_*', wantSig: '*|*|*', wantKind: 'H', drag: true, slider: true },
+  { k: 'ooooooo', wantSig: 'ooooooo', wantKind: 'H', drag: true, slider: true },
+  { k: '23', wantSig: '23', wantKind: 'B', drag: false, slider: false },
+];
+
+const runFamousInteractiveReps = async (A, reps, part) => {
   const repBad = [], errRep0 = errors.length;
   const c2BoxA = await A.locator('#c2').boundingBox();
   const cxA = c2BoxA.x + c2BoxA.width / 2, cyA = c2BoxA.y + c2BoxA.height / 2;
@@ -6811,22 +6815,46 @@ section('the 99 famous ones live', async () => {
       }
     }
   }
-  ok(repBad.length === 0 && errors.length === errRep0, 'the 103 famous ones live (interactive): sliders, drag/pan, chart-btn visibility, and bad-orbifold try-buttons work across all 17 representatives of the 10 new classes', repBad.join('; '));
+  ok(repBad.length === 0 && errors.length === errRep0, `the 103 famous ones live (interactive ${part}): sliders, drag/pan, chart-btn visibility, and bad-orbifold try-buttons work across ${reps.length} representatives`, repBad.join('; '));
+};
 
-  const fbBad = [], errFb0 = errors.length;
-  for (const tok of ['*532', 'o', '23']) {
-    // (a bad orbifold's bare address has its Surface in front since Fri 4 Dec 2026: this is of its Pattern, so the tab is named)
-    await A.evaluate((h) => { location.hash = h; }, `k=${tok}&print=fluid${tok === '23' ? '&tab=pattern' : ''}`);
-    await A.waitForTimeout(300);
+section('the 99 famous ones live: interactive reps 1/2', async () => {
+  const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
+  await runFamousInteractiveReps(A, FAMOUS_LIVE_REPS.filter((_, i) => i % 2 === 0), '1/2');
+  await ac.close();
+}, 22);
+
+section('the 99 famous ones live: interactive reps 2/2 & Fluid', async () => {
+  const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
+  await runFamousInteractiveReps(A, FAMOUS_LIVE_REPS.filter((_, i) => i % 2 === 1), '2/2');
+
+  const fbLiveBad = [], errLive0 = errors.length;
+  for (const [tok, wantSig] of [['*532', '*532'], ['o', 'o']]) {
+    await A.evaluate((h) => { location.hash = h; }, `k=${tok}&print=fluid`);
+    await A.waitForFunction((w) => window.fn && window.fn.state && window.fn.state().sig === w && window.fn.state().print === 'fluid' && window.fn.fluid && window.fn.fluid().ready && window.fn.fluid().active, wantSig, { timeout: 10000 });
     await rest(A);
     const s = await state(A);
     const ink = await inked(A, 'c2');
     const barHid = await A.evaluate(() => document.getElementById('fluid-bar').hidden);
-    if (s.fluidActive || !barHid || ink <= 4) fbBad.push(`${tok}:active=${s.fluidActive},barHid=${barHid},ink=${ink}`);
+    if (!s.fluidActive || barHid || ink <= 4) fbLiveBad.push(`${tok}:active=${s.fluidActive},barHid=${barHid},ink=${ink}`);
   }
-  ok(fbBad.length === 0 && errors.length === errFb0, 'Fluid print falls back gracefully with zero errors on Sphere (*532), extended Euclidean (o), and Bad (23)', fbBad.join('; '));
+  ok(fbLiveBad.length === 0 && errors.length === errLive0, 'Fluid print activates cleanly with zero errors on Sphere (*532) and extended Euclidean (o)', fbLiveBad.join('; '));
+
+  const fbBad = [], errFb0 = errors.length;
+  // (a bad orbifold's bare address has its Surface in front since Fri 4 Dec 2026: this is of its Pattern, so the tab is named)
+  await A.evaluate(() => { location.hash = 'k=23&print=fluid&tab=pattern'; });
+  await A.waitForFunction(() => window.fn && window.fn.state && window.fn.state().sig === '23', null, { timeout: 10000 });
+  await A.waitForTimeout(300);
+  await rest(A);
+  {
+    const s = await state(A);
+    const ink = await inked(A, 'c2');
+    const barHid = await A.evaluate(() => document.getElementById('fluid-bar').hidden);
+    if (s.fluidActive || !barHid || ink <= 4) fbBad.push(`23:active=${s.fluidActive},barHid=${barHid},ink=${ink}`);
+  }
+  ok(fbBad.length === 0 && errors.length === errFb0, 'Fluid print falls back gracefully with zero errors on Bad (23)', fbBad.join('; '));
   await ac.close();
-}, 40);
+}, 24);
 
 // ---- Fluid print
 section('Fluid print', async () => {
