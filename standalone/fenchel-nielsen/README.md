@@ -5886,6 +5886,11 @@ and on a phone; the keys on a phone 390 px wide; the ring under a pen in the thr
 reports a hovering pencil with the same events, and that is all this rests on); a real phone for the keys; the
 120 Hz run on the mini, skipped at his word of Thu 3 Dec.
 
+**Live,** as commit `299f55d0` (Sat 5 Dec 2026, pushed at 10:29). GitHub Pages served the pages as `main` held
+them, byte for byte, at 10:31, and the four new sections pass against its address, 32 of 32. Spacesheep version
+`242b8c31c35e`, put on top of `8a2636b7910f` (which read back as main's build of the commit before): read back,
+it is this build's text to its last line.
+
 ## Choices of mine he has not judged
 
 - Flashes in the Jets; the heading over the picture; six of his notes (Sat 5 Dec 2026): the flashes as the way
