@@ -13,6 +13,8 @@
 //        [--toggle MS]                 switch the page between frames drawn ahead and drawn inside the call, every MS
 //        [--drive drag|wheel]          a hand on the pattern in place of Play: the mouse held down and going round in
 //                                      circles, or wheel steps whose direction goes round (the browser's own input)
+//        [--still]                     neither Play nor a hand: for a state that moves by itself (the Jets print, with
+//                                      Play already on in the address given with --url)
 //        [--direct] [--probe]          open the page with sync=direct, sync=probe
 //        [--screen]                    the screen's own word as well: start tools/frame-truth/present-live.mjs (unless one
 //                                      answers already), open its own copy of the page (docs/, with sync=screen) and say
@@ -113,7 +115,7 @@ if (!dir) {
   const stall = arg('--stall', '');
   if (stall) { const [every, list] = stall.split(':'); cfg.stallEvery = Number(every); cfg.stallMs = String(list || '12').split(',').map(Number); }
   if (arg('--toggle', '')) cfg.toggleEvery = Number(arg('--toggle'));
-  if (arg('--drive', '')) cfg.noPlay = true;
+  if (arg('--drive', '') || has('--still')) cfg.noPlay = true;   // (--still: nothing is played or driven: a print that moves by itself, as Jets does)
   // (--screen: the helper serves the page itself, from docs/, so the page and the helper are one origin and the
   // browser has nothing to ask its user)
   let url = arg('--url', has('--screen') ? 'http://127.0.0.1:8949/fenchel-nielsen-cut.html' : 'http://127.0.0.1:8947/index.html');

@@ -669,7 +669,7 @@ export function buildExtendedMesh(pose, deco = {}, theme = { front: [0.5, 0.79, 
   return { verts, idx, beads };
 }
 
-export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null } = {}) {
+export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
   const S = { ok: !!gl, canvas, pose: null, deco: null, tubeLines: [], theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] }, times: { meshMs: 0, drawMs: 0, labelMs: 0 } };
   // Where the eye is: any view at all (turn.js), and how near. Until Thu 3 Dec 2026 it was an azimuth and an
@@ -1481,6 +1481,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           alive();
         } else if (poseGrace) {
           poseIdleTicks++;
+          if (onStill) onStill(at);                                       // (the frame clock came, and nothing was drawn: the frame after it is not late for that)
           alive();
         } else {
           lastPoseAt = 0; poseIdleTicks = 0;

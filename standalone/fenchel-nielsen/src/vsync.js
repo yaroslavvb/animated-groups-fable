@@ -26,14 +26,44 @@
 // the count went up 13 times, the screen showed those 13 skips, and nothing was counted that the screen had not
 // shown (tools/sync-vs-screen.mjs makes such a recording).
 //
-// What is not counted, because it was wrong on that screen: the time the browser itself gives for each frame on the
-// screen (Element Timing: a mark of a few pixels given a fresh first paint in every frame; Chrome and Edge only).
-// It calls a frame late from about 3.3 ms on, while the screen still shows it in time up to 4.2 ms and often beyond:
-// with frames drawn inside the browser's call, close to the deadline, it reported 487 slips in 70 s where the screen
-// had 340, and four in five of its reports were of frames shown in order. `sync=probe` asks it all the same, and
-// keeps what it says beside the count (stats().browser), as a second witness to a skip that was counted.
+// What is not counted on a computer, because it was wrong on that screen: the time the browser itself gives for each
+// frame on the screen (Element Timing: a mark of a few pixels given a fresh first paint in every frame; Chrome and
+// Edge only). It calls a frame late from about 3.3 ms on, while the screen still shows it in time up to 4.2 ms and
+// often beyond: with frames drawn inside the browser's call, close to the deadline, it reported 487 slips in 70 s
+// where the screen had 340, and four in five of its reports were of frames shown in order. `sync=probe` asks it all
+// the same, and keeps what it says beside the count (stats().browser), as a second witness to a skip that was counted.
 //
-// What no page can see: a frame handed over in time that the display did not show. With frames drawn ahead his Dell
+// In Chrome on Android those same times ARE the count (setTrust; `sync=shown` asks for it anywhere, `sync=noprobe`
+// puts it off). His second ask of 4 Dec 2026: "make sure that the app is instrumented so that all skips are counted.
+// I want to see the counter on mobile, on Android ... I want it to be reported while I'm browsing things", and: "Make
+// sure there is instrumentation that never skips. Don't optimize things for now. The goal is just to add
+// instrumentation." What his Pixel 9 Pro XL showed (Android 17, Chrome 158; tools/sync-android.mjs sets the page's
+// frames beside the times at which Android's compositor presented each of Chrome's buffers, `dumpsys SurfaceFlinger
+// --latency`):
+//
+//   - Chrome's time for a picture is the compositor's own time for that buffer, read 0 to 4 ms after it (Chrome gives
+//     it in steps of 4 ms). So there the browser can be believed. And the page's own lateness is a poor count there:
+//     under Play in the Kagome print the rule above counted 5 skips while 41 pictures came late to the screen.
+//
+//   held    a picture came to the screen more than SHOWN_LATE_MS later than its frame allows: longer after the picture
+//           before it than the frames between the two. The picture before it stood too long.
+//   lost    two pictures came at one refresh: the first of them was never on the screen alone.
+//
+//   - The page's lateness (`late`) is then a skip's cause ("handed over 17.5 ms after the frame's time"), not a count
+//     of its own; a lateness with no late picture is kept beside the count (stats().pageLate).
+//   - The frame clock changes its beat there: 60 Hz at rest and under Play, the panel's 120 Hz while a finger is down.
+//     The pacer (motion-60hz.js) takes some forty frames to follow and stays at 120 after the finger lifts. So each
+//     picture is held against its own frame's interval, the pacer's frame being the most it may be (`due`, in
+//     frame()), and a handover against the frame clock's own beat (handed()).
+//   - A run of late pictures counts once for every five frames of it (MERGE_FRAMES): a print that runs at 40 frames a
+//     second there goes on counting for as long as it runs.
+//   - Beside Android's record, in Play (Kagome, Weave, Jets), with frames held up on purpose, and under a finger moved
+//     by adb and by the browser (the pattern, a Length slider, the Surface): every late picture in the record was
+//     inside a skip (from 5 of 5 in a run to 269 of 269), and no skip was without one. Not counted: a picture a part
+//     of a refresh late (under SHOWN_LATE_MS).
+//   - Checked on that one phone. Another Android browser's times are taken on trust.
+//
+// What no page can see on a computer: a frame handed over in time that the display did not show. With frames drawn ahead his Dell
 // still passed over about one refresh in 19 s that way, and so did a page with nothing on it but a frame counter, and
 // a native app beside it, with nothing to show for it in the page's clocks or the browser's times. A recording of
 // the screen counts those (tools/frame-truth), and so does a native window that asks the system when each of its
@@ -51,95 +81,184 @@
 // the cause it gives to a skip that follows.
 
 const BREAK_MS = 1000;          // (frames further apart than this are two stretches of motion, not one with a gap)
-const MERGE_FRAMES = 4;         // (slips this close together are one skip: a frame held, and the next one dropped to catch up)
+const MERGE_FRAMES = 4;         // (slips within this many frames of a skip's first are that skip: a frame held, and the next one dropped to catch up. A run of late frames goes on counting: one skip for every five frames of it)
 const RECENT_MS = 1500;         // (how long the mark stays red after a skip)
 const GRACE_FRAMES = 3;         // (the first frames of a stretch of motion are not judged: the browser's own start from rest shows there, as a frame held or lost before anything was moving)
 const LATE_SHARE = 0.32;        // (a picture handed over later than this share of a refresh after the frame's time has missed that refresh: 5.3 ms of 16.7 on his Dell, where half of such pictures were lost; see the head of this file)
+const SHOWN_LATE_MS = 5;        // (the browser's own times, where they are the count: a picture that came to the screen this much later than its frame allows was late. Chrome gives those times in steps of 4 ms, so a picture in time reads up to 3.7 ms late and one a refresh late at least 6.1, on panels of 60, 90, 120 and 144 Hz)
+const IDLE_KEEP = 3.5;          // (a stretch goes on over this many frames in which the page had nothing to draw; after more, the next frame begins a new one)
+const TRUST_REACH = 40;         // (the browser's times are the count for as long as one has come within this many frames)
 const SCREEN_LAG = 2.5;         // (refreshes from a frame's time to its picture on the screen: 1.5, 2.5 or 3.5 from one browser session to the next, on his Dell)
 const SCREEN_REACH = 1.6;       // (a refresh the screen passed over is this page's skip if a frame was due on the screen within this many refreshes of it)
 
-/** Follow the frames a page draws. Every time is in milliseconds on the clock of requestAnimationFrame. */
-export function createSyncMonitor({ ring = 512, log = 24 } = {}) {
-  const tRaf = new Float64Array(ring), tPres = new Float64Array(ring), work = new Float64Array(ring), beat = new Float64Array(ring);
+/**
+ * Follow the frames a page draws. Every time is in milliseconds on the clock of requestAnimationFrame.
+ * `trust`: the browser's own times for the frames are the count (setTrust says when: Chrome on Android).
+ */
+export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false } = {}) {
+  const tRaf = new Float64Array(ring), tPres = new Float64Array(ring), work = new Float64Array(ring), beat = new Float64Array(ring), due = new Float64Array(ring);
+  const handMs = new Float32Array(ring).fill(-1);
   const linked = new Uint8Array(ring), judged = new Uint8Array(ring), heavy = new Uint8Array(ring), pos = new Uint8Array(ring);
   const usualBuf = new Float64Array(90), usualSort = new Float64Array(90), latBuf = new Float64Array(64), latSort = new Float64Array(64);
   const active = new Set();
   let serial = -1, lastT = 0, inStreak = false, hz = 60, div = 1;
+  let clockT = 0, clockPrev = 0;                   // (the last two times the frame clock came and the page had nothing to draw: idle())
+  let streakFrom = 0;                              // (the number of the first frame of the stretch of motion that is running, or of the first frame after a reset)
   let n = 0, shown = 0, skips = 0, slow = 0, lastSkipAt = -Infinity, lastSlowAt = -Infinity, worstWork = 0;
-  let screenOnly = 0, lastSkipScreen = false;      // (the skips that are the screen's alone: no lateness of the page near them)
+  let inTime = 0, lastSkipScreen = false;          // (the skips with no lateness of the page near them; whether the last skip was the screen's own)
   let usualN = 0, usualHead = 0, usual = 0, latN = 0, latHead = 0;
-  let events = [], slowFrames = [];
+  let events = [], beside = [], besideN = 0, slowFrames = [];
   let lastShown = -1e9, lastHanded = -1e9, answerN = 0, answerHead = 0, answerWorst = 0;
-  let reportedN = 0, reports = [];
+  let trust = !!trust0;
   const answerBuf = new Float64Array(64), answerSort = new Float64Array(64);
   const notes = new Map();
 
   const has = (s) => s >= 0 && s <= serial && s > serial - ring;
-  function slip(kind, s, slots, why = '') {
-    const at = tRaf[s % ring], newest = at >= lastSkipAt;
-    lastSkipAt = Math.max(lastSkipAt, at);
-    const withWhy = (cause) => (why && !(cause || '').includes(why) ? (cause ? `${why}: ${cause}` : why) : cause || '');
-    for (let i = events.length - 1; i >= 0 && i >= events.length - 3; i--) {
-      const e = events[i];
-      if (s >= e.first - MERGE_FRAMES && s <= e.last + MERGE_FRAMES) {
-        // (a skip is the screen's own for as long as the page was not late near it)
-        const wasScreens = !e.kinds.includes('late');
-        if (kind === 'late' && wasScreens) screenOnly--;
-        if (!e.kinds.includes(kind)) e.kinds.push(kind);
-        e.refreshes += slots;
-        e.first = Math.min(e.first, s);
-        e.last = Math.max(e.last, s);
-        if (kind !== 'screen') {
-          // (what the page says of its own lateness takes the place of what the screen's helper said)
-          if (!e.cause || (kind === 'late' && wasScreens)) e.cause = causeNear(e.first, e.last);
-          e.cause = withWhy(e.cause);
-        } else if (why && wasScreens && !(e.cause || '').includes(why)) e.cause = e.cause ? `${e.cause}; ${why}` : why;
-        if (newest) lastSkipScreen = !e.kinds.includes('late');
-        return;
-      }
+  /**
+   * The browser's times are coming: one came within the last TRUST_REACH frames, or the stretch is no older than that.
+   * (The time of a picture arrives some frames after its frame. On his Pixel 9 a lateness of the page in frames 5 to 7
+   * of Play was counted before the first time had come, and the times then said those pictures were in time: one skip
+   * of 45 with no late picture in Android's record.)
+   */
+  const timesComing = () => serial - lastShown <= TRUST_REACH || serial - streakFrom <= TRUST_REACH;
+  /** The browser's times are the count now: asked for, and coming. */
+  const trusted = () => trust && timesComing();
+  const reaches = (e, s) => s >= e.anchor - MERGE_FRAMES && s <= e.anchor + MERGE_FRAMES;
+  const find = (list, s) => { for (let i = list.length - 1; i >= 0; i--) if (reaches(list[i], s)) return list[i]; return null; };
+  const blank = (s) => ({ at: tRaf[s % ring], anchor: s, first: s, last: s, kinds: [], refreshes: 0, cause: '', note: '', whys: [], handedMs: 0, shownMs: 0, clockMs: 0, beatMs: 0, handMs: -1, shown: false, open: false });
+  /** What a skip says of itself: how late on the screen, how late the page was, and what the page was doing. */
+  function describe(e) {
+    if (!e.kinds.some((k) => k !== 'screen')) { e.cause = e.whys.join('; '); return; }      // (the screen's own words)
+    const parts = [];
+    if (e.shown && e.shownMs > 0) parts.push(`${Math.round(e.shownMs)} ms late`);
+    if (e.handedMs > 0) parts.push(`handed over ${e.handedMs.toFixed(1)} ms after the frame's time`);
+    else if (e.clockMs > 0) parts.push(`the frame clock came ${e.clockMs.toFixed(1)} ms after the frame before, where ${e.beatMs.toFixed(1)} is the beat`);
+    else if (e.shown && !e.kinds.includes('late')) parts.push(e.handMs >= 0 ? `the page handed it over in time, ${e.handMs.toFixed(1)} ms after the frame's time` : 'the page was in time');
+    const head = parts.join(', ');
+    e.cause = head && e.note ? `${head}: ${e.note}` : head || e.note;
+  }
+  /** One more witness for the skip (or the report beside the count) e. Only a witness that counts adds to its refreshes. */
+  function add(e, kind, s, slots, info, counting) {
+    if (!e.kinds.includes(kind)) e.kinds.push(kind);
+    if (counting) e.refreshes += slots;
+    if (s < e.first) e.first = s;
+    if (s > e.last) e.last = s;
+    if (info) {
+      if (info.handedMs > e.handedMs) e.handedMs = info.handedMs;
+      if (info.shownMs > e.shownMs) e.shownMs = info.shownMs;
+      if (info.clockMs > e.clockMs) { e.clockMs = info.clockMs; e.beatMs = info.beatMs; }
+      if (info.handMs >= 0 && e.handMs < 0) e.handMs = info.handMs;
+      if (info.why && !e.whys.includes(info.why)) e.whys.push(info.why);
     }
-    skips++;
-    if (kind === 'screen') screenOnly++;
-    if (newest) lastSkipScreen = kind === 'screen';
-    events.push({ at, first: s, last: s, kinds: [kind], refreshes: slots, cause: kind === 'screen' ? why : withWhy(causeNear(s, s)) });
-    if (events.length > log) events.shift();
+    if (kind !== 'screen' && !e.note) e.note = causeNear(e.first, e.last);
+    if (counting && (kind === 'held' || kind === 'lost')) e.shown = true;
+    describe(e);
+  }
+  /** What stood beside the count (b) is a witness of the skip e. */
+  function merge(e, b) {
+    for (const k of b.kinds) if (!e.kinds.includes(k)) e.kinds.push(k);
+    if (b.first < e.first) e.first = b.first;
+    if (b.last > e.last) e.last = b.last;
+    if (b.handedMs > e.handedMs) e.handedMs = b.handedMs;
+    if (b.shownMs > e.shownMs) e.shownMs = b.shownMs;
+    if (b.clockMs > e.clockMs) { e.clockMs = b.clockMs; e.beatMs = b.beatMs; }
+    if (e.handMs < 0) e.handMs = b.handMs;
+    for (const w of b.whys) if (!e.whys.includes(w)) e.whys.push(w);
+    if (!e.note) e.note = b.note || causeNear(e.first, e.last);
+    describe(e);
+  }
+  function counted(e, at) {
+    const newest = at >= lastSkipAt;
+    lastSkipAt = Math.max(lastSkipAt, at);
+    if (newest) lastSkipScreen = e.kinds.includes('screen') && !e.kinds.includes('late');
   }
   /**
-   * The browser's own times call the frame s held or lost. That is kept beside the count, not in it (the head of this
-   * file says why); a skip that was counted near it takes it as a second witness.
+   * A witness of a skip at the frame s: the page late for the frame (late), the screen's helper (screen), or the
+   * browser's own time for the picture (held: on the screen late; lost: never on it). Which of them count depends on
+   * the browser: where its times are trusted they are the count, and the page's lateness is kept beside it until the
+   * picture's time is in; elsewhere the page's lateness and the helper count, and the browser's times stand beside.
+   * true if the count of skips went up.
    */
-  function reported(kind, s, slots) {
-    for (const list of [events, reports]) {
-      for (let i = list.length - 1; i >= 0 && i >= list.length - 3; i--) {
-        const e = list[i];
-        if (s >= e.first - MERGE_FRAMES && s <= e.last + MERGE_FRAMES) {
-          if (!e.kinds.includes(kind)) e.kinds.push(kind);
-          if (list === reports) { e.refreshes += slots; e.first = Math.min(e.first, s); e.last = Math.max(e.last, s); }
-          return;
-        }
-      }
+  function slip(kind, s, slots, info = null) {
+    const at = tRaf[s % ring];
+    const counting = kind === 'screen' || (kind === 'late' ? !trusted() : trust);
+    let e = find(events, s);
+    if (e) {
+      // (a skip is the screen's own, or the pipeline's, for as long as the page was not late near it)
+      if (kind === 'late' && !e.kinds.includes('late')) inTime--;
+      add(e, kind, s, slots, info, counting);
+      if (counting) counted(e, at);
+      return false;
     }
-    reportedN++;
-    reports.push({ at: tRaf[s % ring], first: s, last: s, kinds: [kind], refreshes: slots });
-    if (reports.length > log) reports.shift();
+    if (!counting) {
+      let b = find(beside, s);
+      if (!b) {
+        b = blank(s);
+        b.open = trust && kind === 'late';         // (it waits for the browser's word on that picture: settle())
+        beside.push(b); besideN++;
+        if (beside.length > log) beside.shift();
+      }
+      add(b, kind, s, slots, info, false);
+      return false;
+    }
+    e = blank(s);
+    add(e, kind, s, slots, info, true);
+    for (let k = beside.length - 1; k >= 0; k--) if (reaches(e, beside[k].anchor)) { merge(e, beside[k]); beside.splice(k, 1); besideN--; }
+    events.push(e);
+    if (events.length > log) events.shift();
+    skips++;
+    if (!e.kinds.includes('late')) inTime++;
+    counted(e, at);
+    return true;
+  }
+  /**
+   * Where the browser's times are the count: a lateness of the page that no time has judged is counted after all, once
+   * the times have stopped coming; one that the times have passed stays beside the count (its picture came in time).
+   */
+  function settle() {
+    if (!trust) return;
+    const coming = timesComing();
+    for (let k = beside.length - 1; k >= 0; k--) {
+      const b = beside[k];
+      if (!b.open) continue;
+      if (coming) { if (lastShown >= b.last + MERGE_FRAMES + 2) b.open = false; continue; }
+      beside.splice(k, 1); besideN--;
+      b.open = false;
+      const e = find(events, b.anchor);
+      if (e) { if (!e.kinds.includes('late') && b.kinds.includes('late')) inTime--; merge(e, b); continue; }
+      events.push(b);
+      if (events.length > log) events.shift();
+      skips++;
+      if (!b.kinds.includes('late')) inTime++;
+      counted(b, b.at);
+    }
   }
   /** What the page was doing in a slow frame at or just before the frames s0..s1, if it said. */
   function causeNear(s0, s1) {
     for (let s = s1; s >= s0 - 2; s--) if (has(s) && heavy[s % ring]) return notes.get(s) || `a frame of ${work[s % ring].toFixed(1)} ms`;
     return '';
   }
-  function judge(a, b) {
-    if (!has(a) || !has(b)) return;
-    const ia = a % ring, ib = b % ring;
-    if (!linked[ib] || judged[ib] || !(tPres[ia] > 0) || !(tPres[ib] > 0)) return;
+  /**
+   * The browser has given a time for the picture of frame b: did it come to the screen when its frame allows, after
+   * the picture before it? `due` is how long after that one it was to come: one frame, and the frames between in which
+   * the page had nothing to draw. A picture or two with no time of their own are passed over.
+   */
+  function judge(b) {
+    if (!has(b)) return;
+    const ib = b % ring;
+    if (judged[ib] || !(tPres[ib] > 0) || !linked[ib]) return;
+    let a = b - 1, want = due[ib];
+    for (; a >= b - 3 && has(a) && !(tPres[a % ring] > 0); a--) {
+      if (!linked[a % ring]) return;                 // (the stretch began there: nothing to measure from)
+      want += due[a % ring];
+    }
+    if (a < b - 3 || !has(a) || !(tPres[a % ring] > 0)) return;
     judged[ib] = 1;
     shown++;
-    if (b > lastShown) lastShown = b;
     if (pos[ib] <= GRACE_FRAMES) return;
-    const T = beat[ib];
-    const ne = Math.max(1, Math.round((tRaf[ib] - tRaf[ia]) / T)), np = Math.round((tPres[ib] - tPres[ia]) / T);
-    if (np > ne) reported('held', b, np - ne);
-    else if (np <= 0) reported('lost', a, 1);
+    const dP = tPres[ib] - tPres[a % ring], over = dP - want;
+    if (dP <= 1) slip('lost', a, 1, { handMs: handMs[a % ring] });              // (two pictures at one refresh: the first was never seen)
+    else if (over > SHOWN_LATE_MS) slip('held', b, Math.max(1, Math.round(over / beat[ib])), { shownMs: over, handMs: handMs[ib] });
   }
 
   /**
@@ -152,53 +271,75 @@ export function createSyncMonitor({ ring = 512, log = 24 } = {}) {
     active.add(stream);
     if (t === lastT) return serial;
     const T = 1000 / (displayHz > 0 ? displayHz : 60), d = Math.max(1, Math.round(everyNth || 1));
-    const dt = t - lastT, follows = inStreak && lastT > 0 && dt > 0 && dt <= BREAK_MS;
+    // (the last time the frame clock was seen before this frame: at the last frame drawn, or at a frame since in which
+    // the page had nothing to draw)
+    const seen = Math.max(lastT, clockT < t ? clockT : clockPrev), still = seen - lastT;
+    const dt = t - lastT, follows = inStreak && lastT > 0 && dt > 0 && dt <= BREAK_MS && still <= IDLE_KEEP * d * T;
     const before = serial >= 0 ? pos[serial % ring] : 0;
     serial++;
     const i = serial % ring;
     pos[i] = follows ? Math.min(255, before + 1) : 0;
-    tRaf[i] = t; tPres[i] = 0; work[i] = 0; beat[i] = T; linked[i] = follows ? 1 : 0; judged[i] = 0; heavy[i] = 0;
+    if (!follows) streakFrom = serial;
+    tRaf[i] = t; tPres[i] = 0; work[i] = 0; beat[i] = T; linked[i] = follows ? 1 : 0; judged[i] = 0; heavy[i] = 0; handMs[i] = -1;
+    // (how long after the picture before it this one is due: the frames between in which the page had nothing to draw,
+    // and one frame. A frame is d refreshes of the screen the pacer measured, or less where the frame clock itself
+    // came sooner: Chrome on Android runs its frame clock at 60 Hz and, while a finger is down, at the panel's 120.)
+    due[i] = follows ? still + Math.min(d * T, t - seen) : 0;
     notes.delete(serial - ring);
     hz = displayHz > 0 ? displayHz : 60; div = d;
     if (follows) {
       n++;
-      if (pos[i] > GRACE_FRAMES && dt >= (d + 0.4) * T) slip('late', serial, Math.max(1, Math.round(dt / T) - d));
+      if (pos[i] > GRACE_FRAMES && t - seen >= (d + 0.4) * T) slip('late', serial, Math.max(1, Math.round((t - seen) / T) - d), { clockMs: t - seen, beatMs: d * T });
     }
     inStreak = true;
     lastT = t;
+    settle();
     return serial;
+  }
+  /**
+   * The frame clock came at time t and the page had nothing to draw (a hand that holds still for a frame, a slider
+   * between two steps): the frame that follows is not late for the time that passed.
+   */
+  function idle(t) {
+    if (!(t > 0) || !inStreak) return;
+    if (t > clockT) { clockPrev = clockT; clockT = t; }
   }
   /** A stream has come to rest (no name: all of them). The next frame begins a new stretch, and is not measured against the last. */
   function rest(stream) {
     if (stream === undefined || stream === null) active.clear();
     else active.delete(stream);
-    if (active.size === 0) { inStreak = false; lastT = 0; }
+    if (active.size === 0) { inStreak = false; lastT = 0; clockT = 0; clockPrev = 0; }
   }
-  /** The browser's word on when frame s reached the screen. */
+  /** The browser's word on when the picture of frame s reached the screen. true if the count of skips went up. */
   function presented(s, t) {
-    if (!has(s) || !(t > 0)) return;
-    const i = s % ring;
+    if (!has(s) || !(t > 0)) return false;
+    const i = s % ring, was = skips;
     tPres[i] = t;
+    if (s > lastShown) lastShown = s;
     const lat = t - tRaf[i];
     if (lat > 0 && lat < 500) { latBuf[latHead] = lat; latHead = (latHead + 1) % latBuf.length; if (latN < latBuf.length) latN++; }
-    judge(s - 1, s);
-    judge(s, s + 1);
+    judge(s);
+    for (let k = 1; k <= 3; k++) judge(s + k);        // (those after it that waited for this time)
+    settle();
+    return skips !== was;
   }
   /**
    * Frames drawn ahead (ahead.js): the frame of time t, in which the browser was handed the picture drawn last, was
-   * out of the way lateMs after that time. true if that was too late for the refresh, and so a skip: more than
-   * LATE_SHARE of a refresh.
+   * out of the way lateMs after that time. true if that was too late for the refresh and is counted as a skip: more
+   * than LATE_SHARE of a refresh (where the browser's own times are the count it is kept beside it until they say).
    */
   function handed(t, lateMs) {
     if (!(lateMs >= 0) || serial < 0 || !inStreak) return false;
     const i = serial % ring, T = 1000 / hz;
-    if (!(t > tRaf[i]) || t - tRaf[i] > 1.6 * T) return false;          // (not the frame straight after the last drawing)
+    if (!(t > tRaf[i]) || t - tRaf[i] > 1.6 * T * div) return false;    // (not the frame straight after the last drawing: at most one of the page's own frames later. The frame clock may run slower than the pacer has it: Chrome on Android, after a finger lifts)
     answerBuf[answerHead] = lateMs; answerHead = (answerHead + 1) % answerBuf.length; if (answerN < answerBuf.length) answerN++;
     if (lateMs > answerWorst) answerWorst = lateMs;
+    handMs[i] = lateMs;
     lastHanded = serial;
-    if (pos[i] <= GRACE_FRAMES || lateMs <= LATE_SHARE * T) return false;
-    slip('late', serial, Math.max(1, Math.round(lateMs / T)), `handed over ${lateMs.toFixed(1)} ms after the frame's time`);
-    return true;
+    // (too late for its refresh: a share of the frame clock's own beat then, which is a refresh of the screen, or
+    // more where the clock runs slower than the screen)
+    if (pos[i] <= GRACE_FRAMES || lateMs <= LATE_SHARE * Math.max(T, Math.min(T * div, t - tRaf[i]))) return false;
+    return slip('late', serial, Math.max(1, Math.round(lateMs / T)), { handedMs: lateMs });
   }
   /**
    * The screen's own word, from a helper outside the page (screen.js): at the refresh at time t the display did not
@@ -210,18 +351,18 @@ export function createSyncMonitor({ ring = 512, log = 24 } = {}) {
    */
   function screen(t, refreshes = 1, how = 'held') {
     if (!(t > 0) || serial < 0) return false;
-    const T = 1000 / hz, due = t - SCREEN_LAG * T;
+    const T = 1000 / hz, when = t - SCREEN_LAG * T;
     let best = -1, bd = Infinity;
     for (let s = serial; s >= 0 && s > serial - ring; s--) {
-      const d = Math.abs(tRaf[s % ring] - due);
+      const d = Math.abs(tRaf[s % ring] - when);
       if (d < bd) { bd = d; best = s; }
-      if (tRaf[s % ring] < due - bd) break;                       // (the frames before this one are further off still)
+      if (tRaf[s % ring] < when - bd) break;                      // (the frames before this one are further off still)
     }
     if (best < 0 || bd > SCREEN_REACH * T) return false;          // (no frame of this page was due on the screen then)
     const i = best % ring;
     if (!linked[i] || pos[i] <= GRACE_FRAMES) return false;      // (the first frames of a stretch are not judged)
     const k = Math.max(1, Math.round(refreshes) || 1);
-    slip('screen', best, k, how === 'lost' ? 'a frame was left out on its way to the screen' : `its old picture stayed for ${k === 1 ? 'a refresh' : `${k} refreshes`}`);
+    slip('screen', best, k, { why: how === 'lost' ? 'a frame was left out on its way to the screen' : `its old picture stayed for ${k === 1 ? 'a refresh' : `${k} refreshes`}` });
     return true;
   }
   /**
@@ -245,7 +386,7 @@ export function createSyncMonitor({ ring = 512, log = 24 } = {}) {
       if (what) notes.set(s, what);
       slowFrames.push({ at: tRaf[i], frame: s, ms: w, usualMs: usual, what });
       if (slowFrames.length > log) slowFrames.shift();
-      for (const e of events) if (!e.cause && s >= e.first - 2 && s <= e.last) e.cause = what || `a frame of ${w.toFixed(1)} ms`;
+      for (const e of events) if (!e.cause && s >= e.first - 2 && s <= e.last) { e.note = what || `a frame of ${w.toFixed(1)} ms`; describe(e); }
     }
     usualBuf[usualHead] = w; usualHead = (usualHead + 1) % usualBuf.length; if (usualN < usualBuf.length) usualN++;
     usualSort.set(usualBuf);
@@ -255,33 +396,62 @@ export function createSyncMonitor({ ring = 512, log = 24 } = {}) {
   }
   function reset() {
     n = 0; shown = 0; skips = 0; slow = 0; lastSkipAt = -Infinity; lastSlowAt = -Infinity; worstWork = 0;
-    events = []; slowFrames = []; notes.clear(); heavy.fill(0);
-    screenOnly = 0; lastSkipScreen = false;
+    events = []; beside = []; besideN = 0; slowFrames = []; notes.clear(); heavy.fill(0);
+    inTime = 0; lastSkipScreen = false;
     latN = 0; latHead = 0; answerN = 0; answerHead = 0; answerWorst = 0;
-    lastShown = -1e9; lastHanded = -1e9; reportedN = 0; reports = [];
+    lastShown = -1e9; lastHanded = -1e9;
+    streakFrom = Math.max(0, serial);
+  }
+  /** The browser's own times for the frames are the count (true) or stand beside it (false). The page says which, and starts afresh. */
+  function setTrust(v) { if (!!v !== trust) streakFrom = Math.max(0, serial); trust = !!v; }
+  /**
+   * The frames after number `since` that are still kept, oldest first, for a tool that holds the count against another
+   * record of the screen (tools/sync-android.mjs): [number, the frame's time, how long after the picture before it
+   * this one was due (0: the first of a stretch), the browser's time for the picture (0: none yet), how long after
+   * the frame's time it was handed over (-1: not timed)].
+   */
+  function trace(since = -1) {
+    const out = [];
+    for (let s = Math.max(0, serial - ring + 1, since + 1); s <= serial; s++) { const i = s % ring; out.push([s, tRaf[i], linked[i] ? due[i] : 0, tPres[i], handMs[i]]); }
+    return out;
   }
   function answerUsualOf() { answerSort.set(answerBuf); return answerSort.subarray(0, answerN).sort()[answerN >> 1]; }
+  const told = (e) => {
+    const o = { at: e.at, first: e.first, last: e.last, kinds: e.kinds.slice(), refreshes: e.refreshes, cause: e.cause };
+    if (e.handedMs > 0) o.handedMs = e.handedMs;
+    if (e.shownMs > 0) o.shownMs = e.shownMs;
+    if (e.clockMs > 0) o.clockMs = e.clockMs;
+    return o;
+  };
   function stats() {
     let latencyMs = 0;
     if (latN > 0) { latSort.set(latBuf); latencyMs = latSort.subarray(0, latN).sort()[latN >> 1]; }
+    const byShown = trusted(), coming = shown > 0 && serial - lastShown <= 90;
     return {
       frames: n, shown, skips, slow, lastSkipAt, lastSlowAt,
       // of the skips, those that are the screen's alone (a helper's word: see screen()), and whether the last skip was one
-      screenSkips: screenOnly, lastSkipScreen,
+      screenSkips: trust ? 0 : inTime, lastSkipScreen,
       displayHz: hz, every: div, drawHz: hz / div,
-      // how a skip is known: every handover is timed ("handover": frames drawn ahead), or the frame clock alone is read ("clock")
-      by: serial - lastHanded <= 90 ? 'handover' : 'clock',
+      // how a skip is known: by the browser's own time for every picture on the screen ("shown": where those times are
+      // trusted), by the time of every handover ("handover": frames drawn ahead), or by the frame clock alone ("clock")
+      by: byShown ? 'shown' : serial - lastHanded <= 90 ? 'handover' : 'clock',
       // frames drawn ahead: how long after a frame's time the picture was handed over (the usual, and the worst), and from when that is too late
       handoverMs: answerN ? { usual: answerUsualOf(), worst: answerWorst } : null,
       lateAfterMs: LATE_SHARE * 1000 / hz,
-      // the browser's own times for the frames, where it is asked (sync=probe): how many frames it gave a time for, and
-      // those it calls held or lost with no skip counted near them
-      browser: shown > 0 && serial - lastShown <= 90 ? { frames: shown, reports: reportedN, latencyMs, events: reports.map((e) => ({ ...e, kinds: e.kinds.slice() })) } : null,
+      // by the browser's times: from how much later than its frame allows a picture is late on the screen; of the skips,
+      // those whose picture the page handed over in time; and the frames for which the page was late whose pictures
+      // still came in time (beside the count)
+      shownLateMs: SHOWN_LATE_MS, trust,
+      inTimeSkips: trust ? inTime : 0,
+      pageLate: trust ? { frames: besideN, events: beside.map(told) } : null,
+      // the browser's own times for the frames, where it is asked: how many frames it gave a time for, and (where its
+      // times stand beside the count: sync=probe) those it calls held or lost with no skip counted near them
+      browser: coming ? { frames: shown, counted: trust, reports: trust ? 0 : besideN, latencyMs, events: trust ? [] : beside.map(told) } : null,
       usualMs: usual, worstMs: worstWork, latencyMs,
-      events: events.map((e) => ({ ...e, kinds: e.kinds.slice() })), slowFrames: slowFrames.map((f) => ({ ...f })),
+      events: events.map(told), slowFrames: slowFrames.map((f) => ({ ...f })),
     };
   }
-  return { frame, rest, presented, handed, screen, ended, reset, stats, /** How many skips so far (cheap: for a caller that asks in every frame). */ skips: () => skips };
+  return { frame, idle, rest, presented, handed, screen, ended, reset, setTrust, trace, stats, /** How many skips so far (cheap: for a caller that asks in every frame). */ skips: () => skips };
 }
 
 const plural = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;
@@ -293,7 +463,9 @@ const hzText = (x) => (Math.abs(x - Math.round(x)) < 0.05 ? String(Math.round(x)
  * screen's blue, if it was the screen's own), then amber until the meter is reset. `solid` says every handover is
  * being timed (frames drawn ahead); a hollow dot stands on the frame clock alone. `ring` says the screen itself is
  * being watched (st.screen, from screen.js: a helper counts the refreshes the display passes over), and `screens` how
- * many of the skips are the screen's own. There is one count of skips, `skips`: `screens` is a share of it.
+ * many of the skips are the screen's own. There is one count of skips, `skips`: `screens` is a share of it. Where the
+ * browser's own times are the count (st.by 'shown': Chrome on Android) the dot is solid too, and the face has the
+ * rate and the count alone.
  * (`slow` is kept empty: a long drawing is named in the tooltip, as the cause of a skip.)
  */
 export function syncMark(st, now = 0) {
@@ -302,7 +474,7 @@ export function syncMark(st, now = 0) {
   const recent = st.skips > 0 && now - st.lastSkipAt < RECENT_MS, hot = recent ? (st.lastSkipScreen ? 'screen' : 'bad') : 'warn';
   const tone = st.skips > 0 ? hot : st.frames < 20 ? 'faint' : 'ok';
   return {
-    dot: tone, solid: st.by === 'handover', ring,
+    dot: tone, solid: st.by === 'handover' || st.by === 'shown', ring,
     rate, rateTone: st.frames < 20 && !st.skips ? 'faint' : 'ink',
     skips: st.skips > 0 ? plural(st.skips, 'skip') : '', skipTone: hot,
     screens: st.screenSkips > 0 ? `${st.screenSkips} the screen's` : '',
@@ -311,6 +483,8 @@ export function syncMark(st, now = 0) {
 }
 
 const KIND = { late: 'the page was late for the frame', held: 'the browser says shown late', lost: 'the browser says never shown', screen: 'the screen did not show a frame handed over in time' };
+// (where the browser's times are the count, they are not a second opinion: they say what the screen did)
+const KIND_SHOWN = { ...KIND, held: 'the picture came late to the screen', lost: 'a picture never reached the screen' };
 /** What the tooltip says of the screen's own word (st.screen, from screen.js), or of there being none. */
 function screenSentence(sc) {
   if (sc && sc.asked) {
@@ -323,19 +497,29 @@ function screenSentence(sc) {
 }
 /** The same in a sentence or three, for the tooltip and for a screen reader. */
 export function syncTitle(st, { ahead = true } = {}) {
-  const out = [];
+  const out = [], byShown = st.by === 'shown', kind = byShown ? KIND_SHOWN : KIND;
   const rate = `${hzText(st.drawHz || 60)} Hz` + (st.every > 1 ? ` (every ${st.every === 2 ? 'second' : st.every === 3 ? 'third' : st.every + 'th'} refresh of a ${hzText(st.displayHz)} Hz screen)` : '');
   if (!st.frames && !st.skips) out.push(`Sync: nothing has moved yet. Drawn at ${rate}.`);
   else if (!st.skips) out.push(`Sync: ${plural(st.frames, 'frame')} at ${rate}, none skipped.`);
   else {
     const last = st.events[st.events.length - 1];
-    const how = last ? `${last.kinds.map((k) => KIND[k] || k).join(', ')}${last.cause ? `; ${last.cause}` : ''}` : '';
+    const how = last ? `${last.kinds.map((k) => kind[k] || k).join(', ')}${last.cause ? `; ${last.cause}` : ''}` : '';
     out.push(`Sync: ${plural(st.skips, 'skip')} in ${plural(st.frames, 'frame')} at ${rate}${how ? ` (the last: ${how})` : ''}.`);
     if (st.screenSkips > 0) out.push(`${st.screenSkips === st.skips ? (st.skips === 1 ? 'It is' : 'All are') : `${st.screenSkips} of them ${st.screenSkips === 1 ? 'is' : 'are'}`} the screen's own: the page's picture was handed over in time, and the display kept its old one or left it out.`);
   }
   if (st.slow) {
     const f = st.slowFrames[st.slowFrames.length - 1];
     out.push(`${plural(st.slow, 'long drawing')}${f ? ` (the last ${f.ms.toFixed(1)} ms where ${f.usualMs.toFixed(1)} is usual${f.what ? `: ${f.what}` : ''})` : ''}.`);
+  }
+  if (byShown) {
+    // (the count is the screen's own here: what the browser says of every picture, which on Android is what the system
+    // presented. The page's own lateness is the cause it gives, and stands beside the count where the picture still
+    // came in time.)
+    out.push(`This browser says when each picture reached the screen, and here that is the count: a skip is a picture that came more than ${st.shownLateMs || SHOWN_LATE_MS} ms later than its frame allows, or one that never reached the screen.`);
+    if (st.inTimeSkips > 0) out.push(`${st.inTimeSkips === st.skips ? (st.skips === 1 ? 'Its picture was' : 'The pictures of all of them were') : `The pictures of ${st.inTimeSkips} of them were`} handed over by the page in time, and late on the way to the screen.`);
+    const more = st.pageLate ? st.pageLate.frames : 0;
+    if (more > 0) out.push(`The page was late for ${more} more frame${more === 1 ? '' : 's'} whose picture${more === 1 ? '' : 's'} still came in time: not counted.`);
+    return out.join(' ');
   }
   if (ahead) out.push(`Each frame is drawn ahead and its handover timed: a skip is a picture handed to the browser more than ${(st.lateAfterMs || LATE_SHARE * 1000 / 60).toFixed(1)} ms after the frame's time, too late for that refresh, or a frame that came late.`);
   else out.push('Frames are drawn inside the browser\'s call (sync=direct): one that takes a moment longer misses the screen, and a page cannot count those. Only a frame that came late is counted.');
@@ -347,13 +531,15 @@ export function syncTitle(st, { ahead = true } = {}) {
 /**
  * `sync=` in the address (its query or its hash; `msync=` too): `direct` draws inside the browser's call, as the page
  * did before 4 Dec 2026; `probe` also asks the browser when each frame was shown, and keeps what it says beside the
- * count; `screen` listens to the helper that counts the refreshes the display passes over (screen.js) and `noscreen`
- * stops listening (`screen` is null where the address says neither: the page then does as it last did).
+ * count; `shown` asks it and makes its times the count (as the page does of itself in Chrome on Android, where those
+ * times are the system's own); `noprobe` does not ask it, there either; `screen` listens to the helper that counts
+ * the refreshes the display passes over (screen.js) and `noscreen` stops listening (`screen` is null where the
+ * address says neither: the page then does as it last did).
  */
 export function parseSyncConfig(search = '', hash = '') {
   const m = /(?:^|[?&#])m?sync=([a-z0-9]+)/i.exec(`${search || ''}&${String(hash || '').replace(/^#/, '')}`);
   const v = m ? m[1].toLowerCase() : '';
-  return { ahead: !(v === 'direct' || v === 'off' || v === '0'), probe: v === 'probe', screen: v === 'screen' ? true : v === 'noscreen' ? false : null };
+  return { ahead: !(v === 'direct' || v === 'off' || v === '0'), probe: v === 'probe' || v === 'shown', shown: v === 'shown', noprobe: v === 'noprobe', screen: v === 'screen' ? true : v === 'noscreen' ? false : null };
 }
 
 /**

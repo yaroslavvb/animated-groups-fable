@@ -1021,9 +1021,42 @@ While that was being built:
 > counter on mobile, on Android. Also, maybe simplify the top screen. Right now, it shows three different FPS
 > settings. Maybe just keep a single FPS and then the skips. I want it to be reported while I'm browsing things.
 
-**Built so far:** the line reads one rate and the count, `60 fps · 0 skips`, with the worst, the 1% and the 5%
-gone to the tooltip (README, "The sync mark", "One rate"). **Not yet:** the count in every kind of motion, the
-counter in view while he browses, and Android.
+For the trying: *"you can use pixel 9 attached via wireless debugging for rtesting"* (and by USB). And while the
+phone was being measured, of the Jets of `3333` with Play on, on the laptop's own screen
+(`#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=0_3.1042305061_0.5305203042_2.2941988959&toy=1`):
+
+> And it was showing no skips, even though I was observing skips. Make sure there is instrumentation that never
+> skips. Don't optimize things for now. The goal is just to add instrumentation.
+
+A little later: *"actually this looks quite good, I think I was running an older version."*
+
+**Built** (README, "In step with the screen": "One rate"; "On a phone, the browser's own times are the count"; "The
+count beside Android's record").
+
+- **One rate and the count.** The line reads `60 fps · 0 skips`; the worst, the 1% and the 5% are in the tooltip.
+- **On Android the count is the screen's.** In Chrome on Android the mark asks the browser when each picture
+  reached the screen, and counts the ones that came late or were never on it alone. On his Pixel 9 Pro XL those
+  times are Android's own record of the screen, read 0 to 4 ms after it. Until then the phone's count was the
+  page's lateness, as on a computer: the Weave at 40 frames a second read `2 skips`, and of 41 pictures that came
+  late in ten seconds of the Kagome print 5 were counted.
+- **Beside Android's record** (`tools/sync-android.mjs`), in fifteen kinds of run of some ten seconds: Play in
+  four prints, his Jets address, frames held up on purpose, adb's finger on the pattern, on a Length slider and
+  on the Surface, and six kinds of touch put in through the debugger. Every picture that Android's record has as
+  late was inside a skip (from 3 of 3 in a run to 271 of 271), and no skip was without one (3 of 3 to 64 of 64).
+- **In every kind of motion.** A run of late frames goes on counting, one skip for every five frames of it. A
+  frame with nothing to draw is no late frame: a slider moved in steps read as a skip at each step. The steps of
+  Zip it up and a hand's turn of its patch are counted; nothing counted them.
+- **In sight while he browses.** The line sticks to the top of the screen while the page scrolls under it, and
+  stays above Zip it up.
+- **Nothing mended**, at his word. What the count shows on the phone is in the README ("Nothing was mended").
+
+**Still not counted:** on a Mac, a frame lost after the page handed it over. His Jets address on the laptop's own
+screen, recorded for 22.6 s: 7 frames never shown, the mark at `0 skips`, each handed over 0.3 to 0.7 ms after its
+frame's time. With the helper (`sync=screen`) the ones both of its squares miss are counted. **Not checked:** a
+hand on the phone; an iPad or iPhone; another Android phone. **A correction:** I told him that evening that the
+page "takes the 120 Hz screen for a 60 Hz one". It is Chrome on Android that asks the page for frames at 60 Hz at
+rest, and at 120 under a finger. The 120 Hz run on the mini was skipped, at his word of 3 Dec; the sync mark's
+checks of frame timing are not judged on the mini, whose headless browser starts its frames 4 ms late.
 
 ## Fri 4 Dec 2026, about noon, in the session, of the row of surfaces and the sheet of famous groups
 

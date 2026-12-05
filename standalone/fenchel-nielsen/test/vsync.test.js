@@ -33,7 +33,8 @@ test('frames on the beat are no skip; a frame clock that comes late is one', () 
   assert.equal(syncMark(st, a.t + 2 * T + 100).dot, 'bad');
   assert.equal(syncMark(st, a.t + 2 * T + 100).skips, '1 skip');
   assert.equal(syncMark(st, b.t + 5000).dot, 'warn');            // red for a second and a half, amber after
-  assert.match(syncTitle(st), /1 skip in \d+ frames at 60 Hz \(the last: the page was late for the frame\)/);
+  assert.match(syncTitle(st), /1 skip in \d+ frames at 60 Hz \(the last: the page was late for the frame; the frame clock came 33\.3 ms after the frame before, where 16\.7 is the beat\)/);
+  assert.ok(Math.abs(st.events[0].clockMs - 2 * T) < 1e-6);
   // a rest, and motion again 400 ms later, is not a skip; nor is a pause of more than a second without a rest
   mon.rest('pattern');
   const c = run(mon, b.t + 400, 30);
@@ -108,14 +109,17 @@ test('the browser\'s word on when a frame was shown is kept beside the count, no
   assert.equal(syncMark(st, t).dot, 'ok');
   assert.match(syncTitle(st), /none skipped.*call 1 more late or lost; they are not counted/);
 
-  // the frame clock came late and the screen followed it: one skip, by the clock, and nothing more from the browser
+  // the frame clock came late and the screen followed it: one skip, by the clock, with the browser as its second witness
+  // (the picture stood a refresh longer than its frame) and nothing beside the count
   mon = createSyncMonitor();
   t = 1000;
   for (let i = 0; i < 60; i++, t += i === 30 ? 2 * T : T) { const s = mon.frame('pattern', t, 60, 1); mon.presented(s, t + 25); }
   st = mon.stats();
   assert.equal(st.skips, 1);
-  assert.deepEqual(st.events[0].kinds, ['late']);
+  assert.deepEqual(st.events[0].kinds, ['late', 'held']);
+  assert.equal(st.events[0].refreshes, 1);              // (a witness adds nothing to the refreshes of a skip)
   assert.equal(st.browser.reports, 0);
+  assert.equal(st.browser.counted, false);
 
   // times that come back late, out of order, or for a frame long gone, do no harm
   mon = createSyncMonitor({ ring: 64 });
@@ -167,16 +171,19 @@ test('a frame whose work took well beyond the usual is kept as slow, with what t
 });
 
 test('the address: sync=direct draws inside the browser\'s call, sync=probe also asks the browser', () => {
-  assert.deepEqual(parseSyncConfig('', ''), { ahead: true, probe: false, screen: null });
-  assert.deepEqual(parseSyncConfig('?sync=direct', ''), { ahead: false, probe: false, screen: null });
-  assert.deepEqual(parseSyncConfig('', '#k=22222&p=01a&msync=direct&toy=1'), { ahead: false, probe: false, screen: null });
-  assert.deepEqual(parseSyncConfig('?async=direct&x=1', '#print=weave'), { ahead: true, probe: false, screen: null });
-  assert.deepEqual(parseSyncConfig('?sync=probe', ''), { ahead: true, probe: true, screen: null });
-  assert.deepEqual(parseSyncConfig('', '#sync=off'), { ahead: false, probe: false, screen: null });
-  assert.deepEqual(parseSyncConfig('?sync=ahead', ''), { ahead: true, probe: false, screen: null });
+  assert.deepEqual(parseSyncConfig('', ''), { ahead: true, probe: false, shown: false, noprobe: false, screen: null });
+  assert.deepEqual(parseSyncConfig('?sync=direct', ''), { ahead: false, probe: false, shown: false, noprobe: false, screen: null });
+  assert.deepEqual(parseSyncConfig('', '#k=22222&p=01a&msync=direct&toy=1'), { ahead: false, probe: false, shown: false, noprobe: false, screen: null });
+  assert.deepEqual(parseSyncConfig('?async=direct&x=1', '#print=weave'), { ahead: true, probe: false, shown: false, noprobe: false, screen: null });
+  assert.deepEqual(parseSyncConfig('?sync=probe', ''), { ahead: true, probe: true, shown: false, noprobe: false, screen: null });
+  assert.deepEqual(parseSyncConfig('', '#sync=off'), { ahead: false, probe: false, shown: false, noprobe: false, screen: null });
+  assert.deepEqual(parseSyncConfig('?sync=ahead', ''), { ahead: true, probe: false, shown: false, noprobe: false, screen: null });
   // the screen's own count: asked for, or told to stop; null where the address says neither
-  assert.deepEqual(parseSyncConfig('', '#k=22222&sync=screen&toy=1'), { ahead: true, probe: false, screen: true });
-  assert.deepEqual(parseSyncConfig('?sync=noscreen', ''), { ahead: true, probe: false, screen: false });
+  assert.deepEqual(parseSyncConfig('', '#k=22222&sync=screen&toy=1'), { ahead: true, probe: false, shown: false, noprobe: false, screen: true });
+  assert.deepEqual(parseSyncConfig('?sync=noscreen', ''), { ahead: true, probe: false, shown: false, noprobe: false, screen: false });
+  // the browser's times as the count (as the page does of itself in Chrome on Android), and not asked for at all
+  assert.deepEqual(parseSyncConfig('?sync=shown', ''), { ahead: true, probe: true, shown: true, noprobe: false, screen: null });
+  assert.deepEqual(parseSyncConfig('', '#toy=1&sync=noprobe'), { ahead: true, probe: false, shown: false, noprobe: true, screen: null });
   assert.equal(createPresentationProbe(() => {}, { doc: null }), null);
   assert.match(syncTitle(createSyncMonitor().stats(), { ahead: false }), /sync=direct.*a page cannot count those\. Only a frame that came late is counted/);
   assert.match(syncTitle(createSyncMonitor().stats(), { ahead: true }), /drawn ahead and its handover timed: a skip is a picture handed to the browser more than 5\.3 ms after the frame's time.*still not shown cannot be seen from a page/);
@@ -308,6 +315,273 @@ test('the screen\'s own word: a frame the display did not show while the page mo
   assert.match(syncTitle(watched(mon.stats(), 'absent')), /asked for \(sync=screen\) and no helper answers on this computer \(on a Mac: node tools\/frame-truth\/present-live\.mjs\)/);
   assert.match(syncTitle(watched(mon.stats(), 'blind')), /the helper answers, and its squares on DELL U3219Q are not being shown/);
   assert.match(syncTitle({ ...mon.stats(), screen: { asked: true, state: 'blind', display: null } }), /the helper answers, and it watches no display that this window is on/);
+});
+
+test('a run of late frames goes on counting, and a skip names its worst handover once', () => {
+  // every frame 25 ms after the last on a 60 Hz screen (the Weave on his phone, 4 Dec 2026: 40 frames a second, and
+  // the mark said "2 skips"): one skip for every five frames, for as long as it lasts
+  const mon = createSyncMonitor();
+  const a = run(mon, 1000, 20);
+  run(mon, a.t + 1.5 * T, 100, { step: 1.5 * T });
+  let st = mon.stats();
+  assert.equal(st.skips, 20, JSON.stringify(st.events.slice(0, 3)));
+  assert.ok(st.events.every((e) => e.last - e.first <= 4 && e.refreshes <= 5), JSON.stringify(st.events[0]));
+  // and one hiccup is still one skip: the frame clock late, the handover late, and the frame after it late again
+  const m2 = createSyncMonitor();
+  let t = 1000;
+  for (let i = 0; i < 80; i++) {
+    if (i > 0) m2.handed(t, i === 40 ? 21 : i === 41 ? 7.5 : i === 42 ? 6.1 : 0.5);
+    m2.frame('pattern', t, 60, 1);
+    t += i === 40 ? 2 * T : T;
+  }
+  st = m2.stats();
+  assert.equal(st.skips, 1, JSON.stringify(st.events));
+  assert.equal(st.events[0].cause, 'handed over 21.0 ms after the frame\'s time');      // (the worst of the three, once)
+  assert.equal(st.events[0].handedMs, 21);
+  assert.deepEqual([st.events[0].first, st.events[0].last], [39, 41]);
+  // two hiccups five frames apart are two skips; four apart, one
+  for (const [gap, want] of [[5, 2], [4, 1]]) {
+    const m = createSyncMonitor();
+    let u = 1000;
+    for (let i = 0; i < 80; i++) { m.frame('pattern', u, 60, 1); u += i === 40 || i === 40 + gap ? 2 * T : T; }
+    assert.equal(m.stats().skips, want, `late frames ${gap} apart`);
+  }
+});
+
+test('a frame in which the page had nothing to draw is not a late frame', () => {
+  // a slider between two steps, a hand that holds still for a frame: the page's loop runs, draws nothing, and says so
+  const mon = createSyncMonitor();
+  let t = 1000;
+  for (let i = 0; i < 200; i++, t += T) {
+    if (i > 20 && i % 2 === 1) mon.idle(t);            // (from frame 20 on, every second frame has nothing to draw)
+    else mon.frame('pattern', t, 60, 1);
+  }
+  assert.equal(mon.stats().skips, 0, JSON.stringify(mon.stats().events));
+  // without the page's word the same frames are 33 ms apart, and late
+  const bare = createSyncMonitor();
+  t = 1000;
+  for (let i = 0; i < 200; i++, t += T) if (!(i > 20 && i % 2 === 1)) bare.frame('pattern', t, 60, 1);
+  assert.ok(bare.stats().skips > 10);
+  // two frames of nothing, then a frame clock that comes a refresh late: that is counted
+  const m2 = createSyncMonitor();
+  t = 1000;
+  for (let i = 0; i < 40; i++, t += T) m2.frame('pattern', t, 60, 1);
+  m2.idle(t); m2.idle(t + T);
+  m2.frame('pattern', t + 2 * T, 60, 1);
+  assert.equal(m2.stats().skips, 0);
+  m2.idle(t + 3 * T);
+  m2.frame('pattern', t + 5 * T, 60, 1);               // (the clock was last seen at t + 3T: this frame is one refresh late)
+  assert.equal(m2.stats().skips, 1);
+  assert.equal(m2.stats().events[0].refreshes, 1);
+  // more than three frames of nothing: the next frame begins a new stretch (its first frames are not judged)
+  const m3 = createSyncMonitor();
+  t = 1000;
+  for (let i = 0; i < 40; i++, t += T) m3.frame('pattern', t, 60, 1);
+  for (let k = 0; k < 6; k++, t += T) m3.idle(t);
+  const before = m3.stats().frames;
+  m3.frame('pattern', t, 60, 1);
+  m3.frame('pattern', t + 3 * T, 60, 1);               // (late, in the first frames of the new stretch)
+  assert.equal(m3.stats().frames, before + 1);
+  assert.equal(m3.stats().skips, 0);
+  // at rest the word is let go, and two streams in one frame, one of them with nothing to draw, are one frame on time
+  const m4 = createSyncMonitor();
+  m4.idle(500);
+  t = 1000;
+  for (let i = 0; i < 60; i++, t += T) { m4.idle(t); m4.frame('pattern', t, 60, 1); }
+  assert.equal(m4.stats().skips, 0);
+  assert.equal(m4.stats().frames, 59);
+});
+
+test('where the browser\'s times are trusted they are the count: a picture late on the screen, or never on it', () => {
+  // Chrome on Android (his Pixel 9, 4 Dec 2026): the page is asked for 60 frames a second on a 120 Hz panel, a picture
+  // is on the screen about 70 ms after its frame, and the browser gives that time in steps of 4 ms
+  const P = 1000 / 120, up4 = (x) => 4 * Math.ceil(x / 4);
+  const play = (mon, n, late = () => 0, { hand = () => 0.8, t0 = 1000, idleAt = () => false } = {}) => {
+    const times = [];
+    let t = t0;
+    for (let i = 0; i < n; i++, t += T) {
+      if (i > 0 && times.length) mon.handed(t, hand(i - 1));          // (the picture of the frame before is handed over in this one)
+      if (idleAt(i)) { mon.idle(t); continue; }
+      const s = mon.frame('pattern', t, 60, 1);
+      times.push([s, t, late(i)]);
+      // (its time on the screen comes back some frames later)
+      const back = times.length - 6;
+      if (back >= 0 && times[back][2] !== null) mon.presented(times[back][0], up4(times[back][1] + 70 + times[back][2]));
+    }
+    for (const [s, at, l] of times.slice(-5)) if (l !== null) mon.presented(s, up4(at + 70 + l));
+    return t;
+  };
+  // every picture in time: no skip, whatever the 4 ms steps make of the times
+  let mon = createSyncMonitor({ trust: true });
+  play(mon, 600);
+  let st = mon.stats();
+  assert.deepEqual([st.skips, st.by, st.trust, st.browser.counted, st.browser.reports, st.pageLate.frames], [0, 'shown', true, true, 0, 0]);
+  assert.equal(syncMark(st, 0).solid, true);
+  assert.match(syncTitle(st), /none skipped\. This browser says when each picture reached the screen, and here that is the count: a skip is a picture that came more than 5 ms later than its frame allows, or one that never reached the screen\.$/);
+  // one picture a refresh of the panel late (8.3 ms), the page in time: a skip, late on the way to the screen
+  mon = createSyncMonitor({ trust: true });
+  play(mon, 300, (i) => (i >= 100 && i < 102 ? P : 0));          // (pictures 100 and 101 come 8.3 ms late: 100 stood behind, 102 is back on the beat)
+  st = mon.stats();
+  assert.equal(st.skips, 1, JSON.stringify(st.events));
+  assert.deepEqual(st.events[0].kinds, ['held']);
+  assert.equal(st.events[0].first, 100);
+  assert.equal(st.inTimeSkips, 1);
+  assert.equal(st.screenSkips, 0);
+  assert.match(st.events[0].cause, /^\d+ ms late, the page handed it over in time, 0\.8 ms after the frame's time$/);
+  assert.ok(st.events[0].shownMs > 5 && st.events[0].shownMs < 13);
+  let title = syncTitle(st);
+  assert.match(title, /Sync: 1 skip in 299 frames at 60 Hz \(the last: the picture came late to the screen; \d+ ms late, the page handed it over in time/);
+  assert.match(title, /Its picture was handed over by the page in time, and late on the way to the screen\./);
+  assert.equal((title.match(/\d+ skips?\b/g) || []).length, 1);
+  assert.deepEqual([syncMark(st, 0).skips, syncMark(st, 0).screens], ['1 skip', '']);
+  // the page late with a picture, and the picture late on the screen: one skip, and it says both
+  mon = createSyncMonitor({ trust: true });
+  play(mon, 300, (i) => (i === 150 ? P : 0), { hand: (i) => (i === 150 ? 12.3 : 0.8) });
+  st = mon.stats();
+  assert.equal(st.skips, 1, JSON.stringify(st.events));
+  assert.deepEqual(st.events[0].kinds.slice().sort(), ['held', 'late']);
+  assert.match(st.events[0].cause, /^\d+ ms late, handed over 12\.3 ms after the frame's time$/);
+  assert.deepEqual([st.inTimeSkips, st.pageLate.frames], [0, 0]);
+  // the page late with a picture that still came in time: beside the count, and said so
+  mon = createSyncMonitor({ trust: true });
+  play(mon, 300, () => 0, { hand: (i) => (i === 150 ? 6.2 : 0.8) });
+  st = mon.stats();
+  assert.deepEqual([st.skips, st.pageLate.frames], [0, 1], JSON.stringify(st.pageLate));
+  assert.equal(st.pageLate.events[0].first, 150);
+  assert.match(syncTitle(st), /none skipped\..*The page was late for 1 more frame whose picture still came in time: not counted\./);
+  assert.equal(syncMark(st, 0).dot, 'ok');
+  // a picture that never reached the screen: the one after it came at the same refresh
+  mon = createSyncMonitor({ trust: true });
+  play(mon, 300, (i) => (i === 120 ? T : 0));                    // (picture 120 is given the time of 121)
+  st = mon.stats();
+  assert.equal(st.skips, 1, JSON.stringify(st.events));
+  assert.deepEqual(st.events[0].kinds.slice().sort(), ['held', 'lost']);
+  assert.match(syncTitle(st), /a picture never reached the screen/);
+  // every picture standing 25 ms where 16.7 is the beat: the count goes on rising, once for every five frames
+  mon = createSyncMonitor({ trust: true });
+  { let t = 1000; const q = []; for (let i = 0; i < 220; i++) { const s = mon.frame('pattern', t, 60, 1); q.push([s, t]); if (q.length > 5) { const [ps, pt] = q[q.length - 6]; mon.presented(ps, up4(pt + 70)); } t += i < 20 ? T : 1.5 * T; } }
+  st = mon.stats();
+  assert.ok(st.skips >= 36 && st.skips <= 40, `skips ${st.skips}`);
+  // a frame or two in which the page had nothing to draw: its pictures stand longer, and that is no skip
+  mon = createSyncMonitor({ trust: true });
+  play(mon, 400, () => 0, { idleAt: (i) => i > 30 && (i % 7 === 3 || i % 11 === 5) });
+  assert.equal(mon.stats().skips, 0, JSON.stringify(mon.stats().events));
+  // a picture with no time of its own is passed over: the one after it is measured from the one before
+  mon = createSyncMonitor({ trust: true });
+  play(mon, 300, (i) => (i === 100 ? null : i === 200 ? null : i === 201 ? P : 0));
+  st = mon.stats();
+  assert.equal(st.skips, 1, JSON.stringify(st.events));
+  assert.equal(st.events[0].first, 201);
+  // the times stop coming (the mark is not painted any more): the page's own lateness is the count again, and what
+  // waited for a time is counted after all
+  mon = createSyncMonitor({ trust: true });
+  { let t = 1000;
+    for (let i = 0; i < 400; i++, t += T) {
+      if (i > 0) mon.handed(t, i === 191 || i === 300 ? 9 : 0.8);
+      const s = mon.frame('pattern', t, 60, 1);
+      if (i < 180) mon.presented(s, up4(t + 70));
+    }
+  }
+  st = mon.stats();
+  assert.deepEqual([st.skips, st.by, st.pageLate.frames], [2, 'handover', 0], JSON.stringify(st.events));
+  assert.deepEqual(st.events.map((e) => e.first), [190, 299]);      // (the first waited for a time, and was counted once none had come for forty frames; the second at once)
+  // not trusted: the same late picture is a report beside the count, as before
+  mon = createSyncMonitor();
+  play(mon, 300, (i) => (i >= 100 && i < 102 ? P : 0));
+  st = mon.stats();
+  assert.deepEqual([st.skips, st.browser.reports, st.pageLate, st.inTimeSkips], [0, 1, null, 0]);
+  mon.setTrust(true);
+  mon.reset();
+  play(mon, 300, (i) => (i >= 100 && i < 102 ? P : 0), { t0: 9000 });
+  assert.equal(mon.stats().skips, 1);
+});
+
+test('a frame clock that comes sooner than the pacer says: each picture is held against its own frame', () => {
+  // Chrome on his Pixel 9 (4 Dec 2026) runs the page's frame clock at 60 Hz and, while a finger is down, at the
+  // panel's 120, in spells the pacer has not caught up with: frames 8.3 and 16.7 ms apart, each picture on the screen
+  // as long after its frame as the last. There is no skip in that; a picture a refresh of the panel late is one.
+  const P = 1000 / 120, up4 = (x) => 4 * Math.ceil(x / 4);
+  const drive = (late = () => 0, trust = true) => {
+    const mon = createSyncMonitor({ trust });
+    const q = [];
+    let t = 1000;
+    for (let i = 0; i < 400; i++) {
+      const s = mon.frame('pattern', t, 60, 1);
+      q.push([s, t + 70 + late(i)]);
+      if (q.length > 6) { const [ps, at] = q[q.length - 7]; mon.presented(ps, up4(at)); }
+      // (60 Hz for a while, then spells of 120: 2 1 1 2 1 1 1 refreshes of the panel between frames, over and over)
+      t += i < 60 ? 2 * P : (i % 7 === 0 || i % 7 === 3 ? 2 * P : P);
+    }
+    for (const [ps, at] of q.slice(-6)) mon.presented(ps, up4(at));
+    return mon;
+  };
+  let mon = drive();
+  assert.equal(mon.stats().skips, 0, JSON.stringify(mon.stats().events));
+  assert.equal(mon.stats().pageLate.frames, 0);
+  // picture 203 follows its frame by 8.3 ms and comes 16.7 ms after the one before: a refresh of the panel late
+  mon = drive((i) => (i === 203 ? P : 0));
+  let st = mon.stats();
+  assert.equal(st.skips, 1, JSON.stringify(st.events));
+  assert.deepEqual([st.events[0].first, st.events[0].kinds], [203, ['held']]);
+  // the frames as a tool reads them: number, frame time, due after the one before, the browser's time, handed over
+  const tr = mon.trace(201);
+  assert.deepEqual(tr.slice(0, 3).map((r) => r[0]), [202, 203, 204]);
+  assert.ok(Math.abs(tr[1][2] - P) < 1e-6 && Math.abs(tr[2][2] - 2 * P) < 1e-6, JSON.stringify(tr.slice(0, 3)));
+  assert.ok(tr[1][3] - tr[0][3] >= 16 && tr[2][3] - tr[1][3] <= 12);
+  assert.equal(tr[1][4], -1);
+  assert.equal(mon.trace().length, 400);
+  assert.equal(mon.trace(399).length, 0);
+  // at a steady 60 the rule is what it was: a picture 8.3 ms late is a skip, one in step with a late frame clock too
+  mon = drive((i) => (i === 30 ? P : 0));
+  assert.equal(mon.stats().skips, 1);
+  assert.equal(mon.stats().events[0].first, 30);
+});
+
+test('where the browser\'s times are the count, a lateness of the page waits for them from the first frames of a stretch', () => {
+  // On his Pixel 9 (4 Dec 2026): Play began, the page was 6.0 ms late with the pictures of frames 5 to 7, and the
+  // browser's first time for a picture of that stretch had not yet come (a time arrives some frames after its frame).
+  // The lateness was counted at once, and the times then said those pictures were in time.
+  const T = 1000 / 60, up4 = (x) => 4 * Math.ceil(x / 4);
+  // times: 'in time' (each picture 70 ms after its frame), 'late' (the picture of frame 5 half a frame later: a
+  // refresh of a 120 Hz panel), or none
+  const drive = (times, frames = 30) => {
+    const mon = createSyncMonitor({ trust: true });
+    const q = [];
+    let t = 1000;
+    for (let i = 0; i < frames; i++) {
+      const s = mon.frame('pattern', t, 60, 1);
+      mon.handed(t + 0.01, i === 5 ? 6 : 0.5);
+      q.push([s, t + 70 + (times === 'late' && i === 5 ? T / 2 : 0)]);
+      if (times && q.length > 8) { const [ps, at] = q[q.length - 9]; mon.presented(ps, up4(at)); }       // (the time comes eight frames after)
+      t += T;
+    }
+    return mon;
+  };
+  // the pictures were in time: no skip, and the lateness stands beside the count
+  let st = drive('in time').stats();
+  assert.equal(st.skips, 0, JSON.stringify(st.events));
+  assert.equal(st.by, 'shown');
+  assert.equal(st.pageLate.frames, 1);
+  assert.deepEqual(st.pageLate.events[0].kinds, ['late']);
+  // the picture of that frame came late: one skip, which has both witnesses and says how late the page was
+  st = drive('late').stats();
+  assert.equal(st.skips, 1, JSON.stringify(st.events));
+  assert.deepEqual(st.events[0].kinds.slice().sort(), ['held', 'late']);
+  assert.match(st.events[0].cause, /^\d+ ms late, handed over 6\.0 ms after the frame's time/);
+  assert.equal(st.pageLate.frames, 0);
+  // no time ever comes (a browser that is asked and does not answer): the lateness is counted after all, once the
+  // stretch is old enough to know, and from then on at once
+  let mon = drive(null, 30);
+  assert.equal(mon.stats().skips, 0);
+  mon = drive(null, 60);
+  st = mon.stats();
+  assert.equal(st.skips, 1, JSON.stringify(st.events));
+  assert.deepEqual(st.events[0].kinds, ['late']);
+  assert.equal(st.by, 'handover');
+  let t = 1000 + 60 * T;
+  mon.frame('pattern', t, 60, 1);
+  assert.equal(mon.handed(t + 0.01, 7), true);
+  assert.equal(mon.stats().skips, 2);
 });
 
 test('the end-of-frame clock reads the time first, then runs what was put off', async () => {

@@ -1,0 +1,414 @@
+#!/usr/bin/env node
+// sync-android.mjs: the sync mark's count on an Android phone, beside Android's own record of the screen.
+//
+// His words (4 Dec 2026): "make sure that the app is instrumented so that all skips are counted. I want to see the
+// counter on mobile, on Android", and: "Make sure there is instrumentation that never skips."
+//
+// In Chrome on Android the mark counts by the times the browser gives for every picture it puts on the screen
+// (src/vsync.js). This tool holds that count against a record the page has no part in: SurfaceFlinger's list of when
+// each buffer of Chrome's surface was presented (`dumpsys SurfaceFlinger --latency`), read over adb while the page
+// moves. Every frame the page drew is found in that list, and two things are asked:
+//   - of the pictures Android presented later than their frame allows, how many fall at a skip the mark counted;
+//   - of the skips the mark counted, how many have such a picture in Android's record.
+//
+//   node tools/sync-android.mjs [--serial S] [--do play|swipe|slide|turn|watch|drag|slowdrag|flick|two|slider|surface]
+//        [--print chain|commas|weave|kagome|jets|...] [--hash 'k=...'] [--url https://...] [--seconds 10]
+//        [--stall EVERY:MS[,MS...]] [--out DIR] [--json] [--quiet]
+//
+//   --do      what moves the page. `play`: Play on the pattern (the default). adb's own finger, which comes through
+//             Android's input as a hand's does: `swipe` across the pattern, `slide` along a Length slider, `turn` on
+//             the Surface. `watch`: nothing, a hand on the phone moves it. And touches put in through the browser's
+//             debugging protocol: `drag` (round in circles), `slowdrag` (with frames of nothing between its steps),
+//             `flick` (thrown, coasting), `two` (two fingers), `slider`, `surface`. Those do not come in step with
+//             the screen as a hand's do: Chrome then runs its frame clock 8.3 and 16.7 ms apart in no order and puts
+//             many pictures on the screen late against it (120 of 482 in one drag). The count follows that too, and
+//             it is the case to check it on; it is not what a hand does.
+//   --stall   hold up one frame in every EVERY ms for the next of MS (the frames that should be counted)
+//   --url     another copy of the page (the live one) in place of site/ served from this computer
+//   --out     keep the raw record there, with a picture of the phone's screen at the end
+//
+// The phone: USB or wireless debugging on, its screen unlocked. The tool never unlocks it and changes none of its
+// settings; it sends a wake key, brings Chrome to the front, opens ONE tab of its own and closes it again. It never
+// asks Chrome for the list of tabs that are open there. With no --url the page is served from this computer and
+// reaches the phone through `adb reverse`; both ports are let go at the end.
+//
+// How a picture is found: the page's frame number travels with the picture as the id of a mark of a few pixels
+// (Element Timing), the browser's time for that mark is 0 to 4 ms after SurfaceFlinger's present time of the same
+// buffer (measured on a Pixel 9 Pro XL, Chrome 158), and the two clocks are joined by the tab's NavigationStart.
+// A picture is late if it stood on the screen more than three quarters of a refresh of the panel beyond what its
+// frame allows (fn.sync.frames(): one frame, and the frames between in which the page had nothing to draw); between
+// a third and three quarters it is listed apart and not held against the count.
+//
+// Exit code 0: every late picture in Android's record was counted and no skip stands without one; 1 otherwise.
+import { execFile, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const argv = process.argv.slice(2);
+const has = (k) => argv.includes(k);
+const arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : d; };
+const ADB = process.env.ADB || 'adb';
+const HIS = 'k=22222&p=01a.a2b.b34&c=2.12255_0_0/2.12255_0_0&eye=-0.185_0.614_1_3.006&toy=1';
+const HTTP_PORT = Number(arg('--port', 8771)), CDP_PORT = Number(arg('--cdp', 9333));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const fail = (msg) => { console.error(`sync-android: ${msg}`); process.exit(2); };
+const say = (...a) => { if (!has('--quiet') && !has('--json')) console.log(...a); };
+
+function pickDevice() {
+  const want = arg('--serial', process.env.ANDROID_SERIAL || '');
+  let out = '';
+  try { out = execFileSync(ADB, ['devices'], { encoding: 'utf8' }); } catch { fail('adb is not installed or not on the PATH'); }
+  const list = out.split('\n').slice(1).map((l) => l.trim().split(/\s+/)).filter((q) => q.length >= 2 && q[1] === 'device').map((q) => q[0]);
+  if (want) { if (!list.includes(want)) fail(`no device ${want} (adb devices: ${list.join(', ') || 'none'})`); return want; }
+  if (list.length === 1) return list[0];
+  return fail(list.length ? `several devices: say which with --serial (${list.join(', ')})` : 'no device: turn on USB or wireless debugging on the phone and connect it');
+}
+const SERIAL = pickDevice();
+const adb = (...a) => execFileSync(ADB, ['-s', SERIAL, ...a], { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
+const sh = (cmd) => { try { return adb('shell', cmd); } catch (e) { return String((e.stdout || '') + (e.stderr || '')); } };
+const shAsync = (cmd) => new Promise((res) => execFile(ADB, ['-s', SERIAL, 'shell', cmd], { encoding: 'utf8', maxBuffer: 8 << 20 }, (err, so) => res(so || '')));
+
+class Cdp {
+  constructor(url) { this.url = url; this.id = 1; this.pending = new Map(); this.handlers = new Map(); }
+  connect() {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(this.url);
+      this.ws = ws;
+      const timer = setTimeout(() => reject(new Error('no answer from Chrome at ' + this.url)), 10000);
+      ws.addEventListener('open', () => { clearTimeout(timer); resolve(this); });
+      ws.addEventListener('error', (e) => { clearTimeout(timer); reject(new Error('Chrome closed the connection ' + (e.message || ''))); });
+      ws.addEventListener('close', () => { for (const [, p] of this.pending) p.reject(new Error('the connection to Chrome closed')); this.pending.clear(); });
+      ws.addEventListener('message', (ev) => {
+        let m; try { m = JSON.parse(String(ev.data)); } catch { return; }
+        if (m.id !== undefined) { const p = this.pending.get(m.id); if (!p) return; this.pending.delete(m.id); clearTimeout(p.timer); if (m.error) p.reject(new Error(`${p.method}: ${m.error.message}`)); else p.resolve(m.result || {}); return; }
+        const hs = this.handlers.get(m.method); if (hs) for (const h of hs) h(m.params || {});
+      });
+    });
+  }
+  on(method, fn) { if (!this.handlers.has(method)) this.handlers.set(method, []); this.handlers.get(method).push(fn); }
+  send(method, params = {}, timeoutMs = 30000) {
+    const id = this.id++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('no answer to ' + method)); }, timeoutMs);
+      this.pending.set(id, { method, resolve, reject, timer });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  close() { try { this.ws.close(); } catch { /* gone */ } }
+}
+
+function serve(root, port) {
+  const srv = http.createServer((req, res) => {
+    const f = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/$/, '/index.html'));
+    if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+    const type = /\.m?js$/.test(f) ? 'text/javascript' : f.endsWith('.json') ? 'application/json' : f.endsWith('.png') ? 'image/png' : 'text/html; charset=utf-8';
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+    fs.createReadStream(f).pipe(res);
+  });
+  return new Promise((r) => srv.listen(port, '127.0.0.1', () => r({ close: () => { srv.close(); if (srv.closeAllConnections) srv.closeAllConnections(); } })));
+}
+
+// what runs in the page beside it: the mark's frames and skips gathered once a second (the mark keeps the last 512
+// frames and 24 skips), the frame clock itself, a frame held up on purpose now and then, and where a finger landed
+const inPage = (stall) => `(() => {
+  const S = window.__syncTool = { frames: new Map(), events: new Map(), late: new Map(), top: -1, from: -1, on: true, clock: [], held: [], touches: [] };
+  // (the count starts here: the frames drawn before this are not looked at)
+  S.start = () => {
+    window.fn.sync.reset(); window.fn.latency.reset();
+    const f = window.fn.sync.frames(); S.from = S.top = f.length ? f[f.length - 1][0] : -1;
+    S.frames.clear(); S.events.clear(); S.late.clear(); S.clock.length = 0; S.held.length = 0; S.touches.length = 0;
+  };
+  S.start();
+  S.pull = () => {
+    for (const r of window.fn.sync.frames(Math.max(S.from, S.top - 80))) { S.frames.set(r[0], r); if (r[0] > S.top) S.top = r[0]; }
+    const g = window.fn.sync.get();
+    for (const e of g.events) S.events.set(e.at, e);
+    if (g.pageLate) for (const e of g.pageLate.events) S.late.set(e.at, e);
+  };
+  S.timer = setInterval(S.pull, 1000);
+  const spec = ${JSON.stringify(stall)}, every = spec ? Number(spec.split(':')[0]) : 0, list = spec ? spec.split(':')[1].split(',').map(Number) : [];
+  let stallAt = 0, k = 0;
+  const loop = (t) => {
+    if (every && t - stallAt >= every) { stallAt = t; const ms = list[k++ % list.length], t0 = performance.now(); while (performance.now() - t0 < ms) { /* held */ } S.held.push([t, ms]); }
+    S.clock.push(t);
+    if (S.on) requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  addEventListener('touchstart', (e) => { const p = e.touches[0]; if (p && S.touches.length < 40) S.touches.push([Math.round(p.clientX), Math.round(p.clientY), (e.target && (e.target.id || e.target.tagName)) || '']); }, { capture: true, passive: true });
+})()`;
+
+const what = arg('--do', 'play'), seconds = Number(arg('--seconds', 10)), stall = arg('--stall', ''), outDir = arg('--out', '');
+const print = arg('--print', '');
+let hash = arg('--hash', HIS).replace(/^#/, '');
+if (print) hash = hash.replace(/(^|&)print=[^&]*/, '').replace(/^&/, '') + `&print=${print}`;
+const pageUrl = arg('--url', '');
+const result = { ok: false };
+let server = null, browser = null, page = null, targetId = null;
+
+async function cleanUp() {
+  try { if (browser && targetId) await browser.send('Target.closeTarget', { targetId }); } catch { /* gone */ }
+  if (page) page.close();
+  if (browser) browser.close();
+  try { adb('forward', '--remove', `tcp:${CDP_PORT}`); } catch { /* not set */ }
+  if (!pageUrl) { try { adb('reverse', '--remove', `tcp:${HTTP_PORT}`); } catch { /* not set */ } }
+  if (server) server.close();
+}
+
+async function main() {
+  if (!/deviceLocked=0/.test(sh('dumpsys trust'))) fail('the phone is locked: unlock it and run this again (the tool never unlocks it)');
+  sh('input keyevent KEYCODE_WAKEUP');
+  const model = sh('getprop ro.product.model').trim(), release = sh('getprop ro.build.version.release').trim();
+  let url = pageUrl;
+  if (!url) {
+    const root = path.resolve(HERE, '../site');
+    if (!fs.existsSync(path.join(root, 'index.html'))) fail('site/index.html is not built: npm run build');
+    server = await serve(root, HTTP_PORT);
+    adb('reverse', `tcp:${HTTP_PORT}`, `tcp:${HTTP_PORT}`);
+    url = `http://127.0.0.1:${HTTP_PORT}/index.html`;
+  }
+  url = url.replace(/#.*$/, '') + '#' + hash;
+  sh('am start -n com.android.chrome/com.google.android.apps.chrome.Main');
+  await sleep(900);
+  adb('forward', `tcp:${CDP_PORT}`, 'localabstract:chrome_devtools_remote');
+  let version = null;
+  for (let i = 0; i < 40 && !version; i++) { try { const r = await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`); if (r.ok) version = await r.json(); } catch { /* not yet */ } if (!version) await sleep(250); }
+  if (!version) throw new Error('Chrome on the phone does not answer (is it installed, and is debugging allowed for this computer?)');
+  browser = await new Cdp(version.webSocketDebuggerUrl.replace(/ws:\/\/[^/]+/, `ws://127.0.0.1:${CDP_PORT}`)).connect();
+  ({ targetId } = await browser.send('Target.createTarget', { url: 'about:blank' }));
+  await sleep(500);
+  page = await new Cdp(`ws://127.0.0.1:${CDP_PORT}/devtools/page/${targetId}`).connect();
+  await page.send('Page.enable');
+  await page.send('Runtime.enable');
+  await page.send('Performance.enable');
+  const errors = [];
+  page.on('Runtime.exceptionThrown', (p) => errors.push(String(p.exceptionDetails && ((p.exceptionDetails.exception && p.exceptionDetails.exception.description) || p.exceptionDetails.text))));
+  const ev = async (expr) => {
+    const r = await page.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('in the page: ' + ((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text));
+    return r.result.value;
+  };
+  const loaded = new Promise((r) => page.on('Page.loadEventFired', r));
+  await page.send('Page.navigate', { url });
+  await Promise.race([loaded, sleep(20000)]);
+  let up = false;
+  for (let i = 0; i < 80 && !up; i++) { up = await ev('!!(window.fn && window.fn.state && window.fn.sync && window.fn.sync.frames)').catch(() => false); if (!up) await sleep(250); }
+  if (!up) throw new Error(`the page at ${url} has no fn.sync.frames (an older build?)`);
+  await sleep(1500);
+
+  // --- set the scene for the motion
+  const box = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); return b.width > 0 ? [b.left, b.top, b.width, b.height] : null; })()`);
+  const touch = (type, pts) => page.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, k) => ({ x: p[0], y: p[1], id: k + 1, radiusX: 6, radiusY: 6, force: 1 })) });
+  const tap = async (x, y) => { await touch('touchStart', [[x, y]]); await sleep(40); await touch('touchEnd', []); };
+  const finger = async (pts, stepMs, { lift = true } = {}) => {
+    await touch('touchStart', [pts[0]]);
+    let next = Date.now() + stepMs;
+    for (let i = 1; i < pts.length; i++) { const w = next - Date.now(); if (w > 0) await sleep(w); next += stepMs; await touch('touchMove', [pts[i]]); }
+    if (lift) await touch('touchEnd', []);
+  };
+  if (what === 'slider' || what === 'slide') {
+    await ev(`(() => { window.fn.setDecompose(true); if (!window.fn.state().cuts.length) { const c = [...document.querySelectorAll('.feat-row .feat')].filter((x) => !x.disabled); if (c.length > 1) { c[0].click(); c[1].click(); } } })()`);
+    await sleep(300);
+    await ev(`(() => { const b = document.getElementById('cut'); if (b && !b.disabled && !window.fn.state().cuts.length) b.click(); })()`);
+    await sleep(2500);
+    await ev(`(() => { const r = [...document.querySelectorAll('#cards input[type=range]')].find((x) => x.getBoundingClientRect().width > 40); if (r) { r.id = r.id || 'sync-tool-slider'; r.scrollIntoView({ block: 'center' }); window.__syncSlider = '#' + r.id; } })()`);
+    await sleep(600);
+  }
+  if (what === 'surface' || what === 'turn') { await ev(`window.fn.setMain('surface')`); await sleep(1500); }
+
+  // --- Chrome's surface in SurfaceFlinger's list
+  const layers = sh('dumpsys SurfaceFlinger --list').split('\n').map((l) => l.trim()).filter((l) => /ChromeChildSurface|SurfaceView.*com\.android\.chrome/.test(l))
+    .map((l) => { const m = /^RequestedLayerState\{(?:[0-9a-f]+ )?(.*?)(?: parentId=.*)?\}$/.exec(l); return m ? m[1] : l; });
+  if (!layers.length) throw new Error('SurfaceFlinger lists no surface of Chrome (dumpsys SurfaceFlinger --list)');
+  const dump = (name) => shAsync(`dumpsys SurfaceFlinger --latency '${name.replace(/'/g, "'\\''")}'`);
+  let layer = layers[0];
+  if (layers.length > 1) { let best = -1; for (const l of layers) { const k = (await dump(l)).split('\n').filter((x) => /^\d{6,}\s/.test(x)).length; if (k > best) { best = k; layer = l; } } }
+
+  await ev(inPage(stall));
+  const pic = await box(what === 'surface' || what === 'turn' ? '#c3' : '#c2');
+  if (!pic) throw new Error('the page shows no picture to move');
+  const cx = pic[0] + pic[2] / 2, cy = pic[1] + pic[3] / 2, R = Math.min(pic[2], pic[3]) * 0.28;
+  const circle = (n, turns = 1) => Array.from({ length: n }, (_, i) => [cx + R * Math.cos(2 * Math.PI * turns * i / n), cy + R * Math.sin(2 * Math.PI * turns * i / n)]);
+  // adb's own finger (swipe, slide, turn): device pixels are css pixels times the page's scale, below the bars at
+  // the top of the screen. How far below is read off one short stroke on the picture, before the count starts.
+  let adbFinger = null;
+  if (what === 'swipe' || what === 'slide' || what === 'turn') {
+    const dpr = await ev('window.devicePixelRatio'), innerH = await ev('window.innerHeight');
+    const size = (/Override size: (\d+)x(\d+)/.exec(sh('wm size')) || /Physical size: (\d+)x(\d+)/.exec(sh('wm size')) || [0, 1080, 2400]).slice(1).map(Number);
+    let top = Math.max(0, size[1] - innerH * dpr - 24 * dpr);
+    const px = (x, y) => `${Math.round(x * dpr)} ${Math.round(y * dpr + top)}`;
+    await shAsync(`input swipe ${px(cx, cy)} ${px(cx + 6, cy)} 120`);
+    await sleep(700);
+    const landed = await ev('window.__syncTool.touches[0] || null');
+    if (!landed) throw new Error('adb\'s finger did not reach the page (input swipe)');
+    top += (cy - landed[1]) * dpr;
+    adbFinger = (x0, y0, x1, y1, ms) => shAsync(`input swipe ${px(x0, y0)} ${px(x1, y1)} ${ms}`);
+    await sleep(1200);
+    await ev('window.__syncTool.start()');
+  }
+
+  // --- the motion, with Android's record read all the while (it keeps the last 128 buffers)
+  let polling = true;
+  const dumps = [];
+  const poller = (async () => { while (polling) { dumps.push(await dump(layer)); await sleep(100); } })();
+  const t0 = Date.now(), left = () => Math.max(0, seconds * 1000 - (Date.now() - t0));
+  let note = '';
+  if (what === 'play') {
+    const go = await box('#go2');
+    if (!go) throw new Error('no Play button on the pattern');
+    await tap(go[0] + go[2] / 2, go[1] + go[3] / 2);
+    await sleep(left());
+    await tap(go[0] + go[2] / 2, go[1] + go[3] / 2);
+  } else if (what === 'drag' || what === 'surface') {
+    const n = Math.max(30, Math.round(seconds * 1000 / 21));
+    await finger(circle(n, Math.max(1, Math.round(seconds / 2.5))), 16);
+  } else if (what === 'slowdrag') {
+    // a finger that moves in every second frame, then every third, then stands for a moment and goes on
+    const pts = circle(90, 1);
+    await finger(pts.slice(0, 45), 33.4, { lift: false });
+    for (let i = 45; i < 75; i++) { await sleep(50); await touch('touchMove', [pts[i]]); }
+    await sleep(400);
+    for (let i = 75; i < 90; i++) { await sleep(16); await touch('touchMove', [pts[i]]); }
+    await touch('touchEnd', []);
+  } else if (what === 'flick') {
+    while (left() > 1600) { await finger(Array.from({ length: 8 }, (_, i) => [cx - 90 + 26 * i, cy - 60 + 14 * i]), 12); await sleep(1500); }
+  } else if (what === 'two') {
+    const at = (i) => { const a = 0.6 * Math.sin(i / 30), d = R * (0.7 + 0.35 * Math.sin(i / 20)); return [[cx - d * Math.cos(a), cy - d * Math.sin(a)], [cx + d * Math.cos(a), cy + d * Math.sin(a)]]; };
+    await touch('touchStart', at(0));
+    for (let i = 1; left() > 0; i++) { await sleep(16); await touch('touchMove', at(i)); }
+    await touch('touchEnd', []);
+  } else if (what === 'slider') {
+    const sel = await ev('window.__syncSlider || null'), r = sel ? await box(sel) : null;
+    if (!r) throw new Error('no slider in sight (the state has no cut?)');
+    const y = r[1] + r[3] / 2, x0 = r[0] + r[2] * 0.25, x1 = r[0] + r[2] * 0.8, n = Math.max(30, Math.round(seconds * 1000 / 21));
+    await finger(Array.from({ length: n }, (_, i) => [x0 + (x1 - x0) * (0.5 - 0.5 * Math.cos(4 * Math.PI * i / n)), y]), 16);
+    note = `the slider at ${r.map((v) => Math.round(v)).join(', ')}`;
+  } else if (what === 'swipe' || what === 'turn') {
+    while (left() > 1500) { await adbFinger(cx - 110, cy - 90, cx + 110, cy + 90, 1200); await sleep(500); if (left() > 1500) { await adbFinger(cx + 110, cy + 90, cx - 110, cy - 90, 1200); await sleep(500); } }
+  } else if (what === 'slide') {
+    const sel = await ev('window.__syncSlider || null'), r = sel ? await box(sel) : null;
+    if (!r) throw new Error('no slider in sight (the state has no cut?)');
+    const y = r[1] + r[3] / 2, x0 = r[0] + r[2] * 0.3, x1 = r[0] + r[2] * 0.75;
+    while (left() > 1500) { await adbFinger(x0, y, x1, y, 1200); await sleep(400); if (left() > 1500) { await adbFinger(x1, y, x0, y, 1200); await sleep(400); } }
+    note = `the slider at ${r.map((v) => Math.round(v)).join(', ')}`;
+  } else if (what === 'watch') {
+    say(`watching for ${seconds} s: move the page on the phone now`);
+    await sleep(left());
+  } else throw new Error(`--do ${what}: not one of play, swipe, slide, turn, drag, slowdrag, flick, two, slider, surface, watch`);
+  await sleep(1300);                                  // (the browser's times for the last frames come a few frames after them)
+  polling = false; await poller;
+
+  const met = Object.fromEntries((await page.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+  const got = await ev(`(() => { const S = window.__syncTool; S.on = false; clearInterval(S.timer); S.pull(); const g = window.fn.sync.get(); const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); const r = b.getBoundingClientRect();
+    return { frames: [...S.frames.values()], events: [...S.events.values()], late: [...S.late.values()], clock: S.clock, held: S.held, touches: S.touches,
+      sync: { face: g.mark.face, skips: g.skips, frames: g.frames, by: g.by, byShown: g.byShown, hz: g.displayHz, every: g.every, inTimeSkips: g.inTimeSkips, pageLate: g.pageLate ? g.pageLate.frames : null, title: b.title },
+      meter: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], view: [innerWidth, innerHeight, devicePixelRatio], scroll: Math.round(scrollY), agent: navigator.userAgent }; })()`);
+  if (outDir) {
+    fs.mkdirSync(outDir, { recursive: true });
+    const shot = await page.send('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(outDir, 'end.png'), Buffer.from(shot.data, 'base64'));
+    fs.writeFileSync(path.join(outDir, 'page.json'), JSON.stringify({ what, hash, stall, seconds, got, nav: met.NavigationStart }));
+    fs.writeFileSync(path.join(outDir, 'latency.txt'), layer + '\n#####\n' + dumps.join('\n=====\n'));
+  }
+  Object.assign(result, compare({ got, dumps, nav: met.NavigationStart * 1000 }), { device: `${model}, Android ${release}, ${(version.Browser || '').replace('/', ' ')}`, what, note, url, errors });
+}
+
+/** The mark's frames beside Android's presents. Times in ms on the page's clock. */
+function compare({ got, dumps, nav }) {
+  let period = 1000 / 60;
+  const rows = new Map();
+  for (const d of dumps) {
+    const lines = d.split('\n').filter((l) => l.trim());
+    if (!lines.length) continue;
+    if (/^\d+$/.test(lines[0].trim())) period = Number(lines[0]) / 1e6;
+    for (const l of lines.slice(1)) { const q = l.trim().split(/\s+/); if (q.length === 3 && q[0] !== '0' && q[1].length < 19 && q[1] !== '0') rows.set(q[0], Number(q[1]) / 1e6 - nav); }
+  }
+  const pres = [...rows.values()].sort((a, b) => a - b);
+  const presentOf = (P) => {                         // (the present the browser's time P belongs to: at most 4.5 ms before it)
+    let lo = 0, hi = pres.length - 1, k = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (pres[mid] <= P + 0.5) { k = mid; lo = mid + 1; } else hi = mid - 1; }
+    return k >= 0 && P - pres[k] <= 4.5 ? k : -1;
+  };
+  const frames = got.frames.slice().sort((a, b) => a[0] - b[0]);
+  const late = [], lost = [], partial = [], early = [];
+  let compared = 0, timed = 0, unmatched = 0, prev = null, acc = 0, broke = true, pos = 0, first = Infinity, last = -1;
+  for (const [s, , due, P] of frames) {
+    if (!(due > 0)) { prev = null; acc = 0; broke = true; pos = 0; } else { acc += due; pos++; }
+    if (!(P > 0)) continue;
+    timed++;
+    const k = presentOf(P);
+    if (k < 0) { unmatched++; prev = null; acc = 0; continue; }
+    if (prev && due > 0 && !broke) {
+      compared++;
+      if (s < first) first = s;
+      if (s > last) last = s;
+      const stood = pres[k] - pres[prev.k], over = stood - acc;
+      const row = { frame: s, stood, due: acc, over, at: pres[k] };
+      if (pos <= 3) { if (k === prev.k || over > 0.75 * period) early.push(row); }      // (the mark does not judge the first three frames of a stretch)
+      else if (k === prev.k) lost.push({ ...row, frame: prev.s });
+      else if (over > 0.75 * period) late.push(row);
+      else if (over > 0.3 * period) partial.push(row);
+    }
+    prev = { s, k }; acc = 0; broke = false;
+  }
+  const events = got.events.slice().sort((a, b) => a.at - b.at);
+  const inSpan = events.filter((e) => e.last >= first && e.first <= last);
+  const near = (e, f) => f >= e.first - 1 && f <= e.last + 1;
+  const bad = late.concat(lost);
+  const counted = bad.filter((b) => events.some((e) => near(e, b.frame)));
+  const backed = inSpan.filter((e) => bad.concat(partial, early).some((b) => near(e, b.frame)));
+  const cadence = {};
+  for (let i = 1; i < got.clock.length; i++) { const k = Math.round((got.clock[i] - got.clock[i - 1]) / period); cadence[k] = (cadence[k] || 0) + 1; }
+  // the frames held up on purpose: was the picture after it late in Android's record, and did the count go up
+  const heldRows = {};
+  for (const [t, ms] of got.held) {
+    // (the picture drawn in the frame before is handed over in the held one, and the one drawn in it comes after)
+    const fs0 = frames.filter((r) => r[1] >= t - 36 && r[1] <= t + 50).map((r) => r[0]);
+    const row = heldRows[ms] || (heldRows[ms] = { n: 0, late: 0, counted: 0 });
+    row.n++;
+    if (bad.some((b) => fs0.includes(b.frame))) row.late++;
+    if (events.some((e) => fs0.some((f) => near(e, f)))) row.counted++;
+  }
+  const missed = bad.filter((b) => !counted.includes(b)), bare = inSpan.filter((e) => !backed.includes(e));
+  const secs = got.clock.length > 1 ? (got.clock[got.clock.length - 1] - got.clock[0]) / 1000 : 0;
+  return {
+    ok: compared > 30 && unmatched <= 0.2 * timed && missed.length === 0 && bare.length === 0,
+    seconds: secs, period, panelHz: 1000 / period, face: got.sync.face, by: got.sync.by, sync: got.sync, meter: got.meter, view: got.view, scroll: got.scroll, touches: got.touches,
+    frames: frames.length, timed, compared, unmatched, cadence,
+    late: late.length, lost: lost.length, counted: counted.length, partial: partial.length, early: early.length,
+    skips: inSpan.length, backed: backed.length, pageLateFrames: got.sync.pageLate, heldRows,
+    missed: missed.slice(0, 12), bare: bare.slice(0, 12).map((e) => ({ first: e.first, last: e.last, kinds: e.kinds, cause: e.cause })),
+    skipKinds: inSpan.reduce((o, e) => { const k = e.kinds.slice().sort().join('+'); o[k] = (o[k] || 0) + 1; return o; }, {}),
+    lastSkips: inSpan.slice(-4).map((e) => `${e.kinds.join('+')}: ${e.cause}`),
+  };
+}
+
+function report(r) {
+  if (has('--json')) { console.log(JSON.stringify(r)); return; }
+  const ms = (x) => `${(x * r.period).toFixed(1)} ms`;
+  console.log(`${r.device}; panel ${r.panelHz.toFixed(0)} Hz`);
+  console.log(`${r.what}${stall ? `, a frame held up every ${stall.split(':')[0]} ms for ${stall.split(':')[1]} ms` : ''}, ${r.seconds.toFixed(1)} s: the mark says "${r.face}" (counted by ${r.by === 'shown' ? 'the browser\'s times for the pictures' : r.by === 'handover' ? 'the page\'s own handovers: the browser gave no times' : 'the frame clock alone'})`);
+  console.log(`  the meter on the phone: at ${r.meter[0]}, ${r.meter[1]} (${r.meter[2]} x ${r.meter[3]}) of a ${r.view[0]} x ${r.view[1]} screen${r.scroll ? `, the page scrolled ${r.scroll} px` : ''}`);
+  if (r.touches.length) console.log(`  the finger came down on: ${[...new Set(r.touches.map((t) => t[2]))].join(', ')} (first at ${r.touches[0][0]}, ${r.touches[0][1]})`);
+  console.log(`  the frame clock came ${Object.entries(r.cadence).sort((a, b) => a[0] - b[0]).map(([k, n]) => `${n} times after ${ms(Number(k))}`).join(', ')}`);
+  console.log(`  frames of the page: ${r.frames}; with a time from the browser: ${r.timed}; found in Android's record and compared: ${r.compared}${r.unmatched ? `; not found there: ${r.unmatched}` : ''}`);
+  console.log(`  pictures Android presented late: ${r.late}, never alone on the screen: ${r.lost}; of these at a counted skip: ${r.counted} of ${r.late + r.lost}`);
+  console.log(`  skips counted in those frames: ${r.skips}; with a late picture in Android's record: ${r.backed} of ${r.skips}${Object.keys(r.skipKinds).length ? `  (${Object.entries(r.skipKinds).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}`);
+  if (r.partial || r.early) console.log(`  not held against the count: ${r.partial} a part of a refresh late, ${r.early} late among the first three frames of a stretch`);
+  if (r.pageLateFrames) console.log(`  the page was late for ${r.pageLateFrames} more frame${r.pageLateFrames === 1 ? '' : 's'} whose pictures came in time (beside the count)`);
+  const hk = Object.keys(r.heldRows).map(Number).sort((a, b) => a - b);
+  if (hk.length) { console.log('  frames held up on purpose (ms: how many, a late picture after it in Android\'s record, counted):'); for (const k of hk) console.log(`    ${String(k).padStart(4)} ms: ${r.heldRows[k].n}  ${r.heldRows[k].late}  ${r.heldRows[k].counted}`); }
+  for (const m of r.missed) console.log(`  NOT COUNTED: frame ${m.frame} stood ${m.stood.toFixed(1)} ms where ${m.due.toFixed(1)} was due`);
+  for (const e of r.bare) console.log(`  COUNTED, NO LATE PICTURE: frames ${e.first}-${e.last} ${e.kinds.join('+')}: ${e.cause}`);
+  for (const l of r.lastSkips) console.log(`  a skip: ${l}`);
+  if (r.errors.length) console.log(`  errors in the page: ${r.errors.slice(0, 3).join(' | ')}`);
+  console.log(r.ok ? '  agrees with Android\'s record' : r.compared <= 30 ? '  too few frames to compare' : '  DOES NOT AGREE with Android\'s record');
+}
+
+let code = 0;
+try { await main(); report(result); code = result.ok ? 0 : 1; }
+catch (e) { console.error(`sync-android: ${e.message}`); code = 2; }
+finally { await cleanUp(); }
+process.exit(code);
