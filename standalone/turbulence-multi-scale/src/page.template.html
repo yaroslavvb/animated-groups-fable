@@ -25,29 +25,46 @@
     </div>
   </header>
 
-  <nav class="hud-bottom-left" aria-label="Quick tools">
-    <div class="pill control-bar">
-      <div class="speed-group" role="group" aria-label="Flow Speed">
-        <span class="bar-label">Speed</span>
-        <input type="range" class="speed-slider" id="speed-slider" min="0.10" max="3.00" step="0.01" value="1.05" aria-label="Flow speed (laminar to turbulent)" title="Flow Speed (adjust Reynolds number)">
-        <span class="bar-val" id="speed-val">1.05</span>
+  <nav class="hud-bottom-dock" aria-label="Flow speed and boundary zoom controls">
+    <div class="control-dock">
+      <div class="dock-sliders">
+        <div class="dock-card speed-card" role="group" aria-label="Flow Speed">
+          <div class="card-head">
+            <span class="card-label">Flow Speed</span>
+            <div class="regime-chips">
+              <button type="button" class="regime-chip" data-speed="0.35" title="Steady smooth laminar layers">Laminar</button>
+              <button type="button" class="regime-chip is-active" data-speed="1.05" title="Shear eddies begin rolling up">Onset</button>
+              <button type="button" class="regime-chip" data-speed="2.15" title="Full multi-scale turbulent cascade">Turbulent</button>
+            </div>
+            <span class="card-val" id="speed-val">1.05</span>
+          </div>
+          <input type="range" class="speed-slider" id="speed-slider" min="0.10" max="3.00" step="0.01" value="1.05" aria-label="Flow speed (laminar to turbulent)" title="Flow Speed (adjust Reynolds number)">
+        </div>
+
+        <div class="dock-card zoom-card" role="group" aria-label="Boundary Zoom">
+          <div class="card-head">
+            <span class="card-label">Boundary Zoom</span>
+            <button type="button" class="edge-toggle is-active" id="btn-edge" aria-pressed="true" title="Keep camera centered on the nearest fluid interface while zooming (E)">Lock Edge</button>
+            <span class="card-val" id="zoom-val">1×</span>
+          </div>
+          <div class="zoom-controls">
+            <button type="button" class="bar-btn icon-btn" id="zoom-out" title="Zoom out (-, hold for continuous)" aria-label="Zoom out">−</button>
+            <input type="range" class="zoom-slider" id="zoom-slider" min="0" max="2000" step="1" value="0" aria-label="Boundary zoom slider" title="Zoom onto fluid boundary (1× to 1,000,000×)">
+            <button type="button" class="bar-btn icon-btn" id="zoom-in" title="Zoom in (+, hold for continuous)" aria-label="Zoom in">+</button>
+            <button type="button" class="bar-btn" id="zoom-reset" title="Reset view to 1x (0 / R)">1×</button>
+          </div>
+        </div>
       </div>
-      <span class="bar-sep" aria-hidden="true"></span>
-      <div class="seg-group" role="group" aria-label="Pointer tool">
-        <button type="button" class="seg-btn is-active" id="mode-stir" aria-pressed="true" title="Drag to stir fluid">Stir</button>
-        <button type="button" class="seg-btn" id="mode-pan" aria-pressed="false" title="Drag to pan camera">Pan</button>
+
+      <div class="dock-tools">
+        <div class="seg-group" role="group" aria-label="Pointer tool">
+          <button type="button" class="seg-btn is-active" id="mode-stir" aria-pressed="true" title="Drag to stir fluid">Stir</button>
+          <button type="button" class="seg-btn" id="mode-pan" aria-pressed="false" title="Drag to pan camera">Pan</button>
+        </div>
+        <button type="button" class="bar-btn" id="btn-pulse" title="Inject disturbance vortices on boundary (Space)">Pulse</button>
+        <button type="button" class="bar-btn" id="btn-pause" aria-pressed="false" title="Pause / Resume (P)">Pause</button>
+        <button type="button" class="bar-btn" id="btn-settings" aria-expanded="false" aria-controls="settings-drawer" title="Toggle Settings (G)">Settings</button>
       </div>
-      <span class="bar-sep" aria-hidden="true"></span>
-      <div class="seg-group zoom-group" role="group" aria-label="Zoom">
-        <button type="button" class="bar-btn icon-btn" id="zoom-out" title="Zoom out (-, hold for continuous)" aria-label="Zoom out">−</button>
-        <input type="range" class="zoom-slider" id="zoom-slider" min="0" max="2000" step="1" value="0" aria-label="Logarithmic scale zoom slider" title="Smooth scale zoom (1× to 1,000,000×)">
-        <button type="button" class="bar-btn" id="zoom-reset" title="Reset view to 1x (0 / R)">1×</button>
-        <button type="button" class="bar-btn icon-btn" id="zoom-in" title="Zoom in (+, hold for continuous)" aria-label="Zoom in">+</button>
-      </div>
-      <span class="bar-sep" aria-hidden="true"></span>
-      <button type="button" class="bar-btn" id="btn-edge" title="Center nearest fluid boundary curl (E)">Edge</button>
-      <button type="button" class="bar-btn" id="btn-pause" aria-pressed="false" title="Pause / Resume (P)">Pause</button>
-      <button type="button" class="bar-btn" id="btn-settings" aria-expanded="false" aria-controls="settings-drawer" title="Toggle Settings (G)">Settings</button>
     </div>
   </nav>
 
@@ -156,7 +173,7 @@
   </aside>
 
   <div class="hint-toast" id="hint-toast" role="status" aria-live="polite">
-    Adjust Speed to trigger turbulence · Zoom up to 1,000,000× onto the boundary
+    Pick a regime below · Drag Boundary Zoom to 1,000,000×
   </div>
 </div>
 

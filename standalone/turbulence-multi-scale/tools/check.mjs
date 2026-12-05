@@ -433,36 +433,76 @@ async function main() {
     );
     report.desktop.trackpadPinch = trackpadRes;
 
-    // 7b. Inline Speed slider (#speed-slider) and Logarithmic zoom slider (#zoom-slider)
+    // 7b. Inline Flow Speed chips + Boundary Zoom slider (auto Lock Edge to 1M× without focusBoundary)
     const speedSliderRes = await page.evaluate(() => {
       const s = document.getElementById('speed-slider');
+      const chipLam = document.querySelector('.regime-chip[data-speed="0.35"]');
+      const chipOnset = document.querySelector('.regime-chip[data-speed="1.05"]');
+      const chipTurb = document.querySelector('.regime-chip[data-speed="2.15"]');
+      chipLam.click();
+      const rLam = window.__turbulence.state().regime;
+      chipOnset.click();
+      const rOnset = window.__turbulence.state().regime;
+      chipTurb.click();
+      const rTurb = window.__turbulence.state().regime;
       s.value = '0.35';
       s.dispatchEvent(new Event('input', { bubbles: true }));
-      const rLam = window.__turbulence.state().regime;
+      const rSliderLam = window.__turbulence.state().regime;
       s.value = '2.15';
       s.dispatchEvent(new Event('input', { bubbles: true }));
-      const rTurb = window.__turbulence.state().regime;
-      return { exists: Boolean(s), rLam, rTurb };
+      const rSliderTurb = window.__turbulence.state().regime;
+      return {
+        exists: Boolean(s && chipLam && chipOnset && chipTurb),
+        rLam,
+        rOnset,
+        rTurb,
+        rSliderLam,
+        rSliderTurb,
+      };
     });
     assert(
-      speedSliderRes.exists && speedSliderRes.rLam.name === 'laminar' && speedSliderRes.rTurb.name === 'turbulent',
-      `Speed slider failed: ${JSON.stringify(speedSliderRes)}`
+      speedSliderRes.exists &&
+        speedSliderRes.rLam.name === 'laminar' &&
+        speedSliderRes.rOnset.name === 'transitional' &&
+        speedSliderRes.rTurb.name === 'turbulent' &&
+        speedSliderRes.rSliderLam.name === 'laminar' &&
+        speedSliderRes.rSliderTurb.name === 'turbulent',
+      `Speed controls failed: ${JSON.stringify(speedSliderRes)}`
     );
     report.desktop.speedSlider = speedSliderRes;
 
-    const sliderRes = await page.evaluate(() => {
+    const boundarySliderRes = await page.evaluate(() => {
+      window.__turbulence.setConfig({ preset: 'mixing', flowSpeed: 2.15, paused: false });
+      window.__turbulence.setTrackEdge(true);
+      window.__turbulence.clear();
       window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
+      window.__turbulence.stepFrames(60, 1 / 60);
       const slider = document.getElementById('zoom-slider');
       slider.value = '1900';
       slider.dispatchEvent(new Event('input', { bubbles: true }));
-      window.__turbulence.stepFrames(24, 1 / 60);
-      return { exists: Boolean(slider), zoom: window.__turbulence.state().cam.zoom };
+      const st = window.__turbulence.stepFrames(120, 1 / 60);
+      const sharp = window.__turbulence.sampleSharpness();
+      return {
+        exists: Boolean(slider),
+        zoom: st.cam.zoom,
+        trackEdge: st.trackEdge,
+        sharp,
+      };
     });
-    assert(sliderRes.exists && sliderRes.zoom > 500_000, `Zoom slider failed: ${JSON.stringify(sliderRes)}`);
-    report.desktop.zoomSlider = sliderRes;
+    assert(
+      boundarySliderRes.exists &&
+        boundarySliderRes.trackEdge === true &&
+        boundarySliderRes.zoom > 450_000 &&
+        boundarySliderRes.sharp.maxLuma > 0.50 &&
+        boundarySliderRes.sharp.gradEnergy > 0.004 &&
+        boundarySliderRes.sharp.horizGradEnergy > 0.001,
+      `Boundary Zoom slider with Lock Edge failed: ${JSON.stringify(boundarySliderRes)}`
+    );
+    report.desktop.boundaryZoomSlider = boundarySliderRes;
 
     // 7c. Continuous Zoom Smoothness Sweep (1.0x -> 32.0x over 90 frames) + octave filmstrip
     await page.evaluate(() => {
+      window.__turbulence.setTrackEdge(false);
       window.__turbulence.setConfig({ preset: 'mixing', flowSpeed: 1.8 });
       window.__turbulence.clear();
       window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
@@ -508,6 +548,9 @@ async function main() {
       sweepRes.maxStepMeanLumaDelta < 0.05,
       `Zoom smoothness sweep jumped: maxStepMeanLumaDelta=${sweepRes.maxStepMeanLumaDelta}`
     );
+    await page.evaluate(() => {
+      window.__turbulence.setTrackEdge(true);
+    });
     report.desktop.smoothSweep = sweepRes;
 
     // 8. 1-finger / mouse stir drag in Free Draw mode
@@ -612,10 +655,10 @@ async function main() {
     const mobileLayout = await mPage.evaluate(() => {
       const cRect = document.getElementById('sim-canvas').getBoundingClientRect();
       const topHud = document.querySelector('.hud-top-left').getBoundingClientRect();
-      const botHud = document.querySelector('.hud-bottom-left').getBoundingClientRect();
+      const botHud = document.querySelector('.hud-bottom-dock').getBoundingClientRect();
       const speedRect = document.getElementById('speed-slider').getBoundingClientRect();
       const zoomRect = document.getElementById('zoom-slider').getBoundingClientRect();
-      const btns = [...document.querySelectorAll('.control-bar button')].map((b) => {
+      const btns = [...document.querySelectorAll('.control-dock button')].map((b) => {
         const r = b.getBoundingClientRect();
         return {
           id: b.id,

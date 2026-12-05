@@ -13,13 +13,13 @@ Real-time WebGL2 Navier–Stokes fluid turbulence explorer of the **two-fluid la
 
 ## Controls
 
-- **Speed Slider**: Adjust Flow Speed (`0.10`–`3.00`) continuously to cross from **Laminar** through **Transitional** onset into **Turbulent** breakdown.
-- **Zoom & Pan (Touch / Trackpad / Mouse)**:
-  - **Edge** (`E` key or button): Smoothly centers the nearest boundary interface curl inside the current view.
-  - **Zoom Slider / `+` `−` Buttons**: Logarithmic `1×`–`1,000,000×` slider and tap/hold-to-zoom buttons.
+- **Flow Speed Dock**: Use the centered `Laminar` (`0.35`) / `Onset` (`1.05`) / `Turbulent` (`2.15`) regime buttons or drag the continuous gradient `Flow Speed` slider (`0.10`–`3.00`) to cross from smooth parallel layers through transitional eddies into full multi-scale turbulence.
+- **Boundary Zoom Dock (`1×`–`1,000,000×`)**:
+  - **Lock Edge** (`E` key or button, ON by default): Continuously steers and tracks the nearest two-fluid interface curl in center frame while zooming with `#zoom-slider`, `+`/`−` hold buttons, or wheel zoom; panning or pinching unlocks it automatically so you can freely explore anywhere.
+  - **Zoom Slider / `+` `−` Buttons**: Logarithmic `1×`–`1,000,000×` rate-limited zoom slider and tap/hold buttons.
   - Two-finger pinch simultaneously zooms and pans around the midpoint; double-click/double-tap zooms `2.2×` (`Shift` + double-click zooms out); trackpad pinch/pan and mouse wheel also work smoothly.
 - **Presets (`Settings` → `Flow Preset`)**: `Mixing Layer`, `Counter-Shear`, `Splitter Wake`, and `Free Draw`.
-- **Keyboard**: `E` center boundary edge, `P` pause/resume, `Space` pulse edge, `+`/`-` zoom in/out, `0`/`R` reset view, `G` settings drawer, `L` level bounding boxes.
+- **Keyboard**: `E` toggle Lock Edge, `P` pause/resume, `Space` pulse edge, `+`/`-` zoom in/out, `0`/`R` reset view, `G` settings drawer, `L` level bounding boxes.
 
 ## Build & Test
 

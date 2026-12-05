@@ -26,6 +26,7 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
     getSplatForce = () => 6000,
     onUserSplat = () => {},
     onCameraChange = () => {},
+    onManualCameraMove = () => {},
     onInteract = () => {},
     onRefreshSize = null,
   } = callbacks || {};
@@ -233,6 +234,7 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
         const p1a = { x: a.x, y: a.y };
         const p1b = { x: b.x, y: b.y };
         pinchTransform(cam, p0a, p0b, p1a, p1b, cssW, cssH);
+        onManualCameraMove();
         onCameraChange();
         onInteract();
         return;
@@ -244,6 +246,7 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
       if (touchForcePan || getMode() === 'pan') {
         cancelAnimations();
         panByScreenDelta(cam, dx, dy, cssW, cssH);
+        onManualCameraMove();
         onCameraChange();
         onInteract();
       } else if (activeStirId === p.id) {
@@ -264,6 +267,7 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
     if (wantPan) {
       cancelAnimations();
       panByScreenDelta(cam, dx, dy, cssW, cssH);
+      onManualCameraMove();
       onCameraChange();
       onInteract();
     } else if (activeStirId === p.id && (ev.buttons & 1 || p.pointerType === 'pen')) {
@@ -367,6 +371,7 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
       resetAnim = false;
       panRem.x += -dx;
       panRem.y += -dy;
+      onManualCameraMove();
     } else if (wheelState.kind === 'wheel-zoom') {
       const dLog = clamp(-dy * 0.0018, -0.28, 0.28);
       pushZoomDelta(dLog, sx, sy, 0.065);
@@ -488,12 +493,15 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
       const k = 1 - Math.exp(-dtSafe / Math.max(0.005, zoomSpring.tau));
       const logCur = Math.log(clamp(cam.zoom, MIN_ZOOM, MAX_ZOOM));
       const logTgt = zoomSpring.targetLogZoom;
-      if (Math.abs(logTgt - logCur) < 2e-4) {
+      const delta = logTgt - logCur;
+      if (Math.abs(delta) < 2e-4) {
         const targetZ = Math.exp(logTgt);
         zoomAtScreenPoint(cam, targetZ / cam.zoom, zoomSpring.sx, zoomSpring.sy, cssW, cssH);
         zoomSpring.active = false;
       } else {
-        const nextZ = Math.exp(logCur + (logTgt - logCur) * k);
+        const maxStep = 9.0 * dtSafe;
+        const step = Math.sign(delta) * Math.min(Math.abs(delta) * k, maxStep);
+        const nextZ = Math.exp(logCur + step);
         zoomAtScreenPoint(cam, nextZ / cam.zoom, zoomSpring.sx, zoomSpring.sy, cssW, cssH);
       }
       changed = true;
@@ -569,6 +577,7 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
     stopContinuousZoom,
     cancelAnimations,
     resetView,
+    isZooming: () => Boolean(zoomSpring.active || holdZoom.dir !== 0),
     destroy() {
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);

@@ -16,6 +16,8 @@ const regimeTextEl = document.getElementById('regime-text');
 const badgeResetBtn = document.getElementById('badge-reset');
 const speedSliderEl = document.getElementById('speed-slider');
 const speedValEl = document.getElementById('speed-val');
+const speedChipEls = [...document.querySelectorAll('.regime-chip[data-speed]')];
+const zoomValEl = document.getElementById('zoom-val');
 const modeStirBtn = document.getElementById('mode-stir');
 const modePanBtn = document.getElementById('mode-pan');
 const zoomOutBtn = document.getElementById('zoom-out');
@@ -23,6 +25,7 @@ const zoomSliderEl = document.getElementById('zoom-slider');
 const zoomResetBtn = document.getElementById('zoom-reset');
 const zoomInBtn = document.getElementById('zoom-in');
 const edgeBtn = document.getElementById('btn-edge');
+const pulseBtn = document.getElementById('btn-pulse');
 const pauseBtn = document.getElementById('btn-pause');
 const settingsBtn = document.getElementById('btn-settings');
 const closeSettingsBtn = document.getElementById('btn-close-settings');
@@ -53,6 +56,8 @@ refreshSizeFromRect();
 solver.resize(size.cssW, size.cssH, size.dpr);
 
 let pointerMode = 'stir';
+let trackEdge = true;
+let trackFrameCounter = 0;
 const pendingSplats = [];
 let fpsSmoothed = 60;
 let lastHudAt = 0;
@@ -101,6 +106,9 @@ const gestures = attachFluidGestures(
     getSplatForce: () => solver.getConfig().splatForce,
     onUserSplat: (splat) => pendingSplats.push(splat),
     onCameraChange: () => updateHud(true),
+    onManualCameraMove: () => {
+      if (cam.zoom > 1.05 && trackEdge) setTrackEdge(false);
+    },
     onInteract: dismissHint,
     onRefreshSize: refreshSizeFromRect,
   }
@@ -126,15 +134,26 @@ function syncZoomSlider() {
 }
 
 function updateRegimeBadge() {
-  if (!regimePillEl || !regimeTextEl) return;
   const regime = solver.getRegime();
-  regimePillEl.dataset.regime = regime.name;
-  regimeTextEl.textContent =
-    regime.name === 'free' ? 'Free Draw' : `${regime.label} · Re ${regime.reynolds}`;
+  if (regimePillEl && regimeTextEl) {
+    regimePillEl.dataset.regime = regime.name;
+    regimeTextEl.textContent =
+      regime.name === 'free' ? 'Free Draw' : `${regime.label} · Re ${regime.reynolds}`;
+  }
+  const activeSpeed =
+    regime.name === 'laminar' ? '0.35' :
+    regime.name === 'transitional' ? '1.05' :
+    regime.name === 'turbulent' ? '2.15' : null;
+  for (const btn of speedChipEls) {
+    const active = activeSpeed !== null && btn.dataset.speed === activeSpeed;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
 }
 
 function updateHud(force = false, now = performance.now()) {
   syncZoomSlider();
+  if (zoomValEl) zoomValEl.textContent = formatZoom(cam.zoom);
   if (!force && now - lastHudAt < 250) return;
   lastHudAt = now;
   const cfg = solver.getConfig();
@@ -244,6 +263,20 @@ for (const { id, digits } of SLIDER_FIELDS) {
 if (speedSliderEl) {
   speedSliderEl.addEventListener('input', () => {
     const v = parseFloat(speedSliderEl.value);
+    solver.setConfig({ flowSpeed: v });
+    const ctrl = document.getElementById('ctrl-flowSpeed');
+    const valEl = document.getElementById('val-flowSpeed');
+    if (ctrl) ctrl.value = String(v);
+    if (valEl) valEl.textContent = v.toFixed(2);
+    syncSpeedBar(v);
+    updateRegimeBadge();
+    dismissHint();
+  });
+}
+
+for (const btn of speedChipEls) {
+  btn.addEventListener('click', () => {
+    const v = parseFloat(btn.dataset.speed);
     solver.setConfig({ flowSpeed: v });
     const ctrl = document.getElementById('ctrl-flowSpeed');
     const valEl = document.getElementById('val-flowSpeed');
@@ -368,16 +401,50 @@ badgeResetBtn.addEventListener('click', () => {
   dismissHint();
 });
 
-function focusNearestEdgeSmooth() {
+function focusNearestEdgeSmooth(fast = false) {
   const res = solver.findNearestBoundary(cam);
   if (res.found) {
-    gestures.animatePanTo(res.wx, res.wy);
+    gestures.animatePanTo(res.wx, res.wy, fast ? 0.032 : 0.065);
   }
+}
+
+function setTrackEdge(next) {
+  trackEdge = Boolean(next);
+  trackFrameCounter = 0;
+  if (edgeBtn) {
+    edgeBtn.classList.toggle('is-active', trackEdge);
+    edgeBtn.setAttribute('aria-pressed', String(trackEdge));
+  }
+  if (trackEdge && cam.zoom > 1.05) {
+    focusNearestEdgeSmooth(false);
+  }
+}
+
+function stepBoundaryTrack() {
+  if (!trackEdge) return;
+  if (cam.zoom <= 1.05) {
+    trackFrameCounter = 0;
+    return;
+  }
+  const zooming = gestures.isZooming();
+  const period = zooming ? 2 : 4;
+  if (trackFrameCounter % period === 0) {
+    focusNearestEdgeSmooth(zooming);
+  }
+  trackFrameCounter = (trackFrameCounter + 1) % 60;
 }
 
 if (edgeBtn) {
   edgeBtn.addEventListener('click', () => {
-    focusNearestEdgeSmooth();
+    setTrackEdge(!trackEdge);
+    dismissHint();
+  });
+}
+
+if (pulseBtn) {
+  pulseBtn.addEventListener('click', () => {
+    solver.splatBurst(10, cam);
+    updateHud(true);
     dismissHint();
   });
 }
@@ -438,7 +505,7 @@ window.addEventListener('keydown', (ev) => {
     toggleDrawer();
     dismissHint();
   } else if (ev.key === 'e' || ev.key === 'E') {
-    focusNearestEdgeSmooth();
+    setTrackEdge(!trackEdge);
     dismissHint();
   } else if (ev.key === 'l' || ev.key === 'L') {
     solver.setConfig({ showLevels: !solver.getConfig().showLevels });
@@ -461,6 +528,7 @@ function tick(now) {
   const instFps = 1 / Math.max(0.001, dt);
   fpsSmoothed = fpsSmoothed * 0.9 + instFps * 0.1;
 
+  stepBoundaryTrack();
   gestures.stepAnimation(dt);
   const splats = pendingSplats.length ? pendingSplats.splice(0, pendingSplats.length) : [];
   solver.step(dt, cam, splats);
@@ -470,6 +538,7 @@ function tick(now) {
   rafId = requestAnimationFrame(tick);
 }
 
+setTrackEdge(true);
 syncControlsFromConfig();
 updateHud(true);
 rafId = requestAnimationFrame(tick);
@@ -483,9 +552,16 @@ window.__turbulence = {
       regime: solver.getRegime(),
       fps: Math.round(fpsSmoothed * 10) / 10,
       mode: pointerMode,
+      trackEdge,
       preset: config.preset,
       config,
     };
+  },
+  setTrackEdge(next) {
+    setTrackEdge(next);
+    solver.render(cam);
+    updateHud(true);
+    return trackEdge;
   },
   focusBoundary() {
     gestures.cancelAnimations();
@@ -532,6 +608,7 @@ window.__turbulence = {
   stepFrames(n, dt = 1 / 60) {
     const count = Math.max(0, Math.floor(n));
     for (let i = 0; i < count; i++) {
+      stepBoundaryTrack();
       gestures.stepAnimation(dt);
       const splats = pendingSplats.length ? pendingSplats.splice(0, pendingSplats.length) : [];
       solver.step(dt, cam, splats);
