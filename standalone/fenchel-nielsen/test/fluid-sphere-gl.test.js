@@ -1,0 +1,397 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createSphereFluidGL,
+  SPHERE_FLUID_SHADERS,
+  MAX_SPHERE_SPLAT_COPIES,
+  MAX_SPHERE_GROUP,
+  SPHERE_SIM_RES_DESKTOP,
+  SPHERE_SIM_RES_PHONE,
+  SPHERE_DYE_RES_DESKTOP,
+  SPHERE_DYE_RES_PHONE,
+  cubeDirJS,
+} from '../src/fluid-sphere-gl.js';
+import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats } from '../src/fluid-domain.js';
+import { makeModel, parseSignature } from '../src/model.js';
+
+function stripComments(src) {
+  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+}
+
+function checkBalancedDelimiters(src, name) {
+  const clean = stripComments(src);
+  const stack = [];
+  const pairs = { '(': ')', '{': '}', '[': ']' };
+  const close = new Set([')', '}', ']']);
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (pairs[ch]) stack.push(pairs[ch]);
+    else if (close.has(ch)) {
+      const expected = stack.pop();
+      assert.equal(ch, expected, `${name}: mismatched delimiter '${ch}' (expected '${expected}')`);
+    }
+  }
+  assert.equal(stack.length, 0, `${name}: unclosed delimiters ${stack.join('')}`);
+}
+
+function createMockSphereGL({ fboFloatComplete = true } = {}) {
+  let nextId = 1;
+  const uniformNames = new Map();
+  const progSources = new Map();
+  let curProg = null;
+  const stats = {
+    programsCompiled: 0,
+    cubeTextures: 0,
+    drawsByProgram: new Map(),
+    groupUploads: [],
+    deletedPrograms: 0,
+    deletedTextures: 0,
+    deletedFbos: 0,
+  };
+
+  const gl = {
+    VERTEX_SHADER: 0x8b31,
+    FRAGMENT_SHADER: 0x8b30,
+    COMPILE_STATUS: 0x8b81,
+    LINK_STATUS: 0x8b82,
+    ACTIVE_UNIFORMS: 0x8b86,
+    TEXTURE_2D: 0x0de1,
+    TEXTURE_CUBE_MAP: 0x8513,
+    TEXTURE_CUBE_MAP_POSITIVE_X: 0x8515,
+    TEXTURE0: 0x84c0,
+    TEXTURE_MIN_FILTER: 0x2801,
+    TEXTURE_MAG_FILTER: 0x2800,
+    TEXTURE_WRAP_S: 0x2802,
+    TEXTURE_WRAP_T: 0x2803,
+    TEXTURE_WRAP_R: 0x8072,
+    LINEAR: 0x2601,
+    NEAREST: 0x2600,
+    CLAMP_TO_EDGE: 0x812f,
+    FRAMEBUFFER: 0x8d40,
+    COLOR_ATTACHMENT0: 0x8ce0,
+    FRAMEBUFFER_COMPLETE: 0x8cd5,
+    FRAMEBUFFER_UNSUPPORTED: 0x8cdd,
+    RGBA16F: 0x881a,
+    R16F: 0x822d,
+    RGBA32F: 0x8814,
+    RGBA8: 0x8058,
+    RGBA: 0x1908,
+    RED: 0x1903,
+    HALF_FLOAT: 0x140b,
+    FLOAT: 0x1406,
+    UNSIGNED_BYTE: 0x1401,
+    COLOR_BUFFER_BIT: 0x4000,
+    SCISSOR_TEST: 0x0c11,
+    BLEND: 0x0be2,
+    DEPTH_TEST: 0x0b71,
+    CULL_FACE: 0x0b44,
+    TRIANGLES: 0x0004,
+    _lastFmt: 0,
+
+    createProgram: () => ({ id: nextId++, uniforms: [], tag: '' }),
+    deleteProgram: () => { stats.deletedPrograms++; },
+    createShader: (type) => ({ id: nextId++, type, src: '' }),
+    deleteShader: () => {},
+    shaderSource: (s, src) => { s.src = src; },
+    compileShader: (s) => {
+      const matches = [...s.src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[\d+\])?\s*;/g)];
+      s.uniforms = matches.map((m) => m[1]);
+    },
+    getShaderParameter: () => true,
+    getShaderInfoLog: () => '',
+    attachShader: (p, s) => {
+      if (s.uniforms) p.uniforms.push(...s.uniforms);
+      if (s.type === gl.FRAGMENT_SHADER) {
+        for (const [name, src] of Object.entries(SPHERE_FLUID_SHADERS)) {
+          if (src === s.src) p.tag = name;
+        }
+        progSources.set(p, s.src);
+      }
+    },
+    linkProgram: (p) => {
+      stats.programsCompiled++;
+      p.uniforms = [...new Set(p.uniforms)];
+      uniformNames.set(p, p.uniforms);
+    },
+    getProgramParameter: (p, pname) => {
+      if (pname === gl.LINK_STATUS) return true;
+      if (pname === gl.ACTIVE_UNIFORMS) return (uniformNames.get(p) || []).length;
+      return 0;
+    },
+    getProgramInfoLog: () => '',
+    getActiveUniform: (p, i) => ({ name: (uniformNames.get(p) || [])[i] }),
+    getUniformLocation: (p, name) => ({ p, name }),
+    useProgram: (p) => { curProg = p; },
+    createVertexArray: () => ({ id: nextId++ }),
+    bindVertexArray: () => {},
+    createTexture: () => ({ id: nextId++ }),
+    deleteTexture: () => { stats.deletedTextures++; },
+    bindTexture: (target, tex) => {
+      if (target === gl.TEXTURE_CUBE_MAP && tex && !tex._countedCube) {
+        tex._countedCube = true;
+        stats.cubeTextures++;
+      }
+    },
+    activeTexture: () => {},
+    texParameteri: () => {},
+    texImage2D: (target, _lvl, internalFormat, w, h, _border, _fmt, _type, data) => {
+      gl._lastFmt = internalFormat;
+      if (target === gl.TEXTURE_2D && internalFormat === gl.RGBA32F && w === 4 && data) {
+        stats.groupUploads.push({ w, h, len: data.length });
+      }
+    },
+    createFramebuffer: () => ({ id: nextId++ }),
+    deleteFramebuffer: () => { stats.deletedFbos++; },
+    bindFramebuffer: () => {},
+    framebufferTexture2D: () => {},
+    checkFramebufferStatus: () => {
+      if (!fboFloatComplete && (gl._lastFmt === gl.RGBA16F || gl._lastFmt === gl.R16F || gl._lastFmt === gl.RGBA32F)) {
+        return gl.FRAMEBUFFER_UNSUPPORTED;
+      }
+      return gl.FRAMEBUFFER_COMPLETE;
+    },
+    viewport: () => {},
+    clearColor: () => {},
+    clear: () => {},
+    disable: () => {},
+    drawArrays: () => {
+      const k = curProg ? curProg.tag : 'unknown';
+      stats.drawsByProgram.set(k, (stats.drawsByProgram.get(k) || 0) + 1);
+    },
+    uniform1i: () => {},
+    uniform1iv: () => {},
+    uniform1f: () => {},
+    uniform1fv: () => {},
+    uniform2f: () => {},
+    uniform2fv: () => {},
+    uniform3f: () => {},
+    uniform3fv: () => {},
+    uniformMatrix3fv: () => {},
+  };
+
+  return { gl, stats };
+}
+
+test('SPHERE_FLUID_SHADERS has valid #version 300 es syntax and cubemap sphere physics invariants', () => {
+  assert.equal(MAX_SPHERE_SPLAT_COPIES, 12);
+  assert.equal(MAX_SPHERE_GROUP, 512);
+  assert.equal(SPHERE_SIM_RES_DESKTOP, 96);
+  assert.equal(SPHERE_SIM_RES_PHONE, 64);
+  assert.equal(SPHERE_DYE_RES_DESKTOP, 512);
+  assert.equal(SPHERE_DYE_RES_PHONE, 256);
+
+  const entries = Object.entries(SPHERE_FLUID_SHADERS).filter(
+    ([k, v]) => (k.endsWith('_VS') || k.endsWith('_FS')) && typeof v === 'string'
+  );
+  assert.equal(entries.length, 16);
+
+  for (const [name, src] of entries) {
+    assert.ok(src.startsWith('#version 300 es\n'), `${name}: must start with #version 300 es`);
+    assert.ok(src.includes('precision highp float;'), `${name}: missing precision highp float`);
+    assert.ok(src.includes('precision highp int;'), `${name}: missing precision highp int`);
+    assert.ok(/\bvoid\s+main\s*\(\s*\)/.test(src), `${name}: missing void main()`);
+    checkBalancedDelimiters(src, name);
+    assert.ok(!/\bgl_FragColor\b/.test(src), `${name}: legacy gl_FragColor`);
+    assert.ok(!/\btexture2D\b/.test(src), `${name}: legacy texture2D`);
+    assert.ok(!/\battribute\b/.test(src), `${name}: legacy attribute`);
+    assert.ok(!/\bvarying\b/.test(src), `${name}: legacy varying`);
+    if (name.endsWith('_VS')) {
+      assert.ok(src.includes('gl_VertexID') && src.includes('gl_Position'));
+    } else {
+      assert.ok(/\bout\s+vec4\s+o\s*;/.test(src), `${name}: missing out vec4 o`);
+    }
+  }
+
+  // Zero octahedral shortcuts: pure cubemap + 3D extrinsic tangent velocity
+  for (const [name, src] of entries) {
+    assert.ok(!src.includes('octEncode'), `${name}: must not use octahedral projection`);
+    assert.ok(!src.includes('octBasis'), `${name}: must not use singular octBasis`);
+  }
+
+  // Full-sphere damped Jacobi pressure solve (no fold freeze!)
+  assert.ok(SPHERE_FLUID_SHADERS.PRESSURE_FS.includes('uniform samplerCube uPressure;'));
+  assert.ok(SPHERE_FLUID_SHADERS.PRESSURE_FS.includes('mix(pC, pJac, uOmega)'));
+  assert.ok(!SPHERE_FLUID_SHADERS.PRESSURE_FS.includes('uFold'), 'PRESSURE_FS must solve full sphere without fold freeze');
+
+  // Exact parallel transport + RK2 advection + MacCormack neighborhood clamp including phiHat
+  assert.ok(SPHERE_FLUID_SHADERS.ADVECT_VEL_FS.includes('rk2Trace('));
+  assert.ok(SPHERE_FLUID_SHADERS.ADVECT_VEL_FS.includes('parallelTransport('));
+  assert.ok(SPHERE_FLUID_SHADERS.MACCORMACK_DYE_FS.includes('min(phiHat,'));
+  assert.ok(SPHERE_FLUID_SHADERS.MACCORMACK_DYE_FS.includes('max(phiHat,'));
+  assert.ok(SPHERE_FLUID_SHADERS.MACCORMACK_DYE_FS.includes('clamp(phiCorr, cMin, cMax)'));
+
+  // Display uses seamless samplerCube + shutter + specular relief
+  assert.ok(SPHERE_FLUID_SHADERS.DISPLAY_FS.includes('uniform samplerCube uDyeCube;'));
+  assert.ok(SPHERE_FLUID_SHADERS.DISPLAY_FS.includes('textureLod(uDyeCube,'));
+  assert.ok(SPHERE_FLUID_SHADERS.DISPLAY_FS.includes('uPicToDomPrev'));
+  assert.ok(SPHERE_FLUID_SHADERS.DISPLAY_FS.includes('dFdx(') && SPHERE_FLUID_SHADERS.DISPLAY_FS.includes('dFdy('));
+});
+
+test('GLES 3.0 cubeDirJS is continuous across all 12 cube edges and exact at all 8 corners', () => {
+  const eps = 1e-12;
+  const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  // Check all 12 edge pairs: (faceA, edgeA(t)) === (faceB, edgeB(t)) for t in [0, 1]
+  const edges = [
+    [(t) => cubeDirJS(0, 0, t), (t) => cubeDirJS(4, 1, t)], // +X left  <-> +Z right
+    [(t) => cubeDirJS(0, 1, t), (t) => cubeDirJS(5, 0, t)], // +X right <-> -Z left
+    [(t) => cubeDirJS(1, 1, t), (t) => cubeDirJS(4, 0, t)], // -X right <-> +Z left
+    [(t) => cubeDirJS(1, 0, t), (t) => cubeDirJS(5, 1, t)], // -X left  <-> -Z right
+    [(t) => cubeDirJS(2, t, 1), (t) => cubeDirJS(4, t, 0)], // +Y top   <-> +Z bottom
+    [(t) => cubeDirJS(2, t, 0), (t) => cubeDirJS(5, 1 - t, 0)], // +Y bot <-> -Z bottom
+    [(t) => cubeDirJS(3, t, 0), (t) => cubeDirJS(4, t, 1)], // -Y bot   <-> +Z top
+    [(t) => cubeDirJS(3, t, 1), (t) => cubeDirJS(5, 1 - t, 1)], // -Y top <-> -Z top
+    [(t) => cubeDirJS(0, t, 0), (t) => cubeDirJS(2, 1, 1 - t)], // +X bot <-> +Y right
+    [(t) => cubeDirJS(0, t, 1), (t) => cubeDirJS(3, 1, t)],     // +X top <-> -Y right
+    [(t) => cubeDirJS(1, t, 0), (t) => cubeDirJS(2, 0, t)],     // -X bot <-> +Y left
+    [(t) => cubeDirJS(1, t, 1), (t) => cubeDirJS(3, 0, 1 - t)], // -X top <-> -Y left
+  ];
+  for (let e = 0; e < edges.length; e++) {
+    const [fa, fb] = edges[e];
+    for (const t of [0, 0.17, 0.5, 0.83, 1]) {
+      const pa = fa(t), pb = fb(t);
+      assert.ok(dist3(pa, pb) < eps, `edge ${e} mismatch at t=${t}: ${pa} vs ${pb}`);
+    }
+  }
+  // Check South Pole (0, 0, -1) is at exact center of face 5 (-Z)
+  assert.ok(dist3(cubeDirJS(5, 0.5, 0.5), [0, 0, -1]) < eps);
+  // Check North Pole (0, 0, +1) is at exact center of face 4 (+Z)
+  assert.ok(dist3(cubeDirJS(4, 0.5, 0.5), [0, 0, 1]) < eps);
+});
+
+test('discrete geodesic 4-point divergence and parallel transport match exact S^2 identities', () => {
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const add = (a, b, s = 1) => [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]];
+  const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+
+  const faceFrame = (face, p) => {
+    const ref = face <= 1 ? [0, 1, 0] : face <= 3 ? [0, 0, 1] : [1, 0, 0];
+    const e1 = norm(cross(ref, p));
+    const e2 = cross(p, e1);
+    return [e1, e2];
+  };
+
+  const w = [0.37, -0.81, 0.45];
+  const solidBody = (q) => cross(w, q);
+  const gradZ = (q) => [-q[2] * q[0], -q[2] * q[1], 1 - q[2] * q[2]];
+
+  const res = SPHERE_SIM_RES_DESKTOP;
+  let maxSolidDiv = 0;
+  let maxHarmonicErr = 0;
+
+  for (let face = 0; face < 6; face++) {
+    for (const u of [0.01, 0.25, 0.5, 0.75, 0.99]) {
+      for (const v of [0.01, 0.25, 0.5, 0.75, 0.99]) {
+        const p = cubeDirJS(face, u, v);
+        const [e1, e2] = faceFrame(face, p);
+        assert.ok(Math.abs(dot(cross(e1, e2), p) - 1) < 1e-12, 'frame must be right-handed');
+        const delta = (2 / res) * Math.max(Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2]));
+        const c = Math.cos(delta), s = Math.sin(delta);
+        const pR = add(scale(p, c), e1, s);
+        const pL = add(scale(p, c), e1, -s);
+        const pT = add(scale(p, c), e2, s);
+        const pB = add(scale(p, c), e2, -s);
+
+        const dSolid = (dot(add(solidBody(pR), solidBody(pL), -1), e1) + dot(add(solidBody(pT), solidBody(pB), -1), e2)) / (2 * delta);
+        maxSolidDiv = Math.max(maxSolidDiv, Math.abs(dSolid));
+
+        const dHarm = (dot(add(gradZ(pR), gradZ(pL), -1), e1) + dot(add(gradZ(pT), gradZ(pB), -1), e2)) / (2 * delta);
+        maxHarmonicErr = Math.max(maxHarmonicErr, Math.abs(dHarm - (-2 * p[2])));
+      }
+    }
+  }
+  assert.ok(maxSolidDiv < 1e-12, `solid-body div must vanish identically, got ${maxSolidDiv}`);
+  assert.ok(maxHarmonicErr < 1e-3, `div(grad z) must match -2z, max err ${maxHarmonicErr}`);
+
+  // Parallel transport preserves norm, orthogonality to target, and exact tangent along geodesic
+  const a = norm([0.2, -0.5, -0.84]);
+  const b = norm([0.4, -0.2, -0.89]);
+  const w0 = add([1.2, -0.7, 0.3], a, -dot([1.2, -0.7, 0.3], a));
+  const denom = 1 + dot(a, b);
+  const w1 = add(w0, add(a, b), -dot(w0, b) / denom);
+  assert.ok(Math.abs(dot(w1, b)) < 1e-12, 'transported vector must be tangent at destination');
+  assert.ok(Math.abs(Math.hypot(...w1) - Math.hypot(...w0)) < 1e-12, 'parallel transport must be isometric');
+});
+
+test('bare sphere 1 skips fold baking and sync passes, while G > 1 bakes GPU folds and syncs', () => {
+  const { gl, stats } = createMockSphereGL({ fboFloatComplete: true });
+  const solver = createSphereFluidGL(gl, { isPhone: false });
+  assert.equal(solver.simFaceRes, 96);
+  assert.equal(solver.dyeFaceRes, 512);
+  assert.equal(solver.dyeRes, 1024);
+  assert.equal(solver.pressureIters, 14);
+  assert.equal(solver.format, 'R16F/RGBA16F');
+  assert.equal(stats.programsCompiled, 15);
+
+  // Bare sphere `1` (|G| == 1): zero fold baking, zero syncVel/syncDye draws
+  const m1 = makeModel(parseSignature('1'));
+  const d1 = buildFluidDomain(m1);
+  solver.setDomain(d1, { preserve: false });
+  assert.equal(stats.groupUploads.length, 0);
+  assert.equal(stats.drawsByProgram.get('BAKE_FOLD_FS') || 0, 0);
+
+  const splats1 = starterSplats(d1, 2);
+  assert.equal(solver.step({ dt: 1 / 60, splats: splats1, seepRate: 0.1 }), true);
+  assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS') || 0, 0);
+  assert.equal(stats.drawsByProgram.get('SYNC_DYE_FS') || 0, 0);
+  assert.equal(stats.drawsByProgram.get('SPLAT_DYE_FS'), 6); // 2 packets batched into 1 cubemap pass!
+  assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 14 * 6);
+  assert.equal(stats.drawsByProgram.get('SEEP_DYE_FS'), 6);
+  assert.equal(solver.render({
+    wPx: 800, hPx: 600, W: 800, H: 600, cx: 400, cy: 300, Rpx: 260,
+    dark: false, picToDom: picToDomMatrix(m1, d1), before: picToDomMatrix(m1, d1), nTaps: 4, open: 1, turn: 1,
+  }), true);
+
+  // Orbifolds with |G| > 1 including large *22(99) (|G| = 396)
+  for (const sig of ['2*2', '*532', '*22(99)']) {
+    stats.drawsByProgram.clear();
+    const m = makeModel(parseSignature(sig));
+    const dom = buildFluidDomain(m);
+    const uploadsBefore = stats.groupUploads.length;
+    solver.setDomain(dom, { preserve: false });
+    assert.equal(stats.groupUploads.length, uploadsBefore + 1);
+    assert.equal(stats.groupUploads[stats.groupUploads.length - 1].h, dom.group.length);
+    assert.equal(stats.drawsByProgram.get('BAKE_FOLD_FS'), 12); // 6 sim faces + 6 dye faces
+
+    // Re-setting same domain key with preserve: true skips re-baking fold LUTs
+    stats.drawsByProgram.clear();
+    solver.setDomain(dom, { preserve: true });
+    assert.equal(stats.drawsByProgram.get('BAKE_FOLD_FS') || 0, 0);
+    assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS'), 6);
+    assert.equal(stats.drawsByProgram.get('SYNC_DYE_FS'), 6);
+
+    // Full simulation step: SYNC_VEL once (6 draws), SYNC_DYE twice (12 draws)
+    stats.drawsByProgram.clear();
+    const st = strokeSplats(m, dom, { p: [0, 0, 1] }, { p: [0.1, 0.1, 0.99] }, [0.2, 0.8, 0.9]);
+    assert.equal(solver.step({ dt: 1 / 60, splats: st, seepRate: 0.1 }), true);
+    assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS'), 6);
+    assert.equal(stats.drawsByProgram.get('SYNC_DYE_FS'), 12);
+    assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 14 * 6);
+  }
+
+  solver.clear();
+  solver.destroy();
+  assert.equal(stats.deletedPrograms, 15);
+  assert.ok(stats.deletedTextures >= 9);
+  assert.ok(stats.deletedFbos >= 54);
+});
+
+test('phone configuration and RGBA8 fallback work cleanly', () => {
+  const { gl } = createMockSphereGL({ fboFloatComplete: false });
+  const solver = createSphereFluidGL(gl, { isPhone: true });
+  assert.equal(solver.simFaceRes, 64);
+  assert.equal(solver.dyeFaceRes, 256);
+  assert.equal(solver.dyeRes, 512);
+  assert.equal(solver.pressureIters, 12);
+  assert.equal(solver.format, 'RGBA8');
+
+  const m = makeModel(parseSignature('2*2'));
+  const dom = buildFluidDomain(m);
+  solver.setDomain(dom, { preserve: false });
+  assert.equal(solver.step({ dt: 1 / 60, splats: starterSplats(dom, 2) }), true);
+  assert.equal(solver.render({
+    wPx: 390, hPx: 844, W: 390, H: 844, cx: 195, cy: 422, Rpx: 180,
+    dark: true, picToDom: picToDomMatrix(m, dom),
+  }), true);
+});

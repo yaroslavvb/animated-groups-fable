@@ -131,7 +131,7 @@ export const TUNE = {
   flare: 1.0,     // how far out from its cuff a funnel counts as room for the jets (the surface's units)
   well: 1.5,      // the well of ink on a point feature: its radius, in nozzle radii (0: no wells)
   wellCoarse: 2,  // no well on a point where a cell of the fluid's grid is wider than this many of the well's radii
-  every: 4,       // a well gives its ink once in this many frames
+  every: 1,       // a well gives its ink once in this many frames (1: every frame, with gentle deposition, no 15 Hz strobe)
   share: 3.2,     // the n streams of a point of order n are 1/n of this many nozzles wide each (never wider than one)
   lean: 0.25,     // where in its wedge a corner's nozzle stands: this part of the way from one mirror to the other
   slant: 0.2,     // how far a corner's nozzle is turned from straight out of the corner, into the wedge (radians)
@@ -920,7 +920,7 @@ export function jetNozzles(model, domain, sc = null) {
     const deepWells = (F, width = 1) => {
       if (!(TUNE.well > 0)) return [];
       const d0 = Math.max(0.5, Math.log(width / Math.max(1e-6, TUNE.brim * r))), R = TUNE.bore, n = Math.max(0, Math.round(TUNE.deep));
-      return Array.from({ length: n }, (_, k) => ({ J: mul(F, step(d0 + R * (1 + 1.5 * k))), radius: R, deep: 1, tone: k % 2 }));
+      return Array.from({ length: n }, (_, k) => ({ J: mul(F, step(d0 + R * (1 + 1.5 * k))), radius: R, deep: k === n - 1 ? 2 : 1, tone: k % 2 }));
     };
     if (a.kind === 'cone') {
       // n nozzles round the point: 2 sinh(rho) sin(pi / n) from one to the next
@@ -1098,7 +1098,9 @@ export function buildJets(model, domain, sc = null) {
       // stand up the cusp on purpose, and stay.)
       if (!wl.deep && cellAt(domain, z) > TUNE.wellCoarse * R) return null;
       const cs = nearbySplatCopies(domain, q, [0, 0], R, MAX_SPLAT_COPIES);
-      return { radius: R, deep: wl.deep || 0, tone: wl.tone || 0, copies: distinctH(cs, R, q).map((c) => ({ q: c.q, v: [0, 0] })) };
+      // Deep cusp wells sit where the parabolic period e^-d is much smaller than 0.5*R: deduplicate only near-coincident copies so parabolic neighbors across the Dirichlet wall are preserved (no sawtooth edge).
+      const dedupR = wl.deep ? 2e-3 : R;
+      return { radius: R, deep: wl.deep || 0, tone: wl.tone || 0, copies: distinctH(cs, dedupR, q).map((c) => ({ q: c.q, v: [0, 0] })) };
     }
     if (K === 'E') {
       const [ia, ib, ic, id] = domain.inv, x = J[2], y = J[5];
@@ -1316,7 +1318,7 @@ export function jetPackets(set, t, dt = 1 / 60) {
     if (!(live > 0)) continue;
     const R = wl.radius * (0.2 + 0.8 * live), color = wellColor(wl, t);
     if (set.kind === 'E') out.push({ kind: 'E', uv: wl.uv, v: [0, 0], color, radius: R, dyeRadius: R, inkOnly: true });
-    else if (set.kind === 'H') out.push({ kind: 'H', copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true });
+    else if (set.kind === 'H') out.push({ kind: 'H', copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true, deep: wl.deep || 0 });
     else out.push({ kind: 'S', splats: wl.copies, copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true });
   }
   return out;

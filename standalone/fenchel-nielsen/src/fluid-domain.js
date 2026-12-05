@@ -2,7 +2,7 @@
 // transport, hyperbolic tangent-vector pushforward, and symmetric multi-copy splat packet generation
 // for the Fluid print across all hyperbolic orbifolds and flat 2222. Pure ES module (zero DOM/WebGL).
 
-import { I3, ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, det, toDisc, fromDisc, toOrigin, dist, tidy } from './hyp.js';
+import { I3, ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, det, toDisc, fromDisc, toOrigin, dist, tidy, horo } from './hyp.js';
 import { geometry, tilesWithin, TileSet, areaOf, inCollar, keyOf, cusped, tx } from './tree.js';
 
 /** Zero-allocation tidy(M) matching hyp.js tidy(M) rounding bit-for-bit. */
@@ -33,6 +33,7 @@ import { scaleAt as chartScaleAt } from './chart.js';
 
 export const MAX_FLUID_WALLS = 48;
 export const MAX_SPLAT_COPIES = 12;
+export const MAX_FLUID_CUSPS = 4;
 
 const REACHES = [5.4, 6.8, 8.2];
 const Z_FAR = Math.cosh(14);
@@ -954,6 +955,7 @@ export function buildFluidDomain(model) {
       domCenter,
       domHalf,
       hasIdeal: true,
+      cusps: [],
       splatRadius: Math.max(0.075, Math.min(0.22, 0.115 * Math.sqrt(2.5 / Math.PI))),
     };
   }
@@ -1483,7 +1485,7 @@ export function buildFluidDomain(model) {
     domHalf = [hx, hy];
   }
 
-  return {
+  const domainOut = {
     kind: 'H',
     key,
     domPants,
@@ -1496,8 +1498,78 @@ export function buildFluidDomain(model) {
     domCenter,
     domHalf,
     hasIdeal,
+    cusps: [],
     splatRadius,
   };
+
+  if (cusped(st)) {
+    domainOut.cusps = extractDomainCusps(st, geo, domPants, C0, domainOut);
+  }
+
+  return domainOut;
+}
+
+/**
+ * Extract canonical horocyclic cusp / ideal-corner frames in domain hyperboloid coordinates (up to MAX_FLUID_CUSPS).
+ * In each cusp's canonical frame F, the ideal tip sits at (0, -1, 1), horocycle height is y = 1 / (p.y + p.z) = e^s,
+ * horizontal coordinate is x = p.x * y (period 1 for cusps; mirrors at x = 0 and x = 0.5 for ideal corners).
+ */
+function extractDomainCusps(st, geo, domPants, C0, domain) {
+  const M = new Array(st.pants.length).fill(null);
+  M[domPants] = C0.slice();
+  const todo = [domPants];
+  for (let head = 0; head < todo.length; head++) {
+    const y = todo[head];
+    for (let i = 0; i < 3; i++) {
+      const e = st.pants[y][i];
+      if (e.c === undefined || e.twin || st.cuts[e.c].mir !== undefined || st.cuts[e.c].cross !== undefined) continue;
+      const sPair = geo.sides[e.c];
+      const o = sPair[0].y === y && sPair[0].i === i ? sPair[1] : sPair[0];
+      if (M[o.y]) continue;
+      M[o.y] = mul(M[y], geo.glueOf[y + ':' + i]);
+      todo.push(o.y);
+    }
+  }
+  const seen = new Set();
+  const cusps = [];
+  // Canonical test point at (x = 0.25, y = 3.0) inside the cusp: fromXY(0.25, 3.0)
+  const testPt = [0.25 / 3, (1 - 0.0625 - 9) / 6, (1 + 0.0625 + 9) / 6];
+  for (let y = 0; y < st.pants.length; y++) {
+    const pp = st.pants[y];
+    const H = geo.hex[y];
+    if (!H || !H.end || !M[y]) continue;
+    const top = !!(pp[1] && pp[1].twin);
+    for (let i = 0; i < 3; i++) {
+      const e = pp[i];
+      const end = H.end[i];
+      if (!end || end.kind !== 'cusp' || e.twin) continue;
+      const isIdeal = e.k !== undefined;
+      const cKey = isIdeal ? `k:${e.k}` : `f:${e.f}`;
+      if (seen.has(cKey)) continue;
+      seen.add(cKey);
+      const localK = isIdeal && top ? mul(end.K, horo(0.25)) : end.K;
+      const Fraw = mul(M[y], localK);
+      const folded = foldPoint(domain, apply(Fraw, testPt));
+      const F = tidy(mul(folded.M, Fraw));
+      if (!F.every(Number.isFinite)) continue;
+      const Finv = tidy(inv(F));
+      if (!Finv.every(Number.isFinite)) continue;
+      const tip = apply(F, [0, -1, 1]);
+      cusps.push({
+        key: cKey,
+        ideal: isIdeal,
+        F,
+        Finv,
+        flip: det(F) < 0,
+        tipZ: tip[2],
+      });
+    }
+  }
+  if (cusps.length > MAX_FLUID_CUSPS) {
+    cusps.sort((a, b) => a.tipZ - b.tipZ);
+    return cusps.slice(0, MAX_FLUID_CUSPS);
+  }
+  return cusps;
 }
 
 /**
