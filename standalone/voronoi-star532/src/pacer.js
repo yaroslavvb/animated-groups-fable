@@ -24,10 +24,12 @@ export function createPacer({ rate = 'native', shutter = 0 } = {}) {
   let lastDrawTick = -1e9;
   let lastDrawTs = 0;
   let started = false;
-  const ring = [];
+  const ringBuf = new Float64Array(48);
+  const ringSort = new Float64Array(48);
+  let ringN = 0, ringHead = 0, ringTick = 0;
   let fastStreak = 0, slowStreak = 0;
 
-  function observeTs(ts) {
+  function observeTs(ts, { hasHand = false } = {}) {
     if (!Number.isFinite(ts) || ts <= 0) return 1;
     if (!lastTs) { lastTs = ts; return 1; }
     const dt = ts - lastTs;
@@ -43,15 +45,19 @@ export function createPacer({ rate = 'native', shutter = 0 } = {}) {
       if (fastStreak >= 3 && hz < 100) {
         hz = 120;
         nominalMs = 1000 / 120;
-        ring.length = 0;
+        ringN = 0; ringHead = 0; ringTick = 0;
       }
     } else if (dt >= 14.0 && dt <= 20.0) {
       slowStreak++;
       fastStreak = 0;
-      if (slowStreak >= 6 && hz > 75) {
+      // After a finger lifts on Android, Chrome steps down from 120 -> 60 Hz immediately;
+      // require 2 consecutive 60 Hz beats when !hasHand (so single 120 Hz frame drops never hide),
+      // and 8 consecutive beats while a hand is down.
+      const needSlow = hasHand ? 8 : 2;
+      if (slowStreak >= needSlow && hz > 75) {
         hz = 60;
         nominalMs = 1000 / 60;
-        ring.length = 0;
+        ringN = 0; ringHead = 0; ringTick = 0;
       }
     } else {
       fastStreak = 0;
@@ -59,11 +65,16 @@ export function createPacer({ rate = 'native', shutter = 0 } = {}) {
     }
 
     if (dt <= 45) {
-      ring.push(dt);
-      if (ring.length > 48) ring.shift();
-      if (ring.length >= 12) {
-        const sorted = ring.slice().sort((a, b) => a - b);
-        const q = sorted[Math.floor(sorted.length * 0.25)];
+      ringBuf[ringHead] = dt;
+      ringHead = (ringHead + 1) % 48;
+      if (ringN < 48) ringN++;
+      ringTick++;
+      if (ringN >= 12 && ringTick >= 4) {
+        ringTick = 0;
+        const s = ringSort.subarray(0, ringN);
+        s.set(ringBuf.subarray(0, ringN));
+        s.sort();
+        const q = s[Math.floor(ringN * 0.25)];
         if (q > 3.5 && q < 45) {
           const cand = snapHz(1000 / q);
           if (cand >= 48 && cand <= 240) {
@@ -82,8 +93,8 @@ export function createPacer({ rate = 'native', shutter = 0 } = {}) {
     return Math.max(1, Math.floor(hz / 60 + 0.02));
   }
 
-  function step(ts, { force = false, policy = 'catch' } = {}) {
-    const ticks = observeTs(ts);
+  function step(ts, { force = false, policy = 'catch', hasHand = false } = {}) {
+    const ticks = observeTs(ts, { hasHand });
     const div = currentDiv();
     const targetMs = div * nominalMs;
     const frameT = targetMs / 1000;

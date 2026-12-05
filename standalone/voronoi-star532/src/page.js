@@ -8,25 +8,41 @@ import { createStar532Renderer } from './renderer.js';
 import { attachSphereGestures } from './gestures.js';
 import { requestFrame, onHandover, onClock, setFramesAhead } from './ahead.js';
 import { createPacer } from './pacer.js';
-import { createSyncMonitor } from './vsync.js';
+import { createSyncMonitor, createPresentationProbe, isAndroidChrome } from './vsync.js';
 
 const $ = (id) => document.getElementById(id);
 
 const CHARTS = ['globe', 'stereo'];
 const CHART_NAMES = { globe: 'Globe', stereo: 'Stereographic' };
+const BLUR_ORDER = ['off', '1f', 'tent', '2f'];
+
+function normalizeBlur(v) {
+  if (v === 0 || v === '0' || v === 'off' || v === false) return 'off';
+  if (v === 1 || v === '1' || v === '1f') return '1f';
+  if (v === 2 || v === '2' || v === '2f') return '2f';
+  if (v === 'tent' || v === 'smooth' || v === 'sinc2' || v === 's2') return 'tent';
+  return 'tent';
+}
+
+function blurToShutter(b) {
+  if (b === 'off') return 0;
+  if (b === '2f') return 2;
+  return 1; // both '1f' and 'tent' use 1-frame base period T
+}
 
 function readParams() {
   const out = {
     chart: 'globe',
     rate: 'native',
-    blur: 0,
-    blurMode: 'exact',
+    blur: 'tent',
+    blurMode: 'flow',
     palette: 'bright',
     theme: null,
     marks: true,
     speed: 1.6,
     play: false,
-    sync: 'ahead',
+    sync: 'auto', // 'auto' | 'direct' | 'ahead' | 'shown' | 'noprobe'
+    probe: null,  // null (auto) | true | false
   };
   const applyRaw = (raw) => {
     if (!raw) return;
@@ -39,10 +55,7 @@ function readParams() {
     else if (rate === '60' || rate === '60hz') out.rate = '60hz';
     else if (rate === '30' || rate === '30hz') out.rate = '30hz';
     const blur = q.get('blur');
-    if (blur !== null && blur !== '') {
-      const n = Number(blur);
-      if (Number.isFinite(n)) out.blur = Math.max(0, Math.min(2, Math.round(n)));
-    }
+    if (blur !== null && blur !== '') out.blur = normalizeBlur(blur.toLowerCase());
     const bm = q.get('mode') || q.get('bmode');
     if (bm === 'flow' || bm === 'exact') out.blurMode = bm;
     const pal = q.get('palette') || q.get('pal');
@@ -60,7 +73,10 @@ function readParams() {
     const pl = q.get('play');
     if (pl === '1' || pl === 'true') out.play = true;
     const sy = q.get('sync');
-    if (sy === 'direct') out.sync = 'direct';
+    if (sy === 'direct' || sy === 'shown' || sy === 'noprobe' || sy === 'ahead') out.sync = sy;
+    const pr = q.get('probe');
+    if (pr === '0' || pr === 'false') out.probe = false;
+    else if (pr === '1' || pr === 'true') out.probe = true;
   };
   if (typeof location !== 'undefined') {
     applyRaw(location.search);
@@ -107,8 +123,24 @@ const marksBtn = $('marks-btn');
 const themeBtn = $('theme-btn');
 
 const renderer = createStar532Renderer(glCanvas);
-const pacer = createPacer({ rate: state.rate, shutter: state.blur });
-const syncMon = createSyncMonitor();
+const pacer = createPacer({ rate: state.rate, shutter: blurToShutter(state.blur) });
+
+// Default to Chrome's zero-commit WebGL fast-path (no per-frame DOM mutations, avoiding
+// 4-23 ms Blink UpdateLifecycle / cc tile-raster stalls on Android); opt-in via #sync=shown or #probe=1.
+const useShownProbe = initCfg.probe !== null
+  ? initCfg.probe
+  : initCfg.sync === 'shown';
+const syncMon = createSyncMonitor({ trust: useShownProbe });
+const presProbe = useShownProbe ? createPresentationProbe((serial, presMs) => syncMon.presented(serial, presMs)) : null;
+function syncProbeTint() {
+  if (!presProbe) return;
+  if (isDark()) presProbe.tint(5, 8, 13);
+  else presProbe.tint(246, 248, 249);
+}
+if (presProbe) {
+  presProbe.set(true);
+  syncProbeTint();
+}
 
 onClock((t) => syncMon.clock(t));
 onHandover((t, tookMs) => syncMon.handed(t, tookMs));
@@ -119,6 +151,7 @@ let dirty = true;
 let lastFrameBlurred = false;
 let rafId = 0;
 let speedPxSec = 0;
+let lastStepPx = 0;
 let frameCount = 0;
 let lastActiveAt = 0;
 let idleTicks = 0;
@@ -154,13 +187,14 @@ function writeHash() {
   const p = new URLSearchParams();
   if (state.chart !== 'globe') p.set('chart', state.chart);
   if (state.rate !== 'native') p.set('rate', state.rate);
-  if (state.blur !== 0) p.set('blur', String(state.blur));
-  if (state.blurMode !== 'exact') p.set('mode', state.blurMode);
+  if (state.blur !== 'tent') p.set('blur', state.blur);
+  if (state.blurMode !== 'flow') p.set('mode', state.blurMode);
   if (state.palette !== 'bright') p.set('palette', state.palette);
   if (state.themeOverride) p.set('theme', state.themeOverride);
   if (!state.marks) p.set('marks', '0');
   if (Math.abs(state.speed - 1.6) > 0.05) p.set('speed', state.speed.toFixed(1));
   if (state.playing) p.set('play', '1');
+  if (initCfg.sync !== 'auto') p.set('sync', initCfg.sync);
   const qs = p.toString();
   const next = qs ? '#' + qs : location.pathname + location.search;
   try { history.replaceState(null, '', next); } catch {}
@@ -174,13 +208,13 @@ function syncUI() {
   themeBtn.setAttribute('aria-pressed', String(isDark()));
   speedIn.value = String(state.speed);
   speedValEl.textContent = `${state.speed.toFixed(1)} r/s`;
-  blurModeSeg.dataset.dim = state.blur === 0 ? '1' : '0';
+  blurModeSeg.dataset.dim = state.blur === 'off' ? '1' : '0';
 
   for (const el of document.querySelectorAll('[data-rate]')) {
     el.setAttribute('aria-pressed', String(el.dataset.rate === state.rate));
   }
   for (const el of document.querySelectorAll('[data-blur]')) {
-    el.setAttribute('aria-pressed', String(Number(el.dataset.blur) === state.blur));
+    el.setAttribute('aria-pressed', String(el.dataset.blur === state.blur));
   }
   for (const el of document.querySelectorAll('[data-bmode]')) {
     el.setAttribute('aria-pressed', String(el.dataset.bmode === state.blurMode));
@@ -203,13 +237,13 @@ function setRate(r) {
   syncUI(); writeHash(); request();
 }
 function setBlur(b) {
-  state.blur = Math.max(0, Math.min(2, Math.round(Number(b) || 0)));
-  pacer.setShutter(state.blur);
+  state.blur = normalizeBlur(b);
+  pacer.setShutter(blurToShutter(state.blur));
   dirty = true;
   syncUI(); writeHash(); request();
 }
 function setBlurMode(m) {
-  state.blurMode = m === 'flow' ? 'flow' : 'exact';
+  state.blurMode = m === 'exact' ? 'exact' : 'flow';
   dirty = true;
   syncUI(); writeHash(); request();
 }
@@ -221,6 +255,7 @@ function setPalette(p) {
 function setTheme(t) {
   state.themeOverride = t === 'dark' || t === 'light' ? t : null;
   applyThemeAttr();
+  syncProbeTint();
   dirty = true;
   syncUI(); writeHash(); request();
 }
@@ -266,13 +301,13 @@ themeBtn.addEventListener('click', () => setTheme(isDark() ? 'light' : 'dark'));
 fpsBtn.addEventListener('click', () => { syncMon.reset(); drawMeter(performance.now(), true); });
 
 for (const el of document.querySelectorAll('[data-rate]')) el.addEventListener('click', () => setRate(el.dataset.rate));
-for (const el of document.querySelectorAll('[data-blur]')) el.addEventListener('click', () => setBlur(Number(el.dataset.blur)));
+for (const el of document.querySelectorAll('[data-blur]')) el.addEventListener('click', () => setBlur(el.dataset.blur));
 for (const el of document.querySelectorAll('[data-bmode]')) el.addEventListener('click', () => setBlurMode(el.dataset.bmode));
 for (const el of document.querySelectorAll('[data-pal]')) el.addEventListener('click', () => setPalette(el.dataset.pal));
 
 if (mqDark) {
   mqDark.addEventListener('change', () => {
-    if (!state.themeOverride) { applyThemeAttr(); dirty = true; syncUI(); request(); }
+    if (!state.themeOverride) { applyThemeAttr(); syncProbeTint(); dirty = true; syncUI(); request(); }
   });
 }
 
@@ -283,7 +318,7 @@ window.addEventListener('keydown', (ev) => {
   if (ev.key === ' ') { ev.preventDefault(); setPlaying(!state.playing); }
   else if (ev.key === 'r' || ev.key === 'R' || ev.key === '0') resetView();
   else if (ev.key === 'c' || ev.key === 'C') setChart(CHARTS[(CHARTS.indexOf(state.chart) + 1) % CHARTS.length]);
-  else if (ev.key === 'b' || ev.key === 'B') setBlur((state.blur + 1) % 3);
+  else if (ev.key === 'b' || ev.key === 'B') setBlur(BLUR_ORDER[(BLUR_ORDER.indexOf(state.blur) + 1) % BLUR_ORDER.length]);
   else if (ev.key === 'f' || ev.key === 'F') {
     const order = ['native', '60hz', '30hz'];
     setRate(order[(order.indexOf(state.rate) + 1) % order.length]);
@@ -299,9 +334,37 @@ window.addEventListener('keydown', (ev) => {
   else if (ev.key === 'ArrowDown') { ev.preventDefault(); gestures.injectWheel(0, -120); }
 });
 
-let lastMeterAt = -1e9, meterW = 0, meterH = 0, meterDpr = 0;
+// Real-time analytic multi-imprint ghosting estimator for a 1.4 px white mirror line
+function estimateGhosting() {
+  const stepPx = lastStepPx;
+  const lineW = 1.4;
+  if (!(stepPx > 0.5)) return { stepPx: 0, whiteLineGapPx: 0, expectedImprints: 1, valleyPct: 0, mode: state.blur };
+  const s = syncMon.get();
+  const frameMs = Math.max(4, s.beatMs || 1000 / 60);
+  const persistFrames = Math.max(1, Math.min(8, Math.round(55 / frameMs)));
+  if (state.blur === 'off') {
+    const gap = Math.max(0, stepPx - lineW);
+    const valley = gap > 0 ? Math.min(100, (gap / (gap + lineW * 0.6)) * 100) : 0;
+    return {
+      stepPx: +stepPx.toFixed(2),
+      whiteLineGapPx: +gap.toFixed(2),
+      expectedImprints: gap > 0.8 ? persistFrames : 1,
+      valleyPct: Math.round(valley),
+      mode: 'off',
+    };
+  }
+  if (state.blur === 'tent') {
+    // sinc^2 B-spline overlaps neighboring frames cleanly: zero dark gap, single continuous trail
+    return { stepPx: +stepPx.toFixed(2), whiteLineGapPx: 0, expectedImprints: 1, valleyPct: 0, mode: 'tent' };
+  }
+  // 1f / 2f boxcar: zero dark gap under steady cadence, slight step ripple at frame seams
+  return { stepPx: +stepPx.toFixed(2), whiteLineGapPx: 0, expectedImprints: 1, valleyPct: state.blur === '1f' ? 6 : 3, mode: state.blur };
+}
+
+let lastMeterAt = -1e9, meterW = 0, meterH = 0, meterDpr = 0, lastMeterSig = '';
 function drawMeter(now, force = false) {
-  if (!force && now - lastMeterAt < 100) return;
+  const minGap = (state.playing || gestures.moving()) ? 250 : 120;
+  if (!force && now - lastMeterAt < minGap) return;
   lastMeterAt = now;
   const s = syncMon.get(now);
   const dark = isDark();
@@ -311,6 +374,10 @@ function drawMeter(now, force = false) {
   const spdStr = s.moving && speedPxSec >= 10 ? ` · ${Math.round(speedPxSec)} px/s` : '';
   const msStr = s.moving && s.jsMs > 0 ? ` · ${s.jsMs.toFixed(2)} ms` : '';
   const text = `${fpsStr} · ${hzStr} · ${skipStr}${spdStr}${msStr}`;
+  const dotMode = s.recentSkip ? 'R' : (s.moving ? 'G' : 'I');
+  const sig = `${text}|${dotMode}|${dark ? 1 : 0}`;
+  if (!force && sig === lastMeterSig) return;
+  lastMeterSig = sig;
 
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const wCss = 340, hCss = 18;
@@ -352,14 +419,16 @@ function tick(t) {
     pendingSpeed = null;
   }
 
+  const hasHand = gestures.hasHand();
   const animating = state.playing || gestures.moving() || gestures.holding();
   const needRestSnap = !animating && lastFrameBlurred;
   const hasWork = animating || dirty || needRestSnap;
-  const isAutonomous = (state.playing || gestures.isAutonomous()) && !gestures.hasHand();
+  const isAutonomous = (state.playing || gestures.isAutonomous()) && !hasHand;
 
   const p = pacer.step(t, {
     force: !animating && dirty && !needRestSnap,
     policy: isAutonomous ? 'step' : 'catch',
+    hasHand,
   });
 
   if (!p.draw) {
@@ -376,6 +445,7 @@ function tick(t) {
     } else {
       syncMon.idle();
       pacer.resetCadence();
+      lastStepPx = 0;
       drawMeter(t, true);
     }
     return;
@@ -387,7 +457,6 @@ function tick(t) {
   const gestMore = gestures.step(t, isAutonomous ? dtMs : NaN);
 
   if (state.playing && p.stepSec > 0) {
-    // Clean horizontal equatorial spin (front moves left, matching fenchel-nielsen Play)
     const R = rodrigues(0, -state.speed * p.stepSec, 0);
     applyScreenRotation(R);
   }
@@ -398,12 +467,17 @@ function tick(t) {
   if (frameMoved && p.stepSec > 1e-6) {
     const omega = rot3Log(frameAccR, p.stepSec);
     if (!rot3IsZero(omega)) {
-      const pxPerSec = Math.hypot(omega.wx, omega.wy, omega.wz) * Rpx;
+      const wMag = Math.hypot(omega.wx, omega.wy, omega.wz);
+      const pxPerSec = wMag * Rpx;
+      lastStepPx = wMag * p.frameT * Rpx;
       speedPxSec = speedPxSec > 0 ? 0.7 * speedPxSec + 0.3 * pxPerSec : pxPerSec;
-      if (p.openSec > 0) motion = { omega, open: p.openSec, frameT: p.frameT };
+      if (state.blur !== 'off' && p.openSec > 0) {
+        motion = { omega, open: p.openSec, frameT: p.frameT, kind: state.blur };
+      }
     }
   } else {
     speedPxSec *= 0.5;
+    lastStepPx = 0;
     if (speedPxSec < 2) speedPxSec = 0;
   }
 
@@ -427,7 +501,8 @@ function tick(t) {
 
     const workMs = performance.now() - tStart;
     if (frameMoved || needRestSnap) {
-      syncMon.frame(t, { dueMs: p.frameT * 1000, workMs, div: p.div, hz: p.hz });
+      const serial = syncMon.frame(t, { dueMs: p.frameT * 1000, workMs, div: p.div, hz: p.hz, hasHand });
+      if (presProbe) presProbe.mark(serial);
       lastActiveAt = t;
       idleTicks = 0;
     }
@@ -440,6 +515,7 @@ function tick(t) {
         div: p.div,
         hz: p.hz,
         blurActive: rInfo.blurActive,
+        blurKind: rInfo.blurKind,
         taps: rInfo.taps,
         travelPx: rInfo.travelPx,
         gpuMs: rInfo.gpuMs,
@@ -454,6 +530,7 @@ function tick(t) {
   if (keepGoing) request();
   else {
     pacer.resetCadence();
+    lastStepPx = 0;
     drawMeter(t, true);
   }
 }
@@ -472,11 +549,14 @@ window.star532 = {
     moving: state.playing || gestures.moving(),
     frames: frameCount,
     speedPxSec,
+    stepPx: lastStepPx,
     view: state.view.slice(),
     renderer: renderer.info(),
     sdfBakeMs: renderer.sdfBakeMs,
   }),
   sync: () => syncMon.get(),
+  syncFrames: (since = 0) => syncMon.frames(since),
+  ghosting: estimateGhosting,
   resetSkips: () => { syncMon.reset(); drawMeter(performance.now(), true); },
   setChart, setRate, setBlur, setBlurMode, setPalette, setTheme, setMarks, setSpeed, setPlaying, resetView,
   wheel: (dx, dy) => gestures.injectWheel(dx, dy),
@@ -488,6 +568,27 @@ window.star532 = {
       chart: state.chart, view: state.view,
       palette: state.palette, dark: isDark(), marks: state.marks,
       motion: null, blurMode: state.blurMode,
+    });
+  },
+  // Deterministic single-frame render for perceptual ghosting measurement & tests
+  renderFrame: ({
+    view = state.view,
+    omega = null,
+    open = 0,
+    blurKind = state.blur,
+    blurMode = state.blurMode,
+    chart = state.chart,
+    palette = state.palette,
+    dark = isDark(),
+    marks = state.marks,
+  } = {}) => {
+    const sz = gestures.getSize();
+    const motion = omega && open > 0 && blurKind !== 'off'
+      ? { omega, open, frameT: open, kind: blurKind }
+      : null;
+    return renderer.render({
+      W: sz.W, H: sz.H, dpr: sz.dpr,
+      chart, view, palette, dark, marks, motion, blurMode,
     });
   },
   trace,

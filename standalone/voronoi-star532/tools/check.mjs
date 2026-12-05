@@ -120,7 +120,7 @@ try {
 
   const st0 = await page.evaluate(() => window.star532.state());
   ok(
-    st0.palette === 'bright' && st0.blur === 0 && st0.blurMode === 'exact' && st0.rate === 'native' && st0.chart === 'globe' && st0.marks === true,
+    st0.palette === 'bright' && st0.blur === 'tent' && st0.blurMode === 'flow' && st0.rate === 'native' && st0.chart === 'globe' && st0.marks === true,
     'default state',
     JSON.stringify({ pal: st0.palette, blur: st0.blur, bm: st0.blurMode, rate: st0.rate, chart: st0.chart, marks: st0.marks, bakeMs: +st0.sdfBakeMs.toFixed(1) })
   );
@@ -158,21 +158,22 @@ try {
   const d = det3(stAfterWheel.view);
   ok(moved && Math.abs(d - 1) < 1e-6, 'fast wheel scroll rotates globe and keeps SO(3) orthonormal', `det=${d.toFixed(7)} frames=${stAfterWheel.frames}`);
 
-  // Play + 2f Exact limb-exact blur + 2f Flow blur
+  // Play + Tent Flow (default low-ghosting sinc^2 blur) + 2f Exact blur
   await page.click('#reset-btn');
-  await page.click('[data-blur="2"]');
-  await page.click('[data-bmode="exact"]');
+  await page.click('[data-blur="tent"]');
+  await page.click('[data-bmode="flow"]');
   await page.evaluate(() => { window.star532.setSpeed(3.2); window.star532.setPlaying(true); });
   await waitFrames(page, 8);
-  const stExact = await page.evaluate(() => window.star532.state());
-  ok(stExact.playing && stExact.renderer.blurActive && stExact.renderer.blurMode === 'exact' && stExact.renderer.passes === 1, '2f Exact analytic SO(3) blur active during fast Play', JSON.stringify(stExact.renderer));
-  if (opt.shots) await page.screenshot({ path: path.join(opt.shots, 'desktop-dark-2f-exact.png') });
+  const stTent = await page.evaluate(() => ({ st: window.star532.state(), g: window.star532.ghosting() }));
+  ok(stTent.st.playing && stTent.st.renderer.blurActive && stTent.st.renderer.blurKind === 'tent' && stTent.st.renderer.blurMode === 'flow' && stTent.st.renderer.passes === 2 && stTent.g.valleyPct === 0, 'Tent Flow sinc^2 blur active during fast Play', JSON.stringify({ r: stTent.st.renderer, g: stTent.g }));
+  if (opt.shots) await page.screenshot({ path: path.join(opt.shots, 'desktop-dark-tent-flow.png') });
 
-  await page.click('[data-bmode="flow"]');
+  await page.click('[data-blur="2f"]');
+  await page.click('[data-bmode="exact"]');
   await waitFrames(page, 6);
-  const stFlow = await page.evaluate(() => window.star532.state());
-  ok(stFlow.renderer.blurActive && stFlow.renderer.blurMode === 'flow' && stFlow.renderer.passes === 2, '2f Flow SO(3) blur active during fast Play', JSON.stringify(stFlow.renderer));
-  if (opt.shots) await page.screenshot({ path: path.join(opt.shots, 'desktop-dark-2f-flow.png') });
+  const stExact = await page.evaluate(() => window.star532.state());
+  ok(stExact.renderer.blurActive && stExact.renderer.blurMode === 'exact' && stExact.renderer.passes === 1, '2f Exact analytic SO(3) blur active during fast Play', JSON.stringify(stExact.renderer));
+  if (opt.shots) await page.screenshot({ path: path.join(opt.shots, 'desktop-dark-2f-exact.png') });
 
   // Pause snaps back sharp
   await page.click('#play-btn');
@@ -181,7 +182,7 @@ try {
   ok(!stPaused.playing && !stPaused.renderer.blurActive, 'pause snaps back to sharp frame', JSON.stringify(stPaused.renderer));
 
   // Stereographic chart
-  await page.click('[data-blur="0"]');
+  await page.click('[data-blur="off"]');
   await page.click('#chart-btn');
   await waitFrames(page, 3);
   const stStereo = await page.evaluate(() => window.star532.state());

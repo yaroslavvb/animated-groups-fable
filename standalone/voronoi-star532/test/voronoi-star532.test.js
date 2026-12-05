@@ -173,7 +173,7 @@ test('pacer locks to 120 Hz on fast beats and divides cleanly for 60 Hz and 30 H
 });
 
 test('sync monitor detects late beats and handovers without false skips on steady 120 Hz', () => {
-  const mon = createSyncMonitor();
+  const mon = createSyncMonitor({ android: false });
   const beat = 1000 / 120;
   for (let i = 1; i <= 30; i++) {
     const t = i * beat;
@@ -190,4 +190,33 @@ test('sync monitor detects late beats and handovers without false skips on stead
   mon.handed(tLate, 6.0);
   mon.frame(tLate, { dueMs: beat, workMs: 1.0, div: 1, hz: 120 });
   assert.equal(mon.get(tLate + 1).skips, 1);
+});
+
+test('Android sync monitor counts real shown/held skips while tolerating 120->60 Hz lift-off', () => {
+  const mon = createSyncMonitor({ trust: true, android: true });
+  const b120 = 1000 / 120;
+  const b60 = 1000 / 60;
+  let t = 100;
+  // 10 healthy 120 Hz frames while finger is down (handover 3.2 ms is normal on Android)
+  for (let i = 0; i < 10; i++) {
+    t += b120;
+    const s = mon.frame(t, { dueMs: b120, workMs: 0.2, div: 1, hz: 120, hasHand: true });
+    mon.handed(t, 3.2);
+    mon.presented(s, t + 18);
+  }
+  assert.equal(mon.get(t + 1).skips, 0);
+  assert.equal(mon.get(t + 1).by, 'shown');
+
+  // Finger lifts: Chrome switches cleanly from 120 -> 60 Hz (16.7 ms steady beats)
+  const sLift1 = mon.frame(t + b60, { dueMs: b120, workMs: 0.2, div: 1, hz: 120, hasHand: false });
+  const sLift2 = mon.frame(t + 2 * b60, { dueMs: b60, workMs: 0.2, div: 1, hz: 60, hasHand: false });
+  mon.presented(sLift1, t + b60 + 18);
+  mon.presented(sLift2, t + 2 * b60 + 18);
+  assert.equal(mon.get(t + 2 * b60 + 1).skips, 0, 'clean 120->60 lift-off should not count as a skip');
+
+  // Real 24 ms held frame during 60 Hz Play MUST be counted
+  const tDrop = t + 3 * b60;
+  const sDrop = mon.frame(tDrop, { dueMs: b60, workMs: 0.3, div: 1, hz: 60, hasHand: false });
+  mon.presented(sDrop, t + 2 * b60 + 18 + 25.0);
+  assert.equal(mon.get(tDrop + 1).skips, 1, 'real 25 ms held frame must count as 1 skip');
 });

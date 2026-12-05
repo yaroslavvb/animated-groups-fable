@@ -239,7 +239,7 @@ export function attachSphereGestures(
     try { canvas.setPointerCapture(ev.pointerId); } catch {}
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });
     if (pts.size === 1) {
-      moved = 0; pend = null; rectDirty = true; many = false; twin = null;
+      moved = 0; pend = null; many = false; twin = null;
       const [x, y] = local(ev), t = performance.now();
       if (soft) {
         last = null;

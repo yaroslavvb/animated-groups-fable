@@ -54,13 +54,14 @@
     <div class="grp">
       <span class="lbl">Blur</span>
       <div class="seg" role="group" aria-label="Motion blur shutter">
-        <button type="button" class="pill" data-blur="0" aria-pressed="true" title="No motion blur — sharp frames to inspect raw ghosting">Off</button>
-        <button type="button" class="pill" data-blur="1" aria-pressed="false" title="1-frame SO(3) shutter exposure">1f</button>
-        <button type="button" class="pill" data-blur="2" aria-pressed="false" title="2-frame SO(3) shutter exposure">2f</button>
+        <button type="button" class="pill" data-blur="off" aria-pressed="false" title="No motion blur — sharp frames to inspect raw multi-imprint ghosting">Off</button>
+        <button type="button" class="pill" data-blur="1f" aria-pressed="false" title="1-frame boxcar SO(3) shutter exposure">1f</button>
+        <button type="button" class="pill" data-blur="tent" aria-pressed="true" title="Overlapping sinc² Tent B-spline shutter — eliminates multi-imprint white-line ghosting">Tent</button>
+        <button type="button" class="pill" data-blur="2f" aria-pressed="false" title="2-frame wide boxcar SO(3) shutter exposure">2f</button>
       </div>
       <div class="seg seg-sub" id="blur-mode-seg" role="group" aria-label="Blur method">
-        <button type="button" class="pill" data-bmode="exact" aria-pressed="true" title="Single-pass limb-exact analytic SO(3) temporal integration">Exact</button>
-        <button type="button" class="pill" data-bmode="flow" aria-pressed="false" title="2-pass 144-moment SRGB8 SO(3) flow blur">Flow</button>
+        <button type="button" class="pill" data-bmode="flow" aria-pressed="true" title="Fast 2-pass coprime SO(3) flow blur (up to 132–144 moments)">Flow</button>
+        <button type="button" class="pill" data-bmode="exact" aria-pressed="false" title="Single-pass limb-exact analytic SO(3) temporal integration">Exact</button>
       </div>
     </div>
 

@@ -1,7 +1,7 @@
 :root {
   --bg: #f6f8f9;
   --surface: #ffffff;
-  --surface-glass: rgba(255, 255, 255, 0.82);
+  --surface-glass: rgba(255, 255, 255, 0.92);
   --border: rgba(20, 30, 44, 0.12);
   --border-strong: rgba(20, 30, 44, 0.22);
   --text: #141b24;
@@ -16,7 +16,7 @@
 html[data-theme="dark"] {
   --bg: #05080d;
   --surface: #0b1018;
-  --surface-glass: rgba(14, 21, 32, 0.80);
+  --surface-glass: rgba(14, 21, 32, 0.90);
   --border: rgba(185, 212, 240, 0.14);
   --border-strong: rgba(185, 212, 240, 0.28);
   --text: #eef4fb;
@@ -101,6 +101,8 @@ h1 {
   height: 18px;
   width: auto;
   max-width: 100%;
+  contain: strict;
+  will-change: transform;
 }
 
 .stage-wrap {
@@ -124,6 +126,7 @@ h1 {
   cursor: grab;
   touch-action: none;
   outline: none;
+  contain: strict;
 }
 #gl:active { cursor: grabbing; }
 
@@ -140,8 +143,6 @@ h1 {
   background: var(--surface-glass);
   color: var(--text);
   cursor: pointer;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
 }
 .btn-icon:hover { border-color: var(--border-strong); }

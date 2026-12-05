@@ -164,16 +164,16 @@ try {
   await measureCase('Play 120 Hz Sharp (3.0 r/s)', () => {
     window.star532.setChart('globe');
     window.star532.setRate('native');
-    window.star532.setBlur(0);
+    window.star532.setBlur('off');
     window.star532.setSpeed(3.0);
     window.star532.setPlaying(true);
   });
 
-  await measureCase('Play 120 Hz 2f Exact Limb Blur (4.0 r/s)', () => {
+  await measureCase('Play 120 Hz Tent Flow sinc^2 (4.0 r/s)', () => {
     window.star532.setChart('globe');
     window.star532.setRate('native');
-    window.star532.setBlur(2);
-    window.star532.setBlurMode('exact');
+    window.star532.setBlur('tent');
+    window.star532.setBlurMode('flow');
     window.star532.setSpeed(4.0);
     window.star532.setPlaying(true);
   });
@@ -181,34 +181,45 @@ try {
   await measureCase('Play 120 Hz 2f Flow Blur (4.0 r/s)', () => {
     window.star532.setChart('globe');
     window.star532.setRate('native');
-    window.star532.setBlur(2);
+    window.star532.setBlur('2f');
     window.star532.setBlurMode('flow');
     window.star532.setSpeed(4.0);
     window.star532.setPlaying(true);
   });
 
-  await measureCase('Play 120 Hz Stereographic 2f Exact (3.0 r/s)', () => {
+  await measureCase('Play 120 Hz Tent Exact Limb Blur (4.0 r/s)', () => {
+    window.star532.setChart('globe');
+    window.star532.setRate('native');
+    window.star532.setBlur('tent');
+    window.star532.setBlurMode('exact');
+    window.star532.setSpeed(4.0);
+    window.star532.setPlaying(true);
+  });
+
+  await measureCase('Play 120 Hz Stereographic Tent Flow (3.0 r/s)', () => {
     window.star532.setChart('stereo');
     window.star532.setRate('native');
-    window.star532.setBlur(2);
-    window.star532.setBlurMode('exact');
+    window.star532.setBlur('tent');
+    window.star532.setBlurMode('flow');
     window.star532.setSpeed(3.0);
     window.star532.setPlaying(true);
   });
 
-  await measureCase('Play 60 Hz Paced Sharp (3.0 r/s)', () => {
+  await measureCase('Play 60 Hz Paced Tent Flow (3.0 r/s)', () => {
     window.star532.setChart('globe');
     window.star532.setRate('60hz');
-    window.star532.setBlur(0);
+    window.star532.setBlur('tent');
+    window.star532.setBlurMode('flow');
     window.star532.setSpeed(3.0);
     window.star532.setPlaying(true);
   }, 900, { minFrames: 25 });
 
-  await measureCase('Rapid Wheel Bursts 120 Hz Sharp', () => {
+  await measureCase('Rapid Wheel Bursts 120 Hz Tent Flow', () => {
     window.star532.setPlaying(false);
     window.star532.setChart('globe');
     window.star532.setRate('native');
-    window.star532.setBlur(0);
+    window.star532.setBlur('tent');
+    window.star532.setBlurMode('flow');
   }, 900, {
     minFrames: 30,
     drive: async () => {
