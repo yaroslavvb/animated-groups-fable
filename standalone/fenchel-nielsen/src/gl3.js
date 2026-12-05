@@ -30,7 +30,7 @@ defineFlag('gl3.fastLabels', true, {
 defineFlag('gl3.twistDeadzone', true, {
   desc: 'Pinch-vs-twist dominance deadzone in Safari gesturechange and 2-finger touch so twisting does not drift zoom',
 });
-defineFlag('gl3.fastSliderMesh', false, {
+defineFlag('gl3.fastSliderMesh', true, {
   desc: 'Use coarse 3D surface tessellation while scrubbing sliders and snap back to full mesh at rest',
 });
 defineKnob('gl3.meshLod', ['full', 'coarse'], 'full');

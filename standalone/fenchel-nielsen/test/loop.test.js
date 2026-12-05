@@ -503,3 +503,115 @@ test('pacer.fastStepUp: quantized integer 120 Hz timestamps, stray short interva
   assert.equal(pacer.div(), 1);
   resetFlags();
 });
+
+test('loop.js dispatches slack on empty odd (!p.draw) beats at div>=2 and falls back when div===1 or idle', () => {
+  resetFlags();
+  const T60 = 1000 / 60;
+  const T120 = 1000 / 120;
+  const h = makeHarness(1000);
+  const pacer = attachFastStepUpPacer(createMotionPacer({ rate: '60hz', shutter: 2 }));
+  const events = [];
+  let keepGoing = true;
+  let serial = 0;
+
+  const lp = createFrameLoop({
+    ...h.opts,
+    perf: createPerf({ now: h.now }),
+    pacer,
+    onFrameEnd: (sn) => { events.push(`frameEnd:${sn}`); },
+    beforeFrame: (t) => {
+      const p = pacer.step(t, { policy: 'catch' });
+      if (!p.draw) return { run: false, keepGoing };
+      return { run: true, pace: p, keepGoing };
+    },
+    afterFrame: () => {
+      lp.armFrameEnd(++serial);
+      return { keepGoing };
+    },
+  });
+
+  try {
+    let armSlack = false;
+    let sliceSteps = 0;
+    lp.registerStage('work', () => {
+      events.push(`draw:${pacer.div()}`);
+      if (armSlack) {
+        armSlack = false;
+        lp.later('domain', () => {
+          sliceSteps++;
+          events.push(`slack:slice${sliceSteps}`);
+          h.advance(1.0);
+          return sliceSteps < 2;
+        }, 0.01);
+      }
+    }, { order: 10 });
+
+    // Ramp 60 -> 120 Hz so pacer locks div=2
+    let t = 1000;
+    lp.request('start');
+    for (let i = 0; i < 6; i++) {
+      if (i > 0) t += T60;
+      h.stepFrame(t);
+      h.flushFrameEnd(t + 2);
+    }
+    for (let i = 0; i < 4; i++) {
+      t += T120;
+      h.stepFrame(t);
+      h.flushFrameEnd(t + 2);
+    }
+    assert.equal(pacer.div(), 2, 'pacer locked at div=2');
+
+    // Clear log and advance until next draw beat queues 2-slice slack
+    events.length = 0;
+    sliceSteps = 0;
+    armSlack = true;
+    let drawBeatHit = false;
+    for (let i = 0; i < 3 && !drawBeatHit; i++) {
+      events.length = 0;
+      t += T120;
+      h.stepFrame(t);
+      h.flushFrameEnd(t + 2);
+      if (events.some((e) => e === 'draw:2')) drawBeatHit = true;
+    }
+    assert.equal(drawBeatHit, true, 'expected a draw beat at div=2');
+    // Crucial: slack MUST NOT have run on the busy draw beat!
+    assert.deepEqual(events.filter((e) => e.startsWith('slack:')), [], 'slack must not run on busy draw beat at div=2');
+    assert.equal(lp.stats().slackPending, 1);
+
+    // Next 120 Hz beat is an empty odd (!p.draw) beat -> Slice 1 runs here!
+    events.length = 0;
+    t += T120;
+    h.stepFrame(t);
+    h.flushFrameEnd(t + 2);
+    assert.deepEqual(events, ['slack:slice1'], 'Slice 1 must run on empty odd (!p.draw) beat');
+    assert.equal(lp.stats().slackPending, 1);
+
+    // Next 120 Hz beat is a draw beat -> Slice 2 MUST NOT run on this busy draw beat!
+    events.length = 0;
+    t += T120;
+    h.stepFrame(t);
+    h.flushFrameEnd(t + 2);
+    assert.equal(events.includes('draw:2'), true);
+    assert.equal(events.includes('slack:slice2'), false, 'Slice 2 must wait for next empty beat');
+
+    // Next empty odd beat -> Slice 2 runs cleanly!
+    events.length = 0;
+    t += T120;
+    h.stepFrame(t);
+    h.flushFrameEnd(t + 2);
+    assert.deepEqual(events, ['slack:slice2']);
+    assert.equal(lp.stats().slackPending, 0);
+
+    // Idle fallback: if motion stops on a draw beat while div=2, slack queued on that beat still drains!
+    events.length = 0;
+    keepGoing = false;
+    t += T120;
+    lp.later('idle-tail', () => { events.push('slack:idle-tail'); }, 4);
+    h.stepFrame(t);
+    h.flushFrameEnd(t + 2);
+    assert.equal(events.includes('slack:idle-tail'), true, 'slack must drain immediately when loop stops at rest');
+  } finally {
+    lp.close();
+    resetFlags();
+  }
+});

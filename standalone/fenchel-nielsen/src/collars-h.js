@@ -155,6 +155,18 @@ export function neckDepth(model, id) {
  */
 const DEEP = Math.exp(CUSP_DEEP);
 const CH5 = Math.cosh(0.5), SH5 = Math.sinh(0.5);
+const CONE_NB = 24, CONE_W = (2 * Math.PI) / CONE_NB, CONE_HW = CONE_W * 0.5;
+const CONE_COS_HW = Math.cos(CONE_HW), CONE_SIN_HW = Math.sin(CONE_HW);
+const CONE_BIN_COS = new Float64Array(CONE_NB), CONE_BIN_SIN = new Float64Array(CONE_NB);
+for (let b = 0; b < CONE_NB; b++) {
+  const ang = (b + 0.5) * CONE_W;
+  CONE_BIN_COS[b] = Math.cos(ang);
+  CONE_BIN_SIN[b] = Math.sin(ang);
+}
+const _coneOrdT = new Float64Array(CONE_NB);
+const _coneOrdCos = new Float64Array(CONE_NB);
+const _coneOrdSin = new Float64Array(CONE_NB);
+const TAN15 = Math.tan(Math.PI / 12), TAN30 = Math.tan(Math.PI / 6);
 
 // Pooled TileSets and scratch buffers for around() / feel()
 const _arTsPool = [];
@@ -171,14 +183,15 @@ let _hnCap = 2048;
 let _hnY = new Int32Array(_hnCap);
 let _hnPar = new Uint8Array(_hnCap);
 let _hnLb = new Float64Array(_hnCap);
+let _hnVer = new Int32Array(_hnCap);
 let _hnMc = new Float64Array(_hnCap * 9);
 function ensureHnCap(need) {
   if (need <= _hnCap) return;
   let cap = _hnCap;
   while (cap < need) cap <<= 1;
-  const nY = new Int32Array(cap), nP = new Uint8Array(cap), nL = new Float64Array(cap), nM = new Float64Array(cap * 9);
-  nY.set(_hnY); nP.set(_hnPar); nL.set(_hnLb); nM.set(_hnMc);
-  _hnCap = cap; _hnY = nY; _hnPar = nP; _hnLb = nL; _hnMc = nM;
+  const nY = new Int32Array(cap), nP = new Uint8Array(cap), nL = new Float64Array(cap), nV = new Int32Array(cap), nM = new Float64Array(cap * 9);
+  nY.set(_hnY); nP.set(_hnPar); nL.set(_hnLb); nV.set(_hnVer); nM.set(_hnMc);
+  _hnCap = cap; _hnY = nY; _hnPar = nP; _hnLb = nL; _hnVer = nV; _hnMc = nM;
 }
 
 class IdMinHeap {
@@ -263,6 +276,19 @@ function ensureHexSideTrig(H) {
   }
   H.sideSinh = s;
   H.sideInvS = invS;
+  H.coshR = Math.cosh(H.radius);
+  H.sinhR = Math.sinh(H.radius + 1e-9);
+  const vf = new Float64Array(m * 3), sf = new Float64Array(m * 3);
+  const sides = H.sides;
+  for (let k = 0; k < m; k++) {
+    const v = verts[k], sn = sides[k].n;
+    const o = k * 3;
+    vf[o] = v[0]; vf[o + 1] = v[1]; vf[o + 2] = v[2];
+    sf[o] = sn[0]; sf[o + 1] = sn[1]; sf[o + 2] = sn[2];
+  }
+  H.vFlat = vf;
+  H.sFlat = sf;
+  H.nv = m;
 }
 
 /**
@@ -270,20 +296,19 @@ function ensureHexSideTrig(H) {
  * to the hexagon `H` carried by `M`. Assumes `_arVx/_arVy/_arVz` already hold transformed `H.verts` when `vertsReady=true`.
  */
 function gapToXSeg(u0, u2, v0, v2, uvC, H, M, vertsReady = false) {
-  const verts = H.verts, sides = H.sides, m = verts.length;
   if (!H.sideInvS) ensureHexSideTrig(H);
-  const sideCosh = H.sideCosh;
+  const m = H.nv, vf = H.vFlat, sf = H.sFlat, sideCosh = H.sideCosh;
   const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
 
   let inU = !H.flat, inV = !H.flat;
-  for (let k = 0; k < m; k++) {
+  for (let k = 0, o = 0; k < m; k++, o += 3) {
     if (!vertsReady) {
-      const pt = verts[k], p0 = pt[0], p1 = pt[1], p2 = pt[2];
+      const p0 = vf[o], p1 = vf[o + 1], p2 = vf[o + 2];
       _arVx[k] = m0 * p0 + m1 * p1 + m2 * p2;
       _arVy[k] = m3 * p0 + m4 * p1 + m5 * p2;
       _arVz[k] = m6 * p0 + m7 * p1 + m8 * p2;
     }
-    const sn = sides[k].n, s0 = sn[0], s1 = sn[1], s2 = sn[2];
+    const s0 = sf[o], s1 = sf[o + 1], s2 = sf[o + 2];
     const n0 = m0 * s0 + m1 * s1 + m2 * s2;
     const n1 = m3 * s0 + m4 * s1 + m5 * s2;
     const n2 = m6 * s0 + m7 * s1 + m8 * s2;
@@ -383,10 +408,12 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
   for (let y = 0; y < nPants; y++) if (!geo.hc[y].sideInvS) ensureHexSideTrig(geo.hc[y]);
   const zCut = new Float64Array(nPants).fill(Infinity);
   let lastMaxRho = Infinity;
+  let coshMaxRho = Infinity;
   const updateZCut = (maxRho) => {
     if (maxRho === lastMaxRho) return;
     lastMaxRho = maxRho;
-    if (!Number.isFinite(maxRho)) { zCut.fill(Infinity); return; }
+    if (!Number.isFinite(maxRho)) { zCut.fill(Infinity); coshMaxRho = Infinity; return; }
+    coshMaxRho = Math.cosh(maxRho + slack + 1e-12);
     for (let y = 0; y < nPants; y++) zCut[y] = Math.cosh(maxRho + geo.hc[y].radius + ext + 1e-6);
   };
 
@@ -403,13 +430,14 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
   if (useFlat) _hnInUse = 1;
   const localNodes = useFlat ? null : [];
 
-  const pushNode = (y, par, Mc, lb) => {
+  const pushNode = (y, par, Mc, lb, ver = -1) => {
     if (useFlat) {
       const id = nodeCount++;
       if (id >= _hnCap) ensureHnCap(id + 1);
       _hnY[id] = y;
       _hnPar[id] = par;
       _hnLb[id] = lb;
+      _hnVer[id] = ver;
       const off = id * 9;
       _hnMc[off] = Mc[0]; _hnMc[off + 1] = Mc[1]; _hnMc[off + 2] = Mc[2];
       _hnMc[off + 3] = Mc[3]; _hnMc[off + 4] = Mc[4]; _hnMc[off + 5] = Mc[5];
@@ -417,7 +445,7 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
       heap.push(id, lb);
     } else {
       const id = localNodes.length;
-      localNodes.push({ y, par, Mc: Float64Array.from(Mc), lb });
+      localNodes.push({ y, par, Mc: Float64Array.from(Mc), lb, ver });
       heap.push(id, lb);
     }
   };
@@ -449,34 +477,42 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
     }
   }
   let looked = 0;
-  const upTo = (rho, wanted = null, maxRho = Infinity, flatWanted = null, wantedUsesLb = true) => {
+  const upTo = (rho, wanted = null, maxRho = Infinity, flatWanted = null, wantedUsesLb = true, getVer = null) => {
     updateZCut(maxRho);
     const hasMaxRho = Number.isFinite(maxRho);
+    const curVer = getVer ? getVer() : -1;
     // (no cell of a surface this page takes needs anywhere near 40000 tiles: more would be a walk gone wrong, and is not made)
     while (heap.size && heap.lbs[0] <= rho && looked++ < 40000) {
       const id = heap.pop();
-      let ty, tpar, tlb, m0, m1, m2, m3, m4, m5, m6, m7, m8;
+      let ty, tpar, tlb, tver, m0, m1, m2, m3, m4, m5, m6, m7, m8;
       if (useFlat) {
-        ty = _hnY[id]; tpar = _hnPar[id]; tlb = _hnLb[id];
+        ty = _hnY[id]; tpar = _hnPar[id]; tlb = _hnLb[id]; tver = _hnVer[id];
         const off = id * 9;
         m0 = _hnMc[off]; m1 = _hnMc[off + 1]; m2 = _hnMc[off + 2];
         m3 = _hnMc[off + 3]; m4 = _hnMc[off + 4]; m5 = _hnMc[off + 5];
         m6 = _hnMc[off + 6]; m7 = _hnMc[off + 7]; m8 = _hnMc[off + 8];
       } else {
         const nd = localNodes[id], M = nd.Mc;
-        ty = nd.y; tpar = nd.par; tlb = nd.lb;
+        ty = nd.y; tpar = nd.par; tlb = nd.lb; tver = nd.ver;
         m0 = M[0]; m1 = M[1]; m2 = M[2]; m3 = M[3]; m4 = M[4]; m5 = M[5]; m6 = M[6]; m7 = M[7]; m8 = M[8];
       }
       const H = geo.hc[ty], pp = st.pants[ty];
       if (flatWanted) {
-        const verts = H.verts, nv = verts.length;
-        for (let vi = 0; vi < nv; vi++) {
-          const v = verts[vi], v0 = v[0], v1 = v[1], v2 = v[2];
-          _arVx[vi] = m0 * v0 + m1 * v1 + m2 * v2;
-          _arVy[vi] = m3 * v0 + m4 * v1 + m5 * v2;
-          _arVz[vi] = m6 * v0 + m7 * v1 + m8 * v2;
+        // Skip redundant re-check on heap pop when tVersion did not change since push!
+        if (tver < 0 || tver !== curVer) {
+          const fastHit = flatWanted.quickAccept ? flatWanted.quickAccept(tlb, -1, m2, m5) : 0;
+          if (fastHit < 0) continue;
+          if (fastHit === 0) {
+            const vf = H.vFlat, nv = H.nv;
+            for (let vi = 0, o = 0; vi < nv; vi++, o += 3) {
+              const v0 = vf[o], v1 = vf[o + 1], v2 = vf[o + 2];
+              _arVx[vi] = m0 * v0 + m1 * v1 + m2 * v2;
+              _arVy[vi] = m3 * v0 + m4 * v1 + m5 * v2;
+              _arVz[vi] = m6 * v0 + m7 * v1 + m8 * v2;
+            }
+            if (!flatWanted(tlb, _arVx, _arVy, _arVz, nv, H, m2, m5, -1)) continue;
+          }
         }
-        if (!flatWanted(tlb, _arVx, _arVy, _arVz, nv, H)) continue;
       } else if (wanted) {
         const M = [m0, m1, m2, m3, m4, m5, m6, m7, m8];
         if (!wanted({ y: ty, par: tpar, Mc: M, lb: tlb }, H.verts.map((v) => apply(M, v)))) continue;
@@ -495,16 +531,15 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
             const mine = 'k' + e.k === key;
             if (mine && start.cusp && Math.abs(X0) + Math.abs(X1 + 1) + Math.abs(X2 - 1) < 1e-6) continue;
             const q2 = X2 + 1, qq = q2 * q2 - X0 * X0 - X1 * X1, qk = (q2 < 0 ? -1 : 1) / Math.sqrt(qq > 1e-300 ? qq : 1e-300);
-            _arV3[0] = X0 * qk; _arV3[1] = X1 * qk; _arV3[2] = q2 * qk;
-            if (seenH.add(-(e.k + 1), 0, _arV3, TileSet.slack(_arV3[2]))) horos.push({ X: [X0, X1, X2], own: mine });
+            const h0 = X0 * qk, h1 = X1 * qk, h2 = q2 * qk;
+            if (seenH.addXYZ(-(e.k + 1), 0, h0, h1, h2, TileSet.slack(h2))) horos.push({ X: [X0, X1, X2], own: mine });
           } else if (st.mirrorDouble) {
             const Pe = H.end[i].P;
             const p0 = m0 * Pe[0] + m1 * Pe[1] + m2 * Pe[2];
             const p1 = m3 * Pe[0] + m4 * Pe[1] + m5 * Pe[2];
             const p2 = m6 * Pe[0] + m7 * Pe[1] + m8 * Pe[2];
             const mine = 'k' + e.k === key;
-            _arV3[0] = p0; _arV3[1] = p1; _arV3[2] = p2;
-            if ((!mine || p2 > 1 + 1e-9) && seenP.add(-(e.k + 1), 0, _arV3, TileSet.slack(p2))) pts.push({ p: [p0, p1, p2], own: mine });
+            if ((!mine || p2 > 1 + 1e-9) && seenP.addXYZ(-(e.k + 1), 0, p0, p1, p2, TileSet.slack(p2))) pts.push({ p: [p0, p1, p2], own: mine });
           }
           continue;
         }
@@ -516,8 +551,8 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
           const mine = 'f' + e.f === key;
           if (mine && start.cusp && Math.abs(X0) + Math.abs(X1 + 1) + Math.abs(X2 - 1) < 1e-6) continue;
           const q2 = X2 + 1, qq = q2 * q2 - X0 * X0 - X1 * X1, qk = (q2 < 0 ? -1 : 1) / Math.sqrt(qq > 1e-300 ? qq : 1e-300);
-          _arV3[0] = X0 * qk; _arV3[1] = X1 * qk; _arV3[2] = q2 * qk;
-          if (seenH.add(e.f, 0, _arV3, TileSet.slack(_arV3[2]))) horos.push({ X: [X0, X1, X2], own: mine });
+          const h0 = X0 * qk, h1 = X1 * qk, h2 = q2 * qk;
+          if (seenH.addXYZ(e.f, 0, h0, h1, h2, TileSet.slack(h2))) horos.push({ X: [X0, X1, X2], own: mine });
           continue;
         }
         if (e.f !== undefined) {
@@ -526,8 +561,7 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
           const p1 = m3 * Pe[0] + m4 * Pe[1] + m5 * Pe[2];
           const p2 = m6 * Pe[0] + m7 * Pe[1] + m8 * Pe[2];
           const mine = 'f' + e.f === key;
-          _arV3[0] = p0; _arV3[1] = p1; _arV3[2] = p2;
-          if ((!mine || p2 > 1 + 1e-9) && seenP.add(e.f, 0, _arV3, TileSet.slack(p2))) pts.push({ p: [p0, p1, p2], own: mine });
+          if ((!mine || p2 > 1 + 1e-9) && seenP.addXYZ(e.f, 0, p0, p1, p2, TileSet.slack(p2))) pts.push({ p: [p0, p1, p2], own: mine });
           continue;
         }
         const cut = st.cuts[e.c], waist = cut.o !== undefined;
@@ -543,15 +577,14 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
           if (ownCut !== null && String(e.c) === ownCut && Math.abs(n2) < ownTol && n1 > 0) continue;
           const w = Math.sqrt(1 + n2 * n2), invW = 1 / w;
           const ft0 = n0 * n2 * invW, ft1 = n1 * n2 * invW, ft2 = w;
-          _arV3[0] = ft0 * CH5 - n0 * SH5; _arV3[1] = ft1 * CH5 - n1 * SH5; _arV3[2] = ft2 * CH5 - n2 * SH5;
-          if (!seenL.add(Number(e.c), 1, _arV3, TileSet.slack(_arV3[2]))) continue;
+          const l0 = ft0 * CH5 - n0 * SH5, l1 = ft1 * CH5 - n1 * SH5, l2 = ft2 * CH5 - n2 * SH5;
+          if (!seenL.addXYZ(Number(e.c), 1, l0, l1, l2, TileSet.slack(l2))) continue;
           lines.push({ n: [n0, n1, n2], own: 'c' + e.c === key, deep: dp, ch: deepCh[e.c], sh: deepSh[e.c] });
           continue;
         }
         if (ownCut !== null && String(e.c) === ownCut && Math.abs(n2) < ownTol) continue;
         const w = Math.sqrt(1 + n2 * n2), invW = 1 / w;
-        _arV3[0] = n0 * n2 * invW; _arV3[1] = n1 * n2 * invW; _arV3[2] = w;
-        if (!seenL.add(Number(e.c), 0, _arV3, TileSet.slack(w))) continue;
+        if (!seenL.addXYZ(Number(e.c), 0, n0 * n2 * invW, n1 * n2 * invW, w, TileSet.slack(w))) continue;
         const here = n2 < 0, face = waist ? 'c' + e.c + ((here ? e.s : 1 - e.s) ? '+' : '-') : 'c' + e.c;
         lines.push({ n: here ? [n0, n1, n2] : [-n0, -n1, -n2], own: face === key });
       }
@@ -563,60 +596,84 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
         if (oneSide && cy < -1e-9) continue;
         const cz = m6 * r2 + m7 * r5 + m8 * r8;
         if (cz > zCut[ry]) continue;
-        const cx = m0 * r2 + m1 * r5 + m2 * r8;
-        _arV3[0] = cx; _arV3[1] = cy; _arV3[2] = cz;
-        if (!seenT.add(ry, r.par, _arV3, TileSet.slack(cz))) continue;
         const r0 = R[0], r1 = R[1], r3 = R[3], r4 = R[4], r6 = R[6], r7 = R[7];
         const nrH = geo.hc[ry];
         if (isOriginPt) {
-          // For origin point, coshGap only needs row 2 (_arMc[6..8]) — skip rows 0..1 when lb > maxRho!
+          // For origin point, coshGap only needs row 2 (_arMc[6..8]) — reject cg > coshMaxRho BEFORE acosh & seenT.add!
           _arMc[6] = m6 * r0 + m7 * r3 + m8 * r6;
           _arMc[7] = m6 * r1 + m7 * r4 + m8 * r7;
           _arMc[8] = cz;
           const cg = coshGap(nrH, _arMc);
-          const lbC = Math.acosh(cz > 1 ? cz : 1) - nrH.radius - ext;
-          const lbG = (cg <= 1 ? 0 : Math.acosh(cg)) - slack;
-          let lb = lbG > lbC ? lbG : lbC;
-          if (!(lb > -1e9)) continue;
-          if (lb < 0) lb = 0;
-          if (hasMaxRho && lb > maxRho) continue;
-          _arMc[0] = m0 * r0 + m1 * r3 + m2 * r6; _arMc[1] = m0 * r1 + m1 * r4 + m2 * r7; _arMc[2] = cx;
-          _arMc[3] = m3 * r0 + m4 * r3 + m5 * r6; _arMc[4] = m3 * r1 + m4 * r4 + m5 * r7; _arMc[5] = cy;
-          if (flatWanted) {
-            const verts = nrH.verts, nv = verts.length;
-            const c0 = _arMc[0], c1 = _arMc[1], c2 = _arMc[2], c3 = _arMc[3], c4 = _arMc[4], c5 = _arMc[5], c6 = _arMc[6], c7 = _arMc[7], c8 = _arMc[8];
-            for (let vi = 0; vi < nv; vi++) {
-              const v = verts[vi], v0 = v[0], v1 = v[1], v2 = v[2];
-              _arVx[vi] = c0 * v0 + c1 * v1 + c2 * v2;
-              _arVy[vi] = c3 * v0 + c4 * v1 + c5 * v2;
-              _arVz[vi] = c6 * v0 + c7 * v1 + c8 * v2;
+          if (hasMaxRho && cg > coshMaxRho) continue;
+          const cx = m0 * r2 + m1 * r5 + m2 * r8;
+          if (!seenT.addXYZ(ry, r.par, cx, cy, cz, TileSet.slack(cz))) continue;
+          const cgPos = cg > 1 ? cg : 1;
+          const noCoshCheck = slack === 0 && cz <= cgPos * nrH.coshR;
+          let lb = -1, thFast = -1;
+          if (noCoshCheck) {
+            if (!(cg > -1e9)) continue;
+            thFast = cg > 1 ? Math.sqrt((cg - 1) / (cg + 1)) : 0;
+          } else {
+            const lbG = (cg <= 1 ? 0 : Math.acosh(cg)) - slack;
+            lb = lbG;
+            if (cz > cgPos * nrH.coshR) {
+              const lbC = Math.acosh(cz > 1 ? cz : 1) - nrH.radius - ext;
+              if (lbC > lb) lb = lbC;
             }
-            if (!flatWanted(lb, _arVx, _arVy, _arVz, nv, nrH)) continue;
+            if (!(lb > -1e9)) continue;
+            if (lb < 0) lb = 0;
+            if (hasMaxRho && lb > maxRho) continue;
           }
-          pushNode(ry, r.par, _arMc, lb);
+          if (flatWanted) {
+            const fastHit = flatWanted.quickAccept ? flatWanted.quickAccept(noCoshCheck ? (cg > 1 ? 1 : 0) : lb, thFast, cx, cy) : 0;
+            if (fastHit < 0) continue;
+            _arMc[0] = m0 * r0 + m1 * r3 + m2 * r6; _arMc[1] = m0 * r1 + m1 * r4 + m2 * r7; _arMc[2] = cx;
+            _arMc[3] = m3 * r0 + m4 * r3 + m5 * r6; _arMc[4] = m3 * r1 + m4 * r4 + m5 * r7; _arMc[5] = cy;
+            if (fastHit === 0) {
+              const vf = nrH.vFlat, nv = nrH.nv;
+              const c0 = _arMc[0], c1 = _arMc[1], c2 = _arMc[2], c3 = _arMc[3], c4 = _arMc[4], c5 = _arMc[5], c6 = _arMc[6], c7 = _arMc[7], c8 = _arMc[8];
+              for (let vi = 0, o = 0; vi < nv; vi++, o += 3) {
+                const v0 = vf[o], v1 = vf[o + 1], v2 = vf[o + 2];
+                _arVx[vi] = c0 * v0 + c1 * v1 + c2 * v2;
+                _arVy[vi] = c3 * v0 + c4 * v1 + c5 * v2;
+                _arVz[vi] = c6 * v0 + c7 * v1 + c8 * v2;
+              }
+              if (!flatWanted(noCoshCheck ? (cg > 1 ? 1 : 0) : lb, _arVx, _arVy, _arVz, nv, nrH, cx, cy, thFast)) continue;
+            }
+          } else {
+            _arMc[0] = m0 * r0 + m1 * r3 + m2 * r6; _arMc[1] = m0 * r1 + m1 * r4 + m2 * r7; _arMc[2] = cx;
+            _arMc[3] = m3 * r0 + m4 * r3 + m5 * r6; _arMc[4] = m3 * r1 + m4 * r4 + m5 * r7; _arMc[5] = cy;
+          }
+          if (noCoshCheck) {
+            lb = cg <= 1 ? 0 : Math.acosh(cg);
+            if (hasMaxRho && lb > maxRho) continue;
+          }
+          pushNode(ry, r.par, _arMc, lb, flatWanted ? curVer : -1);
         } else {
+          const cx = m0 * r2 + m1 * r5 + m2 * r8;
+          if (!seenT.addXYZ(ry, r.par, cx, cy, cz, TileSet.slack(cz))) continue;
           _arMc[0] = m0 * r0 + m1 * r3 + m2 * r6; _arMc[1] = m0 * r1 + m1 * r4 + m2 * r7; _arMc[2] = cx;
           _arMc[3] = m3 * r0 + m4 * r3 + m5 * r6; _arMc[4] = m3 * r1 + m4 * r4 + m5 * r7; _arMc[5] = cy;
           _arMc[6] = m6 * r0 + m7 * r3 + m8 * r6; _arMc[7] = m6 * r1 + m7 * r4 + m8 * r7; _arMc[8] = cz;
           let vertsReady = false;
           if (flatWanted && !wantedUsesLb) {
             // Check flatWanted BEFORE gapToXSeg — drops out-of-cone tiles before computing normals/segSeg/acosh!
-            const verts = nrH.verts, nv = verts.length;
+            const vf = nrH.vFlat, nv = nrH.nv;
             const c0 = _arMc[0], c1 = _arMc[1], c2 = _arMc[2], c3 = _arMc[3], c4 = _arMc[4], c5 = _arMc[5], c6 = _arMc[6], c7 = _arMc[7], c8 = _arMc[8];
-            for (let vi = 0; vi < nv; vi++) {
-              const v = verts[vi], v0 = v[0], v1 = v[1], v2 = v[2];
+            for (let vi = 0, o = 0; vi < nv; vi++, o += 3) {
+              const v0 = vf[o], v1 = vf[o + 1], v2 = vf[o + 2];
               _arVx[vi] = c0 * v0 + c1 * v1 + c2 * v2;
               _arVy[vi] = c3 * v0 + c4 * v1 + c5 * v2;
               _arVz[vi] = c6 * v0 + c7 * v1 + c8 * v2;
             }
-            if (!flatWanted(0, _arVx, _arVy, _arVz, nv, nrH)) continue;
+            if (!flatWanted(0, _arVx, _arVy, _arVz, nv, nrH, cx, cy)) continue;
             vertsReady = true;
           }
           let lb = computeLb(nrH, _arMc, cz, vertsReady);
           if (lb > -1e9) {
             if (lb < 0) lb = 0;
             if (hasMaxRho && lb > maxRho) continue;
-            pushNode(ry, r.par, _arMc, lb);
+            pushNode(ry, r.par, _arMc, lb, vertsReady ? curVer : -1);
           }
         }
       }
@@ -711,26 +768,71 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     const binIdx = new Int32Array(n), binMaxR = new Float64Array(nb);
     const ax = new Float64Array(n), ay = new Float64Array(n), az = new Float64Array(n);
     const vx = new Float64Array(n), vy = new Float64Array(n), vz = new Float64Array(n);
+    let allOriginRays = true, allUpAxisRays = true;
     for (let k = 0; k < n; k++) {
       binIdx[k] = binOf(k);
       const ak = A[k], vk = V[k];
       ax[k] = ak[0]; ay[k] = ak[1]; az[k] = ak[2];
       vx[k] = vk[0]; vy[k] = vk[1]; vz[k] = vk[2];
+      if (ak[0] !== 0 || ak[1] !== 0 || ak[2] !== 1 || vk[2] !== 0) allOriginRays = false;
+      if (ak[1] !== 0 || vk[0] !== 0 || vk[1] !== 1 || vk[2] !== 0) allUpAxisRays = false;
     }
     let nP = 0, nL = 0, nH = 0, top = RMAX, tVersion = 0;
+    const getVer = () => tVersion;
+    const DIV_GUARD = 1 + 1e-15;
+    const INV_DIV_GUARD = 1 - 1e-15;
+    let maxTOwn = TMAX, maxTOth = TMAX;
     const absorb = () => {
       const P = G.pts, L = G.lines, Hc = G.horos;
       const pLen = P.length, lLen = L.length, hLen = Hc.length;
       let changed = nP === 0 && nL === 0 && nH === 0 && top === RMAX;
       if (nP < pLen || nL < lLen || nH < hLen) {
-        for (let i = nP; i < pLen; i++) {
-          const item = P[i], p = item.p, p0 = p[0], p1 = p[1], p2 = p[2];
-          const arr = item.own ? tOwn : tOth;
-          for (let k = 0; k < n; k++) {
-            const B = vx[k] * p0 + vy[k] * p1 - vz[k] * p2;
+        if (allOriginRays) {
+          for (let i = nP; i < pLen; i++) {
+            const item = P[i], p = item.p, p0 = p[0], p1 = p[1], p2 = p[2], num = p2 - 1;
+            const maxT = item.own ? maxTOwn : maxTOth;
+            if (num * num > maxT * maxT * (p0 * p0 + p1 * p1) * (1 + 1e-12)) continue;
+            const arr = item.own ? tOwn : tOth;
+            const numLo = num * INV_DIV_GUARD;
+            for (let k = 0; k < n; k++) {
+              const B = vx[k] * p0 + vy[k] * p1;
+              if (!(B > 1e-9)) continue;
+              const cur = arr[k];
+              if (cur * B >= numLo) {
+                const t = num / B;
+                if (t < cur) { arr[k] = t; changed = true; }
+              }
+            }
+          }
+        } else if (allUpAxisRays) {
+          for (let i = nP; i < pLen; i++) {
+            const item = P[i], p = item.p, B = p[1];
             if (!(B > 1e-9)) continue;
-            const t = (az[k] * p2 - ax[k] * p0 - ay[k] * p1 - 1) / B;
-            if (t < arr[k]) { arr[k] = t; changed = true; }
+            const p0 = p[0], p2 = p[2], arr = item.own ? tOwn : tOth;
+            const bGuard = B * DIV_GUARD;
+            for (let k = 0; k < n; k++) {
+              const num = az[k] * p2 - ax[k] * p0 - 1;
+              const cur = arr[k];
+              if (num <= cur * bGuard) {
+                const t = num / B;
+                if (t < cur) { arr[k] = t; changed = true; }
+              }
+            }
+          }
+        } else {
+          for (let i = nP; i < pLen; i++) {
+            const item = P[i], p = item.p, p0 = p[0], p1 = p[1], p2 = p[2];
+            const arr = item.own ? tOwn : tOth;
+            for (let k = 0; k < n; k++) {
+              const B = vx[k] * p0 + vy[k] * p1 - vz[k] * p2;
+              if (!(B > 1e-9)) continue;
+              const num = az[k] * p2 - ax[k] * p0 - ay[k] * p1 - 1;
+              const cur = arr[k];
+              if (num <= cur * B * DIV_GUARD) {
+                const t = num / B;
+                if (t < cur) { arr[k] = t; changed = true; }
+              }
+            }
           }
         }
         for (let i = nL; i < lLen; i++) {
@@ -738,34 +840,94 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
           const arr = item.own ? tOwn : tOth;
           if (item.deep) {
             const ch = item.ch, sh = item.sh;
+            if (allUpAxisRays) {
+              const dNeg = ch + m1, dPos = ch - m1;
+              for (let k = 0; k < n; k++) {
+                const s = ax[k] * m0 - az[k] * m2 + sh;
+                const D = s < 0 ? dNeg : dPos;
+                if (!(D > 0)) continue;
+                const absS = s < 0 ? -s : s;
+                const cur = arr[k];
+                if (absS <= cur * D * DIV_GUARD) {
+                  const t = absS / D;
+                  if (t < cur) { arr[k] = t; changed = true; }
+                }
+              }
+            } else {
+              for (let k = 0; k < n; k++) {
+                const B = vx[k] * m0 + vy[k] * m1 - vz[k] * m2;
+                const s = ax[k] * m0 + ay[k] * m1 - az[k] * m2 + sh;
+                const D = s < 0 ? ch + B : ch - B;
+                if (!(D > 0)) continue;
+                const absS = s < 0 ? -s : s;
+                const cur = arr[k];
+                if (absS <= cur * D * DIV_GUARD) {
+                  const t = absS / D;
+                  if (t < cur) { arr[k] = t; changed = true; }
+                }
+              }
+            }
+          } else if (allUpAxisRays) {
+            const D = 1 - m1;
+            const dGuard = D * DIV_GUARD;
             for (let k = 0; k < n; k++) {
-              const B = vx[k] * m0 + vy[k] * m1 - vz[k] * m2;
-              const s = ax[k] * m0 + ay[k] * m1 - az[k] * m2 + sh;
-              const D = s < 0 ? ch + B : ch - B;
-              if (!(D > 0)) continue;
-              const t = Math.abs(s) / D;
-              if (t < arr[k]) { arr[k] = t; changed = true; }
+              const rawA = ax[k] * m0 - az[k] * m2;
+              const Ak = rawA > 0 ? rawA : 0;
+              if (Ak < 1e-9) {
+                if (0 < arr[k]) { arr[k] = 0; changed = true; }
+              } else if (D > 0) {
+                const cur = arr[k];
+                if (Ak <= cur * dGuard) {
+                  const t = Ak / D;
+                  if (t < cur) { arr[k] = t; changed = true; }
+                }
+              }
             }
           } else {
             for (let k = 0; k < n; k++) {
               const D = 1 - (vx[k] * m0 + vy[k] * m1 - vz[k] * m2);
               const rawA = ax[k] * m0 + ay[k] * m1 - az[k] * m2;
               const Ak = rawA > 0 ? rawA : 0;
-              if (!(Ak < 1e-9) && !(D > 0)) continue;
-              const t = Ak < 1e-9 ? 0 : Ak / D;
-              if (t < arr[k]) { arr[k] = t; changed = true; }
+              if (Ak < 1e-9) {
+                if (0 < arr[k]) { arr[k] = 0; changed = true; }
+              } else if (D > 0) {
+                const cur = arr[k];
+                if (Ak <= cur * D * DIV_GUARD) {
+                  const t = Ak / D;
+                  if (t < cur) { arr[k] = t; changed = true; }
+                }
+              }
             }
           }
         }
         for (let i = nH; i < hLen; i++) {
           const item = Hc[i], X = item.X, X0 = X[0], X1 = X[1], X2 = X[2];
           const arr = item.own ? tOwn : tOth;
-          for (let k = 0; k < n; k++) {
-            const D = 1 + (vx[k] * X0 + vy[k] * X1 - vz[k] * X2);
+          if (allUpAxisRays) {
+            const D = 1 + X1;
             if (!(D > 0)) continue;
-            const num = az[k] * X2 - ax[k] * X0 - ay[k] * X1 - 1;
-            const t = (num > 0 ? num : 0) / D;
-            if (t < arr[k]) { arr[k] = t; changed = true; }
+            const dGuard = D * DIV_GUARD;
+            for (let k = 0; k < n; k++) {
+              const num = az[k] * X2 - ax[k] * X0 - 1;
+              const posNum = num > 0 ? num : 0;
+              const cur = arr[k];
+              if (posNum <= cur * dGuard) {
+                const t = posNum / D;
+                if (t < cur) { arr[k] = t; changed = true; }
+              }
+            }
+          } else {
+            for (let k = 0; k < n; k++) {
+              const D = 1 + (vx[k] * X0 + vy[k] * X1 - vz[k] * X2);
+              if (!(D > 0)) continue;
+              const num = az[k] * X2 - ax[k] * X0 - ay[k] * X1 - 1;
+              const posNum = num > 0 ? num : 0;
+              const cur = arr[k];
+              if (posNum <= cur * D * DIV_GUARD) {
+                const t = posNum / D;
+                if (t < cur) { arr[k] = t; changed = true; }
+              }
+            }
           }
         }
       }
@@ -773,9 +935,12 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       if (!changed) return;
       tVersion++;
       binMaxR.fill(0); top = 0;
+      let mo = 0, mh = 0;
       const invHold = 1 / hold;
       for (let k = 0; k < n; k++) {
         const to = tOwn[k], th2 = tOth[k];
+        if (to > mo) mo = to;
+        if (th2 > mh) mh = th2;
         const r1 = hold * (to < TMAX ? Math.atanh(to) : RMAX);
         const r2 = overlap * (th2 < TMAX ? Math.atanh(th2) : RMAX);
         const rk = r1 < r2 ? r1 : r2;
@@ -785,18 +950,19 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
         const b = binIdx[k];
         if (R > binMaxR[b]) binMaxR[b] = R;
       }
+      maxTOwn = mo; maxTOth = mh;
       for (let b = 0; b < nb; b++) T[b] = Math.tanh(binMaxR[b]);
     };
     try {
       absorb();
-      const flatWanted = everything ? null : wantedFor(T, () => tVersion);
+      const flatWanted = everything ? null : wantedFor(T, getVer);
       for (let guard = 0; guard < 400; guard++) {
         const at = G.next();
         const maxRho = 2 * top + extra;
         // (what is farther than twice the reach cannot hold anything back; `extra`: the rays set out that far behind
         // the line the walk counts its distances from)
         if (!(at <= maxRho)) break;
-        G.upTo(Math.min(maxRho, at + STEP), null, maxRho, flatWanted, wantedUsesLb);
+        G.upTo(Math.min(maxRho, at + STEP), null, maxRho, flatWanted, wantedUsesLb, getVer);
         absorb();
       }
     } finally {
@@ -819,36 +985,118 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     return softenArr(rs, v, fast);
   };
   const INV_TAU = 1 / (2 * Math.PI);
+  const binOfVec = (cx, cy) => {
+    const ax = cx < 0 ? -cx : cx, ay = cy < 0 ? -cy : cy;
+    let sub;
+    if (ay <= ax) {
+      sub = ay < ax * TAN15 ? 0 : (ay < ax * TAN30 ? 1 : 2);
+    } else {
+      sub = ax < ay * TAN15 ? 5 : (ax < ay * TAN30 ? 4 : 3);
+    }
+    if (cx >= 0) return cy >= 0 ? sub : 23 - sub;
+    return cy >= 0 ? 11 - sub : 12 + sub;
+  };
+  const makeConeWantedFor = (T, getVer) => {
+    let ver = -1, maxT = 0;
+    const ordT = _coneOrdT, ordCos = _coneOrdCos, ordSin = _coneOrdSin;
+    const syncBins = () => {
+      const cv = getVer();
+      if (cv === ver) return;
+      ver = cv;
+      // Insertion sort 24 bins descending by T[b] so bin loop breaks early as soon as Tb < th!
+      for (let b = 0; b < CONE_NB; b++) {
+        const tb = T[b], bc = CONE_BIN_COS[b], bs = CONE_BIN_SIN[b];
+        let j = b;
+        while (j > 0 && ordT[j - 1] < tb) {
+          ordT[j] = ordT[j - 1]; ordCos[j] = ordCos[j - 1]; ordSin[j] = ordSin[j - 1];
+          j--;
+        }
+        ordT[j] = tb; ordCos[j] = bc; ordSin[j] = bs;
+      }
+      maxT = ordT[0];
+    };
+    const fn = (tlb, vx, vy, vz, m, _H, cx, cy, thPre = -1) => {
+      syncBins();
+      if (tlb <= 0) return maxT >= 0;
+      const th = thPre >= 0 ? thPre : Math.tanh(tlb * 0.5);
+      if (th > maxT) return false;
+      const rc2 = cx * cx + cy * cy;
+      if (!(rc2 > 1e-18)) return true;
+      const invRc = 1 / Math.sqrt(rc2);
+      const ux0 = cx * invRc, uy0 = cy * invRc;
+      let aLo = 0, bLo = 0, aHi = 0, bHi = 0, allFront = true;
+      for (let j = 0; j < m; j++) {
+        const x = vx[j], y = vy[j];
+        const a = x * ux0 + y * uy0;
+        if (!(a > 1e-12)) { allFront = false; break; }
+        const b = -x * uy0 + y * ux0;
+        if (j === 0) {
+          aLo = a; bLo = b; aHi = a; bHi = b;
+        } else {
+          if (b * aLo < bLo * a) { aLo = a; bLo = b; }
+          if (b * aHi > bHi * a) { aHi = a; bHi = b; }
+        }
+      }
+      let ux, uy, ch, sh;
+      if (allFront) {
+        const invLo = 1 / Math.sqrt(aLo * aLo + bLo * bLo);
+        const invHi = 1 / Math.sqrt(aHi * aHi + bHi * bHi);
+        const cLo = aLo * invLo, sLo = bLo * invLo, cHi = aHi * invHi, sHi = bHi * invHi;
+        const bx = cLo + cHi, by = sLo + sHi, blen2 = bx * bx + by * by;
+        if (!(blen2 > 1e-24)) return true;
+        const blen = Math.sqrt(blen2), invBlen = 1 / blen;
+        const mx = bx * invBlen, my = by * invBlen;
+        ux = ux0 * mx - uy0 * my;
+        uy = uy0 * mx + ux0 * my;
+        const cosH = blen * 0.5, sinH2 = 1 - cosH * cosH, sinH = sinH2 > 0 ? Math.sqrt(sinH2) : 0;
+        ch = cosH * CONE_COS_HW - sinH * CONE_SIN_HW;
+        sh = sinH * CONE_COS_HW + cosH * CONE_SIN_HW;
+      } else {
+        let lo = 0, hi = 0;
+        const base = Math.atan2(vy[0], vx[0]);
+        for (let j = 1; j < m; j++) {
+          let d = Math.atan2(vy[j], vx[j]) - base;
+          d -= 2 * Math.PI * Math.round(d * INV_TAU);
+          if (d < lo) lo = d;
+          if (d > hi) hi = d;
+        }
+        const half = (hi - lo) * 0.5 + CONE_HW;
+        if (half >= Math.PI) return true;
+        const mid = base + (lo + hi) * 0.5;
+        ux = Math.cos(mid); uy = Math.sin(mid);
+        ch = Math.cos(half); sh = Math.sin(half);
+      }
+      for (let i = 0; i < CONE_NB; i++) {
+        const Tb = ordT[i];
+        if (Tb < th) break;
+        const bc = ordCos[i], bs = ordSin[i];
+        const dot = ux * bc + uy * bs;
+        if (dot >= ch) return true;
+        const cr = ux * bs - uy * bc;
+        const ad = cr < 0 ? -cr : cr;
+        if (Tb * (dot * ch + ad * sh) >= th) return true;
+      }
+      return false;
+    };
+    // O(1) pre-vertex check: returns +1 (guaranteed accept: center bin >= th), -1 (guaranteed reject: th > maxT), 0 (need vertex check)
+    fn.quickAccept = (tlb, thPre, cx, cy) => {
+      syncBins();
+      if (tlb <= 0) return maxT >= 0 ? 1 : -1;
+      const th = thPre >= 0 ? thPre : Math.tanh(tlb * 0.5);
+      if (th > maxT) return -1;
+      if (T[binOfVec(cx, cy)] >= th) return 1;
+      return 0;
+    };
+    return fn;
+  };
   // ---- cone points: a ring, its rays counted from the direction the cone point's comma is turned to
   for (let f = 0; f < st.orders.length; f++) {
     if (st.orders[f] === Infinity) continue;                              // (a cusp: below)
     const h = geo.home[f], key = 'f' + f, Phi = mul(cornerFrame(geo, f), rot(starts[key] || 0));
     const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y: h.y, par: 0, M: inv(Phi) }, false, null, deeps);
-    const p = st.orders[f], n = ringFor(p), dirs = [], feet = [], NB = 24, w = (2 * Math.PI) / NB, hw = w * 0.5;
+    const p = st.orders[f], n = ringFor(p), dirs = [], feet = [], NB = CONE_NB;
     for (let k = 0; k < n; k++) { const a = (2 * Math.PI * k) / n; dirs.push([Math.cos(a), Math.sin(a), 0]); feet.push(ORIGIN); }
-    const wantedFor = (T) => (tlb, vx, vy, vz, m) => {
-      const th = Math.tanh(tlb * 0.5);
-      let lo = 0, hi = 0;
-      const base = Math.atan2(vy[0], vx[0]);
-      for (let j = 1; j < m; j++) {
-        let d = Math.atan2(vy[j], vx[j]) - base;
-        d -= 2 * Math.PI * Math.round(d * INV_TAU);
-        if (d < lo) lo = d;
-        if (d > hi) hi = d;
-      }
-      const mid = base + (lo + hi) * 0.5, half = (hi - lo) * 0.5 + hw;
-      for (let b = 0; b < NB; b++) {
-        const Tb = T[b];
-        if (Tb < th) continue;
-        let d = mid - (b + 0.5) * w;
-        d -= 2 * Math.PI * Math.round(d * INV_TAU);
-        const gap = Math.abs(d) - half;
-        if (gap <= 0) return true;
-        if (gap < Math.PI / 2 && Tb * Math.cos(gap) >= th) return true;
-      }
-      return false;
-    };
-    const felt = feel(G, n, feet, dirs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / n)), wantedFor, 0, true), blur = ((ROUND * n) / (2 * Math.PI)) ** 2;
+    const felt = feel(G, n, feet, dirs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / n)), makeConeWantedFor, 0, true), blur = ((ROUND * n) / (2 * Math.PI)) ** 2;
     if (make) {
       out[key] = make({ kind: 'cone', key, order: p, n, open: false, rs: felt, round: (a) => soften(a, blur), gap: (r) => ((2 * Math.PI) / n) * Math.sinh(r), reach: (r) => r,
         pt: (k, r) => { const a = (2 * Math.PI * k) / n; return apply(Phi, [Math.sinh(r) * Math.cos(a), Math.sinh(r) * Math.sin(a), Math.cosh(r)]); } });
@@ -873,54 +1121,106 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     const G = around(model, key, segStart(tx(-len / 2), len + h), { y: sd.y, par: 0, M: inv(K) }, true, String(c), deeps);
     const NB = Math.max(1, Math.ceil(len / 0.25)), wb = len / NB;
     const wantedFor = (T, getVer) => {
-      // Cache per-bin hyperbolic coefficients whenever T changes (only a few times per feature!)
-      const bKk = new Float64Array(NB), bT2 = new Float64Array(NB), bHyp = new Float64Array(NB);
-      const bLo = new Float64Array(NB), bHi = new Float64Array(NB);
-      for (let b = 0; b < NB; b++) { bLo[b] = first + b * wb; bHi[b] = first + (b + 1) * wb; }
-      let ver = -1;
+      // Cache per-bin hyperbolic coefficients whenever T changes (zero atanh/cosh per tile!)
+      const bKk = new Float64Array(NB), bT2 = new Float64Array(NB), bHyp = new Float64Array(NB), bYLim = new Float64Array(NB);
+      const bTLo = new Float64Array(NB), bTHi = new Float64Array(NB);
+      const bChLo = new Float64Array(NB), bShLo = new Float64Array(NB);
+      const bChHi = new Float64Array(NB), bShHi = new Float64Array(NB);
+      for (let b = 0; b < NB; b++) {
+        const lo = first + b * wb, hi = first + (b + 1) * wb;
+        bTLo[b] = Math.tanh(lo); bTHi[b] = Math.tanh(hi);
+        bChLo[b] = Math.cosh(lo); bShLo[b] = Math.sinh(lo);
+        bChHi[b] = Math.cosh(hi); bShHi[b] = Math.sinh(hi);
+      }
+      let ver = -1, maxYLim = Infinity;
       return (_tlb, vx, vy, vz, m, H) => {
         const cv = getVer();
         if (cv !== ver) {
           ver = cv;
+          let myl = -1;
           for (let b = 0; b < NB; b++) {
             const Tb = T[b];
-            if (!(Tb > 0)) { bKk[b] = 0; continue; }
+            if (!(Tb > 0)) { bKk[b] = 0; bYLim[b] = -1; continue; }
             const kk = 1 / (chd - Tb * shd), T2 = (Tb * chd - shd) * kk;
-            bKk[b] = kk; bT2[b] = T2; bHyp[b] = Math.hypot(kk, T2);
+            const hyp2 = kk * kk + T2 * T2;
+            bKk[b] = kk; bT2[b] = T2; bHyp[b] = Math.sqrt(hyp2);
+            let ylim = -1;
+            if (hyp2 >= 1) {
+              const den = 1 - T2 * T2;
+              ylim = den > 1e-12 ? (kk * T2 + Math.sqrt(hyp2 - 1)) / den : Infinity;
+            }
+            bYLim[b] = ylim;
+            if (ylim > myl) myl = ylim;
           }
+          maxYLim = myl;
         }
         const sideCosh = H.sideCosh, sideSinh = H.sideSinh, sideInvS = H.sideInvS;
-        let minRatio = 1, maxRatio = -1, ymin = Infinity;
+        let xMin = vx[0], zMin = vz[0], xMax = xMin, zMax = zMin, ymin = Infinity;
         for (let j = 0; j < m; j++) {
           const j2 = j + 1 < m ? j + 1 : 0;
           const p1 = vy[j], q1 = vy[j2];
-          const ratio = vx[j] / vz[j];
-          if (ratio < minRatio) minRatio = ratio;
-          if (ratio > maxRatio) maxRatio = ratio;
+          const xv = vx[j], zv = vz[j];
+          if (j > 0) {
+            if (xv * zMin < xMin * zv) { xMin = xv; zMin = zv; }
+            if (xv * zMax > xMax * zv) { xMax = xv; zMax = zv; }
+          }
           let low = p1 < q1 ? p1 : q1;
           const invS = sideInvS[j];
-          if (invS > 0) {
+          if (p1 > 0 && invS > 0) {
             const C = sideCosh[j], be = (q1 - p1 * C) * invS;
             if (be < 0 && -be * C < p1 * sideSinh[j]) {
               const d2 = p1 * p1 - be * be;
-              low = d2 > 0 ? Math.sqrt(d2) : 0;
+              if (d2 < low * low) low = d2 > 0 ? Math.sqrt(d2) : 0;
             }
           }
           if (low < ymin) ymin = low;
         }
-        const u1 = Math.atanh(minRatio < -1 + 1e-15 ? -1 + 1e-15 : (minRatio > 1 - 1e-15 ? 1 - 1e-15 : minRatio));
-        const u2 = Math.atanh(maxRatio < -1 + 1e-15 ? -1 + 1e-15 : (maxRatio > 1 - 1e-15 ? 1 - 1e-15 : maxRatio));
         if (ymin < 0) ymin = 0;
+        if (ymin > maxYLim) return false;
+        let r1 = xMin / zMin, r2 = xMax / zMax;
+        if (r1 < -1 + 1e-15) r1 = -1 + 1e-15; else if (r1 > 1 - 1e-15) r1 = 1 - 1e-15;
+        if (r2 < -1 + 1e-15) r2 = -1 + 1e-15; else if (r2 > 1 - 1e-15) r2 = 1 - 1e-15;
+        const tFirst = bTLo[0], tLast = bTHi[NB - 1];
+        // Disjoint right of all bins: only need ch1/sh1 (no overlap possible, no ch2/sh2)
+        if (r1 > tLast) {
+          const ch1 = 1 / Math.sqrt(1 - r1 * r1), sh1 = r1 * ch1;
+          const invSqrtY = 1 / Math.sqrt(1 + ymin * ymin);
+          for (let b = NB - 1; b >= 0; b--) {
+            if (ymin > bYLim[b]) continue;
+            const kk = bKk[b], T2 = bT2[b];
+            const most = T2 > 0 && ymin * kk <= T2 ? bHyp[b] : (kk + T2 * ymin) * invSqrtY;
+            if (ch1 * bChHi[b] - sh1 * bShHi[b] <= most) return true;
+          }
+          return false;
+        }
+        // Disjoint left of all bins: only need ch2/sh2
+        if (r2 < tFirst) {
+          const ch2 = 1 / Math.sqrt(1 - r2 * r2), sh2 = r2 * ch2;
+          const invSqrtY = 1 / Math.sqrt(1 + ymin * ymin);
+          for (let b = 0; b < NB; b++) {
+            if (ymin > bYLim[b]) continue;
+            const kk = bKk[b], T2 = bT2[b];
+            const most = T2 > 0 && ymin * kk <= T2 ? bHyp[b] : (kk + T2 * ymin) * invSqrtY;
+            if (bChLo[b] * ch2 - bShLo[b] * sh2 <= most) return true;
+          }
+          return false;
+        }
+        // Overlaps [tFirst, tLast]: check overlapping bins first (zero sqrt!), then check remaining bins
+        for (let b = 0; b < NB; b++) {
+          if (r1 <= bTHi[b] && r2 >= bTLo[b] && ymin <= bYLim[b]) return true;
+        }
+        const ch1 = 1 / Math.sqrt(1 - r1 * r1), sh1 = r1 * ch1;
+        const ch2 = 1 / Math.sqrt(1 - r2 * r2), sh2 = r2 * ch2;
         const invSqrtY = 1 / Math.sqrt(1 + ymin * ymin);
         for (let b = 0; b < NB; b++) {
-          const kk = bKk[b];
-          if (!(kk > 0)) continue;
-          const T2 = bT2[b];
+          if (ymin > bYLim[b]) continue;
+          const kk = bKk[b], T2 = bT2[b];
           const most = T2 > 0 && ymin * kk <= T2 ? bHyp[b] : (kk + T2 * ymin) * invSqrtY;
-          if (most < 1) continue;
-          const g1 = u1 - bHi[b], g2 = bLo[b] - u2;
-          const gap = g1 > 0 ? g1 : (g2 > 0 ? g2 : 0);
-          if (gap === 0 || Math.cosh(gap) <= most) return true;
+          if (r1 > bTHi[b]) {
+            if (ch1 * bChHi[b] - sh1 * bShHi[b] <= most) return true;
+          } else if (r2 < bTLo[b]) {
+            if (bChLo[b] * ch2 - bShLo[b] * sh2 <= most) return true;
+          }
         }
         return false;
       };
@@ -1039,31 +1339,9 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       } else {
         const baseF = cornerEndFrame(geo, st, hm.y, hm.i), sAng = starts[key] || 0, Phi = mul(baseF, rot(sAng));
         const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y: hm.y, par: 0, M: inv(Phi) }, false, null, deeps);
-        const n = ringFor(p), dirs = [], feet = [], NB = 24, w = (2 * Math.PI) / NB, hw = w * 0.5;
+        const n = ringFor(p), dirs = [], feet = [], NB = CONE_NB;
         for (let j = 0; j < n; j++) { const a = (2 * Math.PI * j) / n; dirs.push([Math.cos(a), Math.sin(a), 0]); feet.push(ORIGIN); }
-        const wantedFor = (T) => (tlb, vx, vy, vz, m) => {
-          const th = Math.tanh(tlb * 0.5);
-          let lo = 0, hi = 0;
-          const base = Math.atan2(vy[0], vx[0]);
-          for (let j = 1; j < m; j++) {
-            let d = Math.atan2(vy[j], vx[j]) - base;
-            d -= 2 * Math.PI * Math.round(d * INV_TAU);
-            if (d < lo) lo = d;
-            if (d > hi) hi = d;
-          }
-          const mid = base + (lo + hi) * 0.5, half = (hi - lo) * 0.5 + hw;
-          for (let b = 0; b < NB; b++) {
-            const Tb = T[b];
-            if (Tb < th) continue;
-            let d = mid - (b + 0.5) * w;
-            d -= 2 * Math.PI * Math.round(d * INV_TAU);
-            const gap = Math.abs(d) - half;
-            if (gap <= 0) return true;
-            if (gap < Math.PI / 2 && Tb * Math.cos(gap) >= th) return true;
-          }
-          return false;
-        };
-        const felt = feel(G, n, feet, dirs, NB, (j) => Math.min(NB - 1, Math.floor((j * NB) / n)), wantedFor), blur = ((ROUND * n) / (2 * Math.PI)) ** 2;
+        const felt = feel(G, n, feet, dirs, NB, (j) => Math.min(NB - 1, Math.floor((j * NB) / n)), makeConeWantedFor), blur = ((ROUND * n) / (2 * Math.PI)) ** 2;
         const Rloc = rot(sAng);
         if (make) {
           out[key] = make({ kind: 'cone', key, order: p, n, open: false, rs: felt, round: (a) => soften(a, blur), gap: (r) => ((2 * Math.PI) / n) * Math.sinh(r), reach: (r) => r,

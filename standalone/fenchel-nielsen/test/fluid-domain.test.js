@@ -1065,3 +1065,42 @@ test('picToDomBefore: the flat plane and the sphere', () => {
   assert.equal(picToDomBefore(s2, s0, domS), null, 'sphere: a turn of 0.9 in a frame is a jump');
   assert.equal(picToDomBefore(s1, e0, domS), null);
 });
+
+test('nearbySplatCopies caches domain._nearbyGroup and matches direct depth-4 BFS across compact & ideal domains', () => {
+  const R = rng(20261205);
+  for (const sig of ['3333', 'o33', '*2223', '23∞', '333*', 'oo', '22*∞', '22f']) {
+    const m = makeModel(parseSignature(sig));
+    const dom = buildFluidDomain(m);
+    assert.equal(dom._nearbyGroup, undefined, `${sig}: _nearbyGroup starts unpopulated`);
+
+    // Shallow clone with maxQ2: 0 bypasses the cached scan and executes the direct depth-4 BFS path.
+    const domDirect = {
+      ...dom,
+      _nearbyGroup: { mats: new Float64Array(0), count: 0, maxQ2: 0, maxRHyp: 99 },
+    };
+
+    let firstGroup = null;
+    const rHyp = dom.splatRadius * 1.1;
+    for (let k = 0; k < 10; k++) {
+      const a = R() * 2 * Math.PI;
+      const rr = 0.05 + 0.55 * R();
+      const q = foldPoint(dom, fromDisc(rr * Math.cos(a), rr * Math.sin(a))).q;
+      const v = [(R() - 0.5) * 1.2, (R() - 0.5) * 1.2];
+
+      const got = nearbySplatCopies(dom, q, v, rHyp);
+      assert.ok(dom._nearbyGroup && dom._nearbyGroup.count >= 1, `${sig} #${k}: _nearbyGroup populated`);
+      if (!firstGroup) firstGroup = dom._nearbyGroup;
+      else assert.equal(dom._nearbyGroup, firstGroup, `${sig} #${k}: _nearbyGroup reused without rebuild`);
+
+      const ref = nearbySplatCopies(domDirect, q, v, rHyp);
+      assert.equal(got.length, ref.length, `${sig} #${k}: copy count (${got.length} vs ${ref.length})`);
+      for (let i = 0; i < got.length; i++) {
+        // Match each copy (ties in z can appear in different order; verify exact set parity within 1e-7)
+        const match = ref.find((r) => dist(got[i].q, r.q) < 1e-6);
+        assert.ok(match, `${sig} #${k} copy ${i}: missing matching point in direct BFS`);
+        const dv = Math.hypot(got[i].v[0] - match.v[0], got[i].v[1] - match.v[1]);
+        assert.ok(dv < 1e-6 * (1 + Math.hypot(match.v[0], match.v[1])), `${sig} #${k} copy ${i}: velocity mismatch ${dv}`);
+      }
+    }
+  }
+});

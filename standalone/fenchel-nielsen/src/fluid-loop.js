@@ -23,6 +23,16 @@ const SLIDER_SLACK_STRIDE = 6;
 const NOOP_GPU = () => {};
 const DARK_FLUID_INK = [0.04, 0.05, 0.09];
 
+function readRealNow() {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.__perfRealNow === 'function') {
+    return globalThis.__perfRealNow();
+  }
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
+}
+
 function domainTopologyKey(m, shapeKey) {
   if (!m || !shapeKey) return '';
   if (m.kind === 'H') {
@@ -151,6 +161,11 @@ export function createFluidLoop(deps) {
   let pendingOldPicToDom = null;
   let stagedRebuild = null;
   let slackQueued = false;
+  let pendingSlackMs = 0;
+  let slackSlices = 0;
+  let slackTotalMs = 0;
+  let slackMaxMs = 0;
+  let lastUiKey = '';
 
   // Step-rate cadence state (for fluid.stepRate === 2; default 1 steps every frame identically)
   let stepTick = 0;
@@ -178,6 +193,7 @@ export function createFluidLoop(deps) {
 
   // Register perf stages upfront so column-major Float64Arrays are preallocated once
   const spanDomain = perf.registerStage('fluid.domain');
+  const spanDomainSlack = perf.registerStage('fluid.domain.slack');
   const spanJetsFeed = perf.registerStage('jets.feed');
 
   // Policy-free drsScale override cache (zero per-frame allocations)
@@ -224,6 +240,7 @@ export function createFluidLoop(deps) {
     const isFluid = isFluidPrint() && !!fluidDomain;
     const isJets = isFluid && printKind === 'jets';
     const curMode = inkMode();
+    lastUiKey = `${printKind}|${isFluid ? 1 : 0}|${curMode}`;
     if (stage2) {
       stage2.dataset.print = printKind;
       stage2.dataset.fluidMode = curMode;
@@ -287,97 +304,110 @@ export function createFluidLoop(deps) {
       return false;
     }
 
-    // Slice 1 (after Frame N handover): pure CPU domain + picToDom build, then yield so
-    // Slice 1b (buildJets when in Jets mode) and Slice 2 (WebGL remap + LUT bake + commit)
-    // each stay well inside a single 120 Hz touch slack window on mobile CPUs.
-    if (!stagedRebuild) {
-      const nextKey = domainShapeKey(m);
-      if (nextKey === fluidDomainKey) {
-        clearDeferredDomain();
+    const tSlack0 = readRealNow();
+    perf.startSpan(spanDomainSlack);
+    try {
+      // Slice 1 (after Frame N handover): pure CPU domain + picToDom build, then yield so
+      // Slice 1b (buildJets when in Jets mode) and Slice 2 (WebGL remap + LUT bake + commit)
+      // each stay well inside a single 120 Hz touch slack window on mobile CPUs.
+      if (!stagedRebuild) {
+        const nextKey = domainShapeKey(m);
+        if (nextKey === fluidDomainKey) {
+          clearDeferredDomain();
+          return false;
+        }
+        const nextTopo = domainTopologyKey(m, nextKey);
+        if (nextTopo !== fluidDomainTopo) {
+          stagedRebuild = null;
+          return false;
+        }
+        const next = buildFluidDomain(m);
+        if (!next) {
+          fluidDomain = null;
+          fluidDomainKey = nextKey;
+          fluidDomainTopo = '';
+          jetSet = null;
+          clearDeferredDomain();
+          fluidGL.setVisible(false);
+          syncFluidUI();
+          return false;
+        }
+        const printKind = deps.getPrintKind();
+        let newPicToDom = null;
+        if (fluidDomain.kind === 'H' && next.kind === 'H') {
+          newPicToDom = picToDomMatrix(m, next);
+        }
+        stagedRebuild = {
+          domain: next,
+          key: nextKey,
+          topo: nextTopo,
+          newPicToDom,
+          jets: null,
+          needsJets: printKind === 'jets',
+        };
+        slackQueued = true;
+        return true;
+      }
+
+      // Slice 1b (Jets only): build new jet packets on its own slack turn so buildFluidDomain + buildJets never stack.
+      if (stagedRebuild.needsJets) {
+        stagedRebuild.needsJets = false;
+        if (deps.getPrintKind() === 'jets') {
+          stagedRebuild.jets = buildJets(m, stagedRebuild.domain);
+        }
+        slackQueued = true;
+        return true;
+      }
+
+      // Slice 2 (after Frame N+1 handover): upload & remap GL domain and atomically commit state.
+      const staged = stagedRebuild;
+      stagedRebuild = null;
+      if (!fluidDomain || fluidDomain.kind !== staged.domain.kind || fluidDomainTopo !== staged.topo) {
         return false;
       }
-      const nextTopo = domainTopologyKey(m, nextKey);
-      if (nextTopo !== fluidDomainTopo) {
-        stagedRebuild = null;
-        return false;
+      const prevHadDomain = !!fluidDomain;
+      const effectiveOldPicToDom = pendingOldPicToDom;
+      let remapM = null;
+      if (
+        fluidDomain.kind === 'H' &&
+        staged.domain.kind === 'H' &&
+        effectiveOldPicToDom &&
+        effectiveOldPicToDom.M &&
+        staged.newPicToDom &&
+        staged.newPicToDom.M
+      ) {
+        remapM = mul(effectiveOldPicToDom.M, inv(staged.newPicToDom.M));
       }
-      const next = buildFluidDomain(m);
-      if (!next) {
-        fluidDomain = null;
-        fluidDomainKey = nextKey;
-        fluidDomainTopo = '';
-        jetSet = null;
-        clearDeferredDomain();
-        fluidGL.setVisible(false);
-        syncFluidUI();
-        return false;
-      }
+      fluidDomain = staged.domain;
+      fluidDomainKey = staged.key;
+      fluidDomainTopo = staged.topo;
+      lastDomainRebuildFrame = stepFrame;
       const printKind = deps.getPrintKind();
-      let newPicToDom = null;
-      if (fluidDomain.kind === 'H' && next.kind === 'H') {
-        newPicToDom = picToDomMatrix(m, next);
-      }
-      stagedRebuild = {
-        domain: next,
-        key: nextKey,
-        topo: nextTopo,
-        newPicToDom,
-        jets: null,
-        needsJets: printKind === 'jets',
-      };
-      slackQueued = true;
-      return true;
-    }
+      fluidGL.setTuning(printKind === 'jets' ? JET_ENGINE : null);
+      fluidGL.setDomain(staged.domain, { preserve: true, remapM, burst: printKind === 'fluid' });
+      jetSet = printKind === 'jets' ? carryJets(jetSet, staged.jets || buildJets(m, staged.domain)) : null;
+      fluidNeedsRender = true;
+      const nextUiKey = `${printKind}|${isFluidPrint() && !!fluidDomain ? 1 : 0}|${inkMode()}`;
+      if (!prevHadDomain || nextUiKey !== lastUiKey) syncFluidUI();
 
-    // Slice 1b (Jets only): build new jet packets on its own slack turn so buildFluidDomain + buildJets never stack.
-    if (stagedRebuild.needsJets) {
-      stagedRebuild.needsJets = false;
-      if (deps.getPrintKind() === 'jets') {
-        stagedRebuild.jets = buildJets(m, stagedRebuild.domain);
+      const curKey = domainShapeKey(m);
+      if (curKey !== staged.key) {
+        deferredDomainPending = true;
+        pendingOldPicToDom = staged.newPicToDom || captureOldPicToDom();
+      } else {
+        deferredDomainPending = false;
+        pendingOldPicToDom = null;
       }
-      slackQueued = true;
-      return true;
-    }
-
-    // Slice 2 (after Frame N+1 handover): upload & remap GL domain and atomically commit state.
-    const staged = stagedRebuild;
-    stagedRebuild = null;
-    if (!fluidDomain || fluidDomain.kind !== staged.domain.kind || fluidDomainTopo !== staged.topo) {
+      reqFrame('fluid-domain-slack');
       return false;
+    } finally {
+      perf.endSpan(spanDomainSlack, NOOP_GPU);
+      const dtSlack = Math.max(0, readRealNow() - tSlack0);
+      pendingSlackMs += dtSlack;
+      slackSlices++;
+      slackTotalMs += dtSlack;
+      if (dtSlack > slackMaxMs) slackMaxMs = dtSlack;
     }
-    const effectiveOldPicToDom = pendingOldPicToDom;
-    let remapM = null;
-    if (
-      fluidDomain.kind === 'H' &&
-      staged.domain.kind === 'H' &&
-      effectiveOldPicToDom &&
-      effectiveOldPicToDom.M &&
-      staged.newPicToDom &&
-      staged.newPicToDom.M
-    ) {
-      remapM = mul(effectiveOldPicToDom.M, inv(staged.newPicToDom.M));
-    }
-    fluidDomain = staged.domain;
-    fluidDomainKey = staged.key;
-    fluidDomainTopo = staged.topo;
-    lastDomainRebuildFrame = stepFrame;
-    const printKind = deps.getPrintKind();
-    fluidGL.setTuning(printKind === 'jets' ? JET_ENGINE : null);
-    fluidGL.setDomain(staged.domain, { preserve: true, remapM, burst: printKind === 'fluid' });
-    jetSet = printKind === 'jets' ? carryJets(jetSet, staged.jets || buildJets(m, staged.domain)) : null;
-    fluidNeedsRender = true;
-    syncFluidUI();
-
-    const curKey = domainShapeKey(m);
-    if (curKey !== staged.key) {
-      deferredDomainPending = true;
-      pendingOldPicToDom = staged.newPicToDom || captureOldPicToDom();
-    } else {
-      deferredDomainPending = false;
-      pendingOldPicToDom = null;
-    }
-    reqFrame('fluid-domain-slack');
-    return false;
   }
 
   function scheduleSliderSlack() {
@@ -552,6 +582,10 @@ export function createFluidLoop(deps) {
     lastRenderedShut = false;
     if (!isFluidPrint() || !fluidDomain || !fluidGL.isActive()) return false;
     if (!deps.isShown2()) return false;
+    if (pendingSlackMs > 0 && typeof perf.addCount === 'function') {
+      perf.addCount('fluidDomainSlackMs', pendingSlackMs);
+      pendingSlackMs = 0;
+    }
     ensureFluidDomain(true);
     if (!fluidDomain) return false;
     const m = deps.getModel();
@@ -979,7 +1013,7 @@ export function createFluidLoop(deps) {
     onPaintStart,
     onPaintMove,
     onPaintEnd,
-    stats: () => fluidGL.stats(),
+    stats: () => ({ ...fluidGL.stats(), slackSlices, slackTotalMs, slackMaxMs }),
     jetsState,
     jetsTune,
     jetsStep,
@@ -987,7 +1021,7 @@ export function createFluidLoop(deps) {
     painted: () => ({ strokes: paintStrokeCount, splats: paintSplatCount }),
     apiSlice: () => ({
       setFluidMode,
-      fluid: () => fluidGL.stats(),
+      fluid: () => ({ ...fluidGL.stats(), slackSlices, slackTotalMs, slackMaxMs }),
       fluidBurst,
       jets: jetsState,
       jetsTune,

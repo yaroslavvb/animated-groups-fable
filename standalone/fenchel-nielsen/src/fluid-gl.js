@@ -4,6 +4,7 @@
 
 import { chartGeom } from './chart.js';
 import { defineFlag, flag } from './flags.js';
+import { knob, knobDefs } from './knobs.js';
 import {
   createSphereFluidGL,
   SPHERE_SIM_RES_DESKTOP,
@@ -1390,13 +1391,36 @@ uniform vec4 uInv;
 uniform int uFrieze;
 uniform float uDt;
 uniform float uDissip;
+uniform float uSeepRate;
+uniform float uSeepCap;
+uniform int uSeepReach;
 out vec4 o;
 ` + HYP_GLSL + OCT_GLSL + `
+ivec2 sampleIdx(ivec2 c, int mode, int frieze, int res) {
+  if (mode == 1) {
+    int x = c.x - res * int(floor(float(c.x) / float(res)));
+    int y = frieze != 0 ? clamp(c.y, 0, res - 1) : (c.y - res * int(floor(float(c.y) / float(res))));
+    return ivec2(x, y);
+  }
+  if (mode == 2) {
+    if (c.x < 0) { c.x = -1 - c.x; c.y = res - 1 - c.y; }
+    else if (c.x >= res) { c.x = 2 * res - 1 - c.x; c.y = res - 1 - c.y; }
+    if (c.y < 0) { c.y = -1 - c.y; c.x = res - 1 - c.x; }
+    else if (c.y >= res) { c.y = 2 * res - 1 - c.y; c.x = res - 1 - c.x; }
+    return clamp(c, ivec2(0), ivec2(res - 1));
+  }
+  return clamp(c, ivec2(0), ivec2(res - 1));
+}
 void main() {
+  ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
+  ivec2 seepIj = ij;
   if (uFuseSync != 0) {
-    vec4 fDye = texelFetch(uFoldDye, ivec2(gl_FragCoord.xy), 0);
-    if (fDye.z <= 0.5) uv = fDye.xy;
+    vec4 fDye = texelFetch(uFoldDye, ij, 0);
+    if (fDye.z <= 0.5) {
+      uv = fDye.xy;
+      seepIj = clamp(ivec2(floor(uv * float(uRes))), ivec2(0), ivec2(uRes - 1));
+    }
   }
   vec2 vel = texture(uVelocity, uv).xy;
   vec2 uvPrev;
@@ -1418,10 +1442,31 @@ void main() {
     uvPrev = clamp(uv - (uDt / (2.0 * uDomHalf * lC)) * vel, 0.001, 0.999);
   }
   vec4 outC = uDissip * texture(uDye, uvPrev);
+  outC = clamp(outC, vec4(0.0), vec4(1.0));
+  if (uSeepRate > 0.0) {
+    float need = uSeepCap - outC.a;
+    if (need > 0.0) {
+      int s = uSeepReach;
+      int d = max(1, (7 * uSeepReach + 5) / 10);
+      vec4 sum = texelFetch(uDye, sampleIdx(seepIj + ivec2(s, 0), uMode, uFrieze, uRes), 0)
+               + texelFetch(uDye, sampleIdx(seepIj - ivec2(s, 0), uMode, uFrieze, uRes), 0)
+               + texelFetch(uDye, sampleIdx(seepIj + ivec2(0, s), uMode, uFrieze, uRes), 0)
+               + texelFetch(uDye, sampleIdx(seepIj - ivec2(0, s), uMode, uFrieze, uRes), 0)
+               + texelFetch(uDye, sampleIdx(seepIj + ivec2(d, d), uMode, uFrieze, uRes), 0)
+               + texelFetch(uDye, sampleIdx(seepIj - ivec2(d, d), uMode, uFrieze, uRes), 0)
+               + texelFetch(uDye, sampleIdx(seepIj + ivec2(d, -d), uMode, uFrieze, uRes), 0)
+               + texelFetch(uDye, sampleIdx(seepIj + ivec2(-d, d), uMode, uFrieze, uRes), 0);
+      float a = 0.125 * sum.a;
+      if (a > 1e-4) {
+        float add = min(need, uSeepRate * a);
+        outC = clamp(outC + add * vec4(sum.rgb / sum.a, 1.0), vec4(0.0), vec4(1.0));
+      }
+    }
+  }
   if (uMode == 1 && uFuseSync != 0 && uFrieze != 0) {
     outC *= smoothstep(0.0, 0.05, uv.y) * smoothstep(1.0, 0.95, uv.y);
   }
-  o = clamp(outC, vec4(0.0), vec4(1.0));
+  o = outC;
 }`;
 
 const MACCORMACK_DYE_FS = `#version 300 es
@@ -1440,6 +1485,9 @@ uniform vec4 uInv;
 uniform int uFrieze;
 uniform float uDt;
 uniform float uDissip;
+uniform float uSeepRate;
+uniform float uSeepCap;
+uniform int uSeepReach;
 out vec4 o;
 ` + HYP_GLSL + OCT_GLSL + `
 ivec2 sampleIdx(ivec2 c, int mode, int frieze, int res) {
@@ -1460,9 +1508,13 @@ ivec2 sampleIdx(ivec2 c, int mode, int frieze, int res) {
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
+  ivec2 seepIj = ij;
   if (uFuseSync != 0) {
     vec4 fDye = texelFetch(uFoldDye, ij, 0);
-    if (fDye.z <= 0.5) uv = fDye.xy;
+    if (fDye.z <= 0.5) {
+      uv = fDye.xy;
+      seepIj = clamp(ivec2(floor(uv * float(uRes))), ivec2(0), ivec2(uRes - 1));
+    }
   }
   vec2 vel = texture(uVelocity, uv).xy;
   vec2 uvBack;
@@ -1513,10 +1565,31 @@ void main() {
   vec4 cMax = max(max(s00, s10), max(s01, s11));
 
   vec4 outC = uDissip * clamp(phiCorr, cMin, cMax);
+  outC = clamp(outC, vec4(0.0), vec4(1.0));
+  if (uSeepRate > 0.0) {
+    float need = uSeepCap - outC.a;
+    if (need > 0.0) {
+      int s = uSeepReach;
+      int d = max(1, (7 * uSeepReach + 5) / 10);
+      vec4 sum = texelFetch(uDyeHat, sampleIdx(seepIj + ivec2(s, 0), uMode, uFrieze, uRes), 0)
+               + texelFetch(uDyeHat, sampleIdx(seepIj - ivec2(s, 0), uMode, uFrieze, uRes), 0)
+               + texelFetch(uDyeHat, sampleIdx(seepIj + ivec2(0, s), uMode, uFrieze, uRes), 0)
+               + texelFetch(uDyeHat, sampleIdx(seepIj - ivec2(0, s), uMode, uFrieze, uRes), 0)
+               + texelFetch(uDyeHat, sampleIdx(seepIj + ivec2(d, d), uMode, uFrieze, uRes), 0)
+               + texelFetch(uDyeHat, sampleIdx(seepIj - ivec2(d, d), uMode, uFrieze, uRes), 0)
+               + texelFetch(uDyeHat, sampleIdx(seepIj + ivec2(d, -d), uMode, uFrieze, uRes), 0)
+               + texelFetch(uDyeHat, sampleIdx(seepIj + ivec2(-d, d), uMode, uFrieze, uRes), 0);
+      float a = 0.125 * sum.a;
+      if (a > 1e-4) {
+        float add = min(need, uSeepRate * a);
+        outC = clamp(outC + add * vec4(sum.rgb / sum.a, 1.0), vec4(0.0), vec4(1.0));
+      }
+    }
+  }
   if (uMode == 1 && uFuseSync != 0 && uFrieze != 0) {
     outC *= smoothstep(0.0, 0.05, uv.y) * smoothstep(1.0, 0.95, uv.y);
   }
-  o = clamp(outC, vec4(0.0), vec4(1.0));
+  o = outC;
 }`;
 
 // Ink seeps into bare ground (the Jets print; off in the Fluid print). A texel that holds less ink than uCap takes
@@ -3551,10 +3624,88 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     cuspVisValid = true;
   }
 
-  function buildCuspPacing(dt) {
-    if (!flag('fluid.lazyCusp') || !cuspVisValid || cuspWarmupFrames < 6) return null;
+  function readCuspCadence(optsObj = null) {
+    const raw = optsObj && optsObj.cuspCadence ? optsObj.cuspCadence : readKnob('fluid.cuspCadence');
+    return (raw === 'half' || raw === 'zoom' || raw === 'off') ? raw : 'auto';
+  }
+
+  function isCuspZoomed(ci) {
+    return cuspVisValid && cuspVisCov60[ci] >= 0.55 && cuspVisMaxS[ci] >= 3.2;
+  }
+
+  function anyCuspZoomed() {
+    const nC = cuspGL ? Math.min(4, cuspGL.count()) : 0;
+    if (nC <= 0 || !cuspVisValid) return false;
+    for (let ci = 0; ci < nC; ci++) {
+      if (cuspVisCov60[ci] >= 0.55 && cuspVisMaxS[ci] >= 3.2) return true;
+    }
+    return false;
+  }
+
+  function buildCuspPacing(dt, cuspCadence = 'auto') {
     const nC = cuspGL ? cuspGL.count() : 0;
     if (nC <= 0) return null;
+    if (cuspCadence === 'off') return null;
+    if (cuspCadence === 'zoom') {
+      // Only reached when at least one cusp is zoomed close on screen (cov60 >= 0.25 && maxS >= 2.2).
+      for (let ci = 0; ci < nC; ci++) {
+        const pc = cuspPacingScratch[ci];
+        if (isCuspZoomed(ci)) {
+          pc.stepVel = true;
+          pc.stepDye = true;
+          pc.dtVel = dt;
+          pc.dtDye = dt;
+          pc.velScale = 1;
+          pc.dyeAdvect = null;
+        } else if (cuspVisMaxS[ci] > 0.45) {
+          const doVel = ((cuspTick + ci) % 3) === 0;
+          pc.stepVel = doVel;
+          pc.stepDye = true;
+          pc.dtVel = Math.min(1 / 20, dt * 3);
+          pc.dtDye = dt;
+          pc.velScale = 3;
+          pc.dyeAdvect = 'semilag';
+        } else {
+          pc.stepVel = false;
+          pc.stepDye = false;
+          pc.dtVel = dt;
+          pc.dtDye = dt;
+          pc.velScale = 1;
+          pc.dyeAdvect = 'semilag';
+        }
+      }
+      return cuspPacingScratch;
+    }
+    const useLazy = !!(flag('fluid.lazyCusp') && cuspVisValid && cuspWarmupFrames >= 6);
+    if (cuspCadence === 'half') {
+      // Round-robin stagger: at most 1 cusp steps velocity+pressure per frame (stride = max(2, nC)),
+      // keeping semilag+seep dye at full rate on visible cusps so there are zero FBO spikes or 30 Hz strobes.
+      const rrStride = Math.max(2, nC);
+      const activeSlot = cuspTick % rrStride;
+      for (let ci = 0; ci < nC; ci++) {
+        const pc = cuspPacingScratch[ci];
+        const maxS = useLazy ? cuspVisMaxS[ci] : 1.0;
+        if (maxS > 0.45) {
+          const doVel = activeSlot === ci;
+          pc.stepVel = doVel;
+          pc.stepDye = true;
+          pc.dtVel = Math.min(1 / 20, dt * rrStride);
+          pc.dtDye = dt;
+          pc.velScale = rrStride;
+          pc.dyeAdvect = 'semilag';
+        } else {
+          const doWarm = activeSlot === ci && ((Math.floor(cuspTick / rrStride) & 1) === 0);
+          pc.stepVel = doWarm;
+          pc.stepDye = doWarm;
+          pc.dtVel = Math.min(1 / 20, dt * rrStride * 2);
+          pc.dtDye = Math.min(1 / 20, dt * rrStride * 2);
+          pc.velScale = 1;
+          pc.dyeAdvect = 'semilag';
+        }
+      }
+      return cuspPacingScratch;
+    }
+    if (!useLazy) return null;
     for (let ci = 0; ci < nC; ci++) {
       const pc = cuspPacingScratch[ci];
       const maxS = cuspVisMaxS[ci];
@@ -4304,9 +4455,23 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     awakeUntilSim = Math.max(awakeUntilSim, simTime + durationSec);
   }
 
-  function updateDrs() {
+  const readKnob = (name) => (knobsGetter ? knobsGetter(name) : knob(name));
+
+  function updateDrs(stepOpts = null) {
     if (typeof performance === 'undefined') return;
     const now = performance.now();
+    const kRate = stepOpts && Number.isFinite(stepOpts.stepRate)
+      ? stepOpts.stepRate
+      : readKnob('fluid.stepRate');
+    const stepRate = Number.isFinite(kRate) && kRate > 1 ? kRate : 1;
+    const governorOn = flag('perf.governor') === true;
+    if (stepRate > 1 || governorOn) {
+      slowStreak = 0;
+      fastStreak = 0;
+      if (governorOn) drsScale = 1.0;
+      lastStepPerfNow = now;
+      return;
+    }
     if (lastStepPerfNow > 0) {
       const dtMs = now - lastStepPerfNow;
       if (dtMs > 3 && dtMs < 150) {
@@ -4508,19 +4673,26 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
     step(dtSec = 1 / 60, stepOpts = null) {
       if (!ready || lost || !active || !currentDomain) return false;
-      updateDrs();
+      updateDrs(stepOpts);
       const dt = Math.max(1 / 240, Math.min(1 / 20, Number.isFinite(dtSec) ? dtSec : 1 / 60));
       simTime += dt;
 
       if (currentDomain.kind === 'S') {
         const sg = ensureSphereGL();
         if (!sg) return false;
-        const kItersS = stepOpts && Number.isFinite(stepOpts.pressureIters)
-          ? stepOpts.pressureIters
-          : (knobsGetter ? knobsGetter('fluid.pressureIters') : undefined);
+        let kItersS = stepOpts && Number.isFinite(stepOpts.pressureIters) ? stepOpts.pressureIters : undefined;
+        if (kItersS === undefined) {
+          const rawK = readKnob('fluid.pressureIters');
+          if (Number.isFinite(rawK)) {
+            const kd = knobDefs()['fluid.pressureIters'];
+            // On phone, fluid.pressureIters defaults to H/E baseIters (10); keep Sphere's native 12 at Tier 0 unless overridden.
+            const unchangedPhoneDef = isPhone && kd && !kd.isForced && rawK === kd.def && rawK === PRESSURE_ITERS;
+            if (!unchangedPhoneDef) kItersS = rawK;
+          }
+        }
         const kAdvS = stepOpts && stepOpts.dyeAdvect
           ? stepOpts.dyeAdvect
-          : (knobsGetter ? knobsGetter('fluid.dyeAdvect') : undefined);
+          : readKnob('fluid.dyeAdvect');
         const useFuseS = !!flag('fluid.fusePasses');
         const hadSplats = splatQueue.length > 0;
         if (perfHooks) {
@@ -4563,17 +4735,20 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
       const kIters = stepOpts && Number.isFinite(stepOpts.pressureIters)
         ? stepOpts.pressureIters
-        : (knobsGetter ? knobsGetter('fluid.pressureIters') : undefined);
+        : readKnob('fluid.pressureIters');
       const pressureIters = Number.isFinite(kIters) && kIters >= 1 ? Math.round(kIters) : PRESSURE_ITERS;
       const kAdv = stepOpts && stepOpts.dyeAdvect
         ? stepOpts.dyeAdvect
-        : (knobsGetter ? knobsGetter('fluid.dyeAdvect') : undefined);
+        : readKnob('fluid.dyeAdvect');
       const dyeAdvect = kAdv === 'semilag' ? 'semilag' : 'maccormack';
+      const cuspCadence = readCuspCadence(stepOpts);
       const useBatchSplat = !!flag('fluid.batchSplat');
       const useFuse = !!flag('fluid.fusePasses');
       const mode = modeOfDomain(currentDomain);
-      const hasActiveCusps = mode === 0 && !!(cuspGL && cuspGL.count() > 0);
-      const cuspPacing = hasActiveCusps ? buildCuspPacing(dt) : null;
+      const hasCuspsOnDomain = mode === 0 && !!(cuspGL && cuspGL.count() > 0);
+      const cuspBypassed = !hasCuspsOnDomain || cuspCadence === 'off' || (cuspCadence === 'zoom' && !anyCuspZoomed());
+      const hasActiveCusps = hasCuspsOnDomain && !cuspBypassed;
+      const cuspPacing = hasActiveCusps ? buildCuspPacing(dt, cuspCadence) : null;
       if (hasActiveCusps) {
         cuspTick++;
         cuspWarmupFrames++;
@@ -4719,6 +4894,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         if (!useFuse) runSyncVel();
 
         const dyeDissip = Math.pow(dyeFade, dt * 60.0);
+        const effSeep = (seepRate > 0 && seepCap > 0) ? (1.0 - Math.pow(1.0 - seepRate, dt * 60.0)) : 0.0;
+        const reachScaled = Math.max(1, Math.round((seepReach * DYE_RES) / 512));      // (seepReach is in texels of a grid of 512)
+        const fuseAdvectSeep = dyeAdvect === 'semilag' && useFuse;
+
         gl.useProgram(advectDyeP.prog);
         gl.uniform1i(advectDyeP.u.uVelocity, velFbo.read.attach(0));
         gl.uniform1i(advectDyeP.u.uDye, dyeFbo.read.attach(1));
@@ -4732,6 +4911,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         setDomainModeUniforms(advectDyeP.u);
         gl.uniform1f(advectDyeP.u.uDt, dt);
         gl.uniform1f(advectDyeP.u.uDissip, dyeAdvect === 'semilag' ? dyeDissip : 1.0);
+        if (advectDyeP.u.uSeepRate !== undefined && advectDyeP.u.uSeepRate !== null) {
+          gl.uniform1f(advectDyeP.u.uSeepRate, fuseAdvectSeep ? effSeep : 0.0);
+          gl.uniform1f(advectDyeP.u.uSeepCap, seepCap);
+          gl.uniform1i(advectDyeP.u.uSeepReach, reachScaled);
+        }
 
         if (dyeAdvect === 'semilag') {
           blit(dyeFbo.write.fbo, DYE_RES, DYE_RES);
@@ -4754,6 +4938,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           setDomainModeUniforms(macCormackDyeP.u);
           gl.uniform1f(macCormackDyeP.u.uDt, dt);
           gl.uniform1f(macCormackDyeP.u.uDissip, dyeDissip);
+          if (macCormackDyeP.u.uSeepRate !== undefined && macCormackDyeP.u.uSeepRate !== null) {
+            gl.uniform1f(macCormackDyeP.u.uSeepRate, effSeep);
+            gl.uniform1f(macCormackDyeP.u.uSeepCap, seepCap);
+            gl.uniform1i(macCormackDyeP.u.uSeepReach, reachScaled);
+          }
           blit(dyeFbo.write.fbo, DYE_RES, DYE_RES);
           dyeFbo.swap();
         } else {
@@ -4778,25 +4967,30 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           setDomainModeUniforms(macCormackDyeP.u);
           gl.uniform1f(macCormackDyeP.u.uDt, dt);
           gl.uniform1f(macCormackDyeP.u.uDissip, dyeDissip);
+          if (macCormackDyeP.u.uSeepRate !== undefined && macCormackDyeP.u.uSeepRate !== null) {
+            gl.uniform1f(macCormackDyeP.u.uSeepRate, 0.0);
+            gl.uniform1f(macCormackDyeP.u.uSeepCap, seepCap);
+            gl.uniform1i(macCormackDyeP.u.uSeepReach, reachScaled);
+          }
           blit(dyeFbo.write.fbo, DYE_RES, DYE_RES);
           dyeFbo.swap();
         }
 
-        if (seepRate > 0 && seepCap > 0) {
+        if (!useFuse && effSeep > 0) {
           gl.useProgram(seepDyeP.prog);
           gl.uniform1i(seepDyeP.u.uDye, dyeFbo.read.attach(0));
           if (seepDyeP.u.uFoldDye !== undefined && seepDyeP.u.uFoldDye !== null) {
             gl.uniform1i(seepDyeP.u.uFoldDye, attachFoldDye(1));
           }
           if (seepDyeP.u.uFuseSync !== undefined && seepDyeP.u.uFuseSync !== null) {
-            gl.uniform1i(seepDyeP.u.uFuseSync, useFuse ? 1 : 0);
+            gl.uniform1i(seepDyeP.u.uFuseSync, 0);
           }
           setDomainModeUniforms(seepDyeP.u);
           gl.uniform1i(seepDyeP.u.uMode, mode);
           gl.uniform1i(seepDyeP.u.uRes, DYE_RES);
-          gl.uniform1f(seepDyeP.u.uRate, 1.0 - Math.pow(1.0 - seepRate, dt * 60.0));
+          gl.uniform1f(seepDyeP.u.uRate, effSeep);
           gl.uniform1f(seepDyeP.u.uCap, seepCap);
-          gl.uniform1i(seepDyeP.u.uReach, Math.max(1, Math.round((seepReach * DYE_RES) / 512)));      // (seepReach is in texels of a grid of 512)
+          gl.uniform1i(seepDyeP.u.uReach, reachScaled);
           blit(dyeFbo.write.fbo, DYE_RES, DYE_RES);
           dyeFbo.swap();
         }
@@ -4906,8 +5100,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         }
 
         const hasCusps = kindNow === 'H' && !!(cuspGL && cuspGL.count() > 0);
-        const bindCuspDisplay = (u) => {
-          if (hasCusps) {
+        const cuspCadenceR = readCuspCadence(args);
+        const bindCuspDisplay = (u, show = true) => {
+          if (hasCusps && show) {
             cuspGL.bindForDisplay(u, 0);
           } else {
             if (u.uCuspCount !== undefined && u.uCuspCount !== null) gl.uniform1i(u.uCuspCount, 0);
@@ -4969,7 +5164,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             gl.uniform1i(displayP.u.uMaxFoldSteps, MAX_FOLD_STEPS);
           }
 
-          bindCuspDisplay(displayP.u);
+          if (kindNow === 'H' && hasCusps && cuspCadenceR === 'zoom') {
+            const M = (picToDom && picToDom.M) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
+            updateCuspVisibility(currentDomain, G, cx, cy, Rpx, W, H, M);
+          }
+          const showCuspsFallback = hasCusps && cuspCadenceR !== 'off' && (cuspCadenceR !== 'zoom' || anyCuspZoomed());
+          bindCuspDisplay(displayP.u, showCuspsFallback);
 
           gl.bindVertexArray(emptyVao);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -5130,8 +5330,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           if (hasCusps && (!sameKey || !cuspVisValid)) {
             updateCuspVisibility(currentDomain, G, cx, cy, Rpx, W, H, M);
           }
+          const showCusps = hasCusps && cuspCadenceR !== 'off' && (cuspCadenceR !== 'zoom' || anyCuspZoomed());
           let anyCuspVis = false;
-          if (hasCusps) {
+          if (showCusps) {
             if (!cuspVisValid) {
               anyCuspVis = true;
             } else {
@@ -5141,11 +5342,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               }
             }
           }
-          const needCuspUv = hasCusps && !!displayUvCuspFmt;
-          const canCacheUv = !hasCusps
+          const needCuspUv = showCusps && !!displayUvCuspFmt;
+          const canCacheUv = !showCusps
             ? !!displayUvFmt
             : (needCuspUv || (!anyCuspVis && !!displayUvFmt));
           const activeUvFmt = needCuspUv ? displayUvCuspFmt : displayUvFmt;
+          if (displayUvFbo && displayUvFbo.isCusp !== needCuspUv) staticUvValid = false;
 
           if (!shut && canCacheUv && staticUvStreak >= 1 && !staticUvValid && (!isUhp || meshYMax > 0)) {
             if (!displayUvFbo || displayUvFbo.w !== wPx || displayUvFbo.h !== hPx || displayUvFbo.isCusp !== needCuspUv) {
@@ -5244,7 +5446,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               gl.uniform2f(dispH.u.uDomHalf, domHx, domHy);
               gl.uniform1i(dispH.u.uDyeRes, DYE_RES);
               gl.uniform1i(dispH.u.uFilter, shutFilter);
-              bindCuspDisplay(dispH.u);
+              bindCuspDisplay(dispH.u, showCusps);
             }
             gl.bindVertexArray(emptyVao);
             gl.drawArrays(gl.TRIANGLES, 0, drawVerts);

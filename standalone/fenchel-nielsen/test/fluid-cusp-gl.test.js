@@ -2,10 +2,11 @@
 // (src/fluid-cusp-gl.js), cusp frame extraction (src/fluid-domain.js), and hyperbolic fluid fixes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeModel, parseSignature, setLen, setTw } from '../src/model.js';
-import { buildFluidDomain, foldPoint, MAX_FLUID_CUSPS } from '../src/fluid-domain.js';
-import { apply, mdot } from '../src/hyp.js';
+import { makeModel, parseSignature, setLen, setTw, refresh } from '../src/model.js';
+import { buildFluidDomain, foldPoint, picToDomMatrix, MAX_FLUID_CUSPS } from '../src/fluid-domain.js';
+import { apply, mdot, mul, rot, tx } from '../src/hyp.js';
 import { setFlags } from '../src/flags.js';
+import { knob, knobDefs, setKnob, clearForcedKnobs } from '../src/knobs.js';
 import { createFluidGL, FLUID_SHADERS } from '../src/fluid-gl.js';
 import {
   MAX_CUSP_PATCHES,
@@ -430,6 +431,102 @@ test('createFluidCuspGL dispose releases all GL programs, textures, and FBOs', (
     assert.ok(env.events.deletedFbos >= 11);
     assert.ok(env.events.deletedTextures >= 11);
   } finally {
+    env.restore();
+  }
+});
+
+test('fluid.cuspCadence knob supports auto, half (round-robin <=1 cusp/frame), zoom (disc bypass / UHP zoom active), and off', () => {
+  const def = knobDefs()['fluid.cuspCadence'];
+  assert.ok(def, 'fluid.cuspCadence knob must be registered');
+  assert.deepEqual(def.levels, ['auto', 'half', 'zoom', 'off']);
+  assert.equal(def.def, 'auto');
+
+  const env = createMockWebGL2();
+  const cuspCountWrites = [];
+  const gl = globalThis.document.createElement('canvas').getContext('webgl2');
+  const origU1i = gl.uniform1i;
+  gl.uniform1i = (loc, v) => {
+    if (loc && loc.name === 'uCuspCount') cuspCountWrites.push(v);
+    origU1i(loc, v);
+  };
+  try {
+    clearForcedKnobs();
+    setKnob('fluid.cuspCadence', 'auto');
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+
+    // 1. 'half' on prominent 23i (1 cusp): velocity+pressure steps every 2nd frame, dye every frame via semilag+seep
+    const m23i = makeModel(parseSignature('23i'));
+    f.setDomain(buildFluidDomain(m23i), { preserve: false, burst: false });
+    const discArgs = { W: 800, H: 800, dpr: 2, chart: 'disc', picToDom: { kind: 'H', M: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, dark: true };
+    f.render(discArgs);
+    setKnob('fluid.cuspCadence', 'half');
+    let velFrames23i = 0, dyeFrames23i = 0;
+    for (let i = 0; i < 6; i++) {
+      env.events.drawsByTag.clear();
+      f.step(1 / 60, { pressureIters: 6, dyeAdvect: 'semilag' });
+      const pDraws = env.events.drawsByTag.get('CUSP_PRESSURE_FS') || 0;
+      const dDraws = env.events.drawsByTag.get('CUSP_ADVECT_DYE_FS') || 0;
+      assert.ok(pDraws === 0 || pDraws === 6, `23i half cadence must run 0 or 6 pressure draws/frame, got ${pDraws}`);
+      if (pDraws > 0) velFrames23i++;
+      if (dDraws > 0) dyeFrames23i++;
+      assert.equal(env.events.drawsByTag.get('CUSP_MACCORMACK_DYE_FS') || 0, 0);
+    }
+    assert.equal(velFrames23i, 3, '23i half cadence steps velocity on exactly 3 of 6 frames');
+    assert.equal(dyeFrames23i, 6, '23i half cadence steps semilag+seep dye on all 6 frames');
+
+    // 2. 'half' on multi-cusp iii (3 cusps): round-robin strictly steps AT MOST 1 cusp per frame (zero spikes!)
+    const m3i = makeModel(parseSignature('iii'));
+    f.setDomain(buildFluidDomain(m3i), { preserve: false, burst: false });
+    f.render(discArgs);
+    for (let i = 0; i < 6; i++) {
+      env.events.drawsByTag.clear();
+      f.step(1 / 60, { pressureIters: 6, dyeAdvect: 'semilag' });
+      const pDraws = env.events.drawsByTag.get('CUSP_PRESSURE_FS') || 0;
+      assert.ok(pDraws <= 6, `iii half cadence must step <= 1 cusp/frame (<=6 pressure draws), got ${pDraws}`);
+      assert.equal(env.events.drawsByTag.get('CUSP_ADVECT_DYE_FS'), 3, 'all 3 visible cusps keep 60 Hz dye advection');
+    }
+
+    // 3. 'zoom' on standard disc views (23i & iii): bypasses cuspGL completely (0 cusp FBOs, uCuspCount=0)
+    setKnob('fluid.cuspCadence', 'zoom');
+    for (const sig of ['23i', 'iii']) {
+      f.setDomain(buildFluidDomain(makeModel(parseSignature(sig))), { preserve: false, burst: false });
+      cuspCountWrites.length = 0;
+      f.render(discArgs);
+      assert.equal(cuspCountWrites[cuspCountWrites.length - 1], 0, `${sig} disc under zoom cadence must set uCuspCount=0`);
+      env.events.drawsByTag.clear();
+      f.step(1 / 60, { pressureIters: 6, dyeAdvect: 'semilag' });
+      assert.equal(env.events.drawsByTag.get('CUSP_PRESSURE_FS') || 0, 0, `${sig} disc under zoom cadence must run 0 cusp pressure passes`);
+      assert.equal(env.events.drawsByTag.get('CUSP_ADVECT_DYE_FS') || 0, 0, `${sig} disc under zoom cadence must run 0 cusp dye passes`);
+    }
+
+    // 4. 'zoom' on zoomed UHP 25i (exact user-25i-cusp-uhp view: cov60 >= 0.55 && maxS >= 3.2): activates cuspGL!
+    const m25i = makeModel(parseSignature('25i'));
+    m25i.st.view = mul(rot(1.6209946127), mul(tx(2.6315124494), rot(1.0365760769)));
+    refresh(m25i);
+    const d25i = buildFluidDomain(m25i);
+    f.setDomain(d25i, { preserve: false, burst: false });
+    const uhpZoomArgs = { W: 800, H: 600, dpr: 2, chart: 'uhp', picToDom: picToDomMatrix(m25i, d25i), dark: true };
+    cuspCountWrites.length = 0;
+    f.render(uhpZoomArgs);
+    assert.equal(cuspCountWrites[cuspCountWrites.length - 1], 1, 'zoomed 25i UHP under zoom cadence must activate uCuspCount=1');
+    env.events.drawsByTag.clear();
+    f.step(1 / 60, { pressureIters: 6 });
+    assert.equal(env.events.drawsByTag.get('CUSP_PRESSURE_FS'), 6, 'zoomed 25i UHP under zoom cadence must step cuspGL');
+
+    // 5. 'off' bypasses cuspGL completely even on zoomed 25i UHP (0 cusp FBOs, uCuspCount=0)
+    setKnob('fluid.cuspCadence', 'off');
+    assert.equal(knob('fluid.cuspCadence'), 'off');
+    cuspCountWrites.length = 0;
+    f.render(uhpZoomArgs);
+    assert.equal(cuspCountWrites[cuspCountWrites.length - 1], 0, 'off cadence must force uCuspCount=0 even on zoomed UHP');
+    env.events.drawsByTag.clear();
+    f.step(1 / 60, { pressureIters: 6 });
+    assert.equal(env.events.drawsByTag.get('CUSP_PRESSURE_FS') || 0, 0);
+    assert.equal(env.events.drawsByTag.get('CUSP_ADVECT_DYE_FS') || 0, 0);
+  } finally {
+    setKnob('fluid.cuspCadence', 'auto');
+    clearForcedKnobs();
     env.restore();
   }
 });

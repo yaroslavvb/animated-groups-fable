@@ -10,7 +10,7 @@ import {
 } from '../src/fluid-gl.js';
 import { createFluidLoop } from '../src/fluid-loop.js';
 import { setFlags, resetFlags } from '../src/flags.js';
-import { setKnob, clearForcedKnobs } from '../src/knobs.js';
+import { defineKnob, setKnob, forceKnobs, clearForcedKnobs } from '../src/knobs.js';
 import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats } from '../src/fluid-domain.js';
 import { makeModel, parseSignature, cutsOf, setLen, refresh } from '../src/model.js';
 
@@ -988,7 +988,27 @@ test('fast-path parity: batched wells (inkOnly), fused seep, sphere dyeRes doubl
     passes = 0;
     f.step(1 / 60);
     const passesWellWithSeep = passes;
-    assert.equal(passesWellWithSeep - passesWellNoSeep, 1, 'fused seepDyeP adds exactly 1 pass without extra syncDyeP');
+    assert.equal(passesWellWithSeep - passesWellNoSeep, 0, 'fused seep inside macCormackDyeP adds 0 extra FBO passes');
+
+    // Semilag + fused seep drops 1 more FBO pass vs MacCormack + fused seep (1 dye pass total)
+    f.queueSplat({ kind: 'H', copies: [{ q: [0, 0, 1], v: [0, 0] }], color: [1, 0, 0], radius: 0.06, dyeRadius: 0.06, inkOnly: true });
+    passes = 0;
+    f.step(1 / 60, { dyeAdvect: 'semilag' });
+    const passesWellSemilagSeep = passes;
+    assert.equal(passesWellWithSeep - passesWellSemilagSeep, 1, 'semilag + fused seep runs in 1 dye pass (-1 vs MacCormack)');
+
+    // Unfused fallback still runs explicit seepDyeP pass when seep > 0
+    setFlags({ 'fluid.fusePasses': false });
+    f.setTuning({ velFade: 0.992, dyeFade: 1, curl: 6, seep: 0 });
+    passes = 0;
+    f.step(1 / 60);
+    const passesUnfusedNoSeep = passes;
+    f.setTuning({ velFade: 0.992, dyeFade: 1, curl: 6, seep: 0.1, seepCap: 0.7, seepReach: 2 });
+    passes = 0;
+    f.step(1 / 60);
+    const passesUnfusedWithSeep = passes;
+    assert.equal(passesUnfusedWithSeep - passesUnfusedNoSeep, 1, 'unfused fallback runs explicit seepDyeP pass');
+    setFlags({ 'fluid.fusePasses': true });
 
     f.queueSplat({ kind: 'H', copies: [{ q: [0, 0, 1], v: [1, 0] }], color: [0, 1, 0], radius: 0.06, dyeRadius: 0.06 });
     passes = 0;
@@ -1098,6 +1118,99 @@ test('fastShutter uses zero-array DISPLAY_H_FAST_FS, bilinear shutter sampling, 
     assert.equal(f.stats().shut, null, 'S respects fluid.shutterTaps=0');
     setKnob('fluid.shutterTaps', 8);
   } finally {
+    resetFlags();
+    clearForcedKnobs();
+    env.restore();
+  }
+});
+
+test('updateDrs skips internal drsScale throttling under fluid.stepRate:2 or perf.governor, and phone Tier 0 preserves Sphere 12 pressureIters', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const prevNow = performance.now;
+  let fakeNow = 1000;
+  try {
+    globalThis.screen = { width: 390, height: 844 };
+    globalThis.window = {
+      innerWidth: 390,
+      innerHeight: 844,
+      matchMedia: () => ({ matches: true }),
+    };
+    performance.now = () => fakeNow;
+
+    resetFlags();
+    clearForcedKnobs();
+    defineKnob('fluid.stepRate', [1, 2], 1);
+    defineKnob('fluid.pressureIters', [14, 10, 8, 6, 4], 10);
+
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    assert.equal(f.stats().isPhone, true);
+    assert.equal(f.stats().isMobile, true);
+    assert.equal(f.stats().pressureIters, 10);
+
+    const domH = buildFluidDomain(makeModel(parseSignature('3333')));
+    f.setDomain(domH, { preserve: false, burst: false });
+
+    // 1. With fluid.stepRate: 2, 33.3 ms step gaps MUST NOT trip slowStreak or crush drsScale
+    setKnob('fluid.stepRate', 2);
+    for (let i = 0; i < 20; i++) {
+      fakeNow += 33.33;
+      f.step(1 / 30);
+    }
+    assert.equal(f.stats().drsScale, 1.0, 'stepRate:2 must never trigger internal updateDrs degradation');
+
+    // 2. With perf.governor active, even stepRate:1 at 33.3 ms gaps must not mutate internal drsScale
+    setKnob('fluid.stepRate', 1);
+    setFlags({ 'perf.governor': true });
+    for (let i = 0; i < 20; i++) {
+      fakeNow += 33.33;
+      f.step(1 / 60);
+    }
+    assert.equal(f.stats().drsScale, 1.0, 'perf.governor owns drsScale cleanly');
+
+    // 3. Legacy mobile updateDrs still activates when stepRate:1 and perf.governor is inactive
+    setFlags({ 'perf.governor': false });
+    for (let i = 0; i < 20; i++) {
+      fakeNow += 33.33;
+      f.step(1 / 60);
+    }
+    assert.ok(f.stats().drsScale < 0.8, `legacy mobile updateDrs still drops when unguarded (got ${f.stats().drsScale})`);
+
+    // Turning perf.governor back on restores internal drsScale to 1.0 so governor owns it cleanly
+    setFlags({ 'perf.governor': true });
+    fakeNow += 16.67;
+    f.step(1 / 60);
+    assert.equal(f.stats().drsScale, 1.0);
+
+    // 4. Phone Sphere Tier 0 keeps native 12 pressureIters when fluid.pressureIters is at unchanged H/E default (10)
+    const domS = buildFluidDomain(makeModel(parseSignature('2*2')));
+    f.setDomain(domS, { preserve: false, burst: false });
+    assert.equal(f.stats().pressureIters, 12);
+    let drawCalls = 0;
+    const origDraw = env.gl.drawArrays;
+    env.gl.drawArrays = () => { drawCalls++; origDraw(); };
+    // Unchanged phone default (10): Sphere runs 12 pressure iters
+    drawCalls = 0;
+    f.step(1 / 60);
+    const drawsDefault = drawCalls;
+    // Explicit Tier 1 (6 iters): Sphere drops 6 * 6 = 36 draws (no MRT on basic mock)
+    setKnob('fluid.pressureIters', 6);
+    drawCalls = 0;
+    f.step(1 / 60);
+    const drawsSix = drawCalls;
+    assert.equal(drawsDefault - drawsSix, (12 - 6) * 6, 'Phone Sphere Tier 0 must run native 12 pressure iters (not clamped to 10)');
+    // Explicitly forced 10 overrides Sphere down to 10
+    forceKnobs({ 'fluid.pressureIters': 10 });
+    drawCalls = 0;
+    f.step(1 / 60);
+    const drawsForcedTen = drawCalls;
+    assert.equal(drawsDefault - drawsForcedTen, (12 - 10) * 6, 'Explicitly forced fluid.pressureIters:10 overrides Sphere to 10');
+  } finally {
+    performance.now = prevNow;
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
     resetFlags();
     clearForcedKnobs();
     env.restore();

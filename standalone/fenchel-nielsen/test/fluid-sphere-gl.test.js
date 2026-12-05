@@ -497,11 +497,22 @@ test('MRT-6 and MRT-3 shaders compile cleanly and cut cubemap FBO passes from 16
     setFlags({ 'fluid.sphereDyeMrt': 0 });
   }
 
-  // Respects pressureIters and dyeAdvect='semilag' knobs
+  // Respects pressureIters and dyeAdvect='semilag' knobs (with fused seep -> 0 SEEP_DYE_FS passes!)
+  s6.drawsByProgram.clear();
   s6.offscreenDraws = 0;
   fboCount = 0;
-  assert.equal(solver6.step({ dt: 1 / 60, splats: null, seepRate: 0, pressureIters: 6, dyeAdvect: 'semilag' }), true);
+  assert.equal(solver6.step({ dt: 1 / 60, splats: null, seepRate: 0.1, pressureIters: 6, dyeAdvect: 'semilag' }), true);
+  assert.equal(s6.drawsByProgram.get('SEEP_DYE_FS') || 0, 0, 'semilag + fusePasses must fuse seep into ADVECT_DYE_FS');
+  assert.equal(s6.drawsByProgram.get('SYNC_DYE_FS') || 0, 0, 'semilag + fusePasses must fuse syncDye into ADVECT_DYE_FS');
+  assert.equal(s6.drawsByProgram.get('MACCORMACK_DYE_FS') || 0, 0);
+  assert.equal(s6.drawsByProgram.get('ADVECT_DYE_FS'), 2); // single MRT-3 cubemap dye pass
   assert.equal(fboCount, 14); // curl + vort + div + 6*press + gradSub + advVel + syncVel (12) + 2*advDye (MRT-3)
+
+  // Unfused semilag fallback runs explicit SEEP_DYE_FS and SYNC_DYE_FS passes cleanly
+  s6.drawsByProgram.clear();
+  assert.equal(solver6.step({ dt: 1 / 60, splats: null, seepRate: 0.1, pressureIters: 6, dyeAdvect: 'semilag', useFuse: false }), true);
+  assert.equal(s6.drawsByProgram.get('SEEP_DYE_FS'), 2);
+  assert.equal(s6.drawsByProgram.get('SYNC_DYE_FS'), 2);
 
   // Live toggle fluid.sphereMrt=false falls back to 6-face loop cleanly and back to MRT-6
   setFlags({ 'fluid.sphereMrt': false });

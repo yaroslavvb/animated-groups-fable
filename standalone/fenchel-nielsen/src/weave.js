@@ -813,54 +813,115 @@ export function rateOf(model, W) {
 // ---------------------------------------------------------------------------------------------------------------
 // the lines in the picture
 
+function feetHash(ix, iy, k) {
+  let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(k, 1597334677)) | 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b | 0);
+  h ^= h >>> 13;
+  return h;
+}
+
 /** Lines already listed, by class and by the foot of the picture's centre on them (and their direction: at the centre itself a foot says nothing). */
 class Feet {
-  constructor() {
-    this.map = new Map();
-    this.pts = new Float64Array(4096 * 4);
-    this.next = new Int32Array(4096);
-    this.len = 0;
+  constructor(initialCap = 4096) {
+    let cap = 256;
+    while (cap < initialCap) cap <<= 1;
+    this.cap = cap;
+    this.mask = cap - 1;
+    this.limit = (cap * 0.625) | 0;
+    this.gen = 1;
+    this.n = 0;
     this.crowded = 0;
+    this.slotGen = new Int32Array(cap);
+    this.slotIx = new Int32Array(cap);
+    this.slotIy = new Int32Array(cap);
+    this.slotK = new Int32Array(cap);
+    this.slotX = new Float64Array(cap);
+    this.slotY = new Float64Array(cap);
+    this.slotDx = new Float64Array(cap);
+    this.slotDy = new Float64Array(cap);
   }
   reset() {
-    this.map.clear();
-    this.len = 0;
+    this.n = 0;
     this.crowded = 0;
+    this.gen++;
+    if (this.gen >= 0x7fffffff) {
+      this.slotGen.fill(0);
+      this.gen = 1;
+    }
+  }
+  _grow() {
+    const oldCap = this.cap, oldGen = this.slotGen, oldIx = this.slotIx, oldIy = this.slotIy, oldK = this.slotK;
+    const oldX = this.slotX, oldY = this.slotY, oldDx = this.slotDx, oldDy = this.slotDy;
+    const g = this.gen;
+    const cap = oldCap << 1;
+    this.cap = cap;
+    this.mask = cap - 1;
+    this.limit = (cap * 0.625) | 0;
+    const slotGen = this.slotGen = new Int32Array(cap);
+    const slotIx = this.slotIx = new Int32Array(cap);
+    const slotIy = this.slotIy = new Int32Array(cap);
+    const slotK = this.slotK = new Int32Array(cap);
+    const slotX = this.slotX = new Float64Array(cap);
+    const slotY = this.slotY = new Float64Array(cap);
+    const slotDx = this.slotDx = new Float64Array(cap);
+    const slotDy = this.slotDy = new Float64Array(cap);
+    const mask = this.mask;
+    for (let i = 0; i < oldCap; i++) {
+      if (oldGen[i] !== g) continue;
+      const ix = oldIx[i], iy = oldIy[i], k = oldK[i];
+      let s = feetHash(ix, iy, k) & mask;
+      while (slotGen[s] === g) s = (s + 1) & mask;
+      slotGen[s] = g;
+      slotIx[s] = ix; slotIy[s] = iy; slotK[s] = k;
+      slotX[s] = oldX[i]; slotY[s] = oldY[i]; slotDx[s] = oldDx[i]; slotDy[s] = oldDy[i];
+    }
   }
   addXYZ(k, n0, n1, n2) {
     const w = Math.sqrt(1 + n2 * n2), q = n2 / (w + w * w), x = n0 * q, y = n1 * q, dx = n0 / w, dy = n1 / w;
     const Q = 8192, tol = 1e-9 + 1e-6 * (1 - x * x - y * y), fx = x * Q, fy = y * Q, ix = Math.floor(fx), iy = Math.floor(fy), tq = tol * Q;
-    const x0 = fx - ix < tq ? -1 : 0, x1 = fx - ix >= 1 - tq ? 1 : 0, y0 = fy - iy < tq ? -1 : 0, y1 = fy - iy >= 1 - tq ? 1 : 0;
-    const pts = this.pts, next = this.next;
-    for (let a = x0; a <= x1; a++) for (let b = y0; b <= y1; b++) {
-      let idx = this.map.get(((ix + a + 16384) * 32768 + (iy + b + 16384)) * 4096 + k);
-      while (idx !== undefined) {
-        const o = idx * 4;
-        if (Math.abs(pts[o] - x) < tol && Math.abs(pts[o + 1] - y) < tol && Math.abs(Math.abs(pts[o + 2] * dx + pts[o + 3] * dy) - 1) < 1e-6) return false;
-        const nx = next[idx];
-        idx = nx >= 0 ? nx : undefined;
+    const g = this.gen, mask = this.mask;
+    const slotGen = this.slotGen, slotIx = this.slotIx, slotIy = this.slotIy, slotK = this.slotK;
+    const slotX = this.slotX, slotY = this.slotY, slotDx = this.slotDx, slotDy = this.slotDy;
+    const h0 = feetHash(ix, iy, k);
+    let s = h0 & mask;
+    let cellCnt = 0;
+    while (slotGen[s] === g) {
+      if (slotIx[s] === ix && slotIy[s] === iy && slotK[s] === k) {
+        if (Math.abs(slotX[s] - x) < tol && Math.abs(slotY[s] - y) < tol && Math.abs(Math.abs(slotDx[s] * dx + slotDy[s] * dy) - 1) < 1e-6) return false;
+        cellCnt++;
+      }
+      s = (s + 1) & mask;
+    }
+    const rx = fx - ix, ry = fy - iy;
+    if (rx < tq || rx >= 1 - tq || ry < tq || ry >= 1 - tq) {
+      const x0 = rx < tq ? -1 : 0, x1 = rx >= 1 - tq ? 1 : 0, y0 = ry < tq ? -1 : 0, y1 = ry >= 1 - tq ? 1 : 0;
+      for (let a = x0; a <= x1; a++) for (let b = y0; b <= y1; b++) {
+        if (a === 0 && b === 0) continue;
+        const cx = ix + a, cy = iy + b;
+        let ns = feetHash(cx, cy, k) & mask;
+        while (slotGen[ns] === g) {
+          if (slotIx[ns] === cx && slotIy[ns] === cy && slotK[ns] === k) {
+            if (Math.abs(slotX[ns] - x) < tol && Math.abs(slotY[ns] - y) < tol && Math.abs(Math.abs(slotDx[ns] * dx + slotDy[ns] * dy) - 1) < 1e-6) return false;
+          }
+          ns = (ns + 1) & mask;
+        }
       }
     }
-    const key = ((ix + 16384) * 32768 + (iy + 16384)) * 4096 + k;
-    const head = this.map.get(key);
     // (lines of one class whose feet fall in one cell, a ten-thousandth wide, are the few that cross at one point. A
     // cell that fills up holds one line over and over, each time a little off: tiles that geometry's rough steps
     // have doubled. Those are let go, and the list says it is not to be trusted.)
-    if (head !== undefined) {
-      let cnt = 1, cur = head;
-      while (next[cur] >= 0) { cur = next[cur]; if (++cnt >= 64) { this.crowded++; return false; } }
-      if (cnt >= 64) { this.crowded++; return false; }
+    if (cellCnt >= 64) { this.crowded++; return false; }
+    if (this.n >= this.limit) {
+      this._grow();
+      const m2 = this.mask, sg2 = this.slotGen;
+      s = h0 & m2;
+      while (sg2[s] === g) s = (s + 1) & m2;
     }
-    const slot = this.len++;
-    if (slot >= next.length) {
-      const cap = next.length * 2;
-      const npts = new Float64Array(cap * 4); npts.set(pts); this.pts = npts;
-      const nnext = new Int32Array(cap); nnext.set(next); this.next = nnext;
-    }
-    const o = slot * 4;
-    this.pts[o] = x; this.pts[o + 1] = y; this.pts[o + 2] = dx; this.pts[o + 3] = dy;
-    this.next[slot] = head !== undefined ? head : -1;
-    this.map.set(key, slot);
+    this.slotGen[s] = g;
+    this.slotIx[s] = ix; this.slotIy[s] = iy; this.slotK[s] = k;
+    this.slotX[s] = x; this.slotY[s] = y; this.slotDx[s] = dx; this.slotDy[s] = dy;
+    this.n++;
     return true;
   }
   add(k, n) { return this.addXYZ(k, n[0], n[1], n[2]); }
@@ -891,18 +952,30 @@ export function linesOf(model, W, tiles, R) {
   if (!W.pack || !W.pack.size) return out;
   const seen = sharedFeet;
   seen.reset();
-  const both = kit.both, polys = kit.poly, pack = W.pack;
+  const both = kit.both, polys = kit.poly, pack = W.pack, hc = geo.hc;
+  const nY = hc.length;
+  const pkArr = new Array(nY * 2);
+  const zTileLim = new Float64Array(nY);
+  for (let y = 0; y < nY; y++) {
+    zTileLim[y] = Math.cosh(R + hc[y].radius + 1e-4);
+    const p0 = pack.get(2 * y);
+    pkArr[2 * y] = p0 || null;
+    pkArr[2 * y + 1] = both[y] ? (p0 || null) : (pack.get(2 * y + 1) || null);
+  }
   let work = 0;
   for (let ti = 0; ti < tiles.length; ti++) {
     const t = tiles[ti];
-    const pk = pack.get(both[t.y] ? 2 * t.y : 2 * t.y + t.par);
+    const pk = pkArr[2 * t.y + t.par];
     if (!pk) continue;
+    const M = t.Mc || mul(t.M, geo.C[t.y]);
+    const m8 = M[8];
+    if (m8 > zTileLim[t.y]) continue;
     // (a picture is a few thousand tiles and a few hundred lines to try in each: a million tries, and some tens of
     // thousands of lines. Where the numbers are far beyond the sliders tilesNear may hand over its 60 000 tiles, most
     // of them twice: the list then stops short, and says so)
     if ((work += pk.m) > MAX_TRIES || out.length > MAX_LINES) { out.capped = true; break; }
-    const M = t.Mc || mul(t.M, geo.C[t.y]), P = polys[t.y], snReal = P.snReal, snLen = snReal.length, a = pk.a, pm = pk.m;
-    const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
+    const P = polys[t.y], snReal = P.snReal, snLen = snReal.length, a = pk.a, pm = pk.m;
+    const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7];
     const o0 = -m6, o1 = -m7, o2 = m8;                                       // the picture's centre, in the tile's frame
     for (let j = 0, aj = 0; j < pm; j++, aj += 4) {
       const n0 = a[aj], n1 = a[aj + 1], n2 = a[aj + 2], s = o0 * n0 + o1 * n1 - o2 * n2;
@@ -911,7 +984,7 @@ export function linesOf(model, W, tiles, R) {
       let inside = true;
       for (let q = 0; q < snLen; q += 3) { if (f0 * snReal[q] + f1 * snReal[q + 1] - f2 * snReal[q + 2] > tol) { inside = false; break; } }
       if (!inside) continue;
-      const nx = m0 * n0 + m1 * n1 + m2 * n2, ny = m3 * n0 + m4 * n1 + m5 * n2, nz = m6 * n0 + m7 * n1 + m8 * n2, k = a[aj + 3];
+      const nx = m0 * n0 + m1 * n1 + m2 * n2, ny = m3 * n0 + m4 * n1 + m5 * n2, nz = -s, k = a[aj + 3];
       if (seen.addXYZ(k, nx, ny, nz)) out.push({ n: [nx, ny, nz], k });
     }
   }

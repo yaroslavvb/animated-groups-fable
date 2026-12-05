@@ -5,10 +5,12 @@
 import { apply, mdot, toDisc } from './hyp.js';
 import { tangentBasis } from './fluid-domain.js';
 import { defineFlag, flag } from './flags.js';
+import { defineKnob } from './knobs.js';
 
 defineFlag('fluid.batchSplat', true, { desc: 'Batch multi-jet velocity and dye splats into 1 vel + 1 dye pass with fused symmetry sync' });
 defineFlag('fluid.fusePasses', true, { desc: 'Fuse clearP and fold-LUT symmetry sync passes into simulation shaders' });
 defineFlag('fluid.lazyCusp', true, { desc: 'Gate or stagger offscreen/peripheral cusp velocity solves while keeping prominently visible cusps at full 60 Hz' });
+defineKnob('fluid.cuspCadence', ['auto', 'half', 'zoom', 'off'], 'auto');
 
 export const MAX_CUSP_PATCHES = 4;
 export const MAX_CUSP_SPLATS = 4;

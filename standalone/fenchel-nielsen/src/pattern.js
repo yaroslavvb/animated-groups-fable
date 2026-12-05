@@ -441,7 +441,7 @@ function getSceneMeta(geo, st) {
         else if (isVis) kind3 = 6;
       }
 
-      activeEnds.push({
+      const endObj = {
         e,
         f: e.f,
         k: e.k,
@@ -469,9 +469,18 @@ function getSceneMeta(geo, st) {
         twinT0, twinT1, twinK0, twinK1, twinKp0, twinKp1,
         n: (kind3 === 5 || kind3 === 6) ? end.n : null,
         kind3,
-      });
+      };
+      activeEnds.push(endObj);
     }
-    meta[y] = { top, collar, collarSegs, collarVerts, activeEnds };
+    let lineEnds = null;
+    for (let i = 0; i < activeEnds.length; i++) {
+      const k3 = activeEnds[i].kind3;
+      if (k3 === 5 || k3 === 6) {
+        if (!lineEnds) lineEnds = [activeEnds[i]];
+        else lineEnds.push(activeEnds[i]);
+      }
+    }
+    meta[y] = { top, collar, collarSegs, collarVerts, activeEnds, lineEnds };
   }
   geo._sceneMeta = meta;
   return meta;
@@ -590,7 +599,8 @@ export function extractTileFeats(geo, st, t) {
 // browser. In a page a timer does that; page.js gives its own clock instead (setSceneDefer), which also knows when the
 // frame's work has been measured. Outside a browser nothing runs it, and the tiles are walked inside the frame.
 let sceneDefer = typeof window !== 'undefined' && typeof setTimeout === 'function' ? (fn) => { setTimeout(fn, 0); } : null;
-const TILER_OPTS = { needM: false, defer: sceneDefer, warm: (geo, t) => { if (!t.feats) t.feats = extractTileFeats(geo, geo.st, t); }, uhpFrustum: null };
+const defaultWarmTile = (geo, t) => { if (!t.feats) t.feats = extractTileFeats(geo, geo.st, t); };
+const TILER_OPTS = { needM: false, defer: sceneDefer, warm: defaultWarmTile, uhpFrustum: null };
 /** Say how work that may wait until a frame is over is to be run: fn => (run fn later), or null for never (the tiles are then walked inside a frame). */
 export function setSceneDefer(fn) { sceneDefer = fn || null; TILER_OPTS.defer = sceneDefer; }
 
@@ -717,6 +727,7 @@ function createAnchorFeatureCache() {
     epoch: 0,
     lastR: NaN,
     needsCompact: false,
+    evictedSinceCompact: 0,
     hasSegs: false,
     seenP: new TileSet(512), seenR: new TileSet(256), seenK: new TileSet(128), seenE: new TileSet(128),
     seenC: new TileSet(256), seenI: new TileSet(128), seenJ: new TileSet(128),
@@ -732,6 +743,7 @@ function resetAnchorFeatureCache(fc, geo, R) {
   if (fc.epoch <= 0) fc.epoch = 1;
   fc.lastR = R;
   fc.needsCompact = false;
+  fc.evictedSinceCompact = 0;
   fc.hasSegs = false;
   fc.seenP.clear(); fc.seenR.clear(); fc.seenK.clear(); fc.seenE.clear();
   fc.seenC.clear(); fc.seenI.clear(); fc.seenJ.clear();
@@ -739,6 +751,85 @@ function resetAnchorFeatureCache(fc, geo, R) {
   fc.cones.length = 0; fc.cusps.length = 0; fc.ideal.length = 0;
   fc.corners.length = 0; fc.tips.length = 0; fc.rows.length = 0;
   fc.edges.length = 0; fc.funnels.length = 0; fc.lines.length = 0;
+}
+
+function createAnchorLineCache() {
+  return {
+    geo: null,
+    epoch: 0,
+    lastR: NaN,
+    needsCompact: false,
+    evictedSinceCompact: 0,
+    seenL: new NormKeySet(64),
+    seenF: new NormKeySet(64),
+    lines: [],
+    funnels: [],
+  };
+}
+
+function resetAnchorLineCache(lc, geo, R) {
+  lc.geo = geo;
+  lc.epoch = (lc.epoch + 1) | 0;
+  if (lc.epoch <= 0) lc.epoch = 1;
+  lc.lastR = R;
+  lc.needsCompact = false;
+  lc.evictedSinceCompact = 0;
+  lc.seenL.clear();
+  lc.seenF.clear();
+  lc.lines.length = 0;
+  lc.funnels.length = 0;
+}
+
+function ingestTileLinesIntoCache(lc, meta, t) {
+  const tf = t.feats;
+  if (tf) {
+    if (tf.funnels) {
+      const arr = tf.funnels, out = lc.funnels, seen = lc.seenF;
+      for (let k = 0; k < arr.length; k++) {
+        const fn = arr[k], na = fn.n;
+        const invLen = 1 / Math.sqrt(na[0] * na[0] + na[1] * na[1] + na[2] * na[2]);
+        if (seen.add(Number(fn.c) | 0, Math.round(na[0] * invLen * 2e5) | 0, Math.round(na[1] * invLen * 2e5) | 0, Math.round(na[2] * invLen * 2e5) | 0)) out.push(fn);
+      }
+    }
+    if (tf.lines) {
+      const arr = tf.lines, out = lc.lines, seen = lc.seenL;
+      for (let k = 0; k < arr.length; k++) {
+        const ln = arr[k], na = ln.n;
+        const invLen = 1 / Math.sqrt(na[0] * na[0] + na[1] * na[1] + na[2] * na[2]);
+        let a = na[0] * invLen, b = na[1] * invLen, c = na[2] * invLen;
+        if (c < -1e-9 || (Math.abs(c) <= 1e-9 && (a < -1e-9 || (Math.abs(a) <= 1e-9 && b < 0)))) {
+          a = -a; b = -b; c = -c;
+        }
+        if (seen.add(Number(ln.c) | 0, Math.round(a * 2e5) | 0, Math.round(b * 2e5) | 0, Math.round(c * 2e5) | 0)) out.push(ln);
+      }
+    }
+    return;
+  }
+  const lEnds = meta[t.y].lineEnds;
+  if (!lEnds) return;
+  const Ma = t.Ma || t.M;
+  const m0 = Ma[0], m1 = Ma[1], m2 = Ma[2], m3 = Ma[3], m4 = Ma[4], m5 = Ma[5], m6 = Ma[6], m7 = Ma[7], m8 = Ma[8];
+  const seenL = lc.seenL, seenF = lc.seenF, outL = lc.lines, outF = lc.funnels;
+  for (let i = 0; i < lEnds.length; i++) {
+    const em = lEnds[i], na = em.n;
+    const n0 = m0 * na[0] + m1 * na[1] + m2 * na[2];
+    const n1 = m3 * na[0] + m4 * na[1] + m5 * na[2];
+    const n2 = m6 * na[0] + m7 * na[1] + m8 * na[2];
+    const invLen = 1 / Math.sqrt(n0 * n0 + n1 * n1 + n2 * n2);
+    if (em.kind3 === 6) {
+      let a = n0 * invLen, b = n1 * invLen, c = n2 * invLen;
+      if (c < -1e-9 || (Math.abs(c) <= 1e-9 && (a < -1e-9 || (Math.abs(a) <= 1e-9 && b < 0)))) {
+        a = -a; b = -b; c = -c;
+      }
+      if (seenL.add(em.cInt, Math.round(a * 2e5) | 0, Math.round(b * 2e5) | 0, Math.round(c * 2e5) | 0)) {
+        outL.push({ c: em.c, mirror: em.isMirror, cross: em.isCross, arc: em.isArc, n: [n0, n1, n2] });
+      }
+    } else {
+      if (seenF.add(em.cInt, Math.round(n0 * invLen * 2e5) | 0, Math.round(n1 * invLen * 2e5) | 0, Math.round(n2 * invLen * 2e5) | 0)) {
+        outF.push({ c: em.c, n: [n0, n1, n2] });
+      }
+    }
+  }
 }
 
 function ingestTileIntoCache(fc, tf) {
@@ -816,18 +907,117 @@ function ingestTileIntoCache(fc, tf) {
   }
 }
 
+function sceneOnlyLinesH(
+  model, geo, st, tiles, R, tilerReset, useCache, shmax,
+  rv0, rv1, rv2, rv3, rv4, rv5, rv6, rv7, rv8, rvIsId,
+  hasUhp, tileFrustum, uTileCoreZ, uCos, uSin, uTileMaxDen, uXMin, uXMax, uTileSh,
+  lines, funnels,
+) {
+  const meta = geo._sceneMeta || getSceneMeta(geo, st);
+  if (!useCache) {
+    const sc = acquireSceneScratch();
+    const { seenL, seenF } = sc;
+    try {
+      for (let ti = 0; ti < tiles.length; ti++) {
+        const t = tiles[ti];
+        const lEnds = meta[t.y].lineEnds;
+        if (!lEnds) continue;
+        if (hasUhp && !tileFrustum) {
+          let tcx, tcy, tcz;
+          if (t.cz !== undefined) { tcx = t.cx; tcy = t.cy; tcz = t.cz; }
+          else if (t.Mc) { tcx = t.Mc[2]; tcy = t.Mc[5]; tcz = t.Mc[8]; }
+          if (tcz !== undefined && tcz > uTileCoreZ) {
+            const rx = uCos * tcx - uSin * tcy;
+            const ry = uSin * tcx + uCos * tcy;
+            const den = tcz - ry;
+            if (den > uTileMaxDen || rx < uXMin * den - uTileSh || rx > uXMax * den + uTileSh) continue;
+          }
+        }
+        const Ma = t.Ma || t.M;
+        const m0 = Ma[0], m1 = Ma[1], m2 = Ma[2], m3 = Ma[3], m4 = Ma[4], m5 = Ma[5], m6 = Ma[6], m7 = Ma[7], m8 = Ma[8];
+        for (let i = 0; i < lEnds.length; i++) {
+          const em = lEnds[i], na = em.n;
+          const n2 = m6 * na[0] + m7 * na[1] + m8 * na[2];
+          if (Math.abs(n2) > shmax) continue;
+          const n0 = m0 * na[0] + m1 * na[1] + m2 * na[2];
+          const n1 = m3 * na[0] + m4 * na[1] + m5 * na[2];
+          const invLen = 1 / Math.sqrt(n0 * n0 + n1 * n1 + n2 * n2);
+          if (em.kind3 === 6) {
+            let a = n0 * invLen, b = n1 * invLen, c = n2 * invLen, sgn = 1;
+            if (c < -1e-9 || (Math.abs(c) <= 1e-9 && (a < -1e-9 || (Math.abs(a) <= 1e-9 && b < 0)))) {
+              a = -a; b = -b; c = -c; sgn = -1;
+            }
+            if (!seenL.add(em.cInt, Math.round(a * 2e5) | 0, Math.round(b * 2e5) | 0, Math.round(c * 2e5) | 0)) continue;
+            const entry = { c: em.c, n: [sgn * n0, sgn * n1, sgn * n2] };
+            if (em.isMirror) entry.mirror = true;
+            if (em.isCross) entry.cross = true;
+            if (em.isArc) entry.arc = true;
+            lines.push(entry);
+          } else {
+            if (!seenF.add(em.cInt, Math.round(n0 * invLen * 2e5) | 0, Math.round(n1 * invLen * 2e5) | 0, Math.round(n2 * invLen * 2e5) | 0)) continue;
+            funnels.push({ c: em.c, n: [n0, n1, n2] });
+          }
+        }
+      }
+    } finally {
+      _scenePool.push(sc);
+    }
+    return;
+  }
+  let lc = model._lineCache;
+  if (!lc) lc = model._lineCache = createAnchorLineCache();
+  const evictLimit = Math.max(256, tiles.length * 2);
+  if (tilerReset || lc.geo !== geo || lc.needsCompact || R < lc.lastR || (lc.evictedSinceCompact >= evictLimit)) {
+    resetAnchorLineCache(lc, geo, R);
+  } else {
+    lc.lastR = R;
+  }
+  const lineEpoch = lc.epoch;
+  for (let ti = 0; ti < tiles.length; ti++) {
+    const t = tiles[ti];
+    if (t._lineEpoch === lineEpoch) continue;
+    t._lineEpoch = lineEpoch;
+    if (!t.Ma) t.Ma = t.M;
+    ingestTileLinesIntoCache(lc, meta, t);
+  }
+  const lcFunnels = lc.funnels;
+  for (let k = 0; k < lcFunnels.length; k++) {
+    const fn = lcFunnels[k], na = fn.n;
+    const n2 = rvIsId ? na[2] : (rv6 * na[0] + rv7 * na[1] + rv8 * na[2]);
+    if (Math.abs(n2) > shmax) continue;
+    funnels.push({ c: fn.c, n: rvIsId ? na : [rv0 * na[0] + rv1 * na[1] + rv2 * na[2], rv3 * na[0] + rv4 * na[1] + rv5 * na[2], n2] });
+  }
+  const lcLines = lc.lines;
+  for (let k = 0; k < lcLines.length; k++) {
+    const ln = lcLines[k], na = ln.n;
+    const n2 = rvIsId ? na[2] : (rv6 * na[0] + rv7 * na[1] + rv8 * na[2]);
+    if (Math.abs(n2) > shmax) continue;
+    const n = rvIsId ? na : [rv0 * na[0] + rv1 * na[1] + rv2 * na[2], rv3 * na[0] + rv4 * na[1] + rv5 * na[2], n2];
+    const entry = { c: ln.c, n };
+    if (ln.mirror) entry.mirror = true;
+    if (ln.cross) entry.cross = true;
+    if (ln.arc) entry.arc = true;
+    lines.push(entry);
+  }
+  if (lc.evictedSinceCompact >= Math.max(128, tiles.length >> 1) && lcLines.length + lcFunnels.length > 2.2 * (lines.length + funnels.length) + 512) {
+    lc.needsCompact = true;
+  }
+}
+
 export function scene(model, R, opts = null) {
+  const onlyLines = !!(opts && opts.onlyLines);
   if (model.kind === 'B') {
     return { kind: 'B', cones: [], rows: [], lines: [], corners: [], segs: [], edges: [], cusps: [], ideal: [], tips: [], rims: [] };
   }
   if (model.kind === 'S') {
     if (!opts || opts.cache !== false) protoStats.frames++;
-    return sceneSphere(model.st);
+    const r = sceneSphere(model.st);
+    return onlyLines ? { ...r, cones: [], rows: [], corners: [], segs: [], edges: [], cusps: [], ideal: [], tips: [] } : r;
   }
   if (model.kind === 'E') {
     if (!opts || opts.cache !== false) protoStats.frames++;
-    if (model.euclid) return sceneEuclid(model.st, R);
-    return { ...sceneFlat(model.st, R), rows: [], corners: [], segs: [], cusps: [], ideal: [], tips: [] };
+    const r = model.euclid ? sceneEuclid(model.st, R) : { ...sceneFlat(model.st, R), rows: [], corners: [], segs: [], cusps: [], ideal: [], tips: [] };
+    return onlyLines ? { kind: 'E', cones: [], rows: [], lines: r.lines || [], corners: [], segs: [], edges: [], cusps: [], ideal: [], tips: [], funnels: [] } : r;
   }
   if (model.st.elementary) {
     if (!opts || opts.cache !== false) protoStats.frames++;
@@ -838,6 +1028,9 @@ export function scene(model, R, opts = null) {
     const funnels = elem === 'ff'
       ? [{ c: 1, s: 0, n: nOpp }, { c: 1, s: 1, n: nWaist }]
       : [{ c: 1, n: nOpp }, { c: 1, n: nWaist }];
+    if (onlyLines) {
+      return { kind: 'H', cones: [], rows: [], lines, corners: [], segs: [], edges: [], cusps: [], ideal: [], tips: [], tiles, funnels, rungs: [] };
+    }
     const rows = [], edges = [], rungs = [];
     const rungH = Math.min(0.45, Math.max(0.18, 0.18 * L)), chH = Math.cosh(rungH), shH = Math.sinh(rungH);
     const seenK = new Set();
@@ -997,22 +1190,36 @@ export function scene(model, R, opts = null) {
   }
   const hasIdealCull = hasUhp && Number.isFinite(idealMaxDen);
   const useCache = !opts || opts.cache !== false;
-  let tiles, rv, tilerReset = false;
+  let tiles, rv, tilerReset = false, tilerEvicted = 0;
   if (useCache) {
     if (!model._tiler) model._tiler = createIncrementalTiler();
     // Keep tiler cached at stable base R so velocity/LOD ramps preserve 96%+ tile reuse.
     TILER_OPTS.uhpFrustum = tileFrustum;
-    const res = model._tiler.update(geo, R, null, null, TILER_OPTS);
-    TILER_OPTS.uhpFrustum = null;
+    TILER_OPTS.warm = onlyLines ? null : defaultWarmTile;
+    let res;
+    try {
+      res = model._tiler.update(geo, R, null, null, TILER_OPTS);
+    } finally {
+      TILER_OPTS.uhpFrustum = null;
+      TILER_OPTS.warm = defaultWarmTile;
+    }
     tiles = res.tiles;
     rv = res.relView;
     tilerReset = !!(res.rebuilt || res.swapped);
+    tilerEvicted = res.evicted || 0;
     protoStats.frames++;
     if (res.rebuilt) { protoStats.fullRebuilds++; protoStats.lastRebuildWhy = res.why || ''; }
     if (res.swapped) protoStats.aheadSwaps++;
     protoStats.reusedTiles += res.reused;
     protoStats.addedTiles += res.added;
-    protoStats.evictedTiles += res.evicted;
+    protoStats.evictedTiles += tilerEvicted;
+    if (tilerReset) {
+      if (model._featCache) model._featCache.needsCompact = true;
+      if (model._lineCache) model._lineCache.needsCompact = true;
+    } else if (tilerEvicted > 0) {
+      if (model._featCache) model._featCache.evictedSinceCompact += tilerEvicted;
+      if (model._lineCache) model._lineCache.evictedSinceCompact += tilerEvicted;
+    }
   } else {
     tiles = tilesNear(geo, R, { from: tileHere(geo) || undefined, dirCull, uhpFrustum: tileFrustum });
     rv = I3;
@@ -1052,7 +1259,14 @@ export function scene(model, R, opts = null) {
     return false;
   };
 
-  if (!useCache) {
+  if (onlyLines) {
+    sceneOnlyLinesH(
+      model, geo, st, tiles, R, tilerReset, useCache, shmax,
+      rv0, rv1, rv2, rv3, rv4, rv5, rv6, rv7, rv8, rvIsId,
+      hasUhp, tileFrustum, uTileCoreZ, uCos, uSin, uTileMaxDen, uXMin, uXMax, uTileSh,
+      lines, funnels,
+    );
+  } else if (!useCache) {
     const sc = acquireSceneScratch();
     const { seenP, seenR, seenK, seenE, seenC, seenI, seenJ, seenL, seenF, v3, hm } = sc;
     try {
@@ -1344,8 +1558,12 @@ export function scene(model, R, opts = null) {
   } else {
     let fc = model._featCache;
     if (!fc) fc = model._featCache = createAnchorFeatureCache();
-    if (tilerReset || fc.geo !== geo || fc.needsCompact || R < fc.lastR) resetAnchorFeatureCache(fc, geo, R);
-    else fc.lastR = R;
+    const evictLimit = Math.max(256, tiles.length * 2);
+    if (tilerReset || fc.geo !== geo || fc.needsCompact || R < fc.lastR || (fc.evictedSinceCompact >= evictLimit)) {
+      resetAnchorFeatureCache(fc, geo, R);
+    } else {
+      fc.lastR = R;
+    }
     const epoch = fc.epoch;
     for (let ti = 0; ti < tiles.length; ti++) {
       const t = tiles[ti];
@@ -1548,7 +1766,9 @@ export function scene(model, R, opts = null) {
 
     const cachedTotal = fcCones.length + fcCusps.length + fcCorners.length + fcRows.length + fcEdges.length;
     const emittedTotal = cones.length + cusps.length + corners.length + rows.length + edges.length;
-    if (cachedTotal > 2.2 * emittedTotal + 512) fc.needsCompact = true;
+    if (fc.evictedSinceCompact >= Math.max(128, tiles.length >> 1) && cachedTotal > 2.2 * emittedTotal + 512) {
+      fc.needsCompact = true;
+    }
   }
   if (tiles) _tilesGeoMap.set(tiles, geo);
   // (tiles: the walk itself, for what else is laid tile by tile: the weave's lines)

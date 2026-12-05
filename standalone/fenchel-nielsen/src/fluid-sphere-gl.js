@@ -584,7 +584,10 @@ uniform int uFuseFold;
 uniform int uIdIdx;
 uniform int uRes;
 uniform float uDt;
-uniform float uDissip;`,
+uniform float uDissip;
+uniform float uSeepRate;
+uniform float uSeepCap;
+uniform vec2 uReachCS;`,
   helpers: GROUP_GLSL,
   evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
   vec3 q = p;
@@ -597,8 +600,30 @@ uniform float uDissip;`,
     }
   }
   vec3 pPrev = rk2Trace(uVelocity, q, -uDt);
-  vec4 outC = uDissip * textureLod(uDye, pPrev, 0.0);
-  return clamp(outC, vec4(0.0), vec4(1.0));`,
+  vec4 cur = clamp(uDissip * textureLod(uDye, pPrev, 0.0), vec4(0.0), vec4(1.0));
+  if (uSeepRate > 0.0) {
+    float need = uSeepCap - cur.a;
+    if (need > 0.0) {
+      vec3 e1, e2;
+      pointFrame(q, e1, e2);
+      float c = uReachCS.x, s = uReachCS.y;
+      float sd = s * 0.70710678;
+      vec4 sum = textureLod(uDye, c * q + s * e1, 0.0)
+               + textureLod(uDye, c * q - s * e1, 0.0)
+               + textureLod(uDye, c * q + s * e2, 0.0)
+               + textureLod(uDye, c * q - s * e2, 0.0)
+               + textureLod(uDye, c * q + sd * ( e1 + e2), 0.0)
+               + textureLod(uDye, c * q + sd * ( e1 - e2), 0.0)
+               + textureLod(uDye, c * q + sd * (-e1 + e2), 0.0)
+               + textureLod(uDye, c * q + sd * (-e1 - e2), 0.0);
+      float a = 0.125 * sum.a;
+      if (a > 1e-4) {
+        float add = min(need, uSeepRate * a);
+        cur = clamp(cur + add * vec4(sum.rgb / sum.a, 1.0), vec4(0.0), vec4(1.0));
+      }
+    }
+  }
+  return cur;`,
 };
 
 const MACCORMACK_DYE_SPEC = {
@@ -1831,6 +1856,10 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
       const effSeep = seepRate > 0 && seepCap > 0 ? 1.0 - Math.pow(1.0 - seepRate, dt * 60.0) : 0.0;
       const reachRad = seepReach * (Math.PI / 512.0);
 
+      const fuseSemilagSeep = advMode === 'semilag' && fuse;
+      const reachCos = Math.cos(reachRad);
+      const reachSin = Math.sin(reachRad);
+
       gl.useProgram(psDye.advectDyeP.prog);
       gl.uniform1i(psDye.advectDyeP.u.uVelocity, velCube.read.attach(0));
       gl.uniform1i(psDye.advectDyeP.u.uDye, dyeCube.read.attach(1));
@@ -1842,28 +1871,33 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
       gl.uniform1i(psDye.advectDyeP.u.uRes, DYE_RES);
       gl.uniform1f(psDye.advectDyeP.u.uDt, dt);
       gl.uniform1f(psDye.advectDyeP.u.uDissip, advMode === 'semilag' ? dyeDissip : 1.0);
+      gl.uniform1f(psDye.advectDyeP.u.uSeepRate, fuseSemilagSeep ? effSeep : 0.0);
+      gl.uniform1f(psDye.advectDyeP.u.uSeepCap, seepCap);
+      gl.uniform2f(psDye.advectDyeP.u.uReachCS, reachCos, reachSin);
 
       if (advMode === 'semilag') {
         blitCube(dyeCube.write, psDye.advectDyeP, dyeMrtW, fuseDyeSync ? dyeFold : null, 2);
         dyeCube.swap();
-        if (effSeep > 0) {
-          gl.useProgram(psDye.seepDyeP.prog);
-          gl.uniform1i(psDye.seepDyeP.u.uDye, dyeCube.read.attach(0));
-          if (psDye.seepDyeP.u.uFoldFace !== undefined && psDye.seepDyeP.u.uFoldFace !== null) gl.uniform1i(psDye.seepDyeP.u.uFoldFace, 1);
-          if (psDye.seepDyeP.u.uFoldArr !== undefined && psDye.seepDyeP.u.uFoldArr !== null) gl.uniform1i(psDye.seepDyeP.u.uFoldArr, 1);
-          gl.uniform1i(psDye.seepDyeP.u.uGrpTex, fuseDyeSync ? attachGroupTex(2) : 2);
-          gl.uniform1i(psDye.seepDyeP.u.uFuseFold, fuseDyeSync);
-          gl.uniform1i(psDye.seepDyeP.u.uIdIdx, idIdx);
-          gl.uniform1i(psDye.seepDyeP.u.uRes, DYE_RES);
-          gl.uniform1f(psDye.seepDyeP.u.uRate, effSeep);
-          gl.uniform1f(psDye.seepDyeP.u.uCap, seepCap);
-          gl.uniform1f(psDye.seepDyeP.u.uReachRad, reachRad);
-          blitCube(dyeCube.write, psDye.seepDyeP, dyeMrtW, fuseDyeSync ? dyeFold : null, 1);
-          dyeCube.swap();
-        }
-        if (useFold && !fuse) {
-          runSyncDye(dyeCube.read, dyeCube.write, psDye, dyeMrtW);
-          dyeCube.swap();
+        if (!fuse) {
+          if (effSeep > 0) {
+            gl.useProgram(psDye.seepDyeP.prog);
+            gl.uniform1i(psDye.seepDyeP.u.uDye, dyeCube.read.attach(0));
+            if (psDye.seepDyeP.u.uFoldFace !== undefined && psDye.seepDyeP.u.uFoldFace !== null) gl.uniform1i(psDye.seepDyeP.u.uFoldFace, 1);
+            if (psDye.seepDyeP.u.uFoldArr !== undefined && psDye.seepDyeP.u.uFoldArr !== null) gl.uniform1i(psDye.seepDyeP.u.uFoldArr, 1);
+            gl.uniform1i(psDye.seepDyeP.u.uGrpTex, 2);
+            gl.uniform1i(psDye.seepDyeP.u.uFuseFold, 0);
+            gl.uniform1i(psDye.seepDyeP.u.uIdIdx, idIdx);
+            gl.uniform1i(psDye.seepDyeP.u.uRes, DYE_RES);
+            gl.uniform1f(psDye.seepDyeP.u.uRate, effSeep);
+            gl.uniform1f(psDye.seepDyeP.u.uCap, seepCap);
+            gl.uniform1f(psDye.seepDyeP.u.uReachRad, reachRad);
+            blitCube(dyeCube.write, psDye.seepDyeP, dyeMrtW);
+            dyeCube.swap();
+          }
+          if (useFold) {
+            runSyncDye(dyeCube.read, dyeCube.write, psDye, dyeMrtW);
+            dyeCube.swap();
+          }
         }
       } else {
         if (useFold && !fuse) {
@@ -1889,7 +1923,7 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
         gl.uniform1f(psDye.macCormackDyeP.u.uDissip, dyeDissip);
         gl.uniform1f(psDye.macCormackDyeP.u.uSeepRate, fuse ? effSeep : 0.0);
         gl.uniform1f(psDye.macCormackDyeP.u.uSeepCap, seepCap);
-        gl.uniform2f(psDye.macCormackDyeP.u.uReachCS, Math.cos(reachRad), Math.sin(reachRad));
+        gl.uniform2f(psDye.macCormackDyeP.u.uReachCS, reachCos, reachSin);
         blitCube(dyeCube.write, psDye.macCormackDyeP, dyeMrtW, fuseDyeSync ? dyeFold : null, 3);
         dyeCube.swap();
 

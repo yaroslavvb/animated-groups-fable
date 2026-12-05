@@ -10,6 +10,7 @@ import { loop, request, later } from './loop.js';
 import { perf, playTrace, createDomTraceDrivers } from './perf.js';
 import { defineFlag, flag, setFlags, resetFlags, getFlags, flagDefs, onFlagsChange } from './flags.js';
 import { defineKnob, knob, setKnob, setKnobs, forceKnobs, clearForcedKnobs, getKnobs, knobDefs, onKnobsChange } from './knobs.js';
+import { createGovernor, parseTierConfig } from './governor.js';
 import { registerApi, attachApi } from './api.js';
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, fence, settle, recentre, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, restand, badDiagram, COLORS } from './model.js';
 import { collars, rims, scene, pick, ribOf, protoStats as sceneStats, setSceneDefer } from './pattern.js';
@@ -95,7 +96,7 @@ let pv = null;                // what Cut would do with them
 defineFlag('fluid.skipBareScene', true, { desc: 'Skip unused scene() and per-frame #c2 redraws during bare Fluid/Jets motion' });
 
 let collar = null, collarFor = '';
-let dirty2 = true, dirty3 = true, sc = null, scStale = true, scMoves = -1, scKey = '', bareFluidRimKey = '';
+let dirty2 = true, dirty3 = true, sc = null, scStale = true, scOnlyLines = false, scMoves = -1, scKey = '', bareFluidRimKey = '', tagsSeeded = false, layoutStale = false;
 let fluid = null;
 let pendingSlide = null;
 let geoStale = false, slideUntil = 0, slideRestTimer = 0, paneBuildAt = 0, collarFast = false, inLodStill = false;
@@ -110,6 +111,12 @@ function ensureGeoFresh() {
     if (fluidy() && fluid) fluid.ensureDomain(true, oldPicToDom);
   }
 }
+function ensureLayoutFresh() {
+  if (!layoutStale || !m || !L) return;
+  layoutStale = false;
+  L = retarget(L, viewOf());
+  now3 = L;
+}
 const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl = $('cut'), printEl = $('print'), printPickBtn = $('print-pick'), printMenuEl = $('print-menu'), marksBtn = $('marks-btn');
 let twisting = null, twistOff = 0;   // the cut whose Twist is being moved just now (a handle's tube then shows its line)
 let active = null;             // the cut whose card is pointed at or being moved
@@ -118,6 +125,7 @@ let play = null;               // a motion the page is playing by itself: a gene
 let playPausedForBad = false;  // typing a signature passed through a bad orbifold (e.g. 23 on the way to 237) while Play was running
 let goCaught = false;          // the finger that is down stopped that slide: its tap plays nothing
 let probe = null;              // a slider has just moved: does anything in plain sight move with it? { id, before }
+let probedSlideId = null;      // cut id already probed during the current slider drag (single-shot per gesture)
 let slid = null;               // the cut the picture slid to because its slider showed nothing (the page's own line says so while that holds)
 // How the picture stands to its HOME, the picture this pattern was last put up in (the page opened, or Centre): it is
 // home slid through the middle of the disc, and this is the point half-way to where home's middle now is (hyp.js,
@@ -283,15 +291,24 @@ onKnobsChange(() => { knobsSnap = getKnobs(); });
 
 const syncMon = createSyncMonitor({ absSlowShare: STEADY_SLOW_SHARE });
 let syncSerial = -1, syncSerialT = 0, syncDrew2 = -1, syncDrew3 = -1, syncRebuildsSeen = 0, syncFade = 0, syncSkipsSeen = 0, perfSkipsSeen = 0, syncLag = 0, syncLagT = 0;
+let pendingLatencyForce = false;
+function schedulePaintLatency(force = false) {
+  if (force) pendingLatencyForce = true;
+  later('meter.paint', () => {
+    const f = pendingLatencyForce;
+    pendingLatencyForce = false;
+    paintLatency(f);
+  });
+}
 function syncChanged() {
   const st = syncMon.stats();
   metaDirty = true;
   if (st.skips !== syncSkipsSeen) {
     syncSkipsSeen = st.skips;
-    paintLatency(true);
+    schedulePaintLatency(true);
     clearTimeout(syncFade);
-    syncFade = setTimeout(() => paintLatency(true), 1600);      // (the mark goes from red to amber)
-  } else paintLatency(false);
+    syncFade = setTimeout(() => schedulePaintLatency(true), 1600);      // (the mark goes from red to amber)
+  } else schedulePaintLatency(false);
 }
 const syncProbe = createPresentationProbe((n, at) => { if (syncProbeOn && syncMon.presented(n, at)) syncChanged(); });      // (a time that comes back after it was switched off is let go)
 if (syncProbe) syncProbe.set(syncProbeOn);
@@ -349,7 +366,7 @@ function frameNote() {
 loop.configure({
   perf,
   onHandoverEvent: (t, late) => { if (syncMon.handed(t, late)) syncChanged(); },
-  onClockEvent: (t) => { if (syncMon.clock(t)) { metaDirty = true; clearTimeout(hzPaint); hzPaint = setTimeout(() => paintLatency(true), 200); } },
+  onClockEvent: (t) => { if (syncMon.clock(t)) { metaDirty = true; clearTimeout(hzPaint); hzPaint = setTimeout(() => schedulePaintLatency(true), 200); } },
   onFrameEnd: (n, at) => {
     if (syncMon.ended(n, at, frameNote)) syncChanged();
     syncRebuildsSeen = sceneStats.fullRebuilds;
@@ -441,9 +458,12 @@ function paintLatency(force = false, now = performance.now()) {
     x += ctx.measureText(g[0]).width;
   }
   // (the line stays at the top of the screen over whatever the page scrolls under it: the ground behind it is only
-  // as wide as what is written, page.css)
+  // as wide as what is written, page.css; avoid style invalidation mid-motion unless width grows > 4 px)
   const tab = Math.min(fpsW, Math.ceil(x) + 10);
-  if (tab !== fpsTabW && fpsBtn) { fpsTabW = tab; fpsBtn.style.setProperty('--fps-tab', `${tab}px`); }
+  if (fpsBtn && (fpsTabW === 0 || tab > fpsTabW + 4 || (force && fpsTabW - tab > 16))) {
+    fpsTabW = tab;
+    fpsBtn.style.setProperty('--fps-tab', `${tab}px`);
+  }
 }
 function syncLatencyMeta() {
   if (!fpsBtn) return;
@@ -480,7 +500,7 @@ function recordFrame(stream, t, pace = null) {
   const r = latencyMeter.frame(stream, t, paceOpts);
   if (r.dt > 0) {
     metaDirty = true;
-    paintLatency(r.newWorst, t);
+    if (r.newWorst || t - lastMeterPaint >= 150) schedulePaintLatency(r.newWorst);
   }
 }
 function endStreak(stream) {
@@ -573,7 +593,7 @@ disc = createDisc($('c2'), {
   onTap: (p, unit) => { if (!decomposing) { if (!goCaught) playAt(p, unit); return; } const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
   onPan: (from, to, batch = false, anew = false) => { glide = null; stopPlay(); unslide(); movePattern(from, to, batch, anew); },
   onTurn: (p, a) => { glide = null; stopPlay(); unslide(); turnPattern(p, a); },      // (two fingers turning about each other)
-  onPanEnd: () => { settleAll(); if (!inTick) panePush(false); fluid.setOverlayDirty(true); dirty2 = true; request(); address(); },
+  onPanEnd: () => { settleAll(); if (!inTick) panePush(false); probedSlideId = null; fluid.setOverlayDirty(true); dirty2 = true; request(); later('pan.address', () => { address(); }); },
   onMotion: () => request(),                                              // (a drag, a swipe, a fling: made in tick, a frame at a time)
   // Mouse, pencil, and finger all continue with two-finger-drag inertia when let go while moving (RUN_TAU = 500 ms),
   // while dragging strictly 1:1 under the pointer while held down and stopping strictly if rested before release.
@@ -628,6 +648,22 @@ const finishPaneGl = () => {
   }
   finishGlSync(paneGl);
 };
+const fluidInitStats = fluid ? fluid.stats() : null;
+const governor = createGovernor({
+  getGl: () => (fluid && fluid.gl && fluid.gl.gl) || chainGl || paneGl || (stage && stage.ok && $('c3') && $('c3').getContext ? $('c3').getContext('webgl2') : null),
+  isPhone: fluidInitStats ? !!fluidInitStats.isPhone : undefined,
+  isTouch: fluidInitStats ? !!fluidInitStats.isMobile : undefined,
+  baseIters: fluidInitStats && Number.isFinite(fluidInitStats.pressureIters) ? fluidInitStats.pressureIters : undefined,
+  onTierChange: () => {
+    knobsSnap = getKnobs();
+    if (m) {
+      if (fluid && fluidy()) fluid.markDirty();
+      dirty2 = true;
+      request();
+    }
+  },
+});
+knobsSnap = getKnobs();
 let chartKind = chartOf(typeof location !== 'undefined' ? location.href : ''), uhpAngle = 0;
 // The chart is one icon at the top left of the pattern: it shows the chart that is up, and a tap goes on to the next
 // (his note, Thu 3 Dec 2026: "instead of a drop-down ... it should be icons, and as I click through them, it cycles
@@ -772,9 +808,10 @@ function setChart(kind, quiet = false) {
   syncChartUI();
   if (!changed && quiet) return;
   endStreak();
+  governor.resetWindow();
   glide = null;
   if (keepGo) { play = null; } else { stopPlay(); }
-  unslide(); disc.stop(); disc.resetNames();
+  unslide(); probedSlideId = null; tagsSeeded = false; disc.stop(); disc.resetNames();
   home = ORIGIN.slice();
   if (m && m.kind === 'H') paneBuild(false, true);
   fluid.markDirty();
@@ -845,6 +882,7 @@ function setMain(tab, quiet = false) {
   slotMain.setAttribute('aria-labelledby', 'tab-' + tab);
   if (!changed) return;
   endStreak();
+  governor.resetWindow();
   if (!shown3()) stage.stop();
   disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
   if (shown2() && paneStale) { paneStale = false; paneBuild(false, true); }
@@ -866,6 +904,7 @@ function setDecompose(on, quiet = false) {
   if (!changed) return;
   if (!shown3()) stage.stop();
   if (on) stopPlay();                                                     // (what the page was playing stops: a tap now chooses)
+  tagsSeeded = false;
   disc.resetNames();                                                      // (the names stand in the pictures only while cutting: they come or go at once)
   if (infoOpen) buildInfo();                                              // (and the ⓘ's line of them with them)
   if (!on && !quiet && m) { flushSlide(false); sel = []; pv = null; active = null; say(); syncCards(); }
@@ -1271,6 +1310,7 @@ $('c2').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerTy
  */
 function movePattern(from, to, batch = false, anew = false) {
   if (m.kind === 'B') return;
+  probedSlideId = null;
   if (m.kind === 'S') {
     pan(m, from, to);
     moves++;
@@ -1323,6 +1363,7 @@ function movePattern(from, to, batch = false, anew = false) {
 function turnPattern(p, a, free = false) {
   if (!p || !Number.isFinite(a) || Math.abs(a) < 1e-9 || !p.every(Number.isFinite)) return;
   if (m.kind === 'B') return;
+  probedSlideId = null;
   if (m.kind === 'S') {
     stepSphere(m.st, p[0] * a, p[1] * a, p[2] * a);
     moves++;
@@ -1408,7 +1449,7 @@ function standing() {
   // (a tile under the middle; or, in an open funnel, none: the page then stands on the tile at the middle's foot on the cuff)
   return m.st.view.every(Number.isFinite) && placed(m);
 }
-function centre() { glide = null; stopPlay(); unslide(); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
+function centre() { glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; recentre(m); paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -1486,7 +1527,7 @@ function stepGlide(t, dtMs = NaN) {
       if (left.d > 0) moveStep(u >= 1 ? left : partStep(left, left.d * share));
     }
   }
-  if (u >= 1) { glide = null; settleAll(); if (!inTick) panePush(false); refreshPreview(); fluid.markDirty(); dirty2 = true; address(); return false; }
+  if (u >= 1) { glide = null; probedSlideId = null; settleAll(); if (!inTick) panePush(false); refreshPreview(); fluid.markDirty(); dirty2 = true; address(); return false; }
   return true;
 }
 
@@ -1972,6 +2013,7 @@ function syncGo() {
 }
 
 function draw3(now, pace = null) {
+  ensureLayoutFresh();
   perf.startSpan(spanGl3Pose);
   try {
     const view = viewOf(), P = pose(now3, view), selected = new Set(sel.map(keyOf));
@@ -2336,17 +2378,17 @@ function isFluidBare() {
     !fluidHasStructuralOverlay()
   );
 }
-function buildSceneForCurrent(preRaw = null, sliding = false, moving = false) {
+function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, allowOnlyLines = false) {
   ensureGeoFresh();
   if (!m || m.kind === 'B') {
     sc = { kind: 'B', cones: [], lines: [] };
-    scStale = false; scMoves = moves; scKey = m ? encode(m) : '';
-    return { raw: sc, frames: [], euclidCommas: null };
+    scStale = false; scOnlyLines = false; scMoves = moves; scKey = m ? encode(m) : '';
+    return { raw: sc, frames: [], euclidCommas: null, onlyLines: false };
   }
   if (m.kind === 'S') {
     sc = scene(m, 2);
-    scStale = false; scMoves = moves; scKey = encode(m);
-    return { raw: sc, frames: [], euclidCommas: null };
+    scStale = false; scOnlyLines = false; scMoves = moves; scKey = encode(m);
+    return { raw: sc, frames: [], euclidCommas: null, onlyLines: false };
   }
   const nF = feats.length;
   const isMD = m.kind === 'H' && !!m.st.mirrorDouble;
@@ -2366,6 +2408,7 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false) {
     !(m.kind === 'H' && (m.st.elementary || (m.st.F || 0) > 0 || (m.st.halfFunnels || 0) > 0)) &&
     !(m.kind === 'E' && m.euclid && m.st && m.st.frieze)
   );
+  const onlyLines = !!(allowOnlyLines && slimFluid && !preRaw);
   if (slimFluid) {
     const hasArcs = m.kind === 'H' && cutsOf(m).some((c) => c.arc !== undefined);
     rBase = Math.min(rBase, hasArcs ? 3.8 : 3.4);
@@ -2397,9 +2440,34 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false) {
       };
     }
   }
-  const sceneOpts = dirCull || uhpCull ? { ...(dirCull ? { dirCull } : null), ...(uhpCull ? { uhpCull } : null) } : null;
+  if (onlyLines && !fluidHasStructuralOverlay()) {
+    const emptyRaw = { kind: m.kind, cones: [], lines: [], segs: [], glides: [], ideal: [], funnels: [], rims: [], rungs: [] };
+    sc = emptyRaw;
+    scOnlyLines = true;
+    scStale = true;
+    scMoves = moves;
+    scKey = encode(m);
+    return { raw: emptyRaw, frames: [], euclidCommas: null, onlyLines: true };
+  }
+  const sceneOpts = dirCull || uhpCull || onlyLines
+    ? { ...(dirCull ? { dirCull } : null), ...(uhpCull ? { uhpCull } : null), ...(onlyLines ? { onlyLines: true } : null) }
+    : null;
   const raw = preRaw || scene(m, rBase, sceneOpts);
-  let frames, euclidCommas = null;
+  let frames = [], euclidCommas = null;
+  if (onlyLines) {
+    sc = {
+      ...raw,
+      cones: [],
+      funnels: [],
+      rims: [],
+      ideal: [],
+    };
+    scOnlyLines = true;
+    scStale = true;
+    scMoves = moves;
+    scKey = encode(m);
+    return { raw, frames, euclidCommas, onlyLines: true };
+  }
   if (m.kind === 'E' && m.euclid) {
     euclidCommas = commasEuclid(m.st);
     frames = euclidCommas.frames;
@@ -2410,34 +2478,98 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false) {
     const edgeFeat = (e) => (e.s !== undefined ? featAt.get('c' + e.c + (e.s ? '+' : '-')) : null) || featAt.get('c' + e.c);
     const funnelFeat = (l, idx) => (l.s !== undefined ? featAt.get('c' + l.c + (l.s ? '+' : '-')) : null)
       || (m.kind === 'H' && m.st.elementary === 'ff' ? featAt.get(idx === 0 ? 'c1-' : 'c1+') : featAt.get('c' + l.c));
+    const rawFunnels = raw.funnels;
+    const funnelsOut = [];
+    if (rawFunnels && rawFunnels.length) {
+      for (let idx = 0; idx < rawFunnels.length; idx++) {
+        const l = rawFunnels[idx], x = funnelFeat(l, idx);
+        if (x) funnelsOut.push({ c: l.c, n: l.n, f: x.i });
+      }
+    }
+    const rawEdges = raw.edges;
+    const rimsOut = [];
+    if (rawEdges && rawEdges.length) {
+      for (let i = 0; i < rawEdges.length; i++) {
+        const e = rawEdges[i], x = edgeFeat(e);
+        if (x) rimsOut.push({ f: x.i, T: e.F, p: e.p });
+      }
+    }
+    const rawRows = raw.rows, rawCusps = raw.cusps, rawCorners = raw.corners;
+    const hasExtraCones = (rawRows && rawRows.length) || (rawCusps && rawCusps.length) || (rawCorners && rawCorners.length);
+    let conesOut = raw.cones;
+    if (hasExtraCones) {
+      conesOut = raw.cones.slice();
+      if (rawRows && rawRows.length) {
+        for (let i = 0; i < rawRows.length; i++) {
+          const r = rawRows[i], x = featAt.get(keyOf(r)) || featAt.get('c' + r.c);
+          if (!x) continue;
+          const T = r.F, C = frames[x.i] || ID;
+          const c2 = C[2], c5 = C[5], c8 = C[8];
+          conesOut.push({
+            f: x.i,
+            T,
+            p: [
+              T[0] * c2 + T[1] * c5 + T[2] * c8,
+              T[3] * c2 + T[4] * c5 + T[5] * c8,
+              T[6] * c2 + T[7] * c5 + T[8] * c8,
+            ],
+            port: true,
+          });
+        }
+      }
+      if (rawCusps && rawCusps.length) {
+        for (let i = 0; i < rawCusps.length; i++) {
+          const r = rawCusps[i], T = r.F, C = frames[r.f] || ID;
+          const c2 = C[2], c5 = C[5], c8 = C[8];
+          conesOut.push({
+            f: r.f,
+            T,
+            p: [
+              T[0] * c2 + T[1] * c5 + T[2] * c8,
+              T[3] * c2 + T[4] * c5 + T[5] * c8,
+              T[6] * c2 + T[7] * c5 + T[8] * c8,
+            ],
+            port: true,
+            cusp: true,
+          });
+        }
+      }
+      if (rawCorners && rawCorners.length) {
+        for (let i = 0; i < rawCorners.length; i++) {
+          const c = rawCorners[i], cf = isMD ? featAt.get('k' + c.k) : null;
+          conesOut.push({ f: cf ? cf.i : nF + c.k, T: c.T, p: c.p, port: true, corner: !c.ideal });
+        }
+      }
+    }
+    const rawIdeal = raw.ideal || [];
+    const rawTips = raw.tips;
+    let idealOut = rawIdeal;
+    if (rawTips && rawTips.length) {
+      idealOut = rawIdeal.slice();
+      for (let i = 0; i < rawTips.length; i++) {
+        const c = rawTips[i], cf = isMD ? featAt.get('k' + c.k) : null;
+        idealOut.push({ f: cf ? cf.i : nF + c.k, X: c.X, tip: true });
+      }
+    }
     sc = {
       ...raw,
-      funnels: (raw.funnels || []).map((l, idx) => { const x = funnelFeat(l, idx); return x ? { c: l.c, n: l.n, f: x.i } : null; }).filter(Boolean),
-      rims: (raw.edges || []).map((e) => { const x = edgeFeat(e); return x ? { f: x.i, T: e.F, p: e.p } : null; }).filter(Boolean),
-      cones: raw.cones.concat(
-        (raw.rows || []).map((r) => { const x = featAt.get(keyOf(r)) || featAt.get('c' + r.c); if (!x) return null; const T = r.F, C = frames[x.i] || ID, q = mul(T, C); return { f: x.i, T, p: [q[2], q[5], q[8]], port: true }; }).filter(Boolean),
-        (raw.cusps || []).map((r) => { const T = r.F, C = frames[r.f] || ID, q = mul(T, C); return { f: r.f, T, p: [q[2], q[5], q[8]], port: true, cusp: true }; }),
-        (raw.corners || []).map((c) => {
-          const cf = isMD ? featAt.get('k' + c.k) : null;
-          return { f: cf ? cf.i : nF + c.k, T: c.T, p: c.p, port: true, corner: !c.ideal };
-        })
-      ),
-      ideal: (raw.ideal || []).concat((raw.tips || []).map((c) => {
-        const cf = isMD ? featAt.get('k' + c.k) : null;
-        return { f: cf ? cf.i : nF + c.k, X: c.X, tip: true };
-      })),
+      funnels: funnelsOut,
+      rims: rimsOut,
+      cones: conesOut,
+      ideal: idealOut,
     };
   }
   if (print.corner.length !== extraCorners.length) print.corner = extraCorners.map((p, k) => kaleidoPolys(p, print.cornerSize[k] ?? CORNER_SIZE));
+  scOnlyLines = false;
   scStale = false;
   scMoves = moves;
   scKey = encode(m);
-  return { raw, frames, euclidCommas };
+  return { raw, frames, euclidCommas, onlyLines: false };
 }
 function ensureScene() {
   if (!m) return null;
-  if (!scStale && sc && scMoves === moves && scKey === encode(m)) return sc;
-  buildSceneForCurrent(null, false);
+  if (!scStale && !scOnlyLines && sc && scMoves === moves && scKey === encode(m)) return sc;
+  buildSceneForCurrent(null, false, false, false);
   return sc;
 }
 const EMPTY_SEL = { cones: new Set(), cuts: new Set() };
@@ -2488,7 +2620,7 @@ function draw2BareFluid() {
   bareFluidRimKey = rimKey;
   times.paint = performance.now() - t2;
 }
-function draw2(preRaw = null, motion = null) {
+function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   bareFluidRimKey = '';
   scStale = false;
   ensureGeoFresh();
@@ -2586,19 +2718,34 @@ function draw2(preRaw = null, motion = null) {
     return;
   }
   const t1 = performance.now();
-  let raw, frames, euclidCommas = null;
+  let raw, frames, euclidCommas = null, onlyLinesUsed = false;
   const nF = feats.length;
   const isMD = m.kind === 'H' && !!m.st.mirrorDouble;
   const extraCorners = m.kind === 'H' && !isMD ? m.st.corners || [] : [];
   const crownOf = (k) => feats.find((x) => x.kind === 'crown' && x.corners.includes(k));
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const rest = !disc.moving() && !glide && !play && !pendingSlide && t1 - movedAt >= NAME_REST;
+  const useOnlyLines = !!(
+    allowOnlyLines &&
+    !inLodStill &&
+    fluidOn &&
+    !marksOn() &&
+    !sel.length &&
+    active === null &&
+    !pv &&
+    !probe &&
+    !disc.fading() &&
+    !rest &&
+    (!decomposing || tagsSeeded)
+  );
   perf.startSpan(spanScene);
   try {
     const movingOverlay = !!(motion || disc.moving() || glide || play);
-    const built = buildSceneForCurrent(preRaw, sliding, movingOverlay);
+    const built = buildSceneForCurrent(preRaw, sliding, movingOverlay, useOnlyLines);
     raw = built.raw;
     frames = built.frames;
     euclidCommas = built.euclidCommas;
+    onlyLinesUsed = !!built.onlyLines;
     times.scene = performance.now() - t1; times.cones = sc.cones.length;
     perf.setCount('cones', sc.cones.length);
   } finally {
@@ -2617,7 +2764,9 @@ function draw2(preRaw = null, motion = null) {
   // (the chainmail has no commas at all: his note of Mon 30 Nov 2026, "For the chainmail, I don't need the commas")
   const weaving = woven(), bare = effectiveStrands || weaving || fluidOn;
   let commasArg;
-  if (euclidCommas) {
+  if (onlyLinesUsed) {
+    commasArg = EMPTY_COMMAS;
+  } else if (euclidCommas) {
     commasArg = {
       polys: bare ? euclidCommas.polys.map(() => null) : euclidCommas.polys,
       frames: euclidCommas.frames,
@@ -2649,11 +2798,11 @@ function draw2(preRaw = null, motion = null) {
     }
   } else times.weave = 0;
   const marked = active !== null ? new Set(carvedSide(active)) : null, mark = weaving && cones.size ? new Set([...cones, ...(marked || [])]) : marked;
-  if (encKey !== markUnitsFor || !markUnitsCached) {
+  const needMarkUnits = !onlyLinesUsed && (marksOn() || cones.size > 0 || active !== null);
+  if (needMarkUnits && (encKey !== markUnitsFor || !markUnitsCached)) {
     markUnitsCached = markUnits(sc.cones, nF + extraCorners.length, m.kind === 'H');
     markUnitsFor = encKey;
   }
-  const rest = !disc.moving() && !glide && !play && !pendingSlide && performance.now() - movedAt >= NAME_REST;
   perf.startSpan(spanDiscDraw);
   try {
     disc.draw({
@@ -2663,12 +2812,13 @@ function draw2(preRaw = null, motion = null) {
       commas: commasArg,
       colors: feats.map((x) => x.color).concat(extraCorners.map((_, k) => (crownOf(k) || { color: '#555' }).color)),
       orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)).concat(extraCorners.map((p) => (Number.isFinite(p) ? p : 0))),
-      markUnit: markUnitsCached, sel: { cones, cuts }, mark,
+      markUnit: needMarkUnits ? markUnitsCached : null, sel: { cones, cuts }, mark,
       preview: sel.length === 2 ? pv : null,
       names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(extraCorners.map(() => null)),
       rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion,
-      lod: lodGov.lod, drsTier: lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(),
+      lod: onlyLinesUsed ? Math.max(lodGov.lod, 0.3) : lodGov.lod, drsTier: lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(),
     });
+    if (!onlyLinesUsed && decomposing) tagsSeeded = true;
   } finally {
     perf.endSpan(spanDiscDraw, finishChainGl);
   }
@@ -2834,6 +2984,8 @@ loop.configure({
       endStreak('pattern');
     }
 
+    governor.sample(t, syncMon);
+
     const surfKeep = shown3() && stage.loopState(t).wantTick;
     _endInfo.keepGoing = fstate.keepMoving || blurNow || fstate.fluidShutNow || fluidActiveNow || (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) || surfKeep;
     _endInfo.flags = flagsSnap;
@@ -2867,7 +3019,7 @@ loop.registerStage('input.step', (ctx) => {
     if (!phaseAt) phaseAt = t;
     const u = still || ph.seconds <= 0 ? 1 : Math.min(1, (t - phaseAt) / (1000 * ph.seconds)), e = u * u * (3 - 2 * u);
     now3 = mix(ph.from, ph.to, e);
-    if (u >= 1) { phases.shift(); phaseAt = 0; if (!phases.length) { L = retarget(ph.to, viewOf()); now3 = L; touch(); } }
+    if (u >= 1) { phases.shift(); phaseAt = 0; if (!phases.length) { layoutStale = false; L = retarget(ph.to, viewOf()); now3 = L; touch(); } }
     dirty3 = true;
   }
   // (the scene made for the pane at the top of this frame serves the page's own drawing too, unless the picture has
@@ -2970,9 +3122,32 @@ loop.registerStage('pattern.render', () => {
         scStale = true;
       }
     } else if (shown2() && (fluid.getOverlayDirty() || fstate.didMove || fstate.hadSlide || disc.fading() || !fluid.hasDomain())) {
+      const nowT = performance.now();
+      const restNow = !disc.moving() && !glide && !play && !pendingSlide && nowT - movedAt >= NAME_REST;
+      const canSkipFluidDraw2 = !!(
+        !inLodStill &&
+        flag('fluid.skipBareScene') &&
+        !fluidHasStructuralOverlay() &&
+        !marksOn() &&
+        !sel.length &&
+        active === null &&
+        !pv &&
+        !probe &&
+        !disc.fading() &&
+        (!decomposing || tagsSeeded) &&
+        (fstate.hadSlide || nowT < slideUntil) &&
+        !fstate.didMove &&
+        !restNow
+      );
       dirty2 = false;
       fluid.setOverlayDirty(false);
-      draw2(moves === fstate.moved0 ? fstate.preScene : null, fstate.motion);
+      if (canSkipFluidDraw2) {
+        scStale = true;
+        clearTimeout(restTimer);
+        restTimer = setTimeout(() => { restTimer = 0; dirty2 = true; fluid.setOverlayDirty(true); request(); }, Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8);
+      } else {
+        draw2(moves === fstate.moved0 ? fstate.preScene : null, fstate.motion, true);
+      }
     } else {
       dirty2 = false;
     }
@@ -2982,7 +3157,7 @@ loop.registerStage('pattern.render', () => {
   }
 }, { order: 50, perfSpan: false });
 /** Drop any move still playing: the figure stands as it will at rest. */
-function finishMoves() { if (phases.length) { L = retarget(phases[phases.length - 1].to, viewOf()); phases = []; phaseAt = 0; now3 = L; } }
+function finishMoves() { if (phases.length) { layoutStale = false; L = retarget(phases[phases.length - 1].to, viewOf()); phases = []; phaseAt = 0; now3 = L; } }
 
 // ---------------------------------------------------------------------------------------------------------------
 // choosing, cutting, joining
@@ -3185,7 +3360,7 @@ function buildCards() {
       if (nextText !== lastTwText) { lastTwText = nextText; twOut.textContent = nextText; }
     });
     if (tw) tw.addEventListener('change', () => { clearTimeout(twistOff); twistOff = setTimeout(() => { twisting = null; dirty3 = true; request(); }, 900); });
-    for (const el of [len, tw]) if (el) el.addEventListener('change', () => { clearTimeout(slideRestTimer); slideRestTimer = 0; slideUntil = 0; flushSlide(false); ensureGeoFresh(); settleAll(); const preScene = shown2() ? paneBuild(false) : (paneWant && print.kind === 'commas' && (paneStale = true), null); if (preScene && shown2()) { dirty2 = false; draw2(preScene); } address(); });
+    for (const el of [len, tw]) if (el) el.addEventListener('change', () => { clearTimeout(slideRestTimer); slideRestTimer = 0; slideUntil = 0; probedSlideId = null; flushSlide(false); ensureGeoFresh(); settleAll(); const preScene = shown2() ? paneBuild(false) : (paneWant && print.kind === 'commas' && (paneStale = true), null); if (preScene && shown2()) { dirty2 = false; draw2(preScene); } address(); });
     for (const el of [len, tw]) if (el) wheelSlide(el);
     card.querySelector('.card-pick').addEventListener('click', () => { if (waist) { choose(null); choose(promote({ c: c.id, s: 0 })); choose(promote({ c: c.id, s: 1 })); } else choose(promote({ c: c.id })); });
     const point = (on) => { const next = on ? c.id : (active === c.id ? null : active); if (next !== active) { active = next; fluid.setOverlayDirty(true); dirty2 = dirty3 = true; request(); } };
@@ -3241,7 +3416,8 @@ function slide(change, id = null) {
   if (glide && !(glide.auto && glide.id === id)) glide = null;              // (the slide to this very cut goes on while its slider moves)
   if (slid !== null && slid !== id) slid = null;
   const had = pendingSlide;
-  const was = had ? had.was : (id !== null && m.kind === 'H' ? encode(m) : '');
+  const needProbe = id !== null && m.kind === 'H' && probedSlideId !== id;
+  const was = had ? had.was : (needProbe ? encode(m) : '');
   if (was && !had && scStale) ensureScene();
   const before = had ? had.before : (was && sc ? inSight(sc.cones) : null);
   change();
@@ -3252,6 +3428,7 @@ function slide(change, id = null) {
   slideRestTimer = setTimeout(() => {
     slideRestTimer = 0;
     slideUntil = 0;
+    probedSlideId = null;
     if (!m) return;
     flushSlide(false);
     if (shown2() && paneWant && print.kind === 'commas') paneBuild(false);
@@ -3263,13 +3440,18 @@ function slide(change, id = null) {
   dirty2 = dirty3 = true; request();
 }
 function flushSlide(moving = true) {
-  if (!pendingSlide) return null;
+  if (!moving) slideUntil = 0;
+  if (!pendingSlide) {
+    if (!moving && layoutStale) ensureLayoutFresh();
+    return null;
+  }
   const ps = pendingSlide;
   pendingSlide = null;
   if (!shown2() && m.kind === 'H') {
     geoStale = true;
     movedAt = performance.now();
-    L = retarget(L, viewOf()); now3 = L;
+    if (!shown3() && moving) layoutStale = true;
+    else { layoutStale = false; L = retarget(L, viewOf()); now3 = L; }
     if (sel.length === 2) refreshPreview();
     say();
     fluid.markDirty();
@@ -3282,8 +3464,12 @@ function flushSlide(moving = true) {
   geoStale = false;
   if (fluidy()) fluid.ensureDomain(true, oldPicToDom);
   disc.namesMoved(); movedAt = performance.now();                          // (the copies move under their names: picked anew at rest)
-  if (ps.was && ps.before && encode(m) !== ps.was) probe = { id: ps.id, before: ps.before };
-  L = retarget(L, viewOf()); now3 = L;
+  if (ps.was && ps.before && encode(m) !== ps.was) {
+    probe = { id: ps.id, before: ps.before };
+    probedSlideId = ps.id;
+  }
+  if (!shown3() && moving) layoutStale = true;
+  else { layoutStale = false; L = retarget(L, viewOf()); now3 = L; }
   if (sel.length === 2) refreshPreview();
   say();
   fluid.markDirty();
@@ -3294,6 +3480,7 @@ function flushSlide(moving = true) {
 function cutNow() {
   flushSlide(false);
   ensureGeoFresh();
+  ensureLayoutFresh();
   if (sel.length !== 2) return;
   finishMoves(); slid = null;
   const [x, y] = sel, before = { kind: m.kind, st: m.st, geo: m.geo };
@@ -3318,6 +3505,7 @@ function cutNow() {
 function joinNow(id) {
   flushSlide(false);
   ensureGeoFresh();
+  ensureLayoutFresh();
   finishMoves(); slid = null;
   const oldPicToDom = fluid.captureOldPicToDom();
   doJoin(m, id);
@@ -3370,6 +3558,7 @@ function sameView(a, b) {
   return x.every((t, i) => t === y[i] || Math.abs(Number(t) - Number(y[i])) < 5e-5);
 }
 function fullAddress() {
+  ensureLayoutFresh();
   const base = encode(m), tok = endTokens(m), f = freshOf(base, tok), parts = [base];
   if (m.kind === 'H' && chartKind !== 'disc') parts.push('chart=' + chartKind);
   if (print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);  // (a bare address shows the chainmail; of a frieze, the commas)
@@ -3405,6 +3594,11 @@ let addrTimer = 0, addrLast = null;
 function address() {
   clearTimeout(addrTimer); addrTimer = 0;
   if (phases.length || glide) { addrTimer = setTimeout(address, 300); return; }
+  const now = performance.now();
+  if (pendingSlide || now < slideUntil) {
+    addrTimer = setTimeout(address, Math.max(80, Math.ceil(slideUntil - now) + 20));
+    return;
+  }
   let a;
   try { a = fullAddress(); } catch { return; }
   if (a === addrLast) return;
@@ -3450,11 +3644,14 @@ function load(model, { keepField = false, look = null } = {}) {
   const keepUntil = !look && play && play.kind === 'go' ? play.until : Infinity;
   const keepSpeed = !look && play && play.kind === 'go' && play.customV ? play.v : 0;
   endStreak();
+  governor.resetWindow();
   pendingSlide = null;
   geoStale = false;
+  layoutStale = false;
+  probedSlideId = null;
   clearTimeout(slideRestTimer); slideRestTimer = 0; slideUntil = 0;
   collarFast = false; paneBuildAt = 0;
-  bareFluidRimKey = ''; scStale = true;
+  bareFluidRimKey = ''; scStale = true; scOnlyLines = false; tagsSeeded = false;
   fluid.resetOnLoad();
   kagomeState = null; kagomeStateKey = ''; kgProbe.W = null; kgProbe.at = '';
   closePrintMenu(false);
@@ -3764,6 +3961,7 @@ function setPrint(kind) {
   if (!PRINTS.includes(kind)) return;
   printWant = kind;                                                        // (his own choice: it stays)
   endStreak();
+  governor.resetWindow();
   const wasFluid = fluidy();
   print.kind = kind;
   if (kind === 'kagome') evalKagomeStatus(true);
@@ -3808,6 +4006,7 @@ if (printPickBtn && printMenuEl) {
 // (an address typed or pasted into the bar, or handed down by the page around this one)
 window.addEventListener('hashchange', () => {
   { const scr = parseSyncConfig(location.search, location.hash).screen; if (scr !== null) setScreenWatch(scr); }      // (sync=screen or sync=noscreen typed into the bar of an open page)
+  { const tCfg = parseTierConfig('', location.hash); if (tCfg.explicit) governor.setTier(tCfg.mode === 'manual' ? tCfg.tier : 'auto'); }
   let h = location.hash.slice(1);
   try { h = decodeURIComponent(h); } catch { /* as it is */ }
   if (h === fullAddress()) return;
@@ -3934,6 +4133,7 @@ loop.bindVisibility(document, {
   onShow: () => {
     coiCtrl.onVisibilityChange(false);
     screenLink.resume();      // (a page out of sight lets the helper put its counters away)
+    governor.resetWindow();
     paintAfterProbe();
   },
 });
@@ -3978,6 +4178,7 @@ registerApi({
     stages: () => perf.stageNames(),
     gls: () => perf.glContexts(),
     finishGl: (opts) => perf.finishGl(opts),
+    tier: (next) => (next === undefined ? governor.snapshot() : governor.setTier(next)),
     playTrace,
     createDomTraceDrivers,
   },
@@ -4174,7 +4375,7 @@ registerApi({
   pane: () => (pane && paneOn ? pane.state() : null),
   usePane: (on) => { paneWant = !!on; paneBuild(false, true); dirty2 = true; request(); },
   paneApi: () => pane,
-  layout: () => L,
+  layout: () => (ensureLayoutFresh(), L),
   stage,
   disc,
   scene: () => ensureScene(),

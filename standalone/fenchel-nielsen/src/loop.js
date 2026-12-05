@@ -580,6 +580,8 @@ export function createFrameLoop(initialOpts = {}) {
     }
   }
 
+  const isMultiBeatPacing = () => !!(pacer && typeof pacer.div === 'function' && pacer.div() >= 2);
+
   function scheduleSlack() {
     if (slackScheduled || !slackQueue.length) return;
     slackScheduled = true;
@@ -590,7 +592,10 @@ export function createFrameLoop(initialOpts = {}) {
   /**
    * Queue a post-frame slack slice under `key` (deduplicated by key, FIFO order),
    * executed on `frameEnd.after()` after the frame's end time is measured and while
-   * `budgetMs` remains. Return `true` from `fn(remainingMs)` to continue in a later slice.
+   * `budgetMs` remains. On high-Hz paced sessions (`pacer.div() >= 2`), active-frame
+   * slack is dispatched on the empty odd (`!p.draw`) beat so it never stacks onto a
+   * busy draw beat's 8.33 ms handover budget. Return `true` from `fn(remainingMs)`
+   * to continue in a later slice.
    */
   function later(keyOrFn, fnOrBudget, maybeBudget) {
     let key, fn, budgetMs;
@@ -614,7 +619,11 @@ export function createFrameLoop(initialOpts = {}) {
       slackByKey.set(key, entry);
       slackQueue.push(entry);
     }
-    if (!slackWaitingNextFrame) scheduleSlack();
+    if (isMultiBeatPacing() && (inTick || raf)) {
+      slackWaitingNextFrame = true;
+    } else if (!slackWaitingNextFrame) {
+      scheduleSlack();
+    }
     return () => cancelLater(key);
   }
 
@@ -631,7 +640,7 @@ export function createFrameLoop(initialOpts = {}) {
   /** Arm the end-of-frame clock for frame `serial` and flush any slack waiting for the next frame. */
   function armFrameEnd(serial) {
     ensureFrameEnd().arm(serial);
-    if (slackWaitingNextFrame && slackQueue.length > 0) {
+    if (slackWaitingNextFrame && slackQueue.length > 0 && !isMultiBeatPacing()) {
       scheduleSlack();
     }
   }
@@ -657,8 +666,10 @@ export function createFrameLoop(initialOpts = {}) {
       } else if (plan && plan.resetCadence && pacer && typeof pacer.resetCadence === 'function') {
         pacer.resetCadence();
       }
-      if (slackWaitingNextFrame && slackQueue.length > 0 && !raf) {
-        scheduleSlack();
+      if (slackQueue.length > 0 && (slackWaitingNextFrame || isMultiBeatPacing())) {
+        if (!raf || (plan && plan.keepGoing && isMultiBeatPacing())) {
+          scheduleSlack();
+        }
       }
       return;
     }
@@ -711,14 +722,14 @@ export function createFrameLoop(initialOpts = {}) {
       frameCount++;
     }
 
-    if (slackWaitingNextFrame && slackQueue.length > 0) {
-      scheduleSlack();
-    }
-
     if (ctx.keepGoing || requested) {
       request('continue');
     } else if (pacer && plan.resetCadence !== false && typeof pacer.resetCadence === 'function') {
       pacer.resetCadence();
+    }
+
+    if (slackWaitingNextFrame && slackQueue.length > 0 && (!isMultiBeatPacing() || !raf)) {
+      scheduleSlack();
     }
   }
 
