@@ -31,6 +31,7 @@ import { modelOf } from './flat.js';
 import { modelOfEuclid } from './euclidean.js';
 import { stepSphere } from './sphere.js';
 import { describe, legendOf } from './describe.js';
+import { storyOf, CUT_STORY, ORBIFOLD_STORY } from './stories.js';
 import { patchOf, linkOf } from './zipword.js';
 import { createZipView, stepCountOf } from './zipview.js';
 import { markUnits, marked } from './marks.js';
@@ -804,6 +805,7 @@ let mainTab = 'pattern';
 let decomposing = !workEl;
 const decBtn = $('dec'), infoEl = $('info'), infoBtn = $('info-btn');
 let infoOpen = false;                                                      // (the ⓘ: what surface this is, in a few words)
+const infoMore = { cut: false, orb: false };                               // (its two longer accounts, of the cut and of the word: which are open)
 /** Are both pictures on the screen? (On a wide screen while Decompose is pressed, and on the simplified page.) */
 const both = () => !workEl || !wideMq || (wideMq.matches && decomposing);
 /** Is the pattern on the screen? Is the figure? */
@@ -998,16 +1000,33 @@ function famousOf() {
  * name them: P3 Q3 ...". His note of that day, with ooooooo up: "there's a section about with the scissors on. the
  * scissors is advanced functionality. I don't really need to bring that up in the description". The line is there
  * only while the scissors are on, when the names do stand in the pictures, and says "The pictures name them".
+ *   The story: his ask of that evening, about 20:20, "The information cards should say stuff about the Orbifold ,
+ * the whole thing about cutting into parts, just basic information, and some historical information about who
+ * looked at it, when it appeared, how, why it's significant." After what the surface is comes its story
+ * (stories.js: its own if it is on the famous list, however it is written, else its kind's). After how it comes
+ * apart, and the line of names while the scissors are on, come the two accounts that hold for every surface, of the
+ * cut and of the word, each folded away until its line is pressed; one that he has opened stays open from surface
+ * to surface (infoMore).
  */
 function buildInfo() {
   if (!infoEl || !m) return;
-  const d = describe(sigOf(m)), legend = legendOf(feats), card = famousOf();
+  const d = describe(sigOf(m)), legend = legendOf(feats), card = famousOf(), story = storyOf(sigOf(m), card ? card.id : null);
+  const more = (s) => `<details class="more" data-more="${s.key}"${infoMore[s.key] ? ' open' : ''}><summary>${escHtml(s.title)}</summary>${s.paras.map((t) => `<p>${escHtml(t)}</p>`).join('')}</details>`;
   const badTries = m.kind === 'B' && m.st.spec && m.st.spec.tries ? `<p class="tries">${triesHtml(m.st.spec.tries)}</p>` : '';
-  infoEl.innerHTML = `<p><b class="sig">${escHtml(sigText(m).replace(/\*/g, '∗'))}</b> ${escHtml(d.name)}</p><p>${escHtml(d.geometry)}${d.note ? ' ' + escHtml(d.note) : ''}</p><p>${escHtml(d.parting)}</p>${badTries}`
+  infoEl.innerHTML = `<p><b class="sig">${escHtml(sigText(m).replace(/\*/g, '∗'))}</b> ${escHtml(d.name)}</p><p>${escHtml(d.geometry)}${d.note ? ' ' + escHtml(d.note) : ''}</p>${story.text ? `<p class="story" data-story="${story.own ? story.id : 'kind'}">${escHtml(story.text)}</p>` : ''}<p>${escHtml(d.parting)}</p>${badTries}`
     + (legend.length && decomposing ? `<p class="names quiet">The pictures name them: ${legend.map((g) => g.names.map((x) => `<b style="color:${x.color}">${escHtml(x.name)}</b>`).join(' ') + ' ' + escHtml(g.what)).join('; ')}.</p>` : '')
+    + more(CUT_STORY) + more(ORBIFOLD_STORY)
     + `<p class="info-foot quiet">${card ? `<a id="info-card" href="${SHOWCASE}#id=${encodeURIComponent(card.id)}" target="_blank" rel="noopener">${escHtml(card.name)}, among the famous orbifolds</a> · ` : ''}<button class="link" type="button" id="info-notes">What is drawn</button></p>`;
   if (badTries) wireTryButtons(infoEl);
+  const shown = sigText(m);
+  if (buildInfo.sig !== shown) { buildInfo.sig = shown; infoEl.scrollTop = 0; }   // (another surface: where the card scrolls within itself, it is read from its head again)
 }
+// (which of the card's two longer accounts he has opened: they stay so from surface to surface, while the page is up)
+if (infoEl) infoEl.addEventListener('toggle', (ev) => { const el = ev.target; if (el instanceof HTMLDetailsElement && el.dataset.more) infoMore[el.dataset.more] = el.open; }, true);
+// (how tall the picture is, told to the stylesheet: where the card lies over the picture, on a wide screen and in the
+// toy, it is held under the buttons at the picture's head and scrolls within itself. Read when the picture's box
+// changes, never while a hand moves anything.)
+if (infoEl && slotMain && typeof ResizeObserver === 'function') new ResizeObserver((es) => { const h = Math.round(es[es.length - 1].contentRect.height); if (h > 0) infoEl.style.setProperty('--pic-h', h + 'px'); }).observe(slotMain);
 if (infoEl) infoEl.addEventListener('click', (ev) => {
   if (!(ev.target instanceof Element) || !ev.target.closest('#info-notes')) return;
   if (toy) setInfo(false);                                                 // (the toy: the notes come up over the page, and the ⓘ lies over the picture)

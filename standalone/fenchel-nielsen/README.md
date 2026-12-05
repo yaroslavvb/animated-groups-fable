@@ -352,11 +352,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 516 tests (18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 27 on the Jets print: test/jets.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 522 tests (6 on the ⓘ's stories: test/stories.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 27 on the Jets print: test/jets.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 937 checks across 57 sections in headless Chrome (62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 953 checks across 58 sections in headless Chrome (16 on the story the ⓘ tells; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -5267,16 +5267,233 @@ Spacesheep's own in it and Spacesheep's own block before the end of the body; op
 `#k=238&print=jets`, three jets streaming, the bar of Draw and Pan standing with Pan pressed, no bare ground
 in the picture and no error.
 
+## The ⓘ tells a story (Fri 4 Dec 2026)
+
+His ask, at about 20:20, in the session (`af60e3f5`), three quarters of an hour after he had stopped the work on
+his notes of the page's controls:
+
+> Actually, you can continue updating the information cards. The information cards should say stuff about the
+> Orbifold , the whole thing about cutting into parts, just basic information, and some historical information
+> about who looked at it, when it appeared, how, why it's significant.
+
+Two of his notes of that day ask the same of the card, and stood under "Not built":
+
+- 16:13: *"pages should have a question mark which, gives some background about what this represents"*
+- 18:13: *"The about page should give maybe a personal touch. So it should give historical information why the
+  [orbifold] was proposed, what's special about it, when somebody was first talking about it. So yeah, focus
+  more on this human element rather than technical stuff, unless this technical stuff is a connection, a
+  surprising connection between fields."*
+
+### What the card says now
+
+The card is the ⓘ's, "About this surface". From its head to its foot:
+
+| | What | Whose words |
+|---|---|---|
+| 1 | the signature, and what surface it is | `describe.js`, as before |
+| 2 | its geometry, and the note of where it has come up | `describe.js`, as before |
+| 3 | **its story**: who looked at it, when, how, and why it matters | `stories.js`, new |
+| 4 | how it comes apart, and how many numbers its shape is | `describe.js`, as before |
+| 5 | the names in the pictures, while the scissors are on | as before |
+| 6 | **Cutting into pairs of pants**, a line that opens | `stories.js`, new |
+| 7 | **Orbifolds, and who named them**, a line that opens | `stories.js`, new |
+| 8 | its card among the famous orbifolds, and "What is drawn" | as before |
+
+Of his ask: "stuff about the Orbifold" is rows 1 to 3 and 7; "the whole thing about cutting into parts" is rows
+4 and 6; the history is row 3 and the second halves of rows 6 and 7.
+
+### A story for every surface
+
+- **99 stories**, one for each surface of the famous list that this page opens. Each is two to four plain
+  sentences (111 to 494 letters, 290 at the median): people and years first, no formula. Three, to show
+  the kind:
+  - `237`: *"Adolf Hurwitz proved his bound in 1893, in Zürich, fifteen years after Felix Klein had found the
+    first surface that reaches it. Such surfaces are rare. The next has seven handles and 504 symmetries;
+    Robert Fricke found it in 1899 and Murray Macbeath found it again in 1965. Macbeath had shown in 1961 that
+    the list never ends."*
+  - `∗642`: *"The picture that set off M. C. Escher's Circle Limits. H. S. M. Coxeter printed this tiling of
+    the disc in a paper of 1957 and sent it to Escher, whom he had met in 1954. Escher wrote back in December
+    1958 that the figure had given him "quite a shock": it showed how shapes can shrink towards a rim for
+    ever. …"*
+  - `o∞`: *"Andrey Markov met those numbers in 1879, in St Petersburg, asking how badly a number can be
+    approximated by fractions; Harvey Cohn saw in 1955 that they are lengths on a torus. …"*
+- **A story follows the card's own note and does not say it again.** The note of `237` names Hurwitz and
+  Klein's quartic; its story says when, where, and what came after. A unit test holds this for every one.
+- **Where no one's name belongs to a surface, the story says so**, and says why the surface is on the page
+  ("No one's name is on it"): 15 of the 99 (`222∞`, `22∗∞`, `o∗∞`, `333∗∞`, `∗∗∗`, `22f`, `23f`,
+  `2f∗`, `o2`, `o33`, `3333`, `23×`, `∗3∗`, `333×`, `333∗`).
+- **The same surface written another way has the same story**: `732` is `237`, `∞32` is `23∞`, `334` is `433`,
+  `∗236` is `∗632`. (`describe.js`'s key of a signature, now exported as `keyOfSig`.)
+- **A surface that is not on the list has the story of its kind.** Six kinds:
+
+  | Kind | Who, and when |
+  |---|---|
+  | a pattern on the sphere | Hessel, 1830; unread until 1897 |
+  | a flat pattern | Fedorov, 1891; Pólya, 1924 |
+  | a triangle group | Schwarz, 1873; Poincaré on the step of the omnibus, 1880 |
+  | a closed surface with *g* handles | Riemann's count, 1857, and what it comes to for this *g* |
+  | a bad orbifold | Thurston's list, 1978–80 |
+  | any other hyperbolic one | Poincaré's polygons, 1882 |
+
+### The two accounts that hold for every surface
+
+Each is one line on the card, closed until it is pressed (a `<details>`), so the card opens as short as its
+surface allows.
+
+- **Cutting into pairs of pants**, three paragraphs.
+  1. What it is: cut along closed curves that do not cross, until nothing more can be cut; a pair of pants has
+     no freedom left; so two numbers for each cut, its Length and its Twist, "the Fenchel–Nielsen coordinates,
+     and the sliders of this page"; and where a number is a Length alone.
+  2. Who: Riemann's count of 1857; Fenchel and Nielsen in Copenhagen, in a book Nielsen had begun before the
+     war; Fenchel come from Göttingen in 1933; the manuscript printed only in 2003.
+  3. What it led to: Thurston, Wolpert, Mirzakhani's thesis of 2004 and her Fields Medal of 2014.
+- **Orbifolds, and who named them**, two paragraphs.
+  1. What an orbifold is, and how the signature at the card's head lists it in Conway's notation of 1992.
+  2. Poincaré and Klein in the 1880s; Satake's "V-manifold" of 1956; the vote in Thurston's course of 1976–77,
+     whose notes say the word "should not be blamed on me".
+
+One that he has opened stays open from surface to surface, while the page is up. It is not kept on the device
+and it is not in the address.
+
+### How the words were written
+
+- **They are mine**, not the showcase's "More" texts (`docs/data/famous-orbifolds.json`), which are dense with
+  presentations and carry anecdotes I could not check.
+- **Each fact was checked, or is textbook matter.** Read on 4 Dec 2026: forty articles of the English Wikipedia
+  (the surfaces, the people, the kaleidoscope, Escher, Coxeter); Douglas Dunham's paper of 2009 on Circle Limit
+  IV (Bridges); the publisher's note on Fenchel and Nielsen's book.
+- **A second reading that evening tightened eleven wordings.** Among them: a superlative that was false (`o∗∞`
+  was called the smallest of its kind, and is not); a mathematician called a physicist; a count on `22222` that
+  claimed more than it could; a sentence of the general account that was false of a cut from mirror to mirror.
+- **Left out, because I could not confirm it:** that Schwarz's plate of 1873 is the first printed tiling by the
+  triangle of `∗245`; a ratio for Mirzakhani's two kinds of curve; a year for Klein on one-sided surfaces; page
+  numbers in *The Symmetries of Things*; whose theorem it is that only three of Hecke's row come from the
+  arithmetic of whole numbers (the fact is stated, without a name).
+- **His two rules of the card's words hold**: nothing of the area (3 Dec: *"in the descriptions, I don't need
+  the area"*) and nothing of the scissors (4 Dec). A unit test and the browser checks hold both.
+
+### The showcase says otherwise of `∗3333`
+
+The famous list names `∗3333` "Escher Circle Limit IV (True Periodic)" and cites Dunham's Figure 5. Dunham's
+paper says something else:
+
+| | Its symmetry | In the paper's words |
+|---|---|---|
+| the outlines of the angels and devils | `4∗3` | "the outline pattern has symmetry group 4∗3" |
+| the print as Escher made it | three mirrors through the centre, and their third-turns | "the symmetry group is just D3" |
+| Dunham's own pattern, his Figure 5 | `∗3333` | "I erroneously thought that the symmetry group of Circle Limit IV was ∗3333 until very recently" |
+
+The stories of `4∗3` and `∗3333` follow the paper. The list is the showcase's, and is not changed here.
+
+### Where the card lies, now that it is longer
+
+- **On a phone** it is under the bar, in the page, as before. It is longer: 616 px for `237` on a phone 390 px
+  wide, 700 for `23∞`. The page is scrolled to read it.
+- **On a wide screen and in the toy** it lies over the picture, as before. There it could now be taller than
+  the picture. It is held under the buttons at the picture's head and scrolls within itself: its greatest
+  height is the picture's own less 68 px. (`--pic-h`: an observer of the picture's box tells the card. Nothing
+  is read while a hand moves anything.) With another surface the card is read from its head again, wherever it
+  had been scrolled to.
+- **Where that rule came from:** an older check of the toy failed on the first build. On a phone the longer
+  card covered the whole picture there, so "a touch on the picture puts it away" had no picture left to touch.
+  The first rule, which went by the screen's height, also let an opened card run far above the picture in a
+  narrow tall window (900 by 1200).
+
+### In the code
+
+- `src/stories.js`, new: `STORIES`, `FAMILY`, `CUT_STORY`, `ORBIFOLD_STORY` and `storyOf(sig, id)`.
+- `src/describe.js`: `keyOfSig`, exported.
+- `src/page.js`: `buildInfo` puts the story and the two accounts in; `infoMore` and one `toggle` listener keep
+  what he opened; one observer for `--pic-h`. About fifteen lines: the page is being refactored in another
+  session, and this keeps out of its way.
+- `src/page.css`: the two lines that open, and the card's height.
+- The page is 1311.8 kB (1274.7 before), 457.7 kB gzipped (445.4 before). The simple page has no ⓘ;
+  it grew by the same script.
+
+### How it is checked
+
+- `test/stories.test.js`, six tests:
+  - every one of today's 99 has a story, and no surface of the list lacks one;
+  - a story is 90 to 560 letters, ends as a sentence, has no formula, and nothing of the area or the scissors;
+  - it does not repeat a sentence of the card's note;
+  - the surface as the list writes it, and written another way, gets its own;
+  - the six kinds;
+  - the two accounts' order of names and years.
+- `tools/check.mjs`, a new section, "the ⓘ tells a story", 16 checks.
+  - On a desk: the story of `237` in its place; the two lines closed; each opens to its account; the opened
+    card is held under the Play button and scrolls within itself; the address is as it was; what he opened
+    stays open on `o∞`, where a card that had been scrolled is at its head again; what he closed stays closed
+    on `732`, which has the story of `237`; `2346`, `2,3,11` and `ooooo` have their kinds'; fourteen of the
+    list, one or two of each kind, each open with their own, and none speaks of the area or the scissors;
+    Escape puts the card away.
+  - On a phone 390 px wide: nothing wider than the screen; each line 40 px tall, for a finger; the account
+    opens in the page.
+  - In the toy: the card under the picture's head, scrolling within itself.
+- Two older checks say the card's new words (the whole card of `3333` on a phone; `o33`). The toy's older
+  check found the fault above.
+- Looked at, in headless Chrome on the Intel: `237` on a desk as it opens and with each account open; `o∞`,
+  `2346` and `732` after it; `3333`; `∗642` by night; a phone with `237` and with `23∞`; the toy on a phone;
+  a window 900 by 1200 and one 1280 by 620.
+
+**Run on the mini** (Fri 4 Dec 2026, headless Chrome, ten workers, other sessions' work running beside), on
+the build of this commit:
+
+- `node --test`: 522 of 522.
+- The whole of `tools/check.mjs`: 953 checks in 58 sections. 934 pass. 17 are `n/a` there, all of them checks
+  of frame timing. Two fail, and neither is of this work:
+  - "Fluid print falls back gracefully …", stale since `6a13ef20`. It fails the same way on the build before
+    this one.
+  - "a tap on a cone point of the figure lands on it", in the toy's first section. It passed in the full run
+    before this one and in a full run of the build before this work, and its section run alone right after
+    passes three times of three, 40 of 40 each. That section runs in a full run's first twenty seconds, when
+    ten browsers start at once.
+- The new section in that run: 16 of 16. With the four sections that read the card ("the scissors and the
+  names", "the title's row", the toy's second section, "a phone"): 66 of 66.
+
+**Found on the way, not mended:** the check "iPad UHP (834x1194) Fluid taps produce constant screen-size
+splotches …" failed in the first two full runs of this work's build: the lower splotch measured 194 and 199 px
+against 89. It passed in the third (89.1 px), in a full run of the build before this work made between the
+second and the third (89.4 px), and when its section ran with eight others (88.7 px). It is not the new section
+running beside it: in a full run "Fluid print" is over after 23 seconds, and the new section runs from the
+91st to the 96th. I take it for the mini's load as a run starts (its load averages stood between 11 and 55
+that evening), and did not look further.
+
+**His to judge:**
+
+- the two accounts folded away. He asked that the card say "the whole thing about cutting into parts": it is
+  one press away, and not in sight as the card opens;
+- what he opened staying open from surface to surface, and forgotten when the page is left;
+- the story standing between the card's note and how the surface comes apart;
+- the card's own notes left as they were beside the stories. They are the "technical stuff" of his note
+  (`237`'s has a formula in it), and tests read them;
+- fifteen stories that say "No one's name is on it", in place of no story;
+- the words being mine and not the showcase's;
+- on a wide screen and in the toy, a card that scrolls within itself. In the toy on a phone it covers most of
+  the picture, and its two lines are out of sight until it is scrolled;
+- no "?" was added for his note of 16:13: the background is on the ⓘ. (A "?" stood beside the title until
+  3 Dec, when he took it away.)
+
+**Not tried:** a real phone or iPad; Safari's engine; a screen reader on the two lines; the stories read by
+anyone but me. The 120 Hz run on the mini was skipped, at his word of 3 Dec. A surface added to the famous
+list later has its kind's story until one is written: the unit test names today's 99, and does not fail.
+
 ## Choices of mine he has not judged
 
+- The ⓘ tells a story (Fri 4 Dec 2026): the two accounts folded away, one press from sight, and what he opened
+  kept while the page is up; the story's place on the card, and the card's own notes left beside it; "No one's
+  name is on it"; my words and not the showcase's; the card scrolling within itself where it lies over the
+  picture; no "?". The list is in that section.
 - The Jets fill the surface (Fri 4 Dec 2026): ink that never fades and the seep, which is ink that arrives
   with no flow; the wells, a still disc of ink on a point of high order and up a cusp; one current round a
   kaleidoscope, and `∗333` keeping its turn by a third; a funnel's second jet; `23f`'s creases, `22f`'s olive,
-  `1` mostly one colour. The list is in that section.
+  `1` mostly one colour. The list is in that section. (Judged since, by his note of 20:17 that day: the still
+  disc at a point of high order "should be fixed if possible". Not built: REQUESTS, the entry of the information
+  cards.)
 - The ink blurs as it scrolls; four more of his notes (Fri 4 Dec 2026): the fluid blurred on the sphere, where
   the other prints are sharp; the bar of Draw and Pan standing in the Jets' picture, and the Jets opening in
   Pan; the slide twice as fast on a flat surface in the two ink prints only; a sphere's finer grid in the
-  Fluid print too. The list is in that section.
+  Fluid print too. The list is in that section. (Judged since, by the same note: the ink "should be sharp on a
+  sphere", and in place of the bar "a single, small icon with a pencil". Not built.)
 - A key for the marks of the group (Fri 4 Dec 2026): the icon and its look while off; what counts as a mark (the
   arcs between a polygon's corners, the funnels' cuffs, a strip's edges and the names stay); what the scissors
   have chosen keeps its mark; a hidden point still turns the pattern; two choices, one for the Jets and one for
@@ -5481,13 +5698,20 @@ in the picture and no error.
 - Of his notes of the page's controls, Fri 4 Dec 2026, 15:02 to 19:18 (REQUESTS has each in his words, with
   how it was read, in the entry "of the Jets that leave black"): the keys at the page's top into the bar under
   the picture (15:02); a frieze's strip held in the middle, sliding left and right only (15:10); icons for the
-  words Pattern and Surface (16:12); a question mark that gives a page's background (16:13); "Voronoi" for
-  "Voronoi chainmail" (17:05); a slide that stays on through another print, slider or surface (18:04); the
-  card of a surface told through its history and its people (18:13); a sharper ink on a surface with a cusp
+  words Pattern and Surface (16:12); "Voronoi" for "Voronoi chainmail" (17:05); a slide that stays on through
+  another print, slider or surface (18:04); a sharper ink on a surface with a cusp
   (18:16: one cell of the ink's grid is 2.5 device pixels in the disc on `o∞`, 5 in Klein's chart); a slower
   slide in the half-plane (19:18). And two of the drawing of prints: a Twist on `2222` that flips the fluid
   twice (12:41); a finer ink towards the top of the half-plane (12:44). Why: his word in the session at about
-  19:35 that day, before any was begun: "Don't start any new features based on the notes."
+  19:35 that day, before any was begun: "Don't start any new features based on the notes." (Two more of that
+  list are built since, on his ask of about 20:20: a page's background, 16:13, and the card of a surface told
+  through its history and its people, 18:13. "The ⓘ tells a story".)
+- Of his notes of 20:11 to 20:17 that evening (REQUESTS has them in his words, in the entry of the information
+  cards): black that he still sees in the Jets on `238`, and jets pointed more towards its point of order 8
+  (20:11); the key of light and dark, and the toy, taken away (20:13); the half-plane's Play on `∗642` going
+  down at once, without its turn first (20:14); and his judgment of three choices of the Jets (20:17): the
+  still disc at a point of high order mended, the ink sharp on a sphere, one small icon with a pencil in place
+  of the bar of Draw and Pan. Why: his word of about 19:35 stands for all but the cards.
 - Of his notes of the afternoon of Fri 4 Dec 2026 (REQUESTS has them): the weave of `∗2223` in more than one
   colour (14:19: the drawing of a print, not the page's controls). `∗2223` opening with the scissors on is left
   as it is. Why: "An open bag's head; where a kaleidoscope stands". (The key of his note of 14:45 is built: "A

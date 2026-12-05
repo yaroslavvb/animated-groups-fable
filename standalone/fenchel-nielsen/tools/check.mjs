@@ -2857,7 +2857,7 @@ section('the picture first: phone', async () => {
   const plainAddr = st.address;
   await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2);
   g = await P.evaluate(() => { const el = document.getElementById('info'), r = el.getBoundingClientRect(), bar = document.querySelector('.win-bar').getBoundingClientRect(); return { text: el.innerText.replace(/\s+/g, ' ').trim(), under: r.top - bar.bottom, inSight: r.bottom <= window.innerHeight, names: [...el.querySelectorAll('.names b')].map((b) => b.textContent + ':' + b.style.color).join(' '), btn: document.getElementById('info-btn').getAttribute('aria-expanded'), address: window.fn.state().address }; });
-  ok((await seen('#info')) && g.btn === 'true' && g.under >= -1 && g.under < 4 && g.inSight && /^3333 A sphere with four cone points of order 3\. Hyperbolic: Euler characteristic −2\/3\. One cut parts it into two pairs of pants\. Its shape is two numbers: a Length and a Twist for the cut\.(?: [^·]+, among the famous orbifolds ·)? What is drawn$/.test(g.text) && !/area/i.test(g.text) && !/scissors/i.test(g.text), 'the ⓘ says what surface this is, in a few words, right under the bar: what it is and how it comes apart; nothing of its area (his note: "in the descriptions, I don\'t need the area") and nothing of the scissors (his note of Fri 4 Dec 2026: "the scissors is advanced functionality. I don\'t really need to bring that up in the description")', `(${g.text})`);
+  ok((await seen('#info')) && g.btn === 'true' && g.under >= -1 && g.under < 4 && g.inSight && /^3333 A sphere with four cone points of order 3\. Hyperbolic: Euler characteristic −2\/3\. A pillow with four corners of 120°\. [^·]+ No one’s name is on it\. One cut parts it into two pairs of pants\. Its shape is two numbers: a Length and a Twist for the cut\. Cutting into pairs of pants Orbifolds, and who named them(?: [^·]+, among the famous orbifolds ·)? What is drawn$/.test(g.text) && !/area/i.test(g.text) && !/scissors/i.test(g.text), 'the ⓘ says what surface this is, right under the bar: what it is, its story, how it comes apart, and the lines of its two longer accounts, which are folded away; nothing of its area (his note: "in the descriptions, I don\'t need the area") and nothing of the scissors (his note of Fri 4 Dec 2026: "the scissors is advanced functionality. I don\'t really need to bring that up in the description")', `(${g.text})`);
   ok(g.names === '' && /&info=1$/.test(g.address) && samePlace(before, await placeOf(P)), 'no names stand there while the scissors are off; the address says it is open; the picture has not moved', `(${g.address})`);
   // (the scissors pressed with the ⓘ open: the names that now stand in the pictures are said there too, and go with them)
   await scissors(P, 'tap'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
@@ -2868,7 +2868,7 @@ section('the picture first: phone', async () => {
     'while the scissors are on the ⓘ has one line more, "The pictures name them", with the names in their features\' colours; the scissors off again, it reads as it did', `(${named.text.slice(named.text.indexOf('The pictures'), named.text.indexOf('The pictures') + 60)})`);
   await pick(P, 'o33'); await P.waitForFunction(() => window.fn.state().sig === 'o33' && !window.fn.state().moving); await waitFrames(P, 2);
   g = await P.evaluate(() => ({ text: document.getElementById('info').innerText.replace(/\s+/g, ' ').trim(), dec: window.fn.state().dec, info: window.fn.state().info }));
-  ok(/^o33 A torus with two cone points of order 3\. Hyperbolic: Euler characteristic −4\/3\. One cut parts it into two pairs of pants\. Its shape is four numbers: a Length and a Twist for the cut and the waist of the handle\.(?: [^·]+, among the famous orbifolds ·)? What is drawn$/.test(g.text) && g.info && !g.dec, 'another surface chosen, it says what that one is (o33: a torus with two cone points)', `(${g.text})`);
+  ok(/^o33 A torus with two cone points of order 3\. Hyperbolic: Euler characteristic −4\/3\. No one’s name is on this one\. [^·]+ One cut parts it into two pairs of pants\. Its shape is four numbers: a Length and a Twist for the cut and the waist of the handle\. Cutting into pairs of pants Orbifolds, and who named them(?: [^·]+, among the famous orbifolds ·)? What is drawn$/.test(g.text) && g.info && !g.dec, 'another surface chosen, it says what that one is, and its story (o33: a torus with two cone points; no one\'s name is on it)', `(${g.text})`);
   await P.fill('#custom-in', '23f'); await P.waitForFunction(() => window.fn.state().sig === '23f' && !window.fn.state().moving); await waitFrames(P, 2);
   g = await P.evaluate(() => document.getElementById('info').innerText.replace(/\s+/g, ' ').trim());
   ok(/^23f A disc with cone points of orders 2 and 3\. Its edge is an open funnel\. The funnel is an end that flares out to infinity\. Hyperbolic: beyond its cuff the funnel widens for ever\./.test(g) && /Its shape is one number: a Length for the cuff of the funnel\./.test(g), 'and of one typed into the field (23f: a disc whose edge is an open funnel, three features, one number)', `(${g})`);
@@ -4361,6 +4361,87 @@ section('his notes of the evening of Thu 3 Dec 2026: what stands where', async (
     await ic.close();
   }
 }, 8);
+
+// ---- the ⓘ tells a story (his ask, Fri 4 Dec 2026, about 20:20: "The information cards should say stuff about the
+// Orbifold , the whole thing about cutting into parts, just basic information, and some historical information about
+// who looked at it, when it appeared, how, why it's significant"; his note of 18:13 that day: "focus more on this
+// human element rather than technical stuff")
+section('the ⓘ tells a story', async () => {
+  const card = (P) => P.evaluate(() => {
+    const el = document.getElementById('info'), r = el.getBoundingClientRect(), m = document.getElementById('slot-main').getBoundingClientRect(), s = el.querySelector('.story');
+    const go = document.getElementById('go2'), gr = go && go.getClientRects().length ? go.getBoundingClientRect() : null;
+    return {
+      story: s ? s.dataset.story : null, text: s ? s.textContent : '', all: el.innerText.replace(/\s+/g, ' ').trim(),
+      more: [...el.querySelectorAll('details.more')].map((d) => ({ key: d.dataset.more, open: d.open, line: d.querySelector('summary').textContent, h: d.querySelector('summary').getBoundingClientRect().height, n: d.querySelectorAll('p').length, said: [...d.querySelectorAll('p')].map((p) => p.textContent).join(' ') })),
+      top: r.top, bottom: r.bottom, mainTop: m.top, goBottom: gr ? gr.bottom : null, scrolls: el.scrollHeight > el.clientHeight + 1, at: el.scrollTop, wide: document.documentElement.scrollWidth - window.innerWidth, tall: document.documentElement.scrollHeight,
+      order: [...el.children].map((c) => (c.matches('.story') ? 'story' : c.matches('details.more') ? c.dataset.more : c.matches('.info-foot') ? 'foot' : 'p')).join(' '),
+    };
+  });
+  const shown = (P, sig) => P.waitForFunction((s) => window.fn.state().sig === s, sig).then(() => waitFrames(P, 2));
+  const tell = async (P, typed, sig = typed) => { await P.fill('#custom-in', typed); await shown(P, sig); return card(P); };
+
+  // ---- a desk
+  const { ctx: dc, page: D } = await open({ viewport: { width: 1280, height: 860 } }, 'k=237&info=1', true, true);
+  await rest(D);
+  let g = await card(D);
+  ok(g.story === '237' && /Hurwitz proved his bound in 1893/.test(g.text) && /Fricke found it in 1899/.test(g.text) && g.order === 'p p story p cut orb foot', 'a surface of the famous list has its story on the card: who, and when, after what it is and before how it comes apart (237: Hurwitz, 1893; Fricke, 1899)', `(${g.text.length} letters; ${g.order})`);
+  ok(g.more.length === 2 && g.more.every((x) => !x.open) && g.more[0].line === 'Cutting into pairs of pants' && g.more[1].line === 'Orbifolds, and who named them' && !/Fenchel and Jakob Nielsen/.test(g.all), 'the two accounts that hold for every surface, of the cut and of the word, are two lines on the card, folded away', `("${g.more.map((x) => x.line).join('", "')}")`);
+  ok(g.top >= g.mainTop && !g.scrolls && g.wide <= 0, 'as it opens the card stands over the picture, all of it in sight', `(top ${Math.round(g.top)}, the picture's ${Math.round(g.mainTop)})`);
+  const before = await state(D);
+  await D.click('#info details[data-more="cut"] > summary'); await waitFrames(D, 3);
+  g = await card(D);
+  ok(g.more[0].open && !g.more[1].open && g.more[0].n === 3 && /pairs of pants: pieces with three ends/.test(g.more[0].said) && /Length, and the Twist/.test(g.more[0].said) && /Riemann counted in 1857/.test(g.more[0].said) && /Fenchel and Jakob Nielsen worked this out in Copenhagen/.test(g.more[0].said) && /printed only in 2003/.test(g.more[0].said) && /Mirzakhani/.test(g.more[0].said), 'its line pressed, the account of the cut opens: what cutting into pairs of pants is, then who thought of it and when (Riemann 1857; Fenchel and Nielsen, printed in 2003; Mirzakhani)');
+  ok(g.top >= g.mainTop && g.scrolls && (g.goBottom === null || g.top >= g.goBottom - 1) && (await state(D)).address === before.address, 'opened, the card is held under the buttons at the picture\'s head and scrolls within itself; the address is as it was', `(top ${Math.round(g.top)}, the button's foot ${g.goBottom === null ? 'n/a' : Math.round(g.goBottom)})`);
+  await D.click('#info details[data-more="orb"] > summary'); await waitFrames(D, 3);
+  g = await card(D);
+  ok(g.more[1].open && g.more[1].n === 2 && /An orbifold is a pattern folded up/.test(g.more[1].said) && /John Conway’s notation of 1992/.test(g.more[1].said) && /Satake defined the general object in 1956/.test(g.more[1].said) && /a vote in William Thurston’s course at Princeton in 1976–77/.test(g.more[1].said), 'the account of the word opens likewise: what an orbifold is and how the signature lists it, then Satake (1956) and the vote in Thurston\'s course (1976–77)');
+  await D.click('#info details[data-more="orb"] > summary'); await waitFrames(D, 3);
+  const down = await D.evaluate(() => { const el = document.getElementById('info'); el.scrollTop = 300; return el.scrollTop; });
+  g = await tell(D, 'oi', 'o∞');
+  ok(g.story === 'oi' && /Markov met those numbers in 1879/.test(g.text) && /McShane/.test(g.text) && g.more[0].open && !g.more[1].open, 'another surface has another story (o∞: Markov, 1879; McShane), and the account he opened is still open, the other still folded');
+  ok(down >= 250 && g.at === 0, 'the card had been scrolled down within itself: with another surface it is read from its head again', `(from ${Math.round(down)} px to ${Math.round(g.at)})`);
+  await D.click('#info details[data-more="cut"] > summary'); await waitFrames(D, 3);
+  g = await tell(D, '732');
+  ok(g.story === '237' && /Hurwitz proved his bound in 1893/.test(g.text) && g.more.every((x) => !x.open), 'the same surface written another way has the same story (732 is 237); an account he closed stays closed');
+  g = await tell(D, '2346');
+  ok(g.story === 'kind' && /^Henri Poincaré showed in 1882/.test(g.text), 'a surface that is not on the list has the story of its kind (2346: Poincaré, 1882)');
+  g = await tell(D, '2,3,11', '23(11)');
+  const tri = g;
+  g = await tell(D, 'ooooo');
+  ok(tri.story === 'kind' && /^A triangle group/.test(tri.text) && /omnibus at Coutances/.test(tri.text) && g.story === 'kind' && /^A closed surface with five handles\. Bernhard Riemann counted in 1857/.test(g.text) && /Here they are 24/.test(g.text), 'a triangle that is not on the list has the triangles\' story (Schwarz, Poincaré); a closed surface with five handles has Riemann\'s count, 24');
+  // (a sample of the list, one or two of each kind: each opens with its own story, and none speaks of the area or the scissors)
+  const sample = ['star-532', 'cross-rp2', 'frieze-ix', 'wp-2star22', 'wp-o', 'star-642', '2-3-13', '23i', '25i', 'fff', 'star-bar-3', 'ooo', '22222', 'xxx'];
+  const list = await D.evaluate(() => window.fn.famous.tree().entries.map((e) => ({ id: e.id, ascii: e.ascii, text: e.text })));
+  const bad = [];
+  for (const id of sample) {
+    const e = list.find((x) => x.id === id);
+    if (!e) { bad.push(id + ': not on the list'); continue; }
+    const c = await tell(D, e.ascii, e.text);
+    if (c.story !== id || c.text.length < 90 || /\barea\b/i.test(c.all) || /scissors/i.test(c.all) || !/What is drawn$/.test(c.all)) bad.push(`${id}: ${c.story}, ${c.text.length} letters`);
+  }
+  ok(bad.length === 0, `fourteen of the list, one or two of each kind, each open with a story of their own; none speaks of the area or of the scissors`, bad.length ? `(${bad.join('; ')})` : `(${sample.join(' ')})`);
+  await D.keyboard.press('Escape'); await D.waitForFunction(() => window.fn.state().info === false);
+  ok(!(await D.locator('#info').isVisible()), 'Escape puts the card away, as before');
+  await dc.close();
+
+  // ---- a phone
+  const { ctx: pc, page: P } = await open({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=23i&info=1', true, true);
+  await rest(P);
+  g = await card(P);
+  ok(g.story === '23i' && /John McKay noticed that 196884/.test(g.text) && g.wide <= 0 && g.more.every((x) => !x.open && x.h >= 40), 'on a phone the card is under the bar with its story (23∞: McKay, 196884), nothing wider than the screen, and each account\'s line is tall enough for a finger', `(lines ${g.more.map((x) => Math.round(x.h)).join(' and ')} px tall)`);
+  await P.tap('#info details[data-more="cut"] > summary'); await waitFrames(P, 3);
+  g = await card(P);
+  ok(g.more[0].open && !g.scrolls && g.wide <= 0 && g.tall >= g.bottom + (await P.evaluate(() => window.scrollY)) - 1, 'tapped, the account opens in the page, which is read by scrolling the page: the card does not scroll within itself here');
+  await pc.close();
+
+  // ---- the toy: the card lies over the picture there, and leaves the picture's head free
+  const { ctx: tc, page: T } = await open({ viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=237&toy=1&info=1', true, true);
+  await rest(T);
+  g = await card(T);
+  const tg = await T.evaluate(() => { const el = document.getElementById('info'), s = document.getElementById('slot-main').getBoundingClientRect(), r = el.getBoundingClientRect(); return { toy: window.fn.state().toy, pos: getComputedStyle(el).position, below: r.top - s.top, foot: r.bottom - s.bottom, pic: s.height, h: r.height }; });
+  ok(tg.toy && g.story === '237' && tg.pos === 'absolute' && tg.below >= 48 && (g.goBottom === null || g.top >= g.goBottom - 1) && tg.foot <= 12 && g.scrolls && g.wide <= 0, 'in the toy the card lies over the picture, under the buttons at its head, and scrolls within itself', `(the picture ${Math.round(tg.pic)} px tall, the card ${Math.round(tg.h)}, its top ${Math.round(tg.below)} px below the picture's)`);
+  await tc.close();
+}, 6);
 
 // ---- two fingers turn the pattern (his note, Thu 3 Dec 2026: "I just tried using two fingers to rotate on my iPad
 // and it didn't work. So I kind of want the rotation to work on the pattern. Actually, rotation should work in all,

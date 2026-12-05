@@ -1581,7 +1581,7 @@ brackets), each with how it was read:
    their words kept for a screen reader.
 4. **16:13.** *"pages should have a question mark which, gives some background about what this represents"* A
    "?" that said how the page is used stood on 3 Dec, and he took it away; this one is asked for background, not
-   for use.
+   for use. **Built that evening,** on his ask of about 20:20: the entry after this one.
 5. **17:05.** *"The Voronoi chain mail, could just be called Voronoi"* The print's name in the list; `print=chain`
    would stay in an address.
 6. **18:04.** *"if I start the play animation, that control should be sticky, so switching the visualization and
@@ -1594,7 +1594,7 @@ brackets), each with how it was read:
    more on this human element rather than technical stuff, unless this technical stuff is a connection, a
    surprising connection between fields."* The ⓘ card ("About this surface") is technical now. The famous list
    (`docs/data/famous-orbifolds.json`) holds a history and a note of connections with its surfaces, which the
-   page does not carry.
+   page does not carry. **Built that evening,** on his ask of about 20:20: the entry after this one.
 8. **18:16.** *"Looking at jets for the group [a torus] with a cusp, so it's O infinity. the default view, I think
    it's the [Klein] disk. It's a bit blurry. So rendering quality may need to be improved there"* Measured, not
    mended: on `o∞` one cell of the ink's grid is 2.5 pixels of a screen of two pixels to the point in the disc,
@@ -1618,3 +1618,76 @@ And two of the drawing of prints, of 12:41 and 12:44 that day, which no entry ha
 Still open from the entries before: the weave of `∗2223` in one colour (14:19), Pebbles on the sphere `2∗2`
 (15:06), the commas with their Voronoi outlines (Thu 3 Dec, 17:24). His question of 14:33 (two fingers that turn
 the disc) is his own, left to him.
+
+## Fri 4 Dec 2026, about 20:20, in the session, of the information cards
+
+> Actually, you can continue updating the information cards. The information cards should say stuff about the
+> Orbifold , the whole thing about cutting into parts, just basic information, and some historical information
+> about who looked at it, when it appeared, how, why it's significant.
+
+(Session `af60e3f5`, on the Intel: https://spacesheep.dev/sessions/claude-code/af60e3f5-c3c5-5669-b4d3-cad8a60bb5f6 .
+It came three quarters of an hour after his word to stop, "Don't start any new features based on the notes", and
+lifts that word for the cards alone. Nothing else of his notes was begun.)
+
+**Built** (README, "The ⓘ tells a story"). It also answers two of his notes that the entry before this one lists
+as not built: 16:13 (*"some background about what this represents"*) and 18:13 (*"historical information why the
+[orbifold] was proposed, what's special about it, when somebody was first talking about it ... focus more on
+this human element rather than technical stuff"*).
+
+- **About the orbifold.** After what the surface is, the ⓘ's card tells **its story**: who looked at it, when,
+  how, and why it matters. There are 99 stories, one for each surface of the famous list that the page
+  opens. A surface that is not on the list has the story of its kind (six kinds). The same surface written
+  another way has the same story.
+- **About cutting into parts.** A line on the card, "Cutting into pairs of pants", opens three paragraphs: what
+  the cut is and why its numbers are a Length and a Twist; Riemann, Fenchel and Nielsen, and the manuscript
+  printed in 2003; Thurston, Wolpert and Mirzakhani.
+- **About the word.** A second line, "Orbifolds, and who named them", opens two: what an orbifold is and how
+  the signature lists it; Poincaré and Klein, Satake, and the vote in Thurston's course.
+- **Kept:** his two rules of the card's words, nothing of the area and nothing of the scissors.
+
+**Run on the mini** (headless Chrome, ten workers, other sessions' work running beside), on the build of the
+commit: `node --test`, 522 of 522; the whole of `tools/check.mjs`, 953 checks in 58 sections, of which 934
+pass, 17 are `n/a` there (checks of frame timing) and two fail, neither of this work ("Fluid print falls
+back gracefully …", stale since `6a13ef20`; and a tap in the toy's first section, which passes three times of
+three when its section is run alone). The new section, "the ⓘ tells a story": 16 of 16. README has the rest,
+and a Fluid check that failed twice under the mini's load and is not mended.
+
+**His to judge** (README has the list): the two accounts folded away, one press from sight; what he opened
+staying open from surface to surface; the card's own notes, the technical part, left beside the stories;
+fifteen stories that say "No one's name is on it"; my words and not the showcase's; the card scrolling within
+itself where it lies over the picture, which in the toy on a phone hides its two lines until it is scrolled; no
+"?" for his note of 16:13.
+
+**Not tried:** a real phone or iPad; Safari's engine; a screen reader on the two lines. The 120 Hz run on the
+mini was skipped, at his word of 3 Dec.
+
+**Found on the way, not mended:** the famous list names `∗3333` "Escher Circle Limit IV (True Periodic)".
+Dunham's paper of 2009, which it cites, says the outlines of that print have `4∗3`, the print itself only three
+mirrors through its centre, and that he had "erroneously thought" it was `∗3333`. The two stories follow the
+paper. The list is the showcase's.
+
+**Not built, and not begun:** the rest of his notes of the page's controls, as the entry before this one lists
+them (its first, second, third, fifth, sixth, eighth and ninth, and the two of 12:41 and 12:44).
+
+**Five more of his notes, of 20:11 to 20:17 that evening.** They came after his word to stop and before his ask
+of the cards. None was begun. As he said them (a word that was heard wrong is set right in brackets):
+
+1. **20:11.** *"I'm looking at [238] [orbifold] and the jets visualization. There's still, big black holes. I'm
+   wondering if it's possible to fill, that up, like pointing jets more towards the eight ... generator"* As
+   built that evening, the picture of `238` had no bare ground twenty seconds after it opens, at a desk's size
+   by night (README, "The Jets fill the surface"). What he looked at, on which device and how soon after it
+   opened, is not known here; nothing was measured again.
+2. **20:13, twice.** *"I think maybe I don't need the light-dark visualizer. I've been going on dark, so it can
+   go away. Eventually toy will also go away"*, and then: *"Actually, Toy does nothing, so you can remove
+   that"*. The two keys at the page's top right.
+3. **20:14.** *"I started at, [star 642] and when I pressed play, it first did a, rotation, and then it started
+   going down ... this is in the half plane visualization ... my canonical trajectory ideally should be synced
+   with canonical view so that it starts going down right away. It doesn't have this first step of getting in
+   there."* The half-plane's lead of the slide (README, "What the page plays, the day after").
+4. **20:17.** His judgment of three choices that the entry before this one left to him:
+   - the wells' still discs at a point of high order: *"what's the issue with the high order? Shouldn't it be
+     possible to fix? I think it should be fixed if possible."*
+   - the fluid blurred on the sphere: *"that's a very obvious optimization target. It should be sharp on a
+     sphere."*
+   - the bar of Draw and Pan: *"instead of the draw [pan] bar, I think maybe I should just have a single, small
+     icon with a pencil. And when I select it, it lets me draw."*
