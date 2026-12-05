@@ -187,9 +187,9 @@ export function pinchTransform(cam, p0a, p0b, p1a, p1b, cssW, cssH) {
 }
 
 /**
- * Select active display levels (lo, hi), smoothstep blend weight, maxActive level, and viewLevel.
+ * Select active display levels (lo, hi), C2 quintic blend weight, maxActive level, viewLevel, and continuous octave `cont`.
  * @param {number} zoom
- * @returns {{ lo: number, hi: number, blend: number, maxActive: number, viewLevel: number }}
+ * @returns {{ lo: number, hi: number, blend: number, maxActive: number, viewLevel: number, cont: number }}
  */
 export function selectDisplayLevels(zoom) {
   const cont = Math.log2((Math.max(1, zoom) * BASE_DOMAIN_H) / COV_MIN);
@@ -197,11 +197,23 @@ export function selectDisplayLevels(zoom) {
   const lo = Math.max(0, hi - 1);
   let blend = 0;
   if (hi > 0) {
-    const t = clamp((cont - hi) / 0.28, 0, 1);
-    blend = t * t * (3 - 2 * t);
+    const t = clamp((cont - hi) / 0.88, 0, 1);
+    blend = t * t * t * (t * (t * 6 - 15) + 10);
   }
   const maxActive = Math.min(MAX_LEVELS - 1, hi + 1);
-  return { lo, hi, blend, maxActive, viewLevel: hi };
+  return { lo, hi, blend, maxActive, viewLevel: hi, cont };
+}
+
+/**
+ * Smoothly ramp sub-scale cascade & sharpening weight in [0, 1] as camera approaches `level`.
+ * @param {number} level
+ * @param {number} cont
+ * @returns {number}
+ */
+export function computeLevelDetailWeight(level, cont) {
+  if (level <= 0) return 0.0;
+  const t = clamp((cont - (level - 1.1)) / 1.25, 0, 1);
+  return t * t * (3 - 2 * t);
 }
 
 /**
@@ -291,17 +303,19 @@ export function computeEddyDt(dtWorld, level) {
 
 /**
  * Compute coarse-to-fine subcycle schedule for levels `0..maxActive` on `frameIndex`.
- * Coarser levels step less frequently (up to period 16) with staggered phase offsets.
+ * Both displayed levels (`>= loLevel`) and the lookahead level run every frame (period 1),
+ * while coarser levels step less frequently (up to period 32) with staggered phase offsets.
  * @param {number} frameIndex
  * @param {number} maxActive
  * @param {number} viewLevel
+ * @param {number} [loLevel]
  * @returns {Array<{ level: number, dtMult: number }>}
  */
-export function computeSubcycleSchedule(frameIndex, maxActive, viewLevel) {
+export function computeSubcycleSchedule(frameIndex, maxActive, viewLevel, loLevel = Math.max(0, viewLevel - 1)) {
   const schedule = [];
   const f = frameIndex | 0;
   for (let level = 0; level <= maxActive; level++) {
-    const period = level >= viewLevel ? 1 : Math.min(16, 1 << (viewLevel - level));
+    const period = level >= loLevel ? 1 : Math.min(32, 1 << (loLevel - level));
     const phase = (f + level * 5) % period;
     if (phase === 0) {
       schedule.push({ level, dtMult: period });

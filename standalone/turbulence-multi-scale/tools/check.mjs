@@ -197,7 +197,7 @@ async function main() {
       const sharp = window.__turbulence.sampleSharpness();
       return { st, sharp };
     });
-    assertFluidHealthy(z12.sharp, z12.st.stats, 'desktop-12x', { minViewLevel: 3 });
+    assertFluidHealthy(z12.sharp, z12.st.stats, 'desktop-12x', { minViewLevel: 3, minGradEnergy: 0.012 });
     await page.screenshot({ path: path.join(shotsDir, '02-zoom-12x.png') });
     report.desktop.zoom12x = { stats: z12.st.stats, sharpness: z12.sharp };
 
@@ -208,7 +208,7 @@ async function main() {
       const sharp = window.__turbulence.sampleSharpness();
       return { st, sharp };
     });
-    assertFluidHealthy(z120.sharp, z120.st.stats, 'desktop-120x', { minViewLevel: 6 });
+    assertFluidHealthy(z120.sharp, z120.st.stats, 'desktop-120x', { minViewLevel: 6, minGradEnergy: 0.012 });
     await page.screenshot({ path: path.join(shotsDir, '03-zoom-120x.png') });
     report.desktop.zoom120x = { stats: z120.st.stats, sharpness: z120.sharp };
 
@@ -219,7 +219,7 @@ async function main() {
       const sharp = window.__turbulence.sampleSharpness();
       return { st, sharp };
     });
-    assertFluidHealthy(z1200.sharp, z1200.st.stats, 'desktop-1200x', { minViewLevel: 10 });
+    assertFluidHealthy(z1200.sharp, z1200.st.stats, 'desktop-1200x', { minViewLevel: 10, minGradEnergy: 0.012 });
     await page.screenshot({ path: path.join(shotsDir, '04-zoom-1200x.png') });
     report.desktop.zoom1200x = { stats: z1200.st.stats, sharpness: z1200.sharp };
 
@@ -331,7 +331,7 @@ async function main() {
     );
     report.desktop.pinch = pinchRes;
 
-    // 7. Trackpad pinch (wheel with ctrlKey: true)
+    // 7. Trackpad pinch (wheel with ctrlKey: true, damped spring)
     const trackpadRes = await page.evaluate(() => {
       window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
       const canvas = document.getElementById('sim-canvas');
@@ -348,6 +348,7 @@ async function main() {
           })
         );
       }
+      window.__turbulence.stepFrames(12, 1 / 60);
       const after = window.__turbulence.state().cam.zoom;
       return { before, after };
     });
@@ -356,6 +357,65 @@ async function main() {
       `Trackpad ctrl+wheel pinch did not zoom enough: ${trackpadRes.before} -> ${trackpadRes.after}`
     );
     report.desktop.trackpadPinch = trackpadRes;
+
+    // 7b. Logarithmic zoom slider (#zoom-slider)
+    const sliderRes = await page.evaluate(() => {
+      window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
+      const slider = document.getElementById('zoom-slider');
+      slider.value = '750';
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      window.__turbulence.stepFrames(15, 1 / 60);
+      return { exists: Boolean(slider), zoom: window.__turbulence.state().cam.zoom };
+    });
+    assert(sliderRes.exists && sliderRes.zoom > 1000, `Zoom slider failed: ${JSON.stringify(sliderRes)}`);
+    report.desktop.zoomSlider = sliderRes;
+
+    // 7c. Continuous Zoom Smoothness Sweep (1.0x -> 16.0x over 90 frames) + octave filmstrip
+    await page.evaluate(() => {
+      window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
+      window.__turbulence.stepFrames(20, 1 / 60);
+    });
+    const sweepRes = { maxStepMeanLumaDelta: 0, frames: 90, filmstrip: {} };
+    let prevMeanLuma = null;
+    const filmTargets = [
+      { zoom: 1.5, name: '09-smooth-1.5x.png' },
+      { zoom: 2.0, name: '10-smooth-2.0x.png' },
+      { zoom: 2.7, name: '11-smooth-2.7x.png' },
+      { zoom: 3.6, name: '12-smooth-3.6x.png' },
+    ];
+    let nextFilmIdx = 0;
+    for (let i = 0; i < 90; i++) {
+      const z = Math.pow(16.0, i / 89);
+      const frameInfo = await page.evaluate((zoomVal) => {
+        window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: zoomVal });
+        const st = window.__turbulence.stepFrames(1, 1 / 60);
+        const sharp = window.__turbulence.sampleSharpness();
+        return { zoom: zoomVal, stats: st.stats, sharp };
+      }, z);
+      if (prevMeanLuma !== null) {
+        const d = Math.abs(frameInfo.sharp.meanLuma - prevMeanLuma);
+        if (d > sweepRes.maxStepMeanLumaDelta) sweepRes.maxStepMeanLumaDelta = d;
+      }
+      prevMeanLuma = frameInfo.sharp.meanLuma;
+      while (nextFilmIdx < filmTargets.length && z >= filmTargets[nextFilmIdx].zoom) {
+        const ft = filmTargets[nextFilmIdx];
+        await page.screenshot({ path: path.join(shotsDir, ft.name) });
+        sweepRes.filmstrip[ft.name] = {
+          zoom: Number(z.toFixed(3)),
+          lo: frameInfo.stats.lo,
+          hi: frameInfo.stats.hi,
+          blend: Number(frameInfo.stats.blend.toFixed(3)),
+          meanLuma: Number(frameInfo.sharp.meanLuma.toFixed(4)),
+          gradEnergy: Number(frameInfo.sharp.gradEnergy.toFixed(5)),
+        };
+        nextFilmIdx++;
+      }
+    }
+    assert(
+      sweepRes.maxStepMeanLumaDelta < 0.05,
+      `Zoom smoothness sweep jumped: maxStepMeanLumaDelta=${sweepRes.maxStepMeanLumaDelta}`
+    );
+    report.desktop.smoothSweep = sweepRes;
 
     // 8. 1-finger / mouse stir drag
     await page.evaluate(() => {
@@ -548,7 +608,7 @@ async function main() {
       return { pinchedZoom, st, sharp };
     });
     assert(mobPinch.pinchedZoom > 10, `Mobile pinch rounds expected >10x, got ${mobPinch.pinchedZoom}`);
-    assertFluidHealthy(mobPinch.sharp, mobPinch.st.stats, 'mobile-25x', { minViewLevel: 4 });
+    assertFluidHealthy(mobPinch.sharp, mobPinch.st.stats, 'mobile-25x', { minViewLevel: 4, minGradEnergy: 0.012 });
     await mPage.screenshot({ path: path.join(shotsDir, '08-mobile-pinch-25x.png') });
     report.mobile.zoom25x = { pinchedZoom: mobPinch.pinchedZoom, stats: mobPinch.st.stats, sharpness: mobPinch.sharp };
     report.mobile.layout = {

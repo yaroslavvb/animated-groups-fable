@@ -28,10 +28,11 @@
         <button type="button" class="seg-btn" id="mode-pan" aria-pressed="false" title="Drag to pan camera">Pan</button>
       </div>
       <span class="bar-sep" aria-hidden="true"></span>
-      <div class="seg-group" role="group" aria-label="Zoom">
-        <button type="button" class="bar-btn icon-btn" id="zoom-out" title="Zoom out (-)" aria-label="Zoom out">−</button>
+      <div class="seg-group zoom-group" role="group" aria-label="Zoom">
+        <button type="button" class="bar-btn icon-btn" id="zoom-out" title="Zoom out (-, hold for continuous)" aria-label="Zoom out">−</button>
+        <input type="range" class="zoom-slider" id="zoom-slider" min="0" max="1000" step="1" value="0" aria-label="Logarithmic scale zoom slider" title="Smooth scale zoom (1× to 16,000×)">
         <button type="button" class="bar-btn" id="zoom-reset" title="Reset view to 1x (0 / R)">1×</button>
-        <button type="button" class="bar-btn icon-btn" id="zoom-in" title="Zoom in (+)" aria-label="Zoom in">+</button>
+        <button type="button" class="bar-btn icon-btn" id="zoom-in" title="Zoom in (+, hold for continuous)" aria-label="Zoom in">+</button>
       </div>
       <span class="bar-sep" aria-hidden="true"></span>
       <button type="button" class="bar-btn" id="btn-pause" aria-pressed="false" title="Pause / Resume (P)">Pause</button>

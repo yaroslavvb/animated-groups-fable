@@ -1,5 +1,6 @@
 import '../../fenchel-nielsen/src/frame-clock.js';
 import {
+  MAX_ZOOM,
   createCamera,
   clampCamera,
   zoomAtScreenPoint,
@@ -14,6 +15,7 @@ const badgeResetBtn = document.getElementById('badge-reset');
 const modeStirBtn = document.getElementById('mode-stir');
 const modePanBtn = document.getElementById('mode-pan');
 const zoomOutBtn = document.getElementById('zoom-out');
+const zoomSliderEl = document.getElementById('zoom-slider');
 const zoomResetBtn = document.getElementById('zoom-reset');
 const zoomInBtn = document.getElementById('zoom-in');
 const pauseBtn = document.getElementById('btn-pause');
@@ -105,7 +107,20 @@ function formatZoom(z) {
   return `${z.toFixed(1)}×`;
 }
 
+const LOG_MAX_ZOOM = Math.log(MAX_ZOOM);
+let zoomSliderDragging = false;
+
+function zoomToSliderVal(z) {
+  return Math.round((Math.log(Math.max(1, z)) / LOG_MAX_ZOOM) * 1000);
+}
+
+function syncZoomSlider() {
+  if (!zoomSliderEl || zoomSliderDragging) return;
+  zoomSliderEl.value = String(zoomToSliderVal(cam.zoom));
+}
+
 function updateHud(force = false, now = performance.now()) {
+  syncZoomSlider();
   if (!force && now - lastHudAt < 250) return;
   lastHudAt = now;
   const cfg = solver.getConfig();
@@ -246,15 +261,64 @@ modePanBtn.addEventListener('click', () => {
   dismissHint();
 });
 
-zoomOutBtn.addEventListener('click', () => {
-  gestures.animateZoomBy(1 / 1.8, size.cssW * 0.5, size.cssH * 0.5);
-  dismissHint();
-});
+function bindHoldZoomButton(btn, dir) {
+  let holdTimer = 0;
+  let held = false;
 
-zoomInBtn.addEventListener('click', () => {
-  gestures.animateZoomBy(1.8, size.cssW * 0.5, size.cssH * 0.5);
-  dismissHint();
-});
+  const stop = (doTap) => {
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+    if (held) {
+      gestures.stopContinuousZoom();
+      held = false;
+    } else if (doTap) {
+      gestures.animateZoomBy(dir > 0 ? 1.45 : 1 / 1.45, size.cssW * 0.5, size.cssH * 0.5);
+    }
+  };
+
+  btn.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    dismissHint();
+    held = false;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      held = true;
+      gestures.startContinuousZoom(dir, size.cssW * 0.5, size.cssH * 0.5);
+    }, 160);
+  });
+  btn.addEventListener('pointerup', () => stop(true));
+  btn.addEventListener('pointercancel', () => stop(false));
+  btn.addEventListener('pointerleave', () => stop(false));
+  btn.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      gestures.animateZoomBy(dir > 0 ? 1.45 : 1 / 1.45, size.cssW * 0.5, size.cssH * 0.5);
+      dismissHint();
+    }
+  });
+}
+
+bindHoldZoomButton(zoomOutBtn, -1);
+bindHoldZoomButton(zoomInBtn, 1);
+
+if (zoomSliderEl) {
+  zoomSliderEl.addEventListener('pointerdown', () => {
+    zoomSliderDragging = true;
+    dismissHint();
+  });
+  const endSliderDrag = () => {
+    zoomSliderDragging = false;
+  };
+  zoomSliderEl.addEventListener('pointerup', endSliderDrag);
+  zoomSliderEl.addEventListener('pointercancel', endSliderDrag);
+  zoomSliderEl.addEventListener('change', endSliderDrag);
+  zoomSliderEl.addEventListener('input', () => {
+    const t = Math.max(0, Math.min(1, parseFloat(zoomSliderEl.value) / 1000));
+    const targetZ = Math.pow(MAX_ZOOM, t);
+    gestures.setZoomSmooth(targetZ, size.cssW * 0.5, size.cssH * 0.5);
+    dismissHint();
+  });
+}
 
 zoomResetBtn.addEventListener('click', () => {
   gestures.resetView();
@@ -373,6 +437,7 @@ window.__turbulence = {
     };
   },
   setCamera(patch = {}) {
+    gestures.cancelAnimations();
     if (typeof patch.cx === 'number') cam.cx = patch.cx;
     if (typeof patch.cy === 'number') cam.cy = patch.cy;
     if (typeof patch.zoom === 'number') cam.zoom = patch.zoom;
@@ -382,6 +447,7 @@ window.__turbulence = {
     return { cx: cam.cx, cy: cam.cy, zoom: cam.zoom };
   },
   zoomAt(factor, sx, sy) {
+    gestures.cancelAnimations();
     const cx = sx ?? size.cssW * 0.5;
     const cy = sy ?? size.cssH * 0.5;
     zoomAtScreenPoint(cam, factor, cx, cy, size.cssW, size.cssH);
@@ -430,6 +496,7 @@ window.__turbulence = {
     updateHud(true);
   },
   resetView() {
+    gestures.cancelAnimations();
     cam.cx = 0;
     cam.cy = 0;
     cam.zoom = 1.0;

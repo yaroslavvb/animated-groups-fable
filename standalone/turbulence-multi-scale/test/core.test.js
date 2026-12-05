@@ -20,6 +20,7 @@ import {
   panByScreenDelta,
   pinchTransform,
   selectDisplayLevels,
+  computeLevelDetailWeight,
   snapLevelCenter,
   computeChildToParentUV,
   computeCameraToLevelUV,
@@ -232,29 +233,64 @@ test('computeScaleTimeStep and computeEddyDt enforce scale invariance and stabil
   assert.equal(computeEddyDt(0.025, 13), 0.032);
 });
 
-test('computeSubcycleSchedule orders coarse-to-fine and averages <= 3.5 levels at viewLevel=12', () => {
+test('selectDisplayLevels C2 continuity and computeLevelDetailWeight monotonicity', () => {
+  for (let k = 1; k < MAX_LEVELS; k++) {
+    const zBoundary = (Math.pow(2, k) * COV_MIN) / BASE_DOMAIN_H;
+    const below = selectDisplayLevels(zBoundary * (1 - 1e-6));
+    const above = selectDisplayLevels(zBoundary * (1 + 1e-6));
+    assert.equal(below.hi, k - 1);
+    assert.equal(above.hi, k);
+    assert.equal(above.lo, k - 1);
+    if (k === 1) {
+      assert.equal(below.blend, 0);
+    } else {
+      assert.ok(below.blend > 0.999999, `below blend should approach 1 at k=${k}, got ${below.blend}`);
+    }
+    assert.ok(above.blend < 1e-12, `above blend should start at 0 at k=${k}, got ${above.blend}`);
+  }
+
+  assert.equal(computeLevelDetailWeight(0, 5.0), 0.0);
+  for (let level = 1; level < MAX_LEVELS; level++) {
+    let prev = -1;
+    for (let c = level - 1.5; c <= level + 0.5; c += 0.1) {
+      const w = computeLevelDetailWeight(level, c);
+      assert.ok(w >= 0 && w <= 1);
+      assert.ok(w >= prev - 1e-15);
+      prev = w;
+    }
+    assert.equal(computeLevelDetailWeight(level, level - 1.2), 0);
+    assert.equal(computeLevelDetailWeight(level, level + 0.2), 1);
+  }
+});
+
+test('computeSubcycleSchedule orders coarse-to-fine, runs displayed levels every frame, and averages <= 4.2 levels at viewLevel=12', () => {
   const viewLevel = 12;
+  const loLevel = 11;
   const maxActive = 13;
   let totalStepped = 0;
-  const cycleFrames = 16;
+  const cycleFrames = 32;
 
   for (let f = 0; f < cycleFrames; f++) {
-    const sched = computeSubcycleSchedule(f, maxActive, viewLevel);
+    const sched = computeSubcycleSchedule(f, maxActive, viewLevel, loLevel);
     totalStepped += sched.length;
     for (let i = 1; i < sched.length; i++) {
       assert.ok(sched[i].level > sched[i - 1].level);
     }
+    for (const level of [11, 12, 13]) {
+      const found = sched.find((s) => s.level === level);
+      assert.ok(found && found.dtMult === 1, `displayed/lookahead level ${level} must step every frame`);
+    }
     for (const item of sched) {
-      if (item.level >= viewLevel) {
+      if (item.level >= loLevel) {
         assert.equal(item.dtMult, 1);
       } else {
-        assert.equal(item.dtMult, Math.min(16, 1 << (viewLevel - item.level)));
+        assert.equal(item.dtMult, Math.min(32, 1 << (loLevel - item.level)));
       }
     }
   }
 
   const avgStepped = totalStepped / cycleFrames;
-  assert.ok(avgStepped <= 3.5, `expected avg <= 3.5, got ${avgStepped}`);
+  assert.ok(avgStepped <= 4.2, `expected avg <= 4.2, got ${avgStepped}`);
 });
 
 test('jets presets and color helpers meet geometric and optical contracts', () => {

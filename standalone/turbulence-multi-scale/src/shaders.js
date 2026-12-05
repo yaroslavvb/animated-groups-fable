@@ -154,30 +154,15 @@ void main() {
   }
   vec2 pUv = uParentOffset + uParentScale * vUv;
   vec4 val = sampleBicubicClamped(uParent, pUv);
-  vec2 nc = (vUv * uSimSize + uNoiseOrigin) * 0.0625;
   if (uIsVel == 1) {
     float spd = length(val.xy);
     if (spd > 1e-4) {
+      vec2 nc = (vUv * uSimSize + uNoiseOrigin) * 0.0625;
       vec2 cn = curlNoise2(nc, uTime);
-      val.xy += cn * (0.07 * spd);
+      val.xy += cn * (0.01 * spd);
     }
   } else {
     val = max(val, vec4(0.0));
-    if (length(val.rgb) > 0.006) {
-      vec2 ncDye = nc * 2.0;
-      vec2 w1 = curlNoise2(ncDye * 0.5, uTime);
-      vec2 warpedPUv = pUv + w1 * (uParentScale * 0.04);
-      val = max(sampleBicubicClamped(uParent, warpedPUv), vec4(0.0));
-      float peak = max(val.r, max(val.g, val.b));
-      if (peak > 0.005) {
-        float f = sin(potential3Octave(ncDye + w1 * 0.75, uTime) * 4.5);
-        float ribbon = smoothstep(-0.55, 0.85, f);
-        float lift = mix(1.0, 0.56 / max(peak, 0.08), smoothstep(0.36, 0.04, peak) * 0.72);
-        float gain = mix(0.18, 1.78, ribbon * ribbon);
-        float targetPeak = clamp(peak * lift * gain, 0.0, max(peak, 1.08));
-        val.rgb *= targetPeak / max(peak, 1e-5);
-      }
-    }
   }
   fragColor = val;
 }
@@ -315,10 +300,19 @@ void main() {
   vel += confDelta + cascadeDelta;
 
   if (uIsChild == 1) {
+    vec2 r = 5.0 * uTexelSize;
+    vec2 velSmooth = 0.2 * (
+      vel +
+      texture(uVelocity, clamp(vUv + vec2(r.x, 0.0), 0.0, 1.0)).xy +
+      texture(uVelocity, clamp(vUv - vec2(r.x, 0.0), 0.0, 1.0)).xy +
+      texture(uVelocity, clamp(vUv + vec2(0.0, r.y), 0.0, 1.0)).xy +
+      texture(uVelocity, clamp(vUv - vec2(0.0, r.y), 0.0, 1.0)).xy
+    );
     vec2 parentVel = texture(uParentVel, uParentOffset + uParentScale * vUv).xy;
-    vel = parentVel + (vel - parentVel) / (1.0 + uVelDamp * uDtEddy);
+    vec2 targetLow = mix(velSmooth, parentVel, clamp(3.2 * uDtEddy, 0.0, 0.35));
+    vel = targetLow + (vel - velSmooth) / (1.0 + uVelDamp * uDtEddy);
     float edgeDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
-    float wEdge = 1.0 - smoothstep(0.0, 0.075, edgeDist);
+    float wEdge = 1.0 - smoothstep(0.0, 0.08, edgeDist);
     vel = mix(vel, parentVel, wEdge * 0.65);
   } else if (uVelDamp > 0.0) {
     vel /= (1.0 + uVelDamp * uDtEddy);
@@ -413,6 +407,53 @@ void main() {
 }
 `;
 
+const GLSL_DYE_ANCHOR_SHARPEN = `
+vec4 applyChildDyeAnchorAndSharpen(
+  vec4 val,
+  vec2 vUv,
+  vec2 smoothUv,
+  sampler2D fieldTex,
+  sampler2D parentTex,
+  vec2 pUv,
+  vec2 texelSize,
+  float dtEddy,
+  float detailWeight,
+  vec2 simSize,
+  vec2 noiseOrigin,
+  float time
+) {
+  vec2 r = 28.0 * texelSize;
+  vec3 dyeSmooth = 0.2 * (
+    texture(fieldTex, clamp(smoothUv, 0.0, 1.0)).rgb +
+    texture(fieldTex, clamp(smoothUv + vec2(r.x, 0.0), 0.0, 1.0)).rgb +
+    texture(fieldTex, clamp(smoothUv - vec2(r.x, 0.0), 0.0, 1.0)).rgb +
+    texture(fieldTex, clamp(smoothUv + vec2(0.0, r.y), 0.0, 1.0)).rgb +
+    texture(fieldTex, clamp(smoothUv - vec2(0.0, r.y), 0.0, 1.0)).rgb
+  );
+  vec3 parentDye = max(sampleBicubicClamped(parentTex, pUv).rgb, vec3(0.0));
+
+  bool insideAnchor = all(greaterThanEqual(vUv, vec2(0.04))) && all(lessThanEqual(vUv, vec2(0.96)));
+  if (insideAnchor) {
+    val.rgb += (parentDye - dyeSmooth) * clamp(0.9 * dtEddy, 0.0, 0.12);
+    val.rgb = max(val.rgb, vec3(0.0));
+  }
+
+  float pLen = length(parentDye);
+  if (detailWeight > 0.001 && pLen > 0.008) {
+    float mask = smoothstep(0.008, 0.07, pLen);
+    vec2 nc = (vUv * simSize + noiseOrigin) * 0.125;
+    vec2 w = curlNoise2(nc * 0.5, time);
+    float f = sin(potential3Octave(nc + w * 0.65, time) * 4.5);
+    vec3 hiPass = val.rgb - dyeSmooth;
+    float modFactor = clamp(1.0 + f * (2.6 * detailWeight * dtEddy) * mask, 0.55, 1.65);
+    val.rgb = val.rgb * modFactor + hiPass * (1.85 * detailWeight * dtEddy * mask);
+    vec3 cap = max(parentDye * 2.8 + vec3(0.12), vec3(1.5));
+    val.rgb = clamp(val.rgb, vec3(0.0), cap);
+  }
+  return val;
+}
+`;
+
 export const ADVECTION_SL_FS = `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -422,7 +463,9 @@ uniform sampler2D uSource;
 uniform sampler2D uParent;
 uniform float uDt;
 uniform float uDtEddy;
+uniform float uDetailWeight;
 uniform vec2 uInvDomainSize;
+uniform vec2 uDyeTexelSize;
 uniform float uDissipation;
 uniform int uIsChild;
 uniform int uIsDye;
@@ -435,6 +478,7 @@ uniform float uTime;
 out vec4 fragColor;
 ${GLSL_BICUBIC_CLAMPED}
 ${GLSL_CURL_NOISE}
+${GLSL_DYE_ANCHOR_SHARPEN}
 void main() {
   vec2 vel = texture(uVelocity, vUv).xy;
   vec2 uvBack = vUv - uDt * vel * uInvDomainSize;
@@ -451,15 +495,12 @@ void main() {
   result /= (1.0 + uDissipation * uDt);
   if (uIsDye == 1) {
     result = max(result, vec4(0.0));
-    if (uIsChild == 1 && uSharpen == 1 && length(result.rgb) > 0.008) {
-      float peak = max(result.r, max(result.g, result.b));
-      float mask = smoothstep(0.008, 0.08, length(result.rgb));
-      float headroom = smoothstep(1.15, 0.30, peak);
-      vec2 nc = (vUv * uSimSize + uNoiseOrigin) * 0.125;
-      float f = sin(potential3Octave(nc, uTime) * 4.5);
-      float ribbon = smoothstep(-0.45, 0.85, f);
-      result.rgb *= 1.0 + (ribbon - 0.42) * (0.9 * uDtEddy) * mask * headroom;
-      result.rgb = clamp(result.rgb, vec3(0.0), vec3(1.5));
+    if (uIsChild == 1 && uSharpen == 1) {
+      vec2 pUv = uParentOffset + uParentScale * vUv;
+      result = applyChildDyeAnchorAndSharpen(
+        result, vUv, uvBack, uSource, uParent, pUv,
+        uDyeTexelSize, uDtEddy, uDetailWeight, uSimSize, uNoiseOrigin, uTime
+      );
     }
   }
   fragColor = result;
@@ -474,17 +515,24 @@ uniform sampler2D uVelocity;
 uniform sampler2D uSource;
 uniform sampler2D uPhiHat;
 uniform sampler2D uPhiBack;
+uniform sampler2D uParent;
 uniform float uDt;
 uniform float uDtEddy;
+uniform float uDetailWeight;
 uniform vec2 uInvDomainSize;
+uniform vec2 uDyeTexelSize;
 uniform float uDissipation;
 uniform int uIsChild;
 uniform int uIsDye;
+uniform vec2 uParentOffset;
+uniform vec2 uParentScale;
 uniform vec2 uSimSize;
 uniform vec2 uNoiseOrigin;
 uniform float uTime;
 out vec4 fragColor;
+${GLSL_BICUBIC_CLAMPED}
 ${GLSL_CURL_NOISE}
+${GLSL_DYE_ANCHOR_SHARPEN}
 void main() {
   vec2 vel = texture(uVelocity, vUv).xy;
   vec2 uvBack = vUv - uDt * vel * uInvDomainSize;
@@ -517,15 +565,12 @@ void main() {
   phi /= (1.0 + uDissipation * uDt);
   if (uIsDye == 1) {
     phi = max(phi, vec4(0.0));
-    if (uIsChild == 1 && length(phi.rgb) > 0.008) {
-      float peak = max(phi.r, max(phi.g, phi.b));
-      float mask = smoothstep(0.008, 0.08, length(phi.rgb));
-      float headroom = smoothstep(1.15, 0.30, peak);
-      vec2 nc = (vUv * uSimSize + uNoiseOrigin) * 0.125;
-      float f = sin(potential3Octave(nc, uTime) * 4.5);
-      float ribbon = smoothstep(-0.45, 0.85, f);
-      phi.rgb *= 1.0 + (ribbon - 0.42) * (0.9 * uDtEddy) * mask * headroom;
-      phi.rgb = clamp(phi.rgb, vec3(0.0), vec3(1.5));
+    if (uIsChild == 1) {
+      vec2 pUv = uParentOffset + uParentScale * vUv;
+      phi = applyChildDyeAnchorAndSharpen(
+        phi, vUv, vUv, uPhiHat, uParent, pUv,
+        uDyeTexelSize, uDtEddy, uDetailWeight, uSimSize, uNoiseOrigin, uTime
+      );
     }
   }
   fragColor = phi;

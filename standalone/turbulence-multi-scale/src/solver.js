@@ -5,6 +5,7 @@ import {
   viewportWorldSize,
   levelDomainSize,
   selectDisplayLevels,
+  computeLevelDetailWeight,
   snapLevelCenter,
   computeChildToParentUV,
   computeCameraToLevelUV,
@@ -657,7 +658,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     return out;
   }
 
-  function advectField(targetDouble, velTex, parentTex, tempA, tempB, dtAdv, dtEddy, invDomX, invDomY, dissipation, isChild, isDye, c2p, noiseOrigin, useMacCormack) {
+  function advectField(targetDouble, velTex, parentTex, tempA, tempB, dtAdv, dtEddy, detailWeight, invDomX, invDomY, dissipation, isChild, isDye, c2p, noiseOrigin, useMacCormack) {
     if (useMacCormack) {
       // Predictor: +dtAdv, zero dissipation
       let u = useProg(programs.advectSL);
@@ -666,7 +667,9 @@ export function createFluidSolver(canvas, initialConfig = {}) {
       gl.uniform1i(u.uParent, bindTex(2, parentTex || zeroScalarFBO));
       gl.uniform1f(u.uDt, dtAdv);
       gl.uniform1f(u.uDtEddy, dtEddy);
+      gl.uniform1f(u.uDetailWeight, detailWeight);
       gl.uniform2f(u.uInvDomainSize, invDomX, invDomY);
+      gl.uniform2f(u.uDyeTexelSize, targetDouble.texelSizeX, targetDouble.texelSizeY);
       gl.uniform1f(u.uDissipation, 0.0);
       gl.uniform1i(u.uIsChild, isChild);
       gl.uniform1i(u.uIsDye, isDye);
@@ -685,7 +688,9 @@ export function createFluidSolver(canvas, initialConfig = {}) {
       gl.uniform1i(u.uParent, bindTex(2, parentTex || zeroScalarFBO));
       gl.uniform1f(u.uDt, -dtAdv);
       gl.uniform1f(u.uDtEddy, dtEddy);
+      gl.uniform1f(u.uDetailWeight, detailWeight);
       gl.uniform2f(u.uInvDomainSize, invDomX, invDomY);
+      gl.uniform2f(u.uDyeTexelSize, targetDouble.texelSizeX, targetDouble.texelSizeY);
       gl.uniform1f(u.uDissipation, 0.0);
       gl.uniform1i(u.uIsChild, isChild);
       gl.uniform1i(u.uIsDye, isDye);
@@ -697,18 +702,23 @@ export function createFluidSolver(canvas, initialConfig = {}) {
       gl.uniform1f(u.uTime, simTime);
       blit(tempB);
 
-      // MacCormack correction + limiter + dissipation
+      // MacCormack correction + limiter + dissipation + parent dye anchor & zero-mean sharpen
       u = useProg(programs.maccormack);
       gl.uniform1i(u.uVelocity, bindTex(0, velTex));
       gl.uniform1i(u.uSource, bindTex(1, targetDouble.read));
       gl.uniform1i(u.uPhiHat, bindTex(2, tempA));
       gl.uniform1i(u.uPhiBack, bindTex(3, tempB));
+      gl.uniform1i(u.uParent, bindTex(4, parentTex || zeroScalarFBO));
       gl.uniform1f(u.uDt, dtAdv);
       gl.uniform1f(u.uDtEddy, dtEddy);
+      gl.uniform1f(u.uDetailWeight, detailWeight);
       gl.uniform2f(u.uInvDomainSize, invDomX, invDomY);
+      gl.uniform2f(u.uDyeTexelSize, targetDouble.texelSizeX, targetDouble.texelSizeY);
       gl.uniform1f(u.uDissipation, dissipation);
       gl.uniform1i(u.uIsChild, isChild);
       gl.uniform1i(u.uIsDye, isDye);
+      gl.uniform2f(u.uParentOffset, c2p.offsetX, c2p.offsetY);
+      gl.uniform2f(u.uParentScale, c2p.scaleX, c2p.scaleY);
       gl.uniform2f(u.uSimSize, simW, simH);
       gl.uniform2f(u.uNoiseOrigin, noiseOrigin[0], noiseOrigin[1]);
       gl.uniform1f(u.uTime, simTime);
@@ -721,7 +731,9 @@ export function createFluidSolver(canvas, initialConfig = {}) {
       gl.uniform1i(u.uParent, bindTex(2, parentTex || zeroScalarFBO));
       gl.uniform1f(u.uDt, dtAdv);
       gl.uniform1f(u.uDtEddy, dtEddy);
+      gl.uniform1f(u.uDetailWeight, detailWeight);
       gl.uniform2f(u.uInvDomainSize, invDomX, invDomY);
+      gl.uniform2f(u.uDyeTexelSize, targetDouble.texelSizeX, targetDouble.texelSizeY);
       gl.uniform1f(u.uDissipation, dissipation);
       gl.uniform1i(u.uIsChild, isChild);
       gl.uniform1i(u.uIsDye, isDye);
@@ -736,7 +748,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     }
   }
 
-  function stepLevel(lvl, dtWorld, dtMult, viewLevel, jets, userSplats, userVelScale) {
+  function stepLevel(lvl, dtWorld, dtMult, sel, jets, userSplats, userVelScale) {
     const L = lvl.level;
     const isChild = L > 0 ? 1 : 0;
     const parent = L > 0 ? levels[L - 1] : null;
@@ -746,6 +758,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
 
     const dtAdv = Math.min(dtWorld * dtMult, 0.25 * lvl.h);
     const dtEddy = Math.min(computeEddyDt(dtWorld, L) * dtMult, 0.045);
+    const detailWeight = computeLevelDetailWeight(L, sel.cont);
     const invDomX = 1 / lvl.w;
     const invDomY = 1 / lvl.h;
     const domAspect = lvl.w / lvl.h;
@@ -765,8 +778,8 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     gl.uniform2f(u.uTexelSize, lvl.vel.texelSizeX, lvl.vel.texelSizeY);
     blit(curlFBO);
 
-    // 3. Vorticity confinement + shear/dye-gradient curl-noise cascade + child damping/collar
-    const cascadeAmp = (isChild ? 5.5 : 1.3) * config.cascadeDetail * Math.pow(LEVEL_RATIO, -0.15 * L);
+    // 3. Vorticity confinement + shear/dye-gradient curl-noise cascade + low-freq anchoring
+    const cascadeAmp = (isChild ? (7.0 * (0.25 + 0.75 * detailWeight)) : 1.3) * config.cascadeDetail * Math.pow(LEVEL_RATIO, -0.15 * L);
     const velDamp = isChild ? (0.20 + config.velocityDissipation * 0.4) : 0.0;
     u = useProg(programs.vorticityCascade);
     gl.uniform1i(u.uVelocity, bindTex(0, lvl.vel.read));
@@ -835,6 +848,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
       velTempB,
       dtAdv,
       dtEddy,
+      detailWeight,
       invDomX,
       invDomY,
       velDiss,
@@ -845,7 +859,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
       false
     );
 
-    // 9. Advect dye (crisp MacCormack on dye grid)
+    // 9. Advect dye (crisp MacCormack on dye grid + low-freq parent anchor + zero-mean sharpen)
     const dyeDiss = config.densityDissipation * (isChild ? 0.35 : 1.0);
     advectField(
       lvl.dye,
@@ -855,6 +869,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
       dyeTempB,
       dtAdv,
       dtEddy,
+      detailWeight,
       invDomX,
       invDomY,
       dyeDiss,
@@ -865,25 +880,28 @@ export function createFluidSolver(canvas, initialConfig = {}) {
       config.sharpAdvection
     );
 
-    // 10. Gentle fine-to-coarse restriction into parent interior (only for L <= viewLevel)
-    if (isChild && parent && L <= viewLevel) {
-      const p2c = computeChildToParentUV(parentRect, lvlRect);
-      u = useProg(programs.restrict);
-      gl.uniform1i(u.uParent, bindTex(0, parent.vel.read));
-      gl.uniform1i(u.uChild, bindTex(1, lvl.vel.read));
-      gl.uniform2f(u.uParentToChildOffset, p2c.offsetX, p2c.offsetY);
-      gl.uniform2f(u.uParentToChildScale, p2c.scaleX, p2c.scaleY);
-      gl.uniform2f(u.uChildTexelSize, lvl.vel.texelSizeX, lvl.vel.texelSizeY);
-      gl.uniform1f(u.uAlpha, 0.08);
-      blit(parent.vel.write);
-      parent.vel.swap();
+    // 10. Gentle fine-to-coarse restriction into parent interior with smooth fade-in (only for L <= sel.hi)
+    if (isChild && parent && L <= sel.hi) {
+      const fade = L === sel.hi ? sel.blend : 1.0;
+      if (fade > 0.001) {
+        const p2c = computeChildToParentUV(parentRect, lvlRect);
+        u = useProg(programs.restrict);
+        gl.uniform1i(u.uParent, bindTex(0, parent.vel.read));
+        gl.uniform1i(u.uChild, bindTex(1, lvl.vel.read));
+        gl.uniform2f(u.uParentToChildOffset, p2c.offsetX, p2c.offsetY);
+        gl.uniform2f(u.uParentToChildScale, p2c.scaleX, p2c.scaleY);
+        gl.uniform2f(u.uChildTexelSize, lvl.vel.texelSizeX, lvl.vel.texelSizeY);
+        gl.uniform1f(u.uAlpha, 0.08 * fade);
+        blit(parent.vel.write);
+        parent.vel.swap();
 
-      gl.uniform1i(u.uParent, bindTex(0, parent.dye.read));
-      gl.uniform1i(u.uChild, bindTex(1, lvl.dye.read));
-      gl.uniform2f(u.uChildTexelSize, lvl.dye.texelSizeX, lvl.dye.texelSizeY);
-      gl.uniform1f(u.uAlpha, 0.06);
-      blit(parent.dye.write);
-      parent.dye.swap();
+        gl.uniform1i(u.uParent, bindTex(0, parent.dye.read));
+        gl.uniform1i(u.uChild, bindTex(1, lvl.dye.read));
+        gl.uniform2f(u.uChildTexelSize, lvl.dye.texelSizeX, lvl.dye.texelSizeY);
+        gl.uniform1f(u.uAlpha, 0.06 * fade);
+        blit(parent.dye.write);
+        parent.dye.swap();
+      }
     }
   }
 
@@ -1057,13 +1075,13 @@ export function createFluidSolver(canvas, initialConfig = {}) {
       colorCycle: config.colorCycle,
     });
     const userVelScale = Math.min(clampedDt / Math.max(dtWorld, 1e-9), 4096);
-    const schedule = computeSubcycleSchedule(frameIndex, sel.maxActive, sel.viewLevel);
+    const schedule = computeSubcycleSchedule(frameIndex, sel.maxActive, sel.viewLevel, sel.lo);
 
     for (let i = 0; i < schedule.length; i++) {
       const { level: L, dtMult } = schedule[i];
       const lvl = levels[L];
       if (lvl) {
-        stepLevel(lvl, dtWorld, dtMult, sel.viewLevel, jets, userSplats, userVelScale);
+        stepLevel(lvl, dtWorld, dtMult, sel, jets, userSplats, userVelScale);
       }
     }
 
