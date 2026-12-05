@@ -1581,6 +1581,94 @@ export function picToDomMatrix(model, domain) {
 }
 
 /**
+ * The picture a frame ago, for the fluid's shutter (fluid-gl.js, render's `before`): what picToDomMatrix gave then,
+ * `was`, carried to stand beside what it gives now, `now`, and how far the picture went between the two.
+ *
+ * In the hyperbolic plane picToDomMatrix takes the middle of the picture home, so two frames either side of a wall
+ * of the fluid's domain differ by an element of the group and not by a small motion (and the page may take another
+ * copy of the surface for its own at any frame). The ink is the same in every copy: so the earlier matrix is tried
+ * as it is and carried into the copies of the domain that stand near the middle of this frame's picture, and the one
+ * that stands nearest to this frame's is taken.
+ *
+ * `travel` is the farthest that five points of the picture went (its middle and four points 0.6 of the way out), in
+ * the picture's own units: the disc's radius, the sphere's radius, the plane's unit. Null when the two are not of
+ * one kind, or when the picture went farther than a picture does in one frame (it was set down somewhere else).
+ */
+export function picToDomBefore(now, was, domain = null) {
+  if (!now || !was || now.kind !== was.kind) return null;
+  const far = (pts, f, lim) => {
+    let t = 0;
+    for (const z of pts) { const w = f(z), d = Math.hypot(w[0] - z[0], w[1] - z[1]); if (!(d <= lim)) return -1; if (d > t) t = d; }
+    return t;
+  };
+  const ring = (r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]];
+  if (now.kind === 'H') {
+    if (!now.M || !was.M) return null;
+    const pts = ring(0.6).map((z) => ({ z, q: apply(now.M, fromDisc(z[0], z[1])) }));
+    // (a point of the disc, z: what stands there now stood at inv(B) M z a frame ago)
+    const tryB = (B, lim) => {
+      const Bi = inv(B);
+      let t = 0;
+      for (const { z, q } of pts) { const w = toDisc(apply(Bi, q)), d = Math.hypot(w[0] - z[0], w[1] - z[1]); if (!(d <= lim)) return -1; if (d > t) t = d; }
+      return t;
+    };
+    let best = was.M, travel = tryB(was.M, 0.5);
+    const walls = (domain && domain.walls) || [];
+    if (!walls.length || (travel >= 0 && travel < 1e-9)) return travel < 0 ? null : { kind: 'H', M: best, travel };
+    // The copies of the domain to try. The domain is the part of the plane nearer to its own middle O than to any
+    // image g O of it, and both frames have the middle of the picture inside it: c now, and c' a frame ago. If the
+    // picture went a distance e in between, then for the element h that carries the earlier matrix beside this one
+    // h c' is within e of c, so c is no farther from h O than d(c, O) + 2 e. The copies h D that near are walked
+    // from the domain itself outwards, over one wall at a time (u is c as the copy h D sees it; over the wall of g
+    // stands the copy h g D). A small reach first, which a drag never leaves: a few copies at most. A throw gets a
+    // second, wider walk. A small domain (237, *732) is left over two or three walls in one frame of a fast drag.
+    const c = apply(now.M, ORIGIN), d0 = Math.acosh(Math.max(1, c[2]));
+    const same = (A, B) => { for (let i = 0; i < 9; i++) if (Math.abs(A[i] - B[i]) > 1e-6 * (1 + Math.abs(A[8]))) return false; return true; };
+    for (const [reach, enough, most] of [[0.2, 0.2, 40], [0.6, 0.5, 72]]) {
+      const lim = Math.cosh(d0 + 2 * reach), seen = [I3];
+      let level = [{ h: I3, u: c }];
+      for (let depth = 0; depth < 4 && level.length && seen.length < most; depth++) {
+        const next = [];
+        for (const node of level) {
+          for (const wall of walls) {
+            if (seen.length >= most) break;
+            const u = apply(wall.gInv, node.u);
+            if (!(u[2] <= lim)) continue;
+            const h = mul(node.h, wall.g);
+            if (seen.some((x) => same(x, h))) continue;
+            seen.push(h);
+            const B = tidy(mul(h, was.M)), t = tryB(B, travel < 0 ? 0.5 : travel);
+            if (t >= 0 && (travel < 0 || t < travel)) { travel = t; best = B; }
+            next.push({ h, u });
+          }
+        }
+        level = next;
+      }
+      if (travel >= 0 && travel <= enough) break;
+    }
+    return travel < 0 ? null : { kind: 'H', M: best, travel };
+  }
+  if (now.kind === 'E') {
+    if (!now.Vi || !was.Vi) return null;
+    const V = invE(was.Vi), A = now.Vi;
+    const travel = far(ring(1.4), (z) => { const x = A[0] * z[0] + A[1] * z[1] + A[2], y = A[3] * z[0] + A[4] * z[1] + A[5]; return [V[0] * x + V[1] * y + V[2], V[3] * x + V[4] * y + V[5]]; }, 1.2);
+    return travel < 0 ? null : { kind: 'E', Vi: was.Vi, travel };
+  }
+  if (now.kind === 'S') {
+    if (!now.view || !was.view) return null;
+    const A = now.view, B = was.view;
+    // (a point of the picture, p: the point of the sphere there is transpose(A) p, and a frame ago it was drawn at B of that)
+    const travel = far(ring(0.6), (z) => {
+      const p = [z[0], z[1], Math.sqrt(Math.max(0, 1 - z[0] * z[0] - z[1] * z[1]))];
+      const w = [A[0] * p[0] + A[3] * p[1] + A[6] * p[2], A[1] * p[0] + A[4] * p[1] + A[7] * p[2], A[2] * p[0] + A[5] * p[1] + A[8] * p[2]];
+      return [B[0] * w[0] + B[1] * w[1] + B[2] * w[2], B[3] * w[0] + B[4] * w[1] + B[5] * w[2]];
+    }, 0.5);
+    return travel < 0 ? null : { kind: 'S', view: was.view, travel };
+  }
+  return null;
+}
+
+/**
  * Fold a unit vector `p` on S^2 into the spherical Dirichlet fundamental domain around `domain.p0`.
  */
 export function foldSpherePoint(domain, p) {

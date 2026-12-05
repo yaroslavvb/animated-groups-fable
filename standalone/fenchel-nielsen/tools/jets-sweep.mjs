@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// jets-sweep.mjs — every slider of every pre-coded surface, end to end, in the Jets print: does a jet jump?
+// jets-sweep.mjs — every slider of every pre-coded surface, end to end, in the Jets print: does a jet, or a well, jump?
 //
 //   node tools/jets-sweep.mjs [--only 3333,oo] [--out file.json]
 //
@@ -12,7 +12,8 @@
 // nozzle radii. A step where a jet went more than 1 radius is done again in eight parts: a slide shows an eighth of
 // the move in each part, a jump shows all of it in one. A jump of a jet that did not move in the fluid's own tile is
 // the carry's, not the jet's (the map from one tile to the next through the picture, which the ink goes by too): it
-// is counted apart, as a "carry".
+// is counted apart, as a "carry". The wells (the discs of ink on the cone points and corners and up the cusps, since
+// Fri 4 Dec 2026) go through the same, each against its own radius: a row counts them with the jets.
 import fs from 'node:fs';
 import { makeModel, parseSignature, setLen, setTw, rangeOf } from '../src/model.js';
 import { buildFluidDomain, picToDomMatrix, foldPoint, nearbySplatCopies } from '../src/fluid-domain.js';
@@ -31,7 +32,9 @@ const distH = (a, b) => Math.acosh(Math.max(1, a[2] * b[2] - a[0] * b[0] - a[1] 
 const snap = (m) => {
   const t = performance.now(), d = buildFluidDomain(m);
   if (!d) return null;
-  const set = buildJets(m, d), out = { d, set, by: new Map(set.jets.map((j) => [j.name, j])) };
+  // (a well has no way it blows, and its place is its first copy's)
+  const set = buildJets(m, d), wells = (set.wells || []).map((w) => ({ name: w.name, radius: w.radius, well: true, ahead: [0, 0], q: w.copies && w.copies[0] ? w.copies[0].q : null, uv: w.uv || null })).filter((w) => w.q || w.uv);
+  const out = { d, set, by: new Map([...set.jets, ...wells].map((j) => [j.name, j])) };
   if (m.kind === 'H') { out.P = picToDomMatrix(m, d).M; out.Q = inv(out.P); }
   out.ms = performance.now() - t;
   return out;
@@ -100,7 +103,7 @@ const sweep = (sig, id, what, split = null) => {
       prev = next;
     }
     if (Math.abs(read() - from) > 1e-12) moved = true;
-    steps.push({ k, v, worst, worstName, worstStill, born, gone, width, ms, jets: prev.by.size, at: read() });
+    steps.push({ k, v, worst, worstName, worstStill, born, gone, width, ms, jets: prev.set.jets.length, wells: (prev.set.wells || []).length, at: read() });
     from = v;
   });
   return { sig, id, what, kind, steps, moved, n: path.length };
@@ -134,10 +137,13 @@ for (const sig of list) {
     const worst = first.steps.reduce((a, s) => (s.worst > a.worst ? s : a), { worst: 0 });
     const width = Math.max(...first.steps.map((s) => s.width)), ms = Math.max(...first.steps.map((s) => s.ms));
     const jets = [Math.min(...first.steps.map((s) => s.jets)), Math.max(...first.steps.map((s) => s.jets))];
-    const row = { sig, kind: first.kind, id, what, n: first.n, worst: worst.worst, worstAt: worst.v, worstName: worst.worstName, slides, jumps, carries, born, gone, width, ms, jets,
+    const wells = [Math.min(...first.steps.map((s) => s.wells)), Math.max(...first.steps.map((s) => s.wells))];
+    const isWell = (n) => n.startsWith('well:');
+    const bornW = first.steps.reduce((n, s) => n + s.born.filter(isWell).length, 0), goneW = first.steps.reduce((n, s) => n + s.gone.filter(isWell).length, 0);
+    const row = { sig, kind: first.kind, id, what, n: first.n, worst: worst.worst, worstAt: worst.v, worstName: worst.worstName, slides, jumps, carries, born, gone, bornW, goneW, width, ms, jets, wells,
       events: first.steps.filter((s) => s.born.length || s.gone.length).map((s) => ({ v: s.v, born: s.born, gone: s.gone })) };
     rows.push(row);
-    console.log(sig.padEnd(9), first.kind, 'cut', String(id).padEnd(2), what.padEnd(3), String(first.n).padStart(4), 'steps | worst', worst.worst.toFixed(2) + 'r', '| slides', String(slides).padStart(3), '| JUMPS', jumps.length, '| carry', carries.length, '| born', born, 'gone', gone, '| width', (100 * width).toFixed(0) + '%', '| jets', jets.join('-'), '|', ms.toFixed(0) + 'ms',
+    console.log(sig.padEnd(9), first.kind, 'cut', String(id).padEnd(2), what.padEnd(3), String(first.n).padStart(4), 'steps | worst', worst.worst.toFixed(2) + 'r', '| slides', String(slides).padStart(3), '| JUMPS', jumps.length, '| carry', carries.length, '| born', born, 'gone', gone, '| width', (100 * width).toFixed(0) + '%', '| jets', jets.join('-'), 'wells', wells.join('-'), '|', ms.toFixed(0) + 'ms',
       jumps.length ? ' ' + jumps.slice(0, 3).map((j) => `${what}=${j.v.toFixed(3)} ${j.name} ${j.move.toFixed(1)}r(${j.part.toFixed(1)})`).join('; ') : '');
   }
 }
@@ -147,6 +153,7 @@ const sum = {
   errors: rows.filter((r) => r.error).length,
   withJumps: done.filter((r) => r.jumps.length).length, jumps: done.reduce((n, r) => n + r.jumps.length, 0),
   withSwaps: done.filter((r) => r.born || r.gone).length, born: done.reduce((n, r) => n + r.born, 0), gone: done.reduce((n, r) => n + r.gone, 0),
+  bornWells: done.reduce((n, r) => n + r.bornW, 0), goneWells: done.reduce((n, r) => n + r.goneW, 0), wellJumps: done.reduce((n, r) => n + r.jumps.filter((j) => j.name.startsWith('well:')).length, 0),
   swapSurfaces: [...new Set(done.filter((r) => r.born || r.gone).map((r) => r.sig))],
   jumpSurfaces: [...new Set(done.filter((r) => r.jumps.length).map((r) => r.sig))],
   slides: done.reduce((n, r) => n + r.slides, 0), carries: done.reduce((n, r) => n + r.carries.length, 0), carrySurfaces: [...new Set(done.filter((r) => r.carries.length).map((r) => r.sig))],

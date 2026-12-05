@@ -34,6 +34,7 @@ import { modelOf } from './flat.js';
 import { modelOfEuclid } from './euclidean.js';
 import { stepSphere } from './sphere.js';
 import { describe, legendOf } from './describe.js';
+import { storyOf, CUT_STORY, ORBIFOLD_STORY } from './stories.js';
 import { patchOf, linkOf } from './zipword.js';
 import { createZipView, stepCountOf } from './zipview.js';
 import { markUnits, marked } from './marks.js';
@@ -533,7 +534,6 @@ const stage = createStage3($('c3'), $('labels3'), {
 });
 let eyeSeen = null;
 $('c3').addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pointerType === 'touch') return; if (!decomposing) { ev.currentTarget.style.cursor = ''; return; } const r = stage.rect(); ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : ''; });
-
 let disc = null;
 fluid = createFluidLoop({
   canvas: $('c2'),
@@ -544,6 +544,7 @@ fluid = createFluidLoop({
   getPrintKind: () => print.kind,
   getChartKind: () => chartKind,
   getUhpAngle: () => uhpAngle,
+  getMotionShutter: () => motionPacer.getConfig().shutter,
   isDark,
   isShown2: () => shown2(),
   isDecomposing: () => decomposing,
@@ -703,6 +704,7 @@ let mainTab = 'pattern';
 let decomposing = !workEl;
 const decBtn = $('dec'), infoEl = $('info'), infoBtn = $('info-btn');
 let infoOpen = false;                                                      // (the ⓘ: what surface this is, in a few words)
+const infoMore = { cut: false, orb: false };                               // (its two longer accounts, of the cut and of the word: which are open)
 /** Are both pictures on the screen? (On a wide screen while Decompose is pressed, and on the simplified page.) */
 const both = () => !workEl || !wideMq || (wideMq.matches && decomposing);
 /** Is the pattern on the screen? Is the figure? */
@@ -899,16 +901,33 @@ function famousOf() {
  * name them: P3 Q3 ...". His note of that day, with ooooooo up: "there's a section about with the scissors on. the
  * scissors is advanced functionality. I don't really need to bring that up in the description". The line is there
  * only while the scissors are on, when the names do stand in the pictures, and says "The pictures name them".
+ *   The story: his ask of that evening, about 20:20, "The information cards should say stuff about the Orbifold ,
+ * the whole thing about cutting into parts, just basic information, and some historical information about who
+ * looked at it, when it appeared, how, why it's significant." After what the surface is comes its story
+ * (stories.js: its own if it is on the famous list, however it is written, else its kind's). After how it comes
+ * apart, and the line of names while the scissors are on, come the two accounts that hold for every surface, of the
+ * cut and of the word, each folded away until its line is pressed; one that he has opened stays open from surface
+ * to surface (infoMore).
  */
 function buildInfo() {
   if (!infoEl || !m) return;
-  const d = describe(sigOf(m)), legend = legendOf(feats), card = famousOf();
+  const d = describe(sigOf(m)), legend = legendOf(feats), card = famousOf(), story = storyOf(sigOf(m), card ? card.id : null);
+  const more = (s) => `<details class="more" data-more="${s.key}"${infoMore[s.key] ? ' open' : ''}><summary>${escHtml(s.title)}</summary>${s.paras.map((t) => `<p>${escHtml(t)}</p>`).join('')}</details>`;
   const badTries = m.kind === 'B' && m.st.spec && m.st.spec.tries ? `<p class="tries">${triesHtml(m.st.spec.tries)}</p>` : '';
-  infoEl.innerHTML = `<p><b class="sig">${escHtml(sigText(m).replace(/\*/g, '∗'))}</b> ${escHtml(d.name)}</p><p>${escHtml(d.geometry)}${d.note ? ' ' + escHtml(d.note) : ''}</p><p>${escHtml(d.parting)}</p>${badTries}`
+  infoEl.innerHTML = `<p><b class="sig">${escHtml(sigText(m).replace(/\*/g, '∗'))}</b> ${escHtml(d.name)}</p><p>${escHtml(d.geometry)}${d.note ? ' ' + escHtml(d.note) : ''}</p>${story.text ? `<p class="story" data-story="${story.own ? story.id : 'kind'}">${escHtml(story.text)}</p>` : ''}<p>${escHtml(d.parting)}</p>${badTries}`
     + (legend.length && decomposing ? `<p class="names quiet">The pictures name them: ${legend.map((g) => g.names.map((x) => `<b style="color:${x.color}">${escHtml(x.name)}</b>`).join(' ') + ' ' + escHtml(g.what)).join('; ')}.</p>` : '')
+    + more(CUT_STORY) + more(ORBIFOLD_STORY)
     + `<p class="info-foot quiet">${card ? `<a id="info-card" href="${SHOWCASE}#id=${encodeURIComponent(card.id)}" target="_blank" rel="noopener">${escHtml(card.name)}, among the famous orbifolds</a> · ` : ''}<button class="link" type="button" id="info-notes">What is drawn</button></p>`;
   if (badTries) wireTryButtons(infoEl);
+  const shown = sigText(m);
+  if (buildInfo.sig !== shown) { buildInfo.sig = shown; infoEl.scrollTop = 0; }   // (another surface: where the card scrolls within itself, it is read from its head again)
 }
+// (which of the card's two longer accounts he has opened: they stay so from surface to surface, while the page is up)
+if (infoEl) infoEl.addEventListener('toggle', (ev) => { const el = ev.target; if (el instanceof HTMLDetailsElement && el.dataset.more) infoMore[el.dataset.more] = el.open; }, true);
+// (how tall the picture is, told to the stylesheet: where the card lies over the picture, on a wide screen and in the
+// toy, it is held under the buttons at the picture's head and scrolls within itself. Read when the picture's box
+// changes, never while a hand moves anything.)
+if (infoEl && slotMain && typeof ResizeObserver === 'function') new ResizeObserver((es) => { const h = Math.round(es[es.length - 1].contentRect.height); if (h > 0) infoEl.style.setProperty('--pic-h', h + 'px'); }).observe(slotMain);
 if (infoEl) infoEl.addEventListener('click', (ev) => {
   if (!(ev.target instanceof Element) || !ev.target.closest('#info-notes')) return;
   if (toy) setInfo(false);                                                 // (the toy: the notes come up over the page, and the ⓘ lies over the picture)
@@ -1370,8 +1389,9 @@ function stepGlide(t, dtMs = NaN) {
  *   MS           how long a played generator takes: MS[0] + MS[1] for a half-turn in place, and MS[2] more for each
  *                unit of length the middle goes; MS[3] at most
  *   V            the slide that goes on: units of length a second (on an iPad about 85 px a second in the middle)
+ *   INK_FLAT     ... and this many times as fast where a flat surface is shown in ink (goSpeed)
  */
-const PLAY = { REACH_PX: 26, REACH_MIN: 0.12, REACH_MAX: 1.3, SWING_MAX: 24, MS: [520, 420, 110, 3200], V: 0.45 };
+const PLAY = { REACH_PX: 26, REACH_MIN: 0.12, REACH_MAX: 1.3, SWING_MAX: 24, MS: [520, 420, 110, 3200], V: 0.45, INK_FLAT: 2 };
 /** The order of what the picture lists as f, as draw2 hands the orders to the disc: a cone point's, a corner's of a mirror; 0 for what has no mark. */
 const orderAt = (f) => {
   const nF = feats.length;
@@ -1503,14 +1523,23 @@ function goLine() {
  * animation": the address says play=1 while the slide goes (fullAddress), and a page opened on such an address
  * sets it going (openLook).
  */
-function goOn(on = !(play && play.kind === 'go'), until = Infinity, speed = PLAY.V) {
+/**
+ * How fast the slide goes, where nothing else is asked. His note of Fri 4 Dec 2026, 17:03: "I just pressed the play
+ * button on the [o] symmetry using the jets visualizer, and it's moving but very slowly. So it should maybe move twice
+ * as fast there". A flat surface in ink is the picture with the least in it to go by: the torus is one cell 1.4 units
+ * across, the ink in it is as large as the cell, and at PLAY.V the picture went 74 px a second with nothing small
+ * passing. So a flat surface in the Jets or the Fluid print slides at twice PLAY.V. The disc is left as it was (there
+ * the pattern streams out of one point of the rim and into another, and reads as fast), and so are the other prints.
+ */
+const goSpeed = () => PLAY.V * (fluidy() && m && m.kind === 'E' ? PLAY.INK_FLAT : 1);
+function goOn(on = !(play && play.kind === 'go'), until = Infinity, speed = 0) {
   if (!on) { if (play && play.kind === 'go') stopPlay(); return false; }
   if (still || decomposing || !m || m.kind === 'B' || !shown2()) return false;
   stopPlay(); glide = null; unslide(); disc.stop(); finishMoves();
   const line = goLine() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : { t: [-1, 0], len: 0 });
   // (until: how far it goes before it stops by itself, and speed: how fast, in units of length a second; for the
   // checks, which ask for one whole length, and for the way five minutes take in a few seconds)
-  play = { kind: 'go', F: line.F, Fi: line.Fi, t: line.t, axis: line.axis, len: line.len, done: 0, until: until > 0 ? until : Infinity, v: speed > 0 && Number.isFinite(speed) ? speed : PLAY.V, at: encode(m), lead: null, lap: null, laps: 0 };
+  play = { kind: 'go', F: line.F, Fi: line.Fi, t: line.t, axis: line.axis, len: line.len, done: 0, until: until > 0 ? until : Infinity, v: speed > 0 && Number.isFinite(speed) ? speed : goSpeed(), at: encode(m), lead: null, lap: null, laps: 0 };
   if (m.kind === 'H') {
     const lead = chartKind === 'uhp' && line.len > 0 ? leadUpright(line.F, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0]) : null;
     if (lead && lead.ms > 0) { play.F = lead.F0; play.Fi = inv(lead.F0); play.lead = { ...lead, e: 0, t: 0 }; }
@@ -2261,6 +2290,7 @@ const fstate = {
   hadSlide: false,
   hadPhase: false,
   fluidRunning: false,
+  fluidShutNow: false,
   animating: false,
   preScene: null,
   moved0: 0,
@@ -2327,7 +2357,7 @@ loop.configure({
       : !!(disc.blurInfo && disc.blurInfo().blurActive);
     frameDrawCount++;
     if (blurNow) blurredDrawCount++;
-    lastFrameBlurred = blurNow;
+    lastFrameBlurred = blurNow || fstate.fluidShutNow;       // (a fluid left blurred where it stopped is drawn once more, sharp)
 
     const fluidActiveNow = fluid.isRunning();
     // Blind Spot #1 fix: when both() is active during sliders/phases, attribute pattern work too
@@ -2345,7 +2375,7 @@ loop.configure({
     }
 
     const surfKeep = shown3() && stage.loopState(t).wantTick;
-    _endInfo.keepGoing = fstate.keepMoving || blurNow || fluidActiveNow || (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) || surfKeep;
+    _endInfo.keepGoing = fstate.keepMoving || blurNow || fstate.fluidShutNow || fluidActiveNow || (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) || surfKeep;
     _endInfo.flags = flagsSnap;
     _endInfo.knobs = knobsSnap;
     const curSkips = syncMon.skips();
@@ -2462,8 +2492,10 @@ loop.registerStage('surface.render', (ctx) => {
 }, { order: 30, perfSpan: false });
 
 loop.registerStage('fluid.step', (ctx) => {
+  fstate.fluidShutNow = false;
   if (fluidy() && fluid.hasDomain() && fluid.isActive() && shown2()) {
-    fluid.stepAndRender(ctx.dtSec);
+    fluid.stepAndRender(ctx.dtSec, ctx.pace);
+    fstate.fluidShutNow = fluid.wasShut();
   }
 }, { order: 40, perfSpan: false });
 
@@ -3611,6 +3643,7 @@ registerApi({
     len: play.len || 0,
     laps: play.laps || 0,
     lead: !!play.lead,
+    v: play.v || 0,
     F: play.kind === 'go' && play.F ? play.F.slice() : null,
   } : null),
   playable: (x, y) => {

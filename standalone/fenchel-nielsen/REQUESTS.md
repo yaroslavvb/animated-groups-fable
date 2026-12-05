@@ -1469,7 +1469,8 @@ the Surface's bar, as the prints' key is; the word in the address.
 **Not tried:** a real phone or tablet; Safari. How much faster a picture with no marks is drawn was not measured.
 
 Seven notes that came while this was built, as he said them (a word that was heard wrong is set right in
-brackets). **Nothing was built on them.**
+brackets). **Nothing was built on them** in that session. (Built since, in session `af60e3f5`: 2, 3, 6 and 7,
+in the entry "of the Jets that leave black" below.)
 
 1. **15:02.** *"Now that the top, top bar is shorter, maybe I can move the icons from the top icons inside the
    visualizing view. I can move them, move them next to the selection bar"* Read as: the two keys at the page's
@@ -1490,3 +1491,203 @@ brackets). **Nothing was built on them.**
    the jets visualization that, things are offset when possible"* The Jets print.
 7. **15:40.** *"I'm looking at [3333] group using jets, and, it seems like there is no blurring on scroll. So the
    motion blur needs to be present there."* The Jets print.
+
+## Fri 4 Dec 2026, about 15:45, in the session, of the Jets that leave black; five of his notes of 14:49 to 17:03
+
+> Redo the jets placement in Jets pattern of the Fenchel-Nielsen visualizer to ideally avoid any black space. So
+> they should be aimed so that fluid eventually fills everything, if possible. Check this for all the famous
+> orbifolds. Following this, go through suggestions in [my] notes like feedback for Fenchel nielsen (watch out for
+> the ASR errors), and implement anything to do with the user interface.
+
+(Session `af60e3f5`, on the Intel: https://spacesheep.dev/sessions/claude-code/af60e3f5-c3c5-5669-b4d3-cad8a60bb5f6 .
+This entry is the first half of the ask, and five of his notes: four of the two ink prints and one of a first
+frame. The second half, his notes of the page's controls, **was not built**: he stopped it before any was begun.
+They are listed at the end, open.)
+
+**Built** (README, "The Jets fill the surface"). It answers his notes of 15:03 (`238`: "big black holes around
+generators ... the generator eight, [there's] a kind of a hole there") and of 15:14 (`∗333` "looks suspiciously
+symmetric ... things are offset when possible"), which the entry before this one lists as not built.
+
+- **No black is left.** Twenty seconds after a surface opens, 103 of the 105 pre-coded surfaces have no bare
+  ground, and a minute after none has more than 0.4 % (`23f`). The first build had a tenth of the picture bare
+  at the median after 20 s, and over a third on `ff`, `23f` and `∗632`.
+- **Aim alone could not do it**: the ink faded; no stream comes onto a cone point or a corner of high order,
+  however it is aimed (the hole at his order 8); a cusp and a flare run on for ever. So besides the new aim,
+  **the ink no longer fades**, a **well** of ink stands on every cone point and corner and four up every cusp, and
+  bare ground takes thin ink by a **seep**.
+- **The aim:** the streams round a point of order *n* share their width, so the eight of an order 8 are thin; a
+  nozzle stands off the lines a mirror could lie on; a corner's stands a quarter across its wedge, on the same
+  hand at every corner, so a kaleidoscope has one current round it and no wedge is its own mirror image; a funnel
+  has a second jet, out along its flare.
+- **All 105 checked**, before and after, by one tool: after 20 s, a minute and (twelve of them) five minutes, by
+  night; fifteen by day. Every slider of every one swept again with the wells: no jump.
+
+**Built on five of his notes** (README, "The ink blurs as it scrolls; four more of his notes"), as he said them:
+
+1. **15:40.** *"I'm looking at [3333] group using jets, and, it seems like there is no blurring on scroll. So the
+   motion blur needs to be present there."* The fluid's picture has a shutter now: three to eight exposures of
+   the ink between this frame's place and the last one's, in the Jets and in Fluid, on every geometry.
+2. **15:05.** *"The two star two is a circle, so the jets are kind of low resolution. I think it can be
+   improved"* A sphere's ink has twice the grid each way.
+3. **14:49.** *"when I have the jets view, I should also have a way to turn on the drawing mode where I can draw
+   on the jets"* The bar of Draw and Pan stands in the Jets, with Pan pressed as they open.
+4. **17:03.** *"I just, pressed the play button on the [o] using the jets visualizer, and it's moving but very
+   slowly. So it should maybe move twice as fast there"* Twice as fast on a flat surface in the Jets and in Fluid.
+5. **16:58.** *"I just opened the star [732] and there are some uncomfortably bright white lines on the corners,
+   on the sides of the disc ... And the rest is gray. But when I move once, everything becomes white. So there's
+   a bug in the original placement coloring of those geodesics, which goes away once, once I start scrolling."*
+   A fault of the first frame: the buffer the lines are put into lost what it held when it grew. Mended; a check
+   fails on the page as it was and passes now.
+
+Checked in headless Chrome on the mini: unit tests 516 of 516 (12 new: 8 of the jets and wells, 3 of the frame
+before, 1 of the engine's two new passes); `tools/check.mjs`, 937 checks across 57 sections, 21 of them in
+"Jets print" (15 before) and one new section for the kaleidoscope's first frame. Of the 937, 16 of frame
+timing are not judged on the mini, and 919 of the other 921 pass. The two that fail are not of this work:
+
+- one of "sync mark", "the note gives one count of skips": the check reads the count twice, and it had moved
+  on between the two. Run alone on this same build it passed once and failed once; main's build passed it in
+  its one run alone;
+- the stale check of Fluid that the entry before this one names ("Fluid print falls back gracefully"), which
+  fails the same way on main's build.
+
+The sweep of the sliders: 265 sliders, 93,121 steps, no jump of a jet or a well. The sheets of pictures were
+looked at: all 105 after a minute by night, fifteen by day, twelve after five minutes; the Jets with the bar on
+a desk and on a phone; a drag with the shutter and without; `∗732` as it opens, before and now.
+
+**His to judge** (README has the lists): the ink that never fades and the seep, which are not aim; the wells'
+still discs up a cusp and on a point of high order; `∗333` keeping its turn by a third; `23f`'s creases and
+`22f`'s olive; the fluid blurred on the sphere; the bar in the Jets' picture and the Jets opening in Pan; twice
+as fast on a flat surface in ink only.
+
+**Not tried:** a real iPad or phone; Safari's engine; a Windows card; what the shutter costs a phone's card. The
+120 Hz run on the mini was skipped, at his word of 3 Dec.
+
+**Not built: his notes of the page's controls.** At about 19:35, in the session, while the first half was being
+checked:
+
+> Don't finish implementing the things, yeah, just [leave] things in a nice state and wrap up. Don't start any
+> new features based on the notes.
+
+So none of these was begun, and they are open. As he said them (a word that was heard wrong is set right in
+brackets), each with how it was read:
+
+1. **15:02** (the first of the seven in the entry before this one). The keys at the page's top "inside the
+   visualizing view ... next to the selection bar". Read as: the toy's key and the key of light and dark into the
+   bar under the picture, after the ⓘ. He says "maybe".
+2. **15:10** (the fifth of those seven). A frieze's strip "fixed symmetrically in one place", sliding left and
+   right only. Read as: the strip's axis held through the middle of the picture.
+3. **16:12.** *"I think I should use less, words and more icons. So for instance, the pattern and surface should
+   also get some icons, representing the pattern and surface functionality."* Read as: the two tabs as icons,
+   their words kept for a screen reader.
+4. **16:13.** *"pages should have a question mark which, gives some background about what this represents"* A
+   "?" that said how the page is used stood on 3 Dec, and he took it away; this one is asked for background, not
+   for use. **Built that evening,** on his ask of about 20:20: the entry after this one.
+5. **17:05.** *"The Voronoi chain mail, could just be called Voronoi"* The print's name in the list; `print=chain`
+   would stay in an address.
+6. **18:04.** *"if I start the play animation, that control should be sticky, so switching the visualization and
+   other parameters should not turn it off. actually, maybe even, switching to different [orbifolds], should not
+   turn it off. So it should be, yeah, it should be sticky in this way."* As the page is: another chart, print,
+   slider or surface stops the slide, and so do a finger on the pattern, the round arrow and the scissors. Which
+   of the last three should still stop it is his to say.
+7. **18:13.** *"The about page should give maybe a personal touch. So it should give historical information why
+   the [orbifold] was proposed, what's special about it, when somebody was first talking about it. So yeah, focus
+   more on this human element rather than technical stuff, unless this technical stuff is a connection, a
+   surprising connection between fields."* The ⓘ card ("About this surface") is technical now. The famous list
+   (`docs/data/famous-orbifolds.json`) holds a history and a note of connections with its surfaces, which the
+   page does not carry. **Built that evening,** on his ask of about 20:20: the entry after this one.
+8. **18:16.** *"Looking at jets for the group [a torus] with a cusp, so it's O infinity. the default view, I think
+   it's the [Klein] disk. It's a bit blurry. So rendering quality may need to be improved there"* Measured, not
+   mended: on `o∞` one cell of the ink's grid is 2.5 pixels of a screen of two pixels to the point in the disc,
+   and 5 in Klein's chart. A sphere's ink has the finer grid since this entry (note 2 above); a surface with a
+   cusp has not.
+9. **19:18.** *"I'm trying the half plane visualization for the [238], and the play button, it's a bit too fast.
+   I could go, slower, at least 30% slower"* The slide's speed is one number, 0.45 of the surface's unit a
+   second, whatever the chart (`page.js`, `PLAY.V`, `goSpeed`).
+
+And two of the drawing of prints, of 12:41 and 12:44 that day, which no entry had, not built either:
+
+- **12:41.** *"When I do the twist on the [2222] surface, there's kind of, the pattern flips around ... Is this
+  necessary? Like, is there a way to avoid doing the flips? I'm trying it with, the fluid visualization, and I'm
+  twisting it, and I'm seeing the fluid, flip ... Twist does the full turn. so, so right now there's two flips. Is
+  it necessary to have two flips? Maybe I can do with one"*
+- **12:44.** *"Maybe I can have some kind of adaptive rendering if I do it in half plane. right now, the
+  simulations at the top of the plane are actually kind of, blurry. Maybe when I'm in that view, it can
+  adaptively switch to better modeling of that, area of the plane somehow."* The same grid as note 8: one grid
+  over the whole tile, and the half-plane draws a tile the larger the higher it stands.
+
+Still open from the entries before: the weave of `∗2223` in one colour (14:19), Pebbles on the sphere `2∗2`
+(15:06), the commas with their Voronoi outlines (Thu 3 Dec, 17:24). His question of 14:33 (two fingers that turn
+the disc) is his own, left to him.
+
+## Fri 4 Dec 2026, about 20:20, in the session, of the information cards
+
+> Actually, you can continue updating the information cards. The information cards should say stuff about the
+> Orbifold , the whole thing about cutting into parts, just basic information, and some historical information
+> about who looked at it, when it appeared, how, why it's significant.
+
+(Session `af60e3f5`, on the Intel: https://spacesheep.dev/sessions/claude-code/af60e3f5-c3c5-5669-b4d3-cad8a60bb5f6 .
+It came three quarters of an hour after his word to stop, "Don't start any new features based on the notes", and
+lifts that word for the cards alone. Nothing else of his notes was begun.)
+
+**Built** (README, "The ⓘ tells a story"). It also answers two of his notes that the entry before this one lists
+as not built: 16:13 (*"some background about what this represents"*) and 18:13 (*"historical information why the
+[orbifold] was proposed, what's special about it, when somebody was first talking about it ... focus more on
+this human element rather than technical stuff"*).
+
+- **About the orbifold.** After what the surface is, the ⓘ's card tells **its story**: who looked at it, when,
+  how, and why it matters. There are 99 stories, one for each surface of the famous list that the page
+  opens. A surface that is not on the list has the story of its kind (six kinds). The same surface written
+  another way has the same story.
+- **About cutting into parts.** A line on the card, "Cutting into pairs of pants", opens three paragraphs: what
+  the cut is and why its numbers are a Length and a Twist; Riemann, Fenchel and Nielsen, and the manuscript
+  printed in 2003; Thurston, Wolpert and Mirzakhani.
+- **About the word.** A second line, "Orbifolds, and who named them", opens two: what an orbifold is and how
+  the signature lists it; Poincaré and Klein, Satake, and the vote in Thurston's course.
+- **Kept:** his two rules of the card's words, nothing of the area and nothing of the scissors.
+
+**Run on the mini** (headless Chrome, ten workers, other sessions' work running beside), on the build of the
+commit: `node --test`, 522 of 522; the whole of `tools/check.mjs`, 953 checks in 58 sections, of which 934
+pass, 17 are `n/a` there (checks of frame timing) and two fail, neither of this work ("Fluid print falls
+back gracefully …", stale since `6a13ef20`; and a tap in the toy's first section, which passes three times of
+three when its section is run alone). The new section, "the ⓘ tells a story": 16 of 16. README has the rest,
+and a Fluid check that failed twice under the mini's load and is not mended.
+
+**His to judge** (README has the list): the two accounts folded away, one press from sight; what he opened
+staying open from surface to surface; the card's own notes, the technical part, left beside the stories;
+fifteen stories that say "No one's name is on it"; my words and not the showcase's; the card scrolling within
+itself where it lies over the picture, which in the toy on a phone hides its two lines until it is scrolled; no
+"?" for his note of 16:13.
+
+**Not tried:** a real phone or iPad; Safari's engine; a screen reader on the two lines. The 120 Hz run on the
+mini was skipped, at his word of 3 Dec.
+
+**Found on the way, not mended:** the famous list names `∗3333` "Escher Circle Limit IV (True Periodic)".
+Dunham's paper of 2009, which it cites, says the outlines of that print have `4∗3`, the print itself only three
+mirrors through its centre, and that he had "erroneously thought" it was `∗3333`. The two stories follow the
+paper. The list is the showcase's.
+
+**Not built, and not begun:** the rest of his notes of the page's controls, as the entry before this one lists
+them (its first, second, third, fifth, sixth, eighth and ninth, and the two of 12:41 and 12:44).
+
+**Five more of his notes, of 20:11 to 20:17 that evening.** They came after his word to stop and before his ask
+of the cards. None was begun. As he said them (a word that was heard wrong is set right in brackets):
+
+1. **20:11.** *"I'm looking at [238] [orbifold] and the jets visualization. There's still, big black holes. I'm
+   wondering if it's possible to fill, that up, like pointing jets more towards the eight ... generator"* As
+   built that evening, the picture of `238` had no bare ground twenty seconds after it opens, at a desk's size
+   by night (README, "The Jets fill the surface"). What he looked at, on which device and how soon after it
+   opened, is not known here; nothing was measured again.
+2. **20:13, twice.** *"I think maybe I don't need the light-dark visualizer. I've been going on dark, so it can
+   go away. Eventually toy will also go away"*, and then: *"Actually, Toy does nothing, so you can remove
+   that"*. The two keys at the page's top right.
+3. **20:14.** *"I started at, [star 642] and when I pressed play, it first did a, rotation, and then it started
+   going down ... this is in the half plane visualization ... my canonical trajectory ideally should be synced
+   with canonical view so that it starts going down right away. It doesn't have this first step of getting in
+   there."* The half-plane's lead of the slide (README, "What the page plays, the day after").
+4. **20:17.** His judgment of three choices that the entry before this one left to him:
+   - the wells' still discs at a point of high order: *"what's the issue with the high order? Shouldn't it be
+     possible to fix? I think it should be fixed if possible."*
+   - the fluid blurred on the sphere: *"that's a very obvious optimization target. It should be sharp on a
+     sphere."*
+   - the bar of Draw and Pan: *"instead of the draw [pan] bar, I think maybe I should just have a single, small
+     icon with a pencil. And when I select it, it lets me draw."*

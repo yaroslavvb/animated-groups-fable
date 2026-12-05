@@ -2857,7 +2857,7 @@ section('the picture first: phone', async () => {
   const plainAddr = st.address;
   await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2);
   g = await P.evaluate(() => { const el = document.getElementById('info'), r = el.getBoundingClientRect(), bar = document.querySelector('.win-bar').getBoundingClientRect(); return { text: el.innerText.replace(/\s+/g, ' ').trim(), under: r.top - bar.bottom, inSight: r.bottom <= window.innerHeight, names: [...el.querySelectorAll('.names b')].map((b) => b.textContent + ':' + b.style.color).join(' '), btn: document.getElementById('info-btn').getAttribute('aria-expanded'), address: window.fn.state().address }; });
-  ok((await seen('#info')) && g.btn === 'true' && g.under >= -1 && g.under < 4 && g.inSight && /^3333 A sphere with four cone points of order 3\. Hyperbolic: Euler characteristic −2\/3\. One cut parts it into two pairs of pants\. Its shape is two numbers: a Length and a Twist for the cut\.(?: [^·]+, among the famous orbifolds ·)? What is drawn$/.test(g.text) && !/area/i.test(g.text) && !/scissors/i.test(g.text), 'the ⓘ says what surface this is, in a few words, right under the bar: what it is and how it comes apart; nothing of its area (his note: "in the descriptions, I don\'t need the area") and nothing of the scissors (his note of Fri 4 Dec 2026: "the scissors is advanced functionality. I don\'t really need to bring that up in the description")', `(${g.text})`);
+  ok((await seen('#info')) && g.btn === 'true' && g.under >= -1 && g.under < 4 && g.inSight && /^3333 A sphere with four cone points of order 3\. Hyperbolic: Euler characteristic −2\/3\. A pillow with four corners of 120°\. [^·]+ No one’s name is on it\. One cut parts it into two pairs of pants\. Its shape is two numbers: a Length and a Twist for the cut\. Cutting into pairs of pants Orbifolds, and who named them(?: [^·]+, among the famous orbifolds ·)? What is drawn$/.test(g.text) && !/area/i.test(g.text) && !/scissors/i.test(g.text), 'the ⓘ says what surface this is, right under the bar: what it is, its story, how it comes apart, and the lines of its two longer accounts, which are folded away; nothing of its area (his note: "in the descriptions, I don\'t need the area") and nothing of the scissors (his note of Fri 4 Dec 2026: "the scissors is advanced functionality. I don\'t really need to bring that up in the description")', `(${g.text})`);
   ok(g.names === '' && /&info=1$/.test(g.address) && samePlace(before, await placeOf(P)), 'no names stand there while the scissors are off; the address says it is open; the picture has not moved', `(${g.address})`);
   // (the scissors pressed with the ⓘ open: the names that now stand in the pictures are said there too, and go with them)
   await scissors(P, 'tap'); await P.waitForFunction(() => window.fn.state().dec === true); await waitFrames(P, 2);
@@ -2868,7 +2868,7 @@ section('the picture first: phone', async () => {
     'while the scissors are on the ⓘ has one line more, "The pictures name them", with the names in their features\' colours; the scissors off again, it reads as it did', `(${named.text.slice(named.text.indexOf('The pictures'), named.text.indexOf('The pictures') + 60)})`);
   await pick(P, 'o33'); await P.waitForFunction(() => window.fn.state().sig === 'o33' && !window.fn.state().moving); await waitFrames(P, 2);
   g = await P.evaluate(() => ({ text: document.getElementById('info').innerText.replace(/\s+/g, ' ').trim(), dec: window.fn.state().dec, info: window.fn.state().info }));
-  ok(/^o33 A torus with two cone points of order 3\. Hyperbolic: Euler characteristic −4\/3\. One cut parts it into two pairs of pants\. Its shape is four numbers: a Length and a Twist for the cut and the waist of the handle\.(?: [^·]+, among the famous orbifolds ·)? What is drawn$/.test(g.text) && g.info && !g.dec, 'another surface chosen, it says what that one is (o33: a torus with two cone points)', `(${g.text})`);
+  ok(/^o33 A torus with two cone points of order 3\. Hyperbolic: Euler characteristic −4\/3\. No one’s name is on this one\. [^·]+ One cut parts it into two pairs of pants\. Its shape is four numbers: a Length and a Twist for the cut and the waist of the handle\. Cutting into pairs of pants Orbifolds, and who named them(?: [^·]+, among the famous orbifolds ·)? What is drawn$/.test(g.text) && g.info && !g.dec, 'another surface chosen, it says what that one is, and its story (o33: a torus with two cone points; no one\'s name is on it)', `(${g.text})`);
   await P.fill('#custom-in', '23f'); await P.waitForFunction(() => window.fn.state().sig === '23f' && !window.fn.state().moving); await waitFrames(P, 2);
   g = await P.evaluate(() => document.getElementById('info').innerText.replace(/\s+/g, ' ').trim());
   ok(/^23f A disc with cone points of orders 2 and 3\. Its edge is an open funnel\. The funnel is an end that flares out to infinity\. Hyperbolic: beyond its cuff the funnel widens for ever\./.test(g) && /Its shape is one number: a Length for the cuff of the funnel\./.test(g), 'and of one typed into the field (23f: a disc whose edge is an open funnel, three features, one number)', `(${g})`);
@@ -4361,6 +4361,87 @@ section('his notes of the evening of Thu 3 Dec 2026: what stands where', async (
     await ic.close();
   }
 }, 8);
+
+// ---- the ⓘ tells a story (his ask, Fri 4 Dec 2026, about 20:20: "The information cards should say stuff about the
+// Orbifold , the whole thing about cutting into parts, just basic information, and some historical information about
+// who looked at it, when it appeared, how, why it's significant"; his note of 18:13 that day: "focus more on this
+// human element rather than technical stuff")
+section('the ⓘ tells a story', async () => {
+  const card = (P) => P.evaluate(() => {
+    const el = document.getElementById('info'), r = el.getBoundingClientRect(), m = document.getElementById('slot-main').getBoundingClientRect(), s = el.querySelector('.story');
+    const go = document.getElementById('go2'), gr = go && go.getClientRects().length ? go.getBoundingClientRect() : null;
+    return {
+      story: s ? s.dataset.story : null, text: s ? s.textContent : '', all: el.innerText.replace(/\s+/g, ' ').trim(),
+      more: [...el.querySelectorAll('details.more')].map((d) => ({ key: d.dataset.more, open: d.open, line: d.querySelector('summary').textContent, h: d.querySelector('summary').getBoundingClientRect().height, n: d.querySelectorAll('p').length, said: [...d.querySelectorAll('p')].map((p) => p.textContent).join(' ') })),
+      top: r.top, bottom: r.bottom, mainTop: m.top, goBottom: gr ? gr.bottom : null, scrolls: el.scrollHeight > el.clientHeight + 1, at: el.scrollTop, wide: document.documentElement.scrollWidth - window.innerWidth, tall: document.documentElement.scrollHeight,
+      order: [...el.children].map((c) => (c.matches('.story') ? 'story' : c.matches('details.more') ? c.dataset.more : c.matches('.info-foot') ? 'foot' : 'p')).join(' '),
+    };
+  });
+  const shown = (P, sig) => P.waitForFunction((s) => window.fn.state().sig === s, sig).then(() => waitFrames(P, 2));
+  const tell = async (P, typed, sig = typed) => { await P.fill('#custom-in', typed); await shown(P, sig); return card(P); };
+
+  // ---- a desk
+  const { ctx: dc, page: D } = await open({ viewport: { width: 1280, height: 860 } }, 'k=237&info=1', true, true);
+  await rest(D);
+  let g = await card(D);
+  ok(g.story === '237' && /Hurwitz proved his bound in 1893/.test(g.text) && /Fricke found it in 1899/.test(g.text) && g.order === 'p p story p cut orb foot', 'a surface of the famous list has its story on the card: who, and when, after what it is and before how it comes apart (237: Hurwitz, 1893; Fricke, 1899)', `(${g.text.length} letters; ${g.order})`);
+  ok(g.more.length === 2 && g.more.every((x) => !x.open) && g.more[0].line === 'Cutting into pairs of pants' && g.more[1].line === 'Orbifolds, and who named them' && !/Fenchel and Jakob Nielsen/.test(g.all), 'the two accounts that hold for every surface, of the cut and of the word, are two lines on the card, folded away', `("${g.more.map((x) => x.line).join('", "')}")`);
+  ok(g.top >= g.mainTop && !g.scrolls && g.wide <= 0, 'as it opens the card stands over the picture, all of it in sight', `(top ${Math.round(g.top)}, the picture's ${Math.round(g.mainTop)})`);
+  const before = await state(D);
+  await D.click('#info details[data-more="cut"] > summary'); await waitFrames(D, 3);
+  g = await card(D);
+  ok(g.more[0].open && !g.more[1].open && g.more[0].n === 3 && /pairs of pants: pieces with three ends/.test(g.more[0].said) && /Length, and the Twist/.test(g.more[0].said) && /Riemann counted in 1857/.test(g.more[0].said) && /Fenchel and Jakob Nielsen worked this out in Copenhagen/.test(g.more[0].said) && /printed only in 2003/.test(g.more[0].said) && /Mirzakhani/.test(g.more[0].said), 'its line pressed, the account of the cut opens: what cutting into pairs of pants is, then who thought of it and when (Riemann 1857; Fenchel and Nielsen, printed in 2003; Mirzakhani)');
+  ok(g.top >= g.mainTop && g.scrolls && (g.goBottom === null || g.top >= g.goBottom - 1) && (await state(D)).address === before.address, 'opened, the card is held under the buttons at the picture\'s head and scrolls within itself; the address is as it was', `(top ${Math.round(g.top)}, the button's foot ${g.goBottom === null ? 'n/a' : Math.round(g.goBottom)})`);
+  await D.click('#info details[data-more="orb"] > summary'); await waitFrames(D, 3);
+  g = await card(D);
+  ok(g.more[1].open && g.more[1].n === 2 && /An orbifold is a pattern folded up/.test(g.more[1].said) && /John Conway’s notation of 1992/.test(g.more[1].said) && /Satake defined the general object in 1956/.test(g.more[1].said) && /a vote in William Thurston’s course at Princeton in 1976–77/.test(g.more[1].said), 'the account of the word opens likewise: what an orbifold is and how the signature lists it, then Satake (1956) and the vote in Thurston\'s course (1976–77)');
+  await D.click('#info details[data-more="orb"] > summary'); await waitFrames(D, 3);
+  const down = await D.evaluate(() => { const el = document.getElementById('info'); el.scrollTop = 300; return el.scrollTop; });
+  g = await tell(D, 'oi', 'o∞');
+  ok(g.story === 'oi' && /Markov met those numbers in 1879/.test(g.text) && /McShane/.test(g.text) && g.more[0].open && !g.more[1].open, 'another surface has another story (o∞: Markov, 1879; McShane), and the account he opened is still open, the other still folded');
+  ok(down >= 250 && g.at === 0, 'the card had been scrolled down within itself: with another surface it is read from its head again', `(from ${Math.round(down)} px to ${Math.round(g.at)})`);
+  await D.click('#info details[data-more="cut"] > summary'); await waitFrames(D, 3);
+  g = await tell(D, '732');
+  ok(g.story === '237' && /Hurwitz proved his bound in 1893/.test(g.text) && g.more.every((x) => !x.open), 'the same surface written another way has the same story (732 is 237); an account he closed stays closed');
+  g = await tell(D, '2346');
+  ok(g.story === 'kind' && /^Henri Poincaré showed in 1882/.test(g.text), 'a surface that is not on the list has the story of its kind (2346: Poincaré, 1882)');
+  g = await tell(D, '2,3,11', '23(11)');
+  const tri = g;
+  g = await tell(D, 'ooooo');
+  ok(tri.story === 'kind' && /^A triangle group/.test(tri.text) && /omnibus at Coutances/.test(tri.text) && g.story === 'kind' && /^A closed surface with five handles\. Bernhard Riemann counted in 1857/.test(g.text) && /Here they are 24/.test(g.text), 'a triangle that is not on the list has the triangles\' story (Schwarz, Poincaré); a closed surface with five handles has Riemann\'s count, 24');
+  // (a sample of the list, one or two of each kind: each opens with its own story, and none speaks of the area or the scissors)
+  const sample = ['star-532', 'cross-rp2', 'frieze-ix', 'wp-2star22', 'wp-o', 'star-642', '2-3-13', '23i', '25i', 'fff', 'star-bar-3', 'ooo', '22222', 'xxx'];
+  const list = await D.evaluate(() => window.fn.famous.tree().entries.map((e) => ({ id: e.id, ascii: e.ascii, text: e.text })));
+  const bad = [];
+  for (const id of sample) {
+    const e = list.find((x) => x.id === id);
+    if (!e) { bad.push(id + ': not on the list'); continue; }
+    const c = await tell(D, e.ascii, e.text);
+    if (c.story !== id || c.text.length < 90 || /\barea\b/i.test(c.all) || /scissors/i.test(c.all) || !/What is drawn$/.test(c.all)) bad.push(`${id}: ${c.story}, ${c.text.length} letters`);
+  }
+  ok(bad.length === 0, `fourteen of the list, one or two of each kind, each open with a story of their own; none speaks of the area or of the scissors`, bad.length ? `(${bad.join('; ')})` : `(${sample.join(' ')})`);
+  await D.keyboard.press('Escape'); await D.waitForFunction(() => window.fn.state().info === false);
+  ok(!(await D.locator('#info').isVisible()), 'Escape puts the card away, as before');
+  await dc.close();
+
+  // ---- a phone
+  const { ctx: pc, page: P } = await open({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=23i&info=1', true, true);
+  await rest(P);
+  g = await card(P);
+  ok(g.story === '23i' && /John McKay noticed that 196884/.test(g.text) && g.wide <= 0 && g.more.every((x) => !x.open && x.h >= 40), 'on a phone the card is under the bar with its story (23∞: McKay, 196884), nothing wider than the screen, and each account\'s line is tall enough for a finger', `(lines ${g.more.map((x) => Math.round(x.h)).join(' and ')} px tall)`);
+  await P.tap('#info details[data-more="cut"] > summary'); await waitFrames(P, 3);
+  g = await card(P);
+  ok(g.more[0].open && !g.scrolls && g.wide <= 0 && g.tall >= g.bottom + (await P.evaluate(() => window.scrollY)) - 1, 'tapped, the account opens in the page, which is read by scrolling the page: the card does not scroll within itself here');
+  await pc.close();
+
+  // ---- the toy: the card lies over the picture there, and leaves the picture's head free
+  const { ctx: tc, page: T } = await open({ viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=237&toy=1&info=1', true, true);
+  await rest(T);
+  g = await card(T);
+  const tg = await T.evaluate(() => { const el = document.getElementById('info'), s = document.getElementById('slot-main').getBoundingClientRect(), r = el.getBoundingClientRect(); return { toy: window.fn.state().toy, pos: getComputedStyle(el).position, below: r.top - s.top, foot: r.bottom - s.bottom, pic: s.height, h: r.height }; });
+  ok(tg.toy && g.story === '237' && tg.pos === 'absolute' && tg.below >= 48 && (g.goBottom === null || g.top >= g.goBottom - 1) && tg.foot <= 12 && g.scrolls && g.wide <= 0, 'in the toy the card lies over the picture, under the buttons at its head, and scrolls within itself', `(the picture ${Math.round(tg.pic)} px tall, the card ${Math.round(tg.h)}, its top ${Math.round(tg.below)} px below the picture's)`);
+  await tc.close();
+}, 6);
 
 // ---- two fingers turn the pattern (his note, Thu 3 Dec 2026: "I just tried using two fingers to rotate on my iPad
 // and it didn't work. So I kind of want the rotation to work on the pattern. Actually, rotation should work in all,
@@ -7336,7 +7417,22 @@ section('Jets print', async () => {
     const b = document.getElementById('fluid-bar'), st2 = document.getElementById('stage2');
     const s = window.fn.state(), fl = window.fn.fluid(), j = window.fn.jets();
     const glC = document.querySelector('.fluid-gl'), gl = glC ? glC.getContext('webgl2') : null;
-    return { print: s.print, address: s.address, fluidActive: s.fluidActive, fluidMode: s.fluidMode, bar: b ? getComputedStyle(b).display : 'none', barHidden: b ? b.hidden : true, dataPrint: (st2 && st2.dataset.print) || '', ready: fl.ready, active: fl.active, lost: fl.lost, steps: fl.stepCount, dyeRes: fl.dyeRes, glErr: gl ? gl.getError() : -1, jets: j };
+    const pressed = [...document.querySelectorAll('.fluid-btn')].filter((x) => x.getAttribute('aria-pressed') === 'true').map((x) => x.dataset.fluidMode).join();
+    return { print: s.print, address: s.address, fluidActive: s.fluidActive, fluidMode: s.fluidMode, pressed, bar: b ? getComputedStyle(b).display : 'none', barHidden: b ? b.hidden : true, dataPrint: (st2 && st2.dataset.print) || '', ready: fl.ready, active: fl.active, lost: fl.lost, steps: fl.stepCount, dyeRes: fl.dyeRes, frames: fl.frames, shutFrames: fl.shutFrames, shut: fl.shut, apart: window.fn.fluidShutter().apart, glErr: gl ? gl.getError() : -1, jets: j };
+  });
+  // (how much of the picture is bare ground: on white, a pixel no ink has reached. The Jets come up with no marks on
+  // them, so what is counted is the fluid; a hyperbolic or a spherical picture is counted inside its round edge)
+  const bareOf = (pg) => pg.evaluate(() => {
+    const sh = window.fn.shot(), d = sh.data, w = sh.w, h = d.length / 4 / w, kind = window.fn.state().kind;
+    const cx = w / 2, cy = h / 2, R = 0.44 * Math.min(w, h);
+    let n = 0, bare = 0;
+    for (let y = 2; y < h - 2; y += 3) for (let x = 2; x < w - 2; x += 3) {
+      if (kind !== 'E' && (x - cx) * (x - cx) + (y - cy) * (y - cy) > R * R) continue;
+      const i = 4 * (y * w + x);
+      n++;
+      if (Math.min(d[i], d[i + 1], d[i + 2]) > 205) bare++;
+    }
+    return n ? (100 * bare) / n : 100;
   });
   // (how much of the picture is coloured, and how much of it by each of four inks: on white a pixel is an ink
   // where the channels the ink lacks are down)
@@ -7362,7 +7458,9 @@ section('Jets print', async () => {
   const j0 = await look(), ink0 = await inks();
   const label = (await J.locator('#print-menu .print-opt[data-print="jets"] .print-name').textContent()).trim();
   ok(j0.print === 'jets' && /&print=jets(&|$)/.test(j0.address) && j0.fluidActive && j0.dataPrint === 'jets' && (await checkedPrint(J)) === 'jets' && label === 'Jets', 'Jets is chosen from the list of prints, where it stands after Fluid, and the address names it', `(${j0.address}; "${label}")`);
-  ok(j0.barHidden && j0.bar === 'none', 'Jets has no way of drawing: the Fluid print\'s bar of Draw and Pan is not shown', `(hidden=${j0.barHidden}, display=${j0.bar})`);
+  ok(!j0.barHidden && j0.bar !== 'none' && j0.fluidMode === 'pan' && j0.pressed === 'pan', 'the Jets open with a finger sliding the picture, and the bar of Draw and Pan stands in it with Pan pressed (his note of Fri 4 Dec 2026: "when I have the jets view, I should also have a way to turn on the drawing mode")', `(hidden=${j0.barHidden}, display=${j0.bar}, mode ${j0.fluidMode}, pressed ${j0.pressed})`);
+  const tune0 = await J.evaluate(() => window.fn.jetsTune());
+  ok(j0.jets.wells && j0.jets.wells.length === 4 && j0.jets.wells.every((x) => x.copies > 0 && !x.deep) && j0.jets.wells.map((x) => x.ink).join() === '0,1,2,3' && tune0.engine.dyeFade === 1 && tune0.engine.seep > 0 && tune0.engine.seepCap > 0.4, 'on each cone point stands a well of that point\'s ink (a stream closes in on a cone point of order 3 slowly, and on one of high order hardly at all), the ink does not fade, and bare ground takes ink by the seep', `(${j0.jets.wells ? j0.jets.wells.map((x) => x.name + ' ink ' + x.ink).join(', ') : 'no wells'}; fade ${tune0.engine.dyeFade}, seep ${tune0.engine.seep} up to ${tune0.engine.seepCap})`);
   ok(j0.jets && j0.jets.on && j0.jets.kind === 'H' && j0.jets.jets.map((x) => x.kind + x.order).join() === 'cone3,cone3,cone3,cone3' && j0.jets.jets.map((x) => x.ink).join() === '0,1,2,3', '3333 has four jets, one at each cone point, each in its point\'s own colour', j0.jets ? `(${j0.jets.jets.map((x) => x.name + ' ink ' + x.ink).join(', ')})` : '(no jets)');
   // (a page that was slow to come round has streamed for a while already: the clock tells)
   ok(j0.jets.clock > 0.6 || (ink0.col < 8 && j0.jets.jets.some((x) => x.live < 1)), 'the print opens on a clean ground, and its jets come up from nothing', `(${j0.jets.clock.toFixed(2)} s in: ${ink0.col.toFixed(1)} % of the picture coloured, the jets at ${j0.jets.jets.map((x) => x.live.toFixed(2)).join(' ')} of their push)`);
@@ -7376,13 +7474,25 @@ section('Jets print', async () => {
   const j1 = await look(), ink1 = await inks(), spread = await diff(J, 'jet0', 'jet1');
   ok(ran === 420 && j1.steps >= j0.steps + 450 && spread > 0.1 && ink1.col > 25 && j1.jets.jets.every((x) => x.live === 1) && j1.glErr === 0 && !j1.lost, 'the jets stream by themselves: with no hand on the page the fluid steps on and the ink spreads over the surface', `(${j1.steps - j0.steps} steps; ${(spread * 100).toFixed(0)} % of the pixels changed; ${ink1.col.toFixed(0)} % of the picture coloured)`);
   ok(Math.min(ink1.az, ink1.ve, ink1.em, ink1.vi) > 0.4, 'each jet shows in its own ink: azure, vermilion, emerald and violet', `(azure ${ink1.az.toFixed(1)} %, vermilion ${ink1.ve.toFixed(1)} %, emerald ${ink1.em.toFixed(1)} %, violet ${ink1.vi.toFixed(1)} %)`);
+  // no black space (his ask of Fri 4 Dec 2026: "Redo the jets placement ... to ideally avoid any black space. So they
+  // should be aimed so that fluid eventually fills everything")
+  const bare7 = await bareOf(J);
+  const ran2 = await J.evaluate(() => window.fn.jetsStep(780));
+  await waitFrames(J, 2);
+  const bare20 = await bareOf(J), ink20 = await inks();
+  ok(ran2 === 780 && bare20 < 1 && Math.min(ink20.az, ink20.ve, ink20.em, ink20.vi) > 2, '3333 fills: twenty seconds in, no bare ground is left in the disc, round the cone points or between the streams, and all four inks are still there', `(bare ground: ${bare7.toFixed(1)} % after 7 s, ${bare20.toFixed(2)} % after 20 s; azure ${ink20.az.toFixed(0)} %, vermilion ${ink20.ve.toFixed(0)} %, emerald ${ink20.em.toFixed(0)} %, violet ${ink20.vi.toFixed(0)} %)`);
 
   // a drag navigates
   const before = await J.evaluate(() => ({ place: window.fn.place(), view: window.fn.model().st.view.slice() }));
   const box = await J.locator('#c2').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const jd0 = await look();
+  // (what the shutter did in each frame of the drag is read from inside the page, frame by frame: by the time the
+  // drag is over the picture is at rest and drawn sharp)
+  await J.evaluate(() => { const w = window; w.__sh = { on: true, taps: 0, open: 0, n: 0 }; const f = () => { const x = w.fn.fluid().shut; if (x) { w.__sh.n++; w.__sh.taps = Math.max(w.__sh.taps, x.taps); w.__sh.open = Math.max(w.__sh.open, x.open); } if (w.__sh.on) requestAnimationFrame(f); }; requestAnimationFrame(f); });
   await J.mouse.move(cx - 60, cy);
   await J.mouse.down();
   for (let i = 1; i <= 10; i++) { await J.mouse.move(cx - 60 + i * 12, cy + i * 4); await J.waitForTimeout(16); }
+  const jd1 = await look(), seen = await J.evaluate(() => { window.__sh.on = false; return window.__sh; });
   await J.mouse.up();
   await rest(J);
   await J.waitForTimeout(150);
@@ -7390,6 +7500,34 @@ section('Jets print', async () => {
   const j2 = await look();
   const dPlace = Math.max(...before.place.map((v, i) => Math.abs(v - after.place[i]))), dView = Math.max(...before.view.map((v, i) => Math.abs(v - after.view[i])));
   ok(dPlace > 0.1 && dView > 0.1 && j2.jets.on && j2.active && !j2.lost && j2.steps > j1.steps && j2.jets.jets.every((x) => x.live === 1), 'a drag on the pattern pans it, as in every print but Fluid, and the jets go on streaming', `(the place moved ${dPlace.toFixed(3)}, the view ${dView.toFixed(3)}; ${j2.steps - j1.steps} steps meanwhile)`);
+  // the shutter (his note of Fri 4 Dec 2026, of 3333 in the Jets: "there is no blurring on scroll. So the motion blur
+  // needs to be present there")
+  ok(jd1.shutFrames - jd0.shutFrames >= 5 && seen.taps >= 3 && seen.taps <= 8 && seen.open > 0 && seen.open <= 2.5 && j2.apart === jd0.apart && j2.shut === null && j2.glErr === 0, 'while the picture is dragged the fluid is drawn with its shutter open, three to eight exposures between the last frame\'s place and this one\'s; no frame is found set down apart from the one before; and at rest it is sharp again', `(${jd1.shutFrames - jd0.shutFrames} of ${jd1.frames - jd0.frames} frames exposed, up to ${seen.taps} exposures over ${seen.open.toFixed(2)} of the way; apart ${j2.apart - jd0.apart}; at rest ${JSON.stringify(j2.shut)})`);
+  // (with the shutter turned off in the address, mblur=0, no frame is exposed: looked at below, with the charts)
+
+  // Draw, in the Jets (his note of Fri 4 Dec 2026, 14:49)
+  await J.locator('.fluid-btn[data-fluid-mode="draw"]').click();
+  await waitFrames(J, 2);
+  const jw0 = await look(), wBefore = await J.evaluate(() => ({ place: window.fn.place(), cur: getComputedStyle(document.getElementById('c2')).cursor, painted: window.fn.painted() }));
+  await snap(J, 'jw0');
+  await J.mouse.move(cx - 90, cy - 70);
+  await J.mouse.down();
+  for (let i = 1; i <= 12; i++) { await J.mouse.move(cx - 90 + i * 15, cy - 70 + i * 11); await J.waitForTimeout(16); }
+  await J.mouse.up();
+  await waitFrames(J, 3);
+  await snap(J, 'jw1');
+  const wAfter = await J.evaluate(() => window.fn.place()), drawn = await diff(J, 'jw0', 'jw1'), jw1 = await look(), laid = await J.evaluate(() => window.fn.painted());
+  const wMoved = Math.max(...wBefore.place.map((v, i) => Math.abs(v - wAfter[i])));
+  await J.locator('.fluid-btn[data-fluid-mode="pan"]').click();
+  await waitFrames(J, 2);
+  await J.mouse.move(cx - 40, cy + 30);
+  await J.mouse.down();
+  for (let i = 1; i <= 8; i++) { await J.mouse.move(cx - 40 + i * 10, cy + 30 - i * 3); await J.waitForTimeout(16); }
+  await J.mouse.up();
+  await rest(J);
+  const pAfter = await J.evaluate(() => window.fn.place()), jw2 = await look(), laid2 = await J.evaluate(() => window.fn.painted());
+  const pMoved = Math.max(...wAfter.map((v, i) => Math.abs(v - pAfter[i])));
+  ok(jw0.fluidMode === 'draw' && jw0.pressed === 'draw' && wBefore.cur === 'crosshair' && wMoved < 1e-9 && laid.strokes === wBefore.painted.strokes + 1 && laid.splats - wBefore.painted.splats >= 8 && drawn > 0.02 && jw1.jets.on && jw2.fluidMode === 'pan' && jw2.pressed === 'pan' && pMoved > 0.05 && laid2.splats === laid.splats, 'Draw pressed, a drag lays ink on the Jets and the picture stays where it is, the jets streaming on; Pan pressed, a drag slides it again and lays none', `(Draw: the place moved ${wMoved.toExponential(1)}, one stroke of ${laid.splats - wBefore.painted.splats} splats of ink, ${(100 * drawn).toFixed(0)} % of the pixels changed; Pan: the place moved ${pMoved.toFixed(3)}, ${laid2.splats - laid.splats} splats)`);
 
   // the sliders: the jets follow, none is laid anew, no width changes at a stroke
   await J.evaluate(() => { window.fn.setDecompose(true); window.fn.choose({ f: 0 }); window.fn.choose({ f: 3 }); window.fn.cut(); });
@@ -7426,20 +7564,76 @@ section('Jets print', async () => {
   await J.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving);
   await waitFrames(J, 2);
   const jch = await look();
-  ok(jf.print === 'fluid' && !jf.barHidden && jf.bar !== 'none' && jf.fluidMode === 'draw' && !jf.jets && jb.print === 'jets' && jb.barHidden && jb.bar === 'none' && jb.jets && jb.jets.on && jb.jets.clock < j3.jets.clock && jch.print === 'chain' && !jch.jets && !jch.fluidActive && (await inked(J, 'c2')) > 12, 'from Jets to Fluid the bar of Draw and Pan comes up and the jets stop; back in Jets they start afresh; and the chainmail after it is the chainmail', `(fluid: bar ${jf.bar}, jets ${jf.jets ? 'on' : 'off'}; back: clock ${jb.jets ? jb.jets.clock.toFixed(2) : '-'} s)`);
+  ok(jf.print === 'fluid' && !jf.barHidden && jf.bar !== 'none' && jf.fluidMode === 'draw' && jf.pressed === 'draw' && !jf.jets && jb.print === 'jets' && !jb.barHidden && jb.fluidMode === 'pan' && jb.pressed === 'pan' && jb.jets && jb.jets.on && jb.jets.clock < j3.jets.clock && jch.print === 'chain' && jch.bar === 'none' && !jch.jets && !jch.fluidActive && (await inked(J, 'c2')) > 12, 'from Jets to Fluid the bar has Draw pressed and the jets stop; back in Jets they start afresh with Pan pressed; and the chainmail after it is the chainmail, with no bar', `(fluid: ${jf.pressed}, jets ${jf.jets ? 'on' : 'off'}; back: ${jb.pressed}, clock ${jb.jets ? jb.jets.clock.toFixed(2) : '-'} s; chainmail: bar ${jch.bar})`);
 
   // the three geometries, the charts, and the kinds of feature
-  let bad = '', listed = '';
-  for (const [sig, ch, n] of [['3333', 'klein', 4], ['23i', 'uhp', 4], ['333*', 'disc', 4], ['22*i', 'disc', 4], ['oo', 'disc', 4], ['of', 'disc', 3], ['2222', '', 4], ['*632', '', 3], ['ii', '', 2], ['532', '', 3], ['1', '', 4]]) {
+  // (of: a funnel that has a body carries two jets since Fri 4 Dec 2026, one into the surface and one out along its
+  // flare. The last number is how many wells: one on each cone point and corner, four up a cusp)
+  let bad = '', listed = '', grids = '';
+  for (const [sig, ch, n, wells] of [['3333', 'klein', 4, 4], ['23i', 'uhp', 4, 6], ['333*', 'disc', 4, 3], ['22*i', 'disc', 4, 6], ['oo', 'disc', 4, 0], ['of', 'disc', 4, 0], ['2222', '', 4, 4], ['*632', '', 3, 3], ['ii', '', 2, 0], ['532', '', 3, 3], ['1', '', 4, 0]]) {
     await J.evaluate(([h]) => { location.hash = h; }, [`k=${sig}${ch ? '&chart=' + ch : ''}&print=jets`]);
     await up(J, sig);
     const k = await J.evaluate(() => window.fn.jetsStep(200));
     await waitFrames(J, 2);
-    const r = await look(), c = await inks();
-    listed += ` ${sig}:${r.jets ? r.jets.jets.length : 0}`;
-    if (!(k === 200 && r.jets && r.jets.on && r.jets.jets.length === n && !r.lost && r.glErr === 0 && c.col > 8 && r.barHidden)) bad += ` ${sig}${ch ? '/' + ch : ''}: jets ${r.jets ? r.jets.jets.length : 0} (${n} expected), ran ${k}, lost ${r.lost}, glErr ${r.glErr}, ${c.col.toFixed(1)} % coloured`;
+    const r = await look(), c = await inks(), kind = (await state(J)).kind;
+    listed += ` ${sig}:${r.jets ? r.jets.jets.length : 0}+${r.jets && r.jets.wells ? r.jets.wells.length : 0}`;
+    grids += ` ${sig}:${r.dyeRes}`;
+    // (a sphere's ink has twice the grid: his note of that day, of 2*2, "the jets are kind of low resolution")
+    if (!(k === 200 && r.jets && r.jets.on && r.jets.jets.length === n && r.jets.wells.length === wells && !r.lost && r.glErr === 0 && c.col > 8 && !r.barHidden && r.pressed === 'pan' && r.dyeRes === (kind === 'S' ? 1024 : 512))) bad += ` ${sig}${ch ? '/' + ch : ''}: jets ${r.jets ? r.jets.jets.length : 0} (${n} expected), wells ${r.jets && r.jets.wells ? r.jets.wells.length : 0} (${wells}), ran ${k}, lost ${r.lost}, glErr ${r.glErr}, ${c.col.toFixed(1)} % coloured, grid ${r.dyeRes}, pressed ${r.pressed}`;
   }
-  ok(!bad, 'Jets streams on the hyperbolic plane in each chart (3333 in Klein\'s, 23∞ in the half-plane), over a mirror, a corner at infinity, handles and a funnel, on the flat 2222, ∗632 and the frieze ∞∞, and on the spheres 532 and 1', bad || `(jets:${listed})`);
+  ok(!bad, 'Jets streams on the hyperbolic plane in each chart (3333 in Klein\'s, 23∞ in the half-plane), over a mirror, a corner at infinity, handles and a funnel, on the flat 2222, ∗632 and the frieze ∞∞, and on the spheres 532 and 1; every cone point and corner has its well, a cusp four; a sphere\'s ink has a grid of 1024, the others of 512', bad || `(jets+wells:${listed}; grids:${grids})`);
+  // no black space on the kinds of surface that had the most of it: a funnel, a cusp, mirrors that meet, a sphere
+  let bareBad = '', bareList = '';
+  for (const [sig, lim] of [['23f', 2], ['23i', 2], ['*632', 1], ['2*2', 1]]) {
+    await J.evaluate(([h]) => { location.hash = h; }, [`k=${sig}&print=jets`]);
+    await up(J, sig);
+    const k = await J.evaluate(() => window.fn.jetsStep(1500));
+    await waitFrames(J, 2);
+    const b = await bareOf(J), r = await look();
+    bareList += ` ${sig}: ${b.toFixed(2)} %`;
+    if (!(k === 1500 && b < lim && !r.lost && r.glErr === 0)) bareBad += ` ${sig}: ${b.toFixed(2)} % bare after ${k} steps (under ${lim} % asked), lost ${r.lost}, glErr ${r.glErr}`;
+  }
+  ok(!bareBad, 'twenty-five seconds in, no bare ground is left on a funnel\'s far side (23f), up a cusp (23∞), in the corners of a kaleidoscope (∗632), or on a sphere (2∗2)', bareBad || `(bare ground:${bareList})`);
+  // the shutter on each kind of picture, on a surface whose domain is small (237: a fast drag leaves it over two
+  // walls in a frame), and not at all when the shutter is turned off (mblur=0 in the address does that as the page
+  // loads; here it is set on the open page)
+  const dragShut = async (hash, shutter) => {
+    await J.evaluate(([h]) => { location.hash = h; }, [hash]);
+    await J.waitForFunction((h) => { const s = window.fn.state(), want = decodeURIComponent(h.split('&')[0].slice(2)); return s.print === 'jets' && s.address.includes(want) && !s.moving && window.fn.fluid().active; }, hash);
+    await J.evaluate((v) => window.fn.motion.set({ shutter: v }), shutter);
+    await waitFrames(J, 4);
+    const b = await J.locator('#c2').boundingBox(), x0 = b.x + b.width / 2, y0 = b.y + b.height / 2;
+    const a0 = await look();
+    await J.mouse.move(x0 - 80, y0 - 20);
+    await J.mouse.down();
+    for (let i = 1; i <= 14; i++) { await J.mouse.move(x0 - 80 + i * 13, y0 - 20 + i * 5); await J.waitForTimeout(16); }
+    const a1 = await look();
+    await J.mouse.up();
+    await rest(J);
+    const out = { shut: a1.shutFrames - a0.shutFrames, frames: a1.frames - a0.frames, apart: (await look()).apart - a0.apart, glErr: a1.glErr };
+    await J.evaluate(() => window.fn.motion.set({ shutter: 2 }));
+    return out;
+  };
+  let shutBad = '', shutList = '';
+  for (const [hash, shutter] of [['k=3333&chart=uhp&print=jets', 2], ['k=237&print=jets', 2], ['k=*732&print=jets', 2], ['k=2222&print=jets', 2], ['k=532&print=jets', 2], ['k=3333&print=jets', 0]]) {
+    const r = await dragShut(hash, shutter);
+    shutList += ` ${hash.replace(/&print=jets/, '').slice(2)}${shutter ? '' : ', shutter off'}: ${r.shut} of ${r.frames}`;
+    if (!((shutter ? r.shut >= 5 : r.shut === 0) && r.apart === 0 && r.glErr === 0)) shutBad += ` ${hash}: ${r.shut} of ${r.frames} frames exposed (${shutter ? 'five or more' : 'none'} asked), ${r.apart} apart, glErr ${r.glErr}`;
+  }
+  ok(!shutBad, 'a drag is drawn with the shutter open in the half-plane, on the small domains of 237 and ∗732, on the flat 2222 and on the sphere 532, with no frame set down apart from the one before; and with the shutter turned off no frame is exposed', shutBad || `(frames exposed:${shutList})`);
+  // the slide that goes on: a flat surface in ink goes twice as fast (his note of Fri 4 Dec 2026, 17:03, of o in the
+  // Jets: "it's moving but very slowly. So it should maybe move twice as fast there")
+  const vOf = async (hash) => {
+    await J.evaluate(([h]) => { location.hash = h; }, [hash]);
+    await J.waitForFunction((h) => { const s = window.fn.state(); return s.address.includes(h.split('&')[0].slice(2)) && !s.moving; }, hash);
+    await waitFrames(J, 3);
+    const v = await J.evaluate(() => { window.fn.goOn(true); const p = window.fn.play(); const v = p ? p.v : 0; window.fn.goOn(false); return v; });
+    return v;
+  };
+  const vJetsO = await vOf('k=o&print=jets'), vChainO = await vOf('k=o&print=chain'), vJetsH = await vOf('k=3333&print=jets');
+  ok(Math.abs(vJetsO - 0.9) < 1e-9 && Math.abs(vChainO - 0.45) < 1e-9 && Math.abs(vJetsH - 0.45) < 1e-9, 'the slide that goes on is twice as fast on the torus o in the Jets as in the chainmail, and on the disc it is as it was', `(o in the Jets ${vJetsO} of a unit a second, o in the chainmail ${vChainO}, 3333 in the Jets ${vJetsH})`);
+  await J.evaluate(() => { location.hash = 'k=3333&print=jets'; });
+  await up(J, '3333');
   // a frieze typed into the field opens in the commas when the print he wants cannot show a strip truly (his note of
   // the same day); the Jets can, so out of the Jets it stays in the Jets
   await pick(J, 'ii');
@@ -7490,10 +7684,48 @@ section('Jets print', async () => {
     await rest(M);
     const place1 = await M.evaluate(() => window.fn.place()), m1 = await lookOf(M);
     const went = Math.max(...place0.map((v, i) => Math.abs(v - place1[i])));
-    ok(m0.jets && m0.jets.on && m0.jets.jets.length === 4 && m0.barHidden && m0.bar === 'none' && fit.over <= 0 && c0.col > 15 && m0.dyeRes === 256 && went > 0.05 && m1.jets.on && !m1.lost && m1.steps > m0.steps, 'on a phone (390 wide) Jets fills the pattern with no bar and no strip to scroll by, and a finger on it pans while the jets stream', `(${c0.col.toFixed(0)} % coloured; the page ${fit.over} px wider than the screen; the finger moved the place ${went.toFixed(3)}; dye ${m0.dyeRes})`);
+    // (the bar of Draw and Pan stands at the foot of the picture, clear of the keys at its head and wholly inside it)
+    const barFit = await M.evaluate(() => { const b = document.getElementById('fluid-bar').getBoundingClientRect(), st = document.getElementById('stage2').getBoundingClientRect(); const others = [...document.querySelectorAll('#stage2 .on-stage, #stage2 #chart-btn')].filter((e) => e.offsetParent !== null).map((e) => e.getBoundingClientRect()); const hits = others.filter((r) => !(r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom)).length; return { inside: b.left >= st.left - 0.5 && b.right <= st.right + 0.5 && b.top >= st.top - 0.5 && b.bottom <= st.bottom + 0.5, hits, w: b.width, h: b.height }; });
+    ok(m0.jets && m0.jets.on && m0.jets.jets.length === 4 && !m0.barHidden && m0.pressed === 'pan' && barFit.inside && barFit.hits === 0 && barFit.h >= 28 && fit.over <= 0 && c0.col > 15 && m0.dyeRes === 256 && went > 0.05 && m1.jets.on && !m1.lost && m1.steps > m0.steps, 'on a phone (390 wide) Jets fills the pattern with no strip to scroll by, the bar of Draw and Pan stands inside the picture clear of its keys with Pan pressed, and a finger on the picture pans while the jets stream', `(${c0.col.toFixed(0)} % coloured; the page ${fit.over} px wider than the screen; the bar ${Math.round(barFit.w)} x ${Math.round(barFit.h)}, over ${barFit.hits} keys; the finger moved the place ${went.toFixed(3)}; dye ${m0.dyeRes})`);
     await mc.close();
   }
 }, 30);
+
+// ---- a kaleidoscope opens with all its lines (his note of Fri 4 Dec 2026, of *732: "there are some uncomfortably
+// bright white lines on the corners, on the sides of the disc ... And the rest is gray. But when I move once,
+// everything becomes white. So there's a bug in the original placement coloring of those geodesics, which goes away
+// once, once I start scrolling"). The renderer's buffer of lines lost what was in it whenever it grew (chain-gl.js,
+// ensureLineCap), so the frame in which it grew drew only the last lines put in, those by the rim; where that frame
+// was the last one of the opening, the picture stood so until it was moved. Read from the screen, as he saw it: the
+// page's own picture (fn.shot) draws the pattern anew, and so shows nothing of this.
+section('his note of Fri 4 Dec 2026: a kaleidoscope opens with all its lines', async () => {
+  const { ctx, page: K } = await open({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 2, colorScheme: 'dark' }, 'k=*732', true, true);
+  await rest(K);
+  await K.waitForTimeout(900);
+  // (the mirrors' lines are near white on the night ground: pixels with no colour in them, and light)
+  const lineInk = async () => {
+    const b64 = (await K.locator('#stage2').screenshot()).toString('base64');
+    return K.evaluate(async (b64) => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+      const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, cv.width, cv.height).data, w = cv.width, h = cv.height, cx = w / 2, cy = h / 2, R = 0.3 * Math.min(w, h);
+      let mid = 0, all = 0;
+      for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { const i = 4 * (y * w + x), mn = Math.min(d[i], d[i + 1], d[i + 2]), mx = Math.max(d[i], d[i + 1], d[i + 2]); if (mx - mn < 18 && mn > 110) { all++; if ((x - cx) * (x - cx) + (y - cy) * (y - cy) < R * R) mid++; } }
+      return { mid, all };
+    }, b64);
+  };
+  const opened = await lineInk(), marks = await K.evaluate(() => window.fn.marksShown());
+  const box = await K.locator('#c2').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  await K.mouse.move(cx, cy); await K.mouse.down();
+  for (let i = 1; i <= 6; i++) { await K.mouse.move(cx + 2 * i, cy + i); await K.waitForTimeout(16); }
+  await K.waitForTimeout(200); await K.mouse.up();
+  await rest(K);
+  await K.waitForTimeout(900);
+  const moved = await lineInk();
+  ok(marks.segs > 5000 && opened.mid > 2000 && opened.mid > 0.85 * moved.mid && opened.mid < 1.15 * moved.mid && opened.all > 0.85 * moved.all, '∗732 opens with its mirrors\' lines drawn all over the disc, as many in its middle as after the first move: none are missing until the picture is touched', `(${marks.segs} stretches of mirror; light pixels in the middle of the disc: ${opened.mid} as it opens, ${moved.mid} after a move; in the whole picture ${opened.all} and ${moved.all})`);
+  await ctx.close();
+}, 8);
 
 // ---- dark
 section('dark', async () => {

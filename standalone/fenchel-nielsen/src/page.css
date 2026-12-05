@@ -243,6 +243,18 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .info .names b { font-weight: 700; letter-spacing: 0.01em; }
 .info a { color: var(--accent); text-underline-offset: 2px; }
 .info .info-foot { margin-top: 7px; }
+/* (his ask, Fri 4 Dec 2026: "some historical information about who looked at it, when it appeared, how, why it's
+   significant": the surface's story, and the two accounts that hold for every surface, each folded away under its
+   own line until it is pressed) */
+.info details.more { margin: 6px 0 0; padding-top: 5px; border-top: 1px solid var(--hairline); }
+.info details.more > summary { min-height: 30px; display: flex; align-items: center; gap: 7px; cursor: pointer; font-weight: 600; list-style: none; -webkit-tap-highlight-color: transparent; }
+.info details.more > summary::-webkit-details-marker { display: none; }
+@media (pointer: coarse) { .info details.more > summary { min-height: 40px; } }
+.info details.more > summary::before { content: ''; flex: 0 0 auto; width: 6px; height: 6px; border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted); transform: rotate(-45deg); transition: transform 0.12s; }
+.info details.more[open] > summary::before { transform: rotate(45deg); }
+.info details.more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.info details.more > p { margin: 3px 0 7px; }
+.info details.more + .info-foot { padding-top: 7px; border-top: 1px solid var(--hairline); }
 /* what Decompose brings: the features and what the page says, under the bar; the cards, after the window */
 .bench { border-top: 1px solid var(--hairline); padding-top: 6px; }
 .work[data-dec="0"] .bench, .work[data-dec="0"] .cards, .work[data-dec="0"] #cut, .work[data-dec="0"] .dec-only { display: none; }
@@ -280,7 +292,11 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
   .slot-main { max-height: max(320px, calc(100vh - var(--main-top, 160px) - var(--under))); }
   /* (on a wide screen the bar is at the foot of the window when the page opens, so what the ⓘ says comes up over
      the corner of the picture, right above its button: under the bar it would be out of sight) */
-  .info { position: absolute; right: 8px; bottom: calc(100% + 8px); z-index: 4; width: min(430px, calc(100% - 16px)); padding: 11px 14px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
+  .info { position: absolute; right: 8px; bottom: calc(100% + 8px); z-index: 4; width: min(430px, calc(100% - 16px)); padding: 11px 14px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16);
+    /* (with its story, and an account opened, it can be taller than the picture it stands over: it is held under
+       the buttons at the picture's head and scrolls within itself. --pic-h: the picture's height, which the script
+       tells the card; until it has, the height the picture may have) */
+    max-height: max(296px, calc(var(--pic-h, calc(100vh - var(--main-top, 160px) - var(--under))) - 68px)); overflow-y: auto; overscroll-behavior: contain; }
   .work[data-dec="1"] .slot-small { position: relative; left: auto; top: auto; width: 100%; height: clamp(230px, 34vh, 330px); visibility: visible; pointer-events: auto; border: 1px solid var(--hairline); border-radius: 8px; margin: 0 0 10px; overflow: hidden; }
 }
 
@@ -355,7 +371,9 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .stage:not([data-print="fluid"]):not([data-print="jets"]) > .fluid-gl { visibility: hidden; pointer-events: none; }
 .stage:not([data-pane="1"]) > #p2, .stage:not([data-pane="1"]) > .pat-gl { visibility: hidden; pointer-events: none; }
 .stage-disc[data-print="fluid"][data-fluid-mode="draw"] > #c2,
-.stage-disc[data-print="fluid"][data-fluid-mode="draw"] > #c2:active { cursor: crosshair; }
+.stage-disc[data-print="fluid"][data-fluid-mode="draw"] > #c2:active,
+.stage-disc[data-print="jets"][data-fluid-mode="draw"] > #c2,
+.stage-disc[data-print="jets"][data-fluid-mode="draw"] > #c2:active { cursor: crosshair; }
 .stage-disc { height: auto; aspect-ratio: 1 / 1; max-height: clamp(320px, 56vh, 560px); }
 @media (min-width: 900px) { .stage-disc { aspect-ratio: auto; height: clamp(320px, 56vh, 560px); } }
 /* The chart of a hyperbolic pattern: one icon at the top left of the picture, which is the chart that is up; a tap
@@ -392,7 +410,7 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 /* Fluid interaction mode toggle (Draw / Pan) at bottom right of the pattern stage. */
 .fluid-bar { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px; background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline); }
 @supports (background: color-mix(in srgb, red 50%, blue)) { .fluid-bar { background: color-mix(in srgb, var(--ground) 86%, transparent); } }
-.stage-disc:not([data-print="fluid"]) .fluid-bar { display: none; }
+.stage-disc:not([data-print="fluid"]):not([data-print="jets"]) .fluid-bar { display: none; }
 .fluid-btn { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 620; white-space: nowrap; cursor: pointer; }
 .fluid-btn::after { content: ""; position: absolute; inset: -4px 0; }
 .fluid-btn svg { flex: none; display: block; }
@@ -743,7 +761,7 @@ html.toy .win-foot, html.toy .bench, html.toy .side { flex: none; }
   html.toy .slot-main { align-self: stretch; min-height: 0; }
   html.toy .side { grid-row: 4; margin-top: 6px; }
 }
-html.toy .info { position: absolute; right: 8px; bottom: calc(100% + 8px); z-index: 4; width: min(430px, calc(100% - 16px)); max-height: min(60vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: 11px 14px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
+html.toy .info { position: absolute; right: 8px; bottom: calc(100% + 8px); z-index: 4; width: min(430px, calc(100% - 16px)); max-height: min(60vh, 420px, max(170px, calc(var(--pic-h, 488px) - 68px))); overflow-y: auto; overscroll-behavior: contain; padding: 11px 14px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
 html.toy .bench { padding-top: 4px; }
 html.toy .feat-bar { display: block; min-height: 0; padding: 0; }
 html.toy .feat-bar .feat-row { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; min-height: 38px; padding: 3px 26px 3px 8px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent); }

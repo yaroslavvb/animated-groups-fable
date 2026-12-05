@@ -51,7 +51,7 @@ test('module exports expected constants, factory, and shader registry', () => {
 
 test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/UBO', () => {
   const shaderEntries = Object.entries(FLUID_SHADERS).filter(([k, v]) => (k.endsWith('_VS') || k.endsWith('_FS')) && typeof v === 'string');
-  assert.equal(shaderEntries.length, 25);
+  assert.equal(shaderEntries.length, 26);
 
   for (const [name, src] of shaderEntries) {
     assert.ok(src.startsWith('#version 300 es\n'), `${name}: must start with #version 300 es`);
@@ -162,6 +162,17 @@ test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/
   assert.ok(FLUID_SHADERS.DISPLAY_FS.includes('dye.rgb / inkAmt'), 'DISPLAY_FS must unpremultiply ink color');
   assert.ok(FLUID_SHADERS.ADVECT_DYE_FS.includes('vec4 outC = uDissip'), 'ADVECT_DYE_FS must preserve alpha');
   assert.ok(FLUID_SHADERS.MACCORMACK_DYE_FS.includes('vec4 outC = uDissip'), 'MACCORMACK_DYE_FS must preserve alpha');
+});
+
+test('the Jets print\'s two ways of laying ink: a well is a disc with an edge, and ink seeps in under what is there', () => {
+  // (his ask of 4 Dec 2026: "ideally avoid any black space")
+  const splat = FLUID_SHADERS.SPLAT_DYE_FS, seep = FLUID_SHADERS.SEEP_DYE_FS;
+  assert.ok(splat.includes('uniform float uSplatHard;'));
+  assert.ok(splat.includes('uSplatHard > 0.5 ? 1.0 - smoothstep(0.42, 1.0, x) : exp(-x)'), 'a well ends at its radius; a stroke and a jet are bells');
+  assert.ok(seep.includes('float need = uCap - cur.a;') && seep.includes('if (need <= 0.0) { o = cur; return; }'), 'what holds ink enough is left as it is');
+  assert.ok(seep.includes('float add = min(need, uRate * a);'), 'no more than is wanting, and no faster than the ink round it allows');
+  assert.ok(seep.includes('cur + add * vec4(sum.rgb / sum.a, 1.0)'), 'the new ink goes under the old, in the colour of the ink round it');
+  for (const mode of ['mode == 1', 'mode == 2']) assert.ok(seep.includes(mode), `the seep reads across the edge of the grid (${mode})`);
 });
 
 test('graceful no-op fallback in Node when DOM/WebGL2 is absent', () => {
@@ -411,7 +422,7 @@ test('lazy WebGL2 setup, domain baking, simulation step, render, and context los
     assert.equal(f.isReady(), true);
     assert.equal(f.isActive(), true);
     assert.equal(env.createdCanvas.style.visibility, '');
-    assert.equal(env.events.programsCompiled, 23);
+    assert.equal(env.events.programsCompiled, 24);
     assert.equal(env.events.uniformBlockBindings, 7);
     assert.equal(f.stats().format, 'R16F/RG16F/RGBA16F');
 
@@ -917,6 +928,83 @@ test('fluid-loop coalescePaint collapses multiple pointermove events into one st
     assert.equal(paintViewCalls, 0);
     loopCtrl.stepAndRender(1 / 60);
     assert.equal(paintViewCalls, 1);
+  } finally {
+    resetFlags();
+    env.restore();
+  }
+});
+
+test('fast-path parity: batched wells (inkOnly), fused seep, sphere dyeRes doubling, and fastDisplay shutter', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    const mH = makeModel(parseSignature('3333'));
+    const domH = buildFluidDomain(mH);
+    f.setDomain(domH, { preserve: false, burst: false });
+    assert.equal(f.stats().dyeRes, 512);
+
+    // Sphere doubles dyeRes and hyperbolic reverts it
+    const mS = makeModel(parseSignature('532'));
+    const domS = buildFluidDomain(mS);
+    f.setDomain(domS, { preserve: false, burst: false });
+    assert.equal(f.stats().dyeRes, 1024);
+    f.setDomain(domH, { preserve: false, burst: false });
+    assert.equal(f.stats().dyeRes, 512);
+
+    // Fused seep adds 1 FBO pass (not 2) and well-only batch skips velocity splat pass
+    let passes = 0;
+    f.setPerf({
+      registerStage: () => 0,
+      registerGl: () => {},
+      unregisterGl: () => {},
+      startSpan: () => {},
+      endSpan: () => {},
+      addCount: (k, n) => { if (k === 'fboPasses') passes += n; },
+    });
+    setFlags({ 'fluid.batchSplat': true, 'fluid.fusePasses': true, 'fluid.fastDisplay': true });
+    f.setTuning({ velFade: 0.992, dyeFade: 1, curl: 6, seep: 0 });
+    f.queueSplat({ kind: 'H', copies: [{ q: [0, 0, 1], v: [0, 0] }], color: [1, 0, 0], radius: 0.06, dyeRadius: 0.06, inkOnly: true });
+    passes = 0;
+    f.step(1 / 60);
+    const passesWellNoSeep = passes;
+
+    f.setTuning({ velFade: 0.992, dyeFade: 1, curl: 6, seep: 0.1, seepCap: 0.7, seepReach: 2 });
+    f.queueSplat({ kind: 'H', copies: [{ q: [0, 0, 1], v: [0, 0] }], color: [1, 0, 0], radius: 0.06, dyeRadius: 0.06, inkOnly: true });
+    passes = 0;
+    f.step(1 / 60);
+    const passesWellWithSeep = passes;
+    assert.equal(passesWellWithSeep - passesWellNoSeep, 1, 'fused seepDyeP adds exactly 1 pass without extra syncDyeP');
+
+    f.queueSplat({ kind: 'H', copies: [{ q: [0, 0, 1], v: [1, 0] }], color: [0, 1, 0], radius: 0.06, dyeRadius: 0.06 });
+    passes = 0;
+    f.step(1 / 60);
+    const passesJetWithSeep = passes;
+    assert.equal(passesJetWithSeep - passesWellWithSeep, 1, 'well-only batch skips velocity splat pass');
+
+    // Shutter on fastDisplay updates stats across H, E, S
+    const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const pH = { kind: 'H', M: I, flip: false };
+    assert.equal(f.render({ W: 400, H: 400, dpr: 2, chart: 'disc', picToDom: pH, dark: false }), true);
+    assert.equal(f.stats().shutFrames, 0);
+    assert.equal(f.render({ W: 400, H: 400, dpr: 2, chart: 'disc', picToDom: pH, dark: false, before: pH, open: 1.0, taps: 5 }), true);
+    assert.equal(f.stats().shutFrames, 1);
+    assert.deepEqual(f.stats().shut, { taps: 5, open: 1.0 });
+
+    const mE = makeModel(parseSignature('2222'));
+    const domE = buildFluidDomain(mE);
+    f.setDomain(domE, { preserve: false, burst: false });
+    const pE = { kind: 'E', Vi: I };
+    assert.equal(f.render({ W: 400, H: 400, dpr: 2, picToDom: pE, dark: false, before: pE, open: 0.8, taps: 4 }), true);
+    assert.equal(f.stats().shutFrames, 2);
+    assert.deepEqual(f.stats().shut, { taps: 4, open: 0.8 });
+
+    f.setDomain(domS, { preserve: false, burst: false });
+    const pS = { kind: 'S', view: I };
+    assert.equal(f.render({ W: 400, H: 400, dpr: 2, picToDom: pS, dark: false, before: pS, open: 1.2, taps: 6 }), true);
+    assert.equal(f.stats().shutFrames, 3);
+    assert.deepEqual(f.stats().shut, { taps: 6, open: 1.2 });
   } finally {
     resetFlags();
     env.restore();

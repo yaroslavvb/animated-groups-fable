@@ -9,6 +9,7 @@ import {
   foldSpherePoint,
   nearbySplatCopiesS,
   picToDomMatrix,
+  picToDomBefore,
   tangentBasis,
   pushforwardVel,
   nearbySplatCopies,
@@ -972,4 +973,95 @@ test('elementary (ff, f*, fx) and half-funnel (*|*|*, *2|*|*) hyperbolic orbifol
       assert.equal(fTwice.steps, 0, `${sig}: folded point must stay inside fundamental domain`);
     }
   }
+});
+
+// The fluid's shutter (his note of Fri 4 Dec 2026, of 3333 in the Jets: "there is no blurring on scroll. So the
+// motion blur needs to be present there"): the picture a frame ago, set beside this frame's.
+test('picToDomBefore: the frame before stands a small step from this one, also where the middle of the picture went over a wall', () => {
+  const ring = [[0, 0], [0.5, 0.1], [-0.3, 0.45], [0.2, -0.55]];
+  let carried = 0, frames = 0, jumps = 0, stepped = 0;
+  for (const sig of ['3333', 'oo', '333*', '237', '23∞', '22f', '*732']) {
+    const m = makeModel(parseSignature(sig));
+    const dom = buildFluidDomain(m);
+    const stepD = Math.tanh(0.06); // 0.12 of a unit a frame: a fast drag
+    let was = picToDomMatrix(m, dom);
+    for (let k = 0; k < 90; k++) {
+      const a = 0.4 + 0.02 * k;
+      pan(m, [0, 0], [stepD * Math.cos(a), stepD * Math.sin(a)]);
+      fence(m);
+      settle(m);
+      const now = picToDomMatrix(m, dom), before = picToDomBefore(now, was, dom);
+      frames++;
+      assert.ok(before && before.kind === 'H', `${sig} frame ${k}: the frame before was not found`);
+      assertO21(before.M, `${sig} frame ${k}: before`);
+      // the step of the drag and no more (0.06 in the disc at its middle, less farther out; less still where the
+      // fence of a funnel holds the picture back)
+      assert.ok(before.travel >= 0 && before.travel < 0.09, `${sig} frame ${k}: travel ${before.travel}`);
+      if (before.travel > 0.02) stepped++;
+      // it is the earlier picture, in another copy of the surface at most: every point folds to the same place
+      for (const z of ring) {
+        const q = fromDisc(z[0], z[1]);
+        const a1 = foldPoint(dom, apply(before.M, q)).q, a0 = foldPoint(dom, apply(was.M, q)).q;
+        assert.ok(dist(a0, a1) < 1e-6, `${sig} frame ${k}: the carried matrix shows another place (${dist(a0, a1)})`);
+      }
+      // and it stands beside this frame's: a point of the picture is a short way from where it was
+      for (const z of ring) {
+        const q = fromDisc(z[0], z[1]);
+        assert.ok(dist(apply(now.M, q), apply(before.M, q)) < 0.4, `${sig} frame ${k}: the two frames stand apart`);
+      }
+      if (dist(apply(was.M, ORIGIN), apply(before.M, ORIGIN)) > 1e-6) {
+        carried++;
+        // (left as it was, the earlier matrix is a jump away, and no frame is made of a jump; up a cusp, where the
+        // group moves a point very little, it is only farther off than the one that was carried)
+        const plain = picToDomBefore(now, was, null);
+        if (plain === null) jumps++;
+        assert.ok(plain === null || plain.travel > before.travel + 1e-6, `${sig} frame ${k}: a wall was crossed, yet the earlier matrix stood as near (${plain && plain.travel} against ${before.travel})`);
+      }
+      was = now;
+    }
+  }
+  assert.ok(carried >= 10 && jumps >= 5 && stepped > 0.8 * frames, `the drags went over a wall in ${carried} of ${frames} frames, ${jumps} of them a jump of the earlier matrix, and ${stepped} frames went a full step: too few to say anything`);
+});
+
+test('picToDomBefore: no frame is made of a jump, of two kinds of picture, or of nothing', () => {
+  const m = makeModel(parseSignature('3333')), dom = buildFluidDomain(m);
+  const now = picToDomMatrix(m, dom);
+  assert.equal(picToDomBefore(now, null, dom), null);
+  assert.equal(picToDomBefore(null, now, dom), null);
+  assert.equal(picToDomBefore(now, { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, dom), null);
+  assert.equal(picToDomBefore(now, { kind: 'H', M: null }, dom), null);
+  // the same frame twice: nothing went anywhere
+  const same = picToDomBefore(now, { kind: 'H', M: now.M.slice() }, dom);
+  assert.ok(same && same.travel < 1e-9, `the same frame twice: travel ${same && same.travel}`);
+  // a picture set down 2.3 units away (a new place typed in, a reset): no wall of the domain brings it beside this one
+  const far = picToDomBefore(now, { kind: 'H', M: mul(now.M, mul(rot(0.37), tx(2.3))) }, dom);
+  assert.equal(far, null);
+});
+
+test('picToDomBefore: the flat plane and the sphere', () => {
+  // flat: the view slides
+  const mE = makeModel(parseSignature('2222')), domE = buildFluidDomain(mE);
+  const e0 = picToDomMatrix(mE, domE);
+  pan(mE, [0, 0], [0.12, -0.05]);
+  const e1 = picToDomMatrix(mE, domE);
+  const bE = picToDomBefore(e1, e0, domE);
+  assert.ok(bE && bE.kind === 'E' && bE.Vi === e0.Vi, 'flat: the frame before is the earlier view itself');
+  assert.ok(Math.abs(bE.travel - Math.hypot(0.12, 0.05)) < 1e-9, `flat: travel ${bE.travel}`);
+  pan(mE, [0, 0], [2.5, 0]);
+  assert.equal(picToDomBefore(picToDomMatrix(mE, domE), e1, domE), null, 'flat: a slide of 2.5 units in a frame is a jump');
+  // the sphere: the view turns
+  const mS = makeModel(parseSignature('532')), domS = buildFluidDomain(mS);
+  const s0 = picToDomMatrix(mS, domS);
+  assert.equal(s0.kind, 'S');
+  const c = Math.cos(0.1), sn = Math.sin(0.1), R = [c, 0, sn, 0, 1, 0, -sn, 0, c];
+  const turned = (A) => { const o = new Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o[3 * i + j] = R[3 * i] * A[j] + R[3 * i + 1] * A[3 + j] + R[3 * i + 2] * A[6 + j]; return o; };
+  const s1 = { kind: 'S', view: turned(s0.view) };
+  const bS = picToDomBefore(s1, s0, domS);
+  assert.ok(bS && bS.kind === 'S' && bS.view === s0.view, 'sphere: the frame before is the earlier view itself');
+  // (a turn of 0.1 about the upright axis moves the middle of the picture by sin 0.1)
+  assert.ok(Math.abs(bS.travel - Math.sin(0.1)) < 1e-9, `sphere: travel ${bS.travel}`);
+  let s2 = s1;
+  for (let k = 0; k < 8; k++) s2 = { kind: 'S', view: turned(s2.view) };
+  assert.equal(picToDomBefore(s2, s0, domS), null, 'sphere: a turn of 0.9 in a frame is a jump');
+  assert.equal(picToDomBefore(s1, e0, domS), null);
 });

@@ -186,7 +186,8 @@ function checkAllPrintsForModel(m, label) {
     assert.equal(set.kind, dom.kind, `${label} [jets]: the domain's geometry`);
     assert.ok(set.jets.length >= 1 && set.jets.length <= MAX_JETS, `${label} [jets]: ${set.jets.length} jets`);
     const flat = (x) => (Array.isArray(x) ? x.flatMap(flat) : x && typeof x === 'object' ? Object.values(x).flatMap(flat) : [x]);
-    for (const pk of jetPackets(set, 3.3, 1 / 60)) assert.ok(flat(pk).every((x) => typeof x === 'string' || Number.isFinite(x)), `${label} [jets]: a finite packet`);
+    // (a well's packet says so with a flag: it lays ink and does not push)
+    for (const pk of jetPackets(set, 3.3, 1 / 60)) assert.ok(flat(pk).every((x) => typeof x === 'string' || typeof x === 'boolean' || Number.isFinite(x)), `${label} [jets]: a finite packet`);
   }
 }
 
