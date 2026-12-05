@@ -6316,6 +6316,11 @@ They are the field of the session that works on the page's speed, whose commit `
 several of them (a ghosting metric, adaptive rest recovery, the Jets' fidelity on a phone); none is touched
 here.
 
+**Live,** as commit `5d3c1f29` (Sat 5 Dec 2026, pushed at about 14:33). GitHub Pages served the pages as `main`
+held them, byte for byte, at 14:35 (the page's SHA-256 begins `3afd921d7bdc`), and the three sections changed
+here pass against its address, 91 of 91. Spacesheep version `73b16f0c5e20`, put on top of `fc91516fda27` (which
+read back as main's build of the commit before): read back, it is this build's text to its last line.
+
 ## Choices of mine he has not judged
 
 - The keys in the field's row; the picture alone on the whole screen; up for ever beside a funnel (Sat 5 Dec 2026):
