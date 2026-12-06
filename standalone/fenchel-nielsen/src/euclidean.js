@@ -94,8 +94,6 @@ export function rosetteOfKey(key) {
   return n >= 1 ? { n, mirror: !!m[1] } : null;
 }
 const rosetteKey = (n, mirror) => (mirror ? '*' : '') + (n > 1 ? String(n) : '') + '.';
-/** Has the rosette of this key a centre, which the picture keeps in its middle (fenceEuclid)? All have but •. */
-export const rosettePinned = (key) => { const ro = rosetteOfKey(key); return !!ro && (ro.mirror || ro.n >= 2); };
 /** Can the fluid run on the rosette of this key (the Fluid print and the Jets)? */
 export const rosetteStreams = (key) => { const ro = rosetteOfKey(key); return !!ro && (ro.mirror ? 2 : 1) * ro.n <= ROSETTE_FLUID_MAX; };
 
@@ -1065,13 +1063,15 @@ export function fenceEuclid(st, halfW = 2.35, halfH = 2.35) {
     const hW = Number.isFinite(halfW) && halfW > 0 ? halfW : 2.35, hH = Number.isFinite(halfH) && halfH > 0 ? halfH : 2.35;
     const c = 0.5 * ROSETTE_CELL, V = st.view;
     const px = V[0] * c + V[1] * c + V[2], py = V[3] * c + V[4] * c + V[5];
-    // (a rosette that has a centre keeps it in the middle of the picture: his note of Sat 5 Dec 2026, 17:19, "The
-    // rosette views, except for the dot, the center should stay in the center, so it shouldn't allow me to move the
-    // center". That is every rosette but •, which keeps no point more than another and is only held in its plane:
-    // n• from 2• has the point it turns about, ∗n• the point its mirrors meet in, and ∗• its one mirror, which the
-    // page draws through that point. A slide leaves such a picture where it is; a turn turns it about its centre,
-    // and it is made larger and smaller about its centre.)
-    const [qx, qy] = rosettePinned(st.rosette) ? [0, 0] : rosetteHold(px, py, hW, hH);
+    // (a rosette's centre is tied to the middle of the picture by the plane the page holds. At zoom 1 the picture
+    // is all of that plane, and the centre stays in its middle: his note of Sat 5 Dec 2026, 17:19, "The rosette
+    // views, except for the dot, the center should stay in the center, so it shouldn't allow me to move the
+    // center". Zoomed in there is room, and the picture slides under a finger as far as the plane goes; zoomed out
+    // again, the room goes and the centre comes back: his note of 22:39 that day, "the single finger should still
+    // work ... it should basically fix location in the center, but I should be able to zoom out and move around.
+    // It's just tied to stay in the center, but I can zoom out and return". Between the two notes a rosette that
+    // has a centre, every one but •, was held with it in the middle at every zoom, and a finger moved nothing.)
+    const [qx, qy] = rosetteHold(px, py, hW, hH);
     if (Math.abs(qx - px) < 1e-12 && Math.abs(qy - py) < 1e-12) return null;
     st.view = st.view.slice();
     st.view[2] += qx - px;

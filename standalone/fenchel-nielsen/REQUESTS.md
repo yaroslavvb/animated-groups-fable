@@ -2455,3 +2455,50 @@ the Jets); a video for Twitter (16:59); his note of 22:03 that evening (*"I'm lo
 scrolling it and I'm seeing skips. So troubleshoot and fix it"*); and the older four (the cuffs
 shown only with the scissors, 5 Dec 00:02; a two-finger turn in Chrome on a Mac, 4 Dec 23:02; the weave of
 `∗2223` in more colours, 4 Dec 14:19; Pebbles on `2∗2`, 4 Dec 15:06).
+
+## Sat 5 Dec 2026, 22:39, his note with the page open: a rosette under one finger
+
+(Session `cca6d512`, on the Intel. A spoken note; its two transcripts agree but for "tight" and "tied". README, "A
+rosette under one finger".)
+
+> Feedback for Fenchel Nielsen and the rosette navigation: the single finger should still work right now, so it
+> should basically fix location in the center, but I should be able to zoom out and move around. It's just tied
+> to stay in the center, but I can zoom out and return.
+
+→ A rosette zoomed in slides under one finger. Its centre is tied to the middle of the picture by the plane the
+page holds for a rosette, 2.88 from the centre, and by nothing else: at zoom 1 the picture is all of that plane
+and the centre stays in the middle, as his note of 17:19 asked; zoomed in there is room, and the picture goes as
+far as the finger does until its far corner is at the edge of the plane; a fling stops there; zoomed out again
+the centre comes back a part of the way at each step and is in the middle at zoom 1. A pinch is about the place
+under the fingers again. From 17:19 until this note a rosette with a centre was held in the middle at every
+zoom, and a finger moved nothing.
+
+**His to judge:** at zoom 1 one finger still moves nothing ("the single finger should still work" is read as
+sliding the picture where there is room; a finger that turns the rosette about its centre, as a hand turns a
+wheel, is not built); the edge of the plane is a hard stop, with no give; a picture that was slid stays where it
+was left; "zoom out and move around" is read as zooming in, and the plane held is still 2.88 from the centre.
+
+**Checked.** On the mini: `node --test`, 710 of 710 (five came with the other session's `f4f8e6e9`, which this
+sits on); the whole of `tools/check.mjs`, 1252 checks in 78 sections:
+1236 of the 1236 judged there pass and 16 are `n/a` (frame timing). The new section has 9 checks, with fingers
+the browser makes on a phone and with the mouse on a desktop; four wrong versions of the hold fail the unit
+test, and in the browser both fail it.
+
+**Not built:** a finger that turns a rosette about its centre; a soft edge to the plane; more of the plane.
+
+**Not tried:** a real hand, a phone, the iPad, Safari. The 120 Hz run on the mini, skipped at his word of 3 Dec.
+
+**Still open in this session,** of his notes that are of the interface: 22:46 (the two-finger turn should run
+on when the fingers let go); 22:22 (the Weave and the Kagome as one entry, called Weave, and fewer crossings of
+one colour); 22:23 (a print in place of the commas: asymmetric, in the manner of the Kagome and the chainmail,
+right in the dark and the light; "a couple of choices"); 22:54 (look over the Surface of a rosette: the cone,
+the zip); a video for Twitter (16:59); and the older four (the cuffs shown only with the scissors, 5 Dec 00:02;
+a two-finger turn in Chrome on a Mac, 4 Dec 23:02; the weave of `∗2223` in more colours, 4 Dec 14:19; Pebbles on
+`2∗2`, 4 Dec 15:06). **The other session's,** by his word to it of 22:14 ("Go through hi-q notes and implement
+anything not related to UI. especially performance based problems I reported"): 17:02 (the cusps of `26∞`, which
+it has built: I had begun on it, and stopped when I read that) and 22:03 (the skips on `642`, which it is
+measuring). Of his later notes, those of speed and of fidelity are its field too: 22:27 (skips on the iPad), 22:37
+(the blur at the edges of a fast slide), 22:47 and 22:59 (a rosette's Jets too blurry), and 22:25 (the chainmail
+that comes and goes at the corners under the Twist), which he called a performance task. Whether it has read the
+notes he spoke after 22:14 is not known. The entry of 17:22 above lists 17:02 and 22:03 as open here: they are
+not.

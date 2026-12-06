@@ -355,11 +355,11 @@ point".)
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 705 tests (2 on the specks afloat in the Jets: test/fluid-gl.test.js; 4 on two fingers that let go: test/pattern-gestures.test.js; 12 on the sphere's mirror polygons: test/round-plate.test.js; 15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 710 tests (5 that came with the other session's commit f4f8e6e9 of Sat 5 Dec: test/fluid-zoom-gl.test.js, test/loop.test.js, test/pattern-gestures.test.js; 2 on the specks afloat in the Jets: test/fluid-gl.test.js; 4 on two fingers that let go: test/pattern-gestures.test.js; 12 on the sphere's mirror polygons: test/round-plate.test.js; 15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1243 checks across 77 sections in headless Chrome (17 on the specks afloat in the Jets; 24 on two fingers that let go; 18 on a touch screen on its side; 14 on the print that stays, a rosette's centre, ⌘D and the half-plane's speed; 19 on the sphere's mirror groups as pieces of the sphere; 10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1252 checks across 78 sections in headless Chrome (9 on a rosette under one finger; 17 on the specks afloat in the Jets; 24 on two fingers that let go; 18 on a touch screen on its side; 14 on the print that stays, a rosette's centre, ⌘D and the half-plane's speed; 19 on the sphere's mirror groups as pieces of the sphere; 10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -7218,6 +7218,9 @@ this page's engine as it was on 1 Dec, and a whole build would redraw them.
 
 ### A rosette keeps its centre in the middle (17:19)
 
+(Changed by his note of 22:39 that evening: zoomed in, a rosette slides under a finger, and its centre is held in
+the middle only at zoom 1. See "A rosette under one finger". What follows is what was built for this note.)
+
 > The rosette views, except for the dot, the, the center should stay in the center, so it shouldn't allow me to
 > go, uh, to move the center. Also, I'm seeing this in the jets. I'm seeing, uh, some dots appear on the edges, so
 > there's some kind of overload, overflow bug in the simulator
@@ -7318,8 +7321,9 @@ before.
   surface typed is in the commas.
 - **`∗•` is held too.** Its one mirror runs through the kept point, and a slide along the mirror would keep the
   symmetry; his words, "except for the dot", put it with the others.
-- **A drag on a rosette does nothing**, where it could turn the picture about its centre.
-- **The zoom is about the centre** on a rosette, not about the place under the fingers.
+- **A drag on a rosette does nothing**, where it could turn the picture about its centre. (Judged by his note
+  of 22:39: zoomed in, it slides the picture now.)
+- **The zoom is about the centre** on a rosette, not about the place under the fingers. (Undone with it.)
 - **The line stays away between visits**, and nothing on the page says where it went.
 - **Ctrl+D** where there is no ⌘ key.
 - **"Too fast" read as the slide that goes on**, not the coast after a drag; and slowed for every surface in the
@@ -7766,10 +7770,111 @@ specks, as it shows the ink: the picture of `3333` at 1100 × 900 has them in so
 **Not tried:** the iPad, a phone, Safari, and a real screen: the pictures were looked at as stills from headless
 Chrome on the Intel, at night and by day, on seven surfaces.
 
+**Live,** as commit `246baadd` (Sat 5 Dec 2026, pushed at 23:07). GitHub Pages served the pages as `main` held them,
+byte for byte, at 23:09 (the page's SHA-256 begins `baaa3d5fecde`, the simplified page's `b970eedc63b4`), and six
+sections pass against its address, 93 of 93: this one (18, with the count of the page's errors), the sparks in a
+flash (9), the flashes that fade (9), the Jets print (24), the page opening in the Jets (12), the Fluid print
+(21). Spacesheep version `5c0f9a9f9b86`, put on top of `af4c226e5041`: read back, it is this build's text.
+
+## A rosette under one finger (Sat 5 Dec 2026)
+
+His note of 22:39 that day, spoken with the page open (REQUESTS, the entry of 22:39).
+
+> Feedback for Fenchel Nielsen and the rosette navigation: the single finger should still work right now, so it
+> should basically fix location in the center, but I should be able to zoom out and move around. It's just tied
+> to stay in the center, but I can zoom out and return.
+
+### What he had
+
+Since that evening's change for his note of 17:19 ("the center should stay in the center, so it shouldn't allow
+me to move the center"), a rosette that has a centre had it in the middle of the picture at every zoom. One
+finger moved nothing, however far the picture was zoomed in; a pinch made it larger about its centre, whatever
+place was under the fingers. All he could look at closely was the middle.
+
+### What is built
+
+A rosette's centre is tied to the middle of the picture by the plane the page holds for it, and by nothing else.
+That plane reaches 2.88 from the centre, and the picture is kept inside it, all of it.
+
+| The picture | Room for the centre | Under one finger |
+|---|---|---|
+| at zoom 1 (all of the plane held) | none | nothing moves: the centre stays in the middle |
+| zoomed in | what the picture leaves of the 2.88 | the picture slides, as far as the finger goes, until its far corner is 2.88 from the centre |
+| zoomed out again | less at each step | the centre comes back, a part of the way at each step, and is in the middle at zoom 1 |
+
+- **Every rosette alike**: `n•`, `∗n•`, `∗•`, and the plain plane `•`, which was held this way already.
+- **A pinch or the wheel is about the place under the fingers** again, as on every other surface, as far as the
+  plane goes. Two fingers 60 px apart that part to 240 px about a place 90 px right of the middle and 60 above
+  it, on a phone 448 px wide: zoom 4, and the centre 0.78 from the middle, down and to the left.
+- **A fling runs on and stops at the edge of the plane.** A second fling against the edge leaves the picture
+  where it is. Measured on the way, the far corner was never beyond 2.88.
+- **Zooming out brings it back.** From zoom 4 with the centre 2.17 from the middle, five pinches: 1.84 at zoom
+  2.73, 1.35 at 1.86, 0.63 at 1.27, and 0 at zoom 1. With the wheel, six notches, the longest of them 27 % of the
+  way. It is never further from the middle than the step before.
+- **The slide that goes on** turns the rosette about its centre where the centre stands (off the middle too: it
+  moved 10⁻¹⁴ in a turn of 0.31 rad).
+- **Centre** (two taps, or the Home key) puts the centre in the middle at zoom 1.
+- **An address** opens where it says, if that is inside the plane: at zoom 2 with the centre at 0.3, −0.2 it
+  opens so; one that says a place outside opens at the edge; at zoom 1 it opens with the centre in the middle.
+
+His note of 17:19 still holds where it was said: at zoom 1 the centre cannot be moved.
+
+### In the code
+
+- `src/euclidean.js`, `fenceEuclid`: every rosette is held by `rosetteHold` (the place nearest to where the hand
+  put the centre at which all of the picture lies within `ROSETTE_VIEW` of it). `rosettePinned` is gone.
+- Nothing else changed: the zoom about the fingers, the fling and the turn were the page's own, and the hold
+  had been taking their motion back.
+
+### Checked
+
+- `tools/check.mjs`, the section "his note of Sat 5 Dec 2026, 22:39", 9 checks. With fingers the browser makes,
+  on a phone 448 px wide, `5•` and `∗3•`: one finger at zoom 1; a pinch in off the middle; a slow slide (the
+  picture goes 0.263 and 0.167 for the finger's 110 and 70 px); two flings; six pinches out. With the mouse on a
+  desktop, `2•`, `∗•` and `•`: the wheel in, a drag, a throw, the wheel out notch by notch; the slide that goes
+  on with the centre off the middle; Centre.
+- The section of his notes of 17:19 to 17:30 says the new rule: at zoom 1 a drag does not move the centre, and a
+  picture made larger and as small again has it in the middle; an address at zoom 1, at zoom 2 inside the plane,
+  and at zoom 2 outside it.
+- `test/rosettes.test.js`: the hold is the same for every rosette; inside the plane a slide is left as it is;
+  at zoom 1, in pictures of three shapes, the least slide is taken back whole; zoomed out step by step from
+  zoom 3, the centre is never further from the middle than before and ends in it. Four wrong versions of the
+  hold fail it (pinned at every zoom, as it was; no hold; a hold a fifth too wide; at zoom 1 the centre left
+  where a slide put it). In the browser two wrong versions were tried on the new section: both fail it.
+- **The whole run**, on the mini: `node --test`, 710 tests, 710 pass (five of them came that night with the other
+  session's commit `f4f8e6e9`, which this change sits on); `tools/check.mjs`, ten browsers at once,
+  1252 checks in 78 sections: 1236 of the 1236 that are judged there pass, and 16 are `n/a` (frame timing).
+- The 120 Hz run on the mini was skipped, at his word of Thu 3 Dec.
+
+### Choices of mine he has not judged
+
+- **At zoom 1 one finger still moves nothing.** "The single finger should still work" is read as: it should
+  slide the picture when there is room. It could also turn the rosette about its centre, as a hand turns a
+  wheel, which would give the finger work at zoom 1 too; that is not built.
+- **The edge of the plane is a hard stop**: no give, and no spring back.
+- **A picture that was slid stays where it was left** until it is zoomed out or Centre is pressed: it does not
+  go back to the middle when the finger lifts.
+- **The zoom is about the place under the fingers**, where since 17:19 it was about the centre.
+- **The plane held is still 2.88 from the centre**: the picture cannot be zoomed out past zoom 1 to see more
+  of it. His "zoom out and move around" is read as zooming in.
+
+### Not built
+
+- A finger that turns a rosette about its centre.
+- A soft edge to the plane (a little give, and a spring back).
+- More of the plane: the fluid of a rosette is a round pool, and the picture is fitted inside it.
+
+**Not tried:** a real hand, a phone, the iPad, Safari. The touches were the browser's own (Chrome, headless).
+
+
 
 
 ## Choices of mine he has not judged
 
+- A rosette under one finger (Sat 5 Dec 2026): at zoom 1 one finger still moves nothing, where it could turn the
+  rosette about its centre; the edge of the plane a hard stop; a picture that was slid stays where it was left;
+  the zoom about the place under the fingers; the plane held still 2.88 from the centre. The list is in that
+  section.
 - Specks afloat in the Jets (Sat 5 Dec 2026): five to a unit of area, 48 at the most; a fifth of a nozzle across,
   between 0.006 and 0.0125; forty seconds and then another place, where he said "persistent"; a warm white that
   glints with a ring, a dark grain by day; in the even look too; they come one by one; none at the lowest level
@@ -7786,7 +7891,8 @@ Chrome on the Intel, at night and by day, on seven surfaces.
 - The print stays; a rosette keeps its centre; ⌘D; a slower half-plane (Sat 5 Dec 2026): the print he chose comes
   back after a surface that cannot show it, where the print last in sight could have stayed; the print not kept
   between visits; old links with no print open in the Jets; every address names its print; `∗•` held with the
-  other rosettes; a drag on a rosette does nothing, and its zoom is about its centre; the top line stays away
+  other rosettes (the drag that did nothing on a rosette and its zoom about its centre were judged by his note
+  of 22:39: "A rosette under one finger"); the top line stays away
   between visits; Ctrl+D where there is no ⌘; "too fast" read as the slide that goes on, for every surface in
   the half-plane. The list is in that section.
 - The sphere's mirror groups drawn as pieces of the sphere (Sat 5 Dec 2026): only the six mirror polygons made
@@ -8055,6 +8161,8 @@ Chrome on the Intel, at night and by day, on seven surfaces.
 
 ## Not built
 
+- Of a rosette under one finger (Sat 5 Dec 2026): a finger that turns a rosette about its centre; a soft edge to
+  the plane; more of the plane. The list is in that section.
 - Of the specks afloat in the Jets (Sat 5 Dec 2026): specks on a sphere; a control for them; specks that push the
   liquid or each other; specks in the Fluid print. The list is in that section.
 - Of two fingers that let go (Sat 5 Dec 2026): inertia of a zoom or of a turn; one finger that stops the run in

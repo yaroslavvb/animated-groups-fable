@@ -17,7 +17,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSignature, classifySignature, rosetteOf, rosetteSig, sigTextOf, sigTokenOf, MAX_ORDER } from '../src/signature.js';
 import {
-  ROSETTE_CELL, ROSETTE_VIEW, rosetteHold, rosettePinned, ROSETTE_FLUID_MAX, rosetteOfKey, rosetteStreams, euclidKey, modelOfEuclid, sceneEuclid, commasEuclid,
+  ROSETTE_CELL, ROSETTE_VIEW, rosetteHold, ROSETTE_FLUID_MAX, rosetteOfKey, rosetteStreams, euclidKey, modelOfEuclid, sceneEuclid, commasEuclid,
   fenceEuclid, recentreEuclid, cutsEuclid, rangeEuclid, piecesEuclid, EUCLID_FRIEZES, EUCLID_WALLPAPERS,
 } from '../src/euclidean.js';
 import { makeModel, featuresOf, cutsOf, piecesOf, rangeOf, sigText, sigToken, encode, decode, fence } from '../src/model.js';
@@ -215,11 +215,10 @@ test('the picture: the point at its middle, its mirrors through it; and the pict
     assert.equal(fenceEuclid(st), null, `${text}: at home`);
     assert.equal(fence(m), null);
     assert.deepEqual(recentreEuclid(st).view, st.view);
-    // (a rosette that has a centre keeps it in the middle of the picture, whatever the picture's size: his note of
-    // Sat 5 Dec 2026, 17:19, "The rosette views, except for the dot, the center should stay in the center". All
-    // have one but •.)
-    const pinned = mirror || n >= 2;
-    assert.equal(rosettePinned(st.rosette), pinned, `${text}: has it a centre`);
+    // (a rosette's centre is tied to the middle of the picture by the plane the page holds, and by nothing else:
+    // his note of Sat 5 Dec 2026, 22:39, "the single finger should still work ... I should be able to zoom out and
+    // move around. It's just tied to stay in the center, but I can zoom out and return". From his note of 17:19
+    // that day until then, a rosette that has a centre (all but •) had it in the middle at every zoom.)
     // (moved far off: the fence brings the picture back inside the plane the page holds for a rosette, as far as
     // ROSETTE_VIEW from the point, and turns nothing. The picture is named by its half-width and half-height as it
     // stands: zoomed in, there is room to move; at zoom 1 its corners are ROSETTE_VIEW from its middle, and the
@@ -231,9 +230,7 @@ test('the picture: the point at its middle, its mirrors through it; and the pict
       assert.ok(V, `${text}: moved by ${dx}, ${dy}, it is brought back`);
       assert.deepEqual([V[0], V[1], V[3], V[4]], [st.view[0], st.view[1], st.view[3], st.view[4]], 'nothing is turned');
       const at = sceneEuclid({ ...far, view: V }, 4).rosette.at;
-      if (pinned) {
-        assert.ok(near(at[0], 0, 1e-9) && near(at[1], 0, 1e-9), `${text}: its centre is brought back to the middle of the picture (${at[0]}, ${at[1]})`);
-      } else if (Math.hypot(hw, hh) >= ROSETTE_VIEW) {
+      if (Math.hypot(hw, hh) >= ROSETTE_VIEW) {
         assert.ok(near(at[0], 0, 1e-9) && near(at[1], 0, 1e-9), `${text}: a picture as large as the plane held has the point in its middle (${at[0]}, ${at[1]})`);
       } else {
         // (all of the picture is within ROSETTE_VIEW of the point: its far corner is exactly that far)
@@ -254,17 +251,30 @@ test('the picture: the point at its middle, its mirrors through it; and the pict
       const home = recentreEuclid({ ...far, view: V });
       assert.ok(home.view.every((v, i) => near(v, st.view[i], 1e-9)), `${text}: Centre brings it home`);
     }
-    // (inside, the plain plane is left alone: a picture zoomed in three times has room. A rosette with a centre is
-    // brought back there too, and a hair off the middle is at rest: no frame of a drag is mended for ever.)
+    // (inside, every rosette is left alone: a picture zoomed in three times has room, and its centre may stand
+    // well off the middle. At zoom 1, where the picture is all of the plane held, the least slide is taken back
+    // whole, and the centre is in the middle again.)
     const nearby = { ...st, view: st.view.slice() };
     nearby.view[2] += 1.1; nearby.view[5] -= 0.9;
-    if (pinned) {
-      const V = fenceEuclid(nearby, 0.68, 0.68), at = sceneEuclid({ ...nearby, view: V }, 4).rosette.at;
-      assert.ok(near(at[0], 0, 1e-9) && near(at[1], 0, 1e-9), `${text}: zoomed in, its centre is still brought back to the middle`);
-      const hair = { ...st, view: st.view.slice() };
-      hair.view[2] += 1e-14;
-      assert.equal(fenceEuclid(hair, 0.68, 0.68), null);
-    } else assert.equal(fenceEuclid(nearby, 0.68, 0.68), null);
+    assert.equal(fenceEuclid(nearby, 0.68, 0.68), null, `${text}: zoomed in, a slide of 1.1 and 0.9 is left as it is`);
+    for (const [hw, hh] of [[ROSETTE_VIEW / Math.SQRT2, ROSETTE_VIEW / Math.SQRT2], [2.4, Math.sqrt(ROSETTE_VIEW * ROSETTE_VIEW - 2.4 * 2.4)], [1.2, Math.sqrt(ROSETTE_VIEW * ROSETTE_VIEW - 1.2 * 1.2)]]) {
+      const slid = { ...st, view: st.view.slice() };
+      slid.view[2] += 0.07; slid.view[5] -= 0.02;
+      const V = fenceEuclid(slid, hw, hh), at = sceneEuclid({ ...slid, view: V }, 4).rosette.at;
+      assert.ok(Math.hypot(at[0], at[1]) < 1e-6, `${text}: at zoom 1 in a picture ${hw.toFixed(2)} by ${hh.toFixed(2)} the centre is brought back to the middle (${at[0]}, ${at[1]})`);
+    }
+    // (zoomed out step by step, the room goes and the centre comes back: never further from the middle than before)
+    let was = Infinity, held = { ...st, view: st.view.slice() };
+    held.view[2] += 1.3; held.view[5] += 0.8;
+    for (let z = 3; z >= 1 - 1e-9; z -= 0.125) {
+      const h = ROSETTE_VIEW / Math.SQRT2 / z, V = fenceEuclid(held, h, h);
+      if (V) held = { ...held, view: V };
+      const at = sceneEuclid(held, 4).rosette.at, off = Math.hypot(at[0], at[1]);
+      assert.ok(off <= was + 1e-9, `${text}: zoom ${z}: the centre ${off} from the middle, after ${was}`);
+      assert.ok(Math.hypot(h + Math.abs(at[0]), h + Math.abs(at[1])) <= ROSETTE_VIEW + 1e-8, `${text}: zoom ${z}: the picture is inside the plane held`);
+      was = off;
+    }
+    assert.ok(was < 1e-6, `${text}: at zoom 1 it is back in the middle (${was})`);
   }
   // (the rule itself: alike on the four sides; nothing done inside; the middle where there is no room)
   for (const [x, y, hw, hh] of [[0.5, 0.2, 1, 1], [2, 0.1, 1, 0.8], [0.05, 3, 0.7, 1.3], [1.5, 1.5, 1.2, 1.2], [0.4, 0.3, 0.3, 0.2]]) {
