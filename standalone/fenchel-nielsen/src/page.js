@@ -1163,6 +1163,10 @@ if (chartBtn) chartBtn.addEventListener('click', () => setChart(m && m.kind === 
 // which picture is the main one (the tabs under the picture; the listeners are with theme(), below)
 const workEl = $('work'), slotMain = $('slot-main'), slotSmall = $('slot-small'), stage3El = $('c3').parentElement;
 const wideMq = workEl && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 900px)') : null;
+// (a phone on its side can be 900 px wide and is some 400 tall: there the pictures are one at a time, as on a phone held
+// upright. page.css has the same words, in the layout of a touch screen on its side: his note of Sat 5 Dec 2026, 16:22)
+const shortSideMq = workEl && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 640px) and (min-aspect-ratio: 5/4) and (pointer: coarse) and (max-height: 560px)') : null;
+const shortSide = () => !!shortSideMq && shortSideMq.matches && !document.documentElement.classList.contains('toy');
 let mainTab = 'pattern';
 // Cutting (his ask, Thu 3 Dec 2026: "clicking "Decompose" allows me to select the features and then activates the
 // extra controls"; then, the same day: "instead of decompose, add a little "cut" icon in bottom left corner which
@@ -1179,8 +1183,8 @@ const decBtn = $('dec'), infoBtn = $('info-btn');
 let about = null;                                                          // (the ⓘ's card: about.js, made below once the page can load a surface)
 /** Is the ⓘ's card up? */
 const infoUp = () => !!(about && about.isOpen());
-/** Are both pictures on the screen? (On a wide screen while Decompose is pressed, and on the simplified page.) */
-const both = () => !workEl || !wideMq || (wideMq.matches && decomposing);
+/** Are both pictures on the screen? (On a wide screen while Decompose is pressed, unless it is a phone on its side; and on the simplified page.) */
+const both = () => !workEl || !wideMq || (wideMq.matches && decomposing && !shortSide());
 /** Is the pattern on the screen? Is the figure? */
 const shown2 = () => both() || mainTab === 'pattern';
 const shown3 = () => both() || mainTab === 'surface';
@@ -4937,7 +4941,7 @@ function fitMain() {
 }
 if (slotMain) window.addEventListener('resize', fitMain, { passive: true });
 window.addEventListener('resize', sizeLatencyCanvas, { passive: true });
-if (wideMq) { const on = () => { if (!shown3()) stage.stop(); disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize(); fluid.markDirty(); dirty2 = dirty3 = true; request(); }; if (wideMq.addEventListener) wideMq.addEventListener('change', on); else if (wideMq.addListener) wideMq.addListener(on); }
+if (wideMq) { const on = () => { if (!shown3()) stage.stop(); disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize(); fluid.markDirty(); dirty2 = dirty3 = true; request(); }; if (wideMq.addEventListener) wideMq.addEventListener('change', on); else if (wideMq.addListener) wideMq.addListener(on); if (shortSideMq) { if (shortSideMq.addEventListener) shortSideMq.addEventListener('change', on); else if (shortSideMq.addListener) shortSideMq.addListener(on); } }
 
 const coiTag = SIMPLE ? 'fn_simple' : 'fn_cut';
 const coiCtrl = createIos120HzController({

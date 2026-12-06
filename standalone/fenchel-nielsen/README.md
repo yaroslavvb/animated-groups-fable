@@ -359,7 +359,7 @@ node --test          # 699 tests (12 on the sphere's mirror polygons: test/round
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1184 checks across 74 sections in headless Chrome (14 on the print that stays, a rosette's centre, ⌘D and the half-plane's speed; 19 on the sphere's mirror groups as pieces of the sphere; 10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1202 checks across 75 sections in headless Chrome (18 on a touch screen on its side; 14 on the print that stays, a rosette's centre, ⌘D and the half-plane's speed; 19 on the sphere's mirror groups as pieces of the sphere; 10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -7335,8 +7335,144 @@ before.
 **Not tried:** a real phone, the iPad, Safari. ⌘D was pressed in Chrome only: whether Safari on a Mac hands the
 key to the page is not known.
 
+**Live,** as commit `1902efd5` (Sat 5 Dec 2026, pushed at 20:12). GitHub Pages served the pages as `main` held them,
+byte for byte, at 20:14 (the page's SHA-256 begins `7f6744cf37ff`), and five sections pass against its address,
+103 of 103: this one (14), the rosettes (23), the page opening in the Jets (12), a desktop and dragging (43), the
+print chosen from a list (11). Spacesheep version `20c79c7905ac`, put on top of `67e917defafc`: read back, it is
+this build's text. The two other pages: Pages served them byte for byte at 20:15; Spacesheep has the tutorial as
+`9d98a4d2b306` and the study as `f581beeb052b`, each read back as its build.
+
+
+## A touch screen on its side: the picture at the left, the rest in a column (Sat 5 Dec 2026)
+
+His note of 16:22 that day, spoken with the page open on the iPad (REQUESTS, the entry of 16:22).
+
+> Feedback for Fenchel Nielsen. I need better support for, um, rectangular layouts. Maybe... So for rectangular
+> layout, maybe there is a way to move, uh, the controls to the side so that the surface visualization maximizes
+> the area. Right now, things don't fit in. On the bottom, uh, looking at two two two F on my iPad, the bottom
+> controls don't fit, so I need to scroll to get to them. So some extra work needs to be done to improve user
+> interface for horizontal layout.
+
+### What he had
+
+On a tablet on its side the page was the wide screen's page: the title and the field's row over the picture, the
+bar under it, and with the scissors on the features and the page's line under the bar, with the other picture and
+the cards beside it. The picture was held short so that what stands under it would be in sight. His case, `222f`
+with the Surface in front and the scissors on, in Chrome with touch at 1194 × 760 (the window of an 11-inch
+tablet's browser): the picture 767 × 493 px, the features and the page's line from 659 to 752 px, the page
+787 px tall.
+
+Why they did not fit on his iPad I could not measure: there is no iPad here, and in Chrome they end 8 px above
+the foot of the screen. Two things could do it. The picture's height was taken from `100vh`, which in Safari can
+be more than the height in sight; and the room kept under the picture was a fixed 156 px, 6 more than the bar,
+the features and one line of what the page says, so a second line of that text went under the fold. In the new
+layout neither matters: nothing stands under the picture.
+
+### What is built
+
+On a touch screen on its side the picture stands at the left over the whole height of the screen, and everything
+else is one column at its right, in the order it has down the page: the line of the rate, the title, the field's
+row, the bar, what the scissors bring (the features, what the page says), the other picture, the cards.
+
+| Screen, touch | The picture before | Now | The page's height before | Now |
+|---|---|---|---|---|
+| 1194 × 760, an 11-inch tablet | 767 × 493 | 786 × 744 | 787 | 760 |
+| 1366 × 954, a 12.9-inch tablet | 798 × 687 | 928 × 938 | 981 | 954 |
+| 932 × 430, a large phone | 593 × 320 | 594 × 414 | 614 | 430 |
+| 844 × 390, a phone | 822 × 320 | 514 × 374 | 705 | 421 |
+
+(`222f` with the Surface in front and the scissors on, in CSS px. A disc is as large as the picture's smaller
+side: 493 px before on the 11-inch tablet, 744 now.)
+
+- **His case fits.** On a tablet from 1024 × 694 up, `222f` with the scissors on has the features, the page's
+  line, the other picture and the card with its Length all in sight, and the page is as tall as the screen.
+- **The column** is 31% of the screen's width, 300 px at the least and 400 at the most.
+- **More cards than the screen is tall**: the page scrolls for them and the picture stays where it is. On the
+  11-inch tablet that is from the second cut of a sphere of six cone points on (the page is then 944 px tall, and
+  1052 after the third).
+- **The list of prints** opens downwards from the bar. On a phone there is no room under the bar: there it
+  stands beside the column, over the picture's right edge, from the top of the screen down.
+- **The whole screen's key** makes the picture the screen as before, without the column; Esc, or the key on the
+  picture, brings the column back.
+- **In Spacesheep's viewer** the picture ends above the viewer's band, and the column can be scrolled clear of
+  it.
+- **A phone on its side has one picture at a time**, as it has upright, however wide it is. A large phone is
+  900 px wide on its side, and the page took it for a wide screen: with the scissors on it put the second picture
+  into the page, 230 px tall on a screen of 430. With the scissors on, a phone's card can be a short scroll below
+  the features (31 px at 844 × 390; none at 932 × 430).
+- **What keeps the layout it had**: a screen under a mouse; a touch screen held upright; a touch screen nearer
+  to square than five to four (a tablet's window beside another app's: the column would leave the picture a tall
+  strip, with less room for a disc than it has there now); a screen narrower than 640 px; the simplified page;
+  the toy.
+- **The wide screen's own layout** (under a mouse, and on a large tablet held upright) takes the picture's height
+  from the height in sight where the browser tells it (`100dvh`), and from `100vh` elsewhere, as before.
+
+### In the code
+
+- `src/page.css`: the block "A touch screen on its side", under
+  `@media (min-width: 640px) and (min-aspect-ratio: 5/4) and (pointer: coarse)`. The page's frame is a grid of
+  two columns; `.work` and `.win` lay nothing out there (`display: contents`), so the picture, the bar's block,
+  the bench and the side are the grid's own items; the picture is `position: sticky` across all the rows, as
+  tall as the height in sight. Inside it, for a short screen (`max-height: 560px`): the list of prints beside
+  the column, and the second picture and the pattern's keys put away. Every rule is under
+  `html:not([data-simple="1"]):not(.toy)`, and the picture's under `:not(.full)`.
+- `src/page.js`: `shortSide()`, and `both()`, which is false on a phone on its side.
+
+### Checked
+
+- `tools/check.mjs`, the section "his note of Sat 5 Dec 2026, 16:22", 18 checks in Chrome with touch. A tablet
+  on its side (1194 × 760): `222f` as it opens (the picture from the top of the screen to its foot, the column in
+  its order, the page as tall as the screen and as wide); under a band of 48 px, as Spacesheep's viewer has; his
+  case, the Surface in front and the scissors on, with everything in sight; the same screen under a mouse, as it
+  was; the list of prints; the whole screen and back; turned upright and on its side again; a window of
+  800 × 760, which keeps the upright layout; a sphere of six cone points cut three times, scrolled to its last
+  card with the picture held. A phone on its side (844 × 390): as it opens; turned upright and back; the list of
+  prints; the scissors on. A phone 932 px wide: one picture at a time. A tablet of 1366 × 954. The simplified
+  page and the toy, each in its own layout.
+- **The older checks pass as they were written.** Thirteen of their touch screens, in eleven sections, are at a
+  size that has this layout now (740 × 360 to 1440 × 900).
+- Looked at, in pictures from Chrome with touch on the Intel: `222f` at 844 × 390, 932 × 430, 1194 × 760 and
+  1366 × 954, as it opens, with the Surface, with the scissors on, with the list of prints open and over the whole
+  screen; `222222` cut three times and scrolled; a bad orbifold (`23`); Zip it up, the ⓘ's sheet and the book
+  open over the layout.
+- His case at other sizes, measured: it fits at 1024 × 694, 1080 × 740, 1133 × 670, 1180 × 710 and 1180 × 746.
+- On the build of before (`1902efd5`), the same steps: the numbers of "What he had" and of the table.
+- **The whole run**, on the mini: `node --test`, 699 tests, 699 pass; `tools/check.mjs`, ten browsers at once, 1202 checks in 75 sections; 1185 of the 1185 that are judged there pass, and 17 are `n/a` (frame timing).
+- The 120 Hz run on the mini was skipped, at his word of Thu 3 Dec.
+
+### Choices of mine he has not judged
+
+- **Touch screens only.** A screen under a mouse keeps its layout, a wide one too: he looked at that layout the
+  same morning (the heading over the picture), and a window on a desk is seldom as low as a tablet on its side.
+  The same column under a mouse would be one condition less in the stylesheet.
+- **Five to four** as the least shape that counts as "on its side".
+- **The picture is not square**: as wide as the column leaves and as tall as the screen. A disc stands in its
+  middle, as large as the smaller side.
+- **The column's width**, 31% of the screen between 300 and 400 px.
+- **The title stays** at the head of the column, on a phone too, where its 36 px are a tenth of the height.
+- **Cut stays on the picture**, at its lower left, across the screen from the features' chips.
+- **The list of prints** in two places: under the bar on a tablet, beside the column on a phone.
+- **One picture at a time on a phone on its side**, though it is 900 px wide.
+- **The page scrolls for a tall column**, with the picture held, where the column could scroll by itself.
+
+### Not built
+
+- **The cards folded** to a line each, as the toy has them, so that three cuts fit a tablet's column.
+- **The same layout under a mouse.**
+- **The column at the left**, for the other hand.
+
+**Not tried:** the iPad, a real phone, Safari. Chrome with touch at a tablet's and a phone's sizes stood for
+them. What Safari does with the height in sight (`100dvh`), with `position: sticky` in a grid and with
+`display: contents` has not been seen.
+
+
 ## Choices of mine he has not judged
 
+- A touch screen on its side (Sat 5 Dec 2026): touch screens only, a screen under a mouse keeping its layout;
+  five to four as the least shape that is "on its side"; the picture not square; the column's width; the title
+  kept, on a phone too; Cut left on the picture, across the screen from the features' chips; the list of prints
+  in two places; one picture at a time on a phone on its side; the page scrolling for a tall column with the
+  picture held. The list is in that section.
 - The print stays; a rosette keeps its centre; ⌘D; a slower half-plane (Sat 5 Dec 2026): the print he chose comes
   back after a surface that cannot show it, where the print last in sight could have stayed; the print not kept
   between visits; old links with no print open in the Jets; every address names its print; `∗•` held with the
@@ -7609,6 +7745,9 @@ key to the page is not known.
 
 ## Not built
 
+- Of a touch screen on its side (Sat 5 Dec 2026): the cards folded to a line each, as the toy has them, so that
+  three cuts fit a tablet's column; the same layout under a mouse; the column at the left. The list is in that
+  section.
 - Of the print that stays, the rosette's centre and ⌘D (Sat 5 Dec 2026): a drag that turns a rosette about its
   centre; the print kept in the browser between visits; a mark on the page that the top line is away; the tutorial
   Why Fenchel–Nielsen built anew. The list is in that section.

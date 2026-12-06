@@ -2309,3 +2309,52 @@ Chrome on a Mac, 4 Dec 23:02; the weave of `∗2223` in more colours, 4 Dec 14:1
 Not this session's: 17:17, a request to gyroscope's sessions (Orbifolds in the wild mirrored on GitHub Pages);
 17:28, the half-plane's smoothness wanted everywhere, which is speed, the other session's work, as are 16:33,
 16:42, 16:49, 16:55 and 16:56, 17:02.
+
+## Sat 5 Dec 2026, 16:22, his note with the page open on the iPad: room for a screen on its side, the controls at the side
+
+(Session `cca6d512`, on the Intel. A spoken note; its two transcripts agree but for small words. README, "A touch
+screen on its side: the picture at the left, the rest in a column".)
+
+> Feedback for Fenchel Nielsen. I need better support for, um, rectangular layouts. Maybe... So for rectangular
+> layout, maybe there is a way to move, uh, the controls to the side so that the surface visualization maximizes
+> the area. Right now, things don't fit in. On the bottom, uh, looking at two two two F on my iPad, the bottom
+> controls don't fit, so I need to scroll to get to them. So some extra work needs to be done to improve user
+> interface for horizontal layout.
+
+→ On a touch screen on its side (at least five wide to four tall, and 640 px wide) the picture stands at the left
+over the whole height of the screen, and everything else is one column at its right: the line of the rate, the
+title, the field's row, the bar, the features and what the page says, the other picture, the cards. Nothing is
+under the picture. His case, `222f` with the Surface in front and the scissors on, at an 11-inch tablet's size
+(1194 × 760): the picture is 786 × 744 px where it was 767 × 493, everything is in sight, and the page is as tall
+as the screen (it was 787 px). With more cards than the screen is tall the page scrolls for them and the picture
+stays. A phone on its side has the same layout, with one picture at a time however wide the phone is.
+
+**His to judge:** touch screens only (a screen under a mouse keeps the layout he looked at that morning); five to
+four as the least shape that is "on its side"; the picture not square; the column 31% of the width, between 300
+and 400 px; the title kept at the head of the column, on a phone too; Cut left on the picture at its lower left,
+across the screen from the features' chips; the list of prints under the bar on a tablet and beside the column on
+a phone; one picture at a time on a phone on its side though it is 900 px wide; the page scrolling for a tall
+column, with the picture held.
+
+**Found on the way:** a phone 900 px wide on its side was taken for a wide screen, and with the scissors on had
+the second picture put into the page, 230 px tall on a screen of 430; it has one picture at a time now. Why the
+controls did not fit on his iPad could not be measured here: in Chrome at 1194 × 760 they ended 8 px above the
+foot of the screen. The picture's height was taken from `100vh`, which in Safari can be more than is in sight,
+and the room kept under the picture allowed for one line of what the page says; the wide screen's own layout
+takes the height in sight (`100dvh`) now where the browser tells it.
+
+**Checked.** On the mini: `node --test`, 699 of 699; the whole of `tools/check.mjs`, 1202 checks in 75 sections, 1185 of the 1185 judged there pass and 17 are `n/a` (frame timing). The new section has 18
+checks; no older check had to change, though thirteen of their touch screens are at a size that has this layout
+now. On the Intel: the new section; pictures at four sizes; his case measured at five more tablet sizes, and on
+the build of before.
+
+**Not built:** the cards folded to a line each, as the toy has them, so that three cuts fit a tablet's column;
+the same layout under a mouse; the column at the left.
+
+**Not tried:** the iPad, a real phone, Safari: Chrome with touch at their sizes stood for them. The 120 Hz run on
+the mini, skipped at his word of 3 Dec.
+
+**Still open in this session:** two fingers in the Jets' drawing coasting like one (16:45); specks that stay in
+the Jets (17:22); a video for Twitter (16:59); and the older four (the cuffs shown only with the scissors, 5 Dec
+00:02; a two-finger turn in Chrome on a Mac, 4 Dec 23:02; the weave of `∗2223` in more colours, 4 Dec 14:19;
+Pebbles on `2∗2`, 4 Dec 15:06).

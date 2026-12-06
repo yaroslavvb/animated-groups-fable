@@ -305,7 +305,67 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
   /* (the main picture is as tall as leaves all of it, and what stands under it, in sight when the page opens:
      --main-top is where it begins on the page, read by the script when the page opens and when the window is resized) */
   .slot-main { max-height: max(320px, calc(100vh - var(--main-top, 160px) - var(--under))); }
+  /* (the height that is in sight now, where the browser tells it: under Safari's bars 100vh is the height without them) */
+  @supports (height: 100dvh) { .slot-main { max-height: max(320px, calc(100dvh - var(--main-top, 160px) - var(--under))); } }
   .work[data-dec="1"] .slot-small { position: relative; left: auto; top: auto; width: 100%; height: clamp(230px, 34vh, 330px); visibility: visible; pointer-events: auto; border: 1px solid var(--hairline); border-radius: 8px; margin: 0 0 10px; overflow: hidden; }
+}
+
+/* A touch screen on its side: a tablet, or a phone turned over (his note of Sat 5 Dec 2026, 16:22: "I need better
+   support for ... rectangular layouts ... maybe there is a way to move ... the controls to the side so that the
+   surface visualization maximizes the area. Right now, things don't fit in. On the bottom, ... looking at two two two
+   F on my iPad, the bottom controls don't fit, so I need to scroll to get to them").
+   The picture stands at the left over the whole height of the screen, and everything else in one column at its
+   right, in the order it has down the page: the line of the rate, the title, the field's row, the bar, what the
+   scissors bring (the features, what the page says), the other picture and the cards. Nothing is under the picture,
+   so nothing is to be scrolled to; where the column is taller than the screen (cards after a few cuts) the page
+   scrolls and the picture stays.
+   .work and .win lay nothing out here (display: contents): the picture, the bar's block and the side are placed by
+   the page's own grid. A screen under a mouse keeps the layout it had: he looked at that one the same morning.
+   "On its side" is at least five wide to four tall: on a screen nearer to square (a tablet's window beside another
+   app's) the picture would be a tall strip, with less room for a disc than the upright layout gives it. */
+@media (min-width: 640px) and (min-aspect-ratio: 5/4) and (pointer: coarse) {
+  /* (every rule is the full page's alone: the simplified page and the toy keep their own layouts. main.app, so that
+     this rule's padding holds against the narrow touch screen's own, further down the file) */
+  html:not([data-simple="1"]):not(.toy) main.app {
+    --side-w: clamp(300px, 31vw, 400px);
+    --side-top: max(8px, env(safe-area-inset-top, 0px)); --side-bot: max(8px, env(safe-area-inset-bottom, 0px));
+    max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w); grid-template-rows: auto auto auto auto auto 1fr; column-gap: 10px; align-items: start;
+    /* (--host-foot: the band Spacesheep's viewer lays over the foot of a framed page. The picture ends above it, and
+       the column can be scrolled clear of it) */
+    padding-top: var(--side-top); padding-bottom: calc(var(--side-bot) + var(--host-foot, 0px));
+  }
+  html:not([data-simple="1"]):not(.toy) .app::before { display: none; }
+  html:not([data-simple="1"]):not(.toy) .app > * { grid-column: 2; min-width: 0; }
+  html:not([data-simple="1"]):not(.toy) .app > .fps-row { grid-row: 1; }
+  html:not([data-simple="1"]):not(.toy) .app > .top { grid-row: 2; }
+  html:not([data-simple="1"]):not(.toy) .app > .ctrl-bar { grid-row: 3; }
+  html:not([data-simple="1"]):not(.toy) .app > .work, html:not([data-simple="1"]):not(.toy) .app > .work > .win { display: contents; }
+  html:not([data-simple="1"]):not(.toy) .app .win-foot { grid-column: 2; grid-row: 4; min-width: 0; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); margin: 0 0 8px; }
+  html:not([data-simple="1"]):not(.toy) .app .work > .win > .bench { grid-column: 2; grid-row: 5; min-width: 0; border-top: 0; padding-top: 0; margin: 0 0 8px; }
+  html:not([data-simple="1"]):not(.toy) .app .work > .side { grid-column: 2; grid-row: 6; }
+  /* (the heading and the rows under it are as wide as the column, with the scissors on or off) */
+  html:not([data-simple="1"]):not(.toy) .app:has(> .work[data-dec="0"]) > .top, html:not([data-simple="1"]):not(.toy) .app:has(> .work[data-dec="0"]) > .ctrl-bar, html:not([data-simple="1"]):not(.toy):not(.zip-open) .app:has(> .work[data-dec="0"]) > .fps-row { width: auto; margin-left: 0; margin-right: 0; }
+  /* (the picture: all of the screen's height that is in sight, and it stays while the column is scrolled. Not over
+     the whole screen: there the picture is the screen, by its own rule) */
+  html:not([data-simple="1"]):not(.toy):not(.full) .app .slot-main { grid-column: 1; grid-row: 1 / -1; position: sticky; top: var(--side-top); width: 100%; height: calc(100vh - var(--side-top) - var(--side-bot) - var(--host-foot, 0px)); max-height: none; aspect-ratio: auto; border: 1px solid var(--hairline); border-radius: 8px; overflow: hidden; background: var(--ground); }
+  @supports (height: 100dvh) { html:not([data-simple="1"]):not(.toy):not(.full) .app .slot-main { height: calc(100dvh - var(--side-top) - var(--side-bot) - var(--host-foot, 0px)); } }
+  html:not([data-simple="1"]):not(.toy):not(.full) .app .slot-main > .stage > canvas { border-radius: 7px; }
+  html:not([data-simple="1"]):not(.toy) .app .win-bar { border-top: 0; }
+  /* (the list of prints opens downwards from the bar: over it is the top of the screen) */
+  html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu { top: 50px; bottom: auto; right: 6px; max-height: min(340px, calc(100vh - 180px)); }
+  /* (a phone on its side has no room under the bar: there the list stands over the picture's right edge, beside
+     the column, from the top of the screen down) */
+  @media (max-height: 560px) {
+    html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu { position: fixed; top: 8px; right: calc(var(--side-w) + var(--pad) + 14px); max-width: 260px; max-height: calc(100vh - 16px - var(--host-foot, 0px)); }
+    @supports (height: 100dvh) { html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu { max-height: calc(100dvh - 16px - var(--host-foot, 0px)); } }
+    /* (and there one picture at a time, as on a phone held upright, however wide the phone is: the other picture is a
+       tap on its tab away, and what is the pattern's alone leaves the rows with the pattern. The second picture
+       would take 230 px of a column that has 400 at the most. page.js: both()) */
+    html:not([data-simple="1"]):not(.toy) .work[data-dec="1"] .slot-small { position: absolute; left: -200vw; top: 0; width: 340px; height: 320px; visibility: hidden; pointer-events: none; border: 0; margin: 0; }
+    html:not([data-simple="1"]):not(.toy) .ctrl-bar[data-main="surface"][data-dec="1"] .bar-keys, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #print-pick, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #marks-btn { display: none; }
+  }
+  /* (over the whole screen the line of the rate is at the top left, as it is everywhere else) */
+  html:not([data-simple="1"]):not(.toy).full .app > .fps-row { position: fixed; left: max(var(--pad), env(safe-area-inset-left, 0px)); top: env(safe-area-inset-top, 0px); width: min(300px, 60vw); }
 }
 
 /* the two panes (the simplified page still has them side by side) */
