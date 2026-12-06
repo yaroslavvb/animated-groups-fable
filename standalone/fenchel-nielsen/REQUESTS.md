@@ -2906,3 +2906,14 @@ from an open mouth, ever nearer and thinner, to a hair, with the sheet between t
 every plate with such a corner. README, "A corner at infinity ends in a horn".
 
 → **His to judge:** a horn that ends in a hair, not one that fades; its length.
+
+## Sat 5 Dec 2026, 16:59, his note: a video for Twitter of animated examples in the Poincaré disc
+
+> Feedback for Fenchel Nielsen: can you take some, couple of nice animated examples like two, six, infinity, being
+> animated, the Poincaré disk, and turn it into video suitable for Twitter?
+
+→ **Made** (Sun 6 Dec 2026): 27 s, 1080 px square, the Jets on `26∞`, `237` and `∗23∞`, each dragged slowly;
+handed to him in the session, posted nowhere. The scripts are `tools/video/disc-film.mjs` and `film-encode.sh`.
+README, "A video for Twitter: the Jets in the Poincaré disc".
+
+→ **His to judge:** the three surfaces, the signature on the picture, the drag.

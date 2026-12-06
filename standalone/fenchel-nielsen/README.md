@@ -9032,6 +9032,34 @@ section of `tools/check.mjs` (6 checks, five signatures, one of them by night to
 inside the view, with the ground past its end and beside it. Wrong versions of the page built and run against the
 section: five; four fail there, and the fifth (the bound without the tips) fails the unit test. Whole run on the mini: `node --test` 758 of 758; `tools/check.mjs`, 1382 checks, all 1365 judged there pass, 17 `n/a` (frame timing); the new section was made stricter after that run and passes alone.
 
+**Live,** as commit `5abbc864` (Sun 6 Dec 2026, pushed at 09:45), with the horns of the section before. GitHub
+Pages served the pages as `main` held them, byte for byte, at 09:48 (the page's SHA-256 begins `8b7ddad394de`, the
+simplified page's `0d2da10c9e11`), and three sections pass against its address, 29 of 29 as each run prints its
+count: the horns (7), the marks' shutter (5), the catalog's arrows (17). Spacesheep version `31ce04e7622c`, put on
+top of `9a4dae6e45f9`: read back, it is this build's text.
+
+## A video for Twitter: the Jets in the Poincaré disc (Sun 6 Dec 2026)
+
+> can you take some, uh, couple of nice animated, um, examples like two, six, infinity, um, being animated, the
+> Poincaré disk, and, uh, turn it into video suitable for Twitter?
+
+`tools/video/disc-film.mjs` draws it and `tools/video/film-encode.sh` makes the file (on the mini: `bash
+film-encode.sh <tag> [--scenes 26i,237,*23i] [--seconds 9] [--roll 8] [--label 0]`, with the built page beside
+them as `page.html`). Nothing of the page is changed for it.
+
+- Three surfaces, 9 s each: `26∞`, `237`, `∗23∞`, in the Jets, the picture alone on the whole window (the page's
+  own "picture alone"), the signature small at the lower left.
+- The page runs on the script's clock, as the demo's video does (`capture.mjs`), two steps of 1/60 s to a frame of
+  the video, since the page draws 60 a second. The Jets run 8 s unseen before a scene's first frame.
+- A finger that is not drawn drags the picture slowly along an arc, with real mouse events; each scene comes out
+  of white and goes back into it.
+- The file: MP4, H.264 High, yuv420p, BT.709, 1080 px square, 30 a second, 27 s, a silent AAC track, `+faststart`;
+  quality 23 with the rate held under 9 Mbit/s: 25.6 MB (at quality 17 it was 73 MB: the ink is fine everywhere).
+  It is not in the repo, and it is posted nowhere by this session.
+
+Choices of mine he has not judged: which three surfaces; the signature on the picture (`--label 0` leaves it
+out); the drag; no captions, no title. Not tried: uploading it.
+
 ## Choices of mine he has not judged
 
 - A corner at infinity's horn (Sun 6 Dec 2026): it ends in a hair at a finite length and does not fade; its length
