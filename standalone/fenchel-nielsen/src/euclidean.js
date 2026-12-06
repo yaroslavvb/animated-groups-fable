@@ -37,9 +37,9 @@ export const ROSETTE_CELL = 6.4;
 /**
  * How much of a rosette's plane the page holds: what lies within this of the kept point (the plane's own measure).
  * It is where the ink of a rosette's fluid begins to thin (fluid-domain.js, ROSETTE_FADE): the fluid is a round pool,
- * as it must be for the group to turn it about its middle, and nothing of the pool's end is to be seen. So
- *   the picture's corners stand this far from its middle at zoom 1, whatever the picture's shape (disc.js, setCover);
- *   the picture is held inside it (rosetteHold), and is not zoomed out past it (page.js, patZoomMin).
+ * as it must be for the group to turn it about its middle. As a rosette opens, nothing of the pool's end is to be
+ * seen: the picture's corners stand this far from its middle at zoom 1, whatever the picture's shape (disc.js,
+ * setCover), and the point is in its middle.
  * His note of Sat 5 Dec 2026, 17:03: "For the rosette view, the dot should just be an infinite Euclidean plane, not a
  * circle. Actually, maybe the other rosettes also don't need to be circles. They could be extended to be infinite
  * planes". Until then a square picture showed 2.5 to each side and 3.54 to its corners, and the pool, 3 in radius
@@ -47,19 +47,28 @@ export const ROSETTE_CELL = 6.4;
  */
 export const ROSETTE_VIEW = 2.88;
 /**
- * Where a rosette's point may stand in a picture of half-width hW and half-height hH (the plane's measure; the
- * picture's middle is 0): the place nearest to (px, py) at which all of the picture lies within R of the point.
- * A picture too large for that has the point in its middle.
+ * The leash: how far the middle of a rosette's picture may stand from the kept point, at every zoom. It is short of
+ * where the ink thins, so the middle of the picture is never off the pool.
+ * His note of Sun 6 Dec 2026, 12:46: "I'm looking at rosette visualizations, and still I can't zoom out and I can't
+ * drag it around. I think I can zoom in. Wait. I just dragged it. ... something's wrong with functionality". From
+ * his note of 22:39 the day before ("it should basically fix location in the center, but I should be able to zoom out
+ * and move around. It's just tied to stay in the center, but I can zoom out and return") the picture was held with
+ * all of it inside the plane above: at zoom 1 that left no room, so one finger moved nothing until the picture was
+ * zoomed in, and it could not be zoomed out at all (I had read his "zoom out" as zooming in). Now a finger slides it
+ * at every zoom, as far as the leash; it is zoomed out to ROSETTE_ZOOM_MIN, where the pool's end is seen; and no
+ * zoom moves it.
  */
-export function rosetteHold(px, py, hW, hH, R = ROSETTE_VIEW) {
-  const ax = Math.abs(px), ay = Math.abs(py), far = Math.hypot(hW + ax, hH + ay);
+export const ROSETTE_REACH = 0.8 * ROSETTE_VIEW;
+/** How far out a rosette's picture may be zoomed: at half size all of the pool is in a square picture, with room round it. */
+export const ROSETTE_ZOOM_MIN = 0.5;
+/**
+ * Where a rosette's point may stand in its picture (the plane's measure; the picture's middle is 0): the place
+ * nearest to (px, py) that is no further than R from the middle. Inside, it is left where it is.
+ */
+export function rosetteHold(px, py, R = ROSETTE_REACH) {
+  const far = Math.hypot(px, py);
   if (!(far > R + 1e-9)) return [px, py];                                  // (a hair of slack: where it puts the point, it is at rest)
-  if (!(Math.hypot(hW, hH) < R)) return ax + ay < 1e-9 ? [px, py] : [0, 0];
-  // (the nearest place is straight towards the picture's far corner; where that would pass an axis, it is on the axis)
-  let qx = ((hW + ax) * R) / far - hW, qy = ((hH + ay) * R) / far - hH;
-  if (qx < 0) { qx = 0; qy = Math.max(0, Math.sqrt(R * R - hW * hW) - hH); }
-  else if (qy < 0) { qy = 0; qx = Math.max(0, Math.sqrt(R * R - hH * hH) - hW); }
-  return [px < 0 ? -qx : qx, py < 0 ? -qy : qy];
+  return [(px * R) / far, (py * R) / far];
 }
 /** The fluid carries this many symmetries at most (fluid-domain.js): n• up to 12•, ∗n• up to ∗6•. Beyond, a rosette has its commas only. */
 export const ROSETTE_FLUID_MAX = 12;
@@ -1064,21 +1073,17 @@ export function panEuclid(st, from, to) {
  */
 export function fenceEuclid(st, halfW = 2.35, halfH = 2.35) {
   if (st.rosette) {
-    // (a rosette is one figure about one point, and the page holds its plane as far as ROSETTE_VIEW from the point:
-    // the picture stays inside that, all of it, so halfW and halfH are here the picture's half-width and half-height
-    // as it now stands. The view is an isometry: where it puts the point is V applied to it.)
-    const hW = Number.isFinite(halfW) && halfW > 0 ? halfW : 2.35, hH = Number.isFinite(halfH) && halfH > 0 ? halfH : 2.35;
+    // (a rosette is one figure about one point. The view is an isometry: where it puts the point is V applied to
+    // it. The point is tied to the middle of the picture by a leash, ROSETTE_REACH, the same at every zoom and for
+    // every shape of picture: halfW and halfH are not asked. His notes: Sat 5 Dec 2026, 17:19, "The rosette views,
+    // except for the dot, the center should stay in the center, so it shouldn't allow me to move the center" (it
+    // was then held in the middle at every zoom); 22:39, "the single finger should still work ... I should be able
+    // to zoom out and move around. It's just tied to stay in the center, but I can zoom out and return" (it was
+    // then held with all of the picture inside the pool, which left no room at zoom 1); and Sun 6 Dec, 12:46,
+    // "still I can't zoom out and I can't drag it around". Centre brings it back to the middle.)
     const c = 0.5 * ROSETTE_CELL, V = st.view;
     const px = V[0] * c + V[1] * c + V[2], py = V[3] * c + V[4] * c + V[5];
-    // (a rosette's centre is tied to the middle of the picture by the plane the page holds. At zoom 1 the picture
-    // is all of that plane, and the centre stays in its middle: his note of Sat 5 Dec 2026, 17:19, "The rosette
-    // views, except for the dot, the center should stay in the center, so it shouldn't allow me to move the
-    // center". Zoomed in there is room, and the picture slides under a finger as far as the plane goes; zoomed out
-    // again, the room goes and the centre comes back: his note of 22:39 that day, "the single finger should still
-    // work ... it should basically fix location in the center, but I should be able to zoom out and move around.
-    // It's just tied to stay in the center, but I can zoom out and return". Between the two notes a rosette that
-    // has a centre, every one but •, was held with it in the middle at every zoom, and a finger moved nothing.)
-    const [qx, qy] = rosetteHold(px, py, hW, hH);
+    const [qx, qy] = rosetteHold(px, py);
     if (Math.abs(qx - px) < 1e-12 && Math.abs(qy - py) < 1e-12) return null;
     st.view = st.view.slice();
     st.view[2] += qx - px;

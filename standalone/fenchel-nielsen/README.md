@@ -6389,7 +6389,8 @@ no translation, so there is no cell to repeat and nothing beyond that square.
   and with the point gone the picture would be empty. The round arrow brings it home.
   (Since his note of 17:03 that day the picture is held inside the plane the page holds for a rosette: at zoom
   1 a drag moves nothing, and zoomed in it slides as far as that plane goes. The section "A rosette's picture
-  is a plane, not a circle".)
+  is a plane, not a circle". Since his note of Sun 6 Dec 2026, 12:46 the point is on a leash, and a drag slides
+  the picture at every zoom: "A rosette slides under the hand at every zoom, and is zoomed out to half size".)
 - **Play** turns the rosette about its point, as a globe turns about its axis: it has no closed geodesic to
   slide along. One step is a turn that brings the picture back, 1/n of a turn (a whole turn for `•` and `∗•`).
   The key says "Let the rosette turn on, about its point".
@@ -6928,6 +6929,9 @@ symmetry to make it round; on a wide picture the dark stood at the sides as well
   and the point is back in the middle at zoom 1. A window that changes shape puts the picture back inside.
 - **It is not zoomed out past the pool**: a rosette's least zoom is 1 (`patZoomMin` in `src/page.js`); every
   other surface zooms out to 0.35 as before. An address that asks for less (`k=5.&z=0.5`) opens at 1.
+- (These two were changed by his note of Sun 6 Dec 2026, 12:46: the picture opens inside the pool as here, and
+  is then slid as far as a leash and zoomed out to half size, where the pool's end is seen. "A rosette slides
+  under the hand at every zoom, and is zoomed out to half size".)
 - **In each of a rosette's prints.** Its commas could go on for ever, and have the same frame: the picture keeps
   its scale when the print changes.
 - **The dot's jets** stand on a ring 1.6 from the point (`ROSETTE_RING` in `src/jets.js`): 0.79 of the way to a
@@ -7227,7 +7231,9 @@ this page's engine as it was on 1 Dec, and a whole build would redraw them.
 ### A rosette keeps its centre in the middle (17:19)
 
 (Changed by his note of 22:39 that evening: zoomed in, a rosette slides under a finger, and its centre is held in
-the middle only at zoom 1. See "A rosette under one finger". What follows is what was built for this note.)
+the middle only at zoom 1. See "A rosette under one finger". Changed again by his note of Sun 6 Dec 2026, 12:46:
+the centre is on a leash at every zoom. See "A rosette slides under the hand at every zoom, and is zoomed out
+to half size". What follows is what was built for this note.)
 
 > The rosette views, except for the dot, the, the center should stay in the center, so it shouldn't allow me to
 > go, uh, to move the center. Also, I'm seeing this in the jets. I'm seeing, uh, some dots appear on the edges, so
@@ -7786,6 +7792,10 @@ flash (9), the flashes that fade (9), the Jets print (24), the page opening in t
 (21). Spacesheep version `5c0f9a9f9b86`, put on top of `af4c226e5041`: read back, it is this build's text.
 
 ## A rosette under one finger (Sat 5 Dec 2026)
+
+(Changed by his note of Sun 6 Dec 2026, 12:46, "still I can't zoom out and I can't drag it around": what
+follows read his "zoom out" as zooming in. See "A rosette slides under the hand at every zoom, and is zoomed
+out to half size". The section of `tools/check.mjs` named below is replaced by that note's.)
 
 His note of 22:39 that day, spoken with the page open (REQUESTS, the entry of 22:39).
 
@@ -9355,8 +9365,119 @@ lets go of the 3D figure): they said nothing of when, and a late timer would now
 Whole run on the mini: `node --test` 790 of 790; `tools/check.mjs`, 1417 checks, all 1401 judged there
 pass, 16 not applicable there (frame timing).
 
+**Live,** as commit `8899d16f` (Sun 6 Dec 2026, pushed at 14:31), with the hand that slows to a stop of the section
+before. GitHub Pages served the pages as `main` held them, byte for byte, at 14:33 (the page's SHA-256 begins
+`f8b11c48a80d`, the simplified page's `0ac8ced82fab`), and three sections pass against its address, 35 of 35 as
+each run prints its count: the hand that slows or stands (10), his note on the iPad (20), the rotation drift (5).
+Spacesheep version `48c8ca4151f7`, put on top of `d5b331c9a5c6`: read back, it is this build's text.
+
+## A rosette slides under the hand at every zoom, and is zoomed out to half size (Sun 6 Dec 2026)
+
+> I'm looking at rosette visualizations, and [...] still I can't zoom out and I can't drag it around. [...] I think
+> I can zoom in. [...] Wait. I just dragged it. Yeah, on my laptop, something's wrong with functionality. So the
+> rosettes need to be checked
+
+(His note of 12:46, spoken with the page open. It answers what was built for his note of 22:39 the evening before:
+"I should be able to zoom out and move around. It's just tied to stay in the center, but I can zoom out and
+return.")
+
+**What it was.** Nothing was broken on his laptop. The page did what I had built, and that was a wrong reading of
+the note of 22:39: I took "zoom out and move around" to mean zooming in, and kept all of the picture inside the
+round pool of a rosette's fluid, 2.88 from its point.
+
+- At zoom 1 the picture is all of that, so a drag moved nothing.
+- The picture could not be zoomed out at all.
+- Zoomed in, it slid: "Wait. I just dragged it."
+
+**What is built.**
+
+- **A leash in place of the fence** (`rosetteHold` and `ROSETTE_REACH` in `src/euclidean.js`). The rosette's point
+  may be as far as 2.304 from the middle of the picture, in any direction, and no further. The leash is the same
+  at every zoom and for every shape of picture. A drag slides the picture as it opens, at zoom 1, and at every
+  other zoom. A fling runs to the end of the leash and stops there. Nothing springs back.
+- **Zoomed out to half size** (`ROSETTE_ZOOM_MIN`, 0.5; `patZoomMin` in `src/page.js`). In a desktop window of
+  1100 by 800 the picture then shows 4.29 by 3.85 each way from its middle, and the pool ends 3.07 from the point:
+  all of the pool is in the picture, with the ground round it.
+- **No zoom about the middle moves the point.** Before, each step out brought the point a part of the way back to
+  the middle. A pinch or the wheel is about the place under the fingers, as it was.
+- **Centre** (two taps, the round arrow, the Home key) brings the point to the middle and the zoom to 1, as it
+  always did: "I can zoom out and return".
+- **An address opens where it says**, at zoom 1 too, and tells a zoom below 1 (`k=5.&print=jets&z=0.5`). One that
+  names a place past the leash opens at the end of the leash, on the line to that place. One that asks for less
+  than half size opens at half.
+- **Two fingers turn the picture about the place between them** at zoom 1 too. There the point was held in the
+  middle, so the picture turned about the point. Where the turn would swing the point past the leash, the picture
+  slides as it turns, and the point stays at the end.
+
+| | before | now |
+|---|---|---|
+| a drag at zoom 1 | moves nothing | slides the picture, as far as the leash |
+| the least zoom | 1 | 0.5 |
+| the point, zoomed in | until the picture's far corner is 2.88 from it | 2.304 from the middle of the picture |
+| zooming out again | brings the point back to the middle | leaves it where it is |
+| an address with the point off the middle, at zoom 1 | opens with it in the middle | opens where it says |
+
+**What zooming out showed.** In the Jets, the corners of the fluid's square beyond the round pool held bursts of
+the pool's sparks and specks, cut off at the square's sides: up to 205 lit pixels in one look at half size. The
+pass that lays the sparks onto the ink reads them through the fluid's fold table, and that table rolls a
+rosette's square up as it does a wallpaper's. A place beyond the pool was sent to a place inside it that is not
+its image. The pass lays nothing beyond the pool now (`SPARK_LIT_FS` in `src/fluid-gl.js`). In nine looks over
+four seconds of the Jets: no lit pixel beyond the pool.
+
+**What went with it.** Since the leash is the same at every zoom, the hold that ran after each zoom and each
+change of the picture's shape had nothing left to do (`holdRosette` in `src/page.js`). A wrong version without it
+passed every check. It is gone: a rosette is held where the picture is moved (`movePattern`, `turnPattern`) and
+where an address is read.
+
+### The price
+
+His note of 17:03 the day before asked for a plane and not a circle, and the picture was fitted inside the pool so
+that the pool's end was never seen. It still opens so. Zoomed out, or slid, the pool's end is in the picture: a
+round flower on the ground. A rosette's fluid lives on one square, whose grids are the other session's tuning: a
+pool twice as wide would be half as sharp. I left the pool as it is.
+
+### Choices of mine he has not judged
+
+- **The leash's length**, 2.304 (0.8 of the 2.88). Zoomed in, any part of the pool that far from the point can be
+  brought to the middle of the picture. At zoom 1 the point can go just past the picture's side (the picture is
+  2.15 by 1.93 each way in that window), which leaves half of the picture bare ground. On a narrow phone it goes
+  further past.
+- **No spring back.** "Tied to stay in the center" could also mean that the picture goes back to the middle when
+  it is let go. It stays where it is left, and Centre brings it back.
+- **The least zoom**, 0.5. Every other surface goes to 0.35.
+- **The pool's end in sight**, as above.
+
+### Not tried
+
+Under his hand: his laptop's trackpad, a finger on his phone or iPad. The checks' fingers are the browser's own
+touches, and their wheel is the wheel with Control held, which is what a trackpad's pinch sends. A rosette has no
+names in its picture, so the line that carries names along with a held turn has no check; nor has the frame's
+blur under one.
+
+### Checks
+
+`test/rosettes.test.js`: the leash (a place past it is brought back to its end on the line to that place, the
+same for every zoom and shape; a place inside is left; the rule's symmetry). Wrong versions against it: 11, all
+caught. `tools/check.mjs`, one new section (14 checks as the run prints them), in place of the section of the
+note of 22:39: a finger on a phone 448 px wide (`5•`, `∗3•`: a slide at zoom 1, a pinch in, a slide zoomed in,
+flings to the end of the leash, nine pinches out to half size with the point held at the end, a slide at half
+size, Centre), and a mouse (`2•`, `∗•`, `•`: the wheel out to half in small notches, a drag, a throw to the end of
+the leash, the wheel in and out with the point at the end, the address reopened, nine looks for anything lit
+beyond the pool, the slide that goes on, Centre). Four older sections said the rule before and say this one now:
+the rosettes (the hand on the plain plane), the note of 17:03 (the zoom, the shape, the address), the notes of
+17:19 to 17:30 (the centre, the addresses), the note of 22:46 (two fingers on a rosette, and a new check with the
+centre at the end of the leash). Wrong versions built and run against them: 17. Sixteen were caught (the least zoom at 1, at 0.35
+and at 0.7; no leash; a leash as long as the pool, of 1.73, of none, square, and one that shortens with the zoom;
+a move, a turn and an address not held; the sparks laid beyond the pool, two ways; Centre leaving the zoom; an
+address that cannot open zoomed out). The seventeenth, no hold after a zoom, passed, and was the hold that had
+nothing left to do.
+Whole run on the mini: `node --test` 790 of 790; `tools/check.mjs`, 1422 checks, all 1405 judged there
+pass, 17 not applicable there (frame timing).
+
 ## Choices of mine he has not judged
 
+- The rosette's leash (Sun 6 Dec 2026): its length; no spring back to the middle; the least zoom of 0.5; the
+  pool's round end in sight when the picture is zoomed out or slid. The list is in that section.
 - The hand that slows to a stop, or stands (Sun 6 Dec 2026): the cause is my reading, not seen on his machine;
   where the share of the speed ends; the same rule for the 3D figure, a finger and a pencil. The list is in that
   section.

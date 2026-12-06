@@ -2139,12 +2139,19 @@ precision highp int;
 uniform sampler2D uDye;
 uniform sampler2D uSpark;
 uniform sampler2D uFoldDye;
+uniform vec3 uRosette;
 out vec4 o;
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec4 d = texelFetch(uDye, ij, 0);
   vec4 f = texelFetch(uFoldDye, ij, 0);
   vec4 s = f.z > 0.5 ? texelFetch(uSpark, ij, 0) : textureLod(uSpark, f.xy, 0.0);
+  // (a rosette's fluid is a round pool on its square, ending at uRosette.x of the square's side from its middle.
+  // Beyond it there is no ink and no spark. The table has no image for a place there: a turn of the square's
+  // corner leaves the square, and the table rolls it back in as on a wallpaper, onto a place of the pool that is
+  // not its image. So what is asked there is not a spark's place. Seen since a rosette's picture can be zoomed out,
+  // his note of Sun 6 Dec 2026, 12:46: bursts of sparks in the corners of the square, cut off at its sides.)
+  if (uRosette.x > 0.0 && length((vec2(ij) + 0.5) / vec2(textureSize(uDye, 0)) - 0.5) >= uRosette.x) s = vec4(0.0);
   s = clamp(s, vec4(0.0), vec4(1.0));
   o = vec4(d.rgb * (1.0 - s.a) + s.rgb, d.a + (1.0 - d.a) * s.a);
 }`;
@@ -6173,6 +6180,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
     const p = sparkLitP;
     gl.useProgram(p.prog);
+    setDomainModeUniforms(p.u, true);                                      // (uRosette: where a rosette's pool ends)
     gl.uniform1i(p.u.uDye, dyeFbo.read.attach(0));
     gl.uniform1i(p.u.uSpark, sparkInkFbo.attach(1));
     gl.uniform1i(p.u.uFoldDye, attachFoldDye(2));

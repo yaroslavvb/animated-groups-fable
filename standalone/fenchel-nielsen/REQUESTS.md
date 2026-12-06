@@ -2478,6 +2478,9 @@ sliding the picture where there is room; a finger that turns the rosette about i
 wheel, is not built); the edge of the plane is a hard stop, with no give; a picture that was slid stays where it
 was left; "zoom out and move around" is read as zooming in, and the plane held is still 2.88 from the centre.
 
+→ **He judged it** (Sun 6 Dec 2026, 12:46: "still I can't zoom out and I can't drag it around"). The reading
+was wrong on both counts. The entry of that note has what replaced it.
+
 **Checked.** On the mini: `node --test`, 710 of 710 (five came with the other session's `f4f8e6e9`, which this
 sits on); the whole of `tools/check.mjs`, 1252 checks in 78 sections:
 1236 of the 1236 judged there pass and 16 are `n/a` (frame timing). The new section has 9 checks, with fingers
@@ -2994,3 +2997,22 @@ go by the same rule. README, "A hand that slows to a stop, or stands, before it 
 picture on".
 
 → **His to judge:** whether this is the jerk he saw (not tried under his hand); where the share ends.
+
+## Sun 6 Dec 2026, 12:46, his note with the page open: the rosettes still cannot be zoomed out or dragged
+
+> I'm looking at rosette visualizations, and, um, still I can't zoom out and I can't drag it around. Uh, I think I
+> can zoom in. Uh, wait. I just dragged it. Yeah, on my laptop, something's wrong with functionality. So the
+> rosettes need to be checked
+
+→ **Built** (Sun 6 Dec 2026). Nothing was wrong with his laptop: what I built for his note of 22:39 the evening
+before read "zoom out and move around" as zooming in. A rosette's picture was kept inside the round pool of its
+fluid, so at zoom 1 a drag moved nothing, and it could not be zoomed out. Now the rosette's point is tied to the
+middle of the picture by a leash of 2.304, the same at every zoom: a drag slides the picture at zoom 1 and at
+every other zoom, a fling stops at the end of the leash, and Centre brings it back. The picture is zoomed out as
+far as half size, where the whole pool is in it. Zoomed out, the Jets showed sparks laid beyond the pool, in the
+corners of the fluid's square: they are gone. README, "A rosette slides under the hand at every zoom, and is
+zoomed out to half size".
+
+→ **His to judge:** the leash's length (at zoom 1 the point can go just past the picture's side); that nothing
+springs back to the middle; the least zoom; and the price: zoomed out or slid, the pool's round end is seen,
+which his note of 17:03 the day before did not want.

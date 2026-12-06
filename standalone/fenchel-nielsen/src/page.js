@@ -35,7 +35,7 @@ import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-featu
 import { createMotionPacer, parseMotionConfig, genLog, genIsZero, so21StepToPSU, psuMaxTravel, buildPlaneLattice, eI, eMul, eLog, eIsId } from '../../two-features-two-handles/src/motion-60hz.js';
 import { psuI, psuMul, psuInv } from '../../two-features-two-handles/src/handles.js';
 import { modelOf } from './flat.js';
-import { modelOfEuclid, rosetteStreams, rosetteOfKey, ROSETTE_CELL, ROSETTE_VIEW } from './euclidean.js';
+import { modelOfEuclid, rosetteStreams, rosetteOfKey, ROSETTE_CELL, ROSETTE_VIEW, ROSETTE_ZOOM_MIN } from './euclidean.js';
 import { stepSphere, sceneSphere, panPeirce } from './sphere.js';
 import { sphereDeltaOmega } from './sphere-gl.js';
 import { describe, legendOf } from './describe.js';
@@ -224,8 +224,11 @@ const isFrieze = (model) => !!model && model.kind === 'E' && !!model.st && !!mod
  * Jets and the commas: the Fluid left every list on Sat 5 Dec 2026, and an address that names it still shows it.
  */
 const isRosette = (model) => !!model && model.kind === 'E' && !!model.st && !!model.st.rosette;
-/** How far out a picture may be zoomed. A rosette's: no further than the plane the page holds for it (euclidean.js, ROSETTE_VIEW). */
-const patZoomMin = () => (isRosette(m) ? 1 : PAT_ZOOM_MIN);
+/**
+ * How far out a picture may be zoomed. A rosette's: to half size, where all of its pool is in the picture (euclidean.js,
+ * ROSETTE_ZOOM_MIN). Until his note of Sun 6 Dec 2026, 12:46 ("still I can't zoom out"), not at all.
+ */
+const patZoomMin = () => (isRosette(m) ? Math.max(PAT_ZOOM_MIN, ROSETTE_ZOOM_MIN) : PAT_ZOOM_MIN);
 const rosetteFlows = (model) => isRosette(model) && rosetteStreams(model.st.rosette);
 const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'jets' : FIGURE_PRINT) : isFrieze(model) ? FIGURE_PRINT : 'chain');
 /** A print this surface cannot be drawn in at all (a rosette's: all but its three, and without a fluid all but the commas). */
@@ -1820,19 +1823,15 @@ $('c2').addEventListener('pointermove', (ev) => {
   if (next !== lastC2Cursor) { lastC2Cursor = next; ev.currentTarget.style.cursor = next; }
 });
 
-/** The fence of a flat picture as it now stands (model.js, fence): a frieze's strip stays in sight, a rosette's picture in its plane. */
+/**
+ * The fence of a flat picture as it now stands (model.js, fence): a frieze's strip stays in sight, a rosette's point
+ * on its leash. A rosette's leash is the same at every zoom and for every shape of picture (euclidean.js,
+ * ROSETTE_REACH), so a zoom about the middle or a picture that changes shape has nothing to hold: only what moves the
+ * picture does (movePattern, which a zoom about a place off the middle goes through; turnPattern; an address).
+ */
 function fenceFlat() {
   if (isRosette(m)) { const h = disc.halfE(); return fence(m, h[0], h[1]); }
   return fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);
-}
-/** A rosette's picture is put back inside its plane, where a change of zoom or of the picture's shape left it outside. */
-function holdRosette() {
-  if (!m || !isRosette(m)) return false;
-  const x0 = m.st.view[2], y0 = m.st.view[5];
-  if (!fenceFlat()) return false;
-  disc.carryFlat(m.st.view[2] - x0, m.st.view[5] - y0);
-  fluid.markDirty(); dirty2 = true; request();
-  return true;
 }
 /**
  * Move the pattern: what is at `from` comes to `to` (points of the disc, or of the plane), as under a finger (a drag,
@@ -1936,8 +1935,16 @@ function turnPattern(p, a, free = false) {
     m.st.view = mul(R, m.st.view); moves++;
     if (inTick) frameAccE = eMul([c, s, R[2], R[5]], frameAccE);
     // (free: a turn the page plays, stopPlay: half-way round, a frieze stands across its fence, and held there it would not come back onto itself)
-    if (m.euclid && !free) fenceFlat();
+    const x0 = m.st.view[2], y0 = m.st.view[5];
+    const held = m.euclid && !free && fenceFlat();
     disc.carryFlatBy(at); movedAt = performance.now();                    // (and the names)
+    // (a rosette turned about a place off its point, with the point at the end of its leash: the picture slides as
+    // well, as far as the leash brings it back, and the names and the frame's blur go with it)
+    if (held) {
+      const hx = m.st.view[2] - x0, hy = m.st.view[5] - y0;
+      disc.carryFlat(hx, hy);
+      if (inTick) frameAccE = eMul([1, 0, hx, hy], frameAccE);
+    }
     fluid.markDirty();
     dirty2 = true; request();
     return;
@@ -2057,7 +2064,6 @@ function zoomPattern(factor, x = NaN, y = NaN) {
       else if (afterPt && beforePt.p && afterPt.p) movePattern(beforePt.p, afterPt.p, true, true);
     }
   }
-  holdRosette();                                                          // (zoomed out: the picture stays inside its plane)
   if (inTick) frameZoomChanged = true;
   else { if (paneOn) panePush(false); touch(); }
   fluid.markDirty();
@@ -2070,7 +2076,6 @@ function setZoom(z, quiet = false) {
   patZoom = Math.max(patZoomMin(), clampPatZoom(z));
   if (disc.setZoom) disc.setZoom(patZoom);
   if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
-  holdRosette();
   if (paneOn) panePush(false);
   fluid.markDirty();
   dirty2 = true;
@@ -5386,7 +5391,7 @@ window.addEventListener('keydown', (ev) => {
     ev.preventDefault();
   }
 });
-if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); fluid.invalidateSize(); holdRosette(); fluid.markDirty(); dirty2 = true; request(); }).observe($('c2'));
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); fluid.invalidateSize(); fluid.markDirty(); dirty2 = true; request(); }).observe($('c2'));
 // Where the two canvases lie on the page is kept from one use to the next (no layout is read while a hand moves), and
 // read anew after a scroll, a resize, and when a hand comes down. What stands above them can grow with none of these:
 // the row of chips takes another line after a Cut (on a phone the figure then lies 37 px lower, and the pointer over

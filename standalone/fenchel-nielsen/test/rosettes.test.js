@@ -17,7 +17,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSignature, classifySignature, rosetteOf, rosetteSig, sigTextOf, sigTokenOf, MAX_ORDER } from '../src/signature.js';
 import {
-  ROSETTE_CELL, ROSETTE_VIEW, rosetteHold, ROSETTE_FLUID_MAX, rosetteOfKey, rosetteStreams, euclidKey, modelOfEuclid, sceneEuclid, commasEuclid,
+  ROSETTE_CELL, ROSETTE_VIEW, ROSETTE_REACH, ROSETTE_ZOOM_MIN, rosetteHold, ROSETTE_FLUID_MAX, rosetteOfKey, rosetteStreams, euclidKey, modelOfEuclid, sceneEuclid, commasEuclid,
   fenceEuclid, recentreEuclid, cutsEuclid, rangeEuclid, piecesEuclid, EUCLID_FRIEZES, EUCLID_WALLPAPERS,
 } from '../src/euclidean.js';
 import { makeModel, featuresOf, cutsOf, piecesOf, rangeOf, sigText, sigToken, encode, decode, fence } from '../src/model.js';
@@ -202,7 +202,7 @@ test('the address of a rosette, and back', () => {
 });
 
 // ------------------------------------------------------------------------------------- the picture: scene and fence
-test('the picture: the point at its middle, its mirrors through it; and the picture is kept inside the plane the page holds', () => {
+test('the picture: the point at its middle, its mirrors through it; and the point is tied to the middle of the picture by a leash, the same at every zoom', () => {
   for (const [text, n, mirror] of [['.', 1, false], ['*.', 1, true], ['5.', 5, false], ['*5.', 5, true], ['*2.', 2, true]]) {
     const m = model(text), st = m.st, sc = sceneEuclid(st, 4);
     assert.equal(sc.kind, 'E');
@@ -215,84 +215,62 @@ test('the picture: the point at its middle, its mirrors through it; and the pict
     assert.equal(fenceEuclid(st), null, `${text}: at home`);
     assert.equal(fence(m), null);
     assert.deepEqual(recentreEuclid(st).view, st.view);
-    // (a rosette's centre is tied to the middle of the picture by the plane the page holds, and by nothing else:
-    // his note of Sat 5 Dec 2026, 22:39, "the single finger should still work ... I should be able to zoom out and
-    // move around. It's just tied to stay in the center, but I can zoom out and return". From his note of 17:19
-    // that day until then, a rosette that has a centre (all but •) had it in the middle at every zoom.)
-    // (moved far off: the fence brings the picture back inside the plane the page holds for a rosette, as far as
-    // ROSETTE_VIEW from the point, and turns nothing. The picture is named by its half-width and half-height as it
-    // stands: zoomed in, there is room to move; at zoom 1 its corners are ROSETTE_VIEW from its middle, and the
-    // point is in its middle. His note of Sat 5 Dec 2026, 17:03: a plane, not a circle.)
-    for (const [dx, dy, hw, hh] of [[9, -7, 1.0, 1.0], [-30, 0.4, 1.0, 1.0], [0.3, 55, 1.2, 0.6], [-4, -4, 1.5, 1], [0.9, 0.2, 2.0, 1.4], [3, 1, 2.35, 2.35], [-0.2, 0.1, 2.4, 1.6]]) {
-      const far = { ...st, view: st.view.slice() };
-      far.view[2] += dx; far.view[5] += dy;
-      const V = fenceEuclid(far, hw, hh);
-      assert.ok(V, `${text}: moved by ${dx}, ${dy}, it is brought back`);
-      assert.deepEqual([V[0], V[1], V[3], V[4]], [st.view[0], st.view[1], st.view[3], st.view[4]], 'nothing is turned');
-      const at = sceneEuclid({ ...far, view: V }, 4).rosette.at;
-      if (Math.hypot(hw, hh) >= ROSETTE_VIEW) {
-        assert.ok(near(at[0], 0, 1e-9) && near(at[1], 0, 1e-9), `${text}: a picture as large as the plane held has the point in its middle (${at[0]}, ${at[1]})`);
-      } else {
-        // (all of the picture is within ROSETTE_VIEW of the point: its far corner is exactly that far)
-        assert.ok(near(Math.hypot(hw + Math.abs(at[0]), hh + Math.abs(at[1])), ROSETTE_VIEW, 1e-8), `${text}: the far corner at ${Math.hypot(hw + Math.abs(at[0]), hh + Math.abs(at[1]))}`);
-        assert.ok(Math.sign(at[0]) * Math.sign(dx) >= 0 && Math.sign(at[1]) * Math.sign(dy) >= 0, `${text}: on the side it was moved to`);
-        // (and no further than it must: no place where the picture is inside is nearer to where the hand put it)
-        const gone = Math.hypot(at[0] - dx, at[1] - dy);
-        let best = Infinity;
-        for (let k = 0; k <= 4000; k++) {
-          const a = (k / 4000) * (Math.PI / 2), x = ROSETTE_VIEW * Math.cos(a) - hw, y = ROSETTE_VIEW * Math.sin(a) - hh;
-          if (x < 0 || y < 0) continue;
-          best = Math.min(best, Math.hypot(x - Math.abs(dx), y - Math.abs(dy)));
-        }
-        assert.ok(gone <= best + 1e-9, `${text}: least motion (${gone} against ${best})`);
-        assert.ok(gone >= best - 2e-3, `${text}: and it is where the nearest such place is`);
+    // (his note of Sun 6 Dec 2026, 12:46: "still I can't zoom out and I can't drag it around". The point is tied to
+    // the middle of the picture by a leash, ROSETTE_REACH, and by nothing else: the picture's half-width and
+    // half-height, which say how far it is zoomed and what shape it has, are not asked. From his note of 22:39 the
+    // day before until then the picture was held with all of it inside the pool, which left no room at zoom 1.)
+    // (moved far off: the fence brings it back to the end of the leash, on the line to where the hand put it, which
+    // is the nearest place; it turns nothing; and the same in a picture zoomed in, at zoom 1, zoomed out, and wide)
+    for (const [dx, dy] of [[9, -7], [-30, 0.4], [0.3, 55], [-4, -4], [2.4, 0], [0, -2.31], [1.7, 1.6]]) {
+      const ends = [];
+      for (const [hw, hh] of [[0.5, 0.5], [ROSETTE_VIEW / Math.SQRT2, ROSETTE_VIEW / Math.SQRT2], [2.4, 1.6], [4.07, 4.07], [undefined, undefined]]) {
+        const far = { ...st, view: st.view.slice() };
+        far.view[2] += dx; far.view[5] += dy;
+        const V = fenceEuclid(far, hw, hh);
+        assert.ok(V, `${text}: moved by ${dx}, ${dy}, it is brought back`);
+        assert.deepEqual([V[0], V[1], V[3], V[4]], [st.view[0], st.view[1], st.view[3], st.view[4]], 'nothing is turned');
+        const at = sceneEuclid({ ...far, view: V }, 4).rosette.at;
+        assert.ok(near(Math.hypot(at[0], at[1]), ROSETTE_REACH, 1e-9), `${text}: at the end of the leash (${Math.hypot(at[0], at[1])})`);
+        assert.ok(near(at[0] * dy - at[1] * dx, 0, 1e-8) && at[0] * dx + at[1] * dy > 0, `${text}: on the line from the middle to where the hand put it (${at})`);
+        assert.equal(fenceEuclid({ ...far, view: V }, hw, hh), null, 'and then it is at rest');
+        const home = recentreEuclid({ ...far, view: V });
+        assert.ok(home.view.every((v, i) => near(v, st.view[i], 1e-9)), `${text}: Centre brings it home`);
+        ends.push(at);
       }
-      assert.equal(fenceEuclid({ ...far, view: V }, hw, hh), null, 'and then it is at rest');
-      const home = recentreEuclid({ ...far, view: V });
-      assert.ok(home.view.every((v, i) => near(v, st.view[i], 1e-9)), `${text}: Centre brings it home`);
+      assert.ok(ends.every((at) => near(at[0], ends[0][0], 1e-12) && near(at[1], ends[0][1], 1e-12)), `${text}: the same place whatever the picture's zoom and shape`);
     }
-    // (inside, every rosette is left alone: a picture zoomed in three times has room, and its centre may stand
-    // well off the middle. At zoom 1, where the picture is all of the plane held, the least slide is taken back
-    // whole, and the centre is in the middle again.)
-    const nearby = { ...st, view: st.view.slice() };
-    nearby.view[2] += 1.1; nearby.view[5] -= 0.9;
-    assert.equal(fenceEuclid(nearby, 0.68, 0.68), null, `${text}: zoomed in, a slide of 1.1 and 0.9 is left as it is`);
-    for (const [hw, hh] of [[ROSETTE_VIEW / Math.SQRT2, ROSETTE_VIEW / Math.SQRT2], [2.4, Math.sqrt(ROSETTE_VIEW * ROSETTE_VIEW - 2.4 * 2.4)], [1.2, Math.sqrt(ROSETTE_VIEW * ROSETTE_VIEW - 1.2 * 1.2)]]) {
-      const slid = { ...st, view: st.view.slice() };
-      slid.view[2] += 0.07; slid.view[5] -= 0.02;
-      const V = fenceEuclid(slid, hw, hh), at = sceneEuclid({ ...slid, view: V }, 4).rosette.at;
-      assert.ok(Math.hypot(at[0], at[1]) < 1e-6, `${text}: at zoom 1 in a picture ${hw.toFixed(2)} by ${hh.toFixed(2)} the centre is brought back to the middle (${at[0]}, ${at[1]})`);
+    // (inside the leash every rosette is left where the hand put it: at zoom 1, zoomed in, and zoomed out)
+    for (const [dx, dy] of [[1.1, -0.9], [0.07, -0.02], [-2.2, 0.3], [0, ROSETTE_REACH - 1e-6], [-1.6, -1.6]]) {
+      for (const [hw, hh] of [[0.68, 0.68], [ROSETTE_VIEW / Math.SQRT2, ROSETTE_VIEW / Math.SQRT2], [2.4, 1.6], [4.07, 4.07]]) {
+        const slid = { ...st, view: st.view.slice() };
+        slid.view[2] += dx; slid.view[5] += dy;
+        assert.equal(fenceEuclid(slid, hw, hh), null, `${text}: a slide of ${dx} and ${dy} is left as it is, in a picture ${hw.toFixed(2)} by ${hh.toFixed(2)}`);
+      }
     }
-    // (zoomed out step by step, the room goes and the centre comes back: never further from the middle than before)
-    let was = Infinity, held = { ...st, view: st.view.slice() };
-    held.view[2] += 1.3; held.view[5] += 0.8;
-    for (let z = 3; z >= 1 - 1e-9; z -= 0.125) {
-      const h = ROSETTE_VIEW / Math.SQRT2 / z, V = fenceEuclid(held, h, h);
-      if (V) held = { ...held, view: V };
-      const at = sceneEuclid(held, 4).rosette.at, off = Math.hypot(at[0], at[1]);
-      assert.ok(off <= was + 1e-9, `${text}: zoom ${z}: the centre ${off} from the middle, after ${was}`);
-      assert.ok(Math.hypot(h + Math.abs(at[0]), h + Math.abs(at[1])) <= ROSETTE_VIEW + 1e-8, `${text}: zoom ${z}: the picture is inside the plane held`);
-      was = off;
-    }
-    assert.ok(was < 1e-6, `${text}: at zoom 1 it is back in the middle (${was})`);
   }
-  // (the rule itself: alike on the four sides; nothing done inside; the middle where there is no room)
-  for (const [x, y, hw, hh] of [[0.5, 0.2, 1, 1], [2, 0.1, 1, 0.8], [0.05, 3, 0.7, 1.3], [1.5, 1.5, 1.2, 1.2], [0.4, 0.3, 0.3, 0.2]]) {
-    const q = rosetteHold(x, y, hw, hh);
+  // (the rule itself: alike on the four sides; nothing done inside; beyond, the end of the leash on the same line)
+  for (const [x, y] of [[0.5, 0.2], [2, 0.1], [0.05, 3], [1.5, 1.5], [0.4, 0.3], [-7, 2], [0, -9], [2.304, 0.0001]]) {
+    const q = rosetteHold(x, y), r = Math.hypot(x, y);
     for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-      const r = rosetteHold(sx * x, sy * y, hw, hh);
-      assert.ok(near(r[0], sx * q[0], 1e-12) && near(r[1], sy * q[1], 1e-12), 'alike on the four sides');
+      const t = rosetteHold(sx * x, sy * y);
+      assert.ok(near(t[0], sx * q[0], 1e-12) && near(t[1], sy * q[1], 1e-12), 'alike on the four sides');
     }
-    assert.ok(Math.hypot(hw + Math.abs(q[0]), hh + Math.abs(q[1])) <= ROSETTE_VIEW + 1e-8);
-    const again = rosetteHold(q[0], q[1], hw, hh);
-    assert.deepEqual(again, q, 'at rest where it was put');
+    if (r <= ROSETTE_REACH) assert.deepEqual(q, [x, y], `inside: left alone (${x}, ${y})`);
+    else {
+      assert.ok(near(Math.hypot(q[0], q[1]), ROSETTE_REACH, 1e-12), `beyond: at the end (${x}, ${y})`);
+      assert.ok(near(q[0] * y - q[1] * x, 0, 1e-12) && q[0] * x + q[1] * y > 0, 'on the same line from the middle');
+    }
+    assert.deepEqual(rosetteHold(q[0], q[1]), q, 'at rest where it was put');
   }
-  assert.deepEqual(rosetteHold(0.4, 0.3, 0.3, 0.2), [0.4, 0.3]);
-  assert.deepEqual(rosetteHold(0.4, -0.3, 2.5, 2.5), [0, 0]);
-  assert.deepEqual(rosetteHold(0, 0, 2.5, 2.5), [0, 0]);
-  // (a square picture at zoom 1: its corners at ROSETTE_VIEW, so its sides at ROSETTE_VIEW / √2, and no room at all)
-  { const h = ROSETTE_VIEW / Math.SQRT2, q = rosetteHold(0.3, -0.2, h, h); assert.ok(Math.hypot(q[0], q[1]) < 1e-6, `no room at zoom 1 (${q})`); }
-  assert.ok(ROSETTE_VIEW > 2 && ROSETTE_VIEW < 0.5 * ROSETTE_CELL, 'the plane held lies inside the square of the fluid');
+  assert.deepEqual(rosetteHold(0, 0), [0, 0]);
+  assert.deepEqual(rosetteHold(3, 4, 2.5), [1.5, 2]);
+  // (the leash ends short of where the ink thins, so the middle of the picture is never off the pool; and it is long
+  // enough for the point to reach the side of a square picture at zoom 1, whose sides are ROSETTE_VIEW / √2 away)
+  assert.ok(ROSETTE_REACH < ROSETTE_VIEW && ROSETTE_REACH > ROSETTE_VIEW / Math.SQRT2, `the leash: ${ROSETTE_REACH}`);
+  assert.ok(ROSETTE_VIEW > 2 && ROSETTE_VIEW < 0.5 * ROSETTE_CELL, 'the plane a rosette opens on lies inside the square of the fluid');
+  // (zoomed out as far as it goes, a square picture has all of the pool in it, and room round it)
+  assert.ok(ROSETTE_ZOOM_MIN < 1 && ROSETTE_ZOOM_MIN >= 0.35, `the least zoom: ${ROSETTE_ZOOM_MIN}`);
+  assert.ok(ROSETTE_VIEW / Math.SQRT2 / ROSETTE_ZOOM_MIN > 1.2 * ROSETTE_RIM * 0.5 * ROSETTE_CELL, 'at the least zoom the pool is whole in a square picture');
 });
 
 test('the commas: one figure about the point, and for the plain plane one comma alone', () => {
@@ -359,7 +337,7 @@ test('the fluid of a rosette: the group on one square, twelve symmetries at most
   }
   assert.ok(ROSETTE_FADE < ROSETTE_RIM && ROSETTE_RIM < 1, 'the ink thins, and the fluid ends, inside the square');
   // (the ink thins from where the plane held for a rosette ends: the picture, kept inside that, shows none of it)
-  assert.ok(near(ROSETTE_FADE * 0.5 * ROSETTE_CELL, ROSETTE_VIEW, 1e-12), 'the ink thins beyond what the picture may show');
+  assert.ok(near(ROSETTE_FADE * 0.5 * ROSETTE_CELL, ROSETTE_VIEW, 1e-12), 'the ink thins beyond what the picture shows as it opens');
 });
 
 test('beyond twelve symmetries a rosette has no fluid: its commas only', () => {
