@@ -85,6 +85,7 @@
           <canvas id="c3" tabindex="0" aria-label="The surface in space. Drag to turn, or slide two fingers on a trackpad; pinch, hold Alt, Ctrl, or Z with a mouse wheel, or press + and − to zoom. With the scissors on, tap a feature to choose it." data-ss-comments="off"></canvas>
           <div class="labels" id="labels3" aria-hidden="true"></div>
           <button class="btn-zip" type="button" id="zip-open" aria-haspopup="dialog" aria-label="Zip it up: see this surface made from its pieces, a zip at a time" title="Zip it up: see this surface made from its pieces, a zip at a time"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 1.8 8 7.6l4.6-5.8"/><path d="M8 10.2v4"/><rect x="6.3" y="6.6" width="3.4" height="4.2" rx="1" fill="currentColor" stroke="none"/></svg></button>
+          <button class="btn-unf" type="button" id="unf-open" aria-haspopup="dialog" aria-label="Unfold: see this surface open into its flat tile, and the tile make the pattern" title="Unfold this surface into its tile" hidden><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.7 4.4 5.6 2.8l4.8 1.8 3.9-1.6v8.6l-3.9 1.6-4.8-1.8-3.9 1.6z"/><path d="M5.6 2.8v8.6M10.4 4.6v8.6"/></svg></button>
           <button class="btn-icon on-stage" type="button" id="reset3" aria-label="Reset the view of the surface" title="Reset view"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 10.4A5.2 5.2 0 1 0 4.6 4.5L2.3 6.6"/><path d="M2.3 2.9v3.7H6"/></svg></button>
           <p class="hint dec-only" id="hint3">Tap features</p>
         </div>
@@ -134,6 +135,28 @@
     <button class="zip-step zip-fwd" type="button" id="zip-next"></button>
   </div>
   <p class="zip-foot"><a id="zip-more" target="_blank" rel="noopener">Zip this patch in any order, in Classification of Surfaces</a></p>
+</div>
+<div class="unfview" id="unfview" role="dialog" aria-modal="true" aria-labelledby="unf-h" hidden>
+  <div class="unf-head">
+    <h2 id="unf-h">Unfold <b class="sig" id="unf-title"></b></h2>
+    <button class="btn-icon" type="button" id="unf-close" aria-label="Close" title="Close"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+  </div>
+  <div class="unf-stage" id="unf-stage">
+    <canvas id="unfc" tabindex="0" aria-label="The surface as it unfolds. Drag to turn it." data-ss-comments="off"></canvas>
+    <div class="labels" id="unf-labels" aria-hidden="true"></div>
+    <button class="btn-icon on-stage" type="button" id="unf-reset" aria-label="Reset the view" title="Reset view"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 10.4A5.2 5.2 0 1 0 4.6 4.5L2.3 6.6"/><path d="M2.3 2.9v3.7H6"/></svg></button>
+  </div>
+  <p class="unf-cap" id="unf-cap" role="status" aria-live="polite"></p>
+  <div class="unf-nav" id="unf-nav">
+    <button class="unf-btn unf-fold" type="button" id="unf-fold" title="Fold the pattern up into its surface"><span data-label>Fold</span></button>
+    <div class="unf-scrub" id="unf-scrub" data-scrub>
+      <span class="unf-rail"></span>
+      <span class="unf-fill"></span>
+      <span class="unf-ticks" data-ticks></span>
+      <input type="range" id="unf-range" min="0" max="1" step="any" value="0" aria-label="From the surface, through the flat tile, to the pattern">
+    </div>
+    <button class="unf-btn unf-next" type="button" id="unf-next" title="Unfold the surface into the tile, then tile the plane with it"><span data-label>Unfold</span></button>
+  </div>
 </div>
 <script>/*__INLINE_JS__*/</script>
 </body>

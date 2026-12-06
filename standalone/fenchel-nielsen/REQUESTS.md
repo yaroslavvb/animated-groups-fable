@@ -2818,3 +2818,29 @@ wedge is a regular triangle whatever its angle.
 **Still open, of the interface:** his notes of 23:29 (an Unfold in the Surface view), 23:40:55 (the tip of a point
 at infinity on the 3D figure), 16:59 (videos for Twitter), and the older two (cuffs only while the scissors are on;
 a two-finger turn in Chrome on a Mac).
+
+## Sat 5 Dec 2026, 23:29, his note with the page open: Unfold in the Surface view
+
+> Feedback for Fenchel-Nielsen: I should incorporate the unfold functionality. So, in the surface view right now I
+> have a— I have a cut button that should be moved in the lower corner, and in the upper right corner there should
+> be an unfold button with an appropriate icon. And for that, make use of the previous unfolding functionality. So,
+> for instance, the twist of O has a really nice unfolding, and generally there is the most up-to-date view is called
+> the folding. So the folding has the unfolding for all the wallpaper group orb folds, so incorporate it into this
+> app. So the upper left view, I should have an icon for unfold, and when I click it, it will just unfold, show how
+> it unfolds and forms a tile. I just need to do unfolding, don't need to do the tiling, but maybe keep the coloring
+> scheme of the folding page on spaceship. So for each of the wallpaper groups, I should be able to go in and ask to
+> unfold to see how the surface turns into the tile. Yeah, maybe there should be a way to go next and do the tile.
+> Yeah, so just give me some appropriate interface for this.
+
+→ **Built** (Sun 6 Dec 2026). An Unfold button (a folded sheet) at the Surface's upper right on each of the
+seventeen wallpaper groups; Zip it up moved to the lower left. A press opens a view over the whole screen on The
+Folding's surface for that group, which unfolds by itself into its flat tile; a button then reads Tile and lays the
+copies down into the pattern; Fold goes back. One scrubber surface — tile — pattern, The Folding's. The Folding's
+colours and its Paisley print. The motion and the mesh are The Folding's own modules, bundled unchanged.
+
+→ **His to judge:** "cut button" read as the Zip button (Cut is at the lower left since 3 Dec); a view over the
+whole screen rather than an unfolding in place; it plays by itself once on opening; the Paisley print; the button on
+the four kaleidoscopes, which have nothing to unfold; no sentence on the screen; the icon.
+
+→ **Not built:** the tile at the shape the Length and Twist cards have set (it is The Folding's first cut at its
+own shape); The Folding's other cuts and prints. README, "Unfold: a flat surface opens into its tile".

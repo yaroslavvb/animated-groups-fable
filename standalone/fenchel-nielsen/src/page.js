@@ -42,6 +42,8 @@ import { createAbout } from './about.js';
 import { CARDS, sigOfCard } from './cards.js';
 import { patchOf, linkOf } from './zipword.js';
 import { createZipView, stepCountOf } from './zipview.js';
+import { createUnfoldView } from './unfoldview.js';
+import { canUnfold } from './unfold.js';
 import { markUnits, marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
 import { createFamous, sigTextOf } from './famous.js';
@@ -1454,7 +1456,7 @@ function hostFoot() {
   }
   return h;
 }
-window.addEventListener('resize', () => { if ((zipView && zipView.isOpen()) || full || (famous && famous.isOpen()) || infoUp()) hostFoot(); }, { passive: true });
+window.addEventListener('resize', () => { if ((zipView && zipView.isOpen()) || (unfView && unfView.isOpen()) || full || (famous && famous.isOpen()) || infoUp()) hostFoot(); }, { passive: true });
 function zipUp(at = 0) {
   const root = $('zipview');
   if (!root || !m) return;
@@ -1465,6 +1467,29 @@ function zipUp(at = 0) {
   zipView.open(patch, { name: describe(sigOf(m)).name, sig: sigText(m).replace(/\*/g, '∗'), at, link: linkOf(patch), from: zipOpenBtn });
 }
 if (zipOpenBtn) zipOpenBtn.addEventListener('click', () => zipUp(0));
+// Unfold (his note, Sat 5 Dec 2026, 23:29: "in the upper right corner there should be an unfold button with an
+// appropriate icon ... the folding has the unfolding for all the wallpaper group [orbifolds], so incorporate it into
+// this app ... when I click it, it will just unfold, show how it unfolds and forms a tile"). The button stands on a
+// flat surface with no end at infinity, the seventeen that The Folding folds. The view covers the screen, is made
+// when it is first opened (unfoldview.js), and is that page's own journey: the surface, its tile, the pattern.
+let unfView = null;
+const unfOpenBtn = $('unf-open');
+/** The flat surface that is up, as The Folding writes it ('2222', 'o', '*632' ...); null for any other surface. */
+function unfoldKey() {
+  if (!m || m.kind !== 'E') return null;
+  const key = !m.euclid ? '2222' : m.st && !m.st.frieze && !m.st.rosette ? m.st.key : null;
+  return key && canUnfold(key) ? key : null;
+}
+/** Open the view: at = null on the surface, which then unfolds by itself; a number 0 .. 1, standing still there. */
+function unfoldUp(at = null) {
+  const root = $('unfview'), key = unfoldKey();
+  if (!root || !key) return false;
+  closePrintMenu(false);
+  hostFoot();
+  if (!unfView) unfView = createUnfoldView({ root, canvas: $('unfc'), labels: $('unf-labels'), cap: $('unf-cap'), fold: $('unf-fold'), next: $('unf-next'), scrub: $('unf-scrub'), range: $('unf-range'), reset: $('unf-reset'), close: $('unf-close'), title: $('unf-title') }, { isDark, onChange: () => { if (m) address(); }, onFrame: (at2, pace) => recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface') });
+  return unfView.open(key, { sig: sigText(m).replace(/\*/g, '∗'), at, from: unfOpenBtn });
+}
+if (unfOpenBtn) unfOpenBtn.addEventListener('click', () => unfoldUp(null));
 function triesHtml(tries) {
   if (!tries || !tries.length) return '';
   return ' Try a valid neighbour: ' + tries.map((t) => `<button class="try-btn" type="button" data-try="${escHtml(t)}">${escHtml(t.replace(/\*/g, '∗'))}</button>`).join(' ');
@@ -4450,6 +4475,7 @@ function fullAddress() {
   if (workEl) { const d = decFlag(); if (d) parts.push(d); const at = about ? about.token() : ''; if (at) parts.push('info=' + at); }
   if (toy) parts.push('toy=1');                                            // (the page on one screen)
   if (zipView && zipView.isOpen()) parts.push('zip=' + zipView.pos());    // (Zip it up is open, with so many pairs zipped)
+  if (unfView && unfView.isOpen()) parts.push('unf=' + r3(unfView.pos()));  // (Unfold is open: 0 the surface, 1 the pattern, the tile between)
   if (play && play.kind === 'go') parts.push('play=1');                    // (the slide that goes on is going: a page opened on this sets it going)
   return parts.join('&');
 }
@@ -4503,6 +4529,7 @@ function lookOf(hash, model) {
     g: q.get('g') || '', s: q.get('s') || '', tabNamed: q.has('tab'), tab: q.has('tab') ? (q.get('tab') === 'surface' ? 'surface' : 'pattern') : defaultTabOf(model),
     dec: q.has('dec') ? q.get('dec') !== '0' : decByDefault(model, !!q.get('s')), info: q.has('info') && q.get('info') !== '0' && q.get('info') !== '', infoAt: q.get('info') && q.get('info') !== '1' ? q.get('info') : null,
     zip: q.has('zip') && /^\d+$/.test(q.get('zip')) ? Number(q.get('zip')) : null,
+    unf: q.has('unf') && q.get('unf') !== '' && Number.isFinite(Number(q.get('unf'))) ? lim(Number(q.get('unf')), 0, 1) : null,
     go: q.get('play') === '1',
     marks: q.has('marks') ? q.get('marks') !== '0' : null,
     jets: q.get('jets') === 'fill' ? 'fill' : q.get('jets') === 'glow' ? 'glow' : null,
@@ -4618,6 +4645,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   // should just not [show] that button". An address that opens the view on such a surface still opens it.)
   try { zipSteps = stepCountOf(patchOf(feats)); } catch { zipSteps = 1; }
   if (zipOpenBtn) zipOpenBtn.hidden = zipSteps === 0;
+  if (unfOpenBtn) unfOpenBtn.hidden = !unfoldKey();                      // (Unfold: on the seventeen flat surfaces)
   // (the weave is told apart by the point features it parts: the cone points and the cusps, by number. And where the
   // surface is a polygon of mirrors, with cone points inside it or with none (model.js, mirrorDouble), by its corners
   // after them: his note of Fri 4 Dec 2026 on ∗2223, "if I turn on the weave, the weave is quite boring. Everything
@@ -4693,6 +4721,8 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   paneBuild(false, true);
   // (Zip it up: open where the address says, and shut on a surface that an address brings without it)
   if (look && look.zip !== null) zipUp(look.zip); else if (zipView && zipView.isOpen()) zipView.close();
+  // (Unfold likewise: an address opens it where it says, standing still; a surface that is not flat has none)
+  if (!(look && look.unf !== null && unfoldUp(look.unf)) && unfView && unfView.isOpen()) unfView.close();
   if (keepGo && m.kind !== 'B' && shown2() && !decomposing && !still) {
     playPausedForBad = false;
     goOn(true, keepUntil, keepSpeed);
@@ -5142,6 +5172,8 @@ window.addEventListener('keydown', (ev) => {
   if ((famous && famous.isOpen()) || infoUp()) return;
   if (full && ev.key === 'Escape') { setFull(false); ev.preventDefault(); return; }
   if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; }
+  // (Unfold has its own keys while the keyboard is in it: unfoldview.js. Out of it, Escape shuts it and the arrows step)
+  if (unfView && unfView.isOpen()) { const inView = !!(ev.target && typeof ev.target.closest === 'function' && ev.target.closest('#unfview')); if (ev.key === 'Escape') unfView.close(); else if (!inView && ev.key === 'ArrowRight') unfView.play('pattern'); else if (!inView && ev.key === 'ArrowLeft') unfView.play('surface'); return; }
   if (ev.key === 'Escape') { if (printMenuOpen) { closePrintMenu(true); ev.preventDefault(); } else choose(null); return; }
   if (isTypingTarget(document.activeElement) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   if ((ev.key === 'c' || ev.key === 'C') && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); return; }
@@ -5200,6 +5232,7 @@ function theme() {
   }
   paintLatency(true);
   if (zipView) zipView.theme();
+  if (unfView) unfView.theme();
   try { cutInkCached = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || (dark ? '#3cb8ab' : '#0f766e'); } catch { cutInkCached = dark ? '#3cb8ab' : '#0f766e'; }
   // (cut: the colour of the Cut button, for the loop it will pinch)
   stage.setTheme(dark ? { front: [0.42, 0.74, 0.7], back: [0.88, 0.78, 0.52], ink: [0.93, 0.93, 0.95], hi: [1.0, 0.84, 0.25], cut: [0.235, 0.722, 0.671] } : { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.77, 0.0], cut: [0.03, 0.36, 0.33] });
@@ -5427,6 +5460,14 @@ registerApi({
     settle: () => { if (zipView) zipView.settle(); },
     state: () => (zipView ? zipView.state() : { open: false }),
   },
+  unfold: {
+    open: (at = null) => unfoldUp(at),
+    close: () => { if (unfView) unfView.close(); },
+    to: (j) => { if (unfView) unfView.to(j); },
+    play: (dir) => { if (unfView) unfView.play(dir); },
+    pause: () => { if (unfView) unfView.pause(); },
+    state: () => (unfView ? unfView.state() : { open: false }),
+  },
 });
 
 registerApi({
@@ -5449,6 +5490,7 @@ registerApi({
       chainGL: disc.chainGL(),
       print: print.kind,
       zipSteps,
+      unfold: unfoldKey(),
       prints: PRINTS.slice(),
       listed: printMenuEl ? printOpts().map((b) => b.dataset.print) : printEl ? [...printEl.options].map((o) => o.value) : [],
       kagomeOk: !!ks.ok,

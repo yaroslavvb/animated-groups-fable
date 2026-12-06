@@ -8786,8 +8786,106 @@ drawn: the cone point is a spike, as on every figure of the page.
 **Not tried:** his iPad or a phone in the hand. The stills and the counts are of headless Chrome, on the Intel and
 on the mini.
 
+**Live,** as commit `70322ec4` (Sun 6 Dec 2026, pushed at 05:55), with the rosette's Surface and Zip it up's open
+end of the section before. GitHub Pages served the pages as `main` held them, byte for byte, at 05:58 (the page's
+SHA-256 begins `53f1598f21dd`, the simplified page's `c0f3e4c59750`), and seven sections pass against its address,
+131 of 131 as each run prints its count: the note of 22:54 (13), Zip it up's steps and controls (26), its addresses
+and 20 surfaces (12), ∞ after a ∗ (21), the picture first on a phone (33), the rosettes (23), the famous ones' sheet
+(3). Spacesheep version `30a3b7c81805`, put on top of `b9a78ee4945c`: read back, it is this build's text.
+
+## Unfold: a flat surface opens into its tile, and the tile makes the pattern (Sun 6 Dec 2026)
+
+His note of Sat 5 Dec 2026, 23:29, spoken with the page open (REQUESTS, the entry of that time):
+
+> I should incorporate the unfold functionality. So, in the surface view right now I have a cut button that should be
+> moved in the lower corner, and in the upper right corner there should be an unfold button with an appropriate icon.
+> And for that, make use of the previous unfolding functionality. [...] the most up-to-date view is called the folding.
+> So the folding has the unfolding for all the wallpaper group orbifolds, so incorporate it into this app. [...] when
+> I click it, it will just unfold, show how it unfolds and forms a tile. I just need to do unfolding, don't need to do
+> the tiling, but maybe keep the coloring scheme of the folding page [...] maybe there should be a way to go next and
+> do the tile. Yeah, so just give me some appropriate interface for this.
+
+What is on the page:
+
+- **A button at the Surface's upper right**, left of the round arrow: a folded sheet, no word ("Unfold" is its name
+  for a reader). It is there on the seventeen wallpaper groups and on no other surface (not on a sphere, a
+  hyperbolic surface, a frieze or a rosette), and not while the scissors are on.
+- **Zip it up moved to the lower left corner.** The two buttons are never on the same corner, and Cut, which has
+  stood at the lower left since 3 Dec, is only there with the scissors on, when Zip it up is not.
+- **A press opens a view over the whole screen** (as Zip it up's is) that stands on The Folding's surface for that
+  group (pillow, torus, tube, Klein bottle, Möbius band, cross-cap, pillowcase, corner pocket, triangular pillow,
+  cone pouch) and, after less than half a second, unfolds by itself into the flat tile and stops there.
+- **One line of controls, The Folding's own**, as he settled it there on 15 Nov: Fold at the left, one scrubber
+  surface — tile — pattern, and one button at the right that reads **Unfold** and then **Tile**. Tile lays the
+  tile's copies down layer by layer until the pattern stands. Fold takes it all the way back. The scrubber stands
+  anywhere between.
+- **The Folding's colours**: its default print (Paisley), teal in front and sand behind, the seams in the zippers'
+  colours, mirrors in ink, cone points marked with their orders. By night the ink is light; the paper keeps its
+  colours.
+- **A kaleidoscope** (`∗2222`, `∗333`, `∗442`, `∗632`) has nothing to unfold: its tile is its surface, and its
+  journey is the pattern opening along the mirrors.
+- Keys: the right arrow unfolds, the left folds, the space bar holds and lets go, Escape closes. With the pointer
+  on the picture the arrows turn it, as on the Surface. The round arrow puts the view back.
+- The address names the place while the view is open (`unf=0.5` is the tile, `unf=1` the pattern), and an address
+  that names a place opens standing still.
+- Where motion is not wanted nothing plays by itself, and a press goes to its place at once.
+
+### How it is made
+
+The motion, the mesh, the print and the copies are The Folding's modules, unchanged and bundled from
+`standalone/the-folding/src` (`groups`, `domain`, `mesh`, `folds`, `pattern`, `replicate`, `tiling3d`, `journey`,
+`timeline`, `palette`). That page's `app.js` cannot be taken in (it is the whole app), so two files do here what it
+does between those modules and the renderer:
+
+- `src/unfold.js`, pure: `buildUnfold(id)` makes a scene for one of the seventeen (the first cut of each group, the
+  default print), `mapUnfold(scene, t)` places it between the surface (`t = 1`) and the flat tile (`t = 0`),
+  `unfoldLines` and `unfoldMarkers` give the seams, creases, mirrors and cone points, `tilingOf` and `mapTiling`
+  the copies, `layoutOf` the scrubber's stops.
+- `src/unfoldview.js`: the view. It draws with the renderer already in the bundle (Classification of Surfaces'
+  vendored copy of The Folding's `render3d.js`) and its turntable, and runs The Folding's `timeline` for the
+  scrubber, with the transport's logic copied from `app.js`.
+
+The page grew by about 280 kB (2330 kB to 2613 kB on disk; 876 kB gzipped).
+
+### Choices of mine he has not judged
+
+- "Cut button" in his note is read as the Zip button, the one that stood at the Surface's upper left: Cut itself
+  has been at the lower left since 3 Dec. If he meant something else, the corners are one line of CSS each.
+- A view over the whole screen, not an unfolding in place in the Surface pane. The Surface's own figure (a sphere
+  with spikes, a kettlebell for `o`) is not The Folding's shape, so in place the figure would have to be swapped
+  under the hand.
+- It unfolds by itself on opening, to the tile, once. Tile is asked for ("don't need to do the tiling, but [...]
+  maybe there should be a way to go next").
+- The Paisley print on the sheet, because of his words of 13 Nov on The Folding that a bare sheet leaves the
+  unfolding unclear, and "keep the coloring scheme of the folding page".
+- The button is on the kaleidoscopes too ("for each of the wallpaper groups"), though they have nothing to unfold.
+- No sentence on the screen (as in Zip it up since 3 Dec). The Folding's words for the Klein bottle, the re-cut
+  tiles and the copies go to a screen reader only.
+- The icon: a folded sheet of three panels.
+- Nothing of the page under the view is paused (as under Zip it up).
+
+### Not built
+
+- The tile is The Folding's first cut of each group at its own shape, not the shape the page's Length and Twist
+  cards have set.
+- The Folding's other cuts, its other prints, its plane view and its Lengths are not offered.
+- The simplified page has no Unfold (it has no Zip it up either).
+- Not tried: the iPad, a phone in the hand, Safari.
+
+### Checks
+
+`test/unfold.test.js`, eight tests (six wrong versions of `unfold.js`, all fail). One section of `tools/check.mjs`,
+23 checks: the two buttons and their corners, the view, the play on opening, Tile, Fold, the scrubber, the keys,
+the address both ways, all seventeen groups, eight surfaces that have none, reduced motion, night (seven wrong
+versions of the page built and run against it, all fail). Whole run on the mini: `node --test` 755 of 755;
+`tools/check.mjs`, 1355 checks, 1337 of the 1338 judged there pass, 17 `n/a` (frame timing).
+One check failed in the whole run, in a section this change does not touch (a rosette pinched out again ended at zoom 1.0000000000000007 where 1 is asked); its section passes when run alone, twice.
+
 ## Choices of mine he has not judged
 
+- Unfold (Sun 6 Dec 2026): "cut button" read as the Zip button, which moved to the lower left; a view over the
+  whole screen, not in place; it unfolds by itself once, Tile is asked for; the Paisley print; the button on the
+  kaleidoscopes too; no sentence on the screen; the icon. The list is in that section.
 - A rosette's Surface, and Zip it up's open end (Sun 6 Dec 2026): a turn rosette zipped from one wedge with no
   band; no Zip button where nothing is zipped; an end on a mirror written as an open stretch of the mirror's rim;
   "open end" for a flat surface's far side; the friezes' names; "Tap features" not shown where no cut can be made;
@@ -9099,6 +9197,8 @@ on the mini.
 
 ## Not built
 
+- Of Unfold (Sun 6 Dec 2026): the tile at the shape the Length and Twist cards have set; The Folding's other cuts
+  and prints; an Unfold on the simplified page. The list is in that section.
 - Of the rosette's Surface and Zip it up (Sun 6 Dec 2026): a look of its own for an open stretch of rim; the
   wedge of `n•` at its own angle; the zip of `n•` ending on the Surface's own cone; the frieze `2∗∞` as the flat
   surface to scale. The list is in that section.

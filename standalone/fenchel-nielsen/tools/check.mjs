@@ -11998,6 +11998,112 @@ section('his note of Sat 5 Dec 2026, 23:25: a pen\'s tap is a tap: it puts the c
 }, 6);
 
 // ---- dark
+// ---- Unfold (his note of Sat 5 Dec 2026, 23:29)
+section('his note of Sat 5 Dec 2026, 23:29: Unfold, at the Surface\'s upper right, opens a flat surface into its tile, and the tile makes the pattern', async () => {
+  const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  let { ctx: xc, page: P } = await open(phone, 'k=2222&tab=surface', true, true);
+  await rest(P);
+  const us = (pg = P) => pg.evaluate(() => window.fn.unfold.state());
+  const landed = async (pg = P) => { await pg.waitForFunction(() => { const u = window.fn.unfold.state(); return u.open && !u.playing && !u.holding; }, null, { timeout: 40000 }); await waitFrames(pg, 2); };
+  const corner = (pg = P) => pg.evaluate(() => {
+    const g = document.getElementById('stage3').getBoundingClientRect();
+    const box = (id) => { const e = document.getElementById(id); if (!e || e.hidden || getComputedStyle(e).display === 'none') return null; const r = e.getBoundingClientRect(); if (!(r.width > 0)) return null; const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { left: r.left - g.left, top: r.top - g.top, right: g.right - r.right, bottom: g.bottom - r.bottom, w: r.width, h: r.height, hit: !!h && (h === e || e.contains(h)) }; };
+    const b = document.getElementById('unf-open');
+    return { unf: box('unf-open'), zip: box('zip-open'), reset: box('reset3'), text: b.textContent.trim(), name: b.getAttribute('aria-label') || '', icon: !!b.querySelector('svg'), shut: document.getElementById('unfview').hidden, key: window.fn.state().unfold };
+  });
+  let c = await corner();
+  ok(c.key === '2222' && c.unf && c.unf.hit && c.unf.top < 12 && c.unf.right > 30 && c.unf.right < 60 && c.reset && c.reset.right < c.unf.right && c.unf.w >= 32 && c.unf.h >= 32 && c.text === '' && c.icon && /^Unfold/.test(c.name) && c.shut, 'on a flat surface a button stands at the Surface\'s upper right, left of the round arrow: a folded sheet with no word beside it; "Unfold" is its name for a reader', `(${Math.round(c.unf ? c.unf.right : -1)} px from the right, ${Math.round(c.unf ? c.unf.top : -1)} from the top; "${c.name}")`);
+  ok(c.zip && c.zip.hit && c.zip.left < 12 && c.zip.bottom < 12 && c.zip.top > 100, 'Zip it up has moved to the lower left corner', `(${Math.round(c.zip ? c.zip.left : -1)} px from the left, ${Math.round(c.zip ? c.zip.bottom : -1)} from the foot)`);
+  await P.evaluate(() => window.fn.setDecompose(true)); await waitFrames(P, 2);
+  c = await corner();
+  ok(!c.unf && !c.zip, 'with the scissors on neither is on the figure');
+  await P.evaluate(() => window.fn.setDecompose(false)); await waitFrames(P, 2);
+  await mainTab(P, 'pattern');
+  c = await corner();
+  ok(!c.unf || !c.unf.hit, 'under Pattern it is not there');
+  await mainTab(P, 'surface'); await rest(P);
+  await P.tap('#unf-open'); await P.waitForFunction(() => window.fn.unfold.state().open); await waitFrames(P, 2);
+  let u = await us();
+  let g = await P.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), root = r('unfview'), stg = r('unf-stage'), nav = r('unf-nav'), cap = r('unf-cap'), de = document.documentElement; return { covers: root.left <= 0 && root.top <= 0 && root.right >= innerWidth && root.bottom >= innerHeight, cls: de.classList.contains('unf-open'), held: getComputedStyle(de).overflowY === 'hidden', stage: stg.height, order: stg.bottom <= nav.top + 1 && nav.bottom <= innerHeight + 1, cap: cap.width <= 1.5 && cap.height <= 1.5, title: document.getElementById('unf-h').textContent.replace(/\s+/g, ' ').trim(), fold: r('unf-fold'), next: r('unf-next'), scrub: r('unf-scrub'), focus: document.activeElement && document.activeElement.id }; });
+  ok(u.open && u.id === '2222' && u.j === 0 && u.t === 1 && u.stop === 'surface' && u.shape === 'pillow' && u.print === 'shapes' && u.nonFinite === 0 && u.drawn && g.covers && g.cls && g.held && g.stage > 300 && g.order && g.title === 'Unfold 2222', 'a press opens a view over the whole screen, standing on the surface: The Folding\'s pillow in its Paisley print, the page held still under it', `(the picture ${Math.round(g.stage)} px tall; "${g.title}")`);
+  ok(u.labels.map((l) => l.text).join(' ') === '2 2 2 2' && u.edges >= 4 && u.cones === 4 && g.cap, 'its four cone points are marked 2, its seams drawn; no sentence is on the screen (the words are a reader\'s)', `(${u.edges} edges; said: "${u.words}")`);
+  ok(u.fold === 'Fold' && u.foldOff && u.next === 'Unfold' && !u.nextQuiet && g.fold.right <= g.scrub.left + 1 && g.scrub.right <= g.next.left + 1 && g.next.height >= 40 && g.fold.height >= 40 && u.ticks.filter((t) => t.main).map((t) => t.label).join(' | ') === 'surface | tile | pattern' && g.focus === 'unf-next', 'one line of controls, The Folding\'s: Fold at the left (gray on the surface), a scrubber surface — tile — pattern, and one button at the right that reads Unfold', `(${u.ticks.length} stops; the keyboard is on ${g.focus})`);
+  const seen = [];
+  for (let i = 0; i < 400; i++) { const v = await us(); seen.push(v.j); if (!v.playing && !v.holding && v.j > 0.01) break; await P.waitForTimeout(80); }
+  await landed(); u = await us();
+  const rising = seen.every((v, i) => i === 0 || v >= seen[i - 1] - 1e-9), steps = new Set(seen.map((v) => v.toFixed(3))).size;
+  let st = await state(P);
+  ok(u.stop === 'tile' && Math.abs(u.j - 0.5) < 1e-6 && u.t === 0 && u.tile === 0 && rising && steps >= 6 && u.nonFinite === 0, 'left alone, it unfolds by itself, once ("when I click it, it will just unfold"), and stops at the flat tile', `(${steps} places seen on the way, never back; ${u.foldSeconds} s of fold)`);
+  ok(u.next === 'Tile' && !u.nextQuiet && u.fold === 'Fold' && !u.foldOff && /[&]unf=0\.5(&|$)/.test(st.address) && u.labels.filter((l) => l.alpha >= 0.99).length >= 4, 'at the tile the button reads Tile ("a way to go next and do the tile"), and the address names the place', `(${st.address})`);
+  await P.tap('#unf-next'); await P.waitForFunction(() => window.fn.unfold.state().playing); await landed(); u = await us(); st = await state(P);
+  ok(u.stop === 'pattern' && u.j === 1 && u.shown === u.copies && u.copies === 23 && u.layers >= 2 && u.nextQuiet && !u.foldQuiet && u.frameRadius > 2 * u.tileRadius && /[&]unf=1(&|$)/.test(st.address), 'Tile lays the copies down layer by layer: the pattern; now Fold is the button that is lit', `(${u.copies} copies in ${u.layers} layers; the picture ${(u.frameRadius / u.tileRadius).toFixed(1)} tiles wide)`);
+  await P.tap('#unf-fold'); await P.waitForFunction(() => window.fn.unfold.state().playing); await landed(); u = await us(); st = await state(P);
+  ok(u.stop === 'surface' && u.j === 0 && u.t === 1 && u.foldOff && u.next === 'Unfold' && !/unf=/.test(st.address.replace(/unf=0(&|$)/, '')) && u.shown <= 1, 'Fold takes it all the way back: the copies gather, the tile folds, the pillow', `(${st.address})`);
+  await P.evaluate(() => window.fn.unfold.to(0.25)); await waitFrames(P, 3); u = await us();
+  g = await P.evaluate(() => { const r = document.getElementById('unf-range'); return { v: +r.value, max: +r.max, p: getComputedStyle(document.getElementById('unf-scrub')).getPropertyValue('--p').trim(), a: getComputedStyle(document.getElementById('unf-scrub')).getPropertyValue('--a').trim() }; });
+  ok(Math.abs(u.j - 0.25) < 1e-6 && Math.abs(u.t - 0.5) < 1e-6 && !u.playing && u.stop === null && Math.abs(g.v / g.max - 0.25) < 0.002 && u.nonFinite === 0, 'the scrubber stands anywhere between: half folded', `(the range at ${g.v} of ${g.max}; --p ${g.p}, --a ${g.a})`);
+  await P.keyboard.press('Escape'); await P.waitForFunction(() => document.getElementById('unfview').hidden); await waitFrames(P, 2);
+  g = await P.evaluate(() => ({ hidden: document.getElementById('unfview').hidden, focus: document.activeElement && document.activeElement.id, cls: document.documentElement.classList.contains('unf-open') }));
+  st = await state(P);
+  ok(g.hidden && !g.cls && g.focus === 'unf-open' && !/unf=/.test(st.address) && st.main === 'surface' && !(await us()).open, 'Escape closes it: the page is as it was, with the keyboard on the button it came from', `(${st.address})`);
+  await xc.close();
+
+  // a desk, by night, with the keys; an address that names a place
+  ({ ctx: xc, page: P } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=xx&tab=surface&unf=0.5', true, true));
+  await P.waitForFunction(() => { const v = window.fn.unfold.state(); return v.open && v.drawn; }); await waitFrames(P, 3);
+  u = await us();
+  ok(u.open && u.id === 'xx' && u.stop === 'tile' && !u.playing && !u.holding && u.plays === 0 && u.dark && u.shape === 'Klein bottle', 'an address may name the place (unf=0.5: the Klein bottle\'s flat tile), and then nothing plays by itself; by night', `(${(await state(P)).address})`);
+  await P.keyboard.press('ArrowLeft'); await P.waitForFunction(() => window.fn.unfold.state().playing); await landed(); u = await us();
+  ok(u.stop === 'surface' && u.j === 0 && /sewn through the wall/.test(u.words), 'the left arrow folds it: the Klein bottle, and a reader hears that its ends are sewn through the wall', `("${u.words}")`);
+  await P.keyboard.press('ArrowRight'); await P.waitForFunction(() => window.fn.unfold.state().playing); await P.waitForTimeout(500);
+  await P.keyboard.press(' '); await waitFrames(P, 3); u = await us();
+  const paused = u.j;
+  await P.waitForTimeout(300);
+  ok(!u.playing && paused > 0.005 && paused < 0.5 && Math.abs((await us()).j - paused) < 1e-9, 'the right arrow unfolds it, and the space bar holds it where it is', `(at ${paused.toFixed(3)})`);
+  await P.keyboard.press(' '); await P.waitForFunction(() => window.fn.unfold.state().playing); await landed(); u = await us();
+  ok(u.stop === 'tile' && Math.abs(u.j - 0.5) < 1e-6, 'and lets it go on, to the tile');
+  await P.click('#unf-close'); await P.waitForFunction(() => document.getElementById('unfview').hidden);
+  ok(!(await us()).open && !/unf=/.test((await state(P)).address), 'the cross closes it');
+  await xc.close();
+
+  // every flat surface, and no other
+  ({ ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=o&tab=surface', true, true));
+  const bad = [], kal = [], said = [];
+  for (const sig of ['o', '2222', '**', 'xx', '*x', '22x', '22*', '*2222', '2*22', '333', '442', '632', '3*3', '4*2', '*333', '*442', '*632']) {
+    await P.goto(base + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
+    await P.waitForFunction(() => window.fn && window.fn.unfold && window.fn.unfold.state().open && window.fn.unfold.state().drawn, null, { timeout: 30000 }); await waitFrames(P, 2);
+    const a = await us();
+    await P.evaluate(() => window.fn.unfold.to(0)); await waitFrames(P, 2);
+    const b = await us();
+    await P.evaluate(() => window.fn.unfold.to(0.3)); await waitFrames(P, 2);
+    const m = await us();
+    if (!(a.id === sig && a.stop === 'pattern' && a.shown === a.copies && a.copies >= 9 && a.copies <= 65 && a.nonFinite === 0 && b.nonFinite === 0 && m.nonFinite === 0 && b.j === 0 && a.print === 'shapes' && a.stats && a.stats.triangles > 0)) bad.push(sig);
+    if (a.a === 0) kal.push(sig + ' ' + (b.stop || '?') + (b.ticks[0] ? ' "' + b.ticks[0].label + '"' : ''));
+    said.push(`${sig} ${a.shape} ${a.copies}`);
+  }
+  ok(bad.length === 0, 'each of the seventeen wallpaper groups unfolds: its surface, its tile, its pattern, with no bad point on the way', `(${bad.length ? 'not: ' + bad.join(' ') : said.join('; ')})`);
+  ok(kal.length === 4 && kal.every((k) => /tile "tile = surface"$/.test(k)), 'a kaleidoscope has nothing to unfold: its tile is its surface, and the journey is the pattern opening along the mirrors', `(${kal.join('; ')})`);
+  const none = [];
+  for (const sig of ['237', '*532', '2*i', '22i', '5.', '*5.', 'o2', '2223']) {
+    await P.goto(base + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
+    await P.waitForFunction(() => window.fn && window.fn.state && !window.fn.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
+    const q = await corner();
+    if (q.unf || q.key !== null || !q.shut || (await us()).open) none.push(sig);
+  }
+  ok(none.length === 0, 'a surface that is not flat, a frieze and a rosette have no such button, and an address cannot open the view on them', `(${none.length ? 'wrong: ' + none.join(' ') : '237 ∗532 2∗∞ 22∞ 5• ∗5• o2 2223'})`);
+  await xc.close();
+
+  // reduced motion: nothing moves by itself, a press goes there at once
+  ({ ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 }, reducedMotion: 'reduce' }, 'k=333&tab=surface', true, true));
+  await rest(P);
+  await P.click('#unf-open'); await P.waitForFunction(() => window.fn.unfold.state().open); await P.waitForTimeout(900);
+  u = await us();
+  const r0 = u.j === 0 && !u.playing && !u.holding && u.plays === 0;
+  await P.click('#unf-next'); await waitFrames(P, 3); u = await us();
+  ok(r0 && u.stop === 'tile' && !u.playing && u.next === 'Tile', 'where motion is not wanted it stays on the surface, and Unfold goes to the tile at once');
+  await xc.close();
+}, 30);
+
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');

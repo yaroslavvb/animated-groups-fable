@@ -80,11 +80,11 @@ a { color: var(--accent); text-underline-offset: 2px; }
    screen and above Zip it up alike) */
 html.no-topline .fps-row { display: none; }
 /* (Zip it up covers the page: the counter stays where it stood, above the view, whose head stands a line lower for it) */
-html.zip-open .fps-row { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 4px); left: max(var(--pad), env(safe-area-inset-left, 0px)); right: max(var(--pad), env(safe-area-inset-right, 0px)); z-index: 62; }
-html.zip-open:not(.no-topline) .zip-head { padding-top: 22px; }
+html.zip-open .fps-row, html.unf-open .fps-row { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 4px); left: max(var(--pad), env(safe-area-inset-left, 0px)); right: max(var(--pad), env(safe-area-inset-right, 0px)); z-index: 62; }
+html.zip-open:not(.no-topline) .zip-head, html.unf-open:not(.no-topline) .unf-head { padding-top: 22px; }
 /* (the page under the view keeps the line's room, so that nothing in it moves while it is covered: the band at the foot
    of Spacesheep's frame stands on the end of the page, and without this it rose 16 px, over Zip and Unzip) */
-html.zip-open .app::before { content: ''; display: block; flex: none; height: 16px; }
+html.zip-open .app::before, html.unf-open .app::before { content: ''; display: block; flex: none; height: 16px; }
 .title-row { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
 .title-row h1 { flex: 0 1 auto; min-width: 0; margin: 0; }
 /* The title has its row to itself. The toy and the key for night or day stood at its far end until his notes of Fri 4
@@ -287,7 +287,7 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
      for the surface were at the left edge of the page while the one picture stood in its middle. His note with a
      picture of it, Sat 5 Dec 2026: "the heading is offset, which is a little displeasing on the browser". With the
      scissors on, the picture is at the left edge and so are they.) */
-  .app:has(> .work[data-dec="0"]) > .top, .app:has(> .work[data-dec="0"]) > .ctrl-bar, html:not(.zip-open) .app:has(> .work[data-dec="0"]) > .fps-row { width: calc((100% - 12px) * 2 / 3); margin-left: auto; margin-right: auto; }
+  .app:has(> .work[data-dec="0"]) > .top, .app:has(> .work[data-dec="0"]) > .ctrl-bar, html:not(.zip-open):not(.unf-open) .app:has(> .work[data-dec="0"]) > .fps-row { width: calc((100% - 12px) * 2 / 3); margin-left: auto; margin-right: auto; }
   .work[data-dec="1"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); --under: 156px; }
   .work[data-dec="1"][data-kind="B"] { --under: 214px; }
   /* (the main window keeps its place while the cards beside it are scrolled) */
@@ -334,7 +334,7 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
   html:not([data-simple="1"]):not(.toy) .app .work > .win > .bench { grid-column: 2; grid-row: 5; min-width: 0; border-top: 0; padding-top: 0; margin: 0 0 8px; }
   html:not([data-simple="1"]):not(.toy) .app .work > .side { grid-column: 2; grid-row: 6; }
   /* (the heading and the rows under it are as wide as the column, with the scissors on or off) */
-  html:not([data-simple="1"]):not(.toy) .app:has(> .work[data-dec="0"]) > .top, html:not([data-simple="1"]):not(.toy) .app:has(> .work[data-dec="0"]) > .ctrl-bar, html:not([data-simple="1"]):not(.toy):not(.zip-open) .app:has(> .work[data-dec="0"]) > .fps-row { width: auto; margin-left: 0; margin-right: 0; }
+  html:not([data-simple="1"]):not(.toy) .app:has(> .work[data-dec="0"]) > .top, html:not([data-simple="1"]):not(.toy) .app:has(> .work[data-dec="0"]) > .ctrl-bar, html:not([data-simple="1"]):not(.toy):not(.zip-open):not(.unf-open) .app:has(> .work[data-dec="0"]) > .fps-row { width: auto; margin-left: 0; margin-right: 0; }
   /* (the picture: all of the screen's height that is in sight, and it stays while the column is scrolled. Not over
      the whole screen: there the picture is the screen, by its own rule) */
   html:not([data-simple="1"]):not(.toy):not(.full) .app .slot-main { grid-column: 1; grid-row: 1 / -1; position: sticky; top: var(--side-top); width: 100%; height: calc(100vh - var(--side-top) - var(--side-bot) - var(--host-foot, 0px)); max-height: none; aspect-ratio: auto; border: 1px solid var(--hairline); border-radius: 8px; overflow: hidden; background: var(--ground); }
@@ -580,11 +580,12 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 
 /* ---- Zip it up (his ask, Thu 3 Dec 2026: "under "Surface", add an option launch interactive visualization to see
    how this surface is constructed using patches ... have a simple forward/backward navigation"). The button stands
-   on the surface, at its top left. The view covers the screen, whatever its size: a head, the stage, what the step
+   on the surface, at its lower left since Sun 6 Dec 2026 (it stood at the top left: his note of Sat 5 Dec, 23:29,
+   under Unfold below). The view covers the screen, whatever its size: a head, the stage, what the step
    did, and one row to step by. Nothing of it scrolls. */
 /* (the key is its icon alone since his note of Sat 5 Dec 2026, 10:46: "I can get rid of zip it up wording. Just the
    zipper icon is sufficient"; the words are its name for a screen reader, and what a pointer held over it is told) */
-.btn-zip { position: absolute; left: 8px; top: 8px; z-index: 3; width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: var(--ground); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; font-weight: 620; white-space: nowrap; cursor: pointer; }
+.btn-zip { position: absolute; left: 8px; bottom: 8px; z-index: 3; width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: var(--ground); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; font-weight: 620; white-space: nowrap; cursor: pointer; }
 @supports (background: color-mix(in srgb, red 50%, blue)) { .btn-zip { background: color-mix(in srgb, var(--ground) 84%, transparent); } }
 .btn-zip svg { display: block; width: 20px; height: 20px; color: var(--accent); }
 .btn-zip::after { content: ""; position: absolute; inset: -6px; }
@@ -595,7 +596,21 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 /* (nor on a surface whose patch has nothing to zip, a kaleidoscope's one tile: his note, Fri 4 Dec 2026, "when zip it
    up has zero steps, I should just not [show] that button") */
 .btn-zip[hidden] { display: none; }
-html.zip-open { overflow: hidden; }
+/* ---- Unfold (his note, Sat 5 Dec 2026, 23:29: "in the surface view right now ... I have a cut button that should be
+   moved in the lower corner, and in the upper right corner there should be an unfold button with an appropriate icon
+   ... the folding has the unfolding for all the wallpaper group [orbifolds], so incorporate it into this app").
+   The key he calls the cut button is read as the zipper, which stood at the surface's upper left: with the scissors
+   on, Cut stands at its lower left since 3 Dec, and the two are never up together. So the zipper stands at the lower
+   left now (above), and Unfold at the upper right, beside the round arrow, which keeps the corner it has on every
+   picture. A folded sheet is its icon. It is up on the seventeen flat surfaces without an end at infinity, and not
+   while cutting, as the zipper is not. */
+.btn-unf { position: absolute; right: 44px; top: 6px; z-index: 3; width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: var(--ground); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); cursor: pointer; }
+@supports (background: color-mix(in srgb, red 50%, blue)) { .btn-unf { background: color-mix(in srgb, var(--ground) 84%, transparent); } }
+.btn-unf svg { display: block; width: 20px; height: 20px; color: var(--accent); }
+.btn-unf::after { content: ""; position: absolute; inset: -6px 0 -6px -6px; }
+@media (hover: hover) { .btn-unf:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
+.work[data-dec="1"] .btn-unf, .btn-unf[hidden] { display: none; }
+html.zip-open, html.unf-open { overflow: hidden; }
 
 /* ---- The picture alone, on the whole screen (his note, Sat 5 Dec 2026, 11:10: "I should have a full screen button
    which just maximizes the current view to occupy the whole screen with ... no visible control, just the pattern ...
@@ -609,7 +624,7 @@ html.zip-open { overflow: hidden; }
 html.full { overflow: hidden; scrollbar-gutter: auto; }
 html.full .slot-main { position: fixed; left: 0; top: 0; right: 0; bottom: var(--host-foot, 0px); z-index: 90; width: auto; height: auto; min-height: 0; max-height: none; aspect-ratio: auto; background: var(--ground); }
 html.full .slot-main > .stage > canvas { border-radius: 0; }
-html.full .slot-main .btn-icon.on-stage, html.full .slot-main .btn-zip, html.full .slot-main #cut, html.full .slot-main .hint { display: none; }
+html.full .slot-main .btn-icon.on-stage, html.full .slot-main .btn-zip, html.full .slot-main .btn-unf, html.full .slot-main #cut, html.full .slot-main .hint { display: none; }
 .full-exit { display: none; }
 html.full .slot-main .full-exit { display: inline-grid; position: absolute; right: max(10px, env(safe-area-inset-right, 0px)); top: max(10px, env(safe-area-inset-top, 0px)); z-index: 6; width: 44px; height: 44px; border-radius: 50%; background: var(--ground); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
 @supports (background: color-mix(in srgb, red 50%, blue)) { html.full .slot-main .full-exit { background: color-mix(in srgb, var(--ground) 74%, transparent); } }
@@ -980,6 +995,63 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .zip-foot { flex: none; box-sizing: border-box; margin: 0; padding: 0 14px 8px; text-align: center; font-size: 13px; line-height: 1.3; color: var(--muted); }
 /* (a short screen, a phone held sideways: the words get two lines and the stage what is left) */
 @media (max-height: 520px) { .zip-foot { display: none; } .zip-head { padding-top: 4px; } .zip-step, .zip-nav .btn-icon { height: 40px; } }
+
+/* ---- The Unfold view (unfoldview.js): The Folding's journey for a flat surface, over the whole screen as Zip it up
+   is. A head, the stage, and one row: Fold, the scrubber from the surface through the flat tile to the pattern, and
+   the button that reads Unfold and then Tile (The Folding's transport, which he settled there on 15 Nov 2026: "maybe
+   the Unfold and Tile buttons should be in the same place so I can first unfold and then tile"). What is being done
+   is said to a screen reader and not shown, as in Zip it up since Thu 3 Dec. Nothing of the view scrolls. */
+.unfview { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; background: var(--ground); color: var(--ink); padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) calc(env(safe-area-inset-bottom, 0px) + var(--host-foot, 0px)) env(safe-area-inset-left, 0px); overscroll-behavior: contain; }
+.unfview[hidden] { display: none; }
+.unfview > * { width: 100%; max-width: 980px; }
+.unfview :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.unf-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px 2px 14px; }
+.unf-head h2 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 18px; line-height: 1.2; font-weight: 680; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unf-head .sig { margin-left: 6px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+.unf-head .btn-icon { width: 38px; height: 38px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
+.unf-stage { position: relative; flex: 1 1 auto; min-height: 120px; }
+.unf-stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline-offset: -3px; }
+.unf-stage > canvas:active { cursor: grabbing; }
+.unfview .labels { font-size: 13.5px; line-height: 1; font-weight: 680; color: var(--ink); text-shadow: 0 0 2px var(--ground), 0 0 2px var(--ground), 0 0 3px var(--ground); }
+.unfview .labels > * { position: absolute; left: 0; top: 0; white-space: nowrap; }
+.unf-cap { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+/* (the row: a 44 px box for the scrubber, the two buttons at its ends. The one a press would use next is solid, the
+   other its outlined twin: [data-quiet], unfoldview.js) */
+.unf-nav { --thumb: 22px; --tap: 44px; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 6px 10px 8px; container: unfnav / inline-size; }
+.unf-btn { flex: none; height: var(--tap); min-width: 86px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15.5px; font-weight: 650; line-height: 1; white-space: nowrap; cursor: pointer; }
+.unf-btn[data-quiet] { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
+.unf-btn:disabled { opacity: 0.4; cursor: default; }
+.unf-btn:not(:disabled):active { transform: translateY(1px); }
+/* (the scrubber, as The Folding draws it: a rail, a fill from the tile to the thumb either way, the stops' ticks with
+   the names of the three main ones above the rail, and the real range input on top; timeline.js takes the pointer,
+   so the whole box scrubs) */
+.unf-scrub { --a: 0.5; --rail-shift: 5px; position: relative; flex: 1 1 auto; min-width: 84px; height: var(--tap); display: block; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.unf-scrub[data-enhanced] { cursor: pointer; }
+.unf-rail, .unf-fill { position: absolute; left: calc(var(--thumb) / 2); top: calc(50% + var(--rail-shift) - 1px); height: 2px; border-radius: 1px; pointer-events: none; }
+.unf-rail { right: calc(var(--thumb) / 2); background: var(--faint); opacity: 0.5; }
+.unf-fill { left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * min(var(--p, 0), var(--a))); width: calc((100% - var(--thumb)) * max(var(--p, 0) - var(--a), var(--a) - var(--p, 0))); background: var(--accent); }
+.unf-ticks { position: absolute; left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); top: calc(50% + var(--rail-shift) + var(--thumb) / 2 + 2px); height: 4px; pointer-events: none; }
+.unf-ticks > i { position: absolute; top: 0; width: 2px; height: 4px; margin-left: -1px; border-radius: 1px; background: var(--faint); }
+.unf-ticks > i[data-main] { background: var(--muted); }
+.unf-ticks > i[data-main]::after { content: attr(data-label); position: absolute; bottom: calc(var(--thumb) + 8px); left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 13px; line-height: 13px; font-style: normal; font-weight: 500; white-space: nowrap; }
+.unf-ticks > i[data-main="start"]::after { left: calc(var(--thumb) / -2 + 1px); transform: none; }
+.unf-ticks > i[data-main="end"]::after { left: auto; right: calc(var(--thumb) / -2 + 1px); transform: none; }
+.unf-scrub > input[type="range"] { position: absolute; left: 0; top: calc(2 * var(--rail-shift)); width: 100%; height: calc(100% - 2 * var(--rail-shift)); margin: 0; padding: 0; border: 0; background: transparent; -webkit-appearance: none; appearance: none; outline: none; font-size: 16px; cursor: pointer; touch-action: none; }
+.unf-scrub[data-enhanced] > input[type="range"] { pointer-events: none; }
+.unf-scrub > input[type="range"]::-webkit-slider-runnable-track { border: 0; background: transparent; }
+.unf-scrub > input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: var(--thumb); height: var(--thumb); border: 2px solid var(--ground); border-radius: 50%; background: var(--accent); }
+.unf-scrub > input[type="range"]::-moz-range-track { height: 2px; border: 0; background: transparent; }
+.unf-scrub > input[type="range"]::-moz-range-thumb { box-sizing: border-box; width: var(--thumb); height: var(--thumb); border: 2px solid var(--ground); border-radius: 50%; background: var(--accent); }
+.unf-scrub > input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
+.unf-scrub > input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* (a narrow row, The Folding's steps: the buttons narrow first, then the middle name goes, then the buttons are as
+   narrow as their words, then no names: the buttons say which way each goes) */
+@container unfnav (max-width: 459px) { .unf-btn { min-width: 70px; padding: 0 8px; font-size: 15px; } }
+@container unfnav (max-width: 371px) { .unfview[data-fold="disc"] .unf-ticks > i[data-main="start"]::after { content: "surface"; } }
+@container unfnav (max-width: 351px) { .unf-ticks > i[data-main="mid"]::after { content: none; } }
+@container unfnav (max-width: 317px) { .unf-btn { min-width: 48px; padding: 0 4px; font-size: 14px; } .unf-btn.unf-next { min-width: 56px; } }
+@container unfnav (max-width: 271px) { .unf-ticks > i[data-main]::after, .unfview[data-fold="disc"] .unf-ticks > i[data-main="start"]::after { content: none; } }
+@media (max-height: 520px) { .unf-head { padding-top: 4px; } }
 
 /* ---- The toy (his note, Thu 3 Dec 2026: "As a high level comment, I should avoid needing to scroll on phone, the
    layout should be compact. Maybe add version "?toy" or something that simplifies the interface for no-scroll
