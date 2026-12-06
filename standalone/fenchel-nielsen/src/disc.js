@@ -1169,7 +1169,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           gap: o.gap || 0.5,
           levelGap: o.levelGap || 0,
           commas: glCommas ? o.commas : null,
-          chart, uhpAngle, lod, drsTier,
+          chart, uhpAngle, lod, drsTier, sceneR: o.sceneR || 0,
         });
       }
     }

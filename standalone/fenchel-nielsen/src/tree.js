@@ -1806,9 +1806,9 @@ export function createIncrementalTiler() {
   }
 
   // A set made ahead reaches this much further than asked, so that it still holds every tile in view once the view
-  // has gone on by less than that; it is asked for when the view is this far from the anchor (3.0 is where the
-  // tiles are walked afresh at the latest), or has come this long a way.
-  const Z_AHEAD_FITS = Math.cosh(AHEAD_MARGIN - 0.02), Z_AHEAD_AT = Math.cosh(2.5), TRAVEL_AHEAD_AT = 4.4;
+  // has gone on by less than that; it is asked for well before 3.0 so time-sliced post-frame chunks finish in slack
+  // without stalling a 120 Hz or 60 Hz frame.
+  const Z_AHEAD_FITS = Math.cosh(AHEAD_MARGIN - 0.02), Z_AHEAD_AT = Math.cosh(1.9), TRAVEL_AHEAD_AT = 3.6;
 
   function dropAhead() {
     const job = ahead;
@@ -1816,20 +1816,14 @@ export function createIncrementalTiler() {
     if (!job || !job.list) return;
     for (let i = 0; i < job.list.length; i++) releaseTile(job.list[i]);
     job.list = null;
-    if (!spareSet) spareSet = job.set;
+    if (!spareSet && job.set) spareSet = job.set;
   }
 
   /**
-   * Make the next set of tiles AHEAD, outside the frame that would have had to. A view that goes on leaves its anchor
-   * behind, and what is kept in the anchor's frame loses its digits with the distance; so the tiles are walked afresh,
-   * from the model's exact place, whenever the view is 3 from the anchor. That walk is twice an ordinary frame's
-   * script (2,000 tiles: 5 to 8 ms where 2.7 is usual), it came once in every 357 frames of a steady slide, and on a
-   * 60 Hz screen where the page has two or three milliseconds to spare that frame was not shown (his note of Fri 4
-   * Dec 2026: "if I hit Play ... I can see micro jerks once every couple of seconds. But the FPS is showing 60").
-   * Here the same walk, from the same exact place, is handed to `defer`, which runs it once the frame has been given
-   * to the browser; `warm(geo, tile)` then prepares what the caller keeps on a tile. update() takes the set over at
-   * its next call if the view is still within its margin, and drops it otherwise. Without `defer`, or if the set is
-   * not there in time, the walk happens inside the frame as before: nothing depends on the set made ahead.
+   * Make the next set of tiles AHEAD, outside the frame that would have had to, time-sliced across post-frame
+   * slack (`remainingMs` from loop.later) so a 1,500-tile walk + warm never blocks an 8.33 ms 120 Hz beat on iPad
+   * or a 16.67 ms beat on Safari. When `defer` invokes the callback with no `remainingMs` argument (e.g. unit tests
+   * or setTimeout fallback), runs synchronously to completion.
    */
   function makeAhead(geo, R, max, needM, cam, defer, warm, uf = null) {
     if (ahead) dropAhead();
@@ -1840,17 +1834,150 @@ export function createIncrementalTiler() {
       geo, R, max, needM, y: start.y, par: start.par,
       M: [sm[0], sm[1], sm[2], sm[3], sm[4], sm[5], sm[6], sm[7], sm[8]],
       cam: cam.slice(), uf: uf ? { ...uf } : null, aheadUf, set: null, list: null, done: false,
+      stage: 0, q: 0, warmIdx: 0,
+      zmax: 0, shmax: 0, zLimByY: null, useUf: null, uCoreNearZ: 0,
     };
-    defer(() => {
-      if (ahead !== job) return;
-      job.set = spareSet || new TileSet(1024);
-      spareSet = null;
-      job.set.clear();
-      job.list = [];
-      walk(geo, job, R + AHEAD_MARGIN, max, needM, job.set, job.list, aheadUf);
-      if (warm) for (let i = 0; i < job.list.length; i++) warm(geo, job.list[i]);
-      job.done = true;
-    });
+    const stepAhead = (remainingMs) => {
+      if (ahead !== job) return false;
+      const sliced = Number.isFinite(remainingMs) && remainingMs > 0 && typeof performance !== 'undefined';
+      const deadline = sliced ? performance.now() + Math.min(1.4, remainingMs) : Infinity;
+
+      if (job.stage === 0) {
+        job.set = spareSet || new TileSet(1024);
+        spareSet = null;
+        job.set.clear();
+        job.list = [];
+        const walkR = R + AHEAD_MARGIN;
+        job.zmax = Math.cosh(walkR);
+        job.shmax = Math.sinh(walkR);
+        const hc = geo.hc, nY = hc.length;
+        const zLimByY = new Float64Array(nY);
+        for (let y = 0; y < nY; y++) {
+          const H = hc[y];
+          zLimByY[y] = H.maxCoshR !== undefined ? job.zmax * H.maxCoshR + job.shmax * H.maxSinhR : Infinity;
+        }
+        job.zLimByY = zLimByY;
+        const first = acquireTile(job.y, job.par, needM);
+        mulInto(first.Mca, job.M, geo.C[job.y]);
+        copy9(first.Ma, job.M);
+        copy9(first.Mc, first.Mca);
+        if (needM) copy9(first.M, first.Ma);
+        const fx = first.Mc[2], fy = first.Mc[5], fz = first.Mc[8];
+        first.cx = fx; first.cy = fy; first.cz = fz;
+        let useUf = aheadUf;
+        if (useUf && !uhpPointInFrustum(useUf, fx, fy, fz)) useUf = null;
+        job.useUf = useUf;
+        const uCoreZ = useUf ? useUf.coreZ : 0;
+        job.uCoreNearZ = uCoreZ > 0 ? Math.cosh(Math.acosh(Math.max(1, uCoreZ)) + 2 * geoMaxHexR(geo) + 0.15) : 0;
+        first.inView = coshGapLe(hc[job.y], first.Mc[6], first.Mc[7], fz, job.zmax, job.shmax);
+        const fsl = 4e-13 * fz * fz;
+        job.set.addIdxXYZ(first.y, first.par, fx, fy, fz, fsl > 1e-6 ? fsl : 1e-6, 0);
+        job.list.push(first);
+        job.q = 0;
+        job.stage = 1;
+      }
+
+      if (job.stage === 1) {
+        const into = job.list, set = job.set, hc = geo.hc, nb = geo.nb, Ci = geo.Ci;
+        const zmax = job.zmax, shmax = job.shmax, zLimByY = job.zLimByY;
+        const useUf = job.useUf, uCoreNearZ = job.uCoreNearZ;
+        const uCos = useUf ? useUf.cosA : 0, uSin = useUf ? useUf.sinA : 0;
+        const uXMin = useUf ? useUf.xMin : -Infinity, uXMax = useUf ? useUf.xMax : Infinity;
+        const uMaxDen = useUf ? useUf.maxDen : Infinity, uSh = useUf ? useUf.sh : 0;
+        const uCoreZ = useUf ? useUf.coreZ : 0;
+        let q = job.q, processed = 0;
+        for (; q < into.length && into.length < max; q++) {
+          const t = into[q], list = nb[t.y][t.par], a = t.Mca;
+          const a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3], a4 = a[4], a5 = a[5], a6 = a[6], a7 = a[7], a8 = a[8];
+          let bMask = 0;
+          for (let k = 0; k < list.length; k++) {
+            const r = list[k], b = r.Mc, ry = r.y;
+            const b2 = b[2], b5 = b[5], b8 = b[8];
+            const cz = a6 * b2 + a7 * b5 + a8 * b8;
+            if (cz > zLimByY[ry]) { bMask |= 1; continue; }
+            let cx = 0, cy = 0, haveXY = false;
+            if (useUf && cz > uCoreZ) {
+              cx = a0 * b2 + a1 * b5 + a2 * b8;
+              cy = a3 * b2 + a4 * b5 + a5 * b8;
+              haveXY = true;
+              const rx = uCos * cx - uSin * cy;
+              const ryU = uSin * cx + uCos * cy;
+              const den = cz - ryU;
+              const coreBit = cz <= uCoreNearZ ? 1 : 0;
+              if (den > uMaxDen) { bMask |= 2 | coreBit; continue; }
+              if (rx < uXMin * den - uSh) { bMask |= 4 | coreBit; continue; }
+              if (rx > uXMax * den + uSh) { bMask |= 8 | coreBit; continue; }
+            }
+            const b0 = b[0], b1 = b[1], b3 = b[3], b4 = b[4], b6 = b[6], b7 = b[7];
+            const m6 = a6 * b0 + a7 * b3 + a8 * b6;
+            const m7 = a6 * b1 + a7 * b4 + a8 * b7;
+            if (!coshGapLe(hc[ry], m6, m7, cz, zmax, shmax)) { bMask |= 1; continue; }
+            if (!haveXY) {
+              cx = a0 * b2 + a1 * b5 + a2 * b8;
+              cy = a3 * b2 + a4 * b5 + a5 * b8;
+            }
+            const idx = into.length;
+            const sl = 4e-13 * cz * cz;
+            if (!set.addIdxXYZ(ry, r.par, cx, cy, cz, sl > 1e-6 ? sl : 1e-6, idx)) continue;
+            const m0 = a0 * b0 + a1 * b3 + a2 * b6;
+            const m1 = a0 * b1 + a1 * b4 + a2 * b7;
+            const m3 = a3 * b0 + a4 * b3 + a5 * b6;
+            const m4 = a3 * b1 + a4 * b4 + a5 * b7;
+            const nt = acquireTile(ry, r.par, needM);
+            const dMca = nt.Mca, dMc = nt.Mc, dMa = nt.Ma;
+            dMca[0] = m0; dMca[1] = m1; dMca[2] = cx;
+            dMca[3] = m3; dMca[4] = m4; dMca[5] = cy;
+            dMca[6] = m6; dMca[7] = m7; dMca[8] = cz;
+            dMc[0] = m0; dMc[1] = m1; dMc[2] = cx;
+            dMc[3] = m3; dMc[4] = m4; dMc[5] = cy;
+            dMc[6] = m6; dMc[7] = m7; dMc[8] = cz;
+            const ci = Ci[ry];
+            const c0 = ci[0], c1 = ci[1], c2 = ci[2], c3 = ci[3], c4 = ci[4], c5 = ci[5], c6 = ci[6], c7 = ci[7], c8 = ci[8];
+            dMa[0] = m0 * c0 + m1 * c3 + cx * c6;
+            dMa[1] = m0 * c1 + m1 * c4 + cx * c7;
+            dMa[2] = m0 * c2 + m1 * c5 + cx * c8;
+            dMa[3] = m3 * c0 + m4 * c3 + cy * c6;
+            dMa[4] = m3 * c1 + m4 * c4 + cy * c7;
+            dMa[5] = m3 * c2 + m4 * c5 + cy * c8;
+            dMa[6] = m6 * c0 + m7 * c3 + cz * c6;
+            dMa[7] = m6 * c1 + m7 * c4 + cz * c7;
+            dMa[8] = m6 * c2 + m7 * c5 + cz * c8;
+            if (needM) copy9(nt.M, dMa);
+            nt.cx = cx; nt.cy = cy; nt.cz = cz;
+            into.push(nt);
+            if (into.length >= max) break;
+          }
+          if (bMask) { t.isBoundary = true; t.bMask = bMask; }
+          if (sliced && (++processed & 63) === 0 && performance.now() >= deadline) {
+            job.q = q + 1;
+            return true;
+          }
+        }
+        job.q = q;
+        for (let u = q; u < into.length; u++) { into[u].isBoundary = true; into[u].bMask = 15; }
+        job.stage = 2;
+        if (sliced && warm && performance.now() >= deadline) return true;
+      }
+
+      if (job.stage === 2) {
+        if (warm) {
+          const into = job.list;
+          let wi = job.warmIdx, wCount = 0;
+          for (; wi < into.length; wi++) {
+            warm(geo, into[wi]);
+            if (sliced && (++wCount & 31) === 0 && performance.now() >= deadline) {
+              job.warmIdx = wi + 1;
+              return true;
+            }
+          }
+          job.warmIdx = wi;
+        }
+        job.stage = 3;
+        job.done = true;
+      }
+      return false;
+    };
+    defer(stepAhead);
     return job;
   }
 

@@ -114,6 +114,8 @@ uniform vec2 uPass; // (minAdd, mulAdd)
 uniform float uThin; // (0: as it was; 1: the outline's pass of a fine ribbon; 2: its colour's pass)
 uniform int uChart;
 uniform vec4 uUhp;  // (y0, S, cosA, sinA)
+uniform vec2 uFadeZ; // (z0, z1): smooth outer-boundary fade band so Voronoi collars never pop at sceneR
+uniform vec3 uCenterPt;
 
 out float vAcrossPx;
 out float vCapPx;
@@ -171,7 +173,9 @@ void main() {
   vCapPx = aMeta.z * aaPad;
   vHalfW = halfW;
   float thinFade = uThin > 2.5 ? min(1.0, max(0.2, w0) / 0.8) : (uThin > 0.5 ? min(1.0, w0 / 0.5) : 1.0);
-  vVis = smoothstep(1.05, 1.28, kWidth) * thinFade;
+  float cZ = dot(vec3(aT0.z, aT1.z, aT2.z), uCenterPt);
+  float edgeFade = (uChart != 1 && uChart != 3 && uFadeZ.y > uFadeZ.x) ? (1.0 - smoothstep(uFadeZ.x, uFadeZ.y, cZ)) : 1.0;
+  vVis = smoothstep(1.05, 1.28, kWidth) * thinFade * edgeFade;
   vCssPos = pos;
 
   gl_Position = vec4((2.0 * pos.x) / uSize.x - 1.0, 1.0 - (2.0 * pos.y) / uSize.y, 0.0, 1.0);
@@ -227,6 +231,7 @@ uniform float uThin;
 uniform vec3 uPt;
 uniform int uChart;
 uniform vec4 uUhp;
+uniform vec2 uFadeZ;
 
 out vec2 vLocalPx;
 out float vHalfW;
@@ -250,7 +255,8 @@ void main() {
   vLocalPx = off;
   vHalfW = halfW;
   float thinFade = uThin > 2.5 ? min(1.0, max(0.2, w0) / 0.8) : (uThin > 0.5 ? min(1.0, w0 / 0.5) : 1.0);
-  vVis = smoothstep(1.05, 1.28, k) * thinFade;
+  float edgeFade = (uChart != 1 && uChart != 3 && uFadeZ.y > uFadeZ.x) ? (1.0 - smoothstep(uFadeZ.x, uFadeZ.y, p.z)) : 1.0;
+  vVis = smoothstep(1.05, 1.28, k) * thinFade * edgeFade;
   vCssPos = pos;
   gl_Position = vec4((2.0 * pos.x) / uSize.x - 1.0, 1.0 - (2.0 * pos.y) / uSize.y, 0.0, 1.0);
 }`;
@@ -2763,9 +2769,13 @@ export function createChainGL(overlayCanvas) {
     } else {
       const sub = subdivideH2(poly);
       let maxZ = sub.maxZ || 1;
+      let sx = 0, sy = 0, sz = 0;
       for (let i = 0; i < poly.length; i++) {
         if (poly[i][2] > maxZ) maxZ = poly[i][2];
+        sx += poly[i][0]; sy += poly[i][1]; sz += poly[i][2];
       }
+      const mn = Math.sqrt(Math.max(1e-12, sz * sz - sx * sx - sy * sy));
+      const centerPt = (!poly.open && mn > 1e-6) ? [sx / mn, sy / mn, sz / mn] : [0, 0, 1];
       maxR = Math.acosh(Math.max(1, maxZ));
       maxScaleMul = Math.exp(maxR);
       sinhMaxR = Math.sinh(maxR);
@@ -2779,8 +2789,11 @@ export function createChainGL(overlayCanvas) {
         hi = createStripVao(sub.pts);
         hiFactor = 2.0 * maxScaleMul * sub.maxDs;
       }
+      entry = { collapsed: false, tiny, mid, lo, hi, hiFactor, maxExtent, maxR, maxScaleMul, sinhMaxR, expNegMaxR, centerPt };
+      polyCache.set(poly, entry);
+      return entry;
     }
-    entry = { collapsed: false, tiny, mid, lo, hi, hiFactor, maxExtent, maxR, maxScaleMul, sinhMaxR, expNegMaxR };
+    entry = { collapsed: false, tiny, mid, lo, hi, hiFactor, maxExtent, maxR, maxScaleMul, sinhMaxR, expNegMaxR, centerPt: [0, 0, 1] };
     polyCache.set(poly, entry);
     return entry;
   }
@@ -2941,7 +2954,7 @@ export function createChainGL(overlayCanvas) {
       motion = null, cones = null, mark = null, ink = null, mirrorInk = null, funnels = null, orders = null, frames = null, markUnit = null,
       lines = null, segs = null, glides = null, ideal = null,
       weave = null, woven = false, gap = 0.5, levelGap = 0, commas = null,
-      chart = 'disc', uhpAngle = 0, zoom = 1, lod = 0, drsTier = 0,
+      chart = 'disc', uhpAngle = 0, zoom = 1, lod = 0, drsTier = 0, sceneR = 0,
     } = args;
     const isEuclid = kind === 'E';
     const zWmax = Math.max(1, Number.isFinite(zoom) && zoom > 0 ? zoom : 1);
@@ -3863,8 +3876,18 @@ export function createChainGL(overlayCanvas) {
         gl.uniform1f(progObj.u.uRib2, (poly.rib || ribbon) * 2);
         gl.uniform1f(progObj.u.uWmax, (poly.wmax || 11.0) * zWmax);
         setChartUniforms(progObj.u, G, isEuclid);
+        if (progObj.u.uFadeZ !== undefined && progObj.u.uFadeZ !== null) {
+          if (!isEuclid && G.chartId !== 1 && sceneR > 2.5 && !poly.open) {
+            gl.uniform2f(progObj.u.uFadeZ, Math.cosh(sceneR - 0.65), Math.cosh(sceneR - 0.03));
+          } else {
+            gl.uniform2f(progObj.u.uFadeZ, 0.0, 0.0);
+          }
+        }
         if (entry.collapsed) {
           gl.uniform3f(progObj.u.uPt, entry.pt[0], entry.pt[1], entry.pt[2]);
+        } else if (progObj.u.uCenterPt !== undefined && progObj.u.uCenterPt !== null) {
+          const cp = entry.centerPt || [0, 0, 1];
+          gl.uniform3f(progObj.u.uCenterPt, cp[0], cp[1], cp[2]);
         }
         gl.uniform2f(progObj.u.uPass, minAdd, mulAdd);
         if (progObj.u.uThin) gl.uniform1f(progObj.u.uThin, thin === 3 ? 3 : (poly.fine ? thin : 0));

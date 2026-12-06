@@ -439,8 +439,8 @@ loop.configure({
     syncRebuildsSeen = sceneStats.fullRebuilds;
   },
 });
-// (the tiler's walk ahead waits for post-frame slack, after the frame's time has been read: loop.js, later)
-setSceneDefer((fn) => later('scene.ahead', fn));
+// (the tiler's walk ahead waits for post-frame slack, time-sliced to 1.4 ms so 120 Hz beats never skip: loop.js, later)
+setSceneDefer((fn) => later('scene.ahead', fn, 1.4));
 function sizeLatencyCanvas() {
   if (!fpsCanvas || !fpsCtx) return;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -2837,7 +2837,10 @@ function sceneRadius() {
   if (m.kind === 'E') return Math.min(20, disc.radius());
   let reach = 0;
   if (strandy() && collar && m.kind === 'H') for (const p of collar) if (p && p.reach > reach) reach = p.reach;
-  return Math.min(7.4, disc.radius() + Math.max(0, reach - 1));
+  // On Disc/Klein with WebGL2 chainGL, include a slight outer pad so the smooth boundary fade band sits
+  // right at the rim and outer Voronoi collars never pop in or out under Twist/Length sliders.
+  const glPad = disc.chainGL() && chartKind !== 'uhp' ? 0.35 : 0;
+  return Math.min(7.4, disc.radius() + Math.max(glPad, reach - 0.65));
 }
 const DRS_REST_MS = 120;
 const protoStats = {
@@ -2972,8 +2975,10 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, al
   if (slimFluid) {
     const hasArcs = m.kind === 'H' && cutsOf(m).some((c) => c.arc !== undefined);
     rBase = Math.min(rBase, hasArcs ? 3.8 : 3.4);
-  } else if (sliding) {
-    rBase = Math.min(rBase, 4.3);
+  } else if (sliding && (!disc.chainGL() || lodGov.jsEma >= 6 || (qualityNow && qualityNow.tier >= 2))) {
+    // Only trim scene radius during slider drag on slow/low-tier/2D paths so fast WebGL2 Voronoi/chainmail
+    // never drops outer rings when grabbing a Twist or Length slider.
+    rBase = Math.min(rBase, 5.0);
   }
   const useDirCull = m.kind === 'H' && !m.st.elementary && !preRaw && !paneOn && lodGov.jsEma > 4.5 && lodGov.lod >= 0.25 && lodGov.hasDir;
   let dirCull = null;
@@ -3128,7 +3133,7 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, al
   scStale = false;
   scMoves = moves;
   scKey = encode(m);
-  return { raw, frames, euclidCommas, onlyLines: false };
+  return { raw, frames, euclidCommas, onlyLines: false, rBase };
 }
 function ensureScene() {
   if (!m) return null;
@@ -3329,7 +3334,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     return;
   }
   const t1 = performance.now();
-  let raw, frames, euclidCommas = null, onlyLinesUsed = false;
+  let raw, frames, euclidCommas = null, onlyLinesUsed = false, sceneR = 0;
   const nF = feats.length;
   const isMD = m.kind === 'H' && !!m.st.mirrorDouble;
   const extraCorners = m.kind === 'H' && !isMD ? m.st.corners || [] : [];
@@ -3357,6 +3362,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     frames = built.frames;
     euclidCommas = built.euclidCommas;
     onlyLinesUsed = !!built.onlyLines;
+    sceneR = built.rBase || 0;
     times.scene = performance.now() - t1; times.cones = sc.cones.length;
     perf.setCount('cones', sc.cones.length);
   } finally {
@@ -3429,7 +3435,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
       preview: sel.length === 2 ? pv : null,
       names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(extraCorners.map(() => null)),
       rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion,
-      lod: onlyLinesUsed ? Math.max(lodGov.lod, 0.3) : lodGov.lod, drsTier: lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom,
+      lod: onlyLinesUsed ? Math.max(lodGov.lod, 0.3) : lodGov.lod, drsTier: lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom, sceneR,
     });
     if (!onlyLinesUsed && decomposing) tagsSeeded = true;
   } finally {

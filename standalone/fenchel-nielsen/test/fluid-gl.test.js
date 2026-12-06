@@ -52,7 +52,7 @@ test('module exports expected constants, factory, and shader registry', () => {
 
 test('all GLSL shaders use valid #version 300 es syntax and consistent uniforms/UBO', () => {
   const shaderEntries = Object.entries(FLUID_SHADERS).filter(([k, v]) => (k.endsWith('_VS') || k.endsWith('_FS')) && typeof v === 'string');
-  assert.equal(shaderEntries.length, 27);
+  assert.equal(shaderEntries.length, 28);
 
   for (const [name, src] of shaderEntries) {
     assert.ok(src.startsWith('#version 300 es\n'), `${name}: must start with #version 300 es`);
@@ -449,7 +449,7 @@ test('lazy WebGL2 setup, domain baking, simulation step, render, and context los
     };
     const hDomain = { kind: 'H', walls: [wall], rBox: 0.9, splatRadius: 0.14 };
     f.setDomain(hDomain, { preserve: false });
-    assert.equal(env.events.programsCompiled, 20);
+    assert.equal(env.events.programsCompiled, 21);
     assert.equal(env.events.uniformBlockBindings, 5);
     assert.deepEqual(f.stats().domHalf, [0.9, 0.9]);
     f.setDomain({ ...hDomain, domCenter: [0.01, 0.3], domHalf: [0.27, 0.64] }, { preserve: true, remapM: [1, 0, 0, 0, 1, 0, 0, 0, 1] });
@@ -1684,6 +1684,38 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
     assert.equal(f.stats().dyeRes, 512);
     f.render({ W: 1280, H: 800, dpr: 2, chart: 'klein', zoom: 1, picToDom: picToDomMatrix(mIii, dIii), dark: true });
     assert.equal(f.stats().dyeRes, 1024, '*iii Klein upgrades to 1024x1024 dye grid');
+    assert.equal(f.stats().simRes, 224, '*iii Klein upgrades to 224x224 sim grid');
+
+    // 4. Rosette (3.) upgrades both simRes (256 desktop) and dyeRes (1024 desktop) for wallpaper-class crispness
+    const mRos = makeModel(parseSignature('3.'));
+    const dRos = buildFluidDomain(mRos);
+    f.setDomain(dRos, { preserve: false });
+    assert.equal(f.stats().simRes, 256, 'desktop rosette upgrades to 256x256 sim grid');
+    assert.equal(f.stats().dyeRes, 1024, 'desktop rosette upgrades to 1024x1024 dye grid');
+
+    // 5. Fast hyperbolic scrolling uses precompiled 2-pass FLOW_FLUID_H_FS across disc, klein, and uhp with 0 new compiles
+    f.setDomain(d3333, { preserve: false });
+    const compiledBefore = env.events.programsCompiled;
+    const M0 = picToDomMatrix(m3333, d3333);
+    const M1 = {
+      kind: 'H',
+      M: [1.12, 0.08, 0.51, 0.08, 1.02, 0.14, 0.51, 0.14, 1.13],
+      flip: false,
+    };
+    for (const chart of ['disc', 'klein', 'uhp']) {
+      assert.equal(f.render({
+        W: 1200,
+        H: 900,
+        dpr: 2,
+        chart,
+        zoom: 1,
+        picToDom: M1,
+        before: M0,
+        shut: { K: 6, apart: 1, small: false },
+        dark: true,
+      }), true, `2-pass hyperbolic flow blur renders cleanly on ${chart}`);
+    }
+    assert.equal(env.events.programsCompiled, compiledBefore, 'FLOW_FLUID_H_FS is precompiled in ensure2DResources (0 first-drag compile hitch)');
   } finally {
     env.restore();
   }

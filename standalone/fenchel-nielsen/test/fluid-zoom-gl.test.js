@@ -172,18 +172,18 @@ test('createFluidGL lazily activates nested zoom solver on zoomed 3*3 wallpaper 
     f.setVisible(true);
     const d33 = buildFluidDomain(makeModel(parseSignature('3*3')));
     f.setDomain(d33, { preserve: false, burst: false });
-    assert.equal(env.events.programsCompiled, 20, '1x wallpaper compiles 0 zoom shaders');
+    assert.equal(env.events.programsCompiled, 21, '1x wallpaper compiles 0 zoom shaders');
     assert.equal(f.stats().zoomActive, false);
 
     // 1x render keeps zoom solver inactive and uncompiled
     const idVi = [1, 0, 0, 0, 1, 0, 0, 0, 1];
     assert.equal(f.render({ W: 1200, H: 900, dpr: 2, chart: 'disc', zoom: 1, picToDom: { kind: 'E', Vi: idVi }, dark: true }), true);
-    assert.equal(env.events.programsCompiled, 20);
+    assert.equal(env.events.programsCompiled, 21);
     assert.equal(f.stats().zoomActive, false);
 
     // Zoomed 4.5x render on 3*3 lazily compiles remapP (512->1024 adaptive dye) + 9 nested child programs
     assert.equal(f.render({ W: 1200, H: 900, dpr: 2, chart: 'disc', zoom: 4.5, picToDom: { kind: 'E', Vi: idVi }, dark: true }), true);
-    assert.equal(env.events.programsCompiled, 30, 'zoomed wallpaper lazily compiles remapP + 9 zoom programs');
+    assert.equal(env.events.programsCompiled, 31, 'zoomed wallpaper lazily compiles remapP + 9 zoom programs');
     assert.equal(f.stats().zoomActive, true);
     assert.ok(f.stats().zoomSpan > 0 && f.stats().zoomSpan < 2.2, `child span ${f.stats().zoomSpan} tightly frames 4.5x view`);
 

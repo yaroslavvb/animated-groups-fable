@@ -489,12 +489,12 @@ uniform float uTime;`,
   vec3 k4 = vec3(-14.1, 9.7, 13.8);
   vec3 k5 = vec3(23.5, -19.8, 18.2);
   vec3 k6 = vec3(-18.7, -22.4, 21.6);
-  g += cos(dot(k1, p) + 1.35 * t) * k1 * 0.095;
-  g += cos(dot(k2, p) - 1.15 * t + 1.7) * k2 * 0.085;
-  g += cos(dot(k3, p) + 1.95 * t + 0.9) * k3 * 0.055;
-  g += cos(dot(k4, p) - 1.70 * t + 2.6) * k4 * 0.050;
-  g += cos(dot(k5, p) + 2.65 * t + 3.8) * k5 * 0.028;
-  g += cos(dot(k6, p) - 2.40 * t + 5.1) * k6 * 0.025;
+  g += cos(dot(k1, p) + 0.30 * t) * k1 * 0.095;
+  g += cos(dot(k2, p) - 0.25 * t + 1.7) * k2 * 0.085;
+  g += cos(dot(k3, p) + 0.42 * t + 0.9) * k3 * 0.055;
+  g += cos(dot(k4, p) - 0.36 * t + 2.6) * k4 * 0.050;
+  g += cos(dot(k5, p) + 0.55 * t + 3.8) * k5 * 0.028;
+  g += cos(dot(k6, p) - 0.48 * t + 5.1) * k6 * 0.025;
   return cross(p, g);
 }
 `,
@@ -513,24 +513,26 @@ uniform float uTime;`,
   vec2 n = gLen > 1e-6 ? grad / gLen : vec2(0.0);
   vec3 v0 = textureLod(uVelocity, p, 0.0).xyz;
   float sp0 = length(v0);
-  float effCurl = uCurlStrength > 0.0 ? max(uCurlStrength * 4.5, uCurlStrength + 18.0) : 0.0;
+  float effCurl = uCurlStrength > 0.0 ? max(uCurlStrength * 1.8, uCurlStrength + 5.0) : 0.0;
   vec3 vortForce = (n.y * e1 - n.x * e2) * (effCurl * cC * uDt);
   vec3 eddyForce = vec3(0.0);
-  if (uCurlStrength > 0.0 && sp0 > 0.08) {
-    float flowAct = smoothstep(0.08, 1.35, sp0);
+  if (uCurlStrength > 0.0 && sp0 > 0.05) {
+    float flowAct = smoothstep(0.05, 0.90, sp0);
     float shear = smoothstep(0.004, 0.08, abs(cC) + gLen);
-    float eddyScale = flowAct * (0.55 + 1.25 * shear) * clamp(uCurlStrength / 6.0, 0.25, 2.2);
-    eddyForce = sphereCurlNoise(p, uTime) * (2.6 * eddyScale * uDt);
+    float eddyScale = flowAct * (0.45 + 0.85 * shear) * clamp(uCurlStrength / 6.0, 0.25, 1.8);
+    eddyForce = sphereCurlNoise(p, uTime) * (0.45 * eddyScale * uDt);
   }
   vec3 force = vortForce + eddyForce;
   float fLen = length(force);
-  float fCap = 0.45 * max(0.6, sp0);
+  float fCap = 0.28 * max(0.3, sp0);
   if (fLen > fCap) force *= fCap / fLen;
   vec3 vel = v0 + force;
   vel -= dot(vel, p) * p;
   float sp = length(vel);
+  // Conserve flow speed so spherical vorticity + curl eddies wind plumes without speeding them up.
+  float maxSp = min(28.0, sp0 * 1.006 + 0.006);
   if (!(sp >= 0.0)) vel = vec3(0.0);
-  else if (sp > 28.0) vel *= 28.0 / sp;
+  else if (sp > maxSp) vel *= maxSp / sp;
   return vec4(vel, 1.0);`,
 };
 

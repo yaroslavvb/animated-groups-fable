@@ -290,3 +290,30 @@ test('a long slide takes its tiles from a set made ahead: the tiles of a fresh w
     }
   }
 });
+
+test('time-sliced makeAhead yields under a finite slack budget and still swaps ahead with zero synchronous rebuilds', () => {
+  const m = makeModel(parseSignature('3333'));
+  const tiler = createIncrementalTiler();
+  const R = 5.6;
+  const queue = [];
+  let rebuilt = 0, swapped = 0, slices = 0;
+  for (let k = 0; k < 340; k++) {
+    const ang = 0.2 + 0.002 * k;
+    shift(m, mul(mul(rot(ang), tx(0.025)), rot(-ang)));
+    fence(m);
+    if (k % 25 === 24) settle(m);
+    const res = tiler.update(m.geo, R, null, null, { needM: false, defer: (fn) => queue.push(fn) });
+    if (res.rebuilt) rebuilt++;
+    if (res.swapped) swapped++;
+    // Run at most one 0.45 ms slack slice per frame to force multi-frame yielding while finishing inside AHEAD_MARGIN
+    if (queue.length) {
+      const fn = queue.shift();
+      slices++;
+      const more = fn(0.25);
+      if (more === true) queue.push(fn);
+    }
+  }
+  assert.equal(rebuilt, 1, `expected only initial walk inside frame, got ${rebuilt}`);
+  assert.ok(swapped >= 2, `expected time-sliced ahead swaps, got ${swapped}`);
+  assert.ok(slices > swapped, `expected multi-slice yielding (${slices} slices across ${swapped} swaps)`);
+});

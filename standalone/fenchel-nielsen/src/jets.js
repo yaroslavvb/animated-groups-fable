@@ -1273,6 +1273,20 @@ export function buildJets(model, domain, sc = null) {
       jets.push({ index: jets.length, kind: nz.kind, fi: nz.fi, order: nz.order, part: nz.part || 0, sway: 0.45, gain: 1, turn: 0, radius: r, base: r, sub: 0, up: 0, moved: 1, slot, q, ahead, left, copies: distinctH(rawCopies, r, q) });
     }
   }
+  // Normalize default-view screen turbulence speed across spheres, wallpapers, friezes, and hyperbolic
+  // orbifolds relative to the wallpaper baseline (2222: base=0.056 at scaleE=R/2.35).
+  // Rosettes keep their own calibrated open-plane reach so streams still light all four corners of the 2.88 plane.
+  if (!(K === 'E' && domain.rosette)) {
+    const screenScale = K === 'S' ? 1.0 : K === 'E' ? 1 / 2.35 : 0.5;
+    const refProd = 0.056 / 2.35;
+    for (const j of jets) {
+      const prod = (j.base || j.radius) * screenScale;
+      if (prod > 1e-6) {
+        const norm = clamp(Math.pow(refProd / prod, 0.82), 0.28, j.up ? 1.0 : 1.85);
+        if (Math.abs(norm - 1) >= 1e-3) j.gain *= norm;
+      }
+    }
+  }
   // (the colours: a feature's own, in the order the page colours its features. The second jet of a cusp keeps its
   // first one's, and so does a jet that stands in for a feature out by the rim; jets that share a feature
   // otherwise, as the corners of one crown, take the next colours free.)
