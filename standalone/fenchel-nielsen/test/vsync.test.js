@@ -589,13 +589,17 @@ test('where the browser\'s times are the count, a lateness of the page waits for
 
 test('the end-of-frame clock reads the time first, then runs what was put off', async () => {
   const seen = [];
+  // (as long as it takes, up to two seconds: on a machine that is busy 20 ms were not always enough, and the run of
+  // Sat 5 Dec 2026 on the mini, with another session's work beside it, found nothing there yet)
+  const until = async (n) => { for (let i = 0; i < 200 && seen.length < n; i++) await new Promise((r) => setTimeout(r, 10)); };
   const clock = createFrameEndClock((n, at) => seen.push(['ended', n, at > 0]));
   clock.arm(7);
   clock.after(() => seen.push(['after']));
-  await new Promise((r) => setTimeout(r, 20));
+  await until(2);
   assert.deepEqual(seen, [['ended', 7, true], ['after']]);
   clock.after(() => seen.push(['alone']));           // (with no frame armed, what is put off still runs)
-  await new Promise((r) => setTimeout(r, 20));
+  await until(3);
+  await new Promise((r) => setTimeout(r, 20));       // (and nothing more comes after it)
   assert.deepEqual(seen[2], ['alone']);
   assert.equal(seen.length, 3);
   clock.close();

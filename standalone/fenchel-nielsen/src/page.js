@@ -158,8 +158,9 @@ let patZoom = 1, frameZoomChanged = false, zKeyHeld = false;
 const isTypingTarget = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable));
 /** The picture is where he put it again (a drag, Centre, a Cut, another slider): the line about the slide goes. */
 const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
-// the print: the chainmail (what a page opens with: his ask of Mon 30 Nov 2026, "make the chainmail setting the
-// default visualizer") or commas (plain: his ask of 29 Nov); the commas' angles, sizes and outlines
+// the print: the chainmail (what an address that names no print shows: his ask of Mon 30 Nov 2026, "make the
+// chainmail setting the default visualizer") or commas (plain: his ask of 29 Nov); the commas' angles, sizes and
+// outlines. What the page opens in with no address is HOME_PRINT, below.
 const print = { kind: 'chain', theta: [], size: [], polys: [], corner: [], cornerSize: [] };
 /**
  * The prints the pattern can be drawn in (his ask of Wed 2 Dec 2026: "instead of Voronoi, have a clickable thing ...
@@ -182,7 +183,8 @@ const isFrieze = (model) => !!model && model.kind === 'E' && !!model.st && !!mod
  * ... For the visualizations, feel free to omit the ones that don't make sense, but . (infinite eucledian) and the jets
  * pattern is the most important visualizations"). It has one point and no cell to repeat, so the prints made of cells
  * or of bands have nothing to draw: it has the Jets (what it opens in), the Fluid and the commas; and where the fluid
- * cannot carry its symmetries (more than twelve of them: beyond 12• and ∗6•), the commas alone.
+ * cannot carry its symmetries (more than twelve of them: beyond 12• and ∗6•), the commas alone. Its list offers the
+ * Jets and the commas: the Fluid left every list on Sat 5 Dec 2026, and an address that names it still shows it.
  */
 const isRosette = (model) => !!model && model.kind === 'E' && !!model.st && !!model.st.rosette;
 const rosetteFlows = (model) => isRosette(model) && rosetteStreams(model.st.rosette);
@@ -190,11 +192,21 @@ const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'je
 /** A print this surface cannot be drawn in at all (a rosette's: all but its three, and without a fluid all but the commas). */
 const noPrintOn = (model, kind) => isRosette(model) && (kind !== 'commas' && (!(kind === 'fluid' || kind === 'jets') || !rosetteFlows(model)));
 /**
- * The print he wants: the one he chose from the list, or an address named, or else the chainmail. It is the print
- * that is up (print.kind), but for a frieze it cannot show: there the commas are up, and the print he wants comes
- * back with the next surface that is no frieze.
+ * The print the page opens in when no address says otherwise, and the one a surface typed or picked comes up in
+ * until he chooses another: the Jets (his note of Sat 5 Dec 2026, 16:31: "Make the jets the default view, so when I
+ * open the app, it opens in jets right away"). It was the chainmail since Mon 30 Nov. An address that names no print
+ * still shows the chainmail (defaultPrintOf), as every address written before that day does: what an address shows
+ * does not change under it. The simplified page keeps the chainmail; so does a browser with no WebGL2, where no
+ * fluid can run (the boot, at the foot of this file, sees to that once the pictures' canvases are known).
  */
-let printWant = 'chain';
+const HOME_PRINT = SIMPLE ? 'chain' : 'jets';
+/**
+ * The print he wants: the one he chose from the list, or an address named (the chainmail, if it named none), or else
+ * the print the page opens in. It is the print that is up (print.kind), but for a frieze it may not show: there the
+ * commas are up in place of a print made of cells or bands, and the print he wants comes back with the next surface
+ * that is no frieze.
+ */
+let printWant = HOME_PRINT;
 const poorOnFrieze = (kind) => kind !== 'commas' && kind !== 'fluid' && kind !== 'jets';
 /** Is the print made of strands laid at every copy of every feature (the chainmail and its kin)? */
 const strandy = () => print.kind !== 'commas' && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && print.kind !== 'jets';
@@ -4491,8 +4503,10 @@ function printOpts() {
   return printMenuEl ? [...printMenuEl.querySelectorAll('.print-opt')] : [];
 }
 /**
- * The list offers the chainmail, the commas, the weave, kagome, pebbles, fluid, and jets. Rings and Ripples left it on
- * Wed 2 Dec 2026; an address that names one of them still shows it, and the list then has its name too.
+ * The list offers the Jets, then the chainmail, the commas, the weave, kagome and pebbles (his note of Sat 5 Dec 2026,
+ * 16:31: "rearrange it so jets is at the top, and I can get rid of the ... other one": the Fluid, which the Jets' own
+ * pencil stands in for). Rings and Ripples left it on Wed 2 Dec 2026, the Fluid on Sat 5 Dec; an address that names
+ * one of them still shows it, and the list then has its name too.
  */
 function listed(kind) {
   if (!PRINTS.includes(kind)) return;
@@ -4814,6 +4828,9 @@ loop.bindVisibility(document, {
 // (the screen's own count: where the address asks for it, or says not to; otherwise as this browser last had it)
 { let kept = false; try { kept = localStorage.getItem(SCREEN_KEY) === '1'; } catch { /* nothing kept */ } if (syncCfg.screen !== null) setScreenWatch(syncCfg.screen); else if (kept) setScreenWatch(true, { keep: false }); }
 { const asked = [toyOf(location.hash), toyOf(location.search)].find((t) => t !== null); setToy(asked !== undefined ? asked : false, { quiet: true }); }
+// (no address: the page opens in the print it is at home in, the Jets; without WebGL2 no fluid runs, and it opens in
+// the chainmail as it did)
+if (printWant === 'jets' && !chainGl) printWant = 'chain';
 { const d = decode(location.hash); if (d) openLook(d, location.hash); else load(makeModel([3, 3, 3, 3])); }
 sizeLatencyCanvas();
 fitMain();

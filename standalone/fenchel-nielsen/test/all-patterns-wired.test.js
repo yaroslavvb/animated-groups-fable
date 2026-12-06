@@ -252,7 +252,16 @@ test('simple.template.html & page.template.html expose #print options compatible
   for (const p of ALL_PRINTS) {
     assert.ok(simpleHtml.includes(`value="${p}"`), `simple.template.html has option ${p}`);
   }
-  for (const p of ['chain', 'commas', 'weave', 'kagome', 'pebbles', 'fluid', 'jets']) {
-    assert.ok(pageHtml.includes(`data-print="${p}"`) || pageHtml.includes(`value="${p}"`), `page.template.html has option ${p}`);
-  }
+  // (the page's list: the Jets at its head, then the five prints made of the surface's own cells and bands. The Fluid
+  // left it on Sat 5 Dec 2026, at his note of 16:31, "rearrange it so jets is at the top, and I can get rid of the ...
+  // other one"; Rings and Ripples had left on Wed 2 Dec. An address that names one of those three still shows it, and
+  // page.js then puts its name back in the list: `listed`.)
+  const inList = [...pageHtml.matchAll(/class="print-opt"[^>]*data-print="([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(inList, ['jets', 'chain', 'commas', 'weave', 'kagome', 'pebbles'], 'page.template.html lists the Jets first and no Fluid');
+  assert.equal((pageHtml.match(/class="print-opt"[^>]*aria-checked="true"/g) || []).length, 1, 'one print is ticked in the template');
+  assert.match(pageHtml, /class="print-opt"[^>]*data-print="jets"[^>]*aria-checked="true"/, 'and it is the Jets, what the page opens in');
+  const pageJs = fs.readFileSync(new URL('../src/page.js', import.meta.url), 'utf8');
+  assert.match(pageJs, /function listed\(kind\) \{\n  if \(!PRINTS\.includes\(kind\)\) return;/, 'page.js still lists a print an address names');
+  assert.match(pageJs, /const PRINTS = \['chain', 'commas', 'weave', 'kagome', \.\.\.CELL_PRINTS, 'fluid', 'jets'\];/, 'and still knows the Fluid');
+  assert.match(pageJs, /const HOME_PRINT = SIMPLE \? 'chain' : 'jets';\n/, 'the full page opens in the Jets, the simplified one in the chainmail');
 });

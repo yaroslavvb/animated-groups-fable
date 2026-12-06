@@ -2136,3 +2136,38 @@ checks. On the Intel: that section, and the row looked at, at 320 px.
 **Not tried:** a real phone, the iPad, Safari; the 120 Hz run on the mini, skipped at his word of 3 Dec.
 
 **Still open in this session:** the list of the entry before this one, less this note.
+
+## Sat 5 Dec 2026, 16:31, his note with the page open: the Jets as the default view
+
+(Session `cca6d512`, on the Intel. A spoken note; its two transcripts agree but for small words. README, "The page
+opens in the Jets".)
+
+> Make the jets the default view, so when I open the app, it opens in jets right away. And also make it, uh,
+> rearrange it so jets is at the top, and I can get rid of the, the other one because the, the flow. So just have
+> the jet, the jets, uh, and get rid of flow link
+
+→ The page with no address opens in the Jets, and a surface typed or picked comes up in them until he chooses
+another print. The list reads Jets, Voronoi, Commas, Weave, Kagome, Pebbles: the Jets at its head, and the Fluid
+(as I take "the other one", "flow link") gone from it; an address that names the Fluid still shows it. An address
+with no print in it still opens in the chainmail, as it did when it was written.
+
+**His to judge:** an address with no print in it left in the chainmail (94 links of his own pages are such; a tab
+left in the chainmail and reloaded stays in it), where the change of 30 Nov moved every such address to the new
+print; "the other one" taken to be the Fluid, and the Fluid kept for an address that names it; a frieze typed or
+picked in the Jets; the page opening without the marks, as the Jets have them; nothing run ahead, so the picture
+fills in its first seconds; the simplified page left in the chainmail.
+
+**Found on the way:** in a browser with no WebGL2 the page did not come up at all, since its first day: the
+stand-in for a 3D stage that cannot draw had no `setTheme`. It has one, and the page opens there in the chainmail.
+
+**Checked.** On the mini: `node --test`, 686 of 686; the whole of `tools/check.mjs`, 1141 checks in 71 sections, 1125 of the 1125 judged there pass and 16 are `n/a` (frame timing). The new section has 11
+checks; fourteen older ones were brought to it, and two that a busy machine could fail were made to wait. On the
+Intel: the new section, and the opening looked at by day and by night, on a desk and at a phone's width.
+
+**Not tried:** a real phone, the iPad, Safari; the 120 Hz run on the mini, skipped at his word of 3 Dec.
+
+**Still open in this session:** the rosettes as whole planes (17:03); room for a wide screen, the controls at the
+side (16:22); the surface drawn for `∗222` (16:25); two fingers in the Jets' drawing coasting like one (16:45);
+a video for Twitter (16:59); and the older four (the cuffs shown only with the scissors, 5 Dec 00:02; a two-finger
+turn in Chrome on a Mac, 4 Dec 23:02; the weave of `∗2223` in more colours, 4 Dec 14:19; Pebbles on `2∗2`, 4 Dec
+15:06). Left to the other session, as before: 16:33, 16:42, 16:49, 16:55 and 16:56, 17:02.

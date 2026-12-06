@@ -762,6 +762,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   S.loopState = () => ({ wantTick: false, dirty: false, animating: false, autonomous: false, smeared: false, grace: false });
   S.tick = () => false;
   S.stop = () => {};
+  // (the page hands the stage its colours as it opens. A stage that cannot draw had no setTheme, so in a browser with
+  // no WebGL2 the page stopped there and never came up: found on Sat 5 Dec 2026. It keeps the colours and draws nothing)
+  S.setTheme = (t) => { Object.assign(S.theme, t); };
   if (!gl) { S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
   const compile = (vs, fs) => {
     const p = gl.createProgram();

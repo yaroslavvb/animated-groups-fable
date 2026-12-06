@@ -359,7 +359,7 @@ node --test          # 686 tests (15 on the rosettes: test/rosettes.test.js; 15 
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1129 checks across 70 sections in headless Chrome (4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1141 checks across 71 sections in headless Chrome (11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -6394,6 +6394,8 @@ no translation, so there is no cell to repeat and nothing beyond that square.
 
 A rosette opens in the **Jets**, and has the **Fluid** and the **Commas** besides. The list of prints holds
 those three for it and no others, and an address that names another print (`print=weave`) gives the Jets.
+(Since his note of 16:31 that day the Fluid is off every list, a rosette's too: its list holds the Jets and the
+Commas, and an address that names the Fluid shows it. The section "The page opens in the Jets".)
 
 - The chainmail and Pebbles are made of cells, one about each copy of each feature, and the Weave and Kagome of
   bands along closed geodesics. A rosette has one point, no second copy of it, and no closed geodesic: those
@@ -6551,7 +6553,8 @@ under the page's own name for its shape. The page has 129 cards now and 284 peop
 - **The fluid ending** in a soft edge a little beyond the picture, and the twelve-symmetry limit, with the
   commas alone beyond it.
 - **The Jets as what a rosette opens in**, where every other surface opens in the chainmail and a frieze in the
-  commas; and three prints offered.
+  commas; and three prints offered. (That afternoon the page itself came to open in the Jets, and the Fluid left
+  the lists: "The page opens in the Jets".)
 - **No seep** under a rosette's Jets: its ground stays dark where no ink has come.
 - **Play as a turn**, at 0.45 radians a second.
 - **The fence**: four fifths of the way to the edge.
@@ -6732,9 +6735,147 @@ line under both, and so the ⓘ does not move on the screen there either (the se
 
 **Not tried:** a real phone, the iPad, Safari.
 
+**Live,** as commit `b4a6b094` (Sat 5 Dec 2026, pushed at 17:39). GitHub Pages served the pages as `main` held them,
+byte for byte, at 17:41 (the page's SHA-256 begins `3b91046b5a62`), and four sections pass against its address,
+59 of 59: this one (5, with the count of the page's errors), the ⓘ's corner and its sheet (11), the keys' row
+of that morning (28), the title's row (15). Spacesheep version `754fd04c598d`, put on top of `72d228c731e4`:
+read back, it is this build's text to its last line.
+
+
+## The page opens in the Jets (Sat 5 Dec 2026)
+
+His note of 16:31 that day, spoken with the page open (REQUESTS, the entry of 16:31):
+
+> Make the jets the default view, so when I open the app, it opens in jets right away. And also make it, uh,
+> rearrange it so jets is at the top, and I can get rid of the, the other one because the, the flow. So just have
+> the jet, the jets, uh, and get rid of flow link
+
+### What opens in the Jets
+
+- **The page with no address** (its plain link, on GitHub Pages or on Spacesheep) opens in the Jets: `3333`, its
+  four cone points streaming from the first frame (`src/page.js`, `HOME_PRINT`). Nothing is pressed. The ground is
+  clean at first, as when the Jets are chosen from the list: at 60 frames a second about a tenth of the picture
+  is coloured after one second, a fifth after two, three tenths after three (counted in headless Chrome, by steps of
+  the simulation: 9.6, 22.4 and 32.4 % by day; 8.8, 19.9 and 29.3 % by night).
+- **A surface typed** in the field, **or picked** from the book or put up from the ⓘ's sheet, comes up in the Jets
+  too: a hyperbolic one, a sphere, a flat one, a frieze, a rosette (one of more than twelve symmetries in its
+  commas, as before).
+- **Until he chooses another print.** A print chosen from the list stays for the surfaces after it, as it always
+  did: with Voronoi ticked, the next surface typed comes up in the chainmail.
+- **The marks** of the group (the points' marks, the mirrors' lines) are off in the Jets unless asked for, since his
+  note of Fri 4 Dec, 14:45. So the page opens without them now; the key beside the list's key brings them.
+
+### What does not: an address with no print in it
+
+An address names a print only when it is not the chainmail (`print=jets`, `print=commas`), as it has since 30 Nov.
+One with no print in it was written on a page in the chainmail, and it still opens in the chainmail: what a link
+shows does not change under the link. So the fresh page's address names its print now
+(`k=3333&p=01a.a23&c=2.63392_0_0&print=jets`), and the address of a page in the chainmail is as short as it was.
+
+Why: three pages of this site hold 94 links to this page with no print in them, written when such an address
+meant the chainmail. [Why Fenchel–Nielsen](https://yaroslavvb.github.io/animated-groups-fable/why-fenchel-nielsen/)
+has 5, among them "Open this state" under a picture of this page in the chainmail; [Orbifold weaves in
+depth](https://yaroslavvb.github.io/animated-groups-fable/orbifold-weaves-in-depth/) has 1, in the row "Voronoi
+chainmail (the default print)"; the [list of supported
+surfaces](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-supported-surfaces.html) has 88, one
+for each surface. Any address copied from the bar of a page in the chainmail since 30 Nov is one too.
+
+This is not what the change of 30 Nov did: then "an address written before this, with no print in it, was a page
+in the commas and opens in the chainmail now" (the table near the top of this file), on a page two days old. Here
+the other way was taken, and it is his to overrule: every address without a print opening in the Jets is one line
+(`defaultPrintOf` in `src/page.js`), and those 94 links would then want `print=chain` written into them.
+
+What he may meet: a tab left open on the page in the chainmail before this, and reloaded, is still in the
+chainmail, because its address says so by naming no print. The plain link opens in the Jets. And a frieze: typed or
+picked while the Jets are up it has stayed in the Jets since Fri 4 Dec (they stream along its strip), which is the
+usual case now that the page opens in them; by an address with no print in it, a frieze is in its commas, as it was.
+
+### The list
+
+**Jets, Voronoi, Commas, Weave, Kagome, Pebbles.** "The other one", "flow link", is taken to be the **Fluid**, the
+other print drawn by the same simulation: it has left the list. The page can still show it, as it can Rings and
+Ripples, which left the list earlier that week: an address that names it (`print=fluid`) opens it, with its pencil,
+and the list then has its name at the foot. What the Fluid was for, painting with a finger, the Jets have had since Fri 4 Dec:
+the pencil in the picture's corner. A rosette's list holds the Jets and the Commas.
+
+### A browser with no WebGL2
+
+The Jets are drawn by a simulation that needs WebGL2. Where the browser gives none, the page opens in the
+chainmail, which is drawn on a plain canvas there, and a surface typed comes up in the chainmail.
+
+Found on the way: in such a browser the page did not come up at all, and had not since its first day (29 Nov). The
+figure in space has a stand-in for a stage that cannot draw, and the stand-in had no `setTheme`, which the page
+calls as it opens: the page stopped there. It has one now (`src/gl3.js`). Checked in headless Chrome with WebGL2
+refused by a script; no browser without WebGL2 was at hand, and none of his devices is one.
+
+### The simplified page
+
+"Pairs of pants" keeps the chainmail: it shows no list of prints, and its link to the full page carries its
+address, which names no print and so opens the full page in the chainmail as well.
+
+### In the code
+
+- `src/page.template.html`: the list's six names in their new order, the Jets ticked.
+- `src/page.js`: `HOME_PRINT` (`'jets'`; `'chain'` on the simplified page), where `printWant` starts; at the foot,
+  the chainmail in its place where there is no WebGL2. `defaultPrintOf`, what an address with no print shows, is
+  untouched.
+- `src/gl3.js`: `setTheme` on the stand-in stage.
+- `test/all-patterns-wired.test.js`: the template's list (the Jets first, no Fluid, one name ticked), and that the
+  page still knows the Fluid and lists a print an address names.
+
+### Checked
+
+- `tools/check.mjs`, the section "his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets head
+  the list, the Fluid has left it", 11 checks in Chrome: the page with no address in the Jets, streaming (about a
+  third of the picture coloured after 240 steps), "Jets" ticked, the pencil there; its address; the list's names,
+  their order, the one in focus when the key opens it; a surface typed (`237`, `∗532`, `2222`, `22∞`, `5•`), one
+  picked from the book (`○`) and one put up from the ⓘ's sheet, each in the Jets; Voronoi chosen, and the surface typed after it in the chainmail, with an
+  address that opens in the chainmail; addresses with no print (`3333`, `237`, `∗532` in the chainmail, `22∞` in
+  the commas, `5•` in the Jets) and a surface typed on such a page; the Fluid by its address and by the page's own
+  call, its name back in the list, the Jets one tap away; no WebGL2; the simplified page; a phone 390 px wide (the
+  list inside the screen, each name 42 px tall, a tap on Voronoi).
+- **Fourteen older checks said what was true before**, and say what is true now: a fresh page's address and its
+  print (one check more: the chainmail chosen from the list, and its collars); the list's count, names and order
+  (four checks, and the list after an address that names Rings); a phone's fresh address; the lists of a rosette
+  (three). Three were about something else and stood on the page as it opened then: the frame meter's tooltip
+  (a picture that comes to rest: the Jets never do) and the frieze picked from a page in the chainmail (two) open
+  on the address `k=3333` now.
+- **Two checks that a busy machine could fail** were made to wait for what they look at, after one whole run on
+  the mini (beside another session's work) failed each once: the sync mark's "one count of skips" read the count,
+  then the note, and a frame skipped between the two set them one apart (it reads the count on both sides now);
+  and `test/vsync.test.js`, "the end-of-frame clock", gave the clock 20 ms (it waits for it, two seconds at most).
+- **The whole run**, on the mini: `node --test`, 686 tests, 686 pass; `tools/check.mjs`, ten browsers at once, 1141 checks in 71 sections; 1125 of the 1125 that are judged there pass, and 16 are `n/a` (frame timing).
+- The 120 Hz run on the mini was skipped, at his word of Thu 3 Dec.
+
+### Choices of mine he has not judged
+
+- **An address with no print in it still opens in the chainmail** (above): the 94 links of his own pages, and
+  the tab left in the chainmail that stays in it at a reload.
+- **"The other one", "flow link", taken to be the Fluid**, and the Fluid kept for an address that names it, as
+  Rings and Ripples were, where it could have been taken out of the page.
+- **A frieze typed or picked comes up in the Jets**, as it has since Fri 4 Dec whenever the Jets were up (a
+  choice of that day's work, not judged since). His note of that day had a frieze in the commas "because the rest
+  aren't working"; the Jets do work on a strip, and an address with no print in it still gives the commas.
+- **The page opens without the marks**, since the Jets have them off.
+- **Nothing is run ahead**: the page opens on a clean ground and the picture fills in its first seconds. Steps of
+  the simulation run before the first frame would open it full, and later.
+- **The simplified page keeps the chainmail.**
+
+### Not built
+
+- Every address without a print opening in the Jets (above).
+- The Fluid taken out of the code.
+- The study Orbifold weaves in depth still calls the chainmail "the default print" in one row: its link still
+  opens the chainmail, and the words are that page's own.
+
+**Not tried:** a real phone, the iPad, Safari.
+
 
 ## Choices of mine he has not judged
 
+- The page opens in the Jets (Sat 5 Dec 2026): an address with no print in it left in the chainmail; "the other
+  one" taken to be the Fluid, kept for an address that names it; a frieze typed in the Jets; the page opening
+  without the marks; nothing run ahead; the simplified page left in the chainmail. The list is in that section.
 - Four keys beside the field on a narrow phone (Sat 5 Dec 2026): "the layout selector" taken to be the chart's key;
   90 px as the least the field may be. The list is in that section.
 - The ⓘ in its corner; its sheet seen through (Sat 5 Dec 2026): the scissors before the ⓘ, where his ask of 3 Dec
