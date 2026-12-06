@@ -689,23 +689,54 @@ function emitTube(G, p, deco, th, beads) {
     return;
   }
   if (tb.style === 'half-pillow') {
-    const NU = 48, NV = 24;
-    const pts = Array.from({ length: NU }, (_, i) => {
+    // 22∞: a tube pressed shut at its near end (s = 0) that opens into a round one and runs out (s = 1). Its two
+    // cone points are the two ends of the seam, and they are drawn as that: the pillow's own corners, each drawn out
+    // to a point along its cone's `dir` (figure.js, tubeGeometry), the pillow round the corner going with it less
+    // and less out to EAR_REACH. His note of Sun 6 Dec 2026, 11:57: "there's some caps, but they're overlapping the
+    // pillow, which looks unpleasant": each cone point was a round spike of its own, set on the corner.
+    // The grid is closer near the seam (s = (j / (NV - 1))^1.7). It is put down in two parts with the same points
+    // and the same normals along the row they share: the near end, where a corner's point is told in its feature's
+    // colour as a spike's is (kind 0: t is how far from the point), and the rest, which fades where the tube runs
+    // out (kind 2). Along the shared row neither tints.
+    const NU = 64, NV = 34, J0 = 14;
+    const PILLOW_SEAM_AT = tb.seamAt || 0.85, PILLOW_SEAM_HALF = tb.seamHalf || 0.92, EAR_REACH = tb.earReach || 0.36, EAR_TINT = tb.earTint || 0.34;
+    const sOf = (j) => Math.pow(j / (NV - 1), 1.7);
+    const ears = (tb.cones || []).filter((ic) => ic.corner).map((ic) => ({ c: ic.corner, d: sub(ic.tip, ic.corner), tip: ic.tip, col: ic.f !== undefined && deco.color ? deco.color(ic.f) : th.ink }));
+    const loc = Array.from({ length: NU }, (_, i) => {
       const ph = (2 * Math.PI * i) / NU, cs = Math.cos(ph), sn = Math.sin(ph);
       return Array.from({ length: NV }, (_, j) => {
-        const s = j / (NV - 1);
+        const s = sOf(j);
         // Plump rounded closed pillow nose on left (s=0) smoothly opening into cylinder on right (s=1)
         const nose = Math.sqrt(Math.max(0, Math.min(1, s * 6)));
         const open = 0.28 * nose + 0.72 * Math.pow(smooth01(0, 1, s), 0.65);
-        const zScale = 0.92 + 0.08 * nose;
-        return off([tb.halfH * (0.85 - 1.85 * s), 0.42 * open * sn, tb.waistR * zScale * cs]);
+        const zScale = PILLOW_SEAM_HALF + (1 - PILLOW_SEAM_HALF) * nose;
+        const q = [tb.halfH * (PILLOW_SEAM_AT - (1 + PILLOW_SEAM_AT) * s), 0.42 * open * sn, tb.waistR * zScale * cs];
+        for (const e of ears) {
+          const d = Math.hypot(q[0] - e.c[0], q[1] - e.c[1], q[2] - e.c[2]);
+          if (d >= EAR_REACH) continue;
+          const w = (1 - d / EAR_REACH) * (1 - d / EAR_REACH);
+          return [q[0] + w * e.d[0], q[1] + w * e.d[1], q[2] + w * e.d[2]];
+        }
+        return q;
       });
     });
-    emitSurfaceGrid(pts, true, false, () => fc4, (_, j) => 1 - j / (NV - 1), 2);
-    for (const ic of tb.cones || []) {
-      const cc = ic.f !== undefined && deco.color ? deco.color(ic.f) : th.ink;
-      emitLocalSpike(G, off(ic.base), ic.dir, ic.r0, ic.h, cc, false);
-    }
+    const pts = loc.map((col) => col.map(off));
+    // (at the two ends of the seam the grid's own two ways are one: there the normal is the way the corner points)
+    const endN = (i) => { const e = ears.length === 2 ? ears[i < NU / 4 || i >= (3 * NU) / 4 ? 0 : 1] : null; return e ? safeNorm(e.d, [1, 0, 0]) : [1, 0, 0]; };
+    const nrmAt = (i, j) => safeNorm(cross(sub(pts[(i + 1) % NU][j], pts[(i + NU - 1) % NU][j]), sub(pts[i][Math.min(NV - 1, j + 1)], pts[i][Math.max(0, j - 1)])), endN(i));
+    const part = (ja, jb, kind, colFn, tFn) => {
+      const rows = jb - ja + 1;
+      G.room(NU * rows, NU * (rows - 1) * 6);
+      const base = G.pn();
+      for (let i = 0; i < NU; i++) for (let j = ja; j <= jb; j++) G.put(pts[i][j], nrmAt(i, j), colFn(i, j), tFn(i, j), kind);
+      for (let i = 0; i < NU; i++) for (let j = 0; j + 1 < rows; j++) {
+        const a = base + i * rows + j, b = base + ((i + 1) % NU) * rows + j;
+        G.tri(a, b, a + 1); G.tri(b, b + 1, a + 1);
+      }
+    };
+    const earOf = (i, j) => { let best = null, bd = Infinity; for (const e of ears) { const q = loc[i][j], d = Math.hypot(q[0] - e.tip[0], q[1] - e.tip[1], q[2] - e.tip[2]); if (d < bd) { bd = d; best = e; } } return best ? { e: best, d: bd } : null; };
+    part(0, J0, 0, (i, j) => { const n = earOf(i, j); return n ? [n.e.col[0], n.e.col[1], n.e.col[2], 1] : fc4; }, (i, j) => { const n = earOf(i, j); return n ? Math.min(1, n.d / EAR_TINT) : 1; });
+    part(J0, NV - 1, 2, () => fc4, (_, j) => 1 - sOf(j));
     return;
   }
   // Curved horizontal ribbon styles: 'parallel' (*∞∞), 'cone-strip' (2*∞), 'corner-strip' (*22∞)

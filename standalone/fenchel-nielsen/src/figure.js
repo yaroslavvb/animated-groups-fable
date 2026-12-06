@@ -125,6 +125,10 @@ const keyOf = (e) => {
   return 'e';
 };
 
+/** The pillow of 22∞ (tubeGeometry, and gl3.js emitTube): where its seam stands along the tube (of halfH) and how far
+ *  it reaches to either side (of waistR); a corner's point: how long, which way it leans (along the tube, across it),
+ *  how far round the corner the pillow is drawn out with it, and how far from the point its colour is told. */
+export const PILLOW_SEAM_AT = 0.85, PILLOW_SEAM_HALF = 0.92, EAR_LEN = 0.2, EAR_DIR = Object.freeze([0.6, 0.8]), EAR_REACH = 0.36, EAR_TINT = 0.34;
 export const bodyR = (k) => (k < 3 ? 0.94 : k <= 10 ? 0.64 + 0.1 * k : 1.64 + 0.18 * (k - 10));
 export const rhoOf = (len) => clamp(0.19 + 0.042 * len, 0.2, 0.5);
 /**
@@ -1282,12 +1286,18 @@ function buildTubePose(p, view, L) {
   const waistR = 0.56, halfH = 1.02;
   const cones = [];
   if (style === 'half-pillow') {
+    // (22∞ is a flat tube pressed shut at its near end, and the two ends of that seam are its two cone points: each
+    // is half a turn of paper, a quarter in front and a quarter behind. So a cone point here is a CORNER of the
+    // pillow, and it is drawn as one, drawn out to a point (gl3.js, emitTube): `corner` is where the seam ends,
+    // `tip` where the point is drawn to, EAR_LEN along `dir`. His note of Sun 6 Dec 2026, 11:57: "I'm looking at
+    // surface for the 22∞, and there's some caps, but they're overlapping the pillow, which looks unpleasant".
+    // Until then each was a round spike of its own, set on the corner aslant, wider than the pillow is thick there:
+    // its foot stood out of the pillow in front and behind)
     const cList = rawCones.length >= 2 ? rawCones.slice(0, 2) : [{ order: 2, key: 'tc0' }, { order: 2, key: 'tc1' }];
     cList.forEach((ic, idx) => {
-      const sg = idx === 0 ? 1 : -1, ord = ic.order || 2, slope = Math.sqrt(Math.max(1, ord * ord - 1));
-      const r0 = Math.min(0.16, 0.52 / slope), h = (r0 * slope) / 1.5;
-      const base = [halfH * 0.72, 0, sg * waistR * 0.88], dir = V.norm([0.45, 0, sg * 0.89]);
-      cones.push({ order: ord, f: ic.f, key: ic.key, base, dir, r0, h, tip: V.add(base, V.scale(dir, h)) });
+      const sg = idx === 0 ? 1 : -1, ord = ic.order || 2;
+      const corner = [halfH * PILLOW_SEAM_AT, 0, sg * waistR * PILLOW_SEAM_HALF], dir = V.norm([EAR_DIR[0], 0, sg * EAR_DIR[1]]);
+      cones.push({ order: ord, f: ic.f, key: ic.key, base: corner, corner, dir, r0: 0, h: EAR_LEN, tip: V.add(corner, V.scale(dir, EAR_LEN)) });
     });
   } else if (style === 'cone-strip') {
     const ic = rawCones[0] || { order: 2, key: 'tc0' }, ord = ic.order || 2, slope = Math.sqrt(Math.max(1, ord * ord - 1));
@@ -1300,6 +1310,8 @@ function buildTubePose(p, view, L) {
   const boundR = Math.hypot(halfH, waistR) + 0.24;
   return {
     variant: 'strip', style, len: effLen, waistR, halfH,
+    // (the pillow's seam and its corners' points, for the one that draws it: gl3.js, emitTube)
+    seamAt: PILLOW_SEAM_AT, seamHalf: PILLOW_SEAM_HALF, earReach: EAR_REACH, earTint: EAR_TINT,
     flare: [false, false],
     mirrors: style === 'parallel' ? [true, true] : style === 'half-pillow' ? [false, false] : [true, false],
     openEnds: style === 'parallel' ? [true, true] : [true, false],

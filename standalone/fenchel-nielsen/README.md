@@ -9154,8 +9154,59 @@ up from the top line to be the key Up, and for a press on the key Up; Unfold's s
 versions of the page built and run against them: 7 of 7 caught (Unfold at the upper right again; the arrow keys not stepping, and stepping the wrong way; up from the top line doing nothing; the key Up pointing left, and drawn at the left end; both arrows at the right end). Whole run on the mini: `node --test` 758 of 758;
 `tools/check.mjs`, 1391 checks, 1375 judged there, 16 not applicable there (frame timing); 1373 passed in the whole run, and the two that did not (a tap on the toy's figure, which has failed there before on a loaded machine; one sample of the Fluid print's mirror check, 55 against a bound of 54), both in sections this change does not touch, pass when their sections are run alone (39 of 39, 22 of 22).
 
+**Live,** as commit `958715b5` (Sun 6 Dec 2026, pushed at 13:08), with Unfold's corner and the catalog's head of the
+section before. GitHub Pages served the pages as `main` held them, byte for byte, at 13:11 (the page's SHA-256
+begins `c9344e0207a4`, the simplified page's `aaa49fd74778`), and three sections pass against its address, 97 of
+97 as each run prints its count: the catalog (56), its arrows (18), Unfold (23). Spacesheep version
+`abd14488d698`, put on top of `bd32b5e23c7e`: read back, it is this build's text.
+
+## The cone points of 22∞ are the pillow's own corners (Sun 6 Dec 2026)
+
+> I'm looking at surface for the 22∞, and there's some caps, but they're overlapping the pillow, which [...] looks
+> unpleasant
+
+(His note of 11:57, spoken with the page open. One transcript has "gaps", the other "caps".)
+
+The frieze `22∞` is a flat tube pressed shut at its near end. The two ends of that seam are its two cone points:
+each is half a turn of paper, a quarter in front and a quarter behind. So a cone point of `22∞` is a corner of the
+pillow. Each was drawn as a round spike of its own, 0.32 across at its foot, set on the corner aslant; the pillow
+is under 0.1 thick there, so the spike's foot stood out of the pillow in front and behind.
+
+- **Each cone point is the pillow's own corner, drawn out to a point** 0.2 long (`figure.js`, `EAR_LEN`), leaning
+  out along the tube's end and across it (`EAR_DIR`). The pillow round the corner goes with it, less and less out
+  to 0.36 from the corner (`EAR_REACH`), so there is no foot, no brim and no step: one sheet. `gl3.js`, `emitTube`.
+- **The point is told in its feature's colour**, as a spike is on every other figure, and the mark of its order
+  stands off its tip as before.
+- The pillow's grid is closer near the seam (64 round by 34 along; 48 by 24 before). Away from the corners the
+  pillow is as it was.
+- The other open flat surfaces were looked at for the same thing. `2∗∞` has its cone point as a spike that stands
+  on the sheet in the round of its end, with a crease at its foot and nothing standing out of the sheet: left as
+  it is. `∗22∞`, `∞∗`, `∗∞∞`, `∞∞`, `∞×` and the rosettes have no spike set on a sheet.
+
+### Choices of mine he has not judged
+
+- A corner drawn out to a point, flat as the pillow is there, and not a round spike made to fit.
+- Its length (0.2) and the way it leans.
+- `2∗∞`'s spike left as it is.
+
+### Checks
+
+One unit test (`test/figure-ext.test.js`): the pillow and its two points are one sheet; each cone point is an end
+of the seam; its tip is a point of the sheet and nothing of the sheet is further out that way; the tip has its
+feature's colour; within a quarter of a unit of the tip nothing stands more than 0.06 out of the pillow's middle
+(a cap 0.16 in radius did); the far rim is the round tube's. One section of `tools/check.mjs` (3 checks: by day,
+the figure turned, by night): each corner is drawn out to a point in its own colour, with the pillow's teal behind
+it and the ground past the point and on both sides of it. Wrong versions built and run: nine against the unit
+test, all nine caught (the corners not drawn out; the points not told in colour, in each other's colour; a cap on
+each corner again; the pillow's two parts not meeting; the corner pushed out whole; the points turned into the
+pillow, a tenth as long, off the seam's ends), and five against the section, all five caught. Whole run on the
+mini: `node --test` 759 of 759; `tools/check.mjs`, 1394 checks, all 1379 judged there pass, 15 not applicable
+there (frame timing).
+
 ## Choices of mine he has not judged
 
+- The corners of `22∞` (Sun 6 Dec 2026): each cone point a corner of the pillow drawn out to a flat point, not a
+  round spike; its length and lean; `2∗∞`'s spike left as it is. The list is in that section.
 - Unfold's corner and the catalog's head (Sun 6 Dec 2026): Up as a round key with a chevron and no word; the
   arrows at the head's two ends; up from a kind's top line goes back to the kinds; Tab, not the arrows, goes along
   a line within a kind. The list is in that section.

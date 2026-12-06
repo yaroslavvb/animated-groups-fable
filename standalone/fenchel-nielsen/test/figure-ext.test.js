@@ -507,6 +507,56 @@ test('the frieze 2∗∞ in 3D: one mirror along both long edges and round a rou
 // ---------------------------------------------------------------------------------------------------------------
 // 5. Zip-It-Up compatibility (zipword.js & zippieces.js)
 
+// His note of Sun 6 Dec 2026, 11:57, of the Surface of 22∞: "there's some caps, but they're overlapping the pillow,
+// which looks unpleasant". The frieze 22∞ is a flat tube pressed shut at its near end, and its two cone points are
+// the two ends of that seam: the pillow's own two corners. Each was drawn as a round spike of its own, set on the
+// corner aslant and wider than the pillow is thick there, so that its foot stood out of the pillow in front and behind.
+test('the frieze 22∞ in 3D: its two cone points are the pillow\'s own corners, drawn out to a point, and nothing stands on the pillow', () => {
+  const v = { orders: [2, 2], pieces: [{ shape: 'tube', variant: 'strip', cones: [{ f: 0, order: 2 }, { f: 1, order: 2 }] }], cuts: [] };
+  const P = pose(build(v), v), p = P.pieces[0], t = p.tube;
+  assert.equal(t.style, 'half-pillow');
+  const COL = [[0, 0.45, 0.7], [0.84, 0.37, 0]];
+  const { verts, idx } = buildExtendedMesh(P, { color: (f) => COL[f] });
+  const n = verts.length / 12, at = (k) => [verts[12 * k] - p.c[0], verts[12 * k + 1] - p.c[1], verts[12 * k + 2] - p.c[2]];   // (in the piece's own frame)
+  // ONE sheet: with the points that stand in one place taken as one, every triangle hangs together with every other
+  const id = new Map(), of = new Int32Array(n);
+  for (let k = 0; k < n; k++) { const key = at(k).map((x) => Math.round(x * 1e6)).join(); if (!id.has(key)) id.set(key, id.size); of[k] = id.get(key); }
+  const up = Array.from({ length: id.size }, (_, i) => i), find = (a) => { while (up[a] !== a) { up[a] = up[up[a]]; a = up[a]; } return a; };
+  const join = (a, b) => { a = find(a); b = find(b); if (a !== b) up[b] = a; };
+  for (let i = 0; i < idx.length; i += 3) { join(of[idx[i]], of[idx[i + 1]]); join(of[idx[i]], of[idx[i + 2]]); }
+  const parts = new Set(); for (let i = 0; i < idx.length; i++) parts.add(find(of[idx[i]]));
+  assert.equal(parts.size, 1, `the pillow and its two points are one sheet (${parts.size} pieces)`);
+  assert.equal(t.cones.length, 2);
+  // (the frame: the tube runs along x, out towards -x; z is across it, y through it; the seam is at x = seamAt * halfH)
+  const seamX = t.seamAt * t.halfH, seamZ = t.seamHalf * t.waistR;
+  t.cones.forEach((ic, j) => {
+    const sg = j === 0 ? 1 : -1;
+    assert.ok(Math.abs(ic.corner[0] - seamX) < 1e-12 && Math.abs(ic.corner[1]) < 1e-12 && Math.abs(ic.corner[2] - sg * seamZ) < 1e-12, `cone point ${j} is an end of the seam (${ic.corner})`);
+    assert.ok(Math.abs(Math.hypot(...ic.dir) - 1) < 1e-12 && ic.dir[0] > 0.3 && sg * ic.dir[2] > 0.3 && Math.abs(ic.dir[1]) < 1e-12, `it points out of the corner, along the tube's end and across it (${ic.dir})`);
+    assert.ok(Math.abs(Math.hypot(...V.sub(ic.tip, ic.corner)) - ic.h) < 1e-12 && ic.h > 0.12 && ic.h < 0.3, `the point is drawn ${ic.h} out of the corner`);
+    // the point's tip is a point of the sheet itself, and the sheet reaches no further that way
+    let near = Infinity, tipK = -1, beyond = -Infinity, thick = 0, by = 0;
+    for (let k = 0; k < n; k++) {
+      const q = at(k), d = Math.hypot(q[0] - ic.tip[0], q[1] - ic.tip[1], q[2] - ic.tip[2]);
+      if (d < near) { near = d; tipK = k; }
+      beyond = Math.max(beyond, V.dot(V.sub(q, ic.tip), ic.dir));
+      if (d < 0.25) { thick = Math.max(thick, Math.abs(q[1])); by++; }
+    }
+    assert.ok(near < 1e-9, `the tip is a point of the sheet (${near})`);
+    assert.ok(beyond < 1e-9, `and nothing of the sheet is further out that way (${beyond})`);
+    // it is told in its feature's colour, as a spike is: its own colour and 0 at the tip
+    const o = 12 * tipK;
+    assert.ok(Math.abs(verts[o + 6] - COL[j][0]) + Math.abs(verts[o + 7] - COL[j][1]) + Math.abs(verts[o + 8] - COL[j][2]) < 1e-9 && verts[o + 10] === 0 && verts[o + 11] === 0, `the tip has the colour of feature ${j} (${[verts[o + 6], verts[o + 7], verts[o + 8], verts[o + 10], verts[o + 11]]})`);
+    // and it is flat, as the pillow is at its corner: within a quarter of a unit of the tip nothing stands out of the
+    // pillow's own thickness there, in front or behind (a round cap 0.16 across did)
+    assert.ok(by > 20 && thick < 0.06, `the corner is flat: ${thick.toFixed(3)} at the most through the pillow, of ${by} points near the tip`);
+  });
+  // away from the corners the pillow is as it was: it opens into the round tube, which runs out
+  let far = 0;
+  for (let k = 0; k < n; k++) { const q = at(k); if (q[0] < -t.halfH + 1e-9) { far++; assert.ok(Math.abs((q[1] / 0.42) ** 2 + (q[2] / t.waistR) ** 2 - 1) < 1e-9, `the far rim is the round tube's (${q})`); } }
+  assert.ok(far >= 48, `the far rim is drawn (${far} points)`);
+});
+
 test('zipword and zippieces handle crosscaps, plates, tubes, bare sphere 1, multi-digit orders, and bad orbifolds cleanly', () => {
   const C = ['#0072b2', '#e69f00', '#009e73', '#cc79a7', '#d55e00', '#56b4e9'];
   const cone = (order, i) => ({ kind: order === Infinity ? 'cusp' : 'cone', order, name: 'PQRST'[i] + (order === Infinity ? '∞' : order), color: C[i % C.length] });

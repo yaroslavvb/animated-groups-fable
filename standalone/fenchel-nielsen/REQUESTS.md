@@ -2950,3 +2950,16 @@ arrow at the right end. The keyboard's left and right arrows go between the kind
 Up. README, the same section.
 
 → **His to judge:** Up as a chevron with no word; up from the top line going back to the kinds; Tab along a line.
+
+## Sun 6 Dec 2026, 11:57, his note with the page open: the caps on the Surface of 22∞
+
+> Feedback for Fenchel Nielsen testing. I'm looking at surface for the 22∞, and there's some caps, but they're
+> overlapping the pillow, which looks unpleasant
+
+→ **Built** (Sun 6 Dec 2026). The two cone points of `22∞` are the two ends of the seam its tube is pressed shut
+along: the pillow's own corners. Each is that corner drawn out to a point in its feature's colour, one sheet with
+the pillow. Each was a round spike of its own set on the corner, wider than the pillow is thick there. README, "The
+cone points of 22∞ are the pillow's own corners".
+
+→ **His to judge:** a flat point, not a round spike; its length; `2∗∞`'s spike, which stands on its sheet and was
+left.
