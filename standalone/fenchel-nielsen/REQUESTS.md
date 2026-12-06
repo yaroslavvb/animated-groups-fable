@@ -2933,3 +2933,20 @@ it about the point under the pointer. README, "A handle's cuffs only with the sc
 
 → **Built** (Sun 6 Dec 2026). A handle is a smooth tube until the scissors are on; then its cuffs come in 0.36 s,
 and go again with the scissors. README, the same section.
+
+## Sun 6 Dec 2026, 11:59 and 12:14, his notes: Unfold at the upper left; the catalog's left, Up, right
+
+> Feedback for Fenchel Nielsen. The unfold button should be at the upper left in the surface visualizer
+
+→ **Built** (Sun 6 Dec 2026). README, "Unfold at the Surface's upper left; in the catalog an arrow at each end and
+Up in the middle".
+
+> Feedback for Fenchel Nielsen in the catalog view. Once I select a category, the left, right should select. Yeah,
+> I think it should be... There should be a left and right button and up in the middle, and the keyboard left to
+> right actions should go between categories
+
+→ **Built** (Sun 6 Dec 2026). The head of an open kind: an arrow at the left end, a round key Up in the middle, an
+arrow at the right end. The keyboard's left and right arrows go between the kinds; up from the top line is the key
+Up. README, the same section.
+
+→ **His to judge:** Up as a chevron with no word; up from the top line going back to the kinds; Tab along a line.

@@ -7325,17 +7325,18 @@ const famousSheet = (pg) => pg.evaluate(() => {
     backUp: !back.hidden,
     // (the sheet's head. headSigns: the pictures in it beside the two keys' own; there is none since his notes of
     // Fri 4 Dec 2026, till when an open bag's sign stood in its middle. back: the key back. What is drawn of it is its
-    // face, a disc at its left end; its place to press is the head as far as the cross. So: the face's size, whether
-    // it is filled, the chevron's colour and whether it stands on the face, how far the face is from the head's left
-    // edge, how far the place to press is from the cross (reach), how near the nearest tray or tray's sign comes to
-    // the face, and what else stands in the head between the face and the cross)
+    // face, a disc in the head's middle since his note of Sun 6 Dec 2026, 12:14 (till then at its left end); its
+    // place to press is the head between the two arrows. So: the face's size, whether it is filled, the chevron's
+    // colour, whether it stands on the face and points up, how far the face is from the head's middle (mid), how
+    // far the place to press is from the arrow at the right (reach) and from the one at the left (reach0), how near
+    // the nearest tray or tray's sign comes to the face, and what else stands in the head)
     headSigns: head.querySelectorAll('svg, [data-sign]').length - head.querySelectorAll('#famous-back svg, #famous-steps svg').length,
     back: back.hidden ? null : (() => {
-      const q = r(back), hd = r(head), face = getComputedStyle(back, '::before'), near = [...d.querySelectorAll('.famous-tray, .famous-mark')].map(r), x = r(document.getElementById('famous-steps'));
+      const q = r(back), hd = r(head), face = getComputedStyle(back, '::before'), near = [...d.querySelectorAll('.famous-tray, .famous-mark')].map(r), x = r(document.getElementById('famous-next')), x0 = r(document.getElementById('famous-prev'));
       const fw = parseFloat(face.width), k = { left: q.left + parseFloat(face.left), top: q.top + parseFloat(face.top) }; k.right = k.left + fw; k.bottom = k.top + parseFloat(face.height);
       const gap = (t) => Math.max(t.left - k.right, k.left - t.right, t.top - k.bottom, k.top - t.bottom);
       const between = [...head.children].filter((el) => el !== back && el.id !== 'famous-steps').map(r), chev = r(back.querySelector('svg'));
-      return { size: Math.min(q.width, q.height), left: Math.round((k.left - hd.left) * 10) / 10, face: Math.round(fw), filled: /gradient/.test(face.backgroundImage), ink: getComputedStyle(back).color, onFace: chev.left >= k.left && chev.right <= k.right && chev.top >= k.top && chev.bottom <= k.bottom, reach: Math.round(x.left - q.right), clear: near.length ? Math.round(Math.min(...near.map(gap)) * 10) / 10 : null, between: between.length, tall: between.length ? Math.max(...between.map((b) => b.height)) : 0 };
+      return { size: Math.min(q.width, q.height), left: Math.round((k.left - hd.left) * 10) / 10, mid: Math.round(Math.abs((k.left + k.right) / 2 - (hd.left + hd.right) / 2) * 10) / 10, reach0: Math.round(q.left - x0.right), up: (() => { const c = back.querySelector('svg path').getAttribute('d').match(/-?\d+(\.\d+)?/g).map(Number); return c[1] > c[3]; })(), name: back.getAttribute('aria-label') || '', face: Math.round(fw), filled: /gradient/.test(face.backgroundImage), ink: getComputedStyle(back).color, onFace: chev.left >= k.left && chev.right <= k.right && chev.top >= k.top && chev.bottom <= k.bottom, reach: Math.round(x.left - q.right), clear: near.length ? Math.round(Math.min(...near.map(gap)) * 10) / 10 : null, between: between.length, tall: between.length ? Math.max(...between.map((b) => b.height)) : 0 };
     })(),
     // (the focus: a symbol or a key by its group's id, a bag's sign as "sign:" and its kind)
     focus: a && d.contains(a) ? (a.dataset.open ? 'sign:' + a.dataset.open : a.dataset.id || a.id || '?') : (a && a.id) || '', ring: !!a && d.contains(a) && a.matches(':focus-visible'),
@@ -7470,19 +7471,19 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   // the icon is sort of crowding the rest of the group. Maybe get rid of the icon and just have something that indicates
   // that clicking there takes you back." The bag's sign is gone from the head; the arrow back is a key that is plain to
   // see; and a press anywhere on the head but on the cross leads back)
-  ok(s.headSigns === 0 && s.back && s.back.size >= 44 && s.back.face === 38 && s.back.filled && s.back.onFace && lumOf(s.back.ink) > 0.8 && s.back.left <= 12 && s.back.between === 1 && s.back.tall <= 6 && s.back.clear >= 24, 'the head of an open bag carries no sign of the bag: at its left end a round key back, filled in the bag\'s hue with a light chevron, at its right the cross, and between them the sheet\'s grip and nothing else; no tray and no tray\'s sign comes near the key', s.back ? `(the key drawn ${s.back.face} px, ${s.back.left} px from the head's left edge; between it and the cross ${s.back.between} thing, ${s.back.tall} px high; the nearest tray or tray's sign ${s.back.clear} px from it)` : '(no key back)');
+  ok(s.headSigns === 0 && s.back && s.back.size >= 44 && s.back.face === 38 && s.back.filled && s.back.onFace && s.back.up && /^Up/.test(s.back.name) && lumOf(s.back.ink) > 0.8 && s.back.mid <= 1 && s.back.between === 1 && s.back.tall === 0 && s.back.clear >= 24, 'the head of an open bag carries no sign of the bag: in its middle a round key Up, filled in the bag\'s hue with a light chevron that points up (his note of Sun 6 Dec 2026, 12:14: "a left and right button and up in the middle"), and the sheet\'s grip is not shown there; no tray and no tray\'s sign comes near the key', s.back ? `(the key drawn ${s.back.face} px, ${s.back.mid} px off the head's middle, named "${s.back.name}"; the nearest tray or tray's sign ${s.back.clear} px from it)` : '(no key Up)');
   {
     const press = async (where) => {
       const q = await F.evaluate(() => { const o = document.getElementById('famous-back').getBoundingClientRect(); return [o.left, o.top, o.width, o.height]; });
-      await F.mouse.click(where === 'key' ? q[0] + 22 : q[0] + q[2] / 2, q[1] + q[3] / 2);
+      await F.mouse.click(where === 'side' ? q[0] + 22 : q[0] + q[2] / 2, q[1] + q[3] / 2);
       const went = await F.waitForFunction(() => window.fn.famous.state().level === 0, null, { timeout: 3000 }).then(() => true, () => false);
       await famousStill(F);
       const f = (await famousSheet(F)).focus;
       await toBag(F, 'modular-cusped');
       return went && f === 'sign:modular-cusped';
     };
-    const byKey = await press('key'), byMid = await press('middle'), again = await famousSheet(F);
-    ok(s.back && s.back.reach === 0 && byKey && byMid && again.level === 1 && again.cat === 'modular-cusped', 'a press on the key leads back to the bags, and so does a press in the middle of the head, where the bag\'s sign stood: the whole head as far as the cross is the key\'s place to press', `(the key: ${byKey}; the middle of the head: ${byMid}; its place ends ${s.back ? s.back.reach : '?'} px from the cross)`);
+    const byKey = await press('key'), bySide = await press('side'), again = await famousSheet(F);
+    ok(s.back && s.back.reach === 0 && s.back.reach0 === 0 && byKey && bySide && again.level === 1 && again.cat === 'modular-cusped', 'a press on the key leads up to the bags, and so does a press beside it: the whole head between the two arrows is the key\'s place to press', `(the key: ${byKey}; beside it: ${bySide}; its place ends ${s.back ? s.back.reach0 : '?'} px from the left arrow and ${s.back ? s.back.reach : '?'} px from the right one)`);
   }
   ok(s.words.length === 0 && s.tips === 0 && s.texts.join(' ') === '∗23∞ 23∞ 24∞ 25∞ 26∞ ∗∞∞∞ ∞∞∞ ∞∞∞∞ 33∞ 2∞∞ 3∞∞ 22∗∞ 333∗∞ o∗∞ 222∞ 22∞∞ o∞ o∞∞' && s.texts.join(' ') === s.keys.map((k) => k.text).join(' ') && keys.every((k, i) => k.tag === 'BUTTON' && k.label.startsWith(s.keys[i].text + ', ') && k.label.length > s.keys[i].text.length + 6), 'what is written there is the eighteen orbifold symbols and nothing else; each key has its group\'s name for a screen reader', s.words.length ? `(words: ${s.words.slice(0, 6).join(' | ')})` : `("${keys[0].label}")`);
   ok(s.fits && s.wide <= 0 && s.overlap === 0 && s.inside && s.mid <= 1 && s.least === s.most && s.least >= 44 && s.least <= 68 && s.least === s.key && s.tight >= 0 && s.trayOk && s.trayMark >= 36 && keys.every((k) => k.opacity === '1' && k.transform === 'none') && new Set(keys.map((k) => k.font)).size >= 3, 'the keys are squares of one size, each inside its tray and under the tray\'s sign, a disc on the middle of its upper edge; no tray lies over another, each row of trays is in the middle of the sheet, all in sight; a longer symbol has smaller letters, and none is cut', `(keys of ${s.least} px; signs of ${s.trayMark} px; the tightest symbol has ${s.tight} px to spare; letters of ${[...new Set(keys.map((k) => k.font))].sort((x, y) => y - x).join(', ')} px)`);
@@ -7503,9 +7504,9 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   {
     const cur = keys.find((k) => k.id === 'star-23i'), other = keys.find((k) => k.id === '23i');
     ok(s.up && s.level === 1 && s.cat === 'modular-cusped' && s.keys.filter((k) => k.here).map((k) => k.id).join() === 'star-23i' && s.focus === 'star-23i' && !s.ring && cur.bg !== other.bg && lumOf(cur.color) > 0.9 && lumOf(other.color) < 0.45, 'opened again, the sheet stands where it was left, and the group now on the page is said by colour: its key is filled, with white letters, and no ring is drawn round it', `(its letters ${cur.color}, the others' ${other.color})`);
-    await F.keyboard.press('ArrowRight');
+    await F.keyboard.press('ArrowDown');
     const s2 = await famousSheet(F);
-    ok(s2.focus === 'star-iii' && s2.ring, 'an arrow key goes on to the next key, and for the keyboard the key that has the focus shows it', `(on ${s2.focus})`);
+    ok(s2.focus === '23i' && s2.ring && s2.level === 1 && s2.cat === 'modular-cusped', 'an arrow key down goes on to the key under it, and for the keyboard the key that has the focus shows it', `(on ${s2.focus})`);
   }
   await F.click('.famous-tile[data-id="23i"]'); await rest(F);
   fst = await state(F);
@@ -7524,8 +7525,8 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     await F.keyboard.press('Enter'); await F.waitForFunction(() => window.fn.famous.state().level === 1); await famousStill(F);
     s = await famousSheet(F);
     const walk2 = [await focusOf(F)];
-    for (const k of ['ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'End', 'ArrowLeft', 'Home']) { await F.keyboard.press(k); walk2.push(await focusOf(F)); }
-    ok(onSign === 'sign:spherical' && s.level === 1 && s.cat === 'spherical' && s.cut === '3/2 2/2' && walk2.join() === 'star-532,532,432,332,star-332,332,star-hemi,trivial-1,22,star-532', 'Enter on a sign opens its bag, and over the trays too the arrows go by where the keys stand: down or up a line to the nearest key (of two as near, the left one), on along a line from tray to tray; End and Home', `(${walk2.join(' → ')})`);
+    for (const k of ['ArrowDown', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'End', 'ArrowUp', 'Home']) { await F.keyboard.press(k); walk2.push(await focusOf(F)); }
+    ok(onSign === 'sign:spherical' && s.level === 1 && s.cat === 'spherical' && s.cut === '3/2 2/2' && walk2.join() === 'star-532,532,star-532,532,2-star-2,222,trivial-1,star-22,star-532' && (await famousSheet(F)).level === 1, 'Enter on a sign opens its bag, and over the trays the arrows up and down go by where the keys stand: a line down or up to the nearest key (of two as near, the left one); End and Home (left and right are the head\'s two arrows there: the section of his notes of Sun 6 Dec)', `(${walk2.join(' → ')})`);
     await F.keyboard.press('Backspace'); await F.waitForFunction(() => window.fn.famous.state().level === 0); await famousStill(F);
     s = await famousSheet(F);
     const stepOut = [s.level, s.focus];
@@ -7620,7 +7621,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     await toBag(P, 'funnels-schottky', 'tap');
     p = await famousSheet(P);
     const lv1 = [p.level, p.keys.length, p.cut, p.trays.map((t) => t.sign).join(' '), p.least >= 48 && p.least === p.most, p.wide <= 0, p.backUp, p.fits, p.overlap === 0 && p.inside && p.tight >= 0 && p.trayOk && p.mid <= 1, p.words.length], keyPx = p.least;
-    ok(p.headSigns === 0 && p.back && p.back.size >= 44 && p.back.face === 38 && p.back.filled && p.back.onFace && p.back.left <= 12 && p.back.reach === 0 && p.back.between === 1 && p.back.tall <= 6 && p.back.clear >= 24, 'on a phone too the head of an open bag has the key back, the grip and the cross, and no sign of the bag; no tray comes near the key', p.back ? `(the nearest tray or tray's sign ${p.back.clear} px from the key)` : '(no key back)');
+    ok(p.headSigns === 0 && p.back && p.back.size >= 44 && p.back.face === 38 && p.back.filled && p.back.onFace && p.back.up && p.back.mid <= 1 && p.back.reach === 0 && p.back.reach0 === 0 && p.back.between === 1 && p.back.tall === 0 && p.back.clear >= 24, 'on a phone too the head of an open bag has the key Up in its middle, between the two arrows, and no sign of the bag; no tray and no tray\'s sign comes near the key', p.back ? `(the nearest tray or tray's sign ${p.back.clear} px from the key)` : '(no key Up)');
     await P.tap('.famous-tile[data-id="oof"]'); await rest(P);
     const pst = await state(P);
     p = await famousSheet(P);
@@ -12028,7 +12029,7 @@ section('his notes of Sun 6 Dec 2026, 06:56 and 07:00: in an open bag of the cat
   ok(s.open && s.level === 0 && !s.cross && !s.prev.seen && !s.next.seen && s.sheet.top > 40 && s.sheet.left > 40, 'the catalog\'s first level has no cross and no arrows: the bags alone, on a card with the page round it to tap', `(the card from ${Math.round(s.sheet.left)}, ${Math.round(s.sheet.top)})`);
   await F.click('.famous-sign[data-open="friezes"]'); await still(F);
   s = await fs(F);
-  ok(s.level === 1 && s.cat === 'friezes' && s.keys === 7 && s.prev.seen && s.next.seen && !s.prev.off && !s.next.off && s.prev.w >= 44 && s.prev.h >= 44 && s.next.w >= 44 && s.next.h >= 44 && s.prev.right <= s.next.left + 1 && s.next.right <= s.sheet.right && s.next.right > s.sheet.right - 30 && s.back.seen && s.back.right <= s.prev.left + 1 && !s.cross, 'the friezes\' bag opens (its seven groups), and at the head\'s right, where the cross stood, are two arrows, 44 px each', `(${Math.round(s.prev.w)} and ${Math.round(s.next.w)} px)`);
+  ok(s.level === 1 && s.cat === 'friezes' && s.keys === 7 && s.prev.seen && s.next.seen && !s.prev.off && !s.next.off && s.prev.w >= 44 && s.prev.h >= 44 && s.next.w >= 44 && s.next.h >= 44 && s.prev.left >= s.sheet.left && s.prev.left < s.sheet.left + 30 && s.next.right <= s.sheet.right && s.next.right > s.sheet.right - 30 && s.back.seen && /^Up/.test(s.back.name) && s.back.left >= s.prev.right - 1 && s.back.right <= s.next.left + 1 && Math.abs((s.back.left + s.back.right) / 2 - (s.sheet.left + s.sheet.right) / 2) <= 1 && Math.abs(s.prev.top - s.next.top) <= 1 && !s.cross, 'the friezes\' bag opens (its seven groups), and its head is three keys in a line: an arrow at the left end, Up in the middle, an arrow at the right end, 44 px each (his note of 12:14: "There should be a left and right button and up in the middle")', `(the arrows ${Math.round(s.prev.left - s.sheet.left)} px and ${Math.round(s.sheet.right - s.next.right)} px from the card's sides; Up's place from ${Math.round(s.back.left - s.sheet.left)} to ${Math.round(s.back.right - s.sheet.left)} of ${Math.round(s.sheet.right - s.sheet.left)} px)`);
   ok(/^The kind before: Rosettes/.test(s.prev.name) && /^The next kind: Wallpaper Groups/.test(s.next.name) && s.before === 'rosettes' && s.after === 'wallpapers', 'they are named for a reader by where they lead: from the friezes, left to the rosettes and right to the wallpaper groups ("when in frieze groups, I wanna go right to get the wallpaper groups or left to go to rosette groups")', `("${s.prev.name}" | "${s.next.name}")`);
   await F.click('#famous-next'); await waitFrames(F, 1);
   const mid = await fs(F);
@@ -12047,14 +12048,29 @@ section('his notes of Sun 6 Dec 2026, 06:56 and 07:00: in an open bag of the cat
   await still(F); s = await fs(F);
   ok(first && stays && seenCats.join() === 'spherical,rosettes,friezes,wallpapers,hyperbolic-triangles,modular-cusped,funnels-schottky,surfaces-moduli' && s.next.off && !s.prev.off && /none, this is the last$/.test(s.next.name), 'the kinds are read in a line, from the first to the last and no further: at an end its arrow is gray; Page Down and Page Up step as the arrows do', `(${seenCats.join(' ')})`);
   await F.keyboard.press('PageDown'); await waitFrames(F, 2);
+  // (his note of 12:14: "the keyboard left to right actions should go between categories")
+  await F.keyboard.press('ArrowRight'); await waitFrames(F, 2);
+  const kEnd = await fs(F);
+  await F.keyboard.press('ArrowLeft'); await still(F);
+  const kL = await fs(F);
+  await F.keyboard.press('ArrowLeft'); await still(F);
+  const kL2 = await fs(F);
+  await F.keyboard.press('ArrowRight'); await still(F);
+  const kR = await fs(F);
+  ok(kEnd.cat === 'surfaces-moduli' && kL.cat === 'funnels-schottky' && kL.from === 'left' && kL2.cat === 'modular-cusped' && kR.cat === 'funnels-schottky' && kR.from === 'right' && kR.level === 1 && kR.focus && !/^famous-/.test(kR.focus), 'the keyboard\'s left and right arrows go between the kinds as the head\'s two do, and stop at the last; the keyboard is then on a key of the kind stepped to', `(${kEnd.cat}, ${kL.cat}, ${kL2.cat}, ${kR.cat}; focus on ${kR.focus})`);
   await F.keyboard.press('Home'); await waitFrames(F, 1);
   const f0 = (await fs(F)).focus;
-  await F.keyboard.press('ArrowRight'); await waitFrames(F, 1);
+  await F.keyboard.press('ArrowDown'); await waitFrames(F, 1);
+  const f1 = (await fs(F)).focus;
+  await F.keyboard.press('ArrowUp'); await waitFrames(F, 1);
+  const f2 = await fs(F);
+  await F.keyboard.press('ArrowUp'); await still(F);
   s = await fs(F);
-  ok(s.cat === 'surfaces-moduli' && f0 && s.focus && s.focus !== f0 && !/^famous-/.test(s.focus), 'the arrow keys still go from key to key within the bag', `(${f0} to ${s.focus})`);
+  ok(f0 && f1 && f1 !== f0 && !/^famous-/.test(f1) && f2.level === 1 && f2.focus && !/^famous-/.test(f2.focus) && s.level === 0 && s.focus === 'funnels-schottky', 'the arrows down and up still go from line to line within the bag, and up from the top line is the key Up: the bags, with the keyboard on the sign of the bag it came out of', `(${f0}, down to ${f1}, up to ${f2.focus}, up again: level ${s.level}, on ${s.focus})`);
+  await F.evaluate(() => window.fn.famous.go('friezes')); await still(F);
   await F.click('#famous-back'); await still(F);
   s = await fs(F);
-  ok(s.level === 0 && !s.prev.seen && !s.next.seen && s.from === '', 'the key back leads to the bags, where the arrows are gone again');
+  ok(s.level === 0 && !s.prev.seen && !s.next.seen && s.from === '', 'the key Up leads to the bags, where the arrows are gone again');
   await F.evaluate(() => window.fn.famous.go('rosettes')); await still(F);
   await F.click('#famous-next'); await still(F); await F.click('#famous-next'); await still(F);
   await F.click('.famous-tile[data-id="wp-333"]'); await F.waitForFunction(() => !window.fn.famous.state().open); await rest(F);
@@ -12257,7 +12273,7 @@ section('his note of Sat 5 Dec 2026, 00:02: a handle is a smooth tube until the 
 }, 8);
 
 // ---- Unfold (his note of Sat 5 Dec 2026, 23:29)
-section('his note of Sat 5 Dec 2026, 23:29: Unfold, at the Surface\'s upper right, opens a flat surface into its tile, and the tile makes the pattern', async () => {
+section('his note of Sat 5 Dec 2026, 23:29: Unfold, at the Surface\'s upper left, opens a flat surface into its tile, and the tile makes the pattern', async () => {
   const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
   let { ctx: xc, page: P } = await open(phone, 'k=2222&tab=surface', true, true);
   await rest(P);
@@ -12270,7 +12286,7 @@ section('his note of Sat 5 Dec 2026, 23:29: Unfold, at the Surface\'s upper righ
     return { unf: box('unf-open'), zip: box('zip-open'), reset: box('reset3'), text: b.textContent.trim(), name: b.getAttribute('aria-label') || '', icon: !!b.querySelector('svg'), shut: document.getElementById('unfview').hidden, key: window.fn.state().unfold };
   });
   let c = await corner();
-  ok(c.key === '2222' && c.unf && c.unf.hit && c.unf.top < 12 && c.unf.right > 30 && c.unf.right < 60 && c.reset && c.reset.right < c.unf.right && c.unf.w >= 32 && c.unf.h >= 32 && c.text === '' && c.icon && /^Unfold/.test(c.name) && c.shut, 'on a flat surface a button stands at the Surface\'s upper right, left of the round arrow: a folded sheet with no word beside it; "Unfold" is its name for a reader', `(${Math.round(c.unf ? c.unf.right : -1)} px from the right, ${Math.round(c.unf ? c.unf.top : -1)} from the top; "${c.name}")`);
+  ok(c.key === '2222' && c.unf && c.unf.hit && c.unf.top < 12 && c.unf.left < 12 && c.reset && c.reset.right < 12 && c.reset.top < 12 && c.unf.w >= 32 && c.unf.h >= 32 && c.text === '' && c.icon && /^Unfold/.test(c.name) && c.shut, 'on a flat surface a button stands at the Surface\'s upper left (his note of Sun 6 Dec 2026, 11:59: "The unfold button should be at the upper left in the surface visualizer"), the round arrow alone at the upper right: a folded sheet with no word beside it; "Unfold" is its name for a reader', `(${Math.round(c.unf ? c.unf.left : -1)} px from the left, ${Math.round(c.unf ? c.unf.top : -1)} from the top; "${c.name}")`);
   ok(c.zip && c.zip.hit && c.zip.left < 12 && c.zip.bottom < 12 && c.zip.top > 100, 'Zip it up has moved to the lower left corner', `(${Math.round(c.zip ? c.zip.left : -1)} px from the left, ${Math.round(c.zip ? c.zip.bottom : -1)} from the foot)`);
   await P.evaluate(() => window.fn.setDecompose(true)); await waitFrames(P, 2);
   c = await corner();

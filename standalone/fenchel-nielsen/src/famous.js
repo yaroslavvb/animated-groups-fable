@@ -878,9 +878,12 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     for (const l of out) l.of.sort((a, c) => a.x - c.x);
     return out;
   }
-  // The keys. Both boards have two directions, and the arrows go in them by where things stand: left and right along
-  // a line (and on from its end to the next line), up and down to the nearest in the line above or below. Enter or
-  // the space bar presses, as on any button. Backspace is a step out, Escape shuts. Nothing reaches the page.
+  // The keys. Over the bags the arrows go by where things stand: left and right along a line (and on from its end to
+  // the next line), up and down to the nearest in the line above or below. In an open bag left and right are the
+  // head's two arrows, the kind before and the next (his note of Sun 6 Dec 2026, 12:14: "the keyboard left to right
+  // actions should go between categories"); up and down go from line to line as before, and up from the top line
+  // is the key Up, back to the kinds. Tab goes from key to key along a line. Enter or the space bar presses, as on
+  // any button. Backspace is a step out, Escape shuts. Nothing reaches the page.
   dlg.addEventListener('keydown', (ev) => {
     ev.stopPropagation();
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
@@ -889,6 +892,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (ev.key === 'Backspace') { if (at) back(); ev.preventDefault(); return; }
     // (Page Down and Page Up: the next kind and the one before, as the two arrows of the head)
     if (ev.key === 'PageDown' || ev.key === 'PageUp') { if (at) step(ev.key === 'PageDown' ? 1 : -1); ev.preventDefault(); return; }
+    if (at && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) { step(ev.key === 'ArrowRight' ? 1 : -1); ev.preventDefault(); return; }
     if (!['Home', 'End', 'ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(ev.key)) return;
     const L = lines(), flat = L.flatMap((l) => l.of);
     if (!flat.length) return;
@@ -901,7 +905,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       const down = ev.key === 'ArrowDown';
       if (i < 0) { to(flat[down ? 0 : flat.length - 1].b); return; }
       const me = flat[i], li = L.findIndex((l) => l.of.includes(me)), next = L[li + (down ? 1 : -1)];
-      if (!next) { ev.preventDefault(); return; }
+      if (!next) { if (at && !down) back(); ev.preventDefault(); return; }
       // (of two as near, by half a pixel, the left one)
       to(next.of.reduce((a, q) => (Math.abs(q.x - me.x) < Math.abs(a.x - me.x) - 0.5 ? q : a), next.of[0]).b);
     }

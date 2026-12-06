@@ -601,13 +601,14 @@ html.zip-open .app::before, html.unf-open .app::before { content: ''; display: b
    ... the folding has the unfolding for all the wallpaper group [orbifolds], so incorporate it into this app").
    The key he calls the cut button is read as the zipper, which stood at the surface's upper left: with the scissors
    on, Cut stands at its lower left since 3 Dec, and the two are never up together. So the zipper stands at the lower
-   left now (above), and Unfold at the upper right, beside the round arrow, which keeps the corner it has on every
-   picture. A folded sheet is its icon. It is up on the seventeen flat surfaces without an end at infinity, and not
-   while cutting, as the zipper is not. */
-.btn-unf { position: absolute; right: 44px; top: 6px; z-index: 3; width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: var(--ground); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); cursor: pointer; }
+   left now (above). Unfold stood at the upper right, beside the round arrow, until his note of Sun 6 Dec 2026,
+   11:59: "The unfold button should be at the upper left in the surface visualizer" (his first note named both
+   corners). So it has the upper left corner to itself. A folded sheet is its icon. It is up on the surfaces that
+   have an unfolding (unfold.js), and not while cutting, as the zipper is not. */
+.btn-unf { position: absolute; left: 8px; top: 6px; z-index: 3; width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: var(--ground); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); cursor: pointer; }
 @supports (background: color-mix(in srgb, red 50%, blue)) { .btn-unf { background: color-mix(in srgb, var(--ground) 84%, transparent); } }
 .btn-unf svg { display: block; width: 20px; height: 20px; color: var(--accent); }
-.btn-unf::after { content: ""; position: absolute; inset: -6px 0 -6px -6px; }
+.btn-unf::after { content: ""; position: absolute; inset: -6px; }
 @media (hover: hover) { .btn-unf:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } }
 .work[data-dec="1"] .btn-unf, .btn-unf[hidden] { display: none; }
 html.zip-open, html.unf-open { overflow: hidden; }
@@ -698,17 +699,25 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
   .famous[open] { align-items: center; }
   .famous-sheet { border-radius: 28px; height: min(452px, calc(100% - 64px)); box-shadow: inset 0 0 0 1px var(--f-rim), 0 18px 60px var(--f-shade); }
 }
-/* the head: the key back (over a bag's keys only), the sheet's grip, and over a bag's keys two arrows to the kind
-   before and the next (his notes of Sun 6 Dec 2026, 06:56 and 07:00: "when in frieze groups, I wanna go right to get
-   the wallpaper groups or left to go to rosette groups ... give a clickable UI element", and "get rid of the close
-   button ... The left button and the right button in the catalog move between tiles, and then clicking outside of
-   the card closes the card"). There is no cross: a tap beside the sheet, or Escape, shuts it */
-.famous-head { flex: none; display: grid; grid-template-columns: 88px minmax(0, 1fr) 88px; align-items: center; height: 54px; padding: 6px 8px 0; }
+/* the head: over the bags the sheet's grip alone; over a bag's keys three keys in a line, the kind before at the
+   left end, Up in the middle and the next kind at the right end (his notes of Sun 6 Dec 2026, 06:56 and 07:00: "when
+   in frieze groups, I wanna go right to get the wallpaper groups or left to go to rosette groups ... give a
+   clickable UI element", and "get rid of the close button ... The left button and the right button in the catalog
+   move between tiles, and then clicking outside of the card closes the card"; and of 12:14 the same day: "There
+   should be a left and right button and up in the middle"). Until that last note the two arrows stood together at
+   the right end and the key back, a chevron to the left, at the left end: a second arrow to the left that did
+   another thing. There is no cross: a tap beside the sheet, or Escape, shuts it */
+.famous-head { flex: none; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; height: 48px; padding: 0 8px; }
 .famous-head .btn-icon { width: 44px; height: 44px; border-radius: 50%; background: transparent; color: var(--ink); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 @media (hover: hover) { .famous-head .famous-step:not(:disabled):hover { background: var(--card); } }
-.famous-back { grid-column: 1 / 3; grid-row: 1; }
-.famous-steps { grid-column: 3; grid-row: 1; display: flex; justify-content: flex-end; position: relative; z-index: 1; }
+.famous-back { grid-column: 2; grid-row: 1; }
+/* (the two arrows are the head's own items, one at each end: their span is not a box) */
+.famous-steps { display: contents; }
 .famous-steps[hidden] { display: none; }
+.famous-head #famous-prev { grid-column: 1; grid-row: 1; justify-self: start; position: relative; z-index: 1; }
+.famous-head #famous-next { grid-column: 3; grid-row: 1; justify-self: end; position: relative; z-index: 1; }
+/* (over a bag's keys Up stands where the grip is) */
+.famous[data-level="1"] .famous-grip { display: none; }
 .famous-head .famous-step:disabled { opacity: 0.28; cursor: default; }
 .famous-head .famous-step:active:not(:disabled) { transform: translateY(1.5px); }
 /* (the trays of the kind stepped to come in from the side they were on) */
@@ -718,13 +727,13 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .famous-board[data-from="left"] { animation: famous-from-left 0.2s cubic-bezier(0.2, 0.8, 0.3, 1); }
 @media (prefers-reduced-motion: reduce) { .famous-board[data-from] { animation: none; } }
 .famous-grip { grid-column: 2; grid-row: 1; justify-self: center; width: 44px; height: 5px; border-radius: 3px; background: var(--hairline); pointer-events: none; }
-/* (the key back. Until his notes of Fri 4 Dec 2026 the open bag's sign stood in the middle of the head: it crowded
-   the groups under it, and he pressed it to go back. Now the head of an open bag has no sign. What is drawn is one
-   round key at its left end, 38 px, filled in the bag's hue as the sign that opened the bag is, with a chevron and
-   no word; and the whole head but the cross is that key's place to press, so a press where the sign stood leads
-   back too. The ring of the keyboard's focus goes round the key that is drawn) */
-.famous-head .famous-back { width: auto; justify-self: stretch; justify-items: start; padding-left: 13px; border-radius: 22px; color: hsl(var(--h), 70%, calc(var(--on-ink, 100%) * (1 - var(--f-dark)) + 7% * var(--f-dark))); -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform 0.12s cubic-bezier(0.3, 1.4, 0.5, 1); }
-.famous-head .famous-back::before { content: ""; position: absolute; left: 3px; top: 3px; width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(145deg, hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) + 5%) * (1 - var(--f-dark)) + var(--f-on-a) * var(--f-dark))), hsl(calc(var(--h) + 14), var(--f-on-s), calc((var(--on-l, 40%) - 5%) * (1 - var(--f-dark)) + var(--f-on-b) * var(--f-dark)))); box-shadow: 0 2.5px 0 hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) - 16%) * (1 - var(--f-dark)) + var(--f-on-low) * var(--f-dark))), 0 8px 12px -7px hsla(var(--h), 80%, 35%, 0.7); transition: box-shadow 0.12s; }
+/* (the key Up, back to the kinds. Until his notes of Fri 4 Dec 2026 the open bag's sign stood in the middle of the
+   head: it crowded the groups under it, and he pressed it to go back. Now the head of an open bag has no sign. What
+   is drawn is one round key in its middle, 38 px, filled in the bag's hue as the sign that opened the bag is, with a
+   chevron that points up and no word; and the whole head between the two arrows is that key's place to press. The
+   ring of the keyboard's focus goes round the key that is drawn) */
+.famous-head .famous-back { width: auto; justify-self: stretch; justify-items: center; padding-left: 0; border-radius: 22px; color: hsl(var(--h), 70%, calc(var(--on-ink, 100%) * (1 - var(--f-dark)) + 7% * var(--f-dark))); -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform 0.12s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.famous-head .famous-back::before { content: ""; position: absolute; left: calc(50% - 19px); top: 3px; width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(145deg, hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) + 5%) * (1 - var(--f-dark)) + var(--f-on-a) * var(--f-dark))), hsl(calc(var(--h) + 14), var(--f-on-s), calc((var(--on-l, 40%) - 5%) * (1 - var(--f-dark)) + var(--f-on-b) * var(--f-dark)))); box-shadow: 0 2.5px 0 hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) - 16%) * (1 - var(--f-dark)) + var(--f-on-low) * var(--f-dark))), 0 8px 12px -7px hsla(var(--h), 80%, 35%, 0.7); transition: box-shadow 0.12s; }
 .famous-head .famous-back svg { position: relative; }
 .famous-head .famous-back:focus-visible { outline: none; }
 .famous-head .famous-back:focus-visible::before { outline: 2.5px solid hsl(var(--h, 174), 80%, 46%); outline-offset: 2px; }
@@ -732,7 +741,10 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .famous-head .famous-back:active { transform: translateY(2px); }
 .famous-head .famous-back:active::before { box-shadow: 0 0.5px 0 hsl(var(--h), var(--f-on-s), calc((var(--on-l, 40%) - 16%) * (1 - var(--f-dark)) + var(--f-on-low) * var(--f-dark))); }
 /* the room under the head: a board stands in its middle, and where a window is too low for it the room scrolls */
-.famous-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 6px 14px 16px; }
+/* (12 px over the board and a head of 48 px; 6 and 54 until Sun 6 Dec 2026. The board stands where it stood and the
+   head's keys 6 px higher: the key Up is in the head's middle now, straight over the sign of the first tray of a tall
+   bag on a phone, and the two discs want 24 px between them) */
+.famous-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 12px 14px 16px; }
 .famous-board { flex: none; min-width: 0; margin: auto 0; }
 /* the bags, in rows that stand in the middle (famous.js measures the room: --cols, --bag-w, --bag-h, --mini) */
 .famous-board[data-level="0"] { display: flex; flex-direction: column; align-items: center; gap: 12px; }

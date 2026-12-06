@@ -9103,8 +9103,62 @@ a wheel's place is told in whole pixels, so the pivot is held to a pixel). Wrong
 run against them: 7 of 8 caught (the cuffs out at opening, come at once, the gap stays, the rims stay; Shift turning the other way, only sliding, a third too fast); the eighth, the cuffs never told to go at the press, changes nothing, since the next pose sets them too. Whole run on the mini: `node --test` 758 of 758; `tools/check.mjs`, 1390 checks,
 1374 judged and passed, 16 not applicable there (frame timing); the cuffs' section was tightened after that run and passes alone, 5 of 5.
 
+**Live,** as commit `d0abd417` (Sun 6 Dec 2026, pushed at 10:10), with the cuffs and the Shift turn of the section
+before. GitHub Pages served the pages as `main` held them, byte for byte, at 10:12 (the page's SHA-256 begins
+`3db9afb90a08`, the simplified page's `9504b4695e88`), and two sections pass against its address, 44 of 44 as each
+run prints its count: the cuffs (5), the hands, with the Shift turn among them (39). Spacesheep version
+`bd32b5e23c7e`, put on top of `31ce04e7622c`: read back, it is this build's text.
+
+## Unfold at the Surface's upper left; in the catalog an arrow at each end and Up in the middle (Sun 6 Dec 2026)
+
+> The unfold button should be at the upper left in the surface visualizer
+
+- **Unfold is at the Surface's upper left** (`page.css`, `.btn-unf`), 8 px in and 6 px down, where nothing else
+  stood. It was at the upper right, beside the key that puts the view back, since the morning (his note of Sat 5 Dec,
+  23:29, named both corners). The key that puts the view back stays at the upper right, alone.
+
+> in the catalog view. Once I select a category, the left, right should [...] select. [...] There should be a left
+> and right button and up in the middle, and the keyboard left to right actions should [...] go between categories
+
+- **The head of an open kind is three keys in a line**: an arrow at its left end (the kind before), a round key
+  **Up** in its middle (back to the kinds; a chevron that points up, in the kind's hue), an arrow at its right end
+  (the next kind). Until now the key back stood at the left and the two arrows together at the right. The sheet's
+  grip, which stood in the middle on a phone, is not drawn while a kind is open: the key Up is there (the sheet
+  still goes down under a finger that pulls its head, and by a tap beside it).
+- **The keyboard's left and right arrows go between the kinds** while one is open, as the head's two arrows do
+  (and as Page Up and Page Down did already); they stop at the first and the last kind. Up and down go from line
+  to line within the kind, as before, and **up from the top line is the key Up**, back to the kinds with the
+  keyboard on the sign of the kind it came out of. Tab goes from key to key along a line. Over the kinds
+  themselves the four arrows go as they did.
+- The head is 6 px lower in height (48 px) and the board keeps its place: on a phone the first tray's sign is then
+  24 px clear of the key Up over it.
+
+### Choices of mine he has not judged
+
+- Up as a round key with a chevron and no word.
+- The arrows at the two ends of the head, not beside the key Up.
+- Up from a kind's top line going back to the kinds (his note asked for left and right only).
+- Within a kind the arrows no longer go along a line: Tab does.
+
+### Not built
+
+- Nothing of the note is left out. Not tried: an iPad, a phone in the hand, Safari.
+
+### Checks
+
+`tools/check.mjs`: the catalog's two sections ask for the three keys in their places (the arrows within 30 px of
+the card's sides, Up centred within 1 px, between them, its chevron pointing up, 24 px clear of every tray and
+tray's sign, on a desk and on a phone), for the keyboard's left and right to step and to stop at the last kind, for
+up from the top line to be the key Up, and for a press on the key Up; Unfold's section asks for the upper left
+(under 12 px from the pane's left and top) with the key that puts the view back still at the upper right. Wrong
+versions of the page built and run against them: 7 of 7 caught (Unfold at the upper right again; the arrow keys not stepping, and stepping the wrong way; up from the top line doing nothing; the key Up pointing left, and drawn at the left end; both arrows at the right end). Whole run on the mini: `node --test` 758 of 758;
+`tools/check.mjs`, 1391 checks, 1375 judged there, 16 not applicable there (frame timing); 1373 passed in the whole run, and the two that did not (a tap on the toy's figure, which has failed there before on a loaded machine; one sample of the Fluid print's mirror check, 55 against a bound of 54), both in sections this change does not touch, pass when their sections are run alone (39 of 39, 22 of 22).
+
 ## Choices of mine he has not judged
 
+- Unfold's corner and the catalog's head (Sun 6 Dec 2026): Up as a round key with a chevron and no word; the
+  arrows at the head's two ends; up from a kind's top line goes back to the kinds; Tab, not the arrows, goes along
+  a line within a kind. The list is in that section.
 - A handle's cuffs and the Shift turn (Sun 6 Dec 2026): 0.36 s and the beads going too; Shift as the key, the
   turn's rate and sense; no word of it on the page. The list is in that section.
 - A corner at infinity's horn (Sun 6 Dec 2026): it ends in a hair at a finite length and does not fade; its length
