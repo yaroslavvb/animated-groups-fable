@@ -5527,6 +5527,20 @@ section('his notes of Fri 4 Dec 2026: hands', async () => {
       const now = await conesOf(T, 9), st = await state(T), zoom = await T.evaluate(() => (window.visualViewport ? window.visualViewport.scale : 1));
       const o = off(now, turnedBy(begin, A)), stay = off(now, begin);
       ok(got.taken === got.of && begin.filter(near).length >= 4 && o < least && stay > 0.3 && st.sel.length === 0 && zoom === 1, `${what}: two fingers on a trackpad turn about each other by 30° (Safari's gesture events, with the pointer on the middle of the picture), and the pattern turns with them, 30° about that point; every event is taken, so the page is not zoomed`, `(${got.taken} of ${got.of} events taken; ${begin.filter(near).length} cone points within ${o.toExponential(1)} of the opening picture turned by 30°; ${stay.toFixed(2)} from it as it was)`);
+      {
+        // Chrome on a Mac is told nothing of such a twist (his note of Fri 4 Dec 2026, 23:02: "My two fingers rotation is still not working on my M5 Chrome"): there Shift with two fingers sliding turns it
+        const before = await conesOf(T, 9);
+        const slide = (dx, dy, n) => T.evaluate(async ([x, y, dx, dy, n]) => { const el = document.elementFromPoint(x, y); let taken = 0; for (let i = 0; i < n; i++) { const ev = new WheelEvent('wheel', { deltaX: dx, deltaY: dy, deltaMode: 0, shiftKey: true, clientX: x, clientY: y, bubbles: true, cancelable: true }); el.dispatchEvent(ev); if (ev.defaultPrevented) taken++; await new Promise((res) => requestAnimationFrame(() => res())); } return taken; }, [mid[0], mid[1], dx, dy, n]);
+        const y0 = await T.evaluate(() => window.scrollY);
+        const took = await slide(-13, 0, 10);                                // (the wheel tells of 130 px to the left, as fingers going right do: an eighth of a turn, clockwise)
+        await T.waitForTimeout(260); await rest(T);
+        const after = await conesOf(T, 9), oS = off(after, turnedBy(before, -Math.PI / 4)), stayS = off(after, before);
+        const took2 = await slide(0, 13, 10);                                // (and of 130 px down, as fingers going up do: back)
+        await T.waitForTimeout(260); await rest(T);
+        const back = off(await conesOf(T, 9), before), stS = await state(T);
+        // (a wheel's place is told in whole pixels, so the turn is about a point up to a pixel from the middle: 0.03 is that pixel's worth out where the cone points looked at stand)
+        ok(took === 10 && took2 === 10 && oS < 0.03 && stayS > 0.3 && back < Math.max(least, 1e-6) && stS.sel.length === 0 && (await T.evaluate(() => window.scrollY)) === y0, `${what}: with Shift held, two fingers sliding 130 px to the right turn the pattern 45° clockwise about the point under the pointer, and 130 px up turn it back (the turn Chrome on a Mac can be given: it tells a page nothing of a twist); the page does not scroll`, `(${took + took2} of 20 events taken; within ${oS.toExponential(1)} of the picture turned by 45°, ${stayS.toFixed(2)} from where it began; back within ${back.toExponential(1)})`);
+      }
       if (/chainmail in the disc|2222/.test(what)) {
         // Safari's pinch (gesturechange scale 1 -> 1.5) zooms the pattern; a leap of 50° or scale 1 -> 3 changes nothing; Chrome's pinch (ctrl+wheel) zooms too
         const zBeforePinch = (await state(T)).zoom;
@@ -12195,6 +12209,52 @@ section('his note of Sat 5 Dec 2026, 23:40: on the 3D figure a corner at infinit
     }
   }
 }, 10);
+
+// ---- a handle's cuffs only with the scissors (his note of Sat 5 Dec 2026, 00:02)
+section('his note of Sat 5 Dec 2026, 00:02: a handle is a smooth tube until the scissors are on; then its cuffs come smoothly, and go again', async () => {
+  const { ctx, page: R } = await open({ viewport: { width: 1100, height: 800 } }, 'k=o33&tab=surface', true, true);
+  await rest(R);
+  // (the darkest and the least like the sheet that is drawn within 7 px of the handle's waist)
+  const waist = () => R.evaluate(() => {
+    const S = window.fn.stage, c = S.canvas, o = document.createElement('canvas');
+    o.width = c.width; o.height = c.height;
+    const g = o.getContext('2d', { willReadFrequently: true });
+    S.expose({ ...S.view });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0);
+    const k = c.width / c.getBoundingClientRect().width, t = S.pose.tubes[0], q = S.project(t.mid), n = Math.round(7 * k), d = g.getImageData(Math.round(q.x * k) - n, Math.round(q.y * k) - n, 2 * n + 1, 2 * n + 1).data;
+    let dark = 255, warm = 0;                                              // (warm: what is redder than green, as the tube's inside is where a gap shows it; the sheet never is)
+    for (let i = 0; i < d.length; i += 4) { dark = Math.min(dark, Math.max(d[i], d[i + 1], d[i + 2])); if (d[i] > d[i + 1] + 12) warm++; }
+    return { dark, warm, cuff: S.cuff(), pressed: document.getElementById('dec').getAttribute('aria-pressed') };
+  });
+  // (the cuffs' way after a press: read at every frame until they stand)
+  const watch = () => R.evaluate(() => new Promise((done) => {
+    const S = window.fn.stage, seen = [], t0 = performance.now();
+    const tick = () => { const c = S.cuff(); seen.push(c.at); if (c.at === c.to && seen.length > 3 || performance.now() - t0 > 3000) done({ seen, ms: performance.now() - t0, to: c.to }); else requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }));
+  const off0 = await waist();
+  ok(off0.pressed === 'false' && off0.cuff.at === 0 && off0.cuff.to === 0 && off0.dark > 90 && off0.warm === 0, 'o33 as it opens, the scissors off: the handle is a smooth tube, with no gap, no inked rim and no bead at its waist', `(the darkest there ${off0.dark} of 255; ${off0.warm} px of the tube's inside)`);
+  await R.click('#dec');
+  const up = await watch(), on = await waist();
+  const rising = up.seen.every((v, i) => i === 0 || v >= up.seen[i - 1] - 1e-9), between = up.seen.filter((v) => v > 0.02 && v < 0.98).length;
+  ok(on.pressed === 'true' && up.to === 1 && on.cuff.at === 1 && rising && between >= 4 && up.ms > 0.6 * on.cuff.ms && up.ms < on.cuff.ms + 600 && on.dark < 70, 'the scissors pressed: the cuffs come by degrees, never back, in about the time set, to the gap with its inked rims as it was', `(${up.seen.length} frames, ${between} of them on the way, ${up.ms.toFixed(0)} ms for ${on.cuff.ms}; the darkest ${on.dark})`);
+  await R.click('#dec');
+  const down = await watch(), off1 = await waist();
+  const falling = down.seen.every((v, i) => i === 0 || v <= down.seen[i - 1] + 1e-9);
+  ok(off1.pressed === 'false' && down.to === 0 && off1.cuff.at === 0 && falling && down.seen.filter((v) => v > 0.02 && v < 0.98).length >= 4 && Math.abs(off1.dark - off0.dark) <= 6 && off1.warm === 0, 'the scissors off again: the cuffs go by degrees and the handle is the smooth tube it was', `(${down.seen.length} frames; the darkest ${off1.dark})`);
+  await ctx.close();
+  // an address with the scissors on opens with the cuffs out, at once; and where motion is not wanted they come at once
+  const { ctx: c2, page: D } = await open({ viewport: { width: 1100, height: 800 } }, 'k=o33&tab=surface&dec=1', true, true);
+  await rest(D);
+  const at1 = await D.evaluate(() => window.fn.stage.cuff());
+  await c2.close();
+  const { ctx: c3, page: Q } = await open({ viewport: { width: 1100, height: 800 }, reducedMotion: 'reduce' }, 'k=o33&tab=surface', true, true);
+  await rest(Q);
+  await Q.click('#dec');
+  const calm = await Q.evaluate(() => window.fn.stage.cuff());
+  await c3.close();
+  ok(at1.at === 1 && at1.to === 1 && calm.at === 1, 'an address with the scissors on opens with the cuffs out; where motion is not wanted a press brings them at once');
+}, 8);
 
 // ---- Unfold (his note of Sat 5 Dec 2026, 23:29)
 section('his note of Sat 5 Dec 2026, 23:29: Unfold, at the Surface\'s upper right, opens a flat surface into its tile, and the tile makes the pattern', async () => {

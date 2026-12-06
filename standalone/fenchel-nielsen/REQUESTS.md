@@ -2917,3 +2917,19 @@ handed to him in the session, posted nowhere. The scripts are `tools/video/disc-
 README, "A video for Twitter: the Jets in the Poincaré disc".
 
 → **His to judge:** the three surfaces, the signature on the picture, the drag.
+
+## Fri 4 Dec 2026, 23:02, and Sat 5 Dec 2026, 00:02, his notes: a turn in Chrome on a Mac; a handle's cuffs
+
+> Request for Fenchel Nielsen. My two fingers rotation is still not working on my M5 Chrome. Ideally, I want to be
+> able to rotate the pattern.
+
+→ **What can be had, built** (Sun 6 Dec 2026). Chrome on a Mac tells a page nothing of a two-finger twist on a
+trackpad, so that gesture cannot be made to work there. With Shift held, two fingers sliding over the pattern turn
+it about the point under the pointer. README, "A handle's cuffs only with the scissors; Shift turns the pattern".
+
+> Feedback for Fenchel Nielsen. I think the handles should only have cuff rotators only when cut mode is activated.
+> When cut mode is not active, they should just be smooth handles. And when I press the cut mode, they should
+> animate. They should smoothly go to what they currently are, which shows the handles.
+
+→ **Built** (Sun 6 Dec 2026). A handle is a smooth tube until the scissors are on; then its cuffs come in 0.36 s,
+and go again with the scissors. README, the same section.

@@ -9060,8 +9060,53 @@ them as `page.html`). Nothing of the page is changed for it.
 Choices of mine he has not judged: which three surfaces; the signature on the picture (`--label 0` leaves it
 out); the drag; no captions, no title. Not tried: uploading it.
 
+## A handle's cuffs only with the scissors; Shift turns the pattern (Sun 6 Dec 2026)
+
+> the handles should only have cuff rotators only when cut mode is activated. When cut mode is not active, they
+> should just be smooth handles. And when I press the cut mode, they should animate [...] smoothly go to what they
+> currently are, which shows the handles.
+
+- **A handle is a smooth tube** on the 3D figure until the scissors are on: no gap at its waist, no inked rims, no
+  beads. With the scissors pressed its cuffs come in 0.36 s (the gap opens, the rims take their ink, the beads
+  grow), and go the same way when the scissors are put away (`gl3.js`: `S.setCuff`, `CUFF_MS`). Where motion is not
+  wanted, and when a page opens with the scissors on, they are there at once. The simplified page always has its
+  scissors on, and its handles are as they were.
+
+> My two fingers rotation is still not working on my M5 Chrome. Ideally, I want to be able to rotate the pattern.
+
+- Chrome on a Mac tells a page nothing of two fingers that turn about each other on a trackpad: it sends a pinch
+  as a wheel with Ctrl and a slide as a wheel, and no event for a twist (Safari alone has its gesture events, which
+  the page has listened to since 4 Dec). So there is nothing to make that gesture work with there.
+- **What can be had in Chrome: Shift held, and two fingers sliding** over the pattern turn it about the point under
+  the pointer (`pattern-gestures.js`, `SHIFT_TURN`): 260 px for a quarter turn, fingers going right or down turn
+  it clockwise. A mouse wheel with Shift does the same. In the disc, the half-plane and the flat pictures; a frieze
+  and a bad orbifold's diagram do not turn, as before. The picture's label says so to a screen reader.
+
+### Choices of mine he has not judged
+
+- The cuffs' 0.36 s, and that the beads go with them.
+- Shift as the key, and the turn's rate and its sense.
+- Nothing on the page tells of Shift but the picture's label.
+
+### Not built
+
+- A twist of two fingers in Chrome on a Mac: the browser does not tell a page of it.
+- Shift and a slide on the 3D figure (there a slide turns the figure already, and Safari's twist rolls it).
+- Not tried: his M5's trackpad; the check sends the wheel events a trackpad's slide sends.
+
+### Checks
+
+Two additions to `tools/check.mjs`: a section for the cuffs (4 checks: smooth with the scissors off, by degrees to
+the cuffs, by degrees back, at once from an address and where motion is not wanted) and four checks beside
+Safari's twist (Shift and a slide turn the chainmail, the commas, the half-plane and the flat picture 45° and back;
+a wheel's place is told in whole pixels, so the pivot is held to a pixel). Wrong versions of the page built and
+run against them: 7 of 8 caught (the cuffs out at opening, come at once, the gap stays, the rims stay; Shift turning the other way, only sliding, a third too fast); the eighth, the cuffs never told to go at the press, changes nothing, since the next pose sets them too. Whole run on the mini: `node --test` 758 of 758; `tools/check.mjs`, 1390 checks,
+1374 judged and passed, 16 not applicable there (frame timing); the cuffs' section was tightened after that run and passes alone, 5 of 5.
+
 ## Choices of mine he has not judged
 
+- A handle's cuffs and the Shift turn (Sun 6 Dec 2026): 0.36 s and the beads going too; Shift as the key, the
+  turn's rate and sense; no word of it on the page. The list is in that section.
 - A corner at infinity's horn (Sun 6 Dec 2026): it ends in a hair at a finite length and does not fade; its length
   and the mouth's width; the mirrors thin along it. The list is in that section.
 - The marks' shutter on the 3D figure (Sun 6 Dec 2026): a streak made by stretching the mark; a name stretched with
@@ -9383,6 +9428,8 @@ out); the drag; no captions, no title. Not tried: uploading it.
 
 ## Not built
 
+- A twist of two fingers on a trackpad in Chrome on a Mac (Sun 6 Dec 2026): the browser tells a page nothing of
+  it; Shift and a slide stand in for it.
 - Of the catalog's arrows (Sun 6 Dec 2026): a sweep with the pencil or on a trackpad; the kind's name at the head.
   The list is in that section.
 - Of Unfold (Sun 6 Dec 2026): the tile at the shape the Length and Twist cards have set; The Folding's other cuts

@@ -1278,6 +1278,7 @@ function setMain(tab, quiet = false) {
  * Press Decompose, or let it go. quiet: the address is being read, not written (and load sets up the rest).
  * Let go, nothing stays chosen or pointed at; the cuts made stay as they are, with their numbers.
  */
+let cuffSet = false;
 function setDecompose(on, quiet = false) {
   ensureGeoFresh();
   on = !workEl || !!on;
@@ -1297,6 +1298,7 @@ function setDecompose(on, quiet = false) {
   disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
   if (shown2() && paneStale) { paneStale = false; paneBuild(false, true); }
   fluid.markDirty();
+  stage.setCuff(on, still || !cuffSet);
   dirty2 = dirty3 = true; request();
   if (!quiet) { address(); if (on) reveal($('bench')); }
 }
@@ -2678,6 +2680,7 @@ function draw3(now, pace = null) {
     // has gone on to another surface, whose list is shorter. Seen live, Thu 3 Dec 2026: 3333 to 23∞ with the figure
     // as the main picture threw "reading 'order'" of a fourth feature that 23∞ has not.)
     const F = feats, FA = featAt;
+    stage.setCuff(decomposing, still || !cuffSet); cuffSet = true;         // (a handle's cuffs: only with the scissors; the first time, at once)
     stage.setPose(P, { color: (f) => RGB[f], name: (f) => (decomposing && F[f] ? F[f].name : ''), order: (f) => (F[f] ? F[f].order : 0), port: (key) => { const x = FA.get(key); return x ? { name: decomposing ? x.name : '', color: RGB[x.i % RGB.length] } : null; }, twisting, selected, loop: loopCap, cutNo: (id) => (decomposing ? cutNo(id) : ''), cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) }, { defer: true });
     stage.frame(P.centre, P.radius, draw3.first, { defer: true });
     draw3.first = false;

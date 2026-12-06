@@ -7,6 +7,9 @@ import { dist } from './hyp.js';
  * Wire pointer, wheel, inertia, two-finger pinch/rotate, and Safari gesture listeners onto `canvas` and `D`.
  * Preserves `createDisc(...)`'s external API verbatim.
  */
+/** Shift and a slide of two fingers over the picture: radians of turn for a pixel, and how long after the last of it the turn is over, ms. */
+export const SHIFT_TURN = Math.PI / 520, SHIFT_REST = 180;
+
 export function attachPatternGestures(
   canvas,
   D,
@@ -531,6 +534,28 @@ export function attachPatternGestures(
   D.wheel = (ev) => {
     const r = wheeling || zooming ? getWheelRect() : getRect();
     const x = ev.clientX - r.left, y = ev.clientY - r.top;
+    // Shift held and two fingers sliding (or a wheel): a TURN of the picture about the point under the pointer.
+    // His note, Fri 4 Dec 2026, 23:02: "My two fingers rotation is still not working on my M5 Chrome. Ideally, I
+    // want to be able to rotate the pattern". Chrome on a Mac tells a page nothing of two fingers that turn about
+    // each other on a trackpad (D.gesture, below: Safari alone does), so there is nothing to listen to there; this
+    // is the turn that can be had in it. SHIFT_TURN radians for a pixel of the slide (a slide of 260 px is a
+    // quarter turn); fingers going right, or down, turn it clockwise. With Shift a browser may tell of an up and
+    // down slide as a sideways one, so the larger of the two is taken. The turn is made once a frame with the
+    // trackpad twist's (stepGesture), and ends as that does once no more comes for SHIFT_REST ms.
+    if (ev.shiftKey && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !isWheelZoomKey()) {
+      // (x, y: by the rect read at this handler's top, as the twist's are; a second reading is of another kind)
+      if (x < 0 || x > r.width || y < 0 || y > r.height) return false;
+      ev.preventDefault();
+      if (pts.size || D.kind === 'B' || D.lockY) return true;
+      const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
+      const d = Math.max(-240, Math.min(240, (Math.abs(ev.deltaX) >= Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY) * unit));
+      if (!d) return true;
+      gest.x = x; gest.y = y; gest.turn += d * SHIFT_TURN;
+      clearTimeout(shiftRest);
+      shiftRest = setTimeout(() => { if ((gest.made || gest.turn) && !gest.over) { gest.over = true; onMotion(); } }, SHIFT_REST);
+      onMotion();
+      return true;
+    }
     const wantZoom = !!(ev.ctrlKey || ev.altKey || ev.metaKey || isWheelZoomKey());
     if (wantZoom) {
       const box = Number.isFinite(r.width) && Number.isFinite(r.height) ? r : getRect();
@@ -570,6 +595,7 @@ export function attachPatternGestures(
   // A number that leaps (a run whose start was not seen here) is taken up from where it is and turns nothing; two
   // fingers on a touch screen are pointers, and their gesture events are let go.
   const DEG = Math.PI / 180, PINCH_LEAP = 0.35, TWIST_LEAP = 40;
+  let shiftRest = 0;
   const G_ZM_DEAD = 0.045, G_ZM_LOCKED = 0.08, G_RO_DEAD = 4, G_RO_LOCKED = 7;
   const gest = { runs: 0, rot: 0, scale: 1, turn: 0, pendZm: 0, pendRo: 0, zmOn: false, roOn: false, x: 0, y: 0, made: false, over: false };
   const gForget = () => {

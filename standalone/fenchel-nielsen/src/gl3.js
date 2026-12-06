@@ -774,6 +774,8 @@ export function buildExtendedMesh(pose, deco = {}, theme = { front: [0.5, 0.79, 
 
 /** The marks' smear (createStage3, placeLabels): the shortest way that is smeared, css px; a mark's own size along
  * its way; and the faintest a smeared mark is drawn (it is not let vanish on the fastest turn). */
+/** How long a handle's cuffs take to come or go, ms (createStage3, S.setCuff). */
+export const CUFF_MS = 360;
 export const MARK_SMEAR_MIN = 1.5, MARK_SIZE = 13, MARK_FAINTEST = 0.16;
 
 export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer: extPacer = null, loop: extLoop = null, perf: perfHooks = defaultPerf, isWheelZoomKey = () => false } = {}) {
@@ -975,7 +977,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
    * inked rim with a bead. The bead of the o+ half stands off the other's by the twist.
    */
   function tube(t, deco, th, beads, coarseMesh = false) {
-    const P = t.path, n = P.length, rho = t.rho, GAPH = 0.085, SECT = coarseMesh ? 16 : 28, HALF_K = coarseMesh ? 12 : 22;
+    const P = t.path, n = P.length, rho = t.rho, GAPH = 0.085 * cuff, SECT = coarseMesh ? 16 : 28, HALF_K = coarseMesh ? 12 : 22;
     // arc length, tangents, and a frame carried along without turning
     const acc = [0];
     for (let i = 1; i < n; i++) acc.push(acc[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]));
@@ -1010,7 +1012,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         for (let j = 0; j < SECT; j++) {
           const cs = csTab[j], sn = snTab[j];
           const ux = nv0 * cs + bv0 * sn, uy = nv1 * cs + bv1 * sn, uz = nv2 * cs + bv2 * sn;
-          putRaw(cx + ux * rho, cy + uy * rho, cz + uz * rho, ux, uy, uz, c0, c1, c2, 1, tt, 1);
+          putRaw(cx + ux * rho, cy + uy * rho, cz + uz * rho, ux, uy, uz, c0, c1, c2, cuff, tt, 1);
         }
       }
       const flip = to > from;
@@ -1045,8 +1047,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       };
       run(s0, mid - GAPH); run(mid + GAPH, s1);
     }
-    beads.push({ c: [ra.c[0] + ra.nv[0] * rho, ra.c[1] + ra.nv[1] * rho, ra.c[2] + ra.nv[2] * rho], r: 0.052, col: selA ? th.hi : colA });
-    beads.push({ c: [rb.c[0] + (rb.nv[0] * ca + rb.bv[0] * sa) * rho, rb.c[1] + (rb.nv[1] * ca + rb.bv[1] * sa) * rho, rb.c[2] + (rb.nv[2] * ca + rb.bv[2] * sa) * rho], r: 0.052, col: selB ? th.hi : colB });
+    if (cuff > 0.02) {
+      beads.push({ c: [ra.c[0] + ra.nv[0] * rho, ra.c[1] + ra.nv[1] * rho, ra.c[2] + ra.nv[2] * rho], r: 0.052 * cuff, col: selA ? th.hi : colA });
+      beads.push({ c: [rb.c[0] + (rb.nv[0] * ca + rb.bv[0] * sa) * rho, rb.c[1] + (rb.nv[1] * ca + rb.bv[1] * sa) * rho, rb.c[2] + (rb.nv[2] * ca + rb.bv[2] * sa) * rho], r: 0.052 * cuff, col: selB ? th.hi : colB });
+    }
     t.mid = at(mid).c;
     t.nearA = at(Math.min(0.45, mid * 0.5)); t.nearB = at(total - Math.min(0.45, mid * 0.5));
   }
@@ -1127,6 +1131,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   let target = [0, 0, 0], radius = 2, goal = { c: [0, 0, 0], r: 2 }, dirty = true, raf = 0;
   let rectLeft = 0, rectTop = 0, rectW = 2, rectH = 2, sizeDirty = true, rectDirty = true;
   let meshDirty = true, cachedBallDraws = [], cachedBeads = [];
+  // A handle's cuffs (the cut at its waist: the gap, the two inked rims, the two beads) are there only while the
+  // scissors are on; without them a handle is a smooth tube. His note, Sat 5 Dec 2026, 00:02: "the handles should
+  // only have cuff rotators only when cut mode is activated. When cut mode is not active, they should just be smooth
+  // handles. And when I press the cut mode, they should animate ... smoothly go to what they currently are".
+  // cuff: 0 the smooth tube, 1 the cuffs as they were; it goes from one to the other in CUFF_MS (S.setCuff).
+  let cuff = 1, cuffFrom = 1, cuffTo = 1, cuffAt = -1;
   const IDENT3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   const DEFAULT_CAP = new Float32Array([0, 0, 1, 0]);
   gl.useProgram(ball.p); gl.uniformMatrix3fv(ball.u.uF, false, IDENT3); gl.useProgram(null);
@@ -1811,6 +1821,13 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       if (onIdle) onIdle();
       return;
     }
+    if (cuff !== cuffTo) {
+      if (cuffAt < 0) cuffAt = at;
+      const u = Math.min(1, Math.max(0, (at - cuffAt) / CUFF_MS));
+      cuff = u >= 1 ? cuffTo : cuffFrom + (cuffTo - cuffFrom) * u * u * (3 - 2 * u);
+      meshDirty = true;
+      if (cuff !== cuffTo) request();
+    }
     const knobCoarse = knob('gl3.meshLod') === 'coarse';
     const wantCoarse = knobCoarse || (!!flag('gl3.fastSliderMesh') && meshDirty && (fromRaf || !!extPace) && lastPoseChangeAt > 0 && at >= lastPoseChangeAt && (at - lastPoseChangeAt) < 120);
     const hadMesh = meshDirty || (meshBuiltCoarse !== wantCoarse && !meshDirty && (knobCoarse || (!fromRaf && !extPace)));
@@ -1941,6 +1958,15 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   S.wheeling = () => wheeling || !!run || smeared;
   S.setPose = (pose, deco, opts = null) => { S.pose = pose; if (deco) S.deco = deco; meshDirty = true; if (!opts || !opts.defer) request(); };
   S.setTheme = (t) => { Object.assign(S.theme, t); meshDirty = true; request(); };
+  /** The handles' cuffs come (on) or go, in CUFF_MS; at once with `now`. S.cuff(): how far they are out, and where they are going. */
+  S.setCuff = (on, now = false) => {
+    const to = on ? 1 : 0;
+    if (to === cuffTo && !(now && cuff !== to)) return;
+    cuffFrom = cuff; cuffTo = to; cuffAt = -1;
+    if (now) cuff = to;
+    meshDirty = true; request();
+  };
+  S.cuff = () => ({ at: cuff, to: cuffTo, ms: CUFF_MS });
   S.frame = (c, r, immediate = false, opts = null) => { goal = { c: c.slice(), r }; if (immediate) { target = c.slice(); radius = r; } if (!opts || !opts.defer) request(); };
   S.resetView = () => { lastPoseAt = 0; poseIdleTicks = 0; run = null; wStop(); if (onIdle) onIdle(); S.view = EYE0; request(); };
   S.zoomBy = (factor) => {
