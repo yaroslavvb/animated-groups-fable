@@ -178,10 +178,13 @@ function sectorTable(n) {
 for (const n of [8, 16, 20, 24, 28, 32, 40, 48]) sectorTable(n);
 
 /** Extrude a sleek circular-section 3D tube of radius `r` along polyline `rawPts` (`closed`: loop). */
+const MOUTH_LIFT = 0.055;
 function extrudeCurve(G, rawPts, closed, r, col, sides = 8) {
-  const pts = [];
-  for (const q of rawPts) {
-    if (!pts.length || Math.hypot(q[0] - pts[pts.length - 1][0], q[1] - pts[pts.length - 1][1], q[2] - pts[pts.length - 1][2]) > 1e-6) pts.push(q);
+  // (r: one thickness, or one for every point of rawPts: a mirror thins along a horn)
+  const pts = [], rs = Array.isArray(r) ? [] : null;
+  for (let qi = 0; qi < rawPts.length; qi++) {
+    const q = rawPts[qi];
+    if (!pts.length || Math.hypot(q[0] - pts[pts.length - 1][0], q[1] - pts[pts.length - 1][1], q[2] - pts[pts.length - 1][2]) > 1e-6) { pts.push(q); if (rs) rs.push(r[qi]); }
   }
   if (closed && pts.length > 2) {
     const first = pts[0], last = pts[pts.length - 1];
@@ -207,11 +210,11 @@ function extrudeCurve(G, rawPts, closed, r, col, sides = 8) {
       const d = dot(nv, tg);
       nv = safeNorm(sub(nv, scale(tg, d)), perp3(tg));
     }
-    const bv = safeNorm(cross(tg, nv), perp3(tg)), p = pts[k];
+    const bv = safeNorm(cross(tg, nv), perp3(tg)), p = pts[k], rk = rs ? rs[k] : r;
     for (let j = 0; j < sides; j++) {
       const cs = csTab[j], sn = snTab[j];
       const u = [nv[0] * cs + bv[0] * sn, nv[1] * cs + bv[1] * sn, nv[2] * cs + bv[2] * sn];
-      G.put([p[0] + u[0] * r, p[1] + u[1] * r, p[2] + u[2] * r], u, c4, 0, 3);
+      G.put([p[0] + u[0] * rk, p[1] + u[1] * rk, p[2] + u[2] * rk], u, c4, 0, 3);
     }
   }
   for (let i = 0; i + 1 < rings; i++) for (let j = 0; j < sides; j++) {
@@ -326,6 +329,9 @@ function emitPlate(G, p, deco, th, beads) {
   const thMax = 1.28, sinMax = Math.sin(thMax), Rcap = 1 / sinMax, zOff = Rcap * Math.cos(thMax);
   let maxR2 = 0.25;
   for (const q of contour) maxR2 = Math.max(maxR2, q.u * q.u + q.v * q.v);
+  // (how much of MOUTH_LIFT each point of the edge has: all of it at a mouth, less over the six points to either side)
+  const lift = new Float32Array(N);
+  for (let j = 0; j < N; j++) if (contour[j].ideal) for (let d = -6; d <= 6; d++) { const k = (j + d + N) % N, w = 1 - Math.abs(d) / 7; if (w > lift[k]) lift[k] = w * w * (3 - 2 * w); }
 
   for (let i = 0; i <= M; i++) {
     const s = i / M;
@@ -345,8 +351,9 @@ function emitPlate(G, p, deco, th, beads) {
         u = r * bj.u; v = r * bj.v;
         // Smooth radial-paraboloid dome tucked gently to 0 at boundary (avoids corner-ray shading creases)
         h = pl.dome * Math.max(0, 1 - 0.55 * ((u * u + v * v) / maxR2)) * (1 - Math.pow(r, 3.2));
-        // Subtle half-pipe curl on ideal corner tongues so they read clearly from every angle
-        if (bj.ideal && r > 0.72) h += 0.055 * Math.pow((r - 0.72) / 0.28, 2);
+        // (at a mouth of a corner at infinity the sheet's edge rides MOUTH_LIFT over its two mirrors, and the horn's
+        // own sheet takes it on from there: so much of each mirror shows beside the sheet all the way out)
+        if (lift[j] > 0 && r > 0.72) h += MOUTH_LIFT * lift[j] * Math.pow((r - 0.72) / 0.28, 2);
         if (centerCone) {
           const d = Math.hypot(u, v);
           if (d < centerCone.r0) {
@@ -431,18 +438,44 @@ function emitPlate(G, p, deco, th, beads) {
   if (allMirror) {
     extrudeCurve(G, contour.map((q) => toW(q.u, q.v, q.h || 0)), true, 0.028, red, 8);
   } else {
-    let run = [];
-    for (let j = 0; j < N; j++) {
-      if (contour[j].mirror) {
-        if (!run.length) run.push(toW(contour[j].u, contour[j].v, 0));
-        const nxt = contour[(j + 1) % N];
-        run.push(toW(nxt.u, nxt.v, 0));
-      } else if (run.length >= 2) {
-        extrudeCurve(G, run, false, 0.028, red, 8);
-        run = [];
-      } else run = [];
+    // (a run of mirror: the contour's points from `from` to `to`. Where it ends at a mouth of a corner at infinity it
+    // runs on along that side of the horn, thinning: figure.js, hornsOf)
+    const RAIL = 0.028, hornAt = new Map((pl.horns || []).map((hn) => [hn.gap, hn]));
+    const rail = (from, count) => {
+      const pts = [], rs = [], to = (from + count) % N;
+      const before = hornAt.get((from + N - 1) % N), after = hornAt.get(to);
+      if (before) for (let k = before.rows.length - 1; k >= 1; k--) { const w = before.rows[k]; pts.push(toW(w.b[0], w.b[1], 0)); rs.push(RAIL * w.thin); }
+      for (let k = 0; k <= count; k++) { const q = contour[(from + k) % N]; pts.push(toW(q.u, q.v, 0)); rs.push(RAIL); }
+      if (after) for (let k = 1; k < after.rows.length; k++) { const w = after.rows[k]; pts.push(toW(w.a[0], w.a[1], 0)); rs.push(RAIL * w.thin); }
+      if (pts.length >= 2) extrudeCurve(G, pts, false, rs, red, 8);
+    };
+    // (begun after a gap, so that no run is cut in two where the contour's count starts over)
+    let j0 = 0;
+    while (j0 < N && contour[j0].mirror) j0++;
+    for (let s = 1; s <= N; ) {
+      const from = (j0 + s) % N;
+      if (!contour[from].mirror) { s++; continue; }
+      let count = 0;
+      while (count < N && contour[(from + count) % N].mirror) count++;
+      rail(from, count);
+      s += count;
     }
-    if (run.length >= 2) extrudeCurve(G, run, false, 0.028, red, 8);
+  }
+  // The horns' own sheet, between their two mirrors: at the mouth flat, riding over them as the plate's edge does
+  // there; further out half a pipe that stands on them
+  for (const hn of pl.horns || []) {
+    const rows = hn.rows, K = rows.length - 1, S = 8;
+    const at = (k, i) => { const w = rows[k], th = (Math.PI * i) / S, x = Math.cos(th); return toW(w.mid[0] + hn.side[0] * w.half * x, w.mid[1] + hn.side[1] * w.half * x, MOUTH_LIFT * (1 - w.curl) + w.half * Math.sin(th) * w.curl); };
+    G.room((K + 1) * (S + 1), K * S * 6);
+    const b0 = G.pn(), body = [th.ink[0], th.ink[1], th.ink[2], 0];
+    for (let k = 0; k <= K; k++) for (let i = 0; i <= S; i++) {
+      const pk0 = at(Math.max(0, k - 1), i), pk1 = at(Math.min(K, k + 1), i), ps0 = at(k, Math.max(0, i - 1)), ps1 = at(k, Math.min(S, i + 1));
+      G.put(at(k, i), safeNorm(cross(sub(pk1, pk0), sub(ps1, ps0)), [0, 1, 0]), body, 1, 0);
+    }
+    for (let k = 0; k < K; k++) for (let i = 0; i < S; i++) {
+      const a = b0 + k * (S + 1) + i, b = a + 1, c = a + (S + 1), d = c + 1;
+      G.tri(a, c, b); G.tri(b, c, d);
+    }
   }
   // Corner beads on finite corners
   for (const cp of pl.cornerPts || []) {

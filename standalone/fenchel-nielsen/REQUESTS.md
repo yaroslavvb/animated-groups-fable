@@ -2895,3 +2895,14 @@ while the shutter was open: stretched along it and fainter by as much. A sharp f
 marks on the 3D figure have its shutter".
 
 → **His to judge:** a streak, not several copies; a name is stretched with its mark.
+
+## Sat 5 Dec 2026, 23:40, his note: the tip at infinity of `∗23∞` on the 3D figure
+
+> Feedback for Fenchel Nielsen: the Star 2.3 Infinity. The 3D shape is kind of ugly, so I need a better rendering of
+> the infinity tip, in this kind of shape. So update it everywhere else as well.
+
+→ **Built** (Sun 6 Dec 2026). A corner at infinity of a plate ends in a horn: the two mirrors run on side by side
+from an open mouth, ever nearer and thinner, to a hair, with the sheet between them curled into half a pipe. On
+every plate with such a corner. README, "A corner at infinity ends in a horn".
+
+→ **His to judge:** a horn that ends in a hair, not one that fades; its length.

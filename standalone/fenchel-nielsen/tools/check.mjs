@@ -12153,6 +12153,49 @@ section('his note of Sun 6 Dec 2026, 07:03: on a turn of the 3D figure its marks
   }
 }, 8);
 
+// ---- a corner at infinity of the 3D figure ends in a horn (his note of Sat 5 Dec 2026, 23:40)
+section('his note of Sat 5 Dec 2026, 23:40: on the 3D figure a corner at infinity ends in a horn that narrows to a hair, not in a tongue cut off square', async () => {
+  for (const [sig, want] of [['*23i', 1], ['*2ii', 2], ['*iii', 3], ['*i', 1], ['3*i', 1]]) {
+    for (const scheme of sig === '*23i' ? ['light', 'dark'] : ['light']) {
+      const { ctx, page: R } = await open({ viewport: { width: 1000, height: 800 }, colorScheme: scheme }, 'k=' + encodeURIComponent(sig) + '&tab=surface', true, true);
+      await rest(R);
+      const r = await R.evaluate(() => {
+        const S = window.fn.stage, c = S.canvas, o = document.createElement('canvas');
+        o.width = c.width; o.height = c.height;
+        const g = o.getContext('2d', { willReadFrequently: true });
+        S.expose({ ...S.view });
+        g.fillStyle = getComputedStyle(document.body).backgroundColor; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0);
+        const k = c.width / c.getBoundingClientRect().width, ground = g.getImageData(2, 2, 1, 1).data;
+        // (the strongest ink within n px of a point of the figure, as a distance in colour from the ground; and how red it is)
+        const ink = (w, n) => {
+          const q = S.project(w); if (!q) return null;
+          const x0 = Math.round(q.x * k), y0 = Math.round(q.y * k), d = g.getImageData(x0 - n, y0 - n, 2 * n + 1, 2 * n + 1).data;
+          let far = 0, red = 0;
+          for (let i = 0; i < d.length; i += 4) { const e = Math.abs(d[i] - ground[0]) + Math.abs(d[i + 1] - ground[1]) + Math.abs(d[i + 2] - ground[2]); if (e > far) far = e; red = Math.max(red, d[i] - Math.max(d[i + 1], d[i + 2])); }
+          return { far, red, x: q.x, y: q.y };
+        };
+        const out = [];
+        for (const p of S.pose.pieces) {
+          if (!p.plate) continue;
+          const W = (u, v) => [p.c[0] - u, p.c[1], p.c[2] + v];
+          for (const hn of p.plate.horns || []) {
+            const row = (t) => hn.rows[Math.round(t * (hn.rows.length - 1))], along = (f) => W(hn.mouth[0] + hn.dir[0] * f, hn.mouth[1] + hn.dir[1] * f), len = Math.hypot(hn.tip[0] - hn.mouth[0], hn.tip[1] - hn.mouth[1]);
+            const a = S.project(W(...hn.mouth)), b = S.project(W(...hn.tip));
+            out.push({ px: a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0, inside: !!b && b.x > 2 && b.y > 2 && b.x < c.getBoundingClientRect().width - 2 && b.y < c.getBoundingClientRect().height - 2,
+              sheet: ink(W(...row(0.25).mid), 1), mid: ink(W(...row(0.5).mid), 2), sideA: ink(W(...row(0.5).a), 2), late: ink(W(...row(0.9).mid), 2), past: ink(along(len * 1.12), 3), beside: ink(W(row(0.9).mid[0] + hn.side[0] * hn.half, row(0.9).mid[1] + hn.side[1] * hn.half), 1),
+              last: hn.rows[hn.rows.length - 1].half / hn.half });
+          }
+        }
+        return { out, err: S.gl ? S.gl.getError() : 0 };
+      });
+      ok(r.out.length === want && r.err === 0 && r.out.every((h) => h.inside && h.px > 60 && h.mid && h.sheet.far > 60 && h.sheet.red < 40 && h.mid.far > 90 && h.sideA.red > 60 && h.late.far > 60 && h.late.red > 40 && h.past.far < 24 && h.beside.far < 24 && h.last < 0.02),
+        `${sig}${scheme === 'dark' ? ', by night' : ''}: ${want === 1 ? 'its corner at infinity has a horn' : 'each of its ' + want + ' corners at infinity has a horn'}, drawn to its end inside the view (the sheet between two mirrors half way, a hair of mirror near the end, the ground past the end and beside it)`,
+        `(${r.out.map((h) => `${h.px.toFixed(0)} px long; the sheet ${h.sheet.far} (red ${h.sheet.red}) a quarter of the way; ink ${h.mid ? h.mid.far : '-'} half way, ${h.late.far} near the end, ${h.past.far} past it, ${h.beside.far} beside it`).join('; ')})`);
+      await ctx.close();
+    }
+  }
+}, 10);
+
 // ---- Unfold (his note of Sat 5 Dec 2026, 23:29)
 section('his note of Sat 5 Dec 2026, 23:29: Unfold, at the Surface\'s upper right, opens a flat surface into its tile, and the tile makes the pattern', async () => {
   const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };

@@ -61,6 +61,58 @@ const PAD = 5 * DEG, CAP_IN = 3 * DEG, CAP_OUT = 5 * DEG;
 /** The loop that pinches is a circle this far from its middle at most (so that the part inside is the smaller one). */
 const ALPHA_MAX = 86 * DEG;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+// ---- a corner at infinity of a plate: its horn
+//
+// His note, Sat 5 Dec 2026, 23:40: "the Star 2.3 Infinity. The 3D shape is kind of ugly, so I need a better rendering
+// of the infinity tip ... in this kind of shape. So update it everywhere else as well." The tip was a tongue of the
+// plate cut off square a little way out, its two mirrors a hair apart and stopping there.
+//
+// A corner at infinity has no point: the two mirrors run on side by side for ever, ever nearer (in the half plane,
+// two upright lines: the strip between them is e^(-s) wide at the height s). So the two edges of the plate leave a
+// MOUTH open (MOUTH_HALF to either side, at MOUTH_AT of the way to where the corner was aimed), and beyond it stands
+// a HORN: HORN_LEN long, its half width falling as e^(-fall t - HORN_FALL t^2) from the mouth's (t from 0 at the
+// mouth to 1 at the end, where it is a hair), the sheet between the two mirrors curling from flat into half a
+// pipe as it goes (HORN_CURL of the way), and the mirrors themselves thinning to HORN_HAIR of their thickness. It is
+// the crown's tongue (gl3.js, crown) laid in the plate's own plane, and half of a cusp's horn, as a corner at infinity
+// is half of a cusp. The horn leaves along the mean of the two edges' own directions at the mouth.
+export const MOUTH_AT = 1.04, MOUTH_HALF = 0.075, HORN_LEN = 0.74, HORN_FALL = 2.6, HORN_FALL_MAX = 7, HORN_PINCH = 0.8, HORN_CURL = 0.3, HORN_HAIR = 0.22, HORN_STEPS = 22;
+
+/** The horns of a plate's contour: for every open mouth at a corner at infinity { gap, mouth, tip, dir, rows }, a
+ *  row being { t, a, b, mid, half, curl, thin }: the two edges' points, the middle, the half width, how far the
+ *  sheet is curled (0 flat, 1 half a pipe) and how thick the mirrors are there (1 as on the plate). */
+export function hornsOf(contour) {
+  const N = contour.length, out = [];
+  const unit = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+  for (let g = 0; g < N; g++) {
+    const a = contour[g], b = contour[(g + 1) % N];
+    if (a.mirror || !a.ideal || !b.ideal) continue;
+    const pa = contour[(g + N - 1) % N], nb = contour[(g + 2) % N];
+    const mid = [(a.u + b.u) / 2, (a.v + b.v) / 2], half = Math.hypot(b.u - a.u, b.v - a.v) / 2;
+    if (!(half > 1e-6)) continue;
+    const side = [(a.u - mid[0]) / half, (a.v - mid[1]) / half];
+    const dA = unit(a.u - pa.u, a.v - pa.v), dB = unit(b.u - nb.u, b.v - nb.v);
+    let dir = unit(dA[0] + dB[0], dA[1] + dB[1]);
+    // (straight out from between the two points, if the edges' own directions do not say: it must not lean back)
+    const outward = [-side[1], side[0]], sgn = outward[0] * mid[0] + outward[1] * mid[1] >= 0 ? 1 : -1;
+    const o = [outward[0] * sgn, outward[1] * sgn];
+    if (dir[0] * o[0] + dir[1] * o[1] < 0.5) dir = o;
+    // (how fast it narrows at the mouth: as the two edges were closing when they reached it, not at all where they
+    // came in side by side, so that each mirror runs on into its side of the horn with no bend, each side by its own
+    // edge. Further out it narrows faster and faster, to a hair)
+    const fallOf = (d, sgn) => clamp((HORN_LEN * Math.max(0, -sgn * (d[0] * side[0] + d[1] * side[1]))) / (Math.max(0.2, d[0] * dir[0] + d[1] * dir[1]) * half), 0, HORN_FALL_MAX);
+    const fallA = fallOf(dA, 1), fallB = fallOf(dB, -1), fall = (fallA + fallB) / 2;
+    const rows = [];
+    for (let k = 0; k <= HORN_STEPS; k++) {
+      const t = k / HORN_STEPS, late = Math.exp(-HORN_FALL * t * t) * (1 - HORN_PINCH * t * t), c = Math.min(1, t / HORN_CURL);
+      const wa = half * Math.exp(-fallA * t) * late, wb = half * Math.exp(-fallB * t) * late, m = [mid[0] + dir[0] * HORN_LEN * t, mid[1] + dir[1] * HORN_LEN * t];
+      const pa = [m[0] + side[0] * wa, m[1] + side[1] * wa], pb = [m[0] - side[0] * wb, m[1] - side[1] * wb];
+      rows.push({ t, mid: [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], half: (wa + wb) / 2, a: pa, b: pb, curl: c * c * (3 - 2 * c), thin: 1 - (1 - HORN_HAIR) * Math.pow(t, 0.7) });
+    }
+    out.push({ gap: g, mouth: mid, half, dir, side, fall, tip: [mid[0] + dir[0] * HORN_LEN, mid[1] + dir[1] * HORN_LEN], rows });
+  }
+  return out;
+}
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const wrapPi = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
@@ -889,7 +941,7 @@ function buildPlatePose(p, view, L) {
       hfInfo.push({ idx: 0, id: s0.id, key: s0.key, len: s0.len, width: 2 * hw, hw, R_hf: R0 * Math.cos(aOpen), rHat: [1, 0], tHat: [0, 1], start: pMinus, end: pPlus, mouthStart: m0, mouthEnd: m0 + 8 });
     } else if (s0.order === Infinity) {
       // Ideal teardrop '*∞': tapered open tongue on +u
-      const tipU = 1.24, tipV = 0.032, backU = -0.78, N = 44;
+      const tipU = 1.24 * MOUTH_AT / 1.15, tipV = MOUTH_HALF, backU = -0.78, N = 44;
       const P0 = [tipU, tipV], P1 = [0.22, 0.06], P2 = [backU, 0.78], P3 = [backU, 0];
       const upper = [], lower = [];
       for (let j = 0; j <= N; j++) upper.push(cubic2(P0, P1, P2, P3, j / N));
@@ -919,8 +971,8 @@ function buildPlatePose(p, view, L) {
     const inf0 = m0 === Infinity, inf1 = m1 === Infinity;
     const b0 = inf0 ? 0.02 : clamp(Math.PI / (2 * m0), 0.04, Math.PI / 2 - 0.04);
     const b1 = inf1 ? 0.02 : clamp(Math.PI / (2 * m1), 0.04, Math.PI / 2 - 0.04);
-    const r0 = inf0 ? a * 1.16 : a, r1 = inf1 ? a * 1.16 : a;
-    const v0 = inf0 ? 0.032 : 0, v1 = inf1 ? 0.032 : 0;
+    const r0 = inf0 ? a * MOUTH_AT : a, r1 = inf1 ? a * MOUTH_AT : a;
+    const v0 = inf0 ? MOUTH_HALF : 0, v1 = inf1 ? MOUTH_HALF : 0;
     const P0 = [r0, v0], P1 = [r0 - d * Math.cos(b0), v0 + d * Math.sin(b0) * sy];
     const P2 = [-r1 + d * Math.cos(b1), v1 + d * Math.sin(b1) * sy], P3 = [-r1, v1];
     const c0Idx = 0;
@@ -1037,13 +1089,13 @@ function buildPlatePose(p, view, L) {
       let A = [cur.u, cur.v], B = [next.u, next.v];
       if (cur.ideal) {
         const rl = Math.hypot(cur.u, cur.v) || 1, rHat = [cur.u / rl, cur.v / rl], tHat = [-rHat[1], rHat[0]];
-        A = [cur.u * 1.15 + tHat[0] * 0.028, cur.v * 1.15 + tHat[1] * 0.028];
+        A = [cur.u * MOUTH_AT + tHat[0] * MOUTH_HALF, cur.v * MOUTH_AT + tHat[1] * MOUTH_HALF];
         // Open ideal cusp tip bridge (from previous edge end to this edge start)
         if (contour.length) contour[contour.length - 1].mirror = false;
       }
       if (next.ideal) {
         const rl = Math.hypot(next.u, next.v) || 1, rHat = [next.u / rl, next.v / rl], tHat = [-rHat[1], rHat[0]];
-        B = [next.u * 1.15 - tHat[0] * 0.028, next.v * 1.15 - tHat[1] * 0.028];
+        B = [next.u * MOUTH_AT - tHat[0] * MOUTH_HALF, next.v * MOUTH_AT - tHat[1] * MOUTH_HALF];
       }
       const dx = B[0] - A[0], dy = B[1] - A[1], Ledge = Math.hypot(dx, dy) || 1, T = [dx / Ledge, dy / Ledge];
       const dStart = cur.kind === 'hfStart' ? 0 : deltas[i];
@@ -1051,7 +1103,7 @@ function buildPlatePose(p, view, L) {
       const C1 = [A[0] + 0.32 * Ledge * rot2(T, -dStart)[0], A[1] + 0.32 * Ledge * rot2(T, -dStart)[1]];
       const C2 = [B[0] - 0.32 * Ledge * rot2(T, dEnd)[0], B[1] - 0.32 * Ledge * rot2(T, dEnd)[1]];
       if (cur.kind === 'corner') {
-        const cuPos = cur.ideal ? [cur.u * 1.15, cur.v * 1.15] : [cur.u, cur.v];
+        const cuPos = cur.ideal ? [cur.u * MOUTH_AT, cur.v * MOUTH_AT] : [cur.u, cur.v];
         cornerPts.push({ order: cur.order, idx: cur.cornerIdx, u: cuPos[0], v: cuPos[1], p: plateToWorld(cuPos[0], cuPos[1], 0), ideal: !!cur.ideal, angle: cur.want, contourIdx: startIdx });
       }
       for (let j = 0; j < S_EDGE; j++) {
@@ -1066,6 +1118,15 @@ function buildPlatePose(p, view, L) {
     }
     // If vertex 0 was ideal, ensure the closing segment from last contour point to point 0 is marked open
     if (verts[0] && verts[0].ideal && contour.length) contour[contour.length - 1].mirror = false;
+  }
+
+  // The horns: one at every corner at infinity, beyond the mouth the two edges leave open there (hornsOf).
+  const horns = hornsOf(contour);
+  for (const cp of cornerPts) {
+    if (!cp.ideal) continue;
+    let best = null, bd = Infinity;
+    for (const hn of horns) { const d = Math.hypot(hn.mouth[0] - cp.u, hn.mouth[1] - cp.v); if (d < bd) { bd = d; best = hn; } }
+    if (best) cp.tip = plateToWorld(best.tip[0], best.tip[1], 0);
   }
 
   // Dome height helper at any interior (u, v)
@@ -1130,12 +1191,13 @@ function buildPlatePose(p, view, L) {
   for (const q of contour) boundR = Math.max(boundR, Math.hypot(q.u, q.v, q.h || 0));
   if (ball) boundR = Math.max(boundR, ball.bound);
   if (hfInfo.length) boundR += 0.36;
+  for (const hn of horns) boundR = Math.max(boundR, Math.hypot(hn.tip[0], hn.tip[1]));
   for (const ic of interiorCones) boundR = Math.max(boundR, len3(ic.tip));
 
   return {
     corners: rawCorners, halfFunnels: hfInfo, aspect: effAspect, dome, hemisphere,
     ...(ball ? { round: { R: ball.R, c: ball.c, mid: ball.mid, off: ball.off, area: ball.area } } : {}),
-    contour, cornerPts, interiorCones, arcs, boundR,
+    contour, cornerPts, horns, interiorCones, arcs, boundR,
     frame: { U: [-1, 0, 0], V: [0, 0, 1], N: [0, 1, 0] },
   };
 }
@@ -1375,7 +1437,7 @@ export function poseFrameInput(L, view) {
     if (p.shape === 'plate' && p.plate) {
       blobs.push([p.c, p.R + 0.12, p.id]);
       for (const ic of p.plate.interiorCones) blobs.push([ic.tip, 0.24, p.id]);
-      for (const cp of p.plate.cornerPts) blobs.push([cp.p, 0.16, p.id]);
+      for (const cp of p.plate.cornerPts) { blobs.push([cp.p, 0.16, p.id]); if (cp.tip) blobs.push([cp.tip, 0.1, p.id]); }
       continue;
     }
     if (p.shape === 'tube' && p.tube) {

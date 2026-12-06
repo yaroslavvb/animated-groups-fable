@@ -8987,8 +8987,55 @@ the middle of its way, is longer by the way and fainter by as much; a way under 
 is as it was. Wrong versions of the page built and run against it: six, all fail. Whole run on the mini: `node --test`
 755 of 755; `tools/check.mjs`, 1376 checks, all 1360 judged there pass, 16 `n/a` (frame timing).
 
+**Live,** as commit `d1e80f4f` (Sun 6 Dec 2026, pushed at 09:29), with the marks' shutter of the section before.
+GitHub Pages served the pages as `main` held them, byte for byte, at 09:31 (the page's SHA-256 begins
+`9e89d8ac5a42`, the simplified page's `6a81d7c12570`), and three sections pass against its address, 45 of 45 as
+each run prints its count: the marks' shutter (5), the catalog's arrows (17), Unfold (23). Spacesheep version
+`9a4dae6e45f9`, put on top of `77a699d81eb1`: read back, it is this build's text.
+
+## A corner at infinity ends in a horn (Sun 6 Dec 2026)
+
+> the Star 2.3 Infinity. The 3D shape is kind of ugly, so I need a better rendering of the infinity tip, in this
+> kind of shape. So update it everywhere else as well.
+
+On the 3D figure of `∗23∞` the corner at infinity was a tongue of the plate cut off square a little way out, its
+two mirrors a hair apart and stopping there.
+
+- **A horn stands in its place** (`figure.js`, `hornsOf`; drawn by `gl3.js`, `emitPlate`). The two edges of the
+  plate leave a mouth open (0.15 wide), and beyond it the horn runs out 0.74, as the two edges came in: narrower
+  at every step, a hair at its end. Its two sides are the two mirrors themselves, run on with no break and thinning
+  to a fifth of their thickness; the sheet between them curls from flat into half a pipe. It is the tongue a crown
+  has had for a corner at infinity, laid in the plate's own plane: half of a cusp's horn, as a corner at infinity
+  is half of a cusp.
+- **Everywhere a plate has such a corner**: the triangles (`∗23∞`, `∗2∞∞`, `∗∞∞∞`), the larger polygons, the
+  spindle of two corners, and the drop of one (`∗∞`, `3∗∞`). The crowns' tongues, on surfaces with handles or more
+  than one mirror, were of this kind already and are as they were.
+- The view holds the horns' ends.
+
+### Choices of mine he has not judged
+
+- A horn that ends at a finite length, in a hair, and not one that fades into the ground.
+- Its length (0.74 of the plate's size) and the mouth's width.
+- The mirrors thin along it.
+
+### Not built
+
+- The horn is not to scale: a corner at infinity is infinitely far, and the plates are not drawn to scale either.
+- The friezes' open ends (`∗22∞`, `2∗∞`) are not corners of this kind on this page's figures: they fade, as before.
+- Not tried: the iPad, a phone, Safari.
+
+### Checks
+
+`test/horn.test.js` (3 tests): one horn for every corner at infinity and none elsewhere; it stands on its mouth,
+leaves as the edges came in (under 5 degrees of bend), narrows at every step to under a fiftieth of the mouth. One
+section of `tools/check.mjs` (6 checks, five signatures, one of them by night too): each horn is drawn to its end
+inside the view, with the ground past its end and beside it. Wrong versions of the page built and run against the
+section: five; four fail there, and the fifth (the bound without the tips) fails the unit test. Whole run on the mini: `node --test` 758 of 758; `tools/check.mjs`, 1382 checks, all 1365 judged there pass, 17 `n/a` (frame timing); the new section was made stricter after that run and passes alone.
+
 ## Choices of mine he has not judged
 
+- A corner at infinity's horn (Sun 6 Dec 2026): it ends in a hair at a finite length and does not fade; its length
+  and the mouth's width; the mirrors thin along it. The list is in that section.
 - The marks' shutter on the 3D figure (Sun 6 Dec 2026): a streak made by stretching the mark; a name stretched with
   it; never fainter than 0.16. The list is in that section.
 - The catalog's arrows and the Jets' pencil (Sun 6 Dec 2026): no cross on the first level either; the line of
