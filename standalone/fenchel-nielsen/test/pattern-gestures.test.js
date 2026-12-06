@@ -559,3 +559,140 @@ test('frieze lockY keeps two-finger pan/pinch/gesture/wheel vertically centered 
   for (let i = 1; i <= 40; i++) D.step(800 + i * 16, 16);
   assert.ok(zooms.length > 0 && zooms.every((z) => z.y === 200), 'wheel zoom anchors at strip centerline');
 });
+
+// His note of Sat 5 Dec 2026, 16:45: "When I use two fingers to navigate in the drawing mode in JETS ... the inertia
+// should be identical to using one finger in regular mode ... if I use two fingers, when I let go, I think the rolling
+// should continue, uh, a little bit. The inertia should be on rolling. On the zooming, um, yeah, maybe no inertia on
+// the zooming". The clock is the test's own: a frame is 16 ms, and the fingers move once a frame.
+function twoFingerHand(t, opts, per, lift = {}) {
+  const clock = lift.clock || { now: 1000 };
+  if (!lift.clock) t.mock.method(globalThis.performance, 'now', () => clock.now);
+  const rig = makeGestureRig(opts);
+  const { canvas, D } = rig;
+  const at = [[170, 220], [250, 220]], frames = lift.frames || 12;
+  const ev = (type, k) => canvas.emit(type, { type, pointerId: k + 1, pointerType: 'touch', clientX: at[k][0], clientY: at[k][1], target: canvas });
+  ev('pointerdown', 0); ev('pointerdown', 1);
+  for (let i = 0; i < frames; i++) {
+    clock.now += 16;
+    // (per: how far each finger goes in a frame, or where each is at a frame: (finger, frame) => [x, y])
+    for (const k of [0, 1]) { if (typeof per === 'function') at[k] = per(k, i + 1); else { at[k][0] += per[k][0]; at[k][1] += per[k][1]; } ev('pointermove', k); }
+    if (!(lift.unstepped && i === frames - 1)) D.step(clock.now, 16);
+  }
+  if (lift.rest) clock.now += lift.rest;
+  ev(lift.cancel || lift.cancelFirst ? 'pointercancel' : 'pointerup', 1);
+  if (lift.gap) clock.now += lift.gap;
+  ev(lift.cancel ? 'pointercancel' : 'pointerup', 0);
+  const underHand = rig.pans.length, endsAtLift = rig.panEnds;
+  let ran = 0;
+  while (D.moving() && ran < 3000 && !(lift.stopAfter && ran >= lift.stopAfter)) { clock.now += 16; D.step(clock.now, 16); ran++; }
+  const sum = (from, to = rig.pans.length) => rig.pans.slice(from, to).reduce((s, p) => [s[0] + p.to[0] - p.from[0], s[1] + p.to[1] - p.from[1]], [0, 0]);
+  return { rig, clock, underHand, endsAtLift, ran, hand: sum(0, underHand), run: sum(underHand), ev };
+}
+const RUN_TAU_MS = 500, RUN_END_PX_MS = 0.02;
+/** How far a run that begins at v px a ms goes in frames of 16 ms, px: until its speed is under RUN_END. */
+const runPx = (v) => { let px = 0; const k = Math.exp(-16 / RUN_TAU_MS); for (let s = v; ;) { px += s * RUN_TAU_MS * (1 - k); s *= k; if (s < RUN_END_PX_MS) return px; } };
+
+test('two fingers that let go while they slide leave a run of their speed, made as their slide is', (t) => {
+  // 8 px a frame is 0.5 px a ms; scaleE is 100 px to one length
+  const a = twoFingerHand(t, { kind: 'E' }, [[8, 0], [8, 0]]);
+  assert.ok(Math.abs(a.hand[0] - 0.96) < 1e-9 && Math.abs(a.hand[1]) < 1e-12, `under the hand: ${a.hand}`);
+  assert.ok(a.ran > 60, `the run lasts: ${a.ran} frames`);
+  assert.ok(Math.abs(a.run[0] - runPx(0.5) / 100) < 1e-9 && Math.abs(a.run[1]) < 1e-12, `the run: ${a.run[0]}, due ${runPx(0.5) / 100}`);
+  // (its first frame goes as far as a frame under the hand did, less the slowing of one frame)
+  const first = a.rig.pans[a.underHand];
+  assert.ok(Math.abs((first.to[0] - first.from[0]) - 0.08 * (RUN_TAU_MS / 16) * (1 - Math.exp(-16 / RUN_TAU_MS))) < 1e-9, `first frame of the run: ${first.to[0] - first.from[0]}`);
+  assert.equal(a.rig.panEnds, a.endsAtLift + 1, 'the page is told once that the run is over');
+  assert.equal(a.rig.D.moving(), false);
+  assert.equal(a.rig.taps.length, 0);
+});
+
+test('the same run from the drawing, on the hyperbolic plane, down the screen, and with the second finger up a moment later', (t) => {
+  const clock = { now: 1000 };
+  t.mock.method(globalThis.performance, 'now', () => clock.now);
+  // the drawing on: the first finger began a stroke, which ended as no tap when the second came; nothing is drawn by the slide
+  const d = twoFingerHand(t, { kind: 'E', painting: true }, [[8, 0], [8, 0]], { clock });
+  assert.equal(d.rig.paintStarts.length, 1);
+  assert.equal(d.rig.paintEnds.length, 1);
+  assert.equal(d.rig.paintEnds[0].tap, false);
+  assert.equal(d.rig.paintMoves.length, 0);
+  assert.ok(Math.abs(d.run[0] - runPx(0.5) / 100) < 1e-9, `drawing: ${d.run[0]}`);
+  // down the screen is down the picture (its y runs up)
+  const v = twoFingerHand(t, { kind: 'E' }, [[0, 8], [0, 8]], { clock });
+  assert.ok(Math.abs(v.run[1] + runPx(0.5) / 100) < 1e-9 && Math.abs(v.run[0]) < 1e-12, `down: ${v.run}`);
+  // the second finger lifts 32 ms after the first: the run is the pair's all the same
+  const g = twoFingerHand(t, { kind: 'E' }, [[8, 0], [8, 0]], { clock, gap: 32 });
+  assert.ok(Math.abs(g.run[0] - runPx(0.5) / 100) < 1e-9, `a moment apart: ${g.run[0]}`);
+  // the hyperbolic plane (the rig's originScale is 100): every step of the run is a slide of the middle, as the hand's were
+  const h = twoFingerHand(t, { kind: 'H' }, [[8, 0], [8, 0]], { clock });
+  assert.ok(h.ran > 60 && h.rig.pans.length > h.underHand + 60, `H: ${h.ran} frames`);
+  const reach = (p) => 2 * Math.atanh(Math.hypot(p.to[0], p.to[1]));
+  const far = h.rig.pans.slice(h.underHand).reduce((s, p) => s + reach(p), 0);
+  assert.ok(Math.abs(far - runPx(0.5) / 100) < 1e-9, `H run: ${far}, due ${runPx(0.5) / 100}`);
+  // a fast hand is held to RUN_MAX (3 px a ms), as one finger's is
+  const f = twoFingerHand(t, { kind: 'E' }, [[80, 0], [80, 0]], { clock });
+  assert.ok(Math.abs(f.run[0] - runPx(3) / 100) < 1e-9, `fast: ${f.run[0]}, due ${runPx(3) / 100}`);
+});
+
+test('a zoom or a turn that two fingers let go stays; so do fingers that rested, went slowly, or let go far apart', (t) => {
+  const clock = { now: 1000 };
+  t.mock.method(globalThis.performance, 'now', () => clock.now);
+  const none = (what, per, lift = {}, opts = { kind: 'E' }) => {
+    const r = twoFingerHand(t, opts, per, { clock, ...lift });
+    assert.equal(r.ran, 0, `${what}: nothing runs on`);
+    assert.equal(r.rig.pans.length, r.underHand, `${what}: no pan after the hand`);
+    assert.equal(r.rig.D.moving(), false, what);
+    return r;
+  };
+  const p = none('two fingers part', [[-5, 0], [5, 0]]);
+  assert.ok(p.rig.zooms.length >= 12);
+  // (one finger still: the point between them goes as far as the other goes from it, 4.5 px a frame: 0.28 px a ms)
+  const q = none('one finger leaves the other, which is still', [[0, 0], [9, 0]]);
+  assert.ok(q.rig.zooms.length >= 12 && Math.abs(q.hand[0] - 0.54) < 1e-9);
+  const r = none('two fingers go round each other', [[0, 6], [0, -6]]);
+  assert.ok(r.rig.turns.length >= 12);
+  none('one finger goes round the other, which is still', [[0, 0], [0, -9]]);
+  // (on a circle about it, 80 px off and 8 px a frame: the two keep their distance, and the point between them goes
+  // 4 px a frame, which is 0.25 px a ms: a turn all the same)
+  const w = none('one finger goes round the other on a circle', (k, i) => (k === 0 ? [170, 220] : [170 + 80 * Math.cos(0.1 * i), 220 - 80 * Math.sin(0.1 * i)]));
+  assert.ok(w.rig.turns.length >= 12 && w.rig.zooms.length === 0, `turns ${w.rig.turns.length}, zooms ${w.rig.zooms.length}`);
+  none('they rest 100 ms before they go', [[8, 0], [8, 0]], { rest: 100 });
+  none('the second lifts 300 ms after the first', [[8, 0], [8, 0]], { gap: 300 });
+  none('the second stands still 100 ms after the first has gone, and lifts: it has stopped the picture', [[8, 0], [8, 0]], { gap: 100 });
+  none('slow fingers (1 px a frame: 0.06 px a ms)', [[1, 0], [1, 0]]);
+  none('the touches are taken away (pointercancel)', [[8, 0], [8, 0]], { cancel: true });
+  none('one touch is taken away, and the other lifts', [[8, 0], [8, 0]], { cancelFirst: true });
+  none('a picture that does not slide (kind B)', [[8, 0], [8, 0]], {}, { kind: 'B' });
+  // and fingers that part a little as they slide still leave a run: of the speed of the point between them
+  const s = twoFingerHand(t, { kind: 'E' }, [[7, 0], [9, 0]], { clock });
+  assert.ok(Math.abs(s.run[0] - runPx(0.5) / 100) < 1e-9, `slide with a little parting: ${s.run[0]}`);
+});
+
+test('the two fingers\' last move is made when one of them lets go; a frieze runs on along its strip only; fingers on a run stop it', (t) => {
+  const clock = { now: 1000 };
+  t.mock.method(globalThis.performance, 'now', () => clock.now);
+  // (the last frame's move has not been stepped when the fingers lift: it is made then, and was dropped before)
+  const u = twoFingerHand(t, { kind: 'E' }, [[8, 0], [8, 0]], { clock, unstepped: true });
+  assert.ok(Math.abs(u.hand[0] - 0.96) < 1e-9, `under the hand, the last move too: ${u.hand[0]}`);
+  assert.ok(Math.abs(u.run[0] - runPx(0.5) / 100) < 1e-9);
+  // a pinch's last step too
+  const z = twoFingerHand(t, { kind: 'E' }, [[-5, 0], [5, 0]], { clock, unstepped: true });
+  assert.equal(z.rig.zooms.length, 12);
+  assert.ok(Math.abs(z.rig.zooms.reduce((s, x) => s * x.factor, 1) - 200 / 80) < 1e-9, 'the zoom is what the fingers made: 80 px apart to 200');
+  // a frieze: askew fingers, 6 px along and 4.5 across a frame
+  const f = twoFingerHand(t, { kind: 'E', lockY: true }, [[6, 4.5], [6, 4.5]], { clock });
+  assert.ok(Math.abs(f.hand[1]) < 1e-12 && Math.abs(f.run[1]) < 1e-12, 'nothing across the strip');
+  assert.ok(Math.abs(f.run[0] - runPx(6 / 16) / 100) < 1e-9, `along it: ${f.run[0]}, due ${runPx(6 / 16) / 100}`);
+  // (fingers that go across the strip, 1 px along and 8 across a frame: along it they are slower than a run's least)
+  const x = twoFingerHand(t, { kind: 'E', lockY: true }, [[1, 8], [1, 8]], { clock });
+  assert.equal(x.ran, 0, 'a frieze, fingers that go across it: nothing runs on');
+  // two fingers come down on the running picture: it stops where it is, and the page is told
+  const c = twoFingerHand(t, { kind: 'E' }, [[8, 0], [8, 0]], { clock, stopAfter: 5 });
+  assert.equal(c.rig.D.moving(), true);
+  const ends = c.rig.panEnds, pans = c.rig.pans.length;
+  c.rig.canvas.emit('pointerdown', { type: 'pointerdown', pointerId: 7, pointerType: 'touch', clientX: 200, clientY: 200, target: c.rig.canvas });
+  assert.equal(c.rig.panEnds, ends + 1);
+  clock.now += 16; c.rig.D.step(clock.now, 16);
+  assert.equal(c.rig.pans.length, pans, 'no step of the run after the finger');
+  c.rig.canvas.emit('pointerup', { type: 'pointerup', pointerId: 7, pointerType: 'touch', clientX: 200, clientY: 200, target: c.rig.canvas });
+  assert.equal(c.rig.taps.length, 0, 'the finger that caught it chose nothing');
+});

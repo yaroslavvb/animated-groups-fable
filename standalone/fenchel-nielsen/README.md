@@ -355,11 +355,11 @@ point".)
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 699 tests (12 on the sphere's mirror polygons: test/round-plate.test.js; 15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 703 tests (4 on two fingers that let go: test/pattern-gestures.test.js; 12 on the sphere's mirror polygons: test/round-plate.test.js; 15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1202 checks across 75 sections in headless Chrome (18 on a touch screen on its side; 14 on the print that stays, a rosette's centre, ⌘D and the half-plane's speed; 19 on the sphere's mirror groups as pieces of the sphere; 10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1226 checks across 76 sections in headless Chrome (24 on two fingers that let go; 18 on a touch screen on its side; 14 on the print that stays, a rosette's centre, ⌘D and the half-plane's speed; 19 on the sphere's mirror groups as pieces of the sphere; 10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -7465,9 +7465,158 @@ side: 493 px before on the 11-inch tablet, 744 now.)
 them. What Safari does with the height in sight (`100dvh`), with `position: sticky` in a grid and with
 `display: contents` has not been seen.
 
+**Live,** as commit `26d60a32` (Sat 5 Dec 2026, pushed at 20:55). GitHub Pages served the pages as `main` held them,
+byte for byte, at 20:57 (the page's SHA-256 begins `aeda3775284c`, the simplified page's `68db8f166603`), and five
+sections pass against its address, 106 of 106: this one (19, with the count of the page's errors), his note on the
+iPad (20), a desktop and dragging (43), the toy (13), two fingers turn the pattern (11). Spacesheep version
+`7b4fcdb4761c`, put on top of `20c79c7905ac`: read back, it is this build's text.
+
+
+## Two fingers that let go: the picture runs on (Sat 5 Dec 2026)
+
+His note of 16:45 that day, spoken with the page open (REQUESTS, the entry of 16:45).
+
+> Feedback for Fenchel Nielsen. Um, when I use two fingers to navigate, um, it should be very similar. When I use
+> two fingers to navigate in the drawing mode in JETS, it should behave identical to, or the inertia should be
+> identical to using one finger in regular mode. So right now, in regular mode, I can draw with one finger, and
+> when I release, it continues moving. Uh, I should be able to do the same thing in the drawing mode. Uh, if I use
+> two fingers, when I let go, I think the rolling should continue, uh, a little bit. The inertia should be on
+> rolling. On the zooming, um, yeah, maybe no inertia on the zooming.
+
+### What he had
+
+Where the Jets and the Fluid are drawn on, one finger draws, and two fingers slide, turn and zoom the picture
+(his note of Thu 3 Dec). Two fingers that let go together left the picture where it stood, whatever they were
+doing. The run after a hand was read from the way of the one finger that was last on the glass, and that way
+began when the other finger lifted: with the two up within a frame of each other it was a few milliseconds long,
+too short to read a speed from. (A finger that went on sliding 30 ms or more after the other had gone did leave a
+run, 4% short.) With the pencil off it was the same: one finger ran on, two stopped dead.
+
+### What is built
+
+Two fingers that let go while they slide leave the picture running on, at the speed it had under them, and it
+slows as it does after one finger. Measured in Chrome with touch at 1194 × 760, on `3333` in the Jets with the
+drawing on, a hand that goes 0.54 px a millisecond for a fifth of a second (110 px) and lets go:
+
+| The hand | After it, before | Now |
+|---|---|---|
+| Two fingers slide and let go | 0 | 1.491 (260 px), in 1.65 s |
+| One finger, the pencil off | 1.47 to 1.49, in 1.83 s | the same |
+| Two fingers, the second up 30 ms after the first | 0 | 1.493 |
+| One lifts, the other slides on 30 ms or 150 ms and lifts | 1.43 and 1.44 | 1.493 |
+| One lifts, the other stands still 110 ms or 300 ms and lifts | 0 | 0 |
+| Two fingers rest a fifth of a second, then let go | 0 | 0 |
+| Two fingers part (a zoom), or one leaves the other | 0 | 0 |
+| Two fingers go round each other, or one round the other | 0 | 0 |
+
+(Lengths of the hyperbolic plane; 1 is 174 px at the middle of that picture. A run that begins at v px a
+millisecond is 500 (v − 0.02) px long whatever the frames do: 260 px from 0.54.)
+
+- **The run is one finger's run.** Its speed is that of the point between the two fingers over their last 90 ms.
+  There is none if they had rested 70 ms, or went slower than 0.08 px a millisecond; it begins at 3 px a
+  millisecond at the most, falls to 1/e in half a second, and ends under 0.02. Those are the numbers one finger
+  has (`RUN_TAU`, `RUN_MIN`, `RUN_MAX`, `RUN_END`).
+- **It begins at the speed under the hand.** The two fingers' slide is made with no filter between the hand and
+  the picture, and so is their run: over the first tenth of a second after the hand it goes at 0.91 of the hand's
+  speed, which is the slowing alone. One finger's picture is still catching its finger up when it lifts, and
+  takes 0.2 s longer over the same way.
+- **A zoom or a turn that is let go stays.** There is a run only if the point between the fingers slid half as
+  far again as each finger went about that point, parting or turning. A finger that leaves another which is
+  still, or goes round it, moves the point between them exactly as far as it goes about it: that is a zoom or a
+  turn, and nothing runs on. Fingers that part a little while they slide, as a hand's do, leave the run, and the
+  zoom stays where they left it.
+- **Two fingers seldom leave together.** The run is the pair's if the second finger lifts within 70 ms of the
+  first. A finger that stays longer has taken the picture over, by one finger's rule: it leaves a run if it lets
+  go while it slides, and none if it stood still. 70 ms is the rest that stops one finger's run.
+- **Everywhere two fingers slide a picture**: the three charts of the hyperbolic plane, a surface with a cusp,
+  the flat ones, the spheres, every print, and with the pencil off as with it on. A frieze runs on along its
+  strip only, at the speed the fingers had along it.
+- **Stopping it.** Two fingers that come down on the running picture stop it; with the pencil off one finger
+  does. With the drawing on, one finger that comes down draws, and the picture runs its way out under it: so a
+  pencil draws over Play since the morning of 5 Dec (commit `9da37f5a`, another session's, "a held pen paints a
+  continuous trail over the moving surface").
+- **None where motion is to be reduced**, as for one finger.
+
+### Found on the way
+
+- **The two fingers' last move was never made.** When one of two fingers lifted, what the two had done since the
+  last frame was asked for after that finger had been forgotten, so it was dropped: the picture stood a frame's
+  worth of the fingers' way short of them (6 to 11 px of 110 at that speed), and a turn or a zoom as much. It is
+  made now, before the finger is forgotten. On the build of before: 0.599 under the hand for 110.5 px, which are
+  0.634.
+- **Two marks a frame.** The two fingers' moves of one frame come one after the other, a fraction of a
+  millisecond apart. With a mark of the pair after each, every other mark had one finger's move and not the
+  other's, and a speed read from it was up to a tenth too fast (seen in my first version, before anything was
+  shipped: the picture went faster for a moment as the hand let go). The pair is marked once a frame.
+- **`fn.trip()`**, the page's count of how far a picture has gone, counted on the hyperbolic plane only. It
+  counts on the flat pictures and the spheres too now; the checks of this section read it.
+
+### In the code
+
+- `src/pattern-gestures.js`: `twinMark` (the pair's way: the point between the fingers, how far apart they are,
+  how the line between them lies, over the last 120 ms), `twinSpeed` (the run's speed, or none), `twinGo` (what
+  the pair left when its first finger lifted), `TWIN_LIFT` (70 ms), `TWIN_SLIDES` (1.5). In `up`, the pair's
+  last step is made before the finger is forgotten, and the last finger up begins the run (`direct`, as a
+  mouse's is).
+- `src/page.js`, `movePattern`: `trip` on a flat picture and on a sphere.
+
+### Checked
+
+- `tools/check.mjs`, the section "his note of Sat 5 Dec 2026, 16:45", 24 checks in Chrome with touch at
+  1194 × 760. The hand moves in real time (so many px a millisecond, whatever the frames do), and how far the
+  picture goes is the page's own count. The Jets with the drawing on: the run's length against the formula and
+  against one finger's (both within 0.2%); the picture as far as the fingers when they let go; the speed just
+  after the hand; the second finger up 30 ms later; a finger that stands still 110 ms or 300 ms, and a rest of
+  200 ms; a finger that slides on 30 ms or 150 ms; a zoom of both fingers and of one; a turn of both and of
+  one; fingers that part a little as they slide; slow fingers (a short run from 0.12 px a millisecond, none from
+  0.06); two fingers that stop the run; the pencil off, and one finger that stops it there. Then the half-plane,
+  the Klein disc, `23∞`, `2222`, `532`, the Fluid and the chainmail, each within 0.1% of the formula; a frieze
+  under fingers that slide askew; reduced motion; and Chrome's own touches (the browser makes the pointers).
+- **On the build that was live** (`26d60a32`) the section fails 19 of its 24 checks.
+- `test/pattern-gestures.test.js`: 4 tests of the run on a clock of the test's own (a frame is 16 ms), the
+  numbers to 1e-9: the run's length and its first frame; the drawing, down the screen, the hyperbolic plane, a
+  hand faster than 3 px a millisecond; every case that leaves no run; the last move made at the lift, a pinch's
+  last step too; a frieze; fingers that stop a run. Fifteen wrong versions of the gesture file were tried on them
+  (the last step asked for too late, a mark after each finger's move, no margin between a slide and a zoom, the
+  turn or the parting not looked at, no rest, no least or greatest speed, a later second lift, a cancelled touch,
+  a frieze's run across, a second lift 140 ms later, and so on): each fails at least one test.
+- **The whole run**, on the mini: `node --test`, 703 tests, 703 pass; `tools/check.mjs`, ten browsers at once, 1226 checks in 76 sections, run twice. The second time 1210 of the 1210 that are judged there pass, and 16 are `n/a` (frame timing). The first time one of the 1209 judged failed: the Fluid's check that taps high and low on the iPad's half-plane
+  leave splotches of one size (a section of the other session's). Its lower splotch measured 196.6 px across,
+  where it measured 88 to 90 px in each of the 23 other whole runs of this session; run alone four times more on this build it passed each time, at 88.7 px. That tap is one click of a mouse on the drawing, and it does not come to the code that is
+  changed here. No older check had to change.
+- The 120 Hz run on the mini was skipped, at his word of Thu 3 Dec.
+
+### Choices of mine he has not judged
+
+- **Every print, and the pencil off too.** He asked for the Jets' drawing. Two fingers stopped dead everywhere,
+  so the run is everywhere.
+- **No inertia on the turn either.** He named the zoom.
+- **Half as far again** as the line between a slide and a zoom or a turn. A hand that slides and zooms at once
+  leaves a run if the slide is the larger part by that much, and the zoom stays where it was.
+- **70 ms** between the two lifts, after which the finger that is left counts as one finger.
+- **In the drawing, one finger does not stop the run**: it draws on the moving picture, as a pencil does over
+  Play. Two fingers stop it.
+- **The run has no filter**, so it begins at the hand's speed and is over 0.2 s sooner than one finger's, which
+  goes the same way.
+
+### Not built
+
+- **Inertia of a zoom or of a turn.**
+- **One finger that stops the run in the drawing**, and draws from where the picture then stands.
+- **The first finger of two begins a stroke** before the second comes down. It ends as no tap when the second
+  comes, and draws only if it had moved by then. It was so before, and his note does not speak of it.
+
+**Not tried:** a real hand, on the iPad or a phone, and Safari. A real hand's fingers slow before they lift and
+leave a few milliseconds apart: whether 70 ms and the margin of half as far again suit it has not been seen.
+Chrome's own touches were tried in one case, the fingers lifted together.
+
 
 ## Choices of mine he has not judged
 
+- Two fingers that let go (Sat 5 Dec 2026): the run in every print and with the pencil off too, where he asked
+  for the Jets' drawing; no inertia on the turn either; half as far again as the line between a slide and a zoom
+  or a turn; 70 ms between the two lifts; in the drawing one finger draws on a running picture and does not stop
+  it; the run made with no filter. The list is in that section.
 - A touch screen on its side (Sat 5 Dec 2026): touch screens only, a screen under a mouse keeping its layout;
   five to four as the least shape that is "on its side"; the picture not square; the column's width; the title
   kept, on a phone too; Cut left on the picture, across the screen from the features' chips; the list of prints
@@ -7745,6 +7894,9 @@ them. What Safari does with the height in sight (`100dvh`), with `position: stic
 
 ## Not built
 
+- Of two fingers that let go (Sat 5 Dec 2026): inertia of a zoom or of a turn; one finger that stops the run in
+  the drawing; the first of two fingers still begins a stroke before the second comes down. The list is in that
+  section.
 - Of a touch screen on its side (Sat 5 Dec 2026): the cards folded to a line each, as the toy has them, so that
   three cuts fit a tablet's column; the same layout under a mouse; the column at the left. The list is in that
   section.

@@ -63,6 +63,60 @@ export function attachPatternGestures(
   // and the picture, so that the turn and the slide keep step. `twin` is the two fingers as the page was last told
   // of them (px of the screen); `many`: more than one finger has been down in this touch, which is then no tap.
   let twin = null, many = false;
+  // Two fingers that let go while they slide: the picture runs on, as it does when one finger lets go (his note of
+  // Sat 5 Dec 2026, 16:45: "When I use two fingers to navigate in the drawing mode in JETS, ... the inertia should be
+  // identical to using one finger in regular mode ... if I use two fingers, when I let go, I think the rolling should
+  // continue, uh, a little bit. The inertia should be on rolling. On the zooming, um, yeah, maybe no inertia on the
+  // zooming"). Until then two fingers that lifted left the picture where it stood: the run was read from the way of
+  // the ONE finger that was last on the glass, a way that began when the other lifted and was a few milliseconds long.
+  // Where the Jets and the Fluid are drawn on, two fingers are the only hand that slides the picture.
+  // The point between the two is followed as one finger's way is (twin.trail: px of the screen over the last 120 ms,
+  // with how far apart the two are and how the line between them lies). When the first of the two lifts, the speed of
+  // that point over its last 90 ms is the run's: none if the fingers had rested 70 ms or were slower than RUN_MIN,
+  // RUN_MAX at the most, falling off by RUN_TAU, all as for one finger. And none unless the two slid half as far again
+  // as they parted, closed or turned about each other: a zoom or a turn that is let go stays where it is. The run begins
+  // when the second finger lifts, if it does within TWIN_LIFT ms of the first; it is made as the two fingers' slide
+  // is, with no filter between (a run "direct"), so that the picture goes on at the speed it had under the hand. A
+  // finger that stays on the glass longer has taken the picture over, and what it does then is its own, by one
+  // finger's rule: it leaves a run if it lets go while it moves, and none if it rests. TWIN_LIFT is as long as a hand
+  // may rest before it lets go and still leave a run (70 ms): a finger that stood still that long has stopped the
+  // picture, and one that went on sliding has a way of its own long enough to read its speed from.
+  const TWIN_LIFT = 70, TWIN_SLIDES = 1.5;
+  let twinGo = null;                                                        // ({ at, go }: when the pair ended, and the speed it had: px a ms, or null)
+  const twinMark = () => {
+    const a = pts.get(twin.ids[0]), b = pts.get(twin.ids[1]);
+    if (!a || !b) return;
+    const t = performance.now(), tr = twin.trail;
+    const at = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(b.x - a.x, b.y - a.y), a: Math.atan2(b.y - a.y, b.x - a.x), t };
+    // (the two fingers' moves of one frame come one after the other, a fraction of a millisecond apart: the mark is
+    // where the pair stands after both. With a mark after each, the first of a frame had one finger's move and not
+    // the other's, and a speed read from it was up to a tenth too fast)
+    if (tr.length > 1 && t - tr[tr.length - 1].t < 3) tr[tr.length - 1] = at; else tr.push(at);
+    while (tr.length > 2 && t - tr[0].t > 120) tr.shift();
+  };
+  /** The speed of the point between two fingers as they let go (px a ms), or null: at rest, slow, or busy with a zoom or a turn. */
+  const twinSpeed = (tr) => {
+    if (calm || !tr || tr.length < 2) return null;
+    const end = tr[tr.length - 1];
+    if (performance.now() - end.t > 70) return null;                        // (the hand had come to rest before it let go)
+    let first = end;
+    for (let i = tr.length - 2; i >= 0 && end.t - tr[i].t <= 90; i--) first = tr[i];
+    if (first === end) first = tr[tr.length - 2];
+    const dt = end.t - first.t;
+    if (dt < 8) return null;
+    const sx = end.x - first.x, sy = D.lockY ? 0 : end.y - first.y, slid = Math.hypot(sx, sy);
+    // (each finger's own way about the point between them: half of what the two parted or closed, and the arc of
+    // their turn. A pinch or a turn made by ONE finger while the other stays moves that point as far as the finger
+    // goes about it, 1 to 1: it is a zoom or a turn all the same, and the slide has to be half as much again)
+    const da = Math.atan2(Math.sin(end.a - first.a), Math.cos(end.a - first.a));
+    const parted = Math.abs(end.d - first.d) / 2, arc = (Math.abs(da) * (end.d + first.d)) / 4;
+    if (slid <= TWIN_SLIDES * Math.max(parted, arc)) return null;
+    let vx = sx / dt, vy = sy / dt;
+    const sp = Math.hypot(vx, vy);
+    if (sp < RUN_MIN) return null;
+    if (sp > RUN_MAX) { vx *= RUN_MAX / sp; vy *= RUN_MAX / sp; }
+    return { vx, vy };
+  };
   // While one hand is down and at work the page is asked for every frame (D.step says so), not only for the frames
   // in which a move came. A move comes late now and then; a frame asked for only when it comes is late with it, and
   // the picture then goes on in a beat of its own (the 120 Hz check counts each as a dropped frame). The asking
@@ -181,7 +235,7 @@ export function attachPatternGestures(
     try { (ev.target && ev.target.setPointerCapture ? ev.target : canvas).setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });
     if (pts.size === 1) {
-      moved = 0; pend = null; invalidateRect(); caught = busy && fast; many = false; twin = null;
+      moved = 0; pend = null; invalidateRect(); caught = busy && fast; many = false; twin = null; twinGo = null;
       const [x, y] = local(ev), t = performance.now();
       // (a finger on the glass: a swipe of its own, from the middle; its way is kept as it lies on the screen)
       if (soft) { last = null; acc = [0, 0]; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
@@ -195,7 +249,7 @@ export function attachPatternGestures(
       // (a second finger: the two hold the picture between them, twin above; a third changes nothing, and the two
       // that came first go on. A mouse or a pencil with a finger: nothing moves until one alone is left.)
       flush(); last = null; trail = []; many = true;
-      if (pts.size === 2 && [...pts.values()].every((q) => q.soft && !q.painting)) { const ids = [...pts.keys()]; twin = { ids, was: ids.map((id) => [pts.get(id).x, pts.get(id).y]), dirty: false }; heldAt = performance.now(); onMotion(); }
+      if (pts.size === 2 && [...pts.values()].every((q) => q.soft && !q.painting)) { const ids = [...pts.keys()]; twin = { ids, was: ids.map((id) => [pts.get(id).x, pts.get(id).y]), dirty: false, trail: [] }; twinGo = null; twinMark(); heldAt = performance.now(); onMotion(); }
     }
   };
   const move = (ev) => {
@@ -214,7 +268,7 @@ export function attachPatternGestures(
     p.x = ev.clientX; p.y = ev.clientY;
     if (pts.size !== 1) {
       last = null;
-      if (twin && twin.ids.includes(ev.pointerId)) { twin.dirty = true; heldAt = performance.now(); onMotion(); }
+      if (twin && twin.ids.includes(ev.pointerId)) { twin.dirty = true; twinMark(); heldAt = performance.now(); onMotion(); }
       return;
     }
     if (D.kind === 'B') return;
@@ -285,6 +339,10 @@ export function attachPatternGestures(
   };
   const up = (ev) => {
     const p = pts.get(ev.pointerId);
+    // (one of two fingers lets go: what the two did since the last frame is made first, while both are still known.
+    // It was asked for after the finger was forgotten, and so was never made: the picture ended a frame's worth of
+    // the fingers' way short of them, and a turn or a zoom as much)
+    if (p && !p.painting && twin && twin.ids.includes(ev.pointerId)) stepTwin();
     pts.delete(ev.pointerId);
     if (!p) return;
     if (p.painting) {
@@ -295,10 +353,21 @@ export function attachPatternGestures(
     }
     flush();
     // (one of the two lets go: what they did is done, and the one that is left goes on alone from where it is)
-    if (twin && twin.ids.includes(ev.pointerId)) { stepTwin(); twin = null; wayEnds(); onPanEnd(); }
+    if (twin && twin.ids.includes(ev.pointerId)) {
+      twinGo = { at: performance.now(), go: ev.type === 'pointerup' && D.kind !== 'B' ? twinSpeed(twin.trail) : null };
+      twin = null; wayEnds(); onPanEnd();
+    }
     if (pts.size) { last = null; trail = []; return; }
+    const pair = twinGo; twinGo = null;
     if (D.kind === 'B') { if (many) onPanEnd(); return; }
-    if (many) { if (ev.type === 'pointerup' && p.soft && moved > 5) fling(false); else onPanEnd(); return; }   // (two fingers that came down and went up again chose nothing)
+    if (many) {                                                             // (two fingers that came down and went up again chose nothing)
+      if (!(ev.type === 'pointerup' && p.soft && moved > 5)) { onPanEnd(); return; }
+      // (the two of a pair are up, one a moment after the other: the run is the pair's, or there is none. A finger
+      // that stayed on longer runs on as one finger does)
+      if (pair && performance.now() - pair.at < TWIN_LIFT) { if (pair.go) { run = { vx: pair.go.vx, vy: pair.go.vy, prev: 0, direct: true }; onMotion(); } }
+      else fling(false);
+      return;
+    }
     if (moved <= 5 && ev.type === 'pointerup') { if (!caught) { const [x, y] = local(ev), at = D.toPoint(x, y); if (at) onTap(at.p, 1 / scaleAt(at.p)); } }
     else if (p.soft) { if (ev.type === 'pointerup') fling(false); }        // (a swipe: the frame that plays out the last of it tells the page that it is over)
     else if (!(ev.type === 'pointerup' && fling(true))) onPanEnd();        // (kind: 'mouse')
@@ -742,7 +811,7 @@ export function attachPatternGestures(
     return g || w || z || tw || gs || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; last = null; run = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zPrev = 0; zAnchor = null; if (twin) twin.dirty = false; gest.turn = 0; gest.pendZm = 0; gest.pendRo = 0; gest.zmOn = false; gest.roOn = false; gest.made = false; gest.over = false; wayEnds(); };
+  D.stop = () => { pend = null; last = null; run = null; twinGo = null; wheeling = false; rem = [0, 0]; lead = [0, 0]; acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zPrev = 0; zAnchor = null; if (twin) twin.dirty = false; gest.turn = 0; gest.pendZm = 0; gest.pendRo = 0; gest.zmOn = false; gest.roOn = false; gest.made = false; gest.over = false; wayEnds(); };
   /** For the checks: are two fingers holding the picture? */
   D.twin = () => !!twin;
   canvas.addEventListener('wheel', D.wheel, { passive: false });

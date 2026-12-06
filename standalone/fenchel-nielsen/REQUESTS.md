@@ -2358,3 +2358,53 @@ the mini, skipped at his word of 3 Dec.
 the Jets (17:22); a video for Twitter (16:59); and the older four (the cuffs shown only with the scissors, 5 Dec
 00:02; a two-finger turn in Chrome on a Mac, 4 Dec 23:02; the weave of `∗2223` in more colours, 4 Dec 14:19;
 Pebbles on `2∗2`, 4 Dec 15:06).
+
+## Sat 5 Dec 2026, 16:45, his note with the page open: two fingers in the Jets' drawing should coast as one finger does
+
+(Session `cca6d512`, on the Intel. A spoken note; its two transcripts agree but for small words. README, "Two
+fingers that let go: the picture runs on".)
+
+> Feedback for Fenchel Nielsen. Um, when I use two fingers to navigate, um, it should be very similar. When I use
+> two fingers to navigate in the drawing mode in JETS, it should behave identical to, or the inertia should be
+> identical to using one finger in regular mode. So right now, in regular mode, I can draw with one finger, and
+> when I release, it continues moving. Uh, I should be able to do the same thing in the drawing mode. Uh, if I use
+> two fingers, when I let go, I think the rolling should continue, uh, a little bit. The inertia should be on
+> rolling. On the zooming, um, yeah, maybe no inertia on the zooming.
+
+→ Two fingers that let go while they slide leave the picture running on, at the speed it had under them, and it
+slows as it does after one finger: the same least and greatest speed, the same half second to 1/e, none after a
+rest of 70 ms, none where motion is to be reduced. Measured in Chrome with touch at 1194 × 760, on `3333` in the
+Jets with the drawing on, from a hand at 0.54 px a millisecond: the picture goes on 1.491 after two fingers (260
+px, in 1.65 s) where it went 0; after one finger with the pencil off it goes 1.47 to 1.49, in 1.83 s. A zoom or a
+turn that is let go stays where it is: there is a run only if the point between the fingers slid half as far
+again as the fingers parted or turned about it. It holds wherever two fingers slide a picture: every chart, the
+flat pictures, the spheres, every print, and with the pencil off too; a frieze runs on along its strip only.
+
+**His to judge:** the run in every print and with the pencil off, where he asked for the Jets' drawing; no
+inertia on the turn either, where he named the zoom; half as far again as the line between a slide and a zoom or
+a turn; 70 ms between the two lifts, after which the finger that is left counts as one finger (it leaves a run if
+it lets go while it slides, none if it stood still); in the drawing one finger that comes down on the running
+picture draws on it and does not stop it, as a pencil does over Play since that morning (two fingers stop it);
+the run made with no filter, so it begins at the hand's speed and is over 0.2 s sooner than one finger's.
+
+**Found on the way:** the two fingers' last move before a lift was never made (it was asked for after the lifted
+finger had been forgotten): the picture stood a frame's worth of the fingers' way short of them, 6 to 11 px of
+110 at that speed, and a turn or a zoom as much. It is made now. The page's count of how far a picture has gone
+(`fn.trip()`) counted on the hyperbolic plane only; it counts on the flat pictures and the spheres too.
+
+**Checked.** On the mini: `node --test`, 703 of 703; the whole of `tools/check.mjs`, 1226 checks in 76 sections, twice: the second time 1210 of the 1210 judged there pass and 16 are `n/a` (frame timing); the first time one check of the Fluid's taps failed (the other session's; its splotch 196.6 px where it is 88 to 90 in every other run; run alone four times more on this build it passed each time, at 88.7 px). The new section has 24
+checks, with a hand that moves in real time and the page's own count of how far the picture went; on the build
+that was live it fails 19 of them. No older check had to change. Four unit tests of the run on a clock of the
+test's own; fifteen wrong versions of the gesture file each fail at least one of them.
+
+**Not built:** inertia of a zoom or of a turn; one finger that stops the run in the drawing. The first finger of
+two still begins a stroke before the second comes down (it ends as no tap, and draws only if it had moved by
+then): it was so before, and the note does not speak of it.
+
+**Not tried:** a real hand on the iPad or a phone, and Safari. A real hand's fingers slow before they lift and
+leave a few milliseconds apart: whether 70 ms and the margin of half as far again suit it has not been seen. The
+120 Hz run on the mini, skipped at his word of 3 Dec.
+
+**Still open in this session:** specks that stay in the Jets (17:22); a video for Twitter (16:59); and the
+older four (the cuffs shown only with the scissors, 5 Dec 00:02; a two-finger turn in Chrome on a Mac, 4 Dec
+23:02; the weave of `∗2223` in more colours, 4 Dec 14:19; Pebbles on `2∗2`, 4 Dec 15:06).

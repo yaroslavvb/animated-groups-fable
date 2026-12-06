@@ -1753,6 +1753,7 @@ function movePattern(from, to, batch = false, anew = false) {
       pan(m, from, to);
     }
     moves++;
+    trip += Math.hypot(to[0] - from[0], to[1] - from[1]);                 // (for the checks: how far the picture was asked to go, in the chart's lengths at its middle)
     movedAt = performance.now();
     fluid.markDirty();
     dirty2 = true; request();
@@ -1774,6 +1775,7 @@ function movePattern(from, to, batch = false, anew = false) {
     // (a rosette's point is fenced both ways: the picture went as far as the fence let it)
     if (held && isRosette(m)) { dx = m.st.view[2] - x0; dy = m.st.view[5] - y0; }
     if (inTick) frameAccE = eMul([1, 0, dx, frieze ? 0 : held ? m.st.view[5] - y0 : dy], frameAccE);
+    trip += Math.hypot(dx, dy);                                             // (for the checks, as on the hyperbolic plane)
     disc.carryFlat(dx, dy); movedAt = performance.now();   // (the names ride along)
     fluid.markDirty();
     dirty2 = true; request();
