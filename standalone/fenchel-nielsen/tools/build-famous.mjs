@@ -7,10 +7,10 @@
 // from tools/famous-orbifolds-data.mjs): his list (Thu 3 Dec 2026: "Here's the list of famous groups I want to
 // include"). Thurston's non-geometric `bad-orbifolds` category is excluded from the orbifold selector (leaving
 // 7 categories, 17 subfamilies, and 99 geometric orbifolds).
-// Since Sat 5 Dec 2026 the list has this page's own groups too, ../famous-own.json: the rosettes, which the showcase
-// does not have (his ask that day: "add the rosette groups ... and also add the section in the catalog"). A category
-// of that file stands after the one its `after` names, its entries after that one's, each marked `local` (no page of
-// the showcase tells of it). listOf gives the two together: 8 categories, 19 subfamilies, 111 geometric groups.
+// Since Sat 5 Dec 2026 the list has this page's own groups too, ../famous-own.json: the rosettes and local classics
+// which the showcase does not have. A category of that file stands after the one its `after` names, its entries after
+// that one's, each marked `local` (no page of the showcase tells of it); entries for existing showcase categories are
+// spliced after the last entry of their subfamily. listOf gives the two together: 8 categories, 19 subfamilies, 122 geometric groups.
 // Only what the picker shows is kept: the two levels
 // of headings, and of every entry its signature, how it is typed, its name and other names, where it stands in
 // the tree, and
@@ -33,18 +33,27 @@ export const EXCLUDED_CATEGORIES = new Set(['bad-orbifolds']);
 /**
  * The list: the showcase's data with this page's own groups set in (famous-own.json). { ...showcase, categories,
  * entries }: a category of this page's stands after the one its `after` names (last where there is none such), its
- * entries after that one's, in their file's order, each with local: true.
+ * entries after that one's, in their file's order, each with local: true; entries for existing categories are spliced
+ * after the last entry matching both categoryId and subfamilyId (or categoryId if none matches subfamilyId).
  */
 export function listOf(source = SOURCE, own = OWN) {
   const d = JSON.parse(fs.readFileSync(source, 'utf8'));
   const more = own && fs.existsSync(own) ? JSON.parse(fs.readFileSync(own, 'utf8')) : { categories: [], entries: [] };
   const categories = d.categories.slice(), entries = d.entries.slice();
+  const newCats = new Set((more.categories || []).map((c) => c.id));
   for (const c of more.categories || []) {
     const at = categories.findIndex((x) => x.id === c.after);
     categories.splice(at < 0 ? categories.length : at + 1, 0, { ...c, local: true });
     let last = -1;
     entries.forEach((e, i) => { if (e.categoryId === c.after) last = i; });
     entries.splice(last < 0 ? entries.length : last + 1, 0, ...(more.entries || []).filter((e) => e.categoryId === c.id).map((e) => ({ ...e, local: true })));
+  }
+  for (const e of more.entries || []) {
+    if (newCats.has(e.categoryId)) continue;
+    let last = -1;
+    entries.forEach((x, i) => { if (x.categoryId === e.categoryId && x.subfamilyId === e.subfamilyId) last = i; });
+    if (last < 0) entries.forEach((x, i) => { if (x.categoryId === e.categoryId) last = i; });
+    entries.splice(last < 0 ? entries.length : last + 1, 0, { ...e, local: true });
   }
   return { ...d, categories, entries };
 }

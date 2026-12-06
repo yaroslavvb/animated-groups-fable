@@ -667,6 +667,10 @@
         {
           "id": "3-star-4",
           "why": "Circle Limit II: half its symmetries"
+        },
+        {
+          "id": "star-288",
+          "why": "six of its triangles joined"
         }
       ],
       "sources": [
@@ -685,6 +689,96 @@
         {
           "t": "Aurich, Sieber, Steiner, Quantum chaos of the Hadamard–Gutzwiller model (1988)",
           "u": "https://journals.aps.org/prl/abstract/10.1103/PhysRevLett.61.483"
+        }
+      ]
+    },
+    "star-288": {
+      "name": "Octagons, eight at a corner",
+      "hook": "Mirrors at 90°, 22.5° and 22.5°. Sixteen triangles fill one regular octagon with 45° corners; eight octagons meet at every point.",
+      "family": "kind-triangle",
+      "events": [
+        {
+          "y": 1882,
+          "who": [
+            "poincare"
+          ],
+          "head": "Poincaré glues an octagon into two handles",
+          "text": "In his 1882 memoir on Fuchsian groups, Henri Poincaré builds a surface with two handles by gluing opposite sides of a regular hyperbolic octagon with 45° corners. Sixteen of these triangles make one such octagon."
+        },
+        {
+          "y": 1887,
+          "who": [
+            "bolza"
+          ],
+          "head": "Bolza’s surface splits each triangle in six",
+          "text": "Oskar Bolza finds the surface with two handles that has the most symmetries: 96, mirrors included. Opposite sides of this same octagon glue into it, and its extra symmetries divide each ∗288 triangle into six of ∗238."
+        },
+        {
+          "y": 2021,
+          "who": [
+            "maciejko",
+            "rayan"
+          ],
+          "head": "Maciejko and Rayan replace the square grid",
+          "text": "Joseph Maciejko and Steven Rayan take this octagon tiling as the simplest hyperbolic analogue of a flat square grid. Its four opposite-side shifts pack an electron’s momentum onto a four-dimensional torus."
+        }
+      ],
+      "links": [
+        {
+          "field": "number",
+          "y": 1977,
+          "who": [
+            "takeuchi"
+          ],
+          "head": "On Takeuchi’s arithmetic list",
+          "text": "Among the infinitely many triangle groups, Kisao Takeuchi proved in 1977 that only 85 come from whole-number arithmetic. This triangle is one of them, sharing its arithmetic over the square root of 2 with ∗238."
+        },
+        {
+          "field": "physics",
+          "y": 2023,
+          "head": "Electric circuits in eight-way symmetry",
+          "text": "Weixuan Zhang, Xiangdong Zhang and colleagues in Beijing wired electric-circuit boards in this octagonal pattern, creating a two-dimensional crystal whose four-dimensional momentum space shows second Chern numbers."
+        },
+        {
+          "field": "topology",
+          "head": "A tiling equal to its own dual",
+          "text": "Place a dot at the centre of every octagon and join neighbours across their shared edges, and the same eight-at-a-corner octagon tiling appears again. Most hyperbolic tilings trade one polygon for another when reversed."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-238",
+          "why": "a sixth its size: Bolza’s mirrors"
+        },
+        {
+          "id": "oo",
+          "why": "one octagon, sixteen triangles"
+        },
+        {
+          "id": "238",
+          "why": "a third its size, mirror-free"
+        },
+        {
+          "id": "wp-star-442",
+          "why": "its flat cousin: four squares"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Bolza surface (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Bolza_surface"
+        },
+        {
+          "t": "J. Maciejko, S. Rayan, Hyperbolic band theory (Science Advances, 2021)",
+          "u": "https://arxiv.org/abs/2008.05489"
+        },
+        {
+          "t": "W. Zhang and others, Hyperbolic band topology with non-trivial second Chern numbers (2023)",
+          "u": "https://arxiv.org/abs/2302.13217"
+        },
+        {
+          "t": "K. Takeuchi, Arithmetic triangle groups (J. Math. Soc. Japan, 1977)",
+          "u": "https://www.jstage.jst.go.jp/article/jmath1948/29/1/29_1_91/_article"
         }
       ]
     },
@@ -1021,6 +1115,10 @@
         {
           "id": "star-238",
           "why": "the frame of the other two prints"
+        },
+        {
+          "id": "642",
+          "why": "the same without mirrors"
         }
       ],
       "sources": [
@@ -1039,6 +1137,103 @@
         {
           "t": "D. Dunham, Tony Bomford’s hyperbolic hooked rugs (Bridges, 2004)",
           "u": "https://archive.bridgesmathart.org/2004/bridges2004-309.html"
+        }
+      ]
+    },
+    "642": {
+      "name": "Hexagons, four at a corner",
+      "hook": "The turns of Coxeter’s figure, mirrors left out. Two handles with 24 symmetries and three handles with 48 both fold onto it.",
+      "family": "kind-triangle",
+      "events": [
+        {
+          "y": 1882,
+          "who": [
+            "dyck"
+          ],
+          "head": "Dyck names the turn groups",
+          "text": "In 1882 Walther Dyck studies groups given by generators and rules, taking the turns of triangle tilings as his prime examples. Every group of turns around three corners, this one among them, is called a von Dyck group."
+        },
+        {
+          "y": 1895,
+          "who": [
+            "wiman"
+          ],
+          "head": "Wiman classifies symmetric genus-3 curves",
+          "text": "At Lund, Anders Wiman classifies the algebraic curves with three, four, five and six handles that carry symmetries, fixing the counts of rotations that three handles allow, 48 among them."
+        },
+        {
+          "y": 1968,
+          "who": [
+            "accola"
+          ],
+          "head": "Accola proves a floor for surface symmetry",
+          "text": "While Hurwitz’s theorem caps symmetries from above, Robert Accola at Brown University proves a floor from below: for every number of handles from two on, some surface has at least eight times that number plus eight symmetries."
+        },
+        {
+          "y": 1969,
+          "who": [
+            "maclachlan"
+          ],
+          "head": "Maclachlan finds the same bound independently",
+          "text": "Unaware of Accola’s paper, Colin Maclachlan proves the same bound the next year, using the same hyperelliptic curves. For two handles, the curve has 24 symmetries and folds onto 642."
+        }
+      ],
+      "links": [
+        {
+          "field": "number",
+          "y": 1977,
+          "who": [
+            "takeuchi"
+          ],
+          "head": "Arithmetic in the Accola–Maclachlan row",
+          "text": "This triangle sits on Kisao Takeuchi’s 1977 list of 85 arithmetic triangle groups, the first in the row behind the lower-bound surfaces. Only four more in that row stay arithmetic, ending at eight handles."
+        },
+        {
+          "field": "topology",
+          "head": "Eight hexagons on three handles",
+          "text": "Eight hexagons, four at a corner, tile a surface with three handles along 24 edges and 12 corners. One of the regular maps of three handles, it has 48 orientation-preserving symmetries, and all 48 fold onto 642."
+        },
+        {
+          "field": "physics",
+          "y": 2022,
+          "head": "A Chern insulator in curved space",
+          "text": "In 2022 Weixuan Zhang, Xiangdong Zhang and colleagues wired an electric-circuit lattice of hexagons meeting four at a corner, observing edge states of a hyperbolic Chern insulator."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-642",
+          "why": "the same with mirrors"
+        },
+        {
+          "id": "238",
+          "why": "half its size, two handles"
+        },
+        {
+          "id": "433",
+          "why": "Circle Limit III, same size"
+        },
+        {
+          "id": "wp-632",
+          "why": "its flat cousin: 60° for 45°"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Regular map (graph theory) (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Regular_map_(graph_theory)"
+        },
+        {
+          "t": "L. Ferrari, Geometric bordisms of the Accola–Maclachlan, Kulkarni and Wiman surfaces (2023)",
+          "u": "https://arxiv.org/abs/2312.01821"
+        },
+        {
+          "t": "K. Takeuchi, Arithmetic triangle groups (J. Math. Soc. Japan, 1977)",
+          "u": "https://www.jstage.jst.go.jp/article/jmath1948/29/1/29_1_91/_article"
+        },
+        {
+          "t": "W. Zhang and others, Observation of novel topological states in hyperbolic lattices (2022)",
+          "u": "https://www.nature.com/articles/s41467-022-30631-x"
         }
       ]
     },
@@ -1680,6 +1875,18 @@
       "born": 1814,
       "died": 1848,
       "tag": "French mathematician"
+    },
+    "accola": {
+      "name": "Robert Accola",
+      "born": 1929,
+      "died": 2011,
+      "tag": "mathematician, Brown University"
+    },
+    "maclachlan": {
+      "name": "Colin Maclachlan",
+      "born": null,
+      "died": 2012,
+      "tag": "mathematician, Aberdeen"
     }
   }
 }

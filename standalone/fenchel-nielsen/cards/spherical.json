@@ -54,6 +54,10 @@
         {
           "id": "frieze-22i",
           "why": "the end of its row: a strip"
+        },
+        {
+          "id": "22",
+          "why": "one of its three half-turns"
         }
       ],
       "sources": [
@@ -736,6 +740,10 @@
         {
           "id": "3-star-2",
           "why": "as many motions, other mirrors"
+        },
+        {
+          "id": "star-33",
+          "why": "one corner’s pyramid, six motions"
         }
       ],
       "sources": [
@@ -890,6 +898,10 @@
         {
           "id": "star-332",
           "why": "holds it in three ways"
+        },
+        {
+          "id": "2-star-3",
+          "why": "next in the antiprism row"
         }
       ],
       "sources": [
@@ -969,6 +981,10 @@
         {
           "id": "frieze-star-22i",
           "why": "the end of its row: a strip"
+        },
+        {
+          "id": "star-22",
+          "why": "two of its three mirrors"
         }
       ],
       "sources": [
@@ -1120,6 +1136,10 @@
         {
           "id": "star-532",
           "why": "fifteen such mirrors together"
+        },
+        {
+          "id": "22",
+          "why": "halves the sphere with a half-turn"
         }
       ],
       "sources": [
@@ -1337,6 +1357,400 @@
         {
           "t": "Kaolinite (Wikipedia)",
           "u": "https://en.wikipedia.org/wiki/Kaolinite"
+        }
+      ]
+    },
+    "star-33": {
+      "name": "The three-sided pyramid",
+      "hook": "A third-turn and three mirrors along one axis: the symmetry of ammonia and of tourmaline, a crystal that charges when squeezed.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1880,
+          "who": [
+            "curie-p",
+            "curie-j"
+          ],
+          "head": "The Curies squeeze tourmaline",
+          "text": "In Paris, the young brothers Pierre and Jacques Curie press tourmaline and quartz crystals and measure an electric charge. Tourmaline’s lack of a centre lets the pyramid-shaped crystal build up a voltage along its axis."
+        },
+        {
+          "y": 1927,
+          "who": [
+            "hund"
+          ],
+          "head": "Hund solves a twin-valley quantum well",
+          "text": "German physicist Friedrich Hund works out how a quantum particle tunnels between two mirror-image valleys. His model explains why a pyramidal molecule like ammonia flips its nitrogen atom through the triangle of hydrogens."
+        },
+        {
+          "y": 1934,
+          "who": [
+            "cleeton",
+            "williams"
+          ],
+          "head": "Cleeton and Williams tune in to ammonia",
+          "text": "At the University of Michigan, Claud Cleeton and Neal Williams build magnetrons shorter than any vacuum tube before them and catch ammonia’s inversion at 1.25 centimetres: the first experiment in microwave spectroscopy."
+        },
+        {
+          "y": 1954,
+          "who": [
+            "townes",
+            "gordon",
+            "zeiger"
+          ],
+          "head": "Townes’s team builds the ammonia maser",
+          "text": "In 1953, at Columbia University, Charles Townes, James Gordon and Herbert Zeiger build the first maser from a beam of excited ammonia, reporting it in 1954. Townes shares the 1964 Nobel Prize in Physics."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "y": 1949,
+          "who": [
+            "lyons"
+          ],
+          "head": "The first atomic clock",
+          "text": "In January 1949, Harold Lyons and his team at the US National Bureau of Standards unveil the first atomic clock, locking a quartz oscillator to ammonia’s 23.8-gigahertz inversion line. Caesium clocks soon beat its precision."
+        },
+        {
+          "field": "chemistry",
+          "head": "Ammonia and phosphorus trichloride",
+          "text": "Ammonia and phosphorus trichloride share this symmetry: a central atom above a triangle of three partners. Heavier pyramids invert far more slowly, so substituted phosphines keep a single handedness at room temperature."
+        },
+        {
+          "field": "crystals",
+          "head": "Tourmaline, the ash magnet",
+          "text": "Tourmaline crystals have this three-mirror pyramid symmetry, with no centre of inversion. Dutch traders called the gem the Ceylonese magnet because heating a stone charges its ends and draws hot ashes to it."
+        }
+      ],
+      "kin": [
+        {
+          "id": "2-star-3",
+          "why": "holds it with upside-down flips"
+        },
+        {
+          "id": "star-332",
+          "why": "the tetrahedron holds four of it"
+        },
+        {
+          "id": "rosette-star-3",
+          "why": "the same three mirrors in a plane"
+        },
+        {
+          "id": "star-hemi",
+          "why": "one of its three mirrors, alone"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Ammonia (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Ammonia"
+        },
+        {
+          "t": "Maser (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Maser"
+        },
+        {
+          "t": "Piezoelectricity (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Piezoelectricity"
+        },
+        {
+          "t": "Cleeton and Williams, Physical Review 45 (1934)",
+          "u": "https://journals.aps.org/pr/abstract/10.1103/PhysRev.45.234"
+        }
+      ]
+    },
+    "star-22": {
+      "name": "Two perpendicular mirrors",
+      "hook": "Two mirrors at right angles along a half-turn axis: the symmetry of the bent water molecule and of ozone.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1781,
+          "who": [
+            "cavendish",
+            "lavoisier"
+          ],
+          "head": "Cavendish and Lavoisier make water",
+          "text": "Henry Cavendish burns inflammable air in 1781 and finds it yields pure water, though he does not publish until 1784. In 1783 Antoine Lavoisier splits and remakes water quantitatively and names hydrogen and oxygen."
+        },
+        {
+          "y": 1933,
+          "who": [
+            "mecke",
+            "darling",
+            "dennison"
+          ],
+          "head": "Infrared light bends the water molecule",
+          "text": "From the infrared spectrum of water vapour, Reinhard Mecke in 1933 shows that the molecule is bent, not straight. In 1940 Byron Darling and David Dennison pin down its angle to 104 and a half degrees."
+        },
+        {
+          "y": 1935,
+          "who": [
+            "pauling"
+          ],
+          "head": "Pauling counts the disorder in ice",
+          "text": "Even cooled toward absolute zero, ordinary ice keeps a frozen-in disorder. Linus Pauling explains why in 1935: each water molecule keeps its two close hydrogens, leaving vast numbers of equally good ways to aim them."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "y": 1945,
+          "who": [
+            "spencer"
+          ],
+          "head": "Why microwaves heat water",
+          "text": "Because water is bent with these two mirrors, its positive and negative charges sit at opposite ends. After Percy Spencer saw radar waves melt a chocolate bar in his pocket in 1945, microwave ovens put that electric tug to work."
+        },
+        {
+          "field": "chemistry",
+          "head": "Bent ozone and flat formaldehyde",
+          "text": "Ozone shares water’s bent shape and two mirrors, as does sulphur dioxide. Formaldehyde has the same four symmetries in a flat Y: one mirror is the plane of the atoms, the other splits the two hydrogens."
+        },
+        {
+          "field": "biology",
+          "head": "Two mirrors in a comb jelly",
+          "text": "Unlike animals with one mirror, ctenophores, or comb jellies, are built round two perpendicular planes: one through the tentacles, the other through the pharynx. Sea anemones also show this symmetry."
+        }
+      ],
+      "kin": [
+        {
+          "id": "22",
+          "why": "the same without mirrors"
+        },
+        {
+          "id": "star-222",
+          "why": "adds a third mirror: twice as many"
+        },
+        {
+          "id": "rosette-star-2",
+          "why": "the same two mirrors in a plane"
+        },
+        {
+          "id": "star-hemi",
+          "why": "either of its two mirrors alone"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Properties of water (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Properties_of_water"
+        },
+        {
+          "t": "Henry Cavendish (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Henry_Cavendish"
+        },
+        {
+          "t": "Linus Pauling (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Linus_Pauling"
+        },
+        {
+          "t": "Microwave oven (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Microwave_oven"
+        }
+      ]
+    },
+    "22": {
+      "name": "One half-turn",
+      "hook": "One half-turn and no mirrors: the third way to halve a sphere, alongside one mirror and the projective plane.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1934,
+          "who": [
+            "penney",
+            "sutherland"
+          ],
+          "head": "Penney and Sutherland twist peroxide",
+          "text": "William Penney and Gordon Sutherland calculate that hydrogen peroxide is not flat: lone pairs on its two oxygens twist the bonds into a skew shape with only a half-turn. It is the simplest molecule to come in left and right forms."
+        },
+        {
+          "y": 1953,
+          "who": [
+            "franklin",
+            "watson",
+            "crick"
+          ],
+          "head": "DNA’s two strands trade places by a half-turn",
+          "text": "From Rosalind Franklin’s crystal data, Francis Crick sees that DNA’s lattice carries a half-turn across the helix. He and James Watson deduce that the two chains run in opposite directions, and publish the double helix."
+        },
+        {
+          "y": 1980,
+          "who": [
+            "noyori"
+          ],
+          "head": "Noyori designs a half-turn catalyst",
+          "text": "After six years of work, Ryōji Noyori and colleagues publish BINAP, a twisted twin-ring molecule with this single half-turn and no mirrors. Coupled to metals, it steers reactions to a single hand and brings Noyori a 2001 Nobel Prize."
+        }
+      ],
+      "links": [
+        {
+          "field": "topology",
+          "head": "Three ways to halve a sphere",
+          "text": "Only three patterns fold the sphere in two: a single mirror, swapping opposite points, and this half-turn. Without mirrors, two points stay fixed and the quotient is a sphere pinched at two 180-degree corners."
+        },
+        {
+          "field": "chemistry",
+          "head": "The smallest chiral molecule",
+          "text": "Hydrogen peroxide has no mirror or centre, only a half-turn through the middle of its oxygen bond. The two hydrogen bonds twist past each other by roughly a hundred degrees, making it the smallest molecule with left and right hands."
+        },
+        {
+          "field": "biology",
+          "head": "Palindromes along the double helix",
+          "text": "Because DNA’s two strands trade places under a half-turn, a stretch of sequence reads the same along both strands whenever it matches its own reverse complement. Biologists call such two-way sequences palindromes."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-22",
+          "why": "the same with two mirrors"
+        },
+        {
+          "id": "222",
+          "why": "three such half-turns together"
+        },
+        {
+          "id": "star-hemi",
+          "why": "halves the sphere with a mirror"
+        },
+        {
+          "id": "cross-rp2",
+          "why": "the third way to halve the sphere"
+        },
+        {
+          "id": "rosette-2",
+          "why": "the same half-turn in a plane"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Cyclic symmetry in three dimensions (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Cyclic_symmetry_in_three_dimensions"
+        },
+        {
+          "t": "Molecular Structure of Nucleic Acids (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Molecular_Structure_of_Nucleic_Acids:_A_Structure_for_Deoxyribose_Nucleic_Acid"
+        },
+        {
+          "t": "BINAP (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/BINAP"
+        },
+        {
+          "t": "Hydrogen peroxide (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Hydrogen_peroxide"
+        }
+      ]
+    },
+    "2-star-3": {
+      "name": "The trigonal antiprism",
+      "hook": "Two triangles set back to back, turned a sixth of a turn: the symmetry of chair cyclohexane and of Iceland spar.",
+      "family": "kind-sphere",
+      "events": [
+        {
+          "y": 1669,
+          "who": [
+            "bartholin"
+          ],
+          "head": "Bartholin sees double in Iceland spar",
+          "text": "In Copenhagen, the Danish physician Erasmus Bartholin reports that a crystal of transparent calcite from Iceland splits every ray of light into two images. He has found double refraction, though he cannot yet explain it."
+        },
+        {
+          "y": 1690,
+          "who": [
+            "huygens"
+          ],
+          "head": "Huygens explains calcite with waves",
+          "text": "In his Treatise on Light, Christiaan Huygens accounts for Iceland spar’s two rays by proposing that light travels as waves: one spherical, the other an ellipsoid aligned with the crystal’s three-fold axis."
+        },
+        {
+          "y": 1890,
+          "who": [
+            "sachse"
+          ],
+          "head": "Sachse folds a strain-free ring",
+          "text": "In Berlin, Hermann Sachse, 28, shows with instructions for folding paper that a six-carbon ring need not be flat: a puckered chair form keeps every bond at the tetrahedral angle. Chemists ignore him; he dies three years later."
+        },
+        {
+          "y": 1918,
+          "who": [
+            "mohr"
+          ],
+          "head": "Mohr sees the chair inside diamond",
+          "text": "Reading the newly solved X-ray structure of diamond, Ernst Mohr spots Sachse’s puckered six-carbon chairs locked together throughout the crystal. His 1918 paper revives Sachse’s forgotten geometry."
+        },
+        {
+          "y": 1943,
+          "who": [
+            "hassel"
+          ],
+          "head": "Hassel proves the chair in occupied Oslo",
+          "text": "In 1943 Odd Hassel publishes his Norwegian paper proving that cyclohexane adopts this chair shape. Shortly after, he is arrested in occupied Oslo and held in detention camps until November 1944."
+        },
+        {
+          "y": 1950,
+          "who": [
+            "barton"
+          ],
+          "head": "Barton turns shape into reactivity",
+          "text": "In a short 1950 paper, Derek Barton shows that whether a side group sits upright or out to the side on a cyclohexane chair governs how fast it reacts. He and Odd Hassel share the 1969 Nobel Prize in Chemistry."
+        }
+      ],
+      "links": [
+        {
+          "field": "crystals",
+          "head": "Calcite, ruby and sapphire",
+          "text": "Both calcite and corundum crystallise with this symmetry: three mirrors, three perpendicular half-turns and a centre. Pure corundum is colourless; traces of chromium turn it into ruby, and other metals into sapphire."
+        },
+        {
+          "field": "chemistry",
+          "y": 1936,
+          "who": [
+            "pitzer"
+          ],
+          "head": "Staggered ethane",
+          "text": "The simplest molecule with this antiprism symmetry is ethane: two methyl triangles turned halfway past each other. In 1936 James Kemp and Kenneth Pitzer showed from heat measurements that ethane prefers this staggered state."
+        },
+        {
+          "field": "games",
+          "head": "A slanted cube",
+          "text": "Stretch or squash a cube along one long diagonal and its six squares become six equal diamonds, leaving three mirrors and three perpendicular half-turns. Cleaved Iceland spar breaks naturally into these six-faced rhombs."
+        }
+      ],
+      "kin": [
+        {
+          "id": "star-33",
+          "why": "half of it: without the flips"
+        },
+        {
+          "id": "2-star-2",
+          "why": "the one before it in its row"
+        },
+        {
+          "id": "star-432",
+          "why": "holds it four ways: the cube’s"
+        },
+        {
+          "id": "frieze-2stari",
+          "why": "the end of its row: a strip"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Cyclohexane conformation (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Cyclohexane_conformation"
+        },
+        {
+          "t": "Iceland spar (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Iceland_spar"
+        },
+        {
+          "t": "Odd Hassel (Nobel Prize)",
+          "u": "https://www.nobelprize.org/prizes/chemistry/1969/hassel/biographical/"
+        },
+        {
+          "t": "Corundum (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Corundum"
         }
       ]
     }
@@ -1683,6 +2097,180 @@
       "born": 1930,
       "died": null,
       "tag": "mathematician, United States"
+    },
+    "curie-p": {
+      "name": "Pierre Curie",
+      "born": 1859,
+      "died": 1906,
+      "tag": "physicist, Paris"
+    },
+    "curie-j": {
+      "name": "Jacques Curie",
+      "born": 1855,
+      "died": 1941,
+      "tag": "physicist and mineralogist, France"
+    },
+    "hund": {
+      "name": "Friedrich Hund",
+      "born": 1896,
+      "died": 1997,
+      "tag": "physicist, Göttingen and Leipzig"
+    },
+    "cleeton": {
+      "name": "Claud E. Cleeton",
+      "born": 1907,
+      "died": 1997,
+      "tag": "physicist, Michigan and Naval Research"
+    },
+    "williams": {
+      "name": "Neal H. Williams",
+      "born": 1870,
+      "died": 1956,
+      "tag": "physicist, University of Michigan"
+    },
+    "townes": {
+      "name": "Charles H. Townes",
+      "born": 1915,
+      "died": 2015,
+      "tag": "physicist, Columbia and Berkeley"
+    },
+    "gordon": {
+      "name": "James P. Gordon",
+      "born": 1928,
+      "died": 2013,
+      "tag": "physicist, Columbia and Bell Labs"
+    },
+    "zeiger": {
+      "name": "Herbert J. Zeiger",
+      "born": 1925,
+      "died": 2011,
+      "tag": "physicist, Columbia and Lincoln Lab"
+    },
+    "lyons": {
+      "name": "Harold Lyons",
+      "born": 1913,
+      "died": 1998,
+      "tag": "physicist, National Bureau of Standards"
+    },
+    "cavendish": {
+      "name": "Henry Cavendish",
+      "born": 1731,
+      "died": 1810,
+      "tag": "chemist and physicist, London"
+    },
+    "lavoisier": {
+      "name": "Antoine Lavoisier",
+      "born": 1743,
+      "died": 1794,
+      "tag": "chemist, Paris"
+    },
+    "mecke": {
+      "name": "Reinhard Mecke",
+      "born": 1895,
+      "died": 1969,
+      "tag": "physicist, Heidelberg and Freiburg"
+    },
+    "darling": {
+      "name": "Byron T. Darling",
+      "born": 1912,
+      "died": 1991,
+      "tag": "physicist, United States and Canada"
+    },
+    "dennison": {
+      "name": "David M. Dennison",
+      "born": 1900,
+      "died": 1976,
+      "tag": "physicist, University of Michigan"
+    },
+    "pauling": {
+      "name": "Linus Pauling",
+      "born": 1901,
+      "died": 1994,
+      "tag": "chemist, Caltech"
+    },
+    "spencer": {
+      "name": "Percy Spencer",
+      "born": 1894,
+      "died": 1970,
+      "tag": "engineer and inventor, Raytheon"
+    },
+    "penney": {
+      "name": "William Penney",
+      "born": 1909,
+      "died": 1991,
+      "tag": "mathematician and physicist, London"
+    },
+    "sutherland": {
+      "name": "Gordon Sutherland",
+      "born": 1907,
+      "died": 1980,
+      "tag": "physicist, Cambridge and NPL"
+    },
+    "franklin": {
+      "name": "Rosalind Franklin",
+      "born": 1920,
+      "died": 1958,
+      "tag": "chemist and crystallographer, London"
+    },
+    "watson": {
+      "name": "James D. Watson",
+      "born": 1928,
+      "died": 2025,
+      "tag": "molecular biologist, Cambridge and CSHL"
+    },
+    "crick": {
+      "name": "Francis Crick",
+      "born": 1916,
+      "died": 2004,
+      "tag": "biophysicist, Cambridge and Salk"
+    },
+    "noyori": {
+      "name": "Ryōji Noyori",
+      "born": 1938,
+      "died": null,
+      "tag": "chemist, Nagoya"
+    },
+    "bartholin": {
+      "name": "Erasmus Bartholin",
+      "born": 1625,
+      "died": 1698,
+      "tag": "physician and mathematician, Copenhagen"
+    },
+    "huygens": {
+      "name": "Christiaan Huygens",
+      "born": 1629,
+      "died": 1695,
+      "tag": "physicist and mathematician, The Hague"
+    },
+    "sachse": {
+      "name": "Hermann Sachse",
+      "born": 1862,
+      "died": 1893,
+      "tag": "chemist, Berlin"
+    },
+    "mohr": {
+      "name": "Ernst Mohr",
+      "born": 1873,
+      "died": 1926,
+      "tag": "chemist, Heidelberg"
+    },
+    "hassel": {
+      "name": "Odd Hassel",
+      "born": 1897,
+      "died": 1981,
+      "tag": "physical chemist, Oslo"
+    },
+    "barton": {
+      "name": "Derek Barton",
+      "born": 1918,
+      "died": 1998,
+      "tag": "organic chemist, London"
+    },
+    "pitzer": {
+      "name": "Kenneth Pitzer",
+      "born": 1914,
+      "died": 1997,
+      "tag": "physical chemist, Berkeley"
     }
   }
 }

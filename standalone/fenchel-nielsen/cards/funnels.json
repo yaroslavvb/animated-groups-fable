@@ -219,6 +219,10 @@
         {
           "id": "ffff",
           "why": "two of them joined"
+        },
+        {
+          "id": "star-222222",
+          "why": "half of it: a right-angled hexagon"
         }
       ],
       "sources": [
@@ -564,6 +568,10 @@
         {
           "id": "oof",
           "why": "one handle more"
+        },
+        {
+          "id": "off",
+          "why": "one open end more"
         }
       ],
       "sources": [
@@ -809,6 +817,10 @@
         {
           "id": "fff",
           "why": "three of these, joined, make it"
+        },
+        {
+          "id": "off",
+          "why": "a second end instead of a handle"
         }
       ],
       "sources": [
@@ -819,6 +831,101 @@
         {
           "t": "Cinquefoil knot (Wikipedia)",
           "u": "https://en.wikipedia.org/wiki/Cinquefoil_knot"
+        }
+      ]
+    },
+    "off": {
+      "name": "The twice-holed torus",
+      "hook": "One handle and two open ends, six numbers’ worth: the smallest bordered surface that parts into pairs of pants in two distinct ways.",
+      "family": "kind-funnel",
+      "events": [
+        {
+          "y": 1980,
+          "who": [
+            "hatcher",
+            "thurston"
+          ],
+          "head": "Hatcher and Thurston sort the moves",
+          "text": "Allen Hatcher and William Thurston join all ways of parting a surface into pants by two moves, one inside a one-holed torus and one inside a four-holed sphere. Cut this surface once, and either piece can appear."
+        },
+        {
+          "y": 2000,
+          "who": [
+            "hatcher",
+            "lochak",
+            "schneps"
+          ],
+          "head": "A six-step cycle mixes both moves",
+          "text": "With Pierre Lochak and Leila Schneps, Hatcher lists the five cycles of moves that make the graph of pants splittings simply connected. The lone cycle mixing both move types is a loop of six steps on this twice-holed torus."
+        },
+        {
+          "y": 2004,
+          "who": [
+            "mirzakhani",
+            "mcshane"
+          ],
+          "head": "Mirzakhani measures the twice-holed torus",
+          "text": "Extending Greg McShane’s 1998 curve sum to open boundaries, Maryam Mirzakhani’s Harvard thesis sums over removing one pair of pants. Leaving either a one-holed torus or one pair gives a quadratic polynomial in the squared end lengths."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "y": 2019,
+          "who": [
+            "saad",
+            "shenker",
+            "stanford-d"
+          ],
+          "head": "A wormhole with a handle",
+          "text": "In two-dimensional quantum gravity, Phil Saad, Stephen Shenker and Douglas Stanford sum over wormholes joining two universes. A plain tube comes first; adding one handle gives this surface, weighed by Mirzakhani’s polynomial."
+        },
+        {
+          "field": "topology",
+          "y": 2023,
+          "who": [],
+          "head": "Six nested tori around a knot",
+          "text": "In 2023 Román Aranda, Enrique Ramírez-Losada and Jesús Rodríguez-Viorato proved that the space around any hyperbolic knot in three dimensions can hold at most six distinct, nested twice-holed tori."
+        }
+      ],
+      "kin": [
+        {
+          "id": "of",
+          "why": "one open end fewer"
+        },
+        {
+          "id": "oof",
+          "why": "one handle more"
+        },
+        {
+          "id": "ffff",
+          "why": "its handle opened into four ends"
+        },
+        {
+          "id": "fff",
+          "why": "two of these, joined, make it"
+        },
+        {
+          "id": "oii",
+          "why": "its two ends shrunk to cusps"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Pair of pants (mathematics) (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Pair_of_pants_(mathematics)"
+        },
+        {
+          "t": "A. Hatcher, Pants decompositions of surfaces (excerpt from Hatcher, Lochak and Schneps, 2000)",
+          "u": "https://pi.math.cornell.edu/~hatcher/Papers/pantsdecomp.pdf"
+        },
+        {
+          "t": "N. Do, Moduli spaces of hyperbolic surfaces and their Weil–Petersson volumes (arXiv, 2011)",
+          "u": "https://arxiv.org/abs/1103.4674"
+        },
+        {
+          "t": "P. Saad, S. Shenker and D. Stanford, JT gravity as a matrix integral (arXiv, 2019)",
+          "u": "https://arxiv.org/abs/1903.11115"
         }
       ]
     },
@@ -1208,6 +1315,36 @@
       "born": 1887,
       "died": 1947,
       "tag": "number theorist, Hamburg"
+    },
+    "lochak": {
+      "name": "Pierre Lochak",
+      "born": 1957,
+      "died": null,
+      "tag": "mathematician, Paris"
+    },
+    "schneps": {
+      "name": "Leila Schneps",
+      "born": 1961,
+      "died": null,
+      "tag": "mathematician, Paris"
+    },
+    "saad": {
+      "name": "Phil Saad",
+      "born": null,
+      "died": null,
+      "tag": "physicist, Stanford"
+    },
+    "shenker": {
+      "name": "Stephen Shenker",
+      "born": 1953,
+      "died": null,
+      "tag": "physicist, Stanford"
+    },
+    "stanford-d": {
+      "name": "Douglas Stanford",
+      "born": null,
+      "died": null,
+      "tag": "physicist, Stanford"
     }
   }
 }

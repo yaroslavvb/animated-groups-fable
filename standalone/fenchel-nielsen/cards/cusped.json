@@ -102,6 +102,10 @@
         {
           "id": "24i",
           "why": "next in Hecke’s row"
+        },
+        {
+          "id": "33i",
+          "why": "its unique double cover"
         }
       ],
       "sources": [
@@ -897,6 +901,10 @@
         {
           "id": "wp-o",
           "why": "the flat torus, with no puncture"
+        },
+        {
+          "id": "oii",
+          "why": "a second cusp: a double cover"
         }
       ],
       "sources": [
@@ -1119,6 +1127,314 @@
         }
       ],
       "sources": []
+    },
+    "33i": {
+      "name": "The index-2 modular surface",
+      "hook": "The unique double cover of the modular surface: its square-root invariant links Klein’s modular world to Gauss’s class numbers.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1877,
+          "who": [
+            "dedekind"
+          ],
+          "head": "Dedekind introduces the eta function",
+          "text": "In his 1877 letter to Carl Borchardt, Richard Dedekind defines the eta function. Its twelfth power changes sign under each basic move of the modular group, and feeds the invariant of this double cover."
+        },
+        {
+          "y": 1908,
+          "when": "1891–1908",
+          "who": [
+            "weber"
+          ],
+          "head": "Weber builds class-field invariants",
+          "text": "In his 1891 treatise and 1908 Algebra volume, Heinrich Weber pairs a square-root invariant on this index-2 surface with a cube-root one on 222∞. Both give simpler equations for complex multiplication."
+        },
+        {
+          "y": 1952,
+          "who": [
+            "heegner"
+          ],
+          "head": "Heegner attacks Gauss’s list with Weber’s tools",
+          "text": "Kurt Heegner uses Weber’s modular functions to prove Gauss’s list of nine imaginary quadratic fields with unique factorisation is complete. Mathematicians dismiss the paper, partly over an unproved claim he quoted from Weber."
+        },
+        {
+          "y": 1966,
+          "who": [
+            "baker"
+          ],
+          "head": "Baker settles Gauss’s list with logarithms",
+          "text": "In Cambridge, Alan Baker gives the first accepted proof that no tenth field exists, using linear forms in logarithms. The transcendence method earns him the Fields Medal in 1970."
+        },
+        {
+          "y": 1967,
+          "when": "1967–69",
+          "who": [
+            "stark"
+          ],
+          "head": "Stark proves it again and clears Heegner",
+          "text": "Harold Stark proves Gauss’s conjecture via modular functions in 1967. Two years later he walks through Heegner’s 1952 paper, pinpoints the gap from Weber’s text and shows Heegner’s proof works."
+        }
+      ],
+      "links": [
+        {
+          "field": "algebra",
+          "head": "The four-surface abelian diamond",
+          "text": "The modular surface 23∞ has one double cover, 33∞, and one normal triple cover, 222∞. Their shared sixfold cover is the punctured torus o∞, matching the cyclic quotient of order six."
+        },
+        {
+          "field": "number",
+          "y": 1772,
+          "who": [
+            "euler"
+          ],
+          "head": "Euler’s prime-making numbers",
+          "text": "In 1772 Leonhard Euler found a formula giving forty primes in a row starting at 41. In 1952 Kurt Heegner showed only six such prime-making numbers exist: 2, 3, 5, 11, 17 and 41, tied to the last six Heegner numbers."
+        },
+        {
+          "field": "computing",
+          "y": 1993,
+          "head": "Proving big primes with curves",
+          "text": "In 1993 A. O. L. Atkin and François Morain turned Weber’s modular functions into a fast prime-proving method. Values of those functions build elliptic curves of known size to certify huge primes."
+        }
+      ],
+      "kin": [
+        {
+          "id": "23i",
+          "why": "what 33∞ folds onto, two to one"
+        },
+        {
+          "id": "222i",
+          "why": "the normal triple cover of 23∞"
+        },
+        {
+          "id": "oi",
+          "why": "three copies of 33∞ make o∞"
+        },
+        {
+          "id": "iii",
+          "why": "three copies of 33∞ make ∞∞∞"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Stark–Heegner theorem (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Stark%E2%80%93Heegner_theorem"
+        },
+        {
+          "t": "Weber modular function (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Weber_modular_function"
+        },
+        {
+          "t": "Heegner number (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Heegner_number"
+        },
+        {
+          "t": "Elliptic curve primality (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Elliptic_curve_primality"
+        }
+      ]
+    },
+    "22ii": {
+      "name": "The modular curve of level 5",
+      "hook": "Two half-turns and two cusps: its functions underlie Ramanujan’s continued fraction, partition rules and hard hexagons in physics.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1894,
+          "who": [
+            "rogers"
+          ],
+          "head": "Rogers publishes two overlooked identities",
+          "text": "Leonard James Rogers, professor at Yorkshire College in Leeds, proves two identities tying infinite sums to products, along with a continued fraction. For more than twenty years his paper goes unread."
+        },
+        {
+          "y": 1913,
+          "who": [
+            "ramanujan",
+            "hardy"
+          ],
+          "head": "Ramanujan writes to Hardy",
+          "text": "On 16 January 1913, Srinivasa Ramanujan, a clerk in Madras, mails G. H. Hardy in Cambridge nine pages ending with continued fractions of level 5. Hardy writes that they “defeated me completely”."
+        },
+        {
+          "y": 1917,
+          "who": [
+            "schur",
+            "ramanujan"
+          ],
+          "head": "Schur proves them apart in Berlin",
+          "text": "Cut off in wartime Berlin, Issai Schur independently proves both identities and finds when the continued fraction converges. That same year in Cambridge, Ramanujan happens upon Rogers’s 1894 paper."
+        },
+        {
+          "y": 1919,
+          "who": [
+            "ramanujan"
+          ],
+          "head": "Ramanujan finds the partition rule for 5",
+          "text": "Srinivasa Ramanujan proves that whenever a whole number ends in 4 or 9, the count of its partitions is a multiple of 5. The generating function behind his proof lives on this surface of level 5."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "y": 1980,
+          "who": [
+            "baxter"
+          ],
+          "head": "Hard hexagons in statistical physics",
+          "text": "In 1980 Rodney Baxter, in Canberra, solved the hard-hexagon model of particles on a triangular lattice where no two may be neighbours. The exact solution uses the two Rogers–Ramanujan functions directly."
+        },
+        {
+          "field": "number",
+          "head": "Partitions with gaps of two",
+          "text": "The first Rogers–Ramanujan identity says ways to split a number into parts differing by at least 2 equal ways using parts 1 or 4 above a multiple of 5. The second pairs parts at least 2 with remainders 2 or 3."
+        },
+        {
+          "field": "algebra",
+          "y": 2005,
+          "head": "The icosahedron and level 5",
+          "text": "Felix Klein tied level 5 to the sixty rotations of an icosahedron. As William Duke showed in 2005, the Rogers–Ramanujan continued fraction maps the upper half-plane onto the icosahedron’s vertices, edges and faces."
+        }
+      ],
+      "kin": [
+        {
+          "id": "23i",
+          "why": "what 22∞∞ folds onto, six to one"
+        },
+        {
+          "id": "2ii",
+          "why": "the modular curve of level 2"
+        },
+        {
+          "id": "3ii",
+          "why": "the modular curve of level 3"
+        },
+        {
+          "id": "oii",
+          "why": "level 11, first with a handle"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Rogers–Ramanujan identities (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Rogers%E2%80%93Ramanujan_identities"
+        },
+        {
+          "t": "Rogers–Ramanujan continued fraction (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Rogers%E2%80%93Ramanujan_continued_fraction"
+        },
+        {
+          "t": "Hard hexagon model (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Hard_hexagon_model"
+        },
+        {
+          "t": "W. Duke, Continued Fractions and Modular Functions (2005)",
+          "u": "https://www.math.ucla.edu/~wdduke/preprints/bams4.pdf"
+        }
+      ]
+    },
+    "oii": {
+      "name": "The twice-punctured torus",
+      "hook": "A torus with two punctures: the first modular curve with a handle, and the elliptic curve of smallest conductor over the rationals.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1890,
+          "when": "1879–92",
+          "who": [
+            "klein",
+            "fricke"
+          ],
+          "head": "Klein and Fricke map level 11",
+          "text": "Following Felix Klein’s 1879 paper on order-eleven transformations, Klein and Robert Fricke map the modular curves in their lectures of 1890–92. At level 11, this twelvefold cover of 23∞ is the first to gain a handle."
+        },
+        {
+          "y": 1954,
+          "who": [
+            "eichler"
+          ],
+          "head": "Eichler links modular curves and forms",
+          "text": "In Münster, Martin Eichler connects the point counts of modular curves over finite fields to Hecke operators on modular forms. His congruence relation starts the bridge between elliptic curves and modular forms."
+        },
+        {
+          "y": 1958,
+          "who": [
+            "shimura"
+          ],
+          "head": "Shimura extends the modular correspondence",
+          "text": "Goro Shimura generalises Eichler’s relation to all modular curves and identifies their zeta functions with modular forms. The level-11 curve provides the first explicit case of an elliptic curve built from a modular form."
+        },
+        {
+          "y": 1977,
+          "who": [
+            "mazur"
+          ],
+          "head": "Mazur bounds torsion via level 11",
+          "text": "At Harvard, Barry Mazur introduces the Eisenstein ideal and analyses rational points on curves starting at level 11. He proves Levi and Ogg’s conjecture listing every finite torsion group of a rational elliptic curve."
+        },
+        {
+          "y": 2007,
+          "who": [
+            "mirzakhani"
+          ],
+          "head": "Mirzakhani measures the twice-punctured space",
+          "text": "In Inventiones Mathematicae, Maryam Mirzakhani extends McShane’s identity to all surfaces with handles and holes. Her recursion computes the volume of the space of shapes of this twice-punctured torus explicitly."
+        }
+      ],
+      "links": [
+        {
+          "field": "number",
+          "head": "Smallest conductor over the rationals",
+          "text": "Levels 1 to 10 give spheres, which cannot map non-constantly onto a torus. Level 11 is the first with a handle, making this curve the elliptic curve of smallest conductor, 11, over the rational numbers."
+        },
+        {
+          "field": "algebra",
+          "head": "Five rational points on level 11",
+          "text": "As an elliptic curve, level 11 has rank zero and exactly five rational points: its two cusps and three points recording isogenies of degree 11. Mazur proved no rational elliptic curve has a point of order 11."
+        },
+        {
+          "field": "topology",
+          "head": "Two ways to part into pants",
+          "text": "A torus with one puncture splits into one pair of pants in a single way up to symmetry. Adding a second puncture opens two distinct decompositions into two pairs of pants: one separates the punctures, one does not."
+        }
+      ],
+      "kin": [
+        {
+          "id": "23i",
+          "why": "what o∞∞ folds onto, 12 to 1"
+        },
+        {
+          "id": "oi",
+          "why": "the torus with just one puncture"
+        },
+        {
+          "id": "22ii",
+          "why": "level 5: a sphere with two cusps"
+        },
+        {
+          "id": "off",
+          "why": "the same with funnels for cusps"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Modular curve (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Modular_curve"
+        },
+        {
+          "t": "Elliptic curve 11a1 (LMFDB)",
+          "u": "https://www.lmfdb.org/EllipticCurve/Q/11/a/2"
+        },
+        {
+          "t": "Eichler–Shimura congruence relation (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Eichler%E2%80%93Shimura_congruence_relation"
+        },
+        {
+          "t": "B. Mazur, Modular curves and the Eisenstein ideal (Numdam, 1977)",
+          "u": "https://www.numdam.org/item/PMIHES_1977__47__33_0/"
+        }
+      ]
     },
     "kind-cusp": {
       "name": "Surfaces with cusps",
@@ -1582,6 +1898,72 @@
       "born": 1951,
       "died": null,
       "tag": "physicist, Princeton"
+    },
+    "weber": {
+      "name": "Heinrich Weber",
+      "born": 1842,
+      "died": 1913,
+      "tag": "algebraist, Königsberg and Strasbourg"
+    },
+    "baker": {
+      "name": "Alan Baker",
+      "born": 1939,
+      "died": 2018,
+      "tag": "number theorist, Cambridge"
+    },
+    "stark": {
+      "name": "Harold Stark",
+      "born": 1939,
+      "died": null,
+      "tag": "number theorist, MIT and San Diego"
+    },
+    "euler": {
+      "name": "Leonhard Euler",
+      "born": 1707,
+      "died": 1783,
+      "tag": "mathematician, St Petersburg and Berlin"
+    },
+    "rogers": {
+      "name": "Leonard James Rogers",
+      "born": 1862,
+      "died": 1933,
+      "tag": "mathematician, Oxford and Leeds"
+    },
+    "schur": {
+      "name": "Issai Schur",
+      "born": 1875,
+      "died": 1941,
+      "tag": "mathematician, Berlin and Tel Aviv"
+    },
+    "baxter": {
+      "name": "Rodney Baxter",
+      "born": 1940,
+      "died": 2025,
+      "tag": "physicist, Canberra"
+    },
+    "fricke": {
+      "name": "Robert Fricke",
+      "born": 1861,
+      "died": 1930,
+      "tag": "mathematician, Braunschweig"
+    },
+    "eichler": {
+      "name": "Martin Eichler",
+      "born": 1912,
+      "died": 1992,
+      "tag": "number theorist, Münster and Basel"
+    },
+    "shimura": {
+      "name": "Goro Shimura",
+      "born": 1930,
+      "died": 2019,
+      "tag": "number theorist, Tokyo and Princeton"
+    },
+    "mazur": {
+      "name": "Barry Mazur",
+      "born": 1937,
+      "died": null,
+      "tag": "number theorist, Harvard"
     }
   }
 }
