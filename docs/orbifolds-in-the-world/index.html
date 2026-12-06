@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orbifolds in the world: real examples for each wallpaper symmetry</title>
+<style>
+:root{
+  --bg:#ffffff;
+  --ink:#1d1d1f;
+  --mute:#5f6368;
+  --line:#e3e3e6;
+  --accent:#0a66c2;
+  --card:#fafafa;
+  --hi:#eef5fc;
+  --drawer:#f6f8fb;
+  --tip-bg:#1c1e22;
+  --tip-ink:#f5f6f8;
+  --shadow:0 8px 24px rgba(0,0,0,.14);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#121212;
+    --ink:#ececec;
+    --mute:#a0a4a8;
+    --line:#2c2c2e;
+    --accent:#6cb2ff;
+    --card:#1b1b1d;
+    --hi:#16263a;
+    --drawer:#171a1f;
+    --tip-bg:#2a2d34;
+    --tip-ink:#f5f6f8;
+    --shadow:0 10px 28px rgba(0,0,0,.5);
+  }
+}
+*{box-sizing:border-box}
+html{overflow-x:clip}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  position:relative;
+}
+main{max-width:1080px;margin:0 auto;padding:20px 16px 56px}
+h1{font-size:clamp(22px,5vw,30px);line-height:1.2;margin:4px 0 8px}
+h2{font-size:20px;margin:24px 0 6px}
+p{margin:8px 0}
+a{color:var(--accent)}
+.hint{color:var(--mute);font-size:14px;margin:0 0 14px}
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(152px,1fr));
+  gap:12px;
+  align-items:stretch;
+}
+.orb-card{
+  margin:0;
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:6px;
+  overflow:hidden;
+  transition:border-color .14s ease,transform .14s ease,box-shadow .14s ease;
+}
+.orb-card.hl{outline:3px solid var(--accent)}
+.orb-card.is-open{
+  border-color:var(--accent);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 28%,transparent);
+}
+.orb-card:hover{border-color:var(--accent)}
+.orb-btn{
+  display:flex;
+  flex-direction:column;
+  width:100%;
+  height:100%;
+  padding:0;
+  border:0;
+  background:transparent;
+  color:inherit;
+  font:inherit;
+  text-align:left;
+  cursor:pointer;
+}
+.orb-btn:focus-visible,.ex-tile:focus-visible,.nav-btn:focus-visible,.dlg-btn:focus-visible{
+  outline:3px solid var(--accent);
+  outline-offset:-3px;
+}
+.orb-thumb{
+  display:block;
+  width:100%;
+  aspect-ratio:1/1;
+  overflow:hidden;
+  flex:0 0 auto;
+  background:var(--line);
+}
+.orb-thumb img{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+.orb-foot{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:5px;
+  width:100%;
+  min-height:44px;
+  flex:1 0 auto;
+  padding:7px 9px;
+}
+.orb-names{display:flex;align-items:baseline;gap:5px;min-width:0;white-space:nowrap}
+.orb{font-size:18px;font-weight:700;letter-spacing:.2px;line-height:1.1}
+.cry{color:var(--mute);font-size:12.5px;font-weight:500}
+.count-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+  font-size:12px;
+  font-weight:600;
+  color:var(--mute);
+  background:color-mix(in srgb,var(--line) 55%,transparent);
+  padding:2px 7px;
+  border-radius:999px;
+  flex-shrink:0;
+  transition:background .14s ease,color .14s ease;
+}
+.orb-card.is-open .count-pill{
+  background:var(--accent);
+  color:#fff;
+}
+.orb-card.is-open .chev{transform:rotate(180deg)}
+.chev{display:inline-block;transition:transform .14s ease}
+
+.expand-drawer{
+  grid-column:1 / -1;
+  background:var(--drawer);
+  border:1px solid var(--line);
+  border-radius:6px;
+  padding:14px;
+  margin:2px 0;
+}
+.drawer-hdr{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:10px 14px;
+  margin-bottom:12px;
+}
+.drawer-title-wrap{min-width:0;flex:1 1 300px}
+.drawer-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+.orb-lg{font-size:24px;font-weight:700;letter-spacing:.4px}
+.cry-lg{font-size:15px;color:var(--mute);font-weight:600}
+.says-lg{font-size:15px;color:var(--mute)}
+.drawer-badge{
+  font-size:12px;
+  font-weight:600;
+  color:var(--accent);
+  background:var(--hi);
+  border:1px solid var(--line);
+  padding:2px 8px;
+  border-radius:999px;
+}
+.spot{font-size:14px;color:var(--mute);margin:4px 0 0;line-height:1.4}
+.drawer-ctrl{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.nav-btn{
+  min-height:44px;
+  min-width:44px;
+  padding:0 12px;
+  border-radius:6px;
+  border:1px solid var(--line);
+  background:var(--bg);
+  color:var(--ink);
+  font:inherit;
+  font-size:14px;
+  font-weight:600;
+  cursor:pointer;
+  transition:border-color .12s ease,background .12s ease;
+}
+.nav-btn:hover{border-color:var(--accent);background:var(--hi)}
+.sub-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(145px,1fr));
+  gap:10px;
+  align-items:start;
+}
+.ex-tile{
+  display:block;
+  width:100%;
+  aspect-ratio:1/1;
+  min-height:44px;
+  padding:0;
+  border:1px solid var(--line);
+  border-radius:6px;
+  overflow:hidden;
+  background:var(--card);
+  cursor:pointer;
+  transition:transform .12s ease,border-color .12s ease;
+}
+.ex-tile:hover{border-color:var(--accent);transform:translateY(-1px)}
+.ex-tile img{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+
+.hover-tip{
+  position:absolute;
+  top:0;
+  left:0;
+  z-index:50;
+  max-width:min(320px,calc(100vw - 16px));
+  background:var(--tip-bg);
+  color:var(--tip-ink);
+  padding:8px 11px;
+  border-radius:6px;
+  font-size:13px;
+  line-height:1.38;
+  box-shadow:var(--shadow);
+  pointer-events:none;
+  visibility:hidden;
+  opacity:0;
+  transition:opacity .08s ease;
+}
+.hover-tip.show{visibility:visible;opacity:1}
+.hover-tip .tip-t{font-weight:600;display:block}
+.hover-tip .tip-s{color:#c8cdd6;display:block;margin-top:2px;font-size:12px}
+
+dialog#pic-dialog{
+  width:min(680px,calc(100vw - 24px));
+  max-width:680px;
+  max-height:calc(100vh - 24px);
+  padding:0;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--bg);
+  color:var(--ink);
+  box-shadow:var(--shadow);
+  overflow:auto;
+}
+dialog#pic-dialog::backdrop{background:rgba(0,0,0,.62)}
+.dlg-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:10px 14px;
+  border-bottom:1px solid var(--line);
+}
+.dlg-group{display:flex;align-items:baseline;gap:8px;font-size:15px}
+.dlg-group strong{font-size:18px}
+.dlg-actions{display:flex;align-items:center;gap:6px}
+.dlg-btn{
+  min-width:44px;
+  min-height:44px;
+  padding:0 12px;
+  border-radius:6px;
+  border:1px solid var(--line);
+  background:var(--card);
+  color:var(--ink);
+  font:inherit;
+  font-size:15px;
+  font-weight:600;
+  cursor:pointer;
+}
+.dlg-btn:hover{border-color:var(--accent);background:var(--hi)}
+.dlg-media{
+  background:var(--card);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:12px;
+}
+.dlg-media img{
+  display:block;
+  width:auto;
+  max-width:100%;
+  height:auto;
+  max-height:58vh;
+  object-fit:contain;
+  border-radius:6px;
+}
+.dlg-body{padding:12px 16px 16px}
+.dlg-cap{font-size:16px;font-weight:600;margin:0 0 6px}
+.dlg-meta{font-size:14px;color:var(--mute);margin:0;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+
+ul{padding-left:20px}
+li{margin:4px 0}
+.foot{color:var(--mute);font-size:15px}
+.foot:empty{display:none}
+
+@media (max-width:600px){
+  main{padding:16px 12px 44px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px}
+  .expand-drawer{padding:10px}
+  .sub-grid{grid-template-columns:repeat(3,1fr);gap:6px}
+  .ex-tile{border-radius:6px}
+  .drawer-ctrl{width:100%;justify-content:flex-end}
+}
+</style>
+</head>
+<body>
+<main>
+<h1 data-ss-id="title">Orbifolds in the world: real examples for each wallpaper symmetry</h1>
+<p data-ss-id="intro">Background: Symmetries tab on <a href="https://spacesheep.dev/@yaroslavvb/classification-of-surfaces#sym">Classification of Surfaces</a></p>
+<h2 data-ss-id="the-17">The 17 wallpaper symmetries (257 real-world examples)</h2>
+<p class="hint" data-ss-id="gallery-hint">Sorted by point group order (12 → 1) · hover for cover caption · click any symmetry to expand unambiguous general-position examples</p>
+<div class="grid" data-ss-id="gallery" id="gallery">
+<figure class="orb-card" data-ss-id="orb-p6m" data-group="p6m"><button type="button" class="orb-btn" aria-expanded="false" aria-label="∗632 — mirrors meeting at 6, 3 and 2 (point group order 12). Cover: Glazed hexagonal ceramic wall tiles with six-fold star motif (CC BY 2.0). Click for 27 examples." title="∗632 — mirrors meeting at 6, 3 and 2 (point group order 12). Cover: Glazed hexagonal ceramic wall tiles with six-fold star motif (CC BY 2.0). Click for 27 examples." data-tip-title="∗632 — mirrors meeting at 6, 3 and 2 (order 12)" data-tip-sub="Cover: Glazed hexagonal ceramic wall tiles with six-fold star motif · CC BY 2.0 · Click for 27 examples"><span class="orb-thumb"><img src="img/p6m/01.webp" width="560" height="267" alt="Glazed hexagonal ceramic wall tiles with six-fold star motif, an example of the ∗632 symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">∗632</span></span><span class="count-pill">27<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-p4m" data-group="p4m"><button type="button" class="orb-btn" aria-expanded="false" aria-label="∗442 — mirrors meeting at 4, 4 and 2 (point group order 8). Cover: Octagonal and square coffered ceiling, State Theater, Cleveland (CC BY 2.0). Click for 29 examples." title="∗442 — mirrors meeting at 4, 4 and 2 (point group order 8). Cover: Octagonal and square coffered ceiling, State Theater, Cleveland (CC BY 2.0). Click for 29 examples." data-tip-title="∗442 — mirrors meeting at 4, 4 and 2 (order 8)" data-tip-sub="Cover: Octagonal and square coffered ceiling, State Theater, Cleveland · CC BY 2.0 · Click for 29 examples"><span class="orb-thumb"><img src="img/p4m/01.webp" width="480" height="360" alt="Octagonal and square coffered ceiling, State Theater, Cleveland, an example of the ∗442 symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">∗442</span></span><span class="count-pill">29<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-p4g" data-group="p4g"><button type="button" class="orb-btn" aria-expanded="false" aria-label="4∗2 — a 4-fold turn, and mirrors meeting at 2 (point group order 8). Cover: Painted porcelain pattern, China (Public domain). Click for 4 examples." title="4∗2 — a 4-fold turn, and mirrors meeting at 2 (point group order 8). Cover: Painted porcelain pattern, China (Public domain). Click for 4 examples." data-tip-title="4∗2 — a 4-fold turn, and mirrors meeting at 2 (order 8)" data-tip-sub="Cover: Painted porcelain pattern, China · Public domain · Click for 4 examples"><span class="orb-thumb"><img src="img/p4g/01.webp" width="552" height="560" alt="Painted porcelain pattern, China, an example of the 4∗2 symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">4∗2</span></span><span class="count-pill">4<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-p6" data-group="p6"><button type="button" class="orb-btn" aria-expanded="false" aria-label="632 — turns of 6, 3 and 2, no mirrors (point group order 6). Cover: Wall panelling, the Alhambra, Spain (Public domain). Click for 26 examples." title="632 — turns of 6, 3 and 2, no mirrors (point group order 6). Cover: Wall panelling, the Alhambra, Spain (Public domain). Click for 26 examples." data-tip-title="632 — turns of 6, 3 and 2, no mirrors (order 6)" data-tip-sub="Cover: Wall panelling, the Alhambra, Spain · Public domain · Click for 26 examples"><span class="orb-thumb"><img src="img/p6/01.webp" width="500" height="357" alt="Wall panelling, the Alhambra, Spain, an example of the 632 symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">632</span></span><span class="count-pill">26<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-p3m1" data-group="p3m1"><button type="button" class="orb-btn" aria-expanded="false" aria-label="∗333 — mirrors meeting at 3, 3 and 3 (point group order 6). Cover: Three-mirror optical kaleidoscope reflection view (CC BY-SA 4.0). Click for 8 examples." title="∗333 — mirrors meeting at 3, 3 and 3 (point group order 6). Cover: Three-mirror optical kaleidoscope reflection view (CC BY-SA 4.0). Click for 8 examples." data-tip-title="∗333 — mirrors meeting at 3, 3 and 3 (order 6)" data-tip-sub="Cover: Three-mirror optical kaleidoscope reflection view · CC BY-SA 4.0 · Click for 8 examples"><span class="orb-thumb"><img src="img/p3m1/01.webp" width="560" height="417" alt="Three-mirror optical kaleidoscope reflection view, an example of the ∗333 symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">∗333</span></span><span class="count-pill">8<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-p31m" data-group="p31m"><button type="button" class="orb-btn" aria-expanded="false" aria-label="3∗3 — a 3-fold turn, and mirrors meeting at 3 (point group order 6). Cover: Arab geometric strapwork Plate 7 (Jules Bourgoin, 1879) (Public domain). Click for 1 example." title="3∗3 — a 3-fold turn, and mirrors meeting at 3 (point group order 6). Cover: Arab geometric strapwork Plate 7 (Jules Bourgoin, 1879) (Public domain). Click for 1 example." data-tip-title="3∗3 — a 3-fold turn, and mirrors meeting at 3 (order 6)" data-tip-sub="Cover: Arab geometric strapwork Plate 7 (Jules Bourgoin, 1879) · Public domain · Click for 1 example"><span class="orb-thumb"><img src="img/p31m/01.webp" width="336" height="538" alt="Arab geometric strapwork Plate 7 (Jules Bourgoin, 1879), an example of the 3∗3 symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">3∗3</span></span><span class="count-pill">1<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-p4" data-group="p4"><button type="button" class="orb-btn" aria-expanded="false" aria-label="442 — turns of 4, 4 and 2, no mirrors (point group order 4). Cover: Egyptian ceiling ornament with spirals and rosettes (Public domain). Click for 21 examples." title="442 — turns of 4, 4 and 2, no mirrors (point group order 4). Cover: Egyptian ceiling ornament with spirals and rosettes (Public domain). Click for 21 examples." data-tip-title="442 — turns of 4, 4 and 2, no mirrors (order 4)" data-tip-sub="Cover: Egyptian ceiling ornament with spirals and rosettes · Public domain · Click for 21 examples"><span class="orb-thumb"><img src="img/p4/01.webp" width="500" height="503" alt="Egyptian ceiling ornament with spirals and rosettes, an example of the 442 symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">442</span></span><span class="count-pill">21<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-pmm" data-group="pmm"><button type="button" class="orb-btn" aria-expanded="false" aria-label="∗2222 — mirrors meeting at four right angles (point group order 4). Cover: Jacquard woven medallion coverlet, Metropolitan Museum of Art (CC0). Click for 8 examples." title="∗2222 — mirrors meeting at four right angles (point group order 4). Cover: Jacquard woven medallion coverlet, Metropolitan Museum of Art (CC0). Click for 8 examples." data-tip-title="∗2222 — mirrors meeting at four right angles (order 4)" data-tip-sub="Cover: Jacquard woven medallion coverlet, Metropolitan Museum of Art · CC0 · Click for 8 examples"><span class="orb-thumb"><img src="img/pmm/01.webp" width="438" height="500" alt="Jacquard woven medallion coverlet, Metropolitan Museum of Art, an example of the ∗2222 symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">∗2222</span></span><span class="count-pill">8<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-cmm" data-group="cmm"><button type="button" class="orb-btn" aria-expanded="false" aria-label="2∗22 — a half-turn, and mirrors meeting at 2 and 2 (point group order 4). Cover: Egyptian tomb ceiling ornament (Owen Jones, 1856) (Public domain). Click for 12 examples." title="2∗22 — a half-turn, and mirrors meeting at 2 and 2 (point group order 4). Cover: Egyptian tomb ceiling ornament (Owen Jones, 1856) (Public domain). Click for 12 examples." data-tip-title="2∗22 — a half-turn, and mirrors meeting at 2 and 2 (order 4)" data-tip-sub="Cover: Egyptian tomb ceiling ornament (Owen Jones, 1856) · Public domain · Click for 12 examples"><span class="orb-thumb"><img src="img/cmm/01.webp" width="500" height="496" alt="Egyptian tomb ceiling ornament (Owen Jones, 1856), an example of the 2∗22 symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">2∗22</span></span><span class="count-pill">12<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-pmg" data-group="pmg"><button type="button" class="orb-btn" aria-expanded="false" aria-label="22∗ — two half-turns, and parallel mirrors (point group order 4). Cover: Floor tiling in Prague (Public domain). Click for 17 examples." title="22∗ — two half-turns, and parallel mirrors (point group order 4). Cover: Floor tiling in Prague (Public domain). Click for 17 examples." data-tip-title="22∗ — two half-turns, and parallel mirrors (order 4)" data-tip-sub="Cover: Floor tiling in Prague · Public domain · Click for 17 examples"><span class="orb-thumb"><img src="img/pmg/01.webp" width="500" height="461" alt="Floor tiling in Prague, an example of the 22∗ symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">22∗</span></span><span class="count-pill">17<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-pgg" data-group="pgg"><button type="button" class="orb-btn" aria-expanded="false" aria-label="22× — two half-turns and a glide, no mirrors (point group order 4). Cover: Woven poncho with stepped fretwork, Peru (1300-1550) (CC0). Click for 1 example." title="22× — two half-turns and a glide, no mirrors (point group order 4). Cover: Woven poncho with stepped fretwork, Peru (1300-1550) (CC0). Click for 1 example." data-tip-title="22× — two half-turns and a glide, no mirrors (order 4)" data-tip-sub="Cover: Woven poncho with stepped fretwork, Peru (1300-1550) · CC0 · Click for 1 example"><span class="orb-thumb"><img src="img/pgg/01.webp" width="456" height="352" alt="Woven poncho with stepped fretwork, Peru (1300-1550), an example of the 22× symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">22×</span></span><span class="count-pill">1<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card hl" data-ss-id="orb-p3" data-group="p3"><button type="button" class="orb-btn" aria-expanded="false" aria-label="333 — three kinds of 3-fold turn, no mirrors (point group order 3). Cover: Street pavement in Zakopane, Poland (Public domain). Click for 2 examples." title="333 — three kinds of 3-fold turn, no mirrors (point group order 3). Cover: Street pavement in Zakopane, Poland (Public domain). Click for 2 examples." data-tip-title="333 — three kinds of 3-fold turn, no mirrors (order 3)" data-tip-sub="Cover: Street pavement in Zakopane, Poland · Public domain · Click for 2 examples"><span class="orb-thumb"><img src="img/p3/01.webp" width="500" height="480" alt="Street pavement in Zakopane, Poland, an example of the 333 symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">333</span></span><span class="count-pill">2<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-p2" data-group="p2"><button type="button" class="orb-btn" aria-expanded="false" aria-label="2222 — four kinds of half-turn (point group order 2). Cover: Painted tomb ceiling with S-scroll spirals, ancient Egypt (Public domain). Click for 21 examples." title="2222 — four kinds of half-turn (point group order 2). Cover: Painted tomb ceiling with S-scroll spirals, ancient Egypt (Public domain). Click for 21 examples." data-tip-title="2222 — four kinds of half-turn (order 2)" data-tip-sub="Cover: Painted tomb ceiling with S-scroll spirals, ancient Egypt · Public domain · Click for 21 examples"><span class="orb-thumb"><img src="img/p2/01.webp" width="500" height="495" alt="Painted tomb ceiling with S-scroll spirals, ancient Egypt, an example of the 2222 symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">2222</span></span><span class="count-pill">21<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-pm" data-group="pm"><button type="button" class="orb-btn" aria-expanded="false" aria-label="∗∗ — two kinds of parallel mirror (point group order 2). Cover: Bucrania and volute tomb ceiling, Thebes (Prisse d&#x27;Avennes) (CC BY-SA 4.0). Click for 6 examples." title="∗∗ — two kinds of parallel mirror (point group order 2). Cover: Bucrania and volute tomb ceiling, Thebes (Prisse d&#x27;Avennes) (CC BY-SA 4.0). Click for 6 examples." data-tip-title="∗∗ — two kinds of parallel mirror (order 2)" data-tip-sub="Cover: Bucrania and volute tomb ceiling, Thebes (Prisse d&#x27;Avennes) · CC BY-SA 4.0 · Click for 6 examples"><span class="orb-thumb"><img src="img/pm/01.webp" width="560" height="342" alt="Bucrania and volute tomb ceiling, Thebes (Prisse d&#x27;Avennes), an example of the ∗∗ symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">∗∗</span></span><span class="count-pill">6<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-cm" data-group="cm"><button type="button" class="orb-btn" aria-expanded="false" aria-label="∗× — mirrors, and glides between them (point group order 2). Cover: Red and gold Italian silk lampas ogees (16th c.) (V&amp;A Open Access). Click for 27 examples." title="∗× — mirrors, and glides between them (point group order 2). Cover: Red and gold Italian silk lampas ogees (16th c.) (V&amp;A Open Access). Click for 27 examples." data-tip-title="∗× — mirrors, and glides between them (order 2)" data-tip-sub="Cover: Red and gold Italian silk lampas ogees (16th c.) · V&amp;A Open Access · Click for 27 examples"><span class="orb-thumb"><img src="img/cm/01.webp" width="365" height="534" alt="Red and gold Italian silk lampas ogees (16th c.), an example of the ∗× symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">∗×</span></span><span class="count-pill">27<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-pg" data-group="pg"><button type="button" class="orb-btn" aria-expanded="false" aria-label="×× — glides only (point group order 2). Cover: Pashmina scarf with alternating elephant rows (CC BY-SA 4.0). Click for 23 examples." title="×× — glides only (point group order 2). Cover: Pashmina scarf with alternating elephant rows (CC BY-SA 4.0). Click for 23 examples." data-tip-title="×× — glides only (order 2)" data-tip-sub="Cover: Pashmina scarf with alternating elephant rows · CC BY-SA 4.0 · Click for 23 examples"><span class="orb-thumb"><img src="img/pg/01.webp" width="373" height="560" alt="Pashmina scarf with alternating elephant rows, an example of the ×× symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">××</span></span><span class="count-pill">23<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+<figure class="orb-card" data-ss-id="orb-p1" data-group="p1"><button type="button" class="orb-btn" aria-expanded="false" aria-label="∘ — shifts only (point group order 1). Cover: Medieval wall diapering (Public domain). Click for 24 examples." title="∘ — shifts only (point group order 1). Cover: Medieval wall diapering (Public domain). Click for 24 examples." data-tip-title="∘ — shifts only (order 1)" data-tip-sub="Cover: Medieval wall diapering · Public domain · Click for 24 examples"><span class="orb-thumb"><img src="img/p1/01.webp" width="424" height="560" alt="Medieval wall diapering, an example of the ∘ symmetry" loading="eager" decoding="async"></span><span class="orb-foot"><span class="orb-names"><span class="orb">∘</span></span><span class="count-pill">24<span class="chev" aria-hidden="true">▾</span></span></span></button></figure>
+</div>
+
+<h2 data-ss-id="sphere">On the sphere</h2>
+<ul data-ss-id="sphere-list">
+<li data-ss-id="auto-li-o6iuge"><strong>∗532</strong>: a soccer ball: the truncated icosahedron, ignoring stitches and logo</li>
+<li data-ss-id="auto-li-mxmhoa"><strong>532</strong>: an icosahedral virus shell (capsid): its proteins are chiral, so it has no mirrors</li>
+<li data-ss-id="auto-li-z7l9wa"><strong>∗432</strong>: a cube: table-salt crystals grow as cubes</li>
+<li data-ss-id="auto-li-83gbzc"><strong>3∗2</strong>: pyrite&#x27;s twelve-faced crystals (the pyritohedron)</li>
+<li data-ss-id="auto-li-e3pz1j"><strong>∗332</strong>: a regular tetrahedron: the methane molecule</li>
+<li data-ss-id="auto-li-ao1cke"><strong>2∗2</strong>: the seam of a tennis ball</li>
+</ul>
+<p data-ss-id="hyperbolic"><strong>Hyperbolic:</strong> Escher&#x27;s four <em>Circle Limit</em> prints (1958–60) are the best-known hyperbolic patterns, for example <a href="https://en.wikipedia.org/wiki/Circle_Limit_III">Circle Limit III</a>. Their orbifolds aren&#x27;t given here.</p>
+<p class="foot" data-ss-id="sources"></p>
+</main>
+
+<div id="hover-tip" class="hover-tip no-print" role="tooltip" aria-hidden="true"><span class="tip-t"></span><span class="tip-s"></span></div>
+
+<dialog id="pic-dialog" class="no-print" aria-labelledby="dlg-cap">
+  <div class="dlg-head">
+    <div class="dlg-group"><strong id="dlg-orb"></strong><span id="dlg-num" class="cry"></span></div>
+    <div class="dlg-actions">
+      <button type="button" class="dlg-btn" id="dlg-prev" aria-label="Previous example">‹</button>
+      <button type="button" class="dlg-btn" id="dlg-next" aria-label="Next example">›</button>
+      <button type="button" class="dlg-btn" id="dlg-close" aria-label="Close">✕</button>
+    </div>
+  </div>
+  <div class="dlg-media"><img id="dlg-img" alt=""></div>
+  <div class="dlg-body">
+    <p class="dlg-cap" id="dlg-cap"></p>
+    <p class="dlg-meta"><span id="dlg-lic"></span><a id="dlg-link" href="#" target="_blank" rel="noopener noreferrer">View source ↗</a></p>
+  </div>
+</dialog>
+
+<script type="application/json" id="orbifolds-data">[{"id":"p6m","orb":"∗632","hash":"*632","order":12,"says":"mirrors meeting at 6, 3 and 2","spot":"Every 6-, 3-, and 2-fold center sits on a mirror line (mirrors meet at 30° and 60°).","items":[{"img":"img/p6m/01.webp","w":560,"h":267,"cap":"Glazed hexagonal ceramic wall tiles with six-fold star motif","lic":"CC BY 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/29001414@N00/8651916392"},{"img":"img/p6m/02.webp","w":432,"h":560,"cap":"Six-fold optical reflections in a 30°-60°-90° kaleidoscope","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Beeld_kaleidoscoop.jpg"},{"img":"img/p6m/03.webp","w":360,"h":220,"cap":"MET DP13910","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:MET_DP13910.jpg"},{"img":"img/p6m/04.webp","w":334,"h":386,"cap":"Designs for tiles in Islamic style (Jones, Owen), Great Britain (ca. 1840-1850)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O819084"},{"img":"img/p6m/05.webp","w":296,"h":235,"cap":"Ilan Garibi - Hankin 2011 - 4 Hexagons","lic":"CC BY-SA 3.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Ilan_Garibi_-_Hankin_2011_-_4_Hexagons.jpg"},{"img":"img/p6m/06.webp","w":480,"h":357,"cap":"Alcazar Tiles 9","lic":"CC BY","repo":"Openverse (flickr)","url":"https://www.flickr.com/photos/46523298@N00/3133390167"},{"img":"img/p6m/07.webp","w":255,"h":264,"cap":"Jali, Agra (19th century)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O40077"},{"img":"img/p6m/08.webp","w":236,"h":264,"cap":"Jali, Agra (19th century)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O40069"},{"img":"img/p6m/09.webp","w":560,"h":315,"cap":"Zellige AL","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Zellige_AL.jpg"},{"img":"img/p6m/10.webp","w":560,"h":373,"cap":"A classic detail of azulejos, Patio de las Doncellas","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:A_classic_detail_of_azulejos,_Patio_de_las_Doncellas.jpg"},{"img":"img/p6m/11.webp","w":560,"h":419,"cap":"Amber Fort - Screen at Ganesh Pol 2","lic":"CC BY-SA 3.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Amber_Fort_-_Screen_at_Ganesh_Pol_2.jpg"},{"img":"img/p6m/12.webp","w":400,"h":560,"cap":"bourgoin_p072_2000","lic":"Public domain","repo":"Wikimedia Commons","url":"https://archive.org/details/gri_33125012261786/page/n73/mode/1up"},{"img":"img/p6m/13.webp","w":437,"h":560,"cap":"Humayun's Tomb, Delhi 38","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Humayun%27s_Tomb,_Delhi_38.jpg"},{"img":"img/p6m/14.webp","w":318,"h":432,"cap":"Textile fragment, England (ca. 1820-1865)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O261949"},{"img":"img/p6m/15.webp","w":468,"h":352,"cap":"Quilted hexagonal flower bedspread","lic":"CC BY-SA","repo":"Openverse (flickr)","url":"https://www.flickr.com/photos/8489585@N07/6895571873"},{"img":"img/p6m/16.webp","w":420,"h":560,"cap":"Window art, Ilama Iqbal (nation poet of Pakistan) tomb, lahore , Pakistan","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Window_art,_Ilama_Iqbal_(nation_poet_of_Pakistan)_tomb,_lahore_,_Pakistan.jpg"},{"img":"img/p6m/17.webp","w":400,"h":560,"cap":"bourgoin_p070_2000","lic":"Public domain","repo":"Wikimedia Commons","url":"https://archive.org/details/gri_33125012261786/page/n71/mode/1up"},{"img":"img/p6m/18.webp","w":400,"h":560,"cap":"bourgoin_p088_2000","lic":"Public domain","repo":"Wikimedia Commons","url":"https://archive.org/details/gri_33125012261786/page/n89/mode/1up"},{"img":"img/p6m/19.webp","w":398,"h":409,"cap":"Inlaid hexagonal floral wood parquetry","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-p6m-5.jpg"},{"img":"img/p6m/20.webp","w":560,"h":350,"cap":"Jali patterns (5317337081)","lic":"CC BY-SA 2.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Jali_patterns_(5317337081).jpg"},{"img":"img/p6m/21.webp","w":400,"h":560,"cap":"bourgoin_p058_2000","lic":"Public domain","repo":"Wikimedia Commons","url":"https://archive.org/details/gri_33125012261786/page/n59/mode/1up"},{"img":"img/p6m/22.webp","w":400,"h":300,"cap":"Red sandstone Lattice piercework, Qutb Minar complex","lic":"CC BY 2.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Red_sandstone_Lattice_piercework,_Qutb_Minar_complex.jpg"},{"img":"img/p6m/23.webp","w":334,"h":384,"cap":"Designs for tiles in Islamic style (Jones, Owen), Great Britain (ca. 1840-1850)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O819086"},{"img":"img/p6m/24.webp","w":375,"h":560,"cap":"Jali Louvre MAO 2041-2042 n03","lic":"CC BY-SA 3.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Jali_Louvre_MAO_2041-2042_n03.jpg"},{"img":"img/p6m/25.webp","w":400,"h":405,"cap":"Glazed relief rosette ceramic tiles","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-p6m-2.jpg"},{"img":"img/p6m/26.webp","w":400,"h":403,"cap":"Polychrome six-petal interlocking mosaic tilework","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-p6m-3.jpg"},{"img":"img/p6m/27.webp","w":382,"h":288,"cap":"Architectural Jali Screen, North India, early 19th century CE, carved sandstone, Ashmolean Museum","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Architectural_Jali_Screen,_North_India,_early_19th_century_CE,_carved_sandstone,_Ashmolean_Museum.jpg"}]},{"id":"p4m","orb":"∗442","hash":"*442","order":8,"says":"mirrors meeting at 4, 4 and 2","spot":"90° centers lie on horizontal, vertical, and 45° diagonal mirror lines.","items":[{"img":"img/p4m/01.webp","w":480,"h":360,"cap":"Octagonal and square coffered ceiling, State Theater, Cleveland","lic":"CC BY 2.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Ornate_Ceiling.jpg"},{"img":"img/p4m/02.webp","w":485,"h":500,"cap":"Ottoman Iznik glazed wall tiles, Turkey, 17th century","lic":"CC0","repo":"Cleveland Museum of Art","url":"https://clevelandart.org/art/1915.651"},{"img":"img/p4m/03.webp","w":470,"h":313,"cap":"Blue and cream glazed azulejo wall tiles, Portugal","lic":"CC BY-SA 3.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Azulejos_R_Brilhante_2.jpg"},{"img":"img/p4m/04.webp","w":470,"h":313,"cap":"Green floral glazed azulejo wall tiles, Portugal","lic":"CC BY-SA 3.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Azulejos_R_Brilhante_3.jpg"},{"img":"img/p4m/05.webp","w":470,"h":313,"cap":"Red and cobalt star azulejo wall tiles, Portugal","lic":"CC BY-SA 3.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Azulejos_R_Brilhante_4.jpg"},{"img":"img/p4m/06.webp","w":413,"h":474,"cap":"Hydraulic cement floral floor tiles, Malecón, Havana","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:La_Havana_tiles_art_nouveau_03.jpg"},{"img":"img/p4m/07.webp","w":420,"h":560,"cap":"Alhambra's Tiles","lic":"CC BY","repo":"Openverse (flickr)","url":"https://www.flickr.com/photos/42420143@N02/8668404827"},{"img":"img/p4m/08.webp","w":497,"h":500,"cap":"Collectie NMvWereldculturen, RV-847-1, Batikpatroon, 'Stofstaal met Nagasari patroon', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-1,_Batikpatroon,_%27Stofstaal_met_Nagasari_patroon%27,_voor_1891.jpg"},{"img":"img/p4m/09.webp","w":500,"h":496,"cap":"Collectie NMvWereldculturen, RV-847-48, Batikpatroon, 'Ceplok liring', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-48,_Batikpatroon,_%27Ceplok_liring%27,_voor_1891.jpg"},{"img":"img/p4m/10.webp","w":499,"h":500,"cap":"Collectie NMvWereldculturen, RV-847-6, Batikpatroon, 'Ketongkeng', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-6,_Batikpatroon,_%27Ketongkeng%27,_voor_1891.jpg"},{"img":"img/p4m/11.webp","w":339,"h":336,"cap":"Tile, Staffordshire (1875)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O277743"},{"img":"img/p4m/12.webp","w":560,"h":314,"cap":"Cordoba-34 (48026693078)","lic":"CC BY 2.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Cordoba-34_(48026693078).jpg"},{"img":"img/p4m/13.webp","w":488,"h":560,"cap":"Pieced quilt (Ohio Star)","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Pieced_quilt_(Ohio_Star)-saam_1998.149.30.jpg"},{"img":"img/p4m/14.webp","w":373,"h":371,"cap":"Sunburst quilt - DPLA - f15cef719806ed7023c6cc56b3c0aaa8 (page 1)","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Sunburst_quilt_-_DPLA_-_f15cef719806ed7023c6cc56b3c0aaa8_(page_1).jpg"},{"img":"img/p4m/15.webp","w":474,"h":459,"cap":"\"Feather-Edged Star\" Quilt, Virginia (1845)","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/9754"},{"img":"img/p4m/16.webp","w":475,"h":560,"cap":"Patchwork Quilt Top (USA), 1825–1850","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Patchwork_Quilt_Top_(USA),_1825%E2%80%931850_(CH_18683031).jpg"},{"img":"img/p4m/17.webp","w":342,"h":432,"cap":"Textile design for small repeating diaper pattern (A.W.N. Pugin), Britain (ca.1847)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O797984"},{"img":"img/p4m/18.webp","w":560,"h":557,"cap":"Quilt, 'Mariner's Compass'","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Quilt,_%27Mariner%27s_Compass%27_LACMA_M.86.134.25.jpg"},{"img":"img/p4m/19.webp","w":475,"h":560,"cap":"Child's Quilt, 'Hole in the Barn Door' (image 1 of 2)","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Child%27s_Quilt,_%27Hole_in_the_Barn_Door%27_LACMA_M.91.352.13_(1_of_2).jpg"},{"img":"img/p4m/20.webp","w":560,"h":546,"cap":"Mosaic hidràulic de Mosaics Marti de Manresa 1","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Mosaic_hidr%C3%A0ulic_de_Mosaics_Marti_de_Manresa_1.jpg"},{"img":"img/p4m/21.webp","w":448,"h":500,"cap":"Quilt, 'Hoagland Presentation'","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Quilt,_%27Hoagland_Presentation%27_LACMA_M.91.33.jpg"},{"img":"img/p4m/22.webp","w":560,"h":556,"cap":"Quilt (USA), ca. 1840","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Quilt_(USA),_ca._1840_(CH_18348137).jpg"},{"img":"img/p4m/23.webp","w":560,"h":543,"cap":"Patchwork Quilt Top (USA), 1845","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Patchwork_Quilt_Top_(USA),_1845_(CH_18475849).jpg"},{"img":"img/p4m/24.webp","w":466,"h":467,"cap":"\"Nine Patch\" Quilt, United States (c. 1815)","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/202543"},{"img":"img/p4m/25.webp","w":400,"h":396,"cap":"Glazed relief cross-and-diamond ceramic tiles","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-p4m-2.jpg"},{"img":"img/p4m/26.webp","w":487,"h":500,"cap":"Quilt, Nine Patch pattern variation","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Quilt,_Nine_Patch_pattern_variation_MET_DT1818.jpg"},{"img":"img/p4m/27.webp","w":483,"h":500,"cap":"Quilt, Nine Patch pattern variation","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Quilt,_Nine_Patch_pattern_variation_MET_243375.jpg"},{"img":"img/p4m/28.webp","w":373,"h":369,"cap":"Oak leaf quilt - DPLA - 09cdd14d78c7bac387217ffa12d5e361 (page 1)","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Oak_leaf_quilt_-_DPLA_-_09cdd14d78c7bac387217ffa12d5e361_(page_1).jpg"},{"img":"img/p4m/29.webp","w":400,"h":300,"cap":"Alhambra wall 07 (7005708199)","lic":"CC BY-SA 2.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Alhambra_wall_07_(7005708199).jpg"}]},{"id":"p4g","orb":"4∗2","hash":"4*2","order":8,"says":"a 4-fold turn, and mirrors meeting at 2","spot":"90° turns sit off the mirrors; perpendicular mirrors meet only at 2-fold centers (like basketweave).","items":[{"img":"img/p4g/01.webp","w":552,"h":560,"cap":"Painted porcelain pattern, China","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-p4g-2.jpg"},{"img":"img/p4g/02.webp","w":560,"h":414,"cap":"Ise-katagami sayagata key-fret stencil, Suzuka","lic":"CC BY-SA 4.0","repo":"Suzuka City Ise-Katagami Archive","url":"https://adeac.jp/suzukabunkazai/catalog/ct000344"},{"img":"img/p4g/03.webp","w":560,"h":356,"cap":"Albert Racinet, L'ornement Polychrome key-fret plate","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Illustration_from_L%E2%80%99ornement_Polychrome_by_Albert_Racinet_from_rawpixel%E2%80%99s_own_original_1888_publication_00050.jpg"},{"img":"img/p4g/04.webp","w":560,"h":446,"cap":"Albert Racinet, L'ornement Polychrome stepped fretwork","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Illustration_from_L%E2%80%99ornement_Polychrome_by_Albert_Racinet_from_rawpixel%E2%80%99s_own_original_1888_publication_00051.jpg"}]},{"id":"p6","orb":"632","hash":"632","order":6,"says":"turns of 6, 3 and 2, no mirrors","spot":"60° pinwheels or over-under triaxial weaves keep 6-3-2 rotations while breaking all mirrors.","items":[{"img":"img/p6/01.webp","w":500,"h":357,"cap":"Wall panelling, the Alhambra, Spain","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-p6-1.jpg"},{"img":"img/p6/02.webp","w":480,"h":416,"cap":"Carved red sandstone jali screen, Agra, 19th century","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O470783"},{"img":"img/p6/03.webp","w":560,"h":518,"cap":"Carved sandstone jali lattice, Agra, 19th century","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O40073"},{"img":"img/p6/04.webp","w":560,"h":521,"cap":"Pierced sandstone jali panel, Agra, 19th century","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O40076"},{"img":"img/p6/05.webp","w":393,"h":560,"cap":"Pierced sandstone jali with whirling hooks, Agra, 19th century","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O40065"},{"img":"img/p6/06.webp","w":560,"h":489,"cap":"Carved sandstone jali rosette grille, Agra, 19th century","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O40075"},{"img":"img/p6/07.webp","w":554,"h":560,"cap":"Pierced stucco jali screen, Paigah tombs, Hyderabad","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Jali_work_at_Paigah_tombs,_Hyderabad.jpg"},{"img":"img/p6/08.webp","w":557,"h":490,"cap":"Hexagonal chiral pinwheel origami tessellation","lic":"CC BY 2.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Eric_Gjerde%27s_Pinwheel_Tessellation_(front).jpg"},{"img":"img/p6/09.webp","w":558,"h":560,"cap":"Six-fold chiral Arab geometric interlace, Jules Bourgoin, Plate 31 (1879)","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Planches_dessin%C3%A9es_par_Jules_Bourgoin,_pour_ses_%C3%A9tudes_sur_les_arts_arabes_-_btv1b10509008q_(31_of_52).jpg"},{"img":"img/p6/10.webp","w":357,"h":560,"cap":"Arab geometric strapwork Plate 9 (Jules Bourgoin, 1879)","lic":"Public domain","repo":"Internet Archive","url":"https://archive.org/details/gri_33125012261786/page/n67/mode/1up"},{"img":"img/p6/11.webp","w":387,"h":560,"cap":"Jules Bourgoin, Les elements de l'art arabe, Plate 250","lic":"Public domain","repo":"Wikimedia Commons","url":"https://archive.org/details/gri_33125012261786/page/n251/mode/1up"},{"img":"img/p6/12.webp","w":387,"h":560,"cap":"Jules Bourgoin, Les elements de l'art arabe, Plate 252","lic":"Public domain","repo":"Wikimedia Commons","url":"https://archive.org/details/gri_33125012261786/page/n253/mode/1up"},{"img":"img/p6/13.webp","w":349,"h":560,"cap":"Jali triangles MAO 2040 inde gres XVIe 08912","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Jali_triangles_MAO_2040_inde_gres_XVIe_08912.JPG"},{"img":"img/p6/14.webp","w":560,"h":502,"cap":"File:Fragmento de zócalo, Museo de la Alhambra.jpg","lic":"CC BY 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Fragmento_de_z%C3%B3calo,_Museo_de_la_Alhambra.jpg"},{"img":"img/p6/15.webp","w":536,"h":560,"cap":"ribbon tess","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/84144593@N00/87631287"},{"img":"img/p6/16.webp","w":520,"h":560,"cap":"twisty tess","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/84144593@N00/84619246"},{"img":"img/p6/17.webp","w":560,"h":556,"cap":"puffed hex tess","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/84144593@N00/83478700"},{"img":"img/p6/18.webp","w":560,"h":423,"cap":"infinite hurricanes - close-up","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/84144593@N00/104741991"},{"img":"img/p6/19.webp","w":560,"h":462,"cap":"bow-tie tess ala melisande","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/84144593@N00/87586546"},{"img":"img/p6/20.webp","w":487,"h":532,"cap":"hex lattice variation backlit","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/84144593@N00/84619127"},{"img":"img/p6/21.webp","w":560,"h":425,"cap":"challenge - close up","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/84144593@N00/234187239"},{"img":"img/p6/22.webp","w":560,"h":481,"cap":"pursed stars","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/84144593@N00/116969899"},{"img":"img/p6/23.webp","w":560,"h":483,"cap":"tumbled triangles tess - back","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/84144593@N00/89339631"},{"img":"img/p6/24.webp","w":560,"h":512,"cap":"Tessellation 3.4.6.4 Open back Hex Twist","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/115665376@N07/21278945299"},{"img":"img/p6/25.webp","w":560,"h":421,"cap":"Eric Gjerde's Pinwheel Tessellation (front)","lic":"CC BY 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/69208357@N00/3932342195"},{"img":"img/p6/26.webp","w":560,"h":560,"cap":"Pinwheel","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/115665376@N07/16121780769"}]},{"id":"p3m1","orb":"∗333","hash":"*333","order":6,"says":"mirrors meeting at 3, 3 and 3","spot":"All three distinct 3-fold centers lie directly on mirror lines (like alternating up/down triangle checkerboards).","items":[{"img":"img/p3m1/01.webp","w":560,"h":417,"cap":"Three-mirror optical kaleidoscope reflection view","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Kaleidoscope_patterns_IMG_20250430_081924_259.jpg"},{"img":"img/p3m1/02.webp","w":500,"h":448,"cap":"Glass beads seen inside a three-mirror kaleidoscope","lic":"CC BY-SA 3.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Kaleidoscope_inside.jpg"},{"img":"img/p3m1/03.webp","w":560,"h":473,"cap":"Amber and green glass inside a three-mirror kaleidoscope","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Rotational_symmetries_in_designs_produced_by_a_kaleidoscopeDSCN2440.jpg"},{"img":"img/p3m1/04.webp","w":560,"h":480,"cap":"Botanical forms seen through a three-mirror kaleidoscope","lic":"CC BY 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/100477236@N02/15399761736"},{"img":"img/p3m1/05.webp","w":560,"h":372,"cap":"Portrait reflections in a triangular three-mirror kaleidoscope","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:3%D1%82%D1%80%D0%B8%D0%BA%D1%83%D1%82%D0%BD%D0%B8%D0%BA3.jpg"},{"img":"img/p3m1/06.webp","w":560,"h":419,"cap":"Magenta flowers seen through a three-mirror kaleidoscope","lic":"CC BY 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/25948329@N07/3333353446"},{"img":"img/p3m1/07.webp","w":560,"h":421,"cap":"Stained glass fragments in a three-mirror kaleidoscope","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/12595974@N00/463647564"},{"img":"img/p3m1/08.webp","w":560,"h":488,"cap":"Polychrome bead lattice inside a three-mirror kaleidoscope","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Kaleidoscopes.jpg"}]},{"id":"p31m","orb":"3∗3","hash":"3*3","order":6,"says":"a 3-fold turn, and mirrors meeting at 3","spot":"Mirrors connect one kind of 3-fold hub, leaving opposite-handed 3-fold swirls in adjacent triangles.","items":[{"img":"img/p31m/01.webp","w":336,"h":538,"cap":"Arab geometric strapwork Plate 7 (Jules Bourgoin, 1879)","lic":"Public domain","repo":"Internet Archive","url":"https://archive.org/details/gri_33125012261786/page/n63/mode/1up"}]},{"id":"p4","orb":"442","hash":"442","order":4,"says":"turns of 4, 4 and 2, no mirrors","spot":"Chiral 90° and 180° turns with no reflections (classic Pythagorean tilings and Viennese cane).","items":[{"img":"img/p4/01.webp","w":500,"h":503,"cap":"Egyptian ceiling ornament with spirals and rosettes","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-p4-1.jpg"},{"img":"img/p4/02.webp","w":480,"h":384,"cap":"Pinwheel patchwork baby quilt","lic":"CC BY-SA 2.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Baby_quilt_in_pinwheel_pattern.jpg"},{"img":"img/p4/03.webp","w":279,"h":388,"cap":"Carved stone swastika jali window, Airavatesvara Temple","lic":"CC BY-SA 3.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Window,_Airavatesvara_Temple,_Dharasuram.jpg"},{"img":"img/p4/04.webp","w":560,"h":372,"cap":"5th-century swastika floor mosaic, Basilica of San Vitale, Ravenna","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Ancient_floor_(5th-century)_-_San_Vitale_-_Ravenna_2016.jpg"},{"img":"img/p4/05.webp","w":560,"h":481,"cap":"Roman swirling-medallion mosaic, Villa Romana de La Tejada","lic":"CC BY-SA 3.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Quintanilla_de_la_Cueza_Villa_romana_Tejada_Habitaci%C3%B3n_17_Mosaico_Sv%C3%A1sticas_001.jpg"},{"img":"img/p4/06.webp","w":544,"h":560,"cap":"Folded-paper Rosa Odorata origami tessellation","lic":"CC BY-SA 2.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Rosa_Odorata_-_Flickr_-_modular.dodecahedron.jpg"},{"img":"img/p4/07.webp","w":560,"h":457,"cap":"Roman mosaic floor with clockwise swastika meanders","lic":"CC BY-SA 2.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Detail_of_black_and_white_geometric_mosaic_with_swastikas_motifs_that_paved_the_tablimum_of_the_Villa_del_Alcaparral,_Roman_Mosaic_Museum,_Casariche,_Spain_(25045654649).jpg"},{"img":"img/p4/08.webp","w":560,"h":410,"cap":"Glazed brick four-fold pinwheel wall tilework","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Esv%C3%A1stica.jpg"},{"img":"img/p4/09.webp","w":560,"h":560,"cap":"Ambigram tessellation OK","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Ambigram_tessellation_OK.png"},{"img":"img/p4/10.webp","w":560,"h":560,"cap":"Tessellation Yum 90 degrees rotational symmetry","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Tessellation_Yum_90_degrees_rotational_symmetry.png"},{"img":"img/p4/11.webp","w":560,"h":560,"cap":"Ambigram tessellation NYC - New York City","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Ambigram_tessellation_NYC_-_New_York_City.png"},{"img":"img/p4/12.webp","w":532,"h":404,"cap":"square tess 1","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/84144593@N00/137609021"},{"img":"img/p4/13.webp","w":560,"h":429,"cap":"square tess 2","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/84144593@N00/137608774"},{"img":"img/p4/14.webp","w":310,"h":262,"cap":"Pingwheels of My {Happy Mochi Yum Yum} Mind - Finish!","lic":"CC BY-SA 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/89196555@N00/6059552021"},{"img":"img/p4/15.webp","w":158,"h":181,"cap":"Friendship Pinwheel Green","lic":"CC BY 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/60102273@N02/7327395436"},{"img":"img/p4/16.webp","w":560,"h":401,"cap":"Gray and Yellow Pinwheel","lic":"CC BY 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/12176921@N05/6918682137"},{"img":"img/p4/17.webp","w":380,"h":253,"cap":"Purple Sundappled Quilt","lic":"CC BY 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/12176921@N05/7132939091"},{"img":"img/p4/18.webp","w":152,"h":202,"cap":"Scrap Pinwheels","lic":"CC BY 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/60102273@N02/7327475052"},{"img":"img/p4/19.webp","w":293,"h":560,"cap":"Cosmic Pinwheels","lic":"CC BY 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/17228441@N00/467769178"},{"img":"img/p4/20.webp","w":419,"h":560,"cap":"Garry's red twister","lic":"CC BY 2.0","repo":"Flickr","url":"https://www.flickr.com/photos/27549109@N06/24661371464"},{"img":"img/p4/21.webp","w":480,"h":314,"cap":"Alhambra glazed ceramic tilework with chiral four-fold ribbons","lic":"CC BY-SA","repo":"Openverse (flickr)","url":"https://www.flickr.com/photos/37621912@N04/3725029346"}]},{"id":"pmm","orb":"∗2222","hash":"*2222","order":4,"says":"mirrors meeting at four right angles","spot":"Orthogonal horizontal and vertical mirror lines with unequal spacing (no 90° turn).","items":[{"img":"img/pmm/01.webp","w":438,"h":500,"cap":"Jacquard woven medallion coverlet, Metropolitan Museum of Art","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Coverlet_MET_140049.jpg"},{"img":"img/pmm/02.webp","w":459,"h":500,"cap":"Blue-and-white woven floral medallion coverlet, Metropolitan Museum of Art","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Coverlet_MET_20301.jpg"},{"img":"img/pmm/03.webp","w":348,"h":537,"cap":"Double-weave octagonal star coverlet, Metropolitan Museum of Art","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Coverlet_MET_AR326.jpg"},{"img":"img/pmm/04.webp","w":463,"h":560,"cap":"Coverlet, Ohio (1853)","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/65066"},{"img":"img/pmm/05.webp","w":528,"h":273,"cap":"Textile, Muzaffarnagar (ca. 1881-1882)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O455423"},{"img":"img/pmm/06.webp","w":538,"h":466,"cap":"Woven Jacquard medallion coverlet","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:America,_Ohio,_Jackson_Township,_Bristol,_19th_century_-_Coverlet_-_1993.176_-_Cleveland_Museum_of_Art.jpg"},{"img":"img/pmm/07.webp","w":336,"h":289,"cap":"Window grille, Italy (17th century)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O324576"},{"img":"img/pmm/08.webp","w":450,"h":560,"cap":"Coverlet | Peter Leisey 1802–1859","lic":"CC0","repo":"Flickr","url":"https://www.flickr.com/photos/200781279@N05/53903759907"}]},{"id":"cmm","orb":"2∗22","hash":"2*22","order":4,"says":"a half-turn, and mirrors meeting at 2 and 2","spot":"Centered rhombic grid with orthogonal mirrors plus 180° half-turns between them (like running-bond brick).","items":[{"img":"img/cmm/01.webp","w":500,"h":496,"cap":"Egyptian tomb ceiling ornament (Owen Jones, 1856)","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-cmm-2.jpg"},{"img":"img/cmm/02.webp","w":258,"h":411,"cap":"Selendang (Shawl) or Belt, Java (1775/1825)","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/27367"},{"img":"img/cmm/03.webp","w":420,"h":560,"cap":"Mezquita de Córdoba - Celosía 007","lic":"CC BY-SA 3.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Mezquita_de_C%C3%B3rdoba_-_Celos%C3%ADa_007.JPG"},{"img":"img/cmm/04.webp","w":370,"h":199,"cap":"MET DP13472","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:MET_DP13472.jpg"},{"img":"img/cmm/05.webp","w":394,"h":560,"cap":"Navajo Saddle Blanket 05","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Navajo_Saddle_Blanket_05.jpg"},{"img":"img/cmm/06.webp","w":420,"h":224,"cap":"MET DP13471","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:MET_DP13471.jpg"},{"img":"img/cmm/07.webp","w":420,"h":277,"cap":"MET DP13623","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:MET_DP13623.jpg"},{"img":"img/cmm/08.webp","w":155,"h":504,"cap":"Grille, Italy (17th century)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O380275"},{"img":"img/cmm/09.webp","w":195,"h":471,"cap":"Textile design (Jacob Dimoldenberg), Great Britain (ca. 1930)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O178547"},{"img":"img/cmm/10.webp","w":268,"h":472,"cap":"Textile, Sanganer (ca. 1881-1882)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O481222"},{"img":"img/cmm/11.webp","w":388,"h":499,"cap":"Sheet with overall red geometric pattern","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Sheet_with_overall_red_geometric_pattern_Met_DP887073.jpg"},{"img":"img/cmm/12.webp","w":360,"h":411,"cap":"Timurid pierced ceramic tile window grille, Iran","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/8864"}]},{"id":"pmg","orb":"22∗","hash":"22*","order":4,"says":"two half-turns, and parallel mirrors","spot":"Parallel mirrors in one direction only, with 180° half-turns along the glide lines halfway between.","items":[{"img":"img/pmg/01.webp","w":500,"h":461,"cap":"Floor tiling in Prague","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-pmg-3.jpg"},{"img":"img/pmg/02.webp","w":490,"h":482,"cap":"Egyptian tomb ceiling spiral and lotus pattern","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-pmg-2.jpg"},{"img":"img/pmg/03.webp","w":560,"h":325,"cap":"Incised spiral ceramic vessel, Kerma","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-pmg-4.jpg"},{"img":"img/pmg/04.webp","w":340,"h":341,"cap":"Collectie NMvWereldculturen, RV-847-110, Batikpatroon, 'Delereng of Caluntang', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-110,_Batikpatroon,_%27Delereng_of_Caluntang%27,_voor_1891.jpg"},{"img":"img/pmg/05.webp","w":182,"h":408,"cap":"Cuan (Morton, Alastair), Carlisle (1958)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O1141427"},{"img":"img/pmg/06.webp","w":432,"h":319,"cap":"Furnishing fabric, Great Britain (1923)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O267892"},{"img":"img/pmg/07.webp","w":300,"h":215,"cap":"MET DP13455","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:MET_DP13455.jpg"},{"img":"img/pmg/08.webp","w":240,"h":300,"cap":"Drawing (Spiers, Richard Phené), Egypt (19th century)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O830008"},{"img":"img/pmg/09.webp","w":220,"h":312,"cap":"Small zigzag figure","lic":"CC BY 2.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Small_zigzag_figure.jpg"},{"img":"img/pmg/10.webp","w":344,"h":472,"cap":"Points II (Gear, William), England (1954)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O1775455"},{"img":"img/pmg/11.webp","w":268,"h":560,"cap":"Sheet with pattern of triangles","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Sheet_with_pattern_of_triangles_Met_DP886591.jpg"},{"img":"img/pmg/12.webp","w":560,"h":291,"cap":"Katagami undulating wave stencil (MET DP13650)","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:MET_DP13650.jpg"},{"img":"img/pmg/13.webp","w":359,"h":560,"cap":"Katagami, Arrow Design Imitating Warp Ikat (kasuri), late 19th–early 20th century","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Katagami,_Arrow_Design_Imitating_Warp_Ikat_(kasuri),_late_19th%E2%80%93early_20th_century_(CH_18490057).jpg"},{"img":"img/pmg/14.webp","w":500,"h":464,"cap":"Collectie NMvWereldculturen, RV-847-103, Batikpatroon, 'Baris kondur of Sirapan', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-103,_Batikpatroon,_%27Baris_kondur_of_Sirapan%27,_voor_1891.jpg"},{"img":"img/pmg/15.webp","w":287,"h":528,"cap":"Mashru, Varanasi (c.1855)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O478009"},{"img":"img/pmg/16.webp","w":304,"h":391,"cap":"Herringbone","lic":"CC BY 2.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Herringbone.jpg"},{"img":"img/pmg/17.webp","w":271,"h":432,"cap":"Turban cloth, Tamil Nadu (ca. 1855)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O478655"}]},{"id":"pgg","orb":"22×","hash":"22x","order":4,"says":"two half-turns and a glide, no mirrors","spot":"Perpendicular glide axes and 180° centers with zero mirrors (classic monochrome herringbone).","items":[{"img":"img/pgg/01.webp","w":456,"h":352,"cap":"Woven poncho with stepped fretwork, Peru (1300-1550)","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/152015"}]},{"id":"p3","orb":"333","hash":"333","order":3,"says":"three kinds of 3-fold turn, no mirrors","spot":"Three distinct 120° rotation centers and zero mirrors, 180° turns, or 60° turns.","items":[{"img":"img/p3/01.webp","w":500,"h":480,"cap":"Street pavement in Zakopane, Poland","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-p3-1.jpg"},{"img":"img/p3/02.webp","w":537,"h":560,"cap":"Pierced Mughal sandstone jali with three-fold trefoils (V&A Museum)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O430678"}]},{"id":"p2","orb":"2222","hash":"2222","order":2,"says":"four kinds of half-turn","spot":"Four distinct 180° rotation centers and no mirrors or glides (like twisted chain-link fence or diagonal twill).","items":[{"img":"img/p2/01.webp","w":500,"h":495,"cap":"Painted tomb ceiling with S-scroll spirals, ancient Egypt","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-p2-3.jpg"},{"img":"img/p2/02.webp","w":300,"h":387,"cap":"Skirt cloth, Java (1930-1939)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O454055"},{"img":"img/p2/03.webp","w":204,"h":252,"cap":"Textile, Java (ca. 1930)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O478581"},{"img":"img/p2/04.webp","w":460,"h":340,"cap":"Parang Plumpungan","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Parang_Plumpungan.jpg"},{"img":"img/p2/05.webp","w":301,"h":560,"cap":"Batik pedalaman - parang klithik","lic":"CC BY-SA 3.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Batik_pedalaman_-_parang_klithik.JPG"},{"img":"img/p2/06.webp","w":264,"h":210,"cap":"Man's garment, Surakarta (19th century)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O455395"},{"img":"img/p2/07.webp","w":360,"h":357,"cap":"Collectie NMvWereldculturen, RV-847-80, Batikpatroon, 'Parang rusak gendrèh', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-80,_Batikpatroon,_%27Parang_rusak_gendr%C3%A8h%27,_voor_1891.jpg"},{"img":"img/p2/08.webp","w":360,"h":451,"cap":"Collectie NMvWereldculturen, 7082-S-4393-29, Wikkelrok, 'Wikkelrok met parang patroon', Batikatelier van Lawick van","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_7082-S-4393-29,_Wikkelrok,_%27Wikkelrok_met_parang_patroon%27,_Batikatelier_van_Lawick_van_Pabst,_1875-1900.jpg"},{"img":"img/p2/09.webp","w":432,"h":388,"cap":"Batik, Jawa Tengah (20th century)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O471833"},{"img":"img/p2/10.webp","w":360,"h":364,"cap":"Collectie NMvWereldculturen, RV-847-44, Batikpatroon, 'Parang centung', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-44,_Batikpatroon,_%27Parang_centung%27,_voor_1891.jpg"},{"img":"img/p2/11.webp","w":360,"h":355,"cap":"Collectie NMvWereldculturen, RV-847-78, Batikpatroon, 'Parang rusak putra', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-78,_Batikpatroon,_%27Parang_rusak_putra%27,_voor_1891.jpg"},{"img":"img/p2/12.webp","w":360,"h":357,"cap":"Collectie NMvWereldculturen, RV-847-29, Batikpatroon, 'Parang pakis', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-29,_Batikpatroon,_%27Parang_pakis%27,_voor_1891.jpg"},{"img":"img/p2/13.webp","w":360,"h":334,"cap":"Collectie NMvWereldculturen, RV-847-81, Batikpatroon, 'Parang sawut', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-81,_Batikpatroon,_%27Parang_sawut%27,_voor_1891.jpg"},{"img":"img/p2/14.webp","w":360,"h":364,"cap":"Collectie NMvWereldculturen, RV-847-82, Batikpatroon, 'Parang rusak klitik', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-82,_Batikpatroon,_%27Parang_rusak_klitik%27,_voor_1891.jpg"},{"img":"img/p2/15.webp","w":360,"h":355,"cap":"Collectie NMvWereldculturen, RV-847-77, Batikpatroon, 'Parang rusak barong', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-77,_Batikpatroon,_%27Parang_rusak_barong%27,_voor_1891.jpg"},{"img":"img/p2/16.webp","w":360,"h":342,"cap":"Collectie NMvWereldculturen, RV-847-117, Batikpatroon, 'Parang rusak putri', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-117,_Batikpatroon,_%27Parang_rusak_putri%27,_voor_1891.jpg"},{"img":"img/p2/17.webp","w":360,"h":359,"cap":"Collectie NMvWereldculturen, RV-847-79, Batikpatroon, 'Parang rusak alit', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-79,_Batikpatroon,_%27Parang_rusak_alit%27,_voor_1891.jpg"},{"img":"img/p2/18.webp","w":560,"h":545,"cap":"Collectie NMvWereldculturen, RV-847-50, Batikpatroon, 'Puspa kerna', voor 1891","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Collectie_NMvWereldculturen,_RV-847-50,_Batikpatroon,_%27Puspa_kerna%27,_voor_1891.jpg"},{"img":"img/p2/19.webp","w":360,"h":202,"cap":"Japanese katagami stencil with interlocking Z-fretwork, Met Museum","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:MET_DP13618.jpg"},{"img":"img/p2/20.webp","w":560,"h":560,"cap":"Ambigram Yeah tessellation","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Ambigram_Yeah_tessellation.png"},{"img":"img/p2/21.webp","w":560,"h":560,"cap":"Ambigram tiny sins hurt yeah (pattern)","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Ambigram_tiny_sins_hurt_yeah_(pattern).png"}]},{"id":"pm","orb":"∗∗","hash":"**","order":2,"says":"two kinds of parallel mirror","spot":"Aligned, unstaggered rows of bilaterally symmetric directional motifs; no 180° turns.","items":[{"img":"img/pm/01.webp","w":560,"h":342,"cap":"Bucrania and volute tomb ceiling, Thebes (Prisse d'Avennes)","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Egyptian_illustration_from_the_public_domain,_digitally_enhanced_by_rawpixel-com_35.jpg"},{"img":"img/pm/02.webp","w":435,"h":560,"cap":"Peacock and Dragon woven wool textile, William Morris, 1878","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/103918"},{"img":"img/pm/03.webp","w":510,"h":528,"cap":"Tulip and Rose woven wool textile, William Morris, 1876","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/102142"},{"img":"img/pm/04.webp","w":492,"h":372,"cap":"Brother Rabbit indigo-dyed cotton, William Morris, 1882","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O89660"},{"img":"img/pm/05.webp","w":236,"h":474,"cap":"Woven woollen bed cover with birds, C.F.A. Voysey, c. 1898","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O108866"},{"img":"img/pm/06.webp","w":408,"h":458,"cap":"Coverlet, Ohio (1839)","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/102143"}]},{"id":"cm","orb":"∗×","hash":"*x","order":2,"says":"mirrors, and glides between them","spot":"Half-staggered rows of bilaterally symmetric directional motifs (scales, seigaiha waves, stacked chevrons).","items":[{"img":"img/cm/01.webp","w":365,"h":534,"cap":"Red and gold Italian silk lampas ogees (16th c.)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O355862"},{"img":"img/cm/02.webp","w":236,"h":560,"cap":"Green Italian silk velvet with fleur-de-lis (c. 1600)","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/1905"},{"img":"img/cm/03.webp","w":486,"h":560,"cap":"Burgundy and cream Italian silk damask panel (16th c.)","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/1895"},{"img":"img/cm/04.webp","w":500,"h":501,"cap":"Assyrian bronze relief palmettes from Nimroud","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-cm-3.jpg"},{"img":"img/cm/05.webp","w":364,"h":560,"cap":"Alhambra stucco leaf spandrel ornament, Granada","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-cm-4.jpg"},{"img":"img/cm/06.webp","w":500,"h":468,"cap":"Alhambra painted soffit shell ornament, Granada","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-cm-5.jpg"},{"img":"img/cm/07.webp","w":500,"h":499,"cap":"Indian inlaid metalwork lotus lattice ornament","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-cm-7.jpg"},{"img":"img/cm/08.webp","w":488,"h":347,"cap":"Děrování dekorativní květina přesazené","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:D%C4%9Brov%C3%A1n%C3%AD_dekorativn%C3%AD_kv%C4%9Btina_p%C5%99esazen%C3%A9.jpg"},{"img":"img/cm/09.webp","w":497,"h":560,"cap":"Khalili Collection Islamic Art mxd 0260.1","lic":"CC BY-SA 3.0 igo","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Khalili_Collection_Islamic_Art_mxd_0260.1.jpg"},{"img":"img/cm/10.webp","w":432,"h":345,"cap":"Indian Diaper, Great Britain (1875)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O270988"},{"img":"img/cm/11.webp","w":396,"h":422,"cap":"Furnishing fabric (George Heywood Maunoir Sumner), Great Britain (ca. 1900)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O262219"},{"img":"img/cm/12.webp","w":342,"h":432,"cap":"Curtain, lining and cords (Dresser, Christopher), Halifax (1870)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O78879"},{"img":"img/cm/13.webp","w":384,"h":513,"cap":"Bed cover","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Bed_cover_LACMA_AC1995.250.46.jpg"},{"img":"img/cm/14.webp","w":560,"h":431,"cap":"Mosaique Paon El Jem","lic":"CC BY-SA 3.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Mosaique_Paon_El_Jem.jpg"},{"img":"img/cm/15.webp","w":420,"h":560,"cap":"Panel, Italy (1625/1650)","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/31596"},{"img":"img/cm/16.webp","w":384,"h":536,"cap":"Velvet, Italy (1600/50)","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/2045"},{"img":"img/cm/17.webp","w":220,"h":504,"cap":"Woven silk, Italy (1525-1550)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O186104"},{"img":"img/cm/18.webp","w":260,"h":560,"cap":"Ogival lattice with horizontal design, Turkey, Bursa (1600–1650)","lic":"CC0","repo":"Cleveland Museum of Art","url":"https://clevelandart.org/art/1916.1679"},{"img":"img/cm/19.webp","w":336,"h":351,"cap":"Furnishing fabric (C. F. A. Voysey), Darvel (ca. 1900)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O131820"},{"img":"img/cm/20.webp","w":466,"h":460,"cap":"Flowerpot (Morris, William), Great Britain (1883)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O88654"},{"img":"img/cm/21.webp","w":392,"h":462,"cap":"Furnishing fabric (Liberty & Co. Ltd.), London (1912)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O85538"},{"img":"img/cm/22.webp","w":348,"h":476,"cap":"Wallpaper, England (ca. 1850-1860)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O180422"},{"img":"img/cm/23.webp","w":336,"h":364,"cap":"Wallpaper (Willcock (Wilcock), Arthur) (1910-1913)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O768450"},{"img":"img/cm/24.webp","w":464,"h":398,"cap":"Cockpen (C. F. A. Voysey), Edinburgh (ca. 1920)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O262229"},{"img":"img/cm/25.webp","w":400,"h":364,"cap":"Wallpaper (Wylie & Lochhead), Glasgow (ca. 1900)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O64105"},{"img":"img/cm/26.webp","w":398,"h":388,"cap":"Historic repeating ornament pattern","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-cm-1.jpg"},{"img":"img/cm/27.webp","w":370,"h":468,"cap":"Briar (C. F. A. Voysey), England (1901)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O1028384"}]},{"id":"pg","orb":"××","hash":"xx","order":2,"says":"glides only","spot":"Alternating left-right mirror-flipped steps along one direction, breaking both mirrors and 180° turns.","items":[{"img":"img/pg/01.webp","w":373,"h":560,"cap":"Pashmina scarf with alternating elephant rows","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Pashmina_scarf_with_woven_elephant_design_05.jpg"},{"img":"img/pg/02.webp","w":351,"h":560,"cap":"Persian silk brocade with alternating botehs","lic":"CC BY-SA 3.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Persian_Silk_Brocade_-_Paisley_-_Persian_Paisley_-_Abdollah_Salami_-_1939.jpg"},{"img":"img/pg/03.webp","w":287,"h":423,"cap":"Paisley shawl design with alternating floral bands, Britain","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O721727"},{"img":"img/pg/04.webp","w":420,"h":399,"cap":"Woven dress fabric with alternating botehs, Iran","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O10833"},{"img":"img/pg/05.webp","w":344,"h":516,"cap":"Bird and leaf furnishing fabric, C. F. A. Voysey","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O90434"},{"img":"img/pg/06.webp","w":381,"h":560,"cap":"Crimson silk textile fragment with alternating botehs, Iran (18th century)","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Fragment_(Iran),_18th_century_(CH_18130933).jpg"},{"img":"img/pg/07.webp","w":230,"h":560,"cap":"Coromandel Coast chintz hanging with glide-reflected landscape motifs (18th century)","lic":"CC0","repo":"Cleveland Museum of Art","url":"https://clevelandart.org/art/2003.43"},{"img":"img/pg/08.webp","w":414,"h":504,"cap":"Bird and Leaf golden silk furnishing textile, C. F. A. Voysey (1897)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O108834"},{"img":"img/pg/09.webp","w":540,"h":539,"cap":"Terracotta poppy furnishing fabric, C. F. A. Voysey (1895)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O262190"},{"img":"img/pg/10.webp","w":528,"h":292,"cap":"Block-printed floral wallpaper, England (mid 19th century)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O182504"},{"img":"img/pg/11.webp","w":383,"h":552,"cap":"Alternating boteh floral wallpaper by Thomas Avery, England (19th century)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O180360"},{"img":"img/pg/12.webp","w":540,"h":179,"cap":"Printed cotton textile with alternating botehs, Bombay (ca. 1872)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O470775"},{"img":"img/pg/13.webp","w":383,"h":528,"cap":"Design for a Paisley shawl by George Haité, Britain (ca. 1850, V&A O721733)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O721733"},{"img":"img/pg/14.webp","w":362,"h":528,"cap":"Design for a Paisley shawl by George Haité, Britain (ca. 1850, V&A O721721)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O721721"},{"img":"img/pg/15.webp","w":464,"h":504,"cap":"Design for a printed textile by Lindsay Phillip Butterfield (ca. 1910)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O739395"},{"img":"img/pg/16.webp","w":400,"h":560,"cap":"Gold and olive boteh silk textile fragment, Iran (18th century)","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Fragment_(Iran),_18th_century_(CH_18130929).jpg"},{"img":"img/pg/17.webp","w":526,"h":502,"cap":"Woodblock-printed cotton strip, France (1780)","lic":"CC0","repo":"Cleveland Museum of Art","url":"https://clevelandart.org/art/1928.3"},{"img":"img/pg/18.webp","w":354,"h":560,"cap":"Plum Trees and Pheasants furnishing fabric, England (ca. 1835)","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/77816"},{"img":"img/pg/19.webp","w":408,"h":560,"cap":"Saxon rose wallpaper by Walter Crane, London (1909)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O84413"},{"img":"img/pg/20.webp","w":504,"h":365,"cap":"Tulip (Morris, William), Leek (1875)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O89769"},{"img":"img/pg/21.webp","w":230,"h":324,"cap":"Carpet, Iran (early 20th century)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O116937"},{"img":"img/pg/22.webp","w":480,"h":319,"cap":"Trail (Dearle, John Henry), Great Britain (1891)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O89383"},{"img":"img/pg/23.webp","w":480,"h":317,"cap":"Trail (John Henry Dearle), Great Britain (1891)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O270899"}]},{"id":"p1","orb":"∘","hash":"o","order":1,"says":"shifts only","spot":"Periodic repeat of asymmetric motifs with no rotations, reflections, or glide reflections.","items":[{"img":"img/p1/01.webp","w":424,"h":560,"cap":"Medieval wall diapering","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Wallpaper_group-p1-3.jpg"},{"img":"img/p1/02.webp","w":488,"h":560,"cap":"Flying dove azulejos by Candido Portinari, Pampulha, Brazil","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Igreja_S%C3%A3o_Francisco_na_Pampulha_16.JPG"},{"img":"img/p1/03.webp","w":531,"h":560,"cap":"M. C. Escher birds and fish relief facade, The Hague","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Escher_The_Hague_2020.jpg"},{"img":"img/p1/04.webp","w":480,"h":314,"cap":"M. C. Escher birds and fish ceramic tile mural, Baarn","lic":"CC BY-SA 4.0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Vogels_en_vissen_2019.jpg"},{"img":"img/p1/05.webp","w":495,"h":560,"cap":"Edo katagami stencil: chrysanthemum clusters and tendrils, Japan","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Japanese_Katagami_Stencil_Floral_Ornament.jpg"},{"img":"img/p1/06.webp","w":560,"h":543,"cap":"Edo katagami stencil: oblique stepped bands and triangles, Japan","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Japanese_Katagami_Stencil_Geometric_Ornament.jpg"},{"img":"img/p1/07.webp","w":560,"h":332,"cap":"Edo katagami stencil: flying bats swirl, Japan","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Kata-gami-_Flying_Bats_-_Google_Art_Project.jpg"},{"img":"img/p1/08.webp","w":560,"h":312,"cap":"Edo katagami stencil: umbrellas, water ripples and pine needles","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Kata-gami_-_Umbrellas,_water_and_pine_needle_clusters_-_Google_Art_Project.jpg"},{"img":"img/p1/09.webp","w":560,"h":296,"cap":"Edo katagami stencil: samurai helmets, swords and arrows, Japan","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Stencil,_Kata-gami-_Helmets,_Swords,_and_Arrows,_1780%E2%80%931830_(CH_18490207).jpg"},{"img":"img/p1/10.webp","w":379,"h":560,"cap":"Willow Bough wallpaper by William Morris (1887)","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Willow_Bough_MET_DP306734.jpg"},{"img":"img/p1/11.webp","w":450,"h":359,"cap":"Willow wallpaper #70 by William Morris, England","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Brooklyn_Museum_-_Wallpaper_Sample_Book_1_-_William_Morris_and_Company_-_page022.jpg"},{"img":"img/p1/12.webp","w":246,"h":560,"cap":"Cray printed cotton textile by William Morris, England (1884)","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/47661"},{"img":"img/p1/13.webp","w":364,"h":526,"cap":"Marigold printed textile by William Morris, England (1875)","lic":"CC0","repo":"Art Institute of Chicago","url":"https://www.artic.edu/artworks/39143"},{"img":"img/p1/14.webp","w":394,"h":498,"cap":"Cibber wallpaper by C. F. A. Voysey, England (1901)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O559627"},{"img":"img/p1/15.webp","w":407,"h":560,"cap":"Tulips and birds wallpaper by C. F. A. Voysey, London (c. 1900)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O718693"},{"img":"img/p1/16.webp","w":558,"h":545,"cap":"Birds-in-trees wallpaper by C. F. A. Voysey, England (1919)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O559696"},{"img":"img/p1/17.webp","w":448,"h":560,"cap":"Les Coquecigrues printed textile, France","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:%22Les_Coquecigrues%22_MET_DP267733.jpg"},{"img":"img/p1/18.webp","w":301,"h":560,"cap":"Fleurs Tropicales et Palmiers printed fabric, France","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Fleurs_Tropicales_et_Palmiers_(Tropical_Flowers_and_Palm_Trees)_MET_DP268084.jpg"},{"img":"img/p1/19.webp","w":560,"h":358,"cap":"Block-printed rose-sprig cotton, France","lic":"CC0","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Floral_print_MET_DP16332_26.265.89.jpg"},{"img":"img/p1/20.webp","w":448,"h":560,"cap":"Woven grapevine silk brocade, France (c. 1900)","lic":"Public domain","repo":"Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/File:Lartdecoratifrev08soul_0419_crop_a.jpg"},{"img":"img/p1/21.webp","w":448,"h":560,"cap":"Woodblock-printed boteh cotton, Jaipur, India (c. 1850)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O481754"},{"img":"img/p1/22.webp","w":504,"h":361,"cap":"Polychrome floral sprig printed cotton, Holland (1750–1775)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O225454"},{"img":"img/p1/23.webp","w":373,"h":471,"cap":"Minto wallpaper with birds and tulips, C.F.A. Voysey, 1906","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O559626"},{"img":"img/p1/24.webp","w":335,"h":504,"cap":"Printed cotton, Shahpur (c.1855)","lic":"V&A Open Access","repo":"V&A Museum","url":"https://collections.vam.ac.uk/item/O480937"}]}]</script>
+<script>
+(function(){
+  const dataEl = document.getElementById("orbifolds-data");
+  const gallery = document.getElementById("gallery");
+  if (!dataEl || !gallery) return;
+  const groups = JSON.parse(dataEl.textContent);
+  const byId = Object.create(null);
+  groups.forEach((g, idx) => { g.idx = idx; byId[g.id] = g; });
+
+  const cards = Array.from(gallery.querySelectorAll("figure.orb-card"));
+  const tip = document.getElementById("hover-tip");
+  const tipTitle = tip.querySelector(".tip-t");
+  const tipSub = tip.querySelector(".tip-s");
+
+  // Strip native title attribute once JS tooltip is active so browser tooltip never collides
+  cards.forEach((fig) => {
+    const btn = fig.querySelector(".orb-btn");
+    if (btn && btn.hasAttribute("title")) btn.removeAttribute("title");
+  });
+
+  let activeTipTarget = null;
+  function showTip(el, title, sub) {
+    if (!title && !sub) return;
+    activeTipTarget = el;
+    tipTitle.textContent = title || "";
+    tipSub.textContent = sub || "";
+    tipSub.style.display = sub ? "block" : "none";
+    tip.classList.add("show");
+    tip.setAttribute("aria-hidden", "false");
+
+    const r = el.getBoundingClientRect();
+    const tw = tip.offsetWidth || 260;
+    const th = tip.offsetHeight || 56;
+    const vw = document.documentElement.clientWidth;
+    let left = r.left + (r.width - tw) / 2 + window.scrollX;
+    const minLeft = window.scrollX + 8;
+    const maxLeft = window.scrollX + vw - tw - 8;
+    left = Math.max(minLeft, Math.min(maxLeft, left));
+
+    let top = r.top + window.scrollY - th - 8;
+    if (r.top - th - 8 < 8) top = r.bottom + window.scrollY + 8;
+    tip.style.left = Math.round(left) + "px";
+    tip.style.top = Math.round(top) + "px";
+  }
+
+  function hideTip(el) {
+    if (el && activeTipTarget !== el) return;
+    activeTipTarget = null;
+    tip.classList.remove("show");
+    tip.setAttribute("aria-hidden", "true");
+  }
+
+  let lastPointerWasTouch = false;
+  document.addEventListener("pointerdown", (e) => {
+    lastPointerWasTouch = e.pointerType === "touch";
+    if (lastPointerWasTouch) hideTip();
+  }, { passive: true });
+
+  function bindTooltip(el, getTitle, getSub) {
+    el.addEventListener("pointerenter", (e) => {
+      if (e.pointerType === "touch") return;
+      showTip(el, getTitle(), getSub());
+    });
+    el.addEventListener("pointerleave", () => hideTip(el));
+    el.addEventListener("focusin", () => {
+      if (!lastPointerWasTouch) showTip(el, getTitle(), getSub());
+    });
+    el.addEventListener("focusout", () => hideTip(el));
+  }
+
+  cards.forEach((fig) => {
+    const btn = fig.querySelector(".orb-btn");
+    if (!btn) return;
+    bindTooltip(btn, () => btn.dataset.tipTitle || "", () => btn.dataset.tipSub || "");
+  });
+
+  let openGroupId = null;
+  let drawer = null;
+
+  function findRowEndCard(card) {
+    const targetTop = Math.round(card.getBoundingClientRect().top);
+    let end = card;
+    for (let i = cards.indexOf(card) + 1; i < cards.length; i++) {
+      if (Math.abs(Math.round(cards[i].getBoundingClientRect().top) - targetTop) <= 6) {
+        end = cards[i];
+      } else {
+        break;
+      }
+    }
+    return end;
+  }
+
+  function closeDrawer(updateHash) {
+    if (drawer) { drawer.remove(); drawer = null; }
+    cards.forEach((fig) => {
+      fig.classList.remove("is-open");
+      const b = fig.querySelector(".orb-btn");
+      if (b) b.setAttribute("aria-expanded", "false");
+    });
+    openGroupId = null;
+    hideTip();
+    if (updateHash && location.hash) {
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (_) {}
+    }
+  }
+
+  function openGroup(gid, opts) {
+    const g = byId[gid];
+    if (!g) return;
+    const o = opts || {};
+    if (openGroupId === gid && !o.force) {
+      closeDrawer(true);
+      return;
+    }
+    hideTip();
+    if (!drawer) {
+      drawer = document.createElement("section");
+      drawer.id = "expand-drawer";
+      drawer.className = "expand-drawer";
+      drawer.setAttribute("data-ss-comments", "off");
+      drawer.setAttribute("aria-live", "polite");
+    } else {
+      drawer.remove();
+    }
+
+    cards.forEach((fig) => {
+      const match = fig.dataset.group === gid;
+      fig.classList.toggle("is-open", match);
+      const b = fig.querySelector(".orb-btn");
+      if (b) b.setAttribute("aria-expanded", match ? "true" : "false");
+    });
+
+    const activeCard = cards.find((c) => c.dataset.group === gid);
+    const anchor = findRowEndCard(activeCard);
+    anchor.insertAdjacentElement("afterend", drawer);
+    openGroupId = gid;
+
+    // Build drawer contents safely with DOM APIs
+    drawer.textContent = "";
+    const hdr = document.createElement("div");
+    hdr.className = "drawer-hdr";
+
+    const tw = document.createElement("div");
+    tw.className = "drawer-title-wrap";
+    const dt = document.createElement("div");
+    dt.className = "drawer-title";
+
+    const sOrb = document.createElement("span");
+    sOrb.className = "orb-lg";
+    sOrb.textContent = g.orb;
+    const sOrder = document.createElement("span");
+    sOrder.className = "cry-lg";
+    sOrder.textContent = "order " + g.order;
+    const sSays = document.createElement("span");
+    sSays.className = "says-lg";
+    sSays.textContent = "— " + g.says;
+    const sCount = document.createElement("span");
+    sCount.className = "drawer-badge";
+    sCount.textContent = g.items.length === 1 ? "1 example" : g.items.length + " examples";
+    dt.append(sOrb, sSays, sOrder, sCount);
+
+    const pSpot = document.createElement("p");
+    pSpot.className = "spot";
+    pSpot.textContent = g.spot;
+    tw.append(dt, pSpot);
+
+    const ctrl = document.createElement("div");
+    ctrl.className = "drawer-ctrl";
+    const prevG = groups[(g.idx - 1 + groups.length) % groups.length];
+    const nextG = groups[(g.idx + 1) % groups.length];
+
+    const bPrev = document.createElement("button");
+    bPrev.type = "button";
+    bPrev.className = "nav-btn";
+    bPrev.textContent = "‹ " + prevG.orb;
+    bPrev.setAttribute("aria-label", "Previous group: " + prevG.orb);
+    bPrev.addEventListener("click", () => openGroup(prevG.id, { scroll: true }));
+
+    const bNext = document.createElement("button");
+    bNext.type = "button";
+    bNext.className = "nav-btn";
+    bNext.textContent = nextG.orb + " ›";
+    bNext.setAttribute("aria-label", "Next group: " + nextG.orb);
+    bNext.addEventListener("click", () => openGroup(nextG.id, { scroll: true }));
+
+    const bClose = document.createElement("button");
+    bClose.type = "button";
+    bClose.className = "nav-btn";
+    bClose.textContent = "✕";
+    bClose.setAttribute("aria-label", "Close expanded examples");
+    bClose.addEventListener("click", () => {
+      closeDrawer(true);
+      const b = activeCard.querySelector(".orb-btn");
+      if (b) b.focus({ preventScroll: true });
+    });
+    ctrl.append(bPrev, bNext, bClose);
+    hdr.append(tw, ctrl);
+
+    const sub = document.createElement("div");
+    sub.className = "sub-grid";
+    g.items.forEach((it, i) => {
+      const tile = document.createElement("button");
+      tile.type = "button";
+      tile.className = "ex-tile";
+      tile.setAttribute("aria-label", it.cap + " (" + it.lic + ")");
+      const im = document.createElement("img");
+      im.src = it.img;
+      im.width = it.w;
+      im.height = it.h;
+      im.alt = it.cap + " (" + g.orb + " symmetry)";
+      im.loading = i < 12 ? "eager" : "lazy";
+      im.decoding = "async";
+      tile.appendChild(im);
+      bindTooltip(tile, () => it.cap, () => it.repo + " · " + it.lic + " · #" + (i + 1) + " of " + g.items.length + " · Click to enlarge");
+      tile.addEventListener("click", () => openDialog(g.id, i));
+      sub.appendChild(tile);
+    });
+
+    drawer.append(hdr, sub);
+
+    if (o.updateHash !== false) {
+      try { history.replaceState(null, "", "#" + g.hash); } catch (_) {}
+    }
+    if (o.scroll) {
+      const r = drawer.getBoundingClientRect();
+      if (r.top < 12 || r.top > window.innerHeight * 0.72) {
+        drawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+  }
+
+  cards.forEach((fig) => {
+    const btn = fig.querySelector(".orb-btn");
+    if (!btn) return;
+    btn.addEventListener("click", () => openGroup(fig.dataset.group, { scroll: true }));
+  });
+
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    if (!openGroupId || !drawer) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      const activeCard = cards.find((c) => c.dataset.group === openGroupId);
+      if (!activeCard) return;
+      const anchor = findRowEndCard(activeCard);
+      if (anchor.nextElementSibling !== drawer) {
+        anchor.insertAdjacentElement("afterend", drawer);
+      }
+    }, 80);
+  });
+
+  // Detail inspector dialog
+  const dlg = document.getElementById("pic-dialog");
+  const dlgOrb = document.getElementById("dlg-orb");
+  const dlgNum = document.getElementById("dlg-num");
+  const dlgImg = document.getElementById("dlg-img");
+  const dlgCap = document.getElementById("dlg-cap");
+  const dlgLic = document.getElementById("dlg-lic");
+  const dlgLink = document.getElementById("dlg-link");
+  const dlgPrev = document.getElementById("dlg-prev");
+  const dlgNext = document.getElementById("dlg-next");
+  const dlgClose = document.getElementById("dlg-close");
+
+  let dlgGroup = null;
+  let dlgIdx = 0;
+
+  function renderDialog() {
+    const g = byId[dlgGroup];
+    if (!g) return;
+    const it = g.items[dlgIdx];
+    dlgOrb.textContent = g.orb;
+    dlgNum.textContent = (dlgIdx + 1) + " / " + g.items.length;
+    dlgImg.src = it.img;
+    dlgImg.width = it.w;
+    dlgImg.height = it.h;
+    dlgImg.alt = it.cap;
+    dlgCap.textContent = it.cap;
+    dlgLic.textContent = it.repo + " · " + it.lic;
+    dlgLink.href = it.url;
+  }
+
+  function openDialog(gid, idx) {
+    dlgGroup = gid;
+    dlgIdx = idx;
+    hideTip();
+    renderDialog();
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function stepDialog(delta) {
+    const g = byId[dlgGroup];
+    if (!g) return;
+    dlgIdx = (dlgIdx + delta + g.items.length) % g.items.length;
+    renderDialog();
+  }
+
+  dlgPrev.addEventListener("click", () => stepDialog(-1));
+  dlgNext.addEventListener("click", () => stepDialog(1));
+  dlgClose.addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+
+  document.addEventListener("keydown", (e) => {
+    if (dlg.open) {
+      if (e.key === "ArrowLeft") { e.preventDefault(); stepDialog(-1); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); stepDialog(1); }
+      return;
+    }
+    if (e.key === "Escape" && openGroupId) {
+      closeDrawer(true);
+    }
+  });
+
+  // Support deep linking via orbifold hash (e.g. #333, #*632) or legacy id
+  function syncFromHash() {
+    const raw = decodeURIComponent((location.hash || "").replace(/^#(?:orb-)?/, "").trim());
+    if (!raw) return;
+    const found = groups.find((g) => g.hash === raw || g.orb === raw || g.id.toLowerCase() === raw.toLowerCase());
+    if (found) openGroup(found.id, { updateHash: false, scroll: true, force: true });
+  }
+  syncFromHash();
+  window.addEventListener("hashchange", syncFromHash);
+})();
+</script>
+</body>
+</html>

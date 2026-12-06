@@ -106,6 +106,13 @@ loop with ← → (shift for finer steps).
   moduli spaces, and Thurston's 4 bad orbifolds), cross-linked to the
   visualizers and *Orbifolds in the world*.
 
+- **Orbifolds in the world** ([docs/orbifolds-in-the-world/](docs/orbifolds-in-the-world/index.html),
+  a copy of https://spacesheep.dev/@yaroslavvb/orbifolds-in-the-world as deployed Thu 19 Nov 2026,
+  version `b89dc2ffaac7`, less its closing note to Yaroslav; its source lives with that space) —
+  real-world examples for each of the 17 wallpaper symmetries, 257 photos from museum collections
+  and Wikimedia Commons, each credited with its licence, and six examples on the sphere.
+  Mirrored here at Yaroslav's ask, Sat 5 Dec 2026.
+
 - **Turbulence Multi-Scale** ([docs/turbulence-multi-scale.html](docs/turbulence-multi-scale.html),
   source in [standalone/turbulence-multi-scale/](standalone/turbulence-multi-scale/), mirror at
   https://spacesheep.dev/@yaroslavvb/turbulence-multi-scale) —
