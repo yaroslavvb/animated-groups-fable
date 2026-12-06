@@ -2884,3 +2884,14 @@ was. README, the same section.
 
 → **Not taken up here.** Both are of skipped frames, which the other session works on. Recorded so that they are
 not lost. His note of 07:03 (ghost copies of the generator symbols on the Surface of `2222`) is open, next.
+
+## Sun 6 Dec 2026, 07:03, his note: ghost copies of the generator symbols on the Surface
+
+> Feedback for Fenchel Nielsen. In the surface view for 2222, I'm seeing ghosting for the generator symbols. So
+> it's missing motion blur.
+
+→ **Built** (Sun 6 Dec 2026). In a frame of the 3D figure that is smeared, each mark is drawn over the way it went
+while the shutter was open: stretched along it and fainter by as much. A sharp frame has sharp marks. README, "The
+marks on the 3D figure have its shutter".
+
+→ **His to judge:** a streak, not several copies; a name is stretched with its mark.

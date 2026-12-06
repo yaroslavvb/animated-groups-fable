@@ -8945,8 +8945,52 @@ phone), the pencil (2). Ten wrong versions of the page built and run against the
 catalog were brought to the head as it is now (no cross, eight bags that open). Whole run on the mini: `node
 --test` 755 of 755; `tools/check.mjs`, 1372 checks, 1355 of the 1356 judged there pass, 16 `n/a` (frame timing). The one failure is in a section this change does not touch (a tap on a cone point of the toy's figure landed beside it); that section passes when run alone, twice.
 
+**Live,** as commit `cddf2c72` (Sun 6 Dec 2026, pushed at 09:17), with the catalog's arrows and the pencil of the
+section before. GitHub Pages served the pages as `main` held them, byte for byte, at 09:20 (the page's SHA-256
+begins `4d09e2100fe5`, the simplified page's `f7723dbc9d5b`), and five sections pass against its address, 78 of 78
+as each run prints its count: the catalog's arrows (17), the pencil (2), the famous ones' sheet (3), Unfold (23),
+the picture first on a phone (33). Spacesheep version `77a699d81eb1`, put on top of `41c64ec1858f`: read back, it is
+this build's text.
+
+## The marks on the 3D figure have its shutter (Sun 6 Dec 2026)
+
+> in the surface view for 2222, I'm seeing ghosting for the generator symbols. So it's missing motion blur.
+
+The symbols at the tips of the 3D figure (a lens, a triangle, a square; a name while cutting) are elements of the
+page, set down once a frame. The figure beside them is the picture of a shutter held open (`blur3.js`); the marks
+were sharp, so on a fast turn the eye saw a row of sharp copies of each.
+
+- **In a frame that is smeared, a mark is drawn over the way it went while the shutter was open**: from where the
+  eye at the shutter's opening saw its point to where the eye sees it now (`gl3.js`, `placeLabels`; the same two
+  eyes the figure's exposure is made between). It is stretched along that way by the way's length, about the way's
+  middle, and fainter by as much as it is longer, as a thing of its size smeared over that way is.
+- A way under 1.5 px is not smeared (`MARK_SMEAR_MIN`), and a frame that is not smeared has sharp marks, as
+  before. The faintest a mark is drawn is 0.16 of its strength (`MARK_FAINTEST`).
+- With the shutter off (`mblur=0`) no frame is smeared and no mark is.
+
+### Choices of mine he has not judged
+
+- A streak made by stretching the one mark, not several faint copies of it.
+- A name beside a mark (while cutting) is stretched with it.
+- The floor of 0.16.
+
+### Not built
+
+- The marks of the Poincaré disc and the other 2D views: those are drawn into the picture and smeared with it.
+- Not tried: the iPad, a phone, Safari; by eye on a screen. The stills are of single exposures made by the test's
+  own turn.
+
+### Checks
+
+One section of `tools/check.mjs` (4 checks, on `2222` and `237`): a mark in the exposure of a fast turn stands about
+the middle of its way, is longer by the way and fainter by as much; a way under 1.5 px is not smeared; at rest all
+is as it was. Wrong versions of the page built and run against it: six, all fail. Whole run on the mini: `node --test`
+755 of 755; `tools/check.mjs`, 1376 checks, all 1360 judged there pass, 16 `n/a` (frame timing).
+
 ## Choices of mine he has not judged
 
+- The marks' shutter on the 3D figure (Sun 6 Dec 2026): a streak made by stretching the mark; a name stretched with
+  it; never fainter than 0.16. The list is in that section.
 - The catalog's arrows and the Jets' pencil (Sun 6 Dec 2026): no cross on the first level either; the line of
   kinds does not wrap; the friezes' bag opens; plain chevrons; Page Down and Page Up; the pencil narrower in the
   Jets only. The list is in that section.

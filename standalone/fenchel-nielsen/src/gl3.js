@@ -739,6 +739,10 @@ export function buildExtendedMesh(pose, deco = {}, theme = { front: [0.5, 0.79, 
   return { verts, idx, beads };
 }
 
+/** The marks' smear (createStage3, placeLabels): the shortest way that is smeared, css px; a mark's own size along
+ * its way; and the faintest a smeared mark is drawn (it is not let vanish on the fastest turn). */
+export const MARK_SMEAR_MIN = 1.5, MARK_SIZE = 13, MARK_FAINTEST = 0.16;
+
 export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer: extPacer = null, loop: extLoop = null, perf: perfHooks = defaultPerf, isWheelZoomKey = () => false } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
   const S = { ok: !!gl, gl: gl || null, canvas, pose: null, deco: null, tubeLines: [], theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] }, times: { meshMs: 0, drawMs: 0, labelMs: 0 } };
@@ -1193,6 +1197,25 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const labels = new Map();
   const wantLabels = new Set();
   const _projScratch = { x: 0, y: 0, w: 0 };
+  // The marks' own shutter (his note of Sun 6 Dec 2026, 07:03: "I'm seeing ghosting for the generator symbols ...
+  // It's missing motion blur"). A mark is an element of the page, set down once a frame: sharp, while the figure
+  // beside it is the picture of a shutter held open, so that on a fast turn the eye saw a row of sharp copies of each
+  // mark. Now, in a frame that is smeared, a mark is drawn over the way it went while the shutter was open (from
+  // where the eye at the shutter's opening saw it to where the eye sees it now): stretched along that way by its
+  // length, about the way's middle, and fainter by as much as it is longer, as a thing of its size smeared over that
+  // way is. A way shorter than MARK_SMEAR_MIN px is not smeared. smearVP: the eye at the opening, or null.
+  let smearVP = null, smearedMarks = 0, longestMark = 0;
+  const _projStart = { x: 0, y: 0 };
+  function projectStart(px, py, pz, out) {
+    const m = smearVP;
+    const x = m[0] * px + m[4] * py + m[8] * pz + m[12];
+    const y = m[1] * px + m[5] * py + m[9] * pz + m[13];
+    const w = m[3] * px + m[7] * py + m[11] * pz + m[15];
+    if (w <= 1e-6) return null;
+    out.x = (x / w * 0.5 + 0.5) * rectW;
+    out.y = (1 - (y / w * 0.5 + 0.5)) * rectH;
+    return out;
+  }
   const LABEL_BLACK = [0, 0, 0];
   function projectInto(px, py, pz, out) {
     const m = cam.VP;
@@ -1207,6 +1230,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   }
   function placeLabels(keepHidden = false) {
     if (!labelLayer || !S.pose) return;
+    smearedMarks = 0; longestMark = 0;
     const fast = !!flag('gl3.fastLabels');
     wantLabels.clear();
     const deco = S.deco || {};
@@ -1247,6 +1271,21 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         el.style.color = rgb24 < 0 ? '' : `rgb(${(rgb24 >> 16) & 255},${(rgb24 >> 8) & 255},${rgb24 & 255})`;
       }
       const qx = Math.round(q.x * 4) * 0.25, qy = Math.round(q.y * 4) * 0.25;
+      const q0 = smearVP ? projectStart(px, py, pz, _projStart) : null;
+      const sdx = q0 ? q.x - q0.x : 0, sdy = q0 ? q.y - q0.y : 0, way = q0 ? Math.hypot(sdx, sdy) : 0;
+      if (way >= MARK_SMEAR_MIN) {
+        // (as wide as the mark, and its name where it has one, is along the way: a mark alone is MARK_SIZE px)
+        const size = MARK_SIZE + (text ? 8 * text.length + 3 : 0), k = 1 + way / size;
+        const mx = Math.round((q.x - sdx / 2) * 4) * 0.25, my = Math.round((q.y - sdy / 2) * 4) * 0.25, ang = Math.atan2(sdy, sdx);
+        if (c.mode !== 2) el.style.transition = 'none';                    // (a smear's faintness is this frame's, not eased into)
+        c.mode = 2; c.qx = NaN; c.qy = NaN; c.rawX = qx; c.rawY = qy; c.way = way;
+        el.style.transform = `translate(${mx}px, ${my}px) translate(-50%, -50%) rotate(${ang.toFixed(4)}rad) scaleX(${k.toFixed(3)}) rotate(${(-ang).toFixed(4)}rad)`;
+        const op = (away ? 0.28 : 1) * Math.max(MARK_FAINTEST, 1 / k);
+        c.opNum = op; el.style.opacity = op.toFixed(3);
+        smearedMarks++; if (way > longestMark) longestMark = way;
+        return;
+      }
+      if (c.mode === 2) { el.style.transition = ''; c.way = 0; c.opNum = NaN; }
       if (fast) {
         if (c.mode !== 1 || c.qx !== qx || c.qy !== qy) {
           c.qx = qx; c.qy = qy; c.rawX = qx; c.rawY = qy; c.mode = 1;
@@ -1662,6 +1701,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   S.setMotion = (cfg) => { pacer.setConfig(cfg); guard.reset(cfg && Number.isFinite(cfg.moments) ? cfg.moments : undefined); request(); return pacer.snapshot(); };
   // For the checks. S.expose(to) draws the view `to` sharp, now; S.expose(to, from) draws it as the shutter shows
   // it when the eye was at `from` as it opened. S.viewBetween(a, b, s): the view a part s of the way from a to b.
+  /** The marks at the latest frame (for the checks): how many were drawn as a smear, and the longest way, css px. */
+  S.markInfo = () => ({ smeared: smearedMarks, longest: longestMark, min: MARK_SMEAR_MIN, size: MARK_SIZE, faintest: MARK_FAINTEST });
   S.expose = (to, from = null) => { S.view = to; probe = from; S.render(performance.now()); };
   S.viewBetween = (a, b, s) => {
     const qa = viewOf(a.az, a.el, a.roll || 0), qb = viewOf(b.az, b.el, b.roll || 0);
@@ -1810,6 +1851,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     S.times.drawMs = tLabel0 - tDraw0;
     if (perfHooks) perfHooks.startSpan(spanLabels);
     try {
+      smearVP = start ? start.VP : null;
       placeLabels((moving || smeared) && !hadMesh);
       S.times.labelMs = performance.now() - tLabel0;
     } finally {
