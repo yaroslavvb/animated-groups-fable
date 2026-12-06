@@ -1,0 +1,603 @@
+{
+  "cards": {
+    "kind-rosette": {
+      "name": "The rosettes",
+      "hook": "A design about one point, as on a hubcap or in a rose window, has turns about the point and either as many mirrors through it or none.",
+      "family": null,
+      "events": [
+        {
+          "y": -3800,
+          "when": "before 3500 BC",
+          "who": [],
+          "head": "A round flower appears in Egyptian art",
+          "text": "A round flower with its petals spread about a centre is among the oldest of ornaments: one of its earliest appearances is in Egypt, early in the fourth millennium BC. Its name, rosette, has passed to every pattern about one point."
+        },
+        {
+          "y": 1487,
+          "when": "1487–89",
+          "who": ["leonardo"],
+          "head": "Leonardo draws churches round a centre",
+          "text": "In Milan, Leonardo da Vinci draws plans and elevations of domed churches laid out about a centre. The pages are in his Manuscript B, now kept at the Institut de France in Paris."
+        },
+        {
+          "y": 1817,
+          "who": ["brewster"],
+          "head": "Brewster picks the angles of his two mirrors",
+          "text": "In his patent of 1817 David Brewster finds 18°, 20° or 22½° most pleasing for the two mirrors of a kaleidoscope: rosettes of ten, nine and eight mirrors. His treatise of 1819 takes 45°, 36° and 30° as its examples: four, five and six."
+        },
+        {
+          "y": 1938,
+          "who": ["weyl", "leonardo"],
+          "head": "Weyl credits the list to Leonardo",
+          "text": "Lecturing in Washington on 12 March 1938, Hermann Weyl says that Leonardo “engaged in systematically determining the possible symmetries of a central building”. His book Symmetry, of 1952, calls the result “essentially our above table”."
+        },
+        {
+          "y": 1961,
+          "who": ["coxeter"],
+          "head": "Coxeter puts Leonardo’s name on the theorem",
+          "text": "In H. S. M. Coxeter’s Introduction to Geometry a page is headed Leonardo’s theorem. Its authority is given in three words: “According to Weyl”. George Martin’s textbook Transformation Geometry, of 1982, has a section of the same name."
+        },
+        {
+          "y": 2008,
+          "who": ["conway", "burgiel", "goodman-strauss"],
+          "head": "Conway’s book marks the still point with a dot",
+          "text": "In The Symmetries of Things, John Conway, Heidi Burgiel and Chaim Goodman-Strauss write a rosette as a number and a dot, with a star in front when it has mirrors. The dot stands for the one point that every symmetry leaves where it is."
+        }
+      ],
+      "links": [
+        {
+          "field": "crystals",
+          "y": 1982,
+          "who": ["shechtman"],
+          "head": "Shechtman’s ten-fold pattern",
+          "text": "An electron beam sent through a crystal throws a pattern of spots about a centre: a rosette. In 1982 Dan Shechtman, studying an alloy of aluminium and manganese, saw one with ten-fold symmetry, which no crystal was thought able to give."
+        },
+        {
+          "field": "games",
+          "head": "The pieces of Tetris",
+          "text": "Four squares joined edge to edge make five shapes, and they show five rosettes: the L has no symmetry, the S a half-turn, the T one mirror, the bar two mirrors and the square four. Tetris counts mirror images apart and has seven pieces."
+        },
+        {
+          "field": "building",
+          "head": "Wheels of stone and glass",
+          "text": "The round windows of Gothic churches are rosettes: Beverley Minster has a wheel of ten spokes, Larino in Italy one of thirteen (1312). No wallpaper could hold either count."
+        },
+        {
+          "field": "topology",
+          "head": "A cone or a wedge",
+          "text": "Rolled up about its point until its copies lie on one another, a rosette of turns is a cone that runs out for ever. One with mirrors folds along them, like the paper a snowflake is cut from, into a wedge between two mirrors."
+        }
+      ],
+      "kin": [
+        { "id": "rosette-star-6", "why": "six mirrors: the snowflake" },
+        { "id": "rosette-star-5", "why": "five mirrors: the starfish’s plan" },
+        { "id": "rosette-star-1", "why": "a single mirror line" },
+        { "id": "rosette-3", "why": "three turns, no mirror: a triskelion" },
+        { "id": "rosette-1", "why": "no symmetry at all" }
+      ],
+      "sources": [
+        { "t": "List of planar symmetry groups (Wikipedia)", "u": "https://en.wikipedia.org/wiki/List_of_planar_symmetry_groups" },
+        { "t": "H. Weyl, Symmetry (Journal of the Washington Academy of Sciences, 15 June 1938)", "u": "https://archive.org/details/sim_washington-academy-of-sciences-journal_1938-06-15_28_6" },
+        { "t": "Kaleidoscope (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Kaleidoscope" },
+        { "t": "Orbifold notation (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Orbifold_notation" }
+      ]
+    },
+    "rosette-1": {
+      "name": "The plain plane",
+      "hook": "No symmetry at all, as in the letters F, G, J and R and in most things: the plane stays as it is, with nothing rolled up or folded.",
+      "family": "kind-rosette",
+      "events": [],
+      "links": [
+        {
+          "field": "everyday",
+          "who": ["leonardo"],
+          "head": "Mirror writing",
+          "text": "A shape with no symmetry differs from its mirror image, so mirror writing looks strange. Leonardo da Vinci wrote most of his personal notes that way; why is not known. AMBULANCE is painted mirrored, to read rightly in a driver’s mirror."
+        },
+        {
+          "field": "nature",
+          "head": "A snail’s spiral",
+          "text": "A spiral has no symmetry, so it comes in two forms, each the mirror image of the other. Snails mostly keep to one: over 90% of their kinds have shells that coil to the right, clockwise as seen from the tip."
+        }
+      ],
+      "kin": [
+        { "id": "rosette-star-1", "why": "the same with one mirror" },
+        { "id": "rosette-2", "why": "next in the row: a half-turn" },
+        { "id": "trivial-1", "why": "no symmetry, on a sphere" },
+        { "id": "wp-o", "why": "repeats and no other symmetry" }
+      ],
+      "sources": [
+        { "t": "Mirror writing (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Mirror_writing" },
+        { "t": "Gastropod shell (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Gastropod_shell" },
+        { "t": "List of planar symmetry groups (Wikipedia)", "u": "https://en.wikipedia.org/wiki/List_of_planar_symmetry_groups" }
+      ]
+    },
+    "rosette-2": {
+      "name": "The half-turn",
+      "hook": "A half-turn about one point and no mirror, as in the letters N, S and Z: the plainest way to look the same from either end.",
+      "family": "kind-rosette",
+      "events": [
+        {
+          "y": 1801,
+          "who": [],
+          "head": "The Union Flag is left with a half-turn",
+          "text": "The second Union Flag dates from 1 January 1801. Its crosses of St Patrick and St Andrew are set like a pinwheel, so it has a half-turn and no mirror. There is a right way up, and turning a wrongly hung flag round does not mend it."
+        }
+      ],
+      "links": [
+        {
+          "field": "games",
+          "head": "Court cards with two heads",
+          "text": "For most of their history court cards had a head and feet, and a player who turned one upright showed what was held. In the 18th century the Trappola and Tarocco Bolognese packs became the first to read the same from either end."
+        },
+        {
+          "field": "everyday",
+          "head": "The grid of a crossword",
+          "text": "In an American crossword the black squares must keep their pattern when the grid is turned upside down: the grid has a half-turn, and no mirror is asked for. French grids need not be symmetric, and Swedish ones mostly are not."
+        },
+        {
+          "field": "art",
+          "who": ["lai-zhide"],
+          "head": "Yin and yang",
+          "text": "The Ming author Lai Zhide, who died in 1604, drew yin and yang as two interlocking spirals. In the familiar figure a half-turn carries the dark half onto the light one: the outline has this symmetry, and the two colours change places."
+        }
+      ],
+      "kin": [
+        { "id": "rosette-star-2", "why": "the same with two mirrors" },
+        { "id": "rosette-3", "why": "next in the row: a third of a turn" },
+        { "id": "wp-2222", "why": "a wallpaper built of such half-turns" },
+        { "id": "222", "why": "three such half-turns on a sphere" }
+      ],
+      "sources": [
+        { "t": "Union Jack (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Union_Jack" },
+        { "t": "Face card (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Face_card" },
+        { "t": "Crossword (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Crossword" },
+        { "t": "Taijitu (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Taijitu" }
+      ]
+    },
+    "rosette-3": {
+      "name": "The triskelion",
+      "hook": "A third of a turn about one point and no mirror: three legs, three arms or three spirals that chase one another round a centre.",
+      "family": "kind-rosette",
+      "events": [
+        {
+          "y": 1932,
+          "who": [],
+          "head": "The three legs of Man become a flag",
+          "text": "Three armoured legs, the arms of the King of Mann in a roll of about 1280, become the Isle of Man’s official flag on 1 December 1932. Since 1968 its feet all face clockwise. Sicily’s carry a head of Medusa, which no third of a turn spares."
+        }
+      ],
+      "links": [
+        {
+          "field": "biology",
+          "y": 1976,
+          "who": ["pearse"],
+          "head": "A three-legged protein",
+          "text": "Clathrin, first isolated by Barbara Pearse in 1976, is a protein in the shape of a triskelion. In a cell the triskelia link into a cage of hexagons and pentagons round a small parcel, like the panels of a football."
+        },
+        {
+          "field": "craft",
+          "head": "Three commas on a drum",
+          "text": "The Japanese mitsudomoe is three comma-shaped swirls that chase round a circle. It is closely tied to Shinto shrines, those of Hachiman above all, and is painted on the skins of taiko drums."
+        },
+        {
+          "field": "everyday",
+          "who": ["anderson-g"],
+          "head": "The recycling sign, as printed",
+          "text": "As most often printed today, the three arrows of the recycling sign all fold over the same way, and the sign has this symmetry. In Gary Anderson’s design two arrows fold one way and the third the other: no symmetry at all."
+        }
+      ],
+      "kin": [
+        { "id": "rosette-star-3", "why": "the same with three mirrors" },
+        { "id": "rosette-6", "why": "twice as many turns" },
+        { "id": "wp-333", "why": "a wallpaper built of such turns" },
+        { "id": "332", "why": "the turns of a tetrahedron" }
+      ],
+      "sources": [
+        { "t": "Triskelion (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Triskelion" },
+        { "t": "Flag of the Isle of Man (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Flag_of_the_Isle_of_Man" },
+        { "t": "Clathrin (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Clathrin" },
+        { "t": "Recycling symbol (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Recycling_symbol" }
+      ]
+    },
+    "rosette-4": {
+      "name": "One pinwheel",
+      "hook": "A quarter-turn about one point and no mirror: four arms that all bend the same way round, as on a toy windmill.",
+      "family": "kind-rosette",
+      "events": [],
+      "links": [
+        {
+          "field": "everyday",
+          "head": "The toy on a stick",
+          "text": "A pinwheel, called a windmill outside North America, is a wheel of paper curls pinned to a stick and made to spin when blown upon. With four sails, all curled the same way, it has four turns and no mirror."
+        },
+        {
+          "field": "craft",
+          "head": "The lauburu",
+          "text": "The Basque lauburu is a cross of four comma-shaped heads; its name means four heads. Each arm can be drawn with three sweeps of a compass. It is drawn facing left or facing right, and the two forms are mirror images of each other."
+        },
+        {
+          "field": "computing",
+          "who": ["pratt"],
+          "head": "A logo that reads four ways",
+          "text": "The mark of the computer maker Sun Microsystems fits four copies of the word sun into a square that reads the same after a quarter-turn. Vaughan Pratt of Stanford designed it; later it was stood on one corner."
+        }
+      ],
+      "kin": [
+        { "id": "rosette-star-4", "why": "the same with four mirrors" },
+        { "id": "rosette-2", "why": "half as many turns" },
+        { "id": "wp-442", "why": "a quilt of such pinwheels" },
+        { "id": "432", "why": "the turns of a cube" }
+      ],
+      "sources": [
+        { "t": "Pinwheel (toy) (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Pinwheel_(toy)" },
+        { "t": "Lauburu (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Lauburu" },
+        { "t": "Sun Microsystems (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Sun_Microsystems" }
+      ]
+    },
+    "rosette-5": {
+      "name": "The periwinkle",
+      "hook": "A fifth of a turn about one point and no mirror: the first rosette, counting up, that no wallpaper can hold about any of its points.",
+      "family": "kind-rosette",
+      "events": [
+        {
+          "y": 1952,
+          "who": ["weyl"],
+          "head": "Weyl sets a periwinkle beside a geranium",
+          "text": "In his book Symmetry, Hermann Weyl shows two flowers of five petals. The geranium has five mirrors. The periwinkle, Vinca herbacea, has none, “owing to the asymmetry of its petals”: each is skewed the same way round."
+        }
+      ],
+      "links": [
+        {
+          "field": "nature",
+          "head": "A bud wound one way",
+          "text": "In a periwinkle’s bud every petal lies outside its neighbour on one edge and inside its neighbour on the other, all the way round. Botanists call the arrangement contorted. A fifth of a turn leaves it as it was, and no mirror does."
+        },
+        {
+          "field": "art",
+          "y": 1997,
+          "head": "Hong Kong’s bauhinia",
+          "text": "The flag of Hong Kong, first hoisted seconds after midnight on 1 July 1997, bears a white flower of five petals “turning in a clockwise direction”, each with a red star. Tao Ho designed it."
+        }
+      ],
+      "kin": [
+        { "id": "rosette-star-5", "why": "the same with five mirrors" },
+        { "id": "rosette-4", "why": "the one before it in the row" },
+        { "id": "rosette-6", "why": "next in the row" },
+        { "id": "532", "why": "the turns of an icosahedron" }
+      ],
+      "sources": [
+        { "t": "H. Weyl, Symmetry (Princeton University Press, 1952; Internet Archive)", "u": "https://archive.org/details/symmetry0000herm" },
+        { "t": "Aestivation (botany) (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Aestivation_(botany)" },
+        { "t": "Flag of Hong Kong (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Flag_of_Hong_Kong" },
+        { "t": "Crystallographic restriction theorem (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Crystallographic_restriction_theorem" }
+      ]
+    },
+    "rosette-6": {
+      "name": "Six turns, no mirror",
+      "hook": "A sixth of a turn about one point and no mirror. No one’s name is on it; a sixth is the smallest turn that a wallpaper allows.",
+      "family": "kind-rosette",
+      "events": [],
+      "links": [
+        {
+          "field": "biology",
+          "head": "Six proteins round a pore",
+          "text": "A connexon is a ring of six connexin proteins round a pore. Two rings, from two neighbouring cells, join into a channel between them; such channels help the heart beat in step. No protein is its own mirror image, so the ring has no mirror."
+        },
+        {
+          "field": "everyday",
+          "y": 1858,
+          "head": "The iris of a lens",
+          "text": "A camera’s iris is a ring of overlapping blades; one of 1858, by Harrison and Schnitzer, had six. With each blade lying over the next the same way round, the ring has six turns and no mirror, though the hole it leaves has six mirrors too."
+        }
+      ],
+      "kin": [
+        { "id": "rosette-star-6", "why": "the same with six mirrors" },
+        { "id": "rosette-3", "why": "half as many turns" },
+        { "id": "rosette-2", "why": "a third as many turns" },
+        { "id": "wp-632", "why": "a wallpaper built on such turns" }
+      ],
+      "sources": [
+        { "t": "Connexon (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Connexon" },
+        { "t": "Diaphragm (optics) (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Diaphragm_(optics)" },
+        { "t": "Crystallographic restriction theorem (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Crystallographic_restriction_theorem" }
+      ]
+    },
+    "rosette-star-1": {
+      "name": "One mirror line",
+      "hook": "One mirror line and nothing else: the symmetry of a heart, an arrow and the capital letters A, M, T, U, V, W and Y.",
+      "family": "kind-rosette",
+      "events": [
+        {
+          "y": 1772,
+          "when": "probably 1772",
+          "who": ["haydn"],
+          "head": "Haydn writes a minuet that runs backwards",
+          "text": "In his Symphony No. 47 Joseph Haydn writes a minuet whose second part is the first played backwards, and a trio made the same way. Set out along a line of time, each has a mirror at its middle. The symphony is nicknamed The Palindrome."
+        },
+        {
+          "y": 1886,
+          "who": ["mach"],
+          "head": "Mach sorts the alphabet by symmetry",
+          "text": "In a book on the senses Ernst Mach, professor of physics in Prague, sorts 24 capital letters: ten have an upright mirror, five a level one, three a half-turn and six nothing. Children, he notes, keep confusing b with d, but not b with p."
+        }
+      ],
+      "links": [
+        {
+          "field": "everyday",
+          "head": "Words with a mirror",
+          "text": "In plain capitals MUM and TOOT have a mirror down the middle: each letter has one, and the word reads the same both ways. BOOK and CHOICE have a mirror along the line of writing instead."
+        },
+        {
+          "field": "art",
+          "y": 1976,
+          "head": "ABBA’s turned B",
+          "text": "The logo of ABBA, designed by Rune Söderqvist in 1976, turns one B to face the other, and the name gains a mirror down its middle. The idea came from a photograph for which Benny Andersson had held his letter the wrong way round."
+        },
+        {
+          "field": "topology",
+          "head": "Half a plane",
+          "text": "Folded along its mirror, the plane becomes a half-plane with the mirror for its edge."
+        }
+      ],
+      "kin": [
+        { "id": "rosette-1", "why": "the same without the mirror" },
+        { "id": "rosette-star-2", "why": "the same with a second mirror" },
+        { "id": "star-hemi", "why": "the same one mirror, on a sphere" },
+        { "id": "wp-star-star", "why": "a wallpaper of such mirror lines" }
+      ],
+      "sources": [
+        { "t": "Symphony No. 47 (Haydn) (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Symphony_No._47_(Haydn)" },
+        { "t": "E. Mach, Beiträge zur Analyse der Empfindungen (Jena, 1886; Internet Archive)", "u": "https://archive.org/details/b2229448x" },
+        { "t": "ABBA (Wikipedia)", "u": "https://en.wikipedia.org/wiki/ABBA" }
+      ]
+    },
+    "rosette-star-2": {
+      "name": "The rectangle",
+      "hook": "Two mirrors crossing at right angles, and the half-turn they make together: the symmetry of a rectangle and of the letters H, I, O and X.",
+      "family": "kind-rosette",
+      "events": [
+        {
+          "y": 1887,
+          "who": [],
+          "head": "Hooker patents a mirror that does not reverse",
+          "text": "John Joseph Hooker is granted a patent for a non-reversing mirror: two mirrors joined at their edges at a right angle. The view straight into the corner is reflected twice, which makes a half-turn, so it shows a face as others see it."
+        }
+      ],
+      "links": [
+        {
+          "field": "games",
+          "head": "A court with two equal ends",
+          "text": "A tennis court is 78 feet long, and its net divides it into two equal ends; a mark at the middle of each baseline halves it the other way. The lines have two mirrors and a half-turn, so they favour neither end."
+        },
+        {
+          "field": "topology",
+          "head": "Folded in four",
+          "text": "A sheet of paper folded in half and in half again is this rosette folded on its two mirrors: a quarter is left, with a square corner where the folds meet. Whatever is cut from the folded sheet shows four times when it is opened."
+        }
+      ],
+      "kin": [
+        { "id": "rosette-2", "why": "the same without its mirrors" },
+        { "id": "rosette-star-1", "why": "one of its two mirrors alone" },
+        { "id": "wp-star-2222", "why": "four such corners round a rectangle" },
+        { "id": "star-222", "why": "the same with a third mirror" }
+      ],
+      "sources": [
+        { "t": "Non-reversing mirror (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Non-reversing_mirror" },
+        { "t": "Tennis court (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Tennis_court" },
+        { "t": "List of planar symmetry groups (Wikipedia)", "u": "https://en.wikipedia.org/wiki/List_of_planar_symmetry_groups" }
+      ]
+    },
+    "rosette-star-3": {
+      "name": "The equilateral triangle",
+      "hook": "Three mirrors through one point, 60° apart: the symmetry of an equilateral triangle, and of signs meant to look alike from every side.",
+      "family": "kind-rosette",
+      "events": [
+        {
+          "y": 1909,
+          "who": [],
+          "head": "Daimler’s sons propose a three-pointed star",
+          "text": "Gottlieb Daimler once marked his house on a postcard to his wife with a three-pointed star. In 1909, nine years after his death, his sons Paul and Adolf propose it as the firm’s mark; the board agrees in June. It first appears in 1910."
+        },
+        {
+          "y": 1966,
+          "who": [],
+          "head": "Baldwin designs a sign with no meaning",
+          "text": "Charles Baldwin, an engineer at Dow Chemical, develops the biohazard sign. It is to be symmetrical, so as to look the same from all angles of approach, and new: “We wanted something that was memorable but meaningless”."
+        }
+      ],
+      "links": [
+        {
+          "field": "physics",
+          "y": 1946,
+          "head": "The radiation trefoil",
+          "text": "The warning sign for radiation, three blades about a disc, was designed in 1946 at the Radiation Laboratory of the University of California, Berkeley, at first in magenta on blue. The blades are set 60° apart."
+        },
+        {
+          "field": "chemistry",
+          "head": "Flat molecules of four atoms",
+          "text": "In boron trifluoride three fluorine atoms sit at the corners of an equilateral triangle with the boron at its centre, all in one plane. The carbonate and nitrate ions have the same shape."
+        }
+      ],
+      "kin": [
+        { "id": "rosette-3", "why": "the same without its mirrors" },
+        { "id": "rosette-star-6", "why": "twice as many mirrors" },
+        { "id": "wp-star-333", "why": "three such corners round a triangle" },
+        { "id": "star-332", "why": "the mirrors of a tetrahedron" }
+      ],
+      "sources": [
+        { "t": "Daimler-Motoren-Gesellschaft (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Daimler-Motoren-Gesellschaft" },
+        { "t": "Hazard symbol (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Hazard_symbol" },
+        { "t": "Trigonal planar molecular geometry (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Trigonal_planar_molecular_geometry" }
+      ]
+    },
+    "rosette-star-4": {
+      "name": "The square",
+      "hook": "Four mirrors through one point, 45° apart: the eight symmetries of a square, and of a cross with four equal arms.",
+      "family": "kind-rosette",
+      "events": [
+        {
+          "y": 1864,
+          "who": [],
+          "head": "Geneva adopts a red cross on white",
+          "text": "The Geneva Convention of 1864 declares a red cross on a white ground its sign of protection. The revision of 1906 records that the sign was formed by reversing the colours of the Swiss flag; no clear evidence of that origin has been found."
+        }
+      ],
+      "links": [
+        {
+          "field": "everyday",
+          "head": "A square flag",
+          "text": "The Swiss flag is square, so the whole flag has the four mirrors, not only its cross. The only other square national flag is Vatican City’s. The arms of the cross are one-sixth longer than they are wide, a proportion fixed since 1889."
+        },
+        {
+          "field": "games",
+          "head": "Noughts and crosses",
+          "text": "The board of noughts and crosses has the square’s eight symmetries. So there are only three first moves, a corner, an edge or the centre, and 765 positions that differ in essence."
+        },
+        {
+          "field": "number",
+          "head": "One magic square",
+          "text": "The numbers 1 to 9 fill a square of nine cells so that every row, column and diagonal adds to 15 in one way only: the Lo Shu of Chinese legend. Turned or mirrored, it shows in eight versions, one for each symmetry of the square."
+        }
+      ],
+      "kin": [
+        { "id": "rosette-4", "why": "the same without its mirrors" },
+        { "id": "rosette-star-2", "why": "half as many mirrors" },
+        { "id": "wp-star-442", "why": "a triangle with two such corners" },
+        { "id": "star-432", "why": "the mirrors of a cube" }
+      ],
+      "sources": [
+        { "t": "Emblems of the International Red Cross and Red Crescent Movement (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Emblems_of_the_International_Red_Cross_and_Red_Crescent_Movement" },
+        { "t": "Flag of Switzerland (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Flag_of_Switzerland" },
+        { "t": "Tic-tac-toe (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Tic-tac-toe" },
+        { "t": "Lo Shu Square (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Lo_Shu_Square" }
+      ]
+    },
+    "rosette-star-5": {
+      "name": "The five-pointed star",
+      "hook": "Five mirrors through one point, 36° apart: the plan of a starfish, of a flower of the rose family and of the seed chambers of an apple.",
+      "family": "kind-rosette",
+      "events": [
+        {
+          "y": 1941,
+          "who": [],
+          "head": "The Pentagon keeps a shape its site gave it",
+          "text": "Ground is broken for the Pentagon. Its first site was roughly five-sided, and the building was planned to fit. President Roosevelt chose another site; the five sides stayed, because he liked them and a redesign would have been costly."
+        }
+      ],
+      "links": [
+        {
+          "field": "biology",
+          "head": "A starfish begins with one mirror",
+          "text": "A starfish is built on a plan of five mirrors, as are sea urchins and sand dollars. Its larva is not: it has one mirror, like its ancestors, and the side of the adult that bears the mouth grows from the larva’s left side."
+        },
+        {
+          "field": "nature",
+          "head": "Fives in the rose family",
+          "text": "The flowers of the rose family generally have five sepals and five petals about the centre. An apple, of the same family, usually has five seed chambers, which show as a ring when it is cut across."
+        },
+        {
+          "field": "crystals",
+          "y": 1938,
+          "who": ["weyl"],
+          "head": "Weyl on flowers and crystals",
+          "text": "Showing a hawthorn flower to an audience in Washington in 1938, Hermann Weyl says: “The symmetry of 5 is most frequent among flowers.” He stresses it, he adds, because it never occurs among crystals."
+        },
+        {
+          "field": "number",
+          "head": "The pentagram",
+          "text": "Drawn with five straight strokes, the star cuts each of its own lines in the golden ratio. The followers of Pythagoras used it as a sign by which to know one another."
+        }
+      ],
+      "kin": [
+        { "id": "rosette-5", "why": "the same without its mirrors" },
+        { "id": "rosette-star-6", "why": "next in the row: the snowflake" },
+        { "id": "star-532", "why": "the mirrors of an icosahedron" },
+        { "id": "star-225", "why": "a five-sided prism’s mirrors" }
+      ],
+      "sources": [
+        { "t": "Echinoderm (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Echinoderm" },
+        { "t": "The Pentagon (Wikipedia)", "u": "https://en.wikipedia.org/wiki/The_Pentagon" },
+        { "t": "Rosaceae (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Rosaceae" },
+        { "t": "Pentagram (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Pentagram" }
+      ]
+    },
+    "rosette-star-6": {
+      "name": "The snowflake",
+      "hook": "Six mirrors through one point, 30° apart: the plan of a snow crystal, of the benzene ring and of the common six-sided nut.",
+      "family": "kind-rosette",
+      "events": [
+        {
+          "y": 1611,
+          "who": ["kepler"],
+          "head": "Kepler gives his patron a book about nothing",
+          "text": "On the Charles Bridge in Prague, with no New Year’s gift for his patron, Johannes Kepler sees snow on his coat. His pamphlet asks why no flake has five or seven sides, puns on nix, snow, and nichts, nothing, and ends without an answer."
+        },
+        {
+          "y": 1885,
+          "who": ["bentley"],
+          "head": "Bentley photographs a snow crystal",
+          "text": "On 15 January 1885 Wilson Bentley, 19, of Jericho in Vermont, photographs his first snowflake, through a microscope joined to a bellows camera. He goes on to make more than 5,000 pictures and to argue that no two crystals are alike."
+        },
+        {
+          "y": 1936,
+          "who": ["nakaya"],
+          "head": "Nakaya grows a snow crystal on a rabbit hair",
+          "text": "On 12 March 1936 Ukichiro Nakaya, of Hokkaido University, makes the first artificial snow crystal, on the tip of a single hair of rabbit fur. He had photographed 3,000 natural ones: snow crystals, he wrote, are “letters sent from heaven”."
+        }
+      ],
+      "links": [
+        {
+          "field": "chemistry",
+          "y": 1929,
+          "who": ["kekule", "lonsdale"],
+          "head": "The benzene ring",
+          "text": "August Kekulé proposed in 1865 that benzene is a ring of six carbon atoms. In 1929 Kathleen Lonsdale proved by X-ray diffraction that the ring is flat. She was later one of the first two women elected to the Royal Society."
+        },
+        {
+          "field": "everyday",
+          "head": "Six sides for a spanner",
+          "text": "Nuts were first made square. The hexagon is now the commonest shape: six sides let a tool come at the nut from many angles, and a sixth of a turn brings the next side round."
+        },
+        {
+          "field": "nature",
+          "head": "Never quite six mirrors",
+          "text": "Snow crystals take their six sides from the hexagonal crystal structure of ice, but real ones are never perfectly symmetrical. Studies suggest that fewer than one in a thousand has the ideal shape."
+        }
+      ],
+      "kin": [
+        { "id": "rosette-6", "why": "the same without its mirrors" },
+        { "id": "rosette-star-3", "why": "half as many mirrors" },
+        { "id": "rosette-star-5", "why": "the one before it in the row" },
+        { "id": "wp-star-632", "why": "a triangle with one such corner" }
+      ],
+      "sources": [
+        { "t": "J. Howarth, Johannes Kepler on snowflakes (St Edmund Hall, Oxford, 2019)", "u": "https://www.seh.ox.ac.uk/blog/johannes-kepler-on-snowflakes" },
+        { "t": "Wilson Bentley (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Wilson_Bentley" },
+        { "t": "Ukichiro Nakaya (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Ukichiro_Nakaya" },
+        { "t": "Kathleen Lonsdale (Wikipedia)", "u": "https://en.wikipedia.org/wiki/Kathleen_Lonsdale" }
+      ]
+    }
+  },
+  "people": {
+    "leonardo": { "name": "Leonardo da Vinci", "born": 1452, "died": 1519, "tag": "painter, engineer and architect" },
+    "brewster": { "name": "David Brewster", "born": 1781, "died": 1868, "tag": "physicist and inventor" },
+    "weyl": { "name": "Hermann Weyl", "born": 1885, "died": 1955, "tag": "mathematician, Zürich and Princeton" },
+    "coxeter": { "name": "H. S. M. Coxeter", "born": 1907, "died": 2003, "tag": "geometer, Toronto" },
+    "conway": { "name": "John Conway", "born": 1937, "died": 2020, "tag": "mathematician, Cambridge and Princeton" },
+    "burgiel": { "name": "Heidi Burgiel", "born": 1968, "died": null, "tag": "mathematician, Massachusetts" },
+    "goodman-strauss": { "name": "Chaim Goodman-Strauss", "born": 1967, "died": null, "tag": "geometer, Arkansas and MoMath" },
+    "shechtman": { "name": "Dan Shechtman", "born": 1941, "died": null, "tag": "materials scientist, Technion" },
+    "kepler": { "name": "Johannes Kepler", "born": 1571, "died": 1630, "tag": "astronomer and mathematician" },
+    "anderson-g": { "name": "Gary Anderson", "born": 1947, "died": null, "tag": "graphic designer and architect" },
+    "haydn": { "name": "Joseph Haydn", "born": 1732, "died": 1809, "tag": "composer, Eszterháza and Vienna" },
+    "mach": { "name": "Ernst Mach", "born": 1838, "died": 1916, "tag": "physicist and philosopher, Prague" },
+    "lai-zhide": { "name": "Lai Zhide", "born": 1525, "died": 1604, "tag": "author, Ming China" },
+    "pearse": { "name": "Barbara Pearse", "born": 1948, "died": null, "tag": "biological scientist, Britain" },
+    "pratt": { "name": "Vaughan Pratt", "born": 1944, "died": null, "tag": "computer scientist, Stanford" },
+    "bentley": { "name": "Wilson Bentley", "born": 1865, "died": 1931, "tag": "snow photographer, Vermont" },
+    "nakaya": { "name": "Ukichiro Nakaya", "born": 1900, "died": 1962, "tag": "physicist, Hokkaido" },
+    "kekule": { "name": "August Kekulé", "born": 1829, "died": 1896, "tag": "chemist, Ghent and Bonn" },
+    "lonsdale": { "name": "Kathleen Lonsdale", "born": 1903, "died": 1971, "tag": "crystallographer and pacifist" }
+  }
+}

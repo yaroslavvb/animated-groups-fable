@@ -1973,7 +1973,79 @@ there and on the Intel.
 on the mini, skipped at his word of 3 Dec.
 
 **Still open in this session:** the rosette groups, his ask of 09:48 (*"add the rosette groups ... support. Maybe
-it could just use the dot "." notation and also add the section in the catalog"*); and his older notes of what
-is seen and pressed: the cuffs shown while the scissors are on only (5 Dec, 00:02), two fingers with the Option
+it could just use the dot "." notation and also add the section in the catalog"*; built since: the next entry); and
+his older notes of what is seen and pressed: the cuffs shown while the scissors are on only (5 Dec, 00:02), two fingers with the Option
 key to turn the pattern in Chrome (4 Dec, 23:02), the weave of `∗2223` in more colours (4 Dec, 14:19), Pebbles
 on `2∗2` (4 Dec, 15:06).
+
+## Sat 5 Dec 2026, 09:48, in the session: the rosette groups
+
+(Session `cca6d512`, on the Intel: https://spacesheep.dev/sessions/claude-code/cca6d512-2c66-5f58-82ed-918c40e3b6f9 .)
+
+His words, typed into the session while the morning's notes were being built:
+
+> Also, add the rosette groups (https://en.wikipedia.org/wiki/List_of_planar_symmetry_groups) support. Maybe it
+> could just use the dot "." notation and also add the section in the catalog. For the visualizations, feel free
+> to omit the ones that don't make sense, but . (infinite eucledian) and the jets pattern is the most important
+> visualizations
+
+What was made of each part (README, "Rosettes: the groups that keep one point", has the reasons):
+
+1. **"add the rosette groups ... support".** The groups of the plane that keep one point: `n•` (n turns), `∗n•`
+   (n turns and n mirrors), `•` (the plane with no symmetry) and `∗•` (one mirror), for every order to 99. Each is
+   flat and rigid: the plane about its point, a drag that slides it and keeps the point in sight, Play that turns
+   it about the point, a 3D figure (a cone, a wedge, the plane, a half-plane), words under the picture and on
+   the ⓘ's card. Nothing to cut and nothing to zip.
+2. **"Maybe it could just use the dot "." notation".** It does: a signature that ends in a dot (or a bullet) is
+   a rosette. `5.` `*5.` `.` `*.` `(12).`; the page writes `5•` `∗5•` `•` `∗•` `(12)•`; an address reads `#k=5.`.
+   A lone `5` is still Thurston's teardrop, and now offers `5•` first. The gray examples of the empty field show
+   one, so that the dot can be found: `23i, 33s, 5., o33` (the `5.` in the place of `2346`).
+3. **"and also add the section in the catalog".** An eighth bag in the book, after the spheres: twelve rosettes,
+   `n•` and `∗n•` for n from 1 to 6, on six trays by their turn. Each has a card of its own behind the ⓘ, and the
+   kind has one: thirteen new cards. An AI agent wrote them from pages it opened (`cards/rosettes.checks.md` is
+   its record, claim by claim); I read them again, and a second agent opened some twenty of the claims afresh
+   (`cards/rosettes.review.md`). No person has read them.
+4. **"feel free to omit the ones that don't make sense".** A rosette has three prints: the Jets, the Fluid and
+   the Commas. The chainmail, the Weave, Kagome and Pebbles are left out: they are made of cells about many
+   copies of a feature, or of bands along closed geodesics, and a rosette has one point and no closed geodesic.
+5. **". (infinite eucledian)".** `.` alone opens the whole plane, with nothing on it: three jets in three
+   colours, each blowing past the middle; in the Fluid, a plane to draw on.
+6. **"the jets pattern is the most important".** A rosette opens in the Jets. The point's stream blows out and
+   round; the dot, which is where the plane runs off to, has jets of its own that stand on a ring at the edge of
+   sight and blow in, turned the other way, so that two colours meet and roll up between them. The picture has
+   the rosette's symmetry and no more (measured). Where the fluid cannot carry the symmetries, beyond `(12)•` and
+   `∗6•`, a rosette has its commas alone.
+
+**His to judge** (README has the list with reasons): the dot only at the very end and only after one point; the
+dot as a feature with its own colour and jets that blow in; one mirror standing upright; the fluid ending in a
+soft edge a little beyond the picture; the limit of twelve symmetries; the Jets as the opening print and three
+prints in all; no seep; Play as a turn; the fence at four fifths; the 3D figures; the catalog's section kept on
+this page and not put into the showcase; the twelve chosen and the eight the bag shows; the rose colour and the
+signs; a lone `5` offering `5•`; `5.` among the field's gray examples in the place of `2346`; the cards written by
+an agent from sources and read again by agents, by no person yet.
+
+**Checked.** On the mini: `node --test`, 675 of 675; the whole of `tools/check.mjs`, 1115 checks in 68 sections, 1098 of
+the 1098 judged there pass and 17 are `n/a` (frame timing, which the mini's headless Chrome cannot be held to). The
+section "the rosettes" has 22 checks, `test/rosettes.test.js` 15 tests. On the Intel: that section and the one on
+the field's gray examples again, and the pictures and cards looked at on a desk and at a phone's width.
+
+**Not tried:** a real phone, the iPad, Safari; the 120 Hz run on the mini, skipped at his word of 3 Dec.
+
+**Still open in this session**, of what is seen and pressed. At about 16:27, while the rosettes were being
+finished, he typed: *"Once. That's finished. Continue. Look at the hiq notes for the user interface suggestions,
+and continue implementing them."* So these are next, each to have its own entry here when it is built.
+
+- His notes of that afternoon (Sat 5 Dec; the transcripts are imperfect): the ⓘ's key jumping when the Surface
+  takes the Pattern's place, where he wants it to stay in the bottom right corner (15:57); the catalog's sheet a
+  little translucent, so that the surface a key opens can be seen behind it (15:36, correcting 15:32); sparks
+  from the pencil's strokes in the Jets and the Fluid (15:35); the jets taking turns, there and not there or in
+  black ink, out of step with one another (15:49); two fingers on a frieze sliding it along only, the strip kept
+  in the middle (15:37); a layout for a screen lying on its side, the controls beside the picture, after `222f`
+  on his iPad needed a scroll to reach the lower controls (16:22); the 3D Surface of `∗222`, which he thinks
+  should be read again against the mathematics (16:25).
+- Older: the cuffs shown while the scissors are on only, with a smooth change (5 Dec, 00:02); two fingers with
+  the Option key turning the pattern in Chrome on a Mac (4 Dec, 23:02); the weave of `∗2223` in more colours
+  (4 Dec, 14:19); Pebbles on the sphere `2∗2` (4 Dec, 15:06).
+- Read and left to the other session, whose field they are (sharpness, measurement, a log): the Jets' pixels in
+  the Klein view (15:15 and 15:45), `∗532`'s Jets beside the wallpapers' (15:38), the zoom of `3∗3` (15:39), a
+  log of skips with the device's name (16:05).

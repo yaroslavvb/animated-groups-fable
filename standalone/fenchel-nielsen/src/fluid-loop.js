@@ -284,12 +284,19 @@ export function createFluidLoop(deps) {
     if (deps.onSyncMarksUI) deps.onSyncMarksUI();
   }
 
+  /**
+   * The engine's numbers under the Jets, on this domain. A rosette's plane has no ground to fill: it is dark where no
+   * ink has come, and its ink thins out towards the edge of its fluid. A seep would lay a dim floor all the way to
+   * that edge and draw it as a line.
+   */
+  const jetEngineFor = (domain) => (domain && domain.rosette ? { ...JET_ENGINE, seep: 0 } : JET_ENGINE);
+
   /** Put a look of the Jets on (`glow` or `fill`). The ink that is in the picture stays, and goes on under the new rule. */
   function setJetsLook(name, quiet = false) {
     const next = name === 'fill' ? 'fill' : 'glow';
     if (next !== jetsLook || JET_TUNE.flash !== (next === 'glow' ? 1 : 0)) {
       jetsLook = setJetLook(next);
-      if (deps.getPrintKind() === 'jets') { fluidGL.setTuning(JET_ENGINE); fluidNeedsRender = true; reqFrame('jets-look'); }
+      if (deps.getPrintKind() === 'jets') { fluidGL.setTuning(jetEngineFor(fluidDomain)); fluidNeedsRender = true; reqFrame('jets-look'); }
     }
     syncFluidUI();
     if (!quiet && deps.onJetsLook) deps.onJetsLook(jetsLook);
@@ -414,7 +421,7 @@ export function createFluidLoop(deps) {
       fluidDomainTopo = staged.topo;
       lastDomainRebuildFrame = stepFrame;
       const printKind = deps.getPrintKind();
-      fluidGL.setTuning(printKind === 'jets' ? JET_ENGINE : null);
+      fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(staged.domain) : null);
       fluidGL.setDomain(staged.domain, { preserve: true, remapM, burst: printKind === 'fluid' });
       jetSet = printKind === 'jets' ? carryJets(jetSet, staged.jets || buildJets(m, staged.domain)) : null;
       fluidNeedsRender = true;
@@ -520,7 +527,7 @@ export function createFluidLoop(deps) {
       lastDomainRebuildFrame = stepFrame;
       if (!fluidGL.isActive()) fluidGL.setVisible(true);
       const printKind = deps.getPrintKind();
-      fluidGL.setTuning(printKind === 'jets' ? JET_ENGINE : null);
+      fluidGL.setTuning(printKind === 'jets' ? jetEngineFor(next) : null);
       fluidGL.setDomain(next, { preserve, remapM, burst: printKind === 'fluid' });
       jetSet = printKind === 'jets' ? carryJets(jetSet, buildJets(m, next)) : null;
       fluidNeedsRender = true;
@@ -1006,7 +1013,7 @@ export function createFluidLoop(deps) {
     Object.assign(JET_ENGINE, o.engine || {});
     if (o.sparks && typeof fluidGL.setSparkLook === 'function') fluidGL.setSparkLook(o.sparks);
     if (deps.getPrintKind() === 'jets') {
-      fluidGL.setTuning(JET_ENGINE);
+      fluidGL.setTuning(jetEngineFor(fluidDomain));
       const m = deps.getModel();
       if (fluidDomain && m) jetSet = carryJets(jetSet, buildJets(m, fluidDomain));
     }

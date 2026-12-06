@@ -27,19 +27,22 @@ import {
   sigWidth, widthClass, PEEK_WIDE, peekOf, peekPlain, PEEK_SWAP, hasMore, CELLS, GAP, BAG_MIN, BAG_MAX, rowsOf, bagLayout,
   BOARDS, TRAY_WIDE, traysOf, TRAY, trayLayout,
 } from '../src/famous.js';
-import { SOURCE, TARGET, render, whyOf, EXCLUDED_CATEGORIES } from '../tools/build-famous.mjs';
+import { SOURCE, OWN, TARGET, render, whyOf, listOf, EXCLUDED_CATEGORIES } from '../tools/build-famous.mjs';
 
+// (the showcase's data, and the list the page is made of: the showcase's with this page's own groups set in, the
+// rosettes, which the showcase does not have: famous-own.json, his ask of Sat 5 Dec 2026)
 const showcase = JSON.parse(fs.readFileSync(SOURCE, 'utf8'));
-const selectorCats = showcase.categories.filter((c) => !EXCLUDED_CATEGORIES.has(c.id));
-const selectorEntries = showcase.entries.filter((e) => !EXCLUDED_CATEGORIES.has(e.categoryId));
+const list = listOf();
+const selectorCats = list.categories.filter((c) => !EXCLUDED_CATEGORIES.has(c.id));
+const selectorEntries = list.entries.filter((e) => !EXCLUDED_CATEGORIES.has(e.categoryId));
 /** The strict-superset reader, as page.js hands it to the sheet. */
 const read = (ascii) => { const r = parseSignature(ascii); return r.orders ? { text: sigTextOf(r) } : { error: r.error || '' }; };
 const tree = famousTree(read);
 const css = fs.readFileSync(new URL('../src/page.css', import.meta.url), 'utf8');
 const template = fs.readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
 
-test('the list on the page is the showcase\'s list (without Thurston\'s bad orbifolds): the file is what the generator makes of the data today', () => {
-  assert.equal(fs.readFileSync(TARGET, 'utf8'), render(showcase), 'src/famous-data.js is stale: run node tools/build-famous.mjs');
+test('the list on the page is the showcase\'s list (without Thurston\'s bad orbifolds) with the page\'s own rosettes: the file is what the generator makes of the data today', () => {
+  assert.equal(fs.readFileSync(TARGET, 'utf8'), render(list), 'src/famous-data.js is stale: run node tools/build-famous.mjs');
   assert.ok(!FAMOUS.categories.some((c) => c.id === 'bad-orbifolds'), 'bad-orbifolds category is excluded from selector');
   assert.ok(!FAMOUS.entries.some((e) => e.cat === 'bad-orbifolds'), 'bad-orbifolds entries are excluded from selector');
   assert.equal(FAMOUS.entries.length, selectorEntries.length);
@@ -52,15 +55,54 @@ test('the list on the page is the showcase\'s list (without Thurston\'s bad orbi
   }
 });
 
-test('the tree: seven kinds, seventeen families, 99 groups, all 99 live', () => {
-  assert.equal(tree.cats.length, 7);
-  assert.equal(tree.cats.reduce((a, c) => a + c.subs.length, 0), 17);
-  assert.equal(tree.n, 99);
-  assert.equal(tree.live, 99);
-  assert.equal(new Set(tree.entries.map((e) => e.id)).size, 99, 'no id twice');
+test('the page\'s own groups: the twelve rosettes, set into the showcase\'s list after the spheres', () => {
+  const own = JSON.parse(fs.readFileSync(OWN, 'utf8'));
+  // (the showcase's list is in the merged one whole and in its own order; what is added is marked local)
+  assert.deepEqual(list.entries.filter((e) => !e.local).map((e) => e.id), showcase.entries.map((e) => e.id));
+  assert.deepEqual(list.categories.filter((c) => !c.local).map((c) => c.id), showcase.categories.map((c) => c.id));
+  assert.deepEqual(list.entries.filter((e) => e.local).map((e) => e.id), own.entries.map((e) => e.id));
+  assert.deepEqual(list.categories.filter((c) => c.local).map((c) => c.id), ['rosettes']);
+  assert.equal(showcase.entries.length, 103, 'the showcase is untouched: 103');
+  assert.ok(!showcase.entries.some((e) => /rosette/.test(e.id)) && !showcase.categories.some((c) => c.id === 'rosettes'), 'the showcase has no rosette of its own (if it gains them, famous-own.json goes)');
+  // (where they stand: the kind after the spheres, its groups after the spheres' last)
+  const cats = FAMOUS.categories.map((c) => c.id);
+  assert.equal(cats.indexOf('rosettes'), cats.indexOf('spherical') + 1);
+  const at = FAMOUS.entries.map((e) => e.cat);
+  assert.equal(at.indexOf('rosettes'), at.lastIndexOf('spherical') + 1);
+  assert.equal(at.lastIndexOf('rosettes'), at.indexOf('friezes') - 1);
+  // (a listOf with no file of its own is the showcase alone)
+  assert.equal(listOf(SOURCE, null).entries.length, 103);
+  assert.equal(listOf(SOURCE, OWN + '.missing').categories.length, showcase.categories.length);
+  // (the twelve: n• and ∗n• for n from 1 to 6, typed with a dot; each is marked local on the page, and no other is)
+  const ro = FAMOUS.entries.filter((e) => e.cat === 'rosettes');
+  assert.deepEqual(ro.map((e) => e.sig).sort(), ['•', '2•', '3•', '4•', '5•', '6•', '∗•', '∗2•', '∗3•', '∗4•', '∗5•', '∗6•'].sort());
+  assert.deepEqual(FAMOUS.entries.filter((e) => e.local).map((e) => e.id), ro.map((e) => e.id));
+  for (const e of ro) {
+    const r = parseSignature(e.ascii), cl = classifySignature(r);
+    assert.ok(r.rosette && cl.subtype === 'rosette', e.id);
+    assert.equal(e.ascii, e.sig.replace('∗', '*').replace('•', '.'), e.id + ': typed with a star and a dot');
+    assert.equal(e.id, 'rosette-' + (cl.mirror ? 'star-' : '') + cl.n, e.id);
+    assert.equal(e.sub, cl.mirror ? 'rosette-dihedral' : 'rosette-cyclic', e.id);
+    assert.equal(e.tf, '', e.id + ': no other page draws it');
+    // (the fluid, and so the Jets, runs on every one of them: twelve symmetries at most)
+    assert.ok(cl.groupOrder <= 12, `${e.id}: ${cl.groupOrder} symmetries`);
+    assert.ok(e.name && e.aka.length >= 1, e.id);
+  }
+  // (each family begins 1, 3, 5, 6: what its bag shows, so that the fivefold ones are in sight)
+  const fam = (sub) => ro.filter((e) => e.sub === sub).map((e) => classifySignature(parseSignature(e.ascii)).n);
+  assert.deepEqual(fam('rosette-cyclic'), [1, 3, 5, 6, 2, 4]);
+  assert.deepEqual(fam('rosette-dihedral'), [1, 3, 5, 6, 2, 4]);
+});
+
+test('the tree: eight kinds, nineteen families, 111 groups, all 111 live', () => {
+  assert.equal(tree.cats.length, 8);
+  assert.equal(tree.cats.reduce((a, c) => a + c.subs.length, 0), 19);
+  assert.equal(tree.n, 111);
+  assert.equal(tree.live, 111);
+  assert.equal(new Set(tree.entries.map((e) => e.id)).size, 111, 'no id twice');
   const placed = tree.cats.flatMap((c) => c.subs.flatMap((s) => s.entries.map((e) => e.id)));
-  assert.equal(placed.length, 99, 'every entry stands in a family');
-  assert.equal(new Set(placed).size, 99, 'and in one only');
+  assert.equal(placed.length, 111, 'every entry stands in a family');
+  assert.equal(new Set(placed).size, 111, 'and in one only');
   for (const c of tree.cats) {
     assert.ok(c.title && c.badge && c.subs.length >= 1, c.id);
     assert.equal(c.n, c.subs.reduce((a, s) => a + s.n, 0), c.id);
@@ -77,16 +119,16 @@ test('the tree: seven kinds, seventeen families, 99 groups, all 99 live', () => 
     }
   }
   assert.deepEqual(tree.cats.map((c) => [c.id, c.n, c.live]), [
-    ['spherical', 14, 14], ['friezes', 7, 7], ['wallpapers', 17, 17], ['hyperbolic-triangles', 17, 17],
+    ['spherical', 14, 14], ['rosettes', 12, 12], ['friezes', 7, 7], ['wallpapers', 17, 17], ['hyperbolic-triangles', 17, 17],
     ['modular-cusped', 15, 15], ['funnels-schottky', 13, 13], ['surfaces-moduli', 16, 16],
   ]);
   // (no kind has more than four families: a family's hue is its kind's, turned once for each family before it)
   assert.ok(tree.cats.every((c) => c.subs.length <= 4), 'a fifth family would have the fourth\'s colour');
 });
 
-test('all 99 entries open through the strict-superset reader and canonical text matches everywhere', () => {
+test('all 111 entries open through the strict-superset reader and canonical text matches everywhere', () => {
   const live = tree.entries.filter((e) => e.live);
-  assert.equal(live.length, 99);
+  assert.equal(live.length, 111);
   assert.equal(tree.entries.filter((e) => !e.live).length, 0);
   for (const e of live) {
     const r = parseSignature(e.ascii);
@@ -115,20 +157,22 @@ test('all 99 entries open through the strict-superset reader and canonical text 
   assert.equal(tree.entries.find((e) => e.id === '2fstar').text, '2f*');
   assert.equal(tree.entries.find((e) => e.id === '22stari').text, '22*∞');
   assert.equal(tree.entries.find((e) => e.id === 'ooooooo').text, 'ooooooo');
+  assert.equal(tree.entries.find((e) => e.id === 'rosette-1').text, '•');
+  assert.equal(tree.entries.find((e) => e.id === 'rosette-star-5').text, '*5•');
   // (the key of the group on the page is found by this text: no two of the list may share it)
-  assert.equal(new Set(live.map((e) => e.text)).size, 99, 'two entries are written alike: both keys would be filled');
+  assert.equal(new Set(live.map((e) => e.text)).size, 111, 'two entries are written alike: both keys would be filled');
 });
 
-test('no TYPED gate blocks valid showcase entries and build-famous marks all 99 live', () => {
+test('no TYPED gate blocks valid showcase entries and build-famous marks all 111 live', () => {
   for (const e of selectorEntries) {
     assert.equal(whyOf(e), '', e.id);
     assert.equal(FAMOUS.entries.find((x) => x.id === e.id).why, '', e.id);
   }
-  // All 99 geometric entries (including 1, 2,3,13, 2,3,30, *|*|*) are handed straight to read(ascii)
+  // All 111 geometric entries (including 1, 2,3,13, 2,3,30, *|*|*, and the rosettes' . and *5.) are handed straight to read(ascii)
   const asked = [];
   famousTree((a) => { asked.push(a); return read(a); });
-  assert.equal(asked.length, 99);
-  for (const ascii of ['1', '2,3,13', '2,3,30', '*|*|*', 'o', 'ff', 'ooooooo']) {
+  assert.equal(asked.length, 111);
+  for (const ascii of ['1', '2,3,13', '2,3,30', '*|*|*', 'o', 'ff', 'ooooooo', '.', '*.', '5.', '*5.']) {
     assert.ok(asked.includes(ascii), `${ascii} passed directly to read()`);
   }
   assert.ok(!asked.includes('23'), 'bad orbifolds are excluded from the selector');
@@ -138,7 +182,7 @@ test('no TYPED gate blocks valid showcase entries and build-famous marks all 99 
 
 test('where the showcase says Two features, two handles draws a group, a key the page cannot open links it there by that page\'s key', () => {
   for (const e of selectorEntries) {
-    const f = FAMOUS.entries.find((x) => x.id === e.id), tf = e.support.tf;
+    const f = FAMOUS.entries.find((x) => x.id === e.id), tf = e.support ? e.support.tf : { status: 'none' };   // (a group of this page's own: the showcase says nothing of it)
     assert.equal(f.tf, tf.status !== 'none' && tf.urlKey ? tf.urlKey : '', e.id);
   }
   assert.ok(FAMOUS.entries.filter((e) => e.tf).length >= 60);
@@ -149,16 +193,16 @@ test('where the showcase says Two features, two handles draws a group, a key the
 test('the list goes live with the page: a reader that refuses entries degrades gracefully with their reason', () => {
   const none = famousTree(() => ({ error: 'no' }));
   assert.equal(none.live, 0);
-  assert.equal(none.n, 99);
+  assert.equal(none.n, 111);
   assert.ok(none.entries.every((e) => !e.live && e.why === 'No.'));
-  // A reader that opens every entry produces 99 live with no why
+  // A reader that opens every entry produces 111 live with no why
   const all = famousTree((a) => ({ text: a }));
-  assert.equal(all.live, 99);
+  assert.equal(all.live, 111);
   assert.ok(all.entries.every((e) => e.live && e.why === ''));
   // A reader that refuses one entry shows its error as a capitalized sentence
   const own = famousTree((a) => (a === '237' ? { error: 'not today' } : read(a)));
   assert.equal(own.entries.find((e) => e.ascii === '237').why, 'Not today.');
-  assert.equal(own.live, 98);
+  assert.equal(own.live, 110);
 });
 
 // ------------------------------------------------------------------------------------- the sheet with no word in it
@@ -292,10 +336,12 @@ test('a bag shows eight of its groups at most, as evenly from its families as th
   }
   const by = (id) => { const c = tree.cats.find((x) => x.id === id); return c.subs.map((s, k) => peekPlain(c).filter((p) => p.k === k).length); };
   assert.deepEqual(by('spherical'), [4, 4]);
+  assert.deepEqual(by('rosettes'), [4, 4]);
   assert.deepEqual(by('friezes'), [4, 3]);
   assert.deepEqual(by('wallpapers'), [2, 2, 2, 2]);
   assert.deepEqual(by('surfaces-moduli'), [3, 3, 2]);
   assert.equal(sigs(peekOf(tree.cats.find((c) => c.id === 'spherical'))), '∗532 532 ∗432 432 2∗2 ∗222 222 ∗225');
+  assert.equal(sigs(peekOf(tree.cats.find((c) => c.id === 'rosettes'))), '• 3• 5• 6• ∗• ∗3• ∗5• ∗6•', 'the plane itself first, and the fivefold ones in sight');
   assert.equal(sigs(peekOf(tree.cats.find((c) => c.id === 'friezes'))), '∞∞ ∞× ∞∗ ∗∞∞ 22∞ 2∗∞ ∗22∞');
   assert.equal(sigs(peekOf(tree.cats.find((c) => c.id === 'surfaces-moduli'))), 'oo ooo oooo 2223 3333 22222 23× ×××');
   // The rule, on kinds made up for it.
@@ -349,9 +395,9 @@ test('a bag is three by three: its sign in the middle, its symbols round it, wha
   for (let c = 0; c <= 8; c++) assert.match(css, new RegExp(`\\.famous-bag > \\[data-cell="${c}"\\] \\{ grid-area: ${Math.floor(c / 3) + 1} / ${(c % 3) + 1}; \\}`), `cell ${c}`);
 });
 
-test('a bag\'s sign opens it where it holds more than it shows: six kinds open, the friezes show all seven', () => {
+test('a bag\'s sign opens it where it holds more than it shows: seven kinds open, the friezes show all seven', () => {
   assert.deepEqual(tree.cats.map((c) => [c.id, hasMore(c)]), [
-    ['spherical', true], ['friezes', false], ['wallpapers', true], ['hyperbolic-triangles', true],
+    ['spherical', true], ['rosettes', true], ['friezes', false], ['wallpapers', true], ['hyperbolic-triangles', true],
     ['modular-cusped', true], ['funnels-schottky', true], ['surfaces-moduli', true],
   ]);
   for (const c of tree.cats) assert.equal(hasMore(c), c.n > 8, c.id);
@@ -426,6 +472,12 @@ test('the rules of a tray: mirrors in the upper line, a group over its own rotat
   const trayOf = (cat, sig) => { const c = tree.cats.find((x) => x.id === cat); const t = traysOf(c).find((x) => x.lines.flat().some((e) => e && e.sig === sig)); assert.ok(t, `${cat}: ${sig} is on no tray`); return t.id; };
   // The spheres, by their solid (3∗2, the pyritohedral group, has the tetrahedron's rotations).
   for (const [sig, tray] of [['∗532', 'icosahedron'], ['532', 'icosahedron'], ['∗432', 'cube'], ['432', 'cube'], ['∗332', 'tetrahedron'], ['332', 'tetrahedron'], ['3∗2', 'tetrahedron'], ['∗225', 'prisms'], ['∗222', 'prisms'], ['222', 'prisms'], ['2∗2', 'prisms'], ['∗', 'plain'], ['×', 'plain'], ['1', 'plain']]) assert.equal(trayOf('spherical', sig), tray, sig);
+  // The rosettes, by their turn, from none to a sixth: one tray a turn, the one with mirrors over the one without.
+  const rose = tree.cats.find((c) => c.id === 'rosettes');
+  for (const e of rose.entries) assert.equal(trayOf('rosettes', e.sig), ['', 'one', 'half', 'third', 'quarter', 'fifth', 'sixth'][classifySignature(parseSignature(e.ascii)).n], e.sig);
+  assert.deepEqual(traysOf(rose).map((t) => [t.sign, t.lines.map((l) => l.map((e) => e.sig).join(' '))]), [
+    ['turn1', ['∗•', '•']], ['turn2', ['∗2•', '2•']], ['turn3', ['∗3•', '3•']], ['turn4', ['∗4•', '4•']], ['turn5', ['∗5•', '5•']], ['turn6', ['∗6•', '6•']],
+  ]);
   // The wallpapers, by their highest turn: the first digit above 1 that the symbol has is that turn (6, 4, 3, 2), and a symbol with no digit has none.
   const turnOf = (sig) => { const d = [...sig].filter((ch) => /[2-9]/.test(ch)).map(Number); return d.length ? Math.max(...d) : 1; };
   const wall = tree.cats.find((c) => c.id === 'wallpapers');
@@ -473,6 +525,9 @@ test('a symbol\'s width decides how large its letters are, and every symbol of t
   assert.equal(sigWidth('∗|∗|∗'), 3.7);
   assert.equal(sigWidth('fff'), 2.1);
   assert.equal(sigWidth('○'), 1.4);
+  assert.equal(sigWidth('•'), 0.6, 'a rosette\'s dot is narrow');
+  assert.equal(sigWidth('∗5•'), 2.5);
+  assert.equal(widthClass('∗5•'), 3);
   assert.equal(sigWidth(''), 0);
   assert.equal(widthClass('3'), 3);
   assert.equal(widthClass('532'), 3);
@@ -482,7 +537,7 @@ test('a symbol\'s width decides how large its letters are, and every symbol of t
   assert.equal(widthClass('ooooooo'), 7);
   assert.equal(widthClass('oooooooooooo'), 8, 'never past the smallest letters');
   // (the list's symbols are of these characters; another one would have a width of 1 until it is looked at)
-  const known = new Set('0123456789,fo|×∗∞○');
+  const known = new Set('0123456789,fo|×∗∞○•');
   for (const e of FAMOUS.entries) {
     for (const ch of e.sig) assert.ok(known.has(ch), `${e.id}: the symbol ${e.sig} has a character sigWidth was not told of: ${ch}`);
     const k = widthClass(e.sig);
@@ -507,14 +562,17 @@ const rowWide = (trays, row, key) => row.trays.reduce((a, i) => a + trays[i].col
 const rowsTall = (L, key) => L.rows.reduce((a, row) => a + TRAY.lift + TRAY.head + row.lines * key + (row.lines - 1) * TRAY.gap + TRAY.foot, 0) + TRAY.between * (L.rows.length - 1);
 
 test('the boards fit their room: two bags a row on a phone, four where it is wide, each row in the middle; the trays in rows that let a key be largest', () => {
-  assert.deepEqual(bagLayout(332, 560), { cols: 2, rows: 4, lines: [2, 2, 2, 1], bagW: 160, bagH: 131, mini: 12.5 });
-  assert.deepEqual(bagLayout(672, 376), { cols: 4, rows: 2, lines: [4, 3], bagW: 159, bagH: 168, mini: 12.4 });
-  assert.deepEqual(bagLayout(700, 280), { cols: 4, rows: 2, lines: [4, 3], bagW: 166, bagH: 134, mini: 12.9 });
-  assert.deepEqual(bagLayout(420, 648), { cols: 2, rows: 4, lines: [2, 2, 2, 1], bagW: 204, bagH: 153, mini: 15 });
+  // (eight bags since the rosettes have theirs: two full rows of four, or four of two)
+  assert.equal(tree.cats.length, 8);
+  assert.deepEqual(bagLayout(332, 560), { cols: 2, rows: 4, lines: [2, 2, 2, 2], bagW: 160, bagH: 131, mini: 12.5 });
+  assert.deepEqual(bagLayout(672, 376), { cols: 4, rows: 2, lines: [4, 4], bagW: 159, bagH: 168, mini: 12.4 });
+  assert.deepEqual(bagLayout(700, 280), { cols: 4, rows: 2, lines: [4, 4], bagW: 166, bagH: 134, mini: 12.9 });
+  assert.deepEqual(bagLayout(420, 648), { cols: 2, rows: 4, lines: [2, 2, 2, 2], bagW: 204, bagH: 153, mini: 15 });
+  assert.deepEqual(bagLayout(672, 376, 7).lines, [4, 3], 'seven, as the list was');
   assert.deepEqual([rowsOf(7, 4), rowsOf(7, 2), rowsOf(8, 4), rowsOf(0, 4)], [[4, 3], [2, 2, 2, 1], [4, 4], []]);
   assert.deepEqual(GAP, { bag: 12 });
   assert.deepEqual([BAG_MIN, BAG_MAX], [118, 168]);
-  assert.deepEqual(bagLayout(332, 376), { cols: 2, rows: 4, lines: [2, 2, 2, 1], bagW: 160, bagH: 118, mini: 12.5 }, 'a room too low: the bags keep their least height, and the board scrolls');
+  assert.deepEqual(bagLayout(332, 376), { cols: 2, rows: 4, lines: [2, 2, 2, 2], bagW: 160, bagH: 118, mini: 12.5 }, 'a room too low: the bags keep their least height, and the board scrolls');
   // (a symbol in a bag is a key a third of what the bag's edge, 9 px at each side, and its two gaps of 4 px leave)
   assert.match(css, /\.famous-bag \{[^}]*gap: 4px;[^}]*padding: 9px;/);
   assert.ok((BAG_MIN - 2 * 9 - 2 * 4) / 3 >= 30, 'a symbol in the lowest bag is 30 px tall or more');
@@ -533,6 +591,7 @@ test('the boards fit their room: two bags a row on a phone, four where it is wid
   // (a sheet on a phone 448 px wide; on a desk; on a small phone)
   assert.deepEqual([trayLayout(420, 648, by('spherical')).key, cut(trayLayout(420, 648, by('spherical')))], [68, ['0+1+2/2', '3+4/2']]);
   assert.deepEqual([trayLayout(420, 648, by('wallpapers')).key, cut(trayLayout(420, 648, by('wallpapers')))], [68, ['0+1/2', '2/2', '3+4/2']]);
+  assert.deepEqual([trayLayout(672, 376, by('rosettes')).key, cut(trayLayout(672, 376, by('rosettes')))], [68, ['0+1+2+3+4+5/2']], 'the six trays of the rosettes in one row where it is wide');
   assert.deepEqual([trayLayout(420, 648, by('hyperbolic-triangles')).key, cut(trayLayout(420, 648, by('hyperbolic-triangles')))], [66, ['0+1+2/2', '3+4+5/2', '6/1']]);
   assert.deepEqual([trayLayout(672, 376, by('hyperbolic-triangles')).key, cut(trayLayout(672, 376, by('hyperbolic-triangles')))], [61, ['0+1+2+3+4/2', '5+6/2']]);
   assert.deepEqual([trayLayout(672, 376, by('funnels-schottky')).key, cut(trayLayout(672, 376, by('funnels-schottky')))], [68, ['0+1+2/2', '3/1']]);
@@ -543,7 +602,7 @@ test('the boards fit their room: two bags a row on a phone, four where it is wid
   for (const [w, h] of rooms) {
     const B = bagLayout(w, h), what = `the bags in a room of ${w} by ${h}: ${JSON.stringify(B)}`;
     assert.equal(B.cols, w >= 540 ? 4 : 2, what);
-    assert.equal(B.lines.reduce((a, b) => a + b, 0), 7, what);
+    assert.equal(B.lines.reduce((a, b) => a + b, 0), 8, what);
     assert.equal(B.lines.length, B.rows, what);
     assert.ok(B.bagW * B.cols + GAP.bag * (B.cols - 1) <= w, what);
     assert.ok(B.bagH >= BAG_MIN && B.bagH <= BAG_MAX && B.mini >= 10.5 && B.mini <= 15, what);

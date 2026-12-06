@@ -27,6 +27,7 @@ export { CARDS, PEOPLE, kindOf };
 /** The kinds of surface that have a card of their own: each its hue and its sign (emblem.js draws the signs). */
 export const KIND = {
   'kind-sphere': { hue: 212, sign: 'globe' },
+  'kind-rosette': { hue: 338, sign: 'rose' },
   'kind-frieze': { hue: 258, sign: 'strip' },
   'kind-wallpaper': { hue: 140, sign: 'bricks' },
   'kind-triangle': { hue: 22, sign: 'triangle' },
@@ -110,15 +111,16 @@ export function hueOf(id) {
 }
 let trayOf = null;
 /**
- * A card's sign (emblem.js draws it): a frieze has Conway's footprints, a bad orbifold its drop or its spindle; any
- * other surface of the list has the sign of its tray in the book (the icosahedron for ∗532, the heptagons for 237);
- * a kind has its own.
+ * A card's sign (emblem.js draws it): a frieze has Conway's footprints, a rosette its own figure (commas round a
+ * point, or petals where it has mirrors), a bad orbifold its drop or its spindle; any other surface of the list has
+ * the sign of its tray in the book (the icosahedron for ∗532, the heptagons for 237); a kind has its own.
  */
 export function signOf(id) {
   const c = CARDS[id];
   if (KIND[id]) return KIND[id].sign;
   if (!c) return 'dots';
   if (c.cat === 'friezes') return 'feet:' + id;
+  if (c.cat === 'rosettes') return 'rose:' + (c.ascii || '.');
   if (c.cat === 'bad-orbifolds') return /23/.test(c.ascii || '') ? 'spindle' : 'drop';
   if (!trayOf) {
     trayOf = new Map();
@@ -133,14 +135,17 @@ export function signOf(id) {
  *   what      the surface underneath and what lies on it, in a sentence (describe.js);
  *   geometry  'Spherical', 'Flat', 'Hyperbolic', or 'No geometry' (a bad orbifold);
  *   numbers   how many numbers its shape takes (0: rigid), null for a bad orbifold, which has no shape;
- *   order     how many symmetries its pattern has on the sphere, null elsewhere (there they are endless).
+ *   order     how many symmetries its pattern has, on the sphere and for a rosette; null elsewhere (there they are
+ *             endless).
+ * And flat, frieze, rosette: which of the flat ones it is.
  */
 export function factsOf(sig) {
   const cl = classifySignature(sig);
   const geometry = cl.kind === 'S' ? 'Spherical' : cl.kind === 'E' ? 'Flat' : cl.kind === 'B' ? 'No geometry' : 'Hyperbolic';
+  const rosette = cl.kind === 'E' && cl.subtype === 'rosette';
   let numbers = null;
   if (cl.kind !== 'B') { try { numbers = partingOf(sig).numbers; } catch { numbers = null; } }
-  return { what: nameOf(sig), geometry, numbers, order: cl.kind === 'S' && Number.isInteger(cl.groupOrder) ? cl.groupOrder : null, flat: cl.kind === 'E', frieze: cl.kind === 'E' && cl.subtype === 'frieze' };
+  return { what: nameOf(sig), geometry, numbers, order: (cl.kind === 'S' || rosette) && Number.isInteger(cl.groupOrder) ? cl.groupOrder : null, flat: cl.kind === 'E', frieze: cl.kind === 'E' && cl.subtype === 'frieze', rosette };
 }
 
 const TURN = { 2: 'a half turn', 3: 'a third of a turn', 4: 'a quarter turn', 5: 'a fifth of a turn', 6: 'a sixth of a turn', 7: 'a seventh of a turn', 8: 'an eighth of a turn', 9: 'a ninth of a turn' };
@@ -150,11 +155,20 @@ const symOf = (p) => (p === Infinity ? '∞' : p >= 10 ? `(${p})` : String(p));
  * How a signature is read, symbol by symbol: [{ sym, text }], in the order the page writes it (handles, the points
  * the pattern turns about, open ends, mirrors with their corners, crosscaps). Like symbols are told once: 333 is
  * "three cone points". The notation is John Conway's; f for a funnel and | for a gap in a mirror are this page's.
+ * A rosette's signature ends in a dot (5•, ∗5•), the point its pattern keeps: the dot is told last.
  */
 export function readingOf(sig) {
   const out = [], orders = sig.orders || [], mirrors = sig.mirrors || [], H = sig.handles || 0, X = sig.cross || 0, F = sig.funnels || 0, hf = sig.halfFunnels || 0;
-  let frieze = false;
-  try { const cl = classifySignature(sig); frieze = cl.kind === 'E' && cl.subtype === 'frieze'; } catch { frieze = false; }
+  let frieze = false, rosette = false;
+  try { const cl = classifySignature(sig); frieze = cl.kind === 'E' && cl.subtype === 'frieze'; rosette = cl.kind === 'E' && cl.subtype === 'rosette'; } catch { frieze = false; rosette = false; }
+  if (rosette) {
+    const n = orders.length ? orders[0] : mirrors.length && mirrors[0].length ? mirrors[0][0] : 1;
+    if (!mirrors.length && n >= 2) out.push({ sym: symOf(n), text: `A cone point: the pattern turns about it by ${turnOf(n)}.` });
+    else if (mirrors.length && n >= 2) out.push({ sym: '∗' + symOf(n), text: `A mirror with one corner, where ${word(n)} mirror lines cross.` });
+    else if (mirrors.length) out.push({ sym: '∗', text: 'A mirror: the pattern is reflected in it, and the surface ends there.' });
+    out.push({ sym: '•', text: out.length ? 'The dot: this point is kept and nothing repeats. The pattern is a rosette, and the surface runs out for ever.' : 'A dot alone: the whole plane, with no turn, no mirror and no repeat.' });
+    return out;
+  }
   if (!H && !X && !F && !hf && !orders.length && !mirrors.length) return [{ sym: '1', text: 'Nothing: no turn, no mirror. The surface is a whole sphere.' }];
   if (H) out.push({ sym: 'o'.repeat(H), text: H === 1 ? 'A handle: a tunnel through the surface, as through a ring.' : `${cap(word(H))} handles: tunnels through the surface, as through a ring.` });
   const seen = [];

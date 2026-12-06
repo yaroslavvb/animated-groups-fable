@@ -1,0 +1,37 @@
+{
+  "about": "The groups this page lists that the showcase Famous Orbifolds & Symmetry Groups (docs/data/famous-orbifolds.json) does not have. tools/build-famous.mjs sets them into the showcase's list: a category after the one its `after` names, its entries in this file's order. His ask, Sat 5 Dec 2026: \"add the rosette groups ... support. Maybe it could just use the dot \".\" notation and also add the section in the catalog\". Every rosette here has at most twelve symmetries, so the fluid (and the Jets) runs on each. A bag of the catalog shows its families' first groups: each family begins 1, 3, 5, 6, so that the fivefold ones, which no wallpaper has, are in sight.",
+  "categories": [
+    {
+      "id": "rosettes",
+      "after": "spherical",
+      "title": "Rosettes: Symmetry About One Point",
+      "badge": "E² · one point kept",
+      "subfamilies": [
+        {
+          "id": "rosette-cyclic",
+          "title": "Turns Only",
+          "description": "The cyclic rosettes n•: the pattern comes back after 1/n of a turn about one point, and has no mirror."
+        },
+        {
+          "id": "rosette-dihedral",
+          "title": "Turns and Mirrors",
+          "description": "The dihedral rosettes ∗n•: n mirrors through one point, as two mirrors of a kaleidoscope show."
+        }
+      ]
+    }
+  ],
+  "entries": [
+    { "id": "rosette-1", "sig": "•", "ascii": ".", "name": "The Plane With No Symmetry", "aka": ["C₁", "Asymmetric"], "categoryId": "rosettes", "subfamilyId": "rosette-cyclic" },
+    { "id": "rosette-3", "sig": "3•", "ascii": "3.", "name": "Threefold Turn", "aka": ["C₃", "Triskelion"], "categoryId": "rosettes", "subfamilyId": "rosette-cyclic" },
+    { "id": "rosette-5", "sig": "5•", "ascii": "5.", "name": "Fivefold Turn", "aka": ["C₅", "Pinwheel of five"], "categoryId": "rosettes", "subfamilyId": "rosette-cyclic" },
+    { "id": "rosette-6", "sig": "6•", "ascii": "6.", "name": "Sixfold Turn", "aka": ["C₆", "Pinwheel of six"], "categoryId": "rosettes", "subfamilyId": "rosette-cyclic" },
+    { "id": "rosette-2", "sig": "2•", "ascii": "2.", "name": "Half Turn", "aka": ["C₂", "Point symmetry"], "categoryId": "rosettes", "subfamilyId": "rosette-cyclic" },
+    { "id": "rosette-4", "sig": "4•", "ascii": "4.", "name": "Quarter Turn", "aka": ["C₄", "Pinwheel of four"], "categoryId": "rosettes", "subfamilyId": "rosette-cyclic" },
+    { "id": "rosette-star-1", "sig": "∗•", "ascii": "*.", "name": "One Mirror", "aka": ["D₁", "Bilateral symmetry"], "categoryId": "rosettes", "subfamilyId": "rosette-dihedral" },
+    { "id": "rosette-star-3", "sig": "∗3•", "ascii": "*3.", "name": "Three Mirrors", "aka": ["D₃", "Equilateral triangle"], "categoryId": "rosettes", "subfamilyId": "rosette-dihedral" },
+    { "id": "rosette-star-5", "sig": "∗5•", "ascii": "*5.", "name": "Five Mirrors", "aka": ["D₅", "Regular pentagon"], "categoryId": "rosettes", "subfamilyId": "rosette-dihedral" },
+    { "id": "rosette-star-6", "sig": "∗6•", "ascii": "*6.", "name": "Six Mirrors", "aka": ["D₆", "Snowflake"], "categoryId": "rosettes", "subfamilyId": "rosette-dihedral" },
+    { "id": "rosette-star-2", "sig": "∗2•", "ascii": "*2.", "name": "Two Mirrors", "aka": ["D₂", "Rectangle"], "categoryId": "rosettes", "subfamilyId": "rosette-dihedral" },
+    { "id": "rosette-star-4", "sig": "∗4•", "ascii": "*4.", "name": "Four Mirrors", "aka": ["D₄", "Square"], "categoryId": "rosettes", "subfamilyId": "rosette-dihedral" }
+  ]
+}

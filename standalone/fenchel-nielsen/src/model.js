@@ -72,6 +72,7 @@ function normalizeSig(sig) {
       ...(sig.trivial ? { trivial: true } : {}),
       ...(sig.bad ? { bad: true } : {}),
       ...(sig.frieze ? { frieze: sig.frieze } : {}),
+      ...(sig.rosette ? { rosette: true } : {}),
       ...(sig.kind ? { kind: sig.kind } : {}),
     };
   }
@@ -81,7 +82,8 @@ function normalizeSig(sig) {
 /**
  * A model of any orbifold signature across all four geometries:
  *   'H' — hyperbolic (tree.js: standard, crosscaps, mirror polygons, cone-crowns, two-border, half-funnels, elementary)
- *   'E' — Euclidean (2222 on flat.js untouched; 16 other wallpapers + 7 friezes on euclidean.js with euclid: true)
+ *   'E' — Euclidean (2222 on flat.js untouched; 16 other wallpapers + 7 friezes on euclidean.js with euclid: true;
+ *         and the rosettes n• and ∗n•, the groups that keep a point of the plane: st.rosette is their key)
  *   'S' — spherical (sphere.js: 14 famous + 7 axial families n=2..99 + bare sphere 1)
  *   'B' — Thurston bad orbifolds (bad.js: teardrops, bad spindles, bad mirrors & sub-2 cusps)
  */
@@ -131,6 +133,7 @@ export function sigOf(m) {
       mirrors: m.st.mirrors.map((c) => c.slice()),
       ...(m.st.cross ? { cross: m.st.cross } : {}),
       ...(m.st.frieze ? { frieze: m.st.frieze } : {}),
+      ...(m.st.rosette ? { rosette: true } : {}),
       kind: 'E',
     };
   }

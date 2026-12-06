@@ -452,7 +452,7 @@ function emitPlate(G, p, deco, th, beads) {
 }
 
 /**
- * Emit a parametric 3D tube / annulus / Mobius / frieze strip piece (piece.shape === 'tube').
+ * Emit a parametric 3D tube / annulus / Mobius / frieze strip / rosette piece (piece.shape === 'tube').
  */
 function emitTube(G, p, deco, th, beads) {
   const tb = p.tube;
@@ -590,6 +590,44 @@ function emitTube(G, p, deco, th, beads) {
       for (let i = 0; i < 2 * NU; i++) rim.push(ptM((2 * Math.PI * i) / NU, 1));
       extrudeCurve(G, rim, true, 0.028, red, 8);
     }
+    return;
+  }
+
+  if (tb.variant === 'rosette') {
+    // A rosette's surface, out to a rim that fades (it runs on for ever): figure.js, buildTubePose. The world's z is
+    // up the screen and its y towards the eye.
+    const R = tb.reach, eps = 1e-3;
+    if (tb.style === 'cone') {
+      const NU = 48, NV = 26, NT = 12, sA = tb.sinA, cA = tb.cosA, ap = tb.apex;
+      const ptC = (i, s) => { const ph = (2 * Math.PI * i) / NU; return off([ap[0] + s * sA * Math.cos(ph), ap[1] + s * sA * Math.sin(ph), ap[2] - s * cA]); };
+      // (rows from the rim up to the point, so that the outside of the cone is its front. The side, fading to its
+      // rim; then the point's own part, in the feature's colour at the very point.)
+      const cone = (tb.cones || [])[0], s1 = cone ? cone.h / Math.max(1e-6, cA) : 0.3 * R;
+      const side = Array.from({ length: NU }, (_, i) => Array.from({ length: NV }, (_, j) => ptC(i, R - (R - s1) * (j / (NV - 1)))));
+      emitSurfaceGrid(side, true, false, () => fc4, (_, j) => j / (NV - 1), 2);
+      const cc = deco.selected && cone && deco.selected.has(cone.key) ? th.hi : cone && cone.f !== undefined && deco.color ? deco.color(cone.f) : th.ink;
+      const c4 = [cc[0], cc[1], cc[2], 1];
+      const tip = Array.from({ length: NU }, (_, i) => Array.from({ length: NT }, (_, j) => ptC(i, s1 - (s1 - eps) * (j / (NT - 1)))));
+      emitSurfaceGrid(tip, true, false, () => c4, (_, j) => 1 - j / (NT - 1), 0);
+      return;
+    }
+    if (tb.style === 'wedge') {
+      // (flat, facing the eye: the corner below, a mirror up either side, pi / n between them)
+      const w = Math.PI / tb.n, NU = Math.max(4, 2 * Math.ceil(24 / tb.n)), NV = 22, ap = tb.apex;
+      const ptW = (a, rho) => off([ap[0] - rho * Math.sin(a), ap[1], ap[2] + rho * Math.cos(a)]);
+      const pts = Array.from({ length: NU + 1 }, (_, i) => { const a = -w / 2 + (w * i) / NU; return Array.from({ length: NV }, (_, j) => ptW(a, eps + (R - eps) * (j / (NV - 1)))); });
+      emitSurfaceGrid(pts, false, false, () => fc4, (_, j) => 1 - j / (NV - 1), 2);
+      extrudeCurve(G, [ptW(-w / 2, 0), ptW(-w / 2, R)], false, 0.028, red, 8);
+      extrudeCurve(G, [ptW(w / 2, 0), ptW(w / 2, R)], false, 0.028, red, 8);
+      beads.push({ c: ptW(0, 0), r: 0.05, col: red });
+      return;
+    }
+    // (the plane: a disc that faces the eye. With one mirror: the half of it beside the mirror, which stands upright)
+    const half = tb.style === 'half', NU = half ? 28 : 56, NV = 16;
+    const ptD = (i, rho) => { const a = half ? -Math.PI / 2 + (Math.PI * i) / NU : (2 * Math.PI * i) / NU; return off([-rho * Math.cos(a), 0, -rho * Math.sin(a)]); };
+    const pts = Array.from({ length: half ? NU + 1 : NU }, (_, i) => Array.from({ length: NV }, (_, j) => ptD(i, eps + (R - eps) * (j / (NV - 1)))));
+    emitSurfaceGrid(pts, !half, false, () => fc4, (_, j) => 1 - j / (NV - 1), 2);
+    if (half) extrudeCurve(G, [off([0, 0, -R]), off([0, 0, R])], false, 0.028, red, 8);
     return;
   }
 

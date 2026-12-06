@@ -47,7 +47,7 @@ const SHOWN = 6;
 const ERAS = [[-9999, 1799, 'Born before 1800'], [1800, 1849, 'Born 1800 to 1849'], [1850, 1899, 'Born 1850 to 1899'], [1900, 1949, 'Born 1900 to 1949'], [1950, 9999, 'Born since 1950'], [null, null, 'Year of birth not given']];
 export const shapeWords = (n) => (n === 0 ? 'one shape only' : n === 1 ? 'one number of shape' : `${n} numbers of shape`);
 /** The words for a surface's geometry, on its pill. */
-export const geometryWords = (f) => (f.frieze ? 'Flat: a frieze' : f.flat ? 'Flat: a wallpaper' : f.geometry === 'No geometry' ? 'Bad: no geometry' : f.geometry);
+export const geometryWords = (f) => (f.rosette ? 'Flat: a rosette' : f.frieze ? 'Flat: a frieze' : f.flat ? 'Flat: a wallpaper' : f.geometry === 'No geometry' ? 'Bad: no geometry' : f.geometry);
 
 /**
  * The sheet. els: { dialog, back, close, body } (page.template.html, #about); opts:
@@ -179,7 +179,7 @@ export function createAbout(els, { current, canShow = () => false, onShow = null
     }
     const cc = kin || kind || cut ? `<div class="ab-c">${kin}${kind}${cut}</div>` : '';
 
-    const research = own && c && c.cat ? `<a class="ab-quiet" href="${SHOWCASE}#id=${encodeURIComponent(id)}" target="_blank" rel="noopener">The research on ${esc(c.sig)}${OUT}</a>` : '';
+    const research = own && c && c.cat && !c.local ? `<a class="ab-quiet" href="${SHOWCASE}#id=${encodeURIComponent(id)}" target="_blank" rel="noopener">The research on ${esc(c.sig)}${OUT}</a>` : '';
     const foot = `<footer class="ab-foot">${id !== 'orbifold' && CARDS.orbifold ? `<button class="ab-quiet" type="button" data-go="orbifold">${esc(CARDS.orbifold.name)}${CHEVRON}</button>` : ''}<button class="ab-quiet" type="button" data-go="people">Everyone${CHEVRON}</button>${research}${c ? sourcesOf(id, openSet) : ''}</footer>`;
     const fill = `--h:${hue};--on-l:${f.light}%;--on-ink:${f.ink}%`;
     return { html: `<article class="ab-card${b ? '' : ' ab-solo'}" data-place="card" data-id="${esc(id)}" data-own="${own ? 1 : 0}" style="${fill}">${a}${b}${cc}${foot}</article>`, hue, says: `${sigText ? sigText + ', ' : ''}${name || (c ? c.name : '')}` };

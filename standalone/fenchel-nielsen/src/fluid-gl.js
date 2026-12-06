@@ -36,6 +36,26 @@ void main() {
   gl_Position = vec4(x, y, 0.0, 1.0);
 }`;
 
+// A rosette's fluid (fluid-domain.js: a group that keeps one point of the plane and has no translation; his ask of
+// Sat 5 Dec 2026) lives on ONE square of the plane, its point in the middle. It has no torus to go round: what flows
+// off is gone, as on a plane with no end. uRosette.x > 0 says the domain is one (0 on every other), and is where the
+// fluid ends: a radius about the square's middle, in the square's own measure (its side is 1). uRosette.y is where the
+// ink begins to thin on its way out, and uRosette.z how much of it goes in one step at the very end. Beyond the
+// radius nothing is kept, so the square's corners, where the turns of a rosette do not fit the square, hold nothing.
+const ROSETTE_GLSL = `
+uniform vec3 uRosette;
+float rosetteFlow(vec2 uv) {
+  float r = length(uv - 0.5);
+  return r >= uRosette.x ? 0.0 : 1.0 - 0.12 * smoothstep(0.8 * uRosette.x, uRosette.x, r);
+}
+float rosetteInk(vec2 uv) {
+  float r = length(uv - 0.5);
+  if (r >= uRosette.x) return 0.0;
+  float s = clamp((r - uRosette.y) / max(1e-4, uRosette.x - uRosette.y), 0.0, 1.0);
+  return 1.0 - uRosette.z * s * s;
+}
+`;
+
 const HYP_GLSL = `
 vec3 fromDisc(vec2 z) {
   float r2 = dot(z, z);
@@ -852,6 +872,7 @@ uniform vec2 uSymT[12];
 uniform vec4 uSymA[12];
 uniform int uFrieze;
 out vec4 o;
+` + ROSETTE_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   if (uMode == 1) {
@@ -873,6 +894,7 @@ void main() {
     if (uFrieze != 0) {
       outV *= smoothstep(0.0, 0.08, uv.y) * smoothstep(1.0, 0.92, uv.y);
     }
+    if (uRosette.x > 0.0) outV *= rosetteFlow(uv);
     o = vec4(outV, 0.0, 1.0);
     return;
   }
@@ -907,6 +929,7 @@ uniform vec4 uSymM[12];
 uniform vec2 uSymT[12];
 uniform int uFrieze;
 out vec4 o;
+` + ROSETTE_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   if (uMode == 1) {
@@ -937,6 +960,7 @@ void main() {
     if (uFrieze != 0) {
       col *= smoothstep(0.0, 0.05, uv.y) * smoothstep(1.0, 0.95, uv.y);
     }
+    if (uRosette.x > 0.0) col *= rosetteInk(uv);
     o = col;
     return;
   }
@@ -1328,7 +1352,7 @@ uniform int uFrieze;
 uniform float uDt;
 uniform float uDissip;
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + `
+` + HYP_GLSL + OCT_GLSL + ROSETTE_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = gl_FragCoord.xy / float(uRes);
@@ -1355,6 +1379,7 @@ void main() {
     if (uFuseSync != 0 && uFrieze != 0) {
       outV *= smoothstep(0.0, 0.08, uv.y) * smoothstep(1.0, 0.92, uv.y);
     }
+    if (uFuseSync != 0 && uRosette.x > 0.0) outV *= rosetteFlow(gl_FragCoord.xy / float(uRes));
   } else if (uMode == 2) {
     vec3 p = octDecode(uv);
     vec3 e1, e2;
@@ -1412,7 +1437,7 @@ uniform float uSeepRate;
 uniform float uSeepCap;
 uniform int uSeepReach;
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + `
+` + HYP_GLSL + OCT_GLSL + ROSETTE_GLSL + `
 ivec2 sampleIdx(ivec2 c, int mode, int frieze, int res) {
   if (mode == 1) {
     int x = c.x - res * int(floor(float(c.x) / float(res)));
@@ -1483,6 +1508,7 @@ void main() {
   if (uMode == 1 && uFuseSync != 0 && uFrieze != 0) {
     outC *= smoothstep(0.0, 0.05, uv.y) * smoothstep(1.0, 0.95, uv.y);
   }
+  if (uMode == 1 && uFuseSync != 0 && uRosette.x > 0.0) outC *= rosetteInk(gl_FragCoord.xy / float(uRes));
   o = outC;
 }`;
 
@@ -1506,7 +1532,7 @@ uniform float uSeepRate;
 uniform float uSeepCap;
 uniform int uSeepReach;
 out vec4 o;
-` + HYP_GLSL + OCT_GLSL + `
+` + HYP_GLSL + OCT_GLSL + ROSETTE_GLSL + `
 ivec2 sampleIdx(ivec2 c, int mode, int frieze, int res) {
   if (mode == 1) {
     int x = c.x - res * int(floor(float(c.x) / float(res)));
@@ -1606,6 +1632,7 @@ void main() {
   if (uMode == 1 && uFuseSync != 0 && uFrieze != 0) {
     outC *= smoothstep(0.0, 0.05, uv.y) * smoothstep(1.0, 0.95, uv.y);
   }
+  if (uMode == 1 && uFuseSync != 0 && uRosette.x > 0.0) outC *= rosetteInk(gl_FragCoord.xy / float(uRes));
   o = outC;
 }`;
 
@@ -1763,6 +1790,8 @@ vec4 blendCuspInkH(vec4 base, vec3 q) {
 export const SPARK_N = 512;
 export const SPARK_EMITTERS = 40;
 const SPARK_DEAD = 1.0e6;
+/** At the end of a rosette's fluid this part of the ink goes in one step (and less further in: rosetteInk). */
+const ROSETTE_INK_OUT = 0.035;
 /** How long the spark in the slot `i` lives, as a part of the engine's `life` (the shaders say the same). */
 export const sparkLifePart = (i) => 0.55 + 0.9 * ((i * 0.6180339887) % 1);
 /** The sparks' look as the engine opens with it (setSparkLook says what each number is). */
@@ -1784,6 +1813,7 @@ uniform vec4 uInv;
 uniform float uDt;
 uniform float uLife;
 uniform float uKickTau;
+uniform vec3 uRosette;
 uniform float uKick[${SPARK_EMITTERS}];
 out vec4 o;
 ` + HYP_GLSL + `
@@ -1806,6 +1836,7 @@ void main() {
   }
   if (uMode == 1) {
     uv += uDt * vec2(uInv.x * vel.x + uInv.y * vel.y, uInv.z * vel.x + uInv.w * vel.y);
+    if (uRosette.x > 0.0 && length(uv - 0.5) >= uRosette.x) { o = vec4(s.xy, 1.0e6, s.w); return; }
     uv.x = fract(uv.x);
     if (uFrieze == 0) uv.y = fract(uv.y);
     else if (uv.y < 0.04 || uv.y > 0.96) { o = vec4(s.xy, 1.0e6, s.w); return; }
@@ -1963,6 +1994,7 @@ uniform vec2 uSymT[12];
 uniform int uFrieze;
 uniform float uStripHalf;
 uniform int uFilter;
+uniform vec3 uRosette;
 // The shutter (his note of Fri 4 Dec 2026, of 3333 in the Jets: "there is no blurring on scroll. So the motion blur
 // needs to be present there"). The picture a frame ago is given beside this frame's (uPicToDomPrev, uVi0p, uVi1p);
 // uTaps exposures are taken between the two, over the part uOpen of the way back, each a full lookup of the ink where
@@ -2016,6 +2048,8 @@ vec4 sampleDyeFilter(sampler2D tex, vec2 uv, float res, int wrapMode) {
 // The ink at a point of the plane (the model's own coordinates).
 vec4 inkE(vec2 xm) {
   vec2 uvLat = vec2(uInv.x * xm.x + uInv.y * xm.y, uInv.z * xm.x + uInv.w * xm.y + (uFrieze != 0 ? 0.5 : 0.0));
+  // (a rosette is one square of the plane and no more: beyond it there is no ink)
+  if (uRosette.x > 0.0 && max(abs(uvLat.x - 0.5), abs(uvLat.y - 0.5)) >= 0.5) return vec4(0.0);
   uvLat.x = fract(uvLat.x);
   if (uFrieze == 0) uvLat.y = fract(uvLat.y);
   else uvLat.y = clamp(uvLat.y, 0.001, 0.999);
@@ -2777,8 +2811,13 @@ uniform int uSkipSymFold;
 uniform float uOpen;
 uniform int uTaps;
 uniform float uTurn;
+uniform vec3 uRosette;
 out vec4 o;
 ` + SHADE_FLUID_GLSL + `
+// A rosette is one square of the plane and no more: is this point of the lattice's own measure beyond it?
+bool beyondRosette(vec2 uv) {
+  return uRosette.x > 0.0 && max(abs(uv.x - 0.5), abs(uv.y - 0.5)) >= 0.5;
+}
 float tapPhaseE() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
 }
@@ -2876,11 +2915,13 @@ void main() {
       );
       for (int j = 0; j < 8; j++) {
         if (j >= taps) break;
-        vec2 uvl = fract(mix(uv0, uvP, uOpen * (float(j) + ph) / float(taps)));
+        vec2 uvRaw = mix(uv0, uvP, uOpen * (float(j) + ph) / float(taps));
+        if (beyondRosette(uvRaw)) continue;
+        vec2 uvl = fract(uvRaw);
         dye += sampleDyeE(uDye, uSkipSymFold != 0 ? uvl : foldSymE(uvl, 0), float(uDyeRes), 0, uFilter, 0.0);
       }
       dye /= float(taps);
-    } else {
+    } else if (!beyondRosette(uv0)) {
       vec2 uvl = fract(uv0);
       dye = sampleDyeE(uDye, uSkipSymFold != 0 ? uvl : foldSymE(uvl, 0), float(uDyeRes), 0, uFilter, magE);
     }
@@ -4518,6 +4559,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     if (u.uMode !== undefined && u.uMode !== null) gl.uniform1i(u.uMode, mode);
     if (u.uDomCenter !== undefined && u.uDomCenter !== null) gl.uniform2f(u.uDomCenter, domCx, domCy);
     if (u.uDomHalf !== undefined && u.uDomHalf !== null) gl.uniform2f(u.uDomHalf, domHx, domHy);
+    if (u.uRosette !== undefined && u.uRosette !== null) {
+      // (a rosette: where its fluid ends and where its ink begins to thin, as radii in the measure of its square,
+      // whose half side is 0.5; and how much ink goes in a step at the end. 0 0 0 on every other domain.)
+      const ro = isE && currentDomain.rosette ? currentDomain.rosette : null;
+      gl.uniform3f(u.uRosette, ro ? 0.5 * ro.rim : 0, ro ? 0.5 * ro.fade : 0, ro ? ROSETTE_INK_OUT : 0);
+    }
     if (isE) {
       if (u.uE1 !== undefined && u.uE1 !== null) gl.uniform2f(u.uE1, currentDomain.e1[0], currentDomain.e1[1]);
       if (u.uE2 !== undefined && u.uE2 !== null) gl.uniform2f(u.uE2, currentDomain.e2[0], currentDomain.e2[1]);

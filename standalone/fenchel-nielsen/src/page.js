@@ -33,7 +33,7 @@ import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-featu
 import { createMotionPacer, parseMotionConfig, genLog, genIsZero, so21StepToPSU, buildPlaneLattice, eI, eMul, eLog, eIsId } from '../../two-features-two-handles/src/motion-60hz.js';
 import { psuI, psuMul } from '../../two-features-two-handles/src/handles.js';
 import { modelOf } from './flat.js';
-import { modelOfEuclid } from './euclidean.js';
+import { modelOfEuclid, rosetteStreams, rosetteOfKey, ROSETTE_CELL } from './euclidean.js';
 import { stepSphere, sceneSphere, panPeirce } from './sphere.js';
 import { sphereDeltaOmega } from './sphere-gl.js';
 import { describe, legendOf } from './describe.js';
@@ -176,7 +176,18 @@ const PRINTS = ['chain', 'commas', 'weave', 'kagome', ...CELL_PRINTS, 'fluid', '
  * on the group's own strip (jets.js).
  */
 const isFrieze = (model) => !!model && model.kind === 'E' && !!model.st && !!model.st.frieze;
-const defaultPrintOf = (model) => (isFrieze(model) ? 'commas' : 'chain');
+/**
+ * A rosette (n•, ∗n•: the groups that keep one point of the plane; his ask of Sat 5 Dec 2026, "add the rosette groups
+ * ... For the visualizations, feel free to omit the ones that don't make sense, but . (infinite eucledian) and the jets
+ * pattern is the most important visualizations"). It has one point and no cell to repeat, so the prints made of cells
+ * or of bands have nothing to draw: it has the Jets (what it opens in), the Fluid and the commas; and where the fluid
+ * cannot carry its symmetries (more than twelve of them: beyond 12• and ∗6•), the commas alone.
+ */
+const isRosette = (model) => !!model && model.kind === 'E' && !!model.st && !!model.st.rosette;
+const rosetteFlows = (model) => isRosette(model) && rosetteStreams(model.st.rosette);
+const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'jets' : 'commas') : isFrieze(model) ? 'commas' : 'chain');
+/** A print this surface cannot be drawn in at all (a rosette's: all but its three, and without a fluid all but the commas). */
+const noPrintOn = (model, kind) => isRosette(model) && (kind !== 'commas' && (!(kind === 'fluid' || kind === 'jets') || !rosetteFlows(model)));
 /**
  * The print he wants: the one he chose from the list, or an address named, or else the chainmail. It is the print
  * that is up (print.kind), but for a frieze it cannot show: there the commas are up, and the print he wants comes
@@ -1676,17 +1687,19 @@ function movePattern(from, to, batch = false, anew = false) {
   }
   if (m.kind === 'E') {
     const frieze = isFrieze(m);
-    const dx = to[0] - from[0], dy = frieze ? 0 : to[1] - from[1];
+    let dx = to[0] - from[0], dy = frieze ? 0 : to[1] - from[1];
     const toE = frieze ? [to[0], from[1]] : to;
     // the same motion for the preview, so that it rides along
     if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dx, pv[k][1] + dy, 1]; }
-    const y0 = m.st.view[5];
+    const x0 = m.st.view[2], y0 = m.st.view[5];
     pan(m, from, toE);
     if (frieze) m.st.view[5] = 0;
     // (a frieze is fenced: its strip stays in sight, and a slide across it stops at the fence. What a frame's blur
     // goes by is how far the picture went in that frame, which there is not how far the hand did)
     const held = m.euclid && fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);
     if (frieze) m.st.view[5] = 0;
+    // (a rosette's point is fenced both ways: the picture went as far as the fence let it)
+    if (held && isRosette(m)) { dx = m.st.view[2] - x0; dy = m.st.view[5] - y0; }
     if (inTick) frameAccE = eMul([1, 0, dx, frieze ? 0 : held ? m.st.view[5] - y0 : dy], frameAccE);
     disc.carryFlat(dx, dy); movedAt = performance.now();   // (the names ride along)
     fluid.markDirty();
@@ -2170,6 +2183,9 @@ function goLine() {
       return { F, Fi: inv(F), len: vLen };
     }
   }
+  // (a rosette has no closed geodesic to slide along: it turns about its point, as a globe does about its axis, and
+  // after a turn / n it is the picture it was. The plane with nothing, or with one mirror, comes round after a whole turn.)
+  if (isRosette(m)) { const ro = rosetteOfKey(m.st.rosette); return { spin: true, len: (2 * Math.PI) / (ro ? ro.n : 1) }; }
   let W = wv.W && wv.at === encode(m) && wv.W.classes ? wv.W : weave(m, null, WEAVE);
   if (!(W.lmin > 0)) W = looseWeave();
   if (!W.classes || !W.classes.length) return null;
@@ -2248,7 +2264,7 @@ function goLine() {
  * passing. So a flat surface in the Jets or the Fluid print slides at twice PLAY.V. The disc is left as it was (there
  * the pattern streams out of one point of the rim and into another, and reads as fast), and so are the other prints.
  */
-const goSpeed = () => PLAY.V * (m && m.kind === 'H' && chartKind === 'uhp' ? PLAY.UHP : fluidy() && m && m.kind === 'E' ? PLAY.INK_FLAT : 1);
+const goSpeed = () => PLAY.V * (m && m.kind === 'H' && chartKind === 'uhp' ? PLAY.UHP : isRosette(m) ? 1 : fluidy() && m && m.kind === 'E' ? PLAY.INK_FLAT : 1);   // (a rosette turns: PLAY.V radians a second, as a globe does)
 function goOn(on = !(play && play.kind === 'go'), until = Infinity, speed = 0) {
   if (!on) { playPausedForBad = false; if (play && play.kind === 'go') stopPlay(); return false; }
   if (still || decomposing || !m || m.kind === 'B' || !shown2()) return false;
@@ -2258,7 +2274,7 @@ function goOn(on = !(play && play.kind === 'go'), until = Infinity, speed = 0) {
   const customV = speed > 0 && Number.isFinite(speed);
   // (until: how far it goes before it stops by itself, and speed: how fast, in units of length a second; for the
   // checks, which ask for one whole length, and for the way five minutes take in a few seconds)
-  play = { kind: 'go', F: line.F, Fi: line.Fi, t: line.t, axis: line.axis, len: line.len, done: 0, until: until > 0 ? until : Infinity, v: customV ? speed : goSpeed(), customV, at: encode(m), lead: null, lap: null, laps: 0, resync: false, blocked: 0 };
+  play = { kind: 'go', F: line.F, Fi: line.Fi, t: line.t, axis: line.axis, spin: !!line.spin, len: line.len, done: 0, until: until > 0 ? until : Infinity, v: customV ? speed : goSpeed(), customV, at: encode(m), lead: null, lap: null, laps: 0, resync: false, blocked: 0 };
   if (m.kind === 'H') {
     const lead = chartKind === 'uhp' && line.len > 0 ? leadUpright(line.F, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0]) : null;
     if (lead && lead.ms > 0) { play.F = lead.F0; play.Fi = inv(lead.F0); play.lead = { ...lead, e: 0, t: 0 }; }
@@ -2329,7 +2345,13 @@ function stepLead(q, dt) {
 function playStep(q, by) {
   if (m.kind === 'B') return false;
   if (m.kind === 'S') { turnPattern(q.kind === 'go' ? q.axis : q.p, by); return true; }
-  if (m.kind === 'E') { if (q.kind === 'turn') turnPattern(q.p, by, true); else movePattern([0, 0], [q.t[0] * by, q.t[1] * by], true); return true; }
+  if (m.kind === 'E') {
+    if (q.kind === 'turn') turnPattern(q.p, by, true);
+    // (a rosette's slide that goes on: a turn about its point, wherever the picture now has it)
+    else if (q.spin) { const c = 0.5 * ROSETTE_CELL, V = m.st.view; turnPattern([V[0] * c + V[1] * c + V[2], V[3] * c + V[4] * c + V[5], 1], by, true); }
+    else movePattern([0, 0], [q.t[0] * by, q.t[1] * by], true);
+    return true;
+  }
   const before = gone;
   moveStep({ S: q.kind === 'turn' ? turnAbout(q.p, by) : q.kind === 'round' ? slideRound(q.X, by) : mul(q.F, mul(tx(by), q.Fi)) }, 0, true);
   home = ORIGIN.slice();
@@ -2362,7 +2384,7 @@ function stepPlay(t, dtMs = NaN) {
       q.resync = false;
       const line = goLine();
       if (line) {
-        q.F = line.F; q.Fi = line.Fi; q.t = line.t; q.axis = line.axis; q.len = line.len;
+        q.F = line.F; q.Fi = line.Fi; q.t = line.t; q.axis = line.axis; q.spin = !!line.spin; q.len = line.len;
         if (m.kind === 'H') {
           const lead = chartKind === 'uhp' && line.len > 0 ? leadUpright(line.F, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0]) : null;
           if (lead && lead.ms > 0) { q.F = lead.F0; q.Fi = inv(lead.F0); q.lead = { ...lead, e: 0, t: 0 }; q.lap = null; }
@@ -2409,6 +2431,12 @@ function stepPlay(t, dtMs = NaN) {
     if (m.kind === 'S' && q.len > 0 && q.done >= (q.laps + 1) * q.len) {
       q.laps = Math.floor(q.done / q.len);
       orthonormalize3(m.st.view);
+    } else if (m.kind === 'E' && q.spin && q.len > 0 && q.done >= (q.laps + 1) * q.len) {
+      // (a rosette, after each turn that brings it back: the view is made a plain turn and a slide again, so that
+      // what the steps are off by does not add up, however long it goes)
+      q.laps = Math.floor(q.done / q.len);
+      const V = m.st.view, a = Math.atan2(V[3] - V[1], V[0] + V[4]), c = Math.cos(a), sn = Math.sin(a);
+      m.st.view = [c, -sn, V[2], sn, c, V[5], 0, 0, 1];
     } else if (m.kind === 'E' && q.len > 0 && q.t) {
       const vx = m.st.view[2], vy = m.st.view[5];
       if (Math.hypot(vx, vy) > 32) {
@@ -2442,9 +2470,9 @@ function syncGo() {
   if (!b) return;
   const on = !!play && play.kind === 'go';
   b.setAttribute('aria-pressed', on ? 'true' : 'false');
-  const globe = !!m && m.kind === 'S';
-  b.setAttribute('aria-label', on ? 'Stop the pattern' : globe ? 'Let the globe turn on' : 'Let the pattern slide on');
-  b.title = on ? 'Stop the pattern' : globe ? 'Let the globe turn on, about its axis' : 'Let the pattern slide on, along its shortest closed geodesic';
+  const globe = !!m && m.kind === 'S', rosette = isRosette(m);
+  b.setAttribute('aria-label', on ? 'Stop the pattern' : globe ? 'Let the globe turn on' : rosette ? 'Let the rosette turn on' : 'Let the pattern slide on');
+  b.title = on ? 'Stop the pattern' : globe ? 'Let the globe turn on, about its axis' : rosette ? 'Let the rosette turn on, about its point' : 'Let the pattern slide on, along its shortest closed geodesic';
 }
 
 function draw3(now, pace = null) {
@@ -2801,7 +2829,7 @@ function fluidHasStructuralOverlay() {
     if (cutsOf(m).some((c) => c.arc !== undefined)) return true;
     return false;
   }
-  if (m.kind === 'E') return !!(m.euclid && m.st && m.st.frieze);
+  if (m.kind === 'E') return !!(m.euclid && m.st && (m.st.frieze || m.st.rosette));
   return false;
 }
 function isFluidBare() {
@@ -2851,7 +2879,7 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, al
     active === null &&
     !pv &&
     !(m.kind === 'H' && (m.st.elementary || (m.st.F || 0) > 0 || (m.st.halfFunnels || 0) > 0)) &&
-    !(m.kind === 'E' && m.euclid && m.st && m.st.frieze)
+    !(m.kind === 'E' && m.euclid && m.st && (m.st.frieze || m.st.rosette))
   );
   const onlyLines = !!(allowOnlyLines && slimFluid && !preRaw);
   if (slimFluid) {
@@ -3025,7 +3053,7 @@ function draw2BareFluid() {
   disc.setChart(activeChart(), uhpAngle);
   if (m.kind === 'S') disc.setPeircePan(m.st.peircePan);
   if (sub2El) {
-    const nextSub2 = m.kind === 'S' ? SPHERE_CHART_NAMES[sphereChart] : m.kind === 'H' ? CHART_NAMES[chartKind] : m.euclid && m.st.frieze ? 'frieze strip' : 'the plane';
+    const nextSub2 = m.kind === 'S' ? SPHERE_CHART_NAMES[sphereChart] : m.kind === 'H' ? CHART_NAMES[chartKind] : m.euclid && m.st.frieze ? 'frieze strip' : 'the plane';   // (a rosette's too: the whole plane, about its one point)
     if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; }
   }
   const box = disc.rect();
@@ -3701,7 +3729,7 @@ function say(text = null, tone = '') {
   let nextSub;
   if (m.kind === 'B') nextSub = 'Bad orbifold: no constant-curvature tiling';
   else if (m.kind === 'S') nextSub = sphereChart === 'peirce' ? 'Spherical orbifold: rigid (drag to pan infinitely)' : sphereChart === 'stereo' ? 'Spherical orbifold: rigid (drag to turn stereographically)' : 'Spherical orbifold: rigid (drag the globe to rotate)';
-  else if (m.kind === 'E' && m.euclid) nextSub = m.st.frieze ? 'Frieze strip: rigid' : cutsOf(m).length ? 'Flat orbifold: adjust its shape on the card' : 'Flat orbifold: rigid';
+  else if (m.kind === 'E' && m.euclid) nextSub = m.st.rosette ? 'Rosette: rigid' : m.st.frieze ? 'Frieze strip: rigid' : cutsOf(m).length ? 'Flat orbifold: adjust its shape on the card' : 'Flat orbifold: rigid';
   else if (m.kind === 'H' && (m.st.mirrorDouble || m.st.elementary)) nextSub = cutsOf(m).length ? 'Adjust the shape on the cards' : 'Rigid mirror polygon: nothing to cut';
   else if (sel.length === 0) nextSub = made >= total ? (total ? 'Every piece is a pair of pants' : 'One pair of pants: nothing to cut') : 'Tap two features';
   else if (sel.length === 1) nextSub = `<b>${label(sel[0])}</b> · ${made >= total ? 'nothing is left to cut' : 'tap another'}`;
@@ -3821,7 +3849,7 @@ function buildCards() {
       : m.kind === 'S'
       ? 'No cuts: spherical orbifolds are rigid.'
       : m.kind === 'E' && m.euclid
-      ? (m.st.frieze ? 'No cuts: friezes are rigid strips.' : 'No cuts: this flat wallpaper is rigid.')
+      ? (m.st.rosette ? 'No cuts: a rosette is rigid.' : m.st.frieze ? 'No cuts: friezes are rigid strips.' : 'No cuts: this flat wallpaper is rigid.')
       : m.kind === 'H' && m.st.mirrorDouble
       ? 'No cuts: this mirror polygon is rigid.'
       : feats.length <= 3
@@ -4075,7 +4103,7 @@ function fullAddress() {
   const base = encode(m), tok = endTokens(m), f = freshOf(base, tok), parts = [base];
   if (m.kind === 'H' && chartKind !== 'disc') parts.push('chart=' + chartKind);
   if (m.kind === 'S' && sphereChart !== 'globe') parts.push('chart=' + sphereChart);
-  if (print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);  // (a bare address shows the chainmail; of a frieze, the commas)
+  if (print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);  // (a bare address shows the chainmail; of a frieze, the commas; of a rosette, the Jets)
   if (marksOn() !== marksDefault()) parts.push('marks=' + (marksOn() ? 1 : 0));   // (the marks of the group: said only where they are not as the print has them)
   if (print.kind === 'jets' && fluid.getJetsLook() === 'fill') parts.push('jets=fill');   // (the Jets' even ink that stays: said only while it is on; flashes that fade are how they open)
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
@@ -4209,8 +4237,10 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   print.theta = look ? look.theta : new Array(n).fill(0);
   // (an address: its print, and the print he wants is the one it names, or the chainmail. A surface typed or picked:
   // the print he wants, but a frieze that print cannot show is put into the commas)
-  if (look) { print.kind = look.print; printWant = look.named ? look.print : 'chain'; }
-  else print.kind = isFrieze(m) && poorOnFrieze(printWant) ? 'commas' : printWant;
+  // (a rosette has three prints, or one: anything else, named by an address or wanted from the surface before, gives
+  // way to the print it opens in)
+  if (look) { print.kind = noPrintOn(m, look.print) ? defaultPrintOf(m) : look.print; printWant = look.named ? look.print : 'chain'; }
+  else print.kind = noPrintOn(m, printWant) ? defaultPrintOf(m) : isFrieze(m) && poorOnFrieze(printWant) ? 'commas' : printWant;
   // (an address: its tab, and of a bad orbifold whose address names none, the Surface, put there by the page)
   if (look) { setMain(look.tab, true); setDecompose(look.dec, true); setInfo(look.info, true, look.infoAt); tabForBad = m.kind === 'B' && !look.tabNamed && look.tab === 'surface'; }
   // (the page had put a bad orbifold on the Surface: the first surface after it that is not bad, typed or picked,
@@ -4280,6 +4310,8 @@ $('cards').addEventListener('click', (ev) => {
 // star. So if I type S, it automatically convert it into asterisk, just like I converts to infinity"): a phone's
 // keyboard has the * two layers down. The gray words in the empty field begin with the two letters at work (23i, 33s:
 // "One of the examples highlighted in gray should be something using letter I. So people try it and they see").
+// Since Sat 5 Dec 2026 the third of them is a rosette, 5. (his ask of that day: "Maybe it could just use the dot "."
+// notation"): the dot is the one sign of the grammar that no other example would lead anyone to try.
 function typeInfinity(field) {
   const v = field.value, w = v.replace(/infinity|inf/gi, '∞').replace(/i/gi, '∞').replace(/s/gi, '∗');
   if (w === v) return;
@@ -4479,7 +4511,9 @@ function syncPrintUI() {
     printPickBtn.title = isBad ? 'Bad orbifold: no pattern print' : 'The pattern drawn: choose another';
   }
   if (isBad) closePrintMenu(false);
-  for (const b of printOpts()) b.setAttribute('aria-checked', String(b.dataset.print === print.kind));
+  // (a rosette's list holds the prints it has, and no others)
+  for (const b of printOpts()) { b.setAttribute('aria-checked', String(b.dataset.print === print.kind)); b.hidden = noPrintOn(m, b.dataset.print); }
+  if (printEl) for (const o of printEl.options) { const off = noPrintOn(m, o.value); o.hidden = off; o.disabled = off; }
   syncKagomeDim();
 }
 function openPrintMenu(focusItem = false) {
@@ -4510,6 +4544,7 @@ function setPrint(kind) {
   endStreak();
   governor.resetWindow();
   const wasFluid = fluidy();
+  if (noPrintOn(m, kind)) kind = defaultPrintOf(m);                         // (a rosette cannot be drawn in it)
   print.kind = kind;
   if (kind === 'kagome') evalKagomeStatus(true);
   listed(kind);
@@ -5039,6 +5074,7 @@ registerApi({
     laps: play.laps || 0,
     lead: !!play.lead,
     v: play.v || 0,
+    spin: !!play.spin,
     F: play.kind === 'go' && play.F ? play.F.slice() : null,
   } : null),
   playable: (x, y) => {
@@ -5048,7 +5084,7 @@ registerApi({
   goOn: (on, until, speed) => goOn(on, until, speed),
   goLine: () => {
     const l = goLine();
-    return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null } : null;
+    return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null, spin: !!l.spin } : null;
   },
   gone: () => gone.slice(),
   trip: () => trip,

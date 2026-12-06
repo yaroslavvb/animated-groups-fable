@@ -64,6 +64,38 @@ export const WALLPAPER_INFO = {
 
 export const WALLPAPERS = Object.keys(WALLPAPER_INFO);
 
+// ---- Rosettes: the groups of the plane that keep a point (his ask, Sat 5 Dec 2026: "add the rosette groups ...
+// Maybe it could just use the dot "." notation"). Conway writes them n• and ∗n•: the turns about one point (the cyclic
+// group of order n), and the same with n mirrors through it (the dihedral group of order 2n). The • stands for what
+// is left of the sphere's second pole once the sphere has been opened out into the plane: nn becomes n•, ∗nn becomes
+// ∗n•. Here a signature that ENDS in a dot or a bullet is a rosette: `5.`, `*5.`, `.` (the plane with no symmetry
+// at all), `*.` (one mirror), `(12).`; and in an address `.12.`. A parsed rosette carries what stands at the point in
+// the usual fields (orders [n], or mirrors [[n]]) and `rosette: true` for the dot.
+
+/** What a parsed signature says of a rosette: { n, mirror, key } (key: '5.', '*5.', '.', '*.'), or null. */
+export function rosetteOf(sig) {
+  if (!sig || typeof sig !== 'object' || !sig.rosette) return null;
+  const orders = sig.orders || [], mirrors = sig.mirrors || [];
+  const mirror = mirrors.length > 0;
+  const n = mirror ? ((mirrors[0] || [])[0] || 1) : (orders[0] || 1);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_ORDER) return null;
+  return { n, mirror, key: (mirror ? '*' : '') + (n > 1 ? String(n) : '') + '.' };
+}
+
+/** The parsed signature of the rosette n• (mirror false) or ∗n• (mirror true); n = 1 is • or ∗•. */
+export function rosetteSig(n, mirror) {
+  return { orders: mirror || n < 2 ? [] : [n], handles: 0, mirrors: mirror ? [n < 2 ? [] : [n]] : [], kind: 'E', rosette: true };
+}
+
+/** A rosette read from typed text (already normalized: star glyphs are *), or null where the text is no rosette. */
+function parseRosette(norm) {
+  const m = /^(\*)?\s*(?:([1-9])|\((\d{1,2})\)|\.(\d{1,2}))?\s*[.•∙●·]$/.exec(norm);
+  if (!m) return null;
+  const n = m[2] ? Number(m[2]) : m[3] ? Number(m[3]) : m[4] ? Number(m[4]) : 1;
+  if (!(n >= 1 && n <= MAX_ORDER)) return { error: `a rosette's order is 1 to ${MAX_ORDER} (got ${n})` };
+  return rosetteSig(n, !!m[1]);
+}
+
 // ---- Exact BigInt rational arithmetic (zero overflow even on 24 large prime orders)
 
 function gcdBig(a, b) {
@@ -142,6 +174,8 @@ export function sigTextOf(sig) {
   const F = sig.funnels || 0;
   const X = sig.cross || 0;
   const hf = sig.halfFunnels || 0;
+  const ro = rosetteOf(sig);
+  if (ro) return (ro.mirror ? '*' : '') + (ro.n > 1 ? orderText(ro.n) : '') + '•';
   if (sig.trivial || (!H && !orders.length && !F && !mirrors.length && !X && !hf)) return '1';
   let mirrorPart;
   if (hf > 0) {
@@ -176,6 +210,9 @@ export function sigTokenOf(sig) {
   const F = sig.funnels || 0;
   const X = sig.cross || 0;
   const hf = sig.halfFunnels || 0;
+  // (a rosette: its order, then the dot. An order of two digits has a dot before it too, as everywhere in a token)
+  const ro = rosetteOf(sig);
+  if (ro) return (ro.mirror ? '*' : '') + (ro.n >= 10 ? '.' + ro.n : ro.n > 1 ? String(ro.n) : '') + '.';
   if (sig.trivial || (!H && !orders.length && !F && !mirrors.length && !X && !hf)) return '1';
   let mirrorPart;
   if (hf > 0) {
@@ -343,7 +380,8 @@ function badInfoOf(sig) {
   }
   if (!hasStar && list.length === 1) {
     const p = list[0];
-    return { badType: 'cone', contractType: 'cone', badOrders: [p], tries: [`${f(p)}${f(p)}`, `${f(p)}*`, `${f(p)}×`, `22${f(p)}`] };
+    // (the first of them is its rosette: the same cone point on a cone that runs out for ever, where it is sound)
+    return { badType: 'cone', contractType: 'cone', badOrders: [p], tries: [`${f(p)}•`, `${f(p)}${f(p)}`, `${f(p)}*`, `${f(p)}×`, `22${f(p)}`] };
   }
   if (!hasStar && list.length === 2) {
     const [p, q] = list;
@@ -353,7 +391,7 @@ function badInfoOf(sig) {
   }
   if (hasStar && list.length === 1) {
     const p = list[0];
-    return { badType: 'corner', contractType: 'corner', badOrders: [p], tries: [`*${f(p)}${f(p)}`, `${f(p)}*`, `*22${f(p)}`] };
+    return { badType: 'corner', contractType: 'corner', badOrders: [p], tries: [`*${f(p)}•`, `*${f(p)}${f(p)}`, `${f(p)}*`, `*22${f(p)}`] };
   }
   const [p, q] = list;
   const hyp = Math.min(p, q) === 2 && Math.max(p, q) <= 6 ? `*${f(p)}${f(q)}7` : `*2${f(p)}${f(q)}`;
@@ -383,6 +421,17 @@ export function classifySignature(sigOrText) {
   const chi = toPair(fracBig(2n * cd - cn, cd));
   const deficit = toPair(fracBig(cn - 2n * cd, cd));
   const cmp2 = cn > 2n * cd ? 1 : cn < 2n * cd ? -1 : 0;
+
+  // A rosette (n•, ∗n•): flat, and open: the plane runs off from its one point for ever. It is no closed surface, so
+  // the cost that sorts the closed ones says nothing of it; what is given is the cost of what stands at the point.
+  const ro = rosetteOf(sig);
+  if (ro) {
+    return {
+      kind: 'E', subtype: 'rosette', key: ro.key, n: ro.n, mirror: ro.mirror,
+      groupOrder: ro.mirror ? 2 * ro.n : ro.n, schoenflies: (ro.mirror ? 'D_' : 'C_') + ro.n,
+      cost, chi, deficit, dimT: 0, feats: (ro.n > 1 || ro.mirror ? 1 : 0) + 1,
+    };
+  }
 
   // Half-funnels (*|*|*, *2|*|*, ...)
   if (hf > 0) {
@@ -570,6 +619,10 @@ export function parseSignature(text) {
   if (raw === '1') return { orders: [], handles: 0, mirrors: [], kind: 'S', trivial: true };
 
   const norm = normalizeText(raw);
+
+  // A rosette: what stands at its point, and then a dot or a bullet at the very end (5. *5. . *. (12). and .12.)
+  const rosette = parseRosette(norm);
+  if (rosette) return rosette;
 
   // Reject any unexpected characters early (including '-', '!', letters other than o/x/f, stray '_', etc.)
   const badChar = norm.match(/[^0-9oxf*|∞()\s,;·.]/);

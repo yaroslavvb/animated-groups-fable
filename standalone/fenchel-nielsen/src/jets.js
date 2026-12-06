@@ -56,6 +56,14 @@
 //                               (ff, 22f) has no body: there the jets blow along the core, opposite ways on its two
 //                               sides, each turned TUNE.splay out into the flare
 //   a frieze's open end         at the edge of the band, blowing into it
+//   a rosette's dot             the plane of a rosette (n•, ∗n•) runs off for ever, and the dot is where to: its jets
+//                               stand on a ring round the kept point, at the edge of sight, and blow IN, turned the
+//                               other way round than the point's own pinwheel blows out, so that the two colours meet
+//                               and roll up between them. With mirrors, the corner's stream goes out beside one mirror
+//                               of its wedge and the dot's comes in beside the other. The plane with one mirror (∗•):
+//                               the mirror's jet at the middle, and the dot's come in along the line from above and
+//                               from below. The plane with nothing (•): three jets, each in its own colour, unevenly
+//                               round the middle, each blowing past it
 //   nothing at all              the torus: two jets either side of the marked point, each blowing past the other.
 //                               The bare sphere: four, at the corners of a tetrahedron
 //
@@ -124,6 +132,7 @@ import { scene, cornerFrame } from './pattern.js';
 import { TileSet, coshGap, tileHere } from './tree.js';
 import { featuresOf, sigOf } from './model.js';
 import { chiOf } from './signature.js';
+import { ROSETTE_CELL } from './euclidean.js';
 import { picToDomMatrix, foldPoint, foldSpherePoint, nearbySplatCopies, nearbySplatCopiesS, nearbySplatCopies2, nearbySplatCopiesS2, tangentBasis, MAX_SPLAT_COPIES } from './fluid-domain.js';
 
 /** At most this many jets on one surface (each costs the engine two passes a frame). */
@@ -235,10 +244,16 @@ export const cellAt = (domain, z) => {
   return ((h[0] + h[1]) / GRID) * (2 / (1 - Math.min(0.985, z[0] * z[0] + z[1] * z[1])));
 };
 
+/** A rosette's nozzle: its radius, and the ring its dot's jets stand on (the fluid's ink begins to thin at 1.76 from the point, and ends at 3). */
+export const ROSETTE_NOZZLE = 0.13, ROSETTE_RING = 1.95;
+
 /** The fluid's scale on a surface: the radius of a nozzle (how wide its stream starts). */
 export function jetRadius(domain) {
   if (!domain) return 0.05;
   if (domain.kind === 'S') return clamp(0.42 * domain.splatRadius, 0.016, 0.1);
+  // (a rosette's fluid is one square, six units wide, with the whole picture on it: a nozzle as wide on the fluid's
+  // grid as a wallpaper's, which is about as wide on the screen as the brush of the simulation the Fluid print began from)
+  if (domain.kind === 'E' && domain.rosette) return ROSETTE_NOZZLE;
   if (domain.kind === 'E') return clamp(0.4 * domain.splatRadius, 0.03, 0.06);
   // (a small domain, as a triangle group's: by its size; a large one: by the brush the Fluid print paints with)
   const base = domain.rMaxP > 0.05 && domain.rMaxP < 0.45 ? Math.max(0.03, Math.min(domain.splatRadius, 0.165 * domain.rMaxP)) : domain.splatRadius;
@@ -827,10 +842,13 @@ export function jetAnchors(model, sc) {
   // their `f` is the feature's own number)
   const seenP = new Set(), seenR = new Set(), orders = (model.st && model.st.orders) || [];
   const points = [], lines = [];
+  const ro = K === 'E' && sc.rosette ? sc.rosette : null;
   for (const c of sc.cones || []) if (!seenP.has(c.f)) { seenP.add(c.f); points.push(c.f); }
   for (const c of sc.rims || []) if (!seenR.has(c.f)) { seenR.add(c.f); lines.push(c.f); }
   for (const f of points) {
     const c = nearest(sc.cones, (q) => q.f === f);
+    // (the plain plane, •: its one point is the picture's own and no point of the group. The dot's jets are all it has.)
+    if (ro && c.port) continue;
     const order = c.order || orders[f] || 1;
     // (the flat 2222 of flat.js lists a cone point with its tile's frame: its own frame is at the point)
     const B = K === 'E' && !model.euclid ? [1, 0, c.p[0], 0, 1, c.p[1], 0, 0, 1] : c.T;
@@ -841,6 +859,11 @@ export function jetAnchors(model, sc) {
     // (on the sphere the scene's frame of a line stands at the line's pole, the line being its equator: the frame
     // on the line itself, heading along it with that pole to its left, is this one)
     out.push({ kind: c.kind === 'cross' ? 'cross' : c.kind === 'end' ? 'end' : 'mirror', B: K === 'S' ? mul(c.T, [0, 0, 1, 1, 0, 0, 0, 1, 0]) : c.T, fi: f });
+  }
+  if (ro) {
+    // (a rosette's dot: it stands nowhere in the plane, so its frame is the kept point's, with the model's own axes)
+    const end = featuresOf(model).find((x) => x.kind === 'end'), c = 0.5 * ROSETTE_CELL;
+    if (end) out.push({ kind: 'dot', order: Infinity, B: mul(model.st.view, [1, 0, c, 0, 1, c, 0, 0, 1]), fi: end.i, n: ro.n || 1, mirror: !!ro.mirror });
   }
   out.sort((a, b) => a.fi - b.fi);
   return out;
@@ -861,8 +884,9 @@ function sameOrbit(domain, a, b) {
   const ua = uv(a), ub = uv(b);
   for (const s of domain.syms) {
     let du = s.M[0] * ua[0] + s.M[1] * ua[1] + s.t[0] - ub[0], dv = s.M[2] * ua[0] + s.M[3] * ua[1] + s.t[1] - ub[1];
-    du -= Math.round(du);
-    if (!domain.frieze) dv -= Math.round(dv);
+    // (a rosette has no translation: its square is not rolled up)
+    if (!domain.rosette) du -= Math.round(du);
+    if (!domain.frieze && !domain.rosette) dv -= Math.round(dv);
     if (Math.hypot(du * domain.e1[0] + dv * domain.e2[0], du * domain.e1[1] + dv * domain.e2[1]) < 2e-5) return true;
   }
   return false;
@@ -880,8 +904,8 @@ function mirrored(domain, x) {
   let best = Infinity, flip = false;
   for (const s of domain.syms || []) {
     let du = s.M[0] * u + s.M[1] * v + s.t[0] - c[0], dv = s.M[2] * u + s.M[3] * v + s.t[1] - c[1];
-    du -= Math.round(du);
-    if (!domain.frieze) dv -= Math.round(dv);
+    if (!domain.rosette) du -= Math.round(du);
+    if (!domain.frieze && !domain.rosette) dv -= Math.round(dv);
     const d = Math.hypot(du * domain.e1[0] + dv * domain.e2[0], du * domain.e1[1] + dv * domain.e2[1]);
     if (d < best - 1e-9) { best = d; flip = (s.det !== undefined ? s.det : s.M[0] * s.M[3] - s.M[1] * s.M[2]) < 0; }
   }
@@ -895,8 +919,8 @@ function fixedBySymmetry(domain, p) {
   let n = 0;
   for (const s of domain.syms) {
     let du = s.M[0] * u + s.M[1] * v + s.t[0] - u, dv = s.M[2] * u + s.M[3] * v + s.t[1] - v;
-    du -= Math.round(du);
-    if (!domain.frieze) dv -= Math.round(dv);
+    if (!domain.rosette) du -= Math.round(du);
+    if (!domain.frieze && !domain.rosette) dv -= Math.round(dv);
     if (Math.hypot(du * domain.e1[0] + dv * domain.e2[0], du * domain.e1[1] + dv * domain.e2[1]) < 2e-5) n++;
   }
   return n > 1;
@@ -1054,6 +1078,31 @@ export function jetNozzles(model, domain, sc = null) {
       // (the cuff runs between two mirrors, a quarter of its doubled length each way from the middle of its half)
       push(beside(D, 0.25 * (a.len || 2.4), 0.5 * r, 0), { sway: 0.5, gain: 0.85 });
       if (twice(a)) push(beside(D, 0.25 * (a.len || 2.4), -1.2 * r, -0.3), { sway: 0.5, gain: 0.85, sub: 1, up: 1 });
+    } else if (a.kind === 'dot') {
+      // A rosette's dot. D stands at the kept point with the model's own axes; the upright mirror, where there are
+      // mirrors, is its y axis.
+      const n = a.n || 1, ring = ROSETTE_RING, plain = (rho, phi, tilt, more) => push(polar(D, rho, phi, tilt), { sway: 0.4, gain: 1, ...more });
+      if (a.mirror && n >= 2) {
+        // (the corner's own stream goes out TUNE.lean of the way across the wedge, from the mirror that has the
+        // ground on its left; the dot's comes in as far from the wedge's other mirror, and a little into the wedge)
+        const Dc = mul(D, rot(Math.PI / 2)), w = Math.PI / n, lean = clamp(TUNE.lean, 0.12, 0.5), probe = Math.max(2.5 * r, 0.02);
+        const turned = mirrored(domain, at(Dc, probe, w / 2)) !== (det3(Dc) < 0);
+        push(polar(Dc, ring, (turned ? lean : 1 - lean) * w, Math.PI + (turned ? 1 : -1) * 0.3), { sway: Math.min(0.5, 0.42 * w + 0.12), gain: 1 });
+      } else if (a.mirror) {
+        // (one mirror: down the line from above and up it from below, a little off it, not alike)
+        plain(ring, Math.PI / 2 + 0.2, Math.PI + 0.25, { sway: 0.45 });
+        plain(0.9 * ring, -Math.PI / 2 - 0.27, Math.PI - 0.35, { sway: 0.45, sub: 1 });
+      } else if (n >= 2) {
+        // (the point's pinwheel blows out and round one way; the dot's jets come in turned the other way, from
+        // between two of its arms as they stand at the ring. A half turn has two of them: its arms are far apart.)
+        const turn = (2 * Math.PI) / n;
+        plain(ring, 0.62 * turn, Math.PI + 0.8, {});
+        if (n === 2) plain(0.82 * ring, 0.17 * turn, Math.PI + 0.65, { sub: 1 });
+      } else {
+        // (nothing but the plane: three jets, each in its own colour, unevenly round the middle, each blowing past it)
+        const three = [[0.66, 1.31, 0.62], [0.74, 3.32, 0.7], [0.6, 5.76, 0.55]];
+        three.forEach(([rho, phi, past], k) => out.push({ kind: 'dot', fi: a.fi + k, order: a.order, part: 0, J: polar(D, rho * ring, phi, Math.PI - past), radius: r, base: r0, sway: 0.5, gain: 1 }));
+      }
     } else if (a.kind === 'end') {
       // (where the edge's frame stands on a mirror, as on the frieze 2*∞, a jet there would be two jets in one,
       // swaying against one another: it stands half of APART radii to one side, and its image as far to the other)

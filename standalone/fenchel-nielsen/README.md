@@ -134,6 +134,9 @@ them is typed in the field under the title or picked from the book at its end (u
 a few). Crosscaps and a crown on a surface with fewer than three features (the polygon `*2345`,
 `3*33`, `3*∞`) are refused with a reason. The seven friezes (`∞∞`, `∞×`, `∞∗`, `∗∞∞`, `22∞`, `2∗∞`, `∗22∞`) are
 not drawn here either: each is called a frieze, with a link that opens it in Two features, two handles (3 Dec).
+(The page has grown since: the spheres, the wallpapers and the friezes are drawn here, as the sections below say, and
+since Sat 5 Dec 2026 a signature that ends in a dot is a rosette, `5.` `*5.` `.`: "Rosettes: the groups that keep one
+point".)
 
 ## How it works
 
@@ -352,11 +355,11 @@ not drawn here either: each is called a frieze, with a link that opens it in Two
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 638 tests (15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 675 tests (15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1038 checks across 65 sections in headless Chrome (25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~70 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1115 checks across 68 sections in headless Chrome (22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -2847,7 +2850,8 @@ automatically convert it into asterisk, just like I converts to infinity."* *"On
 gray should be something using letter I. So people try it and they see that I, when you type I, it turns, it
 becomes infinity."* In the field an `s` or `S` becomes ∗ as it is typed, as an `i` becomes ∞, with the caret
 kept after it. The gray examples in the empty field are now `23i, 33s, o33, 2346` (they were
-`2346, o33, 2∞∞, 23f`), and each opens what it names. (The ∞ key that stood at the field's end went the same
+`2346, o33, 2∞∞, 23f`), and each opens what it names. (Since Sat 5 Dec 2026 they are `23i, 33s, 5., o33`: a
+rosette's dot in the place of `2346`.) (The ∞ key that stood at the field's end went the same
 evening, for the book of famous orbifolds: "The famous ones".)
 
 **A tap on a generator plays its motion.** *"when I tap generator, it does a visually compelling animation of the
@@ -3798,7 +3802,7 @@ the surface that is up, lit, whether it was typed, picked from the book or came 
 before, whenever a preset was up). A click or a tap in it offers its whole text, so what is typed next takes its
 place. Text that is no surface leaves the page as it is: the field is not lit, and the line under it says why.
 Enter leaves the field, which puts a phone's keyboard away. A field left empty says the surface again. The gray
-hint of an emptied field is the four examples alone (`23i, 33s, o33, 2346`). Where the page fills the field it
+hint of an emptied field is the four examples alone (`23i, 33s, o33, 2346`; since Sat 5 Dec 2026 `23i, 33s, 5., o33`). Where the page fills the field it
 writes the star as it does everywhere else, `22∗∞`; an address used to put `22*∞` there.
 
 Without the row the page is shorter. On his phone the picture begins 105 px down, and the page as it opens is one
@@ -6321,8 +6325,267 @@ held them, byte for byte, at 14:35 (the page's SHA-256 begins `3afd921d7bdc`), a
 here pass against its address, 91 of 91. Spacesheep version `73b16f0c5e20`, put on top of `fc91516fda27` (which
 read back as main's build of the commit before): read back, it is this build's text to its last line.
 
+## Rosettes: the groups that keep one point (Sat 5 Dec 2026)
+
+His ask of Sat 5 Dec 2026, 09:48, in session `cca6d512`:
+
+> Also, add the rosette groups (https://en.wikipedia.org/wiki/List_of_planar_symmetry_groups) support. Maybe it
+> could just use the dot "." notation and also add the section in the catalog. For the visualizations, feel free
+> to omit the ones that don't make sense, but . (infinite eucledian) and the jets pattern is the most important
+> visualizations
+
+A rosette is a pattern about one point: its symmetries keep that point, and nothing repeats. They are the turns
+about the point by whole parts of a turn, with mirrors through it or with none, and a finite group of motions of
+the plane is always one of these. Conway writes them with a dot for the kept point: `n•` for the n turns, `∗n•`
+for the same with n mirrors, `•` for the plane with no symmetry at all and `∗•` for the plane with one mirror.
+
+### Typed with a dot
+
+A signature that ends in a dot is a rosette. The dot may be a full stop or a bullet.
+
+| typed | the page writes | what it is | symmetries |
+|---|---|---|---|
+| `.` or `•` | `•` | the whole plane: no turn, no mirror | 1 |
+| `5.` | `5•` | five turns about one point | 5 |
+| `*5.` or `s5.` | `∗5•` | five mirrors through one point, and the five turns | 10 |
+| `*.` | `∗•` | one mirror line | 2 |
+| `(12).` | `(12)•` | twelve turns; in an address `k=.12.` | 12 |
+
+- Orders run from 1 to 99, as everywhere on the page. `1.` is `•`, and `*1.` is `∗•`.
+- The address of a rosette is its signature: `#k=5.`, `#k=*5.`, `#k=.`. It names a print only when that is not
+  the Jets.
+- What the dot does not do: two cone points and a dot (`23.`) are no rosette, since a rosette keeps one point;
+  `23` stays the bad orbifold it is. A dot between two symbols is still the address's separator (`5.5` is the
+  sphere `55`). A lone `∗` is still the sphere's one mirror and `1` the bare sphere.
+- A lone cone point (`5`) is still Thurston's teardrop, and a lone corner (`∗5`) its mirrored half: bad
+  orbifolds, with no geometry. Each now offers its rosette first among the neighbours it suggests (`5•`,
+  `∗5•`): the same point, on a plane that runs out and so has room for it.
+- **The gray examples in the empty field** are `23i, 33s, 5., o33` now (they were `23i, 33s, o33, 2346`): the
+  third is a rosette, written with the dot as it is typed, so the dot can be found without the notes. It took
+  the place of `2346`, the one example with no letter to teach. Typed as it stands, `5.` opens `5•`. The
+  field's spoken description names the dot too.
+
+### What is drawn
+
+The plane, about the kept point, which opens in the middle of the picture. A parsed rosette holds what stands at
+its point in the usual fields (a cone point among the orders, or a corner on a mirror) and one mark more for the
+dot (`src/signature.js`: `rosetteOf`, `rosetteSig`). The flat engine (`src/euclidean.js`) knows it by a key that
+ends in a dot (`'5.'`, `'*5.'`) and gives it one square of side 6.4 with the point in its middle: a rosette has
+no translation, so there is no cell to repeat and nothing beyond that square.
+
+- **Features.** What stands at the point (a cone point `P5`, a corner `∗5`, or the mirror `∗`), and the dot,
+  `•`, which is a feature like the others, with a colour of its own. The dot stands nowhere in the plane: it is
+  where the plane runs off to.
+- **Rigid.** No cut, no card, no slider: one line says so. The scissors have nothing to cut, and the zip's key
+  is not shown.
+- **A drag** slides the picture, and turns nothing. The point is kept in sight: it stops four fifths of the way
+  from the middle of the picture to its edge (`ROSETTE_KEEP`), because a rosette is one figure about one point,
+  and with the point gone the picture would be empty. The round arrow brings it home.
+- **Play** turns the rosette about its point, as a globe turns about its axis: it has no closed geodesic to
+  slide along. One step is a turn that brings the picture back, 1/n of a turn (a whole turn for `•` and `∗•`).
+  The key says "Let the rosette turn on, about its point".
+- **The Surface in 3D** (`src/figure.js`, `src/gl3.js`, a tube of the kind `rosette`): `n•` is a cone, the plane
+  rolled up about its point, so once round the cone is 1/n of once round the plane and the cone's half-angle has
+  sine 1/n (30° for `2•`, under 5° for `(12)•`). `∗n•` is a flat wedge of 180°/n between two mirrors, `•` a disc
+  that faces the eye, `∗•` the half of it beside its mirror. Each is drawn out to a rim that fades, since it has
+  no end.
+
+### Three prints, and why not the others
+
+A rosette opens in the **Jets**, and has the **Fluid** and the **Commas** besides. The list of prints holds
+those three for it and no others, and an address that names another print (`print=weave`) gives the Jets.
+
+- The chainmail and Pebbles are made of cells, one about each copy of each feature, and the Weave and Kagome of
+  bands along closed geodesics. A rosette has one point, no second copy of it, and no closed geodesic: those
+  prints have nothing to draw.
+- **The fluid** (`src/fluid-domain.js`, `src/fluid-gl.js`) lives on the one square. A wallpaper's fluid goes
+  round a torus; a rosette's has nowhere to go round, so it runs out: within a radius of 3.0 of the point it
+  flows, from 1.76 outward its ink thins, and beyond the radius nothing is kept, so what flows off is gone, as on
+  a plane with no end. The radius is a little more than the picture shows at home up and down (2.35), so the
+  fluid is a round pool on a dark plane: its ink thins toward the picture's edges, its end shows in the corners
+  and at the sides of a wide picture, and more of it when the picture is slid.
+- **Twelve symmetries at most.** The engine carries the group's elements one by one (a stroke is laid once for
+  each), and holds twelve. So the fluid, and with it the Jets, runs on `n•` up to `(12)•` and on `∗n•` up to
+  `∗6•`. Beyond that (`(13)•`, `∗7•`) a rosette has its commas alone, and opens in them.
+- **The commas** are one figure about the point, drawn large: n commas for `n•`; n pairs for `∗n•`, each comma
+  beside its mirror image, with the mirrors' lines through the point; one comma for the plain plane.
+
+### The Jets of a rosette
+
+The rules of the Jets (`src/jets.js`) gain one, for the dot.
+
+- What stands at the point blows as it does on any surface: a cone point one jet, which the turns make a
+  pinwheel; a corner one jet in its wedge; the lone mirror one jet at the middle.
+- **The dot blows in.** Its jets stand on a ring round the point, 1.95 from it, at the edge of sight, and blow
+  toward the point, turned the other way round than the point's own pinwheel blows out. So the two colours meet
+  between the point and the ring and roll up there. A half turn has two such jets, its arms being far apart.
+- With mirrors, the corner's stream goes out beside one mirror of its wedge and the dot's comes in beside the
+  other, both in one wedge.
+- `∗•`: the mirror's jet at the middle, and the dot's two come in along the line, from above and from below.
+- `•`: three jets, each in its own colour, unevenly round the middle, each blowing past it. There is nothing
+  else on the plane to stand by.
+- A well of ink at the point where there is a turn or a corner. No seep: a rosette's plane has no ground to
+  fill, it is dark where no ink has come, and a seep would lay a dim floor out to the end of the fluid and draw
+  that end as a line (`src/fluid-loop.js`, `jetEngineFor`).
+
+The picture has the rosette's symmetry and no more. Measured on the page by the check below: under a turn of its
+own, or its own mirror, a pixel and its image differ by 5 to 10 of 765 on average; under half that turn, a turn
+by one radian, or a mirror the rosette has not, by 67 to 215.
+
+### The words
+
+- Under the picture: `5• — A cone that runs out for ever. It is the plane rolled up about a cone point of order
+  5. It is rigid: no number changes its shape or its size.` A wedge for `∗n•`, a half-plane for `∗•`, the whole
+  plane for `•`. The sentences are in `src/describe.js`.
+- The ⓘ's card says: flat, a rosette; how many symmetries; one shape only. Its signature is read as its point
+  and then the dot ("The dot: this point is kept and nothing repeats. The pattern is a rosette, and the surface
+  runs out for ever."). The kinds of surface are twelve now, with `kind-rosette` (`src/kinds.js`).
+
+### In the catalog
+
+The book has an eighth bag, the rosettes', after the spheres: two rows of four bags on a desk, four rows of two
+on a phone. Its sign is a flower of five petals, five being the turn no wallpaper has. It holds twelve: `n•` and
+`∗n•` for n from 1 to 6. The bag shows `• 3• 5• 6• ∗• ∗3• ∗5• ∗6•`; opened, it sorts all twelve by their turn,
+from none to a sixth, on six trays, the one with mirrors over the one without. The tray of the fifth has a
+pentagon for its sign, which the crystallographers' marks have no need of. Each rosette has a small figure of
+its own for its card (`src/emblem.js`, `roseOf`): n commas round a ring where it has turns only, a flower of n
+petals where it has mirrors, a heart for the one mirror.
+
+**Where the twelve are kept.** The book's list is made from the showcase's data
+(`docs/data/famous-orbifolds.json`, the page Famous Orbifolds & Symmetry Groups, another session's). The
+rosettes are not put there: its entries carry long records this page does not use, and its page would change.
+This page has a file of its own groups, `famous-own.json`, which `tools/build-famous.mjs` sets into the
+showcase's list (a kind after the one its `after` names, its groups after that one's, each marked `local`). The
+showcase is as it was, with its 103; the book here has 111 that can be drawn, in 8 kinds and 19 families.
+
+### The cards
+
+The ⓘ of a rosette opens a card as on any surface. Thirteen cards are new: one for the kind, "The rosettes", and
+one for each of the twelve in the bag. A rosette that is not among the twelve (`7•`, `∗9•`) has the kind's card,
+under the page's own name for its shape. The page has 129 cards now and 284 people.
+
+- **Who wrote them.** An AI agent, to a brief of mine (`cards/ROSETTES.md`: the mathematics, leads to follow,
+  and the rules of `cards/BRIEF.md`), from pages it opened that afternoon: 142 fetches of 118 addresses.
+  `cards/rosettes.checks.md` is its record, one line for each claim with the page and the page's words: 135
+  claims kept, 26 dropped for want of a page that says them, and eight leads of my brief that a page corrected.
+  Among those: the name "Leonardo's theorem" is the running head of page 35 of Coxeter's Introduction to Geometry
+  (1961), which gives its authority as "According to Weyl", and is not first Martin's of 1982; Weyl made his
+  remark on Leonardo in a lecture in Washington on 12 March 1938, fourteen years before his book; court cards
+  that read from either end are of the 18th century, not the 19th. The cards say what Weyl says of Leonardo and
+  not that Leonardo found the list: a reader's errata to Weyl's book reports no trace of it in Leonardo's
+  architecture.
+- **Read again** (`cards/rosettes.review.md`). I read every word beside that record, twice, and worked each
+  piece of geometry again. A separate agent, which had seen neither file, opened some twenty of the claims afresh
+  on their pages, and Mach's book was fetched whole and searched. Two things changed: the first event's head
+  named craftsmen its page does not name ("A round flower appears in Egyptian art" now), and a sentence on the
+  age of the name rose window came off, its page saying two different things. What was not opened a second time
+  is listed at the end of that file. **No person has read these cards.**
+- **What is on them.** The kind: a round flower in Egyptian art, Leonardo's churches about a centre, the angles
+  Brewster liked for his two mirrors, Weyl and Coxeter on Leonardo, the dot of The Symmetries of Things; a
+  crystal's ten-fold pattern of spots, the pieces of Tetris, wheel windows of ten and thirteen spokes, the cone
+  and the wedge. The twelve, a few of each: mirror writing and a snail's shell (`•`); the Union Flag, court
+  cards, a crossword's grid (`2•`); the three legs of Man, clathrin, the recycling sign (`3•`); a toy windmill
+  and the lauburu (`4•`); Weyl's periwinkle and Hong Kong's flag (`5•`); a ring of six proteins and a camera's
+  iris (`6•`); Haydn's minuet that runs backwards and Mach's count of the alphabet (`∗•`); a mirror that does
+  not reverse (`∗2•`); Daimler's star and the biohazard sign (`∗3•`); the red cross and noughts and crosses
+  (`∗4•`); the Pentagon, a starfish, the pentagram (`∗5•`); Kepler, Bentley and Nakaya on snow, the benzene ring
+  (`∗6•`).
+- **Relatives.** Each card names the wallpaper and the sphere that hold its rosette about one of their points
+  (`∗6•` with `∗632`, `5•` with `532`), and its neighbours in the two rows: 53 in all.
+
+### In the code
+
+| file | what |
+|---|---|
+| `src/signature.js` | the dot's grammar (`parseRosette`), `rosetteOf`, `rosetteSig`; a rosette written and put in an address; classified (flat, `subtype: 'rosette'`, its group's order); a lone cone point or corner offering its rosette |
+| `src/euclidean.js` | the flat model of a rosette: its square, its point, its mirror lines; the scene, the commas, the fence (`ROSETTE_KEEP`), the piece of the 3D figure; `rosetteStreams` (can the fluid run on it?) |
+| `src/model.js` | a rosette's state (`st.rosette`), its features with the dot |
+| `src/fluid-domain.js`, `src/fluid-gl.js` | the fluid on one square, with its symmetries (twelve at most), its end and its thinning ink (`uRosette`) |
+| `src/jets.js`, `src/fluid-loop.js` | the dot's jets; no seep |
+| `src/page.js` | the prints a rosette has and the one it opens with; Play as a turn; the fence; the words of the page |
+| `src/figure.js`, `src/gl3.js` | the cone, the wedge, the plane, the half-plane |
+| `src/describe.js`, `src/kinds.js`, `src/cards.js`, `src/about.js`, `src/bad.js` | the words, the kind, the card's head and reading |
+| `famous-own.json`, `tools/build-famous.mjs`, `tools/build-cards.mjs` | the page's own groups, set into the showcase's list |
+| `src/famous.js`, `src/emblem.js` | the bag, its trays and signs; a rosette's own figure |
+| `cards/ROSETTES.md`, `cards/rosettes.json`, `cards/rosettes.checks.md`, `cards/rosettes.review.md` | the thirteen cards, their brief, their record and the second reading |
+| `src/page.template.html` | the gray examples of the empty field, with `5.` |
+
+### Checked
+
+- `test/rosettes.test.js`, 15 tests: the grammar of the dot; flat, rigid, a finite group of the right order; the
+  model; the features; the address and back; the picture and its fence; the fluid's symmetries (a group that
+  keeps the middle of the square, each element once); no fluid beyond twelve; the Jets' rules (the point's
+  stream out, the dot's in, turned against it; with mirrors both in one wedge); the 3D figure (sin a = 1/n); the
+  words, for every rosette up to order 99; the catalog's figures, each with its rosette's symmetries and no
+  finer turn.
+- `test/famous.test.js`, `test/cards.test.js`, `test/fluid-domain.test.js`, `test/famous-103-e2e.test.js`: the
+  list of 8 kinds, 19 families and 111 groups; the twelve rosettes and where they stand; the showcase untouched.
+- `tools/check.mjs`, the section "the rosettes", 22 checks in Chrome: typed forms and addresses; the three
+  prints; a drag, the fence, the round arrow; Play's turn (one step of `5•` is a fifth of a turn, to 1 part in
+  10⁴, and the point has not moved); the line under the picture and the card; the 3D figure; nothing to cut or
+  zip; the picture's symmetry, in the Jets and in the commas, by day and by night; a stroke on the plain plane
+  in the Fluid; the bag, its trays and a key, on a desk and on a phone; `5` and `∗3` offering their rosettes.
+  The catalog's older sections count eight bags and 111 groups now, and each of the 111 is opened there by its
+  key and by its address, with both pictures painted.
+
+**The whole run**, on the mini, of the page as it went out (the sources replayed on the other session's commit
+`0c76a9c5`, the sphere's three charts, which came in while the rosettes were being built):
+
+- `node --test`: 675 tests, 675 pass.
+- `tools/check.mjs`, ten browsers at once: 1115 checks in 68 sections; 1098 of the 1098 that are judged there pass,
+  and 17 are `n/a`, all of them checks of frame timing, which the mini's headless Chrome cannot be held to (its
+  frames start late) and which nothing here touches.
+- On the Intel, in Chrome: the section "the rosettes" alone, 22 of 22, and the section on the field's gray
+  examples, 24 of 24; the pictures looked at, on a desk (1100 by 800) and at a phone's width (390 by 844), by
+  day and by night; the cards opened at both widths.
+- The 120 Hz run on the mini was skipped, at his word of Thu 3 Dec ("don't worry about 120 hz, I will test
+  everything for 60 Hz now").
+
+### Choices of mine he has not judged
+
+- **The grammar**: a dot at the very end, and only after one point or nothing. `23.` is not read as a rosette
+  with two points (there is none), and a dot elsewhere keeps its old meaning.
+- **The dot as a feature**, with a colour and jets of its own, and **its jets blowing in** from a ring. The other
+  way would have been the point's stream alone, running off the edge: less to see, and one colour.
+- **One upright mirror**: `∗n•` stands with a mirror up and down.
+- **The fluid ending** in a soft edge a little beyond the picture, and the twelve-symmetry limit, with the
+  commas alone beyond it.
+- **The Jets as what a rosette opens in**, where every other surface opens in the chainmail and a frieze in the
+  commas; and three prints offered.
+- **No seep** under a rosette's Jets: its ground stays dark where no ink has come.
+- **Play as a turn**, at 0.45 radians a second.
+- **The fence**: four fifths of the way to the edge.
+- **The 3D figures**: a cone, a wedge, a disc, a half-disc, cut off at a rim that fades.
+- **The catalog's section on this page only**, in `famous-own.json`; the twelve chosen (orders 1 to 6, though the
+  page draws any order to 99); the bag showing 1, 3, 5, 6; the rose colour, the flower and the pentagon.
+- **A lone `5` offering `5•` first.**
+- **`5.` among the field's gray examples**, in the place of `2346`.
+- **The cards**: written by an AI agent from sources it opened, to the brief in `cards/ROSETTES.md`, and read
+  again by me and by a second agent; no person has read them. Their choice of stories is the agent's and mine.
+
+### Not built
+
+- Rosettes in the showcase page Famous Orbifolds & Symmetry Groups: its list is as it was.
+- The chainmail, the Weave, Kagome and Pebbles on a rosette (above: nothing for them to draw). A print of wedges,
+  one for each element of the group, would be a rosette's "cells"; it is not made.
+- The fluid for more than twelve symmetries (`(13)•` and up, `∗7•` and up).
+- A zoom that follows the fluid out: beyond its radius the plane is bare.
+- A rosette on the sphere side by side with its pole (`55` and `5•`), or a way from a wallpaper's point to its
+  rosette.
+
+**Not tried:** a real phone, the iPad, Safari (the checks ran in Chrome on the mini and on the Intel); the 120 Hz
+run on the mini, skipped at his word of Thu 3 Dec.
+
+
 ## Choices of mine he has not judged
 
+- Rosettes: the groups that keep one point (Sat 5 Dec 2026): the dot only at the very end and only after one point;
+  the dot as a feature with a colour and jets of its own, which blow in from a ring; one mirror upright; the fluid as a
+  round pool that ends a little beyond the picture; twelve symmetries at most for the fluid, the commas alone beyond;
+  the Jets as what a rosette opens in, and three prints offered; no seep; Play as a turn; the fence; the 3D figures; the
+  catalog's section on this page only and not in the showcase, its twelve and the eight the bag shows, its colour and
+  signs; a lone `5` offering `5•` first; `5.` among the field's gray examples in the place of `2346`; the cards written
+  by an agent from sources and read again by agents, by no person yet. The list is in that section.
 - The keys in the field's row; the picture alone on the whole screen; up for ever beside a funnel (Sat 5 Dec 2026):
   the keys' size and order; the pattern's three put away while the Surface is in front; the way back of the whole
   screen, and the whole screen in no address; `jets=fill` kept in addresses with nothing on the page that sets it; the
@@ -6564,6 +6827,10 @@ read back as main's build of the commit before): read back, it is this build's t
 
 ## Not built
 
+- Of the rosettes (Sat 5 Dec 2026): rosettes in the showcase page Famous Orbifolds & Symmetry Groups; the chainmail,
+  the Weave, Kagome and Pebbles on a rosette, and a print of wedges that would be its cells; the fluid for more than
+  twelve symmetries (`(13)•` and up, `∗7•` and up: those have their commas alone); a zoom that follows the fluid out; a
+  way from a wallpaper's point, or a sphere's pole, to its rosette. The list is in that section.
 - Of Sat 5 Dec 2026 ("The keys in the field's row; the picture alone on the whole screen; up for ever beside a
   funnel"): the whole screen in an address; anything on the page that sets the Jets' even look, or shows the notes; an
   aim for a surface with a cusp and a funnel (`2∞f` stands as the books draw a cusp, and its ways up end as before) and
@@ -6571,7 +6838,8 @@ read back as main's build of the commit before): read back, it is this build's t
   again); the gray by day, where the lines are a slate as they were. His eight notes of that morning of speed and of the
   picture in motion (10:21 to 11:23: ghosting and a measure of it, skips on the Pixel 10, a renderer that follows the
   chart, quality that falls while the hand moves and comes back) are the other session's field and are not touched.
-  Still open of what is seen and pressed: the rosette groups, his ask of 09:48; the cuffs shown while the scissors are
+  Still open of what is seen and pressed (the rosette groups, his ask of 09:48, are built since: "Rosettes: the groups
+  that keep one point"): the cuffs shown while the scissors are
   on only, with a smooth change (5 Dec, 00:02); two fingers with the Option key turning the pattern in Chrome on a Mac
   (4 Dec, 23:02); the weave of `∗2223` in more colours (4 Dec, 14:19); Pebbles on the sphere `2∗2` (4 Dec, 15:06).
 - Of the sparks in the Jets (Sat 5 Dec 2026): sparks on a sphere (its ink is on a cube's six faces, in a solver

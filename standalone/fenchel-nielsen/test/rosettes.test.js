@@ -1,0 +1,515 @@
+// rosettes.test.js — the rosettes: the groups of the plane that keep one point (his ask, Sat 5 Dec 2026: "add the
+// rosette groups (https://en.wikipedia.org/wiki/List_of_planar_symmetry_groups) support. Maybe it could just use the
+// dot "." notation and also add the section in the catalog. For the visualizations, feel free to omit the ones that
+// don't make sense, but . (infinite eucledian) and the jets pattern is the most important visualizations").
+//
+// Conway writes them n• (n turns about the point) and ∗n• (the same with n mirrors through it); • alone is the plane
+// with no symmetry, ∗• the plane with one mirror. Here they are typed with a dot at the very end: 5. *5. . *. (12).
+//
+// What is held here: the grammar of the dot (what is a rosette and what is not; how it is written and put in an
+// address); that a rosette is flat, rigid and a finite group of the right order; its model (one square, the kept
+// point in its middle, n turns and n mirrors); the picture's fence; the fluid's symmetries (a group that keeps the
+// middle of the square, of twelve elements at most) and where the fluid is not offered; the Jets (the point's stream
+// out, the dot's in, turned the other way); the 3D figure (a cone, a wedge, the plane, a half-plane); the words; and
+// the catalog's figures, each with its rosette's symmetries. The catalog's section itself is in famous.test.js, the
+// cards in cards.test.js, the page in tools/check.mjs ("the rosettes").
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseSignature, classifySignature, rosetteOf, rosetteSig, sigTextOf, sigTokenOf, MAX_ORDER } from '../src/signature.js';
+import {
+  ROSETTE_CELL, ROSETTE_KEEP, ROSETTE_FLUID_MAX, rosetteOfKey, rosetteStreams, euclidKey, modelOfEuclid, sceneEuclid, commasEuclid,
+  fenceEuclid, recentreEuclid, cutsEuclid, rangeEuclid, piecesEuclid, EUCLID_FRIEZES, EUCLID_WALLPAPERS,
+} from '../src/euclidean.js';
+import { makeModel, featuresOf, cutsOf, piecesOf, rangeOf, sigText, sigToken, encode, decode, fence } from '../src/model.js';
+import { buildFluidDomain, picToDomMatrix, domainShapeKey, strokeSplats, starterSplats, ROSETTE_RIM, ROSETTE_FADE, ROSETTE_SYMS, MAX_SPLAT_COPIES } from '../src/fluid-domain.js';
+import { buildJets, jetPackets, jetRadius, ROSETTE_NOZZLE, ROSETTE_RING, MAX_JETS, JET_INKS } from '../src/jets.js';
+import { build, pose } from '../src/figure.js';
+import { describe, keyOfSig, nameOf, geometryOf, partingOf, noteOf } from '../src/describe.js';
+import { kindOf, KIND_IDS } from '../src/kinds.js';
+import { badSpec } from '../src/bad.js';
+import { petalsPath, SIGNS, LOOKS } from '../src/famous.js';
+import { roseOf, signSvg } from '../src/emblem.js';
+
+const sig = (t) => { const r = parseSignature(t); assert.ok(r && !r.error, `${t} is read`); return r; };
+const model = (t) => makeModel(sig(t));
+const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
+/** The rosettes the fluid runs on: n• up to 12• and ∗n• up to ∗6•, as they are typed. */
+const typed = (n, mirror) => (mirror ? '*' : '') + (n < 2 ? '' : n >= 10 ? `(${n})` : String(n)) + '.';
+const FLOWING = [...Array.from({ length: 12 }, (_, k) => typed(k + 1, false)), ...Array.from({ length: 6 }, (_, k) => typed(k + 1, true))];
+
+// ------------------------------------------------------------------------------------------------ the dot's grammar
+test('a signature that ends in a dot is a rosette: how it is typed, written and put in an address', () => {
+  // [typed, n, mirror, written, in an address]
+  const rows = [
+    ['5.', 5, false, '5•', '5.'], ['5•', 5, false, '5•', '5.'], ['*5.', 5, true, '*5•', '*5.'], ['∗5•', 5, true, '*5•', '*5.'], ['s5.', 5, true, '*5•', '*5.'],
+    ['.', 1, false, '•', '.'], ['•', 1, false, '•', '.'], ['*.', 1, true, '*•', '*.'], ['∗•', 1, true, '*•', '*.'],
+    ['1.', 1, false, '•', '.'], ['*1.', 1, true, '*•', '*.'], ['(1).', 1, false, '•', '.'],
+    ['(12).', 12, false, '(12)•', '.12.'], ['.12.', 12, false, '(12)•', '.12.'], ['*(12).', 12, true, '*(12)•', '*.12.'], ['*.12.', 12, true, '*(12)•', '*.12.'],
+    ['(99).', 99, false, '(99)•', '.99.'], [' 5 . ', 5, false, '5•', '5.'], ['5·', 5, false, '5•', '5.'], ['5●', 5, false, '5•', '5.'],
+  ];
+  for (const [text, n, mirror, written, token] of rows) {
+    const r = sig(text), ro = rosetteOf(r);
+    assert.ok(r.rosette === true && r.kind === 'E', `${text}: a rosette, and flat`);
+    assert.deepEqual({ n: ro.n, mirror: ro.mirror }, { n, mirror }, text);
+    assert.equal(sigTextOf(r), written, `${text} is written ${written}`);
+    assert.equal(sigTokenOf(r), token, `${text} in an address`);
+    // (what stands at the point is held in the usual fields: a cone point among the orders, a corner on a mirror)
+    assert.deepEqual(r.orders, mirror || n < 2 ? [] : [n], text);
+    assert.deepEqual(r.mirrors, mirror ? [n < 2 ? [] : [n]] : [], text);
+    assert.equal(r.handles, 0);
+    assert.deepEqual(r, rosetteSig(n, mirror), text);
+    // (and back: the written form and the address both read as the same rosette)
+    assert.deepEqual(parseSignature(written), r, `${written} reads back`);
+    assert.deepEqual(parseSignature(token), r, `${token} reads back`);
+  }
+  // (the key of a rosette, by which the flat engine knows it: plain digits and a dot)
+  assert.deepEqual(['.', '*.', '5.', '*5.', '(12).', '*(12).'].map((t) => rosetteOf(sig(t)).key), ['.', '*.', '5.', '*5.', '12.', '*12.']);
+  assert.deepEqual(['.', '*.', '5.', '*5.', '(12).'].map((t) => euclidKey(sig(t))), ['.', '*.', '5.', '*5.', '12.']);
+  for (const k of ['.', '*.', '5.', '*5.', '12.', '*12.', '99.']) { const ro = rosetteOfKey(k); assert.ok(ro && ro.n >= 1, k); }
+  for (const k of [...EUCLID_FRIEZES, ...EUCLID_WALLPAPERS, 'x', '', '5', '*5', '0.', '100.']) assert.equal(rosetteOfKey(k), null, `${k} is no rosette's key`);
+  assert.equal(rosetteOf(sig('55')), null);
+  assert.equal(rosetteOf(sig('*')), null);
+  assert.equal(rosetteOf(null), null);
+});
+
+test('what a dot does not make a rosette of', () => {
+  // (an order of two digits wants its parentheses, as everywhere; and the page's orders end at 99)
+  assert.match(parseSignature('12.').error, /parentheses or commas/);
+  assert.match(parseSignature('(100).').error, /up to 99/);
+  assert.equal(MAX_ORDER, 99);
+  assert.ok(parseSignature('0.').error);
+  assert.ok(parseSignature('..').error);
+  // (two cone points and a dot are no rosette: 23 stays the bad orbifold it is. A rosette keeps ONE point.)
+  assert.equal(parseSignature('23.').kind, 'B');
+  assert.ok(!parseSignature('23.').rosette);
+  // (a dot between two symbols is the address's separator, not a rosette's dot: 5.5 is the sphere 55)
+  assert.deepEqual(parseSignature('5.5').orders, [5, 5]);
+  assert.equal(parseSignature('5.5').kind, 'S');
+  assert.ok(!parseSignature('5.5').rosette);
+  // (and what was there before is as it was: the lone star is the sphere's one mirror, 1 the bare sphere)
+  assert.equal(parseSignature('*').kind, 'S');
+  assert.equal(parseSignature('1').kind, 'S');
+  assert.ok(!parseSignature('*').rosette && !parseSignature('1').rosette);
+});
+
+test('a lone cone point or a lone corner is still a bad orbifold, and its rosette is the first thing offered', () => {
+  for (const [text, first] of [['5', '5•'], ['3', '3•'], ['(12)', '(12)•'], ['*5', '*5•'], ['*3', '*3•']]) {
+    const r = sig(text), cl = classifySignature(r);
+    assert.equal(cl.kind, 'B', `${text} has no geometry`);
+    assert.equal(cl.tries[0], first, `${text}: ${first} is offered first`);
+    assert.equal(badSpec(r).tries[0], first, `${text}: and on the page (bad.js)`);
+    // (what is offered is a rosette, and the same point on it)
+    const ro = rosetteOf(sig(first));
+    assert.ok(ro && ro.n === rosetteOf(sig(text + '.')).n && ro.mirror === text.startsWith('*'), first);
+    assert.equal(kindOf(r), 'kind-bad');
+  }
+  // (two cone points have no rosette to offer)
+  assert.ok(!classifySignature(sig('23')).tries.some((t) => /•/.test(t)));
+});
+
+// ---------------------------------------------------------------------------------- flat, rigid, and a finite group
+test('a rosette is flat and rigid, and a finite group: n turns, or n turns and n mirrors', () => {
+  for (let n = 1; n <= 99; n += n < 13 ? 1 : 43) for (const mirror of [false, true]) {
+    const r = rosetteSig(n, mirror), cl = classifySignature(r);
+    const what = sigTextOf(r);
+    assert.equal(cl.kind, 'E', what);
+    assert.equal(cl.subtype, 'rosette', what);
+    assert.equal(cl.dimT, 0, `${what}: rigid`);
+    assert.equal(cl.n, n);
+    assert.equal(cl.mirror, mirror);
+    assert.equal(cl.groupOrder, mirror ? 2 * n : n, `${what}: its symmetries`);
+    assert.equal(cl.schoenflies, (mirror ? 'D_' : 'C_') + n);
+    assert.equal(cl.key, rosetteOf(r).key);
+    assert.equal(kindOf(r), 'kind-rosette');
+    // (its features: what stands at the point, and the dot; the plain plane has the dot alone)
+    assert.equal(cl.feats, !mirror && n < 2 ? 1 : 2, what);
+  }
+  assert.ok(KIND_IDS.includes('kind-rosette'));
+  // (a rosette is no wallpaper and no frieze, and they are no rosettes)
+  for (const t of ['2222', '*632', 'o', 'ii', '*22i']) assert.notEqual(classifySignature(sig(t)).subtype, 'rosette', t);
+  for (const t of ['2222', '*632', 'o']) assert.equal(kindOf(sig(t)), 'kind-wallpaper');
+});
+
+test('the model: one square, the kept point in its middle, and the group about it', () => {
+  for (const [text, n, mirror] of [['.', 1, false], ['*.', 1, true], ['2.', 2, false], ['5.', 5, false], ['(12).', 12, false], ['*2.', 2, true], ['*5.', 5, true], ['*7.', 7, true], ['(40).', 40, false]]) {
+    const m = model(text), st = m.st, em = modelOfEuclid(st), c = 0.5 * ROSETTE_CELL;
+    assert.equal(m.kind, 'E');
+    assert.equal(st.rosette, rosetteOf(sig(text)).key, `${text}: the state names its rosette`);
+    assert.equal(st.frieze, null);
+    assert.equal(st.dim, 0);
+    assert.deepEqual(em.rosette, { n, mirror, cell: ROSETTE_CELL });
+    assert.deepEqual(em.center, [c, c], `${text}: the point is the middle of the square`);
+    assert.deepEqual([em.v1, em.v2], [[ROSETTE_CELL, 0], [0, ROSETTE_CELL]], `${text}: one square`);
+    assert.equal(em.pgOrder, mirror ? 2 * n : n, `${text}: its symmetries`);
+    assert.equal(em.area, 0, `${text}: it has no size (it runs out for ever)`);
+    // (the mirrors: n lines through the point, the first upright, a turn / 2n apart)
+    assert.equal(em.mirrorLines.length, mirror ? n : 0, text);
+    em.mirrorLines.forEach((l, k) => {
+      assert.ok(near(l.x, c) && near(l.y, c), `${text}: mirror ${k} goes through the point`);
+      const a = (Math.PI * k) / n;
+      assert.ok(near(l.tx, -Math.sin(a), 1e-9) && near(l.ty, Math.cos(a), 1e-9), `${text}: mirror ${k} stands ${(180 * k) / n} degrees from upright`);
+    });
+    // (the point itself: a cone point, a corner, or for the plain plane a mark of where the picture's middle is)
+    if (mirror && n < 2) assert.deepEqual(em.pointSites, []);
+    else {
+      assert.equal(em.pointSites.length, 1);
+      const p = em.pointSites[0];
+      assert.ok(near(p.x, c) && near(p.y, c));
+      assert.equal(p.corner, mirror);
+      assert.equal(p.order, n >= 2 ? n : 0);
+    }
+    // (rigid: nothing to cut, one piece, one length; a model made again is the same)
+    assert.deepEqual(cutsOf(m), []);
+    assert.deepEqual(cutsEuclid(st), []);
+    assert.equal(piecesOf(m).length, 1);
+    assert.deepEqual(rangeOf(m), { lo: ROSETTE_CELL, hi: ROSETTE_CELL });
+    assert.deepEqual(rangeEuclid(st), { lo: ROSETTE_CELL, hi: ROSETTE_CELL });
+    assert.equal(sigText(m), sigTextOf(sig(text)));
+    assert.equal(sigToken(m), sigTokenOf(sig(text)));
+  }
+});
+
+test('the features: what stands at the point, and then the dot, each with a colour of its own', () => {
+  const told = (text) => featuresOf(model(text)).map((x) => `${x.kind} ${x.name} ${x.key}`);
+  assert.deepEqual(told('5.'), ['cone P5 f0', 'end • e0']);
+  assert.deepEqual(told('(12).'), ['cone P(12) f0', 'end • e0']);
+  assert.deepEqual(told('*5.'), ['corner ∗5 k0', 'end • e0']);
+  assert.deepEqual(told('*.'), ['mirror ∗ c1', 'end • e0']);
+  assert.deepEqual(told('.'), ['end • e0']);
+  for (const t of ['5.', '*5.', '*.', '.', '2.', '*2.']) {
+    const f = featuresOf(model(t));
+    f.forEach((x, i) => assert.equal(x.i, i, `${t}: numbered in order`));
+    assert.equal(new Set(f.map((x) => x.color)).size, f.length, `${t}: no two alike`);
+    const dot = f[f.length - 1];
+    assert.equal(dot.order, Infinity, `${t}: the dot is at infinity`);
+    assert.equal(dot.siteKind, 'none', `${t}: and stands nowhere in the plane`);
+  }
+});
+
+test('the address of a rosette, and back', () => {
+  for (const [text, address] of [['.', 'k=.'], ['*.', 'k=*.'], ['5.', 'k=5.'], ['*5.', 'k=*5.'], ['(12).', 'k=.12.'], ['*(12).', 'k=*.12.']]) {
+    const m = model(text);
+    assert.equal(encode(m), address, text);
+    const back = decode(address);
+    assert.ok(back && back.kind === 'E', `${address} opens`);
+    assert.equal(back.st.rosette, m.st.rosette, address);
+    assert.equal(sigText(back), sigText(m), address);
+    assert.deepEqual(back.st.view, m.st.view, `${address}: at home`);
+  }
+  // (a lone 5 in an address is the bad orbifold still: only the dot makes the rosette)
+  assert.equal(decode('k=5').kind, 'B');
+  assert.equal(decode('k=5.').kind, 'E');
+});
+
+// ------------------------------------------------------------------------------------- the picture: scene and fence
+test('the picture: the point at its middle, its mirrors through it; and the point is kept in sight', () => {
+  for (const [text, n, mirror] of [['.', 1, false], ['*.', 1, true], ['5.', 5, false], ['*5.', 5, true], ['*2.', 2, true]]) {
+    const m = model(text), st = m.st, sc = sceneEuclid(st, 4);
+    assert.equal(sc.kind, 'E');
+    assert.deepEqual({ n: sc.rosette.n, mirror: sc.rosette.mirror }, { n, mirror }, text);
+    assert.ok(near(sc.rosette.at[0], 0) && near(sc.rosette.at[1], 0), `${text}: at home the point is the middle of the picture`);
+    assert.equal(sc.lines.length, mirror ? n : 0, `${text}: its mirror lines`);
+    assert.equal(sc.cones.length, mirror && n < 2 ? 0 : 1, `${text}: its point`);
+    if (sc.cones.length) { assert.ok(near(sc.cones[0].p[0], 0) && near(sc.cones[0].p[1], 0)); assert.equal(!!sc.cones[0].corner, mirror); }
+    // (at home nothing is to be mended; Centre brings a picture that was moved back to where it was)
+    assert.equal(fenceEuclid(st), null, `${text}: at home`);
+    assert.equal(fence(m), null);
+    assert.deepEqual(recentreEuclid(st).view, st.view);
+    // (moved far off: the fence brings the point back to ROSETTE_KEEP of the picture's half width and half height,
+    // and turns nothing. A rosette is one figure about one point: the point gone, the picture would be empty.)
+    for (const [dx, dy, hw, hh] of [[9, -7, 2.35, 2.35], [-30, 0.4, 2.35, 2.35], [0.3, 55, 1.2, 2.6], [-4, -4, 3, 1]]) {
+      const far = { ...st, view: st.view.slice() };
+      far.view[2] += dx; far.view[5] += dy;
+      const V = fenceEuclid(far, hw, hh);
+      assert.ok(V, `${text}: moved by ${dx}, ${dy}, it is brought back`);
+      assert.deepEqual([V[0], V[1], V[3], V[4]], [st.view[0], st.view[1], st.view[3], st.view[4]], 'nothing is turned');
+      const at = sceneEuclid({ ...far, view: V }, 4).rosette.at;
+      assert.ok(Math.abs(at[0]) <= ROSETTE_KEEP * hw + 1e-9 && Math.abs(at[1]) <= ROSETTE_KEEP * hh + 1e-9, `${text}: the point is in sight (${at[0]}, ${at[1]})`);
+      // (and no further than it must: the side that was within the fence is as it was, the other at the fence)
+      const want = (d, lim) => Math.max(-lim, Math.min(lim, d));
+      assert.ok(near(at[0], want(dx, ROSETTE_KEEP * hw), 1e-9) && near(at[1], want(dy, ROSETTE_KEEP * hh), 1e-9), `${text}: least motion`);
+      assert.equal(fenceEuclid({ ...far, view: V }, hw, hh), null, 'and then it is at rest');
+      const home = recentreEuclid({ ...far, view: V });
+      assert.ok(home.view.every((v, i) => near(v, st.view[i], 1e-9)), `${text}: Centre brings it home`);
+    }
+    // (within the fence it is left alone)
+    const nearby = { ...st, view: st.view.slice() };
+    nearby.view[2] += 1.1; nearby.view[5] -= 0.9;
+    assert.equal(fenceEuclid(nearby), null);
+  }
+  assert.ok(ROSETTE_KEEP > 0.5 && ROSETTE_KEEP < 1);
+});
+
+test('the commas: one figure about the point, and for the plain plane one comma alone', () => {
+  const lone = commasEuclid(model('.').st);
+  assert.equal(lone.lone, true);
+  assert.equal(lone.frames.length, 1);
+  for (const t of ['*.', '2.', '5.', '*5.', '(12).', '*7.', '(40).']) {
+    const cm = commasEuclid(model(t).st);
+    assert.ok(!cm.lone, t);
+    assert.ok(cm.frames.length >= 1 && cm.polys.length === cm.frames.length, t);
+    assert.ok(cm.size.every(Number.isFinite), t);
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------------- the fluid
+test('the fluid of a rosette: the group on one square, twelve symmetries at most', () => {
+  assert.equal(ROSETTE_SYMS, ROSETTE_FLUID_MAX);
+  assert.equal(ROSETTE_FLUID_MAX, 12);
+  assert.ok(ROSETTE_SYMS <= MAX_SPLAT_COPIES, 'a stroke has a copy for every symmetry');
+  assert.equal(FLOWING.length, 18);
+  for (const text of FLOWING) {
+    const m = model(text), ro = rosetteOf(sig(text)), d = buildFluidDomain(m), order = ro.mirror ? 2 * ro.n : ro.n;
+    assert.ok(d, `${text}: a fluid`);
+    assert.equal(d.kind, 'E');
+    assert.ok(rosetteStreams(ro.key), `${text}: the page offers it`);
+    assert.deepEqual(d.rosette, { n: ro.n, mirror: ro.mirror, cell: ROSETTE_CELL, rim: ROSETTE_RIM, fade: ROSETTE_FADE });
+    assert.deepEqual([d.e1, d.e2], [[ROSETTE_CELL, 0], [0, ROSETTE_CELL]], `${text}: its square`);
+    assert.ok(!d.frieze);
+    // (the symmetries, in the square's own measure, where the kept point is (1/2, 1/2): every element of the group
+    // once, each a turn or a mirror about that point)
+    assert.equal(d.syms.length, order, `${text}: ${order} symmetries`);
+    const on = (s, p) => [s.M[0] * p[0] + s.M[1] * p[1] + s.t[0], s.M[2] * p[0] + s.M[3] * p[1] + s.t[1]];
+    const same = (a, b) => near(a[0], b[0], 1e-9) && near(a[1], b[1], 1e-9);
+    const probe = [0.83, 0.61], images = d.syms.map((s) => on(s, probe));
+    for (const s of d.syms) {
+      assert.ok(same(on(s, [0.5, 0.5]), [0.5, 0.5]), `${text}: the point is kept`);
+      assert.ok(near(s.M[0] * s.M[0] + s.M[2] * s.M[2], 1, 1e-12) && near(s.M[1] * s.M[1] + s.M[3] * s.M[3], 1, 1e-12) && near(s.M[0] * s.M[1] + s.M[2] * s.M[3], 0, 1e-12), `${text}: a rigid motion`);
+      assert.ok(near(s.M[0] * s.M[3] - s.M[1] * s.M[2], s.det, 1e-12) && Math.abs(s.det) === 1, text);
+    }
+    assert.ok(same(images[0], probe), `${text}: the first is the identity`);
+    images.forEach((p, i) => images.forEach((q, k) => { if (i < k) assert.ok(!same(p, q), `${text}: no element twice`); }));
+    assert.equal(d.syms.filter((s) => s.det === 1).length, ro.n, `${text}: ${ro.n} turns`);
+    assert.equal(d.syms.filter((s) => s.det === -1).length, ro.mirror ? ro.n : 0, `${text}: its mirrors`);
+    // (a group: one after another is one of them again)
+    for (const a of d.syms) for (const b of d.syms) assert.ok(images.some((q) => same(q, on(a, on(b, probe)))), `${text}: closed`);
+    // (the turns are by whole parts of a turn; with mirrors, the upright one is among them)
+    const turns = d.syms.filter((s) => s.det === 1).map((s) => ((Math.atan2(s.M[2], s.M[0]) / (2 * Math.PI)) * ro.n + 2 * ro.n) % ro.n);
+    for (const t of turns) assert.ok(near(t, Math.round(t), 1e-9), `${text}: a turn by ${t}/${ro.n}`);
+    assert.equal(new Set(turns.map((t) => Math.round(t) % ro.n)).size, ro.n);
+    if (ro.mirror) assert.ok(d.syms.some((s) => same(on(s, probe), [1 - probe[0], probe[1]])), `${text}: the upright mirror`);
+    // (the picture's middle is the kept point at home; the fluid ends inside its square, and its ink thins before)
+    const P = picToDomMatrix(m, d);
+    assert.equal(P.kind, 'E');
+    assert.ok(near(P.Vi[2], 0.5 * ROSETTE_CELL) && near(P.Vi[5], 0.5 * ROSETTE_CELL));
+    assert.match(domainShapeKey(m), new RegExp('^E\\|' + ro.key.replace(/[*.]/g, '\\$&') + '\\|'));
+    // (what starts it, and a stroke on it)
+    const burst = starterSplats(d, 4, { scale: 200 });
+    assert.ok(burst.length >= 1 && burst.every((p) => p.kind === 'E' && p.uv.every(Number.isFinite) && Math.hypot(p.uv[0] - 0.5, p.uv[1] - 0.5) < 0.5 * ROSETTE_RIM), `${text}: it starts inside the rim`);
+    const stroke = strokeSplats(m, d, { p: [0.3, 0.2, 1] }, { p: [0.42, 0.26, 1] }, [0.2, 0.7, 0.9], { scale: 200 });
+    assert.ok(Array.isArray(stroke) && stroke.length >= 1 && stroke.every((p) => p.kind === 'E'), `${text}: a stroke paints`);
+    // (beyond its one square there is no fluid: a stroke there paints nothing)
+    const off = strokeSplats(m, d, { p: [9, 9, 1] }, { p: [9.2, 9.1, 1] }, [0.2, 0.7, 0.9], { scale: 200 });
+    assert.deepEqual(off, [], `${text}: nothing beyond the square`);
+  }
+  assert.ok(ROSETTE_FADE < ROSETTE_RIM && ROSETTE_RIM < 1, 'the ink thins, and the fluid ends, inside the square');
+});
+
+test('beyond twelve symmetries a rosette has no fluid: its commas only', () => {
+  for (const text of ['(13).', '(24).', '(99).', '*7.', '*8.', '*(12).', '*(99).']) {
+    const m = model(text), ro = rosetteOf(sig(text));
+    assert.equal(buildFluidDomain(m), null, `${text}: no fluid`);
+    assert.equal(rosetteStreams(ro.key), false, `${text}: and the page does not offer one`);
+    assert.equal(buildJets(m, null).jets.length, 0, `${text}: no jets`);
+    assert.ok(commasEuclid(m.st).frames.length >= 1, `${text}: its commas`);
+  }
+  // (the line is drawn exactly at twelve: 12• and ∗6• flow, 13• and ∗7• do not)
+  assert.deepEqual(['12.', '13.', '*6.', '*7.', '.', '*.'].map(rosetteStreams), [true, false, true, false, true, true]);
+  // (and the keys of other things are no rosettes to stream on)
+  for (const k of ['ii', '2222', 'x', '', '5']) assert.equal(rosetteStreams(k), false, k);
+});
+
+// ---------------------------------------------------------------------------------------------------------- the Jets
+test('the Jets of a rosette: the point\'s stream out, the dot\'s in, turned the other way', () => {
+  const of = (text) => { const m = model(text), d = buildFluidDomain(m); return { m, d, set: buildJets(m, d) }; };
+  const kinds = (text) => of(text).set.jets.map((q) => q.kind + (Number.isFinite(q.order) && q.order > 1 ? q.order : '')).join(' ');
+  const rules = {
+    '5.': 'cone5 dot',            // a cone point: its pinwheel; the dot: one jet (the turns make it n)
+    '2.': 'cone2 dot dot',        // a half turn: its two arms are far apart, and the dot has two
+    '(12).': 'cone12 dot',
+    '*5.': 'corner5 dot',         // a corner: one jet in its wedge; the dot's in the same wedge
+    '*2.': 'corner2 dot',
+    '*.': 'mirror dot dot',       // one mirror: its jet, and the dot's from above and from below
+    '.': 'dot dot dot',           // nothing but the plane: three, each in its own colour
+  };
+  for (const [text, want] of Object.entries(rules)) assert.equal(kinds(text), want, text);
+  assert.deepEqual(of('.').set.jets.map((q) => q.ink), [0, 1, 2], 'the plain plane: three colours');
+  assert.deepEqual(of('*.').set.jets.map((q) => q.ink), [0, 1, 1], 'the dot\'s two jets are one colour');
+  assert.deepEqual(of('2.').set.jets.map((q) => q.ink), [0, 1, 1]);
+  assert.deepEqual(of('5.').set.jets.map((q) => q.ink), [0, 1], 'the point\'s colour and the dot\'s');
+  const C = [0.5, 0.5], from = (q) => [q.uv[0] - C[0], q.uv[1] - C[1]], out = (q) => from(q)[0] * q.ahead[0] + from(q)[1] * q.ahead[1], round = (q) => from(q)[0] * q.ahead[1] - from(q)[1] * q.ahead[0];
+  for (const text of FLOWING) {
+    const { m, d, set } = of(text), ro = rosetteOf(sig(text)), feats = featuresOf(m);
+    assert.equal(set.kind, 'E');
+    assert.ok(set.jets.length >= 2 && set.jets.length <= MAX_JETS, `${text}: ${set.jets.length} jets`);
+    assert.equal(jetRadius(d), ROSETTE_NOZZLE, `${text}: a rosette's nozzle`);
+    // (every feature blows, in its own colour; the plain plane's one feature has three jets in three colours)
+    if (ro.n > 1 || ro.mirror) for (const x of feats) assert.ok(set.jets.some((q) => q.fi === x.i && q.ink === x.i % JET_INKS.length), `${text}: ${x.name} has a jet in its colour`);
+    const dots = set.jets.filter((q) => q.kind === 'dot'), own = set.jets.filter((q) => q.kind !== 'dot');
+    assert.ok(dots.length >= 1, `${text}: the dot blows`);
+    assert.equal(own.length, ro.n > 1 || ro.mirror ? 1 : 0, `${text}: what stands at the point has one jet`);
+    for (const q of set.jets) {
+      assert.ok(q.uv.every(Number.isFinite) && q.ahead.every(Number.isFinite) && near(Math.hypot(...q.ahead), 1, 1e-9), `${text}: ${q.name}`);
+      // (inside the fluid: nearer the point than where the fluid ends)
+      assert.ok(Math.hypot(...from(q)) * ROSETTE_CELL < ROSETTE_RIM * 0.5 * ROSETTE_CELL, `${text}: ${q.name} stands in the fluid`);
+    }
+    // (the dot's jets stand out by the ring, and blow IN: toward the point more than away from it)
+    for (const q of dots) {
+      const rho = Math.hypot(...from(q)) * ROSETTE_CELL;
+      assert.ok(rho >= 0.55 * ROSETTE_RING && rho <= ROSETTE_RING + 1e-6, `${text}: ${q.name} at ${rho.toFixed(3)} from the point`);
+      assert.ok(out(q) < 0, `${text}: ${q.name} blows in`);
+    }
+    assert.ok(dots.some((q) => near(Math.hypot(...from(q)) * ROSETTE_CELL, ROSETTE_RING, 1e-6) || (ro.n < 2 && !ro.mirror)), `${text}: a jet on the ring`);
+    // (what stands at the point blows out, from near it)
+    for (const q of own) {
+      assert.ok(Math.hypot(...from(q)) * ROSETTE_CELL < 0.5 * ROSETTE_RING, `${text}: ${q.name} stands by the point`);
+      if (q.kind !== 'mirror') assert.ok(out(q) > 0, `${text}: ${q.name} blows out`);
+    }
+    // (turns only: the point's pinwheel goes round one way and the dot's jets come in turned the other way, so that
+    // the two colours meet and roll up between them)
+    if (!ro.mirror && ro.n >= 2) for (const q of dots) assert.ok(round(own[0]) * round(q) < 0, `${text}: ${q.name} is turned against the pinwheel`);
+    // (with mirrors: the corner's stream and the dot's are in ONE wedge between two neighbouring mirrors, the upright
+    // one and the next, either side of its middle: one goes out beside one mirror, the other comes in beside the other)
+    if (ro.mirror && ro.n >= 2) {
+      const w = Math.PI / ro.n, ang = (q) => Math.atan2(-from(q)[0], from(q)[1]);
+      const a = ang(own[0]), b = ang(dots[0]);
+      assert.ok(a > 0 && a < w && b > 0 && b < w, `${text}: both in the wedge (${a.toFixed(3)}, ${b.toFixed(3)} of ${w.toFixed(3)})`);
+      assert.ok((a - w / 2) * (b - w / 2) < 0, `${text}: either side of its middle`);
+    }
+    // (a well at the point where there is a turn or a corner: ink there, and no push; none where the point is bare)
+    assert.equal((set.wells || []).length, ro.n >= 2 ? 1 : 0, `${text}: wells`);
+    for (const wl of set.wells || []) assert.ok(near(wl.uv[0], 0.5) && near(wl.uv[1], 0.5) && wl.ink === 0, `${text}: the well is at the point, in its colour`);
+    // (what the fluid is sent: finite, in the square, and in more than one colour)
+    const packets = jetPackets(set, 1, 1 / 60);
+    assert.ok(packets.length >= set.jets.length, text);
+    for (const p of packets) assert.ok(p.kind === 'E' && p.uv.every(Number.isFinite) && p.v.every(Number.isFinite) && p.color.every(Number.isFinite) && p.radius > 0, text);
+    assert.ok(new Set(packets.filter((p) => !p.inkOnly).map((p) => p.color.map((v) => v.toFixed(2)).join())).size >= 2, `${text}: two colours at least`);
+  }
+  // (a jet of the plain plane blows past the middle, not at it: each of the three misses the point by a good way)
+  for (const q of of('.').set.jets) {
+    const miss = Math.abs(round(q)) * ROSETTE_CELL;
+    assert.ok(miss > 0.3, `${q.name} passes the middle at ${miss.toFixed(2)}`);
+  }
+});
+
+// ----------------------------------------------------------------------------------------------------- the 3D figure
+test('the 3D figure: a cone, a wedge, the plane, a half-plane', () => {
+  const figure = (text) => { const m = model(text), view = { orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) }; return pose(build(view), view); };
+  const styles = { '.': 'plane', '*.': 'half', '2.': 'cone', '5.': 'cone', '(12).': 'cone', '*2.': 'wedge', '*5.': 'wedge', '*(12).': 'wedge' };
+  for (const [text, style] of Object.entries(styles)) {
+    const ro = rosetteOf(sig(text)), pieces = piecesEuclid(model(text).st);
+    assert.equal(pieces.length, 1);
+    assert.deepEqual(pieces[0].tube, { variant: 'rosette', sub: ro.key, n: ro.n, mirror: ro.mirror, len: ROSETTE_CELL, open: 1 }, text);
+    const P = figure(text), t = P.pieces[0].tube;
+    assert.equal(P.pieces.length, 1, `${text}: one piece`);
+    assert.equal(t.variant, 'rosette');
+    assert.equal(t.style, style, `${text} is ${style === 'half' ? 'a half-plane' : 'a ' + style}`);
+    assert.ok(Number.isFinite(P.radius) && P.radius > 0.2 && P.radius < 30 && P.centre.every(Number.isFinite), text);
+    assert.ok(Number.isFinite(t.boundR) && t.boundR > 0 && t.apex.every(Number.isFinite), text);
+    assert.deepEqual(t.openEnds, [true, true], `${text}: it runs out, and is not closed off`);
+    if (style === 'cone') {
+      // (the plane rolled up about a point of order n: once round the cone is 1/n of once round the plane, so the
+      // cone's half-angle a has sin a = 1/n. A half turn: 30 degrees. A twelfth: under 5, a needle.)
+      assert.ok(near(t.sinA, 1 / ro.n, 1e-12) && near(t.sinA * t.sinA + t.cosA * t.cosA, 1, 1e-12), `${text}: sin a = 1/${ro.n}`);
+      assert.equal(t.cones.length, 1, `${text}: its point, in the feature's colour`);
+      assert.deepEqual([t.cones[0].order, t.cones[0].key], [ro.n, 'f0']);
+      assert.ok(t.cones[0].tip.every((v, i) => near(v, t.apex[i], 1e-12)), `${text}: the point is the cone's apex`);
+      assert.ok(near(t.cones[0].r0 / t.cones[0].h, t.sinA / t.cosA, 1e-9), `${text}: the tip is of the cone's own angle`);
+    } else {
+      assert.deepEqual(t.cones, [], `${text}: no cone point`);
+      assert.deepEqual(t.mirrors, [ro.mirror, ro.mirror]);
+    }
+  }
+  assert.ok(near(figure('2.').pieces[0].tube.sinA, 0.5), 'a half turn: a cone of 30 degrees');
+});
+
+// ---------------------------------------------------------------------------------------------------------- the words
+test('the words: what a rosette is called, and what is said of it', () => {
+  assert.equal(nameOf(sig('5.')), 'A cone that runs out for ever. It is the plane rolled up about a cone point of order 5.');
+  assert.equal(nameOf(sig('*5.')), 'A wedge that runs out for ever. Its two edges are mirrors, which meet at a corner of order 5.');
+  assert.equal(nameOf(sig('*.')), 'A half-plane. Its edge is a mirror.');
+  assert.equal(nameOf(sig('.')), 'The whole plane. There is nothing on it: no cone point and no mirror.');
+  assert.match(geometryOf(sig('5.')), /^Flat, and open: it runs out to infinity, and nothing in it repeats\. Its pattern is a rosette: a figure that a fifth of a turn about one point brings back \(the cyclic group of order 5\)\.$/);
+  assert.match(geometryOf(sig('*5.')), /a figure with five mirrors through one point \(the dihedral group of order 10\)\.$/);
+  assert.match(geometryOf(sig('.')), /the whole Euclidean plane\. Its pattern is a picture with no symmetry at all\.$/);
+  assert.match(geometryOf(sig('*.')), /one mirror line and no other symmetry\.$/);
+  assert.deepEqual(partingOf(sig('5.')), { cuts: 0, pants: 0, numbers: 0, held: 0, text: 'It is rigid: no number changes its shape or its size.' });
+  // (the key by which a card and the catalog's key know it: with the bullet, a star as it is typed)
+  assert.deepEqual(['.', '*.', '5.', '*5.', '(12).', '*(12).'].map((t) => keyOfSig(sig(t))), ['•', '*•', '5•', '*5•', '(12)•', '*(12)•']);
+  assert.notEqual(keyOfSig(sig('5.')), keyOfSig(sig('5')), 'the rosette and the bad orbifold are not one thing');
+  assert.notEqual(keyOfSig(sig('*.')), keyOfSig(sig('*')));
+  assert.notEqual(keyOfSig(sig('.')), keyOfSig(sig('1')));
+  // (the notes: what has this symmetry)
+  assert.match(noteOf(sig('.')), /the letter F, a hand/);
+  assert.match(noteOf(sig('*.')), /^Bilateral symmetry/);
+  assert.match(noteOf(sig('2.')), /a pinwheel of two blades, and of the letters N, S and Z/);
+  assert.match(noteOf(sig('5.')), /^The symmetry of a pinwheel of five blades\. The rosettes are all the finite groups of motions of the plane/);
+  assert.match(noteOf(sig('*4.')), /^The symmetry of a square: what two mirrors show that meet at 45°, as in a kaleidoscope\./);
+  assert.match(noteOf(sig('*3.')), /an equilateral triangle: what two mirrors show that meet at 60°/);
+  assert.match(noteOf(sig('*2.')), /a rectangle: what two mirrors show that meet at 90°/);
+  assert.match(noteOf(sig('*7.')), /a regular polygon of seven sides: what two mirrors show that meet at about 25\.7°/);
+  // (every rosette there is: its words are whole sentences, and the page's status line has room for them)
+  for (let n = 1; n <= 99; n++) for (const mirror of [false, true]) {
+    const r = rosetteSig(n, mirror), d = describe(r), what = sigTextOf(r);
+    for (const s of [d.name, d.geometry, d.parting, d.note]) { assert.ok(typeof s === 'string' && s.length > 20 && /[.)]$/.test(s), `${what}: ${s}`); assert.doesNotMatch(s, /undefined|NaN|\bnull\b| {2}/, what); }
+    const status = `${d.name.replace(/\.+$/, '')}. ${d.parting}`;
+    assert.ok(status.length <= 155, `${what}: the status line is ${status.length} characters`);
+    assert.doesNotMatch(d.name + d.geometry + d.note, /\barea\b/i, `${what}: nothing of the area`);
+  }
+});
+
+// ----------------------------------------------------------------------------------------------- the catalog's figures
+test('the catalog\'s figure of a rosette has that rosette\'s symmetries', () => {
+  const nums = (d) => (d.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+  // With mirrors: a flower of n petals. Its path is absolute moves and curves, so its numbers are points; the set of
+  // them must come back under a turn / n about the middle (12, 12) and under the upright mirror, and under no finer turn.
+  const pointsOf = (d) => { const v = nums(d), out = []; for (let i = 0; i + 1 < v.length; i += 2) out.push([v[i], v[i + 1]]); return out; };
+  // (a sign's numbers are written to one decimal: a point and its image may each be 0.07 off)
+  const keeps = (pts, g, eps = 0.16) => pts.every((p) => { const q = g(p); return pts.some((r) => Math.hypot(r[0] - q[0], r[1] - q[1]) < eps); });
+  const turn = (a) => ([x, y]) => [12 + (x - 12) * Math.cos(a) - (y - 12) * Math.sin(a), 12 + (x - 12) * Math.sin(a) + (y - 12) * Math.cos(a)];
+  const flip = ([x, y]) => [24 - x, y];
+  for (const n of [2, 3, 4, 5, 6, 8, 12]) {
+    const shapes = roseOf(`*${n >= 10 ? `(${n})` : n}.`);
+    assert.equal(shapes.length, 1, `∗${n}•: one flower`);
+    assert.equal(shapes[0][1].fill, 'currentColor');
+    const d = shapes[0][1].d, pts = pointsOf(d);
+    assert.equal((d.match(/M/g) || []).length, n, `∗${n}•: ${n} petals`);
+    assert.doesNotMatch(d, /[a-z]/, 'absolute commands only (the numbers are points)');
+    assert.ok(keeps(pts, turn((2 * Math.PI) / n)), `∗${n}•: a turn / ${n} brings it back`);
+    assert.ok(keeps(pts, flip), `∗${n}•: the upright mirror keeps it`);
+    assert.ok(!keeps(pts, turn(Math.PI / n)), `∗${n}•: half of that turn does not`);
+    for (const [x, y] of pts) assert.ok(x >= 1.5 && x <= 22.5 && y >= 1.5 && y <= 22.5, `∗${n}•: inside its square (${x}, ${y})`);
+  }
+  // With turns only: n commas, each the last one turned by a turn / n about the middle, and nothing else changed. The
+  // comma is the book's mark of no turn, a figure no mirror keeps.
+  const comma = SIGNS.turn1[0][1].d;
+  for (const n of [2, 3, 4, 5, 6, 7, 12]) {
+    const shapes = roseOf(`${n >= 10 ? `(${n})` : n}.`);
+    assert.equal(shapes.length, n, `${n}•: ${n} commas`);
+    const rest = new Set();
+    shapes.forEach(([tag, a], k) => {
+      assert.equal(tag, 'path');
+      assert.equal(a.d, comma, `${n}•: every one is the comma`);
+      const mt = /^rotate\((-?[\d.]+) 12 12\) (.*)$/.exec(a.transform);
+      assert.ok(mt, a.transform);
+      assert.ok(Math.abs(Number(mt[1]) - (360 * k) / n) < 0.006, `${n}•: comma ${k} is turned by ${k}/${n} of a turn`);
+      rest.add(mt[2]);
+    });
+    assert.equal(rest.size, 1, `${n}•: they differ by their turn alone`);
+  }
+  // The two with no turn: one comma for the plain plane, a heart for the one mirror.
+  assert.deepEqual(roseOf('.'), SIGNS.turn1);
+  assert.equal(roseOf('*.').length, 1);
+  assert.match(roseOf('*.')[0][1].d, /^M12 /);
+  // The signs by name, as the cards and the catalog ask for them.
+  for (const t of ['.', '*.', '2.', '5.', '*5.', '(12).']) assert.match(signSvg('rose:' + t), /^<svg[^>]*aria-hidden="true"/, t);
+  assert.notEqual(signSvg('rose:5.'), signSvg('rose:*5.'));
+  assert.notEqual(signSvg('rose:5.'), signSvg('rose:6.'));
+  // The kind's own sign is a flower of five petals (five: the turn no wallpaper has), and its tray's a pentagon.
+  assert.equal(LOOKS.rosettes.sign, 'rose');
+  assert.equal(SIGNS.rose[0][1].d, petalsPath(5, 9.6));
+  assert.equal((SIGNS.rose[0][1].d.match(/M/g) || []).length, 5);
+  assert.ok(keeps(pointsOf(SIGNS.rose[0][1].d), turn((2 * Math.PI) / 5)) && keeps(pointsOf(SIGNS.rose[0][1].d), flip));
+  const pent = pointsOf(SIGNS.turn5[0][1].d);
+  assert.equal(pent.length, 5, 'a pentagon');
+});

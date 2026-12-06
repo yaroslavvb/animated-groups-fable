@@ -17,7 +17,7 @@ import {
   yearText, lifeOf, whenOf, shortWhen, dayOf, initialsOf, shortName, chipName, peopleOf, standingOf, everyone, fieldLinks, fieldsUsed, placeOf, tokenOf,
 } from '../src/cards.js';
 import { KIND_IDS } from '../src/kinds.js';
-import { FEET, feetOf, feetSvg, signSvg, fieldSvg, FIELD_SIGNS, MORE_SIGNS } from '../src/emblem.js';
+import { FEET, feetOf, feetSvg, roseOf, signSvg, fieldSvg, FIELD_SIGNS, MORE_SIGNS } from '../src/emblem.js';
 import { SIGNS } from '../src/famous.js';
 import { shapeWords, geometryWords } from '../src/about.js';
 import { parseSignature, classifySignature } from '../src/signature.js';
@@ -43,7 +43,9 @@ test('the cards on the page are what the files of cards/ give now, and nothing i
 });
 
 test('every surface of the list has a card of its own; so has every kind, and so have the two accounts', () => {
-  assert.equal(LIST.length, 103);
+  // (the showcase's 103 and this page's own twelve rosettes: famous-own.json)
+  assert.equal(LIST.length, 115);
+  assert.deepEqual(LIST.filter((e) => e.local).map((e) => e.cat), Array(12).fill('rosettes'));
   for (const e of LIST) {
     const c = CARDS[e.id];
     assert.ok(c, `${e.id} has a card`);
@@ -64,7 +66,10 @@ test('every surface of the list has a card of its own; so has every kind, and so
     assert.ok(CARDS[id].events.length >= 3, `${id}: a kind or an account has a history`);
   }
   assert.deepEqual(KINDS, KIND_IDS);
-  assert.equal(Object.keys(CARDS).length, 103 + KINDS.length + ACCOUNTS.length);
+  assert.equal(KINDS.length, 12);
+  assert.equal(Object.keys(CARDS).length, 115 + KINDS.length + ACCOUNTS.length);
+  // (a card of the page's own group says so, and no other does: about.js leaves the showcase's link off it)
+  assert.deepEqual(Object.keys(CARDS).filter((id) => CARDS[id].local).sort(), LIST.filter((e) => e.local).map((e) => e.id).sort());
 });
 
 test('a card is light on text: every line fits its place, and a surface has people, years or connections to show', () => {
@@ -127,7 +132,7 @@ test('the builder refuses what the brief forbids', () => {
   assert.match(said(() => {}, { klein: { ...person, died: 1850 } }), /lived 1 years\?/);
   // (with `full`, a surface, a kind or an account without a card is a thing to mend)
   const all = problemsOf({ cards: { 237: good() }, people: { klein: person } }, LIST, { full: true });
-  assert.equal(all.filter((x) => /has no card$/.test(x)).length, 102 + KINDS.length + ACCOUNTS.length);
+  assert.equal(all.filter((x) => /has no card$/.test(x)).length, 114 + KINDS.length + ACCOUNTS.length);
 });
 
 test('a source\'s address is held exactly as the page is built with it', () => {
@@ -151,6 +156,7 @@ test('the kind of a surface is read off its signature', () => {
   const want = {
     532: 'kind-sphere', '*532': 'kind-sphere', '*': 'kind-sphere', x: 'kind-sphere', 1: 'kind-sphere', '2,2,17': 'kind-sphere',
     ii: 'kind-frieze', ix: 'kind-frieze', '*22i': 'kind-frieze',
+    '.': 'kind-rosette', '*.': 'kind-rosette', '5.': 'kind-rosette', '*5.': 'kind-rosette', '(12).': 'kind-rosette', '*(17).': 'kind-rosette',
     2222: 'kind-wallpaper', o: 'kind-wallpaper', '*632': 'kind-wallpaper', xx: 'kind-wallpaper', '4*2': 'kind-wallpaper',
     237: 'kind-triangle', 732: 'kind-triangle', '*237': 'kind-triangle', '2,3,11': 'kind-triangle', 433: 'kind-triangle',
     '23i': 'kind-cusp', iii: 'kind-cusp', '*23i': 'kind-cusp', oi: 'kind-cusp', '22*i': 'kind-cusp',
@@ -181,6 +187,17 @@ test('which card a surface has: its own however it is written, else its kind\'s'
   assert.deepEqual(cardFor(sig('ooooo')), { id: 'kind-closed', own: false });
   assert.deepEqual(cardFor(sig('24f')), { id: 'kind-funnel', own: false });
   assert.deepEqual(cardFor(sig('5')), { id: 'kind-bad', own: false });
+  // (a rosette of the list has its own, however it is typed; another one its kind's. The lone cone point 5 is a bad
+  // orbifold and 5• a rosette: the dot is what tells them apart.)
+  assert.deepEqual(cardFor(sig('5.')), { id: 'rosette-5', own: true });
+  assert.deepEqual(cardFor(sig('5•')), { id: 'rosette-5', own: true });
+  assert.deepEqual(cardFor(sig('*5.')), { id: 'rosette-star-5', own: true });
+  assert.deepEqual(cardFor(sig('.')), { id: 'rosette-1', own: true });
+  assert.deepEqual(cardFor(sig('1.')), { id: 'rosette-1', own: true });
+  assert.deepEqual(cardFor(sig('*.')), { id: 'rosette-star-1', own: true });
+  assert.deepEqual(cardFor(sig('7.')), { id: 'kind-rosette', own: false });
+  assert.deepEqual(cardFor(sig('*(12).')), { id: 'kind-rosette', own: false });
+  assert.deepEqual(cardFor(sig('*')), { id: 'star-hemi', own: true }, 'the one mirror of a sphere is no rosette');
   // (every surface of the list is found by its own signature; where two entries are one surface, the first is)
   const first = new Map();
   for (const e of LIST) {
@@ -204,6 +221,12 @@ test('what a card\'s head says of a surface: its geometry, and how many numbers 
   assert.equal(factsOf(sig('532')).order, 60);
   assert.equal(factsOf(sig('237')).order, null);
   assert.equal(geometryWords(factsOf(sig('ix'))), 'Flat: a frieze');
+  assert.equal(geometryWords(factsOf(sig('5.'))), 'Flat: a rosette');
+  assert.equal(geometryWords(factsOf(sig('*.'))), 'Flat: a rosette');
+  // (a rosette is a finite group, as a sphere's is: its card says how many symmetries; and it is rigid)
+  assert.deepEqual([factsOf(sig('.')).order, factsOf(sig('5.')).order, factsOf(sig('*.')).order, factsOf(sig('*5.')).order], [1, 5, 2, 10]);
+  assert.equal(factsOf(sig('*5.')).numbers, 0);
+  assert.equal(factsOf(sig('2222')).order, null, 'a wallpaper has no such number');
   assert.equal(geometryWords(factsOf(sig('2222'))), 'Flat: a wallpaper');
   assert.equal(geometryWords(factsOf(sig('237'))), 'Hyperbolic');
   assert.equal(geometryWords(factsOf(sig('23'))), 'Bad: no geometry');
@@ -225,6 +248,15 @@ test('a signature is read symbol by symbol', () => {
   assert.equal(readingOf(sig('*22i'))[0].text, 'A mirror with three corners: at two of them 2 mirror lines cross, and one is at infinity, where the lines never meet.');
   assert.equal(readingOf(sig('*iii'))[0].text, 'A mirror with three corners at infinity, where its lines run side by side and never meet.');
   assert.equal(readingOf(sig('3*4'))[1].text, 'A mirror with one corner, where 4 mirror lines cross.');
+  // (a rosette: its point, and then the dot, which is a symbol as the others are)
+  assert.deepEqual(readingOf(sig('5.')).map((r) => r.sym), ['5', '•']);
+  assert.match(readingOf(sig('5.'))[0].text, /^A cone point: the pattern turns about it by a fifth of a turn\.$/);
+  assert.deepEqual(readingOf(sig('*5.')).map((r) => r.sym), ['∗5', '•']);
+  assert.equal(readingOf(sig('*5.'))[0].text, 'A mirror with one corner, where five mirror lines cross.');
+  assert.match(readingOf(sig('*5.'))[1].text, /^The dot: this point is kept and nothing repeats\./);
+  assert.deepEqual(readingOf(sig('*.')).map((r) => r.sym), ['∗', '•']);
+  assert.deepEqual(readingOf(sig('.')).map((r) => r.sym), ['•']);
+  assert.match(readingOf(sig('.'))[0].text, /^A dot alone: the whole plane/);
   for (const e of LIST) {
     const rd = readingOf(sig(e.ascii));
     assert.ok(rd.length >= 1, `${e.id} has a reading`);
@@ -274,11 +306,14 @@ test('the seven friezes: each sign is footprints with that frieze\'s symmetries,
 test('every card has a sign and a hue, every field a sign', () => {
   for (const id of Object.keys(CARDS)) {
     const name = signOf(id), svg = signSvg(name);
-    assert.ok(name.startsWith('feet:') ? FEET[name.slice(5)] : SIGNS[name] || MORE_SIGNS[name], `${id}: the sign ${name} is drawn`);
+    assert.ok(name.startsWith('feet:') ? FEET[name.slice(5)] : name.startsWith('rose:') ? roseOf(name.slice(5)).length >= 1 && CARDS[id].ascii === name.slice(5) : SIGNS[name] || MORE_SIGNS[name], `${id}: the sign ${name} is drawn`);
     assert.match(svg, /^<svg[^>]*aria-hidden="true"/, id);
     assert.ok(Number.isFinite(hueOf(id)) && hueOf(id) >= 0 && hueOf(id) < 360, `${id}: its hue`);
   }
   assert.equal(signOf('bad-3'), 'drop');
+  assert.equal(signOf('rosette-5'), 'rose:5.');
+  assert.equal(signOf('rosette-star-1'), 'rose:*.');
+  assert.equal(signOf('kind-rosette'), 'rose');
   assert.equal(signOf('bad-23'), 'spindle');
   assert.deepEqual(Object.keys(FIELDS).sort(), [...FIELD_IDS].sort(), 'the fields the builder lets through are the ones the card has words for');
   for (const f of FIELD_IDS) { assert.ok(FIELD_SIGNS[f], `${f} has a sign`); assert.match(fieldSvg(f), /^<svg/); assert.ok(FIELDS[f].length > 2); }

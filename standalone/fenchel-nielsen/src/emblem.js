@@ -3,9 +3,10 @@
 // A card has a sign beside its signature (cards.js, signOf): the sign of its tray in the book of famous ones
 // (famous.js, SIGNS: the icosahedron for ∗532, the heptagons for 237), for a frieze the footprints John Conway named
 // the seven friezes after (hop, step, jump, sidle and the three that spin), drawn here by the frieze's own motions,
-// and a few signs of this file's own. Every connection has the sign of its field.
+// for a rosette its own figure (roseOf: commas round a point, petals where it has mirrors), and a few signs of this
+// file's own. Every connection has the sign of its field.
 
-import { SIGNS } from './famous.js';
+import { SIGNS, petalsPath } from './famous.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -101,9 +102,29 @@ export function feetSvg(id, { cls = '' } = {}) {
   return `<svg${cls ? ` class="${esc(cls)}"` : ''} viewBox="-24 -8 48 16" aria-hidden="true" focusable="false" fill="currentColor" stroke="none">${prints}</svg>`;
 }
 
-/** The sign that cards.js names (signOf), as SVG text. 'feet:<id>' is a frieze's footprints. */
+// ---------------------------------------------------------------------------------------------- a rosette's own figure
+const COMMA = SIGNS.turn1[0][1].d;
+/** A heart: the plainest figure with one mirror and nothing more. */
+const HEART = 'M12 20.4C5.5 15.2 3.5 11.7 3.5 8.7a4.35 4.35 0 0 1 8.5-1.3 4.35 4.35 0 0 1 8.5 1.3c0 3-2 6.5-8.5 11.7Z';
+/**
+ * A rosette's figure, by its signature as it is typed ('5.', '*5.', '.', '*.', '(12).'): shapes for svgOf.
+ * With no mirror, n commas round the middle, each the last one turned (one comma alone for the plain plane: the
+ * mark of no turn, as in the book); with mirrors, a flower of n petals (a heart for the one mirror alone).
+ */
+export function roseOf(ascii) {
+  const s = String(ascii || '.'), mirror = /^[*∗]/.test(s), m = /(\d+)/.exec(s), n = Math.max(1, Math.min(24, m ? Number(m[1]) : 1));
+  if (mirror) return n === 1 ? [['path', { d: HEART, fill: 'currentColor', 'stroke-width': 1.4 }]] : [['path', { d: petalsPath(n, 9.6, n === 2 ? 34 : 150 / Math.max(3, n)), fill: 'currentColor', 'stroke-width': 1 }]];
+  if (n === 1) return SIGNS.turn1;
+  // (a comma lies along the ring, its head after the next one's tail: `size` of the book's comma, its middle `out`
+  // from the middle of the square)
+  const size = n <= 6 ? 0.74 - 0.058 * n : Math.max(0.22, 2.4 / n), out = 10.4 - 4.7 * size;
+  return Array.from({ length: n }, (_, k) => ['path', { d: COMMA, fill: 'currentColor', 'stroke-width': r2(1 / size), transform: `rotate(${r2((360 * k) / n)} 12 12) translate(12 ${r2(12 - out)}) rotate(90) scale(${r2(size)}) translate(-12 -12.5)` }]);
+}
+
+/** The sign that cards.js names (signOf), as SVG text. 'feet:<id>' is a frieze's footprints, 'rose:<signature>' a rosette's figure. */
 export function signSvg(name, opts = {}) {
   if (String(name).startsWith('feet:')) return feetSvg(String(name).slice(5), opts);
+  if (String(name).startsWith('rose:')) return svgOf(roseOf(String(name).slice(5)), opts);
   return svgOf(SIGNS[name] || MORE_SIGNS[name] || SIGNS.dots, opts);
 }
 /** The sign of a field. */

@@ -1,5 +1,9 @@
 // euclidean.js — the 16 remaining Euclidean wallpaper groups (all except 2222, which stays in flat.js)
 // and all 7 Euclidean frieze groups, at exact fixed orbifold area AREA = 2 (wallpapers) or period L = 2 (friezes).
+// And the rosettes (Sat 5 Dec 2026): the groups that keep one point of the plane, n• (n turns about it) and ∗n• (the
+// same with n mirrors through it); `•` alone is the plane with no symmetry, `∗•` the plane with one mirror. A rosette
+// has no translation: its "cell" is one square of side ROSETTE_CELL with the kept point in its middle, the only cell
+// there is (latticeRange gives that one), and the plane beyond it holds nothing. Its key ends in a dot: '5.', '*5.'.
 //
 // Pure math module (no DOM, no circular imports). All points are homogeneous [x, y, 1] and all motions are
 // 3 x 3 flat row-major Euclidean isometries [a, b, tx, c, d, ty, 0, 0, 1] (det = +1 or -1), matching flat.js / disc.js.
@@ -23,6 +27,15 @@ export const EUCLID_FRIEZES = ['ii', 'ix', 'i*', '*ii', '22i', '2*i', '*22i'];
 export const FRIEZE_PERIOD = 2;
 export const AXIS_KEEP = 0.3;
 export const BAND = 1.05;
+/**
+ * A rosette's square: its side (the fluid of a rosette lives on this square, the kept point in its middle, and runs
+ * out before the square's edge; fluid-domain.js), and how far from the middle of the picture the kept point may be
+ * slid, as a part of the picture's half-height or half-width (it stays in sight: there is nothing else to see).
+ */
+export const ROSETTE_CELL = 6.4;
+export const ROSETTE_KEEP = 0.8;
+/** The fluid carries this many symmetries at most (fluid-domain.js): n• up to 12•, ∗n• up to ∗6•. Beyond, a rosette has its commas only. */
+export const ROSETTE_FLUID_MAX = 12;
 
 const TAU = 2 * Math.PI;
 const SQRT2 = Math.SQRT2;
@@ -46,6 +59,17 @@ const SUB = '₀₁₂₃₄₅₆₇₈₉';
 
 const WP_SET = new Set(EUCLID_WALLPAPERS);
 const FZ_SET = new Set(EUCLID_FRIEZES);
+
+/** A rosette's key ('5.', '*5.', '.', '*.', '12.') read: { n, mirror }, or null where the key is no rosette's. */
+export function rosetteOfKey(key) {
+  const m = /^(\*)?(\d{0,2})\.$/.exec(String(key || ''));
+  if (!m) return null;
+  const n = m[2] ? Number(m[2]) : 1;
+  return n >= 1 ? { n, mirror: !!m[1] } : null;
+}
+const rosetteKey = (n, mirror) => (mirror ? '*' : '') + (n > 1 ? String(n) : '') + '.';
+/** Can the fluid run on the rosette of this key (the Fluid print and the Jets)? */
+export const rosetteStreams = (key) => { const ro = rosetteOfKey(key); return !!ro && (ro.mirror ? 2 : 1) * ro.n <= ROSETTE_FLUID_MAX; };
 
 // Exact metadata per wallpaper/frieze key: default length, slider range, moduli dimension.
 const META = {
@@ -78,6 +102,14 @@ const META = {
   '*22i': { dim: 0, len0: FRIEZE_PERIOD, lo: FRIEZE_PERIOD, hi: FRIEZE_PERIOD, hasTwist: false, iuc: 'p2mm', frieze: true },
 };
 
+const ROSETTE_META = { dim: 0, len0: ROSETTE_CELL, lo: ROSETTE_CELL, hi: ROSETTE_CELL, hasTwist: false, rosette: true };
+/** The metadata of a key: the table's, or a rosette's (rigid: nothing of it can be varied, its scale least of all). */
+function metaOf(key) {
+  if (META[key]) return META[key];
+  const ro = rosetteOfKey(key);
+  return ro ? { ...ROSETTE_META, iuc: (ro.mirror ? 'D' : 'C') + ro.n, pg: ro.mirror ? 2 * ro.n : ro.n } : undefined;
+}
+
 function ribOf(room, overlap = OVERLAP, own = OWN) {
   if (!room) return RIB_WIDE;
   const gap = Math.min(2 * (overlap - 1) * room.oth, 2 * (1 - own) * room.own);
@@ -103,6 +135,12 @@ const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) { [a, b] = [
 function normalizeSig(sig) {
   if (!sig) return null;
   if (typeof sig === 'string') {
+    // (a rosette: what stands at its point, and a dot or a bullet at the very end)
+    const rm = /^([*∗＊⋆✱⁎sS])?\s*(?:([1-9])|\((\d{1,2})\)|\.(\d{1,2}))?\s*[.•∙●·]$/.exec(sig.trim());
+    if (rm) {
+      const n = rm[2] ? Number(rm[2]) : rm[3] ? Number(rm[3]) : rm[4] ? Number(rm[4]) : 1;
+      return n >= 1 ? { directKey: rosetteKey(n, !!rm[1]) } : null;
+    }
     const s = sig.trim()
       .replace(/[\s,.·;]/g, '')
       .replace(/[∗＊⋆✱⁎]/g, '*')
@@ -127,6 +165,11 @@ function normalizeSig(sig) {
     if (orders.some((p) => !(p === Infinity || (Number.isInteger(p) && p >= 2)))) return null;
     if (mirrors.some((m) => m.some((p) => !(p === Infinity || (Number.isInteger(p) && p >= 2))))) return null;
     return { orders, handles, mirrors, cross, funnels: 0, halfFunnels: 0 };
+  }
+  if (sig.rosette) {
+    const mirror = (sig.mirrors || []).length > 0;
+    const n = mirror ? ((sig.mirrors[0] || [])[0] || 1) : ((sig.orders || [])[0] || 1);
+    return Number.isInteger(n) && n >= 1 && n <= 99 ? { directKey: rosetteKey(n, mirror) } : null;
   }
   return {
     orders: (sig.orders || sig.cones || []).slice(),
@@ -248,8 +291,9 @@ export function modelOfEuclid(st) {
   const key = st.key;
   const L = st.len;
   const tw = st.tw || 0;
-  const meta = META[key];
+  const meta = metaOf(key);
   const frieze = !!meta.frieze;
+  const rosette = meta.rosette ? rosetteOfKey(key) : null;
 
   let v1 = null, v2 = null, pgOrder = meta.pg || 1;
   let features = [], pointSites = [], bandSites = [], mirrorLines = [], glideLines = [], waistLines = [], openLines = [];
@@ -744,17 +788,51 @@ export function modelOfEuclid(st) {
       { x: 0, y: -h, tx: 1, ty: 0, side: -1 },
     ];
     center = [0.25 * L, 0];
+  } else if (rosette) {
+    // The kept point stands in the middle of the one square, C. With mirrors, one of them stands upright (a figure
+    // with one mirror is drawn as a butterfly is: left and right), and the others turn from it by pi / n.
+    const S = ROSETTE_CELL, c = 0.5 * S, n = rosette.n;
+    v1 = [S, 0]; v2 = [0, S];
+    const defs = [];
+    if (rosette.mirror && n >= 2) {
+      defs.push({ key: 'k0', end: { k: 0 }, kind: 'corner', order: n, name: '∗' + (n >= 10 ? `(${n})` : n), siteKind: 'point' });
+      pointSites = [{ f: 0, x: c, y: c, ang: Math.PI / 2, flip: false, corner: true, port: false, order: n }];
+    } else if (rosette.mirror) {
+      defs.push({ key: 'c1', end: { c: 1 }, kind: 'mirror', name: '∗', siteKind: 'band' });
+      bandSites = [
+        { f: 0, x: c, y: c, ang: Math.PI / 2, flip: false, span: S, bounded: false, kind: 'mirror' },
+        { f: 0, x: c, y: c, ang: Math.PI / 2, flip: true,  span: S, bounded: false, kind: 'mirror' },
+      ];
+    } else if (n >= 2) {
+      defs.push({ key: 'f0', end: { f: 0 }, kind: 'cone', order: n, name: 'P' + (n >= 10 ? `(${n})` : n), siteKind: 'point' });
+      pointSites = [{ f: 0, x: c, y: c, ang: 0, flip: false, corner: false, port: false, order: n }];
+    } else {
+      // (the plane with no symmetry: the picture's own point, as the torus has one. It is no point of the group,
+      // carries no mark, and the lone comma is drawn at it)
+      pointSites = [{ f: 0, x: c, y: c, ang: 0, flip: false, corner: false, port: true, order: 0 }];
+    }
+    // (the dot: where the plane runs off. It is a feature, with its colour, and stands nowhere in the plane)
+    defs.push({ key: 'e0', end: { f: defs.length }, kind: 'end', order: Infinity, name: '•', siteKind: 'none' });
+    features = featList(defs);
+    if (rosette.mirror) {
+      for (let k = 0; k < n; k++) {
+        const a = Math.PI / 2 + (Math.PI * k) / n;
+        mirrorLines.push({ x: c, y: c, tx: Math.cos(a), ty: Math.sin(a), ...(n < 2 ? { c: 1 } : {}) });
+      }
+    }
+    center = [c, c];
   } else {
     throw new Error('euclidean: unknown key ' + key);
   }
 
   const det = v2 ? Math.abs(v1[0] * v2[1] - v1[1] * v2[0]) : 0;
-  const area = v2 ? det / pgOrder : 0;
+  const area = rosette ? 0 : v2 ? det / pgOrder : 0;
 
   return {
     key, frieze, iuc: meta.iuc, dim: meta.dim,
     L, tw, v1, v2, det, area, pgOrder,
     features, pointSites, bandSites, mirrorLines, glideLines, waistLines, openLines, center,
+    ...(rosette ? { rosette: { n: rosette.n, mirror: rosette.mirror, cell: ROSETTE_CELL } } : {}),
   };
 }
 
@@ -774,7 +852,7 @@ function sigOrdersFor(key) {
     case 'ix': case 'i*': return [Infinity];
     case '22i': return [2, 2, Infinity];
     case '2*i': return [2];
-    default: return [];
+    default: { const ro = rosetteOfKey(key); return ro && !ro.mirror && ro.n >= 2 ? [ro.n] : []; }
   }
 }
 
@@ -792,17 +870,18 @@ function sigMirrorsFor(key) {
     case '*ii': return [[Infinity, Infinity]];
     case '2*i': return [[Infinity]];
     case '*22i': return [[2, 2, Infinity]];
-    default: return [];
+    default: { const ro = rosetteOfKey(key); return ro && ro.mirror ? [ro.n >= 2 ? [ro.n] : []] : []; }
   }
 }
 
 export function defaultEuclid(sig) {
   const key = euclidKey(sig);
   if (!key) throw new Error('defaultEuclid: not an extended Euclidean orbifold');
-  const meta = META[key];
+  const meta = metaOf(key);
   const st = {
     kind: 'E',
     key,
+    ...(meta.rosette ? { rosette: key } : {}),
     frieze: meta.frieze ? key : null,
     iuc: meta.iuc,
     dim: meta.dim,
@@ -824,12 +903,12 @@ export function featuresEuclid(st) {
 }
 
 export function rangeEuclid(st) {
-  const meta = META[st.key];
+  const meta = metaOf(st.key);
   return meta ? { lo: meta.lo, hi: meta.hi } : { lo: FLAT_LEN_MIN, hi: FLAT_LEN_MAX };
 }
 
 export function setLengthEuclid(st, len) {
-  const meta = META[st.key];
+  const meta = metaOf(st.key);
   if (!meta || meta.dim === 0 || !Number.isFinite(len)) return st;
   st.len = Math.max(Math.min(meta.lo, st.len), Math.min(Math.max(meta.hi, st.len), len));
   st.L = st.len;
@@ -837,14 +916,14 @@ export function setLengthEuclid(st, len) {
 }
 
 export function setTwistEuclid(st, tw) {
-  const meta = META[st.key];
+  const meta = metaOf(st.key);
   if (!meta || !meta.hasTwist || !Number.isFinite(tw)) return st;
   st.tw = Math.max(-0.5, Math.min(0.5, wrapTwFlat(tw)));
   return st;
 }
 
 export function cutsEuclid(st) {
-  const meta = META[st.key];
+  const meta = metaOf(st.key);
   if (!meta || meta.dim === 0) return [];
   const key = st.key;
   if (key === 'o') {
@@ -928,8 +1007,13 @@ export function piecesEuclid(st) {
       return [{ ends: [{ f: 0 }], shape: 'tube', tube: { variant: 'strip', sub: '2*i', len: L, cones: [2], mirrors: 1, open: 1 } }];
     case '*22i':
       return [{ ends: [], shape: 'tube', tube: { variant: 'strip', sub: '*22i', len: L, corners: [2, 2], mirrors: 1, open: 1 } }];
-    default:
+    default: {
+      // A rosette's surface: the plane rolled up about its point, a cone (n•: its angle a turn / n), or folded
+      // along its mirrors, a wedge (∗n•: its angle half a turn / n); it runs off at its far side, which is open.
+      const ro = rosetteOfKey(key);
+      if (ro) return [{ ends: ro.mirror || ro.n < 2 ? [] : [{ f: 0 }], shape: 'tube', tube: { variant: 'rosette', sub: key, n: ro.n, mirror: ro.mirror, len: L, open: 1 } }];
       return [{ ends: [], shape: 'ball' }];
+    }
   }
 }
 
@@ -946,6 +1030,20 @@ export function panEuclid(st, from, to) {
  * infinite horizontal pan along x. Returns the clamped view (and mutates st.view) if clamped, else null.
  */
 export function fenceEuclid(st, halfW = 2.35, halfH = 2.35) {
+  if (st.rosette) {
+    // (a rosette is one figure about one point: the point stays in sight, within ROSETTE_KEEP of the picture's
+    // half-width and half-height of its middle. The view is an isometry: where it puts the point is V applied to it.)
+    const hW = Number.isFinite(halfW) && halfW > 0 ? halfW : 2.35, hH = Number.isFinite(halfH) && halfH > 0 ? halfH : 2.35;
+    const c = 0.5 * ROSETTE_CELL, V = st.view;
+    const px = V[0] * c + V[1] * c + V[2], py = V[3] * c + V[4] * c + V[5];
+    const lx = ROSETTE_KEEP * hW, ly = ROSETTE_KEEP * hH;
+    const qx = Math.max(-lx, Math.min(lx, px)), qy = Math.max(-ly, Math.min(ly, py));
+    if (qx === px && qy === py) return null;
+    st.view = st.view.slice();
+    st.view[2] += qx - px;
+    st.view[5] += qy - py;
+    return st.view;
+  }
   if (!st.frieze) return null;
   const hH = Number.isFinite(halfH) && halfH > 0 ? halfH : 2.35;
   const stripHalf = 0.5 * (st.L || FRIEZE_PERIOD);
@@ -967,6 +1065,7 @@ export function recentreEuclid(st) {
 // Lattice iteration helper
 
 function latticeRange(m, o, R) {
+  if (m.rosette) return { a0: 0, na: 0, b0: 0, nb: 0 };
   if (m.frieze) {
     const a0 = Math.round(o[0] / m.L);
     const na = Math.ceil((R + m.L) / m.L) + 1;
@@ -1054,8 +1153,8 @@ export function sceneEuclid(st, R = 4) {
       }
       const t = Vdir(ln.tx, ln.ty), nx = -t[1], ny = t[0];
       // Find step between parallel copies from lattice translations
-      const d1 = Math.abs(nx * (V[0] * m.v1[0] + V[1] * m.v1[1]) + ny * (V[3] * m.v1[0] + V[4] * m.v1[1]));
-      const d2 = m.v2 ? Math.abs(nx * (V[0] * m.v2[0] + V[1] * m.v2[1]) + ny * (V[3] * m.v2[0] + V[4] * m.v2[1])) : 0;
+      const d1 = m.rosette ? 0 : Math.abs(nx * (V[0] * m.v1[0] + V[1] * m.v1[1]) + ny * (V[3] * m.v1[0] + V[4] * m.v1[1]));
+      const d2 = m.rosette ? 0 : m.v2 ? Math.abs(nx * (V[0] * m.v2[0] + V[1] * m.v2[1]) + ny * (V[3] * m.v2[0] + V[4] * m.v2[1])) : 0;
       let step = 0;
       if (d1 > 1e-7 && d2 > 1e-7) {
         // Minimal non-zero spacing of a*d1 + b*d2: ratio is always small rational (1, 1/2, 2, etc.)
@@ -1068,7 +1167,8 @@ export function sceneEuclid(st, R = 4) {
       const p0 = apply(V, [ln.x, ln.y, 1]);
       const baseOff = nx * p0[0] + ny * p0[1];
       if (step < 1e-7) {
-        if (Math.abs(baseOff) <= R + pad) {
+        // (a rosette's line is listed wherever it is: one line through one point, and the picture may be anywhere)
+        if (m.rosette || Math.abs(baseOff) <= R + pad) {
           const kKey = `${Math.round(t[0] * 1e4)},${Math.round(t[1] * 1e4)},${Math.round(baseOff * 1e4)}`;
           if (!seen.has(kKey)) {
             seen.add(kKey);
@@ -1096,10 +1196,21 @@ export function sceneEuclid(st, R = 4) {
   addLineFamily(m.openLines,   lines, { open: true });
   addLineFamily(m.glideLines,  glides, { glide: true });
 
+  // (a rosette's point is listed however far the picture's middle is from it: there is one, and the jets stand by it)
+  if (m.rosette && !cones.length && m.pointSites.length) {
+    for (const s of m.pointSites) {
+      const T = mul(V, frameE(s.x, s.y, s.ang, s.flip));
+      const entry = { f: s.f, T, p: [T[2], T[5], 1], ...(s.port ? { port: true } : {}), ...(s.corner ? { corner: true } : {}), ...(s.order ? { order: s.order } : {}) };
+      cones.push(entry);
+      if (s.corner) corners.push(entry);
+    }
+  }
+
   return {
     kind: 'E',
     key: st.key,
     frieze: st.frieze || null,
+    ...(m.rosette ? { rosette: { n: m.rosette.n, mirror: m.rosette.mirror, at: apply(V, [m.center[0], m.center[1], 1]) } } : {}),
     cones,
     rims,
     rows,
@@ -1228,6 +1339,7 @@ function rayDistance(ax, ay, vx, vy, pts, lines) {
  */
 export function rippleStepEuclid(st) {
   const m = modelOfEuclid(st);
+  if (m.rosette) return 0.25;
   if (m.frieze) return (m.L / 4) / 3;
   const active = m.features.filter((f) => f.siteKind !== 'none').length;
   return Math.sqrt(AREA / Math.max(1, active) / Math.PI) / 3;
@@ -1495,6 +1607,9 @@ export function collarsEuclid(st, overlap = OVERLAP, starts = null, opts = {}) {
 // ---------------------------------------------------------------------------------------------------------------
 // Commas (Euclidean pinwheels, kaleidoscopes, and band commas)
 
+/** How large a rosette's figure of commas is drawn (the size the commas are made at; its ring is 0.6 of this). */
+const ROSETTE_COMMA = 2.4;
+
 function commaPolysE(order, size) {
   const p = order;
   const rh = 0.6 * size;
@@ -1541,6 +1656,10 @@ export function commasEuclid(st) {
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   const frames = [], polys = [], size = [], usesRims = [];
   const hasPoints = m.pointSites.length > 0;
+  // (the plane with no symmetry at all: one comma, in the dot's colour, where the picture's own point stands)
+  if (m.rosette && m.rosette.n < 2 && !m.rosette.mirror) {
+    return { frames: [ID], polys: [commaPolysE(1, ROSETTE_COMMA)], size: [ROSETTE_COMMA], usesRims: [false], lone: true };
+  }
 
   m.features.forEach((feat, f) => {
     const col = cols[f];
@@ -1549,7 +1668,8 @@ export function commasEuclid(st) {
       return;
     }
     const minWall = Math.min(col.room ? col.room.own : 0.6, col.room ? col.room.oth : 0.6);
-    const sz = Math.max(0.16, Math.min(0.65, 0.72 * minWall));
+    // (a rosette is its one figure: it is drawn large, about the one point there is)
+    const sz = m.rosette ? ROSETTE_COMMA : Math.max(0.16, Math.min(0.65, 0.72 * minWall));
     if (feat.siteKind === 'point') {
       frames.push(ID);
       if (feat.kind === 'corner') {
@@ -1568,8 +1688,8 @@ export function commasEuclid(st) {
       if (hasPoints) {
         frames.push(ID); polys.push(null); size.push(0); usesRims.push(false);
       } else {
-        const offY = Math.max(0.12, Math.min(0.5, 0.52 * minWall));
-        const bSz = Math.max(0.14, Math.min(0.45, 0.68 * offY));
+        const offY = m.rosette ? 0.42 * ROSETTE_COMMA : Math.max(0.12, Math.min(0.5, 0.52 * minWall));
+        const bSz = m.rosette ? 0.62 * ROSETTE_COMMA : Math.max(0.14, Math.min(0.45, 0.68 * offY));
         frames.push(move(0, offY));
         polys.push(commaPolysE(1, bSz));
         size.push(bSz);
@@ -1587,6 +1707,15 @@ export function weaveEuclid(st, opts = {}) {
   const m = modelOfEuclid(st);
   const CUT = opts.CUT || 1.9, FADE0 = opts.FADE0 || 1.35, MARGIN = opts.MARGIN === undefined ? 0.2 : opts.MARGIN, W0 = opts.W0 || 0.055;
   const reach = CUT + MARGIN;
+
+  if (m.rosette) {
+    return {
+      kind: 'E', key: st.key, frieze: null, opt: { CUT, FADE0, MARGIN, W0 },
+      CUT, MARGIN, W0, cut: CUT, fade0: FADE0, stale: 0, capped: null, fresh: true,
+      lmin: 1, D: 1, classes: [],
+      walk: { L: 0, tiles: 0, round: 0, passes: 1, ms: 0, dropped: 0, rough: 0 },
+    };
+  }
 
   if (m.frieze) {
     const h = 0.5 * m.L;
@@ -1713,7 +1842,7 @@ const num = (v) => String(Math.round(v * 1e5) / 1e5);
 const fine = (v) => String(Math.round(v * 1e7) / 1e7);
 
 export function encodeEuclid(st) {
-  const meta = META[st.key];
+  const meta = metaOf(st.key);
   if (!meta || meta.dim === 0) return '';
   if (meta.hasTwist) return `&e=${num(st.len)}_${num(st.tw)}`;
   return `&e=${num(st.len)}`;

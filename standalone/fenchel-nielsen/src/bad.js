@@ -165,7 +165,8 @@ export function badSpec(sig) {
         costFrac, costText: fText(costFrac),
         title: `Teardrop ${ps}`,
         explanation: `Closing the ${p}-sheeted cover around the order-${p} cone point forces ${p} sheets to collide (${p} × 360° ≠ 360°) at the smooth opposite pole, so no constant-curvature tiling exists.`,
-        tries: uniq([ps + ps, ps + '*', ps + '×', '22' + ps]),
+        // (first its rosette, 5•: the same cone point on a cone that runs out for ever, where it is sound)
+        tries: uniq([ps + '•', ps + ps, ps + '*', ps + '×', '22' + ps]),
       };
     }
     if (!hasInf && sorted.length === 2) {
@@ -225,7 +226,7 @@ export function badSpec(sig) {
       costFrac, costText: fText(costFrac),
       title: `Mirror teardrop ∗${ps}`,
       explanation: `Reflecting across the mirror around the π/${p} corner requires ${2 * p} sheets to close, which collides along the smooth opposite mirror arc.`,
-      tries: uniq(['*' + ps + ps, ps + '*', '*22' + ps]),
+      tries: uniq(['*' + ps + '•', '*' + ps + ps, ps + '*', '*22' + ps]),
     };
   }
   if (!hasInf && sorted.length === 2) {

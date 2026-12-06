@@ -4,8 +4,9 @@
 //   node tools/build-cards.mjs --check    exit 1 if the files on disk are not what the sources give now
 // Its sources are the files of cards/: every *.json there is { cards: { id: card }, people: { id: person } }, one
 // file a group of surfaces (cards/BRIEF.md says what a card holds, how long each thing may be and how it is said;
-// cards/*.checks.md say where each fact was read). A card is of one of the 103 surfaces of the showcase's list
-// (docs/data/famous-orbifolds.json: its id there), of a kind of surface (kind-…), or one of the two accounts that
+// cards/*.checks.md say where each fact was read). A card is of one of the surfaces of the list (the 103 of the
+// showcase's, docs/data/famous-orbifolds.json: its id there; and this page's own, famous-own.json: the rosettes,
+// as tools/build-famous.mjs puts the two together), of a kind of surface (kind-…), or one of the two accounts that
 // hold for every surface (pants, orbifold). This script puts the files together, refuses what the brief forbids
 // (problemsOf: a missing card, a person nobody defined, a relative that is not on the list, a line too long for its
 // place, a word the cards do not use), and gives every surface's card its signature as the list writes it, how it
@@ -18,6 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSignature } from '../src/signature.js';
 import { kindOf, KIND_IDS } from '../src/kinds.js';
+import { listOf as famousList, OWN } from './build-famous.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const DIR = path.join(here, '..', 'cards');
@@ -40,9 +42,9 @@ const BANNED = /\b(area|scissors)\b/i;
 const TECH = /(PSL|PGL|SL\(|χ|Schläfli|\bp[1-6][mg1]?[mg1]?\b(?!\w)|\bcmm\b|\bpmm\b|\bpgg\b|\bpmg\b|D_?\d+[hd]|A[₀-₉]|S[₀-₉]|\$\d)/;
 const PAGE = /\bthis page\b/i;
 
-/** The surfaces of the list: [{ id, sig, ascii, cat }]. */
-export function listOf(file = LIST) {
-  return JSON.parse(fs.readFileSync(file, 'utf8')).entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, cat: e.categoryId }));
+/** The surfaces of the list: [{ id, sig, ascii, cat, local }] (local: one of this page's own, which the showcase has no page for). */
+export function listOf(file = LIST, own = OWN) {
+  return famousList(file, own).entries.map((e) => ({ id: e.id, sig: e.sig, ascii: e.ascii, cat: e.categoryId, ...(e.local ? { local: true } : {}) }));
 }
 
 /** The files of cards/, put together: { cards, people, from: { id: file }, clashes: [text] }. */
@@ -179,7 +181,7 @@ export function dataOf({ cards, people }, list = listOf()) {
     if (more.ascii && c.family && family !== c.family) moved.push(`${id}: its file says ${c.family}, its signature ${family}`);
     out[id] = { ...more, name: c.name, hook: c.hook, family, events, links: cl, kin: (c.kin || []).map((r) => ({ id: r.id, why: r.why })), sources };
   };
-  for (const e of list) take(e.id, { sig: e.sig, ascii: e.ascii, cat: e.cat });
+  for (const e of list) take(e.id, { sig: e.sig, ascii: e.ascii, cat: e.cat, ...(e.local ? { local: true } : {}) });
   for (const id of [...KINDS, ...ACCOUNTS]) take(id, {});
   const who = {};
   for (const id of Object.keys(people).sort()) if (used.has(id)) { const p = people[id]; who[id] = { name: p.name, born: p.born, died: p.died, tag: p.tag, ...(p.short ? { short: p.short } : {}) }; }

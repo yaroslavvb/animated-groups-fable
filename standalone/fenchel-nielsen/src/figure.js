@@ -1129,7 +1129,7 @@ function buildPlatePose(p, view, L) {
   };
 }
 
-/** Build the resolved 3D geometry descriptor for a tube/annulus/mobius/strip piece (piece.shape === 'tube'). */
+/** Build the resolved 3D geometry descriptor for a tube/annulus/mobius/strip/rosette piece (piece.shape === 'tube'). */
 function buildTubePose(p, view, L) {
   const cfg = p.spec || {}, cm = cutMap(view), vcuts = (view && view.cuts) || [], orders = (view && view.orders) || [];
   const variant = cfg.variant || 'annulus';
@@ -1173,6 +1173,28 @@ function buildTubePose(p, view, L) {
     const halfH = clamp(0.30 / Math.max(0.62, waistR), 0.22, 0.42);
     const boundR = waistR + halfH * (isFlare ? 1.45 : 1.15) + 0.18;
     return { variant, style, len: effLen, waistR, halfH, flare: [isFlare, isFlare], mirrors: [hasMirror, hasMirror], openEnds: [!hasMirror, !hasMirror], corners: [], cones: [], bell: BELL, boundR };
+  }
+  if (variant === 'rosette') {
+    // A rosette's surface runs off for ever, and is drawn out to a rim that fades. n•: the plane rolled up about its
+    // point is a cone whose angle is a turn / n, so of half-angle a with sin a = 1 / n (order 2: 30 degrees; order
+    // 12: under 5, a needle). ∗n•: the plane folded along its mirrors is a flat wedge of pi / n between two of them.
+    // • is the plane itself, a disc that faces the eye; ∗• the half of it beside its mirror.
+    const n = Math.max(1, Math.round(cfg.n || 1)), mirror = !!cfg.mirror;
+    const style = mirror ? (n >= 2 ? 'wedge' : 'half') : n >= 2 ? 'cone' : 'plane';
+    const reach = style === 'cone' ? 2.1 : style === 'wedge' ? 1.9 : 1.25;      // (how far out it is drawn: along the cone's side, or from the middle)
+    const sinA = style === 'cone' ? 1 / n : 1, cosA = Math.sqrt(Math.max(0, 1 - sinA * sinA));
+    const cones = [];
+    let apex = [0, 0, 0];
+    if (style === 'cone') {
+      // (it stands point up, the middle of its height at the piece's middle; the point is the feature, in its colour)
+      apex = [0, 0, 0.5 * reach * cosA];
+      const ic = rawCones[0] || { order: n, key: 'f0', f: 0 }, s0 = 0.3 * reach;
+      cones.push({ order: n, f: ic.f, key: ic.key || 'f0', base: [0, 0, apex[2] - s0 * cosA], dir: [0, 0, 1], r0: s0 * sinA, h: s0 * cosA, tip: apex.slice() });
+    } else if (style === 'wedge') {
+      apex = [0, 0, -0.5 * reach];                                               // (its corner below, the two mirrors up either side)
+    }
+    const boundR = (style === 'cone' ? Math.hypot(reach * sinA, 0.5 * reach * cosA) : style === 'wedge' ? Math.hypot(reach * Math.sin(Math.PI / (2 * n)), 0.5 * reach) : reach) + 0.18;
+    return { variant, style, n, mirror, len: effLen, reach, sinA, cosA, apex, waistR: reach * sinA, halfH: 0.5 * reach, flare: [false, false], mirrors: [mirror, mirror], openEnds: [true, true], corners: [], cones, bell: BELL, boundR };
   }
   // variant === 'strip' (all 5 non-cylindrical friezes: ∞*, *∞∞, 22∞, 2*∞, *22∞)
   const mirrorCount = typeof cfg.mirrors === 'number' ? cfg.mirrors : (cfg.mirrors ? 1 : 0);

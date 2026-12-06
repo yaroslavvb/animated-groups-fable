@@ -26,8 +26,10 @@
 //
 // So the book at the field's end opens a sheet with no word in it, and two boards:
 //   1. the kinds, each a bag: a tray that holds a few of its groups' symbols round a sign of its own (a globe for
-//      the spheres, a strip for the friezes, bricks for the wallpapers ...), the seven of them in centred rows
-//      (Thurston's four bad orbifolds have had no bag since that afternoon: they are typed). A symbol in a bag is a
+//      the spheres, a strip for the friezes, bricks for the wallpapers ...), the eight of them in centred rows
+//      (Thurston's four bad orbifolds have had no bag since that afternoon: they are typed; the rosettes have had
+//      theirs, a flower, since Sat 5 Dec 2026, after the spheres: his ask that day, "add the rosette groups ...
+//      and also add the section in the catalog"). A symbol in a bag is a
 //      key: a tap puts that group on the page and shuts the sheet. The sign in the middle opens the bag, where the
 //      bag has more groups than it shows; where it shows them all (the friezes) the sign is gray and opens nothing.
 //   2. an open bag: its groups on trays, sorted by what they are (BOARDS): the spheres by their solid, the
@@ -107,6 +109,7 @@ export function sigTextOf(r) {
  */
 export const LOOKS = {
   spherical: { hue: 212, sign: 'globe' },
+  rosettes: { hue: 338, sign: 'rose' },
   friezes: { hue: 258, sign: 'strip' },
   wallpapers: { hue: 140, sign: 'bricks' },
   'hyperbolic-triangles': { hue: 22, sign: 'triangle' },
@@ -189,6 +192,19 @@ function cubeSign() {
   const hex = ringOf(6, 9.2), mid = [12, 12];
   return [['path', { d: closed(hex), 'stroke-width': 1.8 }], ['path', { d: stroke(mid, hex[1]) + stroke(mid, hex[3]) + stroke(mid, hex[5]), 'stroke-width': 1.6 }]];
 }
+/**
+ * A flower of n petals about the middle of the square, the first straight up: each petal leaves the middle, swells
+ * to `wide` degrees on either side of its own line and closes in a blunt tip, `r` from the middle.
+ */
+export function petalsPath(n, r = 9.2, wide = 150 / Math.max(3, n)) {
+  const at = (rho, deg) => { const a = (deg * Math.PI) / 180; return [12 + rho * Math.cos(a), 12 + rho * Math.sin(a)]; };
+  let d = '';
+  for (let k = 0; k < n; k++) {
+    const a = -90 + (360 * k) / n;
+    d += `M12 12C${pt(at(0.52 * r, a - 1.25 * wide))} ${pt(at(1.02 * r, a - 0.62 * wide))} ${pt(at(r, a))}C${pt(at(1.02 * r, a + 0.62 * wide))} ${pt(at(0.52 * r, a + 1.25 * wide))} 12 12Z`;
+  }
+  return d;
+}
 /** A prism on a pentagon, seen from a little above: its top, the four upright edges in sight, the front of its foot. */
 function prismSign() {
   const top = [-90, -18, 54, 126, 198].map((d) => { const a = (d * Math.PI) / 180; return [12 + 8.4 * Math.cos(a), 6.5 + 3.3 * Math.sin(a)]; });
@@ -203,6 +219,7 @@ function prismSign() {
  * The signs, drawn in a square of 24 with a round pen: each a list of shapes, [tag, attributes].
  * Of the kinds (a bag's middle, the head of an open bag):
  *   globe     a sphere, its equator and a meridian;
+ *   rose      a flower of five petals: a rosette (five, the turn no wallpaper has);
  *   strip     a band with the same mark again and again;
  *   bricks    a wall, the rows set off by half a brick;
  *   triangle  the disc, and in it a triangle whose sides bend inwards;
@@ -215,7 +232,8 @@ function prismSign() {
  *   icosa, cube, tetra, prism, ball   the solids: an icosahedron, a cube, a tetrahedron, a prism, a plain ball;
  *   turn6, turn4, turn3, turn2        the crystallographers' marks for a centre of rotation: a hexagon, a square, a
  *                                     triangle, a lens, filled;   turn1  a comma, which no turn but the full one
- *                                     brings back;
+ *                                     brings back;   turn5  a pentagon, which the crystallographers have no need
+ *                                     of and the rosettes have;
  *   gon7 ... gon30, gon5x, gon6x      the polygon of a tiling by regular polygons (gonSign);
  *   ideal     the disc with a triangle whose three corners are on its rim: cusps;
  *   horn      a surface with a handle, and a cusp that rises out of it;
@@ -226,6 +244,7 @@ function prismSign() {
  */
 export const SIGNS = {
   globe: [['circle', { cx: 12, cy: 12, r: 8.6 }], ['ellipse', { cx: 12, cy: 12, rx: 3.7, ry: 8.6 }], ['path', { d: 'M3.4 12h17.2' }]],
+  rose: [['path', { d: petalsPath(5, 9.6), 'stroke-width': 1.6 }]],
   strip: [['path', { d: 'M2.6 6.6h18.8M2.6 17.4h18.8' }], ['path', { d: 'M4.9 9.6 7.7 12 4.9 14.4M10.6 9.6 13.4 12 10.6 14.4M16.3 9.6 19.1 12 16.3 14.4' }]],
   bricks: [['rect', { x: 3.4, y: 3.4, width: 17.2, height: 17.2, rx: 2.6 }], ['path', { d: 'M3.4 9.13h17.2M3.4 14.87h17.2M12 3.4v5.73M7.7 9.13v5.74M16.3 9.13v5.74M12 14.87v5.73' }]],
   triangle: [['circle', { cx: 12, cy: 12, r: 8.8 }], ['path', { d: 'M12 6.3Q11.3 11.5 7 15.3Q12 13.5 17 15.3Q12.7 11.5 12 6.3Z' }]],
@@ -241,6 +260,7 @@ export const SIGNS = {
   ball: [['circle', { cx: 12, cy: 12, r: 8.6 }], ['path', { d: 'M3.4 12a8.6 3.1 0 0 0 17.2 0', 'stroke-width': 1.5 }], ['path', { d: 'M7.1 8.3a6 6 0 0 1 3.3-2.5', 'stroke-width': 1.5 }]],
   // the centres of rotation
   turn6: [['path', { d: closed(ringOf(6, 8.1, 0)), fill: 'currentColor', 'stroke-width': 1.6 }]],
+  turn5: [['path', { d: closed(ringOf(5, 8.7).map(([x, y]) => [x, y + 0.8])), fill: 'currentColor', 'stroke-width': 1.6 }]],
   turn4: [['path', { d: closed(ringOf(4, 9, -45)), fill: 'currentColor', 'stroke-width': 1.6 }]],
   turn3: [['path', { d: closed(ringOf(3, 8.6).map(([x, y]) => [x, y + 1.9])), fill: 'currentColor', 'stroke-width': 1.6 }]],
   turn2: [['path', { d: 'M12 3.1Q19.6 12 12 20.9Q4.4 12 12 3.1Z', fill: 'currentColor', 'stroke-width': 1.6 }]],
@@ -264,12 +284,12 @@ export const SIGNS = {
 
 // --------------------------------------------------------------------------------------------- measures of a symbol
 /**
- * How wide a symbol is, in digits: ∞ and ○ are wide, a comma and a bar narrow. (A key is a square, and its symbol
+ * How wide a symbol is, in digits: ∞ and ○ are wide, a comma, a bar and a rosette's dot narrow. (A key is a square, and its symbol
  * is set as large as its width lets it be: widthClass says how.)
  */
 export function sigWidth(sig) {
   let w = 0;
-  for (const ch of String(sig)) w += ch === '∞' ? 1.55 : ch === '○' ? 1.4 : ch === ',' || ch === '|' ? 0.5 : ch === '∗' || ch === '*' ? 0.9 : ch === 'f' ? 0.7 : 1;
+  for (const ch of String(sig)) w += ch === '∞' ? 1.55 : ch === '○' ? 1.4 : ch === ',' || ch === '|' ? 0.5 : ch === '•' ? 0.6 : ch === '∗' || ch === '*' ? 0.9 : ch === 'f' ? 0.7 : 1;
   return Math.round(w * 100) / 100;
 }
 /** The class of a symbol's width, 3 (three digits or fewer: the largest letters) to 8 (the smallest). */
@@ -326,7 +346,8 @@ export const CELLS = {
 export const GAP = { bag: 12 };
 /**
  * How n bags stand in rows of `cols` at most: as few rows as hold them, as even as they can be, a longer one first.
- * Seven in rows of four are 4 and 3; in rows of two, 2, 2, 2 and 1.
+ * Eight in rows of four are 4 and 4 (the spheres and the three flat kinds over the four hyperbolic ones); seven
+ * were 4 and 3, and in rows of two, 2, 2, 2 and 1.
  */
 export function rowsOf(n, cols) {
   if (!(n > 0) || !(cols > 0)) return [];
@@ -341,7 +362,7 @@ export function rowsOf(n, cols) {
  * too low for bags of BAG_MIN scrolls.)
  */
 export const BAG_MIN = 118, BAG_MAX = 168;
-export function bagLayout(w, h, n = 7) {
+export function bagLayout(w, h, n = 8) {
   const cols = w >= 540 ? 4 : 2;
   const lines = rowsOf(n, cols), rows = Math.max(1, lines.length);
   const bagW = Math.floor((w - GAP.bag * (cols - 1)) / cols);
@@ -363,6 +384,7 @@ export function bagLayout(w, h, n = 7) {
  * The spheres are sorted by their solid: the icosahedron's, the cube's, the tetrahedron's three (3∗2, the
  * pyritohedral one, has the tetrahedron's rotations), the prisms' and antiprisms' (∗22N, 2∗N, 22N), and the three
  * that need no solid (one mirror, the antipodal map, nothing).
+ * The rosettes by their turn, from none to a sixth: on each tray the one with mirrors over the one without.
  * The wallpapers by their highest turn, a sixth, a quarter, a third, a half, none: the crystallographers' marks.
  * The hyperbolic triangles by the tiling by regular polygons they belong to: ∗237 and its rotations ({7,3});
  * ∗238, with 3∗4 in it at index 2, and their rotations 238 and 433 ({8,3}); ∗239, 2 3 13, 2 3 30, each alone; ∗245
@@ -383,6 +405,14 @@ export const BOARDS = {
     { id: 'tetrahedron', sign: 'tetra', says: 'The tetrahedron', lines: [['star-332', '3-star-2'], ['332', null]] },
     { id: 'prisms', sign: 'prism', says: 'Prisms and antiprisms', lines: [['star-225', 'star-222', '2-star-2'], [null, '222', null]] },
     { id: 'plain', sign: 'ball', says: 'One mirror, the antipodal map, nothing', lines: [['star-hemi', null], ['cross-rp2', 'trivial-1']] },
+  ],
+  rosettes: [
+    { id: 'one', sign: 'turn1', says: 'No turn', lines: [['rosette-star-1'], ['rosette-1']] },
+    { id: 'half', sign: 'turn2', says: 'A half turn', lines: [['rosette-star-2'], ['rosette-2']] },
+    { id: 'third', sign: 'turn3', says: 'A third of a turn', lines: [['rosette-star-3'], ['rosette-3']] },
+    { id: 'quarter', sign: 'turn4', says: 'A quarter turn', lines: [['rosette-star-4'], ['rosette-4']] },
+    { id: 'fifth', sign: 'turn5', says: 'A fifth of a turn', lines: [['rosette-star-5'], ['rosette-5']] },
+    { id: 'sixth', sign: 'turn6', says: 'A sixth of a turn', lines: [['rosette-star-6'], ['rosette-6']] },
   ],
   wallpapers: [
     { id: 'sixth', sign: 'turn6', says: 'A sixth of a turn', lines: [['wp-star-632'], ['wp-632']] },

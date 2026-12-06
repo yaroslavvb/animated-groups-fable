@@ -7,8 +7,11 @@
 // That evening: "in the descriptions, I don't need the area. Maybe instead of the area, mention some interesting
 // facts about it, where it came up". The area is no longer said (geometryOf), and the surfaces that have a story
 // have it told in a sentence or two (KNOWN, noteOf).
+// Sat 5 Dec 2026, the rosettes (his ask: "add the rosette groups ... support"): a signature that ends in a dot, 5• or
+// ∗5•, is the plane about one kept point, with no repeat. It is no closed surface: a cone or a wedge that runs out
+// for ever (rosetteOf reads it; each function below says its own words for it first).
 
-import { classifySignature, deficitOf as exactDeficitOf, orderText } from './signature.js';
+import { classifySignature, deficitOf as exactDeficitOf, orderText, rosetteOf } from './signature.js';
 
 const WORDS = [
   'no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
@@ -22,6 +25,9 @@ const list = (xs) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') 
 /** a mirror, two mirrors; an open funnel */
 const some = (n, one) => (n === 1 ? (/^[aeiou]/.test(one) ? 'an ' : 'a ') + one : word(n) + ' ' + one + 's');
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const TURNS = { 2: 'a half turn', 3: 'a third of a turn', 4: 'a quarter turn', 5: 'a fifth of a turn', 6: 'a sixth of a turn', 7: 'a seventh of a turn', 8: 'an eighth of a turn', 9: 'a ninth of a turn' };
+/** a fifth of a turn; 1/12 of a turn */
+const turnText = (n) => TURNS[n] || `1/${n} of a turn`;
 const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a || 1; };
 
 /** What a signature holds, counted. */
@@ -55,6 +61,16 @@ function cornersText(cs) {
  * plane, a Klein bottle, a Möbius band, ...), what lies on it, and what its edges are.
  */
 export function nameOf(sig) {
+  const ro = rosetteOf(sig);
+  if (ro) {
+    // (two sentences each: the card's head is the first, and the line under the pictures has room for both)
+    if (ro.mirror) return ro.n >= 2
+      ? `A wedge that runs out for ever. Its two edges are mirrors, which meet at a corner of order ${ro.n}.`
+      : 'A half-plane. Its edge is a mirror.';
+    return ro.n >= 2
+      ? `A cone that runs out for ever. It is the plane rolled up about a cone point of order ${ro.n}.`
+      : 'The whole plane. There is nothing on it: no cone point and no mirror.';
+  }
   const p = partsOf(sig);
   const b = p.mirrors.length + p.F;
   if (sig.trivial || (!p.H && !p.X && !p.orders.length && !b && !p.hf)) {
@@ -133,6 +149,15 @@ export function geometryOf(sig) {
   const p = partsOf(sig);
   const cl = classifySignature(sig);
   if (cl.kind === 'E') {
+    if (cl.subtype === 'rosette') {
+      const n = cl.n, open = 'Flat, and open: it runs out to infinity, and nothing in it repeats.';
+      if (!cl.mirror) return n >= 2
+        ? `${open} Its pattern is a rosette: a figure that ${turnText(n)} about one point brings back (the cyclic group of order ${n}).`
+        : 'Flat, and open: the whole Euclidean plane. Its pattern is a picture with no symmetry at all.';
+      return n >= 2
+        ? `${open} Its pattern is a rosette: a figure with ${word(n)} mirrors through one point (the dihedral group of order ${2 * n}).`
+        : `${open} Its pattern has one mirror line and no other symmetry.`;
+    }
     if (cl.subtype === 'flat2222') return 'Flat: Euler characteristic 0. Its pattern fills the plane.';
     if (cl.subtype === 'frieze') return `Flat: Euler characteristic 0. Its pattern is a frieze (${cl.iuc}), a repeating strip along one direction.`;
     return `Flat: Euler characteristic 0. Its pattern fills the plane as the wallpaper group ${cl.iuc}.`;
@@ -173,6 +198,9 @@ export function partingOf(sig) {
     return { cuts: 0, pants: 0, numbers: 0, held: 0, text: 'No geometric metric exists on this orbifold, so there are no Fenchel–Nielsen coordinates.' };
   }
   if (cl.kind === 'E') {
+    if (cl.subtype === 'rosette') {
+      return { cuts: 0, pants: 0, numbers: 0, held: 0, text: 'It is rigid: no number changes its shape or its size.' };
+    }
     if (cl.subtype === 'frieze') {
       return { cuts: 0, pants: 0, numbers: 0, held: 0, text: 'A frieze has one repeating period (its scale) and no shape parameter to vary.' };
     }
@@ -284,8 +312,11 @@ function keyOf(p) {
     : p.mirrors.map((cs) => '*' + cs.slice().sort(up).map(orderText).join('')).join('');
   return 'o'.repeat(p.H) + p.orders.slice().sort(up).map(orderText).join('') + 'f'.repeat(p.F) + ms + '×'.repeat(p.X);
 }
-/** The same key for a signature as parseSignature and sigOf give it: one surface, however it is written (cards.js). */
-export const keyOfSig = (sig) => keyOf(partsOf(sig));
+/**
+ * The same key for a signature as parseSignature and sigOf give it: one surface, however it is written (cards.js).
+ * A rosette's ends in its dot (5•, ∗5•, •), so that it is never taken for the sphere's 55 or the bad orbifold 5.
+ */
+export const keyOfSig = (sig) => { const ro = rosetteOf(sig); return ro ? (ro.mirror ? '*' : '') + (ro.n >= 2 ? orderText(ro.n) : '') + '•' : keyOf(partsOf(sig)); };
 // Where a surface has come up, for the ones with a story. Each is a fact that can be looked up; the counts of
 // symmetries are of those that keep the surface's handedness, and each agrees with the Riemann-Hurwitz count
 // (2g - 2 = N (1 - 1/p - 1/q - 1/r): 4 = 168/42 for 237, 2 = 48/24 for 238, 6 = 120/20 for 245; test/describe.test.js).
@@ -333,6 +364,20 @@ const KNOWN = {
 
 /** Something more that can be said of this one, or ''. */
 export function noteOf(sig) {
+  const ro = rosetteOf(sig);
+  if (ro) {
+    // (the finite groups of motions of the plane are these and no others: a motion of finite order keeps a point,
+    // and a finite group keeps the centre of any of its orbits)
+    const all = 'The rosettes are all the finite groups of motions of the plane: turns about one point, with mirrors through it or with none.';
+    if (!ro.mirror && ro.n < 2) return 'The symmetry of a picture that has none: the letter F, a hand.';
+    if (ro.mirror && ro.n < 2) return 'Bilateral symmetry: a face, a butterfly, the letter A.';
+    if (ro.mirror) {
+      const deg = 180 / ro.n, angle = Number.isInteger(deg) ? `${deg}°` : `about ${deg.toFixed(1)}°`;
+      const gon = { 2: 'a rectangle', 3: 'an equilateral triangle', 4: 'a square', 5: 'a regular pentagon', 6: 'a regular hexagon' }[ro.n] || `a regular polygon of ${word(ro.n)} sides`;
+      return `The symmetry of ${gon}: what two mirrors show that meet at ${angle}, as in a kaleidoscope. ${all}`;
+    }
+    return `The symmetry of a pinwheel of ${word(ro.n)} blades${ro.n === 2 ? ', and of the letters N, S and Z' : ''}. ${all}`;
+  }
   const p = partsOf(sig);
   const cl = classifySignature(sig);
   if (cl.kind === 'B') {

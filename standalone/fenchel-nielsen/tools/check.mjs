@@ -1273,13 +1273,13 @@ section('∞ (his ask, Tue 1 Dec 2026: "implement the "infinity" symbol (maybe w
   ok((await C.evaluate(() => document.getElementById('custom-in').selectionStart)) === 2, 'an s typed between two digits turns into ∗ there, and the caret stands after it: 3∗7');
   { const hint = await C.getAttribute('#custom-in', 'placeholder'), list = /^(\d.+)$/.exec(hint || ''), tried = [];
     for (const ex of list ? list[1].split(', ') : []) {
-      const want = ex.replace(/i/g, '∞').replace(/s/g, '*');
+      const want = ex.replace(/i/g, '∞').replace(/s/g, '*').replace(/\.$/, '•');   // (a rosette's dot is written as a bullet)
       await C.fill('#custom-in', ''); await C.type('#custom-in', ex);
       const got = await C.waitForFunction((w) => window.fn.state().sig === w, want, { timeout: 4000 }).then(() => true, () => false);
       await waitFrames(C, 2);
       tried.push(`${ex} ${got ? 'opens ' + (await C.inputValue('#custom-in')) : 'opens nothing'}`);
     }
-    ok(!!list && /\b\d+i\b/.test(list[1]) && /\b\d+s\b/.test(list[1]) && tried.length >= 3 && tried.every((t) => / opens [^n]/.test(t)) && tried.some((t) => /∞$/.test(t)) && tried.some((t) => /∗$/.test(t)), 'the gray examples of an emptied field: one is written with the letter i and one with the letter s, and each, typed as it stands there, opens the surface it names (the i an ∞, the s a ∗)', `("${hint}": ${tried.join('; ')})`);
+    ok(!!list && /\b\d+i\b/.test(list[1]) && /\b\d+s\b/.test(list[1]) && tried.length >= 3 && tried.every((t) => / opens [^n]/.test(t)) && tried.some((t) => /∞$/.test(t)) && tried.some((t) => /∗$/.test(t)) && tried.some((t) => /^5\. opens 5\.$/.test(t)), 'the gray examples of an emptied field: one is written with the letter i, one with the letter s and one with a dot at its end, and each, typed as it stands there, opens the surface it names (the i an ∞, the s a ∗, the dot a rosette)', `("${hint}": ${tried.join('; ')})`);
   }
   // four cusps: choose one in the pattern (a tap inside its horocycle), one on the surface (its horn), and cut
   await pick(C, '∞∞∞∞'); await C.waitForFunction(() => window.fn.state().sig === '∞∞∞∞'); await settled(C);
@@ -6829,15 +6829,15 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   const moving = await F.evaluate(() => document.getElementById('famous').getAnimations({ subtree: true }).length);
   await famousStill(F);
   let s = await famousSheet(F), bags = await bagsOf(F);
-  ok(s.up && s.modal && s.level === 0 && s.bags.length === 7 && s.n === 7 && !s.bags.some((b) => b.cat === 'bad-orbifolds') && !s.backUp && s.headSigns === 0 && moving > 0, 'the book opens a sheet over the page: seven bags, one for each kind the sheet has (the bad orbifolds have none), which pop into their places', `(${s.bags.map((b) => b.cat).join(' ')}; ${moving} things moving as it opened)`);
-  ok(s.words.length === 0 && s.tips === 0 && s.texts.length === 55 && bags.every((b) => /: \d+ groups?$/.test(b.label) && b.role === 'group' && b.tag === 'DIV' && b.named), 'there is no word in it: all that is written there is 55 symbols of the list, a few in each bag, and nothing has a tooltip; a bag\'s name and count, and each symbol\'s group, are said to a screen reader only', s.words.length ? `(words: ${s.words.slice(0, 6).join(' | ')})` : `("${bags[0].label}", "${bags[6].label}")`);
-  ok(s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= s.W && s.box[3] <= s.H && s.box[2] - s.box[0] <= 700 && Math.abs((s.box[0] + s.box[2]) / 2 - s.W / 2) < 1 && s.box[1] > 40 && s.wide <= 0 && s.cols === 4 && s.rows.join() === '4,3' && s.fits && s.overlap === 0 && s.inside && s.mid <= 1, 'on a desk it is a card in the middle of the window: the bags in rows of four and three, each row in the middle, all in sight with nothing to scroll', `(${s.box.join(', ')} of ${s.W} by ${s.H})`);
-  ok(new Set(s.bags.map((b) => b.sign)).size === 7 && bags.every((b) => b.svg && b.signMid < 1.5 && b.signSize >= 30 && b.over === 0 && b.inside && b.opacity === '1' && b.transform === 'none') && s.bags.map((b) => b.peek.length).join() === '8,7,8,8,8,8,8' && bags.map((b) => b.n).join() === '8,7,8,8,8,8,8' && s.tight >= 0, 'each bag is a tray: a sign of its own in the middle, and round it up to eight of its groups\' symbols, none over another and none cut', `(signs: ${s.bags.map((b) => b.sign).join(' ')}; the tightest symbol has ${s.tight} px to spare)`);
+  ok(s.up && s.modal && s.level === 0 && s.bags.length === 8 && s.n === 8 && !s.bags.some((b) => b.cat === 'bad-orbifolds') && !s.backUp && s.headSigns === 0 && moving > 0, 'the book opens a sheet over the page: eight bags, one for each kind the sheet has (the bad orbifolds have none), which pop into their places', `(${s.bags.map((b) => b.cat).join(' ')}; ${moving} things moving as it opened)`);
+  ok(s.words.length === 0 && s.tips === 0 && s.texts.length === 63 && bags.every((b) => /: \d+ groups?$/.test(b.label) && b.role === 'group' && b.tag === 'DIV' && b.named), 'there is no word in it: all that is written there is 63 symbols of the list, a few in each bag, and nothing has a tooltip; a bag\'s name and count, and each symbol\'s group, are said to a screen reader only', s.words.length ? `(words: ${s.words.slice(0, 6).join(' | ')})` : `("${bags[0].label}", "${bags[1].label}", "${bags[bags.length - 1].label}")`);
+  ok(s.box[0] >= 0 && s.box[1] >= 0 && s.box[2] <= s.W && s.box[3] <= s.H && s.box[2] - s.box[0] <= 700 && Math.abs((s.box[0] + s.box[2]) / 2 - s.W / 2) < 1 && s.box[1] > 40 && s.wide <= 0 && s.cols === 4 && s.rows.join() === '4,4' && s.fits && s.overlap === 0 && s.inside && s.mid <= 1, 'on a desk it is a card in the middle of the window: the bags in two rows of four, each row in the middle, all in sight with nothing to scroll', `(${s.box.join(', ')} of ${s.W} by ${s.H})`);
+  ok(new Set(s.bags.map((b) => b.sign)).size === 8 && bags.every((b) => b.svg && b.signMid < 1.5 && b.signSize >= 30 && b.over === 0 && b.inside && b.opacity === '1' && b.transform === 'none') && s.bags.map((b) => b.peek.length).join() === '8,8,7,8,8,8,8,8' && bags.map((b) => b.n).join() === '8,8,7,8,8,8,8,8' && s.tight >= 0, 'each bag is a tray: a sign of its own in the middle, and round it up to eight of its groups\' symbols, none over another and none cut', `(signs: ${s.bags.map((b) => b.sign).join(' ')}; the tightest symbol has ${s.tight} px to spare)`);
   {
     const opens = bags.filter((b) => !b.sign.off), shut = bags.filter((b) => b.sign.off);
-    ok(bags.every((b) => b.sign.tag === 'BUTTON' && b.sign.label.length > 8) && opens.map((b) => b.cat).join() === 'spherical,wallpapers,hyperbolic-triangles,modular-cusped,funnels-schottky,surfaces-moduli' && opens.every((b) => b.sign.more === '1' && !b.sign.flat && b.sign.cursor === 'pointer' && /all \d+ groups$/.test(b.sign.label))
-      && shut.map((b) => b.cat).join() === 'friezes' && shut.every((b) => b.sign.more === '0' && b.sign.flat && b.sign.gray < 30 && b.sign.cursor === 'default' && /are shown here$/.test(b.sign.label)) && s.bags.map((b) => (b.more ? 1 : 0)).join('') === '1011111',
-    'the sign in a bag\'s middle is the button that opens it, in six bags; in the one that shows all it has, the friezes\' seven, it is gray and flat and cannot be pressed', `(gray sign: ${shut.map((b) => b.cat).join(', ')}; its colour differs by ${shut.map((b) => Math.round(b.sign.gray)).join(' and ')} of 255 between its channels)`);
+    ok(bags.every((b) => b.sign.tag === 'BUTTON' && b.sign.label.length > 8) && opens.map((b) => b.cat).join() === 'spherical,rosettes,wallpapers,hyperbolic-triangles,modular-cusped,funnels-schottky,surfaces-moduli' && opens.every((b) => b.sign.more === '1' && !b.sign.flat && b.sign.cursor === 'pointer' && /all \d+ groups$/.test(b.sign.label))
+      && shut.map((b) => b.cat).join() === 'friezes' && shut.every((b) => b.sign.more === '0' && b.sign.flat && b.sign.gray < 30 && b.sign.cursor === 'default' && /are shown here$/.test(b.sign.label)) && s.bags.map((b) => (b.more ? 1 : 0)).join('') === '11011111',
+    'the sign in a bag\'s middle is the button that opens it, in seven bags; in the one that shows all it has, the friezes\' seven, it is gray and flat and cannot be pressed', `(gray sign: ${shut.map((b) => b.cat).join(', ')}; its colour differs by ${shut.map((b) => Math.round(b.sign.gray)).join(' and ')} of 255 between its channels)`);
   }
   ok(s.bags.filter((b) => b.here).map((b) => b.cat).join() === 'surfaces-moduli' && s.focus === '3333' && !s.ring && bags.find((b) => b.cat === 'surfaces-moduli').stronger && bags.every((b) => b.outline === 'none')
     && (await F.evaluate(() => { const m = [...document.querySelectorAll('.famous-mini[aria-current="true"]')]; return m.length === 1 && m[0].textContent === '3333' && m[0].closest('.famous-bag').dataset.cat === 'surfaces-moduli'; })),
@@ -6978,7 +6978,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     const narrowBags = [s.cols, s.rows.join(), s.fits, s.focus];
     await F.setViewportSize({ width: 1280, height: 860 }); await waitFrames(F, 3); await famousStill(F);
     s = await famousSheet(F);
-    ok(wide0.join('|') === '5/2 2/2|61|245' && narrow.join('|') === '2/2 3/1 1/2 1/1|68|245|true|true|true|true|true' && narrowBags.join('|') === '2|2,2,2,1|true|sign:hyperbolic-triangles' && s.cols === 4 && s.rows.join() === '4,3' && s.fits && s.overlap === 0, 'the window made narrow under the open sheet: the trays are cut into rows again (four rows there, of larger keys), the key that had the focus keeps it, and the sheet stands on the window\'s foot; the bags are two a row there, and four a row when the window is wide again', `(${wide0.join(' | ')} → ${narrow.join(' | ')}; the bags ${narrowBags.slice(0, 2).join(' | ')} → ${s.cols} | ${s.rows.join()})`);
+    ok(wide0.join('|') === '5/2 2/2|61|245' && narrow.join('|') === '2/2 3/1 1/2 1/1|68|245|true|true|true|true|true' && narrowBags.join('|') === '2|2,2,2,2|true|sign:hyperbolic-triangles' && s.cols === 4 && s.rows.join() === '4,4' && s.fits && s.overlap === 0, 'the window made narrow under the open sheet: the trays are cut into rows again (four rows there, of larger keys), the key that had the focus keeps it, and the sheet stands on the window\'s foot; the bags are two a row there, and four a row when the window is wide again', `(${wide0.join(' | ')} → ${narrow.join(' | ')}; the bags ${narrowBags.slice(0, 2).join(' | ')} → ${s.cols} | ${s.rows.join()})`);
     await F.keyboard.press('Escape'); await waitFamousClosed(F);
   }
   await pick(F, '3333'); await rest(F);
@@ -7006,7 +7006,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     ok(kb.inField && kb.w >= 36 && kb.h >= 30 && kb.wide <= 0 && p.up && p.modal && p.level === 0, 'a phone: the book stands in the field, and a tap that lands 4 px over it still opens the sheet', `(the book ${Math.round(kb.w)} by ${Math.round(kb.h)} px)`);
     ok(p.box[0] === 0 && p.box[2] === p.W && Math.abs(p.box[3] - p.H) <= 0.5 && p.box[1] >= 28 && p.box[1] <= p.H * 0.45, 'there it comes up from the foot of the screen, as wide as the screen, with the page still in sight over it', `(from ${p.box[1]} to ${p.box[3]} of ${p.H} px)`);
     const pb = await bagsOf(P);
-    ok(p.bags.length === 7 && p.cols === 2 && p.rows.join() === '2,2,2,1' && p.fits && p.wide <= 0 && p.overlap === 0 && p.inside && p.mid <= 1 && p.words.length === 0 && p.tight >= 0 && pb.every((b) => b.h >= 118 && b.w >= 150 && b.over === 0 && b.inside && b.signMid < 1.5), 'the seven bags stand two a row, the last by itself in the middle, and fill the sheet with nothing to scroll; nothing in one is cut or sticks out', `(bags of ${Math.round(pb[0].w)} by ${Math.round(pb[0].h)} px; the tightest symbol has ${p.tight} px to spare)`);
+    ok(p.bags.length === 8 && p.cols === 2 && p.rows.join() === '2,2,2,2' && p.fits && p.wide <= 0 && p.overlap === 0 && p.inside && p.mid <= 1 && p.words.length === 0 && p.tight >= 0 && pb.every((b) => b.h >= 118 && b.w >= 150 && b.over === 0 && b.inside && b.signMid < 1.5), 'the eight bags stand two a row and fill the sheet with nothing to scroll; nothing in one is cut or sticks out', `(bags of ${Math.round(pb[0].w)} by ${Math.round(pb[0].h)} px; the tightest symbol has ${p.tight} px to spare)`);
     ok(pb.every((b) => b.miniW >= 44 && b.miniH >= 40 && b.signSize >= 40), 'a symbol in a bag is pressed by itself, and so is the bag\'s sign: each is as large as a finger needs', `(symbols of ${Math.round(Math.min(...pb.map((b) => b.miniW)))} by ${Math.round(Math.min(...pb.map((b) => b.miniH)))} px, signs of ${Math.round(Math.min(...pb.map((b) => b.signSize)))} px, at their smallest)`);
     lightCol = await P.evaluate(() => { const g = (q, k) => getComputedStyle(document.querySelector(q))[k]; return { dark: getComputedStyle(document.getElementById('famous')).getPropertyValue('--f-dark').trim(), ink: g('.famous-mini:not([aria-current])', 'color'), ground: g('.famous-mini:not([aria-current])', 'backgroundColor') }; });
     const hit = await P.evaluate(() => [['famous-back', true], ['famous-close', false]].map(([id, hid]) => { const b = document.getElementById(id); if (hid) b.hidden = false; const r = b.getBoundingClientRect(); if (hid) b.hidden = true; return Math.min(r.width, r.height); }));
@@ -7050,7 +7050,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
       q = await famousSheet(S);
       sizes.push({ cat, n: q.keys.length, cut: q.cut, ok: q.fits && q.wide <= 0 && q.overlap === 0 && q.inside && q.mid <= 1 && q.tight >= 0 && q.trayOk && q.least >= 44 && q.least === q.most && q.words.length === 0, key: q.least, tight: q.tight });
     }
-    ok(y0 > 50 && small0.join() === '2,2,2,2,1,true,true,true,true,true,true,true', 'a phone 360 by 640: the seven bags, two a row, fit the sheet with nothing to scroll and no symbol cut; a symbol in one is 30 px tall or more', `(the page ${y0} px down; ${small0.join()}; bags ${bagPx} px at their narrowest; symbols of ${Math.round(Math.min(...sb.map((b) => b.miniW)))} by ${Math.round(Math.min(...sb.map((b) => b.miniH)))} px; the tightest has ${bagTight} px to spare)`);
+    ok(y0 > 50 && small0.join() === '2,2,2,2,2,true,true,true,true,true,true,true', 'a phone 360 by 640: the eight bags, two a row, fit the sheet with nothing to scroll and no symbol cut; a symbol in one is 30 px tall or more', `(the page ${y0} px down; ${small0.join()}; bags ${bagPx} px at their narrowest; symbols of ${Math.round(Math.min(...sb.map((b) => b.miniW)))} by ${Math.round(Math.min(...sb.map((b) => b.miniH)))} px; the tightest has ${bagTight} px to spare)`);
     ok(sizes.every((x) => x.ok) && sizes.map((x) => x.n + ':' + x.cut).join(' | ') === '17:2/2 1/2 2/2 | 17:3/2 3/2 1/1 | 16:1/1 1/2 2/2 | 15:1/2 1/2 1/2', 'and so do the trays of its largest bags: every key 44 px or more, every symbol whole (2,3,13 and ∗3333 among them), nothing to scroll', `(${sizes.map((x) => `${x.cat} ${x.key} px in rows ${x.cut}, ${x.tight} to spare${x.ok ? '' : ' (not right)'}`).join('; ')})`);
     await S.mouse.move(q.W / 2, (q.box[1] + q.box[3]) / 2 + 60);
     await S.mouse.wheel(0, 300); await S.waitForTimeout(250);
@@ -7077,7 +7077,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     await Lw.mouse.wheel(0, 300); await Lw.waitForTimeout(250);
     q = await famousSheet(Lw);
     const last = await Lw.evaluate(() => { const b = [...document.querySelectorAll('.famous-bag')].pop().getBoundingClientRect(), body = document.getElementById('famous-body').getBoundingClientRect(); return b.bottom <= body.bottom + 0.5; });
-    ok(first.bags.length === 7 && !first.fits && first.more > 8 && first.least >= 118 && first.wide <= 0 && q.at > 8 && q.scrollY === y0 && last, 'a window too low for the seven bags (360 by 480): they keep their least height, the board scrolls inside the sheet down to the last bag, and the page under it does not move', `(${Math.round(first.more)} px more than fit; bags ${first.least} px tall)`);
+    ok(first.bags.length === 8 && !first.fits && first.more > 8 && first.least >= 118 && first.wide <= 0 && q.at > 8 && q.scrollY === y0 && last, 'a window too low for the eight bags (360 by 480): they keep their least height, the board scrolls inside the sheet down to the last bag, and the page under it does not move', `(${Math.round(first.more)} px more than fit; bags ${first.least} px tall)`);
     await lc.close();
   }
   {
@@ -7093,7 +7093,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     await Wd.mouse.wheel(0, 400); await Wd.waitForTimeout(250);
     const lt2 = await famousSheet(Wd);
     const lastKey = await Wd.evaluate(() => { const b = document.querySelector('.famous-tile[data-id="star-3333"]').getBoundingClientRect(), body = document.getElementById('famous-body').getBoundingClientRect(); return b.bottom <= body.bottom + 0.5 && b.top >= body.top - 0.5; });
-    ok(lb.join() === '4,4,3,true,true,true' && lt.n === 17 && q.wide <= 0 && q.overlap === 0 && q.inside && q.tight >= 0 && q.trayOk && lt.key === 44 && !lt.fits && lt.more > 8 && lt2.at > 8 && lastKey && lt2.scrollY === 0, 'a phone held on its side (740 by 360): the bags in rows of four and three, all in sight; an open bag\'s seventeen keys keep their least size, 44 px, on trays in two rows, and that board scrolls inside the sheet down to its last key', `(keys of ${lt.key} px, rows of trays/lines ${lt.cut}; ${Math.round(lt.more)} px more than fit)`);
+    ok(lb.join() === '4,4,4,true,true,true' && lt.n === 17 && q.wide <= 0 && q.overlap === 0 && q.inside && q.tight >= 0 && q.trayOk && lt.key === 44 && !lt.fits && lt.more > 8 && lt2.at > 8 && lastKey && lt2.scrollY === 0, 'a phone held on its side (740 by 360): the bags in two rows of four, all in sight; an open bag\'s seventeen keys keep their least size, 44 px, on trays in two rows, and that board scrolls inside the sheet down to its last key', `(keys of ${lt.key} px, rows of trays/lines ${lt.cut}; ${Math.round(lt.more)} px more than fit)`);
     await wc.close();
   }
   {
@@ -7106,7 +7106,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     await toBag(T, 'surfaces-moduli', 'tap');
     await T.tap('.famous-tile[data-id="ooo"]'); await rest(T);
     const ts = await state(T);
-    ok(ts.toy && tk.inSight && tk.hit && !tk.slides && t.up && t.bags.length === 7 && t.fits && over && Math.abs(t.box[3] - t.H) <= 0.5 && ts.sig === 'ooo' && (await T.inputValue('#custom-in')) === 'ooo' && (await inked(T, 'c2')) > 4 && (await T.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)), 'the toy: the book is at the end of the field, which is all its row holds; its sheet lies over the toy, and a group chosen there is on the one screen (ooo, genus 3)');
+    ok(ts.toy && tk.inSight && tk.hit && !tk.slides && t.up && t.bags.length === 8 && t.fits && over && Math.abs(t.box[3] - t.H) <= 0.5 && ts.sig === 'ooo' && (await T.inputValue('#custom-in')) === 'ooo' && (await inked(T, 'c2')) > 4 && (await T.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)), 'the toy: the book is at the end of the field, which is all its row holds; its sheet lies over the toy, and a group chosen there is on the one screen (ooo, genus 3)');
     await tc.close();
   }
   {
@@ -7125,7 +7125,7 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     await openBy(B, 'tap');
     const b = await famousSheet(B);
     const band = await B.evaluate(() => document.querySelector('[data-ss-colophon]').getBoundingClientRect().top);
-    ok(b.up && b.box[3] <= band + 0.5 && b.box[3] >= band - 1 && b.bags.length === 7 && b.fits && b.box[1] >= 28, 'under the host\'s band at the screen\'s foot the sheet ends where the band begins: its last bags are not under it', `(the sheet ends at ${b.box[3]} px, the band begins at ${Math.round(band)})`);
+    ok(b.up && b.box[3] <= band + 0.5 && b.box[3] >= band - 1 && b.bags.length === 8 && b.fits && b.box[1] >= 28, 'under the host\'s band at the screen\'s foot the sheet ends where the band begins: its last bags are not under it', `(the sheet ends at ${b.box[3]} px, the band begins at ${Math.round(band)})`);
     await bc.close();
   }
   {
@@ -7641,7 +7641,7 @@ section('his note of Fri 4 Dec 2026: the marks\' key', async () => {
   }
 }, 12);
 
-section('the 99 famous ones live: sheet & #k=...', async () => {
+section('the 111 famous ones live: sheet & #k=...', async () => {
   const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
   const tree = await A.evaluate(() => window.fn.famous.tree());
   const live = tree.entries.filter((e) => e.live), notYet = tree.entries.filter((e) => !e.live);
@@ -7674,7 +7674,7 @@ section('the 99 famous ones live: sheet & #k=...', async () => {
     if (km) hashPairs.push([e.id, km[1], e.text]);
     else hashWrong.push(`${e.id}:no-k(${as.address})`);
   }
-  ok(tree.n === 99 && tree.live === 99 && live.length === 99 && notYet.length === 0 && wrong.length === 0 && errors.length === before, 'the 99 famous ones live (sheet): every one of the 99 has a key in the bag of its kind, and the key, pressed, opens it here (0 "not yet"), painted on 2D & 3D with zero errors', wrong.length ? `(${wrong.slice(0, 6).join('; ')})` : '(99/99)');
+  ok(tree.n === 111 && tree.live === 111 && live.length === 111 && notYet.length === 0 && wrong.length === 0 && errors.length === before, 'the 111 famous ones live (sheet): every one of the 111 has a key in the bag of its kind, and the key, pressed, opens it here (0 "not yet"), painted on 2D & 3D with zero errors', wrong.length ? `(${wrong.slice(0, 6).join('; ')})` : '(111/111)');
 
   const errHash0 = errors.length;
   for (const [id, tok, wantSig] of hashPairs) {
@@ -7686,7 +7686,7 @@ section('the 99 famous ones live: sheet & #k=...', async () => {
     const c3Ok = await c3Painted();
     if (as.sig !== wantSig || c2Ink <= 4 || !c3Ok) hashWrong.push(`${id}(#k=${tok}) -> ${as.sig} c2=${c2Ink} c3=${c3Ok}`);
   }
-  ok(hashPairs.length === 99 && hashWrong.length === 0 && errors.length === errHash0, 'the 99 famous ones live (#k=...): all 99 load directly from URL hash with non-blank 2D & 3D and zero errors', hashWrong.length ? `(${hashWrong.slice(0, 6).join('; ')})` : '(99/99)');
+  ok(hashPairs.length === 111 && hashWrong.length === 0 && errors.length === errHash0, 'the 111 famous ones live (#k=...): all 111 load directly from URL hash with non-blank 2D & 3D and zero errors', hashWrong.length ? `(${hashWrong.slice(0, 6).join('; ')})` : '(111/111)');
   await ac.close();
 }, 18);
 
@@ -7770,13 +7770,13 @@ const runFamousInteractiveReps = async (A, reps, part) => {
   ok(repBad.length === 0 && errors.length === errRep0, `the 103 famous ones live (interactive ${part}): sliders, drag/pan, chart-btn visibility, and bad-orbifold try-buttons work across ${reps.length} representatives`, repBad.join('; '));
 };
 
-section('the 99 famous ones live: interactive reps 1/2', async () => {
+section('the 111 famous ones live: interactive reps 1/2', async () => {
   const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
   await runFamousInteractiveReps(A, FAMOUS_LIVE_REPS.filter((_, i) => i % 2 === 0), '1/2');
   await ac.close();
 }, 22);
 
-section('the 99 famous ones live: interactive reps 2/2 & Fluid', async () => {
+section('the 111 famous ones live: interactive reps 2/2 & Fluid', async () => {
   const { ctx: ac, page: A } = await open({ viewport: { width: 1280, height: 860 } }, '', true, false);
   await runFamousInteractiveReps(A, FAMOUS_LIVE_REPS.filter((_, i) => i % 2 === 1), '2/2');
 
@@ -9147,6 +9147,279 @@ section('his notes of Sat 5 Dec 2026: the keys\' row, the whole screen, the line
     ok(good, 'every surface with a funnel and no cusp opens so: three funnels, a funnel with points, with handles', `(${others.join('; ')})`);
   }
 }, 22);
+
+// ---- the rosettes
+// His ask, Sat 5 Dec 2026: "Also, add the rosette groups (https://en.wikipedia.org/wiki/List_of_planar_symmetry_groups)
+// support. Maybe it could just use the dot "." notation and also add the section in the catalog. For the
+// visualizations, feel free to omit the ones that don't make sense, but . (infinite eucledian) and the jets pattern is
+// the most important visualizations". Conway's n• and ∗n•, typed with a dot at the end: 5. *5. . *. (12).
+section('the rosettes', async () => {
+  const err0 = errors.length;
+  const desk = (w, h, scheme = 'light') => ({ viewport: { width: w, height: h }, colorScheme: scheme });
+  const TURN = 2 * Math.PI;
+  const jetsUp = (pg) => pg.waitForFunction(() => { const s = window.fn.state(), fl = window.fn.fluid(); return s.print === 'jets' && fl.ready && fl.active && !s.moving && !!window.fn.jets(); }, null, { timeout: 20000 });
+  // (where the kept point stands in the picture, how far the picture is turned, and a pixel's worth of the plane)
+  const whereOf = (pg) => pg.evaluate(() => { const m = window.fn.model(), V = m.st.view, c = 3.2; return { at: [V[0] * c + V[1] * c + V[2], V[3] * c + V[4] * c + V[5]], ang: Math.atan2(V[3], V[0]), scale: window.fn.disc.scaleE, R: window.fn.disc.Rpx() }; });
+  // (the picture under a motion about its middle: how far a pixel is from its image, on average, over a disc; and how
+  // much of the picture is coloured, in cool inks and in warm)
+  const symOf = (pg, list) => pg.evaluate((list) => {
+    const sh = window.fn.shot(), d = sh.data, w = sh.w, h = d.length / 4 / w, cx = (w - 1) / 2, cy = (h - 1) / 2, R = 0.36 * Math.min(w, h);
+    const at = (x, y) => { const i = 4 * (Math.round(y) * w + Math.round(x)); return [d[i], d[i + 1], d[i + 2]]; };
+    const out = {};
+    let col = 0, n0 = 0, cool = 0, warm = 0;
+    for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x += 3) { const [r, g, b] = at(x, y); n0++; if (Math.max(r, g, b) - Math.min(r, g, b) > 24) col++; if (b > r + 40) cool++; if (r > b + 50) warm++; }
+    out.col = (100 * col) / n0; out.cool = (100 * cool) / n0; out.warm = (100 * warm) / n0;
+    for (const [name, a, flip] of list) {
+      let sum = 0, n = 0;
+      for (let y = -R; y <= R; y += 4) for (let x = -R; x <= R; x += 4) {
+        if (x * x + y * y > R * R) continue;
+        const x1 = flip ? -x : x, p = at(cx + x, cy + y), q = at(cx + x1 * Math.cos(a) - y * Math.sin(a), cy + x1 * Math.sin(a) + y * Math.cos(a));
+        sum += Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]); n++;
+      }
+      out[name] = sum / n;
+    }
+    return out;
+  }, list);
+  const f1 = (v) => v.toFixed(1);
+
+  // -- typed with a dot: the surface, its address, the print it opens with and the prints it has
+  const { ctx, page: R } = await open(desk(1100, 800), 'k=3333', true, true);
+  await rest(R);
+  const type = async (text, sig) => {
+    await R.fill('#custom-in', text); await R.press('#custom-in', 'Enter');
+    await R.waitForFunction((sig) => window.fn.state().sig === sig && !window.fn.state().moving, sig, { timeout: 15000 }).catch(() => null);
+    await waitFrames(R, 3);
+    return R.evaluate(() => { const s = window.fn.state(); return { sig: s.sig, kind: s.kind, print: s.print, address: s.address, prints: [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => b.dataset.print).join(), field: document.getElementById('custom-in').value, sub: (document.getElementById('sub3') || {}).textContent || '' }; });
+  };
+  {
+    // [typed, the surface, its address, its print, its prints]
+    const rows = [
+      ['5.', '5•', 'k=5.', 'jets', 'commas,fluid,jets'], ['*5.', '*5•', 'k=*5.', 'jets', 'commas,fluid,jets'], ['.', '•', 'k=.', 'jets', 'commas,fluid,jets'], ['*.', '*•', 'k=*.', 'jets', 'commas,fluid,jets'],
+      ['(12).', '(12)•', 'k=.12.', 'jets', 'commas,fluid,jets'], ['7•', '7•', 'k=7.', 'jets', 'commas,fluid,jets'], ['s3.', '*3•', 'k=*3.', 'jets', 'commas,fluid,jets'], ['*6.', '*6•', 'k=*6.', 'jets', 'commas,fluid,jets'],
+      ['*7.', '*7•', 'k=*7.', 'commas', 'commas'], ['(14).', '(14)•', 'k=.14.', 'commas', 'commas'], ['2.', '2•', 'k=2.', 'jets', 'commas,fluid,jets'],
+    ];
+    const wrong = [], fields = [];
+    for (const [text, sig, address, print, prints] of rows) {
+      const g = await type(text, sig);
+      fields.push(g.field);
+      if (!(g.sig === sig && g.kind === 'E' && g.address === address && g.print === print && g.prints === prints && g.sub === 'Rosette: rigid')) wrong.push(`${text}: ${JSON.stringify(g)}`);
+    }
+    ok(wrong.length === 0, 'a signature that ends in a dot is a rosette: 5. *5. . *. (12). 7• s3. *6. open as 5• ∗5• • ∗• (12)• 7• ∗3• ∗6•, each flat and rigid, with the Jets, and a bare address (k=5., k=.12.) names it', wrong.length ? `(${wrong.join('; ')})` : `(the field reads ${fields.slice(0, 5).join(' ')})`);
+    ok(!wrong.some((t) => /^(\*7\.|\(14\)\.|2\.):/.test(t)), 'a rosette of more than twelve symmetries (∗7•, (14)•) has no fluid: it opens with its commas, the one print its list holds; and the next rosette typed (2•) has the Jets again');
+  }
+
+  // -- its three prints, and no others
+  {
+    await type('5.', '5•');
+    await jetsUp(R);
+    const listed = await R.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].map((b) => b.dataset.print + (b.hidden ? ':no' : '')).join(' '));
+    await R.evaluate(() => window.fn.setPrint('weave')); await waitFrames(R, 3);
+    const afterWeave = (await state(R)).print;
+    await R.evaluate(() => window.fn.setPrint('commas')); await R.waitForFunction(() => window.fn.state().print === 'commas'); await waitFrames(R, 3);
+    const c = await state(R), cInk = await inked(R, 'c2');
+    await R.evaluate(() => window.fn.setPrint('fluid')); await R.waitForFunction(() => { const s = window.fn.state(), fl = window.fn.fluid(); return s.print === 'fluid' && fl.ready && fl.active; }, null, { timeout: 20000 }); await waitFrames(R, 3);
+    const f = await state(R);
+    await R.evaluate(() => window.fn.setPrint('jets')); await jetsUp(R);
+    const j = await state(R);
+    ok(listed === 'chain:no commas weave:no kagome:no pebbles:no fluid jets' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid' && j.print === 'jets' && j.address === 'k=5.',
+      'a rosette has three prints, Jets, Fluid and the commas: the list holds those and no others, a print it has not (the Weave) leaves it as it is, and an address names a print only where it is not the Jets', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
+  }
+
+  // -- the hand: a drag slides it, the point is kept in sight, and the round arrow brings it home
+  {
+    const box = await R.locator('#c2').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const w0 = await whereOf(R);
+    await R.mouse.move(cx, cy); await R.mouse.down();
+    for (let k = 1; k <= 12; k++) { await R.mouse.move(cx + 10 * k, cy + 5 * k); await R.waitForTimeout(16); }
+    await R.waitForTimeout(250); await R.mouse.up(); await rest(R);
+    const w1 = await whereOf(R);
+    await R.mouse.move(cx, cy); await R.mouse.down();
+    for (let k = 1; k <= 40; k++) { await R.mouse.move(cx + 14 * k, cy - 9 * k); await R.waitForTimeout(12); }
+    await R.waitForTimeout(250); await R.mouse.up(); await rest(R); await R.waitForTimeout(400); await rest(R);
+    const w2 = await whereOf(R), lim = (0.8 * w0.R) / w0.scale;
+    await R.click('#reset2'); await rest(R); await R.waitForTimeout(300); await rest(R);
+    const w3 = await whereOf(R);
+    ok(Math.hypot(w0.at[0], w0.at[1]) < 1e-9 && Math.abs(w1.at[0] - 120 / w0.scale) < 0.03 && Math.abs(w1.at[1] + 60 / w0.scale) < 0.03 && Math.abs(w1.ang) < 1e-9,
+      'the rosette opens with its point in the middle of the picture, and a drag slides it with the hand and turns nothing', `(120 px right and 60 down: the point at ${w1.at.map((v) => v.toFixed(3)).join(', ')}, wanted ${(120 / w0.scale).toFixed(3)}, ${(-60 / w0.scale).toFixed(3)})`);
+    ok(Math.abs(w2.at[0]) <= lim + 1e-6 && Math.abs(w2.at[1]) <= lim + 1e-6 && Math.abs(w2.at[0]) > 0.5 * lim && Math.abs(w2.ang) < 1e-9 && Math.hypot(w3.at[0], w3.at[1]) < 1e-6 && Math.abs(w3.ang) < 1e-9,
+      'a long drag does not lose the rosette: its point stays in sight, four fifths of the way to the picture\'s edge at most (a rosette is one figure about one point); the round arrow brings it home', `(after 560 px by 360: the point at ${w2.at.map((v) => v.toFixed(3)).join(', ')}, the fence at ${lim.toFixed(3)}; home: ${w3.at.map((v) => v.toFixed(4)).join(', ')})`);
+  }
+
+  // -- Play: the rosette turns about its point
+  {
+    const line = await R.evaluate(() => window.fn.goLine());
+    await R.evaluate((len) => window.fn.goOn(true, len, 2.5), TURN / 5);
+    await R.waitForTimeout(200);
+    const mid = await R.evaluate(() => { const p = window.fn.play(); return p ? { spin: !!p.spin, kind: p.kind } : null; });
+    await R.waitForFunction(() => !window.fn.play(), null, { timeout: 15000 });
+    await rest(R);
+    const w = await whereOf(R), sym = await symOf(R, []);
+    const title0 = await R.getAttribute('#go2', 'title');
+    await R.click('#go2'); await R.waitForTimeout(500);
+    const on = await R.evaluate(() => { const p = window.fn.play(), b = document.getElementById('go2'); return { spin: !!(p && p.spin), title: b.title, pressed: b.getAttribute('aria-pressed') }; });
+    await R.click('#go2'); await R.waitForFunction(() => !window.fn.play(), null, { timeout: 15000 }); await rest(R);
+    const w4 = await whereOf(R);
+    ok(line && line.spin === true && Math.abs(line.len - TURN / 5) < 1e-9 && mid && mid.spin && Math.abs(w.ang - TURN / 5) < 1e-6 && Math.hypot(w.at[0], w.at[1]) < 1e-6 && sym.col > 3,
+      'Play turns a rosette about its point, as a globe turns about its axis (it has no closed geodesic to slide along): one step of 5• is a fifth of a turn, and the point has not moved', `(turned ${((w.ang / TURN) * 5).toFixed(4)} fifths; the point at ${w.at.map((v) => v.toExponential(1)).join(', ')})`);
+    ok(title0 === 'Let the rosette turn on, about its point' && on.spin && on.pressed === 'true' && on.title === 'Stop the pattern' && Math.hypot(w4.at[0], w4.at[1]) < 1e-6,
+      'the Play key says so ("Let the rosette turn on, about its point"), turns it while it is lit, and stops it', `("${title0}"; lit: "${on.title}")`);
+    await R.click('#reset2'); await rest(R);
+  }
+
+  // -- the words: the line under the picture, and the ⓘ's card
+  {
+    await type('7.', '7•');
+    const status7 = await R.textContent('#status');
+    await R.click('#info-btn'); await aboutRest(R);
+    const cardOf = () => R.evaluate(() => { const b = document.getElementById('about-body'), c = b.querySelector('.ab-card'); return { name: (b.querySelector('#about-name') || {}).textContent || '', what: (b.querySelector('.ab-what') || {}).textContent || '', pills: [...b.querySelectorAll('.ab-pill')].map((x) => x.textContent.trim()), id: c ? c.dataset.id : '', own: c ? c.dataset.own : '', research: !!b.querySelector('a[href*="famous-orbifolds"]'), text: b.textContent }; });
+    const c7 = await cardOf();
+    const rd = await R.$('#about-body [data-toggle$=":reading"]');
+    if (rd) { await rd.click(); await waitFrames(R, 3); }
+    const reading = await R.evaluate(() => [...document.querySelectorAll('#about-body .ab-reading div')].map((d) => d.textContent));
+    await R.click('#about-close'); await waitFrames(R, 3);
+    ok(status7 === '7• — A cone that runs out for ever. It is the plane rolled up about a cone point of order 7. It is rigid: no number changes its shape or its size.',
+      'the line under the picture says what a rosette is: a cone that runs out for ever, and rigid', `("${status7}")`);
+    ok(c7.id === 'kind-rosette' && c7.own === '0' && c7.pills.includes('Flat: a rosette') && c7.pills.includes('7 symmetries') && c7.pills.includes('one shape only') && reading.length === 2 && /^7A cone point: the pattern turns about it by a seventh of a turn\.$/.test(reading[0]) && /^•The dot: this point is kept and nothing repeats\./.test(reading[1]) && !/\barea\b/i.test(c7.text),
+      'the ⓘ\'s card of a rosette that is not on the list (7•) is its kind\'s card, under what it is itself: flat, a rosette, 7 symmetries, one shape only; and its signature is read as a cone point and the dot', `(card ${c7.id}; ${c7.pills.join(' | ')}; ${reading.join(' / ')})`);
+    await type('*5.', '*5•');
+    const statusS5 = await R.textContent('#status');
+    await R.click('#info-btn'); await aboutRest(R);
+    const c5 = await cardOf();
+    await R.click('#about-close'); await waitFrames(R, 3);
+    ok(/^∗5• — A wedge that runs out for ever\. Its two edges are mirrors, which meet at a corner of order 5\./.test(statusS5) && c5.id === 'rosette-star-5' && c5.own === '1' && c5.pills.includes('Flat: a rosette') && c5.pills.includes('10 symmetries') && !c5.research && c5.name.length >= 3 && !/\barea\b|scissors/i.test(c5.text),
+      'a rosette of the list (∗5•) has a card of its own, with its 10 symmetries; and no link to the showcase, which does not hold the rosettes', `(card ${c5.id}, "${c5.name}"; ${c5.pills.join(' | ')})`);
+  }
+
+  // -- the surface in 3D: a cone, a wedge; nothing to cut, nothing to zip
+  {
+    const figureOf = async (text, sig) => {
+      await type(text, sig);
+      await mainTab(R, 'surface'); await waitFrames(R, 4);
+      const g = await R.evaluate(() => { const P = window.fn.stage.pose, t = P.pieces[0].tube || {}, c = document.getElementById('c3'), r = c.getBoundingClientRect(); return { pieces: P.pieces.length, variant: t.variant, style: t.style, sinA: t.sinA, cones: (t.cones || []).length, w: r.width, h: r.height }; });
+      await R.evaluate(() => window.fn.setDecompose(true)); await waitFrames(R, 4);
+      g.cuts = await R.evaluate(() => /No cuts: a rosette is rigid\./.test(document.body.textContent));
+      g.zip = await R.locator('#zip-open').isVisible();
+      await R.evaluate(() => window.fn.setDecompose(false)); await waitFrames(R, 2);
+      await mainTab(R, 'pattern');
+      return g;
+    };
+    const a = await figureOf('5.', '5•'), b = await figureOf('*5.', '*5•'), c = await figureOf('.', '•'), d = await figureOf('*.', '*•');
+    ok([a, b, c, d].every((g) => g.pieces === 1 && g.variant === 'rosette' && g.w > 100 && g.h > 100) && a.style === 'cone' && Math.abs(a.sinA - 0.2) < 1e-9 && a.cones === 1 && b.style === 'wedge' && c.style === 'plane' && d.style === 'half',
+      'the Surface of a rosette: 5• is a cone (its half-angle the one whose sine is 1/5), ∗5• a wedge between two mirrors, • the plane, ∗• a half-plane', `(${[a, b, c, d].map((g) => g.style).join(', ')}; sin a = ${a.sinA})`);
+    ok([a, b, c, d].every((g) => g.cuts && !g.zip), 'a rosette has nothing to cut ("No cuts: a rosette is rigid.") and nothing to zip up: the zip\'s key is not shown');
+  }
+  await ctx.close();
+
+  // -- the picture has the rosette's symmetry, and no more: the Jets, and the commas
+  {
+    const said = [];
+    let good = true;
+    // [address, the surface, its turns, a mirror?, its jets]
+    for (const [hash, n, mirror, jets] of [['k=5.', 5, false, 2], ['k=*5.', 5, true, 2], ['k=.', 1, false, 3], ['k=*.', 1, true, 3], ['k=2.', 2, false, 3], ['k=*3.', 3, true, 2], ['k=5.&print=commas', 5, false, 0], ['k=*5.&print=commas', 5, true, 0]]) {
+      const { ctx: sc, page: S } = await open(desk(1100, 800), hash, true, true);
+      await rest(S);
+      let count = 0;
+      if (jets) { await jetsUp(S); count = await S.evaluate(() => window.fn.jets().jets.length); await S.evaluate(() => window.fn.jetsStep(300)); await waitFrames(S, 4); }
+      const g = await symOf(S, [['turn', TURN / n, false], ['half', Math.PI / n, false], ['mirror', 0, true], ['odd', 1, false]]);
+      // (what it must come back under, and what it must not: a turn by half its own, a turn by one radian, and, where
+      // it has no mirror, the upright mirror)
+      const keeps = [...(n > 1 ? [g.turn] : []), ...(mirror ? [g.mirror] : [])], breaks = [g.odd, ...(n > 1 ? [g.half] : []), ...(mirror ? [] : [g.mirror])];
+      const fine = count === jets && g.col > 3 && keeps.every((v) => v < 20) && breaks.every((v) => v > 30 && keeps.every((k) => v > 3 * k)) && (!jets || n < 2 || (g.cool > 2 && g.warm > 2));
+      if (!fine) good = false;
+      said.push(`${hash.slice(2)}: ${count} jets, ${f1(g.col)} % coloured, turn ${f1(g.turn)}, mirror ${f1(g.mirror)}, half a turn of its own ${f1(g.half)}, a radian ${f1(g.odd)}`);
+      await sc.close();
+    }
+    ok(good, 'the picture of a rosette has its symmetry and no more, in the Jets and in the commas: a turn of its own (and its mirror, where it has one) brings every pixel back to within a little, and half that turn, a turn by one radian, or a mirror it has not, does not; the point\'s jet and the dot\'s are two colours', `(a pixel and its image differ, of 765, by: ${said.join('; ')})`);
+  }
+
+  // -- the Fluid runs on it, and the plain plane takes a stroke
+  {
+    const { ctx: fc, page: F } = await open(desk(1100, 800), 'k=.&print=fluid', true, true);
+    await F.waitForFunction(() => { const s = window.fn.state(), fl = window.fn.fluid(); return s.print === 'fluid' && fl.ready && fl.active; }, null, { timeout: 20000 });
+    await rest(F);
+    await inkTo(F, 'draw');
+    const box = await F.locator('#c2').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    await snap(F, 'r0');
+    await F.mouse.move(cx - 120, cy - 40); await F.mouse.down();
+    for (let k = 1; k <= 24; k++) { await F.mouse.move(cx - 120 + 10 * k, cy - 40 + 3 * k); await F.waitForTimeout(16); }
+    await F.mouse.up(); await F.waitForTimeout(400);
+    await snap(F, 'r1');
+    const changed = JSON.parse(await F.evaluate(() => { const A = window.__r0, B = window.__r1; let n = 0; for (let i = 0; i < A.length; i += 4) if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 24) n++; return JSON.stringify({ n, of: A.length / 4 }); }));
+    const s = await state(F);
+    ok(s.sig === '•' && s.print === 'fluid' && s.fluidActive && changed.n > 400, 'the plain plane (•) in the Fluid: a stroke of the pencil paints it', `(${changed.n} of ${changed.of} pixels changed)`);
+    await fc.close();
+  }
+
+  // -- the catalog: a bag of rosettes after the spheres, its trays by turn, a key
+  {
+    const { ctx: cc, page: C } = await open(desk(1100, 800), 'k=*5.', true, true);
+    await rest(C);
+    await C.click('#famous-key');
+    await C.waitForFunction(() => document.getElementById('famous').open);
+    await C.evaluate(() => { const d = document.getElementById('famous'); return Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))); });
+    const bags = await C.evaluate(() => [...document.querySelectorAll('#famous-list .famous-bag')].map((b) => { const r = b.getBoundingClientRect(); return { cat: b.dataset.cat, here: b.dataset.here || '', peek: [...b.querySelectorAll('.famous-mini')].map((s) => s.textContent.trim()).join(' '), lit: [...b.querySelectorAll('.famous-mini[aria-current="true"]')].map((s) => s.textContent.trim()).join(' '), sign: !!b.querySelector('.famous-sign svg'), x: Math.round(r.left), y: Math.round(r.top), w: r.width, h: r.height }; }));
+    const rose = bags.find((b) => b.cat === 'rosettes') || {};
+    const rowsOf = (list) => { const ys = [...new Set(list.map((b) => Math.round(b.y / 12)))]; return ys.map((y) => list.filter((b) => Math.round(b.y / 12) === y).length).join(); };
+    ok(bags.length === 8 && bags.map((b) => b.cat).join() === 'spherical,rosettes,friezes,wallpapers,hyperbolic-triangles,modular-cusped,funnels-schottky,surfaces-moduli' && rowsOf(bags) === '4,4' && rose.sign && rose.peek === '• 3• 5• 6• ∗• ∗3• ∗5• ∗6•' && rose.here === '1' && rose.lit === '∗5•',
+      'the catalog has a bag of rosettes, the second of its eight, after the spheres: two rows of four bags; it shows • 3• 5• 6• ∗• ∗3• ∗5• ∗6•, and the one on the page (∗5•) is lit in it', `(${bags.map((b) => b.cat).join(' ')}; rows of ${rowsOf(bags)}; "${rose.peek}"; lit ${rose.lit})`);
+    await C.click('.famous-bag[data-cat="rosettes"] .famous-sign');
+    await C.waitForFunction(() => document.querySelectorAll('#famous-list .famous-tray').length > 0);
+    await C.evaluate(() => { const d = document.getElementById('famous'); return Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))); });
+    const trays = await C.evaluate(() => [...document.querySelectorAll('#famous-list .famous-tray')].map((t) => ({ sign: !!t.querySelector('svg'), keys: [...t.querySelectorAll('.famous-tile')].map((k) => k.textContent.trim()).join(' '), least: Math.min(...[...t.querySelectorAll('.famous-tile')].map((k) => Math.min(k.getBoundingClientRect().width, k.getBoundingClientRect().height))) })));
+    ok(trays.length === 6 && trays.map((t) => t.keys).join(' | ') === '∗• • | ∗2• 2• | ∗3• 3• | ∗4• 4• | ∗5• 5• | ∗6• 6•' && trays.every((t) => t.sign && t.least >= 44),
+      'the bag of rosettes, opened, sorts them by their turn, from none to a sixth: on each tray the one with mirrors over the one without, each key 44 px or more', `(${trays.map((t) => t.keys).join(' | ')}; keys of ${Math.round(Math.min(...trays.map((t) => t.least)))} px)`);
+    await C.click('.famous-tile[data-id="rosette-6"]');
+    await C.waitForFunction(() => window.fn.state().sig === '6•' && !document.getElementById('famous').open, null, { timeout: 15000 }).catch(() => null);
+    await jetsUp(C).catch(() => null);
+    const s6 = await C.evaluate(() => ({ sig: window.fn.state().sig, print: window.fn.state().print, address: window.fn.state().address, open: document.getElementById('famous').open, jets: window.fn.jets() ? window.fn.jets().jets.length : 0 }));
+    ok(s6.sig === '6•' && s6.print === 'jets' && s6.address === 'k=6.' && !s6.open && s6.jets === 2, 'a key of the bag (6•) puts that rosette on the page, with its Jets, and the sheet goes away', `(${JSON.stringify(s6)})`);
+    await cc.close();
+    // (on a phone: the eight bags two a row, nothing cut off; the open bag's keys large enough for a finger)
+    const { ctx: pc, page: P } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=5.', true, true);
+    await rest(P);
+    await P.tap('#famous-key');
+    await P.waitForFunction(() => document.getElementById('famous').open);
+    await P.evaluate(() => { const d = document.getElementById('famous'); return Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))); });
+    const pb = await P.evaluate(() => { const body = document.getElementById('famous-body').getBoundingClientRect(); return [...document.querySelectorAll('#famous-list .famous-bag')].map((b) => { const r = b.getBoundingClientRect(); return { cat: b.dataset.cat, y: Math.round(r.top), w: r.width, h: r.height, inside: r.left >= body.left - 0.5 && r.right <= body.right + 0.5 && r.right <= innerWidth + 0.5 }; }); });
+    await P.tap('.famous-bag[data-cat="rosettes"] .famous-sign');
+    await P.waitForFunction(() => document.querySelectorAll('#famous-list .famous-tray').length > 0);
+    await P.evaluate(() => { const d = document.getElementById('famous'); return Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))); });
+    const pk = await P.evaluate(() => [...document.querySelectorAll('#famous-list .famous-tile')].map((k) => { const r = k.getBoundingClientRect(); return { t: k.textContent.trim(), s: Math.min(r.width, r.height), inside: r.left >= 0 && r.right <= innerWidth + 0.5 }; }));
+    await P.tap('.famous-tile[data-id="rosette-star-3"]');
+    await P.waitForFunction(() => window.fn.state().sig === '*3•' && !document.getElementById('famous').open, null, { timeout: 15000 }).catch(() => null);
+    const ps = await state(P);
+    ok(pb.length === 8 && rowsOf(pb) === '2,2,2,2' && pb.every((b) => b.inside && b.w >= 150 && b.h >= 118) && pk.length === 12 && pk.every((k) => k.inside && k.s >= 44) && ps.sig === '*3•' && ps.print === 'jets',
+      'on a phone (390 by 844) the eight bags stand two a row, none cut off; the rosettes\' twelve keys are 44 px or more, and a tap on ∗3• opens it', `(rows of ${rowsOf(pb)}; keys of ${Math.round(Math.min(...pk.map((k) => k.s)))} px; ${ps.sig}, ${ps.print})`);
+    await pc.close();
+  }
+
+  // -- a lone cone point, a lone corner: bad orbifolds still, and each offers its rosette first
+  {
+    const { ctx: bc, page: B } = await open(desk(1100, 800), 'k=5', true, true);
+    await rest(B);
+    const b5 = await B.evaluate(() => ({ kind: window.fn.state().kind, tries: [...document.querySelectorAll('#status .try-btn')].map((b) => b.textContent.trim()) }));
+    await B.click('#status .try-btn');
+    await B.waitForFunction(() => window.fn.state().sig === '5•', null, { timeout: 15000 }).catch(() => null);
+    const after = await state(B);
+    await pick(B, '*3'); await B.press('#custom-in', 'Enter').catch(() => null);
+    await B.waitForFunction(() => window.fn.state().kind === 'B' && document.querySelectorAll('#status .try-btn').length > 0, null, { timeout: 15000 }).catch(() => null);
+    const b3 = await B.evaluate(() => ({ kind: window.fn.state().kind, tries: [...document.querySelectorAll('#status .try-btn')].map((b) => b.textContent.trim()) }));
+    ok(b5.kind === 'B' && b5.tries[0] === '5•' && after.sig === '5•' && after.kind === 'E' && after.print === 'jets' && b3.kind === 'B' && b3.tries[0] === '∗3•',
+      'a lone cone point (5) is still Thurston\'s teardrop, with no geometry, and a lone corner (∗3) the same: the first neighbour each offers is its rosette (5•, ∗3•), the same point on a plane that runs out, and the key opens it', `(5 offers ${b5.tries.join(' ')}; ∗3 offers ${b3.tries.join(' ')})`);
+    await bc.close();
+  }
+
+  // -- by night, and nothing went wrong on the way
+  {
+    const { ctx: dc, page: D } = await open(desk(1100, 800, 'dark'), 'k=*5.', true, true);
+    await jetsUp(D);
+    await D.evaluate(() => window.fn.jetsStep(200)); await waitFrames(D, 4);
+    const g = await symOf(D, [['turn', TURN / 5, false], ['mirror', 0, true], ['half', Math.PI / 5, false]]);
+    ok(g.col > 3 && g.turn < 20 && g.mirror < 20 && g.half > 3 * Math.max(g.turn, g.mirror), 'by night the rosette ∗5• runs the same: its Jets on a dark ground, with its five turns and its mirrors', `(${f1(g.col)} % coloured; turn ${f1(g.turn)}, mirror ${f1(g.mirror)}, half a turn of its own ${f1(g.half)})`);
+    await dc.close();
+  }
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
+}, 24);
 
 // ---- dark
 section('dark', async () => {

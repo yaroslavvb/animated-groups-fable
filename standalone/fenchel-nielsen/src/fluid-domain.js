@@ -26,7 +26,18 @@ function tidyExactInto(out, M) {
 }
 import { sigText } from './model.js';
 import { AREA, modelOf } from './flat.js';
-import { modelOfEuclid } from './euclidean.js';
+import { modelOfEuclid, ROSETTE_FLUID_MAX } from './euclidean.js';
+
+/**
+ * A rosette (n•, ∗n•; euclidean.js) in the fluid. The group keeps one point and has no translation, so its fluid has
+ * no torus to live on: it lives on one square, the kept point in its middle, and the engine lets it run out before
+ * the square's edge (fluid-gl.js, uRosette): what flows off is gone, as on a plane that has no end.
+ *   ROSETTE_RIM   where the fluid ends, as a part of the square's half side (the ink thins out from ROSETTE_FADE of it)
+ *   ROSETTE_SYMS  the engine carries twelve symmetries at most: n• up to 12•, ∗n• up to ∗6•. Beyond, no fluid.
+ */
+export const ROSETTE_RIM = 0.94;
+export const ROSETTE_FADE = 0.55;
+export const ROSETTE_SYMS = ROSETTE_FLUID_MAX;
 import * as sphereMod from './sphere.js';
 import { PEIRCE_TILE, PEIRCE_PERIOD, sphereScaleAt } from './sphere-chart.js';
 import { buildPlaneLattice } from '../../two-features-two-handles/src/motion-60hz.js';
@@ -566,6 +577,25 @@ function fallbackSphereGroup(st) {
   return { group, p0 };
 }
 
+/**
+ * A rosette's symmetries on its square: the n turns about the middle of the square (and, with mirrors, each followed
+ * by the mirror that stands upright through it). The square's sides are along the axes, so a symmetry's matrix is
+ * the same in the square's own coordinates as in the plane's; t is what keeps the middle (1/2, 1/2) in its place.
+ */
+function rosetteSyms(ro) {
+  const out = [];
+  for (let flip = 0; flip < (ro.mirror ? 2 : 1); flip++) {
+    for (let k = 0; k < ro.n; k++) {
+      const a = (2 * Math.PI * k) / ro.n, c = Math.cos(a), s = Math.sin(a);
+      // (a turn by a; or the mirror in the upright line x -> -x, and then the turn)
+      const A = flip ? [-c, -s, -s, c] : [c, -s, s, c];
+      const t = [0.5 - 0.5 * (A[0] + A[1]), 0.5 - 0.5 * (A[2] + A[3])];
+      out.push({ M: A.slice(), t, A, det: flip ? -1 : 1 });
+    }
+  }
+  return out;
+}
+
 function generateEuclidSyms(key, m, e1, e2, invLat) {
   const L = m.L;
   const h = AREA / L;
@@ -773,6 +803,25 @@ export function buildFluidDomain(model) {
   if (model.kind === 'E') {
     if (model.euclid) {
       const em = modelOfEuclid(model.st);
+      if (em.rosette) {
+        const ro = em.rosette, S = ro.cell, order = ro.mirror ? 2 * ro.n : ro.n;
+        if (order > ROSETTE_SYMS) return null;
+        const syms = rosetteSyms(ro), inv = [1 / S, 0, 0, 1 / S];
+        // (the fluid's own ground: the wedge between the upright mirror and the next one, or a turn / n wide about
+        // this direction where there are no mirrors. The point the engine measures from stands in the middle of it.)
+        const mid = Math.PI / 2 + (ro.mirror ? Math.PI / (2 * ro.n) : 0), rho = 0.21;
+        return {
+          kind: 'E', key, euclidKey: em.key, frieze: false, stripHalf: 0,
+          rosette: { n: ro.n, mirror: ro.mirror, cell: S, rim: ROSETTE_RIM, fade: ROSETTE_FADE },
+          e1: [S, 0], e2: [0, S], inv, Ginv: [1 / (S * S), 0, 1 / (S * S)],
+          area: S * S,
+          splatRadius: 0.22,
+          syms,
+          uv0: [0.5 + rho * Math.cos(mid), 0.5 + rho * Math.sin(mid)],
+          // (the same point for the engine's own measure of the ground, where it does not read its baked table)
+          domCenter: [0.5 + rho * Math.cos(mid), 0.5 + rho * Math.sin(mid)],
+        };
+      }
       const frieze = !!em.frieze;
       const stripHalf = frieze ? FRIEZE_STRIP_SCALE * em.L : 0;
       const e1 = em.v1.slice();
@@ -2358,6 +2407,8 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
       const bx = w0[0] + t1 * (w1[0] - w0[0]);
       const by = w0[1] + t1 * (w1[1] - w0[1]);
       if (domain.frieze && Math.abs(by) > domain.stripHalf * 1.15) continue;
+      // (a rosette's fluid is on one square: a stroke beyond it paints nothing)
+      if (domain.rosette && !(Math.abs(a * bx + b * by - 0.5) < 0.5 && Math.abs(c * bx + dd * by - 0.5) < 0.5)) continue;
       const u = wrap01(a * bx + b * by);
       const vRaw = domain.frieze ? 0.5 + c * bx + dd * by : wrap01(c * bx + dd * by);
       const v = domain.frieze ? Math.max(0.02, Math.min(0.98, vRaw)) : vRaw;
