@@ -33,7 +33,33 @@ export const BAND = 1.05;
  * slid, as a part of the picture's half-height or half-width (it stays in sight: there is nothing else to see).
  */
 export const ROSETTE_CELL = 6.4;
-export const ROSETTE_KEEP = 0.8;
+/**
+ * How much of a rosette's plane the page holds: what lies within this of the kept point (the plane's own measure).
+ * It is where the ink of a rosette's fluid begins to thin (fluid-domain.js, ROSETTE_FADE): the fluid is a round pool,
+ * as it must be for the group to turn it about its middle, and nothing of the pool's end is to be seen. So
+ *   the picture's corners stand this far from its middle at zoom 1, whatever the picture's shape (disc.js, setCover);
+ *   the picture is held inside it (rosetteHold), and is not zoomed out past it (page.js, patZoomMin).
+ * His note of Sat 5 Dec 2026, 17:03: "For the rosette view, the dot should just be an infinite Euclidean plane, not a
+ * circle. Actually, maybe the other rosettes also don't need to be circles. They could be extended to be infinite
+ * planes". Until then a square picture showed 2.5 to each side and 3.54 to its corners, and the pool, 3 in radius
+ * and thinning from 1.76, lay in it as a disc; the point could be moved to 0.8 of the picture's half-width.
+ */
+export const ROSETTE_VIEW = 2.88;
+/**
+ * Where a rosette's point may stand in a picture of half-width hW and half-height hH (the plane's measure; the
+ * picture's middle is 0): the place nearest to (px, py) at which all of the picture lies within R of the point.
+ * A picture too large for that has the point in its middle.
+ */
+export function rosetteHold(px, py, hW, hH, R = ROSETTE_VIEW) {
+  const ax = Math.abs(px), ay = Math.abs(py), far = Math.hypot(hW + ax, hH + ay);
+  if (!(far > R + 1e-9)) return [px, py];                                  // (a hair of slack: where it puts the point, it is at rest)
+  if (!(Math.hypot(hW, hH) < R)) return ax + ay < 1e-9 ? [px, py] : [0, 0];
+  // (the nearest place is straight towards the picture's far corner; where that would pass an axis, it is on the axis)
+  let qx = ((hW + ax) * R) / far - hW, qy = ((hH + ay) * R) / far - hH;
+  if (qx < 0) { qx = 0; qy = Math.max(0, Math.sqrt(R * R - hW * hW) - hH); }
+  else if (qy < 0) { qy = 0; qx = Math.max(0, Math.sqrt(R * R - hH * hH) - hW); }
+  return [px < 0 ? -qx : qx, py < 0 ? -qy : qy];
+}
 /** The fluid carries this many symmetries at most (fluid-domain.js): n• up to 12•, ∗n• up to ∗6•. Beyond, a rosette has its commas only. */
 export const ROSETTE_FLUID_MAX = 12;
 
@@ -1031,13 +1057,13 @@ export function panEuclid(st, from, to) {
  */
 export function fenceEuclid(st, halfW = 2.35, halfH = 2.35) {
   if (st.rosette) {
-    // (a rosette is one figure about one point: the point stays in sight, within ROSETTE_KEEP of the picture's
-    // half-width and half-height of its middle. The view is an isometry: where it puts the point is V applied to it.)
+    // (a rosette is one figure about one point, and the page holds its plane as far as ROSETTE_VIEW from the point:
+    // the picture stays inside that, all of it, so halfW and halfH are here the picture's half-width and half-height
+    // as it now stands. The view is an isometry: where it puts the point is V applied to it.)
     const hW = Number.isFinite(halfW) && halfW > 0 ? halfW : 2.35, hH = Number.isFinite(halfH) && halfH > 0 ? halfH : 2.35;
     const c = 0.5 * ROSETTE_CELL, V = st.view;
     const px = V[0] * c + V[1] * c + V[2], py = V[3] * c + V[4] * c + V[5];
-    const lx = ROSETTE_KEEP * hW, ly = ROSETTE_KEEP * hH;
-    const qx = Math.max(-lx, Math.min(lx, px)), qy = Math.max(-ly, Math.min(ly, py));
+    const [qx, qy] = rosetteHold(px, py, hW, hH);
     if (qx === px && qy === py) return null;
     st.view = st.view.slice();
     st.view[2] += qx - px;

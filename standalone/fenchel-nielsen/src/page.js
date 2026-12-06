@@ -33,7 +33,7 @@ import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-featu
 import { createMotionPacer, parseMotionConfig, genLog, genIsZero, so21StepToPSU, buildPlaneLattice, eI, eMul, eLog, eIsId } from '../../two-features-two-handles/src/motion-60hz.js';
 import { psuI, psuMul } from '../../two-features-two-handles/src/handles.js';
 import { modelOf } from './flat.js';
-import { modelOfEuclid, rosetteStreams, rosetteOfKey, ROSETTE_CELL } from './euclidean.js';
+import { modelOfEuclid, rosetteStreams, rosetteOfKey, ROSETTE_CELL, ROSETTE_VIEW } from './euclidean.js';
 import { stepSphere, sceneSphere, panPeirce } from './sphere.js';
 import { sphereDeltaOmega } from './sphere-gl.js';
 import { describe, legendOf } from './describe.js';
@@ -187,6 +187,8 @@ const isFrieze = (model) => !!model && model.kind === 'E' && !!model.st && !!mod
  * Jets and the commas: the Fluid left every list on Sat 5 Dec 2026, and an address that names it still shows it.
  */
 const isRosette = (model) => !!model && model.kind === 'E' && !!model.st && !!model.st.rosette;
+/** How far out a picture may be zoomed. A rosette's: no further than the plane the page holds for it (euclidean.js, ROSETTE_VIEW). */
+const patZoomMin = () => (isRosette(m) ? 1 : PAT_ZOOM_MIN);
 const rosetteFlows = (model) => isRosette(model) && rosetteStreams(model.st.rosette);
 const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'jets' : 'commas') : isFrieze(model) ? 'commas' : 'chain');
 /** A print this surface cannot be drawn in at all (a rosette's: all but its three, and without a fluid all but the commas). */
@@ -1681,6 +1683,20 @@ $('c2').addEventListener('pointermove', (ev) => {
   if (next !== lastC2Cursor) { lastC2Cursor = next; ev.currentTarget.style.cursor = next; }
 });
 
+/** The fence of a flat picture as it now stands (model.js, fence): a frieze's strip stays in sight, a rosette's picture in its plane. */
+function fenceFlat() {
+  if (isRosette(m)) { const h = disc.halfE(); return fence(m, h[0], h[1]); }
+  return fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);
+}
+/** A rosette's picture is put back inside its plane, where a change of zoom or of the picture's shape left it outside. */
+function holdRosette() {
+  if (!m || !isRosette(m)) return false;
+  const x0 = m.st.view[2], y0 = m.st.view[5];
+  if (!fenceFlat()) return false;
+  disc.carryFlat(m.st.view[2] - x0, m.st.view[5] - y0);
+  fluid.markDirty(); dirty2 = true; request();
+  return true;
+}
 /**
  * Move the pattern: what is at `from` comes to `to` (points of the disc, or of the plane), as under a finger (a drag,
  * a swipe, a coast, an arrow key). On the hyperbolic plane the picture moves by the rule that can leave it turned by
@@ -1718,7 +1734,7 @@ function movePattern(from, to, batch = false, anew = false) {
     if (frieze) m.st.view[5] = 0;
     // (a frieze is fenced: its strip stays in sight, and a slide across it stops at the fence. What a frame's blur
     // goes by is how far the picture went in that frame, which there is not how far the hand did)
-    const held = m.euclid && fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);
+    const held = m.euclid && fenceFlat();
     if (frieze) m.st.view[5] = 0;
     // (a rosette's point is fenced both ways: the picture went as far as the fence let it)
     if (held && isRosette(m)) { dx = m.st.view[2] - x0; dy = m.st.view[5] - y0; }
@@ -1781,7 +1797,7 @@ function turnPattern(p, a, free = false) {
     m.st.view = mul(R, m.st.view); moves++;
     if (inTick) frameAccE = eMul([c, s, R[2], R[5]], frameAccE);
     // (free: a turn the page plays, stopPlay: half-way round, a frieze stands across its fence, and held there it would not come back onto itself)
-    if (m.euclid && !free) fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);
+    if (m.euclid && !free) fenceFlat();
     disc.carryFlatBy(at); movedAt = performance.now();                    // (and the names)
     fluid.markDirty();
     dirty2 = true; request();
@@ -1857,7 +1873,7 @@ function standing() {
 }
 function zoomPattern(factor, x = NaN, y = NaN) {
   if (!Number.isFinite(factor) || !(factor > 0)) return false;
-  const nextZoom = clampPatZoom(patZoom * factor);
+  const nextZoom = Math.max(patZoomMin(), clampPatZoom(patZoom * factor));
   if (Math.abs(nextZoom - patZoom) < 1e-9) return false;
   const isPlaying = !!(play && play.kind === 'go');
   let beforePt = null, beforeUhp = null, box = null;
@@ -1897,6 +1913,7 @@ function zoomPattern(factor, x = NaN, y = NaN) {
       else if (afterPt && beforePt.p && afterPt.p) movePattern(beforePt.p, afterPt.p, true, true);
     }
   }
+  holdRosette();                                                          // (zoomed out: the picture stays inside its plane)
   if (inTick) frameZoomChanged = true;
   else { if (paneOn) panePush(false); touch(); }
   fluid.markDirty();
@@ -1906,9 +1923,10 @@ function zoomPattern(factor, x = NaN, y = NaN) {
   return true;
 }
 function setZoom(z, quiet = false) {
-  patZoom = clampPatZoom(z);
+  patZoom = Math.max(patZoomMin(), clampPatZoom(z));
   if (disc.setZoom) disc.setZoom(patZoom);
   if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
+  holdRosette();
   if (paneOn) panePush(false);
   fluid.markDirty();
   dirty2 = true;
@@ -2390,7 +2408,7 @@ function stopPlay() {
   playPausedForBad = false;
   if (!play) return;
   play = null;
-  if (m && m.kind === 'E' && m.euclid) fence(m, disc.Rpx() / disc.scaleE, disc.Rpx() / disc.scaleE);   // (a frieze: turnPattern, free)
+  if (m && m.kind === 'E' && m.euclid) fenceFlat();   // (a frieze: turnPattern, free)
   settleAll(); if (!inTick) panePush(false); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); syncGo();
 }
 /** One frame of what is being played; true while it goes on. */
@@ -4289,11 +4307,14 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   uhpAngle = m.kind === 'H' ? uhpAngleFor(m, chartKind) : 0;
   disc.kind = m.kind;
   disc.lockY = isFrieze(m);
+  // (a rosette's picture is fitted by its corners, so that all of it lies in the plane the page holds: a plane, no disc)
+  disc.setCover(isRosette(m) ? ROSETTE_VIEW : 0);
   disc.setChart(activeChart(), uhpAngle);
   if (m.kind === 'S') disc.setPeircePan(m.st.peircePan);
-  patZoom = look ? look.zoom : 1;
+  patZoom = Math.max(patZoomMin(), look ? look.zoom : 1);
   if (disc.setZoom) disc.setZoom(patZoom);
   if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
+  if (isRosette(m)) fenceFlat();                                          // (an address may say anything)
   syncChartUI();
   disc.stop(); stage.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0;
   aim.top = aim.bot = aim.loose = false; aim.travel = 0; aim.turns = 0; if (aims()) { const off = aimLook(); aim.top = Math.abs(off.top) < AIM.TOL; aim.bot = Math.abs(off.bot) < AIM.TOL; }   // (looked at only: nothing is moved while a surface loads)
@@ -4794,7 +4815,7 @@ window.addEventListener('keydown', (ev) => {
     ev.preventDefault();
   }
 });
-if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); fluid.invalidateSize(); fluid.markDirty(); dirty2 = true; request(); }).observe($('c2'));
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => { disc.invalidateSize(); fluid.invalidateSize(); holdRosette(); fluid.markDirty(); dirty2 = true; request(); }).observe($('c2'));
 // Where the two canvases lie on the page is kept from one use to the next (no layout is read while a hand moves), and
 // read anew after a scroll, a resize, and when a hand comes down. What stands above them can grow with none of these:
 // the row of chips takes another line after a Cut (on a phone the figure then lies 37 px lower, and the pointer over

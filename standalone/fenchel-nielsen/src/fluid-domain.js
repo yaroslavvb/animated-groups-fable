@@ -26,7 +26,7 @@ function tidyExactInto(out, M) {
 }
 import { sigText } from './model.js';
 import { AREA, modelOf } from './flat.js';
-import { modelOfEuclid, ROSETTE_FLUID_MAX } from './euclidean.js';
+import { modelOfEuclid, ROSETTE_FLUID_MAX, ROSETTE_CELL, ROSETTE_VIEW } from './euclidean.js';
 
 /**
  * A rosette (n•, ∗n•; euclidean.js) in the fluid. The group keeps one point and has no translation, so its fluid has
@@ -34,9 +34,12 @@ import { modelOfEuclid, ROSETTE_FLUID_MAX } from './euclidean.js';
  * the square's edge (fluid-gl.js, uRosette): what flows off is gone, as on a plane that has no end.
  *   ROSETTE_RIM   where the fluid ends, as a part of the square's half side (the ink thins out from ROSETTE_FADE of it)
  *   ROSETTE_SYMS  the engine carries twelve symmetries at most: n• up to 12•, ∗n• up to ∗6•. Beyond, no fluid.
+ * The ink thins from as far as the page holds a rosette's plane (euclidean.js, ROSETTE_VIEW: 0.9 of the half side),
+ * and the picture is kept inside that: it holds no thinning and no end, a plane and no disc (his note of Sat 5 Dec
+ * 2026, 17:03). They were 0.94 and 0.55, inside a picture that showed the whole pool.
  */
-export const ROSETTE_RIM = 0.94;
-export const ROSETTE_FADE = 0.55;
+export const ROSETTE_RIM = 0.96;
+export const ROSETTE_FADE = ROSETTE_VIEW / (0.5 * ROSETTE_CELL);
 export const ROSETTE_SYMS = ROSETTE_FLUID_MAX;
 import * as sphereMod from './sphere.js';
 import { PEIRCE_TILE, PEIRCE_PERIOD, sphereScaleAt } from './sphere-chart.js';

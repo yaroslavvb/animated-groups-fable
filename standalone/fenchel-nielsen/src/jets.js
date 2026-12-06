@@ -245,8 +245,12 @@ export const cellAt = (domain, z) => {
   return ((h[0] + h[1]) / GRID) * (2 / (1 - Math.min(0.985, z[0] * z[0] + z[1] * z[1])));
 };
 
-/** A rosette's nozzle: its radius, and the ring its dot's jets stand on (the fluid's ink begins to thin at 1.76 from the point, and ends at 3). */
-export const ROSETTE_NOZZLE = 0.13, ROSETTE_RING = 1.95;
+/**
+ * A rosette's nozzle: its radius, and the ring its dot's jets stand on. A square picture shows 2.04 to each side of the
+ * point and 2.88 to its corners (euclidean.js, ROSETTE_VIEW), and the ring is 0.79 of the way to its side, where it
+ * stood in the picture that showed the whole pool (1.95 of 2.5).
+ */
+export const ROSETTE_NOZZLE = 0.13, ROSETTE_RING = 1.6;
 
 /** The fluid's scale on a surface: the radius of a nozzle (how wide its stream starts). */
 export function jetRadius(domain) {
@@ -1100,8 +1104,11 @@ export function jetNozzles(model, domain, sc = null) {
         plain(ring, 0.62 * turn, Math.PI + 0.8, {});
         if (n === 2) plain(0.82 * ring, 0.17 * turn, Math.PI + 0.65, { sub: 1 });
       } else {
-        // (nothing but the plane: three jets, each in its own colour, unevenly round the middle, each blowing past it)
-        const three = [[0.66, 1.31, 0.62], [0.74, 3.32, 0.7], [0.6, 5.76, 0.55]];
+        // (nothing but the plane: three jets, each in its own colour, unevenly round the middle, each blowing past it.
+        // They stand about the ring, so that their ink goes across the whole picture: it is all plane since his note
+        // of Sat 5 Dec 2026, 17:03. While the picture showed a round pool they stood at 0.6 to 0.74 of the ring, and
+        // in the picture that is all plane they left a third of it bare.)
+        const three = [[1.0, 1.31, 0.62], [1.1, 3.32, 0.7], [0.92, 5.76, 0.55]];
         three.forEach(([rho, phi, past], k) => out.push({ kind: 'dot', fi: a.fi + k, order: a.order, part: 0, J: polar(D, rho * ring, phi, Math.PI - past), radius: r, base: r0, sway: 0.5, gain: 1 }));
       }
     } else if (a.kind === 'end') {

@@ -42,11 +42,13 @@ void main() {
 // fluid ends: a radius about the square's middle, in the square's own measure (its side is 1). uRosette.y is where the
 // ink begins to thin on its way out, and uRosette.z how much of it goes in one step at the very end. Beyond the
 // radius nothing is kept, so the square's corners, where the turns of a rosette do not fit the square, hold nothing.
+// The flow slows over the stretch where the ink thins (it was from 0.8 of the radius): the picture is kept inside
+// that stretch, and what it shows flows freely (his note of Sat 5 Dec 2026, 17:03: a plane, not a circle).
 const ROSETTE_GLSL = `
 uniform vec3 uRosette;
 float rosetteFlow(vec2 uv) {
   float r = length(uv - 0.5);
-  return r >= uRosette.x ? 0.0 : 1.0 - 0.12 * smoothstep(0.8 * uRosette.x, uRosette.x, r);
+  return r >= uRosette.x ? 0.0 : 1.0 - 0.12 * smoothstep(uRosette.y, uRosette.x, r);
 }
 float rosetteInk(vec2 uv) {
   float r = length(uv - 0.5);

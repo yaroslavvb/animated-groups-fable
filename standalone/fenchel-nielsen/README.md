@@ -355,11 +355,11 @@ point".)
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 686 tests (15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 687 tests (15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1141 checks across 71 sections in headless Chrome (11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1152 checks across 72 sections in headless Chrome (10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -6381,6 +6381,9 @@ no translation, so there is no cell to repeat and nothing beyond that square.
 - **A drag** slides the picture, and turns nothing. The point is kept in sight: it stops four fifths of the way
   from the middle of the picture to its edge (`ROSETTE_KEEP`), because a rosette is one figure about one point,
   and with the point gone the picture would be empty. The round arrow brings it home.
+  (Since his note of 17:03 that day the picture is held inside the plane the page holds for a rosette: at zoom
+  1 a drag moves nothing, and zoomed in it slides as far as that plane goes. The section "A rosette's picture
+  is a plane, not a circle".)
 - **Play** turns the rosette about its point, as a globe turns about its axis: it has no closed geodesic to
   slide along. One step is a turn that brings the picture back, 1/n of a turn (a whole turn for `•` and `∗•`).
   The key says "Let the rosette turn on, about its point".
@@ -6406,6 +6409,9 @@ Commas, and an address that names the Fluid shows it. The section "The page open
   a plane with no end. The radius is a little more than the picture shows at home up and down (2.35), so the
   fluid is a round pool on a dark plane: its ink thins toward the picture's edges, its end shows in the corners
   and at the sides of a wide picture, and more of it when the picture is slid.
+  (Since his note of 17:03 that day the picture is fitted inside the pool, 2.88 to its corners, and the ink
+  thins only beyond that, to an end at 3.07: nothing of the pool's end is seen. "A rosette's picture is a
+  plane, not a circle".)
 - **Twelve symmetries at most.** The engine carries the group's elements one by one (a stroke is laid once for
   each), and holds twelve. So the fluid, and with it the Jets, runs on `n•` up to `(12)•` and on `∗n•` up to
   `∗6•`. Beyond that (`(13)•`, `∗7•`) a rosette has its commas alone, and opens in them.
@@ -6500,7 +6506,7 @@ under the page's own name for its shape. The page has 129 cards now and 284 peop
 | file | what |
 |---|---|
 | `src/signature.js` | the dot's grammar (`parseRosette`), `rosetteOf`, `rosetteSig`; a rosette written and put in an address; classified (flat, `subtype: 'rosette'`, its group's order); a lone cone point or corner offering its rosette |
-| `src/euclidean.js` | the flat model of a rosette: its square, its point, its mirror lines; the scene, the commas, the fence (`ROSETTE_KEEP`), the piece of the 3D figure; `rosetteStreams` (can the fluid run on it?) |
+| `src/euclidean.js` | the flat model of a rosette: its square, its point, its mirror lines; the scene, the commas, the fence (`ROSETTE_KEEP` then; `rosetteHold` and `ROSETTE_VIEW` since 17:03), the piece of the 3D figure; `rosetteStreams` (can the fluid run on it?) |
 | `src/model.js` | a rosette's state (`st.rosette`), its features with the dot |
 | `src/fluid-domain.js`, `src/fluid-gl.js` | the fluid on one square, with its symmetries (twelve at most), its end and its thinning ink (`uRosette`) |
 | `src/jets.js`, `src/fluid-loop.js` | the dot's jets; no seep |
@@ -6557,7 +6563,8 @@ under the page's own name for its shape. The page has 129 cards now and 284 peop
   the lists: "The page opens in the Jets".)
 - **No seep** under a rosette's Jets: its ground stays dark where no ink has come.
 - **Play as a turn**, at 0.45 radians a second.
-- **The fence**: four fifths of the way to the edge.
+- **The fence**: four fifths of the way to the edge. (Since 17:03 that day: the picture held inside the plane
+  the page holds, "A rosette's picture is a plane, not a circle".)
 - **The 3D figures**: a cone, a wedge, a disc, a half-disc, cut off at a rim that fades.
 - **The catalog's section on this page only**, in `famous-own.json`; the twelve chosen (orders 1 to 6, though the
   page draws any order to 99); the bag showing 1, 3, 5, 6; the rose colour, the flower and the pentagon.
@@ -6870,9 +6877,123 @@ address, which names no print and so opens the full page in the chainmail as wel
 
 **Not tried:** a real phone, the iPad, Safari.
 
+**Live,** as commit `0f8a3fc2` (Sat 5 Dec 2026, pushed at 18:10). GitHub Pages served the pages as `main` held them,
+byte for byte, at 18:14 (the page's SHA-256 begins `fe7922f433e8`), and four sections pass against its address,
+100 of 100: this one (12, with the count of the page's errors), a desktop and dragging (43), the print chosen
+from a list (23), the rosettes (22). Spacesheep version `1799dd06d087`, put on top of `754fd04c598d`: read back,
+it is this build's text to its last line.
+
+
+## A rosette's picture is a plane, not a circle (Sat 5 Dec 2026)
+
+His note of 17:03 that day, spoken with the page open (REQUESTS, the entry of 17:03):
+
+> For the rosette view, the dot should just be an infinite Euclidean plane, not a circle. Actually, maybe the other
+> rosettes also don't need to be circles. They could be extended to be infinite planes
+
+### What he saw
+
+A rosette's fluid is a round pool about the kept point. It has to be round: the group turns it about its middle,
+and a fifth of a turn does not fit a square. Until this note the picture showed the pool whole. A square picture
+showed 2.5 of the plane to each side and 3.54 to its corners; the pool was 3.0 in radius and its ink thinned from
+1.76 outward. So every rosette in the Jets was a disc of ink in a dark square, `•` among them, which has no
+symmetry to make it round; on a wide picture the dark stood at the sides as well.
+
+### What is built
+
+- **The picture is fitted inside the pool, by its corners.** They stand 2.88 from the point at zoom 1, whatever the
+  picture's shape (`ROSETTE_VIEW` in `src/euclidean.js`; `setCover` in `src/disc.js`). A square picture shows 2.04
+  to each side; this page's picture on a desk (705 by 623 px) 2.16 by 1.91; the whole of a tall phone 1.21 by 2.61;
+  the whole of a tablet on its side 2.37 by 1.64. The pool's ink is whole as far as 2.88 and thins only beyond
+  (`ROSETTE_FADE`, 0.9 of the square's half side; the pool ends at 0.96 of it, 3.07), and the flow slows over that
+  same stretch (it slowed from 0.8 of the radius). So the picture holds no thinning and no end: ink runs to its
+  edges and corners.
+- **It is held inside the pool** (`rosetteHold`, and `fenceEuclid`, in `src/euclidean.js`; `fenceFlat` and
+  `holdRosette` in `src/page.js`). All of the picture stays within 2.88 of the point. At zoom 1 that leaves no
+  room: a drag moves nothing. Zoomed in, a drag slides the picture with the hand as far as its far corner comes
+  to 2.88 and stops there, at the place nearest to where the hand would have had it. Zooming out, the room closes
+  and the point is back in the middle at zoom 1. A window that changes shape puts the picture back inside.
+- **It is not zoomed out past the pool**: a rosette's least zoom is 1 (`patZoomMin` in `src/page.js`); every
+  other surface zooms out to 0.35 as before. An address that asks for less (`k=5.&z=0.5`) opens at 1.
+- **In each of a rosette's prints.** Its commas could go on for ever, and have the same frame: the picture keeps
+  its scale when the print changes.
+- **The dot's jets** stand on a ring 1.6 from the point (`ROSETTE_RING` in `src/jets.js`): 0.79 of the way to a
+  square picture's side, which is where they stood in the picture that showed the whole pool (1.95 of 2.5).
+- **The plain plane's three jets** stand about that ring, at 0.92 to 1.1 of it (they stood at 0.6 to 0.74). In
+  the picture that is all plane the old places left its right side bare: of nine equal parts of the picture, one
+  was under a tenth lit at six of the seven times it was looked at in forty seconds. From the ring, none was
+  after the first four seconds. Black is left between the streams, which he asked to keep that morning.
+- **Every other flat pattern is fitted as it was**: a wallpaper and a frieze show 2.5 to the nearer side.
+
+### The price
+
+- **The picture is magnified**, since less of the plane is spread over it: 1.23 times on a square picture, 1.31
+  on this page's picture on a desk, 1.52 on the whole of a tablet on its side, 2.07 on the whole of a tall phone.
+  The fluid's grid is what it was, so its ink is softer by as much, and from about 1.5 times the grid shows in
+  flat colour as a fine pattern. The resolution of the Jets is the other session's work.
+- **A drag at zoom 1 does nothing.** Before, it slid the pool about in its dark square.
+- **The pool's end cannot be seen at all**, by any zoom or slide.
+
+### In the code
+
+- `src/euclidean.js`: `ROSETTE_VIEW` (2.88), `rosetteHold`, the rosette's branch of `fenceEuclid`;
+  `ROSETTE_KEEP` is gone.
+- `src/fluid-domain.js`: `ROSETTE_RIM` 0.96 (it was 0.94), `ROSETTE_FADE` from `ROSETTE_VIEW` (0.9; it was 0.55).
+- `src/fluid-gl.js`: one line, a rosette's only: `rosetteFlow` slows the flow from where the ink thins.
+- `src/disc.js`: `cover`, `setCover`, `halfE`; the two places that set the plane's scale go through one rule.
+- `src/page.js`: `patZoomMin`, `fenceFlat`, `holdRosette`; `load` sets the cover, the least zoom and the hold;
+  the zoom's two functions and the picture's change of shape call the hold.
+- `src/jets.js`: `ROSETTE_RING` 1.6 (it was 1.95), and the plain plane's three places.
+
+### Checked
+
+- `tools/check.mjs`, the section "his note of Sat 5 Dec 2026, 17:03: a rosette's picture is a plane, not a
+  circle", 10 checks in Chrome: the corners 2.88 from the point on a picture that is not square; each corner of
+  `∗5•` lit, more than half of it, after ten seconds of the Jets and after twenty (the picture that showed the
+  pool had none there); `•` inked across seven of nine parts or more; zoom 0.5 asked for gives 1, a pinch out at
+  zoom 1 changes nothing, a pinch in about a place off the middle and out again ends at zoom 1 with the point
+  in the middle; the window made narrow and wide again while the picture is zoomed in and moved as far as it
+  goes; the commas' frame, and a wallpaper and a frieze typed after a rosette fitted and zoomed as they were;
+  the address `k=5.&z=0.5`; a phone 390 px wide and the whole of its screen; the whole of a screen 1180 by 820.
+- The section "the rosettes": its two checks of the hand are three, and say the new rule (a drag at zoom 1; a
+  drag at zoom 2; a long drag, the zoom out, the round arrow).
+- `test/rosettes.test.js`: the fence by the new rule, on seven pictures and moves (nothing turned, the far corner
+  at 2.88, least motion against 4000 places tried, at rest after), `rosetteHold` alike on its four sides, the ink
+  thinning from 2.88, the dot's jets on the ring and in the picture.
+- Looked at, on the Intel: `•`, `5•`, `∗5•`, `2•`, `∗•`, `(12)•` on a desk, 7 to 40 seconds in; `5•` on a
+  phone 390 px wide; `5•` on the whole of a screen 1180 by 820; `5•` at zoom 3; the commas of `∗5•`.
+- **The whole run**, on the mini: `node --test`, 687 tests, 687 pass; `tools/check.mjs`, ten browsers at once, 1152 checks in 72 sections; 1135 of the 1135 that are judged there pass, and 17 are `n/a` (frame timing).
+- The 120 Hz run on the mini was skipped, at his word of Thu 3 Dec.
+
+### Choices of mine he has not judged
+
+- **The note read as the Pattern's Jets**, where every rosette was a circle, and not as the Surface, where `•` is
+  a disc and the others a cone and a wedge. The Surface's figures are as they were.
+- **Held, and not slid to its end**: the other way, a drag at zoom 1 that slides the pool and shows where it
+  ends, is the circle again one drag away.
+- **No zooming out** past the plane held, where zooming out could have shown the pool whole, as before.
+- **The corners at 2.88** exactly, so that no room is left at zoom 1. A square picture fitted further in (its
+  corners at 2.3) would slide nearly a quarter of its width each way, and be softer by a quarter more.
+- **The ring at 1.6, and the plain plane's jets moved out.**
+- **The commas in the same frame**, 1.2 to 1.3 times larger than they were.
+
+### Not built
+
+- **A plane that goes on under the hand.** The fluid is a pool of one size. A larger pool behind the same picture
+  would give room to slide, and its ink would be softer by as much as it is larger. A map that brings the far
+  plane into the pool, small, would let the picture slide for ever; it is a change through the whole of
+  `src/fluid-gl.js`, which the other session is working in.
+- **The Surface's figures run out to a rim that fades**: the disc of `•`, the cone's foot, the wedge's arc. If
+  the circle he meant is that disc, this is still to do.
+
+**Not tried:** a real phone, the iPad, Safari.
 
 ## Choices of mine he has not judged
 
+- A rosette's picture is a plane, not a circle (Sat 5 Dec 2026): the note read as the Pattern's Jets and not as
+  the Surface; the picture held inside the pool and not slid to its end; no zooming out past it; the corners at
+  2.88; the ring at 1.6 and the plain plane's jets moved out; the commas in the same frame. The list is in that
+  section.
 - The page opens in the Jets (Sat 5 Dec 2026): an address with no print in it left in the chainmail; "the other
   one" taken to be the Fluid, kept for an address that names it; a frieze typed in the Jets; the page opening
   without the marks; nothing run ahead; the simplified page left in the chainmail. The list is in that section.

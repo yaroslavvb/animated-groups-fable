@@ -2171,3 +2171,37 @@ side (16:22); the surface drawn for `∗222` (16:25); two fingers in the Jets' d
 a video for Twitter (16:59); and the older four (the cuffs shown only with the scissors, 5 Dec 00:02; a two-finger
 turn in Chrome on a Mac, 4 Dec 23:02; the weave of `∗2223` in more colours, 4 Dec 14:19; Pebbles on `2∗2`, 4 Dec
 15:06). Left to the other session, as before: 16:33, 16:42, 16:49, 16:55 and 16:56, 17:02.
+
+## Sat 5 Dec 2026, 17:03, his note with the page open: a rosette as a plane, not a circle
+
+(Session `cca6d512`, on the Intel. A spoken note; its two transcripts agree but for small words. README, "A
+rosette's picture is a plane, not a circle".)
+
+> For the rosette view, the dot should just be an infinite Euclidean plane, not a circle. Actually, maybe the other
+> rosettes also don't need to be circles. They could be extended to be infinite planes
+
+→ In the Jets every rosette was a disc of ink in a dark square: its fluid is a round pool, and the picture showed
+the pool whole. The picture is now fitted inside the pool by its corners (2.88 from the point, whatever its
+shape), held inside it, and not zoomed out past it: ink runs to its edges and corners, on `•` and on the others,
+on a desk, on a phone and on the whole of a screen. The plain plane's three jets were moved out so that their ink
+goes across.
+
+**The price:** the picture is magnified (1.23 times on a square picture, 1.5 on the whole of a tablet on its
+side, 2.1 on the whole of a tall phone) and its ink is softer by as much; a drag at zoom 1 moves nothing (zoomed
+in, it slides as far as the plane held goes); the pool's end cannot be seen by any zoom or slide.
+
+**His to judge:** the note read as the Pattern's Jets and not as the Surface, whose figures (the disc of `•`, a
+cone, a wedge) are as they were; the picture held, where a drag could have slid it and shown the pool's end; no
+zooming out; the dot's jets on a ring at 1.6, the plain plane's moved out; the commas in the same frame.
+
+**Checked.** On the mini: `node --test`, 687 of 687; the whole of `tools/check.mjs`, 1152 checks in 72 sections, 1135 of the 1135 judged there pass and 17 are `n/a` (frame timing). The new section has 10
+checks, and the two checks of the hand on a rosette are three. On the Intel: the new section, and the pictures of
+six rosettes looked at on a desk, at a phone's width and on the whole of a wide screen.
+
+**Not tried:** a real phone, the iPad, Safari; the 120 Hz run on the mini, skipped at his word of 3 Dec.
+
+**Still open in this session:** room for a wide screen, the controls at the side (16:22); the surface drawn for
+`∗222` (16:25); two fingers in the Jets' drawing coasting like one (16:45); a video for Twitter (16:59); and the
+older four (the cuffs shown only with the scissors, 5 Dec 00:02; a two-finger turn in Chrome on a Mac, 4 Dec
+23:02; the weave of `∗2223` in more colours, 4 Dec 14:19; Pebbles on `2∗2`, 4 Dec 15:06). Left to the other
+session, as before: 16:33, 16:42, 16:49, 16:55 and 16:56, 17:02.

@@ -170,10 +170,28 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
   const textWidths = new Map();
   const uhpCollarInfoCache = new WeakMap();
-  const D = { canvas, kind: 'H', chart: 'disc', sphereChart: 'globe', peircePan: [0, 0], uhpAngle: 0, scaleE: 1, zoom: 1 };
+  const D = { canvas, kind: 'H', chart: 'disc', sphereChart: 'globe', peircePan: [0, 0], uhpAngle: 0, scaleE: 1, zoom: 1, cover: 0 };
   const drawSphereProjected = createSphereDrawer();
   let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, RpxBase = 1, Rpx = 1;
   let rectLeft = 0, rectTop = 0, sizeDirty = true, rectDirty = true;
+  /**
+   * A flat pattern's pixels to the plane's unit: 2.35 units in the disc's radius (so 2.5 to the nearer edge of the
+   * picture), as on the pane of Two features, two handles. A rosette is fitted the other way (D.cover > 0, set by the
+   * page): the picture's corners stand D.cover units from its middle, whatever its shape, so that all of it lies in
+   * the plane the page holds for the rosette (euclidean.js, ROSETTE_VIEW).
+   */
+  const scaleEOf = () => (D.cover > 0 ? (0.5 * Math.hypot(W, H)) / D.cover : RpxBase / 2.35) * D.zoom;
+  /** Fit the plane by the picture's corners (r units from the middle to a corner at zoom 1), or as every flat pattern is (0). */
+  D.setCover = (r) => {
+    const v = Number.isFinite(r) && r > 0 ? r : 0;
+    if (v === D.cover) return;
+    D.cover = v;
+    if (W > 2 && H > 2) D.scaleE = scaleEOf();
+    drawG = null;
+    c2RimKey = '';
+  };
+  /** The picture's half-width and half-height in a flat pattern's own measure, as it now stands. */
+  D.halfE = () => { ensureSize(); return [W / (2 * D.scaleE), H / (2 * D.scaleE)]; };
   const geom = () => chartGeom(D.chart, W, H, D.uhpAngle, D.zoom);
   const sphereGeom = () => sphereChartGeom(D.sphereChart, W, H, D.peircePan, D.zoom);
   D.sphereGeom = () => { ensureSize(); return sphereGeom(); };
@@ -195,7 +213,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     D.zoom = nz;
     if (W > 2 && H > 2) {
       Rpx = RpxBase * D.zoom;
-      D.scaleE = (RpxBase / 2.35) * D.zoom;
+      D.scaleE = scaleEOf();
     }
     drawG = null;
     c2RimKey = '';
@@ -234,7 +252,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
       if (chainGL && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, w, h, dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));
       // (the disc is as large as on the pane of Two features, two handles, which lies under this canvas: 0.94 of the half)
-      D.scaleE = (RpxBase / 2.35) * D.zoom;
+      D.scaleE = scaleEOf();
       c2RimKey = '';
       drawG = null;
       sizeDirty = false;
