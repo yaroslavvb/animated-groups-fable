@@ -606,7 +606,7 @@ test('handles E wallpapers, E friezes, S spherical LUTs, and H elementary/half-f
       if (dom.kind === 'S') {
         assert.equal(stNow.sphereSolver, 'cubemap');
         assert.equal(stNow.dyeRes, 1024);
-        assert.equal(stNow.sphereSimFaceRes, dom.group.length >= 24 ? 160 : 96);
+        assert.equal(stNow.sphereSimFaceRes, dom.group.length >= 24 ? 160 : dom.group.length >= 4 ? 128 : 96);
         assert.equal(stNow.sphereDyeFaceRes, 512);
       }
 
@@ -1484,6 +1484,32 @@ test('the specks: how many a surface has, and what the Jets ask of the engine', 
   // (twice as many asked, twice as many, up to what is kept)
   assert.ok(Math.abs(speckCount(d3333, 10) - 2 * speckCount(d3333, 5)) < 1e-9);
   assert.equal(speckCount(d3333), speckCount(d3333, jets.TUNE.specks));
+
+  // Klein chart halves hyperbolic speck radius to compensate for Klein's 2x center magnification
+  const { createFluidLoop } = await import('../src/fluid-loop.js');
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    let chart = 'disc';
+    const mo2 = makeModel(parseSignature('o2'));
+    const loop = createFluidLoop({
+      canvas: env.overlayCanvas,
+      getModel: () => mo2, getPrintKind: () => 'jets', getInkMode: () => 'draw',
+      getChartKind: () => chart, getUhpAngle: () => 0,
+      getDisc: () => ({ scaleE: 100, zoom: 1, Rpx: () => 200, rect: () => ({ width: 500, height: 500 }), paintView: () => ({ W: 500, H: 500, Rpx: 200, chart, scale: 100, targetPx: 20, originScale: 200 }) }),
+      getTier: () => 0, isDark: () => true, isDecomposing: () => false, isMoving: () => false, isSliding: () => false,
+      requestFrame: () => {}, syncUI: () => {},
+    });
+    loop.ensureDomain(false);
+    loop.feedJets(1 / 60);
+    const discSize = loop.gl.setSpecks().size;
+    chart = 'klein';
+    loop.feedJets(1 / 60);
+    const kleinSize = loop.gl.setSpecks().size;
+    assert.ok(discSize >= 0.006 && discSize <= 0.0125, `disc speck size ${discSize}`);
+    assert.ok(kleinSize >= 0.0038 && kleinSize <= 0.00625 && kleinSize < discSize * 0.65, `klein speck size ${kleinSize} should be ~0.5x disc ${discSize}`);
+  } finally {
+    env.restore();
+  }
 });
 
 test('2222 unimodularLatticeRemap catches every Gauss reduction snap with exact raw-torus invariance', () => {
@@ -1655,12 +1681,31 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
     const f = createFluidGL(env.overlayCanvas);
     f.setVisible(true);
 
-    // 1. 3333 on Klein at 1x stays at 512x512 (no cusps, compact box)
+    // 1. 3333 on Poincare disc at 1x stays at 512x512; compact *237 stays 512x512 even in Klein;
+    //    broader domains (3333, 222i, o2 with maxH >= 0.36) upgrade to 1024x1024 dye / 224x224 sim in Klein!
     const m3333 = makeModel(parseSignature('3333'));
     const d3333 = buildFluidDomain(m3333);
     f.setDomain(d3333, { preserve: false });
-    f.render({ W: 1280, H: 800, dpr: 2, chart: 'klein', zoom: 1, picToDom: picToDomMatrix(m3333, d3333), dark: true });
+    f.render({ W: 1280, H: 800, dpr: 2, chart: 'disc', zoom: 1, picToDom: picToDomMatrix(m3333, d3333), dark: true });
     assert.equal(f.stats().dyeRes, 512);
+    f.render({ W: 1280, H: 800, dpr: 2, chart: 'klein', zoom: 1, picToDom: picToDomMatrix(m3333, d3333), dark: true });
+    assert.equal(f.stats().dyeRes, 1024, '3333 Klein upgrades to 1024x1024 dye grid');
+    assert.equal(f.stats().simRes, 224, '3333 Klein upgrades to 224x224 sim grid');
+
+    for (const sig of ['222i', 'o2']) {
+      const mk = makeModel(parseSignature(sig));
+      const dk = buildFluidDomain(mk);
+      f.setDomain(dk, { preserve: false });
+      f.render({ W: 1280, H: 800, dpr: 2, chart: 'klein', zoom: 1, picToDom: picToDomMatrix(mk, dk), dark: true });
+      assert.equal(f.stats().dyeRes, 1024, `${sig} Klein upgrades to 1024x1024 dye grid`);
+      assert.equal(f.stats().simRes, 224, `${sig} Klein upgrades to 224x224 sim grid`);
+    }
+
+    const m237 = makeModel(parseSignature('*237'));
+    const d237 = buildFluidDomain(m237);
+    f.setDomain(d237, { preserve: false });
+    f.render({ W: 1280, H: 800, dpr: 2, chart: 'klein', zoom: 1, picToDom: picToDomMatrix(m237, d237), dark: true });
+    assert.equal(f.stats().dyeRes, 512, 'compact *237 stays 512x512 in Klein');
 
     // 2. Zooming 3*3 to 2.5x smoothly upgrades dyeRes to 1024 and preserves live sparks/ink; zooming back to 1x returns to 512
     const m3s3 = makeModel(parseSignature('3*3'));

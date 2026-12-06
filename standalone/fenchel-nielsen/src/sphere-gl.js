@@ -164,7 +164,13 @@ let _wPx = new Float64Array(_sCap), _wPy = new Float64Array(_sCap), _wPz = new F
 let _wNx = new Float64Array(_sCap), _wNy = new Float64Array(_sCap), _wNz = new Float64Array(_sCap);
 let _lX = new Float64Array(_sCap), _lY = new Float64Array(_sCap);
 let _rX = new Float64Array(_sCap), _rY = new Float64Array(_sCap);
-let _pXs = new Float64Array(_sCap), _pYs = new Float64Array(_sCap);
+
+// Separate scratch buffers for traceFacePoly so emitClippedSeg / traceFaceSphereDisc called from
+// inside traceLoadedRibbon NEVER clobber the active ribbon buffers (_wPx/_wPy/_wPz/_wNx).
+let _fpCap = 256;
+let _fpPx = new Float64Array(_fpCap), _fpPy = new Float64Array(_fpCap), _fpPz = new Float64Array(_fpCap);
+let _fpD = new Float64Array(_fpCap);
+let _pXs = new Float64Array(_fpCap), _pYs = new Float64Array(_fpCap);
 
 function ensureBakeScratch(n) {
   if (n <= _sCap) return;
@@ -173,7 +179,14 @@ function ensureBakeScratch(n) {
   _wNx = new Float64Array(_sCap); _wNy = new Float64Array(_sCap); _wNz = new Float64Array(_sCap);
   _lX = new Float64Array(_sCap); _lY = new Float64Array(_sCap);
   _rX = new Float64Array(_sCap); _rY = new Float64Array(_sCap);
-  _pXs = new Float64Array(_sCap); _pYs = new Float64Array(_sCap);
+}
+
+function ensurePolyScratch(n) {
+  if (n <= _fpCap) return;
+  _fpCap = Math.max(n + 64, _fpCap * 2);
+  _fpPx = new Float64Array(_fpCap); _fpPy = new Float64Array(_fpCap); _fpPz = new Float64Array(_fpCap);
+  _fpD = new Float64Array(_fpCap);
+  _pXs = new Float64Array(_fpCap); _pYs = new Float64Array(_fpCap);
 }
 
 // ---- Precomputed Canonical S^2 Ribbon Geometry ----
@@ -276,7 +289,7 @@ function traceFacePoly(path, pts, M, face, S, round = false) {
   const D0 = D[0], D1 = D[1], D2 = D[2];
   const CLIP = 0.28;
 
-  ensureBakeScratch(m + 8);
+  ensurePolyScratch(m + 8);
   let anyIn = false, allIn = true;
   const m0 = M ? M[0] : 0, m1 = M ? M[1] : 0, m2 = M ? M[2] : 0;
   const m3 = M ? M[3] : 0, m4 = M ? M[4] : 0, m5 = M ? M[5] : 0;
@@ -293,7 +306,7 @@ function traceFacePoly(path, pts, M, face, S, round = false) {
       x = q[0]; y = q[1]; z = q[2];
     }
     const d = x * F0 + y * F1 + z * F2;
-    _wPx[i] = x; _wPy[i] = y; _wPz[i] = z; _wNx[i] = d;
+    _fpPx[i] = x; _fpPy[i] = y; _fpPz[i] = z; _fpD[i] = d;
     if (d >= CLIP) anyIn = true; else allIn = false;
   }
   if (!anyIn) return false;
@@ -305,9 +318,9 @@ function traceFacePoly(path, pts, M, face, S, round = false) {
   if (allIn) {
     n = m;
     for (let i = 0; i < m; i++) {
-      const invZ = 1 / _wNx[i];
-      const u = (_wPx[i] * R0 + _wPy[i] * R1 + _wPz[i] * R2) * invZ;
-      const v = (_wPx[i] * D0 + _wPy[i] * D1 + _wPz[i] * D2) * invZ;
+      const invZ = 1 / _fpD[i];
+      const u = (_fpPx[i] * R0 + _fpPy[i] * R1 + _fpPz[i] * R2) * invZ;
+      const v = (_fpPx[i] * D0 + _fpPy[i] * D1 + _fpPz[i] * D2) * invZ;
       if (u < minU) minU = u;
       if (u > maxU) maxU = u;
       if (v < minV) minV = v;
@@ -330,15 +343,15 @@ function traceFacePoly(path, pts, M, face, S, round = false) {
     };
     for (let i = 0; i < m; i++) {
       const ni = i + 1 === m ? 0 : i + 1;
-      const dA = _wNx[i], dB = _wNx[ni];
+      const dA = _fpD[i], dB = _fpD[ni];
       const inA = dA >= CLIP, inB = dB >= CLIP;
-      if (inA) pushPt(_wPx[i], _wPy[i], _wPz[i], dA);
+      if (inA) pushPt(_fpPx[i], _fpPy[i], _fpPz[i], dA);
       if (inA !== inB) {
         const t = (CLIP - dA) / (dB - dA);
         pushPt(
-          _wPx[i] + t * (_wPx[ni] - _wPx[i]),
-          _wPy[i] + t * (_wPy[ni] - _wPy[i]),
-          _wPz[i] + t * (_wPz[ni] - _wPz[i]),
+          _fpPx[i] + t * (_fpPx[ni] - _fpPx[i]),
+          _fpPy[i] + t * (_fpPy[ni] - _fpPy[i]),
+          _fpPz[i] + t * (_fpPz[ni] - _fpPz[i]),
           CLIP,
         );
       }
@@ -383,15 +396,18 @@ function loadRibbonWorld(base, M) {
   const m0 = M[0], m1 = M[1], m2 = M[2];
   const m3 = M[3], m4 = M[4], m5 = M[5];
   const m6 = M[6], m7 = M[7], m8 = M[8];
+  const detM = m0 * (m4 * m8 - m5 * m7) - m1 * (m3 * m8 - m5 * m6) + m2 * (m3 * m7 - m4 * m6);
+  const flipOrder = detM < 0;
   for (let i = 0; i < m; i++) {
+    const outIdx = flipOrder ? m - 1 - i : i;
     const x = bPx[i], y = bPy[i], z = bPz[i];
-    _wPx[i] = m0 * x + m1 * y + m2 * z;
-    _wPy[i] = m3 * x + m4 * y + m5 * z;
-    _wPz[i] = m6 * x + m7 * y + m8 * z;
+    _wPx[outIdx] = m0 * x + m1 * y + m2 * z;
+    _wPy[outIdx] = m3 * x + m4 * y + m5 * z;
+    _wPz[outIdx] = m6 * x + m7 * y + m8 * z;
     const nx = bNx[i], ny = bNy[i], nz = bNz[i];
-    _wNx[i] = m0 * nx + m1 * ny + m2 * nz;
-    _wNy[i] = m3 * nx + m4 * ny + m5 * nz;
-    _wNz[i] = m6 * nx + m7 * ny + m8 * nz;
+    _wNx[outIdx] = m0 * nx + m1 * ny + m2 * nz;
+    _wNy[outIdx] = m3 * nx + m4 * ny + m5 * nz;
+    _wNz[outIdx] = m6 * nx + m7 * ny + m8 * nz;
   }
   return m;
 }
@@ -547,7 +563,7 @@ function traceLoadedRibbon(path, m, closed, halfAng, face, S, roundCaps = false)
       if (runStart < 0) runStart = i;
     } else {
       if (runStart >= 0) { flushRun(runStart, i); runStart = -1; }
-      if (okA || okB) emitClippedSeg(i, ni);
+      emitClippedSeg(i, ni);
     }
   }
   if (runStart >= 0) flushRun(runStart, nSegs);
@@ -561,6 +577,16 @@ function traceLoadedRibbon(path, m, closed, halfAng, face, S, roundCaps = false)
     }
   }
   return drew;
+}
+
+/** Trace a closed/open spherical ribbon (with optional O(3) matrix M) onto cubemap face `faceIdx` into `path`. */
+export function traceSphereRibbonOnFace(pts, M, closed, halfAng, faceIdx, S, path, roundCaps = false) {
+  const base = buildBaseRibbon(pts, closed);
+  if (!base) return false;
+  const face = CUBE_FACES[faceIdx];
+  if (!face) return false;
+  const m = loadRibbonWorld(base, M);
+  return traceLoadedRibbon(path, m, closed, halfAng, face, S, roundCaps);
 }
 
 /** Precompute dashed piece ribbons ONCE for antipodal glides on S^2. */
@@ -1450,29 +1476,9 @@ export function createSphereCubemapPass(gl, emptyVao) {
       }
     }
 
-    // Precompute mirrors & glides ONCE
-    const mirrorRibbonsPre = [];
-    const mHalf = pxToHalfAng(1.45);
-    if (!marksOff && canonScene && canonScene.segs && canonScene.segs.length) {
-      for (const seg of canonScene.segs) {
-        if (Array.isArray(seg) && seg.length >= 2) {
-          const rb = buildBaseRibbon(seg, false);
-          if (rb) mirrorRibbonsPre.push(rb);
-        }
-      }
-    }
-    const glideRibbonsPre = [];
-    const gHalf = pxToHalfAng(1.35);
-    if (!marksOff && canonScene && canonScene.glides && canonScene.glides.length) {
-      const dashAng = 6 / rRef, gapAng = 4 / rRef;
-      for (const g of canonScene.glides) {
-        const pts = g.pts || g;
-        if (Array.isArray(pts) && pts.length >= 2) {
-          const pieces = buildDashedRibbons(pts, dashAng, gapAng);
-          for (let i = 0; i < pieces.length; i++) glideRibbonsPre.push(pieces[i]);
-        }
-      }
-    }
+    // Mirrors, antipodal glides, and cone/corner marks are rendered crisply on the native-DPR 2D
+    // overlay canvas in disc.js / sphere-draw.js rather than baked into the 512x512 cubemap, so
+    // spherical marks stay sharp at any DPR and toggling marks requires zero cubemap rebake.
 
     const targets = [
       gl.TEXTURE_CUBE_MAP_POSITIVE_X,
@@ -1488,8 +1494,6 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 
-    const mInkS = o.mirrorInk || mirrorInk(dark);
-    const gInkS = dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)';
     const hiStroke = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
 
     for (let fi = 0; fi < 6; fi++) {
@@ -1628,39 +1632,6 @@ export function createSphereCubemapPass(gl, emptyVao) {
         }
       }
 
-      // 4. Spherical mirror arcs & antipodal glides
-      if (mirrorRibbonsPre.length) {
-        const mp = new Path2D();
-        let hasM = false;
-        for (let i = 0; i < mirrorRibbonsPre.length; i++) {
-          const b = mirrorRibbonsPre[i];
-          if (!capHitsFace(b.cx, b.cy, b.cz, b.boundAng, mHalf, face)) continue;
-          if (traceLoadedRibbon(mp, loadRibbonWorld(b, null), false, mHalf, face, S, true)) hasM = true;
-        }
-        if (hasM) { ctx.fillStyle = mInkS; ctx.fill(mp); }
-      }
-      if (glideRibbonsPre.length) {
-        const gp = new Path2D();
-        let hasG = false;
-        for (let i = 0; i < glideRibbonsPre.length; i++) {
-          const b = glideRibbonsPre[i];
-          if (!capHitsFace(b.cx, b.cy, b.cz, b.boundAng, gHalf, face)) continue;
-          if (traceLoadedRibbon(gp, loadRibbonWorld(b, null), false, gHalf, face, S, false)) hasG = true;
-        }
-        if (hasG) { ctx.fillStyle = gInkS; ctx.fill(gp); }
-      }
-
-      // 5. Spherical cone & corner marks
-      if (!marksOff && canonScene && canonScene.cones && canonScene.cones.length) {
-        const ordsS = o.orders || null;
-        const rBase = Math.max(1.8, Math.min(7.5, markRadius(rRef * 0.72, MARK_UNIT) * 0.92));
-        const angRad = rBase / rRef;
-        for (const c of canonScene.cones) {
-          const ord = ordsS ? ordsS[c.f] : (c.order || 0);
-          drawFaceMark(ctx, c, ord, angRad, ink, ground, face, S);
-        }
-      }
-
       gl.texImage2D(targets[fi], 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, faceCanvas);
     }
 
@@ -1684,11 +1655,9 @@ export function createSphereCubemapPass(gl, emptyVao) {
       faceSize,
       rBucket,
       o.dark ? 1 : 0,
-      o.marks === false ? 0 : 1,
       o.ground || '',
       o.edge || '',
       o.ink || '',
-      o.mirrorInk || '',
       o.ribbon ? o.ribbon.toFixed(4) : '',
       selStr,
       colStr,

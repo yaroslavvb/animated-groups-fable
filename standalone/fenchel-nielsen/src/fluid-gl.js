@@ -4306,7 +4306,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     }
     const dh = domain.domHalf;
     const maxH = dh ? Math.max(dh[0], dh[1]) : Math.max(domHx, domHy);
-    if (domain.kind === 'H' && chart === 'klein' && maxH >= 0.72) {
+    // Klein projection magnifies the disc centre by 2x relative to Poincare disc: boost sim grid for
+    // moderate-to-wide domains (222i, o2, 3333, 23i, oo: maxH >= 0.36) so Klein turbulence matches *237.
+    if (domain.kind === 'H' && chart === 'klein' && maxH >= 0.36) {
       return isPhone ? 160 : 224;
     }
     return BASE_SIM_RES;
@@ -4325,12 +4327,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     const dh = domain.domHalf;
     const maxH = dh ? Math.max(dh[0], dh[1]) : Math.max(domHx, domHy);
     if (isPhone) {
-      if (domain.kind === 'H' && chart === 'klein' && maxH >= 0.72) return 512;
+      if (domain.kind === 'H' && chart === 'klein' && maxH >= 0.36) return 512;
       return (domain.kind === 'E' && !domain.frieze) ? 384 : DYE_RES_FLAT;
     }
     const wantZoomHi = DYE_RES >= 1024 ? (zoom >= 1.55) : (zoom >= 1.75);
     const wantWideChartHi = domain.kind === 'H'
-      && ((chart === 'klein' && maxH >= 0.72) || (chart === 'uhp' && maxH >= 0.85));
+      && ((chart === 'klein' && maxH >= 0.36) || (chart === 'uhp' && maxH >= 0.85));
     return (wantZoomHi || wantWideChartHi) ? 1024 : DYE_RES_FLAT;
   }
 
@@ -4573,7 +4575,14 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         gl.uniform1f(flowFluidHP.u.uDstLinear, 0);
         gl.uniform1f(flowFluidHP.u.uApplyRim, 1);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
+        // 3. Also warm FLOW_FLUID_H_FS on the default swapchain framebuffer (null) under a 1x1 scissor
+        // so Metal compiles the swapchain PSO at startup instead of stalling 5+ ms on the first UHP/Disc swipe!
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, 2, 2);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(0, 0, 1, 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.disable(gl.SCISSOR_TEST);
         gl.bindVertexArray(null);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, null);
@@ -7280,6 +7289,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
             staticUvValid = true;
             bakedDomainSeq = domainSeq;
+            // Pre-allocate full-size shutter FBOs while at rest so the very first fast swipe/turn
+            // never stalls deleting and reallocating two full-resolution Retina textures mid-gesture.
+            const shutScaleW = isPhone ? 0.67 : 1.0;
+            ensureShutFbos(Math.max(64, Math.round(wPx * shutScaleW)), Math.max(64, Math.round(hPx * shutScaleW)));
           }
 
           gl.bindFramebuffer(gl.FRAMEBUFFER, null);

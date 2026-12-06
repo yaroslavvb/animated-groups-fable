@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeModel, parseSignature, shift, fence, settle } from '../src/model.js';
-import { tilesWithin, tilesNear, createIncrementalTiler, tileHere } from '../src/tree.js';
-import { scene, setUhpViewport, setUhpCollarForTiles, rims } from '../src/pattern.js';
+import { tilesWithin, tilesNear, tilesAroundPoint, createIncrementalTiler, tileHere } from '../src/tree.js';
+import { scene, playableNearH, setUhpViewport, setUhpCollarForTiles, rims } from '../src/pattern.js';
 import { chartGeom, defaultUhpAngle, viewRadius, uhpBorelMotion, projectInto, projectIdeal } from '../src/chart.js';
-import { tx, rot, apply, mdot } from '../src/hyp.js';
+import { tx, rot, mul, apply, mdot, dist, horoDist } from '../src/hyp.js';
 import { flag, setFlags } from '../src/flags.js';
 
 function tileKey(t) {
@@ -256,5 +256,83 @@ test('UHP frustum pruning preserves the full central core (r < 2.6) under 30° r
     assert.ok(worst < 1e-6, `expected all central cones (r<2.6) to match after 30° turn, worst=${worst}`);
   } finally {
     setUhpViewport(null);
+  }
+});
+
+test('uhpCull.marksOnly prunes sub-pixel UHP dust on *642 while keeping all visible marks (even with cached collarR)', () => {
+  const m = makeModel(parseSignature('*642'));
+  const G = chartGeom('uhp', 1280, 800, defaultUhpAngle(m));
+  const R = viewRadius(G);
+  setUhpViewport({
+    W: G.W, H: G.H, cx: G.cx, y0: G.y0, S: G.S, cosA: G.cosA, sinA: G.sinA,
+    xMin: -G.cx / G.S, xMax: (G.W - G.cx) / G.S, yMin: 0, yMax: G.y0 / G.S,
+  });
+  try {
+    const erFull = Math.exp(1.6 + 0.6);
+    const fullCull = { cosA: G.cosA, sinA: G.sinA, maxDen: Math.max(10, G.S * erFull), uMax: G.W / (2 * G.S) + erFull * 0.65 + 1.5 };
+    const scFull = scene(m, R, { uhpCull: fullCull });
+    // Simulate a previously cached Voronoi collar radius on geo to verify marksOnly still takes precedence
+    setUhpCollarForTiles(scFull.tiles, { maxR: 1.4, coneR: new Float64Array(0), originR: new Float64Array(0), is2D: false, hasWeave: false });
+
+    const erMarks = Math.exp(0.12 + 0.15);
+    const marksCull = { cosA: G.cosA, sinA: G.sinA, maxDen: Math.max(10, (G.S * erMarks) / 6.5), uMax: G.W / (2 * G.S) + erMarks * 0.65 + 1.5, marksOnly: true };
+    const scMarks = scene(m, R, { uhpCull: marksCull });
+
+    assert.ok(scMarks.tiles.length < scFull.tiles.length * 0.35, `expected major tile cut (${scMarks.tiles.length} vs ${scFull.tiles.length})`);
+    assert.ok(scMarks.corners.length < scFull.corners.length * 0.25, `expected major corner cut (${scMarks.corners.length} vs ${scFull.corners.length})`);
+    assert.ok(scMarks.corners.length >= 20, `expected visible corners preserved, got ${scMarks.corners.length}`);
+
+    // Every visible mark (k >= 11.25 px, inside viewport) from scFull must appear in scMarks
+    const p3 = [0, 0, 0];
+    let checked = 0;
+    for (const c of scFull.corners) {
+      projectInto(G, c.p, p3);
+      if (p3[2] >= 11.25 && p3[0] >= 0 && p3[0] <= G.W && p3[1] >= 0 && p3[1] <= G.y0) {
+        checked++;
+        const found = scMarks.corners.some((q) => q.k === c.k && dist(q.p, c.p) < 1e-4);
+        assert.ok(found, `visible *642 corner k=${c.k} at sx=${p3[0].toFixed(1)}, k=${p3[2].toFixed(1)} missing under marksOnly`);
+      }
+    }
+    assert.ok(checked >= 15, `expected >=15 visible corners checked, got ${checked}`);
+  } finally {
+    setUhpViewport(null);
+  }
+});
+
+test('tilesAroundPoint and playableNearH match full scene() locally in < 180 tiles across *642, 3333, 23i, 3*4', () => {
+  for (const sig of ['*642', '3333', '23i', '3*4']) {
+    const m = makeModel(parseSignature(sig));
+    const scRef = scene(m, 3.6, { cache: false });
+    const probes = [
+      [0, 0, 1],
+      apply(tx(1.1), [0, 0, 1]),
+      apply(mul(rot(1.2), tx(1.8)), [0, 0, 1]),
+    ];
+    for (const pt of probes) {
+      const reach = 0.45;
+      const localTiles = tilesAroundPoint(m.geo, pt, reach + 0.35, 320);
+      assert.ok(Array.isArray(localTiles) && localTiles.length > 0 && localTiles.length < 180, `${sig}: unexpected local tile count ${localTiles && localTiles.length}`);
+      const loc = playableNearH(m, pt, reach);
+      assert.ok(loc, `${sig}: playableNearH returned null`);
+
+      for (const c of scRef.cones) {
+        if (dist(c.p, pt) < reach - 1e-3) {
+          assert.ok(loc.cones.some((q) => q.f === c.f && dist(q.p, c.p) < 1e-4), `${sig}: missing local cone f=${c.f}`);
+        }
+      }
+      for (const c of scRef.corners) {
+        if (!c.ideal && dist(c.p, pt) < reach - 1e-3) {
+          assert.ok(loc.corners.some((q) => q.k === c.k && dist(q.p, c.p) < 1e-4), `${sig}: missing local corner k=${c.k}`);
+        }
+      }
+      for (const id of scRef.ideal) {
+        if (horoDist(pt, id.X) < reach - 0.05) {
+          assert.ok(
+            loc.ideal.some((q) => q.f === id.f && Math.abs(q.X[0] / q.X[2] - id.X[0] / id.X[2]) + Math.abs(q.X[1] / q.X[2] - id.X[1] / id.X[2]) < 1e-4),
+            `${sig}: missing local cusp ideal f=${id.f}`,
+          );
+        }
+      }
+    }
   }
 });

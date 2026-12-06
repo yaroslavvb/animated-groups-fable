@@ -588,11 +588,11 @@ function drawStereo(ctx, G, o, helpers) {
     if (mirrorList) {
       const mp = new Path2D();
       for (const mObj of mirrorList) if (mObj && mObj.pts && mObj.pts.length >= 2) traceStereoStroke(mp, mObj.pts, true);
-      ctx.lineWidth = isFluid ? 1.1 : 1.4; ctx.strokeStyle = mInkS; ctx.stroke(mp);
+      ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
     } else if (scS.segs && scS.segs.length) {
       const mp = new Path2D();
       for (const seg of scS.segs) if (Array.isArray(seg) && seg.length >= 2) traceStereoStroke(mp, seg, false);
-      ctx.lineWidth = isFluid ? 1.1 : 1.4; ctx.strokeStyle = mInkS; ctx.stroke(mp);
+      ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
     }
   }
   if (!marksOff && scS && scS.glides && scS.glides.length) {
@@ -1119,7 +1119,7 @@ function drawPeirce(ctx, G, o, helpers, cache) {
       if (C.mirrors.length) {
         const mp = new Path2D();
         for (const l of C.mirrors) stampPeirceStroke(mp, l, pTiles, tileG);
-        octx.lineWidth = 1.1; octx.strokeStyle = mInkS; octx.stroke(mp);
+        octx.save(); octx.setLineDash([6, 4]); octx.lineWidth = 1.15; octx.strokeStyle = mInkS; octx.stroke(mp); octx.restore();
       }
       if (C.glides.length) {
         const gp = new Path2D();
@@ -1211,7 +1211,7 @@ function drawPeirce(ctx, G, o, helpers, cache) {
     if (!marksOff && C.mirrors.length) {
       const mp = new Path2D();
       for (const l of C.mirrors) stampPeirceStroke(mp, l, tiles, G);
-      ctx.lineWidth = isFluid ? 1.1 : 1.4; ctx.strokeStyle = mInkS; ctx.stroke(mp);
+      ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
     }
     if (!marksOff && C.glides.length) {
       const gp = new Path2D();

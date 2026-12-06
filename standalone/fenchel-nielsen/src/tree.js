@@ -1567,6 +1567,63 @@ export function tilesNear(geo, R, { from = null, max = 60000, dirCull = null, uh
   return out;
 }
 
+/**
+ * Local tile walk around an arbitrary hyperboloid point `pt` (radius `R`, up to `max` tiles).
+ * Read-only on `geo`: uses `toOrigin(pt)` so BFS distance checks and `TileSet` dedup operate
+ * near the origin with full precision even near the UHP real axis. Returns `null` if `pt`
+ * cannot be located or the walk hits `max` so callers can fall back to a full scene walk.
+ */
+export function tilesAroundPoint(geo, pt, R, max = 320) {
+  if (!geo || !pt || geo.st.elementary) return null;
+  const outFun = geo.open ? {} : null;
+  const start = locate(geo, pt, null, 2000, null, 1e-9, false, null, outFun) || (outFun && outFun.funnel) || null;
+  if (!start) return null;
+  const T = toOrigin(pt), Ti = inv(T);
+  const zR = Math.cosh(R), shR = Math.sinh(R);
+  const hc = geo.hc, nb = geo.nb, Ci = geo.Ci, nY = hc.length;
+  const zLim = new Float64Array(nY);
+  for (let y = 0; y < nY; y++) {
+    const H = hc[y];
+    zLim[y] = H.maxCoshR !== undefined ? (zR * H.maxCoshR + shR * H.maxSinhR) * (1 + 1e-9) : Infinity;
+  }
+  const firstTMc = mul(T, mul(start.M, geo.C[start.y]));
+  const seen = _tnSeenPool.pop() || new TileSet(512);
+  seen.clear();
+  const out = [{ y: start.y, par: start.par, M: start.M, TMc: firstTMc }];
+  try {
+    seen.addXYZ(start.y, start.par, firstTMc[2], firstTMc[5], firstTMc[8]);
+    for (let q = 0; q < out.length; q++) {
+      const t = out[q], list = nb[t.y][t.par], a = t.TMc;
+      const a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3], a4 = a[4], a5 = a[5], a6 = a[6], a7 = a[7], a8 = a[8];
+      for (let k = 0; k < list.length; k++) {
+        const r = list[k], b = r.Mc, ry = r.y, H = hc[ry];
+        const b2 = b[2], b5 = b[5], b8 = b[8];
+        const cz = a6 * b2 + a7 * b5 + a8 * b8;
+        if (cz > zLim[ry]) continue;
+        const b0 = b[0], b1 = b[1], b3 = b[3], b4 = b[4], b6 = b[6], b7 = b[7];
+        const m6 = a6 * b0 + a7 * b3 + a8 * b6;
+        const m7 = a6 * b1 + a7 * b4 + a8 * b7;
+        if (!coshGapLe(H, m6, m7, cz, zR, shR)) continue;
+        const cx = a0 * b2 + a1 * b5 + a2 * b8;
+        const cy = a3 * b2 + a4 * b5 + a5 * b8;
+        const sl = 4e-13 * cz * cz;
+        if (!seen.addXYZ(ry, r.par, cx, cy, cz, sl > 1e-6 ? sl : 1e-6)) continue;
+        if (out.length >= max) return null;
+        const m0 = a0 * b0 + a1 * b3 + a2 * b6;
+        const m1 = a0 * b1 + a1 * b4 + a2 * b7;
+        const m3 = a3 * b0 + a4 * b3 + a5 * b6;
+        const m4 = a3 * b1 + a4 * b4 + a5 * b7;
+        const TMc = [m0, m1, cx, m3, m4, cy, m6, m7, cz];
+        const Mc = mul(Ti, TMc);
+        out.push({ y: ry, par: r.par, M: mul(Mc, Ci[ry]), TMc });
+      }
+    }
+  } finally {
+    if (_tnSeenPool.length < 4) _tnSeenPool.push(seen);
+  }
+  return out;
+}
+
 const sameMat9 = (a, b) => !!(a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5] && a[6] === b[6] && a[7] === b[7] && a[8] === b[8]);
 export const AHEAD_MARGIN = 0.3;
 

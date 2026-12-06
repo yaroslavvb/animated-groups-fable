@@ -583,10 +583,18 @@ test('phone configuration and RGBA8 fallback work cleanly', () => {
   assert.equal(solver.pressureIters, 12);
   assert.equal(solver.format, 'RGBA8');
 
+  const m1 = makeModel(parseSignature('1'));
+  const dom1 = buildFluidDomain(m1);
+  solver.setDomain(dom1, { preserve: false, lowTier: false });
+  assert.equal(solver.simFaceRes, 64);
+
   const m = makeModel(parseSignature('2*2'));
   const dom = buildFluidDomain(m);
-  solver.setDomain(dom, { preserve: false });
+  solver.setDomain(dom, { preserve: false, lowTier: false });
+  assert.equal(solver.simFaceRes, 80);
+  solver.setDomain(dom, { preserve: false, lowTier: true });
   assert.equal(solver.simFaceRes, 64);
+  solver.setDomain(dom, { preserve: false, lowTier: false });
   assert.equal(solver.step({ dt: 1 / 60, splats: starterSplats(dom, 2) }), true);
   assert.equal(solver.render({
     wPx: 390, hPx: 844, W: 390, H: 844, cx: 195, cy: 422, Rpx: 180,

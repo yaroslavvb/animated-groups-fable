@@ -171,22 +171,32 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
   const textWidths = new Map();
   const uhpCollarInfoCache = new WeakMap();
-  const D = { canvas, kind: 'H', chart: 'disc', sphereChart: 'globe', peircePan: [0, 0], uhpAngle: 0, scaleE: 1, zoom: 1, cover: 0 };
+  const D = { canvas, kind: 'H', chart: 'disc', sphereChart: 'globe', peircePan: [0, 0], uhpAngle: 0, scaleE: 1, zoom: 1, cover: 0, cellScale: 1 };
   const drawSphereProjected = createSphereDrawer();
   let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, RpxBase = 1, Rpx = 1;
   let rectLeft = 0, rectTop = 0, sizeDirty = true, rectDirty = true;
   /**
    * A flat pattern's pixels to the plane's unit: 2.35 units in the disc's radius (so 2.5 to the nearer edge of the
-   * picture), as on the pane of Two features, two handles. A rosette is fitted the other way (D.cover > 0, set by the
-   * page): the picture's corners stand D.cover units from its middle, whatever its shape, so that all of it lies in
-   * the plane the page holds for the rosette (euclidean.js, ROSETTE_VIEW).
+   * picture), as on the pane of Two features, two handles, scaled by D.cellScale (<= 1) for high-order wallpapers
+   * whose translation torus is wider than 2222's (area 4) so starting feature size & fluid sharpness match 2222.
+   * A rosette is fitted the other way (D.cover > 0, set by the page): the picture's corners stand D.cover units from
+   * its middle, whatever its shape, so that all of it lies in the plane the page holds for the rosette.
    */
-  const scaleEOf = () => (D.cover > 0 ? (0.5 * Math.hypot(W, H)) / D.cover : RpxBase / 2.35) * D.zoom;
+  const scaleEOf = () => (D.cover > 0 ? (0.5 * Math.hypot(W, H)) / D.cover : (RpxBase / 2.35) * D.cellScale) * D.zoom;
   /** Fit the plane by the picture's corners (r units from the middle to a corner at zoom 1), or as every flat pattern is (0). */
   D.setCover = (r) => {
     const v = Number.isFinite(r) && r > 0 ? r : 0;
     if (v === D.cover) return;
     D.cover = v;
+    if (W > 2 && H > 2) D.scaleE = scaleEOf();
+    drawG = null;
+    c2RimKey = '';
+  };
+  /** Normalize Euclidean wallpaper display scale relative to 2222 (1 = unscaled, < 1 = zoomed out for wider tori like *632). */
+  D.setCellScale = (s) => {
+    const v = Number.isFinite(s) && s > 0 ? Math.min(1, Math.max(0.25, s)) : 1;
+    if (Math.abs(v - D.cellScale) < 1e-9) return;
+    D.cellScale = v;
     if (W > 2 && H > 2) D.scaleE = scaleEOf();
     drawG = null;
     c2RimKey = '';
@@ -570,7 +580,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
                 if (p[2] < 0.02) continue;
                 const ord = ordsS ? ordsS[c.f] : (c.order || 0);
                 const px = cx + Rpx * p[0], py = cy - Rpx * p[1];
-                const r = Math.max(1.8, Math.min(7.5, markRadius(Rpx * 0.72, MARK_UNIT) * (0.65 + 0.35 * p[2])));
+                const r = Math.max(3.0, Math.min(7.5, markRadius(Rpx * 0.72, MARK_UNIT) * (0.82 + 0.18 * p[2])));
                 if (isRingOrder(ord) && r >= MARK_BADGE_R) {
                   markStats.n[ord] = (markStats.n[ord] || 0) + 1;
                   if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: !!c.corner };
@@ -649,7 +659,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             commaStats.plain = 0;
           }
           const hasNamesS = !!(o.names && o.names.some(Boolean));
-          if (!hasNamesS) {
+          if (marksOff && !hasNamesS) {
             const sRimKey = `SGL|${W}|${H}|${dpr}`;
             if (c2RimKey !== sRimKey) {
               baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -662,6 +672,136 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
           baseCtx.clearRect(0, 0, W, H);
           ctx = baseCtx;
+          if (!marksOff) {
+            if (D.sphereChart === 'globe') {
+              ctx.save();
+              ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, TAU); ctx.clip();
+              ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+              const traceGlobeArc = (path, pts, closed = false) => {
+                if (!pts || pts.length < 2) return false;
+                const m = pts.length;
+                const sub = [];
+                const nSeg = closed ? m : m - 1;
+                for (let i = 0; i < nSeg; i++) {
+                  const a0 = useViewOnRef ? xform3(viewS, pts[i]) : pts[i];
+                  const b0 = useViewOnRef ? xform3(viewS, pts[(i + 1) % m]) : pts[(i + 1) % m];
+                  const ch = Math.hypot(b0[0] - a0[0], b0[1] - a0[1], b0[2] - a0[2]);
+                  const steps = ch > 0.16 ? Math.min(8, Math.ceil(ch / 0.16)) : 1;
+                  for (let s = 0; s < steps; s++) {
+                    if (s === 0) sub.push(a0);
+                    else {
+                      const t = s / steps;
+                      const sx = a0[0] + t * (b0[0] - a0[0]), sy = a0[1] + t * (b0[1] - a0[1]), sz = a0[2] + t * (b0[2] - a0[2]);
+                      const sl = Math.hypot(sx, sy, sz) || 1;
+                      sub.push([sx / sl, sy / sl, sz / sl]);
+                    }
+                  }
+                }
+                if (!closed) {
+                  const last = pts[m - 1];
+                  sub.push(useViewOnRef ? xform3(viewS, last) : last);
+                }
+                const sm = sub.length, tot = closed ? sm : sm - 1;
+                let penDown = false, drew = false;
+                for (let i = 0; i < tot; i++) {
+                  const a = sub[i], b = sub[(i + 1) % sm];
+                  if (a[2] < 0 && b[2] < 0) { penDown = false; continue; }
+                  let p0 = a, p1 = b, broke = false;
+                  if (a[2] < 0 && b[2] >= 0) {
+                    const t = a[2] / (a[2] - b[2]);
+                    p0 = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 0];
+                    penDown = false;
+                  } else if (a[2] >= 0 && b[2] < 0) {
+                    const t = a[2] / (a[2] - b[2]);
+                    p1 = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 0];
+                    broke = true;
+                  }
+                  const x0 = cx + Rpx * p0[0], y0 = cy - Rpx * p0[1];
+                  const x1 = cx + Rpx * p1[0], y1 = cy - Rpx * p1[1];
+                  if (!penDown) { path.moveTo(x0, y0); penDown = true; }
+                  path.lineTo(x1, y1);
+                  drew = true;
+                  if (broke) penDown = false;
+                }
+                return drew;
+              };
+              const mInkS = o.mirrorInk || mirrorInk(dark, false);
+              if (refSc.segs && refSc.segs.length) {
+                const mp = new Path2D();
+                let hasM = false;
+                for (let i = 0; i < refSc.segs.length; i++) {
+                  const seg = refSc.segs[i];
+                  if (Array.isArray(seg) && seg.length >= 2 && traceGlobeArc(mp, seg, false)) hasM = true;
+                }
+                if (hasM) {
+                  ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
+                }
+              }
+              if (refSc.glides && refSc.glides.length) {
+                const gp = new Path2D();
+                let hasG = false;
+                for (let i = 0; i < refSc.glides.length; i++) {
+                  const g = refSc.glides[i], pts = g.pts || g;
+                  if (Array.isArray(pts) && pts.length >= 2 && traceGlobeArc(gp, pts, true)) hasG = true;
+                }
+                if (hasG) {
+                  ctx.save(); ctx.setLineDash([3, 4]); ctx.lineWidth = 1.25;
+                  ctx.strokeStyle = dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)';
+                  ctx.stroke(gp); ctx.restore();
+                }
+              }
+              if (refSc.cones && refSc.cones.length) {
+                const ordsS = o.orders || null, ringBadgesS = [];
+                ctx.beginPath();
+                let hasDotsS = false;
+                for (let i = 0; i < refSc.cones.length; i++) {
+                  const c = refSc.cones[i];
+                  if (!c.p) continue;
+                  const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
+                  if (p[2] < 0.02) continue;
+                  const ord = ordsS ? ordsS[c.f] : (c.order || 0);
+                  const px = cx + Rpx * p[0], py = cy - Rpx * p[1];
+                  const r = Math.max(3.0, Math.min(7.5, markRadius(Rpx * 0.72, MARK_UNIT) * (0.82 + 0.18 * p[2])));
+                  if (isRingOrder(ord) && r >= MARK_BADGE_R) {
+                    ringBadgesS.push({ n: ord, x: px, y: py, r, f: c.f });
+                    continue;
+                  }
+                  if (marked(ord) && r >= 1.6) {
+                    const t0 = c.T ? (useViewOnRef ? xform3(viewS, [c.T[0], c.T[3], c.T[6]]) : [c.T[0], c.T[3], c.T[6]]) : [1, 0, 0];
+                    const ang = Math.atan2(-t0[1], t0[0]);
+                    markShape(ctx, ord, px, py, r, ang);
+                  } else {
+                    ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, TAU);
+                  }
+                  hasDotsS = true;
+                }
+                if (hasDotsS) { ctx.fillStyle = ink; ctx.globalAlpha = MARK_FADE; ctx.fill(); ctx.globalAlpha = 1; }
+                for (const b of ringBadgesS) markBadge(ctx, b.n, b.x, b.y, b.r, ink, ground);
+              }
+              ctx.restore();
+            } else {
+              // Stereographic & Peirce: crisp native-DPR dashed mirrors, glides, marks, and name pills via drawSphereProjected overlay mode.
+              let projSc = refSc;
+              if (useViewOnRef) {
+                const xformMat = (T) => [
+                  viewS[0] * T[0] + viewS[1] * T[3] + viewS[2] * T[6], viewS[0] * T[1] + viewS[1] * T[4] + viewS[2] * T[7], viewS[0] * T[2] + viewS[1] * T[5] + viewS[2] * T[8],
+                  viewS[3] * T[0] + viewS[4] * T[3] + viewS[5] * T[6], viewS[3] * T[1] + viewS[4] * T[4] + viewS[5] * T[7], viewS[3] * T[2] + viewS[4] * T[5] + viewS[5] * T[8],
+                  viewS[6] * T[0] + viewS[7] * T[3] + viewS[8] * T[6], viewS[6] * T[1] + viewS[7] * T[4] + viewS[8] * T[7], viewS[6] * T[2] + viewS[7] * T[5] + viewS[8] * T[8],
+                ];
+                projSc = {
+                  ...refSc,
+                  view: viewS,
+                  cones: (refSc.cones || []).map((c) => ({ ...c, p: xform3(viewS, c.p), T: c.T ? xformMat(c.T) : null })),
+                  segs: (refSc.segs || []).map((seg) => (Array.isArray(seg) ? seg.map((pt) => xform3(viewS, pt)) : seg)),
+                  mirrors: refSc.mirrors ? refSc.mirrors.map((mObj) => (mObj && mObj.pts ? { ...mObj, pts: mObj.pts.map((pt) => xform3(viewS, pt)) } : mObj)) : undefined,
+                  glides: (refSc.glides || []).map((g) => (g && g.pts ? { ...g, pts: g.pts.map((pt) => xform3(viewS, pt)) } : (Array.isArray(g) ? g.map((pt) => xform3(viewS, pt)) : g))),
+                };
+              }
+              drawSphereProjected(ctx, G, { ...o, scene: projSc, sphereView: viewS, fluid: true, fluidOverlaySkip: false }, { ground, edge, ink, dark, isFluid: true, marksOff: false, roundOutline, commaStats, markStats });
+              return;
+            }
+          }
+          if (!hasNamesS) return;
           const selCS = (o.sel && o.sel.cones) || new Set();
           const plateS = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
           ctx.font = '600 12px system-ui, -apple-system, sans-serif';
@@ -1015,7 +1155,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         for (const seg of scS.segs) {
           if (Array.isArray(seg) && seg.length >= 2) traceS2(mp, seg, null, false, false);
         }
-        ctx.lineWidth = isFluid ? 1.1 : 1.4; ctx.strokeStyle = mInkS; ctx.stroke(mp);
+        ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
       }
       if (!marksOff && scS && scS.glides && scS.glides.length) {
         const gp = new Path2D();
@@ -1023,7 +1163,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           const pts = g.pts || g;
           if (Array.isArray(pts) && pts.length >= 2) traceS2(gp, pts, null, false, false);
         }
-        ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.3;
+        ctx.save(); ctx.setLineDash([3, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.25;
         ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
         ctx.stroke(gp); ctx.restore();
       }
@@ -1036,8 +1176,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (!c.p || c.p[2] < 0.02) continue;
         const ord = ordsS ? ordsS[c.f] : (c.order || 0);
         const px = cx + Rpx * c.p[0], py = cy - Rpx * c.p[1];
-        const foreshort = 0.65 + 0.35 * c.p[2];
-        const r = Math.max(1.8, Math.min(7.5, markRadius(Rpx * 0.72, MARK_UNIT) * foreshort));
+        const foreshort = 0.82 + 0.18 * c.p[2];
+        const r = Math.max(3.0, Math.min(7.5, markRadius(Rpx * 0.72, MARK_UNIT) * foreshort));
         if (isRingOrder(ord) && r >= MARK_BADGE_R) {
           ringBadgesS.push({ n: ord, x: px, y: py, r, f: c.f });
           markStats.n[ord] = (markStats.n[ord] || 0) + 1;

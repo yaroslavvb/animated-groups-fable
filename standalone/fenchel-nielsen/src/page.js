@@ -13,7 +13,7 @@ import { defineKnob, knob, setKnob, setKnobs, forceKnobs, clearForcedKnobs, getK
 import { createGovernor, parseTierConfig } from './governor.js';
 import { registerApi, attachApi } from './api.js';
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, rangeOf, pan, shift, fence, settle, recentre, forgetCam, refresh, refreshView, encode, decode, viewToken, endTokens, featuresOf, sigOf, sigText, orderText, cuspDepth, CUSP_DEPTH_MAX, funnelDepth, FUNNEL_DEPTH_MAX, placed, restand, badDiagram, COLORS } from './model.js';
-import { collars, rims, scene, pick, ribOf, protoStats as sceneStats, setSceneDefer } from './pattern.js';
+import { collars, rims, scene, playableNearH, pick, ribOf, protoStats as sceneStats, setSceneDefer } from './pattern.js';
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
 import { weave, linesOf, bandOf, crossingsOf, rateOf } from './weave.js';
 import { groupsOf, kagomeOf, kagomeStaticStatus, kagomeStatus, partOf, crossOf, rightRun, KAGOME } from './weaving.js';
@@ -2129,11 +2129,32 @@ const orderAt = (f) => {
  */
 function playable(p, unit) {
   if (still || !p || !m || decomposing || m.kind === 'B') return null;
-  ensureScene();
-  if (!sc || sc.kind === 'B') return null;
   const hyp = m.kind === 'H', sph = m.kind === 'S', reach = Math.min(PLAY.REACH_MAX, Math.max(PLAY.REACH_MIN, PLAY.REACH_PX * unit));
+  let conesList = null, idealList = null;
+  const sceneFresh = !scStale && !scOnlyLines && sc && scMoves === moves && scKey === encode(m);
+  if (hyp && !m.st.elementary && !sceneFresh) {
+    const loc = playableNearH(m, p, reach);
+    if (loc) {
+      const isMD = !!m.st.mirrorDouble, nF = feats.length;
+      conesList = loc.cones;
+      if (loc.corners.length) {
+        conesList = loc.cones.slice();
+        for (let i = 0; i < loc.corners.length; i++) {
+          const c = loc.corners[i], cf = isMD ? featAt.get('k' + c.k) : null;
+          conesList.push({ f: cf ? cf.i : nF + c.k, p: c.p, port: true, corner: true });
+        }
+      }
+      idealList = loc.ideal;
+    }
+  }
+  if (!conesList) {
+    ensureScene();
+    if (!sc || sc.kind === 'B') return null;
+    conesList = sc.cones;
+    idealList = sc.ideal || [];
+  }
   let best = null;
-  for (const c of sc.cones) {
+  for (const c of conesList) {
     if (c.port && !c.corner) continue;
     const n = orderAt(c.f);
     if (!marked(n)) continue;
@@ -2145,7 +2166,7 @@ function playable(p, unit) {
     best = { d, kind: 'turn', p: hyp ? unitPt(c.p) : sph ? [c.p[0], c.p[1], c.p[2]] : [c.p[0], c.p[1]], total, swing: total * far };
   }
   if (best || !hyp) return best;
-  for (const c of sc.ideal || []) {
+  for (const c of idealList) {
     if (c.tip) continue;
     const d = Math.max(0, horoDist(p, c.X)), deep = horoDist(p, c.X);
     if (!(d < reach) || c.X[2] > PLAY.SWING_MAX || (best && (d > best.d || (d === best.d && deep >= best.deep)))) continue;
@@ -2852,7 +2873,7 @@ function chainOf(opts = {}) {
  * wide), or pieces of rim near the edge would come and go as the picture moves.
  */
 function sceneRadius() {
-  if (m.kind === 'E') return Math.min(20, disc.radius());
+  if (m.kind === 'E') return Math.min(20 / (disc.cellScale || 1), disc.radius());
   let reach = 0;
   if (strandy() && collar && m.kind === 'H') for (const p of collar) if (p && p.reach > reach) reach = p.reach;
   // On Disc/Klein with WebGL2 chainGL, include a slight outer pad so the smooth boundary fade band sits
@@ -3015,13 +3036,15 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, al
       const G = chartGeom('uhp', box.width, box.height, uhpAngle, patZoom);
       let maxReach = 0;
       if (strandy() && collar) for (let i = 0; i < collar.length; i++) if (collar[i] && collar[i].reach > maxReach) maxReach = collar[i].reach;
-      const reach = maxReach > 0 ? maxReach : 1.6;
-      const er = Math.exp(reach + 0.6);
+      const marksOnly = fluidy() && !strandy();
+      const reach = maxReach > 0 ? maxReach : marksOnly ? 0.12 : 1.6;
+      const er = Math.exp(reach + (marksOnly ? 0.15 : 0.6));
       uhpCull = {
         cosA: G.cosA,
         sinA: G.sinA,
-        maxDen: Math.max(10, (G.S * er) / 1.0),
+        maxDen: Math.max(10, (G.S * er) / (marksOnly ? 8.0 : 1.0)),
         uMax: G.W / (2 * G.S) + er * 0.65 + 1.5,
+        ...(marksOnly ? { marksOnly: true } : null),
       };
     }
   }
@@ -4494,6 +4517,14 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   disc.lockY = isFrieze(m);
   // (a rosette's picture is fitted by its corners, so that all of it lies in the plane the page holds: a plane, no disc)
   disc.setCover(isRosette(m) ? ROSETTE_VIEW : 0);
+  // Normalize high-order wallpapers (whose translation torus area exceeds 2222's area 4, e.g. *632 with area 24)
+  // so their starting feature scale & fluid texel sharpness match 2222.
+  let cellScale = 1;
+  if (m.kind === 'E' && m.euclid && !isRosette(m) && !isFrieze(m)) {
+    const em = modelOfEuclid(m.st);
+    if (em && em.det > 4.01) cellScale = 2 / Math.sqrt(em.det);
+  }
+  disc.setCellScale(cellScale);
   disc.setChart(activeChart(), uhpAngle);
   if (m.kind === 'S') disc.setPeircePan(m.st.peircePan);
   patZoom = Math.max(patZoomMin(), look ? look.zoom : 1);

@@ -574,7 +574,13 @@ export function createFluidLoop(deps) {
     if (!(n > 0)) { fluidGL.setSpecks({ n: 0 }); return; }
     const look = deps.isDark && !deps.isDark() ? SPECK_DAY : SPECK_NIGHT;
     const nozzle = jetSet && jetSet.radius > 0 ? jetSet.radius : jetRadius(fluidDomain);
-    fluidGL.setSpecks({ n, life: JET_TUNE.speckLife, size: Math.max(SPECK_LEAST, Math.min(SPECK_MOST, JET_TUNE.speckSize * nozzle)), tint: look.tint, rest: look.rest, halo: look.halo });
+    const isKleinH = !!(fluidDomain && fluidDomain.kind === 'H' && deps.getChartKind && deps.getChartKind() === 'klein');
+    // Klein disc magnifies the centre by 2x relative to Poincare disc: halve the hyperbolic speck radius
+    // in Klein so specks on 222i, o2, 3333 match the crisp Poincare disc & *237 visual size.
+    const size = isKleinH
+      ? Math.max(0.0038, Math.min(0.00625, 0.5 * JET_TUNE.speckSize * nozzle))
+      : Math.max(SPECK_LEAST, Math.min(SPECK_MOST, JET_TUNE.speckSize * nozzle));
+    fluidGL.setSpecks({ n, life: JET_TUNE.speckLife, size, tint: look.tint, rest: look.rest, halo: look.halo });
   }
 
   /**

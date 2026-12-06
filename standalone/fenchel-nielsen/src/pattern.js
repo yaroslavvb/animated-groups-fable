@@ -15,7 +15,7 @@
 // A model is { kind: 'H', st, geo } or { kind: 'E', st } (model.js builds them).
 
 import { I3, mul, mulInto, apply, inv, det, mdot, dist, toOrigin, unitPt, neg, tangentToward, frameAt, frameToward, pointOn, ROT_PI, horo, ORIGIN } from './hyp.js';
-import { tilesNear, tileHere, TileSet, createIncrementalTiler, elementaryTiles } from './tree.js';
+import { tilesNear, tilesAroundPoint, tileHere, TileSet, createIncrementalTiler, elementaryTiles } from './tree.js';
 import { flag } from './flags.js';
 import { Heap, gapTo } from './carve.js';
 import { sceneFlat, neighboursFlat, modelOf } from './flat.js';
@@ -1153,8 +1153,17 @@ export function scene(model, R, opts = null) {
         uXMin = -(vp.cx + padPx) / S;
         uXMax = (vp.W - vp.cx + padPx) / S;
         const ci = geo._uhpCollarR;
-        const ciValid = !!(ci && !(uhpCull.maxDen > ci.cullMaxDen * 1.01));
-        if (ciValid) {
+        const ciValid = !!(ci && !uhpCull.marksOnly && !(uhpCull.maxDen > ci.cullMaxDen * 1.01));
+        if (uhpCull.marksOnly) {
+          // Fluid/Jets with marks overlay (no collars/ribbons): marks vanish below k = 11.25 px,
+          // so prune tile walks, mirror segments, and features cleanly below ~8 px above the real axis.
+          const kFeat = 9.0, kTile = 8.0, featPad = 0.14;
+          uMaxDen = Math.min(uhpCull.maxDen, (S / kFeat) * Math.exp(featPad));
+          uFeatSh = Math.sinh(featPad);
+          const tileSlackR = maxHexR + 0.14;
+          uTileMaxDen = (S / kTile) * Math.exp(tileSlackR);
+          uTileSh = Math.sinh(tileSlackR);
+        } else if (ciValid) {
           const kMin = ci.is2D ? 0.90 : 1.01;
           const featPad = 0.04;
           const baseFeatR = ci.maxR;
@@ -1192,7 +1201,9 @@ export function scene(model, R, opts = null) {
         }
         idealMaxDen = S / 1.8;
         const segSlackR = maxHexR + 0.10;
-        uSegMaxDen = Math.min(uTileMaxDen, (S / 0.45) * Math.exp(segSlackR));
+        uSegMaxDen = uhpCull.marksOnly
+          ? Math.min(uTileMaxDen, (S / 7.5) * Math.exp(segSlackR))
+          : Math.min(uTileMaxDen, (S / 0.45) * Math.exp(segSlackR));
         uSegSh = Math.sinh(segSlackR);
         tileFrustum = { cosA: uCos, sinA: uSin, xMin: uXMin, xMax: uXMax, maxDen: uTileMaxDen, sh: uTileSh, coreZ: uTileCoreZ };
       } else {
@@ -1830,6 +1841,70 @@ export function scene(model, R, opts = null) {
   // (tiles: the walk itself, for what else is laid tile by tile: the weave's lines)
   // (funnels: the cuffs of the open funnels, each { c, n }: n towards the pattern)
   return { kind: 'H', cones, rows, lines, corners, segs, edges, cusps, ideal, tips, tiles, funnels };
+}
+
+/**
+ * Local playable-generator lookup around a single hyperbolic point `pt` (used on hover/tap
+ * when the full scene is stale or skipped, e.g. bare Jets in UHP, so hovering or clicking a
+ * generator never triggers a full viewport scene walk). Returns `{ cones, corners, ideal }`
+ * within `reach` of `pt`, or `null` if the local walk cannot complete and callers should fall back.
+ */
+export function playableNearH(model, pt, reach) {
+  if (!model || model.kind !== 'H' || !model.geo || !model.st || model.st.elementary || !pt) return null;
+  const geo = model.geo, st = model.st;
+  const rClamped = Math.max(0.15, reach);
+  const tiles = tilesAroundPoint(geo, pt, rClamped + 0.35, 320);
+  if (!tiles) return null;
+  const meta = geo._sceneMeta || getSceneMeta(geo, st);
+  const cones = [], corners = [], ideal = [];
+  const sc = acquireSceneScratch();
+  const { seenP, seenK, seenI, v3, hm } = sc;
+  const zNear = Math.cosh(rClamped + 0.05);
+  const px0 = pt[0], py0 = pt[1], pz0 = pt[2];
+  try {
+    for (let ti = 0; ti < tiles.length; ti++) {
+      const t = tiles[ti], m = meta[t.y], Ma = t.M, par = t.par;
+      const m0 = Ma[0], m1 = Ma[1], m2 = Ma[2], m3 = Ma[3], m4 = Ma[4], m5 = Ma[5], m6 = Ma[6], m7 = Ma[7], m8 = Ma[8];
+      const activeEnds = m.activeEnds;
+      for (let i = 0; i < activeEnds.length; i++) {
+        const em = activeEnds[i];
+        if (em.isCorner) {
+          if (em.isCornerCusp) continue;
+          const cp = par === 0 ? em.cornerP0 : em.cornerP1;
+          const px = m0 * cp[0] + m1 * cp[1] + m2 * cp[2];
+          const py = m3 * cp[0] + m4 * cp[1] + m5 * cp[2];
+          const pz = m6 * cp[0] + m7 * cp[1] + m8 * cp[2];
+          if (pz * pz0 - px * px0 - py * py0 <= zNear) {
+            const sl = 4e-13 * pz * pz;
+            if (seenK.addXYZ(em.k, 0, px, py, pz, sl > 1e-6 ? sl : 1e-6)) corners.push({ k: em.k, p: [px, py, pz] });
+          }
+          continue;
+        }
+        const k3 = em.kind3;
+        if (k3 === 4 || k3 === 2) {
+          const P = par === 0 ? em.P0 : em.P1;
+          const px = m0 * P[0] + m1 * P[1] + m2 * P[2];
+          const py = m3 * P[0] + m4 * P[1] + m5 * P[2];
+          const pz = m6 * P[0] + m7 * P[1] + m8 * P[2];
+          if (pz * pz0 - px * px0 - py * py0 <= zNear) {
+            const sl = 4e-13 * pz * pz;
+            if (seenP.addXYZ(em.f, 0, px, py, pz, sl > 1e-6 ? sl : 1e-6)) cones.push({ f: em.f, p: [px, py, pz] });
+          }
+        } else if (k3 === 3 || k3 === 1) {
+          const Xv = par === 0 ? em.X0 : em.X1;
+          const ix = m0 * Xv[0] + m1 * Xv[1] + m2 * Xv[2];
+          const iy = m3 * Xv[0] + m4 * Xv[1] + m5 * Xv[2];
+          const iz = m6 * Xv[0] + m7 * Xv[1] + m8 * Xv[2];
+          v3[0] = ix; v3[1] = iy; v3[2] = iz;
+          horoMarkInto(hm, v3);
+          if (seenI.add(em.f, 0, hm)) ideal.push({ f: em.f, X: [ix, iy, iz] });
+        }
+      }
+    }
+  } finally {
+    _scenePool.push(sc);
+  }
+  return { cones, corners, ideal };
 }
 
 export { unitPt };

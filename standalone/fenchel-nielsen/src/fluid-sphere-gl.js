@@ -2144,13 +2144,13 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
 
     setDomain(domain, { preserve = false, lowTier = false } = {}) {
       if (!domain || domain.kind !== 'S') return;
-      // High-order spherical orbifolds (|G| >= 24: *532, 532, *432, 432, *332, 3*2) have small tiles
-      // on S^2; lift cubemap velocity resolution from 96 -> 160 (desktop/iPad) or 64 -> 96 (flagship phone)
-      // for 2.78x finer vortices per tile while keeping Tier-2/lowTier at base resolution (Hi-Q 2026-12-05 15:38).
+      // High-order spherical orbifolds (|G| >= 24: *532, 532, *432, 432, *332, 3*2) get 160/96;
+      // moderate spherical symmetry groups (|G| >= 4: 222, *222, 2*2, 332, 432) lift from 96/64 to 128/80
+      // so spherical turbulence fidelity matches *432 and *237 while keeping bare sphere / lowTier at base res.
       const G = Array.isArray(domain.group) ? domain.group.length : 1;
-      const wantSimRes = (!lowTier && G >= 24)
+      const wantSimRes = !lowTier && G >= 24
         ? (isPhone ? 96 : 160)
-        : BASE_SIM_RES;
+        : (!lowTier && G >= 4 ? (isPhone ? 80 : 128) : BASE_SIM_RES);
       if (wantSimRes !== SIM_RES) {
         setSimRes(wantSimRes);
         preserve = false;
