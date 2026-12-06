@@ -2844,3 +2844,43 @@ the four kaleidoscopes, which have nothing to unfold; no sentence on the screen;
 
 → **Not built:** the tile at the shape the Length and Twist cards have set (it is The Folding's first cut at its
 own shape); The Folding's other cuts and prints. README, "Unfold: a flat surface opens into its tile".
+
+## Sun 6 Dec 2026, 06:56 and 07:00, his notes: the catalog's second level, from one kind to the next; no close button
+
+> Feedback for Fenchel Nielsen. When looking at the catalog and going to the second level, I wanna be able to move
+> between the cards. So like, when in frieze groups, I wanna go right to get the wallpaper groups or left to go to
+> rosette groups. So yeah. I read through the groups in linear order and provide a navigation to go between them.
+> The swipe should work on iPad, but also give a clickable UI element.
+
+> Feedback for Fenchel Nielsen. Actually, I think I can have the, get rid of the close button and instead the
+> interface. The left button and the right button in the catalog move between tiles, and then clicking outside of
+> the card closes the card. This is for the catalog of groups thing.
+
+→ **Built** (Sun 6 Dec 2026). Over an open bag two arrows stand where the cross stood: the kind before and the
+next, in the list's order, gray at an end. A finger's sweep to the left or the right does the same. There is no
+cross: a tap beside the card, or Escape, closes it. The friezes' bag opens now (it showed all its seven on the
+first level and stayed shut), so the line has no gap. Page Down and Page Up step too.
+
+→ **His to judge:** no cross on the first level either; the line does not wrap; the friezes' bag opens; the arrows
+are plain chevrons. **Not built:** a sweep with the pencil or on a trackpad. README, "The catalog: from one kind to
+the next; the pencil in the Jets".
+
+## Sun 6 Dec 2026, 07:08, his note: the pencil's splotches in the Jets are too large
+
+> Feedback for Fenchel Nielsen. I'm looking at four star two visualization. And when I edit the jets, the splotches
+> I give are too large. Make them smaller, like maybe, maybe make them thirty percent smaller.
+
+→ **Built** (Sun 6 Dec 2026). In the Jets the pencil paints 0.7 as wide as the Fluid print's brush, a stroke and a
+tap alike, also where a bound sets the brush's width. On `4∗2`: 0.176 for 0.252. The Fluid print's brush is as it
+was. README, the same section.
+
+## Sun 6 Dec 2026, 06:55 and 06:58, his notes of skipped frames: left to the session that works on the frames
+
+> I'm looking at Poincaré disc for star two three infinity on my iPad, and the scrolling is jerky. [...] need to do
+> something about rendering to improve the finger scrolling. (06:55)
+
+> I opened four star two using Pebbles visualization, and when I scroll, every time I scroll, there is a skip.
+> (06:58)
+
+→ **Not taken up here.** Both are of skipped frames, which the other session works on. Recorded so that they are
+not lost. His note of 07:03 (ghost copies of the generator symbols on the Surface of `2222`) is open, next.

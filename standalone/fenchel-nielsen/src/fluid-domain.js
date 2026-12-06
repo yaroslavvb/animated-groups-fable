@@ -2501,6 +2501,9 @@ export function viewSplatRadius(domain, p, opts = null) {
     const domCap = Math.max(0.009, 0.125 * domRef) * Math.max(1, radiusScale);
     if (domCap < rMax) rMax = domCap;
   }
+  // (a brush asked narrower than the print's own, the pencil in the Jets: the most it may be is narrower by as much,
+  //  so that it is narrower by that much wherever a bound is what sets it)
+  if (radiusScale < 1) rMax *= radiusScale;
   const rMin = 0.006;
   return Math.max(rMin, Math.min(rMax, want));
 }

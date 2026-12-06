@@ -8881,8 +8881,75 @@ versions of the page built and run against it, all fail). Whole run on the mini:
 `tools/check.mjs`, 1355 checks, 1337 of the 1338 judged there pass, 17 `n/a` (frame timing).
 One check failed in the whole run, in a section this change does not touch (a rosette pinched out again ended at zoom 1.0000000000000007 where 1 is asked); its section passes when run alone, twice.
 
+**Live,** as commit `b9fa3013` (Sun 6 Dec 2026, pushed at 08:54), with the Unfold of the section before. GitHub
+Pages served the pages as `main` held them, byte for byte, at 08:56 (the page's SHA-256 begins `330703dd90ff`, the
+simplified page's `dbf85586e965`), and five sections pass against its address, 97 of 97 as each run prints its
+count: Unfold (23), Zip it up's steps and controls (26), its addresses and 20 surfaces (12), the picture first on a
+phone (33), the famous ones' sheet (3). Spacesheep version `41c64ec1858f`, put on top of `30a3b7c81805`: read back,
+it is this build's text.
+
+## The catalog: from one kind to the next; the pencil in the Jets (Sun 6 Dec 2026)
+
+Three notes of his of that morning (REQUESTS, the entries of 06:56, 07:00 and 07:08).
+
+> when looking at the catalog and going to the second level, I wanna be able to move between the cards. So like,
+> when in frieze groups, I wanna go right to get the wallpaper groups or left to go to rosette groups. [...] The
+> swipe should work on iPad, but also give a clickable UI element.
+
+> get rid of the close button and instead [...] The left button and the right button in the catalog move between
+> tiles, and then clicking outside of the card closes the card.
+
+- **Two arrows at the head's right**, where the cross stood, over an open bag: the kind before and the next, in the
+  list's order (spherical, rosettes, friezes, wallpapers, hyperbolic triangles, modular and cusped, funnels,
+  surfaces). 44 px each. At an end of the line the arrow is gray; the line does not wrap. The trays of the kind
+  stepped to come in from that side (0.2 s; not where motion is not wanted).
+- **A finger's sweep** across an open bag does the same: to the left for the next kind, to the right for the one
+  before. A sweep is at least 56 px across, less than 0.6 of that up or down, within 0.7 s (`SWIPE`, `famous.js`).
+  A sweep on the bags (the first level) does nothing, and no group is chosen by a sweep.
+- **No cross.** A tap or click beside the card closes it, as before, and so does Escape. On a phone the page shows
+  above the card (84 px on a 390 by 844 screen) to tap.
+- **Every bag opens**, also the friezes', which shows all its seven on the first level and so stayed shut until
+  now: his note reads the kinds in a line, the friezes among them.
+- Keys: Page Down and Page Up step as the arrows do. The arrow keys still go from key to key inside the bag, and
+  Backspace still leads back to the bags.
+
+> when I edit the jets, the splotches I give are too large. Make them smaller, like maybe, maybe make them, uh,
+> thirty percent smaller.
+
+- **The pencil in the Jets paints 0.7 as wide** as the Fluid print's brush (`JETS_PEN`, `fluid-loop.js`), a stroke
+  and a tap alike. Where a bound sets the brush (a small tile of a triangle group, the most a wallpaper lets it
+  be), the bound is narrower by as much, so the splotch is 0.7 of what it was on every surface tried: `4∗2`, where
+  he saw it, 0.176 for 0.252; `2222`, 0.098 for 0.140; `237`, 0.0150 for 0.0214. The Fluid print's brush is as it
+  was.
+
+### Choices of mine he has not judged
+
+- The cross is gone on the first level too, not only over an open bag.
+- The line of kinds ends at both ends; it does not wrap round.
+- The friezes' bag opens (seven keys on trays), so that the line has no gap.
+- The arrows are plain chevrons, not filled as the key back is.
+- Page Down and Page Up as the keys.
+- The pencil is narrower in the Jets only.
+
+### Not built
+
+- A sweep with the pencil (a pen's sweep slides nothing; its taps press the arrows).
+- A sweep on a trackpad.
+- The kind's name is not written at the head; a reader hears it on each arrow.
+- Not tried: the iPad itself, a phone in the hand, Safari. The sweep was tried with touches made by Chrome.
+
+### Checks
+
+Two sections of `tools/check.mjs`: the catalog's arrows and sweep (17 checks: a desk, a screen of an iPad's size, a
+phone), the pencil (2). Ten wrong versions of the page built and run against them, nine fail and the tenth (the friezes' bag kept shut) stops its section at a press that cannot land. Five older checks of the
+catalog were brought to the head as it is now (no cross, eight bags that open). Whole run on the mini: `node
+--test` 755 of 755; `tools/check.mjs`, 1372 checks, 1355 of the 1356 judged there pass, 16 `n/a` (frame timing). The one failure is in a section this change does not touch (a tap on a cone point of the toy's figure landed beside it); that section passes when run alone, twice.
+
 ## Choices of mine he has not judged
 
+- The catalog's arrows and the Jets' pencil (Sun 6 Dec 2026): no cross on the first level either; the line of
+  kinds does not wrap; the friezes' bag opens; plain chevrons; Page Down and Page Up; the pencil narrower in the
+  Jets only. The list is in that section.
 - Unfold (Sun 6 Dec 2026): "cut button" read as the Zip button, which moved to the lower left; a view over the
   whole screen, not in place; it unfolds by itself once, Tile is asked for; the Paisley print; the button on the
   kaleidoscopes too; no sentence on the screen; the icon. The list is in that section.
@@ -9197,6 +9264,8 @@ One check failed in the whole run, in a section this change does not touch (a ro
 
 ## Not built
 
+- Of the catalog's arrows (Sun 6 Dec 2026): a sweep with the pencil or on a trackpad; the kind's name at the head.
+  The list is in that section.
 - Of Unfold (Sun 6 Dec 2026): the tile at the shape the Length and Twist cards have set; The Folding's other cuts
   and prints; an Unfold on the simplified page. The list is in that section.
 - Of the rosette's Surface and Zip it up (Sun 6 Dec 2026): a look of its own for an open stretch of rim; the

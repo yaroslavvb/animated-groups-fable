@@ -4769,7 +4769,7 @@ function typeInfinity(field) {
 // The book at the field's end opens the sheet (famous.js): the kinds as bags, then one bag's groups on trays.
 // Whether a group opens here is asked of the reader above, and one that does is put on the page as a typed
 // surface is. The field then says it as the list writes it (ff∞, which the page's own order would write ∞ff).
-const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous'), back: $('famous-back'), close: $('famous-close'), body: $('famous-body'), list: $('famous-list') }, {
+const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous'), back: $('famous-back'), close: $('famous-close'), steps: $('famous-steps'), prev: $('famous-prev'), next: $('famous-next'), body: $('famous-body'), list: $('famous-list') }, {
   read: (ascii) => { const r = parseSignature(ascii); return r.orders ? { text: sigTextOf(r) } : { error: r.error || '' }; },
   current: () => (m ? sigText(m) : ''),
   onOpen: () => { closePrintMenu(false); hostFoot(); },
@@ -4793,7 +4793,7 @@ if (famous) {
 if (famous && typeof document !== 'undefined') {
   const famousDlg = $('famous');
   const famousBody = $('famous-body');
-  const CAT_SEL = '.famous-mini, .famous-sign:not(:disabled), .famous-tile, #famous-back, #famous-close, #famous-key';
+  const CAT_SEL = '.famous-mini, .famous-sign:not(:disabled), .famous-tile, #famous-back, #famous-prev, #famous-next, #famous-key';
   const PEN_SLOP = 16;
   let penDown = null;
   let penSynth = false;
@@ -5440,6 +5440,7 @@ registerApi({
     open: () => famous.open(),
     close: () => famous.close(),
     back: () => famous.back(),
+    step: (d) => famous.step(d),
     go: (c, s) => famous.go(c, s),
     state: () => famous.state(),
     tree: () => {

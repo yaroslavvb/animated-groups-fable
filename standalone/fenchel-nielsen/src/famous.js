@@ -537,8 +537,10 @@ function signSvg(name) {
  * opts: read (as for famousTree), current() (the signature on the page, as the page writes it), onChoose(entry)
  * (put it on the page), onOpen() (before the sheet comes up), from (what a closing sheet hands the focus back to).
  */
+/** A finger's sweep across an open bag (createFamous): how far across at least, how steep at most, how long at most. */
+export const SWIPE = { far: 56, slope: 0.6, ms: 700 };
 export function createFamous(els, { read, current = () => '', onChoose, onOpen = null, from = null } = {}) {
-  let tree = null, open = false, at = null, focusOn = null, laid = null;
+  let tree = null, open = false, at = null, focusOn = null, laid = null, keepOn = null;
   let lastRoom = null;
   let bagCache = null;            // { cols, rows, minis: [{ el, entry, hue }], bags: [{ el, cat }] }
   const trayCache = new Map();    // `${catId}|${cut}` -> { rows, tiles: [{ el, entry }] }
@@ -603,8 +605,10 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     });
     const sg = el('button', 'famous-sign'); sg.type = 'button';
     sg.dataset.cell = '4'; sg.dataset.sign = look.sign; sg.dataset.open = c.id; sg.dataset.more = more ? '1' : '0';
-    sg.disabled = !more;
-    sg.setAttribute('aria-label', more ? `${c.title}: all ${c.n} groups` : `${c.title}: all ${c.n} are shown here`);
+    // (every bag opens since Sun 6 Dec 2026, also one that shows all it has, the friezes': his note of 06:56 reads
+    //  the kinds in a line, "when in frieze groups, I wanna go right to get the wallpaper groups")
+    sg.disabled = !c.n;
+    sg.setAttribute('aria-label', `${c.title}: all ${c.n} groups`);
     sg.append(signSvg(look.sign));
     b.append(sg);
     if (c.entries.some((e) => e.live && e.text === now)) b.dataset.here = '1';
@@ -717,13 +721,16 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       board.replaceChildren(...cached.rows);
     }
     els.back.hidden = !c;
+    syncSteps();
     els.body.scrollTop = 0;
     // (the focus: the sign of the bag a step back came out of; or the group on the page, or its bag's sign; or the first)
     const all = items();
     const hereBag = board.querySelector('.famous-bag[data-here="1"]');
     const want = (focusOn && all.find((b) => b.dataset.open === focusOn)) || all.find((b) => b.getAttribute('aria-current') === 'true')
-      || (hereBag && all.find((b) => hereBag.contains(b))) || all[0] || els.close;
+      || (hereBag && all.find((b) => hereBag.contains(b))) || all[0] || null;
     focusOn = null;
+    if (open && keepOn && !keepOn.disabled && !keepOn.hidden) { try { keepOn.focus({ preventScroll: true }); } catch { /* no matter */ } keepOn = null; return; }
+    keepOn = null;
     if (open && want) { try { want.focus({ preventScroll: true }); } catch { /* an older browser: no matter */ } }
   }
   /** The window has another size: the bags and the trays are measured again, and laid again where their rows change. */
@@ -742,10 +749,35 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       board.style.setProperty('--tile', L.key + 'px');
     }
   }
+  /** The kind before the open bag's and the next, in the list's order (null at an end, and with no bag open). */
+  const beside = (dir) => { if (!at || !tree) return null; const i = tree.cats.findIndex((c) => c.id === at), c = i < 0 ? null : tree.cats[i + dir]; return c && c.n ? c : null; };
+  function syncSteps() {
+    if (!els.steps) return;
+    els.steps.hidden = !at;
+    for (const [b, dir, word] of [[els.prev, -1, 'The kind before'], [els.next, 1, 'The next kind']]) {
+      if (!b) continue;
+      const c = beside(dir);
+      b.disabled = !c;
+      b.setAttribute('aria-label', c ? `${word}: ${c.title}` : `${word}: none, this is the ${dir < 0 ? 'first' : 'last'}`);
+    }
+  }
+  /** A step along: from an open bag to the kind before it (-1) or the next (1). Its trays come in from that side. */
+  function step(dir, by = null) {
+    const c = open ? beside(dir) : null;
+    if (!c) return false;
+    at = c.id; keepOn = by;
+    render();
+    board.removeAttribute('data-from');
+    void board.offsetWidth;                                                 // (the animation starts again)
+    board.dataset.from = dir > 0 ? 'right' : 'left';
+    if (by && by.disabled) { const other = by === els.prev ? els.next : els.prev; if (other && !other.disabled) { try { other.focus({ preventScroll: true }); } catch { /* no matter */ } } }
+    return true;
+  }
   /** A step out: from an open bag to the bags. */
   function back() {
     if (!open || !at) return;
     focusOn = at; at = null;
+    board.removeAttribute('data-from');
     render();
   }
   function close() {
@@ -755,7 +787,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (from && typeof from.focus === 'function') { try { from.focus({ preventScroll: true }); } catch { /* no matter */ } }
   }
   /** A bag that opens: one the list has, with more groups than the bag shows. */
-  const opens = (cat) => { const c = cat && tree ? tree.cats.find((x) => x.id === cat) : null; return !!c && hasMore(c); };
+  const opens = (cat) => { const c = cat && tree ? tree.cats.find((x) => x.id === cat) : null; return !!c && c.n > 0; };
   function show() {
     if (open) return;
     if (!tree) tree = famousTree(read);
@@ -773,7 +805,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (open) render();
   }
   function press(b) {
-    if (b.dataset.open) { if (!b.disabled && opens(b.dataset.open)) { at = b.dataset.open; render(); } return; }
+    if (b.dataset.open) { if (!b.disabled && opens(b.dataset.open)) { at = b.dataset.open; board.removeAttribute('data-from'); render(); } return; }
     if (!b.dataset.id) return;
     const e = tree.entries.find((x) => x.id === b.dataset.id);
     if (!e || !e.live) return;                                               // (one the page does not draw is a link: the tap follows it)
@@ -808,13 +840,15 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     press(b);
   });
   els.back.addEventListener('click', () => { if (!recentPenDup(els.back)) back(); });
-  els.close.addEventListener('click', () => { if (!recentPenDup(els.close)) close(); });
+  if (els.close) els.close.addEventListener('click', () => { if (!recentPenDup(els.close)) close(); });
+  if (els.prev) els.prev.addEventListener('click', () => { if (!recentPenDup(els.prev)) step(-1, els.prev); });
+  if (els.next) els.next.addEventListener('click', () => { if (!recentPenDup(els.next)) step(1, els.next); });
   // (a tap beside the sheet shuts it: the dialog itself is the ground round the sheet)
   dlg.addEventListener('click', (ev) => { if (ev.target === dlg && !recentPenDup(dlg)) close(); });
   dlg.addEventListener('pointerdown', (ev) => {
     if (ev.pointerType !== 'pen' || ev.isPrimary === false) return;
     const b = keyAt(ev.target);
-    const hit = b || (ev.target instanceof Element && ev.target.closest('.famous-back')) || (ev.target instanceof Element && ev.target.closest('.famous-shut')) || (ev.target === dlg ? dlg : null);
+    const hit = b || (ev.target instanceof Element && ev.target.closest('.famous-back')) || (ev.target instanceof Element && ev.target.closest('.famous-shut')) || (ev.target instanceof Element && ev.target.closest('.famous-step')) || (ev.target === dlg ? dlg : null);
     if (!hit) return;
     activePen = { id: ev.pointerId, hit, x: ev.clientX, y: ev.clientY };
   });
@@ -825,7 +859,8 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 14) return;
     const hit = start.hit;
     if (hit === els.back) { notePenPress(els.back); back(); return; }
-    if (hit === els.close) { notePenPress(els.close); close(); return; }
+    if (els.close && hit === els.close) { notePenPress(els.close); close(); return; }
+    if (hit === els.prev || hit === els.next) { if (!hit.disabled) { notePenPress(hit); step(hit === els.prev ? -1 : 1, hit); } return; }
     if (hit === dlg) { if (ev.target === dlg) { notePenPress(dlg); close(); } return; }
     if (hit.isConnected !== false) { notePenPress(hit); press(hit); }
   });
@@ -852,6 +887,8 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     const to = (b) => { if (b) { b.focus(); if (b.scrollIntoView) b.scrollIntoView({ block: 'nearest' }); } ev.preventDefault(); };
     if (ev.key === 'Escape') { close(); ev.preventDefault(); return; }
     if (ev.key === 'Backspace') { if (at) back(); ev.preventDefault(); return; }
+    // (Page Down and Page Up: the next kind and the one before, as the two arrows of the head)
+    if (ev.key === 'PageDown' || ev.key === 'PageUp') { if (at) step(ev.key === 'PageDown' ? 1 : -1); ev.preventDefault(); return; }
     if (!['Home', 'End', 'ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(ev.key)) return;
     const L = lines(), flat = L.flatMap((l) => l.of);
     if (!flat.length) return;
@@ -873,17 +910,32 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   //  preserve <= 8 px touch slop so Apple Pencil / finger taps never lose synthesized clicks to preventDefault)
   let touchX0 = 0;
   let touchY0 = 0;
+  let touchT0 = 0;
+  let touchIn = false;
   let hasTouch0 = false;
+  const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   dlg.addEventListener('touchstart', (ev) => {
     if (ev.touches && ev.touches.length === 1) {
       touchX0 = ev.touches[0].clientX;
       touchY0 = ev.touches[0].clientY;
+      touchT0 = clock();
+      touchIn = ev.target instanceof Element && !!ev.target.closest('.famous-sheet');
       hasTouch0 = true;
     } else {
       hasTouch0 = false;
     }
   }, { passive: true });
-  dlg.addEventListener('touchend', () => { hasTouch0 = false; }, { passive: true });
+  // (a finger that sweeps across an open bag goes to the next kind, or the one before: his note of Sun 6 Dec 2026,
+  //  06:56, "The swipe should work on iPad". A sweep: at least SWIPE.far px across, less than SWIPE.slope of that up
+  //  or down, within SWIPE.ms. Past 8 px the touch's moves are held from the page, so no click follows it)
+  dlg.addEventListener('touchend', (ev) => {
+    const was = hasTouch0;
+    hasTouch0 = false;
+    if (!was || !touchIn || !at || !ev.changedTouches || ev.changedTouches.length !== 1 || (ev.touches && ev.touches.length)) return;
+    const dx = ev.changedTouches[0].clientX - touchX0, dy = ev.changedTouches[0].clientY - touchY0;
+    if (Math.abs(dx) < SWIPE.far || Math.abs(dy) > SWIPE.slope * Math.abs(dx) || clock() - touchT0 > SWIPE.ms) return;
+    step(dx < 0 ? 1 : -1);
+  }, { passive: true });
   dlg.addEventListener('touchcancel', () => { hasTouch0 = false; }, { passive: true });
   const holdWheel = (ev) => {
     const inBody = ev.target instanceof Element && ev.target.closest('.famous-body');
@@ -902,7 +954,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   if (typeof window !== 'undefined') window.addEventListener('resize', relay, { passive: true });
 
   return {
-    open: show, close, back, go, relay,
+    open: show, close, back, go, relay, step: (dir) => step(dir < 0 ? -1 : 1),
     warm: () => {
       if (!tree) tree = famousTree(read);
       // Pre-build the 8 bags + 64 mini keys + 8 SVGs off-DOM during idle slack so the first catalog open skips DOM/SVG creation!
@@ -937,6 +989,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     /** For the checks: where the sheet stands and what it shows. */
     state: () => ({
       open, level: at ? 1 : 0, cat: at,
+      before: beside(-1) ? beside(-1).id : null, after: beside(1) ? beside(1).id : null, from: board.dataset.from || '',
       cols: laid ? laid.cols : 0,
       key: laid && laid.level === 1 ? laid.key : 0,
       fits: laid && laid.level === 1 ? laid.fits : true,

@@ -7315,12 +7315,12 @@ const famousSheet = (pg) => pg.evaluate(() => {
     // it is filled, the chevron's colour and whether it stands on the face, how far the face is from the head's left
     // edge, how far the place to press is from the cross (reach), how near the nearest tray or tray's sign comes to
     // the face, and what else stands in the head between the face and the cross)
-    headSigns: head.querySelectorAll('svg, [data-sign]').length - head.querySelectorAll('#famous-back svg, #famous-close svg').length,
+    headSigns: head.querySelectorAll('svg, [data-sign]').length - head.querySelectorAll('#famous-back svg, #famous-steps svg').length,
     back: back.hidden ? null : (() => {
-      const q = r(back), hd = r(head), face = getComputedStyle(back, '::before'), near = [...d.querySelectorAll('.famous-tray, .famous-mark')].map(r), x = r(document.getElementById('famous-close'));
+      const q = r(back), hd = r(head), face = getComputedStyle(back, '::before'), near = [...d.querySelectorAll('.famous-tray, .famous-mark')].map(r), x = r(document.getElementById('famous-steps'));
       const fw = parseFloat(face.width), k = { left: q.left + parseFloat(face.left), top: q.top + parseFloat(face.top) }; k.right = k.left + fw; k.bottom = k.top + parseFloat(face.height);
       const gap = (t) => Math.max(t.left - k.right, k.left - t.right, t.top - k.bottom, k.top - t.bottom);
-      const between = [...head.children].filter((el) => el !== back && el.id !== 'famous-close').map(r), chev = r(back.querySelector('svg'));
+      const between = [...head.children].filter((el) => el !== back && el.id !== 'famous-steps').map(r), chev = r(back.querySelector('svg'));
       return { size: Math.min(q.width, q.height), left: Math.round((k.left - hd.left) * 10) / 10, face: Math.round(fw), filled: /gradient/.test(face.backgroundImage), ink: getComputedStyle(back).color, onFace: chev.left >= k.left && chev.right <= k.right && chev.top >= k.top && chev.bottom <= k.bottom, reach: Math.round(x.left - q.right), clear: near.length ? Math.round(Math.min(...near.map(gap)) * 10) / 10 : null, between: between.length, tall: between.length ? Math.max(...between.map((b) => b.height)) : 0 };
     })(),
     // (the focus: a symbol or a key by its group's id, a bag's sign as "sign:" and its kind)
@@ -7419,9 +7419,9 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   ok(new Set(s.bags.map((b) => b.sign)).size === 8 && bags.every((b) => b.svg && b.signMid < 1.5 && b.signSize >= 30 && b.over === 0 && b.inside && b.opacity === '1' && b.transform === 'none') && s.bags.map((b) => b.peek.length).join() === '8,8,7,8,8,8,8,8' && bags.map((b) => b.n).join() === '8,8,7,8,8,8,8,8' && s.tight >= 0, 'each bag is a tray: a sign of its own in the middle, and round it up to eight of its groups\' symbols, none over another and none cut', `(signs: ${s.bags.map((b) => b.sign).join(' ')}; the tightest symbol has ${s.tight} px to spare)`);
   {
     const opens = bags.filter((b) => !b.sign.off), shut = bags.filter((b) => b.sign.off);
-    ok(bags.every((b) => b.sign.tag === 'BUTTON' && b.sign.label.length > 8) && opens.map((b) => b.cat).join() === 'spherical,rosettes,wallpapers,hyperbolic-triangles,modular-cusped,funnels-schottky,surfaces-moduli' && opens.every((b) => b.sign.more === '1' && !b.sign.flat && b.sign.cursor === 'pointer' && /all \d+ groups$/.test(b.sign.label))
-      && shut.map((b) => b.cat).join() === 'friezes' && shut.every((b) => b.sign.more === '0' && b.sign.flat && b.sign.gray < 30 && b.sign.cursor === 'default' && /are shown here$/.test(b.sign.label)) && s.bags.map((b) => (b.more ? 1 : 0)).join('') === '11011111',
-    'the sign in a bag\'s middle is the button that opens it, in seven bags; in the one that shows all it has, the friezes\' seven, it is gray and flat and cannot be pressed', `(gray sign: ${shut.map((b) => b.cat).join(', ')}; its colour differs by ${shut.map((b) => Math.round(b.sign.gray)).join(' and ')} of 255 between its channels)`);
+    ok(bags.every((b) => b.sign.tag === 'BUTTON' && b.sign.label.length > 8) && opens.map((b) => b.cat).join() === 'spherical,rosettes,friezes,wallpapers,hyperbolic-triangles,modular-cusped,funnels-schottky,surfaces-moduli' && opens.every((b) => !b.sign.flat && b.sign.cursor === 'pointer' && /all \d+ groups$/.test(b.sign.label))
+      && shut.length === 0 && s.bags.map((b) => (b.more ? 1 : 0)).join('') === '11011111',
+    'the sign in a bag\'s middle is the button that opens it, in all eight bags: also in the one that shows all it has, the friezes\' seven, since his note of Sun 6 Dec 2026, 06:56 ("when in frieze groups, I wanna go right to get the wallpaper groups or left to go to rosette groups")', `(${opens.length} open)`);
   }
   ok(s.bags.filter((b) => b.here).map((b) => b.cat).join() === 'surfaces-moduli' && s.focus === '3333' && !s.ring && bags.find((b) => b.cat === 'surfaces-moduli').stronger && bags.every((b) => b.outline === 'none')
     && (await F.evaluate(() => { const m = [...document.querySelectorAll('.famous-mini[aria-current="true"]')]; return m.length === 1 && m[0].textContent === '3333' && m[0].closest('.famous-bag').dataset.cat === 'surfaces-moduli'; })),
@@ -7443,14 +7443,14 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   await openBy(F);
   s = await famousSheet(F);
   ok(s.up && s.level === 0 && s.focus === 'wp-o' && s.bags.filter((b) => b.here).map((b) => b.cat).join() === 'wallpapers', 'opened again, the sheet shows the bags, and the symbol of the group now on the page is the filled one, with the focus');
-  await F.click('.famous-sign[data-open="friezes"]', { force: true }); await waitFrames(F, 2);
+  await F.click('.famous-sign[data-open="friezes"]'); await waitFrames(F, 2);
   const gray = await famousSheet(F);
-  await F.evaluate(() => window.fn.famous.go('friezes')); await waitFrames(F, 2);
+  await F.evaluate(() => window.fn.famous.go('no-such-kind')); await waitFrames(F, 2);
   const gray2 = await famousSheet(F);
   await toBag(F, 'modular-cusped');
   s = await famousSheet(F);
   let keys = await keysOf(F);
-  ok(gray.level === 0 && gray.up && gray2.level === 0 && s.level === 1 && s.cat === 'modular-cusped' && s.keys.length === 18 && s.n === 18 && s.backUp && s.trays.map((t) => t.id + ':' + t.sign + ':' + t.n).join(' ') === 'hecke:modular:5 cusps:ideal:3 congruence:triangle:3 roomy:horn:7' && s.cut === '2/2 2/2' && s.focus === 'star-23i', 'a gray sign opens nothing, pressed or asked by its name; the sign of a bag with more opens it: its eighteen groups, each a key, on four trays, each tray under a sign of its own', `(${s.trays.map((t) => t.id + ' ' + t.n).join(', ')}; rows of trays/lines: ${s.cut})`);
+  ok(gray.level === 1 && gray.cat === 'friezes' && gray.keys.length === 7 && gray.up && gray2.level === 0 && s.level === 1 && s.cat === 'modular-cusped' && s.keys.length === 18 && s.n === 18 && s.backUp && s.trays.map((t) => t.id + ':' + t.sign + ':' + t.n).join(' ') === 'hecke:modular:5 cusps:ideal:3 congruence:triangle:3 roomy:horn:7' && s.cut === '2/2 2/2' && s.focus === 'star-23i', 'the friezes\' sign opens their seven; a kind the list does not have opens nothing; the sign of a bag with more opens it: its eighteen groups, each a key, on four trays, each tray under a sign of its own', `(${s.trays.map((t) => t.id + ' ' + t.n).join(', ')}; rows of trays/lines: ${s.cut})`);
   // (his notes of Fri 4 Dec 2026. 14:08: "there's an icon at the top signifying the class. clicking on the icon should
   // take me back to the higher level of the catalog." About 14:30: "there's an icon of the group category at the top, but
   // the icon is sort of crowding the rest of the group. Maybe get rid of the icon and just have something that indicates
@@ -7528,9 +7528,10 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   await F.mouse.click(Math.max(8, s.box[0] - 60), s.box[1] + 30); await waitFamousClosed(F);
   const beside = await famousSheet(F);
   await openBy(F);
-  await F.click('#famous-close'); await waitFamousClosed(F);
+  const cross = await F.evaluate(() => !!document.getElementById('famous-close') || !!document.querySelector('#famous .famous-shut'));
+  await F.keyboard.press('Escape'); await waitFamousClosed(F);
   s = await famousSheet(F);
-  ok(!beside.up && !s.up && (await state(F)).sig === '2*2', 'a tap beside the card shuts it, and so does the cross at its head');
+  ok(!beside.up && !s.up && !cross && (await state(F)).sig === '2*2', 'a tap beside the card shuts it, and so does Escape; there is no cross at its head (his note of Sun 6 Dec 2026, 07:00: "get rid of the close button ... clicking outside of the card closes the card")');
   await sheetAt(F, 'hyperbolic-triangles');
   s = await famousSheet(F);
   const tri = [s.keys.length, s.trays.map((t) => t.sign).join(' '), s.cut, s.trayAt, s.fits && s.trayOk && s.overlap === 0 && s.mid <= 1];
@@ -7595,8 +7596,8 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     ok(p.bags.length === 8 && p.cols === 2 && p.rows.join() === '2,2,2,2' && p.fits && p.wide <= 0 && p.overlap === 0 && p.inside && p.mid <= 1 && p.words.length === 0 && p.tight >= 0 && pb.every((b) => b.h >= 118 && b.w >= 150 && b.over === 0 && b.inside && b.signMid < 1.5), 'the eight bags stand two a row and fill the sheet with nothing to scroll; nothing in one is cut or sticks out', `(bags of ${Math.round(pb[0].w)} by ${Math.round(pb[0].h)} px; the tightest symbol has ${p.tight} px to spare)`);
     ok(pb.every((b) => b.miniW >= 44 && b.miniH >= 40 && b.signSize >= 40), 'a symbol in a bag is pressed by itself, and so is the bag\'s sign: each is as large as a finger needs', `(symbols of ${Math.round(Math.min(...pb.map((b) => b.miniW)))} by ${Math.round(Math.min(...pb.map((b) => b.miniH)))} px, signs of ${Math.round(Math.min(...pb.map((b) => b.signSize)))} px, at their smallest)`);
     lightCol = await P.evaluate(() => { const g = (q, k) => getComputedStyle(document.querySelector(q))[k]; return { dark: getComputedStyle(document.getElementById('famous')).getPropertyValue('--f-dark').trim(), ink: g('.famous-mini:not([aria-current])', 'color'), ground: g('.famous-mini:not([aria-current])', 'backgroundColor') }; });
-    const hit = await P.evaluate(() => [['famous-back', true], ['famous-close', false]].map(([id, hid]) => { const b = document.getElementById(id); if (hid) b.hidden = false; const r = b.getBoundingClientRect(); if (hid) b.hidden = true; return Math.min(r.width, r.height); }));
-    ok(hit.every((d) => d >= 44), 'the key back and the cross at its head are 44 px across', `(${hit.join(' and ')} px)`);
+    const hit = await P.evaluate(() => { const st = document.getElementById('famous-steps'), bk = document.getElementById('famous-back'), was = [st.hidden, bk.hidden]; st.hidden = false; bk.hidden = false; const out = ['famous-back', 'famous-prev', 'famous-next'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return Math.min(r.width, r.height); }); st.hidden = was[0]; bk.hidden = was[1]; return out; });
+    ok(hit.every((d) => d >= 44), 'the key back and the two arrows at its head are 44 px across', `(${hit.join(', ')} px)`);
     await P.tap('.famous-mini[data-id="frieze-22i"]'); await rest(P);
     const fr = await state(P);
     p = await famousSheet(P);
@@ -7699,10 +7700,10 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
     const { ctx: dc, page: D } = await open({ ...phone, colorScheme: 'dark' }, 'k=23i', true, true);
     await rest(D);
     await openBy(D, 'tap');
-    const col = await D.evaluate(() => { const g = (q, k) => getComputedStyle(document.querySelector(q))[k], d = document.getElementById('famous'); return { dark: getComputedStyle(d).getPropertyValue('--f-dark').trim(), top: getComputedStyle(d).getPropertyValue('--f-top').trim(), ink: g('.famous-mini:not([aria-current])', 'color'), ground: g('.famous-mini:not([aria-current])', 'backgroundColor'), here: g('.famous-mini[aria-current="true"]', 'color'), gray: g('.famous-sign:disabled', 'backgroundColor'), grayInk: g('.famous-sign:disabled', 'color') }; });
+    const col = await D.evaluate(() => { const g = (q, k) => getComputedStyle(document.querySelector(q))[k], d = document.getElementById('famous'); return { dark: getComputedStyle(d).getPropertyValue('--f-dark').trim(), top: getComputedStyle(d).getPropertyValue('--f-top').trim(), ink: g('.famous-mini:not([aria-current])', 'color'), ground: g('.famous-mini:not([aria-current])', 'backgroundColor'), here: g('.famous-mini[aria-current="true"]', 'color') }; });
     await toBag(D, 'modular-cusped', 'tap');
     const colK = await D.evaluate(() => { const g = (q, k) => getComputedStyle(document.querySelector(q))[k]; return { ink: g('.famous-tile:not([aria-current])', 'color'), cur: g('.famous-tile[aria-current="true"]', 'color'), mark: g('.famous-mark', 'color') }; });
-    ok(lightCol && lightCol.dark === '0' && lumOf(lightCol.ground) > 0.85 && lumOf(lightCol.ink) < 0.5 && col.dark === '1' && col.top === '#1e1e26' && lumOf(col.ground) < 0.45 && lumOf(col.ink) > 0.7 && lumOf(col.ink) - lumOf(col.ground) > 0.4 && lumOf(col.here) < 0.2 && lumOf(colK.ink) > 0.7 && lumOf(colK.cur) < 0.2 && lumOf(colK.mark) < 0.2 && lumOf(col.gray) < 0.45 && lumOf(col.grayInk) - lumOf(col.gray) > 0.15, 'dark: the sheet is dark with light symbols, as the page is (in the light it is light, with dark ones); the group on the page is filled light, with dark letters, the trays\' signs likewise; and a gray sign is a dark gray there', `(a symbol ${col.ink} on ${col.ground}; the filled key's letters ${colK.cur}; a gray sign ${col.grayInk} on ${col.gray}; in the light ${lightCol ? lightCol.ink + ' on ' + lightCol.ground : '?'})`);
+    ok(lightCol && lightCol.dark === '0' && lumOf(lightCol.ground) > 0.85 && lumOf(lightCol.ink) < 0.5 && col.dark === '1' && col.top === '#1e1e26' && lumOf(col.ground) < 0.45 && lumOf(col.ink) > 0.7 && lumOf(col.ink) - lumOf(col.ground) > 0.4 && lumOf(col.here) < 0.2 && lumOf(colK.ink) > 0.7 && lumOf(colK.cur) < 0.2 && lumOf(colK.mark) < 0.2, 'dark: the sheet is dark with light symbols, as the page is (in the light it is light, with dark ones); the group on the page is filled light, with dark letters, the trays\' signs likewise (no bag has a gray sign since Sun 6 Dec 2026: every bag opens)', `(a symbol ${col.ink} on ${col.ground}; the filled key's letters ${colK.cur}; in the light ${lightCol ? lightCol.ink + ' on ' + lightCol.ground : '?'})`);
     await dc.close();
   }
   {
@@ -11998,6 +11999,124 @@ section('his note of Sat 5 Dec 2026, 23:25: a pen\'s tap is a tap: it puts the c
 }, 6);
 
 // ---- dark
+// ---- the catalog: from one kind to the next (his notes of Sun 6 Dec 2026, 06:56 and 07:00)
+section('his notes of Sun 6 Dec 2026, 06:56 and 07:00: in an open bag of the catalog two arrows and a finger\'s sweep go to the kind before and the next; no cross', async () => {
+  const fs = (pg) => pg.evaluate(() => {
+    const s = window.fn.famous.state(), box = (id) => { const e = document.getElementById(id); if (!e) return null; const q = e.getBoundingClientRect(); return { w: q.width, h: q.height, left: q.left, right: q.right, top: q.top, off: !!e.disabled, seen: q.width > 0 && getComputedStyle(e).visibility !== 'hidden', name: e.getAttribute('aria-label') || '' }; };
+    const sheet = document.querySelector('#famous .famous-sheet').getBoundingClientRect(), a = document.activeElement;
+    return { open: s.open, level: s.level, cat: s.cat, before: s.before, after: s.after, from: s.from, keys: s.keys.length, prev: box('famous-prev'), next: box('famous-next'), back: box('famous-back'), cross: !!document.getElementById('famous-close') || !!document.querySelector('#famous .famous-shut'), sheet: { left: sheet.left, right: sheet.right, top: sheet.top, bottom: sheet.bottom }, focus: a ? a.id || (a.dataset && (a.dataset.id || a.dataset.open)) || '' : '', anim: document.getElementById('famous-list').getAnimations().length };
+  });
+  const still = async (pg) => { await pg.waitForFunction(() => document.getElementById('famous').getAnimations({ subtree: true }).length === 0, null, { timeout: 8000 }); await waitFrames(pg, 2); };
+  let { ctx, page: F } = await open({ viewport: { width: 1280, height: 800 } }, 'k=2222', true, true);
+  await rest(F);
+  await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open); await still(F);
+  let s = await fs(F);
+  ok(s.open && s.level === 0 && !s.cross && !s.prev.seen && !s.next.seen && s.sheet.top > 40 && s.sheet.left > 40, 'the catalog\'s first level has no cross and no arrows: the bags alone, on a card with the page round it to tap', `(the card from ${Math.round(s.sheet.left)}, ${Math.round(s.sheet.top)})`);
+  await F.click('.famous-sign[data-open="friezes"]'); await still(F);
+  s = await fs(F);
+  ok(s.level === 1 && s.cat === 'friezes' && s.keys === 7 && s.prev.seen && s.next.seen && !s.prev.off && !s.next.off && s.prev.w >= 44 && s.prev.h >= 44 && s.next.w >= 44 && s.next.h >= 44 && s.prev.right <= s.next.left + 1 && s.next.right <= s.sheet.right && s.next.right > s.sheet.right - 30 && s.back.seen && s.back.right <= s.prev.left + 1 && !s.cross, 'the friezes\' bag opens (its seven groups), and at the head\'s right, where the cross stood, are two arrows, 44 px each', `(${Math.round(s.prev.w)} and ${Math.round(s.next.w)} px)`);
+  ok(/^The kind before: Rosettes/.test(s.prev.name) && /^The next kind: Wallpaper Groups/.test(s.next.name) && s.before === 'rosettes' && s.after === 'wallpapers', 'they are named for a reader by where they lead: from the friezes, left to the rosettes and right to the wallpaper groups ("when in frieze groups, I wanna go right to get the wallpaper groups or left to go to rosette groups")', `("${s.prev.name}" | "${s.next.name}")`);
+  await F.click('#famous-next'); await waitFrames(F, 1);
+  const mid = await fs(F);
+  await still(F); s = await fs(F);
+  ok(s.cat === 'wallpapers' && s.keys === 17 && s.from === 'right' && mid.anim >= 1 && s.focus === 'famous-next' && s.level === 1, 'the right arrow: the wallpaper groups, their trays coming in from the right; the keyboard stays on the arrow', `(${s.keys} keys; focus on ${s.focus})`);
+  await F.click('#famous-prev'); await still(F); await F.click('#famous-prev'); await still(F);
+  s = await fs(F);
+  ok(s.cat === 'rosettes' && s.from === 'left' && s.focus === 'famous-prev' && s.keys === 12, 'the left arrow twice: the friezes, then the rosettes, from the left', `(${s.keys} keys)`);
+  await F.click('#famous-prev'); await still(F);
+  s = await fs(F);
+  const first = s.cat === 'spherical' && s.prev.off && !s.next.off && /none, this is the first$/.test(s.prev.name) && s.focus === 'famous-next';
+  await F.keyboard.press('PageUp'); await waitFrames(F, 2);
+  const stays = (await fs(F)).cat === 'spherical';
+  const seenCats = [s.cat];
+  for (let i = 0; i < 7; i++) { await F.keyboard.press('PageDown'); await waitFrames(F, 2); seenCats.push((await fs(F)).cat); }
+  await still(F); s = await fs(F);
+  ok(first && stays && seenCats.join() === 'spherical,rosettes,friezes,wallpapers,hyperbolic-triangles,modular-cusped,funnels-schottky,surfaces-moduli' && s.next.off && !s.prev.off && /none, this is the last$/.test(s.next.name), 'the kinds are read in a line, from the first to the last and no further: at an end its arrow is gray; Page Down and Page Up step as the arrows do', `(${seenCats.join(' ')})`);
+  await F.keyboard.press('PageDown'); await waitFrames(F, 2);
+  await F.keyboard.press('Home'); await waitFrames(F, 1);
+  const f0 = (await fs(F)).focus;
+  await F.keyboard.press('ArrowRight'); await waitFrames(F, 1);
+  s = await fs(F);
+  ok(s.cat === 'surfaces-moduli' && f0 && s.focus && s.focus !== f0 && !/^famous-/.test(s.focus), 'the arrow keys still go from key to key within the bag', `(${f0} to ${s.focus})`);
+  await F.click('#famous-back'); await still(F);
+  s = await fs(F);
+  ok(s.level === 0 && !s.prev.seen && !s.next.seen && s.from === '', 'the key back leads to the bags, where the arrows are gone again');
+  await F.evaluate(() => window.fn.famous.go('rosettes')); await still(F);
+  await F.click('#famous-next'); await still(F); await F.click('#famous-next'); await still(F);
+  await F.click('.famous-tile[data-id="wp-333"]'); await F.waitForFunction(() => !window.fn.famous.state().open); await rest(F);
+  ok((await state(F)).sig === '333', 'a key of a bag stepped to chooses its group', `(${(await state(F)).sig})`);
+  await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open); await still(F);
+  s = await fs(F);
+  await F.mouse.click(Math.round(s.sheet.left / 2), Math.round(s.sheet.top / 2)); await F.waitForFunction(() => !window.fn.famous.state().open);
+  ok(s.level === 1 && s.cat === 'wallpapers' && !(await fs(F)).open, 'opened again it is where it was left, and a click outside the card closes it ("clicking outside of the card closes the card")');
+  await ctx.close();
+
+  // a finger, on a screen the size of an iPad's and on a phone's
+  for (const [what, view] of [['an iPad', { viewport: { width: 1024, height: 768 }, deviceScaleFactor: 2, hasTouch: true }], ['a phone', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }]]) {
+    ({ ctx, page: F } = await open(view, 'k=2222', true, true));
+    await rest(F);
+    await F.evaluate(() => { window.fn.famous.go('friezes'); window.fn.famous.open(); }); await still(F);
+    const cdp = await ctx.newCDPSession(F);
+    const sweep = async (x0, y0, dx, dy, n = 6, ms = 16) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0, id: 1 }] });
+      for (let i = 1; i <= n; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: Math.round(x0 + (dx * i) / n), y: Math.round(y0 + (dy * i) / n), id: 1 }] }); await F.waitForTimeout(ms); }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await waitFrames(F, 2); await still(F);
+    };
+    s = await fs(F);
+    const cx = Math.round((s.sheet.left + s.sheet.right) / 2), cy = Math.round((s.sheet.top + s.sheet.bottom) / 2);
+    await sweep(cx + 70, cy, -150, 8);
+    const a = await fs(F);
+    await sweep(cx - 70, cy, 150, -6); await sweep(cx - 70, cy, 150, 4);
+    const b = await fs(F);
+    await sweep(cx, cy - 60, 10, 140);
+    const c = await fs(F);
+    await sweep(cx - 15, cy, 34, 0);
+    const d = await fs(F);
+    await sweep(cx + 70, cy, -150, 0, 6, 180);
+    const e = await fs(F);
+    ok(a.cat === 'wallpapers' && a.from === 'right' && b.cat === 'rosettes' && b.from === 'left' && c.cat === 'rosettes' && d.cat === 'rosettes' && e.cat === 'rosettes' && e.open && e.level === 1 && (await state(F)).sig === '2222', `${what}: a finger swept to the left goes to the next kind, swept to the right to the one before ("The swipe should work on iPad"); a sweep up or down, a short one and a slow one do nothing; no group is chosen by a sweep`, `(${a.cat}, ${b.cat}, ${c.cat}, ${d.cat}, ${e.cat})`);
+    await F.tap('#famous-next'); await still(F);
+    const t = await fs(F);
+    await F.evaluate(() => window.fn.famous.back()); await still(F);
+    const l0 = await fs(F);
+    await sweep(cx + 70, cy, -150, 0);
+    const l1 = await fs(F);
+    ok(t.cat === 'friezes' && t.prev.w >= 44 && t.next.w >= 44 && t.next.right <= view.viewport.width && l0.level === 0 && l1.level === 0 && l1.open, `${what}: the arrows are there to tap as well; on the bags a sweep does nothing`, `(arrows of ${Math.round(t.prev.w)} px)`);
+    if (what === 'a phone') {
+      ok(t.sheet.top >= 20, 'a phone: the page shows above the card, to tap and close it', `(${Math.round(t.sheet.top)} px)`);
+      await F.touchscreen.tap(Math.round(view.viewport.width / 2), Math.max(4, Math.round(t.sheet.top / 2))); await F.waitForFunction(() => !window.fn.famous.state().open);
+      ok(!(await fs(F)).open, 'a phone: a tap there closes it');
+    }
+    await ctx.close();
+  }
+}, 16);
+
+// ---- the pencil in the Jets (his note of Sun 6 Dec 2026, 07:08)
+section('his note of Sun 6 Dec 2026, 07:08: the pencil in the Jets lays splotches 30% smaller than the Fluid print\'s brush', async () => {
+  const out = [];
+  for (const sig of ['4*2', '2222', '237']) {
+    const { ctx, page: J } = await open({ viewport: { width: 1100, height: 800 } }, 'k=' + encodeURIComponent(sig) + '&print=jets', true, true);
+    await rest(J);
+    const box = await J.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    const stroke = async () => {
+      await inkTo(J, 'draw'); await waitFrames(J, 2);
+      const before = await J.evaluate(() => window.fn.painted());
+      await J.mouse.move(box[0] - 60, box[1] - 40); await J.mouse.down();
+      for (let i = 1; i <= 8; i++) { await J.mouse.move(box[0] - 60 + i * 15, box[1] - 40 + i * 10); await J.waitForTimeout(16); }
+      await J.mouse.up(); await waitFrames(J, 3);
+      const after = await J.evaluate(() => window.fn.painted());
+      return { laid: after.splats - before.splats, r: after.radius };
+    };
+    const jets = await stroke();
+    await J.evaluate(() => window.fn.setPrint('fluid')); await J.waitForFunction(() => window.fn.state().print === 'fluid'); await rest(J);
+    const fluid = await stroke();
+    out.push({ sig, jets, fluid, k: jets.r / fluid.r });
+    await ctx.close();
+  }
+  ok(out.every((o) => o.jets.laid > 0 && o.fluid.laid > 0 && o.jets.r > 0 && Math.abs(o.k - 0.7) < 0.012), 'the same stroke of the pencil, in the Jets and then in the Fluid print: the Jets\' splotch is 0.7 of the other\'s across ("make them, uh, thirty percent smaller"), on 4∗2 where he saw it, on a wallpaper with sliders and on a hyperbolic surface', `(${out.map((o) => `${o.sig}: ${o.jets.r.toFixed(4)} of ${o.fluid.r.toFixed(4)}, ${o.k.toFixed(3)}`).join('; ')})`);
+}, 8);
+
 // ---- Unfold (his note of Sat 5 Dec 2026, 23:29)
 section('his note of Sat 5 Dec 2026, 23:29: Unfold, at the Surface\'s upper right, opens a flat surface into its tile, and the tile makes the pattern', async () => {
   const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };

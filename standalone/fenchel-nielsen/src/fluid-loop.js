@@ -34,6 +34,13 @@ const SPECK_LEAST = 0.006, SPECK_MOST = 0.0125;
  * is kept on, which is the whole of a hyperbolic surface and one of a flat pattern's equal pieces. Every copy of
  * that piece in the picture shows them, so the picture has as many to a unit of area on any surface.
  */
+/**
+ * The pencil in the Jets paints narrower than in the Fluid print: 0.7 of that brush (his note of Sun 6 Dec 2026,
+ * 07:08, on 4∗2: "when I edit the jets, the splotches I give are too large. Make them smaller, like maybe, maybe
+ * make them, uh, thirty percent smaller").
+ */
+export const JETS_PEN = 0.7;
+
 export function speckCount(domain, perArea = JET_TUNE.specks) {
   if (!domain || domain.kind === 'S' || !(perArea > 0)) return 0;
   let area = Number.isFinite(domain.area) && domain.area > 0 ? domain.area : 2.5;
@@ -164,6 +171,8 @@ export function createFluidLoop(deps) {
   // there until then, and a list of keys that each name a mode (data-fluid-mode) is still understood.
   let jetsMode = 'pan';
   const inkMode = () => (deps.getPrintKind() === 'jets' ? jetsMode : fluidMode);
+  /** How wide the pencil paints, of the Fluid print's own brush: in the Jets, JETS_PEN of it. */
+  const penScale = () => (deps.getPrintKind() === 'jets' ? JETS_PEN : 1);
   // The look of the Jets (jets.js, JET_LOOKS): `glow`, flashes of ink that fade, or `fill`, even ink that stays (his
   // notes of Sat 5 Dec 2026: "find a way to improve contrast and keep it aesthetically pleasing. Maybe I need to add a
   // control"; "when I click, there are bright flashes of light, and then it fades out, so I want this kind of
@@ -221,6 +230,7 @@ export function createFluidLoop(deps) {
   let nextPaintHue = 0.08;
   let paintStrokeCount = 0;
   let paintSplatCount = 0;
+  let paintRadius = 0;            // (the radius of the splats the pencil laid last, for the checks)
 
   function fluidStrokeRgb(entry, advance = false) {
     if (entry && entry.dark) return DARK_FLUID_INK;
@@ -990,7 +1000,8 @@ export function createFluidLoop(deps) {
     let entry = paintHue.get(pointerId);
     if (!entry) { entry = { dark: false, hue: nextPaintHue }; paintHue.set(pointerId, entry); }
     const rgb = fluidStrokeRgb(entry, true);
-    const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, deps.getDisc().paintView());
+    const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, { ...deps.getDisc().paintView(), radiusScale: penScale() });
+    if (splats.length) paintRadius = splats[splats.length - 1].radius;
     attachBrushSparks(splats, rgb, entry, pointerId, false);
     for (const s of splats) fluidGL.queueSplat(s);
     paintSplatCount += splats.length;
@@ -1150,7 +1161,8 @@ export function createFluidLoop(deps) {
         toPt = { z: [pt.z[0] + 0.08, pt.z[1] + 0.06], p: [pt.p[0] + 0.08, pt.p[1] + 0.06, 1] };
       }
     }
-    const splats = strokeSplats(m, fluidDomain, pt, toPt, rgb, { ...pv, radiusScale: 1.15, forceScale: 1.25, maxSteps: 1 });
+    const splats = strokeSplats(m, fluidDomain, pt, toPt, rgb, { ...pv, radiusScale: 1.15 * penScale(), forceScale: 1.25, maxSteps: 1 });
+    if (splats.length) paintRadius = splats[splats.length - 1].radius;
     attachBrushSparks(splats, rgb, entry, pointerId, true);
     for (const s of splats) fluidGL.queueSplat(s);
     paintSplatCount += splats.length;
@@ -1252,7 +1264,7 @@ export function createFluidLoop(deps) {
     jetsTune,
     jetsStep,
     fluidShutter: () => ({ ...fluidShutLog }),
-    painted: () => ({ strokes: paintStrokeCount, splats: paintSplatCount }),
+    painted: () => ({ strokes: paintStrokeCount, splats: paintSplatCount, radius: paintRadius }),
     apiSlice: () => ({
       setFluidMode,
       fluid: () => ({ ...fluidGL.stats(), slackSlices, slackTotalMs, slackMaxMs }),
@@ -1262,7 +1274,7 @@ export function createFluidLoop(deps) {
       jetsStep,
       specks: specksState,
       fluidShutter: () => ({ ...fluidShutLog }),
-      painted: () => ({ strokes: paintStrokeCount, splats: paintSplatCount }),
+      painted: () => ({ strokes: paintStrokeCount, splats: paintSplatCount, radius: paintRadius }),
     }),
   };
 }
