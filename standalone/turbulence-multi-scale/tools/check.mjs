@@ -633,6 +633,22 @@ async function main() {
     await page.screenshot({ path: path.join(shotsDir, '07-counter-shear.png') });
     report.desktop.counterShear = { stats: counterRes.st.stats, sharpness: counterRes.sharp };
 
+    // 10b. Counter-Shear outlet backflow resilience
+    const counterBackflowRes = await page.evaluate(() => {
+      window.__turbulence.splat(0.68, 0.14, -4.0, 0.0, { r: 0, g: 0, b: 0.35 }, 0.14);
+      window.__turbulence.splat(-0.68, -0.14, 4.0, 0.0, { r: 0, g: 0, b: 0.35 }, 0.14);
+      const st = window.__turbulence.stepFrames(240, 1 / 60);
+      const sharp = window.__turbulence.sampleSharpness();
+      return { st, sharp };
+    });
+    assert(counterBackflowRes.st.stats.glError === 0, `counterBackflow glError=${counterBackflowRes.st.stats.glError}`);
+    assert(counterBackflowRes.sharp.nanCount === 0, `counterBackflow nanCount=${counterBackflowRes.sharp.nanCount}`);
+    assert(
+      counterBackflowRes.sharp.gradEnergy > 0.005,
+      `counterBackflow lost interface sharpness: gradEnergy=${counterBackflowRes.sharp.gradEnergy}`
+    );
+    report.desktop.counterBackflow = { stats: counterBackflowRes.st.stats, sharpness: counterBackflowRes.sharp };
+
     checkNoErrors(errors, 'desktop');
     await desktopCtx.close();
 
@@ -773,6 +789,36 @@ async function main() {
     assertFluidHealthy(mobPinch.sharp, mobPinch.st.stats, 'mobile-100x', { minViewLevel: 6, minGradEnergy: 0.0045 });
     await mPage.screenshot({ path: path.join(shotsDir, '13-mobile-pinch-100x.png') });
     report.mobile.zoom100x = { pinchedZoom: mobPinch.pinchedZoom, stats: mobPinch.st.stats, sharpness: mobPinch.sharp };
+
+    // Mobile long-run / outlet backflow recovery regression check
+    const backflowRes = await mPage.evaluate(() => {
+      window.__turbulence.setConfig({ preset: 'mixing', flowSpeed: 2.00, paused: false });
+      window.__turbulence.clear();
+      window.__turbulence.setCamera({ cx: 0, cy: 0, zoom: 1.0 });
+      window.__turbulence.stepFrames(120, 1 / 60);
+      window.__turbulence.splat(0.45, 0.1, -4.0, 0.0, { r: 0, g: 0, b: 0.35 }, 0.15);
+      const st = window.__turbulence.stepFrames(600, 1 / 60);
+      const sharp = window.__turbulence.sampleSharpness();
+      const focused = window.__turbulence.focusBoundary();
+      return { stats: st.stats, sharp, focused };
+    });
+    assert(backflowRes.stats.glError === 0, `backflowRecovery glError=${backflowRes.stats.glError}`);
+    assert(backflowRes.sharp.nanCount === 0, `backflowRecovery nanCount=${backflowRes.sharp.nanCount}`);
+    assert(
+      backflowRes.sharp.meanLuma > 0.20 && backflowRes.sharp.meanLuma < 0.31,
+      `backflowRecovery washout/banding suspected: meanLuma=${backflowRes.sharp.meanLuma.toFixed(4)}`
+    );
+    assert(
+      backflowRes.sharp.gradEnergy > 0.006 && backflowRes.sharp.gradEnergy < 0.055,
+      `backflowRecovery abnormal gradEnergy=${backflowRes.sharp.gradEnergy.toFixed(5)}`
+    );
+    assert(
+      backflowRes.focused.found === true && Math.abs(backflowRes.focused.wy) < 0.40,
+      `backflowRecovery boundary drifted out of band: ${JSON.stringify(backflowRes.focused)}`
+    );
+    await mPage.screenshot({ path: path.join(shotsDir, '14-mobile-backflow-recovery.png') });
+    report.mobile.backflowRecovery = backflowRes;
+
     report.mobile.layout = {
       canvas: mobileLayout.canvas,
       docScrollW: mobileLayout.docScrollW,

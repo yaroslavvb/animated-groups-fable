@@ -282,19 +282,28 @@ void main() {
   float vPert = pAmp * pWave * exp(-(y * y) / (0.038 * 0.038));
 
   if (uPresetId == 1 || uPresetId == 3) {
-    float wIn = 1.0 - smoothstep(0.008, 0.034, vUv.x);
+    float wIn = 1.0 - smoothstep(0.010, 0.042, vUv.x);
     if (uIsVel == 1) {
       cur.xy = mix(cur.xy, vec2(uProf, vPert), wIn);
-      float wOut = smoothstep(0.955, 1.0, vUv.x);
-      cur.y *= (1.0 - 0.18 * wOut);
+      float wOut = smoothstep(0.89, 0.995, vUv.x);
+      float minOutX = max(0.35 * uProf, 0.04 * uBaseSpeed + 0.005);
+      vec2 safeOut = vec2(max(cur.x, minOutX), cur.y * (1.0 - 0.55 * wOut));
+      cur.xy = mix(cur.xy, safeOut, wOut);
+      float wExit = smoothstep(0.96, 0.996, vUv.x);
+      float exitFloorX = max(0.65 * uProf, 0.08 * uBaseSpeed + 0.01);
+      cur.x = mix(cur.x, max(cur.x, exitFloorX), wExit);
+      float minInteriorX = -0.35 * max(uBaseSpeed, 0.2);
+      if (cur.x < minInteriorX) {
+        cur.x = mix(cur.x, minInteriorX, 0.12);
+      }
     } else {
       cur = mix(cur, dyeTgt, wIn);
     }
   } else if (uPresetId == 2) {
     float upperMask = smoothstep(-0.008, 0.008, y);
     float lowerMask = 1.0 - upperMask;
-    float leftStrip = 1.0 - smoothstep(0.008, 0.034, vUv.x);
-    float rightStrip = smoothstep(0.966, 0.992, vUv.x);
+    float leftStrip = 1.0 - smoothstep(0.010, 0.042, vUv.x);
+    float rightStrip = smoothstep(0.958, 0.990, vUv.x);
     float wTopIn = leftStrip * upperMask;
     float wBotIn = rightStrip * lowerMask;
     float wIn = max(wTopIn, wBotIn);
@@ -303,8 +312,20 @@ void main() {
       vec2 velBot = vec2(-0.75 * uBaseSpeed, vPert);
       cur.xy = mix(cur.xy, velTop, wTopIn);
       cur.xy = mix(cur.xy, velBot, wBotIn);
-      float wOut = max(smoothstep(0.955, 1.0, vUv.x) * upperMask, (1.0 - smoothstep(0.0, 0.045, vUv.x)) * lowerMask);
-      cur.y *= (1.0 - 0.18 * wOut);
+
+      float minOut = max(0.35 * 0.75 * uBaseSpeed, 0.04 * uBaseSpeed + 0.005);
+      float exitFloor = max(0.65 * 0.75 * uBaseSpeed, 0.08 * uBaseSpeed + 0.01);
+
+      float wTopOut = smoothstep(0.89, 0.995, vUv.x) * upperMask;
+      float wTopExit = smoothstep(0.96, 0.996, vUv.x) * upperMask;
+      cur.xy = mix(cur.xy, vec2(max(cur.x, minOut), cur.y * (1.0 - 0.55 * wTopOut)), wTopOut);
+      cur.x = mix(cur.x, max(cur.x, exitFloor), wTopExit);
+
+      float wBotOut = (1.0 - smoothstep(0.005, 0.11, vUv.x)) * lowerMask;
+      float wBotExit = (1.0 - smoothstep(0.004, 0.04, vUv.x)) * lowerMask;
+      cur.xy = mix(cur.xy, vec2(min(cur.x, -minOut), cur.y * (1.0 - 0.55 * wBotOut)), wBotOut);
+      cur.x = mix(cur.x, min(cur.x, -exitFloor), wBotExit);
+
       float centerEnv = exp(-(x * x) / 0.04) * exp(-(y * y) / (0.036 * 0.036));
       cur.y += 0.025 * uBaseSpeed * uTurbFactor * uPerturbation * pWave * centerEnv;
     } else {
@@ -315,13 +336,17 @@ void main() {
   float wBotWall = 1.0 - smoothstep(0.0, 0.015, vUv.y);
   float wTopWall = smoothstep(0.985, 1.0, vUv.y);
   float wWall = max(wBotWall, wTopWall);
-  if (wWall > 0.0) {
-    if (uIsVel == 1) {
-      cur.y = mix(cur.y, 0.0, wWall);
-    } else {
-      cur = mix(cur, vec4(1.0, 1.0, 0.0, 0.0), wTopWall);
-      cur = mix(cur, vec4(-1.0, 1.0, 0.0, 0.0), wBotWall);
+  float wFarWall = smoothstep(0.41, 0.495, abs(vUv.y - 0.5));
+  if (uIsVel == 1) {
+    if (wFarWall > 0.0) {
+      cur.x = mix(cur.x, uProf, 0.06 * wFarWall);
     }
+    if (wWall > 0.0) {
+      cur.y = mix(cur.y, 0.0, wWall);
+    }
+  } else if (wWall > 0.0) {
+    cur = mix(cur, vec4(1.0, 1.0, 0.0, 0.0), wTopWall);
+    cur = mix(cur, vec4(-1.0, 1.0, 0.0, 0.0), wBotWall);
   }
 
   fragColor = cur;

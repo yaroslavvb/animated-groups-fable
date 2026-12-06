@@ -527,7 +527,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     lvl.eddyTime = simTime % 1024;
   }
 
-  function applyChannelBC(lvl, regime, preset, baseSpeed) {
+  function applyChannelBC(lvl, regime, preset, baseSpeed, velOnly = false) {
     const u = useProg(programs.channelBC);
     gl.uniform1i(u.uPresetId, preset.presetId);
     gl.uniform1f(u.uBaseSpeed, baseSpeed);
@@ -542,10 +542,12 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     blit(lvl.vel.write);
     lvl.vel.swap();
 
-    gl.uniform1i(u.uIsVel, 0);
-    gl.uniform1i(u.uTexture, bindTex(0, lvl.dye.read));
-    blit(lvl.dye.write);
-    lvl.dye.swap();
+    if (!velOnly) {
+      gl.uniform1i(u.uIsVel, 0);
+      gl.uniform1i(u.uTexture, bindTex(0, lvl.dye.read));
+      blit(lvl.dye.write);
+      lvl.dye.swap();
+    }
   }
 
   function applyViscosity(lvl, alpha, iters) {
@@ -909,7 +911,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     gl.uniform2f(u.uParentOffset, c2p.offsetX, c2p.offsetY);
     gl.uniform2f(u.uParentScale, c2p.scaleX, c2p.scaleY);
     gl.uniform1f(u.uVelDamp, velDamp);
-    gl.uniform1f(u.uMaxVel, 12.0);
+    gl.uniform1f(u.uMaxVel, (isChannel && !isChild) ? Math.max(3.2, baseSpeed * 3.8) : 12.0);
     blit(lvl.vel.write);
     lvl.vel.swap();
 
@@ -949,6 +951,11 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     gl.uniform2f(u.uTexelSize, lvl.pressure.texelSizeX, lvl.pressure.texelSizeY);
     blit(lvl.vel.write);
     lvl.vel.swap();
+
+    // Re-enforce no-backflow velocity boundary before semi-Lagrangian advection
+    if (isChannel && !isChild) {
+      applyChannelBC(lvl, regime, preset, baseSpeed, true);
+    }
 
     // 9. Advect velocity (smooth semi-Lagrangian keeps velocity field free of grid-scale checkerboard modes)
     const velDiss = (isChannel || isChild) ? 0.0 : config.velocityDissipation;
@@ -1166,7 +1173,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     if (cam) {
       lastCam = { cx: cam.cx, cy: cam.cy, zoom: cam.zoom };
     }
-    const clampedDt = clamp(dtFrame || 1 / 60, 0.001, 0.05);
+    const clampedDt = clamp(dtFrame || 1 / 60, 0.001, 0.033);
     const sel = syncLevels(cam);
     const regime = computeFlowRegime(config.flowSpeed, config.viscosity, config.preset);
 
