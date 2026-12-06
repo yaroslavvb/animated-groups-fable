@@ -809,7 +809,7 @@ export function buildExtendedMesh(pose, deco = {}, theme = { front: [0.5, 0.79, 
 export const CUFF_MS = 360;
 export const MARK_SMEAR_MIN = 1.5, MARK_SIZE = 13, MARK_FAINTEST = 0.16;
 
-export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer: extPacer = null, loop: extLoop = null, perf: perfHooks = defaultPerf, isWheelZoomKey = () => false } = {}) {
+export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer: extPacer = null, loop: extLoop = null, perf: perfHooks = defaultPerf, isWheelZoomKey = () => false, sideKeysShift = () => false } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
   const S = { ok: !!gl, gl: gl || null, canvas, pose: null, deco: null, tubeLines: [], theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] }, times: { meshMs: 0, drawMs: 0, labelMs: 0 } };
   // Where the eye is: any view at all (turn.js), and how near. Until Thu 3 Dec 2026 it was an azimuth and an
@@ -2341,7 +2341,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   canvas.addEventListener('keydown', (ev) => {
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
     // (as before: Left and Right turn the figure as a hand moving that way does; Up and Down move the eye up and
-    // down, so the figure's front goes the other way. A key's step is a jump, and is drawn sharp.)
+    // down, so the figure's front goes the other way. A key's step is a jump, and is drawn sharp.
+    // Where the page has the plain Left and Right for something of its own, they turn the figure with Shift only.)
+    if ((ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && !ev.shiftKey && sideKeysShift()) return;
     const step = 0.09, t = performance.now();
     if (ev.key === 'ArrowLeft') turner.turn(-step, 0, t); else if (ev.key === 'ArrowRight') turner.turn(step, 0, t); else if (ev.key === 'ArrowUp') turner.turn(0, step, t); else if (ev.key === 'ArrowDown') turner.turn(0, -step, t);
     else if (ev.key === '+' || ev.key === '=') zoom = clampZoom(zoom * 1.12); else if (ev.key === '-' || ev.key === '_') zoom = clampZoom(zoom / 1.12); else if (ev.key === '0' || ev.key === 'Home') S.view = EYE0; else return;

@@ -2963,3 +2963,19 @@ cone points of 22∞ are the pillow's own corners".
 
 → **His to judge:** a flat point, not a round spike; its length; `2∗∞`'s spike, which stands on its sheet and was
 left.
+
+## Sun 6 Dec 2026, 12:54, his note with the page open: left and right through the famous orbifolds
+
+> Feedback for Fenchel Nielsen. The left right arrow buttons should, uh, let me go to next previous, um, symmetry.
+> Uh, yeah, maybe there should be a, a very faint user interface to go to next previous. Yeah, I'm not sure. Only
+> if you can do it in a non-obtrusive fashion. But, um, the arrows left and right should, um, go to next or
+> previous symmetries from the famous symmetries list
+
+→ **Built** (Sun 6 Dec 2026). The keyboard's right arrow opens the next famous orbifold and the left one the one
+before, in the catalog's order (122 surfaces, no going round), with no catalog opened. Two faint arrows at the end
+of the title's line do the same for a pointer or a finger; the line is no taller for them. README, "The
+keyboard's left and right arrows go through the famous orbifolds".
+
+→ **His to judge:** with the keyboard on the picture or on the 3D figure the plain left and right no longer slide
+or turn it (Shift and the arrow do); the book's order; where the two faint arrows stand (the title's row, which
+his notes of 4 Dec had cleared) and how faint they are.

@@ -689,6 +689,8 @@ paintAfterProbe();
 
 let eyeAt = null;             // where the eye was when the loop round the two chosen was last worked out
 const stage = createStage3($('c3'), $('labels3'), {
+  // (the keyboard's left and right arrows are the book's on this page: the figure turns by them with Shift)
+  sideKeysShift: () => bookWalks(),
   // (a tap chooses only while Decompose is pressed: until then the picture is only looked at)
   onTap: (end) => { hush(); if (!decomposing) return; choose(end ? promote(endOf(end)) : null); },
   // (which way two opposite ends will part depends on where he looks from: turned far enough, the arc is drawn again)
@@ -1512,6 +1514,8 @@ function wireTryButtons(root) {
  * forgets it.
  */
 let chosenCard = null;
+// The book walked from the page (set where the book is made; until then nothing walks).
+let bookWalks = () => false, bookSync = () => {};
 /**
  * The ⓘ: a card about the surface that is up (about.js is the card on the screen, cards.js what it is made of, the
  * files of cards/ its words). How it came to be:
@@ -1744,6 +1748,9 @@ stage2.addEventListener('keydown', (ev) => {
   if (!paneOn || ev.target !== p2El || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
   if (!d && ev.key !== '0' && ev.key !== 'Home') return;
+  // (the plain left and right arrows are the book's: the famous orbifold before this one and the next. With Shift
+  // they slide the picture, as they did; up and down slide it as before)
+  if (d && d[0] && !ev.shiftKey && bookWalks()) return;
   ev.preventDefault(); ev.stopPropagation();
   if (!d) { centre(); return; }
   const r = Math.tanh(0.35 / 2);
@@ -4895,6 +4902,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
     dirty2 = dirty3 = true; request();
   }
   if (skipLog) skipLog.onViewChange('orbifold');
+  bookSync();                                                             // (the book's two arrows: gray where the list ends)
 }
 // (the simplified page's four surfaces; the full page has none of these)
 for (const b of document.querySelectorAll('.chip')) b.addEventListener('click', () => load(makeModel(parseSignature(b.dataset.sig))));
@@ -4945,10 +4953,25 @@ const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous
     surfaceForBad();                                                       // (were one of the bad ones a key again)
   },
 }) : null;
+/** Something that has the arrow keys for itself: a tab, a menu and what opens it, a slider that is no field. */
+const arrowsOwn = (el) => !!(el && typeof el.closest === 'function' && el.closest('[role="tab"], [role="tablist"], [role="menu"], [role="listbox"], [role="radiogroup"], [role="slider"], [aria-haspopup="menu"], [aria-haspopup="listbox"]'));
+/** The famous orbifold before the page's (dir -1) or the next (1), in the book's order. True if there was one. */
+function bookStep(dir) {
+  if (!famous) return false;
+  const e = famous.walk(dir);
+  bookSync();
+  return !!e;
+}
 if (famous) {
   $('famous-key').addEventListener('click', () => famous.open());
+  const prev = $('book-prev'), next = $('book-next');
+  bookWalks = () => true;
+  // (an arrow is gray where the list ends that way. The list is read when the page has a moment: until then both stand)
+  bookSync = () => { if (!prev || !next || !famous.isWarm()) return; const w = famous.where(); prev.disabled = !w.before; next.disabled = !w.after; };
+  if (prev) prev.addEventListener('click', () => bookStep(-1));
+  if (next) next.addEventListener('click', () => bookStep(1));
   // Pre-build the catalog signature tree once during post-load idle time so first catalog open doesn't stall 60 Hz loops.
-  setTimeout(() => { if (famous && !famous.isOpen()) famous.warm(); }, 1200);
+  setTimeout(() => { if (famous && !famous.isOpen()) famous.warm(); bookSync(); }, 1200);
 }
 // Reliable Apple Pencil activation in the Orbifold Catalog (#famous) and #famous-key:
 // On iPadOS Safari/Chrome, finger touch clicks normally, but Apple Pencil lowers catalog buttons (:active)
@@ -5339,6 +5362,11 @@ window.addEventListener('keydown', (ev) => {
   if (unfView && unfView.isOpen()) { const inView = !!(ev.target && typeof ev.target.closest === 'function' && ev.target.closest('#unfview')); if (ev.key === 'Escape') unfView.close(); else if (!inView && ev.key === 'ArrowRight') unfView.play('pattern'); else if (!inView && ev.key === 'ArrowLeft') unfView.play('surface'); return; }
   if (ev.key === 'Escape') { if (printMenuOpen) { closePrintMenu(true); ev.preventDefault(); } else choose(null); return; }
   if (isTypingTarget(document.activeElement) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  // (the keyboard's left and right arrows: the famous orbifold before the page's, and the next, in the book's order.
+  // His note of Sun 6 Dec 2026, 12:54: "the arrows left and right should go to next or previous symmetries from the
+  // famous symmetries list". Where the arrows are something's own they stay its own: a field or a slider (above),
+  // the two tabs, a menu. On the picture and on the 3D figure they slid and turned: that is with Shift now.)
+  if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && !ev.shiftKey && bookWalks() && !arrowsOwn(document.activeElement)) { bookStep(ev.key === 'ArrowRight' ? 1 : -1); ev.preventDefault(); return; }
   if ((ev.key === 'c' || ev.key === 'C') && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); return; }
   const surfActive = shown3() && (document.activeElement === $('c3') || (!both() && mainTab === 'surface'));
   if (ev.key === '+' || ev.key === '=') {
@@ -5606,6 +5634,8 @@ registerApi({
     close: () => famous.close(),
     back: () => famous.back(),
     step: (d) => famous.step(d),
+    walk: (d) => bookStep(d),
+    where: () => famous.where(),
     go: (c, s) => famous.go(c, s),
     state: () => famous.state(),
     tree: () => {

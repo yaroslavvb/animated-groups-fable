@@ -987,7 +987,8 @@ async function runSecondNoteMain(mode) {
     // the commas are drawn by the pane of Two features, two handles: its hands are this page's now
     const home0 = await conesOf(D, 2.4);
     await D.focus('#p2');
-    for (let round = 0; round < 3; round++) for (const key of ['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown']) { await D.keyboard.press(key); await frame2(D); }
+    // (left and right with Shift since Sun 6 Dec 2026: the plain ones are the book's, the famous orbifold before and the next)
+    for (let round = 0; round < 3; round++) for (const key of ['Shift+ArrowRight', 'ArrowUp', 'Shift+ArrowLeft', 'ArrowDown']) { await D.keyboard.press(key); await frame2(D); }
     await settled(D);
     const hk = await slidOnly(D, home0), movedK = await offFrom(D, home0);
     ok(hk.seen >= 4 && hk.worst < 1e-4 && hk.far > 0.02 && movedK > 0.02, `${name}: the arrow keys round a square, three times: the pattern has moved and is not turned`, `(${hk.seen} cone points within ${hk.worst.toExponential(1)}; the middle ${hk.far.toFixed(2)} from where it was)`);
@@ -3276,7 +3277,7 @@ section('the picture first: phone', async () => {
   // (his notes of that evening: "I probably don't need the question mark next to the toy. People can figure out by
   // clicking", and "The cut icon can move to the end in the bottom controls, and the Fenchel Nielsen at the top, it
   // can be removed. So have just one instance of the icon")
-  ok(g.head === 'h1' && g.gone === '' && g.scissors === 1, 'the title stands alone in its row: no word toy and no night mode beside it (his notes of Fri 4 Dec 2026, 20:13: "I don\'t need the light dark ... it can go away", "toy does nothing, so you can remove that"), no "?" and no paragraph for it to open, and no pair of scissors there (one pair on the page)', `(the title's row: ${g.head}; ${g.scissors} pair of scissors)`);
+  ok(g.head === 'h1 book-steps' && g.gone === '' && g.scissors === 1, 'the title\'s row holds the title and, at its far end, the two faint arrows through the famous orbifolds (his note of Sun 6 Dec 2026, 12:54), and no more: no word toy and no night mode beside it (his notes of Fri 4 Dec 2026, 20:13: "I don\'t need the light dark ... it can go away", "toy does nothing, so you can remove that"), no "?" and no paragraph for it to open, and no pair of scissors there (one pair on the page)', `(the title's row: ${g.head}; ${g.scissors} pair of scissors)`);
   ok(!g.dec && !(await seen('#feats')) && !(await seen('#cut')) && !(await seen('#cards')) && !(await seen('#status')) && !(await seen('#startover')), 'and so is what cuts the surface: no row of features, no Cut, no line of the page\'s, no cards');
   ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+&print=jets$/.test(g.address), 'its address is as short as it was, but for the print it opens in since Sat 5 Dec 2026, the Jets', `(${g.address})`);
   g = await P.evaluate(() => {
@@ -3499,7 +3500,7 @@ section('the scissors and the names', async () => {
   const namesUp = () => P.evaluate(() => window.fn.names().filter((t) => t.goal > 0).length);
   let g = await barOf(P);
   ok(g.main === 'pattern' && g.order === 'tabs print-pick marks-btn info-btn' && g.display === 'none' && g.size[0] === 0 && g.size[1] === 0 && !g.word && g.pressed === 'false' && g.flow, 'while the pattern is the picture there are no scissors in the bar under it: its icons are the print, the marks\' key and the ⓘ', `(the bar: ${g.order})`);
-  ok(g.pairs === 1 && !g.top && g.head === 'h1', 'and the page has one pair, in that bar: none after the title any more', `(the title's row: ${g.head})`);
+  ok(g.pairs === 1 && !g.top && g.head === 'h1 book-steps', 'and the page has one pair, in that bar: none after the title any more', `(the title's row: ${g.head})`);
   ok((await namesUp()) === 0, 'until it is pressed the pattern carries no names');
   await P.tap('#tab-surface'); await rest(P);
   g = await barOf(P);
@@ -4381,6 +4382,8 @@ section('the toy: links, viewer band, wide screen, and simple', async () => {
 // field under it and the line above it begin where the picture begins (his note of Sat 5 Dec 2026, with a picture of
 // the title standing far to the left of the picture: "currently, the heading is offset, which is a little
 // displeasing on the browser").
+// (Sun 6 Dec 2026: at the row's far end stand the two faint arrows through the famous orbifolds, his note of 12:54:
+// "a very faint user interface to go to next previous ... in a non-obtrusive fashion". The row is no taller.)
 section("the title's row", async () => {
   const titleRow = (pg) => pg.evaluate(() => {
     const r = (q) => document.querySelector(q).getBoundingClientRect();
@@ -4400,14 +4403,14 @@ section("the title's row", async () => {
   const { ctx: xc, page: P } = await open(phone, 'k=234567', true, true);
   await rest(P);
   const t = await titleRow(P);
-  ok(t.order === 'h1' && t.keys === '' && t.rowH <= 37 && t.inScreen && t.wide <= 0, 'the title\'s row on his phone: the title alone, on one line; no word toy, no night mode, no scissors and no "?" in it', says(t));
+  ok(t.order === 'h1 book-steps' && t.keys === '' && t.rowH <= 37 && t.inScreen && t.wide <= 0, 'the title\'s row on his phone: the title on one line, the two faint arrows of Sun 6 Dec 2026 at the line\'s far end, and no more; no word toy, no night mode, no scissors and no "?" in it', says(t));
   ok(off(t) < 1.5, 'and the title, the field and the line begin where the picture begins', says(t));
   await xc.close();
 
   for (const w of [412, 390, 360]) {
     const { ctx: nc, page: N } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=234567', true, true);
     const n = await titleRow(N);
-    ok(n.order === 'h1' && n.rowH <= 37 && n.inScreen && n.wide <= 0 && off(n) < 1.5, `a phone ${w} px wide: one line still, beginning at the picture's left edge`, says(n));
+    ok(n.order === 'h1 book-steps' && n.rowH <= 37 && n.inScreen && n.wide <= 0 && off(n) < 1.5, `a phone ${w} px wide: one line still, beginning at the picture's left edge`, says(n));
     await nc.close();
   }
 
@@ -4417,7 +4420,7 @@ section("the title's row", async () => {
     const d = await titleRow(D);
     // (from 900 px on the picture is two thirds of the page wide and stands in its middle: so far from the page's left edge)
     const inMiddle = w < 900 || (d.picture > 0.12 * d.vw && Math.abs(d.picture + d.pictureW / 2 - d.mid) < 2);
-    ok(d.order === 'h1' && !d.dec && inMiddle && off(d) < 1.5 && d.wide <= 0, `a window ${w} px wide, the scissors off: the title, the field and the line stand over the picture, each beginning where it begins${w >= 900 ? ' (the picture in the middle of the page; the title stood at the page\'s left edge before, his picture of Sat 5 Dec 2026)' : ''}`, says(d));
+    ok(d.order === 'h1 book-steps' && !d.dec && inMiddle && off(d) < 1.5 && d.wide <= 0, `a window ${w} px wide, the scissors off: the title, the field and the line stand over the picture, each beginning where it begins${w >= 900 ? ' (the picture in the middle of the page; the title stood at the page\'s left edge before, his picture of Sat 5 Dec 2026)' : ''}`, says(d));
     await D.evaluate(() => window.fn.setDecompose(true)); await rest(D); await waitFrames(D, 3);
     const e = await titleRow(D);
     ok(e.dec && off(e) < 1.5 && e.wide <= 0, `${w} px, the scissors on (the other picture and the cuts are beside the main one): they begin where the main picture begins there too`, says(e));
@@ -4437,12 +4440,12 @@ section("the title's row", async () => {
     const { ctx: tc, page: T } = await open(phone, 'k=234567&toy=1', true, true);
     await rest(T);
     const y = await titleRow(T);
-    ok((await state(T)).toy && y.order === 'h1' && y.inScreen && y.wide <= 0, 'the toy, which an address still opens, has the same row', says(y));
+    ok((await state(T)).toy && y.order === 'h1 book-steps' && y.inScreen && y.wide <= 0, 'the toy, which an address still opens, has the same row', says(y));
     await tc.close();
     const { ctx: wc, page: W } = await open({ viewport: { width: 1280, height: 800 } }, 'k=234567&toy=1', true, true);
     await rest(W);
     const yw = await titleRow(W);
-    ok((await state(W)).toy && yw.order === 'h1' && yw.inScreen && yw.wide <= 0 && yw.title >= 0 && yw.line >= 0, 'and on a wide window the toy\'s title and line are inside it', says(yw));
+    ok((await state(W)).toy && yw.order === 'h1 book-steps' && yw.inScreen && yw.wide <= 0 && yw.title >= 0 && yw.line >= 0, 'and on a wide window the toy\'s title and line are inside it', says(yw));
     await wc.close();
   }
 }, 12);
@@ -12304,6 +12307,136 @@ section('his note of Sun 6 Dec 2026, 11:57: on the 3D figure of 22∞ the two co
     }
     await ctx.close();
   }
+}, 10);
+
+// ---- the book walked from the page (his note of Sun 6 Dec 2026, 12:54)
+section('his note of Sun 6 Dec 2026, 12:54: the keyboard\'s left and right arrows go to the famous orbifold before the page\'s and to the next; two faint arrows on the title\'s line do the same', async () => {
+  const hereOf = (pg) => pg.evaluate(() => ({ sig: window.fn.state().sig, main: window.fn.state().main, address: window.fn.state().address, w: window.fn.famous.where(), prev: document.getElementById('book-prev').disabled, next: document.getElementById('book-next').disabled, field: document.getElementById('custom-in').value, focus: document.activeElement ? document.activeElement.id || document.activeElement.tagName : '', open: window.fn.famous.state().open }));
+  const keyOn = async (pg, k) => { await pg.keyboard.press(k); await rest(pg); return hereOf(pg); };
+  // (the list that is walked, made here from what the catalog holds: its kinds one after another, each kind's
+  // families in their order, each family's groups as the list has them, and of those the ones the page opens)
+  const listOf = (pg) => pg.evaluate(() => { const t = window.fn.famous.tree(); return t.cats.flatMap((c) => c.subs.flatMap((s) => t.entries.filter((e) => e.cat === c.id && e.sub === s.id && e.live))).map((e) => ({ id: e.id, text: e.text })); });
+  const view = (a) => (/[&]v=([^&]*)/.exec(a) || [])[1] || '';
+  let { ctx, page: B } = await open({ viewport: { width: 1280, height: 800 } }, 'k=3333', true, true);
+  await rest(B);
+  const list = await listOf(B), at = (sig) => list.findIndex((e) => e.text === sig), i0 = at('3333');
+  let s = await hereOf(B);
+  ok(list.length > 100 && i0 > 0 && i0 < list.length - 3 && s.w.at === i0 && s.w.n === list.length && s.w.before === list[i0 - 1].id && s.w.after === list[i0 + 1].id && !s.prev && !s.next,
+    'the page knows where its surface stands in the book: the catalog\'s kinds one after another, each kind\'s keys as its trays hold them, those the page opens', `(${list.length} of them; 3333 is number ${i0 + 1}, between ${list[i0 - 1].text} and ${list[i0 + 1].text}; the page says ${s.w.at + 1} of ${s.w.n}, between ${s.w.before} and ${s.w.after})`);
+  const r1 = await keyOn(B, 'ArrowRight'), r2 = await keyOn(B, 'ArrowRight'), l1 = await keyOn(B, 'ArrowLeft'), l2 = await keyOn(B, 'ArrowLeft'), l3 = await keyOn(B, 'ArrowLeft');
+  ok(r1.sig === list[i0 + 1].text && r2.sig === list[i0 + 2].text && l1.sig === list[i0 + 1].text && l2.sig === '3333' && l3.sig === list[i0 - 1].text && l3.w.at === i0 - 1 && l3.field.length > 0 && !l3.open,
+    'the right arrow key goes to the next famous orbifold and the left one to the one before, with no catalog opened (his note: "the arrows left and right should go to next or previous symmetries from the famous symmetries list")', `(${[r1, r2, l1, l2, l3].map((q) => q.sig).join(', ')}; the field says ${l3.field})`);
+  // a press on the picture, and the arrows still walk; nothing but the surface changes place
+  await B.mouse.click(...(await B.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return [r.left + r.width * 0.3, r.top + r.height * 0.3]; }))); await rest(B);
+  const sh = await keyOn(B, 'Shift+ArrowRight');
+  s = await keyOn(B, 'ArrowRight');
+  ok(sh.sig === l3.sig && s.sig === '3333', 'after a press on the picture the arrows still walk the book, and with Shift they leave the surface as it is', `(${sh.sig} with Shift, then ${s.sig} without; the keyboard on ${s.focus})`);
+  await ctx.close();
+  // the keyboard on the pattern itself (the commas' pane takes it): left and right walk, and slide it with Shift; up and down slide it as before
+  ({ ctx, page: B } = await open({ viewport: { width: 1280, height: 800 } }, 'k=3333&print=commas', true, true));
+  await rest(B);
+  await B.focus('#p2');
+  const v0 = view((await hereOf(B)).address);
+  s = await keyOn(B, 'Shift+ArrowRight');
+  const v1 = view(s.address), sigShift = s.sig;
+  s = await keyOn(B, 'ArrowUp');
+  const v2 = view(s.address), sigUp = s.sig;
+  s = await keyOn(B, 'ArrowRight');
+  ok(sigShift === '3333' && sigUp === '3333' && v1 !== v0 && v2 !== v1 && s.sig === list[i0 + 1].text,
+    'with the keyboard on the pattern, Shift and an arrow slide it as the plain arrow did, up and down slide it as before, and the plain right arrow goes to the next famous orbifold', `(the view ${v0 || 'at home'} → ${v1} → ${v2}; then ${s.sig})`);
+  await ctx.close();
+  // the keyboard on the 3D figure: the same there (it turned by the plain arrows)
+  ({ ctx, page: B } = await open({ viewport: { width: 1280, height: 800 } }, 'k=3333&tab=surface', true, true));
+  await rest(B);
+  await B.focus('#c3');
+  const eye = () => B.evaluate(() => { const v = window.fn.stage.view; return [v.az, v.el]; });
+  const e0 = await eye();
+  await B.keyboard.press('Shift+ArrowRight'); await waitFrames(B, 3);
+  const e1 = await eye(), sigTurn = (await hereOf(B)).sig;
+  await B.keyboard.press('ArrowUp'); await waitFrames(B, 3);
+  const e2 = await eye();
+  s = await keyOn(B, 'ArrowRight');
+  ok(sigTurn === '3333' && Math.abs(e1[0] - e0[0]) > 0.02 && Math.abs(e2[1] - e1[1]) > 0.02 && s.sig === list[i0 + 1].text && s.main === 'surface',
+    'with the keyboard on the 3D figure, Shift and an arrow turn it as the plain arrow did, up and down move the eye as before, and the plain right arrow goes to the next famous orbifold, the Surface still shown', `(the eye ${e0.map((x) => x.toFixed(2))} → ${e1.map((x) => x.toFixed(2))} → ${e2.map((x) => x.toFixed(2))}; then ${s.sig})`);
+  // where the arrows are something's own they stay its own: the field, the two tabs, a slider, the open catalog
+  await B.focus('#custom-in');
+  const f1 = await keyOn(B, 'ArrowLeft');
+  await B.focus('#tab-surface');
+  const t1 = await keyOn(B, 'ArrowLeft');
+  ok(f1.sig === s.sig && f1.focus === 'custom-in' && t1.sig === s.sig && t1.main === 'pattern', 'in the field an arrow moves along the signature, and on the two tabs it goes to the other tab: the surface stays', `(${f1.sig} with the keyboard in ${f1.focus}; then ${t1.sig}, the ${t1.main} shown)`);
+  await B.click('#famous-key'); await B.waitForFunction(() => window.fn.famous.state().open);
+  await B.waitForFunction(() => document.getElementById('famous').getAnimations({ subtree: true }).length === 0, null, { timeout: 8000 }); await waitFrames(B, 2);
+  await B.keyboard.press('ArrowRight'); await waitFrames(B, 2);
+  const c1 = await hereOf(B);
+  await B.keyboard.press('Escape'); await B.waitForFunction(() => !window.fn.famous.state().open); await rest(B);
+  ok(c1.open && c1.sig === s.sig, 'in the open catalog the arrows are the catalog\'s: the page\'s surface stays', `(${c1.sig})`);
+  await ctx.close();
+  ({ ctx, page: B } = await open({ viewport: { width: 1280, height: 800 } }, 'k=o33&p=aAb.01b&c=2_0.3_1_o0,3.6_0.1_2', true, true));
+  await rest(B);
+  const sl0 = await B.evaluate(() => { const el = document.querySelector('.card input[type=range]'); el.focus(); return el.value; });
+  s = await keyOn(B, 'ArrowRight');
+  const sl1 = await B.evaluate(() => document.querySelector('.card input[type=range]').value);
+  ok(s.sig === 'o33' && sl1 !== sl0, 'on a slider an arrow moves the slider: the surface stays', `(${s.sig}; the slider ${sl0} → ${sl1})`);
+  await ctx.close();
+  // the two faint arrows: on the title's line, at its end, small and faint, a finger's width to hit; they make the line no taller
+  ({ ctx, page: B } = await open({ viewport: { width: 1280, height: 800 } }, 'k=3333', true, true));
+  await rest(B);
+  await B.waitForFunction(() => window.fn.famous.where().at >= 0 && !document.getElementById('book-prev').disabled);
+  const geo = (pg) => pg.evaluate(() => {
+    const row = document.querySelector('.title-row').getBoundingClientRect(), h1 = document.querySelector('.title-row h1').getBoundingClientRect(), c2 = document.getElementById('c2').getBoundingClientRect();
+    const box = (id) => { const e = document.getElementById(id), q = e.getBoundingClientRect(), cs = getComputedStyle(e), af = getComputedStyle(e, '::after'); return { left: q.left, right: q.right, top: q.top, bottom: q.bottom, w: q.width, h: q.height, opacity: +cs.opacity, hit: q.width - 2 * parseFloat(af.left), name: e.getAttribute('aria-label') || '', tip: e.title || '' }; };
+    return { row: { left: row.left, right: row.right, top: row.top, bottom: row.bottom, h: row.height }, h1: { right: h1.right, h: h1.height }, prev: box('book-prev'), next: box('book-next'), c2: [c2.left, c2.top, c2.width, c2.height].map((x) => Math.round(x * 10) / 10).join(), wide: window.innerWidth };
+  });
+  let g = await geo(B);
+  const lineOk = (q) => q.prev.top >= q.row.top - 0.5 && q.prev.bottom <= q.row.bottom + 0.5 && q.next.top >= q.row.top - 0.5 && q.next.bottom <= q.row.bottom + 0.5 && Math.abs(q.row.h - q.h1.h) < 0.6 && q.prev.left > q.h1.right + 20 && q.prev.right < q.next.left && q.next.right <= q.row.right + 0.5 && q.next.right > q.row.right - 16 && q.next.right <= q.wide;
+  ok(lineOk(g) && g.prev.w <= 26 && g.next.w <= 26 && g.prev.hit >= 44 && g.next.hit >= 44 && g.next.left - g.prev.right >= g.prev.hit - g.prev.w - 0.5 && g.prev.opacity <= 0.5 && g.prev.opacity >= 0.3 && g.next.opacity <= 0.5 && /before/.test(g.prev.name) && /next/.test(g.next.name) && /left arrow/.test(g.prev.tip) && /right arrow/.test(g.next.tip),
+    'two faint arrows stand at the end of the title\'s line, 24 px each and 44 px to hit, the line no taller for them (his note: "a very faint user interface to go to next previous ... in a non-obtrusive fashion")', `(${g.prev.w} px at ${Math.round(g.prev.left)} and ${Math.round(g.next.left)}, drawn at ${g.prev.opacity} of full; the line ${g.row.h.toFixed(1)} px tall, the title ${g.h1.h.toFixed(1)}; ${g.prev.hit} px to hit)`);
+  await B.click('#book-next'); await rest(B);
+  const n1 = await hereOf(B);
+  await B.click('#book-prev'); await rest(B); await B.click('#book-prev'); await rest(B);
+  const p2 = await hereOf(B), g2 = await geo(B);
+  ok(n1.sig === list[i0 + 1].text && p2.sig === list[i0 - 1].text && g2.c2 === g.c2, 'a press on the right one is the next famous orbifold, on the left one the one before; the picture\'s place and size do not change', `(${n1.sig}; then ${p2.sig}; the picture ${g.c2} and ${g2.c2})`);
+  // the two ends of the book: the arrow that way is gray, and its key does nothing
+  await B.evaluate(() => { let n = 0; while (window.fn.famous.walk(-1) && n++ < 400); }); await rest(B);
+  s = await hereOf(B); g = await geo(B);
+  const first = s.sig, firstOff = s.prev && !s.next && g.prev.opacity < 0.2;
+  s = await keyOn(B, 'ArrowLeft');
+  const firstStays = s.sig === first;
+  await B.evaluate(() => { let n = 0; while (window.fn.famous.walk(1) && n++ < 400); }); await rest(B);
+  s = await hereOf(B); g = await geo(B);
+  const last = s.sig, lastOff = !s.prev && s.next && g.next.opacity < 0.2;
+  s = await keyOn(B, 'ArrowRight');
+  ok(first === list[0].text && firstOff && firstStays && last === list[list.length - 1].text && lastOff && s.sig === last, 'at the book\'s first orbifold the left arrow is gray and its key does nothing; at the last, the right one: the book does not go round', `(${first} and ${last}; ${list.length} in all)`);
+  // a surface that is not the book's: nothing before, and going on is to the book's first
+  const own = ['2357', '23579', '2377'].find((x) => at(x) < 0);
+  await B.fill('#custom-in', own); await B.keyboard.press('Enter'); await B.waitForFunction((x) => window.fn.state().sig === x, own); await rest(B);
+  await B.evaluate(() => document.activeElement && document.activeElement.blur());
+  s = await hereOf(B);
+  const ownOk = s.w.at === -1 && s.prev && !s.next;
+  s = await keyOn(B, 'ArrowLeft');
+  const ownLeft = s.sig;
+  s = await keyOn(B, 'ArrowRight');
+  ok(ownOk && ownLeft === own && s.sig === list[0].text, 'from a surface that is not the book\'s the left arrow is gray, and the right one goes to the book\'s first', `(${own}: ${ownLeft}, then ${s.sig})`);
+  // a key pressed in the catalog: the walk goes on from that key
+  const pick = list[Math.min(list.length - 2, i0 + 7)], cat = await B.evaluate((id) => window.fn.famous.tree().entries.find((e) => e.id === id).cat, pick.id);
+  await B.click('#famous-key'); await B.waitForFunction(() => window.fn.famous.state().open);
+  await B.evaluate((c) => window.fn.famous.go(c), cat);
+  await B.waitForFunction(() => document.getElementById('famous').getAnimations({ subtree: true }).length === 0, null, { timeout: 8000 }); await waitFrames(B, 2);
+  await B.click(`#famous [data-id="${pick.id}"]`); await B.waitForFunction(() => !window.fn.famous.state().open); await rest(B);
+  const picked = (await hereOf(B)).sig;
+  s = await keyOn(B, 'ArrowRight');
+  ok(picked === pick.text && s.sig === list[list.findIndex((e) => e.id === pick.id) + 1].text, 'a key pressed in the catalog, then the right arrow: the one after that key', `(${picked}, then ${s.sig})`);
+  await ctx.close();
+  // a phone: the two arrows are on the title's line there too, and a finger on the right one goes on; the picture keeps its place
+  ({ ctx, page: B } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=3333', true, true));
+  await rest(B);
+  await B.waitForFunction(() => window.fn.famous.where().at >= 0 && !document.getElementById('book-prev').disabled);
+  g = await geo(B);
+  await B.tap('#book-next'); await rest(B);
+  s = await hereOf(B);
+  const g3 = await geo(B);
+  ok(lineOk(g) && g.prev.hit >= 44 && g.next.left - g.prev.right >= g.prev.hit - g.prev.w - 0.5 && s.sig === list[i0 + 1].text && g3.c2 === g.c2, 'on a phone the two arrows are on the title\'s line too, 44 px to hit and not over each other; a finger on the right one goes to the next famous orbifold, and the picture keeps its place', `(at ${Math.round(g.prev.left)} and ${Math.round(g.next.left)} of ${g.wide} px; ${s.sig}; the picture ${g.c2} and ${g3.c2})`);
+  await ctx.close();
 }, 10);
 
 // ---- a handle's cuffs only with the scissors (his note of Sat 5 Dec 2026, 00:02)

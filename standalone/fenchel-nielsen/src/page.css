@@ -87,6 +87,18 @@ html.zip-open:not(.no-topline) .zip-head, html.unf-open:not(.no-topline) .unf-he
 html.zip-open .app::before, html.unf-open .app::before { content: ''; display: block; flex: none; height: 16px; }
 .title-row { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
 .title-row h1 { flex: 0 1 auto; min-width: 0; margin: 0; }
+/* The book's two steps: the famous orbifold before the page's and the next, in the book's order. The keyboard's left
+   and right arrows do the same (his note of Sun 6 Dec 2026, 12:54: "the arrows left and right should go to next or
+   previous symmetries from the famous symmetries list ... maybe there should be a very faint user interface to go
+   to next previous ... Only if you can do it in a non-obtrusive fashion"). Faint, at the end of the title's line,
+   where nothing else stands; they make the line no taller, and what a finger hits is 44 px. */
+.book-steps { margin-left: auto; display: inline-flex; gap: 20px; padding-right: 6px; }
+.book-step { position: relative; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); opacity: 0.42; cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.book-step::after { content: ""; position: absolute; inset: -10px; }
+.book-step:disabled { opacity: 0.14; cursor: default; }
+.book-step:focus-visible { opacity: 1; }
+.book-step:not(:disabled):active { opacity: 1; color: var(--accent); }
+@media (hover: hover) { .book-step:not(:disabled):hover { opacity: 1; color: var(--ink); } }
 /* The title has its row to itself. The toy and the key for night or day stood at its far end until his notes of Fri 4
    Dec 2026, 20:13: "I don't need the light-dark [key]. I've been going on dark, so it can go away"; "Toy does nothing,
    so you can remove that". (A pair of scissors and a "?" stood here too on Thu 3 Dec, for a day.) The page is dark or

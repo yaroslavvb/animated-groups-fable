@@ -9203,8 +9203,76 @@ pillow, a tenth as long, off the seam's ends), and five against the section, all
 mini: `node --test` 759 of 759; `tools/check.mjs`, 1394 checks, all 1379 judged there pass, 15 not applicable
 there (frame timing).
 
+**Live,** as commit `efa20c22` (Sun 6 Dec 2026, pushed at 13:28), with the corners of `22∞` of the section before.
+GitHub Pages served the pages as `main` held them, byte for byte, at 13:30 (the page's SHA-256 begins
+`c01819f6d1fc`, the simplified page's `aa347373fe2a`), and two sections pass against its address, 17 of 17 as
+each run prints its count: the corners of `22∞` (4) and the Surface of Sat 22:54 (13). Spacesheep version
+`85747c8a0f5f`, put on top of `abd14488d698`: read back, it is this build's text.
+
+## The keyboard's left and right arrows go through the famous orbifolds (Sun 6 Dec 2026)
+
+> The left right arrow buttons should [...] let me go to next previous [...] symmetry. [...] maybe there should be
+> a very faint user interface to go to next previous. Yeah, I'm not sure. Only if you can do it in a non-obtrusive
+> fashion. But [...] the arrows left and right should [...] go to next or previous symmetries from the famous
+> symmetries list
+
+(His note of 12:54, spoken with the page open.)
+
+- **The right arrow key opens the next famous orbifold, the left one the one before.** The list is the catalog's:
+  its kinds one after another, each kind's keys as its trays hold them, and of those the ones the page opens: 122
+  today, from `∗532` to `333∗`. No catalog is opened for it. The list does not go round: at its first surface the
+  left arrow does nothing, at its last the right one. `famous.js`, `walk`; `page.js`, the window's key handler.
+- **A key pressed in the catalog** is where the arrows go on from.
+- **From a surface that is not the book's** (one typed, say) the right arrow goes to the book's first, and the left
+  one does nothing.
+- **Where the arrows are something's own they stay its own.** In the field they move along the signature. On a
+  slider they move it. On the two tabs they go to the other tab. In the open catalog they go between its kinds,
+  and in the open Unfold and in Zip it up they step as before.
+- **The picture and the 3D figure gave up their plain left and right.** With the keyboard on the picture the side
+  arrows slid it, and on the 3D figure (a press on it puts the keyboard there) they turned it. Both are with Shift
+  now: Shift and an arrow do what the plain arrow did. Up and down are as they were. `page.js`, the pane's key
+  handler; `gl3.js`, `sideKeysShift`. The simplified page has no catalog, and its arrows are as before.
+- **Two faint arrows stand at the end of the title's line** (`#book-prev`, `#book-next`), for a pointer or a
+  finger: 24 px each, in the muted ink at 0.42 of full, 44 px to hit, whole when the pointer is over one or the
+  keyboard on it. At an end of the book the arrow that way is gray and cannot be pressed. They stand in room the
+  title's line already had: the line is no taller, and the picture is where it was. Their tips name the keys.
+
+### Choices of mine he has not judged
+
+- The plain left and right taken from the picture and the 3D figure when the keyboard is on them (Shift now). I
+  took "the arrows left and right should go to next or previous" as meant wherever the keyboard is, since a press
+  on the 3D figure leaves the keyboard on it.
+- The order: the catalog's kinds one after another, and no going round at the ends.
+- Where the two faint arrows stand, their size, and how faint they are. His notes of Fri 4 Dec had cleared the
+  title's row (the word toy, the night mode, the "?" and the scissors left it): the two arrows are the only thing
+  beside the title there now.
+- From a surface that is not the book's: the right arrow to the book's first, the left one nothing.
+
+### Checks
+
+One section of `tools/check.mjs` (15 checks as the run prints its count): the page's place in the book; the keys
+both ways; after a press on the picture, and Shift there; the keyboard on the pattern and on the 3D figure (the
+plain side arrows walk, Shift slides or turns, up and down as before); the field, the tabs, the open catalog and
+a slider keep their arrows; the two faint arrows' place, size and strength, on a desk and on a phone; a press on
+each; both ends of the book; a surface that is not the book's; a key pressed in the catalog. The older check of
+the arrow keys round a square (the section of 1 Dec, no rotation drift) presses Shift with left and right now.
+The older checks of the title's row (in "the title's row", "the picture first: phone" and "the scissors and the
+names", 7 of them) said the title stands alone there; they say now: the title and the two faint arrows, and no
+more (no word toy, no night mode, no "?" and no scissors, as before).
+Wrong versions built and run against the section: fifteen, all caught (the keys not walking, walking the wrong
+way, walking from a tab or a slider, or with Shift; the pattern still sliding and the figure still turning by the
+plain side arrows; the faint arrows never gray, at full strength, 24 px to hit, next to the title, over each
+other, making the line taller; the right one going back; left from a surface that is not the book's going to the
+last; a typed surface leaving the arrows as they were). No two keys of the book open the same surface today, so
+the rule for that case (`walked`, `famous.js`) is not reached by a check. Whole run on the mini, on top of the
+other session's `bb9b92ef` (pushed at 13:55, while this was being checked): `node --test` 779 of 779;
+`tools/check.mjs`, 1408 checks, all 1393 judged there pass, 15 not applicable there (frame timing).
+
 ## Choices of mine he has not judged
 
+- The arrows through the famous orbifolds (Sun 6 Dec 2026): the plain left and right taken from the picture and
+  the 3D figure (Shift now); the book's order, with no going round; the two faint arrows' place and strength. The
+  list is in that section.
 - The corners of `22∞` (Sun 6 Dec 2026): each cone point a corner of the pillow drawn out to a flat point, not a
   round spike; its length and lean; `2∗∞`'s spike left as it is. The list is in that section.
 - Unfold's corner and the catalog's head (Sun 6 Dec 2026): Up as a round key with a chevron and no word; the

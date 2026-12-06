@@ -798,6 +798,26 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');
     render();
   }
+  // The list walked without the sheet (his note of Sun 6 Dec 2026, 12:54: "the arrows left and right should go to
+  // next or previous symmetries from the famous symmetries list"): the kinds one after another, each kind's keys as
+  // its trays hold them, and of those the ones the page opens. `walked` is the key last gone to: two keys of the
+  // list can write one signature, and the walk goes on from the one it came to, not from the first of the two.
+  let walkList = null, walked = null;
+  const walkAll = () => { if (!tree) tree = famousTree(read); if (!walkList) walkList = tree.cats.flatMap((c) => c.entries).filter((e) => e.live); return walkList; };
+  /** Where the page's surface stands in that list; -1 where it is not one of the list's. */
+  const walkAt = () => { const L = walkAll(), now = current(); if (walked && walked.text === now) { const i = L.indexOf(walked); if (i >= 0) return i; } return L.findIndex((e) => e.text === now); };
+  /** The key `dir` (1 or -1) from the page's surface, or null at an end of the list. From a surface that is not the
+   *  list's, going on is to the list's first key and there is nothing before. */
+  const walkTo = (dir) => { const L = walkAll(), i = walkAt(), j = i < 0 ? (dir > 0 ? 0 : -1) : i + dir; return j >= 0 && j < L.length ? L[j] : null; };
+  /** Go to it: the page shows that surface, as if its key had been pressed. The entry, or null at an end. */
+  function walk(dir) {
+    const e = walkTo(dir < 0 ? -1 : 1);
+    if (!e) return null;
+    walked = e;
+    if (open) close();
+    if (onChoose) onChoose(e);
+    return e;
+  }
   /** Go into a bag (a kind's id), or to the bags. A bag that shows all it has stays shut. */
   function go(cat = null) {
     if (!tree) tree = famousTree(read);
@@ -809,6 +829,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (!b.dataset.id) return;
     const e = tree.entries.find((x) => x.id === b.dataset.id);
     if (!e || !e.live) return;                                               // (one the page does not draw is a link: the tap follows it)
+    walked = e;                                                              // (the walk goes on from this key)
     close();
     if (onChoose) onChoose(e);
   }
@@ -989,6 +1010,12 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       }
     },
     isOpen: () => open,
+    walk,
+    /** Where the page's surface stands in the list that is walked: its place (-1: not the list's), how many the list
+     *  has, and the ids of the key before and the key after (null at an end). */
+    where: () => { const L = walkAll(), a = walkTo(-1), b = walkTo(1); return { at: walkAt(), n: L.length, before: a ? a.id : null, after: b ? b.id : null }; },
+    /** The list has been read (it is read when the page has a moment, or at the first use). */
+    isWarm: () => !!tree,
     tree: () => { if (!tree) tree = famousTree(read); return tree; },
     /** For the checks: where the sheet stands and what it shows. */
     state: () => ({
