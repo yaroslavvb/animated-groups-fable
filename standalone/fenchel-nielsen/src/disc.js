@@ -129,6 +129,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   let pat2dCtx = patPools[0].ctx;
   let lastPatScale = 1.0;
   let c2RimKey = '';
+  let lastUsedRimOnly = false;
   const chainGL = createChainGL(canvas);
   const subH2Cache = new WeakMap();
   const subH2LodCache = new WeakMap();
@@ -346,6 +347,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.names = () => tags.list.map((t) => ({ kind: t.kind, f: t.f, x: t.x, y: t.y, a: t.a, goal: t.goal, seen: t.seen }));
 
   D.draw = (o) => {
+    lastUsedRimOnly = false;
     D.kind = o.kind;
     commaStats = { round: 0, plain: 0, sizes: o.commas && o.commas.size ? Array.from(o.commas.size) : [] };
     if (o.chart !== undefined) {
@@ -1170,6 +1172,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           levelGap: o.levelGap || 0,
           commas: glCommas ? o.commas : null,
           chart, uhpAngle, lod, drsTier, sceneR: o.sceneR || 0,
+          captureSharp: !!o.captureSharp,
         });
       }
     }
@@ -1248,7 +1251,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // #c2 overlay fast path: when WebGL2 already drew ribbons + cones and there are no dynamic 2D overlays,
     // keep the static outer rim cached on #c2 without clearRect or 2D Skia rasterization.
     // (with the marks off there are no cone points for WebGL2 to draw: the same path while it blurs)
-    if (usedGL && (glDrewCones || (marksOff && !conesShown.length && !!glInfo && !!glInfo.blurActive))) {
+    if (usedGL && (glDrewCones || (marksOff && !conesShown.length && !!glInfo && (!!glInfo.blurActive || !!o.captureSharp)))) {
       let hasLineArt = false;
       if (!glDrewLines && o.kind === 'H' && !over && linesShown) {
         for (let i = 0; i < linesShown.length; i++) if (linesShown[i].mirror || linesShown[i].cross || linesShown[i].arc) { hasLineArt = true; break; }
@@ -1278,6 +1281,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           c2RimKey = rimKey;
         }
         lastPatScale = 1.0;
+        lastUsedRimOnly = true;
         return;
       }
     }
@@ -3039,6 +3043,34 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   );
   D.redrawGL = () => { if (chainGL) chainGL.redraw(); };
   D.chainGL = () => !!(chainGL && chainGL.isActive());
+  D.hasChainGL = () => !!(chainGL && chainGL.isReady());
+  D.canReprojectGL = () => !!(lastUsedRimOnly && chainGL && chainGL.hasSharpAnchor && chainGL.hasSharpAnchor());
+  D.invalidateSharpAnchor = () => {
+    lastUsedRimOnly = false;
+    if (chainGL && chainGL.invalidateSharpAnchor) chainGL.invalidateSharpAnchor();
+  };
+  D.reprojectGL = ({ chart = D.chart, uhpAngle = D.uhpAngle, dark = false, motion = null, zoom = D.zoom, reprojPsu = null } = {}) => {
+    if (!lastUsedRimOnly || !chainGL || !chainGL.reproject || !reprojPsu) return false;
+    ensureSize();
+    if (Number.isFinite(zoom) && zoom > 0 && zoom !== D.zoom) {
+      D.zoom = zoom;
+      Rpx = RpxBase * D.zoom;
+      D.scaleE = scaleEOf();
+    }
+    const ok = chainGL.reproject({ W, H, dpr, cx, cy, Rpx, chart, uhpAngle, zoom: D.zoom, motion, reprojPsu });
+    if (!ok) return false;
+    const rimKey = 'H|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|0|' + D.zoom.toFixed(4);
+    if (c2RimKey !== rimKey) {
+      baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      baseCtx.clearRect(0, 0, W, H);
+      baseCtx.beginPath();
+      baseCtx.arc(cx, cy, Rpx, 0, TAU);
+      baseCtx.lineWidth = 1.2; baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; baseCtx.stroke();
+      c2RimKey = rimKey;
+    }
+    lastPatScale = 1.0;
+    return true;
+  };
   D.blurInfo = () => (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0, pxPerCss: 0 });
   D.lodInfo = () => ({ ...D.blurInfo(), patScale: lastPatScale });
   D.Rpx = () => { ensureSize(); return Rpx; };

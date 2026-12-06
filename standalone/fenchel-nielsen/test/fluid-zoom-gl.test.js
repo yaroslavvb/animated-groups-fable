@@ -172,18 +172,18 @@ test('createFluidGL lazily activates nested zoom solver on zoomed 3*3 wallpaper 
     f.setVisible(true);
     const d33 = buildFluidDomain(makeModel(parseSignature('3*3')));
     f.setDomain(d33, { preserve: false, burst: false });
-    assert.equal(env.events.programsCompiled, 21, '1x wallpaper compiles 0 zoom shaders');
+    assert.equal(env.events.programsCompiled, 22, '1x wallpaper compiles 0 zoom shaders (remapP precompiled)');
     assert.equal(f.stats().zoomActive, false);
 
     // 1x render keeps zoom solver inactive and uncompiled
     const idVi = [1, 0, 0, 0, 1, 0, 0, 0, 1];
     assert.equal(f.render({ W: 1200, H: 900, dpr: 2, chart: 'disc', zoom: 1, picToDom: { kind: 'E', Vi: idVi }, dark: true }), true);
-    assert.equal(env.events.programsCompiled, 21);
+    assert.equal(env.events.programsCompiled, 22);
     assert.equal(f.stats().zoomActive, false);
 
-    // Zoomed 4.5x render on 3*3 lazily compiles remapP (512->1024 adaptive dye) + 9 nested child programs
+    // Zoomed 4.5x render on 3*3 lazily compiles the 9 nested child programs (remapP already precompiled)
     assert.equal(f.render({ W: 1200, H: 900, dpr: 2, chart: 'disc', zoom: 4.5, picToDom: { kind: 'E', Vi: idVi }, dark: true }), true);
-    assert.equal(env.events.programsCompiled, 31, 'zoomed wallpaper lazily compiles remapP + 9 zoom programs');
+    assert.equal(env.events.programsCompiled, 31, 'zoomed wallpaper lazily compiles 9 zoom programs');
     assert.equal(f.stats().zoomActive, true);
     assert.ok(f.stats().zoomSpan > 0 && f.stats().zoomSpan < 2.2, `child span ${f.stats().zoomSpan} tightly frames 4.5x view`);
 
@@ -208,6 +208,46 @@ test('createFluidGL lazily activates nested zoom solver on zoomed 3*3 wallpaper 
     assert.equal(env.events.deletedPrograms, 9);
     assert.equal(env.events.deletedFbos, 9);
     assert.equal(env.events.deletedTextures, 9);
+  } finally {
+    env.restore();
+  }
+});
+
+test('fluid-zoom-gl defers zoomGL activation while zooming:true and supports non-blocking KHR_parallel_shader_compile', () => {
+  const env = createMockWebGL2();
+  try {
+    let compileDone = false;
+    const origGetExt = env.gl.getExtension.bind(env.gl);
+    const origGetProgParam = env.gl.getProgramParameter.bind(env.gl);
+    env.gl.getExtension = (name) => {
+      if (name === 'KHR_parallel_shader_compile') return { COMPLETION_STATUS_KHR: 0x91B1 };
+      return origGetExt(name);
+    };
+    env.gl.getProgramParameter = (prog, pname) => {
+      if (pname === 0x91B1) return compileDone;
+      return origGetProgParam(prog, pname);
+    };
+
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    const d33 = buildFluidDomain(makeModel(parseSignature('3*3')));
+    f.setDomain(d33, { preserve: false, burst: false });
+    const idVi = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+    // Active pinch-zoom kicks off background compile via KHR_parallel_shader_compile while holding DYE_RES & zoomActive steady
+    assert.equal(f.render({ W: 1200, H: 900, dpr: 2, chart: 'disc', zoom: 4.5, zooming: true, picToDom: { kind: 'E', Vi: idVi }, dark: true }), true);
+    assert.equal(f.stats().dyeRes, 512, 'zooming: true holds dyeRes steady during pinch');
+    assert.equal(f.stats().zoomActive, false, 'zooming: true defers zoomGL activation');
+
+    // Settle frame while shaders are still compiling in background: remains non-blocking and inactive
+    assert.equal(f.render({ W: 1200, H: 900, dpr: 2, chart: 'disc', zoom: 4.5, zooming: false, picToDom: { kind: 'E', Vi: idVi }, dark: true }), true);
+    assert.equal(f.stats().dyeRes, 1024, 'settled zoom upgrades dyeRes to 1024');
+    assert.equal(f.stats().zoomActive, false, 'still non-blocking while COMPLETION_STATUS_KHR is false');
+
+    // Once background shader compile completes, next frame activates zoomGL cleanly
+    compileDone = true;
+    assert.equal(f.render({ W: 1200, H: 900, dpr: 2, chart: 'disc', zoom: 4.5, zooming: false, picToDom: { kind: 'E', Vi: idVi }, dark: true }), true);
+    assert.equal(f.stats().zoomActive, true, 'zoomGL activates seamlessly once COMPLETION_STATUS_KHR is true');
   } finally {
     env.restore();
   }

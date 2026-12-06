@@ -186,6 +186,13 @@ export function createFluidLoop(deps) {
   const fluidShutLog = { shut: 0, apart: 0, most: 8 };
   const SHUT_MOST = { top: 8, least: 3, late: 0, fine: 0, wait: 240 };
 
+  // Active zoom gesture tracking: hold SIM/DYE grid resizes and zoomGL FBO reseeds steady during
+  // continuous pinch/wheel zoom, then settle crisply 160 ms after zoom stops.
+  const ZOOM_SETTLE_MS = 160;
+  let lastSeenZoom = null;
+  let lastZoomAt = -1e9;
+  let zoomSettleTimer = 0;
+
   // Slider domain pacing state (eliminates per-frame heavy rebuild storms during continuous scrub)
   let stepFrame = 0;
   let lastDomainRebuildFrame = -999;
@@ -760,6 +767,19 @@ export function createFluidLoop(deps) {
 
     const r2 = disc.rect();
     const dpr2 = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+    const curZoom = disc && Number.isFinite(disc.zoom) ? disc.zoom : 1;
+    const nowZoom = readRealNow();
+    if (lastSeenZoom !== null && Math.abs(curZoom - lastSeenZoom) > 1e-4) {
+      lastZoomAt = nowZoom;
+      clearTimeout(zoomSettleTimer);
+      zoomSettleTimer = setTimeout(() => {
+        zoomSettleTimer = 0;
+        fluidNeedsRender = true;
+        reqFrame('zoom-settle');
+      }, ZOOM_SETTLE_MS + 8);
+    }
+    lastSeenZoom = curZoom;
+    const zooming = (nowZoom - lastZoomAt) < ZOOM_SETTLE_MS;
     const shut = fluidShutter(pic, pace, r2.width, r2.height);
     lastRenderedShut = !!shut;
     fluidGL.render({
@@ -768,7 +788,8 @@ export function createFluidLoop(deps) {
       dpr: dpr2,
       chart: deps.getChartKind(),
       uhpAngle: deps.getUhpAngle(),
-      zoom: disc && Number.isFinite(disc.zoom) ? disc.zoom : 1,
+      zoom: curZoom,
+      zooming,
       Rpx: disc && typeof disc.Rpx === 'function' ? disc.Rpx() : undefined,
       scaleE: disc ? disc.scaleE : undefined,
       picToDom: pic,
@@ -822,6 +843,10 @@ export function createFluidLoop(deps) {
     clearDeferredDomain();
     fluidWas = null;
     lastRenderedShut = false;
+    clearTimeout(zoomSettleTimer);
+    zoomSettleTimer = 0;
+    lastSeenZoom = null;
+    lastZoomAt = -1e9;
     fluidOverlayDirty = true;
     fluidNeedsRender = true;
     jetSet = null;
@@ -868,6 +893,10 @@ export function createFluidLoop(deps) {
       clearDeferredDomain();
       fluidWas = null;
       lastRenderedShut = false;
+      clearTimeout(zoomSettleTimer);
+      zoomSettleTimer = 0;
+      lastSeenZoom = null;
+      lastZoomAt = -1e9;
       jetSet = null;
       jetClock = 0;
       stepTick = 0;
@@ -896,6 +925,10 @@ export function createFluidLoop(deps) {
       clearDeferredDomain();
       fluidWas = null;
       lastRenderedShut = false;
+      clearTimeout(zoomSettleTimer);
+      zoomSettleTimer = 0;
+      lastSeenZoom = null;
+      lastZoomAt = -1e9;
       jetSet = null;
       fluidOverlayDirty = true;
     }

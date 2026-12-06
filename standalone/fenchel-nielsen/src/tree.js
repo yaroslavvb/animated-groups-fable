@@ -1585,6 +1585,7 @@ export function createIncrementalTiler() {
   const tilePool = [];
   let geoRef = null;
   let RRef = NaN;
+  let lastViewR = NaN;
   let maxRef = 60000;
   let anchorCam = null;
   let anchorRel = null;
@@ -1652,6 +1653,7 @@ export function createIncrementalTiler() {
     evicted.length = 0;
     geoRef = null;
     RRef = NaN;
+    lastViewR = NaN;
     anchorCam = null;
     anchorRel = null;
     prevCam = null;
@@ -1704,6 +1706,7 @@ export function createIncrementalTiler() {
     travelDist = 0;
     geoRef = geo;
     RRef = R;
+    lastViewR = R;
     maxRef = max;
     relView.set(I3);
     const out = [];
@@ -1807,8 +1810,8 @@ export function createIncrementalTiler() {
 
   // A set made ahead reaches this much further than asked, so that it still holds every tile in view once the view
   // has gone on by less than that; it is asked for well before 3.0 so time-sliced post-frame chunks finish in slack
-  // without stalling a 120 Hz or 60 Hz frame.
-  const Z_AHEAD_FITS = Math.cosh(AHEAD_MARGIN - 0.02), Z_AHEAD_AT = Math.cosh(1.9), TRAVEL_AHEAD_AT = 3.6;
+  // even during fast wheel-panning without stalling a 120 Hz or 60 Hz frame.
+  const Z_AHEAD_FITS = Math.cosh(AHEAD_MARGIN - 0.02), Z_AHEAD_AT = Math.cosh(1.45), TRAVEL_AHEAD_AT = 3.0;
 
   function dropAhead() {
     const job = ahead;
@@ -1840,7 +1843,7 @@ export function createIncrementalTiler() {
     const stepAhead = (remainingMs) => {
       if (ahead !== job) return false;
       const sliced = Number.isFinite(remainingMs) && remainingMs > 0 && typeof performance !== 'undefined';
-      const deadline = sliced ? performance.now() + Math.min(1.4, remainingMs) : Infinity;
+      const deadline = sliced ? performance.now() + Math.min(3.0, remainingMs) : Infinity;
 
       if (job.stage === 0) {
         job.set = spareSet || new TileSet(1024);
@@ -1990,9 +1993,17 @@ export function createIncrementalTiler() {
     activeSet = job.set;
     active = job.list;
     anchorCam = job.cam;
+    RRef = job.R;
     relView.set(rel);
     travelDist = Math.acosh(Math.max(1, rel[8]));
   }
+
+  // Hysteresis for zoom-in/out: keep covered radius RRef pinned across modest zoom-in (up to 0.85) so
+  // zooming in and back out reuses active tiles with 0 rebuilds; when R grows past RRef by <= 1.5,
+  // expand incrementally from existing boundary tiles (with +0.25 headroom) instead of fullRebuild.
+  const R_SHRINK_HYST = 0.85;
+  const R_GROW_MAX = 1.5;
+  const R_GROW_PAD = 0.25;
 
   function update(geo, R, relViewIn = null, dirVecIn = null, { max = 60000, needM = true, defer = null, warm = null, uhpFrustum = null } = {}) {
     if (geo.st.elementary) {
@@ -2000,7 +2011,7 @@ export function createIncrementalTiler() {
       return { tiles, rebuilt: true, reused: 0, added: tiles.length, evicted: 0, relView: I3 };
     }
     const uf = normalizeUhpFrustum(uhpFrustum, geo);
-    const rShrank = geoRef === geo && maxRef === max && active.length > 0 && R < RRef;
+    const sameGeo = geoRef === geo && maxRef === max && active.length > 0;
     const fNeedRebuild = prevFrustum && !uf
       ? true
       : (prevFrustum && uf && !uhpFrustumCovers(prevFrustum, uf));
@@ -2008,16 +2019,22 @@ export function createIncrementalTiler() {
       (!prevFrustum && !!uf)
       || (prevFrustum && uf && !uhpFrustumEqual(prevFrustum, uf))
     );
-    if (geoRef !== geo || (RRef !== R && !rShrank) || maxRef !== max || active.length === 0 || fNeedRebuild) {
+    const rShrinkDrop = sameGeo && R < RRef - R_SHRINK_HYST;
+    let rGrew = sameGeo && !fNeedRebuild && R > RRef + 1e-12 && (R - RRef) <= R_GROW_MAX && active.length < max;
+    const rViewChanged = !(Math.abs(R - lastViewR) <= 1e-12);
+    if (!sameGeo || fNeedRebuild || (R > RRef + 1e-12 && !rGrew)) {
       const why = geoRef !== geo ? (geoRef ? 'the shape changed' : 'the first walk')
-        : RRef !== R ? 'the reach changed'
+        : R > RRef + 1e-12 ? 'the reach changed'
         : fNeedRebuild ? 'the frustum changed'
         : 'the tiles were let go';
       return fullRebuild(geo, R, max, relViewIn, needM, why, uf);
     }
-    if (rShrank) {
+    if (rShrinkDrop) {
       RRef = R;
-      if (ahead && ahead.R !== R) dropAhead();
+      if (ahead && ahead.R < R - 1e-6) dropAhead();
+    } else if (rGrew) {
+      RRef = R <= 7.4 ? Math.min(7.4, R + R_GROW_PAD) : R;
+      if (ahead && ahead.R < R - 1e-6) dropAhead();
     }
     if (fShrank) {
       prevFrustum = uf ? { ...uf } : null;
@@ -2068,10 +2085,61 @@ export function createIncrementalTiler() {
       return fullRebuild(geo, R, max, relViewIn, needM, 'the view jumped', uf);
     }
 
+    const stepTrans = Math.hypot(stepMat[2], stepMat[5]);
     const stepRot = Math.abs(stepMat[0] - 1) + Math.abs(stepMat[1]);
-    if (stepDist < 1e-11 && (!uf || stepRot < 1e-11) && !rShrank && !fShrank) {
+    if (stepTrans < 1e-11 && stepRot < 1e-11 && !rShrinkDrop && !rGrew && !fShrank && (!rViewChanged || !uf)) {
       const out = [];
-      for (let i = 0; i < active.length; i++) if (active[i].inView) out.push(active[i]);
+      if (rViewChanged) {
+        const zView = Math.cosh(R), shView = Math.sinh(R), hc = geo.hc;
+        for (let i = 0; i < active.length; i++) {
+          const t = active[i], mc = t.Mc;
+          const ok = coshGapLe(hc[t.y], mc[6], mc[7], mc[8], zView, shView);
+          t.inView = ok;
+          if (ok) out.push(t);
+        }
+      } else {
+        for (let i = 0; i < active.length; i++) if (active[i].inView) out.push(active[i]);
+      }
+      lastViewR = R;
+      if (relViewIn) prevRelIn = relViewIn.slice();
+      else prevCam = curCam.slice();
+      prevRoot = geo.st.root;
+      prevRootM = geo.st.view.slice();
+      return { tiles: out, rebuilt: false, reused: out.length, added: 0, evicted: 0, relView };
+    }
+
+    // Pure SO(2) rotation about the hyperbolic origin on Disc/Klein: every tile's hyperbolic distance to the
+    // origin is strictly invariant, so rotate Mc (and M) rows 0..1 in-place without coshGapRow, eviction, or BFS.
+    if (stepTrans < 1e-9 && !uf && !rShrinkDrop && !rGrew && !fShrank && relView[8] <= Math.cosh(3.0)) {
+      const cRaw = 0.5 * (stepMat[0] + stepMat[4]);
+      const sRaw = 0.5 * (stepMat[3] - stepMat[1]);
+      const invL = 1 / Math.hypot(cRaw, sRaw);
+      const rc = cRaw * invL, rs = sRaw * invL;
+      const hc = geo.hc, Ci = geo.Ci;
+      const zView = rViewChanged ? Math.cosh(R) : 0;
+      const shView = rViewChanged ? Math.sinh(R) : 0;
+      const out = [];
+      for (let i = 0; i < active.length; i++) {
+        const t = active[i], mc = t.Mc;
+        const m0 = mc[0], m1 = mc[1], m2 = mc[2], m3 = mc[3], m4 = mc[4], m5 = mc[5];
+        mc[0] = rc * m0 - rs * m3; mc[1] = rc * m1 - rs * m4; mc[2] = rc * m2 - rs * m5;
+        mc[3] = rs * m0 + rc * m3; mc[4] = rs * m1 + rc * m4; mc[5] = rs * m2 + rc * m5;
+        t.cx = mc[2]; t.cy = mc[5];
+        if (needM) {
+          if (!t.M) {
+            t.M = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+            mulInto(t.M, mc, Ci[t.y]);
+          } else {
+            const tm = t.M;
+            const u0 = tm[0], u1 = tm[1], u2 = tm[2], u3 = tm[3], u4 = tm[4], u5 = tm[5];
+            tm[0] = rc * u0 - rs * u3; tm[1] = rc * u1 - rs * u4; tm[2] = rc * u2 - rs * u5;
+            tm[3] = rs * u0 + rc * u3; tm[4] = rs * u1 + rc * u4; tm[5] = rs * u2 + rc * u5;
+          }
+        }
+        if (rViewChanged) t.inView = coshGapLe(hc[t.y], mc[6], mc[7], mc[8], zView, shView);
+        if (t.inView) out.push(t);
+      }
+      lastViewR = R;
       if (relViewIn) prevRelIn = relViewIn.slice();
       else prevCam = curCam.slice();
       prevRoot = geo.st.root;
@@ -2083,9 +2151,9 @@ export function createIncrementalTiler() {
     // A set made ahead (makeAhead) is taken as soon as it is there: the further the view goes on, the more of its margin is used up.
     let swapped = false;
     if (ahead && ahead.done) {
-      if (curCam && ahead.geo === geo && ahead.R === R && ahead.max === max && ahead.needM === needM && ((!ahead.aheadUf && !uf) || (ahead.aheadUf && uf && uhpFrustumCovers(ahead.aheadUf, uf)))) {
+      if (curCam && ahead.geo === geo && ahead.R >= R - 1e-6 && ahead.max === max && ahead.needM === needM && ((!ahead.aheadUf && !uf) || (ahead.aheadUf && uf && uhpFrustumCovers(ahead.aheadUf, uf)))) {
         mulInto(_rel2, curCam, invInto(_inv, ahead.cam));
-        if (_rel2[8] <= Z_AHEAD_FITS) { takeAhead(_rel2); swapped = true; }
+        if (_rel2[8] <= Z_AHEAD_FITS) { takeAhead(_rel2); swapped = true; rGrew = false; }
       }
       if (!swapped) dropAhead();
     }
@@ -2094,8 +2162,10 @@ export function createIncrementalTiler() {
       return fullRebuild(geo, R, max, relViewIn, needM, 'the view had gone 3 from where the tiles were walked, with no set made ahead', uf);
     }
 
-    const zmax = Math.cosh(R), shmax = Math.sinh(R);
-    const rEvict = R + 0.15, zEvict = Math.cosh(rEvict), shEvict = Math.sinh(rEvict);
+    const rCov = RRef;
+    const zCov = Math.cosh(rCov), shCov = Math.sinh(rCov);
+    const zView = Math.cosh(R), shView = Math.sinh(R);
+    const rEvict = rCov + 0.15, zEvict = Math.cosh(rEvict), shEvict = Math.sinh(rEvict);
     const maxCenterGap = geo.open || cusped(geo.st) ? Math.cosh(2.2) : 1 + 1e-5;
     const shCenter = Math.sqrt(Math.max(0, maxCenterGap * maxCenterGap - 1));
     const rv0 = relView[0], rv1 = relView[1], rv2 = relView[2];
@@ -2152,7 +2222,7 @@ export function createIncrementalTiler() {
       const m6 = rv6 * a0 + rv7 * a3 + rv8 * a6;
       const m7 = rv6 * a1 + rv7 * a4 + rv8 * a7;
       let inRad;
-      if (!H.flat && m8 <= zmax && m8 > zCenterLim[ty]) {
+      if (!H.flat && m8 <= zView && m8 > zCenterLim[ty]) {
         inRad = true;
       } else {
         const g = coshGapRow(H, m6, m7, m8, zEvict, shEvict);
@@ -2162,7 +2232,7 @@ export function createIncrementalTiler() {
           continue;
         }
         if (g < minGap) minGap = g;
-        inRad = g <= zmax;
+        inRad = g <= zView;
       }
       const mc = t.Mc;
       mc[0] = rv0 * a0 + rv1 * a3 + rv2 * a6;
@@ -2218,12 +2288,17 @@ export function createIncrementalTiler() {
     const qLen = Math.hypot(qx, qy);
     const ux = qLen > 1e-12 ? qx / qLen : 0;
     const uy = qLen > 1e-12 ? qy / qLen : 0;
-    const cosSafety = -Math.min(1.0, 0.25 + (2 * maxHexR) / Math.max(1, shmax));
-    const zInner = Math.cosh(Math.max(1.5, R - 2 * maxHexR));
+    const cosSafety = -Math.min(1.0, 0.25 + (2 * maxHexR) / Math.max(1, shCov));
+    const zInner = Math.cosh(Math.max(1.5, rCov - 2 * maxHexR));
 
     queue.length = 0;
     const existingCount = active.length;
-    if (uf && !swapped && !rShrank && !fShrank && (stepDist > 1e-11 || stepRot > 1e-11)) {
+    if (rGrew) {
+      // Radial reach grew: seed every boundary tile (all 360 degrees) so BFS expands only the new outer annulus.
+      for (let i = 0; i < existingCount; i++) {
+        if (active[i].isBoundary) queue.push(active[i]);
+      }
+    } else if (uf && !swapped && !rShrinkDrop && !fShrank && (stepDist > 1e-11 || stepRot > 1e-11)) {
       const si0 = stepInv[0], si1 = stepInv[1], si2 = stepInv[2];
       const si3 = stepInv[3], si4 = stepInv[4], si5 = stepInv[5];
       const si6 = stepInv[6], si7 = stepInv[7], si8 = stepInv[8];
@@ -2316,7 +2391,7 @@ export function createIncrementalTiler() {
         const am7 = a6 * b1 + a7 * b4 + a8 * b7;
         const cm6 = rv6 * am0 + rv7 * am3 + rv8 * am6;
         const cm7 = rv6 * am1 + rv7 * am4 + rv8 * am7;
-        if (!coshGapLe(hc[ry], cm6, cm7, cm8, zmax, shmax)) { bMask |= 1; continue; }
+        if (!coshGapLe(hc[ry], cm6, cm7, cm8, zCov, shCov)) { bMask |= 1; continue; }
         const idx = active.length;
         if (!activeSet.addIdxXYZ(ry, r.par, acx, acy, acz, slack, idx)) continue;
         const tile = acquireTile(ry, r.par, needM);
@@ -2334,7 +2409,8 @@ export function createIncrementalTiler() {
         mulInto(tile.Ma, dMca, Ci[ry]);
         if (needM) mulInto(tile.M, dMc, Ci[ry]);
         tile.cx = dMc[2]; tile.cy = dMc[5]; tile.cz = cm8;
-        tile.inView = true; tile.isBoundary = true; tile.bMask = 15;
+        tile.inView = rCov <= R + 1e-12 ? true : coshGapLe(hc[ry], cm6, cm7, cm8, zView, shView);
+        tile.isBoundary = true; tile.bMask = 15;
         active.push(tile);
         queue.push(tile);
         addedCount++;
@@ -2352,11 +2428,12 @@ export function createIncrementalTiler() {
       t.cx = t.Mc[2]; t.cy = t.Mc[5]; t.cz = t.Mc[8];
       if (t.inView) out.push(t);
     }
+    lastViewR = R;
     if (relViewIn) prevRelIn = relViewIn.slice();
     else prevCam = curCam.slice();
     prevRoot = geo.st.root;
     prevRootM = geo.st.view.slice();
-    if (defer && curCam && !ahead && (relView[8] > Z_AHEAD_AT || travelDist > TRAVEL_AHEAD_AT)) makeAhead(geo, R, max, needM, curCam, defer, warm, uf);
+    if (defer && curCam && !ahead && (relView[8] > Z_AHEAD_AT || travelDist > TRAVEL_AHEAD_AT)) makeAhead(geo, rCov, max, needM, curCam, defer, warm, uf);
     return { tiles: out, rebuilt: false, swapped, reused: reusedCount, added: addedCount, evicted: evictedCount, relView };
   }
 

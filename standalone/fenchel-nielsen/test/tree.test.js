@@ -317,3 +317,49 @@ test('time-sliced makeAhead yields under a finite slack budget and still swaps a
   assert.ok(swapped >= 2, `expected time-sliced ahead swaps, got ${swapped}`);
   assert.ok(slices > swapped, `expected multi-slice yielding (${slices} slices across ${swapped} swaps)`);
 });
+
+test('incremental tiler handles zoom-in hysteresis, incremental radial growth, and pure SO(2) rotation with 0 rebuilds and exact parity', () => {
+  const m = makeModel(parseSignature('3333'));
+  const tiler = createIncrementalTiler();
+  const parityCheck = (got, R, label) => {
+    const fresh = tilesNear(m.geo, R);
+    assert.equal(got.length, fresh.length, `${label}: tile count ${got.length} vs ${fresh.length}`);
+    const near = (a, b) => a.y === b.y && a.par === b.par
+      && Math.max(Math.abs(a.Mc[2] - b.Mc[2]), Math.abs(a.Mc[5] - b.Mc[5]), Math.abs(a.Mc[8] - b.Mc[8])) < 1e-6 * Math.max(1, b.Mc[8])
+      && Math.max(Math.abs(a.M[0] - b.M[0]), Math.abs(a.M[2] - b.M[2]), Math.abs(a.M[3] - b.M[3]), Math.abs(a.M[5] - b.M[5])) < 1e-6 * Math.max(1, b.M[8]);
+    for (const b of fresh) {
+      assert.ok(got.some((a) => near(a, b)), `${label}: missing tile (${b.y}, ${b.par})`);
+    }
+  };
+
+  // Initial walk at R = 4.2
+  const r0 = tiler.update(m.geo, 4.2, null, null, { needM: true });
+  assert.equal(r0.rebuilt, true);
+  parityCheck(r0.tiles, 4.2, 'initial R=4.2');
+
+  // 1. Zoom-in hysteresis: R drops 4.2 -> 3.6 and returns 3.6 -> 4.2 with 0 rebuilds and 0 BFS adds
+  for (const R of [3.9, 3.6, 3.9, 4.2]) {
+    const res = tiler.update(m.geo, R, null, null, { needM: true });
+    assert.equal(res.rebuilt, false, `zoom hysteresis R=${R} must not rebuild`);
+    assert.equal(res.added, 0, `zoom hysteresis R=${R} must add 0 tiles`);
+    parityCheck(res.tiles, R, `hysteresis R=${R}`);
+  }
+
+  // 2. Incremental radial growth: R grows 4.2 -> 4.6 -> 5.0 with 0 fullRebuilds and exact parity
+  for (const R of [4.6, 5.0]) {
+    const res = tiler.update(m.geo, R, null, null, { needM: true });
+    assert.equal(res.rebuilt, false, `radial growth R=${R} must expand incrementally`);
+    parityCheck(res.tiles, R, `radial growth R=${R}`);
+  }
+
+  // 3. Pure SO(2) rotation about the origin: 0 rebuilds, 0 adds/evicts, and Mc & M accurately rotated
+  for (let k = 0; k < 12; k++) {
+    shift(m, rot(0.17));
+    fence(m);
+    const res = tiler.update(m.geo, 5.0, null, null, { needM: true });
+    assert.equal(res.rebuilt, false, `pure rotation step ${k} must not rebuild`);
+    assert.equal(res.added, 0, `pure rotation step ${k} must add 0 tiles`);
+    assert.equal(res.evicted, 0, `pure rotation step ${k} must evict 0 tiles`);
+    if (k === 11) parityCheck(res.tiles, 5.0, 'pure rotation after 12 steps');
+  }
+});

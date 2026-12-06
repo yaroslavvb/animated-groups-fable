@@ -30,8 +30,8 @@ import { keyOf, tileHere, cusped, funnelled, tilesWithin, closedLines, alongFunn
 import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
 import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-features-two-handles/src/ios-120hz.js';
-import { createMotionPacer, parseMotionConfig, genLog, genIsZero, so21StepToPSU, buildPlaneLattice, eI, eMul, eLog, eIsId } from '../../two-features-two-handles/src/motion-60hz.js';
-import { psuI, psuMul } from '../../two-features-two-handles/src/handles.js';
+import { createMotionPacer, parseMotionConfig, genLog, genIsZero, so21StepToPSU, psuMaxTravel, buildPlaneLattice, eI, eMul, eLog, eIsId } from '../../two-features-two-handles/src/motion-60hz.js';
+import { psuI, psuMul, psuInv } from '../../two-features-two-handles/src/handles.js';
 import { modelOf } from './flat.js';
 import { modelOfEuclid, rosetteStreams, rosetteOfKey, ROSETTE_CELL, ROSETTE_VIEW } from './euclidean.js';
 import { stepSphere, sceneSphere, panPeirce } from './sphere.js';
@@ -100,8 +100,10 @@ let phases = [], phaseAt = 0; // the moves still to play
 let sel = [];                 // the features chosen: the last two count
 let pv = null;                // what Cut would do with them
 defineFlag('fluid.skipBareScene', true, { desc: 'Skip unused scene() and per-frame #c2 redraws during bare Fluid/Jets motion' });
+defineFlag('motion.reproject', true, { desc: 'Reproject cached Disc/Klein sharp anchor texture across pure rotations and alternating fast drag/zoom frames' });
 
 let collar = null, collarFor = '';
+let sharpAnchor = null, lastFrameReproj = false;
 let dirty2 = true, dirty3 = true, sc = null, scStale = true, scOnlyLines = false, scMoves = -1, scKey = '', bareFluidRimKey = '', tagsSeeded = false, layoutStale = false;
 let fluid = null;
 let pendingSlide = null;
@@ -1698,10 +1700,11 @@ function shot() {
     if (needRedraw) dirty2 = true;
   }
   fluid.stepForShot(box, k);
-  if (dirty2 || preScene || lastFrameBlurred || (fluidy() && fluid.getOverlayDirty())) {
+  if (dirty2 || preScene || lastFrameBlurred || lastFrameReproj || (fluidy() && fluid.getOverlayDirty())) {
     dirty2 = false; fluid.setOverlayDirty(false);
     if (isFluidBare()) draw2BareFluid(); else draw2(preScene, null);
     lastFrameBlurred = false;
+    lastFrameReproj = false;
   }
   else if (!paneOn && !fluidy()) { disc.redrawGL(); }
   for (const c of stage2.querySelectorAll('canvas')) {
@@ -1890,7 +1893,12 @@ function moveStep(step, halved = 0, batch = false, aiming = false) {
       if (step.F) { moveStep(partStep(step, step.d / 2), halved + 1, batch); return; }
     }
   } else {
-    if (inTick) frameAccH = psuMul(so21StepToPSU(S), frameAccH);
+    const gS = so21StepToPSU(S);
+    if (inTick) frameAccH = psuMul(gS, frameAccH);
+    if (sharpAnchor) {
+      sharpAnchor.accH = psuMul(gS, sharpAnchor.accH);
+      sharpAnchor.moves = moves;
+    }
     // (a surface with an open funnel keeps to the ends it is aimed at: has this step left them where they were?
     // And every so often the page looks where they stand, aimNow. How far the middle went: S[8] is cosh of it.)
     if (!aiming && aims()) { if (aim.top || aim.bot) aimKept(S); aim.travel += Math.acosh(Math.max(1, S[8])); if (aim.travel > (aim.top || aim.bot ? AIM.EVERY : AIM.SEEK)) aimNow(); }
@@ -1979,7 +1987,7 @@ function setZoom(z, quiet = false) {
   if (!quiet) address();
   return patZoom;
 }
-function centre() { glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
+function centre() { sharpAnchor = null; if (disc.invalidateSharpAnchor) disc.invalidateSharpAnchor(); glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -2845,7 +2853,9 @@ function sceneRadius() {
   if (strandy() && collar && m.kind === 'H') for (const p of collar) if (p && p.reach > reach) reach = p.reach;
   // On Disc/Klein with WebGL2 chainGL, include a slight outer pad so the smooth boundary fade band sits
   // right at the rim and outer Voronoi collars never pop in or out under Twist/Length sliders.
-  const glPad = disc.chainGL() && chartKind !== 'uhp' ? 0.35 : 0;
+  // Use static capability (hasChainGL) + print kind rather than transient isActive() so sceneRadius
+  // never toggles ±0.35 between rest and motion on 2D-rest prints (Kagome/Weave/Pebbles/Commas).
+  const glPad = print.kind === 'chain' && disc.hasChainGL() && chartKind !== 'uhp' ? 0.35 : 0;
   return Math.min(7.4, disc.radius() + Math.max(glPad, reach - 0.65));
 }
 const DRS_REST_MS = 120;
@@ -3347,6 +3357,74 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   const crownOf = (k) => feats.find((x) => x.kind === 'crown' && x.corners.includes(k));
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   const rest = !disc.moving() && !glide && !play && !pendingSlide && t1 - movedAt >= NAME_REST;
+  const box2 = disc.rect();
+  const dpr2 = Math.min(2, window.devicePixelRatio || 1);
+  const anchorKey = `${encKey}|${print.kind}|${chartKind}|${isDark() ? 1 : 0}|${marksOn() ? 1 : 0}|${Math.round(box2.width)}|${Math.round(box2.height)}|${dpr2}`;
+  if (
+    flag('motion.reproject') &&
+    m.kind === 'H' &&
+    (chartKind === 'disc' || chartKind === 'klein') &&
+    !fluidOn &&
+    !paneOn &&
+    !decomposing &&
+    !sel.length &&
+    active === null &&
+    !pv &&
+    !probe &&
+    !rest &&
+    !sliding &&
+    !pendingSlide &&
+    !inLodStill &&
+    !disc.fading() &&
+    !builtCollars &&
+    sharpAnchor &&
+    sharpAnchor.key === anchorKey &&
+    sharpAnchor.geo === m.geo &&
+    sharpAnchor.moves === moves &&
+    sharpAnchor.fullDisc &&
+    disc.canReprojectGL && disc.canReprojectGL()
+  ) {
+    const acc = sharpAnchor.accH;
+    const dCum = 2 * Math.asinh(Math.hypot(acc[2], acc[3]));
+    const zRatio = patZoom / Math.max(1e-6, sharpAnchor.zoom);
+    const travelPx = motion && motion.open > 0 ? psuMaxTravel(motion.X, motion.open) * disc.Rpx() : 0;
+    const pureRot = dCum <= 0.08 && Math.abs(zRatio - 1) < 1e-4 && !!motion && travelPx >= 0.35;
+    const fastDragAlt = !!motion && travelPx >= 3.0 && patZoom <= 1.05 && Math.abs(zRatio - 1) < 1e-4 && dCum <= 0.28 && sharpAnchor.reused < 1;
+    const zoomAlt = fstate.zoomChanged && patZoom <= 1.15 && zRatio >= 0.85 && zRatio <= 1.18 && dCum <= 0.22 && sharpAnchor.reused < 1;
+    if (pureRot || fastDragAlt || zoomAlt) {
+      const reprojPsu = psuInv(acc);
+      let ok = false;
+      perf.startSpan(spanDiscDraw);
+      try {
+        ok = disc.reprojectGL({
+          chart: chartKind,
+          uhpAngle,
+          dark: isDark(),
+          motion: pureRot || fastDragAlt ? motion : null,
+          zoom: patZoom,
+          reprojPsu,
+        });
+      } finally {
+        perf.endSpan(spanDiscDraw, finishChainGl);
+      }
+      if (ok) {
+        sharpAnchor.reused++;
+        scStale = true;
+        lastFrameReproj = true;
+        times.scene = 0;
+        times.weave = 0;
+        times.paint = performance.now() - t1;
+        perf.addCount('reprojFrames', 1);
+        const liR = disc.lodInfo ? disc.lodInfo() : { blurPasses: 0, drsScale: 1, patScale: 1 };
+        protoStats.blurPasses += liR.blurPasses || 0;
+        if (liR.blurPasses) perf.addCount('blurPasses', liR.blurPasses);
+        clearTimeout(restTimer); restTimer = 0;
+        restTimer = setTimeout(() => { restTimer = 0; dirty2 = true; request(); }, Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8);
+        return;
+      }
+    }
+  }
+  lastFrameReproj = false;
   const useOnlyLines = !!(
     allowOnlyLines &&
     !inLodStill &&
@@ -3428,6 +3506,19 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     markUnitsCached = markUnits(sc.cones, nF + extraCorners.length, m.kind === 'H');
     markUnitsFor = encKey;
   }
+  const captureSharp = !!(
+    flag('motion.reproject') &&
+    fstate.zoomChanged &&
+    m.kind === 'H' &&
+    (chartKind === 'disc' || chartKind === 'klein') &&
+    !fluidOn &&
+    !paneOn &&
+    !decomposing &&
+    !sel.length &&
+    active === null &&
+    !pv &&
+    patZoom <= 1.05
+  );
   perf.startSpan(spanDiscDraw);
   try {
     disc.draw({
@@ -3442,8 +3533,35 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
       names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(extraCorners.map(() => null)),
       rest, dark: isDark(), over: paneOn, cutInk: cutInkCached, motion,
       lod: onlyLinesUsed ? Math.max(lodGov.lod, 0.3) : lodGov.lod, drsTier: lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom, sceneR,
+      captureSharp,
     });
     if (!onlyLinesUsed && decomposing) tagsSeeded = true;
+    if (
+      flag('motion.reproject') &&
+      m.kind === 'H' &&
+      (chartKind === 'disc' || chartKind === 'klein') &&
+      !fluidOn &&
+      !paneOn &&
+      !decomposing &&
+      !sel.length &&
+      active === null &&
+      !pv &&
+      disc.canReprojectGL && disc.canReprojectGL()
+    ) {
+      const rpxNow = disc.Rpx();
+      sharpAnchor = {
+        key: anchorKey,
+        geo: m.geo,
+        moves,
+        accH: psuI(),
+        zoom: patZoom,
+        Rpx: rpxNow,
+        fullDisc: 2 * rpxNow <= Math.min(box2.width, box2.height) - 4,
+        reused: 0,
+      };
+    } else {
+      sharpAnchor = null;
+    }
   } finally {
     perf.endSpan(spanDiscDraw, finishChainGl);
   }
@@ -3569,7 +3687,7 @@ loop.configure({
     const fluidRunning = fluid.isRunning();
     const patAnim = phases.length > 0 || !!glide || !!play || disc.moving() || disc.holding() || !!pendingSlide || fluidRunning;
     const patDirty = (dirty2 && shown2()) || (dirty3 && shown3());
-    const needRestSnap = !patAnim && lastFrameBlurred;
+    const needRestSnap = !patAnim && (lastFrameBlurred || lastFrameReproj);
     const st3 = shown3() ? stage.loopState(t) : null;
     const surfActive = !!(st3 && st3.wantTick && (st3.dirty || st3.animating || st3.smeared));
     const surfWant = !!(st3 && st3.wantTick);
@@ -3632,7 +3750,7 @@ loop.configure({
     governor.sample(t, syncMon);
 
     const surfKeep = shown3() && stage.loopState(t).wantTick;
-    _endInfo.keepGoing = fstate.keepMoving || blurNow || fstate.fluidShutNow || fluidActiveNow || (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) || surfKeep;
+    _endInfo.keepGoing = fstate.keepMoving || blurNow || lastFrameReproj || fstate.fluidShutNow || fluidActiveNow || (lastActiveAt > 0 && idleTicks < 2 && t - lastActiveAt < 45) || surfKeep;
     _endInfo.flags = flagsSnap;
     _endInfo.knobs = knobsSnap;
     const curSkips = syncMon.skips();
@@ -3755,7 +3873,10 @@ loop.registerStage('input.step', (ctx) => {
   fstate.zoomChanged = frameZoomChanged;
   fstate.motion = motion;
   fstate.keepMoving = phases.length > 0 || gliding || swiping || playing;
-  fstate.restSnap = !didMove && lastFrameBlurred;
+  // While a finger/mouse is held down and moved within 48 ms, don't thrash WebGL2 -> slow 2D rest canvas
+  // on a single empty polling beat between pointermoves; snap crisply as soon as the hand pauses >= 48 ms or lifts.
+  const heldGrace = disc.holding() && (performance.now() - movedAt < 48);
+  fstate.restSnap = !didMove && !frameZoomChanged && !heldGrace && (lastFrameBlurred || lastFrameReproj);
   if (fstate.restSnap) {
     lodGov.drsTier = 0;
     lodGov.lod = 0;

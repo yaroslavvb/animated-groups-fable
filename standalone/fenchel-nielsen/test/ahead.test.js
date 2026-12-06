@@ -144,6 +144,13 @@ test('scheduler.postTask user-blocking priority and trusted discrete input rescu
     // When the deferred postTask later runs, queue is already empty so callback runs strictly once.
     postTasks[0].fn();
     assert.deepEqual(seen, [['first', 6000]], 'deferred task after rescue is a no-op');
+
+    // Trusted wheel input arriving post-commit also flushes queued draw-ahead work before input task deferral.
+    requestFrame((t) => seen.push(['wheel', t]));
+    frame(6016.7);
+    assert.equal(seen.length, 1);
+    for (const fn of listeners.get('wheel') || []) fn({ isTrusted: true });
+    assert.deepEqual(seen, [['first', 6000], ['wheel', 6016.7]], 'trusted wheel flushes queued frame');
   } finally {
     if (prevScheduler === undefined) delete globalThis.scheduler; else globalThis.scheduler = prevScheduler;
     if (prevWindow === undefined) delete globalThis.window; else globalThis.window = prevWindow;

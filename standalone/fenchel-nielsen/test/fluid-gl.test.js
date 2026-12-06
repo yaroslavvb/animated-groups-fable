@@ -440,7 +440,7 @@ test('lazy WebGL2 setup, domain baking, simulation step, render, and context los
     assert.equal(env.events.programsCompiled, 0);
     assert.equal(f.stats().format, 'R16F/RG16F/RGBA16F');
 
-    // Set hyperbolic domain (preserve: false) -> lazily batch-compiles 20 active 2D+spark programs, uploads walls, bakes fold LUTs, triggers fallback burst
+    // Set hyperbolic domain (preserve: false) -> lazily batch-compiles 22 active 2D+remap+spark programs, uploads walls, bakes fold LUTs, triggers fallback burst
     const wall = {
       w: [0.5, 0, Math.hypot(1, 0.5)],
       g: [1, 0, 0, 0, 1, 0, 0, 0, 1],
@@ -449,8 +449,8 @@ test('lazy WebGL2 setup, domain baking, simulation step, render, and context los
     };
     const hDomain = { kind: 'H', walls: [wall], rBox: 0.9, splatRadius: 0.14 };
     f.setDomain(hDomain, { preserve: false });
-    assert.equal(env.events.programsCompiled, 21);
-    assert.equal(env.events.uniformBlockBindings, 5);
+    assert.equal(env.events.programsCompiled, 22);
+    assert.equal(env.events.uniformBlockBindings, 6);
     assert.deepEqual(f.stats().domHalf, [0.9, 0.9]);
     f.setDomain({ ...hDomain, domCenter: [0.01, 0.3], domHalf: [0.27, 0.64] }, { preserve: true, remapM: [1, 0, 0, 0, 1, 0, 0, 0, 1] });
     assert.deepEqual(f.stats().domCenter, [0.01, 0.3]);
@@ -1711,11 +1711,41 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
         zoom: 1,
         picToDom: M1,
         before: M0,
-        shut: { K: 6, apart: 1, small: false },
+        open: 2,
+        taps: 6,
         dark: true,
       }), true, `2-pass hyperbolic flow blur renders cleanly on ${chart}`);
     }
-    assert.equal(env.events.programsCompiled, compiledBefore, 'FLOW_FLUID_H_FS is precompiled in ensure2DResources (0 first-drag compile hitch)');
+    // Zoomed hyperbolic drag (zoom = 2.5) also uses 2-pass FLOW_FLUID_H_FS with 0 new shader compiles
+    assert.equal(f.render({
+      W: 1200,
+      H: 900,
+      dpr: 2,
+      chart: 'disc',
+      zoom: 2.5,
+      zooming: true,
+      picToDom: M1,
+      before: M0,
+      open: 2,
+      taps: 6,
+      dark: true,
+    }), true, 'zoomed hyperbolic drag uses 2-pass FLOW_FLUID_H_FS');
+    assert.equal(f.stats().dyeRes, 512, 'active zooming: true holds dyeRes steady at 512 mid-gesture');
+    assert.equal(env.events.programsCompiled, compiledBefore, 'FLOW_FLUID_H_FS and REMAP_FS are precompiled (0 compile hitch)');
+
+    // Once zooming settles (zooming: false), adaptive 1024x1024 dye grid upgrades with 0 shader compiles
+    assert.equal(f.render({
+      W: 1200,
+      H: 900,
+      dpr: 2,
+      chart: 'disc',
+      zoom: 2.5,
+      zooming: false,
+      picToDom: M1,
+      dark: true,
+    }), true);
+    assert.equal(f.stats().dyeRes, 1024, 'settled zoom upgrades dyeRes to 1024');
+    assert.equal(env.events.programsCompiled, compiledBefore, 'settle dye upgrade triggers 0 shader compiles (REMAP_FS precompiled)');
   } finally {
     env.restore();
   }

@@ -3046,14 +3046,18 @@ void main() {
     r2 = 0.9995;
   }
   vec2 w = uChart == 2 ? (q / (1.0 + sqrt(max(0.0, 1.0 - r2)))) : q;
+  float wSum = 0.0;
   for (int j = 0; j < 16; j++) {
     if (j >= uTaps) break;
     vec2 wj = labApplyF(uTapsMat[j], w);
     vec2 pj = uChart == 2 ? ((2.0 * wj) / (1.0 + dot(wj, wj))) : wj;
-    vec2 uvj = clamp((uRect.xy + pj * uRect.z) * invCss, vec2(0.0), vec2(1.0));
-    acc += sampleLin(uvj);
+    vec2 posj = uRect.xy + pj * uRect.z;
+    if (posj.x >= 0.0 && posj.x <= uCssSize.x && posj.y >= 0.0 && posj.y <= uCssSize.y) {
+      acc += sampleLin(clamp(posj * invCss, vec2(0.0), vec2(1.0)));
+      wSum += 1.0;
+    }
   }
-  vec4 res = encodeOut(acc * invN);
+  vec4 res = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0));
   o = uApplyRim > 0.5 ? res * rimCov : res;
 }`;
 
@@ -4465,6 +4469,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     const velFmt = velFmtNow, scalarFmt = scalarFmtNow, dyeFmt = dyeFmtNow, lutFmt = lutFmtNow;
     const coreSpecs = [
       [QUAD_VS, BAKE_FOLD_LUT_FS, { wall: true }],
+      [QUAD_VS, REMAP_FS, { wall: true }],
       [QUAD_VS, BATCH_SPLAT_VEL_FS, { splat: true }],
       [QUAD_VS, BATCH_SPLAT_DYE_FS, { splat: true }],
       [QUAD_VS, SYNC_VEL_FS],
@@ -4483,7 +4488,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       [DISPLAY_VS, DISPLAY_E_FS],
     ];
     [
-      bakeFoldP, batchSplatVelP, batchSplatDyeP, syncVelP,
+      bakeFoldP, remapP, batchSplatVelP, batchSplatDyeP, syncVelP,
       curlP, vorticityP, divP, pressureP, gradSubP,
       advectVelP, advectDyeP, macCormackDyeP,
       displayHFastP, flowFluidHP, bakeDisplayUvP, displayCachedHP, displayEP,
@@ -4526,6 +4531,56 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         sparkLit = false;
       }
     }
+    // Warm up Apple Metal / ANGLE PSOs for FLOW_FLUID_H_FS, DISPLAY_H_FAST_FS (RGBA8), and REMAP_FS (RGBA16F)
+    // with 2x2 dummy draws so Safari never blocks 60+ ms compiling a Metal PSO on the first scroll or zoom.
+    try {
+      if (flowFluidHP && displayHFastP && remapP && ensureShutFbos(2, 2)) {
+        gl.disable(gl.BLEND);
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.CULL_FACE);
+        gl.bindVertexArray(emptyVao);
+        // 1. Warm REMAP_FS on dyeFmtNow (2x2 viewport into dyeTmpFbo)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, dyeTmpFbo.fbo);
+        gl.viewport(0, 0, 2, 2);
+        gl.useProgram(remapP.prog);
+        if (remapP.u.uMode !== undefined && remapP.u.uMode !== null) gl.uniform1i(remapP.u.uMode, 1);
+        if (remapP.u.uEuclidU !== undefined && remapP.u.uEuclidU !== null) gl.uniform4f(remapP.u.uEuclidU, 1, 0, 0, 1);
+        gl.uniform1i(remapP.u.uIsVel, 0);
+        gl.uniform1i(remapP.u.uRes, 2);
+        gl.uniform1i(remapP.u.uSrc, dyeFbo.read.attach(0));
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        // 2. Warm FLOW_FLUID_H_FS on both shutTmpFbo (SRGB8_ALPHA8/RGBA8) and shutSharpFbo (RGBA8)
+        gl.useProgram(flowFluidHP.prog);
+        gl.uniform1i(flowFluidHP.u.uChart, 0);
+        gl.uniform4f(flowFluidHP.u.uRect, 1, 1, 1, 0);
+        gl.uniform4f(flowFluidHP.u.uUhp, 1, 1, 1, 0);
+        gl.uniform2f(flowFluidHP.u.uCssSize, 2, 2);
+        gl.uniform2f(flowFluidHP.u.uDstInv, 0.5, 0.5);
+        gl.uniform1f(flowFluidHP.u.uDpr, 1);
+        gl.uniform1f(flowFluidHP.u.uSrcFlipY, 0);
+        gl.uniform1f(flowFluidHP.u.uSrcLinear, 0);
+        gl.uniform1f(flowFluidHP.u.uDstLinear, shutTmpSrgb ? 1 : 0);
+        gl.uniform1f(flowFluidHP.u.uApplyRim, 0);
+        gl.uniform1i(flowFluidHP.u.uTaps, 1);
+        flowTapsBuf[0] = 1; flowTapsBuf[1] = 0; flowTapsBuf[2] = 0; flowTapsBuf[3] = 0;
+        gl.uniform4fv(flowFluidHP.u.uTapsMat, flowTapsBuf);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, shutTmpFbo.fbo);
+        gl.uniform1i(flowFluidHP.u.uSrc, shutSharpFbo.attach(0));
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);
+        gl.uniform1i(flowFluidHP.u.uSrc, shutTmpFbo.attach(0));
+        gl.uniform1f(flowFluidHP.u.uSrcLinear, shutTmpSrgb ? 1 : 0);
+        gl.uniform1f(flowFluidHP.u.uDstLinear, 0);
+        gl.uniform1f(flowFluidHP.u.uApplyRim, 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.bindVertexArray(null);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        curVpW = 0;
+        curVpH = 0;
+      }
+    } catch { /* ignore warmup errors on mock/minimal GL */ }
     resources2DReady = true;
     return true;
   }
@@ -6781,9 +6836,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const scaleE = args.scaleE ?? (G.Rpx / 2.35);
         const curDpr = wPx / W;
 
+        const zooming = !!args.zooming;
         if (currentDomain.kind !== 'S' && !ensure2DResources()) return false;
         setPassState();
-        if (currentDomain.kind !== 'S') {
+        if (currentDomain.kind !== 'S' && !zooming) {
           const wantSimRes = wantAdaptiveSimRes(currentDomain, chart);
           const wantDyeRes = wantAdaptiveDyeRes(currentDomain, chart, zoom);
           let resized = false;
@@ -6958,27 +7014,44 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             const camY = Vi[5];
             const rotated = Math.abs(Vi[1]) > 0.05;
             const wantSpan = (rotated ? Math.hypot(W, H) * 1.06 : Math.max(W, H) * 1.12) / Math.max(1e-4, scaleE);
-            lastViewE = { camX, camY, wantSpan, zoom };
             const eMax = Math.max(
               Math.hypot(currentDomain.e1[0], currentDomain.e1[1]),
               Math.hypot(currentDomain.e2[0], currentDomain.e2[1])
             );
             const needChild = zoomGL || (wantSpan < eMax * 0.92);
-            if (needChild) {
-              const zg = ensureZoomGL();
-              if (zg) {
-                zoomChildOn = zg.syncWindow(currentDomain, {
-                  camX,
-                  camY,
-                  wantSpan,
-                  zoom,
-                  parentVelTex: velFbo.read,
-                  parentDyeTex: shownDye(),
-                  parentDyeRes: DYE_RES,
-                  simTime,
-                });
-                curVpW = 0;
-                curVpH = 0;
+            if (zooming) {
+              // Hold zoom child FBO creation/reseeds steady during active pinch/wheel zoom.
+              // If KHR_parallel_shader_compile is available, start compiling the 9 child shaders off the main thread.
+              if (needChild && !zoomGL && typeof gl.getExtension === 'function' && gl.getExtension('KHR_parallel_shader_compile')) {
+                ensureZoomGL();
+              }
+              lastViewE = null;
+              if (zoomGL && zoomGL.isActive()) {
+                const rc = zoomGL.rect();
+                const halfS = 0.5 * rc.span;
+                zoomChildOn = rc.span > 0
+                  && wantSpan <= rc.span * 0.98
+                  && Math.abs(camX - (rc.originX + halfS)) + 0.5 * wantSpan <= halfS
+                  && Math.abs(camY - (rc.originY + halfS)) + 0.5 * wantSpan <= halfS;
+              }
+            } else {
+              lastViewE = { camX, camY, wantSpan, zoom };
+              if (needChild) {
+                const zg = ensureZoomGL();
+                if (zg) {
+                  zoomChildOn = zg.syncWindow(currentDomain, {
+                    camX,
+                    camY,
+                    wantSpan,
+                    zoom,
+                    parentVelTex: velFbo.read,
+                    parentDyeTex: shownDye(),
+                    parentDyeRes: DYE_RES,
+                    simTime,
+                  });
+                  curVpW = 0;
+                  curVpH = 0;
+                }
               }
             }
           } else {
@@ -7263,7 +7336,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               const shutH = Math.max(64, Math.round(hPx * shutScale));
               const canFlowBlur = !!(
                 shut && useFastShutter && flowX && flowTravelPx >= 0.35
-                && (G.chartId === 1 || zoom <= 1.05)
                 && ensureFlowFluidHP() && ensureShutFbos(shutW, shutH)
               );
               if (canFlowBlur) {

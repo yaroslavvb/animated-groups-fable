@@ -522,42 +522,26 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
 
   const emptyVao = gl.createVertexArray();
   let perfHooks = perf || null;
+  const parallelExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;
+  const hasParallelCompile = !!(parallelExt && typeof parallelExt.COMPLETION_STATUS_KHR === 'number');
 
-  function compileShader(type, src) {
+  function makeShader(type, src) {
     const s = gl.createShader(type);
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      const log = gl.getShaderInfoLog(s);
-      gl.deleteShader(s);
-      throw new Error(`fluid-zoom-gl shader compile failed: ${log}`);
-    }
     return s;
   }
 
-  function compileProgram(vsSrc, fsSrc) {
-    const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
-    const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
-    const prog = gl.createProgram();
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      const log = gl.getProgramInfoLog(prog);
-      gl.deleteProgram(prog);
-      throw new Error(`fluid-zoom-gl link failed: ${log}`);
-    }
-    const u = Object.create(null);
-    const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < n; i++) {
-      const info = gl.getActiveUniform(prog, i);
-      if (!info) continue;
-      const base = info.name.replace(/\[0\]$/, '');
-      u[base] = gl.getUniformLocation(prog, info.name);
-    }
-    return { prog, u };
+  function startBatch(fsList) {
+    return fsList.map((fsSrc) => {
+      const vs = makeShader(gl.VERTEX_SHADER, QUAD_VS);
+      const fs = makeShader(gl.FRAGMENT_SHADER, fsSrc);
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      return { prog, vs, fs };
+    });
   }
 
   function createFbo(size, fmt, filterOverride = null) {
@@ -600,26 +584,92 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
     };
   }
 
-  const shiftInitP = compileProgram(QUAD_VS, ZOOM_SHIFT_INIT_FS);
-  const curlP = compileProgram(QUAD_VS, ZOOM_CURL_FS);
-  const vorticityP = compileProgram(QUAD_VS, ZOOM_VORTICITY_CASCADE_FS);
-  const divP = compileProgram(QUAD_VS, ZOOM_DIV_FS);
-  const pressureP = compileProgram(QUAD_VS, ZOOM_PRESSURE_FS);
-  const gradSubP = compileProgram(QUAD_VS, ZOOM_GRAD_SUB_FS);
-  const advectVelP = compileProgram(QUAD_VS, ZOOM_ADVECT_VEL_FS);
-  const advectDyeP = compileProgram(QUAD_VS, ZOOM_ADVECT_DYE_FS);
-  const macCormackDyeP = compileProgram(QUAD_VS, ZOOM_MACCORMACK_DYE_FS);
-  const allPrograms = [
-    shiftInitP, curlP, vorticityP, divP, pressureP, gradSubP,
-    advectVelP, advectDyeP, macCormackDyeP,
-  ];
+  let pendingBatch = startBatch([
+    ZOOM_SHIFT_INIT_FS,
+    ZOOM_CURL_FS,
+    ZOOM_VORTICITY_CASCADE_FS,
+    ZOOM_DIV_FS,
+    ZOOM_PRESSURE_FS,
+    ZOOM_GRAD_SUB_FS,
+    ZOOM_ADVECT_VEL_FS,
+    ZOOM_ADVECT_DYE_FS,
+    ZOOM_MACCORMACK_DYE_FS,
+  ]);
+  let ready = false;
+  let failed = false;
+  let shiftInitP = null, curlP = null, vorticityP = null, divP = null;
+  let pressureP = null, gradSubP = null, advectVelP = null, advectDyeP = null, macCormackDyeP = null;
+  let allPrograms = [];
+  let vel = null, dye = null, pressure = null, curlFbo = null, divFbo = null, dyeTmpFbo = null;
 
-  const vel = createDoubleFbo(SIM_RES, velFmt);
-  const dye = createDoubleFbo(DYE_RES, dyeFmt);
-  const pressure = createDoubleFbo(SIM_RES, scalarFmt);
-  const curlFbo = createFbo(SIM_RES, scalarFmt, gl.NEAREST);
-  const divFbo = createFbo(SIM_RES, scalarFmt, gl.NEAREST);
-  const dyeTmpFbo = createFbo(DYE_RES, dyeFmt);
+  function finalizeBatch() {
+    if (!pendingBatch) return ready;
+    const batch = pendingBatch;
+    pendingBatch = null;
+    try {
+      const compiled = batch.map(({ prog, vs, fs }) => {
+        const linked = gl.getProgramParameter(prog, gl.LINK_STATUS);
+        if (!linked) {
+          const vsLog = !gl.getShaderParameter(vs, gl.COMPILE_STATUS) ? gl.getShaderInfoLog(vs) : '';
+          const fsLog = !gl.getShaderParameter(fs, gl.COMPILE_STATUS) ? gl.getShaderInfoLog(fs) : '';
+          const pLog = gl.getProgramInfoLog(prog);
+          gl.deleteShader(vs);
+          gl.deleteShader(fs);
+          gl.deleteProgram(prog);
+          throw new Error(`fluid-zoom-gl link failed: ${vsLog || fsLog || pLog}`);
+        }
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        const u = Object.create(null);
+        const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+        for (let i = 0; i < n; i++) {
+          const info = gl.getActiveUniform(prog, i);
+          if (!info) continue;
+          const base = info.name.replace(/\[0\]$/, '');
+          u[base] = gl.getUniformLocation(prog, info.name);
+        }
+        return { prog, u };
+      });
+      [
+        shiftInitP, curlP, vorticityP, divP, pressureP, gradSubP,
+        advectVelP, advectDyeP, macCormackDyeP,
+      ] = compiled;
+      allPrograms = compiled;
+      vel = createDoubleFbo(SIM_RES, velFmt);
+      dye = createDoubleFbo(DYE_RES, dyeFmt);
+      pressure = createDoubleFbo(SIM_RES, scalarFmt);
+      curlFbo = createFbo(SIM_RES, scalarFmt, gl.NEAREST);
+      divFbo = createFbo(SIM_RES, scalarFmt, gl.NEAREST);
+      dyeTmpFbo = createFbo(DYE_RES, dyeFmt);
+      ready = true;
+      return true;
+    } catch (err) {
+      failed = true;
+      for (const item of batch) {
+        if (item.vs) { try { gl.deleteShader(item.vs); } catch { /* ignore */ } }
+        if (item.fs) { try { gl.deleteShader(item.fs); } catch { /* ignore */ } }
+        if (item.prog) { try { gl.deleteProgram(item.prog); } catch { /* ignore */ } }
+      }
+      if (!hasParallelCompile) throw err;
+      return false;
+    }
+  }
+
+  function pollReady() {
+    if (ready) return true;
+    if (failed || !pendingBatch) return false;
+    if (hasParallelCompile) {
+      for (let i = 0; i < pendingBatch.length; i++) {
+        if (!gl.getProgramParameter(pendingBatch[i].prog, parallelExt.COMPLETION_STATUS_KHR)) {
+          return false;
+        }
+      }
+    }
+    return finalizeBatch();
+  }
+
+  // Without KHR_parallel_shader_compile (e.g. unit tests / drivers without async compile), finalize immediately.
+  if (!hasParallelCompile) finalizeBatch();
 
   let valid = false;
   let active = false;
@@ -702,10 +752,12 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
   return {
     simRes: SIM_RES,
     dyeRes: DYE_RES,
-    isActive: () => active && valid && blendWeight > 0.001,
-    blendWeight: () => (active && valid ? blendWeight : 0),
+    isReady: () => ready,
+    pollReady,
+    isActive: () => ready && active && valid && blendWeight > 0.001,
+    blendWeight: () => (ready && active && valid ? blendWeight : 0),
     rect: () => ({ originX, originY, span, invSpan: span > 0 ? 1 / span : 0 }),
-    dyeTex: () => dye.read,
+    dyeTex: () => (dye ? dye.read : null),
     lastWrittenFbo: () => lastFbo,
     setPerf(p) { perfHooks = p || null; },
 
@@ -724,6 +776,11 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
      */
     syncWindow(domain, { camX, camY, wantSpan, zoom, parentVelTex, parentDyeTex, parentDyeRes, simTime = 0 }) {
       if (!domain || domain.kind !== 'E' || domain.frieze || domain.rosette || !(zoom > 1.25)) {
+        active = false;
+        blendWeight = 0;
+        return false;
+      }
+      if (!pollReady()) {
         active = false;
         blendWeight = 0;
         return false;
@@ -787,7 +844,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
       dyeAdvect = 'maccormack',
       pressureIters = undefined,
     }) {
-      if (!active || !valid || !(span > 0)) return false;
+      if (!ready || !active || !valid || !(span > 0)) return false;
       gl.bindVertexArray(emptyVao);
       const iters = Number.isFinite(pressureIters) && pressureIters >= 1
         ? Math.min(PRESSURE_ITERS, Math.round(pressureIters))
@@ -911,13 +968,30 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
     },
 
     dispose() {
+      if (pendingBatch) {
+        for (const item of pendingBatch) {
+          gl.deleteShader(item.vs);
+          gl.deleteShader(item.fs);
+          gl.deleteProgram(item.prog);
+        }
+        pendingBatch = null;
+      }
       for (const p of allPrograms) gl.deleteProgram(p.prog);
-      const fbos = [vel.read, vel.write, dye.read, dye.write, pressure.read, pressure.write, curlFbo, divFbo, dyeTmpFbo];
+      allPrograms = [];
+      const fbos = [
+        vel && vel.read, vel && vel.write,
+        dye && dye.read, dye && dye.write,
+        pressure && pressure.read, pressure && pressure.write,
+        curlFbo, divFbo, dyeTmpFbo,
+      ];
       for (const f of fbos) {
+        if (!f) continue;
         gl.deleteFramebuffer(f.fbo);
         gl.deleteTexture(f.tex);
       }
+      vel = dye = pressure = curlFbo = divFbo = dyeTmpFbo = null;
       if (emptyVao && typeof gl.deleteVertexArray === 'function') gl.deleteVertexArray(emptyVao);
+      ready = false;
       valid = false;
       active = false;
       blendWeight = 0;
