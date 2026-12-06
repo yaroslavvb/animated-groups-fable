@@ -2049,3 +2049,66 @@ and continue implementing them."* So these are next, each to have its own entry 
 - Read and left to the other session, whose field they are (sharpness, measurement, a log): the Jets' pixels in
   the Klein view (15:15 and 15:45), `∗532`'s Jets beside the wallpapers' (15:38), the zoom of `3∗3` (15:39), a
   log of skips with the device's name (16:05).
+
+## Sat 5 Dec 2026, 15:32 to 15:57, his notes with the page open: the ⓘ's corner, the catalog's pane seen through
+
+(Session `cca6d512`, on the Intel: https://spacesheep.dev/sessions/claude-code/cca6d512-2c66-5f58-82ed-918c40e3b6f9 .
+Spoken notes; there are two transcripts of each, which differ in small words. README, "The ⓘ in its corner; its
+sheet seen through", has the reasons and the measures.)
+
+1. **15:57.** *"When I switch between the surface and the orbit fold view, the pattern and the surface view, the
+   information button jumps. Uh, I think the I button should remain in the bottom right corner"*
+   → The ⓘ is the last key of the bar under the picture, and the scissors, which come with the Surface and go with
+   it, stand before it. It had gone 44 px to the left on a desk, 43 px on a phone, at every tap on the Surface tab;
+   it moves by 0.00 px now. The scissors were last since his note of Thu 3 Dec (*"The cut icon can move to the end
+   in the bottom controls"*): they are last but one.
+2. **15:32, and 15:36, which takes it back.** *"Looking at the catalog, I also need a way, um, as I'm browsing
+   around to go back and enter, update that orbit fold in the original page"*; then *"I misunderstood, uh, when I
+   navigate in the catalog, it already updates the one, but currently I don't see it. Can you make the catalog pane
+   slightly translucent so I can see, uh, it being rendered underneath?"*
+   → The ⓘ's sheet is a little translucent: its ground 78 % opaque by day and 74 % by night, the page round it
+   dimmed by 16 % (it was 46 %), its words in their whole ink, nothing blurred. That sheet is where a surface is
+   browsed to and then put up, by "Show ... on the page", with the sheet still open over the picture. The book of
+   the famous ones goes away at a key and is as it was.
+
+**His to judge** (README has the list): the scissors before the ⓘ; the ⓘ's sheet taken for "the catalog pane", and
+not the book; how translucent; no blur; a card still read first and put up by its key, where his note has the
+catalog updating the page as he navigates.
+
+**Checked.** On the mini: `node --test`, 686 of 686; the whole of `tools/check.mjs`, 1125 checks in 69 sections, 1108 of the 1108 judged there pass and 17 are `n/a` (frame timing). The new section has 10
+checks. On the Intel: that section, and the pictures looked at on a desk and a phone, by night and by day.
+
+**Not tried:** a real phone, the iPad, Safari; the 120 Hz run on the mini, skipped at his word of 3 Dec.
+
+**Built meanwhile by the other session** (its commit `e4b529c4`, pushed at 16:54, "Hi-Q Dec 5 non-UI pass"), which
+took three notes this file had listed as still open here: sparks from the pencil's strokes in the Jets and the
+Fluid (15:35), two fingers on a frieze (15:37), and jets that take turns with dark ink, out of step (15:49). They
+are its work and are not described here; it took the notes of 15:15, 15:38, 15:39, 15:45 and 16:05 as well.
+
+**Still open in this session**, of what is seen and pressed (the transcripts are imperfect):
+
+- **15:14.** *"After the latest refactor, the, the, the layout selector is showing on iPad, but it's not fitting
+  in on the phone. So there's only space for three buttons to make this, make the text box smaller"* (missed when
+  the afternoon's notes were first read: it names no part of the page that the search knew).
+- **16:22.** A layout for a screen lying on its side, the controls beside the picture: *"On the bottom, uh, looking
+  at two two two F on my iPad, the bottom controls don't fit, so I need to scroll to get to them."*
+- **16:25.** The 3D Surface of `∗222`: *"I think it's in a sphere, but the surface shows a triangular sheath, so
+  maybe the surfaces need to be updated for the, for the spherical groups. Uh, double-check the math there."*
+- **16:31.** *"Make the jets the default view, so when I open the app, it opens in jets right away. And also make
+  it, uh, rearrange it so jets is at the top, and I can get rid of the, the other one because the, the flow. So
+  just have the jet, the jets, uh, and get rid of flow link"*
+- **16:45.** Two fingers in the drawing mode of the Jets: *"if I use two fingers, when I let go, I think the
+  rolling should continue, uh, a little bit. The inertia should be on rolling. On the zooming, um, yeah, maybe no
+  inertia on the zooming."*
+- **16:59.** *"can you take some, uh, couple of nice animated, um, examples like two, six, infinity, um, being
+  animated, the Poincaré disk, and, uh, turn it into video suitable for Twitter?"*
+- **17:03.** *"For the rosette view, the dot should just be an infinite Euclidean plane, not a circle. Actually,
+  maybe the other rosettes also don't need to be circles. They could be extended to be infinite planes"*
+- Older: the cuffs shown while the scissors are on only, with a smooth change (5 Dec, 00:02); two fingers with the
+  Option key turning the pattern in Chrome on a Mac (4 Dec, 23:02); the weave of `∗2223` in more colours (4 Dec,
+  14:19); Pebbles on the sphere `2∗2` (4 Dec, 15:06).
+- Read and left to the other session, whose field they are (sharpness, speed, the fluid itself): the turbulence
+  at many scales still not seen when a wallpaper is zoomed (16:33); a stroke of the pencil too thick on `∗237`,
+  filling its whole region (16:42); skips while `∗642` is scrolled on the iPad (16:49); the last stop of a spin
+  of `532` too abrupt (16:55, 16:56); a black ball with a green one inside at the singular points of `26∞`
+  (17:02).

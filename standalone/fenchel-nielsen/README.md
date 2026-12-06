@@ -355,11 +355,11 @@ point".)
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 675 tests (15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 686 tests (15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1115 checks across 68 sections in headless Chrome (22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1125 checks across 69 sections in headless Chrome (10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -6584,8 +6584,108 @@ top of `2b005461b54f` (the other session's, which read back as main's build of t
 it is this build's text to its last line.
 
 
+## The ⓘ in its corner; its sheet seen through (Sat 5 Dec 2026)
+
+Two of his notes of that afternoon, spoken with the page open (REQUESTS, the entry of 15:36 and 15:57; the
+transcripts are imperfect):
+
+> When I switch between the surface and the orbit fold view, the pattern and the surface view, the information
+> button jumps. Uh, I think the I button should remain in the bottom right corner
+
+(15:57), and
+
+> I misunderstood, uh, when I navigate in the catalog, it already updates the one, but currently I don't see it. Can
+> you make the catalog pane slightly translucent so I can see, uh, it being rendered underneath?
+
+(15:36, taking back his note of 15:32, which had asked for a way to put a surface he had browsed to on the page).
+
+### The ⓘ's corner
+
+The bar under the picture held the tabs, then the print and the marks' key, then the ⓘ, then the scissors. The
+scissors are in the bar while the Surface is in front and not otherwise (his ask of Fri 4 Dec), so the Surface had a
+key to the right of the ⓘ and the Pattern had none: at every tap on a tab the ⓘ went a key's width to the left and
+back. Measured on the build before: 44 px on a desk (1075 to 1031 px at 1440 px), 43 px on a phone 390 px wide.
+
+The ⓘ is the bar's last key now, and the scissors stand before it (`src/page.template.html`; the order in the
+markup is the order of the Tab key too). Measured in Chrome at five sizes (1440 by 900, 1100 by 800, a tablet of
+1180 by 820, phones of 390 by 844 and 320 by 720), through pattern, Surface, Surface with the scissors pressed,
+pattern with them pressed, pattern again: the ⓘ is the last key each time, 4 to 6 px from the bar's end, and a tap
+on a tab moves it by 0.00 px.
+
+This takes back half of an earlier ask of his. On Thu 3 Dec he said "The cut icon can move to the end in the bottom
+controls ... cutting is a secondary functionality", and the scissors were put last. They are still after everything
+that has to do with the picture; only the ⓘ is beyond them.
+
+What still moves the ⓘ, together with the bar it stands in:
+
+- On a wide screen the scissors lay the two pictures side by side, and the window that holds the bar becomes the
+  left one of the two: at 1440 px the ⓘ goes from 1075 px to 869 px when the scissors are pressed, and back when
+  they are let go. A tab does not do this.
+- At 320 px the pattern's three keys (Play, the round arrow, the whole screen) have a line of their own above the
+  picture, and they are put away while the Surface is in front: the picture and its bar stand 51 px higher there.
+  On a phone 390 px wide those keys are in the field's row, and nothing moves.
+
+### The sheet
+
+"The catalog pane" is taken to be the ⓘ's sheet. That is where surfaces are browsed with the page left as it was:
+a relative's key, a tile of a kind, a line of a person's page each lead to another card, and "Show ... on the page"
+on that card puts its surface up while the sheet stays. On a phone the sheet covers the picture, and on a desk the
+middle of it, so the new surface was drawn where he could not see it. The book of the famous ones, which he has
+also called the catalog, goes away at the press of a key: there is nothing to see through it, and it is as it was.
+
+The sheet's ground is a little translucent: 78 % opaque by day and 74 % by night, where it was whole, and the page
+round the sheet is dimmed by 16 % where it was dimmed by 46 %. The sheet's own cards, chips and keys are filled at
+64 % and 60 % over that ground, so a little less comes through them than through the ground between them. The
+words and the signs keep their whole ink. Nothing is blurred: a blur over a picture that moves would have to be
+made again at every frame, and it would take away what he asked to see.
+
+Measured by hiding the picture under the open sheet and showing it again (`∗632`, the chainmail): on a desk by
+night a pixel of the sheet over the picture changes by 3.7 of 255 on average, and 18 % of them by more than 4; by
+day by 5.6. After "Show 632 on the page" on the card of its first relative, the same measure reads 4.4 over the new
+surface. Looked at besides: a phone and a desk, by night with the Jets and by day with the chainmail, before and
+after "Show 632 on the page".
+
+In code: `src/page.css`, the block of `.about`. `--a-top-g` and `--a-low-g` are the ground with its alpha, and
+`--a-card-g` is what the sheet's own cards are filled with; `--a-top` and `--a-low` stay whole, for the dot of the
+timeline, which hides its line.
+
+### Checked
+
+- `tools/check.mjs`, the section "his notes of Sat 5 Dec 2026, afternoon: the ⓘ in its corner, its sheet seen
+  through", 10 checks in Chrome: the ⓘ the last key and unmoved by a tab at three sizes, with the scissors coming
+  and going before it; Tab going from the scissors to the ⓘ; the sheet's alpha, the dimmed page, whole ink, no blur
+  and the picture seen through, on a desk by night and by day and on a phone; a relative's card read with the page
+  as it was, then "Show ... on the page" with the sheet still up and the new surface seen through it; the book not
+  translucent. The older checks that read the bar's order, in fourteen places, read the new one.
+- **The whole run**, on the mini, on top of the other session's commit `e4b529c4` (its pass over the notes that are
+  not of what is seen and pressed, which came in while this was being made): `node --test`, 686 tests, 686 pass;
+  `tools/check.mjs`, ten browsers at once, 1125 checks in 69 sections; 1108 of the 1108 that are judged there pass, and 17 are `n/a`, all of them checks of frame timing, which the mini's headless Chrome cannot be held to.
+- The 120 Hz run on the mini was skipped, at his word of Thu 3 Dec.
+
+### Choices of mine he has not judged
+
+- **The scissors before the ⓘ**, where his ask of 3 Dec had them last.
+- **Which pane is "the catalog pane"**: the ⓘ's sheet, and not the book of the famous ones.
+- **How translucent**: about a quarter of the picture's light comes through, and the page round the sheet is nearly
+  undimmed. The page's own keys show through as well, faintly, where the sheet lies over them.
+- **No blur** behind the sheet.
+- **Browsing still changes nothing on the page**: a card is read first, and "Show ... on the page" puts it up. His
+  note says the catalog "already updates" what is on the page as he navigates; it does at that key.
+
+### Not built
+
+- The ⓘ kept where it is on the screen while the scissors lay the two pictures side by side on a wide screen, and
+  at 320 px (above).
+- A sheet that steps aside, or shrinks, once a surface has been put up.
+
+**Not tried:** a real phone, the iPad, Safari (the checks ran in Chrome on the mini and on the Intel).
+
+
 ## Choices of mine he has not judged
 
+- The ⓘ in its corner; its sheet seen through (Sat 5 Dec 2026): the scissors before the ⓘ, where his ask of 3 Dec
+  had them last; the ⓘ's sheet taken for "the catalog pane", and not the book of the famous ones; how translucent
+  it is, with nothing blurred; a card still read first and put up by its own key. The list is in that section.
 - Rosettes: the groups that keep one point (Sat 5 Dec 2026): the dot only at the very end and only after one point;
   the dot as a feature with a colour and jets of its own, which blow in from a ring; one mirror upright; the fluid as a
   round pool that ends a little beyond the picture; twelve symmetries at most for the fluid, the commas alone beyond;

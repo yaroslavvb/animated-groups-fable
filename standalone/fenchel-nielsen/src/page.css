@@ -165,7 +165,11 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
    Also, add the little cut button to the end of Fenchel-Nielsen title"). Pressed, they look as a chosen surface
    does in the row above. That evening they went to the bar's end, the one pair on the page ("The cut icon can move to
    the end in the bottom controls ... cutting is a secondary functionality"): the bar is the two tabs, and at its far
-   end the print, the ⓘ and the scissors. */
+   end the print, the ⓘ and the scissors.
+   Since Sat 5 Dec 2026 the ⓘ is the last of them and the scissors the one before it (his note of 15:57: "When I
+   switch between the surface and ... the pattern and the surface view, the information button jumps. ... I think the
+   I button should remain in the bottom right corner"): the scissors come and go with the Surface tab, and whatever
+   stood after them moved by a key's width each time. Nothing stands after the ⓘ, so nothing moves it. */
 .btn-scissors[aria-pressed="true"], .btn-scissors[aria-pressed="true"]:hover { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .win-bar .btn-scissors[aria-pressed="false"] { background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
 @media (hover: hover) { .tab:hover { color: var(--ink); } }
@@ -228,7 +232,7 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .win-bar .btn-icon:disabled { opacity: 0.4; cursor: default; }
 /* And the scissors are the surface's: they are in the bar only while the Surface tab is the one chosen (his ask,
    Fri 4 Dec 2026: "the "cut" button should be hidden and only appear when the "Surface" tab is active"). So the bar
-   of the pattern is the print and the ⓘ, and the bar of the surface the ⓘ and the scissors. It is the button that
+   of the pattern is the print and the ⓘ, and the bar of the surface the scissors and the ⓘ. It is the button that
    goes, not the cutting: scissors pressed on the surface stay pressed when the pattern is looked at (the cuts'
    sliders are worked with the pattern in sight, and a link that carries cuts opens with them on).
    While they are pressed they stay in the bar of the pattern too, so they can be let go there (his note of the same
@@ -704,15 +708,23 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
    a history to show beside its head. A card has the hue of its kind (--h, the hue of its bag in the book), and
    everything coloured in it is that hue at a lightness the theme gives: the numbers below. --on-l and --on-ink, set
    by about.js beside --h, are the lightness at which that hue is filled and that of what stands on it (famous.js,
-   fillOf: white, or dark on the yellows). */
-.about { position: fixed; inset: 0; z-index: 82; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) var(--host-foot, 0px) env(safe-area-inset-left, 0px); border: 0; background: rgba(12,12,16,0.46); color: var(--ink); overflow: hidden;
-  --h: 174; --a-top: #ffffff; --a-low: #f6f6fa; --a-rim: rgba(18,18,40,0.10); --a-shade: rgba(20,20,45,0.26); --a-glow: 0.14;
+   fillOf: white, or dark on the yellows).
+   The sheet is a little translucent, and the ground round it is dimmed less than the book's (his note of Sat 5 Dec
+   2026, 15:36: "when I navigate in the catalog, it already updates the one, but currently I don't see it. Can you
+   make the catalog pane slightly translucent so I can see ... it being rendered underneath?"): "Show ... on the
+   page", on the card of a surface he has browsed to, puts that surface up while the sheet stays up, and the sheet
+   lies over the picture. --a-top-g and --a-low-g are the sheet's ground with that alpha; --a-top and --a-low stay whole, for the
+   dot of the timeline, which hides its line. It is the ground alone that lets the picture through: the words and
+   the keys keep their full ink, and nothing is blurred (a blur over a picture that moves is drawn again every
+   frame). */
+.about { position: fixed; inset: 0; z-index: 82; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) var(--host-foot, 0px) env(safe-area-inset-left, 0px); border: 0; background: rgba(12,12,16,0.16); color: var(--ink); overflow: hidden;
+  --h: 174; --a-top: #ffffff; --a-low: #f6f6fa; --a-top-g: rgba(255,255,255,0.78); --a-low-g: rgba(246,246,250,0.78); --a-card-g: rgba(247,247,248,0.64); --a-rim: rgba(18,18,40,0.10); --a-shade: rgba(20,20,45,0.26); --a-glow: 0.14;
   --a-ink-s: 66%; --a-ink-l: 29%; --a-soft-s: 72%; --a-soft-l: 95%; --a-soft2-l: 90%; --a-line-s: 46%; --a-line-l: 80%; --a-dot-s: 64%; --a-dot-l: 44%; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .about { --a-top: #1e1e26; --a-low: #131318; --a-rim: rgba(255,255,255,0.10); --a-shade: rgba(0,0,0,0.55); --a-glow: 0.18;
+  :root:not([data-theme="light"]) .about { --a-top: #1e1e26; --a-low: #131318; --a-top-g: rgba(30,30,38,0.74); --a-low-g: rgba(19,19,24,0.74); --a-card-g: rgba(30,30,36,0.60); --a-rim: rgba(255,255,255,0.10); --a-shade: rgba(0,0,0,0.55); --a-glow: 0.18;
     --a-ink-s: 72%; --a-ink-l: 77%; --a-soft-s: 34%; --a-soft-l: 17%; --a-soft2-l: 23%; --a-line-s: 30%; --a-line-l: 33%; --a-dot-s: 66%; --a-dot-l: 62%; }
 }
-:root[data-theme="dark"] .about { --a-top: #1e1e26; --a-low: #131318; --a-rim: rgba(255,255,255,0.10); --a-shade: rgba(0,0,0,0.55); --a-glow: 0.18;
+:root[data-theme="dark"] .about { --a-top: #1e1e26; --a-low: #131318; --a-top-g: rgba(30,30,38,0.74); --a-low-g: rgba(19,19,24,0.74); --a-card-g: rgba(30,30,36,0.60); --a-rim: rgba(255,255,255,0.10); --a-shade: rgba(0,0,0,0.55); --a-glow: 0.18;
   --a-ink-s: 72%; --a-ink-l: 77%; --a-soft-s: 34%; --a-soft-l: 17%; --a-soft2-l: 23%; --a-line-s: 30%; --a-line-l: 33%; --a-dot-s: 66%; --a-dot-l: 62%; }
 /* (the colours themselves, of the sheet and of whatever in it has a hue of its own: a relative's key, a kind's tile) */
 .about, .ab-card, .ab-tile, .ab-sigkey { --a-ink: hsl(var(--h), var(--a-ink-s), var(--a-ink-l)); --a-soft: hsl(var(--h), var(--a-soft-s), var(--a-soft-l)); --a-soft2: hsl(var(--h), var(--a-soft-s), var(--a-soft2-l)); --a-line: hsl(var(--h), var(--a-line-s), var(--a-line-l)); --a-dot: hsl(var(--h), var(--a-dot-s), var(--a-dot-l));
@@ -721,7 +733,9 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .about:not([open]) { display: none; }
 .about::backdrop { background: transparent; }
 .about :focus-visible { outline: 2.5px solid hsl(var(--h), 80%, 46%); outline-offset: 2px; }
-.about-sheet { display: flex; flex-direction: column; width: 100%; max-width: 620px; max-height: calc(100% - 22px); border-radius: 26px 26px 0 0; background: radial-gradient(130% 250px at 50% 0%, hsla(var(--h), 95%, 58%, var(--a-glow)), transparent 72%), linear-gradient(var(--a-top), var(--a-low)); box-shadow: inset 0 0 0 1px var(--a-rim), 0 -10px 40px var(--a-shade); overflow: hidden; padding-bottom: env(safe-area-inset-bottom, 0px); animation: famous-up 0.26s cubic-bezier(0.2, 1.1, 0.4, 1) backwards; }
+.about-sheet { display: flex; flex-direction: column; width: 100%; max-width: 620px; max-height: calc(100% - 22px); border-radius: 26px 26px 0 0; background: radial-gradient(130% 250px at 50% 0%, hsla(var(--h), 95%, 58%, var(--a-glow)), transparent 72%), linear-gradient(var(--a-top-g), var(--a-low-g)); box-shadow: inset 0 0 0 1px var(--a-rim), 0 -10px 40px var(--a-shade); overflow: hidden; padding-bottom: env(safe-area-inset-bottom, 0px); animation: famous-up 0.26s cubic-bezier(0.2, 1.1, 0.4, 1) backwards; }
+/* (and the sheet's own cards, chips and keys, which are filled with --card, let a little less through) */
+.about-sheet { --card: var(--a-card-g); }
 .about-head { flex: none; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; height: 50px; padding: 6px 8px 0; }
 .about-head .btn-icon { width: 44px; height: 44px; border-radius: 50%; background: transparent; color: var(--ink); }
 .about-head .about-back { grid-column: 1; color: var(--a-ink); }
