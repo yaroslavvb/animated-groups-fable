@@ -6576,6 +6576,13 @@ under the page's own name for its shape. The page has 129 cards now and 284 peop
 **Not tried:** a real phone, the iPad, Safari (the checks ran in Chrome on the mini and on the Intel); the 120 Hz
 run on the mini, skipped at his word of Thu 3 Dec.
 
+**Live,** as commit `36e40030` (Sat 5 Dec 2026, pushed at 16:48). GitHub Pages served the pages as `main` held
+them, byte for byte, at 16:50 (the page's SHA-256 begins `ac18eeea6e48`), and five sections pass against its
+address, 134 of 134: the rosettes (22), the famous ones (56), the 111 famous ones opened by key and by address
+(7), the ⓘ's card (25), and the field's gray examples with the ∞ (24). Spacesheep version `2bbf5e26697b`, put on
+top of `2b005461b54f` (the other session's, which read back as main's build of the commit before): read back,
+it is this build's text to its last line.
+
 
 ## Choices of mine he has not judged
 
