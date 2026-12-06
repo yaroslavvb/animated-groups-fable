@@ -730,9 +730,9 @@ function createAnchorFeatureCache() {
     evictedSinceCompact: 0,
     hasSegs: false,
     seenP: new TileSet(512), seenR: new TileSet(256), seenK: new TileSet(128), seenE: new TileSet(128),
-    seenC: new TileSet(256), seenI: new TileSet(128), seenJ: new TileSet(128),
+    seenC: new TileSet(256), seenI: new TileSet(128), seenJ: new TileSet(128), seenS: new TileSet(512),
     seenL: new NormKeySet(64), seenF: new NormKeySet(64),
-    cones: [], cusps: [], ideal: [], corners: [], tips: [], rows: [], edges: [], funnels: [], lines: [],
+    cones: [], cusps: [], ideal: [], corners: [], tips: [], rows: [], edges: [], funnels: [], lines: [], segs: [],
     hm: new Float64Array(3),
   };
 }
@@ -746,11 +746,11 @@ function resetAnchorFeatureCache(fc, geo, R) {
   fc.evictedSinceCompact = 0;
   fc.hasSegs = false;
   fc.seenP.clear(); fc.seenR.clear(); fc.seenK.clear(); fc.seenE.clear();
-  fc.seenC.clear(); fc.seenI.clear(); fc.seenJ.clear();
+  fc.seenC.clear(); fc.seenI.clear(); fc.seenJ.clear(); fc.seenS.clear();
   fc.seenL.clear(); fc.seenF.clear();
   fc.cones.length = 0; fc.cusps.length = 0; fc.ideal.length = 0;
   fc.corners.length = 0; fc.tips.length = 0; fc.rows.length = 0;
-  fc.edges.length = 0; fc.funnels.length = 0; fc.lines.length = 0;
+  fc.edges.length = 0; fc.funnels.length = 0; fc.lines.length = 0; fc.segs.length = 0;
 }
 
 function createAnchorLineCache() {
@@ -833,7 +833,20 @@ function ingestTileLinesIntoCache(lc, meta, t) {
 }
 
 function ingestTileIntoCache(fc, tf) {
-  if (tf.segs) fc.hasSegs = true;
+  if (tf.segs) {
+    fc.hasSegs = true;
+    const arr = tf.segs, out = fc.segs, seen = fc.seenS;
+    for (let k = 0; k < arr.length; k++) {
+      const sg = arr[k], a = sg.a, b = sg.b;
+      if (!sg.Xa && !sg.Xb && !sg.aExt && !sg.bExt) {
+        const sx = a[0] + b[0], sy = a[1] + b[1], sz = a[2] + b[2];
+        const q = sz * sz - sx * sx - sy * sy;
+        const inv = q > 1e-18 ? 1 / Math.sqrt(q) : 1;
+        if (!seen.addXYZ(0, 0, sx * inv, sy * inv, sz * inv)) continue;
+      }
+      out.push(sg);
+    }
+  }
   if (tf.cones) {
     const arr = tf.cones, out = fc.cones, seen = fc.seenP;
     for (let k = 0; k < arr.length; k++) {
@@ -1074,12 +1087,14 @@ export function scene(model, R, opts = null) {
   }
   const uhpCull = opts && opts.uhpCull ? opts.uhpCull : null;
   const uhpViewportOpt = opts && opts.uhpViewport ? opts.uhpViewport : null;
+  const skipSegs = !!(opts && opts.skipSegs);
   const pruneOn = !!flag('uhp.frustumPrune');
   let hasUhp = false;
   let uCos = 0, uSin = 0;
   let uXMin = -Infinity, uXMax = Infinity;
   let uMaxDen = Infinity, uMinDen = 0, uFeatSh = 0;
   let uTileMaxDen = Infinity, uTileSh = 0;
+  let uSegMaxDen = Infinity, uSegSh = 0;
   let uCoreZ = 0, uTileCoreZ = 0;
   let idealMaxDen = Infinity;
   let coneMaxDen = null, coneSh = null, cuspMaxDen = null, cuspSh = null;
@@ -1119,6 +1134,9 @@ export function scene(model, R, opts = null) {
       const tileSlackR = maxHexR + baseFeatR + padR + 0.16;
       uTileMaxDen = yMin > 0 ? Math.exp(tileSlackR) / yMin : Infinity;
       uTileSh = Math.sinh(tileSlackR);
+      const segSlackR = maxHexR + 0.12;
+      uSegMaxDen = yMin > 0 ? Math.min(uTileMaxDen, Math.exp(segSlackR) / (yMin * 0.45)) : Infinity;
+      uSegSh = Math.sinh(segSlackR);
       idealMaxDen = yMin > 0 ? (S > 0 ? S / 1.5 : 1 / yMin) : Infinity;
       tileFrustum = { cosA: uCos, sinA: uSin, xMin: uXMin, xMax: uXMax, maxDen: uTileMaxDen, sh: uTileSh, coreZ: uTileCoreZ };
     } else if (uhpCull) {
@@ -1173,6 +1191,9 @@ export function scene(model, R, opts = null) {
           uTileSh = Math.sinh(tileSlackR);
         }
         idealMaxDen = S / 1.8;
+        const segSlackR = maxHexR + 0.10;
+        uSegMaxDen = Math.min(uTileMaxDen, (S / 0.45) * Math.exp(segSlackR));
+        uSegSh = Math.sinh(segSlackR);
         tileFrustum = { cosA: uCos, sinA: uSin, xMin: uXMin, xMax: uXMax, maxDen: uTileMaxDen, sh: uTileSh, coreZ: uTileCoreZ };
       } else {
         uXMin = -uhpCull.uMax;
@@ -1182,6 +1203,8 @@ export function scene(model, R, opts = null) {
         const tileSlackR = maxHexR + 0.5;
         uTileMaxDen = uMaxDen * Math.exp(tileSlackR);
         uTileSh = Math.sinh(tileSlackR);
+        uSegMaxDen = uTileMaxDen;
+        uSegSh = uTileSh;
         if (pruneOn) {
           tileFrustum = { cosA: uCos, sinA: uSin, xMin: uXMin, xMax: uXMax, maxDen: uTileMaxDen, sh: uTileSh, coreZ: uTileCoreZ };
         }
@@ -1289,14 +1312,26 @@ export function scene(model, R, opts = null) {
         const m = meta[t.y], Ma = t.Ma || t.M, par = t.par;
         const m0 = Ma[0], m1 = Ma[1], m2 = Ma[2], m3 = Ma[3], m4 = Ma[4], m5 = Ma[5], m6 = Ma[6], m7 = Ma[7], m8 = Ma[8];
         const cSegs = m.collarSegs;
-        if (cSegs) {
+        if (cSegs && !skipSegs) {
           for (let s = 0; s < cSegs.length; s++) {
             const sg = cSegs[s], a = sg.a, b = sg.b;
             const az = m6 * a[0] + m7 * a[1] + m8 * a[2];
             const bz = m6 * b[0] + m7 * b[1] + m8 * b[2];
             if (az > zmax && bz > zmax) continue;
-            const A = [m0 * a[0] + m1 * a[1] + m2 * a[2], m3 * a[0] + m4 * a[1] + m5 * a[2], az];
-            const Bp = [m0 * b[0] + m1 * b[1] + m2 * b[2], m3 * b[0] + m4 * b[1] + m5 * b[2], bz];
+            const ax = m0 * a[0] + m1 * a[1] + m2 * a[2];
+            const ay = m3 * a[0] + m4 * a[1] + m5 * a[2];
+            const bx = m0 * b[0] + m1 * b[1] + m2 * b[2];
+            const by = m3 * b[0] + m4 * b[1] + m5 * b[2];
+            if (hasUhp && !sg.Xa && !sg.Xb && !sg.aExt && !sg.bExt && az > uCoreZ && bz > uCoreZ) {
+              const rxA = uCos * ax - uSin * ay, denA = az - (uSin * ax + uCos * ay);
+              const rxB = uCos * bx - uSin * by, denB = bz - (uSin * bx + uCos * by);
+              if (denA > uSegMaxDen && denB > uSegMaxDen) continue;
+              if ((rxA < uXMin * denA - uSegSh && rxB < uXMin * denB - uSegSh)
+                || (rxA > uXMax * denA + uSegSh && rxB > uXMax * denB + uSegSh)) continue;
+            }
+            if (zLut && !sg.Xa && !sg.Xb && !sg.aExt && !sg.bExt && dirExceeds(ax, ay, az, 0.3, zmax) && dirExceeds(bx, by, bz, 0.3, zmax)) continue;
+            const A = [ax, ay, az];
+            const Bp = [bx, by, bz];
             if (sg.aExt || sg.bExt) {
               const Ae = sg.aExt ? apply3(Ma, sg.aExt) : A;
               const Be = sg.bExt ? apply3(Ma, sg.bExt) : Bp;
@@ -1581,40 +1616,61 @@ export function scene(model, R, opts = null) {
     const ud1 = hasUhp ? (rvIsId ? -uCos : (rv7 - (uSin * rv1 + uCos * rv4))) : 0;
     const ud2 = hasUhp ? (rvIsId ? 1 : (rv8 - (uSin * rv2 + uCos * rv5))) : 0;
 
-    if (fc.hasSegs) {
-      for (let ti = 0; ti < tiles.length; ti++) {
-        const tf = tiles[ti].feats;
-        const tSegs = tf && tf.segs;
-        if (!tSegs) continue;
-        if (rvIsId) {
-          for (let k = 0; k < tSegs.length; k++) {
-            const sg = tSegs[k], a = sg.a, b = sg.b;
-            if (a[2] > zmax && b[2] > zmax) continue;
-            if (!sg.aExt && !sg.bExt && !sg.Xa && !sg.Xb) { segs.push([a, b]); continue; }
-            const Ae = sg.aExt || a, Be = sg.bExt || b;
+    if (fc.hasSegs && !skipSegs) {
+      const fcSegs = fc.segs;
+      if (rvIsId) {
+        for (let k = 0; k < fcSegs.length; k++) {
+          const sg = fcSegs[k], a = sg.a, b = sg.b;
+          const az = a[2], bz = b[2];
+          if (az > zmax && bz > zmax) continue;
+          if (hasUhp && !sg.Xa && !sg.Xb && !sg.aExt && !sg.bExt && az > uCoreZ && bz > uCoreZ) {
+            const denA = ud0 * a[0] + ud1 * a[1] + ud2 * az;
+            const denB = ud0 * b[0] + ud1 * b[1] + ud2 * bz;
+            if (denA > uSegMaxDen && denB > uSegMaxDen) continue;
+            const rxA = ur0 * a[0] + ur1 * a[1] + ur2 * az;
+            const rxB = ur0 * b[0] + ur1 * b[1] + ur2 * bz;
+            if ((rxA < uXMin * denA - uSegSh && rxB < uXMin * denB - uSegSh)
+              || (rxA > uXMax * denA + uSegSh && rxB > uXMax * denB + uSegSh)) continue;
+          }
+          if (zLut && !sg.Xa && !sg.Xb && !sg.aExt && !sg.bExt && dirExceeds(a[0], a[1], az, 0.3, zmax) && dirExceeds(b[0], b[1], bz, 0.3, zmax)) continue;
+          if (!sg.aExt && !sg.bExt && !sg.Xa && !sg.Xb) { segs.push([a, b]); continue; }
+          const Ae = sg.aExt || a, Be = sg.bExt || b;
+          if (!sg.Xa && !sg.Xb) { segs.push([Ae, Be]); continue; }
+          const Xa = sg.Xa, Xb = sg.Xb;
+          segs.push([Xa ? beyond(a, Xa) : Ae, Xb ? beyond(b, Xb) : Be, Math.min(Xa ? spreadOf(a, Xa) : Infinity, Xb ? spreadOf(b, Xb) : Infinity), Xa && Xb ? [Xa, Xb] : [Xa || Xb]]);
+        }
+      } else {
+        for (let k = 0; k < fcSegs.length; k++) {
+          const sg = fcSegs[k], a = sg.a, b = sg.b;
+          const az = rv6 * a[0] + rv7 * a[1] + rv8 * a[2];
+          const bz = rv6 * b[0] + rv7 * b[1] + rv8 * b[2];
+          if (az > zmax && bz > zmax) continue;
+          if (hasUhp && !sg.Xa && !sg.Xb && !sg.aExt && !sg.bExt && az > uCoreZ && bz > uCoreZ) {
+            const denA = ud0 * a[0] + ud1 * a[1] + ud2 * a[2];
+            const denB = ud0 * b[0] + ud1 * b[1] + ud2 * b[2];
+            if (denA > uSegMaxDen && denB > uSegMaxDen) continue;
+            const rxA = ur0 * a[0] + ur1 * a[1] + ur2 * a[2];
+            const rxB = ur0 * b[0] + ur1 * b[1] + ur2 * b[2];
+            if ((rxA < uXMin * denA - uSegSh && rxB < uXMin * denB - uSegSh)
+              || (rxA > uXMax * denA + uSegSh && rxB > uXMax * denB + uSegSh)) continue;
+          }
+          const ax = rv0 * a[0] + rv1 * a[1] + rv2 * a[2];
+          const ay = rv3 * a[0] + rv4 * a[1] + rv5 * a[2];
+          const bx = rv0 * b[0] + rv1 * b[1] + rv2 * b[2];
+          const by = rv3 * b[0] + rv4 * b[1] + rv5 * b[2];
+          if (zLut && !sg.Xa && !sg.Xb && !sg.aExt && !sg.bExt && dirExceeds(ax, ay, az, 0.3, zmax) && dirExceeds(bx, by, bz, 0.3, zmax)) continue;
+          const A = [ax, ay, az];
+          const Bp = [bx, by, bz];
+          if (sg.aExt || sg.bExt) {
+            const Ae = sg.aExt ? apply(rv, sg.aExt) : A, Be = sg.bExt ? apply(rv, sg.bExt) : Bp;
             if (!sg.Xa && !sg.Xb) { segs.push([Ae, Be]); continue; }
-            const Xa = sg.Xa, Xb = sg.Xb;
-            segs.push([Xa ? beyond(a, Xa) : Ae, Xb ? beyond(b, Xb) : Be, Math.min(Xa ? spreadOf(a, Xa) : Infinity, Xb ? spreadOf(b, Xb) : Infinity), Xa && Xb ? [Xa, Xb] : [Xa || Xb]]);
-          }
-        } else {
-          for (let k = 0; k < tSegs.length; k++) {
-            const sg = tSegs[k], a = sg.a, b = sg.b;
-            const az = rv6 * a[0] + rv7 * a[1] + rv8 * a[2];
-            const bz = rv6 * b[0] + rv7 * b[1] + rv8 * b[2];
-            if (az > zmax && bz > zmax) continue;
-            const A = [rv0 * a[0] + rv1 * a[1] + rv2 * a[2], rv3 * a[0] + rv4 * a[1] + rv5 * a[2], az];
-            const Bp = [rv0 * b[0] + rv1 * b[1] + rv2 * b[2], rv3 * b[0] + rv4 * b[1] + rv5 * b[2], bz];
-            if (sg.aExt || sg.bExt) {
-              const Ae = sg.aExt ? apply(rv, sg.aExt) : A, Be = sg.bExt ? apply(rv, sg.bExt) : Bp;
-              if (!sg.Xa && !sg.Xb) { segs.push([Ae, Be]); continue; }
-              const Xa = sg.Xa ? apply(rv, sg.Xa) : null, Xb = sg.Xb ? apply(rv, sg.Xb) : null;
-              segs.push([sg.Xa ? beyond(A, Xa) : Ae, sg.Xb ? beyond(Bp, Xb) : Be, Math.min(sg.Xa ? spreadOf(A, Xa) : Infinity, sg.Xb ? spreadOf(Bp, Xb) : Infinity), sg.Xa && sg.Xb ? [Xa, Xb] : [Xa || Xb]]);
-              continue;
-            }
-            if (!sg.Xa && !sg.Xb) { segs.push([A, Bp]); continue; }
             const Xa = sg.Xa ? apply(rv, sg.Xa) : null, Xb = sg.Xb ? apply(rv, sg.Xb) : null;
-            segs.push([sg.Xa ? beyond(A, Xa) : A, sg.Xb ? beyond(Bp, Xb) : Bp, Math.min(sg.Xa ? spreadOf(A, Xa) : Infinity, sg.Xb ? spreadOf(Bp, Xb) : Infinity), sg.Xa && sg.Xb ? [Xa, Xb] : [Xa || Xb]]);
+            segs.push([sg.Xa ? beyond(A, Xa) : Ae, sg.Xb ? beyond(Bp, Xb) : Be, Math.min(sg.Xa ? spreadOf(A, Xa) : Infinity, sg.Xb ? spreadOf(Bp, Xb) : Infinity), sg.Xa && sg.Xb ? [Xa, Xb] : [Xa || Xb]]);
+            continue;
           }
+          if (!sg.Xa && !sg.Xb) { segs.push([A, Bp]); continue; }
+          const Xa = sg.Xa ? apply(rv, sg.Xa) : null, Xb = sg.Xb ? apply(rv, sg.Xb) : null;
+          segs.push([sg.Xa ? beyond(A, Xa) : A, sg.Xb ? beyond(Bp, Xb) : Bp, Math.min(sg.Xa ? spreadOf(A, Xa) : Infinity, sg.Xb ? spreadOf(Bp, Xb) : Infinity), sg.Xa && sg.Xb ? [Xa, Xb] : [Xa || Xb]]);
         }
       }
     }

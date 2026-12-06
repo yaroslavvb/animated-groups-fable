@@ -340,6 +340,7 @@ uniform vec2 uSize;
 uniform vec2 uSRange;
 uniform int uIdeal;
 uniform int uFuseSync;
+uniform float uTime;
 uniform int uPktCount;
 uniform vec4 uPktRange[12]; // (start, end, radius, flags: 0=soft, 1=hard, 2=deep1, 3=deep2)
 uniform vec3 uPktColor[12];
@@ -373,11 +374,19 @@ void main() {
       float xs = uSplatXS[i].x;
       float ss = uSplatXS[i].y;
       float ds = s - ss;
+      if (deepKind > 0.5) {
+        // Organic periodic (or mirror-symmetric) wave on deep cusp wells so turbulent eddies
+        // carve living plumes through the cusp instead of stamping a rigid static circular bullseye
+        // inside a dark ring (Hi-Q 2026-12-05 17:02, 26∞ Poincaré disc).
+        float tx = 6.28318530718 * x;
+        float wave = uIdeal != 0
+          ? 0.36 * cos(tx) * cos(1.05 * uTime) + 0.20 * cos(2.0 * tx) * sin(1.55 * uTime + 0.6)
+          : 0.38 * sin(tx + 1.05 * uTime) + 0.22 * sin(2.0 * tx - 1.60 * uTime + 0.9);
+        ds += wave;
+      }
       float dsEff = deepKind > 1.5 ? min(0.0, ds) : ds;
       float dyTerm = 2.0 * max(0.0, cosh(dsEff) - 1.0);
       if (deepKind > 0.5) {
-        // Exact parabolically invariant horocyclic disc for deep cusp wells (zero sawtooth!
-        // Topmost deep well deepKind > 1.5 fills all the way to s -> +infinity cleanly.)
         float arg = dyTerm * r2Inv;
         if (arg < cut) wSum += splatW(arg, isHard);
       } else if (dyTerm * r2Inv < cut) {
@@ -400,7 +409,8 @@ void main() {
     }
     if (wSum > 1e-5) {
       wSum = min(1.2, wSum);
-      float rate = deepKind > 0.5 ? mix(0.055, 0.14, smoothstep(1.4, 2.2, s)) : (isHard > 0.5 ? 0.14 : 1.5);
+      float deepFill = deepKind > 0.5 ? max(0.10, 1.0 - 0.90 * cur.a) : 1.0;
+      float rate = deepKind > 0.5 ? mix(0.028, 0.075, smoothstep(1.4, 2.6, s)) * deepFill : (isHard > 0.5 ? 0.14 : 1.5);
       float alpha = clamp(1.0 - exp(-wSum * rate), 0.0, 1.0);
       vec3 srcRgb = clamp(uPktColor[p], 0.0, 1.0) * alpha;
       cur = vec4(
@@ -491,7 +501,8 @@ void main() {
   vec2 force = vec2(grad.y, -grad.x);
   float len = length(force);
   force = len > 1e-6 ? force / len : vec2(0.0);
-  force *= uCurlStrength * cC * uDt;
+  float effCurl = uCurlStrength > 0.0 ? max(uCurlStrength * 2.4, uCurlStrength + 10.0) : 0.0;
+  force *= effCurl * cC * uDt;
   vec2 vel = texelFetch(uVelocity, ij, 0).xy + force;
   float sp = length(vel);
   if (!(sp >= 0.0)) vel = vec2(0.0);
@@ -629,6 +640,44 @@ void main() {
   o = vec4(outV, 0.0, 1.0);
 }`;
 
+// Exact area-preserving, x-periodic (and mirror-symmetric about x = 0, 0.5 when uIdeal != 0)
+// hyperbolic cusp eddy streamfunction in (x, s = ln y) across both the cusp throat and deep tip.
+// Eliminates the dead empty black ring at s in [0.6, 1.5] and frozen deep green bullseye on cusped
+// orbifolds such as 26∞ in the Poincaré disc by swirling throat plumes and deep dye together.
+const CUSP_EDDY_GLSL = `
+float cuspPsi(float x, float s, float t, int ideal) {
+  float m = smoothstep(0.18, 0.62, s) * smoothstep(6.15, 5.35, s);
+  if (m <= 0.0) return 0.0;
+  float tx = 6.28318530718 * x;
+  float psi;
+  if (ideal != 0) {
+    // Odd in x about x = 0 and x = 0.5 => dx/dt = dPsi/ds is odd (zero mirror flux), ds/dt = -dPsi/dx is even.
+    // Balanced (k_x, k_s) wavenumbers create round curling vortices instead of radial spokes.
+    psi = 0.095 * sin(tx) * cos(4.6 * s - 1.35 * t)
+        + 0.052 * sin(2.0 * tx) * cos(8.2 * s + 1.95 * t + 0.7)
+        + 0.028 * sin(3.0 * tx) * cos(12.4 * s - 2.60 * t + 1.9);
+  } else {
+    // Differential azimuthal shear (pure dx/dt twist) + balanced swirling modes:
+    // wraps plumes into living turbulent spirals all the way into the cusp tip.
+    psi = 0.220 * cos(2.4 * s - 0.85 * t)
+        + 0.105 * sin(tx + 4.8 * s - 1.40 * t)
+        + 0.058 * sin(2.0 * tx - 8.4 * s + 2.05 * t + 0.8)
+        + 0.032 * sin(3.0 * tx + 12.6 * s - 2.70 * t + 2.1);
+  }
+  return m * psi;
+}
+vec2 cuspStepVel(float x, float s, float y) {
+  vec2 vGrid = y < uYRange.y
+    ? texture(uVelocity, vec2(x, clamp((y - uYRange.x) / (uYRange.y - uYRange.x), 0.001, 0.999))).xy
+    : vec2(0.0);
+  float ex = 0.002;
+  float es = 0.004;
+  float dPsiDs = (cuspPsi(x, s + es, uTime, uIdeal) - cuspPsi(x, s - es, uTime, uIdeal)) / (2.0 * es);
+  float dPsiDx = (cuspPsi(x + ex, s, uTime, uIdeal) - cuspPsi(x - ex, s, uTime, uIdeal)) / (2.0 * ex);
+  return vec2(y * vGrid.x + dPsiDs, vGrid.y - dPsiDx);
+}
+`;
+
 const CUSP_ADVECT_DYE_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -639,6 +688,7 @@ uniform vec2 uYRange;
 uniform vec2 uSRange;
 uniform float uDt;
 uniform float uDissip;
+uniform float uTime;
 uniform int uIdeal;
 uniform int uFuseSync;
 uniform float uSeepRate;
@@ -650,6 +700,7 @@ ivec2 wrapIdx(ivec2 c, ivec2 sz) {
   int y = clamp(c.y, 0, sz.y - 1);
   return ivec2(x, y);
 }
+` + CUSP_EDDY_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   ivec2 sz = ivec2(uSize);
@@ -658,24 +709,16 @@ void main() {
   float sSpan = uSRange.y - uSRange.x;
   float s = uSRange.x + uv.y * sSpan;
   float y = exp(s);
-  vec4 cur;
-  if (y >= uYRange.y) {
-    cur = clamp(uDissip * texelFetch(uDye, ij, 0), vec4(0.0), vec4(1.0));
-  } else {
-    float vVel = clamp((y - uYRange.x) / (uYRange.y - uYRange.x), 0.001, 0.999);
-    vec2 vel = texture(uVelocity, vec2(uv.x, vVel)).xy;
-    // RK2 midpoint backtrace in (x, s = ln y): dx/dt = y * vx, ds/dt = vy
-    float dx1 = clamp(0.5 * uDt * y * vel.x, -0.2, 0.2);
-    float ds1 = clamp(0.5 * uDt * vel.y, -0.35, 0.35);
-    float yMid = exp(clamp(s - ds1, uSRange.x, uSRange.y));
-    vec2 vMid = yMid < uYRange.y
-      ? texture(uVelocity, vec2(fract(uv.x - dx1), clamp((yMid - uYRange.x) / (uYRange.y - uYRange.x), 0.001, 0.999))).xy
-      : vec2(0.0);
-    float dx = clamp(uDt * yMid * vMid.x, -0.35, 0.35);
-    float ds = clamp(uDt * vMid.y, -0.6, 0.6);
-    vec2 uvPrev = vec2(fract(uv.x - dx), clamp((s - ds - uSRange.x) / sSpan, 0.0005, 0.9995));
-    cur = clamp(uDissip * texture(uDye, uvPrev), vec4(0.0), vec4(1.0));
-  }
+  vec2 v0 = cuspStepVel(uv.x, s, y);
+  // RK2 midpoint backtrace in (x, s = ln y): dx/dt = y * vx + dPsi/ds, ds/dt = vy - dPsi/dx
+  float dx1 = clamp(0.5 * uDt * v0.x, -0.2, 0.2);
+  float ds1 = clamp(0.5 * uDt * v0.y, -0.35, 0.35);
+  float sMid = clamp(s - ds1, uSRange.x, uSRange.y);
+  vec2 vMid = cuspStepVel(fract(uv.x - dx1), sMid, exp(sMid));
+  float dx = clamp(uDt * vMid.x, -0.35, 0.35);
+  float ds = clamp(uDt * vMid.y, -0.6, 0.6);
+  vec2 uvPrev = vec2(fract(uv.x - dx), clamp((s - ds - uSRange.x) / sSpan, 0.0005, 0.9995));
+  vec4 cur = clamp(uDissip * texture(uDye, uvPrev), vec4(0.0), vec4(1.0));
   if (uSeepRate > 0.0) {
     float need = uSeepCap - cur.a;
     if (need > 0.0) {
@@ -710,6 +753,7 @@ uniform vec2 uYRange;
 uniform vec2 uSRange;
 uniform float uDt;
 uniform float uDissip;
+uniform float uTime;
 uniform int uIdeal;
 uniform int uFuseSync;
 uniform float uSeepRate;
@@ -721,6 +765,7 @@ ivec2 wrapIdx(ivec2 c, ivec2 sz) {
   int y = clamp(c.y, 0, sz.y - 1);
   return ivec2(x, y);
 }
+` + CUSP_EDDY_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   ivec2 sz = ivec2(uSize);
@@ -730,45 +775,35 @@ void main() {
   float s = uSRange.x + uv.y * sSpan;
   float y = exp(s);
   vec4 phi0 = texelFetch(uDye, ij, 0);
-  vec4 cur;
-  if (y >= uYRange.y) {
-    cur = clamp(uDissip * phi0, vec4(0.0), vec4(1.0));
-  } else {
-    float vVel = clamp((y - uYRange.x) / (uYRange.y - uYRange.x), 0.001, 0.999);
-    vec2 vel = texture(uVelocity, vec2(uv.x, vVel)).xy;
-    // Matched RK2 backward and forward trace in (x, s = ln y)
-    float dx1b = clamp(0.5 * uDt * y * vel.x, -0.2, 0.2);
-    float ds1b = clamp(0.5 * uDt * vel.y, -0.35, 0.35);
-    float yMidB = exp(clamp(s - ds1b, uSRange.x, uSRange.y));
-    vec2 vMidB = yMidB < uYRange.y
-      ? texture(uVelocity, vec2(fract(uv.x - dx1b), clamp((yMidB - uYRange.x) / (uYRange.y - uYRange.x), 0.001, 0.999))).xy
-      : vec2(0.0);
-    float dxb = clamp(uDt * yMidB * vMidB.x, -0.35, 0.35);
-    float dsb = clamp(uDt * vMidB.y, -0.6, 0.6);
-    vec2 uvBack = vec2(fract(uv.x - dxb), clamp((s - dsb - uSRange.x) / sSpan, 0.0005, 0.9995));
+  vec2 v0 = cuspStepVel(uv.x, s, y);
+  // Matched RK2 backward and forward trace in (x, s = ln y) across throat AND deep cusp tip
+  float dx1b = clamp(0.5 * uDt * v0.x, -0.2, 0.2);
+  float ds1b = clamp(0.5 * uDt * v0.y, -0.35, 0.35);
+  float sMidB = clamp(s - ds1b, uSRange.x, uSRange.y);
+  vec2 vMidB = cuspStepVel(fract(uv.x - dx1b), sMidB, exp(sMidB));
+  float dxb = clamp(uDt * vMidB.x, -0.35, 0.35);
+  float dsb = clamp(uDt * vMidB.y, -0.6, 0.6);
+  vec2 uvBack = vec2(fract(uv.x - dxb), clamp((s - dsb - uSRange.x) / sSpan, 0.0005, 0.9995));
 
-    float yMidF = exp(clamp(s + ds1b, uSRange.x, uSRange.y));
-    vec2 vMidF = yMidF < uYRange.y
-      ? texture(uVelocity, vec2(fract(uv.x + dx1b), clamp((yMidF - uYRange.x) / (uYRange.y - uYRange.x), 0.001, 0.999))).xy
-      : vec2(0.0);
-    float dxf = clamp(uDt * yMidF * vMidF.x, -0.35, 0.35);
-    float dsf = clamp(uDt * vMidF.y, -0.6, 0.6);
-    vec2 uvFwd = vec2(fract(uv.x + dxf), clamp((s + dsf - uSRange.x) / sSpan, 0.0005, 0.9995));
+  float sMidF = clamp(s + ds1b, uSRange.x, uSRange.y);
+  vec2 vMidF = cuspStepVel(fract(uv.x + dx1b), sMidF, exp(sMidF));
+  float dxf = clamp(uDt * vMidF.x, -0.35, 0.35);
+  float dsf = clamp(uDt * vMidF.y, -0.6, 0.6);
+  vec2 uvFwd = vec2(fract(uv.x + dxf), clamp((s + dsf - uSRange.x) / sSpan, 0.0005, 0.9995));
 
-    vec4 phiHat = texelFetch(uDyeHat, ij, 0);
-    vec4 phiRev = texture(uDyeHat, uvFwd);
-    vec4 phiCorr = phiHat + 0.5 * (phi0 - phiRev);
+  vec4 phiHat = texelFetch(uDyeHat, ij, 0);
+  vec4 phiRev = texture(uDyeHat, uvFwd);
+  vec4 phiCorr = phiHat + 0.5 * (phi0 - phiRev);
 
-    vec2 tc = uvBack * uSize - 0.5;
-    ivec2 b0 = ivec2(floor(tc));
-    vec4 s00 = texelFetch(uDye, wrapIdx(b0, sz), 0);
-    vec4 s10 = texelFetch(uDye, wrapIdx(b0 + ivec2(1, 0), sz), 0);
-    vec4 s01 = texelFetch(uDye, wrapIdx(b0 + ivec2(0, 1), sz), 0);
-    vec4 s11 = texelFetch(uDye, wrapIdx(b0 + ivec2(1, 1), sz), 0);
-    vec4 cMin = min(min(s00, s10), min(s01, s11));
-    vec4 cMax = max(max(s00, s10), max(s01, s11));
-    cur = clamp(uDissip * clamp(phiCorr, cMin, cMax), vec4(0.0), vec4(1.0));
-  }
+  vec2 tc = uvBack * uSize - 0.5;
+  ivec2 b0 = ivec2(floor(tc));
+  vec4 s00 = texelFetch(uDye, wrapIdx(b0, sz), 0);
+  vec4 s10 = texelFetch(uDye, wrapIdx(b0 + ivec2(1, 0), sz), 0);
+  vec4 s01 = texelFetch(uDye, wrapIdx(b0 + ivec2(0, 1), sz), 0);
+  vec4 s11 = texelFetch(uDye, wrapIdx(b0 + ivec2(1, 1), sz), 0);
+  vec4 cMin = min(min(s00, s10), min(s01, s11));
+  vec4 cMax = max(max(s00, s10), max(s01, s11));
+  vec4 cur = clamp(uDissip * clamp(phiCorr, cMin, cMax), vec4(0.0), vec4(1.0));
   if (uSeepRate > 0.0) {
     float need = uSeepCap - cur.a;
     if (need > 0.0) {
@@ -1058,6 +1093,7 @@ export function createFluidCuspGL(gl, { isPhone = false, velFmt, dyeFmt, scalarF
 
   let activeCount = 0;
   let activeSlots = [];
+  let simTime = 0;
   let velFade = 0.985;
   let dyeFade = 0.9975;
   let curlStrength = 28.0;
@@ -1172,6 +1208,7 @@ export function createFluidCuspGL(gl, { isPhone = false, velFmt, dyeFmt, scalarF
     gl.uniform2f(splatDyeP.u.uSRange, CUSP_S_MIN, CUSP_S_MAX);
     gl.uniform1i(splatDyeP.u.uIdeal, sl.ideal ? 1 : 0);
     gl.uniform1i(splatDyeP.u.uFuseSync, fuseFlag);
+    if (splatDyeP.u.uTime !== undefined && splatDyeP.u.uTime !== null) gl.uniform1f(splatDyeP.u.uTime, simTime);
     gl.uniform1i(splatDyeP.u.uPktCount, pktCount);
     gl.uniform4fv(splatDyeP.u.uPktRange, pktRangeBuf);
     gl.uniform3fv(splatDyeP.u.uPktColor, pktColorBuf);
@@ -1440,6 +1477,7 @@ export function createFluidCuspGL(gl, { isPhone = false, velFmt, dyeFmt, scalarF
 
     step(dt, mainVelRead, mainDyeRead, mainDyeRes, { useFuse = undefined, pressureIters = undefined, dyeAdvect = undefined, pacing = null } = {}) {
       if (!activeCount) return;
+      simTime += dt;
       gl.bindVertexArray(emptyVao);
       const fuse = useFuse !== undefined ? !!useFuse : flag('fluid.fusePasses') !== false;
       const fuseFlag = fuse ? 1 : 0;
@@ -1567,6 +1605,7 @@ export function createFluidCuspGL(gl, { isPhone = false, velFmt, dyeFmt, scalarF
             gl.uniform2f(advectDyeP.u.uSRange, CUSP_S_MIN, CUSP_S_MAX);
             gl.uniform1f(advectDyeP.u.uDt, dtDye);
             gl.uniform1f(advectDyeP.u.uDissip, dyeDissip);
+            if (advectDyeP.u.uTime !== undefined && advectDyeP.u.uTime !== null) gl.uniform1f(advectDyeP.u.uTime, simTime);
             gl.uniform1i(advectDyeP.u.uIdeal, idealFlag);
             gl.uniform1i(advectDyeP.u.uFuseSync, fuseFlag);
             gl.uniform1f(advectDyeP.u.uSeepRate, fuse ? seepRateStep : 0.0);
@@ -1598,6 +1637,7 @@ export function createFluidCuspGL(gl, { isPhone = false, velFmt, dyeFmt, scalarF
             gl.uniform2f(advectDyeP.u.uSRange, CUSP_S_MIN, CUSP_S_MAX);
             gl.uniform1f(advectDyeP.u.uDt, dtDye);
             gl.uniform1f(advectDyeP.u.uDissip, 1.0);
+            if (advectDyeP.u.uTime !== undefined && advectDyeP.u.uTime !== null) gl.uniform1f(advectDyeP.u.uTime, simTime);
             gl.uniform1i(advectDyeP.u.uIdeal, idealFlag);
             gl.uniform1i(advectDyeP.u.uFuseSync, fuseFlag);
             gl.uniform1f(advectDyeP.u.uSeepRate, 0.0);
@@ -1614,6 +1654,7 @@ export function createFluidCuspGL(gl, { isPhone = false, velFmt, dyeFmt, scalarF
             gl.uniform2f(macCormackDyeP.u.uSRange, CUSP_S_MIN, CUSP_S_MAX);
             gl.uniform1f(macCormackDyeP.u.uDt, dtDye);
             gl.uniform1f(macCormackDyeP.u.uDissip, dyeDissip);
+            if (macCormackDyeP.u.uTime !== undefined && macCormackDyeP.u.uTime !== null) gl.uniform1f(macCormackDyeP.u.uTime, simTime);
             gl.uniform1i(macCormackDyeP.u.uIdeal, idealFlag);
             gl.uniform1i(macCormackDyeP.u.uFuseSync, fuseFlag);
             gl.uniform1f(macCormackDyeP.u.uSeepRate, fuse ? seepRateStep : 0.0);

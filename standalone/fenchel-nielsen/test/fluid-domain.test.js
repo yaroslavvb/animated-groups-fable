@@ -512,6 +512,14 @@ test('viewSplatRadius preserves backwards-compatible fallback and enforces caps'
   const rMaxExpected = Math.min(0.32, Math.max(dom.splatRadius * 1.8, 0.16));
   assert.ok(Math.abs(viewSplatRadius(dom, p, { targetPx: 16, scaleAt: () => 1 }) - rMaxExpected) < 1e-12);
   assert.ok(Math.abs(viewSplatRadius(dom, p, { targetPx: 16, radiusScale: 1.5, scaleAt: () => 1 }) - rMaxExpected * 1.5) < 1e-12);
+
+  // Compact small-tile hyperbolic domains (*237): brush radius is bounded by fundamental domain inradius
+  // so drawing leaves fine trails inside tiles rather than flooding the entire fundamental triangle.
+  const dom237 = buildFluidDomain(makeModel(parseSignature('*237')));
+  const geomDisc = chartGeom('disc', 1200, 900);
+  const r237 = viewSplatRadius(dom237, p, { targetPx: brushTargetPx(1200, 900), geom: geomDisc });
+  assert.ok(r237 <= 0.013, `*237 disc brush radius ${r237} must stay crisp inside tiny (2,3,7) triangle (inradius ~0.09)`);
+  assert.ok(r237 >= 0.008, `*237 disc brush radius ${r237} remains visible`);
 });
 
 test('viewSplatRadius keeps constant CSS-pixel size across UHP height on 3333 and 23∞ (834x1194)', () => {

@@ -4309,7 +4309,7 @@ export function createChainGL(overlayCanvas) {
             const aU = n2 - n1;
             if (useCull && Math.abs(aU) > 1e-4) {
               const sxU = G.cx + G.S * (n0 / aU), rU = G.S / Math.abs(aU);
-              if (sxU + rU < -10 || sxU - rU > W + 10) continue;
+              if (sxU + rU < -10 || sxU - rU > W + 10 || rU < 0.3) continue;
             }
           }
           projectInto(G, a, _pA);

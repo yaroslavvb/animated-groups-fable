@@ -48,6 +48,14 @@ export function attachPatternGestures(
   // was all but at rest (slower than CATCH_SPEED px a ms, with less than CATCH_LEFT px of its way still to be played
   // out): a tap/click on a picture that looks still chooses normally. None where motion is to be reduced.
   const RUN_TAU = 500, RUN_MIN = 0.08, RUN_MAX = 3, RUN_END = 0.02, CATCH_SPEED = 0.15, CATCH_LEFT = 12;
+  // Minimum-jerk C2 soft-landing tail for spherical coasting (especially Stereographic projection,
+  // where outer conformal magnification made the RUN_END = 0.02 px/ms cutoff stop abruptly):
+  // v(u) = v_s * (1 - u)^2 over S_TAIL_T = 2 * RUN_TAU starting at S_TAIL_V = 3 * RUN_END matches
+  // v(0)=v_s, a(0)=-v_s/RUN_TAU, total distance = (2/3)*RUN_TAU*v_s = RUN_TAU*(v_s - RUN_END) (0.0%
+  // drift from runPx), and glides smoothly to (v = 0, a = 0) at u = 1 with zero final-frame cliff.
+  const S_TAIL_V = 3 * RUN_END, S_TAIL_T = 2 * RUN_TAU;
+  const sTailInt = (u) => u - u * u + (u * u * u) / 3;
+  const sTailVel = (u) => { const w = 1 - u; return w * w; };
   if (D.lockY === undefined) D.lockY = false;
   const calm = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pts = new Map();
@@ -612,18 +620,45 @@ export function attachPatternGestures(
         }
       } else if (D.kind === 'S') {
         const Gs = getSphereGeom();
+        let stepPxX, stepPxY, finished = false;
+        const spd = Math.hypot(run.vx, run.vy);
+        if (!run.tail && spd <= S_TAIL_V) {
+          run.tail = { vx: run.vx, vy: run.vy, u: 0 };
+        }
+        if (run.tail) {
+          const u0 = run.tail.u;
+          const u1 = Math.min(1, u0 + dt / S_TAIL_T);
+          const span = S_TAIL_T * (sTailInt(u1) - sTailInt(u0));
+          stepPxX = run.tail.vx * span;
+          stepPxY = run.tail.vy * span;
+          run.tail.u = u1;
+          const vf = sTailVel(u1);
+          run.vx = run.tail.vx * vf;
+          run.vy = run.tail.vy * vf;
+          finished = u1 >= 1;
+        } else {
+          stepPxX = run.vx * far;
+          stepPxY = run.vy * far;
+          run.vx *= k; run.vy *= k;
+        }
         if (Gs.chartId === 2) {
-          const sx = (run.vx * far) / Gs.S, sy = (-run.vy * far) / Gs.S;
+          const sx = stepPxX / Gs.S, sy = -stepPxY / Gs.S;
           if (sx || sy) onPan([0, 0], [sx, sy], false);
         } else {
           const sc = Gs.originScale || getRpx();
-          const sx = (run.vx * far) / sc, sy = (-run.vy * far) / sc;
+          const sx = stepPxX / sc, sy = -stepPxY / sc;
           const d = Math.hypot(sx, sy);
           if (d > 1e-6) {
             const parts = Math.max(1, Math.ceil(d / 0.45));
             for (let i = 0; i < parts; i++) onPan([0, 0], [sx / parts, sy / parts], i + 1 < parts);
           }
         }
+        if (finished) {
+          run = null;
+          onPanEnd();
+          return false;
+        }
+        return true;
       } else if (D.kind !== 'B') {
         const sx = (run.vx * far) / D.scaleE, sy = (-run.vy * far) / D.scaleE;
         if (sx || sy) onPan([0, 0], [sx, sy], false);

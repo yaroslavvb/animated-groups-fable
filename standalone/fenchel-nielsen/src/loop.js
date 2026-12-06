@@ -80,6 +80,10 @@ export function attachFastStepUpPacer(pacer) {
   let ovLastDrawTick = -1e9;
   let lastDrawTs = 0;
   let drawStarted = false;
+  // Hardware 60 Hz phase anchor observed during steady 60 Hz pacing (preserved across idle cadence
+  // resets so Android 60->120->60 Hz touch bursts lock onto the true 60 Hz even phase instead of the
+  // odd 120 Hz half-beat, avoiding a 25.0 ms skip when Chrome returns to 60 Hz after touch-boost).
+  let phase60Ts = 0;
 
   const isNativeRate = () => {
     const cfg = baseGetConfig();
@@ -125,6 +129,7 @@ export function attachFastStepUpPacer(pacer) {
     overrideActive = false;
     overrideHz = 60;
     overrideDiv = 1;
+    phase60Ts = 0;
     resetOverrideCadence();
   }
 
@@ -180,6 +185,7 @@ export function attachFastStepUpPacer(pacer) {
             }
           } else if (dt >= SLOW_DT_MIN && dt <= SLOW_DT_MAX) {
             slowStreak++;
+            if (slowStreak >= 2) phase60Ts = ts;
             fastStreak = 0;
             fastDtCount = 0;
             fastDtHead = 0;
@@ -243,7 +249,22 @@ export function attachFastStepUpPacer(pacer) {
 
     const force = !!(opts && opts.force);
     let due = !drawStarted || Math.floor(ovTick / effDiv) > Math.floor(ovLastDrawTick / effDiv);
-    if (drawStarted && !force && lastDrawTs > 0 && validTs && effDiv >= 2) {
+    let phaseAligned = false;
+    if (
+      drawStarted && !force && lastDrawTs > 0 && validTs &&
+      effDiv === 2 && Math.abs(effHz - 120) < 4 &&
+      phase60Ts > 0 && ts > phase60Ts && (ts - phase60Ts) < 30000
+    ) {
+      const errOf = (tRef) => {
+        const mod = (((tRef - phase60Ts) % targetMs) + targetMs) % targetMs;
+        return Math.min(mod, targetMs - mod);
+      };
+      if (errOf(ts) <= 3.0 && errOf(lastDrawTs) >= 5.0) {
+        due = true;
+        phaseAligned = true;
+      }
+    }
+    if (drawStarted && !force && !phaseAligned && lastDrawTs > 0 && validTs && effDiv >= 2) {
       const elapsed = ts - lastDrawTs;
       if (elapsed >= targetMs * 0.85) due = true;
       else if (elapsed > 0 && elapsed < targetMs * 0.65) due = false;

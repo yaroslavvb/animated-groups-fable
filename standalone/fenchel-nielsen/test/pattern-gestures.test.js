@@ -696,3 +696,22 @@ test('the two fingers\' last move is made when one of them lets go; a frieze run
   c.rig.canvas.emit('pointerup', { type: 'pointerup', pointerId: 7, pointerType: 'touch', clientX: 200, clientY: 200, target: c.rig.canvas });
   assert.equal(c.rig.taps.length, 0, 'the finger that caught it chose nothing');
 });
+
+test('spherical Stereographic coasting uses a C2 minimum-jerk tail so the final stop has no abrupt velocity cliff', (t) => {
+  const clock = { now: 1000 };
+  t.mock.method(globalThis.performance, 'now', () => clock.now);
+  const r = twoFingerHand(t, { kind: 'S' }, [[10, 0], [10, 0]], { clock });
+  assert.ok(r.ran > 80, `spherical run glides smoothly over ${r.ran} frames`);
+  assert.equal(r.rig.D.moving(), false, 'coasting comes to a complete stop');
+  const runPans = r.rig.pans.slice(r.underHand);
+  assert.ok(runPans.length > 40, `expected >40 coast pans, got ${runPans.length}`);
+  const steps = runPans.map((p) => Math.hypot(p.to[0] - p.from[0], p.to[1] - p.from[1]));
+  // Strictly monotonic non-increasing deceleration into a near-zero final-frame step (< 0.001 rad, vs 0.0032 cliff at RUN_END)
+  for (let i = 1; i < steps.length; i++) {
+    assert.ok(steps[i] <= steps[i - 1] + 1e-12, `step ${i} (${steps[i]}) must not jump above step ${i - 1} (${steps[i - 1]})`);
+  }
+  const lastStep = steps[steps.length - 1];
+  const prevStep = steps[steps.length - 2];
+  assert.ok(lastStep < 0.0005, `final coast step ${lastStep} must glide smoothly to 0 with no abrupt jerk`);
+  assert.ok(prevStep - lastStep < 0.0005, `final-frame deceleration ${prevStep - lastStep} must approach 0 smoothly`);
+});

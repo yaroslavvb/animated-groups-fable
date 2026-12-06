@@ -2479,7 +2479,28 @@ export function viewSplatRadius(domain, p, opts = null) {
   }
   if (!(k > 1e-6)) return domain.splatRadius * radiusScale;
   const want = (opts.targetPx * radiusScale) / k;
-  const rMax = Math.min(0.32, Math.max(domain.splatRadius * 1.8, 0.16)) * Math.max(1, radiusScale);
+  let rMax = Math.min(0.32, Math.max(domain.splatRadius * 1.8, 0.16)) * Math.max(1, radiusScale);
+  if (domain.kind === 'H' && !domain.hasIdeal && domain.rMaxP > 0.05 && domain.rMaxP < 0.45) {
+    // Compact small-tile hyperbolic domains (*237, 237, *238, *642, *552): bound brush width
+    // against the fundamental polygon's actual hyperbolic inradius so drawing traces fine
+    // ribbons inside each tile instead of flooding the entire fundamental domain (Hi-Q 16:42).
+    let inrad = domain._inradius;
+    if (!(inrad > 0) && Array.isArray(domain.walls) && domain.walls.length > 0) {
+      let minD = Infinity;
+      for (let i = 0; i < domain.walls.length; i++) {
+        const w = domain.walls[i];
+        if (w && w.w && w.w[2] > 1) {
+          const d = 0.5 * Math.acosh(w.w[2]);
+          if (d > 1e-4 && d < minD) minD = d;
+        }
+      }
+      inrad = Number.isFinite(minD) ? minD : domain.rMaxP;
+      domain._inradius = inrad;
+    }
+    const domRef = inrad > 0 ? Math.min(inrad, domain.rMaxP) : domain.rMaxP;
+    const domCap = Math.max(0.009, 0.125 * domRef) * Math.max(1, radiusScale);
+    if (domCap < rMax) rMax = domCap;
+  }
   const rMin = 0.006;
   return Math.max(rMin, Math.min(rMax, want));
 }
@@ -2616,7 +2637,7 @@ const STARTER_COLORS = [
 export function starterSplats(domain, count = 4, opts = {}) {
   const n = Math.max(1, count | 0);
   const defaultR = domain.kind === 'H' && domain.rMaxP > 0.05 && domain.rMaxP < 0.45
-    ? Math.max(0.036, Math.min(domain.splatRadius, 0.165 * domain.rMaxP))
+    ? Math.max(0.024, Math.min(domain.splatRadius, 0.14 * domain.rMaxP))
     : domain.splatRadius;
   const splatR = Number.isFinite(opts?.radius) && opts.radius > 0 ? opts.radius : defaultR;
   const out = [];

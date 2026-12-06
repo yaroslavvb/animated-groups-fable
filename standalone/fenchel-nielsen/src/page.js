@@ -873,6 +873,7 @@ function setMarks(on, quiet = false) {
   // its view, so the picture stands where it stood)
   if (!fluidy()) paneBuild(false, false);
   fluid.markDirty();
+  scStale = true;
   dirty2 = true; request();
   if (!quiet) address();
 }
@@ -2974,12 +2975,12 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, al
   } else if (sliding) {
     rBase = Math.min(rBase, 4.3);
   }
-  const useDirCull = m.kind === 'H' && !m.st.elementary && !preRaw && !paneOn && lodGov.jsEma > 12.0 && lodGov.lod >= 0.45 && lodGov.hasDir;
+  const useDirCull = m.kind === 'H' && !m.st.elementary && !preRaw && !paneOn && lodGov.jsEma > 4.5 && lodGov.lod >= 0.25 && lodGov.hasDir;
   let dirCull = null;
   if (useDirCull) {
-    const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
+    const jsLod = lodGov.jsEma > 3.5 ? Math.min(1, (lodGov.jsEma - 3.5) / 5.0) : 0;
     const rFront = rBase;
-    const rBack = Math.max(Math.min(rBase, 4.4), rBase - 0.45 * jsLod);
+    const rBack = Math.max(Math.min(rBase, 4.4), rBase - 0.55 * jsLod);
     dirCull = { ux: lodGov.ux, uy: lodGov.uy, rFront, rBack, zFront: Math.cosh(rFront), zBack: Math.cosh(rBack), stats: protoStats };
   }
   let uhpCull = null;
@@ -3008,8 +3009,9 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, al
     scKey = encode(m);
     return { raw: emptyRaw, frames: [], euclidCommas: null, onlyLines: true };
   }
-  const sceneOpts = dirCull || uhpCull || onlyLines
-    ? { ...(dirCull ? { dirCull } : null), ...(uhpCull ? { uhpCull } : null), ...(onlyLines ? { onlyLines: true } : null) }
+  const skipSegs = !marksOn();
+  const sceneOpts = dirCull || uhpCull || onlyLines || skipSegs
+    ? { ...(dirCull ? { dirCull } : null), ...(uhpCull ? { uhpCull } : null), ...(onlyLines ? { onlyLines: true } : null), ...(skipSegs ? { skipSegs: true } : null) }
     : null;
   const raw = preRaw || scene(m, rBase, sceneOpts);
   let frames = [], euclidCommas = null;

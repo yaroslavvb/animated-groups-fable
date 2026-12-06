@@ -477,7 +477,27 @@ const VORTICITY_SPEC = {
 uniform samplerCube uCurl;
 uniform int uRes;
 uniform float uCurlStrength;
-uniform float uDt;`,
+uniform float uDt;
+uniform float uTime;`,
+  helpers: `vec3 sphereCurlNoise(vec3 p, float t) {
+  // 3-octave scalar streamfunction psi(p, t) on R^3: p x grad(psi) is identically tangent
+  // to S^2 and identically divergence-free with zero pole or cubemap-face singularities.
+  vec3 g = vec3(0.0);
+  vec3 k1 = vec3(7.5, -5.8, 6.2);
+  vec3 k2 = vec3(-6.4, 8.1, 5.1);
+  vec3 k3 = vec3(13.2, 11.4, -12.6);
+  vec3 k4 = vec3(-14.1, 9.7, 13.8);
+  vec3 k5 = vec3(23.5, -19.8, 18.2);
+  vec3 k6 = vec3(-18.7, -22.4, 21.6);
+  g += cos(dot(k1, p) + 1.35 * t) * k1 * 0.095;
+  g += cos(dot(k2, p) - 1.15 * t + 1.7) * k2 * 0.085;
+  g += cos(dot(k3, p) + 1.95 * t + 0.9) * k3 * 0.055;
+  g += cos(dot(k4, p) - 1.70 * t + 2.6) * k4 * 0.050;
+  g += cos(dot(k5, p) + 2.65 * t + 3.8) * k5 * 0.028;
+  g += cos(dot(k6, p) - 2.40 * t + 5.1) * k6 * 0.025;
+  return cross(p, g);
+}
+`,
   evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
   vec3 e1, e2;
   faceFrame(face, p, e1, e2);
@@ -491,8 +511,22 @@ uniform float uDt;`,
   vec2 grad = vec2(cR - cL, cT - cB);
   float gLen = length(grad);
   vec2 n = gLen > 1e-6 ? grad / gLen : vec2(0.0);
-  vec3 force = (n.y * e1 - n.x * e2) * (uCurlStrength * cC * uDt);
-  vec3 vel = textureLod(uVelocity, p, 0.0).xyz + force;
+  vec3 v0 = textureLod(uVelocity, p, 0.0).xyz;
+  float sp0 = length(v0);
+  float effCurl = uCurlStrength > 0.0 ? max(uCurlStrength * 4.5, uCurlStrength + 18.0) : 0.0;
+  vec3 vortForce = (n.y * e1 - n.x * e2) * (effCurl * cC * uDt);
+  vec3 eddyForce = vec3(0.0);
+  if (uCurlStrength > 0.0 && sp0 > 0.08) {
+    float flowAct = smoothstep(0.08, 1.35, sp0);
+    float shear = smoothstep(0.004, 0.08, abs(cC) + gLen);
+    float eddyScale = flowAct * (0.55 + 1.25 * shear) * clamp(uCurlStrength / 6.0, 0.25, 2.2);
+    eddyForce = sphereCurlNoise(p, uTime) * (2.6 * eddyScale * uDt);
+  }
+  vec3 force = vortForce + eddyForce;
+  float fLen = length(force);
+  float fCap = 0.45 * max(0.6, sp0);
+  if (fLen > fCap) force *= fCap / fLen;
+  vec3 vel = v0 + force;
   vel -= dot(vel, p) * p;
   float sp = length(vel);
   if (!(sp >= 0.0)) vel = vec3(0.0);
@@ -1676,6 +1710,7 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
   let currentDomain = null;
   let groupSize = 1;
   let idIdx = 0;
+  let simTime = 0;
 
   function setPassState() {
     gl.disable(gl.SCISSOR_TEST);
@@ -2186,13 +2221,15 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
       gl.uniform1i(ps.curlP.u.uRes, SIM_RES);
       blitCube(curlCube, ps.curlP, mrtW);
 
-      // 2. Vorticity confinement on S^2
+      // 2. Vorticity confinement + shear-triggered spherical curl-noise turbulence on S^2
+      simTime += dt;
       gl.useProgram(ps.vorticityP.prog);
       gl.uniform1i(ps.vorticityP.u.uVelocity, velCube.read.attach(0));
       gl.uniform1i(ps.vorticityP.u.uCurl, curlCube.attach(1));
       gl.uniform1i(ps.vorticityP.u.uRes, SIM_RES);
       gl.uniform1f(ps.vorticityP.u.uCurlStrength, curlStrength);
       gl.uniform1f(ps.vorticityP.u.uDt, dt);
+      if (ps.vorticityP.u.uTime !== undefined && ps.vorticityP.u.uTime !== null) gl.uniform1f(ps.vorticityP.u.uTime, simTime);
       blitCube(velCube.write, ps.vorticityP, mrtW);
       velCube.swap();
 

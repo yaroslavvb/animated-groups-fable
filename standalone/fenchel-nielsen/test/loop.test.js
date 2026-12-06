@@ -447,6 +447,66 @@ test('pacer.fastStepUp: synthetic 60->120->60 Hz bursts lock in <4 frames with 0
   runSequence({ trust: true, burstBeats: 240 });
 });
 
+test('pacer.fastStepUp: Android 60->120->60 Hz touch onset with single 16.7 ms glitch aligns to hardware 60 Hz phase (0 skips on return)', () => {
+  resetFlags();
+  const T60 = 1000 / 60;
+  const T120 = 1000 / 120;
+  const up4 = (ms) => Math.ceil(ms / 4) * 4;
+  const rawPacer = attachFastStepUpPacer(createMotionPacer({ rate: '60hz', shutter: 2 }));
+  const mon = createSyncMonitor({ trust: true });
+  let t = 5500;
+  let lastDrawT = 0;
+  let maxReturnGap = 0;
+  const presQueue = [];
+
+  const drive = (ts, inReturn) => {
+    const p = rawPacer.step(ts);
+    mon.clock(ts, p.hz, p.div);
+    if (p.draw) {
+      if (inReturn && lastDrawT > 0) maxReturnGap = Math.max(maxReturnGap, ts - lastDrawT);
+      const sn = mon.frame('pattern', ts, p.hz, p.div);
+      mon.ended(sn, ts + 2.0);
+      presQueue.push([sn, ts + 45]);
+      if (presQueue.length > 4) {
+        const [ps, at] = presQueue.shift();
+        mon.presented(ps, up4(at));
+      }
+      lastDrawT = ts;
+    }
+    return p;
+  };
+
+  // Steady 60 Hz EVEN phase before touch (replaying real Pixel 9 Pro XL clock sequence)
+  for (let i = 0; i < 10; i++) {
+    if (i > 0) t += T60;
+    drive(t, false);
+  }
+  const evenAnchor = t;
+
+  // Real Android touch-down onset: +8.3 (ODD), +16.7 (ODD — single dropped 120 Hz beat!), then 120 Hz steady:
+  // +8.3 (EVEN, fastStreak=1), +8.3 (ODD, fastStreak=2), +8.3 (EVEN, fastStreak=3 -> lock!)
+  // Without phase60Ts alignment, lock skips the EVEN beat and stays on ODD, causing a 25.0 ms skip on 120->60 return.
+  t += T120; drive(t, false);
+  t += T60;  drive(t, false);
+  for (let i = 0; i < 141; i++) { // ends on EVEN beat (evenAnchor + 144 * T120 = evenAnchor + 72 * T60)
+    t += T120;
+    drive(t, false);
+  }
+  assert.ok(Math.abs(((t - evenAnchor) % T60)) < 0.1 || Math.abs(((t - evenAnchor) % T60) - T60) < 0.1, 'burst ends on hardware 60 Hz even phase');
+
+  // Touch-boost expires -> Chrome immediately returns to 60 Hz EVEN phase
+  for (let i = 0; i < 20; i++) {
+    t += T60;
+    const p = drive(t, true);
+    assert.equal(p.draw, true, `60 Hz return beat ${i} must draw without waiting 25 ms`);
+  }
+  for (const [ps, at] of presQueue) mon.presented(ps, up4(at));
+
+  assert.ok(maxReturnGap < 18.5, `expected no 25 ms phase-flip gap on 120->60 return, got max ${maxReturnGap.toFixed(2)} ms`);
+  assert.equal(mon.stats().skips, 0, `expected 0 skips across real Pixel 9 60->120->60 sequence, got ${JSON.stringify(mon.stats().events)}`);
+  resetFlags();
+});
+
 test('pacer.fastStepUp: quantized integer 120 Hz timestamps, stray short intervals, >100 ms / <2 ms filtering, native rate & flag off', () => {
   resetFlags();
   const T60 = 1000 / 60;
