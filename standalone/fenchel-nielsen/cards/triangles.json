@@ -873,8 +873,7 @@
           "y": 1897,
           "who": [
             "fricke",
-            "klein",
-            "takeuchi"
+            "klein"
           ],
           "head": "Fricke and Klein print the row",
           "text": "The first volume of Robert Fricke and Felix Klein’s lectures has a list for the rows 2, 3, n and 2, 4, n and 2, 6, n. Eighty years later Kisao Takeuchi remarks that his own result agrees with their pages 610 and 611."
@@ -883,6 +882,10 @@
       "links": [
         {
           "field": "number",
+          "y": 1977,
+          "who": [
+            "takeuchi"
+          ],
           "head": "Thirty is the ceiling",
           "text": "Cusps aside, no triangle on the list of 85 has a number above 30. Thirty appears four times: in 2, 3, 30 and 2, 5, 30, in 2, 15, 30 and 3, 10, 30."
         },
@@ -1042,7 +1045,7 @@
     "2-star-32": {
       "name": "Circle Limit I",
       "hook": "The symmetry of M. C. Escher’s Circle Limit I, his first woodcut of the hyperbolic plane: white fish and black fish along the mirror lines.",
-      "family": "kind-triangle",
+      "family": "kind-mirror",
       "events": [
         {
           "y": 1958,
@@ -1114,7 +1117,7 @@
     "3-star-4": {
       "name": "Circle Limit II",
       "hook": "The symmetry of Escher’s Circle Limit II, colours aside: red and black crosses shrinking towards the rim. The least known of the four.",
-      "family": "kind-triangle",
+      "family": "kind-mirror",
       "events": [
         {
           "y": 1959,
@@ -1182,7 +1185,7 @@
     "4-star-3": {
       "name": "Heaven and Hell, in outline",
       "hook": "The symmetry of the outlines of Escher’s Circle Limit IV, Heaven and Hell: angels and devils, each the ground between the others.",
-      "family": "kind-triangle",
+      "family": "kind-mirror",
       "events": [
         {
           "y": 1941,
@@ -1590,7 +1593,7 @@
     },
     "maciejko": {
       "name": "Joseph Maciejko",
-      "born": null,
+      "born": 1982,
       "died": null,
       "tag": "theoretical physicist, Alberta"
     },

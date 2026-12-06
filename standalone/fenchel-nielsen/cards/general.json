@@ -98,8 +98,6 @@
           "field": "crystals",
           "y": 2001,
           "who": [
-            "fedorov",
-            "schoenflies",
             "conway",
             "thurston"
           ],
@@ -174,8 +172,7 @@
           "when": "1897–1912",
           "who": [
             "fricke",
-            "klein",
-            "ahlfors"
+            "klein"
           ],
           "head": "Fricke and Klein join small surfaces",
           "text": "In 1,300 pages Robert Fricke and Felix Klein study the pair of pants and join such pieces edge to edge, one new number for each join. Lars Ahlfors later wrote that “an incredibly patient reader” might have discerned what the book foresaw."
@@ -239,8 +236,7 @@
           "who": [
             "saad",
             "shenker",
-            "stanford-d",
-            "mirzakhani"
+            "stanford-d"
           ],
           "head": "Gravity in two dimensions",
           "text": "Phil Saad, Stephen Shenker and Douglas Stanford find exact answers for a model of gravity with one dimension of space and one of time. A key fact, they write, is Mirzakhani’s rule for the volumes."
@@ -321,8 +317,7 @@
           "y": 1882,
           "who": [
             "klein",
-            "poincare",
-            "koebe"
+            "poincare"
           ],
           "head": "Klein and Poincaré race for one theorem",
           "text": "Felix Klein and Henri Poincaré each claim that every surface with two or more handles is the hyperbolic plane rolled up; Klein’s health gives way that autumn. Proofs come only in 1907, from Poincaré and from Paul Koebe."
@@ -359,8 +354,7 @@
           "y": 1975,
           "when": "1975–76",
           "who": [
-            "thurston",
-            "nielsen"
+            "thurston"
           ],
           "head": "Thurston sorts the maps of a surface",
           "text": "In a Princeton course William Thurston sorts the ways a surface can be mapped onto itself into three kinds, and closes up the space of its shapes to do it. He had not known, he wrote, of “some neglected articles by Nielsen” that came close."
@@ -379,8 +373,7 @@
           "field": "number",
           "y": 1983,
           "who": [
-            "faltings",
-            "mordell"
+            "faltings"
           ],
           "head": "Equations with few solutions",
           "text": "A polynomial equation in two unknowns has a surface of complex solutions. With one handle or none it may have endless solutions in fractions; with two or more, finitely many: Louis Mordell’s guess of 1922, proved by Gerd Faltings in 1983."
@@ -454,8 +447,7 @@
           "y": 1630,
           "when": "about 1630",
           "who": [
-            "descartes",
-            "leibniz"
+            "descartes"
           ],
           "head": "Descartes adds up the missing angles",
           "text": "René Descartes finds that the corners of a convex solid with flat faces, each short of a full turn, are short by two full turns in all. His manuscript, soaked in the Seine in a shipwreck, survives in a copy by Leibniz found about 1860."
@@ -603,9 +595,7 @@
         {
           "y": 1967,
           "who": [
-            "macbeath",
-            "fricke",
-            "klein"
+            "macbeath"
           ],
           "head": "Macbeath lists the hyperbolic patterns",
           "text": "Murray Macbeath of Birmingham classifies the patterns of the hyperbolic plane that have mirrors or slides with a flip; Fricke and Klein had done those without. Each gets a signature that names its mirrors and their corners."
@@ -734,8 +724,7 @@
         {
           "y": 1921,
           "who": [
-            "brahana",
-            "mobius"
+            "brahana"
           ],
           "head": "Brahana’s thesis proves the list",
           "text": "Möbius listed the two-sided closed surfaces in 1861, by arguments that would not pass today. Roy Brahana’s Princeton thesis proves the full list by cutting and pasting: a sphere with handles or with crosscaps. Most later proofs follow his."

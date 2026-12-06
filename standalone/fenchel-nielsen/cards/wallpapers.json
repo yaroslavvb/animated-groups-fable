@@ -87,7 +87,7 @@
             "montesinos"
           ],
           "head": "The Alhambra count",
-          "text": "Whether all seventeen are on the walls of the Alhambra is disputed. Branko Grünbaum found thirteen in 1983; José María Montesinos printed photographs for all seventeen in 1987. It turns on whether colour and interlacing count."
+          "text": "Whether all seventeen appear in the Alhambra is disputed. Branko Grünbaum found thirteen in 1983; José María Montesinos argued from photographs for all seventeen in 1987. It turns on whether colour, interlacing and fragments count."
         },
         {
           "field": "craft",
@@ -427,6 +427,9 @@
         {
           "field": "art",
           "y": 1965,
+          "who": [
+            "kusama"
+          ],
           "head": "Kusama’s mirror room",
           "text": "In 1965 Yayoi Kusama showed her first mirror room, Phalli’s Field: a chamber lined with mirrors, in which her soft sculptures repeat without end in every direction."
         },
@@ -652,6 +655,9 @@
         {
           "field": "craft",
           "y": 1936,
+          "who": [
+            "woods"
+          ],
           "head": "No black-and-white version",
           "text": "The other sixteen have black-and-white versions, where some symmetries swap the colours: 46 in all, first listed by H. J. Woods in a textile journal in 1936. This one has none: it is built from third-turns, which cannot swap two colours."
         }
@@ -827,7 +833,7 @@
         {
           "field": "building",
           "head": "Basket-weave brick and Cairo’s pavements",
-          "text": "Paving of bricks in pairs, laid across and upright by turns, has this symmetry; bricklayers call it basket weave. So has the tiling by equal five-sided tiles named after Cairo, where it is used as paving."
+          "text": "Paving of bricks in pairs, laid across and upright by turns, has this symmetry; bricklayers call it basket weave. So has the symmetric tiling by five-sided tiles named after Cairo, where it is used as paving."
         }
       ],
       "kin": [
@@ -1127,6 +1133,15 @@
           "field": "topology",
           "head": "Why a Möbius band",
           "text": "Halfway between two neighbouring mirrors runs a line along which the pattern slides and flips. Fold along the mirrors and a strip is left between two of them; the slide with a flip swaps its two sides and joins it up with a half twist."
+        },
+        {
+          "field": "music",
+          "y": 2006,
+          "who": [
+            "tymoczko"
+          ],
+          "head": "Two-note chords on a Möbius band",
+          "text": "In 2006 Dmitri Tymoczko showed in Science that unordered pairs of notes, up to octaves, form this Möbius band. Its mirror edge holds the unisons, its middle circle the tritones, and voice crossings bounce off the edge."
         }
       ],
       "kin": [
@@ -1155,6 +1170,10 @@
         {
           "t": "Orbifold notation (Wikipedia)",
           "u": "https://en.wikipedia.org/wiki/Orbifold_notation"
+        },
+        {
+          "t": "Orbifold (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Orbifold"
         }
       ]
     },
@@ -1182,7 +1201,7 @@
             "coxeter"
           ],
           "head": "Scarce in Islamic ornament",
-          "text": "Branko Grünbaum and his co-authors wrote in 1986 that they had found this pattern and ×× nowhere in the Alhambra, nor in Islamic ornament at large. In 1987 R. Pérez-Gómez published both from the Alhambra’s floors; H. S. M. Coxeter agreed."
+          "text": "Branko Grünbaum and co-authors wrote in 1986 that they had found this pattern and ×× nowhere in the Alhambra, nor in Islamic ornament at large. In 1987 Rafael Pérez-Gómez published both from the Alhambra’s floors; H. S. M. Coxeter agreed."
         },
         {
           "field": "physics",
@@ -1626,6 +1645,24 @@
       "born": 1777,
       "died": 1855,
       "tag": "mathematician, Göttingen"
+    },
+    "kusama": {
+      "name": "Yayoi Kusama",
+      "born": 1929,
+      "died": null,
+      "tag": "artist, Tokyo and New York"
+    },
+    "woods": {
+      "name": "H. J. Woods",
+      "born": 1903,
+      "died": 1984,
+      "tag": "textile scientist, Leeds"
+    },
+    "tymoczko": {
+      "name": "Dmitri Tymoczko",
+      "born": 1969,
+      "died": null,
+      "tag": "composer and music theorist, Princeton"
     }
   }
 }

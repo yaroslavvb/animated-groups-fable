@@ -250,7 +250,6 @@
         {
           "field": "music",
           "head": "A canon that turns over",
-          "y": 1974,
           "who": [
             "bach"
           ],
@@ -379,8 +378,7 @@
         {
           "y": 1972,
           "who": [
-            "macdonald",
-            "jacobi"
+            "macdonald"
           ],
           "head": "Macdonald reads an old identity off two mirrors",
           "text": "Ian Macdonald finds an infinite product identity for every system of mirrors that repeats through a space. For the simplest system, two facing mirrors, it is the triple product identity that Carl Jacobi published in 1829."
@@ -474,10 +472,7 @@
         {
           "y": 900,
           "when": "about 900–1175",
-          "who": [
-            "washburn",
-            "crowe"
-          ],
+          "who": [],
           "head": "Pueblo potters keep to one strip",
           "text": "From about 900 this is the usual band on the pottery of farming villages in the American Southwest: Crowe reports it in some 70 of every 100 strips. Washburn and Crowe read it as a figure of the give and take that kept such villages going."
         }
@@ -553,17 +548,13 @@
         {
           "y": -500000,
           "when": "about 500,000 BC",
-          "who": [
-            "dubois",
-            "joordens"
-          ],
+          "who": [],
           "head": "Someone scratches a zigzag on a shell",
           "text": "A mussel shell from Trinil in Java bears a zigzag, cut probably with a shark’s tooth between 540,000 and 430,000 years ago. Eugène Dubois dug it up in the 1890s. Josephine Joordens’s team, who made it known in 2014, credit Homo erectus."
         },
         {
           "y": 1986,
           "who": [
-            "oneale",
             "washburn"
           ],
           "head": "Washburn sorts basket hats, blind",
@@ -1271,7 +1262,7 @@
     },
     "chow": {
       "name": "Bennett Chow",
-      "born": null,
+      "born": 1962,
       "died": null,
       "tag": "geometer"
     },

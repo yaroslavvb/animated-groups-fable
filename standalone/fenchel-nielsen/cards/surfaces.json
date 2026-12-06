@@ -183,7 +183,7 @@
         },
         {
           "id": "238",
-          "why": "its octahedral shape folds onto it"
+          "why": "what its octahedral shape folds onto"
         },
         {
           "id": "22222",
@@ -227,8 +227,7 @@
         {
           "y": 1939,
           "who": [
-            "teichmuller",
-            "landau"
+            "teichmuller"
           ],
           "head": "Teichmüller maps all the shapes",
           "text": "In Berlin, Oswald Teichmüller shows that all the shapes together make a space as simple as flat space of six dimensions. A Nazi who had led the boycott of Edmund Landau’s lectures in Göttingen, he is killed on the Eastern Front in 1943."
@@ -245,7 +244,6 @@
       "links": [
         {
           "field": "physics",
-          "y": 1898,
           "who": [
             "hadamard",
             "gutzwiller"
@@ -450,8 +448,7 @@
         {
           "y": 1786,
           "who": [
-            "bring",
-            "jerrard"
+            "bring"
           ],
           "head": "A history professor tames the quintic",
           "text": "Erland Bring, professor of history at Lund, strips the general equation of the fifth degree down to three terms. It is printed as a thesis under a pupil’s name and forgotten. George Jerrard finds the method again nearly fifty years later."
@@ -697,7 +694,6 @@
       "links": [
         {
           "field": "algebra",
-          "y": 1614,
           "who": [
             "napier",
             "gauss"
@@ -778,14 +774,19 @@
         {
           "y": 1906,
           "who": [
-            "dyck",
-            "kepler"
+            "dyck"
           ],
           "head": "Dyck turns to a museum and to Kepler",
           "text": "Dyck, one of the three who set up the Deutsches Museum in Munich, takes on the publication of Johannes Kepler’s complete works, letters and all."
         }
       ],
-      "links": [],
+      "links": [
+        {
+          "field": "topology",
+          "head": "Why handles vanish beside a crosscap",
+          "text": "A handle joins two holes on the same side of a surface; a Klein bottle joins them on opposite sides. On a one-sided surface there is no inside or outside, so adding a handle or a Klein bottle does the same thing: each adds two crosscaps."
+        }
+      ],
       "kin": [
         {
           "id": "wp-xx",
@@ -937,7 +938,7 @@
     },
     "maciejko": {
       "name": "Joseph Maciejko",
-      "born": null,
+      "born": 1982,
       "died": null,
       "tag": "theoretical physicist, Alberta"
     },
@@ -1015,7 +1016,7 @@
     },
     "king": {
       "name": "R. Bruce King",
-      "born": null,
+      "born": 1938,
       "died": null,
       "tag": "chemist, University of Georgia"
     },
@@ -1030,12 +1031,6 @@
       "born": 1736,
       "died": 1798,
       "tag": "professor of history, Lund"
-    },
-    "jerrard": {
-      "name": "George Jerrard",
-      "born": 1804,
-      "died": 1863,
-      "tag": "mathematician, Britain"
     },
     "poinsot": {
       "name": "Louis Poinsot",
@@ -1117,15 +1112,9 @@
     },
     "hilden": {
       "name": "Hugh Hilden",
-      "born": null,
+      "born": 1937,
       "died": null,
       "tag": "topologist, University of Hawaii"
-    },
-    "landau": {
-      "name": "Edmund Landau",
-      "born": 1877,
-      "died": 1938,
-      "tag": "number theorist, Göttingen"
     },
     "siegel": {
       "name": "Carl Ludwig Siegel",

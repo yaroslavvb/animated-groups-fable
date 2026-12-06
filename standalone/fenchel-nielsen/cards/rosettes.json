@@ -27,7 +27,7 @@
         },
         {
           "y": 1938,
-          "who": ["weyl", "leonardo"],
+          "who": ["weyl"],
           "head": "Weyl credits the list to Leonardo",
           "text": "Lecturing in Washington on 12 March 1938, Hermann Weyl says that Leonardo “engaged in systematically determining the possible symmetries of a central building”. His book Symmetry, of 1952, calls the result “essentially our above table”."
         },
@@ -177,7 +177,7 @@
         },
         {
           "field": "craft",
-          "head": "Three commas on a drum",
+          "head": "Three swirls on a drum",
           "text": "The Japanese mitsudomoe is three comma-shaped swirls that chase round a circle. It is closely tied to Shinto shrines, those of Hachiman above all, and is painted on the skins of taiko drums."
         },
         {
@@ -550,7 +550,7 @@
         {
           "field": "chemistry",
           "y": 1929,
-          "who": ["kekule", "lonsdale"],
+          "who": ["lonsdale"],
           "head": "The benzene ring",
           "text": "August Kekulé proposed in 1865 that benzene is a ring of six carbon atoms. In 1929 Kathleen Lonsdale proved by X-ray diffraction that the ring is flat. She was later one of the first two women elected to the Royal Society."
         },
