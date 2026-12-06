@@ -691,28 +691,31 @@ export function sphereGroup(st) {
 /**
  * Contract E 3D surface descriptors for figure.js / gl3.js:
  *   ball (bare sphere, spindle, 3-cone ball, RP^2 / nx crosscap ball)
- *   plate (hemisphere, lune, triangle plate, coned disc plate)
+ *   plate (hemisphere, lune, triangle plate, coned disc plate). `round: true` marks a plate that is a mirror
+ *   polygon of the sphere and nothing else (∗, ∗nn, ∗22n, ∗332, ∗432, ∗532): the figure draws the piece of the
+ *   sphere itself (round-plate.js). The others stand for their surface: a ball with spikes for the cone points
+ *   of a sphere (nn, 22n, 332, 432, 532), a plate with a spike (n∗, 2∗n, 3∗2), a cross-cap (×, n×).
  */
 export function piecesSphere(st) {
   const { family, n } = st.spec;
   switch (family) {
     case '1':     return [{ ends: [], shape: 'ball' }];
-    case '*':     return [{ ends: [], shape: 'plate', plate: { corners: [] } }];
+    case '*':     return [{ ends: [], shape: 'plate', plate: { corners: [], round: true } }];
     case 'x':     return [{ ends: [{ c: 1, kind: 'cross' }], shape: 'ball' }];
     case 'nn':    return [{ ends: [{ f: 0 }, { f: 1 }], shape: 'ball' }];
-    case '*nn':   return [{ ends: [], shape: 'plate', plate: { corners: [n, n] } }];
+    case '*nn':   return [{ ends: [], shape: 'plate', plate: { corners: [n, n], round: true } }];
     case 'n*':    return [{ ends: [], shape: 'plate', plate: { corners: [], interiorCones: [n] } }];
     case 'nx':    return [{ ends: [{ f: 0 }, { c: 1, kind: 'cross' }], shape: 'ball' }];
     case '22n':   return [{ ends: [{ f: 0 }, { f: 1 }, { f: 2 }], shape: 'ball' }];
-    case '*22n':  return [{ ends: [], shape: 'plate', plate: { corners: [2, 2, n] } }];
+    case '*22n':  return [{ ends: [], shape: 'plate', plate: { corners: [2, 2, n], round: true } }];
     case '2*n':   return [{ ends: [], shape: 'plate', plate: { corners: [n], interiorCones: [2] } }];
     case '332':   return [{ ends: [{ f: 0 }, { f: 1 }, { f: 2 }], shape: 'ball' }];
-    case '*332':  return [{ ends: [], shape: 'plate', plate: { corners: [3, 3, 2] } }];
+    case '*332':  return [{ ends: [], shape: 'plate', plate: { corners: [3, 3, 2], round: true } }];
     case '3*2':   return [{ ends: [], shape: 'plate', plate: { corners: [2], interiorCones: [3] } }];
     case '432':   return [{ ends: [{ f: 0 }, { f: 1 }, { f: 2 }], shape: 'ball' }];
-    case '*432':  return [{ ends: [], shape: 'plate', plate: { corners: [4, 3, 2] } }];
+    case '*432':  return [{ ends: [], shape: 'plate', plate: { corners: [4, 3, 2], round: true } }];
     case '532':   return [{ ends: [{ f: 0 }, { f: 1 }, { f: 2 }], shape: 'ball' }];
-    case '*532':  return [{ ends: [], shape: 'plate', plate: { corners: [5, 3, 2] } }];
+    case '*532':  return [{ ends: [], shape: 'plate', plate: { corners: [5, 3, 2], round: true } }];
     default:      return [{ ends: [], shape: 'ball' }];
   }
 }

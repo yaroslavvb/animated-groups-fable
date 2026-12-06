@@ -45,6 +45,8 @@ function partsOf(sig) {
   return { orders, cones, cusps, H, X, mirrors, crowns, plain, F, hf, feats: orders.length + 2 * H + X + mirrors.length + F };
 }
 
+/** One part in n of the sphere, in words where there is a common word. */
+const partOfSphere = (n) => ({ 2: 'half', 4: 'a quarter', 6: 'a sixth', 8: 'an eighth', 10: 'a tenth', 12: 'a twelfth' }[n] || `one part in ${n}`);
 function conesText(cones) {
   if (!cones.length) return '';
   if (cones.every((p) => p === cones[0])) return cones.length === 1 ? `a cone point of order ${cones[0]}` : `${word(cones.length)} cone points of order ${cones[0]}`;
@@ -127,6 +129,13 @@ export function nameOf(sig) {
   if (p.H === 0) { base = b === 0 ? 'sphere' : b === 1 ? 'disc' : b === 2 ? 'annulus' : 'sphere'; withHoles = b > 2; }
   else { base = p.H === 1 ? 'torus' : `surface of genus ${p.H}`; withHoles = b > 0; }
   const on = [withHoles ? holes : '', conesText(p.cones), p.cusps ? some(p.cusps, 'cusp') : ''].filter(Boolean);
+  // (a disc with a mirror for its edge and nothing on it, on the sphere: one room of the sphere's kaleidoscope, a
+  // piece of the sphere itself, and the Surface draws that piece: round-plate.js. His note of Sat 5 Dec 2026, 16:25:
+  // "the star two two two, I think it's in a sphere")
+  if (base === 'disc' && !on.length && p.mirrors.length === 1 && !p.F) {
+    const cl = classifySignature(sig);
+    if (cl.kind === 'S' && cl.groupOrder >= 2) base = `disc: ${partOfSphere(cl.groupOrder)} of the sphere`;
+  }
   let text = `${/^[aeiou]/.test(base) ? 'An' : 'A'} ${!on.length && p.H > 1 ? 'closed ' : ''}${base}${on.length ? ' with ' + list(on) : ''}.`;
   if (b) {
     const edges = [p.F ? some(p.F, 'open funnel') : '', p.plain ? some(p.plain, 'mirror') : '', ...p.crowns.map((cs) => 'a mirror with ' + cornersText(cs))].filter(Boolean);

@@ -2205,3 +2205,39 @@ six rosettes looked at on a desk, at a phone's width and on the whole of a wide 
 older four (the cuffs shown only with the scissors, 5 Dec 00:02; a two-finger turn in Chrome on a Mac, 4 Dec
 23:02; the weave of `∗2223` in more colours, 4 Dec 14:19; Pebbles on `2∗2`, 4 Dec 15:06). Left to the other
 session, as before: 16:33, 16:42, 16:49, 16:55 and 16:56, 17:02.
+
+## Sat 5 Dec 2026, 16:25, his note with the page open: `∗222` is in a sphere, and its surface shows a flat sheet
+
+(Session `cca6d512`, on the Intel. A spoken note; its two transcripts agree but for small words. README, "The
+sphere's mirror groups are drawn as pieces of the sphere".)
+
+> the star two two two, I think it's in a sphere, but the surface shows a triangular sheath, so maybe the surfaces
+> need to be updated for the spherical groups. Uh, double-check the math there.
+
+→ The math: the page had the surface of every spherical group right as a surface (`∗222` is a disc whose edge is
+a mirror with three corners of order 2). The figure was wrong in shape: that disc is a triangle with three right
+angles, an eighth of the sphere, and it was drawn as a flat sheet. The Surface now draws the piece of the sphere
+itself for the six kinds whose surface is a mirror polygon and nothing else: `∗` (half the sphere), `∗nn` (a
+lune), `∗22n`, `∗332`, `∗432`, `∗532` (triangles). The line under the picture says what part of the sphere it
+is: "A disc: an eighth of the sphere."
+
+The other eight kinds are as they were, and stand for their surface: a ball with spikes for a sphere with cone
+points (`nn`, `22n`, `332`, `432`, `532`), a plate with a spike (`n∗`, `2∗n`, `3∗2`), a crosscap (`×`, `n×`).
+The README's section has the table, and what each would take.
+
+**His to judge:** only the six made true; the piece alone, without the rest of its sphere; each enlarged to fill
+the picture (so `∗532`, a hundred-and-twentieth of the sphere, is nearly flat); the lune turned so that both its
+corners show, and the half sphere seen from a little under its edge so that its mirror shows whole; "an eighth of
+the sphere" in the line under the picture, after his word of 3 Dec against areas there.
+
+**Checked.** On the mini: `node --test`, 699 of 699; the whole of `tools/check.mjs`, 1171 checks in 73 sections, 1155 of the 1155 judged there pass and 16 are `n/a` (frame timing). The new test file has 12
+tests and the new section 19 checks. On the Intel: the new section, and the pictures of ten of the groups looked
+at on a desk and of `∗222` at a phone's width.
+
+**Not tried:** a real phone, the iPad, Safari; the 120 Hz run on the mini, skipped at his word of 3 Dec.
+
+**Still open in this session:** room for a wide screen, the controls at the side (16:22); two fingers in the
+Jets' drawing coasting like one (16:45); a video for Twitter (16:59); and the older four (the cuffs shown only
+with the scissors, 5 Dec 00:02; a two-finger turn in Chrome on a Mac, 4 Dec 23:02; the weave of `∗2223` in more
+colours, 4 Dec 14:19; Pebbles on `2∗2`, 4 Dec 15:06). Left to the other session, as before: 16:33, 16:42, 16:49,
+16:55 and 16:56, 17:02.

@@ -50,6 +50,8 @@
 //
 // view (from the model): { orders, pieces: [{ ends: [{ f } | { c }] }], cuts: [{ id, len, tw }] }
 
+import { layRound } from './round-plate.js';
+
 export const Q2 = 0.5, GAP = 0.17;
 const TAU = 2 * Math.PI, DEG = Math.PI / 180;
 // (the frame: how many points stand for a ring a blob goes round under a Twist, and how far the ring bulges out between two of them, as a part of its width)
@@ -854,11 +856,18 @@ function buildPlatePose(p, view, L) {
   }
   const effAspect = clamp(aspect, 0.35, 2.85), sx = Math.sqrt(effAspect), sy = 1 / sx;
   const K = slots.length, hasHF = slots.some((s) => s.kind === 'halfFunnel');
-  const hemisphere = K === 0 && rawCones.length === 0 && cfg.hemisphere !== false;
-  const dome = Number.isFinite(cfg.dome) ? cfg.dome : (hemisphere ? 0.68 : 0.18);
+  // A mirror polygon of the sphere and nothing else: the piece of the sphere itself (round-plate.js, layRound says
+  // how it is laid on the plate).
+  const ball = isFlag(cfg.round) && !hasHF && !rawCones.length && !rawArcs.length ? layRound(slots.map((sl) => sl.order), 1.06, K === 2 ? 48 : K === 3 ? 32 : 24) : null;
+  const hemisphere = !ball && K === 0 && rawCones.length === 0 && cfg.hemisphere !== false;
+  const dome = ball ? ball.R * (1 - ball.off) : Number.isFinite(cfg.dome) ? cfg.dome : (hemisphere ? 0.68 : 0.18);
   const contour = [], cornerPts = [], hfInfo = [], edgeRanges = [];
 
-  if (K === 0) {
+  if (ball) {
+    for (const q of ball.edge) contour.push({ u: q.u, v: q.v, h: q.h, x: q.x, mirror: true, ...(q.corner !== undefined ? { corner: slots[q.corner].order, cornerIdx: slots[q.corner].idx } : {}) });
+    for (const r of ball.sides) edgeRanges.push([r[0], r[1]]);
+    ball.corners.forEach((c, i) => cornerPts.push({ order: c.order, idx: slots[i].idx, u: c.u, v: c.v, h: c.h, p: plateToWorld(c.u, c.v, c.h), ideal: false, angle: c.angle, contourIdx: c.at }));
+  } else if (K === 0) {
     // 0 corners: equatorial hemisphere '*' or smooth circular mirror disc 'n*'
     const N = 96, R0 = 1.0;
     for (let j = 0; j < N; j++) {
@@ -1118,12 +1127,14 @@ function buildPlatePose(p, view, L) {
   });
 
   let boundR = 0.8;
-  for (const q of contour) boundR = Math.max(boundR, Math.hypot(q.u, q.v));
+  for (const q of contour) boundR = Math.max(boundR, Math.hypot(q.u, q.v, q.h || 0));
+  if (ball) boundR = Math.max(boundR, ball.bound);
   if (hfInfo.length) boundR += 0.36;
   for (const ic of interiorCones) boundR = Math.max(boundR, len3(ic.tip));
 
   return {
     corners: rawCorners, halfFunnels: hfInfo, aspect: effAspect, dome, hemisphere,
+    ...(ball ? { round: { R: ball.R, c: ball.c, mid: ball.mid, off: ball.off, area: ball.area } } : {}),
     contour, cornerPts, interiorCones, arcs, boundR,
     frame: { U: [-1, 0, 0], V: [0, 0, 1], N: [0, 1, 0] },
   };

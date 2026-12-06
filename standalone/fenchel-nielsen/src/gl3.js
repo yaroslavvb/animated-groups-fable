@@ -23,6 +23,7 @@ import { perf as defaultPerf } from './perf.js';
 import { onPacerReset, attachFastStepUpPacer } from './loop.js';
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { defineKnob, knob, onKnobsChange } from './knobs.js';
+import { roundPoint, HOME_EYE } from './round-plate.js';
 
 defineFlag('gl3.fastLabels', true, {
   desc: 'Zero-layout-thrash 3D label updates via translate3d, cached state, and occluded-node pooling during motion',
@@ -315,9 +316,13 @@ function emitPlate(G, p, deco, th, beads) {
   // Check if there is a single centered interior cone (meshed directly into the polar dome for seamless underside too)
   const centerCone = pl.interiorCones.length === 1 && Math.hypot(pl.interiorCones[0].u, pl.interiorCones[0].v) < 1e-4 ? pl.interiorCones[0] : null;
   const cConeCol = centerCone ? (centerCone.f !== undefined && deco.color ? deco.color(centerCone.f) : th.ink) : th.ink;
-  const M = centerCone ? 20 : 14;
+  // (a piece of the sphere itself, `pl.round`: its rows run along the great circles from its middle to its edge,
+  // and each point has the sphere's own normal)
+  const ball = pl.round || null;
+  const M = ball ? 24 : centerCone ? 20 : 14;
   const grid = Array.from({ length: M + 1 }, () => new Array(N));
   const gridT = Array.from({ length: M + 1 }, () => new Array(N));
+  const gridN = ball ? Array.from({ length: M + 1 }, () => new Array(N)) : null;
   const thMax = 1.28, sinMax = Math.sin(thMax), Rcap = 1 / sinMax, zOff = Rcap * Math.cos(thMax);
   let maxR2 = 0.25;
   for (const q of contour) maxR2 = Math.max(maxR2, q.u * q.u + q.v * q.v);
@@ -328,7 +333,11 @@ function emitPlate(G, p, deco, th, beads) {
     for (let j = 0; j < N; j++) {
       const bj = contour[j];
       let u, v, h, tv = 1;
-      if (pl.hemisphere) {
+      if (ball) {
+        const q = roundPoint(ball, bj, s);
+        u = q.u; v = q.v; h = q.h;
+        gridN[i][j] = [-q.n[0], q.n[2], q.n[1]];
+      } else if (pl.hemisphere) {
         const thA = thMax * s, rad = Math.sin(thA) / sinMax;
         u = rad * bj.u; v = rad * bj.v;
         h = (Rcap * Math.cos(thA) - zOff) * (pl.dome / Math.max(0.1, Rcap - zOff));
@@ -357,7 +366,8 @@ function emitPlate(G, p, deco, th, beads) {
   for (let i = 0; i <= M; i++) {
     for (let j = 0; j < N; j++) {
       let nrm;
-      if (i === 0) {
+      if (ball) nrm = gridN[i][j];
+      else if (i === 0) {
         if (centerCone) {
           const bj = contour[j], bl = Math.hypot(bj.u, bj.v) || 1;
           const sl = Math.sqrt(Math.max(1, (centerCone.order === Infinity ? 12 : centerCone.order) ** 2 - 1));
@@ -419,7 +429,7 @@ function emitPlate(G, p, deco, th, beads) {
   // Bright red mirror boundary rim runs (automatically splits across open ideal tips & half-funnel mouths)
   const allMirror = contour.every((q) => q.mirror);
   if (allMirror) {
-    extrudeCurve(G, contour.map((q) => toW(q.u, q.v, 0)), true, 0.028, red, 8);
+    extrudeCurve(G, contour.map((q) => toW(q.u, q.v, q.h || 0)), true, 0.028, red, 8);
   } else {
     let run = [];
     for (let j = 0; j < N; j++) {
@@ -731,7 +741,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // S.view tells it in the numbers the page's address holds: the eye's azimuth and elevation, the zoom, and how far
   // the picture is turned about the line of sight (`roll`, counter-clockwise; 0 for every view the page could show
   // before). It is read whole and set whole: S.view = { az, el, zoom, roll }.
-  const EYE0 = { az: -0.32, el: 0.2, zoom: 1 }, clampZoom = (x) => Math.max(0.45, Math.min(3.5, x));
+  const EYE0 = { az: HOME_EYE.az, el: HOME_EYE.el, zoom: 1 }, clampZoom = (x) => Math.max(0.45, Math.min(3.5, x));
   const turner = createTurner(viewOf(EYE0.az, EYE0.el));
   // (viewSet: the view was set from outside, not turned by a hand: the next frame is drawn sharp, with no smear from where the eye was)
   // (setting it draws nothing, as before: the page asks for the frame when the rest of what it shows is ready)

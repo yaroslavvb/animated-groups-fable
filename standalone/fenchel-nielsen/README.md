@@ -355,11 +355,11 @@ point".)
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 687 tests (15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 699 tests (12 on the sphere's mirror polygons: test/round-plate.test.js; 15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1152 checks across 72 sections in headless Chrome (10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1171 checks across 73 sections in headless Chrome (19 on the sphere's mirror groups as pieces of the sphere; 10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -6988,8 +6988,173 @@ symmetry to make it round; on a wide picture the dark stood at the sides as well
 
 **Not tried:** a real phone, the iPad, Safari.
 
+**Live,** as commit `04ed7ef3` (Sat 5 Dec 2026, pushed at 18:50). GitHub Pages served the pages as `main` held them,
+byte for byte, at 18:52 (the page's SHA-256 begins `5bff3bb6b6c3`), and four sections pass against its address,
+89 of 89: this one (11, with the count of the page's errors), the rosettes (23), a desktop and dragging (43), the
+page opening in the Jets (12). Spacesheep version `b5929b01f09e`, put on top of `4d43159b6723` (the other
+session's, which read back as the build of `88a60107`): read back, it is this build's text to its last line.
+
+
+## The sphere's mirror groups are drawn as pieces of the sphere (Sat 5 Dec 2026)
+
+His note of 16:25 that day, spoken with the page open (REQUESTS, the entry of 16:25):
+
+> the star two two two, I think it's in a sphere, but the surface shows a triangular sheath, so maybe the surfaces
+> need to be updated for the spherical groups. Uh, double-check the math there.
+
+### What he saw
+
+The Surface of `∗222` was a flat sheet with three corners, its sides bowed out, puffed 0.18 over a sheet 1.06 in
+reach. One plate served every disc with a mirror for its edge, flat, hyperbolic or spherical, with as many corners
+as the surface has. For a flat or a hyperbolic polygon a sheet is a fair stand-in. For `∗222` it is not: its
+surface is a triangle with three right angles, an eighth of the sphere, and nothing in the figure said sphere.
+
+### The math, checked
+
+A group of the sphere has for its surface the sphere folded up by the group. For each of the 14 kinds the page
+has, what that surface is and what the Surface tab draws for it:
+
+| Group | Its order | Its surface | The Surface draws |
+|---|---|---|---|
+| `∗` | 2 | half the sphere; its edge, the equator, is a mirror | **that half sphere** |
+| `∗nn` | 2n | the lune between two meridians π/n apart, pole to pole | **that lune** |
+| `∗22n` | 4n | the triangle with angles π/2, π/2, π/n: half of that lune (`∗222`: an eighth of the sphere) | **that triangle** |
+| `∗332` | 24 | the triangle with angles π/3, π/3, π/2 | **that triangle** |
+| `∗432` | 48 | the triangle with angles π/4, π/3, π/2 | **that triangle** |
+| `∗532` | 120 | the triangle with angles π/5, π/3, π/2 | **that triangle** |
+| `nn` | n | a sphere with two cone points (a spindle) | a ball with two spikes |
+| `22n`, `332`, `432`, `532` | 2n, 12, 24, 60 | a sphere with three cone points: two copies of the triangle, sewn along their edges | a ball with three spikes |
+| `n∗` | 2n | a disc with a cone point, its edge a mirror (half a spindle) | a plate with a spike |
+| `2∗n`, `3∗2` | 4n, 24 | a disc with a cone point; its edge a mirror with one corner | a plate with a spike and a corner |
+| `×`, `n×` | 2, 2n | a projective plane (with a cone point) | a ball with a crosscap (and a spike) |
+| `1` | 1 | the sphere | a ball |
+
+What he asked to be checked: the page had the surface of every one of them right as a surface (what it is made
+of: a disc, a sphere, a projective plane; how many cone points and corners, of which orders). `∗222` is a disc
+whose edge is a mirror with three corners of order 2, as the page said. What was wrong was the shape of the
+figure: the six kinds in bold are pieces of the round sphere, known to the last digit, and were drawn as flat
+sheets.
+
+The piece of each is one room of the sphere's kaleidoscope: the mirrors of the group cut the sphere into as many
+equal rooms as the group has members. Its sides are arcs of great circles. For a triangle with the angles A, B, C
+the side facing A is given by the law of cosines for angles, cos a = (cos A + cos B cos C) / (sin B sin C):
+
+| Group | Its three sides | Part of the sphere |
+|---|---|---|
+| `∗222` | 90°, 90°, 90° | an eighth |
+| `∗22n` | 180°/n along the equator, and two quarter circles from the pole | one part in 4n |
+| `∗332` | 70.53° (between its two corners of order 3), 54.74°, 54.74° | one part in 24 |
+| `∗432` | 54.74° (4 to 3), 35.26° (3 to 2), 45° (2 to 4) | one part in 48 |
+| `∗532` | 37.38° (5 to 3), 20.91° (3 to 2), 31.72° (2 to 5) | one part in 120 |
+
+A triangle's size is its angles' sum less π, which comes to 4π over the group's order in each case
+(`test/round-plate.test.js` checks the angles, the sides and the sizes).
+
+### What is built
+
+- **Each of the six is the piece of the sphere itself** (`src/round-plate.js`: `spherePolygon` makes the polygon
+  on the sphere of radius 1, `layRound` lays it on the figure's plate, `roundPoint` gives a point of it). The
+  sheet's rows run along the great circles from the piece's middle to its edge, every point has the sphere's own
+  normal, the red mirror follows the true edge, and the beads stand at the true corners.
+- **Each fills the picture.** The shape is the sphere's own; the size is not: the sphere's radius is chosen so
+  that the piece reaches 1.06 from the middle of its plate, as the flat sheets do. `∗222` is drawn on a sphere of
+  radius 1.30, `∗332` 1.70, `∗432` 2.02, `∗532` 2.81. So `∗532` is a small part of a large sphere and is nearly
+  flat, which is its true shape: its three angles add up to 186°.
+- **A triangle** stands with its middle to the front and its first side along the bottom (for `∗22n` the two
+  corners of order 2 below and the pole above), the farthest corner in the plate's plane. `∗222` stands 0.55 out
+  of the plane of its three corners, where the flat sheet stood 0.18.
+- **A lune** reaches half way round its sphere, so from most sides one of its two corners is behind it. It is
+  turned so that at home both poles are on its outline, at the left and the right of the picture, with its middle
+  18° below the line of sight (`LUNE_DIP`).
+- **The half sphere** is a dome. Seen from above, a true half sphere hides its own edge, so it is tipped 104°
+  from the line of sight (`DOME_TIP`): the eye looks in a little under the edge, the mirror shows whole as a ring
+  about the dome's foot, and the inside is seen through the opening. The sphere's middle is set 0.3 of the radius
+  below the plate's (`DOME_SINK`) so that the dome is in the middle of the picture; it is 4 in a hundred smaller
+  for that.
+- **The words say it.** The line under the picture: `∗222 — A disc: an eighth of the sphere. Its edge is a mirror
+  with three corners of order 2.` Likewise half (`∗`), a quarter (`∗22`), a sixth, a tenth, a twelfth, and "one
+  part in 120" where there is no common word (`partOfSphere` in `src/describe.js`). Only the six kinds: a flat or
+  a hyperbolic polygon, and a disc with a cone point, read as they did.
+- **Where the eye stands at home** is told in one place now (`HOME_EYE` in `src/round-plate.js`; `src/gl3.js`
+  takes its `EYE0` from it), since the lune and the dome are turned to it. `src/page.js` keeps its own copy of
+  the two numbers for the address, and a test holds the two together.
+- **Every other figure is as it was**: flat and hyperbolic plates, the plates with a cone point, the balls.
+
+### The price
+
+- **The lune and the dome are turned to the eye at home only.** Turn a lune a little and one corner goes behind
+  it, as it must on a piece that reaches half way round.
+- **`∗` no longer shows its mirror as a ring seen from above.** The flattened dome did; a true half sphere seen
+  from above is a disc with its edge on its outline, so the eye is put under the edge instead.
+- **The pieces are not to one scale.** Each is enlarged to fill the picture.
+
+### In the code
+
+- `src/round-plate.js`, new, with no imports: `spherePolygon`, `layRound`, `roundPoint`, `HOME_EYE`, `homeAxes`,
+  `LUNE_DIP`, `DOME_TIP`, `DOME_SINK`.
+- `src/sphere.js`: `piecesSphere` marks the six kinds `round: true`.
+- `src/figure.js`: `buildPlatePose` lays a plate so marked with `layRound`: its `contour` points carry a height
+  `h` and a unit vector `x`, its `cornerPts` their true places, and the plate tells its sphere in `round`
+  (`R`, `c`, `mid`). The plate's bound counts the heights.
+- `src/gl3.js`: `emitPlate` makes the sheet of such a plate with `roundPoint` and draws the rim at the edge's
+  heights; `EYE0` from `HOME_EYE`. Nothing else of the file is touched.
+- `src/describe.js`: `partOfSphere`, and three lines of `nameOf`.
+
+### Checked
+
+- `test/round-plate.test.js`, 12 tests: the polygon of each kind for the orders 2 to 9 and 12 (on the sphere; its
+  sides great circles; the angle at each corner π over its order; its size one part in the group's order;
+  counter-clockwise), the sides of the triangles against the solids' own numbers, no polygon where the sphere
+  holds none (`∗236`, `∗244`, `∗333`, `∗23`); the lay (a piece of one sphere, moved and not bent or mirrored;
+  1.06 its reach; the corners and sides indexed); a triangle's lay; the lune's two corners on the outline and the
+  dome's edge all in sight, as the eye at home sees them, and every triangle's corners too; a point of the piece
+  on its great circle with the sphere's normal; that the six kinds and no other are marked; the figure and its
+  mesh (2400 points of the sheet on the sphere, each with the sphere's normal; the rim and the beads on the
+  edge); the other plates as they were; the words; the eye's home in one place.
+- `tools/check.mjs`, the section "his note of Sat 5 Dec 2026, 16:25: a mirror group of the sphere is drawn as the
+  piece of the sphere it is", 19 checks in Chrome: `∗222` one piece with the octant's numbers and the line under
+  it; painted, the three corners' beads in sight; seen from the side it stands out a third of its height (0.32
+  measured; the flat sheet a seventh); turned about it shows its inside; `∗` a dome with the mirror across the
+  whole of its width, the inside seen, about the middle of the picture; `∗22` and `∗66` with both corners in
+  sight and level; `∗532`, `∗432`, `∗332`, `∗227` with every corner in sight; `532`, `3∗2` and `∗2222` as they
+  were; a phone 390 px wide.
+- Looked at, on the Intel: `∗222`, `∗22`, `∗33`, `∗66`, `∗`, `∗223`, `∗227`, `∗332`, `∗432`, `∗532` on a desk;
+  `∗222` on a phone 390 px wide; `532`, `3∗2`, `2∗3`, `22` as they were.
+- **The whole run**, on the mini: `node --test`, 699 tests, 699 pass; `tools/check.mjs`, ten browsers at once, 1171 checks in 73 sections; 1155 of the 1155 that are judged there pass, and 16 are `n/a` (frame timing).
+- The 120 Hz run on the mini was skipped, at his word of Thu 3 Dec.
+
+### Choices of mine he has not judged
+
+- **Only the six mirror polygons are made true**; the other eight kinds stand for their surface as before (under
+  "Not built", what each would take).
+- **The piece alone**, without the rest of its sphere: no faint whole sphere about it, no other rooms of the
+  kaleidoscope. The Pattern tab shows the whole sphere.
+- **Each piece enlarged to fill the picture**, so `∗532` reads as a nearly flat triangle.
+- **How the lune and the dome are turned at home**, and that the dome is seen from under its edge.
+- **"An eighth of the sphere" in the line under the picture.** He asked on Thu 3 Dec for no areas in the
+  descriptions; this says what the piece is, in a word, and gives no number for `∗222`. Where there is no word
+  it does give one ("one part in 120").
+
+### Not built
+
+- **`nn` as a spindle and `n∗` as half of one.** Both are known exactly, as surfaces of revolution: at the
+  distance s along the surface from a cone point the radius is sin(s)/n. For `22` that is a lemon 1 wide and 2.9
+  long; for `55` a needle 0.4 wide and 3.1 long, on which the two cone points are hard to tell from the body.
+  The ball with two spikes is the page's way of showing cone points everywhere else, and is kept.
+- **The spheres with three cone points** (`22n`, `332`, `432`, `532`) and the discs `2∗n`, `3∗2`. Each is a
+  surface of curvature 1 with cone points, and by Alexandrov's theorem is the skin of one convex body; I know no
+  formula for it, and it would have to be found by a numerical search.
+- **The whole sphere, faint, about the piece**, with the other rooms of the kaleidoscope marked.
+- **A print on the Surface's figure**: the piece is plain, as every plate is.
+
+**Not tried:** a real phone, the iPad, Safari.
+
 ## Choices of mine he has not judged
 
+- The sphere's mirror groups drawn as pieces of the sphere (Sat 5 Dec 2026): only the six mirror polygons made
+  true, the other spherical figures left to stand for their surface; the piece alone, without the rest of its
+  sphere; each enlarged to fill the picture; how the lune and the half sphere are turned at home; "an eighth of
+  the sphere" in the line under the picture. The list is in that section.
 - A rosette's picture is a plane, not a circle (Sat 5 Dec 2026): the note read as the Pattern's Jets and not as
   the Surface; the picture held inside the pool and not slid to its end; no zooming out past it; the corners at
   2.88; the ring at 1.6 and the plain plane's jets moved out; the commas in the same frame. The list is in that
