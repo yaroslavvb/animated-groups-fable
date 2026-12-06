@@ -76,9 +76,12 @@ a { color: var(--accent); text-underline-offset: 2px; }
 /* One rate and the skips: the sync mark (vsync.js) and its dot. On a screen narrower than the line the canvas is as wide as the screen lets it be, and page.js sets the line smaller: nothing of it is cut off. */
 .fps-meter { display: inline-flex; flex: 0 1 300px; align-items: center; min-width: 0; height: 16px; padding: 0; border: 0; border-radius: 4px; background: linear-gradient(90deg, var(--ground) calc(var(--fps-tab, 300px) - 8px), transparent var(--fps-tab, 300px)); cursor: pointer; line-height: 0; pointer-events: auto; }
 .fps-meter canvas { display: block; width: 100%; height: 16px; }
+/* (put away with Command+D, his note of Sat 5 Dec 2026, 17:21: the line takes no room, in the page, over the whole
+   screen and above Zip it up alike) */
+html.no-topline .fps-row { display: none; }
 /* (Zip it up covers the page: the counter stays where it stood, above the view, whose head stands a line lower for it) */
 html.zip-open .fps-row { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 4px); left: max(var(--pad), env(safe-area-inset-left, 0px)); right: max(var(--pad), env(safe-area-inset-right, 0px)); z-index: 62; }
-html.zip-open .zip-head { padding-top: 22px; }
+html.zip-open:not(.no-topline) .zip-head { padding-top: 22px; }
 /* (the page under the view keeps the line's room, so that nothing in it moves while it is covered: the band at the foot
    of Spacesheep's frame stands on the end of the page, and without this it rose 16 px, over Zip and Unzip) */
 html.zip-open .app::before { content: ''; display: block; flex: none; height: 16px; }

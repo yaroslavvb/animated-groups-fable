@@ -35,6 +35,9 @@ const browser = await chromium.launch({ executablePath: CHROME, headless: true, 
 let failed = 0, passed = 0;
 const ok = (cond, what, got = '') => { if (cond) passed++; else { failed++; console.log('FAIL ' + what + (got !== '' ? ' — ' + (typeof got === 'string' ? got : JSON.stringify(got)) : '')); } };
 const num = (v, d) => v.toFixed(d).replace('-', '−');
+// (a link to a state names the print its picture shows, the chainmail, as build.mjs writes it: an address with no print
+// in it opens in the Jets since Sat 5 Dec 2026)
+const linkOf = (a) => PAGE + '#' + a + (/(^|&)print=/.test(a) ? '' : '&print=chain');
 
 try {
   for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]]) {
@@ -83,7 +86,7 @@ try {
     ok(r.scripts === 0 || !!opt.url, at + 'the page runs no script', r.scripts);
     const want = ['A', 'B', 'C'].map((k) => facts.ways[k].cards.flatMap((c) => [num(c.len, 2), num(c.tw, 3)]));
     ok(JSON.stringify(r.table) === JSON.stringify(want), at + 'the table holds the numbers read off the page', r.table);
-    ok(r.stateLinks.length === 3 && r.stateLinks.every((h, i) => h === PAGE + '#' + facts.ways['ABC'[i]].address), at + 'the three links are the three states', r.stateLinks.map((h) => h.length));
+    ok(r.stateLinks.length === 3 && r.stateLinks.every((h, i) => h === linkOf(facts.ways['ABC'[i]].address)), at + 'the three links are the three states, each in the chainmail', r.stateLinks.map((h) => h.length));
     ok(r.links.every((h) => /^https:\/\//.test(h)), at + 'every link leads somewhere', r.links.filter((h) => !/^https:\/\//.test(h)));
     ok(new Set(r.ids).size === r.ids.length && r.ids.length >= 40, at + 'every block has a name of its own for comments', r.ids.length);
     ok(name === 'phone' ? r.columns.stack === 1 && r.columns.sliders === 3 : r.columns.stack === 3 && r.columns.sliders === 3, at + 'the three ways stand side by side on a desktop and one under another on a phone', r.columns);
@@ -96,12 +99,12 @@ try {
     for (const k of ['A', 'B', 'C']) {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
       const page = await ctx.newPage();
-      await page.goto(PAGE + '#' + facts.ways[k].address, { waitUntil: 'load', timeout: 60000 });
+      await page.goto(linkOf(facts.ways[k].address), { waitUntil: 'load', timeout: 60000 });
       await page.waitForFunction(() => window.fn && !window.fn.state().moving, null, { timeout: 30000 });
       await page.waitForTimeout(800);
-      const got = await page.evaluate(() => ({ sig: window.fn.state().sig, cards: Array.from(document.querySelectorAll('.card')).map((c) => [Number(c.querySelector('input[id^=len]').value), Number(c.querySelector('input[id^=tw]').value)]) }));
+      const got = await page.evaluate(() => ({ sig: window.fn.state().sig, print: window.fn.state().print, cards: Array.from(document.querySelectorAll('.card')).map((c) => [Number(c.querySelector('input[id^=len]').value), Number(c.querySelector('input[id^=tw]').value)]) }));
       const want = facts.ways[k].cards.map((c) => [c.len, c.tw]);
-      ok(got.sig === 'o33' && got.cards.length === 2 && got.cards.every((c, i) => Math.abs(c[0] - want[i][0]) < 0.006 && Math.abs(c[1] - want[i][1]) < 0.0006), `the link to the way ${k} opens o33 with the table's numbers`, got);
+      ok(got.sig === 'o33' && got.print === 'chain' && got.cards.length === 2 && got.cards.every((c, i) => Math.abs(c[0] - want[i][0]) < 0.006 && Math.abs(c[1] - want[i][1]) < 0.0006), `the link to the way ${k} opens o33 in the chainmail with the table's numbers`, got);
       await ctx.close();
     }
     // (and the page in three steps, opened on the donut)

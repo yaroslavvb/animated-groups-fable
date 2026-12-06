@@ -41,7 +41,10 @@ for (const k of ['A', 'B', 'C']) {
   for (const key of ['k', 'p', 'c', 'v']) if ((got.get(key) || '') !== (want.get(key) || '')) fail(`the way ${k}: tools/states.mjs has ${key}=${want.get(key)}, the page showed ${key}=${got.get(key)}. Copy the page's address into states.mjs and run tools/figures.mjs`);
   for (const id of Object.keys(w.twists)) if (!w.twists[id].sameAfterFullTurn || !w.twists[id].differsPartWay) fail(`the way ${k}: a full turn of ${id} did not return the pattern`);
   if (!(w.patternChangedByCut < 0.02)) fail(`the way ${k}: the Cut changed ${(100 * w.patternChangedByCut).toFixed(1)} % of the pattern`);
-  val[`link.${k}`] = esc(PAGE + '#' + w.address);
+  // (the link names the print the picture beside it shows, the chainmail. When the pictures were taken, 1 Dec 2026,
+  // an address with no print in it meant the chainmail; since Sat 5 Dec 2026 it means the print the page opens in,
+  // the Jets, and every address the page writes names its print.)
+  val[`link.${k}`] = esc(PAGE + '#' + w.address + (/(^|&)print=/.test(w.address) ? '' : '&print=chain'));
   w.cards.forEach((c, i) => { val[`${k}.len${i + 1}`] = num(c.len, 2); val[`${k}.tw${i + 1}`] = num(c.tw, 3); });
 }
 // the hexagon formula at the page's own numbers, against the engine's hexagon

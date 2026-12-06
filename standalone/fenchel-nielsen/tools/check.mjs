@@ -70,8 +70,26 @@ const settled = async (page) => {
  * What cuts the surface is behind Decompose since Thu 3 Dec 2026 (his ask: "clicking "Decompose" allows me to select
  * the features and then activates the extra controls"). These checks were written with all of it on the page, and
  * go on so: Decompose is pressed once the page is up, unless `plain` (the page as a visitor first sees it).
+ * An address that names no print shows the print its reader wants since Sat 5 Dec 2026 (his note of 17:25: "when I
+ * switch the orbifold, it reuses the same pattern type for the next one"): on a page opened anew, the Jets. Until then
+ * it showed the chainmail, and of a frieze the commas, and the checks that open such an address `asIs` were written on
+ * that print: they go on in it, named (namedAsThen). A rosette's is left as it is (it opens in the Jets, or where no
+ * fluid can run in the commas, as it did). The check of the note itself opens its addresses by `openBare`.
  */
-async function open(ctxOpts, hash = '', asIs = false, plain = false) {
+const FRIEZE_SIGS = new Set(['ii', 'ix', 'i*', '*ii', '22i', '2*i', '*22i']);
+const namedAsThen = (hash, asIs) => {
+  if (!asIs || !hash || /(^|&)print=/.test(hash)) return hash;
+  const k = /(?:^|&)k=([^&]*)/.exec(hash);
+  if (!k) return hash;
+  let sig = k[1];
+  try { sig = decodeURIComponent(sig); } catch { /* as it is */ }
+  sig = sig.replace(/∞/g, 'i').replace(/×/g, 'x').replace(/∗/g, '*').replace(/•/g, '.');
+  if (/\.$/.test(sig)) return hash;
+  return hash + '&print=' + (FRIEZE_SIGS.has(sig) ? 'commas' : 'chain');
+};
+const openBare = (ctxOpts, hash, plain = true) => open(ctxOpts, hash, true, plain, true);
+async function open(ctxOpts, hash = '', asIs = false, plain = false, bare = false) {
+  if (!bare) hash = namedAsThen(hash, asIs);
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
@@ -199,7 +217,7 @@ section('a desktop + dragging: the pattern slides, the surface turns', async () 
   await page.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving);
   await waitFrames(page, 2);
   st = await state(page);
-  ok(st.print === 'chain' && (await checkedPrint(page)) === 'chain' && !/print=/.test(st.address) && !st.pane && (await page.evaluate(() => (window.fn.collar() || []).filter((c) => c && c.length > 20).length)) === 4, 'chosen from the list, the print is the chainmail: a collar round each of the four cone points, and an address with no print in it', `(${st.address})`);
+  ok(st.print === 'chain' && (await checkedPrint(page)) === 'chain' && /(^|&)print=chain(&|$)/.test(st.address) && !st.pane && (await page.evaluate(() => (window.fn.collar() || []).filter((c) => c && c.length > 20).length)) === 4, 'chosen from the list, the print is the chainmail: a collar round each of the four cone points, and an address that names it (every address names its print since Sat 5 Dec 2026)', `(${st.address})`);
   ok((await inked(page, 'c2')) > 12, 'and it is painted');
   await pickPrint(page, 'commas');
   await page.waitForFunction(() => window.fn.state().print === 'commas');
@@ -400,7 +418,7 @@ section('six cone points: taps on the surface, a cut of a cut', async () => {
     await snap(page, 'chain6cut');
     const movedC = await diff(page, 'chain6', 'chain6cut');
     ok((await state(page)).cuts.length === 2 && movedC < 0.004, 'two cuts (the first re-cuts everything) have not moved the chainmail', `(${(movedC * 100).toFixed(3)} % of its pixels differ)`);
-    ok(!/print=/.test((await state(page)).address), 'the address of a page in the chainmail names no print: it is what a page opens with');
+    ok(/(^|&)print=chain(&|$)/.test((await state(page)).address), 'the address of a page in the chainmail names the chainmail (until Sat 5 Dec 2026 it named no print; one that names none now shows the print its reader wants)');
     await pickPrint(page, 'commas');
     await page.waitForFunction(() => window.fn.state().print === 'commas');
     await waitFrames(page, 2);
@@ -1141,9 +1159,12 @@ section('the simplified page (his ask, Tue 1 Dec 2026: "create a simplified page
   await setRange(S, 1, 0.3); await waitFrames(S, 2);
   await snap(S, 'simple1');
   ok((await diff(S, 'simple0', 'simple1')) > 0.02 && Math.abs((await state(S)).cuts[0].tw - 0.3) < 1e-9, 'its Twist moves the pattern');
-  await S.waitForFunction((sig) => { const h = document.getElementById('full').href; return h.endsWith(window.fn.state().address); });
+  // (the simplified page's own address leaves the chainmail unsaid, as it did; its link to the full page names it,
+  // since the full page shows an address that names no print in the print its reader wants: 5 Dec 2026)
+  const fullEnd = (st) => st.address + (/(^|&)print=/.test(st.address) ? '' : '&print=' + st.print);
+  await S.waitForFunction(() => { const h = document.getElementById('full').href, st = window.fn.state(); return h.endsWith(st.address + (/(^|&)print=/.test(st.address) ? '' : '&print=' + st.print)); });
   const href = await S.getAttribute('#full', 'href');
-  ok(href.startsWith('https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&') && href.endsWith((await state(S)).address), 'its link to the full page carries the state: the full page opens on this very cut');
+  ok(href.startsWith('https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=3333&') && href.endsWith(fullEnd(await state(S))) && /(^|&)print=/.test(href.split('#')[1]), 'its link to the full page carries the state: the full page opens on this very cut');
   await S.click('.chip[data-sig="o33"]'); await S.waitForFunction(() => window.fn.state().sig === 'o33'); await waitFrames(S, 2);
   ok((await state(S)).sig === 'o33' && (await stepOn()) === '1' && (await seen('.card')) === 1, 'o33: the handle\'s waist has its card from the start, and the first step is lit again');
   await sctx.close();
@@ -1851,11 +1872,11 @@ section('the print is chosen from a list: prints and cuts', async () => {
     // (Jets opens on a clean ground and its jets come up from nothing: two seconds of them before the picture is taken)
     if (k === 'jets') { await L.waitForFunction(() => window.fn.fluid().ready && !!window.fn.jets()); await L.evaluate(() => window.fn.jetsStep(120)); await waitFrames(L, 2); }
     await snap(L, 'pr_' + k);
-    const s = await state(L), good = s.print === k && (k === 'chain' ? !/print=/.test(s.address) : new RegExp('&print=' + k + '(&|$)').test(s.address)) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await checkedPrint(L)) === k;
+    const s = await state(L), good = s.print === k && new RegExp('&print=' + k + '(&|$)').test(s.address) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await checkedPrint(L)) === k;
     glUsed[k] = !!s.chainGL;
     if (!good) { allDrawn = false; why += ` ${k}: ${s.print}, ${s.address}`; }
   }
-  ok(allDrawn, 'every print, chosen from the list, is drawn, and the address names it (the chainmail is what a bare address shows)', why);
+  ok(allDrawn, 'every print, chosen from the list, is drawn, and the address names it (the chainmail too, since Sat 5 Dec 2026)', why);
   ok(!glUsed.chain || (glUsed.rings && !glUsed.pebbles && !glUsed.ripples && !glUsed.commas && !glUsed.weave), 'rings shares WebGL2 ribbon rendering with chainmail while pebbles, ripples, commas and the weave stay on 2D canvas', `(chain=${glUsed.chain}, rings=${glUsed.rings}, pebbles=${glUsed.pebbles}, ripples=${glUsed.ripples}, weave=${glUsed.weave})`);
   let least = 1, which = '';
   for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) { const d = await diff(L, 'pr_' + kinds[i], 'pr_' + kinds[j]); if (d < least) { least = d; which = kinds[i] + ' and ' + kinds[j]; } }
@@ -1938,13 +1959,14 @@ section('the print is chosen from a list: weave, addresses, phone', async () => 
   await lc.close();
   {
     let bad = '';
-    for (const [hash, want] of [['k=2345&print=weave', 'weave'], ['k=2345&print=ripples', 'ripples'], ['k=2345&print=pebbles', 'pebbles'], ['k=2345&print=rings', 'rings'], ['k=3333&print=commas&cuts=1', 'commas'], ['k=3333&print=chain', 'chain'], ['k=3333&cuts=1', 'chain'], ['k=3333&print=zebra', 'chain']]) {
-      const { ctx: ac, page: A } = await open({ viewport: { width: 1000, height: 800 } }, hash, true);
+    for (const [hash, want] of [['k=2345&print=weave', 'weave'], ['k=2345&print=ripples', 'ripples'], ['k=2345&print=pebbles', 'pebbles'], ['k=2345&print=rings', 'rings'], ['k=3333&print=commas&cuts=1', 'commas'], ['k=3333&print=chain', 'chain'], ['k=3333&cuts=1', 'jets'], ['k=3333&print=zebra', 'jets']]) {
+      const { ctx: ac, page: A } = await openBare({ viewport: { width: 1000, height: 800 } }, hash, false);
+      await A.waitForFunction((want) => window.fn.state().print === want, want, { timeout: 15000 }).catch(() => null);
       const s = await state(A);
-      if (!(s.print === want && (await checkedPrint(A)) === want && !/cuts=/.test(s.address) && (want === 'chain') === !/print=/.test(s.address))) bad += ` ${hash}: ${s.print}, ${s.address}`;
+      if (!(s.print === want && (await checkedPrint(A)) === want && !/cuts=/.test(s.address) && new RegExp('(^|&)print=' + want + '(&|$)').test(s.address))) bad += ` ${hash}: ${s.print}, ${s.address}`;
       await ac.close();
     }
-    ok(!bad, 'a page opened on an address that names a print is in that print; older addresses (print=commas, cuts=1) open as they did, with no lines for the cuts; a print the page does not know is the chainmail', bad);
+    ok(!bad, 'a page opened on an address that names a print is in that print; older addresses (print=commas, cuts=1) open as they did, with no lines for the cuts; an address that names no print, or one the page does not know, opens in the page\'s own print, the Jets; and the address the page writes names its print', bad);
   }
   {
     const { ctx: pc, page: Ph } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=2345&print=ripples', true);
@@ -3646,9 +3668,15 @@ section('the toy: phone controls, cuts, and device state', async () => {
   let s1 = await lie(P);
   ok(st.main === 'surface' && /tab=surface/.test(st.address) && /[&]toy=1$/.test(st.address) && still(s1) && s1.out.length === 0 && !s1.seen.includes('zip-open') && sameBox(d3.slot, s1.slot), 'Surface: the figure stands where the pattern stood; still one screen. With the scissors on there is no Zip it up on it', `(${st.address.replace(/^.*[&]c=[^&]*/, '…')})`);
   {
-    const a = await spikeAt(P, 3) || await spikeAt(P, 2) || await spikeAt(P, 5);
-    if (a) { await P.touchscreen.tap(a[0], a[1]); await waitFrames(P, 2); }
-    ok(!!a && (await state(P)).sel.length === 1, 'a tap on a cone point of the figure lands on it', `(${(await state(P)).sel.join()})`);
+    // (the check waits for what it looks at: two frames after the tap were not always enough on a machine that runs
+    // ten browsers at once, where this check failed in 2 whole runs of 19 on Sat 5 Dec 2026. What it says when it
+    // fails tells where the tap went and where the point stood after it.)
+    const which = [3, 2, 5];
+    let a = null, f = -1;
+    for (const k of which) { a = await spikeAt(P, k); if (a) { f = k; break; } }
+    if (a) { await P.touchscreen.tap(a[0], a[1]); await P.waitForFunction(() => window.fn.state().sel.length === 1, null, { timeout: 4000 }).catch(() => null); await waitFrames(P, 2); }
+    const after = a ? await spikeAt(P, f) : null, sel3 = (await state(P)).sel;
+    ok(!!a && sel3.length === 1, 'a tap on a cone point of the figure lands on it', `(${sel3.join()}${sel3.length === 1 ? '' : a ? `; tapped the point f${f} at ${a.map((v) => v.toFixed(0)).join(', ')}; it stood at ${after ? after.map((v) => v.toFixed(0)).join(', ') : 'the far side'} after` : '; none of the three points faces the eye'})`);
     await P.evaluate(() => window.fn.choose(null)); await waitFrames(P, 2);
   }
   // (his note, Thu 3 Dec 2026: "when I'm cutting things, you can remove the zip it up button. it should only be
@@ -7252,10 +7280,10 @@ section('his notes of Fri 4 Dec 2026: what a surface opens with', async () => {
     const p0 = s.print;
     await fromBook(F, 'frieze-ii');
     s = await state(F);
-    ok(p0 === 'chain' && s.sig === '∞∞' && s.kind === 'E' && s.print === 'commas' && (await checkedPrint(F)) === 'commas' && !/print=/.test(s.address) && (await inked(F, 'c2')) > 6, 'a frieze picked while the page is in the chainmail opens in the commas, the one print that shows a strip as it is; the list of prints says so, and the address names no print: it is what a frieze opens with', `(${s.sig} in ${s.print}; ${s.address.slice(0, 30)})`);
+    ok(p0 === 'chain' && s.sig === '∞∞' && s.kind === 'E' && s.print === 'commas' && (await checkedPrint(F)) === 'commas' && /(^|&)print=commas(&|$)/.test(s.address) && (await inked(F, 'c2')) > 6, 'a frieze picked while the page is in the chainmail opens in the commas, the one print of cells or commas that shows a strip as it is; the list of prints says so, and the address names the commas', `(${s.sig} in ${s.print}; ${s.address.slice(0, 30)})`);
     await fromBook(F, '237', 'hyperbolic-triangles');
     s = await state(F);
-    ok(s.sig === '237' && s.print === 'chain' && (await checkedPrint(F)) === 'chain' && !/print=/.test(s.address) && (await inked(F, 'c2')) > 12, 'the next surface that is no frieze is in the chainmail again: the page was not left in the commas by the visit', `(${s.sig} in ${s.print})`);
+    ok(s.sig === '237' && s.print === 'chain' && (await checkedPrint(F)) === 'chain' && /(^|&)print=chain(&|$)/.test(s.address) && (await inked(F, 'c2')) > 12, 'the next surface that is no frieze is in the chainmail again: the page was not left in the commas by the visit', `(${s.sig} in ${s.print})`);
     await pickPrint(F, 'weave'); await F.waitForFunction(() => window.fn.state().print === 'weave'); await rest(F);
     await fromBook(F, 'frieze-22i');
     const onStrip = (await state(F)).print;
@@ -7270,14 +7298,17 @@ section('his notes of Fri 4 Dec 2026: what a surface opens with', async () => {
     ok(typed === 'commas' && s.sig === '∞*' && s.print === 'chain' && /&print=chain(&|$)/.test(addr), 'a typed frieze opens in the commas too; a print he then chooses there himself is his, and the address names it, the chainmail included', `(${addr.slice(0, 40)})`);
     await ctx.close();
     const tries = [];
-    for (const [hash, want, named] of [['k=ii', 'commas', false], ['k=22i', 'commas', false], ['k=*22i', 'commas', false], ['k=ii&print=chain', 'chain', true], ['k=22i&print=rings', 'rings', true], ['k=ii&print=commas', 'commas', false], ['k=3333', 'chain', false], ['k=*632', 'chain', false]]) {
-      const { ctx: ac, page: A } = await open(desk, hash, true, true);
-      await rest(A);
+    // (an address with no print in it: the page's own print, the Jets, which run on a strip too, since his note of
+    // Sat 5 Dec 2026, 17:25. Until then: the commas of a frieze, the chainmail of every other surface.)
+    for (const [hash, want] of [['k=ii', 'jets'], ['k=22i', 'jets'], ['k=*22i', 'jets'], ['k=ii&print=chain', 'chain'], ['k=22i&print=rings', 'rings'], ['k=ii&print=commas', 'commas'], ['k=3333', 'jets'], ['k=*632', 'jets']]) {
+      const { ctx: ac, page: A } = await openBare(desk, hash);
+      await A.waitForFunction((want) => window.fn.state().print === want, want, { timeout: 15000 }).catch(() => null);
+      if (want === 'jets') { await A.waitForFunction(() => window.fn.fluid().ready && !!window.fn.jets(), null, { timeout: 15000 }).catch(() => null); await A.evaluate(() => window.fn.jetsStep(60)); await waitFrames(A, 3); } else await rest(A);
       const a = await state(A);
-      if (a.print !== want || /print=/.test(a.address) !== named || (await inked(A, 'c2')) <= 4) tries.push(`${hash}: ${a.print}, ${a.address.slice(0, 40)}`);
+      if (a.print !== want || !new RegExp('(^|&)print=' + want + '(&|$)').test(a.address) || (await inked(A, 'c2')) <= 4) tries.push(`${hash}: ${a.print}, ${a.address.slice(0, 40)}`);
       await ac.close();
     }
-    ok(tries.length === 0, 'a page opened on a frieze\'s bare address is in the commas (∞∞, 22∞, ∗22∞); an address that names a print is in that print, a frieze\'s in the chainmail too; every other surface\'s bare address opens in the chainmail as before', tries.join('; '));
+    ok(tries.length === 0, 'a page opened on an address that names no print is in the Jets, a frieze\'s too (∞∞, 22∞, ∗22∞: the Jets stream on a strip), and 3333 and ∗632; an address that names a print is in that print, a frieze\'s in the chainmail too; and every address the page writes names its print', tries.join('; '));
   }
 
   // -- Zip it up has a button only where it has a step
@@ -9223,9 +9254,9 @@ section('the rosettes', async () => {
     for (const [text, sig, address, print, prints] of rows) {
       const g = await type(text, sig);
       fields.push(g.field);
-      if (!(g.sig === sig && g.kind === 'E' && g.address === address && g.print === print && g.prints === prints && g.sub === 'Rosette: rigid')) wrong.push(`${text}: ${JSON.stringify(g)}`);
+      if (!(g.sig === sig && g.kind === 'E' && g.address === address + '&print=' + print && g.print === print && g.prints === prints && g.sub === 'Rosette: rigid')) wrong.push(`${text}: ${JSON.stringify(g)}`);
     }
-    ok(wrong.length === 0, 'a signature that ends in a dot is a rosette: 5. *5. . *. (12). 7• s3. *6. open as 5• ∗5• • ∗• (12)• 7• ∗3• ∗6•, each flat and rigid, with the Jets, and a bare address (k=5., k=.12.) names it', wrong.length ? `(${wrong.join('; ')})` : `(the field reads ${fields.slice(0, 5).join(' ')})`);
+    ok(wrong.length === 0, 'a signature that ends in a dot is a rosette: 5. *5. . *. (12). 7• s3. *6. open as 5• ∗5• • ∗• (12)• 7• ∗3• ∗6•, each flat and rigid, with the Jets, and a short address names it and its print (k=5.&print=jets, k=.12.&print=jets)', wrong.length ? `(${wrong.join('; ')})` : `(the field reads ${fields.slice(0, 5).join(' ')})`);
     ok(!wrong.some((t) => /^(\*7\.|\(14\)\.|2\.):/.test(t)), 'a rosette of more than twelve symmetries (∗7•, (14)•) has no fluid: it opens with its commas, the one print its list holds; and the next rosette typed (2•) has the Jets again');
   }
 
@@ -9242,14 +9273,17 @@ section('the rosettes', async () => {
     const f = await state(R);
     await R.evaluate(() => window.fn.setPrint('jets')); await jetsUp(R);
     const j = await state(R);
-    ok(listed === 'jets chain:no commas weave:no kagome:no pebbles:no' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid' && j.print === 'jets' && j.address === 'k=5.',
-      'a rosette has three prints, the Jets, the commas and the Fluid: its list holds the first two and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for), a print it has not (the Weave) leaves it as it is, and an address names a print only where it is not the Jets', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
+    ok(listed === 'jets chain:no commas weave:no kagome:no pebbles:no' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid' && j.print === 'jets' && j.address === 'k=5.&print=jets',
+      'a rosette has three prints, the Jets, the commas and the Fluid: its list holds the first two and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for), a print it has not (the Weave) leaves it as it is, and its address names the print it is in', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
   }
 
   // -- the hand: the picture is held inside the plane the page holds (his note of 17:03 that day: a plane, not a
-  // circle). At zoom 1 that is all of it, and a drag moves nothing; zoomed in, a drag slides it, as far as the plane goes
+  // circle). At zoom 1 that is all of it, and a drag moves nothing; zoomed in, a drag slides it, as far as the plane goes.
+  // (On the plain plane •: a rosette that has a centre keeps it in the middle since his note of 17:19 that day, and
+  // only • is still slid about. The section of that note holds the others.)
   {
     const VIEW = 2.88;
+    await type('.', '•'); await jetsUp(R);
     const box = await R.locator('#c2').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
     const drag = async (dx, dy, n) => {
       await R.mouse.move(cx, cy); await R.mouse.down();
@@ -9260,13 +9294,13 @@ section('the rosettes', async () => {
     await drag(120, 60, 12);
     const w1 = await whereOf(R);
     ok(Math.hypot(w0.at[0], w0.at[1]) < 1e-9 && Math.abs(w0.corner - VIEW) < 1e-6 && Math.hypot(w1.at[0], w1.at[1]) < 1e-6 && Math.abs(w1.ang) < 1e-9,
-      'the rosette opens with its point in the middle of the picture, whose corners are as far from it as the page holds the plane (2.88); a drag moves nothing there, and turns nothing', `(corners at ${w0.corner.toFixed(4)}; after 120 px right and 60 down the point at ${w1.at.map((v) => v.toFixed(4)).join(', ')})`);
+      'the plain plane (•) opens with its point in the middle of the picture, whose corners are as far from it as the page holds the plane (2.88); a drag moves nothing there, and turns nothing', `(corners at ${w0.corner.toFixed(4)}; after 120 px right and 60 down the point at ${w1.at.map((v) => v.toFixed(4)).join(', ')})`);
     await R.evaluate(() => window.fn.setZoom(2)); await rest(R);
     const w2 = await whereOf(R);
     await drag(120, 60, 12);
     const w3 = await whereOf(R);
     ok(w2.zoom === 2 && Math.abs(w2.scale - 2 * w0.scale) < 1e-6 && Math.abs(w3.at[0] - 120 / w2.scale) < 0.02 && Math.abs(w3.at[1] + 60 / w2.scale) < 0.02 && Math.abs(w3.ang) < 1e-9 && w3.far < VIEW,
-      'zoomed in twice, a drag slides it with the hand and turns nothing', `(120 px right and 60 down: the point at ${w3.at.map((v) => v.toFixed(3)).join(', ')}, wanted ${(120 / w2.scale).toFixed(3)}, ${(-60 / w2.scale).toFixed(3)})`);
+      'zoomed in twice, a drag slides the plain plane with the hand and turns nothing', `(120 px right and 60 down: the point at ${w3.at.map((v) => v.toFixed(3)).join(', ')}, wanted ${(120 / w2.scale).toFixed(3)}, ${(-60 / w2.scale).toFixed(3)})`);
     await drag(560, -360, 40);
     const w4 = await whereOf(R);
     await R.evaluate(() => window.fn.setZoom(1)); await rest(R);
@@ -9276,6 +9310,7 @@ section('the rosettes', async () => {
     const w6 = await whereOf(R);
     await R.click('#reset2'); await rest(R); await R.waitForTimeout(300); await rest(R);
     const w7 = await whereOf(R);
+    await type('5.', '5•'); await jetsUp(R);                                // (the checks after this one are on 5•, as they were)
     ok(Math.abs(w4.far - VIEW) < 1e-6 && Math.hypot(w4.at[0], w4.at[1]) > 1 && Math.abs(w4.ang) < 1e-9 && w5.zoom === 1 && Math.hypot(w5.at[0], w5.at[1]) < 1e-6 && Math.hypot(w6.at[0], w6.at[1]) > 0.5 && w6.far <= VIEW + 1e-6 && w7.zoom === 1 && Math.hypot(w7.at[0], w7.at[1]) < 1e-6 && Math.abs(w7.ang) < 1e-9,
       'a long drag stops where the picture\'s far corner comes to the end of the plane held; zoomed out again the point is back in the middle; and the round arrow brings a picture that was zoomed and moved home', `(after 560 px by 360 at zoom 2: the point at ${w4.at.map((v) => v.toFixed(3)).join(', ')}, the far corner ${w4.far.toFixed(4)} from it; at zoom 1: ${w5.at.map((v) => v.toFixed(4)).join(', ')}; home: ${w7.at.map((v) => v.toFixed(4)).join(', ')} at zoom ${w7.zoom})`);
   }
@@ -9407,7 +9442,7 @@ section('the rosettes', async () => {
     await C.waitForFunction(() => window.fn.state().sig === '6•' && !document.getElementById('famous').open, null, { timeout: 15000 }).catch(() => null);
     await jetsUp(C).catch(() => null);
     const s6 = await C.evaluate(() => ({ sig: window.fn.state().sig, print: window.fn.state().print, address: window.fn.state().address, open: document.getElementById('famous').open, jets: window.fn.jets() ? window.fn.jets().jets.length : 0 }));
-    ok(s6.sig === '6•' && s6.print === 'jets' && s6.address === 'k=6.' && !s6.open && s6.jets === 2, 'a key of the bag (6•) puts that rosette on the page, with its Jets, and the sheet goes away', `(${JSON.stringify(s6)})`);
+    ok(s6.sig === '6•' && s6.print === 'jets' && s6.address === 'k=6.&print=jets' && !s6.open && s6.jets === 2, 'a key of the bag (6•) puts that rosette on the page, with its Jets, and the sheet goes away', `(${JSON.stringify(s6)})`);
     await cc.close();
     // (on a phone: the eight bags two a row, nothing cut off; the open bag's keys large enough for a finger)
     const { ctx: pc, page: P } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=5.', true, true);
@@ -9674,7 +9709,7 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
 
   // -- a surface typed, and one picked from the book, comes up in the Jets
   {
-    const rows = [['237', '237', 'k=237&p=012&c=&print=jets'], ['*532', '*532', 'k=*532&print=jets'], ['2222', '2222', null], ['22i', '22∞', 'k=22i&print=jets'], ['5.', '5•', 'k=5.']];
+    const rows = [['237', '237', 'k=237&p=012&c=&print=jets'], ['*532', '*532', 'k=*532&print=jets'], ['2222', '2222', null], ['22i', '22∞', 'k=22i&print=jets'], ['5.', '5•', 'k=5.&print=jets']];
     const wrong = [], said = [];
     for (const [text, sig, address] of rows) {
       const s = await type(P, text, sig);
@@ -9700,7 +9735,7 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
     ok(wrong.length === 0 && b.sig === 'o' && b.print === 'jets' && bj && ab.sig && ab.sig !== 'o' && ab.print === 'jets' && abj && shut, 'a surface typed comes up in the Jets (a hyperbolic one, a sphere, a flat one, a frieze, a rosette), and so does one picked from the book, and one put up from the ⓘ\'s sheet', wrong.length ? `(${wrong.join('; ')})` : `(${said.join(', ')}; the book's ○: ${b.print}; from the sheet, ${ab.sig}: ${ab.print})`);
   }
 
-  // -- his own choice stays: Voronoi chosen, the next surface typed comes up in it, and its address names no print
+  // -- his own choice stays: Voronoi chosen, the next surface typed comes up in it, and its address names it
   {
     await pickPrint(P, 'chain'); await P.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(P, 3);
     const c = await state(P), lc = await listOf(P);
@@ -9708,23 +9743,25 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
     const { ctx: c2, page: Q } = await open(desk, t.address, true, true);
     await rest(Q);
     const q = await state(Q), lq = await listOf(Q);
-    ok(c.print === 'chain' && lc.ticked === 'chain' && !/print=/.test(c.address) && t.sig === '237' && t.print === 'chain' && !/print=/.test(t.address) && q.print === 'chain' && lq.ticked === 'chain' && (await inked(Q, 'c2')) > 12, 'another print chosen from the list stays: with Voronoi ticked, the next surface typed comes up in the chainmail; its address names no print, and opens in the chainmail', `(${c.sig}: ${c.address}; typed 237: ${t.print}, ${t.address})`);
+    ok(c.print === 'chain' && lc.ticked === 'chain' && /(^|&)print=chain(&|$)/.test(c.address) && t.sig === '237' && t.print === 'chain' && /(^|&)print=chain(&|$)/.test(t.address) && q.print === 'chain' && lq.ticked === 'chain' && (await inked(Q, 'c2')) > 12, 'another print chosen from the list stays: with Voronoi ticked, the next surface typed comes up in the chainmail; its address names the chainmail, and opens in it', `(${c.sig}: ${c.address}; typed 237: ${t.print}, ${t.address})`);
     await c2.close();
   }
   await ctx.close();
 
-  // -- an address with no print in it: the chainmail, as it was written (a frieze: the commas; a rosette: the Jets)
+  // -- an address with no print in it: the print the page opens in, the Jets, since his note of 17:25 that day ("when I
+  // switch the orbifold, it reuses the same pattern type for the next one"). Until then it showed the chainmail, a
+  // frieze's its commas: the one way a surface could come that lost the print he had chosen.
   {
     const got = [];
-    for (const [hash, want] of [['k=3333', 'chain'], ['k=237', 'chain'], ['k=*532', 'chain'], ['k=22i', 'commas'], ['k=5.', 'jets']]) {
-      const { ctx: ac, page: A } = await open(desk, hash, true, true);
-      await rest(A);
+    for (const [hash, want] of [['k=3333', 'jets'], ['k=237', 'jets'], ['k=*532', 'jets'], ['k=22i', 'jets'], ['k=5.', 'jets']]) {
+      const { ctx: ac, page: A } = await openBare(desk, hash);
+      await jetsUp(A);
       const s = await state(A), l = await listOf(A);
-      got.push([hash, s.print, want, l.ticked === want && !/print=/.test(s.address), l.values.replace(/ ?[a-z]+:no/g, '').trim()]);
-      if (hash === 'k=3333') { const t = await type(A, '237', '237'); got.push(['typed 237 after it', t.print, 'chain', !/print=/.test(t.address), '']); }
+      got.push([hash, s.print, want, l.ticked === want && new RegExp('(^|&)print=' + want + '(&|$)').test(s.address), l.values.replace(/ ?[a-z]+:no/g, '').trim()]);
+      if (hash === 'k=3333') { const t = await type(A, '237', '237'); got.push(['typed 237 after it', t.print, 'jets', /(^|&)print=jets(&|$)/.test(t.address), '']); }
       await ac.close();
     }
-    ok(got.every(([, p, want, fine]) => p === want && fine), 'an address that names no print opens as it did: the chainmail (a frieze in its commas, a rosette in its Jets), with that print ticked and still no print in the address; a surface typed on such a page comes up in the chainmail too', `(${got.map(([h, p]) => `${h}: ${p}`).join('; ')})`);
+    ok(got.every(([, p, want, fine]) => p === want && fine), 'an address that names no print opens in the print the page opens in, the Jets (a hyperbolic surface, a sphere, a frieze, a rosette), with that print ticked and named in the address the page then writes; a surface typed on such a page comes up in the Jets too', `(${got.map(([h, p]) => `${h}: ${p}`).join('; ')})`);
   }
 
   // -- the Fluid: off the list, and still shown by an address that names it, which puts its name back in the list
@@ -9755,7 +9792,7 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
     const came = await N.waitForFunction(() => window.fn && window.fn.state && window.fn.state().sig, null, { timeout: 15000 }).then(() => true, () => false);
     let s = {}, l = {}, paint = 0, t = {};
     if (came) { await rest(N); s = await state(N); l = await listOf(N); paint = await inked(N, 'c2'); t = await type(N, '237', '237'); }
-    ok(came && s.sig === '3333' && s.print === 'chain' && l.ticked === 'chain' && !/print=/.test(s.address) && paint > 12 && t.print === 'chain', 'with no WebGL2 the page comes up (it stopped while opening before: a stage that cannot draw had no setTheme), and in the chainmail, which needs none: no fluid can run there', came ? `(print ${s.print}, ${paint} colours in the picture; typed 237: ${t.print})` : '(the page did not come up)');
+    ok(came && s.sig === '3333' && s.print === 'chain' && l.ticked === 'chain' && /(^|&)print=chain(&|$)/.test(s.address) && paint > 12 && t.print === 'chain', 'with no WebGL2 the page comes up (it stopped while opening before: a stage that cannot draw had no setTheme), and in the chainmail, which needs none: no fluid can run there', came ? `(print ${s.print}, ${paint} colours in the picture; typed 237: ${t.print})` : '(the page did not come up)');
     await nctx.close();
   }
 
@@ -9845,9 +9882,10 @@ section('his note of Sat 5 Dec 2026, 17:03: a rosette\'s picture is a plane, not
       'the plain plane (•) is a plane too: after twenty seconds its three jets have inked it across, seven of the nine parts of the picture or more (black is left between the streams)', `(the nine parts: ${a.nine.map(r0).join(' ')} in a hundred; ${r0(a.all)} of all)`);
   }
 
-  // -- held inside the plane: no zooming out past it
+  // -- held inside the plane: no zooming out past it. (On the plain plane: since his note of 17:19 that day a
+  // rosette with a centre keeps it in the middle, and only • is still slid about.)
   {
-    await type(P, '5.', '5•'); await jetsUp(P);
+    await type(P, '.', '•'); await jetsUp(P);
     const z = await P.evaluate(() => window.fn.setZoom(0.5)); await rest(P);
     const g = await frame(P);
     const box = await P.locator('#c2').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
@@ -9905,7 +9943,7 @@ section('his note of Sat 5 Dec 2026, 17:03: a rosette\'s picture is a plane, not
     const { ctx: c2, page: A } = await open(desk, 'k=5.&z=0.5', true, true);
     await jetsUp(A);
     const g = await frame(A);
-    ok(g.sig === '5•' && g.zoom === 1 && Math.abs(g.corner - VIEW) < 1e-6 && g.address === 'k=5.',
+    ok(g.sig === '5•' && g.zoom === 1 && Math.abs(g.corner - VIEW) < 1e-6 && g.address === 'k=5.&print=jets',
       'an address that asks for a rosette zoomed out (k=5.&z=0.5) opens it at zoom 1, and the page\'s address says so', `(zoom ${g.zoom}; ${g.address})`);
     await c2.close();
   }
@@ -10056,6 +10094,185 @@ section('his note of Sat 5 Dec 2026, 16:25: a mirror group of the sphere is draw
     await c2.close();
   }
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
+}, 8);
+
+// ---- his notes of Sat 5 Dec 2026, 17:19 to 17:30: the print he chose stays, a rosette's centre stays, the top line goes at Command+D, the half-plane's slide is slower
+section('his notes of Sat 5 Dec 2026, 17:19 to 17:30: the print stays with the next surface, a rosette keeps its centre in the middle, Command+D puts the top line away, the half-plane slides slower', async () => {
+  const err0 = errors.length;
+  const desk = { viewport: { width: 1100, height: 800 }, colorScheme: 'dark' };
+  const type = async (pg, text, sig) => {
+    await pg.fill('#custom-in', text); await pg.press('#custom-in', 'Enter');
+    await pg.waitForFunction((sig) => window.fn.state().sig === sig && !window.fn.state().moving, sig, { timeout: 15000 }).catch(() => null);
+    await waitFrames(pg, 3);
+  };
+  // (what is up: the surface, its print, the print the list has ticked, and the address in the bar)
+  const up = (pg) => pg.evaluate(() => { const s = window.fn.state(), b = document.querySelector('#print-menu .print-opt[aria-checked="true"]'); let bar = location.hash.slice(1); try { bar = decodeURIComponent(bar); } catch { /* as it is */ } return { sig: s.sig, print: s.print, ticked: b ? b.dataset.print : null, address: s.address, bar }; });
+  const named = (a, k) => new RegExp('(^|&)print=' + k + '(&|$)').test(a);
+
+  // -- 17:25: "when I choose the pattern type, when I switch the orbifold, it reuses the same pattern type for the next one"
+  {
+    // (an address with no print in it, opened anew: the page's own print, the Jets; and the page's address names it)
+    const { ctx, page: P } = await openBare(desk, 'k=442');
+    await P.waitForFunction(() => window.fn.state().print === 'jets', null, { timeout: 15000 }).catch(() => null);
+    await P.waitForTimeout(600);
+    const a = await up(P);
+    ok(a.sig === '442' && a.print === 'jets' && a.ticked === 'jets' && named(a.address, 'jets') && a.bar === a.address,
+      'an address that names no print, opened anew (k=442), comes up in the print the page opens in, the Jets; and the address the page then writes names the print', `(${a.print}; the bar: ${a.bar})`);
+
+    // (he chooses another print; then every way a surface can come keeps it)
+    await pickPrint(P, 'chain'); await P.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(P, 3);
+    const c0 = await up(P);
+    await type(P, '2222', '2222'); const c1 = await up(P);
+    await P.evaluate(() => { const e = window.fn.famous.tree().entries.find((x) => x.live && x.id === '237'); window.fn.famous.go(e.cat); window.fn.famous.open(); document.querySelector(`.famous-tile[data-id="${e.id}"], .famous-mini[data-id="${e.id}"]`).click(); }).catch(() => null);
+    await P.waitForFunction(() => !window.fn.famous.state().open, null, { timeout: 8000 }).catch(() => null); await rest(P);
+    const c2 = await up(P);
+    await P.evaluate(() => { location.hash = '#k=26i'; }); await P.waitForFunction(() => window.fn.state().sig === '26∞', null, { timeout: 15000 }).catch(() => null); await rest(P); await P.waitForTimeout(500);
+    const c3 = await up(P);
+    await type(P, '333', '333'); const c4 = await up(P);
+    ok(c0.print === 'chain' && named(c0.address, 'chain') && c1.sig === '2222' && c1.print === 'chain' && c2.print === 'chain' && c2.sig !== '2222' && c3.sig === '26∞' && c3.print === 'chain' && c3.ticked === 'chain' && named(c3.bar, 'chain') && c4.print === 'chain',
+      'the chainmail chosen from the list stays with the next surface however it comes: typed (2222), picked from the book, put into the bar as an address with no print in it (k=26i: the bar then names the chainmail), and typed after that (333)', `(${[c1, c2, c3, c4].map((x) => x.sig + ': ' + x.print).join(', ')}; the bar after k=26i: ${c3.bar})`);
+
+    // (an address that names a print is shown in it, and that print is the one the next surface has)
+    await P.evaluate(() => { location.hash = '#k=3333&print=commas'; }); await P.waitForFunction(() => window.fn.state().print === 'commas', null, { timeout: 15000 }).catch(() => null); await rest(P);
+    const d0 = await up(P);
+    await type(P, '2222', '2222'); const d1 = await up(P);
+    await P.evaluate(() => { location.hash = '#k=442'; }); await P.waitForFunction(() => window.fn.state().sig === '442', null, { timeout: 15000 }).catch(() => null); await rest(P);
+    const d2 = await up(P);
+    ok(d0.sig === '3333' && d0.print === 'commas' && d1.print === 'commas' && d2.print === 'commas' && d2.sig === '442',
+      'an address that names a print (k=3333&print=commas) is shown in it, and the surfaces after it keep it: one typed, and one put into the bar with no print named', `(${[d0, d1, d2].map((x) => x.sig + ': ' + x.print).join(', ')})`);
+
+    // (a frieze cannot show a print made of cells: it has the commas, and the print he wants is back with the next surface)
+    await pickPrint(P, 'chain'); await P.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(P, 2);
+    await P.evaluate(() => { location.hash = '#k=22i'; }); await P.waitForFunction(() => window.fn.state().sig === '22∞', null, { timeout: 15000 }).catch(() => null); await rest(P);
+    const f0 = await up(P);
+    await P.evaluate(() => { location.hash = '#k=3.'; }); await P.waitForFunction(() => window.fn.state().sig === '3•', null, { timeout: 15000 }).catch(() => null); await rest(P);
+    const f1 = await up(P);
+    await P.evaluate(() => { location.hash = '#k=2222'; }); await P.waitForFunction(() => window.fn.state().sig === '2222', null, { timeout: 15000 }).catch(() => null); await rest(P);
+    const f2 = await up(P);
+    ok(f0.print === 'commas' && f1.print === 'jets' && f2.print === 'chain',
+      'with the chainmail wanted, a frieze put into the bar (k=22i) has its commas and a rosette (k=3.) its Jets, neither having a chainmail; the surface after them (k=2222) is in the chainmail again', `(22∞: ${f0.print}; 3•: ${f1.print}; 2222: ${f2.print})`);
+    await ctx.close();
+
+    // (the address the page wrote opens anew on the very print it names)
+    const { ctx: c5, page: Q } = await openBare(desk, c3.bar);
+    await rest(Q);
+    const e = await up(Q);
+    const { ctx: c6, page: R } = await openBare(desk, '');
+    await R.waitForFunction(() => window.fn.state().print === 'jets', null, { timeout: 15000 }).catch(() => null);
+    const g = await up(R);
+    ok(e.sig === '26∞' && e.print === 'chain' && g.sig === '3333' && g.print === 'jets',
+      'the address the page wrote for the chainmail opens anew in the chainmail; and the page opened on no address at all is in the Jets, as it was', `(${c3.bar}: ${e.print}; no address: ${g.sig} in ${g.print})`);
+    await c5.close(); await c6.close();
+  }
+
+  // -- 17:19: "The rosette views, except for the dot, the center should stay in the center"
+  {
+    const VIEW = 2.88;
+    const jetsUp = (pg) => pg.waitForFunction(() => { const s = window.fn.state(), fl = window.fn.fluid(); return s.print === 'jets' && fl.ready && fl.active && !s.moving && !!window.fn.jets(); }, null, { timeout: 20000 }).then(() => true, () => false);
+    const frame = (pg) => pg.evaluate(() => {
+      const h = window.fn.disc.halfE(), s = window.fn.state(), m = window.fn.model(), V = m.st.view, c = 3.2;
+      const at = [V[0] * c + V[1] * c + V[2], V[3] * c + V[4] * c + V[5]];
+      return { sig: s.sig, zoom: s.zoom, at, off: Math.hypot(at[0], at[1]), far: Math.hypot(h[0] + Math.abs(at[0]), h[1] + Math.abs(at[1])), turn: Math.atan2(V[3], V[0]) };
+    });
+    const { ctx, page: P } = await open(desk, 'k=5.&print=jets', true, true);
+    await jetsUp(P);
+    const box = await P.locator('#c2').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const drag = async (dx, dy) => {
+      await P.mouse.move(cx + 30, cy + 20); await P.mouse.down();
+      for (let k = 1; k <= 20; k++) { await P.mouse.move(cx + 30 + (dx * k) / 20, cy + 20 + (dy * k) / 20); await P.waitForTimeout(12); }
+      await P.waitForTimeout(200); await P.mouse.up(); await rest(P); await P.waitForTimeout(350); await rest(P);
+    };
+    const wheelIn = async (n) => { await P.mouse.move(cx + 140, cy - 90); await P.keyboard.down('Control'); for (let k = 0; k < n; k++) { await P.mouse.wheel(0, -120); await P.waitForTimeout(40); } await P.keyboard.up('Control'); await rest(P); await P.waitForTimeout(200); await rest(P); };
+    const tried = [];
+    for (const [text, sig] of [['5.', '5•'], ['*3.', '*3•'], ['2.', '2•'], ['*.', '*•']]) {
+      await type(P, text, sig); await jetsUp(P);
+      await drag(170, -110);
+      const a = await frame(P);
+      await wheelIn(6);
+      const b = await frame(P);
+      await drag(-220, 140);
+      const c = await frame(P);
+      await P.evaluate(() => window.fn.setZoom(1)); await rest(P);
+      tried.push({ sig, a, b, c });
+    }
+    const worst = Math.max(...tried.flatMap((t) => [t.a.off, t.b.off, t.c.off]));
+    ok(tried.every((t) => t.a.sig === t.sig && t.b.zoom > 1.8) && worst < 1e-9,
+      'a rosette that has a centre keeps it in the middle of the picture (5•, ∗3•, 2•, ∗•): a drag does not move it, a pinch in about a place off the middle makes the picture larger about its centre, and a drag of the larger picture does not move it either', `(the centre is at most ${worst.toExponential(1)} from the middle; zoomed to ${tried.map((t) => t.b.zoom.toFixed(2)).join(', ')})`);
+
+    // (the slide that goes on is a turn about the centre: it turns, and the centre stays)
+    await type(P, '5.', '5•'); await jetsUp(P);
+    const t0 = await frame(P);
+    await P.evaluate(() => window.fn.goOn(true)); await P.waitForTimeout(700);
+    const t1 = await frame(P);
+    await P.evaluate(() => window.fn.goOn(false)); await rest(P);
+    const t2 = await frame(P);
+    ok(Math.abs(t1.turn - t0.turn) > 0.02 && t1.off < 1e-9 && t2.off < 1e-9,
+      'the slide that goes on turns 5• about its centre, which stays in the middle', `(turned ${(t1.turn - t0.turn).toFixed(3)} rad in 0.7 s; the centre ${t1.off.toExponential(1)} from the middle)`);
+
+    // (the plain plane has no centre: it slides as it did, inside the plane the page holds)
+    await type(P, '.', '•'); await jetsUp(P);
+    await P.evaluate(() => window.fn.setZoom(2)); await rest(P);
+    await drag(170, -110);
+    const d = await frame(P);
+    ok(d.sig === '•' && d.off > 0.2 && d.far <= VIEW + 1e-6,
+      'the plain plane (•), which keeps no point, slides as it did when it is zoomed in, and stays inside the plane the page holds', `(its point ${d.off.toFixed(3)} from the middle; the far corner at ${d.far.toFixed(4)})`);
+    await ctx.close();
+
+    // (an address that says otherwise is opened with the centre in the middle)
+    const { ctx: c2, page: A } = await open(desk, 'k=5.&print=commas&z=2&v=0.4_0.3_0', true, true);
+    await rest(A);
+    const g = await frame(A);
+    ok(g.sig === '5•' && g.off < 1e-9, 'an address that has a rosette\'s centre off the middle opens with it in the middle', `(${g.off.toExponential(1)} from the middle at zoom ${g.zoom})`);
+    await c2.close();
+  }
+
+  // -- 17:21: "the frames per second, you should be able to hide it using Command+D shortcut, this top line"
+  {
+    const { ctx, page: P } = await open(desk, 'k=3333&print=commas', true, true);
+    const apple = await P.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent || ''));
+    const key = apple ? 'Meta+d' : 'Control+d', other = apple ? 'Control+d' : 'Meta+d';
+    const line = () => P.evaluate(() => { const r = document.querySelector('.fps-row'), b = r.getBoundingClientRect(), s = document.getElementById('slot-main').getBoundingClientRect(); let kept = null; try { kept = localStorage.getItem('fn-topline'); } catch { /* none */ } return { h: b.height, shown: getComputedStyle(r).display !== 'none', on: window.fn.topline(), top: s.top, bottom: s.bottom, kept, title: document.getElementById('fps-meter').title }; });
+    await P.hover('#fps-meter'); await waitFrames(P, 2);
+    const a = await line();
+    await P.mouse.move(600, 500);
+    await P.keyboard.press(other); await waitFrames(P, 3);
+    const a2 = await line();
+    await P.keyboard.press(key); await waitFrames(P, 3);
+    const b = await line();
+    await P.keyboard.press(key); await waitFrames(P, 3);
+    const c = await line();
+    ok(a.shown && a.on && a.h === 16 && a2.shown && !b.shown && !b.on && b.h === 0 && b.kept === '0' && Math.abs(a.top - b.top - 16) < 1.5 && c.shown && c.on && c.kept === null && Math.abs(c.top - a.top) < 1.5 && new RegExp((apple ? '⌘D' : 'Ctrl\\+D') + ' puts this line away').test(a.title),
+      `${apple ? 'Command' : 'Ctrl'}+D puts the top line away (it takes no room: the picture stands 16 px higher), and the same key brings it back; the line's own note says so; the other of the two keys with D does nothing`, `(the picture's top: ${a.top.toFixed(0)}, ${b.top.toFixed(0)}, ${c.top.toFixed(0)} px; the note ends "${a.title.slice(-52)}")`);
+
+    // (this browser keeps it: the page opened again has no top line, and the key brings it back)
+    await P.keyboard.press(key); await waitFrames(P, 3);
+    await P.reload({ waitUntil: 'load' }); await P.waitForFunction(() => window.fn && window.fn.state); await waitFrames(P, 4);
+    const d = await line();
+    // (a key typed into the field is the same key)
+    await P.focus('#custom-in'); await P.keyboard.press(key); await waitFrames(P, 3);
+    const e = await line();
+    const fits = await P.evaluate(() => { const s = document.getElementById('slot-main').getBoundingClientRect(); return s.height > 200 && s.bottom <= innerHeight; });
+    ok(!d.shown && !d.on && d.kept === '0' && e.shown && e.on && e.kept === null && fits,
+      'the page opened again in the same browser has the line put away as he left it, and the key brings it back, also while the field has the keyboard', `(opened again: ${d.shown ? 'shown' : 'away'}; after the key: ${e.shown ? 'shown' : 'away'})`);
+    await ctx.close();
+  }
+
+  // -- 17:30: "The half plane view I see at star six four two ... It's too fast. Needs to be maybe thirty percent slower"
+  {
+    const { ctx, page: P } = await open(desk, 'k=*642&print=commas&chart=uhp', true, true);
+    await rest(P);
+    await P.evaluate(() => window.fn.goOn(true)); await P.waitForTimeout(300);
+    const half = await P.evaluate(() => ({ chart: window.fn.state().chart, v: (window.fn.play() || {}).v }));
+    await P.evaluate(() => window.fn.goOn(false)); await rest(P);
+    await P.evaluate(() => window.fn.setChart('disc')); await rest(P);
+    await P.evaluate(() => window.fn.goOn(true)); await P.waitForTimeout(300);
+    const discV = await P.evaluate(() => (window.fn.play() || {}).v);
+    await P.evaluate(() => window.fn.goOn(false)); await rest(P);
+    ok(half.chart === 'uhp' && Math.abs(half.v - 0.45 * 0.45) < 1e-9 && Math.abs(discV - 0.45) < 1e-9 && Math.abs(half.v / (0.45 * 0.65) - 0.7) < 0.01,
+      'the slide that goes on is 0.7 as fast in the half-plane as it was there (∗642: 0.2025 units a second, where it was 0.2925), and in the disc as fast as it was (0.45)', `(half-plane ${half.v}, disc ${discV})`);
+    await ctx.close();
+  }
+  ok(errors.length === err0, 'no error was logged', errors.slice(err0).join(' | '));
 }, 8);
 
 // ---- dark

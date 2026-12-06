@@ -2241,3 +2241,71 @@ Jets' drawing coasting like one (16:45); a video for Twitter (16:59); and the ol
 with the scissors, 5 Dec 00:02; a two-finger turn in Chrome on a Mac, 4 Dec 23:02; the weave of `∗2223` in more
 colours, 4 Dec 14:19; Pebbles on `2∗2`, 4 Dec 15:06). Left to the other session, as before: 16:33, 16:42, 16:49,
 16:55 and 16:56, 17:02.
+
+## Sat 5 Dec 2026, 17:19 to 17:30, four of his notes with the page open: the print that stays, a rosette's centre, the top line, the half-plane's speed
+
+(Session `cca6d512`, on the Intel. Spoken notes; each has two transcripts, which agree but for small words. README,
+"The print stays; a rosette keeps its centre; ⌘D puts the top line away; a slower half-plane".)
+
+> (17:19) The rosette views, except for the dot, the, the center should stay in the center, so it shouldn't allow
+> me to go, uh, to move the center. Also, I'm seeing this in the jets. I'm seeing, uh, some dots appear on the
+> edges, so there's some kind of overload, overflow bug in the simulator
+
+→ Every rosette but `•` keeps its point in the middle of the picture: a drag moves nothing, a pinch or the wheel
+makes the picture larger about its centre, the slide that goes on turns it about its centre. `•` slides as it
+did. The dots were sparks, the bright specks of that morning's ask, sitting on the dark ground outside the round
+pool that the picture then showed whole; a spark is drawn wherever the flow takes it, and nothing overflowed.
+Since his note of 17:03 was built (18:50) the pool's rim is out of the picture, and nothing was changed for this.
+
+> (17:21) On the, uh, computer, the frames per second, you should be able to hide it using Command+D shortcut,
+> this top line
+
+→ ⌘D (Ctrl+D where there is no ⌘) puts the line away and brings it back. It takes no room while away, the count
+goes on behind it, and the browser keeps it away for the next visit. The line's tooltip names the key.
+
+> (17:25) I just switched to a different, uh, orbifold, and it used to have jet selected, but then it switched to
+> Voronoi. There should be some persistence. So when I choose the pattern type, when I switch the orbifold, it
+> reuses the same pattern type for the next one.
+
+→ What he met, replayed on the build of 17:23: the page then opened in the chainmail; a rosette typed came up in
+the Jets, having no chainmail, and the next surface typed (`∗642`) went back to the chainmail. The Jets became the
+page's own print at 18:10 (his note of 16:31), and those steps keep them since. What was still wrong: a print
+chosen from the list was lost by an address with no print in it, in the bar or by a link. Now every surface comes
+up in the print he wants, however it comes; only an address that names a print shows another; and every address
+the page writes names its print. An address with no print in it opens in the Jets, where my choice of that
+afternoon had kept it in the chainmail. Six links of two other pages that stand by pictures of the chainmail
+(Why Fenchel–Nielsen, Orbifold weaves in depth) name the chainmail now.
+
+> (17:30) The half plane view I see at, uh, star six four two, uh, I think it could be... It's too fast. Needs to
+> be maybe thirty percent slower.
+
+→ The slide that goes on is 0.69 as fast in the half-plane as it was: 0.2025 units a second for 0.2925. The disc
+is as it was.
+
+**His to judge:** the print he chose coming back after a surface that cannot show it (Voronoi chosen, a rosette in
+the Jets, the next surface in the chainmail again: his steps, but by his own choice), where the print last in
+sight could stay instead; the print not kept between visits; the 88 links of the list of supported surfaces, which
+name no print, opening in the Jets; every address longer by its print; `∗•` held with the others, though a slide
+along its mirror would keep its symmetry; a drag on a rosette doing nothing, where it could turn it; the zoom
+about the centre; the line staying away between visits with nothing on the page to say so; "too fast" read as the
+slide that goes on and not the coast after a drag, and slowed for every surface in the half-plane.
+
+**Found on the way:** the check "a tap on a cone point of the figure lands on it" failed in 2 of 19 whole runs
+that day on the mini, reading the choice two frames after the tap; it waits for the choice now. Two of the 62
+unit tests of Orbifold weaves in depth fail, and failed before this: they hold this page's Weave to the study's
+numbers of 3 Dec, and the Weave has changed since.
+
+**Checked.** On the mini: `node --test`, 699 of 699; the whole of `tools/check.mjs`, 1184 checks in 74 sections, 1167 of the 1167 judged there pass and 17 are `n/a` (frame timing). The new section has 14
+checks, and twenty older ones that said the old rules say the new. On the Intel: the new section; his steps
+replayed on the build of 17:23 and on this one; the tutorial's own check (34 of 34) and the study's (68 of 68).
+
+**Not tried:** a real phone, the iPad, Safari (⌘D was pressed in Chrome only); the 120 Hz run on the mini, skipped
+at his word of 3 Dec.
+
+**Still open in this session:** room for a wide screen, the controls at the side (16:22; built, not yet shipped);
+two fingers in the Jets' drawing coasting like one (16:45); specks that stay in the Jets (17:22); a video for
+Twitter (16:59); and the older four (the cuffs shown only with the scissors, 5 Dec 00:02; a two-finger turn in
+Chrome on a Mac, 4 Dec 23:02; the weave of `∗2223` in more colours, 4 Dec 14:19; Pebbles on `2∗2`, 4 Dec 15:06).
+Not this session's: 17:17, a request to gyroscope's sessions (Orbifolds in the wild mirrored on GitHub Pages);
+17:28, the half-plane's smoothness wanted everywhere, which is speed, the other session's work, as are 16:33,
+16:42, 16:49, 16:55 and 16:56, 17:02.

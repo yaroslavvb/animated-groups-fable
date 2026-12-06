@@ -158,9 +158,9 @@ let patZoom = 1, frameZoomChanged = false, zKeyHeld = false;
 const isTypingTarget = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable));
 /** The picture is where he put it again (a drag, Centre, a Cut, another slider): the line about the slide goes. */
 const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
-// the print: the chainmail (what an address that names no print shows: his ask of Mon 30 Nov 2026, "make the
-// chainmail setting the default visualizer") or commas (plain: his ask of 29 Nov); the commas' angles, sizes and
-// outlines. What the page opens in with no address is HOME_PRINT, below.
+// the print: the chainmail (his ask of Mon 30 Nov 2026, "make the chainmail setting the default visualizer") or
+// commas (plain: his ask of 29 Nov); the commas' angles, sizes and outlines. What the page opens in, and what an
+// address that names no print shows, is the print he wants: HOME_PRINT and printWant, below.
 const print = { kind: 'chain', theta: [], size: [], polys: [], corner: [], cornerSize: [] };
 /**
  * The prints the pattern can be drawn in (his ask of Wed 2 Dec 2026: "instead of Voronoi, have a clickable thing ...
@@ -169,7 +169,8 @@ const print = { kind: 'chain', theta: [], size: [], polys: [], corner: [], corne
  */
 const PRINTS = ['chain', 'commas', 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets'];
 /**
- * The print a surface opens in when nothing names one: the chainmail, and for a frieze the commas (his note, Fri 4 Dec
+ * The print a surface has where the one he wants cannot show it (a rosette), and the one the simplified page's
+ * addresses leave unsaid: the chainmail, and for a frieze the commas (his note, Fri 4 Dec
  * 2026: "There are some groups like freeze groups which only have one nice visualization, commas. So ... those special
  * case visualizations should default to the working one because the rest aren't working"). A strip has no room for the
  * prints made of cells or of bands: of ∞∞, ∞× and ∞∗ they draw the same plain stripes, and of ∗∞∞, 22∞ and 2∗∞ rings,
@@ -194,19 +195,24 @@ const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'je
 /** A print this surface cannot be drawn in at all (a rosette's: all but its three, and without a fluid all but the commas). */
 const noPrintOn = (model, kind) => isRosette(model) && (kind !== 'commas' && (!(kind === 'fluid' || kind === 'jets') || !rosetteFlows(model)));
 /**
- * The print the page opens in when no address says otherwise, and the one a surface typed or picked comes up in
+ * The print the page opens in when no address names one, and the one a surface typed or picked comes up in
  * until he chooses another: the Jets (his note of Sat 5 Dec 2026, 16:31: "Make the jets the default view, so when I
- * open the app, it opens in jets right away"). It was the chainmail since Mon 30 Nov. An address that names no print
- * still shows the chainmail (defaultPrintOf), as every address written before that day does: what an address shows
- * does not change under it. The simplified page keeps the chainmail; so does a browser with no WebGL2, where no
- * fluid can run (the boot, at the foot of this file, sees to that once the pictures' canvases are known).
+ * open the app, it opens in jets right away"). It was the chainmail since Mon 30 Nov. The simplified page keeps the
+ * chainmail; so does a browser with no WebGL2, where no fluid can run (the boot, at the foot of this file, sees to
+ * that once the pictures' canvases are known).
  */
 const HOME_PRINT = SIMPLE ? 'chain' : 'jets';
 /**
- * The print he wants: the one he chose from the list, or an address named (the chainmail, if it named none), or else
- * the print the page opens in. It is the print that is up (print.kind), but for a frieze it may not show: there the
- * commas are up in place of a print made of cells or bands, and the print he wants comes back with the next surface
- * that is no frieze.
+ * The print he wants: the one he chose from the list, or the one an address named, or else the print the page opens
+ * in. Every surface comes up in it, by whatever way it comes: typed, picked from the book, put up from the sheet, or
+ * as an address that names no print (his note of Sat 5 Dec 2026, 17:25: "I just switched to a different orbifold,
+ * and it used to have jets selected, but then it switched to Voronoi. There should be some persistence. So when I
+ * choose the pattern type, when I switch the orbifold, it reuses the same pattern type for the next one"). Until
+ * that day an address with no print in it showed the chainmail and made the chainmail the print he wants: the one
+ * way a surface could come that lost his choice. So that an address still says all of what it shows, the page's
+ * own addresses name their print always (fullAddress).
+ * It is the print that is up (print.kind), but for a frieze it may not show: there the commas are up in place of a
+ * print made of cells or bands, and the print he wants comes back with the next surface that is no frieze.
  */
 let printWant = HOME_PRINT;
 const poorOnFrieze = (kind) => kind !== 'commas' && kind !== 'fluid' && kind !== 'jets';
@@ -287,6 +293,15 @@ function promote(item) {
 }
 
 const latencyMeter = createLatencyMeter({ capacity: 300 });
+// The top line, the rate and the skips, is put away with Command+D and brought back with it (his note of Sat 5 Dec
+// 2026, 17:21: "On the computer, the frames per second, you should be able to hide it using Command+D shortcut, this
+// top line"); Ctrl+D on a keyboard with no Command key. The browser's own use of the key, a bookmark, is given up
+// for it on this page. Put away, the line takes no room, and the counts go on behind it: brought back, it shows what
+// was counted meanwhile. This browser keeps how he left it.
+const TOPLINE_KEY = 'fn-topline';
+const APPLE_KEYS = /Mac|iPhone|iPad|iPod/.test((typeof navigator !== 'undefined' && (navigator.platform || navigator.userAgent)) || '');
+const TOPLINE_HINT = ` ${APPLE_KEYS ? '\u2318D' : 'Ctrl+D'} puts this line away, and brings it back.`;
+let toplineOff = false;
 const fpsBtn = $('fps-meter'), fpsCanvas = $('fps-c');
 const fpsCtx = fpsCanvas && fpsCanvas.getContext ? fpsCanvas.getContext('2d') : null;
 const FPS_W = 300, FPS_H = 16;
@@ -546,13 +561,13 @@ function syncLatencyMeta() {
   const scr = screenHz();
   const screenTxt = screenRateNote(scr.hz, { paceHz: scr.paceHz, every: scr.every, phone: SYNC_ANDROID });
   if (st.n === 0) {
-    fpsBtn.title = `Frames a second while the pattern or the surface moves, then the screen's refresh rate, then the skips. ${screenTxt} ${syncTxt} Click to reset.`;
-    fpsBtn.setAttribute('aria-label', `Frames a second: nothing has moved yet. ${screenTxt} ${syncTxt} Click to reset.`);
+    fpsBtn.title = `Frames a second while the pattern or the surface moves, then the screen's refresh rate, then the skips. ${screenTxt} ${syncTxt} Click to reset.${TOPLINE_HINT}`;
+    fpsBtn.setAttribute('aria-label', `Frames a second: nothing has moved yet. ${screenTxt} ${syncTxt} Click to reset.${TOPLINE_HINT}`);
     return;
   }
   // ("came late", not "skips": the note has one count of skips, the sync mark's. This one is the frame clock's part of
   // it within the last frames timed, and stays 0 for a picture handed over late in a frame that came on time.)
-  const msg = `${fmtFps(st.recentFps)} frames a second over the last ${st.recentN} frames of motion (pattern & surface). Of the last ${st.n} (${st.skips} of them came late): worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). ${screenTxt} ${syncTxt} Click to reset.`;
+  const msg = `${fmtFps(st.recentFps)} frames a second over the last ${st.recentN} frames of motion (pattern & surface). Of the last ${st.n} (${st.skips} of them came late): worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). ${screenTxt} ${syncTxt} Click to reset.${TOPLINE_HINT}`;
   fpsBtn.title = msg;
   fpsBtn.setAttribute('aria-label', msg);
 }
@@ -586,7 +601,23 @@ function endStreak(stream) {
     metaDirty = false;
   }
 }
+function setTopline(on, keep = true) {
+  toplineOff = !on;
+  rootEl.classList.toggle('no-topline', toplineOff);
+  if (keep) { try { if (toplineOff) localStorage.setItem(TOPLINE_KEY, '0'); else localStorage.removeItem(TOPLINE_KEY); } catch { /* nothing kept */ } }
+  if (!toplineOff) { sizeLatencyCanvas(); metaDirty = true; }
+  // (the pictures stand a line higher or lower: the main one is fitted to the window anew)
+  if (typeof fitMain === 'function') fitMain();
+  return !toplineOff;
+}
 if (fpsBtn) {
+  try { if (localStorage.getItem(TOPLINE_KEY) === '0') { toplineOff = true; rootEl.classList.add('no-topline'); } } catch { /* nothing kept */ }
+  window.addEventListener('keydown', (ev) => {
+    if (ev.code !== 'KeyD' && ev.key !== 'd' && ev.key !== 'D') return;
+    if (ev.altKey || ev.shiftKey || !(APPLE_KEYS ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey)) return;
+    ev.preventDefault();                                                   // (no bookmark)
+    if (!ev.repeat) setTopline(toplineOff);
+  });
   fpsBtn.addEventListener('click', () => {
     latencyMeter.reset();
     syncMon.reset();
@@ -2038,9 +2069,12 @@ function stepGlide(t, dtMs = NaN) {
  *   MS           how long a played generator takes: MS[0] + MS[1] for a half-turn in place, and MS[2] more for each
  *                unit of length the middle goes; MS[3] at most
  *   V            the slide that goes on: units of length a second (on an iPad about 85 px a second in the middle)
+ *   UHP          ... and this part of it in the half-plane, where the same slide passes more of the picture: 0.65
+ *                since Sat 5 Dec 2026 in the small hours, and 0.45 since his note of that day, 17:30, at ∗642 in
+ *                the half-plane: "It's too fast. Needs to be maybe thirty percent slower"
  *   INK_FLAT     ... and this many times as fast where a flat surface is shown in ink (goSpeed)
  */
-const PLAY = { REACH_PX: 26, REACH_MIN: 0.12, REACH_MAX: 1.3, SWING_MAX: 24, MS: [520, 420, 110, 3200], V: 0.45, UHP: 0.65, INK_FLAT: 2 };
+const PLAY = { REACH_PX: 26, REACH_MIN: 0.12, REACH_MAX: 1.3, SWING_MAX: 24, MS: [520, 420, 110, 3200], V: 0.45, UHP: 0.45, INK_FLAT: 2 };
 /** The order of what the picture lists as f, as draw2 hands the orders to the disc: a cone point's, a corner's of a mirror; 0 for what has no mark. */
 const orderAt = (f) => {
   const nF = feats.length;
@@ -4187,7 +4221,9 @@ function fullAddress() {
   const base = encode(m), tok = endTokens(m), f = freshOf(base, tok), parts = [base];
   if (m.kind === 'H' && chartKind !== 'disc') parts.push('chart=' + chartKind);
   if (m.kind === 'S' && sphereChart !== 'globe') parts.push('chart=' + sphereChart);
-  if (print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);  // (a bare address shows the chainmail; of a frieze, the commas; of a rosette, the Jets)
+  // (the print, always: an address that names none shows the print its reader wants, printWant. The simplified page
+  // has one print it opens in, and says only another)
+  if (!SIMPLE || print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);
   if (marksOn() !== marksDefault()) parts.push('marks=' + (marksOn() ? 1 : 0));   // (the marks of the group: said only where they are not as the print has them)
   if (print.kind === 'jets' && fluid.getJetsLook() === 'fill') parts.push('jets=fill');   // (the Jets' even ink that stays: said only while it is on; flashes that fade are how they open)
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
@@ -4238,7 +4274,8 @@ function address() {
   addrLast = a;
   try { history.replaceState(null, '', '#' + a); } catch { /* a sandboxed frame may refuse; the page works without */ }
   // (the simplified page: the full one opens on this very state, with Decompose pressed as it is here)
-  if ($('full')) { const d = decFlag(); $('full').href = FULL + '#' + a + (d ? '&' + d : ''); }
+  // (... and in this very print, which the simplified page's own address leaves unsaid where it is the chainmail)
+  if ($('full')) { const d = decFlag(); $('full').href = FULL + '#' + a + (/(^|&)print=/.test(a) ? '' : '&print=' + print.kind) + (d ? '&' + d : ''); }
   if (framed) { try { window.parent.postMessage({ type: 'ss-hash', hash: '#' + a.replace(/[^A-Za-z0-9_.=&/-]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')) }, '*'); } catch { /* no page around this one that listens */ } }
 }
 /** ... or soon: while something is dragged, three times a second at most (browsers refuse more) */
@@ -4254,7 +4291,7 @@ function lookOf(hash, model) {
     zoom: Number.isFinite(zv) && zv > 0 ? clampPatZoom(zv) : 1,
     sphereChart: sphereChartOf(hash),
     named: PRINTS.includes(q.get('print')),
-    print: PRINTS.includes(q.get('print')) ? q.get('print') : defaultPrintOf(model), theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
+    print: PRINTS.includes(q.get('print')) ? q.get('print') : null, theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
     eye: (eye.length === 3 || eye.length === 4) && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -Math.PI / 2, Math.PI / 2), zoom: lim(eye[2], 0.45, 3.5), roll: eye.length === 4 ? eye[3] : 0 } : { ...EYE0 },
     g: q.get('g') || '', s: q.get('s') || '', tabNamed: q.has('tab'), tab: q.has('tab') ? (q.get('tab') === 'surface' ? 'surface' : 'pattern') : defaultTabOf(model),
     dec: q.has('dec') ? q.get('dec') !== '0' : decByDefault(model, !!q.get('s')), info: q.has('info') && q.get('info') !== '0' && q.get('info') !== '', infoAt: q.get('info') && q.get('info') !== '1' ? q.get('info') : null,
@@ -4351,11 +4388,12 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
     print.polys = [];
   }
   print.theta = look ? look.theta : new Array(n).fill(0);
-  // (an address: its print, and the print he wants is the one it names, or the chainmail. A surface typed or picked:
-  // the print he wants, but a frieze that print cannot show is put into the commas)
+  // (an address that names a print: that print, and it is the print he wants from then on. Anything else, an address
+  // that names none or a surface typed or picked: the print he wants, but a frieze that print cannot show is put
+  // into the commas)
   // (a rosette has three prints, or one: anything else, named by an address or wanted from the surface before, gives
   // way to the print it opens in)
-  if (look) { print.kind = noPrintOn(m, look.print) ? defaultPrintOf(m) : look.print; printWant = look.named ? look.print : 'chain'; }
+  if (look && look.named) { print.kind = noPrintOn(m, look.print) ? defaultPrintOf(m) : look.print; printWant = look.print; }
   else print.kind = noPrintOn(m, printWant) ? defaultPrintOf(m) : isFrieze(m) && poorOnFrieze(printWant) ? 'commas' : printWant;
   // (an address: its tab, and of a bad orbifold whose address names none, the Surface, put there by the page)
   if (look) { setMain(look.tab, true); setDecompose(look.dec, true); setInfo(look.info, true, look.infoAt); tabForBad = m.kind === 'B' && !look.tabNamed && look.tab === 'surface'; }
@@ -4366,7 +4404,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   // overlap-free Kagome is impossible on the new surface (explicit URL hashes with print=kagome are still honoured).
   if (print.kind === 'kagome') {
     const ks = evalKagomeStatus(true);
-    if (!look && !ks.ok) { print.kind = 'weave'; printWant = 'weave'; }
+    if (!(look && look.named) && !ks.ok) { print.kind = 'weave'; printWant = 'weave'; }
   }
   // (every feature has its cell, the ends of handles too: any surface can be shown in any of the prints)
   listed(print.kind);
@@ -4930,8 +4968,8 @@ loop.bindVisibility(document, {
 // (the screen's own count: where the address asks for it, or says not to; otherwise as this browser last had it)
 { let kept = false; try { kept = localStorage.getItem(SCREEN_KEY) === '1'; } catch { /* nothing kept */ } if (syncCfg.screen !== null) setScreenWatch(syncCfg.screen); else if (kept) setScreenWatch(true, { keep: false }); }
 { const asked = [toyOf(location.hash), toyOf(location.search)].find((t) => t !== null); setToy(asked !== undefined ? asked : false, { quiet: true }); }
-// (no address: the page opens in the print it is at home in, the Jets; without WebGL2 no fluid runs, and it opens in
-// the chainmail as it did)
+// (no address, or one that names no print: the page opens in the print it is at home in, the Jets; without WebGL2
+// no fluid runs, and it opens in the chainmail as it did)
 if (printWant === 'jets' && !chainGl) printWant = 'chain';
 { const d = decode(location.hash); if (d) openLook(d, location.hash); else load(makeModel([3, 3, 3, 3])); }
 sizeLatencyCanvas();
@@ -5185,6 +5223,9 @@ skipLog.onViewChange('init');
 
 registerApi({
   skipLog: skipLog.api(),
+  /** The top line: is it on the page, and put it there or away (as Command+D does). */
+  topline: () => !toplineOff,
+  setTopline: (on, keep = true) => setTopline(!!on, keep),
   choose: (k) => choose(k),
   setChart,
   setZoom,

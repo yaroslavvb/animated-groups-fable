@@ -71,6 +71,15 @@ node tools/check.mjs --url https://yaroslavvb.github.io/animated-groups-fable/or
 - **Data:** `audit-today.mjs` needs Chrome, Playwright, `cwebp` and `dwebp`. Three are batch work, best run on a separate machine: `census.mjs all` ran in 3.4 min with 8 workers (`census.json` `run.ready`); `rules-sweep.mjs` ran five jobs at a time under Node 26 and was then merged (`rules.json` `provenance`); `three-always.mjs` makes about 2,000 walks. For words alone, rerun `node tools/census.mjs summary --log RES/build/census/run-census.log` (it reads the run's output in RES; without `--log` it writes `run: null`) or `node tools/rules-sweep.mjs merge --in RES/build/rules-sweep/out2` (the full rerun it was merged from; the default `out/` holds an earlier run).
 - **Ship:** commit and push `main` (Pages serves `docs/`). The Spacesheep copy is private: copy `docs/orbifold-weaves-in-depth/` to `~/drive.unsynced/artifacts/orbifold-weaves/site/` and run `~/git0/flush-util/sheep publish site --name '…'` from its parent (the ledger knows the space; `--dry-run` first). Being private, the viewer's address shows a sign-in page to `check.mjs --url` unless signed in.
 
+**Sat 5 Dec 2026:** the row "Voronoi chainmail (the default print)" of the table of prints links
+`…#k=3333&print=chain`, where it linked `…#k=3333`. An address with no print in it opens the Fenchel–Nielsen page
+in the Jets since that day (its README, "The print stays"). Changed in `data/tables/prints.html`,
+`tools/audit-today.mjs` and `data/facts/today.json`; the served page differs by that one link. The row's words
+are as they were: the study describes the page at commit `80d2ecee`, where the chainmail was the print it opened
+in. Found then: `npm test` passes 60 of 62. The two that fail (`sceneOf says why it cannot`, and `'window'
+against data/facts/today.json`) hold the page's Weave to the study's numbers of 3 Dec, and the Weave has changed
+since (ten colours for eight; lines on the flat **2222**). Not fixed here.
+
 ## Choices he has not judged
 
 - A private Spacesheep space.

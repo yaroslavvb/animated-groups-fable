@@ -81,6 +81,14 @@ The plain link to the page, with no state, goes to Spacesheep. The foot of the t
 [Pairs of pants](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-simple.html), the page in three
 steps that he asked the page's own session for the same afternoon, opened on `o33`.
 
+**A link to a state names the chainmail** (`&print=chain`) since Sat 5 Dec 2026. The tutorial's pictures show the
+page in the chainmail, and when they were taken an address with no print in it meant the chainmail. Since his
+note of that day, 17:25 (the page's README, "The print stays"), such an address opens in the print the page
+opens in, the Jets. `build.mjs` adds the print to the three ways' links, and `tools/check.mjs` holds the links to
+it and, with `--links`, the page they open to the chainmail. The five links of the served page were changed as
+the build now writes them, without a whole build: the drawings are made with the page's engine as it was on
+1 Dec, and `npm run build` would draw them anew with the engine as it is.
+
 ## Choices of mine he has not judged
 
 - "Coordinate chart" read as a chart on the space of shapes (Teichmüller space); the chart on the surface itself
