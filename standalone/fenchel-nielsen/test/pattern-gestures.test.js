@@ -573,9 +573,18 @@ function twoFingerHand(t, opts, per, lift = {}) {
   const ev = (type, k) => canvas.emit(type, { type, pointerId: k + 1, pointerType: 'touch', clientX: at[k][0], clientY: at[k][1], target: canvas });
   ev('pointerdown', 0); ev('pointerdown', 1);
   for (let i = 0; i < frames; i++) {
-    clock.now += 16;
-    // (per: how far each finger goes in a frame, or where each is at a frame: (finger, frame) => [x, y])
-    for (const k of [0, 1]) { if (typeof per === 'function') at[k] = per(k, i + 1); else { at[k][0] += per[k][0]; at[k][1] += per[k][1]; } ev('pointermove', k); }
+    clock.now += 16 - (lift.apart || 0) + (lift.pause && lift.pause[0] === i + 1 ? lift.pause[1] : 0);
+    // (per: how far each finger goes in a frame, or where each is at a frame: (finger, frame) => [x, y].
+    // lift.apart: the second move of a frame comes so many ms after the first, as on a busy page; lift.swap: the
+    // two come in the other order in every second frame; lift.quiet: a finger that has not moved sends no move, as
+    // a finger at rest on glass sends none; lift.pause: [frame, ms], so much longer before that frame's moves)
+    const order = lift.swap && i % 2 ? [1, 0] : [0, 1];
+    order.forEach((k, j) => {
+      const was = at[k].slice();
+      if (typeof per === 'function') at[k] = per(k, i + 1); else { at[k][0] += per[k][0]; at[k][1] += per[k][1]; }
+      if (j === 1 && lift.apart) clock.now += lift.apart;
+      if (!(lift.quiet && was[0] === at[k][0] && was[1] === at[k][1])) ev('pointermove', k);
+    });
     if (!(lift.unstepped && i === frames - 1)) D.step(clock.now, 16);
   }
   if (lift.rest) clock.now += lift.rest;
@@ -880,3 +889,51 @@ test('a pen that trembles in its place and lifts has tapped; one that goes away 
   const back = hand('pen', [[216, 220], [222, 220], [216, 220], [210, 220]]);
   assert.equal(back.taps.length, 0);
 });
+
+// Sun 6 Dec 2026. A mark of the pair is where it stands after BOTH fingers' moves of a frame. The marks were told
+// apart by the clock ("less than 3 ms after the last"); on a busy page the second finger's move comes later than
+// that, a half-moved pair was kept, and the run read from it was up to a tenth too fast (one whole run of the browser
+// check in six, with ten browsers at work, had a run 12 % long). They are told apart by which finger moved.
+test('the pair\'s speed is read from whole frames: the second finger\'s move may come late, first, seldom, or not at all', (t) => {
+  const clock = { now: 1000 };
+  t.mock.method(globalThis.performance, 'now', () => clock.now);
+  const due = runPx(0.5) / 100;
+  for (const apart of [2, 5, 11]) {
+    const a = twoFingerHand(t, { kind: 'E' }, [[8, 0], [8, 0]], { clock, apart });
+    assert.ok(Math.abs(a.run[0] - due) < 1e-9, `the second move ${apart} ms after the first: the run is ${a.run[0]}, due ${due}`);
+    assert.ok(Math.abs(a.hand[0] - 0.96) < 1e-9, 'and under the hand the picture went as far as the fingers');
+    // (fingers that part a little as they slide: 7 and 9 px a frame, the point between them 8)
+    const b = twoFingerHand(t, { kind: 'E' }, [[7, 0], [9, 0]], { clock, apart });
+    assert.ok(Math.abs(b.run[0] - due) < 1e-9, `parting a little, ${apart} ms apart: ${b.run[0]}, due ${due}`);
+    const c = twoFingerHand(t, { kind: 'E' }, [[7, 0], [9, 0]], { clock, apart, swap: true });
+    assert.ok(Math.abs(c.run[0] - due) < 1e-9, `the two in either order, ${apart} ms apart: ${c.run[0]}, due ${due}`);
+  }
+  // a turn, the second finger's move 5 ms after the first: as fast as the hand turned
+  const w = twoFingerHand(t, { kind: 'E' }, goRound(210, 220, 40, 0.1), { clock, apart: 5 });
+  assert.ok(Math.abs(w.spun - spinRad(0.1 / 16, reachOf(200, 200))) < 1e-9, `a turn, 5 ms apart: ${w.spun}`);
+  // a finger at rest sends no moves: the other's moves are the pair's, the last of them too
+  const one = twoFingerHand(t, { kind: 'E' }, goRoundOne(170, 220, 80, 0.1), { clock, quiet: true });
+  assert.ok(Math.abs(one.spun - spinRad(0.1 / 16, reachOf(160, 200))) < 1e-9, `one finger round another that sends nothing: ${one.spun}`);
+  assert.ok(runTurns(one).every((x) => Math.hypot(x.p[0] + 0.4, x.p[1]) < 1e-9), 'about the finger that stayed');
+  const z = twoFingerHand(t, { kind: 'E' }, [[0, 0], [9, 0]], { clock, quiet: true });
+  assert.equal(z.ran, 0, 'one finger leaves another that sends nothing: a zoom, which stays');
+  assert.ok(z.rig.zooms.length >= 12 && Math.abs(z.hand[0] - 0.54) < 1e-9, 'and under the hand it was made whole');
+  // a finger that moves in every second frame only, twice as far: each mark kept is a true stand of the pair. The
+  // point between them goes 4 px in one frame and 12 in the next; the last five frames before they let go are
+  // 12, 4, 12, 4, 12: 44 px in 80 ms
+  const seldom = twoFingerHand(t, { kind: 'E' }, (k, i) => (k === 0 ? [170 + 8 * i, 220] : [250 + 16 * Math.floor(i / 2), 220]), { clock, quiet: true });
+  assert.ok(Math.abs(seldom.run[0] - runPx(44 / 80) / 100) < 1e-9, `a finger that moves seldom: ${seldom.run[0]}, due ${runPx(44 / 80) / 100}`);
+  // and where both were moving, a move of one finger alone just before they let go is not read (the other's never came)
+  const tail = twoFingerHand(t, { kind: 'E' }, (k, i) => (k === 1 && i === 12 ? [250 + 8 * 11, 220] : [(k ? 250 : 170) + 8 * i, 220]), { clock, quiet: true });
+  assert.ok(Math.abs(tail.run[0] - due) < 1e-9, `one finger's last move alone: ${tail.run[0]}, due ${due}`);
+  // (nor where one finger had moved alone at the start, two frames, before the other joined it: what counts is
+  // whether the other was moving at the end)
+  const late = twoFingerHand(t, { kind: 'E' }, (k, i) => (k === 0 ? [170 + 8 * i, 220] : [250 + 8 * Math.max(0, Math.min(i, 11) - 2), 220]), { clock, quiet: true });
+  assert.ok(Math.abs(late.run[0] - due) < 1e-9, `a finger that joined late, and the other's last move alone: ${late.run[0]}, due ${due}`);
+  // the last move of a finger that goes round one at rest IS read, though it is held back until the pair lets go:
+  // after a pause of 60 ms it makes one more move and lifts. The hand was moving as it let go (a tenth of a radian
+  // in the 76 ms before), and the turn runs on from that speed; read without that move, the hand had rested 76 ms
+  const last = twoFingerHand(t, { kind: 'E' }, goRoundOne(170, 220, 80, 0.1), { clock, quiet: true, pause: [12, 60] });
+  assert.ok(runTurns(last).length > 20 && Math.abs(last.spun - spinRad(0.1 / 76, reachOf(160, 200))) < 1e-9, `the last move after a pause: ${last.spun}, due ${spinRad(0.1 / 76, reachOf(160, 200))}`);
+});
+

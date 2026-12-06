@@ -2607,3 +2607,34 @@ corners under the Twist; this entry's commit lies on top of it. Its field too, o
 `o2`, with the specks too large there ("check the sizes, the scales, across all groups", 23:35, 23:44, 23:48,
 23:53; the specks are this session's work of 17:22, and their size follows the fluid's scale, which is what he
 asks to be made even), and a skip on each fast swipe of `∗642` in the half-plane (23:38).
+
+
+## Sat 5 Dec 2026, 23:40: the ⓘ's sheet is a little too translucent
+
+His note, spoken with the page open:
+
+> Currently, the information card is translucent. Um, and I need this to make sure people know that when I'm
+> clicking a new card, it changes the background, but it's a little too translucent. So make it, uh, make it less
+> translucent.
+
+→ The sheet's ground is 88 % opaque by night and 90 % by day (it was 74 % and 78 %, since his note of 15:36 that
+afternoon), and its own cards 78 % and 80 % over that (60 % and 64 %). About an eighth of the picture comes
+through where a quarter did: a surface put up from a card is still seen to go up behind the sheet, and the Jets'
+streams no longer stand behind the words. README, "The ⓘ's sheet lets less through", has the measures.
+
+**His to judge:** how much less (half); the cards in the same proportion; by day as by night.
+
+**Found on the way, and mended in the same commit.** The first whole run of this change had one failure, in a
+check of the two-finger run (16:45): a run 11.8 % too long, with ten browsers at work on the mini. The pair's
+speed was read from marks told apart by the clock, and on a busy page a half-moved pair was read. The marks are
+told apart by which finger moved now (README, "Two fingers on a busy page"). Not an ask of his.
+
+**Checked.** The section of the ⓘ's sheet in `tools/check.mjs`, three checks more (13); five wrong versions, each
+built and run against it, all fail. The pair's marks: one unit test more and one browser check more, with eight
+and two wrong versions that all fail. On the mini, on top of the other session's commit `0d5a795e`:
+`node --test`, 720 of 720; the whole of `tools/check.mjs`, 1282 checks in 80 sections: 1266 of the 1266
+judged there pass and 16 are `n/a` (frame timing).
+
+**Not tried:** his iPad, a phone in the hand. The 120 Hz run on the mini, skipped at his word of 3 Dec.
+
+**Still open:** as the entry above lists it, less this note.

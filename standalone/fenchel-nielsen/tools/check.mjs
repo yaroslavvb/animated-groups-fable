@@ -9599,7 +9599,7 @@ section('his notes of Sat 5 Dec 2026, afternoon: the ⓘ in its corner, its shee
     const sheet = document.querySelector('.about-sheet'), dlg = document.getElementById('about'), cs = getComputedStyle(dlg);
     const alpha = (v) => { const m = /rgba?\(([^)]+)\)/.exec(v || ''); if (!m) return 1; const p = m[1].split(/[,\/\s]+/).filter(Boolean); return p.length > 3 ? parseFloat(p[3]) : 1; };
     const word = sheet.querySelector('#about-name') || sheet.querySelector('h2'), wc = word ? getComputedStyle(word) : null;
-    return { top: alpha(cs.getPropertyValue('--a-top-g')), low: alpha(cs.getPropertyValue('--a-low-g')), dim: alpha(cs.backgroundColor), blur: getComputedStyle(sheet).backdropFilter || 'none', ink: wc ? alpha(wc.color) : 0, opacity: +getComputedStyle(sheet).opacity, book: alpha(getComputedStyle(document.querySelector('.famous')).getPropertyValue('--f-top')) };
+    return { top: alpha(cs.getPropertyValue('--a-top-g')), low: alpha(cs.getPropertyValue('--a-low-g')), card: alpha(cs.getPropertyValue('--a-card-g')), dim: alpha(cs.backgroundColor), blur: getComputedStyle(sheet).backdropFilter || 'none', ink: wc ? alpha(wc.color) : 0, opacity: +getComputedStyle(sheet).opacity, book: alpha(getComputedStyle(document.querySelector('.famous')).getPropertyValue('--f-top')) };
   });
   for (const [name, opts, how] of [
     ['on a desk by night', { viewport: { width: 1440, height: 900 }, colorScheme: 'dark' }, 'click'],
@@ -9610,9 +9610,14 @@ section('his notes of Sat 5 Dec 2026, afternoon: the ⓘ in its corner, its shee
     await rest(P);
     await P[how]('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 2); await aboutRest(P);
     const g = await glass(P), t = await through(P);
-    ok(g.top > 0.6 && g.top < 0.9 && g.low > 0.6 && g.low < 0.9 && g.dim < 0.3 && g.opacity === 1 && g.ink === 1 && /none/.test(g.blur) && t.area > 20000 && t.mean > 1.5 && t.mean < 45 && t.share > 0.05,
+    ok(g.top > 0.6 && g.top < 0.95 && g.low > 0.6 && g.low < 0.95 && g.dim < 0.3 && g.opacity === 1 && g.ink === 1 && /none/.test(g.blur) && t.area > 20000 && t.mean > 0.8 && t.mean < 45 && t.share > 0.05,
       `${name} the ⓘ's sheet is a little translucent: the pattern shows through its ground, faintly, where the sheet lies over the picture; its words keep their whole ink and nothing is blurred (his note of 15:36)`,
       `(the ground's alpha ${g.top} to ${g.low}, the dimmed page ${g.dim}; over ${Math.round(t.area / 1000)} thousand px of sheet over picture, hiding the picture changes a pixel by ${t.mean.toFixed(1)} of 255 on average, and ${Math.round(100 * t.share)} % of them by more than 4)`);
+    // his note of 23:40 that evening: "it's a little too translucent. So make it ... less translucent". The ground
+    // was 0.74 by night and 0.78 by day, and its cards 0.60 and 0.64 over that
+    ok(g.top >= 0.85 && g.top <= 0.93 && g.low >= 0.85 && g.low <= 0.93 && g.card >= 0.72 && g.card < g.top,
+      `${name} and less of it than there was: the ground lets through an eighth of the picture or so, where it let a quarter, and the sheet's own cards less again (his note of 23:40: "it's a little too translucent")`,
+      `(the ground's alpha ${g.top}, where it was ${/night/.test(name) ? 0.74 : 0.78}; the cards' ${g.card} over that, where it was ${/night/.test(name) ? '0.60' : 0.64}; a pixel changes by ${t.mean.toFixed(1)} of 255)`);
     if (/desk by night/.test(name)) {
       // a relative's card, and "Show ... on the page" on it: that surface goes up, the sheet stays, and it is seen
       // through the sheet as the first was
@@ -9623,7 +9628,7 @@ section('his notes of Sat 5 Dec 2026, afternoon: the ⓘ in its corner, its shee
       const mid = (await state(P)).sig, label = (await P.locator('#about .ab-show').textContent()) || '';
       await P.click('#about .ab-show'); await P.waitForFunction((s) => window.fn.state().sig !== s, was); await rest(P); await aboutRest(P);
       const st = await state(P), t2 = await through(P);
-      ok(mid === was && /^Show .+ on the page$/.test(label) && st.info === true && st.sig !== was && t2.area > 20000 && t2.mean > 1.5 && t2.share > 0.05, 'a relative\'s card is read with the page as it was; "Show ... on the page" on it puts its surface up while the sheet stays, and that surface is seen through the sheet', `(${was} to ${st.sig}, by the card ${to} and its key "${label}"; hiding the picture changes a pixel by ${t2.mean.toFixed(1)} of 255 on average, ${Math.round(100 * t2.share)} % of them by more than 4)`);
+      ok(mid === was && /^Show .+ on the page$/.test(label) && st.info === true && st.sig !== was && t2.area > 20000 && t2.mean > 0.8 && t2.share > 0.05, 'a relative\'s card is read with the page as it was; "Show ... on the page" on it puts its surface up while the sheet stays, and that surface is seen through the sheet', `(${was} to ${st.sig}, by the card ${to} and its key "${label}"; hiding the picture changes a pixel by ${t2.mean.toFixed(1)} of 255 on average, ${Math.round(100 * t2.share)} % of them by more than 4)`);
       ok(g.book === 1, 'the book of the famous ones is as it was, not translucent: a key of it puts its surface up and the book goes away', `(alpha ${g.book})`);
     }
     await ctx.close();
@@ -10569,7 +10574,10 @@ section('his note of Sat 5 Dec 2026, 16:45: two fingers that let go while they s
     fingers.forEach((f) => ev('pointerdown', f, at(f, 0)));
     const t0 = performance.now();
     let t = 0;
-    for (;;) { await fr(); t = performance.now() - t0; fingers.forEach((f) => ev('pointermove', f, at(f, t))); if (t >= (o.ms || 200)) break; }
+    // (o.every: the fingers move in every so-manieth frame only; o.apart: the second finger's move of a frame comes so
+    // many ms after the first, the page held busy between them: a page that is hard at work)
+    const busy = (ms) => { const b0 = performance.now(); while (performance.now() - b0 < ms) { /* held */ } };
+    for (let n = 0; ; n++) { await fr(); if (o.every && n % o.every) continue; t = performance.now() - t0; fingers.forEach((f, j) => { if (j && o.apart) busy(o.apart); ev('pointermove', f, at(f, t)); }); if (t >= (o.ms || 200)) break; }
     if (o.rest) await wait(o.rest);
     let tLast = t;
     for (let k = fingers.length - 1; k >= 0; k--) {
@@ -10647,6 +10655,13 @@ section('his note of Sat 5 Dec 2026, 16:45: two fingers that let go while they s
     const h = await hand(J, [{ id: 41, x: -60, y: 10, vx: 0.5, vy: 0.02 }, { id: 42, x: 60, y: -10, vx: 0.58, vy: -0.02 }]); await again(J);
     ok(h.zoom > 1.05 && Math.abs(h.after / wanted(h) - 1) < 0.04, 'fingers that part a little as they slide, as a hand\'s do: the picture runs on all the same, and the zoom stays where they left it',
       `(zoom ${h.zoom.toFixed(3)}; ${h.after.toFixed(3)} after the hand, ${pc(h.after / wanted(h) - 1)} off)`);
+    // (Sun 6 Dec 2026: the check above failed once in six whole runs, 12 % long, with ten browsers at work. The pair's
+    // marks were told apart by the clock, and where the second finger's move came more than 3 ms after the first a
+    // half-moved pair was read. Made here on purpose: moves in every second frame, the second finger's 4 ms late)
+    const hb = await hand(J, [{ id: 41, x: -60, y: 10, vx: 0.5, vy: 0.02 }, { id: 42, x: 60, y: -10, vx: 0.58, vy: -0.02 }], { every: 2, apart: 4, ms: 260 }); await again(J);
+    const hc = await hand(J, two(), { every: 2, apart: 4, ms: 260 }); await again(J);
+    ok(hb.zoom > 1.05 && Math.abs(hb.after / wanted(hb) - 1) < 0.05 && Math.abs(hc.after / wanted(hc) - 1) < 0.05, 'and on a page hard at work, where the fingers\' moves come in every second frame and the second finger\'s 4 ms after the first: the same run, from the pair as it stands after both moves',
+      `(parting a little: ${hb.after.toFixed(3)} after the hand, ${pc(hb.after / wanted(hb) - 1)} off; side by side: ${hc.after.toFixed(3)}, ${pc(hc.after / wanted(hc) - 1)} off)`);
     const s1 = await hand(J, two(0.12, 0)); await again(J);
     const s2 = await hand(J, two(0.06, 0)); await again(J);
     ok(Math.abs(s1.after / wanted(s1, 0.12) - 1) < 0.08 && s2.after < 1e-9, 'slow fingers: a short run from 0.12 px a ms, none from 0.06 (one finger\'s least is 0.08)', `(${s1.after.toFixed(3)}, where ${wanted(s1, 0.12).toFixed(3)} is due; ${s2.after.toExponential(1)})`);

@@ -355,11 +355,11 @@ point".)
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 717 tests (2 that came with the other session's commit 5af43633 of Sun 6 Dec: test/jets.test.js, test/tree.test.js; 5 on the turn that runs on and the pen's tap: test/pattern-gestures.test.js; 5 that came with the other session's commit f4f8e6e9 of Sat 5 Dec: test/fluid-zoom-gl.test.js, test/loop.test.js, test/pattern-gestures.test.js; 2 on the specks afloat in the Jets: test/fluid-gl.test.js; 4 on two fingers that let go: test/pattern-gestures.test.js; 12 on the sphere's mirror polygons: test/round-plate.test.js; 15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 720 tests (1 on the pair's speed read from whole frames: test/pattern-gestures.test.js; 2 that came with the other session's commit 0d5a795e of Sun 6 Dec: test/fluid-zoom-gl.test.js, test/tree.test.js; 2 that came with its commit 5af43633 of the same night: test/jets.test.js, test/tree.test.js; 5 on the turn that runs on and the pen's tap: test/pattern-gestures.test.js; 5 that came with the other session's commit f4f8e6e9 of Sat 5 Dec: test/fluid-zoom-gl.test.js, test/loop.test.js, test/pattern-gestures.test.js; 2 on the specks afloat in the Jets: test/fluid-gl.test.js; 4 on two fingers that let go: test/pattern-gestures.test.js; 12 on the sphere's mirror polygons: test/round-plate.test.js; 15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1278 checks across 80 sections in headless Chrome (16 on the turn that runs on; 9 on a pen's tap; 9 on a rosette under one finger; 17 on the specks afloat in the Jets; 24 on two fingers that let go; 18 on a touch screen on its side; 14 on the print that stays, a rosette's centre, ⌘D and the half-plane's speed; 19 on the sphere's mirror groups as pieces of the sphere; 10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1282 checks across 80 sections in headless Chrome (1 on two fingers on a page hard at work; 3 on the ⓘ's sheet letting less through; 16 on the turn that runs on; 9 on a pen's tap; 9 on a rosette under one finger; 17 on the specks afloat in the Jets; 24 on two fingers that let go; 18 on a touch screen on its side; 14 on the print that stays, a rosette's centre, ⌘D and the half-plane's speed; 19 on the sphere's mirror groups as pieces of the sphere; 10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -6651,7 +6651,9 @@ middle of it, so the new surface was drawn where he could not see it. The book o
 also called the catalog, goes away at the press of a key: there is nothing to see through it, and it is as it was.
 
 The sheet's ground is a little translucent: 78 % opaque by day and 74 % by night, where it was whole, and the page
-round the sheet is dimmed by 16 % where it was dimmed by 46 %. The sheet's own cards, chips and keys are filled at
+round the sheet is dimmed by 16 % where it was dimmed by 46 %. (Since his note of that night, 23:40, "it's a
+little too translucent", the ground is 90 % and 88 %, and the cards 80 % and 78 %: the section "The ⓘ's sheet
+lets less through".) The sheet's own cards, chips and keys are filled at
 64 % and 60 % over that ground, so a little less comes through them than through the ground between them. The
 words and the signs keep their whole ink. Nothing is blurred: a blur over a picture that moves would have to be
 made again at every frame, and it would take away what he asked to see.
@@ -6684,7 +6686,7 @@ timeline, which hides its line.
 - **The scissors before the ⓘ**, where his ask of 3 Dec had them last.
 - **Which pane is "the catalog pane"**: the ⓘ's sheet, and not the book of the famous ones.
 - **How translucent**: about a quarter of the picture's light comes through, and the page round the sheet is nearly
-  undimmed. The page's own keys show through as well, faintly, where the sheet lies over them.
+  undimmed. (Judged at 23:40 that night: "a little too translucent". About an eighth now.) The page's own keys show through as well, faintly, where the sheet lies over them.
 - **No blur** behind the sheet.
 - **Browsing still changes nothing on the page**: a card is read first, and "Show ... on the page" puts it up. His
   note says the catalog "already updates" what is on the page as he navigates; it does at that key.
@@ -8075,10 +8077,122 @@ counts the clicks made and dropped. `src/pattern-gestures.js` and `src/gl3.js`: 
 headless), and the pens were made in the page or through the browser's debugging port.
 
 
+**Live,** as commit `46923151` (Sun 6 Dec 2026, pushed at 00:50). GitHub Pages served the pages as `main` held them,
+byte for byte, at 00:52 (the page's SHA-256 begins `158b29fe586f`, the simplified page's `82c66d7271bb`), and
+seven sections pass against its address, 121 of 121: the turn that runs on (17, with the count of the page's errors), a pen's tap (10), the marks' key (15), two fingers that let go (25), the rosettes (23), a rosette under one finger (10), ∞ after a ∗ (21). Spacesheep version `c558bb281cfb`, put on top of `ffd44edf3398` (the other session's): read back, it is
+this build's text.
+
+## The ⓘ's sheet lets less through (Sun 6 Dec 2026)
+
+His note of Sat 5 Dec 2026, 23:40, spoken with the page open (REQUESTS, the entry of 23:40):
+
+> Currently, the information card is translucent. Um, and I need this to make sure people know that when I'm
+> clicking a new card, it changes the background, but it's a little too translucent. So make it, uh, make it less
+> translucent.
+
+**What he had.** Since his note of that afternoon (15:36, the section "The ⓘ in its corner; its sheet seen
+through") the sheet's ground was 74 % opaque by night and 78 % by day, and its own cards 60 % and 64 % over that:
+about a quarter of the picture's light came through the ground. Over the Jets, which the page opens in, the
+streams stood behind the words bright enough to read against.
+
+**What is built.** The ground is 88 % opaque by night and 90 % by day, and the cards 78 % and 80 % over it: about
+an eighth of the picture comes through, half of what did. The picture is still there to see, and a surface put up
+by "Show ... on the page" is still seen to go up, which is what he keeps the sheet translucent for. Nothing else
+of the sheet is changed: the page round it is dimmed as it was (16 %), the words keep their whole ink, nothing is
+blurred, and the book of the famous ones is whole.
+
+Measured as in the afternoon's section, by hiding the picture under the open sheet and showing it again; the
+figure is by how much a pixel of the sheet over the picture changes, of 255, on average:
+
+| | before | now |
+|---|---|---|
+| a desk by night, the Jets (as the page opens) | 6.1 | 2.9 |
+| a desk by day, the Jets | 5.2 | 2.4 |
+| a phone by night, the Jets | 6.8 | 3.4 |
+| a phone by day, the Jets | 6.0 | 2.9 |
+| a desk by night, the chainmail of `∗632` | 3.7 | 1.9 |
+| a desk by day, the chainmail of `∗632` | 5.6 | 2.2 |
+| a phone by night, the chainmail of `∗632` | 4.4 | 2.2 |
+| a phone by day, the chainmail of `∗632` | 7.1 | 2.9 |
+
+Four grounds were photographed over both pictures before one was taken, by night and by day, on a desk and on a
+phone: 84 and 86 % (the streams still behind the words), 88 and 90 % (taken), 92 and 93 % (the chainmail all but
+gone by night: 1.2 of 255).
+
+**In the code.** `src/page.css`, the block of `.about`: `--a-top-g`, `--a-low-g` (the ground) and `--a-card-g`
+(the cards), by day and, in two places, by night.
+
+### Checked
+
+- `tools/check.mjs`, the section "his notes of Sat 5 Dec 2026, afternoon: the ⓘ in its corner, its sheet seen
+  through": three checks more, 13 in all. On a desk by night, on a desk by day and on a phone by night, the
+  ground's alpha is 0.85 to 0.93 and the cards' 0.72 or more and less than the ground's. The older checks of the
+  section still hold the sheet to be seen through: a pixel changes by 0.8 of 255 or more on average (it was 1.5,
+  when twice as much came through), and one in twenty by more than 4.
+- Wrong versions, each built and run against the section: the ground as it was by night; as it was by day; whole
+  by night; the cards as they were by day; the ground at 97 % by day. All five fail.
+- **The whole run**, on the mini, with the change of the next section in it: `node --test`, 720 tests, 720
+  pass; `tools/check.mjs`, ten browsers at once, 1282 checks in 80 sections: 1266 of the 1266 that are
+  judged there pass, and 16 are `n/a` (frame timing). That is the third run: the first, of this change
+  alone, had one failure, which is what the next section is about; the second, with both changes, passed
+  (718 tests then), and while it ran the other session pushed its commit `0d5a795e`, so the work was put on
+  top of that and run once more (two of the 720 tests came with it).
+- The 120 Hz run on the mini was skipped, at his word of Thu 3 Dec.
+
+### Choices of mine he has not judged
+
+- **How much less**: half of what came through. He said "a little too translucent".
+- **The cards with the ground**, in the same proportion.
+- **By day too**, though he spoke with the page in the dark.
+
+**Not tried:** his iPad or a phone in the hand. The stills are of headless Chrome on the Intel.
+
+## Two fingers on a busy page: their speed is read from whole frames (Sun 6 Dec 2026)
+
+Not an ask of his: a fault of the two-finger run (the sections "Two fingers that let go" and "The turn runs
+on"), found when a whole run of the checks failed once.
+
+**What was found.** With ten browsers at work on the mini, one check of the section of 16:45 failed: two fingers
+that part a little as they slide left a run 11.8 % longer than a run of their speed is. Alone on the mini the same
+check passed three times of three, 0.1 % off.
+
+**Why.** The run's speed is read from marks of where the pair stood over its last 90 ms. The two fingers' moves
+of one frame come one after the other, and a mark is meant to be the pair after both: a mark after the first
+alone has one finger's move and not the other's, and reads up to a tenth too fast. The marks were told apart by
+the clock: a move less than 3 ms after the last mark replaced it. On a page that is hard at work the first
+finger's move is answered by a drawing, and the second comes later than that; a half-moved pair was then kept
+as a mark of its own. A phone that is busy with the Jets is such a page.
+
+**What is built.** The marks are told apart by which finger moved (`src/pattern-gestures.js`, `twinMark`). One
+finger's move is held back. The other finger's move makes the pair whole, and that is the mark. If the same
+finger moves again first, the other made no move in between, the pair held back was whole as it stood, and it
+is kept: so a finger at rest, which sends no moves, costs nothing, and one finger round another is read as it
+was. When the pair lets go, a move still held back is kept if the other finger was at rest, and dropped if both
+were moving (the other's move of that frame never came).
+
+**Checked.**
+
+- `test/pattern-gestures.test.js`, one test more (22): the second move 2, 5 and 11 ms after the first, side by
+  side and parting a little, in either order; a turn; a finger at rest that sends nothing, under a turn and under
+  a zoom; a finger that moves in every second frame; one finger's last move alone, with and without a start
+  alone; the last move of a finger that goes round one at rest, after a pause. The runs are what the hand's speed
+  gives, to nine places. Eight wrong versions, the old rule among them: each fails.
+- `tools/check.mjs`, the section of 16:45, one check more (26): the busy page made on purpose, with moves in
+  every second frame and the second finger's 4 ms after the first. On the mini, three times: 0.0 to 0.3 % off.
+  With the old rule built in its place the same check reads 20.8 % and 13.2 % off; with a mark after every move,
+  16 checks of the section fail.
+
+**Not built:** the marks' times are the times the moves were handled, not the times the glass reported them
+(`timeStamp`); on a page that is late in handling them, a speed read from the reported times would be truer
+still. One finger's run is read the same way and was left as it is.
+
+
 
 
 ## Choices of mine he has not judged
 
+- The ⓘ's sheet lets less through (Sun 6 Dec 2026): half of what came through, the cards in proportion, by day
+  as by night. The list is in that section.
 - The turn runs on; the marks' key stays; a pen taps (Sat 5 Dec 2026): the turn's reach by the slide's law, about
   the place the motion left still, one whole turn at the most; one state for the marks' key, so that prints
   after the Jets come up bare, and the Jets turn the marks off however they come up; "Tap features" kept with
@@ -8123,7 +8237,7 @@ headless), and the pens were made in the page or through the browser's debugging
   90 px as the least the field may be. The list is in that section.
 - The ⓘ in its corner; its sheet seen through (Sat 5 Dec 2026): the scissors before the ⓘ, where his ask of 3 Dec
   had them last; the ⓘ's sheet taken for "the catalog pane", and not the book of the famous ones; how translucent
-  it is, with nothing blurred; a card still read first and put up by its own key. The list is in that section.
+  it is (judged at 23:40: too much, and made less), with nothing blurred; a card still read first and put up by its own key. The list is in that section.
 - Rosettes: the groups that keep one point (Sat 5 Dec 2026): the dot only at the very end and only after one point;
   the dot as a feature with a colour and jets of its own, which blow in from a ring; one mirror upright; the fluid as a
   round pool that ends a little beyond the picture; twelve symmetries at most for the fluid, the commas alone beyond;

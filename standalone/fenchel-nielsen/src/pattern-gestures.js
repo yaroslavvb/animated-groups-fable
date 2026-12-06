@@ -109,17 +109,27 @@ export function attachPatternGestures(
   // faster than RUN_END px a ms. A frieze does not turn, and the diagram of a bad orbifold does not either.
   const SPIN_MAX = (2 * Math.PI) / RUN_TAU;
   let twinGo = null;                                                        // ({ at, go, spin }: when the pair ended, the speed it had (px a ms) or null, and the turn it had or null)
-  const twinMark = () => {
+  // A mark is where the pair stands after BOTH fingers' moves of a frame. The two come one after the other, and a
+  // mark after each would have, every other time, one finger's move and not the other's: a speed read from such a
+  // mark is up to a tenth too fast. They are told apart by which finger moved and not by the clock (the rule was
+  // "less than 3 ms after the last": on a busy page the first finger's move is answered by a drawing, the second
+  // comes 5 ms or more after it, and a half-moved pair was kept; found on Sun 6 Dec 2026, where ten browsers ran
+  // at once and one run in six came out 12 % long). One finger's move is held back (twin.half). The other finger's
+  // move makes the pair whole, and that is the mark. If the same finger moves again first, the other made no move
+  // in between: the pair held back was whole as it stood, and is kept (twin.solo counts these: the other finger
+  // rests, or moves seldom).
+  const twinKeep = (mk) => { const tr = twin.trail; tr.push(mk); while (tr.length > 2 && mk.t - tr[0].t > 120) tr.shift(); };
+  const twinMark = (id) => {
     const a = pts.get(twin.ids[0]), b = pts.get(twin.ids[1]);
     if (!a || !b) return;
-    const t = performance.now(), tr = twin.trail;
-    const at = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(b.x - a.x, b.y - a.y), a: Math.atan2(b.y - a.y, b.x - a.x), t };
-    // (the two fingers' moves of one frame come one after the other, a fraction of a millisecond apart: the mark is
-    // where the pair stands after both. With a mark after each, the first of a frame had one finger's move and not
-    // the other's, and a speed read from it was up to a tenth too fast)
-    if (tr.length > 1 && t - tr[tr.length - 1].t < 3) tr[tr.length - 1] = at; else tr.push(at);
-    while (tr.length > 2 && t - tr[0].t > 120) tr.shift();
+    const at = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(b.x - a.x, b.y - a.y), a: Math.atan2(b.y - a.y, b.x - a.x), t: performance.now() };
+    const h = twin.half;
+    if (id === undefined) { twin.half = null; twin.solo = 0; twinKeep(at); }    // (the pair as it came down)
+    else if (h && h.id !== id) { twin.half = null; twin.solo = 0; twinKeep(at); }
+    else { if (h) { twinKeep(h.at); twin.solo++; } twin.half = { id, at }; }
   };
+  /** The pair lets go: a move held back is kept if the other finger was at rest (it is the pair's last stand), and dropped if both were moving (the other's move of that frame never came). */
+  const twinWhole = () => { const h = twin.half; twin.half = null; if (h && twin.solo > 0) twinKeep(h.at); };
   /** The speed of the point between two fingers as they let go (px a ms), or null: at rest, slow, or busy with a zoom or a turn. */
   const twinSpeed = (tr) => {
     if (calm || !tr || tr.length < 2) return null;
@@ -311,7 +321,7 @@ export function attachPatternGestures(
       // (a second finger: the two hold the picture between them, twin above; a third changes nothing, and the two
       // that came first go on. A mouse or a pencil with a finger: nothing moves until one alone is left.)
       flush(); last = null; trail = []; many = true;
-      if (pts.size === 2 && [...pts.values()].every((q) => q.soft && !q.painting)) { const ids = [...pts.keys()]; twin = { ids, was: ids.map((id) => [pts.get(id).x, pts.get(id).y]), dirty: false, trail: [] }; twinGo = null; twinMark(); heldAt = performance.now(); onMotion(); }
+      if (pts.size === 2 && [...pts.values()].every((q) => q.soft && !q.painting)) { const ids = [...pts.keys()]; twin = { ids, was: ids.map((id) => [pts.get(id).x, pts.get(id).y]), dirty: false, trail: [], half: null, solo: 0 }; twinGo = null; twinMark(); heldAt = performance.now(); onMotion(); }
     }
   };
   const move = (ev) => {
@@ -334,7 +344,7 @@ export function attachPatternGestures(
     p.x = ev.clientX; p.y = ev.clientY;
     if (pts.size !== 1) {
       last = null;
-      if (twin && twin.ids.includes(ev.pointerId)) { twin.dirty = true; twinMark(); heldAt = performance.now(); onMotion(); }
+      if (twin && twin.ids.includes(ev.pointerId)) { twin.dirty = true; twinMark(ev.pointerId); heldAt = performance.now(); onMotion(); }
       return;
     }
     if (D.kind === 'B') return;
@@ -421,6 +431,7 @@ export function attachPatternGestures(
     // (one of the two lets go: what they did is done, and the one that is left goes on alone from where it is)
     if (twin && twin.ids.includes(ev.pointerId)) {
       const lifts = ev.type === 'pointerup' && D.kind !== 'B';
+      twinWhole();
       twinGo = { at: performance.now(), go: lifts ? twinSpeed(twin.trail) : null, spin: lifts ? twinSpin(twin.trail) : null };
       twin = null; wayEnds(); onPanEnd();
     }
