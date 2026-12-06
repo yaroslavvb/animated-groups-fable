@@ -2502,3 +2502,108 @@ measuring). Of his later notes, those of speed and of fidelity are its field too
 that comes and goes at the corners under the Twist), which he called a performance task. Whether it has read the
 notes he spoke after 22:14 is not known. The entry of 17:22 above lists 17:02 and 22:03 as open here: they are
 not.
+
+## Sat 5 Dec 2026, 22:46 to 23:25, four notes with the page open: the turn runs on, the marks' key stays, no "Drag to turn", a pen taps
+
+(Session `cca6d512`, on the Intel. Spoken notes, each with two transcripts; where they differ both are given.
+README, "The turn runs on; the marks' key stays; no "Drag to turn"; a pen taps".)
+
+His note of 22:46:
+
+> I just tried the two-finger, uh, rotation on the pattern view. It worked, but there was no inertia. I don't see
+> inertia. And there was a similar pattern in a single finger scroll.
+
+(The other transcript ends: "it worked, but the reverse inertia was the same inertia as with the single-fingered
+scroll".)
+
+→ Two fingers that let go while they turn leave the picture turning on, at the speed the hand had, slowing as a
+slide's run does: a turn let go at 4.0 rad a second goes on 113° over 2.3 s. It turns about the place the hand
+turned it about (the point between the fingers, or the finger that stayed while the other went round it), one
+whole turn at the most. None after a hand that rested or went slowly, none where motion is to be reduced, none on
+a frieze. A zoom that is let go stays, and a slide runs straight on, as since 16:45.
+
+His note of 23:18 (its first issue):
+
+> I just opened the star two two two, the Voronoi diagram. Uh, there's two issues. One, the generator, I can go to
+> activate it automatically even though it was not active. So the generator should be sticky and shouldn't just
+> turn on. The second one, uh, is, uh, looking at this, um, the mirrors should be drawn with a dashed line, but
+> instead it looks like a, a single thick line going across the whole surface, maybe because the surface is
+> considered to be very small. So maybe there's some kind of a scale issue. And the third one, uh, looking at the
+> Voronoi choice for the star two two two two, there is obvious breaks in the Voronoi diagram. So that, uh, needs
+> to be fixed.
+
+→ The marks' key has one state, and it stays as he left it through every print and every surface. Nothing turns
+the marks on but his press, or an address that says so. The Jets still turn them off where they come up (his word
+of 4 Dec: "by default, when I switch to jets, that gets turned off"), picked from the list or brought by a
+surface. Until now his choice was kept apart for the Jets and for the other prints, and the first print after
+the Jets came up marked. **The second and third issues are not built:** see "Still open".
+
+His note of 23:23:
+
+> in the surface visualizer, uh, get rid of the drag to turn description. It's already obvious I should drag to
+> turn.
+
+→ The line on the Surface says "Tap features" while the scissors are on, and there is no line while they are
+off.
+
+His note of 23:25:
+
+> When I click I to get information card, um, I should be able to get out of I by clicking outside with the pen.
+> Right now, clicking outside with a finger on my iPad dismisses the information card, but clicking with a pen
+> does not. So normalize more generally, the pen on an iPad should behave like largely, uh, like the finger
+
+→ A pen's tap is a tap. On every key of the page, and on the ground round a sheet, a pen that goes up within 16
+px of where it came down, within 0.8 s, has pressed it: the page makes the click itself, and drops the browser's
+own if that comes too. On the pattern and on the Surface a pen's way is how far it is from where it came down, so
+a tip that trembles has tapped and chooses a feature.
+
+**His to judge:** the turn's reach (the slide's law: 229° a second goes on 113°), and that it is about the place
+the motion left still; one state for the marks' key, so that a print picked after the Jets comes up bare, where
+it came up marked, and the Jets turn the marks off also where a surface that is typed brings them; "Tap
+features" kept while the scissors are on; the pen's numbers (16 px, 0.8 s; the browser's click dropped within
+0.45 s and 28 px); the pen on the pictures, which is a guess at "largely like the finger".
+
+**Checked.** On the mini, on top of the other session's commits `5af43633` and `7d046a6f`: `node --test`, 717 of
+717; the whole of `tools/check.mjs`, 1278 checks in 80 sections: 1262 of the 1262 judged there pass and 16 are
+`n/a` (frame timing). Two new sections (16 checks on the turn, with
+fingers the browser makes; 9 on the pen, with a pen made in the page and one the browser makes), the marks' key
+section rewritten for the new rule, and older checks that said the old rules changed with it (README lists them).
+Wrong versions: Eighteen wrong versions of the code each fail at least one of them (two passed until the cases of fingers that all but touch and of reduced motion were added). In the browser: seventeen, each built and run against the section that should catch it (four of the marks' rule, seven of the pen, five of the turn, and the line "Drag to turn" put back): all seventeen fail.
+
+**Not built:** a run from the trackpad's two-finger turn; inertia of a zoom; sliders, fields and lists under a
+pen.
+
+**Not tried:** a real hand, a real pencil, the iPad, a phone, Safari. The 120 Hz run on the mini, skipped at his
+word of 3 Dec.
+
+**Still open in this session,** of his notes that are of the interface: 22:22 (the Weave and the Kagome as one
+entry, called Weave, and fewer crossings of one colour); 22:23 (a print in place of the commas: asymmetric, in
+the manner of the Kagome and the chainmail, right in the dark and the light; "a couple of choices"); 22:54 (look
+over the Surface of a rosette: the cone, the zip); 23:29 (Unfold in the Surface view, from The twist of o and The
+Folding, with Cut moved to a lower corner); a video for Twitter (16:59); and the older three (the cuffs shown
+only with the scissors, 5 Dec 00:02; a two-finger turn in Chrome on a Mac, 4 Dec 23:02; the weave of `∗2223` in
+more colours, 4 Dec 14:19); and three of his notes of after 23:25: the ⓘ's card less translucent (23:40), a
+better tip for a point at infinity on the 3D figure, `∗23∞` and everywhere (23:40), and, said again at 23:50,
+the print in place of the commas, which the unfolding needs ("I really need a good pattern to replace comma,
+because if I'm gonna introduce the unfolding, I wanna be able to match the unfolding to the pattern").
+**Looked at, not mended, and claimed by neither session when this was written:** the second and third issues of
+23:18 above (the mirrors as one thick line; breaks in the Voronoi diagram of `∗222`), his note of 23:22 ("I just
+did 222 for the Voronoi, and there's an obvious break. I, uh, took a picture of it"), and of 23:23 on `222`
+("the generator icons looks super tiny and blurry ... There's something wrong with the scale for the spherical
+things"). All three are of the sphere's globe view, which is the other session's work, and they are not of the
+interface. What was found, in headless Chrome on the Intel, with `k=222&print=chain` and `k=*222&print=chain`
+opened at five commits and turned by a drag: the bands are whole at `0f8a3fc2` and broken at `88a60107` (the
+other session's GPU pass for the sphere, Sat 5 Dec, 18:22) and at every commit since, in the same places as in
+his two pictures of 23:20 and 23:21; the marks are a few pixels across, and a mirror is one thin solid line,
+at every one of the five, back to the globe's first commit `0c76a9c5`. Stills: `~/drive.unsynced/artifacts/fn-hiq/sphere-breaks/`.
+**The other session's,** by his words to it of 22:14 and after ("go through hi-q notes again
+and implement anything not UI related and not fixed already"), as it listed them at 23:30: the Jets too fast on
+a sphere (23:15, 23:18), a rosette's Jets too blurry (22:47, 22:59), the blur at the edges of a fast slide
+(22:37), skips on `3333` (22:27), the corners under the Twist (22:25), Pebbles on `2∗2` (15:06, which the entry
+above lists as open here: it is not), `∗∞∞∞` in the Klein disc (15:45). Its commit `5af43633` (Sun 6 Dec, 00:26)
+answers the Jets' speed, the rosettes' and the Klein disc's blur, the blur of a fast slide, the skips and the
+corners under the Twist; this entry's commit lies on top of it. Its field too, of his notes of after
+23:25, which it had not listed when this was written: the Jets sharp on `2222` and blurred on `∗632`, `222∞` and
+`o2`, with the specks too large there ("check the sizes, the scales, across all groups", 23:35, 23:44, 23:48,
+23:53; the specks are this session's work of 17:22, and their size follows the fluid's scale, which is what he
+asks to be made even), and a skip on each fast swipe of `∗642` in the half-plane (23:38).

@@ -505,9 +505,8 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .pen-ring { position: fixed; left: 0; top: 0; z-index: 70; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 2.5px var(--ground); opacity: 0.75; pointer-events: none; will-change: transform; }
 .pen-ring[data-act="tap"] { width: 26px; height: 26px; margin: -13px 0 0 -13px; box-shadow: 0 0 0 2px var(--accent), 0 0 0 3px var(--ground); opacity: 1; }
 .pen-ring[data-act="draw"] { width: 10px; height: 10px; margin: -5px 0 0 -5px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--ground); opacity: 0.85; }
-/* (what a trackpad can do is said only where there may be one: a mouse or a trackpad, not a finger on glass) */
-.pad-only { display: none; }
-@media (hover: hover) and (pointer: fine) { .pad-only { display: inline; } }
+/* (no line on the Surface says how to turn it: his note of Sat 5 Dec 2026, 23:23, "get rid of the 'drag to turn'
+   description; it's already obvious I should drag to turn". With the scissors on the line says what a tap does) */
 
 /* what was said last, and starting over */
 .status-row { display: flex; align-items: center; gap: 10px; margin: 10px 0 8px; min-height: 38px; }

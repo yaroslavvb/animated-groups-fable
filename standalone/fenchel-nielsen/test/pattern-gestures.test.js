@@ -582,11 +582,12 @@ function twoFingerHand(t, opts, per, lift = {}) {
   ev(lift.cancel || lift.cancelFirst ? 'pointercancel' : 'pointerup', 1);
   if (lift.gap) clock.now += lift.gap;
   ev(lift.cancel ? 'pointercancel' : 'pointerup', 0);
-  const underHand = rig.pans.length, endsAtLift = rig.panEnds;
+  const underHand = rig.pans.length, endsAtLift = rig.panEnds, turnsAtLift = rig.turns.length, zoomsAtLift = rig.zooms.length;
   let ran = 0;
   while (D.moving() && ran < 3000 && !(lift.stopAfter && ran >= lift.stopAfter)) { clock.now += 16; D.step(clock.now, 16); ran++; }
   const sum = (from, to = rig.pans.length) => rig.pans.slice(from, to).reduce((s, p) => [s[0] + p.to[0] - p.from[0], s[1] + p.to[1] - p.from[1]], [0, 0]);
-  return { rig, clock, underHand, endsAtLift, ran, hand: sum(0, underHand), run: sum(underHand), ev };
+  const angle = (from, to = rig.turns.length) => rig.turns.slice(from, to).reduce((a, x) => a + x.angle, 0);
+  return { rig, clock, underHand, endsAtLift, turnsAtLift, zoomsAtLift, ran, hand: sum(0, underHand), run: sum(underHand), turned: angle(0, turnsAtLift), spun: angle(turnsAtLift), ev };
 }
 const RUN_TAU_MS = 500, RUN_END_PX_MS = 0.02;
 /** How far a run that begins at v px a ms goes in frames of 16 ms, px: until its speed is under RUN_END. */
@@ -633,13 +634,14 @@ test('the same run from the drawing, on the hyperbolic plane, down the screen, a
   assert.ok(Math.abs(f.run[0] - runPx(3) / 100) < 1e-9, `fast: ${f.run[0]}, due ${runPx(3) / 100}`);
 });
 
-test('a zoom or a turn that two fingers let go stays; so do fingers that rested, went slowly, or let go far apart', (t) => {
+test('a zoom that two fingers let go stays; so do fingers that rested, went slowly, or let go far apart', (t) => {
   const clock = { now: 1000 };
   t.mock.method(globalThis.performance, 'now', () => clock.now);
   const none = (what, per, lift = {}, opts = { kind: 'E' }) => {
     const r = twoFingerHand(t, opts, per, { clock, ...lift });
     assert.equal(r.ran, 0, `${what}: nothing runs on`);
     assert.equal(r.rig.pans.length, r.underHand, `${what}: no pan after the hand`);
+    assert.equal(r.rig.turns.length, r.turnsAtLift, `${what}: no turn after the hand`);
     assert.equal(r.rig.D.moving(), false, what);
     return r;
   };
@@ -648,13 +650,11 @@ test('a zoom or a turn that two fingers let go stays; so do fingers that rested,
   // (one finger still: the point between them goes as far as the other goes from it, 4.5 px a frame: 0.28 px a ms)
   const q = none('one finger leaves the other, which is still', [[0, 0], [9, 0]]);
   assert.ok(q.rig.zooms.length >= 12 && Math.abs(q.hand[0] - 0.54) < 1e-9);
-  const r = none('two fingers go round each other', [[0, 6], [0, -6]]);
-  assert.ok(r.rig.turns.length >= 12);
-  none('one finger goes round the other, which is still', [[0, 0], [0, -9]]);
-  // (on a circle about it, 80 px off and 8 px a frame: the two keep their distance, and the point between them goes
-  // 4 px a frame, which is 0.25 px a ms: a turn all the same)
-  const w = none('one finger goes round the other on a circle', (k, i) => (k === 0 ? [170, 220] : [170 + 80 * Math.cos(0.1 * i), 220 - 80 * Math.sin(0.1 * i)]));
-  assert.ok(w.rig.turns.length >= 12 && w.rig.zooms.length === 0, `turns ${w.rig.turns.length}, zooms ${w.rig.zooms.length}`);
+  // (fingers that go past each other on straight lines turn the line between them, and part faster than they turn:
+  // a zoom, which stays. A turn on a circle runs on: the tests of 22:46, below)
+  const r = none('two fingers go past each other on straight lines', [[0, 6], [0, -6]]);
+  assert.ok(r.rig.turns.length >= 12 && r.rig.zooms.length >= 12);
+  none('one finger goes straight past the other, which is still', [[0, 0], [0, -9]]);
   none('they rest 100 ms before they go', [[8, 0], [8, 0]], { rest: 100 });
   none('the second lifts 300 ms after the first', [[8, 0], [8, 0]], { gap: 300 });
   none('the second stands still 100 ms after the first has gone, and lifts: it has stopped the picture', [[8, 0], [8, 0]], { gap: 100 });
@@ -714,4 +714,169 @@ test('spherical Stereographic coasting uses a C2 minimum-jerk tail so the final 
   const prevStep = steps[steps.length - 2];
   assert.ok(lastStep < 0.0005, `final coast step ${lastStep} must glide smoothly to 0 with no abrupt jerk`);
   assert.ok(prevStep - lastStep < 0.0005, `final-frame deceleration ${prevStep - lastStep} must approach 0 smoothly`);
+});
+
+// His note of Sat 5 Dec 2026, 22:46: "I just tried the two-finger, uh, rotation on the pattern view. It worked, but
+// there was no inertia. I don't see inertia", and in the other transcript of it: "the same inertia as with the
+// single-fingered scroll". Two fingers that let go while they turn leave the picture turning on, about the place
+// their motion left where it was, and it slows as a slide's run does. The clock is the test's own, as above.
+const SPIN_MAX_RAD_MS = (2 * Math.PI) / RUN_TAU_MS;
+/** How far a turn that begins at w rad a ms goes in frames of 16 ms, rad: until nothing within `reach` px of its centre goes faster than RUN_END. */
+const spinRad = (w, reach) => { let a = 0; const k = Math.exp(-16 / RUN_TAU_MS); for (let v = Math.abs(w); ;) { a += v * RUN_TAU_MS * (1 - k); v *= k; if (v * reach < RUN_END_PX_MS) return a; } };
+/** Two fingers r px either side of (cx, cy), going round it by w rad a frame, counter-clockwise as the screen shows it; grow: px a frame more between each and the middle. */
+const goRound = (cx, cy, r, w, grow = 0) => (k, i) => [cx + (r + grow * i) * Math.cos(k * Math.PI + Math.PI + w * i), cy - (r + grow * i) * Math.sin(k * Math.PI + Math.PI + w * i)];
+/** One finger still at (px, py), the other going round it at r px, by w rad a frame. */
+const goRoundOne = (px, py, r, w) => (k, i) => (k === 0 ? [px, py] : [px + r * Math.cos(w * i), py - r * Math.sin(w * i)]);
+const runTurns = (h) => h.rig.turns.slice(h.turnsAtLift);
+const reachOf = (x, y) => Math.max(Math.hypot(x, y), Math.hypot(400 - x, y), Math.hypot(x, 400 - y), Math.hypot(400 - x, 400 - y));   // (the rig's frame is 400 px square)
+
+test('two fingers that let go while they turn leave the picture turning on, about the point between them, as fast as they turned', (t) => {
+  // 0.1 rad a frame is 0.00625 rad a ms; each finger goes round the point between them at 40 px: 0.25 px a ms
+  const a = twoFingerHand(t, { kind: 'E' }, goRound(210, 220, 40, 0.1));
+  assert.ok(Math.abs(a.turned - 1.2) < 1e-9, `under the hand: ${a.turned} rad`);
+  assert.ok(a.ran > 60 && runTurns(a).length > 60, `the turn lasts: ${a.ran} frames`);
+  // (the point between them is the middle of the rig's frame, 200 px from its sides: the picture's (0, 0))
+  const due = spinRad(0.1 / 16, reachOf(200, 200));
+  assert.ok(Math.abs(a.spun - due) < 1e-9, `the run turns ${a.spun} rad, due ${due}`);
+  assert.ok(runTurns(a).every((x) => Math.hypot(x.p[0], x.p[1]) < 1e-9 && x.angle > 0), 'every step is about the point between the fingers, the way they went');
+  // (its first frame turns as far as a frame under the hand did, less the slowing of one frame)
+  assert.ok(Math.abs(runTurns(a)[0].angle - 0.1 * (RUN_TAU_MS / 16) * (1 - Math.exp(-16 / RUN_TAU_MS))) < 1e-9, `first frame of the run: ${runTurns(a)[0].angle}`);
+  assert.equal(a.rig.pans.length, a.underHand, 'nothing slides');
+  assert.equal(a.rig.zooms.length, a.zoomsAtLift, 'nothing is zoomed');
+  assert.equal(a.rig.panEnds, a.endsAtLift + 1, 'the page is told once that the run is over');
+  assert.equal(a.rig.D.moving(), false);
+  assert.equal(a.rig.taps.length, 0);
+  // the other way round
+  const b = twoFingerHand(t, { kind: 'E' }, goRound(210, 220, 40, -0.1));
+  assert.ok(Math.abs(b.turned + 1.2) < 1e-9 && Math.abs(b.spun + due) < 1e-9 && runTurns(b).every((x) => x.angle < 0), `clockwise: ${b.spun}`);
+});
+
+test('a finger that goes round another that stays leaves a turn about the one that stayed; a turn off the middle keeps its place', (t) => {
+  const clock = { now: 1000 };
+  t.mock.method(globalThis.performance, 'now', () => clock.now);
+  // (the still finger is at 170, 220 on the glass: 160, 200 in the rig's frame, which is the picture's (-0.4, 0))
+  const a = twoFingerHand(t, { kind: 'E' }, goRoundOne(170, 220, 80, 0.1), { clock });
+  const due = spinRad(0.1 / 16, reachOf(160, 200));
+  assert.ok(runTurns(a).length > 60 && Math.abs(a.spun - due) < 1e-9, `the run turns ${a.spun} rad, due ${due}`);
+  assert.ok(runTurns(a).every((x) => Math.hypot(x.p[0] + 0.4, x.p[1]) < 1e-9), `about the finger that stayed: ${runTurns(a)[0].p}`);
+  assert.equal(a.rig.pans.length, a.underHand, 'and nothing slides, though the point between the fingers went 4 px a frame');
+  // (how fast the hand went is the faster finger's speed round that place: 0.02 rad a frame at 80 px is 0.1 px a ms,
+  // and leaves a turn; two fingers 40 px from the point between them that turn as fast go 0.05 px a ms, and leave none)
+  const slow1 = twoFingerHand(t, { kind: 'E' }, goRoundOne(170, 220, 80, 0.02), { clock });
+  assert.ok(runTurns(slow1).length > 20 && Math.abs(slow1.spun - spinRad(0.02 / 16, reachOf(160, 200))) < 1e-9, `one finger round the other, slowly: ${slow1.spun}`);
+  const slow2 = twoFingerHand(t, { kind: 'E' }, goRound(210, 220, 40, 0.02), { clock });
+  assert.equal(runTurns(slow2).length, 0, 'two fingers round each other at that turn are too slow');
+  // two fingers round a place up and to the right of the middle: (300, 120) on the glass is (290, 100) in the frame, the picture's (0.9, 1)
+  const b = twoFingerHand(t, { kind: 'E' }, goRound(300, 120, 50, 0.08), { clock });
+  assert.ok(runTurns(b).length > 60 && runTurns(b).every((x) => Math.hypot(x.p[0] - 0.9, x.p[1] - 1) < 1e-9), `about its own place: ${runTurns(b)[0].p}`);
+  assert.ok(Math.abs(b.spun - spinRad(0.08 / 16, reachOf(290, 100))) < 1e-9);
+  // where the picture has no point at that place (the still finger is outside a disc of 150 px), the turn is about
+  // the point between the fingers as they let go
+  const disc = (x, y) => (Math.hypot(x - 200, y - 200) < 150 ? { z: [(x - 200) / 100, -(y - 200) / 100], p: [(x - 200) / 100, -(y - 200) / 100, 1] } : null);
+  const c = twoFingerHand(t, { kind: 'H', toPoint: disc }, goRoundOne(50, 220, 160, 0.05), { clock });
+  const mid = [(50 + 50 + 160 * Math.cos(0.6)) / 2 - 10, (220 + 220 - 160 * Math.sin(0.6)) / 2 - 20];
+  assert.ok(runTurns(c).length > 30 && runTurns(c).every((x) => Math.hypot(x.p[0] - (mid[0] - 200) / 100, x.p[1] + (mid[1] - 200) / 100) < 1e-9), `outside the disc: ${runTurns(c)[0] && runTurns(c)[0].p}`);
+});
+
+test('the turn that runs on: with the second finger up a moment later, with a little parting, on a sphere, and never more than a whole turn', (t) => {
+  const clock = { now: 1000 };
+  t.mock.method(globalThis.performance, 'now', () => clock.now);
+  const due = spinRad(0.1 / 16, reachOf(200, 200));
+  const g = twoFingerHand(t, { kind: 'E' }, goRound(210, 220, 40, 0.1), { clock, gap: 32 });
+  assert.ok(Math.abs(g.spun - due) < 1e-9, `a moment apart: ${g.spun}`);
+  // (fingers that part half a px a frame as they turn, as a hand's do: the zoom stays where they left it)
+  const p = twoFingerHand(t, { kind: 'E' }, goRound(210, 220, 40, 0.1, 0.5), { clock });
+  assert.ok(Math.abs(p.spun - due) < 1e-9 && p.rig.zooms.length === p.zoomsAtLift && p.zoomsAtLift >= 12, `with a little parting: ${p.spun}`);
+  for (const kind of ['H', 'S']) {
+    const h = twoFingerHand(t, { kind }, goRound(210, 220, 40, 0.1), { clock });
+    assert.ok(Math.abs(h.spun - due) < 1e-9 && h.rig.pans.length === h.underHand, `${kind}: ${h.spun}`);
+  }
+  // a wild turn (0.4 rad a frame: four turns a second) is held to a whole turn's worth
+  const f = twoFingerHand(t, { kind: 'E' }, goRound(210, 220, 40, 0.4), { clock });
+  assert.ok(Math.abs(f.spun - spinRad(SPIN_MAX_RAD_MS, reachOf(200, 200))) < 1e-9 && f.spun < 2 * Math.PI && f.spun > 5.5, `fast: ${f.spun} rad`);
+  // the last move, not stepped when the fingers lift, is made then
+  const u = twoFingerHand(t, { kind: 'E' }, goRound(210, 220, 40, 0.1), { clock, unstepped: true });
+  assert.ok(Math.abs(u.turned - 1.2) < 1e-9 && Math.abs(u.spun - due) < 1e-9, `the last move too: ${u.turned}`);
+});
+
+test('a turn that is let go stays when the hand rested, went slowly, was a pinch or a slide, or cannot turn; fingers on a turning picture stop it', (t) => {
+  const clock = { now: 1000 };
+  t.mock.method(globalThis.performance, 'now', () => clock.now);
+  const none = (what, per, lift = {}, opts = { kind: 'E' }) => {
+    const r = twoFingerHand(t, opts, per, { clock, ...lift });
+    assert.equal(r.rig.turns.length, r.turnsAtLift, `${what}: no turn after the hand`);
+    return r;
+  };
+  const still = (what, per, lift, opts) => { const r = none(what, per, lift, opts); assert.equal(r.ran, 0, `${what}: nothing runs on`); assert.equal(r.rig.D.moving(), false, what); return r; };
+  still('they rest 100 ms before they go', goRound(210, 220, 40, 0.1), { rest: 100 });
+  still('the second lifts 300 ms after the first', goRound(210, 220, 40, 0.1), { gap: 300 });
+  // (0.03 rad a frame at 40 px is 1.2 px a frame: 0.075 px a ms, under a run's least)
+  still('a slow turn', goRound(210, 220, 40, 0.03));
+  still('the touches are taken away (pointercancel)', goRound(210, 220, 40, 0.1), { cancel: true });
+  still('a pinch with a little turn in it', goRound(210, 220, 40, 0.01, 5));
+  // (20 px apart, 0.2 rad a frame: each goes 0.125 px a ms round the other, fast enough, but they have no line to turn)
+  still('fingers that all but touch', goRound(210, 220, 10, 0.2));
+  // where motion is to be reduced nothing runs on: not the turn, and not the slide
+  globalThis.window = { matchMedia: (q) => ({ matches: /reduce/.test(q) }), addEventListener() {}, removeEventListener() {} };
+  try {
+    still('motion is to be reduced: a turn', goRound(210, 220, 40, 0.1));
+    still('motion is to be reduced: a slide', [[8, 0], [8, 0]]);
+  } finally { delete globalThis.window; }
+  const b = still('the diagram of a bad orbifold (kind B)', goRound(210, 220, 40, 0.1), {}, { kind: 'B' });
+  assert.equal(b.rig.turns.length, 0);
+  const f = still('a frieze, which does not turn', goRound(210, 220, 40, 0.1), {}, { kind: 'E', lockY: true });
+  assert.equal(f.rig.turns.length, 0);
+  // a slide with a little turn in it leaves a slide's run, straight on
+  const s = none('a slide with a little turn', (k, i) => { const p = goRound(210, 220, 40, 0.01)(k, i); return [p[0] + 8 * i, p[1]]; });
+  assert.ok(s.ran > 60 && Math.abs(s.run[0] - runPx(0.5) / 100) < 1e-9 && Math.abs(s.run[1]) < 1e-9, `the slide's run: ${s.run}`);
+  // a finger comes down on the turning picture: it stops where it is, the page is told, and the finger chooses nothing
+  const c = twoFingerHand(t, { kind: 'E' }, goRound(210, 220, 40, 0.1), { clock, stopAfter: 5 });
+  assert.equal(c.rig.D.moving(), true);
+  assert.equal(c.rig.turns.length, c.turnsAtLift + 5);
+  const ends = c.rig.panEnds, turns = c.rig.turns.length;
+  c.rig.canvas.emit('pointerdown', { type: 'pointerdown', pointerId: 7, pointerType: 'touch', clientX: 200, clientY: 200, target: c.rig.canvas });
+  assert.equal(c.rig.panEnds, ends + 1);
+  clock.now += 16; c.rig.D.step(clock.now, 16);
+  assert.equal(c.rig.turns.length, turns, 'no step of the turn after the finger');
+  c.rig.canvas.emit('pointerup', { type: 'pointerup', pointerId: 7, pointerType: 'touch', clientX: 200, clientY: 200, target: c.rig.canvas });
+  assert.equal(c.rig.taps.length, 0, 'the finger that caught it chose nothing');
+  assert.equal(c.rig.D.moving(), false);
+  // D.stop drops it too (another pattern comes up)
+  const d = twoFingerHand(t, { kind: 'E' }, goRound(210, 220, 40, 0.1), { clock, stopAfter: 5 });
+  d.rig.D.stop();
+  assert.equal(d.rig.D.moving(), false);
+});
+
+// His note of Sat 5 Dec 2026, 23:25: "the pen on an iPad should behave ... largely like the finger". A pen's tip
+// trembles on the glass where a finger's touch stands still: its way is how far it is from where it came down.
+test('a pen that trembles in its place and lifts has tapped; one that goes away from its place slides the picture', (t) => {
+  const clock = { now: 1000 };
+  t.mock.method(globalThis.performance, 'now', () => clock.now);
+  const hand = (pointerType, way) => {
+    const rig = makeGestureRig({ kind: 'E' });
+    const ev = (type, x, y) => rig.canvas.emit(type, { type, pointerId: 5, pointerType, clientX: x, clientY: y, target: rig.canvas, button: 0 });
+    ev('pointerdown', 210, 220);
+    way.forEach(([x, y]) => { clock.now += 8; ev('pointermove', x, y); rig.D.step(clock.now, 8); });
+    clock.now += 8;
+    const end = way.length ? way[way.length - 1] : [210, 220];
+    ev('pointerup', end[0], end[1]);
+    for (let i = 0; i < 400 && rig.D.moving(); i++) { clock.now += 16; rig.D.step(clock.now, 16); }
+    return rig;
+  };
+  // (twelve moves of a pixel and a half each, never more than two px from where it came down: a way of 18 px in all)
+  const tremble = Array.from({ length: 12 }, (_, i) => [210 + (i % 2 ? 1.5 : 0), 220 + (i % 4 < 2 ? 0 : 1)]);
+  const pen = hand('pen', tremble);
+  assert.equal(pen.taps.length, 1, 'the pen has tapped');
+  assert.ok(Math.abs(pen.taps[0].p[0] - (tremble[11][0] - 10 - 200) / 100) < 1e-9, 'where it was when it lifted');
+  assert.equal(pen.pans.length, 0, 'and nothing slid');
+  // (a finger that reported the same moves has slid the picture, as before: its way is how far it has gone)
+  const finger = hand('touch', tremble);
+  assert.equal(finger.taps.length, 0);
+  // a pen that goes 30 px away slides the picture, and is no tap
+  const slide = hand('pen', Array.from({ length: 10 }, (_, i) => [210 + 3 * (i + 1), 220]));
+  assert.equal(slide.taps.length, 0);
+  assert.ok(slide.pans.length > 0, 'the pen slides the picture');
+  // and one that went away and came back to its place has not tapped: it was 12 px off on its way
+  const back = hand('pen', [[216, 220], [222, 220], [216, 220], [210, 220]]);
+  assert.equal(back.taps.length, 0);
 });

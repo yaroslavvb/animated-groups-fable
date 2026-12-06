@@ -82,7 +82,7 @@ export function attachPatternGestures(
   // with how far apart the two are and how the line between them lies). When the first of the two lifts, the speed of
   // that point over its last 90 ms is the run's: none if the fingers had rested 70 ms or were slower than RUN_MIN,
   // RUN_MAX at the most, falling off by RUN_TAU, all as for one finger. And none unless the two slid half as far again
-  // as they parted, closed or turned about each other: a zoom or a turn that is let go stays where it is. The run begins
+  // as they parted, closed or turned about each other: a zoom that is let go stays where it is. The run begins
   // when the second finger lifts, if it does within TWIN_LIFT ms of the first; it is made as the two fingers' slide
   // is, with no filter between (a run "direct"), so that the picture goes on at the speed it had under the hand. A
   // finger that stays on the glass longer has taken the picture over, and what it does then is its own, by one
@@ -90,7 +90,25 @@ export function attachPatternGestures(
   // may rest before it lets go and still leave a run (70 ms): a finger that stood still that long has stopped the
   // picture, and one that went on sliding has a way of its own long enough to read its speed from.
   const TWIN_LIFT = 70, TWIN_SLIDES = 1.5;
-  let twinGo = null;                                                        // ({ at, go }: when the pair ended, and the speed it had: px a ms, or null)
+  // Two fingers that let go while they turn: the picture turns on, and slows as a slide's run does (his note of Sat
+  // 5 Dec 2026, 22:46: "I just tried the two-finger, uh, rotation on the pattern view. It worked, but there was no
+  // inertia", and, as the other transcript of it has him, he wants "the same inertia as with the single-fingered
+  // scroll"). Until then a turn that was let go stayed where it was.
+  // What is read is the turn of the line between the two over its last 90 ms (twin.trail), under one finger's rules:
+  // none if the hand had rested 70 ms, none where motion is to be reduced, and none unless the faster of the two
+  // fingers went round the place the turn is about faster than RUN_MIN px a ms. It is a turn, and not a zoom or a
+  // slide, when the fingers went round half as far again as they parted or closed, and the point between them slid
+  // no more than half as far again as they went round: so a finger that goes round another that stays is a turn
+  // (the point between them goes as far as the finger does about it), and two fingers that slide with a little turn
+  // in it leave a slide's run.
+  // The picture turns on about the place on the glass that the fingers' motion left where it was: the point between
+  // them when they went round each other, the finger that stayed when one went round it. A turn about any other
+  // place would begin with a jolt: what stood still under the hand would start to move as it let go.
+  // The speed falls off by RUN_TAU, as a slide's. It is SPIN_MAX at the most, which is a whole turn in all (the
+  // angle of a run is its speed times RUN_TAU), and the run is over when no place in the picture's frame moves
+  // faster than RUN_END px a ms. A frieze does not turn, and the diagram of a bad orbifold does not either.
+  const SPIN_MAX = (2 * Math.PI) / RUN_TAU;
+  let twinGo = null;                                                        // ({ at, go, spin }: when the pair ended, the speed it had (px a ms) or null, and the turn it had or null)
   const twinMark = () => {
     const a = pts.get(twin.ids[0]), b = pts.get(twin.ids[1]);
     if (!a || !b) return;
@@ -124,6 +142,42 @@ export function attachPatternGestures(
     if (sp < RUN_MIN) return null;
     if (sp > RUN_MAX) { vx *= RUN_MAX / sp; vy *= RUN_MAX / sp; }
     return { vx, vy };
+  };
+  /**
+   * The turn two fingers had as they let go, or null (at rest, slow, or busy with a zoom or a slide): { w, cx, cy, r,
+   * reach }. w: how fast the line between them turned, rad a ms, as the glass has it (y runs down: the page's angle
+   * is the other way round); (cx, cy): the place their motion left where it was, px of the picture's frame; r: how
+   * far the farther finger was from that place, px; reach: from that place to the frame's far corner, px.
+   */
+  const twinSpin = (tr) => {
+    if (calm || D.lockY || D.kind === 'B' || !tr || tr.length < 2) return null;
+    const end = tr[tr.length - 1];
+    if (performance.now() - end.t > 70) return null;                        // (the hand had come to rest before it let go)
+    let first = end;
+    for (let i = tr.length - 2; i >= 0 && end.t - tr[i].t <= 90; i--) first = tr[i];
+    if (first === end) first = tr[tr.length - 2];
+    const dt = end.t - first.t;
+    if (dt < 8 || !(end.d > 24 && first.d > 24)) return null;               // (fingers that all but touch have no line to turn: stepTwin)
+    const da = Math.atan2(Math.sin(end.a - first.a), Math.cos(end.a - first.a));
+    const r = (end.d + first.d) / 4, arc = Math.abs(da) * r, parted = Math.abs(end.d - first.d) / 2;
+    const sx = end.x - first.x, sy = end.y - first.y, slid = Math.hypot(sx, sy);
+    if (!(arc > TWIN_SLIDES * parted) || slid > TWIN_SLIDES * arc) return null;
+    let w = da / dt;
+    // (the place a turn by da that takes the point between the fingers from `first` to `end` leaves where it is: on
+    // the line that halves their way at right angles, half that way over tan(da / 2) from it. The picture has no
+    // point there when it lies outside the disc: the turn is then about the point between the fingers)
+    const k = 1 / (2 * Math.tan(da / 2)), rc = getRect();
+    let cx = (first.x + end.x) / 2 - sy * k - rc.left, cy = (first.y + end.y) / 2 + sx * k - rc.top;
+    if (!D.toPoint(cx, cy)) { cx = end.x - rc.left; cy = end.y - rc.top; if (!D.toPoint(cx, cy)) return null; }
+    // (how fast the hand went: the finger that is farther from that place. One finger round another that stays
+    // goes twice as fast as either of two that go round each other at the same turn)
+    const ux = (end.d / 2) * Math.cos(end.a), uy = (end.d / 2) * Math.sin(end.a), mx = end.x - rc.left - cx, my = end.y - rc.top - cy;
+    const far = Math.max(Math.hypot(mx + ux, my + uy), Math.hypot(mx - ux, my - uy));
+    if (Math.abs(w) * far < RUN_MIN) return null;
+    if (Math.abs(w) > SPIN_MAX) w = Math.sign(w) * SPIN_MAX;
+    const W = rc.width || 2 * getCx(), H = rc.height || 2 * getCy();
+    const reach = Math.max(Math.hypot(cx, cy), Math.hypot(W - cx, cy), Math.hypot(cx, H - cy), Math.hypot(W - cx, H - cy));
+    return { w, cx, cy, r: far, reach };
   };
   // While one hand is down and at work the page is asked for every frame (D.step says so), not only for the frames
   // in which a move came. A move comes late now and then; a frame asked for only when it comes is late with it, and
@@ -229,7 +283,7 @@ export function attachPatternGestures(
         // (keep any ongoing Play or coast running while painting so a held pen paints a continuous trail over the moving surface)
         const [x, y] = local(ev);
         const lastAt = D.toPoint(x, y);
-        pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, touch: ev.pointerType === 'touch', painting: true, moved: 0, lastAt });
+        pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, touch: ev.pointerType === 'touch', pen: ev.pointerType === 'pen', x0: ev.clientX, y0: ev.clientY, painting: true, moved: 0, lastAt });
         painted.strokes++;
         onPaintStart(lastAt, ev.pointerId, [x, y]);
         return;
@@ -237,11 +291,11 @@ export function attachPatternGestures(
     }
     const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
     const originScale = D.kind === 'H' ? geom().originScale : D.kind === 'S' ? (D.sphereChart === 'peirce' ? getSphereGeom().S : getSphereGeom().originScale) : D.scaleE;
-    const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.hypot(rem[0], rem[1]) + Math.hypot(lead[0], lead[1])) * originScale > CATCH_LEFT;
+    const fast = (run ? (run.turn ? Math.abs(run.w) * run.r : Math.hypot(run.vx, run.vy)) : 0) > CATCH_SPEED || (Math.hypot(rem[0], rem[1]) + Math.hypot(lead[0], lead[1])) * originScale > CATCH_LEFT;
     const endDirect = !!(run && run.direct) && !wheeling;
     if (busy) { run = null; rem = [0, 0]; lead = [0, 0]; if (endDirect) onPanEnd(); } // (it stops where it is; a wheel swipe ends at the next frame)
     try { (ev.target && ev.target.setPointerCapture ? ev.target : canvas).setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
-    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });
+    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, pen: ev.pointerType === 'pen', x0: ev.clientX, y0: ev.clientY });
     if (pts.size === 1) {
       moved = 0; pend = null; invalidateRect(); caught = busy && fast; many = false; twin = null; twinGo = null;
       const [x, y] = local(ev), t = performance.now();
@@ -264,15 +318,19 @@ export function attachPatternGestures(
     const p = pts.get(ev.pointerId);
     if (!p) return;
     const ddx = ev.clientX - p.x, ddy = ev.clientY - p.y;
+    // (a pen's tip trembles on the glass where a finger's touch stands still: its way is how far it is from where it
+    // came down, not how far it has gone, so that a tap of the pen is a tap. His note of Sat 5 Dec 2026, 23:25: "the
+    // pen on an iPad should behave ... largely like the finger")
+    const off = p.pen ? Math.abs(ev.clientX - p.x0) + Math.abs(ev.clientY - p.y0) : 0;
     if (p.painting) {
-      p.moved += Math.abs(ddx) + Math.abs(ddy);
+      if (p.pen) p.moved = Math.max(p.moved, off); else p.moved += Math.abs(ddx) + Math.abs(ddy);
       p.x = ev.clientX; p.y = ev.clientY;
       const [x, y] = local(ev), at = D.toPoint(x, y);
       if (p.lastAt && at) { painted.moves++; onPaintMove(p.lastAt, at, ev.pointerId, [x, y]); }
       p.lastAt = at;
       return;
     }
-    moved += Math.abs(ddx) + Math.abs(ddy);
+    if (p.pen && pts.size === 1) moved = Math.max(moved, off); else moved += Math.abs(ddx) + Math.abs(ddy);
     p.x = ev.clientX; p.y = ev.clientY;
     if (pts.size !== 1) {
       last = null;
@@ -362,7 +420,8 @@ export function attachPatternGestures(
     flush();
     // (one of the two lets go: what they did is done, and the one that is left goes on alone from where it is)
     if (twin && twin.ids.includes(ev.pointerId)) {
-      twinGo = { at: performance.now(), go: ev.type === 'pointerup' && D.kind !== 'B' ? twinSpeed(twin.trail) : null };
+      const lifts = ev.type === 'pointerup' && D.kind !== 'B';
+      twinGo = { at: performance.now(), go: lifts ? twinSpeed(twin.trail) : null, spin: lifts ? twinSpin(twin.trail) : null };
       twin = null; wayEnds(); onPanEnd();
     }
     if (pts.size) { last = null; trail = []; return; }
@@ -372,7 +431,10 @@ export function attachPatternGestures(
       if (!(ev.type === 'pointerup' && p.soft && moved > 5)) { onPanEnd(); return; }
       // (the two of a pair are up, one a moment after the other: the run is the pair's, or there is none. A finger
       // that stayed on longer runs on as one finger does)
-      if (pair && performance.now() - pair.at < TWIN_LIFT) { if (pair.go) { run = { vx: pair.go.vx, vy: pair.go.vy, prev: 0, direct: true }; onMotion(); } }
+      if (pair && performance.now() - pair.at < TWIN_LIFT) {
+        if (pair.go) { run = { vx: pair.go.vx, vy: pair.go.vy, prev: 0, direct: true }; onMotion(); }
+        else if (pair.spin) { run = { vx: 0, vy: 0, prev: 0, direct: true, turn: true, ...pair.spin }; onMotion(); }
+      }
       else fling(false);
       return;
     }
@@ -602,6 +664,15 @@ export function attachPatternGestures(
       : (run.prev ? Math.min(50, Math.max(2, now - run.prev)) : frameMs);
     run.prev = now;
     const k = Math.exp(-dt / RUN_TAU), far = RUN_TAU * (1 - k);
+    if (run.turn) {
+      // (a turn that was let go: the picture goes on round the place the fingers' motion left where it was, by what
+      // a speed that falls off by RUN_TAU turns in this frame. On the glass y runs down, in the picture up)
+      const at = D.kind !== 'B' && !D.lockY ? D.toPoint(run.cx, run.cy) : null;
+      if (at) onTurn(at.p, -run.w * far);
+      run.w *= k;
+      if (!at || Math.abs(run.w) * run.reach < RUN_END) { run = null; onPanEnd(); return false; }
+      return true;
+    }
     if (run.direct) {
       if (D.kind === 'H') {
         const G = geom();

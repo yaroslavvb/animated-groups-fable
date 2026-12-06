@@ -223,13 +223,19 @@ const fluidy = () => print.kind === 'fluid' || print.kind === 'jets';
 // The marks of the group in the pattern: the points' marks (his "generators") and the mirrors' lines. A key beside the
 // prints' key turns them off and on (his note of Fri 4 Dec 2026, 14:45: "I should have an icon next to the patterns
 // icon that allow me to turn generators and mirrors on and off. And by default, when I switch to jets, that gets
-// turned off"). In the Jets they are off unless asked for; in every other print, and where the Jets cannot be shown
-// and the chainmail stands in, on. His choice is kept apart for the Jets and for the other prints: so the Jets come
-// up bare whatever he had elsewhere, and the print after them is as he left the prints before them.
-const marksPick = { jets: null, rest: null };                             // (his choice in each: true, false, or null for the print's own answer)
-const marksSlot = () => (print.kind === 'jets' && !!(fluid && fluid.hasDomain()) ? 'jets' : 'rest');
-const marksDefault = () => marksSlot() !== 'jets';
-const marksOn = () => { const pick = marksPick[marksSlot()]; return pick === null ? marksDefault() : pick; };
+// turned off"). The key stays as he left it, through every print and every surface (his note of Sat 5 Dec 2026,
+// 23:18, on ∗222, where the Jets cannot be shown and the chainmail stood in for them: "the generator [icon] got
+// activated automatically even though it was not active. So the generator should be sticky and shouldn't just turn
+// on"). Nothing turns the marks on but his press, or an address that says so. One thing turns them off besides: the
+// Jets come up where they were not (his word of 4 Dec, above), whether he picks them from the list or a surface he
+// types or picks brings them with it. Until that note his choice was kept apart for the Jets and for the other
+// prints, and each came up with its own: marked, wherever he had not pressed the key in a print that was not the Jets.
+// As a print has them (marksDefault): off in the Jets, on in every other print, and where the Jets cannot be shown
+// and the chainmail stands in. The page opens so, unless its address says; an address says marks=0 or marks=1 only
+// where they are not so.
+let marksHis = null;                                                       // (the marks as he left them: true or false; null until the page has opened)
+const marksDefault = () => !(print.kind === 'jets' && !!(fluid && fluid.hasDomain()));
+const marksOn = () => (marksHis === null ? marksDefault() : marksHis);
 /** Is the print one of bands along the closed geodesics (the Weave, or the Kagome weave)? */
 const woven = () => print.kind === 'weave' || print.kind === 'kagome';
 
@@ -865,8 +871,8 @@ function syncMarksUI() {
 /** The marks of the group, on or off: the pattern is drawn anew where it stands. */
 function setMarks(on, quiet = false) {
   on = !!on;
-  if (on === marksOn()) { syncMarksUI(); return; }
-  marksPick[marksSlot()] = on === marksDefault() ? null : on;
+  if (on === marksOn()) { marksHis = on; syncMarksUI(); return; }
+  marksHis = on;
   syncMarksUI();
   endStreak();
   // (the shared pane draws the marks of the commas it lays: it is handed the pattern anew, bare or marked, and keeps
@@ -4336,6 +4342,7 @@ function ensureCommas() {
   commasBuiltFor = m;
 }
 function load(model, { keepField = false, look = null, card = null } = {}) {
+  const jetsWere = marksHis !== null && !marksDefault();                   // (the Jets were up on the surface before this one)
   const keepGo = !look && ((!!play && play.kind === 'go') || (keepField && playPausedForBad));
   const keepUntil = !look && play && play.kind === 'go' ? play.until : Infinity;
   const keepSpeed = !look && play && play.kind === 'go' && play.customV ? play.v : 0;
@@ -4426,8 +4433,11 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   // (an address that names the Jets says which look they have: flashes unless it says jets=fill. Otherwise as it was.)
   if (look && (look.jets || (look.named && look.print === 'jets'))) fluid.setJetsLook(look.jets || 'glow', true);
   fluid.applyOnLoad();
-  // (an address: the marks as it says, or as its print has them. A surface typed or picked: as he had them.)
-  if (look) { marksPick.jets = marksPick.rest = null; if (typeof look.marks === 'boolean' && look.marks !== marksDefault()) marksPick[marksSlot()] = look.marks; }
+  // (an address: the marks as it says, or as its print has them. A surface typed or picked: as he had them; but
+  // where the Jets come up with it and were not up before, they come up bare, as when he picks them from the list)
+  if (look) marksHis = typeof look.marks === 'boolean' ? look.marks : marksDefault();
+  else if (marksHis === null) marksHis = marksDefault();
+  else if (marksHis && !jetsWere && !marksDefault()) marksHis = false;
   syncMarksUI();
   // (from an address: the figure as it stood, and where he looked at it from)
   L = (look && look.g && layoutFrom(viewOf(), look.g, endTokens(m).end)) || build(viewOf()); now3 = L;
@@ -4603,6 +4613,58 @@ about = $('about') && infoBtn ? createAbout({ dialog: $('about'), back: $('about
   onChange: () => { if (infoBtn) infoBtn.setAttribute('aria-expanded', String(about.isOpen())); if (m) address(); },
   from: infoBtn,
 }) : null;
+// A pen's tap is a tap, on every key of the page and on the ground round a sheet (his note of Sat 5 Dec 2026, 23:25:
+// "When I click 'I' to get the information card, I should be able to get out of 'I' by clicking outside with the
+// pen. Right now, clicking outside with a finger on my iPad dismisses the information card, but clicking with the
+// pen does not. So normalize, more generally: the pen on an iPad should behave ... largely like the finger").
+// The browser makes no click of a pen's tap when the tip slid a little on the glass on its way up, as a pencil's
+// does; a finger's tap may slide further and is a click still. So a pen that comes down on a key, or on the ground
+// round a sheet, and goes up within PEN_TAP px of that place, soon, with nothing scrolled under it, presses it: the
+// page makes the click as the pen goes up, and the browser's own click, if one comes after all, is dropped (it would
+// press the key twice, or shut the sheet the key had just opened). The catalog's keys had this already (above), and
+// keep their own. Fields, lists and sliders are left to the browser. The two pictures take a pen as they take a
+// finger (pattern-gestures.js, gl3.js), and count its way as how far it is from where it came down.
+if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+  const KEY_SEL = 'button, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="menuitemradio"], a[href], summary, label, input[type="checkbox"], input[type="radio"]';
+  const PEN_TAP = 16, PEN_LONG = 800, PEN_ECHO = 450, PEN_NEAR = 28;
+  let pen = null, echo = null, making = false, made = 0, dropped = 0;
+  const offOf = (el) => !!el.disabled || el.getAttribute('aria-disabled') === 'true';
+  /** How far everything round a key has been scrolled: a pen that scrolled a list did not tap it. */
+  const scrolledBy = (el) => { let s = window.scrollX + window.scrollY; for (let e = el; e; e = e.parentElement) s += e.scrollLeft + e.scrollTop; return s; };
+  document.addEventListener('pointerdown', (ev) => {
+    pen = null; echo = null;
+    if (ev.pointerType !== 'pen' || ev.isPrimary === false || ev.button > 0) return;
+    const t = ev.target instanceof Element ? ev.target : null;
+    if (!t || t.closest('#famous')) return;
+    // (the ground round a sheet is the dialog itself: a tap there is a tap beside the sheet)
+    const key = typeof HTMLDialogElement !== 'undefined' && t instanceof HTMLDialogElement ? t : t.closest(KEY_SEL);
+    if (!key || offOf(key)) return;
+    pen = { id: ev.pointerId, key, x: ev.clientX, y: ev.clientY, at: performance.now(), scroll: scrolledBy(key) };
+  }, { capture: true, passive: true });
+  window.addEventListener('pointercancel', (ev) => { if (pen && ev.pointerId === pen.id) pen = null; }, { capture: true, passive: true });
+  window.addEventListener('pointerup', (ev) => {
+    if (!pen || ev.pointerId !== pen.id) return;
+    const d = pen;
+    pen = null;
+    if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > PEN_TAP || performance.now() - d.at > PEN_LONG) return;
+    if (!d.key.isConnected || offOf(d.key) || scrolledBy(d.key) !== d.scroll) return;
+    echo = { key: d.key, x: ev.clientX, y: ev.clientY, at: performance.now() };
+    making = true; made++;
+    try { d.key.click(); } finally { making = false; }
+  }, { capture: true });
+  document.addEventListener('click', (ev) => {
+    if (making || !echo) return;
+    if (performance.now() - echo.at > PEN_ECHO) { echo = null; return; }
+    if (!(ev.isTrusted || ev.detail > 0)) return;
+    const t = ev.target instanceof Element ? ev.target : null;
+    if (t && t.closest('#famous')) return;
+    if ((t && (t === echo.key || echo.key.contains(t))) || Math.hypot(ev.clientX - echo.x, ev.clientY - echo.y) <= PEN_NEAR) {
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      echo = null; dropped++;
+    }
+  }, { capture: true });
+  registerApi({ penTaps: () => ({ made, dropped }) });
+}
 // The field. It holds the surface that is up, lit; what is typed in it is put up as soon as it reads as a surface,
 // and while it does not, the field is not lit and the line under it says why. A field that is entered offers its
 // whole text, so that what is typed next takes its place (a second click puts the caret where it is wanted); Enter
@@ -4722,7 +4784,7 @@ function setPrint(kind) {
   printWant = kind;                                                        // (his own choice: it stays)
   endStreak();
   governor.resetWindow();
-  const wasFluid = fluidy();
+  const wasFluid = fluidy(), jetsWere = !marksDefault();
   if (noPrintOn(m, kind)) kind = defaultPrintOf(m);                         // (a rosette cannot be drawn in it)
   print.kind = kind;
   if (kind === 'kagome') evalKagomeStatus(true);
@@ -4730,6 +4792,8 @@ function setPrint(kind) {
   syncPrintUI();
   collarFor = '';
   const isNowFluid = fluid.applyOnPrintChange(kind, wasFluid);
+  // (the Jets come up where they were not: bare, his word of 4 Dec. Every other print comes up as the key stands)
+  if (!jetsWere && !marksDefault() && marksOn()) { marksHis = false; syncMarksUI(); scStale = true; }
   if (play && play.kind === 'go' && !play.customV) play.v = goSpeed();
   say();
   if (!isNowFluid) paneBuild(false, true);
@@ -4990,7 +5054,7 @@ sizeLatencyCanvas();
 fitMain();
 theme();
 coiCtrl.init();
-if (!stage.ok) $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.';
+if (!stage.ok) { $('hint3').classList.remove('dec-only'); $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.'; }
 // (for the checks: the pattern as it stands, drawn once at the given level of the motion's detail (0 at rest to 1, and
 // the tier of its resolution): what a moving frame is made of, held still to be looked at. With no motion given it is
 // the sharp picture; with one (as buildFrameMotion makes them: { kind: 'H', X, open, frameT, taps }, and passes: 1 for

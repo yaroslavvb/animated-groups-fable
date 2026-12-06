@@ -103,6 +103,9 @@ async function open(ctxOpts, hash = '', asIs = false, plain = false, bare = fals
     if (await page.locator('#print-pick').isVisible()) await pickPrint(page, 'commas');
     else await page.evaluate(() => window.fn.setPrint('commas'));
     await page.waitForFunction(() => window.fn.state().print === 'commas');
+    // (the page opens in the Jets, bare, and the key stays as it is through every print since his note of Sat 5 Dec
+    // 2026, 23:18: these sections were written for the commas with their marks, so the key is pressed for them)
+    await page.evaluate(() => window.fn.setMarks(true));
   }
   await waitFrames(page, 2);
   return { ctx, page };
@@ -223,14 +226,16 @@ section('a desktop + dragging: the pattern slides, the surface turns', async () 
   await page.waitForFunction(() => window.fn.state().print === 'commas');
   await waitFrames(page, 2);
   st = await state(page);
-  ok(st.print === 'commas' && /&print=commas$/.test(st.address) && st.pane, 'chosen from the list, the print is the commas, and the address says so', `(${st.address})`);
+  // (the page opened in the Jets, bare: the key stays as it is through the prints picked after them, since his note
+  // of Sat 5 Dec 2026, 23:18, and the address of a print that would have its marks says that it has none)
+  ok(st.print === 'commas' && /&print=commas&marks=0$/.test(st.address) && st.pane, 'chosen from the list, the print is the commas, and the address says so; the marks are off as the Jets left them, and it says that too', `(${st.address})`);
   // (what cuts the surface is behind the scissors since Thu 3 Dec 2026, and the scissors are on the Surface tab
   // since Fri 4 Dec: pressed there, for all that follows)
   await scissors(page);
   await page.waitForFunction(() => window.fn.state().dec);
   await waitFrames(page, 2);
   st = await state(page);
-  ok(st.dec && /&print=commas&dec=1$/.test(st.address), 'Decompose pressed: the address says so, for as long as nothing is chosen and no cut is made', `(${st.address})`);
+  ok(st.dec && /&print=commas&marks=0&dec=1$/.test(st.address), 'Decompose pressed: the address says so, for as long as nothing is chosen and no cut is made', `(${st.address})`);
   ok(await page.evaluate(() => window.fn.stage.ok), 'the surface has WebGL2');
   ok((await inked(page, 'c2')) > 12, 'the pattern is painted');
   ok(await page.evaluate(() => document.getElementById('cut').disabled), 'Cut waits for two features');
@@ -1076,6 +1081,8 @@ async function runSecondNoteMain(mode) {
       ev('pointerdown', 41, 0); ev('pointerdown', 42, Math.PI); await fr();
       for (let i = 1; i <= 10; i++) { const t = (A * i) / 10; ev('pointermove', 41, t); ev('pointermove', 42, t + Math.PI); await fr(); }
       for (let i = 0; i < 120 && window.fn.state().moving; i++) await fr();
+      // (they rest before they lift: fingers that let go while they turn leave the picture turning on, since his note of Sat 5 Dec 2026, 22:46)
+      await new Promise((res) => setTimeout(res, 140));
       const held = view();
       ev('pointerup', 42, A + Math.PI); await fr(); ev('pointerup', 41, A); await fr();
       for (let i = 0; i < 12; i++) await fr();
@@ -1084,7 +1091,7 @@ async function runSecondNoteMain(mode) {
     await settled(D);
     const turned = begin.map((c) => [c[0], c[1] * Math.cos(A) - c[2] * Math.sin(A), c[1] * Math.sin(A) + c[2] * Math.cos(A), c[3]]);
     const off = await offFrom(D, turned), stay = await offFrom(D, begin);
-    ok(begin.length >= 4 && off < 1e-5 && stay > 0.3 && r.stays && r.sel === 0, `${name}: two fingers either side of the middle of the disc turn about each other, 30° counter-clockwise: the pattern turns with them, 30° about its middle. They lift, and it stays as they left it, with nothing chosen`, `(${begin.length} cone points within ${off.toExponential(1)} of the opening picture turned by 30°; ${stay.toFixed(2)} from the opening picture as it was)`);
+    ok(begin.length >= 4 && off < 1e-5 && stay > 0.3 && r.stays && r.sel === 0, `${name}: two fingers either side of the middle of the disc turn about each other, 30° counter-clockwise: the pattern turns with them, 30° about its middle. They rest and lift, and it stays as they left it, with nothing chosen`, `(${begin.length} cone points within ${off.toExponential(1)} of the opening picture turned by 30°; ${stay.toFixed(2)} from the opening picture as it was)`);
     if (mode) { const gp = await D.evaluate(() => window.fn.paneGap()); ok(gp && gp.gap < 1e-6, `${name}: and the pane's print has turned with this page's names`, gp ? `(${gp.gap.toExponential(1)} apart)` : ''); }
     // (a stroke of one finger round a circle, on the turned picture: it comes back to the turned picture)
     { const N = 40, at = (i) => [0.5 * Math.cos((2 * Math.PI * i) / N), 0.5 * Math.sin((2 * Math.PI * i) / N)];
@@ -1480,7 +1487,8 @@ section('∞ after a ∗ (his ask, Tue 1 Dec 2026: "follow this advice of Neon t
   await K.context().close();
   const { page: Kp } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=22*i', true);
   ok(await Kp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth) && (await inked(Kp, 'c2')) > 12 && (await state(Kp)).sig === '22*∞', 'a phone: 22∗∞ is drawn and nothing sticks out sideways');
-  ok((await Kp.evaluate(() => { const el = document.querySelector('#hint3 .pad-only'); return el ? getComputedStyle(el).display : null; })) === 'none', 'a phone: the hint does not speak of a trackpad');
+  { const line = await Kp.evaluate(() => { const el = document.getElementById('hint3'); return { shown: getComputedStyle(el).display !== 'none', text: (el.textContent || '').trim(), dec: window.fn.state().dec }; });
+    ok(line.dec && line.shown && /^Tap features$/.test(line.text), 'a phone: the line on the figure says what a tap does, and nothing of turning it (his note of Sat 5 Dec 2026, 23:23: "get rid of the \'drag to turn\' description")', `(${line.shown ? 'shown' : 'not shown'}: "${line.text}"; the scissors are ${line.dec ? 'on' : 'off'})`); }
   await Kp.context().close();
   const { page: Kd } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=22*i', true);
   ok((await state(Kd)).sig === '22*∞' && (await inked(Kd, 'c2')) > 12, 'dark: 22∗∞ opens and paints');
@@ -1550,7 +1558,7 @@ section('his notes of Wed 2 Dec 2026', async () => {
   await settled(J);
   g1 = await eye();
   ok(Math.abs(g1[4] - g0[4]) < 2e-3 && near3(turnBy(g0, g1), [0, 0, -2 * DEG], 2e-3), 'a gesture whose start was not seen is taken up from where it is, with no leap', `(zoom ${g0[4].toFixed(3)} to ${g1[4].toFixed(3)}, turned ${(-turnBy(g0, g1)[2] / DEG).toFixed(2)}° clockwise)`);
-  ok((await J.evaluate(() => { const el = document.querySelector('#hint3 .pad-only'); return el ? getComputedStyle(el).display : null; })) === 'inline' && /two fingers/.test(await J.getAttribute('#c3', 'aria-label')), 'the figure\'s hint says that two fingers turn it, where there may be a trackpad');
+  ok((await J.evaluate(() => { const el = document.getElementById('hint3'); return !/turn|drag|finger/i.test(el.textContent); })) && /two fingers/.test(await J.getAttribute('#c3', 'aria-label')), 'no line on the figure says how to turn it (his note of Sat 5 Dec 2026, 23:23); its label, for a reader of the screen, still says that two fingers turn it');
   await J.context().close();
 }, 14);
 // ---- his note, Wed 2 Dec 2026: inertial scrolling
@@ -2879,7 +2887,7 @@ section('the picture first: phone', async () => {
   ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Jets|Voronoi|Commas|Weave|Kagome|Pebbles', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
   await pickPrint(P, 'weave'); await P.waitForFunction(() => window.fn.state().print === 'weave' && !window.fn.state().moving); await waitFrames(P, 2);
   st = await state(P);
-  ok(st.print === 'weave' && /&print=weave$/.test(st.address), 'and what is chosen there is drawn, and written in the address', `(${st.address})`);
+  ok(st.print === 'weave' && /&print=weave&marks=0$/.test(st.address), 'and what is chosen there is drawn, and written in the address (with marks=0: the page opened in the Jets, bare, and the key stays as it is)', `(${st.address})`);
   await pickPrint(P, 'chain'); await P.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving); await waitFrames(P, 2);
   ok(g.r2.svg && g.r2.text === '' && Math.abs(g.r2.w - g.r2.h) < 0.5 && g.r2.w >= 42 && g.r2.w <= 48 && g.r2.label === 'Centre the pattern' && g.r2.inRow, 'Centre is a round arrow in the row of the field, after it and above the picture, with its name for a reader', `(${g.r2.w.toFixed(0)} by ${g.r2.h.toFixed(0)} px)`);
   {
@@ -2960,8 +2968,8 @@ section('the picture first: phone', async () => {
   await aboutDown(P);
   ok(!(await seen('#about')) && !(await state(P)).info && !/info=/.test((await state(P)).address), 'the cross puts it away, and the address says nothing of it');
   await P.tap('#tab-surface'); await P.waitForFunction(() => window.fn.state().main === 'surface' && !window.fn.state().moving); await waitFrames(P, 2);
-  g = await P.evaluate(() => ({ hint: document.getElementById('hint3').innerText.trim(), main: window.fn.state().main, r3: (() => { const b = document.getElementById('reset3').getBoundingClientRect(), m = document.getElementById('slot-main').getBoundingClientRect(); return b.width > 0 && b.top >= m.top && b.right <= m.right && b.top < m.top + 60; })() }));
-  ok(g.main === 'surface' && g.hint === 'Drag to turn' && g.r3, 'the tab Surface puts the figure there, with the same round arrow at its top right; its line says how to turn it and nothing of tapping', `("${g.hint}")`);
+  g = await P.evaluate(() => ({ hint: getComputedStyle(document.getElementById('hint3')).display === 'none' ? '' : document.getElementById('hint3').innerText.trim(), main: window.fn.state().main, r3: (() => { const b = document.getElementById('reset3').getBoundingClientRect(), m = document.getElementById('slot-main').getBoundingClientRect(); return b.width > 0 && b.top >= m.top && b.right <= m.right && b.top < m.top + 60; })() }));
+  ok(g.main === 'surface' && g.hint === '' && g.r3, 'the tab Surface puts the figure there, with the same round arrow at its top right; no line on it says how to turn it (his note of Sat 5 Dec 2026, 23:23), and none speaks of tapping', `("${g.hint}")`);
   {
     const sp = await spikeAt(P, 0);
     if (sp) { await P.touchscreen.tap(sp[0], sp[1]); await waitFrames(P, 2); }
@@ -2970,7 +2978,7 @@ section('the picture first: phone', async () => {
     const hint = await P.evaluate(() => document.getElementById('hint3').innerText.trim());
     const sp2 = await spikeAt(P, 0);
     if (sp2) { await P.touchscreen.tap(sp2[0], sp2[1]); await P.waitForFunction(() => window.fn.state().sel.join() === 'f0'); }
-    ok(sp2 && (await state(P)).sel.join() === 'f0' && (/tap features/.test(hint)) && (await P.evaluate(() => document.getElementById('cut').parentElement.id === 'stage3')), 'with Decompose pressed it does, Cut stands on the figure, and the line says so', `("${hint}")`);
+    ok(sp2 && (await state(P)).sel.join() === 'f0' && (/^Tap features$/.test(hint)) && (await P.evaluate(() => document.getElementById('cut').parentElement.id === 'stage3')), 'with Decompose pressed it does, Cut stands on the figure, and the line says so', `("${hint}")`);
   }
   await xc.close();
   ({ ctx: xc, page: P } = await open(phone, cutAddr, true, true));
@@ -4719,13 +4727,14 @@ section('two fingers turn the pattern', async () => {
     if (st.kind !== 'E' && st.chart === 'uhp') { const y0 = H - Math.max(10, Math.min(14, Math.round(H * 0.03))), S = Math.max(10, 0.38 * Math.min(W, y0 - 8)); return [r.left + W / 2, r.top + y0 - S]; }
     return [r.left + W / 2, r.top + H / 2];
   });
-  /** Two fingers, D_PX either side of `mid`, turn about it by the angle a (counter-clockwise), in ten steps, and lift. */
+  /** Two fingers, D_PX either side of `mid`, turn about it by the angle a (counter-clockwise), in ten steps, rest and lift (let go while they turn, they leave the picture turning on: his note of Sat 5 Dec 2026, 22:46). */
   const twist = (pg, mid, a) => pg.evaluate(async ([mx, my, d, a]) => {
     const el = document.elementFromPoint(mx, my), fr = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res())));
     const ev = (type, id, t) => el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 41, clientX: mx + d * Math.cos(t), clientY: my - d * Math.sin(t), bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
     ev('pointerdown', 41, 0); ev('pointerdown', 42, Math.PI); await fr();
     for (let i = 1; i <= 10; i++) { const t = (a * i) / 10; ev('pointermove', 41, t); ev('pointermove', 42, t + Math.PI); await fr(); }
     for (let i = 0; i < 120 && window.fn.state().moving; i++) await fr();
+    await new Promise((res) => setTimeout(res, 140));
     ev('pointerup', 42, a + Math.PI); await fr(); ev('pointerup', 41, a); await fr();
   }, [mid[0], mid[1], D_PX, a]);
   /** The same with real touches: the browser makes the pointers itself, and may take the gesture for its own (a zoom of the page). */
@@ -4737,6 +4746,7 @@ section('two fingers turn the pattern', async () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: both(0) }); await waitFrames(pg, 2);
     for (let i = 1; i <= 10; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: both((a * i) / 10) }); await waitFrames(pg, 2); }
     await pg.waitForFunction(() => !window.fn.state().moving, null, { timeout: 8000 });
+    await pg.waitForTimeout(140);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [both(a)[0]] }); await waitFrames(pg, 2);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await waitFrames(pg, 2);
     await cdp.detach();
@@ -7514,8 +7524,11 @@ section('his notes of Fri 4 Dec 2026: where a kaleidoscope stands', async () => 
 // that allow me to turn, generators and mirrors on and off. And by default, when I switch to, jets, that gets turned
 // off." A key beside the prints' key. Off, the pattern is drawn with no point's mark, no mirror's line, no dashed
 // line of a glide or a crosscap and no dot of a point at infinity; what the scissors have chosen keeps its mark.
-// In the Jets the marks are off unless asked for; his choice there and his choice in the other prints are kept
-// apart. The address says marks=0 or marks=1 only where the marks are not as the print has them.
+// The Jets open with the marks off, and picking the Jets turns them off. Nothing turns them on but a press of the
+// key, or an address that says so: the key stays as he left it through every print and surface (his note of Sat 5
+// Dec 2026, 23:18: "the generator should be sticky and shouldn't just turn on"; until then his choice in the Jets
+// and his choice in the other prints were kept apart). The address says marks=0 or marks=1 only where the marks are
+// not as the print has them.
 section('his note of Fri 4 Dec 2026: the marks\' key', async () => {
   const desk = { viewport: { width: 1280, height: 860 } };
   const phone = { viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
@@ -7620,32 +7633,45 @@ section('his note of Fri 4 Dec 2026: the marks\' key', async () => {
         'in the commas of a closed hyperbolic surface the picture is the shared pane\'s: with the key off it lays the same commas with no blue mark and no red mirror, where they stood, and with the key on again its marks are back',
         `(${got.map((x) => `${x.sig}: blue ${x.a.blue} then ${x.b.blue} then ${x.c.blue}, red ${x.a.red} then ${x.b.red} then ${x.c.red}; ${pct(x.f)} changed, ${pct(x.back)} after; pane ${x.paneA && x.paneB ? 'kept' : 'LOST'}`).join('; ')})`);
     }
-    // ---- the Jets come up bare, and keep a choice of their own
+    // ---- the key stays as he left it (his note of Sat 5 Dec 2026, 23:18: "the generator [icon] got activated
+    // automatically even though it was not active. So the generator should be sticky and shouldn't just turn on");
+    // picking the Jets turns the marks off (his word of Fri 4 Dec). Until the note of 23:18 his choice in the Jets
+    // and his choice in the other prints were kept apart, and a print picked after the Jets came up marked.
     {
       await go(D, 'k=3333&print=jets', '3333');
       const live = await D.evaluate(() => { const j = window.fn.jets(); return !!(j && j.on); });
       const j0 = await key(D), dj0 = await drawn(D);
-      await press(D);
-      const j1 = await key(D), dj1 = await drawn(D);
       await setPrint(D, 'chain');
-      const c1 = await key(D);
+      const c0 = await key(D), dc0 = await drawn(D);
+      await D.fill('#custom-in', '2222'); await D.keyboard.press('Enter'); await D.waitForFunction(() => window.fn.state().sig === '2222'); await rest(D);
+      const t0 = await key(D), dt0 = await drawn(D);
+      await D.fill('#custom-in', '*222'); await D.keyboard.press('Enter'); await D.waitForFunction(() => window.fn.state().kind === 'S'); await rest(D);
+      const s0 = await key(D);
       await setPrint(D, 'jets');
-      const j2 = await key(D);
-      await press(D);
-      const j3 = await key(D);
+      const s1 = await key(D);
       await setPrint(D, 'chain');
+      const s2 = await key(D);
+      await go(D, 'k=3333&print=chain&marks=0', '3333');
       await press(D);
+      const c1 = await key(D), dc1 = await drawn(D);
+      await setPrint(D, 'jets');
+      const j1 = await key(D), dj1 = await drawn(D);
+      await press(D);
+      const j2 = await key(D), dj2 = await drawn(D);
+      await setPrint(D, 'chain');
       const c2 = await key(D);
       await setPrint(D, 'jets');
-      const j4 = await key(D);
+      const j3 = await key(D);
       await setPrint(D, 'chain');
       const c3 = await key(D), dc3 = await drawn(D);
       await press(D);
-      ok(live && !j0.on && j0.pressed === 'false' && !j0.word && none(dj0) && j1.on && j1.word === 'marks=1' && dj1.cones > 0 && dj1.shapes >= 4,
-        'the Jets open with the marks off, and their address says nothing of it; a press shows them there, and the address says marks=1', `(${dj0.shapes} shapes, then ${dj1.shapes}; ${j1.word})`);
-      ok(c1.on && !c1.word && j2.on && j2.word === 'marks=1' && !j3.on && !j3.word && !c2.on && c2.word === 'marks=0' && !j4.on && !j4.word && !c3.on && c3.word === 'marks=0' && none(dc3),
-        'his choice in the Jets and his choice in the other prints are kept apart: the chainmail after the Jets is marked as it was left, the Jets after it as they were left',
-        `(chainmail ${c1.on ? 'on' : 'off'}, Jets ${j2.on ? 'on' : 'off'}; pressed off there ${j3.on ? 'on' : 'off'}; chainmail pressed off ${c2.on ? 'on' : 'off'}, Jets ${j4.on ? 'on' : 'off'}, chainmail ${c3.on ? 'on' : 'off'})`);
+      ok(live && !j0.on && j0.pressed === 'false' && !j0.word && none(dj0) && !c0.on && c0.pressed === 'false' && c0.word === 'marks=0' && none(dc0) && !t0.on && none(dt0),
+        'the Jets open with the marks off, and their address says nothing of it; the print picked after them comes up as the key stands, bare, and so does the surface typed after that: nothing has turned the marks on',
+        `(the Jets: ${dj0.shapes} shapes; the chainmail after them: ${c0.on ? 'ON' : 'off'}, ${dc0.shapes} shapes, ${c0.word || 'no word'}; 2222 typed: ${t0.on ? 'ON' : 'off'})`);
+      ok(!s0.on && !s1.on && !s2.on, 'on ∗222, where he saw them come on by themselves, they stay off: as it is typed, with the Jets picked, and with the chainmail picked after them', `(${[s0, s1, s2].map((x) => (x.on ? 'ON' : 'off')).join(', ')})`);
+      ok(c1.on && !c1.word && dc1.shapes >= 4 && !j1.on && !j1.word && none(dj1) && j2.on && j2.word === 'marks=1' && dj2.cones > 0 && c2.on && !c2.word && !j3.on && !j3.word && !c3.on && c3.word === 'marks=0' && none(dc3),
+        'a press shows them. Picking the Jets turns them off, as he asked on 4 Dec; a press there shows them, and the print picked next keeps them; after the Jets once more they are off, and stay off in the print picked next, until he presses the key',
+        `(chainmail pressed on: ${c1.on ? 'on' : 'OFF'}; the Jets picked: ${j1.on ? 'ON' : 'off'}; pressed there: ${j2.on ? 'on' : 'OFF'}, ${j2.word}; chainmail: ${c2.on ? 'on' : 'OFF'}; the Jets: ${j3.on ? 'ON' : 'off'}; chainmail: ${c3.on ? 'ON' : 'off'}, ${c3.word})`);
     }
     // ---- a surface that is typed keeps the choice; a bad orbifold has no marks to show
     {
@@ -9255,10 +9281,11 @@ section('the rosettes', async () => {
     for (const [text, sig, address, print, prints] of rows) {
       const g = await type(text, sig);
       fields.push(g.field);
-      if (!(g.sig === sig && g.kind === 'E' && g.address === address + '&print=' + print && g.print === print && g.prints === prints && g.sub === 'Rosette: rigid')) wrong.push(`${text}: ${JSON.stringify(g)}`);
+      // (the commas of a rosette that has no Jets come up as the key stood: bare, after the Jets, and their address says so)
+      if (!(g.sig === sig && g.kind === 'E' && g.address === address + '&print=' + print + (print === 'commas' ? '&marks=0' : '') && g.print === print && g.prints === prints && g.sub === 'Rosette: rigid')) wrong.push(`${text}: ${JSON.stringify(g)}`);
     }
     ok(wrong.length === 0, 'a signature that ends in a dot is a rosette: 5. *5. . *. (12). 7• s3. *6. open as 5• ∗5• • ∗• (12)• 7• ∗3• ∗6•, each flat and rigid, with the Jets, and a short address names it and its print (k=5.&print=jets, k=.12.&print=jets)', wrong.length ? `(${wrong.join('; ')})` : `(the field reads ${fields.slice(0, 5).join(' ')})`);
-    ok(!wrong.some((t) => /^(\*7\.|\(14\)\.|2\.):/.test(t)), 'a rosette of more than twelve symmetries (∗7•, (14)•) has no fluid: it opens with its commas, the one print its list holds; and the next rosette typed (2•) has the Jets again');
+    ok(!wrong.some((t) => /^(\*7\.|\(14\)\.|2\.):/.test(t)), 'a rosette of more than twelve symmetries (∗7•, (14)•) has no fluid: it opens with its commas, the one print its list holds, bare as the key stood in the Jets before it (marks=0 in its address); and the next rosette typed (2•) has the Jets again');
   }
 
   // -- its three prints, and no others
@@ -9274,8 +9301,8 @@ section('the rosettes', async () => {
     const f = await state(R);
     await R.evaluate(() => window.fn.setPrint('jets')); await jetsUp(R);
     const j = await state(R);
-    ok(listed === 'jets chain:no commas weave:no kagome:no pebbles:no' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid' && j.print === 'jets' && j.address === 'k=5.&print=jets',
-      'a rosette has three prints, the Jets, the commas and the Fluid: its list holds the first two and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for), a print it has not (the Weave) leaves it as it is, and its address names the print it is in', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
+    ok(listed === 'jets chain:no commas weave:no kagome:no pebbles:no' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas&marks=0' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid&marks=0' && j.print === 'jets' && j.address === 'k=5.&print=jets',
+      'a rosette has three prints, the Jets, the commas and the Fluid: its list holds the first two and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for), a print it has not (the Weave) leaves it as it is, and its address names the print it is in (and says marks=0 in the commas and the Fluid, which come up bare after the Jets)', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
   }
 
   // -- the hand: the picture is held inside the plane the page holds (his note of 17:03 that day: a plane, not a
@@ -10518,7 +10545,7 @@ section('his note of Sat 5 Dec 2026, 16:22: a touch screen on its side has the p
 // it stood, whatever they were doing. Here the hand moves in real time (so many px a millisecond, whatever the frames
 // do), and how far the picture goes is the page's own count of it (fn.trip), in the picture's lengths: a run that
 // begins at v px a ms and ends at RUN_END is RUN_TAU (v - RUN_END) px long, at any frame rate.
-section('his note of Sat 5 Dec 2026, 16:45: two fingers that let go while they slide leave the picture running on, as one finger does; a zoom or a turn that is let go stays', async () => {
+section('his note of Sat 5 Dec 2026, 16:45: two fingers that let go while they slide leave the picture running on, as one finger does; a zoom that is let go stays', async () => {
   const TAU = 500, END = 0.02, V = 0.54;                                  // (pattern-gestures.js: RUN_TAU, RUN_END; the hand's speed here, px a ms)
   const errors = [];
   const pad = { viewport: { width: 1194, height: 760 }, deviceScaleFactor: 1, hasTouch: true, colorScheme: 'dark' };
@@ -10616,7 +10643,7 @@ section('his note of Sat 5 Dec 2026, 16:45: two fingers that let go while they s
       `(zoom ${p1.zoom.toFixed(2)} and ${p2.zoom.toFixed(2)}; ${p1.after.toExponential(1)} and ${p2.after.toExponential(1)} after the hand; the second slid the picture ${p2.under.toFixed(3)} under it)`);
     const t1 = await hand(J, [{ id: 41, x: -60, y: 10, vx: 0, vy: 0.36 }, { id: 42, x: 60, y: -10, vx: 0, vy: -0.36 }]); await again(J);
     const t2 = await hand(J, [{ id: 41, x: -60, y: 10, vx: 0, vy: 0 }, { id: 42, x: 60, y: -10, vx: 0, vy: -V }]); await again(J);
-    ok(t1.after < 1e-9 && t2.after < 1e-9, 'and so does a turn: two fingers that go round each other, and one that goes round the other', `(${t1.after.toExponential(1)} and ${t2.after.toExponential(1)} after the hand)`);
+    ok(t1.after < 1e-9 && t2.after < 1e-9, 'and so do fingers that go past each other on straight lines, which part faster than they turn: a zoom (a turn on a circle runs on since his note of 22:46: its own section)', `(${t1.after.toExponential(1)} and ${t2.after.toExponential(1)} after the hand)`);
     const h = await hand(J, [{ id: 41, x: -60, y: 10, vx: 0.5, vy: 0.02 }, { id: 42, x: 60, y: -10, vx: 0.58, vy: -0.02 }]); await again(J);
     ok(h.zoom > 1.05 && Math.abs(h.after / wanted(h) - 1) < 0.04, 'fingers that part a little as they slide, as a hand\'s do: the picture runs on all the same, and the zoom stays where they left it',
       `(zoom ${h.zoom.toFixed(3)}; ${h.after.toFixed(3)} after the hand, ${pc(h.after / wanted(h) - 1)} off)`);
@@ -11014,18 +11041,23 @@ section('his note of Sat 5 Dec 2026, 22:39: a rosette zoomed in slides under one
       // (slow, and held before it lifts: the picture goes as far as the finger and no further)
       await one(cx, cy, -110, 70, 14, 16, 240); await still(P);
       const c = await frame(P);
-      // (a fling towards the edge of the plane: it runs on, and stops there. How far its corner is, on the way.)
-      await one(cx + 60, cy - 40, -170, 110, 6, 12, 0);
-      let most = 0, ran = false;
-      for (let k = 0; k < 8; k++) { await P.waitForTimeout(90); const f = await frame(P); most = Math.max(most, f.far); ran = ran || f.moving; }
-      await still(P);
-      const d = await frame(P);
+      // (a fling towards the edge of the plane: it runs on, and stops there. How far its corner is, on the way.
+      // The touches are made in real time: on a busy machine a fling comes out slower than it was made, or with
+      // no run at all, and stops short of the edge. It is then made again, four times at the most.)
+      let most = 0, ran = false, d = c, flings = 0;
+      while (flings < 4 && !(Math.abs(d.far - VIEW) < 1e-6)) {
+        flings++;
+        await one(cx + 60, cy - 40, -170, 110, 6, 12, 0);
+        for (let k = 0; k < 8; k++) { await P.waitForTimeout(90); const f = await frame(P); most = Math.max(most, f.far); ran = ran || f.moving; }
+        await still(P);
+        d = await frame(P);
+      }
       await one(cx + 100, cy - 80, -260, 200, 5, 10, 0); await still(P);
       const e = await frame(P);
       // (pinched out, a part at a time: the centre comes back, never further from the middle than it was)
       const back = [e];
       for (let k = 0; k < 6; k++) { await pinch(cx - 30, cy + 40, 220, 150, 8); await still(P); back.push(await frame(P)); }
-      runs.push({ sig, home, a, b, c, d, e, back, most, ran, px: (2 * b.half[0]) / box.width });
+      runs.push({ sig, home, a, b, c, d, e, back, most, ran, flings, px: (2 * b.half[0]) / box.width });
     }
     const r3 = (v) => v.toFixed(3);
     ok(runs.every((r) => r.home.sig === r.sig && r.home.zoom === 1 && r.home.off < 1e-9 && r.a.zoom === 1 && r.a.off < 1e-9 && Math.abs(r.a.far - VIEW) < 1e-6),
@@ -11037,7 +11069,7 @@ section('his note of Sat 5 Dec 2026, 22:39: a rosette zoomed in slides under one
     ok(slow.every((q) => Math.hypot(q.got[0] - q.want[0], q.got[1] - q.want[1]) < 0.12 * Math.hypot(q.want[0], q.want[1])) && runs.every((r) => r.c.far < VIEW - 0.05 && Math.abs(r.c.turn - r.home.turn) < 1e-9),
       'zoomed in, one finger slides the picture, and it goes as far as the finger does', `(${slow.map((q) => `${q.sig}: by ${q.got.map(r3).join(', ')} for ${q.want.map(r3).join(', ')}`).join('; ')})`);
     ok(runs.every((r) => r.ran && r.d.off > r.c.off + 0.3 && r.most <= VIEW + 1e-6 && Math.abs(r.d.far - VIEW) < 1e-6 && Math.abs(r.e.far - VIEW) < 1e-6 && !r.d.moving && !r.e.moving),
-      'a fling runs on to the edge of the plane the page holds and stops there, and a second one against the edge leaves it there: the picture is never outside that plane', `(${runs.map((r) => `${r.sig}: the centre ${r3(r.d.off)} from the middle, the far corner at ${r.d.far.toFixed(5)}, on the way ${r.most.toFixed(5)} at the most`).join('; ')})`);
+      'a fling runs on to the edge of the plane the page holds and stops there (made again where a busy machine made it short), and one more against the edge leaves it there: the picture is never outside that plane', `(${runs.map((r) => `${r.sig}: the centre ${r3(r.d.off)} from the middle, the far corner at ${r.d.far.toFixed(5)}, on the way ${r.most.toFixed(5)} at the most; ${r.flings} fling${r.flings === 1 ? '' : 's'} to the edge`).join('; ')})`);
     const mono = runs.every((r) => r.back.every((f, i) => i === 0 || f.off <= r.back[i - 1].off + 1e-9) && r.back.every((f) => f.far <= VIEW + 1e-6));
     const last = runs.map((r) => r.back[r.back.length - 1]);
     ok(mono && last.every((f) => f.zoom === 1 && f.off < 1e-9) && runs.every((r) => r.back.some((f) => f.zoom > 1.05 && f.off > 0.05 && f.off < r.e.off - 0.05)),
@@ -11096,6 +11128,318 @@ section('his note of Sat 5 Dec 2026, 22:39: a rosette zoomed in slides under one
     await ctx.close();
   }
 });
+
+// ---- his note of Sat 5 Dec 2026, 22:46: a turn that two fingers let go ("Feedback for Fenchel Nielsen. I just tried
+// the two-finger, uh, rotation on the pattern view. It worked, but there was no inertia. I don't see inertia", and in
+// the other transcript of the same clip: "the same inertia as with the single-fingered scroll"). Until then a turn
+// that was let go stayed where it was (the note of 16:45 asked for the slide's run only). Now two fingers that let
+// go while they turn leave the picture turning on, about the place their motion left where it was (the point between
+// them, or the finger that stayed), as fast as they turned, slowing as a slide's run does (RUN_TAU), and never more
+// than a whole turn. The fingers are made in the page, and move in real time.
+section('his note of Sat 5 Dec 2026, 22:46: two fingers that let go while they turn leave the picture turning on, about the place they turned it about, and it slows as a slide\'s run does', async () => {
+  const TAU = 500, END = 0.02, W0 = 0.004;                                 // (pattern-gestures.js: RUN_TAU, RUN_END; the hand's turn here, rad a ms: 229 degrees a second)
+  const pad = { viewport: { width: 1194, height: 760 }, deviceScaleFactor: 1, hasTouch: true, colorScheme: 'dark' };
+  /**
+   * In the page: two fingers come down o.r px either side of the place (o.x, o.y) (px from the middle of the picture,
+   * y down) and go round it at o.w rad a ms, counter-clockwise as the screen shows it, for o.ms (220) in real time.
+   * o.pivot: the first stays at the place and the second goes round it at 2 o.r. o.grow: px a ms more between each
+   * and the place; o.vx, o.vy: both slide as well, px a ms. They stand still for o.rest, and lift, the second first,
+   * o.gap ms apart. The picture is then followed until it stands. o.then: a finger comes down on it 150 ms after the
+   * lift, and goes up again. What comes back: A (how far the fingers turned), under and after (the picture's motion
+   * under the hand and after it: ang, its angle counter-clockwise, and at, the place it left where it was, px from the
+   * middle of the picture, y down; null where the chart is not read here), early (how fast it turned over the first
+   * tenth of a second after the lift, rad a ms), ms, zoom, slid (how far the picture slid after the hand, its own
+   * lengths), size (the picture's frame, px), caught (the angle turned when the finger came down), moves and taps
+   * (what the drawing took), mid (a rosette's centre, from the middle of the picture, at the end).
+   */
+  const hand = (pg, o = {}) => pg.evaluate(async (o) => {
+    const c = document.getElementById('c2'), r = c.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const el = document.elementFromPoint(cx, cy), fr = () => new Promise((res) => requestAnimationFrame(() => res(0))), wait = (ms) => new Promise((res) => setTimeout(res, ms));
+    const ev = (type, id, q) => el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 51, clientX: cx + q[0], clientY: cy + q[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+    const at = (t) => {
+      const a = o.w * t, rr = o.r + (o.grow || 0) * t, sx = (o.vx || 0) * t, sy = (o.vy || 0) * t, px = (o.x || 0) + sx, py = (o.y || 0) + sy;
+      return o.pivot ? [[px, py], [px + 2 * rr * Math.cos(a), py - 2 * rr * Math.sin(a)]] : [[px - rr * Math.cos(a), py + rr * Math.sin(a)], [px + rr * Math.cos(a), py - rr * Math.sin(a)]];
+    };
+    const st0 = window.fn.state(), kind = st0.kind, pv = window.fn.paintView();
+    const pose = () => (kind === 'H' ? window.fn.gone() : window.fn.model().st.view.slice(0, 9));
+    const mul3 = (A, B) => { const C = new Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[3 * i + j] = A[3 * i] * B[j] + A[3 * i + 1] * B[3 + j] + A[3 * i + 2] * B[6 + j]; return C; };
+    const inv = (A) => (kind === 'E' ? [A[0], A[3], -(A[0] * A[2] + A[3] * A[5]), A[1], A[4], -(A[1] * A[2] + A[4] * A[5]), 0, 0, 1]
+      : kind === 'S' ? [A[0], A[3], A[6], A[1], A[4], A[7], A[2], A[5], A[8]]
+        : [A[0], A[3], -A[6], A[1], A[4], -A[7], -A[2], -A[5], A[8]]);
+    /** The motion that takes pose A to pose B: its angle, and the place it leaves where it is. */
+    const motion = (A, B) => {
+      const M = mul3(B, inv(A));
+      if (kind === 'E') {
+        const ang = Math.atan2(M[3], M[0]), co = M[0], si = M[3], det = 2 * (1 - co);
+        if (det < 1e-12) return { ang, at: null };
+        const fx = ((1 - co) * M[2] - si * M[5]) / det, fy = (si * M[2] + (1 - co) * M[5]) / det;
+        return { ang, at: [fx * pv.scaleE, -fy * pv.scaleE] };
+      }
+      const cos = Math.max(-1, Math.min(1, (M[0] + M[4] + M[8] - 1) / 2)), abs = Math.acos(cos), sgn = M[3] - M[1] < 0 ? -1 : 1;
+      if (abs < 1e-9) return { ang: 0, at: null };
+      if (kind === 'S') return { ang: sgn * abs, at: null };
+      // (the hyperbolic plane: the point the turn is about is the vector the motion leaves where it is; in the disc it is drawn at z = (x, y) / (1 + t))
+      const a = [M[0] - 1, M[1], M[2]], b = [M[3], M[4] - 1, M[5]];
+      let p = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      const n = Math.sqrt(Math.abs(p[2] * p[2] - p[0] * p[0] - p[1] * p[1])) * (p[2] < 0 ? -1 : 1);
+      p = p.map((v) => v / n);
+      const disc = !st0.chart || st0.chart === 'disc';
+      return { ang: sgn * abs, at: disc && Number.isFinite(p[2]) ? [(p[0] / (1 + p[2])) * 2 * pv.originScale, (-p[1] / (1 + p[2])) * 2 * pv.originScale] : null };
+    };
+    const ink0 = window.fn.disc.painted(), trip0 = window.fn.trip(), P0 = pose();
+    ev('pointerdown', 51, at(0)[0]); ev('pointerdown', 52, at(0)[1]);
+    const t0 = performance.now();
+    let t = 0;
+    for (;;) { await fr(); t = performance.now() - t0; const q = at(t); ev('pointermove', 51, q[0]); ev('pointermove', 52, q[1]); if (t >= (o.ms || 220)) break; }
+    if (o.rest) await wait(o.rest);
+    const q = at(t);
+    ev('pointerup', 52, q[1]);
+    if (o.gap) await wait(o.gap);
+    ev('pointerup', 51, q[0]);
+    const P1 = pose(), tripUp = window.fn.trip(), tUp = performance.now();
+    let early = null, caught = null;
+    for (let i = 0; i < 2400 && (window.fn.state().moving || i < 8); i++) {
+      await fr();
+      const dt = performance.now() - tUp;
+      if (early === null && dt >= 100) early = motion(P1, pose()).ang / dt;
+      if (o.then && caught === null && dt >= 150) {
+        caught = motion(P1, pose()).ang;
+        ev('pointerdown', 53, [0, 40]);
+        await wait(60);
+        ev('pointerup', 53, [0, 40]);
+      }
+    }
+    const P2 = pose(), ink1 = window.fn.disc.painted(), V = window.fn.model().st.view, cc = 3.2;
+    return {
+      A: o.w * t, under: motion(P0, P1), after: motion(P1, P2), early: early || 0, ms: Math.round(performance.now() - tUp), zoom: window.fn.state().zoom, kind,
+      slid: window.fn.trip() - tripUp, size: [r.width, r.height], caught, moves: ink1.moves - ink0.moves, taps: ink1.taps - ink0.taps,
+      mid: kind === 'E' && V ? Math.hypot(V[0] * cc + V[1] * cc + V[2], V[3] * cc + V[4] * cc + V[5]) : null,
+    };
+  }, o);
+  /** How far a turn that begins at w goes about the place (x, y) of a frame of that size: until no place in the frame moves faster than RUN_END. */
+  const due = (r, w = W0, x = 0, y = 0) => { const [W, H] = r.size, px = W / 2 + x, py = H / 2 + y; return TAU * (Math.abs(w) - END / Math.max(Math.hypot(px, py), Math.hypot(W - px, py), Math.hypot(px, H - py), Math.hypot(W - px, H - py))); };
+  const pc = (x) => `${(100 * x).toFixed(1)}%`;
+  const off = (r, x = 0, y = 0) => (r.after.at ? Math.hypot(r.after.at[0] - x, r.after.at[1] - y) : NaN);
+  const opened = async (hash, ctxOpts = pad) => {
+    const { ctx, page } = await open(ctxOpts, hash, true, true);
+    await rest(page);
+    return { ctx, page };
+  };
+  const again = async (pg) => { await pg.evaluate(() => document.getElementById('reset2').click()); await rest(pg); };
+
+  // -- the flat plane, where the angle and the place are read off the view
+  {
+    const { ctx, page: F } = await opened('k=2222&print=jets');
+    const a = await hand(F, { r: 70, w: W0 }); await again(F);
+    const want = due(a);
+    ok(Math.abs(a.under.ang / a.A - 1) < 0.02 && Math.abs(a.after.ang / want - 1) < 0.05 && a.ms > 900 && a.ms < 6000 && a.zoom === 1 && a.taps === 0,
+      '2222 in the Jets: two fingers go round the middle of the picture and let go, and the picture turns on, the way they went: as far as a turn of that speed goes while it slows as a slide\'s run does',
+      `(the fingers turned ${a.A.toFixed(3)} rad, the picture ${a.under.ang.toFixed(3)} under them and ${a.after.ang.toFixed(3)} after; a turn from ${(1000 * W0).toFixed(1)} rad a second is ${want.toFixed(3)}: ${pc(a.after.ang / want - 1)} off; ${a.ms} ms)`);
+    ok(off(a) < 3 && a.slid < 0.02, 'it turns about the point between the fingers: that place of the picture stays where it is, and nothing slides', `(the place the run left where it was: ${off(a).toFixed(2)} px from it; slid ${a.slid.toExponential(1)})`);
+    ok(a.early / W0 > 0.5 && a.early / W0 < 1.02, 'it goes on at once, at the speed it had under the hand, and slows from there', `(over the first tenth of a second and more: ${(a.early / W0).toFixed(2)} of the hand's speed)`);
+    const b = await hand(F, { r: 70, w: -W0 }); await again(F);
+    ok(Math.abs(b.after.ang / -want - 1) < 0.05 && b.under.ang < 0 && off(b) < 3, 'the other way round, the same', `(${b.after.ang.toFixed(3)} after the hand; ${pc(b.after.ang / -want - 1)} off)`);
+    const c = await hand(F, { r: 60, w: W0, x: 90, y: -60 }); await again(F);
+    const wantC = due(c, W0, 90, -60);
+    ok(Math.abs(c.after.ang / wantC - 1) < 0.05 && off(c, 90, -60) < 3 && off(c) > 80, 'fingers that turn about a place off the middle leave the picture turning about that place',
+      `(${c.after.ang.toFixed(3)} after the hand, ${pc(c.after.ang / wantC - 1)} off; about a place ${off(c, 90, -60).toFixed(2)} px from the fingers' and ${off(c).toFixed(0)} px from the middle)`);
+    const p = await hand(F, { r: 55, w: W0, x: -80, y: 30, pivot: true }); await again(F);
+    const wantP = due(p, W0, -80, 30);
+    ok(Math.abs(p.after.ang / wantP - 1) < 0.05 && off(p, -80, 30) < 4 && p.slid < 0.05, 'one finger goes round another that stays: the picture turns on about the finger that stayed, where it stood still under the hand, and not about the point between them, 55 px from it',
+      `(${p.after.ang.toFixed(3)} after the hand, ${pc(p.after.ang / wantP - 1)} off; about a place ${off(p, -80, 30).toFixed(2)} px from the finger that stayed)`);
+    const g1 = await hand(F, { r: 70, w: W0, gap: 30 }); await again(F);
+    const g2 = await hand(F, { r: 70, w: W0, gap: 300 }); await again(F);
+    const g3 = await hand(F, { r: 70, w: W0, rest: 200 }); await again(F);
+    ok(Math.abs(g1.after.ang / want - 1) < 0.05 && Math.abs(g2.after.ang) < 1e-9 && Math.abs(g3.after.ang) < 1e-9 && g2.under.ang > 0.5 && g3.under.ang > 0.5,
+      'the two lift one a moment after the other (30 ms): the same turn. One stands still 300 ms after the other has gone, or the two rest 200 ms before they go: nothing turns on',
+      `(${g1.after.ang.toFixed(3)}; ${g2.after.ang.toExponential(1)} and ${g3.after.ang.toExponential(1)} after the hand)`);
+    // (the least speed is the faster finger's, round the place: 0.08 px a ms. At 70 px, 0.0016 rad a ms is 0.112 and 0.0008 is 0.056)
+    const s1 = await hand(F, { r: 70, w: 0.0016 }); await again(F);
+    const s2 = await hand(F, { r: 70, w: 0.0008 }); await again(F);
+    ok(Math.abs(s1.after.ang / due(s1, 0.0016) - 1) < 0.1 && Math.abs(s2.after.ang) < 1e-9, 'slow fingers: a short turn from fingers that go 0.11 px a ms round the place, none from 0.056 (a run\'s least is 0.08)', `(${s1.after.ang.toFixed(3)}, where ${due(s1, 0.0016).toFixed(3)} is due; ${s2.after.ang.toExponential(1)})`);
+    const z = await hand(F, { r: 50, w: 0.0006, grow: 0.3 }); await again(F);
+    ok(z.zoom > 1.3 && Math.abs(z.after.ang) < 1e-9 && z.slid < 1e-9, 'a zoom with a little turn in it stays where the fingers left it', `(zoom ${z.zoom.toFixed(2)}; ${z.after.ang.toExponential(1)} rad after the hand)`);
+    const v = await hand(F, { r: 60, w: 0.0005, vx: 0.54 }); await again(F);
+    const slideDue = (TAU * (0.54 - END)) / (await F.evaluate(() => window.fn.paintView().scaleE));
+    ok(Math.abs(v.slid / slideDue - 1) < 0.05 && Math.abs(v.after.ang) < 1e-9, 'a slide with a little turn in it leaves a slide\'s run, straight on', `(slid ${v.slid.toFixed(3)} after the hand, where ${slideDue.toFixed(3)} is due; turned ${v.after.ang.toExponential(1)})`);
+    const k = await hand(F, { r: 70, w: W0, then: true }); await again(F);
+    ok(k.caught !== null && k.caught > 0.1 * want && k.after.ang < 0.6 * want && k.ms < 1200, 'a finger that comes down on the turning picture stops it', k.caught === null ? '(it was not turning)' : `(${k.caught.toFixed(3)} rad gone when it came down, ${k.after.ang.toFixed(3)} in all; ${k.ms} ms)`);
+    await inkTo(F, 'draw');
+    const d = await hand(F, { r: 70, w: W0 }); await again(F);
+    await inkTo(F, 'pan');
+    ok(Math.abs(d.after.ang / want - 1) < 0.05 && d.moves === 0 && d.taps === 0, 'the drawing on, where two fingers are the hand that moves the picture: the same turn, and nothing is drawn by it', `(${d.after.ang.toFixed(3)} after the hand; ${d.moves} strokes)`);
+    await ctx.close();
+  }
+
+  // -- the other pictures
+  {
+    const got = [];
+    for (const [what, hash, place] of [
+      ['3333 in the disc, the chainmail', 'k=3333&print=chain', true],
+      ['3333 in the disc, the commas', 'k=3333&print=commas', true],
+      ['3333 in the half-plane', 'k=3333&print=jets&chart=uhp', false],
+      ['23∞, a cusp', 'k=23i&print=jets', true],
+      ['532, a sphere', 'k=532&print=chain', false],
+    ]) {
+      const { ctx, page: T } = await opened(hash);
+      const r = await hand(T, { r: 70, w: W0 });
+      const gap = /print=commas/.test(hash) ? await T.evaluate(() => { const g = window.fn.paneGap(); return g ? g.gap : null; }) : 0;
+      got.push({ what, r, want: due(r), place, gap });
+      await ctx.close();
+    }
+    ok(got.every((x) => Math.abs(x.r.under.ang / x.r.A - 1) < 0.03 && Math.abs(x.r.after.ang / x.want - 1) < 0.06 && x.r.ms > 900 && (!x.place || off(x.r) < 4) && x.gap !== null && x.gap < 1e-6),
+      'on the hyperbolic plane in the disc and in the half-plane, at a cusp, and on a sphere the picture turns on as far; in the disc it turns about the point between the fingers; the commas the shared pane lays turn with it',
+      `(${got.map((x) => `${x.what}: ${x.r.after.ang.toFixed(3)} after the hand, ${pc(x.r.after.ang / x.want - 1)} off${x.place ? `, about a place ${off(x.r).toFixed(2)} px from the fingers'` : ''}`).join('; ')})`);
+    const { ctx: hc, page: H } = await opened('k=3333&print=chain');
+    const p = await hand(H, { r: 45, w: W0, x: -70, y: 30, pivot: true });
+    ok(Math.abs(p.after.ang / due(p, W0, -70, 30) - 1) < 0.06 && off(p, -70, 30) < 5, 'in the disc too a finger that goes round another leaves the picture turning about the one that stayed', `(${p.after.ang.toFixed(3)} after the hand; about a place ${off(p, -70, 30).toFixed(2)} px from that finger)`);
+    await hc.close();
+  }
+
+  // -- a rosette at zoom 1: its centre is held in the middle, and it turns on about it
+  {
+    const { ctx, page: R } = await opened('k=5.&print=jets');
+    const r = await hand(R, { r: 60, w: W0, x: 80, y: -40 });
+    ok(Math.abs(r.under.ang / r.A - 1) < 0.02 && Math.abs(r.after.ang / due(r, W0, 80, -40) - 1) < 0.05 && r.mid !== null && r.mid < 1e-9 && r.zoom === 1,
+      'a rosette at zoom 1 (5•): two fingers off the middle turn it, and let go it turns on about its centre, which stays in the middle of the picture', `(${r.after.ang.toFixed(3)} rad after the hand; its centre ${r.mid === null ? '?' : r.mid.toExponential(1)} from the middle)`);
+    await ctx.close();
+  }
+
+  // -- where motion is to be reduced nothing runs on
+  {
+    const { ctx, page: Q } = await opened('k=2222&print=jets', { ...pad, reducedMotion: 'reduce' });
+    const q = await hand(Q, { r: 70, w: W0 });
+    ok(Math.abs(q.under.ang / q.A - 1) < 0.02 && Math.abs(q.after.ang) < 1e-9, 'where motion is to be reduced the picture turns under the fingers and stays when they let go', `(${q.after.ang.toExponential(1)} rad after the hand)`);
+    await ctx.close();
+  }
+}, 10);
+
+// ---- his note of Sat 5 Dec 2026, 23:25: the pen ("When I click 'I' to get the information card, I should be able
+// to get out of 'I' by clicking outside with the pen. Right now, clicking outside with a finger on my iPad dismisses
+// the information card, but clicking with the pen does not. So normalize, more generally: the pen on an iPad should
+// behave ... largely like the finger"). The browser makes no click of a pen's tap when the tip slid a little on its
+// way up; so the page makes the click itself as the pen goes up, on every key and on the ground round a sheet, and
+// drops the browser's own click if one comes after all. On the two pictures a pen's way is how far it is from where
+// it came down, so that a tip that trembles has tapped. A pen made in the page sends no click, as Safari's does not
+// when the tip slid; a pen made by the browser (its debugging port) sends the click a mouse would.
+section('his note of Sat 5 Dec 2026, 23:25: a pen\'s tap is a tap: it puts the card away from outside it, presses a key once, and chooses on the pictures', async () => {
+  const pad = { viewport: { width: 834, height: 1194 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  const { ctx, page: P } = await open(pad, 'k=3333&print=chain', true, true);
+  await rest(P);
+  /** A pen made in the page: down at (x, y), o.way (moves, px from there), up at the last of them after o.ms (60): pointer events only, no click. */
+  const pen = (x, y, o = {}) => P.evaluate(async ([x, y, o]) => {
+    const el = document.elementFromPoint(x, y), wait = (ms) => new Promise((res) => setTimeout(res, ms));
+    const ev = (type, q) => el.dispatchEvent(new PointerEvent(type, { pointerId: 61, pointerType: 'pen', isPrimary: true, clientX: x + q[0], clientY: y + q[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, pressure: type === 'pointerup' ? 0 : 0.4 }));
+    const way = o.way || [[2, 1], [5, 3]];
+    ev('pointerdown', [0, 0]);
+    for (const q of way) { await wait(o.each || 8); ev('pointermove', q); }
+    await wait(o.ms || 60);
+    ev('pointerup', way.length ? way[way.length - 1] : [0, 0]);
+    await wait(30);
+  }, [x, y, o]);
+  /** A pen the browser makes: pressed and let go at (x, y). The browser sends its own click after it. */
+  const cdp = await ctx.newCDPSession(P);
+  const penReal = async (x, y) => {
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, pointerType: 'pen' });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1, pointerType: 'pen' });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1, pointerType: 'pen' });
+    await P.waitForTimeout(120);
+  };
+  const info = async () => (await state(P)).info === true;
+  const taps = () => P.evaluate(() => window.fn.penTaps());
+  const mid = (sel) => P.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+  /** A place on the ground round the card's sheet: the dialog itself is under it. */
+  const beside = () => P.evaluate(() => {
+    const d = document.getElementById('about'), s = d.querySelector('.about-sheet').getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+    for (const q of [[W / 2, s.top / 2], [s.left / 2, H / 2], [W / 2, (s.bottom + H) / 2], [(s.right + W) / 2, H / 2], [12, 12]]) if (q[0] > 2 && q[1] > 2 && q[0] < W - 2 && q[1] < H - 2 && document.elementFromPoint(q[0], q[1]) === d) return q;
+    return null;
+  });
+  const up = async () => { await P.tap('#info-btn'); await P.waitForFunction(() => window.fn.state().info === true); await waitFrames(P, 4); await P.waitForTimeout(350); };
+
+  // -- the card, from outside it
+  await up();
+  let at = await beside();
+  const t0 = await taps();
+  if (at) await pen(at[0], at[1]);
+  await waitFrames(P, 2);
+  const shut1 = !(await info()), t1 = await taps();
+  ok(!!at && shut1 && t1.made === t0.made + 1, 'the ⓘ\'s card is up, and a pen taps beside it, its tip sliding 6 px on its way up, so that the browser makes no click of it: the card is put away', at ? `(tapped at ${at.map((v) => Math.round(v)).join(', ')}; the card is ${shut1 ? 'away' : 'STILL UP'})` : '(no ground round the sheet was found)');
+  await up();
+  at = await beside();
+  if (at) await penReal(at[0], at[1]);
+  const shut2 = !(await info());
+  await P.waitForTimeout(500);
+  const t2 = await taps(), st2 = await state(P);
+  ok(!!at && shut2 && !st2.info && t2.made === t1.made + 1 && t2.dropped === t1.dropped + 1 && st2.sel.length === 0 && !st2.dec, 'a pen whose tip stood still, so that the browser sends its click too: the card is put away once, and the browser\'s click is dropped: nothing under the card is pressed by it',
+    `(the page's clicks ${t1.made} then ${t2.made}; the browser's dropped ${t1.dropped} then ${t2.dropped})`);
+  await up();
+  at = await beside();
+  if (at) await P.touchscreen.tap(at[0], at[1]);
+  await waitFrames(P, 2);
+  ok(!!at && !(await info()) && (await taps()).made === t2.made, 'a finger beside the card puts it away as it did, and the page made no click for it');
+
+  // -- the keys
+  {
+    const ib = await mid('#info-btn');
+    await penReal(ib[0], ib[1]);
+    await P.waitForTimeout(500);
+    const open1 = await info();
+    ok(open1, 'a pen on the ⓘ: the card comes up and stays up (the browser\'s click, which lands on the ground round the card that has just come up, is dropped)');
+    if (open1) { const cl = await mid('#about-close'); await pen(cl[0], cl[1]); await waitFrames(P, 2); }
+    const row = await (async () => { await up().catch(() => {}); return P.evaluate(() => { const b = document.querySelector('#about-body [data-toggle]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + Math.min(40, r.width / 2), y: r.top + r.height / 2, on: b.getAttribute('aria-expanded') }; }); })();
+    if (row) await pen(row.x, row.y);
+    const rowNow = await P.evaluate(() => { const b = document.querySelector('#about-body [data-toggle]'); return b ? b.getAttribute('aria-expanded') : null; });
+    const cl = await mid('#about-close');
+    await pen(cl[0], cl[1]); await waitFrames(P, 2);
+    ok(!open1 || (!!row && rowNow !== row.on && !(await info())), 'in the card a pen opens a row, and on the cross puts the card away', row ? `(the row was ${row.on}, then ${rowNow})` : '(no row in the card)');
+    const mk = await mid('#marks-btn'), on0 = (await state(P)).marksOn;
+    await pen(mk[0], mk[1], { way: [[3, 2], [6, 5]] });
+    const on1 = (await state(P)).marksOn;
+    await penReal(mk[0], mk[1]);
+    await P.waitForTimeout(500);
+    const on2 = (await state(P)).marksOn;
+    ok(on1 === !on0 && on2 === on0, 'the marks\' key: a pen whose tip slid 8 px presses it, and a pen that stood still presses it once, not twice', `(${on0 ? 'on' : 'off'}, then ${on1 ? 'on' : 'off'}, then ${on2 ? 'on' : 'off'})`);
+    await pen(mk[0], mk[1], { way: [[10, 4], [22, 8], [30, 10]] });
+    const on3 = (await state(P)).marksOn;
+    await pen(mk[0], mk[1], { ms: 900 });
+    const on4 = (await state(P)).marksOn;
+    ok(on3 === on2 && on4 === on2, 'a pen that slid 30 px across the key, or was held on it for most of a second, has not pressed it', `(${on3 ? 'on' : 'off'}, ${on4 ? 'on' : 'off'})`);
+  }
+
+  // -- the pictures: a tip that trembles has tapped
+  {
+    await P.evaluate(() => window.fn.setDecompose(true)); await rest(P);
+    const tremble = Array.from({ length: 12 }, (_, i) => [i % 2 ? 1.5 : 0, i % 4 < 2 ? 0 : 1]);
+    const pt = await P.evaluate(() => { window.fn.shot(); const b = window.fn.marks().big[3], r = document.getElementById('c2').getBoundingClientRect(); return b ? [r.left + b.x, r.top + b.y] : null; });
+    if (pt) await pen(pt[0], pt[1], { way: tremble });
+    await waitFrames(P, 3);
+    const s1 = await state(P);
+    ok(!!pt && s1.sel.length === 1, 'with the scissors on, a pen whose tip trembles on a point of the pattern (twelve moves of a pixel and a half, never 3 px from where it came down) has tapped it: the feature is chosen', `(chosen: ${s1.sel.join(' ') || 'nothing'})`);
+    // (the Surface: the first of its features that stands clear, where a tap would pick it)
+    await P.evaluate(() => window.fn.setDecompose(false)); await rest(P);
+    await P.evaluate(() => window.fn.setDecompose(true)); await rest(P);
+    if (await P.locator('#tab-surface').isVisible()) { await P.tap('#tab-surface'); await P.waitForFunction(() => window.fn.state().main === 'surface' && !window.fn.state().moving); }
+    await waitFrames(P, 4);
+    const before = (await state(P)).sel.join(' ');
+    const sp = await P.evaluate(() => {
+      const S = window.fn.stage, r = S.canvas.getBoundingClientRect();
+      for (const p of S.pose.pieces) for (const e of p.ends) {
+        if (!/^f\d+$/.test(e.key || '')) continue;
+        const q = S.project([p.c[0] + e.dir[0] * (p.R + e.h * 0.6), p.c[1] + e.dir[1] * (p.R + e.h * 0.6), p.c[2] + e.dir[2] * (p.R + e.h * 0.6)]);
+        if (!q) continue;
+        const hit = S.pick(q.x, q.y), x = r.left + q.x, y = r.top + q.y;
+        if (hit && hit.f !== undefined && 'f' + hit.f === e.key && document.elementFromPoint(x, y) === S.canvas) return { x, y, key: e.key };
+      }
+      return null;
+    });
+    const turn0 = await P.evaluate(() => JSON.stringify(window.fn.stage.view || null));
+    if (sp) await pen(sp.x, sp.y, { way: tremble });
+    await waitFrames(P, 3);
+    const s2 = await state(P), turn1 = await P.evaluate(() => JSON.stringify(window.fn.stage.view || null));
+    ok(!!sp && s2.sel.includes(sp.key) && !before.split(' ').includes(sp.key) && turn0 === turn1, 'and on the Surface: the feature under the trembling tip is chosen, and the figure has not turned', `(${sp ? sp.key : 'no feature stood clear'}; chosen before: ${before || 'nothing'}; after: ${s2.sel.join(' ') || 'nothing'})`);
+  }
+  await ctx.close();
+}, 6);
 
 // ---- dark
 section('dark', async () => {

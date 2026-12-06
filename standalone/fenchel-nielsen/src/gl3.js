@@ -1996,7 +1996,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
     const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.abs(wRemH) + Math.abs(wRemV) + Math.abs(wLeadH) + Math.abs(wLeadV)) / TURN > CATCH_LEFT || Math.abs(wRemRo) + Math.abs(wLeadRo) > 0.05 || Math.abs(wRemZm) + Math.abs(wLeadZm) > 0.05;
     if (busy) { lastPoseAt = 0; poseIdleTicks = 0; run = null; wStop(); if (onIdle) onIdle(); request(); }   // (it stops where it is)
-    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft });
+    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, pen: ev.pointerType === 'pen', x0: ev.clientX, y0: ev.clientY });
     // (a hand that comes down begins its stroke anew: turn.js)
     if (pts.size === 1) { moved = 0; caught = busy && fast; rectDirty = true; turner.rest(); const t = performance.now(); downAt = { x: ev.clientX, y: ev.clientY, t }; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); pinch0 = pinchD / zoom; pinchA = null; twistGone = 0; twistOn = false; pinchGone = 0; pinchOn = false; trail = []; }
@@ -2007,7 +2007,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     const dx = ev.clientX - p.x, dy = ev.clientY - p.y;
     p.x = ev.clientX; p.y = ev.clientY;
     if (pts.size === 1) {
-      moved += Math.abs(dx) + Math.abs(dy);
+      // (a pen's way is how far it is from where it came down: its tip trembles, and a tap of it is a tap. pattern-gestures.js)
+      if (p.pen) moved = Math.max(moved, Math.abs(p.x - p.x0) + Math.abs(p.y - p.y0)); else moved += Math.abs(dx) + Math.abs(dy);
       if (moved <= 5) return;
       if (p.soft) {
         const t = performance.now();
