@@ -1544,7 +1544,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
         const byCol = new Map();
         for (const p of o.sphereCommas.polys) {
           if (dot3(p.center, face.F) < 0.15) continue;
-          const col = colors[p.colorIdx % Math.max(1, colors.length)] || '#0072B2';
+          const own = colors[p.colorIdx % Math.max(1, colors.length)] || '#0072B2', col = p.edge ? mixHex(own, edge, 0.62) : own;   // (edge: a figure's dark edge, painted first: sphere.js, commasSphere)
           let path = byCol.get(col);
           if (!path) byCol.set(col, (path = new Path2D()));
           traceFacePoly(path, p.pts, null, face, S, true);
@@ -1649,7 +1649,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
       return `p${c.length}:${c.look || ''}:${c.rib ? c.rib.toFixed(4) : ''}`;
     }).join('|') : '';
     const weaveKey = o.sphereWeave ? `w${o.sphereWeave.bands ? o.sphereWeave.bands.length : 0}:${o.woven ? 1 : 0}` : '';
-    const commaKey = o.sphereCommas ? `c${o.sphereCommas.count || 0}:${o.sphereCommas.size ? o.sphereCommas.size.toFixed(4) : ''}` : '';
+    const commaKey = o.sphereCommas ? `c${o.sphereCommas.count || 0}:${o.sphereCommas.size ? o.sphereCommas.size.toFixed(4) : ''}:${o.sphereCommas.key || ''}` : '';
     return [
       canonScene ? canonScene.key : '',
       faceSize,

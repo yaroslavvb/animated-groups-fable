@@ -17,7 +17,8 @@ import { collars, rims, scene, playableNearH, pick, ribOf, protoStats as sceneSt
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
 import { weave, linesOf, bandOf, crossingsOf, rateOf } from './weave.js';
 import { groupsOf, kagomeOf, kagomeStaticStatus, kagomeStatus, partOf, crossOf, rightRun, KAGOME } from './weaving.js';
-import { sizesFor, cornerSizes, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE, commasEuclid, commasSphere, usesRimsFor } from './commas.js';
+import { sizesFor, cornerSizes, placesFor, figureDiscs, discsMeeting, polysFor, figuresFor, cornerFigure, framesOf, retie, kaleidoPolys, CORNER_SIZE, commasEuclid, commasSphere, usesRimsFor } from './commas.js';
+import { MOTIFS, isMotif } from './motifs.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
@@ -163,13 +164,28 @@ const unslide = () => { if (slid !== null) { slid = null; say(''); say(); } };
 // the print: the chainmail (his ask of Mon 30 Nov 2026, "make the chainmail setting the default visualizer") or
 // commas (plain: his ask of 29 Nov); the commas' angles, sizes and outlines. What the page opens in, and what an
 // address that names no print shows, is the print he wants: HOME_PRINT and printWant, below.
-const print = { kind: 'chain', theta: [], size: [], polys: [], corner: [], cornerSize: [] };
+const print = { kind: 'chain', theta: [], size: [], shift: [], polys: [], under: null, corner: [], cornerUnder: null, cornerSize: [] };
 /**
  * The prints the pattern can be drawn in (his ask of Wed 2 Dec 2026: "instead of Voronoi, have a clickable thing ...
  * I should be able to click it and select other patterns"). 'chain' is the Voronoi chainmail, what a bare address
  * shows; 'commas' the plain print; the others are made of the same cells as the chainmail (prints.js).
  */
-const PRINTS = ['chain', 'commas', 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets'];
+const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets'];
+/**
+ * The prints that put one figure round every feature (his note of Sat 5 Dec 2026, 22:23: "I wanna figure out some
+ * other pattern to use instead of commas and make it a uniform setting across by defaults ... Make it in the style
+ * of, um, Kagome and Voronoi. But I want some interesting asymmetric pattern. So maybe give me, um, a couple of
+ * choices"): the prints of motifs.js, which stand in the list where the commas stood: Scrolls, Pinwheels, and the
+ * comma itself drawn their way ('drops': in the list it keeps the name Commas). This page draws them itself on every
+ * surface, each figure in its feature's colour with a dark edge on the theme's ground. The commas as they were
+ * (laid by the pane of "Two features, two handles" where it can lay them, pale green by day and by night) are
+ * shown by an address that names them, as before, and by nothing else.
+ */
+const figured = (kind) => kind === 'commas' || isMotif(kind);
+/** The figure the print lays: its own, and for every other print the comma. */
+const styleOf = (kind = print.kind) => (isMotif(kind) ? kind : 'commas');
+/** The print that stands where the commas stood: what a frieze or a rosette has when the print he wants cannot show it. */
+const FIGURE_PRINT = MOTIFS[0];
 /**
  * The Weave of the list is two prints, 'kagome' and 'weave' (his note of Sat 5 Dec 2026, 22:22: "I should merge the
  * weave and Kagome [categories] together. When Kagome is available, just use that. Just call it weave. Um, when
@@ -184,7 +200,7 @@ const PRINTS = ['chain', 'commas', 'weave', 'kagome', ...CELL_PRINTS, 'fluid', '
  */
 const isWoven = (kind) => kind === 'weave' || kind === 'kagome';
 /** The list's entry for a print: the Kagome weave is under the Weave's. */
-const entryOf = (kind) => (kind === 'kagome' ? 'weave' : kind);
+const entryOf = (kind) => (kind === 'kagome' ? 'weave' : kind === 'commas' ? 'drops' : kind);
 /**
  * The print a surface has where the one he wants cannot show it (a rosette), and the one the simplified page's
  * addresses leave unsaid: the chainmail, and for a frieze the commas (his note, Fri 4 Dec
@@ -208,9 +224,9 @@ const isRosette = (model) => !!model && model.kind === 'E' && !!model.st && !!mo
 /** How far out a picture may be zoomed. A rosette's: no further than the plane the page holds for it (euclidean.js, ROSETTE_VIEW). */
 const patZoomMin = () => (isRosette(m) ? 1 : PAT_ZOOM_MIN);
 const rosetteFlows = (model) => isRosette(model) && rosetteStreams(model.st.rosette);
-const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'jets' : 'commas') : isFrieze(model) ? 'commas' : 'chain');
+const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'jets' : FIGURE_PRINT) : isFrieze(model) ? FIGURE_PRINT : 'chain');
 /** A print this surface cannot be drawn in at all (a rosette's: all but its three, and without a fluid all but the commas). */
-const noPrintOn = (model, kind) => isRosette(model) && (kind !== 'commas' && (!(kind === 'fluid' || kind === 'jets') || !rosetteFlows(model)));
+const noPrintOn = (model, kind) => isRosette(model) && (!figured(kind) && (!(kind === 'fluid' || kind === 'jets') || !rosetteFlows(model)));
 /**
  * The print the page opens in when no address names one, and the one a surface typed or picked comes up in
  * until he chooses another: the Jets (his note of Sat 5 Dec 2026, 16:31: "Make the jets the default view, so when I
@@ -232,9 +248,9 @@ const HOME_PRINT = SIMPLE ? 'chain' : 'jets';
  * print made of cells or bands, and the print he wants comes back with the next surface that is no frieze.
  */
 let printWant = HOME_PRINT;
-const poorOnFrieze = (kind) => kind !== 'commas' && kind !== 'fluid' && kind !== 'jets';
+const poorOnFrieze = (kind) => !figured(kind) && kind !== 'fluid' && kind !== 'jets';
 /** Is the print made of strands laid at every copy of every feature (the chainmail and its kin)? */
-const strandy = () => print.kind !== 'commas' && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && print.kind !== 'jets';
+const strandy = () => !figured(print.kind) && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && print.kind !== 'jets';
 /** The two prints the fluid simulation draws: Fluid (he paints) and Jets (the surface's own features stream, he only slides the picture). */
 const fluidy = () => print.kind === 'fluid' || print.kind === 'jets';
 // The marks of the group in the pattern: the points' marks (his "generators") and the mirrors' lines. A key beside the
@@ -3078,12 +3094,12 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, al
     return { raw, frames, euclidCommas, onlyLines: true };
   }
   if (m.kind === 'E' && m.euclid) {
-    euclidCommas = commasEuclid(m.st);
+    euclidCommas = commasEuclid(m.st, styleOf());
     frames = euclidCommas.frames;
     // Extended Euclidean scene ALREADY merges corners & o's center into raw.cones and keeps band rims in raw.rims!
     sc = raw;
   } else {
-    frames = framesOf(m, print.theta);
+    frames = framesOf(m, figureTheta());
     const edgeFeat = (e) => (e.s !== undefined ? featAt.get('c' + e.c + (e.s ? '+' : '-')) : null) || featAt.get('c' + e.c);
     const funnelFeat = (l, idx) => (l.s !== undefined ? featAt.get('c' + l.c + (l.s ? '+' : '-')) : null)
       || (m.kind === 'H' && m.st.elementary === 'ff' ? featAt.get(idx === 0 ? 'c1-' : 'c1+') : featAt.get('c' + l.c));
@@ -3168,9 +3184,9 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, al
       ideal: idealOut,
     };
   }
-  if (print.kind === 'commas') {
+  if (figured(print.kind)) {
     ensureCommas();
-    if (print.corner.length !== extraCorners.length) print.corner = extraCorners.map((p, k) => kaleidoPolys(p, print.cornerSize[k] ?? CORNER_SIZE));
+    if (print.corner.length !== extraCorners.length) layCorners(extraCorners);
   }
   scOnlyLines = false;
   scStale = false;
@@ -3320,8 +3336,8 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     const t2 = performance.now();
     const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i));
     let sphereCommas = null;
-    if (print.kind === 'commas' && !fluidOn) {
-      if (!sphereCanonCache.commas) sphereCanonCache.commas = commasSphere(m.st);
+    if (figured(print.kind) && !fluidOn) {
+      if (!sphereCanonCache.commas || sphereCanonCache.commasStyle !== styleOf()) { sphereCanonCache.commas = commasSphere(m.st, styleOf()); sphereCanonCache.commasStyle = styleOf(); }
       sphereCommas = sphereCanonCache.commas;
     }
     let sphereWeave = null;
@@ -3500,6 +3516,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
       frames: euclidCommas.frames,
       size: euclidCommas.size,
       usesRims: euclidCommas.usesRims,
+      under: bare || !isMotif(print.kind) ? null : euclidCommas.under,
     };
   } else {
     if (!bare) ensureCommas();
@@ -3510,6 +3527,8 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
       frames: frames.concat(extraCorners.map(() => ID)),
       size: print.size.concat(extraCorners.map((_, k) => print.cornerSize[k] ?? CORNER_SIZE)),
       usesRims: usesRimsFor(m).concat(extraCorners.map(() => false)),
+      // (a print of motifs.js: each figure's dark edge, painted under it)
+      under: bare || !print.under ? null : print.under.map((pp, i) => (feats[i] && feats[i].kind === 'crown' ? null : pp)).concat(print.cornerUnder || extraCorners.map(() => null)),
     };
   }
   // (the weave: the band of a cut that is chosen, or whose card is pointed at, is lit; and a chosen feature, which
@@ -4000,6 +4019,17 @@ function choose(item) {
   fluid.setOverlayDirty(true);
   dirty2 = dirty3 = true; request();
 }
+/**
+ * Whether a cut can still be made on the surface as it stands: it is one that takes cuts, and some piece of it has
+ * four ends or more (a pair of pants has three, and takes none). Kept by the surface and its cuts.
+ */
+let cutLeftFor = null, cutLeftIs = false;
+function cutLeft() {
+  if (!m || !((m.kind === 'H' && !m.st.mirrorDouble && !m.st.elementary) || (m.kind === 'E' && !m.euclid))) return false;
+  const key = sigText(m) + '|' + cutsOf(m).map((c) => c.id).join(',');
+  if (key !== cutLeftFor) { cutLeftFor = key; cutLeftIs = piecesOf(m).some((p) => (p.ends || []).length >= 4); }
+  return cutLeftIs;
+}
 function say(text = null, tone = '') {
   const sub = sub3El, cutBtn = cutBtnEl;
   const canCarve = (m.kind === 'H' && !m.st.mirrorDouble && !m.st.elementary) || (m.kind === 'E' && !m.euclid);
@@ -4011,6 +4041,10 @@ function say(text = null, tone = '') {
     if (!IS_IOS_WK_THIRD_PARTY) { cutBtn.classList.remove('flash'); void cutBtn.offsetWidth; cutBtn.classList.add('flash'); cutBtnFlash = true; }
   } else if (!ready && cutBtnFlash) { cutBtn.classList.remove('flash'); cutBtnFlash = false; }
   if (cutBtn.disabled !== !ready) cutBtn.disabled = !ready;
+  // (where no cut can be made on the surface as it stands the button is gray, not the pale accent of one that waits
+  // for two features. His note, Sun 6 Dec 2026, 00:07: "When no cuts are available, the cut button should be grayed out")
+  const none = !ready && !cutLeft();
+  if (cutBtn.dataset.none !== (none ? '1' : '0')) { cutBtn.dataset.none = none ? '1' : '0'; cutBtn.title = none ? 'Nothing is left to cut on this surface' : ''; }
   if ($('steps')) { const next = ready ? 2 : sel.length || made === 0 ? 1 : 3; for (const li of $('steps').children) { const v = String(Number(li.dataset.step) === next); if (li.dataset.on !== v) li.dataset.on = v; } }
   let nextSub;
   if (m.kind === 'B') nextSub = 'Bad orbifold: no constant-curvature tiling';
@@ -4484,12 +4518,51 @@ function openLook(model, hash) {
   if (look.go) goOn(true);
 }
 const commaSizeCache = new Map();
-let commasBuiltFor = null;
+let commasBuiltFor = null, commasBuiltStyle = '';
 function ensureCommas() {
   if (!m || m.kind === 'S' || m.kind === 'B') return;
-  if (commasBuiltFor === m && print.polys && print.polys.length === feats.length) return;
-  print.polys = polysFor(m, print.size);
-  commasBuiltFor = m;
+  const style = styleOf();
+  if (commasBuiltFor === m && commasBuiltStyle === style && print.polys && print.polys.length === feats.length) return;
+  if (isMotif(style)) { const got = figuresFor(m, print.size, style); print.polys = got.polys; print.under = got.under; }
+  else { print.polys = polysFor(m, print.size); print.under = null; }
+  commasBuiltFor = m; commasBuiltStyle = style;
+}
+/** The figures of a crown's corners (they are no features of their own), in the print's figure. */
+function layCorners(corners) {
+  const style = styleOf();
+  if (!isMotif(style)) { print.corner = corners.map((p, k) => kaleidoPolys(p, print.cornerSize[k] ?? CORNER_SIZE)); print.cornerUnder = null; return; }
+  const got = corners.map((p, k) => cornerFigure(style, p, print.cornerSize[k] ?? CORNER_SIZE));
+  print.corner = got.map((g) => g.polys); print.cornerUnder = got.map((g) => g.under);
+}
+/**
+ * How large the print's figures are: as large as the features of the surface's default shape leave room for, and
+ * then never resized. look: the surface is not in that shape now (an address, or a print picked later).
+ */
+function sizeFigures(look) {
+  commasBuiltFor = null;
+  print.polys = []; print.under = null; print.corner = []; print.cornerUnder = null;
+  if (m.kind === 'S' || m.kind === 'B') { print.size = []; print.shift = []; print.cornerSize = []; return; }
+  const style = styleOf(), sk = sigText(m) + '|' + style;
+  let cachedSz = commaSizeCache.get(sk);
+  if (!cachedSz) {
+    const freshM = !look ? m : makeModel(sigOf(m));
+    cachedSz = { size: sizesFor(freshM, style), cornerSize: cornerSizes(freshM, style), shift: [] };
+    // (a print of motifs.js: the figure of a handle's end is slid along its waist to where it has room, placesFor)
+    if (isMotif(style) && freshM.kind === 'H') { const at = placesFor(freshM, cachedSz.size, style, cachedSz.cornerSize); cachedSz.size = at.size; cachedSz.shift = at.shift; if (at.cornerSize) cachedSz.cornerSize = at.cornerSize; }
+    if (commaSizeCache.size >= 64) commaSizeCache.clear();
+    commaSizeCache.set(sk, cachedSz);
+  }
+  print.size = cachedSz.size;
+  print.shift = cachedSz.shift || [];
+  print.cornerSize = cachedSz.cornerSize;
+}
+/**
+ * The angles the figures' frames are made with: the print's own (one per feature, kept through every Cut), and for a
+ * print of motifs.js how far along its waist the figure of a handle's end was slid to have room (print.shift).
+ */
+function figureTheta() {
+  if (!isMotif(print.kind) || !print.shift.some((s) => s)) return print.theta;
+  return print.theta.map((t, i) => (t || 0) + (print.shift[i] || 0));
 }
 function load(model, { keepField = false, look = null, card = null } = {}) {
   const jetsWere = marksHis !== null && !marksDefault();                   // (the Jets were up on the surface before this one)
@@ -4558,24 +4631,6 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   const n = feats.length;
   // (and a corner's print as large as the corners and cone points round it leave room for: his note of Fri 4 Dec 2026,
   // at ∗238, "commas seem to be overlapping"; commas.js, cornerFit. A crown's corners are no features: theirs apart.)
-  commasBuiltFor = null;
-  if (m.kind === 'S' || m.kind === 'B') {
-    print.size = [];
-    print.cornerSize = [];
-    print.polys = [];
-  } else {
-    const sk = sigText(m);
-    let cachedSz = commaSizeCache.get(sk);
-    if (!cachedSz) {
-      const freshM = !look ? m : makeModel(sigOf(m));
-      cachedSz = { size: sizesFor(freshM), cornerSize: cornerSizes(freshM) };
-      if (commaSizeCache.size >= 64) commaSizeCache.clear();
-      commaSizeCache.set(sk, cachedSz);
-    }
-    print.size = cachedSz.size;
-    print.cornerSize = cachedSz.cornerSize;
-    print.polys = [];
-  }
   print.theta = look ? look.theta : new Array(n).fill(0);
   // (an address that names a print: that print, and it is the print he wants from then on. Anything else, an address
   // that names none or a surface typed or picked: the print he wants, but a frieze that print cannot show is put
@@ -4583,7 +4638,11 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   // (a rosette has three prints, or one: anything else, named by an address or wanted from the surface before, gives
   // way to the print it opens in)
   if (look && look.named) { print.kind = noPrintOn(m, look.print) ? defaultPrintOf(m) : look.print; printWant = entryOf(look.print); }
-  else print.kind = noPrintOn(m, printWant) ? defaultPrintOf(m) : isFrieze(m) && poorOnFrieze(printWant) ? 'commas' : printWant;
+  else print.kind = noPrintOn(m, printWant) ? defaultPrintOf(m) : isFrieze(m) && poorOnFrieze(printWant) ? FIGURE_PRINT : printWant;
+  // (the figures of the print: as large as the features of the surface's default shape leave room for, and then
+  // never resized; a corner's as large as the corners and cone points round it leave room for: his note of Fri 4 Dec
+  // 2026, at *238, "commas seem to be overlapping"; commas.js, cornerFit. A crown's corners are no features: theirs apart.)
+  sizeFigures(look);
   // (an address: its tab, and of a bad orbifold whose address names none, the Surface, put there by the page)
   if (look) { setMain(look.tab, true); setDecompose(look.dec, true); setInfo(look.info, true, look.infoAt); tabForBad = m.kind === 'B' && !look.tabNamed && look.tab === 'surface'; }
   // (the page had put a bad orbifold on the Surface: the first surface after it that is not bad, typed or picked,
@@ -4956,6 +5015,7 @@ function setPrint(kind, exact = false) {
   if (noPrintOn(m, kind)) kind = defaultPrintOf(m);                         // (a rosette cannot be drawn in it)
   else if (isWoven(kind) && !exact) kind = wovenKind();
   print.kind = kind;
+  if (figured(kind)) sizeFigures(true);                                    // (its own figure: laid anew, at the sizes that figure has)
   if (kind === 'kagome') evalKagomeStatus(true);
   listed(kind);
   syncPrintUI();
@@ -5513,6 +5573,19 @@ registerApi({
   marks: () => disc.marks(),
   marksShown: () => disc.marksShown(),
   commaStats: () => disc.commaStats(),
+  /**
+   * The figures of the print that is up, if it puts a figure round every feature (the commas, or a print of
+   * motifs.js): each feature's colour, size and how far its figure was slid along its waist; and, on a surface of
+   * the hyperbolic plane, the pairs of features whose figures' discs meet as the surface stands now (a figure
+   * keeps within its disc: none meeting means no two figures touch).
+   */
+  figures: () => {
+    if (!m || !figured(print.kind)) return null;
+    ensureGeoFresh();
+    const hyp = m.kind === 'H' && !m.st.elementary;
+    const meeting = hyp ? discsMeeting(figureDiscs(m, print.size, figureTheta(), 3.6, print.cornerSize)) : [];
+    return { print: print.kind, style: styleOf(), colors: feats.map((x) => x.color), kinds: feats.map((x) => x.kind), size: Array.from(print.size), shift: feats.map((_, i) => (isMotif(print.kind) && print.shift[i]) || 0), cornerSize: Array.from(print.cornerSize || []), meeting };
+  },
   cut: cutNow,
   join: joinNow,
   show: showCut,

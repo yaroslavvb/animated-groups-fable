@@ -1,0 +1,341 @@
+// motifs.js — the figures of the prints that put ONE FIGURE ROUND EVERY FEATURE, each in the feature's colour, as
+// bands with a dark edge on the theme's own ground: the prints that stand in the list where the commas stood.
+//
+// His note (Sat 5 Dec 2026, 22:23, with the page open): "The commas doesn't look good because now I'm using black
+// mode by default ... It looks overly bright. So I wanna figure out some other pattern to use instead of commas and
+// make it a uniform setting across by defaults, because right now the commas sometimes it's, there's blue commas and
+// sometimes it's other commas. Make it in the style of, um, Kagome and Voronoi. But I want some interesting
+// asymmetric pattern. So maybe give me, um, a couple of choices of the pattern that I use, uh, so that it should be
+// something that allows me to use chirality, and it should also respect the dark and light theme." And at 23:50: "I
+// really need a good pattern to replace comma, because if I'm gonna introduce the unfolding, I wanna be able to match
+// the unfolding to the pattern in the curve on the surface".
+//
+// What the commas had right is kept, and it is what an unfolding needs: a figure is RIGID and TIED TO ITS FEATURE
+// (commas.js: one angle per feature, laid once, then only moved), it has no symmetry of its own, and round a cone
+// point of order p stand p of it, a p-th of a turn apart. So the print's symmetries are the surface's and no others:
+// the hand of every figure is the hand of the surface there, and a mirror or a glide shows as figures of the other
+// hand. What is new is the figure, and how it is painted: by this page itself on every surface (the commas were laid
+// by the pane of "Two features, two handles" on some, pale green, and by this page on the others), in the feature's
+// colour with a dark edge on the theme's ground, as the bands of the Voronoi chainmail and of the Kagome weave are.
+//
+//   'scrolls'    a band that runs in and curls up into a spiral (a scroll, a fiddlehead): round a point of order p,
+//                p of them, all curling the same way
+//   'pinwheels'  straight planks laid round the point as the bands of a weave lie round it: each one's near end cut
+//                against the side of the plank before it, its far end running out free
+//   'drops'      the comma itself (commas.js), with the edge: in the list it keeps the name Commas
+//
+// Every figure is made in the TANGENT PLANE at its feature ([x, y]; lengths along the rays from the feature are
+// true), and carried to the surface by the map that keeps those rays (lift): so p figures a p-th of a turn apart in
+// the plane are exactly that on the surface. A figure of size s round a cone point of order p keeps within
+// reachOf(p) * s of the point, edge and all, and round a corner within cornerReachOf(p) * s: the room the commas
+// have (commas.js: coneReach, cornerReach), so the sizes found for the commas hold for every one of these.
+// A corner that a polygon's side ends at is given TWICE running: both drawers (disc.js roundKeep, chain-gl.js) round
+// an outline off between its points and keep a corner where a point stands twice.
+//
+//   figure(style, order, size)   -> { fill: [polygon, ...], edge: [polygon, ...] }   round a cone point (order 1: a lone figure)
+//   kaleido(style, order, size)  -> the same round a corner of order p: one figure in each of its 2p wedges, each the
+//                                   mirror image of its neighbours
+//   lone(style, radius)          -> a lone figure within that radius of the origin
+//   lift(polygon, kind)          -> the polygon on the surface: [x, y, z] (kind 'H': the hyperboloid; 'S': the
+//                                   sphere; else the plane, z = 1)
+
+const TAU = 2 * Math.PI;
+
+/** The prints of this family, in the list's order; the first is the one that stands where the commas stood. */
+export const MOTIFS = ['scrolls', 'pinwheels', 'drops'];
+export const isMotif = (kind) => MOTIFS.includes(kind);
+
+/** How far a figure of size 1 reaches from a cone point of order p (as the commas': commas.js, coneReach). */
+export const reachOf = (p) => 0.6 * (1 + Math.min(0.38, 1.9 / p));
+/** ... and from a corner of order p (commas.js, cornerReach). */
+export const cornerReachOf = (p) => 0.6 * (1 + Math.min(0.34, (0.22 * Math.PI) / p));
+/** The dark edge round a figure, as a part of the figure's reach. */
+export const EDGE = 0.032;
+/** How much of a wedge between two mirrors a corner's figure may take up (it keeps clear of both). */
+const WEDGE_KEEP = 0.8;
+
+// ---- outlines ---------------------------------------------------------------------------------------------------
+
+const rot2 = (q, a) => { const c = Math.cos(a), s = Math.sin(a); return [c * q[0] - s * q[1], s * q[0] + c * q[1]]; };
+const flipY = (q) => [q[0], -q[1]];
+const same = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) < 1e-12;
+const area2 = (poly) => { let a = 0; for (let i = 0, n = poly.length; i < n; i++) { const p = poly[i], q = poly[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a; };
+
+/**
+ * The outline a distance e outside a polygon: every corner moved out along the bisector of its two sides, by e over
+ * the cosine of half the turn there (and by no more than twice e: a sharp tip is not drawn out into a spike). A point
+ * that stands twice stands twice in the answer.
+ */
+export function outset(poly, e) {
+  // (the points once each, and how often each stood)
+  const P = [], times = [];
+  for (const q of poly) { if (P.length && same(P[P.length - 1], q)) times[times.length - 1]++; else { P.push(q); times.push(1); } }
+  if (P.length > 1 && same(P[0], P[P.length - 1])) { P.pop(); times[0] += times.pop(); }
+  const n = P.length, sign = area2(P) >= 0 ? 1 : -1, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = P[(i + n - 1) % n], b = P[i], c = P[(i + 1) % n];
+    let ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1];
+    const ul = Math.hypot(ux, uy) || 1, vl = Math.hypot(vx, vy) || 1;
+    ux /= ul; uy /= ul; vx /= vl; vy /= vl;
+    // (the outward normals of the two sides, added: for a polygon run round anticlockwise a side's is (y, -x))
+    let nx = sign * (uy + vy), ny = -sign * (ux + vx);
+    const nl = Math.hypot(nx, ny);
+    let q;
+    if (nl < 1e-9) q = [b[0] + sign * e * uy, b[1] - sign * e * ux];
+    else { nx /= nl; ny /= nl; const cos = Math.max(0.5, sign * (nx * uy - ny * ux)); q = [b[0] + (e / cos) * nx, b[1] + (e / cos) * ny]; }
+    for (let k = 0; k < times[i]; k++) out.push(q);
+  }
+  return out;
+}
+
+/**
+ * A band along a line of points: its outline. half: the half width (a number, or a function of the place 0..1 along
+ * the line). Each end is 'round' (a half circle), 'flat' (cut square) or [nx, ny, off]: cut along the line
+ * { q : q . (nx, ny) = off } (a plank that ends against the side of another). A cut end's two corners stand twice.
+ */
+export function band(pts, half, endA = 'round', endB = 'round') {
+  const n = pts.length, hw = typeof half === 'function' ? half : () => half, L = [], R = [], len = [0];
+  for (let i = 1; i < n; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const total = len[n - 1] || 1;
+  const dirAt = (i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  for (let i = 0; i < n; i++) { const d = dirAt(i), h = hw(len[i] / total); L.push([pts[i][0] - d[1] * h, pts[i][1] + d[0] * h]); R.push([pts[i][0] + d[1] * h, pts[i][1] - d[0] * h]); }
+  // (a side's end point slid along the band's own direction onto the cutting line)
+  const cut = (q, d, end) => { const den = d[0] * end[0] + d[1] * end[1]; if (Math.abs(den) < 1e-9) return q; const t = (end[2] - (q[0] * end[0] + q[1] * end[1])) / den; return [q[0] + t * d[0], q[1] + t * d[1]]; };
+  // (a half circle round an end: at the far end from the left side round the front to the right, at the near end from
+  // the right side round the back to the left)
+  const cap = (i, far) => {
+    const d = dirAt(i), h = hw(i ? 1 : 0), out = [], N = 8, s = far ? 1 : -1;
+    for (let k = 1; k < N; k++) { const a = (Math.PI * k) / N, c = Math.cos(a) * s, f = Math.sin(a) * s; out.push([pts[i][0] + h * (-d[1] * c + d[0] * f), pts[i][1] + h * (d[0] * c + d[1] * f)]); }
+    return out;
+  };
+  // (a cut may take off more than the first stretch of a side: the points of the side that lie past the cut go too.
+  // Which side of the line is kept: the one the band's other end is on)
+  const kept = Array.from({ length: n }, () => [true, true]);
+  const trim = (end, at, other) => {
+    const d = dirAt(at), on = (q) => q[0] * end[0] + q[1] * end[1] - end[2], keep = Math.sign(on(pts[other])) || 1;
+    L[at] = cut(L[at], d, end); R[at] = cut(R[at], d, end);
+    for (let i = 0; i < n; i++) { if (i === at) continue; if (on(L[i]) * keep <= 1e-12) kept[i][0] = false; if (on(R[i]) * keep <= 1e-12) kept[i][1] = false; }
+  };
+  if (Array.isArray(endA)) trim(endA, 0, n - 1);
+  if (Array.isArray(endB)) trim(endB, n - 1, 0);
+  const out = [], sharpA = endA !== 'round', sharpB = endB !== 'round';
+  for (let i = 0; i < n; i++) { if (!kept[i][0]) continue; out.push(L[i]); if ((i === 0 && sharpA) || (i === n - 1 && sharpB)) out.push(L[i]); }
+  if (!sharpB) out.push(...cap(n - 1, true));
+  for (let i = n - 1; i >= 0; i--) { if (!kept[i][1]) continue; out.push(R[i]); if ((i === 0 && sharpA) || (i === n - 1 && sharpB)) out.push(R[i]); }
+  if (!sharpA) out.push(...cap(0, false));
+  return out;
+}
+
+/** A straight plank from a to b: a band with its sides given every so often (on a curved surface a long side bends). */
+function plank(a, b, h, endA = 'flat', endB = 'flat') {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), N = Math.max(1, Math.min(8, Math.round(L / (2.5 * h)))), pts = [];
+  for (let i = 0; i <= N; i++) pts.push([a[0] + ((b[0] - a[0]) * i) / N, a[1] + ((b[1] - a[1]) * i) / N]);
+  return band(pts, h, endA, endB);
+}
+
+/** A polygon of the tangent plane on the surface: lengths along the rays from the feature are kept. */
+export function lift(poly, kind) {
+  return poly.map((q) => {
+    const r = Math.hypot(q[0], q[1]);
+    if (kind !== 'H' && kind !== 'S') return [q[0], q[1], 1];
+    if (r < 1e-12) return [0, 0, 1];
+    const s = (kind === 'H' ? Math.sinh(r) : Math.sin(r)) / r;
+    return [q[0] * s, q[1] * s, kind === 'H' ? Math.cosh(r) : Math.cos(r)];
+  });
+}
+
+// ---- one figure, in a wedge ---------------------------------------------------------------------------------------
+// A figure is made for a WEDGE of the plane at the feature: out to the distance R, and as wide as the feature leaves
+// each of its figures: a p-th of a turn round a cone point of order p, a 2p-th round a corner of order p (less what
+// keeps it clear of the two mirrors). A lone figure (a handle's end, a cusp, a plane with no symmetry) has the disc.
+
+/** The comma of commas.js (commaPolys), the head on the x axis at the distance rh, the tail curling on anticlockwise. */
+function commaIn(p, rh, a, sweep, phi0 = 0) {
+  const N = p > 18 ? 5 : p > 9 ? 8 : 12, poly = [];
+  const at = (r, phi) => [r * Math.cos(phi0 + phi), r * Math.sin(phi0 + phi)];
+  for (let i = 0; i <= N; i++) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) + w, sweep * u)); }
+  for (let i = N; i >= 0; i--) { const u = i / N, w = a * Math.pow(1 - u, 1.25); poly.push(at(rh * (1 - 0.08 * u) - w, sweep * u)); }
+  for (let i = 1; i < 6; i++) { const t = Math.PI + (Math.PI * i) / 6, hx = rh + a * Math.cos(t), hy = a * Math.sin(t) * 0.9; poly.push(at(Math.hypot(hx, hy), Math.atan2(hy, hx))); }
+  return poly;
+}
+
+/** How many times a scroll's band goes round its eye, and how much nearer the eye it ends than it began. */
+const SCROLL_TURNS = 1.15, SCROLL_SHRINK = 0.74, SCROLL_HALF = 0.19;
+/**
+ * A scroll: a band that comes in along a straight stem and curls up, anticlockwise, round its own eye E, within the
+ * distance c of it. `from`: where, seen from the eye, the stem comes from; `stem`: how long it is.
+ */
+function scroll(E, c, from, stem) {
+  const h = SCROLL_HALF * c, r1 = c - h, N = Math.round(30 * SCROLL_TURNS), pts = [];
+  const a0 = from - Math.PI / 2;                                           // (where the stem touches the first coil)
+  const T = [E[0] + r1 * Math.cos(a0), E[1] + r1 * Math.sin(a0)], d = [-Math.sin(a0), Math.cos(a0)];
+  if (stem > 0) { const M = Math.max(2, Math.round(stem / (0.5 * c))); for (let i = M; i >= 1; i--) pts.push([T[0] - (d[0] * stem * i) / M, T[1] - (d[1] * stem * i) / M]); }
+  for (let i = 0; i <= N; i++) { const t = i / N, r = r1 * (1 - SCROLL_SHRINK * t), a = a0 + TAU * SCROLL_TURNS * t; pts.push([E[0] + r * Math.cos(a), E[1] + r * Math.sin(a)]); }
+  // (the band thins a little as it nears the eye, so the last coil stands clear of the one before it)
+  return band(pts, (u) => h * (1 - 0.3 * Math.max(0, (u - 0.5) / 0.5)));
+}
+
+/**
+ * The scroll of a wedge W out to R: its eye on the wedge's middle line, its stem running in towards the corner.
+ * mirror: { half, clear } if the wedge it is made for stands in the middle of a wider one between two mirrors, each
+ * `half` from the middle line: the band then starts where it is `clear` and more from them (near the corner the two
+ * mirrors are closer together than the band and its edge are wide).
+ */
+function scrollIn(W, R, mirror = null) {
+  const s = Math.sin(Math.min(W, Math.PI) / 2), d = R / (1 + 0.9 * s), c = R - d, h = SCROLL_HALF * c, r1 = c - h;
+  // (the stem lies along the line from the corner that touches the first coil, and starts where the band stands
+  // clear of the wedge's side and of the middle, where the feature's own mark is)
+  const beta = Math.asin(Math.min(1, r1 / d)), touch = Math.sqrt(Math.max(0, d * d - r1 * r1));
+  let start = Math.max(0.3 * R, (1.25 * h) / Math.max(0.05, Math.sin(Math.max(0.05, W / 2 - beta))));
+  if (mirror) start = Math.max(start, (h + mirror.clear) / Math.sin(Math.max(0.02, mirror.half - beta)));
+  start = Math.min(0.9 * touch, start);
+  return [scroll([d, 0], c, TAU - beta, Math.max(0, touch - start))];
+}
+
+/**
+ * The pinwheel's planks of one wedge. Round a point of order p >= 3 the planks lie along the sides of a regular
+ * p-gon, as the bands of a weave lie round such a point: each from the side of the plank before it (a gap away) on
+ * past the next corner and out, free. Round a point of order 2 there are two, side by side, each running on its own
+ * way past the other.
+ */
+function planksIn(p, R) {
+  if (p === 2) {
+    // (two planks side by side, the point between them, each running on its own way: the one on the right up, and
+    // the other, half a turn on, down)
+    const h = 0.13 * R, q = 0.3 * R, far = Math.sqrt(Math.max(0, (R - h) * (R - h) - q * q)) - 0.3 * h;
+    return [plank([q, -0.42 * far], [q, far], h)];
+  }
+  // (the hollow's corners stand a little over half of the way out, so that every plank runs on past its corner by a
+  // third of the reach and more: it is those free ends that give the figure its hand)
+  const t = Math.tan(Math.PI / p), q = R * Math.cos(Math.PI / p) * (0.5 + 0.18 / p), side = 2 * q * t;
+  const h = Math.min(0.105 * R, 0.24 * side), g = 0.45 * h, far = Math.sqrt(Math.max(0, (R - h) * (R - h) - q * q)) - 0.25 * h;
+  // (this plank lies along the line x = q, running up; the one before it lies along that line turned back by a p-th
+  // of a turn, and this one's near end is cut along that plank's inner side, a gap off)
+  const a = -TAU / p;
+  return [plank([q, -q * t - 2 * h], [q, far], h, [Math.cos(a), Math.sin(a), q - h - g])];
+}
+
+/**
+ * A plank aslant across a wedge of the angle w out to R, clear of its two sides by `clear` and more: near the corner
+ * at the one side, far out at the other.
+ */
+function slantIn(w, R, clear) {
+  let h = Math.min(0.1 * R, 0.15 * R * Math.sin(Math.min(w, Math.PI / 2)));
+  const ra = 0.44 * R;
+  for (let k = 0; k < 12; k++) {
+    const rb = R - 1.15 * h, off = h + Math.max(0.7 * h, clear), ma = Math.asin(Math.min(1, off / ra)), mb = Math.asin(Math.min(1, off / rb));
+    if (ma + mb < 0.85 * w) return [plank([ra * Math.cos(ma), ra * Math.sin(ma)], [rb * Math.cos(w - mb), rb * Math.sin(w - mb)], h)];
+    h *= 0.8;
+  }
+  return [plank([ra * Math.cos(w / 2), ra * Math.sin(w / 2)], [(R - 1.15 * h) * Math.cos(w / 2), (R - 1.15 * h) * Math.sin(w / 2)], Math.min(h, 0.2 * ra * Math.sin(w / 2)))];
+}
+
+/** A lone figure within the distance R of the origin (fill only). */
+function loneIn(style, R) {
+  if (style === 'scrolls') {
+    // (the coil and its stem: the two together stand in the middle of the disc)
+    const c = 0.72 * R;
+    return [scroll([0.17 * R, -0.2 * R], c, Math.PI, 1.05 * c)];
+  }
+  if (style === 'pinwheels') {
+    // (an L: a plank, and a shorter one standing on its side, off its middle)
+    const h = 0.12 * R, g = 0.45 * h, y0 = -0.52 * R, x1 = 0.36 * R;
+    const half = Math.sqrt(Math.max(0, (R - h) * (R - h) - y0 * y0)) - 0.6 * h, top = Math.sqrt(Math.max(0, (R - h) * (R - h) - x1 * x1)) - 0.3 * h;
+    return [plank([-half, y0], [half, y0], h), plank([x1, y0 + h + g], [x1, top], h)];
+  }
+  const rh = R / 1.38;
+  return [commaIn(1, rh, 0.38 * rh, 2.0)];
+}
+
+const farOf = (polys) => { let far = 0; for (const poly of polys) for (const q of poly) { const r = Math.hypot(q[0], q[1]); if (r > far) far = r; } return far; };
+/**
+ * A figure with its edge: { fill, edge }. If the edge reaches past R (a tip's mitre can, by a hair), the whole is made
+ * smaller about the feature until it does not: a figure keeps within its room, edge and all, and that is what the
+ * fitting of figures to each other goes by (commas.js, discsIn).
+ */
+const edged = (fill, e, R) => {
+  let got = { fill, edge: fill.map((poly) => outset(poly, e)) };
+  const far = farOf(got.edge);
+  if (far > R) { const k = (R / far) * (1 - 1e-12), less = (polys) => polys.map((poly) => poly.map((q) => [q[0] * k, q[1] * k])); got = { fill: less(got.fill), edge: less(got.edge) }; }
+  return got;
+};
+
+/**
+ * The middle and the radius of the least circle round the polygons' points, nearly (Badoiu and Clarkson: step towards
+ * the farthest point, by less each time).
+ */
+function roundOf(polys) {
+  const pts = polys.flat();
+  let cx = 0, cy = 0;
+  for (const q of pts) { cx += q[0] / pts.length; cy += q[1] / pts.length; }
+  for (let k = 1; k <= 200; k++) {
+    let far = null, d = -1;
+    for (const q of pts) { const r = Math.hypot(q[0] - cx, q[1] - cy); if (r > d) { d = r; far = q; } }
+    cx += (far[0] - cx) / (k + 1); cy += (far[1] - cy) / (k + 1);
+  }
+  return { c: [cx, cy], r: Math.max(...pts.map((q) => Math.hypot(q[0] - cx, q[1] - cy))) };
+}
+
+/**
+ * A lone figure within that distance of the origin, edge and all: the figure is made, and then moved and sized so
+ * that the least circle round it is the circle of that radius about the origin, less the edge.
+ */
+export function lone(style, radius) {
+  const e = EDGE * radius, raw = loneIn(style, 1), at = roundOf(raw), k = (radius - e) / at.r;
+  return edged(raw.map((poly) => poly.map((q) => [(q[0] - at.c[0]) * k, (q[1] - at.c[1]) * k])), e, radius);
+}
+
+/** The figures round a cone point of order p (p = 1: a lone figure), in the tangent plane. */
+export function figure(style, order, size) {
+  const p = order, R = reachOf(p) * size, e = EDGE * R, W = TAU / p;
+  if (p === 1) return lone(style, R);
+  let one, lead = 0;
+  if (style === 'scrolls') { one = scrollIn(W, R - e); lead = W / 2; }     // (made about its wedge's middle line)
+  else if (style === 'pinwheels') one = planksIn(p, R - e);
+  else { const rh = (R - e) / (1 + Math.min(0.38, 1.9 / p)); one = [commaIn(p, rh, Math.min(0.38 * rh, (1.9 * rh) / p), Math.min(2.0, (0.94 * TAU) / p - (3.2 * e) / rh))]; }   // (a tail ends an edge and a gap short of the next head)
+  const fill = [];
+  for (let k = 0; k < p; k++) for (const poly of one) fill.push(poly.map((q) => rot2(q, lead + k * W)));
+  return edged(fill, e, R);
+}
+
+/** Whether every point of the polygons lies in the wedge between the x axis and the ray at the angle w, `clear` and more from both. */
+const inWedge = (polys, w, clear) => polys.every((poly) => poly.every((q) => q[1] >= clear && q[0] * Math.sin(w) - q[1] * Math.cos(w) >= clear));
+
+/**
+ * The figures round a corner of order p: one in each of its 2p wedges, each the mirror image of its neighbours. A
+ * figure keeps clear of the two mirrors of its wedge, edge and all (it is made for a narrower wedge, in the middle of
+ * its own, and narrower still until it does): on the other side of a mirror lies its own mirror image.
+ */
+export function kaleido(style, order, size) {
+  const p = order, R = cornerReachOf(p) * size, e = EDGE * R, w = Math.PI / p;
+  let one = null;
+  for (let keep = WEDGE_KEEP; keep > 0.2 && !one; keep -= 0.1) {
+    let got;
+    if (style === 'scrolls') got = scrollIn(keep * w, R - e, { half: w / 2, clear: 1.6 * e }).map((poly) => poly.map((q) => rot2(q, w / 2)));
+    else if (style === 'pinwheels') got = slantIn(w, R - e, (1.5 + 5 * (WEDGE_KEEP - keep)) * e);
+    else {
+      const rh = (R - e) / (1 + Math.min(0.34, 0.22 * w)), a = Math.min(0.34 * rh, 0.22 * rh * w) * (keep / WEDGE_KEEP), phi0 = 1.25 * (a / rh) + (1.5 * e) / rh;
+      got = [commaIn(1, rh, a, Math.max(0.05, w - 2 * phi0), phi0)];
+    }
+    if (inWedge(got.map((poly) => outset(poly, e)), w, 0.3 * e) || keep - 0.1 <= 0.2) one = got;
+  }
+  const fill = [];
+  for (let k = 0; k < p; k++) for (const poly of one) { fill.push(poly.map((q) => rot2(q, k * 2 * w))); fill.push(poly.map((q) => rot2(flipY(q), k * 2 * w)).reverse()); }
+  return edged(fill, e, R);
+}
+
+// ---- the same arrays for the same asking -------------------------------------------------------------------------
+// A drawer keeps a feature's mesh by the identity of the outlines it is handed. A flat surface makes its figures
+// afresh at every build of the scene (their size follows the shape), so the figures are kept here by what was asked:
+// while the shape rests, the drawer is handed the very same arrays, frame after frame.
+const kept = new Map();
+const keep = (key, make) => {
+  let got = kept.get(key);
+  if (!got) { if (kept.size >= 160) kept.clear(); got = make(); kept.set(key, got); }
+  return got;
+};
+const lifted = (got, kind) => ({ polys: got.fill.map((poly) => lift(poly, kind)), under: got.edge.map((poly) => lift(poly, kind)) });
+/** figure(style, order, size) on a geometry (lift's kinds): { polys, under: the edges }, the same object for the same asking. */
+export const figureOn = (style, order, size, kind) => keep(`f|${style}|${order}|${size}|${kind}`, () => lifted(figure(style, order, size), kind));
+/** kaleido(style, order, size) likewise. */
+export const kaleidoOn = (style, order, size, kind) => keep(`k|${style}|${order}|${size}|${kind}`, () => lifted(kaleido(style, order, size), kind));

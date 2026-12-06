@@ -17,6 +17,7 @@
 
 import { mul, apply } from './hyp.js';
 import { AREA, move, invMove, FLAT_LEN_MIN, FLAT_LEN_MAX, wrapTwFlat } from './flat.js';
+import { figureOn, kaleidoOn, isMotif } from './motifs.js';
 
 export { AREA };
 export const EUCLID_WALLPAPERS = [
@@ -1684,21 +1685,26 @@ function kaleidoPolysE(order, size) {
  * Point features attach to sc.cones (byF[f]); band features (when no point features exist, or as band commas)
  * attach to sc.rims (r.f === f), where det(r.T) = -1 automatically mirrors/glides the comma chirality!
  */
-export function commasEuclid(st) {
+export function commasEuclid(st, style = 'commas') {
   const m = modelOfEuclid(st);
   const cols = collarsEuclid(st, 1, null, { own: 1, raw: true });
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  const frames = [], polys = [], size = [], usesRims = [];
+  const frames = [], polys = [], size = [], usesRims = [], under = [];
   const hasPoints = m.pointSites.length > 0;
+  // (a print of motifs.js: the same places and sizes, its own figure there and the figure's dark edge under it)
+  const motif = isMotif(style);
+  const cone = (order, sz) => { if (!motif) { polys.push(commaPolysE(order, sz)); under.push(null); return; } const got = figureOn(style, order, sz, 'E'); polys.push(got.polys); under.push(got.under); };
+  const corner = (order, sz) => { if (!motif) { polys.push(kaleidoPolysE(order, sz)); under.push(null); return; } const got = kaleidoOn(style, order, sz, 'E'); polys.push(got.polys); under.push(got.under); };
   // (the plane with no symmetry at all: one comma, in the dot's colour, where the picture's own point stands)
   if (m.rosette && m.rosette.n < 2 && !m.rosette.mirror) {
-    return { frames: [ID], polys: [commaPolysE(1, ROSETTE_COMMA)], size: [ROSETTE_COMMA], usesRims: [false], lone: true };
+    cone(1, ROSETTE_COMMA);
+    return { frames: [ID], polys, size: [ROSETTE_COMMA], usesRims: [false], lone: true, under };
   }
 
   m.features.forEach((feat, f) => {
     const col = cols[f];
     if (!col || feat.siteKind === 'none') {
-      frames.push(ID); polys.push(null); size.push(0); usesRims.push(false);
+      frames.push(ID); polys.push(null); under.push(null); size.push(0); usesRims.push(false);
       return;
     }
     const minWall = Math.min(col.room ? col.room.own : 0.6, col.room ? col.room.oth : 0.6);
@@ -1706,32 +1712,27 @@ export function commasEuclid(st) {
     const sz = m.rosette ? ROSETTE_COMMA : Math.max(0.16, Math.min(0.65, 0.72 * minWall));
     if (feat.siteKind === 'point') {
       frames.push(ID);
-      if (feat.kind === 'corner') {
-        polys.push(kaleidoPolysE(feat.order, sz));
-      } else if (feat.kind === 'cone') {
-        polys.push(commaPolysE(feat.order, sz));
-      } else {
-        // Lattice point of torus o: single asymmetric comma per lattice cell
-        polys.push(commaPolysE(1, sz));
-      }
+      if (feat.kind === 'corner') corner(feat.order, sz);
+      else if (feat.kind === 'cone') cone(feat.order, sz);
+      else cone(1, sz);                                                     // (a lattice point of the torus o: one figure a cell)
       size.push(sz);
       usesRims.push(false);
     } else {
       // Band feature: draw a band comma on pure-band groups (**, *x, xx, ii, ix, i*, *ii)
       // so the comma's symmetry matches the exact wallpaper/frieze group without cluttering cone groups.
       if (hasPoints) {
-        frames.push(ID); polys.push(null); size.push(0); usesRims.push(false);
+        frames.push(ID); polys.push(null); under.push(null); size.push(0); usesRims.push(false);
       } else {
         const offY = m.rosette ? 0.42 * ROSETTE_COMMA : Math.max(0.12, Math.min(0.5, 0.52 * minWall));
         const bSz = m.rosette ? 0.62 * ROSETTE_COMMA : Math.max(0.14, Math.min(0.45, 0.68 * offY));
         frames.push(move(0, offY));
-        polys.push(commaPolysE(1, bSz));
+        cone(1, bSz);
         size.push(bSz);
         usesRims.push(true);
       }
     }
   });
-  return { frames, polys, size, usesRims };
+  return { frames, polys, size, usesRims, under };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

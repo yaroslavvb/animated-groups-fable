@@ -1,5 +1,5 @@
-// all-patterns-wired.test.js — verifies all 9 prints ('chain', 'commas', 'weave', 'kagome', 'pebbles',
-// 'rings', 'ripples', 'fluid', 'jets') across ALL 99 geometric famous orbifolds, ALL 75 orbifolds linked from
+// all-patterns-wired.test.js — verifies all 12 prints ('chain', 'commas', 'scrolls', 'pinwheels', 'drops', 'weave',
+// 'kagome', 'pebbles', 'rings', 'ripples', 'fluid', 'jets') across ALL 99 geometric famous orbifolds, ALL 75 orbifolds linked from
 // docs/fenchel-nielsen-supported-surfaces.html, pure-boundary orbifolds (fff, ffff, ***, xxx, f*, fx, *|*|*),
 // and 22f, plus sphereGroup(st) and #print template options.
 import test from 'node:test';
@@ -13,8 +13,9 @@ import { printOf, rippleStep, CELL_PRINTS } from '../src/prints.js';
 import { weave, linesOf, bandOf, crossingsOf, rateOf } from '../src/weave.js';
 import { groupsOf, kagomeOf, KAGOME } from '../src/weaving.js';
 import {
-  sizesFor, polysFor, framesOf, usesRimsFor, commasEuclid, commasSphere,
+  sizesFor, polysFor, figuresFor, framesOf, usesRimsFor, commasEuclid, commasSphere,
 } from '../src/commas.js';
+import { MOTIFS } from '../src/motifs.js';
 import { sphereGroup, weaveSphere, defaultSphere, SPHERE_FAMILIES } from '../src/sphere.js';
 import { buildFluidDomain, domainShapeKey } from '../src/fluid-domain.js';
 import { buildJets, jetPackets, MAX_JETS } from '../src/jets.js';
@@ -23,7 +24,7 @@ import { SOURCE } from '../tools/build-famous.mjs';
 
 const showcase = JSON.parse(fs.readFileSync(SOURCE, 'utf8'));
 
-const ALL_PRINTS = ['chain', 'commas', 'weave', 'kagome', 'pebbles', 'rings', 'ripples', 'fluid', 'jets'];
+const ALL_PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', 'pebbles', 'rings', 'ripples', 'fluid', 'jets'];
 const PURE_BOUNDARY = ['fff', 'ffff', '***', 'xxx', 'f*', 'fx', 'ff', '*|*|*', 'ff*', 'f*x', '**x', '****', 'xxxx'];
 
 const finiteAll = (arr) => Array.isArray(arr) && arr.every((x) => Number.isFinite(x));
@@ -106,6 +107,26 @@ function checkAllPrintsForModel(m, label) {
       return sc.cones.some((c) => c.f === x.i) || rows.includes(x.i) || (sc.cusps || []).some((c) => c.f === x.i) || (sc.corners || []).length > 0;
     });
     assert.ok(hasDrawable, `${label} [commas]: drawable commas wired to scene`);
+  }
+
+  // 5b. the prints of figures (motifs.js: Scrolls, Pinwheels, the comma with an edge): a figure, and an edge under
+  // it, wherever the surface had a comma
+  for (const style of MOTIFS) {
+    if (m.kind === 'S') {
+      const cs = commasSphere(m.st, style), old = commasSphere(m.st);
+      assert.ok(cs.key === style && cs.polys.length >= 2 * old.polys.length && cs.polys.filter((p) => p.edge).length * 2 === cs.polys.length, `${label} [${style}]: sphere figures, an edge for each`);
+    } else if (m.kind === 'E' && m.euclid) {
+      const ce = commasEuclid(m.st, style), old = commasEuclid(m.st);
+      assert.equal(ce.polys.length, feats.length, `${label} [${style}]: euclid polys len`);
+      ce.polys.forEach((p, f) => { assert.equal(!!(p && p.length), !!(old.polys[f] && old.polys[f].length), `${label} [${style}]: feature ${f} has a figure where it had a comma`); if (p) assert.equal(ce.under[f].length, p.length, `${label} [${style}]: an edge under each`); });
+    } else {
+      const sz = sizesFor(m, style), got = figuresFor(m, sz, style), old = polysFor(m, sz);
+      assert.equal(got.polys.length, feats.length, `${label} [${style}]: figuresFor length`);
+      got.polys.forEach((p, f) => {
+        assert.equal(!!(p && p.length), !!(old[f] && old[f].length), `${label} [${style}]: feature ${f} has a figure where it had a comma`);
+        if (p && p.length) assert.ok(got.under[f].length === p.length && p.every((poly) => poly.length >= 8 && poly.every((q) => finiteAll(q))), `${label} [${style}]: outlines of finite points, an edge under each`);
+      });
+    }
   }
 
   // 6. weave & 7. kagome
@@ -259,14 +280,20 @@ test('simple.template.html & page.template.html expose #print options compatible
   const inList = [...pageHtml.matchAll(/class="print-opt"[^>]*data-print="([a-z]+)"/g)].map((m) => m[1]);
   // (the Kagome weave is under the Weave's entry since Sun 6 Dec 2026, his note of Sat 5 Dec, 22:22: "merge the weave
   // and Kagome ... together. When Kagome is available, just use that. Just call it weave". An address still names it.)
-  assert.deepEqual(inList, ['jets', 'chain', 'commas', 'weave', 'pebbles'], 'page.template.html lists the Jets first, no Fluid, and one entry for the two weaves');
+  // (Scrolls, Pinwheels and the comma with an edge stand where the commas stood since Sun 6 Dec 2026, his note of
+  // Sat 5 Dec, 22:23: "some other pattern to use instead of commas ... a couple of choices". The entry of the edged
+  // comma, data-print="drops", keeps the name Commas; the old commas are shown where an address names them.)
+  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'pinwheels', 'drops', 'weave', 'pebbles'], 'page.template.html lists the Jets first, no Fluid, the three prints of figures where the commas stood, and one entry for the two weaves');
+  assert.match(pageHtml, /data-print="drops"[^>]*>(?:(?!<\/button>)[\s\S])*class="print-name">Commas</, 'the entry of the comma with an edge is named Commas');
   assert.ok(!/print-note|data-dim/.test(pageHtml), 'and no entry of it is tagged or grayed');
   assert.equal((pageHtml.match(/class="print-opt"[^>]*aria-checked="true"/g) || []).length, 1, 'one print is ticked in the template');
   assert.match(pageHtml, /class="print-opt"[^>]*data-print="jets"[^>]*aria-checked="true"/, 'and it is the Jets, what the page opens in');
   const pageJs = fs.readFileSync(new URL('../src/page.js', import.meta.url), 'utf8');
   assert.match(pageJs, /function listed\(kind\) \{\n  if \(!PRINTS\.includes\(kind\)\) return;/, 'page.js still lists a print an address names');
-  assert.match(pageJs, /const PRINTS = \['chain', 'commas', 'weave', 'kagome', \.\.\.CELL_PRINTS, 'fluid', 'jets'\];/, 'and still knows the Fluid');
-  assert.match(pageJs, /const entryOf = \(kind\) => \(kind === 'kagome' \? 'weave' : kind\);/, 'the Kagome weave is listed under the Weave');
+  assert.match(pageJs, /const PRINTS = \['chain', 'commas', \.\.\.MOTIFS, 'weave', 'kagome', \.\.\.CELL_PRINTS, 'fluid', 'jets'\];/, 'and still knows the Fluid, and the old commas');
+  assert.match(pageJs, /const entryOf = \(kind\) => \(kind === 'kagome' \? 'weave' : kind === 'commas' \? 'drops' : kind\);/, 'the Kagome weave is listed under the Weave, the old commas under the Commas');
+  assert.match(pageJs, /const FIGURE_PRINT = MOTIFS\[0\];/, 'a frieze, and a rosette without a fluid, open in the first print of figures');
+  assert.match(pageJs, /print\.kind !== 'commas' \|\| cusped\(m\.st\) \|\| funnelled\(m\.st\)\) \{ paneOff\(\); return null; \}/, 'only the old commas are handed to the pane of Two features, two handles: every print of figures is drawn by the page itself');
   assert.match(pageJs, /function wovenKind\(\) \{ return evalKagomeStatus\(true\)\.ok \? 'kagome' : 'weave'; \}/, 'and the entry shows the Kagome weave where it can be drawn, else the Weave');
   assert.match(pageJs, /else if \(isWoven\(kind\) && !exact\) kind = wovenKind\(\);/, 'when it is picked, unless the print is named outright');
   assert.match(pageJs, /const HOME_PRINT = SIMPLE \? 'chain' : 'jets';\n/, 'the full page opens in the Jets, the simplified one in the chainmail');

@@ -14,6 +14,7 @@ import { half } from '../../classification-of-surfaces/src/sym/domains.js';
 import { analyse, tiles as symTiles } from '../../classification-of-surfaces/src/sym/orbifold.js';
 import { I3, mul, apply, det } from '../../classification-of-surfaces/src/sym/geom.js';
 import { wrapPeircePan } from './sphere-chart.js';
+import { lone, lift, isMotif } from './motifs.js';
 
 const TAU = 2 * Math.PI;
 const OVERLAP = 1.08;
@@ -1104,21 +1105,32 @@ function makeLocalCommaS2(size) {
  * Returns { polys: [{ pts: [[x,y,z],...], center: [x,y,z], flip, colorIdx, M }], size, basePoly }.
  * Points are in model S^2 coordinates; multiply by st.view to get view-space S^2 coordinates.
  */
-export function commasSphere(st) {
+export function commasSphere(st, style = 'commas') {
   const data = getGroupData(st.spec);
   const size = clamp(0.85 * data.commaClear, 0.035, 0.42);
-  const local = makeLocalCommaS2(size);
   const F = frameOnS2(data.commaAt);
-  const basePoly = local.map((q) => norm3(apply(F, q)));
-  const polys = data.group.map((g, idx) => ({
+  const copies = (basePoly, extra) => data.group.map((g, idx) => ({
     pts: basePoly.map((q) => norm3(apply(g.M, q))),
     center: norm3(apply(g.M, data.commaAt)),
     flip: g.flip,
     colorIdx: g.flip ? 1 : 0,
     M: g.M,
     idx,
+    ...extra,
   }));
-  return { polys, size, basePoly, count: polys.length };
+  if (isMotif(style)) {
+    // (a print of motifs.js: its lone figure where the comma stood, as large as the comma was (the comma reaches
+    // 0.57 of its size from its place), and under each figure its dark edge, a little larger: `edge` marks those,
+    // and they come first, so that every drawer paints them first)
+    const got = lone(style, 0.57 * size), on = (poly) => lift(poly, 'S').map((q) => norm3(apply(F, q)));
+    const polys = [];
+    for (const poly of got.edge) polys.push(...copies(on(poly), { edge: true }));
+    for (const poly of got.fill) polys.push(...copies(on(poly), null));
+    return { polys, size, basePoly: on(got.fill[0]), count: polys.length, key: style };
+  }
+  const basePoly = makeLocalCommaS2(size).map((q) => norm3(apply(F, q)));
+  const polys = copies(basePoly, null);
+  return { polys, size, basePoly, count: polys.length, key: '' };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

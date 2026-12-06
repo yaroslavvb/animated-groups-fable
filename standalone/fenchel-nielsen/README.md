@@ -8368,8 +8368,220 @@ reading before.
 **Not tried:** his iPad or a phone in the hand. The stills and the counts are of headless Chrome, on the Intel and
 on the mini.
 
+**Live,** as commit `1124bf25` (Sun 6 Dec 2026, pushed at 02:36). GitHub Pages served the pages as `main` held them,
+byte for byte, at 02:38 (the page's SHA-256 begins `f858c5ce6694`, the simplified page's `6a4d855ac9f3`), and five
+sections pass against its address, 75 of 75: the list's one entry (12), the weave on a polygon of mirrors (10), the
+print chosen from the list (13), the picture first on a phone (33), the famous ones (7). Spacesheep version
+`9809c2ee1383`, put on top of `e6d468ca8331`: read back, it is this build's text.
+
+## Scrolls, Pinwheels, Commas: one figure round every feature, the same on every surface (Sun 6 Dec 2026)
+
+Two notes of his (REQUESTS, the entry of Sat 5 Dec 2026, 22:23). The first, of 22:23 that evening, spoken with the
+page open:
+
+> The commas doesn't look good because now I'm using black mode by default... It looks overly bright. So I wanna
+> figure out some other pattern to use instead of commas and make it a [uniform setting] across by defaults,
+> because right now the commas sometimes it's, there's blue commas and sometimes it's other commas. Make it in the
+> style of, um, Kagome and [Voronoi]. But I want some interesting asymmetric pattern. So maybe give me, um, a
+> couple of choices of the pattern that I use, uh, so that it should be something that allows me to use chirality,
+> and it should also respect the dark and light theme.
+
+(The words in brackets are my reading of words the transcript did not catch.) The second, of 23:50:
+
+> I really need a good pattern to replace comma, because if I'm gonna introduce the unfolding, I wanna be able to
+> match the unfolding to the pattern in the curve on the surface
+
+**What he had.** One entry, "Commas", and two looks under it. On a closed surface of the hyperbolic plane, in the
+disc, the commas were drawn by the pane of "Two features, two handles": all in one green on a pale green ground,
+by night as by day (his "overly bright"). Everywhere else (a surface with a cusp or a funnel, a flat one, a
+frieze, the half-plane, the Klein disc) this page drew them itself, in the features' colours on the theme's
+ground, with no edge (his "sometimes there's blue commas and sometimes it's other commas").
+
+### Three prints where the commas stood
+
+The list has seven entries: Jets, Voronoi, **Scrolls**, **Pinwheels**, **Commas**, Weave, Pebbles. Each of the
+three puts one figure round every feature, in the feature's colour, with a dark edge, on the theme's ground: the
+ground and the edge that the Voronoi chainmail and the Kagome weave have, dark by night and pale by day. This page
+draws them itself on every surface and in every chart; the pane is not asked.
+
+| entry | address | the figure | round a cone point of order $p$ | at a corner of order $p$ | alone (a handle's end, a cusp) |
+|---|---|---|---|---|---|
+| Scrolls | `print=scrolls` | a band that comes in along a straight stem and curls up round its own eye, a turn and a little more, thinning | $p$ of them, all curling one way | $2p$, one in each wedge, each the mirror image of its neighbours | one |
+| Pinwheels | `print=pinwheels` | straight planks | $p$ planks along the sides of a regular $p$-gon, each one's near end cut against the side of the plank before it, a gap away, its far end running out free ($p = 2$: two planks side by side, staggered) | $2p$ planks, one aslant in each wedge | an L of two planks |
+| Commas | `print=drops` | the comma there was, with the edge | $p$, head to tail | $2p$ | one |
+
+What the commas had right is kept, and it is what an unfolding needs. A figure is rigid and tied to its feature:
+it is laid once and then only moved. No figure has a mirror of its own. Round a point of order $p$ stand $p$ of
+it, exactly a $p$-th of a turn apart. So the print has the surface's symmetries and no others: every figure has
+the hand of the surface where it stands, and a mirror or a glide shows as figures of the other hand.
+
+Each figure is made in the tangent plane at its feature and carried to the surface along the rays from the feature,
+lengths along them kept (`lift`): $p$ figures a $p$-th of a turn apart in the plane are exactly that on the
+surface, in each of the three geometries. A figure of size $s$ keeps within the room a comma of that size had,
+edge and all, so the sizes found for the commas hold for all three.
+
+**Scrolls stands where the commas stood:** a frieze put up while a print of cells is wanted opens in Scrolls, and
+so does a rosette that has no fluid (beyond 12• and ∗6•).
+
+**Old addresses.** `print=commas` still shows the old commas as the link showed them (in the pane where the pane
+drew them), with "Commas" ticked in the list. The surface typed or picked after it has the list's Commas.
+`fn.setPrint('commas')` gives the old ones too.
+
+### Figures that stood on each other
+
+A figure keeps within a disc about its feature. At the shape a surface opens with, the discs of two features met
+on seven of the surfaces tried: `o2`, `o3`, `o4`, `o22`, `o23`, `o222` and `∗|∗|∗` (of the book's 67 surfaces of
+the hyperbolic plane, `o2` and `∗|∗|∗`; the others among 37 typed). On `o2` the figure of one end of the handle
+stood right under the cone point's: the two middles were 0.47 apart and the figures needed 1.32. The old commas lie
+on each other there still.
+
+For the three prints the figures are fitted when a surface comes up (`placesFor`):
+
+1. the figure of a handle's end that has not all its room is slid along its waist, by up to half the waist either
+   way (24 places are tried), to where it stands clearest of every other figure; three rounds, each end in turn;
+2. whatever still meets is made smaller, both of a pair alike, until none do.
+
+`o2` came out with slides of 0.58 and −0.33 along waists 2 long, and sizes 0.62, 0.48, 0.53 for 0.90, 0.70, 0.70;
+`∗|∗|∗` with 0.32 for 0.70 on each of its three. After the fit no two discs meet on any of the 104. Figures that
+were clear are left where the commas stood, as large.
+
+The slide is kept apart from the angles a print has (`print.shift`, not `print.theta`): the address is as it was,
+the other prints are not moved, and a Cut carries it as it carries the angles.
+
+**The fit is of the opening shape.** Under a slider the figures keep their sizes and places, as the commas did:
+a Length drawn short can bring two of them together.
+
+### Found on the way
+
+- **Five flaws of my own figures**, found by the first unit tests and mended before anything was shipped: a lone
+  scroll reached 13 % past its room; a cut plank kept the points of its sides past the cut, so the planks of a
+  pinwheel ran under each other; the pinwheel of order 3 was all but mirror-symmetric (its free ends were stubs);
+  a scroll in a corner's wedge of 15° stood a fifth of an edge from the mirror; a comma's edge reached a hair past
+  its room.
+- **In motion the rim of the disc is a little brighter than at rest.** While the picture moves the figures are
+  painted in WebGL, and at rest in 2D; the small figures near the rim come out bolder in WebGL. Counted on the
+  surfaces tried: 0.2 to 2.8 % of the pixels far apart (`∗2223` in Scrolls the most). The old commas have it too, where
+  this page drew them (1.1 to 1.6 % on `23∞`, `2222`, `∗2∞3`). Not mended: the motion's drawing is the other
+  session's field.
+- **On a sphere the print is one figure for every symmetry**, where its comma stood: blue, and the mirror images
+  orange. It is not a figure round every cone point in the cone point's colour.
+- **A rosette's figure runs off a small pane.** `5•` in a pane 409 px tall: the scrolls at the top and bottom are
+  cut by the pane's edge. Its commas were as large.
+
+### In the code
+
+- `src/motifs.js` (new): the figures. `figure(style, order, size)`, `kaleido(…)` for a corner, `lone(…)`,
+  `lift(polygon, kind)`, `outset` (the edge), `band` (a band along a line, an end round, flat or cut along a
+  line); `figureOn` and `kaleidoOn` give the same arrays for the same asking, because a drawer keeps its mesh by
+  them.
+- `src/commas.js`: `figuresFor`, `cornerFigure`; `discsIn`, `figureDiscs`, `discsMeeting`, `placesFor` (the fit).
+- `src/page.js`: `PRINTS` with the three; `figured`, `styleOf`, `FIGURE_PRINT`, `entryOf` (`commas` is under the
+  entry `drops`); `sizeFigures`, `figureTheta`; `fn.figures()` for the checks: colours, sizes, slides, and the
+  pairs of discs that meet now.
+- `src/euclidean.js` (`commasEuclid(st, style)`), `src/sphere.js` (`commasSphere(st, style)`).
+- The drawers: `src/disc.js` and `src/chain-gl.js` paint a feature's edges first, under its figures;
+  `src/sphere-draw.js`, `src/sphere-gl.js` likewise.
+- An outline is rounded off between its points, and a point given twice running stays a corner (a plank's four).
+
+### Checked
+
+- `node --test`, `test/motifs.test.js`, 13 tests: the family; every figure within its room, edge and all (orders
+  1 to 36, three sizes); $p$ figures exactly a $p$-th of a turn apart; no figure has a mirror of its own (a square
+  and an arrow, put to the same measure, read as mirrored); a corner's $2p$, each the mirror image of its
+  neighbour, clear of both mirrors; the edge holds the figure, and corners stay corners; a plank ends a gap off
+  the plank before it and runs out free; `outset`, `band`, `lift`; the same arrays for the same asking; a figure
+  for every feature on 12 surfaces of the hyperbolic plane, 12 flat ones (friezes and rosettes among them) and 4
+  spheres; no two figures meet at the opening shape on the book's surfaces and 23 typed with handles; corners
+  fitted like the rest. `test/all-patterns-wired.test.js` holds the list to its seven and every print to every
+  surface.
+- **45 wrong versions** of `motifs.js` and of the fit, each run against those tests: all fail. Four of them
+  passed at first (a flat polygon's corner given a cone point's figures; a slide the long way round; a corner with
+  no disc; a crown's corner never made smaller), and the tests were made to see them.
+- `tools/check.mjs`, one section more, "the prints of figures: Scrolls, Pinwheels, Commas", 9 checks: each
+  of the three picked from the list on `2345` by night (drawn by this page, four colours, four edges, the ground);
+  three different pictures; by day the light ground and the day's edge; each on 14 surfaces of every kind (42
+  pictures), none with two discs meeting; the edges on `442`, `∗632` and `∞∞`; `o2` slid and fitted, and the same
+  picture on coming back to the print; the WebGL path against the picture at rest; an old address against the
+  list's Commas. 29 older expectations are brought to the list of seven.
+- **15 wrong versions of the page**, each built and run against that section on the mini: all 15 fail it (run before the rebase onto `700547a3`).
+- **The whole run**, on the mini, of this and of the next section's change together, on top of the other
+  session's `700547a3`: `node --test`, 740 tests, 740 pass; `tools/check.mjs`, ten browsers at once, 1321
+  checks in 84 sections: 1305 of the 1305 that are judged there pass, and 16 are `n/a` (frame timing). Before the
+  rebase, without the next section's change: 737 of 737, and 1293 of the 1293 judged in 83 sections.
+- Stills of the built page looked over: 20 surfaces in each of the three prints, by night and by day, a desk and a
+  phone.
+- The 120 Hz run on the mini was skipped, at his word of Thu 3 Dec.
+
+### Choices of mine he has not judged
+
+- **Three entries where he asked for "a couple of choices".** Those he does not want can leave the list; the
+  first of the three is what stands where the commas stood.
+- **Scrolls is that first one.**
+- **The list's "Commas" is the comma with an edge** (`print=drops`). The old commas are reached by an address
+  only (`print=commas`), tick "Commas" too, and give way to the list's Commas at the next surface.
+- **A figure slid along its waist, and figures made smaller**, on the seven surfaces where they met. Elsewhere the
+  figures are as large as the commas were and stand where they stood.
+- **The pinwheel's proportions**: the hollow a little over half of the reach across, planks a tenth of the reach
+  wide. The pinwheel of order 4 is four planks round a square hollow.
+- **A sphere keeps its commas' places** (one figure for every symmetry).
+
+### Not built
+
+- A figure round every cone point of a sphere, in the cone point's colour.
+- A fit that follows the sliders (figures that give way as a Length is drawn short).
+- The pane's own commas in the new look: `print=commas` is as it was.
+- The rim as bright in motion as at rest.
+- The Unfold his second note is about: his note of 23:29, next.
+
+**Not tried:** his iPad or a phone in the hand. The stills and the counts are of headless Chrome, on the Intel and
+on the mini.
+
+## Cut is gray where no cut can be made (Sun 6 Dec 2026)
+
+His note of Sun 6 Dec 2026, 00:07, spoken with the page open (REQUESTS, the entry of that time):
+
+> When no cuts are, are available, the cut, uh, button should be grayed out.
+
+**What he had.** One look for a Cut that cannot be pressed, the pale accent: whether the button waited for two
+features to be tapped, or stood on a surface that takes no cut at all (a triangle group, a polygon of mirrors, a
+flat surface, a sphere), or on one whose every piece is a pair of pants already.
+
+**Now** the button has three looks:
+
+| the surface as it stands | the button |
+|---|---|
+| takes a cut, and two features are chosen that a cut goes round | the accent, ringed: it can be pressed |
+| takes a cut, nothing or one thing chosen | the pale accent: it waits |
+| takes none: one pair of pants (`237`, `o2`), every piece a pair of pants already, or rigid (a polygon of mirrors, a flat surface, a frieze, a rosette, a sphere) | gray, solid; "Nothing is left to cut on this surface" when the pointer rests on it |
+
+Whether a surface takes a cut is asked of its pieces (`cutLeft` in `src/page.js`: some piece has four ends or more),
+the test that grays the features' chips. It is worked out when a surface comes up and at every Cut and Join: after
+the last cut the button turns gray, and after a Join it waits again.
+
+### Checked
+
+- `tools/check.mjs`, one section more (84 now), "the Cut button is gray where no cut can be made", 12 checks, by
+  night and by day: `2345` waiting, ready, cut, joined again; seven surfaces that take no cut (`237`, `o2`,
+  `∗2223`, `333`, `∞∞`, `5•`, `532`); `o33` and the flat `2222` after them; a phone; no error.
+- The simplified page ("Pairs of pants") has the same button and the same three looks: looked at on ten surfaces,
+  a desk and a phone, by night and by day.
+- The whole run is the one of the section above.
+- 9 wrong versions of the page, each built and run against that section on the mini: 8 fail it; the ninth (a rigid surface asked for its pieces like any other) is no wrong version, for on 166 surfaces it marks the button as the page does: the test of the kind of surface only spares the asking.
+
+### Choices of mine he has not judged
+
+- **Gray is for a surface on which nothing can be cut. A button that waits for two features keeps the pale accent.**
+  If he meant every Cut that cannot be pressed, that is one line (`none = !ready`).
+- **The button stays where it is** on a surface that takes no cut: grayed, not taken away.
+
 ## Choices of mine he has not judged
 
+- Cut is gray where no cut can be made (Sun 6 Dec 2026): gray is for a surface on which nothing can be cut, and
+  a button that only waits for two features keeps the pale accent; the button is grayed, not taken away.
+- Scrolls, Pinwheels, Commas (Sun 6 Dec 2026): three entries where he asked for a couple of choices, Scrolls
+  the first; the list's "Commas" is the comma with an edge and the old commas are reached by an address only;
+  a figure slid along its waist and figures made smaller on the seven surfaces where they met; the pinwheel's
+  proportions; a sphere keeps its commas' places. The list is in that section.
 - One "Weave" in the list; a polygon's corners (Sun 6 Dec 2026): a press or a new surface settles which of the
   two weaves is shown, a slider never; the Weave on a surface with a Kagome weave by its address only; addresses
   keep both words; a side takes a colour on a polygon alone, between right angles; the Weave is not thinned.
@@ -8670,6 +8882,9 @@ on the mini.
 
 ## Not built
 
+- Of the prints of figures (Sun 6 Dec 2026): a figure round every cone point of a sphere; a fit that follows
+  the sliders; the pane's own commas in the new look; the rim as bright in motion as at rest. The list is in
+  that section.
 - Of the one "Weave" and the polygon's corners (Sun 6 Dec 2026): a colour for bands on a surface with
   cross-caps (`×××`, `23×`); `2∗32` and `22∗∞`, where two bands of one parting cross; a weave on a sphere that
   tells its bands apart. The list is in that section.

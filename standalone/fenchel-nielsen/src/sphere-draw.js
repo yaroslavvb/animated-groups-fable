@@ -9,6 +9,16 @@ import {
 } from './sphere-chart.js';
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R } from './marks.js';
 
+/**
+ * The colour a figure of the sphere's commas is painted in: its own, or (edge: the figure's dark edge, a print of
+ * motifs.js) its own darkened towards the theme's edge colour, as a band's edge is.
+ */
+export const edgeOf = (col, isEdge, edge) => {
+  if (!isEdge || !/^#[0-9a-f]{6}$/i.test(col) || !/^#[0-9a-f]{6}$/i.test(edge)) return col;
+  const a = parseInt(col.slice(1), 16), b = parseInt(edge.slice(1), 16), t = 0.62, ch = (sh) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t);
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+};
+
 const TAU = 2 * Math.PI;
 const SQRT2 = Math.SQRT2;
 const K0_PEIRCE = Math.SQRT1_2;
@@ -514,7 +524,7 @@ function drawStereo(ctx, G, o, helpers) {
   if (!isFluid && o.sphereCommas && o.sphereCommas.polys && o.sphereCommas.polys.length) {
     const byCol = new Map();
     for (const p of o.sphereCommas.polys) {
-      const col = o.colors[p.colorIdx % Math.max(1, o.colors.length)] || '#0072B2';
+      const col = edgeOf(o.colors[p.colorIdx % Math.max(1, o.colors.length)] || '#0072B2', p.edge, edge);
       let path = byCol.get(col);
       if (!path) byCol.set(col, (path = new Path2D()));
       traceStereoFill(path, p.pts, viewS, !!p.flip, 0, G, roundOutline, true, commaStats);
@@ -780,7 +790,7 @@ function buildPeirceCache(o, viewS, isFluid, marksOff) {
   if (!isFluid && o.sphereCommas && o.sphereCommas.polys && o.sphereCommas.polys.length) {
     for (const p of o.sphereCommas.polys) {
       const lifted = precomputeLifted(p.pts, viewS, true, true, !!p.flip, 0);
-      if (lifted) commas.push({ colorIdx: p.colorIdx, lifted });
+      if (lifted) commas.push({ colorIdx: p.colorIdx, lifted, edge: !!p.edge });
     }
   }
 
@@ -1042,7 +1052,7 @@ function drawPeirce(ctx, G, o, helpers, cache) {
   if (!isFluid && C.commas.length) {
     const byCol = new Map();
     for (const item of C.commas) {
-      const col = o.colors[item.colorIdx % Math.max(1, o.colors.length)] || '#0072B2';
+      const col = edgeOf(o.colors[item.colorIdx % Math.max(1, o.colors.length)] || '#0072B2', item.edge, edge);
       let path = byCol.get(col);
       if (!path) byCol.set(col, (path = new Path2D()));
       stampPeirceFill(path, item.lifted, tiles, G, roundOutline, true, commaStats);

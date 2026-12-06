@@ -141,8 +141,9 @@ const pickWeave = async (page) => {
   await page.click('#print-menu .print-opt[data-print="weave"]');
   await page.waitForFunction(() => { const s = window.fn.state(); return (s.print === 'weave' || s.print === 'kagome') && !s.moving; });
 };
-/** The entry of the list a print is under: the Kagome weave is under the Weave's. */
-const entryOf = (k) => (k === 'kagome' ? 'weave' : k);
+/** The entry of the list a print is under: the Kagome weave is under the Weave's, and the old commas (which left the
+ * list on Sun 6 Dec 2026 and are set by name or by an address) under the entry of the commas that took their place. */
+const entryOf = (k) => (k === 'kagome' ? 'weave' : k === 'commas' ? 'drops' : k);
 const checkedPrint = (page) => page.evaluate(() => {
   const b = document.querySelector('#print-menu .print-opt[aria-checked="true"]');
   if (b) return b.dataset.print;
@@ -242,7 +243,7 @@ section('a desktop + dragging: the pattern slides, the surface turns', async () 
   st = await state(page);
   // (the page opened in the Jets, bare: the key stays as it is through the prints picked after them, since his note
   // of Sat 5 Dec 2026, 23:18, and the address of a print that would have its marks says that it has none)
-  ok(st.print === 'commas' && /&print=commas&marks=0$/.test(st.address) && st.pane, 'chosen from the list, the print is the commas, and the address says so; the marks are off as the Jets left them, and it says that too', `(${st.address})`);
+  ok(st.print === 'commas' && /&print=commas&marks=0$/.test(st.address) && st.pane, 'set by name (they left the list on Sun 6 Dec 2026), the print is the old commas, and the address says so; the marks are off as the Jets left them, and it says that too', `(${st.address})`);
   // (what cuts the surface is behind the scissors since Thu 3 Dec 2026, and the scissors are on the Surface tab
   // since Fri 4 Dec: pressed there, for all that follows)
   await scissors(page);
@@ -451,7 +452,7 @@ section('six cone points: taps on the surface, a cut of a cut', async () => {
     await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
   }
   // (the cuts are no longer drawn as lines: his ask of Wed 2 Dec 2026, "remove the cuts checkbox")
-  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print-menu .print-opt').count()) === 5, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a menu (of five: the Jets, then Voronoi, Commas, Weave and Pebbles; the Kagome weave is under "Weave" since Sun 6 Dec 2026)');
+  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print-menu .print-opt').count()) === 7, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a menu (of seven: the Jets, then Voronoi, Scrolls, Pinwheels, Commas, Weave and Pebbles; the Kagome weave is under "Weave", and the three prints of figures stand where the commas stood, since Sun 6 Dec 2026)');
   await ctx.close();
 }, 19);
 
@@ -733,10 +734,15 @@ section('his ask, Sun 29 Nov 2026: "For the Poincaré disk, reuse the poincare v
   ok((await state(P)).sel.join() === 'f0', 'a tap where the page says P stands, after the slide, chooses P: the two agree on where things are');
   await P.evaluate(() => window.fn.choose(null));
   // surfaces: the largest that the WebGL path takes, and the one it does not
+  // (a surface typed after an old address comes up in the list's Commas, this page's own drawing, since Sun 6 Dec
+  // 2026: the pane's commas are asked for by name)
+  const paneCommas = async () => { await P.evaluate(() => window.fn.setPrint('commas')); await P.waitForFunction(() => window.fn.state().print === 'commas' && !!window.fn.pane()); await waitFrames(P, 2); };
   await P.fill('#custom-in', 'ooo'); await P.waitForFunction(() => window.fn.state().sig === 'ooo'); await waitFrames(P, 2);
+  await paneCommas();
   pn = await pane();
   ok(pn && pn.gl && pn.shapes === 6, 'ooo (a tile of 30 edges): still the WebGL path, six commas');
   await P.fill('#custom-in', 'oooo'); await P.waitForFunction(() => window.fn.state().sig === 'oooo'); await waitFrames(P, 2);
+  await paneCommas();
   pn = await pane(); tn = await tones();
   ok(pn && !pn.gl && pn.shapes === 8 && tn.ground > 0.35 && tn.ink > 0.01, 'oooo (a tile of 42 edges, over the 32 that path takes): the pane draws it the other way, the same two tones', `(${(tn.ink * 100).toFixed(1)} % ink)`);
   // what the pane does not draw: the chainmail and 2222 are this page's own drawing
@@ -1886,7 +1892,7 @@ section('the print is chosen from a list: prints and cuts', async () => {
   const kinds = ls.prints || [];
   const names = await L.locator('#print-menu .print-opt .print-name').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].map((x) => x.dataset.print));
   ok(ls.print === 'chain' && (await checkedPrint(L)) === 'chain' && names[values.indexOf('chain')] === 'Voronoi' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi", and the icon opens a menu; the page can still draw rings and ripples', `(${names.join(', ')})`);
-  ok(values.join() === 'jets,chain,commas,weave,pebbles' && ls.listed.join() === values.join() && (await L.getAttribute('#print-pick', 'aria-label')), 'the list holds five prints, the Jets at its head (Rings and Ripples left it on 2 Dec; Kagome came after the Weave on 3 Dec and went under the Weave\'s entry on 6 Dec; the Jets came on 4 Dec and went to its head on 5 Dec, when the Fluid left it), and says what it is to a screen reader', `(${values.join(', ')})`);
+  ok(values.join() === 'jets,chain,scrolls,pinwheels,drops,weave,pebbles' && ls.listed.join() === values.join() && (await L.getAttribute('#print-pick', 'aria-label')), 'the list holds seven prints, the Jets at its head (Rings and Ripples left it on 2 Dec; Kagome came after the Weave on 3 Dec and went under the Weave\'s entry on 6 Dec; the Jets came on 4 Dec and went to its head on 5 Dec, when the Fluid left it; Scrolls, Pinwheels and the edged Commas took the place of the commas on 6 Dec), and says what it is to a screen reader', `(${values.join(', ')})`);
   let allDrawn = true, why = '';
   const glUsed = {};
   for (const k of kinds) {
@@ -1938,6 +1944,218 @@ section('the print is chosen from a list: prints and cuts', async () => {
 // 8 ms (`SEARCH_CHEAP` in page.js). With ten browsers at once on the mini a walk does take longer: "the weave under
 // a Twist" failed in one whole run of two on main, Fri 4 Dec 2026, and in two of three with one section more in the
 // pool; alone the section passed every time. The README had it twice before: "hangs on timing".)
+// ---- the prints that put one figure round every feature (his notes of Sat 5 Dec 2026, 22:23 and 23:50: "some other
+// pattern to use instead of commas ... a uniform setting across by defaults, because right now the commas sometimes
+// it's, there's blue commas and sometimes it's other commas. Make it in the style of, um, Kagome and Voronoi. But I
+// want some interesting asymmetric pattern ... a couple of choices ... something that allows me to use chirality, and
+// it should also respect the dark and light theme"; "I really need a good pattern to replace comma")
+// ---- his note of Sun 6 Dec 2026, 00:07: "When no cuts are available, the cut button should be grayed out"
+section('his note of Sun 6 Dec 2026, 00:07: the Cut button is gray where no cut can be made', async () => {
+  const err0 = errors.length;
+  // (the button as it is painted: a colour comes as rgb(...) or as color(srgb ...), here its three parts 0 to 255)
+  const btn = (pg) => pg.evaluate(() => {
+    const b = document.getElementById('cut'), cs = getComputedStyle(b), r = b.getBoundingClientRect();
+    const parts = (c) => { const v = c.match(/[\d.]+/g).map(Number); return /^color\(/.test(c) ? v.slice(0, 3).map((x) => 255 * x) : v.slice(0, 3); };
+    return { shown: cs.display !== 'none' && r.width > 30 && r.height > 20, disabled: b.disabled, none: b.dataset.none, bg: parts(cs.backgroundColor), ink: parts(cs.color), op: Number(cs.opacity), title: b.title, sub: document.getElementById('sub3').textContent };
+  });
+  const gray = (c) => Math.max(...c) - Math.min(...c) < 14;        // (no hue to speak of)
+  const teal = (c) => c[1] - c[0] > 25 && c[2] - c[0] > 25;        // (the accent, pale or full)
+  const txt = (c) => c.map((v) => Math.round(v)).join(',');
+  const far = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+  const go = async (pg, sig, shown) => {
+    await pg.evaluate((h) => { location.hash = h; }, `k=${sig}&print=chain&dec=1`);
+    await pg.waitForFunction((shown) => window.fn.state().sig === shown && !window.fn.state().moving, shown, { timeout: 20000 }).catch(() => null);
+    await rest(pg);
+  };
+  for (const scheme of ['dark', 'light']) {
+    const { ctx, page: P } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: scheme }, 'k=2345&print=chain', true, false);
+    await rest(P);
+    const when = scheme === 'dark' ? 'by night' : 'by day';
+    // -- a surface that takes a cut: the button waits, in the pale accent; with two features chosen it is the accent
+    const wait = await btn(P);
+    await P.evaluate(() => { window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); }); await waitFrames(P, 3);
+    const ready = await btn(P);
+    ok(wait.shown && wait.disabled && wait.none === '0' && teal(wait.bg) && !wait.title && !ready.disabled && ready.none === '0' && teal(ready.bg) && far(wait.bg, ready.bg) > 60,
+      `${when}, 2345 (one cut to make): the button waits in the pale accent, not gray, and with two features chosen it is the accent itself`, `(waiting ${txt(wait.bg)}, ready ${txt(ready.bg)}; "${wait.sub}")`);
+    // -- the cut made: every piece is a pair of pants, and the button is gray
+    await P.evaluate(() => window.fn.cut()); await settled(P); await rest(P);
+    const done = await btn(P);
+    ok(done.shown && done.disabled && done.none === '1' && gray(done.bg) && gray(done.ink) && done.op === 1 && far(done.bg, wait.bg) > 40 && /nothing is left to cut/i.test(done.title),
+      `${when}, the cut made: nothing is left to cut, and the button is gray (solid: the picture does not show through), with a word of why`, `(${txt(done.bg)}, its word ${txt(done.ink)}; "${done.sub}"; title "${done.title}")`);
+    // -- joined again: it waits again
+    const id = await P.evaluate(() => window.fn.state().cuts.slice(-1)[0].id);
+    await P.evaluate((id) => window.fn.join(id), id); await settled(P); await rest(P);
+    const again = await btn(P);
+    ok(again.disabled && again.none === '0' && teal(again.bg) && far(again.bg, wait.bg) < 6 && !again.title, `${when}, the cut joined again: the button waits as before`, `(${txt(again.bg)})`);
+    // -- surfaces that take no cut at all
+    const bad = [], seen = [];
+    for (const [sig, shown] of [['237', '237'], ['o2', 'o2'], ['*2223', '*2223'], ['333', '333'], ['ii', '∞∞'], ['5.', '5•'], ['532', '532']]) {
+      await go(P, sig, shown);
+      const b = await btn(P);
+      seen.push(`${sig} ${txt(b.bg)}`);
+      if (!(b.shown && b.disabled && b.none === '1' && gray(b.bg) && gray(b.ink) && far(b.bg, done.bg) < 6)) bad.push(`${sig}: shown ${b.shown}, none ${b.none}, ${txt(b.bg)}`);
+    }
+    ok(bad.length === 0, `${when}, a surface that takes no cut (one pair of pants, a rigid polygon of mirrors, a flat one, a frieze, a rosette, a sphere): the button is gray from the start`, bad.length ? `(${bad.join('; ')})` : `(${seen.join('; ')})`);
+    // -- and a surface that takes one, typed after them: it waits again (the mark follows the surface)
+    await go(P, 'o33', 'o33');
+    const o = await btn(P);
+    await go(P, '2222', '2222');
+    const flat = await btn(P);
+    ok(o.none === '0' && teal(o.bg) && flat.none === '0' && teal(flat.bg), `${when}, o33 and the flat 2222 after them take a cut: the button waits, in the pale accent`, `(o33 ${txt(o.bg)}; 2222 ${txt(flat.bg)})`);
+    await ctx.close();
+  }
+  // -- a phone
+  {
+    const { ctx, page: P } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, colorScheme: 'dark' }, 'k=237&print=chain', true, false);
+    await rest(P);
+    const a = await btn(P);
+    await go(P, '2345', '2345');
+    const b = await btn(P);
+    ok(a.none === '1' && gray(a.bg) && b.none === '0' && teal(b.bg) && (!a.shown || !b.shown || far(a.bg, b.bg) > 40), 'on a phone the same: gray on 237, the pale accent on 2345', `(237 ${txt(a.bg)}, shown ${a.shown}; 2345 ${txt(b.bg)}, shown ${b.shown})`);
+    await ctx.close();
+  }
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
+}, 8);
+
+section('the prints of figures: Scrolls, Pinwheels, Commas', async () => {
+  const STYLES = ['scrolls', 'pinwheels', 'drops'];
+  const GROUND = { dark: '#172220', light: '#f3faf8' }, EDGE = { dark: '#0c1211', light: '#1d1d24' };
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const toHex = (c) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+  const mix = (a, b, t) => toHex(hex(a).map((v, i) => v * (1 - t) + hex(b)[i] * t));
+  /** How many pixels of the pattern are (nearly) each of the colours; a pixel counts for the first it is near. */
+  const tally = (page, cols) => page.evaluate((cols) => {
+    const sh = window.fn.shot(), d = sh.data, n = new Array(cols.length).fill(0);
+    for (let i = 0; i < d.length; i += 4) for (let k = 0; k < cols.length; k++) { const c = cols[k]; if (Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) <= 21) { n[k]++; break; } }
+    return { n, all: d.length / 4 };
+  }, cols.map(hex));
+  const figs = (page) => page.evaluate(() => window.fn.figures());
+  const go = async (page, hash, sig, print) => {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    await page.waitForFunction(([sig, print]) => { const s = window.fn.state(); return s.sig === sig && s.print === print && !s.moving; }, [sig, print], { timeout: 20000 }).catch(() => null);
+    await rest(page);
+  };
+
+  // -- chosen from the list, on a surface of the hyperbolic plane, by night: drawn by the page itself, in the
+  // features' colours, each figure with its dark edge, on the theme's ground
+  const { ctx, page: P } = await open({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' }, 'k=2345&print=chain&marks=0', true, true);
+  await rest(P);
+  const seen = {};
+  for (const k of STYLES) {
+    await pickPrint(P, k); await P.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving, k, { timeout: 15000 }).catch(() => null); await rest(P);
+    const st = await state(P), f = await figs(P);
+    const cols = f ? f.colors : [];
+    const t = await tally(P, [GROUND.dark, ...cols, ...cols.map((c) => mix(c, EDGE.dark, 0.62))]);
+    seen[k] = { st, f, t, ticked: await checkedPrint(P), stats: await P.evaluate(() => window.fn.commaStats()) };
+    await snap(P, 'fig_' + k);
+  }
+  {
+    const bad = [];
+    for (const k of STYLES) {
+      const { st, f, t, ticked, stats } = seen[k], n = f ? f.colors.length : 0;
+      const fills = t.n.slice(1, 1 + n), edges = t.n.slice(1 + n);
+      if (!(st.print === k && new RegExp('&print=' + k + '(&|$)').test(st.address) && !st.pane && ticked === k)) bad.push(`${k}: print ${st.print}, pane ${st.pane}, ticked ${ticked}, ${st.address}`);
+      else if (!(n === 4 && fills.every((v) => v > 400) && edges.every((v) => v > 60) && t.n[0] > 0.2 * t.all && stats.round + stats.plain > 20)) bad.push(`${k}: of ${t.all} pixels the ground has ${t.n[0]}, the four figures ${fills.join(' ')}, their edges ${edges.join(' ')}; ${stats.round} + ${stats.plain} figures drawn`);
+    }
+    ok(bad.length === 0, 'Scrolls, Pinwheels and Commas are in the list; each, chosen there on 2345 by night, is drawn by the page itself (the pane of "Two features, two handles" is not asked), each feature\'s figures in the feature\'s own colour with a dark edge round them, on the dark ground; the entry is ticked and the address names the print',
+      bad.length ? `(${bad.join('; ')})` : `(Scrolls: ground ${seen.scrolls.t.n[0]} px, figures ${seen.scrolls.t.n.slice(1, 5).join(' ')}, edges ${seen.scrolls.t.n.slice(5).join(' ')})`);
+    const d1 = await diff(P, 'fig_scrolls', 'fig_pinwheels'), d2 = await diff(P, 'fig_scrolls', 'fig_drops'), d3 = await diff(P, 'fig_pinwheels', 'fig_drops');
+    ok(Math.min(d1, d2, d3) > 0.03, 'the three are three pictures', `(${(100 * d1).toFixed(1)}, ${(100 * d2).toFixed(1)} and ${(100 * d3).toFixed(1)} % of the pixels differ)`);
+  }
+
+  // -- by day: the same figures on the light ground, with the light theme's edge
+  {
+    await P.emulateMedia({ colorScheme: 'light' });
+    await P.waitForFunction(() => window.matchMedia('(prefers-color-scheme: light)').matches); await rest(P); await waitFrames(P, 3);
+    const f = await figs(P), cols = f.colors;
+    const t = await tally(P, [GROUND.light, GROUND.dark, ...cols, ...cols.map((c) => mix(c, EDGE.light, 0.62))]);
+    const fills = t.n.slice(2, 6), edges = t.n.slice(6);
+    ok(t.n[0] > 0.2 * t.all && t.n[1] < 0.002 * t.all && fills.every((v) => v > 400) && edges.every((v) => v > 60), 'by day the same figures stand on the light ground, in the same colours, with the light theme\'s edge: the print follows the theme',
+      `(of ${t.all} pixels the light ground has ${t.n[0]}, the dark one ${t.n[1]}; figures ${fills.join(' ')}; edges ${edges.join(' ')})`);
+    await P.emulateMedia({ colorScheme: 'dark' });
+    await P.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches); await rest(P);
+  }
+
+  // -- the same print on every kind of surface: one look everywhere (the commas were pale green in the pane on some
+  // surfaces and in the features' colours on the others)
+  {
+    // (typed, and as the page names it: a mirror's star is the plain one in its state)
+    const SURF = [['3333', '3333'], ['23i', '23∞'], ['*2223', '*2223'], ['*2i3', '*2∞3'], ['o33', 'o33'], ['o2', 'o2'], ['2222', '2222'], ['*632', '*632'], ['22x', '22×'], ['ii', '∞∞'], ['5.', '5•'], ['*5.', '*5•'], ['532', '532'], ['*532', '*532']];
+    const bad = [], meet = [];
+    let looked = 0;
+    for (const k of STYLES) for (const [typed, sig] of SURF) {
+      await go(P, `k=${typed}&print=${k}&marks=0`, sig, k);
+      const st = await state(P), f = await figs(P), ink = await inked(P, 'c2');
+      looked++;
+      if (!(st.sig === sig && st.print === k && !st.pane && ink > 6 && new RegExp('(^|&)print=' + k + '(&|$)').test(st.address) && (await checkedPrint(P)) === k)) bad.push(`${typed} in ${k}: ${st.sig} in ${st.print}, pane ${st.pane}, ${ink} inks`);
+      if (f && f.meeting.length) meet.push(`${typed} in ${k}: ${f.meeting.map((v) => `${v.a}~${v.b} ${v.need.toFixed(2)} over ${v.have.toFixed(2)}`).join(', ')}`);
+    }
+    ok(bad.length === 0, 'each of the three is drawn by the page itself on every kind of surface: with cone points, a cusp, mirrors and corners, a corner at infinity, handles, flat, a frieze, a rosette, a sphere', bad.length ? `(${bad.join('; ')})` : `(${looked} pictures)`);
+    ok(meet.length === 0, 'and on none of them do two figures\' discs meet as the surface opens (a figure keeps within its disc)', meet.length ? `(${meet.join('; ')})` : '');
+  }
+
+  // -- flat surfaces are laid by other code (euclidean.js): the dark edges are there too
+  {
+    const bad = [];
+    for (const [typed, sig] of [['442', '442'], ['*632', '*632'], ['ii', '∞∞']]) {
+      await go(P, `k=${typed}&print=scrolls&marks=0`, sig, 'scrolls');
+      const f = await figs(P), cols = f ? f.colors : [];
+      const t = await tally(P, [GROUND.dark, ...cols, ...cols.map((c) => mix(c, EDGE.dark, 0.62))]);
+      const fills = t.n.slice(1, 1 + cols.length), edges = t.n.slice(1 + cols.length);
+      if (!(cols.length >= 2 && fills.every((v) => v > 400) && edges.every((v) => v > 60))) bad.push(`${typed}: figures ${fills.join(' ')}, edges ${edges.join(' ')}`);
+    }
+    ok(bad.length === 0, 'on a flat surface with cone points (442), a polygon of mirrors in the plane (*632) and a frieze (∞∞), every feature\'s figures have their dark edge too', bad.length ? `(${bad.join('; ')})` : '');
+  }
+
+  // -- o2, where the commas lie on each other: an end's figure is slid along its waist, and the three are fitted
+  {
+    await go(P, 'k=o2&print=scrolls&marks=0', 'o2', 'scrolls');
+    const a = await figs(P);
+    await snap(P, 'o2_s');
+    await P.evaluate(() => window.fn.setPrint('commas')); await P.waitForFunction(() => window.fn.state().print === 'commas'); await rest(P);
+    const b = await figs(P);
+    await P.evaluate(() => window.fn.setPrint('scrolls')); await P.waitForFunction(() => window.fn.state().print === 'scrolls'); await rest(P);
+    const c = await figs(P);
+    await snap(P, 'o2_s2');
+    const back = await diff(P, 'o2_s', 'o2_s2');
+    const slid = a.shift.filter((s) => Math.abs(s) > 1e-9).length;
+    ok(a.meeting.length === 0 && slid >= 1 && a.shift.every((s, i) => !s || a.kinds[i] === 'port') && a.size.every((s) => s > 0.4 && s <= 0.9) && b.print === 'commas' && b.shift.every((s) => s === 0) && b.meeting.length >= 1 && b.meeting[0].have < 0.6 * b.meeting[0].need && JSON.stringify(c.shift) === JSON.stringify(a.shift) && back < 0.002,
+      'o2: the figure of an end of the handle stood right under the cone point (the old commas still lie on each other there); in Scrolls it is slid along its waist to where it has room and the three figures are fitted to each other, and coming back to the print gives the same picture',
+      `(Scrolls: slid ${a.shift.map((s) => s.toFixed(2)).join(' ')}, sizes ${a.size.map((s) => s.toFixed(2)).join(' ')}, ${a.meeting.length} pairs meeting; the old commas: ${b.meeting.length} pairs, the worst ${b.meeting[0] ? b.meeting[0].have.toFixed(2) + ' apart for ' + b.meeting[0].need.toFixed(2) : '-'}; back in Scrolls ${(100 * back).toFixed(3)} % of the pixels differ)`);
+  }
+
+  // -- in motion the page paints the figures in WebGL: the same figures, edges and all
+  {
+    await go(P, 'k=3333&print=scrolls&marks=0', '3333', 'scrolls');
+    const f = await figs(P), cols = [GROUND.dark, ...f.colors, ...f.colors.map((c) => mix(c, EDGE.dark, 0.62))];
+    const t2 = await tally(P, cols), s2 = await P.evaluate(() => window.fn.commaStats());
+    // (the flag paints a picture at rest by the path that motion uses; the print away and back is a whole new drawing)
+    await P.evaluate(() => { window.fn.flags.set({ 'commas.glRest': true }); window.fn.setPrint('chain'); }); await rest(P);
+    await P.evaluate(() => window.fn.setPrint('scrolls')); await P.waitForFunction(() => window.fn.state().print === 'scrolls'); await rest(P);
+    const tg = await tally(P, cols), sg = await P.evaluate(() => window.fn.commaStats());
+    await P.evaluate(() => { window.fn.flags.set({ 'commas.glRest': undefined }); window.fn.setPrint('chain'); }); await rest(P);
+    const fills2 = t2.n.slice(1, 5), fillsG = tg.n.slice(1, 5), edges2 = t2.n.slice(5), edgesG = tg.n.slice(5);
+    const gl = sg.round + sg.plain === 0 && s2.round + s2.plain > 20;
+    if (!gl) { unjudged++; emit(`n/a  in motion the figures are painted in WebGL: as much of each colour as at rest, and the dark edges with them  (not judged: this browser painted them in 2D, ${sg.round} + ${sg.plain})`); }
+    else ok(fillsG.every((v, i) => v > 0.6 * fills2[i] && v < 1.6 * fills2[i]) && edgesG.every((v, i) => v > 0.3 * edges2[i]) && tg.n[0] > 0.85 * t2.n[0],
+      'in motion the figures are painted in WebGL: as much of each colour as at rest, and the dark edges with them',
+      `(at rest: figures ${fills2.join(' ')}, edges ${edges2.join(' ')}; by the WebGL path: figures ${fillsG.join(' ')}, edges ${edgesG.join(' ')})`);
+  }
+
+  // -- an old address still shows the old commas, pale green in the pane, under the entry Commas; picked from the
+  // list, Commas is the comma with an edge, drawn by the page
+  {
+    await go(P, 'k=3333&print=commas&marks=0', '3333', 'commas');
+    const a = await state(P), aTick = await checkedPrint(P);
+    await pickPrint(P, 'drops'); await P.waitForFunction(() => window.fn.state().print === 'drops'); await rest(P);
+    const b = await state(P), bTick = await checkedPrint(P);
+    const names = await P.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].filter((x) => !x.hidden).map((x) => x.dataset.print + '=' + x.querySelector('.print-name').textContent).join(' '));
+    ok(a.print === 'commas' && a.pane && aTick === 'drops' && /&print=commas(&|$)/.test(a.address) && b.print === 'drops' && !b.pane && bTick === 'drops' && /&print=drops(&|$)/.test(b.address) && names === 'jets=Jets chain=Voronoi scrolls=Scrolls pinwheels=Pinwheels drops=Commas weave=Weave pebbles=Pebbles',
+      'an address that names the old commas (print=commas) still shows them, in the pane, and ticks the list\'s Commas; Commas picked from the list is the comma with an edge, drawn by the page, and the address then says print=drops',
+      `(${a.address.slice(0, 60)}: pane ${a.pane}, ticked ${aTick}; then ${b.print}, pane ${b.pane}; ${names})`);
+  }
+  await ctx.close();
+}, 16);
 section('the print is chosen from a list: weave, addresses, phone', async () => {
   const { ctx: lc, page: L } = await open({ viewport: { width: 1280, height: 900 } }, 'k=2345', true);
   {
@@ -1985,7 +2203,7 @@ section('the print is chosen from a list: weave, addresses, phone', async () => 
       const { ctx: ac, page: A } = await openBare({ viewport: { width: 1000, height: 800 } }, hash, false);
       await A.waitForFunction((want) => window.fn.state().print === want, want, { timeout: 15000 }).catch(() => null);
       const s = await state(A);
-      if (!(s.print === want && (await checkedPrint(A)) === want && !/cuts=/.test(s.address) && new RegExp('(^|&)print=' + want + '(&|$)').test(s.address))) bad += ` ${hash}: ${s.print}, ${s.address}`;
+      if (!(s.print === want && (await checkedPrint(A)) === entryOf(want) && !/cuts=/.test(s.address) && new RegExp('(^|&)print=' + want + '(&|$)').test(s.address))) bad += ` ${hash}: ${s.print}, ${s.address}`;
       await ac.close();
     }
     ok(!bad, 'a page opened on an address that names a print is in that print; older addresses (print=commas, cuts=1) open as they did, with no lines for the cuts; an address that names no print, or one the page does not know, opens in the page\'s own print, the Jets; and the address the page writes names its print', bad);
@@ -2354,7 +2572,7 @@ section('the list\'s one entry "Weave": the Kagome weave where it can be drawn, 
       };
     });
   };
-  const one = (l) => l.names === 'Jets|Voronoi|Commas|Weave|Pebbles' && l.ticked === 'weave' && l.gray === 0;
+  const one = (l) => l.names === 'Jets|Voronoi|Scrolls|Pinwheels|Commas|Weave|Pebbles' && l.ticked === 'weave' && l.gray === 0;
   const to = async (sig) => { await pick(M, sig); await M.waitForFunction((sig) => window.fn.state().sig === sig && !window.fn.state().moving, sig); await rest(M); return state(M); };
   const chain = async () => { await pickPrint(M, 'chain'); await M.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving); };
   const note = () => M.evaluate(() => { const i = document.querySelector('#status i'); return i ? i.textContent : ''; });
@@ -2445,7 +2663,7 @@ section('the list\'s one entry "Weave": the Kagome weave where it can be drawn, 
     await P.waitForFunction(() => window.fn.state().print === 'kagome' && !window.fn.state().moving, null, { timeout: 15000 }).catch(() => null);
     await rest(P);
     const ps = await state(P);
-    ok(g.names === 'Jets|Voronoi|Commas|Weave|Pebbles' && g.least >= 40 && g.inside && ps.print === 'kagome' && (await checkedPrint(P)) === 'weave' && (await inked(P, 'c2')) > 6, 'on a phone the list has the same five entries, each tall enough to tap and all on the screen, and "Weave" on 2345 is the Kagome weave', `(${g.names}; the least ${Math.round(g.least)} px tall; ${ps.print})`);
+    ok(g.names === 'Jets|Voronoi|Scrolls|Pinwheels|Commas|Weave|Pebbles' && g.least >= 40 && g.inside && ps.print === 'kagome' && (await checkedPrint(P)) === 'weave' && (await inked(P, 'c2')) > 6, 'on a phone the list has the same seven entries, each tall enough to tap and all on the screen, and "Weave" on 2345 is the Kagome weave', `(${g.names}; the least ${Math.round(g.least)} px tall; ${ps.print})`);
     await pc.close();
   }
 }, 12);
@@ -2840,7 +3058,7 @@ section('the pattern as the main window', async () => {
   const to = async (h) => { await W.evaluate((h) => { location.hash = h; }, h); await waitFrames(W, 3); await rest(W); };
   await to('k=2345&print=rings');
   const pr = await W.evaluate(() => ({ print: window.fn.state().print, value: (document.querySelector('#print-menu .print-opt[aria-checked="true"]') || {}).dataset?.print || '', listed: [...document.querySelectorAll('#print-menu .print-opt')].map((o) => o.dataset.print).join() }));
-  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'jets,chain,commas,weave,pebbles,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
+  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'jets,chain,scrolls,pinwheels,drops,weave,pebbles,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
   const woven = async (h) => { await to(h); await W.waitForFunction(() => !!window.fn.weave()); return W.evaluate(() => {
     const w = window.fn.weave(), hex = (t) => { const m = String(t).match(/\d+/g); return /^#/.test(t) ? t.toUpperCase() : m ? '#' + m.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, '0')).join('').toUpperCase() : ''; };
     const mir = window.fn.state().cuts.find((c) => c.mir !== undefined);
@@ -3034,7 +3252,7 @@ section('the picture first: phone', async () => {
       r2: (() => { const fld = document.querySelector('.custom-field').getBoundingClientRect(); return { w: r2.width, h: r2.height, svg: !!b2.querySelector('svg'), text: b2.textContent.trim(), label: b2.getAttribute('aria-label'), inRow: r2.bottom <= m.top + 0.5 && r2.left >= fld.right && r2.top < fld.bottom && r2.bottom > fld.top && Math.abs((r2.top + r2.bottom) / 2 - (fld.top + fld.bottom) / 2) <= 2 }; })() };
   });
   ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.decGone && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, at the left of one bar; at its far end the print and the ⓘ, each large enough to tap; the scissors are not in it while the pattern is up (his ask, Fri 4 Dec 2026)', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
-  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Jets|Voronoi|Commas|Weave|Pebbles', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
+  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Jets|Voronoi|Scrolls|Pinwheels|Commas|Weave|Pebbles', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
   await pickWeave(P); await waitFrames(P, 2);
   st = await state(P);
   ok(st.print === 'kagome' && /&print=kagome&marks=0$/.test(st.address) && (await checkedPrint(P)) === 'weave', 'and what is chosen there is drawn, and written in the address: "Weave" on 3333 is the Kagome weave, and the address names it (with marks=0: the page opened in the Jets, bare, and the key stays as it is)', `(${st.address})`);
@@ -7440,23 +7658,23 @@ section('his notes of Fri 4 Dec 2026: what a surface opens with', async () => {
     const p0 = s.print;
     await fromBook(F, 'frieze-ii');
     s = await state(F);
-    ok(p0 === 'chain' && s.sig === '∞∞' && s.kind === 'E' && s.print === 'commas' && (await checkedPrint(F)) === 'commas' && /(^|&)print=commas(&|$)/.test(s.address) && (await inked(F, 'c2')) > 6, 'a frieze picked while the page is in the chainmail opens in the commas, the one print of cells or commas that shows a strip as it is; the list of prints says so, and the address names the commas', `(${s.sig} in ${s.print}; ${s.address.slice(0, 30)})`);
+    ok(p0 === 'chain' && s.sig === '∞∞' && s.kind === 'E' && s.print === 'scrolls' && (await checkedPrint(F)) === 'scrolls' && /(^|&)print=scrolls(&|$)/.test(s.address) && (await inked(F, 'c2')) > 6, 'a frieze picked while the page is in the chainmail opens in Scrolls, the first of the prints of figures, which show a strip as it is (the commas stood here until Sun 6 Dec 2026); the list of prints says so, and the address names it', `(${s.sig} in ${s.print}; ${s.address.slice(0, 30)})`);
     await fromBook(F, '237', 'hyperbolic-triangles');
     s = await state(F);
-    ok(s.sig === '237' && s.print === 'chain' && (await checkedPrint(F)) === 'chain' && /(^|&)print=chain(&|$)/.test(s.address) && (await inked(F, 'c2')) > 12, 'the next surface that is no frieze is in the chainmail again: the page was not left in the commas by the visit', `(${s.sig} in ${s.print})`);
+    ok(s.sig === '237' && s.print === 'chain' && (await checkedPrint(F)) === 'chain' && /(^|&)print=chain(&|$)/.test(s.address) && (await inked(F, 'c2')) > 12, 'the next surface that is no frieze is in the chainmail again: the page was not left in Scrolls by the visit', `(${s.sig} in ${s.print})`);
     await pickWeave(F); await rest(F);
     const on237 = (await state(F)).print;
     await fromBook(F, 'frieze-22i');
     const onStrip = (await state(F)).print;
     await pick(F, '3333'); await rest(F);
     s = await state(F);
-    ok(on237 === 'weave' && onStrip === 'commas' && s.sig === '3333' && s.print === 'kagome' && /&print=kagome(&|$)/.test(s.address) && (await checkedPrint(F)) === 'weave', 'a print he chose himself, the Weave, comes back the same way: the frieze 22∞ in the commas, then 3333 under "Weave" again, which there is the Kagome weave (237, where he chose it, has none and showed the Weave)', `(237 in ${on237}; 22∞ in ${onStrip}; ${s.sig} in ${s.print})`);
+    ok(on237 === 'weave' && onStrip === 'scrolls' && s.sig === '3333' && s.print === 'kagome' && /&print=kagome(&|$)/.test(s.address) && (await checkedPrint(F)) === 'weave', 'a print he chose himself, the Weave, comes back the same way: the frieze 22∞ in Scrolls, then 3333 under "Weave" again, which there is the Kagome weave (237, where he chose it, has none and showed the Weave)', `(237 in ${on237}; 22∞ in ${onStrip}; ${s.sig} in ${s.print})`);
     await pick(F, '∞*'); await rest(F);
     const typed = (await state(F)).print;
     await pickPrint(F, 'chain'); await F.waitForFunction(() => window.fn.state().print === 'chain'); await rest(F);
     s = await state(F);
     const addr = s.address;
-    ok(typed === 'commas' && s.sig === '∞*' && s.print === 'chain' && /&print=chain(&|$)/.test(addr), 'a typed frieze opens in the commas too; a print he then chooses there himself is his, and the address names it, the chainmail included', `(${addr.slice(0, 40)})`);
+    ok(typed === 'scrolls' && s.sig === '∞*' && s.print === 'chain' && /&print=chain(&|$)/.test(addr), 'a typed frieze opens in Scrolls too; a print he then chooses there himself is his, and the address names it, the chainmail included', `(${addr.slice(0, 40)})`);
     await ctx.close();
     const tries = [];
     // (an address with no print in it: the page's own print, the Jets, which run on a strip too, since his note of
@@ -9425,19 +9643,19 @@ section('the rosettes', async () => {
   {
     // [typed, the surface, its address, its print, its prints]
     const rows = [
-      ['5.', '5•', 'k=5.', 'jets', 'jets,commas'], ['*5.', '*5•', 'k=*5.', 'jets', 'jets,commas'], ['.', '•', 'k=.', 'jets', 'jets,commas'], ['*.', '*•', 'k=*.', 'jets', 'jets,commas'],
-      ['(12).', '(12)•', 'k=.12.', 'jets', 'jets,commas'], ['7•', '7•', 'k=7.', 'jets', 'jets,commas'], ['s3.', '*3•', 'k=*3.', 'jets', 'jets,commas'], ['*6.', '*6•', 'k=*6.', 'jets', 'jets,commas'],
-      ['*7.', '*7•', 'k=*7.', 'commas', 'commas'], ['(14).', '(14)•', 'k=.14.', 'commas', 'commas'], ['2.', '2•', 'k=2.', 'jets', 'jets,commas'],
+      ['5.', '5•', 'k=5.', 'jets', 'jets,scrolls,pinwheels,drops'], ['*5.', '*5•', 'k=*5.', 'jets', 'jets,scrolls,pinwheels,drops'], ['.', '•', 'k=.', 'jets', 'jets,scrolls,pinwheels,drops'], ['*.', '*•', 'k=*.', 'jets', 'jets,scrolls,pinwheels,drops'],
+      ['(12).', '(12)•', 'k=.12.', 'jets', 'jets,scrolls,pinwheels,drops'], ['7•', '7•', 'k=7.', 'jets', 'jets,scrolls,pinwheels,drops'], ['s3.', '*3•', 'k=*3.', 'jets', 'jets,scrolls,pinwheels,drops'], ['*6.', '*6•', 'k=*6.', 'jets', 'jets,scrolls,pinwheels,drops'],
+      ['*7.', '*7•', 'k=*7.', 'scrolls', 'scrolls,pinwheels,drops'], ['(14).', '(14)•', 'k=.14.', 'scrolls', 'scrolls,pinwheels,drops'], ['2.', '2•', 'k=2.', 'jets', 'jets,scrolls,pinwheels,drops'],
     ];
     const wrong = [], fields = [];
     for (const [text, sig, address, print, prints] of rows) {
       const g = await type(text, sig);
       fields.push(g.field);
-      // (the commas of a rosette that has no Jets come up as the key stood: bare, after the Jets, and their address says so)
-      if (!(g.sig === sig && g.kind === 'E' && g.address === address + '&print=' + print + (print === 'commas' ? '&marks=0' : '') && g.print === print && g.prints === prints && g.sub === 'Rosette: rigid')) wrong.push(`${text}: ${JSON.stringify(g)}`);
+      // (the figures of a rosette that has no Jets come up as the key stood: bare, after the Jets, and their address says so)
+      if (!(g.sig === sig && g.kind === 'E' && g.address === address + '&print=' + print + (print === 'scrolls' ? '&marks=0' : '') && g.print === print && g.prints === prints && g.sub === 'Rosette: rigid')) wrong.push(`${text}: ${JSON.stringify(g)}`);
     }
     ok(wrong.length === 0, 'a signature that ends in a dot is a rosette: 5. *5. . *. (12). 7• s3. *6. open as 5• ∗5• • ∗• (12)• 7• ∗3• ∗6•, each flat and rigid, with the Jets, and a short address names it and its print (k=5.&print=jets, k=.12.&print=jets)', wrong.length ? `(${wrong.join('; ')})` : `(the field reads ${fields.slice(0, 5).join(' ')})`);
-    ok(!wrong.some((t) => /^(\*7\.|\(14\)\.|2\.):/.test(t)), 'a rosette of more than twelve symmetries (∗7•, (14)•) has no fluid: it opens with its commas, the one print its list holds, bare as the key stood in the Jets before it (marks=0 in its address); and the next rosette typed (2•) has the Jets again');
+    ok(!wrong.some((t) => /^(\*7\.|\(14\)\.|2\.):/.test(t)), 'a rosette of more than twelve symmetries (∗7•, (14)•) has no fluid: it opens in Scrolls, the first of the three prints of figures its list holds, bare as the key stood in the Jets before it (marks=0 in its address); and the next rosette typed (2•) has the Jets again');
   }
 
   // -- its three prints, and no others
@@ -9453,8 +9671,8 @@ section('the rosettes', async () => {
     const f = await state(R);
     await R.evaluate(() => window.fn.setPrint('jets')); await jetsUp(R);
     const j = await state(R);
-    ok(listed === 'jets chain:no commas weave:no pebbles:no' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas&marks=0' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid&marks=0' && j.print === 'jets' && j.address === 'k=5.&print=jets',
-      'a rosette has three prints, the Jets, the commas and the Fluid: its list holds the first two and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for), a print it has not (the Weave) leaves it as it is, and its address names the print it is in (and says marks=0 in the commas and the Fluid, which come up bare after the Jets)', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
+    ok(listed === 'jets chain:no scrolls pinwheels drops weave:no pebbles:no' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas&marks=0' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid&marks=0' && j.print === 'jets' && j.address === 'k=5.&print=jets',
+      'a rosette has the Jets, the prints of figures (Scrolls, Pinwheels, the Commas; and the old commas by name) and the Fluid: its list holds the Jets and the three prints of figures and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for), a print it has not (the Weave) leaves it as it is, and its address names the print it is in (and says marks=0 in the commas and the Fluid, which come up bare after the Jets)', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
   }
 
   // -- the hand: the picture is held inside the plane the page holds (his note of 17:03 that day: a plane, not a
@@ -9872,7 +10090,7 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
     await waitFrames(pg, 3);
     return state(pg);
   };
-  const LIST = 'jets chain commas weave pebbles', NAMES = 'Jets, Voronoi, Commas, Weave, Pebbles';
+  const LIST = 'jets chain scrolls pinwheels drops weave pebbles', NAMES = 'Jets, Voronoi, Scrolls, Pinwheels, Commas, Weave, Pebbles';
 
   // -- the page with no address
   const { ctx, page: P } = await open(desk, '', true, true);
@@ -9889,7 +10107,7 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
     await P.click('#print-pick'); await P.waitForFunction(() => !document.getElementById('print-menu').hidden); await waitFrames(P, 2);
     const g = await P.evaluate(() => { const m = document.getElementById('print-menu').getBoundingClientRect(); const o = [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => { const r = b.getBoundingClientRect(); return { k: b.dataset.print, y: r.top, h: r.height }; }); return { top: o.map((x) => x.k).join(' '), rising: o.every((x, i) => !i || x.y > o[i - 1].y), least: Math.min(...o.map((x) => x.h)), inside: m.top >= 0 && m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5, focus: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.print : '' }; });
     await P.keyboard.press('Escape'); await waitFrames(P, 2);
-    ok(l0.values === LIST && l0.names === NAMES && g.top === LIST && g.rising && g.inside && g.focus === 'jets', 'the list of prints has the Jets at its head, then Voronoi, Commas, Weave and Pebbles; the Fluid is not in it ("rearrange it so jets is at the top, and ... get rid of the ... other one")', `(${l0.names}; opened by its key, the one in focus is ${g.focus})`);
+    ok(l0.values === LIST && l0.names === NAMES && g.top === LIST && g.rising && g.inside && g.focus === 'jets', 'the list of prints has the Jets at its head, then Voronoi, Scrolls, Pinwheels, Commas, Weave and Pebbles; the Fluid is not in it ("rearrange it so jets is at the top, and ... get rid of the ... other one")', `(${l0.names}; opened by its key, the one in focus is ${g.focus})`);
   }
 
   // -- a surface typed, and one picked from the book, comes up in the Jets
@@ -10318,13 +10536,24 @@ section('his notes of Sat 5 Dec 2026, 17:19 to 17:30: the print stays with the n
       'the chainmail chosen from the list stays with the next surface however it comes: typed (2222), picked from the book, put into the bar as an address with no print in it (k=26i: the bar then names the chainmail), and typed after that (333)', `(${[c1, c2, c3, c4].map((x) => x.sig + ': ' + x.print).join(', ')}; the bar after k=26i: ${c3.bar})`);
 
     // (an address that names a print is shown in it, and that print is the one the next surface has)
-    await P.evaluate(() => { location.hash = '#k=3333&print=commas'; }); await P.waitForFunction(() => window.fn.state().print === 'commas', null, { timeout: 15000 }).catch(() => null); await rest(P);
+    await P.evaluate(() => { location.hash = '#k=3333&print=pebbles'; }); await P.waitForFunction(() => window.fn.state().print === 'pebbles', null, { timeout: 15000 }).catch(() => null); await rest(P);
     const d0 = await up(P);
     await type(P, '2222', '2222'); const d1 = await up(P);
     await P.evaluate(() => { location.hash = '#k=442'; }); await P.waitForFunction(() => window.fn.state().sig === '442', null, { timeout: 15000 }).catch(() => null); await rest(P);
     const d2 = await up(P);
-    ok(d0.sig === '3333' && d0.print === 'commas' && d1.print === 'commas' && d2.print === 'commas' && d2.sig === '442',
-      'an address that names a print (k=3333&print=commas) is shown in it, and the surfaces after it keep it: one typed, and one put into the bar with no print named', `(${[d0, d1, d2].map((x) => x.sig + ': ' + x.print).join(', ')})`);
+    ok(d0.sig === '3333' && d0.print === 'pebbles' && d1.print === 'pebbles' && d2.print === 'pebbles' && d2.sig === '442',
+      'an address that names a print (k=3333&print=pebbles) is shown in it, and the surfaces after it keep it: one typed, and one put into the bar with no print named', `(${[d0, d1, d2].map((x) => x.sig + ': ' + x.print).join(', ')})`);
+    // (the old commas are an address's own: print=commas shows them as the link showed them, with "Commas" ticked;
+    // the surface after it has the list's Commas, the figure with the edge on the theme's ground. Since Sun 6 Dec 2026)
+    await P.evaluate(() => { location.hash = '#k=3333&print=commas'; }); await P.waitForFunction(() => window.fn.state().print === 'commas', null, { timeout: 15000 }).catch(() => null); await rest(P);
+    const o0 = await up(P);
+    await type(P, '2222', '2222'); const o1 = await up(P);
+    await P.evaluate(() => { location.hash = '#k=442'; }); await P.waitForFunction(() => window.fn.state().sig === '442', null, { timeout: 15000 }).catch(() => null); await rest(P);
+    const o2 = await up(P);
+    await P.evaluate(() => { location.hash = '#k=237&print=commas'; }); await P.waitForFunction(() => window.fn.state().sig === '237' && window.fn.state().print === 'commas', null, { timeout: 15000 }).catch(() => null); await rest(P);
+    const o3 = await up(P);
+    ok(o0.sig === '3333' && o0.print === 'commas' && o0.ticked === 'drops' && o1.print === 'drops' && o1.ticked === 'drops' && o2.print === 'drops' && o2.sig === '442' && o3.print === 'commas' && named(o3.bar, 'commas'),
+      'an old address (k=3333&print=commas) shows the old commas, with "Commas" ticked; the surfaces after it, typed or put into the bar with no print named, have the list\'s Commas; and an address that names the old commas again shows them again', `(${[o0, o1, o2, o3].map((x) => x.sig + ': ' + x.print).join(', ')})`);
 
     // (a frieze cannot show a print made of cells: it has the commas, and the print he wants is back with the next surface)
     await pickPrint(P, 'chain'); await P.waitForFunction(() => window.fn.state().print === 'chain'); await waitFrames(P, 2);
@@ -10334,8 +10563,8 @@ section('his notes of Sat 5 Dec 2026, 17:19 to 17:30: the print stays with the n
     const f1 = await up(P);
     await P.evaluate(() => { location.hash = '#k=2222'; }); await P.waitForFunction(() => window.fn.state().sig === '2222', null, { timeout: 15000 }).catch(() => null); await rest(P);
     const f2 = await up(P);
-    ok(f0.print === 'commas' && f1.print === 'jets' && f2.print === 'chain',
-      'with the chainmail wanted, a frieze put into the bar (k=22i) has its commas and a rosette (k=3.) its Jets, neither having a chainmail; the surface after them (k=2222) is in the chainmail again', `(22∞: ${f0.print}; 3•: ${f1.print}; 2222: ${f2.print})`);
+    ok(f0.print === 'scrolls' && f1.print === 'jets' && f2.print === 'chain',
+      'with the chainmail wanted, a frieze put into the bar (k=22i) has its Scrolls and a rosette (k=3.) its Jets, neither having a chainmail; the surface after them (k=2222) is in the chainmail again', `(22∞: ${f0.print}; 3•: ${f1.print}; 2222: ${f2.print})`);
     await ctx.close();
 
     // (the address the page wrote opens anew on the very print it names)
@@ -10547,9 +10776,9 @@ section('his note of Sat 5 Dec 2026, 16:22: a touch screen on its side has the p
   await toPattern(P);
   await listUp(P);
   const e = await lay(P);
-  await choose(P, 'commas');
+  await choose(P, 'drops');
   const e2 = await lay(P);
-  ok(e.menu.shown && e.menu.y >= e.bar.y + 30 && e.menu.x >= e.foot.x - 1 && e.menu.r <= e.foot.r + 1 && inSight(e, e.menu) && inSight(e, e.opt) && e2.print === 'commas' && !e2.menu.shown,
+  ok(e.menu.shown && e.menu.y >= e.bar.y + 30 && e.menu.x >= e.foot.x - 1 && e.menu.r <= e.foot.r + 1 && inSight(e, e.menu) && inSight(e, e.opt) && e2.print === 'drops' && !e2.menu.shown,
     'on the tablet the list of prints opens downwards from the bar, inside the column and inside the screen, all its prints in sight; a tap on Commas chooses them and the list closes',
     `(the list at ${R(e.menu.x)}, ${R(e.menu.y)}, ${R(e.menu.w)} × ${R(e.menu.h)} px; the bar from ${R(e.bar.y)} to ${R(e.bar.b)})`);
 

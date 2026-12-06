@@ -3239,6 +3239,9 @@ export function createChainGL(overlayCanvas) {
         if (!list.length) continue;
         const entry = getCommaEntry(polys, C, !isEuclid);
         if (!entry.hi) continue;
+        // (a print of motifs.js: each figure's dark edge, a little larger, is painted first, under every figure of the feature)
+        const underPolys = commas.under && commas.under[f];
+        const underEntry = underPolys && underPolys.length ? getCommaEntry(underPolys, C, !isEuclid) : null;
         ensureInstCap(list.length);
         let hiCount = 0;
         let loCount = 0;
@@ -3280,19 +3283,15 @@ export function createChainGL(overlayCanvas) {
         gl.uniform1f(commaP.u.uRpx, chartRpx);
         gl.uniform1f(commaP.u.uDpr, fboDpr);
         setChartUniforms(commaP.u, G, isEuclid);
-        gl.uniform4f(commaP.u.uColor, col[0], col[1], col[2], 1.0);
-        if (loCount) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, loInstVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, loInstBuf.subarray(0, loCount * 9));
-          bindCommaInstAttrib(entry.lo, loInstVbo, 0);
-          gl.drawArraysInstanced(gl.TRIANGLES, 0, entry.lo.vertCount, loCount);
-        }
-        if (hiCount) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, instBuf.subarray(0, hiCount * 9));
-          bindCommaInstAttrib(entry.hi, instVbo, 0);
-          gl.drawArraysInstanced(gl.TRIANGLES, 0, entry.hi.vertCount, hiCount);
-        }
+        if (loCount) { gl.bindBuffer(gl.ARRAY_BUFFER, loInstVbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, loInstBuf.subarray(0, loCount * 9)); }
+        if (hiCount) { gl.bindBuffer(gl.ARRAY_BUFFER, instVbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, instBuf.subarray(0, hiCount * 9)); }
+        const layComma = (en, rgb) => {
+          gl.uniform4f(commaP.u.uColor, rgb[0], rgb[1], rgb[2], 1.0);
+          if (loCount && en.lo) { bindCommaInstAttrib(en.lo, loInstVbo, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, en.lo.vertCount, loCount); }
+          if (hiCount && en.hi) { bindCommaInstAttrib(en.hi, instVbo, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, en.hi.vertCount, hiCount); }
+        };
+        if (underEntry && underEntry.hi) layComma(underEntry, c3(mixRgb(parseHexRgb(colors[f]), edgeRgb, 0.62)));
+        layComma(entry, col);
       }
     }
 

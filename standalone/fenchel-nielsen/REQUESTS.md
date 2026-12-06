@@ -2693,3 +2693,77 @@ Fixed all remaining non-UI issues from the late-evening Hi-Q notes:
 - **`*642` UHP fast downward swipes & generator-click skips (23:38, Sun 6 Dec 00:09):** added read-only `tilesAroundPoint` (`src/tree.js`) + `playableNearH` (`src/pattern.js`) so hovering/clicking generators on stale/`onlyLines` scenes walks `< 180` local tiles (`< 0.1 ms`) instead of full UHP `ensureScene()`; added `uhpCull.marksOnly` (`src/pattern.js`, `src/page.js`) to prune sub-pixel UHP dust (`*642` `marks=1` `scene` max `18.2 -> 3.5 ms`, `1,098 -> 216` cones); pre-warmed `flowFluidHP` on the default framebuffer and pre-allocated full-size `shutSharpFbo`/`shutTmpFbo` at rest (`src/fluid-gl.js`, `fluid.render` max `5.7 -> 0.2 ms`).
 
 **Checked:** `node --test` (727/727 pass, +3 new tests in `sphere-gl.test.js` and `uhp-cull.test.js`); `tools/check.mjs` (1282/1282 pass before rebase onto `1124bf25`); headless Chrome visual inspection (desktop + mobile 390×844) and `*642` UHP swipe + order-2 click measurements (`0` skips on both `marks=0` and `marks=1`).
+
+## Sat 5 Dec 2026, 22:23, his note with the page open: a pattern to stand where the commas stood; and "a good pattern to replace comma" for the unfolding (23:50)
+
+His note of 22:23:
+
+> The commas doesn't look good because now I'm using black mode by default... It looks overly bright. So I wanna
+> figure out some other pattern to use instead of commas and make it a [uniform setting] across by defaults,
+> because right now the commas sometimes it's, there's blue commas and sometimes it's other commas. Make it in the
+> style of, um, Kagome and [Voronoi]. But I want some interesting asymmetric pattern. So maybe give me, um, a
+> couple of choices of the pattern that I use, uh, so that it should be something that allows me to use chirality,
+> and it should also respect the dark and light theme.
+
+(The words in brackets are my reading of words the transcript did not catch.) And his note of 23:50:
+
+> I really need a good pattern to replace comma, because if I'm gonna introduce the unfolding, I wanna be able to
+> match the unfolding to the pattern in the curve on the surface
+
+→ Three prints stand in the list where "Commas" stood: **Scrolls**, **Pinwheels** and **Commas** (seven entries in
+all). Each puts one figure round every feature, in the feature's colour with a dark edge, on the theme's ground,
+dark by night and pale by day, as the Voronoi chainmail and the Kagome weave are painted. This page draws them
+itself on every surface and in every chart, so the look is one everywhere. README, "Scrolls, Pinwheels, Commas:
+one figure round every feature, the same on every surface", has the table and the reasons.
+
+→ No figure has a mirror of its own, and round a point of order p stand p of it, exactly a p-th of a turn apart:
+the print has the surface's symmetries and no others, so a mirror or a glide shows as figures of the other hand.
+A figure is rigid and tied to its feature, which is what matching an unfolding to it needs.
+
+→ Scrolls is the one that stands where the commas stood (a frieze from a print of cells, a rosette with no fluid).
+An old address (`print=commas`) still shows the old commas, with "Commas" ticked; the surface after it has the
+list's Commas.
+
+→ Where two figures stood on each other as a surface opens (`o2` and six more), the figure of a handle's end is
+slid along its waist to where it has room, and what still meets is made smaller.
+
+**His to judge:** three entries for "a couple of choices" (those he does not want can leave the list); Scrolls as
+the first; the list's "Commas" being the comma with an edge, the old commas by address only; the slide and the
+smaller figures on seven surfaces; the pinwheel's proportions; a sphere keeping its commas' places (one figure
+for every symmetry, blue, the mirror images orange).
+
+**Not built:** a figure round every cone point of a sphere; a fit that follows the sliders; the pane's own commas
+in the new look; the rim as bright in motion as at rest (in motion the small figures near the rim are bolder: the
+old commas' too).
+
+**Checked.** 13 unit tests and 45 wrong versions, all fail; one section more in `tools/check.mjs` (9 checks),
+15 wrong versions of the page built and run against it: all 15 fail it (run before the rebase onto `700547a3`). Stills of 20 surfaces in each print, by night
+and by day, a desk and a phone, looked over. On the mini, with the change of the next entry in the tree:
+`node --test`, 740 of 740; the whole of `tools/check.mjs`, 1321 checks in 84 sections: 1305 of the 1305 judged
+there pass and 16 are `n/a` (frame timing).
+
+**Not tried:** his iPad, a phone in the hand. The 120 Hz run on the mini, skipped at his word of 3 Dec.
+
+**Still open, of the interface:** his notes of 22:54 (the Surface of a rosette: the cone and the zip), 23:29 (an
+Unfold in the Surface view), 23:40:55 (the tip of a point at infinity on the 3D figure), 16:59 (videos for
+Twitter), and the older two (cuffs only while the scissors are on; a two-finger turn in Chrome on a Mac). **The
+other session's, in its `700547a3`:** the sphere's globe (23:18, issues 2 and 3; 23:22; 23:23), the Jets' scale
+and specks from group to group (23:35 to 23:53), the skips (23:38; Sun 6 Dec, 00:09).
+
+## Sun 6 Dec 2026, 00:07, his note with the page open: the Cut button grayed out when no cuts are available
+
+> When no cuts are, are available, the cut, uh, button should be grayed out.
+
+→ On a surface where nothing can be cut as it stands, the Cut button is gray: one pair of pants (`237`, `o2`),
+every piece a pair of pants already, a polygon of mirrors, a flat surface, a frieze, a rosette, a sphere. Where a
+cut can be made it waits in the pale accent, as before, and is the accent itself once two features are chosen.
+After the last cut it turns gray, and after a Join it waits again. README, "Cut is gray where no cut can be made".
+
+**His to judge:** gray is for a surface on which nothing can be cut, and a button that only waits for two
+features keeps the pale accent (if he meant every Cut that cannot be pressed: one line); the button is grayed, not
+taken away.
+
+**Checked.** One section more in `tools/check.mjs` (12 checks, by night and by day, a phone); 9 wrong versions
+of the page built and run against it: 8 fail it; the ninth (a rigid surface asked for its pieces like any other) is no wrong version, for on 166 surfaces it marks the button as the page does: the test of the kind of surface only spares the asking. The whole run is the one of the entry above.
+
+**Not tried:** his iPad, a phone in the hand.

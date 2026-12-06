@@ -21,6 +21,8 @@ import { scene, cornerFrame } from './pattern.js';
 import { featuresOf } from './model.js';
 import { commasEuclid } from './euclidean.js';
 import { commasSphere } from './sphere.js';
+import { figure, kaleido, lone, lift, isMotif, reachOf, cornerReachOf } from './motifs.js';
+import { keyOf } from './tree.js';
 
 export { commasEuclid, commasSphere };
 
@@ -154,7 +156,7 @@ const IDEAL_CLEAR = 0.35;
  * corner is in its way.
  * Returns { cone: [what each cone point's size is to be multiplied by], corner: [each corner's size, by its number] }.
  */
-function cornerFit(model, sc, sizes) {
+function cornerFit(model, sc, sizes, style = 'commas') {
   const orders = (model.st && model.st.orders) || [], corners = (model.st && model.st.corners) || [];
   const cone = orders.map(() => 1), corner = corners.map(() => CORNER_SIZE);
   if (model.kind !== 'H' || !corners.length) return { cone, corner };
@@ -214,7 +216,7 @@ function cornerFit(model, sc, sizes) {
       const need = IDEAL_CLEAR * Math.min(0.34 * 0.6 * size, 0.11 * Math.exp(idealOff(size)));
       const pts = [];
       let reach = 0;
-      for (const poly of kaleidoPolys(Infinity, size)) for (const v of poly) { const q = apply(base.T, v); pts.push(q); reach = Math.max(reach, dist(q, base.p)); }
+      for (const poly of (isMotif(style) ? idealFigure(style, size).under : kaleidoPolys(Infinity, size))) for (const v of poly) { const q = apply(base.T, v); pts.push(q); reach = Math.max(reach, dist(q, base.p)); }
       // (only what the commas can reach from where the corner's frame stands)
       for (const b of balls) if (b.near < reach) for (const q of pts) if (dist(q, b.p) < b.r) return false;
       for (const w of walls) if (w.near < reach + need) for (const q of pts) if (off(q, w) < need) return false;
@@ -227,20 +229,27 @@ function cornerFit(model, sc, sizes) {
   return { cone, corner };
 }
 const cornerMemo = new WeakMap();
+/** What the sizes of a surface's prints depend on, of the print: only the figure a corner at infinity has. */
+const sizeKey = (style) => (isMotif(style) ? style : 'commas');
 /**
  * How large each corner's print is, by the corner's number (st.corners): CORNER_SIZE where it has the room, and as
  * large as fits where it has not (cornerFit). For the corners of a crown, which are no features of their own; a
  * mirror polygon's corners are features, and sizesFor gives theirs.
  */
-export function cornerSizes(model) {
+export function cornerSizes(model, style = 'commas') {
   const corners = (model.st && model.st.corners) || [];
   if (model.kind !== 'H' || model.st.elementary || !corners.length) return corners.map(() => CORNER_SIZE);
-  if (!cornerMemo.has(model)) sizesFor(model);
-  return (cornerMemo.get(model) || corners.map(() => CORNER_SIZE)).slice();
+  const key = sizeKey(style);
+  if (!cornerMemo.has(model) || !cornerMemo.get(model)[key]) sizesFor(model, style);
+  return ((cornerMemo.get(model) || {})[key] || corners.map(() => CORNER_SIZE)).slice();
 }
 
-/** The copies of all cone points near the picture's centre, and for each cone point the distance to its nearest neighbour. */
-export function sizesFor(model) {
+/**
+ * The copies of all cone points near the picture's centre, and for each cone point the distance to its nearest
+ * neighbour. style: the print the sizes are for (a print of motifs.js keeps every figure within the room its comma
+ * has, so the sizes are the commas'; but for a corner at infinity, whose figure is fitted as it is: cornerFit).
+ */
+export function sizesFor(model, style = 'commas') {
   if (model.kind === 'B') return [];
   if (model.kind === 'S') return [commasSphere(model.st).size];
   if (model.kind === 'E' && model.euclid) return commasEuclid(model.st).size;
@@ -261,9 +270,9 @@ export function sizesFor(model) {
   const feats = featuresOf(model);
   if (model.kind === 'H' && model.st.elementary) return feats.length ? feats.map(() => PORT_SIZE) : [PORT_SIZE];
   // (a corner's print by the room it has, and a cone point's made smaller where a corner is in its way: cornerFit)
-  const fit = cornerFit(model, sc, sizes);
+  const fit = cornerFit(model, sc, sizes, style);
   fit.cone.forEach((t, f) => { if (t < 1) sizes[f] = Math.max(Math.min(sizes[f], SIZE_MIN), sizes[f] * t); });
-  cornerMemo.set(model, fit.corner);
+  { const memo = cornerMemo.get(model) || {}; memo[sizeKey(style)] = fit.corner; cornerMemo.set(model, memo); }
   const boundaryOnly = isBoundaryOnly(feats);
   for (const x of feats) {
     if (x.kind !== 'cone') {
@@ -304,6 +313,174 @@ export const polysFor = (model, sizes) => {
       : null
   ));   // (a mirror beside cone/port features has no print of its own: the pattern is reflected in it)
 };
+
+/**
+ * The figure of a corner AT INFINITY in a print of motifs.js, in the frame of a scene's entry for it (as
+ * kaleidoPolys's): between each two of the mirror's lines through the corner lies a strip, half a unit wide on the
+ * corner's horocycle of length 1; a lone figure stands in the middle of the strip ahead, idealOff(size) outside that
+ * horocycle, as large as leaves it clear of the strip's two sides, and its mirror image in the strip behind.
+ * Returns { polys, under }: the figures and their edges.
+ */
+export function idealFigure(style, size) {
+  const off = idealOff(size), E = Math.exp(off), got = lone(style, 0.17 * E);
+  // (s along the horocycle of length 1 and h outside it; at the height h a length x along it is x / e^h of s)
+  const at = (q, hand) => { const h = off + q[1]; return apply(horo(hand * (0.25 + q[0] / Math.exp(h))), [0, Math.sinh(h), Math.cosh(h)]); };
+  const both = (polys) => polys.map((poly) => poly.map((q) => at(q, 1))).concat(polys.map((poly) => poly.map((q) => at(q, -1)).reverse()));
+  return { polys: both(got.fill), under: both(got.edge) };
+}
+/** The figure of a corner of order p (or at infinity) in a print of motifs.js: { polys, under }. */
+export function cornerFigure(style, order, size) {
+  if (order === Infinity) return idealFigure(style, size);
+  const got = kaleido(style, order, size);
+  return { polys: got.fill.map((poly) => lift(poly, 'H')), under: got.edge.map((poly) => lift(poly, 'H')) };
+}
+/**
+ * The outlines of every feature's figure in a print of motifs.js, as polysFor gives the commas', and each figure's
+ * dark edge (a little larger, to be painted under it): { polys: [per feature], under: [per feature] }.
+ */
+export function figuresFor(model, sizes, style) {
+  if (model.kind === 'B' || model.kind === 'S') return { polys: [], under: [] };
+  if (model.kind === 'E' && model.euclid) { const got = commasEuclid(model.st, style); return { polys: got.polys, under: got.under }; }
+  const kind = model.kind, feats = featuresOf(model), polys = [], under = [];
+  const put = (got, T = null) => {
+    const on = (poly) => { const q = lift(poly, kind === 'H' ? 'H' : 'E'); return T ? q.map((v) => apply(T, v)) : q; };
+    polys.push(got.fill.map(on)); under.push(got.edge.map(on));
+  };
+  if (kind === 'H' && model.st.elementary) { (feats.length ? feats : [{ i: 0 }]).forEach((_, idx) => put(figure(style, 1, (sizes && sizes[idx]) || PORT_SIZE))); return { polys, under }; }
+  const boundaryOnly = isBoundaryOnly(feats);
+  for (const x of feats) {
+    if (x.kind === 'cone') put(figure(style, x.order, sizes[x.i]));
+    else if (x.kind === 'port' || x.kind === 'halfFunnel' || (boundaryOnly && (x.kind === 'funnel' || x.kind === 'mirror' || x.kind === 'cross'))) put(figure(style, 1, sizes[x.i] || PORT_SIZE));
+    else if (x.kind === 'cusp') put(figure(style, 1, sizes[x.i]), ty(cuspOff(sizes[x.i])));
+    else if (x.kind === 'corner' || x.kind === 'ideal-corner') { const got = cornerFigure(style, x.order, sizes[x.i] || CORNER_SIZE); polys.push(got.polys); under.push(got.under); }
+    else { polys.push(null); under.push(null); }
+  }
+  return { polys, under };
+}
+
+/**
+ * Where the figures of a print of motifs.js stand, as discs: for every copy that a scene holds, the figure's middle and
+ * the reach it keeps within (a figure keeps inside its disc, edge and all: so two discs apart are two figures apart).
+ * theta: the angles the frames are made with. A corner at infinity and a crown have no disc. Each disc: { f: the
+ * feature's index (a corner that is no feature: the count of features + its number), p, r }.
+ */
+export function discsIn(model, sc, sizes, theta, cornerSize = null) {
+  if (!model || model.kind !== 'H' || model.st.elementary) return [];
+  const feats = featuresOf(model), frames = framesOf(model, theta), out = [], O = [0, 0, 1];
+  const at = new Map(feats.map((x) => [x.key, x])), boundaryOnly = isBoundaryOnly(feats);
+  for (const c of sc.cones) { const x = feats[c.f]; if (x && x.kind === 'cone' && sizes[x.i] > 0) out.push({ f: x.i, p: c.p, r: reachOf(x.order) * sizes[x.i] }); }
+  for (const r of sc.rows || []) {
+    const x = at.get(keyOf(r)) || at.get('c' + r.c);
+    if (!x || (x.kind !== 'port' && x.kind !== 'halfFunnel')) continue;
+    out.push({ f: x.i, p: apply(mul(r.F, frames[x.i]), O), r: reachOf(1) * (sizes[x.i] || PORT_SIZE) });
+  }
+  if (boundaryOnly) {
+    for (const e of sc.edges || []) {
+      const x = (e.s !== undefined ? at.get('c' + e.c + (e.s ? '+' : '-')) : null) || at.get('c' + e.c);
+      if (x) out.push({ f: x.i, p: apply(mul(e.F, frames[x.i]), O), r: reachOf(1) * (sizes[x.i] || PORT_SIZE) });
+    }
+  }
+  for (const r of sc.cusps || []) {
+    const size = sizes[r.f];
+    if (size > 0) out.push({ f: r.f, p: apply(mul(r.F, mul(frames[r.f], ty(cuspOff(size)))), O), r: reachOf(1) * size });
+  }
+  for (const c of sc.corners || []) {
+    if (c.ideal) continue;
+    const x = at.get('k' + c.k), p = (model.st.corners || [])[c.k];
+    const size = x ? sizes[x.i] : cornerSize ? cornerSize[c.k] : CORNER_SIZE;
+    if (p > 0 && size > 0) out.push({ f: x ? x.i : feats.length + c.k, p: c.p, r: cornerReachOf(p) * size });
+  }
+  return out;
+}
+/** discsIn of the scene out to `radius` about the picture's middle. */
+export const figureDiscs = (model, sizes, theta, radius = 3.6, cornerSize = null) => (
+  !model || model.kind !== 'H' || model.st.elementary ? [] : discsIn(model, scene(model, radius), sizes, theta, cornerSize));
+/**
+ * The pairs of discs that meet, each pair of features once with its worst meeting: [{ a, b, need, have }] (need: the
+ * two reaches together; have: how far apart the two middles are), worst first. Only pairs with a disc within `near`
+ * of the picture's middle are looked at (every pair has a copy there; the scene's far discs miss neighbours).
+ */
+export function discsMeeting(discs, near = 2.2) {
+  const worst = new Map(), lim = Math.cosh(near);
+  for (const a of discs) {
+    if (a.p[2] > lim) continue;
+    for (const b of discs) {
+      if (a === b) continue;
+      const have = dist(a.p, b.p);
+      if (have < 1e-6 || a.r + b.r <= have) continue;
+      const key = a.f < b.f ? a.f + ' ' + b.f : b.f + ' ' + a.f, was = worst.get(key);
+      if (!was || was.need / was.have < (a.r + b.r) / have) worst.set(key, { a: Math.min(a.f, b.f), b: Math.max(a.f, b.f), need: a.r + b.r, have });
+    }
+  }
+  return [...worst.values()].sort((p, q) => q.need / q.have - p.need / p.have);
+}
+/** In how many places along its waist an end's figure is tried (placesFor). */
+export const PLACE_STEPS = 24;
+/** A figure that still meets another is made smaller by what parts them, and this much more. */
+const PLACE_GAP = 0.985;
+/** No figure is made smaller than this (a size; the least a cone point's comma has is SIZE_MIN). */
+const PLACE_MIN = 0.08;
+/**
+ * A print of motifs.js on a surface of the hyperbolic plane: its figures are fitted to each other AT THE SHAPE THE
+ * SURFACE OPENS WITH, and then kept for good, as the sizes are (a motif is laid once, and then only moved with what
+ * it is tied to).
+ *
+ * The commas of a handle's end stood where the pair of pants' seam leaves the waist, which on a surface with one
+ * cone point is right under that point (o2 as it opens: the two middles 0.47 apart, the reaches 0.75 and 0.58; the
+ * old commas lie on each other there as well, and no size mends it: the three figures' discs, at the sizes the
+ * commas have, are as large as the whole surface). So:
+ *   1. while two figures' discs meet, each end of a handle that has not all its room is slid along its waist, in
+ *      turn, to the place where it stands best (the least, over the pairs it is in, of how far apart two middles are
+ *      to the two reaches together); of two places as good, the one nearer where it stood;
+ *   2. whatever still meets is made smaller, both of a pair alike, until they touch.
+ * A surface whose figures are clear of each other where the commas stood is left exactly as it was.
+ *   -> { shift: [per feature: how far along its waist, 0 for everything but such an end], size, cornerSize }
+ */
+export function placesFor(model, sizes, style, cornerSize = null) {
+  const shift = sizes.map(() => 0), size = sizes.slice(), corner = cornerSize ? cornerSize.slice() : null;
+  const out = { shift, size, cornerSize: corner };
+  if (!isMotif(style) || !model || model.kind !== 'H' || model.st.elementary) return out;
+  const feats = featuresOf(model), sc = scene(model, 3.6), cuts = model.st.cuts || {};
+  const discsAt = (th) => discsIn(model, sc, size, th, corner);
+  if (!discsMeeting(discsAt(shift)).length) return out;
+  const riders = feats.filter((x) => (x.kind === 'port' || x.kind === 'halfFunnel') && x.end && cuts[x.end.c] && cuts[x.end.c].len > 0);
+  // (how well an end's figure stands: its copy nearest the middle against every other disc)
+  const ease = (x, th) => {
+    const discs = discsAt(th);
+    let base = null, least = Infinity;
+    for (const d of discs) if (d.f === x.i && (!base || d.p[2] < base.p[2])) base = d;
+    if (!base) return Infinity;
+    for (const d of discs) { if (d !== base) { const t = dist(base.p, d.p) / (base.r + d.r); if (t < least) least = t; } }
+    return least;
+  };
+  for (let round = 0; round < 3; round++) {
+    let moved = false;
+    for (const x of riders) {
+      const L = cuts[x.end.c].len, was = shift[x.i];
+      let best = was, top = ease(x, shift);
+      if (top >= 1) continue;
+      for (let j = 0; j < PLACE_STEPS; j++) {
+        const s = (j <= PLACE_STEPS / 2 ? j : j - PLACE_STEPS) * (L / PLACE_STEPS), th = shift.slice();
+        th[x.i] = s;
+        const got = ease(x, th);
+        if (got > top + 1e-9 || (got > top - 1e-9 && Math.abs(s) < Math.abs(best) - 1e-9)) { top = got; best = s; }
+      }
+      if (best !== was) { shift[x.i] = best; moved = true; }
+    }
+    if (!moved) break;
+  }
+  for (let pass = 0; pass < 4; pass++) {
+    const meet = discsMeeting(discsAt(shift));
+    if (!meet.length) break;
+    const less = new Map();
+    for (const v of meet) for (const f of [v.a, v.b]) less.set(f, Math.min(less.get(f) ?? 1, (PLACE_GAP * v.have) / v.need));
+    for (const [f, t] of less) {
+      if (f < size.length) size[f] = Math.max(PLACE_MIN, (size[f] || PORT_SIZE) * t);
+      else if (corner) corner[f - size.length] = Math.max(PLACE_MIN, (corner[f - size.length] ?? CORNER_SIZE) * t);
+    }
+  }
+  return out;
+}
 
 /** Whether each feature's commas attach to `sc.rims` rather than `sc.cones` (`byF`). */
 export function usesRimsFor(model) {
@@ -413,4 +590,4 @@ export function retie(before, after, theta) {
   return out;
 }
 
-export { apply };
+export { apply, isMotif, reachOf };

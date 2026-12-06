@@ -1620,13 +1620,18 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
     }
     // ---- the plain print: a pinwheel of commas round every copy of every cone point (o.commas), one fill per cone point
+    // (a print of motifs.js gives each feature's figures a dark edge besides, o.commas.under: the same figures a little
+    // larger, in the feature's colour darkened, painted first and under them all)
     if (o.commas && !isFluid && !(usedGL && glCommas)) {
       const isHypC = o.kind === 'H';
       for (let f = n - 1; f >= 0; f--) {
-        const polys = o.commas.polys[f], C = o.commas.frames[f], size = o.commas.size[f], path = new Path2D();
-        if (!polys || !C) continue;
+        const fillPolys = o.commas.polys[f], C = o.commas.frames[f], size = o.commas.size[f];
+        if (!fillPolys || !C) continue;
+        const underPolys = !over && o.commas.under && o.commas.under[f] && o.commas.under[f].length ? o.commas.under[f] : null;
+        for (let layer = underPolys ? 0 : 1; layer < 2; layer++) {
+        const polys = layer ? fillPolys : underPolys, path = new Path2D();
         const list = (o.commas.usesRims && o.commas.usesRims[f] && sc.rims) ? sc.rims.filter((r) => r.f === f) : byF[f];
-        if (!list.length) continue;
+        if (!list.length) break;
         const C0 = C[0], C1 = C[1], C2 = C[2], C3 = C[3], C4 = C[4], C5 = C[5], C6 = C[6], C7 = C[7], C8 = C[8];
         const pre = new Array(polys.length);
         let euMaxR = 0;
@@ -1666,7 +1671,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           if (k * size < 1.4 || (over && !selC.has(f))) continue;         // a speck: its dot will do (over the pane: only the chosen ones, as outlines)
           const T = c.T, T0 = T[0], T1 = T[1], T2 = T[2], T3 = T[3], T4 = T[4], T5 = T[5], T6 = T[6], T7 = T[7], T8 = T[8];
           const step = k * size < 9 ? 3 : 1, round = k * size >= COMMA_ROUND_PX;
-          if (round) commaStats.round += polys.length; else commaStats.plain += polys.length;
+          if (layer) { if (round) commaStats.round += polys.length; else commaStats.plain += polys.length; }
           for (let pi = 0; pi < pre.length; pi++) {
             const pr = pre[pi];
             const pts = round ? pr.keepPts : pr.allPts, m = round ? pr.mKeep : pr.mAll;
@@ -1699,8 +1704,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             path.closePath();
           }
         }
+        if (!layer) { ctx.fillStyle = mixHex(o.colors[f], edge, 0.62); ctx.fill(path); continue; }
         if (selC.has(f)) { ctx.strokeStyle = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)'; ctx.lineWidth = over ? 3.2 : 5; ctx.stroke(path); }
         if (!over) { ctx.fillStyle = o.colors[f]; ctx.fill(path); }
+        }
       }
     }
     // ---- the weave: bands along lines (o.weave: groups, the lowest first, each { color, lines: [{ n | p, t, half }] }).

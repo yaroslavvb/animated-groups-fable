@@ -385,6 +385,10 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .slot > .stage > #cut { left: 10px; top: auto; bottom: 10px; }
 /* (while it waits it is pale but solid: the figure behind it does not show through) */
 @supports (background: color-mix(in srgb, red 50%, blue)) { .stage > #cut:disabled { opacity: 1; background: color-mix(in srgb, var(--accent) 36%, var(--ground)); } }
+/* (where no cut can be made on the surface as it stands it is gray, not the pale accent of a button that waits for two
+   features: his note of Sun 6 Dec 2026, 00:07, "When no cuts are available, the cut button should be grayed out") */
+#cut[data-none="1"]:disabled { opacity: 1; background: var(--hairline); color: var(--faint); }
+@supports (background: color-mix(in srgb, red 50%, blue)) { #cut[data-none="1"]:disabled, .stage > #cut[data-none="1"]:disabled { background: color-mix(in srgb, var(--faint) 30%, var(--ground)); } }
 #cut { transition: box-shadow 0.18s, opacity 0.18s; }
 #cut:not(:disabled) { box-shadow: 0 0 0 3px var(--hi); }
 #cut:focus-visible { outline-offset: 5px; }
