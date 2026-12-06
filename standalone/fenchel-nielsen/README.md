@@ -8574,8 +8574,225 @@ the last cut the button turns gray, and after a Join it waits again.
   If he meant every Cut that cannot be pressed, that is one line (`none = !ready`).
 - **The button stays where it is** on a surface that takes no cut: grayed, not taken away.
 
+**Live,** as commit `00bcda54` (Sun 6 Dec 2026, pushed at 04:32), with the prints of figures of the section before.
+GitHub Pages served the pages as `main` held them, byte for byte, at 04:34 (the page's SHA-256 begins
+`4a7927572ecb`, the simplified page's `221364ff7c5c`), and five sections pass against its address, 79 of 79 as each
+run prints its count: the prints of figures (10), the Cut button is gray (13), the print chosen from the list (16),
+the picture first on a phone (33), the famous ones (7). Spacesheep version `b9a78ee4945c`, put on top of
+`b914c2e7ea39`: read back, it is this build's text.
+
+## A rosette's Surface: the cone is right, and Zip it up knows an open end (Sun 6 Dec 2026)
+
+His note of Sat 5 Dec 2026, 22:54, spoken with the page open (REQUESTS, the entry of that time):
+
+> double-check the surface functionality for the Rosette symmetries: does it make sense to use the cone and the
+> zipper tape? Also, I also need to check if it's correct.
+
+In short: the cone and the wedge are right, and nothing of them was changed. "Zip it up" was wrong on every mirror
+rosette and on three friezes, and is mended. An audit of all the book's surfaces, made for this, found the same
+kind of mistake on a few hyperbolic surfaces: mended too. And the 3D figure of one frieze, `2∗∞`, had its mirror on
+the wrong edges: mended.
+
+### The cone and the wedge: right
+
+The Surface of a rosette is the plane folded up by the rosette's group, and the figure is that surface to scale:
+
+| rosette | the surface | what the Surface draws |
+|---|---|---|
+| `n•` | the plane rolled up about the point: a flat cone whose angle is a turn over $n$ | a cone of half-angle $a$ with $\sin a = 1/n$, so that once round it, a slant distance $r$ from the point, is $2\pi r/n$ as on the flat cone. `2•`: $30°$. `5•`: $11.5°$. `(12)•`: $4.8°$, a needle |
+| `∗n•` | the plane folded along its $n$ mirrors: the wedge between two neighbours, $\pi/n$ wide | a flat wedge of $\pi/n$, its two sides red (they are mirrors), a ball at its corner |
+| `•` | the plane | a disc that faces the eye |
+| `∗•` | the half-plane beside the mirror | half of that disc, its straight edge red |
+
+Each is drawn out to a rim that fades, for the surface runs out for ever. So the cone makes sense: it is no emblem
+of a cone point, it is the surface itself. `test/rosettes.test.js` ("the 3D figure: a cone, a wedge, the plane, a
+half-plane") holds the angles.
+
+### Zip it up: an open end that a mirror runs out to
+
+"Zip it up" writes the surface as one polygon whose edges are zipped in pairs (`src/zipword.js`). It gave **every
+open end a rim of its own**: a band `h m! h-`, a seam out to a hole. That is right for an end that stands alone, as
+the two ends of the cylinder `∞∞` do. It is wrong for an end that a mirror runs out to: there the end is a stretch
+of that mirror's rim, open where the mirror is not. The wedge `∗5•` is one disc whose rim reads mirror, open end,
+mirror. The page zipped it into a ball with two holes.
+
+How far this went was settled by an audit (`test/zipword.test.js`): the patch of every surface of the book, glued
+by the engine of Classification of Surfaces, against the surface its signature writes (an `o` is a handle, a `×` a
+crosscap, a `∗` or an `f` a rim, and an open end of a flat surface a rim where no mirror runs out to it). **Of the
+book's 122 surfaces the page zipped 10 into another surface:**
+
+| surface | what it is | before | now |
+|---|---|---|---|
+| `∗•` | a half-plane: a disc | `h1 m1! h1- h2 m2! h2-`: a ball with two holes | `e! m!`: one disc, nothing to zip |
+| `∗2•` to `∗6•` (and every `∗n•`) | a wedge: a disc | the same: two holes | `m1! e! m2!`: one disc, nothing to zip |
+| `∗∞∞` | the strip between two mirrors: a disc | three bands round a middle: three holes | `e1! m1! e2! m2!`: one disc, nothing to zip |
+| `2∗∞` | a disc with a cone point | `P P- h1 m1! h1- h2 m2! h2-`: two holes | `P P- h e! m! h-`: one rim, the mirror, open where it runs out |
+| `∗22∞` | a strip with mirrors on three sides: a disc | two bands: two holes | `m1! m2! e! m3!`: one disc, nothing to zip |
+| `∗∞∞∞` | a disc of mirrors, its corners at infinity | `s s-`: zipped into a sphere (below) | `m1! m2! m3!`, as `∗237`: nothing to zip |
+
+(`m!` is a stretch of rim that is a mirror, `e!` one that is open.) The rule now: **an open end that a mirror runs
+out to is a stretch of that mirror's rim** (`src/euclidean.js` marks such an end `onMirror`; `zipword.js`,
+`roundRim`). Where nothing is zipped the Zip button is not shown, by his note of Fri 4 Dec ("when zip it up has
+zero steps, I should just not [show] that button"); an address that names the view still opens it, and it says "One
+flat disc: a mirror along its rim, and open where the mirror runs out. Nothing to zip here."
+
+### The turn rosettes: one wedge, one zip
+
+`n•` came out as the right surface, a disc with one cone point, but by three steps where one is the whole story: a
+wedge for the point and a band for a rim, the two zipped together first, and the rim called an "open funnel". Now
+`n•` is **one patch, the wedge of the plane a turn over $n$ wide** (`P P- e!`), drawn as a triangle: its two sides
+are the pair, its far side is open. One zip and it is the cone. Here the zipper earns its place on a rosette: it
+shows where the cone's angle comes from. `•` is the plane (`e!`), with nothing to zip and no button.
+
+Every open flat surface, as it is zipped now:
+
+| surface | the patch | steps | rims |
+|---|---|---|---|
+| `n•` | `P P- e!` | 1 | 1 |
+| `•` | `e!` | 0 | 1 |
+| `∗n•` | `m1! e! m2!` | 0 | 1 |
+| `∗•` | `e! m!` | 0 | 1 |
+| `∞∞` | `h1 m1! h1- h2 m2! h2-` | 3 | 2 |
+| `∞×` | `x x h m! h-` | 3 | 1 |
+| `∞∗` | `h1 m1! h1- h2 m2! h2-` | 3 | 2 |
+| `∗∞∞` | `e1! m1! e2! m2!` | 0 | 1 |
+| `22∞` | `P P- Q Q- h m! h-` | 5 | 1 |
+| `2∗∞` | `P P- h e! m! h-` | 3 | 1 |
+| `∗22∞` | `m1! m2! e! m3!` | 0 | 1 |
+
+### The same kind, on hyperbolic surfaces
+
+The audit ran on 44 typed signatures besides the book's, and 18 of them were zipped into another surface. None is
+a rosette. They are mended with the rest, for the causes stood in the same lines:
+
+| the cause | before | now |
+|---|---|---|
+| a corner at infinity was no corner: `zipword.js` knew `corner` and not `ideal-corner` (`∗∞∞∞`, `∗∞∞∞∞`, `2∗∞∞`, `3∗∞`, `∞∗∞`, `×∗∞`, `∗∗∞`, `f∗∞`) | the mirror was left out: `∗∞∞∞` a sphere, `2∗∞∞` a sphere with a cone point (`P P-`) | a corner like another: `2∗∞∞` is `P P- h mx1! mx2! h-`, and `∗∞∞∞` a disc of mirrors with no Zip button |
+| the corners of two mirrors were put on one (`∗2∗3`, `∗23∗45`, `∗3∗∞`, `∗∞∗∞`) | one disc with every corner on its rim, and no Zip button | a band, a crown for each mirror: `h1 m1! h1- h2 m2! h2-` (`model.js` tells a corner its mirror, `mirrorOf`) |
+| the funnel of a surface of one curve had no part (`f∗`, `f×`) | `f∗` a disc, `f×` a projective plane | `f∗` an annulus, `f×` a Möbius band (`model.js`, `funnelToo`) |
+
+`countsFor`, the count the unit tests held a patch against, said one rim for `∗3∗`, which has two. It counts as
+`patchOf` does now, and the tests hold a patch against the signature's own symbols.
+
+### What is said
+
+- **A flat surface has open ends, not open funnels.** A funnel is an end of the hyperbolic plane. "A band for the
+  open end"; "it is the open end, where the surface runs on for ever". Hyperbolic surfaces keep their funnels.
+- **The seven friezes have names of their own** (`src/describe.js`, `FRIEZE_NAME`). They were named as hyperbolic
+  surfaces are, by their punctures, and Zip it up ended the cylinder `∞∞` on "A sphere with two cusps."
+
+  | frieze | before | now |
+  |---|---|---|
+  | `∞∞` | A sphere with two cusps. | A cylinder that runs out for ever both ways. There is nothing on it: no cone point and no mirror. |
+  | `∞×` | A real projective plane with a cusp. | A Möbius band that runs out for ever. There is nothing on it: no cone point and no mirror. |
+  | `∞∗` | A disc with a cusp. Its edge is a mirror. | A cylinder that runs out for ever one way. At its other end its edge is a mirror. |
+  | `∗∞∞` | A disc. Its edge is a mirror with two corners at infinity. | A strip that runs out for ever both ways. Its two edges are mirrors. |
+  | `22∞` | A sphere with two cone points of order 2 and a cusp. | A cylinder that runs out for ever one way. Its other end is closed, with two cone points of order 2 on it. |
+  | `2∗∞` | A disc with a cone point of order 2. Its edge is a mirror with one corner, at infinity. | A strip that runs out for ever one way. Its near end is folded shut about a cone point of order 2, and its edge is one mirror. |
+  | `∗22∞` | A disc. Its edge is a mirror with corners of orders 2, 2 and ∞. | A strip that runs out for ever one way. Its three edges are mirrors, which meet at two corners of order 2. |
+
+- **Beside a gray Cut the line "Tap features" is not on the figure** (with the scissors on). Where no cut can be
+  made it asked for a tap that does nothing. His note of 00:07 grayed the button; the line stood beside it
+  (`src/page.js`, `say`; `src/page.css`, `.hint[data-none]`). Where the browser cannot draw the figure the line
+  says so, and stays.
+
+### The frieze `2∗∞` in 3D: one mirror, round the near end
+
+The friezes are the rosettes' neighbours, flat and open, so their seven figures were looked at too. Six read right
+(`∞∞` a cylinder, `∞×` a Möbius band, `∞∗` a cylinder with a mirror for its rim, `∗∞∞` a strip between two
+mirrors, `22∞` a tube pinched shut on two cone points, `∗22∞` a strip with three mirror edges and two corners).
+**`2∗∞` did not:** it was a sheet with a square near end, a mirror across that end and along one long edge only.
+
+The surface is the strip between two neighbouring mirrors, folded by the half turn that lies between them: a strip
+that runs out one way, whose near end is folded shut about the cone point. Its two long edges are the two halves of
+**one mirror**, which passes the near end with no corner, and the cone point lies half the strip's width from it.
+The figure now is that: the mirror runs in along one long edge, round the near end and out along the other; the
+end is round, and the cone point stands at the middle of the round, half the strip's width from the mirror
+(`src/gl3.js`, `emitTube`, the style `cone-strip`; `src/figure.js`, the cone's foot). The fold itself is not
+drawn: the cone point is a spike, as on every figure of the page.
+
+### Found on the way, not mended
+
+- In Zip it up a stretch of rim that is open and one that is a mirror are drawn alike, white: the engine has one
+  look for an edge that is zipped to nothing.
+- A rosette's wedge is drawn as a regular triangle whatever its angle. The picture is of the zipping, and its
+  caption says "drawn as a triangle".
+- Zipped, `n•` is the engine's ball with a hole and a point on it, not the cone of the Surface.
+- With the scissors on, the Zip button is not in sight. `2∗∞∞`, `∗2∗3` and `f×` come up with the scissors on, so
+  their Zip button shows once the scissors are put away.
+- `12.` typed is refused, as two orders are: a turn of order 12 is typed `(12).`.
+
+### In the code
+
+- `src/euclidean.js`, `featList`: an end is marked `onMirror` where a mirror runs out to it (`∗∞∞`, `2∗∞`, `∗22∞`,
+  a mirror rosette), and `rosette` on a rosette.
+- `src/model.js`, `featuresOf`: `mirrorOf` on a corner of a polygon of mirrors; `funnelToo` on the one curve of
+  `f∗` and of `f×`.
+- `src/zipword.js`: `roundRim` (a rim with open stretches), the disc of one mirror with ends on it, the rosette's
+  wedge, `cornerGroups`, `ideal-corner`, `countsFor`; the words (`turnPart`, the open end).
+- `src/zippieces.js`: "open end" for a band's kind. `src/describe.js`: `FRIEZE_NAME`.
+- `src/gl3.js`, `emitTube`: the strip of `2∗∞` with a round end and its one mirror. `src/figure.js`: the foot of
+  its cone point.
+
+### Checked
+
+- `node --test`: `test/zipword.test.js`, five tests more: the audit of the book's 122 surfaces and 44 typed ones
+  against their signatures; the words of the seven friezes and of the rosettes, and their rims written out; one
+  step for a turn rosette and none where nothing is zipped; what is said (an open end, never a funnel, on eleven
+  flat surfaces); the corners at infinity, the corners of two mirrors, the lone funnel. `test/describe.test.js`,
+  one test more: the seven names. `test/figure-ext.test.js`, one test more: the mesh of `2∗∞` has its mirror on
+  both long edges and round the end, a round sheet there, the cone point at the middle of the round, and `∗22∞`
+  keeps its square end.
+- **54 wrong versions** of `zipword.js`, `euclidean.js`, `model.js`, `zippieces.js`, `describe.js`, `gl3.js`
+  and `figure.js`, each run against those tests: all fail.
+- `tools/check.mjs`, one section more (85 now), "a rosette's Surface, and what Zip it up makes of an open flat
+  surface", 12 checks: `5•` opens on one wedge, a fifth of a turn wide, and one zip makes the cone; `2•` and
+  `(12)•`; no Zip button on `•`, `∗•`, `∗5•`, `∗2•`, `∗∞∞`, `∗22∞`, `∗∞∞∞`; an address opens the view there all the
+  same; `∞∞` and `2∗∞` zipped to the end; `2∗∞∞`, `∗2∗3`, `f∗`, `f×` zipped to the end; the tap line gone on four
+  surfaces that take no cut and there on two that do; the figure of `2∗∞` read from its picture (the mirror's red
+  on both long edges, closing round one end); a phone; no error. One older check is brought to the tap line ("∞
+  after a ∗": on a phone `22∗∞` has no line, `222∗∞` has it).
+- **22 wrong versions of the page**, each built and run against that section on the mini: all fail.
+- **The whole run**, on the mini: `node --test`, 747 tests, 747 pass; `tools/check.mjs`, ten browsers at
+  once, 1333 checks in 85 sections: 1316 of the 1316 that are judged there pass, and 17 are `n/a` (frame timing). Two whole runs earlier in the night, made before the figure of `2∗∞` was mended, each had one failure, in a check this change does not touch: the fluid of `o∗∞` under a twist (a pixel 57 off its mirror image, against a limit of 54), and a swipe that lost 10 frames of 151 where 6 are allowed. The swipe passes when its section runs alone, and neither came back in the runs after.
+- Stills of the built page looked over: the zip of `5•`, `2•`, `(12)•`, `2∗∞`, `∞∞`, `f∗` and `f×` from its first
+  picture to its last, `∗2∗3` as it opens, the view opened by address on `•`, `∗•`, `∗∞∞`, the 3D figures of the
+  seven friezes, and the mended `2∗∞` by day, by night and on a phone's screen.
+- The 120 Hz run on the mini was skipped, at his word of Thu 3 Dec.
+
+### Choices of mine he has not judged
+
+- **A rosette's turn is zipped from one wedge, with no band.** The friezes and the hyperbolic surfaces keep their
+  bands and their middle.
+- **No Zip button where nothing is zipped** (`•`, `∗•`, `∗n•`, `∗∞∞`, `∗22∞`, and `∗∞∞∞` with its like), by his rule
+  of Fri 4 Dec for the kaleidoscopes.
+- **An end on a mirror is an open stretch of the mirror's rim**, written `e!` beside `m!` (`2∗∞`: `P P- h e! m! h-`).
+- **"Open end"** for the far side of a flat surface, and "runs out for ever" in the friezes' names, as in the
+  rosettes'.
+- **The friezes' new names**, each two sentences.
+- **"Tap features" is not shown where no cut can be made.** My addition to his note of 00:07.
+- **The hyperbolic cases are mended too**, though his note was of the rosettes.
+- **The figure of the frieze `2∗∞` is mended too**, and drawn flat with a round end, the cone point a spike at
+  the middle of the round. The round end is my picture of the fold.
+
+### Not built
+
+- A look of its own for an open stretch of rim (dashed, or fading as the Surface's rim does).
+- The wedge of `n•` drawn at its own angle.
+- The zip of `n•` ending on the Surface's own cone.
+- `2∗∞` as the flat surface to scale, as the rosettes are: it is the cone of `2•` with a strip lying on it, cut
+  off by one straight line of the cone.
+
+**Not tried:** his iPad or a phone in the hand. The stills and the counts are of headless Chrome, on the Intel and
+on the mini.
+
 ## Choices of mine he has not judged
 
+- A rosette's Surface, and Zip it up's open end (Sun 6 Dec 2026): a turn rosette zipped from one wedge with no
+  band; no Zip button where nothing is zipped; an end on a mirror written as an open stretch of the mirror's rim;
+  "open end" for a flat surface's far side; the friezes' names; "Tap features" not shown where no cut can be made;
+  the hyperbolic cases mended too; the figure of the frieze `2∗∞` mended, with a round end. The list is in that
+  section.
 - Cut is gray where no cut can be made (Sun 6 Dec 2026): gray is for a surface on which nothing can be cut, and
   a button that only waits for two features keeps the pale accent; the button is grayed, not taken away.
 - Scrolls, Pinwheels, Commas (Sun 6 Dec 2026): three entries where he asked for a couple of choices, Scrolls
@@ -8882,6 +9099,9 @@ the last cut the button turns gray, and after a Join it waits again.
 
 ## Not built
 
+- Of the rosette's Surface and Zip it up (Sun 6 Dec 2026): a look of its own for an open stretch of rim; the
+  wedge of `n•` at its own angle; the zip of `n•` ending on the Surface's own cone; the frieze `2∗∞` as the flat
+  surface to scale. The list is in that section.
 - Of the prints of figures (Sun 6 Dec 2026): a figure round every cone point of a sphere; a fit that follows
   the sliders; the pane's own commas in the new look; the rim as bright in motion as at rest. The list is in
   that section.

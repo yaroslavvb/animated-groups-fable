@@ -32,6 +32,30 @@ test('a surface is named in plain words', () => {
   assert.equal(nameOf(sig('oo2*')), 'A surface of genus 2 with a hole and a cone point of order 2. Its edge is a mirror.');
 });
 
+test('a frieze is named as the flat surface it is: it runs out for ever, and has no cusp', () => {
+  // (found beside his note of Sat 5 Dec 2026, 22:54: read as a hyperbolic surface, the cylinder ∞∞ was "A sphere with
+  // two cusps.", and Zip it up ended on that sentence)
+  const NAMES = {
+    '∞∞': 'A cylinder that runs out for ever both ways. There is nothing on it: no cone point and no mirror.',
+    '∞×': 'A Möbius band that runs out for ever. There is nothing on it: no cone point and no mirror.',
+    '∞*': 'A cylinder that runs out for ever one way. At its other end its edge is a mirror.',
+    '*∞∞': 'A strip that runs out for ever both ways. Its two edges are mirrors.',
+    '22∞': 'A cylinder that runs out for ever one way. Its other end is closed, with two cone points of order 2 on it.',
+    '2*∞': 'A strip that runs out for ever one way. Its near end is folded shut about a cone point of order 2, and its edge is one mirror.',
+    '*22∞': 'A strip that runs out for ever one way. Its three edges are mirrors, which meet at two corners of order 2.',
+  };
+  for (const [text, name] of Object.entries(NAMES)) {
+    assert.equal(nameOf(sig(text)), name, text);
+    assert.equal(nameOf(sigOf(makeModel(sig(text)))), name, text + ', as the page holds it');
+    assert.doesNotMatch(nameOf(sig(text)), /cusp|sphere|projective|at infinity|funnel/, text);
+    assert.equal(describe(sig(text)).name, name, text + ': what the page says');
+  }
+  // (the hyperbolic surfaces written with the same symbols keep their cusps and their corners at infinity)
+  assert.equal(nameOf(sig('∞∞∞∞')), 'A sphere with four cusps.');
+  assert.match(nameOf(sig('22*∞')), /Its edge is a mirror with one corner, at infinity\./);
+  assert.match(nameOf(sig('2∞∞')), /cusps/);
+});
+
 test('the Euler characteristic is exact and is the engine\'s own; the area is not said', () => {
   assert.deepEqual(deficitOf(sig('3333')), [2, 3]);
   assert.deepEqual(deficitOf(sig('237')), [1, 42]);

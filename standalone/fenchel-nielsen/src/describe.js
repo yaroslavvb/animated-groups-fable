@@ -62,7 +62,22 @@ function cornersText(cs) {
  * The surface in a sentence or two: the surface underneath (a sphere, a disc, a torus with a hole, a real projective
  * plane, a Klein bottle, a Möbius band, ...), what lies on it, and what its edges are.
  */
+// The seven friezes. A frieze's surface runs out for ever, as a rosette's does, and its ends are no cusps: a cusp is
+// a point at infinity of the hyperbolic plane. Read as a hyperbolic surface, ∞∞ came out as "A sphere with two
+// cusps." (found beside his note of Sat 5 Dec 2026, 22:54, of the rosettes' Surface: Zip it up ended a cylinder on
+// that sentence). Two sentences each, as the rosettes': the first is the card's head and the zip's last word.
+const FRIEZE_NAME = {
+  ii: 'A cylinder that runs out for ever both ways. There is nothing on it: no cone point and no mirror.',
+  ix: 'A Möbius band that runs out for ever. There is nothing on it: no cone point and no mirror.',
+  'i*': 'A cylinder that runs out for ever one way. At its other end its edge is a mirror.',
+  '*ii': 'A strip that runs out for ever both ways. Its two edges are mirrors.',
+  '22i': 'A cylinder that runs out for ever one way. Its other end is closed, with two cone points of order 2 on it.',
+  '2*i': 'A strip that runs out for ever one way. Its near end is folded shut about a cone point of order 2, and its edge is one mirror.',
+  '*22i': 'A strip that runs out for ever one way. Its three edges are mirrors, which meet at two corners of order 2.',
+};
+
 export function nameOf(sig) {
+  if (sig && sig.frieze && FRIEZE_NAME[sig.frieze]) return FRIEZE_NAME[sig.frieze];
   const ro = rosetteOf(sig);
   if (ro) {
     // (two sentences each: the card's head is the first, and the line under the pictures has room for both)

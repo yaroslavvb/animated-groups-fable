@@ -490,6 +490,8 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 .fig-label.is-cut.is-on { background: var(--hi); color: #1a1a1f !important; margin: 0; }
 .hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); margin: 0; padding: 3px 10px 4px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ground); color: var(--muted); font-size: 13px; line-height: 16px; pointer-events: none; transition: opacity 0.4s; }
 .hint[data-off="1"] { opacity: 0; }
+/* (where no cut can be made the line that asks for a tap is not there: page.js, say) */
+.hint[data-none="1"] { display: none; }
 /* (on a phone, with Decompose pressed, Cut stands at the foot of the picture on the left: the line stands beside it) */
 @media (max-width: 480px) { .work[data-dec="1"] .slot-main .hint { left: auto; right: 8px; transform: none; max-width: calc(100% - 94px); } }
 /* A pencil that hovers over a picture (his note, Sat 5 Dec 2026: "I have a pencil with hover ... it should detect the

@@ -177,9 +177,11 @@ export function featuresOf(m) {
       out.push({ key: 'c1-', end: { c: 1, s: 0 }, kind: 'funnel', mir: 0, cut: 1, name: 'f₁' });
       out.push({ key: 'c1+', end: { c: 1, s: 1 }, kind: 'funnel', mir: 1, cut: 1, name: 'f₂' });
     } else if (st.elementary === 'f*') {
-      out.push({ key: 'c1', end: { c: 1 }, kind: 'mirror', mir: 0, cut: 1, name: '∗' });
+      // (funnelToo: the surface flares out from this one curve, and its funnel has no curve of its own. zipword.js
+      // reads it: the funnel is a rim of the patch all the same)
+      out.push({ key: 'c1', end: { c: 1 }, kind: 'mirror', mir: 0, cut: 1, name: '∗', funnelToo: true });
     } else {
-      out.push({ key: 'c1', end: { c: 1 }, kind: 'cross', cross: 0, cut: 1, name: '×' });
+      out.push({ key: 'c1', end: { c: 1 }, kind: 'cross', cross: 0, cut: 1, name: '×', funnelToo: true });
     }
     out.forEach((x, i) => { x.i = i; x.color = COLORS[i % COLORS.length]; });
     return out;
@@ -197,6 +199,8 @@ export function featuresOf(m) {
         key: 'k' + k, end: { k },
         kind: p === Infinity ? 'ideal-corner' : 'corner',
         order: p, corner: k, name: '∗' + orderText(p),
+        // (which mirror it lies on: ∗2∗3 has two mirrors with a corner each. zipword.js reads it)
+        mirrorOf: Math.max(0, (st.crowns || []).findIndex((c) => c && (c.corners || []).includes(k))),
       });
     });
     if (st.mirrorDouble === 'half-funnel') {

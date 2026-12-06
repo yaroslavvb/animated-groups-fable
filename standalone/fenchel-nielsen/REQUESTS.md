@@ -2767,3 +2767,54 @@ taken away.
 of the page built and run against it: 8 fail it; the ninth (a rigid surface asked for its pieces like any other) is no wrong version, for on 166 surfaces it marks the button as the page does: the test of the kind of surface only spares the asking. The whole run is the one of the entry above.
 
 **Not tried:** his iPad, a phone in the hand.
+
+## Sat 5 Dec 2026, 22:54, his note with the page open: the Surface of a rosette, the cone and the zip; "check if it's correct"
+
+> Okay, I'm back for a functional new one. Uh, double-check the surface functionality for the Rosette symmetries:
+> does it make sense to use the cone and the zipper tape? Also, I also need to check if it's correct.
+
+→ **The cone and the wedge are right**, and nothing of them was changed: `n•` is drawn as the cone it is (half-angle
+$a$ with $\sin a = 1/n$, the flat cone of angle a turn over $n$), `∗n•` as the flat wedge of $\pi/n$ between two
+mirrors, `•` as the plane, `∗•` as the half-plane beside its mirror.
+
+→ **"Zip it up" was not right, and is mended.** It gave every open end a rim of its own, also where a mirror runs
+out to it. So a mirror rosette, which is one disc (a wedge, a half-plane), was zipped into a ball with two holes,
+and the friezes `∗∞∞`, `2∗∞` and `∗22∞` likewise (three holes, two, two). Now such an end is a stretch of its
+mirror's rim. A turn rosette `n•` is one wedge of the plane, a turn over $n$ wide, and one zip makes the cone (it
+was a wedge, a band and three steps). Where nothing is zipped (`•`, `∗•`, `∗n•`, `∗∞∞`, `∗22∞`) there is no Zip
+button. A flat surface's end is called an open end, no longer an open funnel.
+
+→ **An audit of every surface**, made to answer "is it correct": the patch of each of the book's 122 surfaces,
+glued, against the surface its signature writes. Ten were zipped into another surface (the six mirror rosettes of
+the book, the three friezes, and `∗∞∞∞`, which was zipped into a sphere). All 122 agree now. Of 44 more that were
+typed, 18 were wrong, all hyperbolic: a corner at infinity was no corner, the corners of two mirrors were put on
+one, and the funnel of `f∗` and `f×` had no part. Mended too.
+
+→ **The 3D figure of one frieze was wrong, and is mended.** The friezes are the rosettes' neighbours, so their
+seven figures were looked at too. `2∗∞` was drawn with a square near end, a mirror across it and along one long
+edge only. Its two long edges are one mirror, which runs round the near end, and that is drawn now: a round end,
+the mirror all the way round it, the cone point at the middle of the round. The other six read right.
+
+→ **Beside it:** the seven friezes have names of their own (the cylinder `∞∞` was "A sphere with two cusps."), and
+with the scissors on the line "Tap features" is not on the figure where no cut can be made.
+
+README, "A rosette's Surface: the cone is right, and Zip it up knows an open end".
+
+**His to judge:** a turn rosette zipped from one wedge with no band; no Zip button where nothing is zipped; an end
+on a mirror written as an open stretch of the mirror's rim; "open end"; the friezes' names; the tap line hidden
+where no cut can be made (my addition to his note of 00:07); the hyperbolic cases and the figure of `2∗∞` mended
+though his note was of the rosettes; that figure's round end.
+
+**Found, not mended:** in the zip's picture an open stretch of rim and a mirror stretch are drawn alike, and the
+wedge is a regular triangle whatever its angle.
+
+**Checked.** Seven unit tests more and 54 wrong versions: all fail. One section more in `tools/check.mjs`
+(12 checks) and 22 wrong versions of the page built and run against it: all fail. On the mini: `node --test`,
+747 of 747; the whole of `tools/check.mjs`, 1333 checks in 85 sections: 1316 of the 1316 that are judged there pass, and 17 are `n/a`
+(frame timing). Two whole runs earlier in the night, made before the figure of `2∗∞` was mended, each had one failure, in a check this change does not touch: the fluid of `o∗∞` under a twist (a pixel 57 off its mirror image, against a limit of 54), and a swipe that lost 10 frames of 151 where 6 are allowed. The swipe passes when its section runs alone, and neither came back in the runs after.
+
+**Not tried:** his iPad, a phone in the hand. The 120 Hz run on the mini, skipped at his word of 3 Dec.
+
+**Still open, of the interface:** his notes of 23:29 (an Unfold in the Surface view), 23:40:55 (the tip of a point
+at infinity on the 3D figure), 16:59 (videos for Twitter), and the older two (cuffs only while the scissors are on;
+a two-finger turn in Chrome on a Mac).

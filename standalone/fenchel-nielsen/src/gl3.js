@@ -678,16 +678,23 @@ function emitTube(G, p, deco, th, beads) {
   // Curved horizontal ribbon styles: 'parallel' (*∞∞), 'cone-strip' (2*∞), 'corner-strip' (*22∞)
   const NU = 32, NV = 18, u0 = tb.style === 'parallel' ? -tb.halfH : -0.85 * tb.halfH, u1 = tb.halfH;
   const toW = (u, v, h) => off([-u, h, v]);
+  // (2∗∞, his note of Sat 5 Dec 2026, 22:54, "check if it's correct". The strip's near end is folded shut about
+  // the cone point, so its two long edges are one mirror, which runs round that end and has no corner. It was drawn
+  // with a square end, a mirror across the end and along one long edge only. Now the end is round, and the cone
+  // point stands at the middle of the round: as far from the mirror as half the strip is wide, as on the surface)
+  const round = tb.style === 'cone-strip', NR = 9, uc = u0 + tb.waistR, TH0 = 0.12;
+  const uOf = (i) => (!round ? u0 + (u1 - u0) * (i / (NU - 1)) : i < NR ? uc - tb.waistR * Math.cos(TH0 + (Math.PI / 2 - TH0) * (i / NR)) : uc + (u1 - uc) * ((i - NR) / (NU - 1 - NR)));
+  const wOf = (u) => (round && u < uc ? Math.sqrt(Math.max(0, tb.waistR * tb.waistR - (uc - u) * (uc - u))) : tb.waistR);
   const pts = Array.from({ length: NU }, (_, i) => {
-    const su = i / (NU - 1), u = u0 + (u1 - u0) * su;
+    const u = uOf(i), w = wOf(u);
     return Array.from({ length: NV }, (_, j) => {
-      const sv = (2 * j) / (NV - 1) - 1, v = sv * tb.waistR;
-      const h = 0.16 * (1 - sv * sv);
+      const sv = (2 * j) / (NV - 1) - 1, v = sv * w;
+      const h = 0.16 * (w / tb.waistR) * (1 - sv * sv);
       return toW(u, v, h);
     });
   });
   emitSurfaceGrid(pts, false, false, () => fc4, (i) => {
-    const su = i / (NU - 1);
+    const su = round ? (uOf(i) - u0) / (u1 - u0) : i / (NU - 1);
     return tb.style === 'parallel' ? 1 - Math.abs(2 * su - 1) : 1 - su;
   }, 2);
   const topEdge = pts.map((col) => col[NV - 1]), botEdge = pts.map((col) => col[0]), leftEdge = pts[0];
@@ -700,9 +707,9 @@ function emitTube(G, p, deco, th, beads) {
     extrudeCurve(G, botEdge, false, 0.028, red, 8);
     beads.push({ c: leftEdge[0], r: 0.046, col: red }, { c: leftEdge[NV - 1], r: 0.046, col: red });
   } else {
-    // 'cone-strip' (2*∞): red mirror edge along bottom + left fold, interior order-2 cone spike, faded open right
-    extrudeCurve(G, botEdge, false, 0.028, red, 8);
-    extrudeCurve(G, leftEdge, false, 0.028, red, 8);
+    // 'cone-strip' (2*∞): one mirror, in along one long edge, round the near end and out along the other; the cone
+    // point of order 2 in the round of it; faded where the strip runs out
+    extrudeCurve(G, [...topEdge].reverse().concat([toW(u0, 0, 0)], botEdge), false, 0.028, red, 8);
     for (const ic of tb.cones || []) {
       const cc = ic.f !== undefined && deco.color ? deco.color(ic.f) : th.ink;
       emitLocalSpike(G, off(ic.base), ic.dir, ic.r0, ic.h, cc, false);

@@ -460,6 +460,50 @@ test('tube pieces cover hyperboloid, annulus, mobius, and all 5 frieze strip sty
   }
 });
 
+// His note of Sat 5 Dec 2026, 22:54, of the open flat surfaces: "check if it's correct". The frieze 2∗∞ is a strip
+// that runs out one way, its near end folded shut about the cone point: so its two long edges are ONE mirror, which
+// runs round that end. It was drawn with a mirror across a square end and along one long edge only.
+test('the frieze 2∗∞ in 3D: one mirror along both long edges and round a round near end, the cone point in the round', () => {
+  const v = { orders: [2], pieces: [{ shape: 'tube', variant: 'strip', mirrors: 1, cones: [{ f: 0, order: 2 }] }], cuts: [] };
+  const P = pose(build(v), v), p = P.pieces[0], t = p.tube;
+  assert.equal(t.style, 'cone-strip');
+  const RED = [0.85, 0.23, 0.2], FADE = 2;
+  const { verts } = buildExtendedMesh(P, { color: () => [0, 0.45, 0.7] });
+  const red = [], sheet = [];
+  for (let o = 0; o < verts.length; o += 12) {
+    const q = [verts[o] - p.c[0], verts[o + 1] - p.c[1], verts[o + 2] - p.c[2]];           // (in the piece's own frame)
+    if (Math.abs(verts[o + 6] - RED[0]) + Math.abs(verts[o + 7] - RED[1]) + Math.abs(verts[o + 8] - RED[2]) < 1e-6) red.push(q);
+    else if (verts[o + 11] === FADE) sheet.push(q);
+  }
+  assert.ok(red.length > 100 && sheet.length > 300, `the mirror and the sheet are drawn (${red.length}, ${sheet.length})`);
+  // (the frame: the strip runs along x, out towards -x; z is across it; the near end is at x = 0.85 halfH)
+  const far = -t.halfH, near = 0.85 * t.halfH, W = t.waistR;
+  const at = (list, x, eps = 0.06) => list.filter((q) => Math.abs(q[0] - x) < eps);
+  // the mirror runs along BOTH long edges, all the way out
+  for (const x of [far + 0.05, -0.5, 0, near - W]) {
+    const here = at(red, x), top = here.filter((q) => q[2] > W - 0.06), bot = here.filter((q) => q[2] < -(W - 0.06));
+    assert.ok(top.length > 0 && bot.length > 0, `at x = ${x.toFixed(2)} the mirror is on both long edges (${top.length}, ${bot.length})`);
+    assert.ok(here.every((q) => Math.abs(Math.abs(q[2]) - W) < 0.06), `at x = ${x.toFixed(2)} the mirror is nowhere but on the edges`);
+  }
+  // and round the near end: every point of the mirror there is half the strip's width from the cone point's foot
+  const foot = t.cones[0].base;
+  assert.ok(Math.abs(foot[0] - (near - W)) < 1e-12 && Math.abs(foot[2]) < 1e-12, `the cone point stands at the middle of the round (${foot})`);
+  const roundRed = red.filter((q) => q[0] > foot[0] + 0.05);
+  assert.ok(roundRed.length > 40, `the mirror runs round the near end (${roundRed.length} of its points there)`);
+  for (const q of roundRed) assert.ok(Math.abs(Math.hypot(q[0] - foot[0], q[2] - foot[2]) - W) < 0.045, `round the end the mirror keeps ${W} from the cone point (${Math.hypot(q[0] - foot[0], q[2] - foot[2]).toFixed(3)})`);
+  assert.ok(roundRed.some((q) => Math.abs(q[2]) < 0.05 && q[0] > near - 0.05), 'the mirror passes the very end of the strip, in the middle of its width');
+  // the sheet is round there too: nothing of it beyond the round, so there is no corner
+  for (const q of sheet) if (q[0] > foot[0]) assert.ok(Math.hypot(q[0] - foot[0], q[2] - foot[2]) < W + 1e-9, `the sheet stays inside the round end (${q})`);
+  assert.ok(sheet.some((q) => q[0] > near - 0.02), 'the sheet reaches the end');
+  // the other strips are as they were: *22∞ has its three straight mirror edges and two corners, *∞∞ two edges
+  const v3 = { orders: [], pieces: [{ shape: 'tube', variant: 'strip', mirrors: 1, corners: [2, 2] }], cuts: [] };
+  const P3 = pose(build(v3), v3), m3 = buildExtendedMesh(P3, {});
+  assert.equal(m3.beads.length, 2);
+  const c3 = P3.pieces[0].c, sq = [];
+  for (let o = 0; o < m3.verts.length; o += 12) if (m3.verts[o + 11] === FADE) sq.push([m3.verts[o] - c3[0], m3.verts[o + 2] - c3[2]]);
+  assert.ok(sq.some((q) => Math.abs(q[0] - near) < 1e-9 && Math.abs(Math.abs(q[1]) - W) < 1e-9), '∗22∞ keeps its square end, with its corners');
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // 5. Zip-It-Up compatibility (zipword.js & zippieces.js)
 

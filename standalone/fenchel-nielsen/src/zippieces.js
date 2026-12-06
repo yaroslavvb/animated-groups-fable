@@ -8,7 +8,7 @@
 //     the middle           what the chords leave: one side for each of the other pieces
 //     a wedge              for a cone point or a cusp: its two coloured sides are that point's pair
 //     a five-sided piece   for a handle: its two pairs
-//     a band               for a mirror, an open funnel or a crown: the pair of its seam, and the open rim between
+//     a band               for a mirror, an open funnel, an open end or a crown: the pair of its seam, and the open rim between
 // Like pieces lie side by side round the middle (the patch lists the points first, then the handles, then the
 // rims), each kind drawn away from it together, and they come to it a kind at a time. Two pieces alone have no
 // middle between them: they are zipped to each other.
@@ -26,7 +26,7 @@ const TYPES = ['point', 'handle', 'cross', 'rim'];
 const PIECE = { point: ['wedge', 'wedges'], handle: ['five-sided piece', 'five-sided pieces'], cross: ['crosscap wedge', 'crosscap wedges'], rim: ['band', 'bands'] };
 const KIND = {
   cone: ['cone point', 'cone points'], cusp: ['cusp', 'cusps'], handle: ['handle', 'handles'], cross: ['crosscap', 'crosscaps'],
-  mirror: ['mirror', 'mirrors'], funnel: ['open funnel', 'open funnels'], crown: ['crown', 'crowns'], plate: ['mirror disc', 'mirror discs'],
+  mirror: ['mirror', 'mirrors'], funnel: ['open funnel', 'open funnels'], end: ['open end', 'open ends'], crown: ['crown', 'crowns'], plate: ['mirror disc', 'mirror discs'],
   corner: ['mirror corner', 'mirror corners'], halfFunnel: ['half-funnel', 'half-funnels'], sphere: ['sphere', 'spheres'],
 };
 

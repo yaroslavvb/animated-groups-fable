@@ -4045,6 +4045,9 @@ function say(text = null, tone = '') {
   // for two features. His note, Sun 6 Dec 2026, 00:07: "When no cuts are available, the cut button should be grayed out")
   const none = !ready && !cutLeft();
   if (cutBtn.dataset.none !== (none ? '1' : '0')) { cutBtn.dataset.none = none ? '1' : '0'; cutBtn.title = none ? 'Nothing is left to cut on this surface' : ''; }
+  // (and the line on the figure that asks for a tap is not shown there: beside a gray Cut it asked for nothing. Seen on
+  // a rosette's Surface, 6 Dec 2026. Where the browser cannot draw the figure the line says so, and stays)
+  { const h3 = $('hint3'); if (h3 && stage.ok && h3.dataset.none !== (none ? '1' : '0')) h3.dataset.none = none ? '1' : '0'; }
   if ($('steps')) { const next = ready ? 2 : sel.length || made === 0 ? 1 : 3; for (const li of $('steps').children) { const v = String(Number(li.dataset.step) === next); if (li.dataset.on !== v) li.dataset.on = v; } }
   let nextSub;
   if (m.kind === 'B') nextSub = 'Bad orbifold: no constant-curvature tiling';

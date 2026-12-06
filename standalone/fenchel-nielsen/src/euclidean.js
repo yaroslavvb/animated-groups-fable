@@ -298,6 +298,10 @@ function featList(defs) {
     name: d.name,
     color: COLORS[i % COLORS.length],
     siteKind: d.siteKind,
+    // (an open end that a mirror runs out to: it is a stretch of that mirror's rim, not a rim of its own. And a
+    // rosette's far end. zipword.js reads both: his note of Sat 5 Dec 2026, 22:54)
+    ...(d.onMirror ? { onMirror: true } : {}),
+    ...(d.rosette ? { rosette: true } : {}),
   }));
 }
 
@@ -717,10 +721,11 @@ export function modelOfEuclid(st) {
     v1 = [L, 0]; v2 = null;
     features = featList([
       { key: 'c1', end: { c: 1 }, kind: 'mirror', name: '∗', siteKind: 'band' },
-      { key: 'e0', end: { f: 0 }, kind: 'end', order: Infinity, name: '∞₁', siteKind: 'band' },
-      { key: 'e1', end: { f: 1 }, kind: 'end', order: Infinity, name: '∞₂', siteKind: 'band' },
+      { key: 'e0', end: { f: 0 }, kind: 'end', order: Infinity, name: '∞₁', siteKind: 'band', onMirror: true },
+      { key: 'e1', end: { f: 1 }, kind: 'end', order: Infinity, name: '∞₂', siteKind: 'band', onMirror: true },
     ]);
     // Vertical mirrors at x = 0 and x = L/2 (bounded vertically to [-h, h]); open ends at y = +-h.
+    // (the strip between the two mirrors is one disc: mirror, end, mirror, end. Both ends lie on the mirrors' rim)
     bandSites = [
       { f: 0, x: 0,       y:  0, ang: Math.PI / 2, flip: false, span: L, bounded: true,  kind: 'mirror' },
       { f: 0, x: 0,       y:  0, ang: Math.PI / 2, flip: true,  span: L, bounded: true,  kind: 'mirror' },
@@ -765,7 +770,7 @@ export function modelOfEuclid(st) {
     features = featList([
       { key: 'f0', end: { f: 0 }, kind: 'cone',   order: 2,        name: 'P2', siteKind: 'point' },
       { key: 'c1', end: { c: 1 }, kind: 'mirror',                  name: '∗',  siteKind: 'band' },
-      { key: 'e0', end: { f: 1 }, kind: 'end',    order: Infinity, name: '∞',  siteKind: 'band' },
+      { key: 'e0', end: { f: 1 }, kind: 'end',    order: Infinity, name: '∞',  siteKind: 'band', onMirror: true },
     ]);
     pointSites = [
       { f: 0, x: 0.25 * L, y: 0, ang: 0, flip: false, corner: false, port: false, order: 2 },
@@ -795,7 +800,7 @@ export function modelOfEuclid(st) {
     features = featList([
       { key: 'k0', end: { k: 0 }, kind: 'corner', order: 2,        name: '∗2₁', siteKind: 'point' },
       { key: 'k1', end: { k: 1 }, kind: 'corner', order: 2,        name: '∗2₂', siteKind: 'point' },
-      { key: 'e0', end: { f: 0 }, kind: 'end',    order: Infinity, name: '∞',   siteKind: 'band' },
+      { key: 'e0', end: { f: 0 }, kind: 'end',    order: Infinity, name: '∞',   siteKind: 'band', onMirror: true },
     ]);
     pointSites = [
       { f: 0, x: 0,       y: 0, ang: 0, flip: false, corner: true, port: false, order: 2 },
@@ -839,7 +844,8 @@ export function modelOfEuclid(st) {
       pointSites = [{ f: 0, x: c, y: c, ang: 0, flip: false, corner: false, port: true, order: 0 }];
     }
     // (the dot: where the plane runs off. It is a feature, with its colour, and stands nowhere in the plane)
-    defs.push({ key: 'e0', end: { f: defs.length }, kind: 'end', order: Infinity, name: '•', siteKind: 'none' });
+    // (with mirrors the wedge between two of them runs out there: the end lies on the mirrors' rim)
+    defs.push({ key: 'e0', end: { f: defs.length }, kind: 'end', order: Infinity, name: '•', siteKind: 'none', rosette: true, ...(rosette.mirror ? { onMirror: true } : {}) });
     features = featList(defs);
     if (rosette.mirror) {
       for (let k = 0; k < n; k++) {
