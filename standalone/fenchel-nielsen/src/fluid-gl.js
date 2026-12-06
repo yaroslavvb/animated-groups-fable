@@ -299,6 +299,7 @@ uniform int uIsVel;
 uniform int uMode;
 uniform vec4 uEuclidU;
 uniform mat3 uRemapM;
+uniform mat3 uRemapInv;
 out vec4 o;
 ` + HYP_GLSL + `
 vec4 sampleDyeCrispClamp(sampler2D tex, vec2 uv, float res) {
@@ -339,6 +340,38 @@ void main() {
     vec2 uv = gl_FragCoord.xy / float(uRes);
     vec2 oldUv = fract(vec2(uEuclidU.x * uv.x + uEuclidU.y * uv.y, uEuclidU.z * uv.x + uEuclidU.w * uv.y));
     o = texture(uSrc, oldUv);
+    return;
+  }
+  if (uIsVel == 2) {
+    // (the row of the sparks and the specks: where each one was on the surface, said in the new frame, and brought
+    // onto the piece the ink is kept on now by that piece's own walls, which are the ones that are up for this pass:
+    // the new frame may be another copy's, and the place would be off the grid)
+    vec4 s = texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0);
+    if (s.z >= 1.0e5) { o = s; return; }
+    vec3 qs = uRemapInv * fromDisc(uvToZ(s.xy, uOldDomCenter, uOldDomHalf));
+    qs.z = sqrt(1.0 + qs.x * qs.x + qs.y * qs.y);
+    for (int step = 0; step < 48; step++) {
+      if (step >= uMaxFoldSteps) break;
+      float bestZn = qs.z * (1.0 - 1e-5);
+      int best = -1;
+      for (int i = 0; i < 48; i++) {
+        if (i >= uWallCount) break;
+        vec3 w = uWallW[i].xyz;
+        float zn = qs.z * w.z - qs.x * w.x - qs.y * w.y;
+        if (zn < bestZn) {
+          bestZn = zn;
+          best = i;
+        }
+      }
+      if (best < 0) break;
+      vec2 qxy = uWallInv0[best].xy * qs.x + uWallInv1[best].xy * qs.y + uWallInv2[best].xy * qs.z;
+      qs = vec3(qxy, sqrt(1.0 + dot(qxy, qxy)));
+    }
+    // (off the grid as it is now, where the fluid's box leaves out the tip of a cusp or the far end of a funnel: it
+    // has no place to keep, and it is laid again at its next step, as one whose time is up)
+    vec2 uf = (toDisc(qs) - uNewDomCenter) / (2.0 * uNewDomHalf) + 0.5;
+    if (uf.x < 0.0 || uf.x > 1.0 || uf.y < 0.0 || uf.y > 1.0) { o = vec4(0.5, 0.5, 1.0e4, s.w); return; }
+    o = vec4(clamp(uf, 0.001, 0.999), s.z, s.w);
     return;
   }
   vec2 uv = gl_FragCoord.xy / float(uRes);
@@ -1799,6 +1832,21 @@ export const sparkLifePart = (i) => 0.55 + 0.9 * ((i * 0.6180339887) % 1);
 /** The sparks' look as the engine opens with it (setSparkLook says what each number is). */
 export const SPARK_LOOK = { life: 1.6, tau: 0.25, size: 1, trail: 0.7, halo: 0.2, show: 1 };
 
+// ---- The specks of the Jets print (his note of Sat 5 Dec 2026, 17:22: "maybe there should be some shining pieces
+// which are persistent. They're just, they're just affected by the turbulent flow, but they're like little solid
+// specks which are floating in the liquid"). They are kept in the sparks' row, after the sparks: (u, v) on the ink's
+// grid, an age in seconds (under 0: it has not come yet), and how many times it has been laid. A speck has no push
+// of its own: the flow carries it, and nothing else moves it. It stays a long while (`life`, more or less from one
+// to the next), goes out softly, and comes up again at another place on the piece of the surface the ink is kept
+// on; one that the flow carries off the end of what is kept is laid again at once. It is drawn small and whole over
+// the ink, as bright where it rests as where it runs, and now and then it glints.
+export const SPECK_N = 48;
+const SPARK_ROW = SPARK_N + SPECK_N;
+/** The specks as the engine opens: none (the page asks for them in the Jets; setSpecks says what each number is). */
+export const SPECK_LOOK = { n: 0, life: 40, size: 0.011, rest: 0.7, halo: 0.3, tint: [1, 0.97, 0.86] };
+/** How long the speck k stays, as a part of the engine's `life` (the shaders say the same). */
+export const speckLifePart = (k) => 0.7 + 0.6 * ((k * 0.6180339887) % 1);
+
 const SPARK_UPDATE_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -1817,11 +1865,98 @@ uniform float uLife;
 uniform float uKickTau;
 uniform vec3 uRosette;
 uniform float uKick[${SPARK_EMITTERS}];
+uniform int uSpeckFrom;
+uniform float uSpecks;
+uniform float uSpeckLife;
+uniform float uSeed;
+uniform int uWallCount;
 out vec4 o;
-` + HYP_GLSL + `
+` + WALL_UBO_GLSL + HYP_GLSL + `
+// (where the speck k is laid the g-th time: one of a run of places that fills the square evenly)
+vec2 speckSeat(float k, float g) {
+  float n = k + 1.0 + ${SPECK_N}.0 * g;
+  return fract(vec2(0.7548776662, 0.5698402910) * n + vec2(uSeed, 0.37 + uSeed));
+}
+void speck(float k, vec4 s) {
+  if (k >= uSpecks) { o = vec4(0.0, 0.0, 1.0e6, 0.0); return; }
+  float life = uSpeckLife * (0.7 + 0.6 * fract(k * 0.6180339887));
+  bool fresh = s.z >= 1.0e5;
+  float age = fresh ? 0.0 : s.z + uDt;
+  float g = fresh ? 0.0 : s.w;
+  vec2 uv = s.xy;
+  bool lay = fresh || age >= life;
+  if (!lay && age > 0.0) {
+    // (the flow carries it, as it carries the ink)
+    vec2 vel = texture(uVelocity, uv).xy;
+    if (uMode == 1) {
+      uv += uDt * vec2(uInv.x * vel.x + uInv.y * vel.y, uInv.z * vel.x + uInv.w * vel.y);
+      if (uRosette.x > 0.0 && length(uv - 0.5) >= uRosette.x) lay = true;
+      uv.x = fract(uv.x);
+      if (uFrieze == 0) uv.y = fract(uv.y);
+      else if (uv.y < 0.04 || uv.y > 0.96) lay = true;
+    } else {
+      float lC = lamH(uv, uDomCenter, uDomHalf);
+      uv += (uDt / (2.0 * uDomHalf * lC)) * vel;
+      vec2 z = uvToZ(uv, uDomCenter, uDomHalf);
+      if (uv.x < 0.003 || uv.x > 0.997 || uv.y < 0.003 || uv.y > 0.997 || dot(z, z) > 0.985) lay = true;
+    }
+  }
+  if (lay) {
+    // (the first time it waits a moment of its own, so that they do not all come at once; after that it is laid
+    // at once, and comes up softly)
+    g = fresh ? 0.0 : mod(g + 1.0, 61.0);
+    age = fresh ? -0.2 - 2.8 * fract(k * 0.7548776662 + uSeed) : 0.0;
+    vec2 h = speckSeat(k, g);
+    bool bad = false;
+    if (uMode == 1) {
+      uv = h;
+      if (uFrieze != 0) uv.y = 0.12 + 0.76 * h.y;
+      if (uRosette.x > 0.0 && length(uv - 0.5) >= uRosette.y) bad = true;
+    } else {
+      uv = 0.02 + 0.96 * h;
+      vec2 z = uvToZ(uv, uDomCenter, uDomHalf);
+      if (dot(z, z) > 0.9) bad = true;
+    }
+    // (no ground for it there: in the next step it tries the next of its places)
+    if (bad) { o = vec4(0.5, 0.5, life + 1.0, g); return; }
+  }
+  // (beside the piece of the surface the ink is kept on: it is at the place there that is the same)
+  ivec2 tj = clamp(ivec2(floor(uv * float(uRes))), ivec2(0), ivec2(uRes - 1));
+  vec4 f = texelFetch(uFoldDye, tj, 0);
+  if (f.z <= 0.5) {
+    // (its cell of the grid lies off the piece the ink is kept on. The table has where the cell's middle belongs,
+    // which is up to a cell from where the speck does: on the hyperbolic plane the place itself is brought onto
+    // the piece by the walls, so that a speck by the edge keeps its place to the hair when a slider moves the edge)
+    vec2 back = f.xy;
+    if (uMode == 0 && uWallCount > 0) {
+      vec3 q = fromDisc(uvToZ(uv, uDomCenter, uDomHalf));
+      for (int step = 0; step < 48; step++) {
+        float bestZn = q.z * (1.0 - 1e-5);
+        int best = -1;
+        for (int i = 0; i < 48; i++) {
+          if (i >= uWallCount) break;
+          vec3 w = uWallW[i].xyz;
+          float zn = q.z * w.z - q.x * w.x - q.y * w.y;
+          if (zn < bestZn) {
+            bestZn = zn;
+            best = i;
+          }
+        }
+        if (best < 0) break;
+        vec2 qxy = uWallInv0[best].xy * q.x + uWallInv1[best].xy * q.y + uWallInv2[best].xy * q.z;
+        q = vec3(qxy, sqrt(1.0 + dot(qxy, qxy)));
+      }
+      vec2 u2 = (toDisc(q) - uDomCenter) / (2.0 * uDomHalf) + 0.5;
+      if (u2.x > 0.0 && u2.x < 1.0 && u2.y > 0.0 && u2.y < 1.0) back = u2;
+    }
+    uv = back;
+  }
+  o = vec4(uv, age, g);
+}
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec4 s = texelFetch(uState, ij, 0);
+  if (ij.x >= uSpeckFrom) { speck(float(ij.x - uSpeckFrom), s); return; }
   if (s.z >= 1.0e5) { o = s; return; }
   float slot = float(ij.x);
   float life = uLife * (0.55 + 0.9 * fract(slot * 0.6180339887));
@@ -1880,14 +2015,64 @@ uniform float uSigma;
 uniform float uGain;
 uniform vec4 uTint[${SPARK_EMITTERS}];
 uniform float uRad[${SPARK_EMITTERS}];
+uniform int uSpeckFrom;
+uniform float uSpecks;
+uniform float uSpeckLife;
+uniform vec4 uSpeckTint;
+uniform float uSpeckRad;
+uniform float uSpeckHalo;
+uniform float uTime;
+uniform vec3 uRosette;
+uniform int uFrieze;
 out vec4 vCol;
 out float vSize;
 out float vInvRho;
+out float vWhole;
 ` + HYP_GLSL + `
 void main() {
   vec4 s = texelFetch(uState, ivec2(gl_VertexID, 0), 0);
+  if (gl_VertexID >= uSpeckFrom) {
+    // (a speck: small and whole, and there for a long while. It comes and it goes softly, the last of them is as
+    // much there as the count's part says, it thins where the ink does, at the end of a rosette, at the edge of a
+    // strip and by the rim of the disc; and it glints, each in a time of its own.)
+    float k = float(gl_VertexID - uSpeckFrom);
+    float lifeK = uSpeckLife * (0.7 + 0.6 * fract(k * 0.6180339887));
+    float b = clamp(uSpecks - k, 0.0, 1.0) * smoothstep(0.0, 1.2, s.z) * (1.0 - smoothstep(lifeK - 2.0, lifeK, s.z));
+    float rim = 1.0;
+    if (uMode == 1) {
+      if (uRosette.x > 0.0) b *= 1.0 - smoothstep(uRosette.y, uRosette.x, length(s.xy - 0.5));
+      if (uFrieze != 0) b *= smoothstep(0.04, 0.12, s.y) * (1.0 - smoothstep(0.88, 0.96, s.y));
+    } else {
+      vec2 zk = uvToZ(s.xy, uDomCenter, uDomHalf);
+      rim = 1.0 - dot(zk, zk);
+      b *= smoothstep(0.015, 0.08, rim);
+    }
+    // (a speck is whole out to two thirds of its radius, a solid thing; the ring of its glint is soft all through)
+    vWhole = uSpeckHalo > 0.5 ? 0.05 : 0.66;
+    if (!(b > 0.0)) {
+      gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
+      gl_PointSize = 1.0;
+      vCol = vec4(0.0);
+      vSize = 1.0;
+      vInvRho = 1.0;
+      return;
+    }
+    float r3k = fract(k * 0.5698402910);
+    float glint = pow(0.5 + 0.5 * sin(uTime * (0.8 + 1.6 * r3k) + 6.2831853 * fract(k * 0.7548776662)), 10.0);
+    float rhoK = uSpeckRad * uScale * (0.8 + 0.4 * r3k);
+    if (uMode == 0) rhoK *= 0.5 * max(0.2, rim);
+    rhoK = max(rhoK, 0.75 * uSigma);
+    vSize = max(1.0, 2.0 * rhoK / uSigma);
+    vInvRho = 1.0 / rhoK;
+    gl_PointSize = vSize;
+    gl_Position = vec4(s.xy * 2.0 - 1.0, 0.0, 1.0);
+    // (the ring of a glint, or the speck itself: so much of it between two glints, all of it in one)
+    vCol = vec4(uSpeckTint.rgb, 1.0) * (b * (uSpeckHalo > 0.5 ? uGain * glint : mix(uSpeckTint.a, 1.0, glint)));
+    return;
+  }
   float slot = float(gl_VertexID);
   float life = uLife * (0.55 + 0.9 * fract(slot * 0.6180339887));
+  vWhole = 0.3;
   if (s.z >= life) {
     gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
     gl_PointSize = 1.0;
@@ -1924,13 +2109,15 @@ uniform vec4 uTexel;
 in vec4 vCol;
 in float vSize;
 in float vInvRho;
+in float vWhole;
 out vec4 o;
 void main() {
   // (where this is in the dot, on the surface: the grid's texels are not squares of it, and a dot round on the grid
-  // would be an oval in the picture. Whole out to a third of its radius, and soft from there.)
+  // would be an oval in the picture. A spark is whole out to a third of its radius, and soft from there; a speck
+  // further: vWhole.)
   vec2 p = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y) * vSize;
   vec2 d = vec2(uTexel.x * p.x + uTexel.z * p.y, uTexel.y * p.x + uTexel.w * p.y);
-  float w = 1.0 - smoothstep(0.3, 1.0, length(d) * vInvRho);
+  float w = 1.0 - smoothstep(vWhole, 1.0, length(d) * vInvRho);
   o = vCol * w;
 }`;
 
@@ -3457,6 +3644,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       setDomain: (domain) => { currentDomain = domain || null; },
       setTuning: () => ({ velFade, dyeFade, curl: curlStrength, seep: seepRate, seepCap, seepReach }),
       setSparkLook: () => ({ ...SPARK_LOOK }),
+      setSpecks: () => ({ ...SPECK_LOOK, tint: [...SPECK_LOOK.tint] }),
+      readSpecks: () => [],
       setPerf: () => {},
       setKnobGetter: () => {},
       finishGl: () => {},
@@ -3532,6 +3721,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   const sparkKickBuf = new Float32Array(SPARK_EMITTERS);
   const sparkTintBuf = new Float32Array(SPARK_EMITTERS * 4);
   const sparkRadBuf = new Float32Array(SPARK_EMITTERS);
+  // (the specks: speckWant of them are asked for, a part counting; speckN places of the row are theirs. sparkInkDirty:
+  // the layer the sparks and the specks draw on holds something.)
+  let speckWant = SPECK_LOOK.n, speckN = Math.ceil(SPECK_LOOK.n), speckLife = SPECK_LOOK.life, speckRad = SPECK_LOOK.size, speckRest = SPECK_LOOK.rest, speckHalo = SPECK_LOOK.halo, speckSeed = 0;
+  let sparkInkDirty = false;
+  const speckTint = [SPECK_LOOK.tint[0], SPECK_LOOK.tint[1], SPECK_LOOK.tint[2]];
+  const speckOffBuf = new Float32Array(SPECK_N * 4);
+  for (let i = 0; i < SPECK_N; i++) speckOffBuf[4 * i + 2] = SPARK_DEAD;
   let displayUvFbo = null;
   let displayUvFmt = null;
   let displayUvCuspFmt = null;
@@ -3979,7 +4175,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     sparkStateFbo = sparkInkFbo = litFbo = null;
     if (sparkOk) {
       try {
-        sparkStateFbo = createDoubleFbo(SPARK_N, 1, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+        sparkStateFbo = createDoubleFbo(SPARK_ROW, 1, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
         sparkInkFbo = createFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
         litFbo = createFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
         sparkKill();
@@ -4521,6 +4717,34 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     dyeFbo.swap();
   }
 
+  /**
+   * A slider moved a hyperbolic surface: the specks hold their places on it, as the ink does. The old frame's point q
+   * is M^-1 q in the new one (M, a motion of the hyperbolic plane, has J M^T J for its inverse, J = diag(1, 1, -1)),
+   * and the new piece's walls bring it onto that piece: they must be up (uploadWalls) when this runs.
+   */
+  function runRemapSpecks(oldDomain, newDomain, remapM) {
+    if (!sparkOk || !sparkStateFbo || !(speckN > 0)) return;
+    ensureRemapP();
+    if (!remapP || remapP.u.uRemapInv === undefined || remapP.u.uRemapInv === null) return;
+    const oldBox = domainBox(oldDomain), newBox = domainBox(newDomain);
+    const M = remapM || [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const Minv = [M[0], M[3], -M[6], M[1], M[4], -M[7], -M[2], -M[5], M[8]];
+    gl.useProgram(remapP.prog);
+    if (remapP.u.uMode !== undefined && remapP.u.uMode !== null) gl.uniform1i(remapP.u.uMode, 0);
+    gl.uniform1i(remapP.u.uWallCount, Math.min(MAX_FLUID_WALLS, newDomain.walls ? newDomain.walls.length : 0));
+    gl.uniform1i(remapP.u.uMaxFoldSteps, MAX_FOLD_STEPS);
+    gl.uniform2f(remapP.u.uNewDomCenter, newBox.cx, newBox.cy);
+    gl.uniform2f(remapP.u.uNewDomHalf, newBox.hx, newBox.hy);
+    gl.uniform2f(remapP.u.uOldDomCenter, oldBox.cx, oldBox.cy);
+    gl.uniform2f(remapP.u.uOldDomHalf, oldBox.hx, oldBox.hy);
+    gl.uniformMatrix3fv(remapP.u.uRemapInv, false, toColMajor3(Minv, mat3Scratch));
+    gl.uniform1i(remapP.u.uSrc, sparkStateFbo.read.attach(0));
+    gl.uniform1i(remapP.u.uRes, SPARK_ROW);
+    gl.uniform1i(remapP.u.uIsVel, 2);
+    blit(sparkStateFbo.write.fbo, SPARK_ROW, 1);
+    sparkStateFbo.swap();
+  }
+
   function runRemapE(remap) {
     if (!remap) return;
     ensureRemapP();
@@ -4562,12 +4786,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       gl.uniform1i(remapP.u.uSrc, dyeTmpFbo.attach(0));
       blit(sparkInkFbo.fbo, DYE_RES, DYE_RES);
     }
-    if (sparkOk && sparkStateFbo && sparkAliveUntil > 0) {
+    if (sparkOk && sparkStateFbo && (sparkAliveUntil > 0 || speckN > 0)) {
       gl.uniform4f(remapP.u.uEuclidU, Uinv[0], Uinv[1], Uinv[2], Uinv[3]);
       gl.uniform1i(remapP.u.uSrc, sparkStateFbo.read.attach(0));
-      gl.uniform1i(remapP.u.uRes, SPARK_N);
+      gl.uniform1i(remapP.u.uRes, SPARK_ROW);
       gl.uniform1i(remapP.u.uIsVel, 2);
-      blit(sparkStateFbo.write.fbo, SPARK_N, 1);
+      blit(sparkStateFbo.write.fbo, SPARK_ROW, 1);
       sparkStateFbo.swap();
     }
   }
@@ -5218,8 +5442,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
 
   // ---- the sparks (the shaders are at SPARK_UPDATE_FS)
-  /** No sparks: none in flight, none drawn. A domain that changed, or a ground wiped, starts without them. */
-  function sparkKill() {
+  /**
+   * No sparks: none in flight, none drawn. A domain that changed, or a ground wiped, starts without them. The specks
+   * go with them, to come up again one by one, unless `keepSpecks`: a slider that moves a surface keeps them where
+   * they are on it.
+   */
+  function sparkKill(keepSpecks = false) {
     sparkPendingN = 0;
     sparkLit = false;
     sparkAliveUntil = 0;
@@ -5236,14 +5464,35 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     for (let i = 0; i < 2; i++) {
       gl.bindTexture(gl.TEXTURE_2D, pair[i].tex);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SPARK_N, 1, gl.RGBA, gl.FLOAT, sparkNewBuf);
+      if (!keepSpecks) gl.texSubImage2D(gl.TEXTURE_2D, 0, SPARK_N, 0, SPECK_N, 1, gl.RGBA, gl.FLOAT, speckOffBuf);
     }
     gl.bindTexture(gl.TEXTURE_2D, null);
+    // (another run of places for the specks that are laid anew)
+    if (!keepSpecks) speckSeed = (speckSeed + 0.6180339887) % 1;
+    sparkInkWipe();
+  }
+
+  /** The layer the sparks and the specks draw on, bare. */
+  function sparkInkWipe() {
+    sparkInkDirty = false;
+    if (!sparkOk || !gl || lost || !sparkInkFbo) return;
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, sparkInkFbo.fbo);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /** No specks in the row (none are asked for any more). */
+  function speckOff() {
+    if (!sparkOk || !gl || lost || !sparkStateFbo) return;
+    const pair = [sparkStateFbo.read, sparkStateFbo.write];
+    for (let i = 0; i < 2; i++) {
+      gl.bindTexture(gl.TEXTURE_2D, pair[i].tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, SPARK_N, 0, SPECK_N, 1, gl.RGBA, gl.FLOAT, speckOffBuf);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
   /** (a generator of its own, so that a run can be told again: mulberry32) */
@@ -5342,13 +5591,23 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     sparkGlowUntil = sparkAliveUntil + 0.6;        // (the trail of the last one fades out after it)
   }
 
-  /** One step of the sparks, after the ink's own: they move, they draw themselves over what they drew before, and the ink is laid under them for the picture. */
+  /**
+   * One step of the sparks and of the specks, after the ink's own: they move, they draw themselves over what they
+   * drew before, and the ink is laid under them for the picture.
+   */
   function stepSparks(dt) {
     if (!sparkOk) return;
     sparkUpload();
     const alive = simTime < sparkAliveUntil;
-    if (!alive && !(simTime < sparkGlowUntil)) { sparkLit = false; return; }
-    if (alive) {
+    const specks = speckN > 0;
+    if (!alive && !specks && !(simTime < sparkGlowUntil)) {
+      sparkLit = false;
+      // (what the last of them drew has faded to next to nothing: it is taken away, so that nothing of it is there
+      // when the next ones come)
+      if (sparkInkDirty) sparkInkWipe();
+      return;
+    }
+    if (alive || specks) {
       const p = sparkUpdateP;
       gl.useProgram(p.prog);
       gl.uniform1i(p.u.uState, sparkStateFbo.read.attach(0));
@@ -5361,7 +5620,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       gl.uniform1f(p.u.uLife, sparkLife);
       gl.uniform1f(p.u.uKickTau, sparkTau);
       gl.uniform1fv(p.u.uKick, sparkKickBuf);
-      blit(sparkStateFbo.write.fbo, SPARK_N, 1);
+      gl.uniform1i(p.u.uSpeckFrom, SPARK_N);
+      gl.uniform1f(p.u.uSpecks, speckWant);
+      gl.uniform1f(p.u.uSpeckLife, speckLife);
+      gl.uniform1f(p.u.uSeed, speckSeed);
+      // (the walls of the piece, for a speck whose cell of the grid lies off it: the hyperbolic plane only)
+      if (p.u.uWallCount !== undefined && p.u.uWallCount !== null) gl.uniform1i(p.u.uWallCount, currentDomain && currentDomain.kind === 'H' && currentDomain.walls ? Math.min(MAX_FLUID_WALLS, currentDomain.walls.length) : 0);
+      blit(sparkStateFbo.write.fbo, SPARK_ROW, 1);
       sparkStateFbo.swap();
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, sparkInkFbo.fbo);
@@ -5374,7 +5639,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     gl.blendFunc(gl.ZERO, gl.CONSTANT_COLOR);
     gl.useProgram(sparkFadeP.prog);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (alive) {
+    sparkInkDirty = true;
+    if (alive || specks) {
       const p = sparkDrawP;
       // (what one texel of the ink's grid is on the surface, a step in u and a step in v, and the least it stretches)
       let ta, tb, tc, td;
@@ -5395,14 +5661,39 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       gl.uniform1f(p.u.uSigma, sigma);
       gl.uniform4fv(p.u.uTint, sparkTintBuf);
       gl.uniform1fv(p.u.uRad, sparkRadBuf);
-      if (sparkHalo > 0) {
-        gl.uniform1f(p.u.uScale, 3.5 * sparkSize);
-        gl.uniform1f(p.u.uGain, sparkHalo);
+      gl.uniform1i(p.u.uSpeckFrom, SPARK_N);
+      if (alive) {
+        if (sparkHalo > 0) {
+          gl.uniform1f(p.u.uScale, 3.5 * sparkSize);
+          gl.uniform1f(p.u.uGain, sparkHalo);
+          gl.drawArrays(gl.POINTS, 0, SPARK_N);
+        }
+        gl.uniform1f(p.u.uScale, sparkSize);
+        gl.uniform1f(p.u.uGain, 1);
         gl.drawArrays(gl.POINTS, 0, SPARK_N);
       }
-      gl.uniform1f(p.u.uScale, sparkSize);
-      gl.uniform1f(p.u.uGain, 1);
-      gl.drawArrays(gl.POINTS, 0, SPARK_N);
+      if (specks) {
+        // (a speck is laid over what is there, the brighter of the two: so it is as bright where it rests as where
+        // it runs, and the step after a ground is wiped it is whole again)
+        const max = typeof gl.blendEquation === 'function' && gl.MAX !== undefined;
+        if (max) gl.blendEquation(gl.MAX);
+        gl.uniform1f(p.u.uSpecks, speckWant);
+        gl.uniform1f(p.u.uSpeckLife, speckLife);
+        gl.uniform4f(p.u.uSpeckTint, speckTint[0], speckTint[1], speckTint[2], speckRest);
+        gl.uniform1f(p.u.uSpeckRad, speckRad);
+        gl.uniform1f(p.u.uTime, simTime);
+        if (speckHalo > 0) {
+          gl.uniform1f(p.u.uSpeckHalo, 1);
+          gl.uniform1f(p.u.uScale, 4);
+          gl.uniform1f(p.u.uGain, speckHalo);
+          gl.drawArrays(gl.POINTS, SPARK_N, speckN);
+        }
+        gl.uniform1f(p.u.uSpeckHalo, 0);
+        gl.uniform1f(p.u.uScale, 1);
+        gl.uniform1f(p.u.uGain, 1);
+        gl.drawArrays(gl.POINTS, SPARK_N, speckN);
+        if (max) gl.blendEquation(gl.FUNC_ADD);
+      }
     }
     gl.disable(gl.BLEND);
     if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
@@ -5474,7 +5765,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const wantDyeRes = wantAdaptiveDyeRes(domain, lastRenderChart, lastRenderZoom);
         setDyeGrid(wantDyeRes, canPreserveH || canPreserveE);
       }
-      if (!(canPreserveE && !!oldDomain.frieze === !!domain.frieze)) sparkKill();
+      // (a slider keeps the specks where they are on the surface; the sparks it keeps on a flat one only)
+      const keepsRow = canPreserveE && !!oldDomain.frieze === !!domain.frieze;
+      if (!keepsRow) sparkKill(canPreserveH);
       domainSeq++;
       staticUvValid = false;
       staticUvStreak = 0;
@@ -5497,6 +5790,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         if (canPreserveH) {
           runSyncVel();
           runSyncDye();
+          runRemapSpecks(oldDomain, domain, remapM);
         } else {
           splatQueue.length = 0;
           clearAllFbos();
@@ -5579,6 +5873,44 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         if (o.show !== undefined) sparkShow = !!o.show;
       }
       return { life: sparkLife, tau: sparkTau, size: sparkSize, trail: sparkTrail, halo: sparkHalo, show: sparkShow ? 1 : 0 };
+    },
+
+    /**
+     * The specks (his note of Sat 5 Dec 2026, 17:22: "some shining pieces which are persistent ... little solid specks
+     * which are floating in the liquid"). `n`: how many there are, SPECK_N at the most; a part counts, the last of them
+     * being that much there, so that a surface that grows under a slider gains one softly. `life`: how long one stays
+     * before it comes up somewhere else, seconds. `size`: its radius, in the surface's units. `tint`: its colour.
+     * `rest`: how much of it shows between two glints. `halo`: how bright the ring of a glint is (0: none). Called
+     * with nothing, it says what stands. There are none on a sphere.
+     */
+    setSpecks(o = null) {
+      const num = (x, d, lo, hi) => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d);
+      if (o) {
+        const was = speckN;
+        speckWant = num(o.n, speckWant, 0, SPECK_N);
+        speckN = Math.ceil(speckWant - 1e-9);
+        speckLife = num(o.life, speckLife, 0.5, 600);
+        speckRad = num(o.size, speckRad, 0, 1);
+        speckRest = num(o.rest, speckRest, 0, 1);
+        speckHalo = num(o.halo, speckHalo, 0, 1);
+        if (Array.isArray(o.tint) && o.tint.length >= 3) for (let i = 0; i < 3; i++) speckTint[i] = num(o.tint[i], speckTint[i], 0, 1);
+        if (was > 0 && speckN === 0) speckOff();
+      }
+      return { n: speckWant, life: speckLife, size: speckRad, rest: speckRest, halo: speckHalo, tint: [...speckTint] };
+    },
+
+    /** Where the specks are, for the checks: [u, v, age, times laid] of each, read back from the row. */
+    readSpecks() {
+      const out = [];
+      if (!sparkOk || !sparkStateFbo || !gl || lost || !ready || speckN <= 0 || typeof gl.readPixels !== 'function') return out;
+      const buf = new Float32Array(4 * speckN);
+      try {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, sparkStateFbo.read.fbo);
+        gl.readPixels(SPARK_N, 0, speckN, 1, gl.RGBA, gl.FLOAT, buf);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      } catch { return out; }
+      for (let i = 0; i < speckN; i++) out.push([buf[4 * i], buf[4 * i + 1], buf[4 * i + 2], buf[4 * i + 3]]);
+      return out;
     },
 
     queueSplat(packet) {
@@ -6503,6 +6835,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       shutFrames: shutCount,
       shut: lastShut ? { ...lastShut } : null,
       sparks: { on: sparkOk, alive: sparkCount(), born: sparkBorn, lit: sparkLit },
+      specks: { on: sparkOk && speckN > 0 && !(currentDomain && currentDomain.kind === 'S'), n: speckWant },
     }),
   };
 

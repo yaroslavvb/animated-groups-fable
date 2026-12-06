@@ -1334,6 +1334,158 @@ test('the sparks: shaders, the row they are kept in, and what the engine tells o
   }
 });
 
+// ---- the specks (his note of Sat 5 Dec 2026, 17:22: "little solid specks which are floating in the liquid")
+test('the specks: their places in the row, their part of the shaders, and what the engine tells of them', async () => {
+  const { SPARK_SHADERS, SPARK_N, SPECK_N, SPECK_LOOK, speckLifePart } = await import('../src/fluid-gl.js');
+  assert.ok(SPECK_N >= 16 && SPECK_N <= 128);
+  assert.equal(SPECK_LOOK.n, 0, 'none until the page asks for them');
+  for (let k = 0; k < SPECK_N; k++) { const p = speckLifePart(k); assert.ok(p >= 0.7 && p < 1.3 + 1e-9, `the speck ${k} stays ${p} of the life`); }
+  // (the shaders: a speck's place comes after the sparks'; it has a seat of its own, and its own way of being drawn)
+  const U = SPARK_SHADERS.SPARK_UPDATE_FS, V = SPARK_SHADERS.SPARK_DRAW_VS, F = SPARK_SHADERS.SPARK_DRAW_FS;
+  for (const word of ['uniform int uSpeckFrom;', 'uniform float uSpecks;', 'uniform float uSpeckLife;', 'uniform float uSeed;', 'vec2 speckSeat(', 'void speck(']) assert.ok(U.includes(word), `the step has: ${word}`);
+  assert.ok(U.includes(`${SPECK_N}.0`), 'the seats are counted by the engine\'s own number');
+  assert.ok(/if \(ij\.x >= uSpeckFrom\) \{ speck\(/.test(U), 'the places after the sparks\' are the specks\'');
+  for (const word of ['uSpeckFrom', 'uSpeckTint', 'uSpeckRad', 'uSpeckHalo', 'out float vWhole;']) assert.ok(V.includes(word), `the drawing has: ${word}`);
+  assert.ok(F.includes('in float vWhole;') && F.includes('smoothstep(vWhole, 1.0'), 'a speck is whole to a part of its radius');
+
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    const dom = buildFluidDomain(makeModel(parseSignature('3333')));
+    f.setDomain(dom, { preserve: false, burst: false });
+    assert.deepEqual(f.stats().specks, { on: false, n: 0 });
+    assert.deepEqual(f.setSpecks(), { ...SPECK_LOOK, tint: [...SPECK_LOOK.tint] });
+    assert.deepEqual(f.readSpecks(), []);
+    const passes = () => { const before = env.events.drawArraysCalls; f.step(1 / 60); return env.events.drawArraysCalls - before; };
+    const plain = passes();
+    assert.equal(passes(), plain, 'a step with nothing asked is the same step every time');
+    // (twelve and a part: thirteen places are theirs. Their step: they move, what they drew fades, the ring of a
+    // glint, the speck, and the ink goes under them)
+    assert.deepEqual(f.setSpecks({ n: 12.4, life: 30, size: 0.01, rest: 0.6, halo: 0.25, tint: [0.9, 0.8, 0.7] }), { n: 12.4, life: 30, size: 0.01, rest: 0.6, halo: 0.25, tint: [0.9, 0.8, 0.7] });
+    assert.deepEqual(f.stats().specks, { on: true, n: 12.4 });
+    assert.equal(passes(), plain + 5);
+    assert.deepEqual(f.stats().sparks, { on: true, alive: 0, born: 0, lit: true }, 'a speck is no spark, and the picture is drawn from the lit ink');
+    // (they stay: a minute later the same step)
+    for (let i = 0; i < 3600; i++) f.step(1 / 60);
+    assert.equal(passes(), plain + 5);
+    assert.equal(f.stats().sparks.lit, true);
+    // (no ring: a pass fewer)
+    assert.equal(f.setSpecks({ halo: 0 }).halo, 0);
+    assert.equal(passes(), plain + 4);
+    // (what is put there is held to sensible bounds, and what is no number changes nothing)
+    assert.equal(f.setSpecks({ n: 1e9 }).n, SPECK_N);
+    assert.equal(f.setSpecks({ life: 0 }).life, 0.5);
+    assert.equal(f.setSpecks({ life: 1e9 }).life, 600);
+    assert.equal(f.setSpecks({ size: 5 }).size, 1);
+    assert.equal(f.setSpecks({ rest: -1 }).rest, 0);
+    assert.equal(f.setSpecks({ halo: 7 }).halo, 1);
+    assert.deepEqual(f.setSpecks({ tint: [2, -1, 0.5] }).tint, [1, 0, 0.5]);
+    assert.equal(f.setSpecks({ n: 'x', life: NaN }).n, SPECK_N);
+    assert.equal(f.setSpecks({ n: 0.35, halo: 0.3 }).n, 0.35);
+    assert.deepEqual(f.stats().specks, { on: true, n: 0.35 }, 'a part of one is one place');
+    assert.equal(passes(), plain + 5);
+    // (a slider on the surface: the ink is carried over, and the specks with it in one pass more; they are not laid again)
+    const laid = () => env.events.texSubImages || 0;
+    f.setSpecks({ n: 0 });
+    let before = env.events.drawArraysCalls;
+    f.setDomain(buildFluidDomain(makeModel(parseSignature('3333'))), { preserve: true });
+    const carried = env.events.drawArraysCalls - before;
+    f.setSpecks({ n: 9 });
+    f.step(1 / 60);
+    before = env.events.drawArraysCalls;
+    const up0 = laid();
+    f.setDomain(buildFluidDomain(makeModel(parseSignature('3333'))), { preserve: true });
+    assert.equal(env.events.drawArraysCalls - before, carried + 1, 'one pass more for the row');
+    const upKept = laid() - up0;
+    // (another surface: they begin again, the row is written afresh)
+    const up1 = laid();
+    f.setDomain(buildFluidDomain(makeModel(parseSignature('2223'))), { preserve: false, burst: false });
+    assert.ok(laid() - up1 > upKept, 'the specks\' places are written afresh on another surface, and not under a slider');
+    assert.deepEqual(f.stats().specks, { on: true, n: 9 }, 'the asking stands');
+    assert.equal(passes(), plain + 5);
+    // (the ground wiped: they come again)
+    f.clear();
+    assert.deepEqual(f.stats().specks, { on: true, n: 9 });
+    // (none asked for: their places are put out at once, nothing is drawn for them, and the picture is drawn from
+    // the ink itself)
+    const up3 = laid();
+    f.setSpecks({ n: 0 });
+    assert.equal(laid() - up3, 2, 'put out in both copies of the row');
+    assert.deepEqual(f.stats().specks, { on: false, n: 0 });
+    f.setSpecks({ n: 0 });
+    assert.equal(laid() - up3, 2, 'and not again while none are asked');
+    f.step(1 / 60);
+    assert.equal(f.stats().sparks.lit, false);
+    assert.equal(passes(), plain);
+    // (a flat surface has them, and a slider there keeps them; a sphere has none)
+    const flat = buildFluidDomain(makeModel(parseSignature('2222')));
+    f.setDomain(flat, { preserve: false, burst: false });
+    f.setSpecks({ n: 5 });
+    assert.deepEqual(f.stats().specks, { on: true, n: 5 });
+    f.step(1 / 60);
+    assert.equal(f.stats().sparks.lit, true);
+    const up2 = laid();
+    f.setDomain(flat, { preserve: true });
+    assert.equal(laid() - up2, 0, 'kept while the lattice is the ink\'s own grid');
+    f.setDomain(buildFluidDomain(makeModel(parseSignature('*532'))), { preserve: false, burst: false });
+    assert.deepEqual(f.stats().specks, { on: false, n: 5 });
+  } finally {
+    resetFlags();
+    env.restore();
+  }
+
+  // (no grid of whole floats to draw to: no specks, and asking for them is harmless)
+  const poor = createMockWebGL2Env({ fboFloatComplete: false });
+  try {
+    const f = createFluidGL(poor.overlayCanvas);
+    f.setVisible(true);
+    f.setDomain(buildFluidDomain(makeModel(parseSignature('3333'))), { preserve: false, burst: false });
+    assert.equal(f.setSpecks({ n: 7 }).n, 7);
+    assert.deepEqual(f.stats().specks, { on: false, n: 7 });
+    assert.equal(f.step(1 / 60), true);
+    assert.deepEqual(f.readSpecks(), []);
+    assert.equal(f.stats().sparks.lit, false);
+  } finally {
+    poor.restore();
+  }
+});
+
+test('the specks: how many a surface has, and what the Jets ask of the engine', async () => {
+  const { speckCount } = await import('../src/fluid-loop.js');
+  const { SPECK_N } = await import('../src/fluid-gl.js');
+  const jets = await import('../src/jets.js');
+  assert.ok(jets.TUNE.specks > 0 && jets.TUNE.specks <= 12, 'a few to a unit of area');
+  assert.ok(jets.TUNE.speckSize > 0.05 && jets.TUNE.speckSize < 0.5, 'smaller than a nozzle');
+  assert.ok(jets.TUNE.speckLife >= 10 && jets.TUNE.speckLife <= 120, 'they stay: many times a spark\'s life');
+  const dom = (sig) => buildFluidDomain(makeModel(parseSignature(sig)));
+  // (a hyperbolic surface: its own area, 2 pi times what its Euler characteristic lacks)
+  const d3333 = dom('3333');
+  assert.ok(Math.abs(d3333.area - (4 * Math.PI) / 3) < 1e-6, `3333 has the area 4 pi / 3: ${d3333.area}`);
+  assert.ok(Math.abs(speckCount(d3333, 5) - (20 * Math.PI) / 3) < 1e-5);
+  assert.ok(Math.abs(dom('23∞').area - Math.PI / 3) < 1e-6);
+  assert.equal(speckCount(dom('oo'), 5), SPECK_N, 'never more than the engine keeps');
+  // (a flat one: the area of the piece the ink is kept on, a cell of the lattice by the number of its symmetries)
+  const d2222 = dom('2222');
+  assert.ok(Math.abs(speckCount(d2222, 5) - (5 * d2222.area) / d2222.syms.length) < 1e-9);
+  const d632 = dom('*632');
+  assert.ok(speckCount(d632, 5) >= 0.35 && Math.abs(speckCount(d632, 5) - Math.max(0.35, (5 * d632.area) / d632.syms.length)) < 1e-9);
+  // (a rosette: the round middle of its square)
+  const ro = dom('5•');
+  assert.ok(ro && ro.rosette, 'a rosette has its own fluid');
+  assert.ok(Math.abs(speckCount(ro, 5) - Math.min(SPECK_N, Math.max(0.35, (5 * Math.PI * 0.25 * ro.rosette.fade * ro.rosette.fade * ro.area) / ro.syms.length))) < 1e-9);
+  // (none on a sphere, none where none are asked, never less than a part of one elsewhere)
+  assert.equal(speckCount(dom('*532'), 5), 0);
+  assert.equal(speckCount(d3333, 0), 0);
+  assert.equal(speckCount(null, 5), 0);
+  assert.equal(speckCount({ kind: 'H', area: 1e-6 }, 5), 0.35);
+  assert.equal(speckCount({ kind: 'H' }, 2), 5, 'a surface that does not say its area counts as two and a half');
+  // (twice as many asked, twice as many, up to what is kept)
+  assert.ok(Math.abs(speckCount(d3333, 10) - 2 * speckCount(d3333, 5)) < 1e-9);
+  assert.equal(speckCount(d3333), speckCount(d3333, jets.TUNE.specks));
+});
+
 test('2222 unimodularLatticeRemap catches every Gauss reduction snap with exact raw-torus invariance', () => {
   const frac = (x) => {
     const r = x - Math.floor(x);

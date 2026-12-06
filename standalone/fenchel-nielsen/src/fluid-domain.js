@@ -1109,6 +1109,8 @@ export function buildFluidDomain(model) {
   const tileSeen = acquireTileSet();
   let finalPoly = null;
   let surfArea = areaOf(st.orders, st.H || 0, mirrorsOf(st), st.X || 0, st.halfFunnels || 0);
+  // (the surface's own area, where it has one: a funnel has none, and the fluid's piece of it is cut off)
+  const ownArea = (st.F || 0) > 0 || (st.halfFunnels || 0) > 0 || !(surfArea > 0) ? null : surfArea;
   const isCompact = !cusped(st) && !(st.F > 0) && !(st.halfFunnels > 0);
 
   // Reuse module-level scratch buffers for zero-alloc matrix ops inside take & BFS
@@ -1569,6 +1571,7 @@ export function buildFluidDomain(model) {
     hasIdeal,
     cusps: [],
     splatRadius,
+    area: ownArea === null ? surfArea : ownArea,
   };
 
   if (cusped(st)) {

@@ -5,9 +5,9 @@
 // `fluid.advect`, `fluid.render`) + `fboPasses` counter and policy-free `knobs.js` hooks whose
 // defaults preserve exact existing rendering and simulation behavior.
 
-import { buildFluidDomain, domainShapeKey, picToDomMatrix, picToDomBefore, strokeSplats, starterSplats } from './fluid-domain.js';
-import { createFluidGL, SPARK_EMITTERS } from './fluid-gl.js';
-import { buildJets, carryJets, easeJets, jetPackets, setJetLook, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
+import { buildFluidDomain, domainShapeKey, foldPoint, picToDomMatrix, picToDomBefore, strokeSplats, starterSplats } from './fluid-domain.js';
+import { createFluidGL, SPARK_EMITTERS, SPECK_N } from './fluid-gl.js';
+import { buildJets, carryJets, easeJets, jetPackets, jetRadius, setJetLook, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
 import { fromDisc, mul, inv, apply, unitPt, dist } from './hyp.js';
 import { perf as defaultPerf } from './perf.js';
 import { defineFlag, flag } from './flags.js';
@@ -23,6 +23,27 @@ const SLIDER_SLACK_STRIDE = 6;
 const NOOP_GPU = () => {};
 const DARK_FLUID_INK = [0.04, 0.05, 0.09];
 const JET_HOT = JET_TUNE.hot;      // (how white the ink of a jet's flash is on a dark ground: jets.js, TUNE.hot)
+// The specks afloat in the Jets (his note of Sat 5 Dec 2026, 17:22; fluid-gl.js, setSpecks). On a dark ground a speck
+// is a warm white that glints; on a light one white would not show, and it is a dark grain, with no ring to its glint.
+const SPECK_NIGHT = { tint: [1, 0.97, 0.86], rest: 0.7, halo: 0.3 };
+const SPECK_DAY = { tint: [0.13, 0.11, 0.08], rest: 0.7, halo: 0 };
+/** A speck's radius is held between these, in the surface's units (a pixel or so at the middle of the picture, and two): a rosette's nozzle is wide, a small triangle's is fine. */
+const SPECK_LEAST = 0.006, SPECK_MOST = 0.0125;
+/**
+ * How many specks a surface has (a part counts: fluid-gl.js): TUNE.specks to a unit of the area of the piece the ink
+ * is kept on, which is the whole of a hyperbolic surface and one of a flat pattern's equal pieces. Every copy of
+ * that piece in the picture shows them, so the picture has as many to a unit of area on any surface.
+ */
+export function speckCount(domain, perArea = JET_TUNE.specks) {
+  if (!domain || domain.kind === 'S' || !(perArea > 0)) return 0;
+  let area = Number.isFinite(domain.area) && domain.area > 0 ? domain.area : 2.5;
+  if (domain.kind === 'E') {
+    // (a rosette's fluid is the round middle of its square)
+    if (domain.rosette) area = Math.PI * 0.25 * domain.rosette.fade * domain.rosette.fade * area;
+    area /= Math.max(1, Array.isArray(domain.syms) ? domain.syms.length : 1);
+  }
+  return Math.max(0.35, Math.min(SPECK_N, perArea * area));
+}
 
 function readRealNow() {
   if (typeof globalThis !== 'undefined' && typeof globalThis.__perfRealNow === 'function') {
@@ -538,7 +559,89 @@ export function createFluidLoop(deps) {
     }
   }
 
+  /** The specks of the surface that is up: asked of the engine before each of its steps. None off the Jets, none at the lowest level of quality. */
+  function feedSpecks() {
+    if (typeof fluidGL.setSpecks !== 'function') return;
+    const on = isJetsOn() && JET_TUNE.specks > 0 && !(deps.getTier && deps.getTier() >= 2);
+    const n = on ? speckCount(fluidDomain) : 0;
+    if (!(n > 0)) { fluidGL.setSpecks({ n: 0 }); return; }
+    const look = deps.isDark && !deps.isDark() ? SPECK_DAY : SPECK_NIGHT;
+    const nozzle = jetSet && jetSet.radius > 0 ? jetSet.radius : jetRadius(fluidDomain);
+    fluidGL.setSpecks({ n, life: JET_TUNE.speckLife, size: Math.max(SPECK_LEAST, Math.min(SPECK_MOST, JET_TUNE.speckSize * nozzle)), tint: look.tint, rest: look.rest, halo: look.halo });
+  }
+
+  /**
+   * The specks, for the checks: `look`, what is asked of the engine; `at`, each one on the ink's grid ([u, v, its age
+   * in seconds, how many times it was laid again]); `pic`, where each stands in the picture: a point of the disc in
+   * the picture's own frame on a hyperbolic surface (in the copy of the fluid's piece that holds the middle of the
+   * picture), a point of the plane in the lattice's frame on a flat one. Given what this said a moment ago, `off` is
+   * how far each speck is now, on the surface, from the place the ink that was under it has now: the same point of
+   * the picture on a hyperbolic surface, the same two numbers in the lattice's basis on a flat one (`seat`), which
+   * is where the page keeps the ink when a slider reshapes the surface.
+   */
+  function specksState(prev = null) {
+    const look = typeof fluidGL.setSpecks === 'function' ? fluidGL.setSpecks() : null;
+    const at = typeof fluidGL.readSpecks === 'function' ? fluidGL.readSpecks() : [];
+    const d = fluidDomain, m = deps.getModel();
+    let pic = null, off = null, seat = null;
+    if (d && m && at.length) {
+      if (d.kind === 'H') {
+        const P = picToDomMatrix(m, d);
+        if (P && P.M) {
+          const Pi = inv(P.M), c = d.domCenter || [0, 0], r = d.rBox || 0.96, h = d.domHalf || [r, r];
+          const qs = at.map((a) => fromDisc(c[0] + (2 * a[0] - 1) * h[0], c[1] + (2 * a[1] - 1) * h[1]));
+          pic = qs.map((q0) => { const q = apply(Pi, q0), k = 1 / (1 + q[2]); return [q[0] * k, q[1] * k]; });
+          // (how far each one is, on the surface, from the place it had in the picture a moment ago: that place is
+          // brought onto the piece as it is now, and its copies across each wall are tried too, since the same
+          // place may be another copy's now)
+          if (prev && Array.isArray(prev.pic)) {
+            off = qs.map((q0, k) => {
+              const was = prev.pic[k];
+              if (!was || !(was[0] * was[0] + was[1] * was[1] < 1)) return null;
+              const f = foldPoint(d, apply(P.M, fromDisc(was[0], was[1]))).q;
+              const across = (g, q) => { const n0 = g[0] * q[0] + g[1] * q[1] + g[2] * q[2], n1 = g[3] * q[0] + g[4] * q[1] + g[5] * q[2]; return [n0, n1, Math.hypot(1, n0, n1)]; };
+              let best = dist(q0, f);
+              // (two walls deep: at a corner of the piece the same place may be the copy after next)
+              for (const wall of d.walls || []) {
+                const f1 = across(wall.gInv, f), d1 = dist(q0, f1);
+                if (d1 < best) best = d1;
+                for (const wall2 of d.walls) { const d2 = dist(q0, across(wall2.gInv, f1)); if (d2 < best) best = d2; }
+              }
+              return best;
+            });
+          }
+        }
+      } else if (d.kind === 'E') {
+        pic = at.map((a) => [a[0] * d.e1[0] + a[1] * d.e2[0], a[0] * d.e1[1] + a[1] * d.e2[1]]);
+        // (the grid may be on another basis of the same lattice from one moment to the next: a place is told in the
+        // basis the surface itself gives, [e1, e2] = [v1, v2] G)
+        const G = Array.isArray(d.gaussU) ? d.gaussU : [1, 0, 0, 1];
+        seat = at.map((a) => [G[0] * a[0] + G[1] * a[1], G[2] * a[0] + G[3] * a[1]]);
+        if (prev && Array.isArray(prev.seat)) {
+          const det = G[0] * G[3] - G[1] * G[2] || 1;
+          const syms = Array.isArray(d.syms) && d.syms.length ? d.syms : [{ M: [1, 0, 0, 1], t: [0, 0] }];
+          off = at.map((a, k) => {
+            const was = prev.seat[k];
+            if (!was) return null;
+            const u = (G[3] * was[0] - G[1] * was[1]) / det, v = (-G[2] * was[0] + G[0] * was[1]) / det;
+            let best = Infinity;
+            for (const sy of syms) {
+              let du = sy.M[0] * u + sy.M[1] * v + sy.t[0] - a[0], dv = sy.M[2] * u + sy.M[3] * v + sy.t[1] - a[1];
+              du -= Math.round(du);
+              if (!d.frieze) dv -= Math.round(dv);
+              const len = Math.hypot(du * d.e1[0] + dv * d.e2[0], du * d.e1[1] + dv * d.e2[1]);
+              if (len < best) best = len;
+            }
+            return best;
+          });
+        }
+      }
+    }
+    return { look, at, pic, seat, off, kind: d ? d.kind : null, grid: d && d.kind === 'H' ? { walls: (d.walls || []).length, c: d.domCenter || [0, 0], h: d.domHalf || [d.rBox || 0.96, d.rBox || 0.96] } : null };
+  }
+
   function feedJets(dt) {
+    feedSpecks();
     if (!isJetsOn()) return;
     perf.startSpan(spanJetsFeed);
     try {
@@ -1118,6 +1221,7 @@ export function createFluidLoop(deps) {
       jets: jetsState,
       jetsTune,
       jetsStep,
+      specks: specksState,
       fluidShutter: () => ({ ...fluidShutLog }),
       painted: () => ({ strokes: paintStrokeCount, splats: paintSplatCount }),
     }),

@@ -355,11 +355,11 @@ point".)
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 703 tests (4 on two fingers that let go: test/pattern-gestures.test.js; 12 on the sphere's mirror polygons: test/round-plate.test.js; 15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 705 tests (2 on the specks afloat in the Jets: test/fluid-gl.test.js; 4 on two fingers that let go: test/pattern-gestures.test.js; 12 on the sphere's mirror polygons: test/round-plate.test.js; 15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1226 checks across 76 sections in headless Chrome (24 on two fingers that let go; 18 on a touch screen on its side; 14 on the print that stays, a rosette's centre, ⌘D and the half-plane's speed; 19 on the sphere's mirror groups as pieces of the sphere; 10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1243 checks across 77 sections in headless Chrome (17 on the specks afloat in the Jets; 24 on two fingers that let go; 18 on a touch screen on its side; 14 on the print that stays, a rosette's centre, ⌘D and the half-plane's speed; 19 on the sphere's mirror groups as pieces of the sphere; 10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -7610,9 +7610,170 @@ millisecond is 500 (v − 0.02) px long whatever the frames do: 260 px from 0.54
 leave a few milliseconds apart: whether 70 ms and the margin of half as far again suit it has not been seen.
 Chrome's own touches were tried in one case, the fingers lifted together.
 
+**Live,** as commit `daaf4fa7` (Sat 5 Dec 2026, pushed at 21:49). GitHub Pages served the pages as `main` held them,
+byte for byte, at 21:52 (the page's SHA-256 begins `85bae308981f`, the simplified page's `80be4efc73b5`), and six
+sections pass against its address, 163 of 163: this one (25, with the count of the page's errors), two fingers
+turn the pattern (11), his notes of Fri 4 Dec on hands (35), the two-finger zoom and the mouse's wheel (35), his
+second note of Tue 1 Dec on the chainmail (14), a desktop and dragging (43). Spacesheep version `af4c226e5041`, put
+on top of `7b4fcdb4761c`: read back, it is this build's text.
+
+## Specks afloat in the Jets (Sat 5 Dec 2026)
+
+His note of 17:22 that day, spoken with the page open (REQUESTS, the entry of 17:22).
+
+> Feedback for Fenchel-Nielsen, uh, for the jets view, maybe there should be some shining pieces which are
+> persistent. They're just, they're just affected by the turbulent flow, but they're like little solid specks
+> which are floating in the liquid.
+
+### What he had
+
+The sparks of that morning: bright dots thrown by a jet's flash, each gone in a second or two. Nothing in the
+liquid stayed.
+
+### What is built
+
+Specks float in the Jets. Each is a small solid dot that the flow carries and nothing else moves; it stays for
+the better part of a minute, glints now and then, goes out softly and comes up at another place.
+
+| | |
+|---|---|
+| How many | five to a unit of area of the piece of the surface the ink is kept on; 48 at the most, and never less than a part of one |
+| How large | a fifth of a nozzle's radius, never under 0.006 nor over 0.0125 in the surface's units; one from the next 0.8 to 1.2 of that |
+| How long | 40 s more or less: 28 to 52 s, each speck its own. It comes in over 1.2 s and goes out over its last 2 s |
+| At night | a warm white, 0.7 of its light between two glints; at a glint its whole light and a soft ring four times its size |
+| A glint | once in 2.6 to 7.9 s, each speck in a time of its own, for about a sixth of that |
+| By day | a dark grain, with no ring: white would not show on the light ground |
+
+| Surface | Asked | Places | A speck's radius |
+|---|---|---|---|
+| `3333` (area 4π/3) | 20.94 | 21 | 0.0112 |
+| `2222` (its piece of the plane has the area 1) | 5 | 5 | 0.0112 |
+| `23∞` (area π/3) | 5.24 | 6 | 0.0060 |
+| `∗632` | 0.83 | 1 | 0.0112 |
+| the strip `22∞` | 15 | 15 | 0.0112 |
+| the rosette `5•` | 26.06 | 27 | 0.0125 |
+| two handles, `oo` (area 4π) | 48 | 48 | 0.0125 |
+
+(A part counts: the last speck of `23∞` is a quarter there. Every copy of the piece in the picture shows the
+specks, as it shows the ink: the picture of `3333` at 1100 × 900 has them in some ninety places.)
+
+- **Solid.** A speck is whole out to two thirds of its radius and then ends, where a spark is a soft glow. It is
+  as bright where it rests as where it runs, and it draws no trail to speak of. Two specks do not know of each
+  other: they may cross.
+- **Moved by the flow alone.** Measured on `3333` in Chrome on the Intel: in a second and a half of the Jets
+  the middle speck of the 21 goes 0.26 along the surface, the slowest 0.023, the fastest 1.3 (lengths of the
+  hyperbolic plane). With the jets shut and the flow died down, no speck moves at all (the greatest way in a
+  second and a half: 10⁻¹⁵).
+- **They stay.** Ten seconds on, the same 21 are there, each ten seconds older. In a minute and a half each has
+  had its time and come up again somewhere else.
+- **A slider does not disturb them.** The Length of a cut of `3333` taken over its whole way and back in 101
+  moves, the flow stilled: none is laid again, and the farthest any speck is from its place after a move is
+  4 · 10⁻⁶; under the Twist, 5 · 10⁻⁷ (the whole run on the mini). With the Jets running, a speck moves 0.01 to
+  0.02 in a move on the average, which is the flow's doing. On the flat `2222` the specks stay at their places
+  on the lattice as the sliders reshape it (within 0.002). Before this they would all have been laid again at
+  each move of a slider on a hyperbolic surface, as the sparks were (see "Found on the way").
+- **A drag and a zoom keep them.** The picture dragged a third of its width, magnified 4.5 times (the ink's
+  grid goes from 512 to 1024) and brought back: the same 21 specks all the while.
+- **Where the ink ends, so do they.** A speck thins out by the rim of the disc, at the end of a rosette and at
+  the edge of a strip, and one that the flow carries off the end of what is kept is laid again at another place.
+- **Both looks have them**, the one with the flashes and the even one (which throws no sparks).
+- **None at the lowest level of quality**, where there are no sparks either; none on a sphere yet; none in
+  another print. Back in the Jets they come up one by one, over three seconds.
+- **What they cost.** In the look with the flashes, nothing that could be measured: a step of the ink took 0.60
+  to 0.64 ms with them and without (the ink is laid under the sparks' layer in every step there already). In the
+  even look that layer is theirs alone, and a step goes from 0.62 to 0.82 ms (Chrome on the Intel, `3333`).
+
+### Found on the way
+
+- **A slider wiped the sparks' row.** Every rebuild of a hyperbolic surface's fluid began the row of sparks
+  afresh: a spark lives a second, so nobody saw. The specks share that row. Now a slider carries it over: each
+  speck's place is said in the new frame and brought onto the new piece of the surface by that piece's own
+  walls. A place that the new grid does not hold (the tip of a cusp, the far end of a funnel) is laid again.
+- **A speck off the piece took its cell's middle.** The table that says where a place off the piece belongs is
+  kept by the cell of the ink's grid. A speck that the flow or a slider had put just off the piece came back as
+  far as a cell from where it belonged: under a pixel on the screen, but by the rim of the disc as much as 0.065
+  of the surface's own length. The first whole run on the mini caught it, ten browsers at once (1226 of 1227;
+  alone there the farthest was 0.016, on the Intel 0.0075). On the hyperbolic plane a speck's own place is now
+  brought onto the piece by the walls, as the ink's is when the table is made, and the farthest is 4 · 10⁻⁶.
+- **The liquid surges at a cusp.** On `22∞∞` at the short end of the Length slider a speck by the root of a cusp
+  was flung 0.6 to 0.8 in one move, in two sweeps of three, with the jets shut. The ink there is moved by the
+  cusp's own liquid when the slider moves. That is the flow's doing and it was so before; a speck shows it.
+- **A hyperbolic surface's fluid did not say its area.** It does now (`area`: 2π times what its Euler
+  characteristic lacks; with a funnel, the area of the part the fluid keeps).
+
+### In the code
+
+- `src/fluid-gl.js`: `SPECK_N` (48) places after the sparks' in the same row; `SPECK_LOOK`; `speckLifePart`;
+  in the row's step `speck()` (with the fold by the walls, `uWallCount`) and `speckSeat()`; in the drawing the
+  speck's branch and `vWhole`; `setSpecks`,
+  `readSpecks`, `stats().specks`; `sparkKill(keepSpecks)`, `speckOff`, `sparkInkWipe`; `runRemapSpecks` with
+  the remap shader's part for the row on the hyperbolic plane (`uRemapInv`, then the fold by the walls that are
+  up), and `runRemapE` over the whole row.
+- `src/jets.js`, `TUNE`: `specks` (5 to a unit of area), `speckSize` (0.2 of a nozzle), `speckLife` (40 s).
+- `src/fluid-domain.js`: `area` of a hyperbolic domain.
+- `src/fluid-loop.js`: `speckCount`, `feedSpecks` (the night's look and the day's, the least and the greatest
+  size), and `fn.specks()` for the checks: where each speck is, and how far it is on the surface from the place
+  it had a moment ago.
+
+### Checked
+
+- `tools/check.mjs`, the section "his note of Sat 5 Dec 2026, 17:22", 17 checks in Chrome at 1100 × 900: how
+  many `3333` has and what a speck is; that they go with the flow; that they are there to see (one state drawn
+  with their layer and without it: on the mini 1257 px lighter in 93 separate places, the largest of 39 px,
+  nothing darker); that they stay ten seconds, and that each has had its time in a minute and a half; that none
+  moves with the flow stilled; the Length and the Twist over their whole ways, flow stilled (no speck may be
+  0.005 from its place after a move) and flow running; a drag and a zoom; `2222` and its two sliders (0.02
+  there); `23∞`, `∗632`, `22∞`, `5•`, `oo`; none on a sphere or in the Fluid print, and back one by one; the
+  even look, and none asked for; by day (902 px darker in 61 places, nothing lighter); none at the lowest level
+  of quality.
+- `test/fluid-gl.test.js`: 2 tests. The engine on a made-up WebGL: the shaders' part, the passes of a step (five
+  more with specks, four with no ring, none more with none asked), what is put in held to bounds, one pass more
+  under a slider and the row not written afresh, written afresh on another surface, none on a sphere, none
+  where whole floats cannot be drawn to. And the count: a surface's area, its symmetries, a rosette's round
+  middle, the most and the least. Nine wrong versions were tried on them (the row not carried under a slider,
+  the specks laid again there, a part of a speck counted as none, more than the row holds, on a sphere, not put
+  out when none are asked, a flat surface counted by its whole cell, no cap, a sphere counted): each fails.
+- **Wrong versions in the browser**, the section run against each on the mini: 6 of 6 fail it (the row
+  not carried under a slider; the specks laid again under a slider; the day's look that of the night; specks at
+  the lowest level of quality; a speck that drifts by itself; a speck off the piece set at its cell's middle,
+  as it was before the fold by the walls).
+- One older check changed: the sparks' check that the layer goes dark with no sparks puts the specks out first,
+  since with them afloat the layer stays lit.
+- **The whole run**, on the mini: `node --test`, 705 tests, 705 pass; `tools/check.mjs`, ten browsers at once,
+  1243 checks in 77 sections: 1228 of the 1228 that are judged there pass, and 15 are `n/a` (frame timing).
+- The 120 Hz run on the mini was skipped, at his word of Thu 3 Dec.
+
+### Choices of mine he has not judged
+
+- **Five to a unit of area**, 48 at the most: 21 on `3333`, 5 on `2222`, one on `∗632` in each of its small
+  pieces.
+- **A fifth of a nozzle across**, between 0.006 and 0.0125: 4 to 5 px at the middle of a picture 700 px wide.
+- **Forty seconds, then another place**, where he said "persistent". One that stayed for ever was not tried.
+- **A warm white that glints, with a ring to the glint**; by day a dark grain with no ring.
+- **In the even look too.**
+- **They come one by one**, over the first three seconds.
+- **None at the lowest level of quality, none on a sphere.**
+- **Under a slider a speck holds the ink's place**: the same point of the picture on a hyperbolic surface, the
+  same place on the lattice on a flat one.
+
+### Not built
+
+- **Specks on a sphere**: the sphere's fluid is another engine.
+- **A control for them** (how many, how large, none).
+- **Specks that are bodies**: they do not push the liquid or each other.
+- **Specks in the Fluid print.**
+
+**Not tried:** the iPad, a phone, Safari, and a real screen: the pictures were looked at as stills from headless
+Chrome on the Intel, at night and by day, on seven surfaces.
+
+
 
 ## Choices of mine he has not judged
 
+- Specks afloat in the Jets (Sat 5 Dec 2026): five to a unit of area, 48 at the most; a fifth of a nozzle across,
+  between 0.006 and 0.0125; forty seconds and then another place, where he said "persistent"; a warm white that
+  glints with a ring, a dark grain by day; in the even look too; they come one by one; none at the lowest level
+  of quality, none on a sphere; under a slider a speck holds the ink's place. The list is in that section.
 - Two fingers that let go (Sat 5 Dec 2026): the run in every print and with the pencil off too, where he asked
   for the Jets' drawing; no inertia on the turn either; half as far again as the line between a slide and a zoom
   or a turn; 70 ms between the two lifts; in the drawing one finger draws on a running picture and does not stop
@@ -7894,6 +8055,8 @@ Chrome's own touches were tried in one case, the fingers lifted together.
 
 ## Not built
 
+- Of the specks afloat in the Jets (Sat 5 Dec 2026): specks on a sphere; a control for them; specks that push the
+  liquid or each other; specks in the Fluid print. The list is in that section.
 - Of two fingers that let go (Sat 5 Dec 2026): inertia of a zoom or of a turn; one finger that stops the run in
   the drawing; the first of two fingers still begins a stroke before the second comes down. The list is in that
   section.

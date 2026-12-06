@@ -2408,3 +2408,50 @@ leave a few milliseconds apart: whether 70 ms and the margin of half as far agai
 **Still open in this session:** specks that stay in the Jets (17:22); a video for Twitter (16:59); and the
 older four (the cuffs shown only with the scissors, 5 Dec 00:02; a two-finger turn in Chrome on a Mac, 4 Dec
 23:02; the weave of `∗2223` in more colours, 4 Dec 14:19; Pebbles on `2∗2`, 4 Dec 15:06).
+
+## Sat 5 Dec 2026, 17:22, his note with the page open: shining specks that stay in the Jets
+
+(Session `cca6d512`, on the Intel. A spoken note; its two transcripts agree but for small words. README, "Specks
+afloat in the Jets". At about 22:12, while this was being built, he wrote in the session: *"Go through hi-q
+suggestions and implement anything related to UI"*: the standing ask of 08:59 and of about 16:27, said again.)
+
+> Feedback for Fenchel-Nielsen, uh, for the jets view, maybe there should be some shining pieces which are
+> persistent. They're just, they're just affected by the turbulent flow, but they're like little solid specks
+> which are floating in the liquid.
+
+→ Specks float in the Jets: small solid dots, a warm white at night that glints now and then, which the flow
+carries and nothing else moves. Five to a unit of the surface's area (21 on `3333`, 5 on `2222`, 48 at the most),
+each a fifth of a nozzle across. One stays 28 to 52 s, goes out softly and comes up at another place. By day a
+speck is a dark grain. Measured on `3333` in Chrome on the Intel: in a second and a half the middle speck goes
+0.26 along the surface; with the jets shut and the flow died down none moves at all. A slider leaves each at its
+place on the surface (the Length over its whole way and back in 101 moves, flow stilled: none laid again, the
+farthest 4 · 10⁻⁶ from its place), and so do a drag and a zoom of the picture.
+
+**His to judge:** five to a unit of area; a fifth of a nozzle across; forty seconds and then another place, where
+he said "persistent" (one that stayed for ever was not tried); a warm white with a glint and a ring, a dark grain
+by day; in the even look too; none at the lowest level of quality and none on a sphere.
+
+**Found on the way:** every move of a slider on a hyperbolic surface began the sparks' row afresh (a spark lives
+a second, so it did not show); the row is carried over now, each place brought onto the new piece of the surface.
+On `22∞∞` at the short end of the Length slider the liquid by the root of a cusp surges when the slider moves,
+and flung a speck there 0.6 to 0.8 in one move, in two sweeps of three: the flow's doing, as before. And the
+first whole run on the mini failed one check of the new section (1226 of 1227): a speck just off the piece of
+the surface came back at its grid cell's middle, as much as 0.065 from its place by the rim. A speck's own place
+is brought onto the piece by the walls now.
+
+**Checked.** On the mini: `node --test`, 705 of 705; the whole of `tools/check.mjs`, 1243 checks in 77
+sections: 1228 of the 1228 judged there pass and 15 are `n/a` (frame timing). The new section has 17 checks; 6
+of 6 wrong versions of the engine and the loop fail it in the browser, and nine of nine fail the two new unit
+tests. One older check changed: the sparks' check that the layer goes dark puts the specks out first.
+
+**Not built:** specks on a sphere; a control for them; specks that push the liquid or each other; specks in the
+Fluid print.
+
+**Not tried:** the iPad, a phone, Safari, a real screen: the pictures were looked at as stills from headless
+Chrome on the Intel. The 120 Hz run on the mini, skipped at his word of 3 Dec.
+
+**Still open in this session:** his note of 17:02 (the flat balls of black and green at the cusps of `26∞` in
+the Jets); a video for Twitter (16:59); his note of 22:03 that evening (*"I'm looking at six four two ... and I'm
+scrolling it and I'm seeing skips. So troubleshoot and fix it"*); and the older four (the cuffs
+shown only with the scissors, 5 Dec 00:02; a two-finger turn in Chrome on a Mac, 4 Dec 23:02; the weave of
+`∗2223` in more colours, 4 Dec 14:19; Pebbles on `2∗2`, 4 Dec 15:06).

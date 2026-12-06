@@ -182,6 +182,9 @@ export const TUNE = {
   sparkWhite: 0.72, // a spark's colour: this far from its jet's towards white
   sparkDay: 0,    // on a light ground white would not show: the page sets 1 there, and a spark is a drop of its jet's ink
   sparkOff: 0,    // the page sets 1 at its lowest level of quality: none are thrown there (a step is about a fifth dearer with them)
+  specks: 5,      // specks afloat in the ink (his note of Sat 5 Dec 2026, 17:22): this many to a unit of the area of the piece of surface the ink is kept on, never more than the engine keeps (0: none)
+  speckSize: 0.2, // a speck's radius, as a part of a nozzle's (held between a least and a most, in the surface's units: fluid-loop.js)
+  speckLife: 40,  // how long one stays before it comes up at another place (seconds; more or less from one to the next)
   darkPlume: 0.9, // out-of-sync dark-ink contrast plume strength in the quiet valley between bright flashes (Hi-Q 2026-12-05 15:49)
 };
 /**
