@@ -359,7 +359,7 @@ node --test          # 686 tests (15 on the rosettes: test/rosettes.test.js; 15 
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1125 checks across 69 sections in headless Chrome (10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1129 checks across 70 sections in headless Chrome (4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -6621,9 +6621,10 @@ What still moves the ⓘ, together with the bar it stands in:
 - On a wide screen the scissors lay the two pictures side by side, and the window that holds the bar becomes the
   left one of the two: at 1440 px the ⓘ goes from 1075 px to 869 px when the scissors are pressed, and back when
   they are let go. A tab does not do this.
-- At 320 px the pattern's three keys (Play, the round arrow, the whole screen) have a line of their own above the
-  picture, and they are put away while the Surface is in front: the picture and its bar stand 51 px higher there.
-  On a phone 390 px wide those keys are in the field's row, and nothing moves.
+- At 320 px the pattern's three keys (Play, the round arrow, the whole screen) had a line of their own above the
+  picture, and they are put away while the Surface is in front: the picture and its bar stood 51 px higher there.
+  On a phone 390 px wide those keys are in the field's row, and nothing moves. (Since the next section, "Four
+  keys beside the field on a narrow phone", they are in the field's row at 320 px too, and nothing moves there.)
 
 ### The sheet
 
@@ -6674,15 +6675,68 @@ timeline, which hides its line.
 
 ### Not built
 
-- The ⓘ kept where it is on the screen while the scissors lay the two pictures side by side on a wide screen, and
-  at 320 px (above).
+- The ⓘ kept where it is on the screen while the scissors lay the two pictures side by side on a wide screen
+  (above).
 - A sheet that steps aside, or shrinks, once a surface has been put up.
 
 **Not tried:** a real phone, the iPad, Safari (the checks ran in Chrome on the mini and on the Intel).
 
+**Live,** as commit `3764e160` (Sat 5 Dec 2026, pushed at 17:23). GitHub Pages served the pages as `main` held them,
+byte for byte, at 17:25 (the page's SHA-256 begins `3987330241a3`), and four sections pass against its address,
+67 of 67: this one (11, with the count of the page's errors), the scissors and the names (17), the ⓘ's card (25),
+the marks' key (14). Spacesheep version `72d228c731e4`, put on top of `e6a6647f2f0a` (the other session's, which
+read back as main's build of its commit `e4b529c4`): read back, it is this build's text to its last line.
+
+
+## Four keys beside the field on a narrow phone (Sat 5 Dec 2026)
+
+His note of 15:14 that day, spoken with the page open (REQUESTS, the entry of 15:14):
+
+> After the latest refactor, the, the, the layout selector is showing on iPad, but it's not fitting in on the phone.
+> So there's only space for three buttons to make this, make the text box smaller
+
+"The latest refactor" is taken to be that morning's, which put the pattern's keys into the field's row: the chart
+(taken to be "the layout selector": the disc, the half-plane and Klein's disc, or the globe and its two maps),
+Play, the round arrow, and the key for the whole screen. The field was held at 110 px, so on a screen narrower than
+334 px the row had room for the field and three keys, and the fourth went down to a line of its own and pushed the
+picture 51 px down.
+
+The field gives way now (`src/page.css`, `.custom-field`): it may be as narrow as 90 px before a key is sent down,
+which is room for four signs (`∗532` is 36 px wide at the field's size of type) and the book. The four keys stand
+beside it on any screen from 314 px wide. Measured in Chrome as a phone: the field is 90 px at 314 px, 96 at 320,
+106 at 330, 120 at 344; from 360 px up the row is as it was (136 px at 360, 162 at 390, 184 at 412). A signature
+longer than the field is read by moving along it, as it was before in a field too short for it.
+
+At 360, 390, 412 and 448 px the row already had room for all four. Which of his phones showed three, and how wide
+its page is, is not known here: a display size or a page zoom set larger gives a narrower page (412 px at 125 % is
+330 px). If the cause is another, this does not answer the note.
+
+A side effect: at 320 px the Surface no longer stands 51 px higher than the Pattern, since the keys' row is one
+line under both, and so the ⓘ does not move on the screen there either (the section before this one).
+
+### Checked
+
+- `tools/check.mjs`, the section "his note of Sat 5 Dec 2026, 15:14: four keys beside the field on a narrow
+  phone", 4 checks in Chrome: at 314, 320, 330 and 344 px, on a sphere and on a hyperbolic surface, the four keys
+  in one line after the field, each 46 px square, the field at least 90 px with room for four signs and its book,
+  nothing running off the screen; at 360, 390 and 412 px the field as wide as it was; at 320 px the bar under the
+  picture at the same height under both tabs, and the ⓘ unmoved.
+- **The whole run**, on the mini: `node --test`, 686 tests, 686 pass; `tools/check.mjs`, ten browsers at once, 1129 checks in 70 sections; 1114 of the 1114 that are judged there pass, and 15 are `n/a` (frame timing).
+- The 120 Hz run on the mini was skipped, at his word of Thu 3 Dec.
+
+### Choices of mine he has not judged
+
+- **"The layout selector" taken to be the chart's key**, and "the latest refactor" the keys' row of that morning.
+- **90 px** as the least the field may be: four signs and the book. Narrower would keep the keys in one line on a
+  screen under 314 px, with fewer signs in sight.
+
+**Not tried:** a real phone, the iPad, Safari.
+
 
 ## Choices of mine he has not judged
 
+- Four keys beside the field on a narrow phone (Sat 5 Dec 2026): "the layout selector" taken to be the chart's key;
+  90 px as the least the field may be. The list is in that section.
 - The ⓘ in its corner; its sheet seen through (Sat 5 Dec 2026): the scissors before the ⓘ, where his ask of 3 Dec
   had them last; the ⓘ's sheet taken for "the catalog pane", and not the book of the famous ones; how translucent
   it is, with nothing blurred; a card still read first and put up by its own key. The list is in that section.

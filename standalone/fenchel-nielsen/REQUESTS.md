@@ -2112,3 +2112,27 @@ are its work and are not described here; it took the notes of 15:15, 15:38, 15:3
   filling its whole region (16:42); skips while `∗642` is scrolled on the iPad (16:49); the last stop of a spin
   of `532` too abrupt (16:55, 16:56); a black ball with a green one inside at the singular points of `26∞`
   (17:02).
+
+## Sat 5 Dec 2026, 15:14, his note with the page open: the chart's key not fitting on the phone
+
+(Session `cca6d512`, on the Intel. A spoken note; its transcripts agree but for small words. README, "Four keys
+beside the field on a narrow phone".)
+
+> After the latest refactor, the, the, the layout selector is showing on iPad, but it's not fitting in on the phone.
+> So there's only space for three buttons to make this, make the text box smaller
+
+→ The text box, the field of the signature, gives way to the keys beside it: it may be as narrow as 90 px (four
+signs and the book) where it was held at 110 px. The chart's key, Play, the round arrow and the whole screen's key
+stand beside it in one line on any screen from 314 px wide; the fourth had gone to a second line under 334 px.
+From 360 px up nothing has changed.
+
+**His to judge:** "the layout selector" taken to be the chart's key; 90 px as the least. **Not known here:** which
+phone showed three keys and how wide its page is. At 360 to 448 px the row had room for four already; a display
+size or a page zoom set larger makes a narrower page, and that is the case this answers.
+
+**Checked.** On the mini: `node --test`, 686 of 686; the whole of `tools/check.mjs`, 1129 checks in 70 sections, 1114 of the 1114 judged there pass and 15 are `n/a` (frame timing). The new section has 4
+checks. On the Intel: that section, and the row looked at, at 320 px.
+
+**Not tried:** a real phone, the iPad, Safari; the 120 Hz run on the mini, skipped at his word of 3 Dec.
+
+**Still open in this session:** the list of the entry before this one, less this note.

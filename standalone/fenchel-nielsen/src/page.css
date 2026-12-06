@@ -103,7 +103,12 @@ html.zip-open .app::before { content: ''; display: block; flex: none; height: 16
 }
 .chip[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 @media (hover: hover) { .chip:hover { box-shadow: inset 0 0 0 1.5px var(--faint); } .chip[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 1.5px var(--accent); } }
-.custom-field { flex: 1 1 110px; min-width: 0; max-width: 300px; position: relative; }
+/* The field gives way to the keys beside it: it may be as narrow as 90 px (four signs and the book) before a key is
+   sent to a second line, so the chart, Play, the round arrow and the whole screen stand beside it on any phone from
+   314 px wide (his note of Sat 5 Dec 2026, 15:14: "the layout selector is showing on iPad, but it's not fitting in
+   on the phone. So there's only space for three buttons ... make the text box smaller"). It was 110 px, which sent
+   the fourth key down on a screen narrower than 334 px. A longer signature is read by moving along it. */
+.custom-field { flex: 1 1 90px; min-width: 0; max-width: 300px; position: relative; }
 /* The book: in the field, at its end, as quiet as the hint. It opens the famous ones (his ask, Thu 3 Dec 2026: "in the
    box where I enter the Orbifold notation, the last icon should be instead of infinity symbol. I can get rid of it; it
    should be something that gives me a pops-up widget where I can browse to select the famous groups"). The ∞ key stood
