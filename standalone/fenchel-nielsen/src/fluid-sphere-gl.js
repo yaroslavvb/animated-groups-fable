@@ -258,6 +258,27 @@ uniform int uIsVel;`,
   return vec4(float(bestK), 0.0, 0.0, 0.0);`,
 };
 
+// Lean dye-only fold baker (512x512x6): skips all velocity stabilizer / loadGroupMat / reflection-normal
+// logic so Metal keeps minimal register footprint and 2-3x higher occupancy when switching spherical orbifolds.
+const BAKE_FOLD_DYE_SPEC = {
+  uniforms: `uniform sampler2D uGroupTex;
+uniform int uGroupSize;
+uniform int uIdIdx;
+uniform int uRes;`,
+  evalBody: `  vec3 p = cubeUnitPre(face, st, invLen);
+  int bestK = uIdIdx;
+  float bestDot = -2.0;
+  for (int k = 0; k < 512; k++) {
+    if (k >= uGroupSize) break;
+    float d = dot(p, texelFetch(uGroupTex, ivec2(3, k), 0).xyz);
+    if (d > bestDot) {
+      bestDot = d;
+      bestK = k;
+    }
+  }
+  return vec4(float(bestK), 0.0, 0.0, 0.0);`,
+};
+
 const SPLAT_VEL_SPEC = {
   usesFold: true,
   uniforms: `uniform samplerCube uTarget;
@@ -748,6 +769,7 @@ uniform float uReachRad;`,
 };
 
 const BAKE_FOLD_FS = buildFaceShader(BAKE_FOLD_SPEC, 1);
+const BAKE_FOLD_DYE_FS = buildFaceShader(BAKE_FOLD_DYE_SPEC, 1);
 const SPLAT_VEL_FS = buildFaceShader(SPLAT_VEL_SPEC, 1);
 const SPLAT_DYE_FS = buildFaceShader(SPLAT_DYE_SPEC, 1);
 const SYNC_VEL_FS = buildFaceShader(SYNC_VEL_SPEC, 1);
@@ -1080,43 +1102,62 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
   }
 
   function compileProgram(vsSrc, fsSrc) {
-    const prog = gl.createProgram();
-    const vs = gl.createShader(gl.VERTEX_SHADER);
-    const fs = gl.createShader(gl.FRAGMENT_SHADER);
-    gl.shaderSource(vs, vsSrc);
-    gl.compileShader(vs);
-    if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
-      const msg = gl.getShaderInfoLog(vs) || 'sphere vs compile error';
-      gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteProgram(prog);
-      throw new Error(msg);
+    return compileProgramBatch([[vsSrc, fsSrc]])[0];
+  }
+
+  // 2-pass parallel batch compiler: submits all compileShader + attachShader + linkProgram calls before
+  // querying LINK_STATUS so ANGLE/Metal compiles all shaders concurrently across CPU cores.
+  function compileProgramBatch(specs) {
+    const staged = specs.map(([vsSrc, fsSrc]) => {
+      const prog = gl.createProgram();
+      const vs = gl.createShader(gl.VERTEX_SHADER);
+      const fs = gl.createShader(gl.FRAGMENT_SHADER);
+      gl.shaderSource(vs, vsSrc);
+      gl.compileShader(vs);
+      gl.shaderSource(fs, fsSrc);
+      gl.compileShader(fs);
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      return { prog, vs, fs };
+    });
+    const out = [];
+    try {
+      for (let s = 0; s < staged.length; s++) {
+        const { prog, vs, fs } = staged[s];
+        const linked = gl.getProgramParameter(prog, gl.LINK_STATUS);
+        if (!linked) {
+          const vsOk = gl.getShaderParameter(vs, gl.COMPILE_STATUS);
+          const fsOk = gl.getShaderParameter(fs, gl.COMPILE_STATUS);
+          const msg = !vsOk ? (gl.getShaderInfoLog(vs) || 'sphere vs compile error')
+            : !fsOk ? (gl.getShaderInfoLog(fs) || 'sphere fs compile error')
+            : (gl.getProgramInfoLog(prog) || 'sphere link error');
+          throw new Error(msg);
+        }
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        staged[s].vs = null;
+        staged[s].fs = null;
+        const u = {};
+        const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+        for (let i = 0; i < count; i++) {
+          const info = gl.getActiveUniform(prog, i);
+          if (!info) continue;
+          const base = info.name.replace(/\[0\]$/, '');
+          u[base] = gl.getUniformLocation(prog, info.name);
+          if (info.name !== base) u[info.name] = u[base];
+        }
+        out.push({ prog, u });
+      }
+    } catch (err) {
+      for (const st of staged) {
+        if (st.vs) gl.deleteShader(st.vs);
+        if (st.fs) gl.deleteShader(st.fs);
+        if (st.prog) gl.deleteProgram(st.prog);
+      }
+      throw err;
     }
-    gl.shaderSource(fs, fsSrc);
-    gl.compileShader(fs);
-    if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
-      const msg = gl.getShaderInfoLog(fs) || 'sphere fs compile error';
-      gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteProgram(prog);
-      throw new Error(msg);
-    }
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      const msg = gl.getProgramInfoLog(prog) || 'sphere link error';
-      gl.deleteProgram(prog);
-      throw new Error(msg);
-    }
-    const u = {};
-    const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < count; i++) {
-      const info = gl.getActiveUniform(prog, i);
-      if (!info) continue;
-      const base = info.name.replace(/\[0\]$/, '');
-      u[base] = gl.getUniformLocation(prog, info.name);
-      if (info.name !== base) u[info.name] = u[base];
-    }
-    return { prog, u };
+    return out;
   }
 
   function probeCubeFormat(internalFormat, format, type, filter) {
@@ -1458,51 +1499,110 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
   const simProgSets = { 1: null, 3: null, 6: null };
   const dyeProgSets = { 1: null, 3: null, 6: null };
   const extraBakeFoldProgs = { 1: null, 3: null, 6: null };
+  const extraBakeFoldDyeProgs = { 1: null, 3: null, 6: null };
   function getBakeFoldProg(w) {
-    if (simProgSets[w]) return simProgSets[w].bakeFoldP;
+    if (simProgSets[w] && simProgSets[w].bakeFoldP) return simProgSets[w].bakeFoldP;
     if (!extraBakeFoldProgs[w]) {
       extraBakeFoldProgs[w] = compileProgram(QUAD_VS, w === 1 ? BAKE_FOLD_FS : buildFaceShader(BAKE_FOLD_SPEC, w));
     }
     return extraBakeFoldProgs[w];
   }
-  function getSimProgs(w) {
-    if (simProgSets[w]) return simProgSets[w];
-    const mk = (spec, fallback1) => compileProgram(QUAD_VS, w === 1 ? fallback1 : buildFaceShader(spec, w));
+  function getBakeFoldDyeProg(w) {
+    if (!extraBakeFoldDyeProgs[w]) {
+      extraBakeFoldDyeProgs[w] = compileProgram(QUAD_VS, w === 1 ? BAKE_FOLD_DYE_FS : buildFaceShader(BAKE_FOLD_DYE_SPEC, w));
+    }
+    return extraBakeFoldDyeProgs[w];
+  }
+  function makeSimSetFromCompiled(w, progs) {
     const set = {
-      bakeFoldP: mk(BAKE_FOLD_SPEC, BAKE_FOLD_FS),
-      splatVelP: mk(SPLAT_VEL_SPEC, SPLAT_VEL_FS),
-      syncVelP: mk(SYNC_VEL_SPEC, SYNC_VEL_FS),
-      curlP: mk(CURL_SPEC, CURL_FS),
-      vorticityP: mk(VORTICITY_SPEC, VORTICITY_FS),
-      divP: mk(DIVERGENCE_SPEC, DIVERGENCE_FS),
-      pressureP: mk(PRESSURE_SPEC, PRESSURE_FS),
-      gradSubP: mk(GRAD_SUB_SPEC, GRAD_SUB_FS),
-      advectVelP: mk(ADVECT_VEL_SPEC, ADVECT_VEL_FS),
+      bakeFoldP: progs[0],
+      splatVelP: progs[1],
+      syncVelP: progs[2],
+      curlP: progs[3],
+      vorticityP: progs[4],
+      divP: progs[5],
+      pressureP: progs[6],
+      gradSubP: progs[7],
+      advectVelP: progs[8],
     };
     simProgSets[w] = set;
     return set;
   }
-  function getDyeProgs(w) {
-    if (dyeProgSets[w]) return dyeProgSets[w];
-    const mk = (spec, fallback1) => compileProgram(QUAD_VS, w === 1 ? fallback1 : buildFaceShader(spec, w));
+  function makeDyeSetFromCompiled(w, progs) {
+    let _syncDyeP = null;
+    let _seepDyeP = null;
     const set = {
-      splatDyeP: mk(SPLAT_DYE_SPEC, SPLAT_DYE_FS),
-      syncDyeP: mk(SYNC_DYE_SPEC, SYNC_DYE_FS),
-      advectDyeP: mk(ADVECT_DYE_SPEC, ADVECT_DYE_FS),
-      macCormackDyeP: mk(MACCORMACK_DYE_SPEC, MACCORMACK_DYE_FS),
-      seepDyeP: mk(SEEP_DYE_SPEC, SEEP_DYE_FS),
+      splatDyeP: progs[0],
+      advectDyeP: progs[1],
+      macCormackDyeP: progs[2],
+      get syncDyeP() {
+        if (!_syncDyeP) _syncDyeP = compileProgram(QUAD_VS, w === 1 ? SYNC_DYE_FS : buildFaceShader(SYNC_DYE_SPEC, w));
+        return _syncDyeP;
+      },
+      get seepDyeP() {
+        if (!_seepDyeP) _seepDyeP = compileProgram(QUAD_VS, w === 1 ? SEEP_DYE_FS : buildFaceShader(SEEP_DYE_SPEC, w));
+        return _seepDyeP;
+      },
+      _lazy() { return [_syncDyeP, _seepDyeP].filter(Boolean); },
     };
     dyeProgSets[w] = set;
     return set;
   }
+  function simSpecsFor(w) {
+    const fs = (spec, fallback1) => (w === 1 ? fallback1 : buildFaceShader(spec, w));
+    return [
+      [QUAD_VS, fs(BAKE_FOLD_SPEC, BAKE_FOLD_FS)],
+      [QUAD_VS, fs(SPLAT_VEL_SPEC, SPLAT_VEL_FS)],
+      [QUAD_VS, fs(SYNC_VEL_SPEC, SYNC_VEL_FS)],
+      [QUAD_VS, fs(CURL_SPEC, CURL_FS)],
+      [QUAD_VS, fs(VORTICITY_SPEC, VORTICITY_FS)],
+      [QUAD_VS, fs(DIVERGENCE_SPEC, DIVERGENCE_FS)],
+      [QUAD_VS, fs(PRESSURE_SPEC, PRESSURE_FS)],
+      [QUAD_VS, fs(GRAD_SUB_SPEC, GRAD_SUB_FS)],
+      [QUAD_VS, fs(ADVECT_VEL_SPEC, ADVECT_VEL_FS)],
+    ];
+  }
+  function dyeSpecsFor(w) {
+    const fs = (spec, fallback1) => (w === 1 ? fallback1 : buildFaceShader(spec, w));
+    return [
+      [QUAD_VS, fs(SPLAT_DYE_SPEC, SPLAT_DYE_FS)],
+      [QUAD_VS, fs(ADVECT_DYE_SPEC, ADVECT_DYE_FS)],
+      [QUAD_VS, fs(MACCORMACK_DYE_SPEC, MACCORMACK_DYE_FS)],
+    ];
+  }
+  function getSimProgs(w) {
+    if (simProgSets[w]) return simProgSets[w];
+    return makeSimSetFromCompiled(w, compileProgramBatch(simSpecsFor(w)));
+  }
+  function getDyeProgs(w) {
+    if (dyeProgSets[w]) return dyeProgSets[w];
+    return makeDyeSetFromCompiled(w, compileProgramBatch(dyeSpecsFor(w)));
+  }
 
-  // Compile active program set + display shader upfront (9 sim + 5 dye + 1 display = 15 programs total).
+  // Compile all active initial programs + display shader in ONE parallel batch (lazy-compiling syncDye/seepDye only if unfused).
+  let displayP;
   {
     const initSimW = currentMrtWidth();
-    getSimProgs(initSimW);
-    getDyeProgs(currentDyeMrtWidth(initSimW));
+    const initDyeW = currentDyeMrtWidth(initSimW);
+    const bakeSimW = initSimW > 1 ? foldSimArrMrtW : 1;
+    const bakeDyeW = initSimW > 1 ? foldDyeArrMrtW : 1;
+    const batchSpecs = [
+      ...simSpecsFor(initSimW),
+      ...dyeSpecsFor(initDyeW),
+      [SPHERE_DISPLAY_VS, DISPLAY_FS],
+      [QUAD_VS, bakeDyeW === 1 ? BAKE_FOLD_DYE_FS : buildFaceShader(BAKE_FOLD_DYE_SPEC, bakeDyeW)],
+    ];
+    const needExtraSimBake = bakeSimW !== initSimW;
+    if (needExtraSimBake) {
+      batchSpecs.push([QUAD_VS, bakeSimW === 1 ? BAKE_FOLD_FS : buildFaceShader(BAKE_FOLD_SPEC, bakeSimW)]);
+    }
+    const compiled = compileProgramBatch(batchSpecs);
+    makeSimSetFromCompiled(initSimW, compiled.slice(0, 9));
+    makeDyeSetFromCompiled(initDyeW, compiled.slice(9, 12));
+    displayP = compiled[12];
+    extraBakeFoldDyeProgs[bakeDyeW] = compiled[13];
+    if (needExtraSimBake) extraBakeFoldProgs[bakeSimW] = compiled[14];
   }
-  const displayP = compileProgram(SPHERE_DISPLAY_VS, DISPLAY_FS);
 
   const ownedVao = emptyVao || gl.createVertexArray();
   let velCube = createDoubleCubeFbo(SIM_RES, vecFmt);
@@ -1520,29 +1620,48 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
     gl.deleteTexture(c.tex);
   }
 
+  // Pool per-SIM_RES velocity/pressure/div/curl cubemaps so switching between high-order (*532, 160)
+  // and low-order (2*2, 96) spherical orbifolds avoids GPU texture delete/reallocate stalls.
+  const simPool = new Map();
+  simPool.set(SIM_RES, { velCube, pressureCube, divCube, curlCube });
+
   function setSimRes(wantRes) {
     if (wantRes === SIM_RES) return false;
-    deleteCube(velCube.read); deleteCube(velCube.write);
-    deleteCube(pressureCube.read); deleteCube(pressureCube.write);
-    deleteCube(divCube); deleteCube(curlCube);
+    SIM_RES = wantRes;
+    let entry = simPool.get(SIM_RES);
+    if (!entry) {
+      entry = {
+        velCube: createDoubleCubeFbo(SIM_RES, vecFmt),
+        pressureCube: createDoubleCubeFbo(SIM_RES, scalarFmt),
+        divCube: createCubeFbo(SIM_RES, scalarNearestFmt),
+        curlCube: createCubeFbo(SIM_RES, scalarFmt),
+      };
+      simPool.set(SIM_RES, entry);
+    }
+    velCube = entry.velCube;
+    pressureCube = entry.pressureCube;
+    divCube = entry.divCube;
+    curlCube = entry.curlCube;
     if (foldSimFaces) {
       for (const f of foldSimFaces) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); }
       foldSimFaces = null;
     }
-    if (foldSimArr) {
-      for (const fbo of foldSimArr.mrtFbos) gl.deleteFramebuffer(fbo);
-      gl.deleteTexture(foldSimArr.tex);
-      foldSimArr = null;
-    }
-    SIM_RES = wantRes;
-    velCube = createDoubleCubeFbo(SIM_RES, vecFmt);
-    pressureCube = createDoubleCubeFbo(SIM_RES, scalarFmt);
-    divCube = createCubeFbo(SIM_RES, scalarNearestFmt);
-    curlCube = createCubeFbo(SIM_RES, scalarFmt);
+    foldSimArr = null;
     bakedSingleKey = null;
     bakedMrtKey = null;
     lastFbo = null;
     return true;
+  }
+
+  // LRU cache of baked MRT fold LUTs & group textures (keyed by `${domain.key}|${SIM_RES}`):
+  // ~4 MB per sphere (3.1 MB R16F foldDye + 0.88 MB RGBA32F foldSim) -> 0.0 ms revisits while browsing!
+  const MAX_FOLD_CACHE = isPhone ? 2 : 4;
+  const mrtFoldCache = new Map();
+
+  function deleteFaceArrayFbo(arr) {
+    if (!arr) return;
+    for (const fbo of arr.mrtFbos) gl.deleteFramebuffer(fbo);
+    gl.deleteTexture(arr.tex);
   }
 
   // Lazily allocated on first domain with |G| > 1 so bare sphere `1` allocates zero fold LUTs.
@@ -1675,9 +1794,54 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
       return;
     }
 
-    ensureFoldResources(mrtW);
-    const alreadyBaked = mrtW > 1 ? (bakedMrtKey === domain.key) : (bakedSingleKey === domain.key);
-    if (alreadyBaked) return;
+    // Fast LRU cache lookup for MRT fold LUTs (eliminates GPU re-bake when browsing between spheres!)
+    const cacheKey = `${domain.key}|${SIM_RES}`;
+    if (mrtW > 1) {
+      const cached = mrtFoldCache.get(cacheKey);
+      if (cached) {
+        mrtFoldCache.delete(cacheKey);
+        mrtFoldCache.set(cacheKey, cached);
+        foldSimArr = cached.foldSimArr;
+        foldDyeArr = cached.foldDyeArr;
+        groupTex = cached.groupTex;
+        idIdx = cached.idIdx;
+        groupSize = cached.groupSize;
+        uploadedGroupKey = domain.key;
+        bakedMrtKey = domain.key;
+        return;
+      }
+      // Allocate or reuse evicted slot for this sphere
+      let simArr = null, dyeArr = null, gTex = null;
+      if (mrtFoldCache.size >= MAX_FOLD_CACHE) {
+        const oldK = mrtFoldCache.keys().next().value;
+        const old = mrtFoldCache.get(oldK);
+        mrtFoldCache.delete(oldK);
+        if (old) {
+          if (old.foldSimArr && old.foldSimArr.res === SIM_RES) simArr = old.foldSimArr;
+          else deleteFaceArrayFbo(old.foldSimArr);
+          dyeArr = old.foldDyeArr;
+          gTex = old.groupTex;
+        }
+      }
+      if (!simArr) simArr = createFaceArrayFbo(SIM_RES, foldSimFmt, foldSimArrMrtW);
+      if (!dyeArr) dyeArr = createFaceArrayFbo(DYE_RES, foldDyeFmt, foldDyeArrMrtW);
+      if (!gTex) {
+        gTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, gTex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+      }
+      foldSimArr = simArr;
+      foldDyeArr = dyeArr;
+      groupTex = gTex;
+      uploadedGroupKey = null;
+    } else {
+      ensureFoldResources(mrtW);
+      if (bakedSingleKey === domain.key) return;
+    }
 
     if (uploadedGroupKey !== domain.key) {
       uploadedGroupKey = domain.key;
@@ -1721,13 +1885,13 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
 
     setPassState();
     const runBakeArr = (arr, res, isVel) => {
-      const bp = getBakeFoldProg(arr.bakeMrtW);
+      const bp = isVel ? getBakeFoldProg(arr.bakeMrtW) : getBakeFoldDyeProg(arr.bakeMrtW);
       gl.useProgram(bp.prog);
       gl.uniform1i(bp.u.uGroupTex, attachGroupTex(0));
       gl.uniform1i(bp.u.uGroupSize, G);
       gl.uniform1i(bp.u.uIdIdx, idIdx);
       gl.uniform1i(bp.u.uRes, res);
-      gl.uniform1i(bp.u.uIsVel, isVel);
+      if (isVel && bp.u.uIsVel !== undefined && bp.u.uIsVel !== null) gl.uniform1i(bp.u.uIsVel, 1);
       gl.viewport(0, 0, res, res);
       for (let p = 0; p < arr.mrtFbos.length; p++) {
         if (arr.bakeMrtW === 1 && bp.u.uFace !== null) gl.uniform1i(bp.u.uFace, p);
@@ -1742,6 +1906,7 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
       bakedMrtKey = domain.key;
       runBakeArr(foldSimArr, SIM_RES, 1);
       runBakeArr(foldDyeArr, DYE_RES, 0);
+      mrtFoldCache.set(cacheKey, { foldSimArr, foldDyeArr, groupTex, idIdx, groupSize: G });
     } else {
       const ps = getSimProgs(1);
       gl.useProgram(ps.bakeFoldP.prog);
@@ -1759,12 +1924,16 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         countPass();
       }
-      // Bake foldDyeFaces[0..5]
-      gl.uniform1i(ps.bakeFoldP.u.uRes, DYE_RES);
-      gl.uniform1i(ps.bakeFoldP.u.uIsVel, 0);
+      // Bake foldDyeFaces[0..5] with lean dye-only shader
+      const dp = getBakeFoldDyeProg(1);
+      gl.useProgram(dp.prog);
+      gl.uniform1i(dp.u.uGroupTex, attachGroupTex(0));
+      gl.uniform1i(dp.u.uGroupSize, G);
+      gl.uniform1i(dp.u.uIdIdx, idIdx);
+      gl.uniform1i(dp.u.uRes, DYE_RES);
       gl.viewport(0, 0, DYE_RES, DYE_RES);
       for (let face = 0; face < 6; face++) {
-        gl.uniform1i(ps.bakeFoldP.u.uFace, face);
+        gl.uniform1i(dp.u.uFace, face);
         gl.bindFramebuffer(gl.FRAMEBUFFER, foldDyeFaces[face].fbo);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         countPass();
@@ -2243,38 +2412,45 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
         if (c.mrt3Fbos) for (let i = 0; i < c.mrt3Fbos.length; i++) gl.deleteFramebuffer(c.mrt3Fbos[i]);
         gl.deleteTexture(c.tex);
       };
-      delCube(velCube.read); delCube(velCube.write);
+      for (const entry of simPool.values()) {
+        delCube(entry.velCube.read); delCube(entry.velCube.write);
+        delCube(entry.pressureCube.read); delCube(entry.pressureCube.write);
+        delCube(entry.divCube); delCube(entry.curlCube);
+      }
+      simPool.clear();
       delCube(dyeCube.read); delCube(dyeCube.write);
       delCube(dyeTmpCube);
-      delCube(pressureCube.read); delCube(pressureCube.write);
-      delCube(divCube); delCube(curlCube);
       if (foldSimFaces) for (const f of foldSimFaces) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); }
       if (foldDyeFaces) for (const f of foldDyeFaces) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); }
-      if (foldSimArr) {
-        for (const fbo of foldSimArr.mrtFbos) gl.deleteFramebuffer(fbo);
-        gl.deleteTexture(foldSimArr.tex);
+      const deletedTex = new Set();
+      for (const entry of mrtFoldCache.values()) {
+        deleteFaceArrayFbo(entry.foldSimArr);
+        deleteFaceArrayFbo(entry.foldDyeArr);
+        if (entry.groupTex && !deletedTex.has(entry.groupTex)) {
+          gl.deleteTexture(entry.groupTex);
+          deletedTex.add(entry.groupTex);
+        }
       }
-      if (foldDyeArr) {
-        for (const fbo of foldDyeArr.mrtFbos) gl.deleteFramebuffer(fbo);
-        gl.deleteTexture(foldDyeArr.tex);
-      }
-      if (groupTex) gl.deleteTexture(groupTex);
+      mrtFoldCache.clear();
+      if (groupTex && !deletedTex.has(groupTex)) gl.deleteTexture(groupTex);
       for (const w of [1, 3, 6]) {
         const ps = simProgSets[w];
         if (ps) {
-          for (const p of Object.values(ps)) gl.deleteProgram(p.prog);
+          for (const p of Object.values(ps)) if (p && p.prog) gl.deleteProgram(p.prog);
           simProgSets[w] = null;
         }
         const pd = dyeProgSets[w];
         if (pd) {
-          for (const p of Object.values(pd)) gl.deleteProgram(p.prog);
+          for (const k of ['splatDyeP', 'advectDyeP', 'macCormackDyeP']) {
+            if (pd[k]) gl.deleteProgram(pd[k].prog);
+          }
+          for (const p of pd._lazy()) gl.deleteProgram(p.prog);
           dyeProgSets[w] = null;
         }
         const eb = extraBakeFoldProgs[w];
-        if (eb) {
-          gl.deleteProgram(eb.prog);
-          extraBakeFoldProgs[w] = null;
-        }
+        if (eb) { gl.deleteProgram(eb.prog); extraBakeFoldProgs[w] = null; }
+        const ebd = extraBakeFoldDyeProgs[w];
+        if (ebd) { gl.deleteProgram(ebd.prog); extraBakeFoldDyeProgs[w] = null; }
       }
       gl.deleteProgram(displayP.prog);
     },

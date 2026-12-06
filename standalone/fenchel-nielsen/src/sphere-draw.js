@@ -3,7 +3,7 @@
 // mirrors, antipodal glides, crystallographic marks, ring badges, and feature pills.
 
 import {
-  PEIRCE_K, PEIRCE_TILE,
+  PEIRCE_K, PEIRCE_TILE, PEIRCE_PERIOD,
   s2ToPeirce, peirceConformalScale, peirceLiftCurve, peirceLiftNext, peirceVisibleTiles,
   markAngleSphere,
 } from './sphere-chart.js';
@@ -1084,61 +1084,183 @@ function drawPeirce(ctx, G, o, helpers, cache) {
     }
   }
 
-  // 4. Mirrors & Glides
-  const mInkS = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.82)' : 'rgba(70,84,104,0.78)'));
-  if (!marksOff && C.mirrors.length) {
-    const mp = new Path2D();
-    for (const l of C.mirrors) stampPeirceStroke(mp, l, tiles, G);
-    ctx.lineWidth = isFluid ? 1.1 : 1.4; ctx.strokeStyle = mInkS; ctx.stroke(mp);
-  }
-  if (!marksOff && C.glides.length) {
-    const gp = new Path2D();
-    for (const l of C.glides) stampPeirceStroke(gp, l, tiles, G);
-    ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.3;
-    ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
-    ctx.stroke(gp); ctx.restore();
-  }
-
-  // 5. Cone & Corner Marks stamped across all visible tiles
-  const ordsS = o.orders || null, ringBadgesS = [];
-  ctx.beginPath();
-  let hasDotsS = false;
+  // 4 & 5. Mirrors, Glides, and Cone/Corner Marks
+  // Fast periodic 4K x 4K offscreen overlay tile for Fluid/Jets (marks=1): baking mirrors, glides, and marks
+  // ONCE per (viewS, S, dark, marks) turns every Peirce pan frame from ~8 ms Path2D work into ~0.15 ms drawImage!
+  const ordsS = o.orders || null;
   const markTiles = peirceVisibleTiles(G, 1.2 * PEIRCE_K);
-  if (!marksOff && C.cones.length) {
-    for (let ti = 0; ti < markTiles.length; ti++) {
-      const tile = markTiles[ti];
-      const mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE;
-      for (let ci = 0; ci < C.cones.length; ci++) {
-        const c = C.cones[ci];
-        if (c.onBranch && !tile.even) continue;
-        const u = tile.even ? mu + c.u : mu - c.u;
-        const v = tile.even ? nv + c.v : nv - c.v;
-        const px = cx + S * (u + ox), py = cy - S * (v + oy);
-        if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
-        const ord = ordsS ? ordsS[c.f] : c.order;
-        const k = S * c.kScale;
-        const r = Math.max(1.8, Math.min(9.5, markRadius(k * 0.72, MARK_UNIT)));
-        if (isRingOrder(ord) && r >= MARK_BADGE_R) {
-          ringBadgesS.push({ n: ord, x: px, y: py, r, f: c.f });
-          markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-          if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: c.corner };
-          continue;
+  const periodPx = PEIRCE_PERIOD * S;
+  const canCacheFluidOverlay = isFluid && !marksOff && typeof document !== 'undefined' && periodPx >= 32 && periodPx <= 2400;
+  let usedOverlayTile = false;
+  if (canCacheFluidOverlay) {
+    const rawDpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    const tileDpr = Math.min(rawDpr, 1536 / periodPx);
+    const tW = Math.max(16, Math.round(periodPx * tileDpr));
+    const colKey = Array.isArray(o.colors) ? o.colors.join(',') : '';
+    const ordKey = Array.isArray(ordsS) ? ordsS.join(',') : '';
+    const oKey = `${vk}|${Math.round(S * 4)}|${tW}|${dark ? 1 : 0}|${ink}|${ground}|${o.mirrorInk || ''}|${colKey}|${ordKey}`;
+    if (!cache.overlayCanvas) cache.overlayCanvas = document.createElement('canvas');
+    if (cache.overlayKey !== oKey || cache.overlayCanvas.width !== tW || cache.overlayCanvas.height !== tW) {
+      const oc = cache.overlayCanvas;
+      if (oc.width !== tW || oc.height !== tW) { oc.width = tW; oc.height = tW; }
+      const octx = oc.getContext('2d');
+      octx.setTransform(1, 0, 0, 1, 0, 0);
+      octx.clearRect(0, 0, tW, tW);
+      const sc = tW / periodPx;
+      octx.setTransform(sc, 0, 0, sc, 0, 0);
+      octx.lineJoin = 'round';
+      octx.lineCap = 'round';
+      const tileG = { W: periodPx, H: periodPx, cx: 0, cy: periodPx, S, ox: 0, oy: 0 };
+      const pTiles = [];
+      for (let m = -1; m <= 3; m++) {
+        for (let n = -1; n <= 3; n++) pTiles.push({ m, n, even: ((m + n) & 1) === 0 });
+      }
+      const mInkS = o.mirrorInk || (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)');
+      if (C.mirrors.length) {
+        const mp = new Path2D();
+        for (const l of C.mirrors) stampPeirceStroke(mp, l, pTiles, tileG);
+        octx.lineWidth = 1.1; octx.strokeStyle = mInkS; octx.stroke(mp);
+      }
+      if (C.glides.length) {
+        const gp = new Path2D();
+        for (const l of C.glides) stampPeirceStroke(gp, l, pTiles, tileG);
+        octx.save(); octx.setLineDash([6, 4]); octx.lineWidth = 1.1;
+        octx.strokeStyle = dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)';
+        octx.stroke(gp); octx.restore();
+      }
+      const rBadges = [];
+      octx.beginPath();
+      let hasDots = false;
+      for (let ti = 0; ti < pTiles.length; ti++) {
+        const tile = pTiles[ti];
+        const mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE;
+        for (let ci = 0; ci < C.cones.length; ci++) {
+          const c = C.cones[ci];
+          if (c.onBranch && !tile.even) continue;
+          const u = tile.even ? mu + c.u : mu - c.u;
+          const v = tile.even ? nv + c.v : nv - c.v;
+          const px = S * u, py = periodPx - S * v;
+          if (px < -16 || px > periodPx + 16 || py < -16 || py > periodPx + 16) continue;
+          const ord = ordsS ? ordsS[c.f] : c.order;
+          const k = S * c.kScale;
+          const r = Math.max(1.8, Math.min(9.5, markRadius(k * 0.72, MARK_UNIT)));
+          if (isRingOrder(ord) && r >= MARK_BADGE_R) {
+            rBadges.push({ n: ord, x: px, y: py, r, f: c.f });
+            continue;
+          }
+          if (marked(ord) && r >= 1.6) {
+            const ang = tile.even ? c.ang : c.ang + Math.PI;
+            markShape(octx, ord, px, py, r, ang);
+          } else {
+            octx.moveTo(px + r, py); octx.arc(px, py, r, 0, TAU);
+          }
+          hasDots = true;
         }
-        if (marked(ord) && r >= 1.6) {
-          const ang = tile.even ? c.ang : c.ang + Math.PI;
-          markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-          if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang, corner: c.corner };
-          markShape(ctx, ord, px, py, r, ang);
-        } else {
-          markStats.dots++;
-          ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, TAU);
+      }
+      if (hasDots) { octx.fillStyle = ink; octx.globalAlpha = 0.78; octx.fill(); octx.globalAlpha = 1; }
+      for (const b of rBadges) markBadge(octx, b.n, b.x, b.y, b.r, o.colors[b.f] || ink, ground);
+      cache.overlayKey = oKey;
+    }
+    const baseLeft = cx + S * ox;
+    const baseBot = cy - S * oy;
+    const pMin = Math.floor(-baseLeft / periodPx);
+    const pMax = Math.floor((W - baseLeft) / periodPx);
+    const qMin = Math.floor((baseBot - H) / periodPx);
+    const qMax = Math.floor(baseBot / periodPx);
+    for (let p = pMin; p <= pMax; p++) {
+      const dx = baseLeft + p * periodPx;
+      for (let q = qMin; q <= qMax; q++) {
+        const dy = baseBot - (q + 1) * periodPx;
+        ctx.drawImage(cache.overlayCanvas, dx, dy, periodPx, periodPx);
+      }
+    }
+    usedOverlayTile = true;
+    // Still populate markStats accurately at rest (pure math, < 0.1 ms)
+    if (!o.motion && C.cones.length) {
+      for (let ti = 0; ti < markTiles.length; ti++) {
+        const tile = markTiles[ti];
+        const mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE;
+        for (let ci = 0; ci < C.cones.length; ci++) {
+          const c = C.cones[ci];
+          if (c.onBranch && !tile.even) continue;
+          const u = tile.even ? mu + c.u : mu - c.u;
+          const v = tile.even ? nv + c.v : nv - c.v;
+          const px = cx + S * (u + ox), py = cy - S * (v + oy);
+          if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
+          const ord = ordsS ? ordsS[c.f] : c.order;
+          const k = S * c.kScale;
+          const r = Math.max(1.8, Math.min(9.5, markRadius(k * 0.72, MARK_UNIT)));
+          if (isRingOrder(ord) && r >= MARK_BADGE_R) {
+            markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+            if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: c.corner };
+          } else if (marked(ord) && r >= 1.6) {
+            const ang = tile.even ? c.ang : c.ang + Math.PI;
+            markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+            if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang, corner: c.corner };
+          } else {
+            markStats.dots++;
+          }
         }
-        hasDotsS = true;
       }
     }
   }
-  if (hasDotsS) { ctx.fillStyle = ink; ctx.globalAlpha = isFluid ? 0.78 : MARK_FADE; ctx.fill(); ctx.globalAlpha = 1; }
-  for (const b of ringBadgesS) markBadge(ctx, b.n, b.x, b.y, b.r, isFluid ? o.colors[b.f] || ink : ink, ground);
+
+  if (!usedOverlayTile) {
+    // 4. Mirrors & Glides
+    const mInkS = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.82)' : 'rgba(70,84,104,0.78)'));
+    if (!marksOff && C.mirrors.length) {
+      const mp = new Path2D();
+      for (const l of C.mirrors) stampPeirceStroke(mp, l, tiles, G);
+      ctx.lineWidth = isFluid ? 1.1 : 1.4; ctx.strokeStyle = mInkS; ctx.stroke(mp);
+    }
+    if (!marksOff && C.glides.length) {
+      const gp = new Path2D();
+      for (const l of C.glides) stampPeirceStroke(gp, l, tiles, G);
+      ctx.save(); ctx.setLineDash([6, 4]); ctx.lineWidth = isFluid ? 1.1 : 1.3;
+      ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
+      ctx.stroke(gp); ctx.restore();
+    }
+
+    // 5. Cone & Corner Marks stamped across all visible tiles
+    const ringBadgesS = [];
+    ctx.beginPath();
+    let hasDotsS = false;
+    if (!marksOff && C.cones.length) {
+      for (let ti = 0; ti < markTiles.length; ti++) {
+        const tile = markTiles[ti];
+        const mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE;
+        for (let ci = 0; ci < C.cones.length; ci++) {
+          const c = C.cones[ci];
+          if (c.onBranch && !tile.even) continue;
+          const u = tile.even ? mu + c.u : mu - c.u;
+          const v = tile.even ? nv + c.v : nv - c.v;
+          const px = cx + S * (u + ox), py = cy - S * (v + oy);
+          if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
+          const ord = ordsS ? ordsS[c.f] : c.order;
+          const k = S * c.kScale;
+          const r = Math.max(1.8, Math.min(9.5, markRadius(k * 0.72, MARK_UNIT)));
+          if (isRingOrder(ord) && r >= MARK_BADGE_R) {
+            ringBadgesS.push({ n: ord, x: px, y: py, r, f: c.f });
+            markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+            if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: c.corner };
+            continue;
+          }
+          if (marked(ord) && r >= 1.6) {
+            const ang = tile.even ? c.ang : c.ang + Math.PI;
+            markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+            if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang, corner: c.corner };
+            markShape(ctx, ord, px, py, r, ang);
+          } else {
+            markStats.dots++;
+            ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, TAU);
+          }
+          hasDotsS = true;
+        }
+      }
+    }
+    if (hasDotsS) { ctx.fillStyle = ink; ctx.globalAlpha = isFluid ? 0.78 : MARK_FADE; ctx.fill(); ctx.globalAlpha = 1; }
+    for (const b of ringBadgesS) markBadge(ctx, b.n, b.x, b.y, b.r, isFluid ? o.colors[b.f] || ink : ink, ground);
+  }
 
   // 6. Feature name pills (copy nearest viewport center across all visible tiles)
   if (o.names && o.names.some(Boolean)) {

@@ -436,11 +436,11 @@ test('lazy WebGL2 setup, domain baking, simulation step, render, and context los
     assert.equal(f.isReady(), true);
     assert.equal(f.isActive(), true);
     assert.equal(env.createdCanvas.style.visibility, '');
-    assert.equal(env.events.programsCompiled, 29);      // (25 of the fluid's own, and the four of the sparks)
-    assert.equal(env.events.uniformBlockBindings, 8);
+    // Lightweight init compiles 0 2D shaders upfront (so spherical domains skip all 2D H/E shaders & FBOs!)
+    assert.equal(env.events.programsCompiled, 0);
     assert.equal(f.stats().format, 'R16F/RG16F/RGBA16F');
 
-    // Set hyperbolic domain (preserve: false) -> uploads walls, bakes fold LUTs, triggers fallback burst
+    // Set hyperbolic domain (preserve: false) -> lazily batch-compiles 20 active 2D+spark programs, uploads walls, bakes fold LUTs, triggers fallback burst
     const wall = {
       w: [0.5, 0, Math.hypot(1, 0.5)],
       g: [1, 0, 0, 0, 1, 0, 0, 0, 1],
@@ -449,6 +449,8 @@ test('lazy WebGL2 setup, domain baking, simulation step, render, and context los
     };
     const hDomain = { kind: 'H', walls: [wall], rBox: 0.9, splatRadius: 0.14 };
     f.setDomain(hDomain, { preserve: false });
+    assert.equal(env.events.programsCompiled, 20);
+    assert.equal(env.events.uniformBlockBindings, 5);
     assert.deepEqual(f.stats().domHalf, [0.9, 0.9]);
     f.setDomain({ ...hDomain, domCenter: [0.01, 0.3], domHalf: [0.27, 0.64] }, { preserve: true, remapM: [1, 0, 0, 0, 1, 0, 0, 0, 1] });
     assert.deepEqual(f.stats().domCenter, [0.01, 0.3]);
@@ -676,15 +678,15 @@ test('batchSplat, fusePasses, and fastDisplay cut FBO passes and cache static hy
     f.step(1 / 60);
     assert.equal(env.events.drawArraysCalls - before, 23);
 
-    // fastDisplay uses 12-gon chord mesh (30 verts), UHP quad (6 verts), and caches static uvDom on frame 2
+    // fastDisplay uses 12-gon chord mesh (30 verts), UHP quad (6 verts), and caches static uvDom right on frame 1 of a fresh domain!
     setFlags({ 'fluid.fastDisplay': true });
     const p2d = picToDomMatrix(m, dom);
     drawVerts.length = 0;
     f.render({ W: 800, H: 600, dpr: 2, chart: 'disc', picToDom: p2d, dark: false });
-    assert.deepEqual(drawVerts, [30]); // frame 1: live fast display
+    assert.deepEqual(drawVerts, [30, 30]); // frame 1 of fresh domain: bake uvDom FBO + cached draw (inside GRACE_FRAMES!)
     drawVerts.length = 0;
     f.render({ W: 800, H: 600, dpr: 2, chart: 'disc', picToDom: p2d, dark: false });
-    assert.deepEqual(drawVerts, [30, 30]); // frame 2: bake uvDom FBO + cached draw
+    assert.deepEqual(drawVerts, [30]); // frame 2: cached draw only (zero fold!)
     drawVerts.length = 0;
     f.render({ W: 800, H: 600, dpr: 2, chart: 'disc', picToDom: p2d, dark: false });
     assert.deepEqual(drawVerts, [30]); // frame 3: cached draw only (zero fold!)

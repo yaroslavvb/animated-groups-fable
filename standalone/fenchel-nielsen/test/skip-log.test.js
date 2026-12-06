@@ -127,6 +127,36 @@ test('skip-log: zero-skip fast path writes nothing, non-zero skips record deltas
   logger.close();
 });
 
+test('skip-log: reads real vsync.js handoverMs { usual, worst }, ev.handedMs, and array slowFrames accurately', () => {
+  const storage = makeMemoryStorage();
+  const syncState = {
+    skips: 2,
+    fps: 58.1,
+    clockHz: 60,
+    by: 'handover',
+    handoverMs: { usual: 1.4, worst: 16.8 },
+    slowFrames: [{ ms: 9.2, what: 'disc.draw' }, { ms: 16.8, what: 'fluid.render' }],
+    events: [
+      { cause: "handed over 11.4 ms after the frame's time", handedMs: 11.4 },
+      { cause: "handed over 16.8 ms after the frame's time", handedMs: 16.8 },
+    ],
+  };
+  const logger = createSkipLogger({
+    storage,
+    now: () => 5000,
+    flushDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getView: () => ({ sig: '*532', kind: 'S', print: 'chain', chart: 'peirce', zoom: 1, tier: 0, playing: false, url: '#k=*532&chart=peirce' }),
+  });
+  const entry = logger.flush('manual');
+  assert.ok(entry);
+  assert.equal(entry.maxHandoverMs, 16.8);
+  assert.equal(entry.slowFrames, 2);
+  assert.equal(entry.skips, 2);
+  logger.close();
+});
+
 test('skip-log-server: accepts POST /log, persists JSONL, and serves GET /reports + HTML dashboard', async () => {
   const tmpFile = path.join(os.tmpdir(), `fn-skip-log-test-${Date.now()}.jsonl`);
   const { server } = createSkipLogServer({ filePath: tmpFile });

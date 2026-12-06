@@ -3542,8 +3542,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let domHx = 0.96;
   let domHy = 0.96;
   let domainSeq = 0;
+  let bakedDomainSeq = -1;
   let staticUvStreak = 0;
   let staticUvValid = false;
+  let resources2DReady = false;
+  let rgba32fNearestCap = false;
   const staticUvKey = new Float64Array(22);
   let cuspVisValid = false;
   let cuspWarmupFrames = 0;
@@ -3563,59 +3566,84 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let sphereFoldDyeTex = null;
   let sphereFoldDomainKey = null;
 
-  function compileProgram(vsSrc, fsSrc, uboOpts = false) {
-    const usesWallUbo = typeof uboOpts === 'boolean' ? uboOpts : !!(uboOpts && uboOpts.wall);
-    const usesSplatUbo = !!(uboOpts && typeof uboOpts === 'object' && uboOpts.splat);
-    const prog = gl.createProgram();
-    const vs = gl.createShader(gl.VERTEX_SHADER);
-    const fs = gl.createShader(gl.FRAGMENT_SHADER);
-    gl.shaderSource(vs, vsSrc);
-    gl.compileShader(vs);
-    if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
-      const msg = gl.getShaderInfoLog(vs) || 'vs compile error';
-      gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteProgram(prog);
-      throw new Error(msg);
-    }
-    gl.shaderSource(fs, fsSrc);
-    gl.compileShader(fs);
-    if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
-      const msg = gl.getShaderInfoLog(fs) || 'fs compile error';
-      gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteProgram(prog);
-      throw new Error(msg);
-    }
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      const msg = gl.getProgramInfoLog(prog) || 'link error';
-      gl.deleteProgram(prog);
-      throw new Error(msg);
-    }
-    if (usesWallUbo) {
-      const idx = gl.getUniformBlockIndex(prog, 'WallBlock');
-      if (idx !== gl.INVALID_INDEX && idx !== undefined) {
-        gl.uniformBlockBinding(prog, idx, 0);
+  function compileProgramBatch(specs) {
+    const staged = specs.map(([vsSrc, fsSrc, uboOpts = false]) => {
+      const usesWallUbo = typeof uboOpts === 'boolean' ? uboOpts : !!(uboOpts && uboOpts.wall);
+      const usesSplatUbo = !!(uboOpts && typeof uboOpts === 'object' && uboOpts.splat);
+      const prog = gl.createProgram();
+      const vs = gl.createShader(gl.VERTEX_SHADER);
+      const fs = gl.createShader(gl.FRAGMENT_SHADER);
+      gl.shaderSource(vs, vsSrc);
+      gl.compileShader(vs);
+      gl.shaderSource(fs, fsSrc);
+      gl.compileShader(fs);
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      return { prog, vs, fs, usesWallUbo, usesSplatUbo };
+    });
+    const out = [];
+    try {
+      for (let s = 0; s < staged.length; s++) {
+        const st = staged[s];
+        const { prog, vs, fs, usesWallUbo, usesSplatUbo } = st;
+        const linked = gl.getProgramParameter(prog, gl.LINK_STATUS);
+        if (!linked) {
+          const vsOk = gl.getShaderParameter(vs, gl.COMPILE_STATUS);
+          const fsOk = gl.getShaderParameter(fs, gl.COMPILE_STATUS);
+          const msg = !vsOk ? (gl.getShaderInfoLog(vs) || 'vs compile error')
+            : !fsOk ? (gl.getShaderInfoLog(fs) || 'fs compile error')
+            : (gl.getProgramInfoLog(prog) || 'link error');
+          throw new Error(msg);
+        }
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        st.vs = null;
+        st.fs = null;
+        if (usesWallUbo) {
+          const idx = gl.getUniformBlockIndex(prog, 'WallBlock');
+          if (idx !== gl.INVALID_INDEX && idx !== undefined) gl.uniformBlockBinding(prog, idx, 0);
+        }
+        if (usesSplatUbo) {
+          const idx = gl.getUniformBlockIndex(prog, 'SplatBlock');
+          if (idx !== gl.INVALID_INDEX && idx !== undefined) gl.uniformBlockBinding(prog, idx, 1);
+        }
+        const u = {};
+        const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+        for (let i = 0; i < count; i++) {
+          const info = gl.getActiveUniform(prog, i);
+          if (!info) continue;
+          const base = info.name.replace(/\[0\]$/, '');
+          u[base] = gl.getUniformLocation(prog, info.name);
+          if (info.name !== base) u[info.name] = u[base];
+        }
+        out.push({ prog, u });
       }
-    }
-    if (usesSplatUbo) {
-      const idx = gl.getUniformBlockIndex(prog, 'SplatBlock');
-      if (idx !== gl.INVALID_INDEX && idx !== undefined) {
-        gl.uniformBlockBinding(prog, idx, 1);
+    } catch (err) {
+      for (const st of staged) {
+        if (st.vs) gl.deleteShader(st.vs);
+        if (st.fs) gl.deleteShader(st.fs);
+        if (st.prog) gl.deleteProgram(st.prog);
       }
+      throw err;
     }
-    const u = {};
-    const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < count; i++) {
-      const info = gl.getActiveUniform(prog, i);
-      if (!info) continue;
-      const base = info.name.replace(/\[0\]$/, '');
-      u[base] = gl.getUniformLocation(prog, info.name);
-      if (info.name !== base) u[info.name] = u[base];
-    }
-    return { prog, u };
+    return out;
   }
+
+  function compileProgram(vsSrc, fsSrc, uboOpts = false) {
+    return compileProgramBatch([[vsSrc, fsSrc, uboOpts]])[0];
+  }
+
+  // Lazy getters for legacy / non-fused / rare fallback shader programs (zero startup compile cost!)
+  const ensureRemapP = () => (remapP || (remapP = compileProgram(QUAD_VS, REMAP_FS, { wall: true })));
+  const ensureSplatVelP = () => (splatVelP || (splatVelP = compileProgram(QUAD_VS, SPLAT_VEL_FS)));
+  const ensureSplatDyeP = () => (splatDyeP || (splatDyeP = compileProgram(QUAD_VS, SPLAT_DYE_FS)));
+  const ensureSyncDyeP = () => (syncDyeP || (syncDyeP = compileProgram(QUAD_VS, SYNC_DYE_FS)));
+  const ensureClearP = () => (clearP || (clearP = compileProgram(QUAD_VS, CLEAR_PRESSURE_FS)));
+  const ensureSeepDyeP = () => (seepDyeP || (seepDyeP = compileProgram(QUAD_VS, SEEP_DYE_FS)));
+  const ensureDisplayP = () => (displayP || (displayP = compileProgram(QUAD_VS, DISPLAY_FS, { wall: true })));
+  const ensureDisplayHP = () => (displayHP || (displayHP = compileProgram(DISPLAY_VS, DISPLAY_H_FS, { wall: true })));
+  const ensureDisplaySP = () => (displaySP || (displaySP = compileProgram(DISPLAY_VS, DISPLAY_S_FS)));
 
   function probeFormat(internalFormat, format, type, filter) {
     const tex = gl.createTexture();
@@ -3682,6 +3710,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   /** The ink's grid, made anew at another size (preserving live ink/sparks when `preserve` is true). True when it changed. */
   function setDyeGrid(res, preserve = false) {
     if (!gl || !ready || lost || res === DYE_RES) return false;
+    if (!resources2DReady) {
+      DYE_RES = res;
+      return true;
+    }
+    if (preserve) ensureRemapP();
     const canKeep = !!(preserve && dyeFbo && remapP && currentDomain && (currentDomain.kind === 'H' || currentDomain.kind === 'E'));
     const oldDyeRead = canKeep ? dyeFbo.read : null;
     const oldSparkInk = (canKeep && sparkOk && sparkInkFbo && sparkGlowUntil > 0) ? sparkInkFbo : null;
@@ -3778,7 +3811,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
 
   function clearAllFbos() {
-    if (!gl || !ready) return;
+    if (!gl || !ready || !resources2DReady) return;
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
     gl.clearColor(0, 0, 0, 0);
@@ -3840,47 +3873,17 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     simIsFloat = rgba16f;
 
     simFormatName = rgba16f ? (rg16f && r16f ? 'R16F/RG16F/RGBA16F' : 'RGBA16F') : 'RGBA8';
-
-    bakeFoldP = compileProgram(QUAD_VS, BAKE_FOLD_LUT_FS, { wall: true });
-    remapP = compileProgram(QUAD_VS, REMAP_FS, { wall: true });
-    splatVelP = compileProgram(QUAD_VS, SPLAT_VEL_FS);
-    splatDyeP = compileProgram(QUAD_VS, SPLAT_DYE_FS);
-    batchSplatVelP = compileProgram(QUAD_VS, BATCH_SPLAT_VEL_FS, { splat: true });
-    batchSplatDyeP = compileProgram(QUAD_VS, BATCH_SPLAT_DYE_FS, { splat: true });
-    syncVelP = compileProgram(QUAD_VS, SYNC_VEL_FS);
-    syncDyeP = compileProgram(QUAD_VS, SYNC_DYE_FS);
-    curlP = compileProgram(QUAD_VS, CURL_FS);
-    vorticityP = compileProgram(QUAD_VS, VORTICITY_FS);
-    divP = compileProgram(QUAD_VS, DIVERGENCE_FS);
-    clearP = compileProgram(QUAD_VS, CLEAR_PRESSURE_FS);
-    pressureP = compileProgram(QUAD_VS, PRESSURE_FS);
-    gradSubP = compileProgram(QUAD_VS, GRAD_SUB_FS);
-    advectVelP = compileProgram(QUAD_VS, ADVECT_VEL_FS);
-    advectDyeP = compileProgram(QUAD_VS, ADVECT_DYE_FS);
-    macCormackDyeP = compileProgram(QUAD_VS, MACCORMACK_DYE_FS);
-    seepDyeP = compileProgram(QUAD_VS, SEEP_DYE_FS);
-    displayP = compileProgram(QUAD_VS, DISPLAY_FS, { wall: true });
-    displayHP = compileProgram(DISPLAY_VS, DISPLAY_H_FS, { wall: true });
-    displayHFastP = compileProgram(DISPLAY_VS, DISPLAY_H_FAST_FS, { wall: true });
-    bakeDisplayUvP = compileProgram(DISPLAY_VS, BAKE_DISPLAY_UV_FS, { wall: true });
-    displayCachedHP = compileProgram(DISPLAY_VS, DISPLAY_CACHED_H_FS);
-    displayEP = compileProgram(DISPLAY_VS, DISPLAY_E_FS);
-    displaySP = compileProgram(DISPLAY_VS, DISPLAY_S_FS);
-    // (the sparks: without a grid of whole floats that can be drawn to, or if their shaders do not build, there are none)
+    rgba32fNearestCap = rgba32fNearest;
+    velFmtNow = velFmt; scalarFmtNow = scalarFmt; dyeFmtNow = dyeFmt; lutFmtNow = lutFmt;
+    resources2DReady = false;
     sparkOk = false;
     sparkLit = false;
+    bakeFoldP = remapP = splatVelP = splatDyeP = batchSplatVelP = batchSplatDyeP = syncVelP = syncDyeP = null;
+    curlP = vorticityP = divP = clearP = pressureP = gradSubP = advectVelP = advectDyeP = macCormackDyeP = seepDyeP = null;
+    displayP = displayHP = displayHFastP = bakeDisplayUvP = displayCachedHP = displayEP = displaySP = null;
     sparkUpdateP = sparkDrawP = sparkFadeP = sparkLitP = null;
-    if (rgba32fNearest) {
-      try {
-        sparkUpdateP = compileProgram(QUAD_VS, SPARK_UPDATE_FS);
-        sparkDrawP = compileProgram(SPARK_DRAW_VS, SPARK_DRAW_FS);
-        sparkFadeP = compileProgram(QUAD_VS, SPARK_FADE_FS);
-        sparkLitP = compileProgram(QUAD_VS, SPARK_LIT_FS);
-        sparkOk = true;
-      } catch {
-        sparkOk = false;
-      }
-    }
+    velFbo = dyeFbo = dyeTmpFbo = pressureFbo = divFbo = curlFbo = foldSimFbo = foldDyeFbo = null;
+    sparkStateFbo = sparkInkFbo = litFbo = null;
 
     emptyVao = gl.createVertexArray();
     wallUbo = gl.createBuffer();
@@ -3893,33 +3896,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, splatUbo);
     gl.bindBuffer(gl.UNIFORM_BUFFER, null);
 
-    velFbo = createDoubleFbo(SIM_RES, SIM_RES, velFmt.internal, velFmt.format, velFmt.type, velFmt.filter);
-    velFmtNow = velFmt; scalarFmtNow = scalarFmt; dyeFmtNow = dyeFmt; lutFmtNow = lutFmt;
     sphereGL = null;
     cuspGL = null;
-    dyeFbo = createDoubleFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
-    dyeTmpFbo = createFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
-    pressureFbo = createDoubleFbo(SIM_RES, SIM_RES, scalarFmt.internal, scalarFmt.format, scalarFmt.type, scalarFmt.filter);
-    divFbo = createFbo(SIM_RES, SIM_RES, scalarFmt.internal, scalarFmt.format, scalarFmt.type, gl.NEAREST);
-    curlFbo = createFbo(SIM_RES, SIM_RES, scalarFmt.internal, scalarFmt.format, scalarFmt.type, scalarFmt.filter);
-    foldSimFbo = createFbo(SIM_RES, SIM_RES, lutFmt.internal, lutFmt.format, lutFmt.type, gl.NEAREST);
-    foldDyeFbo = createFbo(DYE_RES, DYE_RES, lutFmt.internal, lutFmt.format, lutFmt.type, gl.NEAREST);
-    sparkStateFbo = sparkInkFbo = litFbo = null;
-    if (sparkOk) {
-      // (a card that will not make them leaves the Jets without sparks, not the page without ink)
-      try {
-        sparkStateFbo = createDoubleFbo(SPARK_N, 1, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
-        sparkInkFbo = createFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
-        litFbo = createFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
-        sparkKill();
-      } catch {
-        sparkOk = false;
-        sparkLit = false;
-      }
-    }
     displayUvFbo = null;
     staticUvStreak = 0;
     staticUvValid = false;
+    bakedDomainSeq = -1;
     lastWrittenFbo = null;
     lastWrittenIsFloat = false;
     sphereFoldSimTex = null;
@@ -3933,6 +3915,78 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     ready = true;
     if (perfHooks && typeof perfHooks.registerGl === 'function') perfHooks.registerGl('fluid', gl);
     if (onGlChange) onGlChange(gl);
+    return true;
+  }
+
+  // Lazily compile active 2D (H/E) shaders in ONE parallel batch and allocate 2D FBOs only when entering H or E.
+  // Opening a spherical orbifold in Fluid/Jets skips all 29 H/E shaders & 13 2D FBOs completely!
+  function ensure2DResources() {
+    if (resources2DReady) return true;
+    if (!gl || !ready || lost) return false;
+    const velFmt = velFmtNow, scalarFmt = scalarFmtNow, dyeFmt = dyeFmtNow, lutFmt = lutFmtNow;
+    const coreSpecs = [
+      [QUAD_VS, BAKE_FOLD_LUT_FS, { wall: true }],
+      [QUAD_VS, BATCH_SPLAT_VEL_FS, { splat: true }],
+      [QUAD_VS, BATCH_SPLAT_DYE_FS, { splat: true }],
+      [QUAD_VS, SYNC_VEL_FS],
+      [QUAD_VS, CURL_FS],
+      [QUAD_VS, VORTICITY_FS],
+      [QUAD_VS, DIVERGENCE_FS],
+      [QUAD_VS, PRESSURE_FS],
+      [QUAD_VS, GRAD_SUB_FS],
+      [QUAD_VS, ADVECT_VEL_FS],
+      [QUAD_VS, ADVECT_DYE_FS],
+      [QUAD_VS, MACCORMACK_DYE_FS],
+      [DISPLAY_VS, DISPLAY_H_FAST_FS, { wall: true }],
+      [DISPLAY_VS, BAKE_DISPLAY_UV_FS, { wall: true }],
+      [DISPLAY_VS, DISPLAY_CACHED_H_FS],
+      [DISPLAY_VS, DISPLAY_E_FS],
+    ];
+    [
+      bakeFoldP, batchSplatVelP, batchSplatDyeP, syncVelP,
+      curlP, vorticityP, divP, pressureP, gradSubP,
+      advectVelP, advectDyeP, macCormackDyeP,
+      displayHFastP, bakeDisplayUvP, displayCachedHP, displayEP,
+    ] = compileProgramBatch(coreSpecs);
+
+    sparkOk = false;
+    sparkLit = false;
+    sparkUpdateP = sparkDrawP = sparkFadeP = sparkLitP = null;
+    if (rgba32fNearestCap) {
+      try {
+        [sparkUpdateP, sparkDrawP, sparkFadeP, sparkLitP] = compileProgramBatch([
+          [QUAD_VS, SPARK_UPDATE_FS],
+          [SPARK_DRAW_VS, SPARK_DRAW_FS],
+          [QUAD_VS, SPARK_FADE_FS],
+          [QUAD_VS, SPARK_LIT_FS],
+        ]);
+        sparkOk = true;
+      } catch {
+        sparkOk = false;
+      }
+    }
+
+    velFbo = createDoubleFbo(SIM_RES, SIM_RES, velFmt.internal, velFmt.format, velFmt.type, velFmt.filter);
+    dyeFbo = createDoubleFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
+    dyeTmpFbo = createFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
+    pressureFbo = createDoubleFbo(SIM_RES, SIM_RES, scalarFmt.internal, scalarFmt.format, scalarFmt.type, scalarFmt.filter);
+    divFbo = createFbo(SIM_RES, SIM_RES, scalarFmt.internal, scalarFmt.format, scalarFmt.type, gl.NEAREST);
+    curlFbo = createFbo(SIM_RES, SIM_RES, scalarFmt.internal, scalarFmt.format, scalarFmt.type, scalarFmt.filter);
+    foldSimFbo = createFbo(SIM_RES, SIM_RES, lutFmt.internal, lutFmt.format, lutFmt.type, gl.NEAREST);
+    foldDyeFbo = createFbo(DYE_RES, DYE_RES, lutFmt.internal, lutFmt.format, lutFmt.type, gl.NEAREST);
+    sparkStateFbo = sparkInkFbo = litFbo = null;
+    if (sparkOk) {
+      try {
+        sparkStateFbo = createDoubleFbo(SPARK_N, 1, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+        sparkInkFbo = createFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
+        litFbo = createFbo(DYE_RES, DYE_RES, dyeFmt.internal, dyeFmt.format, dyeFmt.type, dyeFmt.filter);
+        sparkKill();
+      } catch {
+        sparkOk = false;
+        sparkLit = false;
+      }
+    }
+    resources2DReady = true;
     return true;
   }
 
@@ -4021,15 +4075,18 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     e.preventDefault();
     lost = true;
     ready = false;
+    resources2DReady = false;
     active = false;
     sphereGL = null;
     cuspGL = null;
+    remapP = splatVelP = splatDyeP = syncDyeP = clearP = seepDyeP = displayP = displayHP = displaySP = null;
     sphereFoldSimTex = null;
     sphereFoldDyeTex = null;
     sphereFoldDomainKey = null;
     displayUvFbo = null;
     staticUvValid = false;
     staticUvStreak = 0;
+    bakedDomainSeq = -1;
     cuspVisValid = false;
     cuspWarmupFrames = 0;
     lastWrittenFbo = null;
@@ -4422,6 +4479,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
 
   function runRemap(oldDomain, newDomain, remapM) {
+    ensureRemapP();
     const oldWallCount = Math.min(MAX_FLUID_WALLS, oldDomain.walls ? oldDomain.walls.length : 0);
     const oldBox = domainBox(oldDomain);
     const newBox = domainBox(newDomain);
@@ -4462,7 +4520,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
 
   function runRemapE(remap) {
-    if (!remap || !remapP) return;
+    if (!remap) return;
+    ensureRemapP();
+    if (!remapP) return;
     const { U, Uinv } = remap;
     gl.useProgram(remapP.prog);
     if (remapP.u.uMode !== undefined && remapP.u.uMode !== null) {
@@ -4707,6 +4767,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
 
   function runSyncDye() {
+    ensureSyncDyeP();
     const mode = modeOfDomain(currentDomain);
     gl.useProgram(syncDyeP.prog);
     gl.uniform1i(syncDyeP.u.uDye, dyeFbo.read.attach(0));
@@ -4787,6 +4848,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
   function applySplatPacket(pkt) {
     if (!pkt || !currentDomain || pkt.kind !== currentDomain.kind) return;
+    ensureSplatVelP();
+    ensureSplatDyeP();
     const radius = pkt.radius || currentDomain.splatRadius || 0.14;
     const color = pkt.color || [0.3, 0.85, 0.8];
     // (a jet's ink is a finer thread than the push that carries it)
@@ -5405,6 +5468,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       const canPreserveE = !!(preserve && oldDomain && oldDomain.kind === 'E' && domain.kind === 'E');
       const canPreserveS = !!(preserve && oldDomain && oldDomain.kind === 'S' && domain.kind === 'S' && oldDomain.key === domain.key);
       if (domain.kind !== 'S') {
+        if (!ensure2DResources()) return;
         const wantDyeRes = wantAdaptiveDyeRes(domain, lastRenderChart, lastRenderZoom);
         setDyeGrid(wantDyeRes, canPreserveH || canPreserveE);
       }
@@ -5617,6 +5681,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         return ok;
       }
 
+      if (currentDomain.kind !== 'S' && !ensure2DResources()) return false;
       setPassState();
 
       const kIters = stepOpts && Number.isFinite(stepOpts.pressureIters)
@@ -5720,6 +5785,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         blit(divFbo.fbo, SIM_RES, SIM_RES);
 
         if (!useFuse) {
+          ensureClearP();
           gl.useProgram(clearP.prog);
           gl.uniform1i(clearP.u.uPressure, pressureFbo.read.attach(0));
           gl.uniform1i(clearP.u.uRes, SIM_RES);
@@ -5839,6 +5905,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         } else {
           blit(dyeFbo.write.fbo, DYE_RES, DYE_RES);
 
+          ensureSyncDyeP();
           gl.useProgram(syncDyeP.prog);
           gl.uniform1i(syncDyeP.u.uDye, dyeFbo.write.attach(0));
           gl.uniform1i(syncDyeP.u.uFoldDye, attachFoldDye(1));
@@ -5868,6 +5935,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         }
 
         if (!useFuse && effSeep > 0) {
+          ensureSeepDyeP();
           gl.useProgram(seepDyeP.prog);
           gl.uniform1i(seepDyeP.u.uDye, dyeFbo.read.attach(0));
           if (seepDyeP.u.uFoldDye !== undefined && seepDyeP.u.uFoldDye !== null) {
@@ -5950,6 +6018,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const scaleE = args.scaleE ?? (G.Rpx / 2.35);
         const curDpr = wPx / W;
 
+        if (currentDomain.kind !== 'S' && !ensure2DResources()) return false;
         setPassState();
         if (currentDomain.kind !== 'S') {
           const wantDyeRes = wantAdaptiveDyeRes(currentDomain, chart, zoom);
@@ -6027,6 +6096,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         };
 
         if (!flag('fluid.fastDisplay')) {
+          ensureDisplayP();
           gl.bindFramebuffer(gl.FRAMEBUFFER, null);
           if (curVpW !== wPx || curVpH !== hPx) {
             gl.viewport(0, 0, wPx, hPx);
@@ -6199,6 +6269,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           const V = (picToDom && picToDom.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
           mat3Scratch.set(V);
           const meshR = (Rpx + 3.0 / curDpr) / COS_PI_12;
+          ensureDisplaySP();
           gl.useProgram(displaySP.prog);
           setMeshUniforms(displaySP.u, Gs.chartId === 0 ? 1 : 0, meshR, H);
           gl.uniform1i(displaySP.u.uDye, dyeFbo.read.attach(0));
@@ -6288,7 +6359,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           const activeUvFmt = needCuspUv ? displayUvCuspFmt : displayUvFmt;
           if (displayUvFbo && displayUvFbo.isCusp !== needCuspUv) staticUvValid = false;
 
-          if (!shut && canCacheUv && staticUvStreak >= 1 && !staticUvValid && (!isUhp || meshYMax > 0)) {
+          if (!shut && canCacheUv && (staticUvStreak >= 1 || bakedDomainSeq !== domainSeq) && !staticUvValid && (!isUhp || meshYMax > 0)) {
             if (!displayUvFbo || displayUvFbo.w !== wPx || displayUvFbo.h !== hPx || displayUvFbo.isCusp !== needCuspUv) {
               if (displayUvFbo) {
                 gl.deleteFramebuffer(displayUvFbo.fbo);
@@ -6325,6 +6396,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             gl.drawArrays(gl.TRIANGLES, 0, drawVerts);
             if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
             staticUvValid = true;
+            bakedDomainSeq = domainSeq;
           }
 
           gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -6364,7 +6436,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               gl.uniform1i(displayCachedHP.u.uFilter, useBilinear);
               if (displayCachedHP.u.uSimTime !== undefined && displayCachedHP.u.uSimTime !== null) gl.uniform1f(displayCachedHP.u.uSimTime, simTime);
             } else {
-              const dispH = useFastShutter ? displayHFastP : displayHP;
+              const dispH = useFastShutter ? displayHFastP : ensureDisplayHP();
               gl.useProgram(dispH.prog);
               setMeshUniforms(dispH.u, meshMode, meshR, meshYMax);
               gl.uniform1i(dispH.u.uDye, shownDye().attach(0));

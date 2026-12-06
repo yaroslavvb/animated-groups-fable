@@ -375,7 +375,7 @@ test('bare sphere 1 skips fold baking and sync passes, while G > 1 bakes GPU fol
   assert.equal(solver.dyeRes, 1024);
   assert.equal(solver.pressureIters, 14);
   assert.equal(solver.format, 'R16F/RGBA16F');
-  assert.equal(stats.programsCompiled, 15);
+  assert.equal(stats.programsCompiled, 14); // 9 sim + 3 fused dye + display + lean dye fold baker (syncDye/seepDye lazy)
 
   // Bare sphere `1` (|G| == 1): zero fold baking, zero syncVel/syncDye draws
   const m1 = makeModel(parseSignature('1'));
@@ -436,7 +436,7 @@ test('bare sphere 1 skips fold baking and sync passes, while G > 1 bakes GPU fol
 
   solver.clear();
   solver.destroy();
-  assert.equal(stats.deletedPrograms, 15);
+  assert.equal(stats.deletedPrograms, stats.programsCompiled);
   assert.ok(stats.deletedTextures >= 9);
   assert.ok(stats.deletedFbos >= 54);
 });
@@ -469,14 +469,21 @@ test('MRT-6 and MRT-3 shaders compile cleanly and cut cubemap FBO passes from 16
   const solver6 = createSphereFluidGL(gl6, { isPhone: false, perf });
   assert.equal(solver6.hwMrtWidth, 6);
   assert.equal(solver6.mrtWidth(), 6);
-  assert.equal(s6.programsCompiled, 15);
+  assert.equal(s6.programsCompiled, 14);
 
   const m2 = makeModel(parseSignature('2*2'));
   const d2 = buildFluidDomain(m2);
   s6.arrayTextures = 0;
   solver6.setDomain(d2, { preserve: false });
-  assert.equal(s6.drawsByProgram.get('BAKE_FOLD_FS'), 2); // 1 sim array pass + 1 dye array pass (vs 12!)
+  assert.equal(s6.drawsByProgram.get('BAKE_FOLD_FS'), 2); // 1 sim array pass + 1 lean dye array pass (vs 12!)
   assert.equal(s6.arrayTextures, 2);
+
+  // Revisiting a recently baked sphere hits the LRU fold-LUT cache with 0 GPU bake passes!
+  const dStar432 = buildFluidDomain(makeModel(parseSignature('*432')));
+  solver6.setDomain(dStar432, { preserve: false });
+  s6.drawsByProgram.clear();
+  solver6.setDomain(d2, { preserve: false });
+  assert.equal(s6.drawsByProgram.get('BAKE_FOLD_FS') || 0, 0, 'revisiting cached sphere must skip fold-LUT rebake');
 
   // Full fused MRT step with splats: 27 offscreen FBO passes (21 MRT-6 sim + 3x2 MRT-3 dye, vs 162!)
   s6.drawsByProgram.clear();

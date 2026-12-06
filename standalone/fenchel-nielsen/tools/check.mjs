@@ -6866,6 +6866,8 @@ section('the famous ones: desktop, phone, toy, dark, simple', async () => {
   const wp = await F.evaluate(() => [...document.querySelectorAll('.famous-bag[data-cat="wallpapers"] .famous-mini')].map((b) => ({ id: b.dataset.id, text: b.textContent.trim(), seen: b.getClientRects().length > 0 })));
   ok(wp.length === 8 && wp.every((b) => b.seen) && wp.some((b) => b.id === 'wp-o' && b.text === '○') && !wp.some((b) => b.id === 'wp-star-632'), 'the wallpapers\' bag has ○ among its eight, in the place of ∗632', `(${wp.map((b) => b.text).join(' ')})`);
   await F.click('.famous-mini[data-id="wp-o"]'); await rest(F);
+  // (the page opens in Jets since 0f8a3fc2; with fast catalog close/load, torus ○ needs a few frames for its first plume)
+  await waitFrames(F, 4);
   s = await famousSheet(F);
   let fst = await state(F);
   {

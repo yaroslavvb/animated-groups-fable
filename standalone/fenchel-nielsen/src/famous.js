@@ -149,9 +149,16 @@ export function deepOf(hue, sat = 0.74, lum = 0.17) {
  * deep as white letters need (deepOf; ink 100, white). A yellow that deep is mud, an olive or a brown: the yellows,
  * amber to lime (30 to 100 degrees), are filled bright instead, and their letters are dark (ink 12).
  */
+const fillMemo = new Map();
 export function fillOf(hue) {
   const h = ((hue % 360) + 360) % 360;
-  return h >= 30 && h <= 100 ? { light: 50, ink: 12 } : { light: deepOf(h), ink: 100 };
+  const k = Math.round(h * 10);
+  let f = fillMemo.get(k);
+  if (!f) {
+    f = h >= 30 && h <= 100 ? { light: 50, ink: 12 } : { light: deepOf(h), ink: 100 };
+    fillMemo.set(k, f);
+  }
+  return f;
 }
 
 // ------------------------------------------------------------------------------------------------------- the signs
@@ -531,14 +538,41 @@ function signSvg(name) {
  */
 export function createFamous(els, { read, current = () => '', onChoose, onOpen = null, from = null } = {}) {
   let tree = null, open = false, at = null, focusOn = null, laid = null;
+  let lastRoom = null;
+  let bagCache = null;            // { cols, rows, minis: [{ el, entry, hue }], bags: [{ el, cat }] }
+  const trayCache = new Map();    // `${catId}|${cut}` -> { rows, tiles: [{ el, entry }] }
   const dlg = els.dialog, board = els.list;
   const catOf = () => (at ? tree.cats.find((c) => c.id === at) || null : null);
   /** What a hand can press on the board: a bag's symbols and its sign (where it opens), an open bag's keys. */
   const items = () => [...board.querySelectorAll('.famous-mini, .famous-sign:not(:disabled), .famous-tile')];
-  /** The room the board has: the body's, less its own padding. */
-  const room = () => {
+  /** The room the board has: the body's, less its own padding. Cached across opens at the same viewport size to avoid forced sync layout. */
+  const room = (force = false) => {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 0;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 0;
+    if (!force && lastRoom && lastRoom.vw === vw && lastRoom.vh === vh && lastRoom.w > 0 && lastRoom.h > 0) {
+      return lastRoom;
+    }
     const cs = getComputedStyle(els.body), px = (v) => parseFloat(v) || 0;
-    return { w: els.body.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight), h: els.body.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom) };
+    const w = els.body.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
+    const h = els.body.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
+    if (w > 0 && h > 0) lastRoom = { vw, vh, w, h };
+    return { w, h };
+  };
+  const syncKeyHere = (b, e, now, miniHue = null) => {
+    const here = e.live && e.text === now;
+    const was = b.getAttribute('aria-current') === 'true';
+    if (here === was) return;
+    if (here) {
+      b.setAttribute('aria-current', 'true');
+      if (miniHue !== null) fillFor(b, miniHue);
+    } else {
+      b.removeAttribute('aria-current');
+      if (miniHue !== null) {
+        b.style.removeProperty('--on-l');
+        b.style.removeProperty('--on-ink');
+      }
+    }
+    b.setAttribute('aria-label', `${e.sig}, ${e.name}${here ? ': on the page now' : e.live ? '' : ': not drawn on this page. ' + e.why}`);
   };
 
   /** A group: its key, large on a tray (cls famous-tile) or small in a bag (famous-mini). One the page opens is a
@@ -598,10 +632,9 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     });
     return x;
   }
-  /** The board as it stands: the bags, or the trays of one of them. */
+  /** The board as it stands: the bags, or the trays of one of them. Reuses cached DOM trees across opens & category visits. */
   function render() {
     const c = catOf(), now = current(), r = room();
-    board.textContent = '';
     dlg.dataset.level = c ? '1' : '0';
     board.dataset.level = c ? '1' : '0';
     if (!c) {
@@ -610,25 +643,77 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
       board.removeAttribute('data-cat');
       board.style.setProperty('--cols', String(L.cols)); board.style.setProperty('--bag-w', L.bagW + 'px'); board.style.setProperty('--bag-h', L.bagH + 'px'); board.style.setProperty('--mini', L.mini + 'px');
       board.style.removeProperty('--h0'); dlg.style.removeProperty('--h0');
-      let i = 0;
-      for (const n of L.lines) {
-        const row = el('div', 'famous-bag-row');
-        for (const x of tree.cats.slice(i, i + n)) row.append(bag(x, i++, now));
-        board.append(row);
+      if (!bagCache || bagCache.cols !== L.cols) {
+        const rows = [], minis = [], bags = [];
+        let i = 0;
+        for (const n of L.lines) {
+          const row = el('div', 'famous-bag-row');
+          for (const x of tree.cats.slice(i, i + n)) {
+            const b = bag(x, i++, now);
+            bags.push({ el: b, cat: x });
+            const look = lookOf(x.id);
+            const peek = peekOf(x).slice(0, 8);
+            const miniEls = b.querySelectorAll('.famous-mini');
+            for (let j = 0; j < miniEls.length && j < peek.length; j++) {
+              minis.push({ el: miniEls[j], entry: peek[j].entry, hue: look.hue + FAMILY_TURN * Math.min(3, peek[j].k) });
+            }
+            row.append(b);
+          }
+          rows.push(row);
+        }
+        bagCache = { cols: L.cols, rows, minis, bags };
+      } else {
+        for (let i = 0; i < bagCache.minis.length; i++) {
+          const m = bagCache.minis[i];
+          syncKeyHere(m.el, m.entry, now, m.hue);
+        }
+        for (let i = 0; i < bagCache.bags.length; i++) {
+          const bg = bagCache.bags[i];
+          const hasHere = bg.cat.entries.some((e) => e.live && e.text === now);
+          if (hasHere) bg.el.dataset.here = '1';
+          else delete bg.el.dataset.here;
+        }
       }
+      board.replaceChildren(...bagCache.rows);
     } else {
       const look = lookOf(c.id), trays = traysOf(c), L = trayLayout(r.w, r.h, trays);
-      laid = { level: 1, cols: 0, cut: L.rows.map((row) => row.trays.length).join(), key: L.key, fits: L.fits };
+      const cut = L.rows.map((row) => row.trays.length).join();
+      laid = { level: 1, cols: 0, cut, key: L.key, fits: L.fits };
       board.dataset.cat = c.id;
       board.style.setProperty('--h0', String(look.hue)); board.style.setProperty('--tile', L.key + 'px');
       dlg.style.setProperty('--h0', String(look.hue));                       // (the sheet's head glows in the bag's hue)
       fillFor(els.back, look.hue);                                           // (the key back is filled in that hue; the bag's sign is not shown again)
-      const count = { i: 0 }, step = trays.length > 1 ? TRAY_TURN / (trays.length - 1) : 0;
-      for (const row of L.rows) {
-        const line = el('div', 'famous-row'); line.dataset.lines = String(row.lines);
-        for (const ti of row.trays) line.append(trayEl(trays[ti], Math.round(step * ti), row.lines, look.hue, count, now));
-        board.append(line);
+      const cacheKey = `${c.id}|${cut}`;
+      let cached = trayCache.get(cacheKey);
+      if (!cached) {
+        const rows = [], tiles = [];
+        const count = { i: 0 }, step = trays.length > 1 ? TRAY_TURN / (trays.length - 1) : 0;
+        for (const row of L.rows) {
+          const line = el('div', 'famous-row'); line.dataset.lines = String(row.lines);
+          for (const ti of row.trays) {
+            const te = trayEl(trays[ti], Math.round(step * ti), row.lines, look.hue, count, now);
+            const tileEls = te.querySelectorAll('.famous-tile');
+            let idx = 0;
+            trays[ti].lines.forEach((ln) => {
+              ln.forEach((e) => {
+                if (!e) return;
+                if (tileEls[idx]) tiles.push({ el: tileEls[idx], entry: e });
+                idx++;
+              });
+            });
+            line.append(te);
+          }
+          rows.push(line);
+        }
+        cached = { rows, tiles };
+        trayCache.set(cacheKey, cached);
+      } else {
+        for (let i = 0; i < cached.tiles.length; i++) {
+          const t = cached.tiles[i];
+          syncKeyHere(t.el, t.entry, now, null);
+        }
       }
+      board.replaceChildren(...cached.rows);
     }
     els.back.hidden = !c;
     els.body.scrollTop = 0;
@@ -642,8 +727,9 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   }
   /** The window has another size: the bags and the trays are measured again, and laid again where their rows change. */
   function relay() {
+    lastRoom = null;
     if (!open || !tree) return;
-    const c = catOf(), r = room();
+    const c = catOf(), r = room(true);
     if (!c) {
       const L = bagLayout(r.w, r.h, tree.cats.length);
       if (!laid || laid.level !== 0 || laid.cols !== L.cols) { render(); return; }
@@ -816,6 +902,35 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
 
   return {
     open: show, close, back, go, relay,
+    warm: () => {
+      if (!tree) tree = famousTree(read);
+      // Pre-build the 8 bags + 64 mini keys + 8 SVGs off-DOM during idle slack so the first catalog open skips DOM/SVG creation!
+      if (!bagCache && typeof window !== 'undefined' && typeof document !== 'undefined') {
+        const vw = window.innerWidth || 1024, vh = window.innerHeight || 768;
+        const estW = Math.min(vw >= 560 ? 700 : 540, vw) - 28;
+        const estH = (vw >= 700 && vh >= 560 ? Math.min(452, vh - 64) : Math.min(760, vh - 28)) - 76;
+        const L = bagLayout(Math.max(240, estW), Math.max(200, estH), tree.cats.length);
+        const now = current();
+        const rows = [], minis = [], bags = [];
+        let i = 0;
+        for (const n of L.lines) {
+          const row = el('div', 'famous-bag-row');
+          for (const x of tree.cats.slice(i, i + n)) {
+            const b = bag(x, i++, now);
+            bags.push({ el: b, cat: x });
+            const look = lookOf(x.id);
+            const peek = peekOf(x).slice(0, 8);
+            const miniEls = b.querySelectorAll('.famous-mini');
+            for (let j = 0; j < miniEls.length && j < peek.length; j++) {
+              minis.push({ el: miniEls[j], entry: peek[j].entry, hue: look.hue + FAMILY_TURN * Math.min(3, peek[j].k) });
+            }
+            row.append(b);
+          }
+          rows.push(row);
+        }
+        bagCache = { cols: L.cols, rows, minis, bags };
+      }
+    },
     isOpen: () => open,
     tree: () => { if (!tree) tree = famousTree(read); return tree; },
     /** For the checks: where the sheet stands and what it shows. */

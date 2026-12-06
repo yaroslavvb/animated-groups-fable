@@ -255,21 +255,21 @@ test('createFluidGL lazily initializes cusp solver on cusped domains and handles
   try {
     const f = createFluidGL(env.overlayCanvas);
     f.setVisible(true);
-    // Default init compiles only the 25 core programs and the four of the sparks (zero cusp overhead on non-cusped surfaces)
-    assert.equal(env.events.programsCompiled, 29);
+    // Lightweight init compiles 0 2D shaders upfront (spheres skip all H/E shaders & FBOs!)
+    assert.equal(env.events.programsCompiled, 0);
     assert.equal(f.stats().cuspCount, 0);
 
-    // Non-cusped hyperbolic domain keeps cuspGL uninitialized
+    // Non-cusped hyperbolic domain lazily compiles the 20 core 2D+spark programs and keeps cuspGL uninitialized
     const d3333 = buildFluidDomain(makeModel(parseSignature('3333')));
     f.setDomain(d3333, { preserve: false });
-    assert.equal(env.events.programsCompiled, 29);
+    assert.equal(env.events.programsCompiled, 20);
     assert.equal(f.stats().cuspCount, 0);
 
     // Cusped domain (25i) lazily compiles the 17 cusp programs and activates 1 cusp patch
     const m25i = makeModel(parseSignature('25i'));
     const d25i = buildFluidDomain(m25i);
     f.setDomain(d25i, { preserve: false, burst: false });
-    assert.equal(env.events.programsCompiled, 46);
+    assert.equal(env.events.programsCompiled, 37);
     assert.equal(f.stats().cuspCount, 1);
 
     // Feed real Jets packets (jets + deep wells) and step + render across all charts
@@ -374,15 +374,16 @@ test('cusp solver fuses mirror sync + seep, batches splats, reports perfHooks/kn
     f.setDomain(d25i, { preserve: false, burst: false });
     const renderArgs = { W: 800, H: 600, dpr: 2, chart: 'uhp', picToDom: { kind: 'H', M: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, dark: true };
     env.events.drawsByTag.clear();
-    assert.equal(f.render(renderArgs), true); // streak 0 -> direct DISPLAY_H_FAST_FS
-    assert.equal(env.events.drawsByTag.get('BAKE_DISPLAY_UV_FS') || 0, 0);
-    assert.equal(f.render(renderArgs), true); // streak 1 -> bakes RGBA32F displayUvFbo + draws DISPLAY_CACHED_H_FS
+    assert.equal(f.render(renderArgs), true); // frame 1 of fresh domain -> bakes RGBA32F displayUvFbo + draws DISPLAY_CACHED_H_FS immediately
     assert.equal(env.events.drawsByTag.get('BAKE_DISPLAY_UV_FS'), 1);
     assert.equal(env.events.drawsByTag.get('DISPLAY_CACHED_H_FS'), 1);
     assert.equal(env.events.lastDisplayUvUnit, 5, 'uDisplayUv must bind to unit 5 to avoid uCuspDye0..3 on units 1..4');
-    assert.equal(f.render(renderArgs), true); // streak 2 -> reuses cache with 0 rebake!
+    assert.equal(f.render(renderArgs), true); // frame 2 -> reuses cache with 0 rebake!
     assert.equal(env.events.drawsByTag.get('BAKE_DISPLAY_UV_FS'), 1);
     assert.equal(env.events.drawsByTag.get('DISPLAY_CACHED_H_FS'), 2);
+    assert.equal(f.render(renderArgs), true); // frame 3 -> reuses cache with 0 rebake!
+    assert.equal(env.events.drawsByTag.get('BAKE_DISPLAY_UV_FS'), 1);
+    assert.equal(env.events.drawsByTag.get('DISPLAY_CACHED_H_FS'), 3);
 
     // 4. Visibility-gated cusp pacing (fluid.lazyCusp): 23i disc stays 1x, iiii disc staggers velocity
     const m23i = makeModel(parseSignature('23i'));

@@ -297,11 +297,14 @@ export function createSkipLogger(deps = {}) {
       if (!ev) continue;
       const cause = ev.cause || ev.why || ev.kind || 'skip';
       causes[cause] = (causes[cause] || 0) + (Number(ev.n) || 1);
-      const hm = Number(ev.handoverMs ?? ev.lateMs ?? ev.ms ?? 0);
+      const hm = Number(ev.handedMs ?? ev.handoverMs ?? ev.lateMs ?? ev.ms ?? 0);
       if (Number.isFinite(hm) && hm > maxHandoverMs) maxHandoverMs = hm;
     }
-    if (Number.isFinite(st.handoverMs) && st.handoverMs > maxHandoverMs) {
-      maxHandoverMs = st.handoverMs;
+    const stHandover = typeof st.handoverMs === 'object' && st.handoverMs !== null
+      ? Number(st.handoverMs.worst ?? st.handoverMs.usual ?? 0)
+      : Number(st.handoverMs ?? 0);
+    if (Number.isFinite(stHandover) && stHandover > maxHandoverMs) {
+      maxHandoverMs = stHandover;
     }
 
     lastReportedSkips = total;
@@ -323,7 +326,7 @@ export function createSkipLogger(deps = {}) {
       by: st.by || '',
       fps: Number.isFinite(st.fps) ? +st.fps.toFixed(1) : 0,
       hz: Number.isFinite(st.clockHz) ? Math.round(st.clockHz) : 0,
-      slowFrames: Number(st.slowFrames) || 0,
+      slowFrames: Array.isArray(st.slowFrames) ? st.slowFrames.length : (Number(st.slowFrames) || 0),
       maxHandoverMs: +maxHandoverMs.toFixed(2),
       causes,
       actions: activeActionsList(tNow, view),

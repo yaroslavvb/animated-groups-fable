@@ -23,7 +23,7 @@ import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { createFluidLoop } from './fluid-loop.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
-import { SPHERE_CHARTS, SPHERE_CHART_NAMES, sphereChartOf } from './sphere-chart.js';
+import { SPHERE_CHARTS, SPHERE_CHART_NAMES, PEIRCE_TILE, PEIRCE_PERIOD, sphereChartOf } from './sphere-chart.js';
 import { leadUpright, lapOf } from './play.js';
 import { I3, apply, mul, inv, det, rot, frameToward, frameAt, mcross, tx, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, slideRound, horoDist, ORIGIN } from './hyp.js';
 import { keyOf, tileHere, cusped, funnelled, tilesWithin, closedLines, alongFunnel } from './tree.js';
@@ -677,7 +677,7 @@ disc = createDisc($('c2'), {
     request();
     later('pan.address', () => {
       const now = performance.now();
-      if (disc.hasHand() || now - lastPanAddrAt < 350) { touch(); return; }
+      if (disc.hasHand() || disc.moving() || now - lastPanAddrAt < 350) { touch(); return; }
       lastPanAddrAt = now;
       address();
     });
@@ -1359,6 +1359,7 @@ const zipOpenBtn = $('zip-open');
  * the screen keeps clear of it (seen on the live page, Thu 3 Dec 2026: the band lay over Zip and Unzip). --host-foot
  * is how much of the screen's foot it takes: from its head down, 0 where there is no band.
  */
+let lastHostFoot = null;
 function hostFoot() {
   let h = 0;
   try {
@@ -1369,7 +1370,11 @@ function hostFoot() {
       if (r.height > 0 && r.height <= 140 && r.top > H * 0.6 && r.top < H) h = Math.max(h, H - r.top);
     }
   } catch { /* no band, or a browser that cannot say: the view takes the whole screen */ }
-  rootEl.style.setProperty('--host-foot', Math.round(h) + 'px');
+  const next = Math.round(h);
+  if (next !== lastHostFoot) {
+    lastHostFoot = next;
+    rootEl.style.setProperty('--host-foot', next + 'px');
+  }
   return h;
 }
 window.addEventListener('resize', () => { if ((zipView && zipView.isOpen()) || full || (famous && famous.isOpen()) || infoUp()) hostFoot(); }, { passive: true });
@@ -1452,6 +1457,7 @@ function reveal(el) {
 function paneOff() { if (paneOn) { paneOn = false; try { pane.set(null); } catch { /* it draws nothing either way */ } } paneStale = false; times.build = 0; stage2.dataset.pane = '0'; }
 /** The print as the pane takes it: ONE outline for every kind of comma (it lays the copies), in the picture's coordinates. */
 function designOf(raw) {
+  ensureCommas();
   const frames = framesOf(m, print.theta), out = [];
   for (const x of feats) {
     const polys = print.polys[x.i];
@@ -3054,7 +3060,10 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, al
       ideal: idealOut,
     };
   }
-  if (print.corner.length !== extraCorners.length) print.corner = extraCorners.map((p, k) => kaleidoPolys(p, print.cornerSize[k] ?? CORNER_SIZE));
+  if (print.kind === 'commas') {
+    ensureCommas();
+    if (print.corner.length !== extraCorners.length) print.corner = extraCorners.map((p, k) => kaleidoPolys(p, print.cornerSize[k] ?? CORNER_SIZE));
+  }
   scOnlyLines = false;
   scStale = false;
   scMoves = moves;
@@ -3168,20 +3177,36 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
         weave: null,
       };
     }
-    const useSphereGL = sphereChart === 'globe' && !fluidOn && disc.chainGL() && flag('sphere.gl');
-    const skipViewScene = useSphereGL && !!(motion || disc.moving() || glide || play);
+    const useSphereGL = !fluidOn && disc.chainGL() && flag('sphere.gl');
+    const skipViewScene = (useSphereGL || (fluidOn && !marksOn() && !decomposing)) && !!(motion || disc.moving() || glide || play);
     const t1 = performance.now();
     if (skipViewScene) {
       scStale = true;
       times.scene = 0;
     } else {
-      perf.startSpan(spanScene);
-      try {
-        sc = scene(m, 2);
-        times.scene = performance.now() - t1; times.cones = sc.cones.length;
+      const vS = m.st.view;
+      const hitViewSc = !!(
+        sphereViewSceneCache &&
+        sphereViewSceneCache.key === sKey &&
+        vS && sphereViewSceneCache.view &&
+        vS[0] === sphereViewSceneCache.view[0] && vS[1] === sphereViewSceneCache.view[1] && vS[2] === sphereViewSceneCache.view[2] &&
+        vS[3] === sphereViewSceneCache.view[3] && vS[4] === sphereViewSceneCache.view[4] && vS[5] === sphereViewSceneCache.view[5] &&
+        vS[6] === sphereViewSceneCache.view[6] && vS[7] === sphereViewSceneCache.view[7] && vS[8] === sphereViewSceneCache.view[8]
+      );
+      if (hitViewSc) {
+        sc = sphereViewSceneCache.sc;
+        times.scene = 0; times.cones = sc.cones.length;
         perf.setCount('cones', sc.cones.length);
-      } finally {
-        perf.endSpan(spanScene, NOOP_GPU);
+      } else {
+        perf.startSpan(spanScene);
+        try {
+          sc = scene(m, 2);
+          sphereViewSceneCache = { key: sKey, view: vS ? vS.slice() : null, sc };
+          times.scene = performance.now() - t1; times.cones = sc.cones.length;
+          perf.setCount('cones', sc.cones.length);
+        } finally {
+          perf.endSpan(spanScene, NOOP_GPU);
+        }
       }
     }
     const t2 = performance.now();
@@ -3300,7 +3325,9 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
       usesRims: euclidCommas.usesRims,
     };
   } else {
-    const polys = (bare ? print.polys.map(() => null) : print.polys).map((pp, i) => (feats[i] && feats[i].kind === 'crown' ? null : pp)).concat(bare ? print.corner.map(() => null) : print.corner);
+    if (!bare) ensureCommas();
+    const polysSrc = bare ? null : print.polys;
+    const polys = (polysSrc ? polysSrc : feats.map(() => null)).map((pp, i) => (feats[i] && feats[i].kind === 'crown' ? null : pp)).concat(bare ? extraCorners.map(() => null) : print.corner);
     commasArg = {
       polys,
       frames: frames.concat(extraCorners.map(() => ID)),
@@ -3389,16 +3416,27 @@ function hint(id, moved) {
   showCut(id, true);
 }
 let sphereCanonCache = null;
+let sphereViewSceneCache = null;
 let framePrevSphereView = null;
+let framePrevPeircePan = null;
 function buildFrameMotion(p) {
   if (!p || !(p.openSec > 0) || !(p.stepSec > 1e-6)) return null;
   const cfg = motionPacer.getConfig();
   if (cfg.shutter <= 0) return null;
   if (m.kind === 'S') {
-    if (!framePrevSphereView || !m.st || !m.st.view) return null;
-    const omega = sphereDeltaOmega(framePrevSphereView, m.st.view, p.stepSec);
-    if (!omega) return null;
-    return { kind: 'S', omega, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, tent: true };
+    const omega = framePrevSphereView && m.st && m.st.view ? sphereDeltaOmega(framePrevSphereView, m.st.view, p.stepSec) : null;
+    let peirceVel = null;
+    if (sphereChart === 'peirce' && framePrevPeircePan && m.st && m.st.peircePan) {
+      let dx = m.st.peircePan[0] - framePrevPeircePan[0];
+      let dy = m.st.peircePan[1] - framePrevPeircePan[1];
+      if (dx > PEIRCE_TILE) dx -= PEIRCE_PERIOD;
+      else if (dx < -PEIRCE_TILE) dx += PEIRCE_PERIOD;
+      if (dy > PEIRCE_TILE) dy -= PEIRCE_PERIOD;
+      else if (dy < -PEIRCE_TILE) dy += PEIRCE_PERIOD;
+      if (Math.hypot(dx, dy) > 1e-7) peirceVel = [dx / p.stepSec, dy / p.stepSec];
+    }
+    if (!omega && !peirceVel) return null;
+    return { kind: 'S', omega, peirceVel, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, tent: true };
   }
   if (m.kind === 'H') {
     if (Math.abs(frameAccH[1]) + Math.abs(frameAccH[2]) + Math.abs(frameAccH[3]) < 1e-12) return null;
@@ -3562,19 +3600,25 @@ loop.registerStage('input.step', (ctx) => {
   frameAccH = psuI();
   frameAccE = eI();
   framePrevSphereView = m.kind === 'S' && m.st && m.st.view ? m.st.view.slice() : null;
+  framePrevPeircePan = m.kind === 'S' && sphereChart === 'peirce' && m.st && m.st.peircePan ? [m.st.peircePan[0], m.st.peircePan[1]] : null;
   fstate.moved0 = moves;
   frameZoomChanged = false;
   inTick = true;
   const swiping = disc.step(t, dtMs), gliding = stepGlide(t, dtMs), playing = stepPlay(t, dtMs);
   inTick = false;
 
-  const sphereMoved = !!(framePrevSphereView && m.kind === 'S' && m.st && m.st.view && (
-    Math.abs(m.st.view[0] - framePrevSphereView[0]) +
-    Math.abs(m.st.view[1] - framePrevSphereView[1]) +
-    Math.abs(m.st.view[2] - framePrevSphereView[2]) +
-    Math.abs(m.st.view[4] - framePrevSphereView[4]) +
-    Math.abs(m.st.view[8] - framePrevSphereView[8]) > 1e-8
-  ));
+  const sphereMoved = !!(
+    (framePrevSphereView && m.kind === 'S' && m.st && m.st.view && (
+      Math.abs(m.st.view[0] - framePrevSphereView[0]) +
+      Math.abs(m.st.view[1] - framePrevSphereView[1]) +
+      Math.abs(m.st.view[2] - framePrevSphereView[2]) +
+      Math.abs(m.st.view[4] - framePrevSphereView[4]) +
+      Math.abs(m.st.view[8] - framePrevSphereView[8]) > 1e-8
+    )) ||
+    (framePrevPeircePan && m.kind === 'S' && m.st && m.st.peircePan && (
+      Math.abs(m.st.peircePan[0] - framePrevPeircePan[0]) + Math.abs(m.st.peircePan[1] - framePrevPeircePan[1]) > 1e-8
+    ))
+  );
   const didMove = moves !== fstate.moved0 || Math.hypot(frameAccE[2], frameAccE[3]) > 1e-9 || sphereMoved;
   const motion = didMove && !frameZoomChanged ? buildFrameMotion(p) : null;
   if (didMove && p.stepSec > 1e-6) {
@@ -4165,6 +4209,11 @@ function address() {
     addrTimer = setTimeout(address, Math.max(80, Math.ceil(slideUntil - now) + 20));
     return;
   }
+  // Never fire synchronous history.replaceState() IPC mid-drag or mid-flick (causes 6-8 ms Safari handover spikes).
+  if (disc && (disc.hasHand() || disc.moving())) {
+    addrTimer = setTimeout(address, 250);
+    return;
+  }
   let a;
   try { a = fullAddress(); } catch { return; }
   if (a === addrLast) return;
@@ -4208,6 +4257,14 @@ function openLook(model, hash) {
   const look = lookOf(hash, model);
   load(model, { look });
   if (look.go) goOn(true);
+}
+const commaSizeCache = new Map();
+let commasBuiltFor = null;
+function ensureCommas() {
+  if (!m || m.kind === 'S' || m.kind === 'B') return;
+  if (commasBuiltFor === m && print.polys && print.polys.length === feats.length) return;
+  print.polys = polysFor(m, print.size);
+  commasBuiltFor = m;
 }
 function load(model, { keepField = false, look = null, card = null } = {}) {
   const keepGo = !look && ((!!play && play.kind === 'go') || (keepField && playPausedForBad));
@@ -4254,8 +4311,24 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   const n = feats.length;
   // (and a corner's print as large as the corners and cone points round it leave room for: his note of Fri 4 Dec 2026,
   // at ∗238, "commas seem to be overlapping"; commas.js, cornerFit. A crown's corners are no features: theirs apart.)
-  { const fresh = makeModel(sigOf(m)); print.size = sizesFor(fresh); print.cornerSize = cornerSizes(fresh); }
-  print.polys = polysFor(m, print.size);
+  commasBuiltFor = null;
+  if (m.kind === 'S' || m.kind === 'B') {
+    print.size = [];
+    print.cornerSize = [];
+    print.polys = [];
+  } else {
+    const sk = sigText(m);
+    let cachedSz = commaSizeCache.get(sk);
+    if (!cachedSz) {
+      const freshM = !look ? m : makeModel(sigOf(m));
+      cachedSz = { size: sizesFor(freshM), cornerSize: cornerSizes(freshM) };
+      if (commaSizeCache.size >= 64) commaSizeCache.clear();
+      commaSizeCache.set(sk, cachedSz);
+    }
+    print.size = cachedSz.size;
+    print.cornerSize = cachedSz.cornerSize;
+    print.polys = [];
+  }
   print.theta = look ? look.theta : new Array(n).fill(0);
   // (an address: its print, and the print he wants is the one it names, or the chainmail. A surface typed or picked:
   // the print he wants, but a frieze that print cannot show is put into the commas)
@@ -4285,6 +4358,10 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   syncMarksUI();
   // (from an address: the figure as it stood, and where he looked at it from)
   L = (look && look.g && layoutFrom(viewOf(), look.g, endTokens(m).end)) || build(viewOf()); now3 = L;
+  if (!look) {
+    const base0 = encode(m), tok0 = endTokens(m);
+    fresh = { key: base0, v: viewToken(m), g: layoutToken(L, tok0.of) };
+  }
   if (look) stage.view = { ...look.eye };
   draw3.first = true;
   // (the field holds the surface that is up, lit. The full page has no chips since Fri 4 Dec 2026: "Get rid of all the
@@ -4365,7 +4442,11 @@ const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous
     surfaceForBad();                                                       // (were one of the bad ones a key again)
   },
 }) : null;
-if (famous) $('famous-key').addEventListener('click', () => famous.open());
+if (famous) {
+  $('famous-key').addEventListener('click', () => famous.open());
+  // Pre-build the catalog signature tree once during post-load idle time so first catalog open doesn't stall 60 Hz loops.
+  setTimeout(() => { if (famous && !famous.isOpen()) famous.warm(); }, 1200);
+}
 // Reliable Apple Pencil activation in the Orbifold Catalog (#famous) and #famous-key:
 // On iPadOS Safari/Chrome, finger touch clicks normally, but Apple Pencil lowers catalog buttons (:active)
 // on contact and slight tip jitter during lift or scroll-container arbitration suppresses the synthetic click.

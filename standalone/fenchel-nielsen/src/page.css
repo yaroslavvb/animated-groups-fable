@@ -588,7 +588,7 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
    bag's middle is the button that opens the bag, and is gray and flat where the bag shows all it has; and an open bag
    is trays (famous.js, BOARDS: the groups sorted by what they are), each with its own sign on a disc at its head and
    its keys in one line or two, the trays in rows (famous.js measures the room: --tile, and the rows it cuts). */
-.famous { position: fixed; inset: 0; z-index: 80; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) var(--host-foot, 0px) env(safe-area-inset-left, 0px); border: 0; background: rgba(12,12,16,0.42); color: var(--ink); overflow: hidden;
+.famous { position: fixed; inset: 0; z-index: 80; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) var(--host-foot, 0px) env(safe-area-inset-left, 0px); border: 0; background: rgba(12,12,16,0.42); color: var(--ink); overflow: hidden; contain: layout style paint;
   --f-dark: 0; --f-top: #ffffff; --f-low: #f2f2f8; --f-rim: rgba(18,18,40,0.10); --f-shade: rgba(20,20,45,0.24); --f-gloss: rgba(255,255,255,0.85); --f-glow: 0.11;
   --f-bag-s: 84%; --f-bag-a: 96.5%; --f-bag-b: 90%; --f-bag-on-a: 89%; --f-bag-on-b: 80%; --f-bag-edge: 81%; --f-bag-low: 75%;
   --f-mini-s: 70%; --f-mini-l: 99%; --f-ink-s: 70%; --f-ink-l: 25%;
@@ -617,7 +617,7 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .famous [data-k="2"] { --h: calc(var(--h0, 174) + 28); }
 .famous [data-k="3"] { --h: calc(var(--h0, 174) + 42); }
 .famous-tray { --h: calc(var(--h0, 174) + var(--turn, 0)); }
-.famous-sheet { display: flex; flex-direction: column; width: 100%; max-width: 540px; height: min(760px, calc(100% - 28px)); border-radius: 28px 28px 0 0; background: radial-gradient(90% 55% at 12% 0%, hsla(212, 95%, 60%, var(--f-glow)), transparent 70%), radial-gradient(90% 55% at 88% 0%, hsla(312, 95%, 60%, var(--f-glow)), transparent 70%), linear-gradient(var(--f-top), var(--f-low)); box-shadow: inset 0 0 0 1px var(--f-rim), 0 -10px 40px var(--f-shade); overflow: hidden; padding-bottom: env(safe-area-inset-bottom, 0px); animation: famous-up 0.26s cubic-bezier(0.2, 1.1, 0.4, 1) backwards; }
+.famous-sheet { display: flex; flex-direction: column; width: 100%; max-width: 540px; height: min(760px, calc(100% - 28px)); border-radius: 28px 28px 0 0; background: radial-gradient(90% 55% at 12% 0%, hsla(212, 95%, 60%, var(--f-glow)), transparent 70%), radial-gradient(90% 55% at 88% 0%, hsla(312, 95%, 60%, var(--f-glow)), transparent 70%), linear-gradient(var(--f-top), var(--f-low)); box-shadow: inset 0 0 0 1px var(--f-rim), 0 -10px 40px var(--f-shade); overflow: hidden; padding-bottom: env(safe-area-inset-bottom, 0px); contain: layout style; will-change: transform, opacity; animation: famous-up 0.26s cubic-bezier(0.2, 1.1, 0.4, 1) backwards; }
 /* (over a bag's keys the sheet's head glows in that bag's hue) */
 .famous[data-level="1"] .famous-sheet { background: radial-gradient(120% 62% at 50% 0%, hsla(var(--h), 95%, 58%, calc(var(--f-glow) * 1.5)), transparent 72%), linear-gradient(var(--f-top), var(--f-low)); }
 @media (min-width: 560px) { .famous-sheet { max-width: 700px; } }

@@ -16,7 +16,7 @@
 import { apply, mcross, mdot, unitPt } from './hyp.js';
 import { arcOn, traceDiscLine } from './arcs.js';
 import { chartGeom, projectInto, scaleAt as chartScaleAt, scaleMax, unproject, projectIdeal, markAngleChart, viewRadius, sightOf } from './chart.js';
-import { SPHERE_CHARTS, normSphereChart, sphereChartGeom, projectSphereInto, unprojectSphere, sphereScaleAt } from './sphere-chart.js';
+import { SPHERE_CHARTS, normSphereChart, sphereChartGeom, projectSphereInto, unprojectSphere, sphereScaleAt, s2ToPeirce, peirceVisibleTiles, peirceConformalScale, markAngleSphere, PEIRCE_K, PEIRCE_TILE } from './sphere-chart.js';
 import { createSphereDrawer } from './sphere-draw.js';
 import { createChainGL } from './chain-gl.js';
 import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
@@ -510,8 +510,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         M[6] * q[0] + M[7] * q[1] + M[8] * q[2],
       ];
 
-      // Hardware WebGL2 cubemap + exact SO(3) coprime 2-pass tent blur fast path (for 3D Globe non-fluid prints!)
-      if (D.sphereChart === 'globe' && !isFluid && o.sphereCanonScene && chainGL && chainGL.isReady() && typeof chainGL.renderSphere === 'function') {
+      // Hardware WebGL2 cubemap + GPU motion blur fast path for ALL 3 spherical charts (globe, stereo, peirce)!
+      if (!isFluid && o.sphereCanonScene && chainGL && chainGL.isReady() && typeof chainGL.renderSphere === 'function') {
         const isPhoneS = typeof window !== 'undefined' && (
           (typeof screen !== 'undefined' && Math.min(screen.width || 9999, screen.height || 9999) <= 500) ||
           (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500)
@@ -526,6 +526,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           cx,
           cy,
           Rpx,
+          RpxBase,
+          sphereChart: D.sphereChart,
+          peircePan: o.peircePan || D.peircePan,
+          zoom: o.zoom || D.zoom,
           motion: o.motion || null,
           isPhone: isPhoneS,
         });
@@ -535,26 +539,88 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           const useViewOnRef = refSc === o.sphereCanonScene;
           shownRef = { off: marksOff, cones: marksOff ? null : refSc.cones, lines: null, segs: marksOff ? null : refSc.segs, glides: marksOff ? null : refSc.glides, ideal: null };
           markStats = { n: {}, big: {}, dots: 0 };
-          if (!marksOff && refSc.cones) {
+          const G = D.sphereChart === 'globe' ? null : sphereGeom();
+          if (!marksOff && !o.motion && refSc.cones) {
             const ordsS = o.orders || null;
-            for (let i = 0; i < refSc.cones.length; i++) {
-              const c = refSc.cones[i];
-              if (!c.p) continue;
-              const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
-              if (p[2] < 0.02) continue;
-              const ord = ordsS ? ordsS[c.f] : (c.order || 0);
-              const px = cx + Rpx * p[0], py = cy - Rpx * p[1];
-              const r = Math.max(1.8, Math.min(7.5, markRadius(Rpx * 0.72, MARK_UNIT) * (0.65 + 0.35 * p[2])));
-              if (isRingOrder(ord) && r >= MARK_BADGE_R) {
-                markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-                if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: !!c.corner };
-              } else if (marked(ord) && r >= 1.6) {
-                const t0 = c.T ? (useViewOnRef ? xform3(viewS, [c.T[0], c.T[3], c.T[6]]) : [c.T[0], c.T[3], c.T[6]]) : [1, 0, 0];
-                const ang = Math.atan2(-t0[1], t0[0]);
-                markStats.n[ord] = (markStats.n[ord] || 0) + 1;
-                if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang, corner: !!c.corner };
-              } else {
-                markStats.dots++;
+            if (D.sphereChart === 'globe') {
+              for (let i = 0; i < refSc.cones.length; i++) {
+                const c = refSc.cones[i];
+                if (!c.p) continue;
+                const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
+                if (p[2] < 0.02) continue;
+                const ord = ordsS ? ordsS[c.f] : (c.order || 0);
+                const px = cx + Rpx * p[0], py = cy - Rpx * p[1];
+                const r = Math.max(1.8, Math.min(7.5, markRadius(Rpx * 0.72, MARK_UNIT) * (0.65 + 0.35 * p[2])));
+                if (isRingOrder(ord) && r >= MARK_BADGE_R) {
+                  markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+                  if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: !!c.corner };
+                } else if (marked(ord) && r >= 1.6) {
+                  const t0 = c.T ? (useViewOnRef ? xform3(viewS, [c.T[0], c.T[3], c.T[6]]) : [c.T[0], c.T[3], c.T[6]]) : [1, 0, 0];
+                  const ang = Math.atan2(-t0[1], t0[0]);
+                  markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+                  if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang, corner: !!c.corner };
+                } else {
+                  markStats.dots++;
+                }
+              }
+            } else if (D.sphereChart === 'stereo') {
+              const outP = [0, 0, 0];
+              for (let i = 0; i < refSc.cones.length; i++) {
+                const c = refSc.cones[i];
+                if (!c.p) continue;
+                const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
+                if (p[2] < G.zCut) continue;
+                projectSphereInto(G, p, outP);
+                const px = outP[0], py = outP[1], k = outP[2];
+                if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
+                const ord = ordsS ? ordsS[c.f] : (c.order || 0);
+                const r = Math.max(1.8, Math.min(9.5, markRadius(k * 0.72, MARK_UNIT)));
+                if (isRingOrder(ord) && r >= MARK_BADGE_R) {
+                  markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+                  if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: !!c.corner };
+                } else if (marked(ord) && r >= 1.6) {
+                  const T = c.T && useViewOnRef ? [
+                    viewS[0] * c.T[0] + viewS[1] * c.T[3] + viewS[2] * c.T[6], 0, 0,
+                    viewS[3] * c.T[0] + viewS[4] * c.T[3] + viewS[5] * c.T[6], 0, 0,
+                    viewS[6] * c.T[0] + viewS[7] * c.T[3] + viewS[8] * c.T[6], 0, 0,
+                  ] : c.T;
+                  const ang = markAngleSphere(G, T, p);
+                  markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+                  if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang, corner: !!c.corner };
+                } else {
+                  markStats.dots++;
+                }
+              }
+            } else {
+              const markTiles = peirceVisibleTiles(G, 1.2 * PEIRCE_K);
+              const pq = [0, 0];
+              for (let i = 0; i < refSc.cones.length; i++) {
+                const c = refSc.cones[i];
+                if (!c.p) continue;
+                const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
+                s2ToPeirce(p, pq);
+                const u0 = pq[0], v0 = pq[1];
+                const k = G.S * peirceConformalScale(p);
+                const r = Math.max(1.8, Math.min(9.5, markRadius(k * 0.72, MARK_UNIT)));
+                const ord = ordsS ? ordsS[c.f] : (c.order || 0);
+                const onBranch = Math.abs(p[2]) < 1e-4 && (Math.abs(Math.abs(p[0]) - 1) < 1e-4 || Math.abs(Math.abs(p[1]) - 1) < 1e-4);
+                for (let ti = 0; ti < markTiles.length; ti++) {
+                  const tile = markTiles[ti];
+                  if (onBranch && !tile.even) continue;
+                  const u = tile.even ? tile.m * PEIRCE_TILE + u0 : tile.m * PEIRCE_TILE - u0;
+                  const v = tile.even ? tile.n * PEIRCE_TILE + v0 : tile.n * PEIRCE_TILE - v0;
+                  const px = G.cx + G.S * (u + G.ox), py = G.cy - G.S * (v + G.oy);
+                  if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
+                  if (isRingOrder(ord) && r >= MARK_BADGE_R) {
+                    markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+                    if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: !!c.corner };
+                  } else if (marked(ord) && r >= 1.6) {
+                    markStats.n[ord] = (markStats.n[ord] || 0) + 1;
+                    if (!markStats.big[ord] || r > markStats.big[ord].r + 1e-9) markStats.big[ord] = { x: px, y: py, r, ang: 0, corner: !!c.corner };
+                  } else {
+                    markStats.dots++;
+                  }
+                }
               }
             }
           }
@@ -580,20 +646,73 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           const plateS = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
           ctx.font = '600 12px system-ui, -apple-system, sans-serif';
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          for (let f = 0; f < nS; f++) {
-            const text = o.names[f];
-            if (!text) continue;
-            let bestP = null;
-            for (const c of refSc.cones || []) {
-              if (c.f !== f || !c.p) continue;
-              const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
-              if (p[2] > 0.15 && (!bestP || p[2] > bestP[2])) bestP = p;
+          if (D.sphereChart === 'globe') {
+            for (let f = 0; f < nS; f++) {
+              const text = o.names[f];
+              if (!text) continue;
+              let bestP = null;
+              for (const c of refSc.cones || []) {
+                if (c.f !== f || !c.p) continue;
+                const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
+                if (p[2] > 0.15 && (!bestP || p[2] > bestP[2])) bestP = p;
+              }
+              if (!bestP) continue;
+              const px = cx + Rpx * bestP[0], py = cy - Rpx * bestP[1] - 14;
+              const w = ctx.measureText(text).width + 8;
+              ctx.fillStyle = plateS; ctx.beginPath(); ctx.roundRect(px - w / 2, py - 9, w, 18, 5); ctx.fill();
+              ctx.fillStyle = selCS.has(f) ? ink : (o.colors[f] || ink); ctx.fillText(text, px, py + 0.5);
             }
-            if (!bestP) continue;
-            const px = cx + Rpx * bestP[0], py = cy - Rpx * bestP[1] - 14;
-            const w = ctx.measureText(text).width + 8;
-            ctx.fillStyle = plateS; ctx.beginPath(); ctx.roundRect(px - w / 2, py - 9, w, 18, 5); ctx.fill();
-            ctx.fillStyle = selCS.has(f) ? ink : (o.colors[f] || ink); ctx.fillText(text, px, py + 0.5);
+          } else if (D.sphereChart === 'stereo') {
+            const outP = [0, 0, 0];
+            for (let f = 0; f < nS; f++) {
+              const text = o.names[f];
+              if (!text) continue;
+              let best = null, bestD2 = Infinity;
+              for (const c of refSc.cones || []) {
+                if (c.f !== f || !c.p) continue;
+                const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
+                if (p[2] < G.zCut) continue;
+                projectSphereInto(G, p, outP);
+                const px = outP[0], py = outP[1];
+                if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
+                const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
+                if (d2 < bestD2) { bestD2 = d2; best = [px, py]; }
+              }
+              if (!best) continue;
+              const px = best[0], py = best[1] - 14;
+              const w = ctx.measureText(text).width + 8;
+              ctx.fillStyle = plateS; ctx.beginPath(); ctx.roundRect(px - w / 2, py - 9, w, 18, 5); ctx.fill();
+              ctx.fillStyle = selCS.has(f) ? ink : (o.colors[f] || ink); ctx.fillText(text, px, py + 0.5);
+            }
+          } else {
+            const markTiles = peirceVisibleTiles(G, 1.2 * PEIRCE_K);
+            const pq = [0, 0];
+            const bestPerF = new Array(nS).fill(null);
+            const bestD2 = new Float64Array(nS).fill(Infinity);
+            for (const c of refSc.cones || []) {
+              if (c.f < 0 || c.f >= nS || !o.names[c.f] || !c.p) continue;
+              const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
+              s2ToPeirce(p, pq);
+              const u0 = pq[0], v0 = pq[1];
+              for (let ti = 0; ti < markTiles.length; ti++) {
+                const tile = markTiles[ti];
+                const u = tile.even ? tile.m * PEIRCE_TILE + u0 : tile.m * PEIRCE_TILE - u0;
+                const v = tile.even ? tile.n * PEIRCE_TILE + v0 : tile.n * PEIRCE_TILE - v0;
+                const px = G.cx + G.S * (u + G.ox), py = G.cy - G.S * (v + G.oy);
+                if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
+                const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
+                if (d2 < bestD2[c.f]) { bestD2[c.f] = d2; bestPerF[c.f] = [px, py]; }
+              }
+            }
+            for (let f = 0; f < nS; f++) {
+              const best = bestPerF[f];
+              if (!best) continue;
+              const text = o.names[f];
+              const px = best[0], py = best[1] - 14;
+              const w = ctx.measureText(text).width + 8;
+              ctx.fillStyle = plateS; ctx.beginPath(); ctx.roundRect(px - w / 2, py - 9, w, 18, 5); ctx.fill();
+              ctx.fillStyle = selCS.has(f) ? ink : (o.colors[f] || ink); ctx.fillText(text, px, py + 0.5);
+            }
           }
           return;
         }
