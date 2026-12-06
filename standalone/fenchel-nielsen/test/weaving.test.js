@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { weave, linesOf, bandOf, crossingsOf } from '../src/weave.js';
-import { partOf, rankOf, colorOf, groupsOf, shadeOf, rampOf, rampStep, PARTS, PLAIN, ALONE, THROUGH, RAMPS, RAMP_SPAN, RAMP_STEPS } from '../src/weaving.js';
+import { partOf, rankOf, colorOf, groupsOf, crossOf, rightRun, shadeOf, rampOf, rampStep, PARTS, PLAIN, ALONE, THROUGH, RAMPS, RAMP_SPAN, RAMP_STEPS } from '../src/weaving.js';
 import { makeModel, parseSignature, decode, featuresOf, piecesOf, doCut, setTw, setLen, refresh } from '../src/model.js';
 import { scene } from '../src/pattern.js';
 import { rng } from './support.js';
@@ -305,3 +305,116 @@ function flatPoints(m, R) {
   for (const c of raw.cones) if (Math.hypot(c.p[0], c.p[1]) < R) pts.push({ f: c.f, p: [c.p[0], c.p[1]] });
   return pts;
 }
+
+// ---- a polygon of mirrors: the corners are what a band parts (his notes of Fri 4 Dec 2026, 14:19, "the star 2223.
+// if I turn on the weave, the weave is quite boring. Everything is the same color. I think I want this to be
+// different colors", and of Sat 5 Dec, 22:22, "it's nicer when they are different colors")
+
+/** A picture of a polygon of mirrors as the page makes it since Sun 6 Dec 2026: its corners are among the points. */
+function cornerPicture(m, R = 4.6) {
+  const W = weave(m, null, { W0: 0.055 });
+  const raw = scene(m, R), lines = linesOf(m, W, raw.tiles, R);
+  const feats = featuresOf(m).map((x, i) => ({ x, i }));
+  const pointy = feats.filter((q) => q.x.kind === 'cone' || q.x.kind === 'cusp'), cornery = feats.filter((q) => q.x.kind === 'corner' || q.x.kind === 'ideal-corner');
+  const at = new Map(pointy.map((q, j) => [q.i, j])), cornerAt = new Map(cornery.map((q, j) => [q.x.corner, pointy.length + j]));
+  const lim = Math.cosh(R - 0.05), pts = [];
+  for (const c of raw.cones) { const j = at.get(c.f); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
+  for (const c of raw.corners || []) { const j = cornerAt.get(c.k); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
+  const side = (on) => rightRun(on, m.st.corners, (k) => cornerAt.get(k));
+  return { W, lines, pts, nF: pointy.length + cornery.length, cornerAt, side, colors: pointy.concat(cornery).map((q) => q.x.color) };
+}
+const shownOf = (p) => p.W.classes.map((c, k) => ({ c, k })).filter((q) => bandOf(p.W, q.k).half > 0);
+const bitsOf = (x) => { let n = 0; for (; x; x &= x - 1) n++; return n; };
+
+test('rightRun: a run of sides that ends at two right angles, through corners of odd order only', () => {
+  const id = (k) => k, set = (...ks) => ks.reduce((a, k) => a | (1 << k), 0);
+  const q = [2, 2, 2, 3];                                                    // (∗2223)
+  assert.equal(rightRun(set(0, 1), q, id), true, 'the side between corners 0 and 1, both right angles');
+  assert.equal(rightRun(set(1, 2), q, id), true, 'the side between corners 1 and 2');
+  assert.equal(rightRun(set(2, 3), q, id), false, 'a side that ends at the corner of order 3: the line runs on there');
+  assert.equal(rightRun(set(3, 0), q, id), false, 'the other side at that corner');
+  assert.equal(rightRun(set(2, 3, 0), q, id), true, 'the two sides at the corner of order 3, as one line from right angle to right angle');
+  assert.equal(rightRun(set(0, 1, 2), q, id), false, 'two sides that meet at a right angle are two lines, not one');
+  assert.equal(rightRun(set(0, 1, 2, 3), q, id), false, 'the whole polygon is no run');
+  assert.equal(rightRun(set(1), q, id), false, 'one corner is no side');
+  assert.equal(rightRun(0, q, id), false, 'no corner is no side');
+  assert.equal(rightRun(set(0, 2), q, id), false, 'two corners that are not neighbours');
+  const p = [2, 2, 2, 2, 2];                                                 // (∗22222)
+  for (let k = 0; k < 5; k++) assert.equal(rightRun(set(k, (k + 1) % 5), p, id), true, `side ${k} of the pentagon of right angles`);
+  assert.equal(rightRun(set(4, 0), p, id), true, 'the side that closes the ring');
+  assert.equal(rightRun(set(3, 4, 0, 1), p, id), false, 'three sides of it');
+  assert.equal(rightRun(set(0, 1) | set(3, 4), p, id), false, 'two runs at once: the corners between them are not all in one');
+  assert.equal(rightRun(set(0, 1), [2, 4, 2, 3], id), false, 'a side that ends at a corner of order 4: the line turns back there, but not at a right angle to the next side');
+  assert.equal(rightRun(set(0, 1), [2, Infinity, 2, 3], id), false, 'a side that ends at a corner at infinity');
+  assert.equal(rightRun(set(2, 3, 0), [2, 2, 2, Infinity], id), false, 'nor through one');
+  assert.equal(rightRun(set(0, 1), [2, 2], id), false, 'fewer than three corners');
+  // (the corners' numbers among the features come after the cone points': bits by `at`)
+  const at = (k) => 3 + k;
+  assert.equal(rightRun((1 << 3) | (1 << 4), q, at), true, 'corners 0 and 1, numbered 3 and 4 among the features');
+  assert.equal(rightRun(set(0, 1), q, at), false, 'bits that are no corner');
+  assert.equal(rightRun(set(0, 1), q, (k) => (k === 1 ? undefined : k)), false, 'a corner with no number is in no run');
+});
+
+test('∗2223: its bands part the corners, in blue and purple; a side between two right angles has the colour of its two corners', () => {
+  const m = model('*2223'), p = cornerPicture(m);
+  assert.equal(p.nF, 4, 'four corners, no cone point');
+  assert.ok(p.pts.length >= 8, `${p.pts.length} copies of the corners in sight`);
+  const shown = shownOf(p), memo = new Map();
+  assert.ok(shown.length >= 2, `${shown.length} classes with a width`);
+  groupsOf(p.W, p.lines, bandOf, p.pts, p.nF, memo, { colors: p.colors, side: p.side });
+  const cols = shown.map((q) => memo.get(q.c.key));
+  assert.ok(cols.every((c) => c && c !== PLAIN), `no band is gray: ${cols.join(' ')}`);
+  assert.deepEqual([...new Set(cols)].sort(), [PARTS[0], PARTS[2]].sort(), 'blue and purple');
+  const mir = shown.filter((q) => q.c.mirror);
+  assert.ok(mir.length >= 1, 'a band lies along a mirror');
+  for (const q of mir) {
+    const part = partOf(p.lines, q.k, p.pts, p.nF, []);
+    assert.ok(part && part.sep && part.on, `the class ${q.c.key} runs through corners: ${JSON.stringify(part)}`);
+    assert.equal(bitsOf(part.on), 2, 'two of them');
+    assert.equal(part.mask, part.on & 1 ? ((1 << p.nF) - 1) & ~part.on : part.on, 'its mask is the side away from the first feature');
+    assert.equal(p.side(part.on), true, 'and they are right angles');
+  }
+  // (no two bands of one colour cross)
+  for (const a of shown) for (const b of shown) if (a.k < b.k && memo.get(a.c.key) === memo.get(b.c.key)) assert.notEqual(crossOf(p.W, a.c, b.c), true, `${a.c.key} and ${b.c.key}, both ${memo.get(a.c.key)}, cross`);
+  // (without the rule, as on every surface that is no polygon of mirrors alone: gray along a mirror, as it was)
+  const memo0 = new Map();
+  groupsOf(p.W, p.lines, bandOf, p.pts, p.nF, memo0, { colors: p.colors });
+  for (const q of mir) assert.equal(memo0.get(q.c.key), PLAIN);
+  // (and a class along a mirror that the rule refuses is gray too: the rule is asked, not only looked for)
+  const memo1 = new Map();
+  groupsOf(p.W, p.lines, bandOf, p.pts, p.nF, memo1, { colors: p.colors, side: () => false });
+  for (const q of mir) assert.equal(memo1.get(q.c.key), PLAIN, 'a run the rule refuses is gray');
+});
+
+test('∗22222: five sides, five colours; ∗3333: two bands through the inside, blue and purple', () => {
+  const five = cornerPicture(model('*22222')), memo = new Map();
+  groupsOf(five.W, five.lines, bandOf, five.pts, five.nF, memo, { colors: five.colors, side: five.side });
+  const s5 = shownOf(five), c5 = s5.map((q) => memo.get(q.c.key));
+  assert.equal(s5.length, 5, 'the five sides');
+  assert.equal(new Set(c5).size, 5, `five colours: ${c5.join(' ')}`);
+  assert.ok(!c5.includes(PLAIN) && c5.every(Boolean));
+  let crossings = 0;
+  for (const a of s5) for (const b of s5) if (a.k < b.k && crossOf(five.W, a.c, b.c) === true) crossings++;
+  assert.equal(crossings, 5, 'each side crosses the two beside it');
+  const four = cornerPicture(model('*3333')), memo4 = new Map();
+  groupsOf(four.W, four.lines, bandOf, four.pts, four.nF, memo4, { colors: four.colors, side: four.side });
+  const s4 = shownOf(four), c4 = s4.map((q) => memo4.get(q.c.key));
+  assert.ok(s4.length >= 2 && s4.every((q) => !q.c.mirror), 'no band of ∗3333 lies along a mirror');
+  assert.deepEqual([...new Set(c4)].sort(), [PARTS[0], PARTS[2]].sort(), `blue and purple: ${c4.join(' ')}`);
+});
+
+test('3∗22, a cone point inside a ring of mirrors: the band along the mirror parts what the band round the cone point parts, and crosses it', () => {
+  // (why a side takes a colour on a polygon alone: here the rule would put two crossing bands in one colour)
+  const p = cornerPicture(model('3*22'));
+  assert.equal(p.nF, 3, 'a cone point and two corners');
+  const shown = shownOf(p), mir = shown.filter((q) => q.c.mirror), inside = shown.filter((q) => !q.c.mirror);
+  assert.ok(mir.length >= 1 && inside.length >= 1, `${mir.length} along the mirror, ${inside.length} inside`);
+  const memo = new Map();
+  groupsOf(p.W, p.lines, bandOf, p.pts, p.nF, memo, { colors: p.colors });                       // (as the page asks: no rule)
+  for (const q of mir) assert.equal(memo.get(q.c.key), PLAIN, 'gray along the mirror');
+  for (const q of inside) assert.ok(memo.get(q.c.key) && memo.get(q.c.key) !== PLAIN, 'a colour inside');
+  const forced = new Map();
+  groupsOf(p.W, p.lines, bandOf, p.pts, p.nF, forced, { colors: p.colors, side: () => true });  // (were the rule applied here)
+  const clash = mir.some((a) => inside.some((b) => forced.get(a.c.key) === forced.get(b.c.key) && crossOf(p.W, a.c, b.c) === true));
+  assert.ok(clash, 'with the rule, a band along the mirror and a band inside would cross in one colour');
+});

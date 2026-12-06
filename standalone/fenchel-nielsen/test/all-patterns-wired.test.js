@@ -257,11 +257,17 @@ test('simple.template.html & page.template.html expose #print options compatible
   // other one"; Rings and Ripples had left on Wed 2 Dec. An address that names one of those three still shows it, and
   // page.js then puts its name back in the list: `listed`.)
   const inList = [...pageHtml.matchAll(/class="print-opt"[^>]*data-print="([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(inList, ['jets', 'chain', 'commas', 'weave', 'kagome', 'pebbles'], 'page.template.html lists the Jets first and no Fluid');
+  // (the Kagome weave is under the Weave's entry since Sun 6 Dec 2026, his note of Sat 5 Dec, 22:22: "merge the weave
+  // and Kagome ... together. When Kagome is available, just use that. Just call it weave". An address still names it.)
+  assert.deepEqual(inList, ['jets', 'chain', 'commas', 'weave', 'pebbles'], 'page.template.html lists the Jets first, no Fluid, and one entry for the two weaves');
+  assert.ok(!/print-note|data-dim/.test(pageHtml), 'and no entry of it is tagged or grayed');
   assert.equal((pageHtml.match(/class="print-opt"[^>]*aria-checked="true"/g) || []).length, 1, 'one print is ticked in the template');
   assert.match(pageHtml, /class="print-opt"[^>]*data-print="jets"[^>]*aria-checked="true"/, 'and it is the Jets, what the page opens in');
   const pageJs = fs.readFileSync(new URL('../src/page.js', import.meta.url), 'utf8');
   assert.match(pageJs, /function listed\(kind\) \{\n  if \(!PRINTS\.includes\(kind\)\) return;/, 'page.js still lists a print an address names');
   assert.match(pageJs, /const PRINTS = \['chain', 'commas', 'weave', 'kagome', \.\.\.CELL_PRINTS, 'fluid', 'jets'\];/, 'and still knows the Fluid');
+  assert.match(pageJs, /const entryOf = \(kind\) => \(kind === 'kagome' \? 'weave' : kind\);/, 'the Kagome weave is listed under the Weave');
+  assert.match(pageJs, /function wovenKind\(\) \{ return evalKagomeStatus\(true\)\.ok \? 'kagome' : 'weave'; \}/, 'and the entry shows the Kagome weave where it can be drawn, else the Weave');
+  assert.match(pageJs, /else if \(isWoven\(kind\) && !exact\) kind = wovenKind\(\);/, 'when it is picked, unless the print is named outright');
   assert.match(pageJs, /const HOME_PRINT = SIMPLE \? 'chain' : 'jets';\n/, 'the full page opens in the Jets, the simplified one in the chainmail');
 });

@@ -16,7 +16,7 @@ import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, se
 import { collars, rims, scene, pick, ribOf, protoStats as sceneStats, setSceneDefer } from './pattern.js';
 import { printOf, rippleStep, CELL_PRINTS } from './prints.js';
 import { weave, linesOf, bandOf, crossingsOf, rateOf } from './weave.js';
-import { groupsOf, kagomeOf, kagomeStaticStatus, kagomeStatus, KAGOME } from './weaving.js';
+import { groupsOf, kagomeOf, kagomeStaticStatus, kagomeStatus, partOf, crossOf, rightRun, KAGOME } from './weaving.js';
 import { sizesFor, cornerSizes, polysFor, framesOf, retie, kaleidoPolys, CORNER_SIZE, commasEuclid, commasSphere, usesRimsFor } from './commas.js';
 import { build, planCut, planJoin, retarget, mix, pose, capOf, layoutToken, layoutFrom } from './figure.js';
 import { createStage3, hex3 } from './gl3.js';
@@ -170,6 +170,21 @@ const print = { kind: 'chain', theta: [], size: [], polys: [], corner: [], corne
  * shows; 'commas' the plain print; the others are made of the same cells as the chainmail (prints.js).
  */
 const PRINTS = ['chain', 'commas', 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets'];
+/**
+ * The Weave of the list is two prints, 'kagome' and 'weave' (his note of Sat 5 Dec 2026, 22:22: "I should merge the
+ * weave and Kagome [categories] together. When Kagome is available, just use that. Just call it weave. Um, when
+ * Kagome is available, use Kagome, and when it's grayed out, grayed out, use weave"). Until that note the list had
+ * the two side by side, the Kagome grayed out where it cannot be drawn clean. It has the one entry now, Weave: picking
+ * it, or coming to a surface with it as the print he wants, shows the Kagome weave where that can be drawn (one band
+ * of each colour, over and under: weaving.js, kagomeOf and its status), and the Weave everywhere else.
+ * Which of the two is settled when the print is picked or the surface comes up, and not again until then: a slider
+ * that takes a surface to where the Kagome's bands crowd one another changes no print under his hand.
+ * An address keeps both words, each for the print it always meant (print=kagome, print=weave), so that a link shows
+ * what was on the screen when it was made, and the links he has still show what they showed.
+ */
+const isWoven = (kind) => kind === 'weave' || kind === 'kagome';
+/** The list's entry for a print: the Kagome weave is under the Weave's. */
+const entryOf = (kind) => (kind === 'kagome' ? 'weave' : kind);
 /**
  * The print a surface has where the one he wants cannot show it (a rosette), and the one the simplified page's
  * addresses leave unsaid: the chainmail, and for a frieze the commas (his note, Fri 4 Dec
@@ -2645,9 +2660,9 @@ function looseWeave() {
 // A band is no wider than this share of the shortest class's length (half its width): on a small surface (237: 0.98)
 // bands as wide as on a large one would leave little else to see.
 const WEAVE_NARROW = 0.032;
-const wv = { W: null, at: null, memo: new Map(), born: new Map(), loose: false, timer: 0, moved: 0, pointAt: new Map(), colors: [] };
+const wv = { W: null, at: null, memo: new Map(), born: new Map(), loose: false, timer: 0, moved: 0, pointAt: new Map(), cornerAt: new Map(), nF: 0, colors: [], last: null };
 const kgProbe = { W: null, at: '' };
-let kagomeState = null, kagomeStateKey = '', lastKagomeDimKey = '';
+let kagomeState = null, kagomeStateKey = '';
 const hyp0 = (W) => W.kind === 'H' && W.lmin > 0;
 /** Which handles a class of the weave runs through, as bits: it crosses that handle's waist an odd number of times. */
 function throughOf(c) {
@@ -2659,6 +2674,9 @@ function throughOf(c) {
 function kagomeKinds(wit, lit = null) {
   return {
     colors: wv.colors,
+    // (a polygon of mirrors with no cone point inside it: a run of sides that ends at two right angles is the band that
+    // parts its corners from the others, and has that colour: weaving.js, rightRun and opts.side)
+    side: wv.cornerAt.size && m.kind === 'H' && m.st.mirrorDouble === 'poly' ? (on) => rightRun(on, m.st.corners || [], (k) => wv.cornerAt.get(k)) : null,
     loose: false,
     through: throughOf,
     plain: (c) => m.kind === 'H' && c.cut !== undefined && !!m.st.cuts[c.cut] && m.st.cuts[c.cut].o !== undefined,
@@ -2668,39 +2686,19 @@ function kagomeKinds(wit, lit = null) {
     hasHandles: !!(m.st && m.st.H > 0),
   };
 }
-function kagomeTagOf(st) {
-  if (!st || st.ok) return { dim: false, tag: '', title: '' };
-  const r = st.reason;
-  const tag = r === 'overlaps' || r === 'euclidean' ? 'overlaps' : 'no weave';
-  const title = r === 'overlaps' ? 'Kagome bands overlap on this surface (click to view anyway)'
-    : r === 'euclidean' ? 'Kagome bands overlap on this flat symmetry group (click to view anyway)'
-    : r === 'no-simple' ? 'No simple closed geodesics on this surface for Kagome (click to view anyway)'
-    : r === 'no-crossings' ? 'No crossing bands on this surface for Kagome (click to view anyway)'
-    : r === 'spherical' ? 'Kagome bands overlap or do not weave cleanly on spherical surfaces (click to view anyway)'
-    : r === 'no-geometry' ? 'Bad orbifold: no constant-curvature geometry'
-    : 'Kagome is not clean on this surface (click to view anyway)';
-  return { dim: true, tag, title };
-}
-function syncKagomeDim() {
-  if (!printMenuEl) return;
-  const btn = printMenuEl.querySelector('.print-opt[data-print="kagome"]');
-  if (!btn) return;
-  const info = kagomeTagOf(kagomeState);
-  const nextKey = `${info.dim ? 1 : 0}|${info.tag}|${info.title}`;
-  if (nextKey === lastKagomeDimKey) return;
-  lastKagomeDimKey = nextKey;
-  if (info.dim) btn.dataset.dim = '1'; else delete btn.dataset.dim;
-  btn.title = info.title;
-  const note = btn.querySelector('.print-note');
-  if (note) { note.textContent = info.tag; note.hidden = !info.dim || !info.tag; }
-}
+/**
+ * The Kagome weave's status, kept. The line under the picture is told when the picture's own reading (not quiet)
+ * differs from what the line was last told (kagomeSaid), and not from the reading before it: a quiet reading in
+ * between (wovenKind at a pick, the page's state for a check) used to swallow the change, and the line then went on
+ * saying nothing of a weave whose bands had stopped crossing.
+ */
+let kagomeSaid = '';
 function setKagomeState(st, key, quiet = true) {
-  const prevOk = kagomeState ? kagomeState.ok : null;
-  const prevReason = kagomeState ? kagomeState.reason : null;
   kagomeState = st;
   kagomeStateKey = key;
-  syncKagomeDim();
-  if (!quiet && print.kind === 'kagome' && (prevOk !== (st ? st.ok : null) || prevReason !== (st ? st.reason : null))) say();
+  if (quiet || print.kind !== 'kagome') return;
+  const tag = st ? (st.ok ? 'ok' : String(st.reason)) : '';
+  if (tag !== kagomeSaid) { kagomeSaid = tag; say(); }
 }
 function evalKagomeStatus(quiet = true) {
   if (!m) return { ok: false, staticInfeasible: true, reason: 'no-geometry', bands: 0, crossings: 0, wAdapt: 0 };
@@ -2727,13 +2725,16 @@ function evalKagomeStatus(quiet = true) {
   const lim = Math.cosh(R - 0.05), pts = [], wit = [];
   for (const c of raw.cones) { const j = wv.pointAt.get(c.f); if (j !== undefined && (!hyp || c.p[2] < lim)) pts.push({ f: j, p: c.p }); }
   for (const c of raw.cusps || []) { const j = wv.pointAt.get(c.f); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
+  if (wv.cornerAt.size) for (const c of raw.corners || []) { const j = wv.cornerAt.get(c.k); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
   if (hyp) for (const r of raw.rows || []) if (r.p[2] < lim) wit.push({ g: r.c + ':' + r.s, p: r.p });
   const draw = m.kind === 'E' ? linesOf(m, { ...W, opt: { ...W.opt, between: true } }, null, R) : null;
-  const groups = kagomeOf(W, lines, pts, wv.pointAt.size, new Map(), { ...kagomeKinds(wit), draw, width: () => k0, rate: rateOf(m, W) });
+  const groups = kagomeOf(W, lines, pts, wv.nF, new Map(), { ...kagomeKinds(wit), draw, width: () => k0, rate: rateOf(m, W) });
   const st = kagomeStatus(m, W, groups);
   setKagomeState(st, key, quiet);
   return st;
 }
+/** Which of the Weave's two prints this surface is shown in: the Kagome weave where it can be drawn clean, else the Weave. */
+function wovenKind() { return evalKagomeStatus(true).ok ? 'kagome' : 'weave'; }
 function weaveOf(raw, lit) {
   if (m.kind === 'B' || m.kind === 'S') {
     if (print.kind === 'kagome') setKagomeState(kagomeStaticStatus(m, null), encode(m), false);
@@ -2791,6 +2792,8 @@ function weaveOf(raw, lit) {
   const lim = Math.cosh(R - 0.05), pts = [];
   for (const c of raw.cones) { const j = wv.pointAt.get(c.f); if (j !== undefined && (!hyp || c.p[2] < lim)) pts.push({ f: j, p: c.p }); }
   for (const c of raw.cusps || []) { const j = wv.pointAt.get(c.f); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
+  // (and, of a polygon of mirrors, the copies of its corners: load, wv.cornerAt)
+  if (wv.cornerAt.size) for (const c of raw.corners || []) { const j = wv.cornerAt.get(c.k); if (j !== undefined && c.p[2] < lim) pts.push({ f: j, p: c.p }); }
   // (and the places on the handles' waists, once a turn: what tells that a band runs round a handle)
   const wit = [];
   if (hyp) for (const r of raw.rows || []) if (r.p[2] < lim) wit.push({ g: r.c + ':' + r.s, p: r.p });
@@ -2808,16 +2811,17 @@ function weaveOf(raw, lit) {
     // wider than the Weave's, as there are fewer; on the flat pillow they lie half way between the rows of cone
     // points, where no three meet, and take the colours of their lines through them: the study's proposal 4)
     const draw = m.kind === 'E' ? linesOf(m, { ...W, opt: { ...W.opt, between: true } }, null, R) : null;
-    groups = kagomeOf(W, lines, pts, wv.pointAt.size, wv.memo, { ...kinds, draw, width: () => k0, born: wv.born.size ? (c) => grow(c.key) / (wide || 1) : null, rate: rateOf(m, W) });
+    groups = kagomeOf(W, lines, pts, wv.nF, wv.memo, { ...kinds, draw, width: () => k0, born: wv.born.size ? (c) => grow(c.key) / (wide || 1) : null, rate: rateOf(m, W) });
     wv.picked = groups.picked;
     wv.pile = groups.filter((g) => !g.on).map((g) => ({ color: g.color, over: g.over.map((j) => groups[j].color) }));
     setKagomeState(kagomeStatus(m, W, groups), key, false);
   } else {
-    groups = groupsOf(W, lines, bandOf, pts, wv.pointAt.size, wv.memo, { ...kinds, grow: wv.born.size || wide < 1 ? grow : null });
+    groups = groupsOf(W, lines, bandOf, pts, wv.nF, wv.memo, { ...kinds, grow: wv.born.size || wide < 1 ? grow : null });
     wv.picked = null; wv.pile = null;
   }
   if (growing) { dirty2 = true; request(); }
   times.bands = lines.length;
+  wv.last = { lines, pts, wit };                                           // (for the checks: fn.weaveParts)
   return groups;
 }
 /**
@@ -4004,8 +4008,10 @@ function say(text = null, tone = '') {
     const fluidNote = fluidy() && !fluid.hasDomain() && m.kind !== 'B' ? ` <i>(${print.kind === 'jets' ? 'Jets' : 'Fluid'} print is not available on this surface — showing chainmail.)</i>` : '';
     const kagomeNote = print.kind === 'kagome' && kagomeState && !kagomeState.ok && m.kind !== 'B'
       ? (kagomeState.reason === 'overlaps' || kagomeState.reason === 'euclidean'
-        ? ' <i>(Kagome bands overlap on this surface.)</i>'
-        : ' <i>(Kagome has no crossing weave on this surface.)</i>')
+        ? ' <i>(The weave’s bands crowd one another here.)</i>'
+        : kagomeState.reason === 'no-crossings'
+          ? ' <i>(No two of this weave’s bands cross here.)</i>'
+          : ' <i>(This weave has no band on this surface.)</i>')
       : '';
     const printNote = fluidNote + kagomeNote;
     let nextStatus;
@@ -4505,8 +4511,18 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   // should just not [show] that button". An address that opens the view on such a surface still opens it.)
   try { zipSteps = stepCountOf(patchOf(feats)); } catch { zipSteps = 1; }
   if (zipOpenBtn) zipOpenBtn.hidden = zipSteps === 0;
-  // (the weave is told apart by the point features it parts: the cone points and the cusps, by number)
-  { const pointy = feats.filter((x) => x.kind === 'cone' || x.kind === 'cusp'); wv.pointAt = new Map(pointy.map((x, j) => [x.i, j])); wv.colors = pointy.map((x) => x.color); wv.W = null; wv.at = null; wv.memo = new Map(); wv.born = new Map(); wv.loose = false; }
+  // (the weave is told apart by the point features it parts: the cone points and the cusps, by number. And where the
+  // surface is a polygon of mirrors, with cone points inside it or with none (model.js, mirrorDouble), by its corners
+  // after them: his note of Fri 4 Dec 2026 on ∗2223, "if I turn on the weave, the weave is quite boring. Everything
+  // is the same color. I think I want this to be different colors". A polygon with no cone point had nothing for a
+  // band to part, and every band of it was gray. A corner is a point of the surface as a cone point is, and a band
+  // that runs from one side of the polygon to another parts the corners in two: wv.cornerAt, by the corner's number.)
+  {
+    const pointy = feats.filter((x) => x.kind === 'cone' || x.kind === 'cusp'), cornery = feats.filter((x) => x.kind === 'corner' || x.kind === 'ideal-corner');
+    wv.pointAt = new Map(pointy.map((x, j) => [x.i, j])); wv.cornerAt = new Map(cornery.map((x, j) => [x.corner, pointy.length + j]));
+    wv.nF = pointy.length + cornery.length; wv.colors = pointy.concat(cornery).map((x) => x.color);
+    wv.W = null; wv.at = null; wv.memo = new Map(); wv.born = new Map(); wv.loose = false; wv.last = null;
+  }
   // the commas: as large as the cone points of the surface's default shape leave room for, and then never resized
   const n = feats.length;
   // (and a corner's print as large as the corners and cone points round it leave room for: his note of Fri 4 Dec 2026,
@@ -4535,19 +4551,16 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   // into the commas)
   // (a rosette has three prints, or one: anything else, named by an address or wanted from the surface before, gives
   // way to the print it opens in)
-  if (look && look.named) { print.kind = noPrintOn(m, look.print) ? defaultPrintOf(m) : look.print; printWant = look.print; }
+  if (look && look.named) { print.kind = noPrintOn(m, look.print) ? defaultPrintOf(m) : look.print; printWant = entryOf(look.print); }
   else print.kind = noPrintOn(m, printWant) ? defaultPrintOf(m) : isFrieze(m) && poorOnFrieze(printWant) ? 'commas' : printWant;
   // (an address: its tab, and of a bad orbifold whose address names none, the Surface, put there by the page)
   if (look) { setMain(look.tab, true); setDecompose(look.dec, true); setInfo(look.info, true, look.infoAt); tabForBad = m.kind === 'B' && !look.tabNamed && look.tab === 'surface'; }
   // (the page had put a bad orbifold on the Surface: the first surface after it that is not bad, typed or picked,
   // has the Pattern in front again, unless he turned a tab himself meanwhile)
   else if (tabForBad && m.kind !== 'B') setMain('pattern', true);
-  // When switching surfaces interactively while in Kagome, automatically fall back to regular Weave if clean
-  // overlap-free Kagome is impossible on the new surface (explicit URL hashes with print=kagome are still honoured).
-  if (print.kind === 'kagome') {
-    const ks = evalKagomeStatus(true);
-    if (!(look && look.named) && !ks.ok) { print.kind = 'weave'; printWant = 'weave'; }
-  }
+  // (the Weave he wants, on a surface typed or picked or in an address that names no print: the Kagome weave where
+  // it can be drawn clean, the Weave where it cannot: isWoven, above. An address that names either shows what it names.)
+  if (!(look && look.named) && isWoven(print.kind)) print.kind = wovenKind();
   // (every feature has its cell, the ends of handles too: any surface can be shown in any of the prints)
   listed(print.kind);
   syncPrintUI();
@@ -4840,19 +4853,21 @@ function printOpts() {
   return printMenuEl ? [...printMenuEl.querySelectorAll('.print-opt')] : [];
 }
 /**
- * The list offers the Jets, then the chainmail, the commas, the weave, kagome and pebbles (his note of Sat 5 Dec 2026,
+ * The list offers the Jets, then the chainmail, the commas, the weave and pebbles (his note of Sat 5 Dec 2026,
  * 16:31: "rearrange it so jets is at the top, and I can get rid of the ... other one": the Fluid, which the Jets' own
  * pencil stands in for). Rings and Ripples left it on Wed 2 Dec 2026, the Fluid on Sat 5 Dec; an address that names
- * one of them still shows it, and the list then has its name too.
+ * one of them still shows it, and the list then has its name too. The Kagome weave left it that night as well, into
+ * the Weave's entry (isWoven, above): it is never listed by its own name again.
  */
 function listed(kind) {
   if (!PRINTS.includes(kind)) return;
-  if (printMenuEl && !printOpts().some((b) => b.dataset.print === kind)) {
+  const entry = entryOf(kind);
+  if (printMenuEl && !printOpts().some((b) => b.dataset.print === entry)) {
     const b = document.createElement('button');
     b.className = 'print-opt'; b.type = 'button'; b.setAttribute('role', 'menuitemradio');
-    b.dataset.print = kind; b.setAttribute('aria-checked', 'false');
+    b.dataset.print = entry; b.setAttribute('aria-checked', 'false');
     const chk = document.createElement('span'); chk.className = 'print-chk'; chk.setAttribute('aria-hidden', 'true');
-    const nm = document.createElement('span'); nm.className = 'print-name'; nm.textContent = kind[0].toUpperCase() + kind.slice(1);
+    const nm = document.createElement('span'); nm.className = 'print-name'; nm.textContent = entry[0].toUpperCase() + entry.slice(1);
     b.append(chk, nm);
     printMenuEl.appendChild(b);
   }
@@ -4873,14 +4888,12 @@ function syncPrintUI() {
     printPickBtn.title = isBad ? 'Bad orbifold: no pattern print' : 'The pattern drawn: choose another';
   }
   if (isBad) closePrintMenu(false);
-  // (a rosette's list holds the prints it has, and no others)
-  for (const b of printOpts()) { b.setAttribute('aria-checked', String(b.dataset.print === print.kind)); b.hidden = noPrintOn(m, b.dataset.print); }
+  // (a rosette's list holds the prints it has, and no others; the Weave's entry is checked for either of its prints)
+  for (const b of printOpts()) { b.setAttribute('aria-checked', String(b.dataset.print === entryOf(print.kind))); b.hidden = noPrintOn(m, b.dataset.print); }
   if (printEl) for (const o of printEl.options) { const off = noPrintOn(m, o.value); o.hidden = off; o.disabled = off; }
-  syncKagomeDim();
 }
 function openPrintMenu(focusItem = false) {
   if (!printMenuEl || !printPickBtn) return;
-  evalKagomeStatus(true);
   listed(print.kind);
   syncPrintUI();
   printMenuOpen = true;
@@ -4899,14 +4912,18 @@ function closePrintMenu(restoreFocus = false) {
   if (printPickBtn) printPickBtn.setAttribute('aria-expanded', 'false');
   if (restoreFocus && printPickBtn) { try { printPickBtn.focus({ preventScroll: true }); } catch { /* older browser */ } }
 }
-/** Another print: the pattern is drawn anew, where it stands. */
-function setPrint(kind) {
+/**
+ * Another print: the pattern is drawn anew, where it stands. The Weave of the list is the Kagome weave where that can
+ * be drawn and the Weave where it cannot (isWoven, above); `exact` asks for the very print named, as an address does.
+ */
+function setPrint(kind, exact = false) {
   if (!PRINTS.includes(kind)) return;
-  printWant = kind;                                                        // (his own choice: it stays)
+  printWant = entryOf(kind);                                               // (his own choice: it stays)
   endStreak();
   governor.resetWindow();
   const wasFluid = fluidy(), jetsWere = !marksDefault();
   if (noPrintOn(m, kind)) kind = defaultPrintOf(m);                         // (a rosette cannot be drawn in it)
+  else if (isWoven(kind) && !exact) kind = wovenKind();
   print.kind = kind;
   if (kind === 'kagome') evalKagomeStatus(true);
   listed(kind);
@@ -5257,9 +5274,30 @@ registerApi({
       color: (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null,
       kind: wv.memo.get(c.key) || null,
       through: (wv.memo.fam && wv.memo.fam.get(c.key)) || 0,
+      mirror: !!c.mirror,
     })),
     bands: (wv.W.bands || []).length,
   } : null),
+  /**
+   * What each class of the weave in sight parts, of the point features the weave tells by (cone points and cusps,
+   * then a polygon's corners): { key, len, color, mirror, sep, side: [numbers of the features on the side away from
+   * the first] }, or sep: null where nothing could be told; and `cross`: the keys of the classes of its own colour
+   * that it crosses. null where there is no weave on the screen.
+   */
+  weaveParts: () => {
+    if (!wv.W || !wv.last) return null;
+    const { lines, pts, wit } = wv.last, seen = new Set(lines.map((l) => l.k)), out = [];
+    const colourOf = (c) => (wv.memo.shown && wv.memo.shown.get(c.key)) || wv.memo.get(c.key) || null;
+    wv.W.classes.forEach((c, k) => {
+      if (!c || c.lost || !seen.has(k)) return;
+      const part = wv.loose ? null : partOf(lines, k, pts, wv.nF, wit), side = [];
+      if (part && part.sep) for (let f = 0; f < wv.nF; f++) if (part.mask >> f & 1) side.push(f);
+      const cross = [];
+      wv.W.classes.forEach((d, j) => { if (d && j !== k && !d.lost && seen.has(j) && colourOf(d) === colourOf(c) && crossOf(wv.W, c, d) === true) cross.push(d.key); });
+      out.push({ key: c.key, len: c.len, color: colourOf(c), mirror: !!c.mirror, cut: c.cut, sep: part ? part.sep : null, side, cross });
+    });
+    return { nF: wv.nF, loose: wv.loose, colors: wv.colors.slice(), classes: out };
+  },
 });
 
 registerApi({
@@ -5428,7 +5466,7 @@ registerApi({
   choose: (k) => choose(k),
   setChart,
   setZoom,
-  setPrint,
+  setPrint: (kind, listed = false) => setPrint(kind, !listed),            // (the very print named; `listed`: as the list's entry picks it)
   paintView: () => disc.paintView(),
   setMain,
   setDecompose,

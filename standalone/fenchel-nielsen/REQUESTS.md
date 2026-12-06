@@ -2638,3 +2638,48 @@ judged there pass and 16 are `n/a` (frame timing).
 **Not tried:** his iPad, a phone in the hand. The 120 Hz run on the mini, skipped at his word of 3 Dec.
 
 **Still open:** as the entry above lists it, less this note.
+
+## Sat 5 Dec 2026, 22:22, his note with the page open: the Weave and the Kagome as one entry; and the weave of `∗2223` (Fri 4 Dec, 14:19)
+
+His note of 22:22:
+
+> I should merge the weave and Kagome [categories] together. When Kagome is available, just use that. Just call it
+> weave. Um, when Kagome is available, use Kagome, and when it's grayed out, grayed out, use weave. And also maybe
+> add some heuristic to make sure that weave doesn't have, um, too many, uh, stripes of the same color
+> intersecting. Um, it's nicer when they are different colors.
+
+(The word in brackets is my reading of a word the transcript did not catch.) And his note of Fri 4 Dec, 14:19
+(the seventh of that afternoon's list above), open until now:
+
+> the star 2223. if I turn on the weave, the weave is quite boring. Everything is the same color. I think I want
+> this to be different colors.
+
+→ The list has one entry for the two, "Weave", and five in all; nothing in it is grayed. Under it a surface is in
+the Kagome weave where that can be drawn and in the Weave elsewhere, settled when the entry is pressed and when a
+surface is typed or picked, never under a slider. An address still names either one and is shown as named.
+
+→ The corners of a polygon of mirrors count among what a band parts: `∗2223` has a blue band and a purple band,
+and so can be drawn as a Kagome weave, which is what "Weave" shows on it now. On a polygon a side between two
+right angles is the band that parts its two corners from the rest, and has that colour. README, "One "Weave" in
+the list; a polygon's corners are what its bands part", has the table and the reasons.
+
+→ Of "maybe add some heuristic": the Kagome weave is that rule, and it is on three more of the book's surfaces
+(`∗3333`, `∗22222`, `∗222222`) and every polygon tried. The Weave itself is not thinned.
+
+**His to judge:** that a slider never switches the weave (a press does); that the Weave on a surface with a Kagome
+weave is reached by its address only; that addresses keep both words; a side coloured on a polygon alone, between
+right angles; the Weave not thinned; the three lines under the picture.
+
+**Not built:** a colour for bands on a surface with cross-caps (`×××`, `23×`: gray, crossing); `2∗32` and
+`22∗∞`, where two bands of one parting cross; a weave on a sphere that tells its bands apart. The page of his
+study of the weaves is as it was.
+
+**Checked.** Two sections more in `tools/check.mjs` (11 and 9 checks), sixteen wrong versions built and run, all
+fail; four unit tests more, eleven wrong versions, all fail. The Weave by address on the book's 122 groups,
+against the build before: 113 the same pixel for pixel, the others six rosettes in the Jets and the three
+polygons. On the mini: `node --test`, 724 of 724; the whole of `tools/check.mjs`, 1296 checks in 82
+sections: 1281 of the 1281 judged there pass and 15 are `n/a` (frame timing).
+
+**Not tried:** his iPad, a phone in the hand. The 120 Hz run on the mini, skipped at his word of 3 Dec.
+
+**Still open:** as the entry of 23:40 lists it, less these two notes.

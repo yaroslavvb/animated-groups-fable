@@ -355,11 +355,11 @@ point".)
 
 ```sh
 npm run build        # the shared classification-of-surfaces/build.mjs -> site/index.html, copied to docs/fenchel-nielsen-cut.html
-node --test          # 720 tests (1 on the pair's speed read from whole frames: test/pattern-gestures.test.js; 2 that came with the other session's commit 0d5a795e of Sun 6 Dec: test/fluid-zoom-gl.test.js, test/tree.test.js; 2 that came with its commit 5af43633 of the same night: test/jets.test.js, test/tree.test.js; 5 on the turn that runs on and the pen's tap: test/pattern-gestures.test.js; 5 that came with the other session's commit f4f8e6e9 of Sat 5 Dec: test/fluid-zoom-gl.test.js, test/loop.test.js, test/pattern-gestures.test.js; 2 on the specks afloat in the Jets: test/fluid-gl.test.js; 4 on two fingers that let go: test/pattern-gestures.test.js; 12 on the sphere's mirror polygons: test/round-plate.test.js; 15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
+node --test          # 724 tests (4 on a polygon's corners and the runs of its sides: test/weaving.test.js; 1 on the pair's speed read from whole frames: test/pattern-gestures.test.js; 2 that came with the other session's commit 0d5a795e of Sun 6 Dec: test/fluid-zoom-gl.test.js, test/tree.test.js; 2 that came with its commit 5af43633 of the same night: test/jets.test.js, test/tree.test.js; 5 on the turn that runs on and the pen's tap: test/pattern-gestures.test.js; 5 that came with the other session's commit f4f8e6e9 of Sat 5 Dec: test/fluid-zoom-gl.test.js, test/loop.test.js, test/pattern-gestures.test.js; 2 on the specks afloat in the Jets: test/fluid-gl.test.js; 4 on two fingers that let go: test/pattern-gestures.test.js; 12 on the sphere's mirror polygons: test/round-plate.test.js; 15 on the rosettes: test/rosettes.test.js; 15 on the ⓘ's cards: test/cards.test.js; 18 on the sync mark's monitor, on made-up frames: test/vsync.test.js; 5 on frames drawn ahead and the frame clock told of: test/ahead.test.js; 31 on the Jets print: test/jets.test.js; 4 on the zoom: test/zoom-render.test.js; 3 on the frame before, for the ink's shutter: test/fluid-domain.test.js; 10 on where a kaleidoscope stands and what the round arrow brings back: test/kaleidoscope-view.test.js), ~10 s on the mini / ~4.7 s on M5 (slow suites in chain-steady.test.js and weave.test.js split across per-cut/per-sweep files with _chain-steady-helpers.js / _weave-helpers.js; 18 on the famous ones: test/famous.test.js) (4 on the curve a comma is drawn as: test/commas-round.test.js) (8 on what the page plays: test/play.test.js; 8 on a play that goes on, the half-plane's zoom and the address: test/play-on.test.js; 8 on the Surface's frame under the Twists and the corners' prints keeping clear: test/hands.test.js) (8 on the arcs a line is laid as: test/arcs.test.js; 6 on how small a moving picture is drawn: test/tiers.test.js) (5 on what an address says of the toy: test/toy.test.js) (9 on the figure's free turning: test/turn.test.js; 9 on the guard of its shutter: test/shutter.test.js) (7 on what the ⓘ says and where a surface has come up: test/describe.test.js) (7 on a crown through two cone points: test/crown-cells.test.js) (15 on open funnels: test/funnels.test.js) (weave engine + colours: test/weave.test.js, weave-sweeps*.test.js, weave-extremes.test.js, weaving.test.js) (9 on the prints of the cells: test/prints.test.js) (12 on corners at infinity: test/ideal-corners.test.js) (15 on cusps: test/cusps.test.js) (chainmail steady: test/chain-steady*.test.js; 14 on drags that turn nothing: test/drag.test.js; 4 on the pane's tile: test/pane.test.js; 3 on the chainmail's rims: test/rims.test.js; 2 beyond a mirror: test/beyond-mirror.test.js) (8 on handles, 9 on mirrors and crowns: test/handles.test.js, test/mirrors.test.js): tiling covers the plane once (any tree, cuts to length 7.5), a cut never moves a
                      # cone point's copies, cut after cut down to pants, 2222, collars, the figure's phases join up, a
                      # Cut of two ends side by side turns no cone point, two opposite lean less than 33 degrees, only
                      # the Twist slider turns a piece, a Join is the Cut backwards, no two feet ever overlap at rest
-node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1282 checks across 80 sections in headless Chrome (1 on two fingers on a page hard at work; 3 on the ⓘ's sheet letting less through; 16 on the turn that runs on; 9 on a pen's tap; 9 on a rosette under one finger; 17 on the specks afloat in the Jets; 24 on two fingers that let go; 18 on a touch screen on its side; 14 on the print that stays, a rosette's centre, ⌘D and the half-plane's speed; 19 on the sphere's mirror groups as pieces of the sphere; 10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
+node tools/check.mjs [--url <live url>] [--jobs <n>] [--filter <substr>] [--list] [--timing]   # 1296 checks across 82 sections in headless Chrome (11 on the list's one entry "Weave" and 9 on the weave of a polygon of mirrors, in two sections of their own, less the 6 on the grayed entry "Kagome"; 1 on two fingers on a page hard at work; 3 on the ⓘ's sheet letting less through; 16 on the turn that runs on; 9 on a pen's tap; 9 on a rosette under one finger; 17 on the specks afloat in the Jets; 24 on two fingers that let go; 18 on a touch screen on its side; 14 on the print that stays, a rosette's centre, ⌘D and the half-plane's speed; 19 on the sphere's mirror groups as pieces of the sphere; 10 on a rosette's picture as a plane; 11 on the page opening in the Jets; 4 on four keys beside the field on a narrow phone; 10 on the ⓘ's corner and its sheet seen through; 22 on the rosettes; 25 on the ⓘ's card; 62 on the sync mark, of which the 16 of frame timing are reported as not judged, `n/a`, on a machine whose headless browser starts its frames late: the mini; 21 on the Jets print, 8 on its flashes and 9 on its sparks; 14 on where a kaleidoscope stands and what the round arrow brings back; 13 on the key for the marks of the group), ~310 s on the mini (10 workers; ~56 s on M5 with 12 workers, down from ~13 min serially; the peak latency and the section with the weave's two sweeps run solo after the parallel pool exits). (6 on the commas drawn round) (32 on what the page plays: a tap on a generator, the slide that goes on, how 23∞ opens; 26 on his notes of Fri 4 Dec 2026 on it: five minutes, the half-plane, a drawing finger, the link, the shutter; 30 on hands: two fingers in Draw, the sliders alike, the Surface's frame, Safari's gesture events, friezes scrolled, the corners' prints) (10 on two fingers that turn the pattern, 5 on what stands where after the evening notes of 3 Dec) (9 on lines that stay round while the picture moves) (55 on the famous ones, 17 on the scissors and the names) (52 on the toy, 13 on the title's row) (14 on the figure turning freely and its shutter) (43 on the picture first) (8 on the page having no strip to scroll by) (17 on the pattern as the main window, 4 on a pencil) (11 on a crown through two cone points) (24 on open funnels) (7 on the weave) (7 on a swipe that runs on) (13 on the list of prints) (11 on a finger on the glass, 2 on the chainmail of 22∗∞ scrolled, 8 on two fingers on the figure, 20 on ∞ after a ∗, 18 on ∞, 23 on drift, 3 on a page that shifted under the pictures) (15 on o33 and oo, 8 on 333*, 7 on 333*4): taps in both panes, chips, drags, Cut, sliders,
                      # Join, the address, both prints, 2222, typing, a phone, dark; the pattern is compared pixel by
                      # pixel across cuts (0 pixels differ, in either print); the figure's cone points are read before
                      # and after a Cut (0 degrees for two side by side)
@@ -8189,8 +8189,191 @@ still. One finger's run is read the same way and was left as it is.
 
 
 
+**Live,** as commit `ff562e0c` (Sun 6 Dec 2026, pushed at 01:32). GitHub Pages served the pages as `main` held them,
+byte for byte, at 01:35 (the page's SHA-256 begins `9d46ccf10056`, the simplified page's `1effdeb9d5e5`), and four
+sections pass against its address, 64 of 64: the ⓘ's sheet seen through (14, with the count of the page's errors),
+two fingers that let go (26), the turn that runs on (17), the famous ones (7). Spacesheep version `e6d468ca8331`,
+put on top of `2ae296d15b53` (the other session's, read first: the build of its `0d5a795e`): read back, it is this
+build's text.
+
+## One "Weave" in the list; a polygon's corners are what its bands part (Sun 6 Dec 2026)
+
+Two notes of his (REQUESTS, the entry of Sat 5 Dec 2026, 22:22). The first, of 22:22 that evening, spoken with the
+page open:
+
+> I should merge the weave and Kagome [categories] together. When Kagome is available, just use that. Just call it
+> weave. Um, when Kagome is available, use Kagome, and when it's grayed out, grayed out, use weave. And also maybe
+> add some heuristic to make sure that weave doesn't have, um, too many, uh, stripes of the same color
+> intersecting. Um, it's nicer when they are different colors.
+
+(The word in brackets is my reading of a word the transcript did not catch.) The second, of Fri 4 Dec, 14:19, open
+since then:
+
+> the star 2223. if I turn on the weave, the weave is quite boring. Everything is the same color. I think I want
+> this to be different colors.
+
+**What he had.** The list of prints had six entries, "Weave" and "Kagome" side by side. "Kagome" was grayed and
+tagged ("no weave", "overlaps") on a surface where no Kagome weave can be drawn, and a surface picked while he was
+in it fell back to the Weave there. On a polygon of mirrors every band of the Weave was gray: a band's colour is
+the way it parts the surface's features, the page counted cone points and cusps only, and a polygon has neither.
+With one colour there is no Kagome weave either (it takes one band of each colour, and needs two that cross), so
+on every polygon the Kagome was grayed.
+
+### One entry
+
+The list has five entries: Jets, Voronoi, Commas, Weave, Pebbles. Under "Weave" a surface is shown in the Kagome
+weave where that can be drawn, and in the Weave elsewhere. Nothing in the list is grayed or tagged.
+
+- **When it is settled.** When the entry is pressed; and when a surface is typed, picked from the book, or opened
+  by an address that names no print, while "Weave" is the print he is in. `3333` is then in the Kagome weave,
+  `23∞` (no simple closed geodesic) in the Weave, `33333` in the Kagome weave again.
+- **Never under a slider.** His rule of 30 Nov is that nothing may jump while a slider moves, and the two weaves
+  are two different pictures. `3333`, cut, with its cuff drawn down to 0.6 has no two bands of the Kagome weave
+  that cross: it stays in the Kagome weave, and the line under the picture says "(No two of this weave's bands
+  cross here.)". Nothing is settled when the slider is let go either. Pressing "Weave" settles it again, there
+  and anywhere: that is also the way from a Weave opened by its address to the list's own.
+- **An address names either one.** `print=weave` is the Weave and `print=kagome` the Kagome weave, each shown as
+  it is named, wherever: every link made before this day shows what it showed. His study "Orbifold weaves in
+  depth" links about twenty views of the Weave by address, `3333` among them, where the list would now show the
+  Kagome weave. The address the page writes names what is on the screen, so a page sent on opens as it was.
+- **The words.** The line under the picture no longer names the Kagome: "The weave's bands crowd one another
+  here", "No two of this weave's bands cross here", "This weave has no band on this surface" (the last for an
+  address that asks for the Kagome weave where there is none).
+
+Of the 122 groups of the book, "Weave" now shows the Kagome weave on 28 (27 hyperbolic ones and the flat `2222`)
+and the Weave on 82 (the 18 spheres, 23 flat ones, 41 hyperbolic ones); the 12 rosettes have no weave and stay in
+the Jets. Before, the Kagome could be drawn on 25: the three more are the polygons `∗3333`, `∗22222` and
+`∗222222`, by what follows.
+
+### A polygon's corners
+
+On a surface with mirrors that meet at corners, the corners are counted among what a band parts, with the cone
+points and cusps. A band has the colour of its parting, as on a sphere with cone points: on four corners, blue for
+the first two against the last two, purple for the middle two against the outer two.
+
+On a polygon the short bands turn out to be its own sides. A side that lies between two right angles meets the
+side before it and the side after it at right angles, so it is the one line that is perpendicular to both: the
+band that parts its two corners from the others can be no other line. (It is the same on a sphere, where the band
+that parts two cone points of order 2 from the rest is the segment between them, there and back.) A mirror's line
+runs straight on through a corner of odd order, along the next side, and turns back at one of even order; so a
+run of sides through corners of odd order, between two right angles, is one such band too. These runs have the
+colour of their parting (`src/weaving.js`, `rightRun` and `opts.side`). Every other band along a mirror is gray,
+as before:
+
+- a side that ends at a corner that is no right angle is not the band of its parting (that band runs through the
+  inside, from the side before to the side after, and has the colour);
+- on a surface that is more than a polygon, such as `3∗22`, a cone point inside a ring of two corners, the band
+  along the mirror and the band round the cone point part the same features and cross: one colour for both would
+  be what he asks not to have.
+
+| | before | now, the Weave | "Weave" in the list |
+|---|---|---|---|
+| `∗2223` (his note) | 2 bands, gray | 2 sides, blue and purple | the Kagome weave: 2 bands, 1 crossing |
+| `∗2224`, `∗2225`, `∗2226`, `∗222∞` | gray | 2 sides, blue and purple | the Kagome weave |
+| `∗22222` | 5 bands, gray | 5 sides in 5 colours | the Kagome weave: 5 bands, 5 crossings |
+| `∗222222` | gray | 6 sides and 3 bands inside, 7 colours | the Kagome weave: 8 bands, 11 crossings |
+| `∗3333`, `∗4444`, `∗2424`, `∗3636`, `∗2∞2∞` | 2 bands, gray | 2 bands through the inside, blue and purple | the Kagome weave |
+| `3∗22` | 2 bands, gray | blue inside, gray along the mirror | the Kagome weave: 2 bands, 1 crossing |
+
+Opened by address in the Weave, 113 of the book's 122 groups give the picture the build before gave, pixel for
+pixel. The nine others are the six rosettes whose address shows the Jets, which move, and `∗3333`, `∗22222` and
+`∗222222`.
+
+### His "maybe add some heuristic"
+
+The Kagome weave is the rule that no two bands of one colour cross, and it is what "Weave" shows wherever it can
+be drawn; with the corners counted that is three more of the book's surfaces and every polygon tried. On a flat
+surface the Weave's colours go by direction already, so bands of one colour are parallel and never cross. The
+Weave itself is not thinned: as an address names it, it is the picture his study describes. What is left, of the
+book's groups where "Weave" shows the Weave:
+
+- 27 surfaces with no simple closed geodesic (the triangle groups and their kin), where each band is a curve that
+  crosses itself: nothing to choose between;
+- four surfaces where two different bands of one colour cross: `2∗32` and `22∗∞` (two bands of one parting),
+  `23×` and `×××` (gray: nothing tells bands apart on a surface with cross-caps and nothing else). Not built:
+  see below.
+
+### Found on the way
+
+The line under the picture missed the Kagome weave's note when the weave's state was read quietly before the
+picture read it (by the page's own `state()`, which the checks call; `wovenKind` reads it so too). The line is
+now told whenever the picture's reading differs from what the line was last told (`kagomeSaid`), not from the
+reading before.
+
+### In the code
+
+- `src/page.js`: `isWoven`, `entryOf`, `wovenKind` (the two prints of one entry, and which a surface takes);
+  `setPrint(kind, exact)` (the entry pressed: not exact) and `load()` (a surface typed or picked; an address that
+  names a print is shown as named); `listed`, `syncPrintUI` (the entry ticked for either print);
+  `wv.cornerAt`, `wv.nF`, `wv.colors` (the corners after the cone points and cusps); `kagomeKinds().side` (a
+  polygon alone: `st.mirrorDouble === 'poly'`); `setKagomeState` and `kagomeSaid`; `fn.weaveParts()` for the
+  checks (each band in sight: its colour, what it parts, the bands of its own colour it crosses).
+- `src/weaving.js`: `rightRun`; `partOf` says which features a class runs through (`on`); `kindColour` asks
+  `opts.side`.
+- `src/page.template.html`, `src/page.css`: the entry "Kagome", its tag and the grayed look are gone. The
+  simplified page has no list (its hidden field keeps both names, for an address).
+
+### Checked
+
+- `tools/check.mjs`, two sections more (82):
+  - "the list's one entry "Weave": the Kagome weave where it can be drawn, the Weave elsewhere", 11 checks: the
+    five entries, the one ticked for either print, nothing grayed; `23∞`, `33333`, `22f`, `∗632` picked in turn;
+    the entry pressed from another print on `3333` and on `237`; the Kagome weave named outright where it has no
+    band; the cuff of `3333` drawn short and long again, with the line under the picture; the two addresses, and
+    an address with no print; a phone (five entries, 42 px tall at the least).
+  - "the weave on a polygon of mirrors: the corners are what a band parts", 9 checks: `∗2223` by address and from
+    the list, with the two colours counted in the picture (3.4 % of it blue and 2.5 % purple in the Weave; 4.0
+    and 4.2 % in the Kagome weave); `∗22222`; `∗3333`; `3∗22`; the slider of `∗2223` end to end in 25 steps, no
+    band gray at any.
+  - The block of 6 checks on the grayed entry is gone with the entry. Nine checks that named the list's six
+    entries or picked "Weave" from it are brought to the five (the phone's and the frieze's now see the Kagome
+    weave come up on `3333`).
+  - Sixteen wrong versions, each built and run against its section: all fail there. Among them: the entry that
+    never gives the Kagome weave, or gives it everywhere; a surface picked that keeps the print by name; an
+    address overridden; a slider that switches the print; no entry ticked in the Kagome weave; the entry "Kagome"
+    back; the corners not counted, or counted and not placed; a side gray as it was.
+- `node --test`, four tests more in `test/weaving.test.js`: `rightRun` (23 cases: ends, corners of odd and even
+  order, at infinity, two runs, one corner, numbers that are no corner); `∗2223` (blue and purple, the side's two
+  corners, no two bands of one colour crossing, gray without the rule or where the rule refuses); `∗22222` and
+  `∗3333`; `3∗22` (gray along the mirror, and that the rule there would put two crossing bands in one colour).
+  Eleven wrong versions of `weaving.js`: all fail. `test/all-patterns-wired.test.js` holds the list to its five
+  entries.
+- **The whole run**, on the mini: `node --test`, 724 tests, 724 pass; `tools/check.mjs`, ten browsers at
+  once, 1296 checks in 82 sections: 1281 of the 1281 that are judged there pass, and 15 are `n/a`
+  (frame timing).
+- The 120 Hz run on the mini was skipped, at his word of Thu 3 Dec.
+
+### Choices of mine he has not judged
+
+- **A press or a new surface settles which weave; a slider never does**, and nor does letting it go. He said "when
+  Kagome is available, use Kagome": a page that switched as the bands stopped crossing would be truer to those
+  words and would jump under his hand.
+- **The Weave on a surface that has a Kagome weave is reached by its address only** (`print=weave`), no longer
+  from the list.
+- **Addresses keep both words**, and the page writes `print=kagome` where it shows the Kagome weave.
+- **Corners count on every surface that has them; a side takes a colour on a polygon alone, between right
+  angles.**
+- **The Weave is not thinned.** No band is dropped from it to keep one colour from crossing itself.
+- **With six corners or more the ten colours come round again** (`∗222222`: nine bands in seven colours, and the
+  Kagome weave takes eight of them).
+- **The three lines under the picture**, in the weave's name.
+
+### Not built
+
+- A colour for bands on a surface with cross-caps (`×××`, `23×`: all gray, and they cross).
+- `2∗32`, `22∗∞`: two bands of one parting in one colour, crossing.
+- A weave on a sphere's globe that tells its bands apart (the 18 spheres show the Weave as they did).
+- The page of the study, "Orbifold weaves in depth", is as it was: its text speaks of two entries.
+
+**Not tried:** his iPad or a phone in the hand. The stills and the counts are of headless Chrome, on the Intel and
+on the mini.
+
 ## Choices of mine he has not judged
 
+- One "Weave" in the list; a polygon's corners (Sun 6 Dec 2026): a press or a new surface settles which of the
+  two weaves is shown, a slider never; the Weave on a surface with a Kagome weave by its address only; addresses
+  keep both words; a side takes a colour on a polygon alone, between right angles; the Weave is not thinned.
+  The list is in that section.
 - The ⓘ's sheet lets less through (Sun 6 Dec 2026): half of what came through, the cards in proportion, by day
   as by night. The list is in that section.
 - The turn runs on; the marks' key stays; a pen taps (Sat 5 Dec 2026): the turn's reach by the slide's law, about
@@ -8487,6 +8670,9 @@ still. One finger's run is read the same way and was left as it is.
 
 ## Not built
 
+- Of the one "Weave" and the polygon's corners (Sun 6 Dec 2026): a colour for bands on a surface with
+  cross-caps (`×××`, `23×`); `2∗32` and `22∗∞`, where two bands of one parting cross; a weave on a sphere that
+  tells its bands apart. The list is in that section.
 - Of the turn that runs on, the marks' key and the pen (Sat 5 Dec 2026): a run from the trackpad's two-finger
   turn; inertia of a zoom; sliders, fields and lists under a pen; the other issues of his note of 23:18 and those
   of 23:22 and 23:23 (the bands' breaks, the lines and the marks on the sphere's globe: found to come with the

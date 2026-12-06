@@ -79,7 +79,9 @@ const bits = (x) => { let n = 0; for (; x; x &= x - 1) n++; return n; };
  * Returns { sep, mask }: sep false if the class does not divide the surface (two copies of one point lie on
  * different sides of its lines: it runs round a handle), and mask: the features on the side away from the feature
  * of the lowest number, as bits. A class that is the segment between two cone points of order 2, there and back,
- * parts those two from the rest. null if there is nothing to tell by (no line, or no point in sight).
+ * parts those two from the rest; such a class has `on` besides: the features its lines run through, as bits (a side
+ * of a polygon of mirrors, where the corners are among the points, runs through its corners so).
+ * null if there is nothing to tell by (no line, or no point in sight).
  * "Does not divide" is certain. "Divides" says that no two copies in sight were parted: a class that runs round a
  * handle whose every telling pair is out of sight is taken to divide (the page asks what it knows otherwise first:
  * groupsOf, opts.through and opts.plain).
@@ -147,7 +149,7 @@ export function partOf(lines, k, pts, nF, wit = []) {
   if (!sep && !on) return { sep: false, mask: 0 };
   // (a feature with no copy in sight: nothing can be said of the class yet)
   for (let f = 0; f < nF; f++) if (par[f] < 0 && !(on >> f & 1)) return null;
-  if (on) return { sep: true, mask: norm(on) };
+  if (on) return { sep: true, mask: norm(on), on };
   if (!sep) return { sep: false, mask: 0 };
   let mask = 0;
   for (let f = 0; f < nF; f++) if (par[f] === 1) mask |= 1 << f;
@@ -186,6 +188,29 @@ export function colorOf(part, nF, colors = PARTS) {
 }
 
 /** The pile, bottom first: a band that divides nothing, then the colours of the parts from the last to the first. */
+/**
+ * On a polygon of mirrors whose corners have the orders `orders`, in order round it: are the corners `on` (bits;
+ * `at(k)` is corner k's number among the features, undefined if it has none) one run of sides that ends at two right
+ * angles? The mirror line along a side runs straight on through a corner of odd order, along the next side, and turns
+ * back at one of even order: so a run is one closed geodesic from end to end when the corners between its ends are of
+ * odd order, and it meets the side before it and the side after it at right angles when its two ends are of order 2.
+ * (groupsOf, opts.side: such a run is the band that parts its corners from the others.) The whole polygon is no run,
+ * nor is one corner, nor are two runs together.
+ */
+export function rightRun(on, orders, at) {
+  const n = orders.length;
+  if (n < 3) return false;
+  const inRun = (k) => { const j = at(((k % n) + n) % n); return j !== undefined && !!(on >> j & 1); };
+  let starts = 0, count = 0;
+  for (let k = 0; k < n; k++) {
+    if (!inRun(k)) continue;
+    count++;
+    const first = !inRun(k - 1), last = !inRun(k + 1);
+    if (first) starts++;
+    if (first || last) { if (orders[k] !== 2) return false; } else if (orders[k] % 2 !== 1) return false;
+  }
+  return count >= 2 && count < n && starts === 1;
+}
 const TIER = new Map([PLAIN, ...PARTS.slice().reverse()].map((c, i) => [c, i]));
 
 /**
@@ -206,6 +231,12 @@ const TIER = new Map([PLAIN, ...PARTS.slice().reverse()].map((c, i) => [c, i]));
  *                shortest such class of the weave (in sight or not), farther along the longer it is (shadeOf)
  *   opts.plain   (class) -> true if it is known to divide nothing (a handle's own waist)
  *   opts.own     (class) -> the colour of a class that is a feature's own curve (an open funnel's cuff: the funnel's), else null
+ *   opts.side    on a polygon of mirrors, whose corners are among the point features: (on) -> true if the class that
+ *                lies along the mirror through the corners `on` (bits) is a run of sides that ends at two right angles.
+ *                Such a run is the band that parts its corners from the others (it is at right angles to the side
+ *                before it and the side after it, so it is the one line between those two sides: no other band can
+ *                part the corners so), as the segment between two cone points of order 2 is on a sphere; it has that
+ *                parting's colour. Any other class along a mirror is gray, here and on every other surface.
  *   opts.wit     partOf's other points to tell by
  *   opts.grow  (key) -> 0..1: how far a class that has just been found has grown (1: all the way)
  *   opts.lit   (class) -> whether it is shown as chosen
@@ -235,7 +266,13 @@ function kindColour(W, k, lines, pts, nF, memo, opts, famOf) {
   const own = opts.own ? opts.own(c) : null;
   if (own) { color = own; memo.set(c.key, color); }                         // (a funnel's cuff, a mirror: the feature's own colour)
   else if (opts.loose) { color = PARTS[k % PARTS.length]; memo.set(c.key, color); }
-  else if (c.mirror) { color = PLAIN; memo.set(c.key, color); }             // (a mirror with no colour of its own: its two sides are one)
+  else if (c.mirror && !opts.side) { color = PLAIN; memo.set(c.key, color); }  // (a mirror with no colour of its own: its two sides are one)
+  else if (c.mirror) {
+    // (a polygon of mirrors: a side between two right angles has the colour of what it parts, opts.side)
+    const part = partOf(lines, k, pts, nF, opts.wit || []);
+    if (!part) return PLAIN;                                               // (no corner in sight yet: asked again at the next picture)
+    color = part.on && opts.side(part.on) ? colorOf(part, nF, opts.colors) : PLAIN; memo.set(c.key, color);
+  }
   else if (famOf(c) > 0) { color = THROUGH[(famOf(c) - 1) % THROUGH.length]; memo.set(c.key, color); }
   else if (opts.plain && opts.plain(c)) { color = PLAIN; memo.set(c.key, color); }
   else {

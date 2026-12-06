@@ -111,9 +111,15 @@ async function open(ctxOpts, hash = '', asIs = false, plain = false, bare = fals
   return { ctx, page };
 }
 const state = (page) => page.evaluate(() => window.fn.state());
-/** Choose a print: from the popover menu where it stands there, else as an address that names it does (Rings and Ripples left the list on Thu 3 Dec 2026). */
+/**
+ * Choose a print: from the popover menu where it stands there, else as an address that names it does (Rings and Ripples left the list on Thu 3 Dec 2026).
+ * The Weave and the Kagome weave are under one entry of the list, "Weave", since Sun 6 Dec 2026 (his note of Sat 5 Dec,
+ * 22:22: "merge the weave and Kagome ... together. When Kagome is available, just use that. Just call it weave"), and
+ * the entry shows whichever of the two the surface takes. A check that wants one of the two by its name asks for it
+ * as an address does; `pickWeave` presses the entry, as a reader does.
+ */
 const pickPrint = async (page, k) => {
-  if ((await page.locator(`#print-menu .print-opt[data-print="${k}"]`).count()) && (await page.locator('#print-pick').isVisible())) {
+  if (k !== 'weave' && k !== 'kagome' && (await page.locator(`#print-menu .print-opt[data-print="${k}"]`).count()) && (await page.locator('#print-pick').isVisible())) {
     if (!(await page.locator('#print-menu').isVisible())) await page.click('#print-pick');
     await page.click(`#print-menu .print-opt[data-print="${k}"]`);
   } else {
@@ -129,6 +135,14 @@ const inkTo = async (page, mode) => {
   if ((await page.evaluate(() => document.getElementById('stage2').dataset.fluidMode)) !== mode) await page.click('#draw-btn');
   await page.waitForFunction((m) => document.getElementById('stage2').dataset.fluidMode === m, mode);
 };
+/** The list's entry "Weave", pressed: the page is then in the Kagome weave where it can be drawn, else in the Weave. */
+const pickWeave = async (page) => {
+  if (!(await page.locator('#print-menu').isVisible())) await page.click('#print-pick');
+  await page.click('#print-menu .print-opt[data-print="weave"]');
+  await page.waitForFunction(() => { const s = window.fn.state(); return (s.print === 'weave' || s.print === 'kagome') && !s.moving; });
+};
+/** The entry of the list a print is under: the Kagome weave is under the Weave's. */
+const entryOf = (k) => (k === 'kagome' ? 'weave' : k);
 const checkedPrint = (page) => page.evaluate(() => {
   const b = document.querySelector('#print-menu .print-opt[aria-checked="true"]');
   if (b) return b.dataset.print;
@@ -437,7 +451,7 @@ section('six cone points: taps on the surface, a cut of a cut', async () => {
     await page.evaluate(() => window.fn.choose(null)); await waitFrames(page, 2);
   }
   // (the cuts are no longer drawn as lines: his ask of Wed 2 Dec 2026, "remove the cuts checkbox")
-  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print-menu .print-opt').count()) === 6, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a menu (of six: the Jets, then Voronoi, Commas, Weave, Kagome and Pebbles)');
+  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print-menu .print-opt').count()) === 5, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a menu (of five: the Jets, then Voronoi, Commas, Weave and Pebbles; the Kagome weave is under "Weave" since Sun 6 Dec 2026)');
   await ctx.close();
 }, 19);
 
@@ -1872,7 +1886,7 @@ section('the print is chosen from a list: prints and cuts', async () => {
   const kinds = ls.prints || [];
   const names = await L.locator('#print-menu .print-opt .print-name').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].map((x) => x.dataset.print));
   ok(ls.print === 'chain' && (await checkedPrint(L)) === 'chain' && names[values.indexOf('chain')] === 'Voronoi' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi", and the icon opens a menu; the page can still draw rings and ripples', `(${names.join(', ')})`);
-  ok(values.join() === 'jets,chain,commas,weave,kagome,pebbles' && ls.listed.join() === values.join() && (await L.getAttribute('#print-pick', 'aria-label')), 'the list holds six prints, the Jets at its head (Rings and Ripples left it on 2 Dec; Kagome came after the Weave on 3 Dec; the Jets came on 4 Dec and went to its head on 5 Dec, when the Fluid left it), and says what it is to a screen reader', `(${values.join(', ')})`);
+  ok(values.join() === 'jets,chain,commas,weave,pebbles' && ls.listed.join() === values.join() && (await L.getAttribute('#print-pick', 'aria-label')), 'the list holds five prints, the Jets at its head (Rings and Ripples left it on 2 Dec; Kagome came after the Weave on 3 Dec and went under the Weave\'s entry on 6 Dec; the Jets came on 4 Dec and went to its head on 5 Dec, when the Fluid left it), and says what it is to a screen reader', `(${values.join(', ')})`);
   let allDrawn = true, why = '';
   const glUsed = {};
   for (const k of kinds) {
@@ -1880,11 +1894,11 @@ section('the print is chosen from a list: prints and cuts', async () => {
     // (Jets opens on a clean ground and its jets come up from nothing: two seconds of them before the picture is taken)
     if (k === 'jets') { await L.waitForFunction(() => window.fn.fluid().ready && !!window.fn.jets()); await L.evaluate(() => window.fn.jetsStep(120)); await waitFrames(L, 2); }
     await snap(L, 'pr_' + k);
-    const s = await state(L), good = s.print === k && new RegExp('&print=' + k + '(&|$)').test(s.address) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await checkedPrint(L)) === k;
+    const s = await state(L), good = s.print === k && new RegExp('&print=' + k + '(&|$)').test(s.address) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await checkedPrint(L)) === entryOf(k);
     glUsed[k] = !!s.chainGL;
     if (!good) { allDrawn = false; why += ` ${k}: ${s.print}, ${s.address}`; }
   }
-  ok(allDrawn, 'every print, chosen from the list, is drawn, and the address names it (the chainmail too, since Sat 5 Dec 2026)', why);
+  ok(allDrawn, 'every print, chosen from the list (the two weaves by name: one entry holds both), is drawn, and the address names it (the chainmail too, since Sat 5 Dec 2026)', why);
   ok(!glUsed.chain || (glUsed.rings && !glUsed.pebbles && !glUsed.ripples && !glUsed.commas && !glUsed.weave), 'rings shares WebGL2 ribbon rendering with chainmail while pebbles, ripples, commas and the weave stay on 2D canvas', `(chain=${glUsed.chain}, rings=${glUsed.rings}, pebbles=${glUsed.pebbles}, ripples=${glUsed.ripples}, weave=${glUsed.weave})`);
   let least = 1, which = '';
   for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) { const d = await diff(L, 'pr_' + kinds[i], 'pr_' + kinds[j]); if (d < least) { least = d; which = kinds[i] + ' and ' + kinds[j]; } }
@@ -2312,81 +2326,217 @@ section('the Kagome weave: one band of each colour, over and under by the colour
       await L.evaluate(() => { const d = window.fn.disc; if (d.__orig) { d.draw = d.__orig; delete d.__orig; } });
       ok(!triBad, 'SCG-Kagome: zero triple-band halo overlaps on 33333, 2345, 22222, and 222222', triBad || `(${triSum.trim()})`);
     }
-    // Custom print popover menu: Kagome grayed out (data-dim="1", NOT disabled, clickable!) on infeasible surfaces,
-    // and interactive orbifold switch while in Kagome auto-falls back to Weave.
-    {
-      const { ctx: mc, page: M } = await open({ viewport: { width: 1280, height: 800 } }, 'k=3333&print=kagome', true, true);
-      await rest(M);
-      const readKagomeOpt = async () => {
-        if (!(await M.locator('#print-menu').isVisible())) await M.click('#print-pick');
-        await M.waitForSelector('#print-menu:not([hidden])');
-        return M.evaluate(() => {
-          const k = document.querySelector('#print-menu .print-opt[data-print="kagome"]');
-          const w = document.querySelector('#print-menu .print-opt[data-print="weave"]');
-          const note = k.querySelector('.print-note');
-          return {
-            dim: k.dataset.dim || '',
-            disabled: k.disabled,
-            checked: k.getAttribute('aria-checked'),
-            noteHidden: note ? note.hidden : true,
-            noteText: note ? note.textContent : '',
-            kColor: getComputedStyle(k).color,
-            wColor: getComputedStyle(w).color,
-          };
-        });
-      };
-      const k3333 = await readKagomeOpt();
-      await M.keyboard.press('Escape');
-      const closedEsc = await M.evaluate(() => document.getElementById('print-menu').hidden);
-      ok(!k3333.dim && !k3333.disabled && k3333.checked === 'true' && k3333.noteHidden && closedEsc && (await state(M)).kagomeOk, 'on 3333 in Kagome, the Kagome menu item is not dimmed, checked, and Escape closes the menu');
-      // Switch to 23∞ via chip while in Kagome -> auto-fallback to Weave
-      await pick(M, '23∞');
-      await M.waitForFunction(() => window.fn.state().sig === '23∞' && !window.fn.state().moving);
-      await rest(M);
-      const s23i = await state(M);
-      const k23i = await readKagomeOpt();
-      ok(s23i.print === 'weave' && /&print=weave(&|$)/.test(s23i.address) && !s23i.kagomeOk && k23i.dim === '1' && !k23i.disabled && !k23i.noteHidden && k23i.noteText === 'no weave' && k23i.kColor !== k23i.wColor, 'switching from Kagome to 23∞ auto-falls back to Weave and grays out Kagome (with "no weave" tag, still enabled)', `(${s23i.print}, ${s23i.kagomeReason}, ${k23i.noteText})`);
-      // Clicking grayed-out Kagome still selects Kagome!
-      await M.click('#print-menu .print-opt[data-print="kagome"]');
-      await M.waitForFunction(() => window.fn.state().print === 'kagome' && !window.fn.state().moving);
-      await rest(M);
-      const s23iK = await state(M);
-      ok(s23iK.print === 'kagome' && /&print=kagome(&|$)/.test(s23iK.address), 'clicking grayed-out Kagome on 23∞ still selects Kagome', `(${s23iK.address})`);
-      // Switch to 33333 (feasible under SCG-Kagome) -> stays in Kagome, not dimmed
-      await pick(M, '33333');
-      await M.waitForFunction(() => window.fn.state().sig === '33333' && !window.fn.state().moving);
-      await rest(M);
-      const s5 = await state(M);
-      const k5 = await readKagomeOpt();
-      await M.mouse.click(20, 20); // click outside closes menu
-      const closedOut = await M.evaluate(() => document.getElementById('print-menu').hidden);
-      ok(s5.print === 'kagome' && s5.kagomeOk && !k5.dim && closedOut, 'switching to 33333 stays in Kagome (clean, undimmed), and clicking outside closes the menu');
-      // Switch to 22f via chip while in Kagome -> auto-fallback to Weave
-      await pick(M, '22f');
-      await M.waitForFunction(() => window.fn.state().sig === '22f' && !window.fn.state().moving);
-      await rest(M);
-      const s22f = await state(M);
-      const k22f = await readKagomeOpt();
-      await M.keyboard.press('Escape');
-      ok(s22f.print === 'weave' && !s22f.kagomeOk && k22f.dim === '1' && !k22f.disabled && k22f.noteText === 'no weave', 'switching from Kagome to 22f auto-falls back to Weave and grays out Kagome');
-      // Type *632 (Euclidean wallpaper) -> grayed out with "overlaps" tag, clickable
-      await pickPrint(M, 'kagome');
-      await M.waitForFunction(() => window.fn.state().print === 'kagome');
-      await M.fill('#custom-in', '*632');
-      await M.waitForFunction(() => window.fn.state().sig === '*632' && !window.fn.state().moving);
-      await rest(M);
-      const s632 = await state(M);
-      const k632 = await readKagomeOpt();
-      await M.click('#print-menu .print-opt[data-print="kagome"]');
-      await M.waitForFunction(() => window.fn.state().print === 'kagome');
-      ok(s632.print === 'weave' && !s632.kagomeOk && s632.kagomeReason === 'euclidean' && k632.dim === '1' && !k632.disabled && k632.noteText === 'overlaps' && (await state(M)).print === 'kagome', 'typing *632 from Kagome falls back to Weave, grays out Kagome with "overlaps", and clicking it still opens Kagome');
-      await mc.close();
-    }
   }
   await lc.close();
 }, 14, { solo: true });
 
 // ---- open funnels
+// ---- the list's one entry for the two weaves
+// His note of Sat 5 Dec 2026, 22:22: "I should merge the weave and Kagome [categories] together. When Kagome is
+// available, just use that. Just call it weave. Um, when Kagome is available, use Kagome, and when it's grayed out,
+// grayed out, use weave." Until then the list had an entry "Kagome", grayed and tagged where no Kagome weave could be
+// drawn. Now it has one entry for the two, "Weave", and nothing in it is grayed. Under it a surface is in the Kagome
+// weave where that can be drawn and in the Weave elsewhere. Which of the two is settled when the entry is pressed and
+// when a surface is picked or typed, and never under a slider (his rule of 30 Nov that nothing may jump while one
+// moves); an address names either one, as before, and is shown as it says.
+section('the list\'s one entry "Weave": the Kagome weave where it can be drawn, the Weave elsewhere', async () => {
+  const { ctx: mc, page: M } = await open({ viewport: { width: 1280, height: 800 } }, 'k=3333&print=kagome', true, true);
+  await rest(M);
+  const readList = async () => {
+    if (!(await M.locator('#print-menu').isVisible())) await M.click('#print-pick');
+    await M.waitForSelector('#print-menu:not([hidden])');
+    return M.evaluate(() => {
+      const opts = [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden);
+      return {
+        names: opts.map((b) => b.querySelector('.print-name').textContent).join('|'),
+        ticked: opts.filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.dataset.print).join(),
+        gray: opts.filter((b) => b.dataset.dim || b.disabled).length + document.querySelectorAll('#print-menu .print-note').length,
+      };
+    });
+  };
+  const one = (l) => l.names === 'Jets|Voronoi|Commas|Weave|Pebbles' && l.ticked === 'weave' && l.gray === 0;
+  const to = async (sig) => { await pick(M, sig); await M.waitForFunction((sig) => window.fn.state().sig === sig && !window.fn.state().moving, sig); await rest(M); return state(M); };
+  const chain = async () => { await pickPrint(M, 'chain'); await M.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving); };
+  const note = () => M.evaluate(() => { const i = document.querySelector('#status i'); return i ? i.textContent : ''; });
+
+  const l3333 = await readList();
+  await M.keyboard.press('Escape');
+  const closedEsc = await M.evaluate(() => document.getElementById('print-menu').hidden);
+  const s3333 = await state(M);
+  ok(one(l3333) && closedEsc && s3333.print === 'kagome' && s3333.kagomeOk, 'on 3333 in the Kagome weave the list has one entry for the two weaves, "Weave", and it is the ticked one; no entry is grayed or tagged; Escape closes the list', `(${l3333.names}; ticked: ${l3333.ticked}; grayed or tagged: ${l3333.gray})`);
+
+  // (a surface the Kagome weave cannot be drawn on, picked while he is in it: the Weave, under the same entry)
+  const s23i = await to('23∞'), l23i = await readList();
+  ok(s23i.print === 'weave' && /&print=weave(&|$)/.test(s23i.address) && !s23i.kagomeOk && one(l23i), '23∞ picked from there is in the Weave (it has no simple closed geodesic: no Kagome weave), under the same ticked entry, and its address names the Weave', `(${s23i.print}, ${s23i.kagomeReason}; ${s23i.address})`);
+  // (the entry pressed there: the Weave again. Named outright, as an address names it, the Kagome weave is still shown)
+  await M.click('#print-menu .print-opt[data-print="weave"]'); await rest(M);
+  const s23iW = await state(M);
+  await M.evaluate(() => window.fn.setPrint('kagome'));
+  await M.waitForFunction(() => window.fn.state().print === 'kagome' && !window.fn.state().moving, null, { timeout: 8000 }).catch(() => null); await rest(M);
+  const s23iK = await state(M), l23iK = await readList();
+  await M.keyboard.press('Escape');
+  ok(s23iW.print === 'weave' && s23iK.print === 'kagome' && /&print=kagome(&|$)/.test(s23iK.address) && one(l23iK), 'the entry pressed on 23∞ gives the Weave again; the Kagome weave named outright there, as an address names it, is what is shown, under the same entry', `(pressed: ${s23iW.print}; named: ${s23iK.address})`);
+
+  // (a surface it can be drawn on: the Kagome weave)
+  const s5 = await to('33333'), l5 = await readList();
+  await M.mouse.click(20, 20); // (a click outside closes the list)
+  const closedOut = await M.evaluate(() => document.getElementById('print-menu').hidden);
+  ok(s5.print === 'kagome' && s5.kagomeOk && /&print=kagome(&|$)/.test(s5.address) && one(l5) && closedOut, '33333 picked next is in the Kagome weave, and a click outside closes the list', `(${s5.print}; ${s5.address.slice(-24)})`);
+  const s22f = await to('22f'), s632 = await to('*632'), l632 = await readList();
+  await M.keyboard.press('Escape');
+  ok(s22f.print === 'weave' && !s22f.kagomeOk && s632.print === 'weave' && s632.kagomeReason === 'euclidean' && one(l632), '22f and the wallpaper ∗632, where no Kagome weave is drawn, are in the Weave', `(22f: ${s22f.print}, ${s22f.kagomeReason}; ∗632: ${s632.print}, ${s632.kagomeReason})`);
+
+  // (the entry pressed from another print)
+  const back3333 = (await to('3333')).print;
+  await chain();
+  await pickWeave(M); await rest(M);
+  const a3333 = await state(M);
+  await chain();
+  const chain237 = (await to('237')).print;
+  await pickWeave(M); await rest(M);
+  const a237 = await state(M);
+  ok(back3333 === 'kagome' && a3333.print === 'kagome' && /&print=kagome(&|$)/.test(a3333.address) && chain237 === 'chain' && a237.print === 'weave' && /&print=weave(&|$)/.test(a237.address) && (await checkedPrint(M)) === 'weave', '"Weave" pressed from another print gives the Kagome weave on 3333 and the Weave on the triangle group 237, and each address names what is shown', `(3333: ${a3333.print}; 237: ${a237.print})`);
+
+  // (a slider changes no print: 3333 cut, its cuff drawn short, has no two Kagome bands that cross)
+  await to('3333');
+  await M.evaluate(() => { window.fn.setDecompose(true); window.fn.choose({ f: 0 }); window.fn.choose({ f: 1 }); window.fn.cut(); }); await rest(M);
+  await M.evaluate(() => window.fn.choose(null)); await waitFrames(M, 2);
+  const cut0 = await state(M);
+  await setRange(M, 0, 0.6); await rest(M);
+  // (the line under the picture is written with the next picture)
+  await M.waitForFunction(() => /bands cross here/.test(document.getElementById('status').textContent), null, { timeout: 5000 }).catch(() => null);
+  const short = await state(M), shortNote = await note();
+  await pickWeave(M); await rest(M);
+  const shortW = await state(M);
+  await setRange(M, 0, 2.63); await rest(M);
+  const long = await state(M);
+  await pickWeave(M); await rest(M);
+  const longW = await state(M);
+  ok(cut0.print === 'kagome' && cut0.cuts.length === 1 && short.print === 'kagome' && !short.kagomeOk && short.kagomeReason === 'no-crossings' && /bands cross here/.test(shortNote) && !/Kagome/.test(shortNote),
+    'a slider changes no print: 3333 with its cuff drawn short, where no two bands of the Kagome weave cross, stays in the Kagome weave, and the line under the picture says so in the weave\'s name', `(at 0.6: ${short.print}, ${short.kagomeReason}; "${shortNote}")`);
+  ok(shortW.print === 'weave' && /&print=weave(&|$)/.test(shortW.address) && long.print === 'weave' && long.kagomeOk && longW.print === 'kagome', 'the entry pressed there gives the Weave, which stays while the cuff is drawn long again, where the Kagome weave can be drawn; pressed once more, it gives the Kagome weave', `(short, pressed: ${shortW.print}; long: ${long.print}; pressed: ${longW.print})`);
+  await mc.close();
+
+  // (an address names either one, and is shown as it says: the Weave where the Kagome weave could be drawn, the
+  // Kagome weave where it cannot; a page left in "Weave" shows the next address that names no print in the surface's
+  // own of the two)
+  {
+    const { ctx: ac, page: A } = await openBare({ viewport: { width: 1000, height: 800 } }, 'k=3333&print=weave');
+    await rest(A);
+    const w = await state(A), wt = await checkedPrint(A);
+    await A.evaluate(() => { location.hash = 'k=23i&print=kagome'; }); await A.waitForFunction(() => window.fn.state().sig === '23∞' && !window.fn.state().moving); await rest(A);
+    const k = await state(A), kt = await checkedPrint(A);
+    await A.evaluate(() => { location.hash = 'k=2345'; }); await A.waitForFunction(() => window.fn.state().sig === '2345' && !window.fn.state().moving); await rest(A);
+    const bare = await state(A);
+    await A.evaluate(() => { location.hash = 'k=237'; }); await A.waitForFunction(() => window.fn.state().sig === '237' && !window.fn.state().moving); await rest(A);
+    const bare2 = await state(A);
+    ok(w.print === 'weave' && w.kagomeOk && wt === 'weave' && /&print=weave(&|$)/.test(w.address) && k.print === 'kagome' && !k.kagomeOk && kt === 'weave' && /&print=kagome(&|$)/.test(k.address),
+      'an address that names the Weave shows the Weave, on 3333 too, where the Kagome weave can be drawn; one that names the Kagome weave shows it, on 23∞ too, where it has no band: the links made before this day show what they showed', `(${w.address.slice(-12)}: ${w.print}; ${k.address.slice(-13)}: ${k.print})`);
+    ok(bare.print === 'kagome' && bare2.print === 'weave', 'and an address that names no print, opened while he is in "Weave", is shown in the surface\'s own of the two: 2345 in the Kagome weave, 237 in the Weave', `(2345: ${bare.print}; 237: ${bare2.print})`);
+    await ac.close();
+  }
+  // (a phone: the same five entries, each large enough to tap, and the entry gives the same print)
+  {
+    const { ctx: pc, page: P } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, 'k=2345', true, true);
+    await rest(P);
+    await P.click('#print-pick'); await P.waitForFunction(() => !document.getElementById('print-menu').hidden); await waitFrames(P, 2);
+    const g = await P.evaluate(() => { const m = document.getElementById('print-menu').getBoundingClientRect(); const o = [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => { const r = b.getBoundingClientRect(); return { n: b.querySelector('.print-name').textContent, h: r.height, w: r.width }; }); return { names: o.map((x) => x.n).join('|'), least: Math.min(...o.map((x) => x.h)), inside: m.top >= 0 && m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5 }; });
+    await P.click('#print-menu .print-opt[data-print="weave"]');
+    await P.waitForFunction(() => window.fn.state().print === 'kagome' && !window.fn.state().moving, null, { timeout: 15000 }).catch(() => null);
+    await rest(P);
+    const ps = await state(P);
+    ok(g.names === 'Jets|Voronoi|Commas|Weave|Pebbles' && g.least >= 40 && g.inside && ps.print === 'kagome' && (await checkedPrint(P)) === 'weave' && (await inked(P, 'c2')) > 6, 'on a phone the list has the same five entries, each tall enough to tap and all on the screen, and "Weave" on 2345 is the Kagome weave', `(${g.names}; the least ${Math.round(g.least)} px tall; ${ps.print})`);
+    await pc.close();
+  }
+}, 12);
+
+// ---- the weave on a polygon of mirrors
+// His note of Fri 4 Dec 2026, 14:19: "the star 2223. if I turn on the weave, the weave is quite boring. Everything is
+// the same color. I think I want this to be different colors." And of Sat 5 Dec, 22:22: "maybe add some heuristic to
+// make sure that weave doesn't have ... too many ... stripes of the same color intersecting ... it's nicer when they
+// are different colors." On a polygon of mirrors the bands had nothing to part (the page counted cone points and
+// cusps only), so every band was gray and the Kagome weave, which takes one band of each colour, had one band and
+// was never on offer. The corners are counted now: a band has the colour of the way it parts them, as on a sphere
+// with cone points. On a polygon the short bands are its own sides: a run of sides that ends at two right angles is
+// at right angles to the side before it and the side after it, so it is the band that parts its corners from the
+// rest, and has that colour. Every other band along a mirror is gray as before.
+section('the weave on a polygon of mirrors: the corners are what a band parts', async () => {
+  const BLUE = '#0072B2', PURPLE = '#882E72', GRAY = '#56646f';
+  const { ctx, page: W } = await open({ viewport: { width: 1100, height: 800 } }, 'k=*2223&print=weave&marks=0', true, true);
+  const go = async (h, print) => { await W.evaluate((h) => { location.hash = h; }, h); await W.waitForFunction((p) => window.fn.state().print === p && !window.fn.state().moving && !!window.fn.weave(), print); await rest(W); await waitFrames(W, 3); };
+  const parts = () => W.evaluate(() => { const p = window.fn.weaveParts(), k = window.fn.kagomeStatus(), s = window.fn.state(); return p ? { nF: p.nF, feats: s.feats.join(), sig: s.sig, print: s.print, ok: k.ok, reason: k.reason, bands: k.bands, crossings: k.crossings, classes: p.classes.map((c) => ({ color: String(c.color), mirror: c.mirror, side: c.side.join(''), own: c.cross.length })) } : null; });
+  // (how much of the picture is in each hue, of the pixels with a clear colour: a gray band, the ground and the
+  // fringes of a band are none)
+  const hues = () => W.evaluate(() => {
+    const d = window.fn.shot().data, bins = new Array(36).fill(0); let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      n++;
+      if (mx < 60 || mx - mn < 0.45 * mx) continue;
+      let h = mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
+      h = ((h * 60) + 360) % 360;
+      bins[Math.min(35, Math.floor(h / 10))]++;
+    }
+    return bins.map((c) => c / n);
+  });
+  const share = (bins, lo, hi) => { let t = 0; for (let b = lo; b <= hi; b++) t += bins[b]; return t; };
+  const coloursOf = (p) => [...new Set(p.classes.map((c) => c.color))];
+
+  // -- ∗2223, the surface of his note: the Weave as an address names it, then the list's "Weave"
+  await rest(W); await W.waitForFunction(() => !!window.fn.weave()); await waitFrames(W, 3);
+  let p = await parts(), hb = await hues();
+  ok(p && p.sig === '*2223' && p.feats === 'k0,k1,k2,k3' && p.nF === 4, '∗2223 has four corners and no cone point: the weave counts the corners as what its bands part', p ? `(${p.feats}; ${p.nF} counted)` : '(no weave)');
+  ok(p && p.classes.length >= 2 && coloursOf(p).includes(BLUE) && coloursOf(p).includes(PURPLE) && !coloursOf(p).includes(GRAY) && p.classes.every((c) => c.own === 0) && share(hb, 19, 21) > 0.01 && share(hb, 30, 32) > 0.01,
+    'the Weave of ∗2223 is in two colours, blue and purple, and no band is gray ("Everything is the same color. I think I want this to be different colors"); no band crosses a band of its own colour; both colours are in the picture', p ? `(${p.classes.map((c) => c.color + (c.mirror ? ' along a mirror' : '')).join(', ')}; ${(100 * share(hb, 19, 21)).toFixed(1)} % of the picture blue, ${(100 * share(hb, 30, 32)).toFixed(1)} % purple)` : '');
+  const mir = p ? p.classes.filter((c) => c.mirror) : [];
+  ok(mir.length >= 1 && mir.every((c) => c.color !== GRAY && c.side.length === 2), 'a side of the polygon between two right angles is a band in the colour of the two corners it parts from the other two', `(${mir.map((c) => 'corners ' + c.side.split('').join(' and ') + ': ' + c.color).join('; ')})`);
+  ok(p && p.ok && p.bands === 2 && p.crossings === 1, 'with its bands in two colours ∗2223 can be drawn as a Kagome weave: one band of each, crossing', p ? `(${p.ok ? 'it can' : p.reason}: ${p.bands} bands, ${p.crossings} crossing)` : '');
+  await pickPrint(W, 'chain'); await W.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving);
+  await pickWeave(W); await rest(W); await waitFrames(W, 3);
+  const listed = await state(W), kg = await W.evaluate(() => (window.fn.kagome() || []).map((g) => ({ color: g.color, n: g.classes.filter((c) => c.drawn > 0).length })).filter((g) => g.n));
+  hb = await hues();
+  ok(listed.print === 'kagome' && /&print=kagome(&|$)/.test(listed.address) && kg.length === 2 && kg.every((g) => g.n === 1) && share(hb, 19, 21) > 0.01 && share(hb, 30, 32) > 0.01 && (await inked(W, 'c2')) > 6,
+    'and "Weave" in the list shows it so: the Kagome weave of ∗2223, a blue band and a purple band', `(${listed.print}; ${kg.map((g) => g.color + ' x' + g.n).join(', ')}; ${(100 * share(hb, 19, 21)).toFixed(1)} % blue, ${(100 * share(hb, 30, 32)).toFixed(1)} % purple)`);
+
+  // -- a pentagon of right angles: its five sides are five bands in five colours, each crossing the two beside it
+  await go('k=*22222&print=weave&marks=0', 'weave');
+  p = await parts();
+  ok(p && p.nF === 5 && p.classes.length === 5 && coloursOf(p).length === 5 && !coloursOf(p).includes(GRAY) && p.classes.every((c) => c.own === 0) && p.ok && p.bands === 5 && p.crossings === 5,
+    'the pentagon of right angles ∗22222: its five sides are five bands in five colours, none of them gray, none crossing its own colour; as a Kagome weave, five bands and five crossings', p ? `(${coloursOf(p).join(' ')}; ${p.ok ? p.bands + ' bands, ' + p.crossings + ' crossings' : p.reason})` : '');
+  // -- no right angle (∗3333): the bands run through the inside, in the colours of the corners they part
+  await go('k=*3333&print=weave&marks=0', 'weave');
+  p = await parts();
+  ok(p && p.nF === 4 && p.classes.length >= 2 && coloursOf(p).includes(BLUE) && coloursOf(p).includes(PURPLE) && !coloursOf(p).includes(GRAY) && p.classes.every((c) => !c.mirror && c.own === 0) && p.ok,
+    '∗3333, a square with no right angle: its two short bands run through the inside, blue and purple by the corners they part, and it can be drawn as a Kagome weave', p ? `(${p.classes.map((c) => c.color).join(', ')}; ${p.ok ? 'it can' : p.reason})` : '');
+  // -- a cone point inside a ring of mirrors (3∗22): a band along the mirror stays gray there, as it was
+  await go('k=3*22&print=weave&marks=0', 'weave');
+  p = await parts();
+  { const m3 = p ? p.classes.filter((c) => c.mirror) : [], in3 = p ? p.classes.filter((c) => !c.mirror) : [];
+    ok(p && p.nF === 3 && m3.length >= 1 && m3.every((c) => c.color === GRAY) && in3.length >= 1 && in3.every((c) => c.color !== GRAY) && p.classes.every((c) => c.own === 0),
+      'on 3∗22, a cone point inside a ring of two corners, the band along the mirror stays gray (it and the band round the cone point part the same features, and cross): only on a polygon with no cone point does a side take a colour', p ? `(${p.classes.map((c) => c.color + (c.mirror ? ' along the mirror' : '')).join(', ')})` : ''); }
+  // -- under its sliders ∗2223's colours stay: the Twist of a polygon is none, its Length moves the sides
+  await go('k=*2223&print=weave&marks=0', 'weave');
+  {
+    const cols0 = coloursOf(await parts()).sort().join();
+    const r = await W.evaluate(async () => {
+      const el = document.querySelectorAll('.card input[type=range]')[0];
+      if (!el) return { none: true };
+      const lo = Number(el.min), hi = Number(el.max), seen = new Set(); let gray = 0, steps = 0;
+      for (let i = 0; i <= 24; i++) {
+        el.value = String(lo + ((hi - lo) * i) / 24); el.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const p = window.fn.weaveParts(); if (!p) continue;
+        steps++;
+        for (const c of p.classes) { seen.add(String(c.color)); if (String(c.color).toLowerCase() === '#56646f') gray++; }
+      }
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return { steps, gray, seen: [...seen].sort().join(), print: window.fn.state().print };
+    });
+    ok(r.none || (r.steps >= 20 && r.gray === 0 && r.print === 'weave'), 'and under the slider of its cut, end to end, no band of ∗2223 turns gray and the print stays', r.none ? '(it has no slider)' : `(${r.steps} steps; colours seen: ${r.seen}; at rest: ${cols0})`);
+  }
+  await ctx.close();
+}, 10);
+
 section('open funnels', async () => {
   const { ctx: fc, page: F } = await open({ viewport: { width: 1280, height: 900 } }, 'k=3333', true);
   const place = () => F.evaluate(() => { const sc = window.fn.scene(); let d = 0; for (const l of sc.funnels || []) if (l.n[2] > 0) d = Math.max(d, Math.asinh(l.n[2])); return { depth: d, finite: window.fn.model().st.view.every(Number.isFinite), cones: sc.cones.length, funnels: (sc.funnels || []).length }; });
@@ -2690,7 +2840,7 @@ section('the pattern as the main window', async () => {
   const to = async (h) => { await W.evaluate((h) => { location.hash = h; }, h); await waitFrames(W, 3); await rest(W); };
   await to('k=2345&print=rings');
   const pr = await W.evaluate(() => ({ print: window.fn.state().print, value: (document.querySelector('#print-menu .print-opt[aria-checked="true"]') || {}).dataset?.print || '', listed: [...document.querySelectorAll('#print-menu .print-opt')].map((o) => o.dataset.print).join() }));
-  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'jets,chain,commas,weave,kagome,pebbles,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
+  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'jets,chain,commas,weave,pebbles,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
   const woven = async (h) => { await to(h); await W.waitForFunction(() => !!window.fn.weave()); return W.evaluate(() => {
     const w = window.fn.weave(), hex = (t) => { const m = String(t).match(/\d+/g); return /^#/.test(t) ? t.toUpperCase() : m ? '#' + m.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, '0')).join('').toUpperCase() : ''; };
     const mir = window.fn.state().cuts.find((c) => c.mir !== undefined);
@@ -2884,10 +3034,10 @@ section('the picture first: phone', async () => {
       r2: (() => { const fld = document.querySelector('.custom-field').getBoundingClientRect(); return { w: r2.width, h: r2.height, svg: !!b2.querySelector('svg'), text: b2.textContent.trim(), label: b2.getAttribute('aria-label'), inRow: r2.bottom <= m.top + 0.5 && r2.left >= fld.right && r2.top < fld.bottom && r2.bottom > fld.top && Math.abs((r2.top + r2.bottom) / 2 - (fld.top + fld.bottom) / 2) <= 2 }; })() };
   });
   ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.decGone && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, at the left of one bar; at its far end the print and the ⓘ, each large enough to tap; the scissors are not in it while the pattern is up (his ask, Fri 4 Dec 2026)', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
-  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Jets|Voronoi|Commas|Weave|Kagome|Pebbles', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
-  await pickPrint(P, 'weave'); await P.waitForFunction(() => window.fn.state().print === 'weave' && !window.fn.state().moving); await waitFrames(P, 2);
+  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Jets|Voronoi|Commas|Weave|Pebbles', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
+  await pickWeave(P); await waitFrames(P, 2);
   st = await state(P);
-  ok(st.print === 'weave' && /&print=weave&marks=0$/.test(st.address), 'and what is chosen there is drawn, and written in the address (with marks=0: the page opened in the Jets, bare, and the key stays as it is)', `(${st.address})`);
+  ok(st.print === 'kagome' && /&print=kagome&marks=0$/.test(st.address) && (await checkedPrint(P)) === 'weave', 'and what is chosen there is drawn, and written in the address: "Weave" on 3333 is the Kagome weave, and the address names it (with marks=0: the page opened in the Jets, bare, and the key stays as it is)', `(${st.address})`);
   await pickPrint(P, 'chain'); await P.waitForFunction(() => window.fn.state().print === 'chain' && !window.fn.state().moving); await waitFrames(P, 2);
   ok(g.r2.svg && g.r2.text === '' && Math.abs(g.r2.w - g.r2.h) < 0.5 && g.r2.w >= 42 && g.r2.w <= 48 && g.r2.label === 'Centre the pattern' && g.r2.inRow, 'Centre is a round arrow in the row of the field, after it and above the picture, with its name for a reader', `(${g.r2.w.toFixed(0)} by ${g.r2.h.toFixed(0)} px)`);
   {
@@ -7294,12 +7444,13 @@ section('his notes of Fri 4 Dec 2026: what a surface opens with', async () => {
     await fromBook(F, '237', 'hyperbolic-triangles');
     s = await state(F);
     ok(s.sig === '237' && s.print === 'chain' && (await checkedPrint(F)) === 'chain' && /(^|&)print=chain(&|$)/.test(s.address) && (await inked(F, 'c2')) > 12, 'the next surface that is no frieze is in the chainmail again: the page was not left in the commas by the visit', `(${s.sig} in ${s.print})`);
-    await pickPrint(F, 'weave'); await F.waitForFunction(() => window.fn.state().print === 'weave'); await rest(F);
+    await pickWeave(F); await rest(F);
+    const on237 = (await state(F)).print;
     await fromBook(F, 'frieze-22i');
     const onStrip = (await state(F)).print;
     await pick(F, '3333'); await rest(F);
     s = await state(F);
-    ok(onStrip === 'commas' && s.sig === '3333' && s.print === 'weave' && /&print=weave(&|$)/.test(s.address), 'a print he chose himself, the Weave, comes back the same way: the frieze 22∞ in the commas, then 3333 in the Weave', `(22∞ in ${onStrip}; ${s.sig} in ${s.print})`);
+    ok(on237 === 'weave' && onStrip === 'commas' && s.sig === '3333' && s.print === 'kagome' && /&print=kagome(&|$)/.test(s.address) && (await checkedPrint(F)) === 'weave', 'a print he chose himself, the Weave, comes back the same way: the frieze 22∞ in the commas, then 3333 under "Weave" again, which there is the Kagome weave (237, where he chose it, has none and showed the Weave)', `(237 in ${on237}; 22∞ in ${onStrip}; ${s.sig} in ${s.print})`);
     await pick(F, '∞*'); await rest(F);
     const typed = (await state(F)).print;
     await pickPrint(F, 'chain'); await F.waitForFunction(() => window.fn.state().print === 'chain'); await rest(F);
@@ -9301,7 +9452,7 @@ section('the rosettes', async () => {
     const f = await state(R);
     await R.evaluate(() => window.fn.setPrint('jets')); await jetsUp(R);
     const j = await state(R);
-    ok(listed === 'jets chain:no commas weave:no kagome:no pebbles:no' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas&marks=0' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid&marks=0' && j.print === 'jets' && j.address === 'k=5.&print=jets',
+    ok(listed === 'jets chain:no commas weave:no pebbles:no' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas&marks=0' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid&marks=0' && j.print === 'jets' && j.address === 'k=5.&print=jets',
       'a rosette has three prints, the Jets, the commas and the Fluid: its list holds the first two and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for), a print it has not (the Weave) leaves it as it is, and its address names the print it is in (and says marks=0 in the commas and the Fluid, which come up bare after the Jets)', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
   }
 
@@ -9720,7 +9871,7 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
     await waitFrames(pg, 3);
     return state(pg);
   };
-  const LIST = 'jets chain commas weave kagome pebbles', NAMES = 'Jets, Voronoi, Commas, Weave, Kagome, Pebbles';
+  const LIST = 'jets chain commas weave pebbles', NAMES = 'Jets, Voronoi, Commas, Weave, Pebbles';
 
   // -- the page with no address
   const { ctx, page: P } = await open(desk, '', true, true);
@@ -9737,7 +9888,7 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
     await P.click('#print-pick'); await P.waitForFunction(() => !document.getElementById('print-menu').hidden); await waitFrames(P, 2);
     const g = await P.evaluate(() => { const m = document.getElementById('print-menu').getBoundingClientRect(); const o = [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => { const r = b.getBoundingClientRect(); return { k: b.dataset.print, y: r.top, h: r.height }; }); return { top: o.map((x) => x.k).join(' '), rising: o.every((x, i) => !i || x.y > o[i - 1].y), least: Math.min(...o.map((x) => x.h)), inside: m.top >= 0 && m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5, focus: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.print : '' }; });
     await P.keyboard.press('Escape'); await waitFrames(P, 2);
-    ok(l0.values === LIST && l0.names === NAMES && g.top === LIST && g.rising && g.inside && g.focus === 'jets', 'the list of prints has the Jets at its head, then Voronoi, Commas, Weave, Kagome and Pebbles; the Fluid is not in it ("rearrange it so jets is at the top, and ... get rid of the ... other one")', `(${l0.names}; opened by its key, the one in focus is ${g.focus})`);
+    ok(l0.values === LIST && l0.names === NAMES && g.top === LIST && g.rising && g.inside && g.focus === 'jets', 'the list of prints has the Jets at its head, then Voronoi, Commas, Weave and Pebbles; the Fluid is not in it ("rearrange it so jets is at the top, and ... get rid of the ... other one")', `(${l0.names}; opened by its key, the one in focus is ${g.focus})`);
   }
 
   // -- a surface typed, and one picked from the book, comes up in the Jets
