@@ -19,6 +19,7 @@ import { chartGeom, projectInto, scaleAt as chartScaleAt, scaleMax, unproject, p
 import { SPHERE_CHARTS, normSphereChart, sphereChartGeom, projectSphereInto, unprojectSphere, sphereScaleAt, s2ToPeirce, peirceVisibleTiles, peirceConformalScale, markAngleSphere, PEIRCE_K, PEIRCE_TILE } from './sphere-chart.js';
 import { createSphereDrawer } from './sphere-draw.js';
 import { createChainGL } from './chain-gl.js';
+import { createDomainGLPass } from './domain-gl.js';
 import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
 import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
@@ -131,6 +132,60 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   let c2RimKey = '';
   let lastUsedRimOnly = false;
   const chainGL = createChainGL(canvas);
+  let domainGLPass = null;
+  let customDomainGL = false;
+  let lastDomainOpts = null;
+  let lastDomainInfo = null;
+  const ensureDomainGLPass = () => {
+    if (!domainGLPass && !customDomainGL && chainGL && chainGL.isReady()) {
+      domainGLPass = createDomainGLPass(chainGL.getGL(), chainGL.getEmptyVao(), chainGL);
+    }
+    return domainGLPass;
+  };
+  const canUseChainGL = (collar, allowRipples = false, allowPebbles = false) => {
+    if (!collar || !collar.length) return false;
+    for (let i = 0; i < collar.length; i++) {
+      const got = collar[i];
+      if (!got || !got.strands) continue;
+      for (let j = 0; j < got.length; j++) {
+        const s = got[j];
+        if (!s) continue;
+        const look = s.look || 'mail';
+        if (s.level !== undefined) {
+          if (!allowRipples || (look !== 'plain' && look !== 'mail')) return false;
+        } else if (look === 'plain') {
+          if (!allowRipples) return false;
+        } else if (look === 'fill' || look === 'edge') {
+          if (!allowPebbles) return false;
+        } else if (look !== 'mail') {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+  const buildDomOpts = (o, base) => ({
+    ...base,
+    collar: o.collar || NONE,
+    weave: o.weave || null,
+    woven: !!o.woven,
+    commas: o.commas || null,
+    scene: o.scene || null,
+    domain: o.domain || o.fluidDomain || null,
+    print: o.print || o.look || null,
+    printKind: o.print || o.look || null,
+    model: o.model || null,
+    theta: o.theta || null,
+    marks: o.marks !== false,
+    over: !!o.over,
+    fluid: !!o.fluid,
+    sel: o.sel || null,
+    preview: o.preview || null,
+    names: o.names || null,
+    cutInk: o.cutInk || null,
+    st: o.st || (o.model && o.model.st) || null,
+    canonicalRenderOpts: o.canonicalRenderOpts || null,
+  });
   const subH2Cache = new WeakMap();
   const subH2LodCache = new WeakMap();
   const subE2Cache = new WeakMap();
@@ -262,6 +317,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         }
       }
       if (chainGL && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, w, h, dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));
+      if (chainGL && chainGL.prewarmAll) chainGL.prewarmAll(w, h, dpr);
+      ensureDomainGLPass();
       // (the disc is as large as on the pane of Two features, two handles, which lies under this canvas: 0.94 of the half)
       D.scaleE = scaleEOf();
       c2RimKey = '';
@@ -421,6 +478,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // ---- Thurston bad orbifolds ('B'): lifted-cover holonomy obstruction diagram
     if (o.kind === 'B') {
       tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;
+      lastDomainOpts = null; lastDomainInfo = null;
       if (chainGL) chainGL.setVisible(false);
       c2RimKey = '';
       lastPatScale = 1.0;
@@ -531,6 +589,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
     // ---- Spherical orbifolds ('S'): 3D globe (orthographic), Stereographic, or Peirce Quincuncial
     if (o.kind === 'S') {
+      lastDomainOpts = null; lastDomainInfo = null;
       tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;
       const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
       const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
@@ -1253,28 +1312,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     shownRef = { off: marksOff, cones: conesShown, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown };
     const RIB = o.ribbon || 0.075;
     const MARK_SHAPE_MIN = 1.6;          // (px: a mark smaller than this is a dot)
-    const canUseChainGL = (collar, allowRipples = false, allowPebbles = false) => {
-      if (!collar || !collar.length) return false;
-      for (let i = 0; i < collar.length; i++) {
-        const got = collar[i];
-        if (!got || !got.strands) continue;
-        for (let j = 0; j < got.length; j++) {
-          const s = got[j];
-          if (!s) continue;
-          const look = s.look || 'mail';
-          if (s.level !== undefined) {
-            if (!allowRipples || (look !== 'plain' && look !== 'mail')) return false;
-          } else if (look === 'plain') {
-            if (!allowRipples) return false;
-          } else if (look === 'fill' || look === 'edge') {
-            if (!allowPebbles) return false;
-          } else if (look !== 'mail') {
-            return false;
-          }
-        }
-      }
-      return true;
-    };
     let usedGL = false;
     let glWeave = false;
     let glCommas = false;
@@ -1283,40 +1320,72 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // Ripples, and Pebbles during motion when enabled so Safari/WebKit avoids synchronous 2D->GL uploads.)
     const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
     if (!isFluid && chainGL && chainGL.isReady() && (o.kind === 'H' || o.kind === 'E') && !over) {
-      const chartScaleGL = isUhp ? G.S : Rpx;
-      const willMotionBlur = !!(o.motion && o.motion.open > 0) && (
-        o.kind === 'E'
-          ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 0.35
-          : psuMaxTravel(o.motion.X, o.motion.open) * chartScaleGL >= 0.35
-      );
+      const commonGLOpts = {
+        W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, ground, edge, dark, ribbon: RIB,
+        byF, rims: sc.rims, colors: o.colors, selC, selK, n,
+        motion: o.motion || null, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
+        funnels, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown,
+        orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
+        gap: o.gap || 0.5, levelGap: o.levelGap || 0,
+        chart, uhpAngle, lod, drsTier, sceneR: o.sceneR || 0,
+        captureSharp: !!o.captureSharp,
+      };
       const hasAnyWeave = !!(o.weave && o.weave.length);
       const hasAnyCommas = !!(o.commas && o.commas.polys && o.commas.polys.some(Boolean));
       const hasAnyCollar = !!(o.collar && o.collar.length);
-      const allowRipplesGL = !!flag('ripples.gl') && (willMotionBlur || !!flag('ripples.glRest'));
-      const allowPebblesGL = !!flag('pebbles.gl') && (willMotionBlur || !!flag('pebbles.glRest'));
-      const glChain = !hasAnyWeave && canUseChainGL(o.collar, allowRipplesGL, allowPebblesGL);
-      const glPlainWeave = !glChain && hasAnyWeave && !o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('weave.gl') && (willMotionBlur || !!flag('weave.glRest'));
-      const glKagome = !glChain && hasAnyWeave && !!o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('kagome.gl') && (willMotionBlur || !!flag('kagome.glRest'));
-      glWeave = glPlainWeave || glKagome;
-      glCommas = !glChain && !hasAnyWeave && hasAnyCommas && !hasAnyCollar && !selC.size && !!flag('commas.gl') && (willMotionBlur || !!flag('commas.glRest'));
-      if (glChain || glWeave || glCommas) {
-        usedGL = chainGL.render({
-          W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, ground, edge, dark, ribbon: RIB,
-          collar: glChain ? o.collar : NONE, byF, rims: sc.rims, colors: o.colors, selC, selK, n,
-          motion: o.motion || null, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
-          funnels, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown,
-          orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
-          weave: glWeave ? o.weave : null,
-          woven: glKagome,
-          gap: o.gap || 0.5,
-          levelGap: o.levelGap || 0,
-          commas: glCommas ? o.commas : null,
-          chart, uhpAngle, lod, drsTier, sceneR: o.sceneR || 0,
-          captureSharp: !!o.captureSharp,
-        });
+      ensureDomainGLPass();
+      if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCollar || canUseChainGL(o.collar, true, true)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {
+        const wPx = Math.max(2, Math.round(W * dpr));
+        const hPx = Math.max(2, Math.round(H * dpr));
+        if (chainGL.canvas && (chainGL.canvas.width !== wPx || chainGL.canvas.height !== hPx)) {
+          chainGL.canvas.width = wPx;
+          chainGL.canvas.height = hPx;
+        }
+        const domOpts = buildDomOpts(o, commonGLOpts);
+        const domRes = domainGLPass.render(domOpts);
+        if (domRes && domRes.rendered) {
+          usedGL = true;
+          lastDomainOpts = domOpts;
+          lastDomainInfo = domRes;
+          if (chainGL.invalidateSharpAnchor) chainGL.invalidateSharpAnchor();
+          if (chainGL.setVisible) chainGL.setVisible(true);
+        } else {
+          lastDomainOpts = null;
+          lastDomainInfo = null;
+        }
+      } else {
+        lastDomainOpts = null;
+        lastDomainInfo = null;
       }
+      if (!usedGL) {
+        const chartScaleGL = isUhp ? G.S : Rpx;
+        const willMotionBlur = !!(o.motion && o.motion.open > 0) && (
+          o.kind === 'E'
+            ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 0.35
+            : psuMaxTravel(o.motion.X, o.motion.open) * chartScaleGL >= 0.35
+        );
+        const allowRipplesGL = !!flag('ripples.gl') && (willMotionBlur || !!flag('ripples.glRest'));
+        const allowPebblesGL = !!flag('pebbles.gl') && (willMotionBlur || !!flag('pebbles.glRest'));
+        const glChain = !hasAnyWeave && canUseChainGL(o.collar, allowRipplesGL, allowPebblesGL);
+        const glPlainWeave = !glChain && hasAnyWeave && !o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('weave.gl') && (willMotionBlur || !!flag('weave.glRest'));
+        const glKagome = !glChain && hasAnyWeave && !!o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('kagome.gl') && (willMotionBlur || !!flag('kagome.glRest'));
+        glWeave = glPlainWeave || glKagome;
+        glCommas = !glChain && !hasAnyWeave && hasAnyCommas && !hasAnyCollar && !selC.size && !!flag('commas.gl') && (willMotionBlur || !!flag('commas.glRest'));
+        if (glChain || glWeave || glCommas) {
+          usedGL = chainGL.render({
+            ...commonGLOpts,
+            collar: glChain ? o.collar : NONE,
+            weave: glWeave ? o.weave : null,
+            woven: glKagome,
+            commas: glCommas ? o.commas : null,
+          });
+        }
+      }
+    } else {
+      lastDomainOpts = null;
+      lastDomainInfo = null;
     }
-    const glInfo = usedGL && chainGL && chainGL.blurInfo ? chainGL.blurInfo() : null;
+    const glInfo = usedGL ? (lastDomainInfo || (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : null)) : null;
     const glDrewCones = !!(glInfo && glInfo.drewCones);
     const glDrewLines = !!(glInfo && (glInfo.drewLines || glInfo.drewOverlay));
     const glDrewSegs = !!(glInfo && (glInfo.drewSegs || glInfo.drewOverlay));
@@ -3188,8 +3257,63 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     },
     { onTap, onPan, onPanEnd, onReset, onMotion, onTurn, onZoom, isWheelZoomKey, isPainting, onPaintStart, onPaintMove, onPaintEnd },
   );
-  D.redrawGL = () => { if (chainGL) chainGL.redraw(); };
-  D.chainGL = () => !!(chainGL && chainGL.isActive());
+  D.setDomainGLPass = (pass) => {
+    customDomainGL = !!pass;
+    domainGLPass = pass || null;
+    if (!domainGLPass) { lastDomainOpts = null; lastDomainInfo = null; }
+  };
+  D.canUseDomainGL = (opts) => {
+    ensureDomainGLPass();
+    return !!(domainGLPass && domainGLPass.canRender && domainGLPass.canRender(opts));
+  };
+  D.isDomainGLCrisp = (opts) => {
+    ensureDomainGLPass();
+    return !!(domainGLPass && domainGLPass.isCrisp && domainGLPass.isCrisp(opts));
+  };
+  D.warmDomainGL = (o) => {
+    ensureDomainGLPass();
+    if (!o || !domainGLPass || !domainGLPass.warm) return false;
+    const hasAnyWeave = !!(o.weave && o.weave.length);
+    const hasAnyCollar = !!(o.collar && o.collar.length);
+    if (hasAnyWeave || (hasAnyCollar && !canUseChainGL(o.collar, true, true))) return false;
+    ensureSize();
+    const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
+    const domOpts = buildDomOpts(o, {
+      W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, ground, edge, dark,
+      ribbon: o.ribbon || 0.075,
+      colors: o.colors,
+      n: o.colors ? o.colors.length : (o.collar ? o.collar.length : 0),
+      motion: null,
+      mark: o.mark || null,
+      ink,
+      mirrorInk: o.mirrorInk || null,
+      orders: o.orders || null,
+      frames: (o.commas && o.commas.frames) || null,
+      markUnit: o.markUnit || null,
+      gap: o.gap || 0.5,
+      levelGap: o.levelGap || 0,
+      chart: o.chart || D.chart,
+      uhpAngle: o.uhpAngle !== undefined ? o.uhpAngle : D.uhpAngle,
+      lod: 0,
+      drsTier: 0,
+      sceneR: o.sceneR || 0,
+    });
+    return !!domainGLPass.warm(domOpts);
+  };
+  D.invalidateDomainGL = () => {
+    if (domainGLPass && domainGLPass.invalidateCache) domainGLPass.invalidateCache();
+  };
+  D.domainGLStats = () => (domainGLPass && domainGLPass.cacheStats ? domainGLPass.cacheStats() : null);
+  D.getChainGL = () => chainGL;
+  D.renderDomainGL = (opts) => (domainGLPass && domainGLPass.render ? domainGLPass.render(opts) : { rendered: false, reason: 'unset' });
+  D.redrawGL = () => {
+    if (domainGLPass && lastDomainOpts && domainGLPass.render) {
+      const res = domainGLPass.render({ ...lastDomainOpts, motion: null, lod: 0, drsTier: 0 });
+      if (res && res.rendered) { lastDomainInfo = res; return; }
+    }
+    if (chainGL) chainGL.redraw();
+  };
+  D.chainGL = () => !!((chainGL && chainGL.isActive()) || (lastDomainInfo && lastDomainInfo.rendered));
   D.hasChainGL = () => !!(chainGL && chainGL.isReady());
   D.canReprojectGL = () => !!(lastUsedRimOnly && chainGL && chainGL.hasSharpAnchor && chainGL.hasSharpAnchor());
   D.invalidateSharpAnchor = () => {
@@ -3218,7 +3342,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     lastPatScale = 1.0;
     return true;
   };
-  D.blurInfo = () => (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0, pxPerCss: 0 });
+  D.blurInfo = () => lastDomainInfo || (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0, pxPerCss: 0 });
   D.lodInfo = () => ({ ...D.blurInfo(), patScale: lastPatScale });
   D.Rpx = () => { ensureSize(); return Rpx; };
   D.paintView = () => {

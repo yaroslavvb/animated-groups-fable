@@ -852,3 +852,100 @@ test('adaptive noteMotion / noteRest never alters locked desktop_high, mobile_lo
     manual.dispose();
   }
 });
+
+test('governor.noteTouchActive: safely activates touch scaling on ambiguous tablets/phones without penalizing desktop mouse/trackpad', () => {
+  resetFlags();
+  registerStandardKnobs({ baseIters: 14 });
+
+  // 1. Ambiguous iPad (Apple GPU, initial heuristic reported isTouch=false because keyboard/trackpad attached)
+  const ipad = createGovernor({
+    renderer: 'Apple GPU',
+    isPhone: false,
+    isTouch: false,
+    search: '',
+    hash: '',
+  });
+  // 2. Desktop Apple M5 (even if touch event fires, Apple M-series stays desktop_high locked)
+  const m5 = createGovernor({
+    renderer: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)',
+    isPhone: false,
+    isTouch: false,
+    search: '',
+    hash: '',
+  });
+  // 3. Desktop RTX 4090 with mouse/trackpad (noteTouchActive never called -> stays desktop_high locked)
+  const desktop = createGovernor({
+    renderer: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Direct3D11, D3D11)',
+    isPhone: false,
+    isTouch: false,
+    search: '',
+    hash: '',
+  });
+  // 4. Ambiguous Mali-G78 Android tablet with initial isTouch=false
+  const maliTab = createGovernor({
+    renderer: 'ANGLE (ARM, Mali-G78, OpenGL ES 3.2)',
+    isPhone: false,
+    isTouch: false,
+    search: '',
+    hash: '',
+  });
+
+  try {
+    assert.equal(ipad.snapshot().gpuClass, 'desktop_high');
+    assert.equal(ipad.snapshot().mode, 'locked');
+    assert.equal(ipad.snapshot().touchActive, false);
+
+    // Physical touch drag begins on ambiguous iPad -> unlocks mobile_mid auto mode (maxTier=1)
+    assert.equal(ipad.noteTouchActive(true), true);
+    assert.equal(ipad.snapshot().gpuClass, 'mobile_mid');
+    assert.equal(ipad.snapshot().mode, 'auto');
+    assert.equal(ipad.snapshot().maxTier, 1);
+    assert.equal(ipad.snapshot().touchActive, true);
+    assert.equal(ipad.snapshot().isTouch, true);
+
+    // Hard touch motion on tablet now proactively engages Tier 1 (Balanced)
+    assert.equal(ipad.noteMotion(1000, { workloadKey: '*552|uhp|chain', hardMotion: true }), true);
+    assert.equal(ipad.snapshot().tier, 1);
+    assert.equal(knob('chain.blurPasses'), 1);
+
+    // Handover skips are counted while touch is active on ambiguous tablet
+    const sync = makeMockSync({ by: 'handover' });
+    ipad.noteRest(2000, { force: true });
+    assert.equal(ipad.snapshot().tier, 0);
+    let dropped = false;
+    for (let i = 1; i <= 6 && !dropped; i++) {
+      sync.add({ frames: 30, shown: 0, skips: 5, inTimeSkips: 0 });
+      if (ipad.sample(2500 + i * 500, sync)) dropped = true;
+    }
+    assert.equal(dropped, true);
+    assert.equal(ipad.snapshot().tier, 1);
+
+    // Ending touch on initial !isTouch device returns cleanly to desktop_high Tier 0
+    assert.equal(ipad.noteTouchActive(false), true);
+    assert.equal(ipad.snapshot().gpuClass, 'desktop_high');
+    assert.equal(ipad.snapshot().tier, 0);
+    assert.equal(ipad.snapshot().mode, 'locked');
+
+    // Apple M5 desktop stays locked at Tier 0 even if noteTouchActive(true) is called
+    assert.equal(m5.noteTouchActive(true), false);
+    assert.equal(m5.snapshot().gpuClass, 'desktop_high');
+    assert.equal(m5.snapshot().mode, 'locked');
+    assert.equal(m5.snapshot().tier, 0);
+
+    // Desktop RTX 4090 with mouse/trackpad stays locked at Tier 0
+    assert.equal(desktop.noteTouchActive(false), false);
+    assert.equal(desktop.snapshot().gpuClass, 'desktop_high');
+    assert.equal(desktop.snapshot().tier, 0);
+
+    // Ambiguous Mali-G78 immediately shifts to mobile_low Tier 2 when touch activates
+    assert.equal(maliTab.noteTouchActive(true), true);
+    assert.equal(maliTab.snapshot().gpuClass, 'mobile_low');
+    assert.equal(maliTab.snapshot().tier, 2);
+    assert.equal(knob('fluid.displayFilter'), 'bilinear');
+  } finally {
+    ipad.dispose();
+    m5.dispose();
+    desktop.dispose();
+    maliTab.dispose();
+  }
+});

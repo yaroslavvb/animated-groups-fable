@@ -5,7 +5,7 @@
 // `fluid.advect`, `fluid.render`) + `fboPasses` counter and policy-free `knobs.js` hooks whose
 // defaults preserve exact existing rendering and simulation behavior.
 
-import { buildFluidDomain, domainShapeKey, foldPoint, picToDomMatrix, picToDomBefore, strokeSplats, starterSplats } from './fluid-domain.js';
+import { buildFluidDomain, domainShapeKey, foldPoint, picToDomMatrix, picToDomBefore, picToDomBeforeExact, strokeSplats, starterSplats } from './fluid-domain.js';
 import { createFluidGL, SPARK_EMITTERS, SPECK_N } from './fluid-gl.js';
 import { buildJets, carryJets, easeJets, jetPackets, jetRadius, setJetLook, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
 import { fromDisc, mul, inv, apply, unitPt, dist } from './hyp.js';
@@ -703,7 +703,28 @@ export function createFluidLoop(deps) {
     reqFrame('fluid-burst');
   }
 
-  function fluidShutter(pic, p, W, H) {
+  function exactStepForPic(pic, frameMotion) {
+    if (!frameMotion || !pic) return null;
+    if (pic.kind === 'H') {
+      return frameMotion.deltaH || frameMotion.S || frameMotion.frameAccH || null;
+    }
+    if (pic.kind === 'E') {
+      return frameMotion.deltaE || frameMotion.frameAccE || null;
+    }
+    if (pic.kind === 'S') {
+      const hasView = frameMotion.prevView != null || frameMotion.deltaS != null || frameMotion.R != null;
+      const hasPan = frameMotion.prevPeircePan != null;
+      if (!hasView && !hasPan) return null;
+      return {
+        prevView: frameMotion.prevView || null,
+        deltaS: frameMotion.deltaS || frameMotion.R || null,
+        prevPeircePan: frameMotion.prevPeircePan || null,
+      };
+    }
+    return null;
+  }
+
+  function fluidShutter(pic, p, W, H, frameMotion = null) {
     const was = fluidWas, at = typeof performance !== 'undefined' ? performance.now() : 0;
     const chartKind = deps.getChartKind(), uhpAngle = deps.getUhpAngle();
     const disc = deps.getDisc ? deps.getDisc() : null;
@@ -731,7 +752,10 @@ export function createFluidLoop(deps) {
     if (!was || !pic || !p || !(p.openSec > 0) || !(p.stepSec > 1e-6) || shutterCfg <= 0) return null;
     if (was.key !== fluidDomainKey || was.chart !== chartKind || was.uhp !== uhpAngle || was.zoom !== zoom || was.W !== W || was.H !== H) return null;
     if (at - was.at > Math.max(70, 3000 * p.stepSec)) return null;
-    const before = picToDomBefore(pic, was.pic, fluidDomain);
+    const exactStep = exactStepForPic(pic, frameMotion);
+    const before = exactStep !== null
+      ? picToDomBeforeExact(pic, was.pic, exactStep, fluidDomain)
+      : picToDomBefore(pic, was.pic, fluidDomain);
     if (!before) { fluidShutLog.apart++; return null; }
     const open = Math.min(2.5, p.openSec / p.stepSec);
     const px = before.travel * open * (pic.kind === 'E' ? (disc && Number.isFinite(disc.scaleE) ? disc.scaleE : 1) : ((disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H)));
@@ -747,7 +771,7 @@ export function createFluidLoop(deps) {
   }
 
   /** Advance one frame of Fluid/Jets simulation & render to the WebGL2 fluid canvas. */
-  function stepAndRender(stepSec, pace = null) {
+  function stepAndRender(stepSec, pace = null, frameMotion = null) {
     lastRenderedShut = false;
     if (!isFluidPrint() || !fluidDomain || !fluidGL.isActive()) return false;
     if (!deps.isShown2()) return false;
@@ -763,12 +787,14 @@ export function createFluidLoop(deps) {
     stepHeldPaint(pic);
     flushPaintMoves();
 
+    const movingTouch = !!(frameMotion && frameMotion.movingTouch);
+    const stepOpts = { movingTouch };
     const rate = knob('fluid.stepRate') === 2 ? 2 : 1;
     if (rate <= 1) {
       accumDt = 0;
       stepTick = 0;
       feedJets(stepSec);
-      fluidGL.step(stepSec);
+      fluidGL.step(stepSec, stepOpts);
     } else {
       accumDt += stepSec;
       const runStep = (stepTick & 1) === 0;
@@ -777,7 +803,7 @@ export function createFluidLoop(deps) {
         const dt = accumDt;
         accumDt = 0;
         feedJets(dt);
-        fluidGL.step(dt);
+        fluidGL.step(dt, stepOpts);
       }
     }
 
@@ -796,7 +822,7 @@ export function createFluidLoop(deps) {
     }
     lastSeenZoom = curZoom;
     const zooming = (nowZoom - lastZoomAt) < ZOOM_SETTLE_MS;
-    const shut = fluidShutter(pic, pace, r2.width, r2.height);
+    const shut = fluidShutter(pic, pace, r2.width, r2.height, frameMotion);
     lastRenderedShut = !!shut;
     fluidGL.render({
       W: r2.width,
@@ -806,6 +832,7 @@ export function createFluidLoop(deps) {
       uhpAngle: deps.getUhpAngle(),
       zoom: curZoom,
       zooming,
+      movingTouch,
       Rpx: disc && typeof disc.Rpx === 'function' ? disc.Rpx() : undefined,
       scaleE: disc ? disc.scaleE : undefined,
       picToDom: pic,
@@ -1225,6 +1252,21 @@ export function createFluidLoop(deps) {
     return k;
   }
 
+  function fluidState() {
+    const glStats = fluidGL.stats();
+    return {
+      ...glStats,
+      shutter: { ...fluidShutLog },
+      apart: fluidShutLog.apart,
+      shutCount: fluidShutLog.shut,
+      wasShut: lastRenderedShut,
+      shutScale: glStats.shutScale,
+      cuspCadence: glStats.cuspCadence,
+      movingTouch: glStats.movingTouch,
+      flowTaps: glStats.flowTaps,
+    };
+  }
+
   return {
     gl: fluidGL,
     isFluidPrint,
@@ -1260,6 +1302,7 @@ export function createFluidLoop(deps) {
     onPaintMove,
     onPaintEnd,
     stats: () => ({ ...fluidGL.stats(), slackSlices, slackTotalMs, slackMaxMs }),
+    state: fluidState,
     jetsState,
     jetsTune,
     jetsStep,

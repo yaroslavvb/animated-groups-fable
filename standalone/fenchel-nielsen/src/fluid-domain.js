@@ -1973,6 +1973,160 @@ export function picToDomBefore(now, was, domain = null) {
   return null;
 }
 
+function psuToSO21Local(g) {
+  const ar = g[0], ai = g[1], br = g[2], bi = g[3], s = g[4] ? -1 : 1;
+  const n2 = ar * ar + ai * ai - br * br - bi * bi;
+  const k = n2 > 1e-30 ? 1 / Math.sqrt(n2) : 1;
+  const a0 = ar * k, a1 = ai * k, b0 = br * k, b1 = bi * k;
+  const a2r = a0 * a0 - a1 * a1, a2i = 2 * a0 * a1;
+  const b2r = b0 * b0 - b1 * b1, b2i = 2 * b0 * b1;
+  return [
+    a2r + b2r, s * (b2i - a2i), 2 * (a0 * b0 - a1 * b1),
+    a2i + b2i, s * (a2r - b2r), 2 * (a0 * b1 + a1 * b0),
+    2 * (a0 * b0 + a1 * b1), s * 2 * (a0 * b1 - a1 * b0), a0 * a0 + a1 * a1 + b0 * b0 + b1 * b1,
+  ];
+}
+
+function mul3Local(A, B) {
+  return [
+    A[0] * B[0] + A[1] * B[3] + A[2] * B[6], A[0] * B[1] + A[1] * B[4] + A[2] * B[7], A[0] * B[2] + A[1] * B[5] + A[2] * B[8],
+    A[3] * B[0] + A[4] * B[3] + A[5] * B[6], A[3] * B[1] + A[4] * B[4] + A[5] * B[7], A[3] * B[2] + A[4] * B[5] + A[5] * B[8],
+    A[6] * B[0] + A[7] * B[3] + A[8] * B[6], A[6] * B[1] + A[7] * B[4] + A[8] * B[7], A[6] * B[2] + A[7] * B[5] + A[8] * B[8],
+  ];
+}
+
+function maxDiff9(A, B) {
+  let m = 0;
+  for (let i = 0; i < 9; i++) {
+    const d = Math.abs(A[i] - B[i]);
+    if (d > m) m = d;
+  }
+  return m;
+}
+
+/**
+ * Exact frame-delta counterpart to `picToDomBefore(now, was, domain)`: computes the earlier
+ * picture-to-domain transform directly from the accumulated group-motion delta `exactStepMat`
+ * rather than shortest-BFS `0.5`-radius guessing (preventing tile aliasing and mid-scroll `apart`
+ * drops on small domains such as `*238`, `*288`, `237` during fast flicks >= 0.5 disc radii/frame).
+ * Falls back to `picToDomBefore(now, was, domain)` when no exact delta is supplied.
+ */
+export function picToDomBeforeExact(now, was, exactStepMat, domain = null) {
+  if (!now) return null;
+  if (was && was.kind !== now.kind) return null;
+  if (exactStepMat == null) return picToDomBefore(now, was, domain);
+
+  if (now.kind === 'H') {
+    if (!now.M) return null;
+    const raw = (Array.isArray(exactStepMat) || ArrayBuffer.isView(exactStepMat))
+      ? exactStepMat
+      : (exactStepMat.deltaH || exactStepMat.S || exactStepMat.frameAccH || null);
+    if (!raw) return picToDomBefore(now, was, domain);
+    let S = null;
+    if (raw.length === 9) S = raw;
+    else if (raw.length === 4 || raw.length === 5) S = psuToSO21Local(raw);
+    if (!S) return picToDomBefore(now, was, domain);
+    for (let i = 0; i < 9; i++) if (!Number.isFinite(S[i])) return null;
+    const B = tidy(mul(now.M, S));
+    for (let i = 0; i < 9; i++) if (!Number.isFinite(B[i])) return null;
+    const Bi = inv(B);
+    let travel = 0;
+    for (const z of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) {
+      const q = apply(now.M, fromDisc(z[0], z[1]));
+      const w = toDisc(apply(Bi, q));
+      const d = Math.hypot(w[0] - z[0], w[1] - z[1]);
+      if (!Number.isFinite(d)) return null;
+      if (d > travel) travel = d;
+    }
+    return { kind: 'H', M: B, travel };
+  }
+
+  if (now.kind === 'E') {
+    if (!now.Vi) return null;
+    const raw = (Array.isArray(exactStepMat) || ArrayBuffer.isView(exactStepMat))
+      ? exactStepMat
+      : (exactStepMat.deltaE || exactStepMat.frameAccE || null);
+    if (!raw) return picToDomBefore(now, was, domain);
+    let D = null;
+    if (raw.length === 4) D = [raw[0], -raw[1], raw[2], raw[1], raw[0], raw[3], 0, 0, 1];
+    else if (raw.length === 9) D = raw;
+    if (!D) return picToDomBefore(now, was, domain);
+    for (let i = 0; i < 9; i++) if (!Number.isFinite(D[i])) return null;
+    const B = mul3Local(now.Vi, D);
+    for (let i = 0; i < 9; i++) if (!Number.isFinite(B[i])) return null;
+    const V = invE(B), A = now.Vi;
+    let travel = 0;
+    for (const z of [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]]) {
+      const x = A[0] * z[0] + A[1] * z[1] + A[2];
+      const y = A[3] * z[0] + A[4] * z[1] + A[5];
+      const wx = V[0] * x + V[1] * y + V[2];
+      const wy = V[3] * x + V[4] * y + V[5];
+      const d = Math.hypot(wx - z[0], wy - z[1]);
+      if (!Number.isFinite(d)) return null;
+      if (d > travel) travel = d;
+    }
+    return { kind: 'E', Vi: B, travel };
+  }
+
+  if (now.kind === 'S') {
+    if (!now.view) return null;
+    let viewBefore = null;
+    let peircePanSrc = (was && was.peircePan) || null;
+    if (Array.isArray(exactStepMat) || ArrayBuffer.isView(exactStepMat)) {
+      if (exactStepMat.length === 9) {
+        if (was && was.view) {
+          if (maxDiff9(exactStepMat, was.view) < 1e-4) viewBefore = exactStepMat;
+          else if (maxDiff9(mul3Local(exactStepMat, was.view), now.view) < 1e-4) viewBefore = mul3Local(transpose3(exactStepMat), now.view);
+          else viewBefore = exactStepMat;
+        } else {
+          viewBefore = exactStepMat;
+        }
+      }
+    } else if (typeof exactStepMat === 'object') {
+      if (exactStepMat.prevView || exactStepMat.view) {
+        viewBefore = exactStepMat.prevView || exactStepMat.view;
+      } else if (exactStepMat.deltaS || exactStepMat.R) {
+        const R = exactStepMat.deltaS || exactStepMat.R;
+        if (R.length === 9) viewBefore = mul3Local(transpose3(R), now.view);
+      } else if (was && was.view) {
+        viewBefore = was.view;
+      }
+      if (exactStepMat.prevPeircePan || exactStepMat.peircePan) {
+        peircePanSrc = exactStepMat.prevPeircePan || exactStepMat.peircePan;
+      }
+    }
+    if (!viewBefore || viewBefore.length < 9) return picToDomBefore(now, was, domain);
+    for (let i = 0; i < 9; i++) if (!Number.isFinite(viewBefore[i])) return null;
+    const A = now.view, B = viewBefore;
+    let travel = 0;
+    for (const z of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) {
+      const p = [z[0], z[1], Math.sqrt(Math.max(0, 1 - z[0] * z[0] - z[1] * z[1]))];
+      const w = [
+        A[0] * p[0] + A[3] * p[1] + A[6] * p[2],
+        A[1] * p[0] + A[4] * p[1] + A[7] * p[2],
+        A[2] * p[0] + A[5] * p[1] + A[8] * p[2],
+      ];
+      const b0 = B[0] * w[0] + B[1] * w[1] + B[2] * w[2];
+      const b1 = B[3] * w[0] + B[4] * w[1] + B[5] * w[2];
+      const d = Math.hypot(b0 - z[0], b1 - z[1]);
+      if (!Number.isFinite(d)) return null;
+      if (d > travel) travel = d;
+    }
+    let panBefore = peircePanSrc ? peircePanSrc.slice() : [0, 0];
+    if (now.peircePan && peircePanSrc) {
+      let dux = peircePanSrc[0] - now.peircePan[0];
+      let duy = peircePanSrc[1] - now.peircePan[1];
+      if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
+      if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+      const panD = Math.hypot(dux, duy);
+      panBefore = [now.peircePan[0] + dux, now.peircePan[1] + duy];
+      travel = Math.max(travel, panD * 0.55);
+    }
+    return { kind: 'S', view: viewBefore.slice(), peircePan: panBefore, travel };
+  }
+  return null;
+}
+
 /**
  * Fold a unit vector `p` on S^2 into the spherical Dirichlet fundamental domain around `domain.p0`.
  */

@@ -2989,10 +2989,11 @@ uniform vec4 uRect;      // (cx, H - cy, Rpx, 0) in Y-up CSS px
 uniform vec4 uUhp;       // (H - y0, S, cosA, sinA) in Y-up CSS px
 uniform vec2 uCssSize;   // (W, H) in CSS px
 uniform vec2 uDstInv;    // (1/dstW, 1/dstH)
+uniform vec2 uSrcScale;  // (activeW/texW, activeH/texH)
 uniform float uDpr;
 uniform float uApplyRim; // 1.0 on final screen pass to apply crisp antialiased disc/UHP rim
 uniform int uTaps;
-uniform vec4 uTapsMat[16];
+uniform vec4 uTapsMat[24];
 out vec4 o;
 ` + SRGB_LINEAR_GLSL + `
 vec2 labApplyF(vec4 g, vec2 w) {
@@ -3015,27 +3016,31 @@ void main() {
   float distRim = uChart == 1 ? (uUhp.x - cssPos.y) : (length(cssPos - uRect.xy) - uRect.z);
   float rimCov = uApplyRim > 0.5 ? clamp(0.5 - distRim * uDpr, 0.0, 1.0) : 1.0;
   if (rimCov <= 0.002) discard;
+  vec2 srcScale = max(vec2(1e-4), uSrcScale);
+  vec2 srcSz = vec2(textureSize(uSrc, 0));
+  vec2 halfSrcPx = 0.5 / max(vec2(1.0), srcSz);
+  vec2 uvSrcMax = max(halfSrcPx, srcScale - halfSrcPx);
+  vec2 uv0Src = clamp(uv0 * srcScale, halfSrcPx, uvSrcMax);
   vec2 invCss = 1.0 / uCssSize;
-  float invN = 1.0 / float(uTaps);
   vec4 acc = vec4(0.0);
   if (uChart == 1) {
     vec2 uhp = (cssPos - vec2(uRect.x, uUhp.x)) / uUhp.y;
     if (uhp.y <= 0.0001) {
-      vec4 res = encodeOut(sampleLin(uv0));
+      vec4 res = encodeOut(sampleLin(uv0Src));
       o = uApplyRim > 0.5 ? res * rimCov : res;
       return;
     }
     float wSum = 0.0;
     vec2 origin = vec2(uRect.x, uUhp.x);
-    for (int j = 0; j < 16; j++) {
+    for (int j = 0; j < 24; j++) {
       if (j >= uTaps) break;
       vec2 posj = origin + uhpMobApplyF(uTapsMat[j], uhp) * uUhp.y;
       if (posj.x >= 0.0 && posj.x <= uCssSize.x && posj.y >= uUhp.x && posj.y <= uCssSize.y) {
-        acc += sampleLin(clamp(posj * invCss, vec2(0.0), vec2(1.0)));
+        acc += sampleLin(clamp((posj * invCss) * srcScale, halfSrcPx, uvSrcMax));
         wSum += 1.0;
       }
     }
-    vec4 res = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0));
+    vec4 res = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0Src));
     o = uApplyRim > 0.5 ? res * rimCov : res;
     return;
   }
@@ -3047,17 +3052,17 @@ void main() {
   }
   vec2 w = uChart == 2 ? (q / (1.0 + sqrt(max(0.0, 1.0 - r2)))) : q;
   float wSum = 0.0;
-  for (int j = 0; j < 16; j++) {
+  for (int j = 0; j < 24; j++) {
     if (j >= uTaps) break;
     vec2 wj = labApplyF(uTapsMat[j], w);
     vec2 pj = uChart == 2 ? ((2.0 * wj) / (1.0 + dot(wj, wj))) : wj;
     vec2 posj = uRect.xy + pj * uRect.z;
     if (posj.x >= 0.0 && posj.x <= uCssSize.x && posj.y >= 0.0 && posj.y <= uCssSize.y) {
-      acc += sampleLin(clamp(posj * invCss, vec2(0.0), vec2(1.0)));
+      acc += sampleLin(clamp((posj * invCss) * srcScale, halfSrcPx, uvSrcMax));
       wSum += 1.0;
     }
   }
-  vec4 res = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0));
+  vec4 res = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0Src));
   o = uApplyRim > 0.5 ? res * rimCov : res;
 }`;
 
@@ -3763,6 +3768,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     };
   }
 
+  let curShutScale = isPhone ? 0.67 : 1.0;
+  let activeMovingTouch = false;
+  let lastCuspCadence = 'auto';
+  let lastFlowTaps = null;
+
   const makeStats = (extra = {}) => {
     const isSphere = !!(currentDomain && currentDomain.kind === 'S');
     const box = currentDomain && currentDomain.kind === 'H' ? domainBox(currentDomain) : null;
@@ -3794,6 +3804,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       frames: 0,
       shutFrames: 0,
       shut: null,
+      shutScale: curShutScale,
+      cuspCadence: lastCuspCadence,
+      movingTouch: activeMovingTouch,
+      flowTaps: lastFlowTaps ? { ...lastFlowTaps } : null,
       cuspCount: cuspGL ? cuspGL.count() : 0,
       zoomActive: !!(zoomGL && zoomGL.isActive()),
       zoomSpan: zoomGL && zoomGL.isActive() ? zoomGL.rect().span : 0,
@@ -3877,7 +3891,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let displayP, displayHP, displayHFastP, bakeDisplayUvP, displayCachedHP, displayEP, displaySP, flowFluidHP = null;
   let velFbo, dyeFbo, dyeTmpFbo, pressureFbo, divFbo, curlFbo, foldSimFbo, foldDyeFbo;
   let shutSharpFbo = null, shutTmpFbo = null, shutTmpSrgb = false;
-  const flowTapsBuf = new Float32Array(16 * 4);
+  const flowTapsBuf = new Float32Array(24 * 4);
   // (the sparks: SPARK_UPDATE_FS. sparkOk: there is a grid of whole floats to keep them on; sparkLit: litFbo holds
   // this step's ink with the sparks over it, and the picture is drawn from that)
   let sparkUpdateP = null, sparkDrawP = null, sparkFadeP = null, sparkLitP = null;
@@ -4426,6 +4440,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     velFbo = dyeFbo = dyeTmpFbo = pressureFbo = divFbo = curlFbo = foldSimFbo = foldDyeFbo = null;
     shutSharpFbo = shutTmpFbo = null;
     shutTmpSrgb = false;
+    curShutScale = isPhone ? 0.67 : 1.0;
+    activeMovingTouch = false;
+    lastCuspCadence = 'auto';
+    lastFlowTaps = null;
     sparkStateFbo = sparkInkFbo = litFbo = null;
 
     emptyVao = gl.createVertexArray();
@@ -4558,6 +4576,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         gl.uniform4f(flowFluidHP.u.uUhp, 1, 1, 1, 0);
         gl.uniform2f(flowFluidHP.u.uCssSize, 2, 2);
         gl.uniform2f(flowFluidHP.u.uDstInv, 0.5, 0.5);
+        if (flowFluidHP.u.uSrcScale !== undefined && flowFluidHP.u.uSrcScale !== null) gl.uniform2f(flowFluidHP.u.uSrcScale, 1, 1);
         gl.uniform1f(flowFluidHP.u.uDpr, 1);
         gl.uniform1f(flowFluidHP.u.uSrcFlipY, 0);
         gl.uniform1f(flowFluidHP.u.uSrcLinear, 0);
@@ -4884,9 +4903,19 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     cuspVisValid = true;
   }
 
+  function updateMovingTouchState(optsObj = null) {
+    if (optsObj && 'movingTouch' in optsObj) {
+      activeMovingTouch = !!(isTouch && optsObj.movingTouch);
+    }
+    return activeMovingTouch;
+  }
+
   function readCuspCadence(optsObj = null) {
     const raw = optsObj && optsObj.cuspCadence ? optsObj.cuspCadence : readKnob('fluid.cuspCadence');
-    return (raw === 'half' || raw === 'zoom' || raw === 'off') ? raw : 'auto';
+    const base = (raw === 'half' || raw === 'zoom' || raw === 'off') ? raw : 'auto';
+    const touchOn = optsObj && 'movingTouch' in optsObj ? !!(isTouch && optsObj.movingTouch) : activeMovingTouch;
+    if (touchOn && base === 'auto') return 'half';
+    return base;
   }
 
   function isCuspZoomed(ci) {
@@ -6414,6 +6443,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
     step(dtSec = 1 / 60, stepOpts = null) {
       if (!ready || lost || !active || !currentDomain) return false;
+      updateMovingTouchState(stepOpts);
       updateDrs(stepOpts);
       const dt = Math.max(1 / 240, Math.min(1 / 20, Number.isFinite(dtSec) ? dtSec : 1 / 60));
       simTime += dt;
@@ -6488,6 +6518,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         : readKnob('fluid.dyeAdvect');
       const dyeAdvect = kAdv === 'semilag' ? 'semilag' : 'maccormack';
       const cuspCadence = readCuspCadence(stepOpts);
+      lastCuspCadence = cuspCadence;
       const useBatchSplat = !!flag('fluid.batchSplat');
       const useFuse = !!flag('fluid.fusePasses');
       const mode = modeOfDomain(currentDomain);
@@ -6881,6 +6912,20 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         renderCount++;
         if (shut) shutCount++;
         lastShut = shut ? { taps: nTaps, open: shutOpen } : null;
+        lastFlowTaps = null;
+        updateMovingTouchState(args);
+        const cuspCadenceR = readCuspCadence(args);
+        lastCuspCadence = cuspCadenceR;
+        const baseShutScale = isPhone ? 0.67 : 1.0;
+        const targetShutScale = activeMovingTouch ? (isPhone ? 0.67 : 0.75) : baseShutScale;
+        if (activeMovingTouch) {
+          curShutScale = targetShutScale;
+        } else if (shut) {
+          const diff = baseShutScale - curShutScale;
+          curShutScale = Math.abs(diff) <= 0.02 ? baseShutScale : curShutScale + 0.35 * diff;
+        } else {
+          curShutScale = baseShutScale;
+        }
 
         if (kindNow === 'S') {
           const sg = ensureSphereGL();
@@ -6912,7 +6957,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         }
 
         const hasCusps = kindNow === 'H' && !!(cuspGL && cuspGL.count() > 0);
-        const cuspCadenceR = readCuspCadence(args);
         const bindCuspDisplay = (u, show = true) => {
           if (hasCusps && show) {
             cuspGL.bindForDisplay(u, 0);
@@ -7342,14 +7386,16 @@ export function createFluidGL(overlayCanvas, opts = {}) {
                   : psuMaxTravel(flowX, shutOpen) * Rpx;
               }
               const lowBlur = isPhone || readKnob('fluid.displayFilter') === 'bilinear' || readKnob('fluid.stepRate') === 2;
-              // On phones (PowerVR/Mali high-DPR screens), render intermediate motion-blur FBOs at 0.67x
-              // (invisible under fast blur, cuts fragment bandwidth ~2.25x) while Pass 2 still draws at full native DPR.
-              const shutScale = isPhone ? 0.67 : 1.0;
-              const shutW = Math.max(64, Math.round(wPx * shutScale));
-              const shutH = Math.max(64, Math.round(hPx * shutScale));
+              // Allocate shutter FBOs at full device baseline (baseShutScale) once at rest and scale the active
+              // viewport + uSrcScale during movingTouch (0.75x on tablet, 0.67x on phone) for zero FBO reallocation
+              // and smooth restoration at rest without any pixel-intensity discontinuity.
+              const baseW = Math.max(64, Math.round(wPx * baseShutScale));
+              const baseH = Math.max(64, Math.round(hPx * baseShutScale));
+              const shutW = Math.max(64, Math.min(baseW, Math.round(wPx * curShutScale)));
+              const shutH = Math.max(64, Math.min(baseH, Math.round(hPx * curShutScale)));
               const canFlowBlur = !!(
                 shut && useFastShutter && flowX && flowTravelPx >= 0.35
-                && ensureFlowFluidHP() && ensureShutFbos(shutW, shutH)
+                && ensureFlowFluidHP() && ensureShutFbos(baseW, baseH)
               );
               if (canFlowBlur) {
                 // 1. Render ONE sharp frame (single fold/px) with opaque disc interior into shutSharpFbo.
@@ -7393,19 +7439,24 @@ export function createFluidGL(overlayCanvas, opts = {}) {
                 const tentT = shutOpen > 1.25 ? 0.5 * shutOpen : shutOpen;
                 const tentTravel = flowTravelPx * (tentT / Math.max(1e-6, shutOpen));
                 let n1 = 5;
-                if (tentTravel >= 18) n1 = lowBlur ? 7 : 11;
+                if (tentTravel >= 60) n1 = lowBlur ? 13 : 20;
+                else if (tentTravel >= 18) n1 = lowBlur ? 7 : 11;
                 else if (tentTravel >= 11) n1 = lowBlur ? 5 : 9;
                 else if (tentTravel >= 4) n1 = lowBlur ? 5 : 7;
                 const n2 = n1 + 1;
+                lastFlowTaps = { n1, n2, total: n1 + n2, tentTravel };
                 const fp = flowFluidHP;
                 const fu = fp.u;
                 const isUhpF = G.chartId === 1;
+                const srcScaleX = shutW / baseW;
+                const srcScaleY = shutH / baseH;
                 gl.useProgram(fp.prog);
                 gl.uniform1i(fu.uChart, G.chartId);
                 gl.uniform4f(fu.uRect, cx, H - cy, Rpx, 0);
                 gl.uniform4f(fu.uUhp, H - G.y0, G.S, G.cosA, G.sinA);
                 gl.uniform2f(fu.uCssSize, W, H);
                 gl.uniform2f(fu.uDstInv, 1 / shutW, 1 / shutH);
+                if (fu.uSrcScale !== undefined && fu.uSrcScale !== null) gl.uniform2f(fu.uSrcScale, srcScaleX, srcScaleY);
                 gl.uniform1f(fu.uDpr, curDpr);
                 gl.uniform1f(fu.uSrcFlipY, 0.0);
 
@@ -7516,6 +7567,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       frames: renderCount,           // (pictures drawn, and how many of them with the shutter open)
       shutFrames: shutCount,
       shut: lastShut ? { ...lastShut } : null,
+      shutScale: curShutScale,
+      cuspCadence: lastCuspCadence,
+      movingTouch: activeMovingTouch,
+      flowTaps: lastFlowTaps ? { ...lastFlowTaps } : null,
       sparks: { on: sparkOk, alive: sparkCount(), born: sparkBorn, lit: sparkLit },
       specks: { on: sparkOk && speckN > 0 && !(currentDomain && currentDomain.kind === 'S'), n: speckWant },
     }),

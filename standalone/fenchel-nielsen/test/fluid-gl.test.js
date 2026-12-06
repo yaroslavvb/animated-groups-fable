@@ -1795,3 +1795,179 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
     env.restore();
   }
 });
+
+test('FLOW_FLUID_H_FS tentTravel >= 60 selects 41-tap coprime pair (20 + 21) on desktop/tablet and 27-tap (13 + 14) on lowBlur', () => {
+  assert.ok(FLUID_SHADERS.FLOW_FLUID_H_FS.includes('uTapsMat[24]'), 'FLOW_FLUID_H_FS supports up to 24 taps per pass');
+  assert.ok(FLUID_SHADERS.FLOW_FLUID_H_FS.includes('uniform vec2 uSrcScale;'), 'FLOW_FLUID_H_FS supports uSrcScale sub-rect sampling');
+
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const uTapsWrites = [];
+  const uSrcScaleWrites = [];
+  const origU1i = env.gl.uniform1i;
+  const origU2f = env.gl.uniform2f;
+  env.gl.uniform1i = (loc, v) => {
+    if (loc && loc.name === 'uTaps') uTapsWrites.push(v);
+    origU1i(loc, v);
+  };
+  env.gl.uniform2f = (loc, a, b) => {
+    if (loc && loc.name === 'uSrcScale') uSrcScaleWrites.push([a, b]);
+    origU2f(loc, a, b);
+  };
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'fluid.fastDisplay': true, 'fluid.fastShutter': true });
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    const m = makeModel(parseSignature('*238'));
+    const dom = buildFluidDomain(m);
+    f.setDomain(dom, { preserve: false, burst: false });
+    const M0 = { kind: 'H', M: [1, 0, 0, 0, 1, 0, 0, 0, 1], flip: false };
+
+    // Extreme travel (~0.88 disc radii * 450 px * open=2 -> flowTravelPx ~ 792, tentTravel ~ 396 >= 60)
+    const M1 = {
+      kind: 'H',
+      M: [1.8106555673243747, 0, 1.5094613554121725, 0, 1, 0, 1.5094613554121725, 0, 1.8106555673243747],
+      flip: false,
+    };
+    uTapsWrites.length = 0;
+    uSrcScaleWrites.length = 0;
+    assert.equal(f.render({ W: 1200, H: 1000, dpr: 2, chart: 'disc', Rpx: 450, picToDom: M1, before: M0, open: 2.0, taps: 8, dark: true }), true);
+    assert.deepEqual(f.stats().flowTaps ? { n1: f.stats().flowTaps.n1, n2: f.stats().flowTaps.n2, total: f.stats().flowTaps.total } : null, { n1: 20, n2: 21, total: 41 });
+    assert.ok(f.stats().flowTaps.tentTravel >= 60);
+    assert.ok(uTapsWrites.includes(20) && uTapsWrites.includes(21), `expected uTaps 20 and 21, got ${JSON.stringify(uTapsWrites)}`);
+    assert.deepEqual(uSrcScaleWrites[uSrcScaleWrites.length - 1], [1, 1]);
+
+    // Low-blur (bilinear displayFilter) at tentTravel >= 60 picks 13 + 14 = 27 taps
+    setKnob('fluid.displayFilter', 'bilinear');
+    uTapsWrites.length = 0;
+    assert.equal(f.render({ W: 1200, H: 1000, dpr: 2, chart: 'disc', Rpx: 450, picToDom: M1, before: M0, open: 2.0, taps: 8, dark: true }), true);
+    assert.deepEqual(f.stats().flowTaps ? { n1: f.stats().flowTaps.n1, n2: f.stats().flowTaps.n2, total: f.stats().flowTaps.total } : null, { n1: 13, n2: 14, total: 27 });
+    assert.ok(uTapsWrites.includes(13) && uTapsWrites.includes(14));
+
+    // Moderate travel (tentTravel in [18, 60)) picks 11 + 12 = 23 taps on full quality
+    setKnob('fluid.displayFilter', 'catmull');
+    const c = Math.cosh(0.10), s = Math.sinh(0.10);
+    const Mmid = { kind: 'H', M: [c, 0, s, 0, 1, 0, s, 0, c], flip: false };
+    assert.equal(f.render({ W: 1200, H: 1000, dpr: 2, chart: 'disc', Rpx: 450, picToDom: Mmid, before: M0, open: 2.0, taps: 8, dark: true }), true);
+    assert.ok(f.stats().flowTaps.tentTravel >= 18 && f.stats().flowTaps.tentTravel < 60);
+    assert.deepEqual({ n1: f.stats().flowTaps.n1, n2: f.stats().flowTaps.n2, total: f.stats().flowTaps.total }, { n1: 11, n2: 12, total: 23 });
+  } finally {
+    setKnob('fluid.displayFilter', 'catmull');
+    resetFlags();
+    clearForcedKnobs();
+    env.restore();
+  }
+});
+
+test('movingTouch adaptive Jets mode scales shutScale to 0.75 and cuspCadence to half on tablet/phone, smoothly restoring at rest with zero FBO reallocation', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const uSrcScaleWrites = [];
+  const uCuspCountWrites = [];
+  let texCreates = 0;
+  let texDeletes = 0;
+  const origU2f = env.gl.uniform2f;
+  const origU1i = env.gl.uniform1i;
+  const origCreateTex = env.gl.createTexture;
+  const origDeleteTex = env.gl.deleteTexture;
+  env.gl.uniform2f = (loc, a, b) => {
+    if (loc && loc.name === 'uSrcScale') uSrcScaleWrites.push([a, b]);
+    origU2f(loc, a, b);
+  };
+  env.gl.uniform1i = (loc, v) => {
+    if (loc && loc.name === 'uCuspCount') uCuspCountWrites.push(v);
+    origU1i(loc, v);
+  };
+  env.gl.createTexture = () => { texCreates++; return origCreateTex(); };
+  env.gl.deleteTexture = (t) => { texDeletes++; origDeleteTex(t); };
+
+  try {
+    // 1. Tablet environment (1024x1366, pointer: coarse -> isTouch=true, isPhone=false)
+    globalThis.screen = { width: 1024, height: 1366 };
+    globalThis.window = { innerWidth: 1024, innerHeight: 1366, matchMedia: () => ({ matches: true }) };
+    resetFlags();
+    clearForcedKnobs();
+    defineKnob('fluid.cuspCadence', ['auto', 'half', 'zoom', 'off'], 'auto');
+    setKnob('fluid.cuspCadence', 'auto');
+    setFlags({ 'fluid.fastDisplay': true, 'fluid.fastShutter': true });
+
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    assert.equal(f.stats().isPhone, false);
+    assert.equal(f.stats().isMobile, true);
+    assert.equal(f.stats().shutScale, 1.0);
+    assert.equal(f.stats().cuspCadence, 'auto');
+
+    const m23i = makeModel(parseSignature('23i'));
+    const dom23i = buildFluidDomain(m23i);
+    f.setDomain(dom23i, { preserve: false, burst: false });
+    const M0 = picToDomMatrix(m23i, dom23i);
+    const M1 = { kind: 'H', M: [1.12, 0.08, 0.51, 0.08, 1.02, 0.14, 0.51, 0.14, 1.13], flip: false };
+
+    // Rest frame pre-allocates full-size shut FBOs once
+    f.render({ W: 1024, H: 1366, dpr: 2, chart: 'disc', picToDom: M0, dark: true });
+    const texCreatesAtRest = texCreates;
+    const texDeletesAtRest = texDeletes;
+
+    // movingTouch active -> shutScale = 0.75, cuspCadence = 'half', uCuspCount stays > 0, zero FBO reallocation
+    uSrcScaleWrites.length = 0;
+    uCuspCountWrites.length = 0;
+    f.step(1 / 60, { movingTouch: true });
+    assert.equal(f.stats().movingTouch, true);
+    assert.equal(f.stats().cuspCadence, 'half');
+    f.render({ W: 1024, H: 1366, dpr: 2, chart: 'disc', picToDom: M1, before: M0, open: 2.0, taps: 6, dark: true, movingTouch: true });
+    assert.equal(f.stats().shutScale, 0.75);
+    assert.equal(f.stats().cuspCadence, 'half');
+    assert.equal(texCreates, texCreatesAtRest, 'movingTouch must NOT reallocate shut FBO textures');
+    assert.equal(texDeletes, texDeletesAtRest, 'movingTouch must NOT delete shut FBO textures');
+    const lastScale = uSrcScaleWrites[uSrcScaleWrites.length - 1];
+    assert.ok(lastScale && Math.abs(lastScale[0] - 0.75) < 0.01 && Math.abs(lastScale[1] - 0.75) < 0.01, `expected uSrcScale ~0.75, got ${JSON.stringify(lastScale)}`);
+    assert.ok(uCuspCountWrites.some((v) => v > 0), 'half cadence keeps cusps visible (zero pop discontinuity)');
+
+    // Explicit knob 'off' is never overridden by movingTouch
+    setKnob('fluid.cuspCadence', 'off');
+    f.step(1 / 60, { movingTouch: true });
+    assert.equal(f.stats().cuspCadence, 'off');
+    setKnob('fluid.cuspCadence', 'auto');
+
+    // Finger lifts while coasting (movingTouch: false, shut active) -> shutScale smoothly restores toward 1.0
+    const coastScales = [];
+    for (let k = 0; k < 6; k++) {
+      f.step(1 / 60, { movingTouch: false });
+      f.render({ W: 1024, H: 1366, dpr: 2, chart: 'disc', picToDom: M1, before: M0, open: 2.0, taps: 6, dark: true, movingTouch: false });
+      coastScales.push(f.stats().shutScale);
+      assert.equal(f.stats().cuspCadence, 'auto');
+    }
+    assert.ok(coastScales[0] > 0.75 && coastScales[0] < 1.0, `smooth ramp begins from 0.75 (got ${coastScales[0]})`);
+    for (let k = 1; k < coastScales.length; k++) {
+      assert.ok(coastScales[k] >= coastScales[k - 1], `shutScale monotonically restores (${coastScales.join(', ')})`);
+    }
+    assert.equal(texCreates, texCreatesAtRest, 'smooth restore triggers 0 FBO allocations');
+
+    // Rest frame snaps cleanly to 1.0
+    f.render({ W: 1024, H: 1366, dpr: 2, chart: 'disc', picToDom: M1, dark: true, movingTouch: false });
+    assert.equal(f.stats().shutScale, 1.0);
+    assert.equal(f.stats().movingTouch, false);
+
+    // 2. Desktop environment (pointer: fine -> isTouch=false): movingTouch leaves shutScale=1.0 and cuspCadence='auto'
+    globalThis.screen = { width: 1440, height: 900 };
+    globalThis.window = { innerWidth: 1440, innerHeight: 900, matchMedia: () => ({ matches: false }) };
+    const fDesk = createFluidGL(env.overlayCanvas);
+    fDesk.setVisible(true);
+    fDesk.setDomain(dom23i, { preserve: false, burst: false });
+    fDesk.step(1 / 60, { movingTouch: true });
+    fDesk.render({ W: 1440, H: 900, dpr: 2, chart: 'disc', picToDom: M1, before: M0, open: 2.0, taps: 6, dark: true, movingTouch: true });
+    assert.equal(fDesk.stats().isMobile, false);
+    assert.equal(fDesk.stats().shutScale, 1.0);
+    assert.equal(fDesk.stats().cuspCadence, 'auto');
+  } finally {
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    setKnob('fluid.cuspCadence', 'auto');
+    resetFlags();
+    clearForcedKnobs();
+    env.restore();
+  }
+});

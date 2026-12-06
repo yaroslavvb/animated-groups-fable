@@ -1,7 +1,16 @@
-// The guard on late frames of the 3D figure's shutter (src/blur3.js): frames first, moments second.
+// The guard on late frames of the 3D figure's shutter (src/blur3.js): frames first, moments second,
+// plus exact group-motion shutter transport (src/fluid-domain.js & src/fluid-loop.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGuard, MOST } from '../src/blur3.js';
+import { makeModel, parseSignature, shift, pan, settle } from '../src/model.js';
+import { buildFluidDomain, picToDomMatrix, picToDomBefore, picToDomBeforeExact, foldPoint } from '../src/fluid-domain.js';
+import { createFluidLoop } from '../src/fluid-loop.js';
+import { mul, tx, rot, apply, dist, fromDisc } from '../src/hyp.js';
+import { stepSphere, panPeirce } from '../src/sphere.js';
+import { resetFlags } from '../src/flags.js';
+import { so21StepToPSU, eMul, eI } from '../../two-features-two-handles/src/motion-60hz.js';
+import { psuMul } from '../../two-features-two-handles/src/handles.js';
 
 test('the guard: nothing is taken away while frames come on time, or late only now and then', () => {
   const G = createGuard();
@@ -167,4 +176,278 @@ test('the guard: a slow turn that is late is drawn small from then on, and fine 
   assert.equal(G.most, 3, 'what the page set stays set');
   G.reset(99); assert.equal(G.most, MOST);
   G.reset(0); assert.equal(G.most, 1);
+});
+
+function createShutterMockEnv() {
+  let nextId = 1;
+  const uniformNames = new Map();
+  const gl = {
+    VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82,
+    ACTIVE_UNIFORMS: 0x8b86, TEXTURE_2D: 0x0de1, TEXTURE_CUBE_MAP: 0x8513, TEXTURE_CUBE_MAP_POSITIVE_X: 0x8515,
+    TEXTURE0: 0x84c0, TEXTURE_MIN_FILTER: 0x2801, TEXTURE_MAG_FILTER: 0x2800, TEXTURE_WRAP_S: 0x2802,
+    TEXTURE_WRAP_T: 0x2803, TEXTURE_WRAP_R: 0x8072, LINEAR: 0x2601, NEAREST: 0x2600,
+    CLAMP_TO_EDGE: 0x812f, REPEAT: 0x2901, FRAMEBUFFER: 0x8d40, COLOR_ATTACHMENT0: 0x8ce0,
+    FRAMEBUFFER_COMPLETE: 0x8cd5, RGBA16F: 0x881a, RG16F: 0x822f, R16F: 0x822d, RGBA32F: 0x8814,
+    RG32F: 0x8230, RGBA8: 0x8058, SRGB8_ALPHA8: 0x8c43, RGBA: 0x1908, RG: 0x8227, RED: 0x1903,
+    HALF_FLOAT: 0x140b, FLOAT: 0x1406, UNSIGNED_BYTE: 0x1401, UNIFORM_BUFFER: 0x8a11, DYNAMIC_DRAW: 0x88e8,
+    COLOR_BUFFER_BIT: 0x4000, SCISSOR_TEST: 0x0c11, BLEND: 0x0be2, DEPTH_TEST: 0x0b71,
+    CULL_FACE: 0x0b44, TRIANGLES: 0x0004, INVALID_INDEX: 0xffffffff,
+    POINTS: 0x0000, ZERO: 0, ONE: 1, CONSTANT_COLOR: 0x8001,
+    getExtension: () => ({}),
+    createProgram: () => ({ id: nextId++, uniforms: [] }),
+    deleteProgram: () => {},
+    createShader: (type) => ({ id: nextId++, type, src: '' }),
+    deleteShader: () => {},
+    shaderSource: (s, src) => { s.src = src; },
+    compileShader: (s) => {
+      s.uniforms = [...s.src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[\d+\])?\s*;/g)].map((m) => m[1]);
+    },
+    getShaderParameter: () => true,
+    getShaderInfoLog: () => '',
+    attachShader: (p, s) => { if (s.uniforms) p.uniforms.push(...s.uniforms); },
+    linkProgram: (p) => { p.uniforms = [...new Set(p.uniforms)]; uniformNames.set(p, p.uniforms); },
+    getProgramParameter: (p, pname) => (pname === 0x8b82 ? true : pname === 0x8b86 ? (uniformNames.get(p) || []).length : 0),
+    getProgramInfoLog: () => '',
+    getActiveUniform: (p, i) => ({ name: (uniformNames.get(p) || [])[i] }),
+    getUniformLocation: (p, name) => ({ p, name }),
+    getUniformBlockIndex: () => 0,
+    uniformBlockBinding: () => {},
+    useProgram: () => {},
+    createVertexArray: () => ({ id: nextId++ }),
+    bindVertexArray: () => {},
+    createBuffer: () => ({ id: nextId++ }),
+    bindBuffer: () => {},
+    bufferData: () => {},
+    bufferSubData: () => {},
+    bindBufferBase: () => {},
+    createTexture: () => ({ id: nextId++ }),
+    deleteTexture: () => {},
+    activeTexture: () => {},
+    bindTexture: () => {},
+    texParameteri: () => {},
+    texImage2D: () => {},
+    texSubImage2D: () => {},
+    enable: () => {},
+    blendFunc: () => {},
+    blendColor: () => {},
+    createFramebuffer: () => ({ id: nextId++ }),
+    deleteFramebuffer: () => {},
+    bindFramebuffer: () => {},
+    framebufferTexture2D: () => {},
+    checkFramebufferStatus: () => 0x8cd5,
+    viewport: () => {},
+    scissor: () => {},
+    disable: () => {},
+    clearColor: () => {},
+    clear: () => {},
+    drawArrays: () => {},
+    uniform1i: () => {}, uniform1f: () => {}, uniform2f: () => {}, uniform3f: () => {}, uniform4f: () => {},
+    uniform1fv: () => {}, uniform2fv: () => {}, uniform3fv: () => {}, uniform4fv: () => {}, uniformMatrix3fv: () => {},
+  };
+  const canvas = {
+    width: 0, height: 0, className: 'fluid-gl', style: {},
+    parentElement: { insertBefore: () => {} },
+    getContext: (type) => (type === 'webgl2' ? gl : null),
+    addEventListener: () => {}, setAttribute: () => {},
+  };
+  const overlayCanvas = {
+    parentElement: canvas.parentElement,
+    getContext: () => null,
+    addEventListener: () => {}, setAttribute: () => {},
+  };
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  globalThis.document = { createElement: () => canvas };
+  globalThis.window = { devicePixelRatio: 2, innerWidth: 1024, innerHeight: 1366, matchMedia: () => ({ matches: true }) };
+  const restore = () => {
+    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+  };
+  return { overlayCanvas, restore };
+}
+
+test('picToDomBeforeExact matches picToDomBefore (< 1e-10) on small steps across H, E, and S', () => {
+  // 1. Hyperbolic (*238, *288, 237, 3333) including reflection walls and PSU(1,1) vs 3x3 SO+(2,1) steps
+  for (const sig of ['*238', '*288', '237', '3333']) {
+    const m = makeModel(parseSignature(sig));
+    const dom = buildFluidDomain(m);
+    let was = picToDomMatrix(m, dom);
+    for (let k = 0; k < 20; k++) {
+      const s1 = mul(rot(0.03), mul(rot(0.25 * k), mul(tx(0.055), rot(-0.25 * k))));
+      const s2 = mul(rot(-0.015), tx(0.04));
+      const S = mul(s2, s1);
+      const accH = psuMul(so21StepToPSU(s2), so21StepToPSU(s1));
+      shift(m, s1);
+      shift(m, s2);
+      const now = picToDomMatrix(m, dom);
+
+      const bfs = picToDomBefore(now, was, dom);
+      assert.ok(bfs && bfs.kind === 'H', `${sig} step ${k}: BFS must succeed on small step`);
+
+      const exactMat = picToDomBeforeExact(now, was, S, dom);
+      const exactPsu = picToDomBeforeExact(now, was, accH, dom);
+      const fallback = picToDomBeforeExact(now, was, null, dom);
+      assert.ok(exactMat && exactPsu && fallback);
+      for (let i = 0; i < 9; i++) {
+        assert.ok(Math.abs(exactMat.M[i] - bfs.M[i]) < 1e-10, `${sig} step ${k} mat[${i}]: diff=${Math.abs(exactMat.M[i] - bfs.M[i])}`);
+        assert.ok(Math.abs(exactPsu.M[i] - bfs.M[i]) < 1e-10, `${sig} step ${k} psu[${i}]: diff=${Math.abs(exactPsu.M[i] - bfs.M[i])}`);
+        assert.ok(Math.abs(fallback.M[i] - bfs.M[i]) < 1e-12);
+      }
+      assert.ok(Math.abs(exactMat.travel - bfs.travel) < 1e-10);
+      assert.ok(Math.abs(exactPsu.travel - bfs.travel) < 1e-10);
+      was = now;
+    }
+  }
+
+  // 2. Euclidean (2222 and *442) with translation + rotation frameAccE
+  for (const sig of ['2222', '*442']) {
+    const mE = makeModel(parseSignature(sig));
+    const domE = buildFluidDomain(mE);
+    const e0 = picToDomMatrix(mE, domE);
+    const dx = 0.14, dy = -0.09, ang = 0.08;
+    const c = Math.cos(ang), s = Math.sin(ang);
+    pan(mE, [0, 0], [dx, dy]);
+    const R = [c, -s, 0, s, c, 0, 0, 0, 1];
+    mE.st.view = mul(R, mE.st.view);
+    const accE = eMul([c, s, 0, 0], eMul([1, 0, dx, dy], eI()));
+    const e1 = picToDomMatrix(mE, domE);
+
+    const bfsE = picToDomBefore(e1, e0, domE);
+    const exactE = picToDomBeforeExact(e1, e0, accE, domE);
+    assert.ok(bfsE && exactE);
+    for (let i = 0; i < 9; i++) {
+      assert.ok(Math.abs(exactE.Vi[i] - bfsE.Vi[i]) < 1e-10, `${sig} E Vi[${i}] parity`);
+    }
+    assert.ok(Math.abs(exactE.travel - bfsE.travel) < 1e-10);
+  }
+
+  // 3. Spherical (532, including Peirce pan)
+  const mS = makeModel(parseSignature('532'));
+  const domS = buildFluidDomain(mS);
+  const s0 = picToDomMatrix(mS, domS);
+  stepSphere(mS.st, 0.08, -0.06, 0.03);
+  panPeirce(mS.st, 0.25, -0.15);
+  const s1 = picToDomMatrix(mS, domS);
+  const bfsS = picToDomBefore(s1, s0, domS);
+  const exactS = picToDomBeforeExact(s1, s0, { prevView: s0.view, prevPeircePan: s0.peircePan }, domS);
+  assert.ok(bfsS && exactS);
+  for (let i = 0; i < 9; i++) {
+    assert.ok(Math.abs(exactS.view[i] - bfsS.view[i]) < 1e-10, `S view[${i}] parity`);
+  }
+  assert.ok(Math.abs(exactS.peircePan[0] - bfsS.peircePan[0]) < 1e-10);
+  assert.ok(Math.abs(exactS.peircePan[1] - bfsS.peircePan[1]) < 1e-10);
+  assert.ok(Math.abs(exactS.travel - bfsS.travel) < 1e-10);
+});
+
+test('picToDomBeforeExact keeps exact fold parity and valid travel at extreme speed (0.8 and 1.5 disc radii/frame)', () => {
+  // tx(2.15) -> travel ~ 0.90; tx(4.33) -> travel ~ 1.50 across ring(0.6)
+  for (const sig of ['*238', '*288', '237']) {
+    for (const stepDist of [2.15, 4.33]) {
+      const m = makeModel(parseSignature(sig));
+      const dom = buildFluidDomain(m);
+      const was = picToDomMatrix(m, dom);
+      const S = mul(rot(0.18), tx(stepDist));
+      const accH = so21StepToPSU(S);
+      shift(m, S);
+      const now = picToDomMatrix(m, dom);
+
+      const exact = picToDomBeforeExact(now, was, accH, dom);
+      assert.ok(exact && exact.kind === 'H', `${sig} d=${stepDist}: must return non-null before`);
+      assert.ok(exact.travel >= (stepDist > 3 ? 1.45 : 0.78), `${sig} d=${stepDist}: expected large travel, got ${exact.travel}`);
+
+      // Exact fold parity: every point in the disc carried by exact.M folds to the exact same fundamental point as was.M!
+      for (const z of [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
+        const q = fromDisc(z[0], z[1]);
+        const f0 = foldPoint(dom, apply(was.M, q)).q;
+        const f1 = foldPoint(dom, apply(exact.M, q)).q;
+        assert.ok(dist(f0, f1) < 1e-8, `${sig} d=${stepDist}: fold parity mismatch ${dist(f0, f1)}`);
+      }
+    }
+  }
+
+  // Euclidean extreme travel (> 1.2 limit of BFS)
+  const mE = makeModel(parseSignature('2222'));
+  const domE = buildFluidDomain(mE);
+  const e0 = picToDomMatrix(mE, domE);
+  pan(mE, [0, 0], [2.4, -0.7]);
+  const e1 = picToDomMatrix(mE, domE);
+  assert.equal(picToDomBefore(e1, e0, domE), null, 'BFS drops > 1.2 E slide');
+  const exactE = picToDomBeforeExact(e1, e0, [1, 0, 2.4, -0.7], domE);
+  assert.ok(exactE && exactE.kind === 'E' && Math.abs(exactE.travel - 2.5) < 1e-9);
+
+  // Spherical extreme travel (> 0.72 limit of BFS)
+  const mS = makeModel(parseSignature('532'));
+  const domS = buildFluidDomain(mS);
+  const s0 = picToDomMatrix(mS, domS);
+  stepSphere(mS.st, 0, 1.3, 0);
+  const s1 = picToDomMatrix(mS, domS);
+  assert.equal(picToDomBefore(s1, s0, domS), null, 'BFS drops > 0.72 S rotation');
+  const exactS = picToDomBeforeExact(s1, s0, { prevView: s0.view }, domS);
+  assert.ok(exactS && exactS.kind === 'S' && exactS.travel > 0.8);
+});
+
+test('fluid-loop stepAndRender(stepSec, pace, frameMotion) eliminates apart drops on 1.5 disc-radii/frame flicks', () => {
+  const env = createShutterMockEnv();
+  try {
+    resetFlags();
+    for (const sig of ['*238', '*288', '237']) {
+      const m = makeModel(parseSignature(sig));
+      const discMock = {
+        zoom: 1,
+        scaleE: 120,
+        Rpx: () => 400,
+        rect: () => ({ width: 1024, height: 1366 }),
+        stop: () => {},
+        paintView: () => ({ W: 1024, H: 1366, targetPx: 16, originScale: 200 }),
+      };
+      const fl = createFluidLoop({
+        canvas: env.overlayCanvas,
+        getModel: () => m,
+        getPrintKind: () => 'jets',
+        getChartKind: () => 'disc',
+        getUhpAngle: () => 0,
+        isDark: () => true,
+        isShown2: () => true,
+        isDecomposing: () => false,
+        getMotionShutter: () => 2,
+        getDisc: () => discMock,
+        request: () => {},
+      });
+      fl.applyOnLoad();
+
+      // Frame 0 baseline
+      const pace = { stepSec: 1 / 60, openSec: 1 / 30, div: 1, gap: 1, fresh: false };
+      assert.equal(fl.stepAndRender(1 / 60, pace), true);
+      assert.equal(fl.state().apart, 0);
+
+      // 8 extreme flick frames (~0.9 to ~1.5 disc radii/frame) with exact deltaH and movingTouch
+      for (let k = 0; k < 8; k++) {
+        const S = mul(rot(0.12), tx(k % 2 === 0 ? 2.3 : 4.33));
+        const deltaH = so21StepToPSU(S);
+        shift(m, S);
+        settle(m);
+        assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH, movingTouch: true }), true);
+        assert.equal(fl.wasShut(), true, `${sig} frame ${k}: shutter must stay active on extreme flick`);
+        assert.equal(fl.state().apart, 0, `${sig} frame ${k}: apart must stay 0`);
+      }
+
+      const st = fl.state();
+      assert.equal(st.apart, 0);
+      assert.equal(st.shutCount, 8);
+      assert.equal(fl.fluidShutter().apart, 0);
+      assert.equal(fl.fluidShutter().shut, 8);
+      assert.equal(st.movingTouch, true);
+      assert.equal(st.shutScale, 0.75);
+      assert.equal(st.cuspCadence, 'half');
+
+      // Backward-compatible 2-arg call restores rest state cleanly
+      assert.equal(fl.stepAndRender(1 / 60, pace), true);
+      assert.equal(fl.state().movingTouch, false);
+      assert.equal(fl.state().shutScale, 1.0);
+      assert.equal(fl.state().cuspCadence, 'auto');
+    }
+  } finally {
+    resetFlags();
+    env.restore();
+  }
 });

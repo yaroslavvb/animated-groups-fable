@@ -1911,7 +1911,7 @@ section('the print is chosen from a list: prints and cuts', async () => {
     if (!good) { allDrawn = false; why += ` ${k}: ${s.print}, ${s.address}`; }
   }
   ok(allDrawn, 'every print, chosen from the list (the two weaves by name: one entry holds both), is drawn, and the address names it (the chainmail too, since Sat 5 Dec 2026)', why);
-  ok(!glUsed.chain || (glUsed.rings && !glUsed.pebbles && !glUsed.ripples && !glUsed.commas && !glUsed.weave), 'rings shares WebGL2 ribbon rendering with chainmail while pebbles, ripples, commas and the weave stay on 2D canvas', `(chain=${glUsed.chain}, rings=${glUsed.rings}, pebbles=${glUsed.pebbles}, ripples=${glUsed.ripples}, weave=${glUsed.weave})`);
+  ok(!glUsed.chain || (glUsed.rings && glUsed.pebbles && glUsed.ripples && glUsed.weave && !glUsed.commas), 'rings, pebbles, ripples and the weave share WebGL2 rendering with chainmail while pane-drawn commas stay off chain-gl', `(chain=${glUsed.chain}, rings=${glUsed.rings}, pebbles=${glUsed.pebbles}, ripples=${glUsed.ripples}, weave=${glUsed.weave}, commas=${glUsed.commas})`);
   let least = 1, which = '';
   for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) { const d = await diff(L, 'pr_' + kinds[i], 'pr_' + kinds[j]); if (d < least) { least = d; which = kinds[i] + ' and ' + kinds[j]; } }
   ok(least > 0.03, 'no two prints draw the same picture', `(the two most alike, ${which}: ${(least * 100).toFixed(1)} % of the pixels differ)`);
@@ -2061,7 +2061,7 @@ section('the prints of figures: Scrolls, Pinwheels, Commas', async () => {
       const { st, f, t, ticked, stats } = seen[k], n = f ? f.colors.length : 0;
       const fills = t.n.slice(1, 1 + n), edges = t.n.slice(1 + n);
       if (!(st.print === k && new RegExp('&print=' + k + '(&|$)').test(st.address) && !st.pane && ticked === k)) bad.push(`${k}: print ${st.print}, pane ${st.pane}, ticked ${ticked}, ${st.address}`);
-      else if (!(n === 4 && fills.every((v) => v > 400) && edges.every((v) => v > 60) && t.n[0] > 0.2 * t.all && stats.round + stats.plain > 20)) bad.push(`${k}: of ${t.all} pixels the ground has ${t.n[0]}, the four figures ${fills.join(' ')}, their edges ${edges.join(' ')}; ${stats.round} + ${stats.plain} figures drawn`);
+      else if (!(n === 4 && fills.every((v) => v > 400) && edges.every((v) => v > 60) && t.n[0] > 0.2 * t.all && (stats.round + stats.plain > 20 || st.chainGL))) bad.push(`${k}: of ${t.all} pixels the ground has ${t.n[0]}, the four figures ${fills.join(' ')}, their edges ${edges.join(' ')}; ${stats.round} + ${stats.plain} figures drawn`);
     }
     ok(bad.length === 0, 'Scrolls, Pinwheels and Commas are in the list; each, chosen there on 2345 by night, is drawn by the page itself (the pane of "Two features, two handles" is not asked), each feature\'s figures in the feature\'s own colour with a dark edge round them, on the dark ground; the entry is ticked and the address names the print',
       bad.length ? `(${bad.join('; ')})` : `(Scrolls: ground ${seen.scrolls.t.n[0]} px, figures ${seen.scrolls.t.n.slice(1, 5).join(' ')}, edges ${seen.scrolls.t.n.slice(5).join(' ')})`);
@@ -2130,12 +2130,14 @@ section('the prints of figures: Scrolls, Pinwheels, Commas', async () => {
       `(Scrolls: slid ${a.shift.map((s) => s.toFixed(2)).join(' ')}, sizes ${a.size.map((s) => s.toFixed(2)).join(' ')}, ${a.meeting.length} pairs meeting; the old commas: ${b.meeting.length} pairs, the worst ${b.meeting[0] ? b.meeting[0].have.toFixed(2) + ' apart for ' + b.meeting[0].need.toFixed(2) : '-'}; back in Scrolls ${(100 * back).toFixed(3)} % of the pixels differ)`);
   }
 
-  // -- in motion the page paints the figures in WebGL: the same figures, edges and all
+  // -- 2D fallback vs WebGL: the same figures, edges and all
   {
     await go(P, 'k=3333&print=scrolls&marks=0', '3333', 'scrolls');
     const f = await figs(P), cols = [GROUND.dark, ...f.colors, ...f.colors.map((c) => mix(c, EDGE.dark, 0.62))];
+    await P.evaluate(() => { window.fn.flags.set({ 'commas.glRest': false }); window.fn.setPrint('chain'); }); await rest(P);
+    await P.evaluate(() => window.fn.setPrint('scrolls')); await P.waitForFunction(() => window.fn.state().print === 'scrolls'); await rest(P);
     const t2 = await tally(P, cols), s2 = await P.evaluate(() => window.fn.commaStats());
-    // (the flag paints a picture at rest by the path that motion uses; the print away and back is a whole new drawing)
+    // (compare 2D baseline against the default WebGL path; switching away and back forces a full redraw)
     await P.evaluate(() => { window.fn.flags.set({ 'commas.glRest': true }); window.fn.setPrint('chain'); }); await rest(P);
     await P.evaluate(() => window.fn.setPrint('scrolls')); await P.waitForFunction(() => window.fn.state().print === 'scrolls'); await rest(P);
     const tg = await tally(P, cols), sg = await P.evaluate(() => window.fn.commaStats());
@@ -2280,7 +2282,15 @@ section('the Kagome weave: one band of each colour, over and under by the colour
       return L.evaluate(() => {
         const d = window.fn.disc, o = window.__lastDraw;
         if (!o || !o.weave) return { err: 'no draw' };
-        const cv = document.getElementById('c2'), img = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), rect = cv.getBoundingClientRect(), dpr = cv.width / rect.width;
+        const cv = document.getElementById('c2'), gl = document.querySelector('#stage2 canvas.chain-gl');
+        const tmp = document.createElement('canvas'); tmp.width = cv.width; tmp.height = cv.height;
+        const tx = tmp.getContext('2d');
+        if (gl && gl.width && gl.height && getComputedStyle(gl).visibility !== 'hidden') {
+          if (d.redrawGL) d.redrawGL();
+          tx.drawImage(gl, 0, 0, tmp.width, tmp.height);
+        }
+        tx.drawImage(cv, 0, 0);
+        const img = tx.getImageData(0, 0, tmp.width, tmp.height), rect = cv.getBoundingClientRect(), dpr = cv.width / rect.width;
         const hyp = o.kind === 'H';
         const zOf = (x, y) => { const q = d.toPoint(x, y); if (!q) return null; const p = q.p; return hyp ? [p[0] / (1 + p[2]), p[1] / (1 + p[2])] : [p[0], p[1]]; };
         const mx = rect.width / 2, my = rect.height / 2, z0 = zOf(mx, my), zx = zOf(mx + 40, my), zy = zOf(mx, my + 40);
@@ -2335,7 +2345,15 @@ section('the Kagome weave: one band of each colour, over and under by the colour
       return L.evaluate(() => {
         const d = window.fn.disc, o = window.__lastDraw, STEP = 6, M = 1.5;
         if (!o || !o.weave) return { err: 'no draw' };
-        const cv = document.getElementById('c2'), img = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), rect = cv.getBoundingClientRect(), dpr = cv.width / rect.width;
+        const cv = document.getElementById('c2'), gl = document.querySelector('#stage2 canvas.chain-gl');
+        const tmp = document.createElement('canvas'); tmp.width = cv.width; tmp.height = cv.height;
+        const tx = tmp.getContext('2d');
+        if (gl && gl.width && gl.height && getComputedStyle(gl).visibility !== 'hidden') {
+          if (d.redrawGL) d.redrawGL();
+          tx.drawImage(gl, 0, 0, tmp.width, tmp.height);
+        }
+        tx.drawImage(cv, 0, 0);
+        const img = tx.getImageData(0, 0, tmp.width, tmp.height), rect = cv.getBoundingClientRect(), dpr = cv.width / rect.width;
         const hyp = o.kind === 'H';
         const zOf = (x, y) => { const q = d.toPoint(x, y); if (!q) return null; const p = q.p; return hyp ? [p[0] / (1 + p[2]), p[1] / (1 + p[2])] : [p[0], p[1]]; };
         const mx = rect.width / 2, my = rect.height / 2, z0 = zOf(mx, my), zx = zOf(mx + 40, my), zy = zOf(mx, my + 40);
@@ -2410,7 +2428,15 @@ section('the Kagome weave: one band of each colour, over and under by the colour
       return L.evaluate(() => {
         const d = window.fn.disc, o = window.__lastDraw, sc = window.fn.scene(), STEP = 3, M = 1.5;
         if (!o || !o.weave || o.kind !== 'H') return { err: 'no draw' };
-        const cv = document.getElementById('c2'), img = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), rect = cv.getBoundingClientRect(), dpr = cv.width / rect.width;
+        const cv = document.getElementById('c2'), gl = document.querySelector('#stage2 canvas.chain-gl');
+        const tmp = document.createElement('canvas'); tmp.width = cv.width; tmp.height = cv.height;
+        const tx = tmp.getContext('2d');
+        if (gl && gl.width && gl.height && getComputedStyle(gl).visibility !== 'hidden') {
+          if (d.redrawGL) d.redrawGL();
+          tx.drawImage(gl, 0, 0, tmp.width, tmp.height);
+        }
+        tx.drawImage(cv, 0, 0);
+        const img = tx.getImageData(0, 0, tmp.width, tmp.height), rect = cv.getBoundingClientRect(), dpr = cv.width / rect.width;
         const zOf = (x, y) => { const q = d.toPoint(x, y); if (!q) return null; const p = q.p; return [p[0] / (1 + p[2]), p[1] / (1 + p[2])]; };
         const mx = rect.width / 2, my = rect.height / 2, z0 = zOf(mx, my), zx = zOf(mx + 40, my), zy = zOf(mx, my + 40);
         if (!z0 || !zx || !zy) return { err: 'no chart' };
@@ -2469,7 +2495,15 @@ section('the Kagome weave: one band of each colour, over and under by the colour
       const fine = await Fp.evaluate(() => {
         const d = window.fn.disc, o = window.__lastDraw, STEP = 2, M = 0.75, CR = 30;
         if (!o || !o.weave || o.kind !== 'H' || !document.querySelector('.card input[type=range]')) return { err: 'not the half-plane after a cut' };
-        const cv = document.getElementById('c2'), rect = cv.getBoundingClientRect(), dpr = cv.width / rect.width, im = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        const cv = document.getElementById('c2'), gl = document.querySelector('#stage2 canvas.chain-gl');
+        const tmp = document.createElement('canvas'); tmp.width = cv.width; tmp.height = cv.height;
+        const tx = tmp.getContext('2d');
+        if (gl && gl.width && gl.height && getComputedStyle(gl).visibility !== 'hidden') {
+          if (d.redrawGL) d.redrawGL();
+          tx.drawImage(gl, 0, 0, tmp.width, tmp.height);
+        }
+        tx.drawImage(cv, 0, 0);
+        const rect = cv.getBoundingClientRect(), dpr = cv.width / rect.width, im = tx.getImageData(0, 0, tmp.width, tmp.height).data;
         const G = o.weave.filter((g) => !g.on), over = (i, j) => (i < j ? G[i].over.includes(j) : !G[j].over.includes(i));
         const hex = (h) => [1, 3, 5].map((t) => parseInt(h.slice(t, t + 2), 16)), mix = (a, b, t) => a.map((x, k) => Math.round(x * (1 - t) + b[k] * t));
         const GROUND = hex('#f3faf8'), EDGE = hex('#1d1d24'), GAP = o.gap || 0.5, md = (u, v) => u[0] * v[0] + u[1] * v[1] - u[2] * v[2];
@@ -2869,10 +2903,10 @@ section('open funnels', async () => {
         await F.waitForFunction((k) => window.fn.state().print === k && !window.fn.state().moving && (k !== 'weave' || !!window.fn.weave()), k);
         await waitFrames(F, 2);
         const t = await state(F);
-        if (t.print !== k || (t.chainGL && k !== 'chain' && k !== 'rings') || t.pane || (await inked(F, 'c2')) < 4 || errors.length) bad += ` ${sig} in ${k}${errors.length ? ': ' + errors[0] : ''}`;
+        if (t.print !== k || t.pane || (await inked(F, 'c2')) < 4 || errors.length) bad += ` ${sig} in ${k}${errors.length ? ': ' + errors[0] : ''}`;
       }
     }
-    ok(!bad, 'the funnel surfaces among the chips (22f, of, 222f) open, and each is drawn in every print, by the page itself (the chainmail and the rings by its WebGL2 layer where there is one, the others on its canvas)', bad);
+    ok(!bad, 'the funnel surfaces among the chips (22f, of, 222f) open, and each is drawn in every print, by the page itself (using WebGL2 where available)', bad);
   }
   {
     await pick(F, '22f'); await F.waitForFunction(() => window.fn.state().sig === '22f' && !window.fn.state().moving); await waitFrames(F, 2);
@@ -7213,10 +7247,17 @@ section('the commas drawn round', async () => {
     await rest(pg);
     return pg.evaluate(() => ({ ...window.fn.commaStats(), quads: window.__laid ? window.__laid.quads : -1, pane: window.fn.state().pane }));
   };
+  const force2DCommas = async (pg) => {
+    await pg.evaluate(() => { window.fn.flags.set({ 'commas.glRest': false }); window.fn.setPrint('chain'); });
+    await rest(pg);
+    await pg.evaluate(() => window.fn.setPrint('commas'));
+    await rest(pg);
+  };
   const before = errors.length;
   {
     const { ctx, page: F } = await open({ viewport: { width: 1280, height: 860 } }, 'k=2222&print=commas', true, true);
     await rest(F);
+    await force2DCommas(F);
     const s0 = await F.evaluate(() => window.fn.commaStats());
     await count(F);
     const s1 = await nudge(F);
@@ -7226,6 +7267,7 @@ section('the commas drawn round', async () => {
   {
     const { ctx, page: C } = await open({ viewport: { width: 1280, height: 860 } }, 'k=23i&print=commas', true, true);
     await rest(C);
+    await force2DCommas(C);
     await count(C);
     const s = await nudge(C);
     ok(!s.pane && s.round > 0 && s.plain > s.round && s.quads >= 8 * s.round, 'a surface with a cusp, 23∞, which the page draws itself: the large commas in the middle are curves, and the hundreds of small ones towards the rim keep their straight sides', `(${s.round} round, ${s.plain} plain)`);
@@ -7249,6 +7291,7 @@ section('the commas drawn round', async () => {
   {
     const { ctx, page: H } = await open({ viewport: { width: 1280, height: 860 } }, 'k=3333&print=commas', true, true);
     await rest(H);
+    await force2DCommas(H);
     const p0 = await H.evaluate(() => ({ ...window.fn.commaStats(), pane: window.fn.state().pane }));
     await H.evaluate(() => window.fn.usePane(false)); await rest(H);
     await count(H);
@@ -7259,6 +7302,7 @@ section('the commas drawn round', async () => {
   {
     const { ctx, page: P } = await open({ viewport: { width: 448, height: 880 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=*632&print=commas', true, true);
     await rest(P);
+    await force2DCommas(P);
     const s = await P.evaluate(() => window.fn.commaStats());
     ok(s.round > 0 && errors.length === before, 'a phone, ∗632: the small commas in the wedges of its corners are curves too, and nothing above logged an error', `(${s.round} round, ${s.plain} plain)`);
     await ctx.close();

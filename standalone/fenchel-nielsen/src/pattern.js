@@ -1066,7 +1066,7 @@ export function scene(model, R, opts = null) {
   }
   const dirCull = opts && opts.dirCull ? opts.dirCull : null;
   const rEff = dirCull ? dirCull.rFront : R;
-  const { st, geo } = model, zmax = dirCull ? dirCull.zFront : Math.cosh(R), shmax = Math.sinh(rEff);
+  const { st, geo } = model, zmax = dirCull ? dirCull.zFront : Math.cosh(R);
   let zLut = null, shLut = null;
   const dcUx = dirCull ? dirCull.ux : 0, dcUy = dirCull ? dirCull.uy : 0, dcStats = dirCull ? dirCull.stats : null;
   if (dirCull && rEff > dirCull.rBack + 1e-6) {
@@ -1087,6 +1087,7 @@ export function scene(model, R, opts = null) {
   }
   const uhpCull = opts && opts.uhpCull ? opts.uhpCull : null;
   const uhpViewportOpt = opts && opts.uhpViewport ? opts.uhpViewport : null;
+  const scaleCullOpt = opts && opts.scaleCull && opts.scaleCull.Rpx > 0 ? opts.scaleCull : null;
   const skipSegs = !!(opts && opts.skipSegs);
   const pruneOn = !!flag('uhp.frustumPrune');
   let hasUhp = false;
@@ -1099,15 +1100,15 @@ export function scene(model, R, opts = null) {
   let idealMaxDen = Infinity;
   let coneMaxDen = null, coneSh = null, cuspMaxDen = null, cuspSh = null;
   let tileFrustum = null;
-  if (uhpCull || (pruneOn && uhpViewportOpt)) {
-    let maxHexR = geo._maxHexR;
-    if (maxHexR === undefined) {
-      maxHexR = 0;
-      for (let y = 0; y < geo.hc.length; y++) {
-        if (geo.hc[y].radius > maxHexR) maxHexR = geo.hc[y].radius;
-      }
-      geo._maxHexR = maxHexR;
+  let maxHexR = geo._maxHexR;
+  if ((uhpCull || (pruneOn && uhpViewportOpt) || scaleCullOpt) && maxHexR === undefined) {
+    maxHexR = 0;
+    for (let y = 0; y < geo.hc.length; y++) {
+      if (geo.hc[y].radius > maxHexR) maxHexR = geo.hc[y].radius;
     }
+    geo._maxHexR = maxHexR;
+  }
+  if (uhpCull || (pruneOn && uhpViewportOpt)) {
     uCoreZ = UHP_CORE_Z;
     uTileCoreZ = Math.cosh(UHP_CORE_R + maxHexR);
     if (pruneOn && uhpViewportOpt) {
@@ -1223,6 +1224,26 @@ export function scene(model, R, opts = null) {
     }
   }
   const hasIdealCull = hasUhp && Number.isFinite(idealMaxDen);
+  // Conformal disc scale pruning (`k = Rpx / (1 + pz)`): skips sub-pixel tiles/edges/cones in Disc/Klein fallbacks.
+  const hasScaleCull = !hasUhp && !!scaleCullOpt;
+  let rWalk = R, zFeatMax = zmax, zSegMax = zmax, rFeatEff = rEff, rSegEff = rEff, tileScaleZMax = Infinity;
+  if (hasScaleCull) {
+    const scRpx = scaleCullOpt.Rpx;
+    const scKMin = scaleCullOpt.kMin > 0 ? scaleCullOpt.kMin : 0.75;
+    const scSegKMin = scaleCullOpt.segKMin > 0 ? scaleCullOpt.segKMin : Math.max(0.25, scKMin * 0.65);
+    const scZMax = Math.max(1.0, scRpx / scKMin - 1.0);
+    const scSegZMax = Math.max(1.0, scRpx / scSegKMin - 1.0);
+    const rScaleFeat = Math.acosh(scZMax);
+    const rScaleSeg = Math.acosh(scSegZMax);
+    const rScaleMax = Math.max(rScaleFeat, rScaleSeg);
+    zFeatMax = Math.min(zmax, scZMax);
+    zSegMax = Math.min(zmax, scSegZMax);
+    rFeatEff = Math.min(rEff, rScaleFeat);
+    rSegEff = Math.min(rEff, rScaleMax);
+    rWalk = Math.min(R, Math.max(0.25, rScaleMax + 0.15));
+    tileScaleZMax = Math.cosh(rWalk + (maxHexR || 0) + 0.15);
+  }
+  const shmax = Math.sinh(rSegEff);
   const useCache = !opts || opts.cache !== false;
   let tiles, rv, tilerReset = false, tilerEvicted = 0;
   if (useCache) {
@@ -1232,7 +1253,7 @@ export function scene(model, R, opts = null) {
     TILER_OPTS.warm = onlyLines ? null : defaultWarmTile;
     let res;
     try {
-      res = model._tiler.update(geo, R, null, null, TILER_OPTS);
+      res = model._tiler.update(geo, rWalk, null, null, TILER_OPTS);
     } finally {
       TILER_OPTS.uhpFrustum = null;
       TILER_OPTS.warm = defaultWarmTile;
@@ -1255,16 +1276,16 @@ export function scene(model, R, opts = null) {
       if (model._lineCache) model._lineCache.evictedSinceCompact += tilerEvicted;
     }
   } else {
-    tiles = tilesNear(geo, R, { from: tileHere(geo) || undefined, dirCull, uhpFrustum: tileFrustum });
+    tiles = tilesNear(geo, rWalk, { from: tileHere(geo) || undefined, dirCull, uhpFrustum: tileFrustum });
     rv = I3;
   }
 
   const funnels = [], cones = [], rows = [], lines = [], corners = [], segs = [], edges = [], cusps = [], ideal = [], tips = [];
   const rv0 = rv[0], rv1 = rv[1], rv2 = rv[2], rv3 = rv[3], rv4 = rv[4], rv5 = rv[5], rv6 = rv[6], rv7 = rv[7], rv8 = rv[8];
   const rvIsId = rv === I3 || (rv0 === 1 && rv4 === 1 && rv8 === 1 && rv1 === 0 && rv2 === 0 && rv3 === 0 && rv5 === 0 && rv6 === 0 && rv7 === 0);
-  const zCuspLim = Math.cosh(rEff + 1.1);
+  const zCuspLim = Math.cosh(rFeatEff + 1.1);
   const coshLimCache = new Map();
-  const getCoshLim = (lim) => { let v = coshLimCache.get(lim); if (v === undefined) { v = Math.cosh(rEff + lim); coshLimCache.set(lim, v); } return v; };
+  const getCoshLim = (lim) => { let v = coshLimCache.get(lim); if (v === undefined) { v = Math.cosh(rFeatEff + lim); coshLimCache.set(lim, v); } return v; };
   const extraCache = new Map();
   const getExtraTrig = (extra) => {
     let e = extraCache.get(extra);
@@ -1295,7 +1316,7 @@ export function scene(model, R, opts = null) {
 
   if (onlyLines) {
     sceneOnlyLinesH(
-      model, geo, st, tiles, R, tilerReset, useCache, shmax,
+      model, geo, st, tiles, rWalk, tilerReset, useCache, shmax,
       rv0, rv1, rv2, rv3, rv4, rv5, rv6, rv7, rv8, rvIsId,
       hasUhp, tileFrustum, uTileCoreZ, uCos, uSin, uTileMaxDen, uXMin, uXMax, uTileSh,
       lines, funnels,
@@ -1321,6 +1342,7 @@ export function scene(model, R, opts = null) {
           }
         }
         const m = meta[t.y], Ma = t.Ma || t.M, par = t.par;
+        if (hasScaleCull && Ma[8] > tileScaleZMax) continue;
         const m0 = Ma[0], m1 = Ma[1], m2 = Ma[2], m3 = Ma[3], m4 = Ma[4], m5 = Ma[5], m6 = Ma[6], m7 = Ma[7], m8 = Ma[8];
         const cSegs = m.collarSegs;
         if (cSegs && !skipSegs) {
@@ -1328,7 +1350,7 @@ export function scene(model, R, opts = null) {
             const sg = cSegs[s], a = sg.a, b = sg.b;
             const az = m6 * a[0] + m7 * a[1] + m8 * a[2];
             const bz = m6 * b[0] + m7 * b[1] + m8 * b[2];
-            if (az > zmax && bz > zmax) continue;
+            if (az > zSegMax && bz > zSegMax) continue;
             const ax = m0 * a[0] + m1 * a[1] + m2 * a[2];
             const ay = m3 * a[0] + m4 * a[1] + m5 * a[2];
             const bx = m0 * b[0] + m1 * b[1] + m2 * b[2];
@@ -1395,10 +1417,10 @@ export function scene(model, R, opts = null) {
             } else {
               const cp = par === 0 ? em.cornerP0 : em.cornerP1;
               const pz = m6 * cp[0] + m7 * cp[1] + m8 * cp[2];
-              if (pz <= zmax) {
+              if (pz <= zFeatMax) {
                 const px = m0 * cp[0] + m1 * cp[1] + m2 * cp[2];
                 const py = m3 * cp[0] + m4 * cp[1] + m5 * cp[2];
-                if (!(zLut && dirExceeds(px, py, pz, 0, zmax))) {
+                if (!(zLut && dirExceeds(px, py, pz, 0, zFeatMax))) {
                   let ok = true;
                   if (hasUhp && pz > uCoreZ) {
                     const rx = uCos * px - uSin * py, ry = uSin * px + uCos * py, den = pz - ry;
@@ -1476,10 +1498,10 @@ export function scene(model, R, opts = null) {
           if (k3 === 4) {
             const P = par === 0 ? em.P0 : em.P1;
             const pz = m6 * P[0] + m7 * P[1] + m8 * P[2];
-            if (pz > zmax) continue;
+            if (pz > zFeatMax) continue;
             const px = m0 * P[0] + m1 * P[1] + m2 * P[2];
             const py = m3 * P[0] + m4 * P[1] + m5 * P[2];
-            if (zLut && dirExceeds(px, py, pz, 0, zmax)) continue;
+            if (zLut && dirExceeds(px, py, pz, 0, zFeatMax)) continue;
             if (hasUhp && pz > uCoreZ) {
               const rx = uCos * px - uSin * py, ry = uSin * px + uCos * py, den = pz - ry;
               const fDen = coneMaxDen && em.f < coneMaxDen.length ? coneMaxDen[em.f] : uMaxDen;
@@ -1550,10 +1572,10 @@ export function scene(model, R, opts = null) {
           } else if (k3 === 2) {
             const P = par === 0 ? em.P0 : em.P1;
             const pz = m6 * P[0] + m7 * P[1] + m8 * P[2];
-            if (pz > zmax) continue;
+            if (pz > zFeatMax) continue;
             const px = m0 * P[0] + m1 * P[1] + m2 * P[2];
             const py = m3 * P[0] + m4 * P[1] + m5 * P[2];
-            if (zLut && dirExceeds(px, py, pz, 0, zmax)) continue;
+            if (zLut && dirExceeds(px, py, pz, 0, zFeatMax)) continue;
             if (hasUhp && pz > uCoreZ) {
               const rx = uCos * px - uSin * py, ry = uSin * px + uCos * py, den = pz - ry;
               const fDen = coneMaxDen && em.f < coneMaxDen.length ? coneMaxDen[em.f] : uMaxDen;
@@ -1605,10 +1627,10 @@ export function scene(model, R, opts = null) {
     let fc = model._featCache;
     if (!fc) fc = model._featCache = createAnchorFeatureCache();
     const evictLimit = Math.max(256, tiles.length * 2);
-    if (tilerReset || fc.geo !== geo || fc.needsCompact || R < fc.lastR || (fc.evictedSinceCompact >= evictLimit)) {
-      resetAnchorFeatureCache(fc, geo, R);
+    if (tilerReset || fc.geo !== geo || fc.needsCompact || rWalk < fc.lastR || (fc.evictedSinceCompact >= evictLimit)) {
+      resetAnchorFeatureCache(fc, geo, rWalk);
     } else {
-      fc.lastR = R;
+      fc.lastR = rWalk;
     }
     const epoch = fc.epoch;
     for (let ti = 0; ti < tiles.length; ti++) {
@@ -1633,7 +1655,7 @@ export function scene(model, R, opts = null) {
         for (let k = 0; k < fcSegs.length; k++) {
           const sg = fcSegs[k], a = sg.a, b = sg.b;
           const az = a[2], bz = b[2];
-          if (az > zmax && bz > zmax) continue;
+          if (az > zSegMax && bz > zSegMax) continue;
           if (hasUhp && !sg.Xa && !sg.Xb && !sg.aExt && !sg.bExt && az > uCoreZ && bz > uCoreZ) {
             const denA = ud0 * a[0] + ud1 * a[1] + ud2 * az;
             const denB = ud0 * b[0] + ud1 * b[1] + ud2 * bz;
@@ -1655,7 +1677,7 @@ export function scene(model, R, opts = null) {
           const sg = fcSegs[k], a = sg.a, b = sg.b;
           const az = rv6 * a[0] + rv7 * a[1] + rv8 * a[2];
           const bz = rv6 * b[0] + rv7 * b[1] + rv8 * b[2];
-          if (az > zmax && bz > zmax) continue;
+          if (az > zSegMax && bz > zSegMax) continue;
           if (hasUhp && !sg.Xa && !sg.Xb && !sg.aExt && !sg.bExt && az > uCoreZ && bz > uCoreZ) {
             const denA = ud0 * a[0] + ud1 * a[1] + ud2 * a[2];
             const denB = ud0 * b[0] + ud1 * b[1] + ud2 * b[2];
@@ -1690,7 +1712,7 @@ export function scene(model, R, opts = null) {
     for (let k = 0; k < fcCones.length; k++) {
       const cn = fcCones[k], pa = cn.p, a0 = pa[0], a1 = pa[1], a2 = pa[2];
       const pz = rvIsId ? a2 : (rv6 * a0 + rv7 * a1 + rv8 * a2);
-      if (pz > zmax) continue;
+      if (pz > zFeatMax) continue;
       if (hasUhp && pz > uCoreZ) {
         const den = ud0 * a0 + ud1 * a1 + ud2 * a2;
         const fDen = coneMaxDen && cn.f < coneMaxDen.length ? coneMaxDen[cn.f] : uMaxDen;
@@ -1742,7 +1764,7 @@ export function scene(model, R, opts = null) {
     const fcCorners = fc.corners;
     for (let k = 0; k < fcCorners.length; k++) {
       const c = fcCorners[k], pa = c.p, a0 = pa[0], a1 = pa[1], a2 = pa[2];
-      const zFull = c.ideal ? zCuspLim : zmax;
+      const zFull = c.ideal ? zCuspLim : zFeatMax;
       const pz = rvIsId ? a2 : (rv6 * a0 + rv7 * a1 + rv8 * a2);
       if (pz > zFull) continue;
       if (hasUhp && pz > uCoreZ) {

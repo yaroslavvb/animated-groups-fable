@@ -655,20 +655,42 @@ test('the beat is read from the short intervals: frames the page was late for, o
   assert.equal(m4.clockHz(), 60);
 });
 
-test('a faster clock shows within a dozen beats, a slower one within a second; a rest of the clock is no interval', () => {
+test('a faster clock confirms 60 -> 120 Hz within 5 clean beats, a slower one within a second; jitter & short bursts stay 60 Hz', () => {
   const m = createSyncMonitor();
   m.clock(1000);
   let t = beats(m, 1000, 60, T);
   assert.equal(m.clockHz(), 60);
-  t = beats(m, t, 8, T / 2);
-  assert.equal(m.clockHz(), 60, 'eight fast beats are not yet the rule');
   t = beats(m, t, 4, T / 2);
-  assert.equal(m.clockHz(), 120, 'twelve are (a finger comes down on the phone)');
-  t = beats(m, t, 60, T / 2);
+  assert.equal(m.clockHz(), 60, 'four fast beats are not yet enough');
+  t = beats(m, t, 1, T / 2);
+  assert.equal(m.clockHz(), 120, 'fifth clean < 10.5 ms beat confirms 60 -> 120 Hz immediately');
+  // Continue at 120 Hz briefly, ensuring hold window does not flip back down to 60 Hz
+  for (let i = 0; i < 12; i++) {
+    t += T / 2;
+    m.clock(t);
+    assert.equal(m.clockHz(), 120, `must remain 120 Hz during ramp beat ${i}`);
+  }
+  t = beats(m, t, 48, T / 2);
   t = beats(m, t, 40, T);
   assert.equal(m.clockHz(), 120, 'forty slow beats later the fast ones are still in mind');
   t = beats(m, t, 20, T);
   assert.equal(m.clockHz(), 60, 'after sixty the clock is a 60 Hz one again');
+
+  // Brief 4-beat burst or split ticks (< 6.5 ms) on 60 Hz must NOT flip to 120 Hz
+  const j = createSyncMonitor();
+  j.clock(1000);
+  let tj = beats(j, 1000, 30, T);
+  assert.equal(j.clockHz(), 60);
+  tj = beats(j, tj, 4, T / 2);
+  assert.equal(j.clockHz(), 60);
+
+  const sp = createSyncMonitor();
+  sp.clock(1000);
+  let tsp = beats(sp, 1000, 40, T);
+  assert.equal(sp.clockHz(), 60);
+  tsp = beats(sp, tsp, 6, 4.2); // split ticks < 6.5 ms
+  assert.equal(sp.clockHz(), 60, 'split-tick noise < 6.5 ms must not trigger fast 60 -> 120 Hz step-up');
+
   // a rest: the clock stops for two seconds between two short stretches
   const r = createSyncMonitor();
   r.clock(1000); t = beats(r, 1000, 8, T);

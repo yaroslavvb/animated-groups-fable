@@ -18,7 +18,7 @@ let _softA = new Float64Array(256), _softB = new Float64Array(256);
 export function softenArr(rs, v, fast = false) {
   const n = rs.length;
   if (!(v > 0) || n <= 1) return Array.from(rs);
-  const maxBlocks = fast ? 4 : 40;
+  const maxBlocks = fast ? 2 : 40;
   const P = 12 * Math.max(1, Math.min(maxBlocks, Math.ceil(v / 6)));
   const w = Math.min(0.25, v / (2 * P)), c = 1 - 2 * w;
   if (_softA.length < n) {
@@ -387,7 +387,7 @@ export function deepCuts(model) {
   for (const id of Object.keys(model.st.cuts)) { const d = model.st.cuts[id].open ? FUNNEL_DEEP : neckDepth(model, id); if (d > 0) out[id] = d; }
   return out;
 }
-export function around(model, key, start, from, oneSide, ownCut = null, deeps = {}) {
+export function around(model, key, start, from, oneSide, ownCut = null, deeps = {}, maxLooked = 40000) {
   // (how near to the feature's own line another copy of that line can pass at most: two copies of a closed geodesic of
   // length L keep 2 asinh(1 / sinh(L / 2)) apart, the collar; a quarter of the sinh of half of that is the mark)
   const ownTol = ownCut === null ? 0 : 0.25 * (1 / Math.sinh(Math.max(0.05, model.st.cuts[ownCut].len) / 2));
@@ -482,7 +482,7 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
     const hasMaxRho = Number.isFinite(maxRho);
     const curVer = getVer ? getVer() : -1;
     // (no cell of a surface this page takes needs anywhere near 40000 tiles: more would be a walk gone wrong, and is not made)
-    while (heap.size && heap.lbs[0] <= rho && looked++ < 40000) {
+    while (heap.size && heap.lbs[0] <= rho && looked++ < maxLooked) {
       const id = heap.pop();
       let ty, tpar, tlb, tver, m0, m1, m2, m3, m4, m5, m6, m7, m8;
       if (useFlat) {
@@ -690,7 +690,7 @@ export function around(model, key, start, from, oneSide, ownCut = null, deeps = 
     releaseArTs(seenL);
     releaseArTs(seenH);
   };
-  return { pts, lines, horos, upTo, next: () => (heap.size && looked < 40000 ? heap.lbs[0] : Infinity), release };
+  return { pts, lines, horos, upTo, next: () => (heap.size && looked < maxLooked ? heap.lbs[0] : Infinity), release };
 }
 let _hnInUse = 0;
 
@@ -726,12 +726,21 @@ let _hnInUse = 0;
  */
 export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
   if (model.kind !== 'H') return {};
-  const { st, geo } = model, out = {}, hold = Math.min(opts.own === undefined ? OWN : opts.own, overlap), TMAX = Math.tanh(RMAX), STEP = 0.4;
+  if (typeof overlap === 'object' && overlap !== null) {
+    opts = overlap;
+    overlap = OVERLAP;
+  } else if (arguments.length === 2 && starts && typeof starts === 'object' && ('fast' in starts || 'raw' in starts || 'everything' in starts || 'own' in starts || 'make' in starts)) {
+    opts = starts;
+    starts = {};
+  }
+  const { st, geo } = model, out = {}, hold = Math.min(opts.own === undefined ? OWN : opts.own, overlap);
   // (for the tests. raw: the rim as measured, its corners not rounded; everything: no tile is dropped from the walk)
   const raw = !!opts.raw, everything = !!opts.everything, fast = !!opts.fast, deeps = deepCuts(model);
-  const ringTarget = fast ? Math.max(24, RING >> 1) : RING;
-  const bandN = fast ? Math.max(24, BAND >> 1) : BAND;
-  const ringFor = (p) => (fast && p > 24 ? p * Math.max(1, Math.floor(60 / p)) : ringCount(p, ringTarget));
+  const rmax = fast ? Math.min(RMAX, 2.8) : RMAX, tmax = fast ? Math.tanh(rmax) : Math.tanh(RMAX), STEP = fast ? 0.65 : 0.4;
+  const maxLooked = fast ? 2500 : 40000;
+  const ringTarget = fast ? 24 : RING;
+  const bandN = fast ? 24 : BAND;
+  const ringFor = (p) => (fast && p > 24 ? p * Math.max(1, Math.floor(48 / p)) : ringCount(p, ringTarget));
   const make = opts.make || null;
   if (st.elementary) {
     // Elementary 2-funnel cylinder / 1-funnel tubes: periodic ribbon along the closed waist geodesic
@@ -764,7 +773,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
    * pass, given T[b]: tanh of how far the rays of stretch b can still be held back from.
    */
   const feel = (G, n, A, V, nb, binOf, wantedFor, extra = 0, wantedUsesLb = true) => {
-    const tOwn = new Float64Array(n).fill(TMAX), tOth = new Float64Array(n).fill(TMAX), rs = new Float64Array(n), T = new Float64Array(nb);
+    const tOwn = new Float64Array(n).fill(tmax), tOth = new Float64Array(n).fill(tmax), rs = new Float64Array(n), T = new Float64Array(nb);
     const binIdx = new Int32Array(n), binMaxR = new Float64Array(nb);
     const ax = new Float64Array(n), ay = new Float64Array(n), az = new Float64Array(n);
     const vx = new Float64Array(n), vy = new Float64Array(n), vz = new Float64Array(n);
@@ -777,15 +786,15 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       if (ak[0] !== 0 || ak[1] !== 0 || ak[2] !== 1 || vk[2] !== 0) allOriginRays = false;
       if (ak[1] !== 0 || vk[0] !== 0 || vk[1] !== 1 || vk[2] !== 0) allUpAxisRays = false;
     }
-    let nP = 0, nL = 0, nH = 0, top = RMAX, tVersion = 0;
+    let nP = 0, nL = 0, nH = 0, top = rmax, tVersion = 0;
     const getVer = () => tVersion;
     const DIV_GUARD = 1 + 1e-15;
     const INV_DIV_GUARD = 1 - 1e-15;
-    let maxTOwn = TMAX, maxTOth = TMAX;
+    let maxTOwn = tmax, maxTOth = tmax;
     const absorb = () => {
       const P = G.pts, L = G.lines, Hc = G.horos;
       const pLen = P.length, lLen = L.length, hLen = Hc.length;
-      let changed = nP === 0 && nL === 0 && nH === 0 && top === RMAX;
+      let changed = nP === 0 && nL === 0 && nH === 0 && top === rmax;
       if (nP < pLen || nL < lLen || nH < hLen) {
         if (allOriginRays) {
           for (let i = nP; i < pLen; i++) {
@@ -941,11 +950,11 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
         const to = tOwn[k], th2 = tOth[k];
         if (to > mo) mo = to;
         if (th2 > mh) mh = th2;
-        const r1 = hold * (to < TMAX ? Math.atanh(to) : RMAX);
-        const r2 = overlap * (th2 < TMAX ? Math.atanh(th2) : RMAX);
+        const r1 = hold * (to < tmax ? Math.atanh(to) : rmax);
+        const r2 = overlap * (th2 < tmax ? Math.atanh(th2) : rmax);
         const rk = r1 < r2 ? r1 : r2;
         rs[k] = rk;
-        const R = rk * invHold < RMAX ? rk * invHold : RMAX;
+        const R = rk * invHold < rmax ? rk * invHold : rmax;
         if (R > top) top = R;
         const b = binIdx[k];
         if (R > binMaxR[b]) binMaxR[b] = R;
@@ -971,9 +980,9 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     // (room: how near the nearest wall of the cell comes, to another feature and to another copy of this one.
     // What a ribbon's width is taken from: ribOf, below)
     const res = Array.from(rs);
-    let own = TMAX, oth = TMAX;
+    let own = tmax, oth = tmax;
     for (let k = 0; k < n; k++) { if (tOwn[k] < own) own = tOwn[k]; if (tOth[k] < oth) oth = tOth[k]; }
-    res.room = { own: own < TMAX ? Math.atanh(own) : RMAX, oth: oth < TMAX ? Math.atanh(oth) : RMAX, hold, overlap };
+    res.room = { own: own < tmax ? Math.atanh(own) : RMAX, oth: oth < tmax ? Math.atanh(oth) : RMAX, hold, overlap };
     return res;
   };
   /**
@@ -1093,7 +1102,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
   for (let f = 0; f < st.orders.length; f++) {
     if (st.orders[f] === Infinity) continue;                              // (a cusp: below)
     const h = geo.home[f], key = 'f' + f, Phi = mul(cornerFrame(geo, f), rot(starts[key] || 0));
-    const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y: h.y, par: 0, M: inv(Phi) }, false, null, deeps);
+    const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y: h.y, par: 0, M: inv(Phi) }, false, null, deeps, maxLooked);
     const p = st.orders[f], n = ringFor(p), dirs = [], feet = [], NB = CONE_NB;
     for (let k = 0; k < n; k++) { const a = (2 * Math.PI * k) / n; dirs.push([Math.cos(a), Math.sin(a), 0]); feet.push(ORIGIN); }
     const felt = feel(G, n, feet, dirs, NB, (k) => Math.min(NB - 1, Math.floor((k * NB) / n)), makeConeWantedFor, 0, true), blur = ((ROUND * n) / (2 * Math.PI)) ** 2;
@@ -1118,7 +1127,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
       else { feet.push([Math.sinh(u), 0, Math.cosh(u)]); ups.push(UP); }
     }
     const at = (u, r) => { const q = r - deep; return [Math.sinh(u) * Math.cosh(q), Math.sinh(q), Math.cosh(u) * Math.cosh(q)]; };
-    const G = around(model, key, segStart(tx(-len / 2), len + h), { y: sd.y, par: 0, M: inv(K) }, true, String(c), deeps);
+    const G = around(model, key, segStart(tx(-len / 2), len + h), { y: sd.y, par: 0, M: inv(K) }, true, String(c), deeps, maxLooked);
     const NB = Math.max(1, Math.ceil(len / 0.25)), wb = len / NB;
     const wantedFor = (T, getVer) => {
       // Cache per-bin hyperbolic coefficients whenever T changes (zero atanh/cosh per tile!)
@@ -1246,7 +1255,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
     const hm = geo.home[f], key = 'f' + f, N = bandN, turn = Math.exp(-CUSP_DEEP), h = turn / N, Kr = mul(geo.hex[hm.y].end[hm.i].K, ty(-CUSP_DEEP)), down = ty(-CUSP_DEEP);
     const s0 = (starts[key] || 0) * turn, first = s0 + h * Math.ceil((-turn / 2 - s0) / h - 1e-9), feet = [], outs = [];
     for (let k = 0; k < N; k++) { const u = first + h * k, q = (u * u) / 2; feet.push([u, -q, 1 + q]); outs.push([u, 1 - q, q]); }
-    const G = around(model, key, { kind: 'pt', p: ORIGIN, slack: 0.27, cusp: true }, { y: hm.y, par: 0, M: inv(Kr) }, false, null, deeps);
+    const G = around(model, key, { kind: 'pt', p: ORIGIN, slack: 0.27, cusp: true }, { y: hm.y, par: 0, M: inv(Kr) }, false, null, deeps, maxLooked);
     const NB = 4, wb = turn / NB;
     const wantedFor = (T) => (_tlb, vx, vy, vz, m) => {
       let x1 = Infinity, x2 = -Infinity, y1 = Infinity, y2 = 0;
@@ -1297,7 +1306,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
         const N = bandN, turn = Math.exp(-CUSP_DEEP), h = turn / N, Kr = mul(baseF, ty(-CUSP_DEEP)), down = ty(-CUSP_DEEP);
         const s0 = (starts[key] || 0) * turn, first = s0 + h * Math.ceil((-turn / 2 - s0) / h - 1e-9), feet = [], outs = [];
         for (let j = 0; j < N; j++) { const u = first + h * j, q = (u * u) / 2; feet.push([u, -q, 1 + q]); outs.push([u, 1 - q, q]); }
-        const G = around(model, key, { kind: 'pt', p: ORIGIN, slack: 0.27, cusp: true }, { y: hm.y, par: 0, M: inv(Kr) }, false, null, deeps);
+        const G = around(model, key, { kind: 'pt', p: ORIGIN, slack: 0.27, cusp: true }, { y: hm.y, par: 0, M: inv(Kr) }, false, null, deeps, maxLooked);
         const NB = 4, wb = turn / NB;
         const wantedFor = (T) => (_tlb, vx, vy, vz, m) => {
           let x1 = Infinity, x2 = -Infinity, y1 = Infinity, y2 = 0;
@@ -1338,7 +1347,7 @@ export function rims(model, starts = {}, overlap = OVERLAP, opts = {}) {
         out[key] = { open: true, cusp: true, room: felt.room, reach: Math.max(0, Math.max(...rs) - CUSP_DEEP), off: rs, h: h / turn, i0: Math.ceil((-turn / 2 - s0) / h - 1e-9), pts, prev: atCusp(-1), next: atCusp(N + 1) };
       } else {
         const baseF = cornerEndFrame(geo, st, hm.y, hm.i), sAng = starts[key] || 0, Phi = mul(baseF, rot(sAng));
-        const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y: hm.y, par: 0, M: inv(Phi) }, false, null, deeps);
+        const G = around(model, key, { kind: 'pt', p: ORIGIN }, { y: hm.y, par: 0, M: inv(Phi) }, false, null, deeps, maxLooked);
         const n = ringFor(p), dirs = [], feet = [], NB = CONE_NB;
         for (let j = 0; j < n; j++) { const a = (2 * Math.PI * j) / n; dirs.push([Math.cos(a), Math.sin(a), 0]); feet.push(ORIGIN); }
         const felt = feel(G, n, feet, dirs, NB, (j) => Math.min(NB - 1, Math.floor((j * NB) / n)), makeConeWantedFor), blur = ((ROUND * n) / (2 * Math.PI)) ** 2;

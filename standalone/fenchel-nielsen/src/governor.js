@@ -244,6 +244,8 @@ export function createGovernor(opts = {}) {
     : { isPhone: !!opts.isPhone, isTouch: !!opts.isTouch };
   const isPhone = opts.isPhone !== undefined ? !!opts.isPhone : detected.isPhone;
   const isTouch = opts.isTouch !== undefined ? (!!opts.isTouch || isPhone) : (detected.isTouch || isPhone);
+  let touchActive = false;
+  const effectiveIsTouch = () => isTouch || touchActive;
 
   const resolveBaseIters = () => {
     if (Number.isFinite(opts.baseIters) && opts.baseIters > 0) return opts.baseIters;
@@ -370,7 +372,7 @@ export function createGovernor(opts = {}) {
     if (!gl || (typeof gl.isContextLost === 'function' && gl.isContextLost())) return false;
     renderer = readGlRenderer(gl);
     glProbed = true;
-    const nextInfo = classifyGpu(renderer, { isPhone, isTouch });
+    const nextInfo = classifyGpu(renderer, { isPhone, isTouch: effectiveIsTouch() });
     const changedClass = nextInfo.gpuClass !== gpuInfo.gpuClass || nextInfo.maxTier !== gpuInfo.maxTier;
     gpuInfo = nextInfo;
     if (changedClass && mode !== 'manual' && transitions === 0) {
@@ -403,6 +405,8 @@ export function createGovernor(opts = {}) {
       latched,
       learnedMotionTier: learnedTier,
       motionAnticipated: anticipatedDuringMotion,
+      touchActive,
+      isTouch: effectiveIsTouch(),
     };
   }
 
@@ -523,8 +527,9 @@ export function createGovernor(opts = {}) {
 
     const byShown = curBy === 'shown';
     const byHandover = curBy === 'handover';
+    const touchNow = effectiveIsTouch();
     const bucketDenom = byShown ? Math.max(dShown, dFrames) : dFrames;
-    const bucketGpuSkips = byShown ? dInTimeSkips : (byHandover && isTouch ? dSkips : 0);
+    const bucketGpuSkips = byShown ? dInTimeSkips : (byHandover && touchNow ? dSkips : 0);
 
     bFrames[ringHead] = dFrames;
     bDenom[ringHead] = bucketDenom;
@@ -544,7 +549,7 @@ export function createGovernor(opts = {}) {
       winGpuSkips += bGpuSkips[i];
     }
 
-    const canTrigger = byShown || (byHandover && isTouch);
+    const canTrigger = byShown || (byHandover && touchNow);
     const gpuSkipRate = canTrigger && winDenom > 0 ? winGpuSkips / winDenom : 0;
     recentGpuSkipPct = Math.round(gpuSkipRate * 10000) / 100;
 
@@ -641,7 +646,7 @@ export function createGovernor(opts = {}) {
     if (mode === 'manual' || mode === 'locked' || flag('perf.governor') !== true) return false;
 
     const learned = curWorkloadKey && hardWorkloads.has(curWorkloadKey) ? hardWorkloads.get(curWorkloadKey) : 0;
-    const predicted = (ctx && ctx.hardMotion && isPhone) ? Math.min(gpuInfo.maxTier, Math.max(1, ctx.hardTier || 1)) : 0;
+    const predicted = (ctx && ctx.hardMotion && (isPhone || touchActive)) ? Math.min(gpuInfo.maxTier, Math.max(1, ctx.hardTier || 1)) : 0;
     const wantTier = Math.min(gpuInfo.maxTier, Math.max(learned, predicted));
     if (wantTier > tier) {
       tier = wantTier;
@@ -684,6 +689,47 @@ export function createGovernor(opts = {}) {
     return true;
   }
 
+  /**
+   * Inform the governor when physical touch drag/pinch is active (`true`) or ended (`false`).
+   * Ensures tablets/phones whose initial UA/pointer heuristic reported `!isTouch` (e.g. iPad with
+   * keyboard/trackpad or desktop-mode UA) still get touch-tier scaling/cadence during touch
+   * gestures without ever penalizing desktop mouse/trackpad or Apple M-series desktop GPUs.
+   */
+  function noteTouchActive(active) {
+    const nextTouch = !!active;
+    if (nextTouch === touchActive) return false;
+    touchActive = nextTouch;
+    if (!glProbed) maybeProbeGl();
+
+    const prevClass = gpuInfo.gpuClass;
+    const prevMaxTier = gpuInfo.maxTier;
+    const prevTier = tier;
+    const prevMode = mode;
+    const nextInfo = classifyGpu(renderer, { isPhone, isTouch: effectiveIsTouch() });
+    const changedClass = nextInfo.gpuClass !== prevClass || nextInfo.maxTier !== prevMaxTier;
+    gpuInfo = nextInfo;
+
+    if (!changedClass || mode === 'manual' || flag('perf.governor') !== true) {
+      return false;
+    }
+
+    const st = resolveAutoState(nextTouch ? 'touch-active' : null);
+    tier = st.tier;
+    mode = st.mode;
+    reason = st.reason;
+    anticipatedDuringMotion = false;
+    clearRing();
+    calmFrames = 0;
+    if (tier !== prevTier) {
+      transitions++;
+      applyKnobsForTier(tier);
+    }
+    if (onTierChange && (tier !== prevTier || mode !== prevMode)) {
+      onTierChange(snapshot());
+    }
+    return tier !== prevTier || mode !== prevMode;
+  }
+
   function dispose() {
     unsubFlags();
   }
@@ -694,6 +740,7 @@ export function createGovernor(opts = {}) {
     sample,
     noteMotion,
     noteRest,
+    noteTouchActive,
     resetWindow,
     dispose,
     get tier() { return tier; },

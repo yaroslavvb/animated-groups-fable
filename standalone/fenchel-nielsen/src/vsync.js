@@ -93,6 +93,10 @@ const CLOCK_REST_MS = 100;      // (a longer interval is the clock at rest, not 
 const CLOCK_RATES = [24, 25, 30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 200, 240];
 const CLOCK_HIGH_HZ = 126;      // (above 120 Hz + 5% snap: require sustained beats & consecutive fast pairs to rule out jitter/split ticks)
 const CLOCK_HIGH_MIN_MS = 1000 / CLOCK_HIGH_HZ;
+const CLOCK_FAST_UP_MIN_MS = 6.5;   // (clean 100–120 Hz beat band for fast 60 -> 120 Hz step-up; rejects < 6.5 ms split-tick noise)
+const CLOCK_FAST_UP_MAX_MS = 10.5;
+const CLOCK_FAST_UP_STREAK = 5;     // (5 consecutive clean < 10.5 ms intervals confirm 60 -> 120 Hz on finger-down)
+const CLOCK_FAST_UP_HOLD_TICKS = 10; // (prevent stale 60 Hz samples in the 60-tick window from flipping back down while fast beats fill in)
 /** Whether the current navigator is an iPhone/iPad (including iPadOS desktop-mode UA with touch points), whose displays top out at 120 Hz. */
 export function defaultMaxClockHz(nav = typeof navigator !== 'undefined' ? navigator : null) {
   if (!nav) return Infinity;
@@ -134,6 +138,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
   const tickGaps = new Float64Array(CLOCK_KEEP), tickSort = new Float64Array(CLOCK_KEEP), tickPairSort = new Float64Array(CLOCK_KEEP);
   const tickCont = new Uint8Array(CLOCK_KEEP);
   let tickLast = 0, tickN = 0, tickHead = 0, tickSince = 0, tickHz = 0, tickBroken = true; // (the frame clock's own beat: clock())
+  let fastUpStreak = 0, fastUpSum = 0, fastUpHold = 0;
   const answerBuf = new Float64Array(64), answerSort = new Float64Array(64);
   const notes = new Map();
 
@@ -345,10 +350,24 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
    * nine of the last sixty are fast, which is a second of it at 60 Hz. A rest of the clock is no interval.
    * Returns true if the rate changed.
    */
+  const snapClockHz = (estRaw) => {
+    const est = estRaw > capHz ? capHz : estRaw;
+    let near = CLOCK_RATES[0];
+    for (const r of CLOCK_RATES) {
+      if (r > capHz) break;
+      if (Math.abs(r - est) < Math.abs(near - est)) near = r;
+    }
+    const got = Math.abs(near - est) <= 0.05 * near ? near : Math.round(est);
+    return got > capHz ? capHz : got;
+  };
   function clock(t) {
     if (!(t > 0)) return false;
     const dt = t - tickLast;
-    if (!(tickLast > 0) || dt < 0 || dt > CLOCK_REST_MS) { tickLast = t; tickBroken = true; return false; }
+    if (!(tickLast > 0) || dt < 0 || dt > CLOCK_REST_MS) {
+      tickLast = t; tickBroken = true;
+      fastUpStreak = 0; fastUpSum = 0; fastUpHold = 0;
+      return false;
+    }
     if (dt < 3.6) return false;                    // (the same frame again, or a burst of the browser's: no beat of the screen)
     tickLast = t;
     tickGaps[tickHead] = dt;
@@ -357,6 +376,24 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     tickHead = (tickHead + 1) % CLOCK_KEEP;
     if (tickN < CLOCK_KEEP) tickN++;
     tickSince++;
+    if (dt >= CLOCK_FAST_UP_MIN_MS && dt <= CLOCK_FAST_UP_MAX_MS) {
+      fastUpStreak++;
+      fastUpSum += dt;
+    } else {
+      fastUpStreak = 0;
+      fastUpSum = 0;
+    }
+    if (fastUpHold > 0) fastUpHold--;
+    if (tickN >= CLOCK_FIRST && tickHz > 0 && tickHz < 100 && fastUpStreak >= CLOCK_FAST_UP_STREAK) {
+      const fastEst = Math.min(120, 1000 / (fastUpSum / fastUpStreak));
+      const gotFast = snapClockHz(fastEst);
+      if (gotFast > tickHz) {
+        tickHz = gotFast;
+        tickSince = 0;
+        fastUpHold = CLOCK_FAST_UP_HOLD_TICKS;
+        return true;
+      }
+    }
     if (tickN < CLOCK_FIRST || tickSince < 4) return false;
     tickSince = 0;
     const s = tickSort.subarray(0, tickN);
@@ -416,14 +453,8 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
         if (pK > 0) { c = pSum / pK; est = 1000 / c; }
       }
     }
-    if (est > capHz) est = capHz;
-    let near = CLOCK_RATES[0];
-    for (const r of CLOCK_RATES) {
-      if (r > capHz) break;
-      if (Math.abs(r - est) < Math.abs(near - est)) near = r;
-    }
-    let got = Math.abs(near - est) <= 0.05 * near ? near : Math.round(est);
-    if (got > capHz) got = capHz;
+    const got = snapClockHz(est);
+    if (got < tickHz && fastUpHold > 0) return false;
     if (got === tickHz) return false;
     tickHz = got;
     return true;
