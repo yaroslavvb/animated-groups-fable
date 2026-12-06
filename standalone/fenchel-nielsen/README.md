@@ -9268,8 +9268,98 @@ the rule for that case (`walked`, `famous.js`) is not reached by a check. Whole 
 other session's `bb9b92ef` (pushed at 13:55, while this was being checked): `node --test` 779 of 779;
 `tools/check.mjs`, 1408 checks, all 1393 judged there pass, 15 not applicable there (frame timing).
 
+**Live,** as commit `99fb9a4d` (Sun 6 Dec 2026, pushed at 14:14), with the arrows through the famous orbifolds of the
+section before, on top of the other session's `bb9b92ef`. GitHub Pages served the pages as `main` held them, byte
+for byte, at 14:16 (the page's SHA-256 begins `e2c52cbdacac`, the simplified page's `2f08fb3656a3`), and three
+sections pass against its address, 86 of 86 as each run prints its count: the arrows (15), the title's row (15),
+the catalog (56). Spacesheep version `d5b331c9a5c6`, put on top of the other session's `a8ceb0f92284`: read back,
+it is this build's text.
+
+## A hand that slows to a stop, or stands, before it lets go no longer sends the picture on (Sun 6 Dec 2026)
+
+> Looking at the 22∞ orbifold. When I drag and release, there is [...] a little jerk, so it basically stops and
+> then starts going again. So this jerk is kind of noticeable, so I need to get rid of it
+
+(His note of 13:03, spoken with the page open.)
+
+**What it was.** A picture that is let go while it moves runs on and slows down (`fling`, in `pattern-gestures.js`
+and, for the 3D figure, in `gl3.js`). The run's speed was the hand's mean speed over its last 90 ms, and a run was
+made whenever the hand's last move was less than 70 ms old. Two hands that throw nothing were sent on by that:
+
+- **A hand that slows down to where it wants the picture, and lets go.** Its mean speed over 90 ms is still half
+  of what it came in at. The picture had all but stopped under it, and then set out again at that mean speed.
+- **A hand that stops, stands a few frames, and lets go.** The picture stood with it, and then ran at the speed
+  of before.
+
+A drag at one speed that is let go as it moves showed no stop: followed frame by frame in headless Chrome, by the
+picture's own pixels, it goes on at the drag's speed. So the hand-off from drag to run was not at fault.
+
+**What is built** (`src/release.js`, `releaseKeep`). The run sets out with a share of that mean speed, the product
+of two shares:
+
+- **By the hand's speed at the end.** Of the parabola that lies nearest (least squares) to the hand's places along
+  its way over those 90 ms, the slope at the last place, against the mean. A hand at one speed keeps all. One that
+  slows evenly to a stop keeps none. One that speeds up keeps its mean and no more, as before. Slowing by up to
+  15 % counts as none (`SLOW_SLACK`).
+- **By how long it stood.** A moving hand is heard of once a frame, so its last move is up to one step of its own
+  samples old when it lets go: nothing is lost for a step and a quarter (`REST_SLACK`). Beyond that the share
+  falls evenly, to none 30 ms on (`REST_RAMP`). At 60 moves a second that is: all up to 21 ms, half at 36 ms, none
+  from 51 ms. At 120: all up to 10 ms, none from 40 ms. Before: all, up to 70 ms.
+- **The times are the events' own** (`timeStamp`: when the hand moved, when it let go), not the times the page
+  came to hear of them. A frame that takes long is then no rest of the hand, and a rest is not lost in one. The
+  mean speed is taken by those times too.
+
+For a mouse on `22∞`, with the hands of the checks (their moves 10 ms apart):
+
+| the hand | ran on before | runs on now |
+|---|---|---|
+| 0.8 px a ms, lets go as it moves | 390 px | 390 px |
+| slows evenly from 1.5 px a ms to a stop in 100 ms, lets go at once | 350 px | stays |
+| 0.8 px a ms, stands 45 ms, lets go | 390 px | stays |
+| 0.8 px a ms, stands 27.5 ms, lets go | 390 px | 190 px |
+
+The same rule turns the 3D figure, and it holds for a finger and a pencil as for a mouse.
+
+### Choices of mine he has not judged
+
+- **The cause is my reading.** I did not see his hand: I found no stop in the page itself, and these two kinds of
+  hand are the ones the old rule sent on after a stop.
+- Where the share ends: none once the hand has stood 30 ms beyond a step of its moves, and none for a hand that
+  slowed to a stop, however fast it came in. To throw the picture the hand has to let go while it still moves.
+- The same rule for the 3D figure, a finger and a pencil. He spoke of a drag on `22∞`.
+
+### Not tried
+
+Under a real hand: a trackpad, a mouse, a finger on his phone or iPad. A finger that lifts can end its stroke with
+a small hook back, and this rule would take speed off for it. Flutter's rule for a fling is of this kind, read
+today in its source (`velocity_tracker.dart`): the slope, at the last place, of the least-squares parabola through
+the pointer's last 100 ms, and no speed at all once its last move is more than 40 ms old. This page's rule differs
+from it in two things: a picture is never sent on faster than the hand's mean speed, and the speed is lost evenly
+with standing, not all at once.
+
+### Checks
+
+`test/release.test.js`, 11 tests: a steady hand keeps all, at 60 and 120 moves a second, in whole pixels too, and
+with times a sixth of a step off; a step of age costs nothing; the share falls evenly with standing, to none; a
+hand that slows evenly to a stop keeps next to nothing; one that slows keeps its speed at the end; one that
+speeds up keeps its mean; one that turned back keeps none; too few places for a parabola. Wrong versions of
+`release.js` against it: 16, all caught. One section of `tools/check.mjs` (9 checks): `22∞` under a mouse (thrown,
+slowed to a stop, stood 45 ms, stood to half the speed, a step old), under a finger, the commas of `3333`, `237`
+in the Poincaré disc, and the 3D figure of `22∞`. Its hands tell their events' own times, so a timer of the check
+that fires late is no rest of the hand. Wrong versions built and run against it: 12, all caught (the rule before,
+on the picture and on the figure; the letting go telling no time, for a mouse, a finger and the figure; the page's
+clock in place of the events' times; slowing or standing costing nothing; a throw at half its speed, on the
+picture and on the figure; the two numbers of the rule changed). Three hands of older checks tell their events'
+own times as well (the drag let go on every kind of picture, the hand of "his note on the iPad", the mouse that
+lets go of the 3D figure): they said nothing of when, and a late timer would now look like a hand that stood.
+Whole run on the mini: `node --test` 790 of 790; `tools/check.mjs`, 1417 checks, all 1401 judged there
+pass, 16 not applicable there (frame timing).
+
 ## Choices of mine he has not judged
 
+- The hand that slows to a stop, or stands (Sun 6 Dec 2026): the cause is my reading, not seen on his machine;
+  where the share of the speed ends; the same rule for the 3D figure, a finger and a pencil. The list is in that
+  section.
 - The arrows through the famous orbifolds (Sun 6 Dec 2026): the plain left and right taken from the picture and
   the 3D figure (Shift now); the book's order, with no going round; the two faint arrows' place and strength. The
   list is in that section.

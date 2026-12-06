@@ -2979,3 +2979,18 @@ keyboard's left and right arrows go through the famous orbifolds".
 → **His to judge:** with the keyboard on the picture or on the 3D figure the plain left and right no longer slide
 or turn it (Shift and the arrow do); the book's order; where the two faint arrows stand (the title's row, which
 his notes of 4 Dec had cleared) and how faint they are.
+
+## Sun 6 Dec 2026, 13:03, his note with the page open: a jerk when a drag is let go on 22∞
+
+> Feedback for Fenchel Nielsen. Looking at the 22∞ orbifold. When I drag and release, there is, uh, a little jerk,
+> so it basically stops and then starts going again. So this jerk is kind of noticeable, so I need to get rid of it
+
+→ **Built** (Sun 6 Dec 2026), on my reading of the cause. A picture let go ran on at the hand's mean speed over
+its last 90 ms whenever the hand's last move was under 70 ms old: so it set out again under a hand that had slowed
+to a stop, and under one that had stood a few frames. The run sets out now at the hand's speed at the end, less
+the longer the hand had stood: none for a hand that slowed to a stop, none after 30 ms of standing beyond a step
+of its moves. A hand that lets go as it moves throws the picture as before. The 3D figure, a finger and a pencil
+go by the same rule. README, "A hand that slows to a stop, or stands, before it lets go no longer sends the
+picture on".
+
+→ **His to judge:** whether this is the jerk he saw (not tried under his hand); where the share ends.

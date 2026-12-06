@@ -24,6 +24,7 @@ import { onPacerReset, attachFastStepUpPacer } from './loop.js';
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { defineKnob, knob, onKnobsChange } from './knobs.js';
 import { roundPoint, HOME_EYE } from './round-plate.js';
+import { releaseKeep, stampOf } from './release.js';
 
 defineFlag('gl3.fastLabels', true, {
   desc: 'Zero-layout-thrash 3D label updates via translate3d, cached state, and occluded-node pooling during motion',
@@ -2119,8 +2120,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // Every one of them turns the figure through the turner (turn.js): a move of the hand to the right or down takes
   // the front of the figure that way, about the axis of the screen across the move, with no wall anywhere; a twist
   // of two fingers turns the picture as the fingers turn.
-  // The run: the pointer's speed over its last 90 ms (none if it had rested 70 ms, or was slower than RUN_MIN px a
-  // ms; RUN_MAX at most), falling to 1/e in RUN_TAU ms: 0.998 a millisecond, the rate of a scroll on the iPad. A
+  // The run: the pointer's mean speed over its last 90 ms, by the share release.js gives of it: all where the hand
+  // let go as it moved at one speed, less where it was slowing down, less the longer it had stood before it let go
+  // (his note of Sun 6 Dec 2026, 13:03: "it basically stops and then starts going again"; until then the mean
+  // speed, whole, after any rest under 70 ms). None where that is slower than RUN_MIN px a ms; RUN_MAX at most. It
+  // falls to 1/e in RUN_TAU ms: 0.998 a millisecond, the rate of a scroll on the iPad. A
   // pointer that comes down stops the figure where it is, and that touch/click chooses nothing, unless the figure was
   // all but at rest (slower than CATCH_SPEED px a ms, with less than CATCH_LEFT px of its way still to be played out):
   // a tap/click on a figure that looks still chooses normally. None where motion is to be reduced.
@@ -2137,7 +2141,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (busy) { lastPoseAt = 0; poseIdleTicks = 0; run = null; wStop(); if (onIdle) onIdle(); request(); }   // (it stops where it is)
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, pen: ev.pointerType === 'pen', x0: ev.clientX, y0: ev.clientY });
     // (a hand that comes down begins its stroke anew: turn.js)
-    if (pts.size === 1) { moved = 0; caught = busy && fast; rectDirty = true; turner.rest(); const t = performance.now(); downAt = { x: ev.clientX, y: ev.clientY, t }; trail = [{ x: ev.clientX, y: ev.clientY, t }]; }
+    if (pts.size === 1) { moved = 0; caught = busy && fast; rectDirty = true; turner.rest(); const t = performance.now(); downAt = { x: ev.clientX, y: ev.clientY, t }; trail = [{ x: ev.clientX, y: ev.clientY, t, s: stampOf(ev) }]; }
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); pinch0 = pinchD / zoom; pinchA = null; twistGone = 0; twistOn = false; pinchGone = 0; pinchOn = false; trail = []; }
   });
   canvas.addEventListener('pointermove', (ev) => {
@@ -2151,12 +2155,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       if (moved <= 5) return;
       if (p.soft) {
         const t = performance.now();
-        trail.push({ x: p.x, y: p.y, t });
+        trail.push({ x: p.x, y: p.y, t, s: stampOf(ev) });
         while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
         wRemH += dx * TURN; wRemV += dy * TURN; kick();
       } else {
         const t = performance.now();
-        trail.push({ x: p.x, y: p.y, t });
+        trail.push({ x: p.x, y: p.y, t, s: stampOf(ev) });
         while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
         turner.turn(dx * TURN, dy * TURN, t); request();
       }
@@ -2192,17 +2196,21 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       } else { zoom = clampZoom(d / pinch0); request(); }
     }
   });
-  /** A pointer lets go while it moves: the figure runs on. True if it does. */
-  const fling = (direct = false) => {
+  /**
+   * A pointer lets go while it moves: the figure runs on. True if it does. `up`: the letting go's own time.
+   * All the times here are the events' own (`s`), not the times the page came to hear of them.
+   */
+  const fling = (direct = false, up = NaN) => {
     if (calm || trail.length < 2) return false;
     const end = trail[trail.length - 1];
-    if (performance.now() - end.t > 70) return false;                      // (the pointer had come to rest before it let go)
-    let first = end;
-    for (let i = trail.length - 2; i >= 0 && end.t - trail[i].t <= 90; i--) first = trail[i];
-    if (first === end) first = trail[trail.length - 2];                   // (moves that come far apart, as where a frame takes long: the one before the last)
-    const dt = end.t - first.t;
+    let from = trail.length - 1;
+    for (let i = trail.length - 2; i >= 0 && end.s - trail[i].s <= 90; i--) from = i;
+    if (from === trail.length - 1) from = trail.length - 2;                 // (moves that come far apart, as where a frame takes long: the one before the last)
+    const first = trail[from], dt = end.s - first.s;
     if (dt < 8) return false;
-    let vx = (end.x - first.x) / dt, vy = (end.y - first.y) / dt;
+    // (the share of its mean speed the run sets out with: none where the hand had slowed to a stop, or had stood)
+    const keep = releaseKeep(trail, from, up).keep;
+    let vx = (keep * (end.x - first.x)) / dt, vy = (keep * (end.y - first.y)) / dt;
     const s = Math.hypot(vx, vy);
     if (s < RUN_MIN) return false;
     if (s > RUN_MAX) { vx *= RUN_MAX / s; vy *= RUN_MAX / s; }
@@ -2240,7 +2248,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (pts.size === 1) { trail = []; return; }     // (of two fingers one is left: it turns on from where it is, and its speed is measured from here)
     if (pts.size !== 0) return;
     if (moved <= 5) { if (downAt && ev.type === 'pointerup' && !caught) { const rect = getRect(); onTap(S.pick(ev.clientX - rect.left, ev.clientY - rect.top)); } }
-    else if (ev.type === 'pointerup') fling(!p.soft);
+    else if (ev.type === 'pointerup') fling(!p.soft, stampOf(ev));
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (ev) => {
