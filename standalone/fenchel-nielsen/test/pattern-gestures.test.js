@@ -520,3 +520,42 @@ test('D.zoomBy and D.stop manage queued zoom lifecycle', () => {
   assert.equal(zooms[0].x, 200);
   assert.equal(zooms[0].y, 200);
 });
+
+test('frieze lockY keeps two-finger pan/pinch/gesture/wheel vertically centered without rotating', () => {
+  const rig = makeGestureRig({ kind: 'E' });
+  const { canvas, D, zooms, pans, turns } = rig;
+  D.lockY = true;
+
+  // Two-finger drag + twist + pinch: slides horizontally only, zooms at cy=200, never turns
+  canvas.emit('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 160, clientY: 160, target: canvas });
+  canvas.emit('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 240, clientY: 160, target: canvas });
+  // Move midpoint right by +40, down by +60, widen span (pinch out), and rotate by ~45 deg
+  canvas.emit('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 190, clientY: 170, target: canvas });
+  canvas.emit('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 290, clientY: 270, target: canvas });
+  D.step(16, 16);
+  canvas.emit('pointerup', { type: 'pointerup', pointerId: 2, pointerType: 'touch', clientX: 290, clientY: 270, target: canvas });
+  canvas.emit('pointerup', { type: 'pointerup', pointerId: 1, pointerType: 'touch', clientX: 190, clientY: 170, target: canvas });
+
+  assert.equal(turns.length, 0, 'frieze two-finger twist must not call onTurn');
+  assert.equal(pans.length, 1, 'frieze two-finger drag should pan horizontally');
+  assert.ok(Math.abs(pans[0].to[0] - pans[0].from[0]) > 1e-4, 'horizontal slide preserved');
+  assert.ok(Math.abs(pans[0].to[1] - pans[0].from[1]) < 1e-12, 'vertical slide locked to zero');
+  assert.equal(zooms.length, 1, 'frieze two-finger pinch should zoom');
+  assert.ok(zooms[0].factor > 1.2, 'pinch out increases zoom factor');
+  assert.equal(zooms[0].y, 200, 'pinch zoom anchors on strip centerline getCy()');
+
+  // Safari trackpad gesturechange: zooms anchored at cy=200, ignores rotation
+  zooms.length = 0;
+  turns.length = 0;
+  D.gesture({ type: 'gesturestart', clientX: 230, clientY: 110, preventDefault() {} });
+  D.gesture({ type: 'gesturechange', clientX: 230, clientY: 110, scale: 1.4, rotation: 35, preventDefault() {} });
+  for (let i = 1; i <= 40; i++) D.step(50 + i * 16, 16);
+  assert.equal(turns.length, 0, 'frieze Safari gesture rotation must be ignored');
+  assert.ok(zooms.length > 0 && zooms.every((z) => z.y === 200), 'Safari gesture zoom anchors at strip centerline');
+
+  // Wheel zoom also anchors at strip centerline
+  zooms.length = 0;
+  assert.equal(D.wheel({ clientX: 250, clientY: 95, deltaMode: 0, deltaY: -12, ctrlKey: true, preventDefault() {} }), true);
+  for (let i = 1; i <= 40; i++) D.step(800 + i * 16, 16);
+  assert.ok(zooms.length > 0 && zooms.every((z) => z.y === 200), 'wheel zoom anchors at strip centerline');
+});

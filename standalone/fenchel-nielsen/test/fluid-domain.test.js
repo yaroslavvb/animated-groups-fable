@@ -644,7 +644,10 @@ test('tight domain box captures folded points and scales 23∞ texel density and
   const spd3333 = Math.hypot(starters3333[0].copies[0].v[0], starters3333[0].copies[0].v[1]);
   assert.ok(spd23i < 0.65 * spd3333, `23∞ starter speed=${spd23i.toFixed(2)} < 0.65 * ${spd3333.toFixed(2)}`);
 
-  for (const sig of ['3333', '23∞', '237', '22*∞', 'of', '22f', 'oo', '333*']) {
+  const domStarIii = buildFluidDomain(makeModel(parseSignature('*iii')));
+  assert.ok(domStarIii.domHalf[0] < 0.85 && domStarIii.domHalf[1] < 0.68, `*iii core box tightened: ${domStarIii.domHalf}`);
+
+  for (const sig of ['3333', '23∞', '*iii', 'iii', '237', '22*∞', 'of', '22f', 'oo', '333*']) {
     const dom = buildFluidDomain(makeModel(parseSignature(sig)));
     const [cx, cy] = dom.domCenter;
     const [hx, hy] = dom.domHalf;
@@ -653,8 +656,21 @@ test('tight domain box captures folded points and scales 23∞ texel density and
         const x = -0.94 + 1.88 * (i + 0.5) / 20;
         const y = -0.94 + 1.88 * (j + 0.5) / 20;
         if (x * x + y * y >= 0.94 * 0.94) continue;
-        const z = toDisc(foldPoint(dom, fromDisc(x, y)).q);
+        const q = foldPoint(dom, fromDisc(x, y)).q;
+        const z = toDisc(q);
         if (z[0] * z[0] + z[1] * z[1] >= 0.96 * 0.96) continue;
+        // Deep cusp interiors (s > 0.95) are owned 100% by fluid-cusp-gl.js, so base box tightens to the core
+        let ownedByCusp = false;
+        if (dom.cusps && dom.cusps.length > 0) {
+          for (const c of dom.cusps) {
+            const pl = apply(c.Finv, q);
+            if (pl[1] + pl[2] > 1e-9 && Math.log(1 / (pl[1] + pl[2])) > 0.95) {
+              ownedByCusp = true;
+              break;
+            }
+          }
+        }
+        if (ownedByCusp) continue;
         assert.ok(
           Math.abs(z[0] - cx) <= hx + 1e-6 && Math.abs(z[1] - cy) <= hy + 1e-6,
           `${sig}: folded (${z[0].toFixed(3)},${z[1].toFixed(3)}) outside [${(cx - hx).toFixed(3)},${(cx + hx).toFixed(3)}]x[${(cy - hy).toFixed(3)},${(cy + hy).toFixed(3)}]`,

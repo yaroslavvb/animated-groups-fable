@@ -393,7 +393,7 @@ export function attachPatternGestures(
       if (!dy) return true;
       const isPinch = ev.ctrlKey && !ev.altKey && !ev.metaKey && !isWheelZoomKey() && ev.deltaMode === 0 && Math.abs(dy) < 40;
       const dLogZ = isPinch ? -dy * 0.01 : Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
-      const [ax, ay] = D.toPoint(bx, by) ? [bx, by] : [getCx(), getCy()];
+      const [ax, ay] = D.toPoint(bx, by) ? [bx, D.lockY ? getCy() : by] : [getCx(), getCy()];
       run = null;
       queueZoom(dLogZ, ax, ay);
       return true;
@@ -458,11 +458,11 @@ export function attachPatternGestures(
     if (sc !== null) { const d = Math.log(sc / gest.scale); gest.scale = sc; if (Math.abs(d) < PINCH_LEAP) dZm = d; }
     if (ro !== null) { const d = ro - gest.rot; gest.rot = ro; if (Math.abs(d) < TWIST_LEAP) dRo = d; }
     const atPt = D.toPoint(x, y);
-    if (D.kind === 'B' || !atPt) dRo = 0;
+    if (D.kind === 'B' || D.lockY || !atPt) dRo = 0;
     const hasZm = dZm !== 0, hasRo = dRo !== 0;
     const competingRo = gest.roOn || hasRo || Math.abs(gest.pendRo) > 1e-4;
     const competingZm = gest.zmOn || hasZm || Math.abs(gest.pendZm) > 1e-4;
-    const ax = atPt ? x : getCx(), ay = atPt ? y : getCy();
+    const ax = atPt ? x : getCx(), ay = D.lockY ? getCy() : (atPt ? y : getCy());
     let any = false;
     if (hasZm) {
       if (gest.zmOn || !competingRo) {
@@ -511,7 +511,7 @@ export function attachPatternGestures(
     if (gest.turn) {
       const a = gest.turn, at = D.toPoint(gest.x, gest.y);
       gest.turn = 0;
-      if (at && D.kind !== 'B') { run = null; wayEnds(); onTurn(at.p, a); gest.made = true; any = true; }
+      if (at && D.kind !== 'B' && !D.lockY) { run = null; wayEnds(); onTurn(at.p, a); gest.made = true; any = true; }
     }
     if (gest.over) { gest.over = false; if (gest.made) { gest.made = false; onPanEnd(); } }
     return any;
@@ -583,20 +583,21 @@ export function attachPatternGestures(
     if (!a || !b) return false;
     const was = twin.was, now = [[a.x, a.y], [b.x, b.y]];
     twin.was = now;
-    const dx = (now[0][0] + now[1][0] - was[0][0] - was[1][0]) / 2, dy = (now[0][1] + now[1][1] - was[0][1] - was[1][1]) / 2;
+    const dx = (now[0][0] + now[1][0] - was[0][0] - was[1][0]) / 2, dy = D.lockY ? 0 : (now[0][1] + now[1][1] - was[0][1] - was[1][1]) / 2;
     const ux = was[1][0] - was[0][0], uy = was[1][1] - was[0][1], vx = now[1][0] - now[0][0], vy = now[1][1] - now[0][1];
     // (the angle from where the line between the two was to where it is: on the glass y runs down, in the picture up.
-    // Fingers that all but touch have no line to turn.)
+    // Fingers that all but touch have no line to turn. Frieze strips stay horizontal and vertically centered: lockY
+    // disables manual two-finger rotation and locks zoom/slide vertically to the strip centerline.)
     const d0 = Math.hypot(ux, uy), d1 = Math.hypot(vx, vy), apart = d0 > 24 && d1 > 24;
-    const turn = apart ? -Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) : 0;
+    const turn = (!D.lockY && apart) ? -Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) : 0;
     const rawLogZ = apart ? Math.log(d1 / d0) : 0;
     const dLogZ = Math.abs(rawLogZ) > 1e-6 ? Math.max(-0.5, Math.min(0.5, rawLogZ)) : 0;
     if (!dx && !dy && !turn && !dLogZ) return false;
     if (D.kind !== 'B' && (dx || dy)) { wayEnds(); slideBy(dx, dy); }
     const r = getRect();
-    const mx = (now[0][0] + now[1][0]) / 2 - r.left, my = (now[0][1] + now[1][1]) / 2 - r.top;
+    const mx = (now[0][0] + now[1][0]) / 2 - r.left, my = D.lockY ? getCy() : (now[0][1] + now[1][1]) / 2 - r.top;
     if (dLogZ) { wayEnds(); onZoom(Math.exp(dLogZ), mx, my); }
-    if (D.kind !== 'B' && turn) {
+    if (D.kind !== 'B' && !D.lockY && turn) {
       const at = D.toPoint(mx, my);
       if (at) onTurn(at.p, turn);
     }
@@ -656,7 +657,7 @@ export function attachPatternGestures(
     }
     if (step) {
       const ax = zAnchor ? zAnchor[0] : getCx();
-      const ay = zAnchor ? zAnchor[1] : getCy();
+      const ay = D.lockY ? getCy() : (zAnchor ? zAnchor[1] : getCy());
       onZoom(Math.exp(step), ax, ay);
     }
     if (!more) {

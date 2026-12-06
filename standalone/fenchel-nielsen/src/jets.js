@@ -182,6 +182,7 @@ export const TUNE = {
   sparkWhite: 0.72, // a spark's colour: this far from its jet's towards white
   sparkDay: 0,    // on a light ground white would not show: the page sets 1 there, and a spark is a drop of its jet's ink
   sparkOff: 0,    // the page sets 1 at its lowest level of quality: none are thrown there (a step is about a fifth dearer with them)
+  darkPlume: 0.9, // out-of-sync dark-ink contrast plume strength in the quiet valley between bright flashes (Hi-Q 2026-12-05 15:49)
 };
 /**
  * What the fluid runs on under the jets (fluid-gl.js, setTuning), for each of the two looks. `fill`: the ink does not
@@ -1375,6 +1376,19 @@ export function jetFlash(k, t) {
   const ph = frac(t / (FLASH_SEC + 0.43 * (k % 5)) + GOLD * k);
   return ph < FLASH_UP ? smooth(ph / FLASH_UP) : Math.exp(-(ph - FLASH_UP) / FLASH_DOWN);
 }
+/**
+ * Out-of-sync dark-ink contrast phase in [0, 1] for jet `k` at time `t` (Hi-Q 2026-12-05 15:49).
+ * Active in the quiet mid-valley between bright flashes (ph in [0.54, 0.80]), so neighboring jets
+ * weave colored glowing plumes and dark negative-space swirls out of sync for crisp contrast,
+ * while leaving both the bright flash peak (ph = 0.07) and the pre-flash tail (ph -> 1.0) untouched.
+ */
+export function jetDarkMix(k, t) {
+  const ph = frac(t / (FLASH_SEC + 0.43 * (k % 5)) + GOLD * k);
+  if (ph <= 0.54 || ph >= 0.80) return 0;
+  if (ph < 0.60) return smooth((ph - 0.54) / 0.06);
+  if (ph > 0.74) return smooth((0.80 - ph) / 0.06);
+  return 1;
+}
 /** A well throws sparks for this part of the time it gives ink (the first, while the ink is at its hottest). */
 export const SPARK_WELL_ON = 0.35;
 /** How many things can throw sparks at once (fluid-gl.js keeps a colour and a push for each): the jets, then the wells. */
@@ -1422,8 +1436,17 @@ export function jetPackets(set, t, dt = 1 / 60) {
     const ia = ink.a, ib = ink.b;
     const color = [ia[0] + (ib[0] - ia[0]) * ct, ia[1] + (ib[1] - ia[1]) * ct, ia[2] + (ib[2] - ia[2]) * ct];
     // (the ink of a flash is hot: white in its colour at the peak; and its thread is wider)
-    if (hot > 0 && fl > 0) { const w = hot * fl * fl; color[0] += (1 - color[0]) * w; color[1] += (1 - color[1]) * w; color[2] += (1 - color[2]) * w; }
-    const dyeRadius = inkTune * r * (0.34 + 0.66 * live) * (flashing ? 0.8 + 0.45 * fl : 1);
+    const darkMix = (flashing && hot > 0 && TUNE.darkPlume > 0) ? clamp(TUNE.darkPlume, 0, 1) * jetDarkMix(k, t) : 0;
+    if (darkMix > 0) {
+      // Out-of-sync dark-ink contrast ribbon carving through neighboring colored plumes
+      color[0] = color[0] + (0.016 - color[0]) * darkMix;
+      color[1] = color[1] + (0.025 - color[1]) * darkMix;
+      color[2] = color[2] + (0.030 - color[2]) * darkMix;
+    } else if (hot > 0 && fl > 0) {
+      const w = hot * fl * fl;
+      color[0] += (1 - color[0]) * w; color[1] += (1 - color[1]) * w; color[2] += (1 - color[2]) * w;
+    }
+    const dyeRadius = inkTune * r * (0.34 + 0.66 * live) * (flashing ? (darkMix > 0 ? 0.72 + 0.14 * darkMix : 0.8 + 0.45 * fl) : 1);
     if (kind === 'H') {
       const jc = j.copies, nc = jc.length, copies = new Array(nc);
       for (let ci = 0; ci < nc; ci++) {
@@ -1471,8 +1494,9 @@ export function jetPackets(set, t, dt = 1 / 60) {
     if (set.kind === 'E') out.push({ kind: 'E', uv: wl.uv, v: [0, 0], color, radius: R, dyeRadius: R, inkOnly: true });
     else if (set.kind === 'H') out.push({ kind: 'H', copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true, deep: wl.deep || 0 });
     else out.push({ kind: 'S', splats: wl.copies, copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true });
-    // (as its ink comes on, a well throws sparks outwards: all round the point it stands on. Not up a cusp, and not on a sphere.)
-    if (sparkWell > 0 && set.kind !== 'S' && !wl.deep && live > 0.5 && wph < SPARK_WELL_ON * WELL_ON && wl.index < SPARK_EMITTERS - MAX_JETS) {
+    // (as its ink comes on, a well throws sparks outwards: all round the point it stands on. Not up a cusp, and not on a sphere.
+    //  Last 4 emitter slots of SPARK_EMITTERS are reserved for interactive user paint strokes.)
+    if (sparkWell > 0 && set.kind !== 'S' && !wl.deep && live > 0.5 && wph < SPARK_WELL_ON * WELL_ON && wl.index < SPARK_EMITTERS - MAX_JETS - 4) {
       wl.sparkAcc = (wl.sparkAcc || 0) + sparkWell * step * every;
       const n = Math.floor(wl.sparkAcc);
       if (n > 0) {

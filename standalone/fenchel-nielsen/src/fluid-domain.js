@@ -1570,9 +1570,154 @@ export function buildFluidDomain(model) {
 
   if (cusped(st)) {
     domainOut.cusps = extractDomainCusps(st, geo, domPants, C0, domainOut);
+    if (domainOut.cusps.length > 0 && finalPoly && finalPoly.P && finalPoly.P.length >= 3) {
+      tightenCuspedCoreBox(domainOut, finalPoly);
+    }
   }
 
   return domainOut;
+}
+
+/**
+ * Shrink `domCenter`/`domHalf` on cusped hyperbolic domains to tightly enclose the non-cusp core
+ * (`bestS <= 1.25` under the active `domainOut.cusps` horocyclic frames). Deep cusp tips (`s > 0.95`)
+ * are rendered and simulated exclusively by `fluid-cusp-gl.js`, so excluding them from the base
+ * Poincaré box dramatically increases base dye/velocity resolution (e.g. `*∞∞∞` Klein & `23∞`).
+ */
+function tightenCuspedCoreBox(domainOut, finalPoly) {
+  const cusps = domainOut.cusps;
+  if (!cusps || !cusps.length) return;
+  const CORE_S_MAX = 1.25; // coupling ends at s=0.56, display blends 0->1 over s in [0.60, 0.95]
+  const kleinToPoincare = (p) => {
+    const r2 = p[0] * p[0] + p[1] * p[1];
+    const d = 1 + Math.sqrt(Math.max(0, 1 - r2));
+    return [p[0] / d, p[1] / d];
+  };
+  const bestCuspS = (pHyp) => {
+    let best = -1e9;
+    for (let k = 0; k < cusps.length; k++) {
+      const q = apply(cusps[k].Finv, pHyp);
+      const denom = q[1] + q[2];
+      if (denom > 1e-9) {
+        const s = Math.log(1 / denom);
+        if (s > best) best = s;
+      }
+    }
+    return best;
+  };
+  const poincareToHyp = (z) => {
+    const r2 = z[0] * z[0] + z[1] * z[1];
+    const denom = Math.max(1e-7, 1 - r2);
+    return [(2 * z[0]) / denom, (2 * z[1]) / denom, (1 + r2) / denom];
+  };
+
+  let minX = 0, maxX = 0, minY = 0, maxY = 0;
+  const includeZ = (z) => {
+    if (!Number.isFinite(z[0]) || !Number.isFinite(z[1])) return;
+    if (z[0] < minX) minX = z[0];
+    if (z[0] > maxX) maxX = z[0];
+    if (z[1] < minY) minY = z[1];
+    if (z[1] > maxY) maxY = z[1];
+  };
+  const tryIncludeZ = (z) => {
+    const r2 = z[0] * z[0] + z[1] * z[1];
+    if (r2 >= 0.9998) {
+      // Pull slightly inside disc to evaluate cusp height cleanly
+      const sc = 0.999 / Math.sqrt(r2);
+      const zIn = [z[0] * sc, z[1] * sc];
+      if (bestCuspS(poincareToHyp(zIn)) <= CORE_S_MAX) includeZ(z);
+      return;
+    }
+    if (bestCuspS(poincareToHyp(z)) <= CORE_S_MAX) includeZ(z);
+  };
+
+  const P = finalPoly.P;
+  const own = finalPoly.own;
+  const nPoly = P.length;
+  for (let i = 0; i < nPoly; i++) {
+    const a = P[i];
+    const b = P[(i + 1) % nPoly];
+    if (own[i] < 0) {
+      // Funnel ideal arc: keep all points not covered by an active cusp patch
+      const ang0 = Math.atan2(a[1], a[0]);
+      let dAng = Math.atan2(b[1], b[0]) - ang0;
+      if (dAng <= -Math.PI) dAng += 2 * Math.PI;
+      else if (dAng > Math.PI) dAng -= 2 * Math.PI;
+      for (let k = 0; k <= 8; k++) {
+        const ang = ang0 + (k / 8) * dAng;
+        tryIncludeZ([Math.cos(ang), Math.sin(ang)]);
+      }
+    } else {
+      // Geodesic edge (straight in Klein): walk densely so cusp cutoff intersection is captured accurately
+      for (let k = 0; k <= 24; k++) {
+        const t = k / 24;
+        const kp = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+        tryIncludeZ(kleinToPoincare(kp));
+      }
+    }
+  }
+
+  // Also include every active cusp's s = 1.15 horocycle arc inside the Dirichlet domain so the full
+  // base<->cusp coupling & display blend zone (s in [-0.22, 0.95]) is strictly covered.
+  const yBand = Math.exp(1.15);
+  const inv2y = 0.5 / yBand;
+  const y2 = yBand * yBand;
+  for (let k = 0; k < cusps.length; k++) {
+    const F = cusps[k].F;
+    for (let j = 0; j < 16; j++) {
+      const x = (j + 0.5) / 16;
+      const x2 = x * x;
+      const pLoc = [2 * x * inv2y, (1 - x2 - y2) * inv2y, (1 + x2 + y2) * inv2y];
+      const pDom = apply(F, pLoc);
+      // Only include horocycle samples lying inside (or within small tolerance of) the Dirichlet polygon
+      let inside = true;
+      for (let w = 0; w < domainOut.walls.length; w++) {
+        const ww = domainOut.walls[w].w;
+        const dot = pDom[0] * ww[0] + pDom[1] * ww[1] - pDom[2] * ww[2];
+        if (-dot < pDom[2] - 1e-4) { inside = false; break; }
+      }
+      if (inside) {
+        const z = toDisc(pDom);
+        includeZ(z);
+      }
+    }
+  }
+
+  const oldCx = domainOut.domCenter[0];
+  const oldCy = domainOut.domCenter[1];
+  const oldHx = domainOut.domHalf[0];
+  const oldHy = domainOut.domHalf[1];
+  const oldX0 = oldCx - oldHx;
+  const oldX1 = oldCx + oldHx;
+  const oldY0 = oldCy - oldHy;
+  const oldY1 = oldCy + oldHy;
+
+  const padX = Math.max(0.04, 0.06 * (maxX - minX));
+  const padY = Math.max(0.04, 0.06 * (maxY - minY));
+  const x0 = Math.max(oldX0, Math.max(-0.98, minX - padX));
+  const x1 = Math.min(oldX1, Math.min(0.98, maxX + padX));
+  const y0 = Math.max(oldY0, Math.max(-0.98, minY - padY));
+  const y1 = Math.min(oldY1, Math.min(0.98, maxY + padY));
+  if (!(x1 > x0 + 0.12) || !(y1 > y0 + 0.12)) return;
+
+  let cx = 0.5 * (x0 + x1);
+  let cy = 0.5 * (y0 + y1);
+  let hx = Math.max(0.08, 0.5 * (x1 - x0));
+  let hy = Math.max(0.08, 0.5 * (y1 - y0));
+  const MAX_BOX_ASPECT = 2.5;
+  if (hy > MAX_BOX_ASPECT * hx) {
+    hx = Math.min(0.98, hy / MAX_BOX_ASPECT);
+    cx = Math.max(-0.98 + hx, Math.min(0.98 - hx, cx));
+  }
+  if (hx > MAX_BOX_ASPECT * hy) {
+    hy = Math.min(0.98, hx / MAX_BOX_ASPECT);
+    cy = Math.max(-0.98 + hy, Math.min(0.98 - hy, cy));
+  }
+  // Only adopt if strictly smaller area (never enlarge an already tight box)
+  if (hx * hy < oldHx * oldHy - 1e-4) {
+    domainOut.domCenter = [cx, cy];
+    domainOut.domHalf = [hx, hy];
+  }
 }
 
 /**

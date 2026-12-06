@@ -579,9 +579,18 @@ test('phone configuration and RGBA8 fallback work cleanly', () => {
   const m = makeModel(parseSignature('2*2'));
   const dom = buildFluidDomain(m);
   solver.setDomain(dom, { preserve: false });
+  assert.equal(solver.simFaceRes, 64);
   assert.equal(solver.step({ dt: 1 / 60, splats: starterSplats(dom, 2) }), true);
   assert.equal(solver.render({
     wPx: 390, hPx: 844, W: 390, H: 844, cx: 195, cy: 422, Rpx: 180,
     dark: true, picToDom: picToDomMatrix(m, dom),
   }), true);
+
+  // Flagship phone lifts *532 to 96; lowTier keeps it at 64
+  const m532 = makeModel(parseSignature('*532'));
+  const dom532 = buildFluidDomain(m532);
+  solver.setDomain(dom532, { preserve: false, lowTier: false });
+  assert.equal(solver.simFaceRes, 96);
+  solver.setDomain(dom532, { preserve: false, lowTier: true });
+  assert.equal(solver.simFaceRes, 64);
 });

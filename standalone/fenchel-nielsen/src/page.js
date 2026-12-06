@@ -47,6 +47,7 @@ import { createFamous, sigTextOf } from './famous.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
 import { createScreenLink } from './screen.js';
+import { createSkipLogger } from './skip-log.js';
 
 const $ = (id) => document.getElementById(id);
 const IS_IOS_WK_THIRD_PARTY = isIosThirdPartyWebKit();
@@ -335,11 +336,13 @@ function schedulePaintLatency(force = false) {
     paintLatency(f);
   });
 }
+let skipLog = null;
 function syncChanged() {
   const st = syncMon.stats();
   metaDirty = true;
   if (st.skips !== syncSkipsSeen) {
     syncSkipsSeen = st.skips;
+    if (skipLog) skipLog.onSkipsChanged();
     schedulePaintLatency(true);
     clearTimeout(syncFade);
     syncFade = setTimeout(() => schedulePaintLatency(true), 1600);      // (the mark goes from red to amber)
@@ -651,8 +654,8 @@ let lastPanAddrAt = -Infinity;
 disc = createDisc($('c2'), {
   // (with the scissors on a tap chooses a feature; with them off it plays the generator under it: playAt)
   onTap: (p, unit) => { if (!decomposing) { if (!goCaught) playAt(p, unit); return; } const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
-  onPan: (from, to, batch = false, anew = false) => { glide = null; stopPlay(); unslide(); movePattern(from, to, batch, anew); },
-  onTurn: (p, a) => { glide = null; stopPlay(); unslide(); turnPattern(p, a); },      // (two fingers turning about each other)
+  onPan: (from, to, batch = false, anew = false) => { if (skipLog) skipLog.recordAction('drag'); glide = null; stopPlay(); unslide(); movePattern(from, to, batch, anew); },
+  onTurn: (p, a) => { if (skipLog) skipLog.recordAction('turn'); glide = null; stopPlay(); unslide(); turnPattern(p, a); },      // (two fingers turning about each other)
   onPanEnd: () => {
     settleAll();
     if (!inTick) panePush(false);
@@ -671,10 +674,10 @@ disc = createDisc($('c2'), {
   // Mouse, pencil, and finger all continue with two-finger-drag inertia when let go while moving (RUN_TAU = 500 ms),
   // while dragging strictly 1:1 under the pointer while held down and stopping strictly if rested before release.
   onReset: () => centre(),
-  onZoom: (factor, x, y) => { glide = null; unslide(); zoomPattern(factor, x, y); },
+  onZoom: (factor, x, y) => { if (skipLog) skipLog.recordAction('zoom'); glide = null; unslide(); zoomPattern(factor, x, y); },
   isWheelZoomKey: () => zKeyHeld,
   isPainting: () => fluid.isPainting(),
-  onPaintStart: (at, pointerId, localXY) => fluid.onPaintStart(at, pointerId, localXY),
+  onPaintStart: (at, pointerId, localXY) => { if (skipLog) skipLog.recordAction('paint'); fluid.onPaintStart(at, pointerId, localXY); },
   onPaintMove: (fromPt, toPt, pointerId, localXY) => fluid.onPaintMove(fromPt, toPt, pointerId, localXY),
   onPaintEnd: (pointerId, wasTap, pt, unit, screenXY) => fluid.onPaintEnd(pointerId, wasTap, pt, unit, screenXY),
 });
@@ -1109,6 +1112,7 @@ function setChart(kind, quiet = false) {
     request();
     if (!quiet) address();
   }
+  if (skipLog) skipLog.onViewChange('chart');
 }
 if (chartBtn) chartBtn.addEventListener('click', () => setChart(m && m.kind === 'S' ? nextSphereChart(sphereChart) : nextChart(chartKind)));
 // which picture is the main one (the tabs under the picture; the listeners are with theme(), below)
@@ -1751,6 +1755,8 @@ function turnPattern(p, a, free = false) {
     return;
   }
   if (m.kind === 'E') {
+    // Manual two-finger rotation must not tilt a horizontal frieze strip off-center (Play half-turns pass free=true).
+    if (isFrieze(m) && !free) return;
     const c = Math.cos(a), s = Math.sin(a), R = [c, -s, p[0] - c * p[0] + s * p[1], s, c, p[1] - s * p[0] - c * p[1], 0, 0, 1];
     const at = (q) => [R[0] * q[0] + R[1] * q[1] + R[2], R[3] * q[0] + R[4] * q[1] + R[5], 1];
     if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = at(pv[k]); }   // (what Cut would do rides along)
@@ -1844,6 +1850,9 @@ function zoomPattern(factor, x = NaN, y = NaN) {
         const G1 = chartGeom('uhp', box.width, box.height, uhpAngle, patZoom);
         beforeUhp = [(x - G1.cx) / G1.S, (G1.y0 - y) / G1.S];
       }
+    } else if (m.kind === 'E' && isFrieze(m)) {
+      box = disc.rect();
+      beforePt = disc.toPoint(x, box && box.height > 0 ? box.height * 0.5 : y);
     } else {
       beforePt = disc.toPoint(x, y);
     }
@@ -1853,8 +1862,9 @@ function zoomPattern(factor, x = NaN, y = NaN) {
   if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
   if (!isPlaying && m && m.kind !== 'B') {
     if (m.kind === 'E' && beforePt) {
-      const afterPt = disc.toPoint(x, y);
+      const afterPt = disc.toPoint(x, isFrieze(m) && box ? box.height * 0.5 : y);
       if (afterPt) movePattern(beforePt.z, afterPt.z, true, true);
+      if (isFrieze(m)) m.st.view[5] = 0;
     } else if (m.kind === 'H' && chartKind === 'uhp' && beforeUhp && box && box.width > 0 && box.height > 0) {
       const G2 = chartGeom('uhp', box.width, box.height, uhpAngle, nextZoom);
       const u2 = (x - G2.cx) / G2.S, v2 = (G2.y0 - y) / G2.S;
@@ -4292,6 +4302,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
     address();
     dirty2 = dirty3 = true; request();
   }
+  if (skipLog) skipLog.onViewChange('orbifold');
 }
 // (the simplified page's four surfaces; the full page has none of these)
 for (const b of document.querySelectorAll('.chip')) b.addEventListener('click', () => load(makeModel(parseSignature(b.dataset.sig))));
@@ -4555,6 +4566,7 @@ function setPrint(kind) {
   say();
   if (!isNowFluid) paneBuild(false, true);
   address(); dirty2 = true; request();
+  if (skipLog) skipLog.onViewChange('print');
 }
 if (printEl) printEl.addEventListener('change', (ev) => setPrint(ev.target.value));
 if (printPickBtn && printMenuEl) {
@@ -5005,7 +5017,7 @@ registerApi({
         mark: { ...syncMark(st, performance.now()), face: meterFace().text, hz: meterFace().hz },
       };
     },
-    reset: () => { syncMon.reset(); screenLink.reset(); syncSkipsSeen = 0; perfSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); },
+    reset: () => { if (skipLog) skipLog.onSyncReset(); syncMon.reset(); screenLink.reset(); syncSkipsSeen = 0; perfSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); },
     /* (for a check: the line painted once as it would stand with these parts in it, for instance { skips: '16 skips',
        screens: "1 the screen's", sm: { ring: true } }, a count of the screen's own skips being what makes it longest;
        says how it was set. The next paint of the line as it is takes it away.) */
@@ -5029,7 +5041,31 @@ registerApi({
   },
 });
 
+skipLog = createSkipLogger({
+  getSync: () => syncStats(),
+  getView: () => ({
+    sig: m ? sigOf(m) : '',
+    kind: m ? m.kind : '',
+    print: print.kind,
+    chart: m ? (m.kind === 'S' ? sphereChart : m.kind === 'H' ? chartKind : (m.st && m.st.frieze ? 'frieze' : 'plane')) : '',
+    zoom: patZoom,
+    tier: governor ? governor.tier : 0,
+    playing: !!(play && play.kind === 'go'),
+    url: typeof location !== 'undefined' ? (location.hash || '') : '',
+  }),
+  getDeviceClass: () => {
+    const snap = governor ? governor.snapshot() : null;
+    return (snap && snap.gpuClass) || '';
+  },
+  getGpuRenderer: () => {
+    const snap = governor ? governor.snapshot() : null;
+    return (snap && snap.renderer) || '';
+  },
+});
+skipLog.onViewChange('init');
+
 registerApi({
+  skipLog: skipLog.api(),
   choose: (k) => choose(k),
   setChart,
   setZoom,

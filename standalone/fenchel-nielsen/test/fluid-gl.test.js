@@ -604,7 +604,7 @@ test('handles E wallpapers, E friezes, S spherical LUTs, and H elementary/half-f
       if (dom.kind === 'S') {
         assert.equal(stNow.sphereSolver, 'cubemap');
         assert.equal(stNow.dyeRes, 1024);
-        assert.equal(stNow.sphereSimFaceRes, 96);
+        assert.equal(stNow.sphereSimFaceRes, dom.group.length >= 24 ? 160 : 96);
         assert.equal(stNow.sphereDyeFaceRes, 512);
       }
 
@@ -1400,4 +1400,137 @@ test('2222 unimodularLatticeRemap catches every Gauss reduction snap with exact 
   // REMAP_FS supports Euclidean unimodular mode while preserving the 27-shader registry.
   assert.ok(FLUID_SHADERS.REMAP_FS.includes('uniform vec4 uEuclidU;'));
   assert.ok(FLUID_SHADERS.REMAP_FS.includes('if (uMode == 1)'));
+});
+
+test('createFluidLoop emits brush sparkles when drawing in both Fluid and Jets modes (respecting Tier 2 and dark strokes)', async () => {
+  const { createFluidLoop } = await import('../src/fluid-loop.js');
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    let printKind = 'fluid';
+    let tier = 0;
+    const m = makeModel(parseSignature('3333'));
+    const disc = {
+      rect: () => ({ width: 500, height: 500 }),
+      Rpx: () => 235,
+      scaleE: 100,
+      zoom: 1,
+      stop: () => {},
+      paintView: () => ({ W: 500, H: 500, Rpx: 235, chart: 'disc', scale: 100 }),
+      toPoint: (x, y) => {
+        const u = (x - 250) / 235, v = (250 - y) / 235;
+        const r2 = u * u + v * v;
+        if (r2 >= 0.99) return null;
+        return { z: [u, v], p: [2 * u / (1 - r2), 2 * v / (1 - r2), (1 + r2) / (1 - r2)] };
+      },
+    };
+    const fl = createFluidLoop({
+      canvas: env.overlayCanvas,
+      getModel: () => m,
+      getDisc: () => disc,
+      getPrintKind: () => printKind,
+      getChartKind: () => 'disc',
+      getUhpAngle: () => 0,
+      isDark: () => true,
+      isShown2: () => true,
+      isDecomposing: () => false,
+      getTier: () => tier,
+      request: () => {},
+    });
+    fl.applyOnLoad();
+
+    // 1. Fluid Draw mode: drag emits sparks
+    assert.equal(fl.getMode(), 'draw');
+    const p1 = disc.toPoint(250, 250);
+    const p2 = disc.toPoint(290, 240);
+    fl.onPaintStart(p1, 1, [250, 250]);
+    fl.onPaintMove(p1, p2, 1, [290, 240]);
+    fl.stepAndRender(1 / 60);
+    assert.ok(fl.gl.stats().sparks.born > 0, 'Fluid drag should emit shooting sparkles');
+    assert.ok(fl.gl.stats().sparks.alive > 0, 'Fluid drag sparks should be alive');
+    fl.onPaintEnd(1, false, p2, 0.01, [290, 240]);
+
+    // 2. Fluid Draw mode: tap emits radial burst of sparkles
+    fl.gl.clear();
+    assert.equal(fl.gl.stats().sparks.alive, 0);
+    fl.onPaintStart(p1, 2, [250, 250]);
+    fl.onPaintEnd(2, true, p1, 0.01, [250, 250]);
+    fl.stepAndRender(1 / 60);
+    assert.ok(fl.gl.stats().sparks.alive >= 4, 'Fluid tap should emit radial sparkles');
+
+    // 3. Jets Draw mode: drag emits brush sparkles (using reserved emitter slots; flush via onPaintEnd before raw gl.step so jets themselves aren't fed)
+    printKind = 'jets';
+    fl.applyOnPrintChange('jets', true);
+    fl.setMode('draw');
+    assert.equal(fl.getMode(), 'draw');
+    fl.gl.clear();
+    const bornBeforeJetsDraw = fl.gl.stats().sparks.born;
+    fl.onPaintStart(p1, 3, [250, 250]);
+    fl.onPaintMove(p1, p2, 3, [290, 240]);
+    fl.onPaintEnd(3, false, p2, 0.01, [290, 240]);
+    fl.gl.step(1 / 60);
+    assert.ok(fl.gl.stats().sparks.born > bornBeforeJetsDraw, 'Jets Draw drag should emit brush sparkles');
+
+    // 4. Tier 2 disables brush sparkles
+    printKind = 'fluid';
+    fl.applyOnPrintChange('fluid', true);
+    fl.gl.clear();
+    tier = 2;
+    const bornTier2 = fl.gl.stats().sparks.born;
+    fl.onPaintStart(p1, 4, [250, 250]);
+    fl.onPaintMove(p1, p2, 4, [290, 240]);
+    fl.onPaintEnd(4, false, p2, 0.01, [290, 240]);
+    fl.stepAndRender(1 / 60);
+    assert.equal(fl.gl.stats().sparks.born, bornTier2, 'Tier 2 must suppress brush sparkles');
+
+    // 5. Every 5th stroke is dark-ink eraser: must not emit sparkles even at Tier 0
+    tier = 0;
+    const bornDark = fl.gl.stats().sparks.born;
+    fl.onPaintStart(p1, 5, [250, 250]);
+    fl.onPaintMove(p1, p2, 5, [290, 240]);
+    fl.onPaintEnd(5, false, p2, 0.01, [290, 240]);
+    fl.stepAndRender(1 / 60);
+    assert.equal(fl.gl.stats().sparks.born, bornDark, 'Dark eraser stroke must not emit sparkles');
+  } finally {
+    env.restore();
+  }
+});
+
+test('adaptive 1024x1024 dye grid activates on magnified views and large cusped Klein while preserving 512x512 baseline', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+
+    // 1. 3333 on Klein at 1x stays at 512x512 (no cusps, compact box)
+    const m3333 = makeModel(parseSignature('3333'));
+    const d3333 = buildFluidDomain(m3333);
+    f.setDomain(d3333, { preserve: false });
+    f.render({ W: 1280, H: 800, dpr: 2, chart: 'klein', zoom: 1, picToDom: picToDomMatrix(m3333, d3333), dark: true });
+    assert.equal(f.stats().dyeRes, 512);
+
+    // 2. Zooming 3*3 to 2.5x smoothly upgrades dyeRes to 1024 and preserves live sparks/ink; zooming back to 1x returns to 512
+    const m3s3 = makeModel(parseSignature('3*3'));
+    const d3s3 = buildFluidDomain(m3s3);
+    f.setDomain(d3s3, { preserve: false });
+    f.queueSplat({ kind: 'E', uv: [0.5, 0.5], v: [1, 0], color: [0.2, 0.9, 0.8], radius: 0.08, sparks: 4, sparkFrom: 1 });
+    f.step(1 / 60);
+    assert.equal(f.stats().dyeRes, 512);
+    assert.equal(f.stats().sparks.alive, 4);
+    f.render({ W: 1280, H: 800, dpr: 2, zoom: 2.5, picToDom: picToDomMatrix(m3s3, d3s3), dark: true });
+    assert.equal(f.stats().dyeRes, 1024, 'zoom >= 1.75 upgrades desktop dyeRes to 1024');
+    assert.equal(f.stats().sparks.alive, 4, 'preserve-resize keeps live sparks alive');
+    f.render({ W: 1280, H: 800, dpr: 2, zoom: 1.0, picToDom: picToDomMatrix(m3s3, d3s3), dark: true });
+    assert.equal(f.stats().dyeRes, 512, 'zoom back to 1.0 restores 512');
+
+    // 3. *iii in Klein chart upgrades to 1024x1024 even at 1x, while Disc stays at 512x512
+    const mIii = makeModel(parseSignature('*iii'));
+    const dIii = buildFluidDomain(mIii);
+    f.setDomain(dIii, { preserve: false });
+    f.render({ W: 1280, H: 800, dpr: 2, chart: 'disc', zoom: 1, picToDom: picToDomMatrix(mIii, dIii), dark: true });
+    assert.equal(f.stats().dyeRes, 512);
+    f.render({ W: 1280, H: 800, dpr: 2, chart: 'klein', zoom: 1, picToDom: picToDomMatrix(mIii, dIii), dark: true });
+    assert.equal(f.stats().dyeRes, 1024, '*iii Klein upgrades to 1024x1024 dye grid');
+  } finally {
+    env.restore();
+  }
 });

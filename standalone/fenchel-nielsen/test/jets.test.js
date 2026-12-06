@@ -16,7 +16,7 @@ import { FAMOUS } from '../src/famous-data.js';
 import {
   buildJets, carryJets, easeJets, jetAnchors, jetNozzles, jetPackets, jetColor, wellColor, jetBase, jetRadius, bodyArea, cellAt,
   TUNE, JET_ENGINE, JET_INKS, MAX_JETS, MAX_WELLS, FADE_SEC, WIDTH_SEC, WELL_SEC,
-  JET_LOOKS, setJetLook, jetLook, jetFlash, wellPhase, FLASH_SEC, FLASH_UP, FLASH_DOWN, WELL_FLASH_SEC, WELL_ON,
+  JET_LOOKS, setJetLook, jetLook, jetFlash, jetDarkMix, wellPhase, FLASH_SEC, FLASH_UP, FLASH_DOWN, WELL_FLASH_SEC, WELL_ON,
   sparkTint, SPARK_WELL_ON, SPARK_EMITTERS,
 } from '../src/jets.js';
 
@@ -964,4 +964,46 @@ test('in a flash a jet throws sparks, more the nearer its peak; a well throws th
     const even = buildJets(m, d);
     for (let f = 0; f < 600; f++) assert.ok(jetPackets(even, f / 60, 1 / 60).every((p) => !p.sparks));
   } finally { Object.assign(TUNE, keep); setJetLook('fill'); }
+});
+
+test('out-of-sync dark contrast plumes alternate with colored plumes in glow look on dark ground', () => {
+  const { m, d } = of('3333');
+  const keep = { hot: TUNE.hot, darkPlume: TUNE.darkPlume };
+  try {
+    setJetLook('glow');
+    const set = buildJets(m, d);
+    // Jet 0 enters dark phase in the mid-valley (ph ~ 0.67) and stays 0 at peak (ph = 0.07) and tail (ph = 0.99)
+    assert.equal(jetDarkMix(0, FLASH_UP * FLASH_SEC), 0);
+    assert.equal(jetDarkMix(0, 0.99 * FLASH_SEC), 0);
+    assert.equal(jetDarkMix(0, 0.67 * FLASH_SEC), 1);
+
+    const pkDark = jetPackets(set, 0.67 * FLASH_SEC, 1 / 60)[0];
+    const pkPeak = jetPackets(set, FLASH_UP * FLASH_SEC, 1 / 60)[0];
+    const maxDark = Math.max(...pkDark.color);
+    const maxPeak = Math.max(...pkPeak.color);
+    assert.ok(maxDark < 0.16 && maxPeak > 0.75, `dark plume (${maxDark.toFixed(2)}) contrasts with bright peak (${maxPeak.toFixed(2)})`);
+
+    // Jets enter dark phase out of sync with one another
+    let allDark = 0, someDark = 0;
+    for (let i = 0; i < 4000; i++) {
+      const t = i * 0.02;
+      const ds = [0, 1, 2, 3].map((k) => jetDarkMix(k, t));
+      if (ds.every((v) => v > 0.5)) allDark++;
+      if (ds.some((v) => v > 0.5)) someDark++;
+    }
+    assert.ok(allDark / 4000 < 0.05, 'all 4 jets rarely dark simultaneously');
+    assert.ok(someDark / 4000 > 0.4, 'some jet carries a dark contrast ribbon frequently');
+
+    // Light ground (TUNE.hot = 0) and even look ('fill') disable dark plumes
+    TUNE.hot = 0;
+    const pkLight = jetPackets(set, 0.67 * FLASH_SEC, 1 / 60)[0];
+    assert.ok(Math.max(...pkLight.color) > 0.4, 'light ground keeps colored ink');
+    TUNE.hot = keep.hot;
+    setJetLook('fill');
+    const pkFill = jetPackets(set, 0.67 * FLASH_SEC, 1 / 60)[0];
+    assert.ok(Math.max(...pkFill.color) > 0.4, 'even look keeps colored ink');
+  } finally {
+    Object.assign(TUNE, keep);
+    setJetLook('fill');
+  }
 });

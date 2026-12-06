@@ -2333,6 +2333,60 @@ float viewMagFromUv(vec2 uv, float res) {
   float tpp = min(duv.x, duv.y);
   return smoothstep(0.95, 0.22, tpp);
 }
+// Physical pixels per base dye texel (0 on fold/wrap seams where UV jumps).
+float viewPptFromUv(vec2 uv, float res) {
+  vec2 duv = max(abs(dFdx(uv)), abs(dFdy(uv))) * res;
+  if (max(duv.x, duv.y) > 3.5) return 0.0;
+  float tpp = min(duv.x, duv.y);
+  return 1.0 / max(0.02, tpp);
+}
+// Multi-scale Kolmogorov curl-noise detail cascade (adapted from turbulence-multi-scale/src/shaders.js).
+// Zero cost at 1x native views (ppt <= 1.35); smoothly reveals orbifold-symmetric fine eddies when zoomed in.
+vec2 msHashGrad2(vec2 p, float period) {
+  vec2 q = mod(p, period);
+  float h = fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453123);
+  float ang = 6.28318530718 * h;
+  return vec2(cos(ang), sin(ang));
+}
+float msGradNoise(vec2 p, float period) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float a = dot(msHashGrad2(i, period), f);
+  float b = dot(msHashGrad2(i + vec2(1.0, 0.0), period), f - vec2(1.0, 0.0));
+  float c = dot(msHashGrad2(i + vec2(0.0, 1.0), period), f - vec2(0.0, 1.0));
+  float d = dot(msHashGrad2(i + vec2(1.0, 1.0), period), f - vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+vec3 msCurlPsi(vec2 uv, float period, float t) {
+  vec2 p1 = uv * period + vec2(0.11 * t, -0.07 * t);
+  vec2 p2 = uv * (period * 2.0) + vec2(-0.17 * t, 0.13 * t);
+  float e = 0.08;
+  float c0 = msGradNoise(p1, period) + 0.45 * msGradNoise(p2, period * 2.0);
+  float cx = msGradNoise(p1 + vec2(e, 0.0), period) + 0.45 * msGradNoise(p2 + vec2(2.0 * e, 0.0), period * 2.0);
+  float cy = msGradNoise(p1 + vec2(0.0, e), period) + 0.45 * msGradNoise(p2 + vec2(0.0, 2.0 * e), period * 2.0);
+  return vec3((cy - c0) / e, -(cx - c0) / e, c0);
+}
+vec3 msCascade(vec2 uv, float res, float ppt, float simTime, float activity) {
+  float fade = smoothstep(1.35, 2.35, ppt) * activity;
+  if (fade <= 0.002) return vec3(0.0);
+  float logP = clamp(log2(max(1.0, ppt)) - 0.35, 0.0, 4.0);
+  float oct = floor(logP);
+  float w = smoothstep(0.0, 1.0, fract(logP));
+  float baseFreq = clamp(res * 0.0625, 16.0, 64.0);
+  float f0 = baseFreq * exp2(oct);
+  float f1 = f0 * 2.0;
+  float t0 = simTime * (0.65 * pow(2.0, 0.45 * oct));
+  float t1 = simTime * (0.65 * pow(2.0, 0.45 * (oct + 1.0)));
+  vec3 cp0 = msCurlPsi(uv, f0, t0);
+  vec3 cp1 = msCurlPsi(uv, f1, t1);
+  vec2 curl = mix(cp0.xy, 0.55 * cp0.xy + 0.65 * cp1.xy, w);
+  float psi = mix(cp0.z, 0.45 * cp0.z + 0.65 * cp1.z, w);
+  float cLen = length(curl);
+  vec2 dir = cLen > 1e-4 ? (curl / cLen) : vec2(0.0);
+  float amp = min(0.75, cLen * 0.24) * fade * (0.95 / max(1.0, res));
+  return vec3(dir * amp, psi * fade);
+}
 vec4 shadeFluid(vec4 dye, float dark, float rimCov, float rimSoft, float globeShade, float specMask, float mag) {
   vec3 ground = dark > 0.5 ? vec3(0.035, 0.055, 0.062) : vec3(0.953, 0.980, 0.973);
   vec3 groundShaded = ground * globeShade;
@@ -2371,7 +2425,7 @@ vec4 shadeFluid(vec4 dye, float dark, float rimCov, float rimSoft, float globeSh
 }`;
 
 const SAMPLE_CLAMPED_GLSL = `
-vec4 sampleDyeClamped(sampler2D tex, vec2 uv, float res, int filt, float mag) {
+vec4 sampleDyeClamped(sampler2D tex, vec2 uv, float res, int filt, float mag, float ppt, float simTime) {
   float eps = 0.5 / res;
   if (filt == 1) return clamp(textureLod(tex, clamp(uv, vec2(eps), vec2(1.0 - eps)), 0.0), vec4(0.0), vec4(1.0));
   vec2 samplePos = uv * res;
@@ -2405,6 +2459,19 @@ vec4 sampleDyeClamped(sampler2D tex, vec2 uv, float res, int filt, float mag) {
     vec4 nbMax = max(t2, max(max(t0, t4), max(t1, t3)));
     vec4 nbAvg = 0.25 * (t0 + t1 + t3 + t4);
     resCol = clamp(resCol + (0.52 * mag) * (t2 - nbAvg), nbMin, nbMax);
+    if (ppt > 1.35) {
+      float dyeGrad = length(t4.rgb - t0.rgb) + length(t3.rgb - t1.rgb) + abs(t4.a - t0.a) + abs(t3.a - t1.a);
+      float edgeFade = smoothstep(0.0, 0.025, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+      float act = smoothstep(0.03, 0.26, dyeGrad) * edgeFade;
+      if (act > 0.004) {
+        vec3 ms = msCascade(uv, res, ppt, simTime, act);
+        if (dot(ms.xy, ms.xy) > 1e-12) {
+          vec4 adv = textureLod(tex, clamp(uv + ms.xy, lo, hi), 0.0);
+          resCol = mix(resCol, adv, 0.65);
+          if (resCol.a > 0.04) resCol.rgb = clamp(resCol.rgb * (1.0 + 0.14 * ms.z), vec3(0.0), vec3(1.0));
+        }
+      }
+    }
   }
   return clamp(resCol, vec4(0.0), vec4(1.0));
 }`;
@@ -2496,9 +2563,10 @@ uniform vec2 uDomCenter;
 uniform vec2 uDomHalf;
 uniform int uDyeRes;
 uniform int uFilter;
+uniform float uSimTime;
 ` + CUSP_DISPLAY_UNIFORMS_GLSL + `
 out vec4 o;
-` + HYP_GLSL + FOLD_H_DISPLAY_GLSL + SAMPLE_CLAMPED_GLSL + CUSP_DISPLAY_GLSL + SHADE_FLUID_GLSL + `
+` + HYP_GLSL + FOLD_H_DISPLAY_GLSL + SHADE_FLUID_GLSL + SAMPLE_CLAMPED_GLSL + CUSP_DISPLAY_GLSL + `
 float tapPhaseH() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
 }
@@ -2540,14 +2608,15 @@ void main() {
         if (best < 0) break;
         qs = overWallFast(qs, best);
       }
-      dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(qs), uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0), qs);
+      dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(qs), uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0, 0.0, 0.0), qs);
     }
     dye /= float(taps);
   } else {
     vec3 q = foldHypQ(pos, uChart, uUhp, uCenter, uRpx, uPicToDom, uWallCount, uMaxFoldSteps, uInradiusCosh);
     vec2 uvDom = zToUv(toDisc(q), uDomCenter, uDomHalf);
     float mag = uFilter == 0 ? viewMagFromUv(uvDom, float(uDyeRes)) : 0.0;
-    dye = blendCuspInkH(sampleDyeClamped(uDye, uvDom, float(uDyeRes), uFilter, mag), q);
+    float ppt = uFilter == 0 ? viewPptFromUv(uvDom, float(uDyeRes)) : 0.0;
+    dye = blendCuspInkH(sampleDyeClamped(uDye, uvDom, float(uDyeRes), uFilter, mag, ppt, uSimTime), q);
     float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
     o = shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask, mag);
     return;
@@ -2581,9 +2650,10 @@ uniform vec2 uDomCenter;
 uniform vec2 uDomHalf;
 uniform int uDyeRes;
 uniform int uFilter;
+uniform float uSimTime;
 ` + CUSP_DISPLAY_UNIFORMS_GLSL + `
 out vec4 o;
-` + HYP_GLSL + FOLD_H_DISPLAY_GLSL + SAMPLE_CLAMPED_GLSL + CUSP_DISPLAY_GLSL + SHADE_FLUID_GLSL + `
+` + HYP_GLSL + FOLD_H_DISPLAY_GLSL + SHADE_FLUID_GLSL + SAMPLE_CLAMPED_GLSL + CUSP_DISPLAY_GLSL + `
 float tapPhaseHFast() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
 }
@@ -2619,7 +2689,7 @@ void main() {
     }
     if (foldSteps >= uMaxFoldSteps) {
       // Non-converged deep rim/cusp speck: sample once rather than stalling the SIMD warp for taps x maxFoldSteps.
-      dye = blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(q), uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0), q);
+      dye = blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(q), uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0, 0.0, 0.0), q);
     } else {
       vec2 endXY = mix(q.xy, qp.xy, uOpen);
       qp = vec3(endXY, sqrt(1.0 + dot(endXY, endXY)));
@@ -2633,7 +2703,7 @@ void main() {
           vec3 v = mix(q, qp, a);
           float s = sqrt(max(1e-6, v.z * v.z - dot(v.xy, v.xy)));
           vec2 zTap = v.xy / (s + v.z);
-          dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(zTap, uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0), v / s);
+          dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(zTap, uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0, 0.0, 0.0), v / s);
         }
       } else {
         // Incremental geodesic marching: advance cur toward qp tap-by-tap, crossing each wall along the shutter arc once total.
@@ -2657,7 +2727,7 @@ void main() {
             qp = vec3(pxy, sqrt(1.0 + dot(pxy, pxy)));
             subUsed++;
           }
-          dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(q), uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0), q);
+          dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(q), uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0, 0.0, 0.0), q);
         }
       }
       dye *= invTaps;
@@ -2666,7 +2736,8 @@ void main() {
     vec3 q = foldHypQ(pos, uChart, uUhp, uCenter, uRpx, uPicToDom, uWallCount, uMaxFoldSteps, uInradiusCosh);
     vec2 uvDom = zToUv(toDisc(q), uDomCenter, uDomHalf);
     float mag = uFilter == 0 ? viewMagFromUv(uvDom, float(uDyeRes)) : 0.0;
-    dye = blendCuspInkH(sampleDyeClamped(uDye, uvDom, float(uDyeRes), uFilter, mag), q);
+    float ppt = uFilter == 0 ? viewPptFromUv(uvDom, float(uDyeRes)) : 0.0;
+    dye = blendCuspInkH(sampleDyeClamped(uDye, uvDom, float(uDyeRes), uFilter, mag, ppt, uSimTime), q);
     float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
     o = shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask, mag);
     return;
@@ -2746,9 +2817,10 @@ uniform vec2 uInvPxScale;
 uniform float uDark;
 uniform int uDyeRes;
 uniform int uFilter;
+uniform float uSimTime;
 ` + CUSP_DISPLAY_UNIFORMS_GLSL + `
 out vec4 o;
-` + SAMPLE_CLAMPED_GLSL + CUSP_DISPLAY_GLSL + SHADE_FLUID_GLSL + `
+` + SHADE_FLUID_GLSL + SAMPLE_CLAMPED_GLSL + CUSP_DISPLAY_GLSL + `
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
   float distRim = uChart == 1 ? (pos.y - uUhp.x) : (length(pos - uCenter) - uRpx);
@@ -2757,6 +2829,7 @@ void main() {
   float rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
   vec4 uvRec = texelFetch(uDisplayUv, ivec2(gl_FragCoord.xy), 0);
   float mag = uFilter == 0 ? viewMagFromUv(uvRec.xy, float(uDyeRes)) : 0.0;
+  float ppt = uFilter == 0 ? viewPptFromUv(uvRec.xy, float(uDyeRes)) : 0.0;
   vec4 dye;
   if (uCuspCount > 0 && uvRec.z >= 0.0) {
     int cIdx = clamp(int(floor(uvRec.z)), 0, 3);
@@ -2769,11 +2842,11 @@ void main() {
     if (w >= 0.9999) {
       dye = cInk;
     } else {
-      vec4 base = sampleDyeClamped(uDye, uvRec.xy, float(uDyeRes), uFilter, mag);
+      vec4 base = sampleDyeClamped(uDye, uvRec.xy, float(uDyeRes), uFilter, mag, ppt, uSimTime);
       dye = mix(base, cInk, w);
     }
   } else {
-    dye = sampleDyeClamped(uDye, uvRec.xy, float(uDyeRes), uFilter, mag);
+    dye = sampleDyeClamped(uDye, uvRec.xy, float(uDyeRes), uFilter, mag, ppt, uSimTime);
   }
   float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
   o = shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, specMask, mag);
@@ -2812,6 +2885,7 @@ uniform float uOpen;
 uniform int uTaps;
 uniform float uTurn;
 uniform vec3 uRosette;
+uniform float uSimTime;
 out vec4 o;
 ` + SHADE_FLUID_GLSL + `
 // A rosette is one square of the plane and no more: is this point of the lattice's own measure beyond it?
@@ -2821,7 +2895,38 @@ bool beyondRosette(vec2 uv) {
 float tapPhaseE() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
 }
-vec4 sampleDyeE(sampler2D tex, vec2 uv, float res, int frieze, int filt, float mag) {
+vec2 foldSymEWithSeam(vec2 uvLat, int frieze, out float seamFade) {
+  vec2 bestUv = uvLat;
+  seamFade = 1.0;
+  if (uSymCount > 1) {
+    float bestD2 = 1e9;
+    float secondD2 = 1e9;
+    for (int k = 0; k < 12; k++) {
+      if (k >= uSymCount) break;
+      vec4 M = uSymM[k];
+      vec2 t = uSymT[k];
+      vec2 uvk = vec2(M.x * uvLat.x + M.y * uvLat.y + t.x, M.z * uvLat.x + M.w * uvLat.y + t.y);
+      uvk.x = fract(uvk.x);
+      if (frieze == 0) uvk.y = fract(uvk.y);
+      else uvk.y = clamp(uvk.y, 0.001, 0.999);
+      vec2 duv = uvk - uDomCenter;
+      duv.x -= floor(duv.x + 0.5);
+      if (frieze == 0) duv.y -= floor(duv.y + 0.5);
+      vec2 dc = duv.x * uE1 + duv.y * uE2;
+      float d2 = dot(dc, dc);
+      if (d2 < bestD2) {
+        secondD2 = bestD2;
+        bestD2 = d2;
+        bestUv = uvk;
+      } else if (d2 < secondD2) {
+        secondD2 = d2;
+      }
+    }
+    seamFade = smoothstep(0.0, 0.025, sqrt(max(0.0, secondD2)) - sqrt(max(0.0, bestD2)));
+  }
+  return bestUv;
+}
+vec4 sampleDyeE(sampler2D tex, vec2 uv, float res, int frieze, int filt, float mag, float ppt, float simTime, vec2 symUv, float seamFade) {
   float eps = 0.5 / res;
   if (filt == 1) {
     vec2 tc = frieze != 0 ? vec2(uv.x, clamp(uv.y, eps, 1.0 - eps)) : uv;
@@ -2868,33 +2973,27 @@ vec4 sampleDyeE(sampler2D tex, vec2 uv, float res, int frieze, int filt, float m
     vec4 nbMax = max(t2, max(max(t0, t4), max(t1, t3)));
     vec4 nbAvg = 0.25 * (t0 + t1 + t3 + t4);
     resCol = clamp(resCol + (0.52 * mag) * (t2 - nbAvg), nbMin, nbMax);
+    if (ppt > 1.35 && seamFade > 0.004 && uRosette.x <= 0.0) {
+      float dyeGrad = length(t4.rgb - t0.rgb) + length(t3.rgb - t1.rgb) + abs(t4.a - t0.a) + abs(t3.a - t1.a);
+      float yFade = frieze != 0 ? smoothstep(0.0, 0.05, min(symUv.y, 1.0 - symUv.y)) : 1.0;
+      float act = smoothstep(0.03, 0.26, dyeGrad) * seamFade * yFade;
+      if (act > 0.004) {
+        vec3 ms = msCascade(symUv, res, ppt, simTime, act);
+        if (dot(ms.xy, ms.xy) > 1e-12) {
+          vec2 wuv = symUv + ms.xy;
+          if (frieze != 0) wuv.y = clamp(wuv.y, eps, 1.0 - eps);
+          vec4 adv = textureLod(tex, wuv, 0.0);
+          resCol = mix(resCol, adv, 0.65);
+          if (resCol.a > 0.04) resCol.rgb = clamp(resCol.rgb * (1.0 + 0.14 * ms.z), vec3(0.0), vec3(1.0));
+        }
+      }
+    }
   }
   return clamp(resCol, vec4(0.0), vec4(1.0));
 }
 vec2 foldSymE(vec2 uvLat, int frieze) {
-  vec2 bestUv = uvLat;
-  if (uSymCount > 1) {
-    float bestD2 = 1e9;
-    for (int k = 0; k < 12; k++) {
-      if (k >= uSymCount) break;
-      vec4 M = uSymM[k];
-      vec2 t = uSymT[k];
-      vec2 uvk = vec2(M.x * uvLat.x + M.y * uvLat.y + t.x, M.z * uvLat.x + M.w * uvLat.y + t.y);
-      uvk.x = fract(uvk.x);
-      if (frieze == 0) uvk.y = fract(uvk.y);
-      else uvk.y = clamp(uvk.y, 0.001, 0.999);
-      vec2 duv = uvk - uDomCenter;
-      duv.x -= floor(duv.x + 0.5);
-      if (frieze == 0) duv.y -= floor(duv.y + 0.5);
-      vec2 dc = duv.x * uE1 + duv.y * uE2;
-      float d2 = dot(dc, dc);
-      if (d2 < bestD2) {
-        bestD2 = d2;
-        bestUv = uvk;
-      }
-    }
-  }
-  return bestUv;
+  float sf;
+  return foldSymEWithSeam(uvLat, frieze, sf);
 }
 void main() {
   float rimCov = 1.0;
@@ -2908,6 +3007,7 @@ void main() {
       uScreenToUvY.x * gl_FragCoord.x + uScreenToUvY.y * gl_FragCoord.y + uScreenToUvY.z
     );
     float magE = (taps <= 1 && uFilter == 0) ? viewMagFromUv(uv0, float(uDyeRes)) : 0.0;
+    float pptE = (taps <= 1 && uFilter == 0) ? viewPptFromUv(uv0, float(uDyeRes)) : 0.0;
     if (taps > 1) {
       vec2 uvP = vec2(
         uScreenToUvXp.x * gl_FragCoord.x + uScreenToUvXp.y * gl_FragCoord.y + uScreenToUvXp.z,
@@ -2918,12 +3018,16 @@ void main() {
         vec2 uvRaw = mix(uv0, uvP, uOpen * (float(j) + ph) / float(taps));
         if (beyondRosette(uvRaw)) continue;
         vec2 uvl = fract(uvRaw);
-        dye += sampleDyeE(uDye, uSkipSymFold != 0 ? uvl : foldSymE(uvl, 0), float(uDyeRes), 0, uFilter, 0.0);
+        vec2 su = uSkipSymFold != 0 ? uvl : foldSymE(uvl, 0);
+        dye += sampleDyeE(uDye, su, float(uDyeRes), 0, uFilter, 0.0, 0.0, 0.0, su, 0.0);
       }
       dye /= float(taps);
     } else if (!beyondRosette(uv0)) {
       vec2 uvl = fract(uv0);
-      dye = sampleDyeE(uDye, uSkipSymFold != 0 ? uvl : foldSymE(uvl, 0), float(uDyeRes), 0, uFilter, magE);
+      float sf = 1.0;
+      vec2 symUv = (pptE > 1.35 || uSkipSymFold == 0) ? foldSymEWithSeam(uvl, 0, sf) : uvl;
+      vec2 baseUv = uSkipSymFold != 0 ? uvl : symUv;
+      dye = sampleDyeE(uDye, baseUv, float(uDyeRes), 0, uFilter, magE, pptE, uSimTime, symUv, sf);
     }
     o = shadeFluid(dye, uDark, 1.0, 1.0, 1.0, 1.0, magE);
     return;
@@ -2943,13 +3047,19 @@ void main() {
       if (j >= taps) break;
       vec2 xj = mix(xm, xp, uOpen * (float(j) + ph) / float(taps));
       vec2 uvl = vec2(fract(uInv.x * xj.x + uInv.y * xj.y), clamp(uInv.z * xj.x + uInv.w * xj.y + 0.5, 0.001, 0.999));
-      dye += sampleDyeE(uDye, uSkipSymFold != 0 ? uvl : foldSymE(uvl, 1), float(uDyeRes), 1, uFilter, 0.0);
+      vec2 su = uSkipSymFold != 0 ? uvl : foldSymE(uvl, 1);
+      dye += sampleDyeE(uDye, su, float(uDyeRes), 1, uFilter, 0.0, 0.0, 0.0, su, 0.0);
     }
     dye /= float(taps);
   } else {
-    vec2 uvl = vec2(fract(uInv.x * xm.x + uInv.y * xm.y), clamp(uInv.z * xm.x + uInv.w * xm.y + 0.5, 0.001, 0.999));
-    magF = uFilter == 0 ? viewMagFromUv(uvl, float(uDyeRes)) : 0.0;
-    dye = sampleDyeE(uDye, uSkipSymFold != 0 ? uvl : foldSymE(uvl, 1), float(uDyeRes), 1, uFilter, magF);
+    vec2 uvRaw = vec2(uInv.x * xm.x + uInv.y * xm.y, clamp(uInv.z * xm.x + uInv.w * xm.y + 0.5, 0.001, 0.999));
+    vec2 uvl = vec2(fract(uvRaw.x), uvRaw.y);
+    magF = uFilter == 0 ? viewMagFromUv(uvRaw, float(uDyeRes)) : 0.0;
+    float pptF = uFilter == 0 ? viewPptFromUv(uvRaw, float(uDyeRes)) : 0.0;
+    float sf = 1.0;
+    vec2 symUv = (pptF > 1.35 || uSkipSymFold == 0) ? foldSymEWithSeam(uvl, 1, sf) : uvl;
+    vec2 baseUv = uSkipSymFold != 0 ? uvl : symUv;
+    dye = sampleDyeE(uDye, baseUv, float(uDyeRes), 1, uFilter, magF, pptF, uSimTime, symUv, sf);
   }
   o = shadeFluid(dye, uDark, rimCov, rimSoft, 1.0, 1.0, magF);
 }`;
@@ -3308,13 +3418,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       lost: false,
       awake: false,
       mode: currentDomain ? currentDomain.kind : null,
-      simRes: isSphere ? SPHERE_SIM_FACE_RES : SIM_RES,
+      simRes: isSphere ? (sphereGL ? sphereGL.simFaceRes : SPHERE_SIM_FACE_RES) : SIM_RES,
       dyeRes: isSphere ? 2 * SPHERE_DYE_FACE_RES : DYE_RES,
       pressureIters: isSphere ? (sphereGL ? sphereGL.pressureIters : (isPhone ? 12 : 14)) : PRESSURE_ITERS,
       maxFoldSteps: MAX_FOLD_STEPS,
       ...(isSphere ? {
         sphereSolver: 'cubemap',
-        sphereSimFaceRes: SPHERE_SIM_FACE_RES,
+        sphereSimFaceRes: sphereGL ? sphereGL.simFaceRes : SPHERE_SIM_FACE_RES,
         sphereDyeFaceRes: SPHERE_DYE_FACE_RES,
         sphereMrtWidth: sphereGL && typeof sphereGL.mrtWidth === 'function' ? sphereGL.mrtWidth() : 0,
       } : {}),
@@ -3377,6 +3487,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let activeWant = false;
   let simFormatName = 'none';
   let lastRenderArgs = null;
+  let lastRenderChart = 'disc';
+  let lastRenderZoom = 1;
   let shutTurn = 0, renderCount = 0, shutCount = 0, lastShut = null;      // (the shutter: fluid-gl's render, `before`)
   let velFmtNow = null, scalarFmtNow = null, dyeFmtNow = null, lutFmtNow = null; // (the formats the grids were made in)
   let lastCanvasW = 0;
@@ -3567,12 +3679,21 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     };
   }
 
-  /** The ink's grid, made anew at another size (what was on it is gone). True when it changed. */
-  function setDyeGrid(res) {
+  /** The ink's grid, made anew at another size (preserving live ink/sparks when `preserve` is true). True when it changed. */
+  function setDyeGrid(res, preserve = false) {
     if (!gl || !ready || lost || res === DYE_RES) return false;
-    for (const f of [dyeFbo.read, dyeFbo.write, dyeTmpFbo, foldDyeFbo]) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); }
+    const canKeep = !!(preserve && dyeFbo && remapP && currentDomain && (currentDomain.kind === 'H' || currentDomain.kind === 'E'));
+    const oldDyeRead = canKeep ? dyeFbo.read : null;
+    const oldSparkInk = (canKeep && sparkOk && sparkInkFbo && sparkGlowUntil > 0) ? sparkInkFbo : null;
+
+    if (canKeep) {
+      for (const f of [dyeFbo.write, dyeTmpFbo, foldDyeFbo]) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); }
+    } else {
+      for (const f of [dyeFbo.read, dyeFbo.write, dyeTmpFbo, foldDyeFbo]) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); }
+    }
     lastWrittenFbo = null;
     lastWrittenIsFloat = false;
+    staticUvValid = false;
     DYE_RES = res;
     dyeFbo = createDoubleFbo(DYE_RES, DYE_RES, dyeFmtNow.internal, dyeFmtNow.format, dyeFmtNow.type, dyeFmtNow.filter);
     dyeTmpFbo = createFbo(DYE_RES, DYE_RES, dyeFmtNow.internal, dyeFmtNow.format, dyeFmtNow.type, dyeFmtNow.filter);
@@ -3580,11 +3701,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     if (sparkOk) {
       // (a card that will not make them leaves the Jets without sparks, not the page without ink)
       try {
-        for (const f of [sparkInkFbo, litFbo]) { if (f) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); } }
+        if (litFbo) { gl.deleteFramebuffer(litFbo.fbo); gl.deleteTexture(litFbo.tex); }
+        if (sparkInkFbo && sparkInkFbo !== oldSparkInk) { gl.deleteFramebuffer(sparkInkFbo.fbo); gl.deleteTexture(sparkInkFbo.tex); }
         sparkInkFbo = litFbo = null;
         sparkInkFbo = createFbo(DYE_RES, DYE_RES, dyeFmtNow.internal, dyeFmtNow.format, dyeFmtNow.type, dyeFmtNow.filter);
         litFbo = createFbo(DYE_RES, DYE_RES, dyeFmtNow.internal, dyeFmtNow.format, dyeFmtNow.type, dyeFmtNow.filter);
-        sparkKill();
+        if (!canKeep) sparkKill();
+        else sparkLit = false;
       } catch {
         sparkOk = false;
         sparkLit = false;
@@ -3596,7 +3719,47 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     currentWrapS = currentWrapT = -1;
     setSimWrap(ws, wt);
     curVpW = 0; curVpH = 0;
+
+    if (canKeep && oldDyeRead) {
+      setPassState();
+      gl.useProgram(remapP.prog);
+      if (remapP.u.uMode !== undefined && remapP.u.uMode !== null) gl.uniform1i(remapP.u.uMode, 1);
+      if (remapP.u.uEuclidU !== undefined && remapP.u.uEuclidU !== null) gl.uniform4f(remapP.u.uEuclidU, 1, 0, 0, 1);
+      gl.uniform1i(remapP.u.uIsVel, 0);
+      gl.uniform1i(remapP.u.uRes, DYE_RES);
+      gl.uniform1i(remapP.u.uSrc, oldDyeRead.attach(0));
+      blit(dyeFbo.read.fbo, DYE_RES, DYE_RES);
+      if (oldSparkInk && sparkOk && sparkInkFbo) {
+        gl.uniform1i(remapP.u.uSrc, oldSparkInk.attach(0));
+        blit(sparkInkFbo.fbo, DYE_RES, DYE_RES);
+      }
+      gl.deleteFramebuffer(oldDyeRead.fbo);
+      gl.deleteTexture(oldDyeRead.tex);
+      if (oldSparkInk) {
+        gl.deleteFramebuffer(oldSparkInk.fbo);
+        gl.deleteTexture(oldSparkInk.tex);
+      }
+      bakeFoldDyeOnly(currentDomain);
+    }
     return true;
+  }
+
+  function wantAdaptiveDyeRes(domain, chart = 'disc', zoom = 1) {
+    if (!domain || domain.kind === 'S') return DYE_RES_FLAT;
+    if (isPhone) {
+      return (domain.kind === 'E' && !domain.frieze && readKnob('fluid.displayFilter') !== 'bilinear')
+        ? 384
+        : DYE_RES_FLAT;
+    }
+    if (readKnob('fluid.displayFilter') === 'bilinear' || readKnob('fluid.stepRate') === 2) {
+      return DYE_RES_FLAT;
+    }
+    const wantZoomHi = DYE_RES >= 1024 ? (zoom >= 1.55) : (zoom >= 1.75);
+    const dh = domain.domHalf;
+    const maxH = dh ? Math.max(dh[0], dh[1]) : Math.max(domHx, domHy);
+    const wantWideChartHi = domain.kind === 'H'
+      && ((chart === 'klein' && maxH >= 0.72) || (chart === 'uhp' && maxH >= 0.85));
+    return (wantZoomHi || wantWideChartHi) ? 1024 : DYE_RES_FLAT;
   }
 
   function setSimWrap(wrapS, wrapT = wrapS) {
@@ -4237,6 +4400,22 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     gl.uniform1i(bakeFoldP.u.uIsVel, 1);
     blit(foldSimFbo.fbo, SIM_RES, SIM_RES);
 
+    gl.uniform1i(bakeFoldP.u.uRes, DYE_RES);
+    gl.uniform1i(bakeFoldP.u.uIsVel, 0);
+    blit(foldDyeFbo.fbo, DYE_RES, DYE_RES);
+  }
+
+  function bakeFoldDyeOnly(domain) {
+    const isE = domain.kind === 'E';
+    const wallCount = isE ? 0 : Math.min(MAX_FLUID_WALLS, domain.walls ? domain.walls.length : 0);
+    const fastBake = !!flag('fluid.fastDomainBake');
+    gl.useProgram(bakeFoldP.prog);
+    setDomainModeUniforms(bakeFoldP.u);
+    gl.uniform1i(bakeFoldP.u.uWallCount, wallCount);
+    gl.uniform1i(bakeFoldP.u.uMaxFoldSteps, MAX_FOLD_STEPS);
+    if (bakeFoldP.u.uInradiusCosh !== undefined && bakeFoldP.u.uInradiusCosh !== null) {
+      gl.uniform1f(bakeFoldP.u.uInradiusCosh, fastBake ? inradiusCosh : 0.0);
+    }
     gl.uniform1i(bakeFoldP.u.uRes, DYE_RES);
     gl.uniform1i(bakeFoldP.u.uIsVel, 0);
     blit(foldDyeFbo.fbo, DYE_RES, DYE_RES);
@@ -5222,18 +5401,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         return;
       }
       const oldDomain = currentDomain;
-      if (domain.kind !== 'S') {
-        // Flagship phones (not mobile_low bilinear tier) render non-frieze Euclidean wallpapers (e.g. *632, 632)
-        // at 384x384 (2.25x pixels vs 256x256) for crisp phone Jets quality (Hi-Q 2026-12-05 11:17);
-        // desktop stays at 512 and mobile_low (Pixel 6 Mali-G78) stays at 256.
-        const wantDyeRes = (isPhone && domain.kind === 'E' && !domain.frieze && readKnob('fluid.displayFilter') !== 'bilinear')
-          ? 384
-          : DYE_RES_FLAT;
-        setDyeGrid(wantDyeRes);
-      }
       const canPreserveH = !!(preserve && oldDomain && oldDomain.kind === 'H' && domain.kind === 'H');
       const canPreserveE = !!(preserve && oldDomain && oldDomain.kind === 'E' && domain.kind === 'E');
       const canPreserveS = !!(preserve && oldDomain && oldDomain.kind === 'S' && domain.kind === 'S' && oldDomain.key === domain.key);
+      if (domain.kind !== 'S') {
+        const wantDyeRes = wantAdaptiveDyeRes(domain, lastRenderChart, lastRenderZoom);
+        setDyeGrid(wantDyeRes, canPreserveH || canPreserveE);
+      }
       if (!(canPreserveE && !!oldDomain.frieze === !!domain.frieze)) sparkKill();
       domainSeq++;
       staticUvValid = false;
@@ -5278,7 +5452,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         currentDomain = domain;
         syncDomainCache(domain);
         const sg = ensureSphereGL();
-        if (sg) sg.setDomain(domain, { preserve: canPreserveS });
+        const lowTier = readKnob('fluid.displayFilter') === 'bilinear' || readKnob('fluid.stepRate') === 2;
+        if (sg) sg.setDomain(domain, { preserve: canPreserveS, lowTier });
         curVpW = 0;
         curVpH = 0;
         if (!canPreserveS) {
@@ -5766,6 +5941,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         }
 
         const zoom = Number.isFinite(args.zoom) && args.zoom > 0 ? args.zoom : 1;
+        lastRenderChart = chart;
+        lastRenderZoom = zoom;
         const G = chartGeom(chart, W, H, uhpAngle, zoom);
         const cx = args.cx ?? G.cx;
         const cy = args.cy ?? G.cy;
@@ -5774,6 +5951,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const curDpr = wPx / W;
 
         setPassState();
+        if (currentDomain.kind !== 'S') {
+          const wantDyeRes = wantAdaptiveDyeRes(currentDomain, chart, zoom);
+          if (wantDyeRes !== DYE_RES) {
+            setDyeGrid(wantDyeRes, true);
+            setPassState();
+          }
+        }
 
         // The shutter: `before` is what picToDom was a frame ago (in this frame's copy of the domain), `open` the part
         // of the way back to it that the frame is exposed over, `taps` how many exposures are taken.
@@ -5819,6 +6003,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             nTaps,
             open: shutOpen,
             turn: turnVal,
+            filter: useBilinear,
+            simTime,
           });
           curVpW = wPx;
           curVpH = hPx;
@@ -5963,6 +6149,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           gl.uniform2f(displayEP.u.uInvPxScale, invPxX, invPxY);
           gl.uniform1f(displayEP.u.uDark, dark ? 1.0 : 0.0);
           gl.uniform1i(displayEP.u.uFilter, shutFilter);
+          if (displayEP.u.uSimTime !== undefined && displayEP.u.uSimTime !== null) gl.uniform1f(displayEP.u.uSimTime, simTime);
           gl.uniform1f(displayEP.u.uScaleE, scaleE);
           gl.uniform4f(displayEP.u.uVi0, Vi[0], Vi[1], Vi[2], 0);
           gl.uniform4f(displayEP.u.uVi1, Vi[3], Vi[4], Vi[5], 0);
@@ -6175,6 +6362,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               gl.uniform1f(displayCachedHP.u.uDark, dark ? 1.0 : 0.0);
               gl.uniform1i(displayCachedHP.u.uDyeRes, DYE_RES);
               gl.uniform1i(displayCachedHP.u.uFilter, useBilinear);
+              if (displayCachedHP.u.uSimTime !== undefined && displayCachedHP.u.uSimTime !== null) gl.uniform1f(displayCachedHP.u.uSimTime, simTime);
             } else {
               const dispH = useFastShutter ? displayHFastP : displayHP;
               gl.useProgram(dispH.prog);
@@ -6198,6 +6386,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               gl.uniform2f(dispH.u.uDomHalf, domHx, domHy);
               gl.uniform1i(dispH.u.uDyeRes, DYE_RES);
               gl.uniform1i(dispH.u.uFilter, shutFilter);
+              if (dispH.u.uSimTime !== undefined && dispH.u.uSimTime !== null) gl.uniform1f(dispH.u.uSimTime, simTime);
               bindCuspDisplay(dispH.u, showCusps);
             }
             gl.bindVertexArray(emptyVao);

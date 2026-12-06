@@ -6,7 +6,7 @@
 // defaults preserve exact existing rendering and simulation behavior.
 
 import { buildFluidDomain, domainShapeKey, picToDomMatrix, picToDomBefore, strokeSplats, starterSplats } from './fluid-domain.js';
-import { createFluidGL } from './fluid-gl.js';
+import { createFluidGL, SPARK_EMITTERS } from './fluid-gl.js';
 import { buildJets, carryJets, easeJets, jetPackets, setJetLook, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
 import { fromDisc, mul, inv, apply, unitPt, dist } from './hyp.js';
 import { perf as defaultPerf } from './perf.js';
@@ -803,6 +803,43 @@ export function createFluidLoop(deps) {
   // ---- Paint callbacks wired to disc.js
   const isPainting = () => isFluidPrint() && !!fluidDomain && inkMode() === 'draw';
 
+  // Attach directional/radial sparkles to interactive user brush strokes in both Fluid and Jets Draw modes
+  // (Hi-Q 2026-12-05 15:35). Respects Tier-2 sparkOff and uses the last 4 emitter slots reserved from Jets.
+  function attachBrushSparks(splats, rgb, entry, pointerId, isTap = false) {
+    if (!splats || !splats.length || (entry && entry.dark)) return;
+    if (deps.getTier && deps.getTier() >= 2) return;
+    const onLight = !!(deps.isDark && !deps.isDark());
+    const w = 0.72;
+    const tint = onLight
+      ? [rgb[0] * 0.75, rgb[1] * 0.75, rgb[2] * 0.75]
+      : [rgb[0] + (1 - rgb[0]) * w, rgb[1] + (1 - rgb[1]) * w, rgb[2] + (1 - rgb[2]) * w];
+    const slot = Math.max(0, SPARK_EMITTERS - 4 + (Math.abs(pointerId | 0) & 3));
+    const idx = splats.length - 1;
+    const pk = splats[idx];
+    if (!pk || pk.kind === 'S') return;
+    let spd = 0;
+    if (pk.kind === 'E' && pk.v) spd = Math.hypot(pk.v[0], pk.v[1]);
+    else if (pk.kind === 'H' && pk.copies && pk.copies[0] && pk.copies[0].v) {
+      spd = Math.hypot(pk.copies[0].v[0], pk.copies[0].v[1]);
+    }
+    const r = pk.radius || (fluidDomain && fluidDomain.splatRadius) || 0.12;
+    const count = isTap ? 4 : Math.max(1, Math.min(4, Math.round(0.8 + splats.length * 0.55 + spd * 0.25)));
+    pk.sparks = count;
+    pk.sparkFrom = slot;
+    pk.sparkTint = tint;
+    pk.sparkSize = Math.max(0.006, Math.min(0.024, 0.20 * r));
+    if (isTap) {
+      pk.sparkRadial = 1;
+      pk.sparkRho = 0.38 * r;
+      pk.sparkKick = Math.min(1.1, 4.5 * r);
+      pk.sparkSpread = Math.PI;
+    } else {
+      pk.sparkRho = 0.55 * r;
+      pk.sparkKick = Math.min(3.4, 0.38 * spd + 3.0 * r);
+      pk.sparkSpread = 0.65;
+    }
+  }
+
   function applyPaintSegment(fromPt, toPt, pointerId) {
     const m = deps.getModel();
     if (!isFluidPrint() || inkMode() !== 'draw' || !m || !fluidGL.isActive()) return;
@@ -812,6 +849,7 @@ export function createFluidLoop(deps) {
     if (!entry) { entry = { dark: false, hue: nextPaintHue }; paintHue.set(pointerId, entry); }
     const rgb = fluidStrokeRgb(entry, true);
     const splats = strokeSplats(m, fluidDomain, fromPt, toPt, rgb, deps.getDisc().paintView());
+    attachBrushSparks(splats, rgb, entry, pointerId, false);
     for (const s of splats) fluidGL.queueSplat(s);
     paintSplatCount += splats.length;
   }
@@ -971,6 +1009,7 @@ export function createFluidLoop(deps) {
       }
     }
     const splats = strokeSplats(m, fluidDomain, pt, toPt, rgb, { ...pv, radiusScale: 1.15, forceScale: 1.25, maxSteps: 1 });
+    attachBrushSparks(splats, rgb, entry, pointerId, true);
     for (const s of splats) fluidGL.queueSplat(s);
     paintSplatCount += splats.length;
     reqFrame('fluid-tap');

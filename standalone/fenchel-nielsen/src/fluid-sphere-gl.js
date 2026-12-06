@@ -781,10 +781,71 @@ uniform float uDark;
 uniform float uOpen;
 uniform int uTaps;
 uniform float uTurn;
+uniform float uDyeFaceRes;
+uniform int uFilter;
+uniform float uSimTime;
 out vec4 o;
 ${PEIRCE_GLSL}
 float tapPhase() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
+}
+void sphereFrame(vec3 p, out vec3 e1, out vec3 e2) {
+  vec3 up = abs(p.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+  e1 = normalize(cross(up, p));
+  e2 = cross(p, e1);
+}
+vec4 sampleCubeCrisp(vec3 pWorld, float ppt) {
+  vec4 c0 = textureLod(uDyeCube, pWorld, 0.0);
+  if (uFilter != 0 || uDyeFaceRes <= 1.0) return c0;
+  vec3 ap = abs(pWorld);
+  float m = max(ap.x, max(ap.y, ap.z));
+  float h = (1.25 / uDyeFaceRes) * m;
+  vec3 e1, e2;
+  sphereFrame(pWorld, e1, e2);
+  vec4 c1 = textureLod(uDyeCube, normalize(pWorld + h * e1), 0.0);
+  vec4 c2 = textureLod(uDyeCube, normalize(pWorld - h * e1), 0.0);
+  vec4 c3 = textureLod(uDyeCube, normalize(pWorld + h * e2), 0.0);
+  vec4 c4 = textureLod(uDyeCube, normalize(pWorld - h * e2), 0.0);
+  vec4 avg = 0.25 * (c1 + c2 + c3 + c4);
+  vec4 cMin = min(c0, min(min(c1, c2), min(c3, c4)));
+  vec4 cMax = max(c0, max(max(c1, c2), max(c3, c4)));
+  float sharp = mix(0.32, 0.72, smoothstep(0.75, 2.2, ppt));
+  vec4 crisp = clamp(c0 + sharp * (c0 - avg), cMin, cMax);
+  // O(3)-exact intrinsic fine filament cascade when magnified (e.g. *532 / zoomed Stereo/Peirce):
+  // driven solely by O(3)-invariant local scalars (lum, chroma, gradient) & covariant gradient direction.
+  float magFade = smoothstep(1.25, 2.4, ppt);
+  if (magFade > 0.004) {
+    vec4 g1 = c1 - c2;
+    vec4 g2 = c3 - c4;
+    float gMag = length(g1.rgb) + length(g2.rgb) + abs(g1.a) + abs(g2.a);
+    float act = smoothstep(0.03, 0.25, gMag) * magFade;
+    if (act > 0.004) {
+      vec2 gVec = vec2(dot(g1.rgb, vec3(0.3, 0.6, 0.1)) + g1.a, dot(g2.rgb, vec3(0.3, 0.6, 0.1)) + g2.a);
+      float gl2 = dot(gVec, gVec);
+      if (gl2 > 1e-8) {
+        vec2 gDir = gVec * inversesqrt(gl2);
+        vec2 tDir = vec2(-gDir.y, gDir.x);
+        float lum0 = dot(c0.rgb, vec3(0.299, 0.587, 0.114));
+        float chroma = max(c0.r, max(c0.g, c0.b)) - min(c0.r, min(c0.g, c0.b));
+        float octScale = clamp(log2(max(1.0, ppt)), 0.0, 3.0);
+        float w1 = sin(16.0 * lum0 + 9.0 * chroma + 1.4 * uSimTime);
+        float w2 = sin(32.0 * lum0 - 15.0 * chroma - 2.2 * uSimTime);
+        float wave = mix(w1, 0.55 * w1 + 0.55 * w2, smoothstep(0.5, 2.0, octScale));
+        vec3 tanOff = (0.48 * h * act) * (wave * (tDir.x * e1 + tDir.y * e2) + 0.35 * (gDir.x * e1 + gDir.y * e2) * sign(dot(c0.rgb - avg.rgb, vec3(1.0))));
+        vec4 adv = textureLod(uDyeCube, normalize(pWorld + tanOff), 0.0);
+        crisp = clamp(mix(crisp, adv, 0.45 * act), cMin, cMax);
+        if (crisp.a > 0.04) crisp.rgb = clamp(crisp.rgb * (1.0 + 0.10 * wave * act), vec3(0.0), vec3(1.0));
+      }
+    }
+  }
+  return crisp;
+}
+float spherePpt(vec3 pWorld) {
+  vec3 ap = abs(pWorld);
+  float m = max(ap.x, max(ap.y, ap.z));
+  float angTexel = (2.0 / max(1.0, uDyeFaceRes)) * m;
+  float dp = length(fwidth(pWorld)) * 0.70710678;
+  return angTexel / max(1e-5, dp);
 }
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
@@ -797,6 +858,7 @@ void main() {
   float rimSoft = 1.0;
   float specMask = 1.0;
   float globeShade = 1.0;
+  float ppt = 1.0;
   vec4 dye = vec4(0.0);
 
   if (uSphereChart == 0) {
@@ -835,7 +897,8 @@ void main() {
       }
       dye /= max(1e-5, wSum);
     } else {
-      dye = textureLod(uDyeCube, pWorld, 0.0);
+      ppt = spherePpt(pWorld);
+      dye = sampleCubeCrisp(pWorld, ppt);
     }
     globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
   } else if (uSphereChart == 1) {
@@ -864,7 +927,8 @@ void main() {
       }
       dye /= max(1e-5, wSum);
     } else {
-      dye = textureLod(uDyeCube, pWorld, 0.0);
+      ppt = spherePpt(pWorld);
+      dye = sampleCubeCrisp(pWorld, ppt);
     }
   } else {
     vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
@@ -885,7 +949,8 @@ void main() {
       dye /= max(1e-5, wSum);
     } else {
       vec3 pWorld = normalize(uPicToDom * peirceToS2(baseZ - uPeircePan));
-      dye = textureLod(uDyeCube, pWorld, 0.0);
+      ppt = spherePpt(pWorld);
+      dye = sampleCubeCrisp(pWorld, ppt);
     }
   }
 
@@ -996,7 +1061,8 @@ function toColMajor3(M, out) {
 }
 
 export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf = null } = {}) {
-  const SIM_RES = isPhone ? SPHERE_SIM_RES_PHONE : SPHERE_SIM_RES_DESKTOP;
+  const BASE_SIM_RES = isPhone ? SPHERE_SIM_RES_PHONE : SPHERE_SIM_RES_DESKTOP;
+  let SIM_RES = BASE_SIM_RES;
   const DYE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP;
   const PRESSURE_ITERS = isPhone ? 12 : 14;
 
@@ -1439,12 +1505,45 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
   const displayP = compileProgram(SPHERE_DISPLAY_VS, DISPLAY_FS);
 
   const ownedVao = emptyVao || gl.createVertexArray();
-  const velCube = createDoubleCubeFbo(SIM_RES, vecFmt);
+  let velCube = createDoubleCubeFbo(SIM_RES, vecFmt);
   const dyeCube = createDoubleCubeFbo(DYE_RES, vecFmt, true);
   const dyeTmpCube = createCubeFbo(DYE_RES, vecFmt, true);
-  const pressureCube = createDoubleCubeFbo(SIM_RES, scalarFmt);
-  const divCube = createCubeFbo(SIM_RES, scalarNearestFmt);
-  const curlCube = createCubeFbo(SIM_RES, scalarFmt);
+  let pressureCube = createDoubleCubeFbo(SIM_RES, scalarFmt);
+  let divCube = createCubeFbo(SIM_RES, scalarNearestFmt);
+  let curlCube = createCubeFbo(SIM_RES, scalarFmt);
+
+  function deleteCube(c) {
+    if (!c) return;
+    for (let i = 0; i < 6; i++) gl.deleteFramebuffer(c.fbos[i]);
+    if (c.mrtFbos) for (let i = 0; i < c.mrtFbos.length; i++) gl.deleteFramebuffer(c.mrtFbos[i]);
+    if (c.mrt3Fbos) for (let i = 0; i < c.mrt3Fbos.length; i++) gl.deleteFramebuffer(c.mrt3Fbos[i]);
+    gl.deleteTexture(c.tex);
+  }
+
+  function setSimRes(wantRes) {
+    if (wantRes === SIM_RES) return false;
+    deleteCube(velCube.read); deleteCube(velCube.write);
+    deleteCube(pressureCube.read); deleteCube(pressureCube.write);
+    deleteCube(divCube); deleteCube(curlCube);
+    if (foldSimFaces) {
+      for (const f of foldSimFaces) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.tex); }
+      foldSimFaces = null;
+    }
+    if (foldSimArr) {
+      for (const fbo of foldSimArr.mrtFbos) gl.deleteFramebuffer(fbo);
+      gl.deleteTexture(foldSimArr.tex);
+      foldSimArr = null;
+    }
+    SIM_RES = wantRes;
+    velCube = createDoubleCubeFbo(SIM_RES, vecFmt);
+    pressureCube = createDoubleCubeFbo(SIM_RES, scalarFmt);
+    divCube = createCubeFbo(SIM_RES, scalarNearestFmt);
+    curlCube = createCubeFbo(SIM_RES, scalarFmt);
+    bakedSingleKey = null;
+    bakedMrtKey = null;
+    lastFbo = null;
+    return true;
+  }
 
   // Lazily allocated on first domain with |G| > 1 so bare sphere `1` allocates zero fold LUTs.
   let foldSimFaces = null;
@@ -1826,7 +1925,7 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
   }
 
   return {
-    simFaceRes: SIM_RES,
+    get simFaceRes() { return SIM_RES; },
     dyeFaceRes: DYE_RES,
     dyeRes: 2 * DYE_RES,
     pressureIters: PRESSURE_ITERS,
@@ -1837,8 +1936,19 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
     lastWrittenFbo: () => lastFbo,
     setPerf(p) { perfHooks = p || null; },
 
-    setDomain(domain, { preserve = false } = {}) {
+    setDomain(domain, { preserve = false, lowTier = false } = {}) {
       if (!domain || domain.kind !== 'S') return;
+      // High-order spherical orbifolds (|G| >= 24: *532, 532, *432, 432, *332, 3*2) have small tiles
+      // on S^2; lift cubemap velocity resolution from 96 -> 160 (desktop/iPad) or 64 -> 96 (flagship phone)
+      // for 2.78x finer vortices per tile while keeping Tier-2/lowTier at base resolution (Hi-Q 2026-12-05 15:38).
+      const G = Array.isArray(domain.group) ? domain.group.length : 1;
+      const wantSimRes = (!lowTier && G >= 24)
+        ? (isPhone ? 96 : 160)
+        : BASE_SIM_RES;
+      if (wantSimRes !== SIM_RES) {
+        setSimRes(wantSimRes);
+        preserve = false;
+      }
       currentDomain = domain;
       const mrtW = currentMrtWidth();
       bakeGroupAndFolds(domain, mrtW);
@@ -2068,7 +2178,7 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
       return true;
     },
 
-    render({ wPx, hPx, W, H, cx, cy, Rpx, chart = 'globe', zoom = 1, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, turn = 0 } = {}) {
+    render({ wPx, hPx, W, H, cx, cy, Rpx, chart = 'globe', zoom = 1, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, turn = 0, filter = 0, simTime = 0 } = {}) {
       if (!currentDomain) return false;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, wPx, hPx);
@@ -2097,6 +2207,9 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
       gl.uniform1i(displayP.u.uTaps, nTaps);
       gl.uniform1f(displayP.u.uOpen, open);
       gl.uniform1f(displayP.u.uTurn, turn);
+      if (displayP.u.uDyeFaceRes !== undefined && displayP.u.uDyeFaceRes !== null) gl.uniform1f(displayP.u.uDyeFaceRes, DYE_RES);
+      if (displayP.u.uFilter !== undefined && displayP.u.uFilter !== null) gl.uniform1i(displayP.u.uFilter, filter ? 1 : 0);
+      if (displayP.u.uSimTime !== undefined && displayP.u.uSimTime !== null) gl.uniform1f(displayP.u.uSimTime, simTime);
 
       const V = (picToDom && picToDom.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
       const Vt = [V[0], V[3], V[6], V[1], V[4], V[7], V[2], V[5], V[8]];
