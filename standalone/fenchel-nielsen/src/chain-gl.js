@@ -1864,6 +1864,15 @@ export const BLUR_MAX_SIDE = 800;
 export const PX_PER_CSS_MIN = 1.0;
 /** The blur's own scale on a canvas of wPx by hPx device pixels: its longer side is BLUR_MAX_SIDE at most. */
 export const blurCapOf = (wPx, hPx) => Math.min(1, BLUR_MAX_SIDE / Math.max(1, wPx, hPx));
+/** Tier-0 blur-FBO scale cap: keeps desktop/Retina blur near native density (<= 0.14 delta from 1.0) while Tiers 1-2 fall back to BLUR_MAX_SIDE. */
+export const tier0BlurCapOf = (wPx, hPx) => {
+  const maxSide = Math.max(1, wPx, hPx);
+  return Math.min(1, Math.max(BLUR_MAX_SIDE, Math.min(2800, Math.round(0.86 * maxSide))) / maxSide);
+};
+/** Scale uWmax into canonical Euclidean bake pixels so baked ribbons retain screen CSS thickness (e.g. o chain/plane on Play). */
+export const euclidBakeZoomOf = (zoom, scaleE, srgb, clear) => (
+  srgb && clear !== false ? Math.max(zoom, scaleE / 180) : zoom
+);
 /**
  * The scale of tier i (0, 1, 2) on a canvas of `dpr` device pixels to the CSS pixel, on top of `cap` (the blur's own
  * scale there: blurCapOf; 1 where the picture is not blurred): the tier's own, or as much more as keeps the picture at
@@ -2226,14 +2235,18 @@ export function createChainGL(overlayCanvas) {
     sharpAnchorSlot = null;
     sharpAnchorMeta = null;
     poolDpr = dpr;
+    const maxSide = Math.max(1, wPx, hPx);
     const blurCap = blurCapOf(wPx, hPx);
-    blurScales = DRS_TIERS.map((_, i) => tierScaleOf(i, dpr, blurCap));
+    const tier0Cap = tier0BlurCapOf(wPx, hPx);
+    const tier0MaxSide = Math.round(tier0Cap * maxSide);
+    blurScales = DRS_TIERS.map((_, i) => tierScaleOf(i, dpr, i === 0 ? tier0Cap : blurCap));
     sharpScales = DRS_TIERS.map((_, i) => tierScaleOf(i, dpr));
     if (flowBlur && flowBlur.prepareTiers) {
-      flowBlur.prepareTiers(wPx, hPx, blurScales, BLUR_MAX_SIDE);
+      flowBlur.prepareTiers(wPx, hPx, blurScales, tier0MaxSide);
     }
     for (let i = 0; i < DRS_TIERS.length; i++) {
-      ensureChartSlot(chartSlots, i, Math.round(wPx * blurCap * blurScales[i]), Math.round(hPx * blurCap * blurScales[i]), true, wantSharpSrgb, true);
+      const cap = i === 0 ? tier0Cap : blurCap;
+      ensureChartSlot(chartSlots, i, Math.round(wPx * cap * blurScales[i]), Math.round(hPx * cap * blurScales[i]), true, wantSharpSrgb, true);
       // (a tier that takes nothing off the picture needs no target of its own: the picture is drawn to the screen)
       if (i > 0 && sharpScales[i] < 1) {
         ensureChartSlot(sharpDrsSlots, i, Math.round(wPx * sharpScales[i]), Math.round(hPx * sharpScales[i]), false, false, true);
@@ -3457,7 +3470,7 @@ export function createChainGL(overlayCanvas) {
       lastBlurTaps = 0;
     }
 
-    lastDrsScale = useBlur ? blurScales[tierIdx] : sharpDrsSlot ? sharpScales[tierIdx] : 1.0;
+    lastDrsScale = useBlur ? targetW / wPx : sharpDrsSlot ? sharpScales[tierIdx] : 1.0;
     lastPxPerCss = dpr * (targetW / wPx);
     if (savedAnchor) {
       sharpAnchorSlot = activeChartSlot;
@@ -5091,7 +5104,7 @@ export function createChainGL(overlayCanvas) {
       levelGap: opts.levelGap || 0,
       commas: opts.commas || null,
       scaleE,
-      zoom,
+      zoom: isEuclid ? euclidBakeZoomOf(zoom, scaleE, opts.srgb, opts.clear) : zoom,
       lod: opts.lod || 0,
       sceneR: opts.sceneR || 0,
       useBlur: false,

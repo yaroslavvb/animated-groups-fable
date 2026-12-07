@@ -1538,6 +1538,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // mirror/crosscap/arc/glide lines, crown segments, and ideal dots; plus plain Weave, Kagome, Commas,
     // Ripples, and Pebbles during motion when enabled so Safari/WebKit avoids synchronous 2D->GL uploads.)
     const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
+    const showRungs = !marksOff && !(o.weave && o.weave.length) && !(o.commas && o.commas.polys && o.commas.polys.some(Boolean)) && (!o.print || o.print === 'chain') && !!(o.kind === 'H' && !over && sc.rungs && sc.rungs.length);
     if (!isFluid && chainGL && chainGL.isReady() && (o.kind === 'H' || o.kind === 'E') && !over) {
       const commonGLOpts = {
         W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, ground, edge, dark, ribbon: RIB,
@@ -1713,7 +1714,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           for (let i = 0; i < linesShown.length; i++) if (linesShown[i].mirror || linesShown[i].cross || linesShown[i].open) { hasLineArt = true; break; }
         }
       }
-      const hasRungs = !!(o.kind === 'H' && !over && sc.rungs && sc.rungs.length);
+      const hasRungs = showRungs;
       const hasSegs = !glDrewSegs && !over && !!(segsShown && segsShown.length);
       const hasPreview = !!(o.preview && o.preview.a);
       const hasIdeal = !glDrewIdeal && !!(o.kind === 'H' && idealShown && idealShown.length);
@@ -3105,8 +3106,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         ctx.lineWidth = mW; ctx.strokeStyle = mInk; ctx.stroke(p);
       }
     }
-    // Periodic waist rungs on elementary hyperbolic tubes (ff / f* / f×)
-    if (o.kind === 'H' && !over && sc.rungs && sc.rungs.length) {
+    // Periodic waist rungs on elementary hyperbolic tubes (ff / f* / f×, chain with marks on)
+    if (showRungs) {
       const rp = new Path2D();
       for (const rg of sc.rungs) {
         projectInto(G, rg.a, _proj); rp.moveTo(_proj[0], _proj[1]);

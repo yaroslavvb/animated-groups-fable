@@ -4515,7 +4515,7 @@ loop.configure({
         fidelity.noteTransition('drs-snap', {
           fromScale: fromDrs,
           toScale: toDrs,
-          abrupt: Math.abs(sc - prevNonFluidDrs) >= 0.35 && !fstate.moving,
+          abrupt: Math.abs(sc - prevNonFluidDrs) >= 0.35 && !(fstate.didMove || fstate.keepMoving || fstate.animating || fstate.restSnap || lastFrameBlurred),
         });
         if (skipLog && typeof skipLog.recordTierChange === 'function') {
           skipLog.recordTierChange({
