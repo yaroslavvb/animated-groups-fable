@@ -688,7 +688,7 @@ async function main() {
       page.evaluate((z) => {
         window.__turbulence.setTrackEdge(true);
         window.__turbulence.setLogZoom(z);
-        let st = window.__turbulence.stepFrames(120, 1 / 60);
+        let st = window.__turbulence.stepFrames(210, 1 / 60);
         const samples = [];
         let ms = window.__turbulence.measureStatistics();
         samples.push(ms);
