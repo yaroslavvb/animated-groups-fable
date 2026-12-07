@@ -476,12 +476,16 @@ function runNonFluidProbe() {
   if (loop.isInTick() || inTick || isFrameHandoverPending()) return false;
   if (fluidy() && fluid.hasDomain() && fluid.isActive() && shown2()) return false;
   const now = performance.now();
+  const isHypDisc = Boolean(m && m.kind === 'H' && activeChart() === 'disc');
   const glActive = !!(disc.isGlActive && disc.isGlActive());
   if (glActive) {
     const glProbe = disc.pollGlProbe ? disc.pollGlProbe() : null;
     if (glProbe && glProbe.buf) {
       lastNonFluidProbeAt = now;
-      fidelity.sampleCanvasPixels(glProbe.buf, glProbe.w, glProbe.h, { source: print ? print.kind : '' });
+      fidelity.sampleCanvasPixels(glProbe.buf, glProbe.w, glProbe.h, {
+        source: print ? print.kind : '',
+        isHyperbolicDisc: isHypDisc,
+      });
       return true;
     }
     return false;
@@ -500,7 +504,10 @@ function runNonFluidProbe() {
         probe2dCtx.drawImage(c2El, 0, 0, 32, 32);
         const img = probe2dCtx.getImageData(0, 0, 32, 32);
         lastNonFluidProbeAt = now;
-        fidelity.sampleCanvasPixels(img.data, 32, 32, { source: print ? print.kind : '' });
+        fidelity.sampleCanvasPixels(img.data, 32, 32, {
+          source: print ? print.kind : '',
+          isHyperbolicDisc: isHypDisc,
+        });
         return true;
       } catch { /* ignore tainted/empty canvas */ }
     }
@@ -4202,7 +4209,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   times.paint = performance.now() - t2;
   const jsFrame = times.scene + times.paint + times.weave + times.collars;
   if ((!!motion || disc.moving() || !!glide || !!playCtrl.getPlay()) && !builtCollars && times.collars === 0) {
-    lodGov.jsEma = lodGov.jsEma === 0 ? jsFrame : 0.25 * jsFrame + 0.75 * lodGov.jsEma;
+    lodGov.jsEma = 0.25 * jsFrame + 0.75 * lodGov.jsEma;
   }
   const li = disc.lodInfo ? disc.lodInfo() : { blurPasses: 0, drsScale: 1, patScale: 1 };
   const actualScale = Math.min(li.drsScale || 1, li.patScale || 1);
@@ -4653,8 +4660,10 @@ loop.registerStage('input.step', (ctx) => {
     }
     lodGov.velEma = vNorm > lodGov.velEma ? (0.7 * vNorm + 0.3 * lodGov.velEma) : (0.35 * vNorm + 0.65 * lodGov.velEma);
     lodGov.lastMotionAt = t;
-    if (lodGov.velEma >= 0.65 || lodGov.jsEma > 13.5) lodGov.drsTier = 2;
-    else if (lodGov.velEma >= 0.25 || lodGov.jsEma > 10.5 || (lodGov.drsTier === 2 && lodGov.velEma >= 0.45)) lodGov.drsTier = 1;
+    const govSnap = governor ? governor.snapshot() : qualityNow;
+    const lockDesktopDrs = !!(govSnap && govSnap.tier === 0 && (govSnap.gpuClass === 'desktop_high' || govSnap.mode === 'manual'));
+    if (lodGov.jsEma > 13.5 || (!lockDesktopDrs && lodGov.velEma >= 0.65)) lodGov.drsTier = 2;
+    else if (lodGov.jsEma > 10.5 || (!lockDesktopDrs && (lodGov.velEma >= 0.25 || (lodGov.drsTier === 2 && lodGov.velEma >= 0.45)))) lodGov.drsTier = 1;
     else lodGov.drsTier = 0;
     const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
     lodGov.lod = Math.max(0, Math.min(1, Math.max(lodGov.velEma, jsLod)));

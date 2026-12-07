@@ -13,6 +13,7 @@ import {
   tierScaleOf,
 } from '../src/chain-gl.js';
 import { createDisc } from '../src/disc.js';
+import { createFidelityTracker } from '../src/fidelity.js';
 import { defaultState, geometry } from '../src/tree.js';
 import { scene } from '../src/pattern.js';
 import { figuresFor } from '../src/commas.js';
@@ -163,4 +164,94 @@ test('page.js drs-snap abrupt guard uses valid fstate motion flags rather than n
   const src = fs.readFileSync(path.join(SRC_DIR, 'page.js'), 'utf8');
   assert.equal(/\bfstate\.moving\b/.test(src), false, 'page.js must not reference nonexistent fstate.moving');
   assert.match(src, /fstate\.didMove \|\| fstate\.keepMoving \|\| fstate\.animating \|\| fstate\.restSnap \|\| lastFrameBlurred/);
+});
+
+test('page.js keeps desktop_high Tier 0 locked against velocity-only DRS drops and damps initial jsEma spikes', () => {
+  const src = fs.readFileSync(path.join(SRC_DIR, 'page.js'), 'utf8');
+  assert.equal(src.includes('lodGov.jsEma = lodGov.jsEma === 0 ? jsFrame'), false);
+  assert.match(src, /lodGov\.jsEma = 0\.25 \* jsFrame \+ 0\.75 \* lodGov\.jsEma;/);
+  assert.match(src, /const lockDesktopDrs = !!\(govSnap && govSnap\.tier === 0 && \(govSnap\.gpuClass === 'desktop_high' \|\| govSnap\.mode === 'manual'\)\);/);
+});
+
+test('sampleCanvasPixels suppresses center-pixelated on hyperbolic disc while still detecting it elsewhere', () => {
+  const w = 32, h = 32;
+  const rgba = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      const inCenter = x >= 8 && x < 24 && y >= 8 && y < 24;
+      const v = inCenter
+        ? (((x >> 2) & 1) ? 140 : 120)
+        : ((((x >> 1) + (y >> 1)) & 1) ? 210 : 30);
+      rgba[idx] = rgba[idx + 1] = rgba[idx + 2] = v;
+      rgba[idx + 3] = 255;
+    }
+  }
+
+  let now = 5000;
+  const hypDisc = createFidelityTracker({ now: () => now });
+  for (let i = 0; i < 4; i++) {
+    now += 500;
+    hypDisc.sampleCanvasPixels(rgba, w, h, { t: now, source: 'scrolls', isHyperbolicDisc: true });
+  }
+  assert.equal(
+    hypDisc.get().anomalies.some((a) => a.kind === 'center-pixelated'),
+    false,
+    'hyperbolic disc must suppress center-pixelated',
+  );
+
+  now = 5000;
+  const nonDisc = createFidelityTracker({ now: () => now });
+  for (let i = 0; i < 4; i++) {
+    now += 500;
+    nonDisc.sampleCanvasPixels(rgba, w, h, { t: now, source: 'fluid-sphere', isHyperbolicDisc: false });
+  }
+  assert.equal(
+    nonDisc.get().anomalies.some((a) => a.kind === 'center-pixelated'),
+    true,
+    'non-disc pixelated center must still trigger center-pixelated',
+  );
+});
+
+test('evaluateVisualAnomalies suppresses center-seam on sparse light ground while keeping filled-canvas center-seam detection', () => {
+  const w = 32, h = 32;
+  const makeRows = (bg, flank, mid) => {
+    const rgba = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      const v = (y === 15 || y === 16) ? mid : (y >= 13 && y <= 18) ? flank : bg;
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        rgba[idx] = rgba[idx + 1] = rgba[idx + 2] = v;
+        rgba[idx + 3] = 255;
+      }
+    }
+    return rgba;
+  };
+
+  let now = 5000;
+  const lightFrieze = createFidelityTracker({ now: () => now });
+  const lightGrid = makeRows(250, 80, 250);
+  for (let i = 0; i < 3; i++) {
+    now += 500;
+    lightFrieze.sampleCanvasPixels(lightGrid, w, h, { t: now, source: 'chain' });
+  }
+  assert.ok(lightFrieze.get().spatial.seamScore >= 0.15, 'fixture triggers horizontal seamScore >= 0.15');
+  assert.equal(
+    lightFrieze.get().anomalies.some((a) => a.kind === 'center-seam'),
+    false,
+    'light-ground 1D frieze strip must not emit false center-seam',
+  );
+
+  now = 5000;
+  const darkSeam = createFidelityTracker({ now: () => now });
+  const darkGrid = makeRows(70, 70, 245);
+  for (let i = 0; i < 3; i++) {
+    now += 500;
+    darkSeam.sampleCanvasPixels(darkGrid, w, h, { t: now, source: 'scrolls' });
+  }
+  assert.equal(
+    darkSeam.get().anomalies.some((a) => a.kind === 'center-seam'),
+    true,
+    'dark/filled pattern center seam must still trigger center-seam',
+  );
 });

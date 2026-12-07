@@ -768,7 +768,8 @@ export function createFidelityTracker({
       centerBlurStreak = 0;
     }
 
-    if (st.seamScore >= 0.15) {
+    const isLightSparseGround = st.lumaMean >= 0.78 && st.whiteFrac >= 0.65;
+    if (!isLightSparseGround && st.seamScore >= 0.15) {
       seamStreak += 1;
       if (seamStreak >= 2) {
         recordAnomaly('center-seam', {
@@ -1754,11 +1755,16 @@ export function createFidelityTracker({
     if (!parsed) return null;
     const nowT = Number.isFinite(opts.t) ? opts.t : nowFn();
     if (opts.source) source = String(opts.source || '');
-    applySpatialSnapshot(parsed, nowT, null, {
-      skipZoomPop: true,
-      skipBlank: Boolean(opts.skipBlank),
-      source: opts.source || source,
-    });
+    applySpatialSnapshot(
+      parsed,
+      nowT,
+      opts.isHyperbolicDisc ? { isHyperbolicDisc: true } : null,
+      {
+        skipZoomPop: true,
+        skipBlank: Boolean(opts.skipBlank),
+        source: opts.source || source,
+      },
+    );
     return parsed;
   }
 
