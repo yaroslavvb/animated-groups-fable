@@ -74,7 +74,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
    it does not show through its numbers; and nothing but the meter itself takes a tap. */
 .fps-row { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 40; flex: none; display: flex; align-items: center; margin: 0; height: 16px; pointer-events: none; }
 /* One rate and the skips: the sync mark (vsync.js) and its dot. On a screen narrower than the line the canvas is as wide as the screen lets it be, and page.js sets the line smaller: nothing of it is cut off. */
-.fps-meter { display: inline-flex; flex: 0 1 300px; align-items: center; min-width: 0; height: 16px; padding: 0; border: 0; border-radius: 4px; background: linear-gradient(90deg, var(--ground) calc(var(--fps-tab, 300px) - 8px), transparent var(--fps-tab, 300px)); cursor: pointer; line-height: 0; pointer-events: auto; }
+.fps-meter { display: inline-flex; flex: 0 1 412px; align-items: center; min-width: 0; height: 16px; padding: 0; border: 0; border-radius: 4px; background: linear-gradient(90deg, var(--ground) calc(var(--fps-tab, 412px) - 8px), transparent var(--fps-tab, 412px)); cursor: pointer; line-height: 0; pointer-events: auto; }
 .fps-meter canvas { display: block; width: 100%; height: 16px; }
 /* (put away with Command+D, his note of Sat 5 Dec 2026, 17:21: the line takes no room, in the page, over the whole
    screen and above Zip it up alike) */

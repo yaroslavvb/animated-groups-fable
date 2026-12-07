@@ -1,7 +1,9 @@
 // sphere-chart.js — Spherical chart projections: 3D Globe (orthographic), Stereographic, and Peirce Quincuncial.
-// Pure ES module with no DOM dependencies, mirroring chart.js for the spherical category ('S').
-//
 // Coordinates:
+
+import { defineFlag, flag } from './flags.js';
+
+defineFlag('peirce.lut', true, { desc: 'Pre-baked 512x512 RGBA16F periodic lookup table for inverse Peirce Quincuncial projection' });
 //   View-space unit vectors p = [x, y, z] on S^2 have +z toward the viewer, +x right, +y up.
 //   - globe  (0): orthographic front hemisphere (x, y) -> (cx + Rpx * x, cy - Rpx * y), z >= 0.
 //   - stereo (1): conformal stereographic projection from antipodal pole (0, 0, -1):
@@ -568,3 +570,166 @@ vec3 peirceToS2(vec2 Z) {
   return normalize(vec3(2.0 * A * D0 * inv, 2.0 * B * D0 * inv, (D0 * D0 - A * A - B * B) * inv));
 }
 `;
+
+export const PEIRCE_LUT_SIZE = 512;
+
+export const PEIRCE_LUT_GLSL = `
+vec3 peirceToS2Fast(vec2 Z, sampler2D lut, int useLut) {
+  vec2 w = mod(Z + PEIRCE_TILE, PEIRCE_PERIOD) - PEIRCE_TILE;
+  vec2 m0 = abs(mod(w, PEIRCE_TILE) - PEIRCE_K);
+  vec2 m1 = abs(mod(w + PEIRCE_K, PEIRCE_TILE) - PEIRCE_K);
+  float dCorner = min(max(m0.x, m1.y), max(m1.x, m0.y));
+  if (useLut == 0 || dCorner < 0.035) return peirceToS2(Z);
+  return normalize(textureLod(lut, w * (1.0 / PEIRCE_PERIOD) + 0.5, 0.0).xyz);
+}
+`;
+
+const PEIRCE_LUT_VS = `#version 300 es
+precision highp float;
+void main() {
+  float x = float((gl_VertexID & 1) << 2) - 1.0;
+  float y = float((gl_VertexID & 2) << 1) - 1.0;
+  gl_Position = vec4(x, y, 0.0, 1.0);
+}`;
+
+const PEIRCE_LUT_FS = `#version 300 es
+precision highp float;
+precision highp int;
+out vec4 o;
+${PEIRCE_GLSL}
+void main() {
+  vec2 uv = gl_FragCoord.xy * ${(1 / PEIRCE_LUT_SIZE).toFixed(10)};
+  vec2 Z = (uv - 0.5) * PEIRCE_PERIOD;
+  vec3 p = peirceToS2(Z);
+  float prod = max(1e-4, (p.y * p.y + p.z * p.z) * (p.x * p.x + p.z * p.z));
+  float scale = 0.7071067811865475 * pow(prod, -0.25);
+  o = vec4(p, scale);
+}`;
+
+const peirceLutCache = new WeakMap();
+
+/**
+ * Bake and cache a 512x512 RGBA16F periodic GL_REPEAT lookup texture for inverse Peirce Quincuncial projection
+ * once per WebGL2 context. Returns `{ tex, useLut: () => 0 | 1, dispose }` or `null` if float RT is unsupported.
+ */
+export function createPeirceLut(gl, emptyVao = null) {
+  if (!gl) return null;
+
+  const makeHandle = (entry) => {
+    entry.refs++;
+    let disposed = false;
+    return {
+      tex: entry.tex,
+      useLut: () => (flag('peirce.lut') ? 1 : 0),
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        entry.refs--;
+        if (entry.refs <= 0) {
+          if (peirceLutCache.get(gl) === entry) peirceLutCache.delete(gl);
+          gl.deleteTexture(entry.tex);
+        }
+      },
+    };
+  };
+
+  const cached = peirceLutCache.get(gl);
+  if (cached) return makeHandle(cached);
+
+  const hasExtFn = typeof gl.getExtension === 'function';
+  const extFloat = hasExtFn ? gl.getExtension('EXT_color_buffer_float') : true;
+  const extHalf = hasExtFn ? gl.getExtension('EXT_color_buffer_half_float') : true;
+  const extFloatLinear = hasExtFn ? gl.getExtension('OES_texture_float_linear') : true;
+  if (hasExtFn && !extFloat && !extHalf) return null;
+
+  const tex = gl.createTexture();
+  if (!tex) return null;
+  if (typeof gl.activeTexture === 'function') gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  const wrapRepeat = gl.REPEAT || 0x2901;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapRepeat);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapRepeat);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+  const fbo = gl.createFramebuffer();
+  if (!fbo) {
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.deleteTexture(tex);
+    return null;
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+
+  let ok = false;
+  if (gl.RGBA16F && gl.HALF_FLOAT) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, PEIRCE_LUT_SIZE, PEIRCE_LUT_SIZE, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  }
+  if (!ok && extFloat && extFloatLinear && gl.RGBA32F && gl.FLOAT) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, PEIRCE_LUT_SIZE, PEIRCE_LUT_SIZE, 0, gl.RGBA, gl.FLOAT, null);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  }
+  if (!ok) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.deleteFramebuffer(fbo);
+    gl.deleteTexture(tex);
+    return null;
+  }
+
+  let vs = null;
+  let fs = null;
+  let prog = null;
+  try {
+    vs = gl.createShader(gl.VERTEX_SHADER);
+    fs = gl.createShader(gl.FRAGMENT_SHADER);
+    prog = gl.createProgram();
+    gl.shaderSource(vs, PEIRCE_LUT_VS);
+    gl.compileShader(vs);
+    gl.shaderSource(fs, PEIRCE_LUT_FS);
+    gl.compileShader(fs);
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(prog) || 'peirce LUT link error');
+    }
+
+    gl.viewport(0, 0, PEIRCE_LUT_SIZE, PEIRCE_LUT_SIZE);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.useProgram(prog);
+    const tmpVao = !emptyVao && typeof gl.createVertexArray === 'function' ? gl.createVertexArray() : null;
+    const vao = emptyVao || tmpVao;
+    if (vao) gl.bindVertexArray(vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (vao) gl.bindVertexArray(null);
+    if (tmpVao && typeof gl.deleteVertexArray === 'function') gl.deleteVertexArray(tmpVao);
+  } catch {
+    gl.useProgram(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    if (vs) gl.deleteShader(vs);
+    if (fs) gl.deleteShader(fs);
+    if (prog) gl.deleteProgram(prog);
+    gl.deleteFramebuffer(fbo);
+    gl.deleteTexture(tex);
+    return null;
+  }
+
+  gl.useProgram(null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  gl.deleteProgram(prog);
+  gl.deleteFramebuffer(fbo);
+
+  const entry = { tex, refs: 0 };
+  peirceLutCache.set(gl, entry);
+  return makeHandle(entry);
+}

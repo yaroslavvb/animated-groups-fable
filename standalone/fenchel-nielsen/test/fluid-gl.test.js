@@ -519,6 +519,7 @@ test('lazy WebGL2 setup, domain baking, simulation step, render, and context los
     assert.equal(f.isReady(), true);
     assert.equal(f.isActive(), true);
   } finally {
+    resetFlags();
     env.restore();
   }
 });
@@ -531,6 +532,7 @@ test('falls back cleanly to RGBA8 when float FBO probing fails', () => {
     assert.equal(f.isReady(), true);
     assert.equal(f.stats().format, 'RGBA8');
   } finally {
+    resetFlags();
     env.restore();
   }
 });
@@ -624,6 +626,7 @@ test('handles E wallpapers, E friezes, S spherical LUTs, and H elementary/half-f
       assert.equal(okRender, true, `${sig}: render failed`);
     }
   } finally {
+    resetFlags();
     env.restore();
   }
 });
@@ -679,7 +682,7 @@ test('batchSplat, fusePasses, and fastDisplay cut FBO passes and cache static hy
     assert.equal(env.events.drawArraysCalls - before, 23);
 
     // fastDisplay uses 12-gon chord mesh (30 verts), UHP quad (6 verts), and caches static uvDom right on frame 1 of a fresh domain!
-    setFlags({ 'fluid.fastDisplay': true });
+    setFlags({ 'fluid.fastDisplay': true, 'fluid.bloom': false });
     const p2d = picToDomMatrix(m, dom);
     drawVerts.length = 0;
     f.render({ W: 800, H: 600, dpr: 2, chart: 'disc', picToDom: p2d, dark: false });
@@ -1508,6 +1511,7 @@ test('the specks: how many a surface has, and what the Jets ask of the engine', 
     assert.ok(discSize >= 0.006 && discSize <= 0.0125, `disc speck size ${discSize}`);
     assert.ok(kleinSize >= 0.0038 && kleinSize <= 0.00625 && kleinSize < discSize * 0.65, `klein speck size ${kleinSize} should be ~0.5x disc ${discSize}`);
   } finally {
+    resetFlags();
     env.restore();
   }
 });
@@ -1671,6 +1675,7 @@ test('createFluidLoop emits brush sparkles when drawing in both Fluid and Jets m
     fl.stepAndRender(1 / 60);
     assert.equal(fl.gl.stats().sparks.born, bornDark, 'Dark eraser stroke must not emit sparkles');
   } finally {
+    resetFlags();
     env.restore();
   }
 });
@@ -1739,6 +1744,7 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
     assert.equal(f.stats().dyeRes, 1024, 'desktop rosette upgrades to 1024x1024 dye grid');
 
     // 5. Fast hyperbolic scrolling uses precompiled 2-pass FLOW_FLUID_H_FS across disc, klein, and uhp with 0 new compiles
+    setFlags({ 'fluid.hypZoom': false });
     f.setDomain(d3333, { preserve: false });
     const compiledBefore = env.events.programsCompiled;
     const M0 = picToDomMatrix(m3333, d3333);
@@ -1792,6 +1798,7 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
     assert.equal(f.stats().dyeRes, 1024, 'settled zoom upgrades dyeRes to 1024');
     assert.equal(env.events.programsCompiled, compiledBefore, 'settle dye upgrade triggers 0 shader compiles (REMAP_FS precompiled)');
   } finally {
+    resetFlags();
     env.restore();
   }
 });

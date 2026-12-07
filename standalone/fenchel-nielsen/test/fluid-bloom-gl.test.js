@@ -1,0 +1,207 @@
+// fluid-bloom-gl.test.js — unit & mock-WebGL2 tests for the Pavel Dobryakov-style fluid bloom pass.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { flag, setFlags, resetFlags } from '../src/flags.js';
+import {
+  BLOOM_SHADERS,
+  computeBloomMipSizes,
+  createFluidBloomPass,
+} from '../src/fluid-bloom-gl.js';
+
+function checkBalanced(src, name) {
+  let p = 0, b = 0, s = 0;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '(') p++; else if (c === ')') p--;
+    else if (c === '{') b++; else if (c === '}') b--;
+    else if (c === '[') s++; else if (c === ']') s--;
+    assert.ok(p >= 0 && b >= 0 && s >= 0, `${name}: unbalanced delimiter at offset ${i}`);
+  }
+  assert.equal(p, 0, `${name}: unclosed (`);
+  assert.equal(b, 0, `${name}: unclosed {`);
+  assert.equal(s, 0, `${name}: unclosed [`);
+}
+
+test('BLOOM_SHADERS are valid GLSL ES 3.00 and protect light-mode #f3faf8 ground', () => {
+  const entries = Object.entries(BLOOM_SHADERS).filter(([k]) => k.endsWith('_VS') || k.endsWith('_FS'));
+  assert.equal(entries.length, 5);
+  for (const [name, src] of entries) {
+    assert.ok(src.startsWith('#version 300 es\n'), `${name}: must start with #version 300 es`);
+    assert.ok(src.includes('precision highp float;'), `${name}: missing precision highp float`);
+    assert.ok(src.includes('precision highp int;'), `${name}: missing precision highp int`);
+    assert.ok(/\bvoid\s+main\s*\(\s*\)/.test(src), `${name}: missing void main()`);
+    assert.ok(!/\btexture2D\b/.test(src), `${name}: legacy texture2D`);
+    assert.ok(!/\bgl_FragColor\b/.test(src), `${name}: legacy gl_FragColor`);
+    if (name.endsWith('_FS')) assert.ok(src.includes('out vec4 o;'), `${name}: missing out vec4 o`);
+    checkBalanced(src, name);
+  }
+  assert.ok(BLOOM_SHADERS.BLOOM_PREFILTER_FS.includes('smoothstep(0.06, 0.22, length(col - vec3(0.953, 0.980, 0.973)))'));
+  assert.ok(BLOOM_SHADERS.BLOOM_COMPOSITE_FS.includes('vec4(outRgb, s.a)'));
+});
+
+test('computeBloomMipSizes builds 4 half-res mip levels and caps <= 256 on phones', () => {
+  const desk = computeBloomMipSizes(2560, 1600, false);
+  assert.deepEqual(desk, [
+    { w: 1280, h: 800 },
+    { w: 640, h: 400 },
+    { w: 320, h: 200 },
+    { w: 160, h: 100 },
+  ]);
+  const phone = computeBloomMipSizes(1170, 2532, true);
+  assert.equal(phone.length, 4);
+  assert.ok(phone[0].w <= 256 && phone[0].h <= 256, `phone mip0 capped <= 256: ${JSON.stringify(phone[0])}`);
+  assert.equal(phone[0].h, 256);
+});
+
+function createMockBloomGL() {
+  let nextId = 1;
+  const events = {
+    programsCompiled: 0,
+    deletedPrograms: 0,
+    deletedFbos: 0,
+    deletedTextures: 0,
+    deletedVaos: 0,
+    fboAllocSizes: [],
+    drawsByTag: new Map(),
+    uniformHistory: [],
+    blendCalls: [],
+    boundTargetFbo: null,
+  };
+  const uniformNames = new Map();
+  let curProg = null;
+  function tagShader(src) {
+    for (const [k, v] of Object.entries(BLOOM_SHADERS)) if (v === src) return k;
+    return 'unknown';
+  }
+  const gl = {
+    VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82,
+    ACTIVE_UNIFORMS: 0x8b86, TEXTURE_2D: 0x0de1, TEXTURE0: 0x84c0,
+    TEXTURE_MIN_FILTER: 0x2801, TEXTURE_MAG_FILTER: 0x2800, TEXTURE_WRAP_S: 0x2802, TEXTURE_WRAP_T: 0x2803,
+    LINEAR: 0x2601, CLAMP_TO_EDGE: 0x812f,
+    FRAMEBUFFER: 0x8d40, COLOR_ATTACHMENT0: 0x8ce0,
+    RGBA8: 0x8058, RGBA: 0x1908, UNSIGNED_BYTE: 0x1401,
+    COLOR_BUFFER_BIT: 0x4000, SCISSOR_TEST: 0x0c11, BLEND: 0x0be2, DEPTH_TEST: 0x0b71, CULL_FACE: 0x0b44,
+    TRIANGLES: 0x0004, ONE: 1, CONSTANT_COLOR: 0x8001,
+    createProgram: () => ({ id: nextId++, uniforms: [], tag: '' }),
+    deleteProgram: () => { events.deletedPrograms++; },
+    createShader: (type) => ({ id: nextId++, type, src: '' }),
+    deleteShader: () => {},
+    shaderSource: (s, src) => { s.src = src; },
+    compileShader: (s) => {
+      const matches = [...s.src.matchAll(/uniform\s+\w+\s+(\w+)\s*;/g)];
+      s.uniforms = matches.map((m) => m[1]);
+    },
+    getShaderParameter: () => true,
+    getShaderInfoLog: () => '',
+    attachShader: (p, s) => {
+      if (s.uniforms) p.uniforms.push(...s.uniforms);
+      if (s.type === gl.FRAGMENT_SHADER) p.tag = tagShader(s.src);
+    },
+    linkProgram: (p) => {
+      events.programsCompiled++;
+      p.uniforms = [...new Set(p.uniforms)];
+      uniformNames.set(p, p.uniforms);
+    },
+    getProgramParameter: (p, pname) => (pname === gl.LINK_STATUS ? true : pname === gl.ACTIVE_UNIFORMS ? (uniformNames.get(p) || []).length : 0),
+    getProgramInfoLog: () => '',
+    getActiveUniform: (p, i) => ({ name: (uniformNames.get(p) || [])[i] }),
+    getUniformLocation: (p, name) => ({ p, name }),
+    useProgram: (p) => { curProg = p; },
+    createVertexArray: () => ({ id: nextId++ }),
+    deleteVertexArray: () => { events.deletedVaos++; },
+    bindVertexArray: () => {},
+    createTexture: () => ({ id: nextId++ }),
+    deleteTexture: () => { events.deletedTextures++; },
+    bindTexture: () => {},
+    activeTexture: () => {},
+    texParameteri: () => {},
+    texImage2D: (_t, _l, _int, w, h) => { events.fboAllocSizes.push([w, h]); },
+    createFramebuffer: () => ({ id: nextId++ }),
+    deleteFramebuffer: () => { events.deletedFbos++; },
+    bindFramebuffer: (_t, fbo) => { events.boundTargetFbo = fbo; },
+    framebufferTexture2D: () => {},
+    viewport: () => {},
+    clearColor: () => {},
+    clear: () => {},
+    enable: (cap) => { if (cap === gl.BLEND) events.blendCalls.push('enable'); },
+    disable: (cap) => { if (cap === gl.BLEND) events.blendCalls.push('disable'); },
+    blendColor: () => {},
+    blendFunc: () => {},
+    drawArrays: () => {
+      const tag = curProg ? curProg.tag : 'unknown';
+      events.drawsByTag.set(tag, (events.drawsByTag.get(tag) || 0) + 1);
+    },
+    uniform1i: () => {},
+    uniform2f: () => {},
+    uniform1f: (loc, val) => {
+      if (loc) events.uniformHistory.push([loc.name, val]);
+    },
+  };
+  return { gl, events };
+}
+
+test('createFluidBloomPass manages sceneFbo, 4-level mip pyramid, dark/light intensities, and flag toggling', () => {
+  resetFlags();
+  assert.equal(flag('fluid.bloom'), true);
+
+  const env = createMockBloomGL();
+  const sharedVao = env.gl.createVertexArray();
+  const bloom = createFluidBloomPass(env.gl, sharedVao, { isPhone: false });
+  assert.equal(env.events.programsCompiled, 4);
+
+  assert.equal(bloom.beginScene(1024, 768), true);
+  assert.deepEqual(env.events.fboAllocSizes, [
+    [1024, 768],
+    [512, 384],
+    [256, 192],
+    [128, 96],
+    [64, 48],
+  ]);
+  const sf = bloom.sceneFbo();
+  assert.equal(sf.w, 1024);
+  assert.equal(sf.h, 768);
+  assert.equal(bloom.sceneTex(), sf.tex);
+  assert.equal(env.events.boundTargetFbo, sf.fbo);
+
+  // Dark mode composite
+  assert.equal(bloom.endAndComposite({ dark: true, wPx: 1024, hPx: 768, intensityScale: 1.0 }), true);
+  assert.equal(env.events.drawsByTag.get('BLOOM_PREFILTER_FS'), 1);
+  assert.equal(env.events.drawsByTag.get('BLOOM_DOWNSAMPLE_FS'), 3);
+  assert.equal(env.events.drawsByTag.get('BLOOM_UPSAMPLE_FS'), 3);
+  assert.equal(env.events.drawsByTag.get('BLOOM_COMPOSITE_FS'), 1);
+  assert.equal(env.events.boundTargetFbo, null);
+  assert.equal(env.events.blendCalls.at(-1), 'disable');
+
+  const darkIntensity = env.events.uniformHistory.find(([n]) => n === 'uIntensity')[1];
+  const darkThresh = env.events.uniformHistory.find(([n]) => n === 'uThreshold')[1];
+  const darkKnee = env.events.uniformHistory.find(([n]) => n === 'uKnee')[1];
+  assert.ok(Math.abs(darkIntensity - 0.36) < 1e-6);
+  assert.ok(Math.abs(darkThresh - 0.34) < 1e-6);
+  assert.ok(Math.abs(darkKnee - 0.25) < 1e-6);
+
+  // Same-size second frame reuses all 5 FBOs with zero reallocations
+  env.events.fboAllocSizes.length = 0;
+  env.events.uniformHistory.length = 0;
+  assert.equal(bloom.beginScene(1024, 768), true);
+  assert.equal(env.events.fboAllocSizes.length, 0);
+  assert.equal(bloom.endAndComposite({ dark: false, wPx: 1024, hPx: 768, intensityScale: 0.5 }), true);
+  const lightIntensity = env.events.uniformHistory.find(([n]) => n === 'uIntensity')[1];
+  assert.ok(Math.abs(lightIntensity - 0.05) < 1e-6, 'light mode uses 0.10 * intensityScale');
+
+  // Resizing reallocates FBOs cleanly
+  assert.equal(bloom.beginScene(800, 600), true);
+  assert.equal(env.events.deletedFbos, 5);
+  assert.equal(env.events.deletedTextures, 5);
+  assert.equal(bloom.sceneFbo().w, 800);
+
+  // Flag off returns false from beginScene
+  setFlags({ 'fluid.bloom': false });
+  assert.equal(bloom.beginScene(800, 600), false);
+
+  bloom.dispose();
+  assert.equal(env.events.deletedPrograms, 4);
+  assert.equal(env.events.deletedFbos, 10);
+  assert.equal(env.events.deletedTextures, 10);
+  assert.equal(env.events.deletedVaos, 0);
+  resetFlags();
+});

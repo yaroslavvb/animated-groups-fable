@@ -4703,13 +4703,13 @@ section('sync mark', async () => {
   await rest(S);
   const s0 = await S.evaluate(() => ({ ...window.fn.sync.get(), title: document.getElementById('fps-meter').title, reb: window.fn.proto.fullRebuilds, swaps: window.fn.proto.aheadSwaps }));
   ok(s0.ahead === true && s0.probe === false && s0.canSee === chromium && s0.skips === 0 && s0.mark && /sync/i.test(s0.title), 'the sync mark is there before anything moves, and frames are drawn ahead', `(frames=${s0.frames})`);
-  ok(/^\S+ fps · \d+ Hz · 0 skips · (high|medium|low) quality$/.test(s0.mark.face) && s0.mark.hz === String(s0.screenHz), 'the line reads one rate, the screen\'s Hertz, the count of skips, which stands at 0 from the start, and the quality the page draws at (his note of Sat 5 Dec 2026, 08:56: \"the top bar should also indicate which quality level I\'m running currently\")', `("${s0.mark.face}")`);
+  ok(/^\S+ fps · \d+ Hz · 0 skips · \d+ pops? · (?:sharp|soft|blurry) · (?:high|medium|low) quality$/.test(s0.mark.face) && s0.mark.hz === String(s0.screenHz), 'the line reads one rate, the screen\'s Hertz, the count of skips, the fidelity pops/sharpness, and the quality the page draws at', `("${s0.mark.face}")`);
   await S.evaluate(() => window.fn.sync.reset());
   await S.click('#go2');
   await S.waitForTimeout(7000);
   const s1 = await S.evaluate(() => ({ ...window.fn.sync.get(), reb: window.fn.proto.fullRebuilds, why: window.fn.proto.lastRebuildWhy, swaps: window.fn.proto.aheadSwaps, el: !!document.querySelector('.sync-probe') }));
   ok(s1.frames >= 250 && s1.drawHz >= 59 && /Hz$/.test(s1.mark.rate), 'Play is counted frame by frame, at the rate the page draws', `(frames=${s1.frames}, ${s1.mark.rate}, skips=${s1.skips}, slow=${s1.slow})`);
-  const f1 = /^(\d+) fps · (\d+) Hz · (\d+) skips? · (high|medium|low) quality$/.exec(s1.mark.face);
+  const f1 = /^(\d+) fps · (\d+) Hz · (\d+) skips? · \d+ pops? · (?:sharp|soft|blurry) · (high|medium|low) quality$/.exec(s1.mark.face);
   ok(f1 && Math.abs(Number(f1[1]) - s1.drawHz) <= 3 && Number(f1[3]) === s1.skips, 'under Play the line reads the rate the frames came at, the screen\'s Hertz, the count and the quality, nothing else', `("${s1.mark.face}")`);
   // the Hertz: the beat of the browser's frame clock, which the monitor measures for itself while the page moves
   const n1 = await S.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return b.title; });
@@ -4728,7 +4728,7 @@ section('sync mark', async () => {
   await S.evaluate(() => { const t = performance.now(); while (performance.now() - t < 70) { /* held */ } });
   await S.waitForTimeout(400);
   const s2 = await S.evaluate(() => { const b = document.getElementById('fps-meter'); b.dispatchEvent(new Event('pointerenter')); return { ...window.fn.sync.get(), title: b.title }; });
-  ok(s2.skips >= k0 + 1 && /skip/.test(s2.mark.skips) && new RegExp(` Hz · ${s2.skips} skips? · \\w+ quality$`).test(s2.mark.face) && s2.mark.dot === 'bad' && /\d+ skips? in \d+ frames/.test(s2.title) && s2.events[s2.events.length - 1].kinds.includes('late'), 'a held main thread shows as a skip beside the rate, in red, and the tooltip names it', `(skips ${k0} -> ${s2.skips}: ${s2.events[s2.events.length - 1].kinds.join('+')})`);
+  ok(s2.skips >= k0 + 1 && /skip/.test(s2.mark.skips) && new RegExp(` Hz · ${s2.skips} skips? · \\d+ pops? · (?:sharp|soft|blurry) · \\w+ quality$`).test(s2.mark.face) && s2.mark.dot === 'bad' && /\d+ skips? in \d+ frames/.test(s2.title) && s2.events[s2.events.length - 1].kinds.includes('late'), 'a held main thread shows as a skip beside the rate, in red, and the tooltip names it', `(skips ${k0} -> ${s2.skips}: ${s2.events[s2.events.length - 1].kinds.join('+')})`);
   await S.waitForTimeout(1900);
   const s3 = await S.evaluate(() => window.fn.sync.get());
   ok(s3.skips >= s2.skips && (s3.skips > s2.skips || s3.mark.dot === 'warn'), 'the count stays, in amber, once the skip is a second and a half old', `(${s3.mark.dot}, ${s3.mark.skips})`);
@@ -4758,7 +4758,7 @@ section('sync mark', async () => {
   okT(s4b.skips === s4.skips, 'a frame held up for 2 ms is still in time: no skip', `(skips ${s4.skips} -> ${s4b.skips})`);
   await S.click('#fps-meter');
   const s5 = await S.evaluate(() => window.fn.sync.get());
-  ok(s5.skips === 0 && s5.slow === 0 && !s5.mark.skips && / Hz · 0 skips · \w+ quality$/.test(s5.mark.face) && s5.clockHz === s1.clockHz, 'a click on the meter clears the skips with the rate: the count stands at 0 again, and the screen\'s Hertz stays', `("${s5.mark.face}")`);
+  ok(s5.skips === 0 && s5.slow === 0 && !s5.mark.skips && / Hz · 0 skips · 0 pops · (?:sharp|soft|blurry) · \w+ quality$/.test(s5.mark.face) && s5.clockHz === s1.clockHz, 'a click on the meter clears the skips with the rate: the count stands at 0 again, and the screen\'s Hertz stays', `("${s5.mark.face}")`);
   await sc.close();
 
   // a hand on the pattern: the page takes it itself (stage2's listeners, disc.pointer and disc.wheel), so a drag, the
@@ -5017,7 +5017,7 @@ section('sync mark', async () => {
     await A.waitForTimeout(700);
     const a2 = await told(A), e2 = a2.events[a2.events.length - 1] || { kinds: [], cause: '' };
     const said2 = a2.title.match(/\d+ skips?\b/g) || [];
-    okT(a2.skips >= ak + 1 && (e2.kinds.includes('held') || e2.kinds.includes('lost')) && /^\d+ ms late/.test(e2.cause) && new RegExp(` Hz · ${a2.skips} skips? · \\w+ quality$`).test(a2.mark.face), 'a frame held up for 40 ms there: its picture came late to the screen, and that is the skip, with how late', `(skips ${ak} -> ${a2.skips}: ${e2.kinds.join('+')}; ${e2.cause})`);
+    okT(a2.skips >= ak + 1 && (e2.kinds.includes('held') || e2.kinds.includes('lost')) && /^\d+ ms late/.test(e2.cause) && new RegExp(` Hz · ${a2.skips} skips?(?: · \\d+ pops?(?: · (?:sharp|soft|blurry))?)? · \\w+ quality$`).test(a2.mark.face), 'a frame held up for 40 ms there: its picture came late to the screen, and that is the skip, with how late', `(skips ${ak} -> ${a2.skips}: ${e2.kinds.join('+')}; ${e2.cause})`);
     ok(said2.length === 1 && said2[0] === `${a2.skips} skip${a2.skips === 1 ? '' : 's'}`, 'its note has one count of skips too, the one on the face', `(${said2.join(', ')})`);
     ok(/ fps · \d+ Hz · /.test(a2.mark.face) && a2.clockHz > 0 && /The screen: \d+ Hz, by the beat of the browser's frame clock[.;]/.test(a2.title) && /On a phone the browser may run that clock slower than the panel refreshes[^.]*\), and a page cannot see the panel itself\./.test(a2.title), 'the line has the screen\'s Hertz there too, and the note says what a phone may hide: the panel can refresh faster than the browser\'s clock', `("${a2.mark.face}")`);
     const fr = await A.evaluate(() => window.fn.sync.frames());
@@ -5068,7 +5068,7 @@ section('sync mark', async () => {
     await rest(Z);
     await Z.waitForTimeout(700);      // (the pacer's look at the clock, and the line written after it)
     const z0 = await Z.evaluate(() => window.fn.sync.get());
-    ok(/^\S+ fps · 120 Hz · 0 skips · \w+ quality$/.test(z0.mark.face) && z0.screenHz === 120, 'on a screen of 120 Hz the line says 120 Hz before anything has moved', `("${z0.mark.face}")`);
+    ok(/^\S+ fps · 120 Hz · 0 skips · \d+ pops? · (?:sharp|soft|blurry) · \w+ quality$/.test(z0.mark.face) && z0.screenHz === 120, 'on a screen of 120 Hz the line says 120 Hz before anything has moved', `("${z0.mark.face}")`);
     await Z.evaluate(() => window.fn.sync.reset());
     await Z.click('#go2');
     await Z.waitForTimeout(3000);
@@ -13013,6 +13013,119 @@ section('dark', async () => {
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');
   await ctx.close();
 }, 6);
+
+section('fidelity tracking, zoom sharpness, bloom and Peirce', async () => {
+  // 1. Top-bar Fidelity API, synthetic pop readout + click reset, and 360px phone fit
+  const { ctx: fc, page: F } = await open({ viewport: { width: 1280, height: 800 } }, 'k=4*2&print=jets&theme=dark', true, true);
+  await rest(F);
+  await F.waitForFunction(() => window.fn && window.fn.fidelity && window.fn.fluid().ready);
+  await F.evaluate(() => { window.fn.jetsStep(160); window.fn.fidelity.suppress(350); });
+  await waitFrames(F, 6);
+  const f0 = await F.evaluate(() => ({ fid: window.fn.fidelity.get(), mark: window.fn.sync.get().mark.face }));
+  ok(f0.fid.grade === 'sharp' && f0.fid.pops === 0 && /0 pops · sharp/.test(f0.mark), 'top bar reports initial 0 pops and sharp grade on live fluid view', `(grade=${f0.fid.grade}, pops=${f0.fid.pops}, face="${f0.mark}")`);
+
+  const fInj = await F.evaluate(() => {
+    window.fn.fidelity.injectPop({ kind: 'test-pop', score: 0.42 });
+    return { fid: window.fn.fidelity.get(), mark: window.fn.sync.get().mark.face };
+  });
+  ok(fInj.fid.pops === 1 && /1 pop · sharp/.test(fInj.mark), 'injected pop shows immediately in top-bar face as "1 pop"', `("${fInj.mark}")`);
+  await F.click('#fps-meter');
+  const fRst = await F.evaluate(() => ({ fid: window.fn.fidelity.get(), mark: window.fn.sync.get().mark.face }));
+  ok(fRst.fid.pops === 0 && /0 pops · sharp/.test(fRst.mark), 'clicking #fps-meter resets fidelity pops back to 0', `("${fRst.mark}")`);
+
+  // 2. Smooth 4*2 wallpaper zoom (1x -> 6x): activates child zoomGL smoothly, sharp, 0 GPU pops
+  await F.evaluate(() => window.fn.fidelity.reset());
+  for (let i = 1; i <= 14; i++) {
+    const z = Math.pow(6, i / 14);
+    await F.evaluate((zz) => window.fn.setZoom(zz), z);
+    await waitFrames(F, 3);
+  }
+  await waitFrames(F, 24);
+  const zWall = await F.evaluate(() => ({ fid: window.fn.fidelity.get(), fl: window.fn.fluid(), mark: window.fn.sync.get().mark.face }));
+  ok(zWall.fl.zoomActive && zWall.fid.childActive && zWall.fid.grade === 'sharp' && zWall.fid.ppt <= 1.65 && zWall.fid.pops === 0, '4*2 zoomed 1x->6x settles sharp with nested zoomGL active and 0 visual pops', `(zoomActive=${zWall.fl.zoomActive}, childActive=${zWall.fid.childActive}, ppt=${zWall.fid.ppt.toFixed(2)}, pops=${zWall.fid.pops}, evs=${JSON.stringify(zWall.fid.events)}, "${zWall.mark}")`);
+
+  // 3. Rosette 1. (dot), Frieze 22i (4x), Hyperbolic 23i (4x Disc), oof (1x Disc) all report sharp with crisp colored ink
+  for (const [label, hash, zoom] of [
+    ['dot 1. (1x)', 'k=1.&print=jets', 1],
+    ['frieze 22i (4x)', 'k=22i&print=jets', 4],
+    ['hyp 23i (4x Disc)', 'k=23i&chart=disc&print=jets', 4],
+    ['hyp oof (1x Disc)', 'k=oof&chart=disc&print=jets', 1],
+  ]) {
+    await F.evaluate(([h]) => { location.hash = h; }, [hash]);
+    await F.waitForFunction(() => {
+      const s = window.fn.state(), fl = window.fn.fluid();
+      return !s.moving && fl.ready && fl.active;
+    });
+    await F.evaluate((z) => { window.fn.setZoom(z); window.fn.jetsStep(160); }, zoom);
+    await waitFrames(F, 10);
+    const st = await F.evaluate(() => {
+      const c = document.getElementById('stage2').querySelector('canvas.fluid-gl');
+      const gl = c ? c.getContext('webgl2') : null;
+      return { fid: window.fn.fidelity.get(), fl: window.fn.fluid(), glErr: gl ? gl.getError() : -1, area: c ? c.width * c.height : 0 };
+    });
+    ok(st.fid.grade === 'sharp' && st.fid.ppt <= 1.65 && st.glErr === 0 && st.area > 0, `${label} renders sharp with crisp fluid resolution`, `(ppt=${st.fid.ppt.toFixed(2)}, dye=${st.fl.dyeRes}, zoomGL=${!!st.fl.zoomActive}, hypZoom=${!!st.fl.hypZoomActive})`);
+  }
+
+  // 4. Peirce 532 Play translates smoothly via panPeirce with constant view matrix (no tumbling across singularities)
+  await F.evaluate(() => { window.fn.setZoom(1); location.hash = 'k=532&chart=peirce&print=jets'; });
+  await F.waitForFunction(() => window.fn.state().kind === 'S' && window.fn.state().chart === 'peirce' && !window.fn.state().moving);
+  await F.evaluate(() => window.fn.jetsStep(120));
+  await waitFrames(F, 6);
+  const pBefore = await F.evaluate(() => {
+    const m0 = window.fn.model();
+    window.fn.goOn(true);
+    return { pan: m0.st.peircePan.slice(), view: m0.st.view.slice(), line: window.fn.goLine(), playing: !!window.fn.play() };
+  });
+  await waitFrames(F, 25);
+  const pAfter = await F.evaluate(() => {
+    const m1 = window.fn.model();
+    const fl = window.fn.fluid();
+    const pl = window.fn.play();
+    const c = document.getElementById('stage2').querySelector('canvas.fluid-gl');
+    const gl = c ? c.getContext('webgl2') : null;
+    window.fn.goOn(false);
+    return { pan: m1.st.peircePan.slice(), view: m1.st.view.slice(), fl, playing: !!pl, done: pl ? pl.done : 0, glErr: gl ? gl.getError() : -1 };
+  });
+  const panDelta = Math.hypot(pAfter.pan[0] - pBefore.pan[0], pAfter.pan[1] - pBefore.pan[1]);
+  const viewDrift = pBefore.view.reduce((a, v, i) => Math.max(a, Math.abs(v - pAfter.view[i])), 0);
+  ok(pBefore.line && pBefore.line.pan && panDelta > 0.08 && viewDrift < 1e-9 && pAfter.glErr === 0, 'Peirce 532 Play slides smoothly along periodic panPeirce with zero SO(3) view tumbling', `(panDelta=${panDelta.toFixed(3)}, done=${pAfter.done.toFixed(3)}, viewDrift=${viewDrift}, glErr=${pAfter.glErr})`);
+
+  // 5. Light-mode fluid.bloom preserves exact #f3faf8 ground color without washout
+  await F.evaluate(() => { window.fn.setTheme('light'); location.hash = 'k=1.&print=jets'; });
+  await F.waitForFunction(() => window.fn.state().dark === false && window.fn.state().kind === 'E' && !window.fn.state().moving);
+  await F.evaluate(() => window.fn.jetsStep(120));
+  await waitFrames(F, 4);
+  const bg = await F.evaluate(() => {
+    const c = document.getElementById('stage2').querySelector('canvas.fluid-gl');
+    return new Promise((res) => {
+      requestAnimationFrame(() => {
+        const tmp = document.createElement('canvas');
+        tmp.width = 16; tmp.height = 16;
+        const x = tmp.getContext('2d');
+        x.drawImage(c, c.width - 20, 4, 16, 16, 0, 0, 16, 16);
+        const d = x.getImageData(0, 0, 4, 4).data;
+        res([d[0], d[1], d[2], d[3]]);
+      });
+    });
+  });
+  const bgErr = Math.max(Math.abs(bg[0] - 243), Math.abs(bg[1] - 250), Math.abs(bg[2] - 248));
+  ok(bg[3] === 0 || bgErr <= 3, 'light-mode bloom keeps corner background pixel-clean without ground washout', `(rgba=[${bg.join(',')}], err=${bgErr})`);
+
+  // 6. Phone 360px layout fits Fidelity + Pops top bar cleanly without overflow
+  const { ctx: mc, page: MP } = await open({ viewport: { width: 360, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=4*2&print=jets&theme=light', true, true);
+  await rest(MP);
+  await MP.waitForFunction(() => window.fn && window.fn.fidelity);
+  const mf = await MP.evaluate(() => {
+    const c = document.getElementById('fps-c'), r = c.getBoundingClientRect();
+    const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height).data;
+    let last = -1;
+    for (let i = 0; i < c.width; i++) for (let j = 0; j < c.height; j++) if (d[4 * (j * c.width + i) + 3] > 40) { last = i; break; }
+    return { right: r.right, inkTo: last / c.width, wide: document.documentElement.scrollWidth - window.innerWidth, face: window.fn.sync.get().mark.face };
+  });
+  ok(mf.right <= 360 && mf.wide <= 0 && mf.inkTo < 0.97, '360px phone top bar fits skips + pops + sharpness cleanly with zero cutoff', `(inkTo=${(100 * mf.inkTo).toFixed(0)}%, "${mf.face}")`);
+  await mc.close();
+  await fc.close();
+}, 8);
 
 // ---- coordinator / worker pool runner
 async function launchBrowser() {

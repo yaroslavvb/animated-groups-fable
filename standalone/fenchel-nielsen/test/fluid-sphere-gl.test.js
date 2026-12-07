@@ -12,7 +12,17 @@ import {
   SPHERE_DYE_RES_PHONE,
   cubeDirJS,
 } from '../src/fluid-sphere-gl.js';
-import { setFlags } from '../src/flags.js';
+import { setFlags, flag } from '../src/flags.js';
+import {
+  PEIRCE_K,
+  PEIRCE_TILE,
+  PEIRCE_PERIOD,
+  PEIRCE_LUT_SIZE,
+  PEIRCE_LUT_GLSL,
+  createPeirceLut,
+  peirceToS2,
+} from '../src/sphere-chart.js';
+import { createSphereCubemapPass } from '../src/sphere-gl.js';
 import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats } from '../src/fluid-domain.js';
 import { makeModel, parseSignature } from '../src/model.js';
 
@@ -608,4 +618,154 @@ test('phone configuration and RGBA8 fallback work cleanly', () => {
   assert.equal(solver.simFaceRes, 96);
   solver.setDomain(dom532, { preserve: false, lowTier: true });
   assert.equal(solver.simFaceRes, 64);
+});
+
+test('PEIRCE_LUT_GLSL, createPeirceLut caching/lazy Peirce init, and 512x512 FP16 LUT accuracy', () => {
+  assert.equal(PEIRCE_LUT_SIZE, 512);
+  assert.equal(flag('peirce.lut'), true);
+  assert.match(PEIRCE_LUT_GLSL, /vec3 peirceToS2Fast\(vec2 Z, sampler2D lut, int useLut\)/);
+  assert.match(SPHERE_FLUID_SHADERS.DISPLAY_FS, /uniform sampler2D uPeirceLut;/);
+  assert.match(SPHERE_FLUID_SHADERS.DISPLAY_FS, /uniform int uUsePeirceLut;/);
+  assert.match(SPHERE_FLUID_SHADERS.DISPLAY_FS, /peirceToS2Fast\(/);
+  checkBalancedDelimiters(PEIRCE_LUT_GLSL, 'PEIRCE_LUT_GLSL');
+
+  // Verify 512x512 FP16-quantized bilinear lookup + 0.035 corner guard vs exact peirceToS2
+  const N = PEIRCE_LUT_SIZE;
+  const f32 = new Float32Array(1);
+  const u32 = new Uint32Array(f32.buffer);
+  const q16 = (x) => {
+    if (x === 0) return 0;
+    f32[0] = x;
+    const bits = u32[0];
+    const sign = bits & 0x80000000;
+    const exp = ((bits >>> 23) & 0xff) - 127;
+    if (exp < -14) return 0;
+    const m10 = ((bits & 0x7fffff) + (1 << 12)) >>> 13;
+    u32[0] = sign | ((exp + 127) << 23) | (m10 << 13);
+    return f32[0];
+  };
+  const grid = new Array(N * N);
+  for (let j = 0; j < N; j++) {
+    const v = ((j + 0.5) / N - 0.5) * PEIRCE_PERIOD;
+    for (let i = 0; i < N; i++) {
+      const u = ((i + 0.5) / N - 0.5) * PEIRCE_PERIOD;
+      const p = peirceToS2(u, v);
+      grid[j * N + i] = [q16(p[0]), q16(p[1]), q16(p[2])];
+    }
+  }
+  const modPos = (a, m) => ((a % m) + m) % m;
+  const peirceToS2FastJS = (u, v, useLut = 1) => {
+    const wu = modPos(u + PEIRCE_TILE, PEIRCE_PERIOD) - PEIRCE_TILE;
+    const wv = modPos(v + PEIRCE_TILE, PEIRCE_PERIOD) - PEIRCE_TILE;
+    const m0x = Math.abs(modPos(wu, PEIRCE_TILE) - PEIRCE_K);
+    const m0y = Math.abs(modPos(wv, PEIRCE_TILE) - PEIRCE_K);
+    const m1x = Math.abs(modPos(wu + PEIRCE_K, PEIRCE_TILE) - PEIRCE_K);
+    const m1y = Math.abs(modPos(wv + PEIRCE_K, PEIRCE_TILE) - PEIRCE_K);
+    const dCorner = Math.min(Math.max(m0x, m1y), Math.max(m1x, m0y));
+    if (useLut === 0 || dCorner < 0.035) return peirceToS2(u, v);
+    const fx = ((wu / PEIRCE_PERIOD + 0.5) * N) - 0.5;
+    const fy = ((wv / PEIRCE_PERIOD + 0.5) * N) - 0.5;
+    const i0 = Math.floor(fx), j0 = Math.floor(fy);
+    const tx = fx - i0, ty = fy - j0;
+    const wrapIdx = (k) => ((k % N) + N) % N;
+    const p00 = grid[wrapIdx(j0) * N + wrapIdx(i0)];
+    const p10 = grid[wrapIdx(j0) * N + wrapIdx(i0 + 1)];
+    const p01 = grid[wrapIdx(j0 + 1) * N + wrapIdx(i0)];
+    const p11 = grid[wrapIdx(j0 + 1) * N + wrapIdx(i0 + 1)];
+    const x = (1 - ty) * ((1 - tx) * p00[0] + tx * p10[0]) + ty * ((1 - tx) * p01[0] + tx * p11[0]);
+    const y = (1 - ty) * ((1 - tx) * p00[1] + tx * p10[1]) + ty * ((1 - tx) * p01[1] + tx * p11[1]);
+    const z = (1 - ty) * ((1 - tx) * p00[2] + tx * p10[2]) + ty * ((1 - tx) * p01[2] + tx * p11[2]);
+    const l = Math.hypot(x, y, z) || 1;
+    return [x / l, y / l, z / l];
+  };
+  const angDist = (a, b) => 2 * Math.asin(Math.min(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2));
+
+  let maxGridErr = 0;
+  for (let j = 0; j < 64; j++) {
+    const v = ((j + 0.37) / 64 - 0.5) * PEIRCE_PERIOD;
+    for (let i = 0; i < 64; i++) {
+      const u = ((i + 0.71) / 64 - 0.5) * PEIRCE_PERIOD;
+      const err = angDist(peirceToS2(u, v), peirceToS2FastJS(u, v, 1));
+      if (err > maxGridErr) maxGridErr = err;
+    }
+  }
+  assert.ok(maxGridErr < 2e-3, `LUT grid max angular error ${maxGridErr} must be < 2e-3`);
+
+  // Exact at equatorial branch-cut corners (+-K, 0), (0, +-K) and periodic copies
+  const corners = [
+    [PEIRCE_K, 0], [-PEIRCE_K, 0], [0, PEIRCE_K], [0, -PEIRCE_K],
+    [PEIRCE_K + 0.01, -0.01], [-PEIRCE_K - 0.02, 0.015], [0.02, PEIRCE_K - 0.01], [0, -PEIRCE_K + 0.025],
+    [PEIRCE_K + PEIRCE_PERIOD, 0], [2 * PEIRCE_K, PEIRCE_K],
+  ];
+  for (const [u, v] of corners) {
+    const err = angDist(peirceToS2(u, v), peirceToS2FastJS(u, v, 1));
+    assert.ok(err < 1e-6, `corner (${u}, ${v}) error ${err} must be < 1e-6`);
+  }
+
+  // Context WeakMap caching, lazy init only on chart === 'peirce', and clean dispose
+  const { gl, stats } = createMockSphereGL({ fboFloatComplete: true });
+  gl.getExtension = (name) => (
+    name === 'EXT_color_buffer_float' || name === 'EXT_color_buffer_half_float' || name === 'OES_texture_float_linear'
+      ? {}
+      : null
+  );
+  const texAllocations = [];
+  const origTexImage2D = gl.texImage2D;
+  gl.texImage2D = (target, lvl, internalFormat, w, h, border, fmt, type, data) => {
+    if (target === gl.TEXTURE_2D && w === PEIRCE_LUT_SIZE && h === PEIRCE_LUT_SIZE) {
+      texAllocations.push({ target, internalFormat, w, h, fmt, type });
+    }
+    return origTexImage2D(target, lvl, internalFormat, w, h, border, fmt, type, data);
+  };
+  const uniformInts = new Map();
+  const origUniform1i = gl.uniform1i;
+  gl.uniform1i = (loc, val) => {
+    if (loc && loc.name) uniformInts.set(loc.name, val);
+    return origUniform1i(loc, val);
+  };
+
+  const solver = createSphereFluidGL(gl, { isPhone: false });
+  const m1 = makeModel(parseSignature('1'));
+  const d1 = buildFluidDomain(m1);
+  solver.setDomain(d1, { preserve: false });
+
+  // Globe and stereo must NOT trigger Peirce LUT creation
+  assert.equal(solver.render({ wPx: 400, hPx: 400, W: 400, H: 400, cx: 200, cy: 200, Rpx: 150, chart: 'globe', picToDom: picToDomMatrix(m1, d1) }), true);
+  assert.equal(solver.render({ wPx: 400, hPx: 400, W: 400, H: 400, cx: 200, cy: 200, Rpx: 150, chart: 'stereo', picToDom: picToDomMatrix(m1, d1) }), true);
+  assert.equal(texAllocations.length, 0);
+  assert.equal(uniformInts.get('uUsePeirceLut'), 0);
+
+  // First peirce render lazily bakes one 512x512 RGBA16F LUT
+  assert.equal(solver.render({ wPx: 400, hPx: 400, W: 400, H: 400, cx: 200, cy: 200, Rpx: 150, chart: 'peirce', picToDom: picToDomMatrix(m1, d1) }), true);
+  assert.equal(texAllocations.length, 1);
+  assert.equal(texAllocations[0].internalFormat, gl.RGBA16F);
+  assert.equal(uniformInts.get('uUsePeirceLut'), 1);
+
+  // Second caller on same GL context shares cached WeakMap LUT (0 extra bakes!)
+  const lut2 = createPeirceLut(gl);
+  assert.ok(lut2);
+  assert.equal(texAllocations.length, 1);
+
+  // Flag peirce.lut=false disables LUT dynamically
+  setFlags({ 'peirce.lut': false });
+  try {
+    assert.equal(lut2.useLut(), 0);
+    assert.equal(solver.render({ wPx: 400, hPx: 400, W: 400, H: 400, cx: 200, cy: 200, Rpx: 150, chart: 'peirce', picToDom: picToDomMatrix(m1, d1) }), true);
+    assert.equal(uniformInts.get('uUsePeirceLut'), 0);
+  } finally {
+    setFlags({ 'peirce.lut': true });
+  }
+
+  // sphere-gl.js also wires uUsePeirceLut and reuses cached LUT cleanly
+  const pass = createSphereCubemapPass(gl, null);
+  assert.ok(pass);
+  pass.dispose();
+
+  lut2.dispose();
+  solver.destroy();
+  assert.equal(stats.deletedPrograms, stats.programsCompiled);
+
+  // Unsupported float RT returns null cleanly
+  const { gl: glNoFloat } = createMockSphereGL({ fboFloatComplete: false });
+  assert.equal(createPeirceLut(glNoFloat), null);
 });

@@ -296,6 +296,7 @@ function createMinimalFluidGLMockEnv() {
     clear: () => {},
     drawArrays: () => {},
     uniform1i: (loc, v) => { if (loc) uniformCalls.push([loc.name, v]); },
+    uniform2i: (loc, a, b) => { if (loc) uniformCalls.push([loc.name, a, b]); },
     uniform1f: (loc, v) => { if (loc) uniformCalls.push([loc.name, v]); },
     uniform2f: (loc, a, b) => { if (loc) uniformCalls.push([loc.name, a, b]); },
     uniform3f: (loc, a, b, c) => { if (loc) uniformCalls.push([loc.name, a, b, c]); },

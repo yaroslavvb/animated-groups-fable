@@ -13,7 +13,7 @@
 //   4. Parallel 2-pass shader compilation + 1x1 scissor PSO pre-warm at rest eliminate first-drag stalls.
 
 import { markShape, markBadge, marked, isRingOrder, MARK_FADE, MARK_UNIT, MARK_BADGE_R, markRadius, mirrorInk } from './marks.js';
-import { PEIRCE_GLSL, sphereChartGeom } from './sphere-chart.js';
+import { PEIRCE_GLSL, PEIRCE_LUT_GLSL, createPeirceLut, sphereChartGeom } from './sphere-chart.js';
 
 const TAU = 2 * Math.PI;
 const EDGE_MIN = 0.85;
@@ -794,7 +794,9 @@ const SPHERE_CHART_REST_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform samplerCube uCube;
+uniform sampler2D uPeirceLut;
 uniform int uSphereChart;  // 1 = stereo, 2 = peirce
+uniform int uUsePeirceLut;
 uniform mat3 uViewT;
 uniform vec2 uCenter;
 uniform float uSphereScale;
@@ -805,6 +807,7 @@ uniform float uDpr;
 out vec4 o;
 ${GLOBE_SHADE_GLSL}
 ${PEIRCE_GLSL}
+${PEIRCE_LUT_GLSL}
 
 vec3 sampleStereoAt(vec2 cssPos) {
   vec2 uv = (cssPos - uCenter) / uSphereScale;
@@ -815,7 +818,7 @@ vec3 sampleStereoAt(vec2 cssPos) {
 
 vec3 samplePeirceAt(vec2 cssPos) {
   vec2 z = (cssPos - uCenter) / uSphereScale - uPeircePan;
-  vec3 p = peirceToS2(z);
+  vec3 p = peirceToS2Fast(z, uPeirceLut, uUsePeirceLut);
   return texture(uCube, uViewT * p).rgb;
 }
 
@@ -951,7 +954,9 @@ const SPHERE_CHART_BLUR_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform samplerCube uCube;
+uniform sampler2D uPeirceLut;
 uniform int uSphereChart;  // 1 = stereo, 2 = peirce
+uniform int uUsePeirceLut;
 uniform mat3 uViewT;
 uniform vec3 uOmegaT;      // omega * tentT (radians per frameT)
 uniform vec2 uPeircePan;
@@ -965,6 +970,7 @@ uniform vec2 uDstInv;
 out vec4 o;
 ${GLOBE_SHADE_GLSL}
 ${PEIRCE_GLSL}
+${PEIRCE_LUT_GLSL}
 
 float tapPhase() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
@@ -1004,7 +1010,7 @@ void main() {
       float s = (float(j) + ph) * invT;
       float u = -0.5 + 2.0 * s;
       float wt = max(0.02, 1.0 - abs(u - 0.5));
-      vec3 pSc = peirceToS2(baseZ - (uPeircePan - uPeirceDelta * u));
+      vec3 pSc = peirceToS2Fast(baseZ - (uPeircePan - uPeirceDelta * u), uPeirceLut, uUsePeirceLut);
       vec3 pRot = rotVec(uOmegaT * u, pSc);
       acc += wt * texture(uCube, uViewT * pRot).rgb;
       wSum += wt;
@@ -1074,6 +1080,14 @@ export function createSphereCubemapPass(gl, emptyVao) {
   let restP, pass1P, pass2P;
   let chartRestP = null, chartBlurP = null;
   let chartWarmed = false;
+  let peirceLut = null;
+  let peirceLutTried = false;
+  function ensurePeirceLut() {
+    if (peirceLutTried) return peirceLut;
+    peirceLutTried = true;
+    peirceLut = createPeirceLut(gl, emptyVao);
+    return peirceLut;
+  }
   try {
     [restP, pass1P, pass2P] = compileBatch([
       [GLOBE_MESH_VS, SPHERE_REST_FS],
@@ -1102,6 +1116,15 @@ export function createSphereCubemapPass(gl, emptyVao) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeTex);
         gl.uniform1i(chartBlurP.u.uCube, 0);
+        if (chartBlurP.u.uPeirceLut !== undefined && chartBlurP.u.uPeirceLut !== null) {
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, null);
+          gl.uniform1i(chartBlurP.u.uPeirceLut, 1);
+          gl.activeTexture(gl.TEXTURE0);
+        }
+        if (chartBlurP.u.uUsePeirceLut !== undefined && chartBlurP.u.uUsePeirceLut !== null) {
+          gl.uniform1i(chartBlurP.u.uUsePeirceLut, 0);
+        }
         gl.uniform1i(chartBlurP.u.uSphereChart, 1);
         gl.uniformMatrix3fv(chartBlurP.u.uViewT, false, I3_F32);
         gl.uniform3f(chartBlurP.u.uOmegaT, 0, 0, 0);
@@ -1843,12 +1866,18 @@ export function createSphereCubemapPass(gl, emptyVao) {
     }
 
     // Stereographic (chartId === 1) & Peirce Quincuncial (chartId === 2) — lazily compile chart shaders on first use
+    const lut = chartId === 2 ? ensurePeirceLut() : null;
     if (!ensureChartProgs(cubeTex, W, H, wPx, hPx, cx, cyUp, G.S)) return null;
     const rotTravel = omega ? omega.radPerSec * tentT * G.originScale : 0;
     const panTravel = (chartId === 2 && peirceVel) ? Math.hypot(peirceVel[0], peirceVel[1]) * tentT * G.S : 0;
     const chartTravel = rotTravel + panTravel;
     const wantChartBlur = hasMotion && chartTravel >= 0.45;
 
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(emptyVao);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, wPx, hPx);
 
@@ -1861,6 +1890,14 @@ export function createSphereCubemapPass(gl, emptyVao) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeTex);
       gl.uniform1i(chartBlurP.u.uCube, 0);
+      if (chartBlurP.u.uPeirceLut !== undefined && chartBlurP.u.uPeirceLut !== null) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, lut ? lut.tex : null);
+        gl.uniform1i(chartBlurP.u.uPeirceLut, 1);
+      }
+      if (chartBlurP.u.uUsePeirceLut !== undefined && chartBlurP.u.uUsePeirceLut !== null) {
+        gl.uniform1i(chartBlurP.u.uUsePeirceLut, lut ? lut.useLut() : 0);
+      }
       gl.uniform1i(chartBlurP.u.uSphereChart, chartId);
       gl.uniformMatrix3fv(chartBlurP.u.uViewT, false, viewTMat);
       gl.uniform3f(
@@ -1882,6 +1919,9 @@ export function createSphereCubemapPass(gl, emptyVao) {
       gl.uniform2f(chartBlurP.u.uCssSize, W, H);
       gl.uniform2f(chartBlurP.u.uDstInv, 1 / wPx, 1 / hPx);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
       gl.bindVertexArray(null);
 
@@ -1903,6 +1943,14 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeTex);
     gl.uniform1i(chartRestP.u.uCube, 0);
+    if (chartRestP.u.uPeirceLut !== undefined && chartRestP.u.uPeirceLut !== null) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, lut ? lut.tex : null);
+      gl.uniform1i(chartRestP.u.uPeirceLut, 1);
+    }
+    if (chartRestP.u.uUsePeirceLut !== undefined && chartRestP.u.uUsePeirceLut !== null) {
+      gl.uniform1i(chartRestP.u.uUsePeirceLut, lut ? lut.useLut() : 0);
+    }
     gl.uniformMatrix3fv(chartRestP.u.uViewT, false, viewTMat);
     gl.uniform2f(chartRestP.u.uCenter, cx, cyUp);
     gl.uniform1f(chartRestP.u.uSphereScale, G.S);
@@ -1911,6 +1959,9 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.uniform2f(chartRestP.u.uDstInv, 1 / wPx, 1 / hPx);
     gl.uniform1f(chartRestP.u.uDpr, dpr);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
     gl.bindVertexArray(null);
 
@@ -1943,6 +1994,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     if (pass2P && pass2P.prog) gl.deleteProgram(pass2P.prog);
     if (chartRestP && chartRestP.prog) gl.deleteProgram(chartRestP.prog);
     if (chartBlurP && chartBlurP.prog) gl.deleteProgram(chartBlurP.prog);
+    if (peirceLut) { peirceLut.dispose(); peirceLut = null; }
   }
 
   return {

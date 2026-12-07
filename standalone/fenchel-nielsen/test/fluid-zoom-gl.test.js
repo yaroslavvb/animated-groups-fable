@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { makeModel, parseSignature } from '../src/model.js';
 import { buildFluidDomain } from '../src/fluid-domain.js';
 import { createFluidGL, FLUID_SHADERS } from '../src/fluid-gl.js';
+import { setFlags, resetFlags } from '../src/flags.js';
 import { ZOOM_SHADERS, snapZoomWindow, createFluidZoomGL } from '../src/fluid-zoom-gl.js';
 
 function checkBalanced(src, name) {
@@ -63,12 +64,20 @@ function createMockWebGL2() {
   const events = {
     programsCompiled: 0,
     drawsByTag: new Map(),
+    uniformsByTag: new Map(),
     deletedPrograms: 0,
     deletedFbos: 0,
     deletedTextures: 0,
   };
   const uniformNames = new Map();
+  const lastUniforms = new Map();
   let curProg = null;
+  function recordUniform(loc, val) {
+    if (!loc || !loc.p) return;
+    let rec = lastUniforms.get(loc.p);
+    if (!rec) { rec = Object.create(null); lastUniforms.set(loc.p, rec); }
+    rec[loc.name] = val;
+  }
   function tagShader(src) {
     for (const [k, v] of Object.entries(ZOOM_SHADERS)) if (v === src) return k;
     for (const [k, v] of Object.entries(FLUID_SHADERS)) if (v === src) return k;
@@ -143,10 +152,21 @@ function createMockWebGL2() {
     drawArrays: () => {
       const tag = curProg ? curProg.tag : 'unknown';
       events.drawsByTag.set(tag, (events.drawsByTag.get(tag) || 0) + 1);
+      if (curProg && lastUniforms.has(curProg)) {
+        events.uniformsByTag.set(tag, { ...lastUniforms.get(curProg) });
+      }
     },
-    uniform1i: () => {}, uniform2i: () => {}, uniform1f: () => {}, uniform1fv: () => {},
-    uniform2f: () => {}, uniform3f: () => {}, uniform4f: () => {},
-    uniform2fv: () => {}, uniform3fv: () => {}, uniform4fv: () => {}, uniformMatrix3fv: () => {},
+    uniform1i: (l, x) => recordUniform(l, x),
+    uniform2i: (l, x, y) => recordUniform(l, [x, y]),
+    uniform1f: (l, x) => recordUniform(l, x),
+    uniform1fv: (l, v) => recordUniform(l, Array.from(v)),
+    uniform2f: (l, x, y) => recordUniform(l, [x, y]),
+    uniform3f: (l, x, y, z) => recordUniform(l, [x, y, z]),
+    uniform4f: (l, x, y, z, w) => recordUniform(l, [x, y, z, w]),
+    uniform2fv: (l, v) => recordUniform(l, Array.from(v)),
+    uniform3fv: (l, v) => recordUniform(l, Array.from(v)),
+    uniform4fv: (l, v) => recordUniform(l, Array.from(v)),
+    uniformMatrix3fv: () => {},
   };
   const listeners = new Map();
   const createdCanvas = {
@@ -168,6 +188,7 @@ function createMockWebGL2() {
 test('createFluidGL lazily activates nested zoom solver on zoomed 3*3 wallpaper and steps cleanly', () => {
   const env = createMockWebGL2();
   try {
+    setFlags({ 'fluid.bloom': false });
     const f = createFluidGL(env.overlayCanvas);
     f.setVisible(true);
     const d33 = buildFluidDomain(makeModel(parseSignature('3*3')));
@@ -209,6 +230,7 @@ test('createFluidGL lazily activates nested zoom solver on zoomed 3*3 wallpaper 
     assert.equal(env.events.deletedFbos, 9);
     assert.equal(env.events.deletedTextures, 9);
   } finally {
+    resetFlags();
     env.restore();
   }
 });
@@ -248,6 +270,158 @@ test('fluid-zoom-gl defers zoomGL activation while zooming:true and supports non
     compileDone = true;
     assert.equal(f.render({ W: 1200, H: 900, dpr: 2, chart: 'disc', zoom: 4.5, zooming: false, picToDom: { kind: 'E', Vi: idVi }, dark: true }), true);
     assert.equal(f.stats().zoomActive, true, 'zoomGL activates seamlessly once COMPLETION_STATUS_KHR is true');
+  } finally {
+    env.restore();
+  }
+});
+
+test('fluid-zoom-gl ramps blendAlpha smoothly with tau=0.28s, scales curl by smoothstep, and decays cleanly on zoom-out', () => {
+  const env = createMockWebGL2();
+  try {
+    const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+    const zg = createFluidZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+    const d42 = buildFluidDomain(makeModel(parseSignature('4*2')));
+    const tex = { attach: (u) => u };
+
+    // Cold init starts blendAlpha at 0 (zero pop) and reports init transition
+    assert.equal(zg.syncWindow(d42, { camX: 0, camY: 0, wantSpan: 1.4, zoom: 4.0, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), true);
+    assert.equal(zg.isActive(), true);
+    assert.equal(zg.blendWeight(), 0, 'cold init starts blendAlpha at 0');
+    assert.deepEqual(zg.didTransition(), { kind: 'init', prevSpan: 0, newSpan: zg.rect().span, abrupt: false });
+    assert.equal(zg.didTransition(), null, 'didTransition consumes once');
+
+    // Stepping advances blendAlpha toward targetBlend with tau=0.28s and scales curl by smoothstep
+    const dt = 1 / 60;
+    const k = 1 - Math.exp(-dt / 0.28);
+    assert.equal(zg.step({ dt, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, curlStrength: 28 }), true);
+    const b1 = zg.blendWeight();
+    assert.ok(Math.abs(b1 - k) < 1e-6, `step 1 blendAlpha=${b1} matches exp ramp ${k}`);
+    const u1 = env.events.uniformsByTag.get('ZOOM_VORTICITY_CASCADE_FS');
+    const s1 = b1 * b1 * (3 - 2 * b1);
+    assert.ok(Math.abs(u1.uCascadeAmp - 1.35 * s1) < 1e-5, 'cascadeAmp scaled by smoothstep(blendAlpha)');
+    assert.ok(Math.abs(u1.uCurlStrength - 28 * 2.2 * s1) < 1e-4, 'curlStrength scaled by smoothstep(blendAlpha)');
+
+    // Advance ~1.4s -> approaches 1.0 smoothly
+    for (let i = 0; i < 84; i++) {
+      assert.equal(zg.step({ dt, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, curlStrength: 28 }), true);
+    }
+    assert.ok(zg.blendWeight() > 0.99, `blendAlpha ramps near 1.0, got ${zg.blendWeight()}`);
+
+    // Zooming out (gain < 1.12) keeps active while blendAlpha >= 0.005 and ramps toward 0
+    assert.equal(zg.syncWindow(d42, { camX: 0, camY: 0, wantSpan: 8.0, zoom: 1.0, dt: 0, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), true);
+    assert.equal(zg.isActive(), true, 'stays active while ramping out');
+    const bBeforeDecay = zg.blendWeight();
+    assert.equal(zg.step({ dt, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), true);
+    assert.ok(zg.blendWeight() < bBeforeDecay && zg.blendWeight() > 0.5, 'smoothly decays rather than snapping off in 1 frame');
+
+    // Decay until below 0.005 -> deactivates cleanly
+    let steps = 0;
+    while (zg.isActive() && steps < 400) {
+      zg.step({ dt, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 });
+      steps++;
+    }
+    assert.equal(zg.isActive(), false, 'deactivates once blendAlpha < 0.005');
+    assert.equal(zg.blendWeight(), 0);
+    assert.ok(steps > 60 && steps < 200, `decay took ${steps} frames (~1.5s at tau=0.28s)`);
+
+    // Re-activate and verify invalidate() snaps blendAlpha cleanly to 0
+    assert.equal(zg.syncWindow(d42, { camX: 0, camY: 0, wantSpan: 1.4, zoom: 4.0, dt: 0.1, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), true);
+    assert.ok(zg.blendWeight() > 0.2);
+    zg.invalidate();
+    assert.equal(zg.isActive(), false);
+    assert.equal(zg.blendWeight(), 0);
+    zg.dispose();
+  } finally {
+    env.restore();
+  }
+});
+
+test('fluid-zoom-gl preserves blendAlpha and seeds from previous child on half-octave transitions', () => {
+  const env = createMockWebGL2();
+  try {
+    const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+    const zg = createFluidZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+    const d42 = buildFluidDomain(makeModel(parseSignature('4*2')));
+    const tex = { attach: (u) => u };
+
+    assert.equal(zg.syncWindow(d42, { camX: 0.1, camY: -0.2, wantSpan: 2.0, zoom: 3.0, dt: 0.8, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), true);
+    assert.deepEqual(zg.didTransition().kind, 'init');
+    const prevRect = zg.rect();
+    const prevBlend = zg.blendWeight();
+    assert.ok(prevBlend > 0.9);
+
+    // Pan slightly (same span) -> no transition
+    assert.equal(zg.syncWindow(d42, { camX: 0.14, camY: -0.18, wantSpan: 2.0, zoom: 3.0, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), true);
+    assert.equal(zg.didTransition(), null);
+    const beforeOctaveRect = zg.rect();
+
+    // Zoom deeper -> half-octave switch keeps blendAlpha continuous and passes prevChild uniforms to shiftInitP
+    assert.equal(zg.syncWindow(d42, { camX: 0.14, camY: -0.18, wantSpan: 0.9, zoom: 6.5, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), true);
+    assert.ok(zg.rect().span < beforeOctaveRect.span * 0.8, 'switched to finer octave span');
+    assert.ok(Math.abs(zg.blendWeight() - prevBlend) < 1e-6, 'blendAlpha preserved across octave step (no pop)');
+    const tr = zg.didTransition();
+    assert.deepEqual(tr, { kind: 'octave', prevSpan: beforeOctaveRect.span, newSpan: zg.rect().span, abrupt: false });
+
+    const shiftUniforms = env.events.uniformsByTag.get('ZOOM_SHIFT_INIT_FS');
+    assert.equal(shiftUniforms.uHasPrevChild, 1);
+    assert.deepEqual(shiftUniforms.uPrevOrigin, [beforeOctaveRect.originX, beforeOctaveRect.originY]);
+    assert.equal(shiftUniforms.uPrevSpan, beforeOctaveRect.span);
+    assert.equal(shiftUniforms.uPrevTex, 2);
+
+    zg.dispose();
+  } finally {
+    env.restore();
+  }
+});
+
+test('fluid-zoom-gl supports Friezes (22i) and Rosettes (. / *3.) including 1x viewport-fitted dot and computes effectivePpt', () => {
+  const env = createMockWebGL2();
+  try {
+    const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+    const zg = createFluidZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+    const tex = { attach: (u) => u };
+
+    // 1. Rosette `.` (1.) activates even at zoom=1.0 because ROSETTE_CELL=6.4 > viewport span -> gain >= 1.12
+    const dDot = buildFluidDomain(makeModel(parseSignature('.')));
+    assert.equal(zg.syncWindow(dDot, { camX: 3.2, camY: 3.2, wantSpan: 4.5, zoom: 1.0, dt: 0.5, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), true);
+    assert.equal(zg.isActive(), true);
+    assert.equal(zg.step({ dt: 1 / 60, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), true);
+    const uDot = env.events.uniformsByTag.get('ZOOM_VORTICITY_CASCADE_FS');
+    assert.equal(uDot.uDomainType, 2);
+    assert.equal(uDot.uSymCount, 1);
+    assert.deepEqual(uDot.uDomCenter, [0.5, 0.5]);
+    assert.ok(Math.abs(uDot.uRosette[0] - 0.5 * dDot.rosette.rim) < 1e-6);
+    assert.ok(Math.abs(uDot.uRosette[1] - 0.5 * dDot.rosette.fade) < 1e-6);
+
+    const expectedPpt = (zg.rect().span / zg.dyeRes) * 240 * 2;
+    assert.ok(Math.abs(zg.effectivePpt(240, 2) - expectedPpt) < 1e-9);
+
+    // 2. Dihedral rosette `*3.` keeps off-mirror domCenter for symmetry folding
+    const dStar3Dot = buildFluidDomain(makeModel(parseSignature('*3.')));
+    assert.equal(zg.syncWindow(dStar3Dot, { camX: 3.2, camY: 3.2, wantSpan: 4.5, zoom: 1.0, dt: 0.5, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), true);
+    assert.equal(zg.step({ dt: 1 / 60, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), true);
+    const uStar3 = env.events.uniformsByTag.get('ZOOM_VORTICITY_CASCADE_FS');
+    assert.equal(uStar3.uDomainType, 2);
+    assert.equal(uStar3.uSymCount, 6);
+    assert.ok(Math.hypot(uStar3.uDomCenter[0] - 0.5, uStar3.uDomCenter[1] - 0.5) > 0.1);
+
+    // 3. Frieze `22i` activates when zoomed / gain >= 1.12 and binds uDomainType=1
+    const d22i = buildFluidDomain(makeModel(parseSignature('22i')));
+    assert.equal(zg.syncWindow(d22i, { camX: 0, camY: 0, wantSpan: 1.6, zoom: 3.0, dt: 0.5, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), true);
+    assert.equal(zg.step({ dt: 1 / 60, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), true);
+    const u22i = env.events.uniformsByTag.get('ZOOM_VORTICITY_CASCADE_FS');
+    assert.equal(u22i.uDomainType, 1);
+    assert.equal(u22i.uSymCount, 2);
+    assert.deepEqual(u22i.uRosette, [0, 0]);
+
+    // 4. Wallpaper `4*2` at 1x with gain < 1.12 stays inactive
+    zg.invalidate();
+    const d42 = buildFluidDomain(makeModel(parseSignature('4*2')));
+    assert.equal(zg.syncWindow(d42, { camX: 0, camY: 0, wantSpan: 5.0, zoom: 1.0, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), false);
+    assert.equal(zg.isActive(), false);
+    assert.equal(zg.effectivePpt(240, 2), 0);
+
+    zg.dispose();
   } finally {
     env.restore();
   }

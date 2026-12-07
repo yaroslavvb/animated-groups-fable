@@ -17,7 +17,7 @@
 //     splat batching.
 
 import { defineFlag, flag } from './flags.js';
-import { sphereChartGeom, PEIRCE_GLSL, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
+import { sphereChartGeom, PEIRCE_GLSL, PEIRCE_LUT_GLSL, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 
 defineFlag('fluid.sphereMrt', true, { desc: 'Render all 6 sphere cubemap faces in 1 WebGL2 MRT drawBuffers pass instead of 6 separate FBO binds' });
 defineFlag('fluid.sphereDyeMrt', 0, { type: 'number', desc: 'Override MRT width (0=auto, 1, 3, or 6) for 512x512 sphere dye passes' });
@@ -824,7 +824,9 @@ const DISPLAY_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform samplerCube uDyeCube;
+uniform sampler2D uPeirceLut;
 uniform int uSphereChart;
+uniform int uUsePeirceLut;
 uniform float uSphereScale;
 uniform vec2 uPeircePan;
 uniform vec2 uPeircePanPrev;
@@ -844,6 +846,7 @@ uniform int uFilter;
 uniform float uSimTime;
 out vec4 o;
 ${PEIRCE_GLSL}
+${PEIRCE_LUT_GLSL}
 float tapPhase() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
 }
@@ -999,14 +1002,14 @@ void main() {
         float u = -0.5 + 2.0 * s;
         float w = max(0.02, 1.0 - abs(u - 0.5));
         float f = u * tentT;
-        vec3 pSc = peirceToS2(baseZ - mix(uPeircePan, uPeircePanPrev, f));
+        vec3 pSc = peirceToS2Fast(baseZ - mix(uPeircePan, uPeircePanPrev, f), uPeirceLut, uUsePeirceLut);
         vec3 pW = normalize(mix(uPicToDom * pSc, uPicToDomPrev * pSc, f));
         dye += w * textureLod(uDyeCube, pW, 0.0);
         wSum += w;
       }
       dye /= max(1e-5, wSum);
     } else {
-      vec3 pWorld = normalize(uPicToDom * peirceToS2(baseZ - uPeircePan));
+      vec3 pWorld = normalize(uPicToDom * peirceToS2Fast(baseZ - uPeircePan, uPeirceLut, uUsePeirceLut));
       ppt = spherePpt(pWorld);
       dye = sampleCubeCrisp(pWorld, ppt);
     }
@@ -1641,6 +1644,14 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
   }
 
   const ownedVao = emptyVao || gl.createVertexArray();
+  let peirceLut = null;
+  let peirceLutTried = false;
+  function ensurePeirceLut() {
+    if (peirceLutTried) return peirceLut;
+    peirceLutTried = true;
+    peirceLut = createPeirceLut(gl, ownedVao);
+    return peirceLut;
+  }
   let velCube = createDoubleCubeFbo(SIM_RES, vecFmt);
   const dyeCube = createDoubleCubeFbo(DYE_RES, vecFmt, true);
   const dyeTmpCube = createCubeFbo(DYE_RES, vecFmt, true);
@@ -2386,12 +2397,14 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
       return true;
     },
 
-    render({ wPx, hPx, W, H, cx, cy, Rpx, chart = 'globe', zoom = 1, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, turn = 0, filter = 0, simTime = 0 } = {}) {
+    render({ wPx, hPx, W, H, cx, cy, Rpx, chart = 'globe', zoom = 1, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, turn = 0, filter = 0, simTime = 0, targetFbo = null } = {}) {
       if (!currentDomain) return false;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, wPx, hPx);
       const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
-      if (Gs.chartId === 0) {
+      const lut = Gs.chartId === 2 ? ensurePeirceLut() : null;
+      const outFbo = targetFbo && targetFbo.fbo ? targetFbo.fbo : null;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
+      gl.viewport(0, 0, wPx, hPx);
+      if (Gs.chartId === 0 && !outFbo) {
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
       }
@@ -2402,6 +2415,14 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
       gl.useProgram(displayP.prog);
       gl.uniform1i(displayP.u.uMeshMode, Gs.chartId === 0 ? 1 : 0);
       gl.uniform1i(displayP.u.uDyeCube, dyeCube.read.attach(0));
+      if (displayP.u.uPeirceLut !== undefined && displayP.u.uPeirceLut !== null) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, lut ? lut.tex : null);
+        gl.uniform1i(displayP.u.uPeirceLut, 1);
+      }
+      if (displayP.u.uUsePeirceLut !== undefined && displayP.u.uUsePeirceLut !== null) {
+        gl.uniform1i(displayP.u.uUsePeirceLut, lut ? lut.useLut() : 0);
+      }
       gl.uniform1i(displayP.u.uSphereChart, Gs.chartId);
       gl.uniform1f(displayP.u.uSphereScale, Gs.S);
       gl.uniform2f(displayP.u.uPeircePan, Gs.ox, Gs.oy);
@@ -2438,6 +2459,9 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
       gl.bindVertexArray(ownedVao);
       gl.drawArrays(gl.TRIANGLES, 0, Gs.chartId === 0 ? 30 : 3);
       gl.bindVertexArray(null);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
       lastFbo = null;
       return true;
@@ -2492,6 +2516,7 @@ export function createSphereFluidGL(gl, { isPhone = false, emptyVao = null, perf
         if (ebd) { gl.deleteProgram(ebd.prog); extraBakeFoldDyeProgs[w] = null; }
       }
       gl.deleteProgram(displayP.prog);
+      if (peirceLut) { peirceLut.dispose(); peirceLut = null; }
     },
   };
 }

@@ -813,12 +813,15 @@ export function buildFluidDomain(model) {
         // (the fluid's own ground: the wedge between the upright mirror and the next one, or a turn / n wide about
         // this direction where there are no mirrors. The point the engine measures from stands in the middle of it.)
         const mid = Math.PI / 2 + (ro.mirror ? Math.PI / (2 * ro.n) : 0), rho = 0.21;
+        const splatRadius = (ro.n === 1 && !ro.mirror)
+          ? 0.13
+          : Math.max(0.09, Math.min(0.16, 0.14 / Math.sqrt(Math.max(1, order * 0.5))));
         return {
           kind: 'E', key, euclidKey: em.key, frieze: false, stripHalf: 0,
           rosette: { n: ro.n, mirror: ro.mirror, cell: S, rim: ROSETTE_RIM, fade: ROSETTE_FADE },
           e1: [S, 0], e2: [0, S], inv, Ginv: [1 / (S * S), 0, 1 / (S * S)],
           area: S * S,
-          splatRadius: 0.22,
+          splatRadius,
           syms,
           uv0: [0.5 + rho * Math.cos(mid), 0.5 + rho * Math.sin(mid)],
           // (the same point for the engine's own measure of the ground, where it does not read its baked table)
@@ -1025,7 +1028,7 @@ export function buildFluidDomain(model) {
       domHalf,
       hasIdeal: true,
       cusps: [],
-      splatRadius: Math.max(0.075, Math.min(0.22, 0.115 * Math.sqrt(2.5 / Math.PI))),
+      splatRadius: Math.max(0.075, Math.min((rMaxP > 0.70 || trimmed.length >= 16) ? 0.15 : 0.22, 0.115 * Math.sqrt(2.5 / Math.PI))),
     };
   }
 
@@ -1496,7 +1499,7 @@ export function buildFluidDomain(model) {
   const hasIdeal = rimEdges > 0 || rMaxKlein > 0.9985;
   const rBox = hasIdeal ? 0.97 : Math.min(0.96, Math.max(rMaxP * 1.14, rMaxP + 0.06));
   if ((st.F || 0) > 0 || !(surfArea > 0.2)) surfArea = Math.max(2.5, surfArea);
-  const splatRadius = Math.max(0.075, Math.min(0.22, 0.115 * Math.sqrt(surfArea / Math.PI)));
+  const splatRadius = Math.max(0.075, Math.min((rMaxP > 0.70 || walls.length >= 16) ? 0.15 : 0.22, 0.115 * Math.sqrt(surfArea / Math.PI)));
 
   let domCenter = [0, 0];
   let domHalf = [rBox, rBox];
