@@ -7542,7 +7542,9 @@ millisecond is 500 (v − 0.02) px long whatever the frames do: 260 px from 0.54
   far again as each finger went about that point, parting or turning. A finger that leaves another which is
   still, or goes round it, moves the point between them exactly as far as it goes about it: that is a zoom or a
   turn, and nothing runs on. Fingers that part a little while they slide, as a hand's do, leave the run, and the
-  zoom stays where they left it.
+  zoom stays where they left it. (Until his notes of that evening and of the next day: a turn that is let go runs
+  on since 22:46, and a zoom since Sun 6 Dec, 16:09: "A zoom that two fingers let go runs on, and with a turn the
+  two run on together". The section's two checks of a zoom that stays say now that it runs on.)
 - **Two fingers seldom leave together.** The run is the pair's if the second finger lifts within 70 ms of the
   first. A finger that stays longer has taken the picture over, by one finger's rule: it leaves a run if it lets
   go while it slides, and none if it stood still. 70 ms is the rest that stops one finger's run.
@@ -7925,7 +7927,8 @@ stayed where it was: "No inertia on the turn either. He named the zoom" was a ch
 - **A zoom stays, a slide runs straight on.** It is a turn when the fingers went round half as far again as they
   parted or closed, and the point between them slid no more than half as far again as they went round. A zoom
   with a little turn in it stays where the fingers left it, as before. A slide with a little turn in it leaves a
-  slide's run, as before.
+  slide's run, as before. (A zoom runs on too since his note of Sun 6 Dec 2026, 16:09, and a turn goes on with it
+  where it is half the zoom or more: that note's section.)
 - **A finger that comes down stops it**, and chooses nothing. In the drawing, where two fingers are the hand
   that moves the picture, it is the same turn, and nothing is drawn by it.
 - **Every picture two fingers turn**: the disc (chainmail and commas), the half-plane, a flat one, a sphere, a
@@ -9625,8 +9628,267 @@ while the mini ran another session's suite at the same time; run again by itself
 One older check was changed: of the Jets print, it expected a grid of 512 for `oo` and `of` in the disc, and both
 are wide enough for the finer grid now (0.93 and 0.88 of the disc's radius), so it expects 1024 for the two.
 
+**Live,** as commit `9bc489f5` (Sun 6 Dec 2026, pushed at 17:18), with Play on the Peirce map of the section
+before. GitHub Pages served the pages as `main` held them, byte for byte, at 17:20 (the page's SHA-256 begins
+`6e6bbed69bf2`, the simplified page's `2c63e523914e`), and three sections pass against its address, 44 of 44 as
+each run prints its count: the note of 12:53 (8), the note of 13:24 (12), the Jets print (24). Spacesheep version
+`69ec3f55736f`, put on top of `f58caab38542`: read back, it is this build's text.
+
+## A rosette is kept by its point in the middle of the picture, and the hand turns it (Sun 6 Dec 2026)
+
+> The rosette, uh, navigation improved, but I still want to keep the center in the center. So navigation gestures
+> should work, but, uh, still have a rigid locking in the center, but we can rotate around that point still
+
+(His note of 16:00, spoken with the page open, of the leash built that afternoon for his note of 12:46: the section
+"A rosette slides under the hand at every zoom". His note of Sat 5 Dec, 17:19, had said it first: "The rosette
+views, except for the dot, the center should stay in the center".)
+
+**What is built.**
+
+- **The point is in the middle, always** (`rosetteLocked` in `src/euclidean.js`; the fence, `fenceEuclid`, holds
+  it with a leash of 0). That is every rosette but the plain plane `•`: one with a cone point, with mirrors, or
+  with the one mirror of `∗•`. Nothing slides it: no finger, mouse, wheel, fling or address.
+- **A slide of the hand turns it** (`rosetteTurn`; `movePattern` in `src/page.js`). One finger, the mouse, or two
+  fingers sliding on a trackpad: the picture turns about its point as far as the hand goes round the point, so
+  what is under the finger stays on the line from the point to the finger. A finger that goes straight out from
+  the point, or in, turns nothing. A finger that lets go as it goes round leaves the picture turning on, as a
+  slide's run goes on elsewhere.
+- **Two fingers turn it about the point** (`rosetteShare`; `turnPattern`). Fingers that turn about each other over
+  the point turn the picture as far as they turn. Off the point, a turn of the picture about its point would
+  carry the fingers round the point, and they have not gone round it. The picture takes the share of their turn
+  that fits the two fingers best: $r^2/(c^2+r^2)$, for fingers $r$ either side of a place $c$ from the point. At
+  150 px off and 50 px either side, a tenth.
+- **Every zoom is about the point** (`zoomPattern`): two fingers, the wheel with Control, a trackpad's pinch,
+  wherever the fingers or the pointer are. From half size to eight times, as before.
+- **Near the point, a grip** (`ROSETTE_GRIP_PX`, 28 px). A finger nearer the point than that turns the picture as
+  if its arm were the grip's. With no grip a finger put on the point itself would whirl the picture at its least
+  move.
+- **Centre** brings it back as it opened: at zoom 1, not turned.
+- **The address tells the zoom and the turn** (`z=`, and the third number of `v=`), and the page opens zoomed and
+  turned as it was left. An address that has the point off the middle, as one written that afternoon may, opens
+  with it in the middle.
+- **The plain plane `•` keeps the leash** of the note of 12:46. It has no point and no mirror to be kept by:
+  "except for the dot".
+
+| | on the leash (12:46) | now |
+|---|---|---|
+| one finger, the mouse | slides the picture, as far as the leash | turns it about its point |
+| two fingers turning, off the point | turn it about the place between them | turn it about its point, by their share |
+| a pinch off the point | grows it about the fingers | grows it about its point |
+| a fling | slides to the end of the leash | turns on, slows and stops |
+| the point | up to 2.304 from the middle | in the middle |
+
+Measured in the checks: a finger that goes 0.7 of a radian round the point turns `5•` and `∗3•` by 0.700; a mouse's
+drag turns `2•` and `∗•` by 0.5404 for the pointer's 0.5404; two fingers over the point by 0.600 for 0.6, and
+150 px off it by 0.060. Through all of it the point is 1.4 · 10⁻¹⁵ from the middle at the most.
+
+### The price
+
+Zoomed in, the picture shows what is round the point and nothing else. No part of the pool away from the point can
+be brought to the middle to be looked at, which is what the leash had been for. Zoomed out, the pool's round end
+is in the picture, as it was on the leash.
+
+### Choices of mine he has not judged
+
+- **A slide becomes a turn.** "We can rotate around that point still" names the turn. That one finger's slide
+  makes it is mine. The other reading: one finger moves nothing, and only two fingers turn it.
+- **The grip**, 28 px.
+- **Two fingers' share** off the point. The other rule: a two-finger turn turns the picture as far as the fingers
+  turn, wherever they are.
+- **A trackpad's slide** turns it as a wheel pushed at its rim where the pointer is: with the pointer to the right
+  of the point, a slide up turns it counter-clockwise. With the pointer on the point it turns nothing.
+- **`∗•` is kept** by the middle of its square, which is a point of its mirror like any other. His note of Sat 5
+  Dec leaves out the dot alone.
+- **How far a fling goes**: a fast flick (a finger at 1.4 px a ms, 130 px from the point) turns `5•` by 5.8
+  radians before it stops, most of a whole turn.
+
+### Not tried
+
+Under his hand: a finger on his phone or iPad, his laptop's trackpad. The checks' fingers are the browser's own
+touches (for the fling, pointer events made in the page on its own clock), and their trackpad is the wheel.
+
+### Checks
+
+`test/rosette-lock.test.js`, new, 7 tests: which rosettes are kept; one finger's turn, exact to 10⁻¹² (round a
+circle, out and in, a loop beside the point, a line that passes at a distance, in one stroke and in four); the
+grip (a quarter at half its width, a sixteenth at a quarter, no jump at its edge); two fingers as the best fit;
+the share; the fence. `test/rosettes.test.js`: the fence of a kept rosette (brought back to the middle from every
+slide, its turn kept), and the leash for `•` alone. `test/pattern-gestures.test.js`: `D.hand`, where the hand is
+that moves the picture (a mouse; one finger, which the picture follows through the swipe's filter, so that the
+hand is the finger less what is still to be played, to 10⁻⁹ px at every step; a fling, led from where the finger
+let go; two fingers; a wheel). Wrong versions against these: 18 of the rules, all caught, one of them only after
+the grip's test was made to say how much the grip takes off; 6 of the hand, all caught.
+`tools/check.mjs`: the section of the note of 12:46 is now the section of both notes (19 checks). A phone
+448 px wide (`5•`, `∗3•`): one finger round the point, one straight out, two fingers parting off the middle,
+turning over the point and off it, a fling, nine pinches out to half size, a turn at half size, Centre. A mouse
+(`2•`, `∗•`): the wheel out and in with the pointer off the middle, a drag, a trackpad's slide, the address
+reopened, what is painted beyond the pool; `•` on its leash; and Play on `5•` under a press, a drag and a tap.
+Two older sections say this rule now: the notes of Sat 5 Dec, 17:19 to 17:30 (the centre, the addresses), and the
+note of 22:46 (two fingers on a rosette). Wrong versions of the page against this section: six (the page not knowing a kept rosette; a slide
+that turns it half as far, and one that turns it the other way; two fingers off the point that turn it as far as
+they turn; the two fingers' hand without its width; every rosette on the leash of 12:46), all caught. A seventh is
+no wrong version: a kept rosette zoomed about the fingers and then held is the zoom about its point, because the
+move that holds it is along a ray from the point and turns nothing.
+
+## A hand on the pattern does not stop Play (Sun 6 Dec 2026)
+
+> in the Rosetta you have to press play, but as soon as I touched it, the play stopped. I think, uh, the play
+> should continue. It should not get interrupted by moving around
+
+(His note of 16:01, spoken with the page open. On Fri 4 Dec, 18:04, he had asked that Play stay on across charts,
+prints, sliders and surfaces: "if I start the play animation, that control should be sticky". A finger on the
+pattern still stopped it, as it catches a picture that coasts. That was a choice of mine, on the list of those he
+had not judged.)
+
+**What is built** (`handOnPlay`, `carryPlay` in `src/page.js`). The hand moves the picture and Play goes on: each
+frame the picture is moved by both. It holds on every surface. What Play goes along while the hand has the
+picture, and after:
+
+- **A rosette** turns on about its point. The hand turns it as well (the section before).
+- **A globe** turns on about the same point of its pattern, wherever the hand has taken it: the axis goes with the
+  globe. The same in the stereographic chart. On the Peirce map Play slides the map, and the hand's slide is added.
+- **A flat pattern** slides on along the same direction of its own. A slide of the hand leaves the direction as
+  it is; a turn of the picture turns it with the pattern.
+- **On the hyperbolic plane**, while the hand is at work the pattern streams on through the middle of the picture,
+  along the line Play had on the screen. Once the hand has let go and its run is over, Play takes the closed
+  geodesic nearest the middle of the picture as it then stands, as it does after a slider has moved. Carried
+  along with the pattern, its first line would soon lie far from the middle, and the picture would whirl round it.
+- **A tap made while Play goes on plays nothing.** With Play off, a tap on a generator's mark plays the turn
+  about it, as before.
+- **What stops Play**, as before: its own key; the round arrow, which brings the picture home at rest; the
+  scissors; a card's target.
+- **A motion that is played to its end** (the turn about a mark that was tapped) is over where the hand takes
+  hold of the picture, as before.
+
+Measured in the checks. On `23∞`, Play at three times its speed goes on under a drag, and afterwards closes two
+whole lengths of its new line, 1.9248 each, with none missed; the same drag takes the middle of the picture 1.375
+with Play off and 1.375 under a Play that all but stands. On `532` the axis is 2 · 10⁻¹⁵ from a marked point of
+the pattern before the drag and after it. On `∗632` the picture turned 1.0875 and Play's direction 1.0875. On
+`5•`, after the hand has let go, the picture turns 1.0000 radian for each radian of Play.
+
+### Choices of mine he has not judged
+
+- **Every surface.** His note names the rosettes. "It should not get interrupted by moving around" reads as a
+  rule, and the checks of Thu 3 Dec and Fri 4 Dec that said a finger stops Play say now that it does not.
+- **The line after the hand, on the hyperbolic plane.** Play does not go back to the line it had. It takes the
+  closed geodesic nearest to where the hand left the picture.
+- **The round arrow still stops Play**, as the record of Fri 4 Dec has it ("the button and the round arrow stop
+  it"). Centre is no moving around.
+- **A tap plays nothing while Play goes on.** It could play its turn on top of Play; two motions at once were not
+  asked for.
+- **While Play goes on a pinch is about the middle of the picture**, not about the fingers. That rule is older
+  than this note and was left.
+
+### Not tried
+
+His phone, his iPad, his trackpad. With the Fluid, Play under a drag in Pan mode is checked for going on, not for
+how the ink looks under both motions at once.
+
+### Checks
+
+`tools/check.mjs`, one new section (9 checks). `23∞` in the disc: a press and a drag under Play, the new
+line and its laps, the drag's reach with Play off and on, the round arrow, a tap on a mark with Play on and off,
+the scissors, a played turn under the hand. A phone: a tap, a drag, its letting go, the key. `532` on the globe and
+in the stereographic chart: the axis carried with the globe, a marked point on it. `∗632`: a drag, and a turn of
+the picture. In the rosettes' section: `5•` under a press, a drag, its letting go and a tap; the rate after; the
+hand's share of the turn. Four older checks said that a finger stops Play, and say now that it does not: of the
+notes of Thu 3 Dec (a tap on a mark, the globe, a phone) and of Fri 4 Dec (the Fluid in Pan mode).
+Wrong versions of the page against these sections: eight (a hand that drags stops Play; a tap stops it; a
+played turn goes on under the hand; the old line is kept after the hand; the new line is taken while the hand is
+still at work; the axis and the direction stay where they were; a tap during Play plays a turn; the round arrow
+leaves Play going), all caught in this section, and each is caught as well in every older section whose checks
+speak of it. Three of them were at first caught in one section or another only by a wait that timed out (the run
+threw, and no check failed by name): those waits are bounded now, and the checks fail by name.
+
+## A zoom that two fingers let go runs on, and with a turn the two run on together (Sun 6 Dec 2026)
+
+> Right now, the two-fingered rotation now has a nice inertia, but now also give a similar kind of nice inertia to
+> zoom and maybe, uh, the zoom plus rotation. I should be able to do this, and, um, this kind of movement will have
+> a bit of inertia. So zoom and-- rotate and zoom out. When I release the fingers, it'll contain-- continue
+> rotating and zooming out for a bit.
+
+(His note of 16:09, spoken with the page open. The turn's run was built for his note of Sat 5 Dec, 22:46. His note
+of Sat 5 Dec, 16:45, had left the zoom out: "On the zooming, um, yeah, maybe no inertia on the zooming". This note
+asks for it.)
+
+**What is built** (`twinZoom`, `twinStill`, `twinJoin` and the run's step in `src/pattern-gestures.js`).
+
+- **The zoom runs on.** Two fingers that let go while they part leave the picture growing on, and fingers that
+  close leave it shrinking on. It goes on at the rate it had under them, read over their last 90 ms as a turn's
+  is, and falls off by a quarter of a second (`ZOOM_RUN_TAU`, 250 ms). A slide's run and a turn's fall off by half
+  a second: a zoom that ran as long would double what the hand had set.
+- **At most twice** (`ZOOM_RUN_MAX`). However hard the pinch, the run makes the picture no more than twice its
+  size, or half. Where the picture is as large or as small as it gets, the run is over at once.
+- **About the place the fingers left where it was** (`twinStill`). Fingers that part about the point between
+  them: that point. One finger that leaves another that stays: the finger that stayed. Any other place would
+  begin with a jolt, as the turn's section says of the turn.
+- **A turn and a zoom go on together** where the fingers did both: "rotate and zoom out". Each goes on if the
+  fingers went that way at least half as far as the other way (`TWIN_MIX`). Less of either is the hand's
+  unsteadiness and is left out, so a pinch does not leave the picture turning, and a turn does not leave it
+  growing. The two go on about one place (`twinJoin`): the one that their motion, turn and zoom at once, left
+  where it was. The zoom is over first.
+- **What leaves none**, as for a turn: fingers that rested 70 ms before they let go; slow ones (the faster finger
+  under 0.08 px a ms); one that stays down 300 ms after the other; touches that are taken away; and a page where
+  less motion is asked for. A finger that comes down on the growing picture stops it.
+- **A rosette** grows on about its point.
+- **A trackpad's pinch leaves no run.** The browser sends it as steps of the wheel, with no letting go to read.
+
+Measured in the checks, on `2222` in the Jets. Fingers that part at 1.93 a second (the rate of the logarithm of
+the size) leave the picture growing by 1.600 more, where 1.605 is due. Off the middle, by 1.608, and the place of
+the pattern that was between the fingers is 0.00 px from where it was. Fingers that close: by 0.546, where 0.548
+is due. A hard pinch (2.85 a second, a run's most being 2.77): by 1.982. Fingers that turn and close at once
+leave it turning 1.232 radians more (1.231 due) and shrinking by 0.636 (0.639 due). On `3333` in the disc and in
+the half-plane, on `23∞`, `532` and the frieze `22∞`: within half a percent of what is due.
+
+### Choices of mine he has not judged
+
+- **A quarter of a second**, half of a turn's time. "A similar kind of nice inertia" could mean the same half
+  second: it is one number (`ZOOM_RUN_TAU`), and at half a second a hard pinch would run to four times the size.
+- **At most twice the size.**
+- **Half and half** for what counts as both a turn and a zoom.
+- **The turn's rule changed with it.** A turn was left out when the fingers parted more than they turned. It goes
+  on now when they turned at least half as far as they parted, so that "rotate and zoom out" keeps both.
+- **No run from a trackpad's pinch.**
+
+### Not tried
+
+Under his hand. The checks' fingers are pointer events made in the page on its own clock, as the turn's are.
+
+### Checks
+
+`test/pattern-gestures.test.js`, 26 tests, of which 4 are new and 4 changed. New: the zoom that runs on (its
+length, its first frame, its place); closing, a hard pinch, a finger that stays, the hyperbolic plane, a sphere
+and a frieze, the end of the zoom, less motion, a finger that catches it; a turn and a zoom together, about one
+place, with the half-and-half rule from both sides; `D.hand`. Changed: the four that said a zoom stays. Wrong
+versions of the zoom's rules: 21, of which 19 were caught, two of them only after two tests were added that tell
+half from a tenth. The two left are guards that an outer rule covers: a bad orbifold's diagram has no run at all,
+and a slide's run comes first.
+`tools/check.mjs`: the section of the note of 22:46 is now the section of both notes (29 checks). New in it:
+a pinch out about the middle and off it, fingers that close, a hard pinch, a turn and a close at once, a turn with
+a little zoom, what leaves no run, a finger that comes down, the picture at its largest, five other pictures, a
+rosette, and less motion. Wrong versions of the page against this section: four (the page not saying when the picture
+takes no more zoom; a run that falls off as slowly as a slide's; of a turn and a zoom let go together the zoom
+alone going on; no zoom's run at all), all caught.
+
+**The whole run** for the three notes of 16:00, 16:01 and 16:09 (Sun 6 Dec 2026, on the mini, on top of the other
+session's `21961c65`). `node --test`: 834 of 834. `tools/check.mjs`: 1478 checks in 98 sections, 16 of them not
+applicable there (frame timing); the whole run passed 1459 of the 1462 judged. The three others pass in their
+sections run by themselves. Two were older checks of the note of Sat 5 Dec, 16:45, which said that a zoom that is
+let go stays: it was the first whole run to hold the zoom's run, they say now that it runs on, and their section
+passed twice by itself (26 of 26 each time). The third is the catalog's sweep on a phone, which loses touches
+under ten browsers at once (its section by itself: 18 of 18). The 120 Hz run was skipped, at his word of 3 Dec. Not
+tried: an iPad, a phone in the hand, Safari, his trackpad.
+
 ## Choices of mine he has not judged
 
+- The zoom that runs on (Sun 6 Dec 2026): a quarter of a second; at most twice the size; half and half for a
+  turn with a zoom; the turn's rule changed with it; none from a trackpad's pinch. The list is in that section.
+- Play under the hand (Sun 6 Dec 2026): on every surface, not the rosettes alone; the line Play takes after the
+  hand on the hyperbolic plane; the round arrow still stops it; a tap plays nothing meanwhile. The list is in
+  that section.
+- A rosette kept by its point (Sun 6 Dec 2026): one finger's slide made into the turn; the grip; two fingers'
+  share off the point; a trackpad's slide; `∗•` kept too; and that zoomed in only what is round the point is
+  seen. The list is in that section.
 - `oof` and its like (Sun 6 Dec 2026): which surfaces open on their middle pair (the closed ones of three handles
   and more do not); the line they stand on; the finer grid in the disc, which is the other session's tuning; the
   jets' width left as it was. The list is in that section.
@@ -9968,6 +10230,8 @@ are wide enough for the finer grid now (0.93 and 0.88 of the disc's radius), so 
 
 ## Not built
 
+- A zoom's run after a pinch on a trackpad (Sun 6 Dec 2026): the browser sends that pinch as steps of the wheel,
+  with no letting go to read.
 - A twist of two fingers on a trackpad in Chrome on a Mac (Sun 6 Dec 2026): the browser tells a page nothing of
   it; Shift and a slide stand in for it.
 - Of the catalog's arrows (Sun 6 Dec 2026): a sweep with the pencil or on a trackpad; the kind's name at the head.

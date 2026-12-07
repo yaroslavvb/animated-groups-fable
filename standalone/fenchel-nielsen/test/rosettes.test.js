@@ -17,7 +17,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSignature, classifySignature, rosetteOf, rosetteSig, sigTextOf, sigTokenOf, MAX_ORDER } from '../src/signature.js';
 import {
-  ROSETTE_CELL, ROSETTE_VIEW, ROSETTE_REACH, ROSETTE_ZOOM_MIN, rosetteHold, ROSETTE_FLUID_MAX, rosetteOfKey, rosetteStreams, euclidKey, modelOfEuclid, sceneEuclid, commasEuclid,
+  ROSETTE_CELL, ROSETTE_VIEW, ROSETTE_REACH, ROSETTE_ZOOM_MIN, rosetteHold, rosetteLocked, ROSETTE_FLUID_MAX, rosetteOfKey, rosetteStreams, euclidKey, modelOfEuclid, sceneEuclid, commasEuclid,
   fenceEuclid, recentreEuclid, cutsEuclid, rangeEuclid, piecesEuclid, EUCLID_FRIEZES, EUCLID_WALLPAPERS,
 } from '../src/euclidean.js';
 import { makeModel, featuresOf, cutsOf, piecesOf, rangeOf, sigText, sigToken, encode, decode, fence } from '../src/model.js';
@@ -202,9 +202,14 @@ test('the address of a rosette, and back', () => {
 });
 
 // ------------------------------------------------------------------------------------- the picture: scene and fence
-test('the picture: the point at its middle, its mirrors through it; and the point is tied to the middle of the picture by a leash, the same at every zoom', () => {
-  for (const [text, n, mirror] of [['.', 1, false], ['*.', 1, true], ['5.', 5, false], ['*5.', 5, true], ['*2.', 2, true]]) {
+test('the picture: the point at its middle, its mirrors through it; a rosette is kept by its point in the middle of the picture, and the plain plane is tied to it by a leash, the same at every zoom', () => {
+  for (const [text, n, mirror] of [['.', 1, false], ['*.', 1, true], ['5.', 5, false], ['*5.', 5, true], ['*2.', 2, true], ['2.', 2, false]]) {
     const m = model(text), st = m.st, sc = sceneEuclid(st, 4);
+    // (his note of Sun 6 Dec 2026, 16:00: "I still want to keep the center in the center ... still have a rigid
+    // locking in the center, but we can rotate around that point still". Every rosette but the plain plane has a
+    // point or a mirror to be kept by; the plain plane has nothing in it to keep, and keeps the leash)
+    const locked = rosetteLocked(st.rosette);
+    assert.equal(locked, text !== '.', `${text}: kept by its point`);
     assert.equal(sc.kind, 'E');
     assert.deepEqual({ n: sc.rosette.n, mirror: sc.rosette.mirror }, { n, mirror }, text);
     assert.ok(near(sc.rosette.at[0], 0) && near(sc.rosette.at[1], 0), `${text}: at home the point is the middle of the picture`);
@@ -215,12 +220,14 @@ test('the picture: the point at its middle, its mirrors through it; and the poin
     assert.equal(fenceEuclid(st), null, `${text}: at home`);
     assert.equal(fence(m), null);
     assert.deepEqual(recentreEuclid(st).view, st.view);
-    // (his note of Sun 6 Dec 2026, 12:46: "still I can't zoom out and I can't drag it around". The point is tied to
-    // the middle of the picture by a leash, ROSETTE_REACH, and by nothing else: the picture's half-width and
-    // half-height, which say how far it is zoomed and what shape it has, are not asked. From his note of 22:39 the
-    // day before until then the picture was held with all of it inside the pool, which left no room at zoom 1.)
-    // (moved far off: the fence brings it back to the end of the leash, on the line to where the hand put it, which
-    // is the nearest place; it turns nothing; and the same in a picture zoomed in, at zoom 1, zoomed out, and wide)
+    // (his note of Sun 6 Dec 2026, 12:46: "still I can't zoom out and I can't drag it around". The plain plane's
+    // middle is tied to the middle of the picture by a leash, ROSETTE_REACH, and by nothing else: the picture's
+    // half-width and half-height, which say how far it is zoomed and what shape it has, are not asked. From his
+    // note of 22:39 the day before until then the picture was held with all of it inside the pool, which left no
+    // room at zoom 1. From 12:46 to 16:00 that day every rosette had the leash.)
+    // (moved far off: the fence brings the plain plane back to the end of the leash, on the line to where the hand
+    // put it, which is the nearest place, and a rosette to the middle of the picture; it turns nothing; and the
+    // same in a picture zoomed in, at zoom 1, zoomed out, and wide)
     for (const [dx, dy] of [[9, -7], [-30, 0.4], [0.3, 55], [-4, -4], [2.4, 0], [0, -2.31], [1.7, 1.6]]) {
       const ends = [];
       for (const [hw, hh] of [[0.5, 0.5], [ROSETTE_VIEW / Math.SQRT2, ROSETTE_VIEW / Math.SQRT2], [2.4, 1.6], [4.07, 4.07], [undefined, undefined]]) {
@@ -230,8 +237,11 @@ test('the picture: the point at its middle, its mirrors through it; and the poin
         assert.ok(V, `${text}: moved by ${dx}, ${dy}, it is brought back`);
         assert.deepEqual([V[0], V[1], V[3], V[4]], [st.view[0], st.view[1], st.view[3], st.view[4]], 'nothing is turned');
         const at = sceneEuclid({ ...far, view: V }, 4).rosette.at;
-        assert.ok(near(Math.hypot(at[0], at[1]), ROSETTE_REACH, 1e-9), `${text}: at the end of the leash (${Math.hypot(at[0], at[1])})`);
-        assert.ok(near(at[0] * dy - at[1] * dx, 0, 1e-8) && at[0] * dx + at[1] * dy > 0, `${text}: on the line from the middle to where the hand put it (${at})`);
+        if (locked) assert.ok(near(Math.hypot(at[0], at[1]), 0, 1e-9), `${text}: back in the middle of the picture (${Math.hypot(at[0], at[1])})`);
+        else {
+          assert.ok(near(Math.hypot(at[0], at[1]), ROSETTE_REACH, 1e-9), `${text}: at the end of the leash (${Math.hypot(at[0], at[1])})`);
+          assert.ok(near(at[0] * dy - at[1] * dx, 0, 1e-8) && at[0] * dx + at[1] * dy > 0, `${text}: on the line from the middle to where the hand put it (${at})`);
+        }
         assert.equal(fenceEuclid({ ...far, view: V }, hw, hh), null, 'and then it is at rest');
         const home = recentreEuclid({ ...far, view: V });
         assert.ok(home.view.every((v, i) => near(v, st.view[i], 1e-9)), `${text}: Centre brings it home`);
@@ -239,13 +249,35 @@ test('the picture: the point at its middle, its mirrors through it; and the poin
       }
       assert.ok(ends.every((at) => near(at[0], ends[0][0], 1e-12) && near(at[1], ends[0][1], 1e-12)), `${text}: the same place whatever the picture's zoom and shape`);
     }
-    // (inside the leash every rosette is left where the hand put it: at zoom 1, zoomed in, and zoomed out)
+    // (inside the leash the plain plane is left where the hand put it: at zoom 1, zoomed in, and zoomed out. A
+    // rosette has no room: the least slide is undone, and a picture that was turned keeps its turn as it comes back)
     for (const [dx, dy] of [[1.1, -0.9], [0.07, -0.02], [-2.2, 0.3], [0, ROSETTE_REACH - 1e-6], [-1.6, -1.6]]) {
       for (const [hw, hh] of [[0.68, 0.68], [ROSETTE_VIEW / Math.SQRT2, ROSETTE_VIEW / Math.SQRT2], [2.4, 1.6], [4.07, 4.07]]) {
         const slid = { ...st, view: st.view.slice() };
         slid.view[2] += dx; slid.view[5] += dy;
-        assert.equal(fenceEuclid(slid, hw, hh), null, `${text}: a slide of ${dx} and ${dy} is left as it is, in a picture ${hw.toFixed(2)} by ${hh.toFixed(2)}`);
+        if (!locked) { assert.equal(fenceEuclid(slid, hw, hh), null, `${text}: a slide of ${dx} and ${dy} is left as it is, in a picture ${hw.toFixed(2)} by ${hh.toFixed(2)}`); continue; }
+        const V = fenceEuclid(slid, hw, hh);
+        assert.ok(V, `${text}: a slide of ${dx} and ${dy} is undone`);
+        const at = sceneEuclid({ ...slid, view: V }, 4).rosette.at;
+        assert.ok(near(Math.hypot(at[0], at[1]), 0, 1e-9), `${text}: the point is back in the middle (${at})`);
+        assert.ok(V.every((v, i) => near(v, st.view[i], 1e-9)), `${text}: where it was`);
+        // (turned by 0.7 about some place off the point, which carries the point away: the turn is kept)
+        const c = Math.cos(0.7), sn = Math.sin(0.7), v = st.view;
+        const turned = { ...st, view: [c * v[0] - sn * v[3], c * v[1] - sn * v[4], c * v[2] - sn * v[5] + dx, sn * v[0] + c * v[3], sn * v[1] + c * v[4], sn * v[2] + c * v[5] + dy, 0, 0, 1] };
+        const W = fenceEuclid(turned, hw, hh);
+        assert.ok(W, `${text}: turned and slid, it is brought back`);
+        assert.deepEqual([W[0], W[1], W[3], W[4]], [turned.view[0], turned.view[1], turned.view[3], turned.view[4]], `${text}: the turn is kept`);
+        const back = sceneEuclid({ ...turned, view: W }, 4).rosette.at;
+        assert.ok(near(Math.hypot(back[0], back[1]), 0, 1e-9), `${text}: turned, the point is in the middle (${back})`);
+        assert.equal(fenceEuclid({ ...turned, view: W }, hw, hh), null, 'and then it is at rest');
       }
+    }
+    // (a rosette that was only turned about its point is at rest: the turn is its own)
+    if (locked) {
+      const c = Math.cos(1.9), sn = Math.sin(1.9), v = st.view, at0 = sceneEuclid(st, 4).rosette.at;
+      const spun = { ...st, view: [c * v[0] - sn * v[3], c * v[1] - sn * v[4], c * v[2] - sn * v[5], sn * v[0] + c * v[3], sn * v[1] + c * v[4], sn * v[2] + c * v[5], 0, 0, 1] };
+      assert.ok(near(at0[0], 0) && near(at0[1], 0));
+      assert.equal(fenceEuclid(spun), null, `${text}: turned about its point, it is left as it is`);
     }
   }
   // (the rule itself: alike on the four sides; nothing done inside; beyond, the end of the leash on the same line)

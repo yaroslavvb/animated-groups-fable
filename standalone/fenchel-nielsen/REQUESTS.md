@@ -3050,3 +3050,48 @@ tree, and is painted on a finer grid".
 → **His to judge:** the closed surfaces of three handles and more (`ooo`) still open as before, because the
 shared pane's tile fails about their middle pair; the finer grid costs four times the cells on those surfaces
 and is the other session's tuning; the jets' width is as it was.
+
+## Sun 6 Dec 2026, 16:00, his note with the page open: keep the rosette's centre in the centre
+
+> The rosette, uh, navigation improved, but I still want to keep the center in the center. So navigation gestures
+> should work, but, uh, still have a rigid locking in the center, but we can rotate around that point still
+
+→ **Built** (Sun 6 Dec 2026). The leash of the note of 12:46 is gone for every rosette but the plain plane `•`. A
+rosette's point is in the middle of the picture, always. A slide of one finger, of the mouse, or of two fingers on
+a trackpad turns the picture about the point, as far as the hand goes round it; two fingers turn it about the
+point; every zoom is about the point; a finger that lets go as it goes round leaves it turning. Centre brings it
+back at zoom 1, not turned. README, "A rosette is kept by its point in the middle of the picture, and the hand
+turns it".
+
+→ **His to judge:** that one finger's slide is made into the turn (the other reading: only two fingers turn it);
+the grip near the point, 28 px; the share of a two-finger turn made off the point; and the price: zoomed in,
+nothing but what is round the point can be seen.
+
+## Sun 6 Dec 2026, 16:01, his note with the page open: Play should not stop when the picture is touched
+
+> in the Rosetta you have to press play, but as soon as I touched it, the play stopped. I think, uh, the play
+> should continue. It should not get interrupted by moving around
+
+→ **Built** (Sun 6 Dec 2026), on every surface and not the rosettes alone. A finger, a mouse, a wheel or an arrow
+key moves the picture and Play goes on; a tap made while it plays plays nothing. Play is stopped by its own key,
+the round arrow, the scissors and a card's target, as before. README, "A hand on the pattern does not stop Play".
+
+→ **His to judge:** that it holds on every surface (his note names the rosettes); what Play goes along after the
+hand on the hyperbolic plane (the closed geodesic nearest the middle of the picture as the hand left it); that
+the round arrow still stops it; that a tap on a generator's mark plays nothing while Play goes on.
+
+## Sun 6 Dec 2026, 16:09, his note with the page open: inertia for the zoom, and for the zoom with a turn
+
+> Right now, the two-fingered rotation now has a nice inertia, but now also give a similar kind of nice inertia to
+> zoom and maybe, uh, the zoom plus rotation. I should be able to do this, and, um, this kind of movement will have
+> a bit of inertia. So zoom and-- rotate and zoom out. When I release the fingers, it'll contain-- continue
+> rotating and zooming out for a bit.
+
+→ **Built** (Sun 6 Dec 2026). Two fingers that let go while they part or close leave the picture growing or
+shrinking on, at the rate it had, falling off by a quarter of a second; where they turned as well, the turn goes
+on with it, about one place. His note of Sat 5 Dec, 16:45, had said "maybe no inertia on the zooming", and there
+was none until now. README, "A zoom that two fingers let go runs on, and with a turn the two run on together".
+
+→ **His to judge:** how long it runs (a quarter of a second, half of a turn's time); how far (at most twice the
+size, or half); what counts as both a turn and a zoom (each at least half the other); and that a pinch on a
+trackpad leaves no run.

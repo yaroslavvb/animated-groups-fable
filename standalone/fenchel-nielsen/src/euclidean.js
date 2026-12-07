@@ -47,8 +47,10 @@ export const ROSETTE_CELL = 6.4;
  */
 export const ROSETTE_VIEW = 2.88;
 /**
- * The leash: how far the middle of a rosette's picture may stand from the kept point, at every zoom. It is short of
- * where the ink thins, so the middle of the picture is never off the pool.
+ * The leash of the plain plane (•): how far the middle of its picture may stand from the point its picture is laid
+ * about, at every zoom. It is short of where the ink thins, so the middle of the picture is never off the pool.
+ * Until his note of Sun 6 Dec 2026, 16:00, every rosette went on this leash; the others are now kept by their
+ * point (rosetteLocked, below), and the leash is the plain plane's alone.
  * His note of Sun 6 Dec 2026, 12:46: "I'm looking at rosette visualizations, and still I can't zoom out and I can't
  * drag it around. I think I can zoom in. Wait. I just dragged it. ... something's wrong with functionality". From
  * his note of 22:39 the day before ("it should basically fix location in the center, but I should be able to zoom out
@@ -59,6 +61,55 @@ export const ROSETTE_VIEW = 2.88;
  * zoom moves it.
  */
 export const ROSETTE_REACH = 0.8 * ROSETTE_VIEW;
+/**
+ * Is this rosette kept by its point? Every rosette is, but the plain plane (•), which has no point of its own.
+ * His note of Sun 6 Dec 2026, 16:00, of the leash made that morning: "The rosette, uh, navigation improved, but I
+ * still want to keep the center in the center. So navigation gestures should work, but, uh, still have a rigid
+ * locking in the center, but we can rotate around that point still". (And the day before, 17:19: "The rosette
+ * views, except for the dot, the center should stay in the center, so it shouldn't allow me to move the center".)
+ * So the point stands in the middle of the picture for good, and whatever the hand does to the picture is made of
+ * the two motions that leave it there: a turn about it and a zoom about it (rosetteTurn, rosetteShare; the page's
+ * movePattern, turnPattern and zoomPattern).
+ */
+export const rosetteLocked = (key) => { const ro = rosetteOfKey(key); return !!ro && (ro.n > 1 || ro.mirror); };
+/**
+ * The turn a hand makes of a picture that is kept by a point, where it would have slid another picture.
+ * (hx, hy): where the hand now is, from the kept point; (dx, dy): how far it has just gone; r: half of how far two
+ * fingers are apart, 0 for one finger, a mouse or a wheel. All in one measure, y up; the answer in radians,
+ * counter-clockwise.
+ * It is the turn about the point that fits the fingers' own moves best (least squares over the fingers: the sum of
+ * their moves across the line to the point, over the sum of their squared distances from it; the turn of two
+ * fingers about each other is the rest of that fit, rosetteShare). For one finger that is the angle it has gone
+ * round the point as seen from the point, to the hair and for a move of any length: what is under the finger stays
+ * on the line from the point to the finger, and a finger that comes back to where it was, without going round the
+ * point, leaves the picture as it was. For two that slide side by side it is a little less than the point between
+ * them goes round.
+ * grip: nearer the point than this, the hand turns the picture as if it were this far out. A finger on the point
+ * itself has no way round it, and one a hair beside it would spin the picture.
+ */
+export function rosetteTurn(hx, hy, dx, dy, r = 0, grip = 0) {
+  if (!Number.isFinite(hx + hy + dx + dy + r + grip)) return 0;
+  const mx = hx - dx / 2, my = hy - dy / 2;                                // (where the hand was half-way through this move)
+  // (the tangent of half the turn is the cross product over den. For one finger out of the grip, that went from A
+  // to B: D - q is A·B and the root is |A||B|, so the turn is the angle between A and B, exactly. For a small move
+  // den is twice D, and the turn is the cross product over D: the fit. Half the turn is under a quarter turn
+  // whatever the move, so no stroke turns the picture half-way round)
+  const D = Math.max(mx * mx + my * my + r * r, grip * grip), q = (dx * dx + dy * dy) / 4, along = mx * dx + my * dy;
+  const den = D - q + Math.sqrt(Math.max(0, (D + q) * (D + q) - along * along));
+  if (!(den > 0)) return 0;
+  return 2 * Math.atan((mx * dy - my * dx) / den);
+}
+/**
+ * The share of the turn of two fingers about each other that a picture kept by a point makes about that point:
+ * the fingers' half-distance squared over that and the squared distance of the place between them from the point.
+ * All of it where they stand about the point; little where they turn about each other far off it, where a turn
+ * about the point would carry them round it and they have not gone. One finger, a trackpad's twist, a key (r = 0):
+ * all of it.
+ */
+export function rosetteShare(hx, hy, r = 0) {
+  if (!(r > 0) || !Number.isFinite(hx + hy)) return 1;
+  return (r * r) / (hx * hx + hy * hy + r * r);
+}
 /** How far out a rosette's picture may be zoomed: at half size all of the pool is in a square picture, with room round it. */
 export const ROSETTE_ZOOM_MIN = 0.5;
 /**
@@ -1074,8 +1125,10 @@ export function panEuclid(st, from, to) {
 export function fenceEuclid(st, halfW = 2.35, halfH = 2.35) {
   if (st.rosette) {
     // (a rosette is one figure about one point. The view is an isometry: where it puts the point is V applied to
-    // it. The point is tied to the middle of the picture by a leash, ROSETTE_REACH, the same at every zoom and for
-    // every shape of picture: halfW and halfH are not asked. His notes: Sat 5 Dec 2026, 17:19, "The rosette views,
+    // it. Since his note of Sun 6 Dec 2026, 16:00, the point is held in the middle of the picture (rosetteLocked:
+    // "still have a rigid locking in the center"); the plain plane alone is tied to the middle by a leash,
+    // ROSETTE_REACH, the same at every zoom and for every shape of picture: halfW and halfH are not asked. How it
+    // came to this, in his notes: Sat 5 Dec 2026, 17:19, "The rosette views,
     // except for the dot, the center should stay in the center, so it shouldn't allow me to move the center" (it
     // was then held in the middle at every zoom); 22:39, "the single finger should still work ... I should be able
     // to zoom out and move around. It's just tied to stay in the center, but I can zoom out and return" (it was
@@ -1083,7 +1136,7 @@ export function fenceEuclid(st, halfW = 2.35, halfH = 2.35) {
     // "still I can't zoom out and I can't drag it around". Centre brings it back to the middle.)
     const c = 0.5 * ROSETTE_CELL, V = st.view;
     const px = V[0] * c + V[1] * c + V[2], py = V[3] * c + V[4] * c + V[5];
-    const [qx, qy] = rosetteHold(px, py);
+    const [qx, qy] = rosetteHold(px, py, rosetteLocked(st.rosette) ? 0 : ROSETTE_REACH);
     if (Math.abs(qx - px) < 1e-12 && Math.abs(qy - py) < 1e-12) return null;
     st.view = st.view.slice();
     st.view[2] += qx - px;

@@ -35,7 +35,7 @@ import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-featu
 import { createMotionPacer, parseMotionConfig, genLog, genIsZero, so21StepToPSU, psuMaxTravel, buildPlaneLattice, eI, eMul, eLog, eIsId } from '../../two-features-two-handles/src/motion-60hz.js';
 import { psuI, psuMul, psuInv } from '../../two-features-two-handles/src/handles.js';
 import { modelOf } from './flat.js';
-import { modelOfEuclid, rosetteStreams, rosetteOfKey, ROSETTE_CELL, ROSETTE_VIEW, ROSETTE_ZOOM_MIN } from './euclidean.js';
+import { modelOfEuclid, rosetteStreams, rosetteOfKey, ROSETTE_CELL, ROSETTE_VIEW, ROSETTE_ZOOM_MIN, rosetteLocked, rosetteTurn, rosetteShare } from './euclidean.js';
 import { stepSphere, sceneSphere, panPeirce } from './sphere.js';
 import { sphereDeltaOmega } from './sphere-gl.js';
 import { describe, legendOf } from './describe.js';
@@ -140,7 +140,7 @@ let active = null;             // the cut whose card is pointed at or being move
 let glide = null;              // the pattern on its way to a cut (the target on a card): { id, auto, p, b, e, t0 }
 let play = null;               // a motion the page is playing by itself: a generator's, at a tap on it, or the slide that goes on (playAt, goOn)
 let playPausedForBad = false;  // typing a signature passed through a bad orbifold (e.g. 23 on the way to 237) while Play was running
-let goCaught = false;          // the finger that is down stopped that slide: its tap plays nothing
+let goCaught = false;          // the finger that is down came down while that slide goes on: its tap plays nothing
 let probe = null;              // a slider has just moved: does anything in plain sight move with it? { id, before }
 let probedSlideId = null;      // cut id already probed during the current slider drag (single-shot per gesture)
 let slid = null;               // the cut the picture slid to because its slider showed nothing (the page's own line says so while that holds)
@@ -234,6 +234,28 @@ const isRosette = (model) => !!model && model.kind === 'E' && !!model.st && !!mo
  * ROSETTE_ZOOM_MIN). Until his note of Sun 6 Dec 2026, 12:46 ("still I can't zoom out"), not at all.
  */
 const patZoomMin = () => (isRosette(m) ? Math.max(PAT_ZOOM_MIN, ROSETTE_ZOOM_MIN) : PAT_ZOOM_MIN);
+/**
+ * A rosette kept by its point (euclidean.js, rosetteLocked: every rosette but the plain plane). His note of Sun 6 Dec
+ * 2026, 16:00: "I still want to keep the center in the center. So navigation gestures should work, but, uh, still
+ * have a rigid locking in the center, but we can rotate around that point still". Its point stands in the middle of
+ * the picture, and the hand does what it does everywhere, made into the two motions that leave the point there:
+ * - a slide (one finger, a mouse, two fingers on a trackpad, the place between two fingers on the glass, a run) is
+ *   the turn about the point that fits it best: what is under one finger goes round the point as far as the finger
+ *   does (movePattern, rosetteTurn);
+ * - a turn of two fingers about each other is a turn about the point, all of it where they stand about the point
+ *   (turnPattern, rosetteShare); a trackpad's twist and Shift with a slide, all of it;
+ * - a zoom is about the point, wherever the fingers part or the pointer is (zoomPattern).
+ * ROSETTE_GRIP_PX: nearer the point than this the hand turns the picture as if it were this far out (a fingertip).
+ */
+const lockedRosette = () => isRosette(m) && rosetteLocked(m.st.rosette);
+const ROSETTE_GRIP_PX = 28;
+/** Where a rosette's point stands in its picture: the plane's measure, the middle of the picture 0, 0. */
+const rosettePoint = () => { const c = 0.5 * ROSETTE_CELL, V = m.st.view; return [V[0] * c + V[1] * c + V[2], V[3] * c + V[4] * c + V[5], 1]; };
+/** Where the hand is that moves a flat picture, from the picture's middle and in the plane's measure: { x, y, r } (disc.hand); null with no hand yet. */
+function handFlat() {
+  const h = disc && disc.hand ? disc.hand() : null, at = h ? disc.toPoint(h.x, h.y) : null;
+  return at && disc.scaleE > 0 ? { x: at.z[0], y: at.z[1], r: h.r / disc.scaleE } : null;
+}
 const rosetteFlows = (model) => isRosette(model) && rosetteStreams(model.st.rosette);
 const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'jets' : FIGURE_PRINT) : isFrieze(model) ? FIGURE_PRINT : 'chain');
 /** A print this surface cannot be drawn in at all (a rosette's: all but its three, and without a fluid all but the commas). */
@@ -780,8 +802,9 @@ let lastPanAddrAt = -Infinity;
 disc = createDisc($('c2'), {
   // (with the scissors on a tap chooses a feature; with them off it plays the generator under it: playAt)
   onTap: (p, unit) => { if (!decomposing) { if (!goCaught) playAt(p, unit); return; } const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
-  onPan: (from, to, batch = false, anew = false) => { if (skipLog) skipLog.recordAction('drag'); glide = null; stopPlay(); unslide(); movePattern(from, to, batch, anew); },
-  onTurn: (p, a) => { if (skipLog) skipLog.recordAction('turn'); glide = null; stopPlay(); unslide(); turnPattern(p, a); },      // (two fingers turning about each other)
+  // (the hand moves the picture under a slide that goes on, and the slide goes on: handOnPlay)
+  onPan: (from, to, batch = false, anew = false) => { if (skipLog) skipLog.recordAction('drag'); glide = null; handOnPlay(); unslide(); movePattern(from, to, batch, anew); },
+  onTurn: (p, a) => { if (skipLog) skipLog.recordAction('turn'); glide = null; handOnPlay(); unslide(); turnPattern(p, a); },      // (two fingers turning about each other)
   onPanEnd: () => {
     settleAll();
     if (!inTick) panePush(false);
@@ -800,7 +823,8 @@ disc = createDisc($('c2'), {
   // Mouse, pencil, and finger all continue with two-finger-drag inertia when let go while moving (RUN_TAU = 500 ms),
   // while dragging strictly 1:1 under the pointer while held down and stopping strictly if rested before release.
   onReset: () => centre(),
-  onZoom: (factor, x, y) => { if (skipLog) skipLog.recordAction('zoom'); glide = null; unslide(); zoomPattern(factor, x, y); },
+  // (false: the picture is as large or as small as it gets, and has not changed: a zoom's run ends there)
+  onZoom: (factor, x, y) => { if (skipLog) skipLog.recordAction('zoom'); glide = null; unslide(); return zoomPattern(factor, x, y); },
   isWheelZoomKey: () => zKeyHeld,
   isPainting: () => fluid.isPainting(),
   onPaintStart: (at, pointerId, localXY) => { if (skipLog) skipLog.recordAction('paint'); fluid.onPaintStart(at, pointerId, localXY); },
@@ -1800,7 +1824,7 @@ stage2.addEventListener('keydown', (ev) => {
   ev.preventDefault(); ev.stopPropagation();
   if (!d) { centre(); return; }
   const r = Math.tanh(0.35 / 2);
-  glide = null; stopPlay(); unslide(); disc.stop();
+  glide = null; handOnPlay(); unslide(); disc.stop();
   movePattern([0, 0], [d[0] * r, d[1] * r]);
   settleAll(); panePush(false);
   refreshPreview(); address();
@@ -1904,6 +1928,13 @@ function movePattern(from, to, batch = false, anew = false) {
     return;
   }
   if (m.kind === 'E') {
+    if (lockedRosette()) {
+      // (a rosette kept by its point: the slide is made into the turn about the point that fits it best. `to` less
+      // `from` is how far the hand went, in the plane's measure, whichever hand it is)
+      const P = rosettePoint(), h = handFlat();
+      if (h) turnPattern(P, rosetteTurn(h.x - P[0], h.y - P[1], to[0] - from[0], to[1] - from[1], h.r, ROSETTE_GRIP_PX / disc.scaleE), false, true);
+      return;
+    }
     const frieze = isFrieze(m);
     let dx = to[0] - from[0], dy = frieze ? 0 : to[1] - from[1];
     const toE = frieze ? [to[0], from[1]] : to;
@@ -1957,7 +1988,7 @@ function movePattern(from, to, batch = false, anew = false) {
  * A turn that would take the middle too deep into a cusp is not made (moveStep). On the sphere p is the axis, in
  * the picture's own coordinates (towards the eye: counter-clockwise).
  */
-function turnPattern(p, a, free = false) {
+function turnPattern(p, a, free = false, own = false) {
   if (!p || !Number.isFinite(a) || Math.abs(a) < 1e-9 || !p.every(Number.isFinite)) return;
   if (m.kind === 'B') return;
   probedSlideId = null;
@@ -1972,6 +2003,14 @@ function turnPattern(p, a, free = false) {
   if (m.kind === 'E') {
     // Manual two-finger rotation must not tilt a horizontal frieze strip off-center (Play half-turns pass free=true).
     if (isFrieze(m) && !free) return;
+    // (a rosette kept by its point turns about that point alone: of two fingers' turn about each other, the share
+    // that is a turn about the point. own: the turn is the rosette's already, movePattern's)
+    if (!free && !own && lockedRosette()) {
+      const P = rosettePoint(), h = handFlat();
+      a *= h ? rosetteShare(h.x - P[0], h.y - P[1], h.r) : 1;
+      p = P;
+      if (Math.abs(a) < 1e-12) return;
+    }
     const c = Math.cos(a), s = Math.sin(a), R = [c, -s, p[0] - c * p[0] + s * p[1], s, c, p[1] - s * p[0] - c * p[1], 0, 0, 1];
     const at = (q) => [R[0] * q[0] + R[1] * q[1] + R[2], R[3] * q[0] + R[4] * q[1] + R[5], 1];
     if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = at(pv[k]); }   // (what Cut would do rides along)
@@ -2071,7 +2110,8 @@ function zoomPattern(factor, x = NaN, y = NaN) {
   if (Math.abs(nextZoom - patZoom) < 1e-9) return false;
   const isPlaying = !!(play && play.kind === 'go');
   let beforePt = null, beforeUhp = null, box = null;
-  if (!isPlaying && Number.isFinite(x) && Number.isFinite(y) && m && m.kind !== 'B') {
+  // (a rosette kept by its point is zoomed about that point, which is the middle of the picture: no place to hold)
+  if (!isPlaying && !lockedRosette() && Number.isFinite(x) && Number.isFinite(y) && m && m.kind !== 'B') {
     if (m.kind === 'H' && chartKind === 'uhp') {
       box = disc.rect();
       if (box && box.width > 0 && box.height > 0) {
@@ -2653,6 +2693,54 @@ function playStep(q, by) {
   home = ORIGIN.slice();
   return gone !== before;                                                  // (a step that was not made leaves `gone` the very array it was)
 }
+/**
+ * The hand takes the picture while something is played (a finger, a mouse, a wheel, an arrow key where the picture
+ * has them).
+ * A slide that goes on, goes on. His note of Sun 6 Dec 2026, 16:01: "in the Rosetta you have to press play, but as
+ * soon as I touched it, the play stopped. I think, uh, the play should continue. It should not get interrupted by
+ * moving around". (Fri 4 Dec, 18:04: "if I start the play animation, that control should be sticky"; a finger that
+ * draws had stopped nothing since that day.) Until now a finger on the pattern stopped it, as it catches a picture
+ * that coasts: a choice of mine, listed as his to judge.
+ * So the hand moves the picture and the slide moves it too, each frame both. What the slide goes along:
+ * - a rosette turns about its point, wherever the picture has it: nothing to keep;
+ * - a globe turns about the axis of a point of its pattern, and the axis goes with the globe as the hand turns it
+ *   (carryPlay); a flat pattern slides along a direction of its own, which turns with it under two fingers; a slide
+ *   of the hand changes neither; the Peirce map slides as a map, and the hand's slide is added to it;
+ * - on the hyperbolic plane the slide goes on along the line it had ON THE SCREEN while the hand is at work (the
+ *   pattern streams through the middle of the picture as before, whatever the hand does to it), and once the hand
+ *   has let go and the picture has come to rest of the hand's run, the slide takes the closed geodesic nearest the
+ *   middle of the picture as it then stands (goLine), as it does after a slider. Carried along with the pattern,
+ *   its first line would soon lie far from the middle, and the picture would whirl round it.
+ * A motion that is played to its end (the turn about a point that was tapped) is over where the hand takes hold.
+ * What still stops a slide that goes on: its own key, the round arrow ("the button and the round arrow stop it",
+ * the record of Fri 4 Dec: Centre is no moving around, and brings the picture home at rest), the scissors, and the
+ * target of a card.
+ */
+function handOnPlay() {
+  if (!play) return;
+  if (play.kind !== 'go') { stopPlay(); return; }
+  if (m.kind === 'H') { play.lap = null; play.resync = true; }
+}
+/**
+ * What else has moved the picture since the slide's last step (a hand): the slide's own line goes
+ * with the pattern. A globe's axis is turned as the globe was; a flat pattern's direction as the pattern was turned.
+ */
+function carryPlay(q) {
+  const W = q.viewWas, V = m.st.view;
+  if (!W || !V || W.length !== 9 || V.length !== 9) return;
+  let same = true;
+  for (let i = 0; i < 9; i++) if (V[i] !== W[i]) { same = false; break; }
+  if (same) return;
+  if (m.kind === 'S' && q.axis) {
+    // (V Wᵀ is what has turned the globe since: both are turns of the sphere, the picture's from the pattern's)
+    const g = mul(V, [W[0], W[3], W[6], W[1], W[4], W[7], W[2], W[5], W[8]]), a = q.axis;
+    const b = [g[0] * a[0] + g[1] * a[1] + g[2] * a[2], g[3] * a[0] + g[4] * a[1] + g[5] * a[2], g[6] * a[0] + g[7] * a[1] + g[8] * a[2]], n = Math.hypot(b[0], b[1], b[2]);
+    if (n > 0.5 && Number.isFinite(n)) q.axis = [b[0] / n, b[1] / n, b[2] / n];
+  } else if (m.kind === 'E' && q.t && !q.pan && !q.spin) {
+    const da = Math.atan2(V[3], V[0]) - Math.atan2(W[3], W[0]);
+    if (Math.abs(da) > 1e-12) { const c = Math.cos(da), s = Math.sin(da); q.t = [c * q.t[0] - s * q.t[1], s * q.t[0] + c * q.t[1]]; }
+  }
+}
 /** The play is over, or is stopped where it stands: the picture rests there. */
 function stopPlay() {
   playPausedForBad = false;
@@ -2676,7 +2764,8 @@ function stepPlay(t, dtMs = NaN) {
       q.lap = null;
       q.resync = true;
     }
-    if (q.resync && !(slideUntil > performance.now())) {
+    // (and after a hand: once it has let go and the picture has come to rest, handOnPlay)
+    if (q.resync && !(slideUntil > performance.now()) && !disc.hasHand() && !disc.moving()) {
       q.resync = false;
       const line = goLine();
       if (line) {
@@ -2691,6 +2780,7 @@ function stepPlay(t, dtMs = NaN) {
   }
   const dt = Number.isFinite(dtMs) && dtMs > 0 ? Math.min(dtMs, 100) : 1000 / 60;
   if (q.kind === 'go') {
+    carryPlay(q);
     if (q.lead) { stepLead(q, dt); return true; }
     const by = Math.min((q.v * dt) / 1000, q.until - q.done);
     if (!(by > 0)) { stopPlay(); return false; }
@@ -2744,6 +2834,7 @@ function stepPlay(t, dtMs = NaN) {
         q.laps += stepLaps;
       }
     }
+    if (q.axis || (q.t && !q.pan)) q.viewWas = m.st.view.slice();
     if (q.done >= q.until) { stopPlay(); return false; }
     // (how far the picture has gone in all is kept for the checks; on a slide without end it would overflow)
     if (!(Math.abs(gone[8]) < 1e9)) gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -5261,7 +5352,9 @@ $('startover').addEventListener('click', () => load(makeModel(sigOf(m))));
 $('reset3').addEventListener('click', () => { stage.resetView(); });
 $('reset2').addEventListener('click', centre);
 if ($('go2')) { $('go2').hidden = still; $('go2').addEventListener('click', () => { hush(); goOn(); }); }
-// (a finger on the pattern stops the slide that goes on, as it catches a picture that coasts; that tap plays nothing)
+// (a finger on the pattern does not stop the slide that goes on: handOnPlay, his note of Sun 6 Dec 2026, 16:01. Until
+// then it did, as it catches a picture that coasts. A tap made while the slide goes on plays nothing, as before: the
+// marks are on their way, and what it played would take the slide's place)
 // (heard on the stage, which hands the pane's touches to the disc and lets them go no further: line "for (const type of ...")
 // A finger that draws stops nothing (his note of Fri 4 Dec 2026: "if I press play, rotation should not stop once I
 // start drawing. It should continue rotating"): in the Fluid print's Draw mode a finger on the pattern lays colour
@@ -5270,7 +5363,6 @@ stage2.addEventListener('pointerdown', (ev) => {
   if (ev.target !== $('c2') && ev.target !== p2El) return;
   const draws = fluid.isPainting() && !(ev.pointerType === 'mouse' && ev.button !== 0);
   goCaught = !draws && !!play && play.kind === 'go';
-  if (goCaught) stopPlay();
 }, { capture: true });
 let printMenuOpen = false;
 function printOpts() {
@@ -6036,6 +6128,11 @@ registerApi({
     spin: !!play.spin,
     pan: !!play.pan,
     F: play.kind === 'go' && play.F ? play.F.slice() : null,
+    // (for the checks of a hand at work under the slide: the line it goes along, and whether it is to be taken anew)
+    axis: play.axis ? play.axis.slice() : null,
+    t: play.t ? play.t.slice() : null,
+    resync: !!play.resync,
+    lap: play.lap ? { at: play.lap.at, next: play.lap.next, miss: play.lap.miss } : null,
   } : null),
   playable: (x, y) => {
     const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null;
