@@ -48,6 +48,8 @@ import { createUnfoldView } from './unfoldview.js';
 import { canUnfold } from './unfold.js';
 import { markUnits, marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
+import { tabDots } from './tab-dots.js';
+import { QUALITY_MARKS, COUNT_DIGITS, countParts, partRoom } from './meter-line.js';
 import { createFamous, sigTextOf } from './famous.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
@@ -119,7 +121,10 @@ let fluid = null;
 let pendingSlide = null;
 let geoStale = false, slideUntil = 0, slideRestTimer = 0, paneBuildAt = 0, collarFast = false, inLodStill = false;
 let cutInkCached = '#0f766e';
-let sub2Text = '', sub3Html = '', statusHtml = '', statusTone = '', statusAuto = '', cutBtnFlash = false;
+// (what the line over the features and the status say, so that each is written only when it changes. null: not
+// known, write it whatever it is. A surface with every cut made says nothing in either, and a line that is not
+// written keeps the words the page came with, or those of the surface before)
+let sub2Text = '', sub3Html = null, statusHtml = null, statusTone = '', statusAuto = '', cutBtnFlash = false;
 function ensureGeoFresh() {
   if (!geoStale) return;
   geoStale = false;
@@ -184,8 +189,10 @@ const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS,
  * The prints that put one figure round every feature (his note of Sat 5 Dec 2026, 22:23: "I wanna figure out some
  * other pattern to use instead of commas and make it a uniform setting across by defaults ... Make it in the style
  * of, um, Kagome and Voronoi. But I want some interesting asymmetric pattern. So maybe give me, um, a couple of
- * choices"): the prints of motifs.js, which stand in the list where the commas stood: Scrolls, Pinwheels, and the
- * comma itself drawn their way ('drops': in the list it keeps the name Commas). This page draws them itself on every
+ * choices"): the prints of motifs.js, which stand in the list where the commas stood: Scrolls, and the comma itself
+ * drawn their way ('drops': in the list it keeps the name Commas). The third of them, the Pinwheels, stood between
+ * the two until his note of Sun 6 Dec 2026, 15:52 ("Get rid of the pinwheels category. It's not that informative"):
+ * it is in no list now, and an address that names it (print=pinwheels) still shows it. This page draws them itself on every
  * surface, each figure in its feature's colour with a dark edge on the theme's ground. The commas as they were
  * (laid by the pane of "Two features, two handles" where it can lay them, pale green by day and by night) are
  * shown by an address that names them, as before, and by nothing else.
@@ -381,7 +388,7 @@ const FPS_W = 412, FPS_H = 16;
 // (metaDirty from the start: the note is written at the first hover or focus, with what the mark counts and how the
 // screen itself can be watched; until then it is the template's short one)
 let fpsDpr = 1, fpsW = FPS_W, lastMeterPaint = 0, lastMeterKey = '', metaDirty = true, fpsTabW = 0;
-let meterFit = { px: 11, word: true };      // (how the line was last set: its size, and whether the word "quality" stands in it)
+let meterFit = { px: 11, showGrade: true, slots: true };      // (how the line was last set: its size, whether the word of the sharpness stands in it, and whether the counts have their slots)
 let meterPal = { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' };
 // The line reads one rate, the screen's Hertz and the skips: `60 fps · 120 Hz · 2 skips` (his asks of Fri 4 Dec 2026:
 // "Right now, it shows three different FPS settings. Maybe just keep a single FPS and then the skips", and that
@@ -404,6 +411,9 @@ let meterPal = { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c25
 // three tiers of governor.js (0, 1, 2), which a phone's GPU can be put on from the start and which the page steps
 // between by itself while frames come late. `qualityNow` is the governor's last word (it tells of every change); the
 // note says whether the level is the page's own choice, this device's for good, or held by the address (tier=).
+// The line says it in two letters, HQ, MQ or LQ, since his note of Sun 6 Dec 2026, 15:54 ("the quality, maybe, uh,
+// shorten the quality indicator. Right now it says high, low, medium quality, and just writes it out in words"); the
+// words are in the note (QUALITY_MARKS: meter-line.js).
 const QUALITY_NAMES = ['high', 'medium', 'low'];
 let qualityNow = null;
 const qualityName = (q = qualityNow) => (q && QUALITY_NAMES[q.tier] ? QUALITY_NAMES[q.tier] : '');
@@ -564,7 +574,7 @@ function meterFace(now = performance.now()) {
     fps, fpsTone, hz, hzTone, screenHz: scr.hz, skips, skipTone, screens: sm.skips ? sm.screens : '', sm,
     pops, popTone, grade, gradeTone,
     quality, qualityTone,
-    text: `${fps} fps · ${hz} Hz · ${skips}${sm.skips && sm.screens ? `, ${sm.screens}` : ''} · ${pops} · ${grade}${quality ? ` · ${quality} quality` : ''}`,
+    text: `${fps} fps · ${hz} Hz · ${skips}${sm.skips && sm.screens ? `, ${sm.screens}` : ''} · ${pops} · ${grade}${quality ? ` · ${QUALITY_MARKS[quality] || quality}` : ''}`,
   };
 }
 function paintLatency(force = false, now = performance.now(), as = null) {
@@ -587,38 +597,54 @@ function paintLatency(force = false, now = performance.now(), as = null) {
   // what stands in the line: the sync mark's dot (in a ring while the screen itself is watched), the rate, the
   // screen's Hertz, the count of skips, how many of them were the screen's own, visual pops, sharpness grade, and quality; words (0) and numbers (1)
   const DOT = null, mu = meterPal.muted, LEAD = 3, AFTER = sm.ring ? 12.5 : 11;      // (the ring takes a little room of its own)
-  let baseSegs = [DOT, [f.fps, 1, meterPal[f.fpsTone]], [' fps', 0, mu], [' · ', 0, mu], [f.hz, 1, meterPal[f.hzTone]], [' Hz', 0, mu], [' · ', 0, mu], [f.skips, 1, meterPal[f.skipTone]]];
-  if (f.screens) baseSegs.push([', ', 0, mu], [f.screens, 0, meterPal.screen]);
-  const popSegs = [[' · ', 0, mu], [f.pops, 1, meterPal[f.popTone || 'muted']]];
-  const gradeSegs = [[' · ', 0, mu], [f.grade, 0, meterPal[f.gradeTone || 'muted']]];
-  const qSegs = f.quality ? [[' · ', 0, mu], [f.quality, 1, meterPal[f.qualityTone]], [' quality', 0, mu]] : [];
+  // Nothing in the line slides when a number in it changes its length (his note of Sun 6 Dec 2026, 15:54: "the top
+  // line which gives the hertz and frames per second, um, I don't want it to jerk when it switches from sixty to one
+  // hundred and twenty hertz, so pad it properly so that they don't slide around"). The rate and the Hertz each
+  // stand in a slot three digits wide, set to its right (a fourth member: so many digits), so 60 or 120, 9.5 or 59,
+  // what stands after them keeps its place. A count of one takes the room of its plural ("1 skip", "2 skips"), and
+  // the word of the sharpness the room of the widest of its three (a fourth member: the words). The counts of
+  // skips and of pops have slots as well, three digits each, the number at the right of its slot and its word
+  // after it, so a count that grows moves nothing that stands after it until it passes 999 (his note of that day,
+  // 18:29: "if the skips increases, I don't want this to affect the text after. So pre-allocate some space").
+  // (meter-line.js: partRoom, countParts)
+  const [skipN, skipWord] = countParts(f.skips), [popN, popWord] = countParts(f.pops), popPaint = meterPal[f.popTone || 'muted'];
+  /** The line's parts: with the word of the sharpness or without it, the counts in their slots or as wide as they are. */
+  const partsOf = (withGrade, withSlots) => {
+    const digits = withSlots ? COUNT_DIGITS : 0;
+    const list = [DOT, [f.fps, 1, meterPal[f.fpsTone], 3], [' fps', 0, mu], [' · ', 0, mu], [f.hz, 1, meterPal[f.hzTone], 3], [' Hz', 0, mu], [' · ', 0, mu], [skipN, 1, meterPal[f.skipTone], digits], [skipWord, 1, meterPal[f.skipTone]]];
+    if (f.screens) list.push([', ', 0, mu], [f.screens, 0, meterPal.screen]);
+    list.push([' · ', 0, mu], [popN, 1, popPaint, digits], [popWord, 1, popPaint]);
+    if (withGrade) list.push([' · ', 0, mu], [f.grade, 0, meterPal[f.gradeTone || 'muted'], ['sharp', 'soft', 'blurry']]);
+    if (f.quality) list.push([' · ', 0, mu], [QUALITY_MARKS[f.quality] || f.quality, 1, meterPal[f.qualityTone]]);
+    return list;
+  };
   const fontOf = (kind, px) => (kind ? `650 ${px}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace` : `500 ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`);
+  // (the room a part takes, and how far into it its text begins; the font is left set for the part)
+  const roomOf = (g, px) => partRoom(g, (t, kind) => { ctx.font = fontOf(kind, px); return ctx.measureText(t).width; });
   const widthAt = (list, px) => {
     let w = 0;
-    for (const g of list) { if (g === DOT) { w += (LEAD + AFTER) * px / 11; continue; } ctx.font = fontOf(g[1], px); w += ctx.measureText(g[0]).width; }
+    for (const g of list) { if (g === DOT) { w += (LEAD + AFTER) * px / 11; continue; } w += roomOf(g, px).room; }
     return w;
   };
-  // (on a screen narrower than the line: when healthy (0 pops & sharp), omit the default "sharp" first so the
-  // quality word keeps fitting; next the word "quality" goes and the level's name stays; then set smaller, never cut off.)
+  // (on a screen narrower than the line: when healthy (0 pops & sharp), the default "sharp" is left out; then the
+  // counts give up the room kept for them and are as wide as they are; and only then the line is set smaller,
+  // never cut off. Until Sun 6 Dec 2026 the word "quality" stood in it, and went first. A phone 360 px wide has
+  // room for the whole line with its slots; it is the count of the screen's own skips, where the screen itself is
+  // watched, that makes a line too long for it.)
   const room = 0.96 * fpsW;
-  let word = qSegs.length > 0;
-  let showGrade = true;
-  let segs = baseSegs.concat(popSegs, gradeSegs, qSegs);
-  if (showGrade && f.grade === 'sharp' && f.pops === '0 pops' && widthAt(segs, 11) > room) {
+  let showGrade = true, slots = true;
+  let segs = partsOf(true, true);
+  if (f.grade === 'sharp' && f.pops === '0 pops' && widthAt(segs, 11) > room) {
     showGrade = false;
-    segs = baseSegs.concat(popSegs, qSegs);
+    segs = partsOf(false, true);
   }
-  if (word && widthAt(segs, 11) > room) {
-    word = false;
-    segs = baseSegs.concat(popSegs, showGrade ? gradeSegs : [], qSegs.slice(0, 2));
-  }
-  if (showGrade && widthAt(segs, 11) > room && f.grade === 'sharp' && f.pops === '0 pops') {
-    showGrade = false;
-    segs = baseSegs.concat(popSegs, qSegs.slice(0, word ? 3 : 2));
+  if (widthAt(segs, 11) > room) {
+    slots = false;
+    segs = partsOf(showGrade, false);
   }
   let px = 11;
   for (; px > 7; px -= 0.5) if (widthAt(segs, px) <= room) break;
-  meterFit = { px, word, showGrade };
+  meterFit = { px, showGrade, slots };
   let x = 0;
   for (const g of segs) {
     if (g === DOT) {
@@ -631,10 +657,10 @@ function paintLatency(force = false, now = performance.now(), as = null) {
       x += AFTER * k;
       continue;
     }
-    ctx.font = fontOf(g[1], px);
+    const r = roomOf(g, px);
     ctx.fillStyle = g[2];
-    ctx.fillText(g[0], x, y);
-    x += ctx.measureText(g[0]).width;
+    ctx.fillText(g[0], x + r.at, y);                                         // (a number: at the right of its slot)
+    x += r.room;
   }
   // (the line stays at the top of the screen over whatever the page scrolls under it: the ground behind it is only
   // as wide as what is written, page.css; avoid style invalidation mid-motion unless width grows > 4 px)
@@ -650,7 +676,7 @@ function qualityNote() {
   try { q = governor.snapshot(); } catch (e) { /* (the governor is made further down: not yet) */ }
   if (!q || !qualityName(q)) return '';
   const who = q.mode === 'manual' ? 'held there by the address (tier=)' : q.mode === 'locked' ? 'this device draws everything in full' : 'the page lowers the detail by itself while frames come late, and raises it again';
-  return ` Quality: ${qualityName(q)} (level ${q.tier + 1} of 3; ${who}).`;
+  return ` Quality: ${qualityName(q)} (level ${q.tier + 1} of 3; ${who}); the line says ${QUALITY_MARKS[qualityName(q)]}.`;
 }
 function syncLatencyMeta() {
   if (!fpsBtn) return;
@@ -1427,6 +1453,7 @@ function setDecompose(on, quiet = false) {
   if (barEl) barEl.dataset.dec = on ? '1' : '0';
   if (decBtn) decBtn.setAttribute('aria-pressed', String(on));
   if (!changed) return;
+  setToy(toyDue(), { quiet: true });                                      // (a phone that cuts: the page on one screen)
   if (skipLog && !quiet) skipLog.recordAction('decompose');
   if (!shown3()) stage.stop();
   if (on) stopPlay();                                                     // (what the page was playing stops: a tap now chooses)
@@ -1452,8 +1479,22 @@ function setDecompose(on, quiet = false) {
 const TOY_KEY = 'fn_toy_v1';
 try { localStorage.removeItem(TOY_KEY); } catch { /* nothing kept */ }
 let toy = false;
+/**
+ * Where the page is laid out so. An address that asks for it (toyAsked); and, since his note of Sun 6 Dec 2026,
+ * 16:58 ("I just did a cut on the 3333 group, and, um, it doesn't fit on a page. Like the twist dialog is below ...
+ * Make this interface, the cut interface more minimalistic"), a phone while its scissors are on: the features, what
+ * the page says and the cuts' tabs with their two sliders stand under the picture on the one screen, and the
+ * picture gives way for them as far as it must (on his phone, 448 by 875 px, not at all; under the 50 px band of
+ * Spacesheep's viewer, by 11 px). With the scissors off the phone has the page as before. The address says
+ * toy=1 only where an address asked for it.
+ */
+let toyAsked = false;
+// (an upright phone. On its side a phone has the picture over its whole height and the rest in a column beside it,
+// his note of Sat 5 Dec 2026, 16:22: that layout stays as it is with the scissors on, the card a short scroll down)
+const phoneMq = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 600px)') : null;
+const toyDue = () => toyAsked || (!SIMPLE && !!phoneMq && phoneMq.matches && decomposing);
 let openCut = null;            // (the toy: the cut whose card is open; the last of them unless another was tapped)
-/** The toy: which card is open. The others show their number only, and a tap on a number opens that card. */
+/** The toy: which card is open. Every card is its tab there (its number and its dots), and a tap on a tab opens that card. */
 function syncOpen() {
   const cards = [...$('cards').querySelectorAll('.card')];
   let at = cards.findIndex((c) => c.dataset.cut === String(openCut));
@@ -1462,25 +1503,27 @@ function syncOpen() {
     const on = i === at, pick = c.querySelector('.card-pick');
     c.dataset.open = on ? '1' : '0';
     if (!pick.dataset.title) pick.dataset.title = pick.title;
-    if (toy) { pick.setAttribute('aria-expanded', String(on)); pick.title = on ? pick.dataset.title : `Open cut ${i + 1}: its Length${c.querySelectorAll('.row').length > 1 ? ' and its Twist' : ''}`; }
+    if (toy) { pick.setAttribute('aria-expanded', String(on)); pick.title = on ? pick.dataset.title : `${pick.getAttribute('aria-label') || 'Cut ' + (i + 1)}. Open it: its Length${c.querySelectorAll('.row').length > 1 ? ' and its Twist' : ''}`; }
     else { pick.removeAttribute('aria-expanded'); pick.title = pick.dataset.title; }
   });
 }
 /** Make the page a toy, or the full page again. quiet: the address is being read, not written. */
 function setToy(on, { quiet = false } = {}) {
   on = !!workEl && !!on;
-  if (on === toy) return;
-  toy = on;
-  rootEl.classList.toggle('toy', on);
-  syncOpen();
-  try { window.scrollTo(0, 0); } catch { /* nothing to scroll */ }
-  // (every picture changes its size and its place)
-  disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
-  fluid.markDirty();
-  dirty2 = dirty3 = true; request();
-  fitMain();
+  if (on !== toy) {
+    toy = on;
+    rootEl.classList.toggle('toy', on);
+    syncOpen();
+    try { window.scrollTo(0, 0); } catch { /* nothing to scroll */ }
+    // (every picture changes its size and its place)
+    disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
+    fluid.markDirty();
+    dirty2 = dirty3 = true; request();
+    fitMain();
+  }
   // (said by the page and not read from an address: a "?toy" the address came with is taken out of it, or the page
-  // would open as a toy again whatever was said since)
+  // would open as a toy again whatever was said since. The address is written anew also where the layout stays as
+  // it is: a phone that cuts keeps its one screen when the word is taken back, and its address drops toy=1)
   if (!quiet) { try { if (toyOf(location.search) !== null) history.replaceState(null, '', location.pathname + withoutToy(location.search) + location.hash); } catch { /* a sandboxed frame may refuse */ } }
   if (!quiet && m) address();
 }
@@ -4636,7 +4679,10 @@ function say(text = null, tone = '') {
   else if (m.kind === 'S') nextSub = sphereChart === 'peirce' ? 'Spherical orbifold: rigid (drag to pan infinitely)' : sphereChart === 'stereo' ? 'Spherical orbifold: rigid (drag to turn stereographically)' : 'Spherical orbifold: rigid (drag the globe to rotate)';
   else if (m.kind === 'E' && m.euclid) nextSub = m.st.rosette ? 'Rosette: rigid' : m.st.frieze ? 'Frieze strip: rigid' : cutsOf(m).length ? 'Flat orbifold: adjust its shape on the card' : 'Flat orbifold: rigid';
   else if (m.kind === 'H' && (m.st.mirrorDouble || m.st.elementary)) nextSub = cutsOf(m).length ? 'Adjust the shape on the cards' : 'Rigid mirror polygon: nothing to cut';
-  else if (sel.length === 0) nextSub = made >= total ? (total ? 'Every piece is a pair of pants' : 'One pair of pants: nothing to cut') : 'Tap two features';
+  // (with every cut made the line says nothing: his note of Sun 6 Dec 2026, 16:58, "they have some text which is
+  // unnecessary. It says, every piece is a pair of pants, cut, length, twist. It says the pattern has not moved.
+  // This is unnecessary text which keeps me from being able to fit")
+  else if (sel.length === 0) nextSub = made >= total ? (total ? '' : 'One pair of pants: nothing to cut') : 'Tap two features';
   else if (sel.length === 1) nextSub = `<b>${label(sel[0])}</b> · ${made >= total ? 'nothing is left to cut' : 'tap another'}`;
   else if (pv && pv.ok) nextSub = `<b>${label(sel[0])}</b> + <b>${label(sel[1])}</b> · the cut round them is ${pv.len.toFixed(2)} long`;
   else nextSub = `<b>${label(sel[0])}</b> + <b>${label(sel[1])}</b> · ${pv ? pv.why : ''}`;
@@ -4677,7 +4723,7 @@ function say(text = null, tone = '') {
         : total === 0 ? (H || B || X ? 'Three features make a single pair of pants: there is nothing to cut. The numbers on the cards belong to the features themselves.' : nCusp ? `A sphere with ${points}: three features make a single pair of pants. It is rigid, and there is nothing to cut.` : 'Three cone points make a single pair of pants: it is rigid, and there is nothing to cut.')
         : made === 0 ? `${what}. It takes <b>${total}</b> cut${total > 1 ? 's' : ''}.`
           : made < total ? `<b>${made}</b> of ${total} cuts made.`
-            : `Cut into pairs of pants: the ${cutsOf(m).length > 1 ? cutsOf(m).length + ' lengths and twists' : 'length and twist'} on the cards are its Fenchel–Nielsen coordinates.`) + printNote;
+            : '') + printNote;                                           // (cut into pairs of pants: the cards say the rest)
     }
     if (statusHtml !== nextStatus) {
       statusHtml = nextStatus;
@@ -4688,22 +4734,39 @@ function say(text = null, tone = '') {
   const nextAuto = text === null ? '1' : '0';
   if (statusAuto !== nextAuto) { statusAuto = nextAuto; st.dataset.auto = nextAuto; }
 }
-function partsHtml(c) {
-  const side = (ks) => (ks || []).map((k) => { const x = featAt.get(k); return x ? `<span data-f="${x.i}" style="color:${x.color}">${x.name}</span>` : ''; }).join('');
-  if (c.label) {
-    const s0 = side((c.sides || [])[0]), s1 = side((c.sides || [])[1]);
-    if (s0 && s1) return s0 + '<span class="bar">|</span>' + s1;
-    if (s0) return s0;
-    return escHtml(c.label);
-  }
-  if (c.mir !== undefined || c.crown !== undefined || c.cross !== undefined || c.halfFunnel !== undefined || c.elementary === 'f*' || c.elementary === 'fx') {
-    const s0 = side((c.sides || [])[0]);
-    return s0 || escHtml(c.label || 'border');
-  }
-  const sides = c.sides || [[], []];
-  const [a, b] = c.o !== undefined || sides[0].length <= sides[1].length ? sides : [sides[1], sides[0]];
-  const sa = side(a), sb = side(b);
-  return sa && sb ? sa + '<span class="bar">|</span>' + sb : sa || sb || escHtml(c.label || 'cut');
+/**
+ * The two sides of a cut as they are named, each a list of its features: the smaller side first, and of two equal
+ * sides the one the surface's tree has first; a mirror, a crown, a funnel or a crosscap has itself alone.
+ */
+function sidesOf(c) {
+  const known = (ks) => (ks || []).map((k) => featAt.get(k)).filter(Boolean);
+  const s = c.sides || [[], []];
+  if (c.label) return [known(s[0]), known(s[1])];
+  if (c.mir !== undefined || c.crown !== undefined || c.cross !== undefined || c.halfFunnel !== undefined || c.elementary === 'f*' || c.elementary === 'fx') return [known(s[0]), []];
+  return c.o !== undefined || (s[0] || []).length <= (s[1] || []).length ? [known(s[0]), known(s[1])] : [known(s[1]), known(s[0])];
+}
+/** A cut in words: its features by their names, the two sides parted by a bar ("P3 Q3 | R3 S3"). What its tab is called, and what a pointer held over the tab is told. */
+function partsText(c) {
+  const [a, b] = sidesOf(c), words = (xs) => xs.map((x) => x.name).join(' ');
+  return a.length && b.length ? words(a) + ' | ' + words(b) : words(a) || words(b) || c.label || 'cut';
+}
+/**
+ * A cut's mark on its tab: a dot for every feature it goes round, in the feature's colour (his note, Sun 6 Dec 2026,
+ * 15:40: "I think the tabs should be uniform in size. Um, maybe use some other way to indicate which cut it is.
+ * Maybe, maybe just use colors like two dots. If I have like an orange and a purple corner, maybe have, uh, orange
+ * and purple dots on the tab, but the tab should be the same size. I don't need this whole specification of the
+ * names, the labels"). The features are those of one side of the cut, the smaller as a rule; a handle's waist has
+ * its two ends. Four dots at most (two rows of two), so that every tab is as wide as every other. No two tabs
+ * show the same dots where that can be helped (`used`: what the tabs before this one show): a cut whose smaller
+ * side an earlier tab has shown shows its other side, or both sides together (o33: the waist has the handle's two
+ * ends, so the cut round the handle shows the two cone points beyond it). A cut that goes round no feature of its
+ * own (a flat surface's shape) keeps its word.
+ */
+function dotsHtml(c, used = null) {
+  const [a, b] = sidesOf(c), byKey = new Map([...a, ...b].map((x) => [x.key, x]));
+  const xs = tabDots(a.map((x) => x.key), b.map((x) => x.key), { waist: c.o !== undefined, used }).map((k) => byKey.get(k));     // (tab-dots.js)
+  if (!xs.length) return `<span class="parts">${escHtml(c.label || 'cut')}</span>`;
+  return `<span class="dots" data-n="${xs.length}" aria-hidden="true">${xs.map((x) => `<i data-f="${x.i}" style="background:${x.color}"></i>`).join('')}</span>`;
 }
 const fmtTw = (v) => { const s = (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3); return s; };
 /**
@@ -4749,6 +4812,7 @@ const TARGET = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stro
 function buildCards() {
   const box = $('cards'), cuts = cutsOf(m), R = rangeOf(m);
   box.textContent = '';
+  box.style.setProperty('--n', String(Math.max(1, cuts.length)));           // (how many tabs share the tabs' line: page.css)
   if (!cuts.length) {
     const p = document.createElement('p'); p.className = 'empty';
     p.textContent = m.kind === 'B'
@@ -4764,6 +4828,7 @@ function buildCards() {
       : 'No cuts yet. Each cut you make gets a card here, with its Length and its Twist.';
     box.appendChild(p); buildFeats(); return;
   }
+  const shownDots = new Set();
   cuts.forEach((c, i) => {
     const card = document.createElement('article');
     card.className = 'card'; card.dataset.cut = String(c.id);
@@ -4780,7 +4845,15 @@ function buildCards() {
     const noTwist = c.hasTwist === false || (c.hasTwist !== true && (mirror || funnel || halfFunnel || cross || arc || !!c.elementary));
     const kindLabel = waist ? 'handle' : halfFunnel ? 'half-funnel' : funnel ? 'funnel' : mirror ? 'mirror' : cross ? 'crosscap' : arc ? 'arc' : crown ? 'crown' : twoCrown ? 'neck' : '';
     const pickTitle = waist ? "The handle's waist: choose its two ends" : halfFunnel ? 'Choose this half-funnel' : funnel ? "The funnel's cuff: choose the funnel as a feature" : mirror ? 'Choose this mirror as a feature' : cross ? 'Choose this crosscap as a feature' : arc ? 'Orthogeodesic arc across the mirror polygon' : crown || twoCrown ? "The crown's neck: choose the crown as a feature" : 'Choose this cut as a feature';
-    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" title="${pickTitle}"><span class="no">${i + 1}</span><span class="parts">${partsHtml(c)}</span>${kindLabel ? `<span class="kind">${kindLabel}</span>` : ''}</button>${m.kind === 'H' && !m.st.elementary && !SIMPLE ? `<button class="btn-icon show" type="button" title="Bring this cut to the middle of the pattern" aria-label="Bring cut ${i + 1} to the middle of the pattern">${TARGET}</button>` : ''}${fixed ? '' : '<button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button>'}</div>
+    // (the tab says which cut it is by its number and its dots; its features' names, and what kind of cut it is,
+    // are what it is called and what a pointer held over it is told)
+    const called = `Cut ${i + 1}: ${partsText(c)}${kindLabel ? ' (' + kindLabel + ')' : ''}`;
+    const mark = dotsHtml(c, shownDots);
+    if (kindLabel) card.dataset.kind = kindLabel;
+    // (the cut's two keys, its target and Join, are one group: on the tabs' line they stand at its end together)
+    const tools = (m.kind === 'H' && !m.st.elementary && !SIMPLE ? `<button class="btn-icon show" type="button" title="Bring this cut to the middle of the pattern" aria-label="Bring cut ${i + 1} to the middle of the pattern">${TARGET}</button>` : '') + (fixed ? '' : '<button class="btn-quiet join" type="button" title="Join the two pieces again">Join</button>');
+    if (!mark.startsWith('<span class="dots"')) card.dataset.word = '1';    // (a word, not dots: its tab is as wide as the word)
+    card.innerHTML = `<div class="card-head"><button class="card-pick" type="button" aria-pressed="false" aria-label="${escHtml(called)}" title="${escHtml(called)}. ${pickTitle}"><span class="no">${i + 1}</span>${mark}</button>${tools ? `<span class="card-tools">${tools}</span>` : ''}</div>
 <div class="row"><label for="len${c.id}">Length</label><input id="len${c.id}" type="range" min="${lo}" max="${hi}" step="0.01" value="${c.len}"><output>${c.len.toFixed(2)}</output></div>` + (noTwist ? '' : `
 <div class="row"><label for="tw${c.id}">Twist</label><input id="tw${c.id}" type="range" min="-0.5" max="0.5" step="0.001" value="${c.tw}"><output>${fmtTw(c.tw)}</output></div>`);
     const [len, tw] = card.querySelectorAll('input'), [lenOut, twOut] = card.querySelectorAll('output');
@@ -4855,7 +4928,7 @@ function buildFeats() {
   syncCards();
 }
 function syncCards() {
-  for (const b of $('feats').querySelectorAll('.feat')) b.setAttribute('aria-pressed', String(sel.some((e) => keyOf(e) === b.dataset.key))); for (const card of $('cards').querySelectorAll('.card')) { const on = sel.some((e) => e.c !== undefined && String(e.c) === card.dataset.cut) && (!card.querySelector('.kind') || sel.filter((e) => String(e.c) === card.dataset.cut).length === 2); card.dataset.on = on ? '1' : '0'; card.querySelector('.card-pick').setAttribute('aria-pressed', String(on)); } }
+  for (const b of $('feats').querySelectorAll('.feat')) b.setAttribute('aria-pressed', String(sel.some((e) => keyOf(e) === b.dataset.key))); for (const card of $('cards').querySelectorAll('.card')) { const on = sel.some((e) => e.c !== undefined && String(e.c) === card.dataset.cut) && (!card.dataset.kind || sel.filter((e) => String(e.c) === card.dataset.cut).length === 2); card.dataset.on = on ? '1' : '0'; card.querySelector('.card-pick').setAttribute('aria-pressed', String(on)); } }
 function slide(change, id = null) {
   if (skipLog) skipLog.recordAction('slide');
   finishMoves();
@@ -4938,13 +5011,12 @@ function cutNow() {
   // the commas stay where they are: their angles are read again in the new pants' frames
   try { print.theta = retie(before, m, print.theta); } catch { /* keep the angles */ }
   if (fluidy()) fluid.ensureDomain(true, oldPicToDom);
-  const view = viewOf(), c = cutsOf(m).find((q) => q.id === r.id);
+  const view = viewOf();
   phases = planCut(L, view, { x: keyOf(x), y: keyOf(y), id: r.id, toward: stage.eye ? stage.eye() : null }); phaseAt = 0;
   sel = []; pv = null;
   openCut = r.id;                                                         // (the toy: the new cut's card is the open one)
   buildCards();
-  const names = (ks) => ks.map((k) => featAt.get(k).name).join(' ');
-  say(`Cut <b>${cutNo(r.id)}</b>: ${names(c.sides[0])} | ${names(c.sides[1])}, length ${c.len.toFixed(2)}, twist ${fmtTw(c.tw)}.` + (r.fresh ? ' The pattern has not moved; the coordinates were read off it afresh.' : ''));
+  say(''); say();                                                         // (the new cut's tab and its two sliders say what was cut: no sentence about it, since his note of 16:58)
   paneBuild(false);
   address();
   fluid.markDirty();
@@ -5032,7 +5104,7 @@ function fullAddress() {
   if (mainTab !== defaultTabOf(m)) parts.push('tab=' + mainTab);           // (a bare address has the pattern in front; of a bad orbifold, the surface)
   // (the simplified page has neither: Decompose always holds there, and it has no ⓘ)
   if (workEl) { const d = decFlag(); if (d) parts.push(d); const at = about ? about.token() : ''; if (at) parts.push('info=' + at); }
-  if (toy) parts.push('toy=1');                                            // (the page on one screen)
+  if (toyAsked && toy) parts.push('toy=1');                                // (the page on one screen, where an address asked for it; the simplified page never is)
   if (zipView && zipView.isOpen()) parts.push('zip=' + zipView.pos());    // (Zip it up is open, with so many pairs zipped)
   if (unfView && unfView.isOpen()) parts.push('unf=' + r3(unfView.pos()));  // (Unfold is open: 0 the surface, 1 the pattern, the tile between)
   if (play && play.kind === 'go') parts.push('play=1');                    // (the slide that goes on is going: a page opened on this sets it going)
@@ -5212,7 +5284,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   aim.top = aim.bot = aim.loose = false; aim.travel = 0; aim.turns = 0; if (aims()) { const off = aimLook(); aim.top = Math.abs(off.top) < AIM.TOL; aim.bot = Math.abs(off.bot) < AIM.TOL; }   // (looked at only: nothing is moved while a surface loads)
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; play = null; probe = null; slid = null;
   syncGo();
-  sub3Html = ''; statusHtml = ''; statusTone = ''; statusAuto = ''; cutBtnFlash = false; openCut = null;
+  sub3Html = null; statusHtml = null; statusTone = ''; statusAuto = ''; cutBtnFlash = false; openCut = null;
   feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
   // (Zip it up has a button only where it has a step: his note, Fri 4 Dec 2026, "when zip it up has zero steps, I
   // should just not [show] that button". An address that opens the view on such a surface still opens it.)
@@ -5568,7 +5640,8 @@ function printOpts() {
 /**
  * The list offers the Jets, then the chainmail, the commas, the weave and pebbles (his note of Sat 5 Dec 2026,
  * 16:31: "rearrange it so jets is at the top, and I can get rid of the ... other one": the Fluid, which the Jets' own
- * pencil stands in for). Rings and Ripples left it on Wed 2 Dec 2026, the Fluid on Sat 5 Dec; an address that names
+ * pencil stands in for). Rings and Ripples left it on Wed 2 Dec 2026, the Fluid on Sat 5 Dec, the Pinwheels on Sun
+ * 6 Dec (his note of 15:52: "Get rid of the pinwheels category. It's not that informative"); an address that names
  * one of them still shows it, and the list then has its name too. The Kagome weave left it that night as well, into
  * the Weave's entry (isWoven, above): it is never listed by its own name again.
  */
@@ -5748,7 +5821,7 @@ window.addEventListener('hashchange', () => {
   try { h = decodeURIComponent(h); } catch { /* as it is */ }
   if (h === fullAddress()) return;
   const t = toyOf(location.hash);
-  if (t !== null) setToy(t, { quiet: true });
+  if (t !== null) { toyAsked = t; setToy(toyDue(), { quiet: true }); }
   const d = decode(location.hash);
   if (d) openLook(d, location.hash); else { const ch = m && m.kind === 'S' ? sphereChartOf(location.hash) : m && m.kind === 'E' ? euclidChartOf(location.hash, euclidSubtype(m) || 'wallpaper') : chartOf(location.hash); if (ch !== activeChart()) setChart(ch, true); if (t !== null) address(); }
 });
@@ -5906,7 +5979,8 @@ loop.bindVisibility(document, {
 // (the toy: only where the address asks for it)
 // (the screen's own count: where the address asks for it, or says not to; otherwise as this browser last had it)
 { let kept = false; try { kept = localStorage.getItem(SCREEN_KEY) === '1'; } catch { /* nothing kept */ } if (syncCfg.screen !== null) setScreenWatch(syncCfg.screen); else if (kept) setScreenWatch(true, { keep: false }); }
-{ const asked = [toyOf(location.hash), toyOf(location.search)].find((t) => t !== null); setToy(asked !== undefined ? asked : false, { quiet: true }); }
+{ const asked = [toyOf(location.hash), toyOf(location.search)].find((t) => t !== null); toyAsked = asked === true; setToy(toyDue(), { quiet: true }); }
+{ const on = () => setToy(toyDue(), { quiet: true }); if (phoneMq) { if (phoneMq.addEventListener) phoneMq.addEventListener('change', on); else if (phoneMq.addListener) phoneMq.addListener(on); } }
 // (no address, or one that names no print: the page opens in the print it is at home in, the Jets; without WebGL2
 // no fluid runs, and it opens in the chainmail as it did)
 if (printWant === 'jets' && !chainGl) printWant = 'chain';
@@ -6099,7 +6173,7 @@ registerApi({
       fluidMode: fluid.getMode(),
       jetsLook: fluid.getJetsLook(),
       quality: qualityName(),
-      meterFit: { px: meterFit.px, word: meterFit.word },
+      meterFit: { px: meterFit.px, showGrade: meterFit.showGrade, slots: meterFit.slots },
       fluidActive: fluid.isActive(),
       main: mainTab,
       dec: decomposing,
@@ -6152,7 +6226,7 @@ registerApi({
     /* (for a check: the line painted once as it would stand with these parts in it, for instance { skips: '16 skips',
        screens: "1 the screen's", sm: { ring: true } }, a count of the screen's own skips being what makes it longest;
        says how it was set. The next paint of the line as it is takes it away.) */
-    paintAs: (as = {}) => { paintLatency(true, performance.now(), as); return { px: meterFit.px, word: meterFit.word, showGrade: meterFit.showGrade }; },
+    paintAs: (as = {}) => { paintLatency(true, performance.now(), as); return { px: meterFit.px, showGrade: meterFit.showGrade, slots: meterFit.slots }; },
     skips: () => syncMon.skips(),
     /* (the screen's Hertz as the line has it, and the rate the pacer of the last frame went by; cheap: for a tool that asks ten times a second) */
     hz: () => ({ clock: syncMon.clockHz(), pace: syncSerial >= 0 ? paceOpts.hz : 0 }),
@@ -6273,7 +6347,7 @@ registerApi({
   setMain,
   setDecompose,
   setInfo,
-  setToy: (on) => setToy(on),
+  setToy: (on) => { toyAsked = !!on; setToy(toyDue()); },
   /** The picture alone over the whole window, or the page again. screen: ask the browser for the screen itself too. */
   setFull: (on, screen = false) => setFull(on, { screen }),
   setJetsLook: (name) => fluid.setJetsLook(name),

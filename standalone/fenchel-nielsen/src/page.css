@@ -527,12 +527,16 @@ html.zip-open .app::before, html.unf-open .app::before { content: ''; display: b
 .card { border: 1px solid var(--hairline); border-radius: 8px; padding: 10px 12px 10px; background: var(--ground); }
 .card[data-on="1"] { box-shadow: 0 0 0 2px var(--hi); border-color: transparent; }
 .card-head { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
+.card-tools { flex: none; display: flex; align-items: center; gap: 8px; }
 .card-pick { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; padding: 4px 4px 4px 0; border: 0; background: transparent; text-align: left; cursor: pointer; border-radius: 8px; }
 .no { flex: none; min-width: 22px; height: 22px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 999px; background: var(--ink); color: var(--ground); font-size: 12.5px; font-weight: 700; }
 .parts { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; font-size: 15px; letter-spacing: 0.01em; }
-.parts .bar { color: var(--faint); font-weight: 400; margin: 0 6px; }
-.card-pick .kind { flex: none; margin-left: 2px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
-.parts span[data-f] { margin-right: 4px; }
+/* (a cut's dots: one for every feature it goes round, in the feature's colour; two rows of two at most, so that
+   every tab is as wide as every other. His note of Sun 6 Dec 2026, 15:40) */
+.dots { flex: none; display: inline-grid; grid-template-columns: repeat(2, 9px); gap: 3px; justify-content: center; align-content: center; width: 21px; }
+.dots[data-n="1"] { grid-template-columns: 9px; }
+.dots > i { width: 9px; height: 9px; border-radius: 50%; }
+.dots[data-n="3"] > i:last-child { grid-column: 1 / -1; justify-self: center; }
 .row { display: grid; grid-template-columns: 54px minmax(0, 1fr) 58px; align-items: center; gap: 8px; min-height: 38px; }
 .row label { color: var(--muted); font-size: 14px; }
 .row output { width: 58px; height: 22px; line-height: 22px; overflow: hidden; text-align: right; font-variant-numeric: tabular-nums; font-size: 14.5px; font-weight: 600; contain: strict; }
@@ -1116,6 +1120,11 @@ html.toy body { display: flex; flex-direction: column; height: 100vh; height: 10
    never pressed. Should a screen be too small for the least of everything, the page scrolls in itself, so that nothing
    is ever out of reach.) */
 html.toy .app { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: max(4px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); }
+/* (a phone has the page's own 10 px at either side as a toy too: it is one while its scissors are on, since his
+   note of Sun 6 Dec 2026, 16:58, and the picture is to be as wide with them on as with them off) */
+@media (max-width: 600px), (max-width: 899px) and (pointer: coarse) {
+  html.toy .app { padding-right: max(10px, env(safe-area-inset-right, 0px)); padding-left: max(10px, env(safe-area-inset-left, 0px)); }
+}
 html.toy .top { flex: none; position: relative; z-index: 30; }
 html.toy .title-row { margin: 0 0 4px; }
 /* the surface: the field, and the book at its end (the row of chips that slid here left on Fri 4 Dec 2026) */
@@ -1149,19 +1158,29 @@ html.toy .feat-row::-webkit-scrollbar { display: none; }
 html.toy .feat-row > .feat { flex: none; }
 html.toy .feat-bar .pane-sub { display: block; height: 20px; padding: 0 10px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.toy .win .status-row { align-items: flex-start; min-height: 0; padding: 2px 8px 5px 10px; }
-html.toy .status { height: calc(3 * 1.3em); overflow-y: auto; font-size: 13.5px; line-height: 1.3; touch-action: pan-y; }
+html.toy .status { height: calc(2 * 1.3em); overflow-y: auto; font-size: 13.5px; line-height: 1.3; touch-action: pan-y; }
 html.toy #startover { height: 34px; margin-top: 2px; }
-/* the cuts: every card is its head, side by side, and the open one has its two rows under them all. The box keeps
-   room for a head and two rows whatever is in it (a mirror has no Twist, a surface no cut yet); with more heads than
-   one line holds it grows by a line, and beyond two fifths of the screen it scrolls in itself. */
+/* the cuts: every card is its tab, side by side and all of one size (its number and its dots: his note of Sun 6 Dec
+   2026, 15:40, "one of the tabs is really large because it lists the whole centers we're cutting. I think the tabs
+   should be uniform in size"); the open cut's tab is lit, its two keys stand at the end of the tabs' line, and its
+   two rows under them all. The box keeps room for a line of tabs and two rows whatever is in it (a mirror has no
+   Twist, a surface no cut yet); with more tabs than one line holds it grows by a line, and beyond two fifths of the
+   screen it scrolls in itself. */
 html.toy .cards { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px 6px; min-height: 130px; max-height: 42vh; padding: 6px 8px; border: 1px solid var(--hairline); border-radius: 8px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 html.toy .card { display: contents; }
-html.toy .card-head { order: 1; flex: none; height: 38px; margin: 0; padding: 0 2px; gap: 4px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--hairline); }
-html.toy .card[data-open="1"] .card-head { flex: 1 1 0; min-width: min(100%, 190px); padding: 0 4px 0 7px; background: var(--card); }
-html.toy .card[data-on="1"] .card-head { box-shadow: 0 0 0 2px var(--hi); }
-html.toy .card:not([data-open="1"]) .card-head > :not(.card-pick), html.toy .card:not([data-open="1"]) .card-pick > :not(.no), html.toy .card:not([data-open="1"]) .row { display: none; }
-html.toy .card:not([data-open="1"]) .card-pick { justify-content: center; height: 100%; min-width: 40px; padding: 0 9px; }
-html.toy .card .row { order: 2; flex: 1 1 100%; min-height: 34px; }
+html.toy .card-head { display: contents; }
+/* (a tab is 64 px wide, and narrower, down to 48, where that lets all the tabs and the open cut's two keys, 84 px
+   of them, share the one line: five cuts or six on a phone. --n is how many tabs there are: buildCards) */
+html.toy .card-pick { order: 1; flex: none; justify-content: center; gap: 5px; width: clamp(48px, calc((100% - 90px) / var(--n, 1) - 6px), 64px); height: 38px; padding: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--hairline); }
+html.toy .card-pick .no { padding: 0 4px; }
+html.toy .card[data-word="1"] .card-pick { width: auto; padding: 0 10px; }
+html.toy .card[data-open="1"] .card-pick { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+html.toy .card[data-on="1"] .card-pick { box-shadow: 0 0 0 2px var(--hi); }
+html.toy .card-head > :not(.card-pick) { order: 2; }
+html.toy .card-tools { gap: 6px; }
+html.toy .card[data-open="1"] .card-pick + * { margin-left: auto; }
+html.toy .card:not([data-open="1"]) .card-head > :not(.card-pick), html.toy .card:not([data-open="1"]) .row { display: none; }
+html.toy .card .row { order: 3; flex: 1 1 100%; min-height: 34px; }
 html.toy .card .btn-quiet { height: 32px; }
 html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; }
 /* (a phone held sideways: the cuts stand beside the picture, not under it) */

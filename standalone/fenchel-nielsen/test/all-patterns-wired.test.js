@@ -283,7 +283,10 @@ test('simple.template.html & page.template.html expose #print options compatible
   // (Scrolls, Pinwheels and the comma with an edge stand where the commas stood since Sun 6 Dec 2026, his note of
   // Sat 5 Dec, 22:23: "some other pattern to use instead of commas ... a couple of choices". The entry of the edged
   // comma, data-print="drops", keeps the name Commas; the old commas are shown where an address names them.)
-  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'pinwheels', 'drops', 'weave', 'pebbles'], 'page.template.html lists the Jets first, no Fluid, the three prints of figures where the commas stood, and one entry for the two weaves');
+  // (the Pinwheels left the list that afternoon, his note of 15:52: "Get rid of the pinwheels category. It's not
+  // that informative". The print is still one of the page's: an address names it, and the sweep above draws it.)
+  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles'], 'page.template.html lists the Jets first, no Fluid, two prints of figures where the commas stood (Scrolls, and the comma with an edge; no Pinwheels), and one entry for the two weaves');
+  assert.ok(!/pinwheels/i.test(pageHtml), 'the Pinwheels are named nowhere in the template');
   assert.match(pageHtml, /data-print="drops"[^>]*>(?:(?!<\/button>)[\s\S])*class="print-name">Commas</, 'the entry of the comma with an edge is named Commas');
   assert.ok(!/print-note|data-dim/.test(pageHtml), 'and no entry of it is tagged or grayed');
   assert.equal((pageHtml.match(/class="print-opt"[^>]*aria-checked="true"/g) || []).length, 1, 'one print is ticked in the template');

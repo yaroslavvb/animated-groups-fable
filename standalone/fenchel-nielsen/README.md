@@ -5983,6 +5983,9 @@ sparks and the ink as it was: `fn.fluid().sparks.on` says which.
 
 ### The top line at its full size on a phone
 
+(Since his note of Sun 6 Dec 2026, 15:54, the level is two letters, `· HQ`, and on a line too long it is the word
+"sharp" that goes first: the section "The top line keeps its places, and says the quality in two letters".)
+
 The earlier build of this day put the level of quality at the end of the top line (`· high quality`). A run of
 the browser check on the M5 by the session that works on the page's speed found one check failing since then
 (its commit `dd11337c`: "lone failure is pre-existing 360px top-line width check from 299f55d0"): the sync
@@ -8412,8 +8415,9 @@ ground, with no edge (his "sometimes there's blue commas and sometimes it's othe
 
 ### Three prints where the commas stood
 
-The list has seven entries: Jets, Voronoi, **Scrolls**, **Pinwheels**, **Commas**, Weave, Pebbles. Each of the
-three puts one figure round every feature, in the feature's colour, with a dark edge, on the theme's ground: the
+The list has seven entries: Jets, Voronoi, **Scrolls**, **Pinwheels**, **Commas**, Weave, Pebbles. (Six since
+his note of 15:52 that day: Pinwheels left the list, and an address that names them still shows them. The section
+"Pinwheels is out of the list of prints".) Each of the three puts one figure round every feature, in the feature's colour, with a dark edge, on the theme's ground: the
 ground and the edge that the Voronoi chainmail and the Kagome weave have, dark by night and pale by day. This page
 draws them itself on every surface and in every chart; the pane is not asked.
 
@@ -9879,8 +9883,234 @@ passed twice by itself (26 of 26 each time). The third is the catalog's sweep on
 under ten browsers at once (its section by itself: 18 of 18). The 120 Hz run was skipped, at his word of 3 Dec. Not
 tried: an iPad, a phone in the hand, Safari, his trackpad.
 
+**Live,** as commit `61b1c51f` (Sun 6 Dec 2026, pushed at 18:30), the three notes of 16:00, 16:01 and 16:09
+together. GitHub Pages served the pages as `main` held them, byte for byte, at 18:34 (the page's SHA-256 begins
+`751a07f72737`, the simplified page's `b0968f819ecb`), and three sections pass against its address, 60 of 60 as
+each run prints its count: the rosettes (20), the note of 16:01 (10), the turn and the zoom let go (30).
+Spacesheep version `0e7002447061`, put on top of the other session's `0599c0e8afe7`: read back, it is this
+build's text.
+
+## The cuts are tabs of one size, and a phone that cuts has one screen (Sun 6 Dec 2026)
+
+> Right now, the horizontal tabs I use to switch between cuts. One of them specifies, uh, what cut it is. Uh,
+> maybe that's extraneous. So one of the tabs is really large because it lists the whole centers we're cutting. I
+> think the tabs should be uniform in size. Um, maybe use some other way to indicate which cut it is. Maybe, maybe
+> just use colors like two dots. If I have like an orange and a purple corner, maybe have, uh, orange and purple
+> dots on the tab, but the tab should be the same size. I don't need this whole specification of the names, the
+> labels, and since we're reducing the text anyway. So redo the interface for the cuts
+
+> I just did a cut on the 3333 group, and, um, it doesn't fit on a page. Like the twist dialog is below. Um, and
+> they have some text which is unnecessary. It says, every piece is a pair of pants, cut, length, twist. It says
+> the pattern has not moved. This is unnecessary text which keeps me from being able to fit. Make this interface,
+> the cut interface more minimalistic.
+
+(His notes of 15:40 and 16:58, spoken with the page open. The cuts were tabs only where the page is laid out on
+one screen, which until now an address with `toy=1` alone asked for: the first note is of that page. There the
+open cut's tab carried the names of all its features, `P2 Q2 | R2 S2 T2 U2`, and the others a number. The second
+note is of the long page a phone has without that word: after a cut the card with the Twist stood below the
+screen's foot. Both are my reading of which page he had.)
+
+**What is built** (`dotsHtml`, `sidesOf`, `partsText`, `buildCards`, `toyDue`, `setToy` and `say` in
+`src/page.js`; `tabDots` in `src/tab-dots.js`; the rules under `html.toy` and `.dots` in `src/page.css`).
+
+- **A cut's head is its number and its dots**, on every layout. A dot for each feature the cut goes round, in
+  the feature's colour, 9 px, two to a row. The features are those of one side of the cut, the smaller as a rule.
+  A handle's waist shows the handle's two ends. Four dots at most; a side with more is not shown, the other is.
+- **No two heads show the same dots** where that can be helped. A cut whose side an earlier head shows takes its
+  other side, or both sides together. On `o33` the waist has the two ends of the handle, so the cut round the
+  handle shows the two cone points beyond it.
+- **The names are no longer on the page.** They are what a head is called: a pointer held over it, or a screen
+  reader, is told `Cut 1: P2 Q2 | R2 S2 T2 U2`, with the kind of cut after it where it has one (handle, funnel,
+  half-funnel, mirror, crosscap, arc, crown, neck). A flat surface's cut, which goes round no feature, keeps its
+  word.
+- **Where the cuts are tabs they are all one size**: 64 px wide and 38 high for up to four cuts on a phone 448
+  px wide, 58 for five, 48 for six. The open cut's tab is lit. Its two keys, the target and Join, stand together
+  at the end of the tabs' line, and its Length and Twist under the line. With seven cuts the two keys take a
+  second line, and from eight on the tabs do.
+- **An upright phone that cuts has the page on one screen.** While its scissors are on, a window 600 px wide or
+  less is laid out as `toy=1` lays it out: the title, the field, the picture, the features, the line of what the
+  page says, the tabs and the open cut's two sliders, with nothing to scroll. The picture keeps its place and its
+  size where the screen has the room, and gives way where it has not. The address says `toy=1` only where an
+  address asked for it, so a link made on the phone opens as the long page on a desk.
+- **The words he named are gone.** The line over the features said "Every piece is a pair of pants" once every
+  cut was made: it says nothing. The page said "Cut into pairs of pants: the 3 lengths and twists on the cards
+  are its Fenchel–Nielsen coordinates.": it says nothing. After a cut it said "Cut 1: P3 Q3 | R3 S3, length 2.63,
+  twist 0.000. The pattern has not moved; the coordinates were read off it afresh.": it says nothing, the new tab
+  and its two sliders say it. On the one-screen page the room for what the page says is two lines, not three.
+- **On a desk and an iPad** the cards stand one under another as before, each with the new head. **A phone on
+  its side** keeps the layout of his note of Sat 5 Dec, 16:22 (the picture over the whole height, the rest in a
+  column): there the card is still a short scroll down.
+
+Measured in the checks. A phone 448 by 875 px, `3333`: the picture is 426 px square at 11, 104 before the
+scissors are pressed and after; cut once, the Length begins at 749 px and the Twist ends at 821 of 875. Under the
+50 px band of Spacesheep's viewer the Twist ends at 810, the band begins at 825, and the picture is 426 by 415:
+it gave 11 px. `222222` cut three times: three tabs of 64 px; the target begins at 345 px and Join ends at 429,
+where the box ends at 438. Nine cone points cut six times: six tabs of 48 px on one line, with 2, 2, 2, 2, 3 and 4
+dots. On a desk 1280 px wide the same three cuts are cards whose heads stand at 441, 591 and 741 px.
+
+**A fault this found.** The page remembers what its two lines of words say, so as to write each only when it
+changes, and at a new surface it forgot what it remembered without clearing the lines. Until now every state
+said something, so the next words were always written. A surface opened with every cut made says nothing now,
+and its line kept "Tap two features", the words the page comes with, or the words of the surface before. Both
+lines are written at a load whatever they hold (`sub3Html`, `statusHtml`).
+
+### Choices of mine he has not judged
+
+- **The phone changes its layout when the scissors are pressed.** The other reading of "more minimalistic" is
+  fewer words on the long page, which would still scroll: the picture, the features and a card with two sliders
+  are taller than his screen.
+- **Which features a head's dots show**: one side, the smaller; four at most; the other side where the first is
+  taken. A cut with five and more features on each side (a surface of ten features and more has one) shows the
+  first four of its first side.
+- **The names are out of sight altogether.** A phone has no pointer to hold over a tab: there the names are
+  nowhere but in the pictures.
+- **The kind's word is gone from the head** (handle, funnel, mirror …). It is in what the head is called.
+- **Two handles' cuts can show the same dots.** On `oooo` the cut round a handle and that handle's waist both
+  have its two ends and nothing else to show: their numbers tell them apart.
+- **Join and the target at the far end of the line**, for the open cut only, as before.
+- **A phone on its side, and touch windows 601 to 899 px wide**, keep the long page with the scissors on.
+
+### Not tried
+
+His phone in his hand, an iPad, Safari. The checks' phone is Chrome's, a window of 448 by 875 px. Where the
+browser's own bars leave less height than that, the picture gives way by as much. Seven cuts and more, where the
+tabs' line wraps, are not in the checks.
+
+### Checks
+
+`test/tab-dots.test.js`, 17 tests: which features a tab shows (the smaller side, a waist's two ends, four at
+most, the other side or both where the first is taken, a cut with one side empty, the order kept). Wrong versions
+of `tab-dots.js`: 13, all caught, two of them only after two tests were added (a cut with an empty side; a waist
+whose two ends are taken).
+`tools/check.mjs`, one new section, "the cuts are tabs of one size …" (21 checks): `3333` on a phone before
+and after the scissors, cut once, under the viewer's band, the scissors let go; `222222` cut three times (the
+dots against the features' colours read before the cuts, the tabs' sizes, the lit tab, the keys' place, another
+tab chosen, the scissors off and on, the window made wide and narrow again); the same address on a desk, opened
+afresh and handed to a page that stood elsewhere; `o33`; nine cone points cut six times. Older checks changed
+with it: those that read a card's head for names read what it is called; those that needed a phone's long page
+with the scissors on have a touch window 620 px wide (the line under the field, the swipe under the picture,
+the counter under a scrolled page, the catalog's wheel, the whole-window key); the first section of the toy asks
+that the page's own word (`fn.setToy(false)`) drops `toy` from the address while the phone keeps its one screen.
+
+## Pinwheels is out of the list of prints (Sun 6 Dec 2026)
+
+> Get rid of the pinwheels category. It's not that informative
+
+> the pinwheel is useless. Get rid of the pinwheel control
+
+(His notes of 15:52 and 18:17, spoken with the page open. The catalog has no kind of that name: what is called
+Pinwheels on the page is the print in the list under the picture, put there with Scrolls and Commas earlier this
+day.)
+
+**What is built** (`src/page.template.html`; `listed` in `src/page.js`). The list has six entries: Jets,
+Voronoi, Scrolls, Commas, Weave, Pebbles. The print itself is kept. An address that names it
+(`print=pinwheels`) still draws it, and the list then has an entry for it, ticked, for as long as that page is
+open: the rule Rings, Ripples and the Fluid have had since they left the list. The simplified page, which never
+had the list, is as it was.
+
+### Choices of mine he has not judged
+
+- **An old address still shows it.** The other reading removes the print outright, and such an address would
+  open the Jets. Nothing on the page leads to it now.
+
+### Checks
+
+`test/all-patterns-wired.test.js`: the list's six entries, and no Pinwheels in the page's template.
+`tools/check.mjs`: the checks that count the list's entries say six (in "the print is chosen from a list", "the
+prints of figures", "one entry", the rosettes and the note of 16:31). Three new checks: with `print=pinwheels` in
+the address handed to an open page the print is drawn and the list ends with it; the same on a page opened
+afresh, where the entry is ticked and the Jets are one tap away; and a page that opened with six prints names
+the Pinwheels at the list's foot once it is made to show them.
+
+## The top line keeps its places, and says the quality in two letters (Sun 6 Dec 2026)
+
+> the top line which gives the hertz and frames per second, um, I don't want it to jerk when it switches from
+> sixty to one hundred and twenty hertz, so pad it properly so that they don't slide around. And also the
+> quality, maybe, uh, shorten the quality indicator. Right now it says high, low, medium quality, and just writes
+> it out in words. Maybe shorten, uh, shorten that part.
+
+> The top bar, which has skips, pops, and soft, uh, add padding so that it's not jumping around. Uh, I don't want
+> like, uh, if the skips increases, I don't want this to affect the text after. So pre-allocate some space, uh,
+> for this stuff.
+
+(His notes of 15:54 and 18:29, spoken with the page open. On his phone the frame clock is 60 Hz at rest and 120
+under a finger, so the Hertz changed its length at every touch and everything after it moved by a figure. The
+second note came before the first was shipped: the build made for the first had left the counts as wide as they
+are, and he asks for their room too.)
+
+**What is built** (`partRoom`, `placeLine`, `evenCount`, `countParts`, `COUNT_DIGITS`, `QUALITY_MARKS` in
+`src/meter-line.js`; `paintLatency` and `qualityNote` in `src/page.js`).
+
+- **The rate and the Hertz each stand in a slot three figures wide**, set to its right as figures in a column
+  are. 60 or 120, 9.5 or 59: the words after them keep their place.
+- **The count of skips and the count of pops have a slot each, three figures wide.** The number stands at the
+  right of its slot, beside its word, and grows toward the left: 9, 10, 100 or 999 skips, and nothing after the
+  number moves, its own word included. Past 999 a count takes the room it needs.
+- **A count of one takes the room of its plural**: "1 skip" is as wide as "2 skips", "1 pop" as "0 pops".
+- **Sharp, soft and blurry have the room of the widest of the three.**
+- **The quality is two letters**: `HQ`, `MQ`, `LQ`, in place of "high quality", "medium quality", "low
+  quality". The line's note says the level in words, who holds it there, and which letters the line has for it.
+- **A line too long for its screen** drops the word "sharp" first, while there is nothing to report (no pops,
+  and sharp); then the counts give up their slots and are as wide as they are; and only then is the line set
+  smaller. It was the word "quality" that went first; that word is gone. A phone 360 px wide has room for the
+  whole line with its slots (296 px of the 326 it may fill). It is the count of the screen's own skips, shown
+  where the screen itself is watched, that makes a line too long for it.
+
+Measured in the checks, on the line `60 fps · 60 Hz · 2 skips · 0 pops · sharp · HQ` at its full size, which
+ends at 296 px. With 120 Hz in it the picture of the line differs from 64 to 76 px and nowhere else. With 120,
+9.5 or 57 frames a second it differs between 14 and 33 px and nowhere else. 120 begins at 15 px and 60 at 21; in
+the Hertz, at 64 and at 71. With 9, 10, 100 or 999 skips it differs between 111 and 130 px and nowhere else, and
+with 10 or 999 pops between 180 and 197. "1 skip", "1 pop", soft, blurry, `MQ` and `LQ`: the line ends at 296 px
+with each. With 1000 skips it ends at 303.
+
+### Choices of mine he has not judged
+
+- **The letters** `HQ`, `MQ`, `LQ`. One letter, or a mark, would be shorter still.
+- **Three figures of room for each count.** It costs 26 px of the line, which shows as a gap before a small
+  count (`·   2 skips`). Two figures would halve the gap and move the line at 100.
+- **The number at the right of its slot**, so that its word stays too. At its left the gap would stand after the
+  word, and the word would move at 10 and at 100.
+- **What a line too long gives up, and in which order**: the word "sharp", then the counts' slots, then its
+  size.
+- **The dash** the rate shows before it is known stands at the right of the slot too.
+
+### Not tried
+
+His phone, where the Hertz changes under a finger: the checks paint the line with the numbers given to it
+(`fn.sync.paintAs`) and read the canvas.
+
+### Checks
+
+`test/meter-line.test.js`, 15 tests: a slot's room and where the text begins in it, a text wider than its slot,
+a line's places with one part changed, the counts of one, a count apart from its word, a count that grows up to
+999 and past it, the three marks. Wrong versions of `meter-line.js`: 24, all caught.
+`tools/check.mjs`, one new section, "nothing in the top line slides …" (12 checks): the line painted twice;
+60 against 120 Hz; the rate; a number at the right of its slot; the counts of one; the sharpness; the quality's
+letters; a count that grows; a count past 999; the three levels held in turn with the line's text and its note. Two
+paintings are compared in one breath of the page and pixel against pixel with a margin: the browser has two ways
+of drawing a small canvas, takes to the other after the first reads, and the two differ by a shade at a
+letter's edge. Older checks changed with it: "the quality in the top line" and the sync mark's read `HQ`, `MQ`
+and `LQ`, and the line too long for a phone is asked for the word "sharp" gone, the counts out of their slots and
+the numbers at 11 px.
+
+**The whole run** for the notes of 15:40 and 16:58, 15:52 and 18:17, 15:54 and 18:29 (Sun 6 Dec 2026, on the mini,
+on top of main `5c5387d0`, which holds the other session's `b98fce15`: the flat charts and the rosette's; main has
+gained one commit since, of a report and of no file of this page). `node --test`: 878 of 878. `tools/check.mjs`:
+1546 checks in 101 sections, 17 of them not applicable there (frame timing); the whole run passed 1528 of the 1529
+judged. The one other is in the other session's section of two-finger zooms: after a pinch out and back it asks for
+a zoom within 0.25 of 1, and had 0.749 under ten browsers at once; its section by itself passes, 35 of 35 (0.763).
+The wrong versions, 51 of the page and 37 of the two modules, were tried before the other session's charts came in
+under this work; the sections that caught them pass on top of the charts, in this run. The 120 Hz run was skipped,
+at his word of 3 Dec. Not tried: an iPad, a phone in the hand, Safari, his trackpad.
+
 ## Choices of mine he has not judged
 
+- The cuts' tabs (Sun 6 Dec 2026): that a phone changes its layout when the scissors are pressed; which features
+  a head's dots show; the names and the kind's word out of sight; two handles' cuts with the same dots on `oooo`;
+  a phone on its side and the wider touch windows left as they were. The list is in that section.
+- Pinwheels (Sun 6 Dec 2026): out of the list, and an old address still shows it.
+- The top line (Sun 6 Dec 2026): the letters `HQ`, `MQ`, `LQ`; three figures of room for each count, the
+  number at the right of it; what a line too long gives up, and in which order. The list is in that section.
 - The zoom that runs on (Sun 6 Dec 2026): a quarter of a second; at most twice the size; half and half for a
   turn with a zoom; the turn's rule changed with it; none from a trackpad's pinch. The list is in that section.
 - Play under the hand (Sun 6 Dec 2026): on every surface, not the rosettes alone; the line Play takes after the

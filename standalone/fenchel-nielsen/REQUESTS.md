@@ -3095,3 +3095,68 @@ was none until now. README, "A zoom that two fingers let go runs on, and with a 
 → **His to judge:** how long it runs (a quarter of a second, half of a turn's time); how far (at most twice the
 size, or half); what counts as both a turn and a zoom (each at least half the other); and that a pinch on a
 trackpad leaves no run.
+
+## Sun 6 Dec 2026, 15:40 and 16:58, his notes with the page open: the cuts' tabs of one size; a cut that fits on the page
+
+> Right now, the horizontal tabs I use to switch between cuts. One of them specifies, uh, what cut it is. Uh,
+> maybe that's extraneous. So one of the tabs is really large because it lists the whole centers we're cutting. I
+> think the tabs should be uniform in size. Um, maybe use some other way to indicate which cut it is. Maybe, maybe
+> just use colors like two dots. If I have like an orange and a purple corner, maybe have, uh, orange and purple
+> dots on the tab, but the tab should be the same size. I don't need this whole specification of the names, the
+> labels, and since we're reducing the text anyway. So redo the interface for the cuts
+
+> I just did a cut on the 3333 group, and, um, it doesn't fit on a page. Like the twist dialog is below. Um, and
+> they have some text which is unnecessary. It says, every piece is a pair of pants, cut, length, twist. It says
+> the pattern has not moved. This is unnecessary text which keeps me from being able to fit. Make this interface,
+> the cut interface more minimalistic.
+
+→ **Built** (Sun 6 Dec 2026). A cut's head is its number and a dot for each feature it goes round, in the
+feature's colour; the names are what the head is called (a pointer held over it, a screen reader) and are on the
+page nowhere else. Where the cuts are tabs they are all one size (64 px for up to four on a phone 448 px wide, 48
+for six), the open one lit, its target and Join at the end of the tabs' line. An upright phone has the page on
+one screen while its scissors are on: on 448 by 875 px the picture stays where it is and as large, and the open
+cut's Length and Twist stand under the tabs with nothing to scroll. The sentences he named are gone: "Every piece
+is a pair of pants", "Cut into pairs of pants: the lengths and twists on the cards are its Fenchel–Nielsen
+coordinates", and the sentence after a cut that ended "The pattern has not moved". README, "The cuts are tabs of
+one size, and a phone that cuts has one screen".
+
+→ **His to judge:** that the phone changes its layout when the scissors are pressed (the other reading: fewer
+words on the long page, which would still scroll); which features a head's dots show (one side, the smaller; a
+waist's two ends; the other side where an earlier head has those dots; four at most); that the names are out of
+sight altogether, and the kind's word (handle, mirror, funnel) with them; that a desk and an iPad keep the cards
+one under another; that a phone on its side keeps its layout of Sat 5 Dec, the card a short scroll down.
+
+## Sun 6 Dec 2026, 15:52 and 18:17, his notes with the page open: no Pinwheels
+
+> Get rid of the pinwheels category. It's not that informative
+
+> the pinwheel is useless. Get rid of the pinwheel control
+
+→ **Built** (Sun 6 Dec 2026). Pinwheels is out of the list of prints, which has six entries: Jets, Voronoi,
+Scrolls, Commas, Weave, Pebbles. The print is kept: an address that names it (`print=pinwheels`) still draws it,
+and the list of that page then names it, as it does for Rings, Ripples and the Fluid. README, "Pinwheels is out
+of the list of prints".
+
+→ **His to judge:** that an old address still shows it (the other reading: the print removed outright, such an
+address opening the Jets); and that "category" meant the print in the list: the catalog has no kind of that name.
+
+## Sun 6 Dec 2026, 15:54 and 18:29, his notes with the page open: the top line must not jerk; a shorter quality
+
+> the top line which gives the hertz and frames per second, um, I don't want it to jerk when it switches from
+> sixty to one hundred and twenty hertz, so pad it properly so that they don't slide around. And also the
+> quality, maybe, uh, shorten the quality indicator. Right now it says high, low, medium quality, and just writes
+> it out in words. Maybe shorten, uh, shorten that part.
+
+> The top bar, which has skips, pops, and soft, uh, add padding so that it's not jumping around. Uh, I don't want
+> like, uh, if the skips increases, I don't want this to affect the text after. So pre-allocate some space, uh,
+> for this stuff.
+
+→ **Built** (Sun 6 Dec 2026). The rate, the Hertz, the count of skips and the count of pops each stand in a slot
+three figures wide, the number at its right; "1 skip" and "1 pop" take the room of their plurals; sharp, soft and
+blurry have the room of the widest. With 60 or 120 Hz, 9.5 or 120 frames a second, 9 or 999 skips, every other
+part of the line is where it was to the pixel. The quality is two letters, `HQ`, `MQ`, `LQ`; the words are in the
+line's note. README, "The top line keeps its places, and says the quality in two letters".
+
+→ **His to judge:** the letters; three figures of room for each count, which shows as a gap before a small one
+(`·   2 skips`); that a line too long for its screen gives up the word "sharp", then the counts' room, and only
+then its size.
