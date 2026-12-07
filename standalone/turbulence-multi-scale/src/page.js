@@ -3,6 +3,7 @@ import {
   SLIDER_MAX_LOG2_ZOOM,
   createCamera,
   clampCamera,
+  viewportLocalSize,
   zoomByLog2AtScreenPoint,
   selectInfiniteLevels,
   formatInfiniteZoom,
@@ -70,7 +71,14 @@ let trackEdge = true;
 let trackFrameCounter = 0;
 let lastTrackBaseOctave = cam.baseOctave || 0;
 let diveActive = false;
-let diveSpeed = 0.65;
+let diveSpeed = 0.55;
+const diveVel = { x: 0, y: 0 };
+const diveAnchor = { u: 0.5, v: 0.5 };
+const diveTargetAnchor = { u: 0.5, v: 0.5 };
+let diveSampleCounter = 0;
+let cachedViewFracA = 0.5;
+let cachedSplitAt = -1e9;
+let diveEmergency = false;
 let lastStats = null;
 let lastStatsAt = -1e9;
 const pendingSplats = [];
@@ -79,6 +87,7 @@ let lastHudAt = 0;
 let prevRafTime = null;
 let lastFrameDt = 1 / 60;
 let rafId = 0;
+let manualClock = false;
 
 // Hint auto-fade after 6s or on first interaction
 let hintDismissed = false;
@@ -176,9 +185,28 @@ function renderStatsPanel(stats) {
 }
 
 function refreshLiveStats(now = performance.now(), forceStats = false) {
+  if (!forceStats && drawerEl.hidden) {
+    if (!diveActive && now - cachedSplitAt >= 1200) {
+      cachedSplitAt = now;
+      const probe = solver.sampleDiveSteering(cam, diveAnchor);
+      if (Number.isFinite(probe.viewFracA)) {
+        cachedViewFracA = probe.viewFracA;
+      }
+    }
+    return {
+      split: {
+        fracA: cachedViewFracA,
+        fracB: 1 - cachedViewFracA,
+      },
+    };
+  }
   if (!forceStats && lastStats && now - lastStatsAt < 480) return lastStats;
   lastStatsAt = now;
   lastStats = solver.measureStatistics(cam);
+  if (lastStats?.split && Number.isFinite(lastStats.split.fracA)) {
+    cachedViewFracA = lastStats.split.fracA;
+    cachedSplitAt = now;
+  }
   renderStatsPanel(lastStats);
   return lastStats;
 }
@@ -461,7 +489,7 @@ zoomResetBtn.addEventListener('click', performResetView);
 badgeResetBtn.addEventListener('click', performResetView);
 
 function setDiveSpeed(v) {
-  const clamped = Math.max(0.20, Math.min(1.60, Number(v) || 0.65));
+  const clamped = Math.max(0.20, Math.min(1.60, Number(v) || 0.55));
   diveSpeed = clamped;
   if (diveSpeedInput) diveSpeedInput.value = String(clamped);
   if (diveSpeedValEl) diveSpeedValEl.textContent = clamped.toFixed(2);
@@ -473,6 +501,14 @@ function setDive(next) {
   if (want === diveActive) return diveActive;
   diveActive = want;
   if (diveActive) {
+    diveVel.x = 0;
+    diveVel.y = 0;
+    diveAnchor.u = 0.5;
+    diveAnchor.v = 0.5;
+    diveTargetAnchor.u = 0.5;
+    diveTargetAnchor.v = 0.5;
+    diveSampleCounter = 0;
+    diveEmergency = false;
     gestures.cancelAnimations();
     if (solver.getConfig().paused) {
       solver.setConfig({ paused: false });
@@ -495,14 +531,79 @@ function setDive(next) {
 function stepDive(dt) {
   if (!diveActive) return;
   const dtSafe = Math.max(0.001, Math.min(0.05, dt || 1 / 60));
+  const cssW = Math.max(1, size.cssW || 1);
+  const cssH = Math.max(1, size.cssH || 1);
+  const aspect = cssW / cssH;
+
+  if (diveSampleCounter % 4 === 0) {
+    const steer = solver.sampleDiveSteering(cam, diveAnchor);
+    if (Number.isFinite(steer.viewFracA)) {
+      cachedViewFracA = steer.viewFracA;
+      cachedSplitAt = performance.now();
+    }
+    diveEmergency = Boolean(steer.emergency);
+    if (steer.found) {
+      diveTargetAnchor.u = steer.u;
+      diveTargetAnchor.v = steer.v;
+    } else {
+      diveTargetAnchor.u += (0.5 - diveTargetAnchor.u) * 0.2;
+      diveTargetAnchor.v += (0.5 - diveTargetAnchor.v) * 0.2;
+    }
+  }
+  diveSampleCounter = (diveSampleCounter + 1) % 64;
+
+  const ka = 1 - Math.exp(-dtSafe / 0.22);
+  diveAnchor.u += (diveTargetAnchor.u - diveAnchor.u) * ka;
+  diveAnchor.v += (diveTargetAnchor.v - diveAnchor.v) * ka;
+
+  let vDesX = 0;
+  let vDesY = 0;
+  if (trackEdge) {
+    const zoomRate = diveSpeed * Math.LN2;
+    const offU = diveAnchor.u - 0.5;
+    const offV = diveAnchor.v - 0.5;
+    const offX = offU * aspect;
+    const offY = offV;
+    const rScreen = Math.hypot(offU, offV);
+    const softT = Math.max(0, Math.min(1, (rScreen - 0.04) / 0.12));
+    const soft = diveEmergency ? 1.0 : (softT * softT * (3 - 2 * softT));
+    const gain = diveEmergency ? (zoomRate + 1.30) : (zoomRate + 0.55);
+    const vMax = diveEmergency ? 0.33 : 0.25;
+    vDesX = offX * gain * soft;
+    vDesY = offY * gain * soft;
+    const vMag = Math.hypot(vDesX, vDesY);
+    if (vMag > vMax) {
+      vDesX *= vMax / vMag;
+      vDesY *= vMax / vMag;
+    }
+  }
+
+  const kv = 1 - Math.exp(-dtSafe / 0.22);
+  let dvX = (vDesX - diveVel.x) * kv;
+  let dvY = (vDesY - diveVel.y) * kv;
+  const aMax = diveEmergency ? 0.80 : 0.46;
+  const maxDv = aMax * dtSafe;
+  const dvMag = Math.hypot(dvX, dvY);
+  if (dvMag > maxDv) {
+    dvX *= maxDv / dvMag;
+    dvY *= maxDv / dvMag;
+  }
+  diveVel.x += dvX;
+  diveVel.y += dvY;
+
   zoomByLog2AtScreenPoint(
     cam,
     diveSpeed * dtSafe,
-    size.cssW * 0.5,
-    size.cssH * 0.5,
-    size.cssW,
-    size.cssH
+    cssW * 0.5,
+    cssH * 0.5,
+    cssW,
+    cssH
   );
+  const dOct = Math.max(0, (cam.log2Zoom || 0) - (cam.baseOctave || 0));
+  const { h: vh } = viewportLocalSize(aspect, dOct);
+  cam.relX += diveVel.x * vh * dtSafe;
+  cam.relY += diveVel.y * vh * dtSafe;
+  clampCamera(cam, aspect);
 }
 
 function focusNearestEdgeSmooth(fast = false) {
@@ -529,7 +630,7 @@ function setTrackEdge(next) {
 }
 
 function stepBoundaryTrack() {
-  if (!trackEdge) return;
+  if (!trackEdge || diveActive) return;
   if ((cam.log2Zoom || 0) <= 0.07) {
     trackFrameCounter = 0;
     lastTrackBaseOctave = cam.baseOctave || 0;
@@ -645,6 +746,10 @@ window.addEventListener('keydown', (ev) => {
 });
 
 function tick(now) {
+  if (manualClock) {
+    rafId = null;
+    return;
+  }
   let dt = lastFrameDt;
   if (prevRafTime !== null) {
     const raw = (now - prevRafTime) / 1000;
@@ -695,6 +800,7 @@ window.__turbulence = {
       baseOctave: cam.baseOctave || 0,
       diveActive,
       diveSpeed,
+      diveVel: { x: diveVel.x, y: diveVel.y },
       split: lastStats?.split || null,
       stats: solver.getStats(cam),
       regime: solver.getRegime(),
@@ -713,6 +819,19 @@ window.__turbulence = {
   },
   setDiveSpeed(v) {
     return setDiveSpeed(v);
+  },
+  setManualClock(enabled) {
+    manualClock = Boolean(enabled);
+    if (manualClock) {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    } else if (rafId === null) {
+      prevRafTime = null;
+      rafId = requestAnimationFrame(tick);
+    }
+    return manualClock;
   },
   setLogZoom(log2Zoom) {
     gestures.cancelAnimations();
@@ -866,5 +985,8 @@ window.__turbulence = {
   },
   sampleSharpness() {
     return solver.sampleSharpness();
+  },
+  sampleTransitionSeam() {
+    return solver.sampleTransitionSeam(cam);
   },
 };

@@ -157,6 +157,7 @@ uniform float uTurbFactor;
 uniform vec2 uSimSize;
 uniform vec2 uNoiseOrigin;
 uniform float uTime;
+uniform int uSeedSharpen;
 out vec4 fragColor;
 ${GLSL_BICUBIC_CLAMPED}
 ${GLSL_CURL_NOISE}
@@ -183,21 +184,20 @@ void main() {
   }
   vec2 pUv = uParentOffset + uParentScale * vUv;
   vec4 val = sampleBicubicClamped(uParent, pUv);
-  if (uIsVel == 1) {
-    float spd = length(val.xy);
-    if (spd > 1e-4 && uTurbFactor > 0.001) {
-      vec2 nc = (vUv * uSimSize + uNoiseOrigin) * 0.03125;
-      vec2 cn = curlNoiseK41(nc, uTime);
-      val.xy += cn * (0.012 * spd * uTurbFactor);
-    }
-  } else {
+  if (uIsVel == 0) {
     val.g = max(val.g, 0.0);
     val.b = max(val.b, 0.0);
     val.r = clamp(val.r, -val.g, val.g);
     if (uChannelMode == 1 && val.g > 0.05) {
-      float phi = clamp(val.r / max(val.g, 1e-4), -1.0, 1.0);
-      float phiSharp = (2.0 * phi) / (1.0 + phi * phi);
-      val.r = phiSharp * val.g;
+      float lamW = 1.0 - smoothstep(0.0, 0.15, uTurbFactor);
+      if (uSeedSharpen == 1) {
+        float phi = clamp(val.r / val.g, -1.0, 1.0);
+        float k = mix(3.2, 2.4, uTurbFactor);
+        val.r = tanh(k * phi) * val.g;
+      } else if (lamW > 0.001) {
+        float phi = clamp(val.r / val.g, -1.0, 1.0);
+        val.r = mix(phi, tanh(2.4 * phi), lamW) * val.g;
+      }
     }
   }
   fragColor = val;
@@ -529,6 +529,7 @@ uniform vec2 uParentOffset;
 uniform vec2 uParentScale;
 uniform float uVelDamp;
 uniform float uMaxVel;
+uniform float uDetailWeight;
 out vec4 fragColor;
 ${GLSL_CURL_NOISE}
 void main() {
@@ -602,8 +603,10 @@ void main() {
       texture(uVelocity, clamp(vUv - vec2(0.0, r.y), 0.0, 1.0)).xy
     );
     vec2 parentVel = texture(uParentVel, uParentOffset + uParentScale * vUv).xy;
-    vec2 targetLow = mix(velSmooth, parentVel, clamp(3.2 * uDtEddy, 0.0, 0.35));
-    vel = targetLow + (vel - velSmooth) / (1.0 + uVelDamp * uDtEddy);
+    float velLock = (1.0 - smoothstep(0.0, 0.18, uDetailWeight)) * 0.72;
+    float lowAlpha = max(clamp(3.2 * uDtEddy, 0.0, 0.35), velLock);
+    vec2 targetLow = mix(velSmooth, parentVel, lowAlpha);
+    vel = targetLow + (vel - velSmooth) * (1.0 - velLock) / (1.0 + uVelDamp * uDtEddy);
     float edgeDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
     float wEdge = 1.0 - smoothstep(0.0, 0.08, edgeDist);
     vel = mix(vel, parentVel, wEdge * 0.65);
@@ -763,9 +766,14 @@ vec4 applyChildDyeAnchorAndSharpen(
       float alphaG = clamp(1.1 * dtEddy, 0.0, 0.14);
       val.g = max(val.g + (parentDye.g - dyeSmooth.g) * alphaG, 0.0);
       val.b = max(val.b + (parentDye.b - dyeSmooth.b) * alphaG, 0.0);
-      float alphaPhi = clamp(0.45 * dtEddy, 0.0, 0.055);
+      float alphaPhi = clamp(0.22 * dtEddy, 0.0, 0.028);
       phi = clamp(phi + (pPhiSharp - phiSmooth) * alphaPhi, -1.0, 1.0);
       val.r = phi * val.g;
+    }
+    float dyeLock = (1.0 - smoothstep(0.0, 0.18, detailWeight)) * smoothstep(0.0, 0.25, turbFactor) * 0.68;
+    if (dyeLock > 0.001) {
+      val = mix(val, parentDye, dyeLock);
+      phi = clamp(val.r / max(val.g, 1e-4), -1.0, 1.0);
     }
   }
 
@@ -776,8 +784,9 @@ vec4 applyChildDyeAnchorAndSharpen(
   float dw = hasParent == 1 ? detailWeight : 1.0;
   if (channelMode == 1) {
     if (val.g > 0.05) {
-      // Cahn-Hilliard double-well steepening keeps bulk fluids crisp (+/-1) without high-k Nyquist jitter
-      float sharpWell = clamp(phi * (1.0 - phi * phi) * (11.5 * dtEddy * (0.25 + 0.75 * dw) * (0.20 + 0.80 * turbFactor)), -0.24, 0.24);
+      // Cahn-Hilliard double-well steepening gated smoothly by dw keeps bulk crisp in both turbulent & laminar modes
+      float sharpRate = (7.2 * turbFactor + 7.5 * (1.0 - turbFactor)) * dw;
+      float sharpWell = clamp(phi * (1.0 - phi * phi) * (sharpRate * dtEddy), -0.22, 0.22);
       phi = clamp(phi + sharpWell, -1.0, 1.0);
       val.r = phi * val.g;
     }
@@ -822,6 +831,7 @@ uniform vec2 uParentScale;
 uniform vec2 uSimSize;
 uniform vec2 uNoiseOrigin;
 uniform float uTime;
+uniform int uSeedSharpen;
 out vec4 fragColor;
 ${GLSL_BICUBIC_CLAMPED}
 ${GLSL_CURL_NOISE}
@@ -880,6 +890,7 @@ uniform vec2 uParentScale;
 uniform vec2 uSimSize;
 uniform vec2 uNoiseOrigin;
 uniform float uTime;
+uniform int uSeedSharpen;
 out vec4 fragColor;
 ${GLSL_BICUBIC_CLAMPED}
 ${GLSL_CURL_NOISE}
@@ -943,12 +954,12 @@ out vec4 fragColor;
 void main() {
   vec4 parentVal = texture(uParent, vUv);
   vec2 cUv = uParentToChildOffset + uParentToChildScale * vUv;
-  float r = length((cUv - 0.5) * 2.0);
-  if (r >= 0.92) {
+  float r = max(abs(cUv.x - 0.5), abs(cUv.y - 0.5)) * 2.0;
+  if (r >= 0.98) {
     fragColor = parentVal;
     return;
   }
-  float mask = smoothstep(0.92, 0.30, r);
+  float mask = smoothstep(0.98, 0.84, r);
   vec2 d = 0.5 * uChildTexelSize;
   vec4 cAvg = 0.25 * (
     texture(uChild, cUv + vec2(-d.x, -d.y)) +
@@ -1057,7 +1068,7 @@ uniform float uBlend;
 uniform int uHasHi;
 out vec4 fragColor;
 
-float readPhi(vec2 uv) {
+float readPhiTap(vec2 uv) {
   vec2 uvLo = clamp(uLoOffset + uLoScale * uv, 0.0, 1.0);
   vec3 ch = texture(uLoTex, uvLo).rgb;
   if (uHasHi == 1 && uBlend > 0.001) {
@@ -1066,6 +1077,16 @@ float readPhi(vec2 uv) {
   }
   float total = max(ch.g, 0.0);
   return total > 1e-4 ? clamp(ch.r / total, -1.0, 1.0) : 1.0;
+}
+
+float readPhi(vec2 uv) {
+  vec2 d = 0.35 * uSampleTexel;
+  return 0.25 * (
+    readPhiTap(uv + vec2(-d.x, -d.y)) +
+    readPhiTap(uv + vec2( d.x, -d.y)) +
+    readPhiTap(uv + vec2(-d.x,  d.y)) +
+    readPhiTap(uv + vec2( d.x,  d.y))
+  );
 }
 
 void main() {

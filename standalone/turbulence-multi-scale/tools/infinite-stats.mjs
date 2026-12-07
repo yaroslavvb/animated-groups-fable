@@ -22,9 +22,11 @@ const cliShots = argOf('--shots', null);
 const shotsDir = cliShots ? path.resolve(cliShots) : null;
 
 const TARGETS = {
-  fracA: [0.30, 0.70],
+  fracA: [0.18, 0.82],
+  diveMeanFracA: [0.35, 0.65],
   macroFracA: [0.35, 0.65],
-  bimodalityMin: 0.55,
+  bimodalityMin: 0.45,
+  diveMeanBimodalityMin: 0.60,
   macroBimodalityMin: 0.70,
   fractalDim: [1.15, 1.65],
   macroFractalDim: [0.95, 1.45],
@@ -32,7 +34,14 @@ const TARGETS = {
   kurtosisMin: 2.5,
   laminarDfMax: 1.15,
   activeLevelsMax: 7,
-  maxLumaDelta: 0.05,
+  maxStepLumaDelta: 0.025,
+  maxRebaseLumaDelta: 0.015,
+  maxRebaseGradDelta: 0.010,
+  maxCamVel: 0.35,
+  maxCamAccel: 0.85,
+  maxZoomRateDelta: 0.02,
+  maxRmsPhiDiff: 0.22,
+  maxEdgeAppearFrac: 0.06,
 };
 
 const failures = [];
@@ -325,9 +334,19 @@ function printComparisonTable(rows, smoothness) {
   console.log('-'.repeat(header.length));
   console.log(
     `Dive Smoothness: rebases=${smoothness.rebaseCount}, ` +
-      `maxRebaseMeanLumaDelta=${smoothness.maxRebaseMeanLumaDelta.toFixed(5)}, ` +
-      `maxStepMeanLumaDelta=${smoothness.maxStepMeanLumaDelta.toFixed(5)} ` +
-      `(limit < ${TARGETS.maxLumaDelta})`
+      `maxRebaseMeanLumaDelta=${smoothness.maxRebaseMeanLumaDelta.toFixed(5)} (<${TARGETS.maxRebaseLumaDelta}), ` +
+      `maxStepMeanLumaDelta=${smoothness.maxStepMeanLumaDelta.toFixed(5)} (<${TARGETS.maxStepLumaDelta}), ` +
+      `maxRebaseGradDelta=${smoothness.maxRebaseGradDelta.toFixed(5)} (<${TARGETS.maxRebaseGradDelta})`
+  );
+  console.log(
+    `Dive Kinematics: maxCamVel=${smoothness.maxCamVel.toFixed(4)} vh/s (<${TARGETS.maxCamVel}), ` +
+      `maxCamAccel=${smoothness.maxCamAccel.toFixed(4)} vh/s^2 (<${TARGETS.maxCamAccel}), ` +
+      `maxZoomRateDelta=${smoothness.maxZoomRateDelta.toFixed(5)} oct/s (<${TARGETS.maxZoomRateDelta})`
+  );
+  console.log(
+    `Transition Seam (${smoothness.seamSamples} blend frames): ` +
+      `maxRmsPhiDiff=${smoothness.maxRmsPhiDiff.toFixed(4)} (<${TARGETS.maxRmsPhiDiff}), ` +
+      `maxEdgeAppearFrac=${smoothness.maxEdgeAppearFrac.toFixed(4)} (<${TARGETS.maxEdgeAppearFrac})`
   );
   if (smoothness.rebases.length > 0) {
     console.log(
@@ -366,10 +385,18 @@ async function main() {
   });
 
   const rows = [];
+  const diveRows = [];
   const smoothness = {
     rebaseCount: 0,
     maxRebaseMeanLumaDelta: 0,
     maxStepMeanLumaDelta: 0,
+    maxRebaseGradDelta: 0,
+    maxCamVel: 0,
+    maxCamAccel: 0,
+    maxZoomRateDelta: 0,
+    maxRmsPhiDiff: 0,
+    maxEdgeAppearFrac: 0,
+    seamSamples: 0,
     rebases: [],
   };
 
@@ -388,6 +415,7 @@ async function main() {
     await page.goto(targetUrl, { waitUntil: 'domcontentloaded' });
     await waitForReady(page);
     await page.waitForTimeout(200);
+    await page.evaluate(() => window.__turbulence.setManualClock(true));
 
     // L0 baseline in Turbulent regime (let macro Kelvin-Helmholtz billows roll up over 3s)
     const l0Raw = await page.evaluate(() => {
@@ -405,55 +433,124 @@ async function main() {
 
     // Click #btn-dive (Play) and continuously dive across L3..L65
     await page.click('#btn-dive');
-    const diveStarted = await page.evaluate(() => {
-      window.__turbulence.setDiveSpeed(0.85);
+    const diveSpeedOct = 0.65;
+    const diveStarted = await page.evaluate((spd) => {
+      window.__turbulence.setDiveSpeed(spd);
+      const st = window.__turbulence.state();
+      const sharp = window.__turbulence.sampleSharpness();
       return {
-        diveActive: window.__turbulence.state().diveActive,
-        baseOctave: window.__turbulence.state().baseOctave ?? window.__turbulence.state().cam?.baseOctave ?? 0,
-        meanLuma: window.__turbulence.sampleSharpness().meanLuma,
+        diveActive: st.diveActive,
+        baseOctave: st.baseOctave ?? st.cam?.baseOctave ?? 0,
+        log2Zoom: st.log2Zoom ?? st.cam?.log2Zoom ?? 0,
+        velX: st.diveVel?.x ?? 0,
+        velY: st.diveVel?.y ?? 0,
+        meanLuma: sharp.meanLuma,
+        gradEnergy: sharp.gradEnergy,
       };
-    });
+    }, diveSpeedOct);
     assert(diveStarted.diveActive === true, 'Clicking #btn-dive did not activate Play dive');
 
     let prevMeanLuma = diveStarted.meanLuma;
+    let prevGradEnergy = diveStarted.gradEnergy;
     let prevBaseOctave = diveStarted.baseOctave;
+    let prevLog2 = diveStarted.log2Zoom;
+    let prevVelX = diveStarted.velX;
+    let prevVelY = diveStarted.velY;
     const diveMilestones = [3, 6, 10, 15, 20, 30, 45, 65];
     const shotOctaves = new Set([10, 30, 65]);
 
+    const mergeSegSmoothness = (seg) => {
+      prevMeanLuma = seg.lastLuma;
+      prevGradEnergy = seg.lastGrad;
+      prevBaseOctave = seg.lastBase;
+      prevLog2 = seg.lastLog2;
+      prevVelX = seg.lastVelX;
+      prevVelY = seg.lastVelY;
+      if (seg.maxStepDelta > smoothness.maxStepMeanLumaDelta) smoothness.maxStepMeanLumaDelta = seg.maxStepDelta;
+      if (seg.maxRebaseDelta > smoothness.maxRebaseMeanLumaDelta) smoothness.maxRebaseMeanLumaDelta = seg.maxRebaseDelta;
+      if (seg.maxRebaseGradDelta > smoothness.maxRebaseGradDelta) smoothness.maxRebaseGradDelta = seg.maxRebaseGradDelta;
+      if (seg.maxCamVel > smoothness.maxCamVel) smoothness.maxCamVel = seg.maxCamVel;
+      if (seg.maxCamAccel > smoothness.maxCamAccel) smoothness.maxCamAccel = seg.maxCamAccel;
+      if (seg.maxZoomRateDelta > smoothness.maxZoomRateDelta) smoothness.maxZoomRateDelta = seg.maxZoomRateDelta;
+      if (seg.maxRmsPhiDiff > smoothness.maxRmsPhiDiff) smoothness.maxRmsPhiDiff = seg.maxRmsPhiDiff;
+      if (seg.maxEdgeAppearFrac > smoothness.maxEdgeAppearFrac) smoothness.maxEdgeAppearFrac = seg.maxEdgeAppearFrac;
+      smoothness.seamSamples += seg.seamSamples;
+      smoothness.rebases.push(...seg.rebases);
+      smoothness.rebaseCount += seg.rebases.length;
+    };
+
     for (const targetOct of diveMilestones) {
       const seg = await page.evaluate(
-        ({ target, prevLuma, prevBase }) => {
+        ({ target, spd, prevLuma, prevGrad, prevBase, prevZ, prevVX, prevVY }) => {
+          const dt = 1 / 60;
           let lastLuma = prevLuma;
+          let lastGrad = prevGrad;
           let lastBase = prevBase;
+          let lastLog2 = prevZ;
+          let lastVelX = prevVX;
+          let lastVelY = prevVY;
           let maxStepDelta = 0;
           let maxRebaseDelta = 0;
+          let maxRebaseGradDelta = 0;
+          let maxCamVel = 0;
+          let maxCamAccel = 0;
+          let maxZoomRateDelta = 0;
+          let maxRmsPhiDiff = 0;
+          let maxEdgeAppearFrac = 0;
+          let seamSamples = 0;
           const rebases = [];
           let frames = 0;
           let st = window.__turbulence.state();
           const curLog2 = () => st.log2Zoom ?? st.cam?.log2Zoom ?? 0;
 
           const stepAndRecord = () => {
-            st = window.__turbulence.stepFrames(1, 1 / 60);
+            st = window.__turbulence.stepFrames(1, dt);
             const sharp = window.__turbulence.sampleSharpness();
             const delta = Math.abs(sharp.meanLuma - lastLuma);
+            const gDelta = Math.abs(sharp.gradEnergy - lastGrad);
             if (delta > maxStepDelta) maxStepDelta = delta;
+
+            const z = curLog2();
+            const vx = st.diveVel?.x ?? 0;
+            const vy = st.diveVel?.y ?? 0;
+            const camVel = Math.hypot(vx, vy);
+            const camAccel = Math.hypot(vx - lastVelX, vy - lastVelY) / dt;
+            const zRateDelta = Math.abs((z - lastLog2) / dt - spd);
+            if (camVel > maxCamVel) maxCamVel = camVel;
+            if (camAccel > maxCamAccel) maxCamAccel = camAccel;
+            if (zRateDelta > maxZoomRateDelta) maxZoomRateDelta = zRateDelta;
+
+            const blend = st.stats?.blend ?? 0;
+            if (blend > 0.05 && blend < 0.95) {
+              const seam = window.__turbulence.sampleTransitionSeam();
+              if (seam.hasHi) {
+                seamSamples++;
+                if (seam.rmsPhiDiff > maxRmsPhiDiff) maxRmsPhiDiff = seam.rmsPhiDiff;
+                if (seam.edgeAppearFrac > maxEdgeAppearFrac) maxEdgeAppearFrac = seam.edgeAppearFrac;
+              }
+            }
 
             const curBase = st.baseOctave ?? st.cam?.baseOctave ?? 0;
             if (curBase !== lastBase) {
               if (delta > maxRebaseDelta) maxRebaseDelta = delta;
+              if (gDelta > maxRebaseGradDelta) maxRebaseGradDelta = gDelta;
               rebases.push({
                 fromBase: lastBase,
                 toBase: curBase,
-                log2Zoom: curLog2(),
+                log2Zoom: z,
                 delta,
               });
               lastBase = curBase;
             }
             lastLuma = sharp.meanLuma;
+            lastGrad = sharp.gradEnergy;
+            lastLog2 = z;
+            lastVelX = vx;
+            lastVelY = vy;
             frames++;
           };
 
-          while (curLog2() < target && frames < 1800) {
+          while (curLog2() < target && frames < 2400) {
             stepAndRecord();
           }
 
@@ -475,36 +572,154 @@ async function main() {
             samples,
             sharp,
             lastLuma,
+            lastGrad,
             lastBase,
+            lastLog2,
+            lastVelX,
+            lastVelY,
             maxStepDelta,
             maxRebaseDelta,
+            maxRebaseGradDelta,
+            maxCamVel,
+            maxCamAccel,
+            maxZoomRateDelta,
+            maxRmsPhiDiff,
+            maxEdgeAppearFrac,
+            seamSamples,
             rebases,
             frames,
           };
         },
-        { target: targetOct, prevLuma: prevMeanLuma, prevBase: prevBaseOctave }
+        {
+          target: targetOct,
+          spd: diveSpeedOct,
+          prevLuma: prevMeanLuma,
+          prevGrad: prevGradEnergy,
+          prevBase: prevBaseOctave,
+          prevZ: prevLog2,
+          prevVX: prevVelX,
+          prevVY: prevVelY,
+        }
       );
 
-      prevMeanLuma = seg.lastLuma;
-      prevBaseOctave = seg.lastBase;
-      if (seg.maxStepDelta > smoothness.maxStepMeanLumaDelta) {
-        smoothness.maxStepMeanLumaDelta = seg.maxStepDelta;
-      }
-      if (seg.maxRebaseDelta > smoothness.maxRebaseMeanLumaDelta) {
-        smoothness.maxRebaseMeanLumaDelta = seg.maxRebaseDelta;
-      }
-      smoothness.rebases.push(...seg.rebases);
-      smoothness.rebaseCount += seg.rebases.length;
+      mergeSegSmoothness(seg);
 
       assert(seg.st.diveActive === true, `Play dive deactivated prematurely before L${targetOct}`);
       const reachedLog2 = seg.ms.log2Zoom ?? seg.st.log2Zoom ?? 0;
       assert(reachedLog2 >= targetOct, `Dive did not reach L${targetOct} (got log2Zoom=${reachedLog2})`);
 
-      rows.push(
-        validateTurbulentRow(extractMetrics(`Turb L${targetOct}`, seg.ms, seg.sharp, seg.st, seg.samples))
-      );
+      const row = validateTurbulentRow(extractMetrics(`Turb L${targetOct}`, seg.ms, seg.sharp, seg.st, seg.samples));
+      rows.push(row);
+      diveRows.push(row);
       if (shotOctaves.has(targetOct)) {
         await saveShot(page, `L${targetOct}.png`);
+      }
+
+      if (targetOct === 10) {
+        // Capture 4-frame octave-transition seam filmstrip across L10 -> L11 (blend ~ 0.0, 0.33, 0.66, 1.0)
+        const filmTargets = [
+          { name: 'seam-00.png', minCont: 11.0, minBlend: 0.0 },
+          { name: 'seam-33.png', minCont: 11.0, minBlend: 0.30 },
+          { name: 'seam-66.png', minCont: 11.0, minBlend: 0.62 },
+          { name: 'seam-99.png', minCont: 11.0, minBlend: 0.96 },
+        ];
+        for (const ft of filmTargets) {
+          const fSeg = await page.evaluate(
+            ({ minCont, minBlend, spd, prevLuma, prevGrad, prevBase, prevZ, prevVX, prevVY }) => {
+              const dt = 1 / 60;
+              let lastLuma = prevLuma;
+              let lastGrad = prevGrad;
+              let lastBase = prevBase;
+              let lastLog2 = prevZ;
+              let lastVelX = prevVX;
+              let lastVelY = prevVY;
+              let maxStepDelta = 0;
+              let maxRebaseDelta = 0;
+              let maxRebaseGradDelta = 0;
+              let maxCamVel = 0;
+              let maxCamAccel = 0;
+              let maxZoomRateDelta = 0;
+              let maxRmsPhiDiff = 0;
+              let maxEdgeAppearFrac = 0;
+              let seamSamples = 0;
+              const rebases = [];
+              let st = window.__turbulence.state();
+              let steps = 0;
+              while (
+                ((st.stats?.cont ?? 0) < minCont || (st.stats?.blend ?? 0) < minBlend) &&
+                steps < 300
+              ) {
+                st = window.__turbulence.stepFrames(1, dt);
+                const sharp = window.__turbulence.sampleSharpness();
+                const delta = Math.abs(sharp.meanLuma - lastLuma);
+                const gDelta = Math.abs(sharp.gradEnergy - lastGrad);
+                if (delta > maxStepDelta) maxStepDelta = delta;
+                const z = st.log2Zoom ?? st.cam?.log2Zoom ?? 0;
+                const vx = st.diveVel?.x ?? 0;
+                const vy = st.diveVel?.y ?? 0;
+                const camVel = Math.hypot(vx, vy);
+                const camAccel = Math.hypot(vx - lastVelX, vy - lastVelY) / dt;
+                const zRateDelta = Math.abs((z - lastLog2) / dt - spd);
+                if (camVel > maxCamVel) maxCamVel = camVel;
+                if (camAccel > maxCamAccel) maxCamAccel = camAccel;
+                if (zRateDelta > maxZoomRateDelta) maxZoomRateDelta = zRateDelta;
+                const blend = st.stats?.blend ?? 0;
+                if (blend > 0.05 && blend < 0.95) {
+                  const seam = window.__turbulence.sampleTransitionSeam();
+                  if (seam.hasHi) {
+                    seamSamples++;
+                    if (seam.rmsPhiDiff > maxRmsPhiDiff) maxRmsPhiDiff = seam.rmsPhiDiff;
+                    if (seam.edgeAppearFrac > maxEdgeAppearFrac) maxEdgeAppearFrac = seam.edgeAppearFrac;
+                  }
+                }
+                const curBase = st.baseOctave ?? st.cam?.baseOctave ?? 0;
+                if (curBase !== lastBase) {
+                  if (delta > maxRebaseDelta) maxRebaseDelta = delta;
+                  if (gDelta > maxRebaseGradDelta) maxRebaseGradDelta = gDelta;
+                  rebases.push({ fromBase: lastBase, toBase: curBase, log2Zoom: z, delta });
+                  lastBase = curBase;
+                }
+                lastLuma = sharp.meanLuma;
+                lastGrad = sharp.gradEnergy;
+                lastLog2 = z;
+                lastVelX = vx;
+                lastVelY = vy;
+                steps++;
+              }
+              return {
+                lastLuma,
+                lastGrad,
+                lastBase,
+                lastLog2,
+                lastVelX,
+                lastVelY,
+                maxStepDelta,
+                maxRebaseDelta,
+                maxRebaseGradDelta,
+                maxCamVel,
+                maxCamAccel,
+                maxZoomRateDelta,
+                maxRmsPhiDiff,
+                maxEdgeAppearFrac,
+                seamSamples,
+                rebases,
+              };
+            },
+            {
+              minCont: ft.minCont,
+              minBlend: ft.minBlend,
+              spd: diveSpeedOct,
+              prevLuma: prevMeanLuma,
+              prevGrad: prevGradEnergy,
+              prevBase: prevBaseOctave,
+              prevZ: prevLog2,
+              prevVX: prevVelX,
+              prevVY: prevVelY,
+            }
+          );
+          mergeSegSmoothness(fSeg);
+          await saveShot(page, ft.name);
+        }
       }
     }
 
@@ -513,14 +728,50 @@ async function main() {
     const diveStopped = await page.evaluate(() => window.__turbulence.state().diveActive);
     assert(diveStopped === false, 'Clicking #btn-dive a second time did not stop Play dive');
 
-    assert(smoothness.rebaseCount > 0, 'Expected at least one octave rebase during dive to L65');
+    const meanDiveFracA = diveRows.reduce((acc, r) => acc + r.fracA, 0) / Math.max(1, diveRows.length);
+    const meanDiveBimod = diveRows.reduce((acc, r) => acc + r.bimodality, 0) / Math.max(1, diveRows.length);
     assert(
-      smoothness.maxRebaseMeanLumaDelta < TARGETS.maxLumaDelta,
-      `Rebase boundary pop detected: maxRebaseMeanLumaDelta=${smoothness.maxRebaseMeanLumaDelta.toFixed(4)} >= ${TARGETS.maxLumaDelta}`
+      meanDiveFracA >= TARGETS.diveMeanFracA[0] && meanDiveFracA <= TARGETS.diveMeanFracA[1],
+      `Mean dive fracA=${meanDiveFracA.toFixed(3)} outside [${TARGETS.diveMeanFracA.join(', ')}]`
     );
     assert(
-      smoothness.maxStepMeanLumaDelta < TARGETS.maxLumaDelta,
-      `Per-frame dive pop detected: maxStepMeanLumaDelta=${smoothness.maxStepMeanLumaDelta.toFixed(4)} >= ${TARGETS.maxLumaDelta}`
+      meanDiveBimod > TARGETS.diveMeanBimodalityMin,
+      `Mean dive bimodality=${meanDiveBimod.toFixed(3)} <= ${TARGETS.diveMeanBimodalityMin}`
+    );
+
+    assert(smoothness.rebaseCount > 0, 'Expected at least one octave rebase during dive to L65');
+    assert(
+      smoothness.maxRebaseMeanLumaDelta < TARGETS.maxRebaseLumaDelta,
+      `Rebase boundary pop detected: maxRebaseMeanLumaDelta=${smoothness.maxRebaseMeanLumaDelta.toFixed(4)} >= ${TARGETS.maxRebaseLumaDelta}`
+    );
+    assert(
+      smoothness.maxStepMeanLumaDelta < TARGETS.maxStepLumaDelta,
+      `Per-frame dive pop detected: maxStepMeanLumaDelta=${smoothness.maxStepMeanLumaDelta.toFixed(4)} >= ${TARGETS.maxStepLumaDelta}`
+    );
+    assert(
+      smoothness.maxRebaseGradDelta < TARGETS.maxRebaseGradDelta,
+      `Rebase gradient pop detected: maxRebaseGradDelta=${smoothness.maxRebaseGradDelta.toFixed(4)} >= ${TARGETS.maxRebaseGradDelta}`
+    );
+    assert(
+      smoothness.maxCamVel < TARGETS.maxCamVel,
+      `Dive lateral velocity jerky: maxCamVel=${smoothness.maxCamVel.toFixed(4)} >= ${TARGETS.maxCamVel}`
+    );
+    assert(
+      smoothness.maxCamAccel < TARGETS.maxCamAccel,
+      `Dive lateral acceleration jerky: maxCamAccel=${smoothness.maxCamAccel.toFixed(4)} >= ${TARGETS.maxCamAccel}`
+    );
+    assert(
+      smoothness.maxZoomRateDelta < TARGETS.maxZoomRateDelta,
+      `Dive zoom rate uneven: maxZoomRateDelta=${smoothness.maxZoomRateDelta.toFixed(5)} >= ${TARGETS.maxZoomRateDelta}`
+    );
+    assert(smoothness.seamSamples >= 5, `Expected >= 5 transition seam samples, got ${smoothness.seamSamples}`);
+    assert(
+      smoothness.maxRmsPhiDiff < TARGETS.maxRmsPhiDiff,
+      `Multi-scale transition ghosting detected: maxRmsPhiDiff=${smoothness.maxRmsPhiDiff.toFixed(4)} >= ${TARGETS.maxRmsPhiDiff}`
+    );
+    assert(
+      smoothness.maxEdgeAppearFrac < TARGETS.maxEdgeAppearFrac,
+      `New edges appearing across multi-scale transition: maxEdgeAppearFrac=${smoothness.maxEdgeAppearFrac.toFixed(4)} >= ${TARGETS.maxEdgeAppearFrac}`
     );
 
     // Deep jump + 120-frame evolution at log2Zoom = 120 (~10^36x)
@@ -597,6 +848,7 @@ async function main() {
     await mPage.goto(targetUrl, { waitUntil: 'domcontentloaded' });
     await waitForReady(mPage);
     await mPage.waitForTimeout(200);
+    await mPage.evaluate(() => window.__turbulence.setManualClock(true));
 
     await mPage.evaluate(() => {
       window.__turbulence.setConfig({ preset: 'mixing', flowSpeed: 2.15, paused: false });
@@ -608,11 +860,11 @@ async function main() {
 
     await mPage.click('#btn-dive');
     const mobDive = await mPage.evaluate(() => {
-      window.__turbulence.setDiveSpeed(0.85);
+      window.__turbulence.setDiveSpeed(0.65);
       let st = window.__turbulence.state();
       let frames = 0;
       const curLog2 = () => st.log2Zoom ?? st.cam?.log2Zoom ?? 0;
-      while (curLog2() < 12 && frames < 1800) {
+      while (curLog2() < 12 && frames < 2400) {
         st = window.__turbulence.stepFrames(4, 1 / 60);
         frames += 4;
       }

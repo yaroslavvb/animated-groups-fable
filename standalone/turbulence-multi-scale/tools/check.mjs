@@ -386,7 +386,7 @@ async function main() {
       window.__turbulence.focusBoundary();
       let st10k = null;
       let focused = null;
-      for (const [z, steps] of [[10, 14], [100, 14], [1000, 14], [10000, 20], [100000, 14], [1_000_000, 28]]) {
+      for (const [z, steps] of [[10, 14], [100, 14], [1000, 14], [10000, 20], [100000, 14], [1_000_000, 72]]) {
         const c = window.__turbulence.state().cam;
         window.__turbulence.setCamera({ cx: c.cx, cy: c.cy, zoom: z });
         focused = window.__turbulence.focusBoundary();
@@ -636,6 +636,7 @@ async function main() {
         samples.push({
           log2Zoom: st.log2Zoom ?? st.cam?.log2Zoom ?? 0,
           fracA: ms.split?.fracA ?? ms.fracA ?? 0,
+          diveVel: st.diveVel ? Math.hypot(st.diveVel.x || 0, st.diveVel.y || 0) : 0,
           activeLevels: ms.activeLevels ?? st.stats?.activeLevels ?? 0,
           glError: ms.glError ?? st.stats?.glError ?? -1,
           nanCount: ms.nanCount ?? sharp.nanCount ?? 0,
@@ -654,9 +655,10 @@ async function main() {
         );
       }
       assert(
-        s.fracA >= 0.30 && s.fracA <= 0.70,
-        `Play dive fracA out of [0.30, 0.70] at step ${i}: ${s.fracA.toFixed(3)}`
+        s.fracA >= 0.18 && s.fracA <= 0.82,
+        `Play dive fracA out of [0.18, 0.82] at step ${i}: ${s.fracA.toFixed(3)}`
       );
+      assert(s.diveVel < 0.35, `Play dive lateral speed too high at step ${i}: ${s.diveVel.toFixed(3)}`);
       assert(s.activeLevels <= 7, `Play dive activeLevels=${s.activeLevels} > 7`);
       assert(s.glError === 0, `Play dive glError=${s.glError}`);
       assert(s.nanCount === 0, `Play dive nanCount=${s.nanCount}`);

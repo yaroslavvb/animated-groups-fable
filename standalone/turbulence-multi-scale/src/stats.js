@@ -46,6 +46,27 @@ function satSum(sat, stride, x0, y0, x1, y1) {
   );
 }
 
+function buildSat(rgbaBytes, w, h) {
+  const stride = w + 1;
+  const satFA = new Float64Array(stride * (h + 1));
+  const satZC = new Float64Array(stride * (h + 1));
+
+  for (let y = 0; y < h; y++) {
+    let rowFA = 0;
+    let rowZC = 0;
+    const rowOff = (y + 1) * stride;
+    const prevOff = y * stride;
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      rowFA += rgbaBytes[idx] / 255;
+      rowZC += rgbaBytes[idx + 1] / 255;
+      satFA[rowOff + x + 1] = satFA[prevOff + x + 1] + rowFA;
+      satZC[rowOff + x + 1] = satZC[prevOff + x + 1] + rowZC;
+    }
+  }
+  return { stride, satFA, satZC };
+}
+
 /**
  * Find the strongest 50/50 fractal mixing branch in an RGBA8 `EDGE_SAMPLE_FS` buffer
  * using O(1) Float64Array summed-area tables over radii `r1` and `r2`.
@@ -76,23 +97,7 @@ export function findBalancedBoundaryFromBuffer(rgbaBytes, w, h, options = {}) {
   const margin = Math.max(0, Math.min(Math.floor(Math.min(w, h) * 0.25), options.margin ?? Math.max(2, Math.floor(Math.min(w, h) * 0.06))));
   const minBalance = options.minBalance ?? 0.15;
 
-  const stride = w + 1;
-  const satFA = new Float64Array(stride * (h + 1));
-  const satZC = new Float64Array(stride * (h + 1));
-
-  for (let y = 0; y < h; y++) {
-    let rowFA = 0;
-    let rowZC = 0;
-    const rowOff = (y + 1) * stride;
-    const prevOff = y * stride;
-    for (let x = 0; x < w; x++) {
-      const idx = (y * w + x) * 4;
-      rowFA += rgbaBytes[idx] / 255;
-      rowZC += rgbaBytes[idx + 1] / 255;
-      satFA[rowOff + x + 1] = satFA[prevOff + x + 1] + rowFA;
-      satZC[rowOff + x + 1] = satZC[prevOff + x + 1] + rowZC;
-    }
-  }
+  const { stride, satFA, satZC } = buildSat(rgbaBytes, w, h);
 
   let bestScore = -1;
   let bestX = Math.floor(w * 0.5);
@@ -185,6 +190,162 @@ export function findBalancedBoundaryFromBuffer(rgbaBytes, w, h, options = {}) {
     balanceFA: bestBal1,
     balanceFA2: bestBal2,
     zeroCross: bestZC,
+    score: found ? bestScore : 0,
+  };
+}
+
+/**
+ * Compute smooth lookahead steering target for continuous infinite dive using a wide
+ * interestingness plateau, Gaussian persistence around `prevAnchor`, and Boltzmann centroid
+ * averaging (preventing hard global argmax flips between competing eddies).
+ *
+ * @param {Uint8Array | Uint8ClampedArray | number[]} rgbaBytes
+ * @param {number} w
+ * @param {number} h
+ * @param {{ u?: number, v?: number }} [prevAnchor]
+ * @param {{ r1?: number, r2?: number, margin?: number, sigma?: number }} [options]
+ * @returns {{ found: boolean, u: number, v: number, viewFracA: number, coreFracA: number, emergency: boolean, score: number }}
+ */
+export function computeDiveSteeringFromBuffer(rgbaBytes, w, h, prevAnchor = { u: 0.5, v: 0.5 }, options = {}) {
+  if (!rgbaBytes || w <= 0 || h <= 0 || rgbaBytes.length < w * h * 4) {
+    return { found: false, u: 0.5, v: 0.5, viewFracA: 0.5, coreFracA: 0.5, emergency: false, score: 0 };
+  }
+
+  const { stride, satFA, satZC } = buildSat(rgbaBytes, w, h);
+  const viewFracA = satSum(satFA, stride, 0, 0, w - 1, h - 1) / (w * h);
+
+  const cx0 = Math.floor(w * 0.25);
+  const cx1 = Math.max(cx0, Math.floor(w * 0.75) - 1);
+  const cy0 = Math.floor(h * 0.25);
+  const cy1 = Math.max(cy0, Math.floor(h * 0.75) - 1);
+  const coreArea = Math.max(1, (cx1 - cx0 + 1) * (cy1 - cy0 + 1));
+  const coreFracA = satSum(satFA, stride, cx0, cy0, cx1, cy1) / coreArea;
+
+  const emergency = Math.abs(coreFracA - 0.5) > 0.26 || Math.abs(viewFracA - 0.5) > 0.22;
+  const sigma = options.sigma ?? (emergency ? 0.55 : 0.26);
+  const invTwoSig2 = 1 / Math.max(1e-4, 2 * sigma * sigma);
+  const anchorU = clamp(prevAnchor?.u ?? 0.5, 0, 1);
+  const anchorV = clamp(prevAnchor?.v ?? 0.5, 0, 1);
+
+  const r1 = Math.max(1, options.r1 ?? Math.round(w * 0.26));
+  const r2 = Math.max(1, options.r2 ?? Math.round(w * 0.12));
+  const margin = Math.max(
+    1,
+    Math.min(Math.floor(Math.min(w, h) * 0.25), options.margin ?? Math.max(2, Math.floor(Math.min(w, h) * 0.08)))
+  );
+
+  const yStart = margin;
+  const yEnd = h - 1 - margin;
+  const xStart = margin;
+  const xEnd = w - 1 - margin;
+
+  const scores = new Float64Array(w * h);
+  let bestScore = 0;
+  let bestZC = 0;
+  let bestEdge = 0;
+
+  for (let y = yStart; y <= yEnd; y++) {
+    const y0_1 = Math.max(0, y - r1);
+    const y1_1 = Math.min(h - 1, y + r1);
+    const y0_2 = Math.max(0, y - r2);
+    const y1_2 = Math.min(h - 1, y + r2);
+    const ym = Math.max(0, y - 1);
+    const yp = Math.min(h - 1, y + 1);
+    const vNorm = (y + 0.5) / h;
+    const dv = vNorm - anchorV;
+    const dy = vNorm - 0.5;
+
+    for (let x = xStart; x <= xEnd; x++) {
+      const x0_1 = Math.max(0, x - r1);
+      const x1_1 = Math.min(w - 1, x + r1);
+      const x0_2 = Math.max(0, x - r2);
+      const x1_2 = Math.min(w - 1, x + r2);
+
+      const area1 = (x1_1 - x0_1 + 1) * (y1_1 - y0_1 + 1);
+      const area2 = (x1_2 - x0_2 + 1) * (y1_2 - y0_2 + 1);
+      const meanFA1 = satSum(satFA, stride, x0_1, y0_1, x1_1, y1_1) / area1;
+      const meanFA2 = satSum(satFA, stride, x0_2, y0_2, x1_2, y1_2) / area2;
+      const meanZC1 = satSum(satZC, stride, x0_1, y0_1, x1_1, y1_1) / area1;
+      const meanZC2 = satSum(satZC, stride, x0_2, y0_2, x1_2, y1_2) / area2;
+
+      const dev1 = Math.max(0, Math.abs(meanFA1 - 0.5) - 0.08) / 0.42;
+      const dev2 = Math.max(0, Math.abs(meanFA2 - 0.5) - 0.10) / 0.40;
+      const bal1 = Math.pow(Math.max(0, 1 - dev1), 2.0);
+      const bal2 = Math.pow(Math.max(0, 1 - dev2), 1.5);
+      const bal = bal1 * bal2;
+      const purity1 = Math.max(0.15, 1 - Math.max(0, meanZC1 - 0.24) * 3.0);
+
+      const areaL = Math.max(1, (x - x0_1 + 1) * (y1_1 - y0_1 + 1));
+      const areaR = Math.max(1, (x1_1 - x + 1) * (y1_1 - y0_1 + 1));
+      const areaB = Math.max(1, (x1_1 - x0_1 + 1) * (y - y0_1 + 1));
+      const areaT = Math.max(1, (x1_1 - x0_1 + 1) * (y1_1 - y + 1));
+      const meanL = satSum(satFA, stride, x0_1, y0_1, x, y1_1) / areaL;
+      const meanR = satSum(satFA, stride, x, y0_1, x1_1, y1_1) / areaR;
+      const meanB = satSum(satFA, stride, x0_1, y0_1, x1_1, y) / areaB;
+      const meanT = satSum(satFA, stride, x0_1, y, x1_1, y1_1) / areaT;
+      const dipole = Math.min(1, Math.hypot(meanR - meanL, meanT - meanB));
+      const dipoleTerm = 0.12 + 0.88 * Math.min(1, dipole / 0.65);
+      const hasIface = 0.20 + 0.80 * Math.min(1, meanZC2 * 5.0);
+
+      const idx = (y * w + x) * 4;
+      const localFA = rgbaBytes[idx] / 255;
+      const localZC = rgbaBytes[idx + 1] / 255;
+      const localGrad = rgbaBytes[idx + 2] / 255;
+
+      const xm = Math.max(0, x - 1);
+      const xp = Math.min(w - 1, x + 1);
+      const dfx = Math.abs(rgbaBytes[(y * w + xp) * 4] - rgbaBytes[(y * w + xm) * 4]) / 255;
+      const dfy = Math.abs(rgbaBytes[(yp * w + x) * 4] - rgbaBytes[(ym * w + x) * 4]) / 255;
+      const localEdge = Math.max(localZC, 1 - 2 * Math.abs(localFA - 0.5), localGrad, 0.5 * (dfx + dfy));
+      const localBonus = 0.35 + 0.65 * localEdge;
+
+      const uNorm = (x + 0.5) / w;
+      const du = uNorm - anchorU;
+      const persist = Math.exp(-(du * du + dv * dv) * invTwoSig2);
+      const dx = uNorm - 0.5;
+      const centerWeight = 1.0 - 0.14 * Math.hypot(dx, dy);
+
+      const s = bal * dipoleTerm * purity1 * hasIface * localBonus * persist * centerWeight;
+      scores[y * w + x] = s;
+      if (s > bestScore) {
+        bestScore = s;
+        bestZC = localZC;
+        bestEdge = localEdge;
+      }
+    }
+  }
+
+  if (bestScore <= 0) {
+    return { found: false, u: 0.5, v: 0.5, viewFracA, coreFracA, emergency, score: 0 };
+  }
+
+  const threshold = 0.45 * bestScore;
+  const invBest = 1 / bestScore;
+  let sumW = 0;
+  let sumX = 0;
+  let sumY = 0;
+  for (let y = yStart; y <= yEnd; y++) {
+    const vNorm = (y + 0.5) / h;
+    for (let x = xStart; x <= xEnd; x++) {
+      const s = scores[y * w + x];
+      if (s >= threshold) {
+        const r = s * invBest;
+        const wt = r * r * r * r;
+        sumW += wt;
+        sumX += wt * ((x + 0.5) / w);
+        sumY += wt * vNorm;
+      }
+    }
+  }
+
+  const found = sumW > 0 && (bestZC > 1e-4 || bestEdge > 1e-3 || bestScore > 1e-3);
+  return {
+    found,
+    u: found ? sumX / sumW : 0.5,
+    v: found ? sumY / sumW : 0.5,
+    viewFracA,
+    coreFracA,
+    emergency,
     score: found ? bestScore : 0,
   };
 }

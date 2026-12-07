@@ -270,7 +270,8 @@ test('selectDisplayLevels C2 continuity up to k=20 and computeLevelDetailWeight 
       prev = w;
     }
     assert.equal(computeLevelDetailWeight(level, level - 1.2), 0);
-    assert.equal(computeLevelDetailWeight(level, level + 0.2), 1);
+    assert.equal(computeLevelDetailWeight(level, level + 0.04), 0);
+    assert.equal(computeLevelDetailWeight(level, level + 0.8), 1);
   }
 });
 

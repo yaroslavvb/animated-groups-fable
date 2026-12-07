@@ -17,6 +17,7 @@ import {
 } from './math.js';
 import {
   findBalancedBoundaryFromBuffer,
+  computeDiveSteeringFromBuffer,
   analyzePhiField,
 } from './stats.js';
 import {
@@ -366,6 +367,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
   let inletPhase = 0;
   let lastSteppedCount = 0;
   let lastGlError = 0;
+  const smoothRenorm = { sweepX: 0, sweepY: 0, gain: 1.0 };
   let lastCam = {
     baseOctave: 0,
     log2Zoom: 0,
@@ -397,6 +399,10 @@ export function createFluidSolver(canvas, initialConfig = {}) {
   const sharpPixels = new Uint8Array(256 * 256 * 4);
   const edgeFBO = createFBO(128, 128, formats.rgba8, gl.NEAREST);
   const edgePixels = new Uint8Array(128 * 128 * 4);
+  const diveEdgeFBO = createFBO(64, 64, formats.rgba8, gl.NEAREST);
+  const diveEdgePixels = new Uint8Array(64 * 64 * 4);
+  const seamPhiLo = new Float32Array(64 * 64);
+  const seamPhiHi = new Float32Array(64 * 64);
   const phiStatsBuf = new Float32Array(128 * 128);
 
   // Preallocated splat uniform batch buffers
@@ -436,6 +442,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
       octave: -1,
       level: -1,
       initialized: false,
+      age: 0,
       eddyTime: 0,
       ix: 0,
       iy: 0,
@@ -486,6 +493,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     slot.octave = -1;
     slot.level = -1;
     slot.initialized = false;
+    slot.age = 0;
     freeSlots.push(slot);
   }
 
@@ -666,7 +674,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     }
   }
 
-  function runShiftAndInit(doubleFbo, parentTex, shiftX, shiftY, forceInit, hasParent, childToParent, isVel, channelMode, noiseOrigin, eddyTime, turbFactor) {
+  function runShiftAndInit(doubleFbo, parentTex, shiftX, shiftY, forceInit, hasParent, childToParent, isVel, channelMode, noiseOrigin, eddyTime, turbFactor, seedSharpen = false) {
     const u = useProg(programs.shiftInit);
     gl.uniform1i(u.uSelf, bindTex(0, doubleFbo.read));
     gl.uniform1i(u.uParent, bindTex(1, parentTex || zeroScalarFBO));
@@ -682,6 +690,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     gl.uniform2f(u.uSimSize, simW, simH);
     gl.uniform2f(u.uNoiseOrigin, noiseOrigin[0], noiseOrigin[1]);
     gl.uniform1f(u.uTime, eddyTime);
+    gl.uniform1i(u.uSeedSharpen, seedSharpen ? 1 : 0);
     blit(doubleFbo.write);
     doubleFbo.swap();
   }
@@ -734,8 +743,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     return { sweepX: vStats.meanVx, sweepY: vStats.meanVy, gain };
   }
 
-  function renderEdgeSample(loSlot, hiSlot, loUV, hiUV, blend, hasHi) {
-    const N = 128;
+  function renderEdgeSampleTo(targetFBO, targetPixels, N, loSlot, hiSlot, loUV, hiUV, blend, hasHi) {
     const u = useProg(programs.edgeSample);
     gl.uniform1i(u.uLoTex, bindTex(0, loSlot.dye.read));
     gl.uniform1i(u.uHiTex, bindTex(1, hiSlot.dye.read));
@@ -746,11 +754,15 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     gl.uniform2f(u.uSampleTexel, 1 / N, 1 / N);
     gl.uniform1f(u.uBlend, blend);
     gl.uniform1i(u.uHasHi, hasHi ? 1 : 0);
-    blit(edgeFBO);
+    blit(targetFBO);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, edgeFBO.fbo);
-    gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, edgePixels);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targetFBO.fbo);
+    gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, targetPixels);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  function renderEdgeSample(loSlot, hiSlot, loUV, hiUV, blend, hasHi) {
+    renderEdgeSampleTo(edgeFBO, edgePixels, 128, loSlot, hiSlot, loUV, hiUV, blend, hasHi);
   }
 
   function findSlotBoundaryUV(slot) {
@@ -760,10 +772,15 @@ export function createFluidSolver(canvas, initialConfig = {}) {
   }
 
   function seedBaseSlotFromSource(seedSlot, newBase, channelMode, turbFactor) {
-    const bnd = findSlotBoundaryUV(seedSlot);
+    let srcSlot = seedSlot;
+    let bnd = findSlotBoundaryUV(srcSlot);
+    if (!bnd.found && srcSlot !== pinnedRoot && pinnedRoot && pinnedRoot.initialized) {
+      srcSlot = pinnedRoot;
+      bnd = findSlotBoundaryUV(srcSlot);
+    }
     const uB = bnd.found ? bnd.u : 0.5;
     const vB = bnd.found ? bnd.v : 0.5;
-    const dJump = Math.max(1, newBase - seedSlot.octave);
+    const dJump = Math.max(1, newBase - srcSlot.octave);
     const zoomSub = Math.pow(2, -Math.min(2, dJump));
     const offX = clamp(uB - 0.5 * zoomSub, 0, 1 - zoomSub);
     const offY = clamp(vB - 0.5 * zoomSub, 0, 1 - zoomSub);
@@ -779,13 +796,14 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     baseSlot.noiseY = 0;
     baseSlot.w = dom.w;
     baseSlot.h = dom.h;
-    baseSlot.eddyTime = seedSlot.eddyTime % 1024;
+    baseSlot.eddyTime = srcSlot.eddyTime % 1024;
 
-    runShiftAndInit(baseSlot.vel, seedSlot.vel.read, 0, 0, true, true, c2pSeed, true, channelMode, [0, 0], baseSlot.eddyTime, turbFactor);
-    runShiftAndInit(baseSlot.dye, seedSlot.dye.read, 0, 0, true, true, c2pSeed, false, channelMode, [0, 0], baseSlot.eddyTime, turbFactor);
+    runShiftAndInit(baseSlot.vel, srcSlot.vel.read, 0, 0, true, true, c2pSeed, true, channelMode, [0, 0], baseSlot.eddyTime, turbFactor, false);
+    runShiftAndInit(baseSlot.dye, srcSlot.dye.read, 0, 0, true, true, c2pSeed, false, channelMode, [0, 0], baseSlot.eddyTime, turbFactor, true);
     clearFBO(baseSlot.pressure.read);
     clearFBO(baseSlot.pressure.write);
     baseSlot.initialized = true;
+    baseSlot.age = 0;
 
     const vStats = measureSlotVelocityStats(baseSlot);
     const { sweepX, sweepY, gain } = computeRenormParams(vStats, turbFactor);
@@ -831,9 +849,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     if (newBase > oldBase) {
       const newBaseSlot = activeSlots.get(newBase);
       if (newBaseSlot && newBaseSlot.initialized) {
-        // Incremental rebase up: Galilean velocity shift + K41 gain on all surviving slots
-        const vStats = measureSlotVelocityStats(newBaseSlot);
-        const { sweepX, sweepY, gain } = computeRenormParams(vStats, turbFactor);
+        // Incremental rebase up: rebase coordinates without discrete velocity jumps (smoothRenorm handles drift continuously)
         const survivingSlots = [];
         for (const [oct, slot] of activeSlots.entries()) {
           if (oct >= newBase && slot.initialized) {
@@ -841,9 +857,6 @@ export function createFluidSolver(canvas, initialConfig = {}) {
           }
         }
         survivingSlots.sort((a, b) => a.octave - b.octave);
-        for (const slot of survivingSlots) {
-          applyVelRenorm(slot, sweepX, sweepY, gain, 12.0);
-        }
         const anchorX = newBaseSlot.cx;
         const anchorY = newBaseSlot.cy;
         rebaseCameraAndSlots(cam, survivingSlots, newBase, anchorX, anchorY);
@@ -969,17 +982,17 @@ export function createFluidSolver(canvas, initialConfig = {}) {
       }
     }
 
-    // Recycle any slots outside [sel.minActive..sel.maxActive] (preserving pinnedRoot)
+    // Recycle any slots outside [minKeep..sel.hi] so lookahead slots never pre-diverge before birth
     const minKeep = Math.min(cam.baseOctave, sel.minActive);
     for (const oct of [...activeSlots.keys()]) {
-      if (oct < minKeep || oct > sel.maxActive) {
+      if (oct < minKeep || oct > sel.hi) {
         recycleSlot(oct);
       }
     }
 
-    // Ensure [sel.minActive..sel.maxActive] are allocated, initialized, and integer-snapped in cam.baseOctave frame
+    // Ensure [startLoop..sel.hi] are allocated, initialized on demand, and integer-snapped in cam.baseOctave frame
     const startLoop = Math.max(0, Math.min(cam.baseOctave, sel.minActive));
-    for (let L = startLoop; L <= sel.maxActive; L++) {
+    for (let L = startLoop; L <= sel.hi; L++) {
       if (L === 0) {
         ensurePinnedRootInitialized();
         continue;
@@ -1009,6 +1022,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
           runShiftAndInit(slot.dye, parent.dye.read, 0, 0, true, true, c2p, false, channelMode, nOrg, slot.eddyTime, turbFactor);
           clearFBO(slot.pressure.read);
           clearFBO(slot.pressure.write);
+          slot.age = 0;
           slot.initialized = true;
         } else {
           seedBaseSlotFromSource(pinnedRoot, L, channelMode, turbFactor);
@@ -1245,12 +1259,21 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     const parentRect = hasParent ? { cx: parent.cx, cy: parent.cy, w: parent.w, h: parent.h } : lvlRect;
     const c2p = hasParent ? computeChildToParentUV(lvlRect, parentRect) : { offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1 };
 
+    const dOctCam = Math.max(0, cam.log2Zoom - cam.baseOctave);
     const relScale = computeRelativeScaleDt(clampedDt, L - sel.lo, config.timeScale);
-    const loToBaseScale = Math.pow(LEVEL_RATIO, -(sel.lo - cam.baseOctave));
-    const dtAdv = Math.min(relScale.dtAdv * loToBaseScale * dtMult, 0.25 * lvl.h);
+    const baseDtAdv = config.timeScale === 'realtime'
+      ? clampedDt
+      : clampedDt * Math.pow(LEVEL_RATIO, -dOctCam);
+    const dtAdv = Math.min(baseDtAdv * dtMult, 0.25 * lvl.h);
     const dtEddy = Math.min(relScale.dtEddy * dtMult, 0.045);
     lvl.eddyTime = (lvl.eddyTime + dtEddy) % 1024;
-    const detailWeight = computeLevelDetailWeight(L, sel.cont);
+    lvl.age = (lvl.age || 0) + clampedDt * dtMult;
+    const blendGate = L === sel.hi ? clamp((sel.blend - 0.02) / 0.53, 0, 1) : 1.0;
+    const blendSmooth = blendGate * blendGate * (3 - 2 * blendGate);
+    const ageT = clamp(((lvl.age || 0) - 0.10) / 0.45, 0, 1);
+    const ageWeight = ageT * ageT * (3 - 2 * ageT);
+    const geoWeight = computeLevelDetailWeight(L, sel.cont);
+    const detailWeight = L <= 0 ? 0.0 : (L < sel.hi ? 1.0 : Math.max(geoWeight, ageWeight) * blendSmooth);
     const invDomX = 1 / lvl.w;
     const invDomY = 1 / lvl.h;
     const domAspect = lvl.w / lvl.h;
@@ -1281,7 +1304,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
       }
     } else if (isChannel && isChild) {
       const lamVisc = 0.25 * clamp(config.viscosity, 0.15, 4.0) * Math.pow(1.0 - turbFactor, 2.0);
-      const eddyVisc = 0.105 * turbFactor * clamp(config.viscosity, 0.25, 2.0);
+      const eddyVisc = 0.145 * turbFactor * clamp(config.viscosity, 0.25, 2.0);
       const childAlpha = Math.max(lamVisc, eddyVisc);
       if (childAlpha > 1e-4) {
         applyViscosity(lvl, childAlpha, 4);
@@ -1294,13 +1317,13 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     gl.uniform2f(u.uTexelSize, lvl.vel.texelSizeX, lvl.vel.texelSizeY);
     blit(curlFBO);
 
-    // 4. Vorticity confinement + shear/interface K41 curl-noise cascade + low-freq anchoring (scale-stationary across depth)
+    // 4. Vorticity confinement + shear/interface K41 curl-noise cascade + low-freq anchoring (gated cleanly by detailWeight)
     const cascadeAmp =
-      (isChild ? (1.75 * (0.25 + 0.75 * detailWeight)) : 0.45) *
+      (isChild ? (1.70 * detailWeight) : 0.45) *
       config.cascadeDetail *
       turbFactor;
     const velDamp = isChild ? (0.26 + (isChannel ? 0.06 : config.velocityDissipation * 0.4)) : 0.0;
-    const effectiveCurl = (isChild ? 0.46 : 1.0) * config.curl * turbFactor;
+    const effectiveCurl = (isChild ? (0.42 * detailWeight) : 1.0) * config.curl * turbFactor;
     u = useProg(programs.vorticityCascade);
     gl.uniform1i(u.uVelocity, bindTex(0, lvl.vel.read));
     gl.uniform1i(u.uCurl, bindTex(1, curlFBO));
@@ -1311,7 +1334,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     gl.uniform2f(u.uSimSize, simW, simH);
     gl.uniform1f(u.uCurlStrength, effectiveCurl);
     gl.uniform1f(u.uDtEddy, dtEddy);
-    gl.uniform1f(u.uCascadeFreq, 0.03125);
+    gl.uniform1f(u.uCascadeFreq, 0.026);
     gl.uniform1f(u.uCascadeAmp, cascadeAmp);
     gl.uniform1f(u.uTurbFactor, turbFactor);
     gl.uniform1i(u.uChannelMode, isChannel);
@@ -1323,6 +1346,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     gl.uniform2f(u.uParentScale, c2p.scaleX, c2p.scaleY);
     gl.uniform1f(u.uVelDamp, velDamp);
     gl.uniform1f(u.uMaxVel, (isChannel && !isChild) ? Math.max(3.2, baseSpeed * 3.8) : 12.0);
+    gl.uniform1f(u.uDetailWeight, detailWeight);
     blit(lvl.vel.write);
     lvl.vel.swap();
 
@@ -1423,10 +1447,10 @@ export function createFluidSolver(canvas, initialConfig = {}) {
       applyChannelBC(lvl, regime, preset, baseSpeed);
     }
 
-    // 12. Gentle fine-to-coarse restriction into parent interior with smooth fade-in (only for L <= sel.hi)
+    // 12. Fine-to-coarse restriction keeps lo coupled to hi smoothly gated by sel.blend on newborn hi
     if (hasParent && L <= sel.hi) {
-      const fade = L === sel.hi ? sel.blend : 1.0;
-      if (fade > 0.001) {
+      const restrictAlpha = L === sel.hi ? (0.50 * sel.blend) : 0.45;
+      if (restrictAlpha > 0.002) {
         const p2c = computeChildToParentUV(parentRect, lvlRect);
         u = useProg(programs.restrict);
         gl.uniform1i(u.uParent, bindTex(0, parent.vel.read));
@@ -1434,14 +1458,14 @@ export function createFluidSolver(canvas, initialConfig = {}) {
         gl.uniform2f(u.uParentToChildOffset, p2c.offsetX, p2c.offsetY);
         gl.uniform2f(u.uParentToChildScale, p2c.scaleX, p2c.scaleY);
         gl.uniform2f(u.uChildTexelSize, lvl.vel.texelSizeX, lvl.vel.texelSizeY);
-        gl.uniform1f(u.uAlpha, 0.08 * fade);
+        gl.uniform1f(u.uAlpha, restrictAlpha);
         blit(parent.vel.write);
         parent.vel.swap();
 
         gl.uniform1i(u.uParent, bindTex(0, parent.dye.read));
         gl.uniform1i(u.uChild, bindTex(1, lvl.dye.read));
         gl.uniform2f(u.uChildTexelSize, lvl.dye.texelSizeX, lvl.dye.texelSizeY);
-        gl.uniform1f(u.uAlpha, 0.06 * fade);
+        gl.uniform1f(u.uAlpha, restrictAlpha);
         blit(parent.dye.write);
         parent.dye.swap();
       }
@@ -1601,7 +1625,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
       if (userSplats && userSplats.length > 0) {
         const userVelScale = config.timeScale === 'realtime' ? 1.0 : Math.min(Math.pow(2, dOct), 64);
         const startLvl = Math.max(sel.minActive, sel.lo);
-        for (let L = startLvl; L <= sel.maxActive; L++) {
+        for (let L = startLvl; L <= sel.hi; L++) {
           const lvl = getSlot(L);
           if (!lvl || !lvl.initialized) continue;
           const splats = collectLevelSplats(lvl, userSplats, userVelScale);
@@ -1621,8 +1645,41 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     simTime += dtAdvancePhase;
     inletPhase = (inletPhase + dtAdvancePhase * Math.max(0.05, config.flowSpeed)) % 1024;
 
+    if (c.baseOctave > 0) {
+      const preset = FLOW_PRESETS[config.preset] || FLOW_PRESETS.mixing;
+      const channelMode = preset.presetId > 0 ? 1 : 0;
+      const turbFactor = channelMode ? regime.turbFactor : 1.0;
+      if (frameIndex % 12 === 0) {
+        const refSlot = getSlot(sel.hi) || getSlot(sel.lo) || getSlot(c.baseOctave);
+        if (refSlot && refSlot.initialized) {
+          const vStats = measureSlotVelocityStats(refSlot);
+          const targetRenorm = computeRenormParams(vStats, turbFactor);
+          smoothRenorm.sweepX += (targetRenorm.sweepX - smoothRenorm.sweepX) * 0.25;
+          smoothRenorm.sweepY += (targetRenorm.sweepY - smoothRenorm.sweepY) * 0.25;
+          smoothRenorm.gain += (targetRenorm.gain - smoothRenorm.gain) * 0.25;
+        }
+      }
+      const rateSweep = Math.min(0.15, 1.4 * clampedDt);
+      const rateGain = Math.min(0.15, 0.55 * clampedDt);
+      const sweepStepX = smoothRenorm.sweepX * rateSweep;
+      const sweepStepY = smoothRenorm.sweepY * rateSweep;
+      const gainStep = 1.0 + (smoothRenorm.gain - 1.0) * rateGain;
+      if (Math.hypot(sweepStepX, sweepStepY) > 1e-5 || Math.abs(gainStep - 1.0) > 1e-5) {
+        for (let L = Math.max(1, sel.minActive); L <= sel.hi; L++) {
+          const slot = getSlot(L);
+          if (slot && slot.initialized) {
+            applyVelRenorm(slot, sweepStepX, sweepStepY, gainStep, 12.0);
+          }
+        }
+      }
+    } else {
+      smoothRenorm.sweepX = 0;
+      smoothRenorm.sweepY = 0;
+      smoothRenorm.gain = 1.0;
+    }
+
     const userVelScale = config.timeScale === 'realtime' ? 1.0 : Math.min(Math.pow(2, dOct), 64);
-    const schedule = computeSubcycleSchedule(frameIndex, sel.maxActive, sel.viewLevel, sel.lo, sel.minActive);
+    const schedule = computeSubcycleSchedule(frameIndex, sel.hi, sel.viewLevel, sel.lo, sel.minActive);
 
     for (let i = 0; i < schedule.length; i++) {
       const { level: L, dtMult } = schedule[i];
@@ -1795,6 +1852,150 @@ export function createFluidSolver(canvas, initialConfig = {}) {
 
   const findBalancedBoundary = findNearestBoundary;
 
+  function sampleDiveSteering(cam, prevAnchor = { u: 0.5, v: 0.5 }) {
+    if (destroyed) {
+      return { found: false, u: 0.5, v: 0.5, viewFracA: 0.5, coreFracA: 0.5, emergency: false, score: 0 };
+    }
+    const c = normalizeCam(cam || lastCam);
+    const sel = syncLevels(c);
+    const loLvl = getSlot(sel.lo) || getSlot(c.baseOctave) || pinnedRoot;
+    const hiCandidate = getSlot(sel.hi);
+    const hiLvl = hiCandidate && hiCandidate.initialized ? hiCandidate : loLvl;
+    if (!loLvl || !loLvl.initialized) {
+      return { found: false, u: 0.5, v: 0.5, viewFracA: 0.5, coreFracA: 0.5, emergency: false, score: 0 };
+    }
+    const loRect = { cx: loLvl.cx, cy: loLvl.cy, w: loLvl.w, h: loLvl.h };
+    const loUV = computeCameraToSlotUV(c, aspect, loRect);
+    const hasHi = hiLvl !== loLvl && sel.blend > 0.001;
+    const hiRect = hasHi ? { cx: hiLvl.cx, cy: hiLvl.cy, w: hiLvl.w, h: hiLvl.h } : loRect;
+    const hiUV = hasHi ? computeCameraToSlotUV(c, aspect, hiRect) : loUV;
+    renderEdgeSampleTo(diveEdgeFBO, diveEdgePixels, 64, loLvl, hiLvl, loUV, hiUV, sel.blend, hasHi);
+    const steer = computeDiveSteeringFromBuffer(diveEdgePixels, 64, 64, prevAnchor);
+
+    if (!steer.found || Math.abs(steer.viewFracA - 0.5) > 0.26) {
+      let searchLog2 = c.log2Zoom;
+      while (searchLog2 > c.baseOctave) {
+        searchLog2 = Math.max(c.baseOctave, searchLog2 - 1.5);
+        const sc = { ...c, log2Zoom: searchLog2 };
+        const wSel = selectInfiniteLevels(searchLog2);
+        let wLo = getSlot(wSel.lo);
+        if (!wLo || !wLo.initialized) {
+          for (let sOct = wSel.lo; sOct >= c.baseOctave; sOct--) {
+            const cand = getSlot(sOct);
+            if (cand && cand.initialized) {
+              wLo = cand;
+              break;
+            }
+          }
+        }
+        if (!wLo || !wLo.initialized) {
+          wLo = getSlot(c.baseOctave) || pinnedRoot;
+        }
+        if (wLo && wLo.initialized) {
+          const wHiCand = getSlot(wSel.hi);
+          const wHi = wHiCand && wHiCand.initialized ? wHiCand : wLo;
+          const wLoRect = { cx: wLo.cx, cy: wLo.cy, w: wLo.w, h: wLo.h };
+          const wLoUV = computeCameraToSlotUV(sc, aspect, wLoRect);
+          const wHasHi = wHi !== wLo && wSel.blend > 0.001;
+          const wHiRect = wHasHi ? { cx: wHi.cx, cy: wHi.cy, w: wHi.w, h: wHi.h } : wLoRect;
+          const wHiUV = wHasHi ? computeCameraToSlotUV(sc, aspect, wHiRect) : wLoUV;
+          renderEdgeSampleTo(diveEdgeFBO, diveEdgePixels, 64, wLo, wHi, wLoUV, wHiUV, wSel.blend, wHasHi);
+          const wideRes = findBalancedBoundaryFromBuffer(diveEdgePixels, 64, 64);
+          if (wideRes.found) {
+            const scale = Math.pow(2, c.log2Zoom - searchLog2);
+            return {
+              found: true,
+              u: 0.5 + clamp((wideRes.u - 0.5) * scale, -1.5, 1.5),
+              v: 0.5 + clamp((wideRes.v - 0.5) * scale, -1.5, 1.5),
+              viewFracA: steer.viewFracA,
+              coreFracA: steer.coreFracA,
+              emergency: true,
+              score: wideRes.score,
+            };
+          }
+        }
+        if (searchLog2 <= c.baseOctave) break;
+      }
+
+      const baseSlot = getSlot(c.baseOctave) || pinnedRoot;
+      if (baseSlot && baseSlot.initialized) {
+        const slotRes = findSlotBoundaryUV(baseSlot);
+        if (slotRes.found) {
+          const targetRelX = baseSlot.cx + (slotRes.u - 0.5) * baseSlot.w;
+          const targetRelY = baseSlot.cy + (slotRes.v - 0.5) * baseSlot.h;
+          const { w: vw, h: vh } = viewportLocalSize(aspect, c.log2Zoom - c.baseOctave);
+          return {
+            found: true,
+            u: 0.5 + clamp((targetRelX - c.relX) / Math.max(1e-9, vw), -1.5, 1.5),
+            v: 0.5 + clamp((targetRelY - c.relY) / Math.max(1e-9, vh), -1.5, 1.5),
+            viewFracA: steer.viewFracA,
+            coreFracA: steer.coreFracA,
+            emergency: true,
+            score: slotRes.score,
+          };
+        }
+      }
+    }
+
+    return steer;
+  }
+
+  function sampleTransitionSeam(cam) {
+    const c = normalizeCam(cam || lastCam);
+    const sel = syncLevels(c);
+    const loLvl = getSlot(sel.lo) || getSlot(c.baseOctave) || pinnedRoot;
+    const hiCandidate = getSlot(sel.hi);
+    const hiLvl = hiCandidate && hiCandidate.initialized ? hiCandidate : loLvl;
+    const hasHi = Boolean(!destroyed && loLvl && loLvl.initialized && hiLvl && hiLvl !== loLvl);
+    if (!hasHi) {
+      return {
+        hasHi: false,
+        blend: sel.blend,
+        lo: sel.lo,
+        hi: sel.hi,
+        rmsPhiDiff: 0,
+        maxPhiDiff: 0,
+        edgeAppearFrac: 0,
+      };
+    }
+    const loRect = { cx: loLvl.cx, cy: loLvl.cy, w: loLvl.w, h: loLvl.h };
+    const hiRect = { cx: hiLvl.cx, cy: hiLvl.cy, w: hiLvl.w, h: hiLvl.h };
+    const loUV = computeCameraToSlotUV(c, aspect, loRect);
+    const hiUV = computeCameraToSlotUV(c, aspect, hiRect);
+
+    renderEdgeSampleTo(diveEdgeFBO, diveEdgePixels, 64, loLvl, hiLvl, loUV, hiUV, 0.0, false);
+    const N = 64 * 64;
+    for (let i = 0; i < N; i++) {
+      seamPhiLo[i] = (diveEdgePixels[i * 4] / 255) * 2 - 1;
+    }
+
+    renderEdgeSampleTo(diveEdgeFBO, diveEdgePixels, 64, hiLvl, hiLvl, hiUV, hiUV, 0.0, false);
+    let sqSum = 0;
+    let maxPhiDiff = 0;
+    let appearCount = 0;
+    for (let i = 0; i < N; i++) {
+      const phiLo = seamPhiLo[i];
+      const phiHi = (diveEdgePixels[i * 4] / 255) * 2 - 1;
+      seamPhiHi[i] = phiHi;
+      const d = Math.abs(phiHi - phiLo);
+      sqSum += d * d;
+      if (d > maxPhiDiff) maxPhiDiff = d;
+      if (Math.abs(phiLo) > 0.7 && (Math.abs(phiHi) < 0.3 || phiLo * phiHi < -0.25)) {
+        appearCount++;
+      }
+    }
+    lastGlError = gl.getError();
+    return {
+      hasHi: true,
+      blend: sel.blend,
+      lo: sel.lo,
+      hi: sel.hi,
+      rmsPhiDiff: Math.sqrt(sqSum / N),
+      maxPhiDiff,
+      edgeAppearFrac: appearCount / N,
+    };
+  }
+
   function measureStatistics(cam) {
     const c = normalizeCam(cam || lastCam);
     const sel = syncLevels(c);
@@ -1886,7 +2087,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     }
 
     const startLvl = Math.max(sel.minActive, sel.lo);
-    for (let L = startLvl; L <= sel.maxActive; L++) {
+    for (let L = startLvl; L <= sel.hi; L++) {
       const lvl = getSlot(L);
       if (!lvl || !lvl.initialized) continue;
       const splats = collectLevelSplats(lvl, bursts, 1.0);
@@ -1901,6 +2102,9 @@ export function createFluidSolver(canvas, initialConfig = {}) {
 
   function clear() {
     if (destroyed) return;
+    smoothRenorm.sweepX = 0;
+    smoothRenorm.sweepY = 0;
+    smoothRenorm.gain = 1.0;
     for (const oct of [...activeSlots.keys()]) {
       recycleSlot(oct);
     }
@@ -2067,6 +2271,7 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     destroyFBO(velMeanFBO);
     destroyFBO(sharpnessFBO);
     destroyFBO(edgeFBO);
+    destroyFBO(diveEdgeFBO);
     for (const key of Object.keys(programs)) {
       gl.deleteProgram(programs[key].program);
     }
@@ -2084,6 +2289,8 @@ export function createFluidSolver(canvas, initialConfig = {}) {
     splatBurst,
     findNearestBoundary,
     findBalancedBoundary,
+    sampleDiveSteering,
+    sampleTransitionSeam,
     measureStatistics,
     clear,
     setConfig,

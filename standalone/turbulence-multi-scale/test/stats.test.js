@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   findBalancedBoundaryFromBuffer,
+  computeDiveSteeringFromBuffer,
   computeFluidSplit,
   computeBoxCountingDimension,
   computeScalarSpectrum,
@@ -340,4 +341,59 @@ test('findBalancedBoundaryFromBuffer prefers macro 50/50 dipole over fine-scale 
   assert.equal(res.found, true);
   assert.ok(res.v > 0.55, `expected tracker to prefer macro dipole branch (v > 0.55), got v=${res.v}`);
   assert.ok(res.balanceFA > 0.65, `expected strong balanceFA, got ${res.balanceFA}`);
+});
+
+test('computeDiveSteeringFromBuffer persists smoothly on chosen eddy and rescues from pure fluid', () => {
+  const w = 64;
+  const h = 64;
+
+  // Case 1: Two competing symmetric 50/50 fractal boundaries at x ~ 20 (u ~ 0.31) and x ~ 44 (u ~ 0.69)
+  const twoEddies = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let phi;
+      if (x < w * 0.5) {
+        const ifaceX = 20 + 2.5 * Math.sin(y * 0.45);
+        phi = Math.tanh((ifaceX - x) / 1.2);
+      } else {
+        const ifaceX = 44 + 2.5 * Math.sin(y * 0.45);
+        phi = Math.tanh((x - ifaceX) / 1.2);
+      }
+      const fA = 0.5 + 0.5 * phi;
+      const zc = Math.max(0, 1 - phi * phi);
+      const idx = (y * w + x) * 4;
+      twoEddies[idx] = Math.round(fA * 255);
+      twoEddies[idx + 1] = Math.round(zc * 255);
+      twoEddies[idx + 2] = 0;
+      twoEddies[idx + 3] = 255;
+    }
+  }
+  const stayLeft = computeDiveSteeringFromBuffer(twoEddies, w, h, { u: 0.31, v: 0.50 });
+  assert.equal(stayLeft.found, true);
+  assert.equal(stayLeft.emergency, false);
+  assert.ok(stayLeft.u < 0.45, `expected persistence on left eddy (u < 0.45), got u=${stayLeft.u}`);
+
+  const stayRight = computeDiveSteeringFromBuffer(twoEddies, w, h, { u: 0.69, v: 0.50 });
+  assert.equal(stayRight.found, true);
+  assert.ok(stayRight.u > 0.55, `expected persistence on right eddy (u > 0.55), got u=${stayRight.u}`);
+
+  // Case 2: Solid single fluid in core & right (> 85% fluid A), boundary only near x ~ 8 (u ~ 0.125)
+  const pureRescue = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const ifaceX = 8 + 1.5 * Math.sin(y * 0.4);
+      const phi = Math.tanh((x - ifaceX) / 1.0);
+      const fA = 0.5 + 0.5 * phi;
+      const zc = Math.max(0, 1 - phi * phi);
+      const idx = (y * w + x) * 4;
+      pureRescue[idx] = Math.round(fA * 255);
+      pureRescue[idx + 1] = Math.round(zc * 255);
+      pureRescue[idx + 2] = 0;
+      pureRescue[idx + 3] = 255;
+    }
+  }
+  const rescued = computeDiveSteeringFromBuffer(pureRescue, w, h, { u: 0.65, v: 0.50 });
+  assert.equal(rescued.found, true);
+  assert.equal(rescued.emergency, true);
+  assert.ok(rescued.u < 0.40, `expected emergency rescue steering toward u < 0.40, got u=${rescued.u}`);
 });

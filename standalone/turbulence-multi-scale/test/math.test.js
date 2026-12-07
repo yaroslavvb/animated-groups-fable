@@ -90,13 +90,13 @@ test('selectInfiniteLevels maintains <= 5 active slots, C2 quintic blend over 0.
     }
   }
 
-  // Quintic blend ramp over 0.92 of octave at deep octave k = 1200
+  // Quintic blend ramp over 0.22 of octave at deep octave k = 1200
   const k = 1200;
   const contOffset = Math.log2(BASE_DOMAIN_H / COV_MIN);
   const log2AtBoundary = k - contOffset;
   const justBelow = selectInfiniteLevels(log2AtBoundary - 1e-6);
-  const midBlend = selectInfiniteLevels(log2AtBoundary + 0.46);
-  const nearEnd = selectInfiniteLevels(log2AtBoundary + 0.92);
+  const midBlend = selectInfiniteLevels(log2AtBoundary + 0.11);
+  const nearEnd = selectInfiniteLevels(log2AtBoundary + 0.22);
   assert.equal(justBelow.hi, k - 1);
   assert.ok(justBelow.blend > 0.999999);
   assert.equal(midBlend.hi, k);

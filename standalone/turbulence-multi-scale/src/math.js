@@ -445,7 +445,7 @@ export function selectInfiniteLevels(log2Zoom) {
   const lo = Math.max(0, hi - 1);
   let blend = 0;
   if (hi > 0) {
-    const t = clamp((cont - hi) / 0.92, 0, 1);
+    const t = clamp((cont - hi) / 0.22, 0, 1);
     blend = t * t * t * (t * (t * 6 - 15) + 10);
   }
   const maxActive = hi + 2;
@@ -519,7 +519,7 @@ export function rebaseCameraAndSlots(cam, slots, newBaseOctave, newBaseCenterX, 
  */
 export function computeLevelDetailWeight(level, cont) {
   if (level <= 0) return 0.0;
-  const t = clamp((cont - (level - 1.1)) / 1.25, 0, 1);
+  const t = clamp((cont - (level + 0.05)) / 0.70, 0, 1);
   return t * t * (3 - 2 * t);
 }
 
