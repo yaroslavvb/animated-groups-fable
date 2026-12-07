@@ -77,7 +77,7 @@ quotient), peel, kinds of turn (conjugacy classes).
 npm run build                                  # site/index.html and docs/the-quintic-and-the-icosahedron.html
 npm test                                       # 26 unit tests
 node tools/check.mjs --out /tmp/quintic-shots  # 88 browser checks; element screenshots and results.json in --out
-node tools/check.mjs --url <live address>      # the same checks on GitHub Pages
+node tools/check.mjs --url <live address>      # the same checks on GitHub Pages, or inside the Spacesheep viewer
 ```
 
 The check needs Playwright and Chrome: it takes Playwright from
@@ -94,6 +94,10 @@ cp site/index.html ~/drive.unsynced/artifacts/the-quintic-and-the-icosahedron/th
 ~/git0/flush-util/sheep publish ~/drive.unsynced/artifacts/the-quintic-and-the-icosahedron/the-quintic-and-the-icosahedron.html \
   --space 1bc50093-3180-4516-8081-b03050d6ab5e --as-rendered --name '<what changed>'
 ```
+
+That copy is also the tailnet link, from the machine it was staged on (the mini):
+`http://mini/scratch/the-quintic-and-the-icosahedron/the-quintic-and-the-icosahedron.html`. `sheep publish` reports
+the link by the Intel's name and says 404 when the copy is on the mini; the mini's own name answers.
 
 ## Choices he has not judged
 

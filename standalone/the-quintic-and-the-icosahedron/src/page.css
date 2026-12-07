@@ -163,12 +163,14 @@ canvas { display: block; width: 100%; }
 .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
 .chip[aria-pressed="true"] .n { background: rgba(255, 255, 255, 0.22); color: #fff; }
 .chip:disabled { cursor: default; opacity: 1; background: #55555e; border-color: #55555e; }
-.verdict { margin: 12px 0 0; padding: 11px 13px; border-radius: 6px; background: var(--card); border-left: 4px solid #b9b9c2; min-height: 7.4em; font-size: 15.5px; line-height: 1.45; }
+.verdict { margin: 12px 0 0; padding: 11px 13px; border-radius: 6px; background: var(--card); border: 1px solid var(--hairline); min-height: 7.4em; font-size: 15.5px; line-height: 1.45; }
 .verdict p { margin: 0 0 0.45em; max-width: none; }
 .verdict p:last-child { margin-bottom: 0; }
 .verdict .fine { font-size: 14px; color: var(--muted); }
-.verdict.is-open { border-left-color: var(--warn); background: var(--warn-soft); }
-.verdict.is-layer { border-left-color: var(--accent); background: var(--accent-soft); }
+.verdict.is-open { border-color: #ecd2b3; background: var(--warn-soft); }
+.verdict.is-layer { border-color: #b5d9d4; background: var(--accent-soft); }
+.verdict.is-open p:first-child > b:first-child { color: var(--warn); }
+.verdict.is-layer p:first-child > b:first-child { color: var(--accent); }
 .tally-box { margin: 14px 0 0; }
 .tally { display: flex; flex-wrap: wrap; gap: 4px; }
 .try { width: 22px; height: 22px; border-radius: 4px; background: #e9e9ee; display: grid; place-items: center; font-size: 13px; font-weight: 700; line-height: 1; color: #fff; }

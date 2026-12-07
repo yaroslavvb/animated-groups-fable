@@ -3,7 +3,7 @@
 //
 //   node tools/check.mjs [--out DIR] [--url URL]
 //
-// Opens site/index.html (or --url: the live page) in headless Chrome, plays every figure the way a reader would, and
+// Opens site/index.html (or --url: the live page, on GitHub Pages or in the Spacesheep viewer) in headless Chrome, plays every figure the way a reader would, and
 // checks what the page then says. Writes screenshots to DIR (default: a folder in the system's temp directory) for a
 // person to look at. Exits 1 if any check fails.
 //
@@ -41,16 +41,31 @@ for (const screen of SCREENS) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(URL_, { waitUntil: 'load' });
-  await page.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 15000 });
+  // `doc` is the tutorial's own document: the page, or the frame a viewer (Spacesheep's) shows it in. OFF is where
+  // that frame stands in the window, for the few places that work out a point inside the document themselves.
+  let doc = page;
+  const OFF = [0, 0];
+  const ours = (f) => f.evaluate(() => !!document.querySelector('[data-widget]')).catch(() => false);
+  if (!(await ours(page))) {
+    for (let t = 0; t < 80 && doc === page; t++) {
+      for (const f of page.frames()) if (f !== page.mainFrame() && await ours(f)) doc = f;
+      if (doc === page) await page.waitForTimeout(250);
+    }
+    if (doc === page) throw new Error(`the tutorial is not at ${URL_}, nor in a frame of it`);
+    const fb = await (await doc.frameElement()).boundingBox();
+    OFF[0] = fb.x; OFF[1] = fb.y;
+    console.log(`  [${screen.name}] the page stands in a frame: ${doc.url().slice(0, 90)}`);
+  }
+  await doc.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 15000 });
   const S = screen.name, ok = (name, cond, detail) => check(S, name, cond, detail);
-  const W = (id) => page.locator(`[data-ss-id="${id}"]`);
-  const idle = (id, key) => page.waitForFunction(([i, k]) => { const w = document.querySelector(`[data-ss-id="${i}"]`); return w && w[k] && !w[k].busy; }, [id, key], { timeout: 40000 });
+  const W = (id) => doc.locator(`[data-ss-id="${id}"]`);
+  const idle = (id, key) => doc.waitForFunction(([i, k]) => { const w = document.querySelector(`[data-ss-id="${i}"]`); return w && w[k] && !w[k].busy; }, [id, key], { timeout: 40000 });
   const text = (loc) => loc.evaluate((e) => e.textContent.replace(/\s+/g, ' ').trim());
   const press = async (id, label) => { await W(id).getByRole('button', { name: label, exact: true }).click(); };
   const shot = async (id, name) => { await W(id).scrollIntoViewIfNeeded(); await page.waitForTimeout(120); await W(id).screenshot({ path: path.join(OUT, `${S}-${name}.png`) }); };
 
   // ---- the page as a whole
-  const facts = await page.evaluate(() => ({
+  const facts = await doc.evaluate(() => ({
     widgets: [...document.querySelectorAll('[data-widget]')].map((w) => [w.dataset.ssId, w.classList.contains('is-live'), w.classList.contains('is-broken')]),
     overflow: document.documentElement.scrollWidth - window.innerWidth,
     rawMath: /\\\(|\\\[/.test(document.body.innerText),
@@ -65,7 +80,7 @@ for (const screen of SCREENS) {
   await page.screenshot({ path: path.join(OUT, `${S}-top.png`) });
 
   // nothing wider than the screen, anywhere in the page (tables scroll inside their own box)
-  const wide = await page.evaluate(() => {
+  const wide = await doc.evaluate(() => {
     const out = [], vw = document.documentElement.clientWidth;
     for (const e of document.querySelectorAll('main *')) {
       if (e.closest('.table-wrap') && !e.classList.contains('table-wrap')) continue;
@@ -91,7 +106,7 @@ for (const screen of SCREENS) {
   ok('dance: east, north, east ticks all three things to try', goals.every(Boolean), JSON.stringify(goals));
   ok('dance: three arrangements met besides the first', (await text(W('w-dance').locator('.met'))) === '4 of 120', await text(W('w-dance').locator('.met')));
   // the other order lands the roots differently (the page says so in step 2)
-  const order = await page.evaluate(() => {
+  const order = await doc.evaluate(() => {
     const d = document.querySelector('[data-ss-id="w-dance"]').__dance, R = d.roots, C = R.constructor;
     const a = new C('dance', 5); a.walk(0); a.walk(1);
     const b = new C('dance', 5); b.walk(1); b.walk(0);
@@ -113,14 +128,15 @@ for (const screen of SCREENS) {
     await shot('w-dance', 'dance-dragged');
   } else {
     // a finger on the dot must move it and not scroll the page
-    const y0 = await page.evaluate(() => window.scrollY);
+    const scrolled = async () => (await doc.evaluate(() => window.scrollY)) + (doc === page ? 0 : await page.mainFrame().evaluate(() => window.scrollY));
+    const y0 = await scrolled();
     const client = await context.newCDPSession(page);
     const p = (x, y) => { const q = at(x, y); return { x: q[0], y: q[1] }; };
     await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p(0, 0)] });
     for (let i = 1; i <= 12; i++) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p(0, -0.3 * i / 12)] });
     await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    const moved = await page.evaluate(() => document.querySelector('[data-ss-id="w-dance"]').__dance.roots.a);
-    ok('dance: a finger drags the dot (and the page stays put)', Math.abs(moved[1] + 0.3) < 0.03 && Math.abs((await page.evaluate(() => window.scrollY)) - y0) < 2, JSON.stringify(moved));
+    const moved = await doc.evaluate(() => document.querySelector('[data-ss-id="w-dance"]').__dance.roots.a);
+    ok('dance: a finger drags the dot (and the page stays put)', Math.abs(moved[1] + 0.3) < 0.03 && Math.abs((await scrolled()) - y0) < 2, JSON.stringify(moved));
     await shot('w-dance', 'dance-dragged');
     await press('w-dance', 'Start again');
   }
@@ -143,7 +159,7 @@ for (const screen of SCREENS) {
   await W('w-tower').scrollIntoViewIfNeeded();
   await press('w-tower', '↺ east'); await idle('w-tower', '__dance');
   ok('tower: one loop flips the square root', (await text(W('w-tower').locator('.say-s'))) === 'flipped' && /^One swap: 1 ↔ 2\.$/.test(await text(W('w-tower').locator('.say'))), await text(W('w-tower').locator('.say')));
-  const ring = await page.evaluate(() => { const R = document.querySelector('[data-ss-id="w-tower"]').__dance.roots, f = R.formulaRoot(); return { x: f.x, miss: f.miss, index: f.index }; });
+  const ring = await doc.evaluate(() => { const R = document.querySelector('[data-ss-id="w-tower"]').__dance.roots, f = R.formulaRoot(); return { x: f.x, miss: f.miss, index: f.index }; });
   ok('tower: the formula, which gave 1, now gives 0', Math.hypot(ring.x[0], ring.x[1]) < 1e-6 && ring.miss < 1e-6 && ring.index === 1, JSON.stringify(ring));
   await press('w-tower', 'Start again');
   await press('w-tower', 'Four loops'); await idle('w-tower', '__dance');
@@ -154,15 +170,15 @@ for (const screen of SCREENS) {
   // ---- 5. the painted solids
   await W('w-paint').scrollIntoViewIfNeeded();
   // a tap on a pole in sight turns the solid
-  const pole = await page.evaluate(() => { const v = document.querySelector('[data-ss-id="w-paint"]').__paint.view, s = v.polesInSight().filter((q) => q.pole.order === 5)[0], r = v.canvas.getBoundingClientRect(); return { x: r.left + s.x, y: r.top + s.y }; });
-  if (screen.hasTouch) await page.touchscreen.tap(pole.x, pole.y); else await page.mouse.click(pole.x, pole.y);
+  const pole = await doc.evaluate(() => { const v = document.querySelector('[data-ss-id="w-paint"]').__paint.view, s = v.polesInSight().filter((q) => q.pole.order === 5)[0], r = v.canvas.getBoundingClientRect(); return { x: r.left + s.x, y: r.top + s.y }; });
+  if (screen.hasTouch) await page.touchscreen.tap(pole.x + OFF[0], pole.y + OFF[1]); else await page.mouse.click(pole.x + OFF[0], pole.y + OFF[1]);
   await page.waitForTimeout(150); await idle('w-paint', '__paint');
   ok('paint: a tap on a corner turns the five paints round', /^A turn of five: /.test(await text(W('w-paint').locator('.say'))), await text(W('w-paint').locator('.say')));
   await shot('w-paint', 'paint-one-turn');
   await press('w-paint', 'Undo'); await idle('w-paint', '__paint');
   ok('paint: Undo puts every paint back', (await text(W('w-paint').locator('.say'))) === 'Every paint is in its own place.');
   await press('w-paint', 'Find them all');
-  await page.waitForFunction(() => document.querySelector('[data-ss-id="w-paint"]').classList.contains('is-all'), null, { timeout: 60000 });
+  await doc.waitForFunction(() => document.querySelector('[data-ss-id="w-paint"]').classList.contains('is-all'), null, { timeout: 60000 });
   await idle('w-paint', '__paint');
   const board = await W('w-paint').evaluate((w) => ({ even: w.querySelectorAll('.block.even .cell').length, odd: w.querySelectorAll('.block.odd .cell').length, seenEven: w.querySelectorAll('.block.even .cell.is-seen').length, seenOdd: w.querySelectorAll('.block.odd .cell.is-seen').length, count: w.querySelector('.count').textContent }));
   ok('paint: the 60 turns light the 60 even squares and no odd one', board.even === 60 && board.odd === 60 && board.seenEven === 60 && board.seenOdd === 0 && board.count === 'Turns found: 60 of 60. Of the other 60 orderings: 0.', JSON.stringify(board));
@@ -170,7 +186,7 @@ for (const screen of SCREENS) {
   for (const [tab, n] of [['octahedron', 24], ['prism', 6]]) {
     await W('w-paint').locator(`.tabs button[data-tab="${tab}"]`).click();
     await press('w-paint', 'Find them all');
-    await page.waitForFunction(() => document.querySelector('[data-ss-id="w-paint"]').classList.contains('is-all'), null, { timeout: 60000 });
+    await doc.waitForFunction(() => document.querySelector('[data-ss-id="w-paint"]').classList.contains('is-all'), null, { timeout: 60000 });
     await idle('w-paint', '__paint');
     const b = await W('w-paint').evaluate((w) => ({ cells: w.querySelectorAll('.cell').length, seen: w.querySelectorAll('.cell.is-seen').length }));
     ok(`paint: the ${tab}'s ${n} turns light all ${n} squares`, b.cells === n && b.seen === n, JSON.stringify(b));
@@ -214,7 +230,7 @@ for (const screen of SCREENS) {
 
   // ---- 8. the values of a root as copies of a point
   await W('w-orbit').scrollIntoViewIfNeeded();
-  const points = () => page.evaluate(() => document.querySelector('[data-ss-id="w-orbit"]').__orbit.points);
+  const points = () => doc.evaluate(() => document.querySelector('[data-ss-id="w-orbit"]').__orbit.points);
   ok('orbit: a fifth root has five values', (await points()) === 5);
   await shot('w-orbit', 'orbit-five');
   await press('w-orbit', 'onto the axis'); await page.waitForTimeout(800);
@@ -236,12 +252,12 @@ for (const screen of SCREENS) {
   ok('orbit: a tap on the solid moves the point off the edge', (await points()) === 60, String(await points()));
 
   // ---- the fine print opens; tap targets on a phone
-  const closedHeights = await page.evaluate(() => { const d = [...document.querySelectorAll('details.more')]; d.forEach((x) => { x.open = true; }); return d.length; });
+  const closedHeights = await doc.evaluate(() => { const d = [...document.querySelectorAll('details.more')]; d.forEach((x) => { x.open = true; }); return d.length; });
   ok('the fine print: thirteen folds, all open', closedHeights === 13, String(closedHeights));
-  const after = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth - window.innerWidth, small: [...document.querySelectorAll('button, summary')].filter((b) => b.offsetParent && !b.classList.contains('handle') && (b.getBoundingClientRect().height < 43.5)).map((b) => b.textContent.trim().slice(0, 24) + ' ' + Math.round(b.getBoundingClientRect().height)) }));
+  const after = await doc.evaluate(() => ({ overflow: document.documentElement.scrollWidth - window.innerWidth, small: [...document.querySelectorAll('button, summary')].filter((b) => b.offsetParent && !b.classList.contains('handle') && (b.getBoundingClientRect().height < 43.5)).map((b) => b.textContent.trim().slice(0, 24) + ' ' + Math.round(b.getBoundingClientRect().height)) }));
   ok('with the fine print open the page still does not scroll sideways', after.overflow <= 0, `${after.overflow}px`);
   ok('every button and fold is at least 44px tall', after.small.length === 0, after.small.join(' | '));
-  const boxed = await page.evaluate(() => [...document.querySelectorAll('.table-wrap, .mjx-d')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => (b.dataset.ssId || b.getAttribute('aria-label') || b.className).slice(0, 40) + ' ' + (b.scrollWidth - b.clientWidth)));
+  const boxed = await doc.evaluate(() => [...document.querySelectorAll('.table-wrap, .mjx-d')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => (b.dataset.ssId || b.getAttribute('aria-label') || b.className).slice(0, 40) + ' ' + (b.scrollWidth - b.clientWidth)));
   ok('no table and no formula has to be scrolled sideways', boxed.length === 0, boxed.join(' | '));
   await page.screenshot({ path: path.join(OUT, `${S}-full.png`), fullPage: true });
   ok('no errors in the console', errors.length === 0, errors.slice(0, 4).join(' | '));
