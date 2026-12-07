@@ -1417,6 +1417,9 @@ export function createFidelityTracker({
       const zoomRatio = Number.isFinite(opts.zoomRatio) && opts.zoomRatio > 0.05 && opts.zoomRatio < 20
         ? opts.zoomRatio
         : 1.0;
+      const warpZoom = Number.isFinite(opts.warpZoom) && opts.warpZoom > 0.05 && opts.warpZoom < 20
+        ? opts.warpZoom
+        : zoomRatio;
       const curSpeed = Number.isFinite(opts.speedPx) ? Math.max(0, opts.speedPx) : 0;
       const curFlowPx = Number.isFinite(opts.flowPx) ? Math.max(0, opts.flowPx) : curSpeed;
       const curZooming = Boolean(opts.zooming);
@@ -1513,7 +1516,7 @@ export function createFidelityTracker({
       g.bindTexture(g.TEXTURE_2D, prevTarget.tex);
       g.uniform1i(redLocPrev, 1);
       g.uniform2f(redLocShift, sx, sy);
-      g.uniform1f(redLocZoom, zoomRatio);
+      g.uniform1f(redLocZoom, warpZoom);
       if (redLocRot !== null) g.uniform1f(redLocRot, Number.isFinite(opts.rotRad) ? opts.rotRad : 0);
       if (redLocAspect !== null) g.uniform1f(redLocAspect, Number.isFinite(opts.aspect) && opts.aspect > 0 ? opts.aspect : wPx / Math.max(1, hPx));
       if (redLocDiscMask !== null && typeof g.uniform3f === 'function') {
@@ -2133,6 +2136,7 @@ export function computeCameraFidelityMotion({
   let dy = 0;
   let rotRad = 0;
   let flowPx = 0;
+  let warpScale = 1;
 
   if (kind === 'H') {
     if (frameAccH && (Math.abs(frameAccH[1]) + Math.abs(frameAccH[2]) + Math.abs(frameAccH[3]) > 1e-12)) {
@@ -2151,7 +2155,27 @@ export function computeCameraFidelityMotion({
       }
       const Xv = genLog(frameAccH, safeDt);
       const hypTravelPx = psuMaxTravel(Xv, safeDt) * effRpx;
-      rotRad = Xv.k * safeDt;
+      if (G.chartId === 1) {
+        const eps = Math.max(0.5, 0.01 * G.S);
+        const ux = unproject(G, G.cx + eps, G.cy);
+        if (ux && ux.p && Number.isFinite(out[0]) && Number.isFinite(out[1])) {
+          const qx = projectInto(G, apply(S, ux.p), [0, 0, 0]);
+          if (Number.isFinite(qx[0]) && Number.isFinite(qx[1])) {
+            const vx = (qx[0] - out[0]) / eps;
+            const vy = (qx[1] - out[1]) / eps;
+            const localScale = Math.hypot(vx, vy);
+            if (Number.isFinite(localScale) && localScale > 0.25 && localScale < 4.0) {
+              warpScale = localScale;
+            }
+            if (Number.isFinite(vx) && Number.isFinite(vy) && localScale > 1e-6) {
+              const r = Math.atan2(-vy, vx);
+              rotRad = Math.abs(r) < 1e-5 ? 0 : r;
+            }
+          }
+        }
+      } else {
+        rotRad = Xv.k * safeDt;
+      }
       const rotPx = Math.abs(rotRad) * effRpx;
       flowPx = Math.max(Math.hypot(dx, dy), hypTravelPx, rotPx);
     }
@@ -2240,6 +2264,10 @@ export function computeCameraFidelityMotion({
   const zoomPx = Math.abs(Math.log(Math.max(0.25, zoomRatio))) * Math.max(400, effRpx);
   const slidePx = hadSlide ? Math.max(10, Math.max(0, slideDelta) * Math.max(200, effRpx)) : 0;
   const speedPx = flowPx + zoomPx + slidePx;
+  const rawWarpZoom = zoomRatio * warpScale;
+  const warpZoom = Number.isFinite(rawWarpZoom) && rawWarpZoom > 0.05 && rawWarpZoom < 20
+    ? rawWarpZoom
+    : zoomRatio;
 
   const isCircular = (kind === 'H' && (chart === 'disc' || chart === 'klein'))
     || (kind === 'S' && chart === 'globe')
@@ -2256,6 +2284,7 @@ export function computeCameraFidelityMotion({
     rotRad: Number.isFinite(rotRad) ? rotRad : 0,
     discMask,
     zoomRatio,
+    warpZoom,
     zoomPx: Number.isFinite(zoomPx) ? zoomPx : 0,
     speedPx: Number.isFinite(speedPx) ? speedPx : 0,
     flowPx: Number.isFinite(flowPx) ? flowPx : 0,

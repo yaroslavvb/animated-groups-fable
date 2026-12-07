@@ -10,6 +10,9 @@ import {
   computePerceptualGhosting,
   analyzePixelGrid,
 } from '../src/fidelity.js';
+import { chartGeom, unproject, projectInto, toUhp, uhpBorelMotion } from '../src/chart.js';
+import { apply } from '../src/hyp.js';
+import { so21StepToPSU } from '../../two-features-two-handles/src/motion-60hz.js';
 
 function checkBalanced(src, name) {
   let p = 0, b = 0, s = 0;
@@ -1002,4 +1005,76 @@ test('spatialStats PBO pipeline, discMask corner exclusion, d2 zoom pops, and gh
   assert.equal(w2.grade, 'none');
   assert.equal(w2.samples, 1);
   assert.ok(anoms.length >= 1);
+});
+
+test('computeCameraFidelityMotion tracks exact UHP Borel warpZoom without false horizontal rotation', () => {
+  const W = 390;
+  const H = 500;
+  for (const [uhpAngle, zoom] of [[0, 1], [1.23, 1], [0.7, 2.5]]) {
+    const G = chartGeom('uhp', W, H, uhpAngle, zoom);
+    const uvV0 = toUhp(G, unproject(G, W * 0.50, H * 0.78).p);
+    const uvV1 = toUhp(G, unproject(G, W * 0.52, H * 0.22).p);
+    const motV = uhpBorelMotion(uhpAngle, uvV0, uvV1);
+    const stepV = motV.part(0.15);
+    const trueLam = Math.exp(motV.logLam * 0.15);
+    const cmV = computeCameraFidelityMotion({
+      kind: 'H',
+      chart: 'uhp',
+      W,
+      H,
+      zoom,
+      prevZoom: zoom,
+      uhpAngle,
+      frameAccH: so21StepToPSU(stepV),
+      dtSec: 1 / 60,
+    });
+    assert.equal(cmV.zoomRatio, 1, `zoomRatio stays 1 without pattern zoom (ang=${uhpAngle}, zoom=${zoom})`);
+    assert.ok(Math.abs(cmV.warpZoom - trueLam) < 1e-4, `warpZoom=${cmV.warpZoom} vs lam=${trueLam}`);
+    assert.ok(Math.abs(cmV.rotRad) < 1e-5, `rotRad=${cmV.rotRad} must be zero under UHP Borel vertical swipe`);
+
+    // Verify REDUCE_FS inverse mapping recovers pre-image UV across the canvas
+    for (const u of [0.2, 0.5, 0.8]) {
+      for (const v of [0.2, 0.5, 0.8]) {
+        const pPrev = unproject(G, u * W, (1 - v) * H).p;
+        const qCurr = projectInto(G, apply(stepV, pPrev), [0, 0, 0]);
+        const uCurr = qCurr[0] / W;
+        const vCurr = 1 - qCurr[1] / H;
+        const predU = 0.5 + ((uCurr - 0.5) - cmV.shiftUv[0]) / cmV.warpZoom;
+        const predV = 0.5 + ((vCurr - 0.5) - cmV.shiftUv[1]) / cmV.warpZoom;
+        const errPx = Math.hypot((predU - u) * W, (predV - v) * H);
+        assert.ok(errPx < 1e-3, `UHP inverse error too large (${errPx} px) at ang=${uhpAngle}, zoom=${zoom}`);
+      }
+    }
+
+    // Pure horizontal parabolic translation must not inject bogus Xv.k rotation
+    const uvH0 = toUhp(G, unproject(G, W * 0.22, H * 0.50).p);
+    const uvH1 = toUhp(G, unproject(G, W * 0.78, H * 0.50).p);
+    const stepH = uhpBorelMotion(uhpAngle, uvH0, uvH1).part(0.15);
+    const cmH = computeCameraFidelityMotion({
+      kind: 'H',
+      chart: 'uhp',
+      W,
+      H,
+      zoom,
+      prevZoom: zoom,
+      uhpAngle,
+      frameAccH: so21StepToPSU(stepH),
+      dtSec: 1 / 60,
+    });
+    assert.ok(Math.abs(cmH.warpZoom - 1) < 1e-4, `horizontal UHP translation warpZoom=${cmH.warpZoom}`);
+    assert.ok(Math.abs(cmH.rotRad) < 1e-5, `horizontal UHP translation rotRad=${cmH.rotRad}`);
+  }
+
+  // sampleFrame honors opts.warpZoom for uZoomRatio while falling back to opts.zoomRatio
+  const gl = createMockWebGL2();
+  const tracker = createFidelityTracker({ now: () => 100 });
+  tracker.attachGL(gl, { id: 1 });
+  const tex = { id: 12 };
+  tracker.sampleFrame(tex, 512, 512, { speedPx: 0 });
+  gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0 }));
+  tracker.sampleFrame(tex, 512, 512, { shiftUv: [0.01, 0.08], zoomRatio: 1, warpZoom: 1.22 });
+  gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0 }));
+  tracker.sampleFrame(tex, 512, 512, { shiftUv: [0.02, -0.01], zoomRatio: 1.05 });
+  assert.deepEqual(gl.stats.reduceUniforms[0], { shiftUv: [0.01, 0.08], zoomRatio: 1.22 });
+  assert.deepEqual(gl.stats.reduceUniforms[1], { shiftUv: [0.02, -0.01], zoomRatio: 1.05 });
 });

@@ -4534,6 +4534,7 @@ loop.configure({
           speedPx,
           flowPx: camMotion.flowPx,
           zoomRatio,
+          warpZoom: camMotion.warpZoom,
           moving: isMovingNow,
           zooming: !!(fstate.zoomChanged || Math.abs(zoomRatio - 1) > 1e-3),
           sliding: slidingNow,
