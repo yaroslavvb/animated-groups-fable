@@ -53,6 +53,8 @@ import { toyOf, withoutToy } from './toy.js';
 import { tabDots } from './tab-dots.js';
 import { QUALITY_MARKS, COUNT_DIGITS, countParts, partRoom } from './meter-line.js';
 import { createFamous, sigTextOf } from './famous.js';
+import { SLIDE, slideThrough, runSlide } from './slide.js';
+import { SWIPE } from './famous.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
 import { createScreenLink } from './screen.js';
@@ -5657,14 +5659,66 @@ function bookStep(dir) {
   bookSync();
   return !!e;
 }
+// A step that is seen (an arrow of the page's head, the keyboard's arrows, a sweep across the head): the picture
+// slides out, is changed for the next famous orbifold while it is out of sight, and slides in from the other side,
+// blurred along the way by its speed (slide.js, slideThrough). His note of Sun 6 Dec 2026, 16:22: "I should be able
+// to swipe left and go to the previous group ... and also have this nice, smooth sliding motion which ... has the
+// entire thing sliding to the next". The picture is one live canvas, so there are not two side by side as in the
+// book: one push, out and in. A step that comes while a push still goes ends it at once and is made at once, so
+// that a held key leafs through as fast as it did. Where less motion is asked for nothing slides.
+let bookSlide = null, bookSlides = 0, bookSwept = 0;
+function bookGo(dir) {
+  if (!famous) return false;
+  const slot = $('slot-main'), win = $('win');
+  if (bookSlide) { const s = bookSlide; bookSlide = null; s.cancel(); return bookStep(dir); }
+  const w = famous.isWarm() ? famous.where() : null, width = slot ? slot.clientWidth : 0;
+  if (still || !slot || !win || !width || document.hidden || !w || !(dir < 0 ? w.before : w.after)) return bookStep(dir);
+  let swapped = false, xWas = 0;
+  const g = document.getElementById('fn-slide-blur-g');
+  const put = (x, sigma) => {
+    slot.style.transform = x ? `translate3d(${x.toFixed(2)}px, 0, 0)` : '';
+    slot.style.filter = sigma > 0 ? 'url(#fn-slide-blur)' : '';
+    if (g) g.setAttribute('stdDeviation', `${sigma.toFixed(2)} 0`);
+  };
+  const swap = () => { if (!swapped) { swapped = true; bookStep(dir); } };
+  win.dataset.sliding = '1';
+  bookSlides++;
+  const run = runSlide({
+    width, ms: SLIDE.through, ease: (u) => Math.max(0, Math.min(1, u)),
+    // (how far it has gone: out a width, then in a width; the jump from one side to the other is no speed)
+    way: (p) => { const a = slideThrough(dir, width, p); return a.next ? 2 * width - Math.abs(a.x) : Math.abs(a.x); },
+    place: (p, sigma) => { const a = slideThrough(dir, width, p); if (a.next) swap(); xWas = a.x; put(a.x, p >= 1 ? 0 : sigma); },
+    done: () => { swap(); put(0, 0); delete win.dataset.sliding; if (bookSlide === run) bookSlide = null; },
+  });
+  bookSlide = run.running() ? run : null;
+  void xWas;
+  return true;
+}
 if (famous) {
   $('famous-key').addEventListener('click', () => famous.open());
   const prev = $('book-prev'), next = $('book-next');
   bookWalks = () => true;
   // (an arrow is gray where the list ends that way. The list is read when the page has a moment: until then both stand)
   bookSync = () => { if (!prev || !next || !famous.isWarm()) return; const w = famous.where(); prev.disabled = !w.before; next.disabled = !w.after; };
-  if (prev) prev.addEventListener('click', () => bookStep(-1));
-  if (next) next.addEventListener('click', () => bookStep(1));
+  if (prev) prev.addEventListener('click', () => bookGo(-1));
+  if (next) next.addEventListener('click', () => bookGo(1));
+  // (a finger that sweeps across the page's head goes to the next famous orbifold, or the one before, as a sweep
+  //  across an open bag of the book does: to the left for the next. His note of Sun 6 Dec 2026, 16:22: "at the top,
+  //  I have the left and right buttons. Maybe the swipe motion should also work". The head is the title's line, the
+  //  line of the field and its keys, and the mark above them; not the picture, where a finger moves the pattern)
+  {
+    let t0 = null;
+    const inHead = (el) => el instanceof Element && !!el.closest('.top, #ctrl-bar, .fps-row') && !el.closest('.sig-pad, .custom-pop');
+    document.addEventListener('touchstart', (ev) => { t0 = ev.touches && ev.touches.length === 1 && inHead(ev.target) ? { x: ev.touches[0].clientX, y: ev.touches[0].clientY, t: performance.now() } : null; }, { passive: true });
+    document.addEventListener('touchcancel', () => { t0 = null; }, { passive: true });
+    document.addEventListener('touchend', (ev) => {
+      const s = t0; t0 = null;
+      if (!s || !ev.changedTouches || ev.changedTouches.length !== 1 || (ev.touches && ev.touches.length)) return;
+      const dx = ev.changedTouches[0].clientX - s.x, dy = ev.changedTouches[0].clientY - s.y;
+      if (Math.abs(dx) < SWIPE.far || Math.abs(dy) > SWIPE.slope * Math.abs(dx) || performance.now() - s.t > SWIPE.ms) return;
+      if (bookGo(dx < 0 ? 1 : -1)) { bookSwept++; if (ev.cancelable) ev.preventDefault(); }
+    }, { passive: false });
+  }
   // Pre-build the catalog signature tree and 8 category bags only after >= 600 ms idle,
   // sliced 1 bag per idle turn (< 1.2 ms/slice) so active drags/fluid/blur are never stalled.
   {
@@ -6249,7 +6303,7 @@ window.addEventListener('keydown', (ev) => {
   // His note of Sun 6 Dec 2026, 12:54: "the arrows left and right should go to next or previous symmetries from the
   // famous symmetries list". Where the arrows are something's own they stay its own: a field or a slider (above),
   // the two tabs, a menu. On the picture and on the 3D figure they slid and turned: that is with Shift now.)
-  if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && !ev.shiftKey && bookWalks() && !arrowsOwn(document.activeElement)) { bookStep(ev.key === 'ArrowRight' ? 1 : -1); ev.preventDefault(); return; }
+  if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && !ev.shiftKey && bookWalks() && !arrowsOwn(document.activeElement)) { bookGo(ev.key === 'ArrowRight' ? 1 : -1); ev.preventDefault(); return; }
   if ((ev.key === 'c' || ev.key === 'C') && document.activeElement !== $('custom-in')) { if (!$('cut').disabled) cutNow(); return; }
   const surfActive = shown3() && (document.activeElement === $('c3') || (!both() && mainTab === 'surface'));
   if (ev.key === '+' || ev.key === '=') {
@@ -6520,6 +6574,9 @@ registerApi({
     back: () => famous.back(),
     step: (d) => famous.step(d),
     walk: (d) => bookStep(d),
+    /** A step as an arrow of the head makes it (the picture slides), and how the slide stands. */
+    slideStep: (d) => bookGo(d),
+    sliding: () => ({ on: !!bookSlide, n: bookSlides, swept: bookSwept, x: (() => { const m = /translate3d\(([-\d.]+)px/.exec(($('slot-main') || {}).style ? $('slot-main').style.transform : ''); return m ? +m[1] : 0; })() }),
     where: () => famous.where(),
     go: (c, s) => famous.go(c, s),
     state: () => famous.state(),

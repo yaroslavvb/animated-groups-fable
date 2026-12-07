@@ -873,6 +873,9 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
    comes, a width apart, with the blur of their speed. His notes of Sun 6 Dec 2026, 16:19, and Mon 7 Dec, 14:29.
    Until then the next kind's board came 26 px in from its side and the old one was simply gone.) */
 .famous-body { position: relative; }
+/* (the page's own picture on its way out and in, at a step of the head's arrows: nothing of it is seen outside its box) */
+.win[data-sliding] { overflow: hidden; }
+.win[data-sliding] .slot-main { will-change: transform; }
 .famous-ghost { position: absolute; margin: 0; pointer-events: none; }
 .famous-board, .famous-ghost { will-change: transform; }
 /* (the kinds' sheet has a down arrow at its head, which puts the book away, as a pull down on the sheet does: his
