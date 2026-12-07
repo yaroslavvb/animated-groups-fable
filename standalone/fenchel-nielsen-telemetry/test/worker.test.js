@@ -633,3 +633,111 @@ test('PATCH /api/devices/:id and GET /api/episodes/:id error cases + ASSETS fall
   assert.equal(notFoundRes.status, 404);
   assert.equal((await notFoundRes.json()).ok, false);
 });
+
+test('GET /agent.json, /agent.md, /llms.txt, and /api/agent machine-readable optimization endpoints', async () => {
+  const now = 1796600000000;
+  const { worker, env } = makeTestEnv(now);
+
+  const ingest = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      episodes: [
+        {
+          ts: now - 30_000,
+          deviceId: 'dev_pixel10',
+          deviceName: 'Pixel 10 Pro XL',
+          host: 'github-pages',
+          app: 'cut',
+          sig: '3333',
+          kind: 'H',
+          print: 'jets',
+          chart: 'disc',
+          mode: 'pan',
+          startUrlHash: '#k=3333&print=jets',
+          frames: 240,
+          skips: 11,
+          fps: 52.4,
+          hz: 120,
+          handoverMaxMs: 22.1,
+          frameWorkMaxMs: 31.4,
+          intervalWorstMs: 41.7,
+          maxShownLateMs: 35.0,
+          actions: ['drag'],
+          causes: { 'shown-held': 9, handover: 2 },
+          topStages: [{ name: 'fluid.advect', ms: 18.2 }],
+          skipEvents: [{ tRelMs: 900, kinds: ['held'], shownMs: 35.0, cause: 'fluid.advect 18.2 ms' }],
+          trace: [{ op: 'drag', t: 200, dt: 400, x0: 0.2, y0: 0.5, x1: 0.8, y1: 0.5 }],
+        },
+        {
+          ts: now - 20_000,
+          deviceId: 'dev_ipad_m1',
+          deviceName: 'iPad Pro M1',
+          host: 'spacesheep',
+          app: 'cut',
+          sig: '*432',
+          kind: 'S',
+          print: 'kagome',
+          chart: 'globe',
+          mode: 'pan',
+          startUrlHash: '#k=*432&print=kagome',
+          frames: 180,
+          skips: 0,
+          fps: 60,
+          hz: 120,
+          actions: ['play'],
+        },
+      ],
+    }),
+  });
+  assert.equal(ingest.status, 200);
+
+  // /agent.json
+  const agentRes = await callApi(worker, env, '/agent.json');
+  assert.equal(agentRes.status, 200);
+  assert.equal(agentRes.headers.get('access-control-allow-origin'), '*');
+  assert.equal(agentRes.headers.get('cache-control'), 'no-store');
+  assert.match(agentRes.headers.get('content-type'), /application\/json/);
+
+  const rep = await agentRes.json();
+  assert.equal(rep.schemaVersion, '1.0');
+  assert.equal(rep.service.endpoints.agentJson, 'https://fn-telemetry.test/agent.json');
+  assert.ok(rep.service.metricDefinitions.handoverMaxMs);
+  assert.equal(rep.kpis.totalEpisodes, 2);
+  assert.equal(rep.kpis.skippedEpisodes, 1);
+  assert.equal(rep.kpis.smoothEpisodes, 1);
+  assert.equal(rep.kpis.totalSkips, 11);
+  assert.equal(rep.devices.length, 2);
+  assert.ok(rep.breakdowns.byPrint.length >= 2);
+  assert.equal(rep.hotspots[0].sig, '3333');
+  assert.equal(rep.hotspots[0].skips, 11);
+  assert.ok(rep.hotspots[0].repro.githubPagesUrl.includes('repro=1'));
+  assert.equal(rep.worstEpisodes.length, 1);
+  assert.equal(rep.worstEpisodes[0].id, 1);
+  assert.equal(rep.worstEpisodes[0].trace.length, 1);
+  assert.equal(rep.worstEpisodes[0].skipEvents.length, 1);
+  assert.ok(rep.worstEpisodes[0].reproSteps.length >= 1);
+  assert.equal(rep.recentSkippedEpisodes.length, 1);
+
+  // ?deviceMatch=Pixel&top=5 substring filter
+  const pixRes = await callApi(worker, env, '/agent.json?deviceMatch=Pixel&top=5');
+  assert.equal(pixRes.status, 200);
+  const pixRep = await pixRes.json();
+  assert.equal(pixRep.filters.deviceMatch, 'Pixel');
+  assert.equal(pixRep.filters.top, 5);
+  assert.equal(pixRep.kpis.totalEpisodes, 1);
+  assert.equal(pixRep.kpis.totalSkips, 11);
+  assert.equal(pixRep.worstEpisodes[0].device.label, 'Pixel 10 Pro XL');
+
+  // /agent.md, /llms.txt, /api/agent?format=md
+  for (const mdPath of ['/agent.md', '/llms.txt', '/api/agent?format=md']) {
+    const mdRes = await callApi(worker, env, mdPath);
+    assert.equal(mdRes.status, 200);
+    assert.match(mdRes.headers.get('content-type'), /text\/markdown/);
+    assert.equal(mdRes.headers.get('cache-control'), 'no-store');
+    const txt = await mdRes.text();
+    assert.match(txt, /# Fenchel–Nielsen Agent Performance Report/);
+    assert.match(txt, /Pixel 10 Pro XL/);
+    assert.match(txt, /repro-episode\.mjs 1/);
+  }
+});

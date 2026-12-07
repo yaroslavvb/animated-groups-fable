@@ -3,15 +3,20 @@
 import {
   EXPORT_MAX_LIMIT,
   MAX_BODY_BYTES,
+  buildAgentMarkdown,
+  buildAgentReport,
   buildExportMarkdown,
   buildLegacyByView,
   buildReproSteps,
   buildSummary,
+  clampInt,
+  computeRowMaxDelayMs,
   episodesToCsv,
   formatEpisodeMarkdown,
   normalizeIngestPayload,
   parseQueryFilters,
   rowToEpisode,
+  safeJsonParse,
   sanitizeStr,
 } from './stats.js';
 
@@ -401,6 +406,102 @@ async function handleExport(url, db, now) {
   });
 }
 
+function rowMatchesDeviceSubstr(row, deviceMap, needleLower) {
+  if (!needleLower) return true;
+  const devRow = row.device_id ? deviceMap.get(row.device_id) : null;
+  const parsedDev = safeJsonParse(row.device_json, {});
+  const haystack = [
+    devRow?.alias,
+    devRow?.auto_name,
+    devRow?.os,
+    devRow?.browser,
+    devRow?.gpu,
+    row.device_name,
+    row.device_id,
+    parsedDev?.model,
+    parsedDev?.os,
+    parsedDev?.browser,
+    parsedDev?.gpu,
+  ].filter(Boolean).join(' ').toLowerCase();
+  return haystack.includes(needleLower);
+}
+
+async function handleAgentReport(url, db, now, asMarkdown = false) {
+  const filters = parseQueryFilters(url.searchParams, { now, defaultWindow: '7d' });
+  const deviceMatch = sanitizeStr(url.searchParams.get('deviceMatch') || '', 80);
+  const deviceMatchLower = deviceMatch.toLowerCase();
+  const rawTop = url.searchParams.get('top');
+  const rawRecent = url.searchParams.get('recent');
+  const topN = rawTop !== null && rawTop !== '' ? clampInt(rawTop, 1, 50, 15) : 15;
+  const recentN = rawRecent !== null && rawRecent !== '' ? clampInt(rawRecent, 1, 50, 15) : 15;
+
+  const devRes = await db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
+  const deviceRows = devRes?.results || [];
+  const deviceMap = new Map();
+  for (const d of deviceRows) deviceMap.set(d.device_id, d);
+
+  const epSql = `SELECT * FROM episodes ${filters.noDeviceWhereSql} ORDER BY ts ASC, id ASC`;
+  const epRes = await db.prepare(epSql).bind(...filters.noDeviceWhereParams).all();
+  const rawRows = epRes?.results || [];
+
+  const noDeviceRows = deviceMatchLower
+    ? rawRows.filter((r) => rowMatchesDeviceSubstr(r, deviceMap, deviceMatchLower))
+    : rawRows;
+  const episodeRows = filters.device
+    ? noDeviceRows.filter((r) => r.device_id === filters.device)
+    : noDeviceRows;
+
+  const summary = buildSummary({
+    window: filters.window,
+    windowStartTs: filters.windowStartTs,
+    windowEndTs: filters.windowEndTs,
+    bucketFrom: filters.bucketFrom,
+    bucketTo: filters.bucketTo,
+    episodeRows,
+    noDeviceEpisodeRows: noDeviceRows,
+    deviceRows,
+  });
+
+  const skippedRows = episodeRows.filter((r) => Number(r.skips) > 0);
+  const worstRows = [...skippedRows]
+    .sort((a, b) =>
+      Number(b.skips) - Number(a.skips) ||
+      computeRowMaxDelayMs(b) - computeRowMaxDelayMs(a) ||
+      Number(b.ts) - Number(a.ts) ||
+      Number(b.id) - Number(a.id)
+    )
+    .slice(0, topN);
+  const recentSkippedRows = [...skippedRows]
+    .sort((a, b) => Number(b.ts) - Number(a.ts) || Number(b.id) - Number(a.id))
+    .slice(0, recentN);
+
+  const hydrate = (row) => {
+    const ep = rowToEpisode(row, deviceMap);
+    ep.reproSteps = buildReproSteps(ep);
+    return ep;
+  };
+
+  const baseUrl = `${url.protocol}//${url.host}`;
+  const report = buildAgentReport({
+    summary,
+    worstEpisodes: worstRows.map(hydrate),
+    recentSkippedEpisodes: recentSkippedRows.map(hydrate),
+    filters: { ...filters, deviceMatch },
+    baseUrl,
+    now,
+    topN,
+    recentN,
+  });
+
+  const fmt = (url.searchParams.get('format') || '').toLowerCase();
+  if (asMarkdown || fmt === 'md' || fmt === 'markdown') {
+    return textResponse(buildAgentMarkdown(report), 200, 'text/markdown; charset=utf-8', {
+      'Cache-Control': 'no-store',
+    });
+  }
+  return jsonResponse(report, 200, { 'Cache-Control': 'no-store' });
+}
+
 async function handlePatchDevice(deviceIdRaw, request, db) {
   let deviceId;
   try {
@@ -541,6 +642,10 @@ export function createWorkerHandler({ now: nowFn } = {}) {
         path === '/reports' ||
         path.startsWith('/api/episodes/') ||
         path === '/api/export' ||
+        path === '/agent.json' ||
+        path === '/agent.md' ||
+        path === '/llms.txt' ||
+        path === '/api/agent' ||
         path.startsWith('/api/devices/');
 
       if (isApiRoute && !db) {
@@ -548,29 +653,40 @@ export function createWorkerHandler({ now: nowFn } = {}) {
       }
 
       try {
-        if (request.method === 'GET' && path === '/api/health') {
-          return await handleHealth(db, now);
+        const isGetOrHead = request.method === 'GET' || request.method === 'HEAD';
+        const finalize = (res) => (request.method === 'HEAD' ? new Response(null, { status: res.status, headers: res.headers }) : res);
+
+        if (isGetOrHead && path === '/api/health') {
+          return finalize(await handleHealth(db, now));
         }
 
         if (request.method === 'POST' && (path === '/api/ingest' || path === '/log')) {
           return await handleIngest(request, db, now);
         }
 
-        if (request.method === 'GET' && path === '/api/summary') {
-          return await handleSummary(url, db, now);
+        if (isGetOrHead && path === '/api/summary') {
+          return finalize(await handleSummary(url, db, now));
         }
 
-        if (request.method === 'GET' && (path === '/api/episodes' || path === '/reports')) {
-          return await handleEpisodesList(url, db, now, path === '/reports');
+        if (isGetOrHead && (path === '/api/episodes' || path === '/reports')) {
+          return finalize(await handleEpisodesList(url, db, now, path === '/reports'));
         }
 
-        if (request.method === 'GET' && path.startsWith('/api/episodes/')) {
+        if (isGetOrHead && path.startsWith('/api/episodes/')) {
           const idPart = path.slice('/api/episodes/'.length);
-          return await handleEpisodeById(idPart, url, db);
+          return finalize(await handleEpisodeById(idPart, url, db));
         }
 
-        if (request.method === 'GET' && path === '/api/export') {
-          return await handleExport(url, db, now);
+        if (isGetOrHead && path === '/api/export') {
+          return finalize(await handleExport(url, db, now));
+        }
+
+        if (isGetOrHead && (path === '/agent.json' || path === '/api/agent')) {
+          return finalize(await handleAgentReport(url, db, now, false));
+        }
+
+        if (isGetOrHead && (path === '/agent.md' || path === '/llms.txt')) {
+          return finalize(await handleAgentReport(url, db, now, true));
         }
 
         if (request.method === 'PATCH' && path.startsWith('/api/devices/')) {

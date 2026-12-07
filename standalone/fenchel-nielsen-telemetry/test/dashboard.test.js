@@ -737,10 +737,12 @@ async function run() {
     await page.click('[data-clear-chip="session"]');
     await page.waitForFunction(() => document.querySelectorAll('#tab-panel-operations tbody tr').length === 4);
 
-    // 9. Verify Copy Perf Brief and Theme toggle
+    // 9. Verify Copy Perf Brief, Copy Agent URL, and Theme toggle
     await page.click('#copy-brief-btn');
     await page.waitForFunction(() => document.getElementById('toast')?.textContent?.includes('Perf Brief copied'));
     assert.ok(requests.some((r) => r.path === '/api/export'), 'expected GET /api/export request');
+    await page.click('#copy-agent-url-btn');
+    await page.waitForFunction(() => document.getElementById('toast')?.textContent?.includes('Agent URL copied'));
     await page.click('#theme-btn');
     assert.equal(await page.getAttribute('html', 'data-theme'), 'light');
     await page.click('#theme-btn');

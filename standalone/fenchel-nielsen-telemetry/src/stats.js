@@ -1491,3 +1491,322 @@ export function buildExportMarkdown(summary, episodes, filters = {}) {
 
   return lines.join('\n') + '\n';
 }
+
+function formatAgentEpisode(ep, baseUrl) {
+  const id = ep.id;
+  return {
+    id,
+    ts: ep.ts,
+    tsIso: new Date(ep.ts).toISOString(),
+    durationMs: ep.durationMs,
+    host: ep.host,
+    app: ep.app,
+    reason: ep.reason,
+    device: {
+      deviceId: ep.deviceId,
+      label: ep.deviceLabel,
+      deviceClass: ep.deviceClass,
+      os: ep.os,
+      browser: ep.browser,
+      gpu: ep.gpu,
+      vp: ep.vp,
+      dpr: ep.dpr,
+    },
+    view: {
+      sig: ep.sig,
+      kind: ep.kind,
+      print: ep.print,
+      chart: ep.chart,
+      mode: ep.mode,
+      jetsLook: ep.jetsLook,
+      zoom: ep.zoom,
+      tier: ep.tier,
+      toy: ep.toy,
+      decomposing: ep.decomposing,
+      playing: ep.playing,
+      startUrlHash: ep.startUrlHash,
+    },
+    metrics: {
+      frames: ep.frames,
+      skips: ep.skips,
+      totalSkips: ep.totalSkips,
+      by: ep.by,
+      fps: ep.fps,
+      hz: ep.hz,
+      slowFrames: ep.slowFrames,
+      handoverUsualMs: ep.handoverUsualMs,
+      handoverMaxMs: ep.handoverMaxMs,
+      frameWorkUsualMs: ep.frameWorkUsualMs,
+      frameWorkMaxMs: ep.frameWorkMaxMs,
+      intervalP50Ms: ep.intervalP50Ms,
+      intervalP95Ms: ep.intervalP95Ms,
+      intervalP99Ms: ep.intervalP99Ms,
+      intervalWorstMs: ep.intervalWorstMs,
+      shownLatencyMs: ep.shownLatencyMs,
+      maxShownLateMs: ep.maxShownLateMs,
+      maxDelayMs: ep.maxDelayMs,
+    },
+    primaryAction: ep.primaryAction,
+    actions: ep.actions || [],
+    causes: ep.causes || {},
+    slowNotes: (ep.slowNotes || []).slice(0, 6),
+    topStages: (ep.topStages || []).slice(0, 8),
+    skipEvents: (ep.skipEvents || []).slice(0, 12),
+    trace: (ep.trace || []).slice(0, 32),
+    reproSteps: ep.reproSteps || buildReproSteps(ep),
+    repro: {
+      githubPagesUrl: ep.reproUrls?.githubPages || '',
+      spacesheepUrl: ep.reproUrls?.spacesheep || '',
+      episodeApiUrl: `${baseUrl}/api/episodes/${id}`,
+      episodeMarkdownUrl: `${baseUrl}/api/episodes/${id}?format=md`,
+      cli: `node standalone/fenchel-nielsen/tools/repro-episode.mjs ${id}`,
+    },
+  };
+}
+
+/**
+ * Build a compact, self-describing machine-readable telemetry report for AI performance agents.
+ * Summarizes KPIs, device breakdown, top hotspots, worst skipped episodes, and recent skipped
+ * episodes with full trace, stage culprits, and 1-click/CLI repro references.
+ */
+export function buildAgentReport({
+  summary,
+  worstEpisodes = [],
+  recentSkippedEpisodes = [],
+  filters = {},
+  baseUrl = 'https://fn-telemetry.mathornament.workers.dev',
+  now = Date.now(),
+  topN = 15,
+  recentN = 15,
+}) {
+  const cleanBase = String(baseUrl || 'https://fn-telemetry.mathornament.workers.dev').replace(/\/+$/, '');
+  const k = summary.kpis || {};
+  const hotspotsSorted = [...(summary.byCombo || [])].sort(
+    (a, b) => (b.skips > 0 ? 1 : 0) - (a.skips > 0 ? 1 : 0) || b.skips - a.skips || b.maxDelayMs - a.maxDelayMs || b.lastTs - a.lastTs
+  );
+
+  return {
+    schemaVersion: '1.0',
+    generatedAt: new Date(now).toISOString(),
+    generatedAtMs: now,
+    service: {
+      name: 'Fenchel-Nielsen Operations & Skip Telemetry',
+      description: 'Live frame-skip, rendering delay, perf-stage culprit, and gesture-trace telemetry from real user devices for automated performance optimization.',
+      dashboardUrl: `${cleanBase}/`,
+      targetUrls: {
+        githubPages: GH_BASE_CUT,
+        spacesheep: SPACESHEEP_BASE,
+      },
+      endpoints: {
+        agentJson: `${cleanBase}/agent.json`,
+        agentMarkdown: `${cleanBase}/agent.md`,
+        llmsTxt: `${cleanBase}/llms.txt`,
+        summary: `${cleanBase}/api/summary`,
+        episodes: `${cleanBase}/api/episodes`,
+        episodeById: `${cleanBase}/api/episodes/{id}`,
+        exportCsv: `${cleanBase}/api/export?format=csv`,
+        health: `${cleanBase}/api/health`,
+      },
+      queryParams: {
+        window: '1h | 24h | 7d | 30d | all (default 7d)',
+        device: 'exact deviceId',
+        deviceMatch: 'case-insensitive substring match against device label/model/os/browser/gpu (e.g. Pixel, iPad, Safari)',
+        host: 'all | github-pages | spacesheep | local',
+        app: 'all | cut | simple',
+        sig: 'exact orbifold signature (e.g. 3333, *432, 22infty)',
+        print: 'print name (e.g. jets, chain, pebbles, weave, kagome, commas)',
+        chart: 'chart name (e.g. disc, uhp, klein, globe, peirce)',
+        action: 'action tag (e.g. drag, zoom, play, paint, slide, surface-drag)',
+        onlySkips: '0 | 1',
+        top: '1..50 max hotspots & worstEpisodes (default 15)',
+        recent: '1..50 max recentSkippedEpisodes (default 15)',
+      },
+      reproCli: 'node standalone/fenchel-nielsen/tools/repro-episode.mjs <episodeId> [--url https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html]',
+      metricDefinitions: {
+        skips: 'Frames missed/held/lost during the episode as measured by sync monitor.',
+        by: 'Measurement mode: "shown" (Android Element Timing / SurfaceFlinger), "handover" (desktop draw-ahead handover timing), or "clock" (frame-clock interval).',
+        handoverMaxMs: 'Worst ms elapsed from rAF timestamp until post-commit handover on draw-ahead desktops (> ~5.3 ms at 60 Hz misses vsync).',
+        frameWorkMaxMs: 'Worst main-thread JS+WebGL frame work duration in ms.',
+        intervalWorstMs: 'Longest inter-frame presentation interval in ms (~16.7 ms = 60 Hz, ~8.3 ms = 120 Hz).',
+        maxShownLateMs: 'Worst browser-reported compositor lateness on mobile (ms beyond vsync due time).',
+        topStages: 'Top slow perf.js stage durations (ms) recorded during the episode.',
+        trace: 'Normalized [0..1] pointer/wheel/slider gestures relative to episode start for deterministic reproduction.',
+      },
+    },
+    filters: {
+      window: filters.window || '7d',
+      device: filters.device || null,
+      deviceMatch: filters.deviceMatch || null,
+      host: filters.host || 'all',
+      app: filters.app || 'all',
+      sig: filters.sig || null,
+      print: filters.print || null,
+      chart: filters.chart || null,
+      action: filters.action || null,
+      onlySkips: !!filters.onlySkips,
+      top: topN,
+      recent: recentN,
+    },
+    kpis: {
+      totalEpisodes: k.totalEpisodes || 0,
+      skippedEpisodes: k.skippedEpisodes || 0,
+      smoothEpisodes: k.smoothEpisodes || 0,
+      skippedPct: k.skippedPct || 0,
+      totalSkips: k.totalSkips || 0,
+      totalFrames: k.totalFrames || 0,
+      skipRatePer1kFrames: k.skipRatePer1kFrames || 0,
+      worstHandoverMs: k.worstHandoverMs || 0,
+      worstFrameWorkMs: k.worstFrameWorkMs || 0,
+      worstIntervalMs: k.worstIntervalMs || 0,
+      worstShownLateMs: k.worstShownLateMs || 0,
+      worstDelayMs: k.worstDelayMs || 0,
+      activeDevices: k.activeDevices || 0,
+      activeSessions: k.activeSessions || 0,
+    },
+    devices: (summary.devices || [])
+      .filter((d) => d.episodes > 0)
+      .slice(0, 30)
+      .map((d) => ({
+        deviceId: d.deviceId,
+        label: d.deviceLabel,
+        deviceClass: d.deviceClass,
+        os: d.os,
+        browser: d.browser,
+        gpu: d.gpu,
+        vp: d.vp,
+        dpr: d.dpr,
+        episodes: d.episodes,
+        skippedEpisodes: d.skippedEpisodes,
+        skips: d.skips,
+        frames: d.frames,
+        skipRatePer1kFrames: d.skipRatePer1kFrames,
+        worstDelayMs: d.maxDelayMs,
+        lastSeenIso: d.lastSeen ? new Date(d.lastSeen).toISOString() : null,
+      })),
+    breakdowns: {
+      byPrint: (summary.byPrint || []).slice(0, 20).map((p) => ({
+        print: p.print,
+        skips: p.skips,
+        episodes: p.episodes,
+        skippedEpisodes: p.skippedEpisodes,
+        frames: p.frames,
+        skipRatePer1kFrames: p.skipRatePer1kFrames,
+        maxDelayMs: p.maxDelayMs,
+      })),
+      byAction: (summary.byAction || []).slice(0, 20).map((a) => ({
+        action: a.action,
+        skips: a.skips,
+        episodes: a.episodes,
+        skippedEpisodes: a.skippedEpisodes,
+        frames: a.frames,
+        skipRatePer1kFrames: a.skipRatePer1kFrames,
+        maxDelayMs: a.maxDelayMs,
+      })),
+      byOrbifold: (summary.byOrbifold || []).slice(0, 20).map((o) => ({
+        sig: o.sig,
+        kind: o.kind,
+        skips: o.skips,
+        episodes: o.episodes,
+        skippedEpisodes: o.skippedEpisodes,
+        frames: o.frames,
+        skipRatePer1kFrames: o.skipRatePer1kFrames,
+        maxDelayMs: o.maxDelayMs,
+      })),
+    },
+    hotspots: hotspotsSorted.slice(0, topN).map((c, idx) => {
+      const repro = c.reproUrls || buildReproUrls({
+        id: c.sampleEpisodeId,
+        startUrlHash: c.sampleStartHash,
+        app: c.sampleApp,
+      });
+      return {
+        rank: idx + 1,
+        sig: c.sig,
+        kind: c.kind,
+        print: c.print,
+        chart: c.chart,
+        mode: c.mode,
+        primaryAction: c.primaryAction,
+        deviceId: c.deviceId,
+        deviceLabel: c.deviceLabel,
+        deviceClass: c.deviceClass,
+        skips: c.skips,
+        episodes: c.episodes,
+        skippedEpisodes: c.skippedEpisodes,
+        frames: c.frames,
+        skipRatePer1kFrames: c.skipRatePer1kFrames,
+        avgFps: c.avgFps,
+        delaysMs: {
+          handoverMax: c.maxHandoverMs,
+          frameWorkMax: c.maxWorkMs,
+          intervalWorst: c.maxIntervalMs,
+          shownLateMax: c.maxShownLateMs,
+        },
+        causes: c.causes || {},
+        topStages: (c.topStages || []).slice(0, 6),
+        slowNotes: (c.slowNotes || []).slice(0, 4),
+        lastSeenIso: c.lastTs ? new Date(c.lastTs).toISOString() : null,
+        sampleEpisodeId: c.sampleEpisodeId || null,
+        repro: c.sampleEpisodeId ? {
+          githubPagesUrl: repro.githubPages,
+          spacesheepUrl: repro.spacesheep,
+          episodeApiUrl: `${cleanBase}/api/episodes/${c.sampleEpisodeId}`,
+          cli: `node standalone/fenchel-nielsen/tools/repro-episode.mjs ${c.sampleEpisodeId}`,
+        } : null,
+      };
+    }),
+    worstEpisodes: worstEpisodes.slice(0, topN).map((ep) => formatAgentEpisode(ep, cleanBase)),
+    recentSkippedEpisodes: recentSkippedEpisodes.slice(0, recentN).map((ep) => formatAgentEpisode(ep, cleanBase)),
+  };
+}
+
+/** Render a token-efficient Markdown brief from a `buildAgentReport()` object. */
+export function buildAgentMarkdown(report) {
+  const k = report.kpis || {};
+  const f = report.filters || {};
+  const lines = [
+    '# Fenchel–Nielsen Agent Performance Report',
+    '',
+    `- **Machine JSON:** ${report.service.endpoints.agentJson}`,
+    `- **Dashboard:** ${report.service.dashboardUrl}`,
+    `- **Generated:** \`${report.generatedAt}\` | **Window:** \`${f.window || '7d'}\`${f.deviceMatch ? ` | **deviceMatch:** \`${f.deviceMatch}\`` : ''}${f.device ? ` | **device:** \`${f.device}\`` : ''}${f.sig ? ` | **sig:** \`${f.sig}\`` : ''}${f.print ? ` | **print:** \`${f.print}\`` : ''}`,
+    `- **Totals:** ${k.totalEpisodes} ops (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} smooth), **${k.totalSkips} skips** / ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips/1k**)`,
+    `- **Worst Delays:** handover ${k.worstHandoverMs} ms · work ${k.worstFrameWorkMs} ms · interval ${k.worstIntervalMs} ms · shownLate ${k.worstShownLateMs} ms`,
+  ];
+
+  if (report.devices?.length) {
+    lines.push('', '## Devices', '', '| Device | Class | Ops | Skips | Rate/1k | Worst Delay |', '|---|---|---:|---:|---:|---:|');
+    for (const d of report.devices) {
+      lines.push(`| ${d.label} | ${d.deviceClass} | ${d.episodes} (${d.skippedEpisodes} skipped) | ${d.skips} | ${d.skipRatePer1kFrames} | ${d.worstDelayMs} ms |`);
+    }
+  }
+
+  if (report.hotspots?.length) {
+    lines.push('', '## Top Hotspots', '', '| # | View | Action | Device | Skips | Rate/1k | Max HO / Work / Int / Late | Stages | Repro |', '|---:|---|---|---|---:|---:|---|---|---|');
+    for (const h of report.hotspots) {
+      const stages = (h.topStages || []).slice(0, 3).map((s) => `${s.name}:${s.maxMs ?? s.ms}ms`).join(', ') || '-';
+      const d = h.delaysMs || {};
+      const reproCmd = h.repro ? `\`${h.repro.cli}\`` : '-';
+      lines.push(`| ${h.rank} | \`${h.sig}\` · ${h.print} · ${h.chart} | ${h.primaryAction || '-'} | ${h.deviceLabel} | ${h.skips} | ${h.skipRatePer1kFrames} | ${d.handoverMax}/${d.frameWorkMax}/${d.intervalWorst}/${d.shownLateMax} ms | ${stages} | ${reproCmd} |`);
+    }
+  }
+
+  if (report.recentSkippedEpisodes?.length) {
+    lines.push('', '## Recent Skipped Episodes', '');
+    for (const ep of report.recentSkippedEpisodes.slice(0, 10)) {
+      const m = ep.metrics;
+      const stages = (ep.topStages || []).slice(0, 3).map((s) => `${s.name}:${s.ms}ms`).join(', ');
+      lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — **${m.skips} skips**/${m.frames}f, fps=${m.fps}/${m.hz}Hz, maxDelay=${m.maxDelayMs}ms${stages ? ` [${stages}]` : ''} → \`${ep.repro.cli}\``);
+    }
+  }
+
+  lines.push(
+    '',
+    '## Query Tips for Agents',
+    `- Full machine JSON: \`${report.service.endpoints.agentJson}\``,
+    `- Filter by device substring: \`${report.service.endpoints.agentJson}?deviceMatch=Pixel&window=24h\``,
+    `- Inspect single episode JSON: \`${report.service.endpoints.agentJson.replace('/agent.json', '/api/episodes/<id>')}\``,
+  );
+
+  return lines.join('\n') + '\n';
+}

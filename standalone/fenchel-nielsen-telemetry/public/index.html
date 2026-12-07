@@ -1065,6 +1065,7 @@
         <button id="refresh-now-btn" class="btn" type="button" title="Refresh now">↻ Refresh</button>
         <button id="theme-btn" class="btn" type="button" title="Toggle dark/light theme">◐ Light</button>
         <button id="copy-brief-btn" class="btn" type="button">Copy Perf Brief</button>
+        <button id="copy-agent-url-btn" class="btn" type="button" title="Copy machine-readable JSON URL for AI agents">Copy Agent URL</button>
         <button id="clear-data-btn" class="btn btn-danger" type="button">Clear Data</button>
         <a class="btn" href="https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html" target="_blank" rel="noopener">Open GH Pages ↗</a>
         <a class="btn" href="https://spacesheep.dev/@yaroslavvb/fenchel-nielsen" target="_blank" rel="noopener">Open Spacesheep ↗</a>
@@ -2432,6 +2433,17 @@
         } catch (err) {
           showToast(`Export failed: ${err.message}`);
         }
+      });
+
+      $('copy-agent-url-btn').addEventListener('click', async () => {
+        const origin = API_BASE || (location.origin && location.origin !== 'null' ? location.origin : PROD_API);
+        const p = buildFilterParams(false);
+        if (p.get('window') === '7d' && Array.from(p.keys()).length === 1) {
+          p.delete('window');
+        }
+        const qs = p.toString();
+        const agentUrl = `${origin}/agent.json${qs ? `?${qs}` : ''}`;
+        await copyText(agentUrl, 'Agent URL copied ✓');
       });
 
       $('clear-data-btn').addEventListener('click', openClearModal);
