@@ -101,12 +101,29 @@ float potential3Octave(vec2 p, float time) {
   return n1 + 0.5 * n2 + 0.25 * n3;
 }
 
+// 3-octave Kolmogorov-weighted curl potential without Nyquist grid noise (|u_m| ~ k^(-1/3))
+float potentialK41(vec2 p, float time) {
+  float n1 = gradNoisePeriodic(p, 15, time);
+  float n2 = gradNoisePeriodic(p * 2.0 + vec2(3.7, 7.1), 31, time * 1.5874);
+  float n3 = gradNoisePeriodic(p * 4.0 + vec2(11.3, 5.9), 63, time * 2.5198);
+  return n1 + 0.30 * n2 + 0.085 * n3;
+}
+
 vec2 curlNoise2(vec2 p, float time) {
   const float eps = 0.02;
   float py1 = potential3Octave(p + vec2(0.0, eps), time);
   float py0 = potential3Octave(p - vec2(0.0, eps), time);
   float px1 = potential3Octave(p + vec2(eps, 0.0), time);
   float px0 = potential3Octave(p - vec2(eps, 0.0), time);
+  return vec2(py1 - py0, px0 - px1) / (2.0 * eps);
+}
+
+vec2 curlNoiseK41(vec2 p, float time) {
+  const float eps = 0.02;
+  float py1 = potentialK41(p + vec2(0.0, eps), time);
+  float py0 = potentialK41(p - vec2(0.0, eps), time);
+  float px1 = potentialK41(p + vec2(eps, 0.0), time);
+  float px0 = potentialK41(p - vec2(eps, 0.0), time);
   return vec2(py1 - py0, px0 - px1) / (2.0 * eps);
 }
 `;
@@ -151,7 +168,17 @@ void main() {
     return;
   }
   if (uHasParent == 0) {
-    fragColor = vec4(0.0);
+    if (uForceInit == 0) {
+      ivec2 clamped = clamp(src, ivec2(0), uSize - 1);
+      vec4 edgeVal = texelFetch(uSelf, clamped, 0);
+      if (uIsVel == 0 && uChannelMode == 1) {
+        edgeVal.g = max(edgeVal.g, 1.0);
+        edgeVal.r = clamp(edgeVal.r, -edgeVal.g, edgeVal.g);
+      }
+      fragColor = edgeVal;
+    } else {
+      fragColor = vec4(0.0);
+    }
     return;
   }
   vec2 pUv = uParentOffset + uParentScale * vUv;
@@ -159,8 +186,8 @@ void main() {
   if (uIsVel == 1) {
     float spd = length(val.xy);
     if (spd > 1e-4 && uTurbFactor > 0.001) {
-      vec2 nc = (vUv * uSimSize + uNoiseOrigin) * 0.0625;
-      vec2 cn = curlNoise2(nc, uTime);
+      vec2 nc = (vUv * uSimSize + uNoiseOrigin) * 0.03125;
+      vec2 cn = curlNoiseK41(nc, uTime);
       val.xy += cn * (0.012 * spd * uTurbFactor);
     }
   } else {
@@ -414,6 +441,52 @@ void main() {
 }
 `;
 
+export const VEL_MEAN_FS = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv;
+uniform sampler2D uVelocity;
+uniform float uVelRange;
+out vec4 fragColor;
+void main() {
+  vec2 cellBase = vUv - vec2(0.0625);
+  vec2 sumV = vec2(0.0);
+  float sumE = 0.0;
+  for (int j = 0; j < 4; j++) {
+    float y = cellBase.y + (float(j) + 0.5) * 0.03125;
+    for (int i = 0; i < 4; i++) {
+      float x = cellBase.x + (float(i) + 0.5) * 0.03125;
+      vec2 v = texture(uVelocity, vec2(x, y)).xy;
+      sumV += v;
+      sumE += dot(v, v);
+    }
+  }
+  vec2 meanV = sumV * 0.0625;
+  float meanE = sumE * 0.0625;
+  float rng = max(uVelRange, 1e-4);
+  vec2 rg = 0.5 + 0.5 * clamp(meanV / rng, -1.0, 1.0);
+  float b = clamp(meanE / (rng * rng), 0.0, 1.0);
+  fragColor = vec4(rg, b, 1.0);
+}
+`;
+
+export const VEL_RENORM_FS = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv;
+uniform sampler2D uVelocity;
+uniform vec2 uSweep;
+uniform float uGain;
+uniform float uMaxVel;
+out vec4 fragColor;
+void main() {
+  vec2 vel = texelFetch(uVelocity, ivec2(gl_FragCoord.xy), 0).xy;
+  vec2 renorm = (vel - uSweep) * uGain;
+  renorm = clamp(renorm, vec2(-uMaxVel), vec2(uMaxVel));
+  fragColor = vec4(renorm, 0.0, 1.0);
+}
+`;
+
 export const CURL_FS = `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -451,6 +524,7 @@ uniform int uChannelMode;
 uniform vec2 uNoiseOrigin;
 uniform float uTime;
 uniform int uIsChild;
+uniform int uHasParent;
 uniform vec2 uParentOffset;
 uniform vec2 uParentScale;
 uniform float uVelDamp;
@@ -475,7 +549,7 @@ void main() {
   float confLen = length(confDelta);
   if (confLen > maxStep) confDelta *= maxStep / confLen;
 
-  // Shear + boundary/dye-gradient-triggered world-locked 2D curl-noise cascade
+  // Shear + boundary/dye-gradient-triggered world-locked K41 2D curl-noise cascade
   vec2 vL = texture(uVelocity, vUv - vec2(uTexelSize.x, 0.0)).xy;
   vec2 vR = texture(uVelocity, vUv + vec2(uTexelSize.x, 0.0)).xy;
   vec2 vB = texture(uVelocity, vUv - vec2(0.0, uTexelSize.y)).xy;
@@ -498,7 +572,7 @@ void main() {
     float ifaceGrad = 0.5 * (abs(phiR - phiL) + abs(phiT - phiB));
     float mixZone = clamp(1.0 - phiC * phiC, 0.0, 1.0) * smoothstep(0.05, 0.20, dC.g);
     float gradActivity = smoothstep(0.015, 0.28, shear * 1.5 + ifaceGrad * 1.6);
-    float childActivity = (uIsChild == 1) ? smoothstep(0.02, 0.30, mixZone + ifaceGrad * 2.5) : 0.0;
+    float childActivity = (uIsChild == 1) ? smoothstep(0.02, 0.26, mixZone * 1.2 + ifaceGrad * 2.8) : 0.0;
     activity = max(gradActivity, childActivity);
   } else {
     float dyeGrad = 0.5 * (length(dR - dL) + length(dT - dB));
@@ -510,7 +584,7 @@ void main() {
   vec2 cascadeDelta = vec2(0.0);
   if (activity > 0.0 && uCascadeAmp > 0.0) {
     vec2 nc = (vUv * uSimSize + uNoiseOrigin) * uCascadeFreq;
-    vec2 cn = curlNoise2(nc, uTime);
+    vec2 cn = curlNoiseK41(nc, uTime);
     cascadeDelta = cn * (activity * uCascadeAmp * uDtEddy);
     float cLen = length(cascadeDelta);
     if (cLen > maxStep) cascadeDelta *= maxStep / cLen;
@@ -518,7 +592,7 @@ void main() {
 
   vel += confDelta + cascadeDelta;
 
-  if (uIsChild == 1) {
+  if (uIsChild == 1 && uHasParent == 1) {
     vec2 r = 5.0 * uTexelSize;
     vec2 velSmooth = 0.2 * (
       vel +
@@ -663,6 +737,7 @@ vec4 applyChildDyeAnchorAndSharpen(
   float detailWeight,
   float turbFactor,
   int channelMode,
+  int hasParent,
   vec2 simSize,
   vec2 noiseOrigin,
   float time
@@ -676,51 +751,47 @@ vec4 applyChildDyeAnchorAndSharpen(
     texture(fieldTex, clamp(smoothUv + vec2(0.0, r.y), 0.0, 1.0)).rgb +
     texture(fieldTex, clamp(smoothUv - vec2(0.0, r.y), 0.0, 1.0)).rgb
   );
-  vec4 parentDye = sanitizeDye(sampleBicubicClamped(parentTex, pUv));
+  vec4 parentDye = hasParent == 1 ? sanitizeDye(sampleBicubicClamped(parentTex, pUv)) : vec4(val.rgb, 0.0);
   float pPhi = clamp(parentDye.r / max(parentDye.g, 1e-4), -1.0, 1.0);
-  float pPhiSharp = (channelMode == 1 && parentDye.g > 0.05) ? ((2.0 * pPhi) / (1.0 + pPhi * pPhi)) : pPhi;
+  float pPhiSharp = (channelMode == 1 && parentDye.g > 0.05) ? tanh(2.8 * pPhi) : pPhi;
   float phiSmooth = clamp(dyeSmooth.r / max(dyeSmooth.g, 1e-4), -1.0, 1.0);
   float phi = clamp(val.r / max(val.g, 1e-4), -1.0, 1.0);
 
-  bool insideAnchor = all(greaterThanEqual(vUv, vec2(0.04))) && all(lessThanEqual(vUv, vec2(0.96)));
-  if (insideAnchor) {
-    float alphaG = clamp(1.1 * dtEddy, 0.0, 0.14);
-    val.g = max(val.g + (parentDye.g - dyeSmooth.g) * alphaG, 0.0);
-    val.b = max(val.b + (parentDye.b - dyeSmooth.b) * alphaG, 0.0);
-    float alphaPhi = clamp(0.95 * dtEddy, 0.0, 0.12);
-    phi = clamp(phi + (pPhiSharp - phiSmooth) * alphaPhi, -1.0, 1.0);
-    val.r = phi * val.g;
+  if (hasParent == 1) {
+    bool insideAnchor = all(greaterThanEqual(vUv, vec2(0.04))) && all(lessThanEqual(vUv, vec2(0.96)));
+    if (insideAnchor) {
+      float alphaG = clamp(1.1 * dtEddy, 0.0, 0.14);
+      val.g = max(val.g + (parentDye.g - dyeSmooth.g) * alphaG, 0.0);
+      val.b = max(val.b + (parentDye.b - dyeSmooth.b) * alphaG, 0.0);
+      float alphaPhi = clamp(0.45 * dtEddy, 0.0, 0.055);
+      phi = clamp(phi + (pPhiSharp - phiSmooth) * alphaPhi, -1.0, 1.0);
+      val.r = phi * val.g;
+    }
   }
 
-  if (detailWeight <= 0.001) {
+  if (detailWeight <= 0.001 && hasParent == 1) {
     return val;
   }
 
+  float dw = hasParent == 1 ? detailWeight : 1.0;
   if (channelMode == 1) {
     if (val.g > 0.05) {
-      float ifaceMask = max(clamp(1.0 - phi * phi, 0.0, 1.0), 0.65 * clamp(1.0 - pPhi * pPhi, 0.0, 1.0));
-      float turbPert = 0.0;
-      if (turbFactor > 0.001 && ifaceMask > 0.01) {
-        vec2 nc = (vUv * simSize + noiseOrigin) * 0.125;
-        vec2 w = curlNoise2(nc * 0.5, time);
-        float f = sin(potential3Octave(nc + w * 0.65, time) * 4.5);
-        turbPert = f * (3.4 * turbFactor * detailWeight * dtEddy) * ifaceMask;
-      }
-      float hiPass = (phi - phiSmooth) * (1.6 * detailWeight * dtEddy) * (0.25 + 0.75 * turbFactor);
-      phi = clamp(phi + turbPert + hiPass, -1.0, 1.0);
+      // Cahn-Hilliard double-well steepening keeps bulk fluids crisp (+/-1) without high-k Nyquist jitter
+      float sharpWell = clamp(phi * (1.0 - phi * phi) * (11.5 * dtEddy * (0.25 + 0.75 * dw) * (0.20 + 0.80 * turbFactor)), -0.24, 0.24);
+      phi = clamp(phi + sharpWell, -1.0, 1.0);
       val.r = phi * val.g;
     }
-    val.b = clamp(val.b + (val.b - dyeSmooth.b) * (0.8 * detailWeight * dtEddy), 0.0, 1.5);
-  } else if (parentDye.g > 0.01) {
+    val.b = clamp(val.b + (val.b - dyeSmooth.b) * (0.45 * dw * dtEddy), 0.0, 1.5);
+  } else if (hasParent == 1 && parentDye.g > 0.01) {
     float mask = smoothstep(0.01, 0.10, parentDye.g);
     vec2 nc = (vUv * simSize + noiseOrigin) * 0.125;
-    vec2 w = curlNoise2(nc * 0.5, time);
-    float f = sin(potential3Octave(nc + w * 0.65, time) * 4.5);
+    vec2 w = curlNoiseK41(nc * 0.5, time);
+    float f = sin(potentialK41(nc + w * 0.65, time) * 4.5);
     float hiG = val.g - dyeSmooth.g;
     float hiB = val.b - dyeSmooth.b;
-    float modFactor = clamp(1.0 + f * (2.2 * detailWeight * dtEddy) * mask, 0.55, 1.65);
-    val.g = clamp(val.g * modFactor + hiG * (1.5 * detailWeight * dtEddy * mask), 0.0, max(parentDye.g * 2.5 + 0.1, 1.5));
-    val.b = clamp(val.b + hiB * (1.5 * detailWeight * dtEddy * mask), 0.0, 1.5);
+    float modFactor = clamp(1.0 + f * (2.2 * dw * dtEddy) * mask, 0.55, 1.65);
+    val.g = clamp(val.g * modFactor + hiG * (1.5 * dw * dtEddy * mask), 0.0, max(parentDye.g * 2.5 + 0.1, 1.5));
+    val.b = clamp(val.b + hiB * (1.5 * dw * dtEddy * mask), 0.0, 1.5);
     val.r = clamp(phi * val.g, -val.g, val.g);
   }
   return val;
@@ -743,6 +814,7 @@ uniform vec2 uDtInvDom;
 uniform vec2 uDyeTexelSize;
 uniform float uDissipation;
 uniform int uIsChild;
+uniform int uHasParent;
 uniform int uIsDye;
 uniform int uSharpen;
 uniform vec2 uParentOffset;
@@ -758,7 +830,7 @@ void main() {
   vec2 vel = texture(uVelocity, vUv).xy;
   vec2 uvBack = vUv - vel * uDtInvDom;
   vec4 result = texture(uSource, clamp(uvBack, 0.0, 1.0));
-  if (uIsChild == 1) {
+  if (uIsChild == 1 && uHasParent == 1) {
     float minC = min(uvBack.x, uvBack.y);
     float maxC = max(uvBack.x, uvBack.y);
     float outW = max(1.0 - smoothstep(0.0, 0.025, minC), smoothstep(0.975, 1.0, maxC));
@@ -774,7 +846,7 @@ void main() {
       vec2 pUv = uParentOffset + uParentScale * vUv;
       result = applyChildDyeAnchorAndSharpen(
         result, vUv, uvBack, uSource, uParent, pUv,
-        uDyeTexelSize, uDtEddy, uDetailWeight, uTurbFactor, uChannelMode,
+        uDyeTexelSize, uDtEddy, uDetailWeight, uTurbFactor, uChannelMode, uHasParent,
         uSimSize, uNoiseOrigin, uTime
       );
     }
@@ -801,6 +873,7 @@ uniform vec2 uDtInvDom;
 uniform vec2 uDyeTexelSize;
 uniform float uDissipation;
 uniform int uIsChild;
+uniform int uHasParent;
 uniform int uIsDye;
 uniform vec2 uParentOffset;
 uniform vec2 uParentScale;
@@ -847,7 +920,7 @@ void main() {
       vec2 pUv = uParentOffset + uParentScale * vUv;
       phi = applyChildDyeAnchorAndSharpen(
         phi, vUv, vUv, uPhiHat, uParent, pUv,
-        uDyeTexelSize, uDtEddy, uDetailWeight, uTurbFactor, uChannelMode,
+        uDyeTexelSize, uDtEddy, uDetailWeight, uTurbFactor, uChannelMode, uHasParent,
         uSimSize, uNoiseOrigin, uTime
       );
     }

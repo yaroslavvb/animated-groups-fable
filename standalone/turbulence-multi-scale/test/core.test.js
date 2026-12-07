@@ -80,7 +80,7 @@ test('zoomAtScreenPoint keeps world anchor fixed (< 1e-11) at zoom 500,000', () 
     const before = screenToWorld(cam, sx, sy, cssW, cssH);
     zoomAtScreenPoint(cam, 1.35, sx, sy, cssW, cssH);
     const after = screenToWorld(cam, sx, sy, cssW, cssH);
-    assert.equal(cam.zoom, 675_000);
+    assert.ok(Math.abs(cam.zoom - 675_000) < 1e-6);
     assert.ok(Math.hypot(after.x - before.x, after.y - before.y) < 1e-11);
 
     const beforeOut = screenToWorld(cam, sx, sy, cssW, cssH);
@@ -115,7 +115,15 @@ test('pinchTransform preserves world anchor (< 1e-11) at zoom 500,000 and handle
 
 test('panByScreenDelta and clampCamera keep viewport inside Level 0', () => {
   const cam = createCamera();
-  assert.deepEqual(cam, { cx: 0, cy: 0, zoom: 1.0 });
+  assert.deepEqual(cam, {
+    baseOctave: 0,
+    log2Zoom: 0,
+    relX: 0,
+    relY: 0,
+    cx: 0,
+    cy: 0,
+    zoom: 1.0,
+  });
 
   const cssW = 1000;
   const cssH = 500;
@@ -130,10 +138,12 @@ test('panByScreenDelta and clampCamera keep viewport inside Level 0', () => {
 
   cam.zoom = 9999999;
   clampCamera(cam, aspect);
-  assert.equal(cam.zoom, MAX_ZOOM);
+  assert.ok(Math.abs(cam.zoom - 9999999) < 1e-3);
+  assert.ok(cam.log2Zoom > Math.log2(MAX_ZOOM));
   cam.zoom = 0.1;
   clampCamera(cam, aspect);
   assert.equal(cam.zoom, MIN_ZOOM);
+  assert.equal(cam.log2Zoom, 0);
 });
 
 test('selectDisplayLevels guarantees full viewport coverage >= COV_MIN (1.06) across zoom 1..1,000,000', () => {
@@ -144,7 +154,9 @@ test('selectDisplayLevels guarantees full viewport coverage >= COV_MIN (1.06) ac
     assert.ok(sel.hi >= 0 && sel.hi < MAX_LEVELS);
     assert.ok(sel.lo >= 0 && sel.lo <= sel.hi);
     assert.equal(sel.viewLevel, sel.hi);
-    assert.equal(sel.maxActive, Math.min(MAX_LEVELS - 1, sel.hi + 1));
+    assert.equal(sel.maxActive, sel.hi + 2);
+    assert.equal(sel.minActive, Math.max(0, sel.hi - 2));
+    assert.ok(sel.maxActive - sel.minActive + 1 <= 5);
     assert.ok(sel.blend >= 0 && sel.blend <= 1);
     if (sel.hi === 0) assert.equal(sel.blend, 0);
 

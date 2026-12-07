@@ -103,6 +103,121 @@ function assertFluidHealthy(sharpness, stats, label, opts = {}) {
   );
 }
 
+function computeBartlettSlope(spectra, kMin = 4, kMaxCap = 32) {
+  if (!Array.isArray(spectra) || spectra.length === 0) return null;
+  const kBins = spectra[0]?.kBins || [];
+  const len = kBins.length;
+  if (len === 0) return null;
+  const avgPower = new Float64Array(len);
+  let valid = 0;
+  for (const sp of spectra) {
+    if (!sp?.power || sp.power.length < len) continue;
+    for (let i = 0; i < len; i++) avgPower[i] += sp.power[i];
+    valid++;
+  }
+  if (valid === 0) return null;
+  for (let i = 0; i < len; i++) avgPower[i] /= valid;
+
+  const kMax = Math.min(kMaxCap, Math.floor(len / 2));
+  const xs = [];
+  const ys = [];
+  for (let i = 0; i < len; i++) {
+    const k = kBins[i];
+    const p = avgPower[i];
+    if (k >= kMin && k <= kMax && p > 1e-30) {
+      xs.push(Math.log(k));
+      ys.push(Math.log(p));
+    }
+  }
+  if (xs.length < 2) return 0;
+  let sx = 0;
+  let sy = 0;
+  for (let i = 0; i < xs.length; i++) {
+    sx += xs[i];
+    sy += ys[i];
+  }
+  const mx = sx / xs.length;
+  const my = sy / ys.length;
+  let sxx = 0;
+  let sxy = 0;
+  for (let i = 0; i < xs.length; i++) {
+    const dx = xs[i] - mx;
+    sxx += dx * dx;
+    sxy += dx * (ys[i] - my);
+  }
+  return sxx > 1e-24 ? -sxy / sxx : 0;
+}
+
+function extractDeepMetrics(ms, sharp, st, samples = null) {
+  let activeLevels = ms.activeLevels ?? st.stats?.activeLevels ?? 0;
+  let glError = ms.glError ?? st.stats?.glError ?? -1;
+  let nanCount = ms.nanCount ?? sharp?.nanCount ?? 0;
+  let fracA = ms.split?.fracA ?? ms.fracA ?? 0;
+  let bimodality = ms.split?.bimodality ?? ms.bimodality ?? 0;
+  let fractalDim = ms.fractal?.dimension ?? ms.fractalDim ?? ms.dimension ?? 0;
+  let spectrumSlope = ms.spectrum?.slope ?? ms.spectrumSlope ?? ms.slope ?? 0;
+  let kurtosis = ms.intermittency?.kurtosis ?? ms.kurtosis ?? 0;
+
+  if (Array.isArray(samples) && samples.length > 0) {
+    let sFA = 0;
+    let sBimod = 0;
+    let sDf = 0;
+    let sKurt = 0;
+    let sCount = 0;
+    for (const s of samples) {
+      if (!s) continue;
+      sFA += s.split?.fracA ?? s.fracA ?? 0;
+      sBimod += s.split?.bimodality ?? s.bimodality ?? 0;
+      sDf += s.fractal?.dimension ?? s.fractalDim ?? s.dimension ?? 0;
+      sKurt += s.intermittency?.kurtosis ?? s.kurtosis ?? 0;
+      activeLevels = Math.max(activeLevels, s.activeLevels ?? activeLevels);
+      const ge = s.glError ?? 0;
+      glError = glError !== 0 ? glError : ge;
+      nanCount = Math.max(nanCount, s.nanCount ?? 0);
+      sCount++;
+    }
+    if (sCount > 0) {
+      fracA = sFA / sCount;
+      bimodality = sBimod / sCount;
+      fractalDim = sDf / sCount;
+      kurtosis = sKurt / sCount;
+    }
+    const bartlettSlope = computeBartlettSlope(samples.map((s) => s?.spectrum));
+    if (bartlettSlope !== null) spectrumSlope = bartlettSlope;
+  }
+
+  return {
+    log2Zoom: ms.log2Zoom ?? st.log2Zoom ?? st.cam?.log2Zoom ?? 0,
+    baseOctave: ms.baseOctave ?? st.baseOctave ?? st.cam?.baseOctave ?? 0,
+    viewLevel: ms.viewLevel ?? st.stats?.viewLevel ?? 0,
+    activeLevels,
+    glError,
+    nanCount,
+    fracA,
+    bimodality,
+    fractalDim,
+    spectrumSlope,
+    kurtosis,
+  };
+}
+
+function assertDeepScaleHealthy(m, label, minLog2Zoom) {
+  assert(m.log2Zoom >= minLog2Zoom - 0.1, `${label}: log2Zoom=${m.log2Zoom} < ${minLog2Zoom}`);
+  assert(m.activeLevels <= 7, `${label}: activeLevels=${m.activeLevels} > 7`);
+  assert(m.glError === 0, `${label}: glError=${m.glError}`);
+  assert(m.nanCount === 0, `${label}: nanCount=${m.nanCount}`);
+  assert(m.fracA >= 0.30 && m.fracA <= 0.70, `${label}: fracA=${m.fracA.toFixed(3)} outside [0.30, 0.70]`);
+  assert(m.bimodality > 0.55, `${label}: bimodality=${m.bimodality.toFixed(3)} <= 0.55`);
+  assert(
+    m.fractalDim >= 1.15 && m.fractalDim <= 1.65,
+    `${label}: fractalDim=${m.fractalDim.toFixed(3)} outside [1.15, 1.65]`
+  );
+  assert(
+    m.spectrumSlope >= 0.90 && m.spectrumSlope <= 2.25,
+    `${label}: spectrumSlope=${m.spectrumSlope.toFixed(3)} outside [0.90, 2.25]`
+  );
+}
+
 async function attachErrorListeners(page) {
   const errors = { console: [], page: [] };
   page.on('console', (msg) => {
@@ -500,6 +615,109 @@ async function main() {
     );
     report.desktop.boundaryZoomSlider = boundarySliderRes;
 
+    // 7b2. Play Dive button (#btn-dive) start, monotonic zoom + 50/50 split, clean stop
+    await page.evaluate(() => {
+      window.__turbulence.setConfig({ preset: 'mixing', flowSpeed: 2.15, paused: false });
+      window.__turbulence.setTrackEdge(true);
+      window.__turbulence.clear();
+      window.__turbulence.resetView();
+      window.__turbulence.stepFrames(60, 1 / 60);
+    });
+    await page.click('#btn-dive');
+    const playDiveRun = await page.evaluate(() => {
+      const btn = document.getElementById('btn-dive');
+      const started = window.__turbulence.state().diveActive;
+      const ariaStart = btn ? btn.getAttribute('aria-pressed') : null;
+      const samples = [];
+      for (let i = 0; i < 6; i++) {
+        const st = window.__turbulence.stepFrames(30, 1 / 60);
+        const ms = window.__turbulence.measureStatistics();
+        const sharp = window.__turbulence.sampleSharpness();
+        samples.push({
+          log2Zoom: st.log2Zoom ?? st.cam?.log2Zoom ?? 0,
+          fracA: ms.split?.fracA ?? ms.fracA ?? 0,
+          activeLevels: ms.activeLevels ?? st.stats?.activeLevels ?? 0,
+          glError: ms.glError ?? st.stats?.glError ?? -1,
+          nanCount: ms.nanCount ?? sharp.nanCount ?? 0,
+        });
+      }
+      return { started, ariaStart, samples };
+    });
+    assert(playDiveRun.started === true, `Expected diveActive === true after clicking #btn-dive`);
+    assert(playDiveRun.ariaStart === 'true', `Expected #btn-dive aria-pressed="true", got ${playDiveRun.ariaStart}`);
+    for (let i = 0; i < playDiveRun.samples.length; i++) {
+      const s = playDiveRun.samples[i];
+      if (i > 0) {
+        assert(
+          s.log2Zoom > playDiveRun.samples[i - 1].log2Zoom,
+          `Play dive log2Zoom did not rise monotonically at step ${i}: ${playDiveRun.samples.map((x) => x.log2Zoom).join(', ')}`
+        );
+      }
+      assert(
+        s.fracA >= 0.30 && s.fracA <= 0.70,
+        `Play dive fracA out of [0.30, 0.70] at step ${i}: ${s.fracA.toFixed(3)}`
+      );
+      assert(s.activeLevels <= 7, `Play dive activeLevels=${s.activeLevels} > 7`);
+      assert(s.glError === 0, `Play dive glError=${s.glError}`);
+      assert(s.nanCount === 0, `Play dive nanCount=${s.nanCount}`);
+    }
+    await page.click('#btn-dive');
+    const playDiveStop = await page.evaluate(() => {
+      const btn = document.getElementById('btn-dive');
+      const st0 = window.__turbulence.state();
+      const z0 = st0.log2Zoom ?? st0.cam?.log2Zoom ?? 0;
+      const st1 = window.__turbulence.stepFrames(10, 1 / 60);
+      const z1 = st1.log2Zoom ?? st1.cam?.log2Zoom ?? 0;
+      return {
+        diveActive: st0.diveActive,
+        ariaStop: btn ? btn.getAttribute('aria-pressed') : null,
+        z0,
+        z1,
+      };
+    });
+    assert(playDiveStop.diveActive === false, `Expected diveActive === false after second #btn-dive click`);
+    assert(playDiveStop.ariaStop === 'false', `Expected #btn-dive aria-pressed="false", got ${playDiveStop.ariaStop}`);
+    assert(
+      Math.abs(playDiveStop.z1 - playDiveStop.z0) < 1e-9,
+      `Play dive zoom continued changing after stop: ${playDiveStop.z0} -> ${playDiveStop.z1}`
+    );
+    report.desktop.playDive = { ...playDiveRun, stop: playDiveStop };
+
+    // 7b3. Unbounded deep-scale checks at log2Zoom = 65 (~3.7e19x) and log2Zoom = 1100 (~10^331x)
+    const sampleDeepAtLog2 = (log2Z) =>
+      page.evaluate((z) => {
+        window.__turbulence.setTrackEdge(true);
+        window.__turbulence.setLogZoom(z);
+        let st = window.__turbulence.stepFrames(120, 1 / 60);
+        const samples = [];
+        let ms = window.__turbulence.measureStatistics();
+        samples.push(ms);
+        for (let i = 0; i < 5; i++) {
+          st = window.__turbulence.stepFrames(3, 1 / 60);
+          ms = window.__turbulence.measureStatistics();
+          samples.push(ms);
+        }
+        const sharp = window.__turbulence.sampleSharpness();
+        return { st, ms, samples, sharp };
+      }, log2Z);
+
+    const deep65Raw = await sampleDeepAtLog2(65);
+    const deep65 = extractDeepMetrics(deep65Raw.ms, deep65Raw.sharp, deep65Raw.st, deep65Raw.samples);
+    assertDeepScaleHealthy(deep65, 'desktop-deep-L65', 65);
+    await page.screenshot({ path: path.join(shotsDir, '15-deep-L65.png') });
+    report.desktop.deep65 = deep65;
+
+    const deep1100Raw = await sampleDeepAtLog2(1100);
+    const deep1100 = extractDeepMetrics(deep1100Raw.ms, deep1100Raw.sharp, deep1100Raw.st, deep1100Raw.samples);
+    assertDeepScaleHealthy(deep1100, 'desktop-deep-L1100', 1100);
+    await page.screenshot({ path: path.join(shotsDir, '16-deep-L1100.png') });
+    report.desktop.deep1100 = deep1100;
+
+    await page.evaluate(() => {
+      window.__turbulence.resetView();
+      window.__turbulence.stepFrames(6, 1 / 60);
+    });
+
     // 7c. Continuous Zoom Smoothness Sweep (1.0x -> 32.0x over 90 frames) + octave filmstrip
     await page.evaluate(() => {
       window.__turbulence.setTrackEdge(false);
@@ -726,6 +944,10 @@ async function main() {
         `Mobile control button clipped or undersized: ${JSON.stringify(b)}`
       );
     }
+    assert(
+      mobileLayout.btns.some((b) => b.id === 'btn-dive'),
+      `Mobile control dock missing #btn-dive`
+    );
 
     const mob1x = await mPage.evaluate(() => {
       window.__turbulence.setConfig({ preset: 'mixing', flowSpeed: 1.65 });

@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>Turbulence Multi-Scale</title>
-<meta name="description" content="Real-time multi-scale WebGL2 Navier-Stokes explorer of the two-fluid laminar-to-turbulent boundary transition up to 1,000,000x zoom.">
+<meta name="description" content="Real-time infinite-zoom WebGL2 Navier-Stokes explorer of the two-fluid laminar-to-turbulent boundary transition with O(1) sliding octave hierarchy.">
 <style>/*__INLINE_CSS__*/</style>
 </head>
 <body>
-<canvas id="sim-canvas" aria-label="Interactive two-fluid laminar-to-turbulent simulation. Adjust speed, pinch or scroll up to 1,000,000x zoom onto the boundary." data-ss-comments="off"></canvas>
+<canvas id="sim-canvas" aria-label="Interactive two-fluid laminar-to-turbulent simulation. Adjust speed, pinch, scroll, or press Play to dive infinitely along the fluid boundary." data-ss-comments="off"></canvas>
 
 <div class="hud" aria-label="Simulation controls">
   <header class="hud-top-left">
@@ -20,7 +20,7 @@
         <span id="regime-text">Transitional · Re 1155</span>
       </span>
       <button type="button" class="badge-btn" id="badge-reset" title="Reset view to 1x (0 / R)" aria-label="Zoom and performance readout, click to reset view">
-        <span id="readout">1.0× · L0 · 60 fps</span>
+        <span id="readout">1.0× · L0 · 50/50 · 60 fps</span>
       </button>
     </div>
   </header>
@@ -43,13 +43,14 @@
 
         <div class="dock-card zoom-card" role="group" aria-label="Boundary Zoom">
           <div class="card-head">
-            <span class="card-label">Boundary Zoom</span>
+            <span class="card-label">Zoom</span>
+            <button type="button" class="dive-toggle" id="btn-dive" aria-pressed="false" title="Play infinite dive along the 50/50 fluid boundary (Z)">Play</button>
             <button type="button" class="edge-toggle is-active" id="btn-edge" aria-pressed="true" title="Keep camera centered on the nearest fluid interface while zooming (E)">Lock Edge</button>
-            <span class="card-val" id="zoom-val">1×</span>
+            <span class="card-val" id="zoom-val">1.0×</span>
           </div>
           <div class="zoom-controls">
             <button type="button" class="bar-btn icon-btn" id="zoom-out" title="Zoom out (-, hold for continuous)" aria-label="Zoom out">−</button>
-            <input type="range" class="zoom-slider" id="zoom-slider" min="0" max="2000" step="1" value="0" aria-label="Boundary zoom slider" title="Zoom onto fluid boundary (1× to 1,000,000×)">
+            <input type="range" class="zoom-slider" id="zoom-slider" min="0" max="2000" step="1" value="0" aria-label="Boundary zoom slider" title="Zoom onto fluid boundary (1× to 1,000,000×; press Play for infinite dive)">
             <button type="button" class="bar-btn icon-btn" id="zoom-in" title="Zoom in (+, hold for continuous)" aria-label="Zoom in">+</button>
             <button type="button" class="bar-btn" id="zoom-reset" title="Reset view to 1x (0 / R)">1×</button>
           </div>
@@ -102,6 +103,10 @@
         <label class="slider-row">
           <span class="row-head"><span>Cascade Detail</span><span class="val" id="val-cascadeDetail">1.00</span></span>
           <input type="range" id="ctrl-cascadeDetail" min="0" max="2.00" step="0.05" value="1.0">
+        </label>
+        <label class="slider-row">
+          <span class="row-head"><span>Dive Speed <small class="muted-note">(oct/s)</small></span><span class="val" id="val-diveSpeed">0.65</span></span>
+          <input type="range" id="ctrl-diveSpeed" min="0.20" max="1.60" step="0.05" value="0.65">
         </label>
         <label class="toggle-row">
           <span>Sharp MacCormack</span>
@@ -164,6 +169,28 @@
         </label>
       </section>
 
+      <section class="ctrl-section">
+        <div class="section-label">Infinite-Scale Statistics</div>
+        <div class="stats-panel" id="stats-panel">
+          <div class="stat-item">
+            <span class="stat-key">A / B Split</span>
+            <span class="stat-val" data-stat="split">50% / 50%</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-key">Fractal D<sub>f</sub> <small class="muted-note">(vs 4/3)</small></span>
+            <span class="stat-val" data-stat="fractalDim">—</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-key">Spectrum Slope <small class="muted-note">(vs 5/3)</small></span>
+            <span class="stat-val" data-stat="spectrumSlope">—</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-key">Bimodality</span>
+            <span class="stat-val" data-stat="bimodality">—</span>
+          </div>
+        </div>
+      </section>
+
       <section class="ctrl-section action-row">
         <button type="button" class="act-btn" id="act-burst">Pulse Edge</button>
         <button type="button" class="act-btn" id="act-clear">Reset Flow</button>
@@ -173,7 +200,7 @@
   </aside>
 
   <div class="hint-toast" id="hint-toast" role="status" aria-live="polite">
-    Pick a regime below · Drag Boundary Zoom to 1,000,000×
+    Press Play (Z) to dive infinitely along the 50/50 fluid boundary
   </div>
 </div>
 

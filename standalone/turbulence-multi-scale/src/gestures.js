@@ -1,10 +1,8 @@
 import {
-  MIN_ZOOM,
-  MAX_ZOOM,
   clampCamera,
-  viewportWorldSize,
-  screenToWorld,
-  zoomAtScreenPoint,
+  viewportLocalSize,
+  screenToLocal,
+  zoomByLog2AtScreenPoint,
   panByScreenDelta,
   pinchTransform,
 } from './math.js';
@@ -47,11 +45,10 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
   let lastClickMoved = false;
   let spaceDown = false;
 
-  // Smooth zoom spring, pan inertia/filter, continuous hold-zoom, boundary pan target, and reset animation state
-  const MAX_LOG_ZOOM = Math.log(MAX_ZOOM);
-  const zoomSpring = { active: false, targetLogZoom: Math.log(clamp(cam.zoom, MIN_ZOOM, MAX_ZOOM)), sx: 0, sy: 0, tau: 0.045 };
+  // Unbounded log2 zoom spring, pan inertia/filter, continuous hold-zoom, local boundary pan target, and reset animation state
+  const zoomSpring = { active: false, targetLog2Zoom: Math.max(0, cam.log2Zoom || 0), sx: 0, sy: 0, tau: 0.045 };
   const panRem = { x: 0, y: 0, tau: 0.028 };
-  const panTarget = { active: false, wx: 0, wy: 0, tau: 0.065 };
+  const panTarget = { active: false, relX: 0, relY: 0, baseOctave: cam.baseOctave || 0, tau: 0.065 };
   const holdZoom = { dir: 0, sx: 0, sy: 0 };
   let resetAnim = false;
 
@@ -63,7 +60,7 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
 
   function cancelAnimations() {
     zoomSpring.active = false;
-    zoomSpring.targetLogZoom = Math.log(clamp(cam.zoom, MIN_ZOOM, MAX_ZOOM));
+    zoomSpring.targetLog2Zoom = Math.max(0, cam.log2Zoom || 0);
     panRem.x = 0;
     panRem.y = 0;
     panTarget.active = false;
@@ -71,12 +68,12 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
     resetAnim = false;
   }
 
-  function pushZoomDelta(dLog, sx, sy, tau = 0.045) {
+  function pushZoomDelta(dLog2, sx, sy, tau = 0.045) {
     const sz = getSize();
     const cx = sx ?? (sz.cssW || 1) * 0.5;
     const cy = sy ?? (sz.cssH || 1) * 0.5;
-    const baseLog = zoomSpring.active ? zoomSpring.targetLogZoom : Math.log(clamp(cam.zoom, MIN_ZOOM, MAX_ZOOM));
-    zoomSpring.targetLogZoom = clamp(baseLog + dLog, 0, MAX_LOG_ZOOM);
+    const baseLog2 = zoomSpring.active ? zoomSpring.targetLog2Zoom : Math.max(0, cam.log2Zoom || 0);
+    zoomSpring.targetLog2Zoom = Math.max(0, baseLog2 + dLog2);
     zoomSpring.sx = cx;
     zoomSpring.sy = cy;
     zoomSpring.tau = tau;
@@ -102,24 +99,25 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
   function emitSplat(sx, sy, dxPx, dyPx, cssW, cssH, color) {
     if (dxPx === 0 && dyPx === 0) return;
     const aspect = cssW / Math.max(1, cssH);
-    const { w: vw, h: vh } = viewportWorldSize(aspect, cam.zoom);
-    const world = screenToWorld(cam, sx, sy, cssW, cssH);
+    const dOct = (cam.log2Zoom || 0) - (cam.baseOctave || 0);
+    const { w: vw, h: vh } = viewportLocalSize(aspect, dOct);
+    const local = screenToLocal(cam, sx, sy, cssW, cssH);
 
-    // World displacement scales inversely with cam.zoom (vw, vh already include 1 / cam.zoom).
-    // Convert px delta -> world impulse scaled by splatForce while keeping zoomed-in stirs fine.
+    // Local displacement scales inversely with 2^dOct (vw, vh already include 2^-dOct).
+    // Convert px delta -> local impulse scaled by splatForce while keeping zoomed-in stirs fine.
     const forceNorm = getSplatForce() / 6000;
-    const dWorldX = (dxPx / cssW) * vw;
-    const dWorldY = -(dyPx / cssH) * vh;
+    const dLocalX = (dxPx / cssW) * vw;
+    const dLocalY = -(dyPx / cssH) * vh;
     const velScale = 48.0 * forceNorm;
-    const vx = dWorldX * velScale;
-    const vy = dWorldY * velScale;
+    const vx = dLocalX * velScale;
+    const vy = dLocalY * velScale;
 
-    // World radius scaled inversely with cam.zoom
-    const radius = (getSplatRadius() * 0.09) / cam.zoom;
+    // Local radius scaled inversely with 2^dOct
+    const radius = getSplatRadius() * 0.09 * Math.min(vw, vh);
 
     onUserSplat({
-      x: world.x,
-      y: world.y,
+      x: local.x,
+      y: local.y,
       vx,
       vy,
       radius,
@@ -334,8 +332,8 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
 
     if (ev.ctrlKey) {
       lastCtrlWheelTime = now;
-      const dLog = clamp(-ev.deltaY * 0.0055, -0.35, 0.35);
-      pushZoomDelta(dLog, sx, sy, 0.025);
+      const dLog2 = clamp(-ev.deltaY * 0.0055 * Math.LOG2E, -0.5, 0.5);
+      pushZoomDelta(dLog2, sx, sy, 0.025);
       onInteract();
       return;
     }
@@ -360,7 +358,7 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
         ev.deltaMode !== 0 || (dx === 0 && Math.abs(dy) >= 48);
       if (isDiscreteWheel) {
         wheelState.kind = 'wheel-zoom';
-      } else if (cam.zoom > 1.005 || Math.abs(dx) > 0) {
+      } else if ((cam.log2Zoom || 0) > 0.007 || Math.abs(dx) > 0) {
         wheelState.kind = 'trackpad-pan';
       } else {
         wheelState.kind = 'trackpad-zoom';
@@ -373,11 +371,11 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
       panRem.y += -dy;
       onManualCameraMove();
     } else if (wheelState.kind === 'wheel-zoom') {
-      const dLog = clamp(-dy * 0.0018, -0.28, 0.28);
-      pushZoomDelta(dLog, sx, sy, 0.065);
+      const dLog2 = clamp(-dy * 0.0018 * Math.LOG2E, -0.4, 0.4);
+      pushZoomDelta(dLog2, sx, sy, 0.065);
     } else {
-      const dLog = clamp(-dy * 0.0022, -0.28, 0.28);
-      pushZoomDelta(dLog, sx, sy, 0.035);
+      const dLog2 = clamp(-dy * 0.0022 * Math.LOG2E, -0.4, 0.4);
+      pushZoomDelta(dLog2, sx, sy, 0.035);
     }
 
     onInteract();
@@ -403,7 +401,7 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
     if (Math.abs(factor - 1) < 1e-5) return;
 
     const { sx, sy } = toLocal(ev.clientX, ev.clientY);
-    pushZoomDelta(Math.log(factor), sx, sy, 0.025);
+    pushZoomDelta(Math.log2(factor), sx, sy, 0.025);
     onInteract();
   }
 
@@ -422,19 +420,23 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
   }
 
   function animateZoomBy(factor, sx, sy) {
-    pushZoomDelta(Math.log(factor), sx, sy, 0.065);
+    pushZoomDelta(Math.log2(Math.max(1e-6, factor)), sx, sy, 0.065);
   }
 
-  function setZoomSmooth(targetZoom, sx, sy) {
+  function setLogZoomSmooth(targetLog2Zoom, sx, sy) {
     const sz = getSize();
     const cx = sx ?? (sz.cssW || 1) * 0.5;
     const cy = sy ?? (sz.cssH || 1) * 0.5;
-    zoomSpring.targetLogZoom = clamp(Math.log(Math.max(MIN_ZOOM, targetZoom)), 0, MAX_LOG_ZOOM);
+    zoomSpring.targetLog2Zoom = Math.max(0, Number(targetLog2Zoom) || 0);
     zoomSpring.sx = cx;
     zoomSpring.sy = cy;
     zoomSpring.tau = 0.030;
     zoomSpring.active = true;
     resetAnim = false;
+  }
+
+  function setZoomSmooth(targetZoom, sx, sy) {
+    setLogZoomSmooth(Math.log2(Math.max(1, targetZoom)), sx, sy);
   }
 
   function startContinuousZoom(dir, sx, sy) {
@@ -449,13 +451,19 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
     holdZoom.dir = 0;
   }
 
-  function animatePanTo(wx, wy) {
+  function animatePanLocal(relX, relY, tau = 0.065) {
     panRem.x = 0;
     panRem.y = 0;
-    panTarget.wx = wx;
-    panTarget.wy = wy;
+    panTarget.relX = relX;
+    panTarget.relY = relY;
+    panTarget.baseOctave = cam.baseOctave || 0;
+    panTarget.tau = Math.max(0.01, tau || 0.065);
     panTarget.active = true;
     resetAnim = false;
+  }
+
+  function animatePanTo(wx, wy, tau = 0.065) {
+    animatePanLocal(wx, wy, tau);
   }
 
   function resetView() {
@@ -464,12 +472,21 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
     panTarget.active = false;
     holdZoom.dir = 0;
     zoomSpring.active = false;
-    if (Math.abs(cam.zoom - 1.0) < 1e-4 && Math.hypot(cam.cx, cam.cy) < 1e-5) {
-      const sz = getSize();
+    const sz = getSize();
+    const aspect = (sz.cssW || 1) / Math.max(1, sz.cssH || 1);
+    if (
+      (cam.baseOctave || 0) > 0 ||
+      (cam.log2Zoom || 0) > 21 ||
+      ((cam.log2Zoom || 0) < 1e-4 && Math.hypot(cam.relX || 0, cam.relY || 0) < 1e-5)
+    ) {
+      cam.baseOctave = 0;
+      cam.log2Zoom = 0;
+      cam.relX = 0;
+      cam.relY = 0;
       cam.cx = 0;
       cam.cy = 0;
       cam.zoom = 1.0;
-      clampCamera(cam, (sz.cssW || 1) / Math.max(1, sz.cssH || 1));
+      clampCamera(cam, aspect);
       resetAnim = false;
       onCameraChange();
       return;
@@ -486,38 +503,46 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
     let changed = false;
 
     if (holdZoom.dir !== 0) {
-      pushZoomDelta(holdZoom.dir * 1.35 * dtSafe, holdZoom.sx, holdZoom.sy, 0.035);
+      pushZoomDelta(holdZoom.dir * (1.35 * Math.LOG2E) * dtSafe, holdZoom.sx, holdZoom.sy, 0.035);
     }
 
     if (zoomSpring.active) {
       const k = 1 - Math.exp(-dtSafe / Math.max(0.005, zoomSpring.tau));
-      const logCur = Math.log(clamp(cam.zoom, MIN_ZOOM, MAX_ZOOM));
-      const logTgt = zoomSpring.targetLogZoom;
-      const delta = logTgt - logCur;
-      if (Math.abs(delta) < 2e-4) {
-        const targetZ = Math.exp(logTgt);
-        zoomAtScreenPoint(cam, targetZ / cam.zoom, zoomSpring.sx, zoomSpring.sy, cssW, cssH);
+      const log2Cur = Math.max(0, cam.log2Zoom || 0);
+      const log2Tgt = zoomSpring.targetLog2Zoom;
+      const delta = log2Tgt - log2Cur;
+      if (Math.abs(delta) < 3e-4) {
+        zoomByLog2AtScreenPoint(cam, log2Tgt - (cam.log2Zoom || 0), zoomSpring.sx, zoomSpring.sy, cssW, cssH);
         zoomSpring.active = false;
       } else {
-        const maxStep = 9.0 * dtSafe;
+        const maxStep = 13.0 * dtSafe;
         const step = Math.sign(delta) * Math.min(Math.abs(delta) * k, maxStep);
-        const nextZ = Math.exp(logCur + step);
-        zoomAtScreenPoint(cam, nextZ / cam.zoom, zoomSpring.sx, zoomSpring.sy, cssW, cssH);
+        zoomByLog2AtScreenPoint(cam, step, zoomSpring.sx, zoomSpring.sy, cssW, cssH);
       }
       changed = true;
     }
 
     if (panTarget.active) {
-      const kPan = 1 - Math.exp(-dtSafe / panTarget.tau);
-      cam.cx += (panTarget.wx - cam.cx) * kPan;
-      cam.cy += (panTarget.wy - cam.cy) * kPan;
-      if (Math.hypot(panTarget.wx - cam.cx, panTarget.wy - cam.cy) < 1e-4 / Math.max(1, cam.zoom)) {
-        cam.cx = panTarget.wx;
-        cam.cy = panTarget.wy;
+      if (panTarget.baseOctave !== (cam.baseOctave || 0)) {
         panTarget.active = false;
+      } else {
+        const kPan = 1 - Math.exp(-dtSafe / panTarget.tau);
+        const dOct = Math.max(0, (cam.log2Zoom || 0) - (cam.baseOctave || 0));
+        const dxPan = (panTarget.relX - cam.relX) * kPan;
+        const dyPan = (panTarget.relY - cam.relY) * kPan;
+        const maxPanStep = 0.20 * Math.pow(2, -dOct);
+        const panLen = Math.hypot(dxPan, dyPan);
+        const panScale = panLen > maxPanStep ? maxPanStep / panLen : 1;
+        cam.relX += dxPan * panScale;
+        cam.relY += dyPan * panScale;
+        if (Math.hypot(panTarget.relX - cam.relX, panTarget.relY - cam.relY) < 1e-4 * Math.pow(2, -dOct)) {
+          cam.relX = panTarget.relX;
+          cam.relY = panTarget.relY;
+          panTarget.active = false;
+        }
+        clampCamera(cam, aspect);
+        changed = true;
       }
-      clampCamera(cam, aspect);
-      changed = true;
     }
 
     if (Math.hypot(panRem.x, panRem.y) > 0.05) {
@@ -536,16 +561,26 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
     }
 
     if (resetAnim) {
-      const k = 1 - Math.exp(-14 * dtSafe);
-      const logCur = Math.log(clamp(cam.zoom, MIN_ZOOM, MAX_ZOOM));
-      cam.zoom = Math.exp(logCur * (1 - k));
-      cam.cx *= 1 - k;
-      cam.cy *= 1 - k;
-      if (Math.abs(cam.zoom - 1.0) < 5e-4 && Math.hypot(cam.cx, cam.cy) < 1e-4) {
+      if ((cam.baseOctave || 0) > 0) {
+        cam.baseOctave = 0;
+        cam.log2Zoom = 0;
+        cam.relX = 0;
+        cam.relY = 0;
         cam.cx = 0;
         cam.cy = 0;
         cam.zoom = 1.0;
         resetAnim = false;
+      } else {
+        const k = 1 - Math.exp(-14 * dtSafe);
+        cam.log2Zoom = Math.max(0, (cam.log2Zoom || 0) * (1 - k));
+        cam.relX *= 1 - k;
+        cam.relY *= 1 - k;
+        if (cam.log2Zoom < 5e-4 && Math.hypot(cam.relX, cam.relY) < 1e-4) {
+          cam.log2Zoom = 0;
+          cam.relX = 0;
+          cam.relY = 0;
+          resetAnim = false;
+        }
       }
       clampCamera(cam, aspect);
       changed = true;
@@ -571,7 +606,9 @@ export function attachFluidGestures(canvas, cam, getSize, callbacks) {
   return {
     stepAnimation,
     animateZoomBy,
+    animatePanLocal,
     animatePanTo,
+    setLogZoomSmooth,
     setZoomSmooth,
     startContinuousZoom,
     stopContinuousZoom,
