@@ -1,0 +1,415 @@
+// tiling.js — the PATTERN: the copies of a hyperbolic tile, made and gathered. Pure: no DOM.
+// It is The Folding's src/replicate.js and src/tiling3d.js in the hyperbolic plane.
+//
+// The tile D is a Dirichlet cell; its edge i is paired by D.edges[i].g, and D ∩ g(D) is that edge. By Poincaré's
+// polygon theorem the side pairings generate the group, and the tiling grows out of D across its own edges: the copy
+// across edge i of the copy h(D) is h g_i (D). Breadth first; layer k = the copies whose shortest word has k letters.
+// The copies shown are those whose middle lies within `rim` of the Poincaré disc's radius (fewer when that is more
+// than `copies`): toward the rim they are as many as one likes and as small.
+//
+// Each copy comes out of its parent h(D) by a rigid motion of hyperbolic SPACE from the identity to its side pairing,
+// carried by h — the motions of The Folding, in the Poincaré ball:
+//   rotation      turns about its cone point, over the paper (a hair above it)
+//   translation   slides along its axis, over the paper
+//   reflection    a half-turn of space about the mirror line, UNDER the paper: it comes up on the far side with its
+//                 back up (the sand side)
+//   glide         that half-turn while it slides along the axis, sunk by its own half-width
+// On the paper each of them ends as the side pairing itself, so the copies at rest are exactly the tiles g(D).
+//
+//   buildPlan(O, D, limits)       -> plan: { copies, layers, phases, T (seconds), stops }
+//   copyState(plan, c, tau)       -> { phase: 'hidden' | 'moving' | 'landed', s }
+//   placement(plan, c, s, out16)  the 4 x 4 isometry of space that puts the tile where copy c is at s in [0, 1]
+//   buildTiling(O, D, plan, opts) -> T: one mesh for all the copies;  mapTiling(T, u) fills it for the progress u
+//   planCaption(plan, tau)        the words for what acts at tau
+
+import { apply, mul, onSheet, dist, toDisc, rotationAbout, translationAlong, det, form } from './h2.js';
+import { embed, mul4, rotLine, liftAt } from './h3.js';
+import { PointIndex } from './kaleido.js';
+import { buildMesh } from './mesh.js';
+
+/** What is shown: copies whose middle is within `rim` of the disc's radius, at most `copies` of them. */
+export const LIMITS = Object.freeze({ rim: 0.99, copies: 9000 });
+/**
+ * Timing (seconds), as The Folding's REP_TIMING: in the first layer each zipper (and each mirror) moves alone, `first`
+ * s each; from the second layer on a layer moves at once, `next` s, then shorter by `decay` per layer down to `min`,
+ * and all of them together take at most `later` s.
+ */
+export const TIMING = Object.freeze({ first: 0.85, next: 0.9, decay: 0.82, min: 0.3, later: 5.4 });
+/** How high a copy that turns or slides over the paper is lifted while it moves, in tile sizes (sqrt of the area). */
+export const OVER = 0.014;
+const OVER_STEP = 0.22;
+/** A copy is in the picture once its motion has come this far (it lies on its parent before). */
+export const START_S = 1e-4;
+/** The outlines of the copies: drawn for a copy whose scale (1 − r²) is over OUTLINE[0], full from OUTLINE[1]; at most OUTLINE_MAX copies. */
+export const OUTLINE = Object.freeze([0.14, 0.42]), OUTLINE_MAX = 560;
+
+const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+
+/** The disc of the Poincaré picture that holds the hyperbolic disc about c of radius R: [x, y, radius]. */
+export function discOf(c, R) {
+  const d = Math.acosh(Math.max(1, c[2])), a = Math.tanh((d - R) / 2), b = Math.tanh((d + R) / 2);
+  const l = Math.hypot(c[0], c[1]) || 1, m = (a + b) / 2;
+  return [(c[0] / l) * m, (c[1] / l) * m, (b - a) / 2];
+}
+
+export function buildPlan(O, D, limits = {}) {
+  const lim = { ...LIMITS, ...limits }, n = D.edges.length;
+  const grow = (rim) => {
+    const index = new PointIndex(), copies = [];
+    const c0 = D.centre, d0 = toDisc(c0);
+    copies.push({ index: 0, g: [1, 0, 0, 0, 1, 0, 0, 0, 1], parent: -1, depth: 0, edge: -1, centre: c0.slice(), r: Math.hypot(d0[0], d0[1]), flip: 0 });
+    index.add(c0);
+    let layer = [0];
+    while (layer.length) {
+      const found = new Map();                                 // id of the centre -> the best way there
+      for (const a of layer) {
+        const h = copies[a];
+        for (let i = 0; i < n; i++) {
+          const g = mul(h.g, D.edges[i].g), c = onSheet(apply(g, c0)), d = toDisc(c), r = Math.hypot(d[0], d[1]);
+          if (r > rim) continue;
+          if (index.find(c) >= 0) continue;
+          const key = Math.round(c[0] * 1e5) + ',' + Math.round(c[1] * 1e5);
+          const was = found.get(key);
+          // the parent nearest the middle of the disc: the pattern grows outward
+          if (!was || h.r < copies[was.parent].r - 1e-9) found.set(key, { g, parent: a, edge: i, centre: c, r });
+        }
+      }
+      const next = [];
+      for (const f of found.values()) {
+        if (index.find(f.centre) >= 0) continue;
+        index.add(f.centre);
+        const id = copies.length;
+        copies.push({ index: id, g: f.g, parent: f.parent, depth: copies[f.parent].depth + 1, edge: f.edge, centre: f.centre, r: f.r, flip: det(f.g) < 0 ? 1 : 0 });
+        next.push(id);
+      }
+      layer = next;
+    }
+    return copies;
+  };
+  let rim = lim.rim, copies = grow(rim);
+  for (let it = 0; it < 12 && copies.length > lim.copies + 1; it++) {
+    // a smaller disc: the radius within which `copies` of them lie
+    const rs = copies.map((c) => c.r).sort((a, b) => a - b);
+    rim = Math.min(rim - 1e-4, rs[Math.min(rs.length - 1, lim.copies)]);
+    copies = grow(rim);
+  }
+  const layers = copies.reduce((k, c) => Math.max(k, c.depth), 0);
+  // ---- the phases: the first layer zipper by zipper (and mirror by mirror), then layer by layer ----------------------
+  const phases = [], T = TIMING;
+  const firstKeys = [];
+  for (const c of copies) {
+    if (c.depth !== 1) continue;
+    const e = D.edges[c.edge], key = e.kind === 'mirror' ? 'm' + c.edge : 'z' + e.cls;
+    if (!firstKeys.includes(key)) firstKeys.push(key);
+    c.phaseKey = key;
+  }
+  // the order of the first layer's phases: by the angle of the edge's middle round the tile, from the right (stable)
+  let t = 0;
+  for (const key of firstKeys) {
+    const members = copies.filter((c) => c.depth === 1 && c.phaseKey === key);
+    phases.push({ layer: 1, key, t0: t, t1: t + T.first, copies: members.map((c) => c.index), edge: members[0].edge });
+    t += T.first;
+  }
+  const later = [];
+  for (let k = 2; k <= layers; k++) later.push(Math.max(T.min, T.next * T.decay ** (k - 2)));
+  const sum = later.reduce((s, x) => s + x, 0), squeeze = sum > T.later ? T.later / sum : 1;
+  for (let k = 2; k <= layers; k++) {
+    const d = later[k - 2] * squeeze;
+    phases.push({ layer: k, key: 'layer' + k, t0: t, t1: t + d, copies: copies.filter((c) => c.depth === k).map((c) => c.index), edge: -1 });
+    t += d;
+  }
+  for (const ph of phases) for (const i of ph.copies) { copies[i].t0 = ph.t0; copies[i].t1 = ph.t1; copies[i].phase = phases.indexOf(ph); }
+  copies[0].t0 = copies[0].t1 = 0; copies[0].phase = -1;
+  const total = Math.max(t, 0.5);
+  // the bounding disc of every copy in the picture
+  for (const c of copies) c.disc = discOf(c.centre, D.radius);
+  return { O, D, copies, layers, phases, T: total, rim, stops: phases.slice(0, -1).map((ph) => ({ t: ph.t1 / total, label: '' })) };
+}
+
+export function copyState(plan, c, tau) {
+  if (c.index === 0) return { phase: 'landed', s: 1 };
+  if (tau <= c.t0) return { phase: 'hidden', s: 0 };
+  if (tau < c.t1) { const s = ease((tau - c.t0) / (c.t1 - c.t0)); return s > START_S ? { phase: 'moving', s } : { phase: 'hidden', s: 0 }; }
+  return { phase: 'landed', s: 1 };
+}
+
+/**
+ * The motion of a side pairing in the tile's own frame: the 4 x 4 isometry of space at s in [0, 1], from the identity
+ * to (on the paper) the pairing itself. `lift`: a height in hyperbolic units for a turn or a slide (0: in the paper).
+ */
+export function motionAt(D, edge, s, lift = 0, out = new Array(16)) {
+  const e = D.edges[edge], m = e.motion;
+  if (m.kind === 'rotation') {
+    embed(rotationAbout(m.centre, s * m.angle), out);
+  } else if (m.kind === 'translation') {
+    embed(translationAlong(m.base, m.dir, m.normal, s * m.length), out);
+  } else if (m.kind === 'reflection') {
+    // about the mirror line, the tile's side going DOWN: e.normal points into the tile
+    rotLine(e.normal, -Math.PI * s, out);
+    return out;
+  } else if (m.kind === 'glide') {
+    // the normal of the axis that points to the tile's middle, so that most of the tile goes down; then sunk by `dip`
+    const side = form(D.centre, m.normal) >= 0 ? 1 : -1, nn = [side * m.normal[0], side * m.normal[1], side * m.normal[2]];
+    const A = rotLine(nn, -Math.PI * s), B = embed(translationAlong(m.base, m.dir, m.normal, s * m.length));
+    mul4(A, B, out);
+    let dip = 0;
+    for (const v of D.verts) dip = Math.max(dip, Math.asinh(Math.abs(form(v, m.normal))));
+    const mid = onSheet(apply(translationAlong(m.base, m.dir, m.normal, s * m.length), D.centre));
+    mul4(liftAt(mid, -dip * Math.sin(Math.PI * s)), out, out);
+    return out;
+  } else { embed([1, 0, 0, 0, 1, 0, 0, 0, 1], out); return out; }
+  if (lift) {
+    const g = m.kind === 'rotation' ? rotationAbout(m.centre, s * m.angle) : translationAlong(m.base, m.dir, m.normal, s * m.length);
+    mul4(liftAt(onSheet(apply(g, D.centre)), lift), out, out);
+  }
+  return out;
+}
+
+/** Where copy c is at s: the isometry of space that carries the flat tile there (the parent's element, then the motion). */
+export function placement(plan, c, s, out = new Array(16)) {
+  if (c.index === 0) return embed([1, 0, 0, 0, 1, 0, 0, 0, 1], out);
+  const D = plan.D, parent = plan.copies[c.parent];
+  if (s >= 1) return embed(c.g, out);
+  const bump = Math.sin(Math.PI * s), size = Math.sqrt(D.area);
+  const lift = OVER * size * (1 + OVER_STEP * (c.index % 5)) * Math.sqrt(bump > 0 ? bump : 0);
+  const m = motionAt(D, c.edge, s, lift);
+  return mul4(embed(parent.g), m, out);
+}
+
+// ---- the mesh of the pattern -----------------------------------------------------------------------------------------
+// A copy near the rim is a few pixels wide; one in the middle is as large as the tile. So the copies do not share one
+// triangulation: each takes the coarsest of a ladder of meshes of the tile (mesh.js densities) whose straight triangle
+// edges stray from the true arcs of its outline by less than a tolerance (a share of the disc's radius; tighter for
+// the copies near the middle, which the eye sees from near while the first layers are made). The tile itself keeps
+// the mesh it is folded with (opts.tileMesh), so nothing moves when the fold hands over to the pattern.
+//
+// Copies of different meshes share no vertices along a zipper, and the coarser one's chords would leave slivers of
+// nothing against the finer one's arcs. So every mesh of the ladder is GROWN a hair: the vertices of its outline move
+// outward by a little more than the sagitta of its longest chord (a corner: along its bisector, as far as both of
+// its edges need, at most twice that). The copies then overlap by less than the tolerance, and an overlap shows
+// nothing: the print is the group's own, the same in both.
+
+/** The ladder of mesh densities (mesh.js), coarse to fine. */
+export const DENSITIES = Object.freeze([1, 2, 3, 4, 6, 8, 10, 14]);
+/**
+ * A copy's chords may stray from its arcs by TOLERANCE disc radii at the rim, and by that times max(NEAR, r) at the
+ * radius r of its middle. More vertices than MAX_VERTICES: the tolerance is loosened until they fit.
+ */
+export const TOLERANCE = 1e-3, NEAR = 0.35, MAX_VERTICES = 64000;
+/** A mesh of the ladder is grown by GROW times the sagitta (in hyperbolic length) of its longest chord. */
+export const GROW = 1.2;
+
+/** One mesh of the tile as the pattern uses it: its outline's chords, and (grow) its outline moved outward. */
+function makeLevel(D, M, grow) {
+  const nv = M.n, tri = M.tri, X0 = M.X, count = new Map();
+  for (let t = 0; t < tri.length; t += 3) for (let e = 0; e < 3; e++) {
+    const a = tri[t + e], b = tri[t + ((e + 1) % 3)], key = a < b ? a * nv + b : b * nv + a;
+    count.set(key, (count.get(key) || 0) + 1);
+  }
+  const ends = [];
+  for (const [key, c] of count) if (c === 1) ends.push(Math.floor(key / nv), key % nv);
+  // every chord of the outline: its two ends and the middle of its arc, on the hyperboloid
+  const ns = ends.length / 2, seg = new Float64Array(9 * ns);
+  let lmax = 0;
+  for (let i = 0; i < ns; i++) {
+    const a = 3 * ends[2 * i], b = 3 * ends[2 * i + 1], o = 9 * i;
+    const mx = X0[a] + X0[b], my = X0[a + 1] + X0[b + 1], mw = X0[a + 2] + X0[b + 2], q = Math.sqrt(mw * mw - mx * mx - my * my);
+    seg[o] = X0[a]; seg[o + 1] = X0[a + 1]; seg[o + 2] = X0[a + 2]; seg[o + 3] = X0[b]; seg[o + 4] = X0[b + 1]; seg[o + 5] = X0[b + 2];
+    seg[o + 6] = mx / q; seg[o + 7] = my / q; seg[o + 8] = mw / q;
+    lmax = Math.max(lmax, Math.acosh(Math.max(1, X0[a + 2] * X0[b + 2] - X0[a] * X0[b] - X0[a + 1] * X0[b + 1])));
+  }
+  let X = X0, uv = M.uv, delta = 0;
+  if (grow && ns) {
+    delta = (GROW * lmax * lmax) / 8;
+    X = Float64Array.from(X0); uv = Float32Array.from(M.uv);
+    for (const v of new Set(ends)) {
+      const x = [X0[3 * v], X0[3 * v + 1], X0[3 * v + 2]];
+      let ux = 0, uy = 0, uw = 0, k = 0;
+      for (const e of D.edges) if (Math.abs(form(x, e.normal)) < 1e-7 * (1 + x[2])) { ux -= e.normal[0]; uy -= e.normal[1]; uw -= e.normal[2]; k++; }
+      const len = Math.sqrt(Math.max(0, ux * ux + uy * uy - uw * uw));   // 1 on an edge, 2 sin(α/2) at a corner of angle α
+      if (!k || len < 1e-9) continue;
+      const d = k === 1 ? delta : Math.min((2 * delta) / len, 2 * delta), ch = Math.cosh(d), sh = Math.sinh(d) / len;
+      const y = onSheet([x[0] * ch + ux * sh, x[1] * ch + uy * sh, x[2] * ch + uw * sh]), q = toDisc(y);
+      X[3 * v] = y[0]; X[3 * v + 1] = y[1]; X[3 * v + 2] = y[2]; uv[2 * v] = q[0]; uv[2 * v + 1] = q[1];
+    }
+  }
+  return { density: M.density, mesh: M, nv, mt: tri.length / 3, tri, X, uv, X0, seg, ns, lmax, delta, copies: 0 };
+}
+
+/** How far the chords of a level's outline stray from its arcs in the copy g of the tile: disc radii. */
+export function strayOf(L, g) {
+  const A = L.seg;
+  let worst = 0;
+  for (let i = 0, o = 0; i < L.ns; i++, o += 9) {
+    let w = 1 / (1 + g[6] * A[o] + g[7] * A[o + 1] + g[8] * A[o + 2]);
+    const ax = (g[0] * A[o] + g[1] * A[o + 1] + g[2] * A[o + 2]) * w, ay = (g[3] * A[o] + g[4] * A[o + 1] + g[5] * A[o + 2]) * w;
+    w = 1 / (1 + g[6] * A[o + 3] + g[7] * A[o + 4] + g[8] * A[o + 5]);
+    const bx = (g[0] * A[o + 3] + g[1] * A[o + 4] + g[2] * A[o + 5]) * w, by = (g[3] * A[o + 3] + g[4] * A[o + 4] + g[5] * A[o + 5]) * w;
+    w = 1 / (1 + g[6] * A[o + 6] + g[7] * A[o + 7] + g[8] * A[o + 8]);
+    const mx = (g[0] * A[o + 6] + g[1] * A[o + 7] + g[2] * A[o + 8]) * w, my = (g[3] * A[o + 6] + g[4] * A[o + 7] + g[5] * A[o + 8]) * w;
+    const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy), d = l > 1e-300 ? Math.abs((mx - ax) * dy - (my - ay) * dx) / l : 0;
+    if (d > worst) worst = d;
+  }
+  return worst;
+}
+
+/**
+ * One mesh for all the copies of the plan (the tile first): positions for mapTiling to fill.
+ *   opts.tileMesh    the mesh the tile itself is drawn with (mesh.js; default: the finest of the ladder)
+ *   opts.tileDisc    [x, y, radius]: the frame the folded tile ends on (see below)
+ *   opts.densities, opts.tolerance, opts.vertices     the ladder, the tolerance and the most vertices (the constants)
+ * -> T = { plan, levels: [the tile's own mesh, then the ladder], level: Uint8Array (a copy's mesh), off: Uint32Array
+ *          (its first vertex), toff: Uint32Array (its first triangle),
+ *          n, m, pos, tri, uv, outlines: [{ copy, edge, kind, cls, X, out, shown, moving, under, alpha, first }],
+ *          frame, shown, u, tolerance }
+ */
+export function buildTiling(O, D, plan, opts = {}) {
+  const copies = plan.copies, K = copies.length;
+  const ladder = (opts.densities || DENSITIES).map((density) => makeLevel(D, buildMesh(O, D, { density, edgeStep: 0.06 }), true));
+  const fine = ladder[ladder.length - 1];
+  const own = makeLevel(D, opts.tileMesh || fine.mesh, false), all = [own, ...ladder];
+  const level = new Uint8Array(K), budget = opts.vertices || MAX_VERTICES;
+  let tol = opts.tolerance || TOLERANCE, n = 0;
+  for (let round = 0; round < 12; round++) {
+    n = own.nv;
+    for (let k = 1; k < K; k++) {
+      const c = copies[k], t = tol * Math.max(NEAR, c.r);
+      let li = 0;
+      while (li < ladder.length - 1 && strayOf(ladder[li], c.g) > t) li++;
+      level[k] = li + 1; n += ladder[li].nv;
+    }
+    if (n <= budget) break;
+    tol *= 1.3;
+  }
+  const off = new Uint32Array(K + 1), toff = new Uint32Array(K + 1);
+  let m = 0;
+  for (const L of all) L.copies = 0;
+  for (let k = 0; k < K; k++) { const L = all[level[k]]; off[k + 1] = off[k] + L.nv; m += L.mt; toff[k + 1] = m; L.copies++; }
+  const pos = new Float32Array(3 * n), tri = new Uint32Array(3 * m), uv = new Float32Array(2 * n);
+  for (let k = 0, o = 0; k < K; k++) {
+    const L = all[level[k]], b = off[k], t = L.tri;
+    uv.set(L.uv, 2 * b);
+    for (let i = 0; i < t.length; i++) tri[o + i] = t[i] + b;
+    o += t.length;
+  }
+  // outlines for the copies large enough to carry one, the nearest first. They fade with the copy's scale, and are
+  // gone where they stop (at the first copy left out, when there are more than OUTLINE_MAX). An edge two copies
+  // share is drawn once while both lie in the paper: by the nearer of the two (`dup`: the copy that draws it instead;
+  // the tile draws its own edges).
+  const order = copies.filter((c) => c.index > 0 && 1 - c.r * c.r > OUTLINE[0]).sort((a, b) => a.r - b.r);
+  const want = order.slice(0, OUTLINE_MAX), drawn = new Set(want.map((c) => c.index));
+  const s0 = order.length > OUTLINE_MAX ? Math.max(OUTLINE[0], 1 - order[OUTLINE_MAX].r ** 2) : OUTLINE[0], s1 = Math.max(OUTLINE[1], s0 + 0.06);
+  const keyOf = (q) => Math.round(q[0] * 2e4) + ',' + Math.round(q[1] * 2e4);
+  const at = new Map(copies.map((c) => [keyOf(c.centre), c.index]));
+  const outlines = [], rim = fine.mesh.boundary;
+  for (const c of want) {
+    const scale = 1 - c.r * c.r, alpha = Math.max(0, Math.min(1, (scale - s0) / (s1 - s0)));
+    const every = scale > 0.6 ? 1 : scale > 0.35 ? 2 : 4;
+    for (const b of rim) {
+      const k = b.piece.length, idx = [];
+      for (let i = 0; i < k; i += every) idx.push(i);
+      if (idx[idx.length - 1] !== k - 1) idx.push(k - 1);
+      const X = new Float64Array(3 * idx.length);
+      idx.forEach((i, j) => { X[3 * j] = b.X[3 * i]; X[3 * j + 1] = b.X[3 * i + 1]; X[3 * j + 2] = b.X[3 * i + 2]; });
+      const nb = at.get(keyOf(onSheet(apply(mul(c.g, D.edges[b.edge].g), D.centre))));
+      const o = nb === undefined ? null : copies[nb];
+      const dup = o && (o.index === 0 || (drawn.has(o.index) && (o.r < c.r - 1e-12 || (Math.abs(o.r - c.r) <= 1e-12 && o.index < c.index)))) ? o.index : -1;
+      outlines.push({ copy: c.index, edge: b.edge, kind: b.kind, cls: b.cls, X, out: new Float32Array(3 * idx.length), shown: false, moving: false, under: false, alpha, dup, first: c.depth === 1, state: -1 });
+    }
+  }
+  const state = new Int8Array(K).fill(-1);                    // what pos holds of each copy: −1 nothing, 0 hidden, 2 landed (1: moving, always redone)
+  // the discs the frame is made of: each copy's own, but the tile's may be given (opts.tileDisc: [x, y, radius], the
+  // frame the folded tile ends on) so the eye does not step where the fold hands over to the pattern
+  const discs = copies.map((c) => c.disc);
+  if (opts.tileDisc) discs[0] = [opts.tileDisc[0], opts.tileDisc[1], opts.tileDisc[2]];
+  return { O, D, plan, levels: all, level, off, toff, n, m, pos, tri, uv, outlines, state, discs, sOf: new Float32Array(K), frame: null, shown: 0, u: -1,
+    size: Math.sqrt(D.area), tolerance: tol };
+}
+
+const M16 = new Array(16);
+/** The pattern at the progress u (0 the tile alone, 1 every copy made): fills T.pos, the outlines and T.frame. */
+export function mapTiling(T, u) {
+  const { plan, levels, level, off, pos, state, discs, sOf } = T, copies = plan.copies, D = plan.D;
+  const tau = Math.max(0, Math.min(1, u)) * plan.T;
+  const hd = toDisc(D.centre);
+  let shown = 0, ext = 0;
+  for (let k = 0; k < copies.length; k++) {
+    const c = copies[k];
+    let code = 2, s = 1;                                      // copyState, without its object
+    if (k > 0) {
+      if (tau <= c.t0) { code = 0; s = 0; }
+      else if (tau < c.t1) { s = ease((tau - c.t0) / (c.t1 - c.t0)); if (s > START_S) code = 1; else { code = 0; s = 0; } }
+    }
+    sOf[k] = s;
+    if (code) shown++;
+    if (code !== 1 && state[k] === code) continue;
+    state[k] = code;
+    const L = levels[level[k]], X = L.X, nv = L.nv;
+    let o = 3 * off[k];
+    if (code === 0) { for (let v = 0; v < nv; v++, o += 3) { pos[o] = hd[0]; pos[o + 1] = hd[1]; pos[o + 2] = 0; } continue; }
+    if (code === 2) {
+      const g = c.g;
+      for (let v = 0; v < nv; v++, o += 3) {
+        const x = X[3 * v], y = X[3 * v + 1], w = X[3 * v + 2];
+        const k2 = 1 / (1 + g[6] * x + g[7] * y + g[8] * w);
+        pos[o] = (g[0] * x + g[1] * y + g[2] * w) * k2; pos[o + 1] = (g[3] * x + g[4] * y + g[5] * w) * k2; pos[o + 2] = 0;
+      }
+      continue;
+    }
+    const M = placement(plan, c, s, M16);
+    for (let v = 0; v < nv; v++, o += 3) {
+      const x = X[3 * v], y = X[3 * v + 1], w = X[3 * v + 2];
+      const k2 = 1 / (1 + M[12] * x + M[13] * y + M[15] * w);
+      pos[o] = (M[0] * x + M[1] * y + M[3] * w) * k2; pos[o + 1] = (M[4] * x + M[5] * y + M[7] * w) * k2; pos[o + 2] = (M[8] * x + M[9] * y + M[11] * w) * k2;
+    }
+  }
+  // the frame: a disc about a point that goes from the tile's middle to the disc's as the pattern grows; every copy
+  // counts by how far it has come (so the frame is continuous in u)
+  const reach = (c, cx, cy) => { const d = discs[c.index]; return Math.hypot(d[0] - cx, d[1] - cy) + d[2]; };
+  for (let k = 0; k < copies.length; k++) {
+    if (!state[k]) continue;
+    const c = copies[k], s = sOf[k], own = reach(c, 0, 0);
+    ext = Math.max(ext, c.parent < 0 || s >= 1 ? own : (1 - s) * reach(copies[c.parent], 0, 0) + s * own);
+  }
+  const e0 = reach(copies[0], 0, 0), q = e0 < 1 ? Math.max(0, Math.min(1, (ext - e0) / (1 - e0))) : 1;
+  const cx = discs[0][0] * (1 - q), cy = discs[0][1] * (1 - q);
+  let rad = 0;
+  for (let k = 0; k < copies.length; k++) {
+    if (!state[k]) continue;
+    const c = copies[k], s = sOf[k], own = reach(c, cx, cy);
+    rad = Math.max(rad, c.parent < 0 || s >= 1 ? own : (1 - s) * reach(copies[c.parent], cx, cy) + s * own);
+  }
+  T.frame = { center: [cx, cy, 0], radius: rad };
+  T.grown = q;
+  for (const L of T.outlines) {
+    const k = L.copy, code = state[k];
+    L.shown = code > 0 && !(code === 2 && L.dup >= 0 && state[L.dup] === 2); L.moving = code === 1;
+    if (!code) { L.state = 0; continue; }
+    if (code === 2 && L.state === 2) continue;
+    L.state = code;
+    const c = copies[k], M = placement(plan, c, code === 2 ? 1 : sOf[k], M16), p = L.X, o = L.out;
+    L.under = code === 1 && (D.edges[c.edge].motion.kind === 'reflection' || D.edges[c.edge].motion.kind === 'glide');
+    for (let i = 0, kk = p.length / 3; i < kk; i++) {
+      const x = p[3 * i], y = p[3 * i + 1], w = p[3 * i + 2], k2 = 1 / (1 + M[12] * x + M[13] * y + M[15] * w);
+      o[3 * i] = (M[0] * x + M[1] * y + M[3] * w) * k2; o[3 * i + 1] = (M[4] * x + M[5] * y + M[7] * w) * k2; o[3 * i + 2] = (M[8] * x + M[9] * y + M[11] * w) * k2;
+    }
+  }
+  T.shown = shown; T.u = u; T.tau = tau;
+  return T;
+}
+
+/** The words for what acts at tau: the first layer names its motion, the later ones their number. '' when nothing moves. */
+export function planCaption(plan, tau) {
+  if (!(tau > 0) || tau >= plan.T) return '';
+  const ph = plan.phases.find((p) => tau > p.t0 && tau <= p.t1);
+  if (!ph) return '';
+  if (ph.layer > 1) return `layer ${ph.layer} of ${plan.layers}`;
+  const m = plan.D.edges[ph.edge].motion;
+  if (m.kind === 'rotation') {
+    const order = Math.round((2 * Math.PI) / Math.abs(m.angle));
+    return order === 2 ? 'a half-turn about the cone point 2' : `turns by ±2π/${order} about the cone point ${order}`;
+  }
+  if (m.kind === 'translation') return 'a slide along its axis';
+  if (m.kind === 'reflection') return 'turns over its mirror, under the paper';
+  return 'a glide: turns over its axis while it slides';
+}

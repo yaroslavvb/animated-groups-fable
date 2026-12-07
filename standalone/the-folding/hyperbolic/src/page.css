@@ -1,0 +1,55 @@
+/* page.css — The Folding, hyperbolic: what its one-pane shell adds to The Folding's styles (../src/styles.css, which
+   hyperbolic/build.mjs puts in front of this file). Colours: only the variables of that file.
+   The rules for the stage and its controls name their ids: they must win over the two-pane rules of styles.css, the
+   phone's among them (.app:not([data-cut="under"]) …). */
+
+/* ---- header: the title and the orbifolds, one chip each -------------------------------------------------------- */
+.title-sub { font-weight: 500; color: var(--muted); }
+.orbs { flex: 0 1 auto; min-width: 0; display: flex; margin: 0 -2px 0 2px; }
+#orbifolds > .chip { flex: none; padding: 0 11px; font-size: 18px; line-height: 1; font-weight: 600; letter-spacing: 0.01em; }
+@media (max-width: 559px) {
+  .title-sub { display: none; }
+  #orbifolds > .chip { padding: 0 9px; font-size: 17px; }
+}
+@media (max-width: 369px) { #orbifolds > .chip { padding: 0 7px; font-size: 16px; } }
+
+/* ---- the stage: one pane, the cuts and the journey under it ---------------------------------------------------- */
+#stage {
+  gap: 0 var(--gap);
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) calc(var(--tap) + 6px);
+  grid-template-areas: "fold fold" "pctl fctl";
+}
+/* (container: none — the parent's .ctl-plane is an inline-size container, whose own width counts as zero: the cuts'
+   column, sized by its content here, would have no width at all) */
+#plane-controls { container: none; margin: 6px 6px 0 0; flex-flow: row nowrap; align-items: center; gap: 8px; }
+#fold-controls { margin: 6px 0 0; }
+#presets { flex: 0 1 auto; flex-wrap: nowrap; align-content: center; margin: 0 -4px; }
+#presets > .chip { flex: none; min-width: var(--tap); }
+.cut-k { flex: none; color: var(--muted); font-size: 13px; line-height: 16px; white-space: nowrap; }
+.app[data-fold="disc"] .cut-k { display: none; }
+#cut-note { max-width: 340px; }
+/* a window that cannot hold the cuts beside the journey: the cuts get a row of their own */
+@media (orientation: portrait), (max-width: 859px) {
+  #stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto calc(var(--tap) + 6px);
+    grid-template-areas: "fold" "pctl" "fctl";
+  }
+  #plane-controls { margin: 4px 0 0; flex-wrap: wrap; row-gap: 0; }
+  #presets { flex-wrap: wrap; }
+  #fold-controls { margin: 0; }
+  /* (flex and min-width — the parent's phone rule makes the note rigid, and its one line would run out of the window) */
+  #cut-note { flex: 1 1 100%; min-width: 0; max-width: none; padding: 4px 0 2px; }
+}
+/* a phone on its side: the caption sits beside the header (styles.css); the stage keeps its two rows */
+@media (orientation: landscape) and (max-height: 479px) {
+  #stage { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) calc(var(--tap) + 6px); grid-template-areas: "fold fold" "pctl fctl"; }
+  #plane-controls { margin: 6px 6px 0 0; flex-wrap: nowrap; }
+  #presets { flex-wrap: nowrap; }
+  #fold-controls { margin: 6px 0 0; }
+  #cut-note { flex: 0 1 auto; max-width: 260px; font-size: 13px; line-height: 16px; padding: 0; }
+}
+
+/* The words for what acts while the copies are made: the foot of the pane, as The Folding's own. */
+#fold-caption { bottom: 8px; }
