@@ -17,11 +17,11 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+# Two jobs, as GitHub's own Pages workflows have them. As one job (c6110262) every run failed at the last step:
+# the artifact was uploaded (768 MB) and a fraction of a second later deploy-pages asked for it and was told of
+# none ("No artifacts named github-pages were found for this workflow run"), four pushes in a row on 7 Dec 2026.
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout docs only
@@ -36,6 +36,13 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
