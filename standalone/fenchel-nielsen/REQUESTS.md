@@ -3374,3 +3374,14 @@ the picture, with its note, is where a view is chosen. README, "The views are ch
 
 → **His to judge:** that the key stays a question mark and does not show the view in front; its 38 px on a phone
 (the old key was 46).
+
+## Mon 7 Dec 2026, 10:46 and 11:40, his notes: Unfold's controls on the left, no reverse play; the key at the lower right
+
+> The whole unfolding thing where the buttons are on two sides, it's too awkward ... I should simplify it to only
+> have controls on the left. I already have a scrub bar. I don't need a reverse play button.
+
+> can you move the unfold button to lower right so that I can [reach] it on the phone?
+
+→ **Built** (Mon 7 Dec 2026). README, "Unfold: the key at the lower right, the strip's keys at the left".
+
+→ **His to judge:** Zip it up's strip still has a key at each end of its rail.

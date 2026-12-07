@@ -14236,11 +14236,11 @@ const gvLay = (pg, v) => pg.evaluate((v) => {
   const el = (id) => document.getElementById(id);
   const r = (id) => { const b = el(id).getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom, w: b.width, h: b.height }; };
   const hit = (id) => { const e = el(id); if (!e) return false; const b = e.getBoundingClientRect(); if (!(b.width > 0)) return false; const h = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!h && (h === e || e.contains(h)); };
-  const de = document.documentElement, root = el(v + 'view'), keys = v === 'unf' ? ['unf-fold', 'unf-next', 'unf-help'] : ['zip-back', 'zip-next', 'zip-help'];
+  const de = document.documentElement, root = el(v + 'view'), keys = v === 'unf' ? ['unf-next', 'unf-help'] : ['zip-back', 'zip-next', 'zip-help'], K = keys.length;
   const cap = el(v + '-cap'), cb = cap.getBoundingClientRect(), cs = getComputedStyle(cap);
   return {
     view: (v === 'unf' ? window.fn.unfold : window.fn.zip).state(),
-    stage: r('stage3'), root: r(v + 'view'), nav: r(v + '-nav'), back: r(keys[0]), rail: r(v + '-scrub'), next: r(keys[1]), help: r(keys[2]), zipKey: r('zip-open'),
+    stage: r('stage3'), root: r(v + 'view'), nav: r(v + '-nav'), back: K === 3 ? r(keys[0]) : null, rail: r(v + '-scrub'), next: r(keys[K - 2]), help: r(keys[K - 1]), zipKey: r('zip-open'), unfKey: el('unf-open').hidden ? null : r('unf-open'), foldKey: !!el('unf-fold'),
     inStage: !!root.parentElement && root.parentElement.id === 'stage3', hidden: root.hidden,
     over: de.classList.contains('unf-open') || de.classList.contains('zip-open'), held: getComputedStyle(de).overflowY === 'hidden',
     gone: ['zip-first', 'zip-close', 'zip-h', 'zip-title', 'unf-close', 'unf-reset', 'unf-h', 'unf-title', 'unf-stage'].filter((id) => el(id)),
@@ -14256,10 +14256,13 @@ const gvLay = (pg, v) => pg.evaluate((v) => {
 const gvInBox = (g) => !g.hidden && g.inStage && !g.over && !g.held && g.gone.length === 0 && ['left', 'top', 'right', 'bottom'].every((k) => Math.abs(g.root[k] - g.stage[k]) <= 1);
 /** The strip: one row at the foot of the box, right of the zipper and as high: a key back, the rail, a key on, the question mark. */
 const gvStrip = (g) => {
-  const s = g.stage, n = g.nav, row = [g.back, g.rail, g.next, g.help];
+  // (Unfold's strip since his note of Mon 7 Dec 2026, 10:46: its keys at the left, then the rail, and no key back;
+  //  the Unfold key stands right of either strip since his note of 11:40)
+  const s = g.stage, n = g.nav, row = g.back ? [g.back, g.rail, g.next, g.help] : [g.next, g.help, g.rail];
   return n.left >= s.left - 0.5 && n.right <= s.right + 0.5 && n.bottom <= s.bottom + 0.5 && s.bottom - n.bottom < 14 && Math.abs(n.h - 36) < 1.5
     && row.every((b, i) => (i === 0 || row[i - 1].right <= b.left + 1) && Math.abs(b.top - n.top) < 1.5 && Math.abs(b.h - 36) < 1.5)
-    && [g.back, g.next, g.help].every((b) => Math.abs(b.w - 36) < 1.5) && g.rail.w >= 60
+    && [g.back, g.next, g.help].every((b) => !b || Math.abs(b.w - 36) < 1.5) && g.rail.w >= 60
+    && (!g.unfKey || (n.right <= g.unfKey.left + 1 && Math.abs(g.unfKey.top - n.top) < 1.5 && Math.abs(g.unfKey.h - 36) < 1.5 && s.right - g.unfKey.right < 12))
     && g.zipKey.right <= n.left + 1 && Math.abs(g.zipKey.top - n.top) < 1.5 && Math.abs(g.zipKey.h - 36) < 1.5;
 };
 /** The keys on the Surface's corners: where they stand in the box, and whether a press reaches them. */
@@ -14290,7 +14293,7 @@ section('his note of Sun 6 Dec 2026, 17:23: Unfold stays in the Surface\'s box: 
   // sees the point of the page's space it lies on: px apart at most, over five points)
   const eye = () => P.evaluate(() => { let worst = 0; for (const p of [[0, 0, 0], [0.6, 0, 0], [0, 0.6, 0], [0, 0, 0.6], [-0.5, 0.3, -0.4]]) { const q = window.fn.unfold.probe(p), s = q && q.world ? window.fn.stage.project(q.world) : null; worst = Math.max(worst, q && q.screen && s ? Math.hypot(q.screen[0] - s.x, q.screen[1] - s.y) : 1e9); } return worst; });
   let c = await gvCorner(P);
-  ok(c.key === '2222' && c.unf && c.unf.hit && c.unf.top < 12 && c.unf.left < 12 && c.reset && c.reset.right < 12 && c.reset.top < 12 && c.unf.w >= 32 && c.unf.h >= 32 && c.text === '' && c.icon && /^Unfold/.test(c.name) && c.shut && c.pressed === 'false' && c.controls === 'unfview', 'on a flat surface a key stands at the Surface\'s upper left (his note of Sun 6 Dec 2026, 11:59: "The unfold button should be at the upper left in the surface visualizer"), the round arrow alone at the upper right: a folded sheet with no word beside it; "Unfold" is its name for a reader, and it says that nothing is open', `(${Math.round(c.unf ? c.unf.left : -1)} px from the left, ${Math.round(c.unf ? c.unf.top : -1)} from the top; "${c.name}")`);
+  ok(c.key === '2222' && c.unf && c.unf.hit && c.unf.bottom < 12 && c.unf.right < 12 && c.zip && c.zip.left < 12 && Math.abs(c.zip.bottom - c.unf.bottom) < 1.5 && c.reset && c.reset.right < 12 && c.reset.top < 12 && c.unf.w >= 36 && c.unf.h >= 36 && c.text === '' && c.icon && /^Unfold/.test(c.name) && c.shut && c.pressed === 'false' && c.controls === 'unfview', 'on a flat surface a key stands at the Surface\'s lower right (his note of Mon 7 Dec 2026, 11:40: "move the unfold button to lower right so that I can [reach] it on the phone"; it stood at the upper left since his note of Sun 6 Dec, 11:59), level with the zipper at the lower left and as large, the round arrow alone at the upper right: a folded sheet with no word beside it; "Unfold" is its name for a reader, and it says that nothing is open', `(${Math.round(c.unf ? c.unf.right : -1)} px from the right, ${Math.round(c.unf ? c.unf.bottom : -1)} from the foot; "${c.name}")`);
   ok(c.zip && c.zip.hit && c.zip.left < 12 && c.zip.bottom < 12 && c.zip.top > 100, 'Zip it up is at the lower left corner', `(${Math.round(c.zip ? c.zip.left : -1)} px from the left, ${Math.round(c.zip ? c.zip.bottom : -1)} from the foot)`);
   await P.evaluate(() => window.fn.setDecompose(true)); await waitFrames(P, 2);
   c = await gvCorner(P);
@@ -14313,7 +14316,7 @@ section('his note of Sun 6 Dec 2026, 17:23: Unfold stays in the Surface\'s box: 
   ok(u.open && u.id === '2222' && u.drawn && u.nonFinite === 0 && gvInBox(g) && g.hits.tab && g.hits.field && g.hits.reset, 'a tap opens it in the Surface\'s own box ("it would be nicer if the fold unfold would actually stay in the same view"): no view over the screen, no title and no Close key, the page not held, and the rest of the page within reach as it was', `(the box ${Math.round(g.root.w)} by ${Math.round(g.root.h)} px; left of the old view: ${g.gone.join(' ') || 'nothing'})`);
   ok(u.j === 0 && u.w === 0 && u.t === 1 && u.stop === 'surface' && u.lead === 'morph' && u.page === 1 && u.guest === 0 && same(u.frame, u.home) && eyeKept && g.under === '|', 'it opens on the page\'s own figure, in the page\'s own frame: nothing in the box has changed yet', `(the page's figure at ${u.page}, the sheet at ${u.guest}; the frame ${u.frame ? (u.frame.r / u.home.r).toFixed(4) : '?'} of the figure's own; the Surface's camera ${eye0 && eye1 ? (eye1.radius / eye0.radius).toFixed(4) : '?'} as wide as before the tap, ${eyeKept ? 'looking where it looked' : 'NOT as it was'})`);
   ok(g.pressed.unf === 'true' && g.pressed.zip === 'false' && g.hits.unf && g.hits.zip && g.guest === 'unf', 'the key that opened it stays where it is and shows as pressed; the zipper stays too');
-  ok(gvStrip(g) && g.words === '' && /^Fold/.test(g.names[0]) && /^Unfold/.test(g.names[1]) && g.names[2] === 'What Unfold does' && g.off[0] && !g.off[1] && u.fold === 'Fold' && u.next === 'Unfold' && !u.nextQuiet && u.ticks.filter((t) => t.main).map((t) => t.label).join(' | ') === 'surface | tile | pattern' && g.focus === 'unf-next' && g.capAway, 'one strip at the foot of the box, right of the zipper and as high, made of the page\'s keys: a key back (gray on the surface), the rail surface — tile — pattern, a key on, and a small question mark; no word on a key (each has its name for a reader), no sentence on the screen', `(the strip ${Math.round(g.nav.w)} by ${Math.round(g.nav.h)} px, its rail ${Math.round(g.rail.w)}; ${u.ticks.length} stops; the keyboard is on ${g.focus})`);
+  ok(gvStrip(g) && g.words === '' && !g.foldKey && /^Unfold/.test(g.names[0]) && g.names[1] === 'What Unfold does' && !g.off[0] && u.fold === '' && u.next === 'Unfold' && !u.nextQuiet && u.ticks.filter((t) => t.main).map((t) => t.label).join(' | ') === 'surface | tile | pattern' && g.focus === 'unf-next' && g.capAway, 'one strip at the foot of the box, between the zipper and the Unfold key and as high, made of the page\'s keys, all at its left (his note of Mon 7 Dec 2026, 10:46: "only have controls on the left. I already have a scrub bar. I don\'t need a reverse play button"): the key on, lit, a small question mark, then the rail surface — tile — pattern; no key back; no word on a key (each has its name for a reader), no sentence on the screen', `(the strip ${Math.round(g.nav.w)} by ${Math.round(g.nav.h)} px, its rail ${Math.round(g.rail.w)}; ${u.ticks.length} stops; the keyboard is on ${g.focus})`);
 
   // -- left alone it plays once, to the tile; on the way the page's figure gives way to the sheet
   const seen = [];
@@ -14330,14 +14333,18 @@ section('his note of Sun 6 Dec 2026, 17:23: Unfold stays in the Surface\'s box: 
   let st = await state(P);
   ok(u.stop === 'tile' && Math.abs(u.j - 0.5) < 1e-6 && u.t === 0 && u.tile === 0 && u.w === 1 && rising && steps >= 6 && u.nonFinite === 0, 'left alone, it unfolds by itself, once ("when I click it, it will just unfold"), and stops at the flat tile', `(${steps} places seen on the way, never back; ${u.leadSeconds} s for the figure to become the sheet, ${u.foldSeconds} s of fold)`);
   ok(mid.length >= 3 && both.length >= 1 && dom && last.page === 0 && last.guest === 1, 'the first leg is new ("transform from, uh, the sphere to the pillow"): the page\'s figure gives way to the sheet where it stands, the one fading as the other comes, and at the tile the sheet alone is in the box', `(${mid.length} places seen in the first leg, both pictures in ${both.length} of them)`);
-  ok(u.next === 'Tile' && !u.nextQuiet && u.fold === 'Fold' && !u.foldOff && /[&]unf=0\.5(&|$)/.test(st.address), 'at the tile the key on is the one that makes the tile\'s copies ("a way to go next and do the tile"), and the address names the place', `(${st.address})`);
+  ok(u.next === 'Tile' && !u.nextQuiet && /[&]unf=0\.5(&|$)/.test(st.address), 'at the tile the key on is the one that makes the tile\'s copies ("a way to go next and do the tile"), and the address names the place', `(${st.address})`);
   const strip = g.nav.top - g.root.top;
   ok(u.marks.length === 4 && u.marks.every((m) => m.order === 2 && !m.mirror && m.alpha >= 0.99 && m.x > 0 && m.x < u.box[0] && m.y > 0 && m.y < strip) && new Set(u.marks.map((m) => m.fill)).size === 4 && u.cones === 4 && u.edges >= 4, 'its four cone points carry the page\'s mark of a half-turn, each in its feature\'s colour, and stand in the box above the strip', `(${u.marks.map((m) => Math.round(m.x) + ',' + Math.round(m.y)).join(' ')}; the strip begins at ${Math.round(strip)} of ${u.box[1]} px)`);
   await P.tap('#unf-next'); await P.waitForFunction(() => window.fn.unfold.state().playing); await landed(); u = await us(); st = await state(P);
-  ok(u.stop === 'pattern' && u.j === 1 && u.shown === u.copies && u.copies === 23 && u.layers >= 2 && u.nextQuiet && !u.foldQuiet && u.frame.r > 2 * u.home.r && /[&]unf=1(&|$)/.test(st.address), 'the key on lays the copies down layer by layer, the eye backing away to hold them: the pattern; now the key back is the one that is lit', `(${u.copies} copies in ${u.layers} layers; the frame ${(u.frame.r / u.home.r).toFixed(2)} times the figure's own)`);
-  await P.tap('#unf-fold'); await P.waitForFunction(() => window.fn.unfold.state().playing); await landed(); st = await state(P);
+  ok(u.stop === 'pattern' && u.j === 1 && u.shown === u.copies && u.copies === 23 && u.layers >= 2 && !u.nextQuiet && u.frame.r > 2 * u.home.r && /[&]unf=1(&|$)/.test(st.address), 'the key on lays the copies down layer by layer, the eye backing away to hold them: the pattern; the key stays lit, to tile again', `(${u.copies} copies in ${u.layers} layers; the frame ${(u.frame.r / u.home.r).toFixed(2)} times the figure's own)`);
+  { // (back is the rail's: a drag from its right end to its left)
+    const rb = await P.evaluate(() => { const b = document.getElementById('unf-scrub').getBoundingClientRect(); return { l: b.left, r: b.right, y: b.top + b.height / 2 }; });
+    await P.mouse.move(rb.r - 9, rb.y); await P.mouse.down(); for (let k = 1; k <= 12; k++) { await P.mouse.move(rb.r - 9 - (rb.r - rb.l + 20) * k / 12, rb.y); await waitFrames(P, 1); } await P.mouse.up(); await waitFrames(P, 4);
+  }
+  await landed(); st = await state(P);
   g = await gvLay(P, 'unf'); u = g.view;
-  ok(u.stop === 'surface' && u.j === 0 && u.t === 1 && u.w === 0 && u.foldOff && u.next === 'Unfold' && u.shown <= 1 && u.page === 1 && u.guest === 0 && same(u.frame, u.home) && g.under === '|' && /[&]unf=0(&|$)/.test(st.address), 'the key back takes it all the way: the copies gather, the tile folds, the sheet closes, and it is the page\'s own figure again in its own frame', `(${st.address})`);
+  ok(u.stop === 'surface' && u.j === 0 && u.t === 1 && u.w === 0 && u.next === 'Unfold' && u.shown <= 1 && u.page === 1 && u.guest === 0 && same(u.frame, u.home) && g.under === '|' && /[&]unf=0(&|$)/.test(st.address), 'a drag of the rail to its left end takes it all the way back: the copies gather, the tile folds, the sheet closes, and it is the page\'s own figure again in its own frame', `(${st.address})`);
 
   // -- the rail stands anywhere; in the first leg both pictures are seen by one eye
   await P.evaluate(() => window.fn.unfold.to(0.25)); await waitFrames(P, 3); u = await us();
@@ -15788,6 +15795,45 @@ section('his note of Mon 7 Dec 2026, 11:29: the views are chosen with the questi
     await cx.close();
   }
 }, 8);
+
+section('his notes of Mon 7 Dec 2026, 10:46 and 11:40: Unfold\'s key at the lower right, its strip\'s keys at the left, no key back', async () => {
+  const geo = (pg) => pg.evaluate(() => {
+    const el = (id) => document.getElementById(id), g = el('stage3').getBoundingClientRect();
+    const box = (id) => { const e = el(id); if (!e || e.hidden || getComputedStyle(e).display === 'none') return null; const r = e.getBoundingClientRect(); if (!(r.width > 0)) return null; const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { l: r.left - g.left, t: r.top - g.top, r: g.right - r.right, b: g.bottom - r.bottom, w: r.width, h: r.height, hit: !!h && (h === e || e.contains(h)) }; };
+    const pop = el('unf-pop');
+    return { unf: box('unf-open'), zip: box('zip-open'), next: box('unf-next'), help: box('unf-help'), rail: box('unf-scrub'), nav: box('unf-nav'), znav: box('zip-nav'), fold: !!el('unf-fold'), note: pop.textContent.replace(/\s+/g, ' '), vw: innerWidth };
+  });
+  for (const [what, view] of [['a phone', GV_PHONE], ['a desk', { width: 1280, height: 860 }]]) {
+    const { ctx: xc, page: P } = await open(view, 'k=333&tab=surface', true, true);
+    await rest(P);
+    let g = await geo(P);
+    ok(g.unf && g.unf.hit && g.unf.r < 12 && g.unf.b < 12 && g.unf.w >= 36 && g.unf.h >= 36 && g.zip && g.zip.l < 12 && Math.abs(g.zip.b - g.unf.b) < 1.5, `on ${what} the Unfold key stands at the Surface\'s lower right, level with the zipper at the lower left ("so that I can [reach] it on the phone")`, `(${g.unf ? Math.round(g.unf.r) + ' px from the right, ' + Math.round(g.unf.b) + ' from the foot, ' + Math.round(g.unf.w) + ' px' : 'not there'})`);
+    await P.evaluate(() => window.fn.unfold.open(0.5)); await P.waitForFunction(() => window.fn.unfold.state().open); await waitFrames(P, 3);
+    g = await geo(P);
+    ok(!g.fold && g.next && g.help && g.rail && g.next.hit && g.help.hit && g.next.l < g.help.l && g.help.l + g.help.w <= g.rail.l + 1 && g.next.l < 0.25 * g.vw + 60 && g.zip.l + g.zip.w <= g.next.l + 1, `open: the strip\'s keys are all at its left, the key on and then the question mark, the rail after them, and there is no key back ("only have controls on the left ... I don\'t need a reverse play button")`, `(keys at ${g.next ? Math.round(g.next.l) : '-'} and ${g.help ? Math.round(g.help.l) : '-'} px, the rail from ${g.rail ? Math.round(g.rail.l) : '-'})`);
+    ok(g.unf && g.unf.hit && g.rail.l + g.rail.w <= g.unf.l + 1 && g.rail.w >= 100, 'the rail ends short of the Unfold key, which a press still reaches (it closes the view), and keeps a length worth dragging', `(the rail ${g.rail ? Math.round(g.rail.w) : 0} px)`);
+    ok(!/key back|◀/.test(g.note) && /or to go back/.test(g.note), 'the note under the question mark speaks of no key back: the rail goes back');
+    // (the way back, by the rail alone)
+    await P.evaluate(() => window.fn.unfold.to(1)); await waitFrames(P, 3);
+    const rb = await P.evaluate(() => { const b = document.getElementById('unf-scrub').getBoundingClientRect(); return { l: b.left, r: b.right, y: b.top + b.height / 2 }; });
+    await P.mouse.move(rb.r - 9, rb.y); await P.mouse.down(); for (let k = 1; k <= 10; k++) { await P.mouse.move(rb.r - 9 - (rb.r - rb.l + 20) * k / 10, rb.y); await waitFrames(P, 1); } await P.mouse.up(); await waitFrames(P, 4);
+    const u = await P.evaluate(() => window.fn.unfold.state());
+    ok(u.open && u.j === 0 && u.stop === 'surface' && u.next === 'Unfold' && !u.nextQuiet, 'a drag of the rail from the pattern to its left end is the way back: the surface again, and the key says Unfold', `(at ${u.j})`);
+    await P.click('#unf-open'); await P.waitForFunction(() => !window.fn.unfold.state().open); await waitFrames(P, 3);
+    await P.click('#zip-open'); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+    g = await geo(P);
+    ok(g.znav && g.unf && g.unf.hit && g.znav.l + g.znav.w <= g.unf.l + 1, 'Zip it up\'s strip ends short of the Unfold key too', `(the strip to ${g.znav ? Math.round(g.znav.l + g.znav.w) : '-'}, the key from ${g.unf ? Math.round(g.unf.l) : '-'})`);
+    await xc.close();
+  }
+  { // (a surface with no unfolding: no key, and the zipper's strip has the whole foot)
+    const { ctx: xc, page: P } = await open(GV_PHONE, 'k=o33&tab=surface', true, true);
+    await rest(P);
+    await P.click('#zip-open'); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+    const g = await geo(P);
+    ok(!g.unf && g.znav && g.znav.r < 12, 'on a surface that has no unfolding there is no key, and the zipper\'s strip runs to the box\'s right edge', `(${g.znav ? Math.round(g.znav.r) : '-'} px from it)`);
+    await xc.close();
+  }
+}, 6);
 
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');

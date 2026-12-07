@@ -212,15 +212,19 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     const foldPlays = playing && going === 'surface', nextPlays = playing && going === 'pattern';
     const attr = (node, k, v) => { if (v === null) { if (node.hasAttribute(k)) node.removeAttribute(k); } else if (node.getAttribute(k) !== v) node.setAttribute(k, v); };
     const solid = playing && going ? going : restLead();
-    attr(els.fold, 'data-state', foldPlays ? 'pause' : 'fold');
-    attr(els.fold, 'data-quiet', solid === 'surface' ? null : '');
-    const done = !foldPlays && j <= AT_STOP;
-    if (els.fold.disabled !== done) els.fold.disabled = done;
-    const foldSays = foldPlays ? 'Pause the folding' : 'Fold: gather the pattern onto the tile, and fold the tile back up into the surface';
-    attr(els.fold, 'aria-label', foldSays); attr(els.fold, 'title', foldPlays ? 'Pause' : 'Fold it back up');
+    // (the key back is gone from the page since his note of Mon 7 Dec 2026, 10:46: "I already have a scrub bar. I
+    //  don't need a reverse play button"; a host that still has one keeps it)
+    if (els.fold) {
+      attr(els.fold, 'data-state', foldPlays ? 'pause' : 'fold');
+      attr(els.fold, 'data-quiet', solid === 'surface' ? null : '');
+      const done = !foldPlays && j <= AT_STOP;
+      if (els.fold.disabled !== done) els.fold.disabled = done;
+      const foldSays = foldPlays ? 'Pause the folding' : 'Fold: gather the pattern onto the tile, and fold the tile back up into the surface';
+      attr(els.fold, 'aria-label', foldSays); attr(els.fold, 'title', foldPlays ? 'Pause' : 'Fold it back up');
+    }
     const onFold = j < a - AT_STOP;
     attr(els.next, 'data-state', nextPlays ? 'pause' : onFold ? 'unfold' : 'tile');
-    attr(els.next, 'data-quiet', solid === 'pattern' ? null : '');
+    attr(els.next, 'data-quiet', !els.fold || solid === 'pattern' ? null : '');   // (alone, it is the solid key)
     const nextSays = nextPlays ? 'Pause' : onFold ? 'Unfold the surface into its flat tile' : j >= 1 - AT_STOP ? 'Tile again: make the copies of the tile once more' : 'Tile: make the copies of the tile, the pattern';
     attr(els.next, 'aria-label', nextSays); attr(els.next, 'title', nextPlays ? 'Pause' : onFold ? 'Unfold' : j >= 1 - AT_STOP ? 'Tile again' : 'Tile');
     els.root.dataset.playing = playing ? '1' : '0';
@@ -316,7 +320,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     els.range.addEventListener('change', () => { if (!timeline.isPlaying()) rest(); });
     els.range.addEventListener('keyup', () => { if (!timeline.isPlaying()) rest(); });
     els.scrub.addEventListener('pointerdown', cancelHold);
-    els.fold.addEventListener('click', () => { cancelHold(); if (going === 'surface' && timeline.isPlaying()) pausePlay(); else playToward('surface'); });
+    if (els.fold) els.fold.addEventListener('click', () => { cancelHold(); if (going === 'surface' && timeline.isPlaying()) pausePlay(); else playToward('surface'); });
     els.next.addEventListener('click', () => { cancelHold(); if (going === 'pattern' && timeline.isPlaying()) pausePlay(); else playToward('pattern'); });
     help = createHelp(els.help, els.pop);
     // (the box changed its size: the renderer's canvas with it, and the room the strip asks for)
@@ -434,8 +438,8 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       const word = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
       return {
         open, id, j, t: state.t, tile: state.tile, w: state.w, a: lay.a, lam: L.lam, lead: place ? place.kind : 'none', fit: place ? place.err : 0, stop: stopOf(lay, j), playing: timeline.isPlaying(), holding: !!holdTimer, going, plays, draws,
-        fold: word(els.fold.dataset.state), next: word(els.next.dataset.state),
-        foldOff: !!els.fold.disabled, foldQuiet: els.fold.hasAttribute('data-quiet'), nextQuiet: els.next.hasAttribute('data-quiet'),
+        fold: els.fold ? word(els.fold.dataset.state) : '', next: word(els.next.dataset.state),
+        foldOff: els.fold ? !!els.fold.disabled : true, foldQuiet: els.fold ? els.fold.hasAttribute('data-quiet') : true, nextQuiet: els.next.hasAttribute('data-quiet'),
         shape: scene.group.shape, foldType: scene.group.fold, seconds: lay.seconds, foldSeconds: lay.fold, tileSeconds: lay.tile, leadSeconds: leadSecondsOf(place),
         print: scene.print ? scene.print.kind : '', nonFinite: scene.nonFinite, vertices: scene.n,
         edges: scene.edges.length, mirrors: scene.edges.filter((e) => e.mirror).length, cones: scene.cones.length,

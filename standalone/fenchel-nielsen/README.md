@@ -11145,10 +11145,53 @@ page's step. 28 that measured it (where it stood, its size, whether it was shown
 on the first whole run and are rewritten for the key under the picture and the row of three; the drawings are
 measured in the note's rows.
 
-The whole suite, on the mini, on top of main `d652cb49`: `node --test`, 995 of 995; `tools/check.mjs`, 1713 of 1717, and 17 more that the mini cannot judge (frame timing). Four fail: the two checks of the group's marks that fail on main, and two of timing (the handle's cuffs; the blurred frame's tiers on oo∗∗) that fail under the whole suite's load and pass with their sections alone. The 120 Hz run was skipped, at his word of 3 Dec.
+The whole suite, on the mini, on top of main `d652cb49`: `node --test`, 995 of 995; `tools/check.mjs`, 1713 of 1717, and 17 more that the mini cannot judge (frame timing). Four fail: the two checks of the group's marks that fail on main; one of timing (the handle's cuffs) that fails under the whole suite's load and passes with its section alone; and the check of a blurred frame's tiers on oo∗∗ ("lines stay round while the picture moves"), which fails on main `d652cb49` without this change as well (it passed on the tree before that push), so it is the rendering's. The commit's message says of that last one that it passes alone: that was wrong, I had not run it alone when I wrote it. The 120 Hz run was skipped, at his word of 3 Dec.
+
+**Live,** as commit `14d56420` (Mon 7 Dec 2026, pushed at 13:23): GitHub Pages served it byte for byte at 13:26,
+and against that address the switcher's section passed 11 of 11 and the views' 58 of 58. Spacesheep read back the
+same as the build.
+
+## Unfold: the key at the lower right, the strip's keys at the left (Mon 7 Dec 2026)
+
+> can you move the unfold button to lower right so that I can [reach] it on the phone?
+
+(His note of Mon 7 Dec 2026, 11:40, spoken.)
+
+> The whole unfolding thing where the buttons are on two sides, it's too awkward ... I should simplify it to only
+> have controls on the left. I already have a scrub bar. I don't need a reverse play button.
+
+(His note of Mon 7 Dec 2026, 10:46, spoken.)
+
+**What is built.**
+
+- **The Unfold key stands at the Surface's lower right,** level with the zipper at the lower left and as large
+  (36 px; it was 32 at the upper left, where his note of Sun 6 Dec had put it). The round arrow keeps the upper
+  right.
+- **Unfold's strip has its keys at the left:** the key on (Unfold, then Tile, then Tile again; Pause while it
+  runs), the question mark, then the rail. **The key back is gone**: the rail goes back. The key on is always the
+  lit one now, there being no other.
+- Either strip (Unfold's, Zip it up's) ends short of the Unfold key, which stays in reach to close the view. On a
+  surface with no unfolding there is no key and the zipper's strip runs to the edge as before.
+- The note under the question mark no longer speaks of a key back.
+
+### Choices of mine he has not judged
+
+- Zip it up's strip keeps its two keys, one at each end of the rail: his note was about unfolding, and a zip has
+  steps, where back is one step and not a place on a rail. Say the word and it gets the same order.
+- The question mark stands between the key and the rail, so that every key is at the left.
+- With the key back gone, nothing plays the folding backwards at its own pace: back is a drag of the rail.
+
+### Checks
+
+`tools/check.mjs`: a new section of 13 checks (a phone and a desk on 333; o33 for a surface without the key).
+The older sections of Unfold are rewritten where they pressed or measured the key back and the upper left corner.
+
+The whole suite, on the mini, on top of main `c6110262` (the other session pushed twice while this was checked; merged, and run again): `node --test`, 1000 of 1000; `tools/check.mjs`, 1726 of 1731, and 16 more that the mini cannot judge (frame timing). Five fail. Four fail on main without this change: the two checks of the group's marks, the blurred frame's tiers on oo∗∗, and, new with main's `73a4b276`, a check of Play ("with the line upright the slide needs no lead again"). The fifth is one of timing (fingers that close and let go), which passed with its section alone. Main then moved once more (`fac625cd`, the rendering's); on top of it only the sections this change touches were run again, 159 of 159, and the unit suite on the Intel (1002 of 1003: a test of frame timing that fails there under load). The 120 Hz run was skipped, at his word of 3 Dec.
 
 ## Choices of mine he has not judged
 
+- Unfold's strip (Mon 7 Dec 2026): Zip it up's strip keeps a key at each end of its rail. The list is in that
+  section.
 - The views' switcher (Mon 7 Dec 2026): the key stays a question mark; 38 px on a phone. The list is in that
   section.
 - The sheets' pull down (Mon 7 Dec 2026): how far a pull must go, the arrow at the head of the kinds, how thin
