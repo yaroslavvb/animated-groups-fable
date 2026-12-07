@@ -5,8 +5,14 @@ import assert from 'node:assert/strict';
 import {
   UNFOLD_IDS, canUnfold, buildUnfold, mapUnfold, unfoldLines, unfoldMarkers, paperOf, tilingOf, mapTiling,
   tilingLines, tilingMarkers, layoutOf, wordsAt, lineScale, tagOf, labelFade, stateOf, journeyOf, DAY_LOOK,
+  pageLook, PAGE_MIRROR, PAGE_SEAMS, PRINT_TONE, seenTop, unfoldPoints, placeOnFigure, mapLead, leadLook, leadSecondsOf,
+  LEAD_SECONDS, FADE_SECONDS, STAND_IN, stateWithLead, frameFor, frameOverPattern, eyeOverPattern, EYE_PACE, eyeFor,
+  fit2, qmul, quatOfFrame,
 } from '../src/unfold.js';
 import { EUCLID_WALLPAPERS } from '../src/euclidean.js';
+import { makeModel, piecesOf, cutsOf, featuresOf } from '../src/model.js';
+import { build, pose } from '../src/figure.js';
+import { COLORS } from '../src/signature.js';
 
 const KALEIDO = ['*2222', '*333', '*442', '*632'];
 const scenes = new Map();
@@ -17,6 +23,44 @@ const extent = (pos) => {
   return hi.map((h, k) => h - lo[k]);
 };
 const finite = (a) => { for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) return false; return true; };
+
+// ---- for the page's look and the first leg (his notes of Sun 6 Dec 2026) -------------------------------------------
+/** The ball with spikes that becomes the pillow; the others' figures are faded to. */
+const MORPH = ['2222', '333', '442', '632'];
+/** The colours page.js hands the Surface's stage by day. */
+const THEME = { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16] };
+/** The room the view asks round the picture on a desk (unfoldview.js, roomWanted). */
+const ROOM = 1.16;
+const figures = new Map(), places = new Map();
+/** The page's own figure of a flat surface as the Surface shows it, and its features: what page.js hands the view. */
+const figureOf = (id) => {
+  if (!figures.has(id)) {
+    const m = makeModel(id), view = { orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) };
+    figures.set(id, { pose: pose(build(view), view), feats: featuresOf(m) });
+  }
+  return figures.get(id);
+};
+const placeOf = (id) => { if (!places.has(id)) places.set(id, placeOnFigure(sceneOf(id), figureOf(id))); return places.get(id); };
+const near = (a, b, eps) => Math.abs(a - b) <= eps;
+const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+/** How far two frames are apart, as the eye sees it: the change of size and the shift, as shares of the frame. */
+const apart = (p, q) => Math.abs(Math.log(q.r / p.r)) + dist3(p.c, q.c) / q.r;
+/** How far the points reach in a frame, as a share of its radius. */
+const reachOf = (pl, f, pos, n) => {
+  const c = pl.toFold(f.c), R = f.r / pl.sc;
+  let m = 0;
+  for (let o = 0; o < 3 * n; o += 3) m = Math.max(m, Math.hypot(pos[o] - c[0], pos[o + 1] - c[1], pos[o + 2] - c[2]));
+  return m / R;
+};
+/** The scrubber at j as the view frames it: { f: the frame, pos, n: the points it has to hold (none past the tile), pad }. */
+const framedAt = (id, L, j) => {
+  const S = sceneOf(id), pl = placeOf(id), st = stateWithLead(L, j), smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+  if (st.t === 0 && st.tile > 0) return { f: frameOverPattern(S, pl, ROOM, st.tile), pos: null, n: 0, pad: ROOM, st };
+  if (st.w < 1) mapLead(S, pl, st.w); else mapUnfold(S, st.t);
+  const pad = 1 + (ROOM - 1) * smooth(st.w);
+  return { f: frameFor(pl, S.pos, S.n, pad), pos: S.pos, n: S.n, pad, st };
+};
 
 test('the seventeen wallpaper groups, and no other surface, can be unfolded', () => {
   assert.equal(UNFOLD_IDS.length, 17);
@@ -125,19 +169,54 @@ test('the lines: seams in colour, mirrors in ink that can be the night\'s, all f
   assert.ok(lineScale(390, 500) > 0 && lineScale(1280, 700) >= lineScale(390, 500));
 });
 
-test('the paper is The Folding\'s print: Paisley, teal in front and sand behind', () => {
+test('the paper: The Folding\'s print; in the page\'s look the side the closed surface shows is the figure\'s outside', () => {
+  const look = pageLook(THEME, false), night = pageLook(THEME, true);
+  assert.deepEqual(look.outside[0], THEME.front);
+  assert.deepEqual(look.inside[0], THEME.back);
+  for (const pair of [look.outside, look.inside]) pair[1].forEach((c, i) => assert.ok(near(c, pair[0][i] * PRINT_TONE, 1e-12), 'the second tone is the first, a little darker'));
+  assert.ok(PRINT_TONE > 0.8 && PRINT_TONE < 0.95, 'a quiet print');
+  assert.deepEqual(look.mirror, PAGE_MIRROR);
+  assert.equal(look.ink, THEME.ink);
+  assert.equal(look.seams.length, PAGE_SEAMS.length);
+  // (a flat surface has four features at most, and they take the palette's first four colours)
+  for (const seam of PAGE_SEAMS) for (const c of COLORS.slice(0, 4)) assert.ok(dist3(seam, rgbOf(c)) > 0.15, 'no seam in a colour that a feature has');
+  for (const seam of PAGE_SEAMS) for (const c of [THEME.front, THEME.back]) assert.ok(dist3(seam, c) > 0.2, 'every seam stands off the sheet');
+  assert.ok(night.seams.every((c, i) => c.every((x, k) => x >= look.seams[i][k])), 'by night the seams are lighter');
+  const sand = [];
   for (const id of UNFOLD_IDS) {
     const S = sceneOf(id);
     assert.ok(S.print && S.print.kind === 'shapes', `${id}: Paisley`);
+    // with no look: The Folding's own paper, teal in front and sand behind
     const a = paperOf(S, 1), b = paperOf(S, 0);
     for (const p of [a, b]) {
       assert.ok(p.key && p.style.print && p.style.opacity > 0.9, id);
       assert.ok(p.style.printFront.length === 2 && p.style.printBack.length === 2, id);
       for (const c of [...p.style.printFront, ...p.style.printBack]) assert.ok(c.length === 3 && c.every((x) => x >= 0 && x <= 1), id);
     }
-    assert.ok(b.style.printFront[0][2] > b.style.printFront[0][0], `${id}: the flat tile's front is teal`);
+    assert.ok(b.style.printFront[0][2] > b.style.printFront[0][0], `${id}: The Folding's flat tile is teal in front`);
+    // with the page's look: whichever side of the sheet the closed surface shows is teal, as the page's figure is
+    assert.ok(S.seenTop < 0.1 || S.seenTop > 0.9, `${id}: the closed surface shows one side of its sheet (${S.seenTop})`);
+    mapUnfold(S, 1);
+    assert.equal(seenTop(S), S.seenTop, `${id}: measured on the closed surface`);
+    const c1 = paperOf(S, 1, look, 1), c0 = paperOf(S, 0, look, 1);
+    const shown = S.seenTop > 0.5 ? c1.colours.printFront : c1.colours.printBack, hidden = S.seenTop > 0.5 ? c1.colours.printBack : c1.colours.printFront;
+    assert.deepEqual(shown[0], THEME.front, `${id}: closed, the side that shows is the figure's outside`);
+    assert.deepEqual(hidden[0], THEME.back, `${id}: and the other side its inside`);
+    assert.ok(near(shown[1][0], THEME.front[0] * PRINT_TONE, 1e-12), `${id}: the print's second tone`);
+    if (dist3(c0.colours.printFront[0], THEME.back) < 1e-12) sand.push(id);
+    else assert.deepEqual(c0.colours.printFront[0], THEME.front, `${id}: a flat tile is teal or sand`);
+    // the print comes in by degrees: none of it at tone 0, and the print itself is handed over once
+    const plain = paperOf(S, 1, look, 0), half = paperOf(S, 1, look, 0.5);
+    assert.deepEqual(plain.colours.printFront[0], plain.colours.printFront[1], `${id}: one colour at tone 0`);
+    assert.ok(new Set([plain.key, half.key, c1.key, c0.key, a.key]).size >= 4, `${id}: a key for each look`);
+    assert.ok(plain.printKey === c1.printKey && c0.printKey === c1.printKey && c1.style.print, `${id}: one print`);
+    mapUnfold(S, 0);
+    assert.equal(seenTop(S), 1, `${id}: a flat tile shows its top`);
   }
+  // The tile of a surface that closes over the top of its sheet lies inside up: the seams open toward the eye.
+  assert.deepEqual(sand.sort(), ['o', '2222', '**', 'xx', '333', '22*', '2*22', '442', '632', '3*3', '4*2'].sort());
   assert.equal(buildUnfold('2222', { pattern: 'none' }) && buildUnfold('2222', { pattern: 'none' }).print, null);
+  assert.ok(paperOf(buildUnfold('2222', { pattern: 'none' }), 1, look, 1).style.print === null, 'with no print the page\'s two colours still');
 });
 
 test('the pattern: the tile\'s copies, at most The Folding\'s sixty-four, finite all the way', () => {
@@ -166,4 +245,279 @@ test('the words for a reader: only where The Folding has some', () => {
   assert.equal(wordsAt(sceneOf('2222'), { t: 0, tile: 0 }), '');
   assert.match(wordsAt(sceneOf('2222'), { t: 0, tile: 0.5 }), /half-turn/);
   assert.match(wordsAt(sceneOf('*632'), { t: 0, tile: 0.25 }), /reflection/);
+});
+
+// ---- the first leg: the page's figure becomes the surface that is cut (his note of Sun 6 Dec 2026, 17:23) ----------
+
+test('the marks of the page stand at the points of the surface: one for a point, a later copy by degrees', () => {
+  for (const id of UNFOLD_IDS) {
+    const S = sceneOf(id);
+    mapUnfold(S, 1);
+    const folded = unfoldPoints(S), classes = new Set(S.cones.map((c) => c.cls));
+    assert.equal(folded.length, classes.size, `${id}: folded, one mark for each point of the orbifold`);
+    assert.ok(folded.every((m) => m.alpha === 1 && m.p.every(Number.isFinite) && m.order >= 2), id);
+    mapUnfold(S, 0);
+    const flat = unfoldPoints(S);
+    assert.ok(flat.length >= folded.length && flat.length <= S.cones.length, `${id}: flat, the copies of a point part`);
+    assert.ok(flat.every((m) => m.alpha > 0 && m.alpha <= 1), id);
+    for (let i = 0; i < flat.length; i++) for (let j = 0; j < i; j++) if (flat[i].cls === flat[j].cls) assert.ok(dist3(flat[i].p, flat[j].p) >= 2e-3 * S.size, `${id}: no two marks of one point on each other`);
+  }
+});
+
+test('fit2 finds the turn, the scale and the shift that take points onto points; a mirror image does not fit', () => {
+  const a = [[0, 0], [2, 0], [2, 1], [0.5, 3]], T = (p) => [1.5 + 2.5 * (Math.cos(0.7) * p[0] - Math.sin(0.7) * p[1]), -4 + 2.5 * (Math.sin(0.7) * p[0] + Math.cos(0.7) * p[1])];
+  const f = fit2(a, a.map(T));
+  assert.ok(near(f.s, 2.5, 1e-12) && near(f.turn, 0.7, 1e-12) && f.err < 1e-12);
+  assert.ok(fit2(a, a.map((p) => [-p[0], p[1]])).err > 0.3);
+  assert.equal(fit2([[1, 1], [1, 1]], [[0, 0], [1, 0]]), null);
+  // (a frame's quaternion, and one turn after another)
+  const q = quatOfFrame([0, 1, 0], [-1, 0, 0], [0, 0, 1]);
+  assert.ok(near(q[2], Math.SQRT1_2, 1e-12) && near(q[3], Math.SQRT1_2, 1e-12) && near(q[0], 0, 1e-12));
+  const half = qmul(q, q);
+  assert.ok(near(Math.abs(half[2]), 1, 1e-12) && near(half[3], 0, 1e-12), 'two quarter turns are a half turn');
+});
+
+test('the first leg: The Folding\'s surface stands on the page\'s figure, corner on feature', () => {
+  assert.equal(placeOnFigure(sceneOf('2222'), null), null);
+  assert.equal(placeOnFigure(sceneOf('2222'), { pose: null, feats: [] }), null);
+  assert.equal(leadSecondsOf(null), 0);
+  for (const id of UNFOLD_IDS) {
+    const S = sceneOf(id), fig = figureOf(id), pl = placeOf(id), one = fig.pose.pieces[0];
+    const want = MORPH.includes(id) ? 'morph' : KALEIDO.includes(id) ? 'plate' : 'fade';
+    assert.equal(pl.kind, want, id);
+    assert.equal(leadSecondsOf(pl), want === 'fade' ? FADE_SECONDS : LEAD_SECONDS, id);
+    assert.equal(pl.id, id);
+    // one similarity: there and back, its scale, a turn
+    const p = [0.3, -0.2, 0.1];
+    assert.ok(dist3(p, pl.toFold(pl.toWorld(p))) < 1e-9, `${id}: there and back`);
+    assert.ok(near(dist3(pl.toWorld([0, 0, 0]), pl.toWorld([0, 1, 0])), pl.sc, 1e-9) && pl.sc > 0, `${id}: its scale`);
+    assert.ok(near(Math.hypot(...pl.q), 1, 1e-9), `${id}: a turn`);
+    assert.deepEqual(pl.home, { c: [...fig.pose.centre], r: fig.pose.radius }, `${id}: the page's own frame`);
+    // The Folding's z, the side its seams open on, is the figure's side toward the eye at home (the world's y)
+    const up = pl.toWorld([0, 0, 1]), at = pl.toWorld([0, 0, 0]);
+    assert.ok(near((up[1] - at[1]) / pl.sc, 1, 1e-9), `${id}: the seams open toward the eye`);
+    // every point the surface marks is a feature of its own kind and order, and no two are one feature
+    mapUnfold(S, 1);
+    const classes = new Map(), taken = new Set();
+    for (const c of S.cones) if (!classes.has(c.cls)) classes.set(c.cls, c);
+    for (const [k, c] of classes) {
+      const f = fig.feats.find((x) => x.i === pl.match.get(k));
+      assert.ok(f && !taken.has(f.i), `${id}: the point of class ${k} is a feature of its own`);
+      taken.add(f.i);
+      assert.equal(f.order, c.order, `${id}: of its order`);
+      assert.equal(f.kind, c.onMirror ? 'corner' : 'cone', `${id}: of its kind`);
+    }
+    if (want === 'fade') {
+      // the folded surface stands in the figure's place, a little smaller than its frame
+      assert.equal(pl.sets, null, id);
+      assert.ok(dist3(pl.toWorld(S.frame.center), pl.home.c) < 1e-9 && near(S.frame.radius * pl.sc, STAND_IN * pl.home.r, 1e-9), `${id}: in the figure's place`);
+      mapLead(S, pl, 0.3);
+      assert.equal(S.t, 1, `${id}: a stand-in is the folded surface throughout`);
+      continue;
+    }
+    assert.ok(pl.err < 0.1, `${id}: the corners fit the features (${pl.err})`);
+    assert.ok(pl.sets && pl.sets.length >= 2 && pl.sets[0].arr === S.pos, id);
+    // at the start of the leg every point of the sheet is on the page's figure, each corner on its feature
+    mapLead(S, pl, 0);
+    assert.ok(finite(S.pos), id);
+    for (const c of S.cones) {
+      const f = pl.match.get(c.cls), w = pl.toWorld(c.p);
+      if (want === 'morph') {
+        const e = one.ends.find((x) => x.kind === 'spike' && x.f === f);
+        assert.ok(e && dist3(w, e.tip) < 1e-4 * one.R, `${id}: a corner starts on the tip of its spike`);
+      } else {
+        const cornerFeats = fig.feats.filter((x) => x.kind === 'corner');
+        const cp = one.plate.cornerPts.find((x, i) => (cornerFeats[x.idx] || cornerFeats[i]).i === f);
+        assert.ok(cp && dist3(w, [one.c[0] + cp.p[0], one.c[1] + cp.p[1], one.c[2] + cp.p[2]]) < 1e-4 * one.R, `${id}: a corner starts on its corner of the plate`);
+      }
+    }
+    if (want === 'morph') {
+      const top = one.R + Math.max(...one.ends.map((e) => e.h));
+      for (let o = 0; o < 3 * S.n; o += 3) {
+        const d = dist3(pl.toWorld([S.pos[o], S.pos[o + 1], S.pos[o + 2]]), one.c);
+        assert.ok(d > one.R * (1 - 1e-4) && d < top * (1 + 1e-4), `${id}: on the ball or on a spike (${d})`);
+      }
+    }
+    // the sheet lies still on the figure while it comes up, and ends as the surface The Folding cuts
+    const start = Float32Array.from(S.pos);
+    mapLead(S, pl, 0.2);
+    assert.deepEqual(S.pos, start, `${id}: it comes up before it moves`);
+    mapLead(S, pl, 0.6);
+    assert.ok(finite(S.pos) && S.nonFinite === 0, id);
+    mapLead(S, pl, 1);
+    const end = Float32Array.from(S.pos);
+    mapUnfold(S, 1);
+    let worst = 0;
+    for (let i = 0; i < end.length; i++) worst = Math.max(worst, Math.abs(end[i] - S.pos[i]));
+    assert.ok(worst < 1e-6, `${id}: the leg ends in the folded surface (${worst})`);
+  }
+  // a stand-in is turned so that its points stand as near the figure's features as a turn brings them
+  assert.equal(placeOf('**').turn, Math.PI / 2, 'the tube stands upright, as the page\'s does');
+  for (const id of ['22x', '22*', '2*22', '3*3', '4*2']) {
+    const S = sceneOf(id), fig = figureOf(id), pl = placeOf(id), where = new Map();
+    for (const piece of fig.pose.pieces) {
+      for (const e of piece.ends || []) if (e.kind === 'spike' && Number.isInteger(e.f)) where.set(e.f, e.tip);
+      if (!piece.plate) continue;
+      const cornerFeats = fig.feats.filter((x) => x.kind === 'corner');
+      piece.plate.cornerPts.forEach((cp, i) => where.set((cornerFeats[cp.idx] || cornerFeats[i]).i, [piece.c[0] + cp.p[0], piece.c[1] + cp.p[1], piece.c[2] + cp.p[2]]));
+      for (const ic of piece.plate.interiorCones || []) where.set(ic.f, [piece.c[0] + ic.tip[0], piece.c[1] + ic.tip[1], piece.c[2] + ic.tip[2]]);
+    }
+    mapUnfold(S, 1);
+    const off = (turn) => {
+      // (the plane the figures stand in: the world's -x and z; a turn of the stand-in about its middle)
+      let sum = 0;
+      const seen = new Set();
+      for (const c of S.cones) {
+        if (seen.has(c.cls) || !where.has(pl.match.get(c.cls))) continue;
+        seen.add(c.cls);
+        const w = pl.toWorld(c.p), u = -(w[0] - pl.cw[0]), v = w[2] - pl.cw[2], k = Math.cos(turn), q = Math.sin(turn);
+        const u2 = u * k - v * q, v2 = u * q + v * k, g = where.get(pl.match.get(c.cls));
+        sum += (-(g[0] - pl.cw[0]) - u2) ** 2 + (g[2] - pl.cw[2] - v2) ** 2;
+      }
+      return sum;
+    };
+    for (const d of [-0.3, -0.05, 0.05, 0.3, Math.PI]) assert.ok(off(0) <= off(d) + 1e-9, `${id}: no other turn brings its points nearer (${d})`);
+  }
+});
+
+test('the first leg\'s look: one picture gives way to the other, and the ground never shows through both', () => {
+  assert.deepEqual(leadLook(null, 0.3), { shape: 1, guest: 1, page: 0, tone: 1 });
+  for (const id of ['2222', '*333', 'o']) {
+    const pl = placeOf(id);
+    assert.deepEqual({ ...leadLook(pl, 0), shape: 0 }, { shape: 0, guest: 0, page: 1, tone: pl.kind === 'fade' ? 1 : 0 }, `${id}: at its start the page's figure alone`);
+    assert.deepEqual(leadLook(pl, 1), { shape: 1, guest: 1, page: 0, tone: 1 }, `${id}: at its end the sheet alone`);
+    let prev = leadLook(pl, 0);
+    for (let i = 1; i <= 100; i++) {
+      const l = leadLook(pl, i / 100);
+      assert.ok(l.guest >= prev.guest && l.page <= prev.page && l.shape >= prev.shape && l.tone >= prev.tone, `${id}: one way`);
+      assert.ok((1 - l.guest) * (1 - l.page) < 0.06, `${id} at ${i / 100}: the ground does not show through the two (a sixteenth of it at most)`);
+      for (const k of ['guest', 'page', 'shape', 'tone']) assert.ok(Math.abs(l[k] - prev[k]) < 0.06, `${id}: ${k} does not leap`);
+      prev = l;
+    }
+    if (pl.kind === 'fade') { assert.equal(leadLook(pl, 0.5).shape, 1, 'a stand-in does not move'); continue; }
+    assert.equal(leadLook(pl, 0.2).shape, 0, `${id}: the sheet comes up on the figure before it moves`);
+    assert.ok(leadLook(pl, 0.28).guest === 1 && leadLook(pl, 0.4).page === 0, `${id}: then the figure is gone from under it`);
+    assert.equal(leadLook(pl, 0.5).tone, 0, `${id}: the print comes last, when the motifs are no longer stretched`);
+  }
+});
+
+test('the scrubber with a first leg: the page\'s figure, the surface that is cut, the tile, the pattern', () => {
+  for (const id of UNFOLD_IDS) {
+    const S = sceneOf(id), pl = placeOf(id), L0 = layoutOf(S), L = layoutOf(S, leadSecondsOf(pl)), a = L.lay.a, kal = KALEIDO.includes(id);
+    assert.equal(L0.lam, 0, id);
+    for (const j of [0, 0.3, 0.5, 0.8, 1]) assert.deepEqual(stateWithLead(L0, j), { ...stateOf(L0.lay, j), w: 1 }, `${id}: with no leg, The Folding's journey`);
+    assert.equal(a, 0.5, `${id}: the tile in the middle (a kaleidoscope's too: its plate becomes its tile)`);
+    assert.ok(near(L.lay.fold, S.duration + leadSecondsOf(pl), 1e-9), `${id}: the leg is added to the fold`);
+    assert.ok(kal ? L.lam === 1 : L.lam > 0.1 && L.lam < 0.45, `${id}: the leg's share of the surface's half (${L.lam})`);
+    assert.deepEqual(L.stops.filter((x) => x.main).map((x) => `${x.label}@${x.t}`), ['surface@0', 'tile@0.5', 'pattern@1'], id);
+    assert.ok(L.stops.every((x, i) => i === 0 || x.t >= L.stops[i - 1].t + 0.06 - 1e-9), `${id}: no two stops nearer than the thumb can tell`);
+    if (!kal && L.lam * a >= 0.06) assert.ok(L.stops.some((x) => near(x.t, a * L.lam, 1e-9) && x.label === S.group.shape), `${id}: a stop where the figure has become the ${S.group.shape}`);
+    assert.deepEqual(stateWithLead(L, 0), { t: kal ? 0 : 1, tile: 0, w: 0 }, id);
+    assert.deepEqual(stateWithLead(L, a), { t: 0, tile: 0, w: 1 }, id);
+    assert.deepEqual(stateWithLead(L, 1), { t: 0, tile: 1, w: 1 }, id);
+    if (!kal) assert.deepEqual(stateWithLead(L, a * L.lam), { t: 1, tile: 0, w: 1 }, `${id}: the surface that is cut`);
+    let prev = stateWithLead(L, 0);
+    for (let i = 1; i <= 240; i++) {
+      const st = stateWithLead(L, i / 240);
+      assert.ok(st.w >= prev.w && st.t <= prev.t && st.tile >= prev.tile, `${id}: one way`);
+      assert.ok(Math.abs(st.w - prev.w) + Math.abs(st.t - prev.t) + Math.abs(st.tile - prev.tile) < 0.1, `${id}: no leap at ${i / 240}`);
+      assert.ok(!(st.w < 1 && (st.tile > 0 || (!kal && st.t < 1))), `${id}: the leg is over before the fold begins`);
+      assert.ok(!(st.t > 0 && st.tile > 0), `${id}: a tile that is not flat has no copies`);
+      prev = st;
+    }
+  }
+});
+
+test('the frame the camera holds: the page\'s own on its figure, every point in it, and no jump along the scrubber', () => {
+  for (const id of UNFOLD_IDS) {
+    const S = sceneOf(id), pl = placeOf(id), L = layoutOf(S, leadSecondsOf(pl)), a = L.lay.a;
+    const at = (j) => framedAt(id, L, j);
+    assert.deepEqual(at(0).f, pl.home, `${id}: on the page's figure the frame is the page's own, to the last digit`);
+    // the points' order is nothing to it (the sheet and the pattern are two meshes of one tile)
+    mapUnfold(S, 0.4);
+    const back = new Float32Array(S.pos.length);
+    for (let o = 0; o < S.pos.length; o += 3) back.set(S.pos.subarray(o, o + 3), S.pos.length - 3 - o);
+    assert.deepEqual(frameFor(pl, back, S.n, ROOM), frameFor(pl, S.pos, S.n, ROOM), `${id}: in whatever order`);
+    // it holds every point, with the room that was asked
+    for (const j of [a * L.lam * 0.5, a * L.lam, a * (L.lam + (1 - L.lam) * 0.3), a * (L.lam + (1 - L.lam) * 0.7), a]) {
+      const q = at(j);
+      assert.ok(reachOf(pl, q.f, q.pos, q.n) <= (1 + 1e-6) / q.pad, `${id} at ${j}: every point in the frame, with its room`);
+    }
+    // no jump: the largest step of a sweep is a step of a slope (a hundred times finer, it is a hundred times less)
+    let prev = at(0).f, worst = 0, where = 0;
+    for (let i = 1; i <= 300; i++) { const f = at(i / 300).f, d = apart(prev, f); if (d > worst) { worst = d; where = i / 300; } prev = f; }
+    assert.ok(worst < 0.25, `${id}: the largest of 300 steps (${worst} at ${where})`);
+    let fine = 0;
+    prev = at(where - 1 / 300).f;
+    for (let i = 1; i <= 60; i++) { const f = at(where - 1 / 300 + i / 18000).f, d = apart(prev, f); if (d > fine) fine = d; prev = f; }
+    assert.ok(fine < worst / 12 + 1e-6, `${id}: a jump at ${where} (${worst}, and ${fine} sixty times finer)`);
+    // above all where one mesh or one rule gives way to the next: at the surface that is cut, and at the tile
+    for (const j of [a * L.lam, a]) {
+      if (!(j > 0)) continue;
+      assert.ok(apart(at(j - 1e-7).f, at(j + 1e-7).f) < 1e-4, `${id}: no jump at ${j}`);
+    }
+  }
+});
+
+test('over the pattern the eye backs away along one line: never forward, at a pace with a limit, and every copy in sight', () => {
+  for (const id of UNFOLD_IDS) {
+    const S = sceneOf(id), pl = placeOf(id), T = tilingOf(S), E = eyeOverPattern(S, pl, ROOM), G = E.g.length - 1;
+    assert.equal(eyeOverPattern(S, pl, ROOM), E, `${id}: made once for a place and a room`);
+    assert.notEqual(eyeOverPattern(S, pl, 1.3), E, `${id}: and again for another room`);
+    eyeOverPattern(S, pl, ROOM);
+    assert.ok(E.rho > 2, `${id}: the pattern is some times wider than its tile (${E.rho})`);
+    assert.ok(E.g[0] === 0 && E.g[G] > 0.9 && E.g[G] <= 1 + 1e-6, `${id}: from the tile's frame to the pattern's (${E.g[G]})`);
+    let pace = 0;
+    for (let i = 1; i <= G; i++) {
+      assert.ok(E.g[i] >= E.g[i - 1], `${id}: never forward`);
+      pace = Math.max(pace, (E.g[i] - E.g[i - 1]) * G);
+    }
+    assert.ok(pace <= Math.max(EYE_PACE, E.pace) * 1.001 + 1e-3, `${id}: its pace (${pace})`);
+    assert.ok(E.pace < 14, `${id}: the pace the first copies ask (${E.pace})`);
+    // at the tile it is the frame the fold ends in
+    mapUnfold(S, 0);
+    assert.ok(apart(frameFor(pl, S.pos, S.n, ROOM), frameOverPattern(S, pl, ROOM, 0)) < 1e-9, `${id}: it sets out from the tile's frame`);
+    // each frame holds the one before, and what is shown (a copy in the air may use the room; the pattern has all of it)
+    let prev = null;
+    for (let i = 0; i <= 48; i++) {
+      const u = i / 48, f = frameOverPattern(S, pl, ROOM, u);
+      mapTiling(S, u);
+      const reach = reachOf(pl, f, T.pos, T.pos.length / 3);
+      assert.ok(reach <= (i === 0 || i === 48 ? 1 / ROOM + 2e-3 : 1), `${id} at ${u}: the picture is in the frame (${reach})`);
+      if (prev) assert.ok(f.r >= prev.r - 1e-9 && dist3(f.c, prev.c) <= f.r - prev.r + 1e-9, `${id} at ${u}: it holds the frame before`);
+      prev = f;
+    }
+    // in a play at sixty frames a second no frame changes the picture's size or place by more than a twentieth
+    const frames = Math.round(L_tile(S, pl) * 60);
+    let worst = 0;
+    prev = frameOverPattern(S, pl, ROOM, 0);
+    for (let i = 1; i <= frames; i++) { const f = frameOverPattern(S, pl, ROOM, i / frames); worst = Math.max(worst, apart(prev, f)); prev = f; }
+    assert.ok(worst < 0.05, `${id}: the most a frame of a play changes (${worst})`);
+  }
+});
+/** How long the pattern's half of the journey takes, seconds. */
+function L_tile(S, pl) { return layoutOf(S, leadSecondsOf(pl)).lay.tile; }
+
+test('one eye for both pictures: the renderer sees The Folding\'s point where the page\'s camera sees the figure\'s', () => {
+  // (a renderer that fits a frame in 1.1 of its sphere at 14 degrees of half angle: render3d.js)
+  const RN = { fovY: (28 * Math.PI) / 180, margin: 1.1, zoomMin: 0.4, zoomMax: 6 };
+  const pl = placeOf('2222'), unit = (q) => { const l = Math.hypot(...q); return q.map((x) => x / l); };
+  for (const aspect of [695 / 623, 1, 0.7]) {
+    for (const zoom of [1, 1.7]) {
+      const cam = { q: unit([0.1, -0.2, 0.05, 0.97]), target: [0.2, -0.1, 0.3], radius: 1.7, zoom, fov: 0.5, margin: 1.02 };
+      const e = eyeFor(pl, cam, aspect, RN);
+      assert.deepEqual(e.q, qmul(cam.q, pl.q), 'the page\'s turn, carried into The Folding\'s axes');
+      assert.equal(e.zoom, zoom);
+      assert.ok(dist3(e.center, pl.toFold(cam.target)) < 1e-12, 'it looks at the point the page looks at');
+      // both show the plane through that point at one scale
+      const fit = Math.max(1, 1 / Math.min(1, aspect));
+      const distP = (cam.radius * fit * cam.margin) / Math.sin(cam.fov / 2) / zoom, halfP = distP * Math.tan(cam.fov / 2);
+      const fitHalf = Math.min(RN.fovY / 2, Math.atan(Math.tan(RN.fovY / 2) * aspect));
+      const distR = ((e.radius * RN.margin) / Math.sin(fitHalf) / zoom) * pl.sc, halfR = distR * Math.tan(RN.fovY / 2);
+      assert.ok(near(halfP, halfR, 1e-9 * halfP), `at ${aspect} and ${zoom}: one scale (${halfP}, ${halfR})`);
+      // and at zoom 1 a point a radius nearer the eye, at the picture's edge, is within a hundredth of the picture's half height
+      if (zoom === 1) assert.ok(Math.abs(distP / (distP - cam.radius) - distR / (distR - cam.radius)) < 0.012, `at ${aspect}: the two angles differ by little`);
+    }
+  }
+  assert.equal(eyeFor(pl, { q: [0, 0, 0, 1], target: [0, 0, 0], radius: 1, zoom: 100, fov: 0.5, margin: 1.02 }, 1, RN).zoom, RN.zoomMax, 'within the renderer\'s own zoom');
 });

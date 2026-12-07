@@ -850,6 +850,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   S.loopState = () => ({ wantTick: false, dirty: false, animating: false, autonomous: false, smeared: false, grace: false });
   S.tick = () => false;
   S.stop = () => {};
+  S.camera = () => null;                // (a stage that cannot draw has no eye to lend: unfoldview.js then looks from its own)
   // (the page hands the stage its colours as it opens. A stage that cannot draw had no setTheme, so in a browser with
   // no WebGL2 the page stopped there and never came up: found on Sat 5 Dec 2026. It keeps the colours and draws nothing)
   S.setTheme = (t) => { Object.assign(S.theme, t); };
@@ -1999,7 +2000,19 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     meshDirty = true; request();
   };
   S.cuff = () => ({ at: cuff, to: cuffTo, ms: CUFF_MS });
-  S.frame = (c, r, immediate = false, opts = null) => { goal = { c: c.slice(), r }; if (immediate) { target = c.slice(); radius = r; } if (!opts || !opts.defer) request(); };
+  // (opts.cut: a frame set at a stroke by what is no motion of the eye, as Unfold's scrubber sets it, where it differs
+  // from the frame held: the next frame is drawn sharp, with no smear from where the eye was)
+  S.frame = (c, r, immediate = false, opts = null) => {
+    goal = { c: c.slice(), r };
+    if (immediate) { if (opts && opts.cut && (radius !== r || target[0] !== c[0] || target[1] !== c[1] || target[2] !== c[2])) viewSet = true; target = c.slice(); radius = r; }
+    if (!opts || !opts.defer) request();
+  };
+  /**
+   * The eye as it stands now, for a picture laid over this one and seen through the same camera (unfoldview.js):
+   * the view (S.q), what it looks at and how wide (the frame as eased so far), the zoom, the angle of view and the
+   * room left round the frame. dist = radius * fit * margin / sin(fov / 2) / zoom, fit = max(1, height / width).
+   */
+  S.camera = () => ({ q: turner.q.slice(), target: target.slice(), radius, zoom, fov: FOV, margin: 1.02 });
   S.resetView = () => { lastPoseAt = 0; poseIdleTicks = 0; run = null; wStop(); if (onIdle) onIdle(); S.view = EYE0; request(); };
   S.zoomBy = (factor) => {
     if (!Number.isFinite(factor) || !(factor > 0)) return;

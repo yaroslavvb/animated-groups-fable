@@ -3197,3 +3197,67 @@ seven friezes; that an older address of a frieze with no chart named now opens t
 page, which has no key for the chart, keeps the strip; Play's pace in the ring. **As it is, and not changed:**
 in the ring the prints that stand still are drawn with no shutter, and a tap on a turning point plays its half
 turn as a spiral.
+
+## Sun 6 Dec 2026, about 12:30, typed: the Folding and Unfolding integrations in the style of the existing surfaces
+
+> go over Hi-Q notes and implement UI suggestions. For the Folding/Unfolding integrations, try to match the style of
+> existing surfaces. Maybe refactor the engine to give more surfaces an "unfold" option that's available from the
+> webapp
+
+→ **Built** (Sun 6 Dec 2026), the second sentence. Unfold's picture wears the look of the page's own Surface
+figures: teal outside and sand inside with a quiet print, mirrors in the page's red, the page's own marks at the
+cone points and corners in their features' colours, seams in colours no feature has. The Folding's renderer, which
+another page shares, is not changed. (The first sentence: each Hi-Q note has an entry of its own.) README, "Unfold and
+Zip it up play in the Surface's own box, with one strip of the page's keys and a question mark".
+
+→ **Not built:** the third sentence, his "Maybe": more surfaces with an Unfold. What it would take, without
+touching The Folding's modules, is written under "Not built" in that README section: a rosette's cone is the
+nearest (its figure is already the cone, and a sector rolls up into it with no crease), a wedge is a kaleidoscope
+with nothing to fold, and the friezes ask for folds of their own.
+
+→ **His to judge:** the open tile of eleven of the seventeen is sand, the inside, because the seams open toward
+the eye; the seams' eight colours; the marks, 20 px and in their features' colours, where the page's own marks are
+gray; the print's tone.
+
+## Sun 6 Dec 2026, 15:39, his note, spoken: Zip it up's interface, and a question mark that says what it does
+
+> The zip it up interface needs to be improved. Maybe, uh, maybe give a small explanation of what I'm doing, but, uh,
+> the interface doesn't look uniform with the rest of the application, so it needs to be redesigned. Maybe have a
+> little question mark where people can click to figure out what the zip it up functionality actually doing.
+
+→ **Built** (Sun 6 Dec 2026). Zip it up no longer covers the screen: it plays in the Surface's box, in place of
+the figure, with one strip at the foot of the box made of the page's own keys (a key back, a rail with a stop for
+each step in the colour of its pair, a key on, a small question mark). Its head, its title, "Start over" and its
+Close key are gone; the zipper stays where it is, shows as pressed, and shuts the view. The question mark opens a
+note in the box that says what the pieces are, what a zip-pair is in the book's own words (*The Symmetries of
+Things*, pp. 93 and 97), what the keys and the rail do, and links to Classification of Surfaces. Unfold has the same
+strip and a note of its own. README, "Unfold and Zip it up play in the Surface's own box, with one strip of the
+page's keys and a question mark".
+
+→ **His to judge:** no view over the screen at all, on a phone too; keys with pictures and no words ("Start
+over" is Home, or the rail's left end); the note's wording and the two quotations; the count as small text over
+the rail; on a phone an open note covers most of the picture; the zipper shown while its view is open on a surface
+with nothing to zip.
+
+## Sun 6 Dec 2026, 17:23, his note, spoken: fold and unfold in the same view, from the figure to the pillow, then the cut, then the tiling
+
+> Right now when I do the cut, it kind of switches to a different view. I think it would be nicer if the fold unfold
+> would actually stay in the same view, so maybe it would nicely transform from, uh, the sphere to the pillow and
+> then do the cut and then do the tiling. So I wanna make this more intuitive
+
+→ **Built** (Sun 6 Dec 2026). Unfold stays in the Surface's box and opens on the page's own figure, seen through
+the Surface's own camera. The first leg is new: the figure becomes the folded sheet where it stands (2222, 333,
+442 and 632 by a motion, each corner of the pillow from the tip of its spike; the four kaleidoscopes' plates
+become their tiles corner on corner; the other nine by a cross-fade between two figures of one place, size and
+turn). Then the seams open toward the eye, the sheet lies flat as the tile, and the copies make the pattern, the
+frame widening with the place on the rail. Three places, surface — tile — pattern, on the same strip as Zip it
+up's. One view at a time; the Pattern's tab and the scissors shut a view. Two faults of the page that the checks
+found on the way are mended: an address read with a view open wrote, for a moment, an address without the view;
+and a frame set at a stroke was drawn once with the shutter open across the whole way. README, "Unfold and Zip it
+up play in the Surface's own box, with one strip of the page's keys and a question mark".
+
+→ **His to judge:** nine surfaces only cross-fade; a kaleidoscope's first half is its plate becoming its tile;
+the cut faces the eye the page opens with, not an eye that has turned the figure round; the tile and the pattern
+are seen from the page's eye, about 21° off straight above; opening a view puts the scissors away; the plain
+arrows step an open view and do not walk the famous orbifolds meanwhile; over the pattern the eye backs away at a
+limited pace, ahead of the copies; the fades on shutting.

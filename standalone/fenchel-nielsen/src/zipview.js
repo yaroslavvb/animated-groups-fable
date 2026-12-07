@@ -20,6 +20,17 @@
 // taken from it by playing the zip once on a stage that draws nothing: it notes each phase's scene and its step
 // function and goes straight on to the next. The phases are then played on the real stage, in order with u from 0
 // to 1, or in reverse order with u from 1 to 0: every phase's picture is a function of u alone.
+//
+// Until Sun 6 Dec 2026 the view covered the whole screen, with a head, a title, a Close key, a key to start over and
+// two wide keys that read Zip and Unzip. His note of that day, 15:39: "The zip it up interface needs to be improved.
+// Maybe, uh, maybe give a small explanation of what I'm doing, but, uh, the interface doesn't look uniform with the
+// rest of the application, so it needs to be redesigned. Maybe have a little question mark where people can click to
+// figure out what the zip it up functionality actually doing." So it plays in the Surface's own box, as Unfold does
+// (unfoldview.js), under the box's own keys, and the two have one strip at the box's foot (page.css, .jbar): a key
+// back, a rail, a key on, a question mark. The rail has a stop for each step, in the colour of the pair that step
+// zips; dragged, it goes straight to a step (so the key to start over is gone: the rail's left end, or Home). The
+// zipper's key on the Surface shuts the view, the round arrow resets its eye, and the question mark opens a few
+// sentences on what zipping is (guesthelp.js). The picture is still Classification of Surfaces', with its own eye.
 
 import { fromWords, zip, zips, isDone, countsOf } from '../../classification-of-surfaces/src/zipper/engine.js';
 import { buildScene, nextLooks, polyLook, rimKeys, makeNeighbours, fits, ballOf, slots } from '../../classification-of-surfaces/src/zipper/view.js';
@@ -34,6 +45,8 @@ import { wordLines } from '../../classification-of-surfaces/src/zipper/draw.js';
 import { sayStart, sayZip, sayDone, whatOf } from './zipword.js';
 import { piecesOf, layoutOf, centreOf, sayPieces, sayJoin, whatJoin } from './zippieces.js';
 import { requestFrame, cancelFrame } from './ahead.js';
+import { enhanceRange } from '../../the-folding/src/timeline.js';
+import { createHelp, fade } from './guesthelp.js';
 
 const rgbOf = (hex) => { const h = String(hex || '').replace('#', ''), v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h; const n = parseInt(v, 16); return Number.isFinite(n) && v.length === 6 ? [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] : [0.4, 0.4, 0.45]; };
 
@@ -78,14 +91,20 @@ export function stepCountOf(patch) {
 }
 
 /**
- * createZipView(els, opts) -> { open, close, isOpen, pos, go, to, theme, state }
- *   els    { root, canvas, labels, cap, back, next, first, count, close, more, title }
+ * createZipView(els, opts) -> { open, close, isOpen, pos, go, to, settle, resetView, theme, state }
+ *   els    { root, host, stageEl, canvas, labels, cap, back, next, backDot, nextDot, scrub, range, ticks, count,
+ *            help, pop, more, key, under }
+ *          root: the layer in the Surface's box; host: the box; stageEl: what holds the canvas and its labels;
+ *          key: the key on the Surface that opens and shuts the view; under: the Surface's own canvas and labels,
+ *          which give way while the view is up
  *   opts   { isDark(), onChange(), onFrame(at), onStill(at), onIdle() }: is the page dark now; something of the view changed; and the
  *          hooks of the page's counter of frames: a frame of motion was drawn at the frame time `at`, the frame clock came
  *          and nothing had moved, the motion is over
  */
 export function createZipView(els, { isDark = () => false, onChange = () => {}, onFrame = null, onStill = null, onIdle = null } = {}) {
-  let stage = null, patch = null, all = null, pos = 0, busy = null, open = false, picks = [], name = '', sig = '', back = null, plays = 0, zipZHeld = false;
+  let stage = null, patch = null, all = null, pos = 0, busy = null, open = false, picks = [], name = '', back = null, plays = 0, zipZHeld = false, help = null, endFade = null;
+  /** How long one picture takes to give way to the other in the box, ms. */
+  const SWAP_MS = 180;
   const capturedPhases = new WeakMap();
   let preCapTimer = 0;
   // The pieces the patch opens in (null: a patch with one feature), where they lie, and how many presses bring them
@@ -246,17 +265,32 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     panel();
   }
 
-  const dot = (id) => `<i class="zip-dot" style="background:${patch.zips.get(id).color}"></i>`;
-  const GRAY_DOT = '<i class="zip-dot zip-dot-join"></i>';
+  /** The colour of the pair (or, gray, of the join) a key would zip or unzip: a dot at the key's corner. */
+  const GRAY = '#8a8a94';
+  const setDot = (el, colour) => { if (!el) return; el.hidden = !colour; if (colour) el.style.background = colour; };
+  /** The rail's stops: one for each step, in the colour of the pair it zips (gray: the pieces coming together). */
+  function ticks() {
+    if (!els.ticks) return;
+    const n = N();
+    let html = '';
+    for (let k = 1; k <= n; k++) { const e = k - 1 - T; html += `<i style="left:${((100 * k) / n).toFixed(3)}%;background:${e >= 0 ? patch.zips.get(all.steps[e].id).color : GRAY}"></i>`; }
+    els.ticks.innerHTML = html;
+  }
   function panel() {
     // e: how many of the patch's own pairs are zipped (below 0 while it is still in pieces)
     const n = N(), e = pos - T, own = all.steps.length;
     const z = e >= 0 && e < own ? patch.zips.get(all.steps[e].id) : null, zb = e > 0 ? patch.zips.get(all.steps[e - 1].id) : null;
     const joinNext = pos < T, joinBack = pos > 0 && pos <= T;
     els.count.textContent = n ? `${pos} of ${n}` : '';
-    els.back.disabled = pos <= 0; els.first.disabled = pos <= 0; els.next.disabled = pos >= n;
-    els.back.innerHTML = `<span class="zip-arrow" aria-hidden="true">◀</span><span class="zip-what">${zb ? dot(zb.id) : joinBack ? GRAY_DOT : ''}Unzip</span>`;
-    els.next.innerHTML = `<span class="zip-what">${z ? dot(z.id) + 'Zip' : joinNext ? GRAY_DOT + 'Zip' : 'All zipped'}</span><span class="zip-arrow" aria-hidden="true">▶</span>`;
+    els.back.disabled = pos <= 0; els.next.disabled = pos >= n;
+    setDot(els.backDot, zb ? zb.color : joinBack ? GRAY : null);
+    setDot(els.nextDot, z ? z.color : joinNext ? GRAY : null);
+    els.back.title = pos > 0 ? 'Unzip' : 'Nothing is zipped'; els.next.title = pos < n ? 'Zip' : 'All zipped';
+    if (els.range) {
+      els.range.max = String(Math.max(1, n)); els.range.value = String(pos); els.range.disabled = !n;
+      els.range.setAttribute('aria-valuetext', n ? `${pos} of ${n} steps zipped` : 'Nothing to zip');
+      if (els.scrub) els.scrub.style.setProperty('--p', n ? (pos / n).toFixed(5) : '0');
+    }
     els.back.setAttribute('aria-label', zb ? 'Back: unzip ' + whatOf(zb) : joinBack ? 'Back: unzip ' + whatJoin(pcs, pos - 1) : 'Back');
     els.next.setAttribute('aria-label', z ? 'Forward: zip ' + whatOf(z) : joinNext ? 'Forward: zip ' + whatJoin(pcs, pos) : 'All zipped');
     let say;
@@ -384,13 +418,22 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
 
   els.next.addEventListener('click', () => go(1));
   els.back.addEventListener('click', () => go(-1));
-  els.first.addEventListener('click', () => to(0));
-  els.close.addEventListener('click', () => api.close());
+  // (the rail: dragged, or a press on it, straight to that step with no motion; the arrows step with the motion, below)
+  if (els.range) {
+    enhanceRange(els.range);
+    els.range.addEventListener('input', () => { const k = Math.round(Number(els.range.value)); if (Number.isFinite(k) && k !== pos) to(k); });
+  }
+  help = createHelp(els.help, els.pop);
   els.root.addEventListener('keydown', (ev) => {
-    if (ev.key === 'ArrowRight' || ev.key === ' ' || ev.key === 'Enter') { if (ev.target === els.close || ev.target === els.first || ev.target === els.more || (ev.key !== 'ArrowRight' && (ev.target === els.back || ev.target === els.next))) return; go(1); ev.preventDefault(); ev.stopPropagation(); }
+    const t = ev.target, inNote = !!(t && typeof t.closest === 'function' && t.closest('.jpop'));
+    if (inNote || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    // (Space and Enter on a key or a link are that key's or that link's own)
+    const own = !!(t && typeof t.closest === 'function' && t.closest('button, a'));
+    if (ev.key === 'ArrowRight' || ((ev.key === ' ' || ev.key === 'Enter') && !own)) { go(1); ev.preventDefault(); ev.stopPropagation(); }
     else if (ev.key === 'ArrowLeft') { go(-1); ev.preventDefault(); ev.stopPropagation(); }
     else if (ev.key === 'Home') { to(0); ev.preventDefault(); ev.stopPropagation(); }
-    else if ((ev.key === '+' || ev.key === '=' || ev.key === '-' || ev.key === '_' || ev.key === '0') && !ev.metaKey && !ev.ctrlKey && !ev.altKey && stage) {
+    else if (ev.key === 'End') { to(N()); ev.preventDefault(); ev.stopPropagation(); }
+    else if ((ev.key === '+' || ev.key === '=' || ev.key === '-' || ev.key === '_' || ev.key === '0') && stage) {
       const v = stage.R.getView();
       if (v && v.q) {
         const nz = ev.key === '0' ? 1 : Math.max(0.5, Math.min(3.2, (v.zoom || 1) * (ev.key === '+' || ev.key === '=' ? 1.2 : 1 / 1.2)));
@@ -406,28 +449,37 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   const api = {
     /**
      * Open on a patch (zipword.js patchOf). name: the surface in words, said when nothing is left to zip;
-     * sig: its signature, for the title; at: how many zips are already done; link: the same patch elsewhere;
-     * from: the element to give the keyboard back to on close.
+     * at: how many zips are already done; link: the same patch elsewhere; from: the element to give the keyboard
+     * back to on close.
      */
-    open(p, { name: nm = '', sig: sg = '', at = 0, link = '', from = null } = {}) {
-      patch = p; name = nm; sig = sg; back = from;
+    open(p, { name: nm = '', at = 0, link = '', from = null } = {}) {
+      const was = open;
+      patch = p; name = nm; back = from;
       for (const z of patch.zips.values()) z.rgb = rgbOf(z.color);
       all = stepsOf(patch);
       pcs = piecesOf(patch); lay = pcs ? layoutOf(pcs, 1) : null; T = pcs ? pcs.steps.length : 0;
       pos = Math.max(0, Math.min(N(), Math.round(Number(at)) || 0));
-      els.title.textContent = sig;
-      if (els.more) { els.more.hidden = !link; if (link) els.more.href = link; }
+      if (els.more) { const row = els.more.parentElement; if (row) row.hidden = !link; if (link) els.more.href = link; }
+      if (endFade) { endFade(); endFade = null; }
       els.root.hidden = false; open = true;
-      document.documentElement.classList.add('zip-open');
+      delete els.root.dataset.closing;
+      if (els.host) els.host.dataset.guest = 'zip';
+      if (els.key) els.key.setAttribute('aria-pressed', 'true');
       ensureStage();
       syncTheme();
       stage.R.resize();
       stage.R.setView({ az: 0, el: 55, zoom: 1 });
+      ticks();
       show(true);
       schedulePreCapture();
+      // (the Surface's own figure gives way to the patch: not at a stroke)
+      const under = (els.under || []).filter(Boolean);
+      if (was) fade([{ els: under, from: 0, to: 0 }], 0);
+      else endFade = fade([{ els: [els.stageEl], from: 0, to: 1 }, { els: under, from: 1, to: 0 }], stage.R.reducedMotion ? 0 : SWAP_MS, () => { endFade = null; });
       try { els.next.focus({ preventScroll: true }); } catch { /* an older browser: no matter */ }
     },
-    close() {
+    /** Shut. focus: give the keyboard back to the key that opened it; now: with no fade (another view takes the box). */
+    close({ focus = true, now = false } = {}) {
       if (!open) return;
       cancelPreCapture();
       settle();
@@ -435,14 +487,23 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       if (stage) stage.stopAll();
       if (onIdle) onIdle();
       zipZHeld = false;
-      open = false; els.root.hidden = true;
-      document.documentElement.classList.remove('zip-open');
+      if (help) help.close();
+      open = false;
+      if (els.host && els.host.dataset.guest === 'zip') delete els.host.dataset.guest;
+      if (els.key) els.key.setAttribute('aria-pressed', 'false');
+      // (the Surface's figure comes back as the patch goes; the strip goes at once)
+      if (endFade) { endFade(); endFade = null; }
+      const under = (els.under || []).filter(Boolean), shut = () => { endFade = null; if (open) return; els.root.hidden = true; delete els.root.dataset.closing; if (els.stageEl) els.stageEl.style.opacity = ''; };
+      els.root.dataset.closing = '1';
+      endFade = fade([{ els: [els.stageEl], from: 1, to: 0 }, { els: under, from: 0, to: 1 }], now || !stage || stage.R.reducedMotion ? 0 : SWAP_MS, shut);
       onChange();
-      if (back && typeof back.focus === 'function') { try { back.focus({ preventScroll: true }); } catch { /* no matter */ } }
+      if (focus && back && typeof back.focus === 'function') { try { back.focus({ preventScroll: true }); } catch { /* no matter */ } }
     },
     isOpen: () => open,
     pos: () => pos,
     go, to, settle,
+    /** The eye as the view opens with it (the Surface's round arrow, while this view is up). */
+    resetView() { if (!open || !stage) return; stage.R.setView({ az: 0, el: 55, zoom: 1 }); stage.R.render(); watchView(); },
     /** The page turned to night or to day. */
     theme() { syncTheme(); if (open && !busy) show(false); },
     /**
@@ -452,7 +513,10 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
      */
     state: () => ({ open, pos, steps: N(), pre: T, phase: !all ? '' : pos < T ? 'pieces' : 'patch', pieces: pcs ? pcs.N + (pcs.middle ? 1 : 0) : 0, apart: pcs && pos < T ? pcs.parts.filter((p) => p.step >= pos).length : 0, pieceWords: pcs ? pcs.words.slice() : [], names: els.labels ? [...els.labels.children].filter((x) => x.style.display !== 'none').map((x) => x.textContent).filter(Boolean) : [],
       shapes: pcs && stage && pos < T && !busy ? [...pcs.parts.map((p) => lay.placed(p.i, 0, p.step < pos ? 1 : 0)), ...(pcs.middle ? [lay.middle(0)] : [])].map((pts) => pts.map((q) => { const s = stage.R.project([q[0], q[1], 0]); return [Math.round(s[0]), Math.round(s[1])]; })) : [],
-      busy: !!busy, plays, done: !!(all && all.done && pos >= N()), tooBig: !!(all && all.tooBig), word: patch ? patch.words[0] : '', order: patch ? patch.order.slice() : [], kinds: all ? all.steps.map((s) => s.info.kind) : [], counts: all ? all.counts : [], looks: all && pos >= T ? all.hist[pos - T].looks.map((l) => l.kind) : [], picks: picks.length, drawn: !!(stage && stage.R.ok), zoom: stage && stage.R.getView ? stage.R.getView().zoom : 1, cap: els.cap.textContent }),
+      busy: !!busy, plays, done: !!(all && all.done && pos >= N()), tooBig: !!(all && all.tooBig), word: patch ? patch.words[0] : '', order: patch ? patch.order.slice() : [], kinds: all ? all.steps.map((s) => s.info.kind) : [], counts: all ? all.counts : [], looks: all && pos >= T ? all.hist[pos - T].looks.map((l) => l.kind) : [], picks: picks.length, drawn: !!(stage && stage.R.ok), zoom: stage && stage.R.getView ? stage.R.getView().zoom : 1, cap: els.cap.textContent,
+      count: els.count ? els.count.textContent : '', rail: els.range ? { max: Number(els.range.max), value: Number(els.range.value), text: els.range.getAttribute('aria-valuetext') || '' } : null,
+      ticks: els.ticks ? [...els.ticks.children].map((i) => i.style.background) : [], backDot: els.backDot && !els.backDot.hidden ? els.backDot.style.background : '', nextDot: els.nextDot && !els.nextDot.hidden ? els.nextDot.style.background : '',
+      help: !!(help && help.isOpen()), closing: els.root.dataset.closing === '1' }),
   };
   return api;
 }

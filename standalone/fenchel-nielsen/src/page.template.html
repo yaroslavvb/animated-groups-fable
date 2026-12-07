@@ -87,8 +87,59 @@
         <div class="stage stage-surface" id="stage3">
           <canvas id="c3" tabindex="0" aria-label="The surface in space. Drag to turn, or slide two fingers on a trackpad; pinch, hold Alt, Ctrl, or Z with a mouse wheel, or press + and − to zoom. With the scissors on, tap a feature to choose it." data-ss-comments="off"></canvas>
           <div class="labels" id="labels3" aria-hidden="true"></div>
-          <button class="btn-zip" type="button" id="zip-open" aria-haspopup="dialog" aria-label="Zip it up: see this surface made from its pieces, a zip at a time" title="Zip it up: see this surface made from its pieces, a zip at a time"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 1.8 8 7.6l4.6-5.8"/><path d="M8 10.2v4"/><rect x="6.3" y="6.6" width="3.4" height="4.2" rx="1" fill="currentColor" stroke="none"/></svg></button>
-          <button class="btn-unf" type="button" id="unf-open" aria-haspopup="dialog" aria-label="Unfold: see this surface open into its flat tile, and the tile make the pattern" title="Unfold this surface into its tile" hidden><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.7 4.4 5.6 2.8l4.8 1.8 3.9-1.6v8.6l-3.9 1.6-4.8-1.8-3.9 1.6z"/><path d="M5.6 2.8v8.6M10.4 4.6v8.6"/></svg></button>
+          <div class="guest unfview" id="unfview" role="group" aria-label="Unfold: this surface opened into its flat tile, and the tile laid out into the pattern" hidden>
+            <canvas id="unfc" aria-hidden="true" data-ss-comments="off"></canvas>
+            <div class="labels" id="unf-labels" aria-hidden="true"></div>
+            <p class="guest-cap" id="unf-cap" role="status" aria-live="polite"></p>
+            <div class="jbar" id="unf-nav">
+              <button class="btn-icon jkey" type="button" id="unf-fold" data-state="fold" aria-label="Fold it back up" title="Fold it back up"><svg class="ic-j" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path class="j-go" d="M10.8 3.4v9.2L3.4 8z"/><path class="j-stop" d="M4.6 3.6h2v8.8h-2zM9.4 3.6h2v8.8h-2z"/></svg></button>
+              <div class="jrail">
+                <div class="jscrub" id="unf-scrub" data-scrub>
+                  <span class="jline"></span>
+                  <span class="jfill"></span>
+                  <span class="jticks" data-ticks></span>
+                  <input type="range" id="unf-range" min="0" max="1" step="any" value="0" aria-label="From the surface, through its flat tile, to the pattern">
+                </div>
+              </div>
+              <button class="btn-icon jkey" type="button" id="unf-next" data-state="unfold" aria-label="Unfold the surface into its flat tile" title="Unfold"><svg class="ic-j" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path class="j-go" d="M5.2 3.4v9.2L12.6 8z"/><path class="j-stop" d="M4.6 3.6h2v8.8h-2zM9.4 3.6h2v8.8h-2z"/></svg></button>
+              <button class="btn-icon jask" type="button" id="unf-help" aria-expanded="false" aria-controls="unf-pop" aria-label="What Unfold does" title="What is this?"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 6.1a2.4 2.4 0 1 1 3.7 2c-.8.5-1.3 1-1.3 1.9"/><path d="M8 12.7v.01"/></svg></button>
+            </div>
+            <div class="jpop" id="unf-pop" role="note" aria-label="What Unfold does" hidden>
+              <p data-when="fold">This flat surface is a sheet of paper, folded up and closed along its seams: the figure becomes that sheet first. Two edges of one colour are the two sides of one seam.</p>
+              <p data-when="disc">This flat surface is a polygon with a mirror along every side, in red. It is not folded: the figure becomes its tile.</p>
+              <p data-when="fold"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> opens the seams toward you and lays the sheet flat: one tile. Once more, and copies of the tile make the pattern. <b aria-hidden="true">◀</b><span class="jsr">The key back</span> gathers the copies and folds the tile up again.</p>
+              <p data-when="disc"><b aria-hidden="true">▶</b><span class="jsr">The key on</span> lays copies of the tile round it, each the mirror image of its neighbour: the pattern. <b aria-hidden="true">◀</b><span class="jsr">The key back</span> gathers them onto the tile again.</p>
+              <p>Drag the rail to stand anywhere on the way; drag the picture to turn it. The marked points are the surface's own.</p>
+            </div>
+          </div>
+          <div class="guest zipview" id="zipview" role="group" aria-label="Zip it up: this surface made from its pieces, a pair of edges at a time" hidden>
+            <div class="zip-stage" id="zip-stage">
+              <canvas id="zipc" tabindex="0" aria-label="The patch as it is zipped up. Drag to turn it." data-ss-comments="off"></canvas>
+              <div class="labels" id="zip-labels" aria-hidden="true"></div>
+            </div>
+            <p class="guest-cap" id="zip-cap" role="status" aria-live="polite"></p>
+            <div class="jbar" id="zip-nav">
+              <button class="btn-icon jkey" type="button" id="zip-back" data-quiet aria-label="Back" title="Unzip"><svg class="ic-j" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path class="j-go" d="M10.8 3.4v9.2L3.4 8z"/><path class="j-stop" d="M4.6 3.6h2v8.8h-2zM9.4 3.6h2v8.8h-2z"/></svg><i class="zip-dot" id="zip-back-dot" hidden></i></button>
+              <div class="jrail">
+                <div class="jscrub" id="zip-scrub" data-scrub>
+                  <span class="jline"></span>
+                  <span class="jfill"></span>
+                  <span class="jticks" id="zip-ticks"></span>
+                  <span class="jcount" id="zip-count"></span>
+                  <input type="range" id="zip-range" min="0" max="1" step="1" value="0" aria-label="How many steps are zipped">
+                </div>
+              </div>
+              <button class="btn-icon jkey" type="button" id="zip-next" aria-label="Forward" title="Zip"><svg class="ic-j" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path class="j-go" d="M5.2 3.4v9.2L12.6 8z"/><path class="j-stop" d="M4.6 3.6h2v8.8h-2zM9.4 3.6h2v8.8h-2z"/></svg><i class="zip-dot" id="zip-next-dot" hidden></i></button>
+              <button class="btn-icon jask" type="button" id="zip-help" aria-expanded="false" aria-controls="zip-pop" aria-label="What Zip it up does" title="What is this?"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 6.1a2.4 2.4 0 1 1 3.7 2c-.8.5-1.3 1-1.3 1.9"/><path d="M8 12.7v.01"/></svg></button>
+            </div>
+            <div class="jpop" id="zip-pop" role="note" aria-label="What Zip it up does" hidden>
+              <p>The surface lies cut open into flat pieces. Two edges of one colour were one edge before the cut: a zip-pair, “a pair of directed edges (these we call zips) that we intend to identify” (<i>The Symmetries of Things</i>, p. 93).</p>
+              <p><b aria-hidden="true">▶</b><span class="jsr">The key on</span> zips the next pair, <b aria-hidden="true">◀</b><span class="jsr">the key back</span> unzips the last; the rail goes to any step. Gray edges first: they join the pieces into one patch. Then the patch's own pairs, until the surface is closed: “zip up any one zip-pair of a tidy surface” (p. 97).</p>
+              <p class="jpop-foot"><a id="zip-more" target="_blank" rel="noopener">In any order: Classification of Surfaces</a></p>
+            </div>
+          </div>
+          <button class="btn-zip" type="button" id="zip-open" aria-pressed="false" aria-controls="zipview" aria-label="Zip it up: see this surface made from its pieces, a zip at a time" title="Zip it up: see this surface made from its pieces, a zip at a time"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 1.8 8 7.6l4.6-5.8"/><path d="M8 10.2v4"/><rect x="6.3" y="6.6" width="3.4" height="4.2" rx="1" fill="currentColor" stroke="none"/></svg></button>
+          <button class="btn-unf" type="button" id="unf-open" aria-pressed="false" aria-controls="unfview" aria-label="Unfold: see this surface open into its flat tile, and the tile make the pattern" title="Unfold this surface into its tile" hidden><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.7 4.4 5.6 2.8l4.8 1.8 3.9-1.6v8.6l-3.9 1.6-4.8-1.8-3.9 1.6z"/><path d="M5.6 2.8v8.6M10.4 4.6v8.6"/></svg></button>
           <button class="btn-icon on-stage" type="button" id="reset3" aria-label="Reset the view of the surface" title="Reset view"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 10.4A5.2 5.2 0 1 0 4.6 4.5L2.3 6.6"/><path d="M2.3 2.9v3.7H6"/></svg></button>
           <p class="hint dec-only" id="hint3">Tap features</p>
         </div>
@@ -121,46 +172,6 @@
     <div class="about-body" id="about-body" tabindex="-1"></div>
   </div>
 </dialog>
-<div class="zipview" id="zipview" role="dialog" aria-modal="true" aria-labelledby="zip-h" hidden>
-  <div class="zip-head">
-    <h2 id="zip-h">Zip it up <b class="sig" id="zip-title"></b></h2>
-    <button class="btn-icon" type="button" id="zip-close" aria-label="Close" title="Close"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
-  </div>
-  <div class="zip-stage" id="zip-stage">
-    <canvas id="zipc" tabindex="0" aria-label="The patch as it is zipped up. Drag to turn it." data-ss-comments="off"></canvas>
-    <div class="labels" id="zip-labels" aria-hidden="true"></div>
-  </div>
-  <p class="zip-cap" id="zip-cap" role="status" aria-live="polite"></p>
-  <div class="zip-nav">
-    <button class="btn-icon" type="button" id="zip-first" aria-label="Start over: everything unzipped" title="Start over"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 10.4A5.2 5.2 0 1 0 4.6 4.5L2.3 6.6"/><path d="M2.3 2.9v3.7H6"/></svg></button>
-    <button class="zip-step" type="button" id="zip-back"></button>
-    <span class="zip-count" id="zip-count"></span>
-    <button class="zip-step zip-fwd" type="button" id="zip-next"></button>
-  </div>
-  <p class="zip-foot"><a id="zip-more" target="_blank" rel="noopener">Zip this patch in any order, in Classification of Surfaces</a></p>
-</div>
-<div class="unfview" id="unfview" role="dialog" aria-modal="true" aria-labelledby="unf-h" hidden>
-  <div class="unf-head">
-    <h2 id="unf-h">Unfold <b class="sig" id="unf-title"></b></h2>
-    <button class="btn-icon" type="button" id="unf-close" aria-label="Close" title="Close"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
-  </div>
-  <div class="unf-stage" id="unf-stage">
-    <canvas id="unfc" tabindex="0" aria-label="The surface as it unfolds. Drag to turn it." data-ss-comments="off"></canvas>
-    <div class="labels" id="unf-labels" aria-hidden="true"></div>
-    <button class="btn-icon on-stage" type="button" id="unf-reset" aria-label="Reset the view" title="Reset view"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 10.4A5.2 5.2 0 1 0 4.6 4.5L2.3 6.6"/><path d="M2.3 2.9v3.7H6"/></svg></button>
-  </div>
-  <p class="unf-cap" id="unf-cap" role="status" aria-live="polite"></p>
-  <div class="unf-nav" id="unf-nav">
-    <button class="unf-btn unf-fold" type="button" id="unf-fold" title="Fold the pattern up into its surface"><span data-label>Fold</span></button>
-    <div class="unf-scrub" id="unf-scrub" data-scrub>
-      <span class="unf-rail"></span>
-      <span class="unf-fill"></span>
-      <span class="unf-ticks" data-ticks></span>
-      <input type="range" id="unf-range" min="0" max="1" step="any" value="0" aria-label="From the surface, through the flat tile, to the pattern">
-    </div>
-    <button class="unf-btn unf-next" type="button" id="unf-next" title="Unfold the surface into the tile, then tile the plane with it"><span data-label>Unfold</span></button>
-  </div>
-</div>
 <script>/*__INLINE_JS__*/</script>
 </body>
 </html>

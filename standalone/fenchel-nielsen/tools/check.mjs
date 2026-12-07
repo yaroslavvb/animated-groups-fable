@@ -3698,149 +3698,8 @@ section("the ribbons' widths", async () => {
   await xc.close();
 }, 12);
 
-// ---- Zip it up
-section('Zip it up: o33 steps and controls', async () => {
-  const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
-  const { ctx: xc, page: P } = await open(phone, 'k=o33&tab=surface', true, true);
-  await rest(P);
-  const zs = () => P.evaluate(() => window.fn.zip.state());
-  const landed = async () => { await P.waitForFunction(() => !window.fn.zip.state().busy, null, { timeout: 30000 }); await waitFrames(P, 2); };
-  const zipHit = () => P.evaluate(() => { const b = document.getElementById('zip-open'), r = b.getBoundingClientRect(); if (!(r.width > 0) || r.right <= 0 || r.left >= innerWidth || getComputedStyle(b).visibility === 'hidden') return false; const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === b || b.contains(h)); });
-  let g = await P.evaluate(() => { const b = document.getElementById('zip-open'), r = b.getBoundingClientRect(), s = document.getElementById('stage3').getBoundingClientRect(); return { on: r.left >= s.left && r.right <= s.right && r.top >= s.top && r.bottom <= s.bottom, text: b.textContent.trim(), name: b.getAttribute('aria-label') || '', icon: !!b.querySelector('svg'), w: r.width, h: r.height, shut: document.getElementById('zipview').hidden }; });
-  ok(g.on && (await zipHit()) && g.text === '' && g.icon && /^Zip it up/.test(g.name) && g.h >= 32 && g.w >= 32 && g.w <= 44 && g.shut, 'under Surface a button stands on the figure: the zip alone, with no word beside it (his note of Sat 5 Dec 2026: "Just the zipper icon is sufficient"); "Zip it up" is its name for a reader', `(${Math.round(g.w)} by ${Math.round(g.h)} px; "${g.name}")`);
-  await mainTab(P, 'pattern');
-  ok(!(await zipHit()), 'under Pattern it is not there');
-  await mainTab(P, 'surface'); await rest(P);
-  await P.tap('#zip-open'); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
-  let z = await zs();
-  const labs = () => P.evaluate(() => { const c = document.getElementById('zipc').getBoundingClientRect(); return [...document.getElementById('zip-labels').children].filter((x) => x.textContent && getComputedStyle(x).display !== 'none').map((x) => { const r = x.getBoundingClientRect(); return { t: x.textContent, x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top }; }); });
-  const box = () => P.evaluate(() => { const r = document.getElementById('zipc').getBoundingClientRect(); return [r.width, r.height]; });
-  g = await P.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), root = r('zipview'), stg = r('zip-stage'), cap = r('zip-cap'), nav = r('zip-next'), c = document.getElementById('zip-cap'), de = document.documentElement; return { covers: root.left <= 0 && root.top <= 0 && root.right >= innerWidth && root.bottom >= innerHeight, held: getComputedStyle(de).overflowY === 'hidden', stage: stg.height, order: stg.bottom <= nav.top + 1 && nav.bottom <= innerHeight, under: nav.top - stg.bottom, capAway: (() => { const c = document.getElementById('zip-cap'), b = c.getBoundingClientRect(), cs = getComputedStyle(c); return b.width <= 1.5 && b.height <= 1.5 && cs.display !== 'none' && cs.visibility !== 'hidden' && c.getAttribute('aria-live') === 'polite' && c.textContent.trim().length > 20; })(), title: document.getElementById('zip-h').textContent.replace(/\s+/g, ' ').trim(), focus: document.activeElement && document.activeElement.id, back: document.getElementById('zip-back').disabled, next: document.getElementById('zip-next').textContent.trim(), gray: !!document.querySelector('#zip-next .zip-dot-join'), count: document.getElementById('zip-count').textContent, more: document.getElementById('zip-more').href }; });
-  ok(z.open && z.pos === 0 && z.drawn && g.covers && g.held && g.order && g.stage > 300 && g.capAway && g.under < 24 && g.title === 'Zip it up o33', 'it opens over the whole screen: the picture, and right under it one row to step by; nothing scrolls. No line of words stands between them any more (his note, Thu 3 Dec 2026: "there is some text description, but the text is unnecessary. You can just drop it"): what each step does is kept, out of sight, for a screen reader', `(the picture is ${Math.round(g.stage)} px tall; the row begins ${Math.round(g.under)} px under it)`);
-  ok(z.phase === 'pieces' && z.pieces === 4 && z.apart === 3 && z.pre === 2 && z.steps === 6 && z.looks.length === 0 && z.pieceWords.join(' | ') === 'P P- c1 | Q Q- c2 | a b a- b- c3 | c1- c2- c3-' && /^Four pieces: the middle, and round it two wedges for the cone points and a five-sided piece for the handle\. First each is zipped to the middle, gray edge to gray edge\.$/.test(z.cap) && g.count === '0 of 6' && g.back && /^Zip/.test(g.next) && g.gray && g.focus === 'zip-next', 'it opens on the pieces of o33: the middle, and round it two wedges and the handle\'s five-sided piece, nothing zipped yet', `(${z.pieceWords.join(' | ')})`);
-  const wh = await box(); let lb = await labs();
-  let lay = layOf(z.shapes, wh);
-  ok(z.shapes.length === 4 && z.shapes.map((q) => q.length).join() === '3,3,5,3' && lay.overlaps === 0 && lay.inside && lay.gap >= 12, 'the pieces lie apart, all of them in the picture: two triangles and a five-sided piece round a triangle', `(the nearest two are ${lay.gap.toFixed(0)} px apart; the picture is ${wh.map(Math.round).join(' by ')})`);
-  ok(lay.d(0, 1) < lay.d(0, 2) && lay.d(0, 1) < lay.d(1, 2) && lay.d(0, 3) < lay.d(0, 2) && lay.d(1, 3) < lay.d(1, 2) && lay.d(2, 3) < lay.d(0, 2), 'like pieces lie together and the middle between the kinds: the two wedges side by side, the handle\'s piece across the middle from them', `(wedge to wedge ${lay.d(0, 1).toFixed(0)} px, wedge to the handle's piece ${lay.d(0, 2).toFixed(0)} and ${lay.d(1, 2).toFixed(0)})`);
-  ok(z.names.join(' ') === '3 3 o' && lb.length === 3 && lb.every((l, k) => inPoly([l.x, l.y], z.shapes[k]) && l.t === ['3', '3', 'o'][k]), 'each piece carries how the signature writes its feature (3, 3, o), and the middle no name', `(${lb.map((l) => l.t + ' at ' + Math.round(l.x) + ',' + Math.round(l.y)).join('; ')})`);
-  ok(/^https:\/\/spacesheep\.dev\/@yaroslavvb\/classification-of-surfaces#prove&k=tile&w=[A-Za-z0-9_.=%&/-]+$/.test(g.more), 'and a link opens the same patch in Classification of Surfaces', `(${g.more.replace(/^.*#/, '#')})`);
-  let st = await state(P);
-  ok(/[&]zip=0/.test(st.address), 'the address says the view is open', `(${st.address})`);
-  await P.tap('#zip-next'); await P.waitForTimeout(300);
-  z = await zs();
-  ok(z.busy && z.plays === 1 && /^The wedges are zipped to the middle\./.test(z.cap), 'Zip brings the first kind to the middle, and says what it does as it begins', `(${z.cap.slice(0, 70)}…)`);
-  await landed(); z = await zs(); st = await state(P);
-  lay = layOf(z.shapes, wh);
-  const onMiddle = (k) => { const a = z.shapes[k], mid = z.shapes[z.shapes.length - 1], near = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1]) <= 1.5; return near(a[0], mid[k]) && near(a[a.length - 1], mid[(k + 1) % mid.length]); };
-  ok(z.pos === 1 && !z.busy && z.phase === 'pieces' && z.apart === 1 && onMiddle(0) && onMiddle(1) && !onMiddle(2) && lay.inside && /[&]zip=1/.test(st.address) && (await P.evaluate(() => document.getElementById('zip-count').textContent)) === '1 of 6', 'it lands with the two wedges on the middle, gray edge on gray edge, and the handle\'s piece still apart', `(${z.cap.slice(0, 60)}…)`);
-  await P.tap('#zip-next'); await P.waitForTimeout(300);
-  z = await zs();
-  ok(z.busy && z.plays === 2 && /^The five-sided piece is zipped to the middle\./.test(z.cap), 'the next press brings the handle\'s piece');
-  await landed(); z = await zs(); st = await state(P); lb = await labs();
-  g = await P.evaluate(() => ({ capAway: (() => { const c = document.getElementById('zip-cap'), b = c.getBoundingClientRect(), cs = getComputedStyle(c); return b.width <= 1.5 && b.height <= 1.5 && cs.display !== 'none' && cs.visibility !== 'hidden' && c.getAttribute('aria-live') === 'polite' && c.textContent.trim().length > 20; })(), gray: !!document.querySelector('#zip-next .zip-dot-join'), grayBack: !!document.querySelector('#zip-back .zip-dot-join'), dot: !!document.querySelector('#zip-next .zip-dot') }));
-  ok(z.pos === 2 && z.phase === 'patch' && z.word === 'P P- Q Q- a b a- b-' && z.looks.join() === 'poly' && z.picks === 8 && /^The five-sided piece is zipped to the middle\. .* Now it is one patch, a polygon with eight edges, to zip pair by pair\. The bold pair is next\.$/.test(z.cap) && g.capAway && !g.gray && g.grayBack && g.dot && /[&]zip=2/.test(st.address), 'and the whole settles into the one patch of o33: an octagon, its edges in four pairs, the first pair next', `(${z.word})`);
-  ok(lb.length === 0 && z.names.length === 0 && !/[PQ]3/.test(z.cap), 'on the patch no edge is named: a pair is two edges of one colour');
-  await P.tap('#zip-next'); await P.waitForTimeout(300);
-  z = await zs();
-  ok(z.busy && z.plays === 3 && /^First the patch is blown up into a ball/.test(z.cap), 'Zip plays the first zip, and says what it does as it begins');
-  await landed(); z = await zs(); st = await state(P);
-  ok(z.pos === 3 && !z.busy && z.looks.join() === 'ball' && z.picks === 6 && /[&]zip=3/.test(st.address), 'it lands one zip on: a ball with a hole, six edges left round its rim');
-  await P.tap('#zip-next'); await P.waitForTimeout(200); await P.tap('#zip-next'); await P.waitForTimeout(200);
-  z = await zs();
-  ok(z.busy && z.plays === 5, 'a press while a zip is still in motion lands it and starts the next');
-  await landed(); z = await zs();
-  ok(z.pos === 5 && z.looks.join() === 'ball' && z.picks === 2, 'three zips on: two holes, an edge on the rim of each (the two ends of the handle)', `(${z.cap.slice(0, 60)}…)`);
-  await P.tap('#zip-next'); await landed(); z = await zs();
-  g = await P.evaluate(() => ({ next: document.getElementById('zip-next').disabled, text: document.getElementById('zip-next').textContent.trim(), count: document.getElementById('zip-count').textContent, capAway: (() => { const c = document.getElementById('zip-cap'), b = c.getBoundingClientRect(), cs = getComputedStyle(c); return b.width <= 1.5 && b.height <= 1.5 && cs.display !== 'none' && cs.visibility !== 'hidden' && c.getAttribute('aria-live') === 'polite' && c.textContent.trim().length > 20; })() }));
-  ok(z.pos === 6 && z.done && z.picks === 0 && z.kinds.join() === 'cap,cap,cap,handle' && z.counts.length === 1 && z.counts[0].o === 1 && z.counts[0].star === 0 && g.next && /^All zipped/.test(g.text) && g.count === '6 of 6' && /Nothing is left to zip\. A torus with two cone points of order 3\.$/.test(z.cap) && g.capAway, 'the last zip joins the two holes by the handle: a torus, nothing left to zip; the button says so, and so do the words kept for a reader', `(${z.cap.slice(-70)})`);
-  const plays0 = z.plays;
-  await P.tap('#zip-back'); await P.waitForTimeout(250);
-  z = await zs();
-  ok(z.busy && z.plays === plays0 + 1, 'Unzip plays the last zip backwards');
-  await landed(); z = await zs();
-  ok(z.pos === 5 && z.picks === 2 && !z.done, 'and lands one zip back');
-  await P.keyboard.press('ArrowLeft'); await landed(); z = await zs();
-  const afterLeft = z.pos;
-  await P.keyboard.press('ArrowRight'); await landed(); z = await zs();
-  ok(afterLeft === 4 && z.pos === 5, 'the arrow keys step back and forward');
-  await P.evaluate(() => window.fn.zip.to(2)); await landed();
-  const plays1 = (await zs()).plays;
-  await P.tap('#zip-back'); await P.waitForTimeout(300);
-  z = await zs();
-  const backBusy = z.busy && z.plays === plays1 + 1;
-  await landed(); z = await zs(); lb = await labs();
-  const back1 = z.pos === 1 && z.phase === 'pieces' && z.apart === 1 && lb.map((l) => l.t).join(' ') === '3 3 o' && /^The wedges are zipped to the middle\./.test(z.cap);
-  await P.tap('#zip-back'); await landed(); z = await zs(); st = await state(P);
-  lay = layOf(z.shapes, wh);
-  g = await P.evaluate(() => ({ back: document.getElementById('zip-back').disabled, count: document.getElementById('zip-count').textContent }));
-  ok(backBusy && back1 && z.pos === 0 && z.apart === 3 && lay.overlaps === 0 && lay.inside && g.back && g.count === '0 of 6' && /^Four pieces:/.test(z.cap) && /[&]zip=0/.test(st.address), 'Unzip takes the patch apart again: first the handle\'s piece leaves the middle, then the wedges, and it is the pieces it opened on');
-  await P.evaluate(() => window.fn.zip.to(6)); await landed();
-  await P.tap('#zip-first'); await landed(); z = await zs();
-  ok(z.pos === 0 && z.phase === 'pieces' && z.apart === 3 && z.looks.length === 0 && !z.busy, 'the round arrow starts over: the pieces');
-  await P.keyboard.press('Escape'); await P.waitForFunction(() => document.getElementById('zipview').hidden); await waitFrames(P, 2);
-  g = await P.evaluate(() => ({ hidden: document.getElementById('zipview').hidden, focus: document.activeElement && document.activeElement.id, cls: document.documentElement.classList.contains('zip-open') }));
-  st = await state(P);
-  ok(g.hidden && !g.cls && g.focus === 'zip-open' && !/zip=/.test(st.address) && st.main === 'surface', 'Escape closes it: the page is as it was, with the keyboard on the button it came from', `(${st.address})`);
-  await xc.close();
-}, 24);
-
-section('Zip it up: addresses, viewer band, and 20 surfaces', async () => {
-  const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
-  let { ctx: xc, page: P } = await open({ ...phone, colorScheme: 'dark' }, 'k=333*&tab=surface&zip=4', true, true);
-  const zs = () => P.evaluate(() => window.fn.zip.state());
-  const landed = async () => { await P.waitForFunction(() => !window.fn.zip.state().busy, null, { timeout: 30000 }); await waitFrames(P, 2); };
-  const labs = () => P.evaluate(() => { const c = document.getElementById('zipc').getBoundingClientRect(); return [...document.getElementById('zip-labels').children].filter((x) => x.textContent && getComputedStyle(x).display !== 'none').map((x) => { const r = x.getBoundingClientRect(); return { t: x.textContent, x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top }; }); });
-  const box = () => P.evaluate(() => { const r = document.getElementById('zipc').getBoundingClientRect(); return [r.width, r.height]; });
-  await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
-  let z = await zs();
-  ok(z.open && z.pos === 4 && z.steps === 6 && z.pre === 2 && z.word === 'P P- Q Q- R R- h m! h-' && z.looks.join() === 'ball', 'a page opened on an address that names a step opens the view there (333∗: its pieces together, and two zips on)', `(${z.word})`);
-  await P.tap('#zip-next'); await landed(); await P.tap('#zip-next'); await landed();
-  z = await zs();
-  ok(z.done && z.counts[0].o === 0 && z.counts[0].star === 1 && /its rim is the mirror\./.test(z.cap), 'zipped up it is a disc: the seam leaves a hole whose rim is the mirror', `(${z.cap.slice(0, 80)}…)`);
-  let g = await P.evaluate(() => { const c = document.getElementById('zipc'), root = document.getElementById('zipview'); return { bg: getComputedStyle(root).backgroundColor, w: c.width }; });
-  ok(/\d+/.test(g.bg) && g.bg.match(/\d+/g).slice(0, 3).every((v) => Number(v) < 80) && g.w > 100, 'in night mode the view is dark too', `(${g.bg})`);
-  await P.evaluate(() => { location.hash = 'k=333*&tab=surface&zip=1'; }); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.pos === 1 && z.drawn && !z.busy; }); await waitFrames(P, 2);
-  z = await zs(); let lb = await labs(); let wh = await box(); let lay = layOf(z.shapes, wh);
-  ok(z.open && z.pos === 1 && z.phase === 'pieces' && z.pieces === 5 && z.apart === 1 && z.pieceWords.join(' | ') === 'P P- c1 | Q Q- c2 | R R- c3 | h m! h- c4 | c1- c2- c3- c4-' && lb.map((l) => l.t).join(' ') === '3 3 3 ∗' && lay.inside && /^The wedges are zipped to the middle\./.test(z.cap), 'and an address may name a step of the putting together: 333∗ with its three wedges on the middle and the mirror\'s band still apart', `(${z.pieceWords.join(' | ')})`);
-  await xc.close();
-  ({ ctx: xc, page: P } = await open(phone, 'k=oo&tab=surface&zip=0', true, true));
-  await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
-  z = await zs(); lb = await labs(); wh = await box(); lay = layOf(z.shapes, wh);
-  ok(z.open && z.phase === 'pieces' && z.pieces === 2 && z.pre === 1 && z.steps === 5 && z.shapes.map((q) => q.length).join() === '5,5' && lay.overlaps === 0 && lay.inside && lb.map((l) => l.t).join(' ') === 'o₁ o₂' && /^Two pieces: two five-sided pieces for the handles\. First the two are zipped together, gray edge to gray edge\.$/.test(z.cap), 'two pieces alone have no middle (oo): two five-sided pieces, side by side', `(${z.pieceWords.join(' | ')})`);
-  await P.tap('#zip-next'); await landed(); z = await zs();
-  ok(z.pos === 1 && z.phase === 'patch' && z.looks.join() === 'poly' && z.picks === 8 && /^The two pieces are zipped together: one seam, and it is gone\. Now it is one patch, a polygon with eight edges/.test(z.cap), 'one press zips the two together, and it is the one patch of oo', `(${z.word})`);
-  await xc.close();
-  for (const tall of [900, 700]) {
-    ({ ctx: xc, page: P } = await open({ ...phone, viewport: { width: 448, height: tall } }, 'k=o33&tab=surface', true, true));
-    await rest(P);
-    await P.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:sticky;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
-    await P.tap('#zip-open'); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
-    z = await zs();
-    g = await P.evaluate(() => { const r = (el) => el.getBoundingClientRect(), band = r(document.querySelector('[data-ss-colophon]')), ids = ['zip-first', 'zip-back', 'zip-next', 'zip-more']; return { band: [band.top, band.bottom].map(Math.round), low: Math.round(Math.max(...ids.map((id) => r(document.getElementById(id)).bottom))), stage: Math.round(r(document.getElementById('zip-stage')).height), ih: innerHeight, foot: getComputedStyle(document.documentElement).getPropertyValue('--host-foot').trim() }; });
-    ok(z.open && z.drawn && g.band[0] < g.ih && g.low <= g.band[0] + 1 && g.stage > 200, `the view ends above the band Spacesheep's viewer lays over the foot of a framed page: Zip and Unzip are clear of it (a screen ${tall} px tall)`, `(the row ends at ${g.low}, the band begins at ${g.band[0]}; the picture is ${g.stage} px tall; --host-foot ${g.foot})`);
-    await xc.close();
-  }
-  ({ ctx: xc, page: P } = await open({ viewport: { width: 1280, height: 800 } }, 'k=3333', true, true));
-  // (the twenty surfaces that were the page's row of presets until Fri 4 Dec 2026; each is typed into the field now)
-  const row = '3333 2222 2223 2345 22222 33333 222222 234567 23∞ ∞∞∞∞ o33 oo o2222 333* o* 33*23 22*∞ 22f of 222f'.split(' ');
-  const bad = [], badLay = [], kinds = new Set();
-  let many = 0;
-  for (const sig of row) {
-    await pick(P, sig);
-    await P.waitForFunction((sig) => window.fn.state().sig === sig && !window.fn.state().moving, sig);
-    const r = await P.evaluate(() => { window.fn.zip.open(0); const a = window.fn.zip.state(); const c = document.getElementById('zipc').getBoundingClientRect(); window.fn.zip.to(a.steps); const b = window.fn.zip.state(); window.fn.zip.close(); return { steps: a.steps, done: b.done, tooBig: b.tooBig, pos: b.pos, pre: a.pre, pieces: a.pieces, shapes: a.shapes, names: a.names, cap: a.cap, wh: [c.width, c.height] }; });
-    if (!r.done || r.tooBig || r.pos !== r.steps || !r.steps) bad.push(sig + ' ' + JSON.stringify({ steps: r.steps, done: r.done, tooBig: r.tooBig, pos: r.pos }));
-    if (r.pieces) { const l = layOf(r.shapes, r.wh); many++; if (r.shapes.length !== r.pieces || l.overlaps || !l.inside || l.gap < 8 || r.pre < 1 || !/^\w+ pieces: /.test(r.cap)) badLay.push(`${sig}: ${r.pieces} pieces, ${l.overlaps} overlap, ${l.inside ? 'in' : 'out of'} the picture, the nearest two ${l.gap.toFixed(0)} px apart`); kinds.add(r.pre); }
-    else if (r.pre !== 0 || !/^One patch: /.test(r.cap)) badLay.push(`${sig}: no pieces, but ${r.pre} steps before the patch`);
-  }
-  ok(row.length === 20 && bad.length === 0, 'every one of the twenty surfaces that were the row of presets has its patch, and zipped up pair by pair it is that surface', bad.join('; '));
-  ok(many >= 15 && badLay.length === 0, 'and every one of them with two features or more opens on its pieces: none overlaps another, all are in the picture', `(${many} of the ${row.length} open on pieces, put together in ${[...kinds].sort().join(' or ')} presses${badLay.length ? '; ' + badLay.join('; ') : ''})`);
-  await mainTab(P, 'surface'); await rest(P);
-  await P.click('#zip-open'); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
-  g = await P.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), root = r('zipview'), stg = r('zip-stage'), nav = r('zip-next'); const de = document.documentElement; return { covers: root.left <= 0 && root.top <= 0 && root.right >= innerWidth - 20 && root.bottom >= innerHeight, stage: stg.height, navIn: nav.bottom <= innerHeight, wide: stg.width, box: [root.left, root.top, root.right, root.bottom, de.clientWidth, de.clientHeight, innerWidth, innerHeight].map(Math.round).join(' ') }; });
-  ok(g.covers && g.navIn && g.stage > 400 && g.wide <= 980.5, 'on a wide screen it covers the page too, the picture and the row in a column down its middle', `(the picture ${g.wide} by ${Math.round(g.stage)} px; covers ${g.covers}, the row in sight ${g.navIn}; ${g.box})`);
-  await xc.close();
-}, 22);
+// ---- Zip it up: its two sections stand further down, with Unfold's ("Unfold and Zip it up in the Surface's own
+// box", his notes of Sun 6 Dec 2026): both views play in the Surface's box since then, with one strip of the page's keys.
 
 // ---- his note of Sat 5 Dec 2026, 22:54: "double-check the surface functionality for the Rosette symmetries: does it
 // make sense to use the cone and the zipper tape? Also, I also need to check if it's correct." The cone and the wedge
@@ -3868,7 +3727,7 @@ section('his note of Sat 5 Dec 2026, 22:54: a rosette\'s Surface, and what Zip i
     const a = await zs();
     for (let k = 0; k < a.steps; k++) { await P.click('#zip-next'); await landed(); }
     const b = await zs();
-    await P.click('#zip-close'); await P.waitForFunction(() => !window.fn.zip.state().open); await waitFrames(P, 2);
+    await P.click('#zip-open'); await P.waitForFunction(() => !window.fn.zip.state().open); await waitFrames(P, 2);
     return { a, b };
   };
   const ends = (b, o, star, x) => b.done && b.pos === b.steps && !b.tooBig && b.counts.length === 1 && b.counts[0].o === o && b.counts[0].star === star && b.counts[0].x + b.counts[0].X === x;
@@ -3906,7 +3765,7 @@ section('his note of Sat 5 Dec 2026, 22:54: a rosette\'s Surface, and what Zip i
     await go(sig, shown, '&dec=0&zip=0'); await opened();
     const z = await zs();
     if (!(z.open && z.word === word && z.steps === 0 && z.cap === cap && ends(z, 0, 1, 0))) said.push(`${shown}: ${z.word}, ${z.steps} steps, "${z.cap}"`);
-    await P.click('#zip-close'); await P.waitForFunction(() => !window.fn.zip.state().open); await waitFrames(P, 2);
+    await P.click('#zip-open'); await P.waitForFunction(() => !window.fn.zip.state().open); await waitFrames(P, 2);
   }
   ok(said.length === 0, 'an address that names the view on such a surface opens it all the same: one disc, a mirror along its rim and open where the mirror runs out (∗5•, ∗∞∞), or the plane itself (•)', said.join('; '));
 
@@ -4304,11 +4163,17 @@ section('the toy: phone controls, cuts, and device state', async () => {
   s1 = await lie(P);
   ok(!(await state(P)).dec && s1.seen.includes('zip-open') && still(s1) && s1.out.length === 0, 'the scissors let go: Zip it up is on the figure again; still one screen');
   await P.tap('#zip-open'); await P.waitForFunction(() => window.fn.zip.state().open && window.fn.zip.state().drawn); await waitFrames(P, 2);
-  g = await P.evaluate(() => { const z = window.fn.zip.state(), r = document.getElementById('zipview').getBoundingClientRect(); return { open: z.open, covers: r.top <= 0.5 && r.bottom >= window.innerHeight - 0.5, address: window.fn.state().address }; });
-  ok(g.open && g.covers && /[&]toy=1/.test(g.address) && /[&]zip=0/.test(g.address), 'Zip it up opens over the toy as over the full page', `(${g.address.replace(/^.*[&]c=[^&]*/, '…')})`);
-  await P.tap('#zip-close'); await P.waitForFunction(() => !window.fn.zip.state().open); await waitFrames(P, 2);
+  // (since his notes of Sun 6 Dec 2026 the view plays in the Surface's box, here as on the full page: nothing covers the toy)
+  g = await P.evaluate(() => {
+    const z = window.fn.zip.state(), b = (id) => document.getElementById(id).getBoundingClientRect(), r = b('zipview'), box = b('stage3'), nav = b('zip-nav'), key = b('zip-open');
+    return { open: z.open, inBox: Math.abs(r.left - box.left) < 1.5 && Math.abs(r.top - box.top) < 1.5 && Math.abs(r.right - box.right) < 1.5 && Math.abs(r.bottom - box.bottom) < 1.5,
+      strip: nav.width > 200 && nav.left >= key.right && nav.right <= box.right + 0.5 && nav.bottom <= box.bottom + 0.5 && nav.top >= box.top, pressed: document.getElementById('zip-open').getAttribute('aria-pressed'), address: window.fn.state().address };
+  });
   s1 = await lie(P);
-  ok(!(await P.evaluate(() => window.fn.zip.state().open)) && (await state(P)).toy && still(s1) && s1.out.length === 0, 'and closed, the toy is as it was');
+  ok(g.open && g.inBox && g.strip && g.pressed === 'true' && /[&]toy=1/.test(g.address) && /[&]zip=0/.test(g.address) && still(s1) && s1.out.length === 0, 'Zip it up opens in the toy\'s Surface box as in the full page\'s, its strip in the box beside the zipper; still one screen', `(${g.address.replace(/^.*[&]c=[^&]*/, '…')})`);
+  await P.tap('#zip-open'); await P.waitForFunction(() => !window.fn.zip.state().open); await waitFrames(P, 2);
+  s1 = await lie(P);
+  ok(!(await P.evaluate(() => window.fn.zip.state().open)) && (await state(P)).toy && still(s1) && s1.out.length === 0, 'and shut by the zipper, the toy is as it was');
   await P.tap('#dec'); await rest(P);
   await P.tap('#tab-pattern'); await rest(P);
   await P.evaluate(() => window.fn.setTheme('dark')); await P.waitForFunction(() => window.fn.state().dark === true); await waitFrames(P, 2);
@@ -5327,12 +5192,13 @@ section('sync mark', async () => {
     if (q1.skips > own && q1.skips <= own + 3) { again = `; a first slide had ${q1.skips}: ${q1.events[0] ? q1.events[0].cause : ''}`; await rest(Q); ({ n: steps, q: q1 } = await stepped()); }
     okT(steps >= 40 && q1.frames >= 0.8 * steps && q1.skips <= own, `on ${where}, a slider that moves in every third frame: its frames are counted, and the frames between are no skips${own ? ' (read as late they gave eight or nine; up to three late pictures are taken for the headless browser\'s own)' : ''}`, `(${steps} steps, ${q1.frames} frames, skips ${q1.skips}${q1.events[0] ? ': ' + q1.events[0].cause : ''}${again})`);
     await rest(Q);
-    // Zip it up covers the page: the counter stays in sight above it, and its frames are counted as the page's are,
-    // the steps and a hand's turn of the patch (which reported nothing until 4 Dec 2026)
+    // Zip it up plays in the Surface's box (it covered the page until his notes of Sun 6 Dec 2026): the counter stays
+    // in its line above the box, and the view's frames are counted as the page's are, the steps and a hand's turn of
+    // the patch (which reported nothing until 4 Dec 2026)
     await Q.evaluate(() => window.fn.zip.open(0));
     await Q.waitForTimeout(900);
-    const z0 = await Q.evaluate(() => { const r = document.getElementById('fps-meter').getBoundingClientRect(), e = document.elementFromPoint(r.left + 12, r.top + r.height / 2), h = document.querySelector('.zip-head h2').getBoundingClientRect(); return { top: r.top, hit: !!(e && e.closest('#fps-meter')), clear: r.bottom <= h.top + 1 }; });
-    ok(z0.hit && z0.clear && z0.top >= 0 && z0.top < 12, `on ${where}, the counter stays in sight above Zip it up, clear of its heading`, `(the meter at ${z0.top.toFixed(0)} px)`);
+    const z0 = await Q.evaluate(() => { const r = document.getElementById('fps-meter').getBoundingClientRect(), e = document.elementFromPoint(r.left + 12, r.top + r.height / 2), h = document.getElementById('zipview').getBoundingClientRect(); return { top: r.top, hit: !!(e && e.closest('#fps-meter')), clear: h.height > 100 && r.bottom <= h.top + 1 }; });
+    ok(z0.hit && z0.clear && z0.top >= 0 && z0.top < 12, `on ${where}, the counter stays in sight in its line while Zip it up plays, clear of the Surface's box that the view is in`, `(the meter at ${z0.top.toFixed(0)} px)`);
     await Q.evaluate(() => { window.fn.sync.reset(); window.fn.zip.go(1); });
     await Q.waitForTimeout(2600);
     const z1 = await told(Q);
@@ -13994,111 +13860,548 @@ section('his note of Sat 5 Dec 2026, 00:02: a handle is a smooth tube until the 
   ok(at1.at === 1 && at1.to === 1 && calm.at === 1, 'an address with the scissors on opens with the cuffs out; where motion is not wanted a press brings them at once');
 }, 8);
 
-// ---- Unfold (his note of Sat 5 Dec 2026, 23:29)
-section('his note of Sat 5 Dec 2026, 23:29: Unfold, at the Surface\'s upper left, opens a flat surface into its tile, and the tile makes the pattern', async () => {
-  const phone = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
-  let { ctx: xc, page: P } = await open(phone, 'k=2222&tab=surface', true, true);
+// ---- Unfold and Zip it up in the Surface's own box (his notes of Sun 6 Dec 2026)
+// 15:39: "The zip it up interface needs to be improved. Maybe, uh, maybe give a small explanation of what I'm doing,
+// but, uh, the interface doesn't look uniform with the rest of the application, so it needs to be redesigned. Maybe
+// have a little question mark where people can click to figure out what the zip it up functionality actually doing."
+// 17:23: "Right now when I do the cut, it kind of switches to a different view. I think it would be nicer if the fold
+// unfold would actually stay in the same view, so maybe it would nicely transform from, uh, the sphere to the pillow
+// and then do the cut and then do the tiling. So I wanna make this more intuitive"
+// Both views play in the Surface's box now (#stage3), with one strip at its foot. The four sections below take the
+// place of three that were written for the views that covered the screen ("Zip it up: o33 steps and controls", "Zip
+// it up: addresses, viewer band, and 20 surfaces" and "his note of Sat 5 Dec 2026, 23:29: Unfold, at the Surface's
+// upper left ..."). What those checked of the engines (the pieces, the words, the shapes, the counts, the seventeen
+// surfaces) is checked here as it was.
+const GV_PHONE = { viewport: { width: 448, height: 900 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+const GV_GRAY = 'rgb(138, 138, 148)';                                       // (zipview.js GRAY: two pieces brought together)
+/** Where a view ('unf' or 'zip') and its parts stand on the screen, what the page round it still takes, and the view's own state. */
+const gvLay = (pg, v) => pg.evaluate((v) => {
+  const el = (id) => document.getElementById(id);
+  const r = (id) => { const b = el(id).getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom, w: b.width, h: b.height }; };
+  const hit = (id) => { const e = el(id); if (!e) return false; const b = e.getBoundingClientRect(); if (!(b.width > 0)) return false; const h = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!h && (h === e || e.contains(h)); };
+  const de = document.documentElement, root = el(v + 'view'), keys = v === 'unf' ? ['unf-fold', 'unf-next', 'unf-help'] : ['zip-back', 'zip-next', 'zip-help'];
+  const cap = el(v + '-cap'), cb = cap.getBoundingClientRect(), cs = getComputedStyle(cap);
+  return {
+    view: (v === 'unf' ? window.fn.unfold : window.fn.zip).state(),
+    stage: r('stage3'), root: r(v + 'view'), nav: r(v + '-nav'), back: r(keys[0]), rail: r(v + '-scrub'), next: r(keys[1]), help: r(keys[2]), zipKey: r('zip-open'),
+    inStage: !!root.parentElement && root.parentElement.id === 'stage3', hidden: root.hidden,
+    over: de.classList.contains('unf-open') || de.classList.contains('zip-open'), held: getComputedStyle(de).overflowY === 'hidden',
+    gone: ['zip-first', 'zip-close', 'zip-h', 'zip-title', 'unf-close', 'unf-reset', 'unf-h', 'unf-title', 'unf-stage'].filter((id) => el(id)),
+    pressed: { unf: el('unf-open').getAttribute('aria-pressed'), zip: el('zip-open').getAttribute('aria-pressed') }, guest: el('stage3').dataset.guest || '',
+    hits: { unf: hit('unf-open'), zip: hit('zip-open'), reset: hit('reset3'), tab: hit('tab-pattern'), field: hit('custom-in') },
+    focus: document.activeElement ? document.activeElement.id : '',
+    words: keys.map((id) => el(id).textContent.trim()).join(''), names: keys.map((id) => el(id).getAttribute('aria-label') || ''), off: keys.map((id) => !!el(id).disabled),
+    capAway: cb.width <= 1.5 && cb.height <= 1.5 && cs.display !== 'none' && cs.visibility !== 'hidden' && cap.getAttribute('aria-live') === 'polite',
+    under: [el('c3').style.opacity, el('labels3').style.opacity].join('|'),
+  };
+}, v);
+/** The view is a layer of the Surface's box: nothing over the screen, nothing of the old view's head, the page not held. */
+const gvInBox = (g) => !g.hidden && g.inStage && !g.over && !g.held && g.gone.length === 0 && ['left', 'top', 'right', 'bottom'].every((k) => Math.abs(g.root[k] - g.stage[k]) <= 1);
+/** The strip: one row at the foot of the box, right of the zipper and as high: a key back, the rail, a key on, the question mark. */
+const gvStrip = (g) => {
+  const s = g.stage, n = g.nav, row = [g.back, g.rail, g.next, g.help];
+  return n.left >= s.left - 0.5 && n.right <= s.right + 0.5 && n.bottom <= s.bottom + 0.5 && s.bottom - n.bottom < 14 && Math.abs(n.h - 36) < 1.5
+    && row.every((b, i) => (i === 0 || row[i - 1].right <= b.left + 1) && Math.abs(b.top - n.top) < 1.5 && Math.abs(b.h - 36) < 1.5)
+    && [g.back, g.next, g.help].every((b) => Math.abs(b.w - 36) < 1.5) && g.rail.w >= 60
+    && g.zipKey.right <= n.left + 1 && Math.abs(g.zipKey.top - n.top) < 1.5 && Math.abs(g.zipKey.h - 36) < 1.5;
+};
+/** The keys on the Surface's corners: where they stand in the box, and whether a press reaches them. */
+const gvCorner = (pg) => pg.evaluate(() => {
+  const g = document.getElementById('stage3').getBoundingClientRect();
+  const box = (id) => { const e = document.getElementById(id); if (!e || e.hidden || getComputedStyle(e).display === 'none') return null; const r = e.getBoundingClientRect(); if (!(r.width > 0)) return null; const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { left: r.left - g.left, top: r.top - g.top, right: g.right - r.right, bottom: g.bottom - r.bottom, w: r.width, h: r.height, hit: !!h && (h === e || e.contains(h)) }; };
+  const b = document.getElementById('unf-open');
+  return { unf: box('unf-open'), zip: box('zip-open'), reset: box('reset3'), text: b.textContent.trim(), name: b.getAttribute('aria-label') || '', icon: !!b.querySelector('svg'), shut: document.getElementById('unfview').hidden, key: window.fn.state().unfold, pressed: b.getAttribute('aria-pressed'), controls: b.getAttribute('aria-controls') };
+});
+/** A question mark's note ('unf' or 'zip'), as it stands. */
+const gvNote = (pg, v) => pg.evaluate((v) => {
+  const el = (id) => document.getElementById(id), key = el(v + '-help'), p = el(v + '-pop'), b = p.getBoundingClientRect(), s = el('stage3').getBoundingClientRect(), n = el(v + '-nav').getBoundingClientRect();
+  const shown = [...p.querySelectorAll('p')].filter((x) => !x.hidden && getComputedStyle(x).display !== 'none');
+  const view = (v === 'unf' ? window.fn.unfold : window.fn.zip).state();
+  return { exp: key.getAttribute('aria-expanded'), ctl: key.getAttribute('aria-controls'), hidden: p.hidden, role: p.getAttribute('role'), name: p.getAttribute('aria-label') || '',
+    inBox: !p.hidden && b.left >= s.left - 0.5 && b.right <= s.right + 0.5 && b.top >= s.top - 0.5 && b.bottom <= s.bottom + 0.5, above: b.bottom <= n.top + 1, scrolls: p.scrollHeight > p.clientHeight + 1,
+    focus: document.activeElement ? document.activeElement.id : '', text: shown.map((x) => x.innerText.replace(/\s+/g, ' ').trim()).join(' '), paras: shown.length, w: Math.round(b.width), h: Math.round(b.height), open: view.open, help: view.help };
+}, v);
+
+section('his note of Sun 6 Dec 2026, 17:23: Unfold stays in the Surface\'s box: the page\'s figure becomes the sheet, the sheet opens toward the eye, lies flat, and makes the pattern', async () => {
+  let { ctx: xc, page: P } = await open(GV_PHONE, 'k=2222&tab=surface', true, true);
   await rest(P);
+  const err0 = errors.length;
   const us = (pg = P) => pg.evaluate(() => window.fn.unfold.state());
   const landed = async (pg = P) => { await pg.waitForFunction(() => { const u = window.fn.unfold.state(); return u.open && !u.playing && !u.holding; }, null, { timeout: 40000 }); await waitFrames(pg, 2); };
-  const corner = (pg = P) => pg.evaluate(() => {
-    const g = document.getElementById('stage3').getBoundingClientRect();
-    const box = (id) => { const e = document.getElementById(id); if (!e || e.hidden || getComputedStyle(e).display === 'none') return null; const r = e.getBoundingClientRect(); if (!(r.width > 0)) return null; const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { left: r.left - g.left, top: r.top - g.top, right: g.right - r.right, bottom: g.bottom - r.bottom, w: r.width, h: r.height, hit: !!h && (h === e || e.contains(h)) }; };
-    const b = document.getElementById('unf-open');
-    return { unf: box('unf-open'), zip: box('zip-open'), reset: box('reset3'), text: b.textContent.trim(), name: b.getAttribute('aria-label') || '', icon: !!b.querySelector('svg'), shut: document.getElementById('unfview').hidden, key: window.fn.state().unfold };
-  });
-  let c = await corner();
-  ok(c.key === '2222' && c.unf && c.unf.hit && c.unf.top < 12 && c.unf.left < 12 && c.reset && c.reset.right < 12 && c.reset.top < 12 && c.unf.w >= 32 && c.unf.h >= 32 && c.text === '' && c.icon && /^Unfold/.test(c.name) && c.shut, 'on a flat surface a button stands at the Surface\'s upper left (his note of Sun 6 Dec 2026, 11:59: "The unfold button should be at the upper left in the surface visualizer"), the round arrow alone at the upper right: a folded sheet with no word beside it; "Unfold" is its name for a reader', `(${Math.round(c.unf ? c.unf.left : -1)} px from the left, ${Math.round(c.unf ? c.unf.top : -1)} from the top; "${c.name}")`);
-  ok(c.zip && c.zip.hit && c.zip.left < 12 && c.zip.bottom < 12 && c.zip.top > 100, 'Zip it up has moved to the lower left corner', `(${Math.round(c.zip ? c.zip.left : -1)} px from the left, ${Math.round(c.zip ? c.zip.bottom : -1)} from the foot)`);
+  const same = (a, b) => !!a && !!b && Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1], a.c[2] - b.c[2]) < 1e-9 * b.r && Math.abs(a.r - b.r) < 1e-9 * b.r;
+  // (one eye: where the sheet's renderer sees a point of The Folding's world, and where the Surface's own camera
+  // sees the point of the page's space it lies on: px apart at most, over five points)
+  const eye = () => P.evaluate(() => { let worst = 0; for (const p of [[0, 0, 0], [0.6, 0, 0], [0, 0.6, 0], [0, 0, 0.6], [-0.5, 0.3, -0.4]]) { const q = window.fn.unfold.probe(p), s = q && q.world ? window.fn.stage.project(q.world) : null; worst = Math.max(worst, q && q.screen && s ? Math.hypot(q.screen[0] - s.x, q.screen[1] - s.y) : 1e9); } return worst; });
+  let c = await gvCorner(P);
+  ok(c.key === '2222' && c.unf && c.unf.hit && c.unf.top < 12 && c.unf.left < 12 && c.reset && c.reset.right < 12 && c.reset.top < 12 && c.unf.w >= 32 && c.unf.h >= 32 && c.text === '' && c.icon && /^Unfold/.test(c.name) && c.shut && c.pressed === 'false' && c.controls === 'unfview', 'on a flat surface a key stands at the Surface\'s upper left (his note of Sun 6 Dec 2026, 11:59: "The unfold button should be at the upper left in the surface visualizer"), the round arrow alone at the upper right: a folded sheet with no word beside it; "Unfold" is its name for a reader, and it says that nothing is open', `(${Math.round(c.unf ? c.unf.left : -1)} px from the left, ${Math.round(c.unf ? c.unf.top : -1)} from the top; "${c.name}")`);
+  ok(c.zip && c.zip.hit && c.zip.left < 12 && c.zip.bottom < 12 && c.zip.top > 100, 'Zip it up is at the lower left corner', `(${Math.round(c.zip ? c.zip.left : -1)} px from the left, ${Math.round(c.zip ? c.zip.bottom : -1)} from the foot)`);
   await P.evaluate(() => window.fn.setDecompose(true)); await waitFrames(P, 2);
-  c = await corner();
+  c = await gvCorner(P);
   ok(!c.unf && !c.zip, 'with the scissors on neither is on the figure');
   await P.evaluate(() => window.fn.setDecompose(false)); await waitFrames(P, 2);
   await mainTab(P, 'pattern');
-  c = await corner();
+  c = await gvCorner(P);
   ok(!c.unf || !c.unf.hit, 'under Pattern it is not there');
   await mainTab(P, 'surface'); await rest(P);
-  await P.tap('#unf-open'); await P.waitForFunction(() => window.fn.unfold.state().open); await waitFrames(P, 2);
-  let u = await us();
-  let g = await P.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), root = r('unfview'), stg = r('unf-stage'), nav = r('unf-nav'), cap = r('unf-cap'), de = document.documentElement; return { covers: root.left <= 0 && root.top <= 0 && root.right >= innerWidth && root.bottom >= innerHeight, cls: de.classList.contains('unf-open'), held: getComputedStyle(de).overflowY === 'hidden', stage: stg.height, order: stg.bottom <= nav.top + 1 && nav.bottom <= innerHeight + 1, cap: cap.width <= 1.5 && cap.height <= 1.5, title: document.getElementById('unf-h').textContent.replace(/\s+/g, ' ').trim(), fold: r('unf-fold'), next: r('unf-next'), scrub: r('unf-scrub'), focus: document.activeElement && document.activeElement.id }; });
-  ok(u.open && u.id === '2222' && u.j === 0 && u.t === 1 && u.stop === 'surface' && u.shape === 'pillow' && u.print === 'shapes' && u.nonFinite === 0 && u.drawn && g.covers && g.cls && g.held && g.stage > 300 && g.order && g.title === 'Unfold 2222', 'a press opens a view over the whole screen, standing on the surface: The Folding\'s pillow in its Paisley print, the page held still under it', `(the picture ${Math.round(g.stage)} px tall; "${g.title}")`);
-  ok(u.labels.map((l) => l.text).join(' ') === '2 2 2 2' && u.edges >= 4 && u.cones === 4 && g.cap, 'its four cone points are marked 2, its seams drawn; no sentence is on the screen (the words are a reader\'s)', `(${u.edges} edges; said: "${u.words}")`);
-  ok(u.fold === 'Fold' && u.foldOff && u.next === 'Unfold' && !u.nextQuiet && g.fold.right <= g.scrub.left + 1 && g.scrub.right <= g.next.left + 1 && g.next.height >= 40 && g.fold.height >= 40 && u.ticks.filter((t) => t.main).map((t) => t.label).join(' | ') === 'surface | tile | pattern' && g.focus === 'unf-next', 'one line of controls, The Folding\'s: Fold at the left (gray on the surface), a scrubber surface — tile — pattern, and one button at the right that reads Unfold', `(${u.ticks.length} stops; the keyboard is on ${g.focus})`);
+
+  // -- a tap: the view is a layer of the box, on the figure that is there
+  const eye0 = await P.evaluate(() => window.fn.stage.camera());
+  await P.tap('#unf-open'); await P.waitForFunction(() => window.fn.unfold.state().open);
+  let g = await gvLay(P, 'unf'), u = g.view;
+  // (the Surface's own camera as it stood before the tap and as it stands with the view open: where it looks, how wide,
+  // how far in, how it is turned. The view's own account of its frame is not enough: a view that handed the stage a
+  // frame a twelfth wider than the one it names passed this section until the camera itself was asked.)
+  const eye1 = await P.evaluate(() => window.fn.stage.camera());
+  const eyeKept = !!eye0 && !!eye1 && Math.hypot(eye1.target[0] - eye0.target[0], eye1.target[1] - eye0.target[1], eye1.target[2] - eye0.target[2]) < 1e-3 * eye0.radius && Math.abs(eye1.radius / eye0.radius - 1) < 1e-3 && Math.abs(eye1.zoom / eye0.zoom - 1) < 1e-6 && Math.abs(Math.abs(eye0.q.reduce((a, x, i) => a + x * eye1.q[i], 0)) - 1) < 1e-9;
+  ok(u.open && u.id === '2222' && u.drawn && u.nonFinite === 0 && gvInBox(g) && g.hits.tab && g.hits.field && g.hits.reset, 'a tap opens it in the Surface\'s own box ("it would be nicer if the fold unfold would actually stay in the same view"): no view over the screen, no title and no Close key, the page not held, and the rest of the page within reach as it was', `(the box ${Math.round(g.root.w)} by ${Math.round(g.root.h)} px; left of the old view: ${g.gone.join(' ') || 'nothing'})`);
+  ok(u.j === 0 && u.w === 0 && u.t === 1 && u.stop === 'surface' && u.lead === 'morph' && u.page === 1 && u.guest === 0 && same(u.frame, u.home) && eyeKept && g.under === '|', 'it opens on the page\'s own figure, in the page\'s own frame: nothing in the box has changed yet', `(the page's figure at ${u.page}, the sheet at ${u.guest}; the frame ${u.frame ? (u.frame.r / u.home.r).toFixed(4) : '?'} of the figure's own; the Surface's camera ${eye0 && eye1 ? (eye1.radius / eye0.radius).toFixed(4) : '?'} as wide as before the tap, ${eyeKept ? 'looking where it looked' : 'NOT as it was'})`);
+  ok(g.pressed.unf === 'true' && g.pressed.zip === 'false' && g.hits.unf && g.hits.zip && g.guest === 'unf', 'the key that opened it stays where it is and shows as pressed; the zipper stays too');
+  ok(gvStrip(g) && g.words === '' && /^Fold/.test(g.names[0]) && /^Unfold/.test(g.names[1]) && g.names[2] === 'What Unfold does' && g.off[0] && !g.off[1] && u.fold === 'Fold' && u.next === 'Unfold' && !u.nextQuiet && u.ticks.filter((t) => t.main).map((t) => t.label).join(' | ') === 'surface | tile | pattern' && g.focus === 'unf-next' && g.capAway, 'one strip at the foot of the box, right of the zipper and as high, made of the page\'s keys: a key back (gray on the surface), the rail surface — tile — pattern, a key on, and a small question mark; no word on a key (each has its name for a reader), no sentence on the screen', `(the strip ${Math.round(g.nav.w)} by ${Math.round(g.nav.h)} px, its rail ${Math.round(g.rail.w)}; ${u.ticks.length} stops; the keyboard is on ${g.focus})`);
+
+  // -- left alone it plays once, to the tile; on the way the page's figure gives way to the sheet
   const seen = [];
-  for (let i = 0; i < 400; i++) { const v = await us(); seen.push(v.j); if (!v.playing && !v.holding && v.j > 0.01) break; await P.waitForTimeout(80); }
+  for (let i = 0; i < 600; i++) {
+    const v = await P.evaluate(() => { const u = window.fn.unfold.state(), op = (id) => { const o = document.getElementById(id).style.opacity; return o === '' ? 1 : Number(o); }; return { j: u.j, w: u.w, page: u.page, guest: u.guest, c3: op('c3'), l3: op('labels3'), gc: op('unfc'), gl: op('unf-labels'), playing: u.playing, holding: u.holding }; });
+    seen.push(v);
+    if (!v.playing && !v.holding && v.j > 0.01) break;
+    await P.waitForTimeout(60);
+  }
   await landed(); u = await us();
-  const rising = seen.every((v, i) => i === 0 || v >= seen[i - 1] - 1e-9), steps = new Set(seen.map((v) => v.toFixed(3))).size;
+  const rising = seen.every((v, i) => i === 0 || v.j >= seen[i - 1].j - 1e-9), steps = new Set(seen.map((v) => v.j.toFixed(3))).size;
+  const mid = seen.filter((v) => v.w > 0 && v.w < 1), both = mid.filter((v) => v.page > 0.02 && v.guest > 0.02), last = seen[seen.length - 1];
+  const dom = seen.every((v) => Math.abs(v.c3 - v.page) < 0.002 && Math.abs(v.l3 - v.page) < 0.002 && Math.abs(v.gc - v.guest) < 0.002 && Math.abs(v.gl - v.guest) < 0.002);
   let st = await state(P);
-  ok(u.stop === 'tile' && Math.abs(u.j - 0.5) < 1e-6 && u.t === 0 && u.tile === 0 && rising && steps >= 6 && u.nonFinite === 0, 'left alone, it unfolds by itself, once ("when I click it, it will just unfold"), and stops at the flat tile', `(${steps} places seen on the way, never back; ${u.foldSeconds} s of fold)`);
-  ok(u.next === 'Tile' && !u.nextQuiet && u.fold === 'Fold' && !u.foldOff && /[&]unf=0\.5(&|$)/.test(st.address) && u.labels.filter((l) => l.alpha >= 0.99).length >= 4, 'at the tile the button reads Tile ("a way to go next and do the tile"), and the address names the place', `(${st.address})`);
+  ok(u.stop === 'tile' && Math.abs(u.j - 0.5) < 1e-6 && u.t === 0 && u.tile === 0 && u.w === 1 && rising && steps >= 6 && u.nonFinite === 0, 'left alone, it unfolds by itself, once ("when I click it, it will just unfold"), and stops at the flat tile', `(${steps} places seen on the way, never back; ${u.leadSeconds} s for the figure to become the sheet, ${u.foldSeconds} s of fold)`);
+  ok(mid.length >= 3 && both.length >= 1 && dom && last.page === 0 && last.guest === 1, 'the first leg is new ("transform from, uh, the sphere to the pillow"): the page\'s figure gives way to the sheet where it stands, the one fading as the other comes, and at the tile the sheet alone is in the box', `(${mid.length} places seen in the first leg, both pictures in ${both.length} of them)`);
+  ok(u.next === 'Tile' && !u.nextQuiet && u.fold === 'Fold' && !u.foldOff && /[&]unf=0\.5(&|$)/.test(st.address), 'at the tile the key on is the one that makes the tile\'s copies ("a way to go next and do the tile"), and the address names the place', `(${st.address})`);
+  const strip = g.nav.top - g.root.top;
+  ok(u.marks.length === 4 && u.marks.every((m) => m.order === 2 && !m.mirror && m.alpha >= 0.99 && m.x > 0 && m.x < u.box[0] && m.y > 0 && m.y < strip) && new Set(u.marks.map((m) => m.fill)).size === 4 && u.cones === 4 && u.edges >= 4, 'its four cone points carry the page\'s mark of a half-turn, each in its feature\'s colour, and stand in the box above the strip', `(${u.marks.map((m) => Math.round(m.x) + ',' + Math.round(m.y)).join(' ')}; the strip begins at ${Math.round(strip)} of ${u.box[1]} px)`);
   await P.tap('#unf-next'); await P.waitForFunction(() => window.fn.unfold.state().playing); await landed(); u = await us(); st = await state(P);
-  ok(u.stop === 'pattern' && u.j === 1 && u.shown === u.copies && u.copies === 23 && u.layers >= 2 && u.nextQuiet && !u.foldQuiet && u.frameRadius > 2 * u.tileRadius && /[&]unf=1(&|$)/.test(st.address), 'Tile lays the copies down layer by layer: the pattern; now Fold is the button that is lit', `(${u.copies} copies in ${u.layers} layers; the picture ${(u.frameRadius / u.tileRadius).toFixed(1)} tiles wide)`);
-  await P.tap('#unf-fold'); await P.waitForFunction(() => window.fn.unfold.state().playing); await landed(); u = await us(); st = await state(P);
-  ok(u.stop === 'surface' && u.j === 0 && u.t === 1 && u.foldOff && u.next === 'Unfold' && !/unf=/.test(st.address.replace(/unf=0(&|$)/, '')) && u.shown <= 1, 'Fold takes it all the way back: the copies gather, the tile folds, the pillow', `(${st.address})`);
+  ok(u.stop === 'pattern' && u.j === 1 && u.shown === u.copies && u.copies === 23 && u.layers >= 2 && u.nextQuiet && !u.foldQuiet && u.frame.r > 2 * u.home.r && /[&]unf=1(&|$)/.test(st.address), 'the key on lays the copies down layer by layer, the eye backing away to hold them: the pattern; now the key back is the one that is lit', `(${u.copies} copies in ${u.layers} layers; the frame ${(u.frame.r / u.home.r).toFixed(2)} times the figure's own)`);
+  await P.tap('#unf-fold'); await P.waitForFunction(() => window.fn.unfold.state().playing); await landed(); st = await state(P);
+  g = await gvLay(P, 'unf'); u = g.view;
+  ok(u.stop === 'surface' && u.j === 0 && u.t === 1 && u.w === 0 && u.foldOff && u.next === 'Unfold' && u.shown <= 1 && u.page === 1 && u.guest === 0 && same(u.frame, u.home) && g.under === '|' && /[&]unf=0(&|$)/.test(st.address), 'the key back takes it all the way: the copies gather, the tile folds, the sheet closes, and it is the page\'s own figure again in its own frame', `(${st.address})`);
+
+  // -- the rail stands anywhere; in the first leg both pictures are seen by one eye
   await P.evaluate(() => window.fn.unfold.to(0.25)); await waitFrames(P, 3); u = await us();
-  g = await P.evaluate(() => { const r = document.getElementById('unf-range'); return { v: +r.value, max: +r.max, p: getComputedStyle(document.getElementById('unf-scrub')).getPropertyValue('--p').trim(), a: getComputedStyle(document.getElementById('unf-scrub')).getPropertyValue('--a').trim() }; });
-  ok(Math.abs(u.j - 0.25) < 1e-6 && Math.abs(u.t - 0.5) < 1e-6 && !u.playing && u.stop === null && Math.abs(g.v / g.max - 0.25) < 0.002 && u.nonFinite === 0, 'the scrubber stands anywhere between: half folded', `(the range at ${g.v} of ${g.max}; --p ${g.p}, --a ${g.a})`);
-  await P.keyboard.press('Escape'); await P.waitForFunction(() => document.getElementById('unfview').hidden); await waitFrames(P, 2);
-  g = await P.evaluate(() => ({ hidden: document.getElementById('unfview').hidden, focus: document.activeElement && document.activeElement.id, cls: document.documentElement.classList.contains('unf-open') }));
+  let q = await P.evaluate(() => { const r = document.getElementById('unf-range'); return { v: +r.value, max: +r.max, p: getComputedStyle(document.getElementById('unf-scrub')).getPropertyValue('--p').trim() }; });
+  ok(Math.abs(u.j - 0.25) < 1e-6 && u.w === 1 && u.t > 0.3 && u.t < 0.95 && !u.playing && u.stop === null && Math.abs(q.v / q.max - 0.25) < 0.002 && u.nonFinite === 0 && u.page === 0 && u.guest === 1, 'the rail stands anywhere between: here the sheet part open', `(the range at ${q.v} of ${q.max}, --p ${q.p}; the fold at ${u.t.toFixed(2)})`);
+  await P.evaluate(() => { const v = window.fn.unfold.state(); window.fn.unfold.to(v.a * v.lam * 0.2); }); await waitFrames(P, 3); u = await us();
+  let off = await eye();
+  ok(Math.abs(u.w - 0.2) < 0.01 && u.t === 1 && u.page > 0.3 && u.guest > 0.3 && off < 0.012 * Math.min(u.box[0], u.box[1]), 'a fifth of the way through the first leg both pictures are in the box, and one eye sees both: a point of the sheet falls where the Surface\'s own camera sees the point of the page\'s space it lies on (within a hundredth of the box: the two cameras\' angles differ by a fortieth, so they agree on the plane through the middle and by that much off it)', `(the page's figure at ${u.page.toFixed(2)}, the sheet at ${u.guest.toFixed(2)}; ${off.toFixed(2)} px apart at most, in a box of ${Math.min(u.box[0], u.box[1])})`);
+
+  // -- the question mark
+  await P.tap('#unf-help'); await waitFrames(P, 2);
+  let h = await gvNote(P, 'unf');
+  ok(h.exp === 'true' && h.ctl === 'unf-pop' && h.role === 'note' && /Unfold/.test(h.name) && h.inBox && h.above && !h.scrolls && h.focus === 'unf-pop' && h.help && h.paras === 3 && /folded up and closed along its seams/.test(h.text) && /opens the seams toward you and lays the sheet flat/.test(h.text) && /copies of the tile make the pattern/.test(h.text) && !/mirror along every side/.test(h.text), 'the small question mark on the strip opens a note in the box, above the strip, that says in three short paragraphs what Unfold does (his note of 15:39: "have a little question mark where people can click to figure out what the ... functionality actually doing"); the note takes the keyboard, and on a phone it fits without scrolling', `(${h.w} by ${h.h} px; "${h.text.slice(0, 70)}…")`);
+  await P.keyboard.press('Escape'); await waitFrames(P, 2);
+  h = await gvNote(P, 'unf');
+  const esc1 = h.open && !h.help && h.hidden && h.exp === 'false' && h.focus === 'unf-help';
+  await P.tap('#unf-help'); await waitFrames(P, 2);
+  await P.touchscreen.tap(g.stage.left + g.stage.w / 2, g.stage.top + 20); await waitFrames(P, 2);
+  h = await gvNote(P, 'unf');
+  ok(esc1 && h.open && !h.help && h.hidden && h.exp === 'false', 'Escape shuts the note and only the note (the view stays, the keyboard back on the question mark), and so does a tap anywhere outside it');
+
+  // -- shut by the key that opened it, or by Escape
+  await P.evaluate(() => window.fn.unfold.to(0.5)); await waitFrames(P, 2);
+  const shut = await P.evaluate(() => { const el = (id) => document.getElementById(id); el('unf-open').click(); const v = window.fn.unfold.state(), root = el('unfview'); return { open: v.open, closing: v.closing, hidden: root.hidden, mark: root.dataset.closing || '', strip: getComputedStyle(el('unf-nav')).display, pressed: el('unf-open').getAttribute('aria-pressed'), guest: el('stage3').dataset.guest || '' }; });
+  await P.waitForFunction(() => document.getElementById('unfview').hidden, null, { timeout: 5000 }); await waitFrames(P, 2);
+  const after = await P.evaluate(() => { const el = (id) => document.getElementById(id); return { ops: [el('c3').style.opacity, el('labels3').style.opacity, el('unfc').style.opacity, el('unf-labels').style.opacity].join('|'), closing: window.fn.unfold.state().closing, address: window.fn.state().address, main: window.fn.state().main }; });
+  ok(!shut.open && shut.closing && !shut.hidden && shut.mark === '1' && shut.strip === 'none' && shut.pressed === 'false' && shut.guest === '' && after.ops === '|||' && !after.closing && !/unf=/.test(after.address) && after.main === 'surface', 'the key that opened it shuts it: the strip goes at once, the sheet fades as the page\'s figure comes back (never at a stroke), and the page is as it was', `(${after.address})`);
+  await P.tap('#unf-open'); await P.waitForFunction(() => window.fn.unfold.state().open); await waitFrames(P, 2);
+  await P.keyboard.press('Escape'); await P.waitForFunction(() => document.getElementById('unfview').hidden, null, { timeout: 5000 }); await waitFrames(P, 2);
   st = await state(P);
-  ok(g.hidden && !g.cls && g.focus === 'unf-open' && !/unf=/.test(st.address) && st.main === 'surface' && !(await us()).open, 'Escape closes it: the page is as it was, with the keyboard on the button it came from', `(${st.address})`);
+  const f2 = await P.evaluate(() => (document.activeElement ? document.activeElement.id : ''));
+  ok(!(await us()).open && f2 === 'unf-open' && !/unf=/.test(st.address) && st.main === 'surface', 'Escape shuts it too, with the keyboard on the key it came from', `(${st.address})`);
   await xc.close();
 
-  // a desk, by night, with the keys; an address that names a place
+  // -- a desk, by night, with the keys; an address that names a place
   ({ ctx: xc, page: P } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=xx&tab=surface&unf=0.5', true, true));
   await P.waitForFunction(() => { const v = window.fn.unfold.state(); return v.open && v.drawn; }); await waitFrames(P, 3);
-  u = await us();
-  ok(u.open && u.id === 'xx' && u.stop === 'tile' && !u.playing && !u.holding && u.plays === 0 && u.dark && u.shape === 'Klein bottle', 'an address may name the place (unf=0.5: the Klein bottle\'s flat tile), and then nothing plays by itself; by night', `(${(await state(P)).address})`);
+  g = await gvLay(P, 'unf'); u = g.view;
+  ok(u.open && u.id === 'xx' && u.stop === 'tile' && !u.playing && !u.holding && u.plays === 0 && u.dark && u.shape === 'Klein bottle' && u.lead === 'fade' && u.page === 0 && u.guest === 1 && gvInBox(g) && gvStrip(g), 'an address may name the place (unf=0.5: the Klein bottle\'s flat tile), and then nothing plays by itself; by night, on a desk, it is in the same box with the same strip', `(${(await state(P)).address}; the box ${Math.round(g.root.w)} by ${Math.round(g.root.h)} px)`);
   await P.keyboard.press('ArrowLeft'); await P.waitForFunction(() => window.fn.unfold.state().playing); await landed(); u = await us();
-  ok(u.stop === 'surface' && u.j === 0 && /sewn through the wall/.test(u.words), 'the left arrow folds it: the Klein bottle, and a reader hears that its ends are sewn through the wall', `("${u.words}")`);
+  const home = u.stop === 'surface' && u.j === 0 && u.page === 1 && u.guest === 0 && u.words === 'The surface.';
+  await P.evaluate(() => { const v = window.fn.unfold.state(); window.fn.unfold.to(v.a * v.lam); }); await waitFrames(P, 3); u = await us();
+  ok(home && u.w === 1 && u.t === 1 && u.page === 0 && u.guest === 1 && /sewn through the wall/.test(u.words), 'the left arrow folds it all the way, to the page\'s own figure; and where the sheet is closed a reader hears that the Klein bottle\'s ends are sewn through the wall', `("${u.words}")`);
   await P.keyboard.press('ArrowRight'); await P.waitForFunction(() => window.fn.unfold.state().playing); await P.waitForTimeout(500);
   await P.keyboard.press(' '); await waitFrames(P, 3); u = await us();
   const paused = u.j;
   await P.waitForTimeout(300);
-  ok(!u.playing && paused > 0.005 && paused < 0.5 && Math.abs((await us()).j - paused) < 1e-9, 'the right arrow unfolds it, and the space bar holds it where it is', `(at ${paused.toFixed(3)})`);
+  ok(!u.playing && paused > u.a * u.lam + 1e-4 && paused < 0.5 && Math.abs((await us()).j - paused) < 1e-9, 'the right arrow unfolds it, and the space bar holds it where it is', `(at ${paused.toFixed(3)})`);
   await P.keyboard.press(' '); await P.waitForFunction(() => window.fn.unfold.state().playing); await landed(); u = await us();
   ok(u.stop === 'tile' && Math.abs(u.j - 0.5) < 1e-6, 'and lets it go on, to the tile');
-  await P.click('#unf-close'); await P.waitForFunction(() => document.getElementById('unfview').hidden);
-  ok(!(await us()).open && !/unf=/.test((await state(P)).address), 'the cross closes it');
-  await xc.close();
 
-  // every flat surface, and no other
-  ({ ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=o&tab=surface', true, true));
-  const bad = [], kal = [], said = [];
+  // -- a hand on the picture is a hand on the Surface's own camera
+  const stillEye = async () => { let was = ''; for (let i = 0; i < 40; i++) { const now = JSON.stringify(await P.evaluate(() => [window.fn.unfold.state().view, window.fn.unfold.probe([0.5, 0.1, 0.2]).screen])); if (now === was) return true; was = now; await P.waitForTimeout(150); } return false; };
+  const spot = () => P.evaluate(() => window.fn.unfold.probe([0.5, 0.1, 0.2]).screen);
+  const before = await us(), p0 = await spot(), sb = g.stage, cx = sb.left + sb.w / 2, cy = sb.top + sb.h / 2 - 50;
+  await P.mouse.move(cx, cy); await P.mouse.down();
+  for (let i = 1; i <= 12; i++) await P.mouse.move(cx + 9 * i, cy + 3 * i);
+  await P.mouse.up(); await stillEye();
+  const turned = await us(), p1 = await spot();
+  await P.click('#reset3'); await stillEye();
+  const p2 = await spot();
+  ok(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 20 && JSON.stringify(turned.view) !== JSON.stringify(before.view) && Math.abs(turned.j - before.j) < 1e-12 && !turned.playing && Math.hypot(p2[0] - p0[0], p2[1] - p0[1]) < 2, 'a drag on the picture turns it: the hand is on the Surface\'s own camera, which the sheet is seen through (the journey stays where it is); the Surface\'s round arrow puts the eye back', `(a point of the tile moved ${Math.hypot(p1[0] - p0[0], p1[1] - p0[1]).toFixed(0)} px, and came back to within ${Math.hypot(p2[0] - p0[0], p2[1] - p0[1]).toFixed(2)})`);
+
+  // -- the keyboard is the view's while it is open, wherever it stands on the page (here on the round arrow, which the
+  // press above left it on): the plain arrows step the view, and do not walk the famous orbifolds meanwhile
+  const sigHeld = (await state(P)).sig, keyAt = await P.evaluate(() => (document.activeElement ? document.activeElement.id : ''));
+  await P.keyboard.press('ArrowLeft'); await P.waitForFunction(() => window.fn.unfold.state().playing, null, { timeout: 4000 }).catch(() => null);
+  const wentBack = await us();
+  await P.keyboard.press('ArrowRight'); await waitFrames(P, 3);
+  const wentOn = await us();
+  await P.evaluate(() => { window.fn.unfold.pause(); window.fn.unfold.to(0.5); }); await waitFrames(P, 2);
+  ok(keyAt === 'reset3' && wentBack.playing && wentBack.going === 'surface' && wentOn.going === 'pattern' && (await state(P)).sig === sigHeld && (await us()).open && (await us()).id === 'xx',
+    'with the keyboard elsewhere on the page (on the round arrow) the plain left and right arrows still step the open view, and the page does not go to another famous orbifold', `(the keyboard on #${keyAt}; ${sigHeld} before, ${(await state(P)).sig} after; going "${wentBack.going}" then "${wentOn.going}")`);
+
+  // -- and Escape there is the page's own key, not the view's (the view hears only the keys pressed inside it): it
+  // shuts the view too. Then the view is opened again where it stood, the keyboard back on the round arrow.
+  await P.focus('#reset3');
+  const farEscAt = await P.evaluate(() => (document.activeElement ? document.activeElement.id : ''));
+  await P.keyboard.press('Escape');
+  const farEscShut = await P.waitForFunction(() => { const v = window.fn.unfold.state(); return !v.open && !v.closing; }, null, { timeout: 4000 }).then(() => true, () => false);
+  const farSt = await state(P);
+  ok(farEscAt === 'reset3' && farEscShut && farSt.sig === sigHeld && !/[&]unf=/.test(farSt.address) && farSt.main === 'surface', 'and with the keyboard there Escape shuts the view: the page is on its own figure again, on the same surface', `(the keyboard on #${farEscAt}; ${farEscShut ? 'shut' : 'STILL OPEN'}; ${farSt.address})`);
+  await P.evaluate(() => window.fn.unfold.open(0.5)); await P.waitForFunction(() => { const v = window.fn.unfold.state(); return v.open && v.drawn; }); await waitFrames(P, 2);
+  await P.focus('#reset3');
+
+  // -- one view at a time; the tab and the scissors shut it
+  const who = () => P.evaluate(() => { const el = (id) => document.getElementById(id); return { unf: window.fn.unfold.state().open, zip: window.fn.zip.state().open, unfHidden: el('unfview').hidden, zipHidden: el('zipview').hidden, pressed: [el('unf-open').getAttribute('aria-pressed'), el('zip-open').getAttribute('aria-pressed')].join(), guest: el('stage3').dataset.guest || '', address: window.fn.state().address, main: window.fn.state().main, dec: el('work').dataset.dec, focus: document.activeElement ? document.activeElement.id : '' }; });
+  await P.click('#zip-open'); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+  let w = await who();
+  ok(!w.unf && w.zip && w.unfHidden && !w.zipHidden && w.pressed === 'false,true' && w.guest === 'zip' && /[&]zip=0(&|$)/.test(w.address) && !/unf=/.test(w.address), 'the zipper takes the box from it at once: one view at a time, and the pressed key says which', `(${w.address})`);
+  await P.click('#unf-open'); await P.waitForFunction(() => window.fn.unfold.state().open); await P.evaluate(() => window.fn.unfold.to(0.5)); await waitFrames(P, 2);
+  w = await who();
+  ok(w.unf && !w.zip && !w.unfHidden && w.zipHidden && w.pressed === 'true,false' && w.guest === 'unf' && !/zip=/.test(w.address) && /[&]unf=0\.5(&|$)/.test(w.address), 'and Unfold takes it back', `(${w.address})`);
+  await P.click('#tab-pattern'); await waitFrames(P, 3);
+  const tab = await who();
+  await mainTab(P, 'surface'); await rest(P);
+  await P.waitForFunction(() => document.getElementById('unfview').hidden, null, { timeout: 5000 });
+  c = await gvCorner(P);
+  ok(!tab.unf && tab.main === 'pattern' && !/unf=/.test(tab.address) && tab.pressed === 'false,false' && c.unf && c.unf.hit && c.shut && c.pressed === 'false', 'the Pattern\'s tab shuts it; back under Surface the key is there again, not pressed', `(${tab.address})`);
+  await P.evaluate(() => window.fn.unfold.open(0.5)); await waitFrames(P, 2);
+  await P.click('#dec'); await waitFrames(P, 3);
+  const cut = await who(), c1 = await gvCorner(P);
+  await P.evaluate(() => window.fn.unfold.open(0.5)); await waitFrames(P, 2);
+  const again = await who();
+  ok(!cut.unf && cut.dec === '1' && !/unf=/.test(cut.address) && !c1.unf && !c1.zip && again.unf && again.dec === '0' && again.main === 'surface', 'the scissors shut it and take the box (with them on neither key is on the figure); a view that is opened puts the scissors away', `(${again.address})`);
+  await xc.close();
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
+}, 30);
+
+section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes from its own figure to its pattern with no jump, and no other surface has the key', async () => {
+  let { ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=o&tab=surface', true, true);
+  const err0 = errors.length;
+  const us = (pg = P) => pg.evaluate(() => window.fn.unfold.state());
+  // (how the first leg goes: a motion where the page's figure is a ball with spikes, a plate laid corner on corner
+  // for a kaleidoscope, a cross-fade between two figures of one place and size for the other nine)
+  const LEAD = { 2222: 'morph', 333: 'morph', 442: 'morph', 632: 'morph', '*2222': 'plate', '*333': 'plate', '*442': 'plate', '*632': 'plate' };
+  const bad = [], kinds = [], jumps = [], loose = [], out = [], seats = [], said = [], seatSaid = [], beyond = [], beyondSaid = [], smears = [];
+  let worstJump = 0;
   for (const sig of ['o', '2222', '**', 'xx', '*x', '22x', '22*', '*2222', '2*22', '333', '442', '632', '3*3', '4*2', '*333', '*442', '*632']) {
     await P.goto(base + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
-    await P.waitForFunction(() => window.fn && window.fn.unfold && window.fn.unfold.state().open && window.fn.unfold.state().drawn, null, { timeout: 30000 }); await waitFrames(P, 2);
+    const up = await P.waitForFunction(() => window.fn && window.fn.unfold && window.fn.unfold.state().open && window.fn.unfold.state().drawn, null, { timeout: 20000 }).then(() => true, () => false);
+    if (!up) { const v = await P.evaluate(() => ({ u: window.fn && window.fn.unfold ? window.fn.unfold.state() : null, s: window.fn && window.fn.state ? { sig: window.fn.state().sig, key: window.fn.state().unfold, main: window.fn.state().main, address: window.fn.state().address } : null, hash: location.hash })); bad.push(`${sig} did not open: ${JSON.stringify(v).slice(0, 420)}`); continue; }
+    await waitFrames(P, 2);
     const a = await us();
-    await P.evaluate(() => window.fn.unfold.to(0)); await waitFrames(P, 2);
-    const b = await us();
-    await P.evaluate(() => window.fn.unfold.to(0.3)); await waitFrames(P, 2);
-    const m = await us();
-    if (!(a.id === sig && a.stop === 'pattern' && a.shown === a.copies && a.copies >= 9 && a.copies <= 65 && a.nonFinite === 0 && b.nonFinite === 0 && m.nonFinite === 0 && b.j === 0 && a.print === 'shapes' && a.stats && a.stats.triangles > 0)) bad.push(sig);
-    if (a.a === 0) kal.push(sig + ' ' + (b.stop || '?') + (b.ticks[0] ? ' "' + b.ticks[0].label + '"' : ''));
+    // (on its own figure. The frame comes back from the pattern's at a stroke, and that is no motion of the eye: the
+    // stage draws the figure sharp at once, its own marks where they belong. Seen Sun 6 Dec 2026, before the stage was
+    // told so: one frame drawn with the shutter open across the whole way, the figure's marks up to 130 px off, and
+    // held for some 150 ms on a page just loaded.)
+    const marksAt = () => P.evaluate(() => ({ wheel: window.fn.stage.wheeling(), at: [...document.querySelectorAll('#labels3 > .fig-label')].map((el) => { const b = el.getBoundingClientRect(); return [b.left, b.top]; }) }));
+    await P.evaluate(() => window.fn.unfold.to(0)); await waitFrames(P, 3);
+    const quick = await marksAt();
+    await rest(P);
+    const calm = await marksAt();
+    { const d = quick.at.length === calm.at.length ? Math.max(0, ...quick.at.map((q, i) => Math.hypot(q[0] - calm.at[i][0], q[1] - calm.at[i][1]))) : 1e9; if (quick.wheel || d > 1) smears.push(`${sig}: ${quick.wheel ? 'the shutter open, ' : ''}the figure's marks ${d > 1e8 ? 'not the same in number' : d.toFixed(0) + ' px from where they stand at rest'}`); }
+    const seat = await P.evaluate(() => {
+      const c = document.getElementById('c3').getBoundingClientRect(), norm = (s) => String(s).replace(/\s+/g, '');
+      const labs = [...document.querySelectorAll('#labels3 > .fig-label')].filter((el) => getComputedStyle(el).visibility !== 'hidden').map((el) => { const m = el.querySelector('.fig-mark') || el, r = m.getBoundingClientRect(); return { x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top, col: norm(getComputedStyle(el).color) }; });
+      const u = window.fn.unfold.state();
+      let worst = 0, n = 0;
+      for (const m of u.marks) { const like = labs.filter((l) => l.col === norm(m.fill)); if (!like.length) continue; n++; worst = Math.max(worst, Math.min(...like.map((l) => Math.hypot(l.x - m.x, l.y - m.y)))); }
+      // (the figure's own points, as the stage holds and sees them: the tips of a ball's spikes, a plate's corners)
+      const S3 = window.fn.stage, P3 = S3.pose, one = P3 && P3.pieces && P3.pieces.length === 1 ? P3.pieces[0] : null;
+      let pts = [];
+      if (one && one.shape === 'plate' && one.plate) pts = (one.plate.cornerPts || []).filter((cp) => !cp.ideal).map((cp) => [one.c[0] + cp.p[0], one.c[1] + cp.p[1], one.c[2] + cp.p[2]]);
+      else if (one && one.ends) pts = one.ends.filter((e) => e.kind === 'spike').map((e) => [one.c[0] + (one.R + e.h) * e.dir[0], one.c[1] + (one.R + e.h) * e.dir[1], one.c[2] + (one.R + e.h) * e.dir[2]]);
+      const px = pts.map((p) => S3.project(p));
+      let far = 0, lone = 0;
+      for (const m of u.marks) far = Math.max(far, px.length ? Math.min(...px.map((q) => Math.hypot(q.x - m.x, q.y - m.y))) : 1e9);
+      for (const q of px) lone = Math.max(lone, u.marks.length ? Math.min(...u.marks.map((m) => Math.hypot(q.x - m.x, q.y - m.y))) : 1e9);
+      return { n, worst, marks: u.marks.length, labs: labs.length, px: Math.min(u.box[0], u.box[1]), pts: px.length, far, lone, moving: window.fn.state().moving };
+    });
+    const r = await P.evaluate(() => {
+      const U = window.fn.unfold, el = (id) => document.getElementById(id);
+      // (the stage holds the frame the view asks for: its camera's own target and radius)
+      const held = (u) => { const c = window.fn.stage.camera(); return !!c && !!u.frame && Math.hypot(c.target[0] - u.frame.c[0], c.target[1] - u.frame.c[1], c.target[2] - u.frame.c[2]) < 1e-6 * u.frame.r && Math.abs(c.radius - u.frame.r) < 1e-6 * u.frame.r; };
+      const strip = el('unf-nav').getBoundingClientRect().top - el('unfc').getBoundingClientRect().top;
+      const at = (j) => { U.to(j); const u = U.state(); return { j: u.j, w: u.w, t: u.t, tile: u.tile, page: u.page, guest: u.guest, r: u.frame.r, c: u.frame.c, bad: u.nonFinite, held: held(u), stop: u.stop, n: u.marks.length, low: Math.max(0, ...u.marks.map((m) => m.y - strip)), side: Math.max(0, ...u.marks.map((m) => Math.max(-m.x, m.x - u.box[0], -m.y))) }; };
+      const b = at(0), u0 = U.state(), sameHome = Math.hypot(b.c[0] - u0.home.c[0], b.c[1] - u0.home.c[1], b.c[2] - u0.home.c[2]) < 1e-9 * u0.home.r && Math.abs(b.r - u0.home.r) < 1e-9 * u0.home.r;
+      // (no jump where one part of the journey gives way to the next: the frame a hair before and a hair after)
+      const e = 1e-4, A = u0.a, cuts = [[0, e], [A * u0.lam - e, A * u0.lam + e], [A - e, A + e], [1 - e, 1]];
+      let jump = 0;
+      for (const [x, y] of cuts) { const p = at(x), q = at(y); jump = Math.max(jump, Math.abs(Math.log(q.r / p.r)), Math.hypot(q.c[0] - p.c[0], q.c[1] - p.c[1], q.c[2] - p.c[2]) / p.r); }
+      const m = at(0.3), tile = at(A), mid = at(0.75), end = at(1);
+      return { b, sameHome, jump, m, tile, mid, end, a: A, lam: u0.lam, lead: u0.lead, ticks: u0.ticks.filter((t) => t.main).map((t) => t.label).join(' | ') };
+    });
+    const want = LEAD[sig] || 'fade', kal = want === 'plate';
+    const okA = a.id === sig && a.stop === 'pattern' && a.shown === a.copies && a.copies >= 9 && a.copies <= 65 && a.nonFinite === 0 && a.print === 'shapes' && !!a.stats && a.stats.triangles > 0 && a.page === 0 && a.guest === 1;
+    const okB = r.b.j === 0 && r.b.bad === 0 && r.b.page === 1 && r.b.guest === 0 && r.sameHome && r.b.stop === 'surface';
+    const okM = r.m.bad === 0 && (kal ? r.m.w > 0.55 && r.m.w < 0.65 && r.m.t === 0 : r.m.w === 1 && r.m.t > 0 && r.m.t < 1) && r.tile.stop === 'tile' && r.tile.bad === 0 && r.end.stop === 'pattern' && r.end.bad === 0;
+    if (!(okA && okB && okM)) bad.push(`${sig}${okA ? '' : ' (at the pattern)'}${okB ? '' : ' (on its figure)'}${okM ? '' : ' (between)'}`);
+    if (!(r.lead === want && r.a === 0.5 && (kal ? r.lam === 1 : r.lam > 0.05 && r.lam < 0.6) && r.ticks === 'surface | tile | pattern')) kinds.push(`${sig}: ${r.lead}, the tile at ${r.a}, the first leg ${r.lam.toFixed(3)} of its half, stops ${r.ticks}`);
+    worstJump = Math.max(worstJump, r.jump);
+    if (!(r.jump < 0.004)) jumps.push(`${sig} ${(100 * r.jump).toFixed(2)} %`);
+    if (!(r.b.held && r.m.held && r.tile.held && r.mid.held && r.end.held)) loose.push(sig);
+    for (const [name, v] of [['tile', r.tile], ['pattern', r.end]]) if (v.low > 2 || v.side > 0) out.push(`${sig} at the ${name}: ${v.low.toFixed(0)} px into the strip, ${v.side.toFixed(0)} px out of the box`);
+    // (a motion and a plate set every marked point on its feature: the page's own mark stands a little beyond the tip)
+    // (the two cameras' angles differ by a fortieth: off the plane through the middle they agree within a hundredth of the box)
+    if (want !== 'fade') {
+      const tol = 0.012 * seat.px + 1;
+      seatSaid.push(`${sig} ${Math.max(seat.far, seat.lone).toFixed(1)}`);
+      if (!(seat.pts >= 3 && seat.pts === seat.marks && seat.far < tol && seat.lone < tol && !seat.moving)) seats.push(`${sig}: ${seat.marks} marks for ${seat.pts} points of the figure, a mark ${seat.far.toFixed(1)} px from the nearest and a point ${seat.lone.toFixed(1)} px from the nearest mark, ${tol.toFixed(1)} allowed`);
+      // (a ball's spikes have the page's own marks, each a little beyond its tip and in its feature's colour; a plate's corners have none)
+      if (!kal) { beyondSaid.push(`${sig} ${seat.worst.toFixed(0)}`); if (!(seat.n === seat.marks && seat.labs === seat.marks && seat.worst > 8 && seat.worst < 0.1 * seat.px)) beyond.push(`${sig}: ${seat.n} of ${seat.marks} marks have a mark of the page in their colour (${seat.labs} on the page), the farthest ${seat.worst.toFixed(0)} px from it in a box of ${seat.px}`); }
+    }
     said.push(`${sig} ${a.shape} ${a.copies}`);
   }
-  ok(bad.length === 0, 'each of the seventeen wallpaper groups unfolds: its surface, its tile, its pattern, with no bad point on the way', `(${bad.length ? 'not: ' + bad.join(' ') : said.join('; ')})`);
-  ok(kal.length === 4 && kal.every((k) => /tile "tile = surface"$/.test(k)), 'a kaleidoscope has nothing to unfold: its tile is its surface, and the journey is the pattern opening along the mirrors', `(${kal.join('; ')})`);
+  ok(bad.length === 0, 'each of the seventeen wallpaper groups unfolds in the box: the page\'s own figure in its own frame, the sheet, the tile, the pattern, with no bad point on the way', `(${bad.length ? 'not: ' + bad.join('; ') : said.join('; ')})`);
+  ok(kinds.length === 0, 'every one has three places, surface — tile — pattern, the tile in the middle; the four balls with spikes become their sheet by a motion, the four kaleidoscopes\' plates become their tile (a kaleidoscope is not folded: that is its whole first half), and the other nine give way to their folded surface by a fade', kinds.join('; '));
+  ok(jumps.length === 0, 'the frame does not jump where one part of the journey gives way to the next (the figure to the sheet, the sheet to the tile, the tile to its copies)', jumps.length ? `(${jumps.join(', ')})` : `(${(100 * worstJump).toFixed(3)} % of the frame at most, a hair before to a hair after)`);
+  ok(loose.length === 0, 'and the Surface\'s camera holds the frame the view asks for, at once, at every place', loose.join(' '));
+  ok(out.length === 0, 'at the tile and at the pattern the marked points are in the box and above the strip', out.join('; '));
+  ok(smears.length === 0, 'from the pattern back to the figure at a stroke (the rail\'s left end, Home, an address): the frame is the figure\'s own at once and the figure is drawn sharp at once, with no smear across the way and its marks where they stand at rest', smears.join('; '));
+  ok(seats.length === 0 && seatSaid.length === 8, 'on its figure, a sheet that moves there is laid on it point for point: each marked point of the four pillows and triangles stands on the tip of a spike as the Surface\'s own camera sees it, each corner of the four kaleidoscopes on a corner of the plate, and no tip or corner is left without one', seats.length ? seats.join('; ') : `(px apart at most: ${seatSaid.join(', ')})`);
+  ok(beyond.length === 0 && beyondSaid.length === 4, 'and each of those marked points wears the colour of the page\'s own mark of that feature, which the page sets a little beyond the tip', beyond.length ? beyond.join('; ') : `(px from the page's mark, at most: ${beyondSaid.join(', ')})`);
   const none = [];
   for (const sig of ['237', '*532', '2*i', '22i', '5.', '*5.', 'o2', '2223']) {
     await P.goto(base + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.fn && window.fn.state && !window.fn.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
-    const q = await corner();
+    const q = await gvCorner(P);
     if (q.unf || q.key !== null || !q.shut || (await us()).open) none.push(sig);
   }
-  ok(none.length === 0, 'a surface that is not flat, a frieze and a rosette have no such button, and an address cannot open the view on them', `(${none.length ? 'wrong: ' + none.join(' ') : '237 ∗532 2∗∞ 22∞ 5• ∗5• o2 2223'})`);
+  ok(none.length === 0, 'a surface that is not flat, a frieze and a rosette have no such key, and an address cannot open the view on them', `(${none.length ? 'wrong: ' + none.join(' ') : '237 ∗532 2∗∞ 22∞ 5• ∗5• o2 2223'})`);
+  // an address read while a view is open: nothing of the page's own goes into the bar until all of it is read (the
+  // browser takes each write as it comes: a reload between two of them opens whatever the first one said)
+  await P.goto(base + '#k=' + encodeURIComponent('*2222') + '&tab=surface&unf=1'); await P.reload();
+  await P.waitForFunction(() => window.fn && window.fn.unfold && window.fn.unfold.state().open && window.fn.unfold.state().drawn, null, { timeout: 20000 }); await rest(P);
+  const wrote = await P.evaluate(async () => {
+    const log = [], rs = history.replaceState;
+    history.replaceState = function (a, b, u) { log.push(String(u)); return rs.apply(this, arguments); };
+    const hop = async (h) => { log.length = 0; location.hash = h; await new Promise((r) => setTimeout(r, 450)); return log.slice(); };
+    const a = await hop('k=2*22&tab=surface&unf=1'), aOpen = window.fn.unfold.state().open && window.fn.unfold.state().id === '2*22';
+    const b = await hop('k=2*22&tab=surface&zip=0'), bOpen = window.fn.zip.state().open && !window.fn.unfold.state().open;
+    const c = await hop('k=333&tab=surface&unf=0.5'), cOpen = window.fn.unfold.state().open && window.fn.unfold.state().id === '333' && !window.fn.zip.state().open;
+    history.replaceState = rs;
+    return { a, b, c, aOpen, bOpen, cOpen };
+  });
+  ok(wrote.aOpen && wrote.bOpen && wrote.cOpen && wrote.a.length >= 1 && wrote.a.every((u) => /[&]unf=1(&|$)/.test(u)) && wrote.b.length >= 1 && wrote.b.every((u) => /[&]zip=0(&|$)/.test(u)) && wrote.c.length >= 1 && wrote.c.every((u) => /[&]unf=0\.5(&|$)/.test(u)),
+    'while it reads an address that brings a view to a page with a view open, the page writes no address without that view (a reload in that moment would lose it)', `(to Unfold on 2∗22: ${wrote.a.join(' then ')}; to Zip it up: ${wrote.b.join(' then ')}; to Unfold on 333: ${wrote.c.join(' then ')})`);
   await xc.close();
 
-  // reduced motion: nothing moves by itself, a press goes there at once
+  // reduced motion: nothing moves by itself, a press goes there at once, and it shuts at once
   ({ ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 }, reducedMotion: 'reduce' }, 'k=333&tab=surface', true, true));
   await rest(P);
   await P.click('#unf-open'); await P.waitForFunction(() => window.fn.unfold.state().open); await P.waitForTimeout(900);
-  u = await us();
-  const r0 = u.j === 0 && !u.playing && !u.holding && u.plays === 0;
+  let u = await us();
+  const r0 = u.j === 0 && !u.playing && !u.holding && u.plays === 0 && u.still && u.page === 1 && u.guest === 0;
   await P.click('#unf-next'); await waitFrames(P, 3); u = await us();
-  ok(r0 && u.stop === 'tile' && !u.playing && u.next === 'Tile', 'where motion is not wanted it stays on the surface, and Unfold goes to the tile at once');
+  const r1 = u.stop === 'tile' && !u.playing && u.next === 'Tile' && u.page === 0 && u.guest === 1;
+  const shut = await P.evaluate(() => { document.getElementById('unf-open').click(); return { hidden: document.getElementById('unfview').hidden, closing: window.fn.unfold.state().closing, c3: document.getElementById('c3').style.opacity }; });
+  ok(r0 && r1 && shut.hidden && !shut.closing && shut.c3 === '', 'where motion is not wanted it stays on the page\'s figure, the key on goes to the tile at once, and shutting it gives the figure back at once');
   await xc.close();
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
 }, 30);
+
+section('his note of Sun 6 Dec 2026, 15:39: Zip it up plays in the Surface\'s box with the page\'s own keys, and a question mark says what it does (o33, step by step)', async () => {
+  const { ctx: xc, page: P } = await open(GV_PHONE, 'k=o33&tab=surface', true, true);
+  await rest(P);
+  const err0 = errors.length;
+  const zs = () => P.evaluate(() => window.fn.zip.state());
+  const landed = async () => { await P.waitForFunction(() => !window.fn.zip.state().busy, null, { timeout: 30000 }); await waitFrames(P, 2); };
+  const zipHit = () => P.evaluate(() => { const b = document.getElementById('zip-open'), r = b.getBoundingClientRect(); if (!(r.width > 0) || r.right <= 0 || r.left >= innerWidth || getComputedStyle(b).visibility === 'hidden') return false; const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === b || b.contains(h)); });
+  let g = await P.evaluate(() => { const b = document.getElementById('zip-open'), r = b.getBoundingClientRect(), s = document.getElementById('stage3').getBoundingClientRect(); return { on: r.left >= s.left && r.right <= s.right && r.top >= s.top && r.bottom <= s.bottom, text: b.textContent.trim(), name: b.getAttribute('aria-label') || '', icon: !!b.querySelector('svg'), w: r.width, h: r.height, shut: document.getElementById('zipview').hidden, pressed: b.getAttribute('aria-pressed'), controls: b.getAttribute('aria-controls'), left: r.left - s.left, foot: s.bottom - r.bottom }; });
+  ok(g.on && (await zipHit()) && g.text === '' && g.icon && /^Zip it up/.test(g.name) && g.h >= 32 && g.w >= 32 && g.w <= 44 && g.shut && g.pressed === 'false' && g.controls === 'zipview' && g.left < 12 && g.foot < 12, 'under Surface a key stands on the figure, at its lower left: the zip alone, with no word beside it (his note of Sat 5 Dec 2026: "Just the zipper icon is sufficient"); "Zip it up" is its name for a reader', `(${Math.round(g.w)} by ${Math.round(g.h)} px; "${g.name}")`);
+  await mainTab(P, 'pattern');
+  ok(!(await zipHit()), 'under Pattern it is not there');
+  await mainTab(P, 'surface'); await rest(P);
+  await P.tap('#zip-open'); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+  let z = await zs();
+  const labs = () => P.evaluate(() => { const c = document.getElementById('zipc').getBoundingClientRect(); return [...document.getElementById('zip-labels').children].filter((x) => x.textContent && getComputedStyle(x).display !== 'none').map((x) => { const r = x.getBoundingClientRect(); return { t: x.textContent, x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top }; }); });
+  const box = () => P.evaluate(() => { const r = document.getElementById('zipc').getBoundingClientRect(); return [r.width, r.height]; });
+  g = await gvLay(P, 'zip');
+  ok(z.open && z.pos === 0 && z.drawn && gvInBox(g) && g.hits.tab && g.hits.field && g.hits.reset && g.root.h > 300 && g.capAway && z.cap.trim().length > 20, 'it opens in the Surface\'s own box, in place of the figure (his note of Sun 6 Dec 2026, 15:39: "the interface doesn\'t look uniform with the rest of the application, so it needs to be redesigned"): no view over the screen, no title and no Close key, the page not held, and the rest of the page within reach as it was. No line of words is on the screen (his note, Thu 3 Dec 2026: "there is some text description, but the text is unnecessary. You can just drop it"): what each step does is kept, out of sight, for a screen reader', `(the box ${Math.round(g.root.w)} by ${Math.round(g.root.h)} px; left of the old view: ${g.gone.join(' ') || 'nothing'})`);
+  ok(gvStrip(g) && g.words === '' && g.pressed.zip === 'true' && g.hits.zip && g.guest === 'zip' && g.names[2] === 'What Zip it up does' && z.ticks.length === z.steps && z.ticks.slice(0, z.pre).every((c) => c === GV_GRAY) && z.ticks.slice(z.pre).every((c) => /^rgb\(/.test(c) && c !== GV_GRAY) && new Set(z.ticks.slice(z.pre)).size >= 3 && z.rail && z.rail.max === 6 && z.rail.value === 0 && /^0 of 6 /.test(z.rail.text), 'one strip at the foot of the box, the same as Unfold\'s and made of the page\'s keys: a key back, a rail with a stop for each step in the colour of the pair it zips (gray: pieces brought together), a key on, and a small question mark; no word on a key; the zipper stays where it is, pressed', `(the strip ${Math.round(g.nav.w)} by ${Math.round(g.nav.h)} px; stops: ${z.ticks.join(' ')}; "${z.rail ? z.rail.text : ''}")`);
+  ok(z.phase === 'pieces' && z.pieces === 4 && z.apart === 3 && z.pre === 2 && z.steps === 6 && z.looks.length === 0 && z.pieceWords.join(' | ') === 'P P- c1 | Q Q- c2 | a b a- b- c3 | c1- c2- c3-' && /^Four pieces: the middle, and round it two wedges for the cone points and a five-sided piece for the handle\. First each is zipped to the middle, gray edge to gray edge\.$/.test(z.cap) && z.count === '0 of 6' && g.off[0] && !g.off[1] && g.names[0] === 'Back' && /^Forward: zip /.test(g.names[1]) && z.nextDot === GV_GRAY && z.backDot === '' && g.focus === 'zip-next', 'it opens on the pieces of o33: the middle, and round it two wedges and the handle\'s five-sided piece, nothing zipped yet', `(${z.pieceWords.join(' | ')})`);
+  const wh = await box(); let lb = await labs();
+  let lay = layOf(z.shapes, wh);
+  ok(z.shapes.length === 4 && z.shapes.map((q) => q.length).join() === '3,3,5,3' && lay.overlaps === 0 && lay.inside && lay.gap >= 12, 'the pieces lie apart, all of them in the picture: two triangles and a five-sided piece round a triangle', `(the nearest two are ${lay.gap.toFixed(0)} px apart; the picture is ${wh.map(Math.round).join(' by ')})`);
+  ok(lay.d(0, 1) < lay.d(0, 2) && lay.d(0, 1) < lay.d(1, 2) && lay.d(0, 3) < lay.d(0, 2) && lay.d(1, 3) < lay.d(1, 2) && lay.d(2, 3) < lay.d(0, 2), 'like pieces lie together and the middle between the kinds: the two wedges side by side, the handle\'s piece across the middle from them', `(wedge to wedge ${lay.d(0, 1).toFixed(0)} px, wedge to the handle's piece ${lay.d(0, 2).toFixed(0)} and ${lay.d(1, 2).toFixed(0)})`);
+  ok(z.names.join(' ') === '3 3 o' && lb.length === 3 && lb.every((l, k) => inPoly([l.x, l.y], z.shapes[k]) && l.t === ['3', '3', 'o'][k]), 'each piece carries how the signature writes its feature (3, 3, o), and the middle no name', `(${lb.map((l) => l.t + ' at ' + Math.round(l.x) + ',' + Math.round(l.y)).join('; ')})`);
+  const low = Math.max(...z.shapes.flat().map((q) => q[1])), stripTop = g.nav.top - g.root.top;
+  ok(low < stripTop, 'and none of them lies under the strip', `(the lowest corner at ${Math.round(low)} px, the strip begins at ${Math.round(stripTop)})`);
+  const more = await P.evaluate(() => { const a = document.getElementById('zip-more'); return { href: a.href, inNote: !!a.closest('#zip-pop'), row: !a.parentElement.hidden }; });
+  ok(/^https:\/\/spacesheep\.dev\/@yaroslavvb\/classification-of-surfaces#prove&k=tile&w=[A-Za-z0-9_.=%&/-]+$/.test(more.href) && more.inNote && more.row, 'and a link, in the question mark\'s note now, opens the same patch in Classification of Surfaces', `(${more.href.replace(/^.*#/, '#')})`);
+  let st = await state(P);
+  ok(/[&]zip=0/.test(st.address), 'the address says the view is open', `(${st.address})`);
+  await P.tap('#zip-next'); await P.waitForTimeout(300);
+  z = await zs();
+  ok(z.busy && z.plays === 1 && /^The wedges are zipped to the middle\./.test(z.cap), 'Zip brings the first kind to the middle, and says what it does as it begins', `(${z.cap.slice(0, 70)}…)`);
+  await landed(); z = await zs(); st = await state(P);
+  lay = layOf(z.shapes, wh);
+  const onMiddle = (k) => { const a = z.shapes[k], mid = z.shapes[z.shapes.length - 1], near = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1]) <= 1.5; return near(a[0], mid[k]) && near(a[a.length - 1], mid[(k + 1) % mid.length]); };
+  ok(z.pos === 1 && !z.busy && z.phase === 'pieces' && z.apart === 1 && onMiddle(0) && onMiddle(1) && !onMiddle(2) && lay.inside && /[&]zip=1/.test(st.address) && (await P.evaluate(() => document.getElementById('zip-count').textContent)) === '1 of 6', 'it lands with the two wedges on the middle, gray edge on gray edge, and the handle\'s piece still apart', `(${z.cap.slice(0, 60)}…)`);
+  await P.tap('#zip-next'); await P.waitForTimeout(300);
+  z = await zs();
+  ok(z.busy && z.plays === 2 && /^The five-sided piece is zipped to the middle\./.test(z.cap), 'the next press brings the handle\'s piece');
+  await landed(); z = await zs(); st = await state(P); lb = await labs();
+  g = await gvLay(P, 'zip');
+  ok(z.pos === 2 && z.phase === 'patch' && z.word === 'P P- Q Q- a b a- b-' && z.looks.join() === 'poly' && z.picks === 8 && /^The five-sided piece is zipped to the middle\. .* Now it is one patch, a polygon with eight edges, to zip pair by pair\. The bold pair is next\.$/.test(z.cap) && g.capAway && z.cap.trim().length > 20 && z.nextDot === z.ticks[z.pre] && z.nextDot !== GV_GRAY && z.backDot === GV_GRAY && g.under === '0|0' && /[&]zip=2/.test(st.address), 'and the whole settles into the one patch of o33: an octagon, its edges in four pairs, the first pair next (a dot at the corner of each key has the colour of the pair it would zip or unzip: gray for the pieces); the Surface\'s own figure is out of sight under it', `(${z.word})`);
+  ok(lb.length === 0 && z.names.length === 0 && !/[PQ]3/.test(z.cap), 'on the patch no edge is named: a pair is two edges of one colour');
+  await P.tap('#zip-next'); await P.waitForTimeout(300);
+  z = await zs();
+  ok(z.busy && z.plays === 3 && /^First the patch is blown up into a ball/.test(z.cap), 'Zip plays the first zip, and says what it does as it begins');
+  await landed(); z = await zs(); st = await state(P);
+  ok(z.pos === 3 && !z.busy && z.looks.join() === 'ball' && z.picks === 6 && /[&]zip=3/.test(st.address), 'it lands one zip on: a ball with a hole, six edges left round its rim');
+  await P.tap('#zip-next'); await P.waitForTimeout(200); await P.tap('#zip-next'); await P.waitForTimeout(200);
+  z = await zs();
+  ok(z.busy && z.plays === 5, 'a press while a zip is still in motion lands it and starts the next');
+  await landed(); z = await zs();
+  ok(z.pos === 5 && z.looks.join() === 'ball' && z.picks === 2, 'three zips on: two holes, an edge on the rim of each (the two ends of the handle)', `(${z.cap.slice(0, 60)}…)`);
+  await P.tap('#zip-next'); await landed(); z = await zs();
+  g = await gvLay(P, 'zip');
+  ok(z.pos === 6 && z.done && z.picks === 0 && z.kinds.join() === 'cap,cap,cap,handle' && z.counts.length === 1 && z.counts[0].o === 1 && z.counts[0].star === 0 && g.off[1] && g.names[1] === 'All zipped' && g.words === '' && z.count === '6 of 6' && z.rail.value === 6 && z.nextDot === '' && /Nothing is left to zip\. A torus with two cone points of order 3\.$/.test(z.cap) && g.capAway, 'the last zip joins the two holes by the handle: a torus, nothing left to zip; the key on is gray and its name says so, and so do the words kept for a reader', `(${z.cap.slice(-70)})`);
+  const plays0 = z.plays;
+  await P.tap('#zip-back'); await P.waitForTimeout(250);
+  z = await zs();
+  ok(z.busy && z.plays === plays0 + 1, 'Unzip plays the last zip backwards');
+  await landed(); z = await zs();
+  ok(z.pos === 5 && z.picks === 2 && !z.done, 'and lands one zip back');
+  await P.keyboard.press('ArrowLeft'); await landed(); z = await zs();
+  const afterLeft = z.pos;
+  await P.keyboard.press('ArrowRight'); await landed(); z = await zs();
+  ok(afterLeft === 4 && z.pos === 5, 'the arrow keys step back and forward');
+  await P.evaluate(() => window.fn.zip.to(2)); await landed();
+  const plays1 = (await zs()).plays;
+  await P.tap('#zip-back'); await P.waitForTimeout(300);
+  z = await zs();
+  const backBusy = z.busy && z.plays === plays1 + 1;
+  await landed(); z = await zs(); lb = await labs();
+  const back1 = z.pos === 1 && z.phase === 'pieces' && z.apart === 1 && lb.map((l) => l.t).join(' ') === '3 3 o' && /^The wedges are zipped to the middle\./.test(z.cap);
+  await P.tap('#zip-back'); await landed(); z = await zs(); st = await state(P);
+  lay = layOf(z.shapes, wh);
+  g = await P.evaluate(() => ({ back: document.getElementById('zip-back').disabled, count: document.getElementById('zip-count').textContent }));
+  ok(backBusy && back1 && z.pos === 0 && z.apart === 3 && lay.overlaps === 0 && lay.inside && g.back && g.count === '0 of 6' && /^Four pieces:/.test(z.cap) && /[&]zip=0/.test(st.address), 'Unzip takes the patch apart again: first the handle\'s piece leaves the middle, then the wedges, and it is the pieces it opened on');
+  await P.evaluate(() => window.fn.zip.to(6)); await landed();
+  await P.focus('#zip-back'); await P.keyboard.press('Home'); await landed(); z = await zs();
+  ok(z.pos === 0 && z.phase === 'pieces' && z.apart === 3 && z.looks.length === 0 && !z.busy, 'Home starts over: the pieces (the round arrow that did it went with the old view\'s head)');
+  const tick = await P.evaluate(() => { const b = document.querySelectorAll('#zip-ticks > i')[3].getBoundingClientRect(), r = document.getElementById('zip-scrub').getBoundingClientRect(); return { x: b.left + b.width / 2, y: r.top + r.height / 2 }; });
+  const plays2 = z.plays;
+  await P.touchscreen.tap(tick.x, tick.y); await landed(); z = await zs(); st = await state(P);
+  ok(z.pos === 4 && z.plays === plays2 && z.count === '4 of 6' && z.rail.value === 4 && /[&]zip=4/.test(st.address), 'a tap on the rail goes straight to the step whose stop it is, with no motion', `(${z.count}; ${st.address})`);
+  await P.focus('#zip-back'); await P.keyboard.press('End'); await landed(); z = await zs();
+  ok(z.pos === 6 && z.done && z.plays === plays2, 'and End zips all of it');
+  // -- the question mark, and the key that opened the view
+  await P.tap('#zip-help'); await waitFrames(P, 2);
+  let h = await gvNote(P, 'zip');
+  ok(h.exp === 'true' && h.ctl === 'zip-pop' && h.role === 'note' && /Zip it up/.test(h.name) && h.inBox && h.above && !h.scrolls && h.focus === 'zip-pop' && h.help && /a pair of directed edges \(these we call zips\) that we intend to identify/.test(h.text) && /zip up any one zip-pair of a tidy surface/.test(h.text) && /Gray edges first/.test(h.text) && /Classification of Surfaces/.test(h.text), 'the small question mark on the strip opens a note in the box, above the strip, that says what Zip it up does ("maybe give a small explanation of what I\'m doing ... a little question mark where people can click"), in Conway\'s own words for a zip-pair; the note takes the keyboard, and on a phone it fits without scrolling', `(${h.w} by ${h.h} px, ${h.paras} paragraphs; "${h.text.slice(0, 70)}…")`);
+  await P.keyboard.press('Escape'); await waitFrames(P, 2);
+  h = await gvNote(P, 'zip');
+  const esc1 = h.open && !h.help && h.hidden && h.exp === 'false' && h.focus === 'zip-help';
+  await P.tap('#zip-help'); await waitFrames(P, 2);
+  const sb = (await gvLay(P, 'zip')).stage;
+  await P.touchscreen.tap(sb.left + sb.w / 2, sb.top + 20); await waitFrames(P, 2);
+  h = await gvNote(P, 'zip');
+  ok(esc1 && h.open && !h.help && h.hidden && h.exp === 'false', 'Escape shuts the note and only the note (the view stays, the keyboard back on the question mark), and so does a tap anywhere outside it');
+  const shut = await P.evaluate(() => { const el = (id) => document.getElementById(id); el('zip-open').click(); const v = window.fn.zip.state(), root = el('zipview'); return { open: v.open, closing: v.closing, hidden: root.hidden, strip: getComputedStyle(el('zip-nav')).display, pressed: el('zip-open').getAttribute('aria-pressed'), guest: el('stage3').dataset.guest || '' }; });
+  await P.waitForFunction(() => document.getElementById('zipview').hidden, null, { timeout: 5000 }); await waitFrames(P, 2);
+  const after = await P.evaluate(() => { const el = (id) => document.getElementById(id); return { ops: [el('c3').style.opacity, el('labels3').style.opacity, el('zip-stage').style.opacity].join('|'), closing: window.fn.zip.state().closing, address: window.fn.state().address, main: window.fn.state().main }; });
+  ok(!shut.open && shut.closing && !shut.hidden && shut.strip === 'none' && shut.pressed === 'false' && shut.guest === '' && after.ops === '||' && !after.closing && !/zip=/.test(after.address) && after.main === 'surface', 'the zipper shuts the view it opened: the strip goes at once, the patch fades as the Surface\'s figure comes back, and the page is as it was', `(${after.address})`);
+  await P.tap('#zip-open'); await P.waitForFunction(() => { const v = window.fn.zip.state(); return v.open && v.drawn && !v.busy; }); await waitFrames(P, 2);
+  await P.keyboard.press('Escape'); await P.waitForFunction(() => document.getElementById('zipview').hidden); await waitFrames(P, 2);
+  g = await P.evaluate(() => ({ hidden: document.getElementById('zipview').hidden, focus: document.activeElement && document.activeElement.id, cls: document.documentElement.classList.contains('zip-open') }));
+  st = await state(P);
+  ok(g.hidden && !g.cls && g.focus === 'zip-open' && !/zip=/.test(st.address) && st.main === 'surface', 'Escape closes it: the page is as it was, with the keyboard on the button it came from', `(${st.address})`);
+  // (and with the keyboard elsewhere on the page, here on the Surface's round arrow, Escape is the page's own key: the
+  // view hears only the keys pressed inside it)
+  await P.tap('#zip-open'); await P.waitForFunction(() => { const v = window.fn.zip.state(); return v.open && v.drawn && !v.busy; }); await waitFrames(P, 2);
+  await P.focus('#reset3');
+  const farEscAt = await P.evaluate(() => (document.activeElement ? document.activeElement.id : ''));
+  await P.keyboard.press('Escape');
+  const farEscShut = await P.waitForFunction(() => document.getElementById('zipview').hidden, null, { timeout: 4000 }).then(() => true, () => false);
+  st = await state(P);
+  ok(farEscAt === 'reset3' && farEscShut && !/zip=/.test(st.address) && st.main === 'surface', 'and so it does with the keyboard elsewhere on the page (on the round arrow)', `(the keyboard on #${farEscAt}; ${farEscShut ? 'shut' : 'STILL OPEN'}; ${st.address})`);
+  await xc.close();
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
+}, 26);
+
+section('Zip it up in the Surface\'s box: addresses, night, the viewer\'s band, and 20 surfaces', async () => {
+  const phone = GV_PHONE, err0 = errors.length;
+  let { ctx: xc, page: P } = await open({ ...phone, colorScheme: 'dark' }, 'k=333*&tab=surface&zip=4', true, true);
+  const zs = () => P.evaluate(() => window.fn.zip.state());
+  const landed = async () => { await P.waitForFunction(() => !window.fn.zip.state().busy, null, { timeout: 30000 }); await waitFrames(P, 2); };
+  const labs = () => P.evaluate(() => { const c = document.getElementById('zipc').getBoundingClientRect(); return [...document.getElementById('zip-labels').children].filter((x) => x.textContent && getComputedStyle(x).display !== 'none').map((x) => { const r = x.getBoundingClientRect(); return { t: x.textContent, x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top }; }); });
+  const box = () => P.evaluate(() => { const r = document.getElementById('zipc').getBoundingClientRect(); return [r.width, r.height]; });
+  await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+  let z = await zs();
+  ok(z.open && z.pos === 4 && z.steps === 6 && z.pre === 2 && z.word === 'P P- Q Q- R R- h m! h-' && z.looks.join() === 'ball', 'a page opened on an address that names a step opens the view there (333∗: its pieces together, and two zips on)', `(${z.word})`);
+  await P.tap('#zip-next'); await landed(); await P.tap('#zip-next'); await landed();
+  z = await zs();
+  ok(z.done && z.counts[0].o === 0 && z.counts[0].star === 1 && /its rim is the mirror\./.test(z.cap), 'zipped up it is a disc: the seam leaves a hole whose rim is the mirror', `(${z.cap.slice(0, 80)}…)`);
+  let g = await P.evaluate(() => {
+    // (a colour as the browser gives it: rgb(...) in 0 .. 255, or color(srgb ...) in 0 .. 1; its fourth number is how solid it is)
+    const read = (b) => { const n = (String(b).match(/-?[\d.]+(?:e-?\d+)?/g) || []).map(Number), k = /^color\(/.test(b) ? 255 : 1; return { rgb: n.slice(0, 3).map((v) => Math.round(v * k)), a: n.length > 3 ? n[3] : 1 }; };
+    const c = document.getElementById('zipc');
+    let e = c, ground = null;
+    while (e && !ground) { const b = read(getComputedStyle(e).backgroundColor); if (b.rgb.length === 3 && b.a > 0.5) ground = b.rgb; e = e.parentElement; }
+    return { ground: ground || [255, 255, 255], own: read(getComputedStyle(document.getElementById('zipview')).backgroundColor).a, ink: read(getComputedStyle(document.getElementById('zip-help')).color).rgb, w: c.width };
+  });
+  ok(g.ground.every((v) => v < 80) && g.own === 0 && g.ink.every((v) => v > 150) && g.w > 100, 'by night the view is dark too: it has no ground of its own (the Surface\'s box shows through), and the keys of the strip are the page\'s night keys', `(the ground behind the patch ${g.ground.join(' ')}; a key's ink ${g.ink.join(' ')})`);
+  await P.evaluate(() => { location.hash = 'k=333*&tab=surface&zip=1'; }); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.pos === 1 && z.drawn && !z.busy; }); await waitFrames(P, 2);
+  z = await zs(); let lb = await labs(); let wh = await box(); let lay = layOf(z.shapes, wh);
+  ok(z.open && z.pos === 1 && z.phase === 'pieces' && z.pieces === 5 && z.apart === 1 && z.pieceWords.join(' | ') === 'P P- c1 | Q Q- c2 | R R- c3 | h m! h- c4 | c1- c2- c3- c4-' && lb.map((l) => l.t).join(' ') === '3 3 3 ∗' && lay.inside && /^The wedges are zipped to the middle\./.test(z.cap), 'and an address may name a step of the putting together: 333∗ with its three wedges on the middle and the mirror\'s band still apart', `(${z.pieceWords.join(' | ')})`);
+  await xc.close();
+  ({ ctx: xc, page: P } = await open(phone, 'k=oo&tab=surface&zip=0', true, true));
+  await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+  z = await zs(); lb = await labs(); wh = await box(); lay = layOf(z.shapes, wh);
+  ok(z.open && z.phase === 'pieces' && z.pieces === 2 && z.pre === 1 && z.steps === 5 && z.shapes.map((q) => q.length).join() === '5,5' && lay.overlaps === 0 && lay.inside && lb.map((l) => l.t).join(' ') === 'o₁ o₂' && /^Two pieces: two five-sided pieces for the handles\. First the two are zipped together, gray edge to gray edge\.$/.test(z.cap), 'two pieces alone have no middle (oo): two five-sided pieces, side by side', `(${z.pieceWords.join(' | ')})`);
+  await P.tap('#zip-next'); await landed(); z = await zs();
+  ok(z.pos === 1 && z.phase === 'patch' && z.looks.join() === 'poly' && z.picks === 8 && /^The two pieces are zipped together: one seam, and it is gone\. Now it is one patch, a polygon with eight edges/.test(z.cap), 'one press zips the two together, and it is the one patch of oo', `(${z.word})`);
+  await xc.close();
+  for (const tall of [900, 700]) {
+    ({ ctx: xc, page: P } = await open({ ...phone, viewport: { width: 448, height: tall } }, 'k=o33&tab=surface', true, true));
+    await rest(P);
+    await P.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:sticky;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
+    await P.tap('#zip-open'); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+    z = await zs();
+    g = await P.evaluate(() => { const r = (el) => el.getBoundingClientRect(), band = r(document.querySelector('[data-ss-colophon]')), ids = ['zip-back', 'zip-next', 'zip-help']; return { band: [band.top, band.bottom].map(Math.round), low: Math.round(Math.max(...ids.map((id) => r(document.getElementById(id)).bottom))), stage: Math.round(r(document.getElementById('zip-stage')).height), ih: innerHeight, foot: getComputedStyle(document.documentElement).getPropertyValue('--host-foot').trim() }; });
+    ok(z.open && z.drawn && g.band[0] < g.ih && g.low <= g.band[0] + 1 && g.stage > 200, `the strip is clear of the band Spacesheep's viewer lays over the foot of a framed page: the view is in the Surface's box, above it (a screen ${tall} px tall)`, `(the row ends at ${g.low}, the band begins at ${g.band[0]}; the picture is ${g.stage} px tall; --host-foot ${g.foot})`);
+    await xc.close();
+  }
+  ({ ctx: xc, page: P } = await open({ viewport: { width: 1280, height: 800 } }, 'k=3333', true, true));
+  // (the twenty surfaces that were the page's row of presets until Fri 4 Dec 2026; each is typed into the field now)
+  const row = '3333 2222 2223 2345 22222 33333 222222 234567 23∞ ∞∞∞∞ o33 oo o2222 333* o* 33*23 22*∞ 22f of 222f'.split(' ');
+  const bad = [], badLay = [], kinds = new Set();
+  let many = 0;
+  for (const sig of row) {
+    await pick(P, sig);
+    await P.waitForFunction((sig) => window.fn.state().sig === sig && !window.fn.state().moving, sig);
+    const r = await P.evaluate(() => { window.fn.zip.open(0); const a = window.fn.zip.state(); const c = document.getElementById('zipc').getBoundingClientRect(); window.fn.zip.to(a.steps); const b = window.fn.zip.state(); window.fn.zip.close(); return { steps: a.steps, done: b.done, tooBig: b.tooBig, pos: b.pos, pre: a.pre, pieces: a.pieces, shapes: a.shapes, names: a.names, cap: a.cap, wh: [c.width, c.height] }; });
+    if (!r.done || r.tooBig || r.pos !== r.steps || !r.steps) bad.push(sig + ' ' + JSON.stringify({ steps: r.steps, done: r.done, tooBig: r.tooBig, pos: r.pos }));
+    if (r.pieces) { const l = layOf(r.shapes, r.wh); many++; if (r.shapes.length !== r.pieces || l.overlaps || !l.inside || l.gap < 8 || r.pre < 1 || !/^\w+ pieces: /.test(r.cap)) badLay.push(`${sig}: ${r.pieces} pieces, ${l.overlaps} overlap, ${l.inside ? 'in' : 'out of'} the picture, the nearest two ${l.gap.toFixed(0)} px apart`); kinds.add(r.pre); }
+    else if (r.pre !== 0 || !/^One patch: /.test(r.cap)) badLay.push(`${sig}: no pieces, but ${r.pre} steps before the patch`);
+  }
+  ok(row.length === 20 && bad.length === 0, 'every one of the twenty surfaces that were the row of presets has its patch, and zipped up pair by pair it is that surface', bad.join('; '));
+  ok(many >= 15 && badLay.length === 0, 'and every one of them with two features or more opens on its pieces: none overlaps another, all are in the picture', `(${many} of the ${row.length} open on pieces, put together in ${[...kinds].sort().join(' or ')} presses${badLay.length ? '; ' + badLay.join('; ') : ''})`);
+  await mainTab(P, 'surface'); await rest(P);
+  await P.click('#zip-open'); await P.waitForFunction(() => { const z = window.fn.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+  g = await gvLay(P, 'zip');
+  ok(gvInBox(g) && gvStrip(g) && g.root.h > 400 && g.root.w < 0.8 * 1280 && g.hits.field && g.hits.tab && g.hits.reset && g.pressed.zip === 'true', 'on a wide screen it is in the Surface\'s box too, with the same strip at its foot, and the page round it is as it was', `(the box ${Math.round(g.root.w)} by ${Math.round(g.root.h)} px of a screen 1280 wide)`);
+  await xc.close();
+  ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
+}, 22);
 
 section('his note of Sun 6 Dec 2026, 12:53: on the Peirce map Play slides the map and the sphere is not turned; on the globe and the stereographic chart it turns as before', async () => {
   // "I'm looking at five three two, and I'm looking at the Pierce Quincuncial projection. When I press play, it might

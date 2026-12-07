@@ -10253,8 +10253,245 @@ together, and the picture runs on" (it ran on 4.049 where 1.491 was the measure)
 the catalog (the sweeps were not taken as fast as they were made). Their three sections by themselves pass, 77 of
 77. The 120 Hz run was skipped, at his word of 3 Dec.
 
+**Live,** as commit `2cb49f22` (Sun 6 Dec 2026, pushed at 21:06). GitHub Pages served the pages as `main` held
+them, byte for byte, at 21:08 (the page's SHA-256 begins `6a8b49e3ae41`, the simplified page's `ebb5fc78ceb7`),
+and two sections pass against its address: the flat charts' icons and a frieze's views (25 of 25) and the other
+session's section of the charts (32 of 32). Spacesheep version `e70fe6fdb1c6`, put on top of `f7e6b26cfbc2`
+(read first: it was the build of `edf213e9`): read back, it is this build's text.
+
+## Unfold and Zip it up play in the Surface's own box, with one strip of the page's keys and a question mark (Sun 6 Dec 2026)
+
+Three of his asks of that day, one design. Until then each of the two views covered the whole screen, with a head,
+a title and a Close key of its own, and Unfold drew The Folding's sand-coloured pillow where the page had just shown
+its own teal figure.
+
+> go over Hi-Q notes and implement UI suggestions. For the Folding/Unfolding integrations, try to match the style of
+> existing surfaces. Maybe refactor the engine to give more surfaces an "unfold" option that's available from the
+> webapp
+
+(typed, about 12:30)
+
+- **Unfold's picture wears the page's look** (`unfold.js`: `pageLook`, `paperOf`). The outside of the sheet is the
+  teal of every Surface figure and its inside their sand, with a quiet two-tone print (`PRINT_TONE` 0.87) that comes
+  in as the sheet takes its shape. Mirrors are the page's red. Each cone point and corner carries the page's own
+  mark of its order (the lens, the triangle, the square, the hexagon of `marks.js`), 20 px, in the colour of the
+  feature it is. Seams have eight colours that no feature of a flat surface has (`PAGE_SEAMS`). The Folding's
+  renderer, which another page shares, is not changed: it is given the look through its own settings.
+- **The side the eye sees is teal** on every one of the seventeen closed surfaces (`seenTop`: a small depth map of
+  the closed surface, from the side its seams open on, says which side of the sheet shows). The flat tile is teal
+  for the Möbius band, the cross-cap and the four kaleidoscopes, and sand for the other eleven: there the seams
+  open toward the eye, and what the eye then sees is the inside.
+- **More surfaces with an Unfold** (his "Maybe"): not built. What it would take is under "Not built" below.
+
+> The zip it up interface needs to be improved. Maybe, uh, maybe give a small explanation of what I'm doing, but, uh,
+> the interface doesn't look uniform with the rest of the application, so it needs to be redesigned. Maybe have a
+> little question mark where people can click to figure out what the zip it up functionality actually doing.
+
+(spoken, 15:39)
+
+- **Zip it up no longer covers the screen.** It plays in the Surface's box (`#stage3`), in place of the figure,
+  which fades out under it in 180 ms and comes back when it is shut. The view's head, its title, "Start over" and
+  its Close key are gone. The zipper at the Surface's lower left stays where it is, shows as pressed while the view
+  is open, and shuts it; so does Escape. The rest of the page is within reach as it was: the tabs, the field, the
+  catalog, the cards.
+- **One strip at the foot of the box, made of the page's own keys** (`page.css`, `.jbar`: 36 px high, to the right
+  of the zipper): a key back, a rail, a key on, a small question mark. No word is on a key; each has its name for
+  a reader ("Back: unzip ...", "Forward: zip ..."). The rail has one stop for each step, in the colour of the pair
+  that step zips (gray for a step that only brings two pieces together), and the count over it ("2 of 6"). A dot at
+  the corner of each key has the colour of the pair it would unzip or zip. A drag on the rail, or a tap on a stop,
+  goes to any step with no motion; Home and End go to the two ends; the arrows, the space bar and Enter step.
+- **The question mark opens a note in the box**, above the strip (`guesthelp.js`, `.jpop`): what the pieces are;
+  what a zip-pair is, in the book's words ("a pair of directed edges (these we call zips) that we intend to
+  identify", *The Symmetries of Things*, p. 93; "zip up any one zip-pair of a tidy surface", p. 97); what the keys
+  and the rail do; why the gray edges come first; and a link to Classification of Surfaces, where the pairs can be
+  zipped in any order. Escape, or a press anywhere outside it, shuts the note and only the note. On a phone 390 px
+  wide it fits the box without scrolling.
+- **The zipper is shown while its view is open, also on a surface with nothing to zip** (`page.js`,
+  `syncZipKey`): an address can open the view there (`∗5•`, `•`, `∗∞∞`), and the zipper is now the key that shuts
+  it.
+
+> Right now when I do the cut, it kind of switches to a different view. I think it would be nicer if the fold unfold
+> would actually stay in the same view, so maybe it would nicely transform from, uh, the sphere to the pillow and
+> then do the cut and then do the tiling. So I wanna make this more intuitive
+
+(spoken, 17:23)
+
+- **Unfold stays in the Surface's box** (`unfoldview.js`). It opens on the page's own figure in the page's own
+  frame: at first nothing in the box has changed but the strip at its foot. The Folding's picture lies over the
+  figure and is seen through the Surface's own camera, carried into The Folding's coordinates by one similarity
+  (`eyeFor`): one eye sees both, a hand that turns the figure turns the sheet, and the Surface's round arrow puts
+  the eye back.
+- **The first leg is new: the page's figure becomes the folded sheet where it stands** (`placeOnFigure`,
+  `mapLead`, `leadLook`).
+  - 2222, 333, 442, 632, whose figure is a ball with spikes: a motion, 2.4 s. Every point of the pillow has a
+    place on the ball (each corner on the tip of its spike, the rim on the ring of the spikes, the face toward the
+    eye on the front half), and goes from there to the pillow while the page's figure fades under it. In the
+    browser each marked point stands 0.3 px from the tip of its spike as the Surface's camera sees it.
+  - The four kaleidoscopes, whose figure is a plate: the tile is laid on the plate corner on corner (0.2 to 0.4 px)
+    and takes its own shape. A kaleidoscope is not folded: this is the whole first half of its way.
+  - The other nine (the torus, the tube, the Klein bottle, the Möbius band, the cross-cap, `22∗`, `2∗22`, `3∗3`,
+    `4∗2`): a cross-fade, 1.5 s, between two figures of one place, one size and one turn. No mesh of the one can be
+    laid on the other. The folded surface is turned so that its marked points stand as near as a turn brings them
+    to the figure's own features.
+- **Then the cut, the tile, the tiling**: The Folding's own way, as before. The seams open on the side toward the
+  eye, the sheet lies flat as one tile, and its copies make the pattern, layer by layer. The eye stays where the
+  page had it. The frame alone widens, as a function of the place on the rail and never eased in time (`frameFor`);
+  over the pattern it backs away along one line, never forward, ahead of the copies (`eyeOverPattern`): held to
+  what is shown, the picture shook as the copies flew out.
+- **Three places on the rail, surface — tile — pattern**, the tile in the middle, and the same strip as Zip it
+  up's: the key back folds, the key on unfolds and then lays the copies, the question mark says what is seen. Left
+  alone after it opens it unfolds by itself, once, to the tile (his note of Sat 5 Dec: "when I click it, it will
+  just unfold"). An address may name a place (`unf=0.5`), and then nothing plays by itself. The key at the
+  Surface's upper left stays where it is, shows as pressed, and shuts the view; so does Escape.
+- **One view at a time.** The zipper takes the box from Unfold and Unfold from the zipper, at once. The Pattern's
+  tab and the scissors shut a view; opening one brings the Surface forward and puts the scissors away.
+- **While a view is open the keyboard's plain left and right arrows step it**, wherever the keyboard stands on the
+  page; they go through the famous orbifolds again when it is shut.
+- **Shut part-way, the sheet fades as the page's figure comes back** (220 ms; at once where motion is not wanted),
+  never at a stroke; the strip goes at once. The fades are made in JS on the frame clock: the page keeps clear of
+  CSS transitions.
+- **A page that reads an address writes none of its own until it has read all of it** (`page.js`, `hushed`). Found
+  by the checks: with a view open, an address that brought another view (typed, pasted, or handed down by the page
+  around this one) made the page write, for some 25 ms, the address of the new surface with no view; the browser
+  takes each write as it comes, and a reload in that moment lost the view.
+- **A frame that the rail sets at a stroke is a cut** (`gl3.js`, `S.frame(c, r, true, { cut: true })`). Found by
+  the checks: from the pattern back to the figure (the rail's left end, Home, an address) the stage drew one frame
+  with its shutter open across the whole way, the figure's own marks up to 130 px from their places, and on a page
+  just loaded it held that frame for some 150 ms. The figure is now drawn sharp in the next frame.
+
+### Choices of mine he has not judged
+
+- The open tile of the pillows, the torus, the tube, the Klein bottle and the pouches is sand: the seams open
+  toward the eye (his words on The twist of o: "I want the cut facing the camera, so that when it's cut I can see it
+  being cut"), and the eye then sees the inside. Mirroring the fold would keep the tile teal and open the cut away
+  from the eye.
+- Both views in the box, and no view over the screen at all, on a phone too.
+- Keys with pictures and no words; "Start over" gone (Home, or the rail's left end).
+- A kaleidoscope has three places like the others, and its first half is its plate becoming its tile.
+- Nine surfaces only cross-fade into their folded surface.
+- The cut faces the eye the page opens with, not the eye after he has turned the figure round.
+- The tile and the pattern are seen from the page's eye, about 21° off the plane's normal, not from straight above.
+- Opening a view puts the scissors away; both keys stay on the figure, the open one pressed.
+- The plain arrows step an open view from anywhere on the page, also while its note has the keyboard.
+- The rail's fill runs from the start (The Folding's ran from the tile); the count is small text over Zip it up's
+  rail.
+- The wording of the two notes, and the two quotations from the book.
+- The fades on shutting (220 and 180 ms).
+- Over the pattern the eye backs away at a limited pace, ahead of the copies, where The Folding's camera follows
+  them.
+- The marked points are 20 px and in their features' colours with a rim of the ground; the page's own marks are
+  gray and stand a little beyond coloured tips.
+- The seams' eight colours; the print's tone.
+- The zipper shown while its view is open on a surface with nothing to zip.
+- The two cameras agree to a hundredth of the box off the plane through the middle, not to the pixel: The Folding's
+  renderer looks through an angle of 28°, the page's stage through half a radian (28.6°), and the renderer is not
+  changed. On the plane through the middle they agree exactly (in the browser: 0.2 to 0.4 px).
+- On a phone an open note covers most of the picture.
+- A frame set at a stroke is drawn with no smear; a frame that the hand turns still has its shutter.
+
+### Not built
+
+- **More surfaces with an Unfold.** The view asks little of a surface: a mesh with its boundary lines and creases,
+  a map from the place on the rail to positions (`mapUnfold`), the copies of the tile (`tilingOf`, `mapTiling`), its
+  marked points, and a seat on the page's figure (`placeOnFigure`). `buildUnfold` makes these from The Folding's
+  own modules, which hold the seventeen wallpaper groups and nothing else: a compact tile, and copies laid by a
+  lattice. Without touching those modules:
+  - *A rosette's cone* (`n•`) is the nearest. The page's figure is already the cone, cut off at a rim. A scene of
+    its own would hold a sector of the plane to that rim, the cone as its fold (flat to cone is a rolling up, with
+    no crease), a cut along one ray on the side toward the eye, and `n` copies turned about the point in place of
+    the lattice. The first leg would be a motion, and an exact one: the cone and the sector are isometric.
+  - *A wedge* (`∗n•`) is a kaleidoscope: nothing to unfold, the wedge is the tile, and `2n` copies by its two
+    mirrors make the plane. The same scene with no fold.
+  - *The friezes* ask for more. Three have nothing to fold or a plain hinge (`∗∞∞`, `∗22∞`, `22∞`), one is a
+    rolling up (`∞∞`), and three need folds of their own that The Folding has only for the compact surfaces
+    (`∞∗`, `2∗∞`, `∞×`). Their figures on this page end in horns at infinity, so the first leg would be a
+    cross-fade to a band cut off at both ends, and the copies run along one line.
+  - Each needs its own truncation, since The Folding's tiles are compact; `unfoldKey()` in `page.js` and
+    `canUnfold` in `unfold.js` decide which surface has the key.
+- A seat turned over for an eye that has turned the figure round: the cut faces the eye the page opens with.
+- A motion for the torus on the page's ball with a handle (it is a cross-fade).
+- Not tried: an iPad, a phone in the hand, Safari, a screen reader.
+
+### Checks
+
+`tools/check.mjs`, the block "Unfold and Zip it up in the Surface's own box": four sections.
+
+- **"his note of Sun 6 Dec 2026, 17:23: Unfold stays in the Surface's box: the page's figure becomes the sheet, the
+  sheet opens toward the eye, lies flat, and makes the pattern"** (2222 on a phone 448 px wide, then the Klein
+  bottle on a desk by night). Where the two keys stand, and when. A tap opens the view in the box, with no view
+  over the screen, no title and no Close key, on the page's own figure in its own frame; the key stays, pressed.
+  The strip beside the zipper and as high, with its four keys. Left alone it unfolds once and stops at the tile.
+  The first leg. The four cone points with the page's mark of a half-turn, each in its feature's colour, above the
+  strip. The pattern, and the way back to the page's own figure in its own frame. A fifth of the way through the
+  first leg, a point of the sheet where the Surface's camera puts it, within a hundredth of the box. The note, and
+  what shuts it. Shutting: the strip at once, the sheet by a fade. Escape. An address that names a place. The
+  arrows and the space bar; a drag that turns both pictures; the plain arrows with the keyboard elsewhere on the
+  page. One view at a time; the tab; the scissors.
+- **"Unfold in the Surface's box: each of the seventeen flat surfaces goes from its own figure to its pattern with
+  no jump, and no other surface has the key"**. For each of the seventeen: no bad point on the way; three places
+  with the tile in the middle, and a first leg of its kind (a motion, a plate, a fade); no jump of the frame where
+  one part of the way gives way to the next, and the Surface's camera holding the frame the view asks for at every
+  place; the marked points in the box and above the strip; from the pattern back to the figure at a stroke, drawn
+  sharp at once; the seat (a marked point on every spike's tip and every plate's corner, 0.4 px away at most as the
+  Surface's camera sees it) and its colours. Then: no key on 237, ∗532, 2∗∞, 22∞, 5•, ∗5•, o2 and 2223, nor by an
+  address; no address without the view written while one is read; where motion is not wanted, no motion.
+- **"his note of Sun 6 Dec 2026, 15:39: Zip it up plays in the Surface's box with the page's own keys, and a
+  question mark says what it does (o33, step by step)"**. What the old section asked of the zipping, word for word
+  (the pieces, the patch, each zip forward and back, a press in mid-motion, the arrows), and the new interface: the
+  view in the box in place of the figure, the strip and its dots, no piece under the strip, a tap on the rail, Home
+  and End, the note with its link, the zipper and Escape shutting the view.
+- **"Zip it up in the Surface's box: addresses, night, the viewer's band, and 20 surfaces"**. An address that names
+  a step; by night the view has no ground of its own, and the strip's keys are the page's; two pieces with no
+  middle; each of the twenty surfaces that were the row of presets, zipped pair by pair; a wide screen.
+
+The three sections of the views that covered the screen are out ("Zip it up: o33 steps and controls", "Zip it up:
+addresses, viewer band, and 20 surfaces", "his note of Sat 5 Dec 2026, 23:29: Unfold, at the Surface's upper left,
+opens a flat surface into its tile, and the tile makes the pattern"). Three sections are mended for the new
+interface: the rosette's Surface (the zipper shuts the view), the toy's phone controls (the view opens in the toy's
+Surface box, its strip beside the zipper, still one screen), and the sync mark (the counter clear of the box the
+view is in).
+
+`test/unfold.test.js`: 16 tests, 8 of them new (the marks and their fit, the first leg's seat and its look, the
+rail with a first leg, the frame, the eye over the pattern, one eye for both pictures). Fourteen wrong versions of
+`unfold.js` are each refused by them.
+
+On the mini, with 2 workers, on the branch as it was made (from `21961c65`): the four sections and the sync mark's,
+136 of 136; ten older sections that touch the zipper, the keys or the Surface's box (the rosette's Surface, the
+toy's two, the title's two, the sync mark, what stands where, what a surface opens with, the rosettes, the famous
+ones) with them, 302 of 304, the two being the sync mark's old lines, mended since; three more that name the zipper
+or the box (the Surface's rotation and blur, the pattern as the main window, the picture first on a phone), 63 of
+63; the unit suite, 831 of 831.
+
+Wrong versions of the page, each built in a copy of the sources and run against one section: 23, and every one is
+refused. Twenty by a check that says what is wrong: the view over the screen again (Unfold, Zip it up); a word on a
+key (either view's); the sheet over the page's figure from the start; an address written on the way; the smeared
+frame; a question mark that shows nothing; the scissors leaving a view open; two views at once; the strip over the
+zipper; the arrows walking the famous orbifolds; no unfolding by itself; marks not in their features' colours; a
+view shut at a stroke; the key on 237; a frame handed to the stage 8 % wider than the figure's own; a corner half
+way up its spike; Escape from elsewhere on the page shutting neither view. Three only by a section that stops at a
+key it can no longer reach: Escape deaf to the note, a key that does not shut its view, no zipper on a surface with
+nothing to zip. Three of the 23 were let through at first. Since then the opening is asked of the Surface's own
+camera and not of the view's account alone, and Escape is pressed with the keyboard elsewhere on the page; the
+third, the wrong seat, had moved only a direction, and was remade to move the seat.
+
+**Taken in** on top of main `2cb49f22` (the cuts' tabs and the phone's one screen of `edf213e9`, the flat charts'
+icons), as one commit made of the branch's thirteen. The two met in one line of `page.js`, in `setDecompose`: an
+open view is shut first, and then a phone that cuts takes its one screen. On that phone, with the scissors on,
+neither key is offered, as the branch foresaw.
+
+**The whole run** after that (Sun 6 Dec 2026, on the mini). `node --test`: 894 of 894. `tools/check.mjs`: 1602
+checks in 103 sections, 16 of them not applicable there (frame timing); the whole run passed 1585 of the 1586
+judged. The one other is the other session's "pinching back together zooms out" (a zoom of 0.739 where it asks for
+one within 0.25 of 1, under ten browsers at once); its section by itself passes, 35 of 35. The stills of the
+branch's last set were made again from the merged page and looked at (Unfold on 2222 and Zip it up on o33 on a desk and a phone, by day and by night; all seventeen by night at a phone's width). Not tried: WebKit and Safari
+(two WebGL canvases in one box), an iPad, a phone in the hand, a screen reader. The 120 Hz run was skipped, at his
+word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- Unfold and Zip it up in the Surface's box (Sun 6 Dec 2026): no view over the screen at all; keys with pictures
+  and no words; the open tile's sand side, because the cut faces the eye; nine surfaces that only cross-fade; the
+  plain arrows stepping an open view; the notes' wording; the eye over the pattern. The list is in that section.
 - The flat charts' icons and a frieze's views (Sun 6 Dec 2026): the six figures; "the circular one" read as the
   ring and "the triangular" as the sphere, for all seven friezes; an older address of a frieze opens the ring.
   The list is in that section.
@@ -10613,6 +10850,9 @@ the catalog (the sweeps were not taken as fast as they were made). Their three s
 
 ## Not built
 
+- Of Unfold and Zip it up in the Surface's box (Sun 6 Dec 2026): more surfaces with an Unfold (a rosette's cone
+  is the nearest; what it would take is written there); a seat turned over for an eye that has turned the figure
+  round; a motion for the torus. The list is in that section.
 - A zoom's run after a pinch on a trackpad (Sun 6 Dec 2026): the browser sends that pinch as steps of the wheel,
   with no letting go to read.
 - A twist of two fingers on a trackpad in Chrome on a Mac (Sun 6 Dec 2026): the browser tells a page nothing of

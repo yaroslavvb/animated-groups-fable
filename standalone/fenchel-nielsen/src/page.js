@@ -774,6 +774,12 @@ const paintAfterProbe = () => { for (const ms of [450, 1500]) setTimeout(() => {
 paintAfterProbe();
 
 let eyeAt = null;             // where the eye was when the loop round the two chosen was last worked out
+// (Unfold's picture lies over the figure and is seen through the stage's camera: unfoldview.js. After every frame of
+// the stage it is told, and looks again from where the stage looks now. Set when the view is first made.)
+let guestEye = null;
+// (while Unfold is open, what the stage's camera holds is the view's to say: the frame of the figure, grown as the
+// sheet opens and the copies are laid. null: the figure's own frame.)
+let guestFrame = null;
 const stage = createStage3($('c3'), $('labels3'), {
   // (the keyboard's left and right arrows are the book's on this page: the figure turns by them with Shift)
   sideKeysShift: () => bookWalks(),
@@ -781,6 +787,7 @@ const stage = createStage3($('c3'), $('labels3'), {
   onTap: (end) => { hush(); if (!decomposing) return; choose(end ? promote(endOf(end)) : null); },
   // (which way two opposite ends will part depends on where he looks from: turned far enough, the arc is drawn again)
   onChange: () => {
+    if (guestEye) guestEye();
     if (sel.length === 2 && eyeAt) { const e = stage.eye(); if (e[0] * eyeAt[0] + e[1] * eyeAt[1] + e[2] * eyeAt[2] < 0.9945) { dirty3 = true; request(); } }
     // (the address holds where he looks from: written a little after he stops turning)
     const v = stage.view, k = v ? v.az + '|' + v.el + '|' + v.zoom + '|' + v.roll : '';
@@ -1422,11 +1429,34 @@ function surfaceForBad() {
   if (!m || m.kind !== 'B' || mainTab !== 'pattern') return;
   setMain('surface'); tabForBad = true;
 }
+// Zip it up and Unfold play in the Surface's own box (zipview.js, unfoldview.js; made when first opened, further
+// down). They need the box: the Surface in front, and the scissors put away, whose key, taps and chosen features
+// share the box with them. So the Pattern's tab shuts a view that is open, and so do the scissors; and opening one
+// brings the Surface forward and puts the scissors away (guestStage).
+let zipView = null, unfView = null;
+// (a view that is shut on the way to something else writes no address of its own: whoever shuts it writes one, once,
+// when all is as it will be. Seen Sun 6 Dec 2026: a page that read an address with a view in it, while a view was
+// open, held for some 25 ms the address of the new surface with no view, and a reload in that moment lost the view.)
+let addrQuiet = 0;
+function hushed(fn) { addrQuiet++; try { fn(); } finally { addrQuiet--; } }
+/** Shut whichever of the two is open. The keyboard stays where it is: he pressed something else. */
+function closeGuests() {
+  hushed(() => {
+    if (zipView && zipView.isOpen()) zipView.close({ focus: false });
+    if (unfView && unfView.isOpen()) unfView.close({ focus: false });
+  });
+}
+/** The box as a view needs it. quiet: the address is being read, not written. */
+function guestStage(quiet) {
+  if (decomposing) { setDecompose(false, quiet); if (quiet && sel.length) { sel = []; pv = null; active = null; } }
+  if (mainTab !== 'surface') setMain('surface', quiet);
+}
 /** Make the pattern or the surface the main picture. quiet: the address is being read, not written. */
 function setMain(tab, quiet = false) {
   ensureGeoFresh();
   if (!workEl || (tab !== 'pattern' && tab !== 'surface')) return;
   tabForBad = false;
+  if (tab !== 'surface') closeGuests();
   if (tab === 'surface') closePrintMenu(false);
   const big = tab === 'pattern' ? stage2 : stage3El, small = tab === 'pattern' ? stage3El : stage2;
   const changed = tab !== mainTab || big.parentElement !== slotMain;
@@ -1462,6 +1492,7 @@ function setDecompose(on, quiet = false) {
   if (barEl) barEl.dataset.dec = on ? '1' : '0';
   if (decBtn) decBtn.setAttribute('aria-pressed', String(on));
   if (!changed) return;
+  if (on && workEl) closeGuests();                                        // (Unfold or Zip it up, open in the Surface's box, gives the box back)
   setToy(toyDue(), { quiet: true });                                      // (a phone that cuts: the page on one screen)
   if (skipLog && !quiet) skipLog.recordAction('decompose');
   if (!shown3()) stage.stop();
@@ -1622,11 +1653,16 @@ if (fullBtn && slotMain) {
 const escHtml = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 // Zip it up (his ask, Thu 3 Dec 2026: "under "Surface", add an option launch interactive visualization to see how
 // this surface is constructed using patches ... have a simple forward/backward navigation that lets me go forward or
-// backward in the zipping/unzipping process"). The button stands on the surface; the view covers the screen and is
-// made when it is first opened (zipview.js: the patch of this surface, zipped a pair at a time, forward and back).
-let zipView = null;
+// backward in the zipping/unzipping process"). The key stands on the surface. The view covered the screen until Sun
+// 6 Dec 2026; since his notes of that day (zipview.js has them) it plays in the Surface's own box, and the key that
+// opens it shuts it. It is made when it is first opened (the patch of this surface, zipped a pair at a time).
 let zipSteps = 1;                                                           // (how many steps it has for the surface that is up)
 const zipOpenBtn = $('zip-open');
+/**
+ * The zipper is on a surface that has something to zip, and it stays while its view is open: an address can open
+ * the view on a disc with nothing to zip, and the zipper is the key that shuts it.
+ */
+function syncZipKey() { if (zipOpenBtn) zipOpenBtn.hidden = zipSteps === 0 && !(zipView && zipView.isOpen()); }
 /**
  * Spacesheep's viewer adds a band at the foot of a framed page ("Made by asking an agent to ..."): a child of the
  * body that sticks to the foot of the screen, lies over whatever is there, and takes no touch. A view that covers
@@ -1651,24 +1687,28 @@ function hostFoot() {
   }
   return h;
 }
-window.addEventListener('resize', () => { if ((zipView && zipView.isOpen()) || (unfView && unfView.isOpen()) || full || (famous && famous.isOpen()) || infoUp()) hostFoot(); }, { passive: true });
-function zipUp(at = 0) {
+window.addEventListener('resize', () => { if (full || (famous && famous.isOpen()) || infoUp()) hostFoot(); }, { passive: true });
+/** Open Zip it up with `at` steps done. quiet: an address is being read. */
+function zipUp(at = 0, quiet = false) {
   const root = $('zipview');
-  if (!root || !m) return;
+  if (!root || !m || !workEl) return;
   closePrintMenu(false);
-  hostFoot();
-  if (!zipView) zipView = createZipView({ root, canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), back: $('zip-back'), next: $('zip-next'), first: $('zip-first'), count: $('zip-count'), close: $('zip-close'), more: $('zip-more'), title: $('zip-title') }, { isDark, onChange: () => { if (m) address(); }, onFrame: (at, pace) => recordFrame('surface', at, pace), onStill: (at) => syncMon.idle(at), onIdle: () => endStreak('surface') });
+  if (unfView && unfView.isOpen()) hushed(() => unfView.close({ focus: false, now: true }));
+  guestStage(quiet);
+  if (!zipView) zipView = createZipView({ root, host: stage3El, stageEl: $('zip-stage'), canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), back: $('zip-back'), next: $('zip-next'), backDot: $('zip-back-dot'), nextDot: $('zip-next-dot'), scrub: $('zip-scrub'), range: $('zip-range'), ticks: $('zip-ticks'), count: $('zip-count'), help: $('zip-help'), pop: $('zip-pop'), more: $('zip-more'), key: zipOpenBtn, under: [$('c3'), $('labels3')] }, { isDark, onChange: () => { syncZipKey(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface') });
   const patch = patchOf(feats);
-  zipView.open(patch, { name: describe(sigOf(m)).name, sig: sigText(m).replace(/\*/g, '∗'), at, link: linkOf(patch), from: zipOpenBtn });
+  zipView.open(patch, { name: describe(sigOf(m)).name, at, link: linkOf(patch), from: zipOpenBtn });
   if (skipLog) skipLog.recordAction('zip');
 }
-if (zipOpenBtn) zipOpenBtn.addEventListener('click', () => zipUp(0));
+if (zipOpenBtn) zipOpenBtn.addEventListener('click', () => { if (zipView && zipView.isOpen()) zipView.close(); else zipUp(0); });
 // Unfold (his note, Sat 5 Dec 2026, 23:29: "in the upper right corner there should be an unfold button with an
 // appropriate icon ... the folding has the unfolding for all the wallpaper group [orbifolds], so incorporate it into
-// this app ... when I click it, it will just unfold, show how it unfolds and forms a tile"). The button stands on a
-// flat surface with no end at infinity, the seventeen that The Folding folds. The view covers the screen, is made
-// when it is first opened (unfoldview.js), and is that page's own journey: the surface, its tile, the pattern.
-let unfView = null;
+// this app ... when I click it, it will just unfold, show how it unfolds and forms a tile"). The key stands on a
+// flat surface with no end at infinity, the seventeen that The Folding folds. Since his note of Sun 6 Dec 2026,
+// 17:23 ("it kind of switches to a different view. I think it would be nicer if the fold unfold would actually stay
+// in the same view, so maybe it would nicely transform from, uh, the sphere to the pillow and then do the cut and
+// then do the tiling") the view plays in the Surface's own box, on the figure that is there and through its camera
+// (unfoldview.js): the stage lends it the figure, its camera and its colours, and holds the frame the view asks for.
 const unfOpenBtn = $('unf-open');
 /** The flat surface that is up, as The Folding writes it ('2222', 'o', '*632' ...); null for any other surface. */
 function unfoldKey() {
@@ -1676,18 +1716,40 @@ function unfoldKey() {
   const key = !m.euclid ? '2222' : m.st && !m.st.frieze && !m.st.rosette ? m.st.key : null;
   return key && canUnfold(key) ? key : null;
 }
-/** Open the view: at = null on the surface, which then unfolds by itself; a number 0 .. 1, standing still there. */
-function unfoldUp(at = null) {
+/**
+ * Open the view: at = null on the surface, which then unfolds by itself; a number 0 .. 1, standing still there.
+ * quiet: an address is being read.
+ */
+function unfoldUp(at = null, quiet = false) {
   const root = $('unfview'), key = unfoldKey();
-  if (!root || !key) return false;
+  if (!root || !key || !workEl) return false;
   closePrintMenu(false);
-  hostFoot();
-  if (!unfView) unfView = createUnfoldView({ root, canvas: $('unfc'), labels: $('unf-labels'), cap: $('unf-cap'), fold: $('unf-fold'), next: $('unf-next'), scrub: $('unf-scrub'), range: $('unf-range'), reset: $('unf-reset'), close: $('unf-close'), title: $('unf-title') }, { isDark, onChange: () => { if (m) address(); }, onFrame: (at2, pace) => recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface') });
-  const opened = unfView.open(key, { sig: sigText(m).replace(/\*/g, '∗'), at, from: unfOpenBtn });
+  if (zipView && zipView.isOpen()) hushed(() => zipView.close({ focus: false, now: true }));
+  guestStage(quiet);
+  finishMoves();                                                           // (the figure as it will stand: the sheet is laid on that)
+  if (!unfView) {
+    unfView = createUnfoldView({ root, host: stage3El, canvas: $('unfc'), labels: $('unf-labels'), cap: $('unf-cap'), nav: $('unf-nav'), fold: $('unf-fold'), next: $('unf-next'), scrub: $('unf-scrub'), range: $('unf-range'), help: $('unf-help'), pop: $('unf-pop'), key: unfOpenBtn, under: [$('c3'), $('labels3')] }, {
+      isDark,
+      host: {
+        // (the figure as the stage draws it: draw3 makes the same pose of the same layout)
+        figure: () => ({ pose: now3 ? pose(now3, viewOf()) : null, feats }),
+        camera: () => (stage.camera ? stage.camera() : null),
+        // (the frame is the scrubber's, so it is set at once and never eased; with the figure out of sight the stage
+        // need not draw for it: the camera is asked, not the picture)
+        frame: (f, shown) => { guestFrame = f; if (f) stage.frame(f.c, f.r, true, shown ? { cut: true } : { defer: true, cut: true }); else { dirty3 = true; request(); } },
+        theme: () => stage.theme,
+        zoomBy: (k) => { if (stage.zoomBy) stage.zoomBy(k); },
+        resetView: () => stage.resetView(),
+      },
+      onChange: () => { if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface'),
+    });
+    guestEye = () => unfView.eye();
+  }
+  const opened = unfView.open(key, { at, from: unfOpenBtn });
   if (opened && skipLog) skipLog.recordAction('unfold');
   return opened;
 }
-if (unfOpenBtn) unfOpenBtn.addEventListener('click', () => unfoldUp(null));
+if (unfOpenBtn) unfOpenBtn.addEventListener('click', () => { if (unfView && unfView.isOpen()) unfView.close(); else unfoldUp(null); });
 function triesHtml(tries) {
   if (!tries || !tries.length) return '';
   return ' Try a valid neighbour: ' + tries.map((t) => `<button class="try-btn" type="button" data-try="${escHtml(t)}">${escHtml(t.replace(/\*/g, '∗'))}</button>`).join(' ');
@@ -3111,7 +3173,9 @@ function draw3(now, pace = null) {
     const F = feats, FA = featAt;
     stage.setCuff(decomposing, still || !cuffSet); cuffSet = true;         // (a handle's cuffs: only with the scissors; the first time, at once)
     stage.setPose(P, { color: (f) => RGB[f], name: (f) => (decomposing && F[f] ? F[f].name : ''), order: (f) => (F[f] ? F[f].order : 0), port: (key) => { const x = FA.get(key); return x ? { name: decomposing ? x.name : '', color: RGB[x.i % RGB.length] } : null; }, twisting, selected, loop: loopCap, cutNo: (id) => (decomposing ? cutNo(id) : ''), cutSide: (c) => (now3.cuts[c] ? now3.cuts[c].a : -1) }, { defer: true });
-    stage.frame(P.centre, P.radius, draw3.first, { defer: true });
+    // (an open Unfold says what the camera holds, and that is never eased: it is where the scrubber stands)
+    if (guestFrame) stage.frame(guestFrame.c, guestFrame.r, true, { defer: true, cut: true });
+    else stage.frame(P.centre, P.radius, draw3.first, { defer: true });
     draw3.first = false;
   } finally {
     perf.endSpan(spanGl3Pose, NOOP_GPU);
@@ -5308,7 +5372,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   // (Zip it up has a button only where it has a step: his note, Fri 4 Dec 2026, "when zip it up has zero steps, I
   // should just not [show] that button". An address that opens the view on such a surface still opens it.)
   try { zipSteps = stepCountOf(patchOf(feats)); } catch { zipSteps = 1; }
-  if (zipOpenBtn) zipOpenBtn.hidden = zipSteps === 0;
+  syncZipKey();
   if (unfOpenBtn) unfOpenBtn.hidden = !unfoldKey();                      // (Unfold: on the seventeen flat surfaces)
   // (the weave is told apart by the point features it parts: the cone points and the cusps, by number. And where the
   // surface is a polygon of mirrors, with cone points inside it or with none (model.js, mirrorDouble), by its corners
@@ -5383,10 +5447,11 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   if (look && look.s) { const tok = endTokens(m); sel = [...look.s].map((ch) => tok.end(ch)).filter(Boolean).slice(-2); refreshPreview(); }
   say(); syncCards();
   paneBuild(false, true);
-  // (Zip it up: open where the address says, and shut on a surface that an address brings without it)
-  if (look && look.zip !== null) zipUp(look.zip); else if (zipView && zipView.isOpen()) zipView.close();
+  // (Zip it up: open where the address says, and shut on a surface that an address brings without it. A view shut
+  // here writes no address: the lines below do, when the other view has had its turn.)
+  if (look && look.zip !== null) zipUp(look.zip, true); else if (zipView && zipView.isOpen()) hushed(() => zipView.close({ focus: false }));
   // (Unfold likewise: an address opens it where it says, standing still; a surface that is not flat has none)
-  if (!(look && look.unf !== null && unfoldUp(look.unf)) && unfView && unfView.isOpen()) unfView.close();
+  if (!(look && look.unf !== null && unfoldUp(look.unf, true)) && unfView && unfView.isOpen()) hushed(() => unfView.close({ focus: false }));
   if (keepGo && m.kind !== 'B' && shown2() && !decomposing && !still) {
     playPausedForBad = false;
     goOn(true, keepUntil, keepSpeed);
@@ -5637,7 +5702,7 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
 }
 $('cut').addEventListener('click', cutNow);
 $('startover').addEventListener('click', () => load(makeModel(sigOf(m))));
-$('reset3').addEventListener('click', () => { stage.resetView(); });
+$('reset3').addEventListener('click', () => { if (zipView && zipView.isOpen()) zipView.resetView(); else stage.resetView(); });
 $('reset2').addEventListener('click', centre);
 if ($('go2')) { $('go2').hidden = still; $('go2').addEventListener('click', () => { hush(); goOn(); }); }
 // (a finger on the pattern does not stop the slide that goes on: handOnPlay, his note of Sun 6 Dec 2026, 16:01. Until
@@ -5854,9 +5919,17 @@ window.addEventListener('blur', () => { zKeyHeld = false; });
 window.addEventListener('keydown', (ev) => {
   if ((famous && famous.isOpen()) || infoUp()) return;
   if (full && ev.key === 'Escape') { setFull(false); ev.preventDefault(); return; }
-  if (zipView && zipView.isOpen()) { if (ev.key === 'Escape') zipView.close(); else if (ev.key === 'ArrowRight') zipView.go(1); else if (ev.key === 'ArrowLeft') zipView.go(-1); return; }
-  // (Unfold has its own keys while the keyboard is in it: unfoldview.js. Out of it, Escape shuts it and the arrows step)
-  if (unfView && unfView.isOpen()) { const inView = !!(ev.target && typeof ev.target.closest === 'function' && ev.target.closest('#unfview')); if (ev.key === 'Escape') unfView.close(); else if (!inView && ev.key === 'ArrowRight') unfView.play('pattern'); else if (!inView && ev.key === 'ArrowLeft') unfView.play('surface'); return; }
+  // (Zip it up or Unfold is open in the Surface's box: Escape shuts it, and the two arrows step it, unless the
+  // keyboard is in a field or the arrows are something's own. Every other key is the page's, as with no view open.
+  // The keys pressed inside a view are its own: zipview.js, unfoldview.js.)
+  if (zipView && zipView.isOpen() && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+    if (ev.key === 'Escape') { zipView.close(); ev.preventDefault(); return; }
+    if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && !ev.shiftKey && !isTypingTarget(document.activeElement) && !arrowsOwn(document.activeElement)) { zipView.go(ev.key === 'ArrowRight' ? 1 : -1); ev.preventDefault(); return; }
+  }
+  if (unfView && unfView.isOpen() && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+    if (ev.key === 'Escape') { unfView.close(); ev.preventDefault(); return; }
+    if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && !ev.shiftKey && !isTypingTarget(document.activeElement) && !arrowsOwn(document.activeElement)) { unfView.play(ev.key === 'ArrowRight' ? 'pattern' : 'surface'); ev.preventDefault(); return; }
+  }
   if (ev.key === 'Escape') { if (printMenuOpen) { closePrintMenu(true); ev.preventDefault(); } else choose(null); return; }
   if (isTypingTarget(document.activeElement) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   // (the keyboard's left and right arrows: the famous orbifold before the page's, and the next, in the book's order.
@@ -5919,11 +5992,12 @@ function theme() {
     if (bg) syncProbe.tint(Number(bg[1]), Number(bg[2]), Number(bg[3])); else syncProbe.tint(dark ? 16 : 250, dark ? 16 : 250, dark ? 18 : 248);
   }
   paintLatency(true);
-  if (zipView) zipView.theme();
-  if (unfView) unfView.theme();
   try { cutInkCached = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || (dark ? '#3cb8ab' : '#0f766e'); } catch { cutInkCached = dark ? '#3cb8ab' : '#0f766e'; }
   // (cut: the colour of the Cut button, for the loop it will pinch)
   stage.setTheme(dark ? { front: [0.42, 0.74, 0.7], back: [0.88, 0.78, 0.52], ink: [0.93, 0.93, 0.95], hi: [1.0, 0.84, 0.25], cut: [0.235, 0.722, 0.671] } : { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.77, 0.0], cut: [0.03, 0.36, 0.33] });
+  // (the two views in the Surface's box: Unfold's sheet has the figure's colours, set just above)
+  if (zipView) zipView.theme();
+  if (unfView) unfView.theme();
   fluid.markDirty();
   dirty2 = dirty3 = true; request();
 }
@@ -6152,6 +6226,7 @@ registerApi({
     go: (d) => { if (zipView) zipView.go(d); },
     to: (k) => { if (zipView) zipView.to(k); },
     settle: () => { if (zipView) zipView.settle(); },
+    reset: () => { if (zipView) zipView.resetView(); },
     state: () => (zipView ? zipView.state() : { open: false }),
   },
   unfold: {
@@ -6160,6 +6235,7 @@ registerApi({
     to: (j) => { if (unfView) unfView.to(j); },
     play: (dir) => { if (unfView) unfView.play(dir); },
     pause: () => { if (unfView) unfView.pause(); },
+    probe: (p) => (unfView ? unfView.probe(p) : null),
     state: () => (unfView ? unfView.state() : { open: false }),
   },
 });
