@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   EUCLID_WALLPAPER_CHARTS,
   EUCLID_FRIEZE_CHARTS,
+  defaultEuclidChart,
   EUCLID_ROSETTE_CHARTS,
   EUCLID_CHARTS,
   EUCLID_CHART_IDS,
@@ -53,7 +54,12 @@ function assertSO3(R, label = 'R') {
 
 test('constants, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChart, and euclidChartOf', () => {
   assert.deepEqual(EUCLID_WALLPAPER_CHARTS, ['plane', 'proj', 'riemann']);
-  assert.deepEqual(EUCLID_FRIEZE_CHARTS, ['plane', 'ring', 'riemann']);
+  // (his note of Sun 6 Dec 2026, 19:38: a frieze opens in its ring, the strip is its second view, and it has no sphere)
+  assert.deepEqual(EUCLID_FRIEZE_CHARTS, ['ring', 'plane']);
+  assert.equal(defaultEuclidChart('frieze'), 'ring');
+  assert.equal(defaultEuclidChart('wallpaper'), 'plane');
+  assert.equal(defaultEuclidChart('rosette'), 'plane');
+  assert.equal(defaultEuclidChart(), 'plane');
   assert.deepEqual(EUCLID_ROSETTE_CHARTS, ['plane', 'logpolar', 'riemann']);
   assert.deepEqual(EUCLID_CHARTS, ['plane', 'proj', 'riemann', 'ring', 'logpolar']);
   assert.deepEqual(EUCLID_CHART_IDS, { plane: 0, proj: 1, riemann: 2, ring: 3, logpolar: 4 });
@@ -93,7 +99,11 @@ test('constants, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChar
   assert.equal(normEuclidChart('PROJ', 'wallpaper'), 'proj');
   assert.equal(normEuclidChart('ring', 'wallpaper'), 'plane');
   assert.equal(normEuclidChart(3, 'frieze'), 'ring');
-  assert.equal(normEuclidChart('logpolar', 'frieze'), 'plane');
+  assert.equal(normEuclidChart('logpolar', 'frieze'), 'ring');
+  assert.equal(normEuclidChart('riemann', 'frieze'), 'ring');
+  assert.equal(normEuclidChart(2, 'frieze'), 'ring');
+  assert.equal(normEuclidChart('plane', 'frieze'), 'plane');
+  assert.equal(normEuclidChart(undefined, 'frieze'), 'ring');
   assert.equal(normEuclidChart(4, 'rosette'), 'logpolar');
   assert.equal(normEuclidChart(2, 'rosette'), 'riemann');
   assert.equal(normEuclidChart('bogus', 'rosette'), 'plane');
@@ -101,9 +111,9 @@ test('constants, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChar
   assert.equal(nextEuclidChart('plane', 'wallpaper'), 'proj');
   assert.equal(nextEuclidChart('proj', 'wallpaper'), 'riemann');
   assert.equal(nextEuclidChart('riemann', 'wallpaper'), 'plane');
+  assert.equal(nextEuclidChart('ring', 'frieze'), 'plane');
   assert.equal(nextEuclidChart('plane', 'frieze'), 'ring');
-  assert.equal(nextEuclidChart('ring', 'frieze'), 'riemann');
-  assert.equal(nextEuclidChart('riemann', 'frieze'), 'plane');
+  assert.equal(nextEuclidChart('riemann', 'frieze'), 'plane');   // (no such view: taken for the ring, whose next is the strip)
   assert.equal(nextEuclidChart('plane', 'rosette'), 'logpolar');
   assert.equal(nextEuclidChart('logpolar', 'rosette'), 'riemann');
   assert.equal(nextEuclidChart('riemann', 'rosette'), 'plane');
@@ -117,7 +127,13 @@ test('constants, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChar
   assert.equal(euclidChartOf('#k=5.&chart=logpolar', 'rosette'), 'logpolar');
   assert.equal(euclidChartOf('#k=5.&chart=ring', 'rosette'), 'plane');
   assert.equal(euclidChartOf('', 'wallpaper'), 'plane');
-  assert.equal(euclidChartOf(null, 'frieze'), 'plane');
+  assert.equal(euclidChartOf(null, 'frieze'), 'ring');
+  assert.equal(euclidChartOf('', 'frieze'), 'ring');
+  assert.equal(euclidChartOf('#k=ii', 'frieze'), 'ring');
+  assert.equal(euclidChartOf('#k=ii&chart=plane', 'frieze'), 'plane');
+  assert.equal(euclidChartOf('#k=ii&chart=riemann', 'frieze'), 'ring');   // (an older address of the view that is gone)
+  assert.equal(euclidChartOf('#k=333', 'wallpaper'), 'plane');
+  assert.equal(euclidChartOf('#k=5.', 'rosette'), 'plane');
 
   // Labels & button descriptions
   assert.equal(euclidChartName('plane', 'wallpaper'), 'Flat plane');
@@ -150,7 +166,6 @@ test('forward/inverse round-trip accuracy < 1e-11 across all 5 charts and bounda
     { chart: 'plane', subtype: 'wallpaper', pts: [[0, 0], [0.7, -0.4], [-1.3, 1.1], [2.2, -1.8]] },
     { chart: 'proj', subtype: 'wallpaper', pts: [[0, 0], [0.5, -0.3], [-1.8, 1.4], [4.2, -3.1]] },
     { chart: 'riemann', subtype: 'wallpaper', pts: [[0, 0], [0.4, 0.6], [-1.1, 0.3], [0.8, -0.2]] },
-    { chart: 'riemann', subtype: 'frieze', pts: [[0, 0], [1.2, 0.5], [-1.4, 0.2], [0.3, -0.3]] },
     { chart: 'riemann', subtype: 'rosette', pts: [[0, 0], [0.5, 0.4], [-0.9, 0.2], [0.6, -0.1]] },
     { chart: 'ring', subtype: 'frieze', pts: [[0, 0], [2.3, 0.4], [-5.1, -0.7], [7.2, 0.85]] },
     { chart: 'logpolar', subtype: 'rosette', pts: [[0.5, 0.4], [-1.2, 0.8], [0.15, -1.5], [-0.4, -0.9]] },

@@ -3,7 +3,11 @@
 // Pure ES module with zero DOM dependencies.
 
 export const EUCLID_WALLPAPER_CHARTS = ['plane', 'proj', 'riemann'];
-export const EUCLID_FRIEZE_CHARTS = ['plane', 'ring', 'riemann'];
+// (a frieze opens in its ring, the strip is its second view, and it has no sphere: his note of Sun 6 Dec 2026, 19:38,
+//  "this third, uh, kind of view, the triangular, is a little weird. Drop it. And secondly, make this original
+//  circular one the default, and the strip should be the second view. This is for the two to infinity kind of
+//  things". On the sphere a strip is a wedge that runs into the point at infinity from both sides.)
+export const EUCLID_FRIEZE_CHARTS = ['ring', 'plane'];
 export const EUCLID_ROSETTE_CHARTS = ['plane', 'logpolar', 'riemann'];
 export const EUCLID_CHARTS = ['plane', 'proj', 'riemann', 'ring', 'logpolar'];
 
@@ -56,7 +60,16 @@ export function euclidChartsFor(subtype) {
 }
 
 /**
- * Normalize a chart name or numeric id (0..4) against the charts allowed for `subtype`, defaulting to 'plane'.
+ * The chart a surface of `subtype` opens in, where nothing else is asked: the first of its list (a frieze's ring, the
+ * flat plane of the others). An address names a chart only where it is another.
+ */
+export function defaultEuclidChart(subtype = 'wallpaper') {
+  return euclidChartsFor(subtype)[0];
+}
+
+/**
+ * Normalize a chart name or numeric id (0..4) against the charts allowed for `subtype`, defaulting to the subtype's
+ * own first chart (defaultEuclidChart).
  */
 export function normEuclidChart(chart, subtype = 'wallpaper') {
   const allowed = euclidChartsFor(subtype);
@@ -67,7 +80,7 @@ export function normEuclidChart(chart, subtype = 'wallpaper') {
     const s = chart.trim().toLowerCase();
     if (Object.prototype.hasOwnProperty.call(EUCLID_CHART_IDS, s)) c = s;
   }
-  return c && allowed.includes(c) ? c : 'plane';
+  return c && allowed.includes(c) ? c : allowed[0];
 }
 
 /**
@@ -80,12 +93,13 @@ export function nextEuclidChart(chart, subtype = 'wallpaper') {
 }
 
 /**
- * Parse `chart=...` from URL search/hash text, validating against `euclidChartsFor(subtype)`, defaulting to 'plane'.
+ * Parse `chart=...` from URL search/hash text, validating against `euclidChartsFor(subtype)`, defaulting to the
+ * subtype's own first chart (defaultEuclidChart).
  */
 export function euclidChartOf(text, subtype = 'wallpaper') {
   const raw = String(text || '').trim();
-  if (!raw) return 'plane';
   const allowed = euclidChartsFor(subtype);
+  if (!raw) return allowed[0];
   const parts = raw.includes('?') || raw.includes('#') ? raw.split(/[?#]/).slice(1) : [raw];
   for (let i = parts.length - 1; i >= 0; i--) {
     if (!parts[i]) continue;
@@ -94,7 +108,7 @@ export function euclidChartOf(text, subtype = 'wallpaper') {
     const v = (q.get('chart') || '').trim().toLowerCase();
     if (allowed.includes(v)) return v;
   }
-  return 'plane';
+  return allowed[0];
 }
 
 /**

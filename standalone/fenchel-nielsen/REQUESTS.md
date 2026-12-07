@@ -3160,3 +3160,40 @@ line's note. README, "The top line keeps its places, and says the quality in two
 → **His to judge:** the letters; three figures of room for each count, which shows as a gap before a small one
 (`·   2 skips`); that a line too long for its screen gives up the word "sharp", then the counts' room, and only
 then its size.
+
+## Sun 6 Dec 2026, 17:09, typed: the new views' icons in the style of the hyperbolic ones
+
+> Another session is adding views to Rosette, and Euclidean plane. But as Gemini, so Icons probably suck. Once
+> those changes land, can you rework the icons to make it match the style of the view icons for the hyperbolic
+> space? I mean, match the style.
+
+→ **Built** (Sun 6 Dec 2026, after the views landed as the other session's `b98fce15`). Each flat chart's icon is
+the chart's frame and one figure as that chart draws it, computed from the chart's geometry
+(`tools/chart-icons.mjs`): a triangle for the flat plane; the rim and a triangle with sides that bulge outward
+for the projective disc; a ball of three arcs through one point for the Riemann sphere; two circles and eight
+spokes for a frieze's ring, two rails and three rungs for its strip; two uprights with two sagging rungs for a
+rosette's log-polar strip. README, "The flat charts' icons, drawn as the hyperbolic ones are; a frieze opens in
+its ring".
+
+→ **His to judge:** the six figures (above all the bare triangle and the log-polar strip's rungs), and that a
+frieze's flat strip has an icon of its own.
+
+## Sun 6 Dec 2026, 19:38, his note with `22∞` open: no third view; the circular one first
+
+> Feedback for Fenchel Nielsen. Um, this third, uh, kind of view, the triangular, is a little weird. Drop it. And
+> secondly, make this origi-original circular one the default, and the strip should be the second view. This is
+> for the two to infinity kind of things.
+
+→ **Built** (Sun 6 Dec 2026). A frieze opens in its ring; one press of the key gives its flat strip, a second the
+ring again; it has no sphere. Its address names a chart only for the strip (`chart=plane`), and an older address
+of its sphere opens the ring. All seven friezes. README, the same section.
+
+→ **Found on the way** (the ring had been the second view, and is the first now): Play slid the ring $8/\pi$
+times as far as its slide said, so that one length of its line did not bring the picture back. Mended; the pace
+is as it was.
+
+→ **His to judge:** that "the circular one" is the ring and "the triangular" the sphere; that it holds for all
+seven friezes; that an older address of a frieze with no chart named now opens the ring; that the simplified
+page, which has no key for the chart, keeps the strip; Play's pace in the ring. **As it is, and not changed:**
+in the ring the prints that stand still are drawn with no shutter, and a tap on a turning point plays its half
+turn as a spiral.

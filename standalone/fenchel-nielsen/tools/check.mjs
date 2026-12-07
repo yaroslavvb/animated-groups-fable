@@ -75,6 +75,10 @@ const settled = async (page) => {
  * it showed the chainmail, and of a frieze the commas, and the checks that open such an address `asIs` were written on
  * that print: they go on in it, named (namedAsThen). A rosette's is left as it is (it opens in the Jets, or where no
  * fluid can run in the commas, as it did). The check of the note itself opens its addresses by `openBare`.
+ * A frieze opens in its ring since Sun 6 Dec 2026 (his note of 19:38: "make this original circular one the default,
+ * and the strip should be the second view"). The checks that open a frieze by `open` were written on its flat
+ * strip, and go on in it: an address of a frieze that names no chart is given chart=plane (stripAsThen). The checks
+ * of the charts themselves, and of that note, open theirs by `openBare`.
  */
 const FRIEZE_SIGS = new Set(['ii', 'ix', 'i*', '*ii', '22i', '2*i', '*22i']);
 const namedAsThen = (hash, asIs) => {
@@ -87,9 +91,18 @@ const namedAsThen = (hash, asIs) => {
   if (/\.$/.test(sig)) return hash;
   return hash + '&print=' + (FRIEZE_SIGS.has(sig) ? 'commas' : 'chain');
 };
+const stripAsThen = (hash) => {
+  if (!hash || /(^|&)chart=/.test(hash)) return hash;
+  const k = /(?:^|&)k=([^&]*)/.exec(hash);
+  if (!k) return hash;
+  let sig = k[1];
+  try { sig = decodeURIComponent(sig); } catch { /* as it is */ }
+  sig = sig.replace(/∞/g, 'i').replace(/×/g, 'x').replace(/∗/g, '*');
+  return FRIEZE_SIGS.has(sig) ? hash + '&chart=plane' : hash;
+};
 const openBare = (ctxOpts, hash, plain = true) => open(ctxOpts, hash, true, plain, true);
 async function open(ctxOpts, hash = '', asIs = false, plain = false, bare = false) {
-  if (!bare) hash = namedAsThen(hash, asIs);
+  if (!bare) hash = stripAsThen(namedAsThen(hash, asIs));
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
@@ -2051,7 +2064,9 @@ section('the prints of figures: Scrolls, Pinwheels, Commas', async () => {
   }, cols.map(hex));
   const figs = (page) => page.evaluate(() => window.fn.figures());
   const go = async (page, hash, sig, print) => {
-    await page.evaluate((h) => { location.hash = h; }, hash);
+    // (a frieze on its flat strip, where these figures were measured: in its ring, its first view since Sun 6 Dec
+    // 2026, eight cells stand where three did, and the inner figures are a third of the size)
+    await page.evaluate((h) => { location.hash = h; }, stripAsThen(hash));
     await page.waitForFunction(([sig, print]) => { const s = window.fn.state(); return s.sig === sig && s.print === print && !s.moving; }, [sig, print], { timeout: 20000 }).catch(() => null);
     await rest(page);
   };
@@ -7488,7 +7503,7 @@ section('Euclidean & Rosette 3-view charts', async () => {
     return {
       shownBtn: getComputedStyle(b).display !== 'none',
       chart: b.dataset.chart,
-      shown: vis.map((el) => [...el.classList].find((c) => /^ic-(disc|uhp|klein|globe|stereo|peirce|plane|proj|riemann|ring|logpolar)$/.test(c))).join(' '),
+      shown: vis.map((el) => [...el.classList].find((c) => /^ic-(disc|uhp|klein|globe|stereo|peirce|plane|strip|proj|riemann|ring|logpolar)$/.test(c))).join(' '),
       nShown: vis.length,
     };
   });
@@ -7578,7 +7593,7 @@ section('Euclidean & Rosette 3-view charts', async () => {
     await ctx.close();
   }
 
-  // 2. Friezes (*22i, ii): plane -> ring -> riemann -> plane
+  // 2. Friezes (*22i, ii): ring -> strip -> ring (his note of Sun 6 Dec 2026, 19:38: the ring first, the strip second, no sphere)
   {
     const { ctx, page: F } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=*22i');
     await rest(F);
@@ -7586,7 +7601,7 @@ section('Euclidean & Rosette 3-view charts', async () => {
       await pick(F, sig);
       await rest(F);
       const seq = [];
-      for (let step = 0; step < 3; step++) {
+      for (let step = 0; step < 2; step++) {
         const st = await state(F);
         const ic = await iconOfE(F);
         seq.push(`${st.chart}:${ic.chart}:${ic.shown}:${ic.nShown}`);
@@ -7595,8 +7610,8 @@ section('Euclidean & Rosette 3-view charts', async () => {
       }
       const stEnd = await state(F);
       ok(
-        seq[0] === 'plane:plane:ic-plane:1' && seq[1] === 'ring:ring:ic-ring:1' && seq[2] === 'riemann:riemann:ic-riemann:1' && stEnd.chart === 'plane',
-        `frieze ${sig} cycles plane -> ring -> riemann -> plane with matching #chart-btn icon`,
+        seq[0] === 'ring:ring:ic-ring:1' && seq[1] === 'plane:plane:ic-strip:1' && stEnd.chart === 'ring',
+        `frieze ${sig} cycles ring -> strip -> ring with matching #chart-btn icon`,
         `(${seq.join(' -> ')} -> ${stEnd.chart})`
       );
     }
@@ -7723,7 +7738,7 @@ section('Euclidean & Rosette 3-view charts', async () => {
   {
     const { ctx, page: M } = await openBare({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=*632');
     await rest(M);
-    for (const [sig, want2] of [['*632', 'proj'], ['*22i', 'ring'], ['5.', 'logpolar']]) {
+    for (const [sig, want2] of [['*632', 'proj'], ['*22i', 'plane'], ['5.', 'logpolar']]) {
       await pick(M, sig);
       await rest(M);
       const ic0 = await iconOfE(M);
@@ -7743,6 +7758,192 @@ section('Euclidean & Rosette 3-view charts', async () => {
 
   ok(errors.length === errE0, 'zero console/page errors across all Euclidean & Rosette 3-view checks', errors.slice(errE0).join(' | '));
 }, 24);
+
+// ---- his ask of Sun 6 Dec 2026, 17:09, and his note of 19:38 ----
+// 17:09: "Another session is adding views to Rosette, and Euclidean plane. But as Gemini, so Icons probably suck. Once
+// those changes land, can you rework the icons to make it match the style of the view icons for the hyperbolic space?
+// I mean, match the style." The hyperbolic key shows the chart's frame and one triangle as that chart draws it; the
+// flat charts' icons are drawn the same way now, each from its chart's own geometry (tools/chart-icons.mjs; the unit
+// test holds each against src/euclid-chart.js). Here: what the key shows on the page, chart by chart.
+// 19:38: "this third, uh, kind of view, the triangular, is a little weird. Drop it. And secondly, make this original
+// circular one the default, and the strip should be the second view. This is for the two to infinity kind of things."
+// So a frieze opens in its ring, the strip is its second view, and it has no sphere.
+section('his ask of Sun 6 Dec 2026, 17:09, and his note of 19:38: the flat charts\' icons are drawn as the hyperbolic ones are, and a frieze opens in its ring, with the strip its second view', async () => {
+  const err0 = errors.length;
+  const keyOf = (pg) => pg.evaluate(() => {
+    const b = document.getElementById('chart-btn'), kb = b.getBoundingClientRect();
+    const vis = [...b.querySelectorAll('.ic-chart')].filter((el) => getComputedStyle(el).display !== 'none');
+    const one = vis[0] || null, box = one ? one.getBBox() : null, r = one ? one.getBoundingClientRect() : null, cs = one ? getComputedStyle(one) : null;
+    return {
+      chart: b.dataset.chart, sub: b.dataset.sub, n: vis.length, icon: one ? [...one.classList].find((c) => c !== 'ic-chart') : '',
+      box: box ? [box.x, box.y, box.x + box.width, box.y + box.height] : null,
+      px: r ? [r.width, r.height] : null, off: r ? [(r.left + r.right) / 2 - (kb.left + kb.right) / 2, (r.top + r.bottom) / 2 - (kb.top + kb.bottom) / 2] : null,
+      stroke: cs ? [cs.strokeWidth, cs.fill, cs.strokeLinecap, one.getAttribute('viewBox')] : null,
+      title: b.title, label: b.getAttribute('aria-label'), address: window.fn.state().address, state: window.fn.state().chart,
+    };
+  });
+  const press = async (pg) => { await pg.click('#chart-btn'); await rest(pg); };
+  // (how many colours the picture has. The Jets, the print a page opens in, have their first ink a few frames after
+  // the page is at rest: the look is taken again until it is there, for two and a half seconds at most)
+  const drawn = async (pg) => { let n = await inked(pg, 'c2'); for (let i = 0; i < 20 && n <= 10; i++) { await pg.waitForTimeout(120); n = await inked(pg, 'c2'); } return n; };
+
+  // 1. every chart's key: one icon, its own, in one frame with the hyperbolic three
+  {
+    const { ctx, page: P } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=3333');
+    await rest(P);
+    const want = [
+      ['3333', ['disc:ic-disc', 'uhp:ic-uhp', 'klein:ic-klein']],
+      ['532', ['globe:ic-globe', 'stereo:ic-stereo', 'peirce:ic-peirce']],
+      ['333', ['plane:ic-plane', 'proj:ic-proj', 'riemann:ic-riemann']],
+      ['22i', ['ring:ic-ring', 'plane:ic-strip']],
+      ['5.', ['plane:ic-plane', 'logpolar:ic-logpolar', 'riemann:ic-riemann']],
+    ];
+    const seen = [], frames = new Set(), bad = [];
+    for (const [sig, cycle] of want) {
+      await pick(P, sig);
+      await rest(P);
+      const got = [];
+      for (let i = 0; i < cycle.length; i++) {
+        const k = await keyOf(P);
+        got.push(`${k.chart}:${k.icon}`);
+        frames.add(JSON.stringify(k.stroke) + ' ' + JSON.stringify(k.px));
+        // (in its box of 20, clear of the edge, as large as the others: 13 to 16 of the 20 across or up; and drawn
+        // about the middle of the box, within 1 of it: the key's own middle says nothing of where the drawing is)
+        const b = k.box, fits = !!b && b[0] >= 1.9 && b[1] >= 1.9 && b[2] <= 18.1 && b[3] <= 18.1 && Math.max(b[2] - b[0], b[3] - b[1]) >= 13 && Math.max(b[2] - b[0], b[3] - b[1]) <= 16.1
+          && Math.abs((b[0] + b[2]) / 2 - 10) <= 1 && Math.abs((b[1] + b[3]) / 2 - 10) <= 1;
+        if (k.n !== 1 || !fits || Math.abs(k.off[0]) > 0.6 || Math.abs(k.off[1]) > 0.6) bad.push(`${sig} ${k.chart}: ${k.n} shown, box ${b ? b.map((v) => v.toFixed(1)).join(' ') : 'none'}, off ${k.off ? k.off.map((v) => v.toFixed(1)).join(' ') : ''}`);
+        seen.push(k);
+        await press(P);
+      }
+      const back = await keyOf(P);
+      ok(got.join(' ') === cycle.join(' ') && `${back.chart}:${back.icon}` === cycle[0], `${sig}: the key goes through ${cycle.map((c) => c.split(':')[0]).join(', ')} and back, and shows each one's own icon`, `(${got.join(' -> ')} -> ${back.chart}:${back.icon})`);
+    }
+    ok(bad.length === 0, 'every chart\'s key shows one icon, in the middle of the key, drawn about the middle of its box of 20, inside it, and 13 to 16 of it across or up, as the hyperbolic three are', `(${bad.join('; ') || seen.length + ' keys'})`);
+    ok(frames.size === 1, 'all of them in one frame: the same box, size, stroke, round ends and no fill', `(${[...frames].join(' | ')})`);
+    await ctx.close();
+  }
+
+  // 2. a frieze opens in its ring; the strip is its second view; it has no sphere
+  {
+    const { ctx, page: F } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=22i');
+    await rest(F);
+    const k0 = await keyOf(F), ink0 = await drawn(F);
+    ok(k0.state === 'ring' && k0.chart === 'ring' && k0.sub === 'frieze' && !/chart=/.test(k0.address) && ink0 > 10, '22∞ opens in its ring, and its address names no chart', `(${k0.state}; ${k0.address}; ${ink0} colours)`);
+    ok(/^Conformal ring/.test(k0.title) && /Tap for the flat strip\.$/.test(k0.title) && /Press for the flat strip\.$/.test(k0.label), 'the key says that the strip is next', `(${k0.title})`);
+    await press(F);
+    const k1 = await keyOf(F), ink1 = await drawn(F);
+    ok(k1.state === 'plane' && k1.icon === 'ic-strip' && /(^|&)chart=plane(&|$)/.test(k1.address) && ink1 > 10, 'one press: the flat strip, with the strip\'s icon, and the address says chart=plane', `(${k1.state}; ${k1.icon}; ${k1.address})`);
+    ok(/^Flat strip/.test(k1.title) && /Tap for the conformal ring\.$/.test(k1.title), 'and there the key says that the ring is next', `(${k1.title})`);
+    await press(F);
+    const k2 = await keyOf(F);
+    ok(k2.state === 'ring' && !/chart=/.test(k2.address), 'a second press: the ring again, and no sphere between', `(${k2.state}; ${k2.address})`);
+    // (all seven friezes)
+    const opens = [];
+    for (const sig of ['ii', '*ii', 'i*', 'ix', '22i', '2*i', '*22i']) {
+      await pick(F, sig);
+      await rest(F);
+      const k = await keyOf(F), n = await drawn(F);
+      opens.push(`${sig} ${k.state} ${k.icon} ${n > 10 ? 'drawn' : 'EMPTY'}${/chart=/.test(k.address) ? ' NAMED' : ''}`);
+    }
+    ok(opens.every((o) => / ring ic-ring drawn$/.test(o)), 'each of the seven friezes opens in its ring, drawn', `(${opens.join('; ')})`);
+    await ctx.close();
+  }
+  for (const [hash, wantState, wantIcon, what] of [
+    ['k=22i&chart=plane', 'plane', 'ic-strip', 'an address that says chart=plane opens the strip'],
+    ['k=22i&chart=ring', 'ring', 'ic-ring', 'one that says chart=ring opens the ring'],
+    ['k=22i&chart=riemann', 'ring', 'ic-ring', 'an older address of the sphere, which a frieze no longer has, opens the ring'],
+    ['k=*22i&print=chain', 'ring', 'ic-ring', 'and so does ∗22∞ in the chainmail with no chart named'],
+  ]) {
+    const { ctx, page: A } = await openBare({ viewport: { width: 1280, height: 860 } }, hash);
+    await rest(A);
+    const k = await keyOf(A), n = await drawn(A);
+    ok(k.state === wantState && k.icon === wantIcon && n > 10 && (wantState === 'ring' ? !/chart=/.test(k.address) : /chart=plane/.test(k.address)), what, `(${hash}: ${k.state}, ${k.icon}; ${k.address})`);
+    await ctx.close();
+  }
+
+  // 2b. the ring is a frieze's first view now, so it is held to what the strip is held to. Play: a length of its
+  // slide is one repeat of the frieze. (It was 8 / pi of one: a move in the ring is told by angles about its middle,
+  // and Play's lengths were taken for angles. After "one length" the picture was another.) And the hand: the ring
+  // turns by the angle the hand goes round its middle, and runs on when it is let go as it moves.
+  {
+    const { ctx, page: G } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=22i&print=chain');
+    await rest(G);
+    await snap(G, 'ring0');
+    const slide = (len) => G.evaluate((len) => new Promise((res) => { const fn = window.fn, t0 = fn.trip(); fn.goOn(true, len); const v = fn.play() ? fn.play().v : 0; const look = () => { if (!fn.play()) { res({ went: fn.trip() - t0, v }); return; } requestAnimationFrame(look); }; requestAnimationFrame(look); }), len);
+    const a = await slide(1); await rest(G); await snap(G, 'ring1');
+    const b = await slide(1); await rest(G); await snap(G, 'ring2');
+    const dHalf = await diff(G, 'ring0', 'ring1'), dWhole = await diff(G, 'ring0', 'ring2');
+    const line = await G.evaluate(() => { const l = window.fn.goLine(); return l ? { len: l.len } : null; });
+    ok(line && Math.abs(line.len - 2) < 1e-9 && Math.abs(a.went - 1) < 1e-6 && Math.abs(b.went - 1) < 1e-6 && dHalf > 0.02 && dWhole < 0.002,
+      '22∞ in its ring, played: after half of its line\'s length the picture is another, and after the whole length it is the one it began as',
+      `(length ${line ? line.len : '-'}; it went ${a.went.toFixed(4)} and ${b.went.toFixed(4)}; ${(100 * dHalf).toFixed(2)} % of the picture differs half-way, ${(100 * dWhole).toFixed(3)} % at the end)`);
+    // (the hand, across the top of the ring: 80 px in ten moves, let go as it moves)
+    await G.keyboard.press('Home'); await rest(G);
+    const h = await G.evaluate(async () => {
+      const box = document.getElementById('c2').getBoundingClientRect(), up = 0.22 * Math.min(box.width, box.height), cx = box.left + box.width / 2 - 40, cy = box.top + box.height / 2 - up;
+      const el = document.elementFromPoint(cx, cy), wait = (ms) => new Promise((res) => setTimeout(res, ms)), fr = () => new Promise((res) => requestAnimationFrame(() => res(0))), t0 = performance.now();
+      const ev = (type, x, at) => { const e = new PointerEvent(type, { pointerId: 78, pointerType: 'mouse', isPrimary: true, clientX: cx + x, clientY: cy, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }); Object.defineProperty(e, 'timeStamp', { value: t0 + at }); el.dispatchEvent(e); };
+      const m0 = window.fn.trip();
+      ev('pointerdown', 0, 0);
+      for (let i = 1; i <= 10; i++) { await wait(10); ev('pointermove', 8 * i, 10 * i); }
+      ev('pointerup', 80, 100);
+      const m1 = window.fn.trip();
+      await fr(); await fr();
+      const going = window.fn.state().moving;
+      for (let i = 0; i < 1500 && (window.fn.state().moving || i < 8); i++) await fr();
+      return { under: m1 - m0, after: window.fn.trip() - m1, going, up, on: el && el.id };
+    });
+    const swept = (8 / Math.PI) * 2 * Math.atan(40 / h.up);
+    ok(h.on === 'c2' && Math.abs(h.under / swept - 1) < 0.02 && h.going && h.after > 2 * h.under,
+      'under a hand that goes 80 px across the top of the ring, the ring turns by the angle the hand goes round its middle; let go as it moves, it runs on',
+      `(${h.under.toFixed(3)} of the strip under the hand, where that angle is ${swept.toFixed(3)}; ${h.after.toFixed(3)} after it)`);
+    await G.keyboard.press('Home'); await rest(G);
+    // (the pace: 8 / pi times the strip's, as it was: its cells pass at about the strip's speed on the screen)
+    await G.evaluate(() => window.fn.setChart('plane')); await rest(G);
+    const c = await slide(0.2); await rest(G);
+    ok(c.v > 0 && Math.abs(a.v / c.v - 8 / Math.PI) < 1e-9, 'and Play goes 8 / π times the strip\'s pace there, as it did', `(${a.v.toFixed(4)} a second in the ring, ${c.v.toFixed(4)} in the strip)`);
+    await ctx.close();
+  }
+
+  // 3. the others open flat, as they did, and keep their three views
+  {
+    const { ctx, page: W } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=333');
+    await rest(W);
+    const a = await keyOf(W);
+    await pick(W, '5.');
+    await rest(W);
+    const b = await keyOf(W);
+    ok(a.state === 'plane' && a.icon === 'ic-plane' && a.sub === 'wallpaper' && !/chart=/.test(a.address) && b.state === 'plane' && b.icon === 'ic-plane' && b.sub === 'rosette' && !/chart=/.test(b.address), '333 and the rosette 5• open in the flat plane, with the plane\'s icon', `(${a.state} ${a.icon}; ${b.state} ${b.icon})`);
+    await ctx.close();
+  }
+
+  // 4. a phone: the ring fits, and the key is the ring's
+  {
+    const { ctx, page: M } = await openBare({ viewport: { width: 448, height: 875 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=22i');
+    await rest(M);
+    const k = await keyOf(M), n = await drawn(M), over = await M.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    await M.tap('#chart-btn');
+    await rest(M);
+    const k1 = await keyOf(M);
+    ok(k.state === 'ring' && k.icon === 'ic-ring' && n > 10 && over <= 0 && k1.state === 'plane' && k1.icon === 'ic-strip', 'on a phone 22∞ opens in its ring, nothing hangs over the side, and a tap on the key gives the strip', `(${k.state} ${k.icon}, ${n} colours, over ${over}; then ${k1.state} ${k1.icon})`);
+    await ctx.close();
+  }
+
+  // 5. the simplified page has no key to change the chart with: a frieze keeps its flat strip there
+  if (simpleUrl) {
+    const ctxS = await browser.newContext({ viewport: { width: 1280, height: 860 } }), S5 = await ctxS.newPage();
+    S5.on('console', (msg) => { if (msg.type() === 'error' && !/favicon/.test(msg.text())) errors.push(msg.text()); });
+    S5.on('pageerror', (e) => errors.push(e.message));
+    await S5.goto(simpleUrl + '#k=22i', { waitUntil: 'load' });
+    await S5.waitForFunction(() => window.fn && window.fn.state);
+    await rest(S5);
+    const s = await S5.evaluate(() => { const st = window.fn.state(); return { sig: st.sig, chart: st.chart, key: !!document.getElementById('chart-btn'), address: st.address }; });
+    const n = await drawn(S5);
+    ok(s.sig === '22∞' && s.chart === 'plane' && !s.key && !/chart=/.test(s.address) && n > 10, 'on the simplified page, which has no key for the chart, 22∞ keeps its flat strip, and its address names no chart', `(${s.sig}, ${s.chart}; a key: ${s.key}; ${s.address}; ${n} colours)`);
+    await ctxS.close();
+  }
+  ok(errors.length === err0, 'no error was logged in these checks', errors.slice(err0).join(' | '));
+}, 14);
 
 // ---- lines stay round while the picture moves (his note, Thu 3 Dec 2026, late, with the address of oo∗∗ in the
 // chainmail: "when scrolling, my lines are kind of broken ... Find a way to keep lines looking smooth and round
@@ -8991,7 +9192,11 @@ section('the 122 famous ones live: sheet & #k=...', async () => {
     await A.evaluate(([c, id]) => { window.fn.famous.go(c); window.fn.famous.open(); document.querySelector(`.famous-tile[data-id="${id}"], .famous-mini[data-id="${id}"]`).click(); }, [e.cat, e.id]);
     await rest(A);
     const as = await state(A);
-    const c2Ink = await inked(A, 'c2');
+    // (a surface with nothing on it to stream from, ∞∞ or o, has its first ink of the Jets a few frames after it is
+    // up: 5 colours at the first look on a quiet machine, 2 under ten browsers. So the look is taken again, for a
+    // second and a half at most)
+    let c2Ink = await inked(A, 'c2');
+    for (let i = 0; i < 12 && c2Ink <= 4; i++) { await A.waitForTimeout(120); c2Ink = await inked(A, 'c2'); }
     const c3Ok = await c3Painted();
     const stillOpen = await A.evaluate(() => window.fn.famous.state().open);
     if (as.sig !== e.text || c2Ink <= 4 || !c3Ok || stillOpen) wrong.push(`${e.id} -> sig=${as.sig}(want ${e.text}) c2=${c2Ink} c3=${c3Ok} open=${stillOpen}`);
@@ -9007,7 +9212,8 @@ section('the 122 famous ones live: sheet & #k=...', async () => {
     await A.waitForFunction((w) => window.fn && window.fn.state && window.fn.state().sig === w, wantSig, { timeout: 10000 });
     await rest(A);
     const as = await state(A);
-    const c2Ink = await inked(A, 'c2');
+    let c2Ink = await inked(A, 'c2');
+    for (let i = 0; i < 12 && c2Ink <= 4; i++) { await A.waitForTimeout(120); c2Ink = await inked(A, 'c2'); }
     const c3Ok = await c3Painted();
     if (as.sig !== wantSig || c2Ink <= 4 || !c3Ok) hashWrong.push(`${id}(#k=${tok}) -> ${as.sig} c2=${c2Ink} c3=${c3Ok}`);
   }

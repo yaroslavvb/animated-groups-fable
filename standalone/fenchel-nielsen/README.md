@@ -2804,7 +2804,8 @@ disc, and round again (`nextChart` in `page.js`). Each icon is one ideal triangl
 arcs in a circle, a half-circle between two uprights on a line, three chords in a circle. For a reader of the
 screen it says both where it is and where a press leads: "Chart: Poincaré disc. Press for the upper half-plane."
 It is 36 px across under a finger. The flat `2222` has one chart and no icon. The address is as it was
-(`&chart=uhp`, `&chart=klein`).
+(`&chart=uhp`, `&chart=klein`). (Since Sun 6 Dec 2026 the flat surfaces have charts and icons too, drawn in the
+same way: "The flat charts' icons, drawn as the hyperbolic ones are; a frieze opens in its ring".)
 
 **One pair of scissors, the last icon under the picture.** *"The cut icon can move to the end in the bottom
 controls, and the Fenchel Nielsen at the top, it can be removed. So have just one instance of the icon. I think
@@ -10103,8 +10104,160 @@ The wrong versions, 51 of the page and 37 of the two modules, were tried before 
 under this work; the sections that caught them pass on top of the charts, in this run. The 120 Hz run was skipped,
 at his word of 3 Dec. Not tried: an iPad, a phone in the hand, Safari, his trackpad.
 
+**Live,** as commit `edf213e9` (Sun 6 Dec 2026, pushed at 19:57), the six notes together. GitHub Pages served the
+pages as `main` held them, byte for byte, at 19:59 (the page's SHA-256 begins `1417ff426c4f`, the simplified
+page's `043333fa1bbe`), and three sections pass against its address, 41 of 41: the cuts' tabs (21), the top line's
+places (12), the quality in the top line (8). Spacesheep version `f7e6b26cfbc2`, put on top of the other session's
+`d8e9c10db220` (which was read first and is the build of its `b98fce15`): read back, it is this build's text.
+
+## The flat charts' icons, drawn as the hyperbolic ones are; a frieze opens in its ring (Sun 6 Dec 2026)
+
+> Another session is adding views to Rosette, and Euclidean plane. But as Gemini, so Icons probably suck. Once
+> those changes land, can you rework the icons to make it match the style of the view icons for the hyperbolic
+> space? I mean, match the style.
+
+(His ask of 17:09, typed. The views landed at 18:31 as the other session's `b98fce15`: a wallpaper has the flat
+plane, the projective disc and the Riemann sphere; a frieze had its flat strip, a ring and the sphere; a rosette
+has the flat plane, a log-polar strip and the sphere. Its icons were a table of nine squares, a circle with two
+bent diagonals and a diameter, the globe with a dot under it, a dial of eight ticks, and three uprights between
+two bars.)
+
+> Feedback for Fenchel Nielsen. Um, this third, uh, kind of view, the triangular, is a little weird. Drop it. And
+> secondly, make this origi-original circular one the default, and the strip should be the second view. This is
+> for the two to infinity kind of things.
+
+(His note of 19:38, with `22∞` open. Its three views were the strip, the ring and the sphere, in that order. On
+the sphere a strip is a wedge that runs into the point at infinity from both sides: "the triangular".)
+
+**The style he names** is that of the key's three hyperbolic icons: the chart's frame, and one triangle as that
+chart draws it. The Poincaré disc bends the triangle's sides inward, the Klein disc keeps them straight, the
+half-plane stands it on its floor, two sides upright. One box of 20, the rim 7.6 about the middle, a stroke of
+1.5 with round ends, no fill, and nothing that is not geometry.
+
+**What is built** (`tools/chart-icons.mjs` computes the six icons from the charts' geometry and, with `--write`,
+puts them into `src/page.template.html`; `#chart-btn` holds them).
+
+| chart | the icon | why |
+| --- | --- | --- |
+| flat plane | a triangle with straight sides, and no rim | the Klein disc's triangle without its circle: the plane has no rim |
+| projective disc | the rim, and a triangle whose sides bulge outward | the chart sends $(x, y)$ to $(x, y)/\sqrt{1 + x^2 + y^2}$, so a line at the distance $d$ from the middle is half of an ellipse about the middle, the rim's radius long and $d/\sqrt{1 + d^2}$ of it across. Inward, straight, outward: the three discs side by side |
+| Riemann sphere | a ball: three arcs through one point near its top | three lines through one point of the plane are three great circles through a pole; the pole is tilted toward the eye by 32°, as the page first shows it. Every line of the plane goes through the opposite pole too, the point at infinity |
+| ring (a frieze) | two circles and eight spokes | the frieze's cells, wrapped: the strip's two edges are the circles, the borders of its eight copies the spokes |
+| flat strip (a frieze) | two rails and three rungs | the same cells in a row |
+| log-polar strip (a rosette) | two uprights with two sagging rungs | a ray from the rosette's point is an upright line; a side of the triangle, between the rays to its two corners, hangs by $\log r = \log d - \log\cos\theta$; a triangle a third of the size is the same curve further down, because in this chart a change of size is a slide up or down |
+
+The half-plane's icon and the log-polar strip's are kin (two uprights and a curve between them), and so are the
+two of a frieze (the same cells). The sphere of a flat surface is not the globe of a round one: the globe's icon
+(a meridian and the equator) stays with the round surfaces.
+
+- **A frieze's key** goes ring, strip, ring. It opens in the ring, and its address names a chart only for the
+  strip (`chart=plane`). An older address that asks for a frieze's sphere (`chart=riemann`) opens the ring.
+  `EUCLID_FRIEZE_CHARTS`, `defaultEuclidChart`, `normEuclidChart` and `euclidChartOf` in `src/euclid-chart.js`;
+  `opensIn` and `flatChartOf` in `src/page.js`.
+- **The strip has its own icon**, though its chart is the flat plane's: the key knows which kind of flat surface
+  it is on (`data-sub`), and for a frieze shows the strip in place of the triangle.
+- **The simplified page** has no key to change a chart with, so there a frieze keeps its flat strip.
+- The wallpapers and the rosettes open flat, as they did, and keep their three views.
+
+**The ring as a first view.** It was the second of three until now, so I held it to what the strip is held to,
+on the mini, for `22∞` on a desk and a phone (`ring-probe.mjs` in the scratch tools):
+
+- **Play was wrong there, and is mended.** A move in the ring is told by angles about its middle; Play told its
+  slide in lengths of the strip, and each length was taken for an angle. The strip went $8/\pi = 2.55$ times as
+  far as the slide said: after "one length" of 2 the picture stood 5.09 on, which is no repeat of the frieze.
+  Now a length is a length (`playStep` in `src/page.js`): after half of the line's length 5.6 % of the picture's
+  pixels differ from the first picture, after the whole length none. The pace it had by that slip is kept
+  (`goSpeed`): $8/\pi$ times the strip's, 78 px a second at the middle of the ring's band on a desk, where the
+  strip goes 61. At the strip's own pace its cells would pass at half the strip's speed.
+- **The hand.** The ring turns by the angle the hand goes round its middle (80 px across the top turn it by
+  1.325 of the strip, which is that angle), and let go as it moves it runs on, as the strip does (6.17 on a desk
+  where the strip's 390 px are 6.46). A mouse that stands 60 ms before it lets go leaves it where it is. Two
+  fingers that slide sideways on a trackpad turn it wherever the pointer rests; a pinch zooms it.
+- **All seven friezes** are drawn in it in the Jets, the chainmail and the commas, by day and night, on a desk and
+  a phone; with the scissors on, the features' marks stand in the ring.
+
+**As it is in the ring, and not changed here:**
+
+- **No shutter for the prints that stand still.** Under Play the chainmail is drawn sharp in every frame in the
+  ring (0 of 105 frames with the shutter open; 266 of 267 in the strip). The charts other than the flat one are
+  drawn by their own program, which has none. At Play's pace a frame's way is 1.3 px, so it does not show there;
+  it would under a fast throw. The Jets have their own shutter and keep it (52 of 53).
+- **A tap on a turning point plays its half turn as the strip turned in the plane and wrapped**: a spiral for
+  2.5 to 3.2 s (the strip's own turn takes 1 s), which ends on the picture it began as.
+- **A hand inside the ring's hole** turns the ring by the angle it goes round the middle, which near the middle
+  is a large angle for a small move.
+
+### Choices of mine he has not judged
+
+- **A triangle for the flat plane.** By itself it is a bare sign. The other candidates were a grid of four lines
+  (a number sign) and three lines crossing (a tent).
+- **A ball of three arcs for the Riemann sphere,** not the triangle on a sphere: seen from in front a triangle on
+  the sphere looks as it does in the projective disc. What the sphere alone has is the point all lines run to.
+- **Two sagging rungs for the log-polar strip.** One rung between two uprights reads as a letter H.
+- **Eight spokes** (the ring has eight copies) on an inner circle 3.6 of 7.6 wide; the ring on the page has a
+  smaller hole (0.3), where eight spokes would run together at this size.
+- **"The circular one" is the ring, "the triangular" the sphere**, and "the two to infinity kind of things" all
+  seven friezes, not `22∞` alone.
+- **An old address of a frieze with no chart named opens the ring now**, not the strip it was saved on. The
+  other way (old addresses keep the strip) would need the ring to be named in every new address.
+- **The sphere is dropped for friezes only.** His note names them; a wallpaper's and a rosette's sphere stay.
+- **The names in the key's note** are the other session's and are as they were ("Conformal ring", "Flat strip").
+- **Play's pace in the ring** is the one it had by a slip, $8/\pi$ times the strip's: kept, because it is the
+  pace he saw when he chose the ring, and at the strip's own pace the ring's cells pass at half the strip's speed.
+
+### Checks
+
+`test/chart-icons.test.js`, 8 tests. The page holds each icon as the tool computes it, in the frame of the
+hyperbolic ones; nothing leaves its box. Then each icon against the chart's own code (`projectEuclidInto` of
+`src/euclid-chart.js`): the plane's triangle is equilateral, upright and as large as the rimmed icons, and the
+strip a row of square cells about the middle; the projective triangle's sides are the chart's picture of
+straight lines and bulge by more than a unit; the ball's arcs are the chart's picture of three lines a sixth of
+a turn apart through the point, under the page's own first view, drawn on the half that is in sight; the spokes
+are the borders of the eight cells and the two circles the strip's edges; the two rungs are a triangle's side
+and that of a triangle a third of the size, within 0.08 of the box. `test/euclid-chart.test.js` follows the
+frieze's two views.
+`tools/check.mjs`, one new section, "the flat charts' icons are drawn as the hyperbolic ones are, and a frieze
+opens in its ring, with the strip its second view" (24 checks): on five surfaces the key goes through its charts
+and back and shows each one's own icon; every key shows one icon, in its middle, drawn about the middle of its
+box and 13 to 16 of it across or up; all in one frame; `22∞` opens in the ring with no chart in its address, one press gives the strip with
+`chart=plane`, a second the ring; each of the seven friezes opens in its ring, drawn; four addresses (the strip
+named, the ring named, the sphere of before, `∗22∞` in the chainmail); Play in the ring over half a length and a
+whole one; the hand across the top of the ring; Play's pace against the strip's; `333` and `5•` open flat; a
+phone; the simplified page. The other session's section of the charts follows the two views.
+
+**The older checks of friezes go on in the strip.** They were written on it (a scroll along the strip, the
+strip's fence, figures counted at the strip's size), and 21 of them failed in a whole run with the frieze in its
+ring (run w28). `open` gives a frieze's address `chart=plane` where it names no chart (`stripAsThen`), and so
+does the one helper that sets such an address on an open page. The sweep of the catalog's 122 keys looked for a
+new picture's ink once, at once: `∞∞` in the Jets had 5 colours at that look on a quiet machine and 2 under ten
+browsers (the bound is 4), in the ring as in the strip. It looks again now, for a second and a half at most.
+
+**Wrong versions.** Of the icons' geometry (`tools/chart-icons.mjs`), 28, each tried against the unit test
+without the test that holds the page's copy against the tool's (that one refuses any change at all): 26 were
+refused at first; a ball whose lines are not a sixth of a turn apart and a smaller triangle got through, and two
+assertions were added that refuse them. Of the charts' lists and defaults (`src/euclid-chart.js`), 11, all
+refused. Of the page, 23, each against its browser section on the mini: the key not told the kind of surface,
+either of the strip's two rules gone, the address naming the ring, the old order, the sphere kept (in both
+sections), an icon larger, heavier, filled, out of its box or small in it, Play's length taken for an angle,
+Play at the strip's pace, the simplified page naming its strip or opening the ring, the key's words, the ring
+lagging the hand. 20 of the first 21 were refused; an icon drawn in the upper half of its box got through (the
+check looked at where the key's picture stands, not at where its drawing is), the check now looks at the
+drawing, and that one and two more of its kind are refused.
+
+**The whole run** for the ask of 17:09 and the note of 19:38 (Sun 6 Dec 2026, on the mini, on top of main
+`edf213e9`). `node --test`: 886 of 886. `tools/check.mjs`: 1570 checks in 102 sections, 17 of them not applicable
+there (frame timing); the whole run passed 1549 of the 1553 judged. The four others are checks of timing, each
+known to fail now and then under ten browsers at once, and none is of this work: the other session's "pinching
+back together zooms out" (a zoom of 0.728 where it asks for one within 0.25 of 1), "two fingers slide, lift
+together, and the picture runs on" (it ran on 4.049 where 1.491 was the measure), and two of an iPad's sweep in
+the catalog (the sweeps were not taken as fast as they were made). Their three sections by themselves pass, 77 of
+77. The 120 Hz run was skipped, at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- The flat charts' icons and a frieze's views (Sun 6 Dec 2026): the six figures; "the circular one" read as the
+  ring and "the triangular" as the sphere, for all seven friezes; an older address of a frieze opens the ring.
+  The list is in that section.
 - The cuts' tabs (Sun 6 Dec 2026): that a phone changes its layout when the scissors are pressed; which features
   a head's dots show; the names and the kind's word out of sight; two handles' cuts with the same dots on `oooo`;
   a phone on its side and the wider touch windows left as they were. The list is in that section.

@@ -26,7 +26,7 @@ import { createFluidLoop } from './fluid-loop.js';
 import { geoWorker, serializeModel } from './geo-worker-client.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
 import { SPHERE_CHARTS, SPHERE_CHART_NAMES, PEIRCE_TILE, PEIRCE_PERIOD, sphereChartOf } from './sphere-chart.js';
-import { EUCLID_CHARTS, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChart, euclidChartOf, euclidChartName, euclidChartSays, euclidChartNext, defaultRiemannView, stepRiemannView, spinRiemannView, clampLpPanY, euclidChartGeom } from './euclid-chart.js';
+import { EUCLID_CHARTS, RING_KAPPA, euclidSubtype, euclidChartsFor, defaultEuclidChart, normEuclidChart, nextEuclidChart, euclidChartOf, euclidChartName, euclidChartSays, euclidChartNext, defaultRiemannView, stepRiemannView, spinRiemannView, clampLpPanY, euclidChartGeom } from './euclid-chart.js';
 import { leadUpright, lapOf } from './play.js';
 import { I3, apply, mul, inv, det, rot, frameToward, frameAt, mcross, tx, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, slideRound, horoDist, ORIGIN } from './hyp.js';
 import { keyOf, tileHere, cusped, funnelled, tilesWithin, closedLines, alongFunnel, standsMid, lineUnder } from './tree.js';
@@ -939,9 +939,16 @@ function holdTier(next) {
 const initHref = typeof location !== 'undefined' ? location.href : '';
 let chartKind = chartOf(initHref), uhpAngle = 0;
 let sphereChart = sphereChartOf(initHref);
-let wpChart = euclidChartOf(initHref, 'wallpaper');
-let fzChart = euclidChartOf(initHref, 'frieze');
-let roChart = euclidChartOf(initHref, 'rosette');
+/**
+ * The chart a flat surface opens in on this page, and the chart an address asks for. A frieze opens in its ring (his
+ * note of Sun 6 Dec 2026, 19:38; euclid-chart.js). The simplified page has no key to change a chart with, so there a
+ * frieze keeps its flat strip, unless its address names another chart.
+ */
+const opensIn = (sub) => (SIMPLE && sub === 'frieze' ? 'plane' : defaultEuclidChart(sub));
+const flatChartOf = (text, sub) => (SIMPLE && sub === 'frieze' && !/(?:^|[?#&])chart=/.test(String(text || '')) ? 'plane' : euclidChartOf(text, sub));
+let wpChart = flatChartOf(initHref, 'wallpaper');
+let fzChart = flatChartOf(initHref, 'frieze');
+let roChart = flatChartOf(initHref, 'rosette');
 const activeEuclidChart = () => {
   const sub = euclidSubtype(m);
   return sub === 'rosette' ? roChart : sub === 'frieze' ? fzChart : wpChart;
@@ -1004,6 +1011,8 @@ function syncChartUI() {
   stage2.dataset.chart = cur;
   if (chartBtn) {
     chartBtn.dataset.chart = cur;
+    // (which kind of flat surface: a frieze's flat chart is a strip, and the key shows the strip's icon for it)
+    chartBtn.dataset.sub = k === 'E' ? (euclidSubtype(m) || 'wallpaper') : '';
     if (k === 'S') {
       const next = SPHERE_CHART_NEXT[nextSphereChart(sphereChart)];
       chartBtn.title = `${SPHERE_CHART_SAYS[sphereChart]}. Tap for the ${next}.`;
@@ -2798,7 +2807,11 @@ function goLine() {
  * passing. So a flat surface in the Jets or the Fluid print slides at twice PLAY.V. The disc is left as it was (there
  * the pattern streams out of one point of the rim and into another, and reads as fast), and so are the other prints.
  */
-const goSpeed = () => PLAY.V * (m && m.kind === 'H' && chartKind === 'uhp' ? PLAY.UHP : (m && m.kind === 'S' && sphereChart === 'peirce') ? (fluidy() ? 1.6 : 0.9) : isRosette(m) ? 1 : fluidy() && m && m.kind === 'E' ? PLAY.INK_FLAT : 1);   // (a rosette turns: PLAY.V radians a second, as a globe does)
+const inRing = () => !!m && m.kind === 'E' && isFrieze(m) && activeEuclidChart() === 'ring';
+// (a frieze's ring shows eight of its cells where its strip shows three: at the strip's pace its cells would pass at
+// half the strip's speed on the screen. It goes kappa times as fast, 78 px a second at the middle of the ring's band
+// on a desk where the strip goes 61: the pace it had since the ring was made, when a length was taken for an angle.)
+const goSpeed = () => PLAY.V * (inRing() ? RING_KAPPA : 1) * (m && m.kind === 'H' && chartKind === 'uhp' ? PLAY.UHP : (m && m.kind === 'S' && sphereChart === 'peirce') ? (fluidy() ? 1.6 : 0.9) : isRosette(m) ? 1 : fluidy() && m && m.kind === 'E' ? PLAY.INK_FLAT : 1);   // (a rosette turns: PLAY.V radians a second, as a globe does)
 function goOn(on = !(play && play.kind === 'go'), until = Infinity, speed = 0) {
   if (!on) { playPausedForBad = false; if (play && play.kind === 'go') stopPlay(); return false; }
   if (still || decomposing || !m || m.kind === 'B' || !shown2()) return false;
@@ -2889,6 +2902,11 @@ function playStep(q, by) {
     if (q.kind === 'turn') turnPattern(q.p, by, true);
     // (a rosette's slide that goes on: a turn about its point, wherever the picture now has it)
     else if (q.spin) { const c = 0.5 * ROSETTE_CELL, V = m.st.view; turnPattern([V[0] * c + V[1] * c + V[2], V[3] * c + V[4] * c + V[5], 1], by, true); }
+    // (a frieze in its ring. There a move is told as the hand makes it, by angles about the middle of the ring
+    // (movePattern), and a length `by` of the strip is the angle by / kappa. Told as a length it was taken for an
+    // angle, and the strip went kappa = 8 / pi times as far as the slide said: after one length of its line the
+    // picture was not the one it began as. The pace it had so is kept: goSpeed.)
+    else if (inRing()) movePattern([0, 0], [(q.t[0] * by) / RING_KAPPA, 0], true);
     else movePattern([0, 0], [q.t[0] * by, q.t[1] * by], true);
     return true;
   }
@@ -5083,7 +5101,8 @@ function fullAddress() {
   const base = encode(m), tok = endTokens(m), f = freshOf(base, tok), parts = [base];
   if (m.kind === 'H' && chartKind !== 'disc') parts.push('chart=' + chartKind);
   if (m.kind === 'S' && sphereChart !== 'globe') parts.push('chart=' + sphereChart);
-  if (m.kind === 'E' && activeEuclidChart() !== 'plane') parts.push('chart=' + activeEuclidChart());
+  // (a flat surface's address names its chart where it is not the one it opens in: a frieze's strip, not its ring)
+  if (m.kind === 'E' && activeEuclidChart() !== opensIn(euclidSubtype(m) || 'wallpaper')) parts.push('chart=' + activeEuclidChart());
   // (the print, always: an address that names none shows the print its reader wants, printWant. The simplified page
   // has one print it opens in, and says only another)
   if (!SIMPLE || print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);
@@ -5153,7 +5172,7 @@ function lookOf(hash, model) {
   const eSub = euclidSubtype(model);
   return {
     chart: chartOf(hash),
-    euclidChart: eSub ? euclidChartOf(hash, eSub) : null,
+    euclidChart: eSub ? flatChartOf(hash, eSub) : null,
     zoom: Number.isFinite(zv) && zv > 0 ? clampPatZoom(zv) : 1,
     sphereChart: sphereChartOf(hash),
     named: PRINTS.includes(q.get('print')),
@@ -5823,7 +5842,7 @@ window.addEventListener('hashchange', () => {
   const t = toyOf(location.hash);
   if (t !== null) { toyAsked = t; setToy(toyDue(), { quiet: true }); }
   const d = decode(location.hash);
-  if (d) openLook(d, location.hash); else { const ch = m && m.kind === 'S' ? sphereChartOf(location.hash) : m && m.kind === 'E' ? euclidChartOf(location.hash, euclidSubtype(m) || 'wallpaper') : chartOf(location.hash); if (ch !== activeChart()) setChart(ch, true); if (t !== null) address(); }
+  if (d) openLook(d, location.hash); else { const ch = m && m.kind === 'S' ? sphereChartOf(location.hash) : m && m.kind === 'E' ? flatChartOf(location.hash, euclidSubtype(m) || 'wallpaper') : chartOf(location.hash); if (ch !== activeChart()) setChart(ch, true); if (t !== null) address(); }
 });
 window.addEventListener('keydown', (ev) => {
   if ((ev.key === 'z' || ev.key === 'Z') && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !isTypingTarget(document.activeElement) && !(famous && famous.isOpen()) && !infoUp()) {
