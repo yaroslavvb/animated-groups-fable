@@ -392,6 +392,14 @@ export function bagLayout(w, h, n = 8) {
  * pyritohedral one, has the tetrahedron's rotations), the prisms' and antiprisms' (∗22N, 2∗N, 22N), and the three
  * that need no solid (one mirror, the antipodal map, nothing).
  * The rosettes by their turn, from none to a sixth: on each tray the one with mirrors over the one without.
+ * The friezes by their turn as well: the four with none (∗∞∞ over ∞∞, ∞∗ over ∞×), the three with a half turn
+ * (∗22∞ over 22∞, and 2∗∞), under the marks the rosettes and the wallpapers have for those turns, the comma and
+ * the lens. Their bag shows all seven and opens all the same, since his note of Sun 6 Dec 2026, 06:56; until his
+ * note of 22:03 that day ("the two groups, they have the same icon. Maybe create better icons") its two trays were
+ * made up from the list's families by traysOf, and both stood under the plain sign of dots. (Tried and left: the
+ * friezes' two rails with the mark between them. The mark is then seven tenths as large and the rails are ink that
+ * both signs share: of the ink of the two signs 17 % was on one alone, where it is 30 % for the plain comma and
+ * lens, and at a tray's size the two were slow to tell apart.)
  * The wallpapers by their highest turn, a sixth, a quarter, a third, a half, none: the crystallographers' marks.
  * The hyperbolic triangles by the tiling by regular polygons they belong to: ∗237 and its rotations ({7,3});
  * ∗238, with 3∗4 in it at index 2, and their rotations 238 and 433 ({8,3}); ∗239, 2 3 13, 2 3 30, each alone; ∗245
@@ -420,6 +428,10 @@ export const BOARDS = {
     { id: 'quarter', sign: 'turn4', says: 'A quarter turn', lines: [['rosette-star-4'], ['rosette-4']] },
     { id: 'fifth', sign: 'turn5', says: 'A fifth of a turn', lines: [['rosette-star-5'], ['rosette-5']] },
     { id: 'sixth', sign: 'turn6', says: 'A sixth of a turn', lines: [['rosette-star-6'], ['rosette-6']] },
+  ],
+  friezes: [
+    { id: 'none', sign: 'turn1', says: 'No turn', lines: [['frieze-star-ii', 'frieze-istar'], ['frieze-ii', 'frieze-ix']] },
+    { id: 'half', sign: 'turn2', says: 'A half turn', lines: [['frieze-star-22i', 'frieze-2stari'], ['frieze-22i', null]] },
   ],
   wallpapers: [
     { id: 'sixth', sign: 'turn6', says: 'A sixth of a turn', lines: [['wp-star-632'], ['wp-632']] },

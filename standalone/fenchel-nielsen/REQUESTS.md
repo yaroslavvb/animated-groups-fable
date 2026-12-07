@@ -3261,3 +3261,36 @@ the cut faces the eye the page opens with, not an eye that has turned the figure
 are seen from the page's eye, about 21° off straight above; opening a view puts the scissors away; the plain
 arrows step an open view and do not walk the famous orbifolds meanwhile; over the pattern the eye backs away at a
 limited pace, ahead of the copies; the fades on shutting.
+
+## Sun 6 Dec 2026, 18:40, his note with `238` open in the half-plane: Play turns the picture before it starts; it stops when the picture is turned
+
+> for the two three eight on the half plane visualization. I pressed play and there's two things I don't like.
+> First, it turned things ninety degrees before starting to play. And second, as soon as I turned things, it
+> stopped. So the play should continue playing even if I interact with it
+
+→ **Built** (Sun 6 Dec 2026). The first: in the half-plane Play takes the closed line that needs the least to
+stand upright through the middle of the picture, where it took the shortest one, wherever that pointed. At `238`
+the picture turns by 2.4° before the slide, where it turned by 66°; over the book's 67 hyperbolic groups by 3.0°
+on average, where it was 42.8°, and by more than 45° on none, where it was 34. The second was mended in the
+commit of 18:30, ten minutes before the note (his note of 16:01); his case, `238` in the half-plane turned under
+Play, is checked now, by two fingers on a phone and by Shift and the trackpad on a computer. README, "In the
+half-plane Play no longer swings the picture round before it starts".
+
+→ **His to judge:** the line is longer (4.85 on average, where it was 2.15), so the picture comes round after 24
+seconds on average, 51 at the most; a turn of a few degrees is left on 36 of the 67, and `o∞` and `ff∞` still
+turn by more than 15°; what a turn weighs against a slide aside (a radian as much as 3 units); the disc is as it
+was.
+
+## Sun 6 Dec 2026, 22:03, his note with the friezes' bag open in the catalog: the two trays have the same icon
+
+> Feedback for Fenchel Nielsen. Um, I'm looking at the expanded catalog section for the frieze groups, where I
+> have all seven frieze groups in one plane, and the two groups, they have the same icon. Maybe create better
+> icons. This is a UI suggestion.
+
+→ **Built** (Sun 6 Dec 2026). The friezes had no board of their own, so their two trays were made up and both
+stood under the nine dots. They are on a board now, sorted by their turn as the rosettes and the wallpapers are:
+the four with no turn under the comma, the three with a half turn under the lens, the marks those two kinds have
+for the same turns. README, "The friezes' two trays stand under the comma and the lens".
+
+→ **His to judge:** nothing new was drawn (two rails with the mark between them were tried: the mark is smaller
+there and the two signs harder to tell apart); each tray is two lines now, mirrors above, where it was one.

@@ -992,6 +992,42 @@ export function linesOf(model, W, tiles, R) {
   return out;
 }
 
+/**
+ * How deep each class's line climbs into a cusp: out[k], for W.classes[k], is the most that model.js cuspDepth would
+ * say of a point of that line (the depth below the cusp's own horocycle, as the page measures the middle of the
+ * picture, which it lets go CUSP_DEPTH_MAX deep and no deeper); -Infinity for a class that meets no tile with a cusp.
+ * It is the class's own: every line of a class climbs every cusp it meets as far.
+ * A line of unit normal n and a cusp X (a null vector): along the line -<p, X> is least where the line is nearest
+ * the cusp, and there it is |<n, X>|. Each chord of the class (W.pack: the class's lines through a kind of tile, in
+ * the frame at the tile's centre) is tried against the cusps that are ends of that tile, as cuspDepth tries the
+ * tile the middle stands on.
+ * (page.js, the half-plane's Play: a closed line that climbs a cusp further than the picture may follow is no line
+ * to slide along, and where the cusp is the top of the half-plane those are the very lines that stand upright.)
+ */
+export function cuspReach(model, W) {
+  const out = new Float64Array(W && W.classes ? W.classes.length : 0).fill(-Infinity);
+  if (!W || W.kind !== 'H' || !W.pack || !W.pack.size || model.st.elementary) return out;
+  const geo = model.geo || geometry(model.st), kit = kitOf(geo);
+  for (let y = 0; y < geo.hex.length; y++) {
+    const ends = [];
+    for (const e of geo.hex[y].end) if (e.kind === 'cusp') ends.push(apply(geo.Ci[y], e.X));
+    if (!ends.length) continue;
+    for (let par = 0; par < 2; par++) {
+      const pk = W.pack.get(kit.both[y] ? 2 * y : 2 * y + par);
+      if (!pk) continue;
+      for (let j = 0, aj = 0; j < pk.m; j++, aj += 4) {
+        const k = pk.a[aj + 3];
+        for (const X of ends) {
+          const d = -Math.log(Math.abs(pk.a[aj] * X[0] + pk.a[aj + 1] * X[1] - pk.a[aj + 2] * X[2]));
+          if (d > out[k]) out[k] = d;
+        }
+      }
+      if (kit.both[y]) break;
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // 2222
 

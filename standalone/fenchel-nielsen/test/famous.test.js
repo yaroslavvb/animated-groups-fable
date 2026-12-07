@@ -413,12 +413,13 @@ test('a bag\'s sign opens it where it holds more than it shows: seven kinds open
 const mirrored = (e) => /[∗*]/.test(e.sig);
 
 test('an open bag is trays: every group of its kind on one of them, once, under a sign of the tray\'s own', () => {
-  const open = tree.cats.filter((c) => hasMore(c));
-  assert.deepEqual(Object.keys(BOARDS).sort(), open.map((c) => c.id).sort(), 'a board for every kind that opens, and for no other');
+  // (every bag opens since Sun 6 Dec 2026, also the friezes', which shows all seven: a board for each of the eight)
+  const open = tree.cats;
+  assert.deepEqual(Object.keys(BOARDS).sort(), open.map((c) => c.id).sort(), 'a board for every kind, and for no other');
   for (const c of open) {
     const trays = traysOf(c), on = trays.flatMap((t) => t.lines.flat().filter(Boolean));
     assert.deepEqual(on.map((e) => e.id).sort(), c.entries.map((e) => e.id).sort(), c.id + ': every group, once');
-    assert.ok(trays.length >= 3 && trays.length <= 7, `${c.id}: ${trays.length} trays`);
+    assert.ok(trays.length >= (c.id === 'friezes' ? 2 : 3) && trays.length <= 7, `${c.id}: ${trays.length} trays`);
     assert.deepEqual(trays.map((t) => t.id), BOARDS[c.id].map((t) => t.id), c.id + ': the table\'s trays, in its order, and none made up');
     assert.equal(new Set(trays.map((t) => t.id)).size, trays.length, c.id + ': no tray twice');
     assert.equal(new Set(trays.map((t) => t.sign)).size, trays.length, c.id + ': no sign twice on a board');
@@ -435,16 +436,31 @@ test('an open bag is trays: every group of its kind on one of them, once, under 
       for (let col = 0; col < t.cols; col++) assert.ok(t.lines.some((l) => l[col]), what + `: nothing in column ${col + 1}`);
     }
   }
-  // (the kinds whose bags show all they have are never opened; asked all the same, they come as plain trays)
-  for (const c of tree.cats.filter((x) => !hasMore(x))) {
-    const trays = traysOf(c);
-    assert.deepEqual(trays.map((t) => t.id), c.subs.map((x) => 'more-' + x.id), c.id);
-    assert.deepEqual(trays.flatMap((t) => t.lines.flat()).map((e) => e.id), c.entries.map((e) => e.id), c.id);
+  // His note of Sun 6 Dec 2026, 22:03, with the friezes' bag open: "I have all seven frieze groups in one plane, and
+  // the two groups, they have the same icon. Maybe create better icons." Its two trays were made up by traysOf from
+  // the list's two families, and each stood under the plain sign, the dots. They are on a board now, by their turn,
+  // under the marks the rosettes' and the wallpapers' trays have for the same turns: the comma, the lens.
+  const fr = traysOf(tree.cats.find((c) => c.id === 'friezes'));
+  assert.deepEqual(fr.map((t) => [t.id, t.sign, t.says, t.at, t.lines.map((l) => l.map((e) => (e ? e.sig : '-')).join(' '))]), [
+    ['none', 'turn1', 'No turn', 'bottom', ['∗∞∞ ∞∗', '∞∞ ∞×']], ['half', 'turn2', 'A half turn', 'bottom', ['∗22∞ 2∗∞', '22∞ -']],
+  ]);
+  // (the same turn, the same sign and the same name on the three flat kinds' boards)
+  for (const kind of ['rosettes', 'wallpapers']) {
+    const by = new Map(BOARDS[kind].map((t) => [t.sign, t.says]));
+    for (const t of fr) assert.equal(by.get(t.sign), t.says, `${kind}: ${t.sign}`);
   }
+  // (and the two marks are what they stand for: a half turn about the sign's middle brings the lens back and not
+  // the comma, "which no turn but the full one brings back")
+  const turned = (pts) => pts.map(([x, y]) => [24 - x, 24 - y]);
+  const same = (a, b) => a.length === b.length && a.every((p) => b.some((q) => Math.abs(p[0] - q[0]) < 1e-9 && Math.abs(p[1] - q[1]) < 1e-9));
+  const lens = pathPoints(SIGNS.turn2[0][1].d), comma = pathPoints(SIGNS.turn1[0][1].d);
+  assert.ok(same(lens, turned(lens)), 'the lens, turned half a turn');
+  assert.ok(!same(comma, turned(comma)), 'the comma, turned half a turn');
+  // (a kind no board knows still gets plain trays, a family of the list on each: traysOf, tried below)
 });
 
 test('the rules of a tray: mirrors in the upper line, a group over its own rotations, a solid or a turn or a polygon to a tray', () => {
-  for (const c of tree.cats.filter((x) => hasMore(x))) {
+  for (const c of tree.cats) {
     const trays = traysOf(c);
     for (const t of trays) {
       const what = `${c.id}/${t.id}`;
@@ -479,6 +495,10 @@ test('the rules of a tray: mirrors in the upper line, a group over its own rotat
   assert.deepEqual(traysOf(rose).map((t) => [t.sign, t.lines.map((l) => l.map((e) => e.sig).join(' '))]), [
     ['turn1', ['∗•', '•']], ['turn2', ['∗2•', '2•']], ['turn3', ['∗3•', '3•']], ['turn4', ['∗4•', '4•']], ['turn5', ['∗5•', '5•']], ['turn6', ['∗6•', '6•']],
   ]);
+  // The friezes, by their turn: a 2 in the symbol is a half turn.
+  const frz = tree.cats.find((c) => c.id === 'friezes');
+  assert.equal(frz.entries.length, 7);
+  for (const e of frz.entries) assert.equal(trayOf('friezes', e.sig), /2/.test(e.sig) ? 'half' : 'none', e.sig);
   // The wallpapers, by their highest turn: the first digit above 1 that the symbol has is that turn (6, 4, 3, 2), and a symbol with no digit has none.
   const turnOf = (sig) => { const d = [...sig].filter((ch) => /[2-9]/.test(ch)).map(Number); return d.length ? Math.max(...d) : 1; };
   const wall = tree.cats.find((c) => c.id === 'wallpapers');
@@ -594,6 +614,9 @@ test('the boards fit their room: two bags a row on a phone, four where it is wid
   assert.deepEqual([trayLayout(420, 648, by('spherical')).key, cut(trayLayout(420, 648, by('spherical')))], [68, ['0+1+2/2', '3/2', '4/2']]);
   assert.deepEqual([trayLayout(420, 648, by('wallpapers')).key, cut(trayLayout(420, 648, by('wallpapers')))], [68, ['0+1/2', '2/2', '3+4/2']]);
   assert.deepEqual([trayLayout(672, 376, by('rosettes')).key, cut(trayLayout(672, 376, by('rosettes')))], [68, ['0+1+2+3+4+5/2']], 'the six trays of the rosettes in one row where it is wide');
+  // (the friezes' two trays, on a board since his note of Sun 6 Dec 2026, 22:03: side by side, also on a small phone)
+  assert.deepEqual([trayLayout(332, 480, by('friezes')).key, cut(trayLayout(332, 480, by('friezes')))], [68, ['0+1/2']], 'the friezes\' two trays side by side on a small phone, their keys as large as a key is');
+  assert.deepEqual([trayLayout(672, 376, by('friezes')).key, cut(trayLayout(672, 376, by('friezes')))], [68, ['0+1/2']]);
   assert.deepEqual([trayLayout(420, 648, by('hyperbolic-triangles')).key, cut(trayLayout(420, 648, by('hyperbolic-triangles')))], [66, ['0+1+2/2', '3+4+5/2', '6/2']]);
   assert.deepEqual([trayLayout(672, 376, by('hyperbolic-triangles')).key, cut(trayLayout(672, 376, by('hyperbolic-triangles')))], [61, ['0+1+2+3+4/2', '5+6/2']]);
   assert.deepEqual([trayLayout(672, 376, by('funnels-schottky')).key, cut(trayLayout(672, 376, by('funnels-schottky')))], [68, ['0+1+2/2', '3/1']]);
@@ -638,7 +661,7 @@ test('the boards fit their room: two bags a row on a phone, four where it is wid
   }
   // (on the phones he holds, every kind's trays are in sight at once, with nothing to scroll: a room of 332 by 480
   //  is a sheet on a screen 360 px wide and 620 px tall)
-  for (const c of tree.cats.filter((x) => hasMore(x))) {
+  for (const c of tree.cats) {
     const L = trayLayout(332, 480, traysOf(c));
     assert.ok(L.fits && L.key >= 46, `${c.id}: ${JSON.stringify(L)}`);
   }

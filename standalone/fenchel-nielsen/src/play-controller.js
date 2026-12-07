@@ -4,6 +4,7 @@
 import { PEIRCE_PERIOD } from './sphere-chart.js';
 import { RING_KAPPA } from './euclid-chart.js';
 import { leadUpright, lapOf } from './play.js';
+import { uprightLine } from './play-line.js';
 import {
   I3,
   ORIGIN,
@@ -175,6 +176,21 @@ export function createPlayController(deps) {
   let playPausedForBad = false;
   let cachedWeave = null;
 
+  /**
+   * Every closed line of the surface up to `cut` times its shortest, simple or not: for the half-plane's Play, which
+   * looks among them for a line that is nearly upright already (play-line.js). Kept, each by its cut, while the
+   * surface's numbers stand: a search takes some tens of milliseconds, and a slide that goes on asks again each time
+   * a hand lets go. kept: only one made before is asked for (null if there is none).
+   */
+  let wideW = { at: '', by: new Map() };
+  function widerWeave(cut, kept = false) {
+    const m = deps.getModel(), at = encode(m);
+    if (wideW.at !== at) wideW = { at, by: new Map() };
+    let W = wideW.by.get(cut) || null;
+    if (!W && !kept) { W = weave(m, null, { ...deps.getWeaveOpts(), simple: false, CUT: cut, FADE0: cut - 0.1 }); wideW.by.set(cut, W); }
+    return W;
+  }
+
   const inRing = () => {
     const m = deps.getModel();
     return !!m && m.kind === 'E' && deps.isFrieze(m)
@@ -261,35 +277,25 @@ export function createPlayController(deps) {
       const h = Math.hypot(l.t[0], l.t[1]) || 1;
       return { t: [(s * l.t[0]) / h, (s * l.t[1]) / h], len: W.classes[k0].len };
     }
-    const lines = linesOf(m, W, scene(m, 3.6, { cache: false }).tiles || [], 3.2);
-    const isUhp = chartKind === 'uhp';
-    const up = isUhp ? [Math.sin(uhpAngle), Math.cos(uhpAngle), 0] : null;
-    const turnFor = (n) => {
-      const foot = footOn(ORIGIN, n);
-      let T = mcross(foot, n);
-      if (T[0] > 1e-9 || (Math.abs(T[0]) <= 1e-9 && T[1] < 0)) T = [-T[0], -T[1], -T[2]];
-      return Math.abs(leadUpright(frameAt(foot, T), up).turn);
-    };
+    const tiles = scene(m, 3.6, { cache: false }).tiles || [];
+    // The half-plane. His note of Sun 6 Dec 2026, 18:40, at 238: "I pressed play and there's two things I don't like.
+    // First, it turned things ninety degrees before starting to play." The slide is the chart's zoom only along a
+    // line that stands upright through the middle, so the line is first brought there (the lead); and the line taken
+    // was the shortest one nearest the middle, wherever it pointed: at 238 the lead turned the picture by 66 degrees.
+    // Any closed line makes a zoom, and they point every way: the half-plane takes the one that needs the least to
+    // come upright (play-line.js, uprightLine). At 238 that is a turn of 2 degrees.
+    if (chartKind === 'uhp') {
+      const pick = uprightLine(m, W, tiles, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0], widerWeave);
+      return pick ? { F: pick.F, Fi: inv(pick.F), len: pick.len } : null;
+    }
+    // (the disc: the shortest, and of those the line nearest the middle; the pattern streams along it where it lies)
+    const lines = linesOf(m, W, tiles, 3.2);
     let best = null;
     for (const l of lines) {
       const c = W.classes[l.k];
       const len = c.glide ? 2 * c.len : c.len;
       const off = Math.abs(l.n[2]);
-      if (!best || len < best.len - 1e-6) {
-        best = { len, off, n: l.n, turn: Infinity };
-      } else if (len < best.len + 1e-6) {
-        if (off < best.off - 1e-4) {
-          best = { len, off, n: l.n, turn: Infinity };
-        } else if (isUhp && Math.abs(off - best.off) <= 1e-4) {
-          if (!Number.isFinite(best.turn)) best.turn = turnFor(best.n);
-          const tr = turnFor(l.n);
-          if (tr < best.turn - 1e-4 || (Math.abs(tr - best.turn) <= 1e-4 && off < best.off)) {
-            best = { len, off, n: l.n, turn: tr };
-          }
-        } else if (!isUhp && off < best.off) {
-          best = { len, off, n: l.n, turn: Infinity };
-        }
-      }
+      if (!best || len < best.len - 1e-6 || (len < best.len + 1e-6 && off < best.off)) best = { len, off, n: l.n };
     }
     if (!best) return null;
     const foot = footOn(ORIGIN, best.n);
@@ -515,6 +521,8 @@ export function createPlayController(deps) {
         play.F = lead.F1;
         play.Fi = inv(lead.F1);
       }
+      // (the lead made, as the screen shows it: for playSummary)
+      play.led = lead ? { turn: lead.turn, h: lead.h, ms: lead.ms } : null;
       if (!play.lead) lapFrom(play);
     }
     const sl = deps.getSkipLog();
@@ -587,6 +595,7 @@ export function createPlayController(deps) {
               q.lead = null;
               lapFrom(q);
             }
+            q.led = lead ? { turn: lead.turn, h: lead.h, ms: lead.ms } : null;
           }
         }
       }
@@ -682,6 +691,9 @@ export function createPlayController(deps) {
       len: play.len || 0,
       laps: play.laps || 0,
       lead: !!play.lead,
+      // (the half-plane's lead before the slide as it now goes: the turn the screen showed, how far the line's foot
+      // was from the middle, how long it took; null on another chart)
+      led: play.led ? { turn: play.led.turn, h: play.led.h, ms: play.led.ms } : null,
       v: play.v || 0,
       spin: !!play.spin,
       pan: !!play.pan,

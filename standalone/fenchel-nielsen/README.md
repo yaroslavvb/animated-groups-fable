@@ -10489,8 +10489,227 @@ branch's last set were made again from the merged page and looked at (Unfold on 
 (two WebGL canvases in one box), an iPad, a phone in the hand, a screen reader. The 120 Hz run was skipped, at his
 word of 3 Dec.
 
+**Live,** as commit `45ec8133` (Sun 6 Dec 2026, pushed at 21:21). GitHub Pages served the pages as `main` held
+them, byte for byte, at 21:25 (the page's SHA-256 begins `bc973f7dc063`, the simplified page's `ecb865b4bb35`),
+and the four new sections pass against its address: Unfold in the box (33 of 33), the seventeen flat surfaces (13
+of 13), Zip it up in the box (35 of 35), and its addresses, night, the viewer's band and twenty surfaces (13 of
+13). Spacesheep version `4fd932aa2fdb`, put on top of `e70fe6fdb1c6` (read first: it was the build of `2cb49f22`):
+read back, it is this build's text.
+
+## In the half-plane Play no longer swings the picture round before it starts (Sun 6 Dec 2026)
+
+> for the two three eight on the half plane visualization. I pressed play and there's two things I don't like.
+> First, it turned things ninety degrees before starting to play. And second, as soon as I turned things, it
+> stopped. So the play should continue playing even if I interact with it
+
+(His note of 18:40, spoken with `238` open in the half-plane.)
+
+**The second thing** was mended in the commit of 18:30, ten minutes before he said it (the section "A hand on
+the pattern does not stop Play"); the page he had open may have been loaded before that one was live. His own
+case is checked now, which it was not: with `238` in the half-plane and Play going, two fingers on a phone turn
+the picture by 53° and Play goes on under them and after them; on a computer Shift and two fingers on the
+trackpad turn it by 64° and Play goes on.
+
+**The first thing.** In the half-plane the slide is the chart's zoom, the picture growing out of the point of the
+rim under the middle (his note of Fri 4 Dec: "it should be an interesting animation which goes down zooming in").
+It is that only along a line that stands upright through the middle of the picture. So before the slide the line
+is brought there, in a motion of its own, the lead. The line was the surface's shortest closed geodesic, the one
+nearest the middle, wherever it pointed. At `238` it lay 66° off the upright, and the lead swung the picture by
+66° in three quarters of a second. On `24∞`, `o∞` and `245` it was a quarter turn.
+
+**What is built.**
+
+- **The line** (`src/play-line.js`). Nothing asks for the shortest line there. A slide along any closed line is
+  a zoom once the line is upright, and after the line's length the picture is the one it was. Closed lines pass
+  near the middle in every direction, the more of them the longer they may be. The half-plane takes the one whose
+  lead costs the eye least: three times its turn on the screen (in radians), and how far its foot is from the
+  middle. It looks first at the lines the weave shows (the short simple ones); where the least of those costs more
+  than 0.3, at every closed line, simple or not, up to 3.2 times the shortest (and at least 5) long that passes
+  within 1.5 of the middle; and where that still costs more than 0.75, at those up to 4.5 times the shortest (and
+  at least 7).
+- **No line the picture cannot follow.** Where a cusp is the top of the half-plane, the lines that stand upright
+  are the very ones that climb that cusp, and the page lets the middle of the picture go 2 deep into a cusp and no
+  further: a slide along a line that climbs higher stops there. A line that climbs deeper than 1.5 is not taken
+  (`cuspReach` in `src/weave.js` says how deep each line climbs), nor one longer than 12. The first cut of the rule
+  had no such limit, and its probe in the browser found Play stopping 2.5 along on `23∞`, `2∞∞`, `25∞` and `26∞`.
+- **The lead, told as the screen shows it** (`leadUpright` in `src/play.js`). A motion of the half-plane is a pan
+  and a zoom, which turn nothing on the screen, followed by a turn. The lead is now the pan and zoom that bring
+  the line's foot to the middle, while the line turns upright by the angle it leans on the screen, and that angle
+  is what the rule weighs. Before, the line was carried sideways across the hyperbolic plane and then turned, so a
+  line that the screen showed upright already, a little to one side, was still swung: by 6.5° where it stood
+  0.114 aside.
+- **Stopped and set going again**, Play goes on along the line it had, with no second lead: a wider look that
+  was made before gives only the line that stands upright already, so the same picture gets the same line
+  whatever was asked before.
+- **After a hand has moved the picture** under Play, the line is taken anew by the same rule from the picture as
+  it stands. After his two fingers at `238` that lead is 0.3°; after the trackpad's turn, 2.5°.
+- **The disc is as it was:** the shortest line, where it lies. Nothing is turned there.
+
+**Where the code is.** The other session's refactor of that evening (`e9c04280`) moved Play out of `src/page.js`
+into `src/play-controller.js` while this was being checked. The change was made on `45ec8133` first and made
+again on top of the refactor: `goLine` there asks `uprightLine` for the half-plane, `widerWeave` keeps the wider
+looks of the surface that is open, and what Play says of itself (`window.fn.play()`) has the lead it made
+(`led`). That session's shortcut comes first, as it did: a closed line that already stands upright through the
+middle and is shorter than 5.5 is taken with no lead.
+
+Measured in the browser, on the mini: each of the book's 67 hyperbolic groups, opened in the half-plane and Play
+pressed. Before is the build of `45ec8133`.
+
+| | before | now |
+|---|---|---|
+| the lead turns the picture by more than 45° | 34 of 67 | none |
+| by more than 15° | 48 | 2 (`o∞` 21.8°, `ff∞` 15.1°) |
+| by more than 5° | 51 | 19 |
+| the turn, on average | 42.8° | 3.0° |
+| at `238` | 65.7° | 2.4° |
+| the line's foot more than 0.5 from the middle | 27 | 1 (`ooooooo`, 1.9) |
+| no lead at all | 15 | 31 |
+| the lead's time, on average | 639 ms | 227 ms |
+| the line's length, on average; the longest | 2.15; 5.59 | 4.85; 10.34 (`o∗∞`) |
+| finding the line, at the first press: the most; on average | 21 ms; 3.9 ms | 70 ms (`23∞`); 15.7 ms |
+
+On all 67 Play then goes two whole lengths of its line, and at the end of each the picture is the one it was.
+(The last row was timed on a quiet machine, on the same code before it was moved onto the refactor.)
+
+**With the sliders moved** (node, no browser: 53 surfaces, each in 8 states, their lengths between 0.6 and 7 and
+their twists between −0.5 and 0.5, the ends included, the picture moved off its place): a line on all 424, where
+the rule of before found none on 11; none threw. The turn is 1.7° at the median, under 6.4° on nine in ten, and
+40.7° at the most (`o∞∞`). No line taken climbs a cusp past 1.5. Finding it took 12 ms at the median, 39 ms on
+nine in ten, 121 ms at the most. On 2 of the 424, both with a cuff at the slider's end of 7 (`o∗∞`, `ooo`), the
+picture after one length of the line is further than the page's bound of 10⁻⁴ from the one it was, so the page
+does not tell it anew there and Play goes on without; the rule of before had 2 such states too (of `oooo`), and
+nothing was added for them.
+
+### Choices of mine he has not judged
+
+- **A longer line.** The half-plane's line is 4.85 long on average where it was 2.15. At the half-plane's pace
+  (0.2 a second) the picture comes round after 24 seconds on average, 51 at the most, where it was 11. Nothing on
+  the screen marks the moment.
+- **What a turn weighs:** a radian of turn as much as 3 units aside. And the two bars for a wider look (0.3 and
+  0.75), their sizes, the cusp limit of 1.5 and the longest line of 12.
+- **A few degrees are left** on 36 of the 67, 3° on average, and two turn by more than 15° (`o∞`, `ff∞`). No
+  turn at all would take lines longer than 12, or a slide along a line that leans, which is no plain zoom.
+- **The lead takes 0.36 s and more** where there is one, as before: 0.38 s for the 2.4° at `238`.
+- **Finding the line costs time once:** 70 ms at the most at the first press on a surface (it was 21), and once
+  more after a slider is let go under Play, when the wider look is made again for the new surface. It is made
+  once and kept; the time is the weave's, which was left alone (his "Don't optimize things for now").
+
+### Not tried
+
+His phone, his iPad and his trackpad in hand; Safari. Surfaces with their lengths and twists changed are swept
+in node (above), not in the browser.
+
+### Checks
+
+`test/play-on.test.js`: 18 tests, ten of them new. The lead as the screen shows it; `frameOn` and `leastLead`;
+`238`; the book's surfaces as each opens; the same picture, the same line, whatever was asked before; the line
+taken is a closed line of the length it says and one the picture can follow; the last resort; `cuspReach`
+against what the middle of the picture reads when it is slid along a line; sixty pictures of `238` that a hand
+has left. 56 wrong versions of the line, the lead and the reach are each refused by them. Seven got through at
+first and the tests were sharpened for each; the last was a reach read on one side of each tile only, which
+differs on 74 of 13,845 classes, and `22∗∞` was added, where it differs on the sixth.
+
+`tools/check.mjs`: one section of twelve checks. At `238` in the half-plane the line taken needs 2.4°; the
+button makes that lead and no other (the picture's motion is read off the chart); stopped and set going again
+there is no second lead, and after each length the picture is told anew; Shift and the trackpad turn the picture
+by 64° under Play and Play goes on, and the line taken after is led upright by a lead made then; six surfaces
+with cusps turn by less than 16° and their slide goes a whole length without stopping; twelve more of the book's
+turn by less than 12°; on `ooooooo`, whose line stands 1.9 from the middle, the lead brings the line upright
+steadily, frame by frame (some 48 frames, from 6.4° to none, never the other way); on a phone two fingers turn the
+picture by 53° under Play and Play goes on, the line taken after needs 0.6°, and the button stops it.
+
+Of the page, 14 wrong versions were each run against that section, and each is refused. Two got through at
+first: the lead told the old way, as a slide sideways and a turn, which starts and ends alike; and a lead that
+is not told anew after a hand. The section was sharpened for both: the check on `ooooooo` is the first's (told
+the old way, the line swings 7.8° past upright and back), and the two checks after a hand ask for a lead made
+then.
+
+The whole suite, on the mini, on top of main `a90f2791`: `node --test`, 943 of 943; `tools/check.mjs`, 1611 of
+1613, and 16 more that the mini cannot judge (they are of frame timing). The two that fail are two checks of
+the group's marks, and they fail on main as it stands, alone as in the whole run: they read the ink of `#c2`,
+where the marks are no longer painted since the other session's refactor of that evening. The picture shows
+the marks: a still of the build before the refactor and one of this build are alike.
+
+Three more failed on main alone that evening, two of them in an earlier whole run of this tree, and pass
+in this one: the pinch back on `3333`, which lands a hair outside its bound either way (0.74 and 1.25, where
+0.75 to 1.25 passes), and two checks of the two-finger section that are read against the clock. None is of
+these two notes. The wrong versions were run before the other session's commit of that night, `a90f2791`,
+was merged in; after it both sections pass as they did.
+
+The mini was shared with the other session's runs that evening (a load of 100 on ten cores during the first
+whole run; the last one, the morning after, had it alone). The 120 Hz run was skipped, at his word of 3 Dec.
+
+## The friezes' two trays stand under the comma and the lens (Sun 6 Dec 2026)
+
+> Feedback for Fenchel Nielsen. Um, I'm looking at the expanded catalog section for the frieze groups, where I
+> have all seven frieze groups in one plane, and the two groups, they have the same icon. Maybe create better
+> icons. This is a UI suggestion.
+
+(His note of 22:03, spoken; the transcriber wrote "freeze groups".)
+
+**What he saw.** The friezes' bag shows all seven of its groups and opens all the same, since his note of 06:56
+that day, so that the arrows go from kind to kind. It was the one kind without a board of its own (`BOARDS` in
+`src/famous.js`): its open bag's trays were made up from the list's two families, a tray to a family, and a tray
+that is made up stands under the plain sign, nine dots. So both trays carried the dots.
+
+**What is built** (`BOARDS.friezes`). The friezes are on a board, as the other seven kinds are: two trays, by
+their turn, as the rosettes and the wallpapers are sorted.
+
+| tray | its sign | upper line (mirrors) | lower line (their rotations) | for a screen reader |
+| --- | --- | --- | --- | --- |
+| no turn | the comma | ∗∞∞, ∞∗ | ∞∞, ∞× | "No turn: 4 groups" |
+| a half turn | the lens | ∗22∞, 2∗∞ | 22∞ | "A half turn: 3 groups" |
+
+The comma and the lens are the marks the rosettes' and the wallpapers' trays carry for the same two turns, so
+one turn has one mark on the three flat kinds, which the arrows at the top go through one after another. A
+group with mirrors stands in the upper line over its own rotations, as on every board (∗∞∞ over ∞∞, ∞∗ over ∞×,
+∗22∞ over 22∞), so each tray is two keys wide and two lines tall, where it was one line of four and one of
+three; on a phone the two trays stand side by side with keys of the largest size.
+
+**Tried and left: a sign of the friezes' own.** Two rails, as the bag's own sign has them, with the mark of the
+turn between them. With the mark twice it read as a face, two eyes under a brow, and the two commas as a
+quotation mark. With the mark once, the rails leave it seven tenths of its size, and the rails are ink that both
+signs share: of the ink that either sign has, 17 % was on one of them alone, where it is 30 % for the comma and
+the lens by themselves (the same measure gives 19 % for the hexagon and the square of the wallpapers' board, and
+15 % for the pentagon and the hexagon of the rosettes'). At a tray's size, a picture of 27 px, the two were slow
+to tell apart. The plain marks are the larger and the more unlike, and they are the catalog's own.
+
+### Choices of mine he has not judged
+
+- **No new drawing.** He said "create better icons"; the two trays now carry two of the catalog's marks, and
+  nothing was drawn. The reason is above; the rails are a patch away if he wants a sign of the friezes' own.
+- **The trays are sorted by their turn**, and a screen reader hears "No turn" and "A half turn", the words the
+  rosettes' and the wallpapers' trays have. The list's own two families are the same two sets; made up from
+  them, the trays were read as "Translation, Glide & Mirror Strips" and "Half-Turn Friezes".
+- **Two lines to a tray**, mirrors above: the board's rule, where his picture had each family in one line.
+
+### Not tried
+
+His phone and his iPad in hand; Safari; a screen reader.
+
+### Checks
+
+`test/famous.test.js`: an open bag is trays on all eight kinds; the friezes' two trays, key by key; the same
+sign has the same name on the three flat boards; half a turn brings the lens's outline back and not the
+comma's; the layout at his phones' sizes. 12 of 13 wrong versions are refused. The thirteenth, a group listed on
+two trays, is the same page: a group gets its key at its first place only.
+
+`tools/check.mjs`: one section of 17 checks, on a computer and on a phone. The open bag's trays and what a
+screen reader hears; the two signs as painted, each redrawn on a grid of 64 by 64 (30 % of their ink is on one
+alone, the bar 20 %; both filled; half a turn brings the lens back and not the comma); their sizes; on each of
+the eight boards no tray under the dots and no two trays' signs alike (the least pair 15 %, the bar 10 %); one
+turn, one mark on the rosettes', the friezes' and the wallpapers' boards. Of the page, 16 wrong versions were each run against the section, and each is refused.
+
+The whole suite: as in the section before this one.
+
 ## Choices of mine he has not judged
 
+- The friezes' trays (Sun 6 Dec 2026): nothing new was drawn, the two trays carry the comma and the lens of the
+  rosettes' and the wallpapers' boards; sorted by their turn; two lines to a tray, mirrors above. The list is in
+  that section.
+- The line the half-plane's Play takes (Sun 6 Dec 2026): a longer line, so the picture comes round after 24
+  seconds on average where it was 11; what a turn weighs against a slide aside; the few degrees that are left;
+  the lead's time; the time the first press takes to find the line. The list is in that section.
 - Unfold and Zip it up in the Surface's box (Sun 6 Dec 2026): no view over the screen at all; keys with pictures
   and no words; the open tile's sand side, because the cut faces the eye; nine surfaces that only cross-fade; the
   plain arrows stepping an open view; the notes' wording; the eye over the pattern. The list is in that section.
