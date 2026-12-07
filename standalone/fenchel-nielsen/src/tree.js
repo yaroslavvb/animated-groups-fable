@@ -159,6 +159,39 @@ export function homeRoot(st) {
   return top >= 0 ? top : 0;
 }
 
+/**
+ * The pair of pants in the middle of a state's tree: the one whose farthest pair is the nearest (the first such). Two
+ * pairs are neighbours where they share a curve. 0 where the first pair is as near to all the others as any is: a
+ * tree of one pair or two, and a tree in two parts.
+ */
+export function middlePair(st) {
+  const n = st.pants.length;
+  if (n < 3) return 0;
+  const curves = st.pants.map((p) => p.filter((e) => e.c !== undefined).map((e) => e.c));
+  const near = st.pants.map(() => []);
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (curves[i].some((c) => curves[j].includes(c))) { near[i].push(j); near[j].push(i); }
+  const farthest = (from) => {
+    const d = new Array(n).fill(-1), q = [from];
+    d[from] = 0;
+    let far = 0;
+    for (let h = 0; h < q.length; h++) for (const y of near[q[h]]) if (d[y] < 0) { d[y] = d[q[h]] + 1; far = d[y]; q.push(y); }
+    return q.length === n ? far : Infinity;
+  };
+  let best = 0, least = farthest(0);
+  for (let y = 1; y < n; y++) { const f = farthest(y); if (f < least) { least = f; best = y; } }
+  return best;
+}
+
+/**
+ * Does the state stand on the middle pair of its tree, as a surface of handles and ends with a funnel among them is
+ * built standing (defaultState has the reason)? Such a surface stands on the closed geodesic nearest that pair's
+ * middle (funnelView). y: the pair asked about; the page asks of st.home, the pair the state was built standing on.
+ */
+export function standsMid(st, y = st ? st.root : 0) {
+  return !!(st && st.H > 0 && st.F > 0 && !st.orders.length && !st.mirrorDouble && !st.elementary && !(st.corners && st.corners.length)
+    && st.H + st.B + st.X <= 5 && y !== 0 && y === middlePair(st));
+}
+
 /** Build a balanced binary triangulation of an n-gon (n >= 9) from its tangential polygon T. */
 function buildBalancedPolygon(st, ends, T, makeCut) {
   const n = ends.length;
@@ -438,6 +471,20 @@ export function defaultState(orders, H = 0, mirrors = 0, funnels = 0, opts = nul
         st.root = st.pants.length;
         st.pants.push([g0, g1, g2]);
       }
+      // A surface of handles and ends with a funnel among them, and no cone point, stands on the pair in the middle
+      // of its tree, as one of six features and more does above. His note of Sun 6 Dec 2026, 13:24, at oof (two
+      // handles and a funnel): "the default view is actually the animation is quite blurry and seems to have wrong
+      // scale ... either improve the rendering or change the, the default starting position for that shape when I
+      // switch to that shape". It stood on its first pair, which is its first handle's own: the middle of the
+      // picture was inside that handle, with the handle's two ends large on either side of it and the second handle
+      // and the funnel small at the rim. On the pair that the two handles and the funnel all open from, each of
+      // them is as near as the others.
+      // Left as they open: a surface with cone points (the picture is centred on their middle whatever pair it
+      // stands on: centreView), and a closed surface of handles alone or with mirrors (ooo, oooo, oo∗). Those are
+      // drawn through the shared pane, which cuts its tile about a point of the pair the picture stands on
+      // (pane.js, tileOf): about the middle pair of ooo, whose three cuffs are equal, that tile comes out with 28
+      // edges for 30 and six of them not on their partners. A surface with a funnel has no such tile.
+      if (H > 0 && F > 0 && M <= 5 && !n && !list.some((cs) => cs && cs.length)) st.root = middlePair(st);
     } else if (H === 2) { const c = hidden(); st.pants.push([...ends(0), { c }], [{ c }, ...ends(1)]); }
     else st.pants.push([...ends(0), plain[0]]);
     // the collars: behind each crown's neck. Corners a, b, c, ...: the pants [a, b, arc], [arc, c, arc'], ... whose
@@ -591,6 +638,41 @@ export function closedLines(geo, reach = 5.5) {
   return [...byLine.values()];
 }
 /**
+ * For a surface built standing on its middle pair (standsMid): how near that pair's middle a closed geodesic must
+ * pass to count as going through the pair's body, how long it may be, and how far round the lines are looked for.
+ * Every line that near and no longer is seen from the middle within that reach: a tile slid by L along a line d off
+ * stands acosh(cosh² d cosh L - sinh² d) away, which is 6.96 for 0.25 and 6.9.
+ */
+export const MID = { NEAR: 0.25, LONG: 6.9, REACH: 7 };
+/**
+ * The line through the body of the pair the picture stands on. geo: a geometry with that pair's middle in the middle
+ * of the picture. Of the closed geodesics that pass within MID.NEAR of it, are no longer than MID.LONG and run along
+ * no funnel, the shortest; of several as short, the nearest (of two alike, mirror images in the pair's own symmetry,
+ * the first listed). null when there is none.
+ */
+export function bodyLine(geo) {
+  let best = null;
+  for (const l of closedLines(geo, MID.REACH)) {
+    const off = Math.abs(Math.asinh(mdot(ORIGIN, l.n)));
+    if (off > MID.NEAR || l.len > MID.LONG || alongFunnel(geo, l)) continue;
+    if (!best || l.len < best.len - 1e-6 || (l.len < best.len + 1e-6 && off < best.off - 1e-6)) best = { ...l, off };
+  }
+  return best;
+}
+/**
+ * The closed geodesic under the middle of the picture: of those through it that run along no funnel, the shortest;
+ * null when the middle stands on none (seen within MID.REACH). A surface built standing on its middle pair opens on
+ * one, and the slide that goes on runs along it from there (page.js, goLine).
+ */
+export function lineUnder(geo) {
+  let best = null;
+  for (const l of closedLines(geo, MID.REACH)) {
+    if (Math.abs(mdot(ORIGIN, l.n)) > 1e-6 || alongFunnel(geo, l)) continue;
+    if (!best || l.len < best.len - 1e-9) best = l;
+  }
+  return best;
+}
+/**
  * Does the line l (of closedLines) run along the edge of an open funnel: is there no pattern close beside it, on one
  * hand or the other, where it passes nearest to `mid`? A funnel's cuff is such a line.
  */
@@ -616,6 +698,13 @@ export function alongFunnel(geo, l, mid = ORIGIN) {
  * or the eye's, the picture goes along it.
  *   Which geodesic: the shortest (the line the page plays along: page.js, goLine); of several as short, the line
  *   nearest the middle. Not one that runs along a funnel's cuff: the middle would go along the funnel's edge.
+ *   On a surface built standing on the middle pair of its tree (standsMid: oof, two handles and a funnel), the line
+ *   through that pair's body instead (bodyLine): the shortest closed geodesic that passes within a quarter of a
+ *   unit of the pair's middle. On oof it is 5.59 long, passes 0.004 from that middle and goes round through both
+ *   handles. The shortest of all is a handle's waist, two units from there: on it the middle of the picture is
+ *   inside that handle, with the rest of the surface small at the rim (his note of Sun 6 Dec 2026, 13:24: "seems to
+ *   have wrong scale ... change the default starting position for that shape"). Where no such line is seen (the
+ *   pair's cuffs drawn long), the shortest of all, as on the others.
  *   Which end up: the one that asks for the smaller turn.
  * A surface with a way up of its own (halfTurnView, kaleidoscopeView) keeps it, and so does one with a cusp, which
  * stands as the books draw it.
@@ -624,6 +713,17 @@ function funnelView(st, geo, V) {
   if (!funnelled(st) || cusped(st) || st.elementary) return null;
   const mid = apply(inv(V), ORIGIN);
   const wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+  if (standsMid(st)) {
+    // (the lines are listed from the pair's middle: which are seen depends on where they are looked for from)
+    const l = bodyLine(geometry({ ...st, view: V }));
+    if (l) {
+      const W = toOrigin(footOn(ORIGIN, l.n)), Y = apply(W, l.to);
+      if (Y.every(Number.isFinite)) {
+        const a = wrap(Math.PI / 2 - Math.atan2(Y[1], Y[0]));
+        return mul(mul(rot(Math.abs(a) <= Math.PI / 2 ? a : wrap(a + Math.PI)), W), V);
+      }
+    }
+  }
   // (three funnels and nothing else, fff: the shortest closed geodesic that is no cuff goes round two of them and is
   // 5.6 long as the surface opens, so the look is widened once where the first finds none)
   for (const reach of [5.5, 7]) {

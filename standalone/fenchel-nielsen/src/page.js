@@ -28,7 +28,7 @@ import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, c
 import { SPHERE_CHARTS, SPHERE_CHART_NAMES, PEIRCE_TILE, PEIRCE_PERIOD, sphereChartOf } from './sphere-chart.js';
 import { leadUpright, lapOf } from './play.js';
 import { I3, apply, mul, inv, det, rot, frameToward, frameAt, mcross, tx, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, slideRound, horoDist, ORIGIN } from './hyp.js';
-import { keyOf, tileHere, cusped, funnelled, tilesWithin, closedLines, alongFunnel } from './tree.js';
+import { keyOf, tileHere, cusped, funnelled, tilesWithin, closedLines, alongFunnel, standsMid, lineUnder } from './tree.js';
 import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
 import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-features-two-handles/src/ios-120hz.js';
@@ -1192,6 +1192,7 @@ function setChart(kind, quiet = false) {
     disc.setChart(chartKind, uhpAngle);
   }
   syncChartUI();
+  syncGo();                                                                // (on the Peirce map Play slides the map)
   if (m) { if (aimTilt() !== upWas) { aim.top = aim.bot = false; } aimNow(true); }
   if (!changed && quiet) return;
   endStreak();
@@ -2395,6 +2396,17 @@ function orthonormalize3(V) {
 function goLine() {
   if (m.kind === 'B') return null;
   if (m.kind === 'S') {
+    // The Peirce map. His note of Sun 6 Dec 2026, 12:53, at 532 in that chart: "When I press play, it might not be
+    // working correctly. It distorts the image, whereas the other two projection, uh, things are moving around ...
+    // in the Jets, I see features merging with each other, which seems, uh, like this shouldn't happen". Play
+    // turned the sphere about its axis there too, and that is what a turning sphere looks like on this map: the
+    // plane of the map covers the sphere twice over, with four points (on the equator, a quarter turn apart) where
+    // the two sheets meet. A feature that comes to one of them is drawn twice, the two side by side and swollen,
+    // and they run into one as it passes; nothing was drawn wrongly, and no turn of the sphere is a plain motion of
+    // this picture. The one plain motion it has is the one a finger makes there (movePattern): the map slid over
+    // the screen. So in this chart Play slides the map, to the left as the plane goes, and the sphere is not turned.
+    // After 4K the picture is the one it was (after 2K it is the sphere's picture half a turn on about its poles).
+    if (sphereChart === 'peirce') return { t: [-1, 0], len: PEIRCE_PERIOD, pan: true };
     let top = null;
     for (const c of scene(m, 2).cones) {
       if (c.port && !c.corner) continue;
@@ -2417,6 +2429,22 @@ function goLine() {
   // (a rosette has no closed geodesic to slide along: it turns about its point, as a globe does about its axis, and
   // after a turn / n it is the picture it was. The plane with nothing, or with one mirror, comes round after a whole turn.)
   if (isRosette(m)) { const ro = rosetteOfKey(m.st.rosette); return { spin: true, len: (2 * Math.PI) / (ro ? ro.n : 1) }; }
+  // A surface built standing on the middle pair of its tree (oof: tree.js, defaultState) opens on the closed
+  // geodesic through that pair's body, upright, and not on its shortest closed geodesic, which is a handle's waist
+  // two units away. While the picture stands on a line the slide goes along that line, as it does on every other
+  // surface with a funnel, where the line it opens on is the shortest. (Along the far waist the middle of the
+  // picture would go round the handle at cosh 2.06 = 4 times PLAY.V, and the rim would whirl.) Off every line, the
+  // shortest, as elsewhere.
+  if (m.kind === 'H' && standsMid(m.st, m.st.home)) {
+    const on = lineUnder(m.geo);
+    if (on) {
+      const foot = footOn(ORIGIN, on.n);
+      let T = mcross(foot, on.n);
+      if (T[0] > 1e-9 || (Math.abs(T[0]) <= 1e-9 && T[1] < 0)) T = [-T[0], -T[1], -T[2]];
+      const F = frameAt(foot, T);
+      return { F, Fi: inv(F), len: on.len };
+    }
+  }
   let W = wv.W && wv.at === encode(m) && wv.W.classes ? wv.W : weave(m, null, WEAVE);
   if (!(W.lmin > 0)) W = looseWeave();
   if (!W.classes || !W.classes.length) return null;
@@ -2505,7 +2533,7 @@ function goOn(on = !(play && play.kind === 'go'), until = Infinity, speed = 0) {
   const customV = speed > 0 && Number.isFinite(speed);
   // (until: how far it goes before it stops by itself, and speed: how fast, in units of length a second; for the
   // checks, which ask for one whole length, and for the way five minutes take in a few seconds)
-  play = { kind: 'go', F: line.F, Fi: line.Fi, t: line.t, axis: line.axis, spin: !!line.spin, len: line.len, done: 0, until: until > 0 ? until : Infinity, v: customV ? speed : goSpeed(), customV, at: encode(m), lead: null, lap: null, laps: 0, resync: false, blocked: 0 };
+  play = { kind: 'go', F: line.F, Fi: line.Fi, t: line.t, axis: line.axis, spin: !!line.spin, pan: !!line.pan, len: line.len, done: 0, until: until > 0 ? until : Infinity, v: customV ? speed : goSpeed(), customV, at: encode(m), lead: null, lap: null, laps: 0, resync: false, blocked: 0 };
   if (m.kind === 'H') {
     const lead = chartKind === 'uhp' && line.len > 0 ? leadUpright(line.F, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0]) : null;
     if (lead && lead.ms > 0) { play.F = lead.F0; play.Fi = inv(lead.F0); play.lead = { ...lead, e: 0, t: 0 }; }
@@ -2576,7 +2604,12 @@ function stepLead(q, dt) {
 /** One step of a played motion, by the amount `by` (an angle, a length); false if the picture may not make it. */
 function playStep(q, by) {
   if (m.kind === 'B') return false;
-  if (m.kind === 'S') { turnPattern(q.kind === 'go' ? q.axis : q.p, by); return true; }
+  if (m.kind === 'S') {
+    // (the Peirce map's slide that goes on: the map slid, as under a finger; goLine has the reason)
+    if (q.kind === 'go' && q.pan) movePattern([0, 0], [q.t[0] * by, q.t[1] * by], true);
+    else turnPattern(q.kind === 'go' ? q.axis : q.p, by);
+    return true;
+  }
   if (m.kind === 'E') {
     if (q.kind === 'turn') turnPattern(q.p, by, true);
     // (a rosette's slide that goes on: a turn about its point, wherever the picture now has it)
@@ -2616,7 +2649,7 @@ function stepPlay(t, dtMs = NaN) {
       q.resync = false;
       const line = goLine();
       if (line) {
-        q.F = line.F; q.Fi = line.Fi; q.t = line.t; q.axis = line.axis; q.spin = !!line.spin; q.len = line.len;
+        q.F = line.F; q.Fi = line.Fi; q.t = line.t; q.axis = line.axis; q.spin = !!line.spin; q.pan = !!line.pan; q.len = line.len;
         if (m.kind === 'H') {
           const lead = chartKind === 'uhp' && line.len > 0 ? leadUpright(line.F, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0]) : null;
           if (lead && lead.ms > 0) { q.F = lead.F0; q.Fi = inv(lead.F0); q.lead = { ...lead, e: 0, t: 0 }; q.lap = null; }
@@ -2702,9 +2735,9 @@ function syncGo() {
   if (!b) return;
   const on = !!play && play.kind === 'go';
   b.setAttribute('aria-pressed', on ? 'true' : 'false');
-  const globe = !!m && m.kind === 'S', rosette = isRosette(m);
-  b.setAttribute('aria-label', on ? 'Stop the pattern' : globe ? 'Let the globe turn on' : rosette ? 'Let the rosette turn on' : 'Let the pattern slide on');
-  b.title = on ? 'Stop the pattern' : globe ? 'Let the globe turn on, about its axis' : rosette ? 'Let the rosette turn on, about its point' : 'Let the pattern slide on, along its shortest closed geodesic';
+  const globe = !!m && m.kind === 'S', rosette = isRosette(m), map = globe && sphereChart === 'peirce';
+  b.setAttribute('aria-label', on ? 'Stop the pattern' : map ? 'Let the map slide on' : globe ? 'Let the globe turn on' : rosette ? 'Let the rosette turn on' : 'Let the pattern slide on');
+  b.title = on ? 'Stop the pattern' : map ? 'Let the map slide on, across the picture' : globe ? 'Let the globe turn on, about its axis' : rosette ? 'Let the rosette turn on, about its point' : 'Let the pattern slide on, along its shortest closed geodesic';
 }
 
 function draw3(now, pace = null) {
@@ -5928,6 +5961,7 @@ registerApi({
     lead: !!play.lead,
     v: play.v || 0,
     spin: !!play.spin,
+    pan: !!play.pan,
     F: play.kind === 'go' && play.F ? play.F.slice() : null,
   } : null),
   playable: (x, y) => {
@@ -5937,7 +5971,7 @@ registerApi({
   goOn: (on, until, speed) => goOn(on, until, speed),
   goLine: () => {
     const l = goLine();
-    return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null, spin: !!l.spin } : null;
+    return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null, spin: !!l.spin, pan: !!l.pan } : null;
   },
   gone: () => gone.slice(),
   trip: () => trip,

@@ -87,6 +87,13 @@ function normalizeSig(sig) {
  *   'S' — spherical (sphere.js: 14 famous + 7 axial families n=2..99 + bare sphere 1)
  *   'B' — Thurston bad orbifolds (bad.js: teardrops, bad spindles, bad mirrors & sub-2 cusps)
  */
+/** Are two lists of pairs of pants the same, end for end? */
+function samePants(a, b) {
+  const end = (e) => (e.f !== undefined ? 'f' + e.f : e.k !== undefined ? 'k' + e.k : 'c' + e.c + (e.s !== undefined ? 's' + e.s : '')) + (e.twin ? 't' : '');
+  const say = (pp) => pp.map((p) => p.map(end).join(' ')).join('|');
+  return a.length === b.length && say(a) === say(b);
+}
+
 export function makeModel(sig) {
   const obj = normalizeSig(sig);
   const cls = classifySignature(obj);
@@ -911,6 +918,11 @@ export function decode(text) {
     }
     if (st.pants.some((pp) => pp.length !== 3) || Object.values(st.cuts).some((x) => !Number.isFinite(x.len + x.tw)) || checkState(st)) return m;
     if (md) st.root = m.st.root;
+    // (An address with the very pants the surface is built with stands on the pair the surface is built standing
+    // on, so that a page opened on its address is the page opened on its symbol, and Centre brings both back to the
+    // same picture. With other pants, the first pair, as before. Until Sun 6 Dec 2026 it was the first pair for
+    // both, and a surface built on another pair, ooooooo on its pair 11, wrote that pair into every address.)
+    else if (Number.isInteger(m.st.home) && m.st.home >= 0 && m.st.home < st.pants.length && samePants(st.pants, m.st.pants)) st.root = m.st.home;
     st.home = st.root;
     centreView(st);
     reroot(st);

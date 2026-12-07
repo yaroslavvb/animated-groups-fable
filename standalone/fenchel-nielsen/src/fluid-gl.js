@@ -4335,6 +4335,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     return BASE_SIM_RES;
   }
 
+  const WIDE_PIECE = 0.85;      // (the half-width of a piece's box, in the disc's radius, from which it counts as wide)
   function wantAdaptiveDyeRes(domain, chart = 'disc', zoom = 1) {
     if (!domain || domain.kind === 'S') return DYE_RES_FLAT;
     if (readKnob('fluid.displayFilter') === 'bilinear' || readKnob('fluid.stepRate') === 2) {
@@ -4352,8 +4353,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       return (domain.kind === 'E' && !domain.frieze) ? 384 : DYE_RES_FLAT;
     }
     const wantZoomHi = DYE_RES >= 1024 ? (zoom >= 1.55) : (zoom >= 1.75);
+    // (the disc too, since his note of Sun 6 Dec 2026, 13:24, at oof: "the animation is quite blurry and seems to
+    // have wrong scale". A piece whose box is the whole disc, maxH 0.85 and more (of, off, oo, oof, ooo, 22f), had
+    // 512 texels across 1.7 to 1.95 of the disc's 2: under one texel for each point of the screen in the middle,
+    // and under half a texel for each pixel of a screen that has two to a point.)
     const wantWideChartHi = domain.kind === 'H'
-      && ((chart === 'klein' && maxH >= 0.36) || (chart === 'uhp' && maxH >= 0.85));
+      && ((chart === 'klein' && maxH >= 0.36) || ((chart === 'uhp' || chart === 'disc') && maxH >= WIDE_PIECE));
     return (wantZoomHi || wantWideChartHi) ? 1024 : DYE_RES_FLAT;
   }
 

@@ -9474,8 +9474,164 @@ nothing left to do.
 Whole run on the mini: `node --test` 790 of 790; `tools/check.mjs`, 1422 checks, all 1405 judged there
 pass, 17 not applicable there (frame timing).
 
+**Live,** as commit `517f3fc3` (Sun 6 Dec 2026, pushed at 15:39). GitHub Pages served the pages as `main` held
+them, byte for byte, at 15:41 (the page's SHA-256 begins `476e18d42bc5`, the simplified page's `000e0618cfbe`),
+and three sections pass against its address, 48 of 48 as each run prints its count: the note of 12:46 (14), the
+note of 17:03 (11), the rosettes (23). Spacesheep version `9159e2129cc9`, put on top of `48c8ca4151f7`: read back,
+it is this build's text.
+
+**Judged by him at 16:00 the same day:** "The rosette navigation improved, but I still want to keep the center in
+the center. So navigation gestures should work, but, uh, still have a rigid locking in the center, but we can
+rotate around that point still". The leash is to go; the section that answers that note says what replaced it.
+
+## On the Peirce map Play slides the map; the sphere is not turned there (Sun 6 Dec 2026)
+
+> I'm looking at five three two, and I'm looking at the Pierce Quincuncial projection. When I press play, it might
+> not be working correctly. It distorts the image, whereas the other two projection, uh, things are moving around.
+> So double-check that it's working. Like right now, when I press play, I see [...] in the Jets, I see features
+> merging with each other, which seems, uh, like this shouldn't happen
+
+(His note of 12:53, spoken with the page open.)
+
+**What it was.** Nothing was drawn wrongly. Play turned the sphere about an axis on all three charts, and on the
+Peirce map a turning sphere cannot look like things moving round. The map's plane covers the sphere twice: one
+sphere is $2K = 3.708$ wide, and the picture comes round after $4K = 7.416$. The two sheets meet at four points of
+the equator, a quarter turn apart. A feature that comes to one of them is drawn twice there, the two side by side
+and swollen, and they run into one as it passes: his "features merging with each other". Stills of `532` taken as
+the sphere turns, in the Jets and in the commas, show the same features at those four places and nothing else
+amiss. No turn of the sphere is a plain motion of this picture.
+
+**What is built.** On the Peirce map Play slides the map across the screen, as a finger does there, and leaves the
+sphere as it is (`goLine` and `playStep` in `src/page.js`).
+
+- It goes to the left at 0.45 of the map's units a second, the speed of every other slide: 59 px a second in a
+  window of 1100 by 800. After $4K$, 16.5 seconds, the picture is the one it began as.
+- The key reads "Let the map slide on" there.
+- A change of chart while it plays goes on in the new chart's way: the turn becomes the slide, and the slide the
+  turn.
+- The globe and the stereographic chart turn as before.
+
+### Choices of mine he has not judged
+
+- **A slide in place of the turn.** He asked for a check. The check's answer is that the turn was drawn right and
+  cannot look right on this map, so I replaced it there.
+- **To the left, at the common speed.** The map has no direction of its own.
+- **A tap on a generator's mark still turns the sphere** by that generator on this map, through the four folds.
+  It is the motion that tap asks for, and it is short.
+
+### Not tried
+
+Under his hand. The map zoomed while it plays: the speed is in the map's units, so a zoomed picture is crossed
+faster on the screen, as on every chart.
+
+### Checks
+
+`tools/check.mjs`, one new section (7 checks): on `532`, in the commas, what Play would do there and the key's
+words; a slide of 120 px leaves the sphere's view as it was to the last digit, and the picture is the one before
+moved 120 px to the left (0.01% of it is not, against 7% unmoved or moved the other way); after $4K$ the picture
+is the one it began as, after $2K$ another; the globe and the stereographic chart turn; the chart changed while
+it plays, both ways; the key's words with nothing playing; and the key itself under a finger in the Jets at a
+phone's width. Wrong versions built and run against it: 9, all caught (the turn left as it was; the map sliding
+to the right, and up; a length of $2K$; a step that turns the sphere; a step half as long; a slide that forgets
+it is one; the key's words, two ways). One line has no check: the slide taken up again after a slider has moved,
+which a sphere has none of.
+
+## `oof` opens on the pair of pants in the middle of its tree, and is painted on a finer grid (Sun 6 Dec 2026)
+
+> I'm looking at OOF view, and the default view is actually the animation is quite blurry and seems to have wrong
+> scale. But yeah, it looks [bad] in the default view. So either improve the rendering or change the, the default
+> starting position for that shape when I switch to that shape
+
+(His note of 13:24. `oof` is two handles and a funnel, from the catalog. He names two remedies; both are built.)
+
+**What it was.**
+
+- *The starting position.* A surface is cut into pairs of pants, and its picture opens standing on one of them.
+  `oof` has three: each handle's own pair, and the pair in the middle, which the two handles and the funnel all
+  open from. It stood on the first handle's own pair, and a surface with a funnel is then set on its shortest
+  closed geodesic, which is that handle's waist. So the middle of the picture was inside one handle. The middle
+  pair's middle was 2.15 away, 0.79 of the way to the rim, with the second handle and the funnel small beyond it.
+- *The rendering.* The Jets are painted on a square grid laid over the piece of the surface that is simulated.
+  For `oof` that piece reaches 0.97 of the disc's radius each way, and the grid was 512 cells across: nearly the
+  whole disc on 512 cells, three of a laptop's pixels to a cell.
+
+**What is built.**
+
+- **The middle pair** (`middlePair`, `standsMid` and `defaultState` in `src/tree.js`). A surface of handles and
+  ends with a funnel among them, and no cone point, is built standing on the pair of pants in the middle of its
+  tree: the pair whose farthest pair is nearest. For `oof` that is pair 2 of 0, 1, 2. `ooff`, `ooof`, `offf` and
+  their like open so too.
+- **The line it stands on** (`bodyLine` and `funnelView`). A surface with a funnel opens on a closed geodesic,
+  upright, so that going up or down never runs into the funnel. On the others that is the shortest one. On these
+  it is the shortest closed geodesic through the body of the middle pair, within a quarter of a unit of that
+  pair's middle: on `oof` a line 5.59 long that passes 0.004 from the middle and goes round through both handles.
+  The middle pair's middle is now 0.004 from the picture's.
+- **Play** from there slides along that line (`lineUnder`; `goLine` in `src/page.js`), and comes round in 12.4
+  seconds. Along the shortest line of all, a waist 2.06 off, the middle of the picture would go round the handle
+  at four times the speed and the rim would whirl. Dragged off its line, the picture plays along the shortest
+  closed geodesic, as on any surface.
+- **Its address** needs no view, and a page opened on the address is the page opened on the symbol (`decode` in
+  `src/model.js`: an address with the surface's own pants stands on the pair the surface is built standing on).
+  A link with a view shows the picture it was written for, and Centre brings it to the new opening.
+- **The grid** (`wantAdaptiveDyeRes` in `src/fluid-gl.js`). In the disc a piece that reaches 0.85 of the disc's
+  radius or more is painted on 1024 cells, as it already was in the half-plane: `of`, `oo`, `off`, `oof`, `ooo`,
+  `22f`. A smaller piece keeps 512 (`o33`, `o2`, `o∗`). A phone keeps its own grids. The flow's grid is as it was.
+
+### The price
+
+- Four times the cells to paint for those surfaces, in the disc, on a desktop. I have not measured what that
+  costs a frame on his laptop.
+- The fluid's grids are the other session's tuning. Its plan of this afternoon names this note among those it
+  means to answer with finer grids where the picture needs them, and that work may replace this rule.
+- An address of one of these surfaces with no view, kept from before today, opens on the new picture.
+- The same line of `decode` takes the view out of the address of `ooooooo` and the other surfaces of six
+  features and more: they are built on the top pair of their tree and wrote that pair into every address.
+
+### Choices of mine he has not judged
+
+- **Which surfaces.** Those with a handle and a funnel and no cone point. The closed surfaces of three handles
+  and more (`ooo`, `oooo`) have a tree of the same shape and still open on their first handle's pair. The shared
+  pane cuts its tile about the pair the picture stands on, and about the middle pair of `ooo`, whose three cuffs
+  are equal, the tile comes out with 28 edges for 30, six of them not on their partners. I left those surfaces as
+  they are rather than change the pane.
+- **Which line.** The shortest through the middle pair's body, and not the nearest of that pair's own cuffs (3.6
+  long, 0.70 from the middle): the picture is centred, and Play goes round both handles.
+- **The jets' width is as it was.** On a surface with few jets and a large area a nozzle is wide: 0.106 on `oof`.
+  "Seems to have wrong scale" may mean that. In the new opening the widest stand at mid-radius, and none in the
+  middle.
+
+### Not tried
+
+Under his hand, on his laptop. The pictures were made on the mini, in headless Chrome, and looked at there:
+`oof`, `ooff`, `ooof` and `offf` as they open, Play from `oof`'s opening in the disc and in the half-plane, and
+`oof` at a phone's width.
+
+### Checks
+
+`test/middle-pair.test.js`, new, 6 tests: the middle pair of a tree; which surfaces are built on it and which are
+left; the line (under the middle of the picture, upright, in no funnel, the shortest through the pair's body,
+with a waist more than 1.5 away); the two helpers; an address against its symbol, and Centre on both; an address
+with other pants, and a link with a view. Wrong versions against it: 30. Twenty-nine were caught, and the
+thirtieth is the same rule written otherwise (a tree of two pairs looked through: the answer is 0 either way).
+`test/funnels.test.js`: `oof` left the list of surfaces that open on their shortest closed geodesic, and `o33f`
+and `ofx` joined it. `tools/check.mjs`, one new section (11 checks): `oof` as it opens (the pair, the distance,
+the address, the grid, the line); Play half the line's length, Centre, then the whole length; a drag off the
+line; the address, and a link with a view; `ooff`, `ooof`, `offf`; six surfaces that open as they did; the grid
+of five surfaces; a phone's width. Wrong versions built and run against it: 8, all caught.
+Whole run on the mini, on top of the other session's telemetry commits (`296b57c3`): `tools/check.mjs`, 1440
+checks, all 1424 judged there pass, 16 not applicable there (frame timing). `node --test`: 803 of 804 in that run.
+The one that failed is the first test of `test/ahead.test.js`, which gives a task 5 ms to run and did not get it
+while the mini ran another session's suite at the same time; run again by itself it passed three times of three.
+One older check was changed: of the Jets print, it expected a grid of 512 for `oo` and `of` in the disc, and both
+are wide enough for the finer grid now (0.93 and 0.88 of the disc's radius), so it expects 1024 for the two.
+
 ## Choices of mine he has not judged
 
+- `oof` and its like (Sun 6 Dec 2026): which surfaces open on their middle pair (the closed ones of three handles
+  and more do not); the line they stand on; the finer grid in the disc, which is the other session's tuning; the
+  jets' width left as it was. The list is in that section.
+- Play on the Peirce map (Sun 6 Dec 2026): a slide of the map in place of the turn of the sphere; to the left, at
+  the common speed; a tap on a generator's mark still turns the sphere there. The list is in that section.
 - The rosette's leash (Sun 6 Dec 2026): its length; no spring back to the middle; the least zoom of 0.5; the
   pool's round end in sight when the picture is zoomed out or slid. The list is in that section.
 - The hand that slows to a stop, or stands (Sun 6 Dec 2026): the cause is my reading, not seen on his machine;

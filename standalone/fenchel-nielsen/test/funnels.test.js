@@ -461,7 +461,9 @@ test('the closed geodesics near the middle: lines of the plane with their two en
 });
 
 test('a surface with a funnel and no cusp opens on its shortest closed geodesic that is no cuff, upright: an end straight up, the other straight down', () => {
-  for (const text of ['of', 'fff', '23f', 'oof', '222f', '33ff', '2ff', 'off', 'o2f', '2222f']) {
+  // (oof stood in this list until Sun 6 Dec 2026: it is built standing on its middle pair now and opens on the closed
+  // geodesic through that pair's body, which is not its shortest: middle-pair.test.js)
+  for (const text of ['of', 'fff', '23f', '222f', '33ff', '2ff', 'off', 'o2f', '2222f', 'o33f', 'ofx']) {
     const m = modelOf(text);
     assert.ok(m.st.view.every(Number.isFinite), text);
     const lines = closedLines(m.geo, 7);

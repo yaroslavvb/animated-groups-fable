@@ -3016,3 +3016,37 @@ zoomed out to half size".
 → **His to judge:** the leash's length (at zoom 1 the point can go just past the picture's side); that nothing
 springs back to the middle; the least zoom; and the price: zoomed out or slid, the pool's round end is seen,
 which his note of 17:03 the day before did not want.
+
+## Sun 6 Dec 2026, 12:53, his note with the page open: Play on the Peirce map of 532 distorts the picture
+
+> I'm looking at five three two, and I'm looking at the Pierce Quincuncial projection. When I press play, it might
+> not be working correctly. It distorts the image, whereas the other two projection, uh, things are moving around.
+> So double-check that it's working. Like right now, when I press play, I see ... in the Jets, I see features
+> merging with each other, which seems, uh, like this shouldn't happen
+
+→ **Built** (Sun 6 Dec 2026). Nothing was drawn wrongly. Play turned the sphere, and this map covers the sphere
+twice, with four points on the equator where the two sheets meet: a feature that comes to one is drawn twice
+there, and the two run together as it passes. No turn of the sphere is a plain motion of that picture. On the
+Peirce map Play now slides the map, to the left, as a finger does, and the sphere is not turned; the picture
+comes round after 16.5 seconds. The globe and the stereographic chart turn as before. README, "On the Peirce map
+Play slides the map; the sphere is not turned there".
+
+→ **His to judge:** a slide in place of the turn; its direction and speed; that a tap on a generator's mark
+still turns the sphere on this map.
+
+## Sun 6 Dec 2026, 13:24, his note: `oof` is blurry in its default view and seems to have the wrong scale
+
+> I'm looking at OOF view, and the default view is actually the animation is quite blurry and seems to have wrong
+> scale. But yeah, it looks back in the default view. So either improve the rendering or change the, the default
+> starting position for that shape when I switch to that shape
+
+→ **Built** (Sun 6 Dec 2026), both remedies. *The starting position:* `oof` opened inside its first handle, with
+the pair of pants its two handles and its funnel open from 2.15 away. It now opens on that middle pair (0.004
+from the picture's middle), on the closed geodesic through it, and Play slides along that line. `ooff`, `ooof`
+and `offf` open so too. *The rendering:* in the disc a piece that fills the disc is painted on 1024 cells and
+not 512, as it already was in the half-plane. README, "`oof` opens on the pair of pants in the middle of its
+tree, and is painted on a finer grid".
+
+→ **His to judge:** the closed surfaces of three handles and more (`ooo`) still open as before, because the
+shared pane's tile fails about their middle pair; the finer grid costs four times the cells on those surfaces
+and is the other session's tuning; the jets' width is as it was.

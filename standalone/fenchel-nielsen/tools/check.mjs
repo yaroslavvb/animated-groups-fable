@@ -9136,7 +9136,7 @@ section('Jets print', async () => {
   // (of: a funnel that has a body carries two jets since Fri 4 Dec 2026, one into the surface and one out along its
   // flare. The last number is how many wells: one on each cone point and corner, four up a cusp)
   let bad = '', listed = '', grids = '';
-  for (const [sig, ch, n, wells] of [['3333', 'klein', 4, 4], ['23i', 'uhp', 4, 6], ['333*', 'disc', 4, 3], ['22*i', 'disc', 4, 6], ['oo', 'disc', 4, 0], ['of', 'disc', 4, 0], ['2222', '', 4, 4], ['*632', '', 3, 3], ['ii', '', 2, 0], ['532', '', 3, 3], ['1', '', 4, 0]]) {
+  for (const [sig, ch, n, wells, wide] of [['3333', 'klein', 4, 4], ['23i', 'uhp', 4, 6], ['333*', 'disc', 4, 3], ['22*i', 'disc', 4, 6], ['oo', 'disc', 4, 0, true], ['of', 'disc', 4, 0, true], ['2222', '', 4, 4], ['*632', '', 3, 3], ['ii', '', 2, 0], ['532', '', 3, 3], ['1', '', 4, 0]]) {
     await J.evaluate(([h]) => { location.hash = h; }, [`k=${sig}${ch ? '&chart=' + ch : ''}&print=jets&jets=fill`]);
     await up(J, sig);
     const k = await J.evaluate(() => window.fn.jetsStep(200));
@@ -9144,11 +9144,13 @@ section('Jets print', async () => {
     const r = await look(), c = await inks(), kind = (await state(J)).kind;
     listed += ` ${sig}:${r.jets ? r.jets.jets.length : 0}+${r.jets && r.jets.wells ? r.jets.wells.length : 0}`;
     grids += ` ${sig}:${r.dyeRes}`;
-    // (a sphere's ink and Klein's 2x magnified chart have twice the grid: his notes of 2*2 and 222∞/o2 Klein blurriness)
-    const wantDye = (kind === 'S' || ch === 'klein') ? 1024 : 512;
+    // (a sphere's ink and Klein's 2x magnified chart have twice the grid: his notes of 2*2 and 222∞/o2 Klein blurriness.
+    // And so has a piece that fills the disc, since his note of Sun 6 Dec 2026, 13:24, of oof: oo is 0.93 of the disc's
+    // radius wide and of 0.88, where 0.85 is the least for it; 333* and 22*i are smaller and keep 512)
+    const wantDye = (kind === 'S' || ch === 'klein' || wide) ? 1024 : 512;
     if (!(k === 200 && r.jets && r.jets.on && r.jets.jets.length === n && r.jets.wells.length === wells && !r.lost && r.glErr === 0 && c.col > 8 && !r.barHidden && r.pressed === 'pan' && r.dyeRes === wantDye)) bad += ` ${sig}${ch ? '/' + ch : ''}: jets ${r.jets ? r.jets.jets.length : 0} (${n} expected), wells ${r.jets && r.jets.wells ? r.jets.wells.length : 0} (${wells}), ran ${k}, lost ${r.lost}, glErr ${r.glErr}, ${c.col.toFixed(1)} % coloured, grid ${r.dyeRes}, pressed ${r.pressed}`;
   }
-  ok(!bad, 'Jets streams on the hyperbolic plane in each chart (3333 in Klein\'s, 23∞ in the half-plane), over a mirror, a corner at infinity, handles and a funnel, on the flat 2222, ∗632 and the frieze ∞∞, and on the spheres 532 and 1; every cone point and corner has its well, a cusp four; a sphere\'s and Klein\'s ink have a grid of 1024, the others of 512', bad || `(jets+wells:${listed}; grids:${grids})`);
+  ok(!bad, 'Jets streams on the hyperbolic plane in each chart (3333 in Klein\'s, 23∞ in the half-plane), over a mirror, a corner at infinity, handles and a funnel, on the flat 2222, ∗632 and the frieze ∞∞, and on the spheres 532 and 1; every cone point and corner has its well, a cusp four; a sphere\'s and Klein\'s ink have a grid of 1024, and so has a piece that fills the disc (oo, of); the others of 512', bad || `(jets+wells:${listed}; grids:${grids})`);
   // no black space on the kinds of surface that had the most of it: a funnel, a cusp, mirrors that meet, a sphere
   let bareBad = '', bareList = '';
   for (const [sig, lim] of [['23f', 2], ['23i', 2], ['*632', 1], ['2*2', 1]]) {
@@ -12819,6 +12821,192 @@ section('his note of Sat 5 Dec 2026, 23:29: Unfold, at the Surface\'s upper left
   ok(r0 && u.stop === 'tile' && !u.playing && u.next === 'Tile', 'where motion is not wanted it stays on the surface, and Unfold goes to the tile at once');
   await xc.close();
 }, 30);
+
+section('his note of Sun 6 Dec 2026, 12:53: on the Peirce map Play slides the map and the sphere is not turned; on the globe and the stereographic chart it turns as before', async () => {
+  // "I'm looking at five three two, and I'm looking at the Pierce Quincuncial projection. When I press play, it might
+  // not be working correctly. It distorts the image, whereas the other two projection, uh, things are moving around.
+  // So double-check that it's working. Like right now, when I press play, I see ... in the Jets, I see features
+  // merging with each other, which seems, uh, like this shouldn't happen"
+  const K = 1.8540746773013719;      // (the map's quarter period: the sphere is drawn 2K wide, and the picture comes round after 4K)
+  const wrap = (x) => x - 4 * K * Math.round(x / (4 * K));
+  const gap = (a, b) => Math.max(...a.map((x, j) => Math.abs(x - b[j])));
+  const at = (pg) => pg.evaluate(() => {
+    const st = window.fn.model().st, s = window.fn.state(), b = document.getElementById('go2'), r = document.getElementById('c2').getBoundingClientRect();
+    return { chart: s.chart, print: s.print, view: Array.from(st.view), pan: Array.from(st.peircePan || [0, 0]), play: window.fn.play(), line: window.fn.goLine(), label: b.getAttribute('aria-label'), title: b.title, pressed: b.getAttribute('aria-pressed'), W: r.width, H: r.height };
+  });
+  // the share of the picture `a` that is not the picture `b` slid `px` to the left, over the part both hold
+  const slid = (pg, a, b, px) => pg.evaluate(([a, b, px]) => {
+    const A = window['__' + a], B = window['__' + b], w = window.__sw, h = A.length / 4 / w;
+    let n = 0, all = 0;
+    for (let y = 0; y < h; y++) for (let x = Math.max(0, -px); x < Math.min(w, w - px); x++) {
+      const i = 4 * (y * w + x), j = 4 * (y * w + x + px);
+      all++;
+      if (Math.abs(A[i] - B[j]) + Math.abs(A[i + 1] - B[j + 1]) + Math.abs(A[i + 2] - B[j + 2]) > 24) n++;
+    }
+    return n / all;
+  }, [a, b, px]);
+  const run = async (pg, until, speed) => { await pg.evaluate(([u, v]) => window.fn.goOn(true, u, v), [until, speed]); await pg.waitForFunction(() => !window.fn.play(), null, { timeout: 30000 }); await rest(pg); };
+  let { ctx, page: S } = await openBare({ viewport: { width: 1100, height: 800 } }, 'k=532&chart=peirce&print=commas');
+  await rest(S);
+  const a0 = await at(S), px = 120, Spx = (0.39 * Math.min(a0.W, a0.H)) / K, d = px / Spx;
+  ok(a0.chart === 'peirce' && a0.line && a0.line.pan === true && !a0.line.axis && Math.abs(a0.line.len - 4 * K) < 1e-9 && a0.line.t && a0.line.t[0] === -1 && a0.line.t[1] === 0 && a0.label === 'Let the map slide on' && /map slide on, across the picture/.test(a0.title) && a0.pressed === 'false',
+    '532 on the Peirce map: what Play does there is a slide of the map, to the left, that comes round after 4K, and the key says so',
+    `(the line: ${JSON.stringify(a0.line)}; the key "${a0.label}", "${a0.title}")`);
+  await snap(S, 'pk0');
+  await S.evaluate(([u]) => window.fn.goOn(true, u, 3), [d]);
+  const going = await S.evaluate(() => window.fn.play());
+  await S.waitForFunction(() => !window.fn.play(), null, { timeout: 30000 }); await rest(S);
+  const a1 = await at(S);
+  await snap(S, 'pk1');
+  const on = await slid(S, 'pk1', 'pk0', px), stay = await diff(S, 'pk0', 'pk1'), back = await slid(S, 'pk1', 'pk0', -px);
+  ok(going && going.kind === 'go' && going.pan === true && gap(a1.view, a0.view) < 1e-12 && Math.abs(wrap(a1.pan[0] - a0.pan[0]) + d) < 1e-6 && Math.abs(a1.pan[1] - a0.pan[1]) < 1e-9 && on < 0.01 && stay > 5 * on && stay > 0.02 && back > 5 * on && back > 0.02,
+    'Play there slides the map and does not turn the sphere: the picture is the one before, moved to the left as it is under a finger (his note: "It distorts the image, whereas the other two projection, uh, things are moving around")',
+    `(a slide of ${d.toFixed(4)} = ${px} px: the sphere's view is ${gap(a1.view, a0.view).toExponential(1)} off, the map's place went from ${a0.pan.map((x) => x.toFixed(4))} to ${a1.pan.map((x) => x.toFixed(4))}; ${(on * 100).toFixed(2)}% of the picture is not the first one moved ${px} px to the left, against ${(stay * 100).toFixed(1)}% not moved and ${(back * 100).toFixed(1)}% moved to the right)`);
+  // half the way round the picture is another one (the sphere half a turn on about the map's poles); the whole way round, the first
+  await run(S, 2 * K - d, 6);
+  await snap(S, 'pkh');
+  const half = await diff(S, 'pk0', 'pkh');
+  await run(S, 2 * K, 6);
+  const a2 = await at(S);
+  await snap(S, 'pk2');
+  const round = await diff(S, 'pk0', 'pk2');
+  ok(round < 0.004 && Math.abs(wrap(a2.pan[0] - a0.pan[0])) < 1e-6 && gap(a2.view, a0.view) < 1e-12,
+    'after 4K, the length the page gives for that slide, the picture is the one it began as',
+    `(${(round * 100).toFixed(2)}% of it differs; after 2K, ${(half * 100).toFixed(1)}%)`);
+  // the other two charts turn the sphere, as before, and the map's place stays
+  const turns = [];
+  for (const chart of ['globe', 'stereo']) {
+    await S.evaluate((c) => window.fn.setChart(c), chart); await rest(S);
+    const b0 = await at(S);
+    await run(S, 0.5, 3);
+    const b1 = await at(S);
+    turns.push({ chart, is: b0.chart, pan: !!(b0.line && b0.line.pan), axis: !!(b0.line && b0.line.axis), label: b0.label, turned: gap(b1.view, b0.view), moved: gap(b1.pan, b0.pan) });
+  }
+  ok(turns.every((t) => t.is === t.chart && !t.pan && t.axis && t.label === 'Let the globe turn on' && t.turned > 0.05 && t.moved < 1e-12),
+    'on the globe and on the stereographic chart Play turns the sphere about its axis, as before, and the key says so',
+    `(${turns.map((t) => `${t.chart}: "${t.label}", the view turned by ${t.turned.toFixed(3)}, the map's place by ${t.moved.toExponential(1)}`).join('; ')})`);
+  // another chart while it plays: it goes on in that chart's way
+  await S.evaluate(() => window.fn.setChart('globe')); await rest(S);
+  await S.click('#go2'); await S.waitForFunction(() => { const p = window.fn.play(); return p && p.kind === 'go' && p.done > 0.02; }, null, { timeout: 5000 });
+  const g1 = await at(S);
+  await S.evaluate(() => window.fn.setChart('peirce')); await waitFrames(S, 6);
+  const g2 = await at(S); await S.waitForTimeout(400);
+  const g3 = await at(S);
+  await S.evaluate(() => window.fn.setChart('stereo')); await waitFrames(S, 6);
+  const g4 = await at(S); await S.waitForTimeout(400);
+  const g5 = await at(S);
+  await S.click('#go2'); await rest(S);
+  const g6 = await at(S);
+  ok(g1.play && !g1.play.pan && g2.play && g2.play.pan === true && g3.play && g3.pressed === 'true' && g3.label === 'Stop the pattern' && gap(g3.view, g2.view) < 1e-12 && Math.abs(wrap(g3.pan[0] - g2.pan[0])) > 0.05
+    && g4.play && !g4.play.pan && g5.play && gap(g5.view, g4.view) > 0.01 && gap(g5.pan, g4.pan) < 1e-12 && !g6.play && g6.pressed === 'false' && g6.label === 'Let the globe turn on',
+    'the chart changed while it plays: on the Peirce map the turning becomes the slide of the map, and on the stereographic chart the turning again',
+    `(globe: slide ${g1.play && g1.play.pan}; Peirce: slide ${g2.play && g2.play.pan}, in 0.4 s the view ${gap(g3.view, g2.view).toExponential(1)} and the map ${Math.abs(wrap(g3.pan[0] - g2.pan[0])).toFixed(3)}; stereographic: slide ${g4.play && g4.play.pan}, the view ${gap(g5.view, g4.view).toFixed(3)} and the map ${gap(g5.pan, g4.pan).toExponential(1)}; stopped: "${g6.label}")`);
+  // the key's words follow the chart when nothing plays too
+  await S.evaluate(() => window.fn.setChart('peirce')); await rest(S);
+  const k1 = await at(S);
+  await S.evaluate(() => window.fn.setChart('globe')); await rest(S);
+  const k2 = await at(S);
+  ok(k1.label === 'Let the map slide on' && k2.label === 'Let the globe turn on' && /globe turn on/.test(k2.title), 'the key\'s words follow the chart', `("${k1.label}" on the Peirce map, "${k2.label}" on the globe)`);
+  await ctx.close();
+  // the Jets, where he saw it, on a phone's screen, with the key itself
+  ({ ctx, page: S } = await openBare({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=532&chart=peirce'));
+  await rest(S);
+  const p0 = await at(S);
+  await S.tap('#go2'); await S.waitForFunction(() => { const p = window.fn.play(); return p && p.kind === 'go' && p.done > 0.3; }, null, { timeout: 8000 });
+  const p1 = await at(S);
+  await S.tap('#go2'); await rest(S);
+  const p2 = await at(S);
+  ok(p0.print === 'jets' && p0.chart === 'peirce' && p0.label === 'Let the map slide on' && p1.play && p1.play.pan === true && p1.pressed === 'true' && gap(p1.view, p0.view) < 1e-12 && Math.abs(wrap(p1.pan[0] - p0.pan[0]) + p1.play.done) < 1e-6 && Math.abs(p1.pan[1] - p0.pan[1]) < 1e-9
+    && !p2.play && p2.pressed === 'false' && gap(p2.view, p0.view) < 1e-12,
+    'in the Jets on a phone\'s screen the key does the same: the map slides, and no feature is turned through the map\'s four folds, where it was drawn twice and the two ran together (his note: "in the Jets, I see features merging with each other")',
+    `(after ${p1.play ? p1.play.done.toFixed(3) : '?'} of the slide, at ${p1.play ? p1.play.v.toFixed(2) : '?'} a second: the sphere's view ${gap(p1.view, p0.view).toExponential(1)} off, the map's place ${p1.pan.map((x) => x.toFixed(3))})`);
+  await ctx.close();
+});
+
+section('his note of Sun 6 Dec 2026, 13:24: oof opens with its middle pair of pants in the middle of the picture and on a finer grid; Centre and its address bring it back there, and Play slides along the line it stands on', async () => {
+  // "I'm looking at OOF view, and the default view is actually the animation is quite blurry and seems to have wrong
+  // scale. But yeah, it looks bad in the default view. So either improve the rendering or change the, the default
+  // starting position for that shape when I switch to that shape"
+  const where = (pg) => pg.evaluate(() => {
+    const mm = window.fn.model(), st = mm.st, g = mm.geo, s = window.fn.state(), f = window.fn.fluid ? window.fn.fluid() : null, l = window.fn.goLine();
+    const M = g.M[st.root], c = g.hex[st.root].centre, z = M[6] * c[0] + M[7] * c[1] + M[8] * c[2];
+    return { sig: s.sig, address: s.address, print: s.print, root: st.root, home: st.home, off: Math.acosh(Math.max(1, z)), view: Array.from(st.view), dye: f ? f.dyeRes : null, sim: f ? f.simRes : null, line: l ? l.len : null };
+  });
+  const gap = (a, b) => Math.max(...a.map((x, j) => Math.abs(x - b[j])));
+  const hasView = (a) => /[&]v=/.test(a);
+  const put = async (pg, sig) => { await pick(pg, sig); await pg.waitForFunction((t) => window.fn.state().sig === t, sig, { timeout: 8000 }); await rest(pg); };
+  const grid = async (pg) => { await pg.waitForTimeout(900); return (await where(pg)).dye; };
+  let { ctx, page: B } = await openBare({ viewport: { width: 1280, height: 800 } }, 'k=oof');
+  await rest(B);
+  const w0 = await where(B), dye0 = await grid(B);
+  ok(w0.sig === 'oof' && w0.print === 'jets' && w0.home === 2 && w0.root === 2 && w0.off < 0.01 && !hasView(w0.address),
+    'oof is built standing on the pair of pants in the middle of its tree, the one its two handles and its funnel all open from, and opens with that pair in the middle of the picture; its address needs no view (his note: "change the default starting position for that shape")',
+    `(pair ${w0.home} of 0, 1, 2; its middle ${w0.off.toFixed(4)} from the picture's; ${w0.address})`);
+  ok(dye0 === 1024 && w0.sim > 0, 'and its Jets are painted on a grid of 1024, where it was 512: a piece that fills the disc is as wide a thing to paint as one in the half-plane, which had that grid (his note: "quite blurry ... improve the rendering")', `(dye ${dye0}, the flow's grid ${w0.sim})`);
+  ok(Math.abs(w0.line - 5.591) < 1e-3, 'the line it stands on is the closed geodesic through that pair\'s body, 5.59 long, and Play would slide along it', `(${w0.line && w0.line.toFixed(4)})`);
+  // Play: half the line's length, and the picture still stands on the line; Centre; then the whole length
+  await B.evaluate((L) => window.fn.goOn(true, L / 2, 3), w0.line);
+  const going = await B.evaluate(() => window.fn.play());
+  await B.waitForFunction(() => !window.fn.play(), null, { timeout: 30000 }); await rest(B);
+  const w1 = await where(B);
+  await B.click('#reset2'); await rest(B);
+  const w2 = await where(B);
+  ok(going && going.kind === 'go' && Math.abs(going.len - w0.line) < 1e-9 && hasView(w1.address) && gap(w1.view, w0.view) > 0.1 && Math.abs(w1.line - w0.line) < 1e-6 && w2.root === 2 && gap(w2.view, w0.view) < 1e-9 && !hasView(w2.address),
+    'Play slides the picture along that line: half its length on, the picture is another and still stands on the line; Centre brings back the picture it opened with',
+    `(half-way: pair ${w1.root}, the line ${w1.line && w1.line.toFixed(4)}; after Centre: pair ${w2.root}, the view ${gap(w2.view, w0.view).toExponential(1)} off)`);
+  await B.evaluate((L) => window.fn.goOn(true, L, 3), w0.line);
+  await B.waitForFunction(() => !window.fn.play(), null, { timeout: 30000 }); await rest(B);
+  const w3 = await where(B);
+  ok(w3.root === 2 && gap(w3.view, w0.view) < 1e-6 && w3.off < 0.01, 'after the whole length of the line the picture is the one it began as', `(the view ${gap(w3.view, w0.view).toExponential(1)} off; pair ${w3.root})`);
+  // dragged off the line: Play is along the shortest closed geodesic, as on every surface; Centre brings it back
+  await B.click('#reset2'); await rest(B);
+  const r = await B.evaluate(() => { const b = document.getElementById('c2').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+  await B.mouse.move(r[0], r[1]); await B.mouse.down();
+  for (let i = 1; i <= 10; i++) { await B.mouse.move(r[0] + 9 * i, r[1] + 5 * i); await B.waitForTimeout(16); }
+  await B.waitForTimeout(250); await B.mouse.up(); await rest(B);
+  const w4 = await where(B);
+  await B.click('#reset2'); await rest(B);
+  const w5 = await where(B);
+  ok(hasView(w4.address) && gap(w4.view, w0.view) > 0.05 && Math.abs(w4.line - 2) < 1e-6 && gap(w5.view, w0.view) < 1e-9 && !hasView(w5.address) && Math.abs(w5.line - w0.line) < 1e-9,
+    'dragged off that line, Play is along the shortest closed geodesic, a handle\'s waist, as on any surface; Centre stands it on its line again',
+    `(dragged: the line ${w4.line && w4.line.toFixed(4)}; after Centre ${w5.line && w5.line.toFixed(4)}, the view ${gap(w5.view, w0.view).toExponential(1)} off)`);
+  await ctx.close();
+  // its address, with no view, is that picture; a link with a view is the picture it was written for, and Centre brings that to the opening
+  ({ ctx, page: B } = await openBare({ viewport: { width: 1280, height: 800 } }, w0.address));
+  await rest(B);
+  const a0 = await where(B);
+  await ctx.close();
+  ({ ctx, page: B } = await openBare({ viewport: { width: 1280, height: 800 } }, w0.address + '&v=0_0_0_0'));
+  await rest(B);
+  const a1 = await where(B);
+  await B.click('#reset2'); await rest(B);
+  const a2 = await where(B);
+  ok(a0.home === 2 && a0.root === 2 && gap(a0.view, w0.view) < 1e-9 && !hasView(a0.address) && a1.root === 0 && a1.home === 2 && /[&]v=0_0_0_0/.test(a1.address) && gap(a1.view, w0.view) > 0.1 && a2.root === 2 && gap(a2.view, w0.view) < 1e-9 && !hasView(a2.address),
+    'a page opened on oof\'s address is the page opened on its symbol; a link with a view shows what it was written for, and Centre brings it to where oof opens',
+    `(the address: pair ${a0.root}, the view ${gap(a0.view, w0.view).toExponential(1)} off; with v=0_0_0_0: pair ${a1.root}, built on ${a1.home}; after Centre pair ${a2.root}, ${gap(a2.view, w0.view).toExponential(1)} off)`);
+  // its kin, and those that are left as they open
+  const kin = [], left = [], grids = [];
+  for (const [sig, home] of [['ooff', 2], ['ooof', 3], ['offf', 1]]) { await put(B, sig); const w = await where(B); kin.push({ sig, want: home, home: w.home, root: w.root, off: w.off, v: hasView(w.address), line: w.line }); }
+  ok(kin.every((k) => k.home === k.want && k.root === k.want && k.off < 0.01 && !k.v && k.line > 5 && k.line < 6.9),
+    'the other surfaces of handles and ends with a funnel among them open so too, each on the middle pair of its tree, on the closed geodesic through that pair',
+    `(${kin.map((k) => `${k.sig}: pair ${k.home}, ${k.off.toFixed(4)} off, the line ${k.line.toFixed(3)}`).join('; ')})`);
+  for (const [sig, line] of [['of', 1.7751], ['off', 2], ['oo', 0], ['ooo', 0], ['o33', 0], ['ooooooo', 0]]) { await put(B, sig); const w = await where(B); left.push({ sig, home: w.home, v: hasView(w.address), line: w.line, want: line }); }
+  ok(left.every((k) => (k.sig === 'ooooooo' ? k.home === 11 : k.home === 0) && !k.v && (!k.want || Math.abs(k.line - k.want) < 1e-3)),
+    'the others open as they did: a handle and a funnel on its shortest closed geodesic, the closed surfaces on their first pair (ooooooo on the top of its tree, and its address now needs no view either)',
+    `(${left.map((k) => `${k.sig}: pair ${k.home}${k.want ? ', the line ' + k.line.toFixed(4) : ''}${k.v ? ', a view in its address' : ''}`).join('; ')})`);
+  // the grid: wide pieces 1024, the others 512 as before
+  for (const [sig, want] of [['oof', 1024], ['ooo', 1024], ['off', 1024], ['o33', 512], ['o2', 512]]) { await put(B, sig); grids.push({ sig, want, dye: await grid(B) }); }
+  ok(grids.every((g) => g.dye === g.want), 'the finer grid is for a piece that fills the disc; a smaller one keeps its 512', `(${grids.map((g) => `${g.sig} ${g.dye}`).join(', ')})`);
+  await ctx.close();
+  // a phone keeps its grids
+  ({ ctx, page: B } = await openBare({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=oof'));
+  await rest(B);
+  const ph = await where(B), phDye = await grid(B);
+  await put(B, 'o33');
+  const phDye33 = await grid(B);
+  ok(ph.home === 2 && ph.root === 2 && ph.off < 0.01 && phDye === phDye33 && phDye < 1024, 'on a phone\'s screen oof opens on the same pair, and its grid is the phone\'s own, the one a smaller piece has there', `(pair ${ph.root}; oof ${phDye}, o33 ${phDye33})`);
+  await ctx.close();
+});
 
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');
