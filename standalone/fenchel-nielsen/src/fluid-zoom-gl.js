@@ -778,9 +778,9 @@ export const ZOOM_SPLAT_SHADERS = Object.freeze({
 export function snapZoomWindow(camX, camY, wantSpan, simRes, curSpan = 0) {
   const safeWant = Math.max(0.04, wantSpan);
   let span = curSpan;
-  if (!(span > 0) || safeWant > span * 0.96 || safeWant < span * 0.64) {
-    const step = Math.ceil(3 * Math.log2(safeWant));
-    span = Math.pow(2, step / 3);
+  if (!(span > 0) || safeWant > span * 0.96 || safeWant < span * 0.68) {
+    const step = Math.ceil(4 * Math.log2(safeWant));
+    span = Math.pow(2, step / 4);
   }
   const simDx = span / simRes;
   const ox = Math.round((camX - 0.5 * span) / simDx) * simDx;
@@ -793,8 +793,8 @@ export function snapZoomWindow(camX, camY, wantSpan, simRes, curSpan = 0) {
  */
 export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = false, dyeRes = null, perf = null, staggered = false } = {}) {
   const SIM_RES = isPhone ? 128 : 256;
-  const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : 1024);
-  const DYE_PER_SIM = DYE_RES / SIM_RES; // Exact integer 4
+  const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : 1024;
+  const DYE_PER_SIM = DYE_RES / SIM_RES; // Exact integer (4 on 1024/256, 8 on 2048/256 or 1024/128)
   const PRESSURE_ITERS = isPhone ? 6 : 8;
 
   const emptyVao = gl.createVertexArray();
@@ -1073,11 +1073,13 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
 
   const BLEND_TAU = 0.28;
   const DETAIL_TAU = 0.45;
+  const MIN_DWELL_S = 0.35;
   let valid = false;
   let active = false;
   let blendAlpha = 0;
   let targetBlend = 0;
   let detailTimer = 0;
+  let stateAge = MIN_DWELL_S;
   let domainKey = null;
   let originX = 0;
   let originY = 0;
@@ -1140,6 +1142,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
 
   function advanceBlend(dt) {
     if (!(dt > 0)) return;
+    stateAge = Math.min(10, stateAge + dt);
     const k = 1 - Math.exp(-dt / BLEND_TAU);
     blendAlpha += (targetBlend - blendAlpha) * k;
     if (blendAlpha < 0) blendAlpha = 0;
@@ -1269,6 +1272,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
       blendAlpha = 0;
       targetBlend = 0;
       detailTimer = 0;
+      stateAge = MIN_DWELL_S;
       span = 0;
       domainKey = null;
       lastFbo = null;
@@ -1351,12 +1355,13 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
      * Synchronize the nested child window with the current Euclidean camera (wallpaper, frieze, or rosette).
      * Returns whether the child cascade is active and ready to step/composite.
      */
-    syncWindow(domain, { camX, camY, wantSpan, zoom = 1, dt = 0, parentVelTex, parentDyeTex, parentDyeRes, simTime = 0 }) {
+    syncWindow(domain, { camX, camY, wantSpan, zoom = 1, dt = 0, parentVelTex, parentDyeTex, parentDyeRes, simTime = 0, forceFadeOut = false }) {
       if (!domain || domain.kind !== 'E') {
         active = false;
         valid = false;
         blendAlpha = 0;
         targetBlend = 0;
+        stateAge = MIN_DWELL_S;
         span = 0;
         domainKey = null;
         pendingTransition = null;
@@ -1375,13 +1380,26 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
       const snapped = snapZoomWindow(camX, camY, wantSpan, SIM_RES, sameDomain ? span : 0);
       const childDyeDx = snapped.span / DYE_RES;
       const gain = parentDyeDx / Math.max(1e-7, childDyeDx);
-      if (gain < 1.12 || (zoom <= 1.25 && !domain.rosette && gain < 1.12)) {
+      const wantEnter = !forceFadeOut && gain >= 1.12;
+      const wantStay = !forceFadeOut && (gain >= 0.96 || (zoom > 1.05 && gain >= 0.90) || (stateAge < MIN_DWELL_S && gain >= 0.85));
+      const strongOverride = !forceFadeOut && gain >= 1.45;
+      let wantActive;
+      if (sameDomain && active) {
+        if (targetBlend > 0.001) wantActive = wantStay;
+        else wantActive = wantEnter && (stateAge >= MIN_DWELL_S || strongOverride);
+      } else {
+        wantActive = wantEnter && (domainKey !== domain.key || stateAge >= MIN_DWELL_S || strongOverride);
+      }
+
+      if (!wantActive) {
+        if (targetBlend > 0.001) stateAge = 0;
         targetBlend = 0;
         if (sameDomain && active) {
           advanceBlend(dt);
           if (blendAlpha < 0.005) {
             active = false;
             blendAlpha = 0;
+            stateAge = 0;
             return false;
           }
           return true;
@@ -1391,8 +1409,9 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
         return false;
       }
 
-      const nextBlend = Math.max(0, Math.min(1, (gain - 1.12) / 0.48));
+      const nextBlend = Math.max(0.25, Math.min(1, (gain - 0.96) / 0.64));
       const wasValid = valid;
+      const wasActive = sameDomain && active;
       const prevSpanVal = span;
       const prevOriginX = originX;
       const prevOriginY = originY;
@@ -1410,8 +1429,12 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
         loadDomainSyms(domain);
         blendAlpha = 0;
         detailTimer = 0;
-      } else if (octaveChanged) {
-        detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.25);
+        stateAge = 0;
+      } else {
+        if (!wasActive || targetBlend <= 0.001) stateAge = 0;
+        if (octaveChanged) {
+          detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.25);
+        }
       }
       targetBlend = nextBlend;
       advanceBlend(dt);

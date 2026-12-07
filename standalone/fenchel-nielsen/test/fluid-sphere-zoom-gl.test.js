@@ -228,3 +228,58 @@ test('createFluidSphereZoomGL supports staggered rest warmup and mobile phone gr
   assert.equal(sz.isReady(), true);
   sz.dispose();
 });
+
+test('createFluidSphereZoomGL enforces 1.48/1.24 hysteresis, 0.35s dwell guard, and smooth fadeout without pops', () => {
+  resetFlags();
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const sz = createFluidSphereZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, isPhone: false, dyeRes: 2048 });
+  assert.equal(sz.dyeRes, 2048, 'desktop_high override supports 2048 nested dyeRes');
+  const d222 = buildFluidDomain(makeModel(parseSignature('222')));
+  const cubeTex = { tex: { id: 901 } };
+
+  // Hysteresis enter threshold: 1.44 < 1.48 stays inactive when parentPpt < 1.85
+  assert.equal(sz.syncWindow(d222, { wantHalfR: 0.72, zoom: 1.44, parentPpt: 1.54, parentDyeTex: cubeTex, dt: 1 / 60 }), false);
+  assert.equal(sz.isActive(), false);
+
+  // Crossing enter threshold activates cleanly
+  assert.equal(sz.syncWindow(d222, { wantHalfR: 0.65, zoom: 1.55, parentPpt: 1.90, parentDyeTex: cubeTex, dt: 1 / 60 }), true);
+  assert.equal(sz.isActive(), true);
+  assert.equal(sz.didTransition()?.kind, 'init');
+
+  // Ramp up inside dwell window, then jitter zoom between 1.30 and 1.50 -> must NOT drop or thrash
+  let transitions = 0;
+  for (let i = 0; i < 12; i++) {
+    const z = i % 2 === 0 ? 1.32 : 1.52;
+    assert.equal(sz.syncWindow(d222, { wantHalfR: 0.68, zoom: z, parentPpt: 1.35, parentDyeTex: cubeTex, dt: 1 / 60 }), true);
+    if (sz.didTransition()) transitions++;
+    sz.step({ dt: 1 / 60, parentDyeTex: cubeTex });
+  }
+  assert.equal(transitions, 0, 'hysteresis + dwell prevent child-drop/child-init thrashing on boundary jitter');
+  assert.equal(sz.isActive(), true);
+  assert.ok(sz.blendWeight() > 0.3);
+
+  // Even during zoom-out below exit threshold, min dwell (0.35s) holds active briefly then fades smoothly without abrupt pop
+  for (let i = 0; i < 6; i++) {
+    assert.equal(sz.syncWindow(d222, { wantHalfR: 1.0, zoom: 1.05, parentPpt: 0.9, parentDyeTex: cubeTex, dt: 1 / 60 }), true);
+    sz.step({ dt: 1 / 60, parentDyeTex: cubeTex });
+  }
+  assert.equal(sz.isActive(), true, 'dwell + smooth fadeout prevents immediate frame-1 drop');
+
+  let sawAbrupt = false;
+  let fadeSteps = 0;
+  for (let i = 0; i < 240 && sz.isActive(); i++) {
+    sz.syncWindow(d222, { wantHalfR: 1.0, zoom: 1.0, parentPpt: 0.9, parentDyeTex: cubeTex, dt: 1 / 60 });
+    const tr = sz.didTransition();
+    if (tr && tr.abrupt) sawAbrupt = true;
+    sz.step({ dt: 1 / 60, parentDyeTex: cubeTex });
+    fadeSteps++;
+  }
+  assert.equal(sz.isActive(), false, 'fades out to inactive cleanly');
+  assert.equal(sz.blendWeight(), 0, 'blendWeight settles cleanly at 0');
+  assert.ok(fadeSteps > 30, `smooth fadeout spans ${fadeSteps} frames rather than snapping off`);
+  assert.equal(sawAbrupt, false, 'smooth crossfade never marks transition abrupt');
+
+  sz.dispose();
+  resetFlags();
+});

@@ -216,9 +216,14 @@ test('createFluidGL lazily activates nested zoom solver on zoomed 3*3 wallpaper 
     assert.equal(env.events.drawsByTag.get('ZOOM_PRESSURE_FS'), 8);
     assert.equal(env.events.drawsByTag.get('ZOOM_MACCORMACK_DYE_FS'), 1);
 
-    // Zooming back out to 1x disables the nested child solver cleanly
+    // Zooming back out to 1x fades out the nested child solver smoothly (dwell + crossfade) without popping
     assert.equal(f.render({ W: 1200, H: 900, dpr: 2, chart: 'disc', zoom: 1.0, picToDom: { kind: 'E', Vi: idVi }, dark: true }), true);
-    assert.equal(f.stats().zoomActive, false);
+    assert.equal(f.stats().zoomActive, true, 'dwell + smooth crossfade keeps child active initially');
+    for (let i = 0; i < 160 && f.stats().zoomActive; i++) {
+      assert.equal(f.step(1 / 60), true);
+      assert.equal(f.render({ W: 1200, H: 900, dpr: 2, chart: 'disc', zoom: 1.0, picToDom: { kind: 'E', Vi: idVi }, dark: true }), true);
+    }
+    assert.equal(f.stats().zoomActive, false, 'nested child solver finishes fading out smoothly');
 
     // Direct dispose releases all 9 programs and 9 FBOs/textures
     const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
@@ -455,6 +460,40 @@ test('fluid-zoom-gl supports staggered warmup, C2 quintic detailWeight/lock, and
     assert.ok(env.events.uniformsByTag.get('ZOOM_VORTICITY_CASCADE_FS').uVelLock >= 0);
 
     zg.dispose();
+  } finally {
+    env.restore();
+  }
+});
+
+test('snapZoomWindow 1/4-octave steps, phone 1024 dyeRes, and dwell+hysteresis guard prevent zoom thrash', () => {
+  const env = createMockWebGL2();
+  try {
+    const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+    const zgPhone = createFluidZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, isPhone: true });
+    assert.equal(zgPhone.dyeRes, 1024, 'phone child zoom solver upgrades default DYE_RES from 512 to 1024');
+    assert.equal(zgPhone.simRes, 128);
+
+    // 1/4-octave snap quantization yields finer span match (~<= 1.19x vs 1.26x)
+    const snapped = snapZoomWindow(0, 0, 1.05, 128, null);
+    assert.ok(snapped.span > 1.0 && snapped.span <= 1.25, `1/4-octave span=${snapped.span}`);
+
+    const d3s3 = buildFluidDomain(makeModel(parseSignature('3*3')));
+    const tex = { attach: (u) => u };
+    assert.equal(zgPhone.syncWindow(d3s3, { camX: 0, camY: 0, wantSpan: 4.3, zoom: 3.0, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 384, dt: 1 / 60 }), true);
+    assert.equal(zgPhone.didTransition()?.kind, 'init');
+
+    // Jitter near boundary within dwell window must keep active with 0 transitions
+    let thrashCount = 0;
+    for (let i = 0; i < 10; i++) {
+      const span = i % 2 === 0 ? 4.5 : 4.2;
+      assert.equal(zgPhone.syncWindow(d3s3, { camX: 0, camY: 0, wantSpan: span, zoom: 1.02, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 384, dt: 1 / 60 }), true);
+      if (zgPhone.didTransition()) thrashCount++;
+      zgPhone.step({ dt: 1 / 60, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 384 });
+    }
+    assert.equal(thrashCount, 0, 'dwell + gain hysteresis hold child window steady without thrashing');
+    assert.equal(zgPhone.isActive(), true);
+
+    zgPhone.dispose();
   } finally {
     env.restore();
   }

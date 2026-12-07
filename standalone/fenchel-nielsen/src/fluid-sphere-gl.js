@@ -851,56 +851,65 @@ ${PEIRCE_LUT_GLSL}
 float tapPhase() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
 }
-void sphereFrame(vec3 p, out vec3 e1, out vec3 e2) {
-  vec3 up = abs(p.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
-  e1 = normalize(cross(up, p));
-  e2 = cross(p, e1);
+vec3 cubeFaceDir(int face, vec2 uv) {
+  vec2 st = uv * 2.0 - 1.0;
+  if (face == 0) return vec3( 1.0, -st.y, -st.x);
+  if (face == 1) return vec3(-1.0, -st.y,  st.x);
+  if (face == 2) return vec3( st.x,  1.0,  st.y);
+  if (face == 3) return vec3( st.x, -1.0, -st.y);
+  if (face == 4) return vec3( st.x, -st.y,  1.0);
+  return vec3(-st.x, -st.y, -1.0);
+}
+void dominantCubeFaceUv(vec3 p, out int face, out vec2 uv) {
+  vec3 ap = abs(p);
+  vec2 st;
+  if (ap.x >= ap.y && ap.x >= ap.z) {
+    if (p.x >= 0.0) { face = 0; st = vec2(-p.z, -p.y) / max(1e-6, p.x); }
+    else            { face = 1; st = vec2( p.z, -p.y) / max(1e-6, -p.x); }
+  } else if (ap.y >= ap.x && ap.y >= ap.z) {
+    if (p.y >= 0.0) { face = 2; st = vec2( p.x,  p.z) / max(1e-6, p.y); }
+    else            { face = 3; st = vec2( p.x, -p.z) / max(1e-6, -p.y); }
+  } else {
+    if (p.z >= 0.0) { face = 4; st = vec2( p.x, -p.y) / max(1e-6, p.z); }
+    else            { face = 5; st = vec2(-p.x, -p.y) / max(1e-6, -p.z); }
+  }
+  uv = st * 0.5 + 0.5;
 }
 vec4 sampleCubeCrisp(vec3 pWorld, float ppt) {
-  vec4 c0 = textureLod(uDyeCube, pWorld, 0.0);
-  if (uFilter != 0 || uDyeFaceRes <= 1.0) return c0;
-  vec3 ap = abs(pWorld);
-  float m = max(ap.x, max(ap.y, ap.z));
-  float h = (1.25 / uDyeFaceRes) * m;
-  vec3 e1, e2;
-  sphereFrame(pWorld, e1, e2);
-  vec4 c1 = textureLod(uDyeCube, normalize(pWorld + h * e1), 0.0);
-  vec4 c2 = textureLod(uDyeCube, normalize(pWorld - h * e1), 0.0);
-  vec4 c3 = textureLod(uDyeCube, normalize(pWorld + h * e2), 0.0);
-  vec4 c4 = textureLod(uDyeCube, normalize(pWorld - h * e2), 0.0);
-  vec4 avg = 0.25 * (c1 + c2 + c3 + c4);
-  vec4 cMin = min(c0, min(min(c1, c2), min(c3, c4)));
-  vec4 cMax = max(c0, max(max(c1, c2), max(c3, c4)));
-  float sharp = mix(0.32, 0.72, smoothstep(0.75, 2.2, ppt));
-  vec4 crisp = clamp(c0 + sharp * (c0 - avg), cMin, cMax);
-  // O(3)-exact intrinsic fine filament cascade when magnified (e.g. *532 / zoomed Stereo/Peirce):
-  // driven solely by O(3)-invariant local scalars (lum, chroma, gradient) & covariant gradient direction.
-  float magFade = smoothstep(1.25, 2.4, ppt);
-  if (magFade > 0.004) {
-    vec4 g1 = c1 - c2;
-    vec4 g2 = c3 - c4;
-    float gMag = length(g1.rgb) + length(g2.rgb) + abs(g1.a) + abs(g2.a);
-    float act = smoothstep(0.03, 0.25, gMag) * magFade;
-    if (act > 0.004) {
-      vec2 gVec = vec2(dot(g1.rgb, vec3(0.3, 0.6, 0.1)) + g1.a, dot(g2.rgb, vec3(0.3, 0.6, 0.1)) + g2.a);
-      float gl2 = dot(gVec, gVec);
-      if (gl2 > 1e-8) {
-        vec2 gDir = gVec * inversesqrt(gl2);
-        vec2 tDir = vec2(-gDir.y, gDir.x);
-        float lum0 = dot(c0.rgb, vec3(0.299, 0.587, 0.114));
-        float chroma = max(c0.r, max(c0.g, c0.b)) - min(c0.r, min(c0.g, c0.b));
-        float octScale = clamp(log2(max(1.0, ppt)), 0.0, 3.0);
-        float w1 = sin(16.0 * lum0 + 9.0 * chroma + 1.4 * uSimTime);
-        float w2 = sin(32.0 * lum0 - 15.0 * chroma - 2.2 * uSimTime);
-        float wave = mix(w1, 0.55 * w1 + 0.55 * w2, smoothstep(0.5, 2.0, octScale));
-        vec3 tanOff = (0.48 * h * act) * (wave * (tDir.x * e1 + tDir.y * e2) + 0.35 * (gDir.x * e1 + gDir.y * e2) * sign(dot(c0.rgb - avg.rgb, vec3(1.0))));
-        vec4 adv = textureLod(uDyeCube, normalize(pWorld + tanOff), 0.0);
-        crisp = clamp(mix(crisp, adv, 0.45 * act), cMin, cMax);
-        if (crisp.a > 0.04) crisp.rgb = clamp(crisp.rgb * (1.0 + 0.10 * wave * act), vec3(0.0), vec3(1.0));
-      }
-    }
-  }
-  return crisp;
+  if (uFilter != 0 || uDyeFaceRes <= 1.0) return clamp(textureLod(uDyeCube, pWorld, 0.0), vec4(0.0), vec4(1.0));
+  int face;
+  vec2 uv;
+  dominantCubeFaceUv(pWorld, face, uv);
+  float res = uDyeFaceRes;
+  vec2 samplePos = uv * res;
+  vec2 texPos1 = floor(samplePos - 0.5) + 0.5;
+  vec2 f = samplePos - texPos1;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+  vec2 w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w12 = w1 + w2;
+  vec2 offset12 = w2 / max(vec2(1e-5), w12);
+  vec2 tc0 = (texPos1 - 1.0) / res;
+  vec2 tc3 = (texPos1 + 2.0) / res;
+  vec2 tc12 = (texPos1 + offset12) / res;
+  float s0 = w0.x * w12.y;
+  float s1 = w12.x * w0.y;
+  float s2 = w12.x * w12.y;
+  float s3 = w12.x * w3.y;
+  float s4 = w3.x * w12.y;
+  vec4 t0 = textureLod(uDyeCube, cubeFaceDir(face, vec2(tc0.x, tc12.y)), 0.0);
+  vec4 t1 = textureLod(uDyeCube, cubeFaceDir(face, vec2(tc12.x, tc0.y)), 0.0);
+  vec4 t2 = textureLod(uDyeCube, cubeFaceDir(face, tc12), 0.0);
+  vec4 t3 = textureLod(uDyeCube, cubeFaceDir(face, vec2(tc12.x, tc3.y)), 0.0);
+  vec4 t4 = textureLod(uDyeCube, cubeFaceDir(face, vec2(tc3.x, tc12.y)), 0.0);
+  vec4 crisp = (s0 * t0 + s1 * t1 + s2 * t2 + s3 * t3 + s4 * t4) / max(1e-5, s0 + s1 + s2 + s3 + s4);
+  vec4 nbMin = min(t2, min(min(t0, t4), min(t1, t3)));
+  vec4 nbMax = max(t2, max(max(t0, t4), max(t1, t3)));
+  vec4 nbAvg = 0.25 * (t0 + t1 + t3 + t4);
+  float sharp = mix(0.24, 0.50, smoothstep(0.75, 2.2, ppt));
+  crisp = clamp(crisp + sharp * (t2 - nbAvg), nbMin, nbMax);
+  return clamp(crisp, vec4(0.0), vec4(1.0));
 }
 float spherePpt(vec3 pWorld) {
   vec3 ap = abs(pWorld);
@@ -2445,9 +2454,10 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       // moderate spherical symmetry groups (|G| >= 4: 222, *222, 2*2, 332, 432) lift from 96/64 to 128/80
       // so spherical turbulence fidelity matches *432 and *237 while keeping bare sphere / lowTier at base res.
       const G = Array.isArray(domain.group) ? domain.group.length : 1;
+      const hiDesk = !lowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high';
       const wantSimRes = !lowTier && G >= 24
-        ? (isPhone ? 96 : 160)
-        : (!lowTier && G >= 4 ? (isPhone ? 80 : 128) : BASE_SIM_RES);
+        ? (isPhone ? 96 : (hiDesk ? 256 : 160))
+        : (!lowTier && G >= 4 ? (isPhone ? 80 : (hiDesk ? 192 : 128)) : BASE_SIM_RES);
       if (wantSimRes !== SIM_RES) {
         setSimRes(wantSimRes);
         preserve = false;

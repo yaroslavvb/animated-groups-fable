@@ -609,7 +609,7 @@ test('handles E wallpapers, E friezes, S spherical LUTs, and H elementary/half-f
       if (dom.kind === 'S') {
         assert.equal(stNow.sphereSolver, 'cubemap');
         assert.equal(stNow.dyeRes, 1024);
-        assert.equal(stNow.sphereSimFaceRes, dom.group.length >= 24 ? 160 : dom.group.length >= 4 ? 128 : 96);
+        assert.equal(stNow.sphereSimFaceRes, dom.group.length >= 24 ? 256 : dom.group.length >= 4 ? 192 : 96);
         assert.equal(stNow.sphereDyeFaceRes, 512);
       }
 
@@ -2222,6 +2222,42 @@ test('P0-A3/A4/A5: one-time sRGB FBO probe, parallel idle lazy shader warmup, an
     assert.equal(env.events.programsCompiled, progsAfterWarm, 'fallback paths reuse warmed programs with 0 new compiles');
   } finally {
     if (prevPressureKnob !== undefined) setKnob('fluid.pressureIters', prevPressureKnob);
+    resetFlags();
+    clearForcedKnobs();
+    env.restore();
+  }
+});
+
+test('Tier 2 displayFilter:bilinear under perf.governor keeps zoomGL and DYE_RES stable on 3*3', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'perf.governor': true, 'fluid.euclidZoom': true });
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    const m3s3 = makeModel(parseSignature('3*3'));
+    const d3s3 = buildFluidDomain(m3s3);
+    f.setDomain(d3s3, { preserve: false, burst: false });
+    const M0 = picToDomMatrix(m3s3, d3s3);
+
+    // Tier 0 at 8x zoom: child zoomGL active and parent DYE_RES stable
+    for (let i = 0; i < 6; i++) {
+      f.render({ W: 412, H: 915, dpr: 3, chart: 'disc', zoom: 8.0, picToDom: M0 });
+      f.step(1 / 60, { tier: 0 });
+    }
+    const stTier0 = f.stats();
+    assert.equal(stTier0.zoomActive, true, 'zoomGL active at 8x on 3*3');
+    const dyeBefore = stTier0.dyeRes;
+
+    // Tier 2 (fluid.displayFilter='bilinear' while fluid.stepRate=1): must keep zoomGL active and DYE_RES unchanged (no 384<->256 thrash)
+    forceKnobs({ 'fluid.displayFilter': 'bilinear', 'fluid.stepRate': 1 });
+    f.render({ W: 412, H: 915, dpr: 3, chart: 'disc', zoom: 8.0, picToDom: M0, displayFilter: 'bilinear' });
+    f.step(1 / 60, { tier: 2 });
+    const stTier2 = f.stats();
+    assert.equal(stTier2.zoomActive, true, 'Tier 2 keeps zoomGL active when perf.governor is enabled');
+    assert.equal(stTier2.dyeRes, dyeBefore, 'Tier 2 displayFilter:bilinear does not shrink parent DYE_RES under perf.governor');
+  } finally {
     resetFlags();
     clearForcedKnobs();
     env.restore();

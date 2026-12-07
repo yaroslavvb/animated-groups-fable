@@ -916,3 +916,39 @@ test('sphere fluid warmStep compiles TENT_PASS1_FS + TENT_PASS2_FS non-blockingl
   solver.destroy();
   assert.equal(stats.deletedPrograms, stats.programsCompiled);
 });
+
+test('desktop_high sphere uses 256/192 sim face res, Catmull-Rom DISPLAY_FS, and preserves hwMrtWidth=6 for touch/M1', () => {
+  // Shader check: Catmull-Rom cubemap sampling replaces bilinear + un-alpha-coupled wave white washout
+  const dispFs = SPHERE_FLUID_SHADERS.DISPLAY_FS;
+  assert.ok(dispFs.includes('cubeFaceDir') && dispFs.includes('dominantCubeFaceUv') && dispFs.includes('sampleCubeCrisp'));
+  assert.ok(!dispFs.includes('crisp.rgb * (1.0 + 0.10 * wave)'));
+
+  const m432 = makeModel(parseSignature('*432'));
+  const d432 = buildFluidDomain(m432);
+  const m222 = makeModel(parseSignature('222'));
+  const d222 = buildFluidDomain(m222);
+
+  // Desktop high gets 256 (*432) and 192 (222)
+  {
+    const { gl } = createMockSphereGL({ maxDrawBuffers: 8, maxColorAttachments: 8 });
+    const sDesk = createSphereFluidGL(gl, { isPhone: false, isTouch: false, gpuClass: 'desktop_high' });
+    sDesk.setDomain(d432, { preserve: false });
+    assert.equal(sDesk.simFaceRes, 256);
+    sDesk.setDomain(d222, { preserve: false });
+    assert.equal(sDesk.simFaceRes, 192);
+    assert.equal(sDesk.hwMrtWidth, 6);
+    sDesk.destroy();
+  }
+
+  // Touch / Apple7 M1 iPad stays at 160 (*432) / 128 (222) and keeps hwMrtWidth = 6 with RGBA16F/R16F sim formats
+  {
+    const { gl } = createMockSphereGL({ maxDrawBuffers: 8, maxColorAttachments: 8 });
+    const sTouch = createSphereFluidGL(gl, { isPhone: false, isTouch: true, highResTouch: true, gpuClass: 'desktop_high' });
+    sTouch.setDomain(d432, { preserve: false });
+    assert.equal(sTouch.simFaceRes, 160);
+    sTouch.setDomain(d222, { preserve: false });
+    assert.equal(sTouch.simFaceRes, 128);
+    assert.equal(sTouch.hwMrtWidth, 6);
+    sTouch.destroy();
+  }
+});

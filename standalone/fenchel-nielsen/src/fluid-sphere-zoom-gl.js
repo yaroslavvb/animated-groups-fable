@@ -766,7 +766,7 @@ void main() {
       float coreMix = smoothstep(0.24, 0.80, wSum);
       float effRate = isHard > 0.5 ? 0.14 : mix(0.42, 1.55, coreMix);
       float alpha = clamp(1.0 - exp(-wSum * effRate), 0.0, 1.0);
-      vec3 boostedCol = mix(colH.rgb, max(colH.rgb, vec3(0.99)), smoothstep(0.06, 0.36, wSum) * clamp(1.05 * max(0.0, alphaGain - 1.0), 0.0, 0.50));
+      vec3 boostedCol = mix(colH.rgb, max(colH.rgb, vec3(0.99)), smoothstep(0.06, 0.36, wSum) * clamp(0.35 * max(0.0, alphaGain - 1.0), 0.0, 0.14));
       vec3 srcRgb = clamp(boostedCol, 0.0, 1.0) * alpha;
       cur.rgb = clamp(srcRgb + cur.rgb * (1.0 - alpha), 0.0, 1.0);
       cur.a = clamp(alpha + cur.a * (1.0 - alpha), 0.0, 1.0);
@@ -845,10 +845,10 @@ function maxAbsDiff3(A, B) {
  */
 export function createFluidSphereZoomGL(
   gl,
-  { velFmt, dyeFmt, scalarFmt, lutFmt = null, isPhone = false, emptyVao = null, perf = null, staggered = false } = {},
+  { velFmt, dyeFmt, scalarFmt, lutFmt = null, isPhone = false, dyeRes = null, emptyVao = null, perf = null, staggered = false } = {},
 ) {
   const SIM_RES = isPhone ? 128 : 192;
-  const DYE_RES = isPhone ? 512 : 1024;
+  const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : 1024);
   const PRESSURE_ITERS = isPhone ? 10 : 14;
 
   const ownsVao = !emptyVao;
@@ -1169,10 +1169,17 @@ export function createFluidSphereZoomGL(
   if (!hasParallelCompile && !staggered) finalizeBatch(false);
 
   const DETAIL_TAU = 0.45;
+  const ENTER_ZOOM = 1.48;
+  const EXIT_ZOOM = 1.24;
+  const ENTER_PPT = 1.85;
+  const EXIT_PPT = 1.60;
+  const MIN_DWELL_S = 0.35;
   let valid = false;
   let active = false;
   let blendAlpha = 0;
+  let targetBlend = 0;
   let detailTimer = 0;
+  let stateAge = MIN_DWELL_S;
   let domainKey = null;
   let curHalfR = 0;
   let curB = I3.slice();
@@ -1313,7 +1320,7 @@ export function createFluidSphereZoomGL(
     isSplatReady: () => !!(splatVelP && splatDyeP),
     pollReady,
     warmStep,
-    isActive: () => ready && active && valid,
+    isActive: () => ready && active && valid && (blendAlpha >= 0.005 || targetBlend > 0.001),
     blendWeight: () => (ready && active && valid ? blendAlpha : 0),
     detailWeight: () => (ready && active && valid ? detailWeightNow() : 0),
     halfR: () => curHalfR,
@@ -1336,7 +1343,9 @@ export function createFluidSphereZoomGL(
       valid = false;
       active = false;
       blendAlpha = 0;
+      targetBlend = 0;
       detailTimer = 0;
+      stateAge = MIN_DWELL_S;
       curHalfR = 0;
       curB = I3.slice();
       domainKey = null;
@@ -1439,63 +1448,92 @@ export function createFluidSphereZoomGL(
       parentDyeTex = null,
       simTime = 0,
       dt = 1 / 60,
+      forceFadeOut = false,
     } = {}) {
       if (!flag('fluid.sphereZoom') || !domain || domain.kind !== 'S') {
         active = false;
+        valid = false;
         blendAlpha = 0;
+        targetBlend = 0;
         detailTimer = 0;
+        stateAge = MIN_DWELL_S;
         return false;
       }
       if (!pollReady()) {
         active = false;
         blendAlpha = 0;
+        targetBlend = 0;
         detailTimer = 0;
         return false;
       }
 
-      const wantActive = zoom >= 1.5 || parentPpt > 1.60;
       const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 1 / 60));
       const rampStep = safeDt > 0 ? 1 - Math.exp(-safeDt / SPHERE_ZOOM_TAU_S) : 0;
+      stateAge = Math.min(10, stateAge + safeDt);
+
+      const sameDomain = valid && domainKey === domain.key;
+      const wantEnter = !forceFadeOut && (zoom >= ENTER_ZOOM || parentPpt > ENTER_PPT);
+      const wantStay = !forceFadeOut && (zoom >= EXIT_ZOOM || parentPpt > EXIT_PPT);
+      const strongOverride = !forceFadeOut && (zoom >= 2.1 || parentPpt > 2.2);
+
+      let wantActive;
+      if (sameDomain && active) {
+        if (targetBlend > 0.5) {
+          wantActive = wantStay || (stateAge < MIN_DWELL_S && !forceFadeOut);
+        } else {
+          wantActive = wantEnter && (stateAge >= MIN_DWELL_S || strongOverride);
+        }
+      } else {
+        wantActive = wantEnter && (domainKey !== domain.key || stateAge >= MIN_DWELL_S || strongOverride);
+      }
 
       if (!wantActive) {
-        if (valid && active && domainKey === domain.key && blendAlpha > 0.002) {
+        if (sameDomain && active && blendAlpha > 0.005) {
+          if (targetBlend > 0.5) stateAge = 0;
+          targetBlend = 0;
           blendAlpha = Math.max(0, blendAlpha - blendAlpha * rampStep);
           detailTimer = Math.max(0, detailTimer - safeDt);
-          if (blendAlpha <= 0.002) {
+          if (blendAlpha <= 0.005) {
             blendAlpha = 0;
+            targetBlend = 0;
             detailTimer = 0;
             active = false;
             valid = false;
+            stateAge = 0;
             return false;
           }
-        } else {
-          blendAlpha = 0;
-          detailTimer = 0;
-          active = false;
-          return false;
+          return true;
         }
+        blendAlpha = 0;
+        targetBlend = 0;
+        detailTimer = 0;
+        active = false;
+        return false;
       }
 
       const nextB = Array.isArray(B) && B.length === 9 ? B.slice() : I3.slice();
-      const sameDomain = valid && domainKey === domain.key;
-      const nextHalfR = wantActive ? snapSphereSpan(wantHalfR, sameDomain ? curHalfR : 0) : curHalfR;
+      const nextHalfR = snapSphereSpan(wantHalfR, sameDomain ? curHalfR : 0);
 
       if (domainKey !== domain.key) uploadAndBakeFold(domain);
 
       const coldInit = !sameDomain || !(curHalfR > 0);
+      const wasActive = sameDomain && active;
       const octaveChanged = sameDomain && Math.abs(nextHalfR - curHalfR) > 1e-6;
       const needReproject = coldInit || octaveChanged || maxAbsDiff3(curB, nextB) > 1e-6;
 
       if (coldInit) {
         blendAlpha = 0;
         detailTimer = 0;
-      } else if (octaveChanged) {
-        detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.25);
+        stateAge = 0;
+      } else {
+        if (!wasActive || targetBlend <= 0.5) stateAge = 0;
+        if (octaveChanged) {
+          detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.25);
+        }
       }
-      if (wantActive) {
-        blendAlpha = blendAlpha + (1 - blendAlpha) * rampStep;
-        detailTimer = Math.min(DETAIL_TAU, detailTimer + safeDt);
-      }
+      targetBlend = 1;
+      blendAlpha = blendAlpha + (1 - blendAlpha) * rampStep;
+      detailTimer = Math.min(DETAIL_TAU, detailTimer + safeDt);
 
       const prevHalfR = curHalfR;
       const prevB = curB;
@@ -1540,6 +1578,22 @@ export function createFluidSphereZoomGL(
       pressureIters = undefined,
     } = {}) {
       if (!ready || !active || !valid || !(curHalfR > 0)) return false;
+      const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 1 / 60));
+      if (safeDt > 0) {
+        const rampStep = 1 - Math.exp(-safeDt / SPHERE_ZOOM_TAU_S);
+        blendAlpha = Math.max(0, Math.min(1, blendAlpha + (targetBlend - blendAlpha) * rampStep));
+        detailTimer = targetBlend > 0.5
+          ? Math.min(DETAIL_TAU, detailTimer + safeDt)
+          : Math.max(0, detailTimer - safeDt);
+        stateAge = Math.min(10, stateAge + safeDt);
+        if (targetBlend <= 0.001 && blendAlpha <= 0.005) {
+          blendAlpha = 0;
+          active = false;
+          valid = false;
+          stateAge = 0;
+          return false;
+        }
+      }
       gl.disable(gl.SCISSOR_TEST);
       gl.disable(gl.BLEND);
       gl.disable(gl.DEPTH_TEST);
@@ -1766,7 +1820,9 @@ export function createFluidSphereZoomGL(
       valid = false;
       active = false;
       blendAlpha = 0;
+      targetBlend = 0;
       detailTimer = 0;
+      stateAge = MIN_DWELL_S;
       lastFbo = null;
       pendingTransition = null;
     },
