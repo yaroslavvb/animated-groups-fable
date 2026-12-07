@@ -2505,6 +2505,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       motionAlpha = 0,
       tier = 0,
       gpuClass = undefined,
+      swipeFast = false,
+      zooming = false,
       forceStep = false,
     } = {}) {
       if (!currentDomain) return false;
@@ -2512,8 +2514,13 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const mAlpha = surrogateOn && Number.isFinite(motionAlpha) ? Math.max(0, Math.min(1, motionAlpha)) : 0;
       const tierNow = Number.isFinite(tier) ? Math.max(0, Math.round(tier)) : 0;
       const gpuClassNow = gpuClass || glGpuClass;
+      const isZooming = !!zooming;
+      const isSwipeFast = !isZooming && !!swipeFast;
       const disableTier0Surrogate = gpuClassNow === 'desktop_high' && tierNow === 0;
-      const surrogateActive = surrogateOn && ((!disableTier0Surrogate && mAlpha > 0.28) || tierNow >= 1);
+      const surrogateActive = surrogateOn && !isZooming && (
+        (!disableTier0Surrogate && (mAlpha > 0.28 || (isSwipeFast && mAlpha > 0.15)))
+        || tierNow >= 1
+      );
       if (surrogateActive && !forceStep && (surrogateTick++ & 1) === 1) {
         surrogateAccumDt = Math.min(1 / 20, surrogateAccumDt + dt);
         if (splats && splats.length) {

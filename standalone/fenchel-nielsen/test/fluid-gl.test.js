@@ -2322,3 +2322,124 @@ test('fluid.swipeSurrogate halves 2D PDE work during fast swipes, preserves spla
     env.restore();
   }
 });
+
+test('phone & mobile_mid temporal consistency: tier flips emit 0 quality-switch/render-res pops, slow shutter keeps 1x catmull, multi-cusp uses half cadence, sphere uses swipeSurrogate, and cold child warmup defers during touch', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const filterCalls = [];
+  let texCreates = 0;
+  let texDeletes = 0;
+  const origU1i = env.gl.uniform1i;
+  const origCreateTex = env.gl.createTexture;
+  const origDeleteTex = env.gl.deleteTexture;
+  env.gl.uniform1i = (loc, v) => {
+    if (loc && loc.name === 'uFilter') filterCalls.push(v);
+    origU1i(loc, v);
+  };
+  env.gl.createTexture = () => { texCreates++; return origCreateTex(); };
+  env.gl.deleteTexture = (t) => { texDeletes++; origDeleteTex(t); };
+
+  try {
+    // Emulate phone viewport (443x848, pointer: coarse -> isPhone=true, isTouch=true)
+    globalThis.screen = { width: 443, height: 848 };
+    globalThis.window = { innerWidth: 443, innerHeight: 848, matchMedia: () => ({ matches: true }) };
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'perf.governor': true, 'fluid.fastDisplay': true, 'fluid.fastShutter': true, 'fluid.hypZoom': true, 'fluid.sphereZoom': true, 'fluid.swipeSurrogate': true, 'fluid.motionSurrogate': true });
+
+    const f = createFluidGL(env.overlayCanvas, { gpuClass: 'mobile_mid' });
+    f.setVisible(true);
+    assert.equal(f.stats().isPhone, true);
+
+    const m3333 = makeModel(parseSignature('3333'));
+    const d3333 = buildFluidDomain(m3333);
+    f.setDomain(d3333, { preserve: false, burst: false });
+    const M0 = picToDomMatrix(m3333, d3333);
+    const M1 = { kind: 'H', M: [1.03, 0.01, 0.14, 0.01, 1.01, 0.05, 0.14, 0.05, 1.04], flip: false };
+
+    // 1. mobile_mid Tier 0 -> 1 -> 2 -> 0 keeps area, bloomLevels (2 on phone), and static displayFilter ('catmull') constant
+    f.render({ W: 870, H: 1666, dpr: 2.44, chart: 'disc', picToDom: M0, tier: 0 });
+    const fm0 = f.getFidelityMetrics();
+    assert.equal(fm0.bloomLevels, 2);
+    assert.equal(fm0.displayFilter, 'catmull');
+    f.consumeTransitions();
+
+    for (const trTier of [1, 2, 0]) {
+      setKnob('fluid.displayFilter', trTier === 2 ? 'bilinear' : 'catmull');
+      f.render({ W: 870, H: 1666, dpr: 2.44, chart: 'disc', picToDom: M0, tier: trTier });
+      const fm = f.getFidelityMetrics();
+      assert.equal(fm.wPx * fm.hPx, fm0.wPx * fm0.hPx, `mobile_mid Tier ${trTier} keeps render resolution constant`);
+      assert.equal(fm.bloomLevels, 2, `mobile_mid phone Tier ${trTier} keeps bloomLevels=2`);
+      assert.equal(fm.displayFilter, 'catmull', `mobile_mid Tier ${trTier} keeps resting displayFilter=catmull`);
+      const kinds = f.consumeTransitions().map((x) => x.kind);
+      assert.equal(kinds.includes('quality-switch'), false, `Tier ${trTier} must emit 0 quality-switch transitions`);
+      assert.equal(kinds.includes('render-res'), false, `Tier ${trTier} must emit 0 render-res transitions`);
+    }
+    setKnob('fluid.displayFilter', 'catmull');
+
+    // 2. Slow phone shutter (mAlpha=0.08, !movingTouch) keeps shutScale=1.0 and uFilter=0 (catmull);
+    //    fast touch swipe eases shutScale toward 0.67 and restores on coast with 0 texture reallocations.
+    // Establish steady rest state at 443x443 first (staticUvStreak >= 1 pre-allocates 1.0x shut FBOs + bloom)
+    f.render({ W: 443, H: 443, dpr: 2, chart: 'disc', picToDom: M0, tier: 0 });
+    f.render({ W: 443, H: 443, dpr: 2, chart: 'disc', picToDom: M0, tier: 0 });
+    setFlags({ 'fluid.hypZoom': false });
+    const texCreatedBeforeSwipe = texCreates;
+    const texDeletedBeforeSwipe = texDeletes;
+    filterCalls.length = 0;
+    f.render({ W: 443, H: 443, dpr: 2, chart: 'disc', picToDom: M1, before: M0, open: 1.5, taps: 3, movingTouch: false, motionAlpha: 0.08, tier: 0 });
+    assert.equal(f.stats().shutScale, 1.0, 'slow phone shutter keeps full 1.0 shutScale');
+    assert.equal(filterCalls[filterCalls.length - 1], 0, 'slow phone shutter at Tier 0 keeps Catmull-Rom (uFilter=0)');
+
+    for (let k = 0; k < 6; k++) {
+      f.render({ W: 443, H: 443, dpr: 2, chart: 'disc', picToDom: M1, before: M0, open: 2.0, taps: 6, movingTouch: true, motionAlpha: 0.85, tier: 0 });
+    }
+    assert.ok(f.stats().shutScale < 0.78 && f.stats().shutScale >= 0.66, `fast touch eases shutScale toward 0.67 (got ${f.stats().shutScale})`);
+    for (let k = 0; k < 12; k++) {
+      f.render({ W: 443, H: 443, dpr: 2, chart: 'disc', picToDom: M1, before: M0, open: 1.5, taps: 4, movingTouch: false, motionAlpha: 0.25, tier: 0 });
+    }
+    assert.equal(f.stats().shutScale, 1.0, 'coast restores phone shutScale smoothly to 1.0');
+    assert.equal(texCreates, texCreatedBeforeSwipe, '0 shut FBO allocations across phone swipe');
+    assert.equal(texDeletes, texDeletedBeforeSwipe, '0 shut FBO deletions across phone swipe');
+
+    // 3. Cold child-zoom shader warmup defers during activeMovingTouch on zoomed domain
+    setFlags({ 'fluid.hypZoom': true });
+    f.render({ W: 443, H: 443, dpr: 2, chart: 'disc', zoom: 4.0, picToDom: M0, movingTouch: true, motionAlpha: 0.85, tier: 0 });
+    assert.equal(f.stats().hypZoomActive, false, 'cold child-zoom shader warmup defers while activeMovingTouch=true');
+
+    // 4. Multi-cusp orbifold (*∞∞∞, 3 cusps) on phone defaults to half cadence at Tier 0
+    const mCusp = makeModel(parseSignature('*∞∞∞'));
+    const dCusp = buildFluidDomain(mCusp);
+    f.setDomain(dCusp, { preserve: false, burst: false });
+    const Mc = picToDomMatrix(mCusp, dCusp);
+    f.step(1 / 60, { tier: 0, movingTouch: false, motionAlpha: 0 });
+    f.render({ W: 443, H: 443, dpr: 2, chart: 'disc', picToDom: Mc, movingTouch: false, tier: 0 });
+    assert.equal(f.stats().cuspCadence, 'half', 'phone multi-cusp orbifold uses round-robin half cadence at Tier 0');
+
+    // 5. Spherical fluid (*432) engages swipeSurrogate on fast phone swipe and keeps zooming unaffected
+    const mS = makeModel(parseSignature('*432'));
+    const dS = buildFluidDomain(mS);
+    f.setDomain(dS, { preserve: false, burst: false });
+    const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    f.step(1 / 60, { tier: 0, gpuClass: 'mobile_mid', motionAlpha: 0, swipeFast: false, zooming: false });
+    const drawsStart = env.events.drawArraysCalls;
+    for (let i = 0; i < 4; i++) {
+      f.step(1 / 60, { tier: 0, gpuClass: 'mobile_mid', motionAlpha: 0.5, swipeFast: true, zooming: false });
+    }
+    const swipeDrawsS = env.events.drawArraysCalls - drawsStart;
+    const drawsFullStart = env.events.drawArraysCalls;
+    for (let i = 0; i < 4; i++) {
+      f.step(1 / 60, { tier: 0, gpuClass: 'mobile_mid', motionAlpha: 0.5, swipeFast: true, zooming: true });
+    }
+    const zoomDrawsS = env.events.drawArraysCalls - drawsFullStart;
+    assert.ok(swipeDrawsS < zoomDrawsS, `sphere swipeSurrogate cuts drawArrays calls (${swipeDrawsS} vs ${zoomDrawsS})`);
+    f.render({ W: 443, H: 443, dpr: 2, chart: 'globe', picToDom: { kind: 'S', view: I }, tier: 0 });
+  } finally {
+    globalThis.window = prevWin;
+    globalThis.screen = prevScreen;
+    setKnob('fluid.displayFilter', 'catmull');
+    resetFlags();
+    clearForcedKnobs();
+    env.restore();
+  }
+});

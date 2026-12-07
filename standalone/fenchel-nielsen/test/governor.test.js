@@ -1129,3 +1129,75 @@ test('mobile_mid early warmup gate: PowerVR DXT / Mali-G715 step down in 20-30 a
     }
   }
 });
+
+test('mobile_mid anti-ping-pong: reactive drops respect cooldownUntil & latch on noteRest(), and hardWorkloads caps learned tier at 1', () => {
+  resetFlags();
+  registerStandardKnobs({ baseIters: 10 });
+
+  for (const renderer of [
+    'ANGLE (Imagination Technologies, PowerVR DXT-48-1536, OpenGL ES 3.2)',
+    'ANGLE (Google Inc. (Imagination Technologies), ANGLE (Imagination Technologies Vulkan 1.4.317 (PowerVR C-Series CXTP-48-1536)))',
+    'ANGLE (ARM, Mali-G715, OpenGL ES 3.2)',
+  ]) {
+    const gov = createGovernor({
+      renderer,
+      isPhone: true,
+      isTouch: true,
+      search: '',
+      hash: '',
+    });
+    try {
+      const sync = makeMockSync({ by: 'shown' });
+      // 1. Reactive gpu-skips drop 0 -> 1 on *432|globe|jets at t=500
+      gov.noteMotion(500, { workloadKey: '*432|globe|jets', hardMotion: false });
+      sync.add({ frames: 30, shown: 30, skips: 3, inTimeSkips: 3 });
+      assert.equal(gov.sample(500, sync), true);
+      assert.equal(gov.snapshot().tier, 1);
+      assert.equal(gov.snapshot().reason, 'gpu-skips');
+      assert.equal(gov.snapshot().latched, false);
+
+      // Brief rest 650ms later is STILL inside 20s cooldownUntil -> noteRest() must NOT ping-pong back to Tier 0!
+      assert.equal(gov.noteRest(1300), false, `${renderer}: noteRest inside reactive cooldown must not ping-pong to Tier 0`);
+      assert.equal(gov.snapshot().tier, 1);
+
+      // Past 20s cooldown (or calm recovery), simulate second reactive drop -> Tier 2 & latched = true
+      let dropped2 = false;
+      let t = 2000;
+      for (let i = 0; i < 6 && !dropped2; i++) {
+        sync.add({ frames: 30, shown: 30, skips: 4, inTimeSkips: 4 });
+        if (gov.sample(t, sync)) dropped2 = true;
+        t += 500;
+      }
+      assert.equal(dropped2, true);
+      assert.equal(gov.snapshot().tier, 2);
+      assert.equal(gov.snapshot().latched, true);
+
+      // Even 120 seconds of rest later, latched governor must NEVER unlatch via noteRest()!
+      gov.noteMotion(t + 100, { workloadKey: '*432|globe|jets', hardMotion: false });
+      assert.equal(gov.noteRest(t + 120000), false, `${renderer}: noteRest must never un-latch a 2-drop latched governor`);
+      assert.equal(gov.snapshot().tier, 2);
+
+      // Learned motion tier is capped at Tier 1 (never 0->2 bilinear snap) after auto reset + clean drop-to-1 + rest
+      gov.setTier('auto');
+      assert.equal(gov.snapshot().tier, 0);
+      assert.equal(gov.snapshot().learnedMotionTier, 0);
+
+      // Learn Tier 2 workload via force rest recovery check -> hardWorkloads caps at Tier 1
+      gov.noteMotion(150000, { workloadKey: '*432|globe|jets', hardMotion: false });
+      sync.add({ frames: 30, shown: 30, skips: 3, inTimeSkips: 3 });
+      assert.equal(gov.sample(150500, sync), true); // tier 1
+      sync.add({ frames: 30, shown: 30, skips: 4, inTimeSkips: 4 });
+      assert.equal(gov.sample(151000, sync), true); // tier 2
+      assert.equal(gov.snapshot().tier, 2);
+      assert.equal(gov.snapshot().learnedMotionTier, 1, 'reactive Tier 2 drop caps learnedMotionTier at 1');
+
+      // Even forced rest keeps learnedMotionTier capped at 1 so next motion never jumps 0 -> 2
+      assert.equal(gov.noteRest(152000, { force: true }), true);
+      assert.equal(gov.snapshot().tier, 0);
+      assert.equal(gov.noteMotion(153000, { workloadKey: '*432|globe|jets', hardMotion: true }), true);
+      assert.equal(gov.snapshot().tier, 1, 'motion-learned must cap at Tier 1 and never snap 0 -> 2');
+    } finally {
+      gov.dispose();
+    }
+  }
+});

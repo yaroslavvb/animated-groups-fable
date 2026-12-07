@@ -192,6 +192,7 @@ export function createFluidLoop(deps) {
 
   // Fluid shutter state (his note of Fri 4 Dec 2026: motion blur on scroll in Fluid & Jets)
   let fluidWas = null;
+  let lastShutHold = null;
   let lastRenderedShut = false;
   const fluidShutLog = { shut: 0, apart: 0, most: 8 };
   const SHUT_MOST = { top: 8, least: 3, late: 0, fine: 0, wait: 240 };
@@ -761,14 +762,14 @@ export function createFluidLoop(deps) {
     }
     const shutterCfg = typeof deps.getMotionShutter === 'function' ? deps.getMotionShutter() : 0;
     const knobCap = knob('fluid.shutterTaps');
-    if (Number.isFinite(knobCap) && knobCap < 2) return null;
-    if (!pic || !p || !(p.openSec > 0) || !(p.stepSec > 1e-6) || shutterCfg <= 0) return null;
+    if (Number.isFinite(knobCap) && knobCap < 2) { lastShutHold = null; return null; }
+    if (!pic || !p || !(p.openSec > 0) || !(p.stepSec > 1e-6) || shutterCfg <= 0) { lastShutHold = null; return null; }
     const exactStep = exactStepForPic(pic, frameMotion);
-    if (!was && exactStep === null) return null;
+    if (!was && exactStep === null) { lastShutHold = null; return null; }
     const zoomDrift = was ? Math.abs(Math.log(zoom / Math.max(1e-6, was.zoom))) : 0;
     // Keep discrete un-interpolated zoom steps unblurred, while letting continuous pinch+pan run pan/rotation blur.
     const allowSimulZoomPan = exactStep !== null && zoomDrift < 0.12;
-    if (was && (was.key !== fluidDomainKey || was.chart !== chartKind || was.uhp !== uhpAngle || (was.zoom !== zoom && !allowSimulZoomPan) || was.W !== W || was.H !== H)) return null;
+    if (was && (was.key !== fluidDomainKey || was.chart !== chartKind || was.uhp !== uhpAngle || (was.zoom !== zoom && !allowSimulZoomPan) || was.W !== W || was.H !== H)) { lastShutHold = null; return null; }
     const gapMs = was ? (at - was.at) : 0;
     // Allow single late frames up to 200 ms with clamped exposure instead of flashing an unblurred mid-scroll frame.
     // When exactStep is provided, before comes from this frame's exact step delta so startup/shader-warmup gaps stay blurred.
@@ -795,7 +796,7 @@ export function createFluidLoop(deps) {
         before = { kind: 'E', Vi: pic.Vi, travel: 0 };
       }
     }
-    if (!before) { fluidShutLog.apart++; return null; }
+    if (!before) { fluidShutLog.apart++; lastShutHold = null; return null; }
     if (pic.kind === 'E') {
       before = { ...before, riemannView: was ? was.riemannView : null, lpPanY: was ? was.lpPanY : lpPanY };
     }
@@ -805,13 +806,45 @@ export function createFluidLoop(deps) {
     const px = (before.travel * (pic.kind === 'E' ? (disc && Number.isFinite(disc.scaleE) ? disc.scaleE : 1) : ((disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H))) + camPx) * open;
     lastFramePx = open > 0 ? px / open : 0;
     const fastShut = !!flag('fluid.fastShutter');
-    if (!(px >= (fastShut ? 1.0 : 0.75))) return null;
+    const holding = !!(frameMotion && frameMotion.holding);
+    if (!(px >= (fastShut ? 1.0 : 0.75))) {
+      if (
+        holding
+        && lastShutHold
+        && lastShutHold.key === fluidDomainKey
+        && lastShutHold.chart === chartKind
+        && lastShutHold.uhp === uhpAngle
+        && lastShutHold.zoom === zoom
+        && lastShutHold.W === W
+        && lastShutHold.H === H
+        && lastShutHold.picKind === pic.kind
+        && lastShutHold.px >= 4.0
+        && (at - lastShutHold.at) <= 48
+        && lastShutHold.beats < 2
+      ) {
+        lastShutHold.beats++;
+        const decay = lastShutHold.beats === 1 ? 0.85 : 0.60;
+        const holdOpen = lastShutHold.open * decay;
+        const holdPx = lastShutHold.px * decay;
+        lastFramePx = holdOpen > 0 ? holdPx / holdOpen : 0;
+        fluidShutLog.shut++;
+        fluidWas.shut = true;
+        return { before: lastShutHold.before, open: holdOpen, taps: lastShutHold.taps };
+      }
+      lastShutHold = null;
+      return null;
+    }
     const cap = Number.isFinite(knobCap) ? Math.min(fluidShutLog.most, knobCap) : fluidShutLog.most;
     const taps = fastShut
       ? Math.max(2, Math.min(isPhoneGl ? Math.min(cap, 6) : cap, Math.ceil(px / 2.2)))
       : Math.max(2, Math.min(cap, Math.max(3, Math.ceil(px / 3))));
     fluidShutLog.shut++;
     fluidWas.shut = true;
+    if (holding) {
+      lastShutHold = { key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, zoom, W, H, picKind: pic.kind, at, before, open, taps, px, beats: 0 };
+    } else {
+      lastShutHold = null;
+    }
     return { before, open, taps };
   }
 
@@ -973,6 +1006,7 @@ export function createFluidLoop(deps) {
     lastDomainKeyChangeFrame = -999;
     clearDeferredDomain();
     fluidWas = null;
+    lastShutHold = null;
     lastRenderedShut = false;
     clearTimeout(zoomSettleTimer);
     zoomSettleTimer = 0;
@@ -1023,6 +1057,7 @@ export function createFluidLoop(deps) {
       lastDomainKeyChangeFrame = -999;
       clearDeferredDomain();
       fluidWas = null;
+      lastShutHold = null;
       lastRenderedShut = false;
       clearTimeout(zoomSettleTimer);
       zoomSettleTimer = 0;
@@ -1055,6 +1090,7 @@ export function createFluidLoop(deps) {
       lastSeenDomainKey = '';
       clearDeferredDomain();
       fluidWas = null;
+      lastShutHold = null;
       lastRenderedShut = false;
       clearTimeout(zoomSettleTimer);
       zoomSettleTimer = 0;

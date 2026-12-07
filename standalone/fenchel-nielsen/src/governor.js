@@ -348,6 +348,7 @@ export function createGovernor(opts = {}) {
   let curWorkloadKey = '';
   let lastMotionAt = -Infinity;
   let anticipatedDuringMotion = false;
+  let motionOnlyDrop = false;
 
   function clearRing() {
     ringHead = 0;
@@ -459,6 +460,7 @@ export function createGovernor(opts = {}) {
     clearRing();
     calmFrames = 0;
     recentGpuSkipPct = 0;
+    motionOnlyDrop = false;
 
     if (parsed.mode === 'manual') {
       mode = 'manual';
@@ -479,6 +481,7 @@ export function createGovernor(opts = {}) {
     suppressUntil = -Infinity;
     hardWorkloads.clear();
     anticipatedDuringMotion = false;
+    motionOnlyDrop = false;
     const autoReason = (gpuInfo.gpuClass === 'mobile_mid' || gpuInfo.gpuClass === 'desktop_igpu') ? 'auto-reset' : null;
     const st = resolveAutoState(autoReason);
     tier = st.tier;
@@ -643,6 +646,7 @@ export function createGovernor(opts = {}) {
       const nextTier = tier + 1;
       const extreme = nextTier > gpuInfo.maxTier;
       tier = nextTier;
+      motionOnlyDrop = false;
       transitions++;
       dropCount++;
       cooldownUntil = ts + (dropCount >= C.LATCH_DROPS ? C.COOLDOWN_DROP2_MS : C.COOLDOWN_DROP1_MS);
@@ -650,7 +654,9 @@ export function createGovernor(opts = {}) {
       reason = extreme ? 'gpu-skips-extreme' : (byShown ? 'gpu-skips' : (clockTriggered && !gpuTriggered ? 'clock-skips' : 'handover-skips'));
       if (curWorkloadKey) {
         const prevLearned = hardWorkloads.get(curWorkloadKey) || 0;
-        if (tier > prevLearned) hardWorkloads.set(curWorkloadKey, tier);
+        const learnedCap = Math.min(1, gpuInfo.maxTier);
+        const nextLearned = Math.min(tier, learnedCap);
+        if (nextLearned > prevLearned) hardWorkloads.set(curWorkloadKey, nextLearned);
       }
       clearRing();
       calmFrames = 0;
@@ -696,6 +702,7 @@ export function createGovernor(opts = {}) {
     clearRing();
     calmFrames = 0;
     recentGpuSkipPct = 0;
+    motionOnlyDrop = false;
     const st = resolveAutoState();
     tier = st.tier;
     mode = st.mode;
@@ -726,6 +733,7 @@ export function createGovernor(opts = {}) {
     const predicted = (ctx && ctx.hardMotion && (isPhone || touchActive || gpuInfo.gpuClass === 'desktop_igpu')) ? Math.min(gpuInfo.maxTier, Math.max(1, ctx.hardTier || 1)) : 0;
     const wantTier = Math.min(gpuInfo.maxTier, Math.max(learned, predicted));
     if (wantTier > tier) {
+      if (tier === gpuInfo.floorTier && dropCount === 0) motionOnlyDrop = true;
       tier = wantTier;
       anticipatedDuringMotion = true;
       transitions++;
@@ -749,14 +757,19 @@ export function createGovernor(opts = {}) {
     if (mode === 'manual' || mode === 'locked' || flag('perf.governor') !== true) return false;
     if (tier <= gpuInfo.floorTier) return false;
     const ts = Number.isFinite(t) ? t : nowFn();
+    if (!force && latched) return false;
+    if (!force && !motionOnlyDrop && ts < cooldownUntil) return false;
     if (!force && lastMotionAt > -Infinity && ts - lastMotionAt < C.REST_RECOVER_MS) return false;
 
     if (curWorkloadKey) {
       const prevLearned = hardWorkloads.get(curWorkloadKey) || 0;
-      if (tier > prevLearned) hardWorkloads.set(curWorkloadKey, tier);
+      const learnedCap = Math.min(1, gpuInfo.maxTier);
+      const nextLearned = Math.min(tier, learnedCap);
+      if (nextLearned > prevLearned) hardWorkloads.set(curWorkloadKey, nextLearned);
     }
     tier = gpuInfo.floorTier;
     anticipatedDuringMotion = false;
+    motionOnlyDrop = false;
     transitions++;
     reason = 'rest-recovery';
     clearRing();
@@ -795,6 +808,7 @@ export function createGovernor(opts = {}) {
     mode = st.mode;
     reason = st.reason;
     anticipatedDuringMotion = false;
+    motionOnlyDrop = false;
     clearRing();
     calmFrames = 0;
     if (tier !== prevTier) {

@@ -508,3 +508,78 @@ test('fluid-loop engages fluidShutter from frame 1 and across >200 ms warmup gap
     env.restore();
   }
 });
+
+test('fluidShutter carries forward decayed shutter blur across <=2 empty polling beats while holding', () => {
+  const env = createShutterMockEnv();
+  const prevPerf = globalThis.performance;
+  let fakeNow = 500;
+  globalThis.performance = { now: () => fakeNow };
+  try {
+    resetFlags();
+    const m = makeModel(parseSignature('3333'));
+    const discMock = {
+      zoom: 1,
+      scaleE: 120,
+      Rpx: () => 450,
+      rect: () => ({ width: 886, height: 886 }),
+      stop: () => {},
+      paintView: () => ({ W: 886, H: 886, targetPx: 16, originScale: 200 }),
+    };
+    const fl = createFluidLoop({
+      canvas: env.overlayCanvas,
+      getModel: () => m,
+      getPrintKind: () => 'jets',
+      getChartKind: () => 'disc',
+      getUhpAngle: () => 0,
+      isDark: () => true,
+      isShown2: () => true,
+      isDecomposing: () => false,
+      getMotionShutter: () => 2,
+      getDisc: () => discMock,
+      request: () => {},
+    });
+    fl.applyOnLoad();
+
+    const pace = { stepSec: 1 / 60, openSec: 1 / 30, div: 1, gap: 1, fresh: false };
+    const idDelta = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+    // Frame 1: real fast drag step while holding=true -> shut active
+    const S1 = tx(0.16);
+    shift(m, S1);
+    settle(m);
+    assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH: so21StepToPSU(S1), movingTouch: true, holding: true }), true);
+    assert.equal(fl.wasShut(), true);
+    const open0 = fl.gl.stats().shut.open;
+
+    // Empty poll beat 1 (+16 ms, zero delta, holding=true): carries forward 0.85x open blur (no sharp strobe)
+    fakeNow += 16;
+    assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH: idDelta, movingTouch: true, holding: true }), true);
+    assert.equal(fl.wasShut(), true, 'empty beat 1 while holding keeps shutter active');
+    assert.ok(Math.abs(fl.gl.stats().shut.open - open0 * 0.85) < 1e-6);
+
+    // Empty poll beat 2 (+32 ms, zero delta, holding=true): carries forward 0.60x open blur
+    fakeNow += 16;
+    assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH: idDelta, movingTouch: true, holding: true }), true);
+    assert.equal(fl.wasShut(), true, 'empty beat 2 while holding keeps shutter active');
+    assert.ok(Math.abs(fl.gl.stats().shut.open - open0 * 0.60) < 1e-6);
+
+    // Empty poll beat 3 (+48 ms, holding=true): exceeds 2-beat hold cap -> snaps crisp sharp
+    fakeNow += 16;
+    assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH: idDelta, movingTouch: true, holding: true }), true);
+    assert.equal(fl.wasShut(), false, '3rd empty beat stops carry-forward and settles sharp');
+
+    // Fresh drag step followed by pointer release (holding=false) -> immediately stops carry-forward
+    fakeNow += 16;
+    shift(m, S1);
+    settle(m);
+    assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH: so21StepToPSU(S1), movingTouch: true, holding: true }), true);
+    assert.equal(fl.wasShut(), true);
+    fakeNow += 16;
+    assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH: idDelta, movingTouch: false, holding: false }), true);
+    assert.equal(fl.wasShut(), false, 'lifting finger/mouse immediately ends heldGrace carry-forward');
+  } finally {
+    globalThis.performance = prevPerf;
+    resetFlags();
+    env.restore();
+  }
+});

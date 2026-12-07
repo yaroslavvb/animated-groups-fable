@@ -1852,6 +1852,8 @@ function setMain(tab, quiet = false) {
   if (!changed) return;
   if (skipLog && !quiet) skipLog.recordAction('tab');
   endStreak();
+  fidelity.suppress(450);
+  governor.suppressMotionAdaptation(1200);
   governor.resetWindow();
   if (!shown3()) stage.stop();
   disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
@@ -1876,6 +1878,7 @@ function setDecompose(on, quiet = false) {
   if (!changed) return;
   if (on && workEl) closeGuests();                                        // (Unfold or Zip it up, open in the Surface's box, gives the box back)
   setToy(toyDue(), { quiet: true });                                      // (a phone that cuts: the page on one screen)
+  fidelity.suppress(450);
   if (skipLog && !quiet) skipLog.recordAction('decompose');
   if (!shown3()) stage.stop();
   if (on) stopPlay();                                                     // (what the page was playing stops: a tap now chooses)
@@ -1934,6 +1937,7 @@ function setToy(on, { quiet = false } = {}) {
   on = !!workEl && !!on;
   if (on !== toy) {
     toy = on;
+    fidelity.suppress(450);
     rootEl.classList.toggle('toy', on);
     syncOpen();
     try { window.scrollTo(0, 0); } catch { /* nothing to scroll */ }
@@ -1981,6 +1985,8 @@ const screenEl = () => document.fullscreenElement || document.webkitFullscreenEl
 function setFull(on, { screen = true } = {}) {
   on = !!slotMain && !!fullBtn && !!on;
   if (on === full) return;
+  fidelity.suppress(450);
+  governor.suppressMotionAdaptation(1200);
   if (skipLog) skipLog.recordAction('fullscreen');
   full = on;
   if (on) { closePrintMenu(false); closeViewsNote(false); hostFoot(); }
@@ -4402,6 +4408,10 @@ loop.configure({
       if (surfWant && stage.tick(t, p)) keep = true;
       return { run: false, keepGoing: keep, resetCadence: !keep };
     }
+    times.collars = 0;
+    times.scene = 0;
+    times.paint = 0;
+    times.weave = 0;
     fstate.fluidRunning = fluidRunning;
     fstate.animating = patAnim;
     return { run: true, pace: p, keepGoing: false, resetCadence: true };
@@ -4497,16 +4507,16 @@ loop.configure({
         const ctxGl = fluid.getGlContext();
         if (ctxGl && ctxGl.gl) fidelityGlAttached = fidelity.attachGL(ctxGl.gl, ctxGl.emptyVao);
       }
+      const fm = fluid.getFidelityMetrics();
+      if (fm) fidelity.sampleMetrics(fm);
       let hadQualityTransition = false;
       for (const tr of fluid.consumeTransitions()) {
         if (!slidingNow || tr.abrupt || tr.kind !== 'init') fidelity.noteTransition(tr.kind, tr);
-        if (QUALITY_TRANSITION_KINDS.has(tr.kind)) {
+        if (QUALITY_TRANSITION_KINDS.has(tr.kind) && !(tr.kind === 'child-init' && tr.initial)) {
           hadQualityTransition = true;
           if (skipLog && typeof skipLog.recordTierChange === 'function') skipLog.recordTierChange(tr);
         }
       }
-      const fm = fluid.getFidelityMetrics();
-      if (fm) fidelity.sampleMetrics(fm);
       const sceneTex = fluid.getSceneTex();
       if (sceneTex && fm && fm.wPx > 0 && fm.hPx > 0 && camMotion) {
         const curW = box && box.width > 0 ? box.width : fm.wPx;
@@ -4759,6 +4769,7 @@ loop.registerStage('fluid.step', (ctx) => {
       prevPeircePan: framePrevPeircePan,
       movingTouch: movingTouchNow,
       swiping: swipingNow,
+      holding: !!disc.holding(),
     });
     fstate.fluidShutNow = fluid.wasShut();
   }
