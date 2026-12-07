@@ -129,7 +129,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
   let serial = -1, lastT = 0, inStreak = false, hz = 60, div = 1;
   let clockT = 0, clockPrev = 0;                   // (the last two times the frame clock came and the page had nothing to draw: idle())
   let streakFrom = 0;                              // (the number of the first frame of the stretch of motion that is running, or of the first frame after a reset)
-  let n = 0, shown = 0, skips = 0, slow = 0, lastSkipAt = -Infinity, lastSlowAt = -Infinity, worstWork = 0;
+  let n = 0, shown = 0, skips = 0, slow = 0, clockSkips = 0, lastSkipAt = -Infinity, lastSlowAt = -Infinity, worstWork = 0;
   let inTime = 0, lastSkipScreen = false;          // (the skips with no lateness of the page near them; whether the last skip was the screen's own)
   let usualN = 0, usualHead = 0, usual = 0, latN = 0, latHead = 0;
   let events = [], beside = [], besideN = 0, slowFrames = [];
@@ -154,7 +154,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
   const trusted = () => trust && timesComing();
   const reaches = (e, s) => s >= e.anchor - MERGE_FRAMES && s <= e.anchor + MERGE_FRAMES;
   const find = (list, s) => { for (let i = list.length - 1; i >= 0; i--) if (reaches(list[i], s)) return list[i]; return null; };
-  const blank = (s) => ({ at: tRaf[s % ring], anchor: s, first: s, last: s, kinds: [], refreshes: 0, cause: '', note: '', whys: [], handedMs: 0, shownMs: 0, clockMs: 0, beatMs: 0, handMs: -1, shown: false, open: false });
+  const blank = (s) => ({ at: tRaf[s % ring], anchor: s, first: s, last: s, kinds: [], refreshes: 0, cause: '', note: '', whys: [], handedMs: 0, shownMs: 0, clockMs: 0, beatMs: 0, handMs: -1, shown: false, open: false, _clockCounted: false });
   /** What a skip says of itself: how late on the screen, how late the page was, and what the page was doing. */
   function describe(e) {
     if (!e.kinds.some((k) => k !== 'screen')) { e.cause = e.whys.join('; '); return; }      // (the screen's own words)
@@ -196,6 +196,18 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     if (!e.note) e.note = b.note || causeNear(e.first, e.last);
     describe(e);
   }
+  function markClockSkip(e, isClockBy) {
+    if (!e._clockCounted && !(e.handedMs > 0) && (e.clockMs > 0 || (isClockBy && e.kinds.includes('late')))) {
+      e._clockCounted = true;
+      clockSkips++;
+    }
+  }
+  function unmarkClockSkipIfHanded(e) {
+    if (e._clockCounted && e.handedMs > 0) {
+      e._clockCounted = false;
+      if (clockSkips > 0) clockSkips--;
+    }
+  }
   function counted(e, at) {
     const newest = at >= lastSkipAt;
     lastSkipAt = Math.max(lastSkipAt, at);
@@ -216,7 +228,11 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
       // (a skip is the screen's own, or the pipeline's, for as long as the page was not late near it)
       if (kind === 'late' && !e.kinds.includes('late')) inTime--;
       add(e, kind, s, slots, info, counting);
-      if (counting) counted(e, at);
+      if (counting) {
+        unmarkClockSkipIfHanded(e);
+        if (!trusted()) markClockSkip(e, serial - lastHanded > 90);
+        counted(e, at);
+      }
       return false;
     }
     if (!counting) {
@@ -237,6 +253,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     if (events.length > log) events.shift();
     skips++;
     if (!e.kinds.includes('late')) inTime++;
+    if (!trusted()) markClockSkip(e, serial - lastHanded > 90);
     counted(e, at);
     return true;
   }
@@ -254,11 +271,12 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
       beside.splice(k, 1); besideN--;
       b.open = false;
       const e = find(events, b.anchor);
-      if (e) { if (!e.kinds.includes('late') && b.kinds.includes('late')) inTime--; merge(e, b); continue; }
+      if (e) { if (!e.kinds.includes('late') && b.kinds.includes('late')) inTime--; merge(e, b); unmarkClockSkipIfHanded(e); continue; }
       events.push(b);
       if (events.length > log) events.shift();
       skips++;
       if (!b.kinds.includes('late')) inTime++;
+      markClockSkip(b, serial - lastHanded > 90);
       counted(b, b.at);
     }
   }
@@ -553,7 +571,7 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
     return isSlow;
   }
   function reset() {
-    n = 0; shown = 0; skips = 0; slow = 0; lastSkipAt = -Infinity; lastSlowAt = -Infinity; worstWork = 0;
+    n = 0; shown = 0; skips = 0; slow = 0; clockSkips = 0; lastSkipAt = -Infinity; lastSlowAt = -Infinity; worstWork = 0;
     events = []; beside = []; besideN = 0; slowFrames = []; notes.clear(); heavy.fill(0);
     inTime = 0; lastSkipScreen = false;
     latN = 0; latHead = 0; answerN = 0; answerHead = 0; answerWorst = 0;
@@ -589,6 +607,8 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
       frames: n, shown, skips, slow, lastSkipAt, lastSlowAt,
       // of the skips, those that are the screen's alone (a helper's word: see screen()), and whether the last skip was one
       screenSkips: trust ? 0 : inTime, lastSkipScreen,
+      clockSkips,
+      causes: { clock: clockSkips },
       displayHz: hz, every: div, drawHz: hz / div,
       // (the screen's refresh rate by the frame clock's own beat, 0 until it has been measured: clock())
       clockHz: tickHz,

@@ -194,6 +194,16 @@ test('createFluidBloomPass manages sceneFbo, 4-level mip pyramid, dark/light int
   assert.equal(env.events.deletedTextures, 5);
   assert.equal(bloom.sceneFbo().w, 800);
 
+  // Motion surrogate: motionAlpha > 0.35 drops to 2 mip levels and smoothly attenuates intensity (1 - 0.65 * motionAlpha)
+  env.events.drawsByTag.clear();
+  env.events.uniformHistory.length = 0;
+  assert.equal(bloom.beginScene(800, 600), true);
+  assert.equal(bloom.endAndComposite({ dark: true, wPx: 800, hPx: 600, intensityScale: 1.0, motionAlpha: 1.0 }), true);
+  assert.equal(env.events.drawsByTag.get('BLOOM_DOWNSAMPLE_FS'), 1, '2-level bloom runs only 1 downsample pass');
+  assert.equal(env.events.drawsByTag.get('BLOOM_UPSAMPLE_FS'), 1, '2-level bloom runs only 1 upsample pass');
+  const motionIntensity = env.events.uniformHistory.find(([n]) => n === 'uIntensity')[1];
+  assert.ok(Math.abs(motionIntensity - 0.36 * 0.35) < 1e-6, `expected 0.126, got ${motionIntensity}`);
+
   // Flag off returns false from beginScene
   setFlags({ 'fluid.bloom': false });
   assert.equal(bloom.beginScene(800, 600), false);

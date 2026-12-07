@@ -34,7 +34,7 @@ function withLocation(loc, fn) {
 
 function registerStandardKnobs({ baseIters = 14, includeCusp = true } = {}) {
   clearForcedKnobs();
-  defineKnob('fluid.pressureIters', [14, 10, 8, 6, 4], baseIters);
+  defineKnob('fluid.pressureIters', [14, 10, 8, 6, 5, 4], baseIters);
   defineKnob('fluid.dyeAdvect', ['maccormack', 'semilag'], 'maccormack');
   defineKnob('fluid.displayFilter', ['catmull', 'bilinear'], 'catmull');
   defineKnob('fluid.shutterTaps', [8, 6, 4, 2, 0], 8);
@@ -105,14 +105,12 @@ test('governor.js: registers perf.governor flag enabled by default', () => {
 
 // ---- GPU classification
 
-test('classifyGpu: desktop Macs, SwiftShader, and non-touch desktops lock to desktop_high Tier 0', () => {
+test('classifyGpu: desktop Macs and discrete non-touch desktops lock to desktop_high Tier 0', () => {
   const cases = [
     ['ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)', { isPhone: false, isTouch: false }],
     ['ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)', { isPhone: false, isTouch: false }],
     ['Apple M4', { isPhone: true, isTouch: true }], // Apple M-series stays desktop_high even under touch emulation
     ['Apple GPU', { isPhone: false, isTouch: false }], // desktop Safari
-    ['Google SwiftShader', { isPhone: false, isTouch: false }],
-    ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)', { isPhone: false, isTouch: false }],
     ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Direct3D11 vs_5_0 ps_5_0, D3D11)', { isPhone: false, isTouch: false }],
     ['ANGLE (ARM, Mali-G78, OpenGL ES 3.2)', { isPhone: false, isTouch: false }], // non-touch desktop never degrades
     ['', { isPhone: false, isTouch: false }],
@@ -124,6 +122,27 @@ test('classifyGpu: desktop Macs, SwiftShader, and non-touch desktops lock to des
     assert.equal(c.floorTier, 0);
     assert.equal(c.maxTier, 0);
     assert.equal(c.locked, true);
+  }
+});
+
+test('classifyGpu: Intel/Mesa/SwiftShader/llvmpipe desktop iGPUs classify as adaptive desktop_igpu', () => {
+  const igpus = [
+    'ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    'Intel(R) HD Graphics 620',
+    'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    'Mesa Intel(R) UHD Graphics 770 (ADL-S GT1)',
+    'Google SwiftShader',
+    'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)',
+    'llvmpipe (LLVM 15.0.7, 256 bits)',
+  ];
+  for (const renderer of igpus) {
+    const c = classifyGpu(renderer, { isPhone: false, isTouch: false });
+    assert.equal(c.gpuClass, 'desktop_igpu', `expected desktop_igpu for ${renderer}`);
+    assert.equal(c.startTier, 0);
+    assert.equal(c.floorTier, 0);
+    assert.equal(c.maxTier, 2);
+    assert.equal(c.extremeMaxTier, 2);
+    assert.equal(c.locked, false);
   }
 });
 
@@ -242,7 +261,7 @@ test('tierPreset & ?q= precedence: exact hardware-validated presets (stepRate=1,
   assert.equal(p1['chain.blurTaps'], 8);
   assert.equal(p1['gl3.meshLod'], 'coarse');
 
-  assert.equal(p2['fluid.pressureIters'], 6);
+  assert.equal(p2['fluid.pressureIters'], 5);
   assert.equal(p2['fluid.dyeAdvect'], 'semilag');
   assert.equal(p2['fluid.shutterTaps'], 4);
   assert.equal(p2['fluid.stepRate'], 1);
@@ -268,7 +287,7 @@ test('tierPreset & ?q= precedence: exact hardware-validated presets (stepRate=1,
       assert.equal(snap.mode, 'manual');
       assert.equal(snap.reason, 'url-tier');
       assert.equal(knob('fluid.pressureIters'), 10, '?q= forced override must win over Tier 2');
-      assert.equal(knobDefs()['fluid.pressureIters'].active, 6, 'governor wrote Tier 2 active value underneath forced override');
+      assert.equal(knobDefs()['fluid.pressureIters'].active, 5, 'governor wrote Tier 2 active value underneath forced override');
       assert.equal(knob('fluid.dyeAdvect'), 'semilag');
       assert.equal(knob('fluid.shutterTaps'), 4);
       assert.equal(knob('fluid.stepRate'), 1);
@@ -279,9 +298,9 @@ test('tierPreset & ?q= precedence: exact hardware-validated presets (stepRate=1,
       assert.equal(knob('chain.blurTaps'), 6);
       assert.equal(knob('gl3.meshLod'), 'coarse');
 
-      // Clearing forced override reveals Tier 2's active value (6)
+      // Clearing forced override reveals Tier 2's active value (5)
       clearForcedKnobs(['fluid.pressureIters']);
-      assert.equal(knob('fluid.pressureIters'), 6);
+      assert.equal(knob('fluid.pressureIters'), 5);
     } finally {
       gov.dispose();
       clearForcedKnobs();
@@ -446,7 +465,7 @@ test('mobile_low (Pixel 6 Mali-G78): starts immediately at Tier 2, never thrashe
     assert.equal(s0.floorTier, 2);
     assert.equal(s0.maxTier, 2);
     assert.equal(s0.transitions, 0);
-    assert.equal(knob('fluid.pressureIters'), 6);
+    assert.equal(knob('fluid.pressureIters'), 5);
     assert.equal(knob('fluid.displayFilter'), 'bilinear');
     assert.equal(knob('fluid.cuspCadence'), 'zoom');
     assert.equal(knob('chain.blurTaps'), 6);
@@ -470,7 +489,7 @@ test('mobile_low (Pixel 6 Mali-G78): starts immediately at Tier 2, never thrashe
     // Re-enabling restores Tier 2
     setFlags({ 'perf.governor': true });
     assert.equal(gov.snapshot().tier, 2);
-    assert.equal(knob('fluid.pressureIters'), 6);
+    assert.equal(knob('fluid.pressureIters'), 5);
     assert.equal(knob('fluid.cuspCadence'), 'zoom');
   } finally {
     gov.dispose();
@@ -947,5 +966,96 @@ test('governor.noteTouchActive: safely activates touch scaling on ambiguous tabl
     m5.dispose();
     desktop.dispose();
     maliTab.dispose();
+  }
+});
+
+test('desktop_igpu (Windows Intel UHD 630), iPad WebKit clockSkips, and suppressMotionAdaptation(1500) (*537 guard)', () => {
+  resetFlags();
+  registerStandardKnobs({ baseIters: 14 });
+
+  // 1. Windows Intel UHD 630 adapts cleanly from Tier 0 -> Tier 1 -> Tier 2 at >= 6% handover/clock skips
+  const intel = createGovernor({
+    renderer: 'ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    isPhone: false,
+    isTouch: false,
+    search: '',
+    hash: '',
+  });
+  // 2. iPad WebKit with clockSkips (25-34 ms clock gaps with hw < 2 ms) adapts when clockSkips >= 6%
+  const ipad = createGovernor({
+    renderer: 'Apple GPU',
+    isPhone: false,
+    isTouch: true,
+    search: '',
+    hash: '',
+  });
+  try {
+    assert.equal(intel.snapshot().gpuClass, 'desktop_igpu');
+    assert.equal(intel.snapshot().mode, 'auto');
+    assert.equal(intel.snapshot().tier, 0);
+
+    const syncIntel = makeMockSync({ by: 'handover', clockSkips: 0 });
+    let t = 500;
+    let droppedIntel = false;
+    for (let i = 0; i < 6 && !droppedIntel; i++) {
+      syncIntel.add({ frames: 30, shown: 0, skips: 4, inTimeSkips: 0 }); // 13.3% skips (matches UHD 630 telemetry)
+      if (intel.sample(t, syncIntel)) droppedIntel = true;
+      t += 500;
+    }
+    assert.equal(droppedIntel, true, 'Intel UHD 630 must adapt instead of locking at Tier 0');
+    assert.equal(intel.snapshot().tier, 1);
+    assert.equal(knob('fluid.pressureIters'), 6);
+    assert.equal(knob('fluid.displayFilter'), 'catmull');
+
+    // iPad WebKit clock gaps (>= 6% clockSkips with by='handover') trigger Tier 1 with reason='clock-skips'
+    const syncIpad = {
+      st: { frames: 0, shown: 0, skips: 0, inTimeSkips: 0, clockSkips: 0, by: 'handover' },
+      add(f, sk, ck) { this.st.frames += f; this.st.skips += sk; this.st.clockSkips += ck; },
+      stats() { return { ...this.st }; },
+    };
+    let tIpad = 500;
+    let droppedIpad = false;
+    for (let i = 0; i < 6 && !droppedIpad; i++) {
+      syncIpad.add(30, 3, 3); // 10% clockSkips (< 15% handover threshold, >= 6% clock threshold)
+      if (ipad.sample(tIpad, syncIpad)) droppedIpad = true;
+      tIpad += 500;
+    }
+    assert.equal(droppedIpad, true, 'iPad WebKit clock gaps must trigger Tier 1 adaptation');
+    assert.equal(ipad.snapshot().tier, 1);
+    assert.equal(ipad.snapshot().reason, 'clock-skips');
+
+    // 3. suppressMotionAdaptation(1500) prevents false Tier 1/2 drop when zooming into *537
+    const tablet537 = createGovernor({
+      renderer: 'Apple GPU',
+      isPhone: false,
+      isTouch: true,
+      search: '',
+      hash: '',
+    });
+    try {
+      const sync537 = {
+        st: { frames: 0, shown: 0, skips: 0, inTimeSkips: 0, clockSkips: 0, by: 'handover' },
+        add(f, sk, ck) { this.st.frames += f; this.st.skips += sk; this.st.clockSkips += ck; },
+        stats() { return { ...this.st }; },
+      };
+      tablet537.suppressMotionAdaptation(1500, 10000);
+      assert.equal(tablet537.noteMotion(10500, { workloadKey: '*537|disc|jets', hardMotion: true }), false);
+      for (let ts = 10500; ts < 11500; ts += 500) {
+        sync537.add(30, 6, 6);
+        assert.equal(tablet537.sample(ts, sync537), false, 'skips during 1500ms transition grace must be ignored');
+      }
+      assert.equal(tablet537.snapshot().tier, 0);
+      // At 11500 (grace ends): establishes clean baseline, so calm post-zoom frames keep Tier 0!
+      sync537.add(30, 0, 0);
+      assert.equal(tablet537.sample(11500, sync537), false);
+      sync537.add(30, 0, 0);
+      assert.equal(tablet537.sample(12000, sync537), false);
+      assert.equal(tablet537.snapshot().tier, 0);
+    } finally {
+      tablet537.dispose();
+    }
+  } finally {
+    intel.dispose();
+    ipad.dispose();
   }
 });

@@ -45,6 +45,7 @@ import * as sphereMod from './sphere.js';
 import { PEIRCE_TILE, PEIRCE_PERIOD, sphereScaleAt } from './sphere-chart.js';
 import { buildPlaneLattice } from '../../two-features-two-handles/src/motion-60hz.js';
 import { scaleAt as chartScaleAt } from './chart.js';
+import { computeBrushNormalization } from './fluid-quality.js';
 import { euclidScaleAt, EUCLID_RING_COPIES } from './euclid-chart.js';
 
 export const MAX_FLUID_WALLS = 48;
@@ -2685,7 +2686,16 @@ function liftToS2Screen(pt) {
 export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
   if (!fromPt || !toPt || !domain) return [];
   const o = opts || {};
-  const forceScale = o.forceScale ?? 1;
+  const zoomNow = Number.isFinite(o.zoom) && o.zoom > 0
+    ? o.zoom
+    : (o.geom && Number.isFinite(o.geom.zoom) && o.geom.zoom > 0
+      ? o.geom.zoom
+      : (o.sphereGeom && Number.isFinite(o.sphereGeom.zoom) && o.sphereGeom.zoom > 0
+        ? o.sphereGeom.zoom
+        : (o.euclidGeom && Number.isFinite(o.euclidGeom.zoom) && o.euclidGeom.zoom > 0 ? o.euclidGeom.zoom : 1)));
+  const brushNorm = computeBrushNormalization(zoomNow, domain, o.chart);
+  const forceScale = (o.forceScale ?? 1) * brushNorm.velGain;
+  const alphaGain = brushNorm.alphaGain;
   const maxSteps = o.maxSteps ?? (o.targetPx > 0 ? 8 : 6);
 
   if (domain.kind === 'S') {
@@ -2717,7 +2727,7 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
         v3 = clampSpeed3([dir[0] * spd, dir[1] * spd, dir[2] * spd]);
       }
       const splats = nearbySplatCopiesS(domain, pB, v3, rStep);
-      out.push({ kind: 'S', splats, copies: splats, color: colorRgb, radius: rStep });
+      out.push({ kind: 'S', splats, copies: splats, color: colorRgb, radius: rStep, isBrush: true, alphaGain });
     }
     return out;
   }
@@ -2772,7 +2782,7 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
       const vRaw = domain.frieze ? 0.5 + c * bx + dd * by : wrap01(c * bx + dd * by);
       const v = domain.frieze ? Math.max(0.02, Math.min(0.98, vRaw)) : vRaw;
       const [vx, vy] = clampSpeed((bx - ax) * 14 * forceScale, (by - ay) * 14 * forceScale);
-      out.push({ kind: 'E', uv: [u, v], v: [vx, vy], color: colorRgb, radius: rStep });
+      out.push({ kind: 'E', uv: [u, v], v: [vx, vy], color: colorRgb, radius: rStep, isBrush: true, alphaGain });
     }
     return out;
   }
@@ -2804,7 +2814,7 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
     const conf = 2 / Math.max(0.04, 1 - (zB[0] * zB[0] + zB[1] * zB[1]));
     const [vx, vy] = clampSpeed((zB[0] - zA[0]) * conf * 14 * forceScale, (zB[1] - zA[1]) * conf * 14 * forceScale);
     const copies = nearbySplatCopies(domain, qB, [vx, vy], rStep);
-    out.push({ kind: 'H', copies, color: colorRgb, radius: rStep });
+    out.push({ kind: 'H', copies, color: colorRgb, radius: rStep, isBrush: true, alphaGain });
   }
   return out;
 }

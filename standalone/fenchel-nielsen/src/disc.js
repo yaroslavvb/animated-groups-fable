@@ -120,8 +120,8 @@ export function patDprOf(i, dpr, W, H) {
 }
 
 const NONE = Object.freeze([]);
-const clampPatZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(0.35, Math.min(8.0, z)) : 1);
 export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, onTurn = () => {}, onZoom = () => {}, isWheelZoomKey = () => false, isPainting = () => false, onPaintStart = () => {}, onPaintMove = () => {}, onPaintEnd = () => {} } = {}) {
+  const clampPatZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(0.35, Math.min(D.kind === 'H' ? 32.0 : 8.0, z)) : 1);
   const baseCtx = canvas.getContext('2d');
   let ctx = baseCtx;
   const patPools = PAT_TIER_FACTORS.map(() => {

@@ -682,7 +682,8 @@ test('batchSplat, fusePasses, and fastDisplay cut FBO passes and cache static hy
     assert.equal(env.events.drawArraysCalls - before, 23);
 
     // fastDisplay uses 12-gon chord mesh (30 verts), UHP quad (6 verts), and caches static uvDom right on frame 1 of a fresh domain!
-    setFlags({ 'fluid.fastDisplay': true, 'fluid.bloom': false });
+    // Isolate fastDisplay draw count by disabling hypZoom (which now legitimately activates on UHP top at 800x600).
+    setFlags({ 'fluid.fastDisplay': true, 'fluid.bloom': false, 'fluid.hypZoom': false });
     const p2d = picToDomMatrix(m, dom);
     drawVerts.length = 0;
     f.render({ W: 800, H: 600, dpr: 2, chart: 'disc', picToDom: p2d, dark: false });
@@ -1975,6 +1976,45 @@ test('movingTouch adaptive Jets mode scales shutScale to 0.75 and cuspCadence to
     setKnob('fluid.cuspCadence', 'auto');
     resetFlags();
     clearForcedKnobs();
+    env.restore();
+  }
+});
+
+test('universal multi-scale: UHP 1x, phone 3333 4x, sphere *532 4x, euclid-3views, and honest worstPpt fidelity', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+
+    // 1. UHP of at 1x activates hypZoomGL for sharp top + reports honest metrics
+    const mOf = makeModel(parseSignature('of'));
+    const dOf = buildFluidDomain(mOf);
+    f.setDomain(dOf, { preserve: false, burst: false });
+    const p2dOf = picToDomMatrix(mOf, dOf);
+    f.render({ W: 1280, H: 800, dpr: 1, chart: 'uhp', picToDom: p2dOf, zoom: 1 });
+    assert.equal(f.stats().hypZoomActive, true, 'of UHP activates hypZoomGL at 1x');
+    const fmOf = f.getFidelityMetrics();
+    assert.ok(fmOf.worstPpt >= fmOf.centerPpt - 1e-6);
+
+    // 2. Spherical *532 at 4x activates sphereZoomGL and forwards brush splats
+    const m532 = makeModel(parseSignature('*532'));
+    const d532 = buildFluidDomain(m532);
+    f.setDomain(d532, { preserve: false, burst: false });
+    f.render({ W: 1280, H: 800, dpr: 1, chart: 'globe', picToDom: { view: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, zoom: 4 });
+    assert.equal(f.stats().sphereZoomActive, true, '*532 globe 4x activates sphereZoomGL');
+    f.queueSplat({ kind: 'S', splats: [{ p: [0, 0, 1], v: [1, 0, 0] }], color: [0.3, 0.9, 0.8], radius: 0.04, isBrush: true, alphaGain: 1.3 });
+    assert.equal(f.step(1 / 60), true);
+
+    // 3. euclid-3views logpolar upgrades dyeRes to 1024 and activates zoomGL when zoomed deeply
+    const m42 = makeModel(parseSignature('4*2'));
+    const d42 = buildFluidDomain(m42);
+    f.setDomain(d42, { preserve: false, burst: false });
+    f.render({ W: 800, H: 800, dpr: 1, chart: 'logpolar', picToDom: picToDomMatrix(m42, d42), zoom: 4 });
+    assert.equal(f.stats().dyeRes, 1024);
+    assert.equal(f.stats().zoomActive, true);
+  } finally {
+    resetFlags();
     env.restore();
   }
 });

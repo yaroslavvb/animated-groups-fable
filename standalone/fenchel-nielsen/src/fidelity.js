@@ -481,6 +481,7 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
 
   function sampleMetrics({
     ppt: rawPpt = null,
+    worstPpt: rawWorstPpt = null,
     source: src = '',
     simRes: sRes = 0,
     dyeRes: dRes = 0,
@@ -496,10 +497,13 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
     filamentSharpness = filSharp !== null && Number.isFinite(filSharp) ? filSharp : null;
 
     if (rawPpt !== null && Number.isFinite(rawPpt) && rawPpt > 0) {
+      const effWorst = rawWorstPpt !== null && Number.isFinite(rawWorstPpt) && rawWorstPpt > 0
+        ? Math.max(rawPpt, rawWorstPpt)
+        : rawPpt;
       ppt = rawPpt;
       pptEma = pptEma === null ? rawPpt : pptEma + PPT_EMA_ALPHA * (rawPpt - pptEma);
-      worstPpt = worstPpt === null ? rawPpt : Math.max(worstPpt, rawPpt);
-      grade = gradeWithHysteresis(grade, rawPpt, hadValidPpt);
+      worstPpt = worstPpt === null ? effWorst : Math.max(worstPpt, effWorst);
+      grade = gradeWithHysteresis(grade, effWorst, hadValidPpt);
       hadValidPpt = true;
     } else {
       ppt = null;

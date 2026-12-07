@@ -1,0 +1,230 @@
+// fluid-sphere-zoom-gl.test.js — unit & mock-WebGL2 tests for conformal stereographic spherical zoom solver.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeModel, parseSignature } from '../src/model.js';
+import { buildFluidDomain } from '../src/fluid-domain.js';
+import { flag, setFlags, resetFlags } from '../src/flags.js';
+import {
+  SPHERE_ZOOM_SHADERS,
+  SPHERE_ZOOM_SPLAT_SHADERS,
+  SPHERE_ZOOM_TAU_S,
+  stereoToS2,
+  s2ToStereo,
+  snapSphereSpan,
+  createFluidSphereZoomGL,
+} from '../src/fluid-sphere-zoom-gl.js';
+
+function checkBalanced(src, name) {
+  let p = 0, b = 0, s = 0;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '(') p++; else if (c === ')') p--;
+    else if (c === '{') b++; else if (c === '}') b--;
+    else if (c === '[') s++; else if (c === ']') s--;
+    assert.ok(p >= 0 && b >= 0 && s >= 0, `${name}: unbalanced delimiter at offset ${i}`);
+  }
+  assert.equal(p, 0, `${name}: unclosed (`);
+  assert.equal(b, 0, `${name}: unclosed {`);
+  assert.equal(s, 0, `${name}: unclosed [`);
+}
+
+test('SPHERE_ZOOM_SHADERS and splat shaders are valid GLSL ES 3.00 and balanced', () => {
+  const entries = [
+    ...Object.entries(SPHERE_ZOOM_SHADERS),
+    ...Object.entries(SPHERE_ZOOM_SPLAT_SHADERS),
+  ].filter(([k]) => k.endsWith('_VS') || k.endsWith('_FS'));
+  assert.equal(entries.length, 14);
+  for (const [name, src] of entries) {
+    assert.ok(src.startsWith('#version 300 es\n'), `${name}: must start with #version 300 es`);
+    assert.ok(src.includes('precision highp float;'), `${name}: missing precision highp float`);
+    assert.ok(src.includes('precision highp int;'), `${name}: missing precision highp int`);
+    assert.ok(/\bvoid\s+main\s*\(\s*\)/.test(src), `${name}: missing void main()`);
+    assert.ok(!/\btexture2D\b/.test(src), `${name}: legacy texture2D`);
+    assert.ok(!/\bgl_FragColor\b/.test(src), `${name}: legacy gl_FragColor`);
+    if (name.endsWith('_FS')) assert.ok(src.includes('out vec4 o;'), `${name}: missing out vec4 o`);
+    checkBalanced(src, name);
+  }
+});
+
+test('stereoToS2 / s2ToStereo round-trip on S^2 and snapSphereSpan quantizes cleanly', () => {
+  for (const w of [[0, 0], [0.2, -0.3], [-0.45, 0.35], [0.7, 0.1]]) {
+    const p = stereoToS2(w);
+    const norm = Math.hypot(p[0], p[1], p[2]);
+    assert.ok(Math.abs(norm - 1) < 1e-12);
+    const wr = s2ToStereo(p);
+    assert.ok(Math.hypot(wr[0] - w[0], wr[1] - w[1]) < 1e-12);
+  }
+  const h0 = snapSphereSpan(0.24, 0);
+  assert.ok(h0 >= 0.24 && h0 <= 0.32);
+  assert.equal(snapSphereSpan(h0 * 0.78, h0), h0);
+  assert.ok(snapSphereSpan(h0 * 0.45, h0) < h0 * 0.8);
+});
+
+function createMockWebGL2({ parallel = false } = {}) {
+  let nextId = 1;
+  let compileDone = !parallel;
+  const events = {
+    programsCompiled: 0,
+    drawsByTag: new Map(),
+    deletedPrograms: 0,
+    deletedFbos: 0,
+    deletedTextures: 0,
+    deletedVaos: 0,
+    texSubImageCalls: 0,
+  };
+  const uniformNames = new Map();
+  let curProg = null;
+  const allShaders = { ...SPHERE_ZOOM_SHADERS, ...SPHERE_ZOOM_SPLAT_SHADERS };
+  function tagShader(src) {
+    for (const [k, v] of Object.entries(allShaders)) if (v === src) return k;
+    return 'unknown';
+  }
+  const gl = {
+    VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82,
+    ACTIVE_UNIFORMS: 0x8b86, TEXTURE_2D: 0x0de1, TEXTURE_CUBE_MAP: 0x8513, TEXTURE_CUBE_MAP_POSITIVE_X: 0x8515,
+    TEXTURE0: 0x84c0, TEXTURE_MIN_FILTER: 0x2801, TEXTURE_MAG_FILTER: 0x2800,
+    TEXTURE_WRAP_S: 0x2802, TEXTURE_WRAP_T: 0x2803, TEXTURE_WRAP_R: 0x8072,
+    LINEAR: 0x2601, NEAREST: 0x2600, CLAMP_TO_EDGE: 0x812f,
+    FRAMEBUFFER: 0x8d40, COLOR_ATTACHMENT0: 0x8ce0,
+    RGBA16F: 0x881a, RG16F: 0x822f, R16F: 0x822d, RGBA32F: 0x8814, RGBA8: 0x8058,
+    RGBA: 0x1908, RG: 0x8227, RED: 0x1903, HALF_FLOAT: 0x140b, FLOAT: 0x1406, UNSIGNED_BYTE: 0x1401,
+    COLOR_BUFFER_BIT: 0x4000, SCISSOR_TEST: 0x0c11, BLEND: 0x0be2, DEPTH_TEST: 0x0b71, CULL_FACE: 0x0b44,
+    TRIANGLES: 0x0004, ONE: 1, ONE_MINUS_SRC_ALPHA: 0x0303,
+    getExtension: (name) => (parallel && name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91B1 } : null),
+    createProgram: () => ({ id: nextId++, uniforms: [], tag: '' }),
+    deleteProgram: () => { events.deletedPrograms++; },
+    createShader: (type) => ({ id: nextId++, type, src: '' }),
+    deleteShader: () => {},
+    shaderSource: (s, src) => { s.src = src; },
+    compileShader: (s) => {
+      const matches = [...s.src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[\d+\])?\s*;/g)];
+      s.uniforms = matches.map((m) => m[1]);
+    },
+    getShaderParameter: () => true,
+    getShaderInfoLog: () => '',
+    attachShader: (p, s) => {
+      if (s.uniforms) p.uniforms.push(...s.uniforms);
+      if (s.type === gl.FRAGMENT_SHADER) p.tag = tagShader(s.src);
+    },
+    linkProgram: (p) => {
+      events.programsCompiled++;
+      p.uniforms = [...new Set(p.uniforms)];
+      uniformNames.set(p, p.uniforms);
+    },
+    getProgramParameter: (p, pname) => {
+      if (pname === 0x91B1) return compileDone;
+      if (pname === gl.LINK_STATUS) return true;
+      if (pname === gl.ACTIVE_UNIFORMS) return (uniformNames.get(p) || []).length;
+      return 0;
+    },
+    getProgramInfoLog: () => '',
+    getActiveUniform: (p, i) => ({ name: (uniformNames.get(p) || [])[i] }),
+    getUniformLocation: (p, name) => ({ p, name }),
+    useProgram: (p) => { curProg = p; },
+    createVertexArray: () => ({ id: nextId++ }),
+    deleteVertexArray: () => { events.deletedVaos++; },
+    bindVertexArray: () => {},
+    createTexture: () => ({ id: nextId++ }),
+    deleteTexture: () => { events.deletedTextures++; },
+    bindTexture: () => {},
+    activeTexture: () => {},
+    texParameteri: () => {},
+    texImage2D: () => {},
+    texSubImage2D: () => { events.texSubImageCalls++; },
+    createFramebuffer: () => ({ id: nextId++ }),
+    deleteFramebuffer: () => { events.deletedFbos++; },
+    bindFramebuffer: () => {},
+    framebufferTexture2D: () => {},
+    viewport: () => {},
+    clearColor: () => {},
+    clear: () => {},
+    enable: () => {},
+    disable: () => {},
+    blendFunc: () => {},
+    drawArrays: () => {
+      const tag = curProg ? curProg.tag : 'unknown';
+      events.drawsByTag.set(tag, (events.drawsByTag.get(tag) || 0) + 1);
+    },
+    uniform1i: () => {}, uniform2i: () => {}, uniform1f: () => {},
+    uniform2f: () => {}, uniform3f: () => {}, uniform4f: () => {},
+    uniform2fv: () => {}, uniform3fv: () => {}, uniform4fv: () => {},
+    uniformMatrix3fv: () => {},
+  };
+  return {
+    gl,
+    events,
+    finishCompile() { compileDone = true; },
+  };
+}
+
+test('createFluidSphereZoomGL activates on *532 zoom, bakes O(1) fold LUT, ramps C2 detail, splats, and composites', () => {
+  resetFlags();
+  assert.equal(flag('fluid.sphereZoom'), true);
+
+  const env = createMockWebGL2();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const sz = createFluidSphereZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, isPhone: false });
+  assert.equal(sz.simRes, 192);
+  assert.equal(sz.dyeRes, 1024);
+  assert.equal(sz.isReady(), true);
+  assert.equal(env.events.programsCompiled, 11);
+
+  const d532 = buildFluidDomain(makeModel(parseSignature('*532')));
+  const cubeTex = { tex: { id: 888 } };
+
+  // Inactive at 1x with low parentPpt
+  assert.equal(sz.syncWindow(d532, { zoom: 1.0, parentPpt: 1.1, parentDyeTex: cubeTex }), false);
+  assert.equal(sz.isActive(), false);
+
+  // Active at 4x
+  assert.equal(sz.syncWindow(d532, { wantHalfR: 0.24, zoom: 4.0, parentPpt: 4.5, parentDyeTex: cubeTex, dt: 0 }), true);
+  assert.equal(sz.isActive(), true);
+  assert.equal(sz.blendWeight(), 0);
+  assert.equal(env.events.texSubImageCalls, 1, 'uploads 128-entry group tex once');
+  assert.equal(env.events.drawsByTag.get('SPHERE_ZOOM_BAKE_FOLD_FS'), 1);
+  assert.equal(env.events.drawsByTag.get('SPHERE_ZOOM_SHIFT_INIT_FS'), 2);
+
+  // Ramp blendAlpha & detailWeight (safeDt clamps single frame to 0.1s)
+  sz.syncWindow(d532, { wantHalfR: 0.24, zoom: 4.0, parentPpt: 4.5, parentDyeTex: cubeTex, dt: 0.1 });
+  sz.syncWindow(d532, { wantHalfR: 0.24, zoom: 4.0, parentPpt: 4.5, parentDyeTex: cubeTex, dt: 0.1 });
+  assert.ok(sz.blendWeight() > 0.4 && sz.detailWeight() > 0.2);
+
+  // Splat injection & step
+  assert.equal(sz.applySplatBatch([
+    { kind: 'S', splats: [{ p: [0, 0, 1], v: [1, 0, 0] }], color: [0.2, 0.9, 0.8], radius: 0.04, alphaGain: 1.2 },
+  ]), true);
+  assert.equal(sz.step({ dt: 1 / 60, parentDyeTex: cubeTex }), true);
+  assert.equal(sz.composite({ wPx: 1280, hPx: 800, W: 1280, H: 800, cx: 640, cy: 400, Rpx: 1504, zoom: 4 }), true);
+
+  const ppt = sz.effectivePpt(1504, 1);
+  assert.ok(ppt > 0 && ppt < 1.5, `sharp spherical effectivePpt=${ppt}`);
+
+  // Flag off disables
+  setFlags({ 'fluid.sphereZoom': false });
+  assert.equal(sz.syncWindow(d532, { zoom: 4.0, parentPpt: 4.5 }), false);
+  assert.equal(sz.isActive(), false);
+
+  sz.dispose();
+  assert.equal(env.events.deletedPrograms, 13);
+  resetFlags();
+});
+
+test('createFluidSphereZoomGL supports staggered rest warmup and mobile phone grid', () => {
+  const env = createMockWebGL2({ parallel: true });
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const sz = createFluidSphereZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, isPhone: true, staggered: true });
+  assert.equal(sz.simRes, 128);
+  assert.equal(sz.dyeRes, 512);
+  assert.equal(sz.isReady(), false);
+  assert.equal(env.events.programsCompiled, 0);
+
+  // Staggered warmup queues 2 shaders per call
+  for (let i = 0; i < 6; i++) sz.warmStep(2);
+  assert.equal(env.events.programsCompiled, 11);
+  assert.equal(sz.isReady(), false);
+
+  env.finishCompile();
+  for (let i = 0; i < 5; i++) sz.warmStep(2);
+  assert.equal(sz.isReady(), true);
+  sz.dispose();
+});

@@ -5,7 +5,7 @@ import { makeModel, parseSignature } from '../src/model.js';
 import { buildFluidDomain } from '../src/fluid-domain.js';
 import { createFluidGL, FLUID_SHADERS } from '../src/fluid-gl.js';
 import { setFlags, resetFlags } from '../src/flags.js';
-import { ZOOM_SHADERS, snapZoomWindow, createFluidZoomGL } from '../src/fluid-zoom-gl.js';
+import { ZOOM_SHADERS, ZOOM_SPLAT_SHADERS, snapZoomWindow, createFluidZoomGL } from '../src/fluid-zoom-gl.js';
 
 function checkBalanced(src, name) {
   let p = 0, b = 0, s = 0;
@@ -80,6 +80,7 @@ function createMockWebGL2() {
   }
   function tagShader(src) {
     for (const [k, v] of Object.entries(ZOOM_SHADERS)) if (v === src) return k;
+    for (const [k, v] of Object.entries(ZOOM_SPLAT_SHADERS)) if (v === src) return k;
     for (const [k, v] of Object.entries(FLUID_SHADERS)) if (v === src) return k;
     return 'unknown';
   }
@@ -420,6 +421,38 @@ test('fluid-zoom-gl supports Friezes (22i) and Rosettes (. / *3.) including 1x v
     assert.equal(zg.syncWindow(d42, { camX: 0, camY: 0, wantSpan: 5.0, zoom: 1.0, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), false);
     assert.equal(zg.isActive(), false);
     assert.equal(zg.effectivePpt(240, 2), 0);
+
+    zg.dispose();
+  } finally {
+    env.restore();
+  }
+});
+
+test('fluid-zoom-gl supports staggered warmup, C2 quintic detailWeight/lock, and direct applySplatBatch', () => {
+  const env = createMockWebGL2();
+  try {
+    const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+    const zg = createFluidZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, staggered: true });
+    assert.equal(zg.isReady(), false);
+    assert.equal(env.events.programsCompiled, 0);
+    for (let i = 0; i < 20 && !zg.isReady(); i++) zg.warmStep(2);
+    assert.equal(zg.pollReady(), true);
+
+    const d42 = buildFluidDomain(makeModel(parseSignature('4*2')));
+    const tex = { attach: (u) => u };
+    assert.equal(zg.syncWindow(d42, { camX: 0, camY: 0, wantSpan: 1.5, zoom: 3.0, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 512, dt: 0.016 }), true);
+    assert.ok(zg.detailWeight() >= 0 && zg.detailWeight() < 0.05);
+
+    zg.syncWindow(d42, { camX: 0, camY: 0, wantSpan: 1.5, zoom: 3.0, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 512, dt: 0.1 });
+    zg.syncWindow(d42, { camX: 0, camY: 0, wantSpan: 1.5, zoom: 3.0, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 512, dt: 0.1 });
+    assert.ok(zg.detailWeight() > 0.25);
+
+    assert.equal(zg.applySplatBatch([
+      { kind: 'E', uv: [0.5, 0.5], v: [2, 1], color: [0.9, 0.3, 0.2], radius: 0.05, alphaGain: 1.3 },
+    ]), true);
+    assert.ok(env.events.uniformsByTag.get('ZOOM_SPLAT_DYE_FS'));
+    assert.equal(zg.step({ dt: 1 / 60, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 512 }), true);
+    assert.ok(env.events.uniformsByTag.get('ZOOM_VORTICITY_CASCADE_FS').uVelLock >= 0);
 
     zg.dispose();
   } finally {

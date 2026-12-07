@@ -1126,6 +1126,7 @@ export const HYP_CHILD_UNIFORMS_GLSL = `
 uniform sampler2D uHypChildDye;
 uniform vec2 uHypChildParams; // (halfR > 0 ? 1/(2*halfR) : 0, blendWeight)
 uniform float uHypChildDyeRes;
+uniform mat3 uHypChildInvC;
 `;
 export const HYP_CHILD_SAMPLE_GLSL = `
 vec2 screenToZPicH(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx) {
@@ -1135,23 +1136,35 @@ vec2 screenToZPicH(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx) {
     float rx = uhp.x / uhp.y;
     float ry = (r2 - 1.0) / (2.0 * uhp.y);
     float pz = (r2 + 1.0) / (2.0 * uhp.y);
-    vec2 qxy = vec2(uhpParam.z * rx + uhpParam.w * ry, -uhpParam.w * rx + uhpParam.z * ry);
-    return qxy / max(1.0, 1.0 + pz);
+    vec3 qPic = vec3(uhpParam.z * rx + uhpParam.w * ry, -uhpParam.w * rx + uhpParam.z * ry, pz);
+    vec3 qChild = uHypChildInvC * qPic;
+    return qChild.xy / max(1.0, 1.0 + qChild.z);
   }
+  vec2 zPic;
   if (chart == 2) {
     vec2 k = vec2((pos.x - center.x) / rpx, -(pos.y - center.y) / rpx);
     float r2 = min(0.9995, dot(k, k));
-    return k / (1.0 + sqrt(max(1e-4, 1.0 - r2)));
+    zPic = k / (1.0 + sqrt(max(1e-4, 1.0 - r2)));
+  } else {
+    zPic = vec2((pos.x - center.x) / rpx, -(pos.y - center.y) / rpx);
   }
-  return vec2((pos.x - center.x) / rpx, -(pos.y - center.y) / rpx);
+  float zp2 = min(0.9995, dot(zPic, zPic));
+  float denom = 1.0 / max(5e-4, 1.0 - zp2);
+  vec3 qPic = vec3(2.0 * zPic * denom, (1.0 + zp2) * denom);
+  vec3 qChild = uHypChildInvC * qPic;
+  return qChild.xy / max(1.0, 1.0 + qChild.z);
 }
 vec4 applyHypChild(vec4 baseDye, vec2 pos, float mag) {
   if (uHypChildParams.y > 0.001 && uHypChildParams.x > 0.0 && uHypChildDyeRes > 1.0) {
-    vec2 zPic = screenToZPicH(pos, uChart, uUhp, uCenter, uRpx);
-    vec2 cUv = zPic * uHypChildParams.x + 0.5;
-    if (cUv.x > 0.004 && cUv.x < 0.996 && cUv.y > 0.004 && cUv.y < 0.996) {
-      float edge = smoothstep(0.004, 0.075, min(min(cUv.x, 1.0 - cUv.x), min(cUv.y, 1.0 - cUv.y)));
-      vec4 childCol = sampleDyeClamped(uHypChildDye, cUv, uHypChildDyeRes, uFilter, mag, 0.0, uSimTime);
+    vec2 zChild = screenToZPicH(pos, uChart, uUhp, uCenter, uRpx);
+    vec2 cUv = zChild * uHypChildParams.x + 0.5;
+    float edgeMin = min(min(cUv.x, 1.0 - cUv.x), min(cUv.y, 1.0 - cUv.y));
+    if (edgeMin > 0.004) {
+      float t = clamp((edgeMin - 0.004) / 0.085, 0.0, 1.0);
+      float edge = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+      float cMag = uFilter == 0 ? viewMagFromUv(cUv, uHypChildDyeRes) : 0.0;
+      float cPpt = uFilter == 0 ? viewPptFromUv(cUv, uHypChildDyeRes) : 0.0;
+      vec4 childCol = sampleDyeClamped(uHypChildDye, cUv, uHypChildDyeRes, uFilter, max(mag, cMag), cPpt, uSimTime);
       return mix(baseDye, childCol, edge * uHypChildParams.y);
     }
   }
@@ -1914,7 +1927,10 @@ void main() {
           vec2 xm0J = vec2(uVi0.x * wpJ.x + uVi0.y * wpJ.y + uVi0.z, uVi1.x * wpJ.x + uVi1.y * wpJ.y + uVi1.z);
           vec2 xmPJ = vec2(uVi0p.x * wpJ.x + uVi0p.y * wpJ.y + uVi0p.z, uVi1p.x * wpJ.x + uVi1p.y * wpJ.y + uVi1p.z);
           float fadeJ = (uFrieze == 0 && uRosette.x <= 0.0 && denomJ < 0.025) ? smoothstep(0.002, 0.025, denomJ) : 1.0;
-          dye += evalDyeAtXm(mix(xm0J, xmPJ, tFrac), uFrieze, uFilter, 0.0, 0.0, 0.0) * fadeJ;
+          vec2 xmJ = mix(xm0J, xmPJ, tFrac);
+          vec4 tc = evalDyeAtXm(xmJ, uFrieze, uFilter, 0.0, 0.0, 0.0);
+          if (uChildRect.w > 0.001) tc = applyChildDyeE(tc, xmJ, 0.0);
+          dye += tc * fadeJ;
         }
       } else if (uEuclidChart == 4) {
         for (int j = 0; j < 8; j++) {
@@ -1925,18 +1941,28 @@ void main() {
           vec2 wpJ = vec2(rJ * sin(thetaLp), rJ * cos(thetaLp));
           vec2 xm0J = vec2(uVi0.x * wpJ.x + uVi0.y * wpJ.y, uVi1.x * wpJ.x + uVi1.y * wpJ.y) + roCenter;
           vec2 xmPJ = vec2(uVi0p.x * wpJ.x + uVi0p.y * wpJ.y, uVi1p.x * wpJ.x + uVi1p.y * wpJ.y) + roCenter;
-          dye += evalDyeAtXm(mix(xm0J, xmPJ, tFrac), 0, uFilter, 0.0, 0.0, 0.0);
+          vec2 xmJ = mix(xm0J, xmPJ, tFrac);
+          vec4 tc = evalDyeAtXm(xmJ, 0, uFilter, 0.0, 0.0, 0.0);
+          if (uChildRect.w > 0.001) tc = applyChildDyeE(tc, xmJ, 0.0);
+          dye += tc;
         }
       } else {
         vec2 xp = vec2(uVi0p.x * wp.x + uVi0p.y * wp.y + uVi0p.z, uVi1p.x * wp.x + uVi1p.y * wp.y + uVi1p.z);
         for (int j = 0; j < 8; j++) {
           if (j >= taps) break;
-          dye += evalDyeAtXm(mix(xm, xp, uOpen * (float(j) + ph) / float(taps)), uFrieze, uFilter, 0.0, 0.0, 0.0) * infFade;
+          vec2 xmJ = mix(xm, xp, uOpen * (float(j) + ph) / float(taps));
+          vec4 tc = evalDyeAtXm(xmJ, uFrieze, uFilter, 0.0, 0.0, 0.0);
+          if (uChildRect.w > 0.001) tc = applyChildDyeE(tc, xmJ, 0.0);
+          dye += tc * infFade;
         }
       }
       dye /= float(taps);
     } else {
-      dye = evalDyeAtXm(xm, uFrieze, uFilter, magC, pptC, uSimTime) * infFade;
+      dye = evalDyeAtXm(xm, uFrieze, uFilter, magC, pptC, uSimTime);
+      if (uChildRect.w > 0.001 && uChildDyeRes > 1.0) {
+        dye = applyChildDyeE(dye, xm, magC);
+      }
+      dye *= infFade;
     }
     o = shadeFluid(dye, uDark, rimCov, rimSoft, globeShade, specMask, magC);
     return;

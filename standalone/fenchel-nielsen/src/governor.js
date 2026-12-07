@@ -18,17 +18,21 @@ defineFlag('perf.governor', true, {
 });
 
 const APPLE_M_RE = /Apple M\d/i;
+const DESKTOP_IGPU_RE = /Intel.*(?:UHD|HD|Iris)|Mesa Intel|SwiftShader|llvmpipe/i;
 const MOBILE_LOW_RE = /Mali-G78\b|Mali-G7[0-7]\b|Mali-G6\d\b|Mali-G5\d\b|Adreno.* [56]\d\d\b|PowerVR Rogue/i;
 
 export const GOVERNOR_CONSTANTS = Object.freeze({
   SAMPLE_INTERVAL_MS: 500,
   WINDOW_BUCKETS: 6,
   GRACE_MS: 1000,
+  TRANSITION_SUPPRESS_MS: 1500,
   STALE_GAP_MS: 3000,
   MIN_WINDOW_FRAMES: 60,
   MIN_WINDOW_GPU_SKIPS: 4,
   STEP_DOWN_SHOWN_RATE: 0.06,
   STEP_DOWN_HANDOVER_RATE: 0.15,
+  STEP_DOWN_IGPU_RATE: 0.06,
+  STEP_DOWN_CLOCK_RATE: 0.06,
   EXTREME_GPU_SKIP_RATE: 0.18,
   STEP_UP_MAX_RATE: 0.008,
   STEP_UP_CALM_FRAMES: 900,
@@ -118,7 +122,9 @@ export function readGlRenderer(gl) {
 
 /**
  * Pure GPU classification:
- * - `desktop_high`: `!isTouch` or `/Apple M\d/i` → locked at Tier 0 (never degrades).
+ * - `desktop_high`: `/Apple M\d/i` or discrete/high non-touch desktop GPUs → locked at Tier 0 (never degrades).
+ * - `desktop_igpu`: Intel UHD/HD/Iris, Mesa Intel, SwiftShader, llvmpipe (when `!isPhone`)
+ *   → starts at Tier 0, adapts up to Tier 2 (`locked: false`) to eliminate sustained skips cleanly.
  * - `mobile_low`: `isTouch` and Mali-G78 / Mali-G70..G77 / Mali-G6x / Mali-G5x / Adreno 5xx-6xx / PowerVR Rogue
  *   → starts & stays cleanly at Tier 2 (`startTier = floorTier = maxTier = 2`).
  * - `mobile_mid`: all other touch GPUs (Mali-G715, PowerVR DXT, Adreno 7xx/8xx, Apple GPU on iPhone/iPad)
@@ -129,7 +135,29 @@ export function classifyGpu(renderer = '', device = {}) {
   const isPhone = !!(device && device.isPhone);
   const isTouch = !!(device && (device.isTouch || device.isPhone));
 
-  if (!isTouch || APPLE_M_RE.test(r)) {
+  if (APPLE_M_RE.test(r)) {
+    return {
+      gpuClass: 'desktop_high',
+      startTier: 0,
+      floorTier: 0,
+      maxTier: 0,
+      extremeMaxTier: 0,
+      locked: true,
+    };
+  }
+
+  if (!isPhone && DESKTOP_IGPU_RE.test(r)) {
+    return {
+      gpuClass: 'desktop_igpu',
+      startTier: 0,
+      floorTier: 0,
+      maxTier: 2,
+      extremeMaxTier: 2,
+      locked: false,
+    };
+  }
+
+  if (!isTouch) {
     return {
       gpuClass: 'desktop_high',
       startTier: 0,
@@ -163,13 +191,14 @@ export function classifyGpu(renderer = '', device = {}) {
 
 /**
  * Return the exact hardware-validated knob preset for Tier 0 (`full`), Tier 1 (`balanced`), or Tier 2 (`smooth`).
- * Keeps `fluid.stepRate: 1` and `fluid.drsScale: 1` across all tiers (no Mali-G78 saw-tooth or blur degradation).
+ * Keeps `fluid.stepRate: 1` and `fluid.drsScale: 1` across all tiers (no Mali-G78 saw-tooth or blur degradation)
+ * and keeps nested zoom solvers active.
  */
 export function tierPreset(tier, { baseIters = 14, isPhone = false } = {}) {
   const iters0 = Number.isFinite(baseIters) && baseIters > 0 ? baseIters : (isPhone ? 10 : 14);
   if (tier === 2) {
     return {
-      'fluid.pressureIters': 6,
+      'fluid.pressureIters': 5,
       'fluid.dyeAdvect': 'semilag',
       'fluid.shutterTaps': 4,
       'fluid.stepRate': 1,
@@ -211,6 +240,7 @@ export function tierPreset(tier, { baseIters = 14, isPhone = false } = {}) {
 
 function initialAutoReason(gpuInfo) {
   if (gpuInfo.gpuClass === 'desktop_high') return 'gpu-desktop-high';
+  if (gpuInfo.gpuClass === 'desktop_igpu') return 'gpu-desktop-igpu';
   if (gpuInfo.gpuClass === 'mobile_low') return 'gpu-mobile-low';
   return 'init';
 }
@@ -289,6 +319,7 @@ export function createGovernor(opts = {}) {
   const bDenom = new Int32Array(CAP);
   const bSkips = new Int32Array(CAP);
   const bGpuSkips = new Int32Array(CAP);
+  const bClockSkips = new Int32Array(CAP);
   let ringHead = 0;
   let ringCount = 0;
   let calmFrames = 0;
@@ -298,12 +329,14 @@ export function createGovernor(opts = {}) {
   let prevShown = 0;
   let prevSkips = 0;
   let prevInTimeSkips = 0;
+  let prevClockSkips = 0;
   let prevBy = '';
   let lastSampleAt = -Infinity;
   let graceUntil = -Infinity;
+  let suppressUntil = -Infinity;
 
   // Motion-aware adaptive recovery (Hi-Q 2026-12-05 11:08):
-  // Learn per-workload motion tiers on mobile_mid (auto) so hard motions (e.g. UHP diagonal scroll on *552)
+  // Learn per-workload motion tiers on mobile_mid / desktop_igpu (auto) so hard motions (e.g. UHP diagonal scroll on *552)
   // drop proactively while moving and restore to crisp High quality (floorTier) as soon as motion stops.
   const hardWorkloads = new Map();
   let curWorkloadKey = '';
@@ -317,6 +350,7 @@ export function createGovernor(opts = {}) {
     bDenom.fill(0);
     bSkips.fill(0);
     bGpuSkips.fill(0);
+    bClockSkips.fill(0);
   }
 
   function applyKnobsForTier(targetTier) {
@@ -436,9 +470,10 @@ export function createGovernor(opts = {}) {
     dropCount = 0;
     latched = false;
     cooldownUntil = 0;
+    suppressUntil = -Infinity;
     hardWorkloads.clear();
     anticipatedDuringMotion = false;
-    const autoReason = gpuInfo.gpuClass === 'mobile_mid' ? 'auto-reset' : null;
+    const autoReason = (gpuInfo.gpuClass === 'mobile_mid' || gpuInfo.gpuClass === 'desktop_igpu') ? 'auto-reset' : null;
     const st = resolveAutoState(autoReason);
     tier = st.tier;
     mode = st.mode;
@@ -458,7 +493,22 @@ export function createGovernor(opts = {}) {
     recentGpuSkipPct = 0;
     baselineSynced = false;
     lastSampleAt = -Infinity;
-    graceUntil = ts + C.GRACE_MS;
+    graceUntil = Math.max(graceUntil, ts + C.GRACE_MS);
+  }
+
+  /**
+   * Suppress motion/skip downgrades for `ms` (default 1500 ms) across zoom start, orbifold change, and chart switch
+   * so transient child-FBO warmups or resolution settles never trigger a false drop to Tier 1/2.
+   */
+  function suppressMotionAdaptation(ms = C.TRANSITION_SUPPRESS_MS, t = nowFn()) {
+    const ts = Number.isFinite(t) ? t : nowFn();
+    const dur = Number.isFinite(ms) && ms > 0 ? ms : 0;
+    suppressUntil = Math.max(suppressUntil, ts + dur);
+    clearRing();
+    calmFrames = 0;
+    recentGpuSkipPct = 0;
+    baselineSynced = false;
+    lastSampleAt = -Infinity;
   }
 
   function sample(t, syncMon) {
@@ -467,7 +517,7 @@ export function createGovernor(opts = {}) {
     if (!syncMon) return false;
 
     const ts = Number.isFinite(t) ? t : nowFn();
-    if (ts < graceUntil) return false;
+    if (ts < graceUntil || ts < suppressUntil) return false;
     if (baselineSynced && lastSampleAt > -Infinity && ts - lastSampleAt < C.SAMPLE_INTERVAL_MS) {
       return false;
     }
@@ -479,6 +529,9 @@ export function createGovernor(opts = {}) {
     const curShown = st.shown | 0;
     const curSkips = st.skips | 0;
     const curInTime = st.inTimeSkips | 0;
+    const curClockSkips = Number.isFinite(st.clockSkips)
+      ? (st.clockSkips | 0)
+      : (st.causes && Number.isFinite(st.causes.clock) ? (st.causes.clock | 0) : 0);
     const curBy = typeof st.by === 'string' ? st.by : '';
 
     if (!baselineSynced) {
@@ -486,6 +539,7 @@ export function createGovernor(opts = {}) {
       prevShown = curShown;
       prevSkips = curSkips;
       prevInTimeSkips = curInTime;
+      prevClockSkips = curClockSkips;
       prevBy = curBy;
       baselineSynced = true;
       lastSampleAt = ts;
@@ -493,11 +547,12 @@ export function createGovernor(opts = {}) {
     }
 
     // Handle syncMon.reset() cleanly without negative deltas.
-    if (curFrames < prevFrames || curSkips < prevSkips || curShown < prevShown) {
+    if (curFrames < prevFrames || curSkips < prevSkips || curShown < prevShown || curClockSkips < prevClockSkips) {
       prevFrames = curFrames;
       prevShown = curShown;
       prevSkips = curSkips;
       prevInTimeSkips = curInTime;
+      prevClockSkips = curClockSkips;
       prevBy = curBy;
       clearRing();
       calmFrames = 0;
@@ -515,11 +570,13 @@ export function createGovernor(opts = {}) {
     const dSkips = curSkips - prevSkips;
     // Note: vsync.js can decrement inTimeSkips by 1 when a late witness merges into an existing skip.
     const dInTimeSkips = curInTime > prevInTimeSkips ? curInTime - prevInTimeSkips : 0;
+    const dClockSkips = curClockSkips > prevClockSkips ? curClockSkips - prevClockSkips : 0;
 
     prevFrames = curFrames;
     prevShown = curShown;
     prevSkips = curSkips;
     prevInTimeSkips = curInTime;
+    prevClockSkips = curClockSkips;
     prevBy = curBy;
     lastSampleAt = ts;
 
@@ -528,13 +585,19 @@ export function createGovernor(opts = {}) {
     const byShown = curBy === 'shown';
     const byHandover = curBy === 'handover';
     const touchNow = effectiveIsTouch();
+    const isDesktopIgpu = gpuInfo.gpuClass === 'desktop_igpu';
+    const allowClock = !byShown && (touchNow || isDesktopIgpu);
     const bucketDenom = byShown ? Math.max(dShown, dFrames) : dFrames;
-    const bucketGpuSkips = byShown ? dInTimeSkips : (byHandover && touchNow ? dSkips : 0);
+    const bucketClockSkips = allowClock ? dClockSkips : 0;
+    const bucketGpuSkips = byShown
+      ? dInTimeSkips
+      : ((touchNow || isDesktopIgpu) ? (byHandover ? Math.max(dSkips, dClockSkips) : dClockSkips) : 0);
 
     bFrames[ringHead] = dFrames;
     bDenom[ringHead] = bucketDenom;
     bSkips[ringHead] = dSkips;
     bGpuSkips[ringHead] = bucketGpuSkips;
+    bClockSkips[ringHead] = bucketClockSkips;
     ringHead = (ringHead + 1) % CAP;
     if (ringCount < CAP) ringCount++;
 
@@ -542,27 +605,31 @@ export function createGovernor(opts = {}) {
     let winDenom = 0;
     let winSkips = 0;
     let winGpuSkips = 0;
+    let winClockSkips = 0;
     for (let i = 0; i < ringCount; i++) {
       winFrames += bFrames[i];
       winDenom += bDenom[i];
       winSkips += bSkips[i];
       winGpuSkips += bGpuSkips[i];
+      winClockSkips += bClockSkips[i];
     }
 
-    const canTrigger = byShown || (byHandover && touchNow);
+    const canTrigger = byShown || ((touchNow || isDesktopIgpu) && (byHandover || winClockSkips > 0));
     const gpuSkipRate = canTrigger && winDenom > 0 ? winGpuSkips / winDenom : 0;
-    recentGpuSkipPct = Math.round(gpuSkipRate * 10000) / 100;
+    const clockSkipRate = allowClock && winDenom > 0 ? winClockSkips / winDenom : 0;
+    recentGpuSkipPct = Math.round(Math.max(gpuSkipRate, clockSkipRate) * 10000) / 100;
 
-    const stepDownThresh = byShown ? C.STEP_DOWN_SHOWN_RATE : C.STEP_DOWN_HANDOVER_RATE;
+    const stepDownThresh = byShown ? C.STEP_DOWN_SHOWN_RATE : (isDesktopIgpu ? C.STEP_DOWN_IGPU_RATE : C.STEP_DOWN_HANDOVER_RATE);
     const effMaxTier = gpuSkipRate >= C.EXTREME_GPU_SKIP_RATE ? gpuInfo.extremeMaxTier : gpuInfo.maxTier;
+    const gpuTriggered = winGpuSkips >= C.MIN_WINDOW_GPU_SKIPS && gpuSkipRate >= stepDownThresh;
+    const clockTriggered = allowClock && winClockSkips >= C.MIN_WINDOW_GPU_SKIPS && clockSkipRate >= C.STEP_DOWN_CLOCK_RATE;
 
     // Fast Step-Down
     if (
       canTrigger
       && tier < effMaxTier
       && winFrames >= C.MIN_WINDOW_FRAMES
-      && winGpuSkips >= C.MIN_WINDOW_GPU_SKIPS
-      && gpuSkipRate >= stepDownThresh
+      && (gpuTriggered || clockTriggered)
     ) {
       const nextTier = tier + 1;
       const extreme = nextTier > gpuInfo.maxTier;
@@ -571,7 +638,7 @@ export function createGovernor(opts = {}) {
       dropCount++;
       cooldownUntil = ts + (dropCount >= C.LATCH_DROPS ? C.COOLDOWN_DROP2_MS : C.COOLDOWN_DROP1_MS);
       if (dropCount >= C.LATCH_DROPS) latched = true;
-      reason = extreme ? 'gpu-skips-extreme' : (byShown ? 'gpu-skips' : 'handover-skips');
+      reason = extreme ? 'gpu-skips-extreme' : (byShown ? 'gpu-skips' : (clockTriggered && !gpuTriggered ? 'clock-skips' : 'handover-skips'));
       if (curWorkloadKey) {
         const prevLearned = hardWorkloads.get(curWorkloadKey) || 0;
         if (tier > prevLearned) hardWorkloads.set(curWorkloadKey, tier);
@@ -644,9 +711,10 @@ export function createGovernor(opts = {}) {
       curWorkloadKey = ctx.workloadKey;
     }
     if (mode === 'manual' || mode === 'locked' || flag('perf.governor') !== true) return false;
+    if (ts < suppressUntil) return false;
 
     const learned = curWorkloadKey && hardWorkloads.has(curWorkloadKey) ? hardWorkloads.get(curWorkloadKey) : 0;
-    const predicted = (ctx && ctx.hardMotion && (isPhone || touchActive)) ? Math.min(gpuInfo.maxTier, Math.max(1, ctx.hardTier || 1)) : 0;
+    const predicted = (ctx && ctx.hardMotion && (isPhone || touchActive || gpuInfo.gpuClass === 'desktop_igpu')) ? Math.min(gpuInfo.maxTier, Math.max(1, ctx.hardTier || 1)) : 0;
     const wantTier = Math.min(gpuInfo.maxTier, Math.max(learned, predicted));
     if (wantTier > tier) {
       tier = wantTier;
@@ -742,6 +810,7 @@ export function createGovernor(opts = {}) {
     noteRest,
     noteTouchActive,
     resetWindow,
+    suppressMotionAdaptation,
     dispose,
     get tier() { return tier; },
     get mode() { return mode; },

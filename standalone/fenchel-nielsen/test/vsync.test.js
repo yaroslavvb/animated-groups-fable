@@ -918,3 +918,44 @@ test('rgbaOverGroundToLin matches 2D sRGB compositing to <= 1/255 in both light 
     }
   }
 });
+
+test('stats().clockSkips & causes.clock count WebKit clock-gap skips even when by === handover and decrement if handedMs supersedes', () => {
+  const T = 1000 / 60;
+  const mon = createSyncMonitor();
+  let t = 1000;
+  for (let i = 0; i < 6; i++) {
+    t += T;
+    mon.frame('pattern', t, 60, 1);
+    mon.handed(t + 1.2, 1.2); // fast handover (< 2 ms) -> sets by='handover'
+  }
+  assert.equal(mon.stats().by, 'handover');
+  assert.equal(mon.stats().clockSkips, 0);
+  assert.equal(mon.stats().causes.clock, 0);
+
+  // Two WebKit-style clock gaps (29 ms) with fast handover (< 2 ms)
+  t += 29;
+  mon.frame('pattern', t, 60, 1);
+  mon.handed(t + 1.1, 1.1);
+  t += 10 * T;
+  for (let i = 0; i < 6; i++) { t += T; mon.frame('pattern', t, 60, 1); mon.handed(t + 1.0, 1.0); }
+  t += 31;
+  mon.frame('pattern', t, 60, 1);
+  mon.handed(t + 1.3, 1.3);
+
+  assert.equal(mon.stats().by, 'handover');
+  assert.equal(mon.stats().skips, 2);
+  assert.equal(mon.stats().clockSkips, 2);
+  assert.equal(mon.stats().causes.clock, 2);
+
+  // If a late handover (>= 6 ms) lands on the same skip within MERGE_FRAMES, it becomes a handover skip rather than clock-only
+  t += T;
+  mon.frame('pattern', t, 60, 1);
+  mon.handed(t + 8.0, 8.0);
+  assert.equal(mon.stats().skips, 2);
+  assert.equal(mon.stats().clockSkips, 1);
+  assert.equal(mon.stats().causes.clock, 1);
+
+  mon.reset();
+  assert.equal(mon.stats().clockSkips, 0);
+  assert.equal(mon.stats().causes.clock, 0);
+});

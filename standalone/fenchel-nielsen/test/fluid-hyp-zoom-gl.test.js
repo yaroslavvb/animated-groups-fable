@@ -157,7 +157,7 @@ function createMockWebGL2({ parallel = false } = {}) {
       events.drawsByTag.set(tag, (events.drawsByTag.get(tag) || 0) + 1);
     },
     uniform1i: () => {}, uniform2i: () => {}, uniform1f: () => {},
-    uniform2f: () => {}, uniformMatrix3fv: () => {},
+    uniform2f: () => {}, uniform2fv: () => {}, uniform3fv: () => {}, uniform4fv: () => {}, uniformMatrix3fv: () => {},
   };
   return {
     gl,
@@ -329,4 +329,35 @@ test('createFluidHypZoomGL supports phone resolutions and lazy KHR_parallel_shad
   assert.equal(hz.isReady(), true);
   hz.dispose();
   assert.equal(env.events.deletedVaos, 1, 'owns and deletes internally created VAO');
+});
+
+test('createFluidHypZoomGL supports staggered warmup, UHP child C/Cinv frame, C2 detail, and applySplatBatch', () => {
+  const env = createMockWebGL2();
+  resetFlags();
+  const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+  const hz = createFluidHypZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, staggered: true });
+  assert.equal(hz.isReady(), false);
+  for (let i = 0; i < 20 && !hz.isReady(); i++) hz.warmStep(2);
+  assert.equal(hz.pollReady(), true);
+
+  const d33 = buildFluidDomain(makeModel(parseSignature('3333')));
+  const C = tx(1.2);
+  const tex = { attach: (u) => u };
+  assert.equal(hz.syncWindow(d33, { C, wantHalfR: 0.45, zoom: 1.0, parentPpt: 2.2, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 512, dt: 0.1 }), true);
+  hz.syncWindow(d33, { C, wantHalfR: 0.45, zoom: 1.0, parentPpt: 2.2, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 512, dt: 0.1 });
+  assert.ok(hz.detailWeight() > 0.25);
+  assert.ok(Math.abs(hz.childInvC()[8] - C[8]) < 1e-6);
+
+  assert.equal(hz.applySplatBatch([
+    { kind: 'H', copies: [{ q: [0, 0, 1], v: [2, 0] }], color: [0.3, 0.8, 0.9], radius: 0.06, alphaGain: 1.35 },
+  ]), true);
+  assert.equal(hz.step({ dt: 1 / 60, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 512 }), true);
+
+  // 1/3-octave cascades down to 32x zoom
+  const h1 = hz.halfR();
+  hz.syncWindow(d33, { C, wantHalfR: 0.04, zoom: 32.0, parentPpt: 12.0, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024, dt: 0.05 });
+  assert.ok(hz.halfR() < h1 * 0.25 && hz.halfR() >= 0.015);
+  assert.equal(hz.didTransition().kind, 'octave');
+
+  hz.dispose();
 });

@@ -1353,6 +1353,8 @@ function setChart(kind, quiet = false) {
   if (!changed && quiet) return;
   endStreak();
   governor.resetWindow();
+  governor.suppressMotionAdaptation(1500);
+  bareFluidRimKey = '';
   glide = null;
   if (keepGo) { playCtrl.clearPlay(); } else { stopPlay(); }
   unslide(); probedSlideId = null; tagsSeeded = false; disc.stop(); disc.resetNames();
@@ -2096,8 +2098,8 @@ function movePattern(from, to, batch = false, anew = false) {
     moves++;
     trip += Math.hypot(to[0] - from[0], to[1] - from[1]);                 // (for the checks: how far the picture was asked to go, in the chart's lengths at its middle)
     movedAt = performance.now();
-    fluid.markDirty();
-    dirty2 = true; request();
+    if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
+    request();
     return;
   }
   if (m.kind === 'E') {
@@ -2108,8 +2110,8 @@ function movePattern(from, to, batch = false, anew = false) {
       moves++;
       trip += Math.hypot(to[0] - from[0], to[1] - from[1]);
       movedAt = performance.now();
-      fluid.markDirty();
-      dirty2 = true; request();
+      if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
+      request();
       return;
     }
     if (ec === 'ring') {
@@ -2125,8 +2127,8 @@ function movePattern(from, to, batch = false, anew = false) {
       if (inTick) frameAccE = eMul([1, 0, dWx, 0], frameAccE);
       trip += Math.abs(dWx);
       disc.carryFlat(dWx, 0); movedAt = performance.now();
-      fluid.markDirty();
-      dirty2 = true; request();
+      if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
+      request();
       return;
     }
     if (ec === 'logpolar') {
@@ -2143,8 +2145,8 @@ function movePattern(from, to, batch = false, anew = false) {
       moves++;
       trip += Math.hypot(dTh, dLogR);
       disc.carryFlatBy(at); movedAt = performance.now();
-      fluid.markDirty();
-      dirty2 = true; request();
+      if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
+      request();
       return;
     }
     if (lockedRosette()) {
@@ -2171,8 +2173,8 @@ function movePattern(from, to, batch = false, anew = false) {
     if (inTick) frameAccE = eMul([1, 0, dx, frieze ? 0 : held ? m.st.view[5] - y0 : dy], frameAccE);
     trip += Math.hypot(dx, dy);                                             // (for the checks, as on the hyperbolic plane)
     disc.carryFlat(dx, dy); movedAt = performance.now();   // (the names ride along)
-    fluid.markDirty();
-    dirty2 = true; request();
+    if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
+    request();
     return;
   }
   if (chartKind === 'uhp') {
@@ -2215,8 +2217,8 @@ function turnPattern(p, a, free = false, own = false) {
     stepSphere(m.st, p[0] * a, p[1] * a, p[2] * a);
     moves++;
     movedAt = performance.now();
-    fluid.markDirty();
-    dirty2 = true; request();
+    if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
+    request();
     return;
   }
   if (m.kind === 'E') {
@@ -2226,8 +2228,8 @@ function turnPattern(p, a, free = false, own = false) {
       if (disc.setRiemannView) disc.setRiemannView(riemannView);
       moves++;
       movedAt = performance.now();
-      fluid.markDirty();
-      dirty2 = true; request();
+      if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
+      request();
       return;
     }
     if (ec === 'ring' && !free) {
@@ -2241,8 +2243,8 @@ function turnPattern(p, a, free = false, own = false) {
       moves++;
       if (inTick) frameAccE = eMul([1, 0, dWx, 0], frameAccE);
       disc.carryFlat(dWx, 0); movedAt = performance.now();
-      fluid.markDirty();
-      dirty2 = true; request();
+      if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
+      request();
       return;
     }
     if (ec === 'logpolar' && !free) {
@@ -2252,8 +2254,8 @@ function turnPattern(p, a, free = false, own = false) {
       m.st.view = mul(R, m.st.view); moves++;
       if (inTick) frameAccE = eMul([c, s, 0, 0], frameAccE);
       disc.carryFlatBy(at); movedAt = performance.now();
-      fluid.markDirty();
-      dirty2 = true; request();
+      if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
+      request();
       return;
     }
     // Manual two-finger rotation must not tilt a horizontal frieze strip off-center (Play half-turns pass free=true).
@@ -2282,8 +2284,8 @@ function turnPattern(p, a, free = false, own = false) {
       disc.carryFlat(hx, hy);
       if (inTick) frameAccE = eMul([1, 0, hx, hy], frameAccE);
     }
-    fluid.markDirty();
-    dirty2 = true; request();
+    if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
+    request();
     return;
   }
   if (!(p[2] >= 1)) return;
@@ -2341,8 +2343,8 @@ function moveStep(step, halved = 0, batch = false, aiming = false) {
   }
   // (the pane follows; when called inside tick(), tick pushes once with the full frame's motion payload)
   if (!batch && !inTick) panePush(true);
-  fluid.markDirty();
-  dirty2 = true; request();
+  if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
+  request();
 }
 /**
  * Is the picture still one the page can draw: its view a motion in numbers, and a tile of the pattern under its
@@ -2382,6 +2384,7 @@ function zoomPattern(factor, x = NaN, y = NaN) {
     }
   }
   patZoom = nextZoom;
+  governor.suppressMotionAdaptation(1500);
   if (disc.setZoom) disc.setZoom(patZoom);
   if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
   if (!isPlaying && m && m.kind !== 'B') {
@@ -2412,25 +2415,24 @@ function zoomPattern(factor, x = NaN, y = NaN) {
   }
   if (inTick) frameZoomChanged = true;
   else { if (paneOn) panePush(false); touch(); }
-  fluid.markDirty();
-  dirty2 = true;
+  if (isFluidBare() && bareFluidRimKey === bareFluidRimKeyFor()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
   movedAt = performance.now();
   request();
   return true;
 }
 function setZoom(z, quiet = false) {
   patZoom = Math.max(patZoomMin(), clampPatZoom(z));
+  governor.suppressMotionAdaptation(1500);
   if (disc.setZoom) disc.setZoom(patZoom);
   if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
   if (paneOn) panePush(false);
-  fluid.markDirty();
-  dirty2 = true;
+  if (isFluidBare() && bareFluidRimKey === bareFluidRimKeyFor()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
   movedAt = performance.now();
   request();
   if (!quiet) address();
   return patZoom;
 }
-function centre() { if (skipLog) skipLog.recordAction('centre'); fidelity.suppress(450); fidelityLastZoom = 1; sharpAnchor = null; if (disc.invalidateSharpAnchor) disc.invalidateSharpAnchor(); glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } if (m.kind === 'E') { const sub = euclidSubtype(m) || 'wallpaper'; riemannView = defaultRiemannView(sub); lastRiemannSubtype = sub; lpPanY = 0; if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub); if (disc.setRiemannView) disc.setRiemannView(riemannView); if (disc.setLpPanY) disc.setLpPanY(0); syncLockY(); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
+function centre() { if (skipLog) skipLog.recordAction('centre'); fidelity.suppress(450); governor.suppressMotionAdaptation(1500); fidelityLastZoom = 1; sharpAnchor = null; if (disc.invalidateSharpAnchor) disc.invalidateSharpAnchor(); glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } if (m.kind === 'E') { const sub = euclidSubtype(m) || 'wallpaper'; riemannView = defaultRiemannView(sub); lastRiemannSubtype = sub; lpPanY = 0; if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub); if (disc.setRiemannView) disc.setRiemannView(riemannView); if (disc.setLpPanY) disc.setLpPanY(0); syncLockY(); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -3277,6 +3279,23 @@ function ensureScene() {
 }
 const EMPTY_SEL = { cones: new Set(), cuts: new Set() };
 const EMPTY_COMMAS = { polys: [], frames: [], size: [], usesRims: [] };
+function bareFluidRimKeyFor() {
+  const box = disc.rect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const chartNow = activeChart();
+  const noRim = !m || m.kind === 'B'
+    || (m.kind === 'E' && chartNow !== 'proj' && chartNow !== 'riemann')
+    || (m.kind === 'S' && chartNow !== 'globe');
+  let zoomKey = patZoom.toFixed(4);
+  if (noRim) {
+    zoomKey = 'norim';
+  } else if ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && chartNow === 'globe')) {
+    const rpx = typeof disc.Rpx === 'function' ? disc.Rpx() : 0;
+    const cornerR = Math.hypot(box.width * 0.5, box.height * 0.5) + 2;
+    if (rpx > cornerR) zoomKey = 'offscreen';
+  }
+  return `${m.kind}|${chartNow}|${uhpAngle}|${zoomKey}|${isDark() ? 1 : 0}|${Math.round(box.width)}|${Math.round(box.height)}|${dpr}`;
+}
 function draw2BareFluid() {
   ensureGeoFresh();
   disc.kind = m.kind;
@@ -3293,9 +3312,7 @@ function draw2BareFluid() {
     const nextSub2 = m.kind === 'S' ? SPHERE_CHART_NAMES[sphereChart] : m.kind === 'H' ? CHART_NAMES[chartKind] : euclidChartName(activeEuclidChart(), subE || 'wallpaper');
     if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; }
   }
-  const box = disc.rect();
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const rimKey = `${m.kind}|${activeChart()}|${uhpAngle}|${patZoom.toFixed(4)}|${isDark() ? 1 : 0}|${Math.round(box.width)}|${Math.round(box.height)}|${dpr}`;
+  const rimKey = bareFluidRimKeyFor();
   times.collars = 0;
   times.scene = 0;
   times.weave = 0;
@@ -3918,7 +3935,8 @@ loop.configure({
     syncLag = performance.now() - t; syncLagT = t;      // (how long after the frame's own time its script began: a slow frame says so)
     const fluidRunning = fluid.isRunning();
     const patAnim = phases.length > 0 || !!glide || !!playCtrl.getPlay() || disc.moving() || disc.holding() || !!pendingSlide || fluidRunning;
-    const patDirty = (dirty2 && shown2()) || (dirty3 && shown3());
+    const fluidDirty = fluidy() && fluid.getNeedsRender();
+    const patDirty = ((dirty2 || fluidDirty) && shown2()) || (dirty3 && shown3());
     const needRestSnap = !patAnim && (lastFrameBlurred || lastFrameReproj);
     const st3 = shown3() ? stage.loopState(t) : null;
     const surfActive = !!(st3 && st3.wantTick && (st3.dirty || st3.animating || st3.smeared));
@@ -3927,7 +3945,7 @@ loop.configure({
     const isAutonomous = !pendingSlide && (!!glide || !!playCtrl.getPlay() || disc.isAutonomous() || (surfActive && st3.autonomous)) && !disc.hasHand();
     const hasRealWork = patAnim || patDirty || needRestSnap || surfActive;
     const p = motionPacer.step(t, {
-      force: !animating && (dirty2 || dirty3 || !!(st3 && st3.dirty)) && !needRestSnap && !(st3 && st3.smeared),
+      force: !animating && (dirty2 || fluidDirty || dirty3 || !!(st3 && st3.dirty)) && !needRestSnap && !(st3 && st3.smeared),
       policy: isAutonomous ? 'step' : 'catch',
     });
     if (!p.draw) {
@@ -4182,7 +4200,8 @@ loop.registerStage('pattern.render', () => {
       dirty2 = false;
       if (shown2() && (fluid.getOverlayDirty() || fstate.zoomChanged)) {
         fluid.setOverlayDirty(false);
-        draw2BareFluid();
+        if (bareFluidRimKey !== bareFluidRimKeyFor()) draw2BareFluid();
+        else times.paint = 0;
       } else if (fstate.didMove || fstate.hadSlide) {
         scStale = true;
       }
@@ -4836,6 +4855,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   const keepSpeed = !look && curPlay && curPlay.kind === 'go' && curPlay.customV ? curPlay.v : 0;
   endStreak();
   governor.resetWindow();
+  governor.suppressMotionAdaptation(1500);
   chosenCard = card;
   pendingSlide = null;
   geoStale = false;
@@ -5310,6 +5330,7 @@ function setPrint(kind, exact = false) {
   printWant = entryOf(kind);                                               // (his own choice: it stays)
   endStreak();
   governor.resetWindow();
+  governor.suppressMotionAdaptation(1500);
   const wasFluid = fluidy(), jetsWere = !marksDefault();
   if (noPrintOn(m, kind)) kind = defaultPrintOf(m);                         // (a rosette cannot be drawn in it)
   else if (isWoven(kind) && !exact) kind = wovenKind();

@@ -222,6 +222,14 @@ export function createFluidLoop(deps) {
   let stepTick = 0;
   let accumDt = 0;
 
+  // Continuous C2 motion-surrogate envelope in [0, 1]: instant ramp on fast scroll/drag/wheel/zoom,
+  // smooth C2 quintic settle back to 0 over ~220 ms at rest so PDE quality restores with zero pop.
+  const MOTION_SETTLE_MS = 220;
+  let motionEnv = 0;
+  let motionPeak = 0;
+  let motionRestMs = 0;
+  let lastFramePx = 0;
+
   // Paint stroke state
   const paintHue = new Map();
   const pendingPaintMoves = new Map();
@@ -269,7 +277,7 @@ export function createFluidLoop(deps) {
   const glInitStats = fluidGL.stats();
   const baseIters = glInitStats.pressureIters;
   const isPhoneGl = !!glInitStats.isPhone;
-  defineKnob('fluid.pressureIters', [14, 10, 8, 6, 4], baseIters);
+  defineKnob('fluid.pressureIters', [14, 10, 8, 6, 5, 4], baseIters);
   defineKnob('fluid.dyeAdvect', ['maccormack', 'semilag'], 'maccormack');
   defineKnob('fluid.displayFilter', ['catmull', 'bilinear'], 'catmull');
   defineKnob('fluid.shutterTaps', [8, 6, 4, 2, 0], 8);
@@ -726,6 +734,7 @@ export function createFluidLoop(deps) {
   }
 
   function fluidShutter(pic, p, W, H, frameMotion = null) {
+    lastFramePx = 0;
     const was = fluidWas, at = typeof performance !== 'undefined' ? performance.now() : 0;
     const chartKind = deps.getChartKind(), uhpAngle = deps.getUhpAngle();
     const disc = deps.getDisc ? deps.getDisc() : null;
@@ -754,9 +763,14 @@ export function createFluidLoop(deps) {
     const knobCap = knob('fluid.shutterTaps');
     if (Number.isFinite(knobCap) && knobCap < 2) return null;
     if (!was || !pic || !p || !(p.openSec > 0) || !(p.stepSec > 1e-6) || shutterCfg <= 0) return null;
-    if (was.key !== fluidDomainKey || was.chart !== chartKind || was.uhp !== uhpAngle || was.zoom !== zoom || was.W !== W || was.H !== H) return null;
-    if (at - was.at > Math.max(70, 3000 * p.stepSec)) return null;
     const exactStep = exactStepForPic(pic, frameMotion);
+    const zoomDrift = Math.abs(Math.log(zoom / Math.max(1e-6, was.zoom)));
+    // Keep discrete un-interpolated zoom steps unblurred, while letting continuous pinch+pan run pan/rotation blur.
+    const allowSimulZoomPan = exactStep !== null && zoomDrift < 0.12;
+    if (was.key !== fluidDomainKey || was.chart !== chartKind || was.uhp !== uhpAngle || (was.zoom !== zoom && !allowSimulZoomPan) || was.W !== W || was.H !== H) return null;
+    const gapMs = at - was.at;
+    // Allow single late frames up to 200 ms with clamped exposure instead of flashing an unblurred mid-scroll frame.
+    if (gapMs > 200) return null;
     let before = exactStep !== null
       ? picToDomBeforeExact(pic, was.pic, exactStep, fluidDomain)
       : picToDomBefore(pic, was.pic, fluidDomain);
@@ -783,8 +797,11 @@ export function createFluidLoop(deps) {
     if (pic.kind === 'E') {
       before = { ...before, riemannView: was.riemannView, lpPanY: was.lpPanY };
     }
-    const open = Math.min(2.5, p.openSec / p.stepSec);
+    const gapLimitMs = Math.max(70, 3000 * p.stepSec);
+    const gapScale = gapMs > gapLimitMs ? gapLimitMs / Math.max(1, gapMs) : 1;
+    const open = Math.min(2.5, (p.openSec / p.stepSec) * gapScale);
     const px = (before.travel * (pic.kind === 'E' ? (disc && Number.isFinite(disc.scaleE) ? disc.scaleE : 1) : ((disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H))) + camPx) * open;
+    lastFramePx = open > 0 ? px / open : 0;
     const fastShut = !!flag('fluid.fastShutter');
     if (!(px >= (fastShut ? 1.0 : 0.75))) return null;
     const cap = Number.isFinite(knobCap) ? Math.min(fluidShutLog.most, knobCap) : fluidShutLog.most;
@@ -813,8 +830,49 @@ export function createFluidLoop(deps) {
     stepHeldPaint(pic);
     flushPaintMoves();
 
+    const r2 = disc.rect();
+    const dpr2 = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+    const prevZoom = lastSeenZoom;
+    const curZoom = disc && Number.isFinite(disc.zoom) ? disc.zoom : 1;
+    const nowZoom = readRealNow();
+    if (lastSeenZoom !== null && Math.abs(curZoom - lastSeenZoom) > 1e-4) {
+      lastZoomAt = nowZoom;
+      clearTimeout(zoomSettleTimer);
+      zoomSettleTimer = setTimeout(() => {
+        zoomSettleTimer = 0;
+        fluidNeedsRender = true;
+        reqFrame('zoom-settle');
+      }, ZOOM_SETTLE_MS + 8);
+    }
+    lastSeenZoom = curZoom;
+    const zooming = (nowZoom - lastZoomAt) < ZOOM_SETTLE_MS;
+    const shut = fluidShutter(pic, pace, r2.width, r2.height, frameMotion);
+    lastRenderedShut = !!shut;
+
     const movingTouch = !!(frameMotion && frameMotion.movingTouch);
-    const stepOpts = { movingTouch };
+    const px60 = lastFramePx / Math.max(0.5, stepSec * 60);
+    const zoomRate = prevZoom !== null ? Math.abs(Math.log(curZoom / Math.max(1e-6, prevZoom))) / Math.max(1e-3, stepSec) : 0;
+    const velAlpha = Math.max(0, Math.min(1, (px60 - 1.5) / 8.5));
+    const zoomAlpha = Math.max(0, Math.min(1, (zoomRate - 0.35) / 1.8));
+    const targetAlpha = Math.max(velAlpha, zoomAlpha, movingTouch ? 0.45 : 0);
+    const dtMs = Math.max(0, Math.min(100, stepSec * 1000));
+    if (targetAlpha >= motionEnv) {
+      motionEnv = targetAlpha;
+      motionPeak = targetAlpha;
+      motionRestMs = 0;
+    } else if (motionPeak > 1e-4) {
+      motionRestMs = Math.min(MOTION_SETTLE_MS, motionRestMs + dtMs);
+      const u = Math.max(0, 1 - motionRestMs / MOTION_SETTLE_MS);
+      const c2 = u * u * u * (u * (u * 6 - 15) + 10);
+      motionEnv = Math.max(targetAlpha, motionPeak * c2);
+      if (motionEnv < 1e-4) { motionEnv = 0; motionPeak = 0; }
+    } else {
+      motionEnv = 0;
+    }
+    const motionAlpha = flag('fluid.motionSurrogate') === false ? 0 : motionEnv;
+    const tierNow = typeof deps.getTier === 'function' ? deps.getTier() : 0;
+
+    const stepOpts = { movingTouch, motionAlpha, tier: tierNow, forceStep: knob('fluid.stepRate') === 2 };
     const rate = knob('fluid.stepRate') === 2 ? 2 : 1;
     if (rate <= 1) {
       accumDt = 0;
@@ -833,23 +891,6 @@ export function createFluidLoop(deps) {
       }
     }
 
-    const r2 = disc.rect();
-    const dpr2 = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
-    const curZoom = disc && Number.isFinite(disc.zoom) ? disc.zoom : 1;
-    const nowZoom = readRealNow();
-    if (lastSeenZoom !== null && Math.abs(curZoom - lastSeenZoom) > 1e-4) {
-      lastZoomAt = nowZoom;
-      clearTimeout(zoomSettleTimer);
-      zoomSettleTimer = setTimeout(() => {
-        zoomSettleTimer = 0;
-        fluidNeedsRender = true;
-        reqFrame('zoom-settle');
-      }, ZOOM_SETTLE_MS + 8);
-    }
-    lastSeenZoom = curZoom;
-    const zooming = (nowZoom - lastZoomAt) < ZOOM_SETTLE_MS;
-    const shut = fluidShutter(pic, pace, r2.width, r2.height, frameMotion);
-    lastRenderedShut = !!shut;
     fluidGL.render({
       W: r2.width,
       H: r2.height,
@@ -859,6 +900,8 @@ export function createFluidLoop(deps) {
       zoom: curZoom,
       zooming,
       movingTouch,
+      motionAlpha,
+      tier: tierNow,
       Rpx: disc && typeof disc.Rpx === 'function' ? disc.Rpx() : undefined,
       scaleE: disc ? disc.scaleE : undefined,
       picToDom: pic,
@@ -1297,6 +1340,7 @@ export function createFluidLoop(deps) {
       shutScale: glStats.shutScale,
       cuspCadence: glStats.cuspCadence,
       movingTouch: glStats.movingTouch,
+      motionAlpha: motionEnv,
       flowTaps: glStats.flowTaps,
     };
   }

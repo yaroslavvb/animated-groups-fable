@@ -259,6 +259,11 @@ test('sampleMetrics tracks EMA, worstPpt, sharpness grades, 0.15 hysteresis, and
   assert.equal(t.get().ppt, null);
   t.sampleMetrics({ ppt: 0, source: 'atlas' });
   assert.equal(t.get().grade, 'sharp');
+
+  // Honest worstPpt: blurry UHP top overrides crisp center ppt
+  t.sampleMetrics({ ppt: 0.35, worstPpt: 2.95, source: 'fluid-h' });
+  assert.equal(t.get().grade, 'blurry');
+  assert.ok(t.get().worstPpt >= 2.95);
 });
 
 test('attachGL handles missing WebGL2 / PBO gracefully and disposes cleanly', () => {

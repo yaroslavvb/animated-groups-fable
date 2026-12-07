@@ -2,8 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   WIDE_PIECE,
+  CHILD_PPT_THRESHOLD,
+  SPHERE_CHILD_PPT_THRESHOLD,
   wantAdaptiveSimRes,
   wantAdaptiveDyeRes,
+  computeHypChildPlan,
+  computeSphereChildPlan,
   computeViewportPptGrid,
   computeBrushNormalization,
 } from '../src/fluid-quality.js';
@@ -80,4 +84,35 @@ test('computeBrushNormalization scales brush radius smoothly with zoom and chart
   assert.ok(b4.splatRadius < b1.splatRadius, 'zooming in reduces world-space brush radius');
   assert.ok(bKlein.splatRadius < b1.splatRadius, 'klein chart normalizes brush radius');
   assert.ok(b1.dyeRadius > 0 && b1.dyeRadius < b1.splatRadius);
+  assert.ok(b4.velGain > 1.5 && b4.alphaGain > 1.2, 'zoomed brush amplifies velocity and dye alpha');
+});
+
+test('euclid-3views adaptive grid upgrades and child plan helpers', () => {
+  assert.equal(wantAdaptiveSimRes({ kind: 'E' }, 'logpolar', { isPhone: false }), 224);
+  assert.equal(wantAdaptiveSimRes({ kind: 'E' }, 'proj', { isPhone: true }), 160);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'E' }, 'riemann', 1, { isPhone: false }), 1024);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'E' }, 'ring', 1, { isPhone: true }), 512);
+  assert.equal(CHILD_PPT_THRESHOLD, 1.45);
+  assert.equal(SPHERE_CHILD_PPT_THRESHOLD, 1.60);
+
+  const disc4 = computeHypChildPlan('disc', { W: 1280, H: 800, zoom: 4 });
+  assert.ok(disc4.wantHalfR > 0.15 && disc4.wantHalfR < 0.50, `3333 disc 4x frames tightly (halfR=${disc4.wantHalfR})`);
+  const uhp1 = computeHypChildPlan('uhp', { W: 1280, H: 800, zoom: 1 });
+  assert.ok(uhp1.vCenter > 1.5, `UHP biases child frame upward (vCenter=${uhp1.vCenter})`);
+  const klein2 = computeHypChildPlan('klein', { W: 1280, H: 800, zoom: 2 });
+  assert.ok(klein2.wantHalfR > 0.1 && klein2.wantHalfR < 0.92);
+
+  const spGlobe = computeSphereChildPlan('globe', { W: 1280, H: 800, zoom: 4 });
+  assert.equal(spGlobe.B.length, 9);
+  assert.ok(spGlobe.wantHalfR > 0.08 && spGlobe.wantHalfR < 0.55);
+
+  const hDom = { kind: 'H', domCenter: [0, 0], domHalf: [0.6, 0.6], walls: [] };
+  const parentOnly = computeViewportPptGrid(hDom, 'uhp', { W: 1280, H: 800, dyeRes: 512 });
+  const withChild = computeViewportPptGrid(hDom, 'uhp', {
+    W: 1280,
+    H: 800,
+    dyeRes: 512,
+    hypChild: { active: true, halfR: uhp1.wantHalfR, dyeRes: 1024, blendWeight: 1, invC: uhp1.Cinv },
+  });
+  assert.ok(withChild.worstPpt < parentOnly.worstPpt * 0.7, `UHP child slashes worstPpt (${parentOnly.worstPpt.toFixed(2)} -> ${withChild.worstPpt.toFixed(2)})`);
 });

@@ -14,7 +14,9 @@ export const CHART_NAMES = {
 
 export const ZOOM_MIN = 0.35;
 export const ZOOM_MAX = 8.0;
+export const HYP_ZOOM_MAX = 32.0;
 export const clampZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z)) : 1);
+export const clampHypZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(ZOOM_MIN, Math.min(HYP_ZOOM_MAX, z)) : 1);
 
 const normChart = (chart) => (chart === 'uhp' || chart === 1 ? 'uhp' : chart === 'klein' || chart === 2 ? 'klein' : 'disc');
 
@@ -121,7 +123,7 @@ export function chartGeom(chart, W, H, uhpAngle = 0, zoom = 1) {
   const chartId = c === 'uhp' ? 1 : c === 'klein' ? 2 : 0;
   const cx = W / 2;
   const cy = H / 2;
-  const zm = clampZoom(zoom);
+  const zm = clampHypZoom(zoom);
   const RpxBase = Math.max(10, (0.94 * Math.min(W, H)) / 2);
   const Rpx = RpxBase * zm;
   const y0Base = H - Math.max(10, Math.min(14, Math.round(H * 0.03)));

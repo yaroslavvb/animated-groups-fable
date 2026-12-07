@@ -272,6 +272,7 @@ uniform vec2 uDomHalf;
 uniform int uWallCount;
 uniform int uMaxFoldSteps;
 uniform float uInradiusCosh;
+uniform float uCurlScale;
 uniform float uTime;
 out vec4 o;
 ` + HYP_COMMON_GLSL + SAMPLE_CRISP_GLSL + WALL_FOLD_GLSL + HYP_SYM_CURL_GLSL + `
@@ -320,7 +321,7 @@ void main() {
       float epsZ = 0.004 * uHalfR;
       float seamW = 0.04;
       vec2 cn = hSymCurlNoise(z, freq, uTime, epsZ, seamW, uMNow, uMNowDet, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh);
-      v += cn * (0.12 * spd);
+      v += cn * (0.12 * spd * uCurlScale);
     }
     float sp = length(v);
     if (!(sp >= 0.0)) v = vec2(0.0);
@@ -378,6 +379,7 @@ uniform float uInradiusCosh;
 uniform float uDt;
 uniform float uCurlStrength;
 uniform float uCascadeAmp;
+uniform float uVelLock;
 uniform float uTime;
 out vec4 o;
 ` + HYP_COMMON_GLSL + WALL_FOLD_GLSL + HYP_SYM_CURL_GLSL + `
@@ -434,7 +436,7 @@ void main() {
   );
   vec2 cascadeDelta = vec2(0.0);
   if (activity > 0.005 && uCascadeAmp > 0.0 && flowRef > 0.04) {
-    float freq = clamp(7.0 / max(0.02, uHalfR), 8.0, 220.0);
+    float freq = clamp(14.0 / max(0.02, uHalfR), 16.0, 240.0);
     float epsZ = 0.004 * uHalfR;
     float seamW = 0.04;
     vec2 cn = hSymCurlNoise(z, freq, uTime, epsZ, seamW, uMNow, uMNowDet, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh);
@@ -455,7 +457,7 @@ void main() {
     texture(uVelocity, clamp(uv + vec2(0.0, r.y), 0.0, 1.0)).xy +
     texture(uVelocity, clamp(uv - vec2(0.0, r.y), 0.0, 1.0)).xy
   );
-  vec2 targetLow = mix(velSmooth, parentVel, clamp(3.4 * uDt, 0.0, 0.32));
+  vec2 targetLow = mix(velSmooth, parentVel, clamp(max(3.4 * uDt, uVelLock), 0.0, 0.85));
   vel = targetLow + (vel - velSmooth) * 0.992;
 
   float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
@@ -589,6 +591,7 @@ uniform int uMaxFoldSteps;
 uniform float uInradiusCosh;
 uniform float uParentRes;
 uniform int uAnchorParent;
+uniform float uDyeLock;
 out vec4 o;
 ` + HYP_COMMON_GLSL + SAMPLE_CRISP_GLSL + WALL_FOLD_GLSL + `
 void main() {
@@ -613,7 +616,7 @@ void main() {
     foldHypDomain(pDom, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh, false, false, q, dummyM, dummyDet, dummyD);
     vec2 pUv = zToDomUv(toDisc(q), uDomCenter, uDomHalf);
     vec4 parentCol = sampleDyeCrisp(uParentDye, pUv, uParentRes);
-    vec2 r = 6.0 * uTexelSize;
+    vec2 r = 10.0 * uTexelSize;
     vec4 dyeSmooth = 0.2 * (
       cur +
       texture(uDye, clamp(uv + vec2(r.x, 0.0), 0.0, 1.0)) +
@@ -621,7 +624,7 @@ void main() {
       texture(uDye, clamp(uv + vec2(0.0, r.y), 0.0, 1.0)) +
       texture(uDye, clamp(uv - vec2(0.0, r.y), 0.0, 1.0))
     );
-    cur = clamp(cur + (parentCol - dyeSmooth) * clamp(2.6 * uDt, 0.0, 0.22), vec4(0.0), vec4(1.0));
+    cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(0.85 * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
     float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     float wEdge = 1.0 - smoothstep(0.0, 0.07, edgeDist);
     cur = mix(cur, parentCol, wEdge * 0.55);
@@ -649,6 +652,7 @@ uniform int uWallCount;
 uniform int uMaxFoldSteps;
 uniform float uInradiusCosh;
 uniform float uParentRes;
+uniform float uDyeLock;
 out vec4 o;
 ` + HYP_COMMON_GLSL + SAMPLE_CRISP_GLSL + WALL_FOLD_GLSL + `
 void main() {
@@ -698,7 +702,7 @@ void main() {
   vec2 pUv = zToDomUv(toDisc(q), uDomCenter, uDomHalf);
   vec4 parentCol = sampleDyeCrisp(uParentDye, pUv, uParentRes);
 
-  vec2 r = 6.0 * uTexelSize;
+  vec2 r = 10.0 * uTexelSize;
   vec4 dyeSmooth = 0.2 * (
     cur +
     texture(uDyeHat, clamp(uv + vec2(r.x, 0.0), 0.0, 1.0)) +
@@ -706,7 +710,7 @@ void main() {
     texture(uDyeHat, clamp(uv + vec2(0.0, r.y), 0.0, 1.0)) +
     texture(uDyeHat, clamp(uv - vec2(0.0, r.y), 0.0, 1.0))
   );
-  cur = clamp(cur + (parentCol - dyeSmooth) * clamp(2.6 * uDt, 0.0, 0.22), vec4(0.0), vec4(1.0));
+  cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(0.85 * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
   float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
   float wEdge = 1.0 - smoothstep(0.0, 0.07, edgeDist);
   cur = mix(cur, parentCol, wEdge * 0.55);
@@ -724,6 +728,135 @@ export const HYP_ZOOM_SHADERS = Object.freeze({
   HYP_ZOOM_ADVECT_VEL_FS,
   HYP_ZOOM_ADVECT_DYE_FS,
   HYP_ZOOM_MACCORMACK_DYE_FS,
+});
+
+const HYP_ZOOM_SPLAT_VEL_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uTarget;
+uniform sampler2D uWallTex;
+uniform int uRes;
+uniform float uHalfR;
+uniform mat3 uMNow;
+uniform float uMNowDet;
+uniform int uWallCount;
+uniform int uMaxFoldSteps;
+uniform float uInradiusCosh;
+uniform int uSplatCount;
+uniform vec3 uSplatQ[24];
+uniform vec3 uSplatVR[24]; // (vx, vy, radius)
+out vec4 o;
+` + HYP_COMMON_GLSL + WALL_FOLD_GLSL + `
+void main() {
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  vec2 uv = (vec2(ij) + 0.5) / float(uRes);
+  vec2 z = uvToZ(uv, uHalfR);
+  vec2 vel = texelFetch(uTarget, ij, 0).xy;
+  if (dot(z, z) >= 0.996) {
+    o = vec4(vel, 0.0, 1.0);
+    return;
+  }
+  vec3 pDom = uMNow * fromDisc(z);
+  vec3 q;
+  mat3 Mfold;
+  float detFold;
+  float minD;
+  foldHypDomain(pDom, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh, true, false, q, Mfold, detFold, minD);
+  vec2 zIn = toDisc(q);
+  float minR = 1.15 * (2.0 * uHalfR / float(uRes)) * lamHZ(z);
+  vec2 vDomAdd = vec2(0.0);
+  for (int i = 0; i < 24; i++) {
+    if (i >= uSplatCount) break;
+    vec3 qk = uSplatQ[i];
+    vec3 vr = uSplatVR[i];
+    float rEff = max(vr.z, minR);
+    float ch = q.z * qk.z - q.x * qk.x - q.y * qk.y;
+    float arg = 2.0 * max(0.0, ch - 1.0) / max(1e-6, rEff * rEff);
+    if (arg < 14.0) {
+      vDomAdd += exp(-arg) * vr.xy;
+    }
+  }
+  if (dot(vDomAdd, vDomAdd) > 1e-12) {
+    vel += pullBackVel(Mfold * uMNow, detFold * uMNowDet, z, zIn, vDomAdd);
+  }
+  float sp = length(vel);
+  if (!(sp >= 0.0)) vel = vec2(0.0);
+  else if (sp > 28.0) vel *= 28.0 / sp;
+  o = vec4(vel, 0.0, 1.0);
+}`;
+
+const HYP_ZOOM_SPLAT_DYE_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uTarget;
+uniform sampler2D uWallTex;
+uniform int uRes;
+uniform float uHalfR;
+uniform mat3 uMNow;
+uniform int uWallCount;
+uniform int uMaxFoldSteps;
+uniform float uInradiusCosh;
+uniform int uCopyCount;
+uniform int uPktCount;
+uniform vec4 uSplatQR[24];    // (qx, qy, qz, dyeRadius)
+uniform vec4 uPktColor[8];    // (r, g, b, hardOrGain)
+uniform vec2 uPktRange[8];    // (start, end)
+out vec4 o;
+` + HYP_COMMON_GLSL + WALL_FOLD_GLSL + `
+void main() {
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  vec2 uv = (vec2(ij) + 0.5) / float(uRes);
+  vec2 z = uvToZ(uv, uHalfR);
+  vec4 cur = texelFetch(uTarget, ij, 0);
+  if (dot(z, z) >= 0.996) {
+    o = cur;
+    return;
+  }
+  vec3 pDom = uMNow * fromDisc(z);
+  vec3 q;
+  mat3 dummyM;
+  float dummyDet;
+  float dummyD;
+  foldHypDomain(pDom, uWallTex, uWallCount, uMaxFoldSteps, uInradiusCosh, false, false, q, dummyM, dummyDet, dummyD);
+  float minR = 0.85 * (2.0 * uHalfR / float(uRes)) * lamHZ(z);
+  for (int p = 0; p < 8; p++) {
+    if (p >= uPktCount) break;
+    vec2 rng = uPktRange[p];
+    int i0 = int(rng.x + 0.5);
+    int i1 = int(rng.y + 0.5);
+    vec4 colH = uPktColor[p];
+    float isHard = colH.w >= 0.5 ? 1.0 : 0.0;
+    float alphaGain = colH.w >= 0.5 ? 1.0 : max(0.5, 1.0 + colH.w);
+    float wSum = 0.0;
+    for (int i = 0; i < 24; i++) {
+      if (i < i0 || i >= i1 || i >= uCopyCount) continue;
+      vec4 qr = uSplatQR[i];
+      float rEff = max(qr.w, minR);
+      float ch = q.z * qr.z - q.x * qr.x - q.y * qr.y;
+      float arg = 2.0 * max(0.0, ch - 1.0) / max(1e-6, rEff * rEff);
+      if (isHard > 0.5) {
+        if (arg < 1.0) wSum += 1.0 - smoothstep(0.42, 1.0, arg);
+      } else if (arg < 14.0) {
+        wSum += exp(-arg);
+      }
+    }
+    wSum = min(1.2, wSum);
+    if (wSum > 1e-5) {
+      float coreMix = smoothstep(0.24, 0.80, wSum);
+      float effRate = isHard > 0.5 ? 0.14 : mix(0.42, 1.55, coreMix);
+      float alpha = clamp(1.0 - exp(-wSum * effRate), 0.0, 1.0);
+      vec3 boostedCol = mix(colH.rgb, max(colH.rgb, vec3(0.99)), smoothstep(0.06, 0.36, wSum) * clamp(1.05 * max(0.0, alphaGain - 1.0), 0.0, 0.50));
+      vec3 srcRgb = clamp(boostedCol, 0.0, 1.0) * alpha;
+      cur.rgb = clamp(srcRgb + cur.rgb * (1.0 - alpha), 0.0, 1.0);
+      cur.a = clamp(alpha + cur.a * (1.0 - alpha), 0.0, 1.0);
+    }
+  }
+  o = cur;
+}`;
+
+export const HYP_ZOOM_SPLAT_SHADERS = Object.freeze({
+  HYP_ZOOM_SPLAT_VEL_FS,
+  HYP_ZOOM_SPLAT_DYE_FS,
 });
 
 /** Convert a local Poincaré-disc coordinate z = [zx, zy] to a hyperboloid point p in H^2. */
@@ -763,8 +896,8 @@ export function snapHypSpan(wantHalfR, prevHalfR = 0) {
       return MAX_HALF;
     }
   }
-  const step = Math.ceil(2 * Math.log2(safeWant));
-  const snapped = Math.pow(2, step / 2);
+  const step = Math.ceil(3 * Math.log2(safeWant));
+  const snapped = Math.pow(2, step / 3);
   return Math.max(MIN_HALF, Math.min(MAX_HALF, snapped));
 }
 
@@ -789,7 +922,7 @@ function maxAbsDiff3(A, B) {
  */
 export function createFluidHypZoomGL(
   gl,
-  { velFmt, dyeFmt, scalarFmt, isPhone = false, emptyVao = null, perf = null } = {},
+  { velFmt, dyeFmt, scalarFmt, isPhone = false, emptyVao = null, perf = null, staggered = false } = {},
 ) {
   const SIM_RES = isPhone ? 128 : 256;
   const DYE_RES = isPhone ? 512 : 1024;
@@ -871,7 +1004,7 @@ export function createFluidHypZoomGL(
     return unit;
   }
 
-  let pendingBatch = startBatch([
+  const CORE_FS_LIST = [
     HYP_ZOOM_SHIFT_INIT_FS,
     HYP_ZOOM_CURL_FS,
     HYP_ZOOM_VORTICITY_CASCADE_FS,
@@ -881,11 +1014,15 @@ export function createFluidHypZoomGL(
     HYP_ZOOM_ADVECT_VEL_FS,
     HYP_ZOOM_ADVECT_DYE_FS,
     HYP_ZOOM_MACCORMACK_DYE_FS,
-  ]);
+  ];
+  let pendingBatch = staggered ? [] : startBatch(CORE_FS_LIST);
+  let compiledQueued = staggered ? 0 : CORE_FS_LIST.length;
+  let fboWarmStep = 0;
   let ready = false;
   let failed = false;
   let shiftInitP = null, curlP = null, vorticityP = null, divP = null;
   let pressureP = null, gradSubP = null, advectVelP = null, advectDyeP = null, macCormackDyeP = null;
+  let splatVelP = null, splatDyeP = null;
   let allPrograms = [];
   let vel = null, dye = null, pressure = null, curlFbo = null, divFbo = null, dyeTmpFbo = null;
   let wallTex = null;
@@ -903,84 +1040,171 @@ export function createFluidHypZoomGL(
     return tex;
   }
 
-  function finalizeBatch() {
-    if (!pendingBatch) return ready;
-    const batch = pendingBatch;
-    pendingBatch = null;
-    try {
-      const compiled = batch.map(({ prog, vs, fs }) => {
-        const linked = gl.getProgramParameter(prog, gl.LINK_STATUS);
-        if (!linked) {
-          const vsLog = !gl.getShaderParameter(vs, gl.COMPILE_STATUS) ? gl.getShaderInfoLog(vs) : '';
-          const fsLog = !gl.getShaderParameter(fs, gl.COMPILE_STATUS) ? gl.getShaderInfoLog(fs) : '';
-          const pLog = gl.getProgramInfoLog(prog);
-          gl.deleteShader(vs);
-          gl.deleteShader(fs);
-          gl.deleteProgram(prog);
-          throw new Error(`fluid-hyp-zoom-gl link failed: ${vsLog || fsLog || pLog}`);
-        }
-        gl.deleteShader(vs);
-        gl.deleteShader(fs);
-        const u = Object.create(null);
-        const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
-        for (let i = 0; i < n; i++) {
-          const info = gl.getActiveUniform(prog, i);
-          if (!info) continue;
-          const base = info.name.replace(/\[0\]$/, '');
-          u[base] = gl.getUniformLocation(prog, info.name);
-        }
-        return { prog, u };
-      });
-      [
-        shiftInitP, curlP, vorticityP, divP, pressureP, gradSubP,
-        advectVelP, advectDyeP, macCormackDyeP,
-      ] = compiled;
-      allPrograms = compiled;
-      vel = createDoubleFbo(SIM_RES, velFmt);
-      dye = createDoubleFbo(DYE_RES, dyeFmt);
-      pressure = createDoubleFbo(SIM_RES, scalarFmt);
+  function linkCompiledItem({ prog, vs, fs }) {
+    const linked = gl.getProgramParameter(prog, gl.LINK_STATUS);
+    if (!linked) {
+      const vsLog = !gl.getShaderParameter(vs, gl.COMPILE_STATUS) ? gl.getShaderInfoLog(vs) : '';
+      const fsLog = !gl.getShaderParameter(fs, gl.COMPILE_STATUS) ? gl.getShaderInfoLog(fs) : '';
+      const pLog = gl.getProgramInfoLog(prog);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      gl.deleteProgram(prog);
+      throw new Error(`fluid-hyp-zoom-gl link failed: ${vsLog || fsLog || pLog}`);
+    }
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    const u = Object.create(null);
+    const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) {
+      const info = gl.getActiveUniform(prog, i);
+      if (!info) continue;
+      const base = info.name.replace(/\[0\]$/, '');
+      u[base] = gl.getUniformLocation(prog, info.name);
+    }
+    return { prog, u };
+  }
+
+  function allocateNextFboStep() {
+    if (fboWarmStep === 0) { vel = createDoubleFbo(SIM_RES, velFmt); fboWarmStep = 1; return false; }
+    if (fboWarmStep === 1) { dye = createDoubleFbo(DYE_RES, dyeFmt); fboWarmStep = 2; return false; }
+    if (fboWarmStep === 2) { pressure = createDoubleFbo(SIM_RES, scalarFmt); fboWarmStep = 3; return false; }
+    if (fboWarmStep === 3) {
       curlFbo = createFbo(SIM_RES, scalarFmt, gl.NEAREST);
       divFbo = createFbo(SIM_RES, scalarFmt, gl.NEAREST);
       dyeTmpFbo = createFbo(DYE_RES, dyeFmt);
       wallTex = createWallTex();
+      fboWarmStep = 4;
+      return true;
+    }
+    return true;
+  }
+
+  function finalizeBatch(stepped = false) {
+    if (ready) return true;
+    if (!pendingBatch) return false;
+    try {
+      if (!shiftInitP) {
+        const compiled = pendingBatch.map(linkCompiledItem);
+        pendingBatch = [];
+        [
+          shiftInitP, curlP, vorticityP, divP, pressureP, gradSubP,
+          advectVelP, advectDyeP, macCormackDyeP,
+        ] = compiled;
+        allPrograms = compiled;
+      }
+      if (stepped) {
+        if (!allocateNextFboStep()) return false;
+      } else {
+        while (!allocateNextFboStep()) { /* allocate all */ }
+      }
+      pendingBatch = null;
       ready = true;
       return true;
     } catch (err) {
       failed = true;
-      for (const item of batch) {
-        if (item.vs) { try { gl.deleteShader(item.vs); } catch { /* ignore */ } }
-        if (item.fs) { try { gl.deleteShader(item.fs); } catch { /* ignore */ } }
-        if (item.prog) { try { gl.deleteProgram(item.prog); } catch { /* ignore */ } }
+      if (pendingBatch) {
+        for (const item of pendingBatch) {
+          if (item.vs) { try { gl.deleteShader(item.vs); } catch { /* ignore */ } }
+          if (item.fs) { try { gl.deleteShader(item.fs); } catch { /* ignore */ } }
+          if (item.prog) { try { gl.deleteProgram(item.prog); } catch { /* ignore */ } }
+        }
+        pendingBatch = null;
       }
       if (!hasParallelCompile) throw err;
       return false;
     }
   }
 
-  function pollReady() {
+  function warmStep(budget = 2) {
     if (ready) return true;
-    if (failed || !pendingBatch) return false;
-    if (hasParallelCompile) {
+    if (failed) return false;
+    if (compiledQueued < CORE_FS_LIST.length) {
+      const end = Math.min(CORE_FS_LIST.length, compiledQueued + Math.max(1, budget | 0));
+      for (let i = compiledQueued; i < end; i++) {
+        pendingBatch.push(startBatch([CORE_FS_LIST[i]])[0]);
+      }
+      compiledQueued = end;
+      return false;
+    }
+    if (hasParallelCompile && !shiftInitP) {
       for (let i = 0; i < pendingBatch.length; i++) {
         if (!gl.getProgramParameter(pendingBatch[i].prog, parallelExt.COMPLETION_STATUS_KHR)) {
           return false;
         }
       }
     }
-    return finalizeBatch();
+    return finalizeBatch(true);
   }
 
-  if (!hasParallelCompile) finalizeBatch();
+  function pollReady() {
+    if (ready) return true;
+    if (failed) return false;
+    while (compiledQueued < CORE_FS_LIST.length) {
+      pendingBatch.push(startBatch([CORE_FS_LIST[compiledQueued]])[0]);
+      compiledQueued++;
+    }
+    if (!pendingBatch && !shiftInitP) return false;
+    if (hasParallelCompile && !shiftInitP) {
+      for (let i = 0; i < pendingBatch.length; i++) {
+        if (!gl.getProgramParameter(pendingBatch[i].prog, parallelExt.COMPLETION_STATUS_KHR)) {
+          return false;
+        }
+      }
+    }
+    return finalizeBatch(false);
+  }
 
+  if (!hasParallelCompile && !staggered) finalizeBatch(false);
+
+  const DETAIL_TAU = 0.45;
   let valid = false;
   let active = false;
   let blendAlpha = 0;
+  let detailTimer = 0;
   let domainKey = null;
   let curHalfR = 0;
   let curM = I3.slice();
   let curMDet = 1;
+  let curCinv = I3.slice();
   let lastFbo = null;
+  let pendingTransition = null;
   const mat3Scratch = new Float32Array(9);
+  const splatQBuf = new Float32Array(24 * 3);
+  const splatVRBuf = new Float32Array(24 * 3);
+  const splatQRBuf = new Float32Array(24 * 4);
+  const splatColBuf = new Float32Array(8 * 4);
+  const splatRngBuf = new Float32Array(8 * 2);
+
+  function ensureSplatProgs() {
+    if (splatVelP && splatDyeP) return true;
+    if (!ready || failed) return false;
+    const [sv, sd] = startBatch([HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS]).map(linkCompiledItem);
+    splatVelP = sv;
+    splatDyeP = sd;
+    return true;
+  }
+
+  function quintic01(t) {
+    const p = Math.max(0, Math.min(1, t));
+    return p * p * p * (p * (p * 6 - 15) + 10);
+  }
+
+  function detailWeightNow() {
+    return quintic01(detailTimer / DETAIL_TAU);
+  }
+
+  function lockFactorNow() {
+    const dw = detailWeightNow();
+    if (dw >= 0.25) return 0;
+    const s = dw / 0.25;
+    return 1 - s * s * (3 - 2 * s);
+  }
+
+  function smoothCurlScale() {
+    const b = Math.max(0, Math.min(1, blendAlpha));
+    const sb = b * b * (3 - 2 * b);
+    return sb * (0.2 + 0.8 * detailWeightNow());
+  }
 
   let cachedWalls = [];
   let cachedWallCount = 0;
@@ -1098,6 +1322,9 @@ export function createFluidHypZoomGL(
     gl.uniform1f(shiftInitP.u.uShiftDet, shiftDet);
     gl.uniformMatrix3fv(shiftInitP.u.uMNow, false, toColMajor3(nextM, mat3Scratch));
     gl.uniform1f(shiftInitP.u.uMNowDet, nextMDet);
+    if (shiftInitP.u.uCurlScale !== undefined && shiftInitP.u.uCurlScale !== null) {
+      gl.uniform1f(shiftInitP.u.uCurlScale, smoothCurlScale());
+    }
     gl.uniform1f(shiftInitP.u.uTime, simTime);
     blit(targetDbl.write.fbo, size);
     targetDbl.swap();
@@ -1109,12 +1336,20 @@ export function createFluidHypZoomGL(
     pressureIters: PRESSURE_ITERS,
     isReady: () => ready,
     pollReady,
+    warmStep,
     isActive: () => ready && active && valid,
     blendWeight: () => (ready && active && valid ? blendAlpha : 0),
+    detailWeight: () => (ready && active && valid ? detailWeightNow() : 0),
     halfR: () => curHalfR,
+    childInvC: () => curCinv,
     dyeTex: () => (dye ? dye.read : null),
     lastWrittenFbo: () => lastFbo,
     setPerf(p) { perfHooks = p || null; },
+    didTransition() {
+      const t = pendingTransition;
+      pendingTransition = null;
+      return t;
+    },
 
     effectivePpt(Rpx, dpr = 1) {
       if (!ready || !active || !valid || !(curHalfR > 0) || !(Rpx > 0)) return 0;
@@ -1125,20 +1360,117 @@ export function createFluidHypZoomGL(
       valid = false;
       active = false;
       blendAlpha = 0;
+      detailTimer = 0;
       curHalfR = 0;
       curM = I3.slice();
       curMDet = 1;
+      curCinv = I3.slice();
       domainKey = null;
       lastFbo = null;
+      pendingTransition = null;
+    },
+
+    applySplatBatch(queue) {
+      if (!ready || !active || !valid || !Array.isArray(queue) || queue.length === 0) return false;
+      if (!ensureSplatProgs()) return false;
+      gl.disable(gl.SCISSOR_TEST);
+      gl.disable(gl.BLEND);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.bindVertexArray(vao);
+
+      const mNowCol = toColMajor3(curM, mat3Scratch);
+      let didAny = false;
+      let copyCount = 0;
+      let pktCount = 0;
+      let hasPush = false;
+
+      const flushChunk = () => {
+        if (pktCount <= 0 || copyCount <= 0) return;
+        if (hasPush) {
+          gl.useProgram(splatVelP.prog);
+          gl.uniform1i(splatVelP.u.uTarget, vel.read.attach(0));
+          bindDomainUniforms(splatVelP.u, 1);
+          gl.uniform1i(splatVelP.u.uRes, SIM_RES);
+          gl.uniform1f(splatVelP.u.uHalfR, curHalfR);
+          gl.uniformMatrix3fv(splatVelP.u.uMNow, false, mNowCol);
+          gl.uniform1f(splatVelP.u.uMNowDet, curMDet);
+          gl.uniform1i(splatVelP.u.uSplatCount, copyCount);
+          gl.uniform3fv(splatVelP.u.uSplatQ, splatQBuf);
+          gl.uniform3fv(splatVelP.u.uSplatVR, splatVRBuf);
+          blit(vel.write.fbo, SIM_RES);
+          vel.swap();
+        }
+        gl.useProgram(splatDyeP.prog);
+        gl.uniform1i(splatDyeP.u.uTarget, dye.read.attach(0));
+        bindDomainUniforms(splatDyeP.u, 1);
+        gl.uniform1i(splatDyeP.u.uRes, DYE_RES);
+        gl.uniform1f(splatDyeP.u.uHalfR, curHalfR);
+        gl.uniformMatrix3fv(splatDyeP.u.uMNow, false, mNowCol);
+        gl.uniform1i(splatDyeP.u.uCopyCount, copyCount);
+        gl.uniform1i(splatDyeP.u.uPktCount, pktCount);
+        gl.uniform4fv(splatDyeP.u.uSplatQR, splatQRBuf);
+        gl.uniform4fv(splatDyeP.u.uPktColor, splatColBuf);
+        gl.uniform2fv(splatDyeP.u.uPktRange, splatRngBuf);
+        blit(dye.write.fbo, DYE_RES);
+        dye.swap();
+        didAny = true;
+        copyCount = 0;
+        pktCount = 0;
+        hasPush = false;
+      };
+
+      for (let qIdx = 0; qIdx < queue.length; qIdx++) {
+        const pkt = queue[qIdx];
+        if (!pkt || pkt.kind !== 'H') continue;
+        const copies = pkt.copies || [];
+        const cnt = Math.min(12, copies.length);
+        if (cnt === 0) continue;
+        if (pktCount >= 8 || copyCount + cnt > 24) flushChunk();
+        const push = !pkt.inkOnly;
+        if (push) hasPush = true;
+        const r = pkt.radius || 0.14;
+        const dr = pkt.dyeRadius || r;
+        const col = pkt.color || [0.3, 0.85, 0.8];
+        const start = copyCount;
+        for (let i = 0; i < cnt; i++) {
+          const cp = copies[i];
+          const o3 = copyCount * 3;
+          const o4 = copyCount * 4;
+          splatQBuf[o3] = cp.q[0];
+          splatQBuf[o3 + 1] = cp.q[1];
+          splatQBuf[o3 + 2] = cp.q[2];
+          splatVRBuf[o3] = push ? cp.v[0] : 0;
+          splatVRBuf[o3 + 1] = push ? cp.v[1] : 0;
+          splatVRBuf[o3 + 2] = r;
+          splatQRBuf[o4] = cp.q[0];
+          splatQRBuf[o4 + 1] = cp.q[1];
+          splatQRBuf[o4 + 2] = cp.q[2];
+          splatQRBuf[o4 + 3] = dr;
+          copyCount++;
+        }
+        const p4 = pktCount * 4;
+        const p2 = pktCount * 2;
+        splatColBuf[p4] = col[0];
+        splatColBuf[p4 + 1] = col[1];
+        splatColBuf[p4 + 2] = col[2];
+        splatColBuf[p4 + 3] = push ? Math.min(0.48, Math.max(-0.4, (pkt.alphaGain || 1) - 1)) : 1.0;
+        splatRngBuf[p2] = start;
+        splatRngBuf[p2 + 1] = copyCount;
+        pktCount++;
+      }
+      if (pktCount > 0) flushChunk();
+      return didAny;
     },
 
     /**
      * Synchronize the conformal Poincaré-disc child window with the hyperbolic camera.
-     * Activates when flag('fluid.hypZoom') is on, domain.kind === 'H', pollReady(), and
-     * (zoom > 1.25 || parentPpt > 1.8). Smoothly fades out below threshold.
+     * Supports optional child frame transform C (e.g. upper-UHP centering) so M_eff = M * C.
      */
     syncWindow(domain, {
       M = I3,
+      C = I3,
+      Cinv = null,
       wantHalfR = 0.5,
       zoom = 1,
       parentPpt = 0,
@@ -1151,37 +1483,43 @@ export function createFluidHypZoomGL(
       if (!flag('fluid.hypZoom') || !domain || domain.kind !== 'H') {
         active = false;
         blendAlpha = 0;
+        detailTimer = 0;
         return false;
       }
       if (!pollReady()) {
         active = false;
         blendAlpha = 0;
+        detailTimer = 0;
         return false;
       }
 
-      const wantActive = zoom > 1.25 || parentPpt > 1.8;
+      const wantActive = zoom > 1.25 || parentPpt > 1.45;
       const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 1 / 60));
       const rampStep = safeDt > 0 ? 1 - Math.exp(-safeDt / HYP_ZOOM_TAU_S) : 0;
 
       if (!wantActive) {
-        // Smooth fade-out if already active on this domain; otherwise stay inactive
         if (valid && active && domainKey === domain.key && blendAlpha > 0.002) {
           blendAlpha = Math.max(0, blendAlpha - blendAlpha * rampStep);
+          detailTimer = Math.max(0, detailTimer - safeDt);
           if (blendAlpha <= 0.002) {
             blendAlpha = 0;
+            detailTimer = 0;
             active = false;
             valid = false;
             return false;
           }
-          // Keep current child grid synced to camera motion while fading out
         } else {
           blendAlpha = 0;
+          detailTimer = 0;
           active = false;
           return false;
         }
       }
 
-      const nextM = Array.isArray(M) && M.length === 9 ? M.slice() : I3.slice();
+      const baseM = Array.isArray(M) && M.length === 9 ? M : I3;
+      const childC = Array.isArray(C) && C.length === 9 ? C : I3;
+      const childCinv = Array.isArray(Cinv) && Cinv.length === 9 ? Cinv.slice() : hypInv(childC);
+      const nextM = childC === I3 ? baseM.slice() : hypMul(baseM, childC);
       const nextMDet = hypDet(nextM) < 0 ? -1 : 1;
       const sameDomain = valid && domainKey === domain.key;
       const nextHalfR = wantActive
@@ -1194,23 +1532,36 @@ export function createFluidHypZoomGL(
       const coldInit = !sameDomain || !(curHalfR > 0);
       const shiftM = coldInit ? I3.slice() : findBestShift(curM, nextM);
       const shiftDet = hypDet(shiftM) < 0 ? -1 : 1;
+      const octaveChanged = sameDomain && Math.abs(nextHalfR - curHalfR) > 1e-6;
       const needReproject = coldInit
-        || Math.abs(nextHalfR - curHalfR) > 1e-6
+        || octaveChanged
         || maxAbsDiff3(shiftM, I3) > 1e-6;
 
       if (coldInit) {
         blendAlpha = 0;
+        detailTimer = 0;
+      } else if (octaveChanged) {
+        detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.25);
       }
       if (wantActive) {
         blendAlpha = blendAlpha + (1 - blendAlpha) * rampStep;
+        detailTimer = Math.min(DETAIL_TAU, detailTimer + safeDt);
       }
 
       const prevHalfR = curHalfR;
+      const wasValid = valid;
       domainKey = domain.key;
       curHalfR = nextHalfR;
       curM = nextM;
       curMDet = nextMDet;
+      curCinv = childCinv;
       active = true;
+
+      if (!sameDomain) {
+        pendingTransition = { kind: 'init', prevSpan: wasValid ? 2 * prevHalfR : 0, newSpan: 2 * curHalfR, abrupt: false };
+      } else if (octaveChanged) {
+        pendingTransition = { kind: 'octave', prevSpan: 2 * prevHalfR, newSpan: 2 * curHalfR, abrupt: false };
+      }
 
       if (needReproject && parentVelTex && parentDyeTex) {
         gl.disable(gl.SCISSOR_TEST);
@@ -1272,7 +1623,11 @@ export function createFluidHypZoomGL(
       blit(curlFbo.fbo, SIM_RES);
 
       // 2. Vorticity confinement + H-Dirichlet-folded symmetric curl-noise cascade + parent anchoring
-      const effCurl = curlStrength > 0 ? Math.max(curlStrength * 2.2, 32.0) : 0;
+      const curlScale = smoothCurlScale();
+      const lockFrac = lockFactorNow();
+      const velLock = Math.min(0.85, (3.4 + 14.0 * lockFrac) * dt);
+      const dyeLock = Math.min(0.78, (2.6 + 12.0 * lockFrac) * dt);
+      const effCurl = (curlStrength > 0 ? Math.max(curlStrength * 2.2, 32.0) : 0) * curlScale;
       gl.useProgram(vorticityP.prog);
       gl.uniform1i(vorticityP.u.uVelocity, vel.read.attach(0));
       gl.uniform1i(vorticityP.u.uCurl, curlFbo.attach(1));
@@ -1286,7 +1641,10 @@ export function createFluidHypZoomGL(
       gl.uniform1f(vorticityP.u.uMNowDet, curMDet);
       gl.uniform1f(vorticityP.u.uDt, dt);
       gl.uniform1f(vorticityP.u.uCurlStrength, effCurl);
-      gl.uniform1f(vorticityP.u.uCascadeAmp, 1.35);
+      gl.uniform1f(vorticityP.u.uCascadeAmp, 1.75 * curlScale);
+      if (vorticityP.u.uVelLock !== undefined && vorticityP.u.uVelLock !== null) {
+        gl.uniform1f(vorticityP.u.uVelLock, velLock);
+      }
       gl.uniform1f(vorticityP.u.uTime, simTime);
       blit(vel.write.fbo, SIM_RES);
       vel.swap();
@@ -1341,6 +1699,7 @@ export function createFluidHypZoomGL(
         gl.uniformMatrix3fv(advectDyeP.u.uMNow, false, mNowCol);
         gl.uniform1f(advectDyeP.u.uParentRes, parentDyeRes);
         gl.uniform1i(advectDyeP.u.uAnchorParent, 1);
+        if (advectDyeP.u.uDyeLock !== undefined && advectDyeP.u.uDyeLock !== null) gl.uniform1f(advectDyeP.u.uDyeLock, dyeLock);
         blit(dye.write.fbo, DYE_RES);
         dye.swap();
       } else {
@@ -1371,6 +1730,7 @@ export function createFluidHypZoomGL(
         gl.uniform1f(macCormackDyeP.u.uDissip, dyeDissip);
         gl.uniformMatrix3fv(macCormackDyeP.u.uMNow, false, mNowCol);
         gl.uniform1f(macCormackDyeP.u.uParentRes, parentDyeRes);
+        if (macCormackDyeP.u.uDyeLock !== undefined && macCormackDyeP.u.uDyeLock !== null) gl.uniform1f(macCormackDyeP.u.uDyeLock, dyeLock);
         blit(dye.write.fbo, DYE_RES);
         dye.swap();
       }
@@ -1388,6 +1748,8 @@ export function createFluidHypZoomGL(
       }
       for (const p of allPrograms) gl.deleteProgram(p.prog);
       allPrograms = [];
+      if (splatVelP) { gl.deleteProgram(splatVelP.prog); splatVelP = null; }
+      if (splatDyeP) { gl.deleteProgram(splatDyeP.prog); splatDyeP = null; }
       const fbos = [
         vel && vel.read, vel && vel.write,
         dye && dye.read, dye && dye.write,

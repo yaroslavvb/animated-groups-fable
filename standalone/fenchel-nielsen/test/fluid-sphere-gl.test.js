@@ -769,3 +769,80 @@ test('PEIRCE_LUT_GLSL, createPeirceLut caching/lazy Peirce init, and 512x512 FP1
   const { gl: glNoFloat } = createMockSphereGL({ fboFloatComplete: false });
   assert.equal(createPeirceLut(glNoFloat), null);
 });
+
+test('sphere fluid motion surrogate: dyeTex, highResTouch iters, half-cadence step, and 2-pass SO(3) tent blur', () => {
+  // 1. highResTouch (> 2 MP touch tablet) uses 10 default pressure iters instead of 14
+  {
+    const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 0, maxColorAttachments: 0 });
+    const solver = createSphereFluidGL(gl, { isPhone: false, highResTouch: true });
+    const m = makeModel(parseSignature('*532'));
+    const d = buildFluidDomain(m);
+    solver.setDomain(d, { preserve: false });
+    assert.ok(solver.dyeTex(), 'dyeTex() returns active cubemap texture');
+
+    stats.drawsByProgram.clear();
+    solver.step({ dt: 1 / 60, splats: starterSplats(d) });
+    // 6 cube faces per pass -> 10 * 6 = 60 draws for PRESSURE_FS
+    assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 10 * 6);
+    solver.destroy();
+  }
+
+  // 2. Motion surrogate active (motionAlpha = 0.8): half-cadence stepRate=2, 6 pressure iters, semilag dye, no SYNC_VEL
+  {
+    const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 0, maxColorAttachments: 0 });
+    const solver = createSphereFluidGL(gl, { isPhone: false });
+    const m = makeModel(parseSignature('*532'));
+    const d = buildFluidDomain(m);
+    solver.setDomain(d, { preserve: false });
+    const splats = starterSplats(d);
+
+    // Step 1 (even tick 0): executes PDE with capped 6 pressure iters, semilag (no MACCORMACK), and skips SYNC_VEL
+    stats.drawsByProgram.clear();
+    assert.equal(solver.step({ dt: 1 / 60, splats, motionAlpha: 0.8, tier: 0 }), true);
+    assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 6 * 6);
+    assert.equal(stats.drawsByProgram.get('MACCORMACK_DYE_FS') || 0, 0);
+    assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS') || 0, 0);
+
+    // Step 2 (odd tick 1): decoupled half-cadence skips PDE passes cleanly and buffers dt + splats
+    stats.drawsByProgram.clear();
+    assert.equal(solver.step({ dt: 1 / 60, splats, motionAlpha: 0.8, tier: 0 }), true);
+    assert.equal(stats.drawsByProgram.size, 0, 'odd surrogate frame must skip PDE GPU passes');
+
+    // Step 3 (even tick 2): runs PDE with buffered splats flushed (2 packets -> at least 2 SPLAT_DYE_FS draws)
+    stats.drawsByProgram.clear();
+    assert.equal(solver.step({ dt: 1 / 60, splats: null, motionAlpha: 0.8, tier: 0 }), true);
+    assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 6 * 6);
+    assert.ok((stats.drawsByProgram.get('SPLAT_DYE_FS') || 0) >= 6, 'buffered splats flushed on next PDE step');
+
+    // 3. 2-pass coprime SO(3) tent shutter on Globe (nTaps > 1, open > 0, distinct before.view)
+    const progsBeforeTent = stats.programsCompiled;
+    const texBeforeTent = stats.deletedTextures;
+    stats.drawsByProgram.clear();
+    const ang = 0.08;
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const viewNow = [c, 0, s, 0, 1, 0, -s, 0, c];
+    const viewBefore = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    assert.equal(solver.render({
+      wPx: 800,
+      hPx: 600,
+      W: 800,
+      H: 600,
+      cx: 400,
+      cy: 300,
+      Rpx: 260,
+      chart: 'globe',
+      picToDom: { view: viewNow, peircePan: [0, 0] },
+      before: { view: viewBefore, peircePan: [0, 0] },
+      nTaps: 8,
+      open: 1.0,
+      tier: 0,
+    }), true);
+    assert.equal(stats.programsCompiled, progsBeforeTent + 2, 'lazily compiles TENT_PASS1_FS + TENT_PASS2_FS');
+    // Fallback display shader must not run when 2-pass tent handles Globe
+    assert.equal(stats.drawsByProgram.get('unknown'), 2, '2 tent passes run instead of 1-pass display');
+
+    solver.destroy();
+    assert.equal(stats.deletedPrograms, stats.programsCompiled);
+    assert.ok(stats.deletedTextures > texBeforeTent);
+  }
+});
