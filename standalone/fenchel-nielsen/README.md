@@ -10773,8 +10773,185 @@ The whole suite, on the mini, on top of main `0f9f4a64`: `node --test`, 944 of 9
 of the group's marks that fail on main as it stands ("In the half-plane Play no longer swings the picture
 round before it starts", above, says why). The 120 Hz run was skipped, at his word of 3 Dec.
 
+**Live,** as commit `ac1f7bc4` (Mon 7 Dec 2026, pushed at 08:01). Spacesheep version `8e6f093d4757`, put on top
+of `c7c32f4c20c6`: read back, it is this build's text. GitHub Pages never served this commit as itself: its
+deployment timed out at GitHub three times, at 08:01 and for two builds asked for anew at 08:38 and 08:56, each
+stopped at GitHub's ten-minute limit while "syncing files". (The folder that is published is 1.57 GB in 11,862
+files, 965 MB of it `docs/scott-gray`; the deployments before it took 2 to 8 minutes.) The next push to `main`,
+the other session's `3bdaa9e9` at 09:08, was deployed in 2 minutes and holds this change: since then GitHub
+Pages serves the pages as that commit holds them, byte for byte (the page's SHA-256 begins `47133abd8974`, the
+simplified page's `32631c481e79`), and against its address the section with the ring's pace passes (26 of 26, run on the mini at 10:03).
+
+## A question mark says what the views are (Mon 7 Dec 2026)
+
+> Maybe add a question mark to the UI, which tells me more about ... I basically wanna know about the different
+> views. So put the question mark in the UI somewhere so that I can learn what the views are. 'Cause right now for
+> wallpaper groups, there is now three different views, and I'm not sure what they are.
+
+(His note of Sun 6 Dec 2026, 22:54, spoken, on his iPad. The transcript has "all paper groups".)
+
+**What it was.** The key at the top, beside the signature's field, goes from one view of the pattern to the
+next. What a view is was said in that key's tooltip and in its name for a screen reader, and nowhere else: a
+touch screen shows no tooltip, so on his iPad the views had no words at all.
+
+**What is built** (`src/views-note.js` for the words, `syncViewsNote` and what follows it in `src/page.js`). A
+question mark stands in the bar under the picture, after the marks' key, while the pattern is on the screen (the
+scissors, when they are in that bar, and the ⓘ keep the bar's end, as his notes of 4 Dec settled them). It opens a
+note that lists the views of the surface on the page, in the order the key at the top goes through them. Each
+row has that key's own drawing of the view, the name the key gives it, and what it shows. The view in front is
+ticked.
+
+A row is a key too: it puts its view in front, and the note stays up, so that the views can be gone through with
+what is said of them beside the picture. The key at the top does the same, and the tick follows it.
+
+| the surface | the view, as the key names it | what the note says |
+| --- | --- | --- |
+| hyperbolic (`2345`) | Poincaré disc | The whole hyperbolic plane inside a disc. Angles are true. Things are drawn smaller toward the rim, which is infinitely far away, and a straight line is an arc that meets the rim squarely. |
+|  | Upper half-plane | The same plane opened out above a line, which is its rim. Angles are true. One point of the rim is sent straight up, out of sight: the lines toward it stand upright, and a slide along them is a plain zoom. |
+|  | Klein disc | The plane in a disc again, with every straight line drawn straight. Angles are not true: toward the rim things are squashed. |
+| a sphere (`235`) | 3D Globe | The sphere as a ball seen from outside: the near half of it is in sight, and the ball can be turned. |
+|  | Stereographic | The whole sphere laid flat from one of its points, which goes off to infinity. Angles are true and circles stay circles; things are drawn larger away from the middle. |
+|  | Peirce Quincuncial | The whole sphere unfolded into a square, and the squares fit together over the plane: a slide goes from one copy into the next. Angles are true except at four points of the square. |
+| a wallpaper (`333`) | Flat plane | The pattern as it lies in the plane: lengths and angles are true. |
+|  | Projective disc | The whole plane pressed into a disc: the far distance is the rim. Straight lines become arcs that end at opposite points of the rim. Things are drawn smaller toward the rim, and angles are not true. |
+|  | Riemann sphere | The whole plane wrapped onto a ball, the far distance gathered into one point of it. Angles are true on the ball, and the ball can be turned. |
+| a frieze (`22∞`) | Conformal ring | The strip bent round until it closes on itself. Angles are true; the inner edge is drawn smaller than the outer. |
+|  | Flat strip | The strip as it lies in the plane: lengths and angles are true. |
+| a rosette (`5•`) | Flat plane | The rosette as it lies in the plane: lengths and angles are true. |
+|  | Log-polar strip | The rosette unrolled about its point: across is the angle round the point, up is the distance from it, by its logarithm. A turn becomes a slide across and a zoom a slide up; angles are true. |
+|  | Riemann sphere | The whole plane wrapped onto a ball, the far distance gathered into one point of it. Angles are true on the ball, and the ball can be turned. |
+
+**Where it opens.**
+
+| the screen | the note |
+| --- | --- |
+| a desk; a tablet held upright | the list, over the lower right corner of the picture, as the list of prints is |
+| a touch screen on its side (his iPad) | the list, under the bar in the column beside the picture: the picture is not covered |
+| a phone held upright | one strip, a drawer of the bar: the views as keys in a row, and the name and the words of the one in front |
+| a phone on its side; a phone with the scissors on; `toy=1`; a low window on a desk | the same strip as a popover under the bar, or over it where the screen ends there |
+
+On a phone the list would cover the picture it is about (455 px of note on 390 px of screen), hence the strip.
+Its drawer is in the page's flow: it slides open under the bar (180 ms; at once where less motion is asked for),
+and where the screen ends before it does, the page is slid up by what is missing. On a phone of 390 by 664 (an
+iPhone in its browser) that is 23 px, and all the words are on the screen under the whole picture; a popover
+there had room for three of the four lines of the longest sentence. The drawer is one height for all the views
+of a surface, the height its longest sentence needs, so nothing moves from view to view. Shut, the page is back
+where it was.
+
+**How it is put away.** A tap anywhere else, a second tap on the question mark, or Escape, which hands the
+keyboard back to the question mark. A drag does not put it away: on the picture a drag slides or turns the view
+that is being read about, and elsewhere a finger's drag scrolls the page. The note and the list of prints put
+each other away. With the Surface in front the question mark is away, as the print's key is; on a bad orbifold
+too, where the key at the top is away. The simplified page has one view of each surface and no question mark.
+
+By the keyboard: Enter on the question mark opens the note with the keyboard on the view in front; an arrow goes
+to the next row and puts its view in front, Home and End to the first and the last.
+
+### Choices of mine he has not judged
+
+- **Where the question mark stands:** in the bar under the picture, with the pattern's own keys (the print, the
+  marks), and not next to the key it explains. The top row is full on a phone, and the bar is where the page's
+  other notes open. With the cutting on it stands before the scissors, which keep their place right before the ⓘ
+  in the Pattern's bar and the Surface's alike. (In the first build it stood between the two, and the scissors
+  moved by a key's width as the tab changed: the checks of his notes of 4 Dec refused that in the whole run.)
+  (He took a question mark off the page on 3 Dec, one that said how to use the page, and one next to the toy on
+  4 Dec. This one is asked for by name, and it says what the pictures are.)
+- **A list on roomy screens, a strip on a phone.** The strip shows the words of one view at a time.
+- **The names are the key's own,** which the other session gave them ("Conformal ring", "Peirce Quincuncial").
+  The sentences are mine. They use none of the names' words, and they say four things where they apply: what
+  the picture is, what is true in it (angles, lengths, straight lines), where the far distance went, and what
+  turns or slides.
+- **No gesture is named.** In the two ink prints, as the page opens, a drag paints until the pencil is put down,
+  so "drag to turn the ball" would be false there. The note says "the ball can be turned".
+- **The row of the view in front does nothing.** Putting a view in front stops a picture that is running on
+  after a flick and starts the reading of sharpness at the top of the page anew; a press on the row that is in
+  front already does neither.
+- **Only a tap puts the note away,** and as the finger comes up. A press that went down elsewhere and was
+  dragged leaves it.
+- **On a phone the page is slid by itself** as the drawer opens, by what the screen is short of and no more. On
+  the smallest phones (375 by 553) the screen cannot hold the picture, the bar and the drawer at once (588 px of
+  553): there the top of the picture goes out of sight by 35 px, so that all the words are in sight.
+- **With the scissors on, a phone's page keeps to one screen** (his note of 6 Dec), so the strip is a popover
+  there and covers the top of the bench while it is up. On a short screen its longest words scroll inside it.
+
+### Not built
+
+- A drawing in the note of what each view does to a grid of squares. The words are checked against the maps;
+  a drawing made from the maps would say the same at a glance.
+- Words for the views on the simplified page: it has one view of each surface.
+
+### Not tried
+
+His iPad and his phone in hand; Safari and WebKit; a screen reader. (What a screen reader is given is checked:
+a group named by its first line, and in it the views as choices of which one holds, each named by its name and
+its words, on a phone's strip too.)
+
+### Checks
+
+`test/views-note.test.js`, 17 tests. Every view the key goes through has words and no kind of surface has words
+for a view it has not; the words are sentences of 40 to 240 characters in plain words, no two alike on one
+surface, and name no gesture. **Each sentence is checked against the map the page draws** (`chart.js`,
+`sphere-chart.js`, `euclid-chart.js`): that a line of the projective disc ends at opposite points of the rim,
+that the Poincaré disc's line meets the rim squarely, that the half-plane's slide is a zoom, that the Klein disc
+squashes toward the rim, that the ring's inner edge is the smaller, that the squares of the Peirce map fit along
+their sides and that its angles fail at four points only, and so on for all fourteen. Of the module, 30 wrong versions were each run against
+that file, and each is refused: a sentence that says the opposite of what the map does (the Klein disc keeping
+angles, the Poincaré disc drawing things larger toward the rim or its lines straight, the half-plane's upright
+lines lying flat, the squares not fitting or with two bad points, the ring's inner edge the larger, the
+unrolled rosette's two slides the wrong way round, and so on); a gesture named; a word no reader of the page has
+met; two views said in the same words; a sentence too long; a view with no words, or words for a view the
+surface has not; the wrong family of views for a frieze, a rosette, a sphere or a bad orbifold; rows out of
+order, unmarked, all marked, or named by the address; the heading's count.
+
+`tools/check.mjs`, a new section of 58 checks. On a desk: where the question mark stands and what a reader is
+told of it; the rows, their names, words and drawings against the key's own; a row, the key at the top, a drag,
+a tap, the keyboard, the list of prints (by the mouse, and by a press that comes with no pointer under it, as a
+screen reader's does); a picture that runs on after a flick and the row in front. Then the frieze, the rosette,
+the hyperbolic plane and the sphere against the order and the names their key goes through. A bad orbifold, by
+the address and typed by the keyboard with the note up. Phones of 390 by 844, 390 by 664 and 375 by 553: the
+drawer, the page slid by what is missing, one height for all views, a finger's scroll, the slide frame by frame,
+less motion, a viewer's band over the foot of the page. A phone with the scissors on at 360 px, where the bar is
+fullest: the row's order, and the scissors right before the ⓘ. A tablet and a phone on their sides, the page on
+one screen, a low window, the simplified page.
+Of the page, 30 wrong versions were each run against that section. Its first form, of 54 checks, refused 23 of
+them. Six got through and a seventh only stopped the run: each was a rule that a tap elsewhere had already
+covered for the mouse (the list of prints and the note putting each other away, the note going as the Surface
+comes in front or as a bad orbifold is typed, the question mark away on a bad orbifold that is still on the
+Pattern), or the press on the row in front, which the section had measured by the picture's place alone, where
+nothing shows. The section was sharpened for them (the presses with no pointer, the flick, the bad orbifold
+typed by the keyboard, the drawer open as the Surface comes in front), and all 30 are now refused: a row that
+puts no view in front, or the row in front putting its view in front anew; the tick not following; a drag
+that puts the note away, or a tap that leaves it; the key at the top putting it away; Escape keeping the
+keyboard; an arrow that moves and puts no view in front; the keyboard on the first row; the two lists up at
+once, either way round; the note up with the Surface in front or on a bad orbifold; the strip never over the
+bar; a popover taller than its room; a drawer whose height changes from view to view, that is not brought into
+sight, that slides the page 60 px too far, that forgets the viewer's band or the room the page lacks, that stops
+at the picture's top on the smallest phone, that does not slide, or slides where less motion is asked for; a
+frieze's strip drawn as the plane; the question mark shown with the Surface in front, or on a bad orbifold; a
+phone given the popover, or the whole list; the note over the bar on a touch screen on its side; the question
+mark not saying what it opens. (The wrong versions were built and run before the other session's `3bdaa9e9`
+was merged in, which changes nothing of the note, and before the question mark moved one place in the bar; they
+were not run again after that.)
+
+The older checks that spell out the keys of the bar under the picture (fifteen lists, in the sections of the
+picture's widths, the scissors, what stands where, and the marks' key) name the question mark now. They are what
+caught the first build's order: the whole run before this one failed fourteen of them, since the question mark
+stood between the scissors and the ⓘ there.
+
+The whole suite, on the mini, on top of main `3bdaa9e9`: `node --test`, 963 of 963; `tools/check.mjs`, 1657 of
+1660, and 15 more that the mini cannot judge (they are of frame timing). Three fail. Two are the checks
+of the group's marks that fail on main as it stands ("In the half-plane Play no longer swings the picture
+round before it starts", above, says why). The third is a check of timing in the section of two fingers
+that let go while they slide, turn or zoom ("the two lift one a moment after the other"): under the load of
+the whole suite one or two checks of that section fail in some runs and not in others (two others in the
+run before this one), and run alone the section passed 30 of 30, twice. Nothing of this change touches it.
+The 120 Hz run was skipped, at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- The views' question mark (Mon 7 Dec 2026): where it stands, a list on roomy screens and a strip on a phone,
+  the fourteen sentences, that no gesture is named, that on a phone the page is slid by itself as the drawer
+  opens. The list is in that section.
 - The ring's pace under Play (Mon 7 Dec 2026): halved in every print, and for every frieze; the rosettes are as
   they were. The list is in that section.
 - The friezes' trays (Sun 6 Dec 2026): nothing new was drawn, the two trays carry the comma and the lens of the

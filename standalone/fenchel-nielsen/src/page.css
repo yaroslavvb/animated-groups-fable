@@ -230,6 +230,86 @@ html.no-topline .fps-row { display: none; }
 .work[data-main="surface"] #marks-btn { display: none; }
 @media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #marks-btn { display: inline-grid; } }
 #marks-btn .marks-strike { display: none; }
+/* The views' question mark stands beside the ⓘ, and only where the print's key stands: while the pattern is on the
+   screen (his note of Sun 6 Dec 2026, 22:54, on his iPad: "put the question mark in the UI somewhere so that I can
+   learn what the views are. 'Cause right now for wallpaper groups, there is now three different views, and I'm not
+   sure what they are"). A bad orbifold has no pattern and no views: the key is away there, as the key at
+   the top is. Its note is the page's
+   popover, as the print's menu is, and it opens where that one does: over the bar at its right end, and on a touch
+   screen on its side downwards from the bar, in the column beside the picture. A row is a view: the key's own
+   drawing of it, its name, what it shows; the one in front is tinted and ticked. (--views-flip tells page.js
+   which of its forms the note has: a popover over the bar or under it, whose height page.js caps at the room that
+   side has, or a drawer in the page's flow: placeViewsNote.) */
+.work[data-main="surface"] #views-key { display: none; }
+#work[data-kind="B"] #views-key { display: none; }
+@media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #views-key { display: inline-grid; } }
+.views-note {
+  --views-flip: up;
+  position: absolute; right: 8px; bottom: calc(100% + 6px); z-index: 6; box-sizing: border-box;
+  width: min(420px, calc(100% - 16px)); max-height: min(470px, calc(100dvh - 84px));
+  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  padding: 10px 6px 6px; border: 1px solid var(--hairline); border-radius: 10px;
+  background: var(--ground); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,0.16);
+}
+.views-note[hidden] { display: none; }
+.views-head { margin: 0 8px 8px; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.views-head b { color: var(--ink); font-weight: 650; }
+.views-keypic { display: inline-grid; place-items: center; width: 22px; height: 22px; margin: 0 2px; vertical-align: -6px; border-radius: 6px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink); }
+.views-keypic svg { display: block; width: 16px; height: 16px; }
+.views-rows { display: flex; flex-direction: column; gap: 2px; }
+.views-row {
+  display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: 44px; padding: 8px 9px;
+  border: 0; border-radius: 7px; background: transparent; color: var(--ink); font: inherit; text-align: left;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) { .views-row:hover { background: var(--card); } }
+.views-row:active { background: var(--card); }
+.views-row[aria-checked="true"] { background: var(--accent-soft); }
+@media (hover: hover) { .views-row[aria-checked="true"]:hover { background: var(--accent-soft); } }
+.views-ic { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink); }
+.views-row[aria-checked="true"] .views-ic { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.views-ic svg { display: block; width: 24px; height: 24px; }
+.views-text { flex: 1 1 auto; min-width: 0; }
+.views-name { display: block; font-size: 15px; font-weight: 650; line-height: 1.3; }
+.views-says { display: block; margin-top: 2px; font-size: 13.5px; font-weight: 400; line-height: 1.42; color: var(--muted); }
+.views-chk { flex: none; width: 16px; height: 20px; display: inline-grid; place-items: center; color: var(--accent); }
+.views-row[aria-checked="true"] .views-chk::before { content: "\2713"; font-size: 14px; font-weight: 700; line-height: 1; }
+.views-note :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (pointer: coarse) { .views-name { font-size: 16px; } .views-says { font-size: 14.5px; } }
+.views-now-name, .views-now-says { display: none; margin: 0; }
+/* A phone, upright or on its side, and a low window: there the list would cover the picture it is about (390 px of
+   screen, a note of 455). The note is one strip there: the views as keys in a row, each the key's own drawing, and
+   beside and under them the name of the view in front and what it shows. The rows keep their words for a screen
+   reader. As a popover (a low window on a desk, the page on one screen) it opens under the bar, and over it where
+   the screen ends under the bar (page.js). */
+@media (max-width: 599px), (max-height: 560px) {
+  .views-note { --views-flip: down; left: 0; right: 0; top: calc(100% + 6px); bottom: auto; width: auto; padding: 8px 10px 10px; }
+  .views-note[data-drop="up"] { top: auto; bottom: calc(100% + 6px); }
+  .views-in { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 7px; }
+  .views-head, .views-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .views-rows { flex-direction: row; gap: 6px; }
+  .views-row { position: relative; width: 44px; height: 44px; min-height: 44px; padding: 0; align-items: center; justify-content: center; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--hairline); }
+  .views-row[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .views-ic, .views-row[aria-checked="true"] .views-ic { width: 28px; height: 28px; background: transparent; box-shadow: none; }
+  .views-chk { display: none; }
+  .views-now-name { display: block; min-width: 0; font-size: 16px; font-weight: 650; line-height: 1.25; }
+  .views-now-says { display: block; grid-column: 1 / -1; font-size: 14.5px; line-height: 1.4; color: var(--muted); }
+}
+/* A phone held upright. The page scrolls there, and under the bar it is empty: the strip is a drawer of the bar,
+   in the page's flow. Nothing is covered and nothing is cut: all its words are there to read (on a phone of 390 by
+   664, an iPhone in its browser, a popover under the bar had room for three of the four lines of the longest
+   sentence). page.js slides the drawer open and shut by its height, so that the page follows it instead of
+   jumping, gives its words the room of the longest of them, so that it is one height for all the views, and slides
+   the page up by what the screen is short of: slideViews, viewsIntoSight. (The page on one screen does not scroll:
+   toy=1, and a phone with the scissors on. There the strip stays a popover, over the bench.) */
+@media (max-width: 599px) {
+  html:not(.toy) .views-note {
+    --views-flip: flow;
+    position: static; width: auto; max-height: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+    overflow: hidden; overscroll-behavior: auto;
+  }
+  html:not(.toy) .views-in { padding: 8px 10px 10px; border-top: 1px solid var(--hairline); }
+}
 #marks-btn[aria-pressed="false"] .marks-art { opacity: 0.38; }
 #marks-btn[aria-pressed="false"] .marks-strike { display: inline; }
 /* (a key of the bar that is of no use, as the prints' and the marks' are on a bad orbifold, looks it) */
@@ -349,6 +429,9 @@ html.no-topline .fps-row { display: none; }
   html:not([data-simple="1"]):not(.toy) .app .win-bar { border-top: 0; }
   /* (the list of prints opens downwards from the bar: over it is the top of the screen) */
   html:not([data-simple="1"]):not(.toy) .app .win-foot .print-menu { top: 50px; bottom: auto; right: 6px; max-height: min(340px, calc(100vh - 180px)); }
+  /* (and so does the views' note: the picture it is about stays whole beside it) */
+  html:not([data-simple="1"]):not(.toy) .app .win-foot .views-note { --views-flip: none; top: calc(100% + 6px); bottom: auto; left: auto; right: 6px; width: calc(100% - 12px); max-height: calc(100vh - 190px - var(--host-foot, 0px)); }
+  @supports (height: 100dvh) { html:not([data-simple="1"]):not(.toy) .app .win-foot .views-note { max-height: calc(100dvh - 190px - var(--host-foot, 0px)); } }
   /* (a phone on its side has no room under the bar: there the list stands over the picture's right edge, beside
      the column, from the top of the screen down) */
   @media (max-height: 560px) {
@@ -358,7 +441,7 @@ html.no-topline .fps-row { display: none; }
        tap on its tab away, and what is the pattern's alone leaves the rows with the pattern. The second picture
        would take 230 px of a column that has 400 at the most. page.js: both()) */
     html:not([data-simple="1"]):not(.toy) .work[data-dec="1"] .slot-small { position: absolute; left: -200vw; top: 0; width: 340px; height: 320px; visibility: hidden; pointer-events: none; border: 0; margin: 0; }
-    html:not([data-simple="1"]):not(.toy) .ctrl-bar[data-main="surface"][data-dec="1"] .bar-keys, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #print-pick, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #marks-btn { display: none; }
+    html:not([data-simple="1"]):not(.toy) .ctrl-bar[data-main="surface"][data-dec="1"] .bar-keys, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #print-pick, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #marks-btn, html:not([data-simple="1"]):not(.toy) .work[data-main="surface"][data-dec="1"] #views-key { display: none; }
   }
   /* (over the whole screen the line of the rate is at the top left, as it is everywhere else) */
   html:not([data-simple="1"]):not(.toy).full .app > .fps-row { position: fixed; left: max(var(--pad), env(safe-area-inset-left, 0px)); top: env(safe-area-inset-top, 0px); width: min(300px, 60vw); }

@@ -3306,3 +3306,19 @@ it, in the Jets, by 25.8° a second where it was 51.6°, a whole turn in 14 seco
 
 → **His to judge:** halved in every print (the chainmail's ring now comes round in 28 seconds) and for all seven
 friezes; the rosettes, which he may have meant too, are as they were.
+
+## Sun 6 Dec 2026, 22:54, his note on his iPad: a question mark that says what the views are
+
+> Maybe add a question mark to the UI, which tells me more about ... I basically wanna know about the different
+> views. So put the question mark in the UI somewhere so that I can learn what the views are. 'Cause right now for
+> wallpaper groups, there is now three different views, and I'm not sure what they are.
+
+→ **Built** (Mon 7 Dec 2026). A question mark in the bar under the picture, after the marks' key. Its note lists the
+views of the surface on the page in the order the key at the top goes through them, each with that key's
+drawing, its name and what it shows; a row puts its view in front and the note stays. On his iPad on its side
+the list stands beside the picture; on a phone it is a strip under the bar, and the page makes room for it.
+What a view is was said only in the key's tooltip, which a touch screen never shows. README, "A question mark
+says what the views are".
+
+→ **His to judge:** where the question mark stands (the bar under the picture, not the top row); the fourteen
+sentences, which are mine (the views' names are the key's); that a phone shows the words of one view at a time.

@@ -24,6 +24,7 @@ import { createStage3, hex3 } from './gl3.js';
 import { createDisc } from './disc.js';
 import { createFluidLoop } from './fluid-loop.js';
 import { geoWorker, serializeModel } from './geo-worker-client.js';
+import { viewFamily, viewRows, viewsHead } from './views-note.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
 import { SPHERE_CHARTS, SPHERE_CHART_NAMES, PEIRCE_TILE, PEIRCE_PERIOD, sphereChartOf } from './sphere-chart.js';
 import { EUCLID_CHARTS, RING_KAPPA, euclidSubtype, euclidChartsFor, defaultEuclidChart, normEuclidChart, nextEuclidChart, euclidChartOf, euclidChartName, euclidChartSays, euclidChartNext, defaultRiemannView, stepRiemannView, spinRiemannView, clampLpPanY, euclidChartGeom } from './euclid-chart.js';
@@ -1101,6 +1102,210 @@ const SPHERE_CHART_SAYS = {
 const SPHERE_CHART_NEXT = { globe: '3D globe', stereo: 'stereographic projection', peirce: 'Peirce quincuncial map' };
 const nextChart = (kind) => CHARTS[(CHARTS.indexOf(kind) + 1) % CHARTS.length];
 const nextSphereChart = (kind) => SPHERE_CHARTS[(SPHERE_CHARTS.indexOf(kind) + 1) % SPHERE_CHARTS.length];
+// The views' note (views-note.js). His note of Sun 6 Dec 2026, 22:54, on his iPad: "put the question mark in the UI
+// somewhere so that I can learn what the views are. 'Cause right now for wallpaper groups, there is now three
+// different views, and I'm not sure what they are." What a view is was said in the tooltip of the key that goes
+// through them, and a touch screen shows no tooltip. The question mark stands under the picture, beside the ⓘ, while
+// the pattern is on the screen. Its note lists the views this surface has, in that key's order, each with the key's
+// own drawing of it. A row puts its view in front and the note stays, so that the views can be gone through with
+// what is said of them beside the picture; the key at the top does the same, and the tick follows it. A drag
+// leaves the note up as well (on the picture it slides or turns the view that is being read about; elsewhere a
+// finger's drag scrolls the page); a tap anywhere else puts it away.
+const viewsKey = $('views-key'), viewsNote = $('views-note'), viewsHeadEl = $('views-head'), viewsRowsEl = $('views-rows');
+const viewsNowName = $('views-now-name'), viewsNowSays = $('views-now-says');
+let viewsOpen = false, viewsFor = '', viewsTap = null, viewsSlide = 0;
+/** The note's form, as page.css says it: 'up' and 'down' are popovers over and under the bar, 'flow' is a drawer of
+ *  the bar in the page's flow (a phone held upright), anything else is placed by its styles alone. */
+const viewsFlip = () => (viewsNote ? getComputedStyle(viewsNote).getPropertyValue('--views-flip').trim() : '');
+/** The views of the surface on the page, in the order the key goes through them, and the one in front. */
+function viewsNow() {
+  if (!m || m.kind === 'B') return { family: null, ids: [], now: '', nameOf: () => '' };
+  if (m.kind === 'S') return { family: 'S', ids: SPHERE_CHARTS, now: sphereChart, nameOf: (id) => SPHERE_CHART_NAMES[id] };
+  if (m.kind === 'E') { const sub = euclidSubtype(m) || 'wallpaper'; return { family: viewFamily('E', sub), ids: euclidChartsFor(sub), now: activeEuclidChart(), nameOf: (id) => euclidChartName(id, sub) }; }
+  return { family: 'H', ids: CHARTS, now: chartKind, nameOf: (id) => CHART_NAMES[id] };
+}
+/** The key's own drawing of a view: a copy of it, for the note. (A frieze's flat view is drawn as a strip.) */
+function viewPic(family, id) {
+  const src = chartBtn ? chartBtn.querySelector('.ic-' + (family === 'frieze' && id === 'plane' ? 'strip' : id)) : null;
+  if (!src) return null;
+  const c = src.cloneNode(true);
+  c.setAttribute('class', 'views-pic');
+  return c;
+}
+/** The note as the page stands: its rows are made anew where the surface has other views, and the one in front is ticked. */
+function syncViewsNote() {
+  if (!viewsKey || !viewsNote) return;
+  const v = viewsNow();
+  viewsKey.disabled = !v.family;
+  if (!v.family) { closeViewsNote(false); return; }
+  if (!viewsOpen) return;
+  const rows = viewRows(v.family, v.ids, v.nameOf, v.now), sig = v.family + ':' + rows.map((r) => r.id).join();
+  const mk = (tag, cls, text = null) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== null) e.textContent = text; return e; };
+  if (viewsFor !== sig) {
+    viewsFor = sig;
+    const had = viewsRowsEl.contains(document.activeElement);
+    viewsRowsEl.textContent = '';
+    for (const r of rows) {
+      const b = mk('button', 'views-row');
+      b.type = 'button'; b.dataset.view = r.id; b.setAttribute('role', 'radio');
+      const ic = mk('span', 'views-ic'); ic.setAttribute('aria-hidden', 'true');
+      const pic = viewPic(v.family, r.id); if (pic) ic.append(pic);
+      const tx = mk('span', 'views-text'); tx.append(mk('span', 'views-name', r.name), mk('span', 'views-says', r.says));
+      const chk = mk('span', 'views-chk'); chk.setAttribute('aria-hidden', 'true');
+      b.append(ic, tx, chk);
+      viewsRowsEl.append(b);
+    }
+    if (had) { const on = viewsRowsEl.querySelector('[data-view="' + v.now + '"]') || viewsRowsEl.firstElementChild; if (on) { try { on.focus({ preventScroll: true }); } catch { /* no matter */ } } }
+  }
+  // (the first line: how many, and which key goes through them; the key's drawing is the one it shows now)
+  viewsHeadEl.textContent = '';
+  const pic = viewPic(v.family, v.now), kp = mk('span', 'views-keypic'); kp.setAttribute('aria-hidden', 'true'); if (pic) kp.append(pic);
+  viewsHeadEl.append(mk('b', '', viewsHead(rows.length)), '. Tap one here, or step through them with the key ', kp, ' at the top.');
+  for (const b of viewsRowsEl.children) { const on = b.dataset.view === v.now; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
+  // (a phone's strip: the name of the view in front and what it shows, beside and under the row of keys)
+  const cur = rows.find((r) => r.now);
+  if (viewsNowName) viewsNowName.textContent = cur ? cur.name : '';
+  if (viewsNowSays) viewsNowSays.textContent = cur ? cur.says : '';
+  placeViewsNote();
+}
+/** On which side of the bar the note opens, and how tall it may be: all the room that side has, and no more. The
+ *  list opens over the bar. A strip that is a popover opens under it, where the picture stays whole, unless the
+ *  screen ends there (less than 100 px under the bar): then over it. A touch screen on its side places the note by
+ *  its styles. A phone's drawer has no side to choose and no cap: its words get the room of the longest of them, so
+ *  that it is one height for all the views and nothing under it moves when the view changes. */
+function placeViewsNote() {
+  if (!viewsOpen || !viewsNote) return;
+  const flip = viewsFlip();
+  viewsNote.removeAttribute('data-drop');
+  if (flip === 'flow') {
+    if (!viewsSlide) viewsNote.style.maxHeight = '';
+    const keep = viewsNowSays.textContent;
+    let h = 0;
+    viewsNowSays.style.minHeight = '';
+    for (const b of viewsRowsEl.children) { viewsNowSays.textContent = b.querySelector('.views-says').textContent; h = Math.max(h, viewsNowSays.getBoundingClientRect().height); }
+    viewsNowSays.textContent = keep;
+    viewsNowSays.style.minHeight = Math.ceil(h) + 'px';
+    return;
+  }
+  viewsNowSays.style.minHeight = '';
+  viewsNote.style.marginBottom = '';
+  viewsNote.style.maxHeight = '';
+  if (flip !== 'up' && flip !== 'down') return;
+  const foot = viewsNote.parentElement.getBoundingClientRect();
+  const band = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--host-foot')) || 0;
+  const below = window.innerHeight - band - foot.bottom - 10, above = foot.top - 10;
+  const up = flip === 'up' || (below < 100 && above > below);
+  if (flip === 'down' && up) viewsNote.dataset.drop = 'up';
+  viewsNote.style.maxHeight = Math.max(96, Math.round(up ? above : below)) + 'px';
+}
+/** A phone's drawer slides open and shut by its height, so that what is under it, and the page's own scroll where
+ *  the page ends with it, follow it instead of jumping. (Where less motion is asked for it is there at once.) from:
+ *  the height it has as the slide starts: none, all of it, or where a slide the other way had got to. Opened, it is
+ *  brought into sight. */
+function slideViews(open, from) {
+  clearTimeout(viewsSlide); viewsSlide = 0;
+  const n = viewsNote;
+  const done = () => {
+    viewsSlide = 0;
+    n.style.transition = ''; n.style.maxHeight = '';
+    if (open) viewsIntoSight(); else { n.hidden = true; n.style.marginBottom = ''; }
+  };
+  n.style.transition = 'none'; n.style.maxHeight = '';
+  const to = open ? n.getBoundingClientRect().height : 0, ms = open ? 180 : 150;
+  if (still || Math.abs(to - from) < 1) { done(); return; }
+  n.style.maxHeight = from + 'px';
+  void n.offsetHeight;                                     // (the start is laid out before the run is asked for)
+  n.style.transition = `max-height ${ms}ms ${open ? 'cubic-bezier(0.2, 0.7, 0.2, 1)' : 'ease-in'}, margin-bottom ${ms}ms ease-in`;
+  n.style.maxHeight = to + 'px';
+  if (!open) n.style.marginBottom = '0px';
+  viewsSlide = setTimeout(done, ms + 30);
+}
+/** Where the screen ends before the drawer does, the page is slid up by what is missing: the title's row makes way.
+ *  On the smallest phones the screen cannot hold the picture, the bar and the drawer at once (588 px of 553 on a
+ *  phone of 375 by 553): there the top of the picture makes way too, by what is missing and no more, so that the
+ *  words are all in sight; the bar never leaves the screen. Once, as the drawer opens: afterwards the page is the
+ *  reader's to scroll. (Where the page ends too soon for that, under a band that a viewer lays over its foot, the
+ *  drawer is given the room under it.) */
+function viewsIntoSight() {
+  if (!viewsOpen || !viewsNote || viewsFlip() !== 'flow') return;
+  const band = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--host-foot')) || 0;
+  const over = viewsNote.getBoundingClientRect().bottom + 6 - (window.innerHeight - band);
+  const by = Math.round(Math.min(over, viewsNote.parentElement.getBoundingClientRect().top - 4));
+  if (!(by > 0)) return;
+  const de = document.documentElement, room = de.scrollHeight - window.innerHeight - window.scrollY;
+  if (by > room) viewsNote.style.marginBottom = Math.ceil(by - room) + 'px';
+  window.scrollBy({ top: by, behavior: still ? 'auto' : 'smooth' });
+}
+function openViewsNote() {
+  if (!viewsKey || !viewsNote || viewsOpen || viewsKey.disabled) return;
+  closePrintMenu(false);
+  hostFoot();
+  const from = viewsSlide && !viewsNote.hidden ? viewsNote.getBoundingClientRect().height : 0;   // (shutting still: from there)
+  viewsOpen = true;
+  viewsNote.hidden = false;
+  viewsKey.setAttribute('aria-expanded', 'true');
+  syncViewsNote();
+  if (viewsFlip() === 'flow') slideViews(true, from);
+  else { clearTimeout(viewsSlide); viewsSlide = 0; viewsNote.style.transition = ''; }
+  const on = viewsRowsEl.querySelector('[aria-checked="true"]') || viewsRowsEl.firstElementChild;
+  if (on) { try { on.focus({ preventScroll: true }); } catch { /* an older browser: no matter */ } }
+}
+function closeViewsNote(restoreFocus = false) {
+  if (!viewsOpen) return;
+  viewsOpen = false;
+  if (viewsKey) viewsKey.setAttribute('aria-expanded', 'false');
+  if (viewsNote) {
+    if (viewsFlip() === 'flow' && !viewsNote.hidden) slideViews(false, viewsNote.getBoundingClientRect().height);
+    else { clearTimeout(viewsSlide); viewsSlide = 0; viewsNote.style.transition = ''; viewsNote.style.maxHeight = ''; viewsNote.style.marginBottom = ''; viewsNote.hidden = true; }
+  }
+  if (restoreFocus && viewsKey) { try { viewsKey.focus({ preventScroll: true }); } catch { /* an older browser: no matter */ } }
+}
+if (viewsKey && viewsNote) {
+  viewsKey.addEventListener('click', (ev) => { ev.stopPropagation(); if (viewsOpen) closeViewsNote(false); else openViewsNote(); });
+  viewsRowsEl.addEventListener('click', (ev) => {
+    const b = ev.target instanceof Element ? ev.target.closest('.views-row') : null;
+    // (the row of the view in front does nothing: putting a view in front anew would take the picture home)
+    if (b && b.dataset.view && b.dataset.view !== viewsNow().now) setChart(b.dataset.view);   // (syncChartUI moves the tick)
+  });
+  // (the keys, as in any group of choices of which one holds: an arrow goes to the next row and puts its view in
+  //  front, Home and End go to the first and the last; Escape puts the note away and hands the keyboard back to the
+  //  question mark. Nothing of it reaches the page, whose own arrows slide the picture.)
+  viewsNote.addEventListener('keydown', (ev) => {
+    const rows = [...viewsRowsEl.children], i = rows.indexOf(document.activeElement), n = rows.length;
+    const to = (j) => {
+      ev.preventDefault(); ev.stopPropagation();
+      if (!n) return;
+      const b = rows[((j % n) + n) % n];
+      b.focus();
+      if (b.dataset.view && b.dataset.view !== viewsNow().now) setChart(b.dataset.view);
+    };
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeViewsNote(true); }
+    else if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') to(i + 1);
+    else if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') to(i < 0 ? n - 1 : i - 1);
+    else if (ev.key === 'Home') to(0);
+    else if (ev.key === 'End') to(n - 1);
+  });
+  // (a tap anywhere else puts it away: a press that comes up within 8 px of where it went down. Not one on the key
+  //  at the top, which goes through the views the note is about. A drag does not: on the picture it slides or turns
+  //  the view that is being read about, and elsewhere a finger's drag scrolls the page, which a phone's drawer may
+  //  need. It is put away as the press comes up, not as it goes down: a phone's drawer moves what is under it, and a
+  //  key pressed there must still be under the finger when the finger leaves)
+  document.addEventListener('pointerdown', (ev) => {
+    viewsTap = null;
+    if (!viewsOpen || !(ev.target instanceof Element)) return;
+    if (ev.target.closest('#views-note') || ev.target.closest('#views-key') || ev.target.closest('#chart-btn')) return;
+    viewsTap = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+  }, true);
+  const viewsTapEnd = (ev) => {
+    const t = viewsTap;
+    if (!t || ev.pointerId !== t.id) return;
+    viewsTap = null;
+    if (viewsOpen && ev.type === 'pointerup' && Math.hypot(ev.clientX - t.x, ev.clientY - t.y) < 8) closeViewsNote(false);
+  };
+  document.addEventListener('pointerup', viewsTapEnd, true);
+  document.addEventListener('pointercancel', viewsTapEnd, true);
+  window.addEventListener('resize', placeViewsNote);
+}
 function syncChartUI() {
   const k = m ? m.kind : 'H';
   stage2.dataset.kind = k;
@@ -1139,6 +1344,7 @@ function syncChartUI() {
       c2El.setAttribute('aria-label', 'The pattern. Drag to slide it; two fingers on a touch screen pinch to zoom and turn it; Shift with two fingers sliding on a trackpad, or with a mouse wheel, turns it; Alt, Ctrl, or Z with a mouse wheel or + and \u2212 also zoom. Tap a mark to play its turn. With the scissors on, tap a collar or a belt to choose that feature.');
     }
   }
+  syncViewsNote();
   const tabP = $('tab-pattern');
   if (tabP) {
     tabP.title = !m || m.kind === 'H'
@@ -1552,7 +1758,7 @@ function setMain(tab, quiet = false) {
   if (!workEl || (tab !== 'pattern' && tab !== 'surface')) return;
   tabForBad = false;
   if (tab !== 'surface') closeGuests();
-  if (tab === 'surface') closePrintMenu(false);
+  if (tab === 'surface') { closePrintMenu(false); if (!both()) closeViewsNote(false); }
   const big = tab === 'pattern' ? stage2 : stage3El, small = tab === 'pattern' ? stage3El : stage2;
   const changed = tab !== mainTab || big.parentElement !== slotMain;
   mainTab = tab;
@@ -1696,7 +1902,7 @@ function setFull(on, { screen = true } = {}) {
   if (on === full) return;
   if (skipLog) skipLog.recordAction('fullscreen');
   full = on;
-  if (on) { closePrintMenu(false); hostFoot(); }
+  if (on) { closePrintMenu(false); closeViewsNote(false); hostFoot(); }
   // (the picture leaves the page's flow: what held it keeps its height meanwhile, so that the page under the picture is
   // as long as it was. It stays scrolled where it was, and what sticks to its foot, the band of Spacesheep's viewer,
   // stays at the foot of the screen and does not come up over the picture)
@@ -1787,7 +1993,7 @@ window.addEventListener('resize', () => { if (full || (famous && famous.isOpen()
 function zipUp(at = 0, quiet = false) {
   const root = $('zipview');
   if (!root || !m || !workEl) return;
-  closePrintMenu(false);
+  closePrintMenu(false); closeViewsNote(false);
   if (unfView && unfView.isOpen()) hushed(() => unfView.close({ focus: false, now: true }));
   guestStage(quiet);
   if (!zipView) zipView = createZipView({ root, host: stage3El, stageEl: $('zip-stage'), canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), back: $('zip-back'), next: $('zip-next'), backDot: $('zip-back-dot'), nextDot: $('zip-next-dot'), scrub: $('zip-scrub'), range: $('zip-range'), ticks: $('zip-ticks'), count: $('zip-count'), help: $('zip-help'), pop: $('zip-pop'), more: $('zip-more'), key: zipOpenBtn, under: [$('c3'), $('labels3')] }, { isDark, onChange: () => { syncZipKey(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface') });
@@ -1818,7 +2024,7 @@ function unfoldKey() {
 function unfoldUp(at = null, quiet = false) {
   const root = $('unfview'), key = unfoldKey();
   if (!root || !key || !workEl) return false;
-  closePrintMenu(false);
+  closePrintMenu(false); closeViewsNote(false);
   if (zipView && zipView.isOpen()) hushed(() => zipView.close({ focus: false, now: true }));
   guestStage(quiet);
   finishMoves();                                                           // (the figure as it will stand: the sheet is laid on that)
@@ -5261,7 +5467,7 @@ function typeInfinity(field) {
 const famous = $('famous') && $('famous-key') ? createFamous({ dialog: $('famous'), back: $('famous-back'), close: $('famous-close'), steps: $('famous-steps'), prev: $('famous-prev'), next: $('famous-next'), body: $('famous-body'), list: $('famous-list') }, {
   read: (ascii) => { const r = parseSignature(ascii); return r.orders ? { text: sigTextOf(r) } : { error: r.error || '' }; },
   current: () => (m ? sigText(m) : ''),
-  onOpen: () => { closePrintMenu(false); hostFoot(); },
+  onOpen: () => { closePrintMenu(false); closeViewsNote(false); hostFoot(); },
   from: $('famous-key'),
   onChoose: (e) => {
     const r = parseSignature(e.ascii);
@@ -5417,7 +5623,7 @@ about = $('about') && infoBtn ? createAbout({ dialog: $('about'), back: $('about
     surfaceForBad();
   },
   onTry: (text) => { const r = parseSignature(text); if (r && r.orders) load(makeModel(r)); },
-  onOpen: () => { closePrintMenu(false); hostFoot(); },
+  onOpen: () => { closePrintMenu(false); closeViewsNote(false); hostFoot(); },
   onChange: () => { if (infoBtn) infoBtn.setAttribute('aria-expanded', String(about.isOpen())); if (m) address(); },
   from: infoBtn,
 }) : null;
@@ -5571,6 +5777,7 @@ function syncPrintUI() {
 }
 function openPrintMenu(focusItem = false) {
   if (!printMenuEl || !printPickBtn) return;
+  closeViewsNote(false);
   listed(print.kind);
   syncPrintUI();
   printMenuOpen = true;
@@ -6266,6 +6473,8 @@ registerApi({
   setMarks: (on) => setMarks(on),
   names: () => disc.names(),
   marks: () => disc.marks(),
+  // (for the checks: the views' note as it stands)
+  views: () => ({ open: viewsOpen, family: viewsNow().family, now: viewsNow().now, head: viewsHeadEl ? viewsHeadEl.textContent : '', rows: viewsRowsEl ? [...viewsRowsEl.children].map((b) => ({ id: b.dataset.view, name: (b.querySelector('.views-name') || {}).textContent || '', says: (b.querySelector('.views-says') || {}).textContent || '', on: b.getAttribute('aria-checked') === 'true', pic: !!b.querySelector('.views-ic svg') })) : [], drop: viewsNote ? (viewsNote.dataset.drop || '') : '', flip: viewsFlip(), sliding: viewsSlide !== 0, nowName: viewsNowName ? viewsNowName.textContent : '', nowSays: viewsNowSays ? viewsNowSays.textContent : '' }),
   marksShown: () => disc.marksShown(),
   commaStats: () => disc.commaStats(),
   /**
