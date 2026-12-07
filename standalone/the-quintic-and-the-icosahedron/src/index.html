@@ -26,7 +26,7 @@
   <div class="tile"><span class="num">60</span><span class="what">left when one square root is held still</span><span class="how">the turns of the icosahedron, <b>532</b></span></div>
   <div class="tile is-key"><span class="num">0</span><span class="what">roots that cut the sixty any further</span><span class="how"><b>532</b> cannot be peeled</span></div>
 </section>
-<p class="path" data-ss-id="path">Seven short steps and a coda, each with a picture to move. The fine print is folded away under each step.</p>
+<p class="path" data-ss-id="path">Seven short steps and a coda, with six pictures to play with. The fine print is folded away under each step.</p>
 
 <!-- ============================================================ 1 -->
 <section data-ss-id="s-dance" data-ss-section>
@@ -155,11 +155,11 @@
 <!-- ============================================================ 4 -->
 <section data-ss-id="s-layer" data-ss-section>
   <h2 data-ss-id="h-layer"><span class="n">4</span>One dial peels one layer</h2>
-  <p data-ss-id="p-layer-1">What happened to the cubic is the general rule. At any stage some loops are still <i>in play</i>: those that leave every dial so far where it was. They make a certain family \(G\) of shuffles of the roots. Add one more dial. The loops that leave it still as well make a smaller family \(N\). Because a dial only counts clicks, and clicks add, \(N\) is no arbitrary part of \(G\):</p>
+  <p data-ss-id="p-layer-1">What happened to the cubic is the general rule. At any stage some loops are still <i>in play</i>: those that leave every dial so far where it was. They make a certain family \(G\) of shuffles of the roots. Add one more dial. The loops that leave it still as well make a family \(N\) inside \(G\). Because a dial only counts clicks, and clicks add, \(N\) is no arbitrary part of \(G\):</p>
   <ul data-ss-id="l-layer">
     <li><b>It is closed.</b> One shuffle of \(N\) after another is in \(N\): no clicks and no clicks are no clicks.</li>
     <li><b>It is the same from every side.</b> Take \(g\) in \(G\) and \(n\) in \(N\). Then "\(g\), then \(n\), then \(g\) undone" is in \(N\): its clicks are those of \(g\), then none, then those of \(g\) taken back.</li>
-    <li><b>The dial counts the rest.</b> \(G\) falls into copies of \(N\), one for each position of the dial that occurs, and stepping from copy to copy is clicking the dial.</li>
+    <li><b>The dial counts the rest.</b> \(G\) falls into copies of \(N\), and a click of the dial steps from each copy to the next, round in a cycle.</li>
   </ul>
   <p data-ss-id="p-layer-2">Call such an \(N\), when it is smaller than \(G\), a <b>layer</b> of \(G\). (The usual words: a normal subgroup with a cyclic quotient.) A new dial either peels \(G\) down to a layer, or it tells nothing new and leaves \(G\) as it is.</p>
   <p data-ss-id="p-layer-3">On a solid a layer can be seen. The 24 shuffles of four roots are the 24 turns of an octahedron, which shuffle its four pairs of opposite faces. Put a mark on the solid, and count the turns that keep the mark:</p>
@@ -322,7 +322,7 @@
     <summary>What exactly is claimed, and what is not</summary>
     <div class="in">
       <p><b>The general formula.</b> A formula for the general quintic would be one expression in its coefficients that works for all of them. Put in the coefficients of \(x^5 - x + a\) and it becomes a formula in \(a\) alone. There is none, so there is no general formula either.</p>
-      <p><b>More than radicals.</b> The proof never used that the formula is algebraic. Any function of \(a\) with a single value, such as \(e^a\) or \(\sin a\), comes back unchanged round every loop and may be used freely. Radicals and such functions together still give no root.</p>
+      <p><b>More than radicals.</b> The proof never used that the formula is algebraic. Any function with a single value, such as the exponential or the sine, may be used anywhere in the formula: it comes back whenever what it is applied to comes back. Radicals and such functions together still give no root.</p>
       <p><b>One equation with whole-number coefficients</b> is a different question, since there is no \(a\) left to move. Galois's theory answers it. The roots of \(x^5 - x - 1 = 0\), the member \(a = -1\) of the family, cannot be written with radicals starting from the rational numbers. Its shuffles are found by reducing it modulo primes. Modulo 2 it factors as \((x^2 + x + 1)(x^3 + x^2 + 1)\), which gives a shuffle that swaps two roots and turns the other three. Modulo 3 it does not factor, which gives a turn of all five. Two such shuffles make all 120.</p>
       <p><b>Some quintics are solved by radicals.</b> \(x^5 = 2\) is solved by one fifth root. Less plainly, so is \(x^5 - 5x + 12 = 0\): its roots can be shuffled in only 10 ways, the turns of the icosahedron that keep one of its fivefold axes, <b>225</b>. That family peels: 10 → 5 → 1.</p>
     </div>
@@ -356,7 +356,7 @@
             <tr><td>the loops that leave a dial still</td><td>the subgroup that fixes the larger field</td></tr>
             <tr><td>a layer</td><td>a normal subgroup with cyclic quotient</td></tr>
             <tr><td>peels down to nothing</td><td>a solvable group</td></tr>
-            <tr><td>cannot be peeled at all</td><td>a simple group that is not cyclic</td></tr>
+            <tr><td>cannot be peeled at all</td><td>a perfect group; a simple group that is not cyclic is one</td></tr>
           </tbody>
         </table>
       </div>
@@ -376,7 +376,7 @@
 <section data-ss-id="s-klein" data-ss-section>
   <h2 data-ss-id="h-klein"><span class="n">8</span>What does solve it: a dial with sixty positions</h2>
   <p data-ss-id="p-klein-1">An \(n\)th root undoes the map \(z \mapsto z^n\). On the sphere of complex numbers that map wraps the sphere \(n\) times round its axis. The points it sends to one place are \(n\) points spaced round the axis: the copies of one point under the turns of <b>nn</b>. To undo the map is to choose among the copies, and that is the dial.</p>
-  <p data-ss-id="p-klein-2">In 1884 Felix Klein did the same with the icosahedron in place of the axis. There is a map of the sphere onto itself that sends two points to the same place exactly when some turn of the icosahedron carries one to the other. To undo it is to choose one of sixty points: a new kind of root, whose values are not spaced round a dial but spread over an icosahedron.</p>
+  <p data-ss-id="p-klein-2">Felix Klein did the same with the icosahedron in place of the axis, in work gathered in his book of 1884. There is a map of the sphere onto itself that sends two points to the same place exactly when some turn of the icosahedron carries one to the other. To undo it is to choose one of sixty points: a new kind of root, whose values are not spaced round a dial but spread over an icosahedron.</p>
 
   <div class="widget" data-widget="orbit" data-mode="five" data-ss-id="w-orbit">
     <p class="w-title">The values of a root, as copies of one point</p>
@@ -409,7 +409,7 @@
       \[ \begin{aligned} f &= z\,(z^{10} + 11z^5 - 1), \\ H &= -(z^{20} + 1) + 228\,(z^{15} - z^5) \\ &\qquad {} - 494\,z^{10}, \\ T &= (z^{30} + 1) + 522\,(z^{25} - z^5) \\ &\qquad {} - 10005\,(z^{20} + z^{10}). \end{aligned} \]
       <p>They are tied by one relation, \(T^2 + H^3 = 1728\, f^5\), and the map is</p>
       \[ z \;\longmapsto\; \frac{H^3}{1728\, f^5}. \]
-      <p>It has degree 60 and takes the same value at all sixty copies of a point. It sends the corners to \(\infty\), the faces to \(0\) and the edges to \(1\): the three cone points of <b>532</b>. Given a value \(Z\), the sixty solutions \(z\) of \(H^3 = 1728\,Z f^5\) are the sixty values of the new root. They are found with hypergeometric series, or with elliptic modular functions as Hermite, Kronecker and Brioschi did in 1858.</p>
+      <p>It has degree 60 and takes the same value at all sixty copies of a point. It sends the corners to \(\infty\), the faces to \(0\) and the edges to \(1\): the three cone points of <b>532</b>. Given a value \(Z\), the sixty solutions \(z\) of \(H^3 = 1728\,Z f^5\) are the sixty values of the new root. They are found with hypergeometric series, or with elliptic modular functions, the tool with which Hermite, Kronecker and Brioschi had solved the quintic in 1858.</p>
       <p>To use it on a quintic, one square root removes the terms in \(x^4\) and \(x^3\), and the square root of the discriminant then leads to a value \(Z\). The five roots of the quintic are simple expressions in one solution \(z\).</p>
     </div>
   </details>

@@ -62,6 +62,8 @@ for (const screen of SCREENS) {
   const idle = (id, key) => doc.waitForFunction(([i, k]) => { const w = document.querySelector(`[data-ss-id="${i}"]`); return w && w[k] && !w[k].busy; }, [id, key], { timeout: 40000 });
   const text = (loc) => loc.evaluate((e) => e.textContent.replace(/\s+/g, ' ').trim());
   const press = async (id, label) => { await W(id).getByRole('button', { name: label, exact: true }).click(); };
+  // a figure is brought to the middle of the window before a place in it is pointed at: a viewer's own bar can lie over the top
+  const centre = async (loc) => { await loc.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })); await page.waitForTimeout(200); };
   const shot = async (id, name) => { await W(id).scrollIntoViewIfNeeded(); await page.waitForTimeout(120); await W(id).screenshot({ path: path.join(OUT, `${S}-${name}.png`) }); };
 
   // ---- the page as a whole
@@ -115,6 +117,7 @@ for (const screen of SCREENS) {
   ok('dance: east then north differs from north then east', order[0] !== order[1], order.join(' vs '));
   // drag the dot round the west pin with the pointer and drop it in its ring
   await press('w-dance', 'Start again');
+  await centre(W('w-dance').locator('.cv-a'));
   const box = await W('w-dance').locator('.cv-a').boundingBox();
   const at = (x, y) => [box.x + box.width / 2 + x / 0.95 * box.width / 2, box.y + box.height / 2 - y / 0.95 * box.height / 2];   // 0.95: the half-width of the picture of a, for the quintic
   if (!screen.hasTouch) {
@@ -169,6 +172,7 @@ for (const screen of SCREENS) {
 
   // ---- 5. the painted solids
   await W('w-paint').scrollIntoViewIfNeeded();
+  await centre(W('w-paint').locator('.cv-solid'));
   // a tap on a pole in sight turns the solid
   const pole = await doc.evaluate(() => { const v = document.querySelector('[data-ss-id="w-paint"]').__paint.view, s = v.polesInSight().filter((q) => q.pole.order === 5)[0], r = v.canvas.getBoundingClientRect(); return { x: r.left + s.x, y: r.top + s.y }; });
   if (screen.hasTouch) await page.touchscreen.tap(pole.x + OFF[0], pole.y + OFF[1]); else await page.mouse.click(pole.x + OFF[0], pole.y + OFF[1]);
@@ -245,6 +249,7 @@ for (const screen of SCREENS) {
   }
   await shot('w-orbit', 'orbit-edge');
   // a tap on the solid moves the point there
+  await centre(W('w-orbit').locator('.cv-solid'));
   const cv = await W('w-orbit').locator('.cv-solid').boundingBox();
   const tapAt = [cv.x + cv.width * 0.56, cv.y + cv.height * 0.47];
   if (screen.hasTouch) await page.touchscreen.tap(...tapAt); else await page.mouse.click(...tapAt);
