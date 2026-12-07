@@ -47,7 +47,7 @@ export function mountPaint(root) {
     const total = P.factorial(S.nPaints);
     count.textContent = S.G.n < total
       ? `Turns found: ${st.seen.size} of ${S.G.n}. Of the other ${total - S.G.n} orderings: 0.`
-      : `Turns found: ${st.seen.size} of ${S.G.n}: every ordering of the ${S.nPaints} paints.`;
+      : `Turns found: ${st.seen.size} of ${S.G.n}.` + (st.seen.size === S.G.n ? ` That is every ordering of the ${S.nPaints} paints.` : '');
     root.classList.toggle('is-all', st.seen.size === S.G.n);
   }
 

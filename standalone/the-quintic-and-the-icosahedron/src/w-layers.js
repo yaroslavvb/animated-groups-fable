@@ -12,6 +12,7 @@ import { facing } from './scene.js';
 import { WITNESS, animate, ease, el, tabs } from './ui.js';
 
 const ROOT_NAME = { 2: 'a square root', 3: 'a cube root', 5: 'a fifth root' };
+const COUNT = { 2: 'two', 3: 'three', 4: 'four' };
 const sizes = (chain) => chain.map((x) => x.length);
 
 // what is to be said of the family made of the identity and the kinds in `sel`
@@ -129,9 +130,9 @@ export function mountLayers(root) {
       addBtn.onclick = () => toggle(j.missing, true);
     } else {
       const steps = j.up.slice(1).map((x, i) => j.up[i] / x);
-      p(strong(`Closed: a layer of ${j.size} turns. `), steps.length === 1
-        ? `One dial with ${steps[0]} positions, ${ROOT_NAME[steps[0]]}, peels the ${N} turns down to these ${j.size}.`
-        : `It takes ${steps.length} dials to peel the ${N} turns down to it: ${steps.map((s) => ROOT_NAME[s]).join(', then ')} (${j.up.join(' → ')}).`);
+      // a layer of the whole group only if one dial reaches it; else a layer of a layer
+      if (steps.length === 1) p(strong(`Closed: a layer of ${j.size} turns. `), `One dial with ${steps[0]} positions, ${ROOT_NAME[steps[0]]}, peels the ${N} turns down to these ${j.size}.`);
+      else p(strong(`Closed, and the same from every side: ${j.size} turns. `), `No single dial reaches them from the ${N}. It takes ${COUNT[steps.length] || steps.length}: ${steps.map((s) => ROOT_NAME[s]).join(', then ')} (${j.up.join(' → ')}).`);
       if (j.down.length > 1) p(`Below it the peeling goes on: ${j.down.join(' → ')}.`).className = 'fine';
     }
   }

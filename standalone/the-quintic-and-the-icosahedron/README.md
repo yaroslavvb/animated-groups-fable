@@ -58,6 +58,32 @@ quotient), peel, kinds of turn (conjugacy classes).
 | the dates and names | checked on the web on 6 Dec 2026: Wikipedia (Abel–Ruffini theorem), Nash arXiv:1308.0955, Bartlett, Notices AMS 71 (2024) 444–455; Bring's year did not check out (1786 or 1796) and is not on the page |
 | every figure does what its caption says, at a desktop and a phone size | `tools/check.mjs`: 88 checks in headless Chrome (44 at each size) |
 
+## Independent review (6 Dec 2026)
+
+A second agent read the page cold, with its own code for the roots, the groups and Klein's forms. It found the
+mathematics sound and asked for these changes, all made:
+
+- "The dial counts the rest" claimed one copy of N for each position of the dial; a loop can click a dial without
+  shuffling the roots (the sixth root of the cubic's discriminant: six positions, two copies). Now: a click steps
+  from each copy to the next.
+- "A dial is blind to order" holds for a dial that stands directly on `a`. A dial built on dials is a dial only for
+  the loops in play: step 3 itself shows the cube root off its three positions after one loop. Steps 2, 3 and 4 now
+  say so.
+- That the 120 have no layer but the 60 was proved only in a fold. Step 5 and the theorem's third item now point to
+  it.
+- The fold on Arnold said he "never speaks of layers". His preface to Alekseev's book says he used Kepler's five
+  cubes in the dodecahedron "to obtain the natural isomorphism between the dodecahedron rotations group and the
+  group of the 60 even permutations of 5 elements" (checked on the web), and, as the reviewer read it there, that
+  normal subgroups appeared in the lectures as the subgroups that do not depend on the choice of the coordinate
+  frame. The fold now tells of the dodecahedron and its five cubes.
+- The heading of step 8 called Klein's root "a dial with sixty positions", against step 6. Now "a root with sixty
+  values".
+- The game called the octahedron's 4 turns "a layer" of the 24; they are a layer of the 12. Its verdict now says
+  that no single dial reaches them.
+- The lede named the sixty as the symmetry of five roots; it is what is left once one square root is taken.
+
+Not confirmed by the reviewer: the last page (455) of Bartlett's article.
+
 ## Layout
 
 - `src/index.html` is the page's text. Formulas are TeX, `\( \)` and `\[ \]`, typeset at build time by MathJax to

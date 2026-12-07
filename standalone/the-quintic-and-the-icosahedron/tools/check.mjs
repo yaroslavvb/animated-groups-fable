@@ -217,7 +217,7 @@ for (const screen of SCREENS) {
   await W('w-layers').locator('.tabs button[data-tab="octahedron"]').click();
   await chip('half-turns about corners').click(); await page.waitForTimeout(300);
   const v4 = await text(W('w-layers').locator('.verdict'));
-  ok('layers: the octahedron\'s three half-turns about corners are a layer of 4', /^Closed: a layer of 4 turns\. It takes 2 dials to peel the 24 turns down to it: a square root, then a cube root \(24 → 12 → 4\)\.\s*Below it the peeling goes on: 4 → 2 → 1\.$/.test(v4), v4);
+  ok('layers: the octahedron\'s three half-turns about corners are closed, 4 turns, two dials down', /^Closed, and the same from every side: 4 turns\. No single dial reaches them from the 24\. It takes two: a square root, then a cube root \(24 → 12 → 4\)\.\s*Below it the peeling goes on: 4 → 2 → 1\.$/.test(v4), v4);
   await chip('third-turns').click(); await page.waitForTimeout(300);
   const v12 = await text(W('w-layers').locator('.verdict'));
   ok('layers: with the third-turns, a layer of 12', /^Closed: a layer of 12 turns\. One dial with 2 positions, a square root, peels the 24 turns down to these 12\./.test(v12), v12);

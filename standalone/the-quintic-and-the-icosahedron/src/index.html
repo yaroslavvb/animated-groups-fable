@@ -16,7 +16,7 @@
   <div>
     <p class="eyebrow" data-ss-id="eyebrow">Tutorial · where group theory meets algebra</p>
     <h1 data-ss-id="title">The quintic and the icosahedron</h1>
-    <p class="lede" data-ss-id="lede">Equations of degree 2, 3 and 4 are solved by formulas built from square roots and cube roots. The equation of degree 5 is not, and the reason has a shape. A formula has to undo the symmetry of the roots. For five roots that symmetry is the sixty turns of an icosahedron, and no root can take it apart.</p>
+    <p class="lede" data-ss-id="lede">Equations of degree 2, 3 and 4 are solved by formulas built from square roots and cube roots. The equation of degree 5 is not, and the reason has a shape. A formula has to undo the symmetry of the roots. For five roots, once one square root is taken, that symmetry is the sixty turns of an icosahedron, and no root can take it apart.</p>
   </div>
   <figure class="hero" data-ss-id="hero" data-ss-thumb><!--FIG:hero--></figure>
 </header>
@@ -62,7 +62,7 @@
     <p class="met-line">Arrangements of the five roots met so far: <b class="met">1 of 120</b></p>
   </div>
 
-  <p data-ss-id="p-dance-3">A cross marks a <b>pin</b>: a value of \(a\) at which two roots collide. Keep \(a\) off the pins and the five roots stay five. Take \(a\) once round a pin, and the two roots that would have collided there change places.</p>
+  <p data-ss-id="p-dance-3">A cross marks a <b>pin</b>: a value of \(a\) at which two roots collide. Keep \(a\) off the pins and the five roots stay five. Take \(a\) from its ring straight out to a pin, once round it and straight back, and the two roots that would have collided there change places.</p>
   <p data-ss-id="p-dance-4">By going round the pins in turn you can put the five roots in any order: all \(5! = 120\) arrangements can be reached. This is the <b>symmetry of the roots</b>. Nothing in the equation tells its five roots apart, and a walk of \(a\) turns any arrangement of them into any other.</p>
 
   <details class="more" data-ss-id="d-pins">
@@ -103,7 +103,7 @@
   </div>
 
   <p data-ss-id="p-dial-2">The values stand at the corners of a regular polygon and can only turn together, like a <b>dial</b> with \(n\) positions. A loop of \(a\) round the pin turns the dial one click. Whatever \(a\) does, the dial counts clicks, and the clicks of one loop add to the clicks of the next.</p>
-  <p data-ss-id="p-dial-3">So a dial is <b>blind to order</b>: loop A and then loop B leave it exactly where B and then A do. The roots of the quintic are not. In the first picture go round the east pin and then the north one. Start again, and go north first, then east. The roots land differently.</p>
+  <p data-ss-id="p-dial-3">So a dial that stands directly on \(a\) is <b>blind to order</b>: loop A and then loop B leave it exactly where B and then A do. The roots of the quintic are not. In the first picture go round the east pin and then the north one. Start again, and go north first, then east. The roots land differently.</p>
   <p data-ss-id="p-dial-4">That is the tension the whole story turns on. A formula has nothing but dials to work with, and the roots trade places in ways that care about order.</p>
 
   <details class="more" data-ss-id="d-dial">
@@ -146,7 +146,7 @@
     </div>
   </div>
 
-  <p data-ss-id="p-tower-3">Go once round the east pin. Two roots swap, the square root flips, and the ring is carried off with its root: the formula, which gave \(x = 1\), now gives \(x = 0\). The first dial sees every swap.</p>
+  <p data-ss-id="p-tower-3">Go once round the east pin. Two roots swap, the square root flips, and the ring is carried off with its root: the formula, which gave \(x = 1\), now gives \(x = 0\). The first dial sees every swap. The cube root has moved too, with what stands under it, and off its three positions: it works as a dial only for the loops that leave the square root still.</p>
   <p data-ss-id="p-tower-4">Now press <b>Four loops</b>: east, west, then each of them backwards. The square root flips four times, so it is back where it began. The roots are not. They have turned round, each to the next place. The square root, blind to order, has missed it. The cube root has not: it has clicked a third of a turn.</p>
   <p data-ss-id="p-tower-5">This is how the formula keeps hold of a root. The first dial sorts the six shuffles of the three roots into two halves. The loops that leave it still can only make three shuffles: stay, turn, turn back. The second dial counts exactly those. A loop that leaves both dials still shuffles nothing.</p>
   \[ 6 \ \xrightarrow{\ \sqrt{\ }\ }\ 3 \ \xrightarrow{\ \sqrt[3]{\ }\ }\ 1 \]
@@ -155,7 +155,7 @@
 <!-- ============================================================ 4 -->
 <section data-ss-id="s-layer" data-ss-section>
   <h2 data-ss-id="h-layer"><span class="n">4</span>One dial peels one layer</h2>
-  <p data-ss-id="p-layer-1">What happened to the cubic is the general rule. At any stage some loops are still <i>in play</i>: those that leave every dial so far where it was. They make a certain family \(G\) of shuffles of the roots. Add one more dial. The loops that leave it still as well make a family \(N\) inside \(G\). Because a dial only counts clicks, and clicks add, \(N\) is no arbitrary part of \(G\):</p>
+  <p data-ss-id="p-layer-1">What happened to the cubic is the general rule. At any stage some loops are still <i>in play</i>: those that leave every dial so far where it was. They make a certain family \(G\) of shuffles of the roots. Add one more dial. A dial built on earlier dials is a dial only for the loops in play: there what stands under it comes back, so it can only turn, and its clicks add. The loops in play that leave it still as well make a family \(N\) inside \(G\), and \(N\) is no arbitrary part of \(G\):</p>
   <ul data-ss-id="l-layer">
     <li><b>It is closed.</b> One shuffle of \(N\) after another is in \(N\): no clicks and no clicks are no clicks.</li>
     <li><b>It is the same from every side.</b> Take \(g\) in \(G\) and \(n\) in \(N\). Then "\(g\), then \(n\), then \(g\) undone" is in \(N\): its clicks are those of \(g\), then none, then those of \(g\) taken back.</li>
@@ -204,7 +204,7 @@
   <h2 data-ss-id="h-paint"><span class="n">5</span>Five roots: sixty turns of an icosahedron</h2>
   <p data-ss-id="p-paint-1">For five roots the first dial is the same as for three or four, the square root of the discriminant:</p>
   \[ \sqrt{D} \;=\; \prod_{j<k}\,(x_j - x_k), \]
-  <p data-ss-id="p-paint-2">the product of all the differences of the roots. Swap two roots and it changes sign, so it flips on every loop round a pin. The loops that leave it still make the shuffles that are an even number of swaps: 60 of the 120.</p>
+  <p data-ss-id="p-paint-2">the product of all the differences of the roots. (The cubic's \(s\) in step 3 is this product, up to a fixed factor.) Swap two roots and it changes sign, so it flips on every loop round a pin. The loops that leave it still make the shuffles that are an even number of swaps: 60 of the 120. A formula may begin with some other dial, but it gains nothing else by it: the 120 have no other layer (the fine print of step 7 shows why).</p>
   <p data-ss-id="p-paint-3">These sixty shuffles are a solid. Paint the twenty faces of an icosahedron in five paints, four faces to a paint, so that the middles of each paint's four faces are the corners of a regular tetrahedron. Any turn that brings the icosahedron onto itself shuffles the five paints. Different turns shuffle them differently, and always by an even number of swaps. Sixty turns, sixty even shuffles: they are the same thing.</p>
 
   <div class="widget" data-widget="paint" data-solid="icosahedron" data-ss-id="w-paint">
@@ -281,7 +281,7 @@
     </div>
   </div>
 
-  <p data-ss-id="p-simple-3">On the prism one family is closed, and on the octahedron two: the layers of the last step. On the icosahedron every one of the fourteen families breaks. Two of its turns always make a turn of a kind that was left out. Add that kind and it breaks again, until all sixty turns are in.</p>
+  <p data-ss-id="p-simple-3">On the prism one family is closed, and on the octahedron two: the 3, the 12 and the 4 of the peelings in the last step. On the icosahedron every one of the fourteen families breaks. Two of its turns always make a turn of a kind that was left out. Add that kind and it breaks again, until all sixty turns are in.</p>
   <p data-ss-id="p-simple-4">A count agrees. A family holds the turn that does nothing and some whole kinds, which have 15, 20, 12 and 12 turns. The size of a closed family divides 60. But</p>
   \[ 1 + \text{some of } \{15,\ 20,\ 12,\ 12\} \]
   <p data-ss-id="p-simple-5">divides 60 only when it is 1 or 60. Neither of those is a layer. All sixty turns: nothing has been peeled. The do-nothing turn alone: a single dial would have to count all sixty turns, and a dial is blind to order while these turns are not. The sixty turns of the icosahedron cannot be peeled at all. In the usual words, <b>532</b> is a <b>simple</b> group.</p>
@@ -299,7 +299,7 @@
       </tbody>
     </table>
   </div>
-  <p data-ss-id="p-simple-7">It is also the smallest group of any sort that cannot be peeled: every group with fewer than sixty members peels down to nothing. And five is the least number of things its sixty turns can shuffle. That is why formulas reach degree four and stop, and why the first thing in their way is an icosahedron.</p>
+  <p data-ss-id="p-simple-7">It is also the smallest group of any sort that cannot be peeled: every group with fewer than sixty members peels down to nothing. And five is the least number of things its sixty turns can shuffle: set to shuffle four things or fewer, all sixty would have to leave them in place. That is why formulas reach degree four and stop, and why the first thing in their way is an icosahedron.</p>
 </section>
 
 <!-- ============================================================ 7 -->
@@ -313,7 +313,7 @@
   <ol class="proof" data-ss-id="proof">
     <li>Loops of \(a\) shuffle the five roots in all 120 ways. <i>(Step 1.)</i></li>
     <li>A formula is a tower of dials. Each dial, as it is added, peels the shuffles still in play down to a layer, or leaves them as they are. <i>(Steps 2 to 4.)</i></li>
-    <li>The 120 have one layer: the 60 even shuffles, which are the turns of the icosahedron. <i>(Step 5.)</i> The 60 have none. <i>(Step 6.)</i></li>
+    <li>The 120 have one layer: the 60 even shuffles, which are the turns of the icosahedron. <i>(Step 5; that there is no other layer is in the fine print.)</i> The 60 have none. <i>(Step 6.)</i></li>
     <li>So however many dials a formula has, the loops that leave all of them still go on shuffling the roots in at least sixty ways. Round such a loop the formula comes back to its own value, since it is built from its dials. But each root is carried off by some of those sixty shuffles. A formula that gave a root would be carried off with it. It is not, so it does not give a root.</li>
   </ol>
 
@@ -322,7 +322,7 @@
     <summary>What exactly is claimed, and what is not</summary>
     <div class="in">
       <p><b>The general formula.</b> A formula for the general quintic would be one expression in its coefficients that works for all of them. Put in the coefficients of \(x^5 - x + a\) and it becomes a formula in \(a\) alone. There is none, so there is no general formula either.</p>
-      <p><b>More than radicals.</b> The proof never used that the formula is algebraic. Any function with a single value, such as the exponential or the sine, may be used anywhere in the formula: it comes back whenever what it is applied to comes back. Radicals and such functions together still give no root.</p>
+      <p><b>More than radicals.</b> The proof never used that the formula is algebraic. Any analytic function with a single value, such as the exponential or the sine, may be used anywhere in the formula: it comes back whenever what it is applied to comes back. Radicals and such functions together still give no root.</p>
       <p><b>One equation with whole-number coefficients</b> is a different question, since there is no \(a\) left to move. Galois's theory answers it. The roots of \(x^5 - x - 1 = 0\), the member \(a = -1\) of the family, cannot be written with radicals starting from the rational numbers. Its shuffles are found by reducing it modulo primes. Modulo 2 it factors as \((x^2 + x + 1)(x^3 + x^2 + 1)\), which gives a shuffle that swaps two roots and turns the other three. Modulo 3 it does not factor, which gives a turn of all five. Two such shuffles make all 120.</p>
       <p><b>Some quintics are solved by radicals.</b> \(x^5 = 2\) is solved by one fifth root. Less plainly, so is \(x^5 - 5x + 12 = 0\): its roots can be shuffled in only 10 ways, the turns of the icosahedron that keep one of its fivefold axes, <b>225</b>. That family peels: 10 → 5 → 1.</p>
     </div>
@@ -339,7 +339,7 @@
   <details class="more" data-ss-id="d-arnold">
     <summary>Arnold's way of saying it: walks of walks</summary>
     <div class="in">
-      <p>The proof by loops is Vladimir Arnold's, from lectures to Moscow school students in 1963. He never speaks of layers. Take two loops \(\alpha\) and \(\beta\), and walk \(\alpha\), \(\beta\), \(\alpha\) backwards, \(\beta\) backwards. Every dial that stands directly on \(a\) comes back, because it is blind to order. That is the Four loops of step 3.</p>
+      <p>The proof by loops is Vladimir Arnold's, from lectures to Moscow school students in 1963 and 1964. In them the sixty even shuffles were the turns of a dodecahedron, which shuffle the five cubes that fit inside it. (Each cube holds one of this page's five tetrahedra.) The proof is often retold with no layers and no solid. Take two loops \(\alpha\) and \(\beta\), and walk \(\alpha\), \(\beta\), \(\alpha\) backwards, \(\beta\) backwards. Every dial that stands directly on \(a\) comes back, because it is blind to order. That is the Four loops of step 3.</p>
       <p>Now do the same with two such fourfold walks in place of \(\alpha\) and \(\beta\): the dials of the second storey come back as well. And so on, one nesting for each storey of the tower. Whether a formula can exist comes down to what these nested walks do to the roots. Built from all 120 shuffles, the fourfold walks make the 60 even ones. Built from the 60, they make all 60 again, and again at every further nesting. A walk nested as deep as the tower is high brings the whole formula back and still moves the roots.</p>
     </div>
   </details>
@@ -374,7 +374,7 @@
 
 <!-- ============================================================ 8 -->
 <section data-ss-id="s-klein" data-ss-section>
-  <h2 data-ss-id="h-klein"><span class="n">8</span>What does solve it: a dial with sixty positions</h2>
+  <h2 data-ss-id="h-klein"><span class="n">8</span>What does solve it: a root with sixty values</h2>
   <p data-ss-id="p-klein-1">An \(n\)th root undoes the map \(z \mapsto z^n\). On the sphere of complex numbers that map wraps the sphere \(n\) times round its axis. The points it sends to one place are \(n\) points spaced round the axis: the copies of one point under the turns of <b>nn</b>. To undo the map is to choose among the copies, and that is the dial.</p>
   <p data-ss-id="p-klein-2">Felix Klein did the same with the icosahedron in place of the axis, in work gathered in his book of 1884. There is a map of the sphere onto itself that sends two points to the same place exactly when some turn of the icosahedron carries one to the other. To undo it is to choose one of sixty points: a new kind of root, whose values are not spaced round a dial but spread over an icosahedron.</p>
 
@@ -399,7 +399,7 @@
     </div>
   </div>
 
-  <p data-ss-id="p-klein-3">Klein showed that this one new root is enough. With it and two square roots, every equation of degree five is solved. The square root of the discriminant brings the 120 down to the 60, as before. The icosahedron's own root then undoes the sixty in one stroke, which no tower of dials can do.</p>
+  <p data-ss-id="p-klein-3">Klein showed that this one new root is enough. With it and two square roots, every equation of degree five is solved. One square root comes first and clears the terms in \(x^4\) and \(x^3\). The square root of the discriminant brings the 120 down to the 60, as before. The icosahedron's own root then undoes the sixty in one stroke, which no tower of dials can do.</p>
   <p data-ss-id="p-klein-4">So the icosahedron is there twice. It is the reason the quintic has no formula in radicals, and it is the key that was missing.</p>
 
   <details class="more" data-ss-id="d-klein">
