@@ -1,0 +1,792 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const htmlPath = path.join(here, '..', 'public', 'index.html');
+const PLAYWRIGHT = process.env.PLAYWRIGHT_MJS || `${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs`;
+const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const SCREENSHOT_DIR = process.env.SCREENSHOT_DIR || os.tmpdir();
+fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+
+function makeMockStore() {
+  const now = Date.now();
+  const h = 3600 * 1000;
+
+  const devices = new Map([
+    ['dev_pixel9', {
+      deviceId: 'dev_pixel9',
+      alias: '',
+      autoName: 'Pixel 9 Pro XL (Android 17)',
+      deviceClass: 'phone',
+      os: 'Android 17',
+      browser: 'Chrome 158',
+      gpu: 'Mali-G715 Immortalis MC10',
+      vp: '412x915',
+      dpr: 3.1,
+      firstSeen: now - 3 * h,
+      lastSeen: now - 300_000,
+    }],
+    ['dev_m5max', {
+      deviceId: 'dev_m5max',
+      alias: 'Yaroslav M5 Safari',
+      autoName: 'MacBook Pro M5 Max (Safari)',
+      deviceClass: 'desktop',
+      os: 'macOS 26.6',
+      browser: 'Safari 26.6',
+      gpu: 'Apple M5 Max GPU',
+      vp: '1512x982',
+      dpr: 2,
+      firstSeen: now - 6 * h,
+      lastSeen: now - 600_000,
+    }],
+    ['dev_ipadm1', {
+      deviceId: 'dev_ipadm1',
+      alias: '',
+      autoName: 'iPad Pro M1 (WebKit)',
+      deviceClass: 'tablet',
+      os: 'iPadOS 26.2',
+      browser: 'Safari WebKit',
+      gpu: 'Apple M1 GPU',
+      vp: '1024x1366',
+      dpr: 2,
+      firstSeen: now - 5 * h,
+      lastSeen: now - 1200_000,
+    }],
+  ]);
+
+  let episodes = [
+    {
+      id: 101,
+      ts: now - 4 * 60_000,
+      receivedAt: now - 3.9 * 60_000,
+      durationMs: 6400,
+      sessionId: 'ses_pixel_1',
+      deviceId: 'dev_pixel9',
+      deviceName: 'Pixel 9 Pro XL',
+      deviceClass: 'phone',
+      os: 'Android 17',
+      browser: 'Chrome 158',
+      gpu: 'Mali-G715 Immortalis MC10',
+      vp: '412x915',
+      dpr: 3.1,
+      host: 'spacesheep',
+      origin: 'https://spacesheep.dev',
+      app: 'cut',
+      reason: 'motion-end',
+      sig: '*432',
+      kind: '2d',
+      print: 'jets',
+      chart: 'globe',
+      mode: 'toy',
+      jetsLook: 'swirl',
+      zoom: 1.4,
+      tier: 2,
+      toy: true,
+      decomposing: false,
+      playing: false,
+      startUrlHash: '#k=*432&print=jets&chart=globe',
+      urlHash: '#k=*432&print=jets&chart=globe',
+      frames: 380,
+      skips: 7,
+      totalSkips: 7,
+      by: 'shown',
+      fps: 56.2,
+      hz: 120,
+      slowFrames: 9,
+      handoverUsualMs: 2.8,
+      handoverMaxMs: 14.6,
+      maxHandoverMs: 14.6,
+      frameWorkUsualMs: 5.1,
+      frameWorkMaxMs: 19.4,
+      intervalP50Ms: 8.3,
+      intervalP95Ms: 16.8,
+      intervalP99Ms: 24.9,
+      intervalWorstMs: 33.4,
+      shownLatencyMs: 9.2,
+      maxShownLateMs: 22.8,
+      maxDelayMs: 33.4,
+      primaryAction: 'drag',
+      actions: ['drag', 'flick', 'zoom'],
+      causes: { 'shown-held': 5, 'shown-lost': 2 },
+      slowNotes: ['fluid-advect 11.2ms', 'texSubImage 4.1ms'],
+      topStages: [
+        { name: 'fluid-advect', ms: 11.2 },
+        { name: 'sphere-shade', ms: 4.8 },
+        { name: 'tex-upload', ms: 2.3 },
+        { name: 'commit', ms: 1.1 },
+      ],
+      skipEvents: [
+        { tRelMs: 1420, kinds: ['shown-held'], handedMs: 6.4, shownMs: 19.8, clockMs: 16.7, refreshes: 2, cause: 'shown-held' },
+        { tRelMs: 3180, kinds: ['shown-lost'], handedMs: 14.6, shownMs: 22.8, clockMs: 33.4, refreshes: 2, cause: 'shown-lost' },
+      ],
+      trace: [
+        { op: 'drag', t: 900, dt: 480, x0: 0.42, y0: 0.51, x1: 0.68, y1: 0.34, flick: true },
+        { op: 'zoom', t: 2950, dt: 220, dx: 0, dy: -140, x: 0.5, y: 0.5 },
+      ],
+      reproSteps: [
+        'Open #k=*432&print=jets&chart=globe on spacesheep',
+        'Drag pattern from (0.42, 0.51) to (0.68, 0.34) with flick',
+        'Zoom in at center (-140px)',
+      ],
+    },
+    {
+      id: 102,
+      ts: now - 14 * 60_000,
+      receivedAt: now - 13.9 * 60_000,
+      durationMs: 8200,
+      sessionId: 'ses_m5_1',
+      deviceId: 'dev_m5max',
+      deviceName: 'MacBook Pro M5 Max',
+      deviceClass: 'desktop',
+      os: 'macOS 26.6',
+      browser: 'Safari 26.6',
+      gpu: 'Apple M5 Max GPU',
+      vp: '1512x982',
+      dpr: 2,
+      host: 'github-pages',
+      origin: 'https://yaroslavvb.github.io',
+      app: 'cut',
+      reason: 'periodic',
+      sig: '*432',
+      kind: '2d',
+      print: 'kagome',
+      chart: 'disc',
+      mode: 'standard',
+      jetsLook: '',
+      zoom: 1.0,
+      tier: 1,
+      toy: false,
+      decomposing: false,
+      playing: true,
+      startUrlHash: 'k=*432&print=kagome&chart=disc',
+      urlHash: 'k=*432&print=kagome&chart=disc',
+      frames: 492,
+      skips: 0,
+      totalSkips: 0,
+      by: 'handover',
+      fps: 60.0,
+      hz: 60,
+      slowFrames: 0,
+      handoverUsualMs: 0.9,
+      handoverMaxMs: 2.1,
+      maxHandoverMs: 2.1,
+      frameWorkUsualMs: 2.2,
+      frameWorkMaxMs: 3.9,
+      intervalP50Ms: 16.6,
+      intervalP95Ms: 16.8,
+      intervalP99Ms: 17.0,
+      intervalWorstMs: 17.2,
+      shownLatencyMs: 0,
+      maxShownLateMs: 0,
+      maxDelayMs: 3.9,
+      primaryAction: 'play',
+      actions: ['play', 'slide'],
+      causes: {},
+      slowNotes: [],
+      topStages: [
+        { name: 'kagome-gl', ms: 1.8 },
+        { name: 'disc-draw', ms: 1.1 },
+      ],
+      skipEvents: [],
+      trace: [
+        { op: 'slide', t: 1100, dt: 600, cutId: 'c1', param: 'length', from: 1.1, to: 1.65 },
+      ],
+      reproSteps: [
+        'Open #k=*432&print=kagome&chart=disc on github-pages',
+        'Play animation and slide cut c1 length 1.1 -> 1.65',
+      ],
+    },
+    {
+      id: 103,
+      ts: now - 38 * 60_000,
+      receivedAt: now - 37.9 * 60_000,
+      durationMs: 5100,
+      sessionId: 'ses_ipad_1',
+      deviceId: 'dev_ipadm1',
+      deviceName: 'iPad Pro M1',
+      deviceClass: 'tablet',
+      os: 'iPadOS 26.2',
+      browser: 'Safari WebKit',
+      gpu: 'Apple M1 GPU',
+      vp: '1024x1366',
+      dpr: 2,
+      host: 'spacesheep',
+      origin: 'https://spacesheep.dev',
+      app: 'cut',
+      reason: 'view-change',
+      sig: '2*2',
+      kind: '2d',
+      print: 'ripples',
+      chart: 'globe',
+      mode: 'standard',
+      jetsLook: '',
+      zoom: 1.2,
+      tier: 1,
+      toy: false,
+      decomposing: true,
+      playing: false,
+      startUrlHash: '#k=2*2&print=ripples&chart=globe',
+      urlHash: '#k=2*2&print=ripples&chart=globe',
+      frames: 306,
+      skips: 2,
+      totalSkips: 2,
+      by: 'handover',
+      fps: 58.7,
+      hz: 60,
+      slowFrames: 3,
+      handoverUsualMs: 1.8,
+      handoverMaxMs: 9.4,
+      maxHandoverMs: 9.4,
+      frameWorkUsualMs: 4.1,
+      frameWorkMaxMs: 11.2,
+      intervalP50Ms: 16.7,
+      intervalP95Ms: 17.5,
+      intervalP99Ms: 21.3,
+      intervalWorstMs: 24.5,
+      shownLatencyMs: 0,
+      maxShownLateMs: 0,
+      maxDelayMs: 24.5,
+      primaryAction: 'surface-drag',
+      actions: ['surface-drag', 'decompose'],
+      causes: { handover: 2 },
+      slowNotes: ['ripples-gl 6.4ms'],
+      topStages: [
+        { name: 'ripples-gl', ms: 6.4 },
+        { name: 'surface-mesh', ms: 3.1 },
+      ],
+      skipEvents: [
+        { tRelMs: 2100, kinds: ['handover'], handedMs: 9.4, shownMs: 0, clockMs: 16.8, refreshes: 1, cause: 'handover' },
+      ],
+      trace: [
+        { op: 'surface-drag', t: 1850, dt: 410, x0: 0.25, y0: 0.4, x1: 0.55, y1: 0.6 },
+      ],
+      reproSteps: [
+        'Open #k=2*2&print=ripples&chart=globe',
+        'Drag 3D surface from (0.25, 0.40) to (0.55, 0.60)',
+      ],
+    },
+    {
+      id: 104,
+      ts: now - 95 * 60_000,
+      receivedAt: now - 94.9 * 60_000,
+      durationMs: 7000,
+      sessionId: 'ses_pixel_1',
+      deviceId: 'dev_pixel9',
+      deviceName: 'Pixel 9 Pro XL',
+      deviceClass: 'phone',
+      os: 'Android 17',
+      browser: 'Chrome 158',
+      gpu: 'Mali-G715 Immortalis MC10',
+      vp: '412x915',
+      dpr: 3.1,
+      host: 'local',
+      origin: 'http://localhost:8080',
+      app: 'cut',
+      reason: 'motion-end',
+      sig: '333',
+      kind: '2d',
+      print: 'pebbles',
+      chart: 'disc',
+      mode: 'standard',
+      jetsLook: '',
+      zoom: 1.0,
+      tier: 0,
+      toy: false,
+      decomposing: false,
+      playing: true,
+      startUrlHash: '#k=333&print=pebbles&chart=disc',
+      urlHash: '#k=333&print=pebbles&chart=disc',
+      frames: 420,
+      skips: 0,
+      totalSkips: 0,
+      by: 'shown',
+      fps: 60.0,
+      hz: 60,
+      slowFrames: 0,
+      handoverUsualMs: 1.2,
+      handoverMaxMs: 3.1,
+      maxHandoverMs: 3.1,
+      frameWorkUsualMs: 3.0,
+      frameWorkMaxMs: 4.4,
+      intervalP50Ms: 16.6,
+      intervalP95Ms: 16.8,
+      intervalP99Ms: 17.1,
+      intervalWorstMs: 17.3,
+      shownLatencyMs: 3.2,
+      maxShownLateMs: 4.1,
+      maxDelayMs: 4.4,
+      primaryAction: 'play',
+      actions: ['play'],
+      causes: {},
+      slowNotes: [],
+      topStages: [{ name: 'pebbles-gl', ms: 2.6 }],
+      skipEvents: [],
+      trace: [],
+      reproSteps: ['Open #k=333&print=pebbles&chart=disc and press Play'],
+    },
+  ];
+
+  function deviceLabel(devId) {
+    const d = devices.get(devId);
+    if (!d) return devId;
+    return d.alias || d.autoName || devId;
+  }
+
+  function enrichEpisode(ep) {
+    const label = deviceLabel(ep.deviceId);
+    const cleanHash = String(ep.startUrlHash || '').replace(/^#/, '');
+    return {
+      ...ep,
+      deviceLabel: label,
+      reproUrls: {
+        githubPages: `https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#${cleanHash}&repro=${ep.id}`,
+        spacesheep: `https://spacesheep.dev/@yaroslavvb/fenchel-nielsen#${cleanHash.replace(/\*/g, '%2A')}&repro=${ep.id}`,
+      },
+    };
+  }
+
+  function filterEpisodes(qs) {
+    const win = qs.get('window') || '7d';
+    const winMs = { '1h': h, '24h': 24 * h, '7d': 7 * 24 * h, '30d': 30 * 24 * h }[win] || null;
+    const minTs = winMs ? now - winMs : 0;
+    const dev = qs.get('device') || '';
+    const host = qs.get('host') || 'all';
+    const sig = (qs.get('sig') || '').toLowerCase();
+    const print = qs.get('print') || '';
+    const action = qs.get('action') || '';
+    const onlySkips = qs.get('onlySkips') === '1';
+    const bucketFrom = qs.get('bucketFrom') ? Number(qs.get('bucketFrom')) : null;
+    const bucketTo = qs.get('bucketTo') ? Number(qs.get('bucketTo')) : null;
+    const session = qs.get('session') || '';
+
+    return episodes.filter((ep) => {
+      if (minTs && ep.ts < minTs) return false;
+      if (dev && ep.deviceId !== dev) return false;
+      if (host !== 'all' && ep.host !== host) return false;
+      if (sig && !ep.sig.toLowerCase().includes(sig)) return false;
+      if (print && ep.print !== print) return false;
+      if (action && ep.primaryAction !== action && !(ep.actions || []).includes(action)) return false;
+      if (onlySkips && !(ep.skips > 0)) return false;
+      if (bucketFrom !== null && ep.ts < bucketFrom) return false;
+      if (bucketTo !== null && ep.ts > bucketTo) return false;
+      if (session && ep.sessionId !== session) return false;
+      return true;
+    }).map(enrichEpisode);
+  }
+
+  function buildSummary(qs) {
+    const list = filterEpisodes(qs);
+    const totalEpisodes = list.length;
+    const skippedEpisodes = list.filter((e) => e.skips > 0).length;
+    const smoothEpisodes = totalEpisodes - skippedEpisodes;
+    const totalSkips = list.reduce((a, e) => a + e.skips, 0);
+    const totalFrames = list.reduce((a, e) => a + e.frames, 0);
+    const skipRatePer1kFrames = totalFrames > 0 ? (totalSkips / totalFrames) * 1000 : 0;
+    const worstHandoverMs = Math.max(0, ...list.map((e) => e.handoverMaxMs));
+    const worstFrameWorkMs = Math.max(0, ...list.map((e) => e.frameWorkMaxMs));
+    const worstIntervalMs = Math.max(0, ...list.map((e) => e.intervalWorstMs));
+    const worstShownLateMs = Math.max(0, ...list.map((e) => e.maxShownLateMs));
+
+    const bucketSize = 30 * 60_000;
+    const startBucket = Math.floor((now - 2 * h) / bucketSize) * bucketSize;
+    const timeline = [];
+    for (let i = 0; i < 5; i++) {
+      const bTs = startBucket + i * bucketSize;
+      const bEnd = bTs + bucketSize;
+      const inB = list.filter((e) => e.ts >= bTs && e.ts < bEnd);
+      timeline.push({
+        bucketTs: bTs,
+        bucketEndTs: bEnd,
+        episodes: inB.length,
+        skippedEpisodes: inB.filter((e) => e.skips > 0).length,
+        smoothEpisodes: inB.filter((e) => e.skips === 0).length,
+        skips: inB.reduce((a, e) => a + e.skips, 0),
+        frames: inB.reduce((a, e) => a + e.frames, 0),
+        maxDelayMs: Math.max(0, ...inB.map((e) => e.maxDelayMs)),
+        maxHandoverMs: Math.max(0, ...inB.map((e) => e.handoverMaxMs)),
+        maxWorkMs: Math.max(0, ...inB.map((e) => e.frameWorkMaxMs)),
+        maxIntervalMs: Math.max(0, ...inB.map((e) => e.intervalWorstMs)),
+        maxShownLateMs: Math.max(0, ...inB.map((e) => e.maxShownLateMs)),
+      });
+    }
+
+    const byComboMap = new Map();
+    const byActionMap = new Map();
+    const byPrintMap = new Map();
+    const byOrbMap = new Map();
+    const sesMap = new Map();
+
+    for (const ep of list) {
+      const cKey = `${ep.sig}|${ep.print}|${ep.chart}|${ep.deviceId}`;
+      if (!byComboMap.has(cKey)) {
+        byComboMap.set(cKey, {
+          key: cKey, sig: ep.sig, kind: ep.kind, print: ep.print, chart: ep.chart, mode: ep.mode,
+          primaryAction: ep.primaryAction, deviceId: ep.deviceId, deviceLabel: ep.deviceLabel, deviceClass: ep.deviceClass,
+          episodes: 0, skippedEpisodes: 0, smoothEpisodes: 0, skips: 0, frames: 0,
+          skipRatePer1kFrames: 0, avgFps: ep.fps, maxHandoverMs: 0, maxWorkMs: 0, maxIntervalMs: 0, maxShownLateMs: 0, maxDelayMs: 0,
+          topStages: ep.topStages, causes: ep.causes, slowNotes: ep.slowNotes, lastTs: ep.ts,
+          sampleEpisodeId: ep.id, sampleStartHash: ep.startUrlHash, sampleHost: ep.host, sampleApp: ep.app, reproUrls: ep.reproUrls,
+        });
+      }
+      const cg = byComboMap.get(cKey);
+      cg.episodes++;
+      if (ep.skips > 0) cg.skippedEpisodes++; else cg.smoothEpisodes++;
+      cg.skips += ep.skips;
+      cg.frames += ep.frames;
+      cg.skipRatePer1kFrames = cg.frames > 0 ? (cg.skips / cg.frames) * 1000 : 0;
+      cg.maxHandoverMs = Math.max(cg.maxHandoverMs, ep.handoverMaxMs);
+      cg.maxWorkMs = Math.max(cg.maxWorkMs, ep.frameWorkMaxMs);
+      cg.maxIntervalMs = Math.max(cg.maxIntervalMs, ep.intervalWorstMs);
+      cg.maxShownLateMs = Math.max(cg.maxShownLateMs, ep.maxShownLateMs);
+      cg.maxDelayMs = Math.max(cg.maxDelayMs, ep.maxDelayMs);
+
+      const addGroup = (map, key, extra) => {
+        if (!map.has(key)) {
+          map.set(key, { ...extra, episodes: 0, skips: 0, frames: 0, skipRatePer1kFrames: 0, maxDelayMs: 0, maxHandoverMs: 0, maxWorkMs: 0, maxShownLateMs: 0 });
+        }
+        const g = map.get(key);
+        g.episodes++;
+        g.skips += ep.skips;
+        g.frames += ep.frames;
+        g.skipRatePer1kFrames = g.frames > 0 ? (g.skips / g.frames) * 1000 : 0;
+        g.maxDelayMs = Math.max(g.maxDelayMs, ep.maxDelayMs);
+        g.maxHandoverMs = Math.max(g.maxHandoverMs, ep.handoverMaxMs);
+        g.maxWorkMs = Math.max(g.maxWorkMs, ep.frameWorkMaxMs);
+        g.maxShownLateMs = Math.max(g.maxShownLateMs, ep.maxShownLateMs);
+      };
+
+      addGroup(byActionMap, ep.primaryAction, { action: ep.primaryAction });
+      addGroup(byPrintMap, ep.print, { print: ep.print });
+      addGroup(byOrbMap, ep.sig, { sig: ep.sig, kind: ep.kind });
+
+      if (!sesMap.has(ep.sessionId)) {
+        sesMap.set(ep.sessionId, {
+          sessionId: ep.sessionId, deviceId: ep.deviceId, deviceLabel: ep.deviceLabel, deviceClass: ep.deviceClass,
+          host: ep.host, app: ep.app, startTs: ep.ts, endTs: ep.ts + ep.durationMs, durationMs: ep.durationMs,
+          episodes: 0, skippedEpisodes: 0, skips: 0, frames: 0, maxDelayMs: 0, steps: [],
+        });
+      }
+      const sg = sesMap.get(ep.sessionId);
+      sg.startTs = Math.min(sg.startTs, ep.ts);
+      sg.endTs = Math.max(sg.endTs, ep.ts + ep.durationMs);
+      sg.durationMs = sg.endTs - sg.startTs;
+      sg.episodes++;
+      if (ep.skips > 0) sg.skippedEpisodes++;
+      sg.skips += ep.skips;
+      sg.frames += ep.frames;
+      sg.maxDelayMs = Math.max(sg.maxDelayMs, ep.maxDelayMs);
+      sg.steps.push({ episodeId: ep.id, ts: ep.ts, sig: ep.sig, print: ep.print, chart: ep.chart, primaryAction: ep.primaryAction, skips: ep.skips, frames: ep.frames, maxDelayMs: ep.maxDelayMs });
+    }
+
+    const devicesArr = [...devices.values()].map((d) => {
+      const devEps = episodes.filter((e) => e.deviceId === d.deviceId);
+      return {
+        ...d,
+        deviceLabel: deviceLabel(d.deviceId),
+        episodes: devEps.length,
+        totalEpisodes: devEps.length,
+        totalSkips: devEps.reduce((a, e) => a + e.skips, 0),
+        skips: devEps.reduce((a, e) => a + e.skips, 0),
+      };
+    });
+
+    return {
+      window: qs.get('window') || '7d',
+      kpis: {
+        totalEpisodes,
+        skippedEpisodes,
+        smoothEpisodes,
+        totalSkips,
+        totalFrames,
+        skipRatePer1kFrames,
+        skippedPct: totalEpisodes > 0 ? (skippedEpisodes / totalEpisodes) * 100 : 0,
+        worstHandoverMs,
+        worstFrameWorkMs,
+        worstIntervalMs,
+        worstShownLateMs,
+        worstDelayMs: Math.max(worstHandoverMs, worstFrameWorkMs, worstIntervalMs, worstShownLateMs),
+        activeDevices: new Set(list.map((e) => e.deviceId)).size,
+        activeSessions: sesMap.size,
+      },
+      timeline,
+      byCombo: [...byComboMap.values()].sort((a, b) => b.skips - a.skips || b.maxDelayMs - a.maxDelayMs),
+      byAction: [...byActionMap.values()].sort((a, b) => b.skips - a.skips),
+      byPrint: [...byPrintMap.values()].sort((a, b) => b.skips - a.skips),
+      byOrbifold: [...byOrbMap.values()].sort((a, b) => b.skips - a.skips),
+      devices: devicesArr,
+      sessions: [...sesMap.values()],
+    };
+  }
+
+  return {
+    devices,
+    getEpisodes: () => episodes,
+    filterEpisodes,
+    buildSummary,
+    enrichEpisode,
+    deleteEpisodes(devId) {
+      if (devId) episodes = episodes.filter((e) => e.deviceId !== devId);
+      else episodes = [];
+    },
+  };
+}
+
+async function run() {
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  // Verify self-contained single HTML: no external CDN <script src=...> or <link rel=stylesheet href=https://...>
+  assert.ok(!/<script[^>]+src=["']https?:\/\//i.test(html), 'public/index.html must not load external scripts');
+  assert.ok(!/<link[^>]+href=["']https?:\/\//i.test(html), 'public/index.html must not load external stylesheets');
+  assert.ok(html.includes('https://fn-telemetry.mathornament.workers.dev'), 'must include default workers.dev API fallback');
+
+  const store = makeMockStore();
+  const requests = [];
+
+  const server = http.createServer(async (req, res) => {
+    const u = new URL(req.url || '/', `http://${req.headers.host}`);
+    requests.push({ method: req.method, path: u.pathname, query: u.search });
+
+    if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(html);
+      return;
+    }
+
+    if (req.method === 'GET' && u.pathname === '/api/summary') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(store.buildSummary(u.searchParams)));
+      return;
+    }
+
+    if (req.method === 'GET' && u.pathname === '/api/episodes') {
+      const list = store.filterEpisodes(u.searchParams);
+      const sort = u.searchParams.get('sort') || 'ts';
+      if (sort === 'skips') list.sort((a, b) => b.skips - a.skips);
+      else if (sort === 'delay') list.sort((a, b) => b.maxDelayMs - a.maxDelayMs);
+      else list.sort((a, b) => b.ts - a.ts);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ total: list.length, limit: 100, offset: 0, episodes: list }));
+      return;
+    }
+
+    const epMatch = u.pathname.match(/^\/api\/episodes\/(\d+)$/);
+    if (req.method === 'GET' && epMatch) {
+      const id = Number(epMatch[1]);
+      const ep = store.getEpisodes().find((e) => e.id === id);
+      if (!ep) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'not found' }));
+        return;
+      }
+      if (u.searchParams.get('format') === 'md') {
+        res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8' });
+        res.end(`# Episode #${id} Repro\n- Sig: ${ep.sig}\n- Print: ${ep.print}\n- Skips: ${ep.skips}\n`);
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(store.enrichEpisode(ep)));
+      return;
+    }
+
+    if (req.method === 'GET' && u.pathname === '/api/export') {
+      res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8' });
+      res.end('# Fenchel-Nielsen Perf Brief\nTotal Skips: 9 across 4 episodes.\n');
+      return;
+    }
+
+    const devMatch = u.pathname.match(/^\/api\/devices\/([^/]+)$/);
+    if (req.method === 'PATCH' && devMatch) {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const parsed = JSON.parse(body || '{}');
+      const devId = decodeURIComponent(devMatch[1]);
+      const d = store.devices.get(devId);
+      if (!d) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false }));
+        return;
+      }
+      d.alias = String(parsed.alias || '');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, deviceId: devId, alias: d.alias }));
+      return;
+    }
+
+    if (req.method === 'DELETE' && u.pathname === '/api/episodes') {
+      assert.equal(u.searchParams.get('confirm'), '1', 'DELETE must require confirm=1');
+      store.deleteEpisodes(u.searchParams.get('device') || '');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: false }));
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  const { chromium } = await import(PLAYWRIGHT);
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+
+  const consoleErrors = [];
+  const pageErrors = [];
+
+  try {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+
+    // 1. Verify KPIs render
+    await page.waitForFunction(() => document.getElementById('kpi-skips')?.textContent?.trim() === '9');
+    assert.equal(await page.textContent('#kpi-ops'), '4');
+    assert.ok((await page.textContent('#kpi-delay')).includes('33.4 ms'));
+    assert.ok((await page.textContent('#kpi-devices')).includes('3 dev'));
+
+    // 2. Verify timeline rendered buckets & delay path
+    const bucketCount = await page.locator('#timeline-svg .timeline-bucket').count();
+    assert.ok(bucketCount >= 5, 'timeline should render buckets');
+    assert.ok((await page.locator('#timeline-svg path').count()) >= 1, 'timeline should render delay polyline');
+
+    // Capture full-window desktop screenshot (Hotspots tab active)
+    const desktopShot = path.join(SCREENSHOT_DIR, 'dashboard-desktop.png');
+    await page.screenshot({ path: desktopShot, fullPage: true });
+
+    // 3. Switch all 4 tabs
+    await page.click('[data-tab="operations"]');
+    await page.waitForSelector('#tab-panel-operations table');
+    assert.equal(await page.locator('#tab-panel-operations tbody tr').count(), 4);
+
+    await page.click('[data-tab="sessions"]');
+    await page.waitForSelector('#tab-panel-sessions .session-card');
+    assert.equal(await page.locator('#tab-panel-sessions .session-card').count(), 3);
+
+    await page.click('[data-tab="breakdowns"]');
+    await page.waitForSelector('#tab-panel-breakdowns .breakdowns-grid');
+    assert.equal(await page.locator('#tab-panel-breakdowns table').count(), 4);
+
+    // Switch back to Hotspots
+    await page.click('[data-tab="hotspots"]');
+    await page.waitForSelector('#tab-panel-hotspots table');
+
+    // 4. Open Episode Inspector for episode #101 (*432 jets globe on Pixel 9 Pro XL)
+    await page.click('[data-inspect-id="101"]');
+    await page.waitForSelector('#inspector-backdrop.open #repro-gh-link');
+
+    const ghHref = await page.getAttribute('#repro-gh-link', 'href');
+    const ssHref = await page.getAttribute('#repro-ss-link', 'href');
+    assert.equal(
+      ghHref,
+      'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=*432&print=jets&chart=globe&repro=101'
+    );
+    assert.equal(
+      ssHref,
+      'https://spacesheep.dev/@yaroslavvb/fenchel-nielsen#k=%2A432&print=jets&chart=globe&repro=101'
+    );
+    assert.ok((await page.textContent('#inspector-body')).includes('fluid-advect'));
+    assert.ok((await page.textContent('#inspector-body')).includes('SKIP (shown-lost)'));
+
+    const inspectorShot = path.join(SCREENSHOT_DIR, 'dashboard-inspector.png');
+    await page.screenshot({ path: inspectorShot, fullPage: false });
+
+    await page.click('#inspector-close-btn');
+    await page.waitForFunction(() => !document.getElementById('inspector-backdrop').classList.contains('open'));
+
+    // 5. Verify Only Skips filter
+    await page.click('[data-only-skips="1"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '2');
+    await page.click('[data-only-skips="0"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
+
+    // 6. Verify device filter & device rename PATCH
+    await page.click('[data-device-select="dev_pixel9"]');
+    await page.waitForFunction(() => document.getElementById('kpi-skips')?.textContent?.trim() === '7');
+
+    await page.click('[data-rename-device="dev_pixel9"]');
+    await page.fill('.rename-input', 'Yaroslav Pixel 9 XL');
+    await page.click('[data-rename-form="dev_pixel9"] button[type="submit"]');
+    await page.waitForFunction(() => document.body.innerText.includes('Yaroslav Pixel 9 XL'));
+    assert.ok(requests.some((r) => r.method === 'PATCH' && r.path === '/api/devices/dev_pixel9'));
+
+    // Reset device filter
+    await page.click('[data-device-select=""]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
+
+    // 7. Verify Timeline bucket slice click & Clear slice
+    await page.locator('#timeline-svg .timeline-bucket').first().click();
+    await page.waitForSelector('[data-clear-chip="slice"]');
+    await page.click('[data-clear-chip="slice"]');
+    await page.waitForFunction(() => !document.querySelector('[data-clear-chip="slice"]'));
+
+    // 8. Verify Session card click filters Operations Log
+    await page.click('[data-tab="sessions"]');
+    await page.click('[data-session-id="ses_pixel_1"]');
+    await page.waitForSelector('[data-clear-chip="session"]');
+    assert.equal(await page.locator('#tab-panel-operations tbody tr').count(), 2);
+    await page.click('[data-clear-chip="session"]');
+    await page.waitForFunction(() => document.querySelectorAll('#tab-panel-operations tbody tr').length === 4);
+
+    // 9. Verify Copy Perf Brief and Theme toggle
+    await page.click('#copy-brief-btn');
+    await page.waitForFunction(() => document.getElementById('toast')?.textContent?.includes('Perf Brief copied'));
+    assert.ok(requests.some((r) => r.path === '/api/export'), 'expected GET /api/export request');
+    await page.click('#theme-btn');
+    assert.equal(await page.getAttribute('html', 'data-theme'), 'light');
+    await page.click('#theme-btn');
+    assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
+
+    // 10. Mobile 390x844 check: zero horizontal overflow + screenshot
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.click('[data-tab="hotspots"]');
+    await page.waitForTimeout(100);
+    const mobileOverflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    assert.ok(
+      mobileOverflow.scrollWidth <= mobileOverflow.innerWidth,
+      `Mobile horizontal overflow detected: scrollWidth=${mobileOverflow.scrollWidth} > innerWidth=${mobileOverflow.innerWidth}`
+    );
+    const mobileShot = path.join(SCREENSHOT_DIR, 'dashboard-mobile.png');
+    await page.screenshot({ path: mobileShot, fullPage: true });
+
+    // 11. Verify ?api= query parameter override
+    await page.goto(`${baseUrl}/?api=${encodeURIComponent(baseUrl)}`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
+    assert.ok((await page.textContent('#api-label')).includes(baseUrl), 'expected ?api= override in #api-label');
+
+    // 12. Verify Clear Data modal & DELETE /api/episodes?confirm=1
+    await page.click('#clear-data-btn');
+    await page.waitForSelector('#clear-modal.open');
+    await page.click('#clear-confirm-btn');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '0');
+    assert.ok(requests.some((r) => r.method === 'DELETE' && r.path === '/api/episodes'));
+
+    assert.deepEqual(consoleErrors, [], `Console errors: ${consoleErrors.join('; ')}`);
+    assert.deepEqual(pageErrors, [], `Page errors: ${pageErrors.join('; ')}`);
+
+    console.log('PASS: all dashboard checks passed (0 console errors, 0 page errors, mobile scrollWidth <= innerWidth)');
+    console.log(`Screenshot: ${desktopShot} | Desktop 1440x900 telemetry dashboard`);
+    console.log(`Screenshot: ${inspectorShot} | Desktop 1440x900 episode inspector with GH & Spacesheep repro links`);
+    console.log(`Screenshot: ${mobileShot} | Mobile 390x844 responsive telemetry dashboard`);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
