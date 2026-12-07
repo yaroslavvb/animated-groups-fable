@@ -7,11 +7,16 @@
 .title-sub { font-weight: 500; color: var(--muted); }
 .orbs { flex: 0 1 auto; min-width: 0; display: flex; margin: 0 -2px 0 2px; }
 #orbifolds > .chip { flex: none; padding: 0 11px; font-size: 18px; line-height: 1; font-weight: 600; letter-spacing: 0.01em; }
+/* a phone: the four chips beside the title. Room left after the last chip, measured in Chrome (6 Dec 2026): 46 px at
+   390 px and 30 px at 370 px in the system's font, 17 px and 4 px in Verdana, which is a tenth wider; from 369 px
+   down The Folding's own rule takes the title out of the row. A still wider font, or larger text, must not push the
+   page wider than its window: the row of chips then scrolls by itself. */
 @media (max-width: 559px) {
   .title-sub { display: none; }
-  #orbifolds > .chip { padding: 0 9px; font-size: 17px; }
+  .orbs { margin: 0 -4px 0 0; overflow-x: auto; scrollbar-width: none; }
+  .orbs::-webkit-scrollbar { display: none; }
+  #orbifolds > .chip { padding: 0 7px; font-size: 16px; }
 }
-@media (max-width: 369px) { #orbifolds > .chip { padding: 0 7px; font-size: 16px; } }
 
 /* ---- the stage: one pane, the cuts and the journey under it ---------------------------------------------------- */
 #stage {

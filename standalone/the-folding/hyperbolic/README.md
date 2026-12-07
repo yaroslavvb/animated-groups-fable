@@ -1,7 +1,7 @@
 # The Folding: hyperbolic
 
-Private space: https://spacesheep.dev/@yaroslavvb/the-folding-hyperbolic (uuid `e4c1bbea-ecea-4c75-9699-aa7c9f5e18b5`,
-first version `3aeef9649a86` = commit 85bbdf60). On the tailnet:
+Private space: https://spacesheep.dev/@yaroslavvb/the-folding-hyperbolic (uuid `e4c1bbea-ecea-4c75-9699-aa7c9f5e18b5`;
+versions of 6 Dec 2026: `3aeef9649a86` = commit 85bbdf60, then `feba1d5dc2f0`, the phone header). On the tailnet:
 http://intel/scratch/the-folding-hyperbolic/the-folding-hyperbolic.html
 
 [The Folding](../README.md)'s journey, **surface — tile — pattern**, for four orbifolds of the hyperbolic plane, in
