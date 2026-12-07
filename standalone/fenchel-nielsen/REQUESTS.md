@@ -3413,3 +3413,15 @@ real mouse or trackpad.**
 
 → **Open:** his note of 16:22 (the page's own left and right arrows, and a sweep across the page's head, with the
 same push).
+
+## Sun 6 Dec 2026, 16:22, his note: the left and right at the top slide the whole picture; a swipe does the same
+
+> Actually, at the top, I have the left and right buttons. Maybe the swipe motion should also work. I should be
+> able to swipe left and go to the previous group. And also have this nice, smooth sliding motion which shows --
+> which has the entire thing sliding to the next.
+
+→ **Built** (Mon 7 Dec 2026). README, "The page's own arrows slide the picture; a sweep across the head steps
+too".
+
+→ **His to judge:** a sweep to the left goes to the next (his words say "previous"); the sweep is taken across
+the head, not across the picture.

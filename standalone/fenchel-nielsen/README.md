@@ -11293,8 +11293,60 @@ that could not go on).
 
 The whole suite, on the mini, on top of main `f3c18dc0`: `node --test`, 1017 of 1017; `tools/check.mjs`, 1747 of 1754, and 17 more that the mini cannot judge (frame timing). Of the seven that failed, four fail on main without this change (the two checks of the group's marks, the blurred frame's tiers on oo∗∗, a check of Play), and three were older checks of the catalog's arrows and sweeps that waited for a CSS animation or took a slow sweep of 150 px for nothing: rewritten, and every section of the catalog then passed, 142 of 142. The 120 Hz run was skipped, at his word of 3 Dec.
 
+**Live,** as commit `7b03515c` (Mon 7 Dec 2026, pushed at 15:12): GitHub Pages served it byte for byte at 15:15, and against that address the section of the catalog's slide passed 16 of 16. Spacesheep read back the same as the build.
+
+## The page's own arrows slide the picture; a sweep across the head steps too (Mon 7 Dec 2026)
+
+> Actually, at the top, I have the left and right buttons. Maybe the swipe motion should also work. I should be
+> able to swipe left and go to the previous group. And also have this nice, smooth sliding motion which shows --
+> which has the entire thing sliding to the next.
+
+(His note of Sun 6 Dec 2026, 16:22, spoken.)
+
+**What is built.**
+
+- **A step of the head's two arrows, or of the keyboard's, slides the picture:** it goes all the way out, away
+  from the side the next comes from, is changed for the next famous orbifold while it is out of sight, and comes
+  in from the other side, in 0.4 s: gathering speed out, losing it in. It is blurred along the way by its speed,
+  as the book's boards are (`src/slide.js`, `slideThrough`). Whichever picture is in front slides, the pattern
+  or the Surface. Nothing of it shows outside its box.
+- The page has one picture, a live canvas, so there are not two side by side as in the book: one push, out and
+  in. The change of surface, which can take a moment, falls where nothing is seen.
+- **A finger swept across the page's head steps too:** to the left for the next, to the right for the one
+  before, by the book's rule for a sweep (56 px, not steep, within 0.7 s). The head is the title's line, the
+  line of the field and its keys, and the mark above them. A sweep across the picture is still the pattern's.
+- **A step that comes while a slide still goes** ends it at once and is made at once: a held arrow key leafs
+  through the list as fast as it did.
+- Where less motion is asked for, and at the list's ends, nothing slides.
+
+### Choices of mine he has not judged
+
+- **The direction of a sweep.** His words are "swipe left and go to the previous group". I made a sweep to the
+  left go to the next, as it does in the book's bags (where he asked for it on 6 Dec and has used it) and as
+  pages turn. If he meant it the other way round, it is one sign.
+- The picture alone slides: not the field, not the keys under the picture.
+- 0.4 s, where the book's push takes 0.3: here the picture goes two widths.
+
+### Checks
+
+`test/slide.test.js` has 10 tests now, with 24 wrong versions, each refused. `tools/check.mjs`: a new section
+of 22 checks (a phone and a desk: both arrows, the keyboard, a second press mid-way, the page's own step; a
+finger across the title's line, short, steep, slow, and across the picture; less motion), with 14 wrong versions
+of the page, each refused (two by a section that could not go on). The older section of these arrows (12:54)
+reads the page right after a press: its pages now ask for less motion, so that a step is made at once.
+
+The whole suite, on the mini, on top of main `7b03515c`: `node --test`, 1019 of 1019; `tools/check.mjs`, 1763 of 1775, and 16 more that the mini cannot judge (frame timing). Of the twelve that failed, four fail on main without this change (the group's marks twice, the blurred frame's tiers on oo∗∗, a check of Play), and eight were the older section of these arrows, which read the page before the slide had changed it: its pages ask for less motion now, and it passed with the new section, 36 of 36. The 120 Hz run was skipped, at his word of 3 Dec.
+
+**The commit's message is wrong.** The change went to main as `3c4649ff` under the message of an older commit
+(the one for his note of 12:54, with an older session's link): the script that writes this section failed on a
+quote, the new message was never written, and a file of the same name left from that older work was used. The
+code of `3c4649ff` is this section's; the commit after it adds this text and says the same in its message. Main
+is shared with the other session, so its history was not rewritten.
+
 ## Choices of mine he has not judged
 
+- The page's sliding arrows (Mon 7 Dec 2026): a sweep to the left goes to the next, where his words say
+  "previous"; the sweep is across the head. The list is in that section.
 - The catalog's slide (Mon 7 Dec 2026): the next board comes with the push, not under the finger; 0.3 s. The
   list is in that section.
 - The wheel (Mon 7 Dec 2026): the Surface's figure zooms under a mouse's wheel too; a notch is 0.14. Not tried with
