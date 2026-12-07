@@ -3322,3 +3322,22 @@ says what the views are".
 
 → **His to judge:** where the question mark stands (the bar under the picture, not the top row); the fourteen
 sentences, which are mine (the views' names are the key's); that a phone shows the words of one view at a time.
+
+## Sun 6 Dec 2026, 16:48, his note: the field selects its text on a phone; a keypad of the orbifold's signs
+
+> Couple of times, I clicked something, and it selected the text in the Orbifold editor and allowed me to do copy
+> and cut. That's actually kinda distracting. ... maybe instead of a keyboard, it pops up a user interface which
+> is a reduced keyboard. So on the computer, I can just enter using keys, but mobile, it pops up a selector where
+> I can type with a new Orbifold keyboard using just the Orbifold-relevant symbols. Numbers, O, F, dot, and star.
+
+→ **Built** (Mon 7 Dec 2026). On a touch screen the field selects nothing and brings no keyboard of the
+system's. A tap in it opens the page's own pad across the foot of the screen: 2 to 9; o, f, ∗, •, ×, ∞ and
+Delete; and a quieter row with the parentheses, 0 and 1, the bar, the system's keyboard and Done. The text is
+dimmed as the field is entered and the first sign typed takes its place. On a desk nothing has changed. README,
+"On a touch screen the signature is typed on the page's own pad".
+
+→ **His to judge:** the dimmed text in place of the selection; three rows of keys; that the crosscap and ∞ have
+keys though he did not name them; the pad in the column on his iPad on its side.
+
+→ **Not tried:** his iPad and his phone in hand (whether Safari shows a caret in a field that asks for no
+keyboard, and what a long press on the text still brings up, are the system's).

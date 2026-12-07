@@ -10947,8 +10947,97 @@ the whole suite one or two checks of that section fail in some runs and not in o
 run before this one), and run alone the section passed 30 of 30, twice. Nothing of this change touches it.
 The 120 Hz run was skipped, at his word of 3 Dec.
 
+**Live,** as commit `87a3c7e9` (Mon 7 Dec 2026, pushed at 10:04). Spacesheep: put on top of `574452420d02`
+and read back, it is this build's text. GitHub Pages did not serve this commit as itself either: its deployment
+timed out at GitHub's ten-minute limit at 10:04, and so did a build asked for anew at 10:19 (the published folder
+is 1.57 GB; see the paragraph of `ac1f7bc4` above). The next push holds it.
+
+## On a touch screen the signature is typed on the page's own pad (Mon 7 Dec 2026)
+
+> Couple of times, I clicked something, and it selected the text in the Orbifold editor and allowed me to do copy
+> and cut. That's actually kinda distracting. ... maybe instead of a keyboard, it pops up a user interface which
+> is a reduced keyboard. So on the computer, I can just enter using keys, but mobile, it pops up a selector where
+> I can type with a new Orbifold keyboard using just the Orbifold-relevant symbols. Numbers, O, F, dot, and star.
+
+(His note of Sun 6 Dec 2026, 16:48, spoken.)
+
+**What it was.** As the field was entered it selected its whole text, so that what was typed next took its
+place. On a desk that is a quiet offer. On a phone a selection brings the system's bubble with Copy and Cut over
+the page, and the system's keyboard came up over half the screen with letters no signature has.
+
+**What is built** (`src/sig-pad.js` for the keys and what each does to the text; the field's block in
+`src/page.js`). On a touch screen (`pointer: coarse`):
+
+- **The field selects nothing.** Entered, its caret stands at the text's end. The offer is made another way: the
+  text is dimmed, and the first sign typed takes its whole place; Delete clears it. A second tap in the field
+  puts a caret where it points, and the signs then go in there.
+- **The field asks for no keyboard of the system's** (`inputmode="none"`). A keyboard that is plugged in types as
+  ever, and the first sign typed on it takes the dimmed text's place too.
+- **A tap in the field opens the page's pad** across the foot of the screen, 161 px tall, where a keyboard
+  would stand and about half as tall as one. The picture stays in sight over it and changes as the signs are
+  typed.
+
+| row | keys |
+| --- | --- |
+| 1 | 2 3 4 5 6 7 8 9 |
+| 2 | o (a handle), f (a funnel), ∗ (a mirror), • (a rosette's point), × (a crosscap), ∞ (a cusp), Delete |
+| 3, quieter | ( 0 1 ) for an order of ten or more, as in (12); the bar of a half-funnel; the system's keyboard; Done |
+
+The first two rows are the signs he names and the two of their kind he does not: the crosscap and the cusp, which
+a keyboard types as x and i. The keyboard's key hands the field to the system's keyboard for that visit, for
+anything else. Text that comes in with no key pressed (a paste, a dictation) takes the dimmed text's whole place,
+as the first sign does.
+
+**How it is put away.** Done, a tap anywhere else, or a surface chosen from the book. A drag does not put it
+away: the picture can be slid with the pad up. On a touch screen on its side the pad stands in the column, under
+the field, and covers nothing of the picture.
+
+The field's text is 16 px on a touch screen (it was 15): under 16 px an iPhone zooms the page in as a field is
+entered.
+
+On a desk nothing has changed.
+
+### Choices of mine he has not judged
+
+- **The dimmed text** in place of a selection, and that the first sign replaces all of it.
+- **Three rows and not four:** eight keys across on a phone are 43 px wide each (the system's own keys are
+  narrower); a fourth row would take another 50 px from the picture.
+- **0 and 1 are in the last row,** small: no signature has them but inside parentheses.
+- **A tap elsewhere puts the pad away, a drag does not.**
+- **The pad opens on a tap in the field only.** A field entered by a keyboard's Tab key brings none.
+
+### Checks
+
+`test/sig-pad.test.js`, 7 tests: the rows and what each key types, against what the page's parser reads; a press on
+an armed text, at a caret, over a selection, at the field's limit; Delete. Of the module, 20 wrong versions were
+each run against that file, and each is refused.
+
+`tools/check.mjs`, a new section of 32 checks. A phone of 390 by 844: no selection, no keyboard asked for, the pad
+after a tap, its rows and names, typing, Delete, ∞, a star at the caret, Done, a second tap, a drag and a tap on
+the picture, the keyboard's key, a keyboard that is plugged in, an arrow key, text that comes in with no key
+pressed. A viewer's band, a phone of 360 by 640 with the scissors on, a tablet on its side and upright, a desk,
+the simplified page. Of the page, 25 wrong versions were each run against it (one against the section of the
+narrow phone's four keys). 24 were refused. The one that got through, a plugged-in keyboard's key no longer
+selecting the armed text, showed that line to be dead: the rule for text that comes in already did its work. The
+line is gone, and the wrong version of its neighbour (an arrow key leaves the text armed) was run again and is
+refused.
+
+**What the first whole run found.** With the pad in, 22 older checks failed. Nearly all type into the field by
+insertion with no key pressed, as a paste does, on a touch screen: armed, the field put that text after the old
+one. Text that comes in that way now takes the armed text's whole place, as a sign from the pad does (a paste, a
+dictation). And on phones under 345 px the field's 16 px text left room for 37 px of signs where four need 38: its
+left margin there is 8 px, not 11.
+
+The whole suite, on the mini, on top of main `87a3c7e9`: `node --test`, 970 of 970; `tools/check.mjs`, 1686 of 1689,
+and 17 more that the mini cannot judge (frame timing). Three fail. Two are the checks of the group's marks that fail on main as it stands. The third is a check of timing of the handle's cuffs on the 3D figure: under the whole suite's load one or two checks of timing fail in each run today, different ones from run to run and on the tree before this change as well (that one passed in the next whole run of this tree and of the one before, and alone). The 120 Hz run was skipped, at his word of 3 Dec.
+
+Not tried: his iPad and his phone in hand (whether Safari shows a caret in a field that asks for no keyboard, and
+what a long press on the text still brings up, are the system's); Safari and WebKit.
+
 ## Choices of mine he has not judged
 
+- The signature's keypad on a touch screen (Mon 7 Dec 2026): the dimmed text in place of a selection, three
+  rows, keys for the crosscap and ∞, the pad in the column on a tablet on its side. The list is in that section.
 - The views' question mark (Mon 7 Dec 2026): where it stands, a list on roomy screens and a strip on a phone,
   the fourteen sentences, that no gesture is named, that on a phone the page is slid by itself as the drawer
   opens. The list is in that section.

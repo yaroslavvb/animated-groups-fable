@@ -25,6 +25,7 @@ import { createDisc } from './disc.js';
 import { createFluidLoop } from './fluid-loop.js';
 import { geoWorker, serializeModel } from './geo-worker-client.js';
 import { viewFamily, viewRows, viewsHead } from './views-note.js';
+import { PAD_ROWS, padKey, padPress } from './sig-pad.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
 import { SPHERE_CHARTS, SPHERE_CHART_NAMES, PEIRCE_TILE, PEIRCE_PERIOD, sphereChartOf } from './sphere-chart.js';
 import { EUCLID_CHARTS, RING_KAPPA, euclidSubtype, euclidChartsFor, defaultEuclidChart, normEuclidChart, nextEuclidChart, euclidChartOf, euclidChartName, euclidChartSays, euclidChartNext, defaultRiemannView, stepRiemannView, spinRiemannView, clampLpPanY, euclidChartGeom } from './euclid-chart.js';
@@ -5683,6 +5684,7 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
 // and while it does not, the field is not lit and the line under it says why. A field that is entered offers its
 // whole text, so that what is typed next takes its place (a second click puts the caret where it is wanted); Enter
 // leaves it, which puts a phone's keyboard away; and a field left empty says the surface that is up again.
+// On a touch screen the offer is made without a selection, and the signs are typed on the page's own pad (below).
 // A bad orbifold goes to its Surface when the field is left with it, not while it is typed: 237 passes 2 and 23 on
 // its way, both bad, and the page must not flip under the keys.
 {
@@ -5690,8 +5692,93 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
   let fresh = false;                                                       // (entered, and nothing done in it yet)
   let typed = false;                                                       // (a surface was typed in this visit)
   const whole = () => { try { field.setSelectionRange(0, field.value.length); } catch { /* a field that has no caret */ } };
+  // The page's own keypad (sig-pad.js). His note of Sun 6 Dec 2026, 16:48: "Couple of times, I clicked something,
+  // and it selected the text in the Orbifold editor and allowed me to do copy and cut. That's actually kinda
+  // distracting. ... maybe instead of a keyboard, it pops up a user interface which is a reduced keyboard. So on the
+  // computer, I can just enter using keys, but mobile, it pops up a selector where I can type with a new Orbifold
+  // keyboard using just the Orbifold-relevant symbols. Numbers, O, F, dot, and star."
+  // On a touch screen the field asks for no keyboard of the system's (inputmode none: a keyboard that is plugged in
+  // types as ever) and selects nothing as it is entered: a selection is what brings the system's Copy and Cut. The
+  // offer is made another way: the text stands "armed", dimmed, and the first sign typed takes its whole place, as
+  // a selection's did; a tap in the field, or an arrow key, puts a caret there and the text is armed no more. A tap
+  // in the field opens the pad. The last row has a key that hands the field to the system's keyboard for the visit.
+  const pad = $('sig-pad'), coarse = typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: coarse)') : null;
+  let armed = false;                                                       // (the first sign takes the whole text's place)
+  let sysKeys = false;                                                     // (the system's keyboard, for this visit)
+  let passing = false;                                                     // (the field is left and entered again by the page itself: not a visit's end)
+  let padDown = 0;                                                         // (when a key of the pad was last pressed)
+  const touchy = () => !!pad && !!coarse && coarse.matches;
+  const setArmed = (on) => { armed = !!on; if (armed) field.dataset.armed = '1'; else delete field.dataset.armed; };
+  const syncKeys = () => { if (pad) field.setAttribute('inputmode', touchy() && !sysKeys ? 'none' : 'text'); };
+  const showPad = (on) => { if (!pad || pad.hidden === !on) return; if (on) hostFoot(); pad.hidden = !on; };
+  const refocus = () => { passing = true; try { field.focus({ preventScroll: true }); } catch { field.focus(); } passing = false; };
+  const endPad = () => { showPad(false); setArmed(false); if (sysKeys) { sysKeys = false; syncKeys(); } };
+  // (the field is left by the pad's own doing: Done, a press elsewhere)
+  const leaveField = () => { padDown = 0; if (document.activeElement === field) field.blur(); else endPad(); };
+  if (pad) {
+    const svg = (d) => `<svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+    const ART = {
+      back: svg('<path d="M7.2 5h8.3A1.5 1.5 0 0 1 17 6.5v7a1.5 1.5 0 0 1-1.5 1.5H7.2L3 10z"/><path d="M9.6 8l4 4M13.6 8l-4 4"/>'),
+      kbd: svg('<rect x="2.5" y="5" width="15" height="10" rx="2"/><path d="M5.6 8h.01M8.5 8h.01M11.5 8h.01M14.4 8h.01M5.6 10.4h.01M14.4 10.4h.01M8 12.5h4"/>'),
+      done: svg('<path d="M4.5 10.5l3.5 3.5 7.5-8"/>'),
+    };
+    PAD_ROWS.forEach((row, i) => {
+      const r = document.createElement('div');
+      r.className = 'sig-row'; r.dataset.row = String(i);
+      for (const k of row) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'sig-key'; b.dataset.pad = k.id; b.dataset.kind = k.kind; b.tabIndex = -1; b.setAttribute('aria-label', k.say);
+        if (ART[k.id]) b.innerHTML = ART[k.id]; else b.textContent = k.show;
+        r.append(b);
+      }
+      pad.append(r);
+    });
+    // (a press on the pad leaves the keyboard's focus, and the caret, in the field; where a browser moves the focus
+    // all the same, the field's blur below sees that it was the pad and takes the focus back)
+    pad.addEventListener('pointerdown', (ev) => { padDown = performance.now(); ev.preventDefault(); });
+    pad.addEventListener('mousedown', (ev) => ev.preventDefault());
+    pad.addEventListener('click', (ev) => {
+      const b = ev.target instanceof Element ? ev.target.closest('.sig-key') : null, k = b ? padKey(b.dataset.pad) : null;
+      if (!k) return;
+      if (k.kind === 'done') { leaveField(); return; }
+      if (k.kind === 'kbd') {
+        // (left and entered again inside this press, which is what brings a phone's keyboard up)
+        sysKeys = true; showPad(false); setArmed(false);
+        passing = true; field.blur(); passing = false;
+        syncKeys();
+        refocus();
+        return;
+      }
+      if (document.activeElement !== field) refocus();
+      const r = padPress({ text: field.value, armed, start: field.selectionStart, end: field.selectionEnd }, k.id, field.maxLength > 0 ? field.maxLength : undefined);
+      if (!r.did) return;
+      field.value = r.text;
+      try { field.setSelectionRange(r.caret, r.caret); } catch { /* a field that has no caret */ }
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    // (a tap in the field: one that enters it opens the pad; one in a field entered already puts a caret there)
+    field.addEventListener('pointerdown', () => { if (document.activeElement === field) setArmed(false); });
+    field.addEventListener('click', () => { if (touchy() && !sysKeys && document.activeElement === field) showPad(true); });
+    // (a tap anywhere else leaves the field, and the pad goes with it. A drag does not: the picture can be slid and
+    // the page scrolled with the pad up, as they can under the views' note)
+    let padTap = null;
+    document.addEventListener('pointerdown', (ev) => {
+      padTap = null;
+      if (pad.hidden || !(ev.target instanceof Element)) return;
+      if (ev.target.closest('#sig-pad') || ev.target.closest('.custom-field')) return;
+      padTap = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+    }, true);
+    document.addEventListener('pointerup', (ev) => {
+      const t = padTap; padTap = null;
+      if (t && !pad.hidden && ev.pointerId === t.id && Math.hypot(ev.clientX - t.x, ev.clientY - t.y) < 8) leaveField();
+    }, true);
+    document.addEventListener('pointercancel', () => { padTap = null; }, true);
+    if (coarse) { try { coarse.addEventListener('change', () => { if (!touchy()) { showPad(false); setArmed(false); } syncKeys(); }); } catch { /* an older browser: the field stays as it was made */ } }
+    syncKeys();
+  }
   field.addEventListener('input', () => {
     fresh = false;
+    setArmed(false);
     typeInfinity(field);
     const r = parseSignature(field.value), pop = $('custom-pop');
     if (r.orders) { typed = true; load(makeModel(r), { keepField: true }); return; }
@@ -5700,11 +5787,50 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
   });
   // (the press that enters the field also puts a caret where it points, after the field has the focus, and so undoes
   // the offer: it is made again once that press has been dealt with, and once more as the button comes up)
-  field.addEventListener('focus', () => { fresh = true; whole(); setTimeout(() => { if (fresh && document.activeElement === field) whole(); }, 0); });
+  field.addEventListener('focus', () => {
+    if (passing) return;
+    if (touchy()) {
+      // (a touch screen: nothing is selected. The caret stands at the text's end, and the text is armed)
+      fresh = false;
+      const n = field.value.length;
+      try { field.setSelectionRange(n, n); } catch { /* a field that has no caret */ }
+      setArmed(n > 0);
+      return;
+    }
+    fresh = true; whole(); setTimeout(() => { if (fresh && document.activeElement === field) whole(); }, 0);
+  });
   field.addEventListener('mouseup', (ev) => { if (!fresh) return; fresh = false; ev.preventDefault(); whole(); });
-  field.addEventListener('keydown', (ev) => { fresh = false; if (ev.key === 'Enter') { ev.preventDefault(); field.blur(); } });
-  field.addEventListener('blur', () => {
+  // (armed, text that comes in with no key pressed takes the whole text's place too, as a sign from the pad does: a
+  // paste, a dictation, an autofill, a helper that types for the reader. It is put in here, by hand, since a
+  // selection made at this point is not everywhere the one the insertion then uses)
+  field.addEventListener('beforeinput', (ev) => {
+    if (!armed || !ev.cancelable || ev.isComposing) return;
+    const t = ev.inputType || '';
+    let text = null;
+    if (/^insert(Text|ReplacementText|FromPaste|FromDrop|FromYank)$/.test(t)) text = ev.data !== null && ev.data !== undefined ? ev.data : (ev.dataTransfer ? ev.dataTransfer.getData('text/plain') : null);
+    else if (/^delete/.test(t)) text = '';
+    if (text === null) return;
+    ev.preventDefault();
+    const max = field.maxLength > 0 ? field.maxLength : 32;
+    field.value = String(text).replace(/[\r\n]+/g, '').slice(0, max);
+    try { field.setSelectionRange(field.value.length, field.value.length); } catch { /* a field that has no caret */ }
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  field.addEventListener('keydown', (ev) => {
     fresh = false;
+    if (ev.key === 'Enter') { ev.preventDefault(); field.blur(); return; }
+    if (!armed) return;
+    // (a keyboard that is plugged in, on a touch screen: armed, a sign or Delete takes the whole text, as any
+    // text that comes in does (beforeinput, above); an arrow leaves the text as it stands)
+    if (/^(Arrow|Home|End)/.test(ev.key)) setArmed(false);
+  });
+  field.addEventListener('blur', (ev) => {
+    if (passing) return;
+    // (a key of the pad took the focus, as some browsers let a press do: it is the field's still, and the visit goes
+    // on. Not where the focus went to something else, a sheet that opened for one)
+    if (pad && !pad.hidden && performance.now() - padDown < 600 && (!ev.relatedTarget || pad.contains(ev.relatedTarget))) { setTimeout(() => { if (!pad.hidden && document.activeElement !== field) refocus(); }, 0); return; }
+    fresh = false;
+    if (pad) endPad();
     playCtrl.setPausedForBad(false);
     if (typed) { typed = false; surfaceForBad(); }
     if (field.value.trim() || !m) return;

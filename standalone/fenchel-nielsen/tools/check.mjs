@@ -15379,6 +15379,203 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
   }
 }, 14);
 
+// ---- the page's own keypad for a signature (his note of Sun 6 Dec 2026, 16:48)
+// "Couple of times, I clicked something, and it selected the text in the Orbifold editor and allowed me to do copy
+// and cut. That's actually kinda distracting. ... maybe instead of a keyboard, it pops up a user interface which is
+// a reduced keyboard. So on the computer, I can just enter using keys, but mobile, it pops up a selector where I
+// can type with a new Orbifold keyboard using just the Orbifold-relevant symbols. Numbers, O, F, dot, and star."
+section('his note of Sun 6 Dec 2026, 16:48: on a touch screen the signs of a signature are typed on the page\'s own pad, and the field selects nothing', async () => {
+  const { PAD_ROWS } = await import(path.join(here, '..', 'src', 'sig-pad.js'));
+  const padOf = (pg) => pg.evaluate(() => {
+    const f = document.getElementById('custom-in'), p = document.getElementById('sig-pad'), pop = document.getElementById('custom-pop');
+    const box = (el) => { const o = el.getBoundingClientRect(); return { x: Math.round(o.left), y: Math.round(o.top), r: Math.round(o.right), b: Math.round(o.bottom), w: Math.round(o.width * 10) / 10, h: Math.round(o.height * 10) / 10 }; };
+    const shown = !!p && !p.hidden && getComputedStyle(p).display !== 'none';
+    const keys = p ? [...p.querySelectorAll('.sig-key')].map((b) => ({ id: b.dataset.pad, kind: b.dataset.kind, say: b.getAttribute('aria-label') || '', text: b.textContent, art: !!b.querySelector('svg'), tab: b.tabIndex, ...box(b) })) : [];
+    const pic = document.getElementById('slot-main');
+    return {
+      has: !!p, shown, pos: p ? getComputedStyle(p).position : '', box: p && shown ? box(p) : null, keys, role: p ? p.getAttribute('role') : '', label: p ? p.getAttribute('aria-label') : '',
+      rows: p ? [...p.querySelectorAll('.sig-row')].map((r) => r.children.length) : [],
+      value: f.value, sel: [f.selectionStart, f.selectionEnd], focus: document.activeElement === f, armed: f.dataset.armed === '1',
+      mode: f.getAttribute('inputmode'), font: getComputedStyle(f).fontSize, ink: getComputedStyle(f).color, on: f.dataset.on,
+      pop: pop.hidden ? '' : pop.textContent, pic: pic ? box(pic) : null, field: box(f),
+      vw: window.innerWidth, vh: window.innerHeight, y: Math.round(window.scrollY), picked: String(window.getSelection ? window.getSelection() : ''),
+    };
+  });
+  const press = async (pg, id) => { await pg.tap(`#sig-pad [data-pad="${id}"]`); await waitFrames(pg, 2); };
+  const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+
+  // A phone held upright.
+  {
+    const { page: P } = await openBare(phone, 'k=3333');
+    await rest(P);
+    const a = await padOf(P);
+    ok(a.has && !a.shown && a.mode === 'none' && a.font === '16px' && !a.focus && !a.armed, 'a phone: the field asks for no keyboard of the system\'s, its text is 16 px (under that an iPhone zooms the page in as a field is entered), and no pad is up until the field is entered', `(inputmode ${a.mode}, ${a.font})`);
+    await P.tap('#custom-in'); await waitFrames(P, 3);
+    const b = await padOf(P);
+    ok(b.focus && b.sel.join() === '4,4' && b.picked === '' && b.value === '3333', 'a tap in the field enters it and selects nothing (his words: "it selected the text ... and allowed me to do copy and cut. That\'s actually kinda distracting"): the caret stands at the text\'s end', `(selection ${b.sel.join('–')} of "${b.value}")`);
+    ok(b.armed && b.ink !== a.ink, 'the text is dimmed instead: what is typed next takes its place, as it did when it was selected', `(${a.ink} to ${b.ink})`);
+    ok(b.shown && b.pos === 'fixed' && b.box.x === 0 && b.box.r === b.vw && b.box.b === b.vh && b.box.h <= 0.25 * b.vh, 'and the page\'s own pad is up, across the foot of the screen, a quarter of its height at most', b.box ? `(${b.box.w} by ${b.box.h} px at ${b.box.y} of ${b.vh})` : '(not shown)');
+    const want = PAD_ROWS.map((r) => r.map((k) => k.id));
+    const got = b.rows.reduce((acc, n) => { acc.rows.push(b.keys.slice(acc.at, acc.at + n).map((k) => k.id)); acc.at += n; return acc; }, { rows: [], at: 0 }).rows;
+    ok(JSON.stringify(got) === JSON.stringify(want) && b.keys.length === 22, 'its keys, row by row: the numbers 2 to 9; o, f, the star, the dot, the crosscap, ∞ and Delete; then the parentheses with 0 and 1, the bar, the keyboard and Done (his words: "Numbers, O, F, dot, and star")', `(${got.map((r) => r.join(' ')).join(' / ')})`);
+    const small = b.keys.filter((k) => k.w < 38 || k.h < 40), out = b.keys.filter((k) => k.x < 0 || k.r > b.vw || k.y < b.box.y || k.b > b.vh);
+    const lap = b.keys.filter((k, i) => b.keys.some((q, j) => j > i && k.x < q.r - 0.5 && q.x < k.r - 0.5 && k.y < q.b - 0.5 && q.y < k.b - 0.5));
+    ok(!small.length && !out.length && !lap.length, 'every key is at least 38 px wide and 40 px tall, in the pad, and none lies over another', `(narrowest ${Math.min(...b.keys.map((k) => k.w))} px, lowest ${Math.min(...b.keys.map((k) => k.h))} px)`);
+    ok(b.role === 'group' && b.label === 'The signs of a signature' && b.keys.every((k) => k.say && k.tab === -1 && (k.art || k.text.trim())) && b.keys.filter((k) => k.art).map((k) => k.id).join() === 'back,kbd,done', 'for a reader the pad is a group with a name, every key has a name and a sign or a drawing on it, and none is a stop of the Tab key (the keyboard\'s focus stays in the field)');
+    ok(b.pic && b.pic.b <= b.box.y + 1 && b.field.b < b.box.y, 'the picture and the field are in sight over the pad, whole', b.pic ? `(the picture ends at ${b.pic.b}, the pad begins at ${b.box.y})` : '');
+    // typing
+    await press(P, '2');
+    const c1 = await padOf(P);
+    ok(c1.value === '2' && !c1.armed && c1.focus && c1.shown && c1.sel.join() === '1,1', 'the first sign takes the whole text\'s place: 2 over 3333; the field keeps the keyboard\'s focus and the pad stays', `("${c1.value}", caret ${c1.sel[0]})`);
+    await press(P, '3');
+    const c2 = await padOf(P), s2 = await state(P);
+    ok(c2.value === '23' && s2.kind === 'B' && s2.sig === '23' && s2.main === 'pattern', 'the next sign follows it: 23, a bad orbifold on the way to 237, and the page does not flip to its Surface under the keys', `(${s2.sig}, kind ${s2.kind}, ${s2.main})`);
+    await press(P, '7'); await rest(P);
+    const c3 = await padOf(P), s3 = await state(P);
+    ok(c3.value === '237' && s3.sig === '237' && c3.on === '1' && !c3.pop && c3.focus && c3.shown && (await inked(P, 'c2')) > 12, '237: the surface is on the page as its last sign is typed, with the pad still up');
+    await press(P, 'back');
+    const c4 = await padOf(P);
+    await press(P, '∞'); await rest(P);
+    const c5 = await padOf(P), s5 = await state(P);
+    ok(c4.value === '23' && c5.value === '23∞' && s5.sig === '23∞', 'Delete takes the last sign, and ∞ is a key: 23∞');
+    await P.evaluate(() => document.getElementById('custom-in').setSelectionRange(0, 0));
+    await press(P, '∗'); await rest(P);
+    const c6 = await padOf(P), s6 = await state(P);
+    ok(c6.value === '∗23∞' && c6.sel.join() === '1,1' && s6.sig === '*23∞', 'a sign goes in where the caret stands: a star at the front makes ∗23∞', `("${c6.value}", ${s6.sig})`);
+    // Done
+    await press(P, 'done'); await rest(P);
+    const d = await padOf(P);
+    ok(!d.shown && !d.focus && !d.armed && d.value === '∗23∞', 'Done leaves the field and puts the pad away');
+    // armed: Delete clears; a field left empty says the surface that is up
+    await P.tap('#custom-in'); await waitFrames(P, 3);
+    await press(P, 'back');
+    const e1 = await padOf(P);
+    await press(P, 'done'); await rest(P);
+    const e2 = await padOf(P);
+    ok(e1.value === '' && !e1.armed && e2.value === '∗23∞' && e2.on === '1', 'entered anew, Delete clears the whole text; left empty, the field says the surface that is up again');
+    // a tap in the field that is entered already: the caret, and the text is armed no more
+    await P.tap('#custom-in'); await waitFrames(P, 3);
+    const g0 = await padOf(P);
+    await P.tap('#custom-in'); await waitFrames(P, 3);
+    const g1 = await padOf(P);
+    await press(P, 'o'); await rest(P);
+    const g2 = await padOf(P);
+    ok(g0.armed && !g1.armed && g1.sel[0] === g1.sel[1] && g1.shown && g2.value.length === 5 && g2.value.includes('o'), 'a second tap in the field puts a caret there and the text is armed no more: a sign is then added to it', `("${g2.value}")`);
+    // a tap elsewhere; a drag
+    await press(P, 'done'); await rest(P);
+    await P.tap('#custom-in'); await waitFrames(P, 3);
+    const cdp = await P.context().newCDPSession(P);
+    const pt = { x: 195, y: Math.round(g1.pic.y + g1.pic.h / 2) };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pt.x, y: pt.y, id: 1 }] });
+    for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: pt.x + 10 * i, y: pt.y, id: 1 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await waitFrames(P, 3);
+    const h1 = await padOf(P);
+    ok(h1.shown, 'a drag on the picture leaves the pad up: the pattern can be slid while a signature is typed');
+    await P.touchscreen.tap(pt.x, pt.y); await waitFrames(P, 3); await rest(P);
+    const h2 = await padOf(P);
+    ok(!h2.shown && !h2.armed, 'a tap elsewhere puts it away');
+    // the keyboard's key
+    await P.tap('#custom-in'); await waitFrames(P, 3);
+    await press(P, 'kbd');
+    const k1 = await padOf(P);
+    await P.keyboard.type('2'); await waitFrames(P, 2);
+    const k2 = await padOf(P);
+    ok(!k1.shown && k1.mode === 'text' && k1.focus && !k1.armed && k2.value === k1.value + '2', 'the keyboard\'s key hands the field to the system\'s keyboard: the pad goes, the field stays entered and asks for a keyboard, and what is typed goes in at the caret', `(inputmode ${k1.mode}; "${k2.value}")`);
+    await P.evaluate(() => document.getElementById('custom-in').blur()); await waitFrames(P, 2); await rest(P);
+    const k3 = await padOf(P);
+    ok(k3.mode === 'none' && !k3.shown, 'for that visit only: once the field is left it asks for no keyboard again', `(inputmode ${k3.mode})`);
+    // a keyboard that is plugged in
+    await P.fill('#custom-in', '3333'); await rest(P);
+    await P.evaluate(() => document.getElementById('custom-in').blur()); await waitFrames(P, 2);
+    await P.focus('#custom-in'); await waitFrames(P, 2);
+    const m0 = await padOf(P);
+    await P.keyboard.type('237'); await rest(P);
+    const m1 = await padOf(P), sm = await state(P);
+    ok(m0.focus && m0.armed && !m0.shown && m0.value.length > 0 && m0.sel.join() === `${m0.value.length},${m0.value.length}` && m1.value === '237' && sm.sig === '237', 'a keyboard that is plugged in types as ever: entered by the Tab key the field brings no pad, and 237 typed over what stood there is on the page', `("${m0.value}" then "${m1.value}", the page ${sm.sig}; entered: focus ${m0.focus}, armed ${m0.armed}, pad ${m0.shown}, caret ${m0.sel.join()})`);
+    await P.evaluate(() => document.getElementById('custom-in').blur()); await waitFrames(P, 2);
+    await P.focus('#custom-in'); await waitFrames(P, 2);
+    await P.keyboard.press('ArrowLeft'); await P.keyboard.type('5'); await rest(P);
+    const m2 = await padOf(P);
+    ok(m2.value === '2357' && !m2.armed, 'and an arrow key first leaves the text as it stands: a 5 then goes in at the caret, 2357', `("${m2.value}")`);
+    // text that comes in with no key pressed (a paste, a dictation, a helper that types for the reader)
+    await P.evaluate(() => document.getElementById('custom-in').blur()); await waitFrames(P, 2);
+    await P.focus('#custom-in'); await waitFrames(P, 2);
+    const i0 = await padOf(P);
+    await P.keyboard.insertText('532'); await rest(P);
+    const i1 = await padOf(P), si = await state(P);
+    await P.keyboard.insertText('2'); await rest(P);
+    const i2 = await padOf(P);
+    ok(i0.armed && i1.value === '532' && si.sig === '532' && !i1.armed && i2.value === '5322', 'text that comes in with no key pressed (a paste, a dictation) takes the armed text\'s whole place too, and what follows it goes in at the caret', `("${i0.value}" then "${i1.value}" then "${i2.value}")`);
+    await P.context().close();
+  }
+
+  // A viewer's band over the foot of the page: the pad stands on it.
+  {
+    const { page: V } = await openBare(phone, 'k=3333');
+    await V.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;height:50px;z-index:99;background:#888'; document.body.append(d); });
+    await waitFrames(V, 3);
+    await V.tap('#custom-in'); await waitFrames(V, 3);
+    const v = await padOf(V);
+    ok(v.shown && v.box.b === v.vh - 50, 'under a viewer\'s band of 50 px the pad stands on the band, not under it', v.box ? `(the pad ends at ${v.box.b} of ${v.vh})` : '');
+    await V.context().close();
+  }
+
+  // The smallest phone, and a phone with the scissors on (the page on one screen).
+  {
+    const { page: T } = await openBare({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=2345&dec=1');
+    await rest(T);
+    await T.tap('#custom-in'); await waitFrames(T, 3);
+    const t = await padOf(T);
+    const small = t.keys.filter((k) => k.w < 36 || k.h < 40), out = t.keys.filter((k) => k.x < 0 || k.r > t.vw || k.b > t.vh);
+    ok(t.shown && t.pos === 'fixed' && t.box.b === t.vh && !small.length && !out.length && t.field.b < t.box.y, 'a phone of 360 by 640 with the scissors on, where the page keeps to one screen: the pad is across the foot, every key at least 36 px wide and in the screen, the field in sight over it', t.box ? `(narrowest ${Math.min(...t.keys.map((k) => k.w))} px; the pad from ${t.box.y})` : '');
+    await press(T, '2'); await press(T, '3'); await press(T, '7'); await rest(T);
+    ok((await state(T)).sig === '237', 'and it types there: 237');
+    await T.context().close();
+  }
+
+  // A tablet on its side: the pad in the column, under the field; the picture is not covered.
+  {
+    const { page: L } = await openBare({ viewport: { width: 1180, height: 820 }, hasTouch: true }, 'k=3333');
+    await rest(L);
+    await L.tap('#custom-in'); await waitFrames(L, 3);
+    const l = await padOf(L);
+    ok(l.shown && l.pos === 'static' && l.box.x >= l.pic.r && l.box.y >= l.field.b && l.box.r <= l.vw && l.sel.join() === '4,4' && l.armed, 'a tablet on its side: the pad stands in the column under the field, beside the picture, which is not covered; nothing is selected', l.box ? `(the pad at ${l.box.x},${l.box.y}; the picture ends at ${l.pic.r})` : '');
+    await press(L, '2'); await press(L, '(' ); await press(L, '1'); await press(L, '2'); await press(L, ')'); await press(L, '∞'); await rest(L);
+    const l2 = await padOf(L), sl = await state(L);
+    ok(l2.value === '2(12)∞' && sl.sig === '2(12)∞', 'an order of ten or more is typed by the parentheses of the last row: 2(12)∞', `("${l2.value}", ${sl.sig})`);
+    await L.context().close();
+    // a tablet held upright: the pad across the foot, its rows no wider than 560 px
+    const { page: U } = await openBare({ viewport: { width: 820, height: 1180 }, hasTouch: true }, 'k=3333');
+    await rest(U);
+    await U.tap('#custom-in'); await waitFrames(U, 3);
+    const u = await padOf(U);
+    const xs = u.keys.map((k) => k.x), rs = u.keys.map((k) => k.r);
+    ok(u.shown && u.pos === 'fixed' && Math.max(...rs) - Math.min(...xs) <= 560 && Math.abs((Math.max(...rs) + Math.min(...xs)) / 2 - (u.box.x + u.box.r) / 2) <= 1 && u.box.x <= 0.5 && u.box.r >= u.vw - 20, 'a tablet held upright: the pad across the foot, its keys in the middle of it, 560 px across at most', `(the keys ${Math.min(...xs)} to ${Math.max(...rs)}, the pad ${u.box.x} to ${u.box.r} of ${u.vw})`);
+    await U.context().close();
+  }
+
+  // A desk: as it was. The field offers its whole text by a selection, and there is no pad.
+  {
+    const { page: D } = await openBare({ viewport: { width: 1280, height: 800 } }, 'k=3333');
+    await rest(D);
+    await D.click('#custom-in'); await waitFrames(D, 3);
+    const d = await padOf(D);
+    await D.keyboard.type('237'); await rest(D);
+    const d2 = await padOf(D);
+    ok(!d.shown && d.mode === 'text' && d.font === '15px' && d.sel.join() === '0,4' && !d.armed && d2.value === '237', 'on a desk nothing has changed (his words: "on the computer, I can just enter using keys"): a click offers the whole text by a selection, 237 typed over it is on the page, and there is no pad', `(selection ${d.sel.join('–')}, inputmode ${d.mode})`);
+    await D.context().close();
+  }
+  // The simplified page has no field to type in, and no pad.
+  {
+    const ctx = await browser.newContext(phone), S2 = await ctx.newPage();
+    await S2.goto(simpleUrl, { waitUntil: 'load' });
+    await S2.waitForFunction(() => window.fn && window.fn.state);
+    ok(await S2.evaluate(() => !document.getElementById('sig-pad')), 'the simplified page, which has no field to type in, has no pad');
+    await ctx.close();
+  }
+}, 6);
+
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');
   ok((await state(page)).sig === '2345' && (await inked(page, 'c2')) > 12, 'dark: the page opens and paints');

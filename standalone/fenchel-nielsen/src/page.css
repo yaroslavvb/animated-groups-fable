@@ -133,6 +133,43 @@ html.no-topline .fps-row { display: none; }
 .custom-in::placeholder { color: var(--faint); }
 .custom-in[data-on="1"] { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
 .custom-pop { margin: 6px 0 0; font-size: 13.5px; color: var(--warn); }
+/* The page's own keypad for a signature, on a touch screen (his note of Sun 6 Dec 2026, 16:48: "it selected the text
+   in the Orbifold editor and allowed me to do copy and cut. That's actually kinda distracting ... mobile, it pops up
+   a selector where I can type with a new Orbifold keyboard using just the Orbifold-relevant symbols. Numbers, O, F,
+   dot, and star"). There the field brings no keyboard of the system's and selects nothing; a tap in it opens the pad
+   at the foot of the screen, where a keyboard would stand and about half as tall as one: the picture stays in sight
+   over it and changes as the signs are typed. Three rows: the numbers; the signs; and, quieter, what an order of ten
+   or more and a half-funnel need, the system's keyboard, Done. As the field is entered its text is dimmed: the
+   first sign typed takes its whole place. On a touch screen on its side the pad stands in the column, under the
+   field. The field's text is 16 px there: under that an iPhone zooms the page in as a field is entered. */
+.sig-pad { display: none; }
+@media (pointer: coarse) {
+  .custom-in { font-size: 16px; }
+  /* (on the narrowest phones the field is 90 px, and four signs of 16 px want 3 px more than its 11 px margin left them) */
+  @media (max-width: 345px) { .custom-in { padding-left: 8px; } }
+  .custom-in[data-armed="1"] { color: var(--faint); }
+  .sig-pad:not([hidden]) {
+    display: grid; gap: 6px; justify-items: center; position: fixed; left: 0; right: 0; bottom: var(--host-foot, 0px); z-index: 60;
+    padding: 8px max(6px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px));
+    background: var(--ground); border-top: 1px solid var(--hairline); box-shadow: 0 -8px 28px rgba(0,0,0,0.18);
+    touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  .sig-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; width: min(100%, 560px); }
+  .sig-key {
+    display: grid; place-items: center; height: 46px; min-width: 0; padding: 0; border: 0; border-radius: 8px;
+    background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline);
+    font: inherit; font-size: 20px; font-weight: 600; line-height: 1; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  .sig-key:active { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .sig-row[data-row="2"] .sig-key { height: 40px; font-size: 16px; font-weight: 500; color: var(--muted); }
+  .sig-row[data-row="2"] .sig-key[data-kind="done"] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .sig-key svg { display: block; }
+}
+@media (min-width: 640px) and (min-aspect-ratio: 5/4) and (pointer: coarse) {
+  html:not([data-simple="1"]):not(.toy) .app .sig-pad:not([hidden]) { position: static; margin: 8px 0 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+  html:not([data-simple="1"]):not(.toy) .app .sig-key { height: 42px; font-size: 18px; }
+  html:not([data-simple="1"]):not(.toy) .app .sig-row[data-row="2"] .sig-key { height: 38px; font-size: 15px; }
+}
 /* The pattern's keys stand in the field's row, at one size: the chart, Play, the round arrow; and after them the key
    for the picture alone on the whole screen (his notes of Sat 5 Dec 2026, 10:52: "The play button looks larger than
    reload. They need to be the same size. Actually, both buttons need to be moved ... in line with the box, with the
