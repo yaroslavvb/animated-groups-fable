@@ -1903,6 +1903,155 @@ export function createChainGL(overlayCanvas) {
   let srgbFboCap = null;
   let lastArgs = null;
 
+  // Lightweight async 32x32 default-FBO pixel probe for non-fluid anomaly/sharpness telemetry.
+  const PROBE_SIZE = 32;
+  const PROBE_BYTES = PROBE_SIZE * PROBE_SIZE * 4;
+  let probeFbo = null;
+  let probeTex = null;
+  const probePbos = [null, null];
+  const probeSyncs = [null, null];
+  const probePending = [false, false];
+  let probeWriteSlot = 0;
+  let probeFailed = false;
+  let drewDefaultFboThisFrame = false;
+  const probeBuf = new Uint8Array(PROBE_BYTES);
+
+  function resetPixelProbe() {
+    drewDefaultFboThisFrame = false;
+    for (let i = 0; i < 2; i++) {
+      if (probeSyncs[i] && gl) {
+        try { gl.deleteSync(probeSyncs[i]); } catch {}
+      }
+      probeSyncs[i] = null;
+      probePending[i] = false;
+    }
+    probeFbo = null;
+    probeTex = null;
+    probePbos[0] = null;
+    probePbos[1] = null;
+    probeWriteSlot = 0;
+    probeFailed = false;
+  }
+
+  function ensurePixelProbe() {
+    if (probeFailed || !gl || !ready || lost) return false;
+    if (probeFbo && probeTex && probePbos[0] && probePbos[1]) return true;
+    if (
+      typeof gl.blitFramebuffer !== 'function'
+      || typeof gl.fenceSync !== 'function'
+      || typeof gl.clientWaitSync !== 'function'
+      || typeof gl.getBufferSubData !== 'function'
+      || !gl.PIXEL_PACK_BUFFER
+      || !gl.READ_FRAMEBUFFER
+      || !gl.DRAW_FRAMEBUFFER
+      || !gl.SYNC_GPU_COMMANDS_COMPLETE
+    ) {
+      probeFailed = true;
+      return false;
+    }
+    try {
+      const tex = gl.createTexture();
+      const fbo = gl.createFramebuffer();
+      const p0 = gl.createBuffer();
+      const p1 = gl.createBuffer();
+      if (!tex || !fbo || !p0 || !p1) {
+        probeFailed = true;
+        return false;
+      }
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, PROBE_SIZE, PROBE_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        probeFailed = true;
+        return false;
+      }
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, p0);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, PROBE_BYTES, gl.STREAM_READ);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, p1);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, PROBE_BYTES, gl.STREAM_READ);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      probeTex = tex;
+      probeFbo = fbo;
+      probePbos[0] = p0;
+      probePbos[1] = p1;
+      return true;
+    } catch {
+      probeFailed = true;
+      return false;
+    }
+  }
+
+  function kickPixelProbe() {
+    if (!ready || lost || !active || probeFailed || !drewDefaultFboThisFrame) return false;
+    const w = glCanvas.width;
+    const h = glCanvas.height;
+    if (!(w >= PROBE_SIZE && h >= PROBE_SIZE)) return false;
+    if (!ensurePixelProbe()) return false;
+    const slot = probeWriteSlot;
+    if (probePending[slot]) return false;
+    try {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, probeFbo);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, PROBE_SIZE, PROBE_SIZE, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      drewDefaultFboThisFrame = false;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, probeFbo);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, probePbos[slot]);
+      gl.readPixels(0, 0, PROBE_SIZE, PROBE_SIZE, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      probeSyncs[slot] = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (typeof gl.flush === 'function') gl.flush();
+      probePending[slot] = true;
+      probeWriteSlot = 1 - slot;
+      return true;
+    } catch {
+      try { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); } catch {}
+      try { gl.bindFramebuffer(gl.FRAMEBUFFER, null); } catch {}
+      probeFailed = true;
+      return false;
+    }
+  }
+
+  function pollPixelProbe() {
+    if (!ready || lost || !gl || probeFailed) {
+      return { buf: null, w: PROBE_SIZE, h: PROBE_SIZE, pending: false };
+    }
+    let gotBuf = null;
+    const order = [(probeWriteSlot + 1) & 1, probeWriteSlot];
+    for (const slot of order) {
+      if (!probePending[slot] || !probeSyncs[slot]) continue;
+      const st = gl.clientWaitSync(probeSyncs[slot], 0, 0);
+      if (st === gl.TIMEOUT_EXPIRED) continue;
+      gl.deleteSync(probeSyncs[slot]);
+      probeSyncs[slot] = null;
+      probePending[slot] = false;
+      if (st === gl.ALREADY_SIGNALED || st === gl.CONDITION_SATISFIED) {
+        try {
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, probePbos[slot]);
+          gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, probeBuf);
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+          gotBuf = probeBuf;
+        } catch {
+          try { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); } catch {}
+        }
+      }
+    }
+    return {
+      buf: gotBuf,
+      w: PROBE_SIZE,
+      h: PROBE_SIZE,
+      pending: Boolean(probePending[0] || probePending[1]),
+    };
+  }
+
   function canRenderSrgbFbo() {
     if (srgbFboCap !== null) return srgbFboCap;
     const tex = gl.createTexture();
@@ -2795,10 +2944,12 @@ export function createChainGL(overlayCanvas) {
     active = false;
     sharpAnchorSlot = null;
     sharpAnchorMeta = null;
+    resetPixelProbe();
     glCanvas.style.visibility = 'hidden';
   });
   glCanvas.addEventListener('webglcontextrestored', () => {
     lost = false;
+    resetPixelProbe();
     try { initResources(); } catch { ready = false; }
   });
 
@@ -3321,6 +3472,7 @@ export function createChainGL(overlayCanvas) {
     }
 
     gl.bindVertexArray(null);
+    drewDefaultFboThisFrame = true;
     return true;
   }
 
@@ -5046,6 +5198,7 @@ export function createChainGL(overlayCanvas) {
     const outTaps = plan.passes === 1 ? plan.taps1 : (plan.tent ? plan.taps2 : plan.taps1);
     const outJitter = !!(plan.passes === 1 && plan.jitter);
     if (toScreen) {
+      drewDefaultFboThisFrame = true;
       lastArgs = null;
       lastSphereArgs = null;
       sharpAnchorSlot = null;
@@ -5169,6 +5322,7 @@ export function createChainGL(overlayCanvas) {
     lastDrewOverlay = false;
     lastDrsScale = patScale;
     lastPxPerCss = sourceCanvas.width / Math.max(1, W);
+    drewDefaultFboThisFrame = true;
     return true;
   }
 
@@ -5283,6 +5437,7 @@ export function createChainGL(overlayCanvas) {
       lastDrewOverlay = meta.drewOverlay;
       lastDrsScale = meta.drsScale;
       lastPxPerCss = meta.pxPerCss;
+      drewDefaultFboThisFrame = true;
       return true;
     },
     render(args) {
@@ -5323,6 +5478,7 @@ export function createChainGL(overlayCanvas) {
       lastDrewOverlay = true;
       lastDrsScale = 1.0;
       lastPxPerCss = dpr;
+      drewDefaultFboThisFrame = true;
       return true;
     },
     prepare2DTargets(w, h, fullW = w, fullH = h, dpr = poolDpr, patSizes = null) {
@@ -5352,10 +5508,15 @@ export function createChainGL(overlayCanvas) {
       }
     },
     blurCanvas2D,
+    kickPixelProbe,
+    pollPixelProbe,
+    hasPixelProbePending: () => Boolean(probePending[0] || probePending[1]),
     redraw() {
       if (!active) return;
       if (lastSphereArgs && spherePass) {
-        spherePass.render({ ...lastSphereArgs, motion: null, lowTier: (knob('chain.blurPasses') || 2) === 1 });
+        if (spherePass.render({ ...lastSphereArgs, motion: null, lowTier: (knob('chain.blurPasses') || 2) === 1 })) {
+          drewDefaultFboThisFrame = true;
+        }
         return;
       }
       if (lastArgs) drawFrame({ ...lastArgs, motion: null, lod: 0, drsTier: 0 });

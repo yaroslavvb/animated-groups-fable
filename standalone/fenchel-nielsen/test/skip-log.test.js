@@ -660,3 +660,104 @@ test('skip-log: captures pops, nearMissPops, tierEvents, per-episode windowMax, 
   assert.ok(ep2.trace.some((s) => s.op === 'mark' && s.note === 'saw flicker'));
   logger.close();
 });
+
+test('skip-log: captures ghostWindowMax without leak, spatial stats, simPpt, drs-thrash, viewSwitchMs, and anomaly flush', () => {
+  const storage = makeMemoryStorage();
+  const sent = [];
+  let clock = 1796700000000;
+  const syncState = { frames: 60, skips: 0, fps: 60, clockHz: 60, by: 'handover', events: [], slowFrames: [], causes: {}, handoverMs: { usual: 0.9, worst: 1.4 } };
+  const ghostWins = [
+    { serial: 10, samples: 12, maxScore: 0.92, grade: 'severe', stepPx: 11.4, copies: 3.3, mprtBlurPx: 11.4, scrollVelPx: 684, shutterCoveredPct: 0 },
+    { serial: 15, samples: 5, maxScore: 0.05, grade: 'none', stepPx: 0.5, copies: 1, mprtBlurPx: 0.5, scrollVelPx: 30, shutterCoveredPct: 100 },
+  ];
+  let gwIdx = 0;
+
+  let fidState = {
+    pops: 0,
+    grade: 'sharp',
+    worstGrade: 'sharp',
+    ppt: 1.2,
+    worstPpt: 1.2,
+    simPpt: 3.8,
+    simRes: 192,
+    dyeRes: 512,
+    drsScale: 1,
+    childActive: false,
+    gpuReady: true,
+    source: 'fluid-s',
+    readbacks: 3,
+    events: [],
+    nearMisses: [],
+    blankFrames: 2,
+    spatial: {
+      valid: true,
+      imgSharpness: 1.12,
+      centerSharpness: 0.03,
+      edgeSharpness: 0.09,
+      centerBlurRatio: 0.33,
+      lumaMean: 0.42,
+      lumaStd: 0.18,
+      flatFrac: 0.25,
+      whiteFrac: 0.05,
+      blackFrac: 0.08,
+      seamScore: 0.02,
+    },
+    anomalies: [
+      { seq: 1, t: clock - 50000, kind: 'center-pixelated', severity: 'medium', centerBlurRatio: 0.33 },
+    ],
+  };
+
+  const logger = createSkipLogger({
+    storage,
+    now: () => clock,
+    perfNow: () => clock - 50000,
+    search: '?skiplog=https://collector.test/ingest',
+    flushDelayMs: 0,
+    idleFlushDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getSyncWindowMax: () => ({ serial: gwIdx + 1, handoverMs: 1.2, frameWorkMs: 2.8, shownLateMs: 0 }),
+    getGhostWindowMax: () => ghostWins[Math.min(gwIdx++, ghostWins.length - 1)],
+    getFidelity: () => fidState,
+    getView: () => ({ sig: '*432', kind: 'S', print: 'jets', chart: 'globe', zoom: 1, tier: 0, playing: true, url: '#k=*432&print=jets&chart=globe' }),
+    send: (_ep, body) => sent.push(JSON.parse(body)),
+  });
+
+  logger.onViewChange('init');
+  logger.recordViewSwitchMs(182);
+  for (let i = 0; i < 4; i++) {
+    clock += 100;
+    logger.recordTierChange({ kind: 'drs-snap', fromDrs: i & 1 ? 0.75 : 1, toDrs: i & 1 ? 1 : 0.75 });
+  }
+  logger.onAnomalyChanged();
+
+  const ep1 = logger.flush('burst');
+  assert.ok(ep1, 'anomaly/tier episodes must bypass smooth skip gate');
+  assert.equal(ep1.ghostMax, 0.92);
+  assert.equal(ep1.ghostGrade, 'severe');
+  assert.equal(ep1.ghostStepPx, 11.4);
+  assert.equal(ep1.ghostCopies, 3.3);
+  assert.equal(ep1.shutterCoveredPct, 0);
+  assert.equal(ep1.fidelity.simPpt, 3.8);
+  assert.equal(ep1.centerBlurRatio, 0.33);
+  assert.equal(ep1.blankFrames, 2);
+  assert.equal(ep1.viewSwitchMs, 182);
+  assert.ok(ep1.anomalyCount >= 2);
+  assert.ok(ep1.anomalies.some((a) => a.kind === 'center-pixelated'));
+  assert.ok(ep1.anomalies.some((a) => a.kind === 'drs-thrash'));
+  assert.ok(ep1.slowNotes.some((n) => n.startsWith('ghost:severe')));
+  assert.ok(ep1.slowNotes.some((n) => n.startsWith('anom:center-pixelated')));
+  assert.equal(sent.length, 1);
+
+  // Second episode sees clean window without ghosting leak
+  clock += 500;
+  syncState.frames = 120;
+  fidState = { ...fidState, blankFrames: 0 };
+  const ep2 = logger.flush('manual');
+  assert.ok(ep2);
+  assert.equal(ep2.ghostMax, 0.05);
+  assert.equal(ep2.ghostGrade, 'none');
+  assert.equal(ep2.anomalyCount, 0);
+  assert.equal(ep2.anomalies.length, 0);
+  logger.close();
+});

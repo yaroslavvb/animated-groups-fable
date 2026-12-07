@@ -85,7 +85,10 @@ const INSERT_EPISODE_SQL = `
     shown_latency_ms, max_shown_late_ms, primary_action,
     actions_json, causes_json, slow_notes_json, top_stages_json,
     skip_events_json, pop_events_json, near_miss_pops_json, tier_events_json,
-    fidelity_json, diagnostics_json, trace_json, device_json
+    fidelity_json, diagnostics_json, trace_json, device_json,
+    ghost_max, ghost_grade, ghost_step_px, ghost_copies, mprt_blur_px, scroll_vel_px, shutter_covered_pct,
+    img_sharpness, center_sharpness, edge_sharpness, center_blur_ratio, luma_mean, luma_std, flat_frac, white_frac, black_frac, seam_score, blank_frames,
+    view_switch_ms, anomaly_count, anomalies_json
   ) VALUES (
     ?, ?, ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?, ?, ?,
@@ -101,7 +104,10 @@ const INSERT_EPISODE_SQL = `
     ?, ?, ?,
     ?, ?, ?, ?,
     ?, ?, ?, ?,
-    ?, ?, ?, ?
+    ?, ?, ?, ?,
+    ?, ?, ?, ?, ?, ?, ?,
+    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+    ?, ?, ?
   )
 `;
 
@@ -114,14 +120,18 @@ function buildDeviceMap(deviceRows) {
 }
 
 async function handleHealth(db, now) {
-  const epCount = await db.prepare('SELECT COUNT(*) AS cnt, COALESCE(SUM(COALESCE(pops, 0)), 0) AS pops FROM episodes').first();
+  const epCount = await db.prepare(
+    'SELECT COUNT(*) AS cnt, COALESCE(SUM(COALESCE(pops, 0)), 0) AS pops, COALESCE(SUM(COALESCE(anomaly_count, 0)), 0) AS anomalies, COALESCE(SUM(CASE WHEN COALESCE(ghost_max, 0) >= 0.70 THEN 1 ELSE 0 END), 0) AS severe_ghost_ops FROM episodes'
+  ).first();
   const devCount = await db.prepare('SELECT COUNT(*) AS cnt FROM devices').first();
   return jsonResponse({
     ok: true,
     db: 'ok',
-    schemaVersion: 2,
+    schemaVersion: 3,
     episodes: Number(epCount?.cnt || 0),
     pops: Number(epCount?.pops || 0),
+    anomalies: Number(epCount?.anomalies || 0),
+    severeGhostOps: Number(epCount?.severe_ghost_ops || 0),
     devices: Number(devCount?.cnt || 0),
     now,
   });
@@ -255,7 +265,28 @@ async function handleIngest(request, db, now) {
         episode.fidelity_json,
         episode.diagnostics_json,
         episode.trace_json,
-        episode.device_json
+        episode.device_json,
+        episode.ghost_max,
+        episode.ghost_grade,
+        episode.ghost_step_px,
+        episode.ghost_copies,
+        episode.mprt_blur_px,
+        episode.scroll_vel_px,
+        episode.shutter_covered_pct,
+        episode.img_sharpness,
+        episode.center_sharpness,
+        episode.edge_sharpness,
+        episode.center_blur_ratio,
+        episode.luma_mean,
+        episode.luma_std,
+        episode.flat_frac,
+        episode.white_frac,
+        episode.black_frac,
+        episode.seam_score,
+        episode.blank_frames,
+        episode.view_switch_ms,
+        episode.anomaly_count,
+        episode.anomalies_json
       )
     );
   }
@@ -510,9 +541,12 @@ async function handleAgentReport(url, db, now, asMarkdown = false) {
 
   const skippedRows = episodeRows.filter((r) => Number(r.skips) > 0);
   const poppedRows = episodeRows.filter((r) => Number(r.pops || 0) > 0);
+  const ghostRows = episodeRows.filter((r) => Number(r.ghost_max || 0) >= 0.40);
+  const anomalyRows = episodeRows.filter((r) => Number(r.anomaly_count || 0) > 0 || Number(r.blank_frames || 0) > 0);
   const issueRows = episodeRows.filter((r) =>
     Number(r.skips) > 0 || Number(r.pops || 0) > 0 || Number(r.tier_changes || 0) > 0 ||
-    r.fid_worst_grade === 'soft' || r.fid_worst_grade === 'blurry'
+    r.fid_worst_grade === 'soft' || r.fid_worst_grade === 'blurry' ||
+    Number(r.ghost_max || 0) >= 0.40 || Number(r.anomaly_count || 0) > 0 || Number(r.blank_frames || 0) > 0
   );
   const worstRows = [...skippedRows]
     .sort((a, b) =>
@@ -532,6 +566,16 @@ async function handleAgentReport(url, db, now, asMarkdown = false) {
       Number(b.ts) - Number(a.ts)
     )
     .slice(0, topN);
+  const worstGhostRows = [...ghostRows]
+    .sort((a, b) =>
+      Number(b.ghost_max || 0) - Number(a.ghost_max || 0) ||
+      Number(b.ghost_step_px || 0) - Number(a.ghost_step_px || 0) ||
+      Number(b.ts) - Number(a.ts)
+    )
+    .slice(0, topN);
+  const recentAnomalyRows = [...anomalyRows]
+    .sort((a, b) => Number(b.ts) - Number(a.ts) || Number(b.id) - Number(a.id))
+    .slice(0, recentN);
   const recentIssueRows = [...issueRows]
     .sort((a, b) => Number(b.ts) - Number(a.ts) || Number(b.id) - Number(a.id))
     .slice(0, recentN);
@@ -548,6 +592,8 @@ async function handleAgentReport(url, db, now, asMarkdown = false) {
     worstEpisodes: worstRows.map(hydrate),
     recentSkippedEpisodes: recentSkippedRows.map(hydrate),
     worstPoppedEpisodes: worstPoppedRows.map(hydrate),
+    worstGhostEpisodes: worstGhostRows.map(hydrate),
+    recentAnomalyEpisodes: recentAnomalyRows.map(hydrate),
     recentIssueEpisodes: recentIssueRows.map(hydrate),
     filters: { ...filters, deviceMatch },
     baseUrl,

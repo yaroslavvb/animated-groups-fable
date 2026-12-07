@@ -47,6 +47,10 @@ export function round2(val) {
   return Math.round((Number(val) || 0) * 100) / 100;
 }
 
+export function round3(val) {
+  return Math.round((Number(val) || 0) * 1000) / 1000;
+}
+
 export function round1(val) {
   return Math.round((Number(val) || 0) * 10) / 10;
 }
@@ -406,6 +410,53 @@ function sanitizeGrade(val, fallback = '') {
   return fallback;
 }
 
+function sanitizeGhostGrade(val, ghostMax = 0) {
+  const s = sanitizeStr(val || '', 16).toLowerCase();
+  if (s === 'none' || s === 'mild' || s === 'moderate' || s === 'severe') return s;
+  if (ghostMax >= 0.70) return 'severe';
+  if (ghostMax >= 0.40) return 'moderate';
+  if (ghostMax >= 0.15) return 'mild';
+  if (ghostMax > 0) return 'none';
+  return '';
+}
+
+function sanitizeAnomalies(raw, cap = 24) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (let i = 0; i < raw.length && out.length < cap; i++) {
+    const an = raw[i];
+    if (!isPlainObject(an)) continue;
+    const kind = sanitizeStr(an.kind || 'anomaly', 48);
+    if (!kind) continue;
+    const severity = sanitizeStr(an.severity || 'medium', 16) || 'medium';
+    const clean = {
+      tRelMs: clampInt(an.tRelMs ?? an.t ?? 0, 0, 86400000, 0),
+      ...(an.ts !== undefined ? { ts: clampInt(an.ts, 0, 9999999999999, 0) } : {}),
+      kind,
+      severity,
+    };
+    const numFields = [
+      'ppt', 'simPpt', 'ghostMax', 'stepPx', 'copies', 'velPxPerSec', 'drawHz',
+      'centerBlurRatio', 'centerSharpness', 'edgeSharpness', 'lumaMean', 'lumaStd',
+      'prevLumaStd', 'blackFrac', 'whiteFrac', 'flatFrac', 'seamScore', 'ms',
+      'tierChanges', 'durationMs', 'code',
+    ];
+    for (const nf of numFields) {
+      if (an[nf] !== null && an[nf] !== undefined && Number.isFinite(Number(an[nf]))) {
+        clean[nf] = round3(clampNum(an[nf], -1000000, 10000000, 0));
+      }
+    }
+    for (const sf of ['source', 'reportedGrade']) {
+      if (an[sf]) {
+        const sv = sanitizeStr(an[sf], 48);
+        if (sv) clean[sf] = sv;
+      }
+    }
+    out.push(clean);
+  }
+  return out;
+}
+
 function normalizeSingleEpisode(raw, ctx = {}) {
   if (!isPlainObject(raw)) {
     return { error: 'episode must be a JSON object' };
@@ -482,11 +533,99 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const canvasPx = sanitizeStr(raw.canvasPx ?? raw.canvas_px ?? fidRaw.canvasPx ?? '', 32);
   const displayFilter = sanitizeStr(raw.displayFilter ?? raw.display_filter ?? fidRaw.displayFilter ?? '', 16);
   const bloomLevels = clampInt(raw.bloomLevels ?? raw.bloom_levels ?? fidRaw.bloomLevels ?? 0, 0, 16, 0);
+  const rawSimPpt = raw.simPpt ?? raw.sim_ppt ?? fidRaw.simPpt;
+  const simPpt = rawSimPpt !== null && rawSimPpt !== undefined && Number.isFinite(Number(rawSimPpt)) && Number(rawSimPpt) > 0
+    ? round2(clampNum(rawSimPpt, 0, 1000, 0))
+    : null;
+  const fidGhostRaw = isPlainObject(fidRaw.ghost) ? fidRaw.ghost : {};
+  const fidSpatialRaw = isPlainObject(fidRaw.spatial) ? fidRaw.spatial : {};
+  const ghostMax = round3(clampNum(
+    raw.ghostMax ?? raw.ghost_max ?? fidRaw.ghostMax ?? fidGhostRaw.maxScore ?? 0,
+    0, 10, 0
+  ));
+  const ghostGrade = sanitizeGhostGrade(
+    raw.ghostGrade ?? raw.ghost_grade ?? fidRaw.ghostGrade ?? fidGhostRaw.grade,
+    ghostMax
+  );
+  const ghostStepPx = round2(clampNum(
+    raw.ghostStepPx ?? raw.ghost_step_px ?? fidRaw.ghostStepPx ?? fidGhostRaw.stepPx ?? 0,
+    0, 5000, 0
+  ));
+  const ghostCopies = round2(clampNum(
+    raw.ghostCopies ?? raw.ghost_copies ?? fidRaw.ghostCopies ?? fidGhostRaw.copies ?? 1,
+    0, 100, 1
+  ));
+  const mprtBlurPx = round2(clampNum(
+    raw.mprtBlurPx ?? raw.mprt_blur_px ?? fidRaw.mprtBlurPx ?? fidGhostRaw.mprtBlurPx ?? 0,
+    0, 5000, 0
+  ));
+  const scrollVelPx = round1(clampNum(
+    raw.scrollVelPx ?? raw.scroll_vel_px ?? fidRaw.scrollVelPx ?? fidGhostRaw.scrollVelPx ?? 0,
+    0, 1000000, 0
+  ));
+  const shutterCoveredPct = round1(clampNum(
+    raw.shutterCoveredPct ?? raw.shutter_covered_pct ?? fidRaw.shutterCoveredPct ?? fidGhostRaw.shutterCoveredPct ?? 100,
+    0, 100, 100
+  ));
+  const imgSharpness = round3(clampNum(
+    raw.imgSharpness ?? raw.img_sharpness ?? fidRaw.imgSharpness ?? fidSpatialRaw.imgSharpness ?? 0,
+    0, 100, 0
+  ));
+  const centerSharpness = round3(clampNum(
+    raw.centerSharpness ?? raw.center_sharpness ?? fidRaw.centerSharpness ?? fidSpatialRaw.centerSharpness ?? 0,
+    0, 100, 0
+  ));
+  const edgeSharpness = round3(clampNum(
+    raw.edgeSharpness ?? raw.edge_sharpness ?? fidRaw.edgeSharpness ?? fidSpatialRaw.edgeSharpness ?? 0,
+    0, 100, 0
+  ));
+  const centerBlurRatio = round3(clampNum(
+    raw.centerBlurRatio ?? raw.center_blur_ratio ?? fidRaw.centerBlurRatio ?? fidSpatialRaw.centerBlurRatio ?? 1,
+    0, 100, 1
+  ));
+  const lumaMean = round3(clampNum(
+    raw.lumaMean ?? raw.luma_mean ?? fidRaw.lumaMean ?? fidSpatialRaw.lumaMean ?? 0,
+    0, 1, 0
+  ));
+  const lumaStd = round3(clampNum(
+    raw.lumaStd ?? raw.luma_std ?? fidRaw.lumaStd ?? fidSpatialRaw.lumaStd ?? 0,
+    0, 1, 0
+  ));
+  const flatFrac = round3(clampNum(
+    raw.flatFrac ?? raw.flat_frac ?? fidRaw.flatFrac ?? fidSpatialRaw.flatFrac ?? 0,
+    0, 1, 0
+  ));
+  const whiteFrac = round3(clampNum(
+    raw.whiteFrac ?? raw.white_frac ?? fidRaw.whiteFrac ?? fidSpatialRaw.whiteFrac ?? 0,
+    0, 1, 0
+  ));
+  const blackFrac = round3(clampNum(
+    raw.blackFrac ?? raw.black_frac ?? fidRaw.blackFrac ?? fidSpatialRaw.blackFrac ?? 0,
+    0, 1, 0
+  ));
+  const seamScore = round3(clampNum(
+    raw.seamScore ?? raw.seam_score ?? fidRaw.seamScore ?? fidSpatialRaw.seamScore ?? 0,
+    0, 10, 0
+  ));
+  const blankFrames = clampInt(
+    raw.blankFrames ?? raw.blank_frames ?? fidRaw.blankFrames ?? 0,
+    0, 1000000, 0
+  );
+  const viewSwitchMs = round1(clampNum(
+    raw.viewSwitchMs ?? raw.view_switch_ms ?? fidRaw.viewSwitchMs ?? 0,
+    0, 600000, 0
+  ));
+  const anomalies = sanitizeAnomalies(raw.anomalies ?? fidRaw.anomalies);
+  const anomalyCount = Math.max(
+    anomalies.length,
+    clampInt(raw.anomalyCount ?? raw.anomaly_count ?? fidRaw.anomalyCount ?? anomalies.length, 0, 10000, anomalies.length)
+  );
   const cleanFidelity = {
     grade: fidGrade || 'sharp',
     worstGrade: fidWorstGrade || fidGrade || 'sharp',
     ppt: fidPpt,
     worstPpt: fidWorstPpt,
+    simPpt,
     simRes,
     dyeRes,
     drsScale,
@@ -503,6 +642,26 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     maxDL: round2(clampNum(raw.maxPopDL ?? fidRaw.maxDL ?? 0, 0, 10, 0)),
     maxDHF: round2(clampNum(raw.maxPopDHF ?? fidRaw.maxDHF ?? 0, 0, 10, 0)),
     maxDFine: round2(clampNum(raw.maxPopDFine ?? fidRaw.maxDFine ?? 0, 0, 10, 0)),
+    ghostMax,
+    ghostGrade,
+    ghostStepPx,
+    ghostCopies,
+    mprtBlurPx,
+    scrollVelPx,
+    shutterCoveredPct,
+    imgSharpness,
+    centerSharpness,
+    edgeSharpness,
+    centerBlurRatio,
+    lumaMean,
+    lumaStd,
+    flatFrac,
+    whiteFrac,
+    blackFrac,
+    seamScore,
+    blankFrames,
+    viewSwitchMs,
+    anomalyCount,
   };
   const diagRaw = isPlainObject(raw.diagnostics) ? raw.diagnostics : {};
   const cleanDiagnostics = {
@@ -686,6 +845,27 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       diagnostics_json: JSON.stringify(cleanDiagnostics),
       trace_json: JSON.stringify(sanitizeTrace(raw.trace)),
       device_json: JSON.stringify(cleanDevice),
+      ghost_max: ghostMax,
+      ghost_grade: ghostGrade,
+      ghost_step_px: ghostStepPx,
+      ghost_copies: ghostCopies,
+      mprt_blur_px: mprtBlurPx,
+      scroll_vel_px: scrollVelPx,
+      shutter_covered_pct: shutterCoveredPct,
+      img_sharpness: imgSharpness,
+      center_sharpness: centerSharpness,
+      edge_sharpness: edgeSharpness,
+      center_blur_ratio: centerBlurRatio,
+      luma_mean: lumaMean,
+      luma_std: lumaStd,
+      flat_frac: flatFrac,
+      white_frac: whiteFrac,
+      black_frac: blackFrac,
+      seam_score: seamScore,
+      blank_frames: blankFrames,
+      view_switch_ms: viewSwitchMs,
+      anomaly_count: anomalyCount,
+      anomalies_json: JSON.stringify(anomalies),
     },
     device: {
       device_id: deviceId,
@@ -855,6 +1035,7 @@ export function rowToEpisode(row, deviceMap = null) {
     fidWorstGrade: row.fid_worst_grade || parsedFidelity.worstGrade || row.fid_grade || '',
     fidPpt,
     fidWorstPpt,
+    simPpt: parsedFidelity.simPpt ?? null,
     dyeRes: Number(row.dye_res ?? parsedFidelity.dyeRes ?? 0),
     simRes: Number(row.sim_res ?? parsedFidelity.simRes ?? 0),
     drsScale: Number(row.drs_scale ?? parsedFidelity.drsScale ?? 1),
@@ -864,6 +1045,27 @@ export function rowToEpisode(row, deviceMap = null) {
     canvasPx: row.canvas_px || parsedFidelity.canvasPx || '',
     displayFilter: row.display_filter || parsedFidelity.displayFilter || '',
     bloomLevels: Number(row.bloom_levels ?? parsedFidelity.bloomLevels ?? 0),
+    ghostMax: round3(row.ghost_max ?? parsedFidelity.ghostMax ?? 0),
+    ghostGrade: row.ghost_grade || parsedFidelity.ghostGrade || '',
+    ghostStepPx: round2(row.ghost_step_px ?? parsedFidelity.ghostStepPx ?? 0),
+    ghostCopies: round2(row.ghost_copies ?? parsedFidelity.ghostCopies ?? 1),
+    mprtBlurPx: round2(row.mprt_blur_px ?? parsedFidelity.mprtBlurPx ?? 0),
+    scrollVelPx: round1(row.scroll_vel_px ?? parsedFidelity.scrollVelPx ?? 0),
+    shutterCoveredPct: round1(row.shutter_covered_pct ?? parsedFidelity.shutterCoveredPct ?? 100),
+    imgSharpness: round3(row.img_sharpness ?? parsedFidelity.imgSharpness ?? 0),
+    centerSharpness: round3(row.center_sharpness ?? parsedFidelity.centerSharpness ?? 0),
+    edgeSharpness: round3(row.edge_sharpness ?? parsedFidelity.edgeSharpness ?? 0),
+    centerBlurRatio: round3(row.center_blur_ratio ?? parsedFidelity.centerBlurRatio ?? 1),
+    lumaMean: round3(row.luma_mean ?? parsedFidelity.lumaMean ?? 0),
+    lumaStd: round3(row.luma_std ?? parsedFidelity.lumaStd ?? 0),
+    flatFrac: round3(row.flat_frac ?? parsedFidelity.flatFrac ?? 0),
+    whiteFrac: round3(row.white_frac ?? parsedFidelity.whiteFrac ?? 0),
+    blackFrac: round3(row.black_frac ?? parsedFidelity.blackFrac ?? 0),
+    seamScore: round3(row.seam_score ?? parsedFidelity.seamScore ?? 0),
+    blankFrames: Number(row.blank_frames ?? parsedFidelity.blankFrames ?? 0),
+    viewSwitchMs: round1(row.view_switch_ms ?? parsedFidelity.viewSwitchMs ?? 0),
+    anomalyCount: Number(row.anomaly_count ?? parsedFidelity.anomalyCount ?? 0),
+    anomalies: safeJsonParse(row.anomalies_json, []),
     fidelity: parsedFidelity,
     diagnostics: parsedDiag,
     by: row.by_method || '',
@@ -990,7 +1192,9 @@ export function formatEpisodeMarkdown(ep) {
     '## Fidelity, Pops & Quality',
     '',
     `- **Visual Pops:** **${ep.pops || 0}** (maxScore=${ep.maxPopScore || 0}, readbacks=${ep.popReadbacks || 0}, session total=${ep.totalPops || 0})`,
-    `- **Sharpness / Buffers:** grade=\`${ep.fidGrade || '-'}\` (worst \`${ep.fidWorstGrade || '-'}\`), ppt=${ep.fidPpt ?? '-'} (worst ${ep.fidWorstPpt ?? '-'}), sim/dye=${ep.simRes || '-'}/${ep.dyeRes || '-'}, canvas=${ep.canvasPx || '-'}, drs=${ep.drsScale ?? 1}, child=${ep.childActive ? 'on' : 'off'}, filter=${ep.displayFilter || '-'}, bloom=${ep.bloomLevels || 0}`,
+    `- **Sharpness / Buffers:** grade=\`${ep.fidGrade || '-'}\` (worst \`${ep.fidWorstGrade || '-'}\`), ppt=${ep.fidPpt ?? '-'} (worst ${ep.fidWorstPpt ?? '-'}${ep.simPpt ? `, simPpt=${ep.simPpt}` : ''}), sim/dye=${ep.simRes || '-'}/${ep.dyeRes || '-'}, canvas=${ep.canvasPx || '-'}, drs=${ep.drsScale ?? 1}, child=${ep.childActive ? 'on' : 'off'}, filter=${ep.displayFilter || '-'}, bloom=${ep.bloomLevels || 0}`,
+    `- **Scroll Ghosting (Watson):** score=${ep.ghostMax ?? 0} (\`${ep.ghostGrade || 'none'}\`), step=${ep.ghostStepPx ?? 0}px, copies=${ep.ghostCopies ?? 1}x, MPRT=${ep.mprtBlurPx ?? 0}px, vel=${ep.scrollVelPx ?? 0}px/s, shutter=${ep.shutterCoveredPct ?? 100}%`,
+    `- **Empirical Quality / Anomalies:** imgSharp=${ep.imgSharpness ?? 0}, centerBlurRatio=${ep.centerBlurRatio ?? 1} (c=${ep.centerSharpness ?? 0}/e=${ep.edgeSharpness ?? 0}), luma=${ep.lumaMean ?? 0}±${ep.lumaStd ?? 0}, white=${ep.whiteFrac ?? 0}, black=${ep.blackFrac ?? 0}, seam=${ep.seamScore ?? 0}, blanks=${ep.blankFrames || 0}, viewSwitch=${ep.viewSwitchMs || 0}ms, **anomalies=${ep.anomalyCount || 0}**${ep.anomalies?.length ? ' [' + ep.anomalies.map((a) => `+${a.tRelMs}ms ${a.kind}`).join(', ') + ']' : ''}`,
     `- **Tier / Quality Changes:** ${ep.tierChanges || 0}${ep.tierEvents?.length ? ' — ' + ep.tierEvents.map((t) => `+${t.tRelMs}ms ${t.kind} T${t.fromTier ?? '?'}->T${t.toTier ?? '?'}${t.detail ? ` (${t.detail})` : ''}${t.reason ? ` [${t.reason}]` : ''}`).join('; ') : ''}`,
     '',
     '## Timing & Delays',
@@ -1064,6 +1268,10 @@ export function parseQueryFilters(searchParams, options = {}) {
   const onlyTierChanges = onlyTierRaw === '1' || onlyTierRaw === 'true';
   const onlyBlurryRaw = searchParams.get('onlyBlurry');
   const onlyBlurry = onlyBlurryRaw === '1' || onlyBlurryRaw === 'true';
+  const onlyGhostingRaw = searchParams.get('onlyGhosting');
+  const onlyGhosting = onlyGhostingRaw === '1' || onlyGhostingRaw === 'true';
+  const onlyAnomaliesRaw = searchParams.get('onlyAnomalies');
+  const onlyAnomalies = onlyAnomaliesRaw === '1' || onlyAnomaliesRaw === 'true';
   const onlyIssuesRaw = searchParams.get('onlyIssues');
   const onlyIssues = onlyIssuesRaw === '1' || onlyIssuesRaw === 'true';
 
@@ -1082,6 +1290,8 @@ export function parseQueryFilters(searchParams, options = {}) {
   else if (sortParam === 'pops') sortSql = 'COALESCE(pops, 0) DESC, COALESCE(max_pop_score, 0) DESC, ts DESC, id DESC';
   else if (sortParam === 'popscore') sortSql = 'COALESCE(max_pop_score, 0) DESC, COALESCE(pops, 0) DESC, ts DESC, id DESC';
   else if (sortParam === 'tierchanges') sortSql = 'COALESCE(tier_changes, 0) DESC, COALESCE(pops, 0) DESC, ts DESC, id DESC';
+  else if (sortParam === 'ghost') sortSql = 'COALESCE(ghost_max, 0) DESC, COALESCE(ghost_step_px, 0) DESC, ts DESC, id DESC';
+  else if (sortParam === 'anomalies') sortSql = 'COALESCE(anomaly_count, 0) DESC, COALESCE(blank_frames, 0) DESC, ts DESC, id DESC';
   else if (sortParam === 'delay') sortSql = 'MAX(handover_max_ms, frame_work_max_ms, interval_worst_ms, max_shown_late_ms) DESC, skips DESC, ts DESC, id DESC';
 
   const maxLim = options.maxLimit || MAX_LIMIT;
@@ -1120,7 +1330,9 @@ export function parseQueryFilters(searchParams, options = {}) {
   if (onlyPops) pushBoth('COALESCE(pops, 0) > 0');
   if (onlyTierChanges) pushBoth('COALESCE(tier_changes, 0) > 0');
   if (onlyBlurry) pushBoth("(fid_worst_grade IN ('soft', 'blurry') OR fid_grade IN ('soft', 'blurry'))");
-  if (onlyIssues) pushBoth("(skips > 0 OR COALESCE(pops, 0) > 0 OR COALESCE(tier_changes, 0) > 0 OR fid_worst_grade IN ('soft', 'blurry'))");
+  if (onlyGhosting) pushBoth('COALESCE(ghost_max, 0) >= 0.40');
+  if (onlyAnomalies) pushBoth('(COALESCE(anomaly_count, 0) > 0 OR COALESCE(blank_frames, 0) > 0)');
+  if (onlyIssues) pushBoth("(skips > 0 OR COALESCE(pops, 0) > 0 OR COALESCE(tier_changes, 0) > 0 OR fid_worst_grade IN ('soft', 'blurry') OR COALESCE(ghost_max, 0) >= 0.40 OR COALESCE(anomaly_count, 0) > 0 OR COALESCE(blank_frames, 0) > 0)");
   if (action) {
     pushBoth(
       `(primary_action = ? OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(actions_json) THEN actions_json ELSE '[]' END) WHERE value = ?))`,
@@ -1149,6 +1361,8 @@ export function parseQueryFilters(searchParams, options = {}) {
     onlyPops,
     onlyTierChanges,
     onlyBlurry,
+    onlyGhosting,
+    onlyAnomalies,
     onlyIssues,
     bucketFrom,
     bucketTo,
@@ -1173,10 +1387,15 @@ function createAggSlot(base) {
     tierChangedEpisodes: 0,
     softEpisodes: 0,
     blurryEpisodes: 0,
+    ghostedEpisodes: 0,
+    severeGhostEpisodes: 0,
+    anomalyEpisodes: 0,
     skips: 0,
     pops: 0,
     tierChanges: 0,
     popReadbacks: 0,
+    totalAnomalies: 0,
+    totalBlankFrames: 0,
     frames: 0,
     fpsSum: 0,
     fpsCount: 0,
@@ -1186,7 +1405,10 @@ function createAggSlot(base) {
     maxShownLateMs: 0,
     maxDelayMs: 0,
     maxPopScore: 0,
+    maxGhostScore: 0,
+    maxGhostStepPx: 0,
     worstPpt: null,
+    worstCenterBlurRatio: null,
     lastTs: 0,
     sampleEpisodeId: null,
     sampleStartHash: '',
@@ -1196,6 +1418,7 @@ function createAggSlot(base) {
     _stageStats: new Map(),
     _causes: {},
     _popCauses: {},
+    _anomalyKinds: {},
     _slowNotes: new Set(),
   };
 }
@@ -1209,14 +1432,26 @@ function accumulateSlot(slot, row, ep) {
   const wg = ep.fidWorstGrade || ep.fidGrade || '';
   if (wg === 'blurry') slot.blurryEpisodes += 1;
   else if (wg === 'soft') slot.softEpisodes += 1;
+  if ((ep.ghostMax || 0) >= 0.40) slot.ghostedEpisodes += 1;
+  if ((ep.ghostMax || 0) >= 0.70) slot.severeGhostEpisodes += 1;
+  if ((ep.anomalyCount || 0) > 0 || (ep.blankFrames || 0) > 0) slot.anomalyEpisodes += 1;
   slot.skips += Number(row.skips || 0);
   slot.pops += ep.pops || 0;
   slot.tierChanges += ep.tierChanges || 0;
   slot.popReadbacks += ep.popReadbacks || 0;
+  slot.totalAnomalies += ep.anomalyCount || 0;
+  slot.totalBlankFrames += ep.blankFrames || 0;
   slot.frames += Number(row.frames || 0);
   if (ep.maxPopScore > slot.maxPopScore) slot.maxPopScore = round2(ep.maxPopScore);
+  if ((ep.ghostMax || 0) > slot.maxGhostScore) slot.maxGhostScore = round3(ep.ghostMax);
+  if ((ep.ghostStepPx || 0) > slot.maxGhostStepPx) slot.maxGhostStepPx = round2(ep.ghostStepPx);
   if (ep.fidWorstPpt !== null && ep.fidWorstPpt > 0 && (slot.worstPpt === null || ep.fidWorstPpt > slot.worstPpt)) {
     slot.worstPpt = round2(ep.fidWorstPpt);
+  }
+  if ((ep.edgeSharpness || 0) >= 0.04 && (ep.centerBlurRatio || 0) > 0) {
+    slot.worstCenterBlurRatio = slot.worstCenterBlurRatio === null
+      ? round3(ep.centerBlurRatio)
+      : round3(Math.min(slot.worstCenterBlurRatio, ep.centerBlurRatio));
   }
   if (Number(row.fps) > 0) {
     slot.fpsSum += Number(row.fps);
@@ -1235,7 +1470,7 @@ function accumulateSlot(slot, row, ep) {
   if (Number(row.ts) > slot.lastTs) slot.lastTs = Number(row.ts);
 
   // Pick the most representative worst episode as the sample for 1-click replay
-  const score = (Number(row.skips || 0) * 1000) + ((ep.pops || 0) * 800) + ((ep.tierChanges || 0) * 200) + delay + (ep.trace.length ? 50 : 0);
+  const score = (Number(row.skips || 0) * 1000) + ((ep.pops || 0) * 800) + ((ep.anomalyCount || 0) * 700) + ((ep.ghostMax || 0) >= 0.70 ? 500 : 0) + ((ep.tierChanges || 0) * 200) + delay + (ep.trace.length ? 50 : 0);
   if (slot.sampleEpisodeId === null || score > slot._bestScore) {
     slot._bestScore = score;
     slot.sampleEpisodeId = Number(row.id);
@@ -1249,6 +1484,9 @@ function accumulateSlot(slot, row, ep) {
   }
   for (const pv of ep.popEvents || []) {
     if (pv && pv.kind) slot._popCauses[pv.kind] = (slot._popCauses[pv.kind] || 0) + 1;
+  }
+  for (const an of ep.anomalies || []) {
+    if (an && an.kind) slot._anomalyKinds[an.kind] = (slot._anomalyKinds[an.kind] || 0) + 1;
   }
   for (const note of ep.slowNotes || []) {
     if (slot._slowNotes.size < 6) slot._slowNotes.add(note);
@@ -1282,10 +1520,15 @@ function finalizeSlot(slot, includeDetails = false) {
     tierChangedEpisodes: slot.tierChangedEpisodes,
     softEpisodes: slot.softEpisodes,
     blurryEpisodes: slot.blurryEpisodes,
+    ghostedEpisodes: slot.ghostedEpisodes,
+    severeGhostEpisodes: slot.severeGhostEpisodes,
+    anomalyEpisodes: slot.anomalyEpisodes,
     skips: slot.skips,
     pops: slot.pops,
     tierChanges: slot.tierChanges,
     popReadbacks: slot.popReadbacks,
+    totalAnomalies: slot.totalAnomalies,
+    totalBlankFrames: slot.totalBlankFrames,
     frames: slot.frames,
     skipRatePer1kFrames,
     popRatePer1kFrames,
@@ -1296,7 +1539,10 @@ function finalizeSlot(slot, includeDetails = false) {
     maxShownLateMs: slot.maxShownLateMs,
     maxDelayMs: slot.maxDelayMs,
     maxPopScore: slot.maxPopScore,
+    maxGhostScore: slot.maxGhostScore,
+    maxGhostStepPx: slot.maxGhostStepPx,
     worstPpt: slot.worstPpt,
+    worstCenterBlurRatio: slot.worstCenterBlurRatio,
     lastTs: slot.lastTs,
   };
   if (includeDetails === 'combo') {
@@ -1324,6 +1570,7 @@ function finalizeSlot(slot, includeDetails = false) {
       topStages,
       causes: slot._causes,
       popCauses: slot._popCauses,
+      anomalyKinds: slot._anomalyKinds,
       slowNotes: [...slot._slowNotes],
       sampleEpisodeId: slot.sampleEpisodeId,
       sampleStartHash: slot.sampleStartHash,
@@ -1352,7 +1599,10 @@ function sortGroupsDesc(a, b) {
   return (
     b.skips - a.skips ||
     b.pops - a.pops ||
+    b.totalAnomalies - a.totalAnomalies ||
+    b.severeGhostEpisodes - a.severeGhostEpisodes ||
     b.tierChanges - a.tierChanges ||
+    b.maxGhostScore - a.maxGhostScore ||
     b.maxDelayMs - a.maxDelayMs ||
     b.episodes - a.episodes ||
     b.lastTs - a.lastTs
@@ -1398,10 +1648,16 @@ function buildTimelineBuckets({ window, windowStartTs, windowEndTs, bucketFrom, 
       poppedEpisodes: 0,
       tierChangedEpisodes: 0,
       blurryEpisodes: 0,
+      ghostedEpisodes: 0,
+      severeGhostEpisodes: 0,
+      anomalyEpisodes: 0,
       skips: 0,
       pops: 0,
       tierChanges: 0,
+      anomalies: 0,
+      blankFrames: 0,
       maxPopScore: 0,
+      maxGhostScore: 0,
       frames: 0,
       maxDelayMs: 0,
       maxHandoverMs: 0,
@@ -1425,10 +1681,19 @@ function buildTimelineBuckets({ window, windowStartTs, windowEndTs, bucketFrom, 
     if (pCount > 0) b.poppedEpisodes += 1;
     if (tcCount > 0) b.tierChangedEpisodes += 1;
     if (row.fid_worst_grade === 'blurry' || row.fid_grade === 'blurry') b.blurryEpisodes += 1;
+    const gm = round3(row.ghost_max || 0);
+    const ac = Number(row.anomaly_count || 0);
+    const bf = Number(row.blank_frames || 0);
+    if (gm >= 0.40) b.ghostedEpisodes += 1;
+    if (gm >= 0.70) b.severeGhostEpisodes += 1;
+    if (ac > 0 || bf > 0) b.anomalyEpisodes += 1;
     b.skips += Number(row.skips || 0);
     b.pops += pCount;
     b.tierChanges += tcCount;
+    b.anomalies += ac;
+    b.blankFrames += bf;
     if (Number(row.max_pop_score || 0) > b.maxPopScore) b.maxPopScore = round2(row.max_pop_score);
+    if (gm > b.maxGhostScore) b.maxGhostScore = gm;
     b.frames += Number(row.frames || 0);
     const ho = round2(row.handover_max_ms || 0);
     const wk = round2(row.frame_work_max_ms || 0);
@@ -1467,14 +1732,23 @@ export function buildSummary({
   let tierChangedEpisodes = 0;
   let softEpisodes = 0;
   let blurryEpisodes = 0;
+  let ghostedEpisodes = 0;
+  let severeGhostEpisodes = 0;
+  let anomalyEpisodes = 0;
   let totalSkips = 0;
   let totalPops = 0;
   let totalTierChanges = 0;
   let totalPopReadbacks = 0;
+  let totalAnomalies = 0;
+  let totalBlankFrames = 0;
   let fluidEpisodes = 0;
   let fluidWithReadbacks = 0;
   let maxPopScore = 0;
+  let maxGhostScore = 0;
+  let maxGhostStepPx = 0;
   let worstPpt = null;
+  let worstCenterBlurRatio = null;
+  const anomalyKinds = {};
   let totalFrames = 0;
   let worstHandoverMs = 0;
   let worstFrameWorkMs = 0;
@@ -1499,17 +1773,32 @@ export function buildSummary({
     const wg = ep.fidWorstGrade || ep.fidGrade || '';
     if (wg === 'blurry') blurryEpisodes += 1;
     else if (wg === 'soft') softEpisodes += 1;
+    if ((ep.ghostMax || 0) >= 0.40) ghostedEpisodes += 1;
+    if ((ep.ghostMax || 0) >= 0.70) severeGhostEpisodes += 1;
+    if ((ep.anomalyCount || 0) > 0 || (ep.blankFrames || 0) > 0) anomalyEpisodes += 1;
     totalSkips += ep.skips;
     totalPops += ep.pops;
     totalTierChanges += ep.tierChanges;
     totalPopReadbacks += ep.popReadbacks;
+    totalAnomalies += ep.anomalyCount || 0;
+    totalBlankFrames += ep.blankFrames || 0;
+    for (const an of ep.anomalies || []) {
+      if (an && an.kind) anomalyKinds[an.kind] = (anomalyKinds[an.kind] || 0) + 1;
+    }
     if (ep.print === 'fluid' || ep.print === 'jets') {
       fluidEpisodes += 1;
       if (ep.popReadbacks > 0) fluidWithReadbacks += 1;
     }
     if (ep.maxPopScore > maxPopScore) maxPopScore = round2(ep.maxPopScore);
+    if ((ep.ghostMax || 0) > maxGhostScore) maxGhostScore = round3(ep.ghostMax);
+    if ((ep.ghostStepPx || 0) > maxGhostStepPx) maxGhostStepPx = round2(ep.ghostStepPx);
     if (ep.fidWorstPpt !== null && ep.fidWorstPpt > 0 && (worstPpt === null || ep.fidWorstPpt > worstPpt)) {
       worstPpt = round2(ep.fidWorstPpt);
+    }
+    if ((ep.edgeSharpness || 0) >= 0.04 && (ep.centerBlurRatio || 0) > 0) {
+      worstCenterBlurRatio = worstCenterBlurRatio === null
+        ? round3(ep.centerBlurRatio)
+        : round3(Math.min(worstCenterBlurRatio, ep.centerBlurRatio));
     }
     totalFrames += ep.frames;
     if (ep.handoverMaxMs > worstHandoverMs) worstHandoverMs = ep.handoverMaxMs;
@@ -1640,15 +1929,33 @@ export function buildSummary({
       episodes: 0,
       skippedEpisodes: 0,
       smoothEpisodes: 0,
+      poppedEpisodes: 0,
+      tierChangedEpisodes: 0,
+      softEpisodes: 0,
+      blurryEpisodes: 0,
+      ghostedEpisodes: 0,
+      severeGhostEpisodes: 0,
+      anomalyEpisodes: 0,
       skips: 0,
+      pops: 0,
+      tierChanges: 0,
+      popReadbacks: 0,
+      totalAnomalies: 0,
+      totalBlankFrames: 0,
       frames: 0,
       skipRatePer1kFrames: 0,
+      popRatePer1kFrames: 0,
       avgFps: 0,
       maxHandoverMs: 0,
       maxWorkMs: 0,
       maxIntervalMs: 0,
       maxShownLateMs: 0,
       maxDelayMs: 0,
+      maxPopScore: 0,
+      maxGhostScore: 0,
+      maxGhostStepPx: 0,
+      worstPpt: null,
+      worstCenterBlurRatio: null,
     };
     return {
       deviceId: d.device_id,
@@ -1695,14 +2002,23 @@ export function buildSummary({
       tierChangedEpisodes,
       softEpisodes,
       blurryEpisodes,
+      ghostedEpisodes,
+      severeGhostEpisodes,
+      anomalyEpisodes,
       totalSkips,
       totalPops,
       totalTierChanges,
       totalPopReadbacks,
+      totalAnomalies,
+      totalBlankFrames,
       fluidEpisodes,
       fluidWithReadbacks,
       maxPopScore,
+      maxGhostScore,
+      maxGhostStepPx,
       worstPpt,
+      worstCenterBlurRatio,
+      anomalyKinds,
       totalFrames,
       skipRatePer1kFrames: totalFrames > 0 ? round2((totalSkips * 1000) / totalFrames) : 0,
       popRatePer1kFrames: totalFrames > 0 ? round2((totalPops * 1000) / totalFrames) : 0,
@@ -1790,6 +2106,7 @@ export function episodesToCsv(episodes) {
     'dyeRes', 'drsScale', 'childActive', 'fps', 'hz',
     'handoverUsualMs', 'handoverMaxMs', 'frameWorkUsualMs', 'frameWorkMaxMs',
     'intervalP95Ms', 'intervalWorstMs', 'shownLatencyMs', 'maxShownLateMs', 'startUrlHash',
+    'ghostMax', 'ghostGrade', 'ghostStepPx', 'ghostCopies', 'imgSharpness', 'centerBlurRatio', 'blankFrames', 'viewSwitchMs', 'anomalyCount',
   ];
   const lines = [headers.join(',')];
   for (const ep of episodes) {
@@ -1848,6 +2165,15 @@ export function episodesToCsv(episodes) {
       ep.shownLatencyMs,
       ep.maxShownLateMs,
       ep.startUrlHash,
+      ep.ghostMax ?? 0,
+      ep.ghostGrade || '',
+      ep.ghostStepPx ?? 0,
+      ep.ghostCopies ?? 1,
+      ep.imgSharpness ?? 0,
+      ep.centerBlurRatio ?? 1,
+      ep.blankFrames ?? 0,
+      ep.viewSwitchMs ?? 0,
+      ep.anomalyCount ?? 0,
     ].map(csvCell).join(','));
   }
   return lines.join('\n') + '\n';
@@ -1946,12 +2272,33 @@ function formatAgentEpisode(ep, baseUrl) {
       fidWorstGrade: ep.fidWorstGrade || '',
       fidPpt: ep.fidPpt ?? null,
       fidWorstPpt: ep.fidWorstPpt ?? null,
+      simPpt: ep.simPpt ?? null,
       dyeRes: ep.dyeRes ?? 0,
       drsScale: ep.drsScale ?? 1,
       childActive: !!ep.childActive,
       canvasPx: ep.canvasPx || '',
       displayFilter: ep.displayFilter || '',
       bloomLevels: ep.bloomLevels ?? 0,
+      ghostMax: ep.ghostMax ?? 0,
+      ghostGrade: ep.ghostGrade || '',
+      ghostStepPx: ep.ghostStepPx ?? 0,
+      ghostCopies: ep.ghostCopies ?? 1,
+      mprtBlurPx: ep.mprtBlurPx ?? 0,
+      scrollVelPx: ep.scrollVelPx ?? 0,
+      shutterCoveredPct: ep.shutterCoveredPct ?? 100,
+      imgSharpness: ep.imgSharpness ?? 0,
+      centerSharpness: ep.centerSharpness ?? 0,
+      edgeSharpness: ep.edgeSharpness ?? 0,
+      centerBlurRatio: ep.centerBlurRatio ?? 1,
+      lumaMean: ep.lumaMean ?? 0,
+      lumaStd: ep.lumaStd ?? 0,
+      flatFrac: ep.flatFrac ?? 0,
+      whiteFrac: ep.whiteFrac ?? 0,
+      blackFrac: ep.blackFrac ?? 0,
+      seamScore: ep.seamScore ?? 0,
+      blankFrames: ep.blankFrames ?? 0,
+      viewSwitchMs: ep.viewSwitchMs ?? 0,
+      anomalyCount: ep.anomalyCount ?? 0,
       by: ep.by,
       fps: ep.fps,
       hz: ep.hz,
@@ -1977,6 +2324,7 @@ function formatAgentEpisode(ep, baseUrl) {
     popEvents: (ep.popEvents || []).slice(0, 16),
     nearMissPops: (ep.nearMissPops || []).slice(0, 8),
     tierEvents: (ep.tierEvents || []).slice(0, 24),
+    anomalies: (ep.anomalies || []).slice(0, 24),
     diagnostics: ep.diagnostics || {},
     trace: (ep.trace || []).slice(0, 32),
     reproSteps: ep.reproSteps || buildReproSteps(ep),
@@ -2000,6 +2348,8 @@ export function buildAgentReport({
   worstEpisodes = [],
   recentSkippedEpisodes = [],
   worstPoppedEpisodes = [],
+  worstGhostEpisodes = [],
+  recentAnomalyEpisodes = [],
   recentIssueEpisodes = [],
   filters = {},
   baseUrl = 'https://fn-telemetry.mathornament.workers.dev',
@@ -2011,16 +2361,19 @@ export function buildAgentReport({
   const k = summary.kpis || {};
   const hotspotsSorted = [...(summary.byCombo || [])].sort(
     (a, b) =>
-      ((b.skips > 0 || b.pops > 0 || b.tierChanges > 0) ? 1 : 0) - ((a.skips > 0 || a.pops > 0 || a.tierChanges > 0) ? 1 : 0) ||
+      ((b.skips > 0 || b.pops > 0 || b.tierChanges > 0 || b.totalAnomalies > 0 || b.severeGhostEpisodes > 0) ? 1 : 0) -
+      ((a.skips > 0 || a.pops > 0 || a.tierChanges > 0 || a.totalAnomalies > 0 || a.severeGhostEpisodes > 0) ? 1 : 0) ||
       b.skips - a.skips ||
       b.pops - a.pops ||
+      b.totalAnomalies - a.totalAnomalies ||
+      b.severeGhostEpisodes - a.severeGhostEpisodes ||
       b.tierChanges - a.tierChanges ||
       b.maxDelayMs - a.maxDelayMs ||
       b.lastTs - a.lastTs
   );
 
   return {
-    schemaVersion: '2.0',
+    schemaVersion: '3.0',
     generatedAt: new Date(now).toISOString(),
     generatedAtMs: now,
     service: {
@@ -2055,7 +2408,10 @@ export function buildAgentReport({
         onlyPops: '0 | 1',
         onlyTierChanges: '0 | 1',
         onlyBlurry: '0 | 1',
+        onlyGhosting: '0 | 1',
+        onlyAnomalies: '0 | 1',
         onlyIssues: '0 | 1',
+        sort: 'ts | skips | pops | popscore | tierchanges | ghost | anomalies | delay',
         top: '1..50 max hotspots & worstEpisodes (default 15)',
         recent: '1..50 max recentSkippedEpisodes (default 15)',
       },
@@ -2066,6 +2422,18 @@ export function buildAgentReport({
         maxPopScore: 'Highest normalized pop score seen in episode (thresholds: 0.12-0.18 depending on transition/motion; useful for tuning near-misses).',
         tierChanges: 'Count of quality/tier, render-res, dye-res, child-zoom, or DRS transitions recorded during the episode.',
         fidPpt: 'Physical screen pixels per fluid/atlas texel (<= 1.65 sharp, <= 2.60 soft, > 2.60 blurry).',
+        simPpt: 'Physical screen pixels per coarse velocity/advection texel.',
+        ghostMax: 'Watson (2013) Window of Visibility scrolling ghosting severity score (0-2.0; >=0.40 moderate, >=0.70 severe).',
+        ghostStepPx: 'Worst CSS-pixel displacement per frame step during scroll.',
+        ghostCopies: 'Estimated visible stroboscopic ghost copies across ~55ms persistence window.',
+        mprtBlurPx: 'Sample-and-hold MPRT blur width in CSS pixels.',
+        shutterCoveredPct: 'Percentage of fast scrolling frames (>=3 px/step) covered by directional motion blur shutter.',
+        imgSharpness: 'Empirical fine-gradient to macro-edge sharpness ratio measured from rendered pixels.',
+        centerBlurRatio: 'Center-to-outer fine-sharpness ratio (<0.52 indicates pixelated center relative to corners).',
+        blankFrames: 'Frames where empirical lumaStd < 0.015 with >=92% black or >=97% flat pixels.',
+        viewSwitchMs: 'Elapsed ms from view/print switch to first rendered frame (>=150ms flags view-switch-stall).',
+        anomalyCount: 'Total automated visual anomalies detected in episode (blank-screen, content-vanished, white-swath, center-pixelated, center-seam, severe-ghosting, drs-thrash, view-switch-stall, gl-error).',
+        anomalies: 'Array of structured anomaly events with +tRelMs timestamps and empirical evidence.',
         by: 'Measurement mode: "shown" (Android Element Timing / SurfaceFlinger), "handover" (desktop draw-ahead handover timing), or "clock" (frame-clock interval).',
         handoverMaxMs: 'Worst ms elapsed from rAF timestamp until post-commit handover on draw-ahead desktops (> ~5.3 ms at 60 Hz misses vsync).',
         frameWorkMaxMs: 'Worst main-thread JS+WebGL frame work duration in ms.',
@@ -2089,6 +2457,8 @@ export function buildAgentReport({
       onlyPops: !!filters.onlyPops,
       onlyTierChanges: !!filters.onlyTierChanges,
       onlyBlurry: !!filters.onlyBlurry,
+      onlyGhosting: !!filters.onlyGhosting,
+      onlyAnomalies: !!filters.onlyAnomalies,
       onlyIssues: !!filters.onlyIssues,
       top: topN,
       recent: recentN,
@@ -2101,12 +2471,21 @@ export function buildAgentReport({
       tierChangedEpisodes: k.tierChangedEpisodes || 0,
       softEpisodes: k.softEpisodes || 0,
       blurryEpisodes: k.blurryEpisodes || 0,
+      ghostedEpisodes: k.ghostedEpisodes || 0,
+      severeGhostEpisodes: k.severeGhostEpisodes || 0,
+      anomalyEpisodes: k.anomalyEpisodes || 0,
       skippedPct: k.skippedPct || 0,
       totalSkips: k.totalSkips || 0,
       totalPops: k.totalPops || 0,
       totalTierChanges: k.totalTierChanges || 0,
+      totalAnomalies: k.totalAnomalies || 0,
+      totalBlankFrames: k.totalBlankFrames || 0,
       maxPopScore: k.maxPopScore || 0,
+      maxGhostScore: k.maxGhostScore || 0,
+      maxGhostStepPx: k.maxGhostStepPx || 0,
       worstPpt: k.worstPpt ?? null,
+      worstCenterBlurRatio: k.worstCenterBlurRatio ?? null,
+      anomalyKinds: k.anomalyKinds || {},
       totalFrames: k.totalFrames || 0,
       skipRatePer1kFrames: k.skipRatePer1kFrames || 0,
       popRatePer1kFrames: k.popRatePer1kFrames || 0,
@@ -2213,6 +2592,8 @@ export function buildAgentReport({
     worstEpisodes: worstEpisodes.slice(0, topN).map((ep) => formatAgentEpisode(ep, cleanBase)),
     recentSkippedEpisodes: recentSkippedEpisodes.slice(0, recentN).map((ep) => formatAgentEpisode(ep, cleanBase)),
     worstPoppedEpisodes: worstPoppedEpisodes.slice(0, topN).map((ep) => formatAgentEpisode(ep, cleanBase)),
+    worstGhostEpisodes: worstGhostEpisodes.slice(0, topN).map((ep) => formatAgentEpisode(ep, cleanBase)),
+    recentAnomalyEpisodes: recentAnomalyEpisodes.slice(0, recentN).map((ep) => formatAgentEpisode(ep, cleanBase)),
     recentIssueEpisodes: recentIssueEpisodes.slice(0, recentN).map((ep) => formatAgentEpisode(ep, cleanBase)),
   };
 }
@@ -2221,6 +2602,7 @@ export function buildAgentReport({
 export function buildAgentMarkdown(report) {
   const k = report.kpis || {};
   const f = report.filters || {};
+  const anomKindStr = Object.entries(k.anomalyKinds || {}).map(([ak, av]) => `${ak}:${av}`).join(', ');
   const lines = [
     '# Fenchel–Nielsen Agent Performance Report',
     '',
@@ -2229,6 +2611,7 @@ export function buildAgentMarkdown(report) {
     `- **Generated:** \`${report.generatedAt}\` | **Window:** \`${f.window || '7d'}\`${f.deviceMatch ? ` | **deviceMatch:** \`${f.deviceMatch}\`` : ''}${f.device ? ` | **device:** \`${f.device}\`` : ''}${f.sig ? ` | **sig:** \`${f.sig}\`` : ''}${f.print ? ` | **print:** \`${f.print}\`` : ''}`,
     `- **Totals:** ${k.totalEpisodes} ops (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} smooth), **${k.totalSkips} skips** / ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips/1k**)`,
     `- **Pops & Quality:** **${k.totalPops || 0} pops** (${k.poppedEpisodes || 0} ops, maxScore=${k.maxPopScore || 0}), ${k.totalTierChanges || 0} tier shifts (${k.tierChangedEpisodes || 0} ops), ${k.softEpisodes || 0} soft / ${k.blurryEpisodes || 0} blurry ops`,
+    `- **Ghosting & Anomalies:** maxGhost=${k.maxGhostScore || 0} (step=${k.maxGhostStepPx || 0}px, ${k.ghostedEpisodes || 0} ghosted / ${k.severeGhostEpisodes || 0} severe ops), **${k.totalAnomalies || 0} anomalies** (${k.anomalyEpisodes || 0} ops, ${k.totalBlankFrames || 0} blank frames${anomKindStr ? `: ${anomKindStr}` : ''})`,
     `- **Worst Delays:** handover ${k.worstHandoverMs} ms · work ${k.worstFrameWorkMs} ms · interval ${k.worstIntervalMs} ms · shownLate ${k.worstShownLateMs} ms`,
   ];
 

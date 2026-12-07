@@ -3588,6 +3588,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
   D.blurInfo = () => lastDomainInfo || (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0, pxPerCss: 0 });
   D.lodInfo = () => ({ ...D.blurInfo(), patScale: lastPatScale });
+  D.kickGlProbe = () => (chainGL && typeof chainGL.kickPixelProbe === 'function' ? chainGL.kickPixelProbe() : false);
+  D.pollGlProbe = () => (chainGL && typeof chainGL.pollPixelProbe === 'function' ? chainGL.pollPixelProbe() : null);
+  D.hasGlProbePending = () => !!(chainGL && typeof chainGL.hasPixelProbePending === 'function' && chainGL.hasPixelProbePending());
+  D.isGlActive = () => !!(chainGL && typeof chainGL.isReady === 'function' && chainGL.isReady() && typeof chainGL.isActive === 'function' && chainGL.isActive());
   D.Rpx = () => { ensureSize(); return Rpx; };
   D.paintView = () => {
     ensureSize();

@@ -98,6 +98,30 @@ function makeMockStore() {
       totalPops: 1,
       popReadbacks: 24,
       maxPopScore: 0.28,
+      simPpt: 3.4,
+      ghostMax: 0.78,
+      ghostGrade: 'severe',
+      ghostStepPx: 12.4,
+      ghostCopies: 3.4,
+      mprtBlurPx: 12.4,
+      scrollVelPx: 744,
+      shutterCoveredPct: 0,
+      imgSharpness: 1.15,
+      centerSharpness: 0.03,
+      edgeSharpness: 0.08,
+      centerBlurRatio: 0.375,
+      lumaMean: 0.52,
+      lumaStd: 0.22,
+      flatFrac: 0.32,
+      whiteFrac: 0.31,
+      blackFrac: 0.05,
+      seamScore: 0.04,
+      blankFrames: 0,
+      viewSwitchMs: 140,
+      anomalyCount: 1,
+      anomalies: [
+        { tRelMs: 1300, kind: 'white-swath', severity: 'medium', whiteFrac: 0.31, flatFrac: 0.48 },
+      ],
       tierMin: 1,
       tierMax: 2,
       tierChanges: 1,
@@ -392,12 +416,15 @@ function makeMockStore() {
     const onlyPops = qs.get('onlyPops') === '1';
     const onlyTierChanges = qs.get('onlyTierChanges') === '1';
     const onlyBlurry = qs.get('onlyBlurry') === '1';
+    const onlyGhosting = qs.get('onlyGhosting') === '1';
+    const onlyAnomalies = qs.get('onlyAnomalies') === '1';
     const onlyIssues = qs.get('onlyIssues') === '1';
     const bucketFrom = qs.get('bucketFrom') ? Number(qs.get('bucketFrom')) : null;
     const bucketTo = qs.get('bucketTo') ? Number(qs.get('bucketTo')) : null;
     const session = qs.get('session') || '';
+    const sortParam = (qs.get('sort') || 'ts').toLowerCase();
 
-    return episodes.filter((ep) => {
+    const filtered = episodes.filter((ep) => {
       if (minTs && ep.ts < minTs) return false;
       if (dev && ep.deviceId !== dev) return false;
       if (host !== 'all' && ep.host !== host) return false;
@@ -408,12 +435,18 @@ function makeMockStore() {
       if (onlyPops && !((ep.pops || 0) > 0)) return false;
       if (onlyTierChanges && !((ep.tierChanges || 0) > 0)) return false;
       if (onlyBlurry && !['soft', 'blurry'].includes(ep.fidWorstGrade || ep.fidGrade || '')) return false;
-      if (onlyIssues && !(ep.skips > 0 || (ep.pops || 0) > 0 || (ep.tierChanges || 0) > 0 || ['soft', 'blurry'].includes(ep.fidWorstGrade || ep.fidGrade || ''))) return false;
+      if (onlyGhosting && !((ep.ghostMax || 0) >= 0.40)) return false;
+      if (onlyAnomalies && !((ep.anomalyCount || 0) > 0 || (ep.blankFrames || 0) > 0)) return false;
+      if (onlyIssues && !(ep.skips > 0 || (ep.pops || 0) > 0 || (ep.tierChanges || 0) > 0 || ['soft', 'blurry'].includes(ep.fidWorstGrade || ep.fidGrade || '') || (ep.ghostMax || 0) >= 0.40 || (ep.anomalyCount || 0) > 0 || (ep.blankFrames || 0) > 0)) return false;
       if (bucketFrom !== null && ep.ts < bucketFrom) return false;
       if (bucketTo !== null && ep.ts > bucketTo) return false;
       if (session && ep.sessionId !== session) return false;
       return true;
     }).map(enrichEpisode);
+    if (sortParam === 'pops') filtered.sort((a, b) => (b.pops || 0) - (a.pops || 0) || b.ts - a.ts);
+    else if (sortParam === 'ghost') filtered.sort((a, b) => (b.ghostMax || 0) - (a.ghostMax || 0) || b.ts - a.ts);
+    else if (sortParam === 'anomalies') filtered.sort((a, b) => (b.anomalyCount || 0) - (a.anomalyCount || 0) || b.ts - a.ts);
+    return filtered;
   }
 
   function buildSummary(qs) {
@@ -428,6 +461,19 @@ function makeMockStore() {
     const tierChangedEpisodes = list.filter((e) => (e.tierChanges || 0) > 0).length;
     const softEpisodes = list.filter((e) => (e.fidWorstGrade || e.fidGrade) === 'soft').length;
     const blurryEpisodes = list.filter((e) => (e.fidWorstGrade || e.fidGrade) === 'blurry').length;
+    const ghostedEpisodes = list.filter((e) => (e.ghostMax || 0) >= 0.40).length;
+    const severeGhostEpisodes = list.filter((e) => (e.ghostMax || 0) >= 0.70).length;
+    const anomalyEpisodes = list.filter((e) => (e.anomalyCount || 0) > 0 || (e.blankFrames || 0) > 0).length;
+    const totalAnomalies = list.reduce((a, e) => a + (e.anomalyCount || 0), 0);
+    const totalBlankFrames = list.reduce((a, e) => a + (e.blankFrames || 0), 0);
+    const maxGhostScore = Math.max(0, ...list.map((e) => e.ghostMax || 0));
+    const maxGhostStepPx = Math.max(0, ...list.map((e) => e.ghostStepPx || 0));
+    const anomalyKinds = {};
+    for (const e of list) {
+      for (const an of e.anomalies || []) {
+        if (an && an.kind) anomalyKinds[an.kind] = (anomalyKinds[an.kind] || 0) + 1;
+      }
+    }
     const totalPopReadbacks = list.reduce((a, e) => a + (e.popReadbacks || 0), 0);
     const maxPopScore = Math.max(0, ...list.map((e) => e.maxPopScore || 0));
     const ppts = list.map((e) => e.fidWorstPpt || e.fidPpt || 0).filter((v) => v > 0);
@@ -455,7 +501,11 @@ function makeMockStore() {
         skips: inB.reduce((a, e) => a + e.skips, 0),
         pops: inB.reduce((a, e) => a + (e.pops || 0), 0),
         tierChanges: inB.reduce((a, e) => a + (e.tierChanges || 0), 0),
+        anomalies: inB.reduce((a, e) => a + (e.anomalyCount || 0), 0),
+        blankFrames: inB.reduce((a, e) => a + (e.blankFrames || 0), 0),
+        ghostedEpisodes: inB.filter((e) => (e.ghostMax || 0) >= 0.40).length,
         maxPopScore: Math.max(0, ...inB.map((e) => e.maxPopScore || 0)),
+        maxGhostScore: Math.max(0, ...inB.map((e) => e.ghostMax || 0)),
         frames: inB.reduce((a, e) => a + e.frames, 0),
         maxDelayMs: Math.max(0, ...inB.map((e) => e.maxDelayMs)),
         maxHandoverMs: Math.max(0, ...inB.map((e) => e.handoverMaxMs)),
@@ -559,11 +609,19 @@ function makeMockStore() {
         tierChangedEpisodes,
         softEpisodes,
         blurryEpisodes,
+        ghostedEpisodes,
+        severeGhostEpisodes,
+        anomalyEpisodes,
         totalSkips,
         totalPops,
         totalTierChanges,
         totalPopReadbacks,
+        totalAnomalies,
+        totalBlankFrames,
         maxPopScore,
+        maxGhostScore,
+        maxGhostStepPx,
+        anomalyKinds,
         worstPpt,
         totalFrames,
         skipRatePer1kFrames,
@@ -719,6 +777,8 @@ async function run() {
     assert.equal(await page.textContent('#kpi-pops'), '1');
     assert.equal(await page.textContent('#kpi-quality'), '1 shifts');
     assert.equal(await page.textContent('#kpi-ops'), '4');
+    assert.ok((await page.textContent('#kpi-ghost')).includes('0.78 (severe)'));
+    assert.equal(await page.textContent('#kpi-anomalies'), '1');
     assert.ok((await page.textContent('#kpi-delay')).includes('33.4 ms'));
     assert.ok((await page.textContent('#kpi-devices')).includes('3 dev'));
 
@@ -767,6 +827,9 @@ async function run() {
     assert.ok((await page.textContent('#inspector-body')).includes('VISUAL POP (tier-change)'));
     assert.ok((await page.textContent('#inspector-body')).includes('NEAR-MISS POP (quality-switch)'));
     assert.ok((await page.textContent('#inspector-body')).includes('QUALITY SHIFT (tier)'));
+    assert.ok((await page.textContent('#inspector-body')).includes('Scroll Ghosting (Watson Window of Visibility)'));
+    assert.ok((await page.textContent('#inspector-body')).includes('Empirical Image Quality & Visual Anomalies'));
+    assert.ok((await page.textContent('#inspector-body')).includes('ANOMALY (white-swath'));
     assert.ok((await page.textContent('#inspector-subtitle')).includes('testbuild@20261207'));
 
     const inspectorShot = path.join(SCREENSHOT_DIR, 'dashboard-inspector.png');
@@ -782,6 +845,10 @@ async function run() {
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
     await page.click('[data-scope="tiers"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
+    await page.click('[data-scope="ghost"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
+    await page.click('[data-scope="anomalies"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
     await page.click('[data-scope="issues"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '2');
     await page.click('[data-only-skips="0"]');
@@ -790,6 +857,10 @@ async function run() {
     // Verify new sort options in Operations tab
     await page.click('[data-tab="operations"]');
     await page.selectOption('#ops-sort', 'pops');
+    await page.waitForFunction(() => document.querySelector('#tab-panel-operations tbody tr')?.dataset?.inspectId === '101');
+    await page.selectOption('#ops-sort', 'ghost');
+    await page.waitForFunction(() => document.querySelector('#tab-panel-operations tbody tr')?.dataset?.inspectId === '101');
+    await page.selectOption('#ops-sort', 'anomalies');
     await page.waitForFunction(() => document.querySelector('#tab-panel-operations tbody tr')?.dataset?.inspectId === '101');
     await page.selectOption('#ops-sort', 'ts');
 

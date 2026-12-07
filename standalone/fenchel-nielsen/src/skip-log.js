@@ -21,9 +21,11 @@ const MAX_SKIP_EVENTS = 12;
 const MAX_POP_EVENTS = 16;
 const MAX_NEAR_MISS_POPS = 8;
 const MAX_TIER_EVENTS = 24;
+const MAX_ANOMALIES = 16;
 const MAX_SLOW_NOTES = 4;
 const MAX_TOP_STAGES = 6;
 const GRADE_RANK = { sharp: 0, soft: 1, blurry: 2 };
+const GHOST_RANK = { none: 0, mild: 1, moderate: 2, severe: 3 };
 const AUTO_HOST_RE = /^(yaroslavvb\.github\.io|(?:[a-z0-9-]+\.)?spacesheep\.(?:dev|app))$/i;
 
 function safeStorageGet(storage, key) {
@@ -462,6 +464,9 @@ export function createSkipLogger(deps = {}) {
   let lastReportedPopSeq = -1;
   let lastReportedNearIdx = 0;
   let lastReportedNearSeq = -1;
+  let lastReportedAnomIdx = 0;
+  let lastReportedAnomSeq = -1;
+  let lastReportedGhostSerial = -1;
   let lastReportedReadbacks = 0;
   let episodeStartMs = now();
   let episodeStartPerfMs = perfNow();
@@ -482,6 +487,7 @@ export function createSkipLogger(deps = {}) {
   let episodeTierMax = null;
   let episodeWorstGrade = 'sharp';
   let episodeWorstPpt = null;
+  let episodeViewSwitchMs = 0;
   let episodeLongTasks = 0;
   let episodeMaxLongTaskMs = 0;
   let episodeJsErrors = 0;
@@ -884,6 +890,28 @@ export function createSkipLogger(deps = {}) {
     return list.slice(startIdx);
   }
 
+  function sliceNewAnomalies(list) {
+    if (!Array.isArray(list) || list.length === 0) return [];
+    const hasSeq = list[0] && typeof list[0].seq === 'number';
+    if (hasSeq) {
+      const out = [];
+      let maxSeq = lastReportedAnomSeq;
+      for (let i = 0; i < list.length; i++) {
+        const ev = list[i];
+        if (ev && ev.seq > lastReportedAnomSeq) {
+          out.push(ev);
+          if (ev.seq > maxSeq) maxSeq = ev.seq;
+        }
+      }
+      lastReportedAnomSeq = maxSeq;
+      lastReportedAnomIdx = list.length;
+      return out;
+    }
+    const startIdx = lastReportedAnomIdx <= list.length ? lastReportedAnomIdx : 0;
+    lastReportedAnomIdx = list.length;
+    return list.slice(startIdx);
+  }
+
   function syncCursors(st, fid = null) {
     if (st) {
       lastReportedSkips = Number(st.skips) || 0;
@@ -908,6 +936,16 @@ export function createSkipLogger(deps = {}) {
       lastReportedNearIdx = nears.length;
       lastReportedNearSeq = nears.length && typeof nears[nears.length - 1].seq === 'number'
         ? nears[nears.length - 1].seq : -1;
+      const anoms = Array.isArray(fid.anomalies) ? fid.anomalies : [];
+      lastReportedAnomIdx = anoms.length;
+      lastReportedAnomSeq = anoms.length && typeof anoms[anoms.length - 1].seq === 'number'
+        ? anoms[anoms.length - 1].seq : -1;
+    }
+    if (typeof deps.getGhostWindowMax === 'function') {
+      try {
+        const gw = deps.getGhostWindowMax(lastReportedGhostSerial);
+        if (gw && Number.isFinite(gw.serial)) lastReportedGhostSerial = gw.serial;
+      } catch { /* ignore */ }
     }
     if (typeof deps.getSyncWindowMax === 'function') {
       try {
@@ -929,6 +967,7 @@ export function createSkipLogger(deps = {}) {
     episodeTierMax = Number.isFinite(vNow.tier) ? vNow.tier : null;
     episodeWorstGrade = 'sharp';
     episodeWorstPpt = null;
+    episodeViewSwitchMs = 0;
     episodeLongTasks = 0;
     episodeMaxLongTaskMs = 0;
     episodeJsErrors = 0;
@@ -1003,8 +1042,9 @@ export function createSkipLogger(deps = {}) {
     currentView = liveView;
     const actions = activeActionsList(tNow, view);
     const hasActionsOrTrace = actions.length > 0 || episodeTrace.length > 0 || episodeTierEvents.length > 0 || deltaPops > 0;
+    const hasNewAnom = fid && Array.isArray(fid.anomalies) && fid.anomalies.length > lastReportedAnomIdx;
 
-    if (deltaSkips <= 0 && deltaPops <= 0 && episodeTierEvents.length === 0 && deltaFrames < 10 && !hasActionsOrTrace) {
+    if (deltaSkips <= 0 && deltaPops <= 0 && episodeTierEvents.length === 0 && !hasNewAnom && deltaFrames < 10 && !hasActionsOrTrace) {
       return null;
     }
 
@@ -1208,6 +1248,64 @@ export function createSkipLogger(deps = {}) {
     const tierMax = episodeTierMax === null ? tierVal : Math.max(episodeTierMax, tierVal);
     const tierEventsOut = episodeTierEvents.slice(0, MAX_TIER_EVENTS);
 
+    const newAnomsRaw = fid ? sliceNewAnomalies(fid.anomalies) : [];
+    const anomaliesOut = [];
+    for (let i = 0; i < newAnomsRaw.length && anomaliesOut.length < MAX_ANOMALIES; i++) {
+      const an = newAnomsRaw[i];
+      if (!an) continue;
+      const tRelMs = relMsFromEventTime(an.t);
+      anomaliesOut.push({
+        ...an,
+        tRelMs,
+        ts: Math.round(episodeStartMs + tRelMs),
+        kind: String(an.kind || 'anomaly').slice(0, 48),
+        severity: String(an.severity || 'medium').slice(0, 16),
+      });
+    }
+    const durationMsNow = Math.max(0, Math.round(tNow - episodeStartMs));
+    if (tierEventsOut.length >= 4 && durationMsNow <= 6000 && anomaliesOut.length < MAX_ANOMALIES && !anomaliesOut.some((a) => a.kind === 'drs-thrash')) {
+      anomaliesOut.push({
+        tRelMs: durationMsNow,
+        ts: Math.round(tNow),
+        kind: 'drs-thrash',
+        severity: 'medium',
+        tierChanges: tierEventsOut.length,
+        durationMs: durationMsNow,
+      });
+    }
+
+    let gw = null;
+    if (typeof deps.getGhostWindowMax === 'function') {
+      try {
+        gw = deps.getGhostWindowMax(lastReportedGhostSerial);
+        if (gw && Number.isFinite(gw.serial)) lastReportedGhostSerial = gw.serial;
+      } catch { gw = null; }
+    }
+    const fidGhost = fid && fid.ghost ? fid.ghost : null;
+    const useGhost = (gw && gw.samples > 0) ? gw : fidGhost;
+    const ghostMax = round3(useGhost ? (useGhost.maxScore ?? useGhost.score ?? 0) : 0);
+    const ghostGrade = String((useGhost && useGhost.grade) || (ghostMax >= 0.70 ? 'severe' : ghostMax >= 0.40 ? 'moderate' : ghostMax >= 0.15 ? 'mild' : 'none')).slice(0, 16);
+    const ghostStepPx = round2(useGhost ? (useGhost.stepPx ?? 0) : 0);
+    const ghostCopies = round2(useGhost ? (useGhost.copies ?? 1) : 1);
+    const mprtBlurPx = round2(useGhost ? (useGhost.mprtBlurPx ?? 0) : 0);
+    const scrollVelPx = round1(useGhost ? (useGhost.scrollVelPx ?? 0) : 0);
+    const shutterCoveredPct = Math.round(useGhost && Number.isFinite(useGhost.shutterCoveredPct) ? useGhost.shutterCoveredPct : 100);
+
+    const sp = fid && fid.spatial ? fid.spatial : null;
+    const imgSharpness = round3(sp && sp.valid ? sp.imgSharpness : 0);
+    const centerSharpness = round3(sp && sp.valid ? sp.centerSharpness : 0);
+    const edgeSharpness = round3(sp && sp.valid ? sp.edgeSharpness : 0);
+    const centerBlurRatio = round3(sp && sp.valid ? sp.centerBlurRatio : 1);
+    const lumaMean = round3(sp && sp.valid ? sp.lumaMean : 0);
+    const lumaStd = round3(sp && sp.valid ? sp.lumaStd : 0);
+    const flatFrac = round3(sp && sp.valid ? sp.flatFrac : 0);
+    const whiteFrac = round3(sp && sp.valid ? sp.whiteFrac : 0);
+    const blackFrac = round3(sp && sp.valid ? sp.blackFrac : 0);
+    const seamScore = round3(sp && sp.valid ? sp.seamScore : 0);
+    const blankFrames = fid && Number.isFinite(fid.blankFrames) ? Math.round(fid.blankFrames) : 0;
+    const viewSwitchMs = round1(episodeViewSwitchMs);
+    const anomalyCount = anomaliesOut.length;
+
     const fidGrade = (fid && fid.grade) || 'sharp';
     const fidWorstGrade = (GRADE_RANK[episodeWorstGrade] || 0) >= (GRADE_RANK[fidGrade] || 0)
       ? episodeWorstGrade : fidGrade;
@@ -1231,6 +1329,7 @@ export function createSkipLogger(deps = {}) {
       ppt: fidPpt,
       pptEma: fid && Number.isFinite(fid.pptEma) ? round2(fid.pptEma) : null,
       worstPpt: fidWorstPpt,
+      simPpt: fid && Number.isFinite(fid.simPpt) ? round2(fid.simPpt) : null,
       simRes,
       dyeRes,
       drsScale,
@@ -1248,12 +1347,38 @@ export function createSkipLogger(deps = {}) {
       maxDHF: maxPopDHF,
       maxDFine: maxPopDFine,
       nearMissPops,
+      ghostMax,
+      ghostGrade,
+      ghostStepPx,
+      ghostCopies,
+      mprtBlurPx,
+      scrollVelPx,
+      shutterCoveredPct,
+      imgSharpness,
+      centerSharpness,
+      edgeSharpness,
+      centerBlurRatio,
+      lumaMean,
+      lumaStd,
+      flatFrac,
+      whiteFrac,
+      blackFrac,
+      seamScore,
+      blankFrames,
+      viewSwitchMs,
+      anomalyCount,
     };
 
     if (deltaPops > 0) addSlowNote(`pop:${deltaPops} max=${maxPopScore}`);
     if (tierEventsOut.length > 0) addSlowNote(`tier:${tierMin}->${tierMax} (${tierEventsOut.length})`);
     if (fidWorstGrade === 'soft' || fidWorstGrade === 'blurry') {
       addSlowNote(`fid:${fidWorstGrade}${fidWorstPpt ? ` ppt=${fidWorstPpt}` : ''}`);
+    }
+    if ((GHOST_RANK[ghostGrade] || 0) >= 2) {
+      addSlowNote(`ghost:${ghostGrade} ${ghostStepPx}px`);
+    }
+    for (let i = 0; i < anomaliesOut.length && slowNotes.length < MAX_SLOW_NOTES; i++) {
+      addSlowNote(`anom:${anomaliesOut[i].kind}`);
     }
 
     const pacerDiv = pacer && Number.isFinite(pacer.div) ? Math.round(pacer.div) : 1;
@@ -1334,6 +1459,27 @@ export function createSkipLogger(deps = {}) {
       canvasPx,
       displayFilter,
       bloomLevels,
+      ghostMax,
+      ghostGrade,
+      ghostStepPx,
+      ghostCopies,
+      mprtBlurPx,
+      scrollVelPx,
+      shutterCoveredPct,
+      imgSharpness,
+      centerSharpness,
+      edgeSharpness,
+      centerBlurRatio,
+      lumaMean,
+      lumaStd,
+      flatFrac,
+      whiteFrac,
+      blackFrac,
+      seamScore,
+      blankFrames,
+      viewSwitchMs,
+      anomalyCount,
+      anomalies: anomaliesOut,
       fidelity: fidelitySummary,
       diagnostics,
       by,
@@ -1415,6 +1561,20 @@ export function createSkipLogger(deps = {}) {
     updateEpisodeFidelityExtremes(snapshotFidelity());
     scheduleFlush();
     armPeriodic();
+  }
+
+  function onAnomalyChanged() {
+    currentView = snapshotView();
+    noteActivity();
+    scheduleFlush();
+    armPeriodic();
+  }
+
+  function recordViewSwitchMs(ms) {
+    const v = Number(ms);
+    if (Number.isFinite(v) && v >= 0) {
+      episodeViewSwitchMs = Math.max(episodeViewSwitchMs, v);
+    }
   }
 
   function recordTierChange(ev = {}) {
@@ -1534,6 +1694,9 @@ export function createSkipLogger(deps = {}) {
     lastReportedPopSeq = -1;
     lastReportedNearIdx = 0;
     lastReportedNearSeq = -1;
+    lastReportedAnomIdx = 0;
+    lastReportedAnomSeq = -1;
+    lastReportedGhostSerial = -1;
     resetEpisodeWindow(safeGetAddressHash());
   }
 
@@ -1852,7 +2015,9 @@ export function createSkipLogger(deps = {}) {
     recordAction,
     onSkipsChanged,
     onPopsChanged,
+    onAnomalyChanged,
     recordTierChange,
+    recordViewSwitchMs,
     recordMarker,
     onMotionEnd,
     onViewChange,
@@ -1888,6 +2053,7 @@ export function createSkipLogger(deps = {}) {
       getDeviceId: () => deviceId,
       getSessionId: () => sessionId,
       recordAction,
+      recordViewSwitchMs,
     }),
   };
 }

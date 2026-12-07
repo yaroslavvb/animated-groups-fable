@@ -3552,29 +3552,32 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             lastSceneTex = bp.sceneTex();
           }
           const sChildActive = !!(sphereChildOn && sphereZoomGL && sphereZoomGL.isActive() && sphereZoomGL.blendWeight() > 0.15);
-          const fidelityGridS = sChildActive
-            ? computeViewportPptGrid(currentDomain, chart, {
-                W,
-                H,
-                zoom,
-                dpr: 1.0,
-                dyeRes: 2 * SPHERE_DYE_FACE_RES,
-                peircePan: picToDom && picToDom.peircePan,
-                view: picToDom && picToDom.view,
-                sphereChild: {
+          const fidelityGridS = computeViewportPptGrid(currentDomain, chart, {
+            W,
+            H,
+            zoom,
+            dpr: curDpr,
+            dyeRes: 2 * SPHERE_DYE_FACE_RES,
+            peircePan: picToDom && picToDom.peircePan,
+            view: picToDom && picToDom.view,
+            sphereChild: sChildActive
+              ? {
                   active: true,
                   B: lastViewS ? lastViewS.B : spPlan.B,
                   halfR: sphereZoomGL.halfR(),
                   dyeRes: sphereZoomGL.dyeRes,
                   blendWeight: sphereZoomGL.blendWeight(),
-                },
-              })
-            : parentGridS;
+                }
+              : null,
+          });
           const sFilterName = useBilinear ? 'bilinear' : 'catmull';
           const sEffBloom = bloomActive ? bloomLevels : 0;
           const sChildBlend = (sChildActive && sphereZoomGL && typeof sphereZoomGL.blendWeight === 'function')
             ? sphereZoomGL.blendWeight()
             : 0;
+          const sDyeRes = 2 * SPHERE_DYE_FACE_RES;
+          const sSimRes = sg.simFaceRes || SPHERE_SIM_FACE_RES;
+          const sSimPpt = fidelityGridS.worstPpt * (sDyeRes / Math.max(32, sSimRes));
           if (renderCount >= 2 && prevRenderInfo.domainSeq === domainSeq) {
             const prevArea = prevRenderInfo.wPx * prevRenderInfo.hPx;
             const curArea = wPx * hPx;
@@ -3601,11 +3604,27 @@ export function createFluidGL(overlayCanvas, opts = {}) {
                 abrupt: false,
               });
             }
+            if (!prevRenderInfo.childActive && sChildActive && !pendingTransitions.some((x) => x && x.kind === 'child-init')) {
+              pendingTransitions.push({
+                kind: 'child-init',
+                tier: tierR,
+                prevBlend: +prevRenderInfo.childBlend.toFixed(3),
+                toBlend: +sChildBlend.toFixed(3),
+                abrupt: false,
+              });
+            } else if (prevRenderInfo.childActive && !sChildActive && !pendingTransitions.some((x) => x && x.kind === 'child-drop')) {
+              pendingTransitions.push({
+                kind: 'child-drop',
+                tier: tierR,
+                prevBlend: +prevRenderInfo.childBlend.toFixed(3),
+                abrupt: false,
+              });
+            }
           }
           prevRenderInfo.W = W; prevRenderInfo.H = H;
           prevRenderInfo.wPx = wPx; prevRenderInfo.hPx = hPx;
-          prevRenderInfo.dyeRes = 2 * SPHERE_DYE_FACE_RES;
-          prevRenderInfo.simRes = sg.simFaceRes || SPHERE_SIM_FACE_RES;
+          prevRenderInfo.dyeRes = sDyeRes;
+          prevRenderInfo.simRes = sSimRes;
           prevRenderInfo.tier = tierR;
           prevRenderInfo.displayFilter = sFilterName;
           prevRenderInfo.bloomLevels = sEffBloom;
@@ -3618,8 +3637,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             ppt: fidelityGridS.worstPpt,
             centerPpt: fidelityGridS.centerPpt,
             worstPpt: fidelityGridS.worstPpt,
-            simRes: sg.simFaceRes || SPHERE_SIM_FACE_RES,
-            dyeRes: 2 * SPHERE_DYE_FACE_RES,
+            simPpt: sSimPpt,
+            simRes: sSimRes,
+            dyeRes: sDyeRes,
             drsScale: activeDrs,
             canvasW: wPx,
             canvasH: hPx,
@@ -4583,6 +4603,22 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               abrupt: false,
             });
           }
+          if (!prevRenderInfo.childActive && fidelityChildActive && !pendingTransitions.some((x) => x && x.kind === 'child-init')) {
+            pendingTransitions.push({
+              kind: 'child-init',
+              tier: tierR,
+              prevBlend: +prevRenderInfo.childBlend.toFixed(3),
+              toBlend: +curChildBlend.toFixed(3),
+              abrupt: false,
+            });
+          } else if (prevRenderInfo.childActive && !fidelityChildActive && !pendingTransitions.some((x) => x && x.kind === 'child-drop')) {
+            pendingTransitions.push({
+              kind: 'child-drop',
+              tier: tierR,
+              prevBlend: +prevRenderInfo.childBlend.toFixed(3),
+              abrupt: false,
+            });
+          }
         }
         prevRenderInfo.W = W; prevRenderInfo.H = H;
         prevRenderInfo.wPx = wPx; prevRenderInfo.hPx = hPx;
@@ -4600,6 +4636,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           ppt: fidelityPpt,
           centerPpt: fidelityCenterPpt,
           worstPpt: fidelityWorstPpt,
+          simPpt: fidelityWorstPpt * (DYE_RES / Math.max(32, SIM_RES)),
           simRes: SIM_RES,
           dyeRes: DYE_RES,
           drsScale: activeDrs,

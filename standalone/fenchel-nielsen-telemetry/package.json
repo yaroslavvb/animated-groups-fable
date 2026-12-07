@@ -9,6 +9,8 @@
     "db:init": "wrangler d1 execute fn-telemetry-db --remote --file=schema.sql",
     "db:init:local": "wrangler d1 execute fn-telemetry-db --local --file=schema.sql",
     "db:migrate": "wrangler d1 execute fn-telemetry-db --remote --file=migrations/001_troubleshooting_metrics.sql",
-    "db:migrate:local": "wrangler d1 execute fn-telemetry-db --local --file=migrations/001_troubleshooting_metrics.sql"
+    "db:migrate:local": "wrangler d1 execute fn-telemetry-db --local --file=migrations/001_troubleshooting_metrics.sql",
+    "db:migrate:002": "wrangler d1 execute fn-telemetry-db --remote --file=migrations/002_ghosting_and_anomalies.sql",
+    "db:migrate:002:local": "wrangler d1 execute fn-telemetry-db --local --file=migrations/002_ghosting_and_anomalies.sql"
   }
 }

@@ -473,16 +473,11 @@
     /* KPI Grid */
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px;
       min-width: 0;
     }
-    @media (max-width: 1200px) {
-      .kpi-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-      }
-    }
-    @media (max-width: 640px) {
+    @media (max-width: 960px) {
       .kpi-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
@@ -567,8 +562,21 @@
       border-color: var(--tier-border);
       color: var(--tier);
     }
+    .badge-anom {
+      background: var(--crit-bg);
+      border-color: var(--crit-border);
+      color: var(--crit);
+    }
+    .badge-ghost {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn);
+    }
     .sev-pop {
       color: var(--pop);
+    }
+    .sev-anom {
+      color: var(--crit);
     }
     .grade-sharp {
       color: var(--ok);
@@ -994,6 +1002,10 @@
       background: var(--tier-bg);
       border-color: var(--tier-border);
     }
+    .trace-item.is-anomaly {
+      background: var(--crit-bg);
+      border-color: var(--crit-border);
+    }
     .trace-item.is-near {
       background: var(--card-2);
       border-color: var(--pop-border);
@@ -1157,6 +1169,8 @@
             <button class="pill" type="button" data-scope="pops">Only Pops</button>
             <button class="pill" type="button" data-scope="tiers">Tier Changed</button>
             <button class="pill" type="button" data-scope="blurry">Soft/Blurry</button>
+            <button class="pill" type="button" data-scope="ghost">Ghosting</button>
+            <button class="pill" type="button" data-scope="anomalies">Anomalies</button>
           </div>
         </div>
       </div>
@@ -1223,6 +1237,16 @@
         <div id="kpi-devices" class="kpi-val num">—</div>
         <div id="kpi-devices-sub" class="kpi-sub">—</div>
       </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Scroll Ghosting</div>
+        <div id="kpi-ghost" class="kpi-val num">—</div>
+        <div id="kpi-ghost-sub" class="kpi-sub">Watson Window of Visibility</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Visual Anomalies</div>
+        <div id="kpi-anomalies" class="kpi-val num">—</div>
+        <div id="kpi-anomalies-sub" class="kpi-sub">Blanks, white swaths &amp; seams</div>
+      </div>
     </section>
 
     <section class="panel" aria-label="Timeline Chart">
@@ -1236,6 +1260,7 @@
           <span class="legend-item"><span class="swatch" style="background:var(--warn)"></span>1–3 skips</span>
           <span class="legend-item"><span class="swatch" style="background:var(--crit)"></span>4+ skips</span>
           <span class="legend-item"><span class="swatch" style="background:var(--pop); transform:rotate(45deg)"></span>Visual Pops</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--crit); border-radius:2px"></span>Anomalies</span>
           <span class="legend-item"><span class="swatch" style="background:var(--tier); border-radius:99px"></span>Tier Shifts</span>
           <span class="legend-item"><span class="swatch" style="background:var(--info); border-radius:99px"></span>Peak Delay (ms)</span>
         </div>
@@ -1271,6 +1296,8 @@
             <option value="pops">Most pops</option>
             <option value="popscore">Highest pop score</option>
             <option value="tierchanges">Most tier shifts</option>
+            <option value="ghost">Worst ghosting</option>
+            <option value="anomalies">Most anomalies</option>
             <option value="delay">Worst delay</option>
           </select>
         </div>
@@ -1432,11 +1459,13 @@
 
     function scopeLabel(scope) {
       const m = {
-        issues: 'Issues (skips/pops/tiers/blur)',
+        issues: 'Issues (skips/pops/tiers/blur/ghost/anom)',
         skips: 'Only Skips',
         pops: 'Only Pops',
         tiers: 'Tier Changed',
         blurry: 'Soft/Blurry',
+        ghost: 'Ghosting',
+        anomalies: 'Anomalies',
       };
       return m[scope] || scope;
     }
@@ -1600,6 +1629,8 @@
       else if (state.scope === 'pops') p.set('onlyPops', '1');
       else if (state.scope === 'tiers') p.set('onlyTierChanges', '1');
       else if (state.scope === 'blurry') p.set('onlyBlurry', '1');
+      else if (state.scope === 'ghost') p.set('onlyGhosting', '1');
+      else if (state.scope === 'anomalies') p.set('onlyAnomalies', '1');
       else if (state.scope === 'issues') p.set('onlyIssues', '1');
       if (state.bucketFrom !== null) p.set('bucketFrom', String(state.bucketFrom));
       if (state.bucketTo !== null) p.set('bucketTo', String(state.bucketTo));
@@ -1845,6 +1876,29 @@
       $('kpi-devices-sub').textContent = state.device
         ? `Filtered: ${deviceLabelOf((state.summary?.devices || []).find((d) => (d.deviceId || d.device_id) === state.device) || { deviceId: state.device })}`
         : `Across all hosts`;
+
+      const maxGhost = num(k.maxGhostScore);
+      const maxGhostStep = num(k.maxGhostStepPx);
+      const ghostOps = num(k.ghostedEpisodes);
+      const severeGhostOps = num(k.severeGhostEpisodes);
+      const ghostGradeTop = maxGhost >= 0.70 ? 'severe' : maxGhost >= 0.40 ? 'moderate' : maxGhost >= 0.15 ? 'mild' : 'none';
+      const ghostSev = maxGhost >= 0.70 ? 'crit' : maxGhost >= 0.40 ? 'warn' : 'ok';
+      $('kpi-ghost').textContent = `${maxGhost.toFixed(2)} (${ghostGradeTop})`;
+      $('kpi-ghost').className = `kpi-val num ${sevClass(ghostSev)}`;
+      $('kpi-ghost-sub').innerHTML = `step <b class="num">${maxGhostStep.toFixed(1)}px</b> · <b class="num">${fmtNum(ghostOps)}</b> ghost ops${severeGhostOps > 0 ? ` (<span class="sev-crit">${fmtNum(severeGhostOps)} severe</span>)` : ''}`;
+
+      const totalAnom = num(k.totalAnomalies);
+      const anomOps = num(k.anomalyEpisodes);
+      const blankFr = num(k.totalBlankFrames);
+      const anomKindsTop = Object.entries(k.anomalyKinds || {})
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 2)
+        .map(([ak, av]) => `${ak}:${av}`)
+        .join(' · ');
+      const anomSev = totalAnom > 0 || blankFr > 0 ? 'crit' : 'ok';
+      $('kpi-anomalies').textContent = fmtNum(totalAnom);
+      $('kpi-anomalies').className = `kpi-val num ${sevClass(anomSev)}`;
+      $('kpi-anomalies-sub').innerHTML = `${fmtNum(anomOps)} ops · <b class="num">${fmtNum(blankFr)}</b> blank fr${anomKindsTop ? ` · ${esc(anomKindsTop)}` : ''}`;
     }
 
     function renderTimeline() {
@@ -1926,6 +1980,12 @@
         if (tierChanges > 0) {
           const ty = padT + plotH - 5;
           markersOut += `<circle cx="${cx.toFixed(1)}" cy="${ty.toFixed(1)}" r="3.4" fill="var(--tier)" stroke="var(--bg-elev)" stroke-width="1.2" pointer-events="none"/>`;
+        }
+        const anomCnt = num(b.anomalies);
+        const blankCnt = num(b.blankFrames);
+        if (anomCnt > 0 || blankCnt > 0) {
+          const ay = padT + 6;
+          markersOut += `<polygon points="${cx.toFixed(1)},${(ay - 4).toFixed(1)} ${(cx + 4.2).toFixed(1)},${(ay + 3.5).toFixed(1)} ${(cx - 4.2).toFixed(1)},${(ay + 3.5).toFixed(1)}" fill="var(--crit)" stroke="var(--bg-elev)" stroke-width="1" pointer-events="none"/>`;
         }
 
         const py = padT + plotH * (1 - delay / maxDelay);
@@ -2040,6 +2100,8 @@
         const qualParts = [];
         if (tierChanges > 0) qualParts.push(`<span class="badge badge-tier">${fmtNum(tierChanges)}t</span>`);
         if (worstPpt) qualParts.push(`<span class="mono" style="font-size:11.5px;">${worstPpt.toFixed(2)}ppt</span>`);
+        if (num(g.totalAnomalies) > 0) qualParts.push(`<span class="badge badge-anom">${fmtNum(g.totalAnomalies)} anom</span>`);
+        if (num(g.maxGhostScore) >= 0.40) qualParts.push(`<span class="badge badge-ghost">ghost ${num(g.maxGhostScore).toFixed(2)}</span>`);
 
         return `
           <tr>
@@ -2160,6 +2222,8 @@
                 <span>${esc(tStr)}</span>
                 ${tierChanges > 0 ? ` <span class="badge badge-tier">${fmtNum(tierChanges)}Δ</span>` : ''}
                 ${wGrade ? ` <span class="${gradeCssClass(wGrade)}">${esc(wGrade)}</span>` : ''}
+                ${num(ep.anomalyCount) > 0 ? ` <span class="badge badge-anom">${fmtNum(ep.anomalyCount)} anom</span>` : ''}
+                ${num(ep.ghostMax) >= 0.40 ? ` <span class="badge badge-ghost">g=${num(ep.ghostMax).toFixed(2)}</span>` : ''}
               </div>
               <div class="mono" style="font-size:11px; color:var(--muted);">${wPpt ? wPpt.toFixed(2) + 'ppt' : '—'}${dye ? ' · dye ' + dye : ''}${drs !== 1 ? ' · drs ' + drs.toFixed(2) : ''}</div>
             </td>
@@ -2376,10 +2440,12 @@
       const badgeParts = [];
       badgeParts.push(skips === 0 ? '0 skips' : `${skips} skips`);
       if (pops > 0) badgeParts.push(`${pops} pops`);
+      if (num(ep.anomalyCount) > 0) badgeParts.push(`${num(ep.anomalyCount)} anom`);
+      if (num(ep.ghostMax) >= 0.40) badgeParts.push(`ghost ${num(ep.ghostMax).toFixed(2)}`);
       if (tierChanges > 0) badgeParts.push(`${tierChanges} tiers`);
       $('inspector-title').textContent = `Episode #${id} · ${ep.sig || '?'} · ${ep.print || '?'}`;
       $('inspector-badge').textContent = badgeParts.join(' · ');
-      $('inspector-badge').className = `badge ${pops > 0 && skips === 0 ? 'badge-pop' : badgeClass(sev)}`;
+      $('inspector-badge').className = `badge ${num(ep.anomalyCount) > 0 ? 'badge-anom' : (pops > 0 && skips === 0 ? 'badge-pop' : badgeClass(sev))}`;
       $('inspector-subtitle').innerHTML = `
         <span class="mono">${esc(startBaseTs ? `${fmtTimeMs(startBaseTs)} → ${fmtTimeMs(ep.ts)}` : fmtTimeMs(ep.ts))}</span> ·
         <span>${esc(fmtDuration(ep.durationMs))}</span> ·
@@ -2436,6 +2502,11 @@
       for (const nm of nearMisses) {
         const t = num(nm.tRelMs ?? nm.t, 0);
         merged.push({ type: 'near', t, item: nm });
+      }
+      const epAnomalies = Array.isArray(ep.anomalies) ? ep.anomalies : [];
+      for (const an of epAnomalies) {
+        const t = num(an.tRelMs ?? an.t, 0);
+        merged.push({ type: 'anomaly', t, item: an });
       }
       merged.sort((a, b) => a.t - b.t);
 
@@ -2509,6 +2580,24 @@
             </div>
           `;
         }
+        if (entry.type === 'anomaly') {
+          const an = entry.item;
+          const parts = [];
+          for (const [ak, av] of Object.entries(an)) {
+            if (ak === 'tRelMs' || ak === 'ts' || ak === 't' || ak === 'seq' || ak === 'kind' || ak === 'severity') continue;
+            if (av === null || av === undefined || av === '') continue;
+            parts.push(`${ak}=${typeof av === 'number' ? Number(av.toFixed(3)) : av}`);
+          }
+          return `
+            <div class="trace-item is-anomaly">
+              ${wallClockCell(entry.t).replace('trace-time-col mono', 'trace-time-col mono sev-anom')}
+              <div>
+                <strong>ANOMALY (${esc(an.kind || 'anomaly')}${an.severity ? ` · ${esc(an.severity)}` : ''})</strong>
+                ${parts.length ? `<div class="mono" style="font-size:11.5px; color:var(--ink-2);">${esc(parts.join(' · '))}</div>` : ''}
+              </div>
+            </div>
+          `;
+        }
         const tr = entry.item;
         const op = tr.op || tr.action || 'event';
         let desc = '';
@@ -2567,6 +2656,30 @@
       const cGrade = ep.fidGrade || ep.fidelity?.grade || '—';
       const fidPpt = ep.fidPpt ?? ep.fidelity?.ppt;
       const fidWPpt = ep.fidWorstPpt ?? ep.fidelity?.worstPpt ?? fidPpt;
+      const simPpt = ep.simPpt ?? ep.fidelity?.simPpt ?? null;
+      const gScore = num(ep.ghostMax ?? ep.fidelity?.ghostMax);
+      const gGrade = ep.ghostGrade || ep.fidelity?.ghostGrade || (gScore >= 0.70 ? 'severe' : gScore >= 0.40 ? 'moderate' : gScore >= 0.15 ? 'mild' : 'none');
+      const gStep = num(ep.ghostStepPx ?? ep.fidelity?.ghostStepPx);
+      const gCopies = num(ep.ghostCopies ?? ep.fidelity?.ghostCopies, 1);
+      const gMprt = num(ep.mprtBlurPx ?? ep.fidelity?.mprtBlurPx);
+      const gVel = num(ep.scrollVelPx ?? ep.fidelity?.scrollVelPx);
+      const gShut = num(ep.shutterCoveredPct ?? ep.fidelity?.shutterCoveredPct, 100);
+      const gSev = gScore >= 0.70 ? 'crit' : gScore >= 0.40 ? 'warn' : 'ok';
+      const imgSharp = num(ep.imgSharpness ?? ep.fidelity?.imgSharpness);
+      const cSharp = num(ep.centerSharpness ?? ep.fidelity?.centerSharpness);
+      const eSharp = num(ep.edgeSharpness ?? ep.fidelity?.edgeSharpness);
+      const cBlurRatio = num(ep.centerBlurRatio ?? ep.fidelity?.centerBlurRatio, 1);
+      const lMean = num(ep.lumaMean ?? ep.fidelity?.lumaMean);
+      const lStd = num(ep.lumaStd ?? ep.fidelity?.lumaStd);
+      const fFrac = num(ep.flatFrac ?? ep.fidelity?.flatFrac);
+      const wFrac = num(ep.whiteFrac ?? ep.fidelity?.whiteFrac);
+      const bFrac = num(ep.blackFrac ?? ep.fidelity?.blackFrac);
+      const seamSc = num(ep.seamScore ?? ep.fidelity?.seamScore);
+      const bFrames = num(ep.blankFrames ?? ep.fidelity?.blankFrames);
+      const vSwitchMs = num(ep.viewSwitchMs ?? ep.fidelity?.viewSwitchMs);
+      const anomChipsHtml = epAnomalies.length
+        ? epAnomalies.map((an) => `<span class="badge badge-anom" title="+${Math.round(num(an.tRelMs ?? an.t))}ms">${esc(an.kind || 'anomaly')}${an.severity ? ` (${esc(an.severity)})` : ''}</span>`).join(' ')
+        : '<span style="color:var(--muted); font-size:12px;">No visual anomalies detected</span>';
       const diag = ep.diagnostics || {};
       const longTaskCnt = num(diag.longTaskCount ?? diag.longTasks);
       const longTaskMax = num(diag.longTaskMaxMs);
@@ -2597,10 +2710,32 @@
             <div class="metric-mini"><div class="m-k">Max Score / Readbacks</div><div class="m-v num">${num(ep.maxPopScore ?? ep.fidelity?.maxScore).toFixed(3)} / ${fmtNum(ep.popReadbacks ?? ep.fidelity?.readbacks ?? 0)}</div></div>
             <div class="metric-mini"><div class="m-k">Tier (min→max) / Shifts</div><div class="m-v num">T${num(ep.tierMin ?? ep.tier)}→T${num(ep.tierMax ?? ep.tier)} / ${fmtNum(tierChanges)}</div></div>
             <div class="metric-mini"><div class="m-k">Sharpness (cur / worst)</div><div class="m-v num"><span class="${gradeCssClass(cGrade)}">${esc(cGrade)}</span> / <span class="${gradeCssClass(wGrade)}">${esc(wGrade)}</span></div></div>
-            <div class="metric-mini"><div class="m-k">PPT (cur / worst)</div><div class="m-v num">${fidPpt !== null && fidPpt !== undefined ? num(fidPpt).toFixed(2) : '—'} / ${fidWPpt !== null && fidWPpt !== undefined ? num(fidWPpt).toFixed(2) : '—'}</div></div>
+            <div class="metric-mini"><div class="m-k">PPT (cur / worst / sim)</div><div class="m-v num">${fidPpt !== null && fidPpt !== undefined ? num(fidPpt).toFixed(2) : '—'} / ${fidWPpt !== null && fidWPpt !== undefined ? num(fidWPpt).toFixed(2) : '—'} / ${simPpt !== null && simPpt !== undefined ? num(simPpt).toFixed(2) : '—'}</div></div>
             <div class="metric-mini"><div class="m-k">Sim / Dye / DRS</div><div class="m-v num">${num(ep.simRes)} / ${num(ep.dyeRes)} / ${num(ep.drsScale, 1).toFixed(2)}</div></div>
             <div class="metric-mini"><div class="m-k">Canvas / Filter / Bloom / Child</div><div class="m-v num" style="font-size:12px;">${esc(ep.canvasPx || ep.fidelity?.canvasPx || '—')} · ${esc(ep.displayFilter || ep.fidelity?.displayFilter || '—')} · B${num(ep.bloomLevels ?? ep.fidelity?.bloomLevels)} · ${ep.childActive ? 'child' : 'no-child'}</div></div>
           </div>
+        </div>
+
+        <div class="drawer-section">
+          <h4>Scroll Ghosting (Watson Window of Visibility)</h4>
+          <div class="metric-grid">
+            <div class="metric-mini"><div class="m-k">Ghost Score / Grade</div><div class="m-v num ${sevClass(gSev)}">${gScore.toFixed(3)} · ${esc(gGrade || 'none')}</div></div>
+            <div class="metric-mini"><div class="m-k">Step Px / Copies</div><div class="m-v num">${gStep.toFixed(1)} px · ${gCopies.toFixed(1)}x</div></div>
+            <div class="metric-mini"><div class="m-k">MPRT Blur / Vel</div><div class="m-v num">${gMprt.toFixed(1)} px · ${Math.round(gVel)} px/s</div></div>
+            <div class="metric-mini"><div class="m-k">Shutter Coverage</div><div class="m-v num">${gShut.toFixed(0)}%</div></div>
+          </div>
+        </div>
+
+        <div class="drawer-section">
+          <h4>Empirical Image Quality &amp; Visual Anomalies</h4>
+          <div class="metric-grid">
+            <div class="metric-mini"><div class="m-k">Img Sharpness</div><div class="m-v num">${imgSharp.toFixed(3)}</div></div>
+            <div class="metric-mini"><div class="m-k">Center / Edge / Ratio</div><div class="m-v num" style="font-size:13px;">${cSharp.toFixed(3)} / ${eSharp.toFixed(3)} / <span class="${cBlurRatio > 0 && cBlurRatio < 0.55 ? 'sev-crit' : ''}">${cBlurRatio.toFixed(2)}</span></div></div>
+            <div class="metric-mini"><div class="m-k">Luma Mean / Std</div><div class="m-v num">${lMean.toFixed(3)} / ${lStd.toFixed(3)}</div></div>
+            <div class="metric-mini"><div class="m-k">Flat / White / Black</div><div class="m-v num" style="font-size:13px;">${(fFrac * 100).toFixed(0)}% / ${(wFrac * 100).toFixed(0)}% / ${(bFrac * 100).toFixed(0)}%</div></div>
+            <div class="metric-mini"><div class="m-k">Seam / Blanks / Switch</div><div class="m-v num" style="font-size:13px;">${seamSc.toFixed(3)} / ${fmtNum(bFrames)} / ${vSwitchMs.toFixed(0)}ms</div></div>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">${anomChipsHtml}</div>
         </div>
 
         <div class="drawer-section">
@@ -2893,6 +3028,7 @@
           <div>Ops: <strong class="num">${fmtNum(b.episodes)}</strong> (${fmtNum(b.skippedEpisodes)} skipped)</div>
           <div>Skips: <strong class="num ${sevClass(sevFromSkipsAndDelay(b.skips, 0))}">${fmtNum(b.skips)}</strong></div>
           <div>Pops: <strong class="num ${num(b.pops) > 0 ? 'sev-pop' : ''}">${fmtNum(b.pops)}</strong>${num(b.maxPopScore) > 0 ? ` (max ${num(b.maxPopScore).toFixed(2)})` : ''} · TierΔ: <strong class="num">${fmtNum(b.tierChanges)}</strong></div>
+          <div>Ghost: <strong class="num">${num(b.maxGhostScore).toFixed(2)}</strong> (${fmtNum(b.ghostedEpisodes)} ops) · Anom: <strong class="num ${num(b.anomalies) > 0 ? 'sev-crit' : ''}">${fmtNum(b.anomalies)}</strong>${num(b.blankFrames) > 0 ? ` (${fmtNum(b.blankFrames)} blank)` : ''}</div>
           <div>Max Delay: <strong class="num ${sevClass(sevFromSkipsAndDelay(0, maxD))}">${maxD.toFixed(1)} ms</strong></div>
         `;
         const rect = tlWrap.getBoundingClientRect();

@@ -96,7 +96,28 @@ CREATE TABLE IF NOT EXISTS episodes (
   fidelity_json TEXT,
   diagnostics_json TEXT,
   trace_json TEXT,
-  device_json TEXT
+  device_json TEXT,
+  ghost_max REAL NOT NULL DEFAULT 0,
+  ghost_grade TEXT NOT NULL DEFAULT '',
+  ghost_step_px REAL NOT NULL DEFAULT 0,
+  ghost_copies REAL NOT NULL DEFAULT 1,
+  mprt_blur_px REAL NOT NULL DEFAULT 0,
+  scroll_vel_px REAL NOT NULL DEFAULT 0,
+  shutter_covered_pct REAL NOT NULL DEFAULT 100,
+  img_sharpness REAL NOT NULL DEFAULT 0,
+  center_sharpness REAL NOT NULL DEFAULT 0,
+  edge_sharpness REAL NOT NULL DEFAULT 0,
+  center_blur_ratio REAL NOT NULL DEFAULT 1,
+  luma_mean REAL NOT NULL DEFAULT 0,
+  luma_std REAL NOT NULL DEFAULT 0,
+  flat_frac REAL NOT NULL DEFAULT 0,
+  white_frac REAL NOT NULL DEFAULT 0,
+  black_frac REAL NOT NULL DEFAULT 0,
+  seam_score REAL NOT NULL DEFAULT 0,
+  blank_frames INTEGER NOT NULL DEFAULT 0,
+  view_switch_ms REAL NOT NULL DEFAULT 0,
+  anomaly_count INTEGER NOT NULL DEFAULT 0,
+  anomalies_json TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE INDEX IF NOT EXISTS idx_episodes_ts ON episodes (ts);
@@ -107,3 +128,5 @@ CREATE INDEX IF NOT EXISTS idx_episodes_tier_changes_ts ON episodes (tier_change
 CREATE INDEX IF NOT EXISTS idx_episodes_view_device ON episodes (sig, print, chart, device_id);
 CREATE INDEX IF NOT EXISTS idx_episodes_session_ts ON episodes (session_id, ts);
 CREATE INDEX IF NOT EXISTS idx_episodes_host_ts ON episodes (host, ts);
+CREATE INDEX IF NOT EXISTS idx_episodes_ghost_ts ON episodes (ghost_max DESC, ts DESC);
+CREATE INDEX IF NOT EXISTS idx_episodes_anomalies_ts ON episodes (anomaly_count DESC, ts DESC);

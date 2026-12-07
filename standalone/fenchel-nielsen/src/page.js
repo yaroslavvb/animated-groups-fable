@@ -438,10 +438,16 @@ onKnobsChange(() => { knobsSnap = getKnobs(); });
 const syncMon = createSyncMonitor({ absSlowShare: STEADY_SLOW_SHARE });
 let skipLog = null;
 const fidelity = createFidelityTracker({
+  spatialStats: true,
   onPop: () => {
     metaDirty = true;
     schedulePaintLatency(true);
     if (skipLog) skipLog.onPopsChanged();
+  },
+  onAnomaly: () => {
+    metaDirty = true;
+    schedulePaintLatency(true);
+    if (skipLog && typeof skipLog.onAnomalyChanged === 'function') skipLog.onAnomalyChanged();
   },
 });
 fidelity.suppress(1000);
@@ -450,8 +456,71 @@ let fidelityLastZoom = 1;
 let fidelityReadbackTimer = 0;
 let fidelityReadbackTimerDelay = 0;
 let lastFidelityPollAt = 0;
+let lastNonFluidProbeAt = 0;
+let wantNonFluidProbe = false;
+let lastGlErrCheckAt = 0;
+let viewSwitchStartAt = typeof performance !== 'undefined' ? performance.now() : 0;
+let viewSwitchPending = false;
+let probe2dCanvas = null;
+let probe2dCtx = null;
 const FIDELITY_POLL_MIN_MS = 120;
-const QUALITY_TRANSITION_KINDS = new Set(['tier-change', 'child-drop', 'child-init', 'dye-res', 'render-res', 'drs-snap', 'quality-switch', 'bloom-levels']);
+const QUALITY_TRANSITION_KINDS = new Set(['tier-change', 'child-drop', 'child-init', 'dye-res', 'render-res', 'drs-snap', 'quality-switch', 'bloom-levels', 'octave']);
+function markViewSwitch() {
+  if (frameDrawCount > 0) {
+    viewSwitchStartAt = performance.now();
+    viewSwitchPending = true;
+  }
+  wantNonFluidProbe = true;
+}
+function runNonFluidProbe() {
+  if (loop.isInTick() || inTick || isFrameHandoverPending()) return false;
+  if (fluidy() && fluid.hasDomain() && fluid.isActive() && shown2()) return false;
+  const now = performance.now();
+  const glActive = !!(disc.isGlActive && disc.isGlActive());
+  if (glActive) {
+    const glProbe = disc.pollGlProbe ? disc.pollGlProbe() : null;
+    if (glProbe && glProbe.buf) {
+      lastNonFluidProbeAt = now;
+      fidelity.sampleCanvasPixels(glProbe.buf, glProbe.w, glProbe.h, { source: print ? print.kind : '' });
+      return true;
+    }
+    return false;
+  }
+  const c2El = $('c2');
+  if (c2El && c2El.width >= 32 && c2El.height >= 32 && typeof document !== 'undefined') {
+    if (!probe2dCanvas) {
+      probe2dCanvas = document.createElement('canvas');
+      probe2dCanvas.width = 32;
+      probe2dCanvas.height = 32;
+      probe2dCtx = probe2dCanvas.getContext('2d', { willReadFrequently: true });
+    }
+    if (probe2dCtx) {
+      try {
+        probe2dCtx.clearRect(0, 0, 32, 32);
+        probe2dCtx.drawImage(c2El, 0, 0, 32, 32);
+        const img = probe2dCtx.getImageData(0, 0, 32, 32);
+        lastNonFluidProbeAt = now;
+        fidelity.sampleCanvasPixels(img.data, 32, 32, { source: print ? print.kind : '' });
+        return true;
+      } catch { /* ignore tainted/empty canvas */ }
+    }
+  }
+  return false;
+}
+function scheduleGlErrorCheck(now) {
+  if (now - lastGlErrCheckAt < 2000) return;
+  lastGlErrCheckAt = now;
+  later('fidelity.glErr', () => {
+    const g = (fluid && fluid.gl && fluid.gl.gl) || chainGl;
+    if (!g || (typeof g.isContextLost === 'function' && g.isContextLost())) return;
+    try {
+      const err = g.getError();
+      if (err && err !== g.NO_ERROR) {
+        fidelity.recordAnomaly('gl-error', { code: err, source: print ? print.kind : '' });
+      }
+    } catch { /* ignore */ }
+  }, 0.5);
+}
 function clearFidelityReadbackTimer() {
   if (fidelityReadbackTimer) {
     clearTimeout(fidelityReadbackTimer);
@@ -869,7 +938,7 @@ fluid = createFluidLoop({
   stage2,
   fluidBarEl: $('draw-btn'),
   fluidBtns: [$('draw-btn')].filter(Boolean),
-  onJetsLook: () => { if (m) address(); if (skipLog) { skipLog.onViewChange('jets-look'); skipLog.recordAction('jets-look'); } },
+  onJetsLook: () => { if (m) address(); markViewSwitch(); if (skipLog) { skipLog.onViewChange('jets-look'); skipLog.recordAction('jets-look'); } },
   getModel: () => m,
   getPrintKind: () => print.kind,
   getChartKind: () => activeChart(),
@@ -1682,6 +1751,7 @@ function setChart(kind, quiet = false) {
     if (!quiet) address();
   }
   if (skipLog) skipLog.onViewChange('chart');
+  markViewSwitch();
 }
 if (chartBtn) chartBtn.addEventListener('click', () => setChart(m && m.kind === 'S' ? nextSphereChart(sphereChart) : m && m.kind === 'E' ? nextEuclidChart(activeEuclidChart(), euclidSubtype(m)) : nextChart(chartKind)));
 // which picture is the main one (the tabs under the picture; the listeners are with theme(), below)
@@ -4330,12 +4400,67 @@ loop.configure({
 
     governor.sample(t, syncMon);
 
-    if (fluidy() && fluid.hasDomain() && fluid.isActive() && shown2()) {
+    const isFluidNow = !!(fluidy() && fluid.hasDomain() && fluid.isActive() && shown2());
+    const box = (isFluidNow || activeDraw) ? disc.rect() : null;
+    const slidingNow = !!(fstate.hadSlide || fstate.hadPhase || fidSlideDelta > 0 || performance.now() < slideUntil || slideSettleFrames > 0);
+    let camMotion = null;
+    if (isFluidNow || activeDraw) {
+      const curW = box && box.width > 0 ? box.width : 800;
+      const curH = box && box.height > 0 ? box.height : 600;
+      camMotion = computeCameraFidelityMotion({
+        kind: m ? m.kind : 'H',
+        chart: activeChart(),
+        W: curW,
+        H: curH,
+        Rpx: typeof disc.Rpx === 'function' ? disc.Rpx() : 0,
+        scaleE: disc.scaleE,
+        zoom: patZoom || 1,
+        prevZoom: fidelityLastZoom || 1,
+        dtSec: ctx.dtSec || 1 / 60,
+        uhpAngle,
+        frameAccH: fidFrameAccH,
+        frameAccE: fidFrameAccE,
+        sphereView: m && m.kind === 'S' && m.st ? m.st.view : null,
+        prevSphereView: fidPrevSphereView,
+        peircePan: m && m.kind === 'S' && m.st ? m.st.peircePan : null,
+        prevPeircePan: fidPrevPeircePan,
+        riemannView,
+        prevRiemannView: fidPrevRiemannView,
+        lpPanY,
+        prevLpPanY: fidPrevLpPanY,
+        euclidSubtype: m ? (euclidSubtype(m) || 'wallpaper') : 'wallpaper',
+        cellScale: disc.cellScale,
+        hadSlide: slidingNow,
+        slideDelta: fidSlideDelta,
+      });
+      if ((fstate.didMove || fstate.zoomChanged) && (camMotion.flowPx > 0.1 || fstate.zoomChanged)) {
+        const stSync = syncStats();
+        const bInfo = disc.blurInfo ? disc.blurInfo() : null;
+        fidelity.sampleGhosting({
+          stepPx: camMotion.flowPx,
+          dtMs: (ctx.dtSec || 1 / 60) * 1000,
+          drawHz: stSync.drawHz || 60,
+          screenHz: stSync.clockHz || 60,
+          dpr: typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1,
+          isPhone: !!(fluidInitStats && fluidInitStats.isPhone),
+          blurActive: blurNow || fstate.fluidShutNow,
+          blurTaps: fstate.fluidShutNow ? 8 : (bInfo ? bInfo.blurTaps : 0),
+        });
+      }
+    }
+
+    if (viewSwitchPending) {
+      const swMs = performance.now() - viewSwitchStartAt;
+      viewSwitchPending = false;
+      if (skipLog && typeof skipLog.recordViewSwitchMs === 'function') skipLog.recordViewSwitchMs(swMs);
+      if (swMs >= 150) fidelity.recordAnomaly('view-switch-stall', { ms: +swMs.toFixed(1), source: print ? print.kind : '' });
+    }
+
+    if (isFluidNow) {
       if (!fidelityGlAttached) {
         const ctxGl = fluid.getGlContext();
         if (ctxGl && ctxGl.gl) fidelityGlAttached = fidelity.attachGL(ctxGl.gl, ctxGl.emptyVao);
       }
-      const slidingNow = !!(fstate.hadSlide || fstate.hadPhase || fidSlideDelta > 0 || performance.now() < slideUntil || slideSettleFrames > 0);
       let hadQualityTransition = false;
       for (const tr of fluid.consumeTransitions()) {
         if (!slidingNow || tr.abrupt || tr.kind !== 'init') fidelity.noteTransition(tr.kind, tr);
@@ -4347,38 +4472,10 @@ loop.configure({
       const fm = fluid.getFidelityMetrics();
       if (fm) fidelity.sampleMetrics(fm);
       const sceneTex = fluid.getSceneTex();
-      if (sceneTex && fm && fm.wPx > 0 && fm.hPx > 0) {
-        const box = disc.rect();
+      if (sceneTex && fm && fm.wPx > 0 && fm.hPx > 0 && camMotion) {
         const curW = box && box.width > 0 ? box.width : fm.wPx;
         const curH = box && box.height > 0 ? box.height : fm.hPx;
-        const camMotion = computeCameraFidelityMotion({
-          kind: m ? m.kind : 'H',
-          chart: activeChart(),
-          W: curW,
-          H: curH,
-          Rpx: typeof disc.Rpx === 'function' ? disc.Rpx() : 0,
-          scaleE: disc.scaleE,
-          zoom: patZoom || 1,
-          prevZoom: fidelityLastZoom || 1,
-          dtSec: ctx.dtSec || 1 / 60,
-          uhpAngle,
-          frameAccH: fidFrameAccH,
-          frameAccE: fidFrameAccE,
-          sphereView: m && m.kind === 'S' && m.st ? m.st.view : null,
-          prevSphereView: fidPrevSphereView,
-          peircePan: m && m.kind === 'S' && m.st ? m.st.peircePan : null,
-          prevPeircePan: fidPrevPeircePan,
-          riemannView,
-          prevRiemannView: fidPrevRiemannView,
-          lpPanY,
-          prevLpPanY: fidPrevLpPanY,
-          euclidSubtype: m ? (euclidSubtype(m) || 'wallpaper') : 'wallpaper',
-          cellScale: disc.cellScale,
-          hadSlide: slidingNow,
-          slideDelta: fidSlideDelta,
-        });
         const zoomRatio = camMotion.zoomRatio;
-        fidelityLastZoom = patZoom || 1;
         const velFallbackPx = lodGov ? lodGov.velEma * 400 * (ctx.dtSec || 1 / 60) : 0;
         const speedPx = Math.max(camMotion.speedPx, fstate.fluidRunning ? Math.max(4, velFallbackPx) : 0);
         const isMovingNow = !!(fstate.didMove || slidingNow || fstate.fluidRunning || Math.abs(zoomRatio - 1) > 1e-3 || camMotion.flowPx > 0.25);
@@ -4387,7 +4484,9 @@ loop.configure({
           rotRad: camMotion.rotRad,
           aspect: curW / Math.max(1, curH),
           discMask: camMotion.discMask,
+          isHyperbolicDisc: Boolean(m && m.kind === 'H' && activeChart() === 'disc'),
           speedPx,
+          flowPx: camMotion.flowPx,
           zoomRatio,
           moving: isMovingNow,
           zooming: !!(fstate.zoomChanged || Math.abs(zoomRatio - 1) > 1e-3),
@@ -4401,14 +4500,6 @@ loop.configure({
         if (fidelity.hasPendingReadback()) scheduleFidelityReadback(hadQualityTransition);
       }
       if (slideSettleFrames > 0 && !pendingSlide) slideSettleFrames -= 1;
-      fidFrameAccH = psuI();
-      fidFrameAccE = eI();
-      fidPrevSphereView = m && m.kind === 'S' && m.st && m.st.view ? m.st.view.slice() : null;
-      fidPrevPeircePan = m && m.kind === 'S' && sphereChart === 'peirce' && m.st && m.st.peircePan ? [m.st.peircePan[0], m.st.peircePan[1]] : null;
-      fidPrevRiemannView = m && m.kind === 'E' && activeEuclidChart() === 'riemann' && riemannView ? riemannView.slice() : null;
-      fidPrevLpPanY = m && m.kind === 'E' && activeEuclidChart() === 'logpolar' ? lpPanY : 0;
-      fidSlideDelta = 0;
-      fidelityLastZoom = patZoom || 1;
       schedulePaintLatency(false);
     } else if (activeDraw) {
       const li = disc.lodInfo ? disc.lodInfo() : { drsScale: 1, patScale: 1 };
@@ -4437,6 +4528,31 @@ loop.configure({
       }
       prevNonFluidDrs = sc;
       schedulePaintLatency(false);
+    }
+
+    if (!isFluidNow && shown2()) {
+      const nowMs = performance.now();
+      if (wantNonFluidProbe || nowMs - lastNonFluidProbeAt >= 480) {
+        wantNonFluidProbe = false;
+        if (disc.isGlActive && disc.isGlActive() && disc.kickGlProbe) {
+          disc.kickGlProbe();
+        }
+        later('fidelity.canvasProbe', () => runNonFluidProbe(), 1.5);
+      } else if (disc.hasGlProbePending && disc.hasGlProbePending()) {
+        later('fidelity.canvasProbe', () => runNonFluidProbe(), 1.5);
+      }
+    }
+
+    if (isFluidNow || activeDraw) {
+      fidFrameAccH = psuI();
+      fidFrameAccE = eI();
+      fidPrevSphereView = m && m.kind === 'S' && m.st && m.st.view ? m.st.view.slice() : null;
+      fidPrevPeircePan = m && m.kind === 'S' && sphereChart === 'peirce' && m.st && m.st.peircePan ? [m.st.peircePan[0], m.st.peircePan[1]] : null;
+      fidPrevRiemannView = m && m.kind === 'E' && activeEuclidChart() === 'riemann' && riemannView ? riemannView.slice() : null;
+      fidPrevLpPanY = m && m.kind === 'E' && activeEuclidChart() === 'logpolar' ? lpPanY : 0;
+      fidSlideDelta = 0;
+      fidelityLastZoom = patZoom || 1;
+      scheduleGlErrorCheck(performance.now());
     }
 
     const surfKeep = shown3() && stage.loopState(t).wantTick;
@@ -5427,6 +5543,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
     dirty2 = dirty3 = true; request();
   }
   if (skipLog) skipLog.onViewChange('orbifold');
+  markViewSwitch();
   bookSync();                                                             // (the book's two arrows: gray where the list ends)
 }
 // (the simplified page's four surfaces; the full page has none of these)
@@ -5951,6 +6068,7 @@ function setPrint(kind, exact = false) {
   if (!isNowFluid) paneBuild(false, true);
   address(); dirty2 = true; request();
   if (skipLog) skipLog.onViewChange('print');
+  markViewSwitch();
 }
 if (printEl) printEl.addEventListener('change', (ev) => setPrint(ev.target.value));
 if (printPickBtn && printMenuEl) {
@@ -6493,6 +6611,7 @@ skipLog = createSkipLogger({
   getLatency: () => latencyMeter.stats(),
   getPerfStages: () => perf.summary(180).stages,
   getFidelity: () => fidelity.get(),
+  getGhostWindowMax: (sinceSerial) => fidelity.ghostWindowMax(sinceSerial),
   getGovernor: () => (governor ? governor.snapshot() : null),
   getMarkFace: () => meterFace().text,
   getPacer: () => (typeof motionPacer !== 'undefined' && motionPacer ? motionPacer.snapshot() : null),
@@ -6576,6 +6695,7 @@ registerApi({
     suppress: (ms = 350) => fidelity.suppress(ms),
     injectPop: (d = {}) => { fidelity.injectPop(d); metaDirty = true; paintLatency(true); syncLatencyMeta(); return fidelity.get(); },
     noteTransition: (k, d = {}) => fidelity.noteTransition(k, d),
+    sampleCanvasPixels: (rgba, w, h, opts = {}) => fidelity.sampleCanvasPixels(rgba, w, h, opts),
   },
   skipLog: skipLog.api(),
   repro: reproRunner.api(),

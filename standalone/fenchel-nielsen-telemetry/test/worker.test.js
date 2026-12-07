@@ -100,9 +100,11 @@ test('OPTIONS preflight and CORS headers on all responses', async () => {
   assert.deepEqual(health, {
     ok: true,
     db: 'ok',
-    schemaVersion: 2,
+    schemaVersion: 3,
     episodes: 0,
     pops: 0,
+    anomalies: 0,
+    severeGhostOps: 0,
     devices: 0,
     now: 1796600000000,
   });
@@ -702,7 +704,7 @@ test('GET /agent.json, /agent.md, /llms.txt, and /api/agent machine-readable opt
   assert.match(agentRes.headers.get('content-type'), /application\/json/);
 
   const rep = await agentRes.json();
-  assert.equal(rep.schemaVersion, '2.0');
+  assert.equal(rep.schemaVersion, '3.0');
   assert.equal(rep.service.endpoints.agentJson, 'https://fn-telemetry.test/agent.json');
   assert.ok(rep.service.metricDefinitions.handoverMaxMs);
   assert.equal(rep.kpis.totalEpisodes, 2);
@@ -826,7 +828,7 @@ test('v2 troubleshooting metrics: pops, nearMissPops, tierEvents, filters, sorts
   assert.equal(r2.status, 200);
 
   const health = await (await callApi(worker, env, '/api/health')).json();
-  assert.equal(health.schemaVersion, 2);
+  assert.equal(health.schemaVersion, 3);
   assert.equal(health.episodes, 2);
   assert.equal(health.pops, 2);
 
@@ -946,14 +948,169 @@ test('v2 troubleshooting metrics: pops, nearMissPops, tierEvents, filters, sorts
     );
   `);
   v1Sqlite.exec(MIGRATION_SQL);
+  const MIGRATION_002_SQL = fs.readFileSync(
+    path.join(__dirname, '..', 'migrations', '002_ghosting_and_anomalies.sql'),
+    'utf8'
+  );
+  v1Sqlite.exec(MIGRATION_002_SQL);
   const migEnv = { DB: createD1Adapter(v1Sqlite) };
   const migWorker = createWorkerHandler({ now: () => now });
   const migPost = await callApi(migWorker, migEnv, '/api/ingest', {
     method: 'POST',
-    body: JSON.stringify({ skips: 0, pops: 1, frames: 60, fidWorstGrade: 'soft', buildId: 'mig-test' }),
+    body: JSON.stringify({
+      skips: 0,
+      pops: 1,
+      frames: 60,
+      fidWorstGrade: 'soft',
+      buildId: 'mig-test',
+      ghostMax: 0.85,
+      ghostGrade: 'severe',
+      ghostStepPx: 11.2,
+      ghostCopies: 3.3,
+      mprtBlurPx: 11.2,
+      scrollVelPx: 672,
+      shutterCoveredPct: 0,
+      imgSharpness: 1.05,
+      centerSharpness: 0.03,
+      edgeSharpness: 0.09,
+      centerBlurRatio: 0.33,
+      lumaMean: 0.45,
+      lumaStd: 0.21,
+      flatFrac: 0.22,
+      whiteFrac: 0.04,
+      blackFrac: 0.06,
+      seamScore: 0.01,
+      blankFrames: 1,
+      viewSwitchMs: 165,
+      anomalies: [
+        { tRelMs: 1200, kind: 'severe-ghosting', severity: 'medium', ghostMax: 0.85, stepPx: 11.2 },
+      ],
+    }),
   });
   assert.equal(migPost.status, 200);
   const migHealth = await (await callApi(migWorker, migEnv, '/api/health')).json();
-  assert.equal(migHealth.schemaVersion, 2);
+  assert.equal(migHealth.schemaVersion, 3);
   assert.equal(migHealth.pops, 1);
+  assert.equal(migHealth.anomalies, 1);
+  assert.equal(migHealth.severeGhostOps, 1);
+});
+
+test('v3 ghosting, spatial quality, visual anomalies roundtrip, filters, sorts, and exports', async () => {
+  const { worker, env, now } = makeTestEnv();
+
+  // Ep A: severe scroll ghosting + center-pixelated + white-swath + simPpt
+  const rA = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({
+      ts: now - 25_000,
+      durationMs: 3200,
+      sig: '*432',
+      kind: 'S',
+      print: 'jets',
+      chart: 'globe',
+      frames: 180,
+      skips: 0,
+      pops: 0,
+      fidGrade: 'sharp',
+      fidWorstGrade: 'sharp',
+      fidPpt: 1.15,
+      fidWorstPpt: 1.28,
+      fidelity: { grade: 'sharp', worstGrade: 'sharp', ppt: 1.15, worstPpt: 1.28, simPpt: 3.45 },
+      ghostMax: 0.94,
+      ghostGrade: 'severe',
+      ghostStepPx: 13.5,
+      ghostCopies: 3.6,
+      mprtBlurPx: 13.5,
+      scrollVelPx: 810,
+      shutterCoveredPct: 12,
+      imgSharpness: 1.22,
+      centerSharpness: 0.025,
+      edgeSharpness: 0.088,
+      centerBlurRatio: 0.28,
+      lumaMean: 0.56,
+      lumaStd: 0.24,
+      flatFrac: 0.31,
+      whiteFrac: 0.29,
+      blackFrac: 0.04,
+      seamScore: 0.19,
+      blankFrames: 0,
+      viewSwitchMs: 175,
+      anomalies: [
+        { tRelMs: 420, kind: 'center-pixelated', severity: 'medium', centerBlurRatio: 0.28, simPpt: 3.45 },
+        { tRelMs: 910, kind: 'severe-ghosting', severity: 'medium', ghostMax: 0.94, stepPx: 13.5 },
+      ],
+      device: { deviceId: 'dev_m5_v3', os: 'macOS', browser: 'Chrome', vp: '1512x982', dpr: 2 },
+    }),
+  });
+  assert.equal(rA.status, 200);
+
+  // Ep B: smooth non-fluid with mild ghosting & 0 anomalies
+  const rB = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({
+      ts: now - 10_000,
+      durationMs: 1500,
+      sig: 'o',
+      kind: 'E',
+      print: 'chain',
+      chart: 'plane',
+      frames: 90,
+      skips: 0,
+      pops: 0,
+      fidGrade: 'sharp',
+      fidWorstGrade: 'sharp',
+      ghostMax: 0.12,
+      ghostGrade: 'none',
+      ghostStepPx: 1.4,
+      ghostCopies: 1,
+      device: { deviceId: 'dev_m5_v3', os: 'macOS', browser: 'Chrome', vp: '1512x982', dpr: 2 },
+    }),
+  });
+  assert.equal(rB.status, 200);
+
+  const byGhost = await (await callApi(worker, env, '/api/episodes?onlyGhosting=1&sort=ghost')).json();
+  assert.equal(byGhost.total, 1);
+  const ep = byGhost.episodes[0];
+  assert.equal(ep.ghostMax, 0.94);
+  assert.equal(ep.ghostGrade, 'severe');
+  assert.equal(ep.ghostStepPx, 13.5);
+  assert.equal(ep.ghostCopies, 3.6);
+  assert.equal(ep.mprtBlurPx, 13.5);
+  assert.equal(ep.scrollVelPx, 810);
+  assert.equal(ep.shutterCoveredPct, 12);
+  assert.equal(ep.simPpt, 3.45);
+  assert.equal(ep.centerBlurRatio, 0.28);
+  assert.equal(ep.seamScore, 0.19);
+  assert.equal(ep.viewSwitchMs, 175);
+  assert.equal(ep.anomalyCount, 2);
+  assert.equal(ep.anomalies.length, 2);
+
+  const byAnom = await (await callApi(worker, env, '/api/episodes?onlyAnomalies=1&sort=anomalies')).json();
+  assert.equal(byAnom.total, 1);
+  assert.equal(byAnom.episodes[0].sig, '*432');
+
+  const onlyIssues = await (await callApi(worker, env, '/api/episodes?onlyIssues=1')).json();
+  assert.equal(onlyIssues.total, 1);
+
+  const sum = await (await callApi(worker, env, '/api/summary')).json();
+  assert.equal(sum.kpis.ghostedEpisodes, 1);
+  assert.equal(sum.kpis.severeGhostEpisodes, 1);
+  assert.equal(sum.kpis.anomalyEpisodes, 1);
+  assert.equal(sum.kpis.totalAnomalies, 2);
+  assert.equal(sum.kpis.maxGhostScore, 0.94);
+  assert.equal(sum.kpis.worstCenterBlurRatio, 0.28);
+  assert.equal(sum.kpis.anomalyKinds['center-pixelated'], 1);
+
+  const agentRep = await (await callApi(worker, env, '/agent.json')).json();
+  assert.equal(agentRep.schemaVersion, '3.0');
+  assert.ok(agentRep.service.metricDefinitions.ghostMax);
+  assert.ok(agentRep.service.metricDefinitions.anomalyCount);
+  assert.equal(agentRep.worstGhostEpisodes.length, 1);
+  assert.equal(agentRep.recentAnomalyEpisodes.length, 1);
+
+  const agentMd = await (await callApi(worker, env, '/agent.md')).text();
+  assert.match(agentMd, /Ghosting & Anomalies/);
+
+  const csv = await (await callApi(worker, env, '/api/export?format=csv')).text();
+  assert.match(csv, /ghostMax,ghostGrade,ghostStepPx,ghostCopies,imgSharpness,centerBlurRatio,blankFrames,viewSwitchMs,anomalyCount/);
 });

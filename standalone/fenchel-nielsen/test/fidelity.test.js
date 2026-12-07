@@ -7,6 +7,8 @@ import {
   fidelityMark,
   fidelityTitle,
   computeCameraFidelityMotion,
+  computePerceptualGhosting,
+  analyzePixelGrid,
 } from '../src/fidelity.js';
 
 function checkBalanced(src, name) {
@@ -237,7 +239,7 @@ function createMockWebGL2({ maxBlend = false } = {}) {
 
 test('FIDELITY_SHADERS are valid GLSL ES 3.00 with balanced delimiters and no WebGL1 tokens', () => {
   const entries = Object.entries(FIDELITY_SHADERS);
-  assert.equal(entries.length, 3);
+  assert.equal(entries.length, 4);
   for (const [name, src] of entries) {
     assert.ok(src.startsWith('#version 300 es\n'), `${name}: must start with #version 300 es`);
     assert.ok(src.includes('precision highp float;'), `${name}: missing precision highp float`);
@@ -810,4 +812,194 @@ test('dFine channel, QUALITY_HINT_RE calibration, readbacks, nearMisses, and onP
   assert.equal(st.events[0].kind, 'tier-change');
   assert.ok(st.events[0].dFine > 0.15);
   assert.ok(st.maxScore > 0.14);
+});
+
+test('computePerceptualGhosting implements Watson Window of Visibility and shutter attenuation', () => {
+  const fastNoBlur = computePerceptualGhosting({
+    stepPx: 12,
+    dtMs: 16.67,
+    drawHz: 60,
+    screenHz: 60,
+    edgeContrast: 0.9,
+    blurActive: false,
+    blurTaps: 0,
+  });
+  assert.equal(fastNoBlur.grade, 'severe');
+  assert.ok(fastNoBlur.score >= 0.70);
+  assert.ok(fastNoBlur.copies >= 3);
+  assert.equal(fastNoBlur.shutterAtten, 1);
+
+  const fastWithBlur = computePerceptualGhosting({
+    stepPx: 12,
+    dtMs: 16.67,
+    drawHz: 60,
+    screenHz: 60,
+    edgeContrast: 0.9,
+    blurActive: true,
+    blurTaps: 8,
+  });
+  assert.ok(fastWithBlur.score < fastNoBlur.score * 0.4, 'motion blur shutter must strongly attenuate ghosting when tapGap <= 1.5px');
+  assert.ok(fastWithBlur.shutterAtten < 0.35);
+
+  const coarseTapGap = computePerceptualGhosting({
+    stepPx: 24,
+    dtMs: 16.67,
+    drawHz: 60,
+    screenHz: 60,
+    edgeContrast: 0.9,
+    blurActive: true,
+    blurTaps: 8,
+  });
+  assert.equal(coarseTapGap.grade, 'severe', '24px/8taps (3px tap gap) must expose discrete stroboscopic copies');
+  assert.equal(coarseTapGap.shutterAtten, 1);
+
+  const slow = computePerceptualGhosting({ stepPx: 0.8, dtMs: 16.67, drawHz: 60 });
+  assert.equal(slow.grade, 'none');
+  assert.equal(slow.score, 0);
+  assert.equal(slow.copies, 1);
+});
+
+test('analyzePixelGrid detects blank, white-swath, center-pixelated, and center-seam frames', () => {
+  const w = 32, h = 32;
+  const blank = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) blank[i * 4 + 3] = 255;
+  const rBlank = analyzePixelGrid(blank, w, h);
+  assert.ok(rBlank.blackFrac >= 0.99);
+  assert.ok(rBlank.lumaStd < 0.01);
+
+  const whiteSwath = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    whiteSwath[i * 4] = 250; whiteSwath[i * 4 + 1] = 250; whiteSwath[i * 4 + 2] = 250; whiteSwath[i * 4 + 3] = 255;
+  }
+  const rWhite = analyzePixelGrid(whiteSwath, w, h);
+  assert.ok(rWhite.whiteFrac >= 0.95);
+  assert.ok(rWhite.flatFrac >= 0.95);
+
+  // Sharp chessboard outer region + blurred flat center
+  const centerBlur = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const inCenter = x >= 8 && x < 24 && y >= 8 && y < 24;
+      const v = inCenter ? 140 : (((Math.floor(x / 2) + Math.floor(y / 2)) & 1) ? 235 : 25);
+      centerBlur[o] = v; centerBlur[o + 1] = v; centerBlur[o + 2] = v; centerBlur[o + 3] = 255;
+    }
+  }
+  const rCenter = analyzePixelGrid(centerBlur, w, h);
+  assert.ok(rCenter.edgeSharpness > 0.15);
+  assert.ok(rCenter.centerBlurRatio < 0.25);
+
+  // Full vertical bright center seam on mid-gray background
+  const seam = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const v = (x === 15 || x === 16) ? 245 : 70;
+      seam[o] = v; seam[o + 1] = v; seam[o + 2] = v; seam[o + 3] = 255;
+    }
+  }
+  const rSeam = analyzePixelGrid(seam, w, h);
+  assert.ok(rSeam.seamScore >= 0.15, `expected seamScore >= 0.15, got ${rSeam.seamScore}`);
+
+  // Single localized bright dot on center line must not trigger seamScore
+  const dot = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    dot[i * 4] = 70; dot[i * 4 + 1] = 70; dot[i * 4 + 2] = 70; dot[i * 4 + 3] = 255;
+  }
+  dot[(16 * w + 16) * 4] = 245; dot[(16 * w + 16) * 4 + 1] = 245; dot[(16 * w + 16) * 4 + 2] = 245;
+  const rDot = analyzePixelGrid(dot, w, h);
+  assert.equal(rDot.seamScore, 0);
+});
+
+test('spatialStats PBO pipeline, discMask corner exclusion, d2 zoom pops, and ghostWindowMax isolation', () => {
+  let now = 5000;
+  const anoms = [];
+  const t = createFidelityTracker({
+    nowFn: () => now,
+    spatialStats: true,
+    onAnomaly: (ev) => anoms.push(ev),
+  });
+  const gl = createMockWebGL2();
+  assert.equal(t.attachGL(gl, { id: 1 }), true);
+  assert.equal(gl.stats.programsCreated, 3, 'DS + REDUCE + STATS programs compiled');
+  assert.equal(gl.stats.buffersCreated, 4, '2 pop PBOs + 2 stats PBOs');
+
+  const tex = { id: 88 };
+  const tex2 = { id: 89 };
+  // Frame 1 establishes prevValid
+  t.sampleFrame(tex, 800, 800, { speedPx: 0 });
+
+  // Build 4x4 stats buffer where ONLY corner blocks outside a centered circle of radius 0.35 are white+flat,
+  // while inner 4 center blocks are textured mid-luma -> discMask should exclude corners!
+  function makeDiscMaskStats({ innerFine = 24, cornerWhite = true } = {}) {
+    const arr = new Uint8Array(64);
+    for (let i = 0; i < 16; i++) {
+      const bx = i & 3;
+      const by = i >> 2;
+      const inMid = (bx === 1 || bx === 2) && (by === 1 || by === 2);
+      const off = i * 4;
+      if (inMid) {
+        arr[off] = 128; arr[off + 1] = 45; arr[off + 2] = innerFine; arr[off + 3] = 20;
+      } else if (cornerWhite) {
+        arr[off] = 252; arr[off + 1] = 2; arr[off + 2] = 2; arr[off + 3] = 250;
+      } else {
+        arr[off] = 120; arr[off + 1] = 45; arr[off + 2] = innerFine; arr[off + 3] = 20;
+      }
+    }
+    return arr;
+  }
+
+  for (let k = 0; k < 2; k++) {
+    now += 16;
+    gl.pushPboPayload(makeFakePboBytes({ l: 1, hf: 1, c: 1 }));
+    gl.pushPboPayload(makeDiscMaskStats({ innerFine: 24, cornerWhite: true }));
+    t.sampleFrame(k & 1 ? tex : tex2, 800, 800, {
+      discMask: [0.5, 0.5, 0.35],
+      aspect: 1.0,
+      speedPx: 0,
+    });
+    now += 16;
+    t.pollReadback(now);
+  }
+  let st = t.get();
+  assert.equal(st.anomalies.some((a) => a.kind === 'white-swath'), false, 'light-mode disc corners must not trigger white-swath');
+
+  // Now feed 3 zoom frames where meanFine jumps abruptly on frame 3 (d2 sharpness pop)
+  for (const fineVal of [24, 24, 90]) {
+    now += 20;
+    gl.pushPboPayload(makeFakePboBytes({ l: 2, hf: 2, c: 2 }));
+    gl.pushPboPayload(makeDiscMaskStats({ innerFine: fineVal, cornerWhite: false }));
+    t.sampleFrame(tex, 800, 800, { zooming: true, zoomRatio: 1.15, speedPx: 80, flowPx: 4, discMask: [0.5, 0.5, 0.35], aspect: 1.0 });
+    now += 16;
+    t.pollReadback(now);
+  }
+  st = t.get();
+  assert.ok(st.events.some((e) => e.kind === 'zoom-sharpen-pop'), 'd2 sharpness jump during zoom triggers zoom-sharpen-pop');
+
+  // Blank canvas after textured frames triggers content-vanished (requires >= 2 blank samples)
+  const w = 32, h = 32;
+  const blank = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) blank[i * 4 + 3] = 255;
+  now += 20;
+  t.sampleCanvasPixels(blank, w, h, { t: now, source: 'chain' });
+  now += 20;
+  t.sampleCanvasPixels(blank, w, h, { t: now, source: 'chain' });
+  st = t.get();
+  assert.ok(st.anomalies.some((a) => a.kind === 'content-vanished'));
+
+  // ghostWindowMax serial isolation across episodes (sustained >= 2 moving samples; single-frame jump suppressed)
+  t.sampleGhosting({ stepPx: 14, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, t: now });
+  const wSingle = t.ghostWindowMax(-1);
+  assert.equal(wSingle.grade, 'none', 'single-frame jump must not spike ghostMax');
+  now += 17;
+  t.sampleGhosting({ stepPx: 14, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, t: now });
+  const w1 = t.ghostWindowMax(wSingle.serial);
+  assert.equal(w1.grade, 'severe');
+  assert.ok(w1.stepPx >= 14);
+  now += 20;
+  t.sampleGhosting({ stepPx: 0.2, dtMs: 16.67, drawHz: 60, t: now });
+  const w2 = t.ghostWindowMax(w1.serial);
+  assert.equal(w2.grade, 'none');
+  assert.equal(w2.samples, 1);
+  assert.ok(anoms.length >= 1);
 });
