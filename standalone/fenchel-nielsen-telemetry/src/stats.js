@@ -1,0 +1,1472 @@
+// stats.js — normalization, aggregation, repro-URL generation, and export formatting
+// for the Fenchel-Nielsen operations & skip telemetry Worker.
+
+export const MAX_BODY_BYTES = 64 * 1024;
+export const DEFAULT_LIMIT = 100;
+export const MAX_LIMIT = 500;
+export const EXPORT_MAX_LIMIT = 1000;
+
+export const GH_BASE_CUT = 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html';
+export const GH_BASE_SIMPLE = 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-simple.html';
+export const SPACESHEEP_BASE = 'https://spacesheep.dev/@yaroslavvb/fenchel-nielsen';
+
+export const WINDOW_MS = {
+  '1h': 60 * 60 * 1000,
+  '24h': 24 * 60 * 60 * 1000,
+  '7d': 7 * 24 * 60 * 60 * 1000,
+  '30d': 30 * 24 * 60 * 60 * 1000,
+  all: null,
+};
+
+export function sanitizeStr(val, maxLen = 128) {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'object') return '';
+  return String(val).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, maxLen);
+}
+
+export function sanitizeHash(val, maxLen = 1024) {
+  const s = sanitizeStr(val, maxLen);
+  return s.replace(/^#+/, '');
+}
+
+export function clampNum(val, min, max, fallback = 0) {
+  if (val === null || val === undefined || typeof val === 'boolean' || typeof val === 'object') {
+    return fallback;
+  }
+  if (typeof val === 'string' && val.trim() === '') return fallback;
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+export function clampInt(val, min, max, fallback = 0) {
+  return Math.round(clampNum(val, min, max, fallback));
+}
+
+export function round2(val) {
+  return Math.round((Number(val) || 0) * 100) / 100;
+}
+
+export function round1(val) {
+  return Math.round((Number(val) || 0) * 10) / 10;
+}
+
+export function safeJsonParse(raw, fallback) {
+  if (!raw || typeof raw !== 'string') return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function isPlainObject(val) {
+  return !!val && typeof val === 'object' && !Array.isArray(val);
+}
+
+function parseNonNegNumber(val) {
+  if (val === null || val === undefined || typeof val === 'boolean' || typeof val === 'object') {
+    return null;
+  }
+  if (typeof val === 'string' && val.trim() === '') return null;
+  const n = Number(val);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return n;
+}
+
+export function parseUserAgent(ua = '', device = {}) {
+  const s = String(ua || '');
+  const platformHint = sanitizeStr(device.platform || '', 48);
+  const platformVer = sanitizeStr(device.platformVersion || '', 32);
+  const isTouch = !!device.touch;
+
+  let os = sanitizeStr(device.os || '', 48);
+  if (!os) {
+    if (/iPad/i.test(s) || (/Macintosh/i.test(s) && isTouch)) {
+      os = 'iPadOS';
+    } else if (/iPhone|iPod/i.test(s)) {
+      os = 'iOS';
+    } else if (/Android/i.test(s) || /^Android$/i.test(platformHint)) {
+      const m = s.match(/Android\s+(\d+(?:\.\d+)?)/i);
+      const ver = platformVer ? platformVer.split('.')[0] : (m ? m[1] : '');
+      os = ver ? `Android ${ver}` : 'Android';
+    } else if (/Mac OS X|Macintosh/i.test(s) || /^macOS$/i.test(platformHint)) {
+      os = 'macOS';
+    } else if (/Windows/i.test(s) || /^Windows$/i.test(platformHint)) {
+      os = 'Windows';
+    } else if (/CrOS/i.test(s) || /^Chrome OS$/i.test(platformHint)) {
+      os = 'ChromeOS';
+    } else if (/Linux/i.test(s) || /^Linux$/i.test(platformHint)) {
+      os = 'Linux';
+    } else {
+      os = 'Unknown';
+    }
+  }
+
+  let browser = sanitizeStr(device.browser || '', 48);
+  if (!browser) {
+    if (/Edg(?:A|iOS)?\//i.test(s)) browser = 'Edge';
+    else if (/OPR\/|Opera/i.test(s)) browser = 'Opera';
+    else if (/CriOS\//i.test(s) || /Chrome\/|Chromium\//i.test(s)) browser = 'Chrome';
+    else if (/FxiOS\//i.test(s) || /Firefox\//i.test(s)) browser = 'Firefox';
+    else if (/Safari\//i.test(s)) browser = 'Safari';
+    else browser = 'Unknown';
+  }
+
+  return { os, browser };
+}
+
+function cleanGpuLabel(gpu = '') {
+  let g = String(gpu || '').trim();
+  if (!g) return '';
+  const angleMatch = g.match(/^ANGLE\s*\([^,]+,\s*([^,)]+)/i);
+  if (angleMatch) g = angleMatch[1].trim();
+  g = g.replace(/,\s*or similar$/i, '').replace(/\s+GPU$/i, ' GPU').trim();
+  return g.slice(0, 40);
+}
+
+export function deriveAutoName({ deviceClass, os, browser, gpu, model, vp }) {
+  const parts = [];
+  if (model) {
+    parts.push(model);
+  } else if (os && os !== 'Unknown') {
+    parts.push(os);
+  } else if (deviceClass) {
+    parts.push(deviceClass);
+  }
+  if (browser && browser !== 'Unknown') parts.push(browser);
+  const shortGpu = cleanGpuLabel(gpu);
+  if (shortGpu && !parts.join(' ').toLowerCase().includes(shortGpu.toLowerCase())) {
+    parts.push(shortGpu);
+  } else if (!shortGpu && vp && vp !== '0x0') {
+    parts.push(vp);
+  }
+  return parts.join(' · ').slice(0, 120) || 'Unknown device';
+}
+
+export function computeFallbackDeviceId({ deviceClass, os, browser, gpu, vp, dpr }) {
+  const sig = `${deviceClass}|${os}|${browser}|${gpu}|${vp}|${dpr}`;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < sig.length; i++) {
+    const ch = sig.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= ch + i;
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return `dev_${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(4, '0').slice(0, 4)}`;
+}
+
+export function classifyHost(rawHost = '', rawOrigin = '') {
+  const check = (val) => {
+    const s = String(val || '').trim().toLowerCase();
+    if (!s) return '';
+    if (s === 'github-pages' || s === 'spacesheep' || s === 'local') return s;
+    let host = s;
+    try {
+      if (s.includes('://')) host = new URL(s).hostname.toLowerCase();
+    } catch {
+      host = s.split('/')[0].split(':')[0];
+    }
+    if (!host && s.startsWith('file:')) return 'local';
+    if (host.endsWith('github.io')) return 'github-pages';
+    if (host === 'spacesheep.dev' || host.endsWith('.spacesheep.dev') || host.endsWith('.spacesheep.app')) {
+      return 'spacesheep';
+    }
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host.endsWith('.local') ||
+      host.endsWith('.ts.net') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)
+    ) {
+      return 'local';
+    }
+    return sanitizeStr(host, 80);
+  };
+  return check(rawHost) || check(rawOrigin) || 'unknown';
+}
+
+export function classifyApp(rawApp = '', hintUrl = '') {
+  const s = String(rawApp || '').trim().toLowerCase();
+  if (s === 'simple' || s.includes('simple')) return 'simple';
+  if (s === 'cut' || s === 'full' || s.includes('cut')) return 'cut';
+  const h = String(hintUrl || '').toLowerCase();
+  if (h.includes('fenchel-nielsen-simple')) return 'simple';
+  return s ? sanitizeStr(s, 32) : 'cut';
+}
+
+function sanitizeStringArray(arr, maxItems = 32, maxLen = 64) {
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  for (let i = 0; i < arr.length && out.length < maxItems; i++) {
+    const s = sanitizeStr(arr[i], maxLen);
+    if (s) out.push(s);
+  }
+  return out;
+}
+
+function sanitizeCauses(raw) {
+  if (!isPlainObject(raw)) return {};
+  const out = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    if (count >= 24) break;
+    const key = sanitizeStr(k, 48);
+    if (!key) continue;
+    const n = clampInt(v, 0, 1000000, 0);
+    if (n > 0) {
+      out[key] = n;
+      count++;
+    }
+  }
+  return out;
+}
+
+function sanitizeTopStages(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (let i = 0; i < raw.length && out.length < 16; i++) {
+    const item = raw[i];
+    if (!isPlainObject(item)) continue;
+    const name = sanitizeStr(item.name ?? item.stage ?? item.key ?? '', 64);
+    if (!name) continue;
+    out.push({
+      name,
+      ms: round2(clampNum(item.ms ?? item.maxMs ?? item.avgMs ?? 0, 0, 60000, 0)),
+      ...(item.avgMs !== undefined ? { avgMs: round2(clampNum(item.avgMs, 0, 60000, 0)) } : {}),
+      ...(item.calls !== undefined ? { calls: clampInt(item.calls, 0, 1000000, 0) } : {}),
+    });
+  }
+  return out;
+}
+
+function sanitizeSkipEvents(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (let i = 0; i < raw.length && out.length < 32; i++) {
+    const ev = raw[i];
+    if (!isPlainObject(ev)) continue;
+    const entry = {
+      tRelMs: clampInt(ev.tRelMs ?? ev.t ?? 0, 0, 86400000, 0),
+      cause: sanitizeStr(ev.cause || ev.why || ev.kind || 'skip', 48) || 'skip',
+      handedMs: round2(clampNum(ev.handedMs ?? ev.handoverMs ?? 0, 0, 60000, 0)),
+      shownMs: round2(clampNum(ev.shownMs ?? ev.lateMs ?? 0, 0, 60000, 0)),
+      clockMs: round2(clampNum(ev.clockMs ?? ev.ms ?? 0, 0, 60000, 0)),
+      refreshes: clampInt(ev.refreshes ?? ev.n ?? 1, 0, 1000, 1),
+    };
+    if (Array.isArray(ev.kinds)) {
+      entry.kinds = sanitizeStringArray(ev.kinds, 8, 32);
+    } else if (ev.kind) {
+      entry.kinds = [sanitizeStr(ev.kind, 32)].filter(Boolean);
+    }
+    out.push(entry);
+  }
+  return out;
+}
+
+function sanitizeTrace(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (let i = 0; i < raw.length && out.length < 128; i++) {
+    const step = raw[i];
+    if (!isPlainObject(step)) continue;
+    const op = sanitizeStr(step.op || step.action || '', 32);
+    if (!op) continue;
+    const clean = {
+      op,
+      t: clampInt(step.t ?? 0, 0, 86400000, 0),
+      dt: clampInt(step.dt ?? 0, 0, 600000, 0),
+    };
+    for (const numKey of ['x0', 'y0', 'x1', 'y1', 'x', 'y', 'dx', 'dy', 'from', 'to']) {
+      if (step[numKey] !== undefined && Number.isFinite(Number(step[numKey]))) {
+        clean[numKey] = Math.round(clampNum(step[numKey], -100000, 100000, 0) * 10000) / 10000;
+      }
+    }
+    for (const boolKey of ['flick', 'ctrlKey']) {
+      if (step[boolKey] !== undefined) clean[boolKey] = !!step[boolKey];
+    }
+    for (const strKey of ['ptr', 'cutId', 'param', 'value', 'note']) {
+      if (step[strKey] !== undefined) {
+        const sv = sanitizeStr(step[strKey], 64);
+        if (sv) clean[strKey] = sv;
+      }
+    }
+    out.push(clean);
+  }
+  return out;
+}
+
+function normalizeSingleEpisode(raw, ctx = {}) {
+  if (!isPlainObject(raw)) {
+    return { error: 'episode must be a JSON object' };
+  }
+  if (raw.skips === undefined) {
+    return { error: 'missing skips' };
+  }
+  const skips = parseNonNegNumber(raw.skips);
+  if (skips === null) {
+    return { error: 'skips must be a non-negative number' };
+  }
+  let frames = 0;
+  if (raw.frames !== undefined) {
+    const parsedFrames = parseNonNegNumber(raw.frames);
+    if (parsedFrames === null) {
+      return { error: 'frames must be a non-negative number' };
+    }
+    frames = Math.round(parsedFrames);
+  }
+
+  const receivedAt = Number.isFinite(ctx.now) ? Math.round(ctx.now) : Date.now();
+  const ts = clampInt(raw.ts, 1, 9999999999999, receivedAt);
+  const durationMs = clampInt(raw.durationMs ?? raw.duration_ms ?? 0, 0, 86400000, 0);
+
+  const devObj = isPlainObject(raw.device) ? raw.device : {};
+  const ua = sanitizeStr(devObj.ua || raw.ua || ctx.userAgent || '', 300);
+  const model = sanitizeStr(devObj.model || raw.model || '', 64);
+  const { os, browser } = parseUserAgent(ua, devObj);
+  const touch = !!(devObj.touch ?? raw.touch);
+  const hasClassSignal = !!(devObj.deviceClass || raw.deviceClass || devObj.touch !== undefined || raw.touch !== undefined || ua);
+  const deviceClass = sanitizeStr(
+    devObj.deviceClass || raw.deviceClass || (touch ? 'tablet' : (hasClassSignal ? 'desktop' : '')),
+    32
+  );
+  const gpu = sanitizeStr(devObj.gpu || raw.gpu || '', 160);
+  const vp = sanitizeStr(devObj.vp || raw.vp || '', 32);
+  const dpr = round2(clampNum(devObj.dpr ?? raw.dpr ?? 0, 0, 10, 0));
+
+  const hasAutoNameSignal = !!(
+    raw.autoName || devObj.autoName || raw.deviceName || devObj.deviceName ||
+    model || (os && os !== 'Unknown') || (browser && browser !== 'Unknown') || gpu || vp
+  );
+  const explicitAutoName = sanitizeStr(raw.autoName || devObj.autoName || raw.deviceName || devObj.deviceName || '', 120);
+  const autoName = explicitAutoName || (hasAutoNameSignal
+    ? deriveAutoName({ deviceClass: deviceClass || 'desktop', os, browser, gpu, model, vp })
+    : '');
+
+  const deviceName = sanitizeStr(
+    raw.deviceName || devObj.deviceName || autoName,
+    120
+  );
+
+  const explicitDeviceId = sanitizeStr(raw.deviceId || devObj.deviceId || devObj.id || '', 128);
+  const deviceId = explicitDeviceId || computeFallbackDeviceId({
+    deviceClass: deviceClass || 'desktop',
+    os,
+    browser,
+    gpu,
+    vp,
+    dpr: dpr || 1,
+  });
+
+  const reqOrigin = sanitizeStr(ctx.origin || '', 240);
+  const origin = sanitizeStr(raw.origin || reqOrigin || '', 240);
+  const host = classifyHost(raw.host, origin);
+  const app = classifyApp(raw.app, raw.pagePath || raw.pathname || origin);
+
+  const actions = sanitizeStringArray(raw.actions, 32, 48);
+  const primaryAction = sanitizeStr(
+    raw.primaryAction || raw.primary_action || actions[0] || (raw.playing ? 'play' : ''),
+    64
+  );
+
+  const handoverMaxMs = round2(clampNum(
+    raw.handoverMaxMs ?? raw.maxHandoverMs ?? raw.handover_max_ms ?? 0,
+    0, 60000, 0
+  ));
+  const handoverUsualMs = round2(clampNum(
+    raw.handoverUsualMs ?? raw.handover_usual_ms ?? 0,
+    0, 60000, 0
+  ));
+  const frameWorkUsualMs = round2(clampNum(
+    raw.frameWorkUsualMs ?? raw.frame_work_usual_ms ?? 0,
+    0, 60000, 0
+  ));
+  const frameWorkMaxMs = round2(clampNum(
+    raw.frameWorkMaxMs ?? raw.frame_work_max_ms ?? 0,
+    0, 60000, 0
+  ));
+  const intervalP50Ms = round2(clampNum(raw.intervalP50Ms ?? raw.interval_p50_ms ?? 0, 0, 60000, 0));
+  const intervalP95Ms = round2(clampNum(raw.intervalP95Ms ?? raw.interval_p95_ms ?? 0, 0, 60000, 0));
+  const intervalP99Ms = round2(clampNum(raw.intervalP99Ms ?? raw.interval_p99_ms ?? 0, 0, 60000, 0));
+  const intervalWorstMs = round2(clampNum(raw.intervalWorstMs ?? raw.interval_worst_ms ?? 0, 0, 60000, 0));
+  const shownLatencyMs = round2(clampNum(raw.shownLatencyMs ?? raw.shown_latency_ms ?? 0, 0, 60000, 0));
+  const maxShownLateMs = round2(clampNum(raw.maxShownLateMs ?? raw.max_shown_late_ms ?? 0, 0, 60000, 0));
+
+  const startUrlHash = sanitizeHash(raw.startUrlHash ?? raw.start_url_hash ?? raw.url ?? '', 1024);
+  const urlHash = sanitizeHash(raw.urlHash ?? raw.url_hash ?? raw.url ?? raw.startUrlHash ?? '', 1024);
+
+  const cleanDevice = {
+    deviceId,
+    deviceName,
+    autoName,
+    deviceClass: deviceClass || 'desktop',
+    os,
+    browser,
+    gpu,
+    vp,
+    dpr: dpr || 1,
+    touch,
+    ...(model ? { model } : {}),
+    ...(ua ? { ua } : {}),
+  };
+
+  return {
+    episode: {
+      ts,
+      received_at: receivedAt,
+      duration_ms: durationMs,
+      session_id: sanitizeStr(raw.sessionId ?? raw.session_id ?? '', 128),
+      device_id: deviceId,
+      device_name: deviceName,
+      host,
+      origin,
+      app,
+      reason: sanitizeStr(raw.reason ?? 'auto', 64) || 'auto',
+      sig: sanitizeStr(raw.sig ?? '', 64),
+      kind: sanitizeStr(raw.kind ?? '', 32),
+      print: sanitizeStr(raw.print ?? '', 64),
+      chart: sanitizeStr(raw.chart ?? '', 64),
+      mode: sanitizeStr(raw.mode ?? raw.fluidMode ?? '', 64),
+      jets_look: sanitizeStr(raw.jetsLook ?? raw.jets_look ?? '', 64),
+      zoom: round2(clampNum(raw.zoom ?? 1, 0.001, 10000, 1)),
+      tier: clampInt(raw.tier ?? 0, -10, 100, 0),
+      toy: raw.toy ? 1 : 0,
+      decomposing: (raw.decomposing ?? raw.dec) ? 1 : 0,
+      playing: raw.playing ? 1 : 0,
+      start_url_hash: startUrlHash,
+      url_hash: urlHash,
+      frames,
+      skips: Math.round(skips),
+      total_skips: clampInt(raw.totalSkips ?? raw.total_skips ?? skips, 0, 100000000, Math.round(skips)),
+      by_method: sanitizeStr(raw.by ?? raw.byMethod ?? raw.by_method ?? '', 32),
+      fps: round1(clampNum(raw.fps ?? 0, 0, 1000, 0)),
+      hz: clampInt(raw.hz ?? 60, 0, 1000, 60),
+      slow_frames: clampInt(raw.slowFrames ?? raw.slow_frames ?? 0, 0, 1000000, 0),
+      handover_usual_ms: handoverUsualMs,
+      handover_max_ms: handoverMaxMs,
+      frame_work_usual_ms: frameWorkUsualMs,
+      frame_work_max_ms: frameWorkMaxMs,
+      interval_p50_ms: intervalP50Ms,
+      interval_p95_ms: intervalP95Ms,
+      interval_p99_ms: intervalP99Ms,
+      interval_worst_ms: intervalWorstMs,
+      shown_latency_ms: shownLatencyMs,
+      max_shown_late_ms: maxShownLateMs,
+      primary_action: primaryAction,
+      actions_json: JSON.stringify(actions),
+      causes_json: JSON.stringify(sanitizeCauses(raw.causes)),
+      slow_notes_json: JSON.stringify(sanitizeStringArray(raw.slowNotes ?? raw.slow_notes, 16, 120)),
+      top_stages_json: JSON.stringify(sanitizeTopStages(raw.topStages ?? raw.top_stages)),
+      skip_events_json: JSON.stringify(sanitizeSkipEvents(raw.skipEvents ?? raw.skip_events)),
+      trace_json: JSON.stringify(sanitizeTrace(raw.trace)),
+      device_json: JSON.stringify(cleanDevice),
+    },
+    device: {
+      device_id: deviceId,
+      auto_name: autoName,
+      device_class: deviceClass,
+      os,
+      browser,
+      gpu,
+      vp,
+      dpr,
+      ts,
+      skips: Math.round(skips),
+    },
+  };
+}
+
+export function normalizeIngestPayload(bodyText, ctx = {}) {
+  if (!bodyText || typeof bodyText !== 'string' || !bodyText.trim()) {
+    return { ok: false, status: 400, error: 'empty request body' };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(bodyText);
+  } catch {
+    return { ok: false, status: 400, error: 'invalid JSON' };
+  }
+  if (!isPlainObject(parsed)) {
+    return { ok: false, status: 400, error: 'payload must be a JSON object' };
+  }
+
+  let rawList;
+  if ('episodes' in parsed) {
+    if (!Array.isArray(parsed.episodes)) {
+      return { ok: false, status: 400, error: 'episodes must be an array' };
+    }
+    if (parsed.episodes.length === 0) {
+      return { ok: false, status: 400, error: 'episodes array must not be empty' };
+    }
+    rawList = parsed.episodes;
+  } else {
+    rawList = [parsed];
+  }
+
+  const items = [];
+  for (let i = 0; i < rawList.length; i++) {
+    const res = normalizeSingleEpisode(rawList[i], ctx);
+    if (res.error) {
+      return { ok: false, status: 400, error: `episode[${i}]: ${res.error}` };
+    }
+    items.push(res);
+  }
+  return { ok: true, items };
+}
+
+export function buildReproUrls({ id, startUrlHash, app }) {
+  const ghBase = app === 'simple' ? GH_BASE_SIMPLE : GH_BASE_CUT;
+  const cleanHash = sanitizeHash(startUrlHash || '', 1024);
+  const ssHash = cleanHash.replace(/[^A-Za-z0-9_.=&/%-]/g, (ch) =>
+    '%' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')
+  );
+  const suffix = id !== undefined && id !== null && id !== '' ? `repro=${id}` : '';
+  const ghFrag = [cleanHash, suffix].filter(Boolean).join('&');
+  const ssFrag = [ssHash, suffix].filter(Boolean).join('&');
+  return {
+    githubPages: ghFrag ? `${ghBase}#${ghFrag}` : ghBase,
+    spacesheep: ssFrag ? `${SPACESHEEP_BASE}#${ssFrag}` : SPACESHEEP_BASE,
+  };
+}
+
+export function computeRowMaxDelayMs(row) {
+  return round2(Math.max(
+    Number(row.handover_max_ms) || 0,
+    Number(row.frame_work_max_ms) || 0,
+    Number(row.interval_worst_ms) || 0,
+    Number(row.max_shown_late_ms) || 0
+  ));
+}
+
+export function rowToEpisode(row, deviceMap = null) {
+  const devRow = deviceMap && row.device_id ? deviceMap.get(row.device_id) : null;
+  const parsedDev = safeJsonParse(row.device_json, {});
+  const deviceLabel = (
+    (devRow && (devRow.alias || devRow.auto_name)) ||
+    row.device_name ||
+    parsedDev.autoName ||
+    row.device_id ||
+    'Unknown device'
+  );
+  const os = (devRow && devRow.os) || parsedDev.os || 'Unknown';
+  const browser = (devRow && devRow.browser) || parsedDev.browser || 'Unknown';
+  const gpu = (devRow && devRow.gpu) || parsedDev.gpu || '';
+  const vp = (devRow && devRow.vp) || parsedDev.vp || '';
+  const dpr = Number((devRow && devRow.dpr) ?? parsedDev.dpr ?? 1) || 1;
+  const deviceClass = (devRow && devRow.device_class) || parsedDev.deviceClass || 'desktop';
+  const startUrlHash = sanitizeHash(row.start_url_hash || row.url_hash || '', 1024);
+  const urlHash = sanitizeHash(row.url_hash || row.start_url_hash || '', 1024);
+  const handoverMaxMs = round2(row.handover_max_ms || 0);
+
+  return {
+    id: Number(row.id),
+    ts: Number(row.ts),
+    receivedAt: Number(row.received_at),
+    durationMs: Number(row.duration_ms || 0),
+    sessionId: row.session_id || '',
+    deviceId: row.device_id || '',
+    deviceName: row.device_name || '',
+    deviceLabel,
+    deviceClass,
+    os,
+    browser,
+    gpu,
+    vp,
+    dpr,
+    host: row.host || 'unknown',
+    origin: row.origin || '',
+    app: row.app || 'cut',
+    reason: row.reason || '',
+    sig: row.sig || '',
+    kind: row.kind || '',
+    print: row.print || '',
+    chart: row.chart || '',
+    mode: row.mode || '',
+    jetsLook: row.jets_look || '',
+    zoom: Number(row.zoom ?? 1),
+    tier: Number(row.tier ?? 0),
+    toy: !!row.toy,
+    decomposing: !!row.decomposing,
+    playing: !!row.playing,
+    startUrlHash,
+    urlHash,
+    frames: Number(row.frames || 0),
+    skips: Number(row.skips || 0),
+    totalSkips: Number(row.total_skips || 0),
+    by: row.by_method || '',
+    fps: Number(row.fps || 0),
+    hz: Number(row.hz || 60),
+    slowFrames: Number(row.slow_frames || 0),
+    handoverUsualMs: round2(row.handover_usual_ms || 0),
+    handoverMaxMs,
+    maxHandoverMs: handoverMaxMs,
+    frameWorkUsualMs: round2(row.frame_work_usual_ms || 0),
+    frameWorkMaxMs: round2(row.frame_work_max_ms || 0),
+    intervalP50Ms: round2(row.interval_p50_ms || 0),
+    intervalP95Ms: round2(row.interval_p95_ms || 0),
+    intervalP99Ms: round2(row.interval_p99_ms || 0),
+    intervalWorstMs: round2(row.interval_worst_ms || 0),
+    shownLatencyMs: round2(row.shown_latency_ms || 0),
+    maxShownLateMs: round2(row.max_shown_late_ms || 0),
+    maxDelayMs: computeRowMaxDelayMs(row),
+    primaryAction: row.primary_action || '',
+    actions: safeJsonParse(row.actions_json, []),
+    causes: safeJsonParse(row.causes_json, {}),
+    slowNotes: safeJsonParse(row.slow_notes_json, []),
+    topStages: safeJsonParse(row.top_stages_json, []),
+    skipEvents: safeJsonParse(row.skip_events_json, []),
+    trace: safeJsonParse(row.trace_json, []),
+    device: {
+      ...parsedDev,
+      deviceId: row.device_id || parsedDev.deviceId || '',
+      alias: (devRow && devRow.alias) || null,
+      autoName: (devRow && devRow.auto_name) || parsedDev.autoName || row.device_name || '',
+      deviceClass,
+      os,
+      browser,
+      gpu,
+      vp,
+      dpr,
+    },
+    reproUrls: buildReproUrls({ id: row.id, startUrlHash, app: row.app || 'cut' }),
+  };
+}
+
+export function buildReproSteps(ep) {
+  const steps = [];
+  const viewParts = [
+    ep.sig ? `orbifold ${ep.sig}` : null,
+    ep.print ? `print=${ep.print}` : null,
+    ep.chart ? `chart=${ep.chart}` : null,
+    ep.mode ? `mode=${ep.mode}` : null,
+    ep.jetsLook ? `jetsLook=${ep.jetsLook}` : null,
+    ep.zoom && ep.zoom !== 1 ? `zoom=${ep.zoom}` : null,
+    ep.toy ? 'toy=1' : null,
+    ep.decomposing ? 'decomposing' : null,
+  ].filter(Boolean);
+  steps.push(
+    `Open fenchel-nielsen-${ep.app === 'simple' ? 'simple' : 'cut'}.html` +
+    (ep.startUrlHash ? ` at #${ep.startUrlHash}` : '') +
+    (viewParts.length ? ` (${viewParts.join(', ')})` : '')
+  );
+  steps.push(
+    `Device: ${ep.deviceLabel} [${ep.deviceClass}, ${ep.os}/${ep.browser}` +
+    (ep.vp ? `, ${ep.vp} @${ep.dpr}x` : '') +
+    (ep.gpu ? `, GPU: ${ep.gpu}` : '') + ']'
+  );
+
+  if (Array.isArray(ep.trace) && ep.trace.length > 0) {
+    for (const s of ep.trace) {
+      const tLabel = `t+${s.t || 0}ms`;
+      if (s.op === 'drag' || s.op === 'paint' || s.op === 'surface-drag') {
+        const label = s.op === 'paint'
+          ? 'Paint fluid on pattern'
+          : s.op === 'surface-drag'
+            ? 'Rotate 3D surface'
+            : 'Drag pattern';
+        steps.push(
+          `${tLabel}: ${label} from (${s.x0 ?? 0.5}, ${s.y0 ?? 0.5}) to (${s.x1 ?? 0.5}, ${s.y1 ?? 0.5}) over ${s.dt || 0}ms${s.flick ? ' (flick)' : ''}`
+        );
+      } else if (s.op === 'wheel' || s.op === 'zoom') {
+        steps.push(
+          `${tLabel}: ${s.op === 'zoom' ? 'Zoom' : 'Wheel scroll'} (dx=${s.dx ?? 0}, dy=${s.dy ?? 0}) at (${s.x ?? 0.5}, ${s.y ?? 0.5}) over ${s.dt || 0}ms`
+        );
+      } else if (s.op === 'slide') {
+        steps.push(
+          `${tLabel}: Scrub slider ${s.param || 'param'}${s.cutId ? ` (cut ${s.cutId})` : ''} from ${s.from ?? '?'} to ${s.to ?? '?'} over ${s.dt || 0}ms`
+        );
+      } else {
+        steps.push(`${tLabel}: ${s.op}${s.dt ? ` (${s.dt}ms)` : ''}${s.note ? ` — ${s.note}` : ''}`);
+      }
+    }
+  } else {
+    if (ep.playing) steps.push('Start Play animation (#go2)');
+    if (ep.actions && ep.actions.length > 0) {
+      steps.push(`Perform actions: ${ep.actions.join(' -> ')}`);
+    }
+  }
+
+  steps.push(
+    `Result: ${ep.skips} skip(s) across ${ep.frames} frames (${ep.fps} fps @ ${ep.hz} Hz; ` +
+    `handover max ${ep.handoverMaxMs} ms, work max ${ep.frameWorkMaxMs} ms, worst interval ${ep.intervalWorstMs} ms` +
+    (ep.maxShownLateMs > 0 ? `, shown late max ${ep.maxShownLateMs} ms` : '') + ')'
+  );
+  return steps;
+}
+
+export function formatEpisodeMarkdown(ep) {
+  const iso = new Date(ep.ts).toISOString();
+  const lines = [
+    `# Episode #${ep.id} — ${ep.sig || '?'} / ${ep.print || '?'} / ${ep.chart || '?'} (${ep.skips} skip${ep.skips === 1 ? '' : 's'})`,
+    '',
+    `- **Timestamp:** ${iso} (duration ${ep.durationMs} ms, reason: \`${ep.reason}\`)`,
+    `- **Device:** ${ep.deviceLabel} (\`${ep.deviceId}\`, ${ep.deviceClass}, ${ep.os} / ${ep.browser}, ${ep.vp || '?'} @${ep.dpr}x)`,
+    `- **GPU:** ${ep.gpu || 'unknown'}`,
+    `- **Host / App:** ${ep.host} / \`${ep.app}\` (session \`${ep.sessionId || '-'}\`)`,
+    `- **View:** sig=\`${ep.sig || '-'}\`, kind=\`${ep.kind || '-'}\`, print=\`${ep.print || '-'}\`, chart=\`${ep.chart || '-'}\`, mode=\`${ep.mode || '-'}\`, jetsLook=\`${ep.jetsLook || '-'}\`, zoom=${ep.zoom}, tier=${ep.tier}, toy=${ep.toy ? 1 : 0}, decomposing=${ep.decomposing ? 1 : 0}, playing=${ep.playing ? 1 : 0}`,
+    `- **Actions:** primary=\`${ep.primaryAction || '-'}\`, all=[${(ep.actions || []).join(', ')}]`,
+    '',
+    '## Timing & Delays',
+    '',
+    `- **Frames / Skips:** ${ep.frames} frames, **${ep.skips} skips** (session total ${ep.totalSkips}), ${ep.fps} fps @ ${ep.hz} Hz (method: \`${ep.by || '-'}\`, slowFrames=${ep.slowFrames})`,
+    `- **Handover:** usual ${ep.handoverUsualMs} ms, max **${ep.handoverMaxMs} ms**`,
+    `- **Frame Work:** usual ${ep.frameWorkUsualMs} ms, max **${ep.frameWorkMaxMs} ms**`,
+    `- **Frame Intervals:** p50=${ep.intervalP50Ms} ms, p95=${ep.intervalP95Ms} ms, p99=${ep.intervalP99Ms} ms, worst=**${ep.intervalWorstMs} ms**`,
+    `- **Android Shown Latency:** usual ${ep.shownLatencyMs} ms, max late **${ep.maxShownLateMs} ms**`,
+    `- **Causes:** ${Object.keys(ep.causes || {}).length ? Object.entries(ep.causes).map(([k, v]) => `\`${k}\`: ${v}`).join(', ') : 'none'}`,
+    `- **Slow Notes / Culprits:** ${(ep.slowNotes || []).length ? ep.slowNotes.join('; ') : 'none'}`,
+  ];
+
+  if (ep.topStages && ep.topStages.length) {
+    lines.push('', '## Top Perf Stages', '', '| Stage | ms |', '|---|---:|');
+    for (const st of ep.topStages) {
+      lines.push(`| \`${st.name}\` | ${st.ms} |`);
+    }
+  }
+
+  lines.push(
+    '',
+    '## Repro',
+    '',
+    `- **CLI Repro:** \`node standalone/fenchel-nielsen/tools/repro-episode.mjs ${ep.id}\``,
+    `- **GitHub Pages:** ${ep.reproUrls.githubPages}`,
+    `- **Spacesheep:** ${ep.reproUrls.spacesheep}`,
+    '',
+    '### Steps',
+    ''
+  );
+  const steps = ep.reproSteps || buildReproSteps(ep);
+  steps.forEach((s, i) => lines.push(`${i + 1}. ${s}`));
+  return lines.join('\n') + '\n';
+}
+
+export function parseQueryFilters(searchParams, options = {}) {
+  const now = Number.isFinite(options.now) ? options.now : Date.now();
+  const defaultWindow = options.defaultWindow || '7d';
+  const rawWin = (searchParams.get('window') || defaultWindow).toLowerCase();
+  const windowKey = Object.prototype.hasOwnProperty.call(WINDOW_MS, rawWin) ? rawWin : defaultWindow;
+  const winSpan = WINDOW_MS[windowKey];
+  const windowStartTs = winSpan ? now - winSpan : null;
+
+  const device = sanitizeStr(searchParams.get('device') || '', 128);
+  const host = sanitizeStr(searchParams.get('host') || 'all', 80).toLowerCase();
+  const app = sanitizeStr(searchParams.get('app') || 'all', 32).toLowerCase();
+  const sig = sanitizeStr(searchParams.get('sig') || '', 64);
+  const print = sanitizeStr(searchParams.get('print') || '', 64);
+  const chart = sanitizeStr(searchParams.get('chart') || '', 64);
+  const action = sanitizeStr(searchParams.get('action') || '', 64);
+  const session = sanitizeStr(searchParams.get('session') || '', 128);
+  const onlySkipsRaw = searchParams.get('onlySkips');
+  const onlySkips = onlySkipsRaw === '1' || onlySkipsRaw === 'true';
+
+  const bucketFromRaw = searchParams.get('bucketFrom');
+  const bucketToRaw = searchParams.get('bucketTo');
+  const bucketFrom = bucketFromRaw !== null && bucketFromRaw !== '' && Number.isFinite(Number(bucketFromRaw))
+    ? Math.round(Number(bucketFromRaw))
+    : null;
+  const bucketTo = bucketToRaw !== null && bucketToRaw !== '' && Number.isFinite(Number(bucketToRaw))
+    ? Math.round(Number(bucketToRaw))
+    : null;
+
+  const sortParam = (searchParams.get('sort') || 'ts').toLowerCase();
+  let sortSql = 'ts DESC, id DESC';
+  if (sortParam === 'skips') sortSql = 'skips DESC, handover_max_ms DESC, ts DESC, id DESC';
+  else if (sortParam === 'delay') sortSql = 'MAX(handover_max_ms, frame_work_max_ms, interval_worst_ms, max_shown_late_ms) DESC, skips DESC, ts DESC, id DESC';
+
+  const maxLim = options.maxLimit || MAX_LIMIT;
+  const defLim = options.defaultLimit || DEFAULT_LIMIT;
+  const rawLimit = searchParams.get('limit');
+  const limit = rawLimit !== null && rawLimit !== ''
+    ? clampInt(rawLimit, 1, maxLim, defLim)
+    : defLim;
+  const rawOffset = searchParams.get('offset');
+  const offset = rawOffset !== null && rawOffset !== ''
+    ? clampInt(rawOffset, 0, 10000000, 0)
+    : 0;
+
+  const clauses = [];
+  const params = [];
+  const noDeviceClauses = [];
+  const noDeviceParams = [];
+
+  const pushBoth = (sql, ...vals) => {
+    clauses.push(sql);
+    params.push(...vals);
+    noDeviceClauses.push(sql);
+    noDeviceParams.push(...vals);
+  };
+
+  if (windowStartTs !== null) pushBoth('ts >= ?', windowStartTs);
+  if (bucketFrom !== null) pushBoth('ts >= ?', bucketFrom);
+  if (bucketTo !== null) pushBoth('ts < ?', bucketTo);
+  if (host && host !== 'all') pushBoth('host = ?', host);
+  if (app && app !== 'all') pushBoth('app = ?', app);
+  if (sig) pushBoth('sig = ?', sig);
+  if (print) pushBoth('print = ?', print);
+  if (chart) pushBoth('chart = ?', chart);
+  if (session) pushBoth('session_id = ?', session);
+  if (onlySkips) pushBoth('skips > 0');
+  if (action) {
+    pushBoth(
+      `(primary_action = ? OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(actions_json) THEN actions_json ELSE '[]' END) WHERE value = ?))`,
+      action,
+      action
+    );
+  }
+  if (device) {
+    clauses.push('device_id = ?');
+    params.push(device);
+  }
+
+  return {
+    window: windowKey,
+    windowStartTs,
+    windowEndTs: now,
+    device,
+    host,
+    app,
+    sig,
+    print,
+    chart,
+    action,
+    session,
+    onlySkips,
+    bucketFrom,
+    bucketTo,
+    sort: sortParam,
+    sortSql,
+    limit,
+    offset,
+    whereSql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '',
+    whereParams: params,
+    noDeviceWhereSql: noDeviceClauses.length ? `WHERE ${noDeviceClauses.join(' AND ')}` : '',
+    noDeviceWhereParams: noDeviceParams,
+  };
+}
+
+function createAggSlot(base) {
+  return {
+    ...base,
+    episodes: 0,
+    skippedEpisodes: 0,
+    smoothEpisodes: 0,
+    skips: 0,
+    frames: 0,
+    fpsSum: 0,
+    fpsCount: 0,
+    maxHandoverMs: 0,
+    maxWorkMs: 0,
+    maxIntervalMs: 0,
+    maxShownLateMs: 0,
+    maxDelayMs: 0,
+    lastTs: 0,
+    sampleEpisodeId: null,
+    sampleStartHash: '',
+    sampleHost: '',
+    sampleApp: 'cut',
+    _bestScore: -1,
+    _stageStats: new Map(),
+    _causes: {},
+    _slowNotes: new Set(),
+  };
+}
+
+function accumulateSlot(slot, row, ep) {
+  slot.episodes += 1;
+  if (row.skips > 0) slot.skippedEpisodes += 1;
+  else slot.smoothEpisodes += 1;
+  slot.skips += Number(row.skips || 0);
+  slot.frames += Number(row.frames || 0);
+  if (Number(row.fps) > 0) {
+    slot.fpsSum += Number(row.fps);
+    slot.fpsCount += 1;
+  }
+  const ho = round2(row.handover_max_ms || 0);
+  const wk = round2(row.frame_work_max_ms || 0);
+  const iv = round2(row.interval_worst_ms || 0);
+  const sl = round2(row.max_shown_late_ms || 0);
+  const delay = Math.max(ho, wk, iv, sl);
+  if (ho > slot.maxHandoverMs) slot.maxHandoverMs = ho;
+  if (wk > slot.maxWorkMs) slot.maxWorkMs = wk;
+  if (iv > slot.maxIntervalMs) slot.maxIntervalMs = iv;
+  if (sl > slot.maxShownLateMs) slot.maxShownLateMs = sl;
+  if (delay > slot.maxDelayMs) slot.maxDelayMs = round2(delay);
+  if (Number(row.ts) > slot.lastTs) slot.lastTs = Number(row.ts);
+
+  // Pick the most representative worst episode as the sample for 1-click replay
+  const score = (Number(row.skips || 0) * 1000) + delay + (ep.trace.length ? 50 : 0);
+  if (slot.sampleEpisodeId === null || score > slot._bestScore) {
+    slot._bestScore = score;
+    slot.sampleEpisodeId = Number(row.id);
+    slot.sampleStartHash = ep.startUrlHash;
+    slot.sampleHost = ep.host;
+    slot.sampleApp = ep.app;
+  }
+
+  for (const [ck, cv] of Object.entries(ep.causes || {})) {
+    slot._causes[ck] = (slot._causes[ck] || 0) + (Number(cv) || 0);
+  }
+  for (const note of ep.slowNotes || []) {
+    if (slot._slowNotes.size < 6) slot._slowNotes.add(note);
+  }
+  for (const st of ep.topStages || []) {
+    let acc = slot._stageStats.get(st.name);
+    if (!acc) {
+      acc = { name: st.name, maxMs: 0, sumMs: 0, count: 0 };
+      slot._stageStats.set(st.name, acc);
+    }
+    const ms = Number(st.ms || 0);
+    if (ms > acc.maxMs) acc.maxMs = round2(ms);
+    acc.sumMs += ms;
+    acc.count += 1;
+  }
+}
+
+function finalizeSlot(slot, includeDetails = false) {
+  const skipRatePer1kFrames = slot.frames > 0
+    ? round2((slot.skips * 1000) / slot.frames)
+    : 0;
+  const avgFps = slot.fpsCount > 0 ? round1(slot.fpsSum / slot.fpsCount) : 0;
+  const base = {
+    episodes: slot.episodes,
+    skippedEpisodes: slot.skippedEpisodes,
+    smoothEpisodes: slot.smoothEpisodes,
+    skips: slot.skips,
+    frames: slot.frames,
+    skipRatePer1kFrames,
+    avgFps,
+    maxHandoverMs: slot.maxHandoverMs,
+    maxWorkMs: slot.maxWorkMs,
+    maxIntervalMs: slot.maxIntervalMs,
+    maxShownLateMs: slot.maxShownLateMs,
+    maxDelayMs: slot.maxDelayMs,
+    lastTs: slot.lastTs,
+  };
+  if (includeDetails === 'combo') {
+    const topStages = [...slot._stageStats.values()]
+      .sort((a, b) => b.maxMs - a.maxMs)
+      .slice(0, 5)
+      .map((s) => ({
+        name: s.name,
+        maxMs: s.maxMs,
+        avgMs: round2(s.sumMs / s.count),
+        count: s.count,
+      }));
+    return {
+      key: slot.key,
+      sig: slot.sig,
+      kind: slot.kind,
+      print: slot.print,
+      chart: slot.chart,
+      mode: slot.mode,
+      primaryAction: slot.primaryAction,
+      deviceId: slot.deviceId,
+      deviceLabel: slot.deviceLabel,
+      deviceClass: slot.deviceClass,
+      ...base,
+      topStages,
+      causes: slot._causes,
+      slowNotes: [...slot._slowNotes],
+      sampleEpisodeId: slot.sampleEpisodeId,
+      sampleStartHash: slot.sampleStartHash,
+      sampleHost: slot.sampleHost,
+      sampleApp: slot.sampleApp,
+      reproUrls: buildReproUrls({
+        id: slot.sampleEpisodeId,
+        startUrlHash: slot.sampleStartHash,
+        app: slot.sampleApp,
+      }),
+    };
+  }
+  if (includeDetails === 'sample') {
+    return {
+      ...base,
+      sampleEpisodeId: slot.sampleEpisodeId,
+      sampleStartHash: slot.sampleStartHash,
+      sampleHost: slot.sampleHost,
+      sampleApp: slot.sampleApp,
+    };
+  }
+  return base;
+}
+
+function sortGroupsDesc(a, b) {
+  return (
+    b.skips - a.skips ||
+    b.maxDelayMs - a.maxDelayMs ||
+    b.episodes - a.episodes ||
+    b.lastTs - a.lastTs
+  );
+}
+
+function buildTimelineBuckets({ window, windowStartTs, windowEndTs, bucketFrom, bucketTo, episodeRows }) {
+  if (!episodeRows.length && window === 'all' && bucketFrom === null && bucketTo === null) {
+    return [];
+  }
+  let startTs;
+  let endTs;
+  let bucketCount;
+
+  if (bucketFrom !== null && bucketTo !== null && bucketTo > bucketFrom) {
+    startTs = bucketFrom;
+    endTs = bucketTo;
+    bucketCount = 12;
+  } else if (windowStartTs !== null) {
+    startTs = windowStartTs;
+    endTs = Math.max(windowEndTs, ...episodeRows.map((r) => Number(r.ts) + 1));
+    bucketCount = window === '1h' ? 20 : window === '24h' ? 24 : window === '7d' ? 28 : 30;
+  } else {
+    const minTs = Math.min(...episodeRows.map((r) => Number(r.ts)));
+    const maxTs = Math.max(...episodeRows.map((r) => Number(r.ts)));
+    startTs = minTs;
+    endTs = Math.max(maxTs + 1, minTs + 60000);
+    bucketCount = 24;
+  }
+
+  const span = Math.max(bucketCount, endTs - startTs);
+  const step = Math.ceil(span / bucketCount);
+  const buckets = [];
+  for (let i = 0; i < bucketCount; i++) {
+    const bStart = startTs + i * step;
+    const bEnd = bStart + step;
+    buckets.push({
+      bucketTs: bStart,
+      bucketEndTs: bEnd,
+      episodes: 0,
+      skippedEpisodes: 0,
+      smoothEpisodes: 0,
+      skips: 0,
+      frames: 0,
+      maxDelayMs: 0,
+      maxHandoverMs: 0,
+      maxWorkMs: 0,
+      maxIntervalMs: 0,
+      maxShownLateMs: 0,
+    });
+  }
+
+  for (const row of episodeRows) {
+    const ts = Number(row.ts);
+    let idx = Math.floor((ts - startTs) / step);
+    if (idx < 0) idx = 0;
+    if (idx >= buckets.length) idx = buckets.length - 1;
+    const b = buckets[idx];
+    b.episodes += 1;
+    if (row.skips > 0) b.skippedEpisodes += 1;
+    else b.smoothEpisodes += 1;
+    b.skips += Number(row.skips || 0);
+    b.frames += Number(row.frames || 0);
+    const ho = round2(row.handover_max_ms || 0);
+    const wk = round2(row.frame_work_max_ms || 0);
+    const iv = round2(row.interval_worst_ms || 0);
+    const sl = round2(row.max_shown_late_ms || 0);
+    const delay = round2(Math.max(ho, wk, iv, sl));
+    if (ho > b.maxHandoverMs) b.maxHandoverMs = ho;
+    if (wk > b.maxWorkMs) b.maxWorkMs = wk;
+    if (iv > b.maxIntervalMs) b.maxIntervalMs = iv;
+    if (sl > b.maxShownLateMs) b.maxShownLateMs = sl;
+    if (delay > b.maxDelayMs) b.maxDelayMs = delay;
+  }
+
+  return buckets;
+}
+
+export function buildSummary({
+  window,
+  windowStartTs,
+  windowEndTs,
+  bucketFrom = null,
+  bucketTo = null,
+  episodeRows = [],
+  noDeviceEpisodeRows = null,
+  deviceRows = [],
+}) {
+  const deviceMap = new Map();
+  for (const d of deviceRows) {
+    deviceMap.set(d.device_id, d);
+  }
+
+  let totalEpisodes = 0;
+  let skippedEpisodes = 0;
+  let smoothEpisodes = 0;
+  let totalSkips = 0;
+  let totalFrames = 0;
+  let worstHandoverMs = 0;
+  let worstFrameWorkMs = 0;
+  let worstIntervalMs = 0;
+  let worstShownLateMs = 0;
+  const activeDeviceSet = new Set();
+  const activeSessionSet = new Set();
+
+  const comboMap = new Map();
+  const actionMap = new Map();
+  const printMap = new Map();
+  const orbifoldMap = new Map();
+  const sessionMap = new Map();
+
+  for (const row of episodeRows) {
+    const ep = rowToEpisode(row, deviceMap);
+    totalEpisodes += 1;
+    if (ep.skips > 0) skippedEpisodes += 1;
+    else smoothEpisodes += 1;
+    totalSkips += ep.skips;
+    totalFrames += ep.frames;
+    if (ep.handoverMaxMs > worstHandoverMs) worstHandoverMs = ep.handoverMaxMs;
+    if (ep.frameWorkMaxMs > worstFrameWorkMs) worstFrameWorkMs = ep.frameWorkMaxMs;
+    if (ep.intervalWorstMs > worstIntervalMs) worstIntervalMs = ep.intervalWorstMs;
+    if (ep.maxShownLateMs > worstShownLateMs) worstShownLateMs = ep.maxShownLateMs;
+    if (ep.deviceId) activeDeviceSet.add(ep.deviceId);
+    if (ep.sessionId) activeSessionSet.add(ep.sessionId);
+
+    // byCombo
+    const comboKey = `${ep.sig || '?'}|${ep.print || '?'}|${ep.chart || '?'}|${ep.mode || ''}|${ep.primaryAction || ''}|${ep.deviceId || ''}`;
+    let combo = comboMap.get(comboKey);
+    if (!combo) {
+      combo = createAggSlot({
+        key: comboKey,
+        sig: ep.sig || '?',
+        kind: ep.kind || '',
+        print: ep.print || '?',
+        chart: ep.chart || '?',
+        mode: ep.mode || '',
+        primaryAction: ep.primaryAction || '-',
+        deviceId: ep.deviceId || '',
+        deviceLabel: ep.deviceLabel,
+        deviceClass: ep.deviceClass,
+      });
+      comboMap.set(comboKey, combo);
+    }
+    accumulateSlot(combo, row, ep);
+
+    // byAction (use actions array if non-empty, else primaryAction or 'idle')
+    const actList = ep.actions && ep.actions.length
+      ? ep.actions
+      : [ep.primaryAction || (ep.playing ? 'play' : 'idle')];
+    const seenActs = new Set();
+    for (const act of actList) {
+      if (!act || seenActs.has(act)) continue;
+      seenActs.add(act);
+      let ag = actionMap.get(act);
+      if (!ag) {
+        ag = createAggSlot({ action: act });
+        actionMap.set(act, ag);
+      }
+      accumulateSlot(ag, row, ep);
+    }
+
+    // byPrint
+    const printKey = ep.print || '?';
+    let pg = printMap.get(printKey);
+    if (!pg) {
+      pg = createAggSlot({ print: printKey });
+      printMap.set(printKey, pg);
+    }
+    accumulateSlot(pg, row, ep);
+
+    // byOrbifold
+    const sigKey = ep.sig || '?';
+    let og = orbifoldMap.get(sigKey);
+    if (!og) {
+      og = createAggSlot({ sig: sigKey, kind: ep.kind || '' });
+      orbifoldMap.set(sigKey, og);
+    }
+    accumulateSlot(og, row, ep);
+
+    // sessions
+    const sesKey = ep.sessionId || `anon_${ep.deviceId || 'dev'}_${Math.floor(ep.ts / 1800000)}`;
+    let ses = sessionMap.get(sesKey);
+    if (!ses) {
+      ses = {
+        sessionId: sesKey,
+        deviceId: ep.deviceId,
+        deviceLabel: ep.deviceLabel,
+        deviceClass: ep.deviceClass,
+        host: ep.host,
+        app: ep.app,
+        startTs: ep.ts,
+        endTs: ep.ts,
+        durationMs: 0,
+        episodes: 0,
+        skippedEpisodes: 0,
+        skips: 0,
+        frames: 0,
+        maxDelayMs: 0,
+        steps: [],
+      };
+      sessionMap.set(sesKey, ses);
+    }
+    if (ep.ts < ses.startTs) ses.startTs = ep.ts;
+    if (ep.ts > ses.endTs) ses.endTs = ep.ts;
+    ses.episodes += 1;
+    if (ep.skips > 0) ses.skippedEpisodes += 1;
+    ses.skips += ep.skips;
+    ses.frames += ep.frames;
+    if (ep.maxDelayMs > ses.maxDelayMs) ses.maxDelayMs = ep.maxDelayMs;
+    ses.steps.push({
+      episodeId: ep.id,
+      ts: ep.ts,
+      sig: ep.sig,
+      print: ep.print,
+      chart: ep.chart,
+      primaryAction: ep.primaryAction,
+      skips: ep.skips,
+      frames: ep.frames,
+      maxDelayMs: ep.maxDelayMs,
+      reason: ep.reason,
+    });
+  }
+
+  // Devices breakdown uses window/other-filtered rows (ignoring device= filter so device pills stay visible)
+  const devSourceRows = noDeviceEpisodeRows || episodeRows;
+  const devWindowAgg = new Map();
+  for (const row of devSourceRows) {
+    if (!row.device_id) continue;
+    let dg = devWindowAgg.get(row.device_id);
+    if (!dg) {
+      dg = createAggSlot({ deviceId: row.device_id });
+      devWindowAgg.set(row.device_id, dg);
+    }
+    const ep = rowToEpisode(row, deviceMap);
+    accumulateSlot(dg, row, ep);
+  }
+
+  const devices = deviceRows.map((d) => {
+    const winStats = devWindowAgg.get(d.device_id);
+    const finalized = winStats ? finalizeSlot(winStats) : {
+      episodes: 0,
+      skippedEpisodes: 0,
+      smoothEpisodes: 0,
+      skips: 0,
+      frames: 0,
+      skipRatePer1kFrames: 0,
+      avgFps: 0,
+      maxHandoverMs: 0,
+      maxWorkMs: 0,
+      maxIntervalMs: 0,
+      maxShownLateMs: 0,
+      maxDelayMs: 0,
+    };
+    return {
+      deviceId: d.device_id,
+      alias: d.alias || null,
+      autoName: d.auto_name || '',
+      deviceLabel: d.alias || d.auto_name || d.device_id,
+      deviceClass: d.device_class || 'desktop',
+      os: d.os || 'Unknown',
+      browser: d.browser || 'Unknown',
+      gpu: d.gpu || '',
+      vp: d.vp || '',
+      dpr: Number(d.dpr ?? 1),
+      firstSeen: Number(d.first_seen || 0),
+      lastSeen: Number(d.last_seen || 0),
+      totalEpisodes: Number(d.episode_count || 0),
+      totalSkips: Number(d.total_skips || 0),
+      ...finalized,
+    };
+  }).sort((a, b) => b.skips - a.skips || b.lastSeen - a.lastSeen);
+
+  const sessions = [...sessionMap.values()].map((s) => {
+    s.steps.sort((a, b) => a.ts - b.ts || a.episodeId - b.episodeId);
+    s.durationMs = Math.max(0, s.endTs - s.startTs);
+    if (s.steps.length > 32) s.steps = s.steps.slice(-32);
+    return s;
+  }).sort((a, b) => b.endTs - a.endTs);
+
+  const worstDelayMs = round2(Math.max(
+    worstHandoverMs,
+    worstFrameWorkMs,
+    worstIntervalMs,
+    worstShownLateMs
+  ));
+
+  return {
+    window,
+    windowStartTs,
+    windowEndTs,
+    kpis: {
+      totalEpisodes,
+      skippedEpisodes,
+      smoothEpisodes,
+      totalSkips,
+      totalFrames,
+      skipRatePer1kFrames: totalFrames > 0 ? round2((totalSkips * 1000) / totalFrames) : 0,
+      skippedPct: totalEpisodes > 0 ? round1((skippedEpisodes * 100) / totalEpisodes) : 0,
+      worstHandoverMs,
+      worstFrameWorkMs,
+      worstIntervalMs,
+      worstShownLateMs,
+      worstDelayMs,
+      activeDevices: activeDeviceSet.size,
+      activeSessions: activeSessionSet.size,
+    },
+    timeline: buildTimelineBuckets({
+      window,
+      windowStartTs,
+      windowEndTs,
+      bucketFrom,
+      bucketTo,
+      episodeRows,
+    }),
+    byCombo: [...comboMap.values()].map((s) => finalizeSlot(s, 'combo')).sort(sortGroupsDesc),
+    byAction: [...actionMap.values()].map((s) => ({ action: s.action, ...finalizeSlot(s) })).sort(sortGroupsDesc),
+    byPrint: [...printMap.values()].map((s) => ({ print: s.print, ...finalizeSlot(s, 'sample') })).sort(sortGroupsDesc),
+    byOrbifold: [...orbifoldMap.values()].map((s) => ({ sig: s.sig, kind: s.kind, ...finalizeSlot(s, 'sample') })).sort(sortGroupsDesc),
+    devices,
+    sessions,
+  };
+}
+
+export function buildLegacyByView(episodes) {
+  const groups = new Map();
+  let totalSkips = 0;
+  for (const ep of episodes) {
+    if (!(ep.skips > 0)) continue;
+    totalSkips += ep.skips;
+    const sig = ep.sig || '?';
+    const print = ep.print || '?';
+    const chart = ep.chart || '?';
+    const dev = ep.deviceClass || 'unknown';
+    const key = `${sig}|${print}|${chart}|${dev}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = {
+        key,
+        sig,
+        print,
+        chart,
+        deviceClass: dev,
+        skips: 0,
+        episodes: 0,
+        maxHandoverMs: 0,
+        actions: {},
+        causes: {},
+        lastTs: 0,
+      };
+      groups.set(key, g);
+    }
+    g.skips += ep.skips;
+    g.episodes += 1;
+    if (ep.handoverMaxMs > g.maxHandoverMs) g.maxHandoverMs = ep.handoverMaxMs;
+    if (ep.ts > g.lastTs) g.lastTs = ep.ts;
+    for (const a of ep.actions || []) g.actions[a] = (g.actions[a] || 0) + 1;
+    for (const [ck, cv] of Object.entries(ep.causes || {})) {
+      g.causes[ck] = (g.causes[ck] || 0) + (Number(cv) || 0);
+    }
+  }
+  return {
+    totalSkips,
+    byView: [...groups.values()].sort((a, b) => b.skips - a.skips || b.episodes - a.episodes),
+  };
+}
+
+function csvCell(val) {
+  const s = String(val ?? '');
+  if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+export function episodesToCsv(episodes) {
+  const headers = [
+    'id', 'ts', 'isoTime', 'deviceId', 'deviceLabel', 'deviceClass', 'os', 'browser', 'gpu',
+    'host', 'app', 'reason', 'sig', 'kind', 'print', 'chart', 'mode', 'jetsLook',
+    'zoom', 'tier', 'toy', 'decomposing', 'playing', 'primaryAction', 'actions',
+    'frames', 'skips', 'totalSkips', 'fps', 'hz',
+    'handoverUsualMs', 'handoverMaxMs', 'frameWorkUsualMs', 'frameWorkMaxMs',
+    'intervalP95Ms', 'intervalWorstMs', 'shownLatencyMs', 'maxShownLateMs', 'startUrlHash',
+  ];
+  const lines = [headers.join(',')];
+  for (const ep of episodes) {
+    lines.push([
+      ep.id,
+      ep.ts,
+      new Date(ep.ts).toISOString(),
+      ep.deviceId,
+      ep.deviceLabel,
+      ep.deviceClass,
+      ep.os,
+      ep.browser,
+      ep.gpu,
+      ep.host,
+      ep.app,
+      ep.reason,
+      ep.sig,
+      ep.kind,
+      ep.print,
+      ep.chart,
+      ep.mode,
+      ep.jetsLook,
+      ep.zoom,
+      ep.tier,
+      ep.toy ? 1 : 0,
+      ep.decomposing ? 1 : 0,
+      ep.playing ? 1 : 0,
+      ep.primaryAction,
+      (ep.actions || []).join('|'),
+      ep.frames,
+      ep.skips,
+      ep.totalSkips,
+      ep.fps,
+      ep.hz,
+      ep.handoverUsualMs,
+      ep.handoverMaxMs,
+      ep.frameWorkUsualMs,
+      ep.frameWorkMaxMs,
+      ep.intervalP95Ms,
+      ep.intervalWorstMs,
+      ep.shownLatencyMs,
+      ep.maxShownLateMs,
+      ep.startUrlHash,
+    ].map(csvCell).join(','));
+  }
+  return lines.join('\n') + '\n';
+}
+
+export function buildExportMarkdown(summary, episodes, filters = {}) {
+  const k = summary.kpis;
+  const lines = [
+    '# Fenchel–Nielsen Telemetry Perf Brief',
+    '',
+    `- **Window:** \`${summary.window}\`${filters.device ? `, device=\`${filters.device}\`` : ''}${filters.host && filters.host !== 'all' ? `, host=\`${filters.host}\`` : ''}`,
+    `- **Operations:** ${k.totalEpisodes} total (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} smooth)`,
+    `- **Skips / Frames:** ${k.totalSkips} skips across ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips / 1k frames**)`,
+    `- **Worst Delays:** handover ${k.worstHandoverMs} ms · work ${k.worstFrameWorkMs} ms · interval ${k.worstIntervalMs} ms · shown late ${k.worstShownLateMs} ms`,
+    `- **Active:** ${k.activeDevices} device(s), ${k.activeSessions} session(s)`,
+  ];
+
+  if (summary.byCombo.length) {
+    lines.push(
+      '',
+      '## Top Hotspots',
+      '',
+      '| View | Action | Device | Skips | Rate/1k | Max HO | Max Work | Max Int | Repro |',
+      '|---|---|---|---:|---:|---:|---:|---:|---|'
+    );
+    for (const c of summary.byCombo.slice(0, 12)) {
+      lines.push(
+        `| \`${c.sig}\` · ${c.print} · ${c.chart} | ${c.primaryAction} | ${c.deviceLabel} | ${c.skips} | ${c.skipRatePer1kFrames} | ${c.maxHandoverMs} ms | ${c.maxWorkMs} ms | ${c.maxIntervalMs} ms | \`repro-episode.mjs ${c.sampleEpisodeId}\` |`
+      );
+    }
+  }
+
+  const worstEps = [...episodes]
+    .sort((a, b) => b.skips - a.skips || b.maxDelayMs - a.maxDelayMs || b.ts - a.ts)
+    .slice(0, 10);
+  if (worstEps.length) {
+    lines.push('', '## Worst Episodes', '');
+    for (const ep of worstEps) {
+      lines.push(
+        `- **#${ep.id}** (${new Date(ep.ts).toISOString()}): \`${ep.sig}\` · ${ep.print} · ${ep.chart} · ${ep.deviceLabel} — **${ep.skips} skips** / ${ep.frames} frames, maxDelay=${ep.maxDelayMs} ms → \`node standalone/fenchel-nielsen/tools/repro-episode.mjs ${ep.id}\``
+      );
+    }
+  }
+
+  return lines.join('\n') + '\n';
+}

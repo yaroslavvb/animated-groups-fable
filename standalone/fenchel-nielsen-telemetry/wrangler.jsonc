@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fn-telemetry",
+  "account_id": "e1e1985643cc8491f400c94ffc9f399a",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-08-01",
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/log", "/reports"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fn-telemetry-db",
+      "database_id": "PLACEHOLDER_D1_ID"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

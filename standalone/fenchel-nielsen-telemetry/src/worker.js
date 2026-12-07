@@ -1,0 +1,600 @@
+// worker.js — Cloudflare Worker + D1 backend for Fenchel-Nielsen operations & skip telemetry.
+
+import {
+  EXPORT_MAX_LIMIT,
+  MAX_BODY_BYTES,
+  buildExportMarkdown,
+  buildLegacyByView,
+  buildReproSteps,
+  buildSummary,
+  episodesToCsv,
+  formatEpisodeMarkdown,
+  normalizeIngestPayload,
+  parseQueryFilters,
+  rowToEpisode,
+  sanitizeStr,
+} from './stats.js';
+
+export const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Max-Age': '86400',
+};
+
+function jsonResponse(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...CORS_HEADERS,
+      ...extraHeaders,
+    },
+  });
+}
+
+function textResponse(body, status = 200, contentType = 'text/plain; charset=utf-8', extraHeaders = {}) {
+  return new Response(body, {
+    status,
+    headers: {
+      'Content-Type': contentType,
+      ...CORS_HEADERS,
+      ...extraHeaders,
+    },
+  });
+}
+
+const UPSERT_DEVICE_SQL = `
+  INSERT INTO devices (
+    device_id, alias, auto_name, device_class, os, browser, gpu, vp, dpr,
+    first_seen, last_seen, episode_count, total_skips
+  ) VALUES (?, NULL, ?, COALESCE(NULLIF(?, ''), 'desktop'), ?, ?, ?, ?, CASE WHEN ? > 0 THEN ? ELSE 1 END, ?, ?, 1, ?)
+  ON CONFLICT(device_id) DO UPDATE SET
+    auto_name = CASE WHEN excluded.auto_name != '' THEN excluded.auto_name ELSE devices.auto_name END,
+    device_class = CASE WHEN ? != '' THEN ? ELSE devices.device_class END,
+    os = CASE WHEN excluded.os != '' AND excluded.os != 'Unknown' THEN excluded.os ELSE devices.os END,
+    browser = CASE WHEN excluded.browser != '' AND excluded.browser != 'Unknown' THEN excluded.browser ELSE devices.browser END,
+    gpu = CASE WHEN excluded.gpu != '' THEN excluded.gpu ELSE devices.gpu END,
+    vp = CASE WHEN excluded.vp != '' THEN excluded.vp ELSE devices.vp END,
+    dpr = CASE WHEN ? > 0 THEN ? ELSE devices.dpr END,
+    first_seen = MIN(COALESCE(devices.first_seen, excluded.first_seen), excluded.first_seen),
+    last_seen = MAX(COALESCE(devices.last_seen, excluded.last_seen), excluded.last_seen),
+    episode_count = COALESCE(devices.episode_count, 0) + 1,
+    total_skips = COALESCE(devices.total_skips, 0) + excluded.total_skips
+`;
+
+const INSERT_EPISODE_SQL = `
+  INSERT INTO episodes (
+    ts, received_at, duration_ms, session_id, device_id, device_name,
+    host, origin, app, reason, sig, kind, print, chart, mode, jets_look,
+    zoom, tier, toy, decomposing, playing, start_url_hash, url_hash,
+    frames, skips, total_skips, by_method, fps, hz, slow_frames,
+    handover_usual_ms, handover_max_ms, frame_work_usual_ms, frame_work_max_ms,
+    interval_p50_ms, interval_p95_ms, interval_p99_ms, interval_worst_ms,
+    shown_latency_ms, max_shown_late_ms, primary_action,
+    actions_json, causes_json, slow_notes_json, top_stages_json,
+    skip_events_json, trace_json, device_json
+  ) VALUES (
+    ?, ?, ?, ?, ?, ?,
+    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+    ?, ?, ?, ?, ?, ?, ?,
+    ?, ?, ?, ?, ?, ?, ?,
+    ?, ?, ?, ?,
+    ?, ?, ?, ?,
+    ?, ?, ?,
+    ?, ?, ?, ?,
+    ?, ?, ?
+  )
+`;
+
+function buildDeviceMap(deviceRows) {
+  const map = new Map();
+  for (const d of deviceRows || []) {
+    map.set(d.device_id, d);
+  }
+  return map;
+}
+
+async function handleHealth(db, now) {
+  const epCount = await db.prepare('SELECT COUNT(*) AS cnt FROM episodes').first();
+  const devCount = await db.prepare('SELECT COUNT(*) AS cnt FROM devices').first();
+  return jsonResponse({
+    ok: true,
+    db: 'ok',
+    episodes: Number(epCount?.cnt || 0),
+    devices: Number(devCount?.cnt || 0),
+    now,
+  });
+}
+
+async function handleIngest(request, db, now) {
+  const contentLength = request.headers.get('content-length');
+  if (contentLength && Number(contentLength) > MAX_BODY_BYTES) {
+    return jsonResponse({ ok: false, error: 'payload exceeds 64KB limit' }, 413);
+  }
+
+  let buf;
+  try {
+    buf = await request.arrayBuffer();
+  } catch {
+    return jsonResponse({ ok: false, error: 'failed to read body' }, 400);
+  }
+  if (buf.byteLength > MAX_BODY_BYTES) {
+    return jsonResponse({ ok: false, error: 'payload exceeds 64KB limit' }, 413);
+  }
+
+  const bodyText = new TextDecoder().decode(buf);
+  const normalized = normalizeIngestPayload(bodyText, {
+    now,
+    origin: request.headers.get('origin') || '',
+    userAgent: request.headers.get('user-agent') || '',
+  });
+  if (!normalized.ok) {
+    return jsonResponse({ ok: false, error: normalized.error }, normalized.status || 400);
+  }
+
+  const stmts = [];
+  for (const { device, episode } of normalized.items) {
+    stmts.push(
+      db.prepare(UPSERT_DEVICE_SQL).bind(
+        device.device_id,
+        device.auto_name,
+        device.device_class,
+        device.os,
+        device.browser,
+        device.gpu,
+        device.vp,
+        device.dpr,
+        device.dpr,
+        device.ts,
+        device.ts,
+        device.skips,
+        device.device_class,
+        device.device_class,
+        device.dpr,
+        device.dpr
+      )
+    );
+    stmts.push(
+      db.prepare(INSERT_EPISODE_SQL).bind(
+        episode.ts,
+        episode.received_at,
+        episode.duration_ms,
+        episode.session_id,
+        episode.device_id,
+        episode.device_name,
+        episode.host,
+        episode.origin,
+        episode.app,
+        episode.reason,
+        episode.sig,
+        episode.kind,
+        episode.print,
+        episode.chart,
+        episode.mode,
+        episode.jets_look,
+        episode.zoom,
+        episode.tier,
+        episode.toy,
+        episode.decomposing,
+        episode.playing,
+        episode.start_url_hash,
+        episode.url_hash,
+        episode.frames,
+        episode.skips,
+        episode.total_skips,
+        episode.by_method,
+        episode.fps,
+        episode.hz,
+        episode.slow_frames,
+        episode.handover_usual_ms,
+        episode.handover_max_ms,
+        episode.frame_work_usual_ms,
+        episode.frame_work_max_ms,
+        episode.interval_p50_ms,
+        episode.interval_p95_ms,
+        episode.interval_p99_ms,
+        episode.interval_worst_ms,
+        episode.shown_latency_ms,
+        episode.max_shown_late_ms,
+        episode.primary_action,
+        episode.actions_json,
+        episode.causes_json,
+        episode.slow_notes_json,
+        episode.top_stages_json,
+        episode.skip_events_json,
+        episode.trace_json,
+        episode.device_json
+      )
+    );
+  }
+
+  let results;
+  if (typeof db.batch === 'function') {
+    results = await db.batch(stmts);
+  } else {
+    results = [];
+    for (const s of stmts) results.push(await s.run());
+  }
+
+  const ids = [];
+  for (let i = 1; i < results.length; i += 2) {
+    const id = Number(results[i]?.meta?.last_row_id || 0);
+    if (id > 0) ids.push(id);
+  }
+
+  return jsonResponse({
+    ok: true,
+    inserted: ids.length,
+    ids,
+  });
+}
+
+async function handleSummary(url, db, now) {
+  const filters = parseQueryFilters(url.searchParams, { now, defaultWindow: '7d' });
+
+  const devRes = await db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
+  const deviceRows = devRes?.results || [];
+
+  const epSql = `SELECT * FROM episodes ${filters.noDeviceWhereSql} ORDER BY ts ASC, id ASC`;
+  const epRes = await db.prepare(epSql).bind(...filters.noDeviceWhereParams).all();
+  const noDeviceRows = epRes?.results || [];
+
+  const episodeRows = filters.device
+    ? noDeviceRows.filter((r) => r.device_id === filters.device)
+    : noDeviceRows;
+
+  const summary = buildSummary({
+    window: filters.window,
+    windowStartTs: filters.windowStartTs,
+    windowEndTs: filters.windowEndTs,
+    bucketFrom: filters.bucketFrom,
+    bucketTo: filters.bucketTo,
+    episodeRows,
+    noDeviceEpisodeRows: noDeviceRows,
+    deviceRows,
+  });
+
+  return jsonResponse(summary);
+}
+
+async function handleEpisodesList(url, db, now, isLegacyReports = false) {
+  const filters = parseQueryFilters(url.searchParams, {
+    now,
+    defaultWindow: isLegacyReports ? 'all' : '7d',
+  });
+
+  const countRes = await db
+    .prepare(`SELECT COUNT(*) AS cnt FROM episodes ${filters.whereSql}`)
+    .bind(...filters.whereParams)
+    .first();
+  const total = Number(countRes?.cnt || 0);
+
+  const listSql = `SELECT * FROM episodes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ? OFFSET ?`;
+  const listRes = await db
+    .prepare(listSql)
+    .bind(...filters.whereParams, filters.limit, filters.offset)
+    .all();
+
+  const devRes = await db.prepare('SELECT * FROM devices').all();
+  const deviceMap = buildDeviceMap(devRes?.results || []);
+  const episodes = (listRes?.results || []).map((row) => rowToEpisode(row, deviceMap));
+
+  if (!isLegacyReports) {
+    return jsonResponse({
+      total,
+      limit: filters.limit,
+      offset: filters.offset,
+      episodes,
+    });
+  }
+
+  let viewSource = episodes;
+  if (total > episodes.length || filters.offset > 0) {
+    const allRes = await db
+      .prepare(`SELECT * FROM episodes ${filters.whereSql} ORDER BY ${filters.sortSql}`)
+      .bind(...filters.whereParams)
+      .all();
+    viewSource = (allRes?.results || []).map((row) => rowToEpisode(row, deviceMap));
+  }
+  const legacy = buildLegacyByView(viewSource);
+  return jsonResponse({
+    total,
+    limit: filters.limit,
+    offset: filters.offset,
+    episodes,
+    totalSkips: legacy.totalSkips,
+    byView: legacy.byView,
+    recent: episodes,
+  });
+}
+
+async function handleEpisodeById(idRaw, url, db) {
+  const id = Number(idRaw);
+  if (!Number.isInteger(id) || id <= 0) {
+    return jsonResponse({ ok: false, error: 'invalid episode id' }, 400);
+  }
+  const row = await db.prepare('SELECT * FROM episodes WHERE id = ?').bind(id).first();
+  if (!row) {
+    return jsonResponse({ ok: false, error: 'episode not found' }, 404);
+  }
+
+  const deviceMap = new Map();
+  if (row.device_id) {
+    const devRow = await db
+      .prepare('SELECT * FROM devices WHERE device_id = ?')
+      .bind(row.device_id)
+      .first();
+    if (devRow) deviceMap.set(devRow.device_id, devRow);
+  }
+
+  const ep = rowToEpisode(row, deviceMap);
+  ep.reproSteps = buildReproSteps(ep);
+
+  const fmt = (url.searchParams.get('format') || 'json').toLowerCase();
+  if (fmt === 'md' || fmt === 'markdown') {
+    return textResponse(formatEpisodeMarkdown(ep), 200, 'text/markdown; charset=utf-8');
+  }
+  return jsonResponse(ep);
+}
+
+async function handleExport(url, db, now) {
+  const filters = parseQueryFilters(url.searchParams, {
+    now,
+    defaultWindow: '7d',
+    defaultLimit: 500,
+    maxLimit: EXPORT_MAX_LIMIT,
+  });
+
+  const devRes = await db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
+  const deviceRows = devRes?.results || [];
+  const deviceMap = buildDeviceMap(deviceRows);
+
+  const listSql = `SELECT * FROM episodes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ? OFFSET ?`;
+  const listRes = await db
+    .prepare(listSql)
+    .bind(...filters.whereParams, filters.limit, filters.offset)
+    .all();
+  const rows = listRes?.results || [];
+  const episodes = rows.map((r) => rowToEpisode(r, deviceMap));
+
+  const fmt = (url.searchParams.get('format') || 'json').toLowerCase();
+  if (fmt === 'csv') {
+    return textResponse(episodesToCsv(episodes), 200, 'text/csv; charset=utf-8', {
+      'Content-Disposition': 'attachment; filename="fn-telemetry.csv"',
+    });
+  }
+
+  const summary = buildSummary({
+    window: filters.window,
+    windowStartTs: filters.windowStartTs,
+    windowEndTs: filters.windowEndTs,
+    bucketFrom: filters.bucketFrom,
+    bucketTo: filters.bucketTo,
+    episodeRows: rows,
+    deviceRows,
+  });
+
+  if (fmt === 'md' || fmt === 'markdown') {
+    return textResponse(buildExportMarkdown(summary, episodes, filters), 200, 'text/markdown; charset=utf-8');
+  }
+
+  return jsonResponse({
+    exportedAt: now,
+    total: episodes.length,
+    filters: {
+      window: filters.window,
+      device: filters.device || null,
+      host: filters.host,
+      app: filters.app,
+      sig: filters.sig || null,
+      print: filters.print || null,
+      chart: filters.chart || null,
+      action: filters.action || null,
+      onlySkips: filters.onlySkips,
+      bucketFrom: filters.bucketFrom,
+      bucketTo: filters.bucketTo,
+      session: filters.session || null,
+    },
+    summary,
+    episodes,
+  });
+}
+
+async function handlePatchDevice(deviceIdRaw, request, db) {
+  let deviceId;
+  try {
+    deviceId = sanitizeStr(decodeURIComponent(deviceIdRaw || ''), 128);
+  } catch {
+    return jsonResponse({ ok: false, error: 'invalid deviceId' }, 400);
+  }
+  if (!deviceId) {
+    return jsonResponse({ ok: false, error: 'missing deviceId' }, 400);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: 'invalid JSON' }, 400);
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !('alias' in body)) {
+    return jsonResponse({ ok: false, error: 'body must contain alias' }, 400);
+  }
+  if (body.alias !== null && typeof body.alias !== 'string') {
+    return jsonResponse({ ok: false, error: 'alias must be a string or null' }, 400);
+  }
+
+  const existing = await db
+    .prepare('SELECT device_id FROM devices WHERE device_id = ?')
+    .bind(deviceId)
+    .first();
+  if (!existing) {
+    return jsonResponse({ ok: false, error: 'device not found' }, 404);
+  }
+
+  const cleanAlias = body.alias === null ? '' : sanitizeStr(body.alias, 80);
+  const dbAlias = cleanAlias || null;
+  await db
+    .prepare('UPDATE devices SET alias = ? WHERE device_id = ?')
+    .bind(dbAlias, deviceId)
+    .run();
+
+  return jsonResponse({
+    ok: true,
+    deviceId,
+    alias: cleanAlias,
+  });
+}
+
+async function handleDeleteEpisodes(url, db) {
+  if (url.searchParams.get('confirm') !== '1') {
+    return jsonResponse({ ok: false, error: 'confirm=1 query parameter is required' }, 400);
+  }
+
+  const clauses = [];
+  const params = [];
+
+  const idRaw = url.searchParams.get('id');
+  if (idRaw !== null && idRaw !== '') {
+    const id = Number(idRaw);
+    if (!Number.isInteger(id) || id <= 0) {
+      return jsonResponse({ ok: false, error: 'invalid id' }, 400);
+    }
+    clauses.push('id = ?');
+    params.push(id);
+  }
+
+  const device = sanitizeStr(url.searchParams.get('device') || '', 128);
+  if (device) {
+    clauses.push('device_id = ?');
+    params.push(device);
+  }
+
+  const deviceName = sanitizeStr(url.searchParams.get('deviceName') || '', 120);
+  if (deviceName) {
+    clauses.push('device_name = ?');
+    params.push(deviceName);
+  }
+
+  const beforeTsRaw = url.searchParams.get('beforeTs');
+  if (beforeTsRaw !== null && beforeTsRaw !== '') {
+    const beforeTs = Number(beforeTsRaw);
+    if (!Number.isFinite(beforeTs) || beforeTs < 0) {
+      return jsonResponse({ ok: false, error: 'invalid beforeTs' }, 400);
+    }
+    clauses.push('ts < ?');
+    params.push(Math.round(beforeTs));
+  }
+
+  const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  const delEpRes = await db
+    .prepare(`DELETE FROM episodes ${whereSql}`)
+    .bind(...params)
+    .run();
+  const deleted = Number(delEpRes?.meta?.changes || 0);
+
+  const delDevRes = await db
+    .prepare(
+      `DELETE FROM devices WHERE device_id NOT IN (
+        SELECT DISTINCT device_id FROM episodes WHERE device_id IS NOT NULL AND device_id != ''
+      )`
+    )
+    .run();
+  const orphanedDevicesRemoved = Number(delDevRes?.meta?.changes || 0);
+
+  await db
+    .prepare(
+      `UPDATE devices SET
+        episode_count = COALESCE((SELECT COUNT(*) FROM episodes e WHERE e.device_id = devices.device_id), 0),
+        total_skips = COALESCE((SELECT SUM(e.skips) FROM episodes e WHERE e.device_id = devices.device_id), 0),
+        first_seen = (SELECT MIN(e.ts) FROM episodes e WHERE e.device_id = devices.device_id),
+        last_seen = (SELECT MAX(e.ts) FROM episodes e WHERE e.device_id = devices.device_id)`
+    )
+    .run();
+
+  return jsonResponse({
+    ok: true,
+    deleted,
+    orphanedDevicesRemoved,
+  });
+}
+
+export function createWorkerHandler({ now: nowFn } = {}) {
+  return {
+    async fetch(request, env = {}) {
+      if (request.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: CORS_HEADERS });
+      }
+
+      const url = new URL(request.url);
+      const path = url.pathname;
+      const now = typeof nowFn === 'function' ? nowFn() : Date.now();
+      const db = env?.DB;
+
+      const isApiRoute =
+        path === '/api/health' ||
+        path === '/api/ingest' ||
+        path === '/log' ||
+        path === '/api/summary' ||
+        path === '/api/episodes' ||
+        path === '/reports' ||
+        path.startsWith('/api/episodes/') ||
+        path === '/api/export' ||
+        path.startsWith('/api/devices/');
+
+      if (isApiRoute && !db) {
+        return jsonResponse({ ok: false, db: 'error', error: 'D1 binding DB is missing' }, 500);
+      }
+
+      try {
+        if (request.method === 'GET' && path === '/api/health') {
+          return await handleHealth(db, now);
+        }
+
+        if (request.method === 'POST' && (path === '/api/ingest' || path === '/log')) {
+          return await handleIngest(request, db, now);
+        }
+
+        if (request.method === 'GET' && path === '/api/summary') {
+          return await handleSummary(url, db, now);
+        }
+
+        if (request.method === 'GET' && (path === '/api/episodes' || path === '/reports')) {
+          return await handleEpisodesList(url, db, now, path === '/reports');
+        }
+
+        if (request.method === 'GET' && path.startsWith('/api/episodes/')) {
+          const idPart = path.slice('/api/episodes/'.length);
+          return await handleEpisodeById(idPart, url, db);
+        }
+
+        if (request.method === 'GET' && path === '/api/export') {
+          return await handleExport(url, db, now);
+        }
+
+        if (request.method === 'PATCH' && path.startsWith('/api/devices/')) {
+          const devIdPart = path.slice('/api/devices/'.length);
+          return await handlePatchDevice(devIdPart, request, db);
+        }
+
+        if (request.method === 'DELETE' && path === '/api/episodes') {
+          return await handleDeleteEpisodes(url, db);
+        }
+
+        if (env?.ASSETS && typeof env.ASSETS.fetch === 'function') {
+          return await env.ASSETS.fetch(request);
+        }
+
+        return jsonResponse({ ok: false, error: 'not found' }, 404);
+      } catch (err) {
+        return jsonResponse(
+          { ok: false, error: err instanceof Error ? err.message : 'internal error' },
+          500
+        );
+      }
+    },
+  };
+}
+
+export default createWorkerHandler();

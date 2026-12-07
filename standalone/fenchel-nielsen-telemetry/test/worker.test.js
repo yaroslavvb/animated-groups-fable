@@ -1,0 +1,635 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+
+import { createWorkerHandler } from '../src/worker.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SCHEMA_SQL = fs.readFileSync(path.join(__dirname, '..', 'schema.sql'), 'utf8');
+
+/** Tiny async D1-compatible adapter backed by Node's built-in node:sqlite DatabaseSync. */
+function createD1Adapter(sqliteDb) {
+  const wrapStmt = (sql, bound = []) => ({
+    bind(...args) {
+      return wrapStmt(
+        sql,
+        args.map((v) => (v === undefined ? null : v))
+      );
+    },
+    async run() {
+      const info = sqliteDb.prepare(sql).run(...bound);
+      return {
+        success: true,
+        meta: {
+          last_row_id: Number(info.lastInsertRowid || 0),
+          changes: Number(info.changes || 0),
+        },
+      };
+    },
+    async first(col) {
+      const row = sqliteDb.prepare(sql).get(...bound);
+      if (!row) return null;
+      return col ? row[col] : { ...row };
+    },
+    async all() {
+      const rows = sqliteDb.prepare(sql).all(...bound);
+      return {
+        success: true,
+        results: rows.map((r) => ({ ...r })),
+      };
+    },
+  });
+
+  return {
+    prepare(sql) {
+      return wrapStmt(sql);
+    },
+    async batch(stmts) {
+      sqliteDb.exec('BEGIN');
+      try {
+        const out = [];
+        for (const s of stmts) {
+          out.push(await s.run());
+        }
+        sqliteDb.exec('COMMIT');
+        return out;
+      } catch (err) {
+        sqliteDb.exec('ROLLBACK');
+        throw err;
+      }
+    },
+    async exec(sql) {
+      sqliteDb.exec(sql);
+      return { count: 1, duration: 0 };
+    },
+  };
+}
+
+function makeTestEnv(fixedNow = 1796600000000, extraEnv = {}) {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+  const DB = createD1Adapter(sqlite);
+  const worker = createWorkerHandler({ now: () => fixedNow });
+  const env = { DB, ...extraEnv };
+  return { sqlite, DB, worker, env, now: fixedNow };
+}
+
+async function callApi(worker, env, pathAndQuery, init = {}) {
+  const req = new Request(`https://fn-telemetry.test${pathAndQuery}`, init);
+  return worker.fetch(req, env);
+}
+
+test('OPTIONS preflight and CORS headers on all responses', async () => {
+  const { worker, env } = makeTestEnv();
+  const optRes = await callApi(worker, env, '/api/ingest', { method: 'OPTIONS' });
+  assert.equal(optRes.status, 204);
+  assert.equal(optRes.headers.get('access-control-allow-origin'), '*');
+  assert.equal(
+    optRes.headers.get('access-control-allow-methods'),
+    'GET, POST, PATCH, DELETE, OPTIONS'
+  );
+  assert.equal(optRes.headers.get('access-control-allow-headers'), 'Content-Type');
+
+  const healthRes = await callApi(worker, env, '/api/health');
+  assert.equal(healthRes.status, 200);
+  assert.equal(healthRes.headers.get('access-control-allow-origin'), '*');
+  const health = await healthRes.json();
+  assert.deepEqual(health, {
+    ok: true,
+    db: 'ok',
+    episodes: 0,
+    devices: 0,
+    now: 1796600000000,
+  });
+});
+
+test('POST /api/ingest and /log validation and size limits', async () => {
+  const { worker, env } = makeTestEnv();
+
+  // Empty / invalid JSON / non-object / missing skips / negative skips & frames
+  const badCases = [
+    ['', 'empty body'],
+    ['{bad json', 'invalid JSON'],
+    ['[]', 'array root'],
+    ['123', 'primitive root'],
+    [JSON.stringify({}), 'missing skips'],
+    [JSON.stringify({ sig: '*432', frames: 60 }), 'missing skips with frames'],
+    [JSON.stringify({ skips: -1, frames: 60 }), 'negative skips'],
+    [JSON.stringify({ skips: 0, frames: -5 }), 'negative frames'],
+    [JSON.stringify({ skips: 'abc' }), 'non-numeric skips'],
+    [JSON.stringify({ episodes: 'nope' }), 'non-array episodes'],
+    [JSON.stringify({ episodes: [] }), 'empty episodes array'],
+    [JSON.stringify({ episodes: [{ skips: 0 }, { skips: -2 }] }), 'negative in batch'],
+  ];
+
+  for (const [body, label] of badCases) {
+    const res = await callApi(worker, env, '/api/ingest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      body,
+    });
+    assert.equal(res.status, 400, `Expected 400 for ${label}`);
+    assert.equal(res.headers.get('access-control-allow-origin'), '*');
+    const json = await res.json();
+    assert.equal(json.ok, false);
+  }
+
+  // > 64 KB rejected with 413
+  const bigBody = JSON.stringify({ skips: 0, frames: 10, sig: 'x'.repeat(65 * 1024) });
+  const bigRes = await callApi(worker, env, '/log', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: bigBody,
+  });
+  assert.equal(bigRes.status, 413);
+  assert.equal(bigRes.headers.get('access-control-allow-origin'), '*');
+});
+
+test('Ingest smooth & skipped episodes, legacy mappings, device auto-naming, and alias preservation', async () => {
+  const now = 1796600000000;
+  const { worker, env } = makeTestEnv(now);
+
+  // 1. Legacy POST /log via text/plain with maxHandoverMs & url (with leading #)
+  const legacyPayload = {
+    ts: now - 120_000,
+    reason: 'burst',
+    sig: '*432',
+    kind: 'K',
+    print: 'jets',
+    chart: 'globe',
+    mode: 'fluid',
+    jetsLook: 'pastel',
+    zoom: 1.5,
+    tier: 2,
+    toy: true,
+    url: '#k=*432&print=jets&chart=globe&toy=1',
+    durationMs: 2400,
+    skips: 3,
+    totalSkips: 3,
+    by: 'handover',
+    fps: 57.5,
+    hz: 60,
+    slowFrames: 4,
+    maxHandoverMs: 14.8,
+    causes: { handover: 3 },
+    actions: ['drag', 'zoom'],
+    device: {
+      deviceClass: 'tablet',
+      touch: true,
+      ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+      dpr: 2,
+      vp: '1024x1366',
+      gpu: 'Apple GPU',
+    },
+  };
+
+  const res1 = await callApi(worker, env, '/log', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/plain;charset=UTF-8',
+      Origin: 'https://yaroslavvb.github.io',
+    },
+    body: JSON.stringify(legacyPayload),
+  });
+  assert.equal(res1.status, 200);
+  const j1 = await res1.json();
+  assert.equal(j1.ok, true);
+  assert.equal(j1.inserted, 1);
+  assert.deepEqual(j1.ids, [1]);
+
+  // 2. Smooth 0-skip + skipped batch via /api/ingest with explicit deviceId & trace
+  const batchPayload = {
+    episodes: [
+      {
+        ts: now - 60_000,
+        sessionId: 'ses_pixel_1',
+        deviceId: 'dev_pixel9',
+        host: 'spacesheep.dev',
+        app: 'cut',
+        reason: 'idle',
+        sig: '3333',
+        kind: 'O',
+        print: 'chainmail',
+        chart: 'disc',
+        startUrlHash: 'k=3333&print=chainmail&chart=disc',
+        frames: 240,
+        skips: 0,
+        totalSkips: 0,
+        by: 'shown',
+        fps: 60,
+        hz: 120,
+        handoverUsualMs: 1.1,
+        handoverMaxMs: 2.3,
+        frameWorkUsualMs: 2.1,
+        frameWorkMaxMs: 3.4,
+        intervalP50Ms: 16.6,
+        intervalP95Ms: 16.9,
+        intervalP99Ms: 17.2,
+        intervalWorstMs: 17.5,
+        shownLatencyMs: 2.0,
+        maxShownLateMs: 3.1,
+        actions: ['play'],
+        device: {
+          deviceClass: 'phone',
+          touch: true,
+          model: 'Pixel 9 Pro XL',
+          platform: 'Android',
+          platformVersion: '17',
+          ua: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36',
+          dpr: 3,
+          vp: '412x915',
+          gpu: 'ANGLE (ARM, Mali-G715, OpenGL ES 3.2)',
+        },
+      },
+      {
+        ts: now - 30_000,
+        sessionId: 'ses_pixel_1',
+        deviceId: 'dev_pixel9',
+        origin: 'https://spacesheep.dev/@yaroslavvb/fenchel-nielsen',
+        app: 'cut',
+        reason: 'burst',
+        sig: '*432',
+        kind: 'K',
+        print: 'jets',
+        chart: 'globe',
+        mode: 'fluid',
+        startUrlHash: 'k=*432&print=jets&chart=globe',
+        frames: 180,
+        skips: 5,
+        totalSkips: 5,
+        by: 'shown',
+        fps: 52.4,
+        hz: 120,
+        slowFrames: 6,
+        handoverUsualMs: 2.2,
+        handoverMaxMs: 6.4,
+        frameWorkUsualMs: 5.5,
+        frameWorkMaxMs: 11.2,
+        intervalP95Ms: 24.8,
+        intervalWorstMs: 33.4,
+        shownLatencyMs: 8.1,
+        maxShownLateMs: 19.7,
+        primaryAction: 'drag',
+        actions: ['drag', 'slide'],
+        causes: { 'shown-held': 4, 'shown-lost': 1 },
+        slowNotes: ['fluidStep', 'texSubImage2D'],
+        topStages: [
+          { name: 'fluidStep', ms: 7.4 },
+          { name: 'sphereDraw', ms: 3.1 },
+        ],
+        skipEvents: [
+          { tRelMs: 420, kinds: ['shown-held'], handedMs: 5.2, shownMs: 19.7, clockMs: 33.4, refreshes: 2, cause: 'shown-held' },
+        ],
+        trace: [
+          { op: 'drag', t: 100, dt: 320, x0: 0.4, y0: 0.5, x1: 0.7, y1: 0.3, flick: true, ptr: 'touch' },
+          { op: 'slide', t: 500, dt: 200, cutId: 'c1', param: 'length', from: 1.2, to: 2.1 },
+        ],
+        device: {
+          deviceClass: 'phone',
+          touch: true,
+          model: 'Pixel 9 Pro XL',
+          platform: 'Android',
+          platformVersion: '17',
+          ua: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36',
+          dpr: 3,
+          vp: '412x915',
+          gpu: 'ANGLE (ARM, Mali-G715, OpenGL ES 3.2)',
+        },
+      },
+    ],
+  };
+
+  const res2 = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(batchPayload),
+  });
+  assert.equal(res2.status, 200);
+  const j2 = await res2.json();
+  assert.equal(j2.ok, true);
+  assert.equal(j2.inserted, 2);
+  assert.deepEqual(j2.ids, [2, 3]);
+
+  // Rename Pixel device via PATCH /api/devices/:deviceId
+  const patchRes = await callApi(worker, env, '/api/devices/dev_pixel9', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ alias: 'Yaroslav Pixel 9' }),
+  });
+  assert.equal(patchRes.status, 200);
+  assert.deepEqual(await patchRes.json(), {
+    ok: true,
+    deviceId: 'dev_pixel9',
+    alias: 'Yaroslav Pixel 9',
+  });
+
+  // Ingest another episode for dev_pixel9 and confirm alias is preserved!
+  const res3 = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ts: now - 10_000,
+      deviceId: 'dev_pixel9',
+      sessionId: 'ses_pixel_1',
+      host: 'localhost:8080',
+      app: 'simple',
+      sig: '2222',
+      print: 'commas',
+      chart: 'disc',
+      frames: 120,
+      skips: 0,
+      actions: ['zoom'],
+    }),
+  });
+  assert.equal(res3.status, 200);
+
+  // Verify episode #3 details & reproUrls (* -> %2A on Spacesheep)
+  const ep3Res = await callApi(worker, env, '/api/episodes/3');
+  assert.equal(ep3Res.status, 200);
+  const ep3 = await ep3Res.json();
+  assert.equal(ep3.id, 3);
+  assert.equal(ep3.deviceLabel, 'Yaroslav Pixel 9');
+  assert.equal(ep3.os, 'Android 17');
+  assert.equal(ep3.browser, 'Chrome');
+  assert.equal(ep3.host, 'spacesheep');
+  assert.equal(ep3.startUrlHash, 'k=*432&print=jets&chart=globe');
+  assert.equal(
+    ep3.reproUrls.githubPages,
+    'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html#k=*432&print=jets&chart=globe&repro=3'
+  );
+  assert.equal(
+    ep3.reproUrls.spacesheep,
+    'https://spacesheep.dev/@yaroslavvb/fenchel-nielsen#k=%2A432&print=jets&chart=globe&repro=3'
+  );
+  assert.ok(Array.isArray(ep3.reproSteps) && ep3.reproSteps.length >= 4);
+  assert.equal(ep3.trace.length, 2);
+  assert.equal(ep3.topStages[0].name, 'fluidStep');
+
+  // Verify ?format=md on episode #3
+  const mdRes = await callApi(worker, env, '/api/episodes/3?format=md');
+  assert.equal(mdRes.status, 200);
+  assert.match(mdRes.headers.get('content-type'), /text\/markdown/);
+  const mdText = await mdRes.text();
+  assert.match(mdText, /# Episode #3/);
+  assert.match(mdText, /repro-episode\.mjs 3/);
+  assert.match(mdText, /k=%2A432&print=jets&chart=globe&repro=3/);
+  assert.match(mdText, /fluidStep/);
+
+  // Clear alias back to autoName
+  const clearAliasRes = await callApi(worker, env, '/api/devices/dev_pixel9', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ alias: '' }),
+  });
+  assert.equal(clearAliasRes.status, 200);
+  assert.deepEqual(await clearAliasRes.json(), {
+    ok: true,
+    deviceId: 'dev_pixel9',
+    alias: '',
+  });
+  const ep3AfterClear = await (await callApi(worker, env, '/api/episodes/3')).json();
+  assert.match(ep3AfterClear.deviceLabel, /Pixel 9 Pro XL/);
+
+  // Verify episode #4 (app: 'simple') uses fenchel-nielsen-simple.html
+  const ep4 = await (await callApi(worker, env, '/api/episodes/4')).json();
+  assert.equal(ep4.app, 'simple');
+  assert.match(ep4.reproUrls.githubPages, /fenchel-nielsen-simple\.html#repro=4$/);
+
+  // Verify legacy episode #1 got auto-named as iPadOS Safari & host github-pages
+  const ep1Res = await callApi(worker, env, '/api/episodes/1');
+  const ep1 = await ep1Res.json();
+  assert.equal(ep1.host, 'github-pages');
+  assert.equal(ep1.handoverMaxMs, 14.8);
+  assert.equal(ep1.os, 'iPadOS');
+  assert.equal(ep1.browser, 'Safari');
+  assert.match(ep1.deviceLabel, /iPadOS/);
+});
+
+test('GET /api/summary, /api/episodes, /reports, and /api/export filtering & aggregation', async () => {
+  const now = 1796600000000;
+  const { worker, env } = makeTestEnv(now);
+
+  await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      episodes: [
+        {
+          ts: now - 10 * 24 * 3600 * 1000, // 10 days ago (outside 7d window)
+          deviceId: 'dev_old',
+          sessionId: 'ses_old',
+          host: 'github-pages',
+          sig: '3333',
+          print: 'commas',
+          chart: 'disc',
+          frames: 300,
+          skips: 1,
+          handoverMaxMs: 9.2,
+          actions: ['drag'],
+        },
+        {
+          ts: now - 20 * 60 * 1000, // 20m ago
+          deviceId: 'dev_m5',
+          sessionId: 'ses_m5',
+          host: 'local',
+          app: 'cut',
+          sig: '*432',
+          kind: 'K',
+          print: 'jets',
+          chart: 'globe',
+          frames: 600,
+          skips: 0,
+          fps: 60,
+          hz: 60,
+          handoverMaxMs: 2.1,
+          frameWorkMaxMs: 3.3,
+          intervalWorstMs: 17.0,
+          actions: ['play'],
+          device: { deviceClass: 'desktop', os: 'macOS', browser: 'Safari', gpu: 'Apple M5 Max' },
+        },
+        {
+          ts: now - 5 * 60 * 1000, // 5m ago
+          deviceId: 'dev_m5',
+          sessionId: 'ses_m5',
+          host: 'github-pages',
+          app: 'cut',
+          sig: '*432',
+          kind: 'K',
+          print: 'jets',
+          chart: 'globe',
+          frames: 120,
+          skips: 4,
+          fps: 55,
+          hz: 60,
+          handoverMaxMs: 18.4,
+          frameWorkMaxMs: 12.1,
+          intervalWorstMs: 33.6,
+          actions: ['drag', 'zoom'],
+          causes: { handover: 4 },
+          topStages: [{ name: 'jetsDraw', ms: 9.8 }],
+          device: { deviceClass: 'desktop', os: 'macOS', browser: 'Safari', gpu: 'Apple M5 Max' },
+        },
+      ],
+    }),
+  });
+
+  // Default 7d summary excludes 10-day-old episode
+  const sumRes = await callApi(worker, env, '/api/summary?window=7d');
+  assert.equal(sumRes.status, 200);
+  const sum = await sumRes.json();
+  assert.equal(sum.window, '7d');
+  assert.equal(sum.kpis.totalEpisodes, 2);
+  assert.equal(sum.kpis.skippedEpisodes, 1);
+  assert.equal(sum.kpis.smoothEpisodes, 1);
+  assert.equal(sum.kpis.totalSkips, 4);
+  assert.equal(sum.kpis.totalFrames, 720);
+  assert.equal(sum.kpis.worstHandoverMs, 18.4);
+  assert.equal(sum.kpis.worstFrameWorkMs, 12.1);
+  assert.equal(sum.kpis.worstIntervalMs, 33.6);
+  assert.equal(sum.kpis.activeDevices, 1);
+  assert.equal(sum.kpis.activeSessions, 1);
+
+  const tlEpisodes = sum.timeline.reduce((a, b) => a + b.episodes, 0);
+  const tlSkips = sum.timeline.reduce((a, b) => a + b.skips, 0);
+  assert.equal(tlEpisodes, 2);
+  assert.equal(tlSkips, 4);
+  assert.ok(sum.byCombo.length >= 1);
+  assert.ok(sum.byAction.some((a) => a.action === 'zoom' && a.skips === 4));
+  assert.ok(sum.byPrint.some((p) => p.print === 'jets' && p.skips === 4));
+  assert.ok(sum.byOrbifold.some((o) => o.sig === '*432' && o.skips === 4));
+  assert.equal(sum.sessions.length, 1);
+  assert.equal(sum.sessions[0].steps.length, 2);
+
+  // window=all includes all 3 episodes
+  const allSum = await (await callApi(worker, env, '/api/summary?window=all')).json();
+  assert.equal(allSum.kpis.totalEpisodes, 3);
+  assert.equal(allSum.kpis.totalSkips, 5);
+
+  // Filtering by device keeps all devices in summary.devices for UI pills
+  const devFiltered = await (await callApi(worker, env, '/api/summary?window=all&device=dev_m5')).json();
+  assert.equal(devFiltered.kpis.totalEpisodes, 2);
+  assert.equal(devFiltered.devices.length, 2);
+
+  // Action filter matches non-primary action 'zoom'
+  const epActionRes = await (await callApi(worker, env, '/api/episodes?action=zoom&onlySkips=1')).json();
+  assert.equal(epActionRes.total, 1);
+  assert.equal(epActionRes.episodes[0].skips, 4);
+
+  // Sort by delay and check legacy /reports
+  const reportsRes = await (await callApi(worker, env, '/reports?sort=delay&limit=2')).json();
+  assert.equal(reportsRes.total, 3);
+  assert.equal(reportsRes.totalSkips, 5);
+  assert.equal(reportsRes.recent.length, 2);
+  assert.equal(reportsRes.recent[0].intervalWorstMs, 33.6);
+  assert.ok(Array.isArray(reportsRes.byView));
+
+  // Bucket filter
+  const bFrom = now - 10 * 60 * 1000;
+  const bTo = now;
+  const bucketRes = await (
+    await callApi(worker, env, `/api/episodes?bucketFrom=${bFrom}&bucketTo=${bTo}`)
+  ).json();
+  assert.equal(bucketRes.total, 1);
+  assert.equal(bucketRes.episodes[0].skips, 4);
+
+  // Exports: csv, md, json
+  const csvRes = await callApi(worker, env, '/api/export?format=csv&window=all');
+  assert.equal(csvRes.status, 200);
+  assert.match(csvRes.headers.get('content-type'), /text\/csv/);
+  const csvText = await csvRes.text();
+  assert.match(csvText, /,drag\|zoom,/);
+  assert.match(csvText, /,github-pages,cut,/);
+
+  const mdExport = await callApi(worker, env, '/api/export?format=md&window=all');
+  assert.equal(mdExport.status, 200);
+  assert.match(mdExport.headers.get('content-type'), /text\/markdown/);
+  const mdExportText = await mdExport.text();
+  assert.match(mdExportText, /Fenchel–Nielsen Telemetry Perf Brief/);
+  assert.match(mdExportText, /\*432/);
+});
+
+test('DELETE /api/episodes requires confirm=1, removes orphans, and updates device counts', async () => {
+  const now = 1796600000000;
+  const { worker, env } = makeTestEnv(now);
+
+  await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      episodes: [
+        { ts: now - 5000, deviceId: 'dev_a', deviceName: 'Alpha', skips: 2, frames: 60 },
+        { ts: now - 1000, deviceId: 'dev_a', deviceName: 'Alpha', skips: 3, frames: 60 },
+        { ts: now - 2000, deviceId: 'dev_b', deviceName: 'Beta', skips: 1, frames: 60 },
+      ],
+    }),
+  });
+
+  // Missing confirm=1 -> 400
+  const unconfirmed = await callApi(worker, env, '/api/episodes', { method: 'DELETE' });
+  assert.equal(unconfirmed.status, 400);
+
+  // Delete single episode #1
+  const delOne = await callApi(worker, env, '/api/episodes?confirm=1&id=1', { method: 'DELETE' });
+  assert.equal(delOne.status, 200);
+  assert.deepEqual(await delOne.json(), { ok: true, deleted: 1, orphanedDevicesRemoved: 0 });
+
+  const sumAfterOne = await (await callApi(worker, env, '/api/summary')).json();
+  const devA = sumAfterOne.devices.find((d) => d.deviceId === 'dev_a');
+  assert.equal(devA.totalEpisodes, 1);
+  assert.equal(devA.totalSkips, 3);
+
+  // Delete by deviceName='Beta' -> removes dev_b orphan
+  const delBeta = await callApi(worker, env, '/api/episodes?confirm=1&deviceName=Beta', { method: 'DELETE' });
+  assert.equal(delBeta.status, 200);
+  assert.deepEqual(await delBeta.json(), { ok: true, deleted: 1, orphanedDevicesRemoved: 1 });
+
+  const healthMid = await (await callApi(worker, env, '/api/health')).json();
+  assert.equal(healthMid.episodes, 1);
+  assert.equal(healthMid.devices, 1);
+
+  // Delete all remaining
+  const delAll = await callApi(worker, env, '/api/episodes?confirm=1', { method: 'DELETE' });
+  assert.deepEqual(await delAll.json(), { ok: true, deleted: 1, orphanedDevicesRemoved: 1 });
+
+  const healthEnd = await (await callApi(worker, env, '/api/health')).json();
+  assert.equal(healthEnd.episodes, 0);
+  assert.equal(healthEnd.devices, 0);
+});
+
+test('PATCH /api/devices/:id and GET /api/episodes/:id error cases + ASSETS fallback', async () => {
+  const { worker, env } = makeTestEnv(1796600000000, {
+    ASSETS: {
+      async fetch(req) {
+        return new Response(`asset:${new URL(req.url).pathname}`, { status: 200 });
+      },
+    },
+  });
+
+  // Unknown episode / device
+  assert.equal((await callApi(worker, env, '/api/episodes/abc')).status, 400);
+  assert.equal((await callApi(worker, env, '/api/episodes/999')).status, 404);
+  assert.equal(
+    (
+      await callApi(worker, env, '/api/devices/missing', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alias: 'Test' }),
+      })
+    ).status,
+    404
+  );
+
+  // Non-API path delegates to env.ASSETS
+  const assetRes = await callApi(worker, env, '/');
+  assert.equal(assetRes.status, 200);
+  assert.equal(await assetRes.text(), 'asset:/');
+
+  // Without ASSETS, non-API path returns 404 JSON
+  const { worker: noAssetWorker, env: noAssetEnv } = makeTestEnv();
+  const notFoundRes = await callApi(noAssetWorker, noAssetEnv, '/unknown');
+  assert.equal(notFoundRes.status, 404);
+  assert.equal((await notFoundRes.json()).ok, false);
+});
