@@ -28,6 +28,7 @@
 import { CARDS, PEOPLE, FIELDS, cardFor, isGeneral, hueOf, signOf, sigOfCard, factsOf, readingOf, lifeOf, whenOf, initialsOf, chipName, peopleOf, standingOf, everyone, fieldLinks, placeOf, tokenOf, HUE, KIND } from './cards.js';
 import { signSvg, fieldSvg } from './emblem.js';
 import { SHOWCASE, fillOf, widthClass } from './famous.js';
+import { attachPull } from './sheet-pull.js';
 
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const star = (t) => String(t).replace(/\*/g, '∗');
@@ -312,7 +313,8 @@ export function createAbout(els, { current, canShow = () => false, onShow = null
   // (a tap beside the sheet shuts it: the dialog itself is the dimmed ground round the sheet)
   dlg.addEventListener('click', (ev) => { if (ev.target === dlg) close(); });
   dlg.addEventListener('cancel', (ev) => { ev.preventDefault(); close(); });
-  dlg.addEventListener('close', () => { if (open) { open = false; stack = []; changed(); } });
+  // (the dialog says it has closed a moment after it does: by then the sheet may be open again, and that word is stale)
+  dlg.addEventListener('close', () => { if (dlg.open) return; if (open) { open = false; stack = []; changed(); } });
   // The keys: Escape shuts; Backspace, or Alt with the left arrow, is a step back. Nothing reaches the page.
   dlg.addEventListener('keydown', (ev) => {
     ev.stopPropagation();
@@ -326,6 +328,15 @@ export function createAbout(els, { current, canShow = () => false, onShow = null
   };
   dlg.addEventListener('wheel', hold, { passive: false });
   dlg.addEventListener('touchmove', hold, { passive: false });
+  // (a finger that pulls the sheet down takes it along, and let go far enough down, or with a flick, the sheet is
+  //  put away: his note of Sun 6 Dec 2026, 16:10, "I should be able to swipe down to dismiss it on my phone". A pull
+  //  begins on the sheet's head, or on the card when it is scrolled to its top)
+  const sheetEl = typeof dlg.querySelector === 'function' ? dlg.querySelector('.about-sheet') : null;
+  const pull = sheetEl && typeof sheetEl.getBoundingClientRect === 'function' ? attachPull(dlg, sheetEl, {
+    free: (t) => !!t.closest('.about-head') || (!!t.closest('.about-sheet') && body.scrollTop <= 0),
+    still: () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
+    go: () => close(),
+  }) : null;
 
   return {
     open: show, close, back, go, refresh,
@@ -336,6 +347,7 @@ export function createAbout(els, { current, canShow = () => false, onShow = null
     state: () => {
       const p = top(), q = (s) => [...body.querySelectorAll(s)];
       return {
+        pull: pull ? pull.state() : null,
         open, depth: Math.max(0, stack.length - 1), place: p ? p.t : '', id: p ? p.id : null, base: !!(p && p.base),
         own: p && p.t === 'card' ? !!CARDS[p.id] && !isGeneral(p.id) : false,
         name: (body.querySelector('.ab-name') || {}).textContent || '', sig: (body.querySelector('.ab-sig') || {}).textContent || '',

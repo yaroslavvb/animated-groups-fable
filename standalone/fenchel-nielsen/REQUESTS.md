@@ -3341,3 +3341,24 @@ keys though he did not name them; the pad in the column on his iPad on its side.
 
 → **Not tried:** his iPad and his phone in hand (whether Safari shows a caret in a field that asks for no
 keyboard, and what a long press on the text still brings up, are the system's).
+
+## Sun 6 Dec 2026, 15:59 and 16:10, his notes: swipe down to dismiss the catalog and the info cards
+
+> Right now I can swipe left and swipe right on the cards in the catalog to go back and forward between
+> categories. I also wanna be able to swipe down to dismiss it. Or swipe down to go up the category. And then in
+> the next one, swipe down just dismisses it completely. Also in the top level catalog ... a little maybe downward
+> arrow at the top of the card which will dismiss the catalog, and also the swipe down gesture will work there.
+
+> for the information cards. I should be able to swipe down to dismiss it on my phone. ... Maybe find some area
+> where I'm not reading, maybe on the sides of the screen when there's no text and decrease the opacity a little
+> bit so it's more obvious that there's something happening behind.
+
+→ **Built** (Mon 7 Dec 2026). A finger that pulls either sheet down takes it along; let go far enough, or with
+a flick, an open bag goes up to the kinds, and the kinds' sheet and the info sheet are put away. A down arrow
+stands at the head of the kinds. The info sheet's ground is half as strong at its two margins. README, "A pull
+down puts the sheets away".
+
+→ **His to judge:** how far a pull must go; the arrow's look; whether the margins are thin and wide enough to
+show what moves behind (20 px a side on a phone).
+
+→ **Not tried:** his phone and iPad in hand; Safari.
