@@ -290,6 +290,21 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let lastFidelityMetrics = null;
   let lastSceneTex = null;
   const pendingTransitions = [];
+  const prevRenderInfo = {
+    W: 0, H: 0, wPx: 0, hPx: 0,
+    dyeRes: 0, simRes: 0, tier: -1,
+    displayFilter: '', bloomLevels: 0, drsScale: 1,
+    childActive: false, childBlend: 0, domainSeq: -1,
+  };
+  function resetPrevRenderInfo() {
+    prevRenderInfo.W = 0; prevRenderInfo.H = 0;
+    prevRenderInfo.wPx = 0; prevRenderInfo.hPx = 0;
+    prevRenderInfo.dyeRes = 0; prevRenderInfo.simRes = 0;
+    prevRenderInfo.tier = -1; prevRenderInfo.displayFilter = '';
+    prevRenderInfo.bloomLevels = 0; prevRenderInfo.drsScale = 1;
+    prevRenderInfo.childActive = false; prevRenderInfo.childBlend = 0;
+    prevRenderInfo.domainSeq = -1;
+  }
   let simTime = 0;
   let awakeUntilSim = 0;
   let energy = 0;
@@ -1083,6 +1098,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     bakedDomainSeq = -1;
     lastWrittenFbo = null;
     lastWrittenIsFloat = false;
+    resetPrevRenderInfo();
     sphereFoldSimTex = null;
     sphereFoldDyeTex = null;
     sphereFoldDomainKey = null;
@@ -1390,6 +1406,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     cuspVisValid = false;
     cuspWarmupFrames = 0;
     lastWrittenFbo = null;
+    resetPrevRenderInfo();
     sparks.onContextLost();
     glCanvas.style.visibility = 'hidden';
     if (perfHooks && typeof perfHooks.unregisterGl === 'function') perfHooks.unregisterGl('fluid');
@@ -2606,6 +2623,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       const keepsRow = canPreserveE && !!oldDomain.frieze === !!domain.frieze;
       if (!keepsRow) sparks.kill(canPreserveH);
       domainSeq++;
+      if (!canPreserveH && !canPreserveE && !canPreserveS) resetPrevRenderInfo();
       staticUvValid = false;
       staticUvStreak = 0;
       cuspVisValid = false;
@@ -3339,12 +3357,21 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         if (currentDomain.kind !== 'S' && !ensure2DResources()) return false;
         setPassState();
         if (currentDomain.kind !== 'S' && !zooming) {
+          const prevSim = SIM_RES;
+          const prevDye = DYE_RES;
           const wantSimRes = wantAdaptiveSimRes(currentDomain, chart);
           const wantDyeRes = wantAdaptiveDyeRes(currentDomain, chart, zoom, tierR);
           let resized = false;
           if (wantSimRes !== SIM_RES) { setSimGrid(wantSimRes, true); resized = true; }
-          if (wantDyeRes !== DYE_RES) { setDyeGrid(wantDyeRes, true); resized = true; }
+          if (wantDyeRes !== DYE_RES) {
+            setDyeGrid(wantDyeRes, true);
+            resized = true;
+            pendingTransitions.push({ kind: 'dye-res', fromRes: prevDye, toRes: DYE_RES, tier: tierR, abrupt: false });
+          }
           if (resized) { resized2D = true; setPassState(); }
+          if (wantSimRes !== prevSim && wantDyeRes === prevDye) {
+            pendingTransitions.push({ kind: 'dye-res', fromRes: prevSim, toRes: SIM_RES, simOnly: true, tier: tierR, abrupt: false });
+          }
         }
 
         // The shutter: `before` is what picToDom was a frame ago (in this frame's copy of the domain), `open` the part
@@ -3452,7 +3479,19 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             }
           } else {
             lastViewS = null;
-            if (sphereZoomGL && sphereZoomGL.isActive()) sphereZoomGL.invalidate();
+            if (sphereZoomGL && sphereZoomGL.isActive()) {
+              const prevBlend = typeof sphereZoomGL.blendWeight === 'function' ? sphereZoomGL.blendWeight() : 0;
+              if (prevBlend > 0.15) {
+                pendingTransitions.push({
+                  kind: 'child-drop',
+                  prevBlend: +prevBlend.toFixed(3),
+                  tier: tierR,
+                  abrupt: prevBlend >= 0.45 && lowTierS,
+                  score: Math.min(0.95, 0.35 + prevBlend * 0.4),
+                });
+              }
+              sphereZoomGL.invalidate();
+            }
             if (!lowTierS && flag('fluid.sphereZoom') && renderCount >= 6 && !zooming && !shut && !activeMovingTouch) {
               const szg = sphereZoomGL || ensureSphereZoomGL({ staggered: true });
               if (szg && (!szg.isReady() || (typeof szg.isSplatReady === 'function' && !szg.isSplatReady()))) szg.warmStep(1);
@@ -3531,14 +3570,65 @@ export function createFluidGL(overlayCanvas, opts = {}) {
                 },
               })
             : parentGridS;
+          const sFilterName = useBilinear ? 'bilinear' : 'catmull';
+          const sEffBloom = bloomActive ? bloomLevels : 0;
+          const sChildBlend = (sChildActive && sphereZoomGL && typeof sphereZoomGL.blendWeight === 'function')
+            ? sphereZoomGL.blendWeight()
+            : 0;
+          if (renderCount >= 2 && prevRenderInfo.domainSeq === domainSeq) {
+            const prevArea = prevRenderInfo.wPx * prevRenderInfo.hPx;
+            const curArea = wPx * hPx;
+            if (prevArea > 0 && prevRenderInfo.W === W && prevRenderInfo.H === H && Math.max(curArea / prevArea, prevArea / curArea) >= 1.20) {
+              pendingTransitions.push({
+                kind: 'render-res',
+                fromPx: `${prevRenderInfo.wPx}x${prevRenderInfo.hPx}`,
+                toPx: `${wPx}x${hPx}`,
+                areaRatio: +(curArea / prevArea).toFixed(2),
+                tier: tierR,
+                abrupt: false,
+              });
+            }
+            if ((prevRenderInfo.displayFilter && prevRenderInfo.displayFilter !== sFilterName)
+              || (prevRenderInfo.bloomLevels && prevRenderInfo.bloomLevels !== sEffBloom)) {
+              pendingTransitions.push({
+                kind: 'quality-switch',
+                fromTier: prevRenderInfo.tier,
+                toTier: tierR,
+                fromFilter: prevRenderInfo.displayFilter,
+                toFilter: sFilterName,
+                fromBloom: prevRenderInfo.bloomLevels,
+                toBloom: sEffBloom,
+                abrupt: false,
+              });
+            }
+          }
+          prevRenderInfo.W = W; prevRenderInfo.H = H;
+          prevRenderInfo.wPx = wPx; prevRenderInfo.hPx = hPx;
+          prevRenderInfo.dyeRes = 2 * SPHERE_DYE_FACE_RES;
+          prevRenderInfo.simRes = sg.simFaceRes || SPHERE_SIM_FACE_RES;
+          prevRenderInfo.tier = tierR;
+          prevRenderInfo.displayFilter = sFilterName;
+          prevRenderInfo.bloomLevels = sEffBloom;
+          prevRenderInfo.drsScale = activeDrs;
+          prevRenderInfo.childActive = sChildActive;
+          prevRenderInfo.childBlend = sChildBlend;
+          prevRenderInfo.domainSeq = domainSeq;
+
           lastFidelityMetrics = {
             ppt: fidelityGridS.worstPpt,
             centerPpt: fidelityGridS.centerPpt,
             worstPpt: fidelityGridS.worstPpt,
             simRes: sg.simFaceRes || SPHERE_SIM_FACE_RES,
             dyeRes: 2 * SPHERE_DYE_FACE_RES,
+            drsScale: activeDrs,
+            canvasW: wPx,
+            canvasH: hPx,
+            displayFilter: sFilterName,
+            bloomLevels: sEffBloom,
+            tier: tierR,
             childActive: sChildActive,
             childSpan: sChildActive ? 2 * sphereZoomGL.halfR() : 0,
+            childBlend: sChildBlend,
             wPx,
             hPx,
             source: 'fluid-s',
@@ -3826,7 +3916,19 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             }
           } else {
             lastViewE = null;
-            if (zoomGL && zoomGL.isActive()) zoomGL.invalidate();
+            if (zoomGL && zoomGL.isActive()) {
+              const prevBlend = typeof zoomGL.blendWeight === 'function' ? zoomGL.blendWeight() : 0;
+              if (prevBlend > 0.15) {
+                pendingTransitions.push({
+                  kind: 'child-drop',
+                  prevBlend: +prevBlend.toFixed(3),
+                  tier: tierR,
+                  abrupt: prevBlend >= 0.45 && lowTierE,
+                  score: Math.min(0.95, 0.35 + prevBlend * 0.4),
+                });
+              }
+              zoomGL.invalidate();
+            }
             if (!lowTierE && renderCount >= 6 && !zooming && !shut && !activeMovingTouch) {
               const zg = zoomGL || ensureZoomGL({ staggered: true });
               if (zg && (!zg.isReady() || (typeof zg.isSplatReady === 'function' && !zg.isSplatReady()))) zg.warmStep(1);
@@ -4090,7 +4192,19 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             }
           } else {
             lastViewH = null;
-            if (hypZoomGL && hypZoomGL.isActive()) hypZoomGL.invalidate();
+            if (hypZoomGL && hypZoomGL.isActive()) {
+              const prevBlend = typeof hypZoomGL.blendWeight === 'function' ? hypZoomGL.blendWeight() : 0;
+              if (prevBlend > 0.15) {
+                pendingTransitions.push({
+                  kind: 'child-drop',
+                  prevBlend: +prevBlend.toFixed(3),
+                  tier: tierR,
+                  abrupt: prevBlend >= 0.45 && lowTierH,
+                  score: Math.min(0.95, 0.35 + prevBlend * 0.4),
+                });
+              }
+              hypZoomGL.invalidate();
+            }
             if (!lowTierH && flag('fluid.hypZoom') && renderCount >= 6 && !zooming && !shut && !activeMovingTouch) {
               const hzg = hypZoomGL || ensureHypZoomGL({ staggered: true });
               if (hzg && (!hzg.isReady() || (typeof hzg.isSplatReady === 'function' && !hzg.isSplatReady()))) hzg.warmStep(1);
@@ -4436,14 +4550,67 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         if (!resized2D && renderCount >= 6 && !zooming && !shut && !activeMovingTouch) {
           warmLazyProgramsStep();
         }
+        const filterName = useBilinear ? 'bilinear' : 'catmull';
+        const effBloom = bloomActive ? bloomLevels : 0;
+        const curChildBlend = fidelityChildActive
+          ? (kindNow === 'H' && hypZoomGL && typeof hypZoomGL.blendWeight === 'function'
+            ? hypZoomGL.blendWeight()
+            : (kindNow === 'E' && zoomGL && typeof zoomGL.blendWeight === 'function' ? zoomGL.blendWeight() : 0))
+          : 0;
+        if (renderCount >= 2 && prevRenderInfo.domainSeq === domainSeq) {
+          const prevArea = prevRenderInfo.wPx * prevRenderInfo.hPx;
+          const curArea = wPx * hPx;
+          if (prevArea > 0 && prevRenderInfo.W === W && prevRenderInfo.H === H && Math.max(curArea / prevArea, prevArea / curArea) >= 1.20) {
+            pendingTransitions.push({
+              kind: 'render-res',
+              fromPx: `${prevRenderInfo.wPx}x${prevRenderInfo.hPx}`,
+              toPx: `${wPx}x${hPx}`,
+              areaRatio: +(curArea / prevArea).toFixed(2),
+              tier: tierR,
+              abrupt: false,
+            });
+          }
+          if ((prevRenderInfo.displayFilter && prevRenderInfo.displayFilter !== filterName)
+            || (prevRenderInfo.bloomLevels && prevRenderInfo.bloomLevels !== effBloom)) {
+            pendingTransitions.push({
+              kind: 'quality-switch',
+              fromTier: prevRenderInfo.tier,
+              toTier: tierR,
+              fromFilter: prevRenderInfo.displayFilter,
+              toFilter: filterName,
+              fromBloom: prevRenderInfo.bloomLevels,
+              toBloom: effBloom,
+              abrupt: false,
+            });
+          }
+        }
+        prevRenderInfo.W = W; prevRenderInfo.H = H;
+        prevRenderInfo.wPx = wPx; prevRenderInfo.hPx = hPx;
+        prevRenderInfo.dyeRes = DYE_RES;
+        prevRenderInfo.simRes = SIM_RES;
+        prevRenderInfo.tier = tierR;
+        prevRenderInfo.displayFilter = filterName;
+        prevRenderInfo.bloomLevels = effBloom;
+        prevRenderInfo.drsScale = activeDrs;
+        prevRenderInfo.childActive = fidelityChildActive;
+        prevRenderInfo.childBlend = curChildBlend;
+        prevRenderInfo.domainSeq = domainSeq;
+
         lastFidelityMetrics = {
           ppt: fidelityPpt,
           centerPpt: fidelityCenterPpt,
           worstPpt: fidelityWorstPpt,
           simRes: SIM_RES,
           dyeRes: DYE_RES,
+          drsScale: activeDrs,
+          canvasW: wPx,
+          canvasH: hPx,
+          displayFilter: filterName,
+          bloomLevels: effBloom,
+          tier: tierR,
           childActive: fidelityChildActive,
           childSpan: fidelityChildSpan,
+          childBlend: curChildBlend,
           wPx,
           hPx,
           source: kindNow === 'H' ? 'fluid-h' : 'fluid-e',

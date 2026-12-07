@@ -27,6 +27,8 @@ const PPT_EMA_ALPHA = 0.2;
 const REFRACTORY_MS = 250;
 const RECENT_MARK_MS = 2500;
 const HINT_TTL_FRAMES = 2;
+const QUALITY_HINT_RE = /^(?:tier-change|child-drop|child-init|dye-res|render-res|drs-snap|quality-switch|bloom-levels|octave)$/;
+const NEAR_MISS_CAP = 16;
 
 const QUAD_VS = `#version 300 es
 precision highp float;
@@ -70,9 +72,16 @@ void main() {
   float gy = (lBL + 2.0 * lBC + lBR) - (lTL + 2.0 * lTC + lTR);
   float edge = clamp(length(vec2(gx, gy)) * 0.5, 0.0, 1.0);
 
-  float cb = clamp(0.5 + 0.5 * (c.b - lMC), 0.0, 1.0);
-  float cr = clamp(0.5 + 0.5 * (c.r - lMC), 0.0, 1.0);
-  o = vec4(clamp(lMC, 0.0, 1.0), edge, cb, cr);
+  // Fine 1-3 texel gradient energy to catch resolution/filter/child sharpness pops.
+  vec2 f = max(uTexel * 1.5, vec2(0.0005));
+  float lFL = lumaOf(textureLod(uSrc, clamp(uv + vec2(-f.x,  0.0), 0.001, 0.999), 0.0).rgb);
+  float lFR = lumaOf(textureLod(uSrc, clamp(uv + vec2( f.x,  0.0), 0.001, 0.999), 0.0).rgb);
+  float lFB = lumaOf(textureLod(uSrc, clamp(uv + vec2( 0.0, -f.y), 0.001, 0.999), 0.0).rgb);
+  float lFT = lumaOf(textureLod(uSrc, clamp(uv + vec2( 0.0,  f.y), 0.001, 0.999), 0.0).rgb);
+  float fineEdge = clamp(length(vec2(lFR - lFL, lFT - lFB)) * 1.35, 0.0, 1.0);
+
+  float rb = clamp(0.5 + 0.5 * (c.r - c.b), 0.0, 1.0);
+  o = vec4(clamp(lMC, 0.0, 1.0), edge, fineEdge, rb);
 }`;
 
 const REDUCE_FS = `#version 300 es
@@ -96,7 +105,7 @@ void main() {
   float asp = max(0.05, uAspect);
   float sumL2 = 0.0;
   float sumHF2 = 0.0;
-  float sumC2 = 0.0;
+  float sumFine2 = 0.0;
   float count = 0.0;
   for (int iy = 0; iy < 16; iy++) {
     for (int ix = 0; ix < 16; ix++) {
@@ -121,11 +130,10 @@ void main() {
       vec4 p = textureLod(uPrev, prevUv, 0.0);
       float dl = c.r - p.r;
       float dhf = c.g - p.g;
-      float dcb = c.b - p.b;
-      float dcr = c.a - p.a;
+      float dfine = c.b - p.b;
       sumL2 += dl * dl;
       sumHF2 += dhf * dhf;
-      sumC2 += 0.5 * (dcb * dcb + dcr * dcr);
+      sumFine2 += dfine * dfine;
       count += 1.0;
     }
   }
@@ -135,8 +143,8 @@ void main() {
   }
   float rmsL = sqrt(sumL2 / count);
   float rmsHF = sqrt(sumHF2 / count);
-  float rmsC = sqrt(sumC2 / count);
-  o = vec4(clamp(rmsL, 0.0, 1.0), clamp(rmsHF, 0.0, 1.0), clamp(rmsC, 0.0, 1.0), count / 256.0);
+  float rmsFine = sqrt(sumFine2 / count);
+  o = vec4(clamp(rmsL, 0.0, 1.0), clamp(rmsHF, 0.0, 1.0), clamp(rmsFine, 0.0, 1.0), count / 256.0);
 }`;
 
 export const FIDELITY_SHADERS = Object.freeze({
@@ -264,16 +272,20 @@ function safeIsEnabled(gl, cap) {
 /**
  * Create a perceptual pop detector + sharpness/fidelity tracker.
  */
-export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => performance.now() } = {}) {
+export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => performance.now(), onPop = null } = {}) {
   const maxLog = Math.max(0, Math.floor(Number(log) || 0));
   const ringCap = Math.max(1, Math.floor(Number(ring) || 120));
+  const onPopCb = typeof onPop === 'function' ? onPop : null;
   const frameRing = new Uint16Array(ringCap);
 
   let frameSerial = 0;
   let pops = 0;
+  let popSeq = 0;
+  let nearSeq = 0;
   let recentPops = 0;
   let lastPopAt = -Infinity;
   const events = [];
+  const nearMisses = [];
 
   let grade = 'sharp';
   let ppt = null;
@@ -282,10 +294,22 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
   let hadValidPpt = false;
   let simRes = 0;
   let dyeRes = 0;
+  let drsScale = 1;
+  let canvasW = 0;
+  let canvasH = 0;
+  let displayFilter = '';
+  let bloomLevels = 0;
   let childActive = false;
   let childSpan = 0;
+  let childBlend = 0;
   let filamentSharpness = null;
   let source = '';
+  let readbacks = 0;
+  let lastScore = 0;
+  let maxScore = 0;
+  let maxDL = 0;
+  let maxDHF = 0;
+  let maxDFine = 0;
 
   let suppressUntil = -Infinity;
   let suppressEpoch = 0;
@@ -338,13 +362,22 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
     if (events.length > maxLog) events.shift();
   }
 
+  function pushNearMiss(item) {
+    nearMisses.push(item);
+    if (nearMisses.length > NEAR_MISS_CAP) nearMisses.shift();
+  }
+
   function recordPop(ev, slot = frameSerial % ringCap) {
+    const entry = { seq: ++popSeq, ...ev };
     pops += 1;
-    lastPopAt = Math.max(lastPopAt, ev.t);
+    lastPopAt = Math.max(lastPopAt, entry.t);
     frameRing[slot] += 1;
     recentPops += 1;
-    pushEvent(ev);
-    return ev;
+    pushEvent(entry);
+    if (onPopCb) {
+      try { onPopCb(entry); } catch { /* ignore listener errors */ }
+    }
+    return entry;
   }
 
   function disposeGL() {
@@ -532,8 +565,11 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
       g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, readBuf);
       g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
 
+      readbacks += 1;
+
       let sumL2 = 0;
       let sumHF2 = 0;
+      let sumFine2 = 0;
       let sumW = 0;
       for (let i = 0; i < 16; i++) {
         const off = i * 4;
@@ -541,29 +577,67 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
         if (w <= 0) continue;
         const bl = readBuf[off] / 255;
         const bhf = readBuf[off + 1] / 255;
+        const bfine = readBuf[off + 2] / 255;
         sumL2 += w * bl * bl;
         sumHF2 += w * bhf * bhf;
+        sumFine2 += w * bfine * bfine;
         sumW += w;
       }
       const dL = sumW > 0 ? Math.sqrt(sumL2 / sumW) : 0;
       const dHF = sumW > 0 ? Math.sqrt(sumHF2 / sumW) : 0;
+      const dFine = sumW > 0 ? Math.sqrt(sumFine2 / sumW) : 0;
       const speed = Math.max(0, meta.speedPx || 0);
+      const isQualityHint = QUALITY_HINT_RE.test(meta.causeHint || '');
       const hfWeight = meta.shuttering ? 0.65 : 1.1;
-      const slideMult = meta.sliding ? 2.75 : 1.0;
-      const denom = slideMult + 0.028 * speed + (meta.shuttering ? 0.24 : 0);
-      const score = Math.max(dL * 2.2, dHF * hfWeight) / denom;
-      const thresh = meta.moving ? 0.18 : 0.14;
+      const fineWeight = isQualityHint
+        ? (meta.shuttering ? 0.85 : 1.25)
+        : (meta.shuttering ? 0.55 : 1.05);
+      const slideMult = isQualityHint
+        ? (meta.sliding ? 1.8 : 1.0)
+        : (meta.sliding ? 2.75 : 1.0);
+      const denom = isQualityHint
+        ? (slideMult + 0.012 * Math.min(speed, 25) + (meta.shuttering ? 0.12 : 0))
+        : (slideMult + 0.028 * speed + (meta.shuttering ? 0.24 : 0));
+      const score = Math.max(dL * 2.2, dHF * hfWeight, dFine * fineWeight) / denom;
+      const thresh = isQualityHint
+        ? (meta.moving ? 0.14 : 0.12)
+        : (meta.moving ? 0.18 : 0.14);
 
-      if (nowT >= suppressUntil && (nowT - lastPopAt) >= REFRACTORY_MS && score > thresh) {
+      lastScore = score;
+      if (score > maxScore) maxScore = score;
+      if (dL > maxDL) maxDL = dL;
+      if (dHF > maxDHF) maxDHF = dHF;
+      if (dFine > maxDFine) maxDFine = dFine;
+
+      const supByTime = nowT < suppressUntil;
+      const supByRefractory = !supByTime && (nowT - lastPopAt) < REFRACTORY_MS;
+      if (!supByTime && !supByRefractory && score > thresh) {
         recordPop({
           t: nowT,
           kind: meta.causeHint || 'visual-jump',
           score,
+          thresh,
           dL,
           dHF,
+          dFine,
           speedPx: speed,
           ppt: meta.ppt,
         }, ringSlot);
+      } else if (score >= thresh * 0.55 || isQualityHint) {
+        pushNearMiss({
+          seq: ++nearSeq,
+          t: nowT,
+          kind: meta.causeHint || 'visual-jump',
+          score,
+          thresh,
+          dL,
+          dHF,
+          dFine,
+          speedPx: speed,
+          ppt: meta.ppt,
+          suppressed: supByTime || supByRefractory,
+          reason: supByTime ? 'suppress-window' : (supByRefractory ? 'refractory' : 'below-threshold'),
+        });
       }
     }
   }
@@ -574,15 +648,27 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
     source: src = '',
     simRes: sRes = 0,
     dyeRes: dRes = 0,
+    drsScale: dScale = 1,
+    canvasW: cW = 0,
+    canvasH: cH = 0,
+    displayFilter: dFilter = '',
+    bloomLevels: bLevels = 0,
     childActive: cActive = false,
     childSpan: cSpan = 0,
+    childBlend: cBlend = 0,
     filamentSharpness: filSharp = null,
   } = {}) {
     source = String(src || '');
     simRes = Number.isFinite(sRes) ? sRes : 0;
     dyeRes = Number.isFinite(dRes) ? dRes : 0;
+    drsScale = Number.isFinite(dScale) && dScale > 0 ? dScale : 1;
+    canvasW = Number.isFinite(cW) && cW > 0 ? Math.round(cW) : 0;
+    canvasH = Number.isFinite(cH) && cH > 0 ? Math.round(cH) : 0;
+    displayFilter = String(dFilter || '');
+    bloomLevels = Number.isFinite(bLevels) && bLevels >= 0 ? Math.round(bLevels) : 0;
     childActive = Boolean(cActive);
     childSpan = Number.isFinite(cSpan) ? cSpan : 0;
+    childBlend = Number.isFinite(cBlend) ? cBlend : 0;
     filamentSharpness = filSharp !== null && Number.isFinite(filSharp) ? filSharp : null;
 
     if (rawPpt !== null && Number.isFinite(rawPpt) && rawPpt > 0) {
@@ -664,8 +750,18 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
       const curMoving = Boolean(opts.moving);
       const curSliding = Boolean(opts.sliding);
       const curShuttering = Boolean(opts.shuttering);
+      const maxBatchFrames = Number.isFinite(opts.maxBatchFrames)
+        ? Math.max(1, Math.min(32, Math.round(opts.maxBatchFrames)))
+        : 4;
 
-      if (deferReadback && batchCount > 0 && (curMoving !== batchMoving || Boolean(activeHint) || batchEpoch !== suppressEpoch)) {
+      if (deferReadback && batchCount > 0 && (
+        curMoving !== batchMoving
+        || curSliding !== batchSliding
+        || curShuttering !== batchShuttering
+        || Math.abs(curSpeed - batchSpeedPx) > 12
+        || Boolean(activeHint)
+        || batchEpoch !== suppressEpoch
+      )) {
         if (batchEpoch === suppressEpoch && !pboPending[pboWriteSlot]) {
           submitRedToPbo(g, {
             epoch: batchEpoch,
@@ -695,7 +791,7 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
           batchMoving = batchMoving || curMoving;
           batchSliding = batchSliding || curSliding;
           batchShuttering = batchShuttering || curShuttering;
-          if (activeHint && !batchHint) batchHint = activeHint;
+          if (activeHint && (!batchHint || QUALITY_HINT_RE.test(activeHint))) batchHint = activeHint;
           batchPpt = ppt;
         } else {
           batchCount = 1;
@@ -752,7 +848,7 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
       } else {
         const deferKick = Boolean(opts.deferKick);
         const shouldKick = !hasMaxBlend
-          || (!deferKick && (batchCount >= 4 || Boolean(activeHint)))
+          || (!deferKick && (batchCount >= maxBatchFrames || Boolean(activeHint)))
           || Boolean(opts.flushReadback);
         if (shouldKick && !pboPending[pboWriteSlot]) {
           if (submitRedToPbo(g, {
@@ -839,13 +935,38 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
 
   function noteTransition(kind, detail = {}) {
     const t = Number.isFinite(detail.t) ? detail.t : nowFn();
+    const kStr = String(kind || '');
     if (detail && detail.abrupt === true) {
       if (t >= suppressUntil) {
-        recordPop({ t, kind: kind || 'transition', ...detail });
+        recordPop({
+          t,
+          kind: kStr || 'transition',
+          abrupt: true,
+          score: Number.isFinite(detail.score) ? detail.score : 0.5,
+          ...detail,
+        });
+      } else {
+        pushNearMiss({
+          seq: ++nearSeq,
+          t,
+          kind: kStr || 'transition',
+          score: Number.isFinite(detail.score) ? detail.score : 0.5,
+          thresh: 0,
+          dL: 0,
+          dHF: 0,
+          dFine: 0,
+          speedPx: 0,
+          ppt,
+          suppressed: true,
+          reason: 'suppress-window',
+        });
       }
       return;
     }
-    pendingHint = String(kind || '');
+    if (pendingHint && QUALITY_HINT_RE.test(pendingHint) && !QUALITY_HINT_RE.test(kStr) && pendingHintFrames > 0) {
+      return;
+    }
+    pendingHint = kStr;
     pendingHintFrames = HINT_TTL_FRAMES;
   }
 
@@ -872,6 +993,7 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
       score: Number.isFinite(detail.score) ? detail.score : 0.5,
       dL: Number.isFinite(detail.dL) ? detail.dL : 0.25,
       dHF: Number.isFinite(detail.dHF) ? detail.dHF : 0.25,
+      dFine: Number.isFinite(detail.dFine) ? detail.dFine : 0,
       speedPx: Number.isFinite(detail.speedPx) ? detail.speedPx : 0,
       ppt: detail.ppt !== undefined ? detail.ppt : ppt,
       ...detail,
@@ -883,6 +1005,12 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
     recentPops = 0;
     lastPopAt = -Infinity;
     events.length = 0;
+    nearMisses.length = 0;
+    lastScore = 0;
+    maxScore = 0;
+    maxDL = 0;
+    maxDHF = 0;
+    maxDFine = 0;
     frameRing.fill(0);
     pendingHint = '';
     pendingHintFrames = 0;
@@ -906,11 +1034,24 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
       worstPpt,
       simRes,
       dyeRes,
+      drsScale,
+      canvasW,
+      canvasH,
+      displayFilter,
+      bloomLevels,
       childActive,
       childSpan,
+      childBlend,
       filamentSharpness,
       source,
+      readbacks,
+      lastScore,
+      maxScore,
+      maxDL,
+      maxDHF,
+      maxDFine,
       events: events.slice(),
+      nearMisses: nearMisses.slice(),
       lastPopAt,
       gpuReady,
     };

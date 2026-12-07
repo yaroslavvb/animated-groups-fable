@@ -631,7 +631,21 @@ export function createSyncMonitor({ ring = 512, log = 24, trust: trust0 = false,
       events: events.map(told), slowFrames: slowFrames.map((f) => ({ ...f })),
     };
   }
-  return { frame, idle, clock, /** The screen's refresh rate by the frame clock's beat; 0: not measured yet. */ clockHz: () => tickHz, rest, presented, handed, screen, ended, reset, setTrust, trace, stats, /** How many skips so far (cheap: for a caller that asks in every frame). */ skips: () => skips };
+  function windowMax(sinceSerial = -1) {
+    let handoverMaxMs = 0;
+    let workMaxMs = 0;
+    let frames = 0;
+    const start = Math.max(0, serial - ring + 1, (Number.isFinite(sinceSerial) ? sinceSerial : -1) + 1);
+    for (let s = start; s <= serial; s++) {
+      if (!has(s)) continue;
+      frames++;
+      const i = s % ring;
+      if (handMs[i] > handoverMaxMs) handoverMaxMs = handMs[i];
+      if (work[i] > workMaxMs) workMaxMs = work[i];
+    }
+    return { serial, frames, handoverMaxMs, workMaxMs };
+  }
+  return { frame, idle, clock, /** The screen's refresh rate by the frame clock's beat; 0: not measured yet. */ clockHz: () => tickHz, rest, presented, handed, screen, ended, reset, setTrust, trace, windowMax, stats, /** How many skips so far (cheap: for a caller that asks in every frame). */ skips: () => skips };
 }
 
 const plural = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;

@@ -517,3 +517,146 @@ test('skip-log-server: accepts POST /log, persists JSONL, and serves GET /report
     try { fs.unlinkSync(tmpFile); } catch { /* ignore */ }
   }
 });
+
+test('skip-log: captures pops, nearMissPops, tierEvents, per-episode windowMax, live view, and pop-only flush', () => {
+  const storage = makeMemoryStorage();
+  const sent = [];
+  let clock = 50_000;
+  let syncWinIdx = 0;
+  const syncWindows = [
+    { serial: 120, frames: 60, handoverMaxMs: 2.1, workMaxMs: 4.5 },
+    { serial: 180, frames: 60, handoverMaxMs: 1.4, workMaxMs: 3.1 },
+  ];
+  let syncState = {
+    skips: 0,
+    frames: 60,
+    clockHz: 60,
+    displayHz: 120,
+    by: 'handover',
+    handoverMs: { usual: 0.8, worst: 29.9 }, // lifetime worst spike must NOT leak when getSyncWindowMax is wired
+    usualMs: 1.5,
+    worstMs: 41.2,
+    slowFrames: [],
+    events: [],
+  };
+  let viewState = {
+    sig: '*238',
+    kind: 'H',
+    print: 'jets',
+    chart: 'uhp',
+    mode: 'pan',
+    jetsLook: 'glow',
+    zoom: 1,
+    tier: 0,
+    toy: false,
+    decomposing: false,
+    playing: false,
+    url: '#k=*238&chart=uhp&print=jets',
+  };
+  let fidState = {
+    pops: 0,
+    grade: 'sharp',
+    ppt: 1.2,
+    pptEma: 1.2,
+    worstPpt: 1.2,
+    simRes: 160,
+    dyeRes: 512,
+    drsScale: 1,
+    canvasW: 1200,
+    canvasH: 900,
+    displayFilter: 'catmull',
+    bloomLevels: 4,
+    childActive: false,
+    childSpan: 0,
+    childBlend: 0,
+    gpuReady: true,
+    source: 'fluid-h',
+    readbacks: 4,
+    lastScore: 0.11,
+    events: [],
+    nearMisses: [
+      { seq: 1, t: clock - 49800, kind: 'tier-change', score: 0.115, thresh: 0.14, dL: 0.04, dHF: 0.05, dFine: 0.09, speedPx: 10, ppt: 1.2, suppressed: false, reason: 'below-threshold' },
+    ],
+  };
+
+  const logger = createSkipLogger({
+    storage,
+    now: () => clock,
+    perfNow: () => clock - 50000,
+    search: '?skiplog=https://collector.test/ingest',
+    flushDelayMs: 0,
+    idleFlushDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getSyncWindowMax: () => syncWindows[Math.min(syncWinIdx++, syncWindows.length - 1)],
+    getFidelity: () => fidState,
+    getGovernor: () => ({ mode: 'auto', reason: 'motion-anticipate', latched: false, gpuClass: 'mobile_mid', recentGpuSkipPct: 1.2 }),
+    getPacer: () => ({ div: 2, drawHz: 60 }),
+    getMarkFace: () => '60 fps · 120 Hz · 0 skips · 1 pop · soft · MQ',
+    getBuildId: () => 'abc1234@20261207-1600',
+    getView: () => viewState,
+    send: (_ep, body) => sent.push(JSON.parse(body)),
+  });
+
+  logger.onViewChange('init');
+
+  // Quality tier drops 0 -> 1 and causes a pop (with 0 skips!)
+  clock += 300;
+  viewState = { ...viewState, tier: 1 };
+  logger.recordTierChange({ kind: 'tier', fromTier: 0, toTier: 1, reason: 'motion-anticipate', mode: 'auto' });
+  clock += 200;
+  fidState = {
+    ...fidState,
+    pops: 1,
+    grade: 'soft',
+    ppt: 1.85,
+    worstPpt: 2.1,
+    canvasW: 980,
+    canvasH: 735,
+    displayFilter: 'bilinear',
+    bloomLevels: 2,
+    readbacks: 6,
+    lastScore: 0.27,
+    events: [
+      { seq: 1, t: clock - 50000, kind: 'tier-change', score: 0.27, thresh: 0.14, dL: 0.09, dHF: 0.11, dFine: 0.21, speedPx: 14, ppt: 1.85, tier: 1 },
+    ],
+  };
+  logger.onPopsChanged();
+
+  const ep1 = logger.flush('burst');
+  assert.ok(ep1);
+  assert.equal(ep1.skips, 0);
+  assert.equal(ep1.pops, 1);
+  assert.equal(ep1.totalPops, 1);
+  assert.equal(ep1.popReadbacks, 6);
+  assert.equal(ep1.tier, 1);
+  assert.equal(ep1.tierMin, 0);
+  assert.equal(ep1.tierMax, 1);
+  assert.equal(ep1.tierChanges, 1);
+  assert.equal(ep1.tierEvents[0].fromTier, 0);
+  assert.equal(ep1.tierEvents[0].toTier, 1);
+  assert.equal(ep1.popEvents.length, 1);
+  assert.equal(ep1.popEvents[0].kind, 'tier-change');
+  assert.equal(ep1.nearMissPops.length, 1);
+  assert.equal(ep1.fidGrade, 'soft');
+  assert.equal(ep1.fidWorstPpt, 2.1);
+  assert.equal(ep1.canvasPx, '980x735');
+  assert.equal(ep1.displayFilter, 'bilinear');
+  assert.equal(ep1.bloomLevels, 2);
+  assert.equal(ep1.handoverMaxMs, 2.1, 'must use per-episode windowMax, not lifetime worst 29.9');
+  assert.equal(ep1.frameWorkMaxMs, 4.5, 'must use per-episode windowMax, not lifetime worst 41.2');
+  assert.equal(ep1.buildId, 'abc1234@20261207-1600');
+  assert.equal(ep1.diagnostics.pacerDiv, 2);
+
+  // Second episode uses window[1] cleanly + user marker flush
+  clock += 500;
+  syncState = { ...syncState, frames: 120 };
+  const ep2 = logger.recordMarker('saw flicker');
+  assert.ok(ep2);
+  assert.equal(ep2.reason, 'marker');
+  assert.equal(ep2.pops, 0);
+  assert.equal(ep2.handoverMaxMs, 1.4);
+  assert.equal(ep2.frameWorkMaxMs, 3.1);
+  assert.ok(ep2.trace.some((s) => s.op === 'mark' && s.note === 'saw flicker'));
+  logger.close();
+});

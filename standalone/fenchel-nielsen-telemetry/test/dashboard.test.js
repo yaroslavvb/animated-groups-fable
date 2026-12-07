@@ -94,6 +94,35 @@ function makeMockStore() {
       frames: 380,
       skips: 7,
       totalSkips: 7,
+      pops: 1,
+      totalPops: 1,
+      popReadbacks: 24,
+      maxPopScore: 0.28,
+      tierMin: 1,
+      tierMax: 2,
+      tierChanges: 1,
+      fidGrade: 'soft',
+      fidWorstGrade: 'soft',
+      fidPpt: 1.95,
+      fidWorstPpt: 2.12,
+      simRes: 256,
+      dyeRes: 512,
+      drsScale: 0.75,
+      canvasPx: '824x1830',
+      displayFilter: 'bilinear',
+      bloomLevels: 3,
+      buildId: 'testbuild@20261207',
+      markFace: '56 fps · 120 Hz · 7 skips · 1 pop',
+      tierEvents: [
+        { tRelMs: 1380, kind: 'tier', fromTier: 1, toTier: 2, reason: 'gpu-skip', drsScale: 0.75 },
+      ],
+      popEvents: [
+        { tRelMs: 1410, kind: 'tier-change', score: 0.28, thresh: 0.14, dL: 0.06, dHF: 0.18, dFine: 0.24, speedPx: 14.2, ppt: 2.12 },
+      ],
+      nearMissPops: [
+        { tRelMs: 2800, kind: 'quality-switch', score: 0.11, thresh: 0.12, dL: 0.03, dHF: 0.05, dFine: 0.08, speedPx: 9.0, ppt: 1.95, reason: 'below-threshold' },
+      ],
+      diagnostics: { longTaskCount: 1, longTaskMaxMs: 18.4, errorCount: 0, pacer: { paceHz: 60, div: 2 }, governor: { mode: 'auto', gpuClass: 'mid' } },
       by: 'shown',
       fps: 56.2,
       hz: 120,
@@ -360,6 +389,10 @@ function makeMockStore() {
     const print = qs.get('print') || '';
     const action = qs.get('action') || '';
     const onlySkips = qs.get('onlySkips') === '1';
+    const onlyPops = qs.get('onlyPops') === '1';
+    const onlyTierChanges = qs.get('onlyTierChanges') === '1';
+    const onlyBlurry = qs.get('onlyBlurry') === '1';
+    const onlyIssues = qs.get('onlyIssues') === '1';
     const bucketFrom = qs.get('bucketFrom') ? Number(qs.get('bucketFrom')) : null;
     const bucketTo = qs.get('bucketTo') ? Number(qs.get('bucketTo')) : null;
     const session = qs.get('session') || '';
@@ -372,6 +405,10 @@ function makeMockStore() {
       if (print && ep.print !== print) return false;
       if (action && ep.primaryAction !== action && !(ep.actions || []).includes(action)) return false;
       if (onlySkips && !(ep.skips > 0)) return false;
+      if (onlyPops && !((ep.pops || 0) > 0)) return false;
+      if (onlyTierChanges && !((ep.tierChanges || 0) > 0)) return false;
+      if (onlyBlurry && !['soft', 'blurry'].includes(ep.fidWorstGrade || ep.fidGrade || '')) return false;
+      if (onlyIssues && !(ep.skips > 0 || (ep.pops || 0) > 0 || (ep.tierChanges || 0) > 0 || ['soft', 'blurry'].includes(ep.fidWorstGrade || ep.fidGrade || ''))) return false;
       if (bucketFrom !== null && ep.ts < bucketFrom) return false;
       if (bucketTo !== null && ep.ts > bucketTo) return false;
       if (session && ep.sessionId !== session) return false;
@@ -385,6 +422,16 @@ function makeMockStore() {
     const skippedEpisodes = list.filter((e) => e.skips > 0).length;
     const smoothEpisodes = totalEpisodes - skippedEpisodes;
     const totalSkips = list.reduce((a, e) => a + e.skips, 0);
+    const totalPops = list.reduce((a, e) => a + (e.pops || 0), 0);
+    const poppedEpisodes = list.filter((e) => (e.pops || 0) > 0).length;
+    const totalTierChanges = list.reduce((a, e) => a + (e.tierChanges || 0), 0);
+    const tierChangedEpisodes = list.filter((e) => (e.tierChanges || 0) > 0).length;
+    const softEpisodes = list.filter((e) => (e.fidWorstGrade || e.fidGrade) === 'soft').length;
+    const blurryEpisodes = list.filter((e) => (e.fidWorstGrade || e.fidGrade) === 'blurry').length;
+    const totalPopReadbacks = list.reduce((a, e) => a + (e.popReadbacks || 0), 0);
+    const maxPopScore = Math.max(0, ...list.map((e) => e.maxPopScore || 0));
+    const ppts = list.map((e) => e.fidWorstPpt || e.fidPpt || 0).filter((v) => v > 0);
+    const worstPpt = ppts.length ? Math.max(...ppts) : null;
     const totalFrames = list.reduce((a, e) => a + e.frames, 0);
     const skipRatePer1kFrames = totalFrames > 0 ? (totalSkips / totalFrames) * 1000 : 0;
     const worstHandoverMs = Math.max(0, ...list.map((e) => e.handoverMaxMs));
@@ -406,6 +453,9 @@ function makeMockStore() {
         skippedEpisodes: inB.filter((e) => e.skips > 0).length,
         smoothEpisodes: inB.filter((e) => e.skips === 0).length,
         skips: inB.reduce((a, e) => a + e.skips, 0),
+        pops: inB.reduce((a, e) => a + (e.pops || 0), 0),
+        tierChanges: inB.reduce((a, e) => a + (e.tierChanges || 0), 0),
+        maxPopScore: Math.max(0, ...inB.map((e) => e.maxPopScore || 0)),
         frames: inB.reduce((a, e) => a + e.frames, 0),
         maxDelayMs: Math.max(0, ...inB.map((e) => e.maxDelayMs)),
         maxHandoverMs: Math.max(0, ...inB.map((e) => e.handoverMaxMs)),
@@ -427,7 +477,7 @@ function makeMockStore() {
         byComboMap.set(cKey, {
           key: cKey, sig: ep.sig, kind: ep.kind, print: ep.print, chart: ep.chart, mode: ep.mode,
           primaryAction: ep.primaryAction, deviceId: ep.deviceId, deviceLabel: ep.deviceLabel, deviceClass: ep.deviceClass,
-          episodes: 0, skippedEpisodes: 0, smoothEpisodes: 0, skips: 0, frames: 0,
+          episodes: 0, skippedEpisodes: 0, smoothEpisodes: 0, skips: 0, pops: 0, tierChanges: 0, maxPopScore: 0, worstPpt: null, frames: 0,
           skipRatePer1kFrames: 0, avgFps: ep.fps, maxHandoverMs: 0, maxWorkMs: 0, maxIntervalMs: 0, maxShownLateMs: 0, maxDelayMs: 0,
           topStages: ep.topStages, causes: ep.causes, slowNotes: ep.slowNotes, lastTs: ep.ts,
           sampleEpisodeId: ep.id, sampleStartHash: ep.startUrlHash, sampleHost: ep.host, sampleApp: ep.app, reproUrls: ep.reproUrls,
@@ -437,6 +487,10 @@ function makeMockStore() {
       cg.episodes++;
       if (ep.skips > 0) cg.skippedEpisodes++; else cg.smoothEpisodes++;
       cg.skips += ep.skips;
+      cg.pops += ep.pops || 0;
+      cg.tierChanges += ep.tierChanges || 0;
+      cg.maxPopScore = Math.max(cg.maxPopScore, ep.maxPopScore || 0);
+      if (ep.fidWorstPpt) cg.worstPpt = Math.max(cg.worstPpt || 0, ep.fidWorstPpt);
       cg.frames += ep.frames;
       cg.skipRatePer1kFrames = cg.frames > 0 ? (cg.skips / cg.frames) * 1000 : 0;
       cg.maxHandoverMs = Math.max(cg.maxHandoverMs, ep.handoverMaxMs);
@@ -501,7 +555,16 @@ function makeMockStore() {
         totalEpisodes,
         skippedEpisodes,
         smoothEpisodes,
+        poppedEpisodes,
+        tierChangedEpisodes,
+        softEpisodes,
+        blurryEpisodes,
         totalSkips,
+        totalPops,
+        totalTierChanges,
+        totalPopReadbacks,
+        maxPopScore,
+        worstPpt,
         totalFrames,
         skipRatePer1kFrames,
         skippedPct: totalEpisodes > 0 ? (skippedEpisodes / totalEpisodes) * 100 : 0,
@@ -566,6 +629,9 @@ async function run() {
       const list = store.filterEpisodes(u.searchParams);
       const sort = u.searchParams.get('sort') || 'ts';
       if (sort === 'skips') list.sort((a, b) => b.skips - a.skips);
+      else if (sort === 'pops') list.sort((a, b) => (b.pops || 0) - (a.pops || 0));
+      else if (sort === 'popscore') list.sort((a, b) => (b.maxPopScore || 0) - (a.maxPopScore || 0));
+      else if (sort === 'tierchanges') list.sort((a, b) => (b.tierChanges || 0) - (a.tierChanges || 0));
       else if (sort === 'delay') list.sort((a, b) => b.maxDelayMs - a.maxDelayMs);
       else list.sort((a, b) => b.ts - a.ts);
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -650,6 +716,8 @@ async function run() {
 
     // 1. Verify KPIs render
     await page.waitForFunction(() => document.getElementById('kpi-skips')?.textContent?.trim() === '9');
+    assert.equal(await page.textContent('#kpi-pops'), '1');
+    assert.equal(await page.textContent('#kpi-quality'), '1 shifts');
     assert.equal(await page.textContent('#kpi-ops'), '4');
     assert.ok((await page.textContent('#kpi-delay')).includes('33.4 ms'));
     assert.ok((await page.textContent('#kpi-devices')).includes('3 dev'));
@@ -696,6 +764,10 @@ async function run() {
     );
     assert.ok((await page.textContent('#inspector-body')).includes('fluid-advect'));
     assert.ok((await page.textContent('#inspector-body')).includes('SKIP (shown-lost)'));
+    assert.ok((await page.textContent('#inspector-body')).includes('VISUAL POP (tier-change)'));
+    assert.ok((await page.textContent('#inspector-body')).includes('NEAR-MISS POP (quality-switch)'));
+    assert.ok((await page.textContent('#inspector-body')).includes('QUALITY SHIFT (tier)'));
+    assert.ok((await page.textContent('#inspector-subtitle')).includes('testbuild@20261207'));
 
     const inspectorShot = path.join(SCREENSHOT_DIR, 'dashboard-inspector.png');
     await page.screenshot({ path: inspectorShot, fullPage: false });
@@ -703,11 +775,23 @@ async function run() {
     await page.click('#inspector-close-btn');
     await page.waitForFunction(() => !document.getElementById('inspector-backdrop').classList.contains('open'));
 
-    // 5. Verify Only Skips filter
+    // 5. Verify Scope filters (Only Skips, Only Pops, Tier Changed, Issues)
     await page.click('[data-only-skips="1"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '2');
+    await page.click('[data-scope="pops"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
+    await page.click('[data-scope="tiers"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
+    await page.click('[data-scope="issues"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '2');
     await page.click('[data-only-skips="0"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
+
+    // Verify new sort options in Operations tab
+    await page.click('[data-tab="operations"]');
+    await page.selectOption('#ops-sort', 'pops');
+    await page.waitForFunction(() => document.querySelector('#tab-panel-operations tbody tr')?.dataset?.inspectId === '101');
+    await page.selectOption('#ops-sort', 'ts');
 
     // 6. Verify device filter & device rename PATCH
     await page.click('[data-device-select="dev_pixel9"]');

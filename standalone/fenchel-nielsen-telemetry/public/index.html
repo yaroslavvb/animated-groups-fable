@@ -30,6 +30,12 @@
       --crit-border: rgba(251, 113, 133, 0.38);
       --info: #38bdf8;
       --info-bg: rgba(56, 189, 248, 0.14);
+      --pop: #c084fc;
+      --pop-bg: rgba(192, 132, 252, 0.14);
+      --pop-border: rgba(192, 132, 252, 0.42);
+      --tier: #2dd4bf;
+      --tier-bg: rgba(45, 212, 191, 0.13);
+      --tier-border: rgba(45, 212, 191, 0.36);
       --shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
       --radius: 12px;
       --radius-sm: 8px;
@@ -61,6 +67,12 @@
       --crit-border: rgba(225, 29, 72, 0.3);
       --info: #0284c7;
       --info-bg: rgba(2, 132, 199, 0.11);
+      --pop: #9333ea;
+      --pop-bg: rgba(147, 51, 234, 0.1);
+      --pop-border: rgba(147, 51, 234, 0.32);
+      --tier: #0d9488;
+      --tier-bg: rgba(13, 148, 136, 0.11);
+      --tier-border: rgba(13, 148, 136, 0.32);
       --shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
     }
 
@@ -461,11 +473,11 @@
     /* KPI Grid */
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 10px;
       min-width: 0;
     }
-    @media (max-width: 1120px) {
+    @media (max-width: 1200px) {
       .kpi-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
       }
@@ -544,6 +556,28 @@
       background: var(--info-bg);
       border-color: rgba(56, 189, 248, 0.32);
       color: var(--info);
+    }
+    .badge-pop {
+      background: var(--pop-bg);
+      border-color: var(--pop-border);
+      color: var(--pop);
+    }
+    .badge-tier {
+      background: var(--tier-bg);
+      border-color: var(--tier-border);
+      color: var(--tier);
+    }
+    .sev-pop {
+      color: var(--pop);
+    }
+    .grade-sharp {
+      color: var(--ok);
+    }
+    .grade-soft {
+      color: var(--warn);
+    }
+    .grade-blurry {
+      color: var(--crit);
     }
 
     /* Timeline Panel */
@@ -939,7 +973,7 @@
     }
     .trace-item {
       display: grid;
-      grid-template-columns: 74px 1fr;
+      grid-template-columns: 92px 1fr;
       gap: 10px;
       align-items: start;
       padding: 7px 10px;
@@ -951,6 +985,25 @@
     .trace-item.is-skip {
       background: var(--crit-bg);
       border-color: var(--crit-border);
+    }
+    .trace-item.is-pop {
+      background: var(--pop-bg);
+      border-color: var(--pop-border);
+    }
+    .trace-item.is-tier {
+      background: var(--tier-bg);
+      border-color: var(--tier-border);
+    }
+    .trace-item.is-near {
+      background: var(--card-2);
+      border-color: var(--pop-border);
+      border-style: dashed;
+    }
+    .trace-time-col {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      line-height: 1.25;
     }
 
     .steps-list {
@@ -1097,9 +1150,13 @@
 
         <div class="filter-group">
           <span class="filter-label">Scope</span>
-          <div id="skips-toggle" class="pill-group" role="group" aria-label="Skips scope">
-            <button class="pill" type="button" data-only-skips="0" data-active="true">All Ops</button>
-            <button class="pill" type="button" data-only-skips="1">Only Skips</button>
+          <div id="skips-toggle" class="pill-group" style="flex-wrap:wrap" role="group" aria-label="Troubleshooting scope">
+            <button class="pill" type="button" data-scope="all" data-only-skips="0" data-active="true">All Ops</button>
+            <button class="pill" type="button" data-scope="issues">Issues</button>
+            <button class="pill" type="button" data-scope="skips" data-only-skips="1">Only Skips</button>
+            <button class="pill" type="button" data-scope="pops">Only Pops</button>
+            <button class="pill" type="button" data-scope="tiers">Tier Changed</button>
+            <button class="pill" type="button" data-scope="blurry">Soft/Blurry</button>
           </div>
         </div>
       </div>
@@ -1142,9 +1199,14 @@
         <div id="kpi-skips-sub" class="kpi-sub">Loading…</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Skip Rate</div>
-        <div id="kpi-rate" class="kpi-val num">—</div>
-        <div id="kpi-rate-sub" class="kpi-sub">per 1k frames</div>
+        <div class="kpi-label">Visual Pops</div>
+        <div id="kpi-pops" class="kpi-val num">—</div>
+        <div id="kpi-pops-sub" class="kpi-sub">Pop detector &amp; near-misses</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Quality &amp; Sharpness</div>
+        <div id="kpi-quality" class="kpi-val num">—</div>
+        <div id="kpi-quality-sub" class="kpi-sub">Tier shifts &amp; blurry ops</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Worst Rendering Delay</div>
@@ -1166,13 +1228,15 @@
     <section class="panel" aria-label="Timeline Chart">
       <div class="panel-head">
         <h2 class="panel-title">
-          Skips &amp; Peak Rendering Delay Timeline
+          Skips, Pops &amp; Peak Delay Timeline
           <span id="timeline-hint" class="badge">Click a bar to slice time window</span>
         </h2>
         <div class="legend">
           <span class="legend-item"><span class="swatch" style="background:var(--ok)"></span>0 skips</span>
           <span class="legend-item"><span class="swatch" style="background:var(--warn)"></span>1–3 skips</span>
           <span class="legend-item"><span class="swatch" style="background:var(--crit)"></span>4+ skips</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--pop); transform:rotate(45deg)"></span>Visual Pops</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--tier); border-radius:99px"></span>Tier Shifts</span>
           <span class="legend-item"><span class="swatch" style="background:var(--info); border-radius:99px"></span>Peak Delay (ms)</span>
         </div>
       </div>
@@ -1204,6 +1268,9 @@
           <select id="ops-sort" class="ctrl-select">
             <option value="ts">Newest first</option>
             <option value="skips">Most skips</option>
+            <option value="pops">Most pops</option>
+            <option value="popscore">Highest pop score</option>
+            <option value="tierchanges">Most tier shifts</option>
             <option value="delay">Worst delay</option>
           </select>
         </div>
@@ -1287,6 +1354,7 @@
       sig: '',
       print: '',
       action: '',
+      scope: 'all',
       onlySkips: 0,
       bucketFrom: null,
       bucketTo: null,
@@ -1341,6 +1409,36 @@
         minute: '2-digit',
         second: '2-digit',
       });
+    }
+
+    function fmtTimeMs(ts) {
+      if (!ts) return '—';
+      const d = new Date(Number(ts));
+      if (Number.isNaN(d.getTime())) return '—';
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      const ms = String(d.getMilliseconds()).padStart(3, '0');
+      return `${hh}:${mm}:${ss}.${ms}`;
+    }
+
+    function gradeCssClass(g) {
+      const s = String(g || '').toLowerCase();
+      if (s === 'blurry') return 'grade-blurry';
+      if (s === 'soft') return 'grade-soft';
+      if (s === 'sharp') return 'grade-sharp';
+      return '';
+    }
+
+    function scopeLabel(scope) {
+      const m = {
+        issues: 'Issues (skips/pops/tiers/blur)',
+        skips: 'Only Skips',
+        pops: 'Only Pops',
+        tiers: 'Tier Changed',
+        blurry: 'Soft/Blurry',
+      };
+      return m[scope] || scope;
     }
 
     function fmtShortTime(ts) {
@@ -1498,7 +1596,11 @@
       if (state.sig) p.set('sig', state.sig);
       if (state.print) p.set('print', state.print);
       if (state.action) p.set('action', state.action);
-      if (state.onlySkips) p.set('onlySkips', '1');
+      if (state.scope === 'skips' || state.onlySkips) p.set('onlySkips', '1');
+      else if (state.scope === 'pops') p.set('onlyPops', '1');
+      else if (state.scope === 'tiers') p.set('onlyTierChanges', '1');
+      else if (state.scope === 'blurry') p.set('onlyBlurry', '1');
+      else if (state.scope === 'issues') p.set('onlyIssues', '1');
       if (state.bucketFrom !== null) p.set('bucketFrom', String(state.bucketFrom));
       if (state.bucketTo !== null) p.set('bucketTo', String(state.bucketTo));
       if (includeOpsParams) {
@@ -1567,7 +1669,8 @@
         b.dataset.active = String(b.dataset.host === state.host);
       });
       document.querySelectorAll('#skips-toggle .pill').forEach((b) => {
-        b.dataset.active = String(Number(b.dataset.onlySkips) === state.onlySkips);
+        const sc = b.dataset.scope || (Number(b.dataset.onlySkips) === 1 ? 'skips' : 'all');
+        b.dataset.active = String(sc === state.scope);
       });
 
       // Populate device pills
@@ -1673,6 +1776,14 @@
           </span>
         `);
       }
+      if (state.scope && state.scope !== 'all') {
+        chips.push(`
+          <span class="chip">
+            Scope: ${esc(scopeLabel(state.scope))}
+            <button type="button" data-clear-chip="scope" aria-label="Clear scope">✕</button>
+          </span>
+        `);
+      }
       $('active-chips').innerHTML = chips.join('');
     }
 
@@ -1686,6 +1797,17 @@
       const rate = num(k.skipRatePer1kFrames, totalFrames > 0 ? (totalSkips / totalFrames) * 1000 : 0);
       const skippedPct = num(k.skippedPct, totalEps > 0 ? (skippedEps / totalEps) * 100 : 0).toFixed(1);
 
+      const totalPops = num(k.totalPops);
+      const poppedEps = num(k.poppedEpisodes);
+      const maxPopScore = num(k.maxPopScore);
+      const totalReadbacks = num(k.totalPopReadbacks);
+      const totalTierChanges = num(k.totalTierChanges);
+      const tierChangedEps = num(k.tierChangedEpisodes);
+      const softEps = num(k.softEpisodes);
+      const blurryEps = num(k.blurryEpisodes);
+      const worstPpt = k.worstPpt !== null && k.worstPpt !== undefined && Number.isFinite(Number(k.worstPpt))
+        ? Number(k.worstPpt) : null;
+
       const wHO = num(k.worstHandoverMs);
       const wWork = num(k.worstFrameWorkMs);
       const wInt = num(k.worstIntervalMs);
@@ -1694,15 +1816,20 @@
 
       const skipSev = sevFromSkipsAndDelay(totalSkips, 0);
       const delaySev = sevFromSkipsAndDelay(0, worstDelay);
-      const rateSev = rate >= 5 ? 'crit' : rate > 0 ? 'warn' : 'ok';
+      const popSev = totalPops > 0 ? 'crit' : (maxPopScore >= 0.1 ? 'warn' : 'ok');
+      const qualSev = blurryEps > 0 ? 'crit' : ((totalTierChanges > 0 || softEps > 0) ? 'warn' : 'ok');
 
       $('kpi-skips').textContent = fmtNum(totalSkips);
       $('kpi-skips').className = `kpi-val num ${sevClass(skipSev)}`;
-      $('kpi-skips-sub').textContent = `${fmtNum(totalFrames)} frames · ${fmtNum(skippedEps)} skipped ops`;
+      $('kpi-skips-sub').textContent = `${fmtNum(skippedEps)}/${fmtNum(totalEps)} ops (${skippedPct}%) · ${rate.toFixed(2)}/1k · ${fmtNum(totalFrames)} fr`;
 
-      $('kpi-rate').textContent = `${rate.toFixed(2)} / 1k`;
-      $('kpi-rate').className = `kpi-val num ${sevClass(rateSev)}`;
-      $('kpi-rate-sub').textContent = `${skippedPct}% of ops had skips`;
+      $('kpi-pops').textContent = fmtNum(totalPops);
+      $('kpi-pops').className = `kpi-val num ${totalPops > 0 ? 'sev-pop' : sevClass(popSev)}`;
+      $('kpi-pops-sub').innerHTML = `${fmtNum(poppedEps)} ops · maxScore <b class="num">${maxPopScore.toFixed(2)}</b> · <b class="num">${fmtNum(totalReadbacks)}</b> rb`;
+
+      $('kpi-quality').textContent = `${fmtNum(totalTierChanges)} shifts`;
+      $('kpi-quality').className = `kpi-val num ${sevClass(qualSev)}`;
+      $('kpi-quality-sub').innerHTML = `${fmtNum(tierChangedEps)} tier ops · <span class="grade-soft">${fmtNum(softEps)} soft</span> · <span class="${blurryEps > 0 ? 'grade-blurry' : ''}">${fmtNum(blurryEps)} blurry</span>${worstPpt ? ` · <b class="num">${worstPpt.toFixed(2)}</b> ppt` : ''}`;
 
       $('kpi-delay').textContent = worstDelay > 0 ? `${worstDelay.toFixed(1)} ms` : '0.0 ms';
       $('kpi-delay').className = `kpi-val num ${sevClass(delaySev)}`;
@@ -1710,7 +1837,7 @@
 
       $('kpi-ops').textContent = fmtNum(totalEps);
       $('kpi-ops').className = 'kpi-val num';
-      $('kpi-ops-sub').innerHTML = `<span class="sev-ok">${fmtNum(smoothEps)} smooth</span> · <span class="${skippedEps > 0 ? 'sev-warn' : ''}">${fmtNum(skippedEps)} skipped</span>`;
+      $('kpi-ops-sub').innerHTML = `<span class="sev-ok">${fmtNum(smoothEps)} smooth</span> · <span class="${skippedEps > 0 ? 'sev-warn' : ''}">${fmtNum(skippedEps)} skipped</span>${poppedEps > 0 ? ` · <span class="sev-pop">${fmtNum(poppedEps)} pop</span>` : ''}`;
 
       const devs = num(k.activeDevices);
       const sess = num(k.activeSessions);
@@ -1768,10 +1895,13 @@
         out += `<text x="${W - padR - 4}" y="${(yBudget - 3).toFixed(1)}" text-anchor="end" fill="var(--crit)" font-size="9.5" class="mono">16.7ms</text>`;
       }
 
-      // Bars & line points
+      // Bars, pop/tier markers & line points
       const pts = [];
+      let markersOut = '';
       timeline.forEach((b, idx) => {
         const skips = num(b.skips);
+        const pops = num(b.pops);
+        const tierChanges = num(b.tierChanges);
         const delay = bucketDelays[idx];
         const cx = padL + step * idx + step / 2;
         const x = cx - barW / 2;
@@ -1789,6 +1919,15 @@
         // Full-height hit target for effortless clicking/hovering
         out += `<rect class="timeline-bucket" data-idx="${idx}" x="${(cx - step / 2).toFixed(1)}" y="${padT}" width="${step.toFixed(1)}" height="${plotH}" fill="transparent"/>`;
 
+        if (pops > 0) {
+          const pyPop = Math.max(padT + 7, y - 8);
+          markersOut += `<polygon points="${cx.toFixed(1)},${(pyPop - 5).toFixed(1)} ${(cx + 5).toFixed(1)},${pyPop.toFixed(1)} ${cx.toFixed(1)},${(pyPop + 5).toFixed(1)} ${(cx - 5).toFixed(1)},${pyPop.toFixed(1)}" fill="var(--pop)" stroke="var(--bg-elev)" stroke-width="1.2" pointer-events="none"/>`;
+        }
+        if (tierChanges > 0) {
+          const ty = padT + plotH - 5;
+          markersOut += `<circle cx="${cx.toFixed(1)}" cy="${ty.toFixed(1)}" r="3.4" fill="var(--tier)" stroke="var(--bg-elev)" stroke-width="1.2" pointer-events="none"/>`;
+        }
+
         const py = padT + plotH * (1 - delay / maxDelay);
         pts.push([cx, py, delay, idx]);
       });
@@ -1802,6 +1941,7 @@
           out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="var(--bg-elev)" stroke="var(--info)" stroke-width="2" pointer-events="none" data-pt="${idx}"/>`;
         }
       }
+      out += markersOut;
 
       // X-axis labels (up to 6 on desktop, 3 on narrow mobile)
       const maxLabels = W < 520 ? 3 : 6;
@@ -1877,6 +2017,9 @@
       }
       const rows = byCombo.map((g) => {
         const skips = num(g.skips ?? g.totalSkips);
+        const pops = num(g.pops);
+        const tierChanges = num(g.tierChanges);
+        const maxPop = num(g.maxPopScore);
         const eps = num(g.episodes ?? g.ops);
         const rate = num(g.skipRatePer1kFrames);
         const avgFps = num(g.avgFps ?? g.fps);
@@ -1889,6 +2032,14 @@
         const sampleId = g.sampleEpisodeId ?? g.episodeId ?? '';
         const { githubPages, spacesheep } = getReproUrls(g, sampleId, g.sampleStartHash);
         const devLabel = g.deviceLabel || g.deviceName || g.deviceClass || '—';
+        const worstPpt = g.worstPpt !== null && g.worstPpt !== undefined && Number.isFinite(Number(g.worstPpt))
+          ? Number(g.worstPpt) : null;
+        const popsCell = pops > 0
+          ? `<span class="badge badge-pop">${fmtNum(pops)}</span>${maxPop > 0 ? `<div style="font-size:11px; color:var(--muted);">s=${maxPop.toFixed(2)}</div>` : ''}`
+          : (maxPop >= 0.08 ? `<span class="badge" title="Near-miss pop score">near ${maxPop.toFixed(2)}</span>` : `<span style="color:var(--muted);">0</span>`);
+        const qualParts = [];
+        if (tierChanges > 0) qualParts.push(`<span class="badge badge-tier">${fmtNum(tierChanges)}t</span>`);
+        if (worstPpt) qualParts.push(`<span class="mono" style="font-size:11.5px;">${worstPpt.toFixed(2)}ppt</span>`);
 
         return `
           <tr>
@@ -1899,6 +2050,8 @@
             <td>${esc(g.primaryAction || '—')}</td>
             <td>${esc(devLabel)}</td>
             <td class="num"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)}</span></td>
+            <td class="num">${popsCell}</td>
+            <td class="num">${qualParts.length ? qualParts.join(' ') : '<span style="color:var(--muted);">—</span>'}</td>
             <td class="num">${rate.toFixed(2)}/1k</td>
             <td class="num">${fmtNum(eps)}</td>
             <td class="num">${avgFps > 0 ? avgFps.toFixed(1) : '—'}</td>
@@ -1927,6 +2080,8 @@
                 <th>Action</th>
                 <th>Device</th>
                 <th class="num">Skips</th>
+                <th class="num">Pops</th>
+                <th class="num">Quality</th>
                 <th class="num">Skip Rate</th>
                 <th class="num">Ops</th>
                 <th class="num">Avg FPS</th>
@@ -1951,6 +2106,9 @@
       const rows = episodes.map((ep) => {
         const id = ep.id;
         const skips = num(ep.skips);
+        const pops = num(ep.pops);
+        const maxPop = num(ep.maxPopScore);
+        const tierChanges = num(ep.tierChanges);
         const delay = maxEpisodeDelay(ep);
         const sev = sevFromSkipsAndDelay(skips, delay);
         const hMeta = hostMeta(ep.host);
@@ -1966,12 +2124,20 @@
         const i99 = num(ep.intervalP99Ms);
         const iMax = num(ep.intervalWorstMs ?? ep.maxIntervalMs);
         const shown = num(ep.maxShownLateMs);
+        const wGrade = ep.fidWorstGrade || ep.fidGrade || '';
+        const wPpt = ep.fidWorstPpt !== null && ep.fidWorstPpt !== undefined && Number.isFinite(Number(ep.fidWorstPpt))
+          ? Number(ep.fidWorstPpt) : null;
+        const dye = num(ep.dyeRes);
+        const drs = num(ep.drsScale, 1);
+        const tStr = ep.tierMin !== undefined && ep.tierMax !== undefined && ep.tierMin !== ep.tierMax
+          ? `T${ep.tierMin}→${ep.tierMax}`
+          : `T${num(ep.tier)}`;
 
         return `
           <tr class="clickable" data-inspect-id="${esc(id)}">
             <td>
-              <div class="mono" style="font-size:12px;">${esc(fmtTime(ep.ts))}</div>
-              <div style="font-size:11px; color:var(--muted);">${esc(fmtRelTime(ep.ts))} · #${esc(id)}</div>
+              <div class="mono" style="font-size:12px;">${esc(fmtTimeMs(ep.ts))}</div>
+              <div style="font-size:11px; color:var(--muted);">${esc(fmtRelTime(ep.ts))} · ${esc(fmtDuration(ep.durationMs))} · #${esc(id)}</div>
             </td>
             <td>
               <div style="font-weight:600;">${esc(devLabel)}</div>
@@ -1985,6 +2151,18 @@
             <td style="max-width:160px;">${esc(actions)}</td>
             <td class="num">${fmtNum(ep.frames)}</td>
             <td class="num"><span class="badge ${badgeClass(sev)}">${skips === 0 ? '0 smooth' : fmtNum(skips)}</span></td>
+            <td class="num">
+              ${pops > 0 ? `<span class="badge badge-pop">${fmtNum(pops)}</span>` : '<span style="color:var(--muted);">0</span>'}
+              ${maxPop > 0 ? `<div class="mono" style="font-size:11px; color:var(--muted);">${maxPop.toFixed(2)}</div>` : ''}
+            </td>
+            <td>
+              <div class="mono" style="font-size:11.5px;">
+                <span>${esc(tStr)}</span>
+                ${tierChanges > 0 ? ` <span class="badge badge-tier">${fmtNum(tierChanges)}Δ</span>` : ''}
+                ${wGrade ? ` <span class="${gradeCssClass(wGrade)}">${esc(wGrade)}</span>` : ''}
+              </div>
+              <div class="mono" style="font-size:11px; color:var(--muted);">${wPpt ? wPpt.toFixed(2) + 'ppt' : '—'}${dye ? ' · dye ' + dye : ''}${drs !== 1 ? ' · drs ' + drs.toFixed(2) : ''}</div>
+            </td>
             <td class="num">${num(ep.fps).toFixed(1)}/${num(ep.hz, 60)}</td>
             <td class="num ${sevClass(sevFromSkipsAndDelay(0, hoM))}">${hoU.toFixed(1)} / ${hoM.toFixed(1)}</td>
             <td class="num ${sevClass(sevFromSkipsAndDelay(0, wkM))}">${wkU.toFixed(1)} / ${wkM.toFixed(1)}</td>
@@ -2002,13 +2180,15 @@
           <table>
             <thead>
               <tr>
-                <th>Time</th>
+                <th>Time (ms)</th>
                 <th>Device</th>
                 <th>Host</th>
                 <th>View</th>
                 <th>Actions</th>
                 <th class="num">Frames</th>
                 <th class="num">Skips</th>
+                <th class="num">Pops</th>
+                <th>Quality / Tier</th>
                 <th class="num">FPS/Hz</th>
                 <th class="num">HO usual/max</th>
                 <th class="num">Work usual/max</th>
@@ -2183,21 +2363,31 @@
     function renderInspector(ep) {
       const id = ep.id;
       const skips = num(ep.skips);
+      const pops = num(ep.pops);
+      const tierChanges = num(ep.tierChanges);
       const delay = maxEpisodeDelay(ep);
       const sev = sevFromSkipsAndDelay(skips, delay);
       const devLabel = ep.deviceLabel || ep.device?.alias || ep.device?.autoName || ep.deviceName || ep.deviceId || 'Unknown';
       const hMeta = hostMeta(ep.host);
       const { githubPages, spacesheep } = getReproUrls(ep, id, ep.startUrlHash || ep.urlHash || ep.url);
       const cliCmd = `node standalone/fenchel-nielsen/tools/repro-episode.mjs ${id}`;
+      const startBaseTs = num(ep.startTs) || Math.max(0, num(ep.ts) - num(ep.durationMs));
 
+      const badgeParts = [];
+      badgeParts.push(skips === 0 ? '0 skips' : `${skips} skips`);
+      if (pops > 0) badgeParts.push(`${pops} pops`);
+      if (tierChanges > 0) badgeParts.push(`${tierChanges} tiers`);
       $('inspector-title').textContent = `Episode #${id} · ${ep.sig || '?'} · ${ep.print || '?'}`;
-      $('inspector-badge').textContent = skips === 0 ? '0 skips (smooth)' : `${skips} skips`;
-      $('inspector-badge').className = `badge ${badgeClass(sev)}`;
+      $('inspector-badge').textContent = badgeParts.join(' · ');
+      $('inspector-badge').className = `badge ${pops > 0 && skips === 0 ? 'badge-pop' : badgeClass(sev)}`;
       $('inspector-subtitle').innerHTML = `
-        <span>${esc(fmtTime(ep.ts))}</span> ·
+        <span class="mono">${esc(startBaseTs ? `${fmtTimeMs(startBaseTs)} → ${fmtTimeMs(ep.ts)}` : fmtTimeMs(ep.ts))}</span> ·
+        <span>${esc(fmtDuration(ep.durationMs))}</span> ·
         <span>${esc(devLabel)}</span> ·
         <span>${esc(hMeta.label)}</span> ·
         <span>${esc(ep.chart || '?')}${ep.mode ? ' / ' + esc(ep.mode) : ''}</span>
+        ${ep.buildId ? ` · <span class="code-tag">build ${esc(ep.buildId)}</span>` : ''}
+        ${ep.markFace ? ` · <span class="code-tag">${esc(ep.markFace)}</span>` : ''}
       `;
 
       // Stage bar chart
@@ -2216,12 +2406,18 @@
         `;
       }).join('') : `<div style="color:var(--muted); font-size:12.5px;">No perf stages recorded (&gt;= 0.3 ms)</div>`;
 
-      // Chronological merge of trace + skipEvents
+      // Chronological merge of trace + tierEvents + skipEvents + popEvents + nearMissPops
       const merged = [];
       if (Array.isArray(ep.trace)) {
         for (const item of ep.trace) {
           const t = num(item.t ?? item.tRelMs, 0);
           merged.push({ type: 'trace', t, item });
+        }
+      }
+      if (Array.isArray(ep.tierEvents)) {
+        for (const te of ep.tierEvents) {
+          const t = num(te.tRelMs ?? te.t, 0);
+          merged.push({ type: 'tier', t, item: te });
         }
       }
       if (Array.isArray(ep.skipEvents)) {
@@ -2230,7 +2426,23 @@
           merged.push({ type: 'skip', t, item: ev });
         }
       }
+      if (Array.isArray(ep.popEvents)) {
+        for (const pv of ep.popEvents) {
+          const t = num(pv.tRelMs ?? pv.t, 0);
+          merged.push({ type: 'pop', t, item: pv });
+        }
+      }
+      const nearMisses = Array.isArray(ep.nearMissPops) ? ep.nearMissPops : [];
+      for (const nm of nearMisses) {
+        const t = num(nm.tRelMs ?? nm.t, 0);
+        merged.push({ type: 'near', t, item: nm });
+      }
       merged.sort((a, b) => a.t - b.t);
+
+      const wallClockCell = (t) => {
+        const abs = startBaseTs > 0 ? fmtTimeMs(startBaseTs + t) : '';
+        return `<div class="trace-time-col mono"><span>+${Math.round(t)}ms</span>${abs ? `<span style="font-size:10.5px; color:var(--muted);">${esc(abs)}</span>` : ''}</div>`;
+      };
 
       const timelineHtml = merged.length ? merged.map((entry) => {
         if (entry.type === 'skip') {
@@ -2244,10 +2456,55 @@
           ].filter(Boolean).join(' · ');
           return `
             <div class="trace-item is-skip">
-              <div class="mono sev-crit">+${Math.round(entry.t)}ms</div>
+              ${wallClockCell(entry.t).replace('trace-time-col mono', 'trace-time-col mono sev-crit')}
               <div>
                 <strong>SKIP (${esc(cause)})</strong>
                 ${detail ? `<div class="mono" style="font-size:11.5px; color:var(--ink-2);">${esc(detail)}</div>` : ''}
+              </div>
+            </div>
+          `;
+        }
+        if (entry.type === 'pop' || entry.type === 'near') {
+          const pv = entry.item;
+          const isNear = entry.type === 'near';
+          const label = isNear ? `NEAR-MISS POP (${esc(pv.kind || 'visual-jump')})` : `VISUAL POP (${esc(pv.kind || 'visual-jump')})`;
+          const detail = [
+            `score=${num(pv.score).toFixed(3)}${pv.thresh ? '/' + num(pv.thresh).toFixed(2) : ''}`,
+            `dL=${num(pv.dL).toFixed(3)}`,
+            `dHF=${num(pv.dHF).toFixed(3)}`,
+            `dFine=${num(pv.dFine).toFixed(3)}`,
+            pv.speedPx ? `v=${num(pv.speedPx).toFixed(1)}px` : '',
+            pv.ppt ? `ppt=${num(pv.ppt).toFixed(2)}` : '',
+            pv.reason ? pv.reason : '',
+          ].filter(Boolean).join(' · ');
+          return `
+            <div class="trace-item ${isNear ? 'is-near' : 'is-pop'}">
+              ${wallClockCell(entry.t).replace('trace-time-col mono', 'trace-time-col mono sev-pop')}
+              <div>
+                <strong>${label}</strong>
+                <div class="mono" style="font-size:11.5px; color:var(--ink-2);">${esc(detail)}</div>
+              </div>
+            </div>
+          `;
+        }
+        if (entry.type === 'tier') {
+          const te = entry.item;
+          const desc = [
+            te.fromTier !== undefined && te.toTier !== undefined && te.fromTier >= 0 ? `T${te.fromTier} → T${te.toTier}` : '',
+            te.fromPx && te.toPx ? `${te.fromPx} → ${te.toPx}` : '',
+            te.fromDye && te.toDye ? `dye ${te.fromDye}→${te.toDye}` : '',
+            te.fromDrs !== undefined && te.toDrs !== undefined ? `drs ${te.fromDrs}→${te.toDrs}` : '',
+            te.fromFilter && te.toFilter && te.fromFilter !== te.toFilter ? `${te.fromFilter}→${te.toFilter}` : '',
+            te.fromBloom !== undefined && te.toBloom !== undefined && te.fromBloom !== te.toBloom ? `bloom ${te.fromBloom}→${te.toBloom}` : '',
+            te.reason ? te.reason : '',
+            te.abrupt ? 'abrupt' : '',
+          ].filter(Boolean).join(' · ');
+          return `
+            <div class="trace-item is-tier">
+              ${wallClockCell(entry.t)}
+              <div>
+                <strong>QUALITY SHIFT (${esc(te.kind || 'tier')})</strong>
+                ${desc ? `<div class="mono" style="font-size:11.5px; color:var(--ink-2);">${esc(desc)}</div>` : ''}
               </div>
             </div>
           `;
@@ -2261,10 +2518,12 @@
           desc = `${tr.cutId ? tr.cutId + ' ' : ''}${tr.param}: ${tr.from} → ${tr.to}`;
         } else if (tr.dx !== undefined || tr.dy !== undefined) {
           desc = `dx=${num(tr.dx).toFixed(1)}, dy=${num(tr.dy).toFixed(1)}`;
+        } else if (tr.label || tr.note) {
+          desc = String(tr.label || tr.note);
         }
         return `
           <div class="trace-item">
-            <div class="mono" style="color:var(--muted);">+${Math.round(entry.t)}ms</div>
+            ${wallClockCell(entry.t)}
             <div>
               <span class="code-tag">${esc(op)}</span>
               ${tr.dt ? `<span class="mono" style="font-size:11px; color:var(--muted);"> dt=${Math.round(num(tr.dt))}ms</span>` : ''}
@@ -2273,6 +2532,23 @@
           </div>
         `;
       }).join('') : `<div style="color:var(--muted); font-size:12.5px;">No detailed trace events recorded for this episode.</div>`;
+
+      const nearMissHtml = nearMisses.length
+        ? nearMisses.map((nm) => {
+          const t = num(nm.tRelMs ?? nm.t, 0);
+          const abs = startBaseTs > 0 ? fmtTimeMs(startBaseTs + t) : '';
+          return `
+            <div class="trace-item is-near">
+              <div class="trace-time-col mono sev-pop"><span>+${Math.round(t)}ms</span>${abs ? `<span style="font-size:10.5px; color:var(--muted);">${esc(abs)}</span>` : ''}</div>
+              <div class="mono" style="font-size:12px;">
+                <strong>${esc(nm.kind || 'visual-jump')}</strong> · score <b>${num(nm.score).toFixed(3)}</b> / thresh ${num(nm.thresh).toFixed(2)} ·
+                dL=${num(nm.dL).toFixed(3)} · dHF=${num(nm.dHF).toFixed(3)} · dFine=${num(nm.dFine).toFixed(3)} ·
+                ${nm.speedPx ? `v=${num(nm.speedPx).toFixed(1)}px · ` : ''}${esc(nm.reason || (nm.suppressed ? 'suppressed' : 'below-threshold'))}
+              </div>
+            </div>
+          `;
+        }).join('')
+        : `<div style="color:var(--muted); font-size:12.5px;">No near-miss or suppressed pops logged (PBO readbacks=${fmtNum(ep.popReadbacks ?? ep.fidelity?.readbacks ?? 0)}, maxScore=${num(ep.maxPopScore ?? ep.fidelity?.maxScore).toFixed(3)}).</div>`;
 
       const reproSteps = Array.isArray(ep.reproSteps) && ep.reproSteps.length
         ? ep.reproSteps
@@ -2287,6 +2563,19 @@
         : '—';
       const notesStr = Array.isArray(ep.slowNotes) && ep.slowNotes.length ? ep.slowNotes.join(' · ') : '—';
 
+      const wGrade = ep.fidWorstGrade || ep.fidGrade || ep.fidelity?.worstGrade || '—';
+      const cGrade = ep.fidGrade || ep.fidelity?.grade || '—';
+      const fidPpt = ep.fidPpt ?? ep.fidelity?.ppt;
+      const fidWPpt = ep.fidWorstPpt ?? ep.fidelity?.worstPpt ?? fidPpt;
+      const diag = ep.diagnostics || {};
+      const longTaskCnt = num(diag.longTaskCount ?? diag.longTasks);
+      const longTaskMax = num(diag.longTaskMaxMs);
+      const errCnt = num(diag.errorCount);
+      const pacerPace = diag.pacer?.paceHz ?? ep.hz;
+      const pacerDiv = diag.pacer?.div ?? 1;
+      const govMode = diag.governor?.mode || '';
+      const gpuCls = diag.governor?.gpuClass || '';
+
       $('inspector-body').innerHTML = `
         <div class="drawer-section">
           <h4>One-Click Reproduction</h4>
@@ -2299,6 +2588,24 @@
           <div class="mono" style="font-size:11.5px; color:var(--muted); word-break:break-all;">
             ${esc(cliCmd)}
           </div>
+        </div>
+
+        <div class="drawer-section">
+          <h4>Fidelity, Visual Pops &amp; Quality</h4>
+          <div class="metric-grid">
+            <div class="metric-mini"><div class="m-k">Pops (ep / session)</div><div class="m-v num ${pops > 0 ? 'sev-pop' : ''}">${fmtNum(pops)} / ${fmtNum(ep.totalPops ?? pops)}</div></div>
+            <div class="metric-mini"><div class="m-k">Max Score / Readbacks</div><div class="m-v num">${num(ep.maxPopScore ?? ep.fidelity?.maxScore).toFixed(3)} / ${fmtNum(ep.popReadbacks ?? ep.fidelity?.readbacks ?? 0)}</div></div>
+            <div class="metric-mini"><div class="m-k">Tier (min→max) / Shifts</div><div class="m-v num">T${num(ep.tierMin ?? ep.tier)}→T${num(ep.tierMax ?? ep.tier)} / ${fmtNum(tierChanges)}</div></div>
+            <div class="metric-mini"><div class="m-k">Sharpness (cur / worst)</div><div class="m-v num"><span class="${gradeCssClass(cGrade)}">${esc(cGrade)}</span> / <span class="${gradeCssClass(wGrade)}">${esc(wGrade)}</span></div></div>
+            <div class="metric-mini"><div class="m-k">PPT (cur / worst)</div><div class="m-v num">${fidPpt !== null && fidPpt !== undefined ? num(fidPpt).toFixed(2) : '—'} / ${fidWPpt !== null && fidWPpt !== undefined ? num(fidWPpt).toFixed(2) : '—'}</div></div>
+            <div class="metric-mini"><div class="m-k">Sim / Dye / DRS</div><div class="m-v num">${num(ep.simRes)} / ${num(ep.dyeRes)} / ${num(ep.drsScale, 1).toFixed(2)}</div></div>
+            <div class="metric-mini"><div class="m-k">Canvas / Filter / Bloom / Child</div><div class="m-v num" style="font-size:12px;">${esc(ep.canvasPx || ep.fidelity?.canvasPx || '—')} · ${esc(ep.displayFilter || ep.fidelity?.displayFilter || '—')} · B${num(ep.bloomLevels ?? ep.fidelity?.bloomLevels)} · ${ep.childActive ? 'child' : 'no-child'}</div></div>
+          </div>
+        </div>
+
+        <div class="drawer-section">
+          <h4>Near-Miss &amp; Suppressed Pop Audit</h4>
+          <div class="trace-list">${nearMissHtml}</div>
         </div>
 
         <div class="drawer-section">
@@ -2316,7 +2623,8 @@
             <strong>Culprits:</strong> <span class="mono">${esc(notesStr)}</span>
           </div>
           <div style="font-size:12px; color:var(--muted);" class="mono">
-            Device: ${esc(ep.os || ep.device?.os || '?')} · ${esc(ep.browser || ep.device?.browser || '?')} · GPU: ${esc(ep.gpu || ep.device?.gpu || '?')} · VP: ${esc(ep.vp || ep.device?.vp || '?')} @${num(ep.dpr ?? ep.device?.dpr, 1)}x
+            Device: ${esc(ep.os || ep.device?.os || '?')} · ${esc(ep.browser || ep.device?.browser || '?')} · GPU: ${esc(ep.gpu || ep.device?.gpu || '?')} · VP: ${esc(ep.vp || ep.device?.vp || '?')} @${num(ep.dpr ?? ep.device?.dpr, 1)}x ·
+            Diag: longTasks=${longTaskCnt}${longTaskMax > 0 ? ` (${longTaskMax.toFixed(1)}ms)` : ''} · errs=${errCnt} · pacer=${pacerPace}Hz/d${pacerDiv}${govMode || gpuCls ? ` · gov=${govMode}/${gpuCls}` : ''}
           </div>
         </div>
 
@@ -2326,7 +2634,7 @@
         </div>
 
         <div class="drawer-section">
-          <h4>Action Trace &amp; Skip Timeline</h4>
+          <h4>Unified Event Timeline (ms)</h4>
           <div class="trace-list">${timelineHtml}</div>
         </div>
 
@@ -2469,9 +2777,11 @@
       });
 
       $('skips-toggle').addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-only-skips]');
+        const btn = e.target.closest('[data-scope],[data-only-skips]');
         if (!btn) return;
-        state.onlySkips = Number(btn.dataset.onlySkips);
+        const sc = btn.dataset.scope || (Number(btn.dataset.onlySkips) === 1 ? 'skips' : 'all');
+        state.scope = sc;
+        state.onlySkips = sc === 'skips' ? 1 : 0;
         state.offset = 0;
         refreshAll();
       });
@@ -2535,6 +2845,7 @@
         state.sig = '';
         state.print = '';
         state.action = '';
+        state.scope = 'all';
         state.onlySkips = 0;
         state.bucketFrom = null;
         state.bucketTo = null;
@@ -2556,6 +2867,9 @@
         } else if (what === 'sig') {
           state.sig = '';
           $('filter-sig').value = '';
+        } else if (what === 'scope') {
+          state.scope = 'all';
+          state.onlySkips = 0;
         }
         state.offset = 0;
         refreshAll();
@@ -2578,6 +2892,7 @@
           <div class="mono" style="font-weight:700; margin-bottom:4px;">${esc(fmtShortTime(b.bucketTs))} – ${esc(fmtShortTime(b.bucketEndTs))}</div>
           <div>Ops: <strong class="num">${fmtNum(b.episodes)}</strong> (${fmtNum(b.skippedEpisodes)} skipped)</div>
           <div>Skips: <strong class="num ${sevClass(sevFromSkipsAndDelay(b.skips, 0))}">${fmtNum(b.skips)}</strong></div>
+          <div>Pops: <strong class="num ${num(b.pops) > 0 ? 'sev-pop' : ''}">${fmtNum(b.pops)}</strong>${num(b.maxPopScore) > 0 ? ` (max ${num(b.maxPopScore).toFixed(2)})` : ''} · TierΔ: <strong class="num">${fmtNum(b.tierChanges)}</strong></div>
           <div>Max Delay: <strong class="num ${sevClass(sevFromSkipsAndDelay(0, maxD))}">${maxD.toFixed(1)} ms</strong></div>
         `;
         const rect = tlWrap.getBoundingClientRect();

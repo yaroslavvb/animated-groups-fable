@@ -100,7 +100,9 @@ test('OPTIONS preflight and CORS headers on all responses', async () => {
   assert.deepEqual(health, {
     ok: true,
     db: 'ok',
+    schemaVersion: 2,
     episodes: 0,
+    pops: 0,
     devices: 0,
     now: 1796600000000,
   });
@@ -700,7 +702,7 @@ test('GET /agent.json, /agent.md, /llms.txt, and /api/agent machine-readable opt
   assert.match(agentRes.headers.get('content-type'), /application\/json/);
 
   const rep = await agentRes.json();
-  assert.equal(rep.schemaVersion, '1.0');
+  assert.equal(rep.schemaVersion, '2.0');
   assert.equal(rep.service.endpoints.agentJson, 'https://fn-telemetry.test/agent.json');
   assert.ok(rep.service.metricDefinitions.handoverMaxMs);
   assert.equal(rep.kpis.totalEpisodes, 2);
@@ -740,4 +742,218 @@ test('GET /agent.json, /agent.md, /llms.txt, and /api/agent machine-readable opt
     assert.match(txt, /Pixel 10 Pro XL/);
     assert.match(txt, /repro-episode\.mjs 1/);
   }
+});
+
+test('v2 troubleshooting metrics: pops, nearMissPops, tierEvents, filters, sorts, exports, and v1->v2 migration', async () => {
+  const MIGRATION_SQL = fs.readFileSync(
+    path.join(__dirname, '..', 'migrations', '001_troubleshooting_metrics.sql'),
+    'utf8'
+  );
+  const { worker, env, now } = makeTestEnv();
+
+  // Episode 1: smooth 0 skips, 2 pops, 1 tier shift, sharp->soft
+  const r1 = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({
+      ts: now - 30_000,
+      durationMs: 4200,
+      sessionId: 'ses_v2_a',
+      buildId: 'abc1234@20261207-0900',
+      markFace: '60 fps · 120 Hz · 0 skips',
+      sig: '*432',
+      kind: 'H',
+      print: 'jets',
+      chart: 'uhp',
+      mode: 'toy',
+      tier: 1,
+      tierMin: 0,
+      tierMax: 1,
+      tierChanges: 1,
+      tierEvents: [
+        { tRelMs: 1100, kind: 'tier', fromTier: 0, toTier: 1, reason: 'auto-step-down', drsScale: 0.75 },
+      ],
+      frames: 240,
+      skips: 0,
+      pops: 2,
+      totalPops: 2,
+      popReadbacks: 18,
+      maxPopScore: 0.34,
+      fidGrade: 'soft',
+      fidWorstGrade: 'soft',
+      fidPpt: 1.92,
+      fidWorstPpt: 2.15,
+      simRes: 256,
+      dyeRes: 512,
+      drsScale: 0.75,
+      canvasPx: '1280x960',
+      displayFilter: 'bilinear',
+      bloomLevels: 3,
+      popEvents: [
+        { tRelMs: 1140, kind: 'tier-change', score: 0.34, thresh: 0.14, dL: 0.08, dHF: 0.19, dFine: 0.27, speedPx: 12.4, ppt: 2.15 },
+      ],
+      nearMissPops: [
+        { tRelMs: 2500, kind: 'quality-switch', score: 0.11, thresh: 0.12, dL: 0.02, dHF: 0.06, dFine: 0.09, speedPx: 8.1, ppt: 1.92, reason: 'below-threshold' },
+      ],
+      diagnostics: { longTaskCount: 1, longTaskMaxMs: 24.5, errorCount: 0, pacer: { paceHz: 60, div: 2 } },
+      device: { deviceId: 'dev_ipad_v2', os: 'iPadOS', browser: 'Chrome', vp: '1024x1366', dpr: 2 },
+    }),
+  });
+  assert.equal(r1.status, 200);
+
+  // Episode 2: skips only, blurry, 0 pops, 0 tier shifts
+  const r2 = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({
+      ts: now - 10_000,
+      durationMs: 2100,
+      sessionId: 'ses_v2_a',
+      sig: '3333',
+      kind: 'H',
+      print: 'kagome',
+      chart: 'disc',
+      tier: 2,
+      frames: 120,
+      skips: 4,
+      pops: 0,
+      maxPopScore: 0.09,
+      fidGrade: 'blurry',
+      fidWorstGrade: 'blurry',
+      fidPpt: 3.1,
+      fidWorstPpt: 3.4,
+      device: { deviceId: 'dev_ipad_v2', os: 'iPadOS', browser: 'Chrome', vp: '1024x1366', dpr: 2 },
+    }),
+  });
+  assert.equal(r2.status, 200);
+
+  const health = await (await callApi(worker, env, '/api/health')).json();
+  assert.equal(health.schemaVersion, 2);
+  assert.equal(health.episodes, 2);
+  assert.equal(health.pops, 2);
+
+  const sum = await (await callApi(worker, env, '/api/summary')).json();
+  assert.equal(sum.kpis.totalPops, 2);
+  assert.equal(sum.kpis.poppedEpisodes, 1);
+  assert.equal(sum.kpis.totalTierChanges, 1);
+  assert.equal(sum.kpis.tierChangedEpisodes, 1);
+  assert.equal(sum.kpis.softEpisodes, 1);
+  assert.equal(sum.kpis.blurryEpisodes, 1);
+  assert.equal(sum.kpis.totalPopReadbacks, 18);
+  assert.equal(sum.kpis.maxPopScore, 0.34);
+
+  // Filters
+  const onlyPops = await (await callApi(worker, env, '/api/episodes?onlyPops=1')).json();
+  assert.equal(onlyPops.total, 1);
+  assert.equal(onlyPops.episodes[0].buildId, 'abc1234@20261207-0900');
+  assert.equal(onlyPops.episodes[0].nearMissPops.length, 1);
+  assert.equal(onlyPops.episodes[0].tierEvents.length, 1);
+
+  const onlyTiers = await (await callApi(worker, env, '/api/episodes?onlyTierChanges=1')).json();
+  assert.equal(onlyTiers.total, 1);
+  assert.equal(onlyTiers.episodes[0].tierChanges, 1);
+
+  const onlyBlurry = await (await callApi(worker, env, '/api/episodes?onlyBlurry=1')).json();
+  assert.equal(onlyBlurry.total, 2);
+
+  const onlyIssues = await (await callApi(worker, env, '/api/episodes?onlyIssues=1')).json();
+  assert.equal(onlyIssues.total, 2);
+
+  // Sorts
+  const byPops = await (await callApi(worker, env, '/api/episodes?sort=pops')).json();
+  assert.equal(byPops.episodes[0].pops, 2);
+  const byPopScore = await (await callApi(worker, env, '/api/episodes?sort=popscore')).json();
+  assert.equal(byPopScore.episodes[0].maxPopScore, 0.34);
+  const byTierChanges = await (await callApi(worker, env, '/api/episodes?sort=tierchanges')).json();
+  assert.equal(byTierChanges.episodes[0].tierChanges, 1);
+
+  // CSV + Markdown export + /agent.md
+  const csvTxt = await (await callApi(worker, env, '/api/export?format=csv')).text();
+  assert.match(csvTxt, /buildId/);
+  assert.match(csvTxt, /maxPopScore/);
+  assert.match(csvTxt, /abc1234@20261207-0900/);
+  const mdTxt = await (await callApi(worker, env, '/api/export?format=md')).text();
+  assert.match(mdTxt, /# Fenchel–Nielsen Telemetry Perf Brief/);
+  const agentMdTxt = await (await callApi(worker, env, '/agent.md')).text();
+  assert.match(agentMdTxt, /Pops & Quality/);
+
+  // Migration on legacy v1 schema (exact HEAD schema.sql before migration 001)
+  const v1Sqlite = new DatabaseSync(':memory:');
+  v1Sqlite.exec(`
+    CREATE TABLE devices (
+      device_id TEXT PRIMARY KEY,
+      alias TEXT,
+      auto_name TEXT,
+      device_class TEXT,
+      os TEXT,
+      browser TEXT,
+      gpu TEXT,
+      vp TEXT,
+      dpr REAL,
+      first_seen INTEGER,
+      last_seen INTEGER,
+      episode_count INTEGER DEFAULT 0,
+      total_skips INTEGER DEFAULT 0
+    );
+    CREATE TABLE episodes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ts INTEGER NOT NULL,
+      received_at INTEGER NOT NULL,
+      duration_ms INTEGER DEFAULT 0,
+      session_id TEXT,
+      device_id TEXT,
+      device_name TEXT,
+      host TEXT,
+      origin TEXT,
+      app TEXT,
+      reason TEXT,
+      sig TEXT,
+      kind TEXT,
+      print TEXT,
+      chart TEXT,
+      mode TEXT,
+      jets_look TEXT,
+      zoom REAL DEFAULT 1,
+      tier INTEGER DEFAULT 0,
+      toy INTEGER DEFAULT 0,
+      decomposing INTEGER DEFAULT 0,
+      playing INTEGER DEFAULT 0,
+      start_url_hash TEXT,
+      url_hash TEXT,
+      frames INTEGER DEFAULT 0,
+      skips INTEGER DEFAULT 0,
+      total_skips INTEGER DEFAULT 0,
+      by_method TEXT,
+      fps REAL DEFAULT 0,
+      hz INTEGER DEFAULT 60,
+      slow_frames INTEGER DEFAULT 0,
+      handover_usual_ms REAL DEFAULT 0,
+      handover_max_ms REAL DEFAULT 0,
+      frame_work_usual_ms REAL DEFAULT 0,
+      frame_work_max_ms REAL DEFAULT 0,
+      interval_p50_ms REAL DEFAULT 0,
+      interval_p95_ms REAL DEFAULT 0,
+      interval_p99_ms REAL DEFAULT 0,
+      interval_worst_ms REAL DEFAULT 0,
+      shown_latency_ms REAL DEFAULT 0,
+      max_shown_late_ms REAL DEFAULT 0,
+      primary_action TEXT,
+      actions_json TEXT,
+      causes_json TEXT,
+      slow_notes_json TEXT,
+      top_stages_json TEXT,
+      skip_events_json TEXT,
+      trace_json TEXT,
+      device_json TEXT
+    );
+  `);
+  v1Sqlite.exec(MIGRATION_SQL);
+  const migEnv = { DB: createD1Adapter(v1Sqlite) };
+  const migWorker = createWorkerHandler({ now: () => now });
+  const migPost = await callApi(migWorker, migEnv, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({ skips: 0, pops: 1, frames: 60, fidWorstGrade: 'soft', buildId: 'mig-test' }),
+  });
+  assert.equal(migPost.status, 200);
+  const migHealth = await (await callApi(migWorker, migEnv, '/api/health')).json();
+  assert.equal(migHealth.schemaVersion, 2);
+  assert.equal(migHealth.pops, 1);
 });

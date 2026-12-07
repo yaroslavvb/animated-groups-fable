@@ -434,26 +434,55 @@ onFlagsChange(() => {
 onKnobsChange(() => { knobsSnap = getKnobs(); });
 
 const syncMon = createSyncMonitor({ absSlowShare: STEADY_SLOW_SHARE });
-const fidelity = createFidelityTracker();
+let skipLog = null;
+const fidelity = createFidelityTracker({
+  onPop: () => {
+    metaDirty = true;
+    schedulePaintLatency(true);
+    if (skipLog) skipLog.onPopsChanged();
+  },
+});
 fidelity.suppress(1000);
 let fidelityGlAttached = false;
 let fidelityLastZoom = 1;
 let fidelityReadbackTimer = 0;
 let fidelityReadbackTimerDelay = 0;
-let fidelityReadbackDefers = 0;
+let lastFidelityPollAt = 0;
+const FIDELITY_POLL_MIN_MS = 120;
+const QUALITY_TRANSITION_KINDS = new Set(['tier-change', 'child-drop', 'child-init', 'dye-res', 'render-res', 'drs-snap', 'quality-switch', 'bloom-levels']);
 function clearFidelityReadbackTimer() {
   if (fidelityReadbackTimer) {
     clearTimeout(fidelityReadbackTimer);
     fidelityReadbackTimer = 0;
     fidelityReadbackTimerDelay = 0;
   }
-  fidelityReadbackDefers = 0;
 }
-function scheduleFidelityReadback() {
+function runFidelityReadback(flushStale = false) {
+  if (!fidelityGlAttached || !fidelity.hasPendingReadback()) return false;
+  if (loop.isInTick() || inTick || isFrameHandoverPending()) return false;
+  const now = performance.now();
+  const res = fidelity.pollReadback(now, { flush: flushStale, flushStale });
+  lastFidelityPollAt = now;
+  if (res.popsDelta > 0) {
+    metaDirty = true;
+    schedulePaintLatency(true);
+    if (skipLog) skipLog.onPopsChanged();
+  }
+  if (res.pending) scheduleFidelityReadback(false);
+  return true;
+}
+function scheduleFidelityReadback(urgent = false) {
   if (!fidelityGlAttached || !fidelity.hasPendingReadback()) return;
-  const active = loop.isActive() || loop.isInTick() || inTick || isFrameHandoverPending();
-  const wantDelay = active ? 60 : 16;
-  // Coalesce pending timer; never call blocking getBufferSubData while animation loop is active.
+  const now = performance.now();
+  if (loop.isActive()) {
+    if (urgent || now - lastFidelityPollAt >= FIDELITY_POLL_MIN_MS) {
+      later('fidelity.readback', () => {
+        if (!urgent && performance.now() - lastFidelityPollAt < FIDELITY_POLL_MIN_MS) return;
+        runFidelityReadback(false);
+      }, 2.0);
+    }
+  }
+  const wantDelay = loop.isActive() ? 180 : 16;
   if (fidelityReadbackTimer) {
     if (wantDelay >= fidelityReadbackTimerDelay) return;
     clearTimeout(fidelityReadbackTimer);
@@ -463,24 +492,17 @@ function scheduleFidelityReadback() {
   fidelityReadbackTimer = setTimeout(() => {
     fidelityReadbackTimer = 0;
     fidelityReadbackTimerDelay = 0;
-    if (!fidelityGlAttached || !fidelity.hasPendingReadback()) {
-      fidelityReadbackDefers = 0;
+    if (!fidelityGlAttached || !fidelity.hasPendingReadback()) return;
+    if (loop.isInTick() || inTick || isFrameHandoverPending()) {
+      scheduleFidelityReadback(urgent);
       return;
     }
-    if (loop.isActive() || loop.isInTick() || inTick || isFrameHandoverPending()) {
-      scheduleFidelityReadback();
+    if (loop.isActive()) {
+      later('fidelity.readback', () => runFidelityReadback(false), 2.0);
+      scheduleFidelityReadback(false);
       return;
     }
-    fidelityReadbackDefers = 0;
-    const now = performance.now();
-    const res = fidelity.pollReadback(now, { flush: true });
-    if (res.popsDelta > 0) {
-      metaDirty = true;
-      schedulePaintLatency(true);
-    }
-    if (res.pending) {
-      scheduleFidelityReadback();
-    }
+    runFidelityReadback(true);
   }, wantDelay);
 }
 let syncSerial = -1, syncSerialT = 0, syncDrew2 = -1, syncDrew3 = -1, syncRebuildsSeen = 0, syncFade = 0, syncSkipsSeen = 0, perfSkipsSeen = 0, syncLag = 0, syncLagT = 0;
@@ -493,7 +515,6 @@ function schedulePaintLatency(force = false) {
     paintLatency(f);
   });
 }
-let skipLog = null;
 function syncChanged() {
   const st = syncMon.stats();
   metaDirty = true;
@@ -959,13 +980,38 @@ const finishPaneGl = () => {
   finishGlSync(paneGl);
 };
 const fluidInitStats = fluid ? fluid.stats() : null;
+let prevGovTier = -1;
+let prevNonFluidDrs = 1.0;
+let prevNonFluidPrint = '';
 const governor = createGovernor({
   getGl: () => (fluid && fluid.gl && fluid.gl.gl) || chainGl || paneGl || (stage && stage.ok && $('c3') && $('c3').getContext ? $('c3').getContext('webgl2') : null),
   isPhone: fluidInitStats ? !!fluidInitStats.isPhone : undefined,
   isTouch: fluidInitStats ? !!fluidInitStats.isMobile : undefined,
   baseIters: fluidInitStats && Number.isFinite(fluidInitStats.pressureIters) ? fluidInitStats.pressureIters : undefined,
   onTierChange: (snap) => {
+    const prevTier = prevGovTier;
     qualityNow = snap || qualityNow;
+    if (snap && Number.isFinite(snap.tier)) prevGovTier = snap.tier;
+    if (prevTier >= 0 && snap && snap.tier !== prevTier) {
+      fidelity.noteTransition('tier-change', {
+        fromTier: prevTier,
+        toTier: snap.tier,
+        reason: snap.reason,
+        mode: snap.mode,
+        abrupt: false,
+      });
+      if (skipLog && typeof skipLog.recordTierChange === 'function') {
+        skipLog.recordTierChange({
+          kind: 'tier',
+          fromTier: prevTier,
+          toTier: snap.tier,
+          reason: snap.reason,
+          mode: snap.mode,
+          gpuClass: snap.gpuClass,
+          recentGpuSkipPct: snap.recentGpuSkipPct,
+        });
+      }
+    }
     metaDirty = true;
     paintLatency(true);
     knobsSnap = getKnobs();
@@ -978,6 +1024,7 @@ const governor = createGovernor({
 });
 knobsSnap = getKnobs();
 qualityNow = governor.snapshot();
+prevGovTier = qualityNow && Number.isFinite(qualityNow.tier) ? qualityNow.tier : 0;
 /**
  * The level is held where an address or a check says, or given back to the page. The governor tells of a change of
  * level only, and who holds it may change while the level stays: the line's note is written anew either way.
@@ -4082,8 +4129,13 @@ loop.configure({
         if (ctxGl && ctxGl.gl) fidelityGlAttached = fidelity.attachGL(ctxGl.gl, ctxGl.emptyVao);
       }
       const slidingNow = !!(fstate.hadSlide || fstate.hadPhase || fidSlideDelta > 0 || performance.now() < slideUntil || slideSettleFrames > 0);
+      let hadQualityTransition = false;
       for (const tr of fluid.consumeTransitions()) {
         if (!slidingNow || tr.abrupt || tr.kind !== 'init') fidelity.noteTransition(tr.kind, tr);
+        if (QUALITY_TRANSITION_KINDS.has(tr.kind)) {
+          hadQualityTransition = true;
+          if (skipLog && typeof skipLog.recordTierChange === 'function') skipLog.recordTierChange(tr);
+        }
       }
       const fm = fluid.getFidelityMetrics();
       if (fm) fidelity.sampleMetrics(fm);
@@ -4136,9 +4188,10 @@ loop.configure({
           shuttering: !!(fstate.fluidShutNow || blurNow),
           dtMs: (ctx.dtSec || 1 / 60) * 1000,
           deferReadback: true,
-          deferKick: true,
+          deferKick: false,
+          maxBatchFrames: 8,
         });
-        if (fidelity.hasPendingReadback()) scheduleFidelityReadback();
+        if (fidelity.hasPendingReadback()) scheduleFidelityReadback(hadQualityTransition);
       }
       if (slideSettleFrames > 0 && !pendingSlide) slideSettleFrames -= 1;
       fidFrameAccH = psuI();
@@ -4151,7 +4204,31 @@ loop.configure({
       fidelityLastZoom = patZoom || 1;
       schedulePaintLatency(false);
     } else if (activeDraw) {
-      fidelity.sampleMetrics({ ppt: 1.0, source: print ? print.kind : '' });
+      const li = disc.lodInfo ? disc.lodInfo() : { drsScale: 1, patScale: 1 };
+      const sc = Math.max(0.25, Math.min(li.drsScale || 1, li.patScale || 1));
+      const pKind = print ? print.kind : '';
+      fidelity.sampleMetrics({ ppt: 1 / sc, drsScale: sc, source: pKind });
+      if (pKind !== prevNonFluidPrint) {
+        prevNonFluidPrint = pKind;
+        prevNonFluidDrs = sc;
+      } else if (Math.abs(sc - prevNonFluidDrs) >= 0.15) {
+        const fromDrs = +prevNonFluidDrs.toFixed(2);
+        const toDrs = +sc.toFixed(2);
+        fidelity.noteTransition('drs-snap', {
+          fromScale: fromDrs,
+          toScale: toDrs,
+          abrupt: Math.abs(sc - prevNonFluidDrs) >= 0.35 && !fstate.moving,
+        });
+        if (skipLog && typeof skipLog.recordTierChange === 'function') {
+          skipLog.recordTierChange({
+            kind: 'drs-snap',
+            fromDrs,
+            toDrs,
+            reason: fstate.restSnap ? 'rest-snap' : 'lod-drs',
+          });
+        }
+      }
+      prevNonFluidDrs = sc;
       schedulePaintLatency(false);
     }
 
@@ -6079,8 +6156,14 @@ skipLog = createSkipLogger({
   search: INITIAL_SEARCH,
   hash: INITIAL_HASH,
   getSync: () => syncStats(),
+  getSyncWindowMax: (sinceSerial) => syncMon.windowMax(sinceSerial),
   getLatency: () => latencyMeter.stats(),
   getPerfStages: () => perf.summary(180).stages,
+  getFidelity: () => fidelity.get(),
+  getGovernor: () => (governor ? governor.snapshot() : null),
+  getMarkFace: () => meterFace().text,
+  getPacer: () => (typeof motionPacer !== 'undefined' && motionPacer ? motionPacer.snapshot() : null),
+  getBuildId: () => (typeof window !== 'undefined' && window.__FN_BUILD__ ? String(window.__FN_BUILD__) : ''),
   getAddressHash: () => (addrLast ? '#' + addrLast : (typeof location !== 'undefined' ? (location.hash || '') : '')),
   getView: () => ({
     sig: m ? sigText(m) : '',

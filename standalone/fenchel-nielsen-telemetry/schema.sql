@@ -13,13 +13,15 @@ CREATE TABLE IF NOT EXISTS devices (
   first_seen INTEGER,
   last_seen INTEGER,
   episode_count INTEGER DEFAULT 0,
-  total_skips INTEGER DEFAULT 0
+  total_skips INTEGER DEFAULT 0,
+  total_pops INTEGER DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS episodes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts INTEGER NOT NULL,
   received_at INTEGER NOT NULL,
+  episode_start_ts INTEGER DEFAULT 0,
   duration_ms INTEGER DEFAULT 0,
   session_id TEXT,
   device_id TEXT,
@@ -27,6 +29,10 @@ CREATE TABLE IF NOT EXISTS episodes (
   host TEXT,
   origin TEXT,
   app TEXT,
+  build_id TEXT,
+  mark_face TEXT,
+  pacer_div INTEGER DEFAULT 1,
+  draw_hz REAL DEFAULT 60,
   reason TEXT,
   sig TEXT,
   kind TEXT,
@@ -36,6 +42,9 @@ CREATE TABLE IF NOT EXISTS episodes (
   jets_look TEXT,
   zoom REAL DEFAULT 1,
   tier INTEGER DEFAULT 0,
+  tier_min INTEGER DEFAULT 0,
+  tier_max INTEGER DEFAULT 0,
+  tier_changes INTEGER DEFAULT 0,
   toy INTEGER DEFAULT 0,
   decomposing INTEGER DEFAULT 0,
   playing INTEGER DEFAULT 0,
@@ -44,6 +53,23 @@ CREATE TABLE IF NOT EXISTS episodes (
   frames INTEGER DEFAULT 0,
   skips INTEGER DEFAULT 0,
   total_skips INTEGER DEFAULT 0,
+  pops INTEGER DEFAULT 0,
+  total_pops INTEGER DEFAULT 0,
+  pop_readbacks INTEGER DEFAULT 0,
+  max_pop_score REAL DEFAULT 0,
+  fid_grade TEXT,
+  fid_worst_grade TEXT,
+  fid_ppt REAL,
+  fid_worst_ppt REAL,
+  dye_res INTEGER DEFAULT 0,
+  sim_res INTEGER DEFAULT 0,
+  drs_scale REAL DEFAULT 1,
+  child_active INTEGER DEFAULT 0,
+  gpu_ready INTEGER DEFAULT 0,
+  fid_source TEXT,
+  canvas_px TEXT,
+  display_filter TEXT,
+  bloom_levels INTEGER DEFAULT 0,
   by_method TEXT,
   fps REAL DEFAULT 0,
   hz INTEGER DEFAULT 60,
@@ -64,6 +90,11 @@ CREATE TABLE IF NOT EXISTS episodes (
   slow_notes_json TEXT,
   top_stages_json TEXT,
   skip_events_json TEXT,
+  pop_events_json TEXT,
+  near_miss_pops_json TEXT,
+  tier_events_json TEXT,
+  fidelity_json TEXT,
+  diagnostics_json TEXT,
   trace_json TEXT,
   device_json TEXT
 );
@@ -71,6 +102,8 @@ CREATE TABLE IF NOT EXISTS episodes (
 CREATE INDEX IF NOT EXISTS idx_episodes_ts ON episodes (ts);
 CREATE INDEX IF NOT EXISTS idx_episodes_device_ts ON episodes (device_id, ts);
 CREATE INDEX IF NOT EXISTS idx_episodes_skips_ts ON episodes (skips, ts);
+CREATE INDEX IF NOT EXISTS idx_episodes_pops_ts ON episodes (pops, ts);
+CREATE INDEX IF NOT EXISTS idx_episodes_tier_changes_ts ON episodes (tier_changes, ts);
 CREATE INDEX IF NOT EXISTS idx_episodes_view_device ON episodes (sig, print, chart, device_id);
 CREATE INDEX IF NOT EXISTS idx_episodes_session_ts ON episodes (session_id, ts);
 CREATE INDEX IF NOT EXISTS idx_episodes_host_ts ON episodes (host, ts);

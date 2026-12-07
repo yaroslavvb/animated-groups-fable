@@ -327,6 +327,85 @@ function sanitizeTrace(raw) {
   return out;
 }
 
+const GRADE_RANK = { sharp: 0, soft: 1, blurry: 2 };
+
+function sanitizePopEvents(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (let i = 0; i < raw.length && out.length < 32; i++) {
+    const ev = raw[i];
+    if (!isPlainObject(ev)) continue;
+    out.push({
+      tRelMs: clampInt(ev.tRelMs ?? ev.t ?? 0, 0, 86400000, 0),
+      ...(ev.ts !== undefined ? { ts: clampInt(ev.ts, 0, 9999999999999, 0) } : {}),
+      kind: sanitizeStr(ev.kind || 'visual-jump', 48) || 'visual-jump',
+      score: round2(clampNum(ev.score ?? 0, 0, 100, 0)),
+      thresh: round2(clampNum(ev.thresh ?? 0, 0, 100, 0)),
+      dL: round2(clampNum(ev.dL ?? 0, 0, 10, 0)),
+      dHF: round2(clampNum(ev.dHF ?? 0, 0, 10, 0)),
+      dFine: round2(clampNum(ev.dFine ?? 0, 0, 10, 0)),
+      speedPx: round1(clampNum(ev.speedPx ?? 0, 0, 100000, 0)),
+      ...(ev.ppt !== null && ev.ppt !== undefined ? { ppt: round2(clampNum(ev.ppt, 0, 1000, 0)) } : {}),
+      ...(ev.tier !== undefined ? { tier: clampInt(ev.tier, -10, 100, 0) } : {}),
+      ...(ev.abrupt ? { abrupt: true } : {}),
+    });
+  }
+  return out;
+}
+
+function sanitizeNearMissPops(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (let i = 0; i < raw.length && out.length < 16; i++) {
+    const ev = raw[i];
+    if (!isPlainObject(ev)) continue;
+    out.push({
+      tRelMs: clampInt(ev.tRelMs ?? ev.t ?? 0, 0, 86400000, 0),
+      ...(ev.ts !== undefined ? { ts: clampInt(ev.ts, 0, 9999999999999, 0) } : {}),
+      kind: sanitizeStr(ev.kind || 'visual-jump', 48) || 'visual-jump',
+      score: round2(clampNum(ev.score ?? 0, 0, 100, 0)),
+      thresh: round2(clampNum(ev.thresh ?? 0, 0, 100, 0)),
+      dL: round2(clampNum(ev.dL ?? 0, 0, 10, 0)),
+      dHF: round2(clampNum(ev.dHF ?? 0, 0, 10, 0)),
+      dFine: round2(clampNum(ev.dFine ?? 0, 0, 10, 0)),
+      speedPx: round1(clampNum(ev.speedPx ?? 0, 0, 100000, 0)),
+      suppressed: !!ev.suppressed,
+      reason: sanitizeStr(ev.reason || '', 32),
+    });
+  }
+  return out;
+}
+
+function sanitizeTierEvents(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (let i = 0; i < raw.length && out.length < 32; i++) {
+    const ev = raw[i];
+    if (!isPlainObject(ev)) continue;
+    out.push({
+      tRelMs: clampInt(ev.tRelMs ?? ev.t ?? 0, 0, 86400000, 0),
+      ...(ev.ts !== undefined ? { ts: clampInt(ev.ts, 0, 9999999999999, 0) } : {}),
+      kind: sanitizeStr(ev.kind || 'tier', 32) || 'tier',
+      fromTier: ev.fromTier !== null && ev.fromTier !== undefined ? clampInt(ev.fromTier, -10, 100, 0) : null,
+      toTier: ev.toTier !== null && ev.toTier !== undefined ? clampInt(ev.toTier, -10, 100, 0) : null,
+      reason: sanitizeStr(ev.reason || '', 48),
+      mode: sanitizeStr(ev.mode || '', 24),
+      detail: sanitizeStr(ev.detail || '', 64),
+      dyeRes: clampInt(ev.dyeRes ?? 0, 0, 32768, 0),
+      drsScale: round2(clampNum(ev.drsScale ?? 1, 0.05, 4, 1)),
+      canvasPx: sanitizeStr(ev.canvasPx || '', 32),
+      childActive: !!ev.childActive,
+    });
+  }
+  return out;
+}
+
+function sanitizeGrade(val, fallback = '') {
+  const s = sanitizeStr(val || '', 16).toLowerCase();
+  if (s === 'sharp' || s === 'soft' || s === 'blurry') return s;
+  return fallback;
+}
+
 function normalizeSingleEpisode(raw, ctx = {}) {
   if (!isPlainObject(raw)) {
     return { error: 'episode must be a JSON object' };
@@ -350,6 +429,94 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const receivedAt = Number.isFinite(ctx.now) ? Math.round(ctx.now) : Date.now();
   const ts = clampInt(raw.ts, 1, 9999999999999, receivedAt);
   const durationMs = clampInt(raw.durationMs ?? raw.duration_ms ?? 0, 0, 86400000, 0);
+  const episodeStartTs = clampInt(
+    raw.episodeStartTs ?? raw.episode_start_ts ?? (ts > durationMs ? ts - durationMs : ts),
+    0,
+    9999999999999,
+    ts > durationMs ? ts - durationMs : ts
+  );
+
+  const fidRaw = isPlainObject(raw.fidelity) ? raw.fidelity : {};
+  const pops = clampInt(raw.pops ?? 0, 0, 1000000, 0);
+  const totalPops = clampInt(raw.totalPops ?? raw.total_pops ?? pops, 0, 100000000, pops);
+  const popReadbacks = clampInt(raw.popReadbacks ?? raw.pop_readbacks ?? fidRaw.readbacks ?? 0, 0, 100000000, 0);
+  const popEvents = sanitizePopEvents(raw.popEvents ?? raw.pop_events);
+  const nearMissPops = sanitizeNearMissPops(raw.nearMissPops ?? raw.near_miss_pops ?? fidRaw.nearMissPops);
+  const tierEvents = sanitizeTierEvents(raw.tierEvents ?? raw.tier_events);
+  const tierVal = clampInt(raw.tier ?? 0, -10, 100, 0);
+  let tierMin = clampInt(raw.tierMin ?? raw.tier_min ?? tierVal, -10, 100, tierVal);
+  let tierMax = clampInt(raw.tierMax ?? raw.tier_max ?? tierVal, -10, 100, tierVal);
+  for (const te of tierEvents) {
+    if (te.fromTier !== null) {
+      if (te.fromTier < tierMin) tierMin = te.fromTier;
+      if (te.fromTier > tierMax) tierMax = te.fromTier;
+    }
+    if (te.toTier !== null) {
+      if (te.toTier < tierMin) tierMin = te.toTier;
+      if (te.toTier > tierMax) tierMax = te.toTier;
+    }
+  }
+  const tierChanges = clampInt(raw.tierChanges ?? raw.tier_changes ?? tierEvents.length, 0, 10000, tierEvents.length);
+  const maxPopScoreRaw = Math.max(
+    Number(raw.maxPopScore ?? raw.max_pop_score ?? fidRaw.maxScore ?? 0) || 0,
+    ...popEvents.map((p) => p.score || 0),
+    ...nearMissPops.map((n) => n.score || 0)
+  );
+  const maxPopScore = Math.round(clampNum(maxPopScoreRaw, 0, 100, 0) * 1000) / 1000;
+  const fidGrade = sanitizeGrade(raw.fidGrade ?? raw.fid_grade ?? fidRaw.grade, '');
+  const fidWorstGrade = sanitizeGrade(raw.fidWorstGrade ?? raw.fid_worst_grade ?? fidRaw.worstGrade ?? fidGrade, fidGrade);
+  const rawPpt = raw.fidPpt ?? raw.fid_ppt ?? fidRaw.ppt;
+  const fidPpt = rawPpt !== null && rawPpt !== undefined && Number.isFinite(Number(rawPpt)) && Number(rawPpt) > 0
+    ? round2(clampNum(rawPpt, 0, 1000, 0))
+    : null;
+  const rawWorstPpt = raw.fidWorstPpt ?? raw.fid_worst_ppt ?? fidRaw.worstPpt ?? fidPpt;
+  const fidWorstPpt = rawWorstPpt !== null && rawWorstPpt !== undefined && Number.isFinite(Number(rawWorstPpt)) && Number(rawWorstPpt) > 0
+    ? round2(clampNum(rawWorstPpt, 0, 1000, 0))
+    : fidPpt;
+  const dyeRes = clampInt(raw.dyeRes ?? raw.dye_res ?? fidRaw.dyeRes ?? 0, 0, 32768, 0);
+  const simRes = clampInt(raw.simRes ?? raw.sim_res ?? fidRaw.simRes ?? 0, 0, 32768, 0);
+  const drsScale = round2(clampNum(raw.drsScale ?? raw.drs_scale ?? fidRaw.drsScale ?? 1, 0.05, 4, 1));
+  const childActive = (raw.childActive ?? raw.child_active ?? fidRaw.childActive) ? 1 : 0;
+  const gpuReady = (raw.gpuReady ?? raw.gpu_ready ?? fidRaw.gpuReady) ? 1 : 0;
+  const fidSource = sanitizeStr(raw.fidSource ?? raw.fid_source ?? fidRaw.source ?? '', 32);
+  const canvasPx = sanitizeStr(raw.canvasPx ?? raw.canvas_px ?? fidRaw.canvasPx ?? '', 32);
+  const displayFilter = sanitizeStr(raw.displayFilter ?? raw.display_filter ?? fidRaw.displayFilter ?? '', 16);
+  const bloomLevels = clampInt(raw.bloomLevels ?? raw.bloom_levels ?? fidRaw.bloomLevels ?? 0, 0, 16, 0);
+  const cleanFidelity = {
+    grade: fidGrade || 'sharp',
+    worstGrade: fidWorstGrade || fidGrade || 'sharp',
+    ppt: fidPpt,
+    worstPpt: fidWorstPpt,
+    simRes,
+    dyeRes,
+    drsScale,
+    childActive: !!childActive,
+    childSpan: round2(clampNum(fidRaw.childSpan ?? 0, 0, 100, 0)),
+    childBlend: round2(clampNum(fidRaw.childBlend ?? 0, 0, 2, 0)),
+    gpuReady: !!gpuReady,
+    source: fidSource,
+    canvasPx,
+    displayFilter,
+    bloomLevels,
+    readbacks: popReadbacks,
+    maxScore: maxPopScore,
+    maxDL: round2(clampNum(raw.maxPopDL ?? fidRaw.maxDL ?? 0, 0, 10, 0)),
+    maxDHF: round2(clampNum(raw.maxPopDHF ?? fidRaw.maxDHF ?? 0, 0, 10, 0)),
+    maxDFine: round2(clampNum(raw.maxPopDFine ?? fidRaw.maxDFine ?? 0, 0, 10, 0)),
+  };
+  const diagRaw = isPlainObject(raw.diagnostics) ? raw.diagnostics : {};
+  const cleanDiagnostics = {
+    govMode: sanitizeStr(diagRaw.govMode || '', 24),
+    govReason: sanitizeStr(diagRaw.govReason || '', 48),
+    govLatched: !!diagRaw.govLatched,
+    govGpuClass: sanitizeStr(diagRaw.govGpuClass || '', 24),
+    recentGpuSkipPct: round2(clampNum(diagRaw.recentGpuSkipPct ?? 0, 0, 100, 0)),
+    pacerDiv: clampInt(raw.pacerDiv ?? diagRaw.pacerDiv ?? 1, 1, 16, 1),
+    drawHz: round1(clampNum(raw.drawHz ?? diagRaw.drawHz ?? 60, 1, 1000, 60)),
+    longTasks: clampInt(diagRaw.longTasks ?? 0, 0, 100000, 0),
+    maxLongTaskMs: round1(clampNum(diagRaw.maxLongTaskMs ?? 0, 0, 60000, 0)),
+    jsErrors: clampInt(diagRaw.jsErrors ?? 0, 0, 100000, 0),
+  };
 
   const devObj = isPlainObject(raw.device) ? raw.device : {};
   const ua = sanitizeStr(devObj.ua || raw.ua || ctx.userAgent || '', 300);
@@ -443,6 +610,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     episode: {
       ts,
       received_at: receivedAt,
+      episode_start_ts: episodeStartTs,
       duration_ms: durationMs,
       session_id: sanitizeStr(raw.sessionId ?? raw.session_id ?? '', 128),
       device_id: deviceId,
@@ -450,6 +618,10 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       host,
       origin,
       app,
+      build_id: sanitizeStr(raw.buildId ?? raw.build_id ?? '', 48),
+      mark_face: sanitizeStr(raw.markFace ?? raw.mark_face ?? '', 120),
+      pacer_div: cleanDiagnostics.pacerDiv,
+      draw_hz: cleanDiagnostics.drawHz,
       reason: sanitizeStr(raw.reason ?? 'auto', 64) || 'auto',
       sig: sanitizeStr(raw.sig ?? '', 64),
       kind: sanitizeStr(raw.kind ?? '', 32),
@@ -458,7 +630,10 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       mode: sanitizeStr(raw.mode ?? raw.fluidMode ?? '', 64),
       jets_look: sanitizeStr(raw.jetsLook ?? raw.jets_look ?? '', 64),
       zoom: round2(clampNum(raw.zoom ?? 1, 0.001, 10000, 1)),
-      tier: clampInt(raw.tier ?? 0, -10, 100, 0),
+      tier: tierVal,
+      tier_min: tierMin,
+      tier_max: tierMax,
+      tier_changes: tierChanges,
       toy: raw.toy ? 1 : 0,
       decomposing: (raw.decomposing ?? raw.dec) ? 1 : 0,
       playing: raw.playing ? 1 : 0,
@@ -467,6 +642,23 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       frames,
       skips: Math.round(skips),
       total_skips: clampInt(raw.totalSkips ?? raw.total_skips ?? skips, 0, 100000000, Math.round(skips)),
+      pops,
+      total_pops: totalPops,
+      pop_readbacks: popReadbacks,
+      max_pop_score: maxPopScore,
+      fid_grade: fidGrade,
+      fid_worst_grade: fidWorstGrade,
+      fid_ppt: fidPpt,
+      fid_worst_ppt: fidWorstPpt,
+      dye_res: dyeRes,
+      sim_res: simRes,
+      drs_scale: drsScale,
+      child_active: childActive,
+      gpu_ready: gpuReady,
+      fid_source: fidSource,
+      canvas_px: canvasPx,
+      display_filter: displayFilter,
+      bloom_levels: bloomLevels,
       by_method: sanitizeStr(raw.by ?? raw.byMethod ?? raw.by_method ?? '', 32),
       fps: round1(clampNum(raw.fps ?? 0, 0, 1000, 0)),
       hz: clampInt(raw.hz ?? 60, 0, 1000, 60),
@@ -487,6 +679,11 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       slow_notes_json: JSON.stringify(sanitizeStringArray(raw.slowNotes ?? raw.slow_notes, 16, 120)),
       top_stages_json: JSON.stringify(sanitizeTopStages(raw.topStages ?? raw.top_stages)),
       skip_events_json: JSON.stringify(sanitizeSkipEvents(raw.skipEvents ?? raw.skip_events)),
+      pop_events_json: JSON.stringify(popEvents),
+      near_miss_pops_json: JSON.stringify(nearMissPops),
+      tier_events_json: JSON.stringify(tierEvents),
+      fidelity_json: JSON.stringify(cleanFidelity),
+      diagnostics_json: JSON.stringify(cleanDiagnostics),
       trace_json: JSON.stringify(sanitizeTrace(raw.trace)),
       device_json: JSON.stringify(cleanDevice),
     },
@@ -501,6 +698,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       dpr,
       ts,
       skips: Math.round(skips),
+      pops,
     },
   };
 }
@@ -587,11 +785,28 @@ export function rowToEpisode(row, deviceMap = null) {
   const urlHash = sanitizeHash(row.url_hash || row.start_url_hash || '', 1024);
   const handoverMaxMs = round2(row.handover_max_ms || 0);
 
+  const parsedFidelity = safeJsonParse(row.fidelity_json, {});
+  const parsedDiag = safeJsonParse(row.diagnostics_json, {});
+  const tierEvents = safeJsonParse(row.tier_events_json, []);
+  const popEvents = safeJsonParse(row.pop_events_json, []);
+  const nearMissPops = safeJsonParse(row.near_miss_pops_json, []);
+  const durationMs = Number(row.duration_ms || 0);
+  const tsVal = Number(row.ts);
+  const episodeStartTs = Number(row.episode_start_ts || 0) || Math.max(0, tsVal - durationMs);
+  const tierVal = Number(row.tier ?? 0);
+  const tierMin = row.tier_min !== null && row.tier_min !== undefined ? Number(row.tier_min) : tierVal;
+  const tierMax = row.tier_max !== null && row.tier_max !== undefined ? Number(row.tier_max) : tierVal;
+  const tierChanges = Number(row.tier_changes ?? tierEvents.length ?? 0);
+  const pops = Number(row.pops ?? 0);
+  const fidPpt = row.fid_ppt !== null && row.fid_ppt !== undefined ? Number(row.fid_ppt) : (parsedFidelity.ppt ?? null);
+  const fidWorstPpt = row.fid_worst_ppt !== null && row.fid_worst_ppt !== undefined ? Number(row.fid_worst_ppt) : (parsedFidelity.worstPpt ?? fidPpt);
+
   return {
     id: Number(row.id),
-    ts: Number(row.ts),
+    ts: tsVal,
     receivedAt: Number(row.received_at),
-    durationMs: Number(row.duration_ms || 0),
+    episodeStartTs,
+    durationMs,
     sessionId: row.session_id || '',
     deviceId: row.device_id || '',
     deviceName: row.device_name || '',
@@ -605,6 +820,10 @@ export function rowToEpisode(row, deviceMap = null) {
     host: row.host || 'unknown',
     origin: row.origin || '',
     app: row.app || 'cut',
+    buildId: row.build_id || '',
+    markFace: row.mark_face || '',
+    pacerDiv: Number(row.pacer_div || parsedDiag.pacerDiv || 1),
+    drawHz: Number(row.draw_hz || parsedDiag.drawHz || 60),
     reason: row.reason || '',
     sig: row.sig || '',
     kind: row.kind || '',
@@ -613,7 +832,11 @@ export function rowToEpisode(row, deviceMap = null) {
     mode: row.mode || '',
     jetsLook: row.jets_look || '',
     zoom: Number(row.zoom ?? 1),
-    tier: Number(row.tier ?? 0),
+    tier: tierVal,
+    tierMin,
+    tierMax,
+    tierChanges,
+    tierEvents,
     toy: !!row.toy,
     decomposing: !!row.decomposing,
     playing: !!row.playing,
@@ -622,6 +845,27 @@ export function rowToEpisode(row, deviceMap = null) {
     frames: Number(row.frames || 0),
     skips: Number(row.skips || 0),
     totalSkips: Number(row.total_skips || 0),
+    pops,
+    totalPops: Number(row.total_pops || 0),
+    popReadbacks: Number(row.pop_readbacks ?? parsedFidelity.readbacks ?? 0),
+    maxPopScore: Number(row.max_pop_score ?? parsedFidelity.maxScore ?? 0),
+    popEvents,
+    nearMissPops,
+    fidGrade: row.fid_grade || parsedFidelity.grade || '',
+    fidWorstGrade: row.fid_worst_grade || parsedFidelity.worstGrade || row.fid_grade || '',
+    fidPpt,
+    fidWorstPpt,
+    dyeRes: Number(row.dye_res ?? parsedFidelity.dyeRes ?? 0),
+    simRes: Number(row.sim_res ?? parsedFidelity.simRes ?? 0),
+    drsScale: Number(row.drs_scale ?? parsedFidelity.drsScale ?? 1),
+    childActive: !!(row.child_active ?? parsedFidelity.childActive),
+    gpuReady: !!(row.gpu_ready ?? parsedFidelity.gpuReady),
+    fidSource: row.fid_source || parsedFidelity.source || '',
+    canvasPx: row.canvas_px || parsedFidelity.canvasPx || '',
+    displayFilter: row.display_filter || parsedFidelity.displayFilter || '',
+    bloomLevels: Number(row.bloom_levels ?? parsedFidelity.bloomLevels ?? 0),
+    fidelity: parsedFidelity,
+    diagnostics: parsedDiag,
     by: row.by_method || '',
     fps: Number(row.fps || 0),
     hz: Number(row.hz || 60),
@@ -715,25 +959,39 @@ export function buildReproSteps(ep) {
     }
   }
 
+  const popDetails = [];
+  if (ep.pops > 0) popDetails.push(`${ep.pops} pop(s)`);
+  if (ep.tierChanges > 0) popDetails.push(`${ep.tierChanges} tier shift(s) T${ep.tierMin}->T${ep.tierMax}`);
+  if (ep.fidGrade && ep.fidGrade !== 'sharp') popDetails.push(`sharpness=${ep.fidWorstGrade || ep.fidGrade}`);
   steps.push(
     `Result: ${ep.skips} skip(s) across ${ep.frames} frames (${ep.fps} fps @ ${ep.hz} Hz; ` +
     `handover max ${ep.handoverMaxMs} ms, work max ${ep.frameWorkMaxMs} ms, worst interval ${ep.intervalWorstMs} ms` +
-    (ep.maxShownLateMs > 0 ? `, shown late max ${ep.maxShownLateMs} ms` : '') + ')'
+    (ep.maxShownLateMs > 0 ? `, shown late max ${ep.maxShownLateMs} ms` : '') +
+    (popDetails.length ? `; ${popDetails.join(', ')}` : '') + ')'
   );
   return steps;
 }
 
 export function formatEpisodeMarkdown(ep) {
   const iso = new Date(ep.ts).toISOString();
+  const startIso = ep.episodeStartTs ? new Date(ep.episodeStartTs).toISOString() : '';
+  const tierLabel = ep.tierMin !== ep.tierMax ? `T${ep.tierMin}->T${ep.tierMax} (end ${ep.tier})` : `${ep.tier}`;
   const lines = [
-    `# Episode #${ep.id} — ${ep.sig || '?'} / ${ep.print || '?'} / ${ep.chart || '?'} (${ep.skips} skip${ep.skips === 1 ? '' : 's'})`,
+    `# Episode #${ep.id} — ${ep.sig || '?'} / ${ep.print || '?'} / ${ep.chart || '?'} (${ep.skips} skip${ep.skips === 1 ? '' : 's'}${ep.pops > 0 ? `, ${ep.pops} pop${ep.pops === 1 ? '' : 's'}` : ''})`,
     '',
-    `- **Timestamp:** ${iso} (duration ${ep.durationMs} ms, reason: \`${ep.reason}\`)`,
+    `- **Timestamp:** ${startIso ? `${startIso} → ` : ''}${iso} (duration ${ep.durationMs} ms, reason: \`${ep.reason}\`${ep.buildId ? `, build \`${ep.buildId}\`` : ''})`,
     `- **Device:** ${ep.deviceLabel} (\`${ep.deviceId}\`, ${ep.deviceClass}, ${ep.os} / ${ep.browser}, ${ep.vp || '?'} @${ep.dpr}x)`,
     `- **GPU:** ${ep.gpu || 'unknown'}`,
     `- **Host / App:** ${ep.host} / \`${ep.app}\` (session \`${ep.sessionId || '-'}\`)`,
-    `- **View:** sig=\`${ep.sig || '-'}\`, kind=\`${ep.kind || '-'}\`, print=\`${ep.print || '-'}\`, chart=\`${ep.chart || '-'}\`, mode=\`${ep.mode || '-'}\`, jetsLook=\`${ep.jetsLook || '-'}\`, zoom=${ep.zoom}, tier=${ep.tier}, toy=${ep.toy ? 1 : 0}, decomposing=${ep.decomposing ? 1 : 0}, playing=${ep.playing ? 1 : 0}`,
+    `- **View:** sig=\`${ep.sig || '-'}\`, kind=\`${ep.kind || '-'}\`, print=\`${ep.print || '-'}\`, chart=\`${ep.chart || '-'}\`, mode=\`${ep.mode || '-'}\`, jetsLook=\`${ep.jetsLook || '-'}\`, zoom=${ep.zoom}, tier=${tierLabel}, toy=${ep.toy ? 1 : 0}, decomposing=${ep.decomposing ? 1 : 0}, playing=${ep.playing ? 1 : 0}`,
+    ...(ep.markFace ? [`- **Top Bar:** \`${ep.markFace}\``] : []),
     `- **Actions:** primary=\`${ep.primaryAction || '-'}\`, all=[${(ep.actions || []).join(', ')}]`,
+    '',
+    '## Fidelity, Pops & Quality',
+    '',
+    `- **Visual Pops:** **${ep.pops || 0}** (maxScore=${ep.maxPopScore || 0}, readbacks=${ep.popReadbacks || 0}, session total=${ep.totalPops || 0})`,
+    `- **Sharpness / Buffers:** grade=\`${ep.fidGrade || '-'}\` (worst \`${ep.fidWorstGrade || '-'}\`), ppt=${ep.fidPpt ?? '-'} (worst ${ep.fidWorstPpt ?? '-'}), sim/dye=${ep.simRes || '-'}/${ep.dyeRes || '-'}, canvas=${ep.canvasPx || '-'}, drs=${ep.drsScale ?? 1}, child=${ep.childActive ? 'on' : 'off'}, filter=${ep.displayFilter || '-'}, bloom=${ep.bloomLevels || 0}`,
+    `- **Tier / Quality Changes:** ${ep.tierChanges || 0}${ep.tierEvents?.length ? ' — ' + ep.tierEvents.map((t) => `+${t.tRelMs}ms ${t.kind} T${t.fromTier ?? '?'}->T${t.toTier ?? '?'}${t.detail ? ` (${t.detail})` : ''}${t.reason ? ` [${t.reason}]` : ''}`).join('; ') : ''}`,
     '',
     '## Timing & Delays',
     '',
@@ -745,6 +1003,19 @@ export function formatEpisodeMarkdown(ep) {
     `- **Causes:** ${Object.keys(ep.causes || {}).length ? Object.entries(ep.causes).map(([k, v]) => `\`${k}\`: ${v}`).join(', ') : 'none'}`,
     `- **Slow Notes / Culprits:** ${(ep.slowNotes || []).length ? ep.slowNotes.join('; ') : 'none'}`,
   ];
+
+  if (ep.popEvents && ep.popEvents.length) {
+    lines.push('', '## Pop Events', '', '| +ms | Kind | Score | Thresh | dL / dHF / dFine | Speed | ppt |', '|---:|---|---:|---:|---|---:|---:|');
+    for (const p of ep.popEvents) {
+      lines.push(`| +${p.tRelMs} | \`${p.kind}\` | ${p.score} | ${p.thresh} | ${p.dL} / ${p.dHF} / ${p.dFine} | ${p.speedPx} px | ${p.ppt ?? '-'} |`);
+    }
+  }
+  if (ep.nearMissPops && ep.nearMissPops.length) {
+    lines.push('', '## Near-Miss / Suppressed Pops', '', '| +ms | Kind | Score | Thresh | Reason | dL / dHF / dFine |', '|---:|---|---:|---:|---|---|');
+    for (const n of ep.nearMissPops) {
+      lines.push(`| +${n.tRelMs} | \`${n.kind}\` | ${n.score} | ${n.thresh} | \`${n.reason || (n.suppressed ? 'suppressed' : 'below')}\` | ${n.dL} / ${n.dHF} / ${n.dFine} |`);
+    }
+  }
 
   if (ep.topStages && ep.topStages.length) {
     lines.push('', '## Top Perf Stages', '', '| Stage | ms |', '|---|---:|');
@@ -787,6 +1058,14 @@ export function parseQueryFilters(searchParams, options = {}) {
   const session = sanitizeStr(searchParams.get('session') || '', 128);
   const onlySkipsRaw = searchParams.get('onlySkips');
   const onlySkips = onlySkipsRaw === '1' || onlySkipsRaw === 'true';
+  const onlyPopsRaw = searchParams.get('onlyPops');
+  const onlyPops = onlyPopsRaw === '1' || onlyPopsRaw === 'true';
+  const onlyTierRaw = searchParams.get('onlyTierChanges');
+  const onlyTierChanges = onlyTierRaw === '1' || onlyTierRaw === 'true';
+  const onlyBlurryRaw = searchParams.get('onlyBlurry');
+  const onlyBlurry = onlyBlurryRaw === '1' || onlyBlurryRaw === 'true';
+  const onlyIssuesRaw = searchParams.get('onlyIssues');
+  const onlyIssues = onlyIssuesRaw === '1' || onlyIssuesRaw === 'true';
 
   const bucketFromRaw = searchParams.get('bucketFrom');
   const bucketToRaw = searchParams.get('bucketTo');
@@ -800,6 +1079,9 @@ export function parseQueryFilters(searchParams, options = {}) {
   const sortParam = (searchParams.get('sort') || 'ts').toLowerCase();
   let sortSql = 'ts DESC, id DESC';
   if (sortParam === 'skips') sortSql = 'skips DESC, handover_max_ms DESC, ts DESC, id DESC';
+  else if (sortParam === 'pops') sortSql = 'COALESCE(pops, 0) DESC, COALESCE(max_pop_score, 0) DESC, ts DESC, id DESC';
+  else if (sortParam === 'popscore') sortSql = 'COALESCE(max_pop_score, 0) DESC, COALESCE(pops, 0) DESC, ts DESC, id DESC';
+  else if (sortParam === 'tierchanges') sortSql = 'COALESCE(tier_changes, 0) DESC, COALESCE(pops, 0) DESC, ts DESC, id DESC';
   else if (sortParam === 'delay') sortSql = 'MAX(handover_max_ms, frame_work_max_ms, interval_worst_ms, max_shown_late_ms) DESC, skips DESC, ts DESC, id DESC';
 
   const maxLim = options.maxLimit || MAX_LIMIT;
@@ -835,6 +1117,10 @@ export function parseQueryFilters(searchParams, options = {}) {
   if (chart) pushBoth('chart = ?', chart);
   if (session) pushBoth('session_id = ?', session);
   if (onlySkips) pushBoth('skips > 0');
+  if (onlyPops) pushBoth('COALESCE(pops, 0) > 0');
+  if (onlyTierChanges) pushBoth('COALESCE(tier_changes, 0) > 0');
+  if (onlyBlurry) pushBoth("(fid_worst_grade IN ('soft', 'blurry') OR fid_grade IN ('soft', 'blurry'))");
+  if (onlyIssues) pushBoth("(skips > 0 OR COALESCE(pops, 0) > 0 OR COALESCE(tier_changes, 0) > 0 OR fid_worst_grade IN ('soft', 'blurry'))");
   if (action) {
     pushBoth(
       `(primary_action = ? OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(actions_json) THEN actions_json ELSE '[]' END) WHERE value = ?))`,
@@ -860,6 +1146,10 @@ export function parseQueryFilters(searchParams, options = {}) {
     action,
     session,
     onlySkips,
+    onlyPops,
+    onlyTierChanges,
+    onlyBlurry,
+    onlyIssues,
     bucketFrom,
     bucketTo,
     sort: sortParam,
@@ -879,7 +1169,14 @@ function createAggSlot(base) {
     episodes: 0,
     skippedEpisodes: 0,
     smoothEpisodes: 0,
+    poppedEpisodes: 0,
+    tierChangedEpisodes: 0,
+    softEpisodes: 0,
+    blurryEpisodes: 0,
     skips: 0,
+    pops: 0,
+    tierChanges: 0,
+    popReadbacks: 0,
     frames: 0,
     fpsSum: 0,
     fpsCount: 0,
@@ -888,6 +1185,8 @@ function createAggSlot(base) {
     maxIntervalMs: 0,
     maxShownLateMs: 0,
     maxDelayMs: 0,
+    maxPopScore: 0,
+    worstPpt: null,
     lastTs: 0,
     sampleEpisodeId: null,
     sampleStartHash: '',
@@ -896,6 +1195,7 @@ function createAggSlot(base) {
     _bestScore: -1,
     _stageStats: new Map(),
     _causes: {},
+    _popCauses: {},
     _slowNotes: new Set(),
   };
 }
@@ -904,8 +1204,20 @@ function accumulateSlot(slot, row, ep) {
   slot.episodes += 1;
   if (row.skips > 0) slot.skippedEpisodes += 1;
   else slot.smoothEpisodes += 1;
+  if (ep.pops > 0) slot.poppedEpisodes += 1;
+  if (ep.tierChanges > 0) slot.tierChangedEpisodes += 1;
+  const wg = ep.fidWorstGrade || ep.fidGrade || '';
+  if (wg === 'blurry') slot.blurryEpisodes += 1;
+  else if (wg === 'soft') slot.softEpisodes += 1;
   slot.skips += Number(row.skips || 0);
+  slot.pops += ep.pops || 0;
+  slot.tierChanges += ep.tierChanges || 0;
+  slot.popReadbacks += ep.popReadbacks || 0;
   slot.frames += Number(row.frames || 0);
+  if (ep.maxPopScore > slot.maxPopScore) slot.maxPopScore = round2(ep.maxPopScore);
+  if (ep.fidWorstPpt !== null && ep.fidWorstPpt > 0 && (slot.worstPpt === null || ep.fidWorstPpt > slot.worstPpt)) {
+    slot.worstPpt = round2(ep.fidWorstPpt);
+  }
   if (Number(row.fps) > 0) {
     slot.fpsSum += Number(row.fps);
     slot.fpsCount += 1;
@@ -923,7 +1235,7 @@ function accumulateSlot(slot, row, ep) {
   if (Number(row.ts) > slot.lastTs) slot.lastTs = Number(row.ts);
 
   // Pick the most representative worst episode as the sample for 1-click replay
-  const score = (Number(row.skips || 0) * 1000) + delay + (ep.trace.length ? 50 : 0);
+  const score = (Number(row.skips || 0) * 1000) + ((ep.pops || 0) * 800) + ((ep.tierChanges || 0) * 200) + delay + (ep.trace.length ? 50 : 0);
   if (slot.sampleEpisodeId === null || score > slot._bestScore) {
     slot._bestScore = score;
     slot.sampleEpisodeId = Number(row.id);
@@ -934,6 +1246,9 @@ function accumulateSlot(slot, row, ep) {
 
   for (const [ck, cv] of Object.entries(ep.causes || {})) {
     slot._causes[ck] = (slot._causes[ck] || 0) + (Number(cv) || 0);
+  }
+  for (const pv of ep.popEvents || []) {
+    if (pv && pv.kind) slot._popCauses[pv.kind] = (slot._popCauses[pv.kind] || 0) + 1;
   }
   for (const note of ep.slowNotes || []) {
     if (slot._slowNotes.size < 6) slot._slowNotes.add(note);
@@ -955,20 +1270,33 @@ function finalizeSlot(slot, includeDetails = false) {
   const skipRatePer1kFrames = slot.frames > 0
     ? round2((slot.skips * 1000) / slot.frames)
     : 0;
+  const popRatePer1kFrames = slot.frames > 0
+    ? round2((slot.pops * 1000) / slot.frames)
+    : 0;
   const avgFps = slot.fpsCount > 0 ? round1(slot.fpsSum / slot.fpsCount) : 0;
   const base = {
     episodes: slot.episodes,
     skippedEpisodes: slot.skippedEpisodes,
     smoothEpisodes: slot.smoothEpisodes,
+    poppedEpisodes: slot.poppedEpisodes,
+    tierChangedEpisodes: slot.tierChangedEpisodes,
+    softEpisodes: slot.softEpisodes,
+    blurryEpisodes: slot.blurryEpisodes,
     skips: slot.skips,
+    pops: slot.pops,
+    tierChanges: slot.tierChanges,
+    popReadbacks: slot.popReadbacks,
     frames: slot.frames,
     skipRatePer1kFrames,
+    popRatePer1kFrames,
     avgFps,
     maxHandoverMs: slot.maxHandoverMs,
     maxWorkMs: slot.maxWorkMs,
     maxIntervalMs: slot.maxIntervalMs,
     maxShownLateMs: slot.maxShownLateMs,
     maxDelayMs: slot.maxDelayMs,
+    maxPopScore: slot.maxPopScore,
+    worstPpt: slot.worstPpt,
     lastTs: slot.lastTs,
   };
   if (includeDetails === 'combo') {
@@ -995,6 +1323,7 @@ function finalizeSlot(slot, includeDetails = false) {
       ...base,
       topStages,
       causes: slot._causes,
+      popCauses: slot._popCauses,
       slowNotes: [...slot._slowNotes],
       sampleEpisodeId: slot.sampleEpisodeId,
       sampleStartHash: slot.sampleStartHash,
@@ -1022,6 +1351,8 @@ function finalizeSlot(slot, includeDetails = false) {
 function sortGroupsDesc(a, b) {
   return (
     b.skips - a.skips ||
+    b.pops - a.pops ||
+    b.tierChanges - a.tierChanges ||
     b.maxDelayMs - a.maxDelayMs ||
     b.episodes - a.episodes ||
     b.lastTs - a.lastTs
@@ -1064,7 +1395,13 @@ function buildTimelineBuckets({ window, windowStartTs, windowEndTs, bucketFrom, 
       episodes: 0,
       skippedEpisodes: 0,
       smoothEpisodes: 0,
+      poppedEpisodes: 0,
+      tierChangedEpisodes: 0,
+      blurryEpisodes: 0,
       skips: 0,
+      pops: 0,
+      tierChanges: 0,
+      maxPopScore: 0,
       frames: 0,
       maxDelayMs: 0,
       maxHandoverMs: 0,
@@ -1083,7 +1420,15 @@ function buildTimelineBuckets({ window, windowStartTs, windowEndTs, bucketFrom, 
     b.episodes += 1;
     if (row.skips > 0) b.skippedEpisodes += 1;
     else b.smoothEpisodes += 1;
+    const pCount = Number(row.pops || 0);
+    const tcCount = Number(row.tier_changes || 0);
+    if (pCount > 0) b.poppedEpisodes += 1;
+    if (tcCount > 0) b.tierChangedEpisodes += 1;
+    if (row.fid_worst_grade === 'blurry' || row.fid_grade === 'blurry') b.blurryEpisodes += 1;
     b.skips += Number(row.skips || 0);
+    b.pops += pCount;
+    b.tierChanges += tcCount;
+    if (Number(row.max_pop_score || 0) > b.maxPopScore) b.maxPopScore = round2(row.max_pop_score);
     b.frames += Number(row.frames || 0);
     const ho = round2(row.handover_max_ms || 0);
     const wk = round2(row.frame_work_max_ms || 0);
@@ -1118,7 +1463,18 @@ export function buildSummary({
   let totalEpisodes = 0;
   let skippedEpisodes = 0;
   let smoothEpisodes = 0;
+  let poppedEpisodes = 0;
+  let tierChangedEpisodes = 0;
+  let softEpisodes = 0;
+  let blurryEpisodes = 0;
   let totalSkips = 0;
+  let totalPops = 0;
+  let totalTierChanges = 0;
+  let totalPopReadbacks = 0;
+  let fluidEpisodes = 0;
+  let fluidWithReadbacks = 0;
+  let maxPopScore = 0;
+  let worstPpt = null;
   let totalFrames = 0;
   let worstHandoverMs = 0;
   let worstFrameWorkMs = 0;
@@ -1138,7 +1494,23 @@ export function buildSummary({
     totalEpisodes += 1;
     if (ep.skips > 0) skippedEpisodes += 1;
     else smoothEpisodes += 1;
+    if (ep.pops > 0) poppedEpisodes += 1;
+    if (ep.tierChanges > 0) tierChangedEpisodes += 1;
+    const wg = ep.fidWorstGrade || ep.fidGrade || '';
+    if (wg === 'blurry') blurryEpisodes += 1;
+    else if (wg === 'soft') softEpisodes += 1;
     totalSkips += ep.skips;
+    totalPops += ep.pops;
+    totalTierChanges += ep.tierChanges;
+    totalPopReadbacks += ep.popReadbacks;
+    if (ep.print === 'fluid' || ep.print === 'jets') {
+      fluidEpisodes += 1;
+      if (ep.popReadbacks > 0) fluidWithReadbacks += 1;
+    }
+    if (ep.maxPopScore > maxPopScore) maxPopScore = round2(ep.maxPopScore);
+    if (ep.fidWorstPpt !== null && ep.fidWorstPpt > 0 && (worstPpt === null || ep.fidWorstPpt > worstPpt)) {
+      worstPpt = round2(ep.fidWorstPpt);
+    }
     totalFrames += ep.frames;
     if (ep.handoverMaxMs > worstHandoverMs) worstHandoverMs = ep.handoverMaxMs;
     if (ep.frameWorkMaxMs > worstFrameWorkMs) worstFrameWorkMs = ep.frameWorkMaxMs;
@@ -1239,6 +1611,9 @@ export function buildSummary({
       chart: ep.chart,
       primaryAction: ep.primaryAction,
       skips: ep.skips,
+      pops: ep.pops,
+      tierChanges: ep.tierChanges,
+      fidWorstGrade: ep.fidWorstGrade || ep.fidGrade || '',
       frames: ep.frames,
       maxDelayMs: ep.maxDelayMs,
       reason: ep.reason,
@@ -1316,9 +1691,21 @@ export function buildSummary({
       totalEpisodes,
       skippedEpisodes,
       smoothEpisodes,
+      poppedEpisodes,
+      tierChangedEpisodes,
+      softEpisodes,
+      blurryEpisodes,
       totalSkips,
+      totalPops,
+      totalTierChanges,
+      totalPopReadbacks,
+      fluidEpisodes,
+      fluidWithReadbacks,
+      maxPopScore,
+      worstPpt,
       totalFrames,
       skipRatePer1kFrames: totalFrames > 0 ? round2((totalSkips * 1000) / totalFrames) : 0,
+      popRatePer1kFrames: totalFrames > 0 ? round2((totalPops * 1000) / totalFrames) : 0,
       skippedPct: totalEpisodes > 0 ? round1((skippedEpisodes * 100) / totalEpisodes) : 0,
       worstHandoverMs,
       worstFrameWorkMs,
@@ -1396,10 +1783,11 @@ function csvCell(val) {
 
 export function episodesToCsv(episodes) {
   const headers = [
-    'id', 'ts', 'isoTime', 'deviceId', 'deviceLabel', 'deviceClass', 'os', 'browser', 'gpu',
-    'host', 'app', 'reason', 'sig', 'kind', 'print', 'chart', 'mode', 'jetsLook',
-    'zoom', 'tier', 'toy', 'decomposing', 'playing', 'primaryAction', 'actions',
-    'frames', 'skips', 'totalSkips', 'fps', 'hz',
+    'id', 'ts', 'episodeStartTs', 'isoTime', 'deviceId', 'deviceLabel', 'deviceClass', 'os', 'browser', 'gpu',
+    'host', 'app', 'buildId', 'reason', 'sig', 'kind', 'print', 'chart', 'mode', 'jetsLook',
+    'zoom', 'tier', 'tierMin', 'tierMax', 'tierChanges', 'toy', 'decomposing', 'playing', 'primaryAction', 'actions',
+    'frames', 'skips', 'totalSkips', 'pops', 'totalPops', 'maxPopScore', 'fidGrade', 'fidWorstGrade', 'fidPpt', 'fidWorstPpt',
+    'dyeRes', 'drsScale', 'childActive', 'fps', 'hz',
     'handoverUsualMs', 'handoverMaxMs', 'frameWorkUsualMs', 'frameWorkMaxMs',
     'intervalP95Ms', 'intervalWorstMs', 'shownLatencyMs', 'maxShownLateMs', 'startUrlHash',
   ];
@@ -1408,6 +1796,7 @@ export function episodesToCsv(episodes) {
     lines.push([
       ep.id,
       ep.ts,
+      ep.episodeStartTs || ep.ts,
       new Date(ep.ts).toISOString(),
       ep.deviceId,
       ep.deviceLabel,
@@ -1417,6 +1806,7 @@ export function episodesToCsv(episodes) {
       ep.gpu,
       ep.host,
       ep.app,
+      ep.buildId || '',
       ep.reason,
       ep.sig,
       ep.kind,
@@ -1426,6 +1816,9 @@ export function episodesToCsv(episodes) {
       ep.jetsLook,
       ep.zoom,
       ep.tier,
+      ep.tierMin ?? ep.tier,
+      ep.tierMax ?? ep.tier,
+      ep.tierChanges ?? 0,
       ep.toy ? 1 : 0,
       ep.decomposing ? 1 : 0,
       ep.playing ? 1 : 0,
@@ -1434,6 +1827,16 @@ export function episodesToCsv(episodes) {
       ep.frames,
       ep.skips,
       ep.totalSkips,
+      ep.pops ?? 0,
+      ep.totalPops ?? 0,
+      ep.maxPopScore ?? 0,
+      ep.fidGrade || '',
+      ep.fidWorstGrade || '',
+      ep.fidPpt ?? '',
+      ep.fidWorstPpt ?? '',
+      ep.dyeRes ?? 0,
+      ep.drsScale ?? 1,
+      ep.childActive ? 1 : 0,
       ep.fps,
       ep.hz,
       ep.handoverUsualMs,
@@ -1497,10 +1900,12 @@ function formatAgentEpisode(ep, baseUrl) {
   return {
     id,
     ts: ep.ts,
+    episodeStartTs: ep.episodeStartTs || ep.ts,
     tsIso: new Date(ep.ts).toISOString(),
     durationMs: ep.durationMs,
     host: ep.host,
     app: ep.app,
+    buildId: ep.buildId || '',
     reason: ep.reason,
     device: {
       deviceId: ep.deviceId,
@@ -1521,6 +1926,9 @@ function formatAgentEpisode(ep, baseUrl) {
       jetsLook: ep.jetsLook,
       zoom: ep.zoom,
       tier: ep.tier,
+      tierMin: ep.tierMin ?? ep.tier,
+      tierMax: ep.tierMax ?? ep.tier,
+      tierChanges: ep.tierChanges ?? 0,
       toy: ep.toy,
       decomposing: ep.decomposing,
       playing: ep.playing,
@@ -1530,6 +1938,20 @@ function formatAgentEpisode(ep, baseUrl) {
       frames: ep.frames,
       skips: ep.skips,
       totalSkips: ep.totalSkips,
+      pops: ep.pops ?? 0,
+      totalPops: ep.totalPops ?? 0,
+      popReadbacks: ep.popReadbacks ?? 0,
+      maxPopScore: ep.maxPopScore ?? 0,
+      fidGrade: ep.fidGrade || '',
+      fidWorstGrade: ep.fidWorstGrade || '',
+      fidPpt: ep.fidPpt ?? null,
+      fidWorstPpt: ep.fidWorstPpt ?? null,
+      dyeRes: ep.dyeRes ?? 0,
+      drsScale: ep.drsScale ?? 1,
+      childActive: !!ep.childActive,
+      canvasPx: ep.canvasPx || '',
+      displayFilter: ep.displayFilter || '',
+      bloomLevels: ep.bloomLevels ?? 0,
       by: ep.by,
       fps: ep.fps,
       hz: ep.hz,
@@ -1552,6 +1974,10 @@ function formatAgentEpisode(ep, baseUrl) {
     slowNotes: (ep.slowNotes || []).slice(0, 6),
     topStages: (ep.topStages || []).slice(0, 8),
     skipEvents: (ep.skipEvents || []).slice(0, 12),
+    popEvents: (ep.popEvents || []).slice(0, 16),
+    nearMissPops: (ep.nearMissPops || []).slice(0, 8),
+    tierEvents: (ep.tierEvents || []).slice(0, 24),
+    diagnostics: ep.diagnostics || {},
     trace: (ep.trace || []).slice(0, 32),
     reproSteps: ep.reproSteps || buildReproSteps(ep),
     repro: {
@@ -1573,6 +1999,8 @@ export function buildAgentReport({
   summary,
   worstEpisodes = [],
   recentSkippedEpisodes = [],
+  worstPoppedEpisodes = [],
+  recentIssueEpisodes = [],
   filters = {},
   baseUrl = 'https://fn-telemetry.mathornament.workers.dev',
   now = Date.now(),
@@ -1582,11 +2010,17 @@ export function buildAgentReport({
   const cleanBase = String(baseUrl || 'https://fn-telemetry.mathornament.workers.dev').replace(/\/+$/, '');
   const k = summary.kpis || {};
   const hotspotsSorted = [...(summary.byCombo || [])].sort(
-    (a, b) => (b.skips > 0 ? 1 : 0) - (a.skips > 0 ? 1 : 0) || b.skips - a.skips || b.maxDelayMs - a.maxDelayMs || b.lastTs - a.lastTs
+    (a, b) =>
+      ((b.skips > 0 || b.pops > 0 || b.tierChanges > 0) ? 1 : 0) - ((a.skips > 0 || a.pops > 0 || a.tierChanges > 0) ? 1 : 0) ||
+      b.skips - a.skips ||
+      b.pops - a.pops ||
+      b.tierChanges - a.tierChanges ||
+      b.maxDelayMs - a.maxDelayMs ||
+      b.lastTs - a.lastTs
   );
 
   return {
-    schemaVersion: '1.0',
+    schemaVersion: '2.0',
     generatedAt: new Date(now).toISOString(),
     generatedAtMs: now,
     service: {
@@ -1618,12 +2052,20 @@ export function buildAgentReport({
         chart: 'chart name (e.g. disc, uhp, klein, globe, peirce)',
         action: 'action tag (e.g. drag, zoom, play, paint, slide, surface-drag)',
         onlySkips: '0 | 1',
+        onlyPops: '0 | 1',
+        onlyTierChanges: '0 | 1',
+        onlyBlurry: '0 | 1',
+        onlyIssues: '0 | 1',
         top: '1..50 max hotspots & worstEpisodes (default 15)',
         recent: '1..50 max recentSkippedEpisodes (default 15)',
       },
       reproCli: 'node standalone/fenchel-nielsen/tools/repro-episode.mjs <episodeId> [--url https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html]',
       metricDefinitions: {
         skips: 'Frames missed/held/lost during the episode as measured by sync monitor.',
+        pops: 'Perceptual visual discontinuities caught by the GPU 2-pass PBO pop detector or abrupt transition flags.',
+        maxPopScore: 'Highest normalized pop score seen in episode (thresholds: 0.12-0.18 depending on transition/motion; useful for tuning near-misses).',
+        tierChanges: 'Count of quality/tier, render-res, dye-res, child-zoom, or DRS transitions recorded during the episode.',
+        fidPpt: 'Physical screen pixels per fluid/atlas texel (<= 1.65 sharp, <= 2.60 soft, > 2.60 blurry).',
         by: 'Measurement mode: "shown" (Android Element Timing / SurfaceFlinger), "handover" (desktop draw-ahead handover timing), or "clock" (frame-clock interval).',
         handoverMaxMs: 'Worst ms elapsed from rAF timestamp until post-commit handover on draw-ahead desktops (> ~5.3 ms at 60 Hz misses vsync).',
         frameWorkMaxMs: 'Worst main-thread JS+WebGL frame work duration in ms.',
@@ -1644,6 +2086,10 @@ export function buildAgentReport({
       chart: filters.chart || null,
       action: filters.action || null,
       onlySkips: !!filters.onlySkips,
+      onlyPops: !!filters.onlyPops,
+      onlyTierChanges: !!filters.onlyTierChanges,
+      onlyBlurry: !!filters.onlyBlurry,
+      onlyIssues: !!filters.onlyIssues,
       top: topN,
       recent: recentN,
     },
@@ -1651,10 +2097,19 @@ export function buildAgentReport({
       totalEpisodes: k.totalEpisodes || 0,
       skippedEpisodes: k.skippedEpisodes || 0,
       smoothEpisodes: k.smoothEpisodes || 0,
+      poppedEpisodes: k.poppedEpisodes || 0,
+      tierChangedEpisodes: k.tierChangedEpisodes || 0,
+      softEpisodes: k.softEpisodes || 0,
+      blurryEpisodes: k.blurryEpisodes || 0,
       skippedPct: k.skippedPct || 0,
       totalSkips: k.totalSkips || 0,
+      totalPops: k.totalPops || 0,
+      totalTierChanges: k.totalTierChanges || 0,
+      maxPopScore: k.maxPopScore || 0,
+      worstPpt: k.worstPpt ?? null,
       totalFrames: k.totalFrames || 0,
       skipRatePer1kFrames: k.skipRatePer1kFrames || 0,
+      popRatePer1kFrames: k.popRatePer1kFrames || 0,
       worstHandoverMs: k.worstHandoverMs || 0,
       worstFrameWorkMs: k.worstFrameWorkMs || 0,
       worstIntervalMs: k.worstIntervalMs || 0,
@@ -1757,6 +2212,8 @@ export function buildAgentReport({
     }),
     worstEpisodes: worstEpisodes.slice(0, topN).map((ep) => formatAgentEpisode(ep, cleanBase)),
     recentSkippedEpisodes: recentSkippedEpisodes.slice(0, recentN).map((ep) => formatAgentEpisode(ep, cleanBase)),
+    worstPoppedEpisodes: worstPoppedEpisodes.slice(0, topN).map((ep) => formatAgentEpisode(ep, cleanBase)),
+    recentIssueEpisodes: recentIssueEpisodes.slice(0, recentN).map((ep) => formatAgentEpisode(ep, cleanBase)),
   };
 }
 
@@ -1771,6 +2228,7 @@ export function buildAgentMarkdown(report) {
     `- **Dashboard:** ${report.service.dashboardUrl}`,
     `- **Generated:** \`${report.generatedAt}\` | **Window:** \`${f.window || '7d'}\`${f.deviceMatch ? ` | **deviceMatch:** \`${f.deviceMatch}\`` : ''}${f.device ? ` | **device:** \`${f.device}\`` : ''}${f.sig ? ` | **sig:** \`${f.sig}\`` : ''}${f.print ? ` | **print:** \`${f.print}\`` : ''}`,
     `- **Totals:** ${k.totalEpisodes} ops (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} smooth), **${k.totalSkips} skips** / ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips/1k**)`,
+    `- **Pops & Quality:** **${k.totalPops || 0} pops** (${k.poppedEpisodes || 0} ops, maxScore=${k.maxPopScore || 0}), ${k.totalTierChanges || 0} tier shifts (${k.tierChangedEpisodes || 0} ops), ${k.softEpisodes || 0} soft / ${k.blurryEpisodes || 0} blurry ops`,
     `- **Worst Delays:** handover ${k.worstHandoverMs} ms · work ${k.worstFrameWorkMs} ms · interval ${k.worstIntervalMs} ms · shownLate ${k.worstShownLateMs} ms`,
   ];
 

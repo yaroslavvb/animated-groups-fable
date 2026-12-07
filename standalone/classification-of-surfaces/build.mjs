@@ -111,6 +111,17 @@ const [jsRaw, ...cssParts] = await Promise.all([
 const cssRaw = cssParts.map((c) => c.trim()).join('\n');
 if (!jsRaw.trim() || !cssRaw.trim()) fail('an empty bundle');
 let js = jsRaw.trim().replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
+if (ENTRY.includes('fenchel-nielsen')) {
+  let sha = 'dev';
+  try {
+    const { stdout } = await run('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT });
+    if (stdout && stdout.trim()) sha = stdout.trim();
+  } catch { /* ignore outside git repo */ }
+  const d = new Date();
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const stamp = `${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}-${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}`;
+  js = `globalThis.__FN_BUILD__=${JSON.stringify(`${sha}@${stamp}`)};` + js;
+}
 try { new vm.Script(js, { filename: 'bundle.js' }); } catch (err) { fail('the escaped bundle no longer parses: ' + err.message); }
 const css = (cssRaw.trim() + MATH_CSS.replace(/\n/g, '')).replace(/<\/style/gi, '<\\/style');
 

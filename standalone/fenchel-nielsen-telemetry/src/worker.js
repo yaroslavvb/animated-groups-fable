@@ -52,8 +52,8 @@ function textResponse(body, status = 200, contentType = 'text/plain; charset=utf
 const UPSERT_DEVICE_SQL = `
   INSERT INTO devices (
     device_id, alias, auto_name, device_class, os, browser, gpu, vp, dpr,
-    first_seen, last_seen, episode_count, total_skips
-  ) VALUES (?, NULL, ?, COALESCE(NULLIF(?, ''), 'desktop'), ?, ?, ?, ?, CASE WHEN ? > 0 THEN ? ELSE 1 END, ?, ?, 1, ?)
+    first_seen, last_seen, episode_count, total_skips, total_pops
+  ) VALUES (?, NULL, ?, COALESCE(NULLIF(?, ''), 'desktop'), ?, ?, ?, ?, CASE WHEN ? > 0 THEN ? ELSE 1 END, ?, ?, 1, ?, ?)
   ON CONFLICT(device_id) DO UPDATE SET
     auto_name = CASE WHEN excluded.auto_name != '' THEN excluded.auto_name ELSE devices.auto_name END,
     device_class = CASE WHEN ? != '' THEN ? ELSE devices.device_class END,
@@ -65,30 +65,43 @@ const UPSERT_DEVICE_SQL = `
     first_seen = MIN(COALESCE(devices.first_seen, excluded.first_seen), excluded.first_seen),
     last_seen = MAX(COALESCE(devices.last_seen, excluded.last_seen), excluded.last_seen),
     episode_count = COALESCE(devices.episode_count, 0) + 1,
-    total_skips = COALESCE(devices.total_skips, 0) + excluded.total_skips
+    total_skips = COALESCE(devices.total_skips, 0) + excluded.total_skips,
+    total_pops = COALESCE(devices.total_pops, 0) + COALESCE(excluded.total_pops, 0)
 `;
 
 const INSERT_EPISODE_SQL = `
   INSERT INTO episodes (
-    ts, received_at, duration_ms, session_id, device_id, device_name,
-    host, origin, app, reason, sig, kind, print, chart, mode, jets_look,
-    zoom, tier, toy, decomposing, playing, start_url_hash, url_hash,
-    frames, skips, total_skips, by_method, fps, hz, slow_frames,
+    ts, received_at, episode_start_ts, duration_ms, session_id, device_id, device_name,
+    host, origin, app, build_id, mark_face, pacer_div, draw_hz,
+    reason, sig, kind, print, chart, mode, jets_look,
+    zoom, tier, tier_min, tier_max, tier_changes,
+    toy, decomposing, playing, start_url_hash, url_hash,
+    frames, skips, total_skips, pops, total_pops, pop_readbacks, max_pop_score,
+    fid_grade, fid_worst_grade, fid_ppt, fid_worst_ppt,
+    dye_res, sim_res, drs_scale, child_active, gpu_ready, fid_source, canvas_px, display_filter, bloom_levels,
+    by_method, fps, hz, slow_frames,
     handover_usual_ms, handover_max_ms, frame_work_usual_ms, frame_work_max_ms,
     interval_p50_ms, interval_p95_ms, interval_p99_ms, interval_worst_ms,
     shown_latency_ms, max_shown_late_ms, primary_action,
     actions_json, causes_json, slow_notes_json, top_stages_json,
-    skip_events_json, trace_json, device_json
+    skip_events_json, pop_events_json, near_miss_pops_json, tier_events_json,
+    fidelity_json, diagnostics_json, trace_json, device_json
   ) VALUES (
-    ?, ?, ?, ?, ?, ?,
-    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?, ?, ?,
+    ?, ?, ?, ?, ?, ?, ?,
+    ?, ?, ?, ?, ?,
+    ?, ?, ?, ?, ?,
+    ?, ?, ?, ?, ?, ?, ?,
+    ?, ?, ?, ?,
+    ?, ?, ?, ?, ?, ?, ?, ?, ?,
+    ?, ?, ?, ?,
     ?, ?, ?, ?,
     ?, ?, ?, ?,
     ?, ?, ?,
     ?, ?, ?, ?,
-    ?, ?, ?
+    ?, ?, ?, ?,
+    ?, ?, ?, ?
   )
 `;
 
@@ -101,12 +114,14 @@ function buildDeviceMap(deviceRows) {
 }
 
 async function handleHealth(db, now) {
-  const epCount = await db.prepare('SELECT COUNT(*) AS cnt FROM episodes').first();
+  const epCount = await db.prepare('SELECT COUNT(*) AS cnt, COALESCE(SUM(COALESCE(pops, 0)), 0) AS pops FROM episodes').first();
   const devCount = await db.prepare('SELECT COUNT(*) AS cnt FROM devices').first();
   return jsonResponse({
     ok: true,
     db: 'ok',
+    schemaVersion: 2,
     episodes: Number(epCount?.cnt || 0),
+    pops: Number(epCount?.pops || 0),
     devices: Number(devCount?.cnt || 0),
     now,
   });
@@ -154,6 +169,7 @@ async function handleIngest(request, db, now) {
         device.ts,
         device.ts,
         device.skips,
+        device.pops,
         device.device_class,
         device.device_class,
         device.dpr,
@@ -164,6 +180,7 @@ async function handleIngest(request, db, now) {
       db.prepare(INSERT_EPISODE_SQL).bind(
         episode.ts,
         episode.received_at,
+        episode.episode_start_ts,
         episode.duration_ms,
         episode.session_id,
         episode.device_id,
@@ -171,6 +188,10 @@ async function handleIngest(request, db, now) {
         episode.host,
         episode.origin,
         episode.app,
+        episode.build_id,
+        episode.mark_face,
+        episode.pacer_div,
+        episode.draw_hz,
         episode.reason,
         episode.sig,
         episode.kind,
@@ -180,6 +201,9 @@ async function handleIngest(request, db, now) {
         episode.jets_look,
         episode.zoom,
         episode.tier,
+        episode.tier_min,
+        episode.tier_max,
+        episode.tier_changes,
         episode.toy,
         episode.decomposing,
         episode.playing,
@@ -188,6 +212,23 @@ async function handleIngest(request, db, now) {
         episode.frames,
         episode.skips,
         episode.total_skips,
+        episode.pops,
+        episode.total_pops,
+        episode.pop_readbacks,
+        episode.max_pop_score,
+        episode.fid_grade,
+        episode.fid_worst_grade,
+        episode.fid_ppt,
+        episode.fid_worst_ppt,
+        episode.dye_res,
+        episode.sim_res,
+        episode.drs_scale,
+        episode.child_active,
+        episode.gpu_ready,
+        episode.fid_source,
+        episode.canvas_px,
+        episode.display_filter,
+        episode.bloom_levels,
         episode.by_method,
         episode.fps,
         episode.hz,
@@ -208,6 +249,11 @@ async function handleIngest(request, db, now) {
         episode.slow_notes_json,
         episode.top_stages_json,
         episode.skip_events_json,
+        episode.pop_events_json,
+        episode.near_miss_pops_json,
+        episode.tier_events_json,
+        episode.fidelity_json,
+        episode.diagnostics_json,
         episode.trace_json,
         episode.device_json
       )
@@ -463,6 +509,11 @@ async function handleAgentReport(url, db, now, asMarkdown = false) {
   });
 
   const skippedRows = episodeRows.filter((r) => Number(r.skips) > 0);
+  const poppedRows = episodeRows.filter((r) => Number(r.pops || 0) > 0);
+  const issueRows = episodeRows.filter((r) =>
+    Number(r.skips) > 0 || Number(r.pops || 0) > 0 || Number(r.tier_changes || 0) > 0 ||
+    r.fid_worst_grade === 'soft' || r.fid_worst_grade === 'blurry'
+  );
   const worstRows = [...skippedRows]
     .sort((a, b) =>
       Number(b.skips) - Number(a.skips) ||
@@ -472,6 +523,16 @@ async function handleAgentReport(url, db, now, asMarkdown = false) {
     )
     .slice(0, topN);
   const recentSkippedRows = [...skippedRows]
+    .sort((a, b) => Number(b.ts) - Number(a.ts) || Number(b.id) - Number(a.id))
+    .slice(0, recentN);
+  const worstPoppedRows = [...poppedRows]
+    .sort((a, b) =>
+      Number(b.pops || 0) - Number(a.pops || 0) ||
+      Number(b.max_pop_score || 0) - Number(a.max_pop_score || 0) ||
+      Number(b.ts) - Number(a.ts)
+    )
+    .slice(0, topN);
+  const recentIssueRows = [...issueRows]
     .sort((a, b) => Number(b.ts) - Number(a.ts) || Number(b.id) - Number(a.id))
     .slice(0, recentN);
 
@@ -486,6 +547,8 @@ async function handleAgentReport(url, db, now, asMarkdown = false) {
     summary,
     worstEpisodes: worstRows.map(hydrate),
     recentSkippedEpisodes: recentSkippedRows.map(hydrate),
+    worstPoppedEpisodes: worstPoppedRows.map(hydrate),
+    recentIssueEpisodes: recentIssueRows.map(hydrate),
     filters: { ...filters, deviceMatch },
     baseUrl,
     now,
@@ -609,6 +672,7 @@ async function handleDeleteEpisodes(url, db) {
       `UPDATE devices SET
         episode_count = COALESCE((SELECT COUNT(*) FROM episodes e WHERE e.device_id = devices.device_id), 0),
         total_skips = COALESCE((SELECT SUM(e.skips) FROM episodes e WHERE e.device_id = devices.device_id), 0),
+        total_pops = COALESCE((SELECT SUM(COALESCE(e.pops, 0)) FROM episodes e WHERE e.device_id = devices.device_id), 0),
         first_seen = (SELECT MIN(e.ts) FROM episodes e WHERE e.device_id = devices.device_id),
         last_seen = (SELECT MAX(e.ts) FROM episodes e WHERE e.device_id = devices.device_id)`
     )

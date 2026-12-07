@@ -751,3 +751,63 @@ test('REDUCE_FS does not redeclare p and failed attachGL short-circuits repeat c
   assert.equal(tr.attachGL(failGl), false);
   assert.equal(compileCalls, firstCount, 'second attachGL on failed gl does not recompile shaders');
 });
+
+test('dFine channel, QUALITY_HINT_RE calibration, readbacks, nearMisses, and onPop callback', () => {
+  let now = 2000;
+  const popCalls = [];
+  const t = createFidelityTracker({ nowFn: () => now, onPop: (ev) => popCalls.push(ev) });
+  const gl = createMockWebGL2();
+  t.attachGL(gl, { id: 1 });
+  t.sampleMetrics({
+    ppt: 1.4,
+    simRes: 160,
+    dyeRes: 512,
+    drsScale: 0.75,
+    canvasW: 900,
+    canvasH: 600,
+    displayFilter: 'bilinear',
+    bloomLevels: 2,
+    childActive: false,
+    childBlend: 0,
+    source: 'fluid-h',
+  });
+
+  const tex = { id: 77 };
+  t.sampleFrame(tex, 900, 600, { speedPx: 0 });
+
+  // Near-miss under normal motion (dFine = 40/255 = 0.1568 -> score ≈ 0.165 / 1.56 = 0.106, >= 0.55 * 0.18 = 0.099)
+  now += 16;
+  gl.pushPboPayload(makeFakePboBytes({ l: 5, hf: 5, c: 40 }));
+  t.sampleFrame(tex, 900, 600, { speedPx: 20, moving: true });
+  now += 16;
+  gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0, c: 0 }));
+  t.sampleFrame(tex, 900, 600, { speedPx: 20, moving: true });
+
+  let st = t.get();
+  assert.equal(st.pops, 0);
+  assert.ok(st.readbacks >= 1);
+  assert.ok(st.nearMisses.length >= 1);
+  assert.equal(st.nearMisses[0].reason, 'below-threshold');
+  assert.equal(st.drsScale, 0.75);
+  assert.equal(st.canvasW, 900);
+  assert.equal(st.canvasH, 600);
+  assert.equal(st.displayFilter, 'bilinear');
+  assert.equal(st.bloomLevels, 2);
+
+  // Quality-transition hint ('tier-change') with fine edge jump detects pop cleanly during motion!
+  now += 300;
+  t.noteTransition('tier-change', { fromTier: 0, toTier: 1 });
+  // Ensure generic 'init' hint does not overwrite quality hint within TTL
+  t.noteTransition('init');
+  gl.pushPboPayload(makeFakePboBytes({ l: 10, hf: 12, c: 45 })); // dFine ≈ 0.176 * 1.25 = 0.221 -> score > 0.14
+  t.sampleFrame(tex, 900, 600, { speedPx: 18, moving: true });
+  now += 16;
+  t.pollReadback(now);
+
+  st = t.get();
+  assert.equal(st.pops, 1);
+  assert.equal(popCalls.length, 1);
+  assert.equal(st.events[0].kind, 'tier-change');
+  assert.ok(st.events[0].dFine > 0.15);
+  assert.ok(st.maxScore > 0.14);
+});
