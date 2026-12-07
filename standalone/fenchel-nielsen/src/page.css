@@ -869,11 +869,12 @@ html.full:not([data-full-seen="1"]) .fps-meter { pointer-events: none; }
 .famous-head .famous-step:disabled { opacity: 0.28; cursor: default; }
 .famous-head .famous-step:active:not(:disabled) { transform: translateY(1.5px); }
 /* (the trays of the kind stepped to come in from the side they were on) */
-@keyframes famous-from-right { from { transform: translateX(26px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes famous-from-left { from { transform: translateX(-26px); opacity: 0; } to { transform: none; opacity: 1; } }
-.famous-board[data-from="right"] { animation: famous-from-right 0.2s cubic-bezier(0.2, 0.8, 0.3, 1); }
-.famous-board[data-from="left"] { animation: famous-from-left 0.2s cubic-bezier(0.2, 0.8, 0.3, 1); }
-@media (prefers-reduced-motion: reduce) { .famous-board[data-from] { animation: none; } }
+/* (a step to the next kind is one push, played by slide.js: the board that leaves, as a copy, and the one that
+   comes, a width apart, with the blur of their speed. His notes of Sun 6 Dec 2026, 16:19, and Mon 7 Dec, 14:29.
+   Until then the next kind's board came 26 px in from its side and the old one was simply gone.) */
+.famous-body { position: relative; }
+.famous-ghost { position: absolute; margin: 0; pointer-events: none; }
+.famous-board, .famous-ghost { will-change: transform; }
 /* (the kinds' sheet has a down arrow at its head, which puts the book away, as a pull down on the sheet does: his
    note of Sun 6 Dec 2026, 15:59, "a little maybe downward arrow at the top of the card which will dismiss the
    catalog, and also the swipe down gesture will work there". In an open bag its place is the key Up's.) */

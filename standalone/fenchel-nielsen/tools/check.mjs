@@ -13607,7 +13607,7 @@ section('his note of Sat 5 Dec 2026, 23:25: a pen\'s tap is a tap: it puts the c
 // each under the plain sign of nine dots. They are on a board now, sorted by their turn as the rosettes and the
 // wallpapers are, under the marks those two kinds have for the same turns: the comma (no turn), the lens (a half).
 section('his note of Sun 6 Dec 2026, 22:03: in the friezes\' open bag the two trays stand under two signs, the comma and the lens that the rosettes and the wallpapers have for the same turns; on no board of the catalog are two trays\' signs alike, by name or as painted', async () => {
-  const still = async (pg) => { await pg.waitForFunction(() => document.getElementById('famous').getAnimations({ subtree: true }).length === 0, null, { timeout: 8000 }); await waitFrames(pg, 2); };
+  const still = async (pg) => { await pg.waitForFunction(() => document.getElementById('famous').getAnimations({ subtree: true }).length === 0 && !window.fn.famous.state().slide.on && !window.fn.famous.state().slide.ghosts, null, { timeout: 8000 }); await waitFrames(pg, 2); };
   // (what an open bag shows: each tray, its keys, and its sign by name and as it is painted: the sign's own picture
   // drawn again in black on a grid of 64 by 64, a 1 where there is ink)
   const board = (pg) => pg.evaluate(async () => {
@@ -13688,7 +13688,7 @@ section('his notes of Sun 6 Dec 2026, 06:56 and 07:00: in an open bag of the cat
     const sheet = document.querySelector('#famous .famous-sheet').getBoundingClientRect(), a = document.activeElement;
     return { open: s.open, level: s.level, cat: s.cat, before: s.before, after: s.after, from: s.from, keys: s.keys.length, prev: box('famous-prev'), next: box('famous-next'), back: box('famous-back'), cross: !!document.getElementById('famous-close') || !!document.querySelector('#famous .famous-shut'), sheet: { left: sheet.left, right: sheet.right, top: sheet.top, bottom: sheet.bottom }, focus: a ? a.id || (a.dataset && (a.dataset.id || a.dataset.open)) || '' : '', anim: document.getElementById('famous-list').getAnimations().length };
   });
-  const still = async (pg) => { await pg.waitForFunction(() => document.getElementById('famous').getAnimations({ subtree: true }).length === 0, null, { timeout: 8000 }); await waitFrames(pg, 2); };
+  const still = async (pg) => { await pg.waitForFunction(() => document.getElementById('famous').getAnimations({ subtree: true }).length === 0 && !window.fn.famous.state().slide.on && !window.fn.famous.state().slide.ghosts, null, { timeout: 8000 }); await waitFrames(pg, 2); };
   let { ctx, page: F } = await open({ viewport: { width: 1280, height: 800 } }, 'k=2222', true, true);
   await rest(F);
   await F.click('#famous-key'); await F.waitForFunction(() => window.fn.famous.state().open); await still(F);
@@ -13699,7 +13699,7 @@ section('his notes of Sun 6 Dec 2026, 06:56 and 07:00: in an open bag of the cat
   ok(s.level === 1 && s.cat === 'friezes' && s.keys === 7 && s.prev.seen && s.next.seen && !s.prev.off && !s.next.off && s.prev.w >= 44 && s.prev.h >= 44 && s.next.w >= 44 && s.next.h >= 44 && s.prev.left >= s.sheet.left && s.prev.left < s.sheet.left + 30 && s.next.right <= s.sheet.right && s.next.right > s.sheet.right - 30 && s.back.seen && /^Up/.test(s.back.name) && s.back.left >= s.prev.right - 1 && s.back.right <= s.next.left + 1 && Math.abs((s.back.left + s.back.right) / 2 - (s.sheet.left + s.sheet.right) / 2) <= 1 && Math.abs(s.prev.top - s.next.top) <= 1 && !s.cross, 'the friezes\' bag opens (its seven groups), and its head is three keys in a line: an arrow at the left end, Up in the middle, an arrow at the right end, 44 px each (his note of 12:14: "There should be a left and right button and up in the middle")', `(the arrows ${Math.round(s.prev.left - s.sheet.left)} px and ${Math.round(s.sheet.right - s.next.right)} px from the card's sides; Up's place from ${Math.round(s.back.left - s.sheet.left)} to ${Math.round(s.back.right - s.sheet.left)} of ${Math.round(s.sheet.right - s.sheet.left)} px)`);
   ok(/^The kind before: Rosettes/.test(s.prev.name) && /^The next kind: Wallpaper Groups/.test(s.next.name) && s.before === 'rosettes' && s.after === 'wallpapers', 'they are named for a reader by where they lead: from the friezes, left to the rosettes and right to the wallpaper groups ("when in frieze groups, I wanna go right to get the wallpaper groups or left to go to rosette groups")', `("${s.prev.name}" | "${s.next.name}")`);
   await F.click('#famous-next'); await waitFrames(F, 1);
-  const mid = await fs(F);
+  const mid = await fs(F); mid.anim = await F.evaluate(() => (window.fn.famous.state().slide.on ? 1 : 0));   // (the push is the page's own since Mon 7 Dec 2026: slide.js)
   await still(F); s = await fs(F);
   ok(s.cat === 'wallpapers' && s.keys === 17 && s.from === 'right' && mid.anim >= 1 && s.focus === 'famous-next' && s.level === 1, 'the right arrow: the wallpaper groups, their trays coming in from the right; the keyboard stays on the arrow', `(${s.keys} keys; focus on ${s.focus})`);
   await F.click('#famous-prev'); await still(F); await F.click('#famous-prev'); await still(F);
@@ -13770,7 +13770,7 @@ section('his notes of Sun 6 Dec 2026, 06:56 and 07:00: in an open bag of the cat
     const c = await fs(F);
     await sweep(cx - 15, cy, 34, 0);
     const d = await fs(F);
-    await sweep(cx + 70, cy, -150, 0, 6, 180);
+    await sweep(cx + 70, cy, -90, 0, 6, 180);                              // (slow, and short of a third of the board: since Mon 7 Dec 2026 a slow one that goes far goes on)
     const e = await fs(F);
     ok(a.cat === 'wallpapers' && a.from === 'right' && b.cat === 'rosettes' && b.from === 'left' && c.cat === 'rosettes' && d.cat === 'rosettes' && e.cat === 'rosettes' && e.open && e.level === 1 && (await state(F)).sig === '2222', `${what}: a finger swept to the left goes to the next kind, swept to the right to the one before ("The swipe should work on iPad"); a sweep upward, a short one and a slow one do nothing (a pull down goes up to the kinds since his note of 15:59, which has its own section); no group is chosen by a sweep`, `(${a.cat}, ${b.cat}, ${c.cat}, ${d.cat}, ${e.cat})`);
     await F.tap('#famous-next'); await still(F);
@@ -15903,6 +15903,99 @@ section('his notes of Mon 7 Dec 2026, 10:14 and 10:12: a mouse\'s wheel zooms; t
     await xc.close();
   }
 }, 6);
+
+section('his notes of Sun 6 Dec 2026, 16:19, and Mon 7 Dec, 14:29: in the catalog a step to the next kind is one push, the two boards sliding together, blurred by their speed; a board follows the finger', async () => {
+  const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
+  const fs = (pg) => pg.evaluate(() => window.fn.famous.state());
+  const settled = async (pg) => { await pg.waitForFunction(() => { const s = window.fn.famous.state().slide; return !s.on && !s.ghosts; }, null, { timeout: 4000 }); await waitFrames(pg, 2); };
+  // (do `act` in the page and watch the boards frame by frame until the push is over)
+  const watch = (pg, act) => pg.evaluate(async (act) => {
+    const body = document.getElementById('famous-body'), board = document.getElementById('famous-list'), g = document.getElementById('fn-slide-blur-g');
+    const out = []; const W = body.clientWidth;
+    if (act === 'next') document.getElementById('famous-next').click(); else if (act === 'prev') document.getElementById('famous-prev').click();
+    else if (act) document.getElementById('famous').dispatchEvent(new KeyboardEvent('keydown', { key: act, bubbles: true }));
+    for (let k = 0; k < 90; k++) {
+      const gh = body.querySelector('.famous-ghost'), s = window.fn.famous.state();
+      out.push({ on: s.slide.on, cat: s.cat, b: board.getBoundingClientRect().left, g: gh ? gh.getBoundingClientRect().left : null, sigma: parseFloat((g.getAttribute('stdDeviation') || '0').split(' ')[0]), up: parseFloat((g.getAttribute('stdDeviation') || '0 0').split(' ')[1] || '0'), filt: board.style.filter, gfilt: gh ? gh.style.filter : '', inert: gh ? gh.inert && gh.getAttribute('aria-hidden') === 'true' && !gh.id && !gh.querySelector('[data-id], [id]') && gh.querySelectorAll('.famous-tile').length > 0 : null });
+      if (k > 2 && !s.slide.on && !gh) break;
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    return { W, out, rest: { b: board.getBoundingClientRect().left, transform: board.style.transform, filter: board.style.filter, ghosts: body.querySelectorAll('.famous-ghost').length, sigma: g.getAttribute('stdDeviation') } };
+  }, act);
+  const { ctx: xc, page: P } = await openBare(phone, 'k=333');
+  await rest(P);
+  const cdp = await xc.newCDPSession(P);
+  const cats = await P.evaluate(() => window.fn.famous.tree().cats.filter((c) => c.n).map((c) => c.id));
+  await P.evaluate((c) => { window.fn.famous.open(); window.fn.famous.go(c); }, cats[1]); await P.waitForTimeout(500); await settled(P);
+  const home = await P.evaluate(() => document.getElementById('famous-list').getBoundingClientRect().left);
+  let s0 = await fs(P);
+  // -- the arrow: one push
+  let w = await watch(P, 'next');
+  let mv = w.out.filter((f) => f.g !== null);
+  const apart = mv.map((f) => f.b - f.g), mono = mv.every((f, i) => i === 0 || (f.g <= mv[i - 1].g + 0.5 && f.b <= mv[i - 1].b + 0.5));
+  ok(mv.length >= 8 && w.out[w.out.length - 1].cat === cats[2] && mono && mv[0].g <= home + 1 && mv[mv.length - 1].g < home - 0.6 * w.W && mv[0].b > home + 0.3 * w.W, 'the arrow to the next kind is one push to the left: the board that was there slides out as the next slides in from the right ("a sliding motion ... right now things just disappear and reappear")', `(${mv.length} frames; the old board from ${Math.round(mv[0].g - home)} to ${Math.round(mv[mv.length - 1].g - home)} px, the new from ${Math.round(mv[0].b - home)})`);
+  ok(apart.every((d) => Math.abs(d - w.W) < 1.5), 'the two stay a board\'s width apart all the way: nothing is gone and nothing overlaps', `(${Math.round(Math.min(...apart))} to ${Math.round(Math.max(...apart))} px, the board ${w.W})`);
+  const peak = Math.max(...mv.map((f) => f.sigma));
+  ok(peak > 2 && peak <= 16.01 && mv.every((f) => f.up === 0) && mv.some((f) => /fn-slide-blur/.test(f.filt) && /fn-slide-blur/.test(f.gfilt)) && mv[mv.length - 1].sigma < peak, 'both are blurred along the way by their speed, most where they are fastest, and not up and down ("with proper motion blur")', `(sigma up to ${peak.toFixed(1)} px)`);
+  ok(mv.every((f) => f.inert === true), 'the board that leaves is a copy no press and no reader reaches: inert, hidden from a reader, with no id and no key\'s id in it');
+  ok(Math.abs(w.rest.b - home) < 0.6 && w.rest.transform === '' && w.rest.filter === '' && w.rest.ghosts === 0 && /^0(\.0+)? 0$/.test(w.rest.sigma), 'at its end the next kind\'s board stands in place, sharp, and the copy is gone', `(${(w.rest.b - home).toFixed(1)} px off; "${w.rest.sigma}")`);
+  // -- the arrow back, and the keys: the same push, from the other side
+  w = await watch(P, 'prev'); mv = w.out.filter((f) => f.g !== null);
+  ok(mv.length >= 8 && w.out[w.out.length - 1].cat === cats[1] && mv[mv.length - 1].g > home + 0.6 * w.W && mv[0].b < home - 0.3 * w.W && mv.every((f) => Math.abs(f.g - f.b - w.W) < 1.5), 'the arrow to the kind before pushes the other way: the next comes from the left');
+  await settled(P);
+  const n0 = (await fs(P)).slide.n;
+  w = await watch(P, 'ArrowRight'); mv = w.out.filter((f) => f.g !== null);
+  ok(mv.length >= 8 && w.out[w.out.length - 1].cat === cats[2] && (await fs(P)).slide.n === n0 + 1, 'the keyboard\'s arrow makes the same push');
+  await settled(P);
+  // -- a second step while the first still slides: it ends in place, and the new push starts clean
+  await P.evaluate(() => { document.getElementById('famous-next').click(); });
+  await waitFrames(P, 3);
+  await P.evaluate(() => { document.getElementById('famous-next').click(); });
+  await waitFrames(P, 2);
+  const two = await P.evaluate(() => document.getElementById('famous-body').querySelectorAll('.famous-ghost').length);
+  await settled(P);
+  let s1 = await fs(P);
+  ok(two <= 1 && s1.cat === cats[4] && s1.slide.ghosts === 0 && Math.abs((await P.evaluate(() => document.getElementById('famous-list').getBoundingClientRect().left)) - home) < 0.6, 'a second press while the first push still goes: one copy at most, and it ends two kinds on, in place', `(${two} copies mid-way; at ${s1.cat})`);
+  // -- under a finger the board goes along
+  const box = await P.evaluate(() => { const r = document.getElementById('famous-body').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.8, w: r.width }; });
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(x), y: Math.round(y), id: 1 }] });
+  const dragTo = async (dx, n = 8, ms = 20) => { await touch('touchStart', box.x, box.y); for (let i = 1; i <= n; i++) { await touch('touchMove', box.x + (dx * i) / n, box.y + i % 2); await P.waitForTimeout(ms); } await waitFrames(P, 2); return P.evaluate(() => ({ b: document.getElementById('famous-list').getBoundingClientRect().left, s: window.fn.famous.state() })); };
+  let d = await dragTo(-70);
+  ok(Math.abs(d.b - home + 70) < 2 && d.s.slide.drag === -70 && d.s.cat === cats[4], 'a finger that goes 70 px across takes the board 70 px along', `(${(d.b - home).toFixed(1)} px)`);
+  await P.waitForTimeout(800);                                             // (no sweep: held too long, and not far enough)
+  await touch('touchEnd'); await P.waitForTimeout(60); await settled(P);
+  s1 = await fs(P);
+  ok(s1.cat === cats[4] && Math.abs((await P.evaluate(() => document.getElementById('famous-list').getBoundingClientRect().left)) - home) < 0.6 && s1.slide.drag === 0, 'let go slowly, short of a third of the board, it goes back to its place and the kind stays');
+  d = await dragTo(-Math.round(0.4 * box.w), 10, 20);
+  await P.waitForTimeout(800);
+  const nB = d.s.slide.n;
+  const watching = P.evaluate(() => new Promise((res) => { const body = document.getElementById('famous-body'); const mo = new MutationObserver(() => { const gh = body.querySelector('.famous-ghost'); if (!gh) return; mo.disconnect(); const m = /translate3d\(([-\d.]+)px/.exec(gh.style.transform || ''); res(m ? +m[1] : 0); }); mo.observe(body, { childList: true }); setTimeout(() => { mo.disconnect(); res(null); }, 2000); }));
+  await touch('touchEnd');
+  const first = await watching;
+  await settled(P); s1 = await fs(P);
+  ok(s1.cat === cats[5] && s1.slide.n === nB + 1 && first !== null && Math.abs(first + Math.round(0.4 * box.w)) < 3, 'let go slowly past a third of the board, it goes on to the next kind, and the push begins where the finger left the board', `(the copy begins at ${first === null ? 'nowhere' : Math.round(first)} px, the finger at ${-Math.round(0.4 * box.w)})`);
+  // -- a quick sweep, as before
+  await touch('touchStart', box.x, box.y); for (let i = 1; i <= 4; i++) { await touch('touchMove', box.x + 25 * i, box.y); await P.waitForTimeout(12); } await touch('touchEnd');
+  await P.waitForTimeout(60); await settled(P); s1 = await fs(P);
+  ok(s1.cat === cats[4], 'a quick sweep of 100 px to the right goes to the kind before, as it did');
+  // -- at the last kind there is no next: the board gives a little, and comes back
+  await P.evaluate((c) => window.fn.famous.go(c), cats[cats.length - 1]); await P.waitForTimeout(400); await settled(P);
+  const homeL = await P.evaluate(() => document.getElementById('famous-list').getBoundingClientRect().left);
+  d = await dragTo(-100);
+  ok(d.s.after === null && Math.abs(d.b - homeL + 30) < 2, 'at the last kind a finger that goes 100 px toward a next that is not there takes the board 30 px', `(${(d.b - homeL).toFixed(1)} px)`);
+  await touch('touchEnd'); await P.waitForTimeout(60); await settled(P); s1 = await fs(P);
+  ok(s1.cat === cats[cats.length - 1] && Math.abs((await P.evaluate(() => document.getElementById('famous-list').getBoundingClientRect().left)) - homeL) < 0.6, 'and it comes back to its place');
+  // -- a pull down is still a pull, and takes no board sideways
+  await xc.close();
+  { // (where less motion is asked for: no push)
+    const { ctx: rc, page: Q } = await openBare({ ...phone, reducedMotion: 'reduce' }, 'k=333');
+    await rest(Q);
+    await Q.evaluate((c) => { window.fn.famous.open(); window.fn.famous.go(c); }, cats[1]); await Q.waitForTimeout(300);
+    const w2 = await watch(Q, 'next');
+    ok(w2.out.every((f) => f.g === null && !f.on) && w2.out[w2.out.length - 1].cat === cats[2] && w2.rest.transform === '', 'where less motion is asked for the next kind is there at once: no copy, no push');
+    await rc.close();
+  }
+}, 8);
 
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');

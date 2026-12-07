@@ -3400,3 +3400,16 @@ pointer is".
 
 → **His to judge:** the Surface's figure zooms under a mouse's wheel too; the size of a notch. **Not tried with a
 real mouse or trackpad.**
+
+## Sun 6 Dec 2026, 16:19, and Mon 7 Dec, 14:29, his notes: the catalog's left and right are a sliding motion, with motion blur
+
+> The swipe left and right, it should actually have a sliding motion with proper motion blur, because right now
+> things just disappear and reappear, and I'm not sure if the left and right worked. So rebuild this animation to
+> actually have a proper swiping motion.
+
+> ... And also the left and right should be just moving, swiping animations.
+
+→ **Built** (Mon 7 Dec 2026). README, "In the catalog a step to the next kind slides".
+
+→ **Open:** his note of 16:22 (the page's own left and right arrows, and a sweep across the page's head, with the
+same push).

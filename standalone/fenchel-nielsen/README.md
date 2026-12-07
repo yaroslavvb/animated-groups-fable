@@ -11240,8 +11240,63 @@ trackpad; every page they open now gives a driven wheel a trackpad's old count (
 
 The whole suite, on the mini, on top of main `8943c3c1`: `node --test`, 1009 of 1009; `tools/check.mjs`, 1736 of 1740, and 16 more that the mini cannot judge (frame timing). The four that fail, fail on main without this change: the two checks of the group's marks, the blurred frame's tiers on oo∗∗, and the check of Play ("with the line upright the slide needs no lead again"). The 120 Hz run was skipped, at his word of 3 Dec.
 
+**Live,** as commit `f3c18dc0` (Mon 7 Dec 2026, pushed at 14:46): GitHub Pages served it byte for byte at 14:48, and against that address the wheel's section passed 10 of 10 and Unfold's 14 of 14. Spacesheep read back the same as the build.
+
+## In the catalog a step to the next kind slides (Mon 7 Dec 2026)
+
+> The swipe left and right, it should actually have a sliding motion with proper motion blur, because right now
+> things just disappear and reappear, and I'm not sure if the left and right worked. So rebuild this animation to
+> actually have a proper swiping motion.
+
+(His note of Sun 6 Dec 2026, 16:19, spoken.)
+
+> When I'm looking at the catalog cards, there's a button to go up. I should be able to have an animation where I
+> swipe down to return to the top card. And also the left and right should be just moving, swiping animations.
+
+(His note of Mon 7 Dec 2026, 14:29, spoken.)
+
+**What is built.**
+
+- **A step from one kind to the next is one push.** The board that was there slides out while the next slides in
+  beside it, a board's width apart all the way, in 0.3 s, quick at first and slowing into place. Until now the old
+  board was simply gone and the new one came 26 px in from its side.
+- **With the blur of its speed,** along the way only: the page's shutter of 0.3 of a frame, as the pattern and the
+  figure have (a Gaussian whose spread is that box's, up to 16 px; an SVG filter, `#fn-slide-blur`). At rest both
+  are sharp.
+- **Under a finger the board goes along** with the finger first. Let go after a quick sweep (the old rule), or
+  slowly past a third of the board, and the push goes on from where the finger left it. Let go short, and the
+  board goes back to its place. At the first and the last kind the board gives 0.3 of the finger's way and comes
+  back.
+- The head's two arrows and the keyboard's make the same push. A second step while one still goes ends the first
+  in place.
+- The board that leaves is a copy (`.famous-ghost`): inert, hidden from a reader, with no ids in it.
+- Where less motion is asked for there is no push: the next kind is there at once.
+- The rules are apart in `src/slide.js` (where the two stand, the ease, the blur of a speed, how far is far
+  enough), so that the page's own arrows can make the same push (his note of 16:22, next).
+
+**The pull down from a card** to the kinds is as it was built on 7 Dec (`96dc265a`): the sheet goes down with
+the finger, and let go far enough, the kinds come up. His note of 14:29 asks for it again; if it does not do
+that in his hand, I need to know on which device.
+
+### Choices of mine he has not judged
+
+- While a finger holds the board, the next kind's board is not yet beside it: it comes with the push, when the
+  finger lets go.
+- 0.3 s; a third of the board as "far enough"; the blur's bound of 16 px.
+
+### Checks
+
+`test/slide.test.js`: 8 tests, with 16 wrong versions, each refused. `tools/check.mjs`: a new section of 16
+checks (a phone of 390 px: the arrows, the keys, a second press mid-way, a finger that holds, lets go short, lets
+go far, sweeps; the last kind; less motion), with 15 wrong versions of the page, each refused (one by a section
+that could not go on).
+
+The whole suite, on the mini, on top of main `f3c18dc0`: `node --test`, 1017 of 1017; `tools/check.mjs`, 1747 of 1754, and 17 more that the mini cannot judge (frame timing). Of the seven that failed, four fail on main without this change (the two checks of the group's marks, the blurred frame's tiers on oo∗∗, a check of Play), and three were older checks of the catalog's arrows and sweeps that waited for a CSS animation or took a slow sweep of 150 px for nothing: rewritten, and every section of the catalog then passed, 142 of 142. The 120 Hz run was skipped, at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- The catalog's slide (Mon 7 Dec 2026): the next board comes with the push, not under the finger; 0.3 s. The
+  list is in that section.
 - The wheel (Mon 7 Dec 2026): the Surface's figure zooms under a mouse's wheel too; a notch is 0.14. Not tried with
   a real mouse. The list is in that section.
 - Unfold's strip (Mon 7 Dec 2026): Zip it up's strip keeps a key at each end of its rail. The list is in that
