@@ -6342,11 +6342,11 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
     const back = apart(s0, await snap(D));
     ok(moved > 0.05 && back.worst < 1e-9 && back.n > 10, 'after a drag the round arrow brings 23∞ back the way up it opened', `(${moved.toFixed(2)} off after the drag, ${back.worst.toExponential(1)} after the arrow, over ${back.n} points and cusps)`);
     // (the half-plane sends the nearest cusp to its top: the picture of the books, the half-turn point at i and the points of order 3 at i's two sides)
-    await D.click('#chart-btn'); await rest(D);
+    await D.evaluate(() => window.fn.nextView()); await rest(D);
     const hp = await D.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(), W = r.width, H = r.height, y0 = H - Math.max(10, Math.min(14, Math.round(H * 0.03))), S = Math.max(10, 0.38 * Math.min(W, y0 - 8)); const at = (re, im) => window.fn.playable(W / 2 + S * re, y0 - S * im); return { chart: window.fn.state().chart, i: at(0, 1), r: at(0.5, Math.sqrt(3) / 2), l: at(-0.5, Math.sqrt(3) / 2) }; });
     ok(hp.chart === 'uhp' && hp.i && hp.i.kind === 'turn' && Math.abs(hp.i.total - Math.PI) < 1e-9 && hp.i.d < 0.02 && [hp.r, hp.l].every((h) => h && h.kind === 'turn' && Math.abs(h.total - (2 * Math.PI) / 3) < 1e-9 && h.d < 0.02),
       'in the half-plane 23∞ is the picture of the books: its cusp at the top, the half-turn point at i, the points of order 3 at ½ ± i√3/2 either side', `(${[hp.i, hp.r, hp.l].map((h) => (h ? h.d.toExponential(1) : 'nothing')).join(', ')} from those places)`);
-    await D.click('#chart-btn'); await rest(D); await D.click('#chart-btn'); await rest(D);
+    await D.evaluate(() => window.fn.nextView()); await rest(D); await D.evaluate(() => window.fn.nextView()); await rest(D);
     // ---- a tap on a generator
     await D.click('#reset2'); await rest(D);
     const at3 = await discAt(D, 1), tri = await played(D, at3, 'turn');
@@ -6447,10 +6447,10 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
     }
     ok(!stops.length, 'the slide is stopped by the round arrow, by the Surface tab (the pattern is off the screen then; the scissors are there) and by the cutting, and it does not start again by itself', stops.length ? `(not by ${stops.join(', ')})` : '');
     await D.click('#go2'); await D.waitForFunction(() => { const p = window.fn.play(); return p && p.kind === 'go' && p.done > 0.02; }, null, { timeout: 3000 });
-    await D.click('#chart-btn'); await waitFrames(D, 4);
+    await D.evaluate(() => window.fn.nextView()); await waitFrames(D, 4);
     const keptChart = (await playing(D)) && (await pressed(D)) === 'true';
     await D.click('#go2'); await rest(D);
-    await D.click('#chart-btn'); await rest(D); await D.click('#chart-btn'); await rest(D);
+    await D.evaluate(() => window.fn.nextView()); await rest(D); await D.evaluate(() => window.fn.nextView()); await rest(D);
     ok(keptChart, 'Play is sticky when switching charts');
     await dc.close();
   }
@@ -6856,23 +6856,23 @@ section('his notes of Fri 4 Dec 2026: what the page plays', async () => {
 section('hyperbolic chart switcher', async () => {
   /** Press the chart's icon until the chart is `kind`, as a person would (three presses at the most). */
   const toChart = async (pg, kind) => {
-    for (let i = 0; i < 3 && (await pg.evaluate(() => window.fn.state().chart)) !== kind; i++) { await pg.click('#chart-btn'); await waitFrames(pg, 1); }
+    for (let i = 0; i < 3 && (await pg.evaluate(() => window.fn.state().chart)) !== kind; i++) { await pg.evaluate(() => window.fn.nextView()); await waitFrames(pg, 1); }
     await pg.waitForFunction((k) => window.fn.state().chart === k, kind);
   };
   /** What the chart's icon says of itself: the chart it is set to, the pictures in it that show, its name for a reader. */
   const iconOf = (pg) => pg.evaluate(() => { const b = document.getElementById('chart-btn'); return { chart: b.dataset.chart, shown: [...b.querySelectorAll('.ic-chart')].filter((el) => getComputedStyle(el).display !== 'none').map((el) => [...el.classList].find((c) => /^ic-(disc|uhp|klein)$/.test(c))).join(' '), label: b.getAttribute('aria-label'), title: b.title, text: b.textContent.trim() }; });
   const barGeo = (pg) => pg.evaluate(() => {
     const s = document.getElementById('stage2').getBoundingClientRect();
-    const b = document.getElementById('chart-btn').getBoundingClientRect();
+    const b = document.getElementById('views-key').getBoundingClientRect();
     const r = document.getElementById('reset2').getBoundingClientRect();
     const cutEl = document.getElementById('cut');
     const c = cutEl.getClientRects().length ? cutEl.getBoundingClientRect() : null;
     const overlap = (a, q) => !!(q && a.left < q.right - 0.5 && a.right > q.left + 0.5 && a.top < q.bottom - 0.5 && a.bottom > q.top + 0.5);
     return {
-      vis: getComputedStyle(document.getElementById('chart-btn')).display !== 'none' && b.width >= 30 && b.height >= 30,
+      vis: !document.getElementById('views-key').disabled && b.width >= 30 && b.height >= 30,
       one: document.querySelectorAll('.chart-cycle').length === 1 && !document.getElementById('chart-bar') && document.querySelectorAll('.chart-btn').length === 0,
       // (in the field's row, over the picture: on the field's line, after it, and wholly above the picture)
-      inRow: (() => { const f = document.getElementById('custom-in').getBoundingClientRect(); return Math.abs((b.top + b.bottom) / 2 - (f.top + f.bottom) / 2) < 1.5 && b.left >= f.right - 0.5 && b.bottom <= s.top + 0.5 && b.left >= 0 && b.right <= window.innerWidth; })(),
+      inRow: b.top >= s.bottom - 0.5 && b.left >= 0 && b.right <= window.innerWidth,
       noResetOverlap: !overlap(b, r),
       noCutOverlap: !overlap(b, c),
       wide: document.documentElement.scrollWidth - window.innerWidth,
@@ -6936,14 +6936,14 @@ section('hyperbolic chart switcher', async () => {
     const g1 = await barGeo(P);
     const i0 = await iconOf(P);
     ok(s0.chart === 'disc' && !/chart=/.test(s0.address) && i0.chart === 'disc' && i0.shown === 'ic-disc' && i0.text === '' && /^Chart: Poincaré disc\. Press for the upper half-plane\.$/.test(i0.label), `the chart's icon opens on the disc, with no chart= in the address: one picture, of the disc, and its name says what a press does (${label})`, `(${s0.address}; "${i0.label}")`);
-    ok(g0.vis && g0.one && g0.inRow && g0.noResetOverlap && g0.wide <= 0 && g1.vis && g1.inRow && g1.noResetOverlap && g1.noCutOverlap && g1.wide <= 0 && (!mobile || Math.min(g1.b.w, g1.b.h) >= 36), `it is the one such icon, in the field's row over the pattern's picture (on the picture, at its top left, until Sat 5 Dec 2026), clear of the reset and of Cut${mobile ? ', and large enough to tap' : ''} (${label})`, `(${g1.b.w}x${g1.b.h})`);
+    ok(g0.vis && g0.one && g0.inRow && g0.noResetOverlap && g0.wide <= 0 && g1.vis && g1.inRow && g1.noResetOverlap && g1.noCutOverlap && g1.wide <= 0 && (!mobile || Math.min(g1.b.w, g1.b.h) >= 36), `the views are chosen with one key, the question mark in the bar under the picture (since his note of Mon 7 Dec 2026, 11:29; till then a key in the field's row stepped through them), clear of the reset and of Cut${mobile ? ', and large enough to tap' : ''} (${label})`, `(${g1.b.w}x${g1.b.h})`);
     await cc.close();
   }
 
   const { ctx: cc, page: C } = await open({ viewport: { width: 1280, height: 900 } }, '', true, true);
   await rest(C);
 
-  await C.click('#chart-btn');
+  await C.evaluate(() => window.fn.nextView());
   await rest(C);
   let stC = await state(C);
   let iC = await iconOf(C);
@@ -7014,7 +7014,7 @@ section('hyperbolic chart switcher', async () => {
     ok(halfMoved > 0.25 && posOff < 1e-3 && rotDeg < 0.5 && dp < 0.01 && (await state(C)).sel.length === 0, 'uhp circular drag moves pattern and returns with < 0.5° rotation drift', `(half=${halfMoved.toFixed(2)}, off=${posOff.toExponential(1)}, rot=${rotDeg.toFixed(4)}°, diff=${(dp * 100).toFixed(2)}%)`);
   }
 
-  await C.click('#chart-btn');
+  await C.evaluate(() => window.fn.nextView());
   await rest(C);
   stC = await state(C);
   iC = await iconOf(C);
@@ -7099,7 +7099,7 @@ section('hyperbolic chart switcher', async () => {
 
   // (round again: from the Klein disc a press is the Poincaré disc, with no chart= in the address; two more, Klein)
   await toChart(C, 'klein'); await rest(C);
-  await C.click('#chart-btn'); await rest(C);
+  await C.evaluate(() => window.fn.nextView()); await rest(C);
   stC = await state(C); iC = await iconOf(C);
   ok(stC.chart === 'disc' && !/chart=/.test(stC.address) && iC.chart === 'disc' && iC.shown === 'ic-disc', 'a third press comes round to the Poincaré disc again, and the address drops its chart=', `(${stC.address.replace(/^.*[&]c=[^&]*/, '…')})`);
   await toChart(C, 'klein');
@@ -7109,20 +7109,20 @@ section('hyperbolic chart switcher', async () => {
   const stE = await state(C);
   const barShowE = await C.evaluate(() => {
     const b = document.getElementById('chart-btn');
-    return getComputedStyle(b).display !== 'none' && b.dataset.chart === 'plane';
+    return !document.getElementById('views-key').disabled && b.dataset.chart === 'plane';
   });
   const hashE = await C.evaluate(() => location.hash);
-  ok(stE.kind === 'E' && stE.chart === 'plane' && barShowE && !/chart=/.test(stE.address) && !/chart=/.test(hashE), '2222 opens on plane with #chart-btn visible (data-chart="plane") and no chart= in the address', `(${stE.address})`);
+  ok(stE.kind === 'E' && stE.chart === 'plane' && barShowE && !/chart=/.test(stE.address) && !/chart=/.test(hashE), '2222 opens on plane with the views\' key ready (its drawing set to the plane) and no chart= in the address', `(${stE.address})`);
   await pick(C, '23');
   await rest(C);
   const stB = await state(C);
-  const barHidB = await C.evaluate(() => getComputedStyle(document.getElementById('chart-btn')).display === 'none');
-  ok(stB.kind === 'B' && barHidB, 'a bad orbifold (23) hides #chart-btn', `(${stB.address})`);
+  const barHidB = await C.evaluate(() => document.getElementById('views-key').disabled);
+  ok(stB.kind === 'B' && barHidB, 'a bad orbifold (23) has no views: their key is disabled', `(${stB.address})`);
   await pick(C, '3333');
   await rest(C);
   const stBack = await state(C);
-  const barShowH = await C.evaluate(() => getComputedStyle(document.getElementById('chart-btn')).display !== 'none' && document.getElementById('chart-btn').dataset.chart === 'klein');
-  ok(stBack.kind === 'H' && stBack.chart === 'klein' && barShowH && /&chart=klein/.test(stBack.address), 'back at 3333 the chart chosen is drawn again, and the icon is there and shows it', `(${stBack.address})`);
+  const barShowH = await C.evaluate(() => !document.getElementById('views-key').disabled && document.getElementById('chart-btn').dataset.chart === 'klein');
+  ok(stBack.kind === 'H' && stBack.chart === 'klein' && barShowH && /&chart=klein/.test(stBack.address), 'back at 3333 the chart chosen is drawn again, and the views\' key is ready, its drawing set to it', `(${stBack.address})`);
   await cc.close();
 
   {
@@ -7162,14 +7162,14 @@ section('spherical charts: 3D globe, stereographic, and Peirce quincuncial', asy
   });
   const barGeoS = (pg) => pg.evaluate(() => {
     const s = document.getElementById('stage2').getBoundingClientRect();
-    const b = document.getElementById('chart-btn').getBoundingClientRect();
+    const b = document.getElementById('views-key').getBoundingClientRect();
     const r = document.getElementById('reset2').getBoundingClientRect();
     const g = document.getElementById('go2').getBoundingClientRect();
     const f = document.getElementById('custom-in').getBoundingClientRect();
     const overlap = (a, q) => !!(q && a.left < q.right - 0.5 && a.right > q.left + 0.5 && a.top < q.bottom - 0.5 && a.bottom > q.top + 0.5);
     return {
-      vis: getComputedStyle(document.getElementById('chart-btn')).display !== 'none' && b.width >= 30 && b.height >= 30,
-      inRow: Math.abs((b.top + b.bottom) / 2 - (f.top + f.bottom) / 2) < 1.5 && b.left >= f.right - 0.5 && b.bottom <= s.top + 0.5 && b.left >= 0 && b.right <= window.innerWidth,
+      vis: !document.getElementById('views-key').disabled && b.width >= 30 && b.height >= 30,
+      inRow: b.top >= s.bottom - 0.5 && b.left >= 0 && b.right <= window.innerWidth,
       noResetOverlap: !overlap(b, r),
       noGoOverlap: !overlap(b, g),
       wide: document.documentElement.scrollWidth - window.innerWidth,
@@ -7205,7 +7205,7 @@ section('spherical charts: 3D globe, stereographic, and Peirce quincuncial', asy
     const g0 = await barGeoS(P);
     const i0 = await iconOfS(P);
     ok(s0.kind === 'S' && s0.chart === 'globe' && !/chart=/.test(s0.address) && i0.chart === 'globe' && i0.shown === 'ic-globe' && i0.text === '' && /^Chart: 3D Globe\. Press for the stereographic projection\.$/.test(i0.label), `spherical switcher opens on 3D Globe with no chart= in address (${label})`, `(${s0.address}; "${i0.label}")`);
-    ok(g0.vis && g0.inRow && g0.noResetOverlap && g0.noGoOverlap && g0.wide <= 0 && (!mobile || Math.min(g0.b.w, g0.b.h) >= 36), `spherical switcher mirrors hyperbolic placement & size with zero overlap (${label})`, `(${g0.b.w}x${g0.b.h}, wide=${g0.wide})`);
+    ok(g0.vis && g0.inRow && g0.noResetOverlap && g0.noGoOverlap && g0.wide <= 0 && (!mobile || Math.min(g0.b.w, g0.b.h) >= 36), `a sphere's views are chosen with the same key, in the same place under the picture, at that size, with zero overlap (${label})`, `(${g0.b.w}x${g0.b.h}, wide=${g0.wide})`);
     await sc.close();
   }
 
@@ -7214,7 +7214,7 @@ section('spherical charts: 3D globe, stereographic, and Peirce quincuncial', asy
   await rest(S);
 
   // 1st click: globe -> stereo
-  await S.click('#chart-btn');
+  await S.evaluate(() => window.fn.nextView());
   await rest(S);
   let stS = await state(S);
   let iS = await iconOfS(S);
@@ -7252,7 +7252,7 @@ section('spherical charts: 3D globe, stereographic, and Peirce quincuncial', asy
   }
 
   // 2nd click: stereo -> peirce
-  await S.click('#chart-btn');
+  await S.evaluate(() => window.fn.nextView());
   await rest(S);
   stS = await state(S);
   iS = await iconOfS(S);
@@ -7331,21 +7331,21 @@ section('spherical charts: 3D globe, stereographic, and Peirce quincuncial', asy
   // Memory across categories: *532 (peirce) -> 23 (hidden) -> 2222 (plane) -> 3333 (hyperbolic) -> *532 (peirce restored)
   await pick(S, '23');
   await rest(S);
-  const hidB = await S.evaluate(() => getComputedStyle(document.getElementById('chart-btn')).display === 'none');
+  const hidB = await S.evaluate(() => document.getElementById('views-key').disabled);
   await pick(S, '2222');
   await rest(S);
   const stE2 = await state(S);
-  const showE2 = await S.evaluate(() => getComputedStyle(document.getElementById('chart-btn')).display !== 'none' && document.getElementById('chart-btn').dataset.chart === 'plane');
+  const showE2 = await S.evaluate(() => !document.getElementById('views-key').disabled && document.getElementById('chart-btn').dataset.chart === 'plane');
   await pick(S, '3333');
   await rest(S);
   const stH = await state(S);
   await pick(S, '*532');
   await rest(S);
   const stSBack = await state(S);
-  ok(hidB && stE2.kind === 'E' && showE2 && stH.kind === 'H' && stH.chart === 'disc' && stSBack.kind === 'S' && stSBack.chart === 'peirce' && /chart=peirce/.test(stSBack.address), 'chart selection is remembered independently per category (H vs S vs E) and hidden on bad orbifolds', `(${stH.chart} / ${stE2.chart} / ${stSBack.address})`);
+  ok(hidB && stE2.kind === 'E' && showE2 && stH.kind === 'H' && stH.chart === 'disc' && stSBack.kind === 'S' && stSBack.chart === 'peirce' && /chart=peirce/.test(stSBack.address), 'chart selection is remembered independently per category (H vs S vs E), and the views\' key is disabled on bad orbifolds', `(${stH.chart} / ${stE2.chart} / ${stSBack.address})`);
 
   // 3rd click: peirce -> globe (drops chart= from address)
-  await S.click('#chart-btn');
+  await S.evaluate(() => window.fn.nextView());
   await rest(S);
   stS = await state(S);
   iS = await iconOfS(S);
@@ -7376,7 +7376,7 @@ section('Euclidean & Rosette 3-view charts', async () => {
     const b = document.getElementById('chart-btn');
     const vis = [...b.querySelectorAll('.ic-chart')].filter((el) => getComputedStyle(el).display !== 'none');
     return {
-      shownBtn: getComputedStyle(b).display !== 'none',
+      shownBtn: !document.getElementById('views-key').disabled,
       chart: b.dataset.chart,
       shown: vis.map((el) => [...el.classList].find((c) => /^ic-(disc|uhp|klein|globe|stereo|peirce|plane|strip|proj|riemann|ring|logpolar)$/.test(c))).join(' '),
       nShown: vis.length,
@@ -7405,7 +7405,7 @@ section('Euclidean & Rosette 3-view charts', async () => {
         const st = await state(P);
         const ic = await iconOfE(P);
         seq.push(`${st.chart}:${ic.chart}:${ic.shown}:${ic.nShown}`);
-        await P.click('#chart-btn');
+        await P.evaluate(() => window.fn.nextView());
         await rest(P);
       }
       const stEnd = await state(P);
@@ -7480,7 +7480,7 @@ section('Euclidean & Rosette 3-view charts', async () => {
         const st = await state(F);
         const ic = await iconOfE(F);
         seq.push(`${st.chart}:${ic.chart}:${ic.shown}:${ic.nShown}`);
-        await F.click('#chart-btn');
+        await F.evaluate(() => window.fn.nextView());
         await rest(F);
       }
       const stEnd = await state(F);
@@ -7542,7 +7542,7 @@ section('Euclidean & Rosette 3-view charts', async () => {
         const st = await state(RO);
         const ic = await iconOfE(RO);
         seq.push(`${st.chart}:${ic.chart}:${ic.shown}:${ic.nShown}`);
-        await RO.click('#chart-btn');
+        await RO.evaluate(() => window.fn.nextView());
         await rest(RO);
       }
       const stEnd = await state(RO);
@@ -7617,17 +7617,17 @@ section('Euclidean & Rosette 3-view charts', async () => {
       await pick(M, sig);
       await rest(M);
       const ic0 = await iconOfE(M);
-      await M.click('#chart-btn');
+      await M.evaluate(() => window.fn.nextView());
       await rest(M);
       const st1 = await state(M);
       const over = await M.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      ok(ic0.shownBtn && st1.chart === want2 && over <= 0, `mobile 390x844 #chart-btn visible, clickable (${sig} -> ${want2}), zero horizontal overflow`, `(overflow=${over})`);
+      ok(ic0.shownBtn && st1.chart === want2 && over <= 0, `mobile 390x844 the views' key ready, the next view comes (${sig} -> ${want2}), zero horizontal overflow`, `(overflow=${over})`);
     }
     await pick(M, '23');
     await rest(M);
-    const hid23 = await M.evaluate(() => getComputedStyle(document.getElementById('chart-btn')).display === 'none');
+    const hid23 = await M.evaluate(() => document.getElementById('views-key').disabled);
     const over23 = await M.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    ok(hid23 && over23 <= 0, 'mobile 390x844 hides #chart-btn on bad orbifold 23 with zero overflow', `(overflow=${over23})`);
+    ok(hid23 && over23 <= 0, 'mobile 390x844 the views\' key is disabled on bad orbifold 23, with zero overflow', `(overflow=${over23})`);
     await ctx.close();
   }
 
@@ -7645,19 +7645,28 @@ section('Euclidean & Rosette 3-view charts', async () => {
 // So a frieze opens in its ring, the strip is its second view, and it has no sphere.
 section('his ask of Sun 6 Dec 2026, 17:09, and his note of 19:38: the flat charts\' icons are drawn as the hyperbolic ones are, and a frieze opens in its ring, with the strip its second view', async () => {
   const err0 = errors.length;
-  const keyOf = (pg) => pg.evaluate(() => {
-    const b = document.getElementById('chart-btn'), kb = b.getBoundingClientRect();
+  const keyOf = (pg) => pg.evaluate(async () => {
+    // (which drawing is the view's: the page's store of them says; how it is drawn: its copy in the note under the
+    // picture, in the row of the view in front, since his note of Mon 7 Dec 2026, 11:29, took the key at the top away.
+    // The note is opened for the look and put away again, so that it does not lie over the picture meanwhile)
+    const b = document.getElementById('chart-btn');
     const vis = [...b.querySelectorAll('.ic-chart')].filter((el) => getComputedStyle(el).display !== 'none');
-    const one = vis[0] || null, box = one ? one.getBBox() : null, r = one ? one.getBoundingClientRect() : null, cs = one ? getComputedStyle(one) : null;
+    const src = vis[0] || null, key = document.getElementById('views-key'), fr = () => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
+    const was = window.fn.views().open;
+    if (!was) { key.click(); await fr(); }
+    const row = document.querySelector('#views-rows .views-row[aria-checked="true"]'), place = row ? row.querySelector('.views-ic') : null, one = place ? place.querySelector('svg') : null;
+    const kb = place ? place.getBoundingClientRect() : null, box = one ? one.getBBox() : null, r = one ? one.getBoundingClientRect() : null, cs = one ? getComputedStyle(one) : null;
+    const same = !!(one && src) && one.innerHTML === src.innerHTML;
+    if (!was) { key.click(); await fr(); }
     return {
-      chart: b.dataset.chart, sub: b.dataset.sub, n: vis.length, icon: one ? [...one.classList].find((c) => c !== 'ic-chart') : '',
+      chart: b.dataset.chart, sub: b.dataset.sub, n: same ? vis.length : 0, icon: src ? [...src.classList].find((c) => c !== 'ic-chart') : '',
       box: box ? [box.x, box.y, box.x + box.width, box.y + box.height] : null,
       px: r ? [r.width, r.height] : null, off: r ? [(r.left + r.right) / 2 - (kb.left + kb.right) / 2, (r.top + r.bottom) / 2 - (kb.top + kb.bottom) / 2] : null,
       stroke: cs ? [cs.strokeWidth, cs.fill, cs.strokeLinecap, one.getAttribute('viewBox')] : null,
       title: b.title, label: b.getAttribute('aria-label'), address: window.fn.state().address, state: window.fn.state().chart,
     };
   });
-  const press = async (pg) => { await pg.click('#chart-btn'); await rest(pg); };
+  const press = async (pg) => { await pg.evaluate(() => window.fn.nextView()); await rest(pg); };
   // (how many colours the picture has. The Jets, the print a page opens in, have their first ink a few frames after
   // the page is at rest: the look is taken again until it is there, for two and a half seconds at most)
   const drawn = async (pg) => { let n = await inked(pg, 'c2'); for (let i = 0; i < 20 && n <= 10; i++) { await pg.waitForTimeout(120); n = await inked(pg, 'c2'); } return n; };
@@ -7691,9 +7700,9 @@ section('his ask of Sun 6 Dec 2026, 17:09, and his note of 19:38: the flat chart
         await press(P);
       }
       const back = await keyOf(P);
-      ok(got.join(' ') === cycle.join(' ') && `${back.chart}:${back.icon}` === cycle[0], `${sig}: the key goes through ${cycle.map((c) => c.split(':')[0]).join(', ')} and back, and shows each one's own icon`, `(${got.join(' -> ')} -> ${back.chart}:${back.icon})`);
+      ok(got.join(' ') === cycle.join(' ') && `${back.chart}:${back.icon}` === cycle[0], `${sig}: the views go round through ${cycle.map((c) => c.split(':')[0]).join(', ')} and back, and each has its own drawing`, `(${got.join(' -> ')} -> ${back.chart}:${back.icon})`);
     }
-    ok(bad.length === 0, 'every chart\'s key shows one icon, in the middle of the key, drawn about the middle of its box of 20, inside it, and 13 to 16 of it across or up, as the hyperbolic three are', `(${bad.join('; ') || seen.length + ' keys'})`);
+    ok(bad.length === 0, 'every view has one drawing, shown in its row of the note in the middle of its place, drawn about the middle of its box of 20, inside it, and 13 to 16 of it across or up, as the hyperbolic three are', `(${bad.join('; ') || seen.length + ' keys'})`);
     ok(frames.size === 1, 'all of them in one frame: the same box, size, stroke, round ends and no fill', `(${[...frames].join(' | ')})`);
     await ctx.close();
   }
@@ -7832,7 +7841,7 @@ section('his ask of Sun 6 Dec 2026, 17:09, and his note of 19:38: the flat chart
     const { ctx, page: M } = await openBare({ viewport: { width: 448, height: 875 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=22i');
     await rest(M);
     const k = await keyOf(M), n = await drawn(M), over = await M.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    await M.tap('#chart-btn');
+    await M.evaluate(() => window.fn.nextView());
     await rest(M);
     const k1 = await keyOf(M);
     ok(k.state === 'ring' && k.icon === 'ic-ring' && n > 10 && over <= 0 && k1.state === 'plane' && k1.icon === 'ic-strip', 'on a phone 22∞ opens in its ring, nothing hangs over the side, and a tap on the key gives the strip', `(${k.state} ${k.icon}, ${n} colours, over ${over}; then ${k1.state} ${k1.icon})`);
@@ -8706,31 +8715,40 @@ section('his notes of Fri 4 Dec 2026: what a surface opens with', async () => {
     await oc.close();
   }
 
-  // -- the button that changes the chart
+  // -- the key that changes the view. (Of the key that stepped through the charts he said "kind of hard to click";
+  //    since his note of Mon 7 Dec 2026, 11:29, the views are chosen with the question mark under the picture and
+  //    the rows of its note: "I actually like the question mark button at the bottom. It should be the default
+  //    switcher for the view".)
   {
     const sizeOf = (pg) => pg.evaluate(() => {
-      const r = (el) => el.getBoundingClientRect(), b = document.getElementById('chart-btn'), o = r(b), st = r(document.getElementById('stage2')), ic = [...b.querySelectorAll('.ic-chart')].filter((el) => getComputedStyle(el).display !== 'none').map(r)[0];
-      const others = ['go2', 'reset2'].map((id) => document.getElementById(id)).filter((el) => el && getComputedStyle(el).display !== 'none').map(r);
-      const meets = (p, q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
-      return { w: o.width, h: o.height, icon: ic ? Math.min(ic.width, ic.height) : 0, offStage: o.bottom <= st.top + 0.5, clear: others.every((q) => !meets(o, q)), other: others.length ? Math.min(...others.map((q) => q.width)) : 0, same: others.every((q) => Math.abs(q.width - o.width) < 0.5 && Math.abs(q.height - o.height) < 0.5), x: o.left, y: o.top };
+      const r = (el) => el.getBoundingClientRect(), b = document.getElementById('views-key'), o = r(b), st = r(document.getElementById('stage2'));
+      const others = ['marks-btn', 'dec', 'info-btn'].map((id) => document.getElementById(id)).filter((el) => el && el.getClientRects().length).map(r);
+      const meets = (p, q) => p.left < q.right - 0.5 && q.left < p.right - 0.5 && p.top < q.bottom - 0.5 && q.top < p.bottom - 0.5;
+      const rows = [...document.querySelectorAll('#views-rows .views-row')].filter((el) => el.getClientRects().length).map((el) => { const q = r(el); return { id: el.dataset.view, x: q.left, y: q.top, w: q.width, h: q.height }; });
+      return { w: o.width, h: o.height, under: o.top >= st.bottom - 0.5, clear: others.every((q) => !meets(o, q)), other: others.length ? Math.min(...others.map((q) => q.width)) : 0, same: others.every((q) => Math.abs(q.width - o.width) < 0.5 && Math.abs(q.height - o.height) < 0.5), x: o.left, y: o.top, rows, open: window.fn.views().open };
     });
+    const up = (pg) => pg.waitForFunction(() => { const v = window.fn.views(); return v.open && !v.sliding; }, null, { timeout: 4000 }).catch(() => null);
     const { ctx, page: C } = await open(desk, 'k=3333', true, true);
     await rest(C);
     const d = await sizeOf(C);
-    ok(d.w >= 42 && d.h >= 42 && d.icon >= 24 && d.same && d.offStage && d.clear, 'the button that changes the chart is larger than when he found it "kind of hard to click": 42 px for a mouse where it was 32, its drawing 24 px where it was 20 (48 px on the picture from Fri 4 Dec; since Sat 5 Dec 2026 it stands in the field\'s row, at the one size of Play and the arrow); it is over the picture and not on it, clear of Play and of the arrow', `(${Math.round(d.w)} by ${Math.round(d.h)} px, its drawing ${Math.round(d.icon)} px; the arrow ${Math.round(d.other)} px)`);
+    ok(d.w >= 36 && d.h >= 36 && d.same && d.under && d.clear, 'the key that changes the view (the question mark under the picture) is 36 px or more for a mouse, at the one size of the keys beside it, under the picture and not on it, clear of them', `(${Math.round(d.w)} by ${Math.round(d.h)} px; its neighbours ${Math.round(d.other)} px)`);
     const c0 = (await state(C)).chart;
-    await C.mouse.click(d.x + d.w - 3, d.y + d.h - 3); await rest(C);
+    await C.mouse.click(d.x + d.w - 3, d.y + d.h - 3); await up(C); await waitFrames(C, 3);
+    const n = await sizeOf(C), r1 = n.rows.find((q) => q.id === 'uhp'), r2 = n.rows.find((q) => q.id === 'klein');
+    if (r1) { await C.mouse.click(r1.x + r1.w - 3, r1.y + r1.h - 3); await rest(C); }
     const c1 = (await state(C)).chart;
-    await C.mouse.click(d.x + 3, d.y + 3); await rest(C);
+    if (r2) { await C.mouse.click(r2.x + 3, r2.y + 3); await rest(C); }
     const c2 = (await state(C)).chart;
-    ok(c0 === 'disc' && c1 === 'uhp' && c2 === 'klein', 'a click 3 px inside its far corner changes the chart, and one 3 px inside its near corner changes it again', `(${c0} → ${c1} → ${c2})`);
+    ok(n.open && n.rows.length === 3 && n.rows.every((q) => q.h >= 44 && q.w >= 200) && c0 === 'disc' && c1 === 'uhp' && c2 === 'klein', 'a click 3 px inside its far corner opens the note; each view\'s row there is 44 px tall or more and 200 px wide or more, a click 3 px inside the far corner of one changes the chart, and one 3 px inside the near corner of another changes it again', `(${c0} → ${c1} → ${c2}; rows ${n.rows.map((q) => Math.round(q.w) + ' by ' + Math.round(q.h)).join(', ')} px)`);
     await ctx.close();
     const { ctx: pc, page: P } = await open(phone, 'k=3333', true, true);
     await rest(P);
     const p = await sizeOf(P);
-    await P.touchscreen.tap(p.x + p.w - 4, p.y + p.h - 4); await rest(P);
+    await P.touchscreen.tap(p.x + p.w - 4, p.y + p.h - 4); await up(P); await waitFrames(P, 6);
+    const pn = await sizeOf(P), pr = pn.rows.find((q) => q.id === 'uhp');
+    if (pr) { await P.touchscreen.tap(pr.x + pr.w - 4, pr.y + pr.h - 4); await rest(P); }
     const pcChart = (await state(P)).chart;
-    ok(p.w >= 46 && p.h >= 46 && p.icon >= 24 && p.same && p.offStage && p.clear && pcChart === 'uhp', 'a phone: 46 px where it was 36, clear of the other buttons, and a finger at its corner changes the chart', `(${Math.round(p.w)} by ${Math.round(p.h)} px, its drawing ${Math.round(p.icon)} px; ${pcChart})`);
+    ok(p.w >= 38 && p.h >= 38 && p.same && p.under && p.clear && pn.open && pn.rows.length === 3 && pn.rows.every((q) => q.w >= 44 && q.h >= 44) && pcChart === 'uhp', 'a phone: the key is 38 px, as the bar\'s other keys are (the key at the top was 46), clear of them; a finger at its corner opens the views, each a key of 44 px or more, and a finger at the corner of one changes the chart', `(${Math.round(p.w)} by ${Math.round(p.h)} px; the views' keys ${pn.rows.map((q) => Math.round(q.w) + ' by ' + Math.round(q.h)).join(', ')} px; ${pcChart})`);
     await pc.close();
   }
 }, 12);
@@ -9161,7 +9179,7 @@ const runFamousInteractiveReps = async (A, reps, part) => {
     await rest(A);
     const s0 = await state(A);
     if (s0.sig !== r.wantSig || s0.kind !== r.wantKind) { repBad.push(`${r.k}:got=${s0.sig}/${s0.kind}`); continue; }
-    const chartHidden = await A.evaluate(() => getComputedStyle(document.getElementById('chart-btn')).display === 'none');
+    const chartHidden = await A.evaluate(() => document.getElementById('views-key').disabled);
     if ((r.wantKind !== 'B') === chartHidden) repBad.push(`${r.k}:chartHidden=${chartHidden}`);
     if (r.slider) {
       const nRanges = await A.locator('.card input[type=range]').count();
@@ -9208,7 +9226,7 @@ const runFamousInteractiveReps = async (A, reps, part) => {
       }
     }
   }
-  ok(repBad.length === 0 && errors.length === errRep0, `the 103 famous ones live (interactive ${part}): sliders, drag/pan, chart-btn visibility, and bad-orbifold try-buttons work across ${reps.length} representatives`, repBad.join('; '));
+  ok(repBad.length === 0 && errors.length === errRep0, `the 103 famous ones live (interactive ${part}): sliders, drag/pan, the views' key ready or not, and bad-orbifold try-buttons work across ${reps.length} representatives`, repBad.join('; '));
 };
 
 section('the 122 famous ones live: interactive reps 1/2', async () => {
@@ -10257,7 +10275,7 @@ section('his notes of Sat 5 Dec 2026: the keys\' row, the whole screen, the line
   const rowOf = (page) => page.evaluate(() => {
     const box = (el) => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return { x: r.left, y: r.top, w: r.width, h: r.height, shown: r.width > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' }; };
     const seg = document.querySelector('#ctrl-bar .seg');
-    const keys = ['chart-btn', 'go2', 'reset2', 'full-btn'].map((id) => ({ id, ...box(document.getElementById(id)) }));
+    const keys = ['go2', 'reset2', 'full-btn'].map((id) => ({ id, ...box(document.getElementById(id)) }));
     const field = box(document.querySelector('#ctrl-bar .custom-field')), c2 = box(document.getElementById('c2'));
     // (what lies over the top of the picture: at 19 places across it, 6, 16 and 30 px under its upper edge)
     const over = new Set();
@@ -10271,7 +10289,7 @@ section('his notes of Sat 5 Dec 2026: the keys\' row, the whole screen, the line
     return k.length === ids.length && others.every((q) => !q.shown) && r.fits && r.right <= r.vw + 0.5
       && k.every((q, i) => q.shown && Math.abs(q.w - r.field.h) < 0.6 && Math.abs(q.h - r.field.h) < 0.6 && Math.abs(q.y - r.field.y) < 0.6 && q.x >= (i ? k[i - 1].x + k[i - 1].w : r.field.x + r.field.w) - 0.5);
   };
-  const ALL4 = ['chart-btn', 'go2', 'reset2', 'full-btn'];
+  const ALL4 = ['go2', 'reset2', 'full-btn'];   // (three since his note of Mon 7 Dec 2026, 11:29: the views are chosen under the picture)
   {
     const said = [];
     let good = true, clear = true;
@@ -10293,12 +10311,12 @@ section('his notes of Sat 5 Dec 2026: the keys\' row, the whole screen, the line
         const s = await rowOf(R);
         await R.evaluate(() => window.fn.setDecompose(true)); await waitFrames(R, 3);
         const d = await rowOf(R);
-        const want = w === 1280 ? ['chart-btn', 'reset2', 'full-btn'] : ['full-btn'];
+        const want = w === 1280 ? ['reset2', 'full-btn'] : ['full-btn'];
         if (!oneRow(s, ['full-btn']) || !oneRow(d, want)) { good = false; said.push(`${w} px, the Surface in front: ${JSON.stringify(s.keys.map((q) => [q.id, q.shown]))}; the scissors on: ${JSON.stringify(d.keys.map((q) => [q.id, q.shown]))}`); }
       }
       await ctx.close();
     }
-    ok(good, 'the chart, Play, the round arrow and the whole screen\'s key stand in the field\'s row, after the field: one line, each key a square as tall as the field, at 360, 390, 448 and 1280 px, in each chart, and nothing is cut off; with the Surface in front the pattern\'s three are put away', `(${said.filter((t) => /keys of/.test(t)).join('; ')}${good ? '' : '; ' + said.filter((t) => !/keys of|over the/.test(t)).join('; ')})`);
+    ok(good, 'Play, the round arrow and the whole screen\'s key stand in the field\'s row, after the field (the chart\'s key stood there too till his note of Mon 7 Dec 2026, 11:29): one line, each key a square as tall as the field, at 360, 390, 448 and 1280 px, in each chart, and nothing is cut off; with the Surface in front the pattern\'s two are put away', `(${said.filter((t) => /keys of/.test(t)).join('; ')}${good ? '' : '; ' + said.filter((t) => !/keys of|over the/.test(t)).join('; ')})`);
     ok(clear, 'no key lies on the picture: its top, where the half-plane has the far end of the pattern, is the pattern alone, in each chart at each width', clear ? '' : `(${said.filter((t) => /over the/.test(t)).join('; ')})`);
   }
 
@@ -11029,7 +11047,7 @@ section('his note of Sat 5 Dec 2026, 15:14: four keys beside the field on a narr
   const rowOf = (pg) => pg.evaluate(() => {
     const box = (el) => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return { x: r.left, y: r.top, w: r.width, h: r.height, shown: r.width > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' }; };
     const seg = document.querySelector('#ctrl-bar .seg'), inp = document.getElementById('custom-in'), book = document.querySelector('#ctrl-bar .field-key');
-    const keys = ['chart-btn', 'go2', 'reset2', 'full-btn'].map((id) => ({ id, ...box(document.getElementById(id)) }));
+    const keys = ['go2', 'reset2', 'full-btn'].map((id) => ({ id, ...box(document.getElementById(id)) }));
     const cs = getComputedStyle(inp);
     return { keys, field: box(document.querySelector('#ctrl-bar .custom-field')), seg: box(seg), fits: seg.scrollWidth <= seg.clientWidth + 0.5, right: seg.getBoundingClientRect().right, vw: innerWidth, wide: document.documentElement.scrollWidth, win: box(document.getElementById('win')), bar: box(document.querySelector('.win-bar')), info: box(document.getElementById('info-btn')), text: inp.clientWidth, need: (() => { const g = document.createElement('canvas').getContext('2d'); g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; return g.measureText('∗532').width; })(), book: book ? box(book) : null, value: inp.value };
   });
@@ -11055,18 +11073,18 @@ section('his note of Sat 5 Dec 2026, 15:14: four keys beside the field on a narr
       await ctx.close();
     }
   }
-  ok(good, 'on a phone 314 to 344 px wide the chart\'s key, Play, the round arrow and the whole screen\'s key all stand beside the field, in one line, each 46 px square; the field has given way to them (90 px at the least: room for four signs, and its book), and nothing runs off the screen: a sphere and a hyperbolic surface (his note of 15:14)', `(${said.filter((t) => /the field \d+ px$/.test(t)).join('; ')}${good ? '' : '; ' + said.filter((t) => !/the field \d+ px$/.test(t)).join('; ')})`);
+  ok(good, 'on a phone 314 to 344 px wide Play, the round arrow and the whole screen\'s key all stand beside the field, in one line, each 46 px square; the field has room (90 px at the least: four signs, and its book), and nothing runs off the screen: a sphere and a hyperbolic surface (his note of 15:14)', `(${said.filter((t) => /the field \d+ px$/.test(t)).join('; ')}${good ? '' : '; ' + said.filter((t) => !/the field \d+ px$/.test(t)).join('; ')})`);
   // (where there was room before, nothing has changed: the field is as wide as it was)
   {
     const got = [];
-    for (const [w, h, want] of [[360, 740, 136], [390, 844, 162], [412, 915, 184]]) {
+    for (const [w, h, want] of [[360, 740, 187], [390, 844, 214], [412, 915, 236]]) {
       const { ctx, page: P } = await open({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=*532', true, true);
       await rest(P);
       const r = await rowOf(P);
       got.push([w, Math.round(r.field.w), want, r.seg.h < 50]);
       await ctx.close();
     }
-    ok(got.every(([, fw, want, one]) => one && Math.abs(fw - want) <= 1), 'on a phone 360 px wide and wider the row is as it was: the field as wide as before, the four keys beside it', `(${got.map(([w, fw]) => `${w} px: the field ${fw} px`).join('; ')})`);
+    ok(got.every(([, fw, want, one]) => one && Math.abs(fw - want) <= 1), 'on a phone 360 px wide and wider the row is one line: the three keys beside the field, which has the room the chart\'s key left (51 px more than before)', `(${got.map(([w, fw]) => `${w} px: the field ${fw} px`).join('; ')})`);
   }
   // (and with the row in one line at 320 px, the picture and its bar no longer stand higher under the Surface: the ⓘ
   // is where it was on the screen)
@@ -14975,7 +14993,7 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
   const r1 = (x) => Math.round(x);
   const boxSays = (b) => (b ? `${r1(b[0])},${r1(b[1])} to ${r1(b[2])},${r1(b[3])}` : 'none');
   const PHONE = (w, h) => ({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
-  const HEAD = (n) => `${n} views of the pattern. Tap one here, or step through them with the key at the top.`;
+  const HEAD = (n) => `${n} views of the pattern. Tap one to put it in front.`;
 
   // 1. a desk, 333 in the chainmail (a drag slides the picture there; in the Jets, as the page opens, it paints)
   {
@@ -14984,7 +15002,7 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     let g = await look(P);
     const kb = g.key.box;
     ok(g.key.shown && g.key.svg && g.key.text === '' && kb[2] - kb[0] >= 36 && kb[3] - kb[1] >= 36 && g.marks && kb[0] >= g.marks[2] - 0.5 && kb[2] <= g.info[0] + 0.5 && kb[1] >= g.bar[1] - 0.5 && kb[3] <= g.bar[3] + 0.5 && g.bar[2] - g.info[2] < 12
-      && g.hidden && !g.open && g.key.expanded === 'false' && g.key.controls === 'views-note' && g.key.label === 'The views of the pattern: what each one shows' && g.key.title === 'What the views are',
+      && g.hidden && !g.open && g.key.expanded === 'false' && g.key.controls === 'views-note' && g.key.label === 'The views of the pattern: choose one, and read what each shows' && g.key.title === 'The views of the pattern: choose one',
     'a question mark stands in the bar under the picture, after the marks\' key and before the ⓘ, which is still the last; it is as large as they are, a drawing with no word, with its name for a reader; its note is put away',
     `(the key ${boxSays(kb)}; "${g.key.label}")`);
 
@@ -14996,7 +15014,7 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     'a press opens its note: "Three views of the pattern", and a row for each with its name and what it shows, all three to be read at once (his words: "for wallpaper groups, there is now three different views, and I\'m not sure what they are")',
     `("${g.head}"; ${g.rows.map((r) => r.name).join(', ')})`);
     ok(g.rows.every((r) => r.pic && r.pic === g.keyPics[r.id] && r.picW >= 20) && new Set(g.rows.map((r) => r.pic)).size === 3 && ticked(g) === 'plane' && g.now === 'plane' && g.chart === 'plane',
-      'each row carries the drawing the key at the top shows for that view, and the view in front is the one ticked', `(ticked: ${ticked(g)}; the drawings are ${g.rows.map((r) => r1(r.picW)).join(', ')} px wide)`);
+      'each row carries its view\'s own drawing, and the view in front is the one ticked', `(ticked: ${ticked(g)}; the drawings are ${g.rows.map((r) => r1(r.picW)).join(', ')} px wide)`);
     {
       const n = g.note, area = (n[2] - n[0]) * (n[3] - n[1]), pic = (g.slot[2] - g.slot[0]) * (g.slot[3] - g.slot[1]);
       ok(n[3] <= g.foot[1] + 0.5 && n[1] >= 0 && n[0] >= g.slot[0] && n[2] <= g.slot[2] + 0.5 && n[2] - n[0] <= 421 && area < 0.35 * pic && g.drop === '' && g.sw <= g.vw + 1,
@@ -15010,12 +15028,12 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     await P.click('.views-row[data-view="proj"]'); await rest(P);
     g = await look(P);
     ok(g.open && g.chart === 'proj' && g.chartKey === 'proj' && /(^|&)chart=proj(&|$)/.test(g.address) && ticked(g) === 'proj' && /^Chart: Projective disc\./.test(g.chartLabel),
-      'a row puts its view in front: the picture is the projective disc, the key at the top shows it and the address says it; the note stays, and its tick is on that row', `(${g.address})`);
-    // the key at the top goes through the rows in their order, and the tick follows it
+      'a row puts its view in front: the picture is the projective disc, the page\'s record of the view and the address say it; the note stays, and its tick is on that row', `(${g.address})`);
+    // stepped on by the page (as the key at the top did till Mon 7 Dec 2026), the views go in the rows' order, and the tick follows
     {
       const seq = [];
-      for (let i = 0; i < 3; i++) { await P.click('#chart-btn'); await rest(P); const q = await look(P); seq.push(q.chart + ':' + ticked(q) + ':' + (q.open ? 'up' : 'away')); }
-      ok(seq.join(' ') === 'riemann:riemann:up plane:plane:up proj:proj:up', 'the key at the top goes on through the views in the rows\' order, the note stays up meanwhile and its tick follows the key', `(${seq.join(' ')})`);
+      for (let i = 0; i < 3; i++) { await P.evaluate(() => window.fn.nextView()); await rest(P); const q = await look(P); seq.push(q.chart + ':' + ticked(q) + ':' + (q.open ? 'up' : 'away')); }
+      ok(seq.join(' ') === 'riemann:riemann:up plane:plane:up proj:proj:up', 'stepped on by the page, the views go in the rows\' order, the note stays up meanwhile and its tick follows', `(${seq.join(' ')})`);
     }
     // a drag on the picture leaves the note; the row in front does not take the picture home; a tap on the picture puts the note away
     {
@@ -15138,31 +15156,31 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     await rest(P);
     await P.click('#views-key'); await opened(P);
     const g = await look(P), want = VIEWS.VIEW_SAYS[family];
-    // (the key at the top, pressed as many times as there are views: the order it goes in, and what it calls each)
+    // (the page's step to the next view, as many times as there are views: the order it goes in, and what it calls each)
     const seq = [], said = [];
-    for (let i = 0; i < ids.length; i++) { await P.click('#chart-btn'); await rest(P); const q = await look(P); seq.push(q.chart); said.push((/^Chart: (.*?)\. Press/.exec(q.chartLabel) || [])[1] || ''); if (ticked(q) !== q.chart || !q.open) seq.push('!tick'); }
+    for (let i = 0; i < ids.length; i++) { await P.evaluate(() => window.fn.nextView()); await rest(P); const q = await look(P); seq.push(q.chart); said.push((/^Chart: (.*?)\. Press/.exec(q.chartLabel) || [])[1] || ''); if (ticked(q) !== q.chart || !q.open) seq.push('!tick'); }
     const i0 = ids.indexOf(g.now), turn = ids.map((_, i) => ids[(i0 + 1 + i) % ids.length]), names2 = turn.map((id) => names[ids.indexOf(id)]);
     // (a frieze's flat view is drawn as a strip on the key)
     const picOf = (id) => g.keyPics[family === 'frieze' && id === 'plane' ? 'strip' : id];
     ok(g.family === family && g.rows.map((r) => r.id).join() === ids.join() && g.rows.map((r) => r.name).join('|') === names.join('|') && g.rows.every((r) => r.says === want[r.id] && r.saysPainted && r.pic && r.pic === picOf(r.id))
       && new Set(g.rows.map((r) => r.pic)).size === ids.length && g.head === HEAD(count) && ticked(g) === g.now && g.now === g.chart && i0 >= 0 && seq.join() === turn.join() && said.join('|') === names2.join('|')
       && g.note[1] >= 0 && g.note[3] <= g.foot[1] + 0.5,
-    `${sig}: ${count.toLowerCase()} views, the ones its key goes through and in that order (${ids.join(', ')}), under the names the key says, each with the key's drawing and its own sentence; the one the page opens in is ticked`,
-    `(opens in ${g.now}; the key went ${seq.join(', ')} and said ${said.join(', ')})`);
+    `${sig}: ${count.toLowerCase()} views, in the order the page steps through them (${ids.join(', ')}), under the page's names for them, each with its drawing and its own sentence; the one the page opens in is ticked`,
+    `(opens in ${g.now}; the steps went ${seq.join(', ')}, named ${said.join(', ')})`);
     await ctx.close();
   }
 
-  // 3. a bad orbifold has no pattern and no views: the question mark is away, as the key at the top is
+  // 3. a bad orbifold has no pattern and no views: the question mark is away
   {
     const { ctx, page: P } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=333');
     await rest(P);
     await P.click('#views-key'); await opened(P);
     await P.evaluate(() => { location.hash = 'k=23'; }); await P.waitForFunction(() => window.fn.state().kind === 'B'); await waitFrames(P, 3);
-    const b = await look(P), keyAway = await P.evaluate(() => getComputedStyle(document.getElementById('chart-btn')).display === 'none' || document.getElementById('chart-btn').getClientRects().length === 0);
+    const b = await look(P), keyAway = await P.evaluate(() => document.getElementById('views-key').disabled || document.getElementById('chart-btn').getClientRects().length === 0);
     await P.evaluate(() => { location.hash = 'k=2222'; }); await P.waitForFunction(() => window.fn.state().kind === 'E'); await rest(P);
     const e = await look(P);
     ok(b.kind === 'B' && !b.key.shown && keyAway && !b.open && b.hidden && b.family === null && e.key.shown && !e.open && e.hidden,
-      'a bad orbifold (23) has no pattern and so no views: the question mark is away, as the key at the top is, and a note that was up is put away; on the next surface the question mark is back, its note still away');
+      'a bad orbifold (23) has no pattern and so no views: the question mark is away, and a note that was up is put away; on the next surface the question mark is back, its note still away');
     // (typed, a bad orbifold stays on the Pattern while the field is typed in: 237 passes 23 on its way. By the
     // keyboard alone the note is still up then: a press on the field would have put it away by itself)
     await P.click('#views-key'); await opened(P);
@@ -15170,7 +15188,7 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     await P.focus('#custom-in'); await P.keyboard.type('23'); await P.waitForFunction(() => window.fn.state().kind === 'B'); await waitFrames(P, 3);
     const t = await look(P);
     ok(t0.open && t.kind === 'B' && t.main === 'pattern' && !t.open && t.hidden && !t.key.shown && t.key.expanded === 'false',
-      'typed into the field by the keyboard with the note up, 23 stays on the Pattern while it is typed: the note is put away there too, and the question mark is away with the key at the top', `(${t.kind} on the ${t.main}; the note ${t.open ? 'up' : 'away'}; the question mark ${t.key.shown ? 'shown' : 'away'})`);
+      'typed into the field by the keyboard with the note up, 23 stays on the Pattern while it is typed: the note is put away there too, and the question mark is away', `(${t.kind} on the ${t.main}; the note ${t.open ? 'up' : 'away'}; the question mark ${t.key.shown ? 'shown' : 'away'})`);
     await ctx.close();
   }
 
@@ -15185,7 +15203,7 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     const strip = g.rows.length === 3 && Math.max(...tops) - Math.min(...tops) < 1 && g.rows.every((r) => r.box[2] - r.box[0] >= 43.5 && r.box[3] - r.box[1] >= 43.5 && !r.saysPainted && !r.namePainted && r.words === r.name + r.says && r.pic === g.keyPics[r.id])
       && g.rows[0].box[2] <= g.rows[1].box[0] && g.rows[1].box[2] <= g.rows[2].box[0] && g.nowPainted[0] && g.nowPainted[1] && g.nowName === 'Flat plane' && g.nowSays === want.plane && ticked(g) === 'plane';
     ok(strip && g.flip === 'flow' && g.drop === '' && Math.abs(n[1] - g.bar[3]) <= 1 && Math.abs(n[0] - g.bar[0]) <= 1 && Math.abs(n[2] - g.bar[2]) <= 1 && n[3] <= g.win[3] + 0.5 && n[1] >= g.slot[3] && g.inner[0] <= g.inner[1] + 1 && g.sw <= g.vw + 1,
-      `a phone of ${w} by ${h}: the note is one strip, a drawer of the bar: right under it, as wide as it is, inside the picture's window. The three views are keys in a row, each the key's drawing and large enough for a thumb, and beside and under them the name of the view in front and what it shows`,
+      `a phone of ${w} by ${h}: the note is one strip, a drawer of the bar: right under it, as wide as it is, inside the picture's window. The three views are keys in a row, each its view's drawing and large enough for a thumb, and beside and under them the name of the view in front and what it shows`,
       `(the drawer ${boxSays(n)}; the bar ends at ${r1(g.bar[3])})`);
     // (the page is slid up by what the screen is short of; where the screen cannot hold the picture, the bar and the
     //  drawer at once, the top of the picture makes way by what is missing and no more)
@@ -15727,6 +15745,49 @@ section('his notes of Sun 6 Dec 2026, 15:59 and 16:10: a pull down puts the book
   ok(clicked && inBag.down === 0 && inBag.up > 0, 'a desk: the arrow puts the book away at a click; in an open bag its place is the key Up\'s, and it is not shown', `(the arrow ${inBag.down} px wide, Up ${inBag.up.toFixed(0)})`);
   await ctx.close();
 }, 15);
+
+section('his note of Mon 7 Dec 2026, 11:29: the views are chosen with the question mark under the picture; the key at the top that stepped through them is gone', async () => {
+  const look = (pg) => pg.evaluate(() => {
+    const $ = (id) => document.getElementById(id), seen = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+    const row = [...document.querySelectorAll('#ctrl-bar .seg button')].filter(seen).map((b) => b.id);
+    const store = $('chart-btn'), k = $('views-key'), f = document.querySelector('#ctrl-bar .custom-field').getBoundingClientRect(), v = window.fn.views();
+    const tabbable = [...document.querySelectorAll('button, [tabindex]')].filter((e) => seen(e) && e.tabIndex >= 0 && !e.disabled).map((e) => e.id);
+    return { row, storeTag: store ? store.tagName : '', storeSeen: seen(store), storeIn: tabbable.includes('chart-btn'), pics: store ? store.querySelectorAll('svg.ic-chart').length : 0, key: seen(k) && !k.disabled, label: k.getAttribute('aria-label'), title: k.title, field: f.width, wide: document.documentElement.scrollWidth - window.innerWidth, open: v.open, head: v.head, rows: v.rows.map((r) => r.id).join(), now: v.now, chart: window.fn.state().chart, address: window.fn.state().address };
+  });
+  const up = (pg) => pg.waitForFunction(() => { const v = window.fn.views(); return v.open && !v.sliding; }, null, { timeout: 4000 }).catch(() => null);
+  for (const [name, view, sig, ids, fieldMin] of [
+    ['a desk', { viewport: { width: 1280, height: 860 } }, '333', 'plane,proj,riemann', 200],
+    ['a phone of 390 by 844', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, '3333', 'disc,uhp,klein', 210],
+    ['a phone of 320 by 720', { viewport: { width: 320, height: 720 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, '532', 'globe,stereo,peirce', 140],
+  ]) {
+    const { ctx, page: P } = await open(view, 'k=' + sig + '&print=chain', true, true);
+    await rest(P);
+    const a = await look(P);
+    ok(a.row.join() === 'famous-key,go2,reset2,full-btn' && !a.storeSeen && !a.storeIn && a.storeTag === 'SPAN' && a.pics >= 12 && a.field >= fieldMin && a.wide <= 0,
+      `${name}, ${sig}: the field's row holds the book's key, Play, the round arrow and the whole screen's key, and no key for the views ("get rid of the view choice at the top"); the views' drawings are kept out of sight, where no key of the keyboard reaches them; the field has the room`,
+      `(the row: ${a.row.join(' ')}; the field ${Math.round(a.field)} px; ${a.pics} drawings kept)`);
+    ok(a.key && /choose one/.test(a.label) && /choose one/.test(a.title) && !a.open, `${name}: the question mark under the picture is there, and its name says that a view is chosen with it`, `("${a.label}")`);
+    if (view.hasTouch) await P.tap('#views-key'); else await P.click('#views-key');
+    await up(P); await waitFrames(P, 4);
+    const b = await look(P), second = ids.split(',')[1];
+    if (view.hasTouch) await P.tap(`#views-rows .views-row[data-view="${second}"]`); else await P.click(`#views-rows .views-row[data-view="${second}"]`);
+    await rest(P);
+    const c = await look(P);
+    ok(b.open && b.rows === ids && /^Three views of the pattern\. Tap one to put it in front\.$/.test(b.head.replace(/\s+/g, ' ').trim()) && !/at the top/.test(b.head) && c.chart === second && c.now === second && c.open && new RegExp('(^|&)chart=' + second + '(&|$)').test(c.address),
+      `${name}: a press opens the views (${ids.replace(/,/g, ', ')}); its first line says what a tap does and names no key at the top; a tap on the second puts it in front, and the address says so`,
+      `("${b.head.replace(/\s+/g, ' ').trim()}"; ${c.chart})`);
+    await ctx.close();
+  }
+  // (the simplified page has the same row)
+  if (simpleUrl) {
+    const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const Sm = await cx.newPage();
+    await Sm.goto(simpleUrl, { waitUntil: 'load' }); await Sm.waitForFunction(() => window.fn && window.fn.state); await waitFrames(Sm, 2);
+    const s = await Sm.evaluate(() => { const seen = (e) => !!e && e.getClientRects().length > 0; return { store: seen(document.getElementById('chart-btn')), key: seen(document.getElementById('views-key')) }; });
+    ok(!s.store, 'the simplified page has no key for the views at the top either', `(the question mark under the picture: ${s.key ? 'there' : 'not on that page'})`);
+    await cx.close();
+  }
+}, 8);
 
 section('dark', async () => {
   const { ctx, page } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=2345');

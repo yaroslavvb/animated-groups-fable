@@ -11103,8 +11103,54 @@ The whole suite, on the mini, on top of main `84878858` (the other session's pus
 
 Not tried: his phone and his iPad in hand; Safari and WebKit (the mask is written with its `-webkit-` name too).
 
+**Live,** as commit `96dc265a` (Mon 7 Dec 2026, pushed at 12:44). The other session pushed on top of it three
+minutes later (`d652cb49`), and GitHub Pages served that build, which holds this one's change: against the Pages
+address the section of the pull down passed 19 of 19. Spacesheep, put on top of `cbbaa251d03e`, read back the same
+as this commit's build.
+
+## The views are chosen under the picture (Mon 7 Dec 2026)
+
+> I actually like the question mark button at the bottom. It should be the default switcher for the view. So you
+> can just get rid of the view choice at the top and move it to the bottom ... just use the current functionality
+> by the question mark button to select the view, and keep it at the bottom.
+
+(His note of Mon 7 Dec 2026, 11:29, spoken.)
+
+**What is built.**
+
+- **The key at the top that stepped through the views is gone.** The field's row holds the field, Play, the round
+  arrow and the whole screen's key. On a phone the field has the room the key left: 214 px at 390 px wide, where
+  it had 162.
+- **The question mark under the picture is the one place a view is chosen,** as it already could be: a press
+  opens the views of the surface on the page, a tap on one puts it in front, and the note stays so that the next
+  can be tried. Its name for a reader now says so ("choose one, and read what each shows"), and the note's first
+  line says "Tap one to put it in front" where it spoke of the key at the top.
+- The views' drawings are the ones the key had. They are kept in the page out of sight (`#chart-btn`, now a
+  hidden `span`), and the note copies them from there. `fn.nextView()` steps to the next view, for the checks.
+- Addresses are as they were: `chart=` says the view.
+
+### Choices of mine he has not judged
+
+- The key is still a question mark. It does not show which view is in front; the note's tick does, once open.
+- On a phone the key is 38 px, as the bar's other keys are. The key at the top was 46 px, made so after he found
+  it "kind of hard to click". The views' own keys in the note are 44 px.
+- A view now takes two taps from a closed note (open, choose) where the old key took one; with the note open,
+  one.
+
+### Checks
+
+`tools/check.mjs`: a new section of 10 checks (a desk, a phone of 390 px and one of 320 px, each on a different
+kind of surface; the simplified page), with 4 wrong versions of the page, each refused. Of the older checks, 21 pressed the key at the top: they now call the
+page's step. 28 that measured it (where it stood, its size, whether it was shown, the row of four keys) failed
+on the first whole run and are rewritten for the key under the picture and the row of three; the drawings are
+measured in the note's rows.
+
+The whole suite, on the mini, on top of main `d652cb49`: `node --test`, 995 of 995; `tools/check.mjs`, 1713 of 1717, and 17 more that the mini cannot judge (frame timing). Four fail: the two checks of the group's marks that fail on main, and two of timing (the handle's cuffs; the blurred frame's tiers on oo∗∗) that fail under the whole suite's load and pass with their sections alone. The 120 Hz run was skipped, at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- The views' switcher (Mon 7 Dec 2026): the key stays a question mark; 38 px on a phone. The list is in that
+  section.
 - The sheets' pull down (Mon 7 Dec 2026): how far a pull must go, the arrow at the head of the kinds, how thin
   and how wide the info sheet's margins are. The list is in that section.
 - The signature's keypad on a touch screen (Mon 7 Dec 2026): the dimmed text in place of a selection, three

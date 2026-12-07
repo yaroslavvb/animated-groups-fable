@@ -589,6 +589,11 @@ html.no-topline .fps-row { display: none; }
 .ctrl-bar[data-dec="1"] .bar-key.go-on { display: none; }
 .ctrl-bar[data-kind="B"] .bar-key.go-on { display: none; }   /* (a bad orbifold has no pattern to slide) */
 .bar-key[hidden] { display: none; }
+/* (the key that stepped through the views is gone from the top row since his note of Mon 7 Dec 2026, 11:29: "I
+   actually like the question mark button at the bottom. It should be the default switcher for the view. So you can
+   just get rid of the view choice at the top". What stays of it is out of sight: the views' drawings, which the
+   note under the picture copies, and the name of the view in front.) */
+.chart-store { display: none !important; }
 .chart-cycle .ic-chart { display: none; }
 .chart-cycle[data-chart="disc"] .ic-disc, .chart-cycle[data-chart="uhp"] .ic-uhp, .chart-cycle[data-chart="klein"] .ic-klein, .chart-cycle[data-chart="globe"] .ic-globe, .chart-cycle[data-chart="stereo"] .ic-stereo, .chart-cycle[data-chart="peirce"] .ic-peirce, .chart-cycle[data-chart="plane"] .ic-plane, .chart-cycle[data-chart="proj"] .ic-proj, .chart-cycle[data-chart="riemann"] .ic-riemann, .chart-cycle[data-chart="ring"] .ic-ring, .chart-cycle[data-chart="logpolar"] .ic-logpolar { display: block; }
 /* (a frieze's flat chart is a strip, and has the strip's icon: the same cells as its ring's, in a row) */

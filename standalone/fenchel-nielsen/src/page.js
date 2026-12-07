@@ -1158,6 +1158,8 @@ const activeEuclidGeom = () => {
 const syncLockY = () => {
   disc.lockY = isFrieze(m) && activeEuclidChart() === 'plane';
 };
+// (Till his note of Mon 7 Dec 2026, 11:29, the chart was one key at the top left of the pattern, and a tap went on
+// to the next. The views are now chosen in the note under the picture alone; this element holds their drawings.)
 // The chart is one icon at the top left of the pattern: it shows the chart that is up, and a tap goes on to the next
 // (his note, Thu 3 Dec 2026: "instead of a drop-down ... it should be icons, and as I click through them, it cycles
 // through the different visualization types"). Until then three words stood there in a bar.
@@ -1185,7 +1187,8 @@ const nextSphereChart = (kind) => SPHERE_CHARTS[(SPHERE_CHARTS.indexOf(kind) + 1
 // through them, and a touch screen shows no tooltip. The question mark stands under the picture, beside the ⓘ, while
 // the pattern is on the screen. Its note lists the views this surface has, in that key's order, each with the key's
 // own drawing of it. A row puts its view in front and the note stays, so that the views can be gone through with
-// what is said of them beside the picture; the key at the top does the same, and the tick follows it. A drag
+// what is said of them beside the picture. (Till his note of Mon 7 Dec 2026, 11:29, a key at the top stepped
+// through them as well; the note is now the one place the view is chosen.) A drag
 // leaves the note up as well (on the picture it slides or turns the view that is being read about; elsewhere a
 // finger's drag scrolls the page); a tap anywhere else puts it away.
 const viewsKey = $('views-key'), viewsNote = $('views-note'), viewsHeadEl = $('views-head'), viewsRowsEl = $('views-rows');
@@ -1234,10 +1237,9 @@ function syncViewsNote() {
     }
     if (had) { const on = viewsRowsEl.querySelector('[data-view="' + v.now + '"]') || viewsRowsEl.firstElementChild; if (on) { try { on.focus({ preventScroll: true }); } catch { /* no matter */ } } }
   }
-  // (the first line: how many, and which key goes through them; the key's drawing is the one it shows now)
+  // (the first line: how many, and what a tap does)
   viewsHeadEl.textContent = '';
-  const pic = viewPic(v.family, v.now), kp = mk('span', 'views-keypic'); kp.setAttribute('aria-hidden', 'true'); if (pic) kp.append(pic);
-  viewsHeadEl.append(mk('b', '', viewsHead(rows.length)), '. Tap one here, or step through them with the key ', kp, ' at the top.');
+  viewsHeadEl.append(mk('b', '', viewsHead(rows.length)), '. Tap one to put it in front.');
   for (const b of viewsRowsEl.children) { const on = b.dataset.view === v.now; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
   // (a phone's strip: the name of the view in front and what it shows, beside and under the row of keys)
   const cur = rows.find((r) => r.now);
@@ -1760,7 +1762,8 @@ function setChart(kind, quiet = false) {
   if (skipLog) skipLog.onViewChange('chart');
   markViewSwitch();
 }
-if (chartBtn) chartBtn.addEventListener('click', () => setChart(m && m.kind === 'S' ? nextSphereChart(sphereChart) : m && m.kind === 'E' ? nextEuclidChart(activeEuclidChart(), euclidSubtype(m)) : nextChart(chartKind)));
+/** The view after the one in front, in the views' own order (round to the first after the last). */
+const stepView = () => setChart(m && m.kind === 'S' ? nextSphereChart(sphereChart) : m && m.kind === 'E' ? nextEuclidChart(activeEuclidChart(), euclidSubtype(m)) : nextChart(chartKind));
 // which picture is the main one (the tabs under the picture; the listeners are with theme(), below)
 const workEl = $('work'), slotMain = $('slot-main'), slotSmall = $('slot-small'), stage3El = $('c3').parentElement;
 const wideMq = workEl && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 900px)') : null;
@@ -6732,6 +6735,7 @@ registerApi({
   setMarks: (on) => setMarks(on),
   names: () => disc.names(),
   marks: () => disc.marks(),
+  nextView: () => stepView(),
   // (for the checks: the views' note as it stands)
   views: () => ({ open: viewsOpen, family: viewsNow().family, now: viewsNow().now, head: viewsHeadEl ? viewsHeadEl.textContent : '', rows: viewsRowsEl ? [...viewsRowsEl.children].map((b) => ({ id: b.dataset.view, name: (b.querySelector('.views-name') || {}).textContent || '', says: (b.querySelector('.views-says') || {}).textContent || '', on: b.getAttribute('aria-checked') === 'true', pic: !!b.querySelector('.views-ic svg') })) : [], drop: viewsNote ? (viewsNote.dataset.drop || '') : '', flip: viewsFlip(), sliding: viewsSlide !== 0, nowName: viewsNowName ? viewsNowName.textContent : '', nowSays: viewsNowSays ? viewsNowSays.textContent : '' }),
   marksShown: () => disc.marksShown(),

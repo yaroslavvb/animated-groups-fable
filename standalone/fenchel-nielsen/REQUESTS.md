@@ -3362,3 +3362,15 @@ down puts the sheets away".
 show what moves behind (20 px a side on a phone).
 
 → **Not tried:** his phone and iPad in hand; Safari.
+
+## Mon 7 Dec 2026, 11:29, his note: the question mark is the views' switcher; no view choice at the top
+
+> I actually like the question mark button at the bottom. It should be the default switcher for the view. So you
+> can just get rid of the view choice at the top and move it to the bottom ... just use the current functionality
+> by the question mark button to select the view, and keep it at the bottom.
+
+→ **Built** (Mon 7 Dec 2026). The key at the top that stepped through the views is gone; the question mark under
+the picture, with its note, is where a view is chosen. README, "The views are chosen under the picture".
+
+→ **His to judge:** that the key stays a question mark and does not show the view in front; its 38 px on a phone
+(the old key was 46).
