@@ -18,6 +18,8 @@ import { arcOn, traceDiscLine } from './arcs.js';
 import { chartGeom, projectInto, scaleAt as chartScaleAt, scaleMax, unproject, projectIdeal, markAngleChart, viewRadius, sightOf } from './chart.js';
 import { SPHERE_CHARTS, normSphereChart, sphereChartGeom, projectSphereInto, unprojectSphere, sphereScaleAt, s2ToPeirce, peirceVisibleTiles, peirceConformalScale, markAngleSphere, PEIRCE_K, PEIRCE_TILE } from './sphere-chart.js';
 import { createSphereDrawer } from './sphere-draw.js';
+import { EUCLID_CHARTS, normEuclidChart, defaultRiemannView, clampLpPanY, euclidChartGeom, unprojectEuclid, euclidScaleAt, euclidViewRadius } from './euclid-chart.js';
+import { createEuclidDrawer } from './euclid-draw.js';
 import { createChainGL } from './chain-gl.js';
 import { createDomainGLPass } from './domain-gl.js';
 import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
@@ -226,8 +228,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
   const textWidths = new Map();
   const uhpCollarInfoCache = new WeakMap();
-  const D = { canvas, kind: 'H', chart: 'disc', sphereChart: 'globe', peircePan: [0, 0], uhpAngle: 0, scaleE: 1, zoom: 1, cover: 0, cellScale: 1 };
+  const D = { canvas, kind: 'H', chart: 'disc', sphereChart: 'globe', peircePan: [0, 0], euclidChart: 'plane', euclidSubtype: 'wallpaper', riemannView: defaultRiemannView('wallpaper'), lpPanY: 0, uhpAngle: 0, scaleE: 1, zoom: 1, cover: 0, cellScale: 1 };
   const drawSphereProjected = createSphereDrawer();
+  const drawEuclidProjected = createEuclidDrawer();
   let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, RpxBase = 1, Rpx = 1;
   let rectLeft = 0, rectTop = 0, sizeDirty = true, rectDirty = true;
   /**
@@ -262,6 +265,25 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   const sphereGeom = () => sphereChartGeom(D.sphereChart, W, H, D.peircePan, D.zoom);
   D.sphereGeom = () => { ensureSize(); return sphereGeom(); };
   D.setPeircePan = (pan) => { D.peircePan = Array.isArray(pan) && pan.length >= 2 ? [pan[0] || 0, pan[1] || 0] : [0, 0]; };
+  D.setEuclidSubtype = (sub) => {
+    D.euclidSubtype = sub === 'rosette' || sub === 'frieze' ? sub : 'wallpaper';
+    D.euclidChart = normEuclidChart(D.euclidChart, D.euclidSubtype);
+    drawG = null;
+    c2RimKey = '';
+  };
+  D.setRiemannView = (R) => { if (Array.isArray(R) && R.length === 9) D.riemannView = R.slice(); };
+  D.setLpPanY = (y) => { D.lpPanY = clampLpPanY(y); };
+  D.euclidGeom = () => {
+    ensureSize();
+    return euclidChartGeom(D.euclidChart, W, H, {
+      subtype: D.euclidSubtype,
+      zoom: D.zoom,
+      scaleE: D.scaleE,
+      cellScale: D.cellScale,
+      riemannView: D.riemannView,
+      lpPanY: D.lpPanY,
+    });
+  };
   function syncUhpViewport(G0 = null) {
     if (D.chart === 'uhp' && W > 2 && H > 2) {
       const G = G0 || geom();
@@ -289,6 +311,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.setChart = (chart, uhpAngle = 0) => {
     if (SPHERE_CHARTS.includes(chart)) {
       D.sphereChart = chart;
+      return;
+    }
+    if (EUCLID_CHARTS.includes(chart)) {
+      D.euclidChart = normEuclidChart(chart, D.euclidSubtype);
+      drawG = null;
+      c2RimKey = '';
       return;
     }
     D.chart = chart === 'uhp' || chart === 'klein' ? chart : 'disc';
@@ -345,18 +373,30 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   /** The canvas may have moved on the page (the page says so when what stands above it changed its size): its place is read anew at its next use. */
   D.invalidateRect = () => { rectDirty = true; };
   /** How far out a scene is needed: to where a collar is about a pixel and a half across (the chart), or to the canvas's corners (the plane). */
-  D.radius = () => { ensureSize(); return D.kind === 'H' ? viewRadius(geom()) : D.kind === 'S' || D.kind === 'B' ? 2 : Math.hypot(W, H) / (2 * D.scaleE) + 0.5; };
+  D.radius = () => {
+    ensureSize();
+    if (D.kind === 'H') return viewRadius(geom());
+    if (D.kind === 'S' || D.kind === 'B') return 2;
+    if (D.kind === 'E' && D.euclidChart !== 'plane') return euclidViewRadius(D.euclidGeom());
+    return Math.hypot(W, H) / (2 * D.scaleE) + 0.5;
+  };
   D.toPoint = (x, y) => {
     ensureSize();
     if (D.kind === 'B') return null;
     if (D.kind === 'H') return unproject(geom(), x, y);
     if (D.kind === 'S') return unprojectSphere(sphereGeom(), x, y);
+    if (D.kind === 'E' && D.euclidChart !== 'plane') return unprojectEuclid(D.euclidGeom(), x, y);
     const u = (x - cx) / D.scaleE, v = -(y - cy) / D.scaleE;
     return { z: [u, v], p: [u, v, 1] };
   };
   let drawG = null;
   /** css pixels per unit of length at a point. */
-  const scaleAt = (p) => (D.kind === 'H' ? chartScaleAt(drawG || geom(), p) : D.kind === 'S' ? sphereScaleAt(sphereGeom(), p) : D.scaleE);
+  const scaleAt = (p) => {
+    if (D.kind === 'H') return chartScaleAt(drawG || geom(), p);
+    if (D.kind === 'S') return sphereScaleAt(sphereGeom(), p);
+    if (D.kind === 'E' && D.euclidChart !== 'plane') return euclidScaleAt(D.euclidGeom(), p);
+    return D.scaleE;
+  };
   D.unitAt = (p) => 1 / scaleAt(p);
   /** A band of the weave narrower than this where it is widest (px) is left out. */
   const BAND_MIN = 0.6;
@@ -417,10 +457,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     lastUsedRimOnly = false;
     D.kind = o.kind;
     commaStats = { round: 0, plain: 0, sizes: o.commas && o.commas.size ? Array.from(o.commas.size) : [] };
+    if (o.euclidSubtype !== undefined) D.setEuclidSubtype(o.euclidSubtype);
+    if (o.riemannView !== undefined) D.setRiemannView(o.riemannView);
+    if (o.lpPanY !== undefined) D.setLpPanY(o.lpPanY);
     if (o.chart !== undefined) {
       if (SPHERE_CHARTS.includes(o.chart)) D.sphereChart = o.chart;
+      else if (o.kind === 'E' && EUCLID_CHARTS.includes(o.chart)) D.euclidChart = normEuclidChart(o.chart, D.euclidSubtype);
       else D.chart = o.chart === 'uhp' || o.chart === 'klein' ? o.chart : 'disc';
     }
+    if (o.euclidChart !== undefined) D.euclidChart = normEuclidChart(o.euclidChart, D.euclidSubtype);
     if (o.sphereChart !== undefined) D.sphereChart = normSphereChart(o.sphereChart);
     if (o.peircePan !== undefined) D.setPeircePan(o.peircePan);
     if (o.uhpAngle !== undefined) D.uhpAngle = Number.isFinite(o.uhpAngle) ? o.uhpAngle : 0;
@@ -1311,6 +1356,121 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const idealShown = !marksOff ? sc.ideal || null : chosen && sc.ideal ? sc.ideal.filter((c) => selC.has(c.f)) : null;
     shownRef = { off: marksOff, cones: conesShown, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown };
     const RIB = o.ribbon || 0.075;
+    if (o.kind === 'E' && D.euclidChart !== 'plane') {
+      tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;
+      const Ge = D.euclidGeom();
+      const hasAnyWeaveE = !!(o.weave && o.weave.length);
+      const hasAnyCollarE = !!(o.collar && o.collar.length);
+      const viewE = o.view || (o.model && o.model.st && o.model.st.view) || (sc && sc.view) || null;
+      let drewProjGL = false;
+      if (!isFluid && !over && !hasAnyWeaveE && (!hasAnyCollarE || canUseChainGL(o.collar, true, true)) && o.useDomainGL !== false) {
+        ensureDomainGLPass();
+        if (domainGLPass && domainGLPass.canRender && domainGLPass.render) {
+          const domProbe = buildDomOpts(o, {
+            W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', ground, edge, dark, ribbon: RIB,
+            byF, rims: sc.rims, colors: o.colors, selC, selK, n,
+            motion: o.motion || null, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
+            funnels: null, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: null,
+            orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
+            gap: o.gap || 0.5, levelGap: o.levelGap || 0,
+            chart: D.euclidChart, euclidChart: D.euclidChart, euclidSubtype: D.euclidSubtype,
+            riemannView: D.riemannView, lpPanY: D.lpPanY, cellScale: D.cellScale,
+            uhpAngle: 0, lod, drsTier, sceneR: o.sceneR || 0, captureSharp: !!o.captureSharp,
+          });
+          if (domainGLPass.canRender(domProbe)) {
+            const wPx = Math.max(2, Math.round(W * dpr));
+            const hPx = Math.max(2, Math.round(H * dpr));
+            if (chainGL && chainGL.canvas && (chainGL.canvas.width !== wPx || chainGL.canvas.height !== hPx)) {
+              chainGL.canvas.width = wPx;
+              chainGL.canvas.height = hPx;
+            }
+            const domRes = domainGLPass.render(domProbe);
+            if (domRes && domRes.rendered) {
+              drewProjGL = true;
+              lastDomainOpts = domProbe;
+              lastDomainInfo = domRes;
+              if (chainGL && chainGL.invalidateSharpAnchor) chainGL.invalidateSharpAnchor();
+              if (chainGL && chainGL.setVisible) chainGL.setVisible(true);
+              const glCones = !!domRes.drewCones;
+              const glLines = !!(domRes.drewLines || domRes.drewOverlay);
+              const glSegs = !!(domRes.drewSegs || domRes.drewOverlay);
+              const hasNames = !!(o.names && o.names.some(Boolean));
+              const hasPreview = !!(o.preview && o.preview.a);
+              const hasRing = !!(o.orders && o.orders.some(isRingOrder)) && conesShown.length > 0;
+              const needRim = D.euclidChart === 'proj' || D.euclidChart === 'riemann';
+              if (glCones && glLines && glSegs && !hasNames && !hasPreview && !hasRing && !(marksOff && chosen)) {
+                const rimKey = `E|${D.euclidChart}|${W}|${H}|${dpr}|${dark}|${D.zoom.toFixed(4)}`;
+                if (c2RimKey !== rimKey) {
+                  baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                  baseCtx.clearRect(0, 0, W, H);
+                  if (needRim) {
+                    baseCtx.beginPath();
+                    baseCtx.arc(cx, cy, Rpx, 0, TAU);
+                    baseCtx.lineWidth = 1.3;
+                    baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87';
+                    baseCtx.stroke();
+                  }
+                  c2RimKey = rimKey;
+                }
+                if (o.commas && o.commas.polys) {
+                  commaStats.round = o.commas.polys.reduce((s, p) => s + (p ? p.length : 0), 0);
+                  commaStats.plain = 0;
+                }
+                lastPatScale = 1.0;
+                lastUsedRimOnly = false;
+                return;
+              }
+              c2RimKey = '';
+              lastPatScale = 1.0;
+              baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+              baseCtx.clearRect(0, 0, W, H);
+              ctx = baseCtx;
+              drawEuclidProjected(ctx, {
+                W, H, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, dark, ground, edge, ink,
+                mirrorInk: o.mirrorInk || null, ribbon: RIB,
+                euclidGeom: Ge, euclidChart: D.euclidChart, euclidSubtype: D.euclidSubtype,
+                view: viewE, scene: sc, byF, n, colors: o.colors, orders: o.orders || null,
+                markUnit: o.markUnit || null, selC, selK, mark: o.mark || null, marksOff,
+                conesShown, linesShown, segsShown, glidesShown,
+                collar: o.collar || NONE, commas: o.commas || null, weave: o.weave || null, woven: !!o.woven,
+                names: o.names || null, over, isFluid: false, overlayOnly: true,
+                glDrewCones: glCones, glDrewLines: glLines, glDrewSegs: glSegs,
+                preview: o.preview || null, cutInk: o.cutInk || null,
+                levelGap: o.levelGap || 0, lod,
+                subdivideE2, roundKeep, roundOutline, COMMA_ROUND_PX,
+                markStats, commaStats,
+              });
+              return;
+            }
+          }
+        }
+      }
+      if (!drewProjGL) {
+        lastDomainOpts = null;
+        lastDomainInfo = null;
+        if (chainGL) chainGL.setVisible(false);
+        c2RimKey = '';
+        lastPatScale = 1.0;
+        baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        baseCtx.clearRect(0, 0, W, H);
+        ctx = baseCtx;
+        drawEuclidProjected(ctx, {
+          W, H, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, dark, ground, edge, ink,
+          mirrorInk: o.mirrorInk || null, ribbon: RIB,
+          euclidGeom: Ge, euclidChart: D.euclidChart, euclidSubtype: D.euclidSubtype,
+          view: viewE, scene: sc, byF, n, colors: o.colors, orders: o.orders || null,
+          markUnit: o.markUnit || null, selC, selK, mark: o.mark || null, marksOff,
+          conesShown, linesShown, segsShown, glidesShown,
+          collar: o.collar || NONE, commas: o.commas || null, weave: o.weave || null, woven: !!o.woven,
+          names: o.names || null, over, isFluid, overlayOnly: false,
+          preview: o.preview || null, cutInk: o.cutInk || null,
+          levelGap: o.levelGap || 0, lod,
+          subdivideE2, roundKeep, roundOutline, COMMA_ROUND_PX,
+          markStats, commaStats,
+        });
+        return;
+      }
+    }
     const MARK_SHAPE_MIN = 1.6;          // (px: a mark smaller than this is a dot)
     let usedGL = false;
     let glWeave = false;
@@ -3253,6 +3413,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       getCy: () => cy,
       geom,
       sphereGeom,
+      euclidGeom: () => D.euclidGeom(),
       scaleAt,
     },
     { onTap, onPan, onPanEnd, onReset, onMotion, onTurn, onZoom, isWheelZoomKey, isPainting, onPaintStart, onPaintMove, onPaintEnd },
@@ -3349,20 +3510,22 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     ensureSize();
     const G = D.kind === 'H' ? geom() : null;
     const Gs = D.kind === 'S' ? sphereGeom() : null;
+    const Ge = D.kind === 'E' && D.euclidChart !== 'plane' ? D.euclidGeom() : null;
     return {
       kind: D.kind,
-      chart: D.kind === 'S' ? D.sphereChart : D.chart,
+      chart: D.kind === 'S' ? D.sphereChart : D.kind === 'E' ? D.euclidChart : D.chart,
       W,
       H,
       zoom: D.zoom,
-      originScale: G ? G.originScale : Gs ? Gs.originScale : D.scaleE,
+      originScale: G ? G.originScale : Gs ? Gs.originScale : Ge ? Ge.originScale : D.scaleE,
       scaleE: D.scaleE,
       Rpx,
       cx,
       cy,
       geom: G,
       sphereGeom: Gs,
-      scaleAt: (p) => (G ? chartScaleAt(G, p) : Gs ? sphereScaleAt(Gs, p) : D.scaleE),
+      euclidGeom: Ge,
+      scaleAt: (p) => (G ? chartScaleAt(G, p) : Gs ? sphereScaleAt(Gs, p) : Ge ? euclidScaleAt(Ge, p) : D.scaleE),
       targetPx: Math.max(11, Math.min(20, 0.028 * Math.min(W, H))),
     };
   };

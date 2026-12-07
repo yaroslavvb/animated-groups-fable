@@ -14,7 +14,7 @@ export const SHIFT_TURN = Math.PI / 520, SHIFT_REST = 180;
 export function attachPatternGestures(
   canvas,
   D,
-  { getRect, getWheelRect, invalidateRect, getRpx, getCx, getCy, geom, sphereGeom = null, scaleAt },
+  { getRect, getWheelRect, invalidateRect, getRpx, getCx, getCy, geom, sphereGeom = null, euclidGeom = null, scaleAt },
   {
     onTap = () => {},
     onPan = () => {},
@@ -358,13 +358,46 @@ export function attachPatternGestures(
   const wayEnds = () => { way.steps.length = 0; way.at = -1e9; way.straight = false; way.fresh = false; };
   const flush = () => { if (!pend) return false; const p = pend; pend = null; wayEnds(); onPan(p.from, p.to); return true; };
   const getSphereGeom = () => (sphereGeom ? sphereGeom() : { chart: D.sphereChart || 'globe', chartId: D.sphereChart === 'stereo' ? 1 : D.sphereChart === 'peirce' ? 2 : 0, Rpx: getRpx(), S: getRpx(), originScale: getRpx() });
-  const activeChart = () => (D.kind === 'S' ? (D.sphereChart || 'globe') : D.chart);
+  const getEuclidGeom = () => (euclidGeom ? euclidGeom() : {
+    chart: D.euclidChart || 'plane',
+    chartId: D.euclidChart === 'proj' ? 1 : D.euclidChart === 'riemann' ? 2 : D.euclidChart === 'ring' ? 3 : D.euclidChart === 'logpolar' ? 4 : 0,
+    originScale: D.scaleE,
+    Rpx: getRpx(),
+    ringMid: 0.54 * getRpx(),
+    lpScale: 100,
+  });
+  const activeChart = () => (D.kind === 'S' ? (D.sphereChart || 'globe') : D.kind === 'E' ? (D.euclidChart || 'plane') : D.chart);
   const coordAt = (at, x, y) => {
     if (!at) return null;
     if (D.kind === 'H' && D.chart === 'uhp') { const G = geom(); return [(x - G.cx) / G.S, (G.y0 - y) / G.S]; }
     if (D.kind === 'S') {
       if (D.sphereChart === 'stereo') return at.p;
       if (D.sphereChart === 'peirce') return at.pq || at.z;
+    }
+    if (D.kind === 'E' && D.euclidChart && D.euclidChart !== 'plane') {
+      const Ge = getEuclidGeom();
+      if (Ge.chartId === 1) {
+        const dx = x - getCx(), dy = y - getCy(), maxR = 0.96 * Ge.Rpx, r = Math.hypot(dx, dy);
+        if (r > maxR && r > 1e-9) {
+          const sc = maxR / r;
+          const clamped = D.toPoint(getCx() + dx * sc, getCy() + dy * sc);
+          if (clamped) return clamped.z;
+        }
+        return at.z;
+      }
+      if (Ge.chartId === 2) {
+        if (at.s2) return at.s2;
+        const ux = (x - getCx()) / Ge.Rpx, uy = -(y - getCy()) / Ge.Rpx;
+        const r2 = ux * ux + uy * uy;
+        if (r2 >= 1) { const r = Math.sqrt(r2) || 1; return [ux / r, uy / r, 0]; }
+        return [ux, uy, Math.sqrt(1 - r2)];
+      }
+      if (Ge.chartId === 3) {
+        return [Number.isFinite(at.ringTheta) ? at.ringTheta : Math.atan2(x - getCx(), -(y - getCy())), 0];
+      }
+      if (Ge.chartId === 4) {
+        return at.lp || [(x - getCx()) / Ge.lpScale, -(y - getCy()) / Ge.lpScale];
+      }
     }
     return at.z;
   };
@@ -401,7 +434,13 @@ export function attachPatternGestures(
       }
     }
     const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
-    const originScale = D.kind === 'H' ? geom().originScale : D.kind === 'S' ? (D.sphereChart === 'peirce' ? getSphereGeom().S : getSphereGeom().originScale) : D.scaleE;
+    const originScale = D.kind === 'H'
+      ? geom().originScale
+      : D.kind === 'S'
+      ? (D.sphereChart === 'peirce' ? getSphereGeom().S : getSphereGeom().originScale)
+      : D.kind === 'E' && D.euclidChart && D.euclidChart !== 'plane'
+      ? getEuclidGeom().originScale
+      : D.scaleE;
     const fast = (run ? (run.turn ? Math.max(Math.abs(run.w) * run.r, Math.abs(run.z) * run.zr) : Math.hypot(run.vx, run.vy)) : 0) > CATCH_SPEED || (Math.hypot(rem[0], rem[1]) + Math.hypot(lead[0], lead[1])) * originScale > CATCH_LEFT;
     const endDirect = !!(run && run.direct) && !wheeling;
     if (busy) { run = null; rem = [0, 0]; lead = [0, 0]; if (endDirect) onPanEnd(); } // (it stops where it is; a wheel swipe ends at the next frame)
@@ -456,6 +495,17 @@ export function attachPatternGestures(
       const ty = D.lockY && trail.length ? trail[0].y : p.y;
       trail.push({ x: p.x, y: ty, t, s: stampOf(ev) });
       while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
+      if (D.kind === 'E' && D.euclidChart === 'ring') {
+        const Ge = getEuclidGeom();
+        const r = getRect();
+        const rx = p.x - r.left - getCx(), ry = p.y - r.top - getCy();
+        const rMin = 0.25 * (Ge.Rpx || getRpx());
+        const r2 = Math.max(rx * rx + ry * ry, rMin * rMin);
+        const rMid = Ge.ringMid || 0.54 * getRpx();
+        const w = (-ry * ddx + rx * ddy) / r2;
+        swipe(-w * rMid, 0, t);
+        return;
+      }
       swipe(-ddx, D.lockY ? 0 : -ddy, t);
       return;
     }
@@ -463,6 +513,9 @@ export function attachPatternGestures(
     // (the moves of one frame are made as one, in D.step: a finger that comes back into the disc from outside it
     // takes hold again where it now is; trail and heldAt are only updated while inside the disc)
     if (last && now) {
+      if (D.kind === 'E' && D.euclidChart === 'ring') {
+        now.z = [last.z[0] + Math.atan2(Math.sin(now.z[0] - last.z[0]), Math.cos(now.z[0] - last.z[0])), 0];
+      }
       heldAt = t;
       const zFrom = pend ? pend.from : last.z;
       const zNow = D.lockY ? [now.z[0], zFrom[1]] : now.z;
@@ -514,7 +567,13 @@ export function attachPatternGestures(
       }
     }
     if (s > RUN_MAX) { vx *= RUN_MAX / s; vy *= RUN_MAX / s; }
-    run = { vx, vy, prev: 0, direct };
+    let lastX = end.x, lastY = end.y;
+    if (!direct && typeof getRect === 'function') {
+      const rc = getRect();
+      lastX = end.x - rc.left;
+      lastY = end.y - rc.top;
+    }
+    run = { vx, vy, prev: 0, direct, lastX, lastY };
     // (D.hand: the run is led from where the finger let go, whole; what was still to be played of the finger's own
     // way goes with it)
     if (handWas && handWas.soft) handWas = { x: handWas.x, y: handWas.y, r: handWas.r };
@@ -644,7 +703,26 @@ export function attachPatternGestures(
         if (vd > 6) { vx *= 6 / vd; vy *= 6 / vd; }
       }
     } else {
-      vx = -dx / D.scaleE; vy = dy / D.scaleE;
+      const Ge = getEuclidGeom();
+      if (Ge.chartId === 1) {
+        const sc = Ge.originScale || D.scaleE;
+        vx = -dx / sc; vy = dy / sc;
+        const vd = Math.hypot(vx, vy);
+        if (vd > 12) { vx *= 12 / vd; vy *= 12 / vd; }
+      } else if (Ge.chartId === 2) {
+        const sc = Ge.originScale || getRpx();
+        vx = -dx / sc; vy = dy / sc;
+        const vd = Math.hypot(vx, vy);
+        if (vd > 6) { vx *= 6 / vd; vy *= 6 / vd; }
+      } else if (Ge.chartId === 3) {
+        const sc = Ge.ringMid || 0.54 * getRpx();
+        vx = -dx / sc; vy = 0;
+      } else if (Ge.chartId === 4) {
+        const sc = Ge.lpScale || 100;
+        vx = -dx / sc; vy = dy / sc;
+      } else {
+        vx = -dx / D.scaleE; vy = dy / D.scaleE;
+      }
     }
     rem[0] += vx; rem[1] += vy;
     if (!wheeling) { wheeling = true; wPrev = 0; onMotion(); }
@@ -840,7 +918,7 @@ export function attachPatternGestures(
       if (!run.w && !run.z) { run = null; onPanEnd(); return false; }
       return true;
     }
-    if (run.direct) {
+    if (run.direct || (D.kind === 'E' && D.euclidChart === 'ring')) {
       if (D.kind === 'H') {
         const G = geom();
         let sx = (run.vx * far) / G.originScale, sy = (-run.vy * far) / G.originScale;
@@ -856,8 +934,9 @@ export function attachPatternGestures(
             }
           }
         }
-      } else if (D.kind === 'S') {
-        const Gs = getSphereGeom();
+      } else if (D.kind === 'S' || (D.kind === 'E' && D.euclidChart === 'riemann')) {
+        const isE = D.kind === 'E';
+        const Gs = isE ? getEuclidGeom() : getSphereGeom();
         let stepPxX, stepPxY, finished = false;
         const spd = Math.hypot(run.vx, run.vy);
         if (!run.tail && spd <= S_TAIL_V) {
@@ -879,7 +958,7 @@ export function attachPatternGestures(
           stepPxY = run.vy * far;
           run.vx *= k; run.vy *= k;
         }
-        if (Gs.chartId === 2) {
+        if (!isE && Gs.chartId === 2) {
           const sx = stepPxX / Gs.S, sy = -stepPxY / Gs.S;
           if (sx || sy) onPan([0, 0], [sx, sy], false);
         } else {
@@ -897,8 +976,32 @@ export function attachPatternGestures(
           return false;
         }
         return true;
+      } else if (D.kind === 'E' && D.euclidChart === 'ring') {
+        const Ge = getEuclidGeom();
+        const rx = (run.lastX ?? getCx()) - getCx();
+        const ry = (run.lastY ?? getCy()) - getCy();
+        const rMin = 0.25 * (Ge.Rpx || getRpx());
+        const r2 = Math.max(rx * rx + ry * ry, rMin * rMin);
+        const w = (-ry * run.vx + rx * run.vy) / r2;
+        if (run.direct) {
+          const dTh = w * far;
+          if (dTh) onPan([0, 0], [dTh, 0], false);
+        } else {
+          const rMid = Ge.ringMid || 0.54 * getRpx();
+          swipe(-w * rMid * far, 0, now);
+        }
+        run.vx *= k; run.vy *= k;
+        if (Math.hypot(run.vx, run.vy) < RUN_END) {
+          const wasDirect = run.direct;
+          run = null;
+          if (wasDirect) onPanEnd();
+          return false;
+        }
+        return true;
       } else if (D.kind !== 'B') {
-        const sx = (run.vx * far) / D.scaleE, sy = (-run.vy * far) / D.scaleE;
+        const Ge = D.kind === 'E' && D.euclidChart && D.euclidChart !== 'plane' ? getEuclidGeom() : null;
+        const sc = Ge ? (Ge.chartId === 4 ? (Ge.lpScale || 100) : (Ge.originScale || D.scaleE)) : D.scaleE;
+        const sx = (run.vx * far) / sc, sy = (-run.vy * far) / sc;
         if (sx || sy) onPan([0, 0], [sx, sy], false);
       }
       run.vx *= k; run.vy *= k;
@@ -959,7 +1062,17 @@ export function attachPatternGestures(
       onPan([0, 0], [dx / sc, -dy / sc], true);
       return;
     }
-    if (D.kind !== 'H') { onPan([0, 0], [dx / D.scaleE, -dy / D.scaleE], true); return; }
+    if (D.kind !== 'H') {
+      const Ge = D.kind === 'E' && D.euclidChart && D.euclidChart !== 'plane' ? getEuclidGeom() : null;
+      if (Ge && Ge.chartId === 3) {
+        const sc = Ge.ringMid || 0.54 * getRpx();
+        onPan([0, 0], [dx / sc, 0], true);
+      } else {
+        const sc = Ge ? (Ge.chartId === 4 ? (Ge.lpScale || 100) : (Ge.originScale || D.scaleE)) : D.scaleE;
+        onPan([0, 0], [dx / sc, -dy / sc], true);
+      }
+      return;
+    }
     const G = geom();
     if (D.chart === 'uhp') { onPan([0, 1], [dx / G.S, Math.exp(-dy / G.S)], true, true); return; }
     const k = (D.chart === 'klein' ? 1 : 2) / G.Rpx;
@@ -1083,6 +1196,12 @@ export function attachPatternGestures(
           const parts = Math.max(1, Math.ceil(d / 0.45));
           for (let i = 0; i < parts; i++) onPan([0, 0], [sx / parts, sy / parts], i + 1 < parts);
         }
+      }
+    } else if (wheelKind === 'E' && wheelChart === 'riemann') {
+      const d = Math.hypot(sx, sy);
+      if (d > 1e-6) {
+        const parts = Math.max(1, Math.ceil(d / 0.45));
+        for (let i = 0; i < parts; i++) onPan([0, 0], [sx / parts, sy / parts], i + 1 < parts);
       }
     } else if (wheelKind !== 'B' && (sx || sy)) {
       onPan([0, 0], [sx, sy], false);

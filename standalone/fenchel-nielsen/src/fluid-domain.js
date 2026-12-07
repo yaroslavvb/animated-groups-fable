@@ -45,6 +45,7 @@ import * as sphereMod from './sphere.js';
 import { PEIRCE_TILE, PEIRCE_PERIOD, sphereScaleAt } from './sphere-chart.js';
 import { buildPlaneLattice } from '../../two-features-two-handles/src/motion-60hz.js';
 import { scaleAt as chartScaleAt } from './chart.js';
+import { euclidScaleAt, EUCLID_RING_COPIES } from './euclid-chart.js';
 
 export const MAX_FLUID_WALLS = 48;
 export const MAX_SPLAT_COPIES = 12;
@@ -2631,6 +2632,8 @@ export function viewSplatRadius(domain, p, opts = null) {
     k = chartScaleAt(opts.geom, p);
   } else if (domain.kind === 'S') {
     k = opts.sphereGeom ? sphereScaleAt(opts.sphereGeom, p) : (opts.scaleS || opts.originScale);
+  } else if (domain.kind === 'E' && opts.euclidGeom) {
+    k = euclidScaleAt(opts.euclidGeom, p);
   } else {
     k = opts.scaleE;
   }
@@ -2720,32 +2723,56 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
   }
 
   if (domain.kind === 'E') {
-    const rE = viewSplatRadius(domain, toPt.p || [toPt.z[0], toPt.z[1], 1], o);
     const Vi = invE(model.st.view);
     const pFrom = fromPt.p || [fromPt.z[0], fromPt.z[1], 1];
     const pTo = toPt.p || [toPt.z[0], toPt.z[1], 1];
-    const w0 = apply(Vi, pFrom);
-    const w1 = apply(Vi, pTo);
-    const d = Math.hypot(w1[0] - w0[0], w1[1] - w0[1]);
-    const nSteps = Math.max(1, Math.min(maxSteps, Math.ceil(d / Math.max(1e-4, 0.45 * rE))));
+    const r0 = viewSplatRadius(domain, pFrom, o);
+    const r1 = viewSplatRadius(domain, pTo, o);
+    const rMinStep = Math.min(r0, r1);
+    let w0, w1;
+    if (o.chart === 'logpolar') {
+      const cx0 = domain.rosette ? 0.5 * (domain.e1[0] + domain.e2[0]) : 0;
+      const cy0 = domain.rosette ? 0.5 * (domain.e1[1] + domain.e2[1]) : 0;
+      w0 = [Vi[0] * pFrom[0] + Vi[1] * pFrom[1] + cx0, Vi[3] * pFrom[0] + Vi[4] * pFrom[1] + cy0, 1];
+      w1 = [Vi[0] * pTo[0] + Vi[1] * pTo[1] + cx0, Vi[3] * pTo[0] + Vi[4] * pTo[1] + cy0, 1];
+    } else {
+      w0 = apply(Vi, pFrom);
+      w1 = apply(Vi, pTo);
+    }
+    const period = EUCLID_RING_COPIES * 2;
+    let dx = w1[0] - w0[0];
+    if (o.chart === 'ring') {
+      dx -= Math.round(dx / period) * period;
+    }
+    const dy = w1[1] - w0[1];
+    let pDx = pTo[0] - pFrom[0];
+    if (o.chart === 'ring') {
+      pDx -= Math.round(pDx / period) * period;
+    }
+    const pDy = pTo[1] - pFrom[1];
+    const d = Math.hypot(dx, dy);
+    const nSteps = Math.max(1, Math.min(maxSteps, Math.ceil(d / Math.max(1e-4, 0.45 * rMinStep))));
     const [a, b, c, dd] = domain.inv;
     const out = [];
 
     for (let k = 1; k <= nSteps; k++) {
       const t0 = nSteps === 1 ? 0 : (k - 1) / nSteps;
       const t1 = k / nSteps;
-      const ax = w0[0] + t0 * (w1[0] - w0[0]);
-      const ay = w0[1] + t0 * (w1[1] - w0[1]);
-      const bx = w0[0] + t1 * (w1[0] - w0[0]);
-      const by = w0[1] + t1 * (w1[1] - w0[1]);
+      const ax = w0[0] + t0 * dx;
+      const ay = w0[1] + t0 * dy;
+      const bx = w0[0] + t1 * dx;
+      const by = w0[1] + t1 * dy;
       if (domain.frieze && Math.abs(by) > domain.stripHalf * 1.15) continue;
       // (a rosette's fluid is on one square: a stroke beyond it paints nothing)
       if (domain.rosette && !(Math.abs(a * bx + b * by - 0.5) < 0.5 && Math.abs(c * bx + dd * by - 0.5) < 0.5)) continue;
+      const rStep = o.euclidGeom
+        ? viewSplatRadius(domain, [pFrom[0] + t1 * pDx, pFrom[1] + t1 * pDy, 1], o)
+        : r1;
       const u = wrap01(a * bx + b * by);
       const vRaw = domain.frieze ? 0.5 + c * bx + dd * by : wrap01(c * bx + dd * by);
       const v = domain.frieze ? Math.max(0.02, Math.min(0.98, vRaw)) : vRaw;
       const [vx, vy] = clampSpeed((bx - ax) * 14 * forceScale, (by - ay) * 14 * forceScale);
-      out.push({ kind: 'E', uv: [u, v], v: [vx, vy], color: colorRgb, radius: rE });
+      out.push({ kind: 'E', uv: [u, v], v: [vx, vy], color: colorRgb, radius: rStep });
     }
     return out;
   }

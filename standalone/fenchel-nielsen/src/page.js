@@ -26,6 +26,7 @@ import { createFluidLoop } from './fluid-loop.js';
 import { geoWorker, serializeModel } from './geo-worker-client.js';
 import { CHARTS, CHART_NAMES, chartOf, defaultUhpAngle, uhpBorelMotion, toUhp, chartGeom } from './chart.js';
 import { SPHERE_CHARTS, SPHERE_CHART_NAMES, PEIRCE_TILE, PEIRCE_PERIOD, sphereChartOf } from './sphere-chart.js';
+import { EUCLID_CHARTS, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChart, euclidChartOf, euclidChartName, euclidChartSays, euclidChartNext, defaultRiemannView, stepRiemannView, spinRiemannView, clampLpPanY, euclidChartGeom } from './euclid-chart.js';
 import { leadUpright, lapOf } from './play.js';
 import { I3, apply, mul, inv, det, rot, frameToward, frameAt, mcross, tx, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, slideRound, horoDist, ORIGIN } from './hyp.js';
 import { keyOf, tileHere, cusped, funnelled, tilesWithin, closedLines, alongFunnel, standsMid, lineUnder } from './tree.js';
@@ -247,7 +248,7 @@ const patZoomMin = () => (isRosette(m) ? Math.max(PAT_ZOOM_MIN, ROSETTE_ZOOM_MIN
  * - a zoom is about the point, wherever the fingers part or the pointer is (zoomPattern).
  * ROSETTE_GRIP_PX: nearer the point than this the hand turns the picture as if it were this far out (a fingertip).
  */
-const lockedRosette = () => isRosette(m) && rosetteLocked(m.st.rosette);
+const lockedRosette = () => isRosette(m) && activeEuclidChart() === 'plane' && rosetteLocked(m.st.rosette);
 const ROSETTE_GRIP_PX = 28;
 /** Where a rosette's point stands in its picture: the plane's measure, the middle of the picture 0, 0. */
 const rosettePoint = () => { const c = 0.5 * ROSETTE_CELL, V = m.st.view; return [V[0] * c + V[1] * c + V[2], V[3] * c + V[4] * c + V[5], 1]; };
@@ -780,6 +781,9 @@ fluid = createFluidLoop({
   getPrintKind: () => print.kind,
   getChartKind: () => activeChart(),
   getUhpAngle: () => uhpAngle,
+  getRiemannView: () => riemannView,
+  getLpPanY: () => lpPanY,
+  getCellScale: () => disc.cellScale,
   getMotionShutter: () => motionPacer.getConfig().shutter,
   isDark,
   getTier: () => (qualityNow ? qualityNow.tier : 0),
@@ -906,9 +910,44 @@ function holdTier(next) {
   metaDirty = true; paintLatency(true);
   return snap;
 }
-let chartKind = chartOf(typeof location !== 'undefined' ? location.href : ''), uhpAngle = 0;
-let sphereChart = sphereChartOf(typeof location !== 'undefined' ? location.href : '');
-const activeChart = () => (m && m.kind === 'S' ? sphereChart : chartKind);
+const initHref = typeof location !== 'undefined' ? location.href : '';
+let chartKind = chartOf(initHref), uhpAngle = 0;
+let sphereChart = sphereChartOf(initHref);
+let wpChart = euclidChartOf(initHref, 'wallpaper');
+let fzChart = euclidChartOf(initHref, 'frieze');
+let roChart = euclidChartOf(initHref, 'rosette');
+const activeEuclidChart = () => {
+  const sub = euclidSubtype(m);
+  return sub === 'rosette' ? roChart : sub === 'frieze' ? fzChart : wpChart;
+};
+const setActiveEuclidChart = (c) => {
+  const sub = euclidSubtype(m) || 'wallpaper';
+  const nc = normEuclidChart(c, sub);
+  if (sub === 'rosette') roChart = nc;
+  else if (sub === 'frieze') fzChart = nc;
+  else wpChart = nc;
+  return nc;
+};
+let riemannView = defaultRiemannView('wallpaper');
+let lpPanY = 0;
+let lastRiemannSubtype = 'wallpaper';
+const activeChart = () => (m && m.kind === 'S' ? sphereChart : m && m.kind === 'E' ? activeEuclidChart() : chartKind);
+const activeEuclidGeom = () => {
+  const box = disc.rect();
+  const W = box && box.width > 0 ? box.width : 400;
+  const H = box && box.height > 0 ? box.height : 400;
+  return euclidChartGeom(activeEuclidChart(), W, H, {
+    subtype: euclidSubtype(m) || 'wallpaper',
+    zoom: patZoom,
+    scaleE: disc.scaleE,
+    cellScale: disc.cellScale,
+    riemannView,
+    lpPanY,
+  });
+};
+const syncLockY = () => {
+  disc.lockY = isFrieze(m) && activeEuclidChart() === 'plane';
+};
 // The chart is one icon at the top left of the pattern: it shows the chart that is up, and a tap goes on to the next
 // (his note, Thu 3 Dec 2026: "instead of a drop-down ... it should be icons, and as I click through them, it cycles
 // through the different visualization types"). Until then three words stood there in a bar.
@@ -935,7 +974,7 @@ function syncChartUI() {
   stage2.dataset.kind = k;
   if ($('work')) $('work').dataset.kind = k;
   if (barEl) barEl.dataset.kind = k;
-  const cur = k === 'S' ? sphereChart : chartKind;
+  const cur = k === 'S' ? sphereChart : k === 'E' ? activeEuclidChart() : chartKind;
   stage2.dataset.chart = cur;
   if (chartBtn) {
     chartBtn.dataset.chart = cur;
@@ -943,10 +982,27 @@ function syncChartUI() {
       const next = SPHERE_CHART_NEXT[nextSphereChart(sphereChart)];
       chartBtn.title = `${SPHERE_CHART_SAYS[sphereChart]}. Tap for the ${next}.`;
       chartBtn.setAttribute('aria-label', `Chart: ${SPHERE_CHART_NAMES[sphereChart]}. Press for the ${next}.`);
+    } else if (k === 'E') {
+      const sub = euclidSubtype(m) || 'wallpaper';
+      const curE = activeEuclidChart();
+      const next = euclidChartNext(nextEuclidChart(curE, sub), sub);
+      chartBtn.title = `${euclidChartSays(curE, sub)}. Tap for the ${next}.`;
+      chartBtn.setAttribute('aria-label', `Chart: ${euclidChartName(curE, sub)}. Press for the ${next}.`);
     } else {
       const next = CHART_NEXT[nextChart(chartKind)];
       chartBtn.title = `${CHART_SAYS[chartKind]}. Tap for the ${next}.`;
       chartBtn.setAttribute('aria-label', `Chart: ${CHART_NAMES[chartKind]}. Press for the ${next}.`);
+    }
+  }
+  const c2El = $('c2');
+  if (c2El) {
+    if (k === 'E') {
+      const sub = euclidSubtype(m) || 'wallpaper';
+      const curE = activeEuclidChart();
+      const chartPhrase = euclidChartNext(curE, sub);
+      c2El.setAttribute('aria-label', `The pattern, in the ${chartPhrase}. ${curE === 'riemann' ? 'Drag to turn the sphere; ' : 'Drag to slide it; '}two fingers on a touch screen pinch to zoom and turn it; Shift with two fingers sliding on a trackpad, or with a mouse wheel, turns it; Alt, Ctrl, or Z with a mouse wheel or + and \u2212 also zoom. Tap a mark to play its turn. With the scissors on, tap a collar or a belt to choose that feature.`);
+    } else {
+      c2El.setAttribute('aria-label', 'The pattern. Drag to slide it; two fingers on a touch screen pinch to zoom and turn it; Shift with two fingers sliding on a trackpad, or with a mouse wheel, turns it; Alt, Ctrl, or Z with a mouse wheel or + and \u2212 also zoom. Tap a mark to play its turn. With the scissors on, tap a collar or a belt to choose that feature.');
     }
   }
   const tabP = $('tab-pattern');
@@ -955,7 +1011,8 @@ function syncChartUI() {
       ? `The pattern, in the ${CHART_NAMES[chartKind].toLowerCase()}`
       : m.kind === 'S'
         ? (sphereChart === 'peirce' ? 'The pattern, on the Peirce quincuncial map' : sphereChart === 'stereo' ? 'The pattern, in stereographic projection' : 'The pattern, on the 3D globe')
-        : m.kind === 'B' ? 'Holonomy obstruction diagram' : 'The pattern, in the flat plane';
+        : m.kind === 'B' ? 'Holonomy obstruction diagram'
+          : `The pattern, in the ${euclidChartNext(activeEuclidChart(), euclidSubtype(m) || 'wallpaper')}`;
   }
 }
 /** The marks' key says what it would do. It is no use on a bad orbifold, whose picture is a diagram and has no marks. */
@@ -1227,10 +1284,13 @@ function uhpAngleFor(model, kind = chartKind) {
 function setChart(kind, quiet = false) {
   const isSphere = SPHERE_CHARTS.includes(kind);
   const isHyp = CHARTS.includes(kind);
-  if (!isSphere && !isHyp) return;
+  const isEuclid = EUCLID_CHARTS.includes(kind);
+  if (!isSphere && !isHyp && !isEuclid) return;
   fidelity.suppress(450);
   fidelityLastZoom = patZoom || 1;
-  const changed = isSphere ? kind !== sphereChart : kind !== chartKind;
+  const sub = isEuclid ? (euclidSubtype(m) || 'wallpaper') : null;
+  const nc = isEuclid ? normEuclidChart(kind, sub) : kind;
+  const changed = isSphere ? kind !== sphereChart : isEuclid ? nc !== activeEuclidChart() : kind !== chartKind;
   const keepGo = !quiet && !!play && play.kind === 'go';
   const keepUntil = keepGo ? play.until : Infinity;
   const keepSpeed = keepGo && play.customV ? play.v : 0;
@@ -1241,6 +1301,17 @@ function setChart(kind, quiet = false) {
     sphereChart = kind;
     disc.setChart(sphereChart);
     if (m && m.kind === 'S') disc.setPeircePan(m.st.peircePan);
+  } else if (isEuclid) {
+    setActiveEuclidChart(nc);
+    if (lastRiemannSubtype !== sub) {
+      riemannView = defaultRiemannView(sub);
+      lastRiemannSubtype = sub;
+    }
+    if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub);
+    disc.setChart(nc);
+    if (disc.setRiemannView) disc.setRiemannView(riemannView);
+    if (disc.setLpPanY) disc.setLpPanY(lpPanY);
+    syncLockY();
   } else {
     chartKind = kind;
     uhpAngle = m && m.kind === 'H' ? (sure && kind === 'uhp' && upWas === 0 ? 0 : uhpAngleFor(m, chartKind)) : 0;
@@ -1256,7 +1327,7 @@ function setChart(kind, quiet = false) {
   if (keepGo) { play = null; } else { stopPlay(); }
   unslide(); probedSlideId = null; tagsSeeded = false; disc.stop(); disc.resetNames();
   home = ORIGIN.slice();
-  if (!isSphere && m && m.kind === 'H') paneBuild(false, true);
+  if (!isSphere && !isEuclid && m && m.kind === 'H') paneBuild(false, true);
   if (isSphere && m && m.kind === 'S') say();
   fluid.markDirty();
   dirty2 = true;
@@ -1268,7 +1339,7 @@ function setChart(kind, quiet = false) {
   }
   if (skipLog) skipLog.onViewChange('chart');
 }
-if (chartBtn) chartBtn.addEventListener('click', () => setChart(m && m.kind === 'S' ? nextSphereChart(sphereChart) : nextChart(chartKind)));
+if (chartBtn) chartBtn.addEventListener('click', () => setChart(m && m.kind === 'S' ? nextSphereChart(sphereChart) : m && m.kind === 'E' ? nextEuclidChart(activeEuclidChart(), euclidSubtype(m)) : nextChart(chartKind)));
 // which picture is the main one (the tabs under the picture; the listeners are with theme(), below)
 const workEl = $('work'), slotMain = $('slot-main'), slotSmall = $('slot-small'), stage3El = $('c3').parentElement;
 const wideMq = workEl && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 900px)') : null;
@@ -1928,6 +1999,52 @@ function movePattern(from, to, batch = false, anew = false) {
     return;
   }
   if (m.kind === 'E') {
+    const ec = activeEuclidChart();
+    if (ec === 'riemann') {
+      riemannView = stepRiemannView(riemannView, from, to);
+      if (disc.setRiemannView) disc.setRiemannView(riemannView);
+      moves++;
+      trip += Math.hypot(to[0] - from[0], to[1] - from[1]);
+      movedAt = performance.now();
+      fluid.markDirty();
+      dirty2 = true; request();
+      return;
+    }
+    if (ec === 'ring') {
+      const Ge = activeEuclidGeom();
+      const dTh = Math.atan2(Math.sin(to[0] - from[0]), Math.cos(to[0] - from[0]));
+      const dWx = Ge.ringKappa * dTh;
+      if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dWx, pv[k][1], 1]; }
+      pan(m, [0, 0], [dWx, 0]);
+      m.st.view[5] = 0;
+      if (m.euclid) fenceFlat();
+      m.st.view[5] = 0;
+      moves++;
+      if (inTick) frameAccE = eMul([1, 0, dWx, 0], frameAccE);
+      trip += Math.abs(dWx);
+      disc.carryFlat(dWx, 0); movedAt = performance.now();
+      fluid.markDirty();
+      dirty2 = true; request();
+      return;
+    }
+    if (ec === 'logpolar') {
+      const dTh = to[0] - from[0];
+      const dLogR = to[1] - from[1];
+      const a = -dTh;
+      const c = Math.cos(a), s = Math.sin(a), R = [c, -s, 0, s, c, 0, 0, 0, 1];
+      const at = (q) => [R[0] * q[0] + R[1] * q[1], R[3] * q[0] + R[4] * q[1], 1];
+      if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = at(pv[k]); }
+      m.st.view = mul(R, m.st.view);
+      if (inTick) frameAccE = eMul([c, s, 0, 0], frameAccE);
+      lpPanY = clampLpPanY(lpPanY - dLogR);
+      if (disc.setLpPanY) disc.setLpPanY(lpPanY);
+      moves++;
+      trip += Math.hypot(dTh, dLogR);
+      disc.carryFlatBy(at); movedAt = performance.now();
+      fluid.markDirty();
+      dirty2 = true; request();
+      return;
+    }
     if (lockedRosette()) {
       // (a rosette kept by its point: the slide is made into the turn about the point that fits it best. `to` less
       // `from` is how far the hand went, in the plane's measure, whichever hand it is)
@@ -2001,6 +2118,42 @@ function turnPattern(p, a, free = false, own = false) {
     return;
   }
   if (m.kind === 'E') {
+    const ec = activeEuclidChart();
+    if (ec === 'riemann' && !free) {
+      riemannView = spinRiemannView(riemannView, a);
+      if (disc.setRiemannView) disc.setRiemannView(riemannView);
+      moves++;
+      movedAt = performance.now();
+      fluid.markDirty();
+      dirty2 = true; request();
+      return;
+    }
+    if (ec === 'ring' && !free) {
+      const Ge = activeEuclidGeom();
+      const dWx = -Ge.ringKappa * a;
+      if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = [pv[k][0] + dWx, pv[k][1], 1]; }
+      pan(m, [0, 0], [dWx, 0]);
+      m.st.view[5] = 0;
+      if (m.euclid) fenceFlat();
+      m.st.view[5] = 0;
+      moves++;
+      if (inTick) frameAccE = eMul([1, 0, dWx, 0], frameAccE);
+      disc.carryFlat(dWx, 0); movedAt = performance.now();
+      fluid.markDirty();
+      dirty2 = true; request();
+      return;
+    }
+    if (ec === 'logpolar' && !free) {
+      const c = Math.cos(a), s = Math.sin(a), R = [c, -s, 0, s, c, 0, 0, 0, 1];
+      const at = (q) => [R[0] * q[0] + R[1] * q[1], R[3] * q[0] + R[4] * q[1], 1];
+      if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = at(pv[k]); }
+      m.st.view = mul(R, m.st.view); moves++;
+      if (inTick) frameAccE = eMul([c, s, 0, 0], frameAccE);
+      disc.carryFlatBy(at); movedAt = performance.now();
+      fluid.markDirty();
+      dirty2 = true; request();
+      return;
+    }
     // Manual two-finger rotation must not tilt a horizontal frieze strip off-center (Play half-turns pass free=true).
     if (isFrieze(m) && !free) return;
     // (a rosette kept by its point turns about that point alone: of two fingers' turn about each other, the share
@@ -2109,6 +2262,7 @@ function zoomPattern(factor, x = NaN, y = NaN) {
   const nextZoom = Math.max(patZoomMin(), clampPatZoom(patZoom * factor));
   if (Math.abs(nextZoom - patZoom) < 1e-9) return false;
   const isPlaying = !!(play && play.kind === 'go');
+  const ec = m && m.kind === 'E' ? activeEuclidChart() : null;
   let beforePt = null, beforeUhp = null, box = null;
   // (a rosette kept by its point is zoomed about that point, which is the middle of the picture: no place to hold)
   if (!isPlaying && !lockedRosette() && Number.isFinite(x) && Number.isFinite(y) && m && m.kind !== 'B') {
@@ -2118,10 +2272,10 @@ function zoomPattern(factor, x = NaN, y = NaN) {
         const G1 = chartGeom('uhp', box.width, box.height, uhpAngle, patZoom);
         beforeUhp = [(x - G1.cx) / G1.S, (G1.y0 - y) / G1.S];
       }
-    } else if (m.kind === 'E' && isFrieze(m)) {
+    } else if (m.kind === 'E' && isFrieze(m) && ec === 'plane') {
       box = disc.rect();
       beforePt = disc.toPoint(x, box && box.height > 0 ? box.height * 0.5 : y);
-    } else {
+    } else if (!(m.kind === 'E' && (ec === 'riemann' || ec === 'ring'))) {
       beforePt = disc.toPoint(x, y);
     }
   }
@@ -2130,9 +2284,16 @@ function zoomPattern(factor, x = NaN, y = NaN) {
   if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
   if (!isPlaying && m && m.kind !== 'B') {
     if (m.kind === 'E' && beforePt) {
-      const afterPt = disc.toPoint(x, isFrieze(m) && box ? box.height * 0.5 : y);
-      if (afterPt) movePattern(beforePt.z, afterPt.z, true, true);
-      if (isFrieze(m)) m.st.view[5] = 0;
+      if (ec === 'logpolar') {
+        const afterPt = disc.toPoint(x, y);
+        if (afterPt && beforePt.lp && afterPt.lp) movePattern(beforePt.lp, afterPt.lp, true, true);
+      } else if (ec !== 'riemann' && ec !== 'ring') {
+        const afterPt = disc.toPoint(x, isFrieze(m) && ec === 'plane' && box ? box.height * 0.5 : y);
+        if (afterPt && (ec !== 'proj' || Math.hypot(afterPt.z[0] - beforePt.z[0], afterPt.z[1] - beforePt.z[1]) < 10)) {
+          movePattern(beforePt.z, afterPt.z, true, true);
+        }
+        if (isFrieze(m)) m.st.view[5] = 0;
+      }
     } else if (m.kind === 'H' && chartKind === 'uhp' && beforeUhp && box && box.width > 0 && box.height > 0) {
       const G2 = chartGeom('uhp', box.width, box.height, uhpAngle, nextZoom);
       const u2 = (x - G2.cx) / G2.S, v2 = (G2.y0 - y) / G2.S;
@@ -2167,7 +2328,7 @@ function setZoom(z, quiet = false) {
   if (!quiet) address();
   return patZoom;
 }
-function centre() { if (skipLog) skipLog.recordAction('centre'); fidelity.suppress(450); fidelityLastZoom = 1; sharpAnchor = null; if (disc.invalidateSharpAnchor) disc.invalidateSharpAnchor(); glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
+function centre() { if (skipLog) skipLog.recordAction('centre'); fidelity.suppress(450); fidelityLastZoom = 1; sharpAnchor = null; if (disc.invalidateSharpAnchor) disc.invalidateSharpAnchor(); glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } if (m.kind === 'E') { const sub = euclidSubtype(m) || 'wallpaper'; riemannView = defaultRiemannView(sub); lastRiemannSubtype = sub; lpPanY = 0; if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub); if (disc.setRiemannView) disc.setRiemannView(riemannView); if (disc.setLpPanY) disc.setLpPanY(0); syncLockY(); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -3345,6 +3506,11 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, al
   const sceneOpts = dirCull || uhpCull || scaleCull || onlyLines || skipSegs
     ? { ...(dirCull ? { dirCull } : null), ...(uhpCull ? { uhpCull } : null), ...(scaleCull ? { scaleCull } : null), ...(onlyLines ? { onlyLines: true } : null), ...(skipSegs ? { skipSegs: true } : null) }
     : null;
+  if (m.kind === 'E') {
+    const ec = activeEuclidChart();
+    if (isFrieze(m) && ec === 'ring') rBase = Math.max(rBase, 9);
+    else if (isRosette(m) && ec === 'logpolar') rBase = Math.max(rBase, 3.6);
+  }
   const raw = preRaw || scene(m, rBase, sceneOpts);
   let frames = [], euclidCommas = null;
   if (onlyLines) {
@@ -3473,11 +3639,17 @@ const EMPTY_COMMAS = { polys: [], frames: [], size: [], usesRims: [] };
 function draw2BareFluid() {
   ensureGeoFresh();
   disc.kind = m.kind;
+  const subE = m.kind === 'E' ? (euclidSubtype(m) || 'wallpaper') : null;
+  if (subE && disc.setEuclidSubtype) disc.setEuclidSubtype(subE);
   disc.setChart(activeChart(), uhpAngle);
   lastDrawnDark = isDark();
   if (m.kind === 'S') disc.setPeircePan(m.st.peircePan);
+  if (m.kind === 'E') {
+    if (disc.setRiemannView) disc.setRiemannView(riemannView);
+    if (disc.setLpPanY) disc.setLpPanY(lpPanY);
+  }
   if (sub2El) {
-    const nextSub2 = m.kind === 'S' ? SPHERE_CHART_NAMES[sphereChart] : m.kind === 'H' ? CHART_NAMES[chartKind] : m.euclid && m.st.frieze ? 'frieze strip' : 'the plane';   // (a rosette's too: the whole plane, about its one point)
+    const nextSub2 = m.kind === 'S' ? SPHERE_CHART_NAMES[sphereChart] : m.kind === 'H' ? CHART_NAMES[chartKind] : euclidChartName(activeEuclidChart(), subE || 'wallpaper');
     if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; }
   }
   const box = disc.rect();
@@ -3504,7 +3676,9 @@ function draw2BareFluid() {
       });
     } else {
       disc.draw({
-        kind: m.kind, chart: chartKind, uhpAngle, scene: emptySc, weave: null, woven: false,
+        kind: m.kind, chart: activeChart(), uhpAngle,
+        euclidSubtype: subE, riemannView, lpPanY, cellScale: disc.cellScale,
+        scene: emptySc, weave: null, woven: false,
         collar: [], levelGap: 0, commas: EMPTY_COMMAS,
         colors: [], orders: [], markUnit: null, sel: EMPTY_SEL,
         mark: null, preview: null, names: [], rest: true, dark: isDark(), over: false,
@@ -3566,8 +3740,14 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   } else times.collars = 0;
   if (!effectiveStrands) collarFast = false;
   disc.kind = m.kind;
+  const subE = m.kind === 'E' ? (euclidSubtype(m) || 'wallpaper') : null;
+  if (subE && disc.setEuclidSubtype) disc.setEuclidSubtype(subE);
   disc.setChart(activeChart(), uhpAngle);
   lastDrawnDark = isDark();
+  if (m.kind === 'E') {
+    if (disc.setRiemannView) disc.setRiemannView(riemannView);
+    if (disc.setLpPanY) disc.setLpPanY(lpPanY);
+  }
   if (m.kind === 'S') {
     disc.setPeircePan(m.st.peircePan);
     if (sub2El) {
@@ -3686,7 +3866,9 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   const rest = !disc.moving() && !disc.holding() && !glide && !play && !pendingSlide && t1 - movedAt >= NAME_REST;
   const box2 = disc.rect();
   const dpr2 = Math.min(2, window.devicePixelRatio || 1);
-  const anchorKey = `${encKey}|${print.kind}|${chartKind}|${isDark() ? 1 : 0}|${marksOn() ? 1 : 0}|${Math.round(box2.width)}|${Math.round(box2.height)}|${dpr2}`;
+  const chartNow = activeChart();
+  const anchorKey = `${encKey}|${print.kind}|${chartNow}|${isDark() ? 1 : 0}|${marksOn() ? 1 : 0}|${Math.round(box2.width)}|${Math.round(box2.height)}|${dpr2}`;
+  const isWallpaper = m.kind === 'E' && !isFrieze(m) && !isRosette(m);
   const domProbeOpts = (
     flag('domain.gl') &&
     disc.canUseDomainGL &&
@@ -3702,10 +3884,10 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     !sliding &&
     !pendingSlide &&
     !disc.fading() &&
-    (m.kind === 'H' || (m.kind === 'E' && m.euclid))
+    (m.kind === 'H' || (isWallpaper && !(activeEuclidChart() === 'plane' && patZoom < 0.6)))
   ) ? {
     kind: m.kind,
-    chart: chartKind,
+    chart: chartNow,
     model: m,
     domain: fluid.domain ? fluid.domain() : null,
     marks: marksOn(),
@@ -3715,9 +3897,10 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     preview: null,
     names: null,
     collar: effectiveStrands ? collar : [],
+    ...(m.kind === 'E' ? { riemannView, lpPanY, cellScale: disc.cellScale, euclidSubtype: 'wallpaper' } : null),
   } : null;
   const domainGLSupported = !!(domProbeOpts && disc.canUseDomainGL(domProbeOpts));
-  const useDomainGLNow = domainGLSupported && (!rest || movingOverlay);
+  const useDomainGLNow = domainGLSupported && (!rest || movingOverlay || (m.kind === 'E' && activeEuclidChart() !== 'plane'));
   if (
     !useDomainGLNow &&
     flag('motion.reproject') &&
@@ -3827,7 +4010,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   if (probe) { const pr = probe; probe = null; if (shown2()) hint(pr.id, movedInSight(pr.before, sc.cones)); }
   const t2 = performance.now();
   if (sub2El) {
-    const nextSub2 = m.kind === 'H' ? CHART_NAMES[chartKind] : m.euclid && m.st.frieze ? 'frieze strip' : 'the plane';
+    const nextSub2 = m.kind === 'H' ? CHART_NAMES[chartKind] : euclidChartName(activeEuclidChart(), subE || 'wallpaper');
     if (sub2Text !== nextSub2) { sub2Text = nextSub2; sub2El.textContent = nextSub2; }
   }
   const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i)), cuts = new Set(sel.filter((e) => !isFeat(e)).map((e) => e.c));
@@ -3897,7 +4080,8 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     patZoom <= 1.05
   );
   const drawOptsBase = {
-    kind: m.kind, chart: chartKind, uhpAngle, scene: sc, weave: wovenGroups, woven: print.kind === 'kagome',
+    kind: m.kind, chart: chartNow, uhpAngle, scene: sc, weave: wovenGroups, woven: print.kind === 'kagome',
+    ...(m.kind === 'E' ? { euclidSubtype: subE || 'wallpaper', riemannView, lpPanY, cellScale: disc.cellScale } : null),
     collar: effectiveStrands ? collar : [],
     levelGap: print.kind === 'ripples' ? rippleStep(m) : 0,
     commas: commasArg,
@@ -4289,7 +4473,7 @@ loop.registerStage('input.step', (ctx) => {
     }
     // Adaptive mobile governor: anticipate hard motions (e.g. UHP diagonal scroll on *552) while moving,
     // and schedule automatic crisp rest recovery back up to High quality once motion stops.
-    const workloadKey = `${sigText(m)}|${chartKind}|${print.kind}`;
+    const workloadKey = `${sigText(m)}|${activeChart()}|${print.kind}`;
     const hardMotion = (
       (m.kind === 'H' && chartKind === 'uhp' && (lodGov.velEma >= 0.20 || (m.st && (m.st.B || 0) > 0 && lodGov.velEma >= 0.14)))
       || (m.kind === 'H' && fluidy() && (chartKind === 'uhp' || chartKind === 'klein') && lodGov.velEma >= 0.28)
@@ -4827,6 +5011,7 @@ function fullAddress() {
   const base = encode(m), tok = endTokens(m), f = freshOf(base, tok), parts = [base];
   if (m.kind === 'H' && chartKind !== 'disc') parts.push('chart=' + chartKind);
   if (m.kind === 'S' && sphereChart !== 'globe') parts.push('chart=' + sphereChart);
+  if (m.kind === 'E' && activeEuclidChart() !== 'plane') parts.push('chart=' + activeEuclidChart());
   // (the print, always: an address that names none shows the print its reader wants, printWant. The simplified page
   // has one print it opens in, and says only another)
   if (!SIMPLE || print.kind !== defaultPrintOf(m)) parts.push('print=' + print.kind);
@@ -4893,8 +5078,10 @@ function lookOf(hash, model) {
   const a = (q.get('a') || '').split(/[,_]/).map(Number), eye = (q.get('eye') || '').split('_').map(Number);
   const zv = Number(q.get('z'));
   const lim = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const eSub = euclidSubtype(model);
   return {
     chart: chartOf(hash),
+    euclidChart: eSub ? euclidChartOf(hash, eSub) : null,
     zoom: Number.isFinite(zv) && zv > 0 ? clampPatZoom(zv) : 1,
     sphereChart: sphereChartOf(hash),
     named: PRINTS.includes(q.get('print')),
@@ -4991,9 +5178,19 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   m = model;
   if (look && m.kind === 'H' && look.chart) chartKind = look.chart;
   if (look && m.kind === 'S' && look.sphereChart) sphereChart = look.sphereChart;
+  if (m.kind === 'E') {
+    const sub = euclidSubtype(m) || 'wallpaper';
+    if (look && look.euclidChart) setActiveEuclidChart(look.euclidChart);
+    riemannView = defaultRiemannView(sub);
+    lastRiemannSubtype = sub;
+    lpPanY = 0;
+    if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub);
+    if (disc.setRiemannView) disc.setRiemannView(riemannView);
+    if (disc.setLpPanY) disc.setLpPanY(0);
+  }
   uhpAngle = m.kind === 'H' ? uhpAngleFor(m, chartKind) : 0;
   disc.kind = m.kind;
-  disc.lockY = isFrieze(m);
+  syncLockY();
   // (a rosette's picture is fitted by its corners, so that all of it lies in the plane the page holds: a plane, no disc)
   disc.setCover(isRosette(m) ? ROSETTE_VIEW : 0);
   // Normalize high-order wallpapers (whose translation torus area exceeds 2222's area 4, e.g. *632 with area 24)
@@ -5553,7 +5750,7 @@ window.addEventListener('hashchange', () => {
   const t = toyOf(location.hash);
   if (t !== null) setToy(t, { quiet: true });
   const d = decode(location.hash);
-  if (d) openLook(d, location.hash); else { const ch = m && m.kind === 'S' ? sphereChartOf(location.hash) : chartOf(location.hash); if (ch !== activeChart()) setChart(ch, true); if (t !== null) address(); }
+  if (d) openLook(d, location.hash); else { const ch = m && m.kind === 'S' ? sphereChartOf(location.hash) : m && m.kind === 'E' ? euclidChartOf(location.hash, euclidSubtype(m) || 'wallpaper') : chartOf(location.hash); if (ch !== activeChart()) setChart(ch, true); if (t !== null) address(); }
 });
 window.addEventListener('keydown', (ev) => {
   if ((ev.key === 'z' || ev.key === 'Z') && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !isTypingTarget(document.activeElement) && !(famous && famous.isOpen()) && !infoUp()) {
@@ -5988,7 +6185,7 @@ skipLog = createSkipLogger({
     sig: m ? sigText(m) : '',
     kind: m ? m.kind : '',
     print: print.kind,
-    chart: m ? (m.kind === 'S' ? sphereChart : m.kind === 'H' ? chartKind : (m.st && m.st.frieze ? 'frieze' : 'plane')) : '',
+    chart: m ? (m.kind === 'S' ? sphereChart : m.kind === 'H' ? chartKind : activeEuclidChart()) : '',
     mode: (unfView && unfView.isOpen()) ? 'unfold' : (zipView && zipView.isOpen()) ? 'zip' : full ? 'full' : (fluidy() ? fluid.getMode() : mainTab),
     jetsLook: print.kind === 'jets' ? (fluid.getJetsLook() || '') : '',
     zoom: patZoom,

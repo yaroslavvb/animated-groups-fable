@@ -6,6 +6,7 @@
 // defaults preserve exact existing rendering and simulation behavior.
 
 import { buildFluidDomain, domainShapeKey, foldPoint, picToDomMatrix, picToDomBefore, picToDomBeforeExact, strokeSplats, starterSplats } from './fluid-domain.js';
+import { euclidSubtype } from './euclid-chart.js';
 import { createFluidGL, SPARK_EMITTERS, SPECK_N } from './fluid-gl.js';
 import { buildJets, carryJets, easeJets, jetPackets, jetRadius, setJetLook, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
 import { fromDisc, mul, inv, apply, unitPt, dist } from './hyp.js';
@@ -729,7 +730,10 @@ export function createFluidLoop(deps) {
     const chartKind = deps.getChartKind(), uhpAngle = deps.getUhpAngle();
     const disc = deps.getDisc ? deps.getDisc() : null;
     const zoom = disc && Number.isFinite(disc.zoom) ? disc.zoom : 1;
-    fluidWas = { pic, key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, zoom, W, H, at, shut: false };
+    const riemannView = deps.getRiemannView ? deps.getRiemannView() : null;
+    const lpPanY = deps.getLpPanY ? deps.getLpPanY() : 0;
+    const rvCopy = Array.isArray(riemannView) && riemannView.length === 9 ? riemannView.slice() : null;
+    fluidWas = { pic, key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, zoom, W, H, at, shut: false, riemannView: rvCopy, lpPanY };
     if (was && was.shut && p && !p.fresh && p.div > 0) {
       if (p.gap > p.div) {
         SHUT_MOST.fine = 0;
@@ -753,12 +757,34 @@ export function createFluidLoop(deps) {
     if (was.key !== fluidDomainKey || was.chart !== chartKind || was.uhp !== uhpAngle || was.zoom !== zoom || was.W !== W || was.H !== H) return null;
     if (at - was.at > Math.max(70, 3000 * p.stepSec)) return null;
     const exactStep = exactStepForPic(pic, frameMotion);
-    const before = exactStep !== null
+    let before = exactStep !== null
       ? picToDomBeforeExact(pic, was.pic, exactStep, fluidDomain)
       : picToDomBefore(pic, was.pic, fluidDomain);
+    let camPx = 0;
+    if (pic.kind === 'E') {
+      if (chartKind === 'riemann' && rvCopy && was.riemannView) {
+        const A = rvCopy, B = was.riemannView;
+        const tr = A[0] * B[0] + A[1] * B[1] + A[2] * B[2]
+          + A[3] * B[3] + A[4] * B[4] + A[5] * B[5]
+          + A[6] * B[6] + A[7] * B[7] + A[8] * B[8];
+        const ang = Math.acos(Math.max(-1, Math.min(1, 0.5 * (tr - 1))));
+        const rpx = (disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H);
+        camPx = ang * rpx;
+      } else if (chartKind === 'logpolar' && Number.isFinite(was.lpPanY)) {
+        const dLp = Math.abs(lpPanY - was.lpPanY);
+        const lpScaleBase = Math.max(W / (2 * Math.PI), H / 4.4);
+        camPx = dLp * lpScaleBase * zoom;
+      }
+      if (!before && camPx > 0 && (!was.pic || !was.pic.Vi || (pic.Vi && Math.hypot(pic.Vi[2] - was.pic.Vi[2], pic.Vi[5] - was.pic.Vi[5]) < 1e-6))) {
+        before = { kind: 'E', Vi: pic.Vi, travel: 0 };
+      }
+    }
     if (!before) { fluidShutLog.apart++; return null; }
+    if (pic.kind === 'E') {
+      before = { ...before, riemannView: was.riemannView, lpPanY: was.lpPanY };
+    }
     const open = Math.min(2.5, p.openSec / p.stepSec);
-    const px = before.travel * open * (pic.kind === 'E' ? (disc && Number.isFinite(disc.scaleE) ? disc.scaleE : 1) : ((disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H)));
+    const px = (before.travel * (pic.kind === 'E' ? (disc && Number.isFinite(disc.scaleE) ? disc.scaleE : 1) : ((disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H))) + camPx) * open;
     const fastShut = !!flag('fluid.fastShutter');
     if (!(px >= (fastShut ? 1.0 : 0.75))) return null;
     const cap = Number.isFinite(knobCap) ? Math.min(fluidShutLog.most, knobCap) : fluidShutLog.most;
@@ -838,6 +864,10 @@ export function createFluidLoop(deps) {
       picToDom: pic,
       dark: deps.isDark(),
       kind: m.kind,
+      riemannView: deps.getRiemannView ? deps.getRiemannView() : null,
+      lpPanY: deps.getLpPanY ? deps.getLpPanY() : 0,
+      cellScale: deps.getCellScale ? deps.getCellScale() : 1,
+      subtype: euclidSubtype(m),
       ...(shut || {}),
     });
     fluidNeedsRender = false;
@@ -867,6 +897,10 @@ export function createFluidLoop(deps) {
         picToDom: picToDomMatrix(m, fluidDomain),
         dark: deps.isDark(),
         kind: m.kind,
+        riemannView: deps.getRiemannView ? deps.getRiemannView() : null,
+        lpPanY: deps.getLpPanY ? deps.getLpPanY() : 0,
+        cellScale: deps.getCellScale ? deps.getCellScale() : 1,
+        subtype: euclidSubtype(m),
       });
       fluidNeedsRender = false;
     }

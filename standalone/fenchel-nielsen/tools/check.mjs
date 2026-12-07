@@ -6873,9 +6873,17 @@ section('hyperbolic chart switcher', async () => {
   await pick(C, '2222');
   await rest(C);
   const stE = await state(C);
-  const barHidE = await C.evaluate(() => getComputedStyle(document.getElementById('chart-btn')).display === 'none');
+  const barShowE = await C.evaluate(() => {
+    const b = document.getElementById('chart-btn');
+    return getComputedStyle(b).display !== 'none' && b.dataset.chart === 'plane';
+  });
   const hashE = await C.evaluate(() => location.hash);
-  ok(stE.kind === 'E' && barHidE && !/chart=/.test(stE.address) && !/chart=/.test(hashE), '2222, a flat surface, has no chart to choose: the icon is gone, and no chart= in the address', `(${stE.address})`);
+  ok(stE.kind === 'E' && stE.chart === 'plane' && barShowE && !/chart=/.test(stE.address) && !/chart=/.test(hashE), '2222 opens on plane with #chart-btn visible (data-chart="plane") and no chart= in the address', `(${stE.address})`);
+  await pick(C, '23');
+  await rest(C);
+  const stB = await state(C);
+  const barHidB = await C.evaluate(() => getComputedStyle(document.getElementById('chart-btn')).display === 'none');
+  ok(stB.kind === 'B' && barHidB, 'a bad orbifold (23) hides #chart-btn', `(${stB.address})`);
   await pick(C, '3333');
   await rest(C);
   const stBack = await state(C);
@@ -7086,17 +7094,21 @@ section('spherical charts: 3D globe, stereographic, and Peirce quincuncial', asy
   await rest(S);
   ok(playingPq, 'Play smoothly revolves spherical orbifold in Peirce Quincuncial');
 
-  // Memory across categories: *532 (peirce) -> 2222 (hidden) -> 3333 (hyperbolic) -> *532 (peirce restored)
+  // Memory across categories: *532 (peirce) -> 23 (hidden) -> 2222 (plane) -> 3333 (hyperbolic) -> *532 (peirce restored)
+  await pick(S, '23');
+  await rest(S);
+  const hidB = await S.evaluate(() => getComputedStyle(document.getElementById('chart-btn')).display === 'none');
   await pick(S, '2222');
   await rest(S);
-  const hidE = await S.evaluate(() => getComputedStyle(document.getElementById('chart-btn')).display === 'none');
+  const stE2 = await state(S);
+  const showE2 = await S.evaluate(() => getComputedStyle(document.getElementById('chart-btn')).display !== 'none' && document.getElementById('chart-btn').dataset.chart === 'plane');
   await pick(S, '3333');
   await rest(S);
   const stH = await state(S);
   await pick(S, '*532');
   await rest(S);
   const stSBack = await state(S);
-  ok(hidE && stH.kind === 'H' && stH.chart === 'disc' && stSBack.kind === 'S' && stSBack.chart === 'peirce' && /chart=peirce/.test(stSBack.address), 'chart selection is remembered independently per category (H vs S) and hidden on flat E', `(${stH.chart} / ${stSBack.address})`);
+  ok(hidB && stE2.kind === 'E' && showE2 && stH.kind === 'H' && stH.chart === 'disc' && stSBack.kind === 'S' && stSBack.chart === 'peirce' && /chart=peirce/.test(stSBack.address), 'chart selection is remembered independently per category (H vs S vs E) and hidden on bad orbifolds', `(${stH.chart} / ${stE2.chart} / ${stSBack.address})`);
 
   // 3rd click: peirce -> globe (drops chart= from address)
   await S.click('#chart-btn');
@@ -7122,6 +7134,271 @@ section('spherical charts: 3D globe, stereographic, and Peirce quincuncial', asy
   }
   ok(errors.length === errS0, 'zero console/page errors across all spherical chart checks', errors.slice(errS0).join(' | '));
 }, 26);
+
+// ---- Euclidean & Rosette 3-view charts: Wallpapers, Friezes, Rosettes ----
+section('Euclidean & Rosette 3-view charts', async () => {
+  const errE0 = errors.length;
+  const iconOfE = (pg) => pg.evaluate(() => {
+    const b = document.getElementById('chart-btn');
+    const vis = [...b.querySelectorAll('.ic-chart')].filter((el) => getComputedStyle(el).display !== 'none');
+    return {
+      shownBtn: getComputedStyle(b).display !== 'none',
+      chart: b.dataset.chart,
+      shown: vis.map((el) => [...el.classList].find((c) => /^ic-(disc|uhp|klein|globe|stereo|peirce|plane|proj|riemann|ring|logpolar)$/.test(c))).join(' '),
+      nShown: vis.length,
+    };
+  });
+  const glErrOf = (pg) => pg.evaluate(() => {
+    const gl = document.querySelector('.fluid-gl')?.getContext('webgl2');
+    return gl ? gl.getError() : 0;
+  });
+  const inkSample = (pg) => pg.evaluate(() => {
+    const sh = window.fn.shot();
+    const u = new Set();
+    for (let i = 0; i < sh.data.length; i += 64) u.add(((sh.data[i] >> 4) << 8) | ((sh.data[i + 1] >> 4) << 4) | (sh.data[i + 2] >> 4));
+    return u.size;
+  });
+
+  // 1. Wallpapers (2222, *632, o): plane -> proj -> riemann -> plane
+  {
+    const { ctx, page: P } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=*632');
+    await rest(P);
+    for (const sig of ['2222', '*632', 'o']) {
+      await pick(P, sig);
+      await rest(P);
+      const seq = [];
+      for (let step = 0; step < 3; step++) {
+        const st = await state(P);
+        const ic = await iconOfE(P);
+        seq.push(`${st.chart}:${ic.chart}:${ic.shown}:${ic.nShown}`);
+        await P.click('#chart-btn');
+        await rest(P);
+      }
+      const stEnd = await state(P);
+      ok(
+        seq[0] === 'plane:plane:ic-plane:1' && seq[1] === 'proj:proj:ic-proj:1' && seq[2] === 'riemann:riemann:ic-riemann:1' && stEnd.chart === 'plane' && !/chart=/.test(stEnd.address),
+        `wallpaper ${sig} cycles plane -> proj -> riemann -> plane with matching #chart-btn icon`,
+        `(${seq.join(' -> ')} -> ${stEnd.chart})`
+      );
+    }
+
+    // Prints (Jets, Voronoi/chain, Commas, Weave) in proj & riemann on *632
+    await pick(P, '*632');
+    await rest(P);
+    for (const ch of ['proj', 'riemann']) {
+      await P.evaluate((c) => window.fn.setChart(c), ch);
+      await rest(P);
+      for (const pr of ['jets', 'chain', 'commas', 'weave']) {
+        await pickPrint(P, pr);
+        await P.waitForFunction((p) => window.fn.state().print === p && !window.fn.state().moving, pr);
+        await waitFrames(P, pr === 'jets' ? 10 : 2);
+        const nInk = pr === 'jets' ? await inkSample(P) : await inked(P, 'c2');
+        const gErr = await glErrOf(P);
+        ok(nInk > 6 && gErr === 0, `wallpaper *632 renders inked pixels in ${ch} + ${pr} with 0 GL error`, `(colors=${nInk}, glErr=${gErr})`);
+      }
+      // Drag, zoom, and Play in Jets
+      await pickPrint(P, 'jets');
+      await P.waitForFunction(() => window.fn.state().print === 'jets' && !window.fn.state().moving);
+      await waitFrames(P, 6);
+      const b2 = await P.locator('#c2').boundingBox();
+      await snap(P, `wp_${ch}_0`);
+      await P.mouse.move(b2.x + b2.width * 0.45, b2.y + b2.height * 0.45);
+      await P.mouse.down();
+      for (let i = 1; i <= 6; i++) { await P.mouse.move(b2.x + b2.width * 0.45 + i * 16, b2.y + b2.height * 0.45 + i * 10); await P.waitForTimeout(14); }
+      await P.mouse.up();
+      await rest(P);
+      await snap(P, `wp_${ch}_1`);
+      const dDrag = await diff(P, `wp_${ch}_0`, `wp_${ch}_1`);
+      await P.evaluate(() => window.fn.setZoom(1.4));
+      await waitFrames(P, 4);
+      await snap(P, `wp_${ch}_z`);
+      const dZoom = await diff(P, `wp_${ch}_1`, `wp_${ch}_z`);
+      await P.click('#go2');
+      await waitFrames(P, 6);
+      await snap(P, `wp_${ch}_p`);
+      const dPlay = await diff(P, `wp_${ch}_z`, `wp_${ch}_p`);
+      const playing = await P.evaluate(() => !!(window.fn.play() && window.fn.play().kind === 'go'));
+      await P.click('#go2');
+      await rest(P);
+      ok(dDrag > 0.004 && dZoom > 0.002 && playing && dPlay > 0.002, `wallpaper *632 ${ch} responds cleanly to drag, zoom, and Play`, `(drag=${dDrag.toFixed(4)}, zoom=${dZoom.toFixed(4)}, play=${dPlay.toFixed(4)})`);
+    }
+    await ctx.close();
+  }
+
+  // Wallpaper URL reloads
+  for (const [hash, wantSig, wantChart] of [['k=2222&chart=proj', '2222', 'proj'], ['k=*632&chart=riemann', '*632', 'riemann']]) {
+    const { ctx, page: R } = await openBare({ viewport: { width: 1280, height: 860 } }, hash);
+    await rest(R);
+    const st = await state(R), ic = await iconOfE(R), nInk = await inkSample(R);
+    ok(st.sig === wantSig && st.chart === wantChart && ic.chart === wantChart && nInk > 6 && (await glErrOf(R)) === 0, `reloading #${hash} restores ${wantChart} cleanly`, `(${st.address}, colors=${nInk})`);
+    await ctx.close();
+  }
+
+  // 2. Friezes (*22i, ii): plane -> ring -> riemann -> plane
+  {
+    const { ctx, page: F } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=*22i');
+    await rest(F);
+    for (const sig of ['*22i', 'ii']) {
+      await pick(F, sig);
+      await rest(F);
+      const seq = [];
+      for (let step = 0; step < 3; step++) {
+        const st = await state(F);
+        const ic = await iconOfE(F);
+        seq.push(`${st.chart}:${ic.chart}:${ic.shown}:${ic.nShown}`);
+        await F.click('#chart-btn');
+        await rest(F);
+      }
+      const stEnd = await state(F);
+      ok(
+        seq[0] === 'plane:plane:ic-plane:1' && seq[1] === 'ring:ring:ic-ring:1' && seq[2] === 'riemann:riemann:ic-riemann:1' && stEnd.chart === 'plane',
+        `frieze ${sig} cycles plane -> ring -> riemann -> plane with matching #chart-btn icon`,
+        `(${seq.join(' -> ')} -> ${stEnd.chart})`
+      );
+    }
+    await pick(F, '*22i');
+    await rest(F);
+    await F.evaluate(() => window.fn.setChart('ring'));
+    await rest(F);
+    await pickPrint(F, 'jets');
+    await F.waitForFunction(() => window.fn.state().print === 'jets' && !window.fn.state().moving);
+    await waitFrames(F, 8);
+    // Circular drag around the ring
+    const b2 = await F.locator('#c2').boundingBox();
+    const cx = b2.x + b2.width / 2, cy = b2.y + b2.height / 2, rr = Math.min(b2.width, b2.height) * 0.28;
+    await snap(F, 'fz_r0');
+    await F.mouse.move(cx + rr, cy);
+    await F.mouse.down();
+    for (let i = 1; i <= 8; i++) {
+      const a = (i * Math.PI) / 10;
+      await F.mouse.move(cx + rr * Math.cos(a), cy + rr * Math.sin(a));
+      await F.waitForTimeout(14);
+    }
+    await F.mouse.up();
+    await rest(F);
+    await snap(F, 'fz_r1');
+    const dRing = await diff(F, 'fz_r0', 'fz_r1');
+    await F.click('#go2');
+    await waitFrames(F, 8);
+    await snap(F, 'fz_rp');
+    const dRingPlay = await diff(F, 'fz_r1', 'fz_rp');
+    const fzPlaying = await F.evaluate(() => !!(window.fn.play() && window.fn.play().kind === 'go'));
+    await F.click('#go2');
+    await rest(F);
+    ok(dRing > 0.003 && fzPlaying && dRingPlay > 0.002 && (await glErrOf(F)) === 0, 'frieze *22∞ ring circular drag and Play animate cleanly', `(drag=${dRing.toFixed(4)}, play=${dRingPlay.toFixed(4)})`);
+    await ctx.close();
+  }
+  {
+    const { ctx, page: R } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=*22i&chart=ring');
+    await rest(R);
+    const st = await state(R), ic = await iconOfE(R), nInk = await inkSample(R);
+    ok(st.sig === '*22∞' && st.chart === 'ring' && ic.chart === 'ring' && nInk > 6 && (await glErrOf(R)) === 0, 'reloading #k=*22i&chart=ring restores ring chart cleanly', `(${st.address}, colors=${nInk})`);
+    await ctx.close();
+  }
+
+  // 3. Rosettes (5., *5., .): plane -> logpolar -> riemann -> plane
+  {
+    const { ctx, page: RO } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=5.');
+    await rest(RO);
+    for (const sig of ['5.', '*5.', '.']) {
+      await pick(RO, sig);
+      await rest(RO);
+      const seq = [];
+      for (let step = 0; step < 3; step++) {
+        const st = await state(RO);
+        const ic = await iconOfE(RO);
+        seq.push(`${st.chart}:${ic.chart}:${ic.shown}:${ic.nShown}`);
+        await RO.click('#chart-btn');
+        await rest(RO);
+      }
+      const stEnd = await state(RO);
+      ok(
+        seq[0] === 'plane:plane:ic-plane:1' && seq[1] === 'logpolar:logpolar:ic-logpolar:1' && seq[2] === 'riemann:riemann:ic-riemann:1' && stEnd.chart === 'plane',
+        `rosette ${sig} cycles plane -> logpolar -> riemann -> plane with matching #chart-btn icon`,
+        `(${seq.join(' -> ')} -> ${stEnd.chart})`
+      );
+    }
+    await pick(RO, '5.');
+    await rest(RO);
+    await RO.evaluate(() => window.fn.setChart('logpolar'));
+    await rest(RO);
+    await pickPrint(RO, 'jets');
+    await RO.waitForFunction(() => window.fn.state().print === 'jets' && !window.fn.state().moving);
+    await waitFrames(RO, 8);
+    const b2 = await RO.locator('#c2').boundingBox();
+    const mx = b2.x + b2.width / 2, my = b2.y + b2.height / 2;
+    await snap(RO, 'ro_0');
+    await RO.mouse.move(mx - 40, my);
+    await RO.mouse.down();
+    for (let i = 1; i <= 5; i++) { await RO.mouse.move(mx - 40 + i * 20, my); await RO.waitForTimeout(14); }
+    await RO.mouse.up();
+    await rest(RO);
+    await snap(RO, 'ro_h');
+    await RO.mouse.move(mx, my + 30);
+    await RO.mouse.down();
+    for (let i = 1; i <= 5; i++) { await RO.mouse.move(mx, my + 30 - i * 16); await RO.waitForTimeout(14); }
+    await RO.mouse.up();
+    await rest(RO);
+    await snap(RO, 'ro_v');
+    const dH = await diff(RO, 'ro_0', 'ro_h');
+    const dV = await diff(RO, 'ro_h', 'ro_v');
+    await RO.click('#go2');
+    await waitFrames(RO, 8);
+    await snap(RO, 'ro_p');
+    const dRoPlay = await diff(RO, 'ro_v', 'ro_p');
+    const roPlaying = await RO.evaluate(() => !!(window.fn.play() && window.fn.play().kind === 'go'));
+    await RO.click('#go2');
+    await rest(RO);
+    ok(dH > 0.002 && dV > 0.002 && roPlaying && dRoPlay > 0.002 && (await glErrOf(RO)) === 0, 'rosette 5• logpolar horizontal/vertical drag and Play animate cleanly', `(h=${dH.toFixed(4)}, v=${dV.toFixed(4)}, play=${dRoPlay.toFixed(4)})`);
+    await ctx.close();
+  }
+  for (const [hash, wantChart] of [['k=5.&chart=logpolar', 'logpolar'], ['k=5.&chart=riemann', 'riemann']]) {
+    const { ctx, page: R } = await openBare({ viewport: { width: 1280, height: 860 } }, hash);
+    await rest(R);
+    const st = await state(R), ic = await iconOfE(R), nInk = await inkSample(R);
+    ok(st.sig === '5•' && st.chart === wantChart && ic.chart === wantChart && nInk > 6 && (await glErrOf(R)) === 0, `reloading #${hash} restores ${wantChart} cleanly`, `(${st.address}, colors=${nInk})`);
+    await ctx.close();
+  }
+
+  // 4. Hyperbolic & Spherical remain intact
+  {
+    const { ctx, page: HS } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=3333');
+    await rest(HS);
+    const s33 = await state(HS);
+    await pick(HS, '23i');
+    await rest(HS);
+    const s23i = await state(HS);
+    await pick(HS, '*532');
+    await rest(HS);
+    const s532 = await state(HS);
+    ok(s33.chart === 'disc' && s23i.chart === 'disc' && s532.chart === 'globe', 'hyperbolic (3333, 23∞) and spherical (*532) default charts remain intact', `(${s33.chart}, ${s23i.chart}, ${s532.chart})`);
+    await ctx.close();
+  }
+
+  // 5. Mobile 390x844: #chart-btn visible & clickable on wallpaper, frieze, rosette; hidden on 23; zero horizontal overflow
+  {
+    const { ctx, page: M } = await openBare({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=*632');
+    await rest(M);
+    for (const [sig, want2] of [['*632', 'proj'], ['*22i', 'ring'], ['5.', 'logpolar']]) {
+      await pick(M, sig);
+      await rest(M);
+      const ic0 = await iconOfE(M);
+      await M.click('#chart-btn');
+      await rest(M);
+      const st1 = await state(M);
+      const over = await M.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      ok(ic0.shownBtn && st1.chart === want2 && over <= 0, `mobile 390x844 #chart-btn visible, clickable (${sig} -> ${want2}), zero horizontal overflow`, `(overflow=${over})`);
+    }
+    await pick(M, '23');
+    await rest(M);
+    const hid23 = await M.evaluate(() => getComputedStyle(document.getElementById('chart-btn')).display === 'none');
+    const over23 = await M.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    ok(hid23 && over23 <= 0, 'mobile 390x844 hides #chart-btn on bad orbifold 23 with zero overflow', `(overflow=${over23})`);
+    await ctx.close();
+  }
+
+  ok(errors.length === errE0, 'zero console/page errors across all Euclidean & Rosette 3-view checks', errors.slice(errE0).join(' | '));
+}, 24);
 
 // ---- lines stay round while the picture moves (his note, Thu 3 Dec 2026, late, with the address of oo∗∗ in the
 // chainmail: "when scrolling, my lines are kind of broken ... Find a way to keep lines looking smooth and round
@@ -8414,7 +8691,7 @@ const runFamousInteractiveReps = async (A, reps, part) => {
     const s0 = await state(A);
     if (s0.sig !== r.wantSig || s0.kind !== r.wantKind) { repBad.push(`${r.k}:got=${s0.sig}/${s0.kind}`); continue; }
     const chartHidden = await A.evaluate(() => getComputedStyle(document.getElementById('chart-btn')).display === 'none');
-    if ((r.wantKind === 'H' || r.wantKind === 'S') === chartHidden) repBad.push(`${r.k}:chartHidden=${chartHidden}`);
+    if ((r.wantKind !== 'B') === chartHidden) repBad.push(`${r.k}:chartHidden=${chartHidden}`);
     if (r.slider) {
       const nRanges = await A.locator('.card input[type=range]').count();
       if (nRanges < 1) repBad.push(`${r.k}:no-slider`);
@@ -8640,7 +8917,7 @@ section('Fluid print', async () => {
   );
 
   let surfBad = '';
-  for (const [sig, ch] of [['3333', 'disc'], ['3333', 'klein'], ['23i', 'uhp'], ['333*', 'disc'], ['2222', 'disc'], ['of', 'disc']]) {
+  for (const [sig, ch] of [['3333', 'disc'], ['3333', 'klein'], ['23i', 'uhp'], ['333*', 'disc'], ['2222', 'plane'], ['of', 'disc']]) {
     await F.evaluate(([h]) => { location.hash = h; }, [`k=${sig}&chart=${ch}&print=fluid`]);
     await F.waitForFunction(([sig, ch]) => {
       const s = window.fn.state(), fl = window.fn.fluid();

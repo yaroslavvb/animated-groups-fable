@@ -7,6 +7,7 @@ import { I3, det } from './hyp.js';
 import { geometry } from './tree.js';
 import { featuresOf } from './model.js';
 import { chartGeom } from './chart.js';
+import { euclidChartGeom, euclidSubtype, defaultRiemannView } from './euclid-chart.js';
 import { scene } from './pattern.js';
 import { framesOf } from './commas.js';
 import { MAX_FLUID_WALLS, buildFluidDomain, domainShapeKey, picToDomMatrix } from './fluid-domain.js';
@@ -220,12 +221,66 @@ uniform float uBakeLinear;
 uniform float uDstLinear;
 uniform vec3 uGroundLin;
 uniform vec3 uGroundSrgb;
+uniform int uEuclidChart;
+uniform vec4 uEuclidParam;
+uniform float uRpx;
+uniform float uDpr;
+uniform mat3 uRiemannT;
 out vec4 o;
 ` + DOMAIN_SRGB_GLSL + `
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
-  float invS = 1.0 / max(1e-5, uScaleE);
-  vec2 wp = vec2((pos.x - uCenter.x) * invS, -(pos.y - uCenter.y) * invS);
+  float rimCov = 1.0;
+  float edgeFade = 1.0;
+  float globeShade = 1.0;
+  vec2 wp;
+  vec2 dwpDx;
+  vec2 dwpDy;
+  if (uEuclidChart == 0) {
+    float invS = 1.0 / max(1e-5, uScaleE);
+    wp = vec2((pos.x - uCenter.x) * invS, -(pos.y - uCenter.y) * invS);
+    dwpDx = vec2(invS, 0.0);
+    dwpDy = vec2(0.0, invS);
+  } else {
+    float distRim = length(pos - uCenter) - uRpx;
+    rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+    if (rimCov <= 0.002) discard;
+    float invR = 1.0 / max(1e-4, uRpx);
+    vec2 u = vec2((pos.x - uCenter.x) * invR, -(pos.y - uCenter.y) * invR);
+    float r2 = dot(u, u);
+    if (uEuclidChart == 1) {
+      if (r2 > 0.9994) {
+        u *= inversesqrt(r2) * sqrt(0.9994);
+        r2 = 0.9994;
+      }
+      float oneMinusR2 = max(6e-4, 1.0 - r2);
+      float s = inversesqrt(oneMinusR2);
+      wp = uEuclidParam.x * u * s;
+      float k = uEuclidParam.x * s * s * s * invR;
+      dwpDx = k * vec2(1.0 - u.y * u.y, u.x * u.y);
+      dwpDy = k * vec2(u.x * u.y, 1.0 - u.x * u.x);
+      if (oneMinusR2 < 0.03) edgeFade = smoothstep(0.002, 0.030, oneMinusR2);
+    } else {
+      if (r2 >= 1.0) {
+        u *= inversesqrt(r2) * 0.9999;
+        r2 = dot(u, u);
+      }
+      float pz = sqrt(max(1e-5, 1.0 - r2));
+      vec3 pScreen = vec3(u, pz);
+      globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
+      vec3 q = uRiemannT * pScreen;
+      float denom = max(1e-4, 1.0 + q.z);
+      float invD = 1.0 / denom;
+      wp = uEuclidParam.x * q.xy * invD;
+      vec3 dqDux = uRiemannT * vec3(1.0, 0.0, -u.x / pz);
+      vec3 dqDuy = uRiemannT * vec3(0.0, 1.0, -u.y / pz);
+      vec2 qxyD = q.xy * invD;
+      float jScale = uEuclidParam.x * invD * invR;
+      dwpDx = jScale * (dqDux.xy - qxyD * dqDux.z);
+      dwpDy = jScale * (dqDuy.xy - qxyD * dqDuy.z);
+      if (denom < 0.025) edgeFade = smoothstep(0.002, 0.025, denom);
+    }
+  }
   vec2 w = vec2(uVi0.x * wp.x + uVi0.y * wp.y + uVi0.z, uVi1.x * wp.x + uVi1.y * wp.y + uVi1.z);
   vec2 lat = vec2(uInvLat.x * w.x + uInvLat.y * w.y, uInvLat.z * w.x + uInvLat.w * w.y);
   vec2 latFolded = lat - floor(lat + 0.5);
@@ -234,19 +289,25 @@ void main() {
   float eps = 0.5 / max(2.0, uBakeSize);
   vec2 uv = clamp(0.5 + uBakeScaleRatio * wFolded, vec2(eps), vec2(1.0 - eps));
 
-  float k = uBakeScaleRatio * invS;
-  vec2 ddx = k * vec2(uVi0.x, uVi1.x) * uInvPxScale.x;
-  vec2 ddy = k * vec2(uVi0.y, uVi1.y) * uInvPxScale.y;
+  mat2 Vi2 = mat2(uVi0.x, uVi1.x, uVi0.y, uVi1.y);
+  vec2 ddx = (uBakeScaleRatio * uInvPxScale.x) * (Vi2 * dwpDx);
+  vec2 ddy = (uBakeScaleRatio * uInvPxScale.y) * (Vi2 * dwpDy);
 
   vec4 c = textureGrad(uBakeTex, uv, ddx, ddy);
   vec3 gCol = uBakeLinear > 0.5 ? uGroundLin : uGroundSrgb;
   c.rgb = clamp(c.rgb + gCol * (1.0 - c.a), 0.0, 1.0);
+  if (edgeFade < 1.0) {
+    c.rgb = mix(gCol, c.rgb, edgeFade);
+  }
   if (uBakeLinear > 0.5 && uDstLinear < 0.5) {
     c.rgb = linToSrgb(c.rgb);
   } else if (uBakeLinear < 0.5 && uDstLinear > 0.5) {
     c.rgb = srgbToLin(c.rgb);
   }
-  o = vec4(c.rgb, 1.0);
+  if (globeShade != 1.0) {
+    c.rgb = clamp(c.rgb * globeShade, 0.0, 1.0);
+  }
+  o = vec4(c.rgb * rimCov, rimCov);
 }`;
 
 // ---- Pure Helper Functions ----
@@ -770,6 +831,8 @@ export function canRenderDomainGL(opts, { gl = null, chainGL = null, domain = nu
 
   if (opts.kind === 'E') {
     if (dom.frieze || dom.rosette) return false;
+    const ec = opts.chart || 'plane';
+    if (ec !== 'plane' && ec !== 'proj' && ec !== 'riemann' && ec !== 'disc') return false;
     if (!Array.isArray(dom.e1) || !Array.isArray(dom.e2) || !Array.isArray(dom.inv)) return false;
     if (!opts.picToDom && !opts.model) return false;
     if (!opts.canonicalOpts && !opts.getCanonicalOpts && !opts.model) return false;
@@ -789,7 +852,7 @@ function buildCanonicalBakeOptsFromModel(opts, domain, bakeSize, isSrgb, bakeZoo
 
   if (domain.kind === 'E') {
     const { bakeScaleE, canonR } = computeEuclidBakeMetrics(domain, bakeSize);
-    const canonSt = { ...model.st, view: [1, 0, 0, 1, 0, 0, 0, 0, 1] };
+    const canonSt = { ...model.st, view: I3.slice() };
     const canonModel = { ...model, st: canonSt };
     const raw = scene(canonModel, canonR, { cache: false });
     const theta = opts.theta || [];
@@ -1362,18 +1425,39 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     const hPx = Math.max(2, Math.round(H * dpr));
     const G = resolveChartGeom(opts.chart || 'disc', W, H, opts.uhpAngle || 0, opts.cx, opts.cy, opts.Rpx, opts.zoom || 1);
     const scaleE = opts.scaleE || 1;
+    const subE = domain.kind === 'E'
+      ? (opts.euclidSubtype || (opts.model ? euclidSubtype(opts.model) : null) || 'wallpaper')
+      : null;
+    const Ge = domain.kind === 'E'
+      ? euclidChartGeom(opts.chart || 'plane', W, H, {
+          subtype: subE || 'wallpaper',
+          zoom: opts.zoom || 1,
+          scaleE,
+          cellScale: opts.cellScale || 1,
+          riemannView: opts.riemannView,
+          lpPanY: opts.lpPanY || 0,
+        })
+      : null;
+    if (Ge) {
+      if (opts.cx !== undefined) Ge.cx = opts.cx;
+      if (opts.cy !== undefined) Ge.cy = opts.cy;
+      if (opts.Rpx !== undefined) Ge.Rpx = opts.Rpx;
+    }
 
     const motion = opts.motion || null;
     let travel = 0;
     let useBlur = false;
     if (motion && motion.open > 0 && (!motion.gate || motion.gate <= 0) && chainGL && typeof chainGL.applyBlurToFbo === 'function') {
       if (domain.kind === 'E') {
-        travel = eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scaleE);
+        if (Ge.chartId === 0) {
+          travel = eMaxTravelPx(motion.X, motion.open, W, H, Ge.cx, Ge.cy, scaleE);
+          useBlur = travel >= 0.35;
+        }
       } else {
         const rawT = psuMaxTravel(motion.X, motion.open) * (G.chartId === 1 ? G.S : G.Rpx);
         travel = G.chartId === 1 ? Math.max(rawT, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : rawT;
+        useBlur = travel >= 0.35;
       }
-      useBlur = travel >= 0.35;
     }
 
     const bakeSize = resolvedBakeSize(opts);
@@ -1434,8 +1518,20 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       const u = progE.u;
       gl.useProgram(progE.prog);
       gl.uniform1i(u.uBakeTex, 0);
-      gl.uniform2f(u.uCenter, G.cx, G.cy);
+      gl.uniform2f(u.uCenter, Ge.cx, Ge.cy);
       gl.uniform1f(u.uScaleE, scaleE);
+      if (u.uEuclidChart !== undefined && u.uEuclidChart !== null) gl.uniform1i(u.uEuclidChart, Ge.chartId);
+      if (u.uEuclidParam !== undefined && u.uEuclidParam !== null) {
+        if (Ge.chartId === 1) gl.uniform4f(u.uEuclidParam, Ge.projR, 0, 0, 0);
+        else if (Ge.chartId === 2) gl.uniform4f(u.uEuclidParam, Ge.stereoR, 0, 0, 0);
+        else gl.uniform4f(u.uEuclidParam, 0, 0, 0, 0);
+      }
+      if (u.uRpx !== undefined && u.uRpx !== null) gl.uniform1f(u.uRpx, Ge.Rpx);
+      if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, fboDpr);
+      if (u.uRiemannT !== undefined && u.uRiemannT !== null) {
+        mat3Buf.set(Ge.riemannView || defaultRiemannView('wallpaper'));
+        gl.uniformMatrix3fv(u.uRiemannT, false, mat3Buf);
+      }
       gl.uniform2f(u.uSize, W, H);
       gl.uniform2f(u.uInvPxScale, invPxScaleX, invPxScaleY);
       gl.uniform3f(u.uVi0, Vi[0], Vi[1], Vi[2]);
@@ -1550,7 +1646,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     return {
       rendered: true,
       kind: domain.kind,
-      chart: domain.kind === 'H' ? G.chart : 'plane',
+      chart: domain.kind === 'H' ? G.chart : Ge.chart,
       cacheHit,
       bakeSize: entry.size,
       blurActive,

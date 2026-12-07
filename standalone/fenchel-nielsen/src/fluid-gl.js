@@ -4,6 +4,7 @@
 
 import { chartGeom } from './chart.js';
 import { sphereChartGeom, PEIRCE_GLSL, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
+import { euclidChartGeom, euclidSubtype, defaultRiemannView, clampLpPanY, RING_KAPPA, EUCLID_RING_COPIES } from './euclid-chart.js';
 import { defineFlag, flag } from './flags.js';
 import { knob, knobDefs } from './knobs.js';
 import {
@@ -2195,6 +2196,11 @@ uniform int uFrieze;
 uniform float uStripHalf;
 uniform int uFilter;
 uniform vec3 uRosette;
+uniform int uEuclidChart;
+uniform vec4 uEuclidParam;
+uniform mat3 uRiemannT;
+uniform mat3 uRiemannTPrev;
+uniform float uLpPanYPrev;
 // The shutter (his note of Fri 4 Dec 2026, of 3333 in the Jets: "there is no blurring on scroll. So the motion blur
 // needs to be present there"). The picture a frame ago is given beside this frame's (uPicToDomPrev, uVi0p, uVi1p);
 // uTaps exposures are taken between the two, over the part uOpen of the way back, each a full lookup of the ink where
@@ -2316,24 +2322,142 @@ void main() {
   float ph = taps > 1 ? tapPhase() : 0.0;
 
   if (uMode == 1) {
-    vec2 wp = vec2((pos.x - uCenter.x) / uScaleE, -(pos.y - uCenter.y) / uScaleE);
-    vec2 xm = vec2(uVi0.x * wp.x + uVi0.y * wp.y + uVi0.z, uVi1.x * wp.x + uVi1.y * wp.y + uVi1.z);
-    if (uFrieze != 0) {
-      float stripDist = abs(xm.y) - uStripHalf;
-      float pxFade = max(0.03 * uStripHalf, 2.5 / max(1.0, uScaleE));
-      rimCov = smoothstep(pxFade, -0.5 * pxFade, stripDist);
-      if (rimCov <= 0.002) discard;
-      rimSoft = smoothstep(0.0, 2.0 * pxFade, -stripDist);
-    }
-    if (taps > 1) {
-      vec2 xp = vec2(uVi0p.x * wp.x + uVi0p.y * wp.y + uVi0p.z, uVi1p.x * wp.x + uVi1p.y * wp.y + uVi1p.z);
-      for (int j = 0; j < 8; j++) {
-        if (j >= taps) break;
-        dye += inkE(mix(xm, xp, uOpen * (float(j) + ph) / float(taps)));
+    if (uEuclidChart == 0) {
+      vec2 wp = vec2((pos.x - uCenter.x) / uScaleE, -(pos.y - uCenter.y) / uScaleE);
+      vec2 xm = vec2(uVi0.x * wp.x + uVi0.y * wp.y + uVi0.z, uVi1.x * wp.x + uVi1.y * wp.y + uVi1.z);
+      if (uFrieze != 0) {
+        float stripDist = abs(xm.y) - uStripHalf;
+        float pxFade = max(0.03 * uStripHalf, 2.5 / max(1.0, uScaleE));
+        rimCov = smoothstep(pxFade, -0.5 * pxFade, stripDist);
+        if (rimCov <= 0.002) discard;
+        rimSoft = smoothstep(0.0, 2.0 * pxFade, -stripDist);
       }
-      dye /= float(taps);
+      if (taps > 1) {
+        vec2 xp = vec2(uVi0p.x * wp.x + uVi0p.y * wp.y + uVi0p.z, uVi1p.x * wp.x + uVi1p.y * wp.y + uVi1p.z);
+        for (int j = 0; j < 8; j++) {
+          if (j >= taps) break;
+          dye += inkE(mix(xm, xp, uOpen * (float(j) + ph) / float(taps)));
+        }
+        dye /= float(taps);
+      } else {
+        dye = inkE(xm);
+      }
     } else {
-      dye = inkE(xm);
+      float localScale = max(1.0, uScaleE);
+      vec2 wp = vec2(0.0);
+      float infFade = 1.0;
+      vec3 pScreen = vec3(0.0, 0.0, 1.0);
+      vec3 qRiem = vec3(0.0, 0.0, 1.0);
+      vec2 dLp = vec2(0.0);
+      float thetaLp = 0.0;
+      if (uEuclidChart == 1) {
+        float distRim = length(pos - uCenter) - uRpx;
+        rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+        if (rimCov <= 0.002) discard;
+        rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
+        vec2 u = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+        float r2 = dot(u, u);
+        if (r2 > 0.9994) {
+          u *= inversesqrt(r2) * sqrt(0.9994);
+          r2 = 0.9994;
+        }
+        float oneMinusR2 = max(6e-4, 1.0 - r2);
+        float s = inversesqrt(oneMinusR2);
+        wp = uEuclidParam.x * u * s;
+        localScale = (uRpx / max(1e-3, uEuclidParam.x)) * oneMinusR2;
+        if (oneMinusR2 < 0.03) infFade = smoothstep(0.002, 0.030, oneMinusR2);
+      } else if (uEuclidChart == 2) {
+        float distRim = length(pos - uCenter) - uRpx;
+        rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+        if (rimCov <= 0.002) discard;
+        rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
+        vec2 u = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+        float r2 = dot(u, u);
+        if (r2 >= 1.0) {
+          u *= inversesqrt(r2) * 0.9999;
+          r2 = dot(u, u);
+        }
+        pScreen = vec3(u, sqrt(max(0.0, 1.0 - r2)));
+        globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
+        qRiem = uRiemannT * pScreen;
+        float denom = max(1e-4, 1.0 + qRiem.z);
+        wp = uEuclidParam.x * qRiem.xy / denom;
+        localScale = (uRpx / max(1e-3, uEuclidParam.x)) * denom * (0.82 + 0.18 * pScreen.z);
+        if (uFrieze == 0 && uRosette.x <= 0.0 && denom < 0.025) {
+          infFade = smoothstep(0.002, 0.025, denom);
+        }
+      } else if (uEuclidChart == 3) {
+        vec2 d = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
+        float r = length(d);
+        if (r < 2.0) discard;
+        rimCov *= smoothstep(1.5, 3.0, r);
+        float theta = atan(d.x, d.y);
+        float ringKappa = uEuclidParam.x;
+        float ringMid = uEuclidParam.y;
+        wp = vec2(ringKappa * theta, ringKappa * log(r / ringMid));
+        localScale = r / max(1e-3, ringKappa);
+      } else {
+        dLp = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
+        float lpScale = uEuclidParam.x;
+        float lpLogCenter = uEuclidParam.y;
+        thetaLp = dLp.x / lpScale;
+        float r = exp(clamp(lpLogCenter + dLp.y / lpScale, -10.0, 6.0));
+        wp = vec2(r * sin(thetaLp), r * cos(thetaLp));
+        localScale = lpScale / max(1e-4, r);
+      }
+      vec2 roCenter = uRosette.x > 0.0 ? 0.5 * (uE1 + uE2) : vec2(0.0);
+      vec2 xm = (uEuclidChart == 4)
+        ? vec2(uVi0.x * wp.x + uVi0.y * wp.y, uVi1.x * wp.x + uVi1.y * wp.y) + roCenter
+        : vec2(uVi0.x * wp.x + uVi0.y * wp.y + uVi0.z, uVi1.x * wp.x + uVi1.y * wp.y + uVi1.z);
+      if (uFrieze != 0) {
+        float stripDist = abs(xm.y) - uStripHalf;
+        float pxFade = max(0.03 * uStripHalf, 2.5 / max(1.0, localScale));
+        float stripCov = smoothstep(pxFade, -0.5 * pxFade, stripDist);
+        if (uEuclidChart == 2) {
+          rimCov *= stripCov;
+          rimSoft = min(rimSoft, smoothstep(0.0, 2.0 * pxFade, -stripDist));
+        } else {
+          rimCov *= stripCov;
+          if (rimCov <= 0.002) discard;
+          rimSoft = smoothstep(0.0, 2.0 * pxFade, -stripDist);
+        }
+      }
+      if (taps > 1) {
+        if (uEuclidChart == 2) {
+          vec3 qPrev = uRiemannTPrev * pScreen;
+          for (int j = 0; j < 8; j++) {
+            if (j >= taps) break;
+            float tFrac = uOpen * (float(j) + ph) / float(taps);
+            vec3 qJ = normalize(mix(qRiem, qPrev, tFrac));
+            float denomJ = max(1e-4, 1.0 + qJ.z);
+            vec2 wpJ = uEuclidParam.x * qJ.xy / denomJ;
+            vec2 xm0J = vec2(uVi0.x * wpJ.x + uVi0.y * wpJ.y + uVi0.z, uVi1.x * wpJ.x + uVi1.y * wpJ.y + uVi1.z);
+            vec2 xmPJ = vec2(uVi0p.x * wpJ.x + uVi0p.y * wpJ.y + uVi0p.z, uVi1p.x * wpJ.x + uVi1p.y * wpJ.y + uVi1p.z);
+            float fadeJ = (uFrieze == 0 && uRosette.x <= 0.0 && denomJ < 0.025) ? smoothstep(0.002, 0.025, denomJ) : 1.0;
+            dye += inkE(mix(xm0J, xmPJ, tFrac)) * fadeJ;
+          }
+        } else if (uEuclidChart == 4) {
+          for (int j = 0; j < 8; j++) {
+            if (j >= taps) break;
+            float tFrac = uOpen * (float(j) + ph) / float(taps);
+            float lcJ = mix(uEuclidParam.y, uLpPanYPrev, tFrac);
+            float rJ = exp(clamp(lcJ + dLp.y / uEuclidParam.x, -10.0, 6.0));
+            vec2 wpJ = vec2(rJ * sin(thetaLp), rJ * cos(thetaLp));
+            vec2 xm0J = vec2(uVi0.x * wpJ.x + uVi0.y * wpJ.y, uVi1.x * wpJ.x + uVi1.y * wpJ.y) + roCenter;
+            vec2 xmPJ = vec2(uVi0p.x * wpJ.x + uVi0p.y * wpJ.y, uVi1p.x * wpJ.x + uVi1p.y * wpJ.y) + roCenter;
+            dye += inkE(mix(xm0J, xmPJ, tFrac));
+          }
+        } else {
+          vec2 xp = vec2(uVi0p.x * wp.x + uVi0p.y * wp.y + uVi0p.z, uVi1p.x * wp.x + uVi1p.y * wp.y + uVi1p.z);
+          for (int j = 0; j < 8; j++) {
+            if (j >= taps) break;
+            dye += inkE(mix(xm, xp, uOpen * (float(j) + ph) / float(taps))) * infFade;
+          }
+        }
+        dye /= float(taps);
+      } else {
+        dye = inkE(xm) * infFade;
+      }
     }
   } else if (uMode == 2) {
     if (uSphereChart == 0) {
@@ -2469,7 +2593,7 @@ void main() {
   float dy = dFdy(relief);
   vec3 nrm = normalize(vec3(-dx * 18.0, dy * 18.0, 1.0));
   float spec = pow(max(0.0, dot(nrm, normalize(vec3(0.45, 0.65, 0.85)))), 18.0);
-  if (uMode == 0 || (uMode == 2 && uSphereChart == 0)) {
+  if (uMode == 0 || (uMode == 2 && uSphereChart == 0) || (uMode == 1 && (uEuclidChart == 1 || uEuclidChart == 2))) {
     float distRimSpec = (uMode == 0 && uChart == 1) ? (pos.y - uUhp.x) : (length(pos - uCenter) - uRpx);
     spec *= smoothstep(1.0, 3.0, -distRimSpec * uDpr);
   }
@@ -3258,6 +3382,13 @@ uniform float uSimTime;
 uniform sampler2D uChildDye;
 uniform vec4 uChildRect; // (originX, originY, invSpan, blendWeight)
 uniform float uChildDyeRes;
+uniform float uRpx;
+uniform float uDpr;
+uniform int uEuclidChart;
+uniform vec4 uEuclidParam;
+uniform mat3 uRiemannT;
+uniform mat3 uRiemannTPrev;
+uniform float uLpPanYPrev;
 out vec4 o;
 ` + SHADE_FLUID_GLSL + `
 vec4 sampleDyeChild(sampler2D tex, vec2 uv, float res, int filt, float mag) {
@@ -3399,12 +3530,157 @@ vec2 foldSymE(vec2 uvLat, int frieze) {
   float sf;
   return foldSymEWithSeam(uvLat, frieze, sf);
 }
+vec4 evalDyeAtXm(vec2 xmPos, int frieze, int filt, float mag, float ppt, float simTime) {
+  vec2 uvRaw = vec2(uInv.x * xmPos.x + uInv.y * xmPos.y, uInv.z * xmPos.x + uInv.w * xmPos.y + (frieze != 0 ? 0.5 : 0.0));
+  if (frieze == 0) {
+    if (beyondRosette(uvRaw)) return vec4(0.0);
+    vec2 uvl = fract(uvRaw);
+    float sf = 1.0;
+    vec2 symUv = uSkipSymFold == 0 ? foldSymEWithSeam(uvl, 0, sf) : uvl;
+    vec2 baseUv = uSkipSymFold != 0 ? uvl : symUv;
+    return sampleDyeE(uDye, baseUv, float(uDyeRes), 0, filt, mag, ppt, simTime, symUv, sf);
+  }
+  vec2 uvl = vec2(fract(uvRaw.x), clamp(uvRaw.y, 0.001, 0.999));
+  float sf = 1.0;
+  vec2 symUv = (ppt > 1.35 || uSkipSymFold == 0) ? foldSymEWithSeam(uvl, 1, sf) : uvl;
+  vec2 baseUv = uSkipSymFold != 0 ? uvl : symUv;
+  return sampleDyeE(uDye, baseUv, float(uDyeRes), 1, filt, mag, ppt, simTime, symUv, sf);
+}
 void main() {
   float rimCov = 1.0;
   float rimSoft = 1.0;
   int taps = uOpen > 0.0 ? min(uTaps, 8) : 0;
   float ph = taps > 1 ? tapPhaseE() : 0.0;
   vec4 dye = vec4(0.0);
+  if (uEuclidChart != 0) {
+    vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
+    float globeShade = 1.0;
+    float specMask = 1.0;
+    float localScale = max(1.0, uScaleE);
+    vec2 wp = vec2(0.0);
+    float infFade = 1.0;
+    vec3 pScreen = vec3(0.0, 0.0, 1.0);
+    vec3 qRiem = vec3(0.0, 0.0, 1.0);
+    vec2 dLp = vec2(0.0);
+    float thetaLp = 0.0;
+    if (uEuclidChart == 1) {
+      float distRim = length(pos - uCenter) - uRpx;
+      rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+      if (rimCov <= 0.002) discard;
+      rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
+      specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
+      vec2 u = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+      float r2 = dot(u, u);
+      if (r2 > 0.9994) {
+        u *= inversesqrt(r2) * sqrt(0.9994);
+        r2 = 0.9994;
+      }
+      float oneMinusR2 = max(6e-4, 1.0 - r2);
+      float s = inversesqrt(oneMinusR2);
+      wp = uEuclidParam.x * u * s;
+      localScale = (uRpx / max(1e-3, uEuclidParam.x)) * oneMinusR2;
+      if (oneMinusR2 < 0.03) infFade = smoothstep(0.002, 0.030, oneMinusR2);
+    } else if (uEuclidChart == 2) {
+      float distRim = length(pos - uCenter) - uRpx;
+      rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+      if (rimCov <= 0.002) discard;
+      rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
+      specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
+      vec2 u = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+      float r2 = dot(u, u);
+      if (r2 >= 1.0) {
+        u *= inversesqrt(r2) * 0.9999;
+        r2 = dot(u, u);
+      }
+      pScreen = vec3(u, sqrt(max(0.0, 1.0 - r2)));
+      globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
+      qRiem = uRiemannT * pScreen;
+      float denom = max(1e-4, 1.0 + qRiem.z);
+      wp = uEuclidParam.x * qRiem.xy / denom;
+      localScale = (uRpx / max(1e-3, uEuclidParam.x)) * denom * (0.82 + 0.18 * pScreen.z);
+      if (uFrieze == 0 && uRosette.x <= 0.0 && denom < 0.025) {
+        infFade = smoothstep(0.002, 0.025, denom);
+      }
+    } else if (uEuclidChart == 3) {
+      vec2 d = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
+      float r = length(d);
+      if (r < 2.0) discard;
+      rimCov *= smoothstep(1.5, 3.0, r);
+      float theta = atan(d.x, d.y);
+      float ringKappa = uEuclidParam.x;
+      float ringMid = uEuclidParam.y;
+      wp = vec2(ringKappa * theta, ringKappa * log(r / ringMid));
+      localScale = r / max(1e-3, ringKappa);
+    } else {
+      dLp = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
+      float lpScale = uEuclidParam.x;
+      float lpLogCenter = uEuclidParam.y;
+      thetaLp = dLp.x / lpScale;
+      float r = exp(clamp(lpLogCenter + dLp.y / lpScale, -10.0, 6.0));
+      wp = vec2(r * sin(thetaLp), r * cos(thetaLp));
+      localScale = lpScale / max(1e-4, r);
+    }
+    vec2 roCenter = uRosette.x > 0.0 ? 0.5 * (uE1 + uE2) : vec2(0.0);
+    vec2 xm = (uEuclidChart == 4)
+      ? vec2(uVi0.x * wp.x + uVi0.y * wp.y, uVi1.x * wp.x + uVi1.y * wp.y) + roCenter
+      : vec2(uVi0.x * wp.x + uVi0.y * wp.y + uVi0.z, uVi1.x * wp.x + uVi1.y * wp.y + uVi1.z);
+    if (uFrieze != 0) {
+      float stripDist = abs(xm.y) - uStripHalf;
+      float pxFade = max(0.03 * uStripHalf, 2.5 / max(1.0, localScale));
+      float stripCov = smoothstep(pxFade, -0.5 * pxFade, stripDist);
+      if (uEuclidChart == 2) {
+        rimCov *= stripCov;
+        rimSoft = min(rimSoft, smoothstep(0.0, 2.0 * pxFade, -stripDist));
+      } else {
+        rimCov *= stripCov;
+        if (rimCov <= 0.002) discard;
+        rimSoft = smoothstep(0.0, 2.0 * pxFade, -stripDist);
+      }
+    }
+    float invScalePx = 1.0 / max(1e-4, localScale * max(1.0, uDpr));
+    float latInvMin = min(length(uInv.xy), length(uInv.zw));
+    float tppC = float(uDyeRes) * invScalePx * latInvMin;
+    float magC = (taps <= 1 && uFilter == 0) ? smoothstep(0.95, 0.22, tppC) : 0.0;
+    float pptC = (taps <= 1 && uFilter == 0) ? (1.0 / max(0.02, tppC)) : 0.0;
+    if (taps > 1) {
+      if (uEuclidChart == 2) {
+        vec3 qPrev = uRiemannTPrev * pScreen;
+        for (int j = 0; j < 8; j++) {
+          if (j >= taps) break;
+          float tFrac = uOpen * (float(j) + ph) / float(taps);
+          vec3 qJ = normalize(mix(qRiem, qPrev, tFrac));
+          float denomJ = max(1e-4, 1.0 + qJ.z);
+          vec2 wpJ = uEuclidParam.x * qJ.xy / denomJ;
+          vec2 xm0J = vec2(uVi0.x * wpJ.x + uVi0.y * wpJ.y + uVi0.z, uVi1.x * wpJ.x + uVi1.y * wpJ.y + uVi1.z);
+          vec2 xmPJ = vec2(uVi0p.x * wpJ.x + uVi0p.y * wpJ.y + uVi0p.z, uVi1p.x * wpJ.x + uVi1p.y * wpJ.y + uVi1p.z);
+          float fadeJ = (uFrieze == 0 && uRosette.x <= 0.0 && denomJ < 0.025) ? smoothstep(0.002, 0.025, denomJ) : 1.0;
+          dye += evalDyeAtXm(mix(xm0J, xmPJ, tFrac), uFrieze, uFilter, 0.0, 0.0, 0.0) * fadeJ;
+        }
+      } else if (uEuclidChart == 4) {
+        for (int j = 0; j < 8; j++) {
+          if (j >= taps) break;
+          float tFrac = uOpen * (float(j) + ph) / float(taps);
+          float lcJ = mix(uEuclidParam.y, uLpPanYPrev, tFrac);
+          float rJ = exp(clamp(lcJ + dLp.y / uEuclidParam.x, -10.0, 6.0));
+          vec2 wpJ = vec2(rJ * sin(thetaLp), rJ * cos(thetaLp));
+          vec2 xm0J = vec2(uVi0.x * wpJ.x + uVi0.y * wpJ.y, uVi1.x * wpJ.x + uVi1.y * wpJ.y) + roCenter;
+          vec2 xmPJ = vec2(uVi0p.x * wpJ.x + uVi0p.y * wpJ.y, uVi1p.x * wpJ.x + uVi1p.y * wpJ.y) + roCenter;
+          dye += evalDyeAtXm(mix(xm0J, xmPJ, tFrac), 0, uFilter, 0.0, 0.0, 0.0);
+        }
+      } else {
+        vec2 xp = vec2(uVi0p.x * wp.x + uVi0p.y * wp.y + uVi0p.z, uVi1p.x * wp.x + uVi1p.y * wp.y + uVi1p.z);
+        for (int j = 0; j < 8; j++) {
+          if (j >= taps) break;
+          dye += evalDyeAtXm(mix(xm, xp, uOpen * (float(j) + ph) / float(taps)), uFrieze, uFilter, 0.0, 0.0, 0.0) * infFade;
+        }
+      }
+      dye /= float(taps);
+    } else {
+      dye = evalDyeAtXm(xm, uFrieze, uFilter, magC, pptC, uSimTime) * infFade;
+    }
+    o = shadeFluid(dye, uDark, rimCov, rimSoft, globeShade, specMask, magC);
+    return;
+  }
   if (uFrieze == 0) {
     vec2 uv0 = vec2(
       uScreenToUvX.x * gl_FragCoord.x + uScreenToUvX.y * gl_FragCoord.y + uScreenToUvX.z,
@@ -7037,6 +7313,25 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const Rpx = args.Rpx ?? G.Rpx;
         const scaleE = args.scaleE ?? (G.Rpx / 2.35);
         const curDpr = wPx / W;
+        const subtypeE = currentDomain.kind === 'E'
+          ? (args.subtype || (currentDomain.rosette ? 'rosette' : currentDomain.frieze ? 'frieze' : 'wallpaper'))
+          : null;
+        const Ge = currentDomain.kind === 'E'
+          ? euclidChartGeom(chart, W, H, {
+              subtype: subtypeE,
+              zoom,
+              scaleE,
+              cellScale: args.cellScale || 1,
+              riemannView: args.riemannView,
+              lpPanY: args.lpPanY || 0,
+            })
+          : null;
+        if (Ge) {
+          if (args.cx !== undefined) Ge.cx = args.cx;
+          if (args.cy !== undefined) Ge.cy = args.cy;
+          if (args.Rpx !== undefined) Ge.Rpx = args.Rpx;
+        }
+        const euclidChartId = Ge ? Ge.chartId : 0;
 
         const zooming = !!args.zooming;
         if (currentDomain.kind !== 'S' && !ensure2DResources()) return false;
@@ -7057,7 +7352,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const kShutterTaps = knobsGetter ? knobsGetter('fluid.shutterTaps') : undefined;
         const tapCap = Number.isFinite(kShutterTaps) ? Math.max(0, Math.min(8, Math.round(kShutterTaps))) : 8;
         const shut = !!(tapCap >= 2 && before && open > 0 && taps > 1 && picToDom
-          && ((kindNow === 'E' && before.Vi && picToDom.Vi)
+          && ((kindNow === 'E' && picToDom.Vi && (before.Vi || before.riemannView || Number.isFinite(before.lpPanY)))
             || (kindNow === 'S' && before.view && picToDom.view)
             || (kindNow === 'H' && before.M && picToDom.M)));
         let nTaps = shut ? Math.max(2, Math.min(tapCap, Math.round(taps))) : 0;
@@ -7174,6 +7469,41 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           }
         };
 
+        const bindEuclidChartUniforms = (u) => {
+          if (!u) return;
+          if (u.uEuclidChart !== undefined && u.uEuclidChart !== null) {
+            gl.uniform1i(u.uEuclidChart, euclidChartId);
+          }
+          if (u.uRpx !== undefined && u.uRpx !== null) gl.uniform1f(u.uRpx, Ge ? Ge.Rpx : Rpx);
+          if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, curDpr);
+          if (u.uCenter !== undefined && u.uCenter !== null) gl.uniform2f(u.uCenter, Ge ? Ge.cx : cx, Ge ? Ge.cy : cy);
+          if (u.uEuclidParam !== undefined && u.uEuclidParam !== null && Ge) {
+            if (euclidChartId === 1) gl.uniform4f(u.uEuclidParam, Ge.projR, 0, 0, 0);
+            else if (euclidChartId === 2) gl.uniform4f(u.uEuclidParam, Ge.stereoR, 0, 0, 0);
+            else if (euclidChartId === 3) gl.uniform4f(u.uEuclidParam, Ge.ringKappa, Ge.ringMid, 0, 0);
+            else if (euclidChartId === 4) gl.uniform4f(u.uEuclidParam, Ge.lpScale, Ge.lpLogCenter, 0, 0);
+            else gl.uniform4f(u.uEuclidParam, 0, 0, 0, 0);
+          }
+          if (u.uRiemannT !== undefined && u.uRiemannT !== null) {
+            mat3Scratch.set((Ge && Ge.riemannView) || defaultRiemannView(subtypeE || 'wallpaper'));
+            gl.uniformMatrix3fv(u.uRiemannT, false, mat3Scratch);
+          }
+          if (u.uRiemannTPrev !== undefined && u.uRiemannTPrev !== null) {
+            const rvPrev = (shut && before && Array.isArray(before.riemannView) && before.riemannView.length === 9)
+              ? before.riemannView
+              : ((Ge && Ge.riemannView) || defaultRiemannView(subtypeE || 'wallpaper'));
+            mat3Scratch.set(rvPrev);
+            gl.uniformMatrix3fv(u.uRiemannTPrev, false, mat3Scratch);
+          }
+          if (u.uLpPanYPrev !== undefined && u.uLpPanYPrev !== null) {
+            const lpCenterCur = Ge ? Ge.lpLogCenter : 0;
+            const lpCenterPrev = (Ge && shut && before && Number.isFinite(before.lpPanY))
+              ? Ge.lpLogR0 + clampLpPanY(before.lpPanY)
+              : lpCenterCur;
+            gl.uniform1f(u.uLpPanYPrev, lpCenterPrev);
+          }
+        };
+
         if (!flag('fluid.fastDisplay')) {
           ensureDisplayP();
           const bp = flag('fluid.bloom') ? ensureBloomPass() : null;
@@ -7188,6 +7518,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           } else {
             curVpW = 0;
             curVpH = 0;
+          }
+          if (kindNow === 'E' && (currentDomain.frieze || euclidChartId !== 0)) {
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
           }
           gl.useProgram(displayP.prog);
           gl.uniform1i(displayP.u.uDye, shownDye().attach(0));
@@ -7210,12 +7544,14 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
           if (kindNow === 'E') {
             const Vi = (picToDom && picToDom.Vi) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
+            bindEuclidChartUniforms(displayP.u);
             gl.uniform1f(displayP.u.uScaleE, scaleE);
             gl.uniform4f(displayP.u.uVi0, Vi[0], Vi[1], Vi[2], 0);
             gl.uniform4f(displayP.u.uVi1, Vi[3], Vi[4], Vi[5], 0);
             if (shut) {
-              gl.uniform4f(displayP.u.uVi0p, before.Vi[0], before.Vi[1], before.Vi[2], 0);
-              gl.uniform4f(displayP.u.uVi1p, before.Vi[3], before.Vi[4], before.Vi[5], 0);
+              const Vp = before.Vi || Vi;
+              gl.uniform4f(displayP.u.uVi0p, Vp[0], Vp[1], Vp[2], 0);
+              gl.uniform4f(displayP.u.uVi1p, Vp[3], Vp[4], Vp[5], 0);
             }
           } else if (kindNow === 'S') {
             const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
@@ -7295,7 +7631,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           const rotated = Math.abs(Vi[1]) > 0.05;
           const wantSpan = (rotated ? Math.hypot(W, H) * 1.06 : Math.max(W, H) * 1.12) / Math.max(1e-4, scaleE);
           let zoomChildOn = false;
-          if (!lowTierE && (zoom > 1.25 || (currentDomain.rosette && wantSpan < eMax * 0.92))) {
+          if (euclidChartId === 0 && !lowTierE && (zoom > 1.25 || (currentDomain.rosette && wantSpan < eMax * 0.92))) {
             const needChild = zoomGL || (wantSpan < eMax * 0.92);
             const zgReady = !!(zoomGL && zoomGL.pollReady());
             if (zooming && !zgReady) {
@@ -7350,7 +7686,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               curVpW = wPx;
               curVpH = hPx;
             }
-            if (currentDomain.frieze) {
+            if (currentDomain.frieze || euclidChartId !== 0) {
               gl.clearColor(0, 0, 0, 0);
               gl.clear(gl.COLOR_BUFFER_BIT);
             }
@@ -7374,6 +7710,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           const skipSymFold = !!(flag('fluid.fusePasses') && !currentDomain.frieze);
           gl.useProgram(displayEP.prog);
           setMeshUniforms(displayEP.u, 0, 0, H);
+          bindEuclidChartUniforms(displayEP.u);
           gl.uniform1i(displayEP.u.uDye, shownDye().attach(0));
           setDomainModeUniforms(displayEP.u, skipSymFold);
           gl.uniform1i(displayEP.u.uDyeRes, DYE_RES);
@@ -7394,7 +7731,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             gl.uniform3f(displayEP.u.uScreenToUvY, bx * sx, by * sy, bx * ox + by * oy + bt + (currentDomain.frieze ? 0.5 : 0.0));
           }
           if (shut) {
-            const Vp = before.Vi;
+            const Vp = before.Vi || Vi;
             gl.uniform4f(displayEP.u.uVi0p, Vp[0], Vp[1], Vp[2], 0);
             gl.uniform4f(displayEP.u.uVi1p, Vp[3], Vp[4], Vp[5], 0);
             const axp = invE[0] * Vp[0] + invE[1] * Vp[3];
