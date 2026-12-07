@@ -41,3 +41,31 @@ test('resolveBlurPlan bounds 2D Euclidean tent span below lattice Nyquist collap
   const pH = resolveBlurPlan({ kind: 'H', open, frameT, tent: true, lattice: null }, 220);
   assert.ok(Math.abs(pH.tentT - frameT) < 1e-12, 'hyperbolic tentT remains uncapped');
 });
+
+test('resolveBlurPlan adaptive tent scales taps above 12 so fast 24-48 px/f scrolls keep tapGap <= 1.5 px while respecting low-tier kTaps', () => {
+  const frameT = 1 / 60;
+  const open = 2 * frameT;
+  const latO = { mode: 2, e1: [221, 0], e2: [0, 221], inv: [1 / 221, 0, 0, 1 / 221] };
+
+  for (const stepPx of [24, 36, 40]) {
+    const plan = resolveBlurPlan(
+      { kind: 'E', open, frameT, tent: true, taps: 12, lattice: latO },
+      2 * stepPx,
+      { kTaps: 12, kPasses: 2, adaptive: true, allowTent: true },
+    );
+    assert.equal(plan.passes, 2);
+    assert.equal(plan.tent, true);
+    assert.ok(plan.taps1 > 12, `step=${stepPx}: expected taps1 > 12, got ${plan.taps1}`);
+    assert.equal(plan.taps2, plan.taps1 + 1);
+    assert.ok(stepPx / plan.taps1 <= 1.5, `step=${stepPx}: Pass-1 tapGap=${(stepPx / plan.taps1).toFixed(2)} must be <= 1.5 px`);
+    assert.ok(stepPx / plan.taps2 <= 1.5, `step=${stepPx}: Pass-2 tapGap=${(stepPx / plan.taps2).toFixed(2)} must be <= 1.5 px`);
+  }
+
+  // Tier 1/2 low-budget knob (kTaps < 12) stays bounded by kTaps
+  const lowTier = resolveBlurPlan(
+    { kind: 'E', open, frameT, tent: true, taps: 12, lattice: latO },
+    80,
+    { kTaps: 8, kPasses: 2, adaptive: true, allowTent: true },
+  );
+  assert.ok(lowTier.taps1 <= 8 && lowTier.taps2 <= 9, `low-tier kTaps=8 must stay bounded (got ${lowTier.taps1}/${lowTier.taps2})`);
+});

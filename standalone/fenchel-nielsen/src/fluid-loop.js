@@ -762,20 +762,22 @@ export function createFluidLoop(deps) {
     const shutterCfg = typeof deps.getMotionShutter === 'function' ? deps.getMotionShutter() : 0;
     const knobCap = knob('fluid.shutterTaps');
     if (Number.isFinite(knobCap) && knobCap < 2) return null;
-    if (!was || !pic || !p || !(p.openSec > 0) || !(p.stepSec > 1e-6) || shutterCfg <= 0) return null;
+    if (!pic || !p || !(p.openSec > 0) || !(p.stepSec > 1e-6) || shutterCfg <= 0) return null;
     const exactStep = exactStepForPic(pic, frameMotion);
-    const zoomDrift = Math.abs(Math.log(zoom / Math.max(1e-6, was.zoom)));
+    if (!was && exactStep === null) return null;
+    const zoomDrift = was ? Math.abs(Math.log(zoom / Math.max(1e-6, was.zoom))) : 0;
     // Keep discrete un-interpolated zoom steps unblurred, while letting continuous pinch+pan run pan/rotation blur.
     const allowSimulZoomPan = exactStep !== null && zoomDrift < 0.12;
-    if (was.key !== fluidDomainKey || was.chart !== chartKind || was.uhp !== uhpAngle || (was.zoom !== zoom && !allowSimulZoomPan) || was.W !== W || was.H !== H) return null;
-    const gapMs = at - was.at;
+    if (was && (was.key !== fluidDomainKey || was.chart !== chartKind || was.uhp !== uhpAngle || (was.zoom !== zoom && !allowSimulZoomPan) || was.W !== W || was.H !== H)) return null;
+    const gapMs = was ? (at - was.at) : 0;
     // Allow single late frames up to 200 ms with clamped exposure instead of flashing an unblurred mid-scroll frame.
-    if (gapMs > 200) return null;
+    // When exactStep is provided, before comes from this frame's exact step delta so startup/shader-warmup gaps stay blurred.
+    if (was && exactStep === null && gapMs > 200) return null;
     let before = exactStep !== null
-      ? picToDomBeforeExact(pic, was.pic, exactStep, fluidDomain)
+      ? picToDomBeforeExact(pic, was ? was.pic : null, exactStep, fluidDomain)
       : picToDomBefore(pic, was.pic, fluidDomain);
     let camPx = 0;
-    if (pic.kind === 'E') {
+    if (was && pic.kind === 'E') {
       if (chartKind === 'riemann' && rvCopy && was.riemannView) {
         const A = rvCopy, B = was.riemannView;
         const tr = A[0] * B[0] + A[1] * B[1] + A[2] * B[2]
@@ -795,10 +797,10 @@ export function createFluidLoop(deps) {
     }
     if (!before) { fluidShutLog.apart++; return null; }
     if (pic.kind === 'E') {
-      before = { ...before, riemannView: was.riemannView, lpPanY: was.lpPanY };
+      before = { ...before, riemannView: was ? was.riemannView : null, lpPanY: was ? was.lpPanY : lpPanY };
     }
     const gapLimitMs = Math.max(70, 3000 * p.stepSec);
-    const gapScale = gapMs > gapLimitMs ? gapLimitMs / Math.max(1, gapMs) : 1;
+    const gapScale = (exactStep === null && gapMs > gapLimitMs) ? gapLimitMs / Math.max(1, gapMs) : 1;
     const open = Math.min(2.5, (p.openSec / p.stepSec) * gapScale);
     const px = (before.travel * (pic.kind === 'E' ? (disc && Number.isFinite(disc.scaleE) ? disc.scaleE : 1) : ((disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H))) + camPx) * open;
     lastFramePx = open > 0 ? px / open : 0;
@@ -806,7 +808,7 @@ export function createFluidLoop(deps) {
     if (!(px >= (fastShut ? 1.0 : 0.75))) return null;
     const cap = Number.isFinite(knobCap) ? Math.min(fluidShutLog.most, knobCap) : fluidShutLog.most;
     const taps = fastShut
-      ? Math.max(2, Math.min(isPhoneGl ? Math.min(cap, 6) : cap, Math.ceil(px / 3.5)))
+      ? Math.max(2, Math.min(isPhoneGl ? Math.min(cap, 6) : cap, Math.ceil(px / 2.2)))
       : Math.max(2, Math.min(cap, Math.max(3, Math.ceil(px / 3))));
     fluidShutLog.shut++;
     fluidWas.shut = true;

@@ -4533,7 +4533,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
                 let n1 = 5;
                 if (tentTravel >= 60) n1 = lowBlur ? 13 : 20;
                 else if (tentTravel >= 18) n1 = lowBlur ? 7 : 11;
-                else if (tentTravel >= 11) n1 = lowBlur ? 5 : 9;
+                else if (tentTravel >= 9.5) n1 = lowBlur ? 5 : 11;
                 else if (tentTravel >= 4) n1 = lowBlur ? 5 : 7;
                 const n2 = n1 + 1;
                 lastFlowTaps = { n1, n2, total: n1 + n2, tentTravel };

@@ -4436,6 +4436,10 @@ loop.configure({
       if ((fstate.didMove || fstate.zoomChanged) && (camMotion.flowPx > 0.1 || fstate.zoomChanged)) {
         const stSync = syncStats();
         const bInfo = disc.blurInfo ? disc.blurInfo() : null;
+        const flStats = fstate.fluidShutNow && fluid.stats ? fluid.stats() : null;
+        const fluidTaps = flStats
+          ? ((flStats.flowTaps && flStats.flowTaps.n2) || (flStats.shut && flStats.shut.taps) || 8)
+          : 0;
         fidelity.sampleGhosting({
           stepPx: camMotion.flowPx,
           dtMs: (ctx.dtSec || 1 / 60) * 1000,
@@ -4444,7 +4448,7 @@ loop.configure({
           dpr: typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1,
           isPhone: !!(fluidInitStats && fluidInitStats.isPhone),
           blurActive: blurNow || fstate.fluidShutNow,
-          blurTaps: fstate.fluidShutNow ? 8 : (bInfo ? bInfo.blurTaps : 0),
+          blurTaps: fstate.fluidShutNow ? fluidTaps : (bInfo ? bInfo.blurTaps : 0),
         });
       }
     }

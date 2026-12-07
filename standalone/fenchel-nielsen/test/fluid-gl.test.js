@@ -1875,6 +1875,15 @@ test('FLOW_FLUID_H_FS tentTravel >= 60 selects 41-tap coprime pair (20 + 21) on 
     assert.equal(f.render({ W: 1200, H: 1000, dpr: 2, chart: 'disc', Rpx: 450, picToDom: Mmid, before: M0, open: 2.0, taps: 8, dark: true }), true);
     assert.ok(f.stats().flowTaps.tentTravel >= 18 && f.stats().flowTaps.tentTravel < 60);
     assert.deepEqual({ n1: f.stats().flowTaps.n1, n2: f.stats().flowTaps.n2, total: f.stats().flowTaps.total }, { n1: 11, n2: 12, total: 23 });
+
+    // Continuous Play travel (tentTravel in [9.5, 18), e.g. o33 12.7-15.9 px/f) also picks 11 + 12 = 23 taps so tapGap <= 1.5 px
+    const cp = Math.cosh(0.035), sp = Math.sinh(0.035);
+    const Mplay = { kind: 'H', M: [cp, 0, sp, 0, 1, 0, sp, 0, cp], flip: false };
+    assert.equal(f.render({ W: 1200, H: 1000, dpr: 2, chart: 'disc', Rpx: 450, picToDom: Mplay, before: M0, open: 2.0, taps: 8, dark: true }), true);
+    const pt = f.stats().flowTaps;
+    assert.ok(pt.tentTravel >= 9.5 && pt.tentTravel < 18, `expected tentTravel in [9.5, 18), got ${pt.tentTravel}`);
+    assert.deepEqual({ n1: pt.n1, n2: pt.n2, total: pt.total }, { n1: 11, n2: 12, total: 23 });
+    assert.ok(pt.tentTravel / pt.n1 <= 1.5 && pt.tentTravel / pt.n2 <= 1.5, `tapGap must stay <= 1.5 px (got ${pt.tentTravel}/${pt.n1})`);
   } finally {
     setKnob('fluid.displayFilter', 'catmull');
     resetFlags();

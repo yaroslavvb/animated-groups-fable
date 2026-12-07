@@ -1126,6 +1126,8 @@ void main() {
   gl_Position = vec4(x, y, 0.0, 1.0);
 }`;
 
+const FLOW_MAX_TAPS = 44;
+
 const FLOW_CHART_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -1145,7 +1147,7 @@ uniform vec4 uLabGate;   // (d0, d1, frameT, Rpx)
 uniform int uTaps;
 uniform vec2 uJit;       // (1: this pixel takes its moments at its own places along the way; the frame's turn, 0..63)
 uniform int uFast;       // 1: use CPU-precomputed uTapsMat (PSL(2,R) for UHP, PSU(1,1) for Klein)
-uniform vec4 uTapsMat[16];
+uniform vec4 uTapsMat[${FLOW_MAX_TAPS}];
 out vec4 o;
 ${SRGB_LINEAR_GLSL}
 
@@ -1211,7 +1213,7 @@ void main() {
       vec4 acc = vec4(0.0);
       float wSum = 0.0;
       vec2 origin = vec2(uRect.x, uUhp.x);
-      for (int j = 0; j < 16; j++) {
+      for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
         if (j >= uTaps) break;
         vec2 posj = origin + uhpMobApply(uTapsMat[j], uhp) * uUhp.y;
         if (posj.x >= 0.0 && posj.x <= uCssSize.x && posj.y >= uUhp.x && posj.y <= uCssSize.y) {
@@ -1233,7 +1235,7 @@ void main() {
       vec2 srcCenter = uSrcRect.z > 0.0 ? uSrcRect.xy : uRect.xy;
       float srcR = uSrcRect.z > 0.0 ? uSrcRect.z : uRect.z;
       vec4 acc = vec4(0.0);
-      for (int j = 0; j < 16; j++) {
+      for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
         if (j >= uTaps) break;
         vec2 wj = labApply(uTapsMat[j], w);
         vec2 posj = srcCenter + ((2.0 * wj) / (1.0 + dot(wj, wj))) * srcR;
@@ -1272,7 +1274,7 @@ void main() {
 
   vec4 acc = vec4(0.0);
   float wSum = 0.0;
-  for (int j = 0; j < 16; j++) {
+  for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
     if (j >= uTaps) break;
     float tau = mix(uLabSpan.x, uLabSpan.y, (float(j) + ph) * invN) * g;
     vec2 wj = labApply(labExp(tau), w);
@@ -1300,7 +1302,7 @@ uniform vec4 uLabGen;    // (k, Re b, Im b, |b|^2 - k^2)
 uniform vec2 uLabSpan;   // (tau0, tau1)
 uniform int uTaps;
 uniform vec2 uJit;
-uniform vec4 uTapsMat[16];
+uniform vec4 uTapsMat[${FLOW_MAX_TAPS}];
 out vec4 o;
 ${SRGB_LINEAR_GLSL}
 
@@ -1339,7 +1341,7 @@ void main() {
   vec2 uvOrigin = (uSrcRect.z > 0.0 ? uSrcRect.xy : uRect.xy) * invCss;
   vec2 uvScale = vec2(uSrcRect.z > 0.0 ? uSrcRect.z : uRect.z) * invCss;
   vec4 acc = vec4(0.0);
-  for (int j = 0; j < 16; j++) {
+  for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
     if (j >= uTaps) break;
     vec2 wj = labApply(uTapsMat[j], w);
     acc += sampleLin(clamp(uvOrigin + wj * uvScale, vec2(0.0), vec2(1.0)));
@@ -1363,7 +1365,7 @@ uniform int uTaps;
 uniform vec2 uJit;
 uniform int uPureTrans;  // 1: pure translation (uTapsMat[j].zw = css shift), 0: SE(2) (cos, sin, tx, ty) in model units
 uniform vec4 uJitStep;   // pureTrans: (dx, dy, 0, 0) css shift per tap; rot: (2*k*dt, br, bi, dt)
-uniform vec4 uTapsMat[16];
+uniform vec4 uTapsMat[${FLOW_MAX_TAPS}];
 out vec4 o;
 ${SRGB_LINEAR_GLSL}
 
@@ -1393,7 +1395,7 @@ void main() {
 
   if (uPureTrans == 1) {
     vec2 basePos = cssPos + ph * uJitStep.xy;
-    for (int j = 0; j < 16; j++) {
+    for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
       if (j >= uTaps) break;
       vec2 pos = basePos + uTapsMat[j].zw;
       if (pos.x < 1.0 || pos.x > uCssSize.x - 1.0 || pos.y < 1.0 || pos.y > uCssSize.y - 1.0) {
@@ -1415,7 +1417,7 @@ void main() {
       w = vec2(c * w.x - s * w.y, s * w.x + c * w.y) +
           tau * vec2(uJitStep.y * A - uJitStep.z * B, uJitStep.y * B + uJitStep.z * A);
     }
-    for (int j = 0; j < 16; j++) {
+    for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
       if (j >= uTaps) break;
       vec4 m = uTapsMat[j];
       vec2 wj = vec2(m.x * w.x - m.y * w.y + m.z, m.y * w.x + m.x * w.y + m.w);
@@ -1479,12 +1481,16 @@ export function resolveBlurPlan(motion, travelPx, {
       tentT *= capTravel / tentTravel;
       tentTravel = capTravel;
     }
+    const allowDense = !!(adaptive && kTaps >= 12 && !(motion.taps > 0 && motion.taps < 8));
+    const maxN1 = allowDense ? (FLOW_MAX_TAPS - 1) : baseCap;
+    const maxN2 = allowDense ? FLOW_MAX_TAPS : 16;
     let want1 = 5;
-    if (tentTravel >= 18) want1 = 11;
+    if (allowDense && tentTravel >= 10) want1 = Math.ceil(tentTravel / 1.35);
+    else if (tentTravel >= 18) want1 = 11;
     else if (tentTravel >= 9) want1 = 9;
     else if (tentTravel >= 4) want1 = 7;
-    const n1 = Math.max(4, Math.min(baseCap, want1));
-    const n2 = Math.min(16, n1 + 1);
+    const n1 = Math.max(4, Math.min(maxN1, want1));
+    const n2 = Math.min(maxN2, n1 + 1);
     return { passes: 2, taps1: n1, taps2: n2, jitter: false, tent: true, tentT };
   }
   if (!adaptive) return { passes: 2, taps1: baseCap, taps2: baseCap, jitter: false, tent: false };
@@ -2146,7 +2152,7 @@ export function createChainGL(overlayCanvas) {
   let kagomeVtxBuf = new Float32Array(4096 * 3);
   const kagBuf = new Float64Array(400), kagY3 = [0, 0, 0], kagPB = [], kagKB = new Float64Array(24), kagEnx = new Float64Array(200), kagEny = new Float64Array(200);
   const kagCellPool = new Map();
-  const tapsMatBuf = new Float32Array(16 * 4);
+  const tapsMatBuf = new Float32Array(FLOW_MAX_TAPS * 4);
   const polyCache = new Map();
   const fillPolyCache = new Map();
   const stripPool = [];

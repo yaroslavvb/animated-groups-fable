@@ -451,3 +451,60 @@ test('fluid-loop stepAndRender(stepSec, pace, frameMotion) eliminates apart drop
     env.restore();
   }
 });
+
+test('fluid-loop engages fluidShutter from frame 1 and across >200 ms warmup gaps when exact deltaH is supplied', () => {
+  const env = createShutterMockEnv();
+  const prevPerf = globalThis.performance;
+  let fakeNow = 100;
+  globalThis.performance = { now: () => fakeNow };
+  try {
+    resetFlags();
+    const m = makeModel(parseSignature('o33'));
+    const discMock = {
+      zoom: 1,
+      scaleE: 120,
+      Rpx: () => 450,
+      rect: () => ({ width: 1280, height: 960 }),
+      stop: () => {},
+      paintView: () => ({ W: 1280, H: 960, targetPx: 16, originScale: 200 }),
+    };
+    const fl = createFluidLoop({
+      canvas: env.overlayCanvas,
+      getModel: () => m,
+      getPrintKind: () => 'jets',
+      getChartKind: () => 'disc',
+      getUhpAngle: () => 0,
+      isDark: () => true,
+      isShown2: () => true,
+      isDecomposing: () => false,
+      getMotionShutter: () => 2,
+      getDisc: () => discMock,
+      request: () => {},
+    });
+    fl.applyOnLoad();
+
+    const pace = { stepSec: 1 / 60, openSec: 1 / 30, div: 1, gap: 1, fresh: false };
+    // Frame 1 (fluidWas === null) with exact deltaH must engage shutter immediately
+    const S1 = tx(0.035);
+    const deltaH1 = so21StepToPSU(S1);
+    shift(m, S1);
+    settle(m);
+    assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH: deltaH1 }), true);
+    assert.equal(fl.wasShut(), true, 'frame 1 with exact deltaH must engage fluidShutter');
+    assert.equal(fl.fluidShutter().shut, 1);
+
+    // Frame 2 after a 260 ms shader-warmup gap must STILL stay blurred
+    fakeNow += 260;
+    const S2 = tx(0.035);
+    const deltaH2 = so21StepToPSU(S2);
+    shift(m, S2);
+    settle(m);
+    assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH: deltaH2 }), true);
+    assert.equal(fl.wasShut(), true, 'frame 2 after >200ms warmup gap must stay blurred with exact deltaH');
+    assert.equal(fl.fluidShutter().shut, 2);
+  } finally {
+    globalThis.performance = prevPerf;
+    resetFlags();
+    env.restore();
+  }
+});
