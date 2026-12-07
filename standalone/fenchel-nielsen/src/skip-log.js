@@ -17,6 +17,7 @@ const PERSIST_IDLE_MS = 800;
 const ACTION_WINDOW_MS = 12_000;
 const MAX_ACTIONS_PER_EPISODE = 16;
 const MAX_TRACE_STEPS = 48;
+const MAX_SWIPES_PER_EPISODE = 24;
 const MAX_SKIP_EVENTS = 12;
 const MAX_POP_EVENTS = 16;
 const MAX_NEAR_MISS_POPS = 8;
@@ -482,7 +483,9 @@ export function createSkipLogger(deps = {}) {
   let uaHints = null;
   const recentActions = []; // [{ tag, at }]
   const episodeTrace = [];  // up to MAX_TRACE_STEPS
+  const episodeSwipes = []; // up to MAX_SWIPES_PER_EPISODE
   const episodeTierEvents = []; // up to MAX_TIER_EVENTS
+  let openSwipe = null;
   let episodeTierMin = null;
   let episodeTierMax = null;
   let episodeWorstGrade = 'sharp';
@@ -826,6 +829,122 @@ export function createSkipLogger(deps = {}) {
     try { return deps.getPacer() || null; } catch { return null; }
   }
 
+  function snapshotFluidStats() {
+    if (typeof deps.getFluidStats !== 'function') return null;
+    try { return deps.getFluidStats() || null; } catch { return null; }
+  }
+
+  function swipeDirFromDelta(dx, dy) {
+    const adx = Math.abs(dx);
+    const ady = Math.abs(dy);
+    if (ady >= 2 * adx) return 'vert';
+    if (adx >= 2 * ady) return 'horiz';
+    return 'diag';
+  }
+
+  function sampleSwipeRuntime(sw, ptNow = perfNow()) {
+    if (!sw) return;
+    const st = typeof deps.getSync === 'function' ? (() => { try { return deps.getSync(); } catch { return null; } })() : null;
+    const fid = snapshotFidelity();
+    const fl = snapshotFluidStats();
+    const framesNow = st ? (Number(st.frames) || 0) : sw.startFrames;
+    if (sw.firstFrameMs === null && framesNow > sw.startFrames) {
+      sw.firstFrameMs = Math.max(0, ptNow - sw.startPerfT);
+    }
+    const gScore = Number(fid && fid.ghost && fid.ghost.score) || 0;
+    const gMaxNow = Number(fid && fid.ghost && fid.ghost.maxScore) || Number(fid && fid.ghostMax) || 0;
+    if (gScore > sw.ghostMax) sw.ghostMax = gScore;
+    if (gMaxNow > sw.startGhostMax && gMaxNow > sw.ghostMax) sw.ghostMax = gMaxNow;
+    if (fl && (fl.swipeSurrogateActive || (Number(fl.swipeSurrogateFrames) || 0) > (sw.startSurrogateFrames || 0))) {
+      sw.surrogate = true;
+    }
+  }
+
+  function finalizeOpenSwipe(closeT = now()) {
+    if (!openSwipe) return;
+    const sw = openSwipe;
+    openSwipe = null;
+    const st = typeof deps.getSync === 'function' ? (() => { try { return deps.getSync(); } catch { return null; } })() : null;
+    const fid = snapshotFidelity();
+    const fl = snapshotFluidStats();
+    sampleSwipeRuntime(sw, perfNow());
+
+    const endFrames = st ? (Number(st.frames) || 0) : sw.startFrames;
+    const endSkips = st ? (Number(st.skips) || 0) : sw.startSkips;
+    const endPops = fid ? (Number(fid.pops) || 0) : sw.startPops;
+    const frames = Math.max(0, endFrames - sw.startFrames);
+    const skips = Math.max(0, endSkips - sw.startSkips);
+    const pops = Math.max(0, endPops - sw.startPops);
+    const tierChanges = Math.max(0, episodeTierEvents.length - sw.startTierEventsIdx);
+
+    let handedMaxMs = sw.handedMaxMs;
+    const events = st && Array.isArray(st.events) ? st.events : [];
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      if (!ev) continue;
+      if (relMsFromEventTime(ev.at) >= sw.startRelMs) {
+        const hm = Number(ev.handedMs ?? ev.handoverMs ?? ev.lateMs ?? ev.ms ?? 0);
+        if (Number.isFinite(hm) && hm > handedMaxMs) handedMaxMs = hm;
+      }
+    }
+    const slows = st && Array.isArray(st.slowFrames) ? st.slowFrames : [];
+    for (let i = 0; i < slows.length; i++) {
+      const sf = slows[i];
+      if (!sf) continue;
+      if (sf.at !== undefined && relMsFromEventTime(sf.at) < sw.startRelMs) continue;
+      const sms = Number(sf.ms ?? 0);
+      if (Number.isFinite(sms) && sms > handedMaxMs && sf.frame > sw.startFrames) handedMaxMs = sms;
+    }
+    if (frames > 0 && st && typeof st.handoverMs === 'object' && st.handoverMs !== null) {
+      const wMs = Number(st.handoverMs.worst ?? 0);
+      const uMs = Number(st.handoverMs.usual ?? 0);
+      if (Number.isFinite(wMs) && wMs > sw.startHandoverWorst && wMs > handedMaxMs) handedMaxMs = wMs;
+      if (handedMaxMs === 0 && Number.isFinite(uMs) && uMs > 0) handedMaxMs = uMs;
+    }
+
+    let firstFrameMs = sw.firstFrameMs;
+    if (firstFrameMs === null && frames > 0 && handedMaxMs > 0) {
+      firstFrameMs = handedMaxMs;
+    }
+
+    let coastMs = Math.max(0, Math.round(closeT - sw.upT));
+    if (coastMs > 3000) coastMs = 3000;
+
+    if (episodeSwipes.length < MAX_SWIPES_PER_EPISODE) {
+      episodeSwipes.push({
+        op: sw.op,
+        target: sw.target,
+        t: sw.t,
+        dt: sw.dt,
+        coastMs,
+        x0: sw.x0,
+        y0: sw.y0,
+        x1: sw.x1,
+        y1: sw.y1,
+        dist: sw.dist,
+        pathLen: sw.pathLen,
+        straightness: sw.straightness,
+        angleDeg: sw.angleDeg,
+        dir: sw.dir,
+        flick: sw.flick,
+        ptr: sw.ptr,
+        fingers: sw.fingers,
+        vMean: sw.vMean,
+        vRelease: sw.vRelease,
+        vPeakPx: sw.vPeakPx,
+        stepMaxPx: sw.stepMaxPx,
+        frames,
+        skips,
+        pops,
+        tierChanges,
+        ghostMax: round3(sw.ghostMax),
+        firstFrameMs: firstFrameMs !== null ? round1(firstFrameMs) : null,
+        handedMaxMs: round2(handedMaxMs),
+        surrogate: !!(sw.surrogate || (fl && (fl.swipeSurrogateActive || (Number(fl.swipeSurrogateFrames) || 0) > (sw.startSurrogateFrames || 0)))),
+      });
+    }
+  }
+
   function updateEpisodeFidelityExtremes(fid) {
     if (!fid) return;
     const g = fid.grade || 'sharp';
@@ -960,6 +1079,8 @@ export function createSkipLogger(deps = {}) {
     episodeStartPerfMs = perfNow();
     episodeStartHash = nextHash || safeGetAddressHash();
     episodeTrace.length = 0;
+    episodeSwipes.length = 0;
+    openSwipe = null;
     recentActions.length = 0;
     episodeTierEvents.length = 0;
     const vNow = snapshotView();
@@ -1006,6 +1127,7 @@ export function createSkipLogger(deps = {}) {
     clearTimers();
     flushWheelBatch();
     flushSlideBatch();
+    finalizeOpenSwipe(now());
     if (typeof deps.getSync !== 'function') return null;
     const st = deps.getSync();
     if (!st) return null;
@@ -1041,7 +1163,7 @@ export function createSkipLogger(deps = {}) {
     const view = viewOverride || liveView;
     currentView = liveView;
     const actions = activeActionsList(tNow, view);
-    const hasActionsOrTrace = actions.length > 0 || episodeTrace.length > 0 || episodeTierEvents.length > 0 || deltaPops > 0;
+    const hasActionsOrTrace = actions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || episodeTierEvents.length > 0 || deltaPops > 0;
     const hasNewAnom = fid && Array.isArray(fid.anomalies) && fid.anomalies.length > lastReportedAnomIdx;
 
     if (deltaSkips <= 0 && deltaPops <= 0 && episodeTierEvents.length === 0 && !hasNewAnom && deltaFrames < 10 && !hasActionsOrTrace) {
@@ -1398,6 +1520,7 @@ export function createSkipLogger(deps = {}) {
     };
 
     const traceOut = episodeTrace.slice(0, MAX_TRACE_STEPS);
+    const swipesOut = episodeSwipes.slice(0, MAX_SWIPES_PER_EPISODE);
     const startHash = episodeStartHash || view.url || safeGetAddressHash();
     const currentHash = safeGetAddressHash() || view.url || startHash;
     const roundedHandoverMax = round2(maxHandoverMs);
@@ -1504,6 +1627,7 @@ export function createSkipLogger(deps = {}) {
       topStages: computeTopStages(),
       skipEvents,
       trace: traceOut,
+      swipes: swipesOut,
       device: getDevice(),
     };
 
@@ -1661,7 +1785,7 @@ export function createSkipLogger(deps = {}) {
       const deltaSkips = Math.max(0, totalSkips - lastReportedSkips);
       const deltaFrames = Math.max(0, totalFrames - lastReportedFrames);
       const deltaPops = Math.max(0, totalPops - lastReportedPops);
-      const hasActionsOrTrace = recentActions.length > 0 || episodeTrace.length > 0 || episodeTierEvents.length > 0 || currentView.playing;
+      const hasActionsOrTrace = recentActions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0 || currentView.playing;
       if (deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || deltaFrames >= 10 || (elapsed >= 1500 && hasActionsOrTrace)) {
         flush(reason, { ...currentView, tier: next.tier ?? currentView.tier });
       } else {
@@ -1767,6 +1891,7 @@ export function createSkipLogger(deps = {}) {
         if (!ev) return;
         flushWheelBatch();
         flushSlideBatch();
+        if (activePointers.size === 0) finalizeOpenSwipe(now());
         const rect = getRect();
         const w = Math.max(1, rect.width || el.clientWidth || 1);
         const h = Math.max(1, rect.height || el.clientHeight || 1);
@@ -1778,8 +1903,16 @@ export function createSkipLogger(deps = {}) {
         const t0 = now();
         noteActivity(t0);
         const pt = perfNow();
+        const st0 = typeof deps.getSync === 'function' ? (() => { try { return deps.getSync(); } catch { return null; } })() : null;
+        const fid0 = snapshotFidelity();
+        const fl0 = snapshotFluidStats();
+        const fingersNow = activePointers.size + 1;
+        for (const existing of activePointers.values()) {
+          if (fingersNow > existing.maxFingers) existing.maxFingers = fingersNow;
+        }
         activePointers.set(ev.pointerId, {
           op,
+          target: targetKind,
           t0,
           perfT0: pt,
           lastT: pt,
@@ -1790,6 +1923,22 @@ export function createSkipLogger(deps = {}) {
           y1: y0,
           tailX: x0,
           tailY: y0,
+          pathLen: 0,
+          vPeakPx: 0,
+          stepMaxPx: 0,
+          maxFingers: fingersNow,
+          startFrames: st0 ? (Number(st0.frames) || 0) : 0,
+          startSkips: st0 ? (Number(st0.skips) || 0) : 0,
+          startPops: fid0 ? (Number(fid0.pops) || 0) : 0,
+          startTierEventsIdx: episodeTierEvents.length,
+          startGhostMax: Number(fid0 && fid0.ghost && fid0.ghost.maxScore) || Number(fid0 && fid0.ghostMax) || 0,
+          startHandoverWorst: (st0 && typeof st0.handoverMs === 'object' && st0.handoverMs !== null)
+            ? (Number(st0.handoverMs.worst) || 0)
+            : 0,
+          firstFrameMs: null,
+          ghostMax: 0,
+          surrogate: !!(fl0 && fl0.swipeSurrogateActive),
+          startSurrogateFrames: Number(fl0 && fl0.swipeSurrogateFrames) || 0,
           rect,
           ptr: ev.pointerType || 'mouse',
         });
@@ -1804,6 +1953,19 @@ export function createSkipLogger(deps = {}) {
         const nx = clamp01((ev.clientX - p.rect.left) / w);
         const ny = clamp01((ev.clientY - p.rect.top) / h);
         const pt = perfNow();
+        const dxNorm = nx - p.x1;
+        const dyNorm = ny - p.y1;
+        const segLenNorm = Math.hypot(dxNorm, dyNorm);
+        p.pathLen += segLenNorm;
+        const stepPx = Math.hypot(dxNorm * w, dyNorm * h);
+        if (stepPx > p.stepMaxPx) p.stepMaxPx = stepPx;
+        if (pt > p.lastT) {
+          const dtSec = Math.max(0.004, (pt - p.lastT) / 1000);
+          const instVPx = stepPx / dtSec;
+          if (instVPx > p.vPeakPx) p.vPeakPx = instVPx;
+        }
+        if (activePointers.size > p.maxFingers) p.maxFingers = activePointers.size;
+        sampleSwipeRuntime(p, pt);
         if (pt - p.tailT >= 60) {
           p.tailX = p.x1;
           p.tailY = p.y1;
@@ -1819,6 +1981,8 @@ export function createSkipLogger(deps = {}) {
         activePointers.delete(ev.pointerId);
         const tNow = now();
         noteActivity(tNow);
+        const ptNow = perfNow();
+        sampleSwipeRuntime(p, ptNow);
         const dt = Math.max(0, Math.round(tNow - p.t0));
         const tailDt = Math.max(16, p.lastT - p.tailT);
         const tailDist = Math.hypot(p.x1 - p.tailX, p.y1 - p.tailY);
@@ -1834,6 +1998,51 @@ export function createSkipLogger(deps = {}) {
           flick,
           ptr: p.ptr,
         });
+        const dx = p.x1 - p.x0;
+        const dy = p.y1 - p.y0;
+        const dist = Math.hypot(dx, dy);
+        const pathLen = Math.max(dist, p.pathLen);
+        if (flick || dist >= 0.012 || pathLen >= 0.015) {
+          const straightness = pathLen > 1e-4 ? Math.min(1, dist / pathLen) : 1;
+          const angleDeg = Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) % 360);
+          openSwipe = {
+            op: p.op,
+            target: p.target,
+            t: Math.max(0, Math.round(p.t0 - episodeStartMs)),
+            dt,
+            upT: tNow,
+            startT: p.t0,
+            startRelMs: Math.max(0, Math.round(p.t0 - episodeStartMs)),
+            startPerfT: p.perfT0,
+            x0: round3(p.x0),
+            y0: round3(p.y0),
+            x1: round3(p.x1),
+            y1: round3(p.y1),
+            dist: round3(dist),
+            pathLen: round3(pathLen),
+            straightness: round3(straightness),
+            angleDeg,
+            dir: swipeDirFromDelta(dx, dy),
+            flick,
+            ptr: p.ptr,
+            fingers: p.maxFingers || 1,
+            vMean: dt > 0 ? round3(dist / (dt / 1000)) : 0,
+            vRelease: round3(tailDist / (tailDt / 1000)),
+            vPeakPx: round1(p.vPeakPx),
+            stepMaxPx: round1(p.stepMaxPx),
+            startFrames: p.startFrames,
+            startSkips: p.startSkips,
+            startPops: p.startPops,
+            startTierEventsIdx: p.startTierEventsIdx,
+            startGhostMax: p.startGhostMax,
+            startHandoverWorst: p.startHandoverWorst,
+            firstFrameMs: p.firstFrameMs,
+            ghostMax: p.ghostMax,
+            handedMaxMs: 0,
+            surrogate: p.surrogate,
+            startSurrogateFrames: p.startSurrogateFrames || 0,
+          };
+        }
         onMotionEnd();
       };
       const onWheel = (ev) => {
@@ -1947,6 +2156,8 @@ export function createSkipLogger(deps = {}) {
 
   function clear() {
     reports = [];
+    episodeSwipes.length = 0;
+    openSwipe = null;
     persistNow();
   }
 
@@ -2036,10 +2247,26 @@ export function createSkipLogger(deps = {}) {
     getHost: () => host,
     attachGestureCapture,
     list: () => reports.slice(),
+    swipes: () => {
+      const out = [];
+      for (const r of reports) {
+        if (r && Array.isArray(r.swipes)) out.push(...r.swipes);
+      }
+      if (episodeSwipes.length) out.push(...episodeSwipes);
+      return out;
+    },
     summary: () => summarizeSkipReports(reports),
     close,
     api: () => ({
       list: () => reports.slice(),
+      swipes: () => {
+        const out = [];
+        for (const r of reports) {
+          if (r && Array.isArray(r.swipes)) out.push(...r.swipes);
+        }
+        if (episodeSwipes.length) out.push(...episodeSwipes);
+        return out;
+      },
       summary: () => summarizeSkipReports(reports),
       flush: (reason = 'manual') => flush(reason),
       mark: (note = 'user-mark') => recordMarker(note),

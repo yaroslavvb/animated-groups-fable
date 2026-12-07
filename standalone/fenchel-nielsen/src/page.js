@@ -3070,6 +3070,27 @@ const handOnPlay = () => playCtrl.handOnPlay();
 const stopPlay = () => playCtrl.stopPlay();
 const stepPlay = (t, dtMs) => playCtrl.stepPlay(t, dtMs);
 const syncGo = () => playCtrl.syncGo();
+let playWarmTimer = 0;
+function schedulePlayWarm(delayMs = 420) {
+  if (playWarmTimer) { clearTimeout(playWarmTimer); playWarmTimer = 0; }
+  if (!m || m.kind === 'B' || playCtrl.hasWarmLine()) return;
+  playWarmTimer = setTimeout(() => {
+    playWarmTimer = 0;
+    if (!m || m.kind === 'B' || playCtrl.hasWarmLine()) return;
+    if (disc.moving() || disc.holding() || glide || playCtrl.getPlay() || pendingSlide || activeAllPtrs.size > 0) {
+      schedulePlayWarm(350);
+      return;
+    }
+    later('play.prewarm', () => {
+      if (!m || m.kind === 'B' || playCtrl.hasWarmLine()) return;
+      if (disc.moving() || disc.holding() || glide || playCtrl.getPlay() || pendingSlide || activeAllPtrs.size > 0) {
+        schedulePlayWarm(350);
+        return;
+      }
+      playCtrl.prewarmPlay();
+    }, 1.5);
+  }, delayMs);
+}
 
 function draw3(now, pace = null) {
   ensureLayoutFresh();
@@ -4239,6 +4260,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
       }, 60);
     }
   }
+  if (rest && m && m.kind !== 'B' && !playCtrl.hasWarmLine()) schedulePlayWarm(380);
 }
 /** What is printed in plain sight: the copies of the features within SIGHT of the picture's centre (a comma there is a fifth of its full size). */
 const SIGHT = 2.4;
@@ -4729,12 +4751,14 @@ loop.registerStage('fluid.step', (ctx) => {
   fstate.fluidShutNow = false;
   if (fluidy() && fluid.hasDomain() && fluid.isActive() && shown2()) {
     const movingTouchNow = !!(lastGestureTouch && (activeTouchPtrs.size > 0 || disc.moving() || glide || playCtrl.getPlay()));
+    const swipingNow = !!(disc.moving() && !playCtrl.getPlay() && !glide);
     fluid.stepAndRender(ctx.dtSec, ctx.pace, {
       deltaH: frameAccH,
       deltaE: frameAccE,
       prevView: framePrevSphereView,
       prevPeircePan: framePrevPeircePan,
       movingTouch: movingTouchNow,
+      swiping: swipingNow,
     });
     fstate.fluidShutNow = fluid.wasShut();
   }
@@ -5561,6 +5585,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   if (skipLog) skipLog.onViewChange('orbifold');
   markViewSwitch();
   bookSync();                                                             // (the book's two arrows: gray where the list ends)
+  schedulePlayWarm(420);
 }
 // (the simplified page's four surfaces; the full page has none of these)
 for (const b of document.querySelectorAll('.chip')) b.addEventListener('click', () => load(makeModel(parseSignature(b.dataset.sig))));
@@ -6631,6 +6656,7 @@ skipLog = createSkipLogger({
   getGovernor: () => (governor ? governor.snapshot() : null),
   getMarkFace: () => meterFace().text,
   getPacer: () => (typeof motionPacer !== 'undefined' && motionPacer ? motionPacer.snapshot() : null),
+  getFluidStats: () => (fluid && fluid.stats ? fluid.stats() : null),
   getBuildId: () => (typeof window !== 'undefined' && window.__FN_BUILD__ ? String(window.__FN_BUILD__) : ''),
   getAddressHash: () => (addrLast ? '#' + addrLast : (typeof location !== 'undefined' ? (location.hash || '') : '')),
   getView: () => ({

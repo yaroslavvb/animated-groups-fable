@@ -873,8 +873,17 @@ export function createFluidLoop(deps) {
     }
     const motionAlpha = flag('fluid.motionSurrogate') === false ? 0 : motionEnv;
     const tierNow = typeof deps.getTier === 'function' ? deps.getTier() : 0;
+    const swipeFast = !zooming && !!(frameMotion && (frameMotion.movingTouch || frameMotion.swiping));
 
-    const stepOpts = { movingTouch, motionAlpha, tier: tierNow, forceStep: knob('fluid.stepRate') === 2 };
+    const stepOpts = {
+      movingTouch,
+      motionAlpha,
+      swipeFast,
+      zooming,
+      px60,
+      tier: tierNow,
+      forceStep: knob('fluid.stepRate') === 2,
+    };
     const rate = knob('fluid.stepRate') === 2 ? 2 : 1;
     if (rate <= 1) {
       accumDt = 0;
@@ -1342,6 +1351,7 @@ export function createFluidLoop(deps) {
       shutScale: glStats.shutScale,
       cuspCadence: glStats.cuspCadence,
       movingTouch: glStats.movingTouch,
+      swipeSurrogateActive: !!glStats.swipeSurrogateActive,
       motionAlpha: motionEnv,
       flowTaps: glStats.flowTaps,
     };

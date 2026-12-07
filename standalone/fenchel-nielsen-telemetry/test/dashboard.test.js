@@ -683,6 +683,102 @@ async function run() {
       return;
     }
 
+    if (req.method === 'GET' && u.pathname === '/api/swipes') {
+      const list = store.filterEpisodes(u.searchParams);
+      const swipes = list.length ? [
+        {
+          id: 1,
+          episodeId: 101,
+          ts: Date.now() - 240_000,
+          sig: '*432',
+          kind: 'S',
+          print: 'jets',
+          chart: 'globe',
+          dir: 'vert',
+          flick: true,
+          ptr: 'touch',
+          dtMs: 82,
+          coastMs: 390,
+          dist: 0.34,
+          straightness: 0.96,
+          vMean: 4.15,
+          vRelease: 2.9,
+          vPeakPx: 2150,
+          skips: 2,
+          pops: 0,
+          handedMaxMs: 5.8,
+          surrogate: true,
+        },
+        {
+          id: 2,
+          episodeId: 101,
+          ts: Date.now() - 220_000,
+          sig: '3333',
+          kind: 'H',
+          print: 'jets',
+          chart: 'disc',
+          dir: 'diag',
+          flick: true,
+          ptr: 'touch',
+          dtMs: 96,
+          coastMs: 410,
+          dist: 0.28,
+          straightness: 0.93,
+          vMean: 2.92,
+          vRelease: 2.1,
+          vPeakPx: 1620,
+          skips: 0,
+          pops: 0,
+          handedMaxMs: 1.9,
+          surrogate: true,
+        },
+      ] : [];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        total: swipes.length,
+        totalSwipes: swipes.length,
+        flicks: swipes.length,
+        drags: 0,
+        touchSwipes: swipes.length,
+        mouseSwipes: 0,
+        surrogateSwipes: swipes.length,
+        totalSkips: list.length ? 2 : 0,
+        totalPops: 0,
+        quantiles: {
+          dtMs: { p25: 82, p50: 89, p75: 96, p90: 96, max: 96 },
+          dist: { p25: 0.28, p50: 0.31, p75: 0.34, p90: 0.34, max: 0.34 },
+          vMean: { p25: 2.92, p50: 3.54, p75: 4.15, p90: 4.15, max: 4.15 },
+          vRelease: { p25: 2.1, p50: 2.5, p75: 2.9, p90: 2.9, max: 2.9 },
+          vPeakPx: { p25: 1620, p50: 1885, p75: 2150, p90: 2150, max: 2150 },
+          coastMs: { p25: 390, p50: 400, p75: 410, p90: 410, max: 410 },
+          handedMaxMs: { p25: 1.9, p50: 3.85, p75: 5.8, p90: 5.8, max: 5.8 },
+        },
+        byDir: {
+          vert: { count: 1, pct: 50, skips: 2 },
+          diag: { count: 1, pct: 50, skips: 0 },
+          horiz: { count: 0, pct: 0, skips: 0 },
+        },
+        byCombo: [],
+        swipes,
+      }));
+      return;
+    }
+
+    if (req.method === 'GET' && u.pathname === '/api/swipes/corpus') {
+      const list = store.filterEpisodes(u.searchParams);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        summary: { totalSwipes: list.length ? 2 : 0 },
+        archetypes: [],
+        combos: list.length ? [{
+          sig: '*432', kind: 'S', print: 'jets', chart: 'globe', swipes: 1, flicks: 1, skips: 2, pops: 0,
+          dominantDir: 'vert', medianDtMs: 82, medianDist: 0.34, medianVMean: 4.15,
+          sampleSwipe: { episodeId: 101 },
+        }] : [],
+      }));
+      return;
+    }
+
     if (req.method === 'GET' && u.pathname === '/api/episodes') {
       const list = store.filterEpisodes(u.searchParams);
       const sort = u.searchParams.get('sort') || 'ts';
@@ -779,6 +875,7 @@ async function run() {
     assert.equal(await page.textContent('#kpi-ops'), '4');
     assert.ok((await page.textContent('#kpi-ghost')).includes('0.78 (severe)'));
     assert.equal(await page.textContent('#kpi-anomalies'), '1');
+    assert.ok((await page.textContent('#kpi-swipes')).includes('2 (2 fl)'));
     assert.ok((await page.textContent('#kpi-delay')).includes('33.4 ms'));
     assert.ok((await page.textContent('#kpi-devices')).includes('3 dev'));
 
@@ -791,10 +888,15 @@ async function run() {
     const desktopShot = path.join(SCREENSHOT_DIR, 'dashboard-desktop.png');
     await page.screenshot({ path: desktopShot, fullPage: true });
 
-    // 3. Switch all 4 tabs
+    // 3. Switch all 5 tabs
     await page.click('[data-tab="operations"]');
     await page.waitForSelector('#tab-panel-operations table');
     assert.equal(await page.locator('#tab-panel-operations tbody tr').count(), 4);
+
+    await page.click('[data-tab="swipes"]');
+    await page.waitForSelector('#tab-panel-swipes table');
+    assert.ok((await page.textContent('#tab-panel-swipes')).includes('Swipe Kinematics Quantiles'));
+    assert.ok((await page.textContent('#tab-panel-swipes')).includes('Top Real Swipe Corpus Hotspots'));
 
     await page.click('[data-tab="sessions"]');
     await page.waitForSelector('#tab-panel-sessions .session-card');

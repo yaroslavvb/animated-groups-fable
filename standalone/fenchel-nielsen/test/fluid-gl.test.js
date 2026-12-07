@@ -2272,3 +2272,53 @@ test('Tier 2 displayFilter:bilinear under perf.governor keeps zoomGL and DYE_RES
     env.restore();
   }
 });
+
+test('fluid.swipeSurrogate halves 2D PDE work during fast swipes, preserves splats, and restores at rest', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    setFlags({ 'fluid.swipeSurrogate': true, 'fluid.motionSurrogate': true, 'fluid.hypZoom': true });
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    const m = makeModel(parseSignature('3333'));
+    const dom = buildFluidDomain(m);
+    f.setDomain(dom, { preserve: false, burst: false });
+    const M0 = picToDomMatrix(m, dom);
+
+    // Warm up at rest
+    for (let i = 0; i < 4; i++) {
+      f.render({ W: 800, H: 600, dpr: 2, chart: 'disc', zoom: 1, picToDom: M0 });
+      f.step(1 / 60, { tier: 1, motionAlpha: 0, swipeFast: false, gpuClass: 'mobile_mid' });
+    }
+    const baseDraws = env.events.drawArraysCalls;
+
+    // 5 frames of fast swipe with swipeFast + high motionAlpha -> half-cadence PDE (frames 1,3 skipped, frame 4 flushes)
+    let queuedOk = 0;
+    for (let i = 0; i < 5; i++) {
+      f.queueSplat({ x: [0.1 * i, 0, Math.hypot(1, 0.1 * i)], r: 0.08, v: [1, 0], dye: [0.2, 0.6, 0.9] });
+      f.step(1 / 60, { tier: 1, motionAlpha: 0.85, swipeFast: true, px60: 24, gpuClass: 'mobile_mid' });
+      if (f.stats().swipeSurrogateActive) queuedOk++;
+    }
+    assert.equal(queuedOk, 5, 'swipeSurrogateActive reports active across fast swipe frames');
+    assert.equal(f.stats().queueLen, 0, 'buffered splats flush cleanly on the active half-cadence frame');
+    const swipeDraws = env.events.drawArraysCalls - baseDraws;
+
+    // Compare against 5 frames with fluid.swipeSurrogate = false
+    setFlags({ 'fluid.swipeSurrogate': false });
+    const beforeFull = env.events.drawArraysCalls;
+    for (let i = 0; i < 5; i++) {
+      f.queueSplat({ x: [0.1 * i, 0, Math.hypot(1, 0.1 * i)], r: 0.08, v: [1, 0], dye: [0.2, 0.6, 0.9] });
+      f.step(1 / 60, { tier: 1, motionAlpha: 0.85, swipeFast: true, px60: 24, gpuClass: 'mobile_mid' });
+    }
+    const fullDraws = env.events.drawArraysCalls - beforeFull;
+    assert.ok(swipeDraws < fullDraws * 0.75, `swipeSurrogate must reduce 2D drawArrays calls (${swipeDraws} vs ${fullDraws})`);
+
+    // At rest (mAlpha = 0), swipeSurrogate turns off cleanly
+    setFlags({ 'fluid.swipeSurrogate': true });
+    f.step(1 / 60, { tier: 1, motionAlpha: 0, swipeFast: false, px60: 0, gpuClass: 'mobile_mid' });
+    assert.equal(f.stats().swipeSurrogateActive, false, 'swipeSurrogate deactivates at rest');
+  } finally {
+    resetFlags();
+    env.restore();
+  }
+});

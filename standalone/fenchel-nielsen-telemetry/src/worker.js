@@ -9,13 +9,17 @@ import {
   buildLegacyByView,
   buildReproSteps,
   buildSummary,
+  buildSwipeCorpus,
+  buildSwipesReport,
   clampInt,
   computeRowMaxDelayMs,
   episodesToCsv,
   formatEpisodeMarkdown,
   normalizeIngestPayload,
   parseQueryFilters,
+  parseSwipeFilters,
   rowToEpisode,
+  rowToSwipe,
   safeJsonParse,
   sanitizeStr,
 } from './stats.js';
@@ -119,16 +123,39 @@ function buildDeviceMap(deviceRows) {
   return map;
 }
 
+const INSERT_SWIPE_SQL = `
+INSERT INTO swipes (
+  episode_id, ts, device_id, sig, kind, print, chart, mode,
+  op, target, t_rel_ms, dt_ms, coast_ms,
+  x0, y0, x1, y1, dist, path_len, straightness, angle_deg, dir,
+  flick, ptr, fingers, v_mean, v_release, v_peak_px, step_max_px,
+  frames, skips, pops, tier_changes, ghost_max, first_frame_ms, handed_max_ms,
+  surrogate, backfilled
+) VALUES (
+  ?, ?, ?, ?, ?, ?, ?, ?,
+  ?, ?, ?, ?, ?,
+  ?, ?, ?, ?, ?, ?, ?, ?, ?,
+  ?, ?, ?, ?, ?, ?, ?,
+  ?, ?, ?, ?, ?, ?, ?,
+  ?, ?
+)`;
+
 async function handleHealth(db, now) {
   const epCount = await db.prepare(
     'SELECT COUNT(*) AS cnt, COALESCE(SUM(COALESCE(pops, 0)), 0) AS pops, COALESCE(SUM(COALESCE(anomaly_count, 0)), 0) AS anomalies, COALESCE(SUM(CASE WHEN COALESCE(ghost_max, 0) >= 0.70 THEN 1 ELSE 0 END), 0) AS severe_ghost_ops FROM episodes'
   ).first();
   const devCount = await db.prepare('SELECT COUNT(*) AS cnt FROM devices').first();
+  let swipesCount = 0;
+  try {
+    const swCount = await db.prepare('SELECT COUNT(*) AS cnt FROM swipes').first();
+    swipesCount = Number(swCount?.cnt || 0);
+  } catch { swipesCount = 0; }
   return jsonResponse({
     ok: true,
     db: 'ok',
-    schemaVersion: 3,
+    schemaVersion: 4,
     episodes: Number(epCount?.cnt || 0),
+    swipes: swipesCount,
     pops: Number(epCount?.pops || 0),
     anomalies: Number(epCount?.anomalies || 0),
     severeGhostOps: Number(epCount?.severe_ghost_ops || 0),
@@ -305,10 +332,128 @@ async function handleIngest(request, db, now) {
     if (id > 0) ids.push(id);
   }
 
+  const swipeStmts = [];
+  for (let idx = 0; idx < normalized.items.length; idx++) {
+    const epId = Number(results[1 + idx * 2]?.meta?.last_row_id || 0);
+    if (epId <= 0) continue;
+    const swipes = normalized.items[idx]?.swipes || [];
+    for (const s of swipes) {
+      swipeStmts.push(
+        db.prepare(INSERT_SWIPE_SQL).bind(
+          epId,
+          s.ts,
+          s.device_id,
+          s.sig,
+          s.kind,
+          s.print,
+          s.chart,
+          s.mode,
+          s.op,
+          s.target,
+          s.t_rel_ms,
+          s.dt_ms,
+          s.coast_ms,
+          s.x0,
+          s.y0,
+          s.x1,
+          s.y1,
+          s.dist,
+          s.path_len,
+          s.straightness,
+          s.angle_deg,
+          s.dir,
+          s.flick,
+          s.ptr,
+          s.fingers,
+          s.v_mean,
+          s.v_release,
+          s.v_peak_px,
+          s.step_max_px,
+          s.frames,
+          s.skips,
+          s.pops,
+          s.tier_changes,
+          s.ghost_max,
+          s.first_frame_ms,
+          s.handed_max_ms,
+          s.surrogate,
+          s.backfilled
+        )
+      );
+    }
+  }
+  if (swipeStmts.length > 0) {
+    if (typeof db.batch === 'function') {
+      await db.batch(swipeStmts);
+    } else {
+      for (const st of swipeStmts) await st.run();
+    }
+  }
+
   return jsonResponse({
     ok: true,
     inserted: ids.length,
+    swipesInserted: swipeStmts.length,
     ids,
+  });
+}
+
+async function handleSwipes(url, db, now) {
+  const filters = parseSwipeFilters(url.searchParams, { now, defaultWindow: '7d' });
+  const devRes = await db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
+  const deviceRows = devRes?.results || [];
+  const deviceMap = buildDeviceMap(deviceRows);
+
+  const countRes = await db
+    .prepare(`SELECT COUNT(*) AS cnt FROM swipes ${filters.whereSql}`)
+    .bind(...filters.whereParams)
+    .first();
+  const total = Number(countRes?.cnt || 0);
+
+  const allRes = await db
+    .prepare(`SELECT * FROM swipes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ?`)
+    .bind(...filters.whereParams, 5000)
+    .all();
+  const allRows = allRes?.results || [];
+  const report = buildSwipesReport(allRows, deviceRows, { limit: Math.min(filters.limit, 100) });
+
+  const pageRes = await db
+    .prepare(`SELECT * FROM swipes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ? OFFSET ?`)
+    .bind(...filters.whereParams, filters.limit, filters.offset)
+    .all();
+  const swipes = (pageRes?.results || []).map((r) => rowToSwipe(r, deviceMap));
+
+  return jsonResponse({
+    window: filters.window,
+    total,
+    limit: filters.limit,
+    offset: filters.offset,
+    ...report,
+    swipes,
+  });
+}
+
+async function handleSwipeCorpus(url, db, now) {
+  const filters = parseSwipeFilters(url.searchParams, {
+    now,
+    defaultWindow: '30d',
+    defaultLimit: 5000,
+    maxLimit: 5000,
+  });
+  const devRes = await db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
+  const deviceRows = devRes?.results || [];
+
+  const swRes = await db
+    .prepare(`SELECT * FROM swipes ${filters.whereSql} ORDER BY ts DESC, id DESC LIMIT ?`)
+    .bind(...filters.whereParams, filters.limit)
+    .all();
+  const rows = swRes?.results || [];
+  const maxTemplates = clampInt(url.searchParams.get('templates') ?? 12, 1, 32, 12);
+  const maxCombos = clampInt(url.searchParams.get('combos') ?? 10, 1, 25, 10);
+
+  return jsonResponse({
+    window: filters.window,
+    ...buildSwipeCorpus(rows, deviceRows, { maxTemplates, maxCombos }),
   });
 }
 
@@ -586,6 +731,27 @@ async function handleAgentReport(url, db, now, asMarkdown = false) {
     return ep;
   };
 
+  const swipeFilters = parseSwipeFilters(url.searchParams, {
+    now,
+    defaultWindow: filters.window || '7d',
+    defaultLimit: 5000,
+    maxLimit: 5000,
+  });
+  let swipeRows = [];
+  try {
+    const swRes = await db
+      .prepare(`SELECT * FROM swipes ${swipeFilters.whereSql} ORDER BY ts DESC, id DESC LIMIT ?`)
+      .bind(...swipeFilters.whereParams, swipeFilters.limit)
+      .all();
+    swipeRows = swRes?.results || [];
+    if (deviceMatchLower) {
+      swipeRows = swipeRows.filter((r) => rowMatchesDeviceSubstr(r, deviceMap, deviceMatchLower));
+    }
+  } catch { swipeRows = []; }
+
+  const swipesReport = buildSwipesReport(swipeRows, deviceRows, { limit: 25 });
+  const swipeCorpus = buildSwipeCorpus(swipeRows, deviceRows, { maxTemplates: 12, maxCombos: 10 });
+
   const baseUrl = `${url.protocol}//${url.host}`;
   const report = buildAgentReport({
     summary,
@@ -595,6 +761,8 @@ async function handleAgentReport(url, db, now, asMarkdown = false) {
     worstGhostEpisodes: worstGhostRows.map(hydrate),
     recentAnomalyEpisodes: recentAnomalyRows.map(hydrate),
     recentIssueEpisodes: recentIssueRows.map(hydrate),
+    swipesReport,
+    swipeCorpus,
     filters: { ...filters, deviceMatch },
     baseUrl,
     now,
@@ -704,6 +872,12 @@ async function handleDeleteEpisodes(url, db) {
     .run();
   const deleted = Number(delEpRes?.meta?.changes || 0);
 
+  try {
+    await db
+      .prepare('DELETE FROM swipes WHERE episode_id NOT IN (SELECT id FROM episodes)')
+      .run();
+  } catch { /* ignore if swipes table absent */ }
+
   const delDevRes = await db
     .prepare(
       `DELETE FROM devices WHERE device_id NOT IN (
@@ -749,6 +923,8 @@ export function createWorkerHandler({ now: nowFn } = {}) {
         path === '/log' ||
         path === '/api/summary' ||
         path === '/api/episodes' ||
+        path === '/api/swipes' ||
+        path === '/api/swipes/corpus' ||
         path === '/reports' ||
         path.startsWith('/api/episodes/') ||
         path === '/api/export' ||
@@ -780,6 +956,14 @@ export function createWorkerHandler({ now: nowFn } = {}) {
 
         if (isGetOrHead && (path === '/api/episodes' || path === '/reports')) {
           return finalize(await handleEpisodesList(url, db, now, path === '/reports'));
+        }
+
+        if (isGetOrHead && path === '/api/swipes') {
+          return finalize(await handleSwipes(url, db, now));
+        }
+
+        if (isGetOrHead && path === '/api/swipes/corpus') {
+          return finalize(await handleSwipeCorpus(url, db, now));
         }
 
         if (isGetOrHead && path.startsWith('/api/episodes/')) {

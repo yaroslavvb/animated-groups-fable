@@ -1247,6 +1247,11 @@
         <div id="kpi-anomalies" class="kpi-val num">—</div>
         <div id="kpi-anomalies-sub" class="kpi-sub">Blanks, white swaths &amp; seams</div>
       </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Swipes &amp; Flicks</div>
+        <div id="kpi-swipes" class="kpi-val num">—</div>
+        <div id="kpi-swipes-sub" class="kpi-sub">Kinematics, coast tail &amp; surrogate</div>
+      </div>
     </section>
 
     <section class="panel" aria-label="Timeline Chart">
@@ -1280,6 +1285,9 @@
           <button class="tab-btn" type="button" role="tab" data-tab="operations" aria-selected="false">
             Operations Log <span id="tab-count-operations" class="pill-badge">0</span>
           </button>
+          <button class="tab-btn" type="button" role="tab" data-tab="swipes" aria-selected="false">
+            Swipes &amp; Corpus <span id="tab-count-swipes" class="pill-badge">0</span>
+          </button>
           <button class="tab-btn" type="button" role="tab" data-tab="sessions" aria-selected="false">
             Sessions <span id="tab-count-sessions" class="pill-badge">0</span>
           </button>
@@ -1305,6 +1313,7 @@
 
       <div id="tab-panel-hotspots" class="tab-panel"></div>
       <div id="tab-panel-operations" class="tab-panel" style="display:none"></div>
+      <div id="tab-panel-swipes" class="tab-panel" style="display:none"></div>
       <div id="tab-panel-sessions" class="tab-panel" style="display:none"></div>
       <div id="tab-panel-breakdowns" class="tab-panel" style="display:none"></div>
     </section>
@@ -1394,6 +1403,8 @@
       editingDeviceId: null,
       summary: null,
       episodesRes: null,
+      swipesRes: null,
+      swipeCorpus: null,
       inspectorEpisode: null,
       clearMode: 'all',
     };
@@ -1661,13 +1672,17 @@
       const sumQs = buildFilterParams(false).toString();
       const epQs = buildFilterParams(true).toString();
       try {
-        const [summary, episodesRes] = await Promise.all([
+        const [summary, episodesRes, swipesRes, swipeCorpus] = await Promise.all([
           apiFetch(`/api/summary?${sumQs}`),
           apiFetch(`/api/episodes?${epQs}`),
+          apiFetch(`/api/swipes?${sumQs}&limit=50`).catch(() => null),
+          apiFetch(`/api/swipes/corpus?${sumQs}`).catch(() => null),
         ]);
         if (seq !== loadSeq) return;
         state.summary = summary;
         state.episodesRes = episodesRes;
+        state.swipesRes = swipesRes;
+        state.swipeCorpus = swipeCorpus;
         setConnState('live', `Live · ${fmtNum(summary?.kpis?.totalEpisodes ?? episodesRes?.total ?? 0)} ops`);
         $('last-updated').textContent = `Updated ${new Date().toLocaleTimeString()}`;
         renderAll();
@@ -1899,6 +1914,22 @@
       $('kpi-anomalies').textContent = fmtNum(totalAnom);
       $('kpi-anomalies').className = `kpi-val num ${sevClass(anomSev)}`;
       $('kpi-anomalies-sub').innerHTML = `${fmtNum(anomOps)} ops · <b class="num">${fmtNum(blankFr)}</b> blank fr${anomKindsTop ? ` · ${esc(anomKindsTop)}` : ''}`;
+
+      const sw = state.swipesRes || {};
+      const swTotal = num(sw.totalSwipes ?? sw.total);
+      const swFlicks = num(sw.flicks);
+      const swSkips = num(sw.totalSkips);
+      const swPops = num(sw.totalPops);
+      const swSurr = num(sw.surrogateSwipes);
+      const swQ = sw.quantiles || {};
+      const swV50 = num(swQ.vMean?.p50);
+      const swDist50 = num(swQ.dist?.p50);
+      const swSev = swPops > 0 ? 'crit' : (swSkips > 0 ? 'warn' : 'ok');
+      $('kpi-swipes').textContent = swTotal > 0 ? `${fmtNum(swTotal)} (${fmtNum(swFlicks)} fl)` : '0';
+      $('kpi-swipes').className = `kpi-val num ${sevClass(swSev)}`;
+      $('kpi-swipes-sub').innerHTML = swTotal > 0
+        ? `med <b class="num">${swV50.toFixed(2)}</b> scr/s · d=<b class="num">${swDist50.toFixed(2)}</b> · <b class="num">${fmtNum(swSkips)}</b> sk · <b class="num">${fmtNum(swSurr)}</b> surr`
+        : 'Waiting for swipe telemetry';
     }
 
     function renderTimeline() {
@@ -2023,6 +2054,7 @@
 
       $('tab-count-hotspots').textContent = fmtNum(byCombo.length);
       $('tab-count-operations').textContent = fmtNum(totalOps);
+      $('tab-count-swipes').textContent = fmtNum(state.swipesRes?.totalSwipes ?? state.swipesRes?.total ?? 0);
       $('tab-count-sessions').textContent = fmtNum(sessions.length);
 
       document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -2030,13 +2062,14 @@
         btn.setAttribute('aria-selected', active ? 'true' : 'false');
       });
 
-      ['hotspots', 'operations', 'sessions', 'breakdowns'].forEach((t) => {
+      ['hotspots', 'operations', 'swipes', 'sessions', 'breakdowns'].forEach((t) => {
         $(`tab-panel-${t}`).style.display = state.tab === t ? '' : 'none';
       });
       $('ops-sort-wrap').style.display = state.tab === 'operations' ? '' : 'none';
 
       if (state.tab === 'hotspots') renderHotspots(byCombo);
       else if (state.tab === 'operations') renderOperations(episodes, totalOps);
+      else if (state.tab === 'swipes') renderSwipes();
       else if (state.tab === 'sessions') renderSessions(sessions);
       else if (state.tab === 'breakdowns') renderBreakdowns(s);
     }
@@ -2317,6 +2350,126 @@
       }).join('');
 
       container.innerHTML = `<div class="sessions-grid">${cards}</div>`;
+    }
+
+    function renderSwipes() {
+      const container = $('tab-panel-swipes');
+      const sw = state.swipesRes || {};
+      const corpus = state.swipeCorpus || {};
+      const total = num(sw.totalSwipes ?? sw.total);
+      if (total === 0) {
+        container.innerHTML = `<div class="empty-state">No swipes recorded in the current filter window.</div>`;
+        return;
+      }
+
+      const q = sw.quantiles || {};
+      const d = sw.byDir || {};
+      const qRow = (label, obj, unit = '', digits = 2) => {
+        const fmt = (v) => num(v).toFixed(digits) + unit;
+        return `
+          <tr>
+            <td><strong>${esc(label)}</strong></td>
+            <td class="num mono">${fmt(obj?.p25)}</td>
+            <td class="num mono"><strong>${fmt(obj?.p50)}</strong></td>
+            <td class="num mono">${fmt(obj?.p75)}</td>
+            <td class="num mono">${fmt(obj?.p90)}</td>
+            <td class="num mono">${fmt(obj?.max)}</td>
+          </tr>
+        `;
+      };
+
+      const combos = Array.isArray(corpus.combos) && corpus.combos.length
+        ? corpus.combos
+        : (Array.isArray(sw.byCombo) ? sw.byCombo : []);
+      const comboRows = combos.slice(0, 12).map((c) => {
+        const skips = num(c.skips);
+        const pops = num(c.pops);
+        const sev = skips >= 4 || pops > 0 ? 'crit' : (skips > 0 ? 'warn' : 'ok');
+        const epId = c.sampleSwipe?.episodeId || '';
+        return `
+          <tr${epId ? ` class="clickable-row" data-inspect-id="${esc(epId)}"` : ''}>
+            <td><span class="code-tag">${esc(c.sig || '?')}</span> <span class="mono">${esc(c.print || '?')}</span> · ${esc(c.chart || '?')}</td>
+            <td class="num">${fmtNum(c.swipes)}</td>
+            <td class="num">${fmtNum(c.flicks)}</td>
+            <td class="num"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)}</span></td>
+            <td class="num">${pops > 0 ? `<span class="badge badge-pop">${fmtNum(pops)}</span>` : '0'}</td>
+            <td><span class="mono">${esc(c.dominantDir || 'diag')}</span></td>
+            <td class="num mono">${num(c.medianDtMs ?? c.dtP50).toFixed(0)}ms · ${num(c.medianDist ?? c.distP50).toFixed(2)} · ${num(c.medianVMean ?? c.vMeanP50).toFixed(2)}/s</td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="7" class="empty-state">No swipe combos yet.</td></tr>`;
+
+      const recent = Array.isArray(sw.swipes) && sw.swipes.length
+        ? sw.swipes
+        : (Array.isArray(sw.recent) ? sw.recent : []);
+      const recentRows = recent.slice(0, 30).map((s) => {
+        const skips = num(s.skips);
+        const pops = num(s.pops);
+        const sev = skips > 0 || pops > 0 ? 'warn' : 'ok';
+        return `
+          <tr class="clickable-row" data-inspect-id="${esc(s.episodeId)}">
+            <td class="mono" style="font-size:11.5px;">${esc(fmtRelTime(s.ts))}${s.backfilled ? ' <span class="badge">bf</span>' : ''}</td>
+            <td><span class="code-tag">${esc(s.sig || '?')}</span> <span class="mono">${esc(s.print || '?')}</span> · ${esc(s.chart || '?')}</td>
+            <td class="mono">${esc(s.ptr || 'touch')} · ${esc(s.dir || 'diag')}${s.flick ? ' · <b>flick</b>' : ''}</td>
+            <td class="num mono">${num(s.dtMs).toFixed(0)}ms / ${num(s.coastMs).toFixed(0)}ms</td>
+            <td class="num mono">${num(s.dist).toFixed(2)} (str ${num(s.straightness).toFixed(2)})</td>
+            <td class="num mono">${num(s.vMean).toFixed(2)} / ${num(s.vPeakPx).toFixed(0)}px</td>
+            <td class="num"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)} sk · ${fmtNum(pops)} pop</span></td>
+            <td class="num mono">${num(s.handedMaxMs).toFixed(1)}ms</td>
+            <td>${s.surrogate ? '<span class="badge badge-tier">2D-surr</span>' : '<span style="color:var(--muted)">full</span>'}</td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="9" class="empty-state">No recent swipes.</td></tr>`;
+
+      container.innerHTML = `
+        <div class="breakdowns-grid" style="margin-bottom:14px;">
+          <div class="breakdown-box">
+            <h3>Swipe Kinematics Quantiles (${fmtNum(total)} total · ${fmtNum(sw.flicks)} flicks · ${fmtNum(sw.touchSwipes)} touch · ${fmtNum(sw.surrogateSwipes)} surrogate)</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Metric</th><th class="num">p25</th><th class="num">p50</th><th class="num">p75</th><th class="num">p90</th><th class="num">Max</th></tr></thead>
+                <tbody>
+                  ${qRow('Active drag duration', q.dtMs, ' ms', 0)}
+                  ${qRow('Screen displacement', q.dist, '', 3)}
+                  ${qRow('Mean speed', q.vMean, ' /s', 2)}
+                  ${qRow('Release speed', q.vRelease, ' /s', 2)}
+                  ${qRow('Peak speed (px/s)', q.vPeakPx, ' px/s', 0)}
+                  ${qRow('Coast tail', q.coastMs, ' ms', 0)}
+                  ${qRow('Handover worst', q.handedMaxMs, ' ms', 1)}
+                </tbody>
+              </table>
+            </div>
+            <div style="margin-top:8px; font-size:12px; color:var(--muted);">
+              Directions: <b>vert</b> ${fmtNum(d.vert?.count)} (${num(d.vert?.pct)}%, ${fmtNum(d.vert?.skips)} sk) ·
+              <b>diag</b> ${fmtNum(d.diag?.count)} (${num(d.diag?.pct)}%, ${fmtNum(d.diag?.skips)} sk) ·
+              <b>horiz</b> ${fmtNum(d.horiz?.count)} (${num(d.horiz?.pct)}%, ${fmtNum(d.horiz?.skips)} sk)
+            </div>
+          </div>
+          <div class="breakdown-box">
+            <h3>Top Real Swipe Corpus Hotspots</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>View</th><th class="num">Swipes</th><th class="num">Flicks</th><th class="num">Skips</th><th class="num">Pops</th><th>Dir</th><th class="num">Med dt / dist / v</th></tr></thead>
+                <tbody>${comboRows}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="breakdown-box">
+          <h3>Recent Recorded Swipes</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>When</th><th>View</th><th>Gesture</th><th class="num">Drag / Coast</th>
+                  <th class="num">Dist</th><th class="num">vMean / vPeak</th><th class="num">Skips / Pops</th><th class="num">Handover Max</th><th>Mode</th>
+                </tr>
+              </thead>
+              <tbody>${recentRows}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
     }
 
     function renderBreakdowns(s) {

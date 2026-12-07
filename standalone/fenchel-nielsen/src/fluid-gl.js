@@ -104,6 +104,7 @@ defineFlag('fluid.fastDisplay', true, { desc: 'Optimized mode-specialized DISPLA
 defineFlag('fluid.fastDomainBake', true, { desc: 'Accelerate BAKE_FOLD_LUT_FS and REMAP_FS using inradius early-out and prior fold LUT' });
 defineFlag('fluid.fastShutter', true, { desc: 'Zero-array dual-point differential hyperbolic shutter with convexity fast path, incremental marching, bilinear shutter sampling, and adaptive tap scaling' });
 defineFlag('fluid.motionSurrogate', true, { desc: 'Decouple 60 Hz presentation from full PDE cost during fast motion and restore C2 smoothly at rest' });
+defineFlag('fluid.swipeSurrogate', true, { desc: 'Use half-cadence 2D PDE stepping and hold cusp/zoom child PDEs steady during fast swipes while presenting 60 Hz motion-blurred frames' });
 
 function detectDevice() {
   const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -336,6 +337,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let activeMovingTouch = false;
   let lastCuspCadence = 'auto';
   let lastFlowTaps = null;
+  let surrogate2DTick = 0;
+  let surrogate2DAccumDt = 0;
+  let lastSwipeSurrogateActive = false;
+  let swipeSurrogateFrames = 0;
 
   const makeStats = (extra = {}) => {
     const isSphere = !!(currentDomain && currentDomain.kind === 'S');
@@ -374,6 +379,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       shutScale: curShutScale,
       cuspCadence: lastCuspCadence,
       movingTouch: activeMovingTouch,
+      swipeSurrogateActive: lastSwipeSurrogateActive,
+      swipeSurrogateFrames,
       flowTaps: lastFlowTaps ? { ...lastFlowTaps } : null,
       cuspCount: cuspGL ? cuspGL.count() : 0,
       zoomActive: !!(zoomGL && zoomGL.isActive()),
@@ -612,6 +619,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     { key: 'displayP', spec: [QUAD_VS, DISPLAY_FS, { wall: true }], get: () => displayP, assign: (p) => { displayP = p; } },
     { key: 'displayHP', spec: [DISPLAY_VS, DISPLAY_H_FS, { wall: true }], get: () => displayHP, assign: (p) => { displayHP = p; } },
     { key: 'displaySP', spec: [DISPLAY_VS, DISPLAY_S_FS, false], get: () => displaySP, assign: (p) => { displaySP = p; } },
+    { key: 'flowFluidHP', spec: [DISPLAY_VS, FLOW_FLUID_H_FS, false], get: () => flowFluidHP, assign: (p) => { flowFluidHP = p; } },
+    { key: 'remapP', spec: [QUAD_VS, REMAP_FS, { wall: true }], get: () => remapP, assign: (p) => { remapP = p; } },
   ];
 
   function ensureLazyProgram(idx) {
@@ -673,7 +682,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
 
   // Lazy getters for legacy / non-fused / rare fallback shader programs (warmed asynchronously at idle)
-  const ensureRemapP = () => (remapP || (remapP = compileProgram(QUAD_VS, REMAP_FS, { wall: true })));
+  const ensureRemapP = () => (remapP || ensureLazyProgram(9));
   const ensureSplatVelP = () => ensureLazyProgram(0);
   const ensureSplatDyeP = () => ensureLazyProgram(1);
   const ensureSyncDyeP = () => ensureLazyProgram(2);
@@ -684,7 +693,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   function ensureFlowFluidHP() {
     if (!flowFluidHP) {
       try {
-        flowFluidHP = compileProgram(QUAD_VS, FLOW_FLUID_H_FS);
+        flowFluidHP = ensureLazyProgram(8);
       } catch {
         flowFluidHP = null;
       }
@@ -2912,13 +2921,36 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       if (currentDomain.kind !== 'S' && !ensure2DResources()) return false;
       setPassState();
 
+      const gpuClassNow = (stepOpts && stepOpts.gpuClass) || glGpuClass;
+      const isTouchOrPhone = isPhone || !!(stepOpts && stepOpts.movingTouch);
+      const isZooming = !!(stepOpts && stepOpts.zooming);
+      const disableTier0Surrogate = gpuClassNow === 'desktop_high' && tierNow === 0 && !isTouchOrPhone;
+      const swipeFast = !isZooming && !!(stepOpts && stepOpts.swipeFast);
+      const px60 = stepOpts && Number.isFinite(stepOpts.px60) ? stepOpts.px60 : 0;
+      const swipeSurrogateOn = flag('fluid.swipeSurrogate') !== false && surrogateOn && !isZooming;
+      const swipeSurrogateActive = swipeSurrogateOn && (
+        (!disableTier0Surrogate && (mAlpha > 0.28 || (swipeFast && mAlpha > 0.15)))
+        || (disableTier0Surrogate && swipeFast && px60 >= 12 && mAlpha > 0.55)
+      );
+      lastSwipeSurrogateActive = swipeSurrogateActive;
+      if (swipeSurrogateActive) swipeSurrogateFrames++;
+      if (swipeSurrogateActive && !forceStep && (surrogate2DTick++ & 1) === 1) {
+        surrogate2DAccumDt = Math.min(1 / 20, surrogate2DAccumDt + dt);
+        if (splatQueue.length > 48) splatQueue.splice(0, splatQueue.length - 48);
+        energy *= Math.pow(0.995, dt * 60.0);
+        if (energy < 0.01) energy = 0;
+        stepCount++;
+        return modeOfDomain(currentDomain) >= 0;
+      }
+      const effDt2D = surrogate2DAccumDt > 0 ? Math.min(1 / 20, dt + surrogate2DAccumDt) : dt;
+      surrogate2DAccumDt = 0;
+
       const kIters = stepOpts && Number.isFinite(stepOpts.pressureIters)
         ? stepOpts.pressureIters
         : readKnob('fluid.pressureIters');
       let pressureIters = Number.isFinite(kIters) && kIters >= 1 ? Math.round(kIters) : PRESSURE_ITERS;
-      const gpuClassNow = (stepOpts && stepOpts.gpuClass) || glGpuClass;
-      const disableTier0Surrogate = gpuClassNow === 'desktop_high' && tierNow === 0;
       const highMotion = surrogateOn && !disableTier0Surrogate && mAlpha > 0.35;
+      const holdChildPde = swipeSurrogateActive && mAlpha > 0.35;
       if (highMotion && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
         pressureIters = Math.min(pressureIters, 5);
       }
@@ -3079,7 +3111,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
       if (perfHooks) perfHooks.startSpan(spanAdvect);
       try {
-        const velDissip = Math.pow(velFade, dt * 60.0);
+        const velDissip = Math.pow(velFade, effDt2D * 60.0);
         gl.useProgram(advectVelP.prog);
         gl.uniform1i(advectVelP.u.uVelocity, velFbo.read.attach(0));
         if (advectVelP.u.uFoldSim !== undefined && advectVelP.u.uFoldSim !== null) {
@@ -3090,15 +3122,15 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         }
         gl.uniform1i(advectVelP.u.uRes, SIM_RES);
         setDomainModeUniforms(advectVelP.u);
-        gl.uniform1f(advectVelP.u.uDt, dt);
+        gl.uniform1f(advectVelP.u.uDt, effDt2D);
         gl.uniform1f(advectVelP.u.uDissip, velDissip);
         blit(velFbo.write.fbo, SIM_RES, SIM_RES);
         velFbo.swap();
 
         if (!useFuse) runSyncVel();
 
-        const dyeDissip = Math.pow(dyeFade, dt * 60.0);
-        const effSeep = (seepRate > 0 && seepCap > 0) ? (1.0 - Math.pow(1.0 - seepRate, dt * 60.0)) : 0.0;
+        const dyeDissip = Math.pow(dyeFade, effDt2D * 60.0);
+        const effSeep = (seepRate > 0 && seepCap > 0) ? (1.0 - Math.pow(1.0 - seepRate, effDt2D * 60.0)) : 0.0;
         const reachScaled = Math.max(1, Math.round((seepReach * DYE_RES) / 512));      // (seepReach is in texels of a grid of 512)
         const fuseAdvectSeep = dyeAdvect === 'semilag' && useFuse;
 
@@ -3113,7 +3145,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         }
         gl.uniform1i(advectDyeP.u.uRes, DYE_RES);
         setDomainModeUniforms(advectDyeP.u);
-        gl.uniform1f(advectDyeP.u.uDt, dt);
+        gl.uniform1f(advectDyeP.u.uDt, effDt2D);
         gl.uniform1f(advectDyeP.u.uDissip, dyeAdvect === 'semilag' ? dyeDissip : 1.0);
         if (advectDyeP.u.uSeepRate !== undefined && advectDyeP.u.uSeepRate !== null) {
           gl.uniform1f(advectDyeP.u.uSeepRate, fuseAdvectSeep ? effSeep : 0.0);
@@ -3140,7 +3172,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           }
           gl.uniform1i(macCormackDyeP.u.uRes, DYE_RES);
           setDomainModeUniforms(macCormackDyeP.u);
-          gl.uniform1f(macCormackDyeP.u.uDt, dt);
+          gl.uniform1f(macCormackDyeP.u.uDt, effDt2D);
           gl.uniform1f(macCormackDyeP.u.uDissip, dyeDissip);
           if (macCormackDyeP.u.uSeepRate !== undefined && macCormackDyeP.u.uSeepRate !== null) {
             gl.uniform1f(macCormackDyeP.u.uSeepRate, effSeep);
@@ -3170,7 +3202,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           }
           gl.uniform1i(macCormackDyeP.u.uRes, DYE_RES);
           setDomainModeUniforms(macCormackDyeP.u);
-          gl.uniform1f(macCormackDyeP.u.uDt, dt);
+          gl.uniform1f(macCormackDyeP.u.uDt, effDt2D);
           gl.uniform1f(macCormackDyeP.u.uDissip, dyeDissip);
           if (macCormackDyeP.u.uSeepRate !== undefined && macCormackDyeP.u.uSeepRate !== null) {
             gl.uniform1f(macCormackDyeP.u.uSeepRate, 0.0);
@@ -3203,11 +3235,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
         if (!useFuse) runSyncDye();
 
-        if (tierNow < 2) sparks.step(dt);
+        if (tierNow < 2) sparks.step(effDt2D);
         else sparks.kill();
 
         if (hasActiveCusps) {
-          cuspGL.step(dt, velFbo.read, dyeFbo.read, DYE_RES, {
+          cuspGL.step(effDt2D, velFbo.read, dyeFbo.read, DYE_RES, {
             useFuse,
             pressureIters: kIters,
             dyeAdvect,
@@ -3231,14 +3263,14 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               parentDyeTex: dyeFbo.read,
               parentDyeRes: DYE_RES,
               simTime,
-              dt,
+              dt: effDt2D,
             });
             const tr = typeof hypZoomGL.didTransition === 'function' ? hypZoomGL.didTransition() : null;
             if (tr) pendingTransitions.push(tr);
           }
-          if (hypZoomGL.isActive()) {
+          if (hypZoomGL.isActive() && !holdChildPde) {
             hypZoomGL.step({
-              dt,
+              dt: effDt2D,
               simTime,
               velFade,
               dyeFade,
@@ -3266,15 +3298,15 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               parentDyeTex: dyeFbo.read,
               parentDyeRes: DYE_RES,
               simTime,
-              dt,
+              dt: effDt2D,
               forceFadeOut: !!lastViewE.forceFadeOut,
             });
             const tr = typeof zoomGL.didTransition === 'function' ? zoomGL.didTransition() : null;
             if (tr) pendingTransitions.push(tr);
           }
-          if (zoomGL.isActive()) {
+          if (zoomGL.isActive() && !holdChildPde) {
             zoomGL.step({
-              dt,
+              dt: effDt2D,
               simTime,
               velFade,
               dyeFade,
@@ -4661,6 +4693,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         }
         if (!resized2D && renderCount >= 6 && !zooming && !shut && !activeMovingTouch) {
           warmLazyProgramsStep();
+          if (renderCount >= 8 && kindNow !== 'S' && (!shutSharpFbo || !shutTmpFbo || shutSharpFbo.w < wPx * (isPhone ? 0.67 : 1) || shutSharpFbo.h < hPx * (isPhone ? 0.67 : 1))) {
+            const shutScaleW = isPhone ? 0.67 : 1.0;
+            ensureShutFbos(Math.max(64, Math.round(wPx * shutScaleW)), Math.max(64, Math.round(hPx * shutScaleW)));
+          }
         }
         const filterName = useBilinear ? 'bilinear' : 'catmull';
         const effBloom = bloomActive ? bloomLevels : 0;
@@ -4787,6 +4823,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       shutScale: curShutScale,
       cuspCadence: lastCuspCadence,
       movingTouch: activeMovingTouch,
+      swipeSurrogateActive: lastSwipeSurrogateActive,
+      swipeSurrogateFrames,
       flowTaps: lastFlowTaps ? { ...lastFlowTaps } : null,
       ...sparks.getStats(currentDomain),
     }),

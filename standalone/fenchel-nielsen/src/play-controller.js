@@ -5,6 +5,7 @@ import { PEIRCE_PERIOD } from './sphere-chart.js';
 import { RING_KAPPA } from './euclid-chart.js';
 import { leadUpright, lapOf } from './play.js';
 import { uprightLine } from './play-line.js';
+import { PLAY_CACHE } from './play-cache-data.js';
 import {
   I3,
   ORIGIN,
@@ -173,6 +174,33 @@ export function orthonormalize3(V) {
   V[6] = c0; V[7] = c1; V[8] = c2;
 }
 
+const round9 = (v) => {
+  const r = Math.round(v * 1e9) / 1e9;
+  return r === 0 ? 0 : r;
+};
+
+export function playViewSig(m) {
+  if (!m || !m.st || !Array.isArray(m.st.view)) return '';
+  const root = Number.isFinite(m.st.root) ? m.st.root : 0;
+  return `${root}:${m.st.view.map(round9).join(',')}`;
+}
+
+export function playCacheKey(m, chartKind, uhpAngle = 0) {
+  if (!m || m.kind === 'B') return '';
+  const a = m.kind === 'H' && chartKind === 'uhp' ? round9(uhpAngle) : 0;
+  return `${encode(m)}|${chartKind}|${a}|${playViewSig(m)}`;
+}
+
+function cloneCachedPlayLine(c) {
+  if (!c) return null;
+  if (c.pan) return { t: c.t.slice(), len: c.len, pan: true };
+  if (c.axis) return { axis: c.axis.slice(), len: c.len };
+  if (c.spin) return { spin: true, len: c.len };
+  if (c.t) return { t: c.t.slice(), len: c.len };
+  if (c.F) return { F: c.F.slice(), Fi: inv(c.F), len: c.len };
+  return null;
+}
+
 /**
  * Create the Play controller managing continuous geodesic/spherical/Euclidean Play & tapped turns.
  */
@@ -180,6 +208,7 @@ export function createPlayController(deps) {
   let play = null;
   let playPausedForBad = false;
   let cachedWeave = null;
+  const prewarmCache = new Map();
 
   /**
    * Every closed line of the surface up to `cut` times its shortest, simple or not: for the half-plane's Play, which
@@ -221,36 +250,82 @@ export function createPlayController(deps) {
     );
   };
 
-  function goLine() {
+  function lookupCachedLine(m, chartKey, uhpAngle, vSig) {
+    if (!m || m.kind === 'B') return null;
+    if (m.kind === 'S' && chartKey === 'peirce') return { t: [-1, 0], len: PEIRCE_PERIOD, pan: true };
+    const ck = playCacheKey(m, chartKey, uhpAngle);
+    if (ck && prewarmCache.has(ck)) return cloneCachedPlayLine(prewarmCache.get(ck));
+    const staticEntry = PLAY_CACHE[encode(m)];
+    if (staticEntry && staticEntry.v === vSig) {
+      if (m.kind === 'H') {
+        const sub = chartKey === 'uhp' ? staticEntry.uhp : staticEntry.disc;
+        if (sub && (chartKey !== 'uhp' || Math.abs((sub.ang || 0) - uhpAngle) < 1e-6)) {
+          return cloneCachedPlayLine(sub);
+        }
+      } else if (m.kind === 'E' && staticEntry.plane) {
+        return cloneCachedPlayLine(staticEntry.plane);
+      } else if (m.kind === 'S' && staticEntry.globe) {
+        return cloneCachedPlayLine(staticEntry.globe);
+      }
+    }
+    return null;
+  }
+
+  function storeWarmLine(ck, out) {
+    if (!ck || !out) return;
+    if (prewarmCache.size >= 32 && !prewarmCache.has(ck)) {
+      const oldest = prewarmCache.keys().next().value;
+      if (oldest !== undefined) prewarmCache.delete(oldest);
+    }
+    prewarmCache.set(ck, cloneCachedPlayLine(out));
+  }
+
+  function goLine(opts = null) {
     const m = deps.getModel();
     if (!m || m.kind === 'B') return null;
     const sphereChart = deps.getSphereChart();
     const chartKind = deps.getChartKind();
     const uhpAngle = deps.getUhpAngle();
+    const chartKey = m.kind === 'S' ? sphereChart : m.kind === 'E' ? 'plane' : chartKind;
+    const vSig = playViewSig(m);
+    const ck = playCacheKey(m, chartKey, uhpAngle);
+    if (!(opts && opts.uncached)) {
+      const hit = lookupCachedLine(m, chartKey, uhpAngle, vSig);
+      if (hit) return hit;
+    }
+    let out = null;
     if (m.kind === 'S') {
-      if (sphereChart === 'peirce') return { t: [-1, 0], len: PEIRCE_PERIOD, pan: true };
-      let top = null;
-      for (const c of scene(m, 2).cones) {
-        if (c.port && !c.corner) continue;
-        const n = deps.orderAt(c.f);
-        if (!marked(n)) continue;
-        if (!top || n > top.n || (n === top.n && Math.abs(c.p[1]) > Math.abs(top.p[1]) + 1e-9)) top = { n, p: c.p };
+      if (sphereChart === 'peirce') out = { t: [-1, 0], len: PEIRCE_PERIOD, pan: true };
+      else {
+        let top = null;
+        for (const c of scene(m, 2).cones) {
+          if (c.port && !c.corner) continue;
+          const n = deps.orderAt(c.f);
+          if (!marked(n)) continue;
+          if (!top || n > top.n || (n === top.n && Math.abs(c.p[1]) > Math.abs(top.p[1]) + 1e-9)) top = { n, p: c.p };
+        }
+        const a = top ? top.p : [0, 1, 0];
+        const sg = a[1] > 0 ? -1 : 1;
+        out = { axis: [sg * a[0], sg * a[1], sg * a[2]], len: (2 * Math.PI) / (top ? top.n : 1) };
       }
-      const a = top ? top.p : [0, 1, 0];
-      const sg = a[1] > 0 ? -1 : 1;
-      return { axis: [sg * a[0], sg * a[1], sg * a[2]], len: (2 * Math.PI) / (top ? top.n : 1) };
+      storeWarmLine(ck, out);
+      return out;
     }
     if (m.kind === 'H' && chartKind === 'uhp') {
       const vLen = verticalPeriodAtOrigin(m, uhpAngle);
       if (vLen > 0) {
         const up = [Math.sin(uhpAngle), Math.cos(uhpAngle), 0];
         const F = frameAt(ORIGIN, up);
-        return { F, Fi: inv(F), len: vLen };
+        out = { F, Fi: inv(F), len: vLen };
+        storeWarmLine(ck, out);
+        return out;
       }
     }
     if (deps.isRosette(m)) {
       const ro = rosetteOfKey(m.st.rosette);
-      return { spin: true, len: (2 * Math.PI) / (ro ? ro.n : 1) };
+      out = { spin: true, len: (2 * Math.PI) / (ro ? ro.n : 1) };
+      storeWarmLine(ck, out);
+      return out;
     }
     if (m.kind === 'H' && standsMid(m.st, m.st.home)) {
       const on = lineUnder(m.geo);
@@ -259,7 +334,9 @@ export function createPlayController(deps) {
         let T = mcross(foot, on.n);
         if (T[0] > 1e-9 || (Math.abs(T[0]) <= 1e-9 && T[1] < 0)) T = [-T[0], -T[1], -T[2]];
         const F = frameAt(foot, T);
-        return { F, Fi: inv(F), len: on.len };
+        out = { F, Fi: inv(F), len: on.len };
+        storeWarmLine(ck, out);
+        return out;
       }
     }
     const wv = deps.getWeave();
@@ -280,7 +357,9 @@ export function createPlayController(deps) {
       if (!l) return null;
       const s = l.t[0] > 1e-9 || (Math.abs(l.t[0]) <= 1e-9 && l.t[1] < 0) ? -1 : 1;
       const h = Math.hypot(l.t[0], l.t[1]) || 1;
-      return { t: [(s * l.t[0]) / h, (s * l.t[1]) / h], len: W.classes[k0].len };
+      out = { t: [(s * l.t[0]) / h, (s * l.t[1]) / h], len: W.classes[k0].len };
+      storeWarmLine(ck, out);
+      return out;
     }
     const tiles = scene(m, 3.6, { cache: false }).tiles || [];
     // The half-plane. His note of Sun 6 Dec 2026, 18:40, at 238: "I pressed play and there's two things I don't like.
@@ -291,7 +370,9 @@ export function createPlayController(deps) {
     // come upright (play-line.js, uprightLine). At 238 that is a turn of 2 degrees.
     if (chartKind === 'uhp') {
       const pick = uprightLine(m, W, tiles, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0], widerWeave);
-      return pick ? { F: pick.F, Fi: inv(pick.F), len: pick.len } : null;
+      out = pick ? { F: pick.F, Fi: inv(pick.F), len: pick.len } : null;
+      storeWarmLine(ck, out);
+      return out;
     }
     // (the disc: the shortest, and of those the line nearest the middle; the pattern streams along it where it lies)
     const lines = linesOf(m, W, tiles, 3.2);
@@ -307,7 +388,25 @@ export function createPlayController(deps) {
     let T = mcross(foot, best.n);
     if (T[0] > 1e-9 || (Math.abs(T[0]) <= 1e-9 && T[1] < 0)) T = [-T[0], -T[1], -T[2]];
     const F = frameAt(foot, T);
-    return { F, Fi: inv(F), len: best.len };
+    out = { F, Fi: inv(F), len: best.len };
+    storeWarmLine(ck, out);
+    return out;
+  }
+
+  function hasWarmLine() {
+    const m = deps.getModel();
+    if (!m || m.kind === 'B') return true;
+    const sphereChart = deps.getSphereChart();
+    const chartKind = deps.getChartKind();
+    const uhpAngle = deps.getUhpAngle();
+    const chartKey = m.kind === 'S' ? sphereChart : m.kind === 'E' ? 'plane' : chartKind;
+    return !!lookupCachedLine(m, chartKey, uhpAngle, playViewSig(m));
+  }
+
+  function prewarmPlay() {
+    const m = deps.getModel();
+    if (!m || m.kind === 'B' || hasWarmLine()) return false;
+    return !!goLine();
   }
 
   function lapFrom(q) {
@@ -709,6 +808,8 @@ export function createPlayController(deps) {
       lap: play.lap ? { at: play.lap.at, next: play.lap.next, miss: play.lap.miss } : null,
     } : null),
     goLine,
+    hasWarmLine,
+    prewarmPlay,
     goSpeed,
     goOn,
     playAt,

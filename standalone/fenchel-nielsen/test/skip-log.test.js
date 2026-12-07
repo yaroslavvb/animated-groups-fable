@@ -761,3 +761,138 @@ test('skip-log: captures ghostWindowMax without leak, spatial stats, simPpt, drs
   assert.equal(ep2.anomalies.length, 0);
   logger.close();
 });
+
+test('skip-log captures per-swipe kinematics, coast tail, surrogate state, and caps at 24 per episode', () => {
+  let clock = 100_000;
+  const listeners = new Map();
+  const target = {
+    clientWidth: 400,
+    clientHeight: 800,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 800 }),
+    addEventListener: (type, fn) => {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(fn);
+    },
+    removeEventListener: (type, fn) => {
+      listeners.get(type)?.delete(fn);
+    },
+  };
+  const fire = (type, ev) => {
+    for (const fn of listeners.get(type) || []) fn(ev);
+  };
+
+  const syncState = {
+    frames: 10,
+    skips: 0,
+    fps: 60,
+    clockHz: 120,
+    handoverMs: { usual: 0.9, worst: 1.4 },
+    events: [],
+    slowFrames: [],
+  };
+  const fidState = {
+    pops: 0,
+    grade: 'sharp',
+    worstGrade: 'sharp',
+    ghost: { score: 0.02, maxScore: 0.05 },
+    events: [],
+    nearMisses: [],
+    anomalies: [],
+  };
+  let fluidStats = { swipeSurrogateActive: false };
+
+  const logger = createSkipLogger({
+    storage: makeMemoryStorage(),
+    now: () => clock,
+    perfNow: () => clock - 90_000,
+    flushDelayMs: 0,
+    idleFlushDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getFidelity: () => fidState,
+    getFluidStats: () => fluidStats,
+    getView: () => ({ sig: '*∞∞∞', kind: 'H', print: 'jets', chart: 'disc', zoom: 1, tier: 0, playing: false }),
+  });
+
+  logger.attachGestureCapture({ patternEl: target });
+
+  // 1) Curved vertical touch flick with surrogate active and a coast skip + pop
+  fire('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 600 });
+  clock += 20;
+  syncState.frames += 2;
+  fluidStats.swipeSurrogateActive = true;
+  fidState.ghost.score = 0.21;
+  fire('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 240, clientY: 460 });
+  clock += 70;
+  syncState.frames += 4;
+  fire('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 210, clientY: 280 });
+  clock += 25;
+  syncState.frames += 2;
+  fire('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 210, clientY: 200 });
+  fire('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 210, clientY: 200 });
+
+  // Coast tail after release
+  clock += 180;
+  syncState.frames += 10;
+  syncState.skips += 1;
+  syncState.events.push({ first: 1, at: clock - 90_000 - 40, handedMs: 8.6, cause: 'handover late' });
+  fidState.pops += 1;
+  fidState.events.push({ seq: 1, t: clock - 90_000 - 40, score: 0.61 });
+  fidState.ghost.score = 0.44;
+  fidState.ghost.maxScore = 0.44;
+  fluidStats.swipeSurrogateActive = false;
+
+  // 2) Two-finger diagonal drag closes swipe #1's coast tail cleanly
+  fire('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 160 });
+  clock += 15;
+  fire('pointerdown', { pointerId: 3, pointerType: 'touch', clientX: 280, clientY: 160 });
+  clock += 60;
+  syncState.frames += 4;
+  fire('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 160, clientY: 320 });
+  fire('pointermove', { pointerId: 3, pointerType: 'touch', clientX: 320, clientY: 320 });
+  fire('pointerup', { pointerId: 2, pointerType: 'touch', clientX: 160, clientY: 320 });
+  fire('pointerup', { pointerId: 3, pointerType: 'touch', clientX: 320, clientY: 320 });
+
+  assert.equal(logger.swipes().length, 1);
+
+  const ep = logger.flush('manual');
+  assert.ok(ep);
+  assert.equal(ep.swipes.length, 2);
+
+  const s1 = ep.swipes[0];
+  assert.equal(s1.dir, 'vert');
+  assert.equal(s1.flick, true);
+  assert.equal(s1.ptr, 'touch');
+  assert.equal(s1.fingers, 1);
+  assert.ok(s1.dist > 0.45 && s1.dist < 0.55);
+  assert.ok(s1.pathLen > s1.dist);
+  assert.ok(s1.straightness > 0.7 && s1.straightness < 1);
+  assert.ok(s1.vMean > 3 && s1.vRelease > 1);
+  assert.ok(s1.vPeakPx > 1000 && s1.stepMaxPx > 100);
+  assert.equal(s1.coastMs, 180);
+  assert.equal(s1.frames, 18);
+  assert.equal(s1.skips, 1);
+  assert.equal(s1.pops, 1);
+  assert.equal(s1.ghostMax, 0.44);
+  assert.equal(s1.handedMaxMs, 8.6);
+  assert.equal(s1.surrogate, true);
+  assert.ok(s1.firstFrameMs !== null && s1.firstFrameMs >= 0);
+
+  const s2 = ep.swipes[1];
+  assert.equal(s2.fingers, 2);
+  assert.equal(logger.swipes().length, 2);
+
+  // 3) Episode cap at 24 swipes
+  for (let i = 0; i < 30; i++) {
+    fire('pointerdown', { pointerId: 10 + i, pointerType: 'mouse', clientX: 40, clientY: 40 });
+    clock += 40;
+    syncState.frames += 2;
+    fire('pointermove', { pointerId: 10 + i, pointerType: 'mouse', clientX: 200, clientY: 40 });
+    clock += 20;
+    fire('pointerup', { pointerId: 10 + i, pointerType: 'mouse', clientX: 200, clientY: 40 });
+  }
+  const epCap = logger.flush('manual');
+  assert.equal(epCap.swipes.length, 24);
+  assert.equal(epCap.swipes[0].dir, 'horiz');
+  logger.close();
+});

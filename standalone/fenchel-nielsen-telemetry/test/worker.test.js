@@ -100,8 +100,9 @@ test('OPTIONS preflight and CORS headers on all responses', async () => {
   assert.deepEqual(health, {
     ok: true,
     db: 'ok',
-    schemaVersion: 3,
+    schemaVersion: 4,
     episodes: 0,
+    swipes: 0,
     pops: 0,
     anomalies: 0,
     severeGhostOps: 0,
@@ -704,7 +705,7 @@ test('GET /agent.json, /agent.md, /llms.txt, and /api/agent machine-readable opt
   assert.match(agentRes.headers.get('content-type'), /application\/json/);
 
   const rep = await agentRes.json();
-  assert.equal(rep.schemaVersion, '3.0');
+  assert.equal(rep.schemaVersion, '4.0');
   assert.equal(rep.service.endpoints.agentJson, 'https://fn-telemetry.test/agent.json');
   assert.ok(rep.service.metricDefinitions.handoverMaxMs);
   assert.equal(rep.kpis.totalEpisodes, 2);
@@ -828,7 +829,7 @@ test('v2 troubleshooting metrics: pops, nearMissPops, tierEvents, filters, sorts
   assert.equal(r2.status, 200);
 
   const health = await (await callApi(worker, env, '/api/health')).json();
-  assert.equal(health.schemaVersion, 3);
+  assert.equal(health.schemaVersion, 4);
   assert.equal(health.episodes, 2);
   assert.equal(health.pops, 2);
 
@@ -989,7 +990,7 @@ test('v2 troubleshooting metrics: pops, nearMissPops, tierEvents, filters, sorts
   });
   assert.equal(migPost.status, 200);
   const migHealth = await (await callApi(migWorker, migEnv, '/api/health')).json();
-  assert.equal(migHealth.schemaVersion, 3);
+  assert.equal(migHealth.schemaVersion, 4);
   assert.equal(migHealth.pops, 1);
   assert.equal(migHealth.anomalies, 1);
   assert.equal(migHealth.severeGhostOps, 1);
@@ -1102,7 +1103,7 @@ test('v3 ghosting, spatial quality, visual anomalies roundtrip, filters, sorts, 
   assert.equal(sum.kpis.anomalyKinds['center-pixelated'], 1);
 
   const agentRep = await (await callApi(worker, env, '/agent.json')).json();
-  assert.equal(agentRep.schemaVersion, '3.0');
+  assert.equal(agentRep.schemaVersion, '4.0');
   assert.ok(agentRep.service.metricDefinitions.ghostMax);
   assert.ok(agentRep.service.metricDefinitions.anomalyCount);
   assert.equal(agentRep.worstGhostEpisodes.length, 1);
@@ -1113,4 +1114,167 @@ test('v3 ghosting, spatial quality, visual anomalies roundtrip, filters, sorts, 
 
   const csv = await (await callApi(worker, env, '/api/export?format=csv')).text();
   assert.match(csv, /ghostMax,ghostGrade,ghostStepPx,ghostCopies,imgSharpness,centerBlurRatio,blankFrames,viewSwitchMs,anomalyCount/);
+});
+
+test('Schema v4: per-swipe ingest, legacy trace backfill idempotency, /api/swipes, /api/swipes/corpus, and cascade delete', async () => {
+  const now = 1796600000000;
+  const { sqlite, worker, env } = makeTestEnv(now);
+  const backfillSql = fs.readFileSync(
+    path.join(__dirname, '..', 'migrations', '003_backfill_swipes.sql'),
+    'utf8'
+  );
+
+  // 1. Ingest v4 episode with structured swipes[]
+  const ingestV4 = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({
+      ts: now - 5000,
+      episodeStartTs: now - 7000,
+      durationMs: 2000,
+      sig: '*∞∞∞',
+      kind: 'H',
+      print: 'jets',
+      chart: 'disc',
+      frames: 120,
+      skips: 2,
+      pops: 0,
+      device: { deviceId: 'dev_pixel10', os: 'Android 17', browser: 'Chrome', deviceClass: 'phone', touch: true },
+      swipes: [
+        {
+          op: 'drag',
+          target: 'pattern',
+          t: 200,
+          dt: 85,
+          coastMs: 420,
+          x0: 0.5,
+          y0: 0.75,
+          x1: 0.52,
+          y1: 0.35,
+          dist: 0.4,
+          pathLen: 0.42,
+          straightness: 0.952,
+          angleDeg: 273,
+          dir: 'vert',
+          flick: true,
+          ptr: 'touch',
+          fingers: 1,
+          vMean: 4.706,
+          vRelease: 3.1,
+          vPeakPx: 2400,
+          stepMaxPx: 42,
+          frames: 30,
+          skips: 2,
+          pops: 0,
+          tierChanges: 1,
+          ghostMax: 0.35,
+          firstFrameMs: 2.1,
+          handedMaxMs: 7.4,
+          surrogate: true,
+        },
+        {
+          op: 'drag',
+          target: 'pattern',
+          t: 900,
+          dt: 110,
+          coastMs: 250,
+          x0: 0.2,
+          y0: 0.6,
+          x1: 0.55,
+          y1: 0.58,
+          flick: false,
+          ptr: 'mouse',
+          fingers: 1,
+          frames: 18,
+          skips: 0,
+          pops: 1,
+          handedMaxMs: 3.2,
+          surrogate: false,
+        },
+      ],
+    }),
+  });
+  assert.equal(ingestV4.status, 200);
+  const v4Json = await ingestV4.json();
+  assert.equal(v4Json.inserted, 1);
+  assert.equal(v4Json.swipesInserted, 2);
+
+  // 2. Legacy episode with trace_json only inserted straight into SQLite to verify backfill SQL + idempotency
+  const legacyRes = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({
+      ts: now - 12000,
+      episodeStartTs: now - 13500,
+      durationMs: 1500,
+      sig: '3333',
+      kind: 'H',
+      print: 'jets',
+      chart: 'disc',
+      frames: 60,
+      skips: 1,
+      device: { deviceId: 'dev_pixel10', os: 'Android 17', browser: 'Chrome', deviceClass: 'phone' },
+      trace: [
+        { op: 'drag', t: 100, dt: 95, x0: 0.4, y0: 0.7, x1: 0.6, y1: 0.3, flick: true, ptr: 'touch' },
+      ],
+    }),
+  });
+  assert.equal(legacyRes.status, 200);
+  const legacyJson = await legacyRes.json();
+  // Live legacy ingest already extracted 1 backfilled swipe!
+  assert.equal(legacyJson.swipesInserted, 1);
+
+  // Insert one raw historical SQLite row bypassing /api/ingest, then run backfill SQL twice for idempotency.
+  sqlite.prepare(`
+    INSERT INTO episodes (
+      ts, received_at, episode_start_ts, duration_ms, device_id, sig, kind, print, chart, frames, skips, pops, trace_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    now - 20000,
+    now - 20000,
+    now - 21000,
+    1000,
+    'dev_pixel10',
+    '*432',
+    'S',
+    'jets',
+    'globe',
+    45,
+    3,
+    1,
+    JSON.stringify([{ op: 'drag', t: 150, dt: 90, x0: 0.3, y0: 0.8, x1: 0.3, y1: 0.4, flick: true, ptr: 'touch' }])
+  );
+  sqlite.exec(backfillSql);
+  sqlite.exec(backfillSql); // second run must be an exact no-op
+  const rowCnt = sqlite.prepare('SELECT COUNT(*) AS cnt FROM swipes').get();
+  assert.equal(Number(rowCnt.cnt), 4);
+
+  // 3. Verify /api/health, /api/swipes filters/quantiles, /api/swipes/corpus, /agent.json, /agent.md
+  const health = await (await callApi(worker, env, '/api/health')).json();
+  assert.equal(health.schemaVersion, 4);
+  assert.equal(health.swipes, 4);
+
+  const swRes = await (await callApi(worker, env, '/api/swipes?dir=vert&flick=1')).json();
+  assert.equal(swRes.total, 3);
+  assert.equal(swRes.flicks, 3);
+  assert.equal(swRes.surrogateSwipes, 1);
+  assert.equal(swRes.totalSkips, 6);
+  assert.ok(swRes.quantiles.dtMs.p50 >= 85 && swRes.quantiles.dtMs.p50 <= 90);
+  assert.ok(swRes.swipes[0].ts <= now - 5000, 'swipe ts should not exceed episode end ts');
+
+  const corpus = await (await callApi(worker, env, '/api/swipes/corpus')).json();
+  assert.equal(corpus.summary.totalSwipes, 4);
+  assert.equal(corpus.summary.flickCount, 3);
+  assert.ok(corpus.archetypes.length >= 2);
+  assert.ok(corpus.combos.some((c) => c.sig === '*432' && c.skips === 3));
+
+  const agentRep = await (await callApi(worker, env, '/agent.json')).json();
+  assert.equal(agentRep.swipesSummary.totalSwipes, 4);
+  assert.equal(agentRep.swipeCorpus.summary.totalSwipes, 4);
+  const agentMd = await (await callApi(worker, env, '/agent.md')).text();
+  assert.match(agentMd, /## Swipes & Corpus/);
+
+  // 4. DELETE /api/episodes?confirm=1 removes orphaned swipes too
+  const delRes = await callApi(worker, env, '/api/episodes?confirm=1&device=dev_pixel10', { method: 'DELETE' });
+  assert.equal(delRes.status, 200);
+  const afterDel = await (await callApi(worker, env, '/api/swipes')).json();
+  assert.equal(afterDel.total, 0);
 });
