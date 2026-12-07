@@ -11034,8 +11034,79 @@ and 17 more that the mini cannot judge (frame timing). Three fail. Two are the c
 Not tried: his iPad and his phone in hand (whether Safari shows a caret in a field that asks for no keyboard, and
 what a long press on the text still brings up, are the system's); Safari and WebKit.
 
+**Live,** as commit `467641fa` (Mon 7 Dec 2026, pushed at 11:10). GitHub Pages served it byte for byte at 11:12
+(and with it `87a3c7e9`, which it had not served alone); Spacesheep, put on top of `9c72f7377076`, read back the
+same. Against the Pages address the keypad's section passed 32 of 32 and the views' section 58 of 58.
+
+## A pull down puts the sheets away (Mon 7 Dec 2026)
+
+> Right now I can swipe left and swipe right on the cards in the catalog to go back and forward between
+> categories. I also wanna be able to swipe down to dismiss it. Or swipe down to go up the category. And then in
+> the next one, swipe down just dismisses it completely. Also in the top level catalog ... a little maybe downward
+> arrow at the top of the card which will dismiss the catalog, and also the swipe down gesture will work there.
+
+> for the information cards. I should be able to swipe down to dismiss it on my phone. Also, right now I can
+> hardly see that things changed. So earlier I asked to increase opacity because it interferes with reading.
+> Maybe find some area where I'm not reading, maybe on the sides of the screen when there's no text and decrease
+> the opacity a little bit so it's more obvious that there's something happening behind.
+
+(His notes of Sun 6 Dec 2026, 15:59 and 16:10, spoken.)
+
+**What is built** (`src/sheet-pull.js` for the rule and the motion; a few lines each in `src/famous.js` and
+`src/about.js`).
+
+- **A finger that pulls a sheet down takes it along.** Let go past 22 % of the sheet's height (64 px at least,
+  180 at most), or with a flick (faster than 0.5 px a millisecond after 24 px), the sheet goes on down and away
+  in 160 ms. Let go short of that, it comes back to its place.
+- **The book of famous orbifolds:** in an open bag the pull goes up to the kinds, and the sheet comes up again
+  with them. On the kinds it puts the book away. Two pulls from a bag and the book is gone, as he asked.
+- **The information sheet:** the pull puts it away.
+- **Where a pull may begin:** on a sheet's head always; on its board or card only when that is scrolled to its
+  top. A board that has been scrolled down keeps its own scrolling under the finger. A sweep across still steps
+  between kinds: a pull is at least 1.2 px down for each px across, a sweep at most 0.6.
+- **A down arrow at the head of the kinds,** in the middle, where a grey grip stood that did nothing. A tap or
+  a click puts the book away. In an open bag its place is the key Up's. His note of the morning (07:00) took
+  the cross away; this is an arrow, as the later note asks.
+- **The information sheet lets more through at its two margins:** over the 20 px at each side, where no words
+  stand, its ground goes from half its strength at the edge to whole. Under the words it is as it was (88 to
+  90 % of the picture covered), and so it is in its head, under which the card's name stands.
+- Where less motion is asked for, the sheet goes at once.
+
+**Found on the way.** A dialog says it has closed a moment after it does. The book or the info sheet opened
+again within that moment (a script can; a hand hardly) took that stale word and counted itself shut while it
+stood open. Both now pass over a close that arrives while the dialog is open.
+
+### Choices of mine he has not judged
+
+- How far a pull must go (22 % of the sheet, 64 to 180 px) and the flick's pace.
+- That a pull in a bag goes up one step, and the sheet comes back up with the kinds, not sideways.
+- The arrow in the place of the grip, at 72 % strength.
+- How thin the margins are (half), and that they are 20 px wide: on a phone that is a quiet change. Wider would
+  thin the ground under the first letters.
+
+### Not built
+
+- A mouse cannot pull a sheet: on a desk the arrow, Escape and a click beside the sheet do it.
+- The sweep across with a sliding motion (his notes of 16:19 and 16:22) is the next piece.
+
+### Checks
+
+`test/sheet-pull.test.js`, 8 tests of the rule; 17 wrong versions of it, each refused.
+
+`tools/check.mjs`, a new section of 19 checks, with a finger driven through the browser's own touch events: the
+arrow's place, size, name and drawing; a slow pull short and far; a flick; a sweep upward and one across; an open
+bag, once and twice; a scrolled board, by the board and by the head; less motion; the info sheet the same way;
+its margins against a red ground put behind it; a sheet opened again at once; a desk. An older check that a sweep downward in a bag does
+nothing now sweeps upward. Of the page, 20 wrong versions were run against the section. 15 were refused as it was first written; for the other five the section was sharpened (a sheet opened again at once; the margin measured in the head's row; a key that does nothing is reported, not waited for), and each is refused.
+
+The whole suite, on the mini, on top of main `84878858` (the other session's push of that noon, merged under this work): `node --test`, 982 of 982; `tools/check.mjs`, 1706 of 1708, and 16 more that the mini cannot judge (frame timing). The two that fail are the checks of the group's marks that fail on main. The first whole run found four older checks that count the pictures in the book's head (they now know the arrow), and that the flick checks failed when the browser was busy: the pace is now taken over the last step where that alone took longer than a tenth of a second. The 120 Hz run was skipped, at his word of 3 Dec.
+
+Not tried: his phone and his iPad in hand; Safari and WebKit (the mask is written with its `-webkit-` name too).
+
 ## Choices of mine he has not judged
 
+- The sheets' pull down (Mon 7 Dec 2026): how far a pull must go, the arrow at the head of the kinds, how thin
+  and how wide the info sheet's margins are. The list is in that section.
 - The signature's keypad on a touch screen (Mon 7 Dec 2026): the dimmed text in place of a selection, three
   rows, keys for the crosscap and ∞, the pad in the column on a tablet on its side. The list is in that section.
 - The views' question mark (Mon 7 Dec 2026): where it stands, a list on roomy screens and a strip on a phone,

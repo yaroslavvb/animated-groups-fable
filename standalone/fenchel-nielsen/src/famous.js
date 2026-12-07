@@ -49,6 +49,7 @@
 
 import { FAMOUS } from './famous-data.js';
 import { sigTextOf as canonicalSigTextOf } from './signature.js';
+import { attachPull } from './sheet-pull.js';
 
 /** The showcase: every entry has a card there, opened by #id=<its id>. */
 export const SHOWCASE = 'https://yaroslavvb.github.io/animated-groups-fable/famous-orbifolds.html';
@@ -875,6 +876,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   });
   els.back.addEventListener('click', () => { if (!recentPenDup(els.back)) back(); });
   if (els.close) els.close.addEventListener('click', () => { if (!recentPenDup(els.close)) close(); });
+  if (els.down) els.down.addEventListener('click', () => { if (!recentPenDup(els.down)) close(); });
   if (els.prev) els.prev.addEventListener('click', () => { if (!recentPenDup(els.prev)) step(-1, els.prev); });
   if (els.next) els.next.addEventListener('click', () => { if (!recentPenDup(els.next)) step(1, els.next); });
   // (a tap beside the sheet shuts it: the dialog itself is the ground round the sheet)
@@ -882,7 +884,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   dlg.addEventListener('pointerdown', (ev) => {
     if (ev.pointerType !== 'pen' || ev.isPrimary === false) return;
     const b = keyAt(ev.target);
-    const hit = b || (ev.target instanceof Element && ev.target.closest('.famous-back')) || (ev.target instanceof Element && ev.target.closest('.famous-shut')) || (ev.target instanceof Element && ev.target.closest('.famous-step')) || (ev.target === dlg ? dlg : null);
+    const hit = b || (ev.target instanceof Element && ev.target.closest('.famous-back')) || (ev.target instanceof Element && ev.target.closest('.famous-shut')) || (ev.target instanceof Element && ev.target.closest('.famous-down')) || (ev.target instanceof Element && ev.target.closest('.famous-step')) || (ev.target === dlg ? dlg : null);
     if (!hit) return;
     activePen = { id: ev.pointerId, hit, x: ev.clientX, y: ev.clientY };
   });
@@ -894,6 +896,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     const hit = start.hit;
     if (hit === els.back) { notePenPress(els.back); back(); return; }
     if (els.close && hit === els.close) { notePenPress(els.close); close(); return; }
+    if (els.down && hit === els.down) { notePenPress(els.down); close(); return; }
     if (hit === els.prev || hit === els.next) { if (!hit.disabled) { notePenPress(hit); step(hit === els.prev ? -1 : 1, hit); } return; }
     if (hit === dlg) { if (ev.target === dlg) { notePenPress(dlg); close(); } return; }
     if (hit.isConnected !== false) { notePenPress(hit); press(hit); }
@@ -902,7 +905,8 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (activePen && ev.pointerId === activePen.id) activePen = null;
   });
   dlg.addEventListener('cancel', (ev) => { ev.preventDefault(); close(); });
-  dlg.addEventListener('close', () => { open = false; activePen = null; });
+  // (the dialog says it has closed a moment after it does: by then the book may be open again, and that word is stale)
+  dlg.addEventListener('close', () => { if (dlg.open) return; open = false; activePen = null; });
   /** What can be pressed, as it stands on the board: in lines from the top, each from the left. (Two things are in
    * one line where their middles are less than half the smaller one's height apart.) */
   function lines() {
@@ -975,6 +979,22 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     step(dx < 0 ? 1 : -1);
   }, { passive: true });
   dlg.addEventListener('touchcancel', () => { hasTouch0 = false; }, { passive: true });
+  // (a finger that pulls the sheet down takes it along; let go far enough down, or with a flick, an open bag goes
+  //  up to the kinds, and the kinds' sheet goes away: his note of Sun 6 Dec 2026, 15:59, "swipe down to go up the
+  //  category. And then in the next one, swipe down just dismisses it completely". A pull begins on the sheet's head,
+  //  or on the board when it is scrolled to its top, so the board's own scrolling is as it was)
+  const sheetEl = typeof dlg.querySelector === 'function' ? dlg.querySelector('.famous-sheet') : null;
+  const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pull = sheetEl && typeof sheetEl.getBoundingClientRect === 'function' ? attachPull(dlg, sheetEl, {
+    free: (t) => !!t.closest('.famous-head') || (!!t.closest('.famous-sheet') && els.body.scrollTop <= 0),
+    still: calm,
+    go: () => {
+      if (!at) { close(); return; }
+      back();
+      // (the kinds come up as the sheet does when it opens)
+      if (!calm()) { sheetEl.style.animation = 'none'; void sheetEl.offsetHeight; sheetEl.style.animation = ''; }
+    },
+  }) : null;
   const holdWheel = (ev) => {
     const inBody = ev.target instanceof Element && ev.target.closest('.famous-body');
     if (!inBody || els.body.scrollHeight <= els.body.clientHeight + 1) ev.preventDefault();
@@ -1069,7 +1089,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     tree: () => { if (!tree) tree = famousTree(read); return tree; },
     /** For the checks: where the sheet stands and what it shows. */
     state: () => ({
-      open, level: at ? 1 : 0, cat: at,
+      open, level: at ? 1 : 0, cat: at, pull: pull ? pull.state() : null,
       before: beside(-1) ? beside(-1).id : null, after: beside(1) ? beside(1).id : null, from: board.dataset.from || '',
       cols: laid ? laid.cols : 0,
       key: laid && laid.level === 1 ? laid.key : 0,
