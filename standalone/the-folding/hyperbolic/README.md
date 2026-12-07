@@ -1,11 +1,13 @@
 # The Folding: hyperbolic
 
-Private space: https://spacesheep.dev/@yaroslavvb/the-folding-hyperbolic
+Private space: https://spacesheep.dev/@yaroslavvb/the-folding-hyperbolic (uuid `e4c1bbea-ecea-4c75-9699-aa7c9f5e18b5`,
+first version `3aeef9649a86` = commit 85bbdf60). On the tailnet:
+http://intel/scratch/the-folding-hyperbolic/the-folding-hyperbolic.html
 
 [The Folding](../README.md)'s journey, **surface — tile — pattern**, for four orbifolds of the hyperbolic plane, in
-the same paper, colours, scrubber and buttons. Asked for on 6 Dec 2026: "extend the folding to a couple of hyperbolic
-orbifolds, so that I can check out the animation and see what it looks like … a similar kind of style, so that it
-unfolds in a nice way."
+the same paper, colours, scrubber and buttons. Asked for on 6 Dec 2026 (dictated, tidied here): "extend the folding to
+a couple of hyperbolic orbifolds, so that I can check out the animation and see what it looks like … a similar kind of
+style, so that it unfolds in a nice way."
 
 | chip | the orbifold | its cuts (tiles) |
 |---|---|---|
@@ -73,12 +75,18 @@ Publish (a copy under a folder the artifact server serves gives the tailnet link
 ```
 cp hyperbolic/dist/index.html ~/drive.unsynced/artifacts/the-folding-hyperbolic/the-folding-hyperbolic.html
 ~/git0/flush-util/sheep publish ~/drive.unsynced/artifacts/the-folding-hyperbolic/the-folding-hyperbolic.html --private --as-rendered --name '<what changed>'
+scp ~/drive.unsynced/artifacts/the-folding-hyperbolic/the-folding-hyperbolic.html intel:drive.unsynced/artifacts/the-folding-hyperbolic/   # off the Intel: the tailnet link is served from there
 ```
+
+To tell which build is live: `spacesheep read the-folding-hyperbolic -o <dir>` and compare its `<script>` with the
+build's (the served shell differs by the service's `data-ss-id` marks; the script and the stylesheet are identical).
 
 ## Not built
 
 - The plane pane of The Folding: no drag of the cut, no Wavy, no second print. The cuts are the chips.
-- Orbifolds with a handle or a crosscap. They have no isometric fold; a picture of them would be topological only.
+- Orbifolds with a handle or a crosscap. They are not a kaleidoscope's cell doubled, so this fold does not make them;
+  as with The Folding's torus and Klein bottle the tile would have to bend, which gives a topological picture, not a
+  rigid one.
 - Spherical orbifolds. They work the same way and are the easiest case: the tiling is finite (60 copies for `532`,
   120 for `∗532`) and closes up into the sphere.
 - Safari's engine has not been tried: the M5, the one machine with WebKit, was offline on 6 Dec 2026. The renderer is
