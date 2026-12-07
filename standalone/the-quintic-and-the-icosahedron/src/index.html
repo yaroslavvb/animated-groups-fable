@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en" data-page="the-quintic-and-the-icosahedron">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="A visual tutorial: why the equation of degree five has no formula in radicals, and why the reason is the icosahedron. Six pictures to move.">
+<title>The quintic and the icosahedron</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚽</text></svg>">
+<style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+<main class="doc">
+
+<header class="top">
+  <div>
+    <p class="eyebrow" data-ss-id="eyebrow">Tutorial · where group theory meets algebra</p>
+    <h1 data-ss-id="title">The quintic and the icosahedron</h1>
+    <p class="lede" data-ss-id="lede">Equations of degree 2, 3 and 4 are solved by formulas built from square roots and cube roots. The equation of degree 5 is not, and the reason has a shape. A formula has to undo the symmetry of the roots. For five roots that symmetry is the sixty turns of an icosahedron, and no root can take it apart.</p>
+  </div>
+  <figure class="hero" data-ss-id="hero" data-ss-thumb><!--FIG:hero--></figure>
+</header>
+
+<section class="tiles" aria-label="The count" data-ss-id="tiles">
+  <div class="tile"><span class="num">120</span><span class="what">ways for five roots to trade places</span><span class="how">every shuffle of five things</span></div>
+  <div class="tile"><span class="num">60</span><span class="what">left when one square root is held still</span><span class="how">the turns of the icosahedron, <b>532</b></span></div>
+  <div class="tile is-key"><span class="num">0</span><span class="what">roots that cut the sixty any further</span><span class="how"><b>532</b> cannot be peeled</span></div>
+</section>
+<p class="path" data-ss-id="path">Seven short steps and a coda, each with a picture to move. The fine print is folded away under each step.</p>
+
+<!-- ============================================================ 1 -->
+<section data-ss-id="s-dance" data-ss-section>
+  <h2 data-ss-id="h-dance"><span class="n">1</span>The roots trade places</h2>
+  <p data-ss-id="p-dance-1">Take one family of quintics, with a single number \(a\) to move:</p>
+  \[x^5 - x + a = 0.\]
+  <p data-ss-id="p-dance-2">At \(a = 0\) the roots are \(0,\ 1,\ i,\ -1,\ -i\). Move \(a\) and the five roots move. Bring \(a\) back to where it began and the equation is what it was, but the roots need not be where they were.</p>
+
+  <div class="widget" data-widget="dance" data-family="dance" data-degrees="5" data-ss-id="w-dance">
+    <p class="w-title">Move a, watch the roots</p>
+    <div class="panes">
+      <div>
+        <p class="pane-cap">The number \(a\) <span>· drag the dot</span></p>
+        <div class="pane"><canvas class="cv-a" role="img" aria-label="The plane of the number a: a ring at zero where a starts, and four crosses, the pins, to the east, north, west and south."></canvas><button class="handle" type="button" aria-label="The number a. Drag it, or move it with the arrow keys. Home brings it back to its ring."></button></div>
+      </div>
+      <div>
+        <p class="pane-cap">The five roots \(x\)</p>
+        <div class="pane is-x"><canvas class="cv-x" role="img" aria-label="The plane of the roots: five numbered discs, one in the middle and four round it, which move as a moves."></canvas></div>
+      </div>
+    </div>
+    <div class="row loops"></div>
+    <div class="read">
+      <div class="places" aria-hidden="true"></div>
+      <p class="say" aria-live="polite"></p>
+      <p class="read-cap">Which root sits in which place, read when \(a\) is back in its ring. Place 1 is the middle, 2 east, 3 north, 4 west, 5 south.</p>
+    </div>
+    <ul class="goals">
+      <li class="g-title">Three things to try</li>
+      <li data-goal="swap-middle"><span>Swap the middle root with an outer one. <small>Go once round one pin: press a button, or drag the dot round a cross and back into its ring.</small></span></li>
+      <li data-goal="swap-outer"><span>Swap two outer roots and leave the middle one in the middle. <small>Three loops will do it.</small></span></li>
+      <li data-goal="three"><span>Turn three roots round and leave the other two where they are. <small>Two loops.</small></span></li>
+    </ul>
+    <p class="met-line">Arrangements of the five roots met so far: <b class="met">1 of 120</b></p>
+  </div>
+
+  <p data-ss-id="p-dance-3">A cross marks a <b>pin</b>: a value of \(a\) at which two roots collide. Keep \(a\) off the pins and the five roots stay five. Take \(a\) once round a pin, and the two roots that would have collided there change places.</p>
+  <p data-ss-id="p-dance-4">By going round the pins in turn you can put the five roots in any order: all \(5! = 120\) arrangements can be reached. This is the <b>symmetry of the roots</b>. Nothing in the equation tells its five roots apart, and a walk of \(a\) turns any arrangement of them into any other.</p>
+
+  <details class="more" data-ss-id="d-pins">
+    <summary>Where the pins are, and why a loop round one swaps two roots</summary>
+    <div class="in">
+      <p>Two roots collide where \(x^5 - x + a\) and its derivative \(5x^4 - 1\) vanish together: \(x^4 = \tfrac15\), and then \(a = x - x^5 = \tfrac45 x\). That gives four pins, \(a = \tfrac45\, 5^{-1/4}\, i^k \approx 0.535\, i^k\), one in the direction of each outer root.</p>
+      <p>Near a pin \(a_0\), where the double root is \(x_0\), the equation reads \(a_0 - a \approx 10x_0^3\,(x - x_0)^2\). So the two roots are \(x_0 \pm \sqrt{(a_0 - a)/10x_0^3}\). Take \(a\) once round \(a_0\): what stands under the square root goes once round zero, the square root goes half-way round, and plus and minus change places.</p>
+      <p>A loop that runs straight from \(0\) towards a pin, round it and straight back swaps the middle root with the outer root in that direction. These four swaps make every shuffle. A swap of two outer roots \(j\) and \(k\) is three of them: middle with \(j\), middle with \(k\), middle with \(j\) again. And every shuffle of five things can be made of swaps.</p>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ 2 -->
+<section data-ss-id="s-dial" data-ss-section>
+  <h2 data-ss-id="h-dial"><span class="n">2</span>A radical is a dial</h2>
+  <p data-ss-id="p-dial-1">A formula is built from \(a\) and fixed numbers with \(+\), \(-\), \(\times\), \(\div\) and radicals \(\sqrt[n]{\ }\). The four operations give one value each: carry them round any loop of \(a\) and they come back as they left. A radical has \(n\) values, and it can come back as another of them. Here are all the values of \(\sqrt[n]{a}\) at once.</p>
+
+  <div class="widget" data-widget="dance" data-family="radical" data-degrees="2,3,5" data-ss-id="w-dial">
+    <p class="w-title">One loop, one click</p>
+    <div class="seg degrees" role="group" aria-label="Which root of a">
+      <button type="button" data-n="2" aria-pressed="true">\(\sqrt{a}\)</button><button type="button" data-n="3" aria-pressed="false">\(\sqrt[3]{a}\)</button><button type="button" data-n="5" aria-pressed="false">\(\sqrt[5]{a}\)</button>
+    </div>
+    <div class="panes">
+      <div>
+        <p class="pane-cap">The number \(a\) <span>· drag the dot</span></p>
+        <div class="pane"><canvas class="cv-a" role="img" aria-label="The plane of the number a: a ring at one where a starts, and one cross, the pin, at zero."></canvas><button class="handle" type="button" aria-label="The number a. Drag it, or move it with the arrow keys. Home brings it back to its ring."></button></div>
+      </div>
+      <div>
+        <p class="pane-cap">All the values of the root</p>
+        <div class="pane is-x"><canvas class="cv-x" role="img" aria-label="The values of the root of a, numbered discs at the corners of a regular polygon; they turn together as a goes round zero."></canvas></div>
+      </div>
+    </div>
+    <div class="row loops"></div>
+    <div class="read">
+      <div class="places" aria-hidden="true"></div>
+      <p class="say" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <p data-ss-id="p-dial-2">The values stand at the corners of a regular polygon and can only turn together, like a <b>dial</b> with \(n\) positions. A loop of \(a\) round the pin turns the dial one click. Whatever \(a\) does, the dial counts clicks, and the clicks of one loop add to the clicks of the next.</p>
+  <p data-ss-id="p-dial-3">So a dial is <b>blind to order</b>: loop A and then loop B leave it exactly where B and then A do. The roots of the quintic are not. In the first picture go round the east pin and then the north one. Start again, and go north first, then east. The roots land differently.</p>
+  <p data-ss-id="p-dial-4">That is the tension the whole story turns on. A formula has nothing but dials to work with, and the roots trade places in ways that care about order.</p>
+
+  <details class="more" data-ss-id="d-dial">
+    <summary>The same holds for a root of any expression, not only of \(a\)</summary>
+    <div class="in">
+      <p>In a formula a radical is taken of an expression \(E\) built earlier: \(\sqrt[n]{E}\). Follow a loop of \(a\) along which \(E\) comes back to its value. Then \(E\) has traced a closed curve, and \(\sqrt[n]{E}\) clicks once for each time that curve winds round zero. Winding numbers add when loops are walked one after another. So the clicks of \(\sqrt[n]{E}\) add as well, on all the loops that bring \(E\) back.</p>
+      <p>A formula only makes sense while nothing under a root is zero and nothing is divided by zero. The values of \(a\) where that happens are extra pins, which the loops must avoid. They cost nothing: they are scattered single points, and a loop can be nudged off such points without changing what it does to the roots.</p>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ 3 -->
+<section data-ss-id="s-tower" data-ss-section>
+  <h2 data-ss-id="h-tower"><span class="n">3</span>A formula is a tower of dials</h2>
+  <p data-ss-id="p-tower-1">The cubic \(x^3 - x + a = 0\) has a formula, found in the sixteenth century:</p>
+  <div class="eqs" data-ss-id="eq-cardano"><span>\(\displaystyle s=\sqrt{\frac{a^2}{4}-\frac{1}{27}},\)</span> <span>\(\displaystyle u=\sqrt[3]{-\frac{a}{2}+s},\)</span> <span>\(\displaystyle x=u+\frac{1}{3u}.\)</span></div>
+  <p data-ss-id="p-tower-2">Two dials, the second built on the first. Below, the three roots move with \(a\) as before, and the formula is carried along too: a black ring <span class="ring-key" aria-hidden="true"></span> marks the root it gives.</p>
+
+  <div class="widget" data-widget="dance" data-family="dance" data-degrees="3" data-ss-id="w-tower">
+    <p class="w-title">The cubic and its two dials</p>
+    <div class="panes">
+      <div>
+        <p class="pane-cap">The number \(a\) <span>· drag the dot</span></p>
+        <div class="pane"><canvas class="cv-a" role="img" aria-label="The plane of the number a: a ring at zero where a starts, and two crosses, the pins, to the east and to the west."></canvas><button class="handle" type="button" aria-label="The number a. Drag it, or move it with the arrow keys. Home brings it back to its ring."></button></div>
+      </div>
+      <div>
+        <p class="pane-cap">The three roots \(x\) <span>· ringed: the formula's</span></p>
+        <div class="pane is-x"><canvas class="cv-x" role="img" aria-label="The plane of the roots: three numbered discs which move as a moves. A black ring marks the root given by the formula."></canvas></div>
+      </div>
+    </div>
+    <div class="dials">
+      <div class="dial"><canvas class="dial-s" role="img" aria-label="A dial with two positions: the square root s."></canvas><div><span class="d-name">\(s\), the square root</span><span class="d-say say-s" aria-live="polite"></span></div></div>
+      <div class="dial"><canvas class="dial-u" role="img" aria-label="A dial with three positions: the cube root u."></canvas><div><span class="d-name">\(u\), the cube root</span><span class="d-say say-u" aria-live="polite"></span></div></div>
+    </div>
+    <div class="row loops"></div>
+    <p class="hint four" style="margin-top:8px">Four loops: round the east pin, round the west pin, back round the east, back round the west.</p>
+    <div class="read">
+      <div class="places" aria-hidden="true"></div>
+      <p class="say" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <p data-ss-id="p-tower-3">Go once round the east pin. Two roots swap, the square root flips, and the ring is carried off with its root: the formula, which gave \(x = 1\), now gives \(x = 0\). The first dial sees every swap.</p>
+  <p data-ss-id="p-tower-4">Now press <b>Four loops</b>: east, west, then each of them backwards. The square root flips four times, so it is back where it began. The roots are not. They have turned round, each to the next place. The square root, blind to order, has missed it. The cube root has not: it has clicked a third of a turn.</p>
+  <p data-ss-id="p-tower-5">This is how the formula keeps hold of a root. The first dial sorts the six shuffles of the three roots into two halves. The loops that leave it still can only make three shuffles: stay, turn, turn back. The second dial counts exactly those. A loop that leaves both dials still shuffles nothing.</p>
+  \[ 6 \ \xrightarrow{\ \sqrt{\ }\ }\ 3 \ \xrightarrow{\ \sqrt[3]{\ }\ }\ 1 \]
+</section>
+
+<!-- ============================================================ 4 -->
+<section data-ss-id="s-layer" data-ss-section>
+  <h2 data-ss-id="h-layer"><span class="n">4</span>One dial peels one layer</h2>
+  <p data-ss-id="p-layer-1">What happened to the cubic is the general rule. At any stage some loops are still <i>in play</i>: those that leave every dial so far where it was. They make a certain family \(G\) of shuffles of the roots. Add one more dial. The loops that leave it still as well make a smaller family \(N\). Because a dial only counts clicks, and clicks add, \(N\) is no arbitrary part of \(G\):</p>
+  <ul data-ss-id="l-layer">
+    <li><b>It is closed.</b> One shuffle of \(N\) after another is in \(N\): no clicks and no clicks are no clicks.</li>
+    <li><b>It is the same from every side.</b> Take \(g\) in \(G\) and \(n\) in \(N\). Then "\(g\), then \(n\), then \(g\) undone" is in \(N\): its clicks are those of \(g\), then none, then those of \(g\) taken back.</li>
+    <li><b>The dial counts the rest.</b> \(G\) falls into copies of \(N\), one for each position of the dial that occurs, and stepping from copy to copy is clicking the dial.</li>
+  </ul>
+  <p data-ss-id="p-layer-2">Call such an \(N\), when it is smaller than \(G\), a <b>layer</b> of \(G\). (The usual words: a normal subgroup with a cyclic quotient.) A new dial either peels \(G\) down to a layer, or it tells nothing new and leaves \(G\) as it is.</p>
+  <p data-ss-id="p-layer-3">On a solid a layer can be seen. The 24 shuffles of four roots are the 24 turns of an octahedron, which shuffle its four pairs of opposite faces. Put a mark on the solid, and count the turns that keep the mark:</p>
+
+  <figure data-ss-id="fig-chain">
+    <div class="chain">
+      <div class="step"><!--FIG:chain-0--><span class="cnt">24</span><span class="sym">432</span><span class="mk">no mark</span></div>
+      <div class="step"><span class="by" aria-hidden="true">\(\sqrt{\ }\)</span><!--FIG:chain-1--><span class="cnt">12</span><span class="sym">332</span><span class="mk">shade every other face: 2 ways</span></div>
+      <div class="step"><span class="by" aria-hidden="true">\(\sqrt[3]{\ }\)</span><!--FIG:chain-2--><span class="cnt">4</span><span class="sym">222</span><span class="mk">choose a corner axis: 3 ways</span></div>
+      <div class="step"><span class="by" aria-hidden="true">\(\sqrt{\ }\)</span><!--FIG:chain-3--><span class="cnt">2</span><span class="sym">22</span><span class="mk">point it: 2 ways</span></div>
+      <div class="step"><span class="by" aria-hidden="true">\(\sqrt{\ }\)</span><!--FIG:chain-4--><span class="cnt">1</span><span class="sym">1</span><span class="mk">point a second axis: 2 ways</span></div>
+    </div>
+    <figcaption>Peeling the octahedron. Each new mark can be made in 2 or 3 ways, and the turns that kept the marks so far carry those ways round in a cycle: a dial with 2 or 3 positions. Under each solid, the number of turns that keep all its marks. Four marks, four dials, \(\sqrt{\ }\ \ \sqrt[3]{\ }\ \ \sqrt{\ }\ \ \sqrt{\ }\): the radicals of the formula for the quartic, in its order. A square root and a cube root solve an auxiliary cubic, and two more square roots finish.</figcaption>
+  </figure>
+
+  <p data-ss-id="p-layer-4">The lower degrees go the same way. The two shuffles of two roots are a half-turn and doing nothing. The six shuffles of three roots are the six turns of a triangular prism, which shuffle its three sides. Each time the turns peel down to nothing, one dial to a layer, and the dials are the radicals of the formula.</p>
+
+  <div class="table-wrap" data-ss-id="t-degrees">
+    <table class="grid">
+      <thead><tr><th>Degree</th><th>The shuffles, as turns</th><th>Peeling, and its dials</th></tr></thead>
+      <tbody>
+        <tr><th>2</th><td>a half-turn, <b>22</b></td><td><span class="nw">2 → 1</span><span class="sub">\(\sqrt{\ }\)</span></td></tr>
+        <tr><th>3</th><td>prism, <b>223</b></td><td><span class="nw">6 → 3 → 1</span><span class="sub">\(\sqrt{\ }\ \ \sqrt[3]{\ }\)</span></td></tr>
+        <tr><th>4</th><td>octahedron, <b>432</b></td><td><span class="nw">24 → 12 → 4 → 2 → 1</span><span class="sub">\(\sqrt{\ }\ \ \sqrt[3]{\ }\ \ \sqrt{\ }\ \ \sqrt{\ }\)</span></td></tr>
+        <tr class="key"><th>5</th><td>icosahedron, <b>532</b>: the even half</td><td><span class="nw">120 → 60, then stuck</span><span class="sub">\(\sqrt{\ }\), then no dial</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-cap" data-ss-id="c-degrees">Degrees 2, 3 and 4 peel down to nothing, and each has its formula. The last row is the rest of this page.</p>
+
+  <details class="more" data-ss-id="d-layer">
+    <summary>The three properties, said exactly</summary>
+    <div class="in">
+      <p>Let \(H\) be the group of loops in play, and let \(\chi(\alpha)\) be the number of clicks a loop \(\alpha\) of \(H\) gives the new dial, counted modulo its number \(n\) of positions. Clicks add: \(\chi(\alpha\beta) = \chi(\alpha) + \chi(\beta)\). So \(\chi\) is a homomorphism from \(H\) to \(\mathbb{Z}/n\). The loops with no clicks are its kernel \(H'\), a normal subgroup of \(H\), and \(H/H'\) is a subgroup of \(\mathbb{Z}/n\), hence cyclic.</p>
+      <p>\(G\) and \(N\) are the shuffles made by the loops of \(H\) and of \(H'\). The image of a normal subgroup is normal in the image, and \(G/N\) is a quotient of \(H/H'\), so it is cyclic too.</p>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ 5 -->
+<section data-ss-id="s-paint" data-ss-section>
+  <h2 data-ss-id="h-paint"><span class="n">5</span>Five roots: sixty turns of an icosahedron</h2>
+  <p data-ss-id="p-paint-1">For five roots the first dial is the same as for three or four, the square root of the discriminant:</p>
+  \[ \sqrt{D} \;=\; \prod_{j<k}\,(x_j - x_k), \]
+  <p data-ss-id="p-paint-2">the product of all the differences of the roots. Swap two roots and it changes sign, so it flips on every loop round a pin. The loops that leave it still make the shuffles that are an even number of swaps: 60 of the 120.</p>
+  <p data-ss-id="p-paint-3">These sixty shuffles are a solid. Paint the twenty faces of an icosahedron in five paints, four faces to a paint, so that the middles of each paint's four faces are the corners of a regular tetrahedron. Any turn that brings the icosahedron onto itself shuffles the five paints. Different turns shuffle them differently, and always by an even number of swaps. Sixty turns, sixty even shuffles: they are the same thing.</p>
+
+  <div class="widget" data-widget="paint" data-solid="icosahedron" data-ss-id="w-paint">
+    <p class="w-title">Turn the solid, watch the paints</p>
+    <div class="seg tabs" role="group" aria-label="Which solid">
+      <button type="button" data-tab="prism" aria-pressed="false">Prism <small>3 paints</small></button><button type="button" data-tab="octahedron" aria-pressed="false">Octahedron <small>4</small></button><button type="button" data-tab="icosahedron" aria-pressed="true">Icosahedron <small>5</small></button>
+    </div>
+    <div class="solid-wrap">
+      <div>
+        <canvas class="cv-solid" role="img" aria-label="A painted solid with a number on each face. A tap on a corner, on the middle of an edge or on the middle of a face turns it about the axis through that point."></canvas>
+        <p class="mark-key">Tap a corner, the middle of an edge or the middle of a face: the solid turns about it. Drag to look around.</p>
+      </div>
+      <div class="solid-side">
+        <div class="places" aria-hidden="true"></div>
+        <p class="read-cap" style="margin:6px 0 0">Which paint now lies where paint 1, 2, … lay at the start.</p>
+        <p class="say" aria-live="polite"></p>
+        <div class="row" style="margin-top:4px"><button class="btn undo" type="button">Undo</button><button class="btn home" type="button">To the start</button><button class="btn btn-key all" type="button">Find them all</button></div>
+        <div class="board" aria-hidden="true"></div>
+        <p class="count" aria-live="polite"></p>
+        <p class="hint" data-for="prism" style="margin:8px 0 0">The three sides carry the three paints. One square for each of the 6 orderings of three paints: the turns reach them all.</p>
+        <p class="hint" data-for="octahedron" style="margin:8px 0 0">Opposite faces share a paint. One square for each of the 24 orderings of four paints: the turns reach them all.</p>
+        <p class="hint" data-for="icosahedron" style="margin:8px 0 0">One square for each of the 120 orderings of five paints. The turns reach the 60 even ones and never an odd one.</p>
+      </div>
+    </div>
+  </div>
+
+  <p data-ss-id="p-paint-4">So once the square root of the discriminant is held still, the symmetry left to undo is that of the icosahedron: its group of turns, <b>532</b>, named for its fivefold corners, threefold faces and twofold edges. Everything now hangs on a question about a solid. <i>Can the sixty turns be peeled?</i></p>
+
+  <details class="more" data-ss-id="d-paint-even">
+    <summary>Why different turns shuffle the paints differently, and always evenly</summary>
+    <div class="in">
+      <p>Besides the turn that does nothing there are three sorts of turn. A fifth-turn (or two fifths) about a corner carries the five paints that meet there round in a cycle: four swaps. A third-turn about a face keeps that face's paint and the paint of the face opposite, and carries the other three round: two swaps. A half-turn about an edge keeps one paint and swaps the other four in two pairs: two swaps. All are even, and each moves some paint.</p>
+      <p>So only the turn that does nothing keeps every paint in place, and the sixty turns give sixty different even shuffles. Five things have \(5!/2 = 60\) even shuffles in all. The turns are all of them.</p>
+    </div>
+  </details>
+  <details class="more" data-ss-id="d-paint-mirror">
+    <summary>The 120 are not the icosahedron with its mirrors</summary>
+    <div class="in">
+      <p>With reflections the icosahedron has 120 symmetries, <b>∗532</b>, and it is tempting to match them with the 120 shuffles of five roots. They do not match. Among the 120 symmetries is the reflection through the middle point, which commutes with every other symmetry. Among the 120 shuffles nothing but the do-nothing shuffle commutes with all the others.</p>
+      <p>The painting shows it too. A mirror does not shuffle the five paints at all: it turns the painted solid into its mirror image, a different painting. The five tetrahedra come in a left-handed and a right-handed set.</p>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ 6 -->
+<section data-ss-id="s-simple" data-ss-section>
+  <h2 data-ss-id="h-simple"><span class="n">6</span>The icosahedron cannot be peeled</h2>
+  <p data-ss-id="p-simple-1">A layer of the sixty turns would be a smaller family of turns, closed, and the same from every side. On a solid, <i>the same from every side</i> has a plain meaning. Suppose the family holds one half-turn about an edge. Turn the whole solid by any of its sixty turns: the family has to look the same, so it holds the half-turn about every edge. A layer is made of <b>whole kinds of turn</b>.</p>
+  <p data-ss-id="p-simple-2">The icosahedron has four kinds besides the turn that does nothing, so the search is short. Choose some kinds, and see whether they are closed.</p>
+
+  <div class="widget" data-widget="layers" data-solid="icosahedron" data-ss-id="w-layers">
+    <p class="w-title">Find a layer</p>
+    <div class="seg tabs" role="group" aria-label="Which solid">
+      <button type="button" data-tab="prism" aria-pressed="false">Prism <small>223</small></button><button type="button" data-tab="octahedron" aria-pressed="false">Octahedron <small>432</small></button><button type="button" data-tab="icosahedron" aria-pressed="true">Icosahedron <small>532</small></button>
+    </div>
+    <div class="solid-wrap">
+      <div>
+        <canvas class="cv-solid" role="img" aria-label="The solid with a mark where each axis of turning leaves it: a lens for a half-turn, a triangle for a third-turn, a square for a quarter-turn, a pentagon for a fifth-turn. The marks of the chosen kinds are dark."></canvas>
+        <p class="mark-key">Dark marks: the axes of the turns you chose. Tap a mark to choose its kind. Drag to look around.</p>
+      </div>
+      <div class="solid-side">
+        <p class="hint" style="margin-bottom:8px">A family: the turn that does nothing, and the kinds you choose.</p>
+        <div class="kinds" role="group" aria-label="Kinds of turn"></div>
+        <div class="verdict" aria-live="polite"></div>
+        <div class="row"><button class="btn btn-key add" type="button" hidden></button><button class="btn btn-quiet clear" type="button">Clear</button></div>
+        <p class="hint" data-chain="prism" style="margin:10px 0 0" hidden>The cubic's peeling: 6 → 3 → 1.</p>
+        <p class="hint" data-chain="octahedron" style="margin:10px 0 0" hidden>The closed families are the 4 and the 12 of the quartic's peeling: 24 → 12 → 4 → 2 → 1.</p>
+        <div class="tally-box">
+          <div class="tally" aria-hidden="true"></div>
+          <p class="tally-t" aria-live="polite"></p>
+          <button class="btn btn-quiet rest" type="button" style="padding-left:0">Try the rest for me</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p data-ss-id="p-simple-3">On the prism one family is closed, and on the octahedron two: the layers of the last step. On the icosahedron every one of the fourteen families breaks. Two of its turns always make a turn of a kind that was left out. Add that kind and it breaks again, until all sixty turns are in.</p>
+  <p data-ss-id="p-simple-4">A count agrees. A family holds the turn that does nothing and some whole kinds, which have 15, 20, 12 and 12 turns. The size of a closed family divides 60. But</p>
+  \[ 1 + \text{some of } \{15,\ 20,\ 12,\ 12\} \]
+  <p data-ss-id="p-simple-5">divides 60 only when it is 1 or 60. Neither of those is a layer. All sixty turns: nothing has been peeled. The do-nothing turn alone: a single dial would have to count all sixty turns, and a dial is blind to order while these turns are not. The sixty turns of the icosahedron cannot be peeled at all. In the usual words, <b>532</b> is a <b>simple</b> group.</p>
+  <p data-ss-id="p-simple-6">The icosahedron is alone in this. Here is every finite group of turns of a sphere:</p>
+
+  <div class="table-wrap" data-ss-id="t-sphere">
+    <table class="grid">
+      <thead><tr><th>Orbifold</th><th>A solid with these turns</th><th>Its turns, peeled</th></tr></thead>
+      <tbody>
+        <tr><th><b>nn</b></th><td>pyramid on a regular \(n\)-gon</td><td class="nw">\(n\) → 1</td></tr>
+        <tr><th><b>22n</b></th><td>prism on a regular \(n\)-gon</td><td class="nw">\(2n\) → \(n\) → 1</td></tr>
+        <tr><th><b>332</b></th><td>tetrahedron</td><td class="nw">12 → 4 → 2 → 1</td></tr>
+        <tr><th><b>432</b></th><td>octahedron, cube</td><td class="nw">24 → 12 → 4 → 2 → 1</td></tr>
+        <tr class="key"><th><b>532</b></th><td>icosahedron, dodecahedron</td><td class="nw">60, and no layer</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p data-ss-id="p-simple-7">It is also the smallest group of any sort that cannot be peeled: every group with fewer than sixty members peels down to nothing. And five is the least number of things its sixty turns can shuffle. That is why formulas reach degree four and stop, and why the first thing in their way is an icosahedron.</p>
+</section>
+
+<!-- ============================================================ 7 -->
+<section data-ss-id="s-theorem" data-ss-section>
+  <h2 data-ss-id="h-theorem"><span class="n">7</span>So there is no formula</h2>
+  <div class="theorem" data-ss-id="theorem">
+    <p class="label">Theorem · Ruffini 1799, Abel 1824</p>
+    <p>No formula built from \(a\) and fixed numbers with \(+\), \(-\), \(\times\), \(\div\) and radicals gives a root of \(x^5 - x + a = 0\).</p>
+    <p>In particular there is no formula in radicals for the roots of the general equation of degree five.</p>
+  </div>
+  <ol class="proof" data-ss-id="proof">
+    <li>Loops of \(a\) shuffle the five roots in all 120 ways. <i>(Step 1.)</i></li>
+    <li>A formula is a tower of dials. Each dial, as it is added, peels the shuffles still in play down to a layer, or leaves them as they are. <i>(Steps 2 to 4.)</i></li>
+    <li>The 120 have one layer: the 60 even shuffles, which are the turns of the icosahedron. <i>(Step 5.)</i> The 60 have none. <i>(Step 6.)</i></li>
+    <li>So however many dials a formula has, the loops that leave all of them still go on shuffling the roots in at least sixty ways. Round such a loop the formula comes back to its own value, since it is built from its dials. But each root is carried off by some of those sixty shuffles. A formula that gave a root would be carried off with it. It is not, so it does not give a root.</li>
+  </ol>
+
+  <p class="more-head">The fine print</p>
+  <details class="more" data-ss-id="d-claim">
+    <summary>What exactly is claimed, and what is not</summary>
+    <div class="in">
+      <p><b>The general formula.</b> A formula for the general quintic would be one expression in its coefficients that works for all of them. Put in the coefficients of \(x^5 - x + a\) and it becomes a formula in \(a\) alone. There is none, so there is no general formula either.</p>
+      <p><b>More than radicals.</b> The proof never used that the formula is algebraic. Any function of \(a\) with a single value, such as \(e^a\) or \(\sin a\), comes back unchanged round every loop and may be used freely. Radicals and such functions together still give no root.</p>
+      <p><b>One equation with whole-number coefficients</b> is a different question, since there is no \(a\) left to move. Galois's theory answers it. The roots of \(x^5 - x - 1 = 0\), the member \(a = -1\) of the family, cannot be written with radicals starting from the rational numbers. Its shuffles are found by reducing it modulo primes. Modulo 2 it factors as \((x^2 + x + 1)(x^3 + x^2 + 1)\), which gives a shuffle that swaps two roots and turns the other three. Modulo 3 it does not factor, which gives a turn of all five. Two such shuffles make all 120.</p>
+      <p><b>Some quintics are solved by radicals.</b> \(x^5 = 2\) is solved by one fifth root. Less plainly, so is \(x^5 - 5x + 12 = 0\): its roots can be shuffled in only 10 ways, the turns of the icosahedron that keep one of its fivefold axes, <b>225</b>. That family peels: 10 → 5 → 1.</p>
+    </div>
+  </details>
+  <details class="more" data-ss-id="d-proof">
+    <summary>The proof, with its joints tightened</summary>
+    <div class="in">
+      <p><b>Following a formula.</b> Start at a value of \(a\) where every radical in the formula has a definite value and suppose the formula gives a root there. Follow both along a path of \(a\) by continuity. An equality between two such functions that holds near the start holds all along the path, so the formula goes on giving that same root, wherever the root is carried.</p>
+      <p><b>The loops in play.</b> Number the dials from the innermost outwards. \(H_0\) is all loops. \(H_k\) is the loops of \(H_{k-1}\) that leave dial \(k\) still: on \(H_{k-1}\) what stands under dial \(k\) comes back to its value, so the clicks of dial \(k\) add there, and \(H_k\) is the kernel of a homomorphism of \(H_{k-1}\) onto a cyclic group. Let \(G_k\) be the shuffles made by the loops of \(H_k\). Then \(G_0\) is all 120, and each \(G_k\) is \(G_{k-1}\) or a layer of it.</p>
+      <p><b>The 120 have only one layer.</b> Let \(N\) be a layer of the 120. Its even shuffles form a family that is the same from every side of the 60, so they are all 60 or only the do-nothing shuffle. In the first case \(N\) is the 60. In the second, \(N\) has at most two members, and a two-member family that is the same from every side would hold a shuffle commuting with all others. There is none, so \(N\) is the do-nothing shuffle alone; but then one dial would have to count all 120, which are not blind to order.</p>
+      <p><b>The end.</b> So every \(G_k\) holds the 60 even shuffles. The even shuffles carry any root to any other: a turn of three does it. Take a loop of the last \(H_k\) that moves the root the formula gives. The formula returns to its value and the root does not, against the first paragraph.</p>
+    </div>
+  </details>
+  <details class="more" data-ss-id="d-arnold">
+    <summary>Arnold's way of saying it: walks of walks</summary>
+    <div class="in">
+      <p>The proof by loops is Vladimir Arnold's, from lectures to Moscow school students in 1963. He never speaks of layers. Take two loops \(\alpha\) and \(\beta\), and walk \(\alpha\), \(\beta\), \(\alpha\) backwards, \(\beta\) backwards. Every dial that stands directly on \(a\) comes back, because it is blind to order. That is the Four loops of step 3.</p>
+      <p>Now do the same with two such fourfold walks in place of \(\alpha\) and \(\beta\): the dials of the second storey come back as well. And so on, one nesting for each storey of the tower. Whether a formula can exist comes down to what these nested walks do to the roots. Built from all 120 shuffles, the fourfold walks make the 60 even ones. Built from the 60, they make all 60 again, and again at every further nesting. A walk nested as deep as the tower is high brings the whole formula back and still moves the roots.</p>
+    </div>
+  </details>
+  <details class="more" data-ss-id="d-galois">
+    <summary>Galois's way of saying it: fields</summary>
+    <div class="in">
+      <div class="table-wrap">
+        <table class="grid">
+          <thead><tr><th>On this page</th><th>In Galois theory</th></tr></thead>
+          <tbody>
+            <tr><td>the formulas without radicals</td><td>the field \(\mathbb{C}(a)\)</td></tr>
+            <tr><td>the shuffles that loops of \(a\) make</td><td>the Galois group of the equation over \(\mathbb{C}(a)\)</td></tr>
+            <tr><td>a dial</td><td>adjoining a radical to the field: a cyclic extension</td></tr>
+            <tr><td>the loops that leave a dial still</td><td>the subgroup that fixes the larger field</td></tr>
+            <tr><td>a layer</td><td>a normal subgroup with cyclic quotient</td></tr>
+            <tr><td>peels down to nothing</td><td>a solvable group</td></tr>
+            <tr><td>cannot be peeled at all</td><td>a simple group that is not cyclic</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Galois's theorem goes both ways: an equation is solved by radicals exactly when its group peels down to nothing. That is why degrees 2, 3 and 4 have formulas. Their groups have 2, 6 and 24 members, fewer than 60, and every group with fewer than 60 members peels.</p>
+    </div>
+  </details>
+  <details class="more" data-ss-id="d-clock">
+    <summary>The same fact elsewhere on this site: clocks</summary>
+    <div class="in">
+      <p>This site is about looping animations and their symmetries in space and time. A pattern that loops can have a symmetry that is a turn together with a shift in time. Each turn then moves the clock on by a fixed part of the loop, and the parts add when turns are done one after another. That is a dial again: a count of clicks for each turn, blind to order. The site's <a href="https://yaroslavvb.github.io/animated-groups-fable/history.html">history page</a> calls it the clock character.</p>
+      <p>The octahedron's turns have one: the 12 turns of <b>332</b> leave the clock alone and the other 12 move it on by half a loop. The icosahedron's have none. A looping pattern that the sixty turns bring onto itself with shifts in time is brought onto itself with no shift at all: all sixty turns are symmetries of every single frame.</p>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ 8 -->
+<section data-ss-id="s-klein" data-ss-section>
+  <h2 data-ss-id="h-klein"><span class="n">8</span>What does solve it: a dial with sixty positions</h2>
+  <p data-ss-id="p-klein-1">An \(n\)th root undoes the map \(z \mapsto z^n\). On the sphere of complex numbers that map wraps the sphere \(n\) times round its axis. The points it sends to one place are \(n\) points spaced round the axis: the copies of one point under the turns of <b>nn</b>. To undo the map is to choose among the copies, and that is the dial.</p>
+  <p data-ss-id="p-klein-2">In 1884 Felix Klein did the same with the icosahedron in place of the axis. There is a map of the sphere onto itself that sends two points to the same place exactly when some turn of the icosahedron carries one to the other. To undo it is to choose one of sixty points: a new kind of root, whose values are not spaced round a dial but spread over an icosahedron.</p>
+
+  <div class="widget" data-widget="orbit" data-mode="five" data-ss-id="w-orbit">
+    <p class="w-title">The values of a root, as copies of one point</p>
+    <div class="seg tabs" role="group" aria-label="Which root">
+      <button type="button" data-tab="five" aria-pressed="true">A fifth root <small>55</small></button><button type="button" data-tab="sixty" aria-pressed="false">The icosahedron's root <small>532</small></button>
+    </div>
+    <div class="solid-wrap">
+      <div>
+        <canvas class="cv-solid" role="img" aria-label="An icosahedron with one ringed point on it and the copies of that point under a group of turns: five copies round one axis, or sixty copies all over the solid."></canvas>
+        <p class="mark-key">Tap the solid to move the ringed point. Drag to look around.</p>
+      </div>
+      <div class="solid-side">
+        <p class="say" aria-live="polite" style="min-height:4.2em"></p>
+        <p class="hint" style="margin:6px 0 6px">Slide the point to where copies meet:</p>
+        <div class="row" style="margin-top:0" data-for="five"><button class="btn" type="button" data-go="axis">onto the axis</button><button class="btn btn-quiet" type="button" data-go="free">away again</button></div>
+        <div class="row" style="margin-top:0" data-for="sixty"><button class="btn" type="button" data-go="corner">a corner</button><button class="btn" type="button" data-go="face">a face</button><button class="btn" type="button" data-go="edge">an edge</button><button class="btn btn-quiet" type="button" data-go="free">away again</button></div>
+        <p class="hint" data-for="five" style="margin:12px 0 0">The axis is the pin of step 2, where the values of a root run together.</p>
+        <p class="hint" data-for="sixty" style="margin:12px 0 0">Copies meet in fives, threes and twos at the corners, faces and edges. Those are the three cone points of the orbifold, and its name: <b>532</b>.</p>
+      </div>
+    </div>
+  </div>
+
+  <p data-ss-id="p-klein-3">Klein showed that this one new root is enough. With it and two square roots, every equation of degree five is solved. The square root of the discriminant brings the 120 down to the 60, as before. The icosahedron's own root then undoes the sixty in one stroke, which no tower of dials can do.</p>
+  <p data-ss-id="p-klein-4">So the icosahedron is there twice. It is the reason the quintic has no formula in radicals, and it is the key that was missing.</p>
+
+  <details class="more" data-ss-id="d-klein">
+    <summary>Klein's map, written out</summary>
+    <div class="in">
+      <p>Put the icosahedron inside the sphere of complex numbers with two opposite corners at \(0\) and \(\infty\). Three polynomials vanish at its corners, at the middles of its faces and at the middles of its edges:</p>
+      \[ \begin{aligned} f &= z\,(z^{10} + 11z^5 - 1), \\ H &= -(z^{20} + 1) + 228\,(z^{15} - z^5) \\ &\qquad {} - 494\,z^{10}, \\ T &= (z^{30} + 1) + 522\,(z^{25} - z^5) \\ &\qquad {} - 10005\,(z^{20} + z^{10}). \end{aligned} \]
+      <p>They are tied by one relation, \(T^2 + H^3 = 1728\, f^5\), and the map is</p>
+      \[ z \;\longmapsto\; \frac{H^3}{1728\, f^5}. \]
+      <p>It has degree 60 and takes the same value at all sixty copies of a point. It sends the corners to \(\infty\), the faces to \(0\) and the edges to \(1\): the three cone points of <b>532</b>. Given a value \(Z\), the sixty solutions \(z\) of \(H^3 = 1728\,Z f^5\) are the sixty values of the new root. They are found with hypergeometric series, or with elliptic modular functions as Hermite, Kronecker and Brioschi did in 1858.</p>
+      <p>To use it on a quintic, one square root removes the terms in \(x^4\) and \(x^3\), and the square root of the discriminant then leads to a value \(Z\). The five roots of the quintic are simple expressions in one solution \(z\).</p>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ people, sources -->
+<section data-ss-id="s-end" data-ss-section>
+  <p class="more-head">People and sources</p>
+  <details class="more" data-ss-id="d-people">
+    <summary>People and years</summary>
+    <div class="in">
+      <div class="table-wrap">
+        <table class="grid">
+          <tbody>
+            <tr><th class="n">1770</th><td>Lagrange, <i>Réflexions sur la résolution algébrique des équations</i>: the known formulas work by shuffling the roots.</td></tr>
+            <tr><th class="n">1799</th><td>Ruffini: a first proof that the quintic has no formula in radicals, with a gap.</td></tr>
+            <tr><th class="n">1824</th><td>Abel: a complete proof.</td></tr>
+            <tr><th class="n">1830</th><td>Galois: which equations are solved by radicals, read off the group of the equation. Printed by Liouville in 1846.</td></tr>
+            <tr><th class="n">1858</th><td>Hermite, and Kronecker and Brioschi: the quintic solved with elliptic modular functions.</td></tr>
+            <tr><th class="n">1884</th><td>Klein, <i>Vorlesungen über das Ikosaeder</i>: the icosahedron at the heart of the quintic.</td></tr>
+            <tr><th class="n">1963</th><td>Arnold: the proof by loops used on this page.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+  <details class="more sources" data-ss-id="d-sources">
+    <summary>Sources, and what on this page was checked</summary>
+    <div class="in">
+      <ul>
+        <li>F. Klein, <i>Vorlesungen über das Ikosaeder und die Auflösung der Gleichungen vom fünften Grade</i>, Teubner, 1884. In English: <i>Lectures on the Icosahedron and the Solution of Equations of the Fifth Degree</i>, 1888.</li>
+        <li>V. B. Alekseev, <i>Abel's Theorem in Problems and Solutions: Based on the Lectures of Professor V. I. Arnold</i>, Kluwer, 2004.</li>
+        <li>O. Nash, <a href="https://arxiv.org/abs/1308.0955">On Klein's icosahedral solution of the quintic</a>, 2013: the two square roots, and the map \(H^3/1728f^5\).</li>
+        <li>B. Bartlett, <a href="https://doi.org/10.1090/noti2923">The quintic, the icosahedron, and elliptic curves</a>, Notices of the AMS 71 (2024), 444–455.</li>
+        <li>J. H. Conway, H. Burgiel, C. Goodman-Strauss, <a href="https://doi.org/10.1201/b21368">The Symmetries of Things</a>, 2008: the names <b>532</b>, <b>432</b>, <b>332</b>, <b>22n</b>, <b>nn</b>.</li>
+        <li><a href="https://en.wikipedia.org/wiki/Abel%E2%80%93Ruffini_theorem">Abel–Ruffini theorem</a>, Wikipedia: the dates, and the example \(x^5 - x - 1\).</li>
+      </ul>
+      <p>Every figure on this page computes what it shows. The roots are followed numerically as \(a\) moves. The solids' groups are multiplied out, and the page's tests check its claims on them: the counts of turns and kinds, that the paints are shuffled in exactly the 6, 24 and 60 ways stated, which families of kinds are closed, the peelings, Cardano's dials, the factorisations of \(x^5 - x - 1\), and Klein's relation and the invariance of his map under the sixty turns.</p>
+    </div>
+  </details>
+</section>
+
+<footer class="foot" data-ss-id="foot">
+  <p><a href="https://yaroslavvb.github.io/animated-groups-fable/famous-orbifolds.html">Famous orbifolds</a><a href="https://yaroslavvb.github.io/animated-groups-fable/wythoff-kaleidoscope.html">Wythoff kaleidoscope</a><a href="https://yaroslavvb.github.io/animated-groups-fable/voronoi-star532.html">∗532 Voronoi</a><a href="https://yaroslavvb.github.io/animated-groups-fable/">Spacetime Groups</a></p>
+</footer>
+
+</main>
+<script>/*__INLINE_JS__*/</script>
+</body>
+</html>
