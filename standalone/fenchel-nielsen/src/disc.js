@@ -1731,6 +1731,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           }
           c2RimKey = rimKey;
         }
+        if (rest) { tags.fresh = false; tags.force = false; tags.picked = true; }
         lastPatScale = 1.0;
         lastUsedRimOnly = true;
         return;

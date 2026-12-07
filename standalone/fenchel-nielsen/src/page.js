@@ -51,12 +51,12 @@ import { toyOf, withoutToy } from './toy.js';
 import { tabDots } from './tab-dots.js';
 import { QUALITY_MARKS, COUNT_DIGITS, countParts, partRoom } from './meter-line.js';
 import { createFamous, sigTextOf } from './famous.js';
-import { createLatencyMeter } from './latency.js';
-import { createSyncMonitor, createPresentationProbe, syncMark, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
+import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
+import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
 import { createScreenLink } from './screen.js';
 import { createSkipLogger, DEFAULT_TELEMETRY_ENDPOINT } from './skip-log.js';
 import { createReproRunner } from './repro.js';
-import { createFidelityTracker, fidelityMark } from './fidelity.js';
+import { createFidelityTracker, fidelityMark, fidelityTitle } from './fidelity.js';
 import { PLAY, createPlayController } from './play-controller.js';
 
 const $ = (id) => document.getElementById(id);
@@ -168,8 +168,9 @@ let moves = 0;                 // how many times the picture has been moved (a s
 // (disc.js, tags: his note of Wed 2 Dec 2026, "they should fade in when I stop moving").
 const NAME_REST = 180;
 let movedAt = 0, restTimer = 0;
-const PAT_ZOOM_MIN = 0.35, PAT_ZOOM_MAX = 8.0;
-const clampPatZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(PAT_ZOOM_MIN, Math.min(PAT_ZOOM_MAX, z)) : 1);
+const PAT_ZOOM_MIN = 0.35, PAT_ZOOM_MAX = 8.0, PAT_ZOOM_MAX_H = 32.0;
+const patZoomMax = (kind = (m ? m.kind : 'H')) => (kind === 'H' ? PAT_ZOOM_MAX_H : PAT_ZOOM_MAX);
+const clampPatZoom = (z, kind) => (Number.isFinite(z) && z > 0 ? Math.max(PAT_ZOOM_MIN, Math.min(patZoomMax(kind), z)) : 1);
 let patZoom = 1, frameZoomChanged = false, zKeyHeld = false;
 const isTypingTarget = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable));
 /** The picture is where he put it again (a drag, Centre, a Cut, another slider): the line about the slide goes. */
@@ -373,6 +374,10 @@ function promote(item) {
 
 const latencyMeter = createLatencyMeter({ capacity: 300 });
 // The top line, the rate and the skips, is put away with Command+D and brought back with it (his note of Sat 5 Dec
+const TOPLINE_KEY = 'fn-topline';
+const APPLE_KEYS = /Mac|iPhone|iPad|iPod/.test((typeof navigator !== 'undefined' && (navigator.platform || navigator.userAgent)) || '');
+const TOPLINE_HINT = ` ${APPLE_KEYS ? '\u2318D' : 'Ctrl+D'} puts this line away, and brings it back.`;
+let toplineOff = false;
 const fpsBtn = $('fps-meter'), fpsCanvas = $('fps-c');
 const fpsCtx = fpsCanvas && fpsCanvas.getContext ? fpsCanvas.getContext('2d') : null;
 const FPS_W = 412, FPS_H = 16;
@@ -434,59 +439,19 @@ fidelity.suppress(1000);
 let fidelityGlAttached = false;
 let fidelityLastZoom = 1;
 let syncSerial = -1, syncSerialT = 0, syncDrew2 = -1, syncDrew3 = -1, syncRebuildsSeen = 0, syncFade = 0, syncSkipsSeen = 0, perfSkipsSeen = 0, syncLag = 0, syncLagT = 0;
+let pendingLatencyForce = false;
+function schedulePaintLatency(force = false) {
+  if (force) pendingLatencyForce = true;
+  later('meter.paint', () => {
+    const f = pendingLatencyForce;
+    pendingLatencyForce = false;
+    paintLatency(f);
+  });
+}
 let skipLog = null;
-/**
- * The screen's refresh rate as the page has it: the beat of the browser's frame clock, measured while the page moves
- * (vsync.js, clock()). Before anything has moved (`sure` false) it is what the pattern's pacer made of the clock when
- * the page opened or came back into view (its probe of 14 frames). `paceHz` and `every`: the rate the pacer of the
- * last frame went by, and every how-manyth refresh it drew (the note says so where the two rates differ).
- */
-function screenHz() {
-  let pace = { hz: 60, div: 1 };
-  try { pace = { hz: motionPacer.hz() || 60, div: motionPacer.div() || 1 }; } catch (e) { /* (the pacer is made further down: not yet) */ }
-  const c = syncMon.clockHz(), drawn = syncSerial >= 0;
-  if (c > 0) return { hz: c, sure: true, paceHz: drawn ? paceOpts.hz : pace.hz, every: drawn ? paceOpts.div : pace.div };
-  return { hz: pace.hz, sure: false, paceHz: pace.hz, every: pace.div };
-}
-let screenLink = null;
-function syncStats() {
-  const st = syncMon.stats();
-  st.screen = screenLink ? screenLink.stats() : null;
-  return st;
-}
-const topbar = createTopbar({
-  fpsBtn,
-  fpsCanvas,
-  rootEl,
-  latencyMeter,
-  fidelity,
-  screenLink: { reset: () => { if (screenLink) screenLink.reset(); } },
-  syncStats,
-  screenHz,
-  framesAhead,
-  isDark,
-  getMotionPacer: () => (typeof motionPacer !== 'undefined' ? motionPacer : null),
-  getGovernor: () => (typeof governor !== 'undefined' ? governor : null),
-  getSkipLog: () => skipLog,
-  isSyncAndroid: SYNC_ANDROID,
-  later,
-  onFitMain: () => { if (typeof fitMain === 'function') fitMain(); },
-  onResetSyncState: () => {
-    syncMon.reset();
-    syncSkipsSeen = 0;
-    perfSkipsSeen = 0;
-  },
-});
-const paintLatency = (force = false, now = performance.now(), as = null) => topbar.paintLatency(force, now, as);
-const schedulePaintLatency = (force = false) => topbar.schedulePaintLatency(force);
-const sizeLatencyCanvas = () => topbar.sizeLatencyCanvas();
-const syncLatencyMeta = () => topbar.syncLatencyMeta();
-const meterFace = (now = performance.now()) => topbar.meterFace(now);
-const setTopline = (on, keep = true) => topbar.setTopline(on, keep);
-
 function syncChanged() {
   const st = syncMon.stats();
-  topbar.markMetaDirty();
+  metaDirty = true;
   if (st.skips !== syncSkipsSeen) {
     syncSkipsSeen = st.skips;
     if (skipLog) skipLog.onSkipsChanged();
@@ -502,10 +467,16 @@ const syncByShown = () => !!syncProbe && syncProbeOn && syncTrust;
 syncMon.setTrust(syncByShown());
 let hzPaint = 0;
 const SCREEN_KEY = 'fn-sync-screen';
-screenLink = createScreenLink({
+const screenLink = createScreenLink({
   onHeld: (t, n, how) => { const counted = syncMon.screen(t, n, how); if (counted) syncChanged(); return counted; },
-  onChange: () => { topbar.markMetaDirty(); paintLatency(true); syncLatencyMeta(); },
+  onChange: () => { metaDirty = true; paintLatency(true); syncLatencyMeta(); },
 });
+/** The monitor's numbers, with what the helper says of the screen beside them (what the mark and its note are made from). */
+function syncStats() {
+  const st = syncMon.stats();
+  st.screen = screenLink.stats();
+  return st;
+}
 /** Listen to the helper, or stop; `keep` writes it down for this browser's next visit (never for a helper at an address of its own: the checks'). */
 function setScreenWatch(on, { keep = true, url = null } = {}) {
   const ok = screenLink.set(on, url);
@@ -541,7 +512,7 @@ function frameNote() {
 loop.configure({
   perf,
   onHandoverEvent: (t, late) => { if (syncMon.handed(t, late)) syncChanged(); },
-  onClockEvent: (t) => { if (syncMon.clock(t)) { topbar.markMetaDirty(); clearTimeout(hzPaint); hzPaint = setTimeout(() => schedulePaintLatency(true), 200); } },
+  onClockEvent: (t) => { if (syncMon.clock(t)) { metaDirty = true; clearTimeout(hzPaint); hzPaint = setTimeout(() => schedulePaintLatency(true), 200); } },
   onFrameEnd: (n, at) => {
     if (syncMon.ended(n, at, frameNote)) syncChanged();
     syncRebuildsSeen = sceneStats.fullRebuilds;
@@ -733,8 +704,8 @@ function recordFrame(stream, t, pace = null) {
   if (stream === 'surface') syncDrew3 = sn; else syncDrew2 = sn;
   const r = latencyMeter.frame(stream, t, paceOpts);
   if (r.dt > 0) {
-    topbar.markMetaDirty();
-    if (r.newWorst || t - topbar.getLastPaintAt() >= 150) schedulePaintLatency(r.newWorst);
+    metaDirty = true;
+    if (r.newWorst || t - lastMeterPaint >= 150) schedulePaintLatency(r.newWorst);
   }
 }
 function endStreak(stream) {
@@ -742,11 +713,43 @@ function endStreak(stream) {
   latencyMeter.breakStreak(stream);
   syncMon.rest(stream);
   if (skipLog) skipLog.onMotionEnd();
-  if (topbar.isMetaDirty()) {
+  if (metaDirty) {
     paintLatency(true);
     syncLatencyMeta();
-    topbar.clearMetaDirty();
+    metaDirty = false;
   }
+}
+function setTopline(on, keep = true) {
+  toplineOff = !on;
+  rootEl.classList.toggle('no-topline', toplineOff);
+  if (keep) { try { if (toplineOff) localStorage.setItem(TOPLINE_KEY, '0'); else localStorage.removeItem(TOPLINE_KEY); } catch { /* nothing kept */ } }
+  if (!toplineOff) { sizeLatencyCanvas(); metaDirty = true; }
+  // (the pictures stand a line higher or lower: the main one is fitted to the window anew)
+  if (typeof fitMain === 'function') fitMain();
+  return !toplineOff;
+}
+if (fpsBtn) {
+  try { if (localStorage.getItem(TOPLINE_KEY) === '0') { toplineOff = true; rootEl.classList.add('no-topline'); } } catch { /* nothing kept */ }
+  window.addEventListener('keydown', (ev) => {
+    if (ev.code !== 'KeyD' && ev.key !== 'd' && ev.key !== 'D') return;
+    if (ev.altKey || ev.shiftKey || !(APPLE_KEYS ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey)) return;
+    ev.preventDefault();                                                   // (no bookmark)
+    if (!ev.repeat) setTopline(toplineOff);
+  });
+  fpsBtn.addEventListener('click', () => {
+    if (skipLog) skipLog.onSyncReset();
+    latencyMeter.reset();
+    syncMon.reset();
+    fidelity.reset();
+    screenLink.reset();
+    syncSkipsSeen = 0;
+    perfSkipsSeen = 0;
+    metaDirty = false;
+    paintLatency(true);
+    syncLatencyMeta();
+  });
+  fpsBtn.addEventListener('pointerenter', () => { if (metaDirty) { syncLatencyMeta(); metaDirty = false; } });
+  fpsBtn.addEventListener('focus', () => { if (metaDirty) { syncLatencyMeta(); metaDirty = false; } });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -759,7 +762,8 @@ const motionPacer = createMotionPacer(parseMotionConfig(
 loop.setPacer(motionPacer);
 motionPacer.probeDisplayHz(14);
 // (the line's Hertz stands on that probe until something moves: written once it is done, and once more for a slow start)
-topbar.paintAfterProbe();
+const paintAfterProbe = () => { for (const ms of [450, 1500]) setTimeout(() => { metaDirty = true; paintLatency(true); }, ms); };
+paintAfterProbe();
 
 let eyeAt = null;             // where the eye was when the loop round the two chosen was last worked out
 // (Unfold's picture lies over the figure and is seen through the stage's camera: unfoldview.js. After every frame of
@@ -908,8 +912,8 @@ const governor = createGovernor({
   isTouch: fluidInitStats ? !!fluidInitStats.isMobile : undefined,
   baseIters: fluidInitStats && Number.isFinite(fluidInitStats.pressureIters) ? fluidInitStats.pressureIters : undefined,
   onTierChange: (snap) => {
-    topbar.setQuality(snap);
-    topbar.markMetaDirty();
+    qualityNow = snap || qualityNow;
+    metaDirty = true;
     paintLatency(true);
     knobsSnap = getKnobs();
     if (m) {
@@ -920,15 +924,15 @@ const governor = createGovernor({
   },
 });
 knobsSnap = getKnobs();
-topbar.setQuality(governor.snapshot());
+qualityNow = governor.snapshot();
 /**
  * The level is held where an address or a check says, or given back to the page. The governor tells of a change of
  * level only, and who holds it may change while the level stays: the line's note is written anew either way.
  */
 function holdTier(next) {
   const snap = governor.setTier(next);
-  try { topbar.setQuality(governor.snapshot()); } catch (e) { /* as it was */ }
-  topbar.markMetaDirty(); paintLatency(true);
+  try { qualityNow = governor.snapshot(); } catch (e) { /* as it was */ }
+  metaDirty = true; paintLatency(true);
   return snap;
 }
 const initHref = typeof location !== 'undefined' ? location.href : '';
@@ -1317,6 +1321,7 @@ function setChart(kind, quiet = false) {
   const isEuclid = EUCLID_CHARTS.includes(kind);
   if (!isSphere && !isHyp && !isEuclid) return;
   fidelity.suppress(450);
+  if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
   fidelityLastZoom = patZoom || 1;
   const sub = isEuclid ? (euclidSubtype(m) || 'wallpaper') : null;
   const nc = isEuclid ? normEuclidChart(kind, sub) : kind;
@@ -2432,7 +2437,7 @@ function setZoom(z, quiet = false) {
   if (!quiet) address();
   return patZoom;
 }
-function centre() { if (skipLog) skipLog.recordAction('centre'); fidelity.suppress(450); governor.suppressMotionAdaptation(1500); fidelityLastZoom = 1; sharpAnchor = null; if (disc.invalidateSharpAnchor) disc.invalidateSharpAnchor(); glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } if (m.kind === 'E') { const sub = euclidSubtype(m) || 'wallpaper'; riemannView = defaultRiemannView(sub); lastRiemannSubtype = sub; lpPanY = 0; if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub); if (disc.setRiemannView) disc.setRiemannView(riemannView); if (disc.setLpPanY) disc.setLpPanY(0); syncLockY(); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
+function centre() { if (skipLog) skipLog.recordAction('centre'); fidelity.suppress(450); if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics(); governor.suppressMotionAdaptation(1500); fidelityLastZoom = 1; sharpAnchor = null; if (disc.invalidateSharpAnchor) disc.invalidateSharpAnchor(); glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } if (m.kind === 'E') { const sub = euclidSubtype(m) || 'wallpaper'; riemannView = defaultRiemannView(sub); lastRiemannSubtype = sub; lpPanY = 0; if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub); if (disc.setRiemannView) disc.setRiemannView(riemannView); if (disc.setLpPanY) disc.setLpPanY(0); syncLockY(); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -4020,7 +4025,7 @@ loop.configure({
           zooming: !!(fstate.zoomChanged || Math.abs(zoomRatio - 1) > 1e-3),
           dtMs: (ctx.dtSec || 1 / 60) * 1000,
         });
-        if (fidelity.get().pops !== popsBefore) { topbar.markMetaDirty(); schedulePaintLatency(true); }
+        if (fidelity.get().pops !== popsBefore) { metaDirty = true; schedulePaintLatency(true); }
       }
       fidelityLastZoom = patZoom || 1;
       schedulePaintLatency(false);
@@ -4772,7 +4777,7 @@ function lookOf(hash, model) {
   return {
     chart: chartOf(hash),
     euclidChart: eSub ? flatChartOf(hash, eSub) : null,
-    zoom: Number.isFinite(zv) && zv > 0 ? clampPatZoom(zv) : 1,
+    zoom: Number.isFinite(zv) && zv > 0 ? clampPatZoom(zv, model.kind) : 1,
     sphereChart: sphereChartOf(hash),
     named: PRINTS.includes(q.get('print')),
     print: PRINTS.includes(q.get('print')) ? q.get('print') : null, theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
@@ -4847,6 +4852,7 @@ function figureTheta() {
 }
 function load(model, { keepField = false, look = null, card = null } = {}) {
   fidelity.suppress(450);
+  if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
   fidelityLastZoom = look && Number.isFinite(look.zoom) && look.zoom > 0 ? look.zoom : 1;
   const jetsWere = marksHis !== null && !marksDefault();                   // (the Jets were up on the surface before this one)
   const curPlay = playCtrl.getPlay();
@@ -5327,6 +5333,7 @@ function closePrintMenu(restoreFocus = false) {
 function setPrint(kind, exact = false) {
   if (!PRINTS.includes(kind)) return;
   fidelity.suppress(450);
+  if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
   printWant = entryOf(kind);                                               // (his own choice: it stays)
   endStreak();
   governor.resetWindow();
@@ -5522,9 +5529,9 @@ if (typeof ResizeObserver === 'function') {
 }
 function theme() {
   const dark = isDark();
-  topbar.setPal(dark
+  meterPal = dark
     ? { ink: '#ececf0', muted: '#9a9aa6', faint: '#6e6e7a', warn: '#f08a4b', bad: '#f46b6b', ok: '#5fd08a', screen: '#6aa9ff' }
-    : { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' });
+    : { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' };
   if (syncProbe) {            // (the mark that asks when a frame was shown is drawn one step from the page's own colour)
     let bg = null;
     try { for (const el of [document.body, rootEl]) { const c = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(el).backgroundColor || ''); if (c && c[4] !== '0') { bg = c; break; } } } catch { bg = null; }
@@ -5840,7 +5847,7 @@ registerApi({
   },
   latency: {
     get: () => latencyMeter.stats(),
-    reset: () => { latencyMeter.reset(); topbar.clearMetaDirty(); paintLatency(true); syncLatencyMeta(); },
+    reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); },
   },
   sync: {
     get: () => {
@@ -5932,7 +5939,7 @@ const reproRunner = createReproRunner({
     fidelity.reset();
     syncSkipsSeen = 0;
     perfSkipsSeen = 0;
-    topbar.clearMetaDirty();
+    metaDirty = false;
     paintLatency(true);
     syncLatencyMeta();
   },
@@ -5963,15 +5970,15 @@ registerApi({
   fidelity: {
     get: () => fidelity.get(),
     mark: (now = performance.now()) => fidelityMark(fidelity.get(), now),
-    reset: () => { fidelity.reset(); topbar.markMetaDirty(); paintLatency(true); syncLatencyMeta(); },
+    reset: () => { fidelity.reset(); metaDirty = true; paintLatency(true); syncLatencyMeta(); },
     suppress: (ms = 350) => fidelity.suppress(ms),
-    injectPop: (d = {}) => { fidelity.injectPop(d); topbar.markMetaDirty(); paintLatency(true); syncLatencyMeta(); return fidelity.get(); },
+    injectPop: (d = {}) => { fidelity.injectPop(d); metaDirty = true; paintLatency(true); syncLatencyMeta(); return fidelity.get(); },
     noteTransition: (k, d = {}) => fidelity.noteTransition(k, d),
   },
   skipLog: skipLog.api(),
   repro: reproRunner.api(),
   /** The top line: is it on the page, and put it there or away (as Command+D does). */
-  topline: () => topbar.isToplineOn(),
+  topline: () => !toplineOff,
   setTopline: (on, keep = true) => setTopline(!!on, keep),
   choose: (k) => choose(k),
   setChart,

@@ -3116,7 +3116,7 @@ export function createChainGL(overlayCanvas) {
     return fallback;
   }
 
-  const clampPatZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(0.35, Math.min(8.0, z)) : 1);
+  const clampPatZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(0.35, Math.min(32.0, z)) : 1);
 
   function resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom = 1) {
     let G = chartGeom(chart, W, H, uhpAngle, zoom);

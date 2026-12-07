@@ -667,6 +667,14 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
     pendingHintFrames = 0;
   }
 
+  function resetMetrics() {
+    ppt = null;
+    pptEma = null;
+    worstPpt = null;
+    grade = 'sharp';
+    hadValidPpt = false;
+  }
+
   function get() {
     return {
       pops,
@@ -695,6 +703,7 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
     suppress,
     injectPop,
     reset,
+    resetMetrics,
     dispose: disposeGL,
     get,
   };

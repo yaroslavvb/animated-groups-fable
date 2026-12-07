@@ -30,6 +30,15 @@ import { sphereChartGeom, peirceToS2 } from '../src/sphere-chart.js';
 import { euclidChartGeom, euclidSubtype, defaultRiemannView, unprojectEuclid } from '../src/euclid-chart.js';
 import { snapZoomWindow } from '../src/fluid-zoom-gl.js';
 import { snapHypSpan } from '../src/fluid-hyp-zoom-gl.js';
+import { snapSphereSpan } from '../src/fluid-sphere-zoom-gl.js';
+import {
+  wantAdaptiveDyeRes,
+  CHILD_PPT_THRESHOLD,
+  SPHERE_CHILD_PPT_THRESHOLD,
+  computeHypChildPlan,
+  computeSphereChildPlan,
+  computeViewportPptGrid,
+} from '../src/fluid-quality.js';
 import { fromDisc, toDisc, apply, mul } from '../src/hyp.js';
 import { SPHERE_DYE_RES_DESKTOP, SPHERE_DYE_RES_PHONE } from '../src/fluid-sphere-gl.js';
 
@@ -54,7 +63,7 @@ export const AUDIT_ZOOMS = Object.freeze([1, 4]);
 export const ALL_AUDIT_CHARTS = Object.freeze([
   'disc', 'uhp', 'klein',
   'globe', 'stereo', 'peirce',
-  'plane', 'frieze', 'proj', 'ring', 'logpolar', 'riemann',
+  'plane', 'proj', 'ring', 'logpolar', 'riemann',
 ]);
 
 function resolvePlaywrightPath() {
@@ -148,7 +157,7 @@ export function getAuditOrbifolds() {
       let charts;
       if (domain.kind === 'H') charts = ['disc', 'uhp', 'klein'];
       else if (domain.kind === 'S') charts = ['globe', 'stereo', 'peirce'];
-      else if (subtype === 'frieze') charts = ['frieze', 'ring', 'riemann'];
+      else if (subtype === 'frieze') charts = ['ring', 'plane'];
       else if (subtype === 'rosette') charts = ['plane', 'logpolar', 'riemann'];
       else charts = ['plane', 'proj', 'riemann'];
       out.push({
@@ -309,32 +318,76 @@ export function evaluateViewportJacobianGrid(spec, runtime = {}) {
     });
   }
 
-  const dyeRes = runtime.dyeRes || adaptiveDyeRes(domain, chart, zoom, isPhone);
+  const wave2 = !!runtime.wave2;
+  const dyeRes = runtime.dyeRes || (wave2
+    ? (domain.kind === 'S'
+      ? (isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP)
+      : wantAdaptiveDyeRes(domain, chart, zoom, { isPhone }))
+    : adaptiveDyeRes(domain, chart, zoom, isPhone));
   const domCenter = domain.domCenter || [0, 0];
   const domHalf = domain.domHalf || [domain.rBox || 0.96, domain.rBox || 0.96];
   const maxDH = Math.max(domHalf[0], domHalf[1]);
 
   // Nested zoom grids matching fluid-gl.js
   let hypChildHalfR = 0;
+  let hypChildCinv = null;
   let hypChildRes = 0;
   if (domain.kind === 'H' && G) {
-    const parentCssPptH = ((2 * maxDH) / Math.max(64, dyeRes)) * (G.chartId === 2 ? 2.0 : 1.0) * (G.chartId === 1 ? G.S : G.Rpx);
-    const parentPhysPptH = parentCssPptH * Math.min(2, dpr);
-    if (zoom > 1.25 || maxDH >= 0.90 || parentPhysPptH > 1.8) {
-      const wantHalfR = Math.max(0.015, Math.min(0.92, (0.27 * Math.hypot(W, H)) / Math.max(10, G.originScale)));
-      hypChildHalfR = snapHypSpan(wantHalfR, 0);
-      hypChildRes = isPhone ? 512 : 1024;
+    if (wave2) {
+      const hypPlan = computeHypChildPlan(chart, { W, H, uhpAngle, zoom, G });
+      const parentGridH = computeViewportPptGrid(domain, chart, {
+        W, H, zoom, uhpAngle, dpr: 1.0, dyeRes, M: picToDom.M, maxFoldSteps: isPhone ? 28 : 40,
+      });
+      if (zoom > 1.25 || maxDH >= 0.90 || parentGridH.worstPpt > CHILD_PPT_THRESHOLD) {
+        hypChildHalfR = snapHypSpan(hypPlan.wantHalfR, 0);
+        hypChildCinv = hypPlan.Cinv;
+        hypChildRes = isPhone ? 512 : 1024;
+      }
+    } else {
+      const parentCssPptH = ((2 * maxDH) / Math.max(64, dyeRes)) * (G.chartId === 2 ? 2.0 : 1.0) * (G.chartId === 1 ? G.S : G.Rpx);
+      const parentPhysPptH = parentCssPptH * Math.min(2, dpr);
+      if (zoom > 1.25 || maxDH >= 0.90 || parentPhysPptH > 1.8) {
+        const wantHalfR = Math.max(0.015, Math.min(0.92, (0.27 * Math.hypot(W, H)) / Math.max(10, G.originScale)));
+        hypChildHalfR = snapHypSpan(wantHalfR, 0);
+        hypChildRes = isPhone ? 512 : 1024;
+      }
+    }
+  }
+
+  let sphereChildHalfR = 0;
+  let sphereChildB = null;
+  let sphereChildRes = 0;
+  if (wave2 && domain.kind === 'S' && Gs) {
+    const spPlan = computeSphereChildPlan(chart, { W, H, zoom, peircePan: picToDom.peircePan, view: picToDom.view, Gs });
+    const parentGridS = computeViewportPptGrid(domain, chart, {
+      W, H, zoom, dpr: 1.0, dyeRes: 2 * dyeRes, peircePan: picToDom.peircePan, view: picToDom.view,
+    });
+    if (zoom >= 1.5 || parentGridS.worstPpt > SPHERE_CHILD_PPT_THRESHOLD) {
+      sphereChildHalfR = snapSphereSpan(spPlan.wantHalfR, 0);
+      sphereChildB = spPlan.B;
+      sphereChildRes = isPhone ? 512 : 1024;
     }
   }
 
   let euclidChildRect = null;
   let euclidChildRes = 0;
-  if (domain.kind === 'E' && Ge && Ge.chartId === 0) {
+  if (domain.kind === 'E' && Ge) {
     const eMax = Math.max(Math.hypot(domain.e1[0], domain.e1[1]), Math.hypot(domain.e2[0], domain.e2[1]));
     const Vi = picToDom.Vi;
     const rotated = Math.abs(Vi[1]) > 0.05;
-    const wantSpan = (rotated ? Math.hypot(W, H) * 1.06 : Math.max(W, H) * 1.12) / Math.max(1e-4, Ge.scaleE);
-    if (zoom > 1.25 || (domain.rosette && wantSpan < eMax * 0.92)) {
+    const wantSpan = Ge.chartId === 0
+      ? (rotated ? Math.hypot(W, H) * 1.06 : Math.max(W, H) * 1.12) / Math.max(1e-4, Ge.scaleE)
+      : Math.max(0.25, Math.min(eMax * 0.92, (0.75 * Math.hypot(W, H)) / Math.max(1e-4, Ge.originScale || Ge.scaleE)));
+    if (wave2) {
+      const parentGridE = computeViewportPptGrid(domain, chart, {
+        W, H, zoom, dpr: 1.0, dyeRes, subtype, cellScale, riemannView: defaultRiemannView(subtype), lpPanY: 0, Vi,
+      });
+      if (zoom > 1.25 || parentGridE.worstPpt > CHILD_PPT_THRESHOLD || (Ge.chartId === 0 && domain.rosette && wantSpan < eMax * 0.92)) {
+        const simResE = domain.rosette ? (isPhone ? 160 : 256) : (isPhone ? 128 : 160);
+        euclidChildRect = snapZoomWindow(Vi[2], Vi[5], wantSpan, simResE, 0);
+        euclidChildRes = isPhone ? 512 : 1024;
+      }
+    } else if (Ge.chartId === 0 && (zoom > 1.25 || (domain.rosette && wantSpan < eMax * 0.92))) {
       const simResE = domain.rosette ? (isPhone ? 160 : 256) : (isPhone ? 128 : 160);
       euclidChildRect = snapZoomWindow(Vi[2], Vi[5], wantSpan, simResE, 0);
       euclidChildRes = isPhone ? 512 : 1024;
@@ -351,14 +404,19 @@ export function evaluateViewportJacobianGrid(spec, runtime = {}) {
         if (!(ux * ux + vy * vy < 0.9985)) return null;
       }
       const qPic0 = screenToQPic(G, x, y);
-      const zPic0 = toDisc(qPic0);
+      const qChild0 = hypChildCinv ? apply(hypChildCinv, qPic0) : qPic0;
+      if (hypChildCinv) qChild0[2] = Math.hypot(1, qChild0[0], qChild0[1]);
+      const zChild0 = toDisc(qChild0);
       if (
         hypChildHalfR > 0
-        && Math.abs(zPic0[0]) <= hypChildHalfR * 0.98
-        && Math.abs(zPic0[1]) <= hypChildHalfR * 0.98
+        && Math.abs(zChild0[0]) <= hypChildHalfR * 0.98
+        && Math.abs(zChild0[1]) <= hypChildHalfR * 0.98
       ) {
         const cAt = (xx, yy) => {
-          const z = toDisc(screenToQPic(G, xx, yy));
+          const qp = screenToQPic(G, xx, yy);
+          const qc = hypChildCinv ? apply(hypChildCinv, qp) : qp;
+          if (hypChildCinv) qc[2] = Math.hypot(1, qc[0], qc[1]);
+          const z = toDisc(qc);
           return [
             (z[0] / (2 * hypChildHalfR)) + 0.5,
             (z[1] / (2 * hypChildHalfR)) + 0.5,
@@ -408,6 +466,32 @@ export function evaluateViewportJacobianGrid(spec, runtime = {}) {
         if (!(ux * ux + vy * vy < 0.999)) return null;
       }
       const p0 = screenToWorldS(Gs, picToDom.view, x, y);
+      if (sphereChildHalfR > 0 && sphereChildB) {
+        const B = sphereChildB;
+        const stereoAt = (xx, yy) => {
+          const pw = screenToWorldS(Gs, picToDom.view, xx, yy);
+          const qx = B[0] * pw[0] + B[3] * pw[1] + B[6] * pw[2];
+          const qy = B[1] * pw[0] + B[4] * pw[1] + B[7] * pw[2];
+          const qz = B[2] * pw[0] + B[5] * pw[1] + B[8] * pw[2];
+          if (qz <= -0.5) return null;
+          const inv = 1 / (1 + qz);
+          return [qx * inv, qy * inv];
+        };
+        const st0 = stereoAt(x, y);
+        if (st0 && Math.abs(st0[0]) <= sphereChildHalfR * 0.98 && Math.abs(st0[1]) <= sphereChildHalfR * 0.98) {
+          const sL = stereoAt(x - dxCss, y) || st0;
+          const sR = stereoAt(x + dxCss, y) || st0;
+          const sT = stereoAt(x, y - dyCss) || st0;
+          const sB = stereoAt(x, y + dyCss) || st0;
+          const invS = 1 / (2 * sphereChildHalfR);
+          return jacobianToPpt(
+            (sR[0] - sL[0]) * inv2Eps * invS * sphereChildRes,
+            (sB[0] - sT[0]) * inv2Eps * invS * sphereChildRes,
+            (sR[1] - sL[1]) * inv2Eps * invS * sphereChildRes,
+            (sB[1] - sT[1]) * inv2Eps * invS * sphereChildRes,
+          );
+        }
+      }
       const ax = Math.abs(p0[0]) >= Math.abs(p0[1]) && Math.abs(p0[0]) >= Math.abs(p0[2])
         ? 0
         : (Math.abs(p0[1]) >= Math.abs(p0[2]) ? 1 : 2);
@@ -505,22 +589,25 @@ export function evaluateViewportJacobianGrid(spec, runtime = {}) {
     centerPpt,
     worstPpt,
     maxPpt,
+    cssWorstPpt: roundN(worstPpt / Math.max(1, dpr), 3),
     maxAniso,
     centerGrade: classifyPpt(centerPpt),
     worstGrade: classifyPpt(worstPpt),
+    cssWorstGrade: classifyPpt(worstPpt / Math.max(1, dpr)),
     samples,
   };
 }
 
 /** Run the full pure-JS analytic sweep across all FAMOUS+CHIPS orbifolds x charts x zooms x viewports. */
-export function runAnalyticSweep() {
+export function runAnalyticSweep(opts = {}) {
+  const wave2 = opts.wave2 !== false;
   const orbifolds = getAuditOrbifolds();
   const rows = [];
   for (const o of orbifolds) {
     for (const chart of o.charts) {
       for (const vp of AUDIT_VIEWPORTS) {
         for (const zoom of AUDIT_ZOOMS) {
-          const res = evaluateViewportJacobianGrid({ ...o, chart }, { ...vp, zoom });
+          const res = evaluateViewportJacobianGrid({ ...o, chart }, { ...vp, zoom, wave2 });
           rows.push({
             ascii: res.ascii,
             sig: res.sig,
@@ -532,10 +619,12 @@ export function runAnalyticSweep() {
             dyeRes: res.dyeRes,
             centerPpt: res.centerPpt,
             worstPpt: res.worstPpt,
+            cssWorstPpt: res.cssWorstPpt,
             maxPpt: res.maxPpt,
             maxAniso: res.maxAniso,
             centerGrade: res.centerGrade,
             worstGrade: res.worstGrade,
+            cssWorstGrade: res.cssWorstGrade,
           });
         }
       }
@@ -545,10 +634,12 @@ export function runAnalyticSweep() {
   const byChart = new Map();
   const byViewportZoom = new Map();
   const counts = { sharp: 0, soft: 0, blurry: 0 };
+  const cssCounts = { sharp: 0, soft: 0, blurry: 0 };
   let dishonestCenterSharpCount = 0;
 
   for (const r of rows) {
     counts[r.worstGrade] = (counts[r.worstGrade] || 0) + 1;
+    cssCounts[r.cssWorstGrade] = (cssCounts[r.cssWorstGrade] || 0) + 1;
     if (r.centerGrade === 'sharp' && r.worstGrade === 'blurry') dishonestCenterSharpCount++;
 
     if (!byChart.has(r.chart)) byChart.set(r.chart, { total: 0, sharp: 0, soft: 0, blurry: 0, worstPpts: [] });
@@ -598,6 +689,7 @@ export function runAnalyticSweep() {
     orbifoldCount: orbifolds.length,
     totalCombinations: rows.length,
     counts,
+    cssCounts,
     dishonestCenterSharpCount,
     chartSummary,
     viewportZoomSummary,
@@ -1131,10 +1223,11 @@ export async function runLiveAudit(opts = {}) {
       await page.mouse.move(sx, sy);
       await page.mouse.down();
       let dragging = true;
-      const dragPromise = page.mouse.move(sx + 380, sy + 70, { steps: 24 }).finally(() => { dragging = false; });
+      const dragPromise = page.mouse.move(sx + 380, sy + 70, { steps: 40 }).finally(() => { dragging = false; });
       for (let i = 0; i < 6 && dragging; i++) {
         await page.waitForTimeout(25);
         const img = await captureCdpBoxRgba(cdp, b, 2, i === 2 ? shotPath(shotName) : null);
+        if (!dragging) break;
         motionFrames.push(img.rgba);
       }
       await dragPromise;
@@ -1170,7 +1263,13 @@ export async function runLiveAudit(opts = {}) {
       const fid = await page.evaluate(() => window.fn.fidelity.get());
       const topToCenterHf = roundN(topRoi.hfRatio / Math.max(1e-4, ctrRoi.hfRatio), 3);
       const topToCenterGrad = roundN(topRoi.gradMean / Math.max(1e-5, ctrRoi.gradMean), 3);
-      const empiricallyBlurryTop = topToCenterGrad < 0.65 || topToCenterHf < 0.7;
+      const topEdgeGrad = topRoi.gradMean / Math.max(1e-3, topRoi.activeEdgeFrac);
+      const ctrEdgeGrad = ctrRoi.gradMean / Math.max(1e-3, ctrRoi.activeEdgeFrac);
+      const topToCenterEdgeGrad = roundN(topEdgeGrad / Math.max(1e-5, ctrEdgeGrad), 3);
+      const topCrisp = topRoi.lapMean / Math.max(1e-5, topRoi.gradMean);
+      const ctrCrisp = ctrRoi.lapMean / Math.max(1e-5, ctrRoi.gradMean);
+      const topToCenterCrisp = roundN(topCrisp / Math.max(1e-4, ctrCrisp), 3);
+      const empiricallyBlurryTop = topToCenterEdgeGrad < 0.65 || topToCenterCrisp < 0.65;
       const honest = !empiricallyBlurryTop || fid.grade !== 'sharp';
       return {
         grade: fid.grade,
@@ -1181,6 +1280,8 @@ export async function runLiveAudit(opts = {}) {
         ctrRoi,
         topToCenterGrad,
         topToCenterHf,
+        topToCenterEdgeGrad,
+        topToCenterCrisp,
         empiricallyBlurryTop,
         honest,
       };
@@ -1521,7 +1622,10 @@ function parseArgs(argv) {
 
 function printAnalyticSummary(rep) {
   console.log(`\n=== ANALYTIC JACOBIAN SWEEP (${rep.orbifoldCount} orbifolds, ${rep.totalCombinations} combinations) ===`);
-  console.log(`Grades (worstPpt): sharp=${rep.counts.sharp}  soft=${rep.counts.soft}  blurry=${rep.counts.blurry}  | center-sharp-but-worst-blurry=${rep.dishonestCenterSharpCount}`);
+  console.log(`Grades (physical worstPpt): sharp=${rep.counts.sharp}  soft=${rep.counts.soft}  blurry=${rep.counts.blurry}  | center-sharp-but-worst-blurry=${rep.dishonestCenterSharpCount}`);
+  if (rep.cssCounts) {
+    console.log(`Grades (CSS worstPpt/dpr):  sharp=${rep.cssCounts.sharp}  soft=${rep.cssCounts.soft}  blurry=${rep.cssCounts.blurry}`);
+  }
   console.log('By viewport & zoom:');
   for (const [k, v] of Object.entries(rep.viewportZoomSummary)) {
     console.log(`  ${k.padEnd(14)} total=${String(v.total).padStart(4)}  sharp=${String(v.sharp).padStart(4)}  soft=${String(v.soft).padStart(4)}  blurry=${String(v.blurry).padStart(4)}  p95_worst=${v.p95WorstPpt}`);

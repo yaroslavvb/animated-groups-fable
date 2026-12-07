@@ -2,6 +2,7 @@
 // `relap`, `handOnPlay`, `carryPlay`, `playAt`) extracted cleanly from `page.js`.
 
 import { PEIRCE_PERIOD } from './sphere-chart.js';
+import { RING_KAPPA } from './euclid-chart.js';
 import { leadUpright, lapOf } from './play.js';
 import {
   I3,
@@ -173,13 +174,19 @@ export function createPlayController(deps) {
   let play = null;
   let playPausedForBad = false;
 
+  const inRing = () => {
+    const m = deps.getModel();
+    return !!m && m.kind === 'E' && deps.isFrieze(m)
+      && typeof deps.activeEuclidChart === 'function' && deps.activeEuclidChart() === 'ring';
+  };
+
   const goSpeed = () => {
     const m = deps.getModel();
     const chartKind = deps.getChartKind();
     const sphereChart = deps.getSphereChart();
     const fluidy = deps.isFluidy();
     const isRosette = deps.isRosette(m);
-    return PLAY.V * (
+    return PLAY.V * (inRing() ? RING_KAPPA : 1) * (
       m && m.kind === 'H' && chartKind === 'uhp'
         ? PLAY.UHP
         : (m && m.kind === 'S' && sphereChart === 'peirce')
@@ -366,6 +373,8 @@ export function createPlayController(deps) {
         const c = 0.5 * ROSETTE_CELL;
         const V = m.st.view;
         deps.turnPattern([V[0] * c + V[1] * c + V[2], V[3] * c + V[4] * c + V[5], 1], by, true);
+      } else if (inRing()) {
+        deps.movePattern([0, 0], [(q.t[0] * by) / RING_KAPPA, 0], true);
       } else {
         deps.movePattern([0, 0], [q.t[0] * by, q.t[1] * by], true);
       }

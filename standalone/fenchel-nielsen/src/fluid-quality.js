@@ -74,7 +74,7 @@ export function wantAdaptiveDyeRes(domain, chart = 'disc', zoom = 1, opts = {}) 
   if (domain.kind === 'E' && domain.rosette) {
     return isPhone ? 768 : 1024;
   }
-  if (domain.kind === 'E' && isEuclid3ViewChart(chart)) {
+  if (domain.kind === 'E' && isEuclid3ViewChart(chart) && !(chart === 'ring' && domain.frieze && !isPhone)) {
     return isPhone ? 512 : 1024;
   }
   const dh = domain.domHalf;
