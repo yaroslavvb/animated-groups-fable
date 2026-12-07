@@ -13,7 +13,7 @@
     {
       "binding": "DB",
       "database_name": "fn-telemetry-db",
-      "database_id": "PLACEHOLDER_D1_ID"
+      "database_id": "eeb08b4f-e8f3-4923-9f64-a780b4d3bfc7"
     }
   ],
   "observability": {

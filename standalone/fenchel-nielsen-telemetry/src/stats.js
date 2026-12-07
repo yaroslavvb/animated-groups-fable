@@ -231,19 +231,42 @@ function sanitizeCauses(raw) {
 }
 
 function sanitizeTopStages(raw) {
-  if (!Array.isArray(raw)) return [];
   const out = [];
-  for (let i = 0; i < raw.length && out.length < 16; i++) {
-    const item = raw[i];
-    if (!isPlainObject(item)) continue;
-    const name = sanitizeStr(item.name ?? item.stage ?? item.key ?? '', 64);
-    if (!name) continue;
-    out.push({
-      name,
-      ms: round2(clampNum(item.ms ?? item.maxMs ?? item.avgMs ?? 0, 0, 60000, 0)),
-      ...(item.avgMs !== undefined ? { avgMs: round2(clampNum(item.avgMs, 0, 60000, 0)) } : {}),
-      ...(item.calls !== undefined ? { calls: clampInt(item.calls, 0, 1000000, 0) } : {}),
-    });
+  if (Array.isArray(raw)) {
+    for (let i = 0; i < raw.length && out.length < 16; i++) {
+      const item = raw[i];
+      if (!isPlainObject(item)) continue;
+      const name = sanitizeStr(item.name ?? item.stage ?? item.key ?? '', 64);
+      if (!name) continue;
+      out.push({
+        name,
+        ms: round2(clampNum(item.ms ?? item.p95Ms ?? item.maxMs ?? item.meanMs ?? item.avgMs ?? 0, 0, 60000, 0)),
+        ...(item.p95Ms !== undefined ? { p95Ms: round2(clampNum(item.p95Ms, 0, 60000, 0)) } : {}),
+        ...(item.maxMs !== undefined ? { maxMs: round2(clampNum(item.maxMs, 0, 60000, 0)) } : {}),
+        ...(item.meanMs !== undefined ? { meanMs: round2(clampNum(item.meanMs, 0, 60000, 0)) } : {}),
+        ...(item.avgMs !== undefined ? { avgMs: round2(clampNum(item.avgMs, 0, 60000, 0)) } : {}),
+        ...(item.calls !== undefined ? { calls: clampInt(item.calls, 0, 1000000, 0) } : {}),
+      });
+    }
+    return out;
+  }
+  if (isPlainObject(raw)) {
+    for (const [k, v] of Object.entries(raw)) {
+      if (out.length >= 16) break;
+      const name = sanitizeStr(k, 64);
+      if (!name) continue;
+      if (isPlainObject(v)) {
+        out.push({
+          name,
+          ms: round2(clampNum(v.ms ?? v.p95Ms ?? v.maxMs ?? v.meanMs ?? v.avgMs ?? 0, 0, 60000, 0)),
+          ...(v.p95Ms !== undefined ? { p95Ms: round2(clampNum(v.p95Ms, 0, 60000, 0)) } : {}),
+          ...(v.maxMs !== undefined ? { maxMs: round2(clampNum(v.maxMs, 0, 60000, 0)) } : {}),
+          ...(v.meanMs !== undefined ? { meanMs: round2(clampNum(v.meanMs, 0, 60000, 0)) } : {}),
+        });
+      } else {
+        out.push({ name, ms: round2(clampNum(v, 0, 60000, 0)) });
+      }
+    }
   }
   return out;
 }
@@ -256,7 +279,7 @@ function sanitizeSkipEvents(raw) {
     if (!isPlainObject(ev)) continue;
     const entry = {
       tRelMs: clampInt(ev.tRelMs ?? ev.t ?? 0, 0, 86400000, 0),
-      cause: sanitizeStr(ev.cause || ev.why || ev.kind || 'skip', 48) || 'skip',
+      cause: sanitizeStr(ev.cause || ev.why || ev.kind || 'skip', 240) || 'skip',
       handedMs: round2(clampNum(ev.handedMs ?? ev.handoverMs ?? 0, 0, 60000, 0)),
       shownMs: round2(clampNum(ev.shownMs ?? ev.lateMs ?? 0, 0, 60000, 0)),
       clockMs: round2(clampNum(ev.clockMs ?? ev.ms ?? 0, 0, 60000, 0)),

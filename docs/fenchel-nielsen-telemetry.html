@@ -1,0 +1,2694 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Fenchel–Nielsen Operations &amp; Skip Telemetry</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230d1519'/><path d='M6 22l5-10 5 6 5-11 5 15' fill='none' stroke='%232dd4bf' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <style>
+    :root {
+      --bg: #070c0f;
+      --bg-elev: #0d1519;
+      --card: #111c22;
+      --card-2: #16242b;
+      --border: #1e313a;
+      --border-strong: #2b4552;
+      --ink: #e7f1f3;
+      --ink-2: #a5bdc4;
+      --muted: #6c8791;
+      --accent: #2dd4bf;
+      --accent-dim: rgba(45, 212, 191, 0.14);
+      --accent-ink: #04221f;
+      --ok: #34d399;
+      --ok-bg: rgba(16, 185, 129, 0.14);
+      --ok-border: rgba(52, 211, 153, 0.35);
+      --warn: #fbbf24;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --warn-border: rgba(251, 191, 36, 0.36);
+      --crit: #fb7185;
+      --crit-bg: rgba(244, 63, 94, 0.15);
+      --crit-border: rgba(251, 113, 133, 0.38);
+      --info: #38bdf8;
+      --info-bg: rgba(56, 189, 248, 0.14);
+      --shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    html[data-theme="light"] {
+      --bg: #f3f6f8;
+      --bg-elev: #ffffff;
+      --card: #ffffff;
+      --card-2: #f0f4f7;
+      --border: #dbe3e8;
+      --border-strong: #c2cfd6;
+      --ink: #0f172a;
+      --ink-2: #334155;
+      --muted: #64748b;
+      --accent: #0d9488;
+      --accent-dim: rgba(13, 148, 136, 0.12);
+      --accent-ink: #ffffff;
+      --ok: #059669;
+      --ok-bg: rgba(5, 150, 105, 0.11);
+      --ok-border: rgba(5, 150, 105, 0.3);
+      --warn: #d97706;
+      --warn-bg: rgba(217, 119, 6, 0.12);
+      --warn-border: rgba(217, 119, 6, 0.3);
+      --crit: #e11d48;
+      --crit-bg: rgba(225, 29, 72, 0.1);
+      --crit-border: rgba(225, 29, 72, 0.3);
+      --info: #0284c7;
+      --info-bg: rgba(2, 132, 199, 0.11);
+      --shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      max-width: 100%;
+      overflow-x: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    .mono, .num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .app-shell {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 18px 20px 44px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      min-width: 0;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .brand-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: clamp(17px, 2.2vw, 21px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .conn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink-2);
+      white-space: nowrap;
+      max-width: 100%;
+    }
+
+    .conn-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex: none;
+    }
+    .conn-pill[data-state="live"] {
+      border-color: var(--ok-border);
+      background: var(--ok-bg);
+      color: var(--ok);
+    }
+    .conn-pill[data-state="live"] .conn-dot {
+      background: var(--ok);
+      box-shadow: 0 0 0 3px var(--ok-bg);
+    }
+    .conn-pill[data-state="error"] {
+      border-color: var(--crit-border);
+      background: var(--crit-bg);
+      color: var(--crit);
+    }
+    .conn-pill[data-state="error"] .conn-dot {
+      background: var(--crit);
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+      text-decoration: none;
+    }
+    .btn:hover {
+      background: var(--card-2);
+      border-color: var(--border-strong);
+      text-decoration: none;
+    }
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .btn-accent {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+    .btn-accent:hover {
+      filter: brightness(1.06);
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .btn-danger {
+      border-color: var(--crit-border);
+      color: var(--crit);
+      background: var(--crit-bg);
+    }
+    .btn-danger:hover {
+      border-color: var(--crit);
+      background: rgba(244, 63, 94, 0.24);
+    }
+    .btn-sm {
+      padding: 4px 8px;
+      font-size: 11.5px;
+      border-radius: 6px;
+    }
+    .btn[data-active="true"] {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+      color: var(--accent);
+    }
+
+    /* Filter Bar */
+    .filter-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      min-width: 0;
+    }
+
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      min-width: 0;
+    }
+
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .filter-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-right: 2px;
+    }
+
+    .pill-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 3px;
+      max-width: 100%;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s, color 0.14s, border-color 0.14s;
+    }
+    .pill:hover {
+      color: var(--ink);
+      background: var(--card-2);
+    }
+    .pill[data-active="true"] {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+    .pill[data-active="true"] .pill-badge {
+      background: rgba(0, 0, 0, 0.22);
+      color: var(--accent-ink);
+    }
+
+    .device-pill-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      max-width: 100%;
+    }
+    .device-pill-wrap[data-active="true"] {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+    .device-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border-radius: 6px;
+    }
+    .device-pill-wrap[data-active="true"] .device-pill-btn {
+      color: var(--accent);
+    }
+    .rename-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .rename-btn:hover {
+      background: var(--card-2);
+      color: var(--ink);
+    }
+
+    .rename-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 4px;
+    }
+    .rename-input {
+      width: 130px;
+      padding: 3px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--accent);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 12px;
+      outline: none;
+    }
+
+    .pill-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: var(--card-2);
+      color: var(--ink-2);
+    }
+
+    .ctrl-input, .ctrl-select {
+      padding: 5px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
+      font-size: 12.5px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .ctrl-input {
+      width: 130px;
+    }
+    .ctrl-select {
+      max-width: 165px;
+    }
+
+    .active-chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .active-chips:empty {
+      display: none;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--accent-dim);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .chip button {
+      border: none;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      font-weight: 700;
+      padding: 0 2px;
+      line-height: 1;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      min-width: 0;
+    }
+    @media (max-width: 1120px) {
+      .kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 640px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .kpi-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+    .kpi-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .kpi-val {
+      font-size: clamp(20px, 2.4vw, 26px);
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--ink-2);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    /* Severity Colors */
+    .sev-ok { color: var(--ok); }
+    .sev-warn { color: var(--warn); }
+    .sev-crit { color: var(--crit); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--ink-2);
+      white-space: nowrap;
+    }
+    .badge-ok {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok);
+    }
+    .badge-warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn);
+    }
+    .badge-crit {
+      background: var(--crit-bg);
+      border-color: var(--crit-border);
+      color: var(--crit);
+    }
+    .badge-info {
+      background: var(--info-bg);
+      border-color: rgba(56, 189, 248, 0.32);
+      color: var(--info);
+    }
+
+    /* Timeline Panel */
+    .panel {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      min-width: 0;
+    }
+
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .panel-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    .timeline-wrap {
+      position: relative;
+      width: 100%;
+      min-height: 185px;
+    }
+    .timeline-svg {
+      width: 100%;
+      height: 195px;
+      display: block;
+      overflow: visible;
+    }
+    .timeline-bucket {
+      cursor: pointer;
+    }
+    .timeline-tooltip {
+      position: absolute;
+      pointer-events: none;
+      z-index: 20;
+      background: var(--card);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+      box-shadow: var(--shadow);
+      min-width: 185px;
+      display: none;
+    }
+    .timeline-tooltip.visible {
+      display: block;
+    }
+
+    /* Tabs */
+    .tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+    }
+    .tabs-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink-2);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn:hover {
+      color: var(--ink);
+      background: var(--card-2);
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+    .tab-btn[aria-selected="true"] .pill-badge {
+      background: rgba(0, 0, 0, 0.2);
+      color: var(--accent-ink);
+    }
+
+    /* Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--card-2);
+      color: var(--ink-2);
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+    tbody tr.clickable {
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    tbody tr.clickable:hover {
+      background: var(--card-2);
+    }
+    th.num, td.num {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .code-tag {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    .action-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .stage-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      max-width: 260px;
+    }
+    .stage-chip {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      color: var(--ink-2);
+      white-space: nowrap;
+    }
+
+    /* Sessions grid */
+    .sessions-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+      gap: 10px;
+    }
+    .session-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .session-card:hover {
+      border-color: var(--accent);
+      background: var(--card-2);
+    }
+    .session-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .session-steps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .step-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 7px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--ink-2);
+    }
+    .step-chip.has-skip {
+      border-color: var(--crit-border);
+      background: var(--crit-bg);
+      color: var(--crit);
+      font-weight: 600;
+    }
+    .step-chip.has-warn {
+      border-color: var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--warn);
+      font-weight: 600;
+    }
+
+    /* Breakdowns grid */
+    .breakdowns-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 960px) {
+      .breakdowns-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .breakdown-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+    .breakdown-box h3 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink-2);
+    }
+
+    /* Slide-over / Modal Inspector */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(3, 7, 10, 0.72);
+      display: none;
+      justify-content: flex-end;
+      align-items: stretch;
+    }
+    .backdrop.open {
+      display: flex;
+    }
+    .drawer {
+      width: min(720px, 100vw);
+      max-width: 100%;
+      height: 100%;
+      background: var(--bg-elev);
+      border-left: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .drawer-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 15px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card);
+    }
+    .drawer-body {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 16px 18px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .drawer-section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .drawer-section h4 {
+      margin: 0;
+      font-size: 12.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    .repro-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 8px;
+    }
+    .metric-mini {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .metric-mini .m-k {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .metric-mini .m-v {
+      font-size: 15px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .stage-bar-row {
+      display: grid;
+      grid-template-columns: minmax(90px, 150px) 1fr auto;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .stage-bar-track {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .stage-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+
+    .trace-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .trace-item {
+      display: grid;
+      grid-template-columns: 74px 1fr;
+      gap: 10px;
+      align-items: start;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+    .trace-item.is-skip {
+      background: var(--crit-bg);
+      border-color: var(--crit-border);
+    }
+
+    .steps-list {
+      margin: 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 13px;
+      color: var(--ink-2);
+    }
+
+    /* Confirm Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      background: rgba(3, 7, 10, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-card {
+      width: min(440px, 100%);
+      background: var(--bg-elev);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal-card h3 {
+      margin: 0;
+      font-size: 16px;
+    }
+
+    .empty-state {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      z-index: 200;
+      padding: 9px 14px;
+      border-radius: 9px;
+      background: var(--card);
+      border: 1px solid var(--accent);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.16s, transform 0.16s;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 640px) {
+      .app-shell {
+        padding: 10px 10px 32px;
+        gap: 10px;
+      }
+      .topbar, .filter-panel, .panel {
+        padding: 11px 12px;
+      }
+      .ctrl-input {
+        width: 110px;
+      }
+      .drawer-head, .drawer-body {
+        padding: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-row">
+          <h1>Fenchel–Nielsen Operations &amp; Skip Telemetry</h1>
+          <span id="conn-pill" class="conn-pill" data-state="loading">
+            <span class="conn-dot"></span>
+            <span id="conn-text">Connecting…</span>
+          </span>
+        </div>
+        <div class="brand-sub">
+          <span id="api-label" class="mono"></span>
+          <span>·</span>
+          <span id="last-updated">Waiting for telemetry</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="auto-refresh-btn" class="btn" type="button" data-active="true" title="Toggle 15s auto-refresh">
+          ⟳ Auto 15s
+        </button>
+        <button id="refresh-now-btn" class="btn" type="button" title="Refresh now">↻ Refresh</button>
+        <button id="theme-btn" class="btn" type="button" title="Toggle dark/light theme">◐ Light</button>
+        <button id="copy-brief-btn" class="btn" type="button">Copy Perf Brief</button>
+        <button id="clear-data-btn" class="btn btn-danger" type="button">Clear Data</button>
+        <a class="btn" href="https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html" target="_blank" rel="noopener">Open GH Pages ↗</a>
+        <a class="btn" href="https://spacesheep.dev/@yaroslavvb/fenchel-nielsen" target="_blank" rel="noopener">Open Spacesheep ↗</a>
+      </div>
+    </header>
+
+    <section class="filter-panel" aria-label="Telemetry Filters">
+      <div class="filter-row">
+        <div class="filter-group">
+          <span class="filter-label">Window</span>
+          <div id="window-pills" class="pill-group" role="group" aria-label="Time window">
+            <button class="pill" type="button" data-window="1h">1h</button>
+            <button class="pill" type="button" data-window="24h">24h</button>
+            <button class="pill" type="button" data-window="7d" data-active="true">7d</button>
+            <button class="pill" type="button" data-window="30d">30d</button>
+            <button class="pill" type="button" data-window="all">All</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <span class="filter-label">Host</span>
+          <div id="host-pills" class="pill-group" role="group" aria-label="Host filter">
+            <button class="pill" type="button" data-host="all" data-active="true">All</button>
+            <button class="pill" type="button" data-host="github-pages">GitHub Pages</button>
+            <button class="pill" type="button" data-host="spacesheep">Spacesheep</button>
+            <button class="pill" type="button" data-host="local">Local</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <span class="filter-label">Scope</span>
+          <div id="skips-toggle" class="pill-group" role="group" aria-label="Skips scope">
+            <button class="pill" type="button" data-only-skips="0" data-active="true">All Ops</button>
+            <button class="pill" type="button" data-only-skips="1">Only Skips</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <div class="filter-group" style="flex: 1 1 auto;">
+          <span class="filter-label">Devices</span>
+          <div id="device-pills" class="filter-group" role="group" aria-label="Device filter"></div>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <div class="filter-group">
+          <label class="filter-label" for="filter-sig">Orbifold</label>
+          <input id="filter-sig" class="ctrl-input mono" list="sig-options" placeholder="e.g. *432" autocomplete="off">
+          <datalist id="sig-options"></datalist>
+        </div>
+        <div class="filter-group">
+          <label class="filter-label" for="filter-print">Print</label>
+          <select id="filter-print" class="ctrl-select">
+            <option value="">All prints</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label class="filter-label" for="filter-action">Action</label>
+          <select id="filter-action" class="ctrl-select">
+            <option value="">All actions</option>
+          </select>
+        </div>
+        <button id="reset-filters-btn" class="btn btn-sm" type="button">Reset Filters</button>
+      </div>
+
+      <div id="active-chips" class="active-chips"></div>
+    </section>
+
+    <section id="kpi-grid" class="kpi-grid" aria-label="Key Performance Indicators">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Skips</div>
+        <div id="kpi-skips" class="kpi-val num">—</div>
+        <div id="kpi-skips-sub" class="kpi-sub">Loading…</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Skip Rate</div>
+        <div id="kpi-rate" class="kpi-val num">—</div>
+        <div id="kpi-rate-sub" class="kpi-sub">per 1k frames</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Worst Rendering Delay</div>
+        <div id="kpi-delay" class="kpi-val num">—</div>
+        <div id="kpi-delay-sub" class="kpi-sub">Handover / Work / Int / Shown</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Operations Logged</div>
+        <div id="kpi-ops" class="kpi-val num">—</div>
+        <div id="kpi-ops-sub" class="kpi-sub">Smooth vs skipped</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Active Devices &amp; Sessions</div>
+        <div id="kpi-devices" class="kpi-val num">—</div>
+        <div id="kpi-devices-sub" class="kpi-sub">—</div>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Timeline Chart">
+      <div class="panel-head">
+        <h2 class="panel-title">
+          Skips &amp; Peak Rendering Delay Timeline
+          <span id="timeline-hint" class="badge">Click a bar to slice time window</span>
+        </h2>
+        <div class="legend">
+          <span class="legend-item"><span class="swatch" style="background:var(--ok)"></span>0 skips</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--warn)"></span>1–3 skips</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--crit)"></span>4+ skips</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--info); border-radius:99px"></span>Peak Delay (ms)</span>
+        </div>
+      </div>
+      <div id="timeline-wrap" class="timeline-wrap">
+        <svg id="timeline-svg" class="timeline-svg" viewBox="0 0 960 195" role="img" aria-label="Skips and Peak Delay Timeline"></svg>
+        <div id="timeline-tooltip" class="timeline-tooltip"></div>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Telemetry Views">
+      <div class="tabs-bar">
+        <div class="tabs-nav" role="tablist">
+          <button class="tab-btn" type="button" role="tab" data-tab="hotspots" aria-selected="true">
+            Hotspots <span id="tab-count-hotspots" class="pill-badge">0</span>
+          </button>
+          <button class="tab-btn" type="button" role="tab" data-tab="operations" aria-selected="false">
+            Operations Log <span id="tab-count-operations" class="pill-badge">0</span>
+          </button>
+          <button class="tab-btn" type="button" role="tab" data-tab="sessions" aria-selected="false">
+            Sessions <span id="tab-count-sessions" class="pill-badge">0</span>
+          </button>
+          <button class="tab-btn" type="button" role="tab" data-tab="breakdowns" aria-selected="false">
+            Breakdowns <span id="tab-count-breakdowns" class="pill-badge">4</span>
+          </button>
+        </div>
+
+        <div id="ops-sort-wrap" class="filter-group" style="display:none">
+          <span class="filter-label">Sort</span>
+          <select id="ops-sort" class="ctrl-select">
+            <option value="ts">Newest first</option>
+            <option value="skips">Most skips</option>
+            <option value="delay">Worst delay</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="tab-panel-hotspots" class="tab-panel"></div>
+      <div id="tab-panel-operations" class="tab-panel" style="display:none"></div>
+      <div id="tab-panel-sessions" class="tab-panel" style="display:none"></div>
+      <div id="tab-panel-breakdowns" class="tab-panel" style="display:none"></div>
+    </section>
+  </div>
+
+  <!-- Slide-over Episode Inspector -->
+  <div id="inspector-backdrop" class="backdrop" role="dialog" aria-modal="true" aria-labelledby="inspector-title">
+    <div class="drawer">
+      <div class="drawer-head">
+        <div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <h2 id="inspector-title" style="margin:0; font-size:16px;">Episode Inspector</h2>
+            <span id="inspector-badge" class="badge"></span>
+          </div>
+          <div id="inspector-subtitle" class="brand-sub" style="margin-top:4px;"></div>
+        </div>
+        <button id="inspector-close-btn" class="btn btn-sm" type="button" aria-label="Close Inspector">✕ Close</button>
+      </div>
+      <div id="inspector-body" class="drawer-body"></div>
+    </div>
+  </div>
+
+  <!-- Clear Data Confirmation Modal -->
+  <div id="clear-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="clear-modal-title">
+    <div class="modal-card">
+      <h3 id="clear-modal-title">Clear Telemetry Episodes</h3>
+      <p id="clear-modal-desc" style="margin:0; color:var(--ink-2); font-size:13px;">
+        Choose whether to delete logged episodes for the selected device or wipe all stored telemetry data.
+      </p>
+      <div id="clear-modal-scope" style="display:flex; flex-direction:column; gap:6px;"></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
+        <button id="clear-cancel-btn" class="btn" type="button">Cancel</button>
+        <button id="clear-confirm-btn" class="btn btn-danger" type="button">Delete Episodes</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    const PROD_API = 'https://fn-telemetry.mathornament.workers.dev';
+    const GH_REPRO_BASE = 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html';
+    const SS_REPRO_BASE = 'https://spacesheep.dev/@yaroslavvb/fenchel-nielsen';
+    const THEME_KEY = 'fn.telemetry.theme';
+
+    function detectApiBase() {
+      const qs = new URLSearchParams(location.search);
+      const override = qs.get('api');
+      if (override !== null && override.trim() !== '') {
+        return override.trim().replace(/\/+$/, '');
+      }
+      const host = location.hostname || '';
+      if (
+        host.endsWith('.workers.dev') ||
+        host === 'localhost' ||
+        host === '127.0.0.1' ||
+        host === '::1' ||
+        host === '[::1]'
+      ) {
+        return '';
+      }
+      return PROD_API;
+    }
+
+    const API_BASE = detectApiBase();
+
+    const state = {
+      window: '7d',
+      device: '',
+      host: 'all',
+      sig: '',
+      print: '',
+      action: '',
+      onlySkips: 0,
+      bucketFrom: null,
+      bucketTo: null,
+      session: '',
+      sort: 'ts',
+      limit: 100,
+      offset: 0,
+      tab: 'hotspots',
+      autoRefresh: true,
+      editingDeviceId: null,
+      summary: null,
+      episodesRes: null,
+      inspectorEpisode: null,
+      clearMode: 'all',
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function esc(v) {
+      return String(v ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[c]);
+    }
+
+    function num(v, fallback = 0) {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : fallback;
+    }
+
+    function fmtMs(v, digits = 1) {
+      const n = Number(v);
+      if (!Number.isFinite(n) || n <= 0) return '—';
+      return `${n.toFixed(digits)} ms`;
+    }
+
+    function fmtNum(v) {
+      return num(v, 0).toLocaleString();
+    }
+
+    function fmtTime(ts) {
+      if (!ts) return '—';
+      const d = new Date(Number(ts));
+      if (Number.isNaN(d.getTime())) return '—';
+      return d.toLocaleString([], {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+    }
+
+    function fmtShortTime(ts) {
+      if (!ts) return '';
+      const d = new Date(Number(ts));
+      if (Number.isNaN(d.getTime())) return '';
+      return d.toLocaleString([], {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    function fmtRelTime(ts) {
+      const t = Number(ts);
+      if (!Number.isFinite(t) || t <= 0) return '';
+      const diffSec = Math.max(0, Math.round((Date.now() - t) / 1000));
+      if (diffSec < 60) return `${diffSec}s ago`;
+      if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+      if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+      return `${Math.floor(diffSec / 86400)}d ago`;
+    }
+
+    function fmtDuration(ms) {
+      const n = num(ms, 0);
+      if (n <= 0) return '0s';
+      if (n < 1000) return `${Math.round(n)}ms`;
+      const s = n / 1000;
+      if (s < 60) return `${s.toFixed(1)}s`;
+      const m = Math.floor(s / 60);
+      const rem = Math.round(s % 60);
+      return `${m}m ${rem}s`;
+    }
+
+    function sevFromSkipsAndDelay(skips, delayMs) {
+      const s = num(skips, 0);
+      const d = num(delayMs, 0);
+      if (s >= 4 || d > 16.7) return 'crit';
+      if (s >= 1 || d > 5.0) return 'warn';
+      return 'ok';
+    }
+
+    function sevInterval(intervalMs, hz = 60) {
+      const v = num(intervalMs, 0);
+      if (v <= 0) return 'ok';
+      const budget = 1000 / Math.max(30, num(hz, 60));
+      if (v > budget * 1.45) return 'crit';
+      if (v > budget * 1.15) return 'warn';
+      return 'ok';
+    }
+
+    function sevClass(sev) {
+      if (sev === 'crit') return 'sev-crit';
+      if (sev === 'warn') return 'sev-warn';
+      return 'sev-ok';
+    }
+
+    function badgeClass(sev) {
+      if (sev === 'crit') return 'badge-crit';
+      if (sev === 'warn') return 'badge-warn';
+      return 'badge-ok';
+    }
+
+    function hostMeta(host) {
+      const h = String(host || '').toLowerCase();
+      if (h === 'github-pages' || h.includes('github.io')) {
+        return { code: 'GH', label: 'GitHub Pages', cls: 'badge-info' };
+      }
+      if (h === 'spacesheep' || h.includes('spacesheep')) {
+        return { code: 'SS', label: 'Spacesheep', cls: 'badge-warn' };
+      }
+      if (h === 'local' || h === 'localhost' || h === '127.0.0.1' || h === 'file') {
+        return { code: 'Local', label: 'Local', cls: '' };
+      }
+      return { code: host || '?', label: host || 'Unknown', cls: '' };
+    }
+
+    function cleanStartHash(rawHash) {
+      let h = String(rawHash || '').trim();
+      if (h.startsWith('#')) h = h.slice(1);
+      h = h.replace(/(^|&)repro=[^&]*/g, '').replace(/^&+|&+$/g, '');
+      return h;
+    }
+
+    function buildGithubReproUrl(startHash, episodeId) {
+      const h = cleanStartHash(startHash);
+      const id = encodeURIComponent(String(episodeId ?? ''));
+      return h ? `${GH_REPRO_BASE}#${h}&repro=${id}` : `${GH_REPRO_BASE}#repro=${id}`;
+    }
+
+    function buildSpacesheepReproUrl(startHash, episodeId) {
+      const h = cleanStartHash(startHash).replace(/\*/g, '%2A');
+      const id = encodeURIComponent(String(episodeId ?? ''));
+      return h ? `${SS_REPRO_BASE}#${h}&repro=${id}` : `${SS_REPRO_BASE}#repro=${id}`;
+    }
+
+    function getReproUrls(obj, fallbackId, fallbackHash) {
+      const id = obj?.id ?? obj?.sampleEpisodeId ?? fallbackId;
+      const hash = obj?.startUrlHash ?? obj?.url ?? obj?.sampleStartHash ?? obj?.urlHash ?? fallbackHash ?? '';
+      let gh = obj?.reproUrls?.githubPages || '';
+      let ss = obj?.reproUrls?.spacesheep || '';
+      if (!gh) gh = buildGithubReproUrl(hash, id);
+      if (!ss) ss = buildSpacesheepReproUrl(hash, id);
+      else ss = ss.replace(/\*/g, '%2A');
+      return { githubPages: gh, spacesheep: ss };
+    }
+
+    function maxEpisodeDelay(ep) {
+      return Math.max(
+        num(ep.handoverMaxMs ?? ep.maxHandoverMs),
+        num(ep.frameWorkMaxMs ?? ep.maxWorkMs),
+        num(ep.maxShownLateMs)
+      );
+    }
+
+    function deviceLabelOf(d) {
+      if (!d) return 'Unknown device';
+      return d.deviceLabel || d.alias || d.autoName || d.deviceName || d.deviceId || 'Unknown device';
+    }
+
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    async function copyText(text, successMsg) {
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(text);
+        } else {
+          throw new Error('no clipboard api');
+        }
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      showToast(successMsg || 'Copied to clipboard ✓');
+    }
+
+    function buildFilterParams(includeOpsParams = false) {
+      const p = new URLSearchParams();
+      if (state.window) p.set('window', state.window);
+      if (state.device) p.set('device', state.device);
+      if (state.host && state.host !== 'all') p.set('host', state.host);
+      if (state.sig) p.set('sig', state.sig);
+      if (state.print) p.set('print', state.print);
+      if (state.action) p.set('action', state.action);
+      if (state.onlySkips) p.set('onlySkips', '1');
+      if (state.bucketFrom !== null) p.set('bucketFrom', String(state.bucketFrom));
+      if (state.bucketTo !== null) p.set('bucketTo', String(state.bucketTo));
+      if (includeOpsParams) {
+        if (state.session) p.set('session', state.session);
+        if (state.sort) p.set('sort', state.sort);
+        p.set('limit', String(state.limit));
+        p.set('offset', String(state.offset));
+      }
+      return p;
+    }
+
+    async function apiFetch(path, opts = {}) {
+      const url = `${API_BASE}${path}`;
+      const res = await fetch(url, opts);
+      if (!res.ok) {
+        const txt = await res.text().catch(() => '');
+        throw new Error(`HTTP ${res.status} ${txt.slice(0, 120)}`);
+      }
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) return res.json();
+      return res.text();
+    }
+
+    let loadSeq = 0;
+    async function refreshAll() {
+      const seq = ++loadSeq;
+      const sumQs = buildFilterParams(false).toString();
+      const epQs = buildFilterParams(true).toString();
+      try {
+        const [summary, episodesRes] = await Promise.all([
+          apiFetch(`/api/summary?${sumQs}`),
+          apiFetch(`/api/episodes?${epQs}`),
+        ]);
+        if (seq !== loadSeq) return;
+        state.summary = summary;
+        state.episodesRes = episodesRes;
+        setConnState('live', `Live · ${fmtNum(summary?.kpis?.totalEpisodes ?? episodesRes?.total ?? 0)} ops`);
+        $('last-updated').textContent = `Updated ${new Date().toLocaleTimeString()}`;
+        renderAll();
+      } catch (err) {
+        if (seq !== loadSeq) return;
+        setConnState('error', `Error: ${err.message}`);
+      }
+    }
+
+    function setConnState(st, text) {
+      const pill = $('conn-pill');
+      pill.dataset.state = st;
+      $('conn-text').textContent = text;
+    }
+
+    function renderAll() {
+      renderFilterControls();
+      renderActiveChips();
+      renderKpis();
+      renderTimeline();
+      renderTabs();
+    }
+
+    function renderFilterControls() {
+      const s = state.summary || {};
+      document.querySelectorAll('#window-pills .pill').forEach((b) => {
+        b.dataset.active = String(b.dataset.window === state.window);
+      });
+      document.querySelectorAll('#host-pills .pill').forEach((b) => {
+        b.dataset.active = String(b.dataset.host === state.host);
+      });
+      document.querySelectorAll('#skips-toggle .pill').forEach((b) => {
+        b.dataset.active = String(Number(b.dataset.onlySkips) === state.onlySkips);
+      });
+
+      // Populate device pills
+      const devices = Array.isArray(s.devices) ? s.devices : [];
+      const devContainer = $('device-pills');
+      const allActive = !state.device;
+      let html = `
+        <div class="device-pill-wrap" data-active="${allActive}">
+          <button class="device-pill-btn" type="button" data-device-select="">
+            All Devices <span class="pill-badge">${devices.length}</span>
+          </button>
+        </div>
+      `;
+
+      for (const d of devices) {
+        const id = d.deviceId || d.device_id || '';
+        const label = deviceLabelOf(d);
+        const skips = num(d.totalSkips ?? d.skips);
+        const eps = num(d.episodeCount ?? d.episodes ?? d.totalEpisodes);
+        const active = state.device === id;
+        const isEditing = state.editingDeviceId === id;
+        const sev = skips >= 4 ? 'sev-crit' : skips >= 1 ? 'sev-warn' : 'sev-ok';
+        if (isEditing) {
+          html += `
+            <div class="device-pill-wrap" data-active="${active}" data-device-id="${esc(id)}">
+              <form class="rename-inline" data-rename-form="${esc(id)}">
+                <input class="rename-input" type="text" value="${esc(d.alias || label)}" maxlength="48" aria-label="Device alias">
+                <button class="btn btn-sm btn-accent" type="submit">Save</button>
+                <button class="btn btn-sm" type="button" data-rename-cancel="1">✕</button>
+              </form>
+            </div>
+          `;
+        } else {
+          html += `
+            <div class="device-pill-wrap" data-active="${active}" data-device-id="${esc(id)}">
+              <button class="device-pill-btn" type="button" data-device-select="${esc(id)}">
+                <span>${esc(label)}</span>
+                <span class="pill-badge ${sev}">${skips} sk · ${eps}</span>
+              </button>
+              <button class="rename-btn" type="button" data-rename-device="${esc(id)}" title="Rename device alias" aria-label="Rename ${esc(label)}">✎</button>
+            </div>
+          `;
+        }
+      }
+      devContainer.innerHTML = html;
+
+      if (state.editingDeviceId) {
+        const inp = devContainer.querySelector('.rename-input');
+        if (inp) {
+          inp.focus();
+          inp.select();
+        }
+      }
+
+      // Populate Orbifold datalist, Print select, Action select
+      const orbList = Array.isArray(s.byOrbifold) ? s.byOrbifold : [];
+      $('sig-options').innerHTML = orbList
+        .map((o) => `<option value="${esc(o.sig || '')}"></option>`)
+        .join('');
+
+      const printSel = $('filter-print');
+      const prints = Array.isArray(s.byPrint) ? s.byPrint : [];
+      const curPrint = state.print;
+      printSel.innerHTML = `<option value="">All prints</option>` +
+        prints.map((p) => {
+          const val = p.print || '';
+          return `<option value="${esc(val)}"${val === curPrint ? ' selected' : ''}>${esc(val)} (${num(p.skips)} sk)</option>`;
+        }).join('');
+
+      const actSel = $('filter-action');
+      const acts = Array.isArray(s.byAction) ? s.byAction : [];
+      const curAct = state.action;
+      actSel.innerHTML = `<option value="">All actions</option>` +
+        acts.map((a) => {
+          const val = a.action || a.primaryAction || '';
+          return `<option value="${esc(val)}"${val === curAct ? ' selected' : ''}>${esc(val)} (${num(a.skips)} sk)</option>`;
+        }).join('');
+    }
+
+    function renderActiveChips() {
+      const chips = [];
+      if (state.bucketFrom !== null && state.bucketTo !== null) {
+        chips.push(`
+          <span class="chip">
+            Slice: ${esc(fmtShortTime(state.bucketFrom))} – ${esc(fmtShortTime(state.bucketTo))}
+            <button type="button" data-clear-chip="slice" aria-label="Clear slice">✕</button>
+          </span>
+        `);
+      }
+      if (state.session) {
+        chips.push(`
+          <span class="chip">
+            Session: <span class="mono">${esc(state.session)}</span>
+            <button type="button" data-clear-chip="session" aria-label="Clear session">✕</button>
+          </span>
+        `);
+      }
+      if (state.sig) {
+        chips.push(`
+          <span class="chip">
+            Orbifold: <span class="mono">${esc(state.sig)}</span>
+            <button type="button" data-clear-chip="sig" aria-label="Clear orbifold">✕</button>
+          </span>
+        `);
+      }
+      $('active-chips').innerHTML = chips.join('');
+    }
+
+    function renderKpis() {
+      const k = state.summary?.kpis || {};
+      const totalSkips = num(k.totalSkips);
+      const totalEps = num(k.totalEpisodes);
+      const skippedEps = num(k.skippedEpisodes);
+      const smoothEps = num(k.smoothEpisodes, Math.max(0, totalEps - skippedEps));
+      const totalFrames = num(k.totalFrames);
+      const rate = num(k.skipRatePer1kFrames, totalFrames > 0 ? (totalSkips / totalFrames) * 1000 : 0);
+      const skippedPct = num(k.skippedPct, totalEps > 0 ? (skippedEps / totalEps) * 100 : 0).toFixed(1);
+
+      const wHO = num(k.worstHandoverMs);
+      const wWork = num(k.worstFrameWorkMs);
+      const wInt = num(k.worstIntervalMs);
+      const wShown = num(k.worstShownLateMs);
+      const worstDelay = Math.max(wHO, wWork, wShown, wInt > 25 ? wInt : 0);
+
+      const skipSev = sevFromSkipsAndDelay(totalSkips, 0);
+      const delaySev = sevFromSkipsAndDelay(0, worstDelay);
+      const rateSev = rate >= 5 ? 'crit' : rate > 0 ? 'warn' : 'ok';
+
+      $('kpi-skips').textContent = fmtNum(totalSkips);
+      $('kpi-skips').className = `kpi-val num ${sevClass(skipSev)}`;
+      $('kpi-skips-sub').textContent = `${fmtNum(totalFrames)} frames · ${fmtNum(skippedEps)} skipped ops`;
+
+      $('kpi-rate').textContent = `${rate.toFixed(2)} / 1k`;
+      $('kpi-rate').className = `kpi-val num ${sevClass(rateSev)}`;
+      $('kpi-rate-sub').textContent = `${skippedPct}% of ops had skips`;
+
+      $('kpi-delay').textContent = worstDelay > 0 ? `${worstDelay.toFixed(1)} ms` : '0.0 ms';
+      $('kpi-delay').className = `kpi-val num ${sevClass(delaySev)}`;
+      $('kpi-delay-sub').innerHTML = `HO <b class="num">${wHO.toFixed(1)}</b> · Work <b class="num">${wWork.toFixed(1)}</b> · Int <b class="num">${wInt.toFixed(1)}</b> · Shown <b class="num">${wShown.toFixed(1)}</b>`;
+
+      $('kpi-ops').textContent = fmtNum(totalEps);
+      $('kpi-ops').className = 'kpi-val num';
+      $('kpi-ops-sub').innerHTML = `<span class="sev-ok">${fmtNum(smoothEps)} smooth</span> · <span class="${skippedEps > 0 ? 'sev-warn' : ''}">${fmtNum(skippedEps)} skipped</span>`;
+
+      const devs = num(k.activeDevices);
+      const sess = num(k.activeSessions);
+      $('kpi-devices').textContent = `${devs} dev · ${sess} ses`;
+      $('kpi-devices-sub').textContent = state.device
+        ? `Filtered: ${deviceLabelOf((state.summary?.devices || []).find((d) => (d.deviceId || d.device_id) === state.device) || { deviceId: state.device })}`
+        : `Across all hosts`;
+    }
+
+    function renderTimeline() {
+      const svg = $('timeline-svg');
+      const tlWrap = $('timeline-wrap');
+      const W = Math.max(330, Math.round(tlWrap?.clientWidth || 960));
+      const H = 195;
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+      const timeline = Array.isArray(state.summary?.timeline) ? state.summary.timeline : [];
+      if (!timeline.length) {
+        svg.innerHTML = `<text x="${W / 2}" y="100" text-anchor="middle" fill="var(--muted)" font-size="13">No timeline buckets in current filter</text>`;
+        return;
+      }
+
+      const padL = 36, padR = 44, padT = 16, padB = 28;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      const maxSkips = Math.max(1, ...timeline.map((b) => num(b.skips)));
+      const bucketDelays = timeline.map((b) => Math.max(
+        num(b.maxHandoverMs),
+        num(b.maxWorkMs),
+        num(b.maxShownLateMs),
+        num(b.maxDelayMs)
+      ));
+      const maxDelay = Math.max(20, ...bucketDelays);
+      const n = timeline.length;
+      const step = plotW / n;
+      const barW = Math.max(4, Math.min(34, step * 0.62));
+
+      let out = '';
+
+      // Grid lines
+      for (let i = 0; i <= 3; i++) {
+        const y = padT + (plotH * i) / 3;
+        const skipTick = Math.round(maxSkips * (1 - i / 3));
+        const delayTick = Math.round(maxDelay * (1 - i / 3));
+        out += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>`;
+        out += `<text x="${padL - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="10.5" class="mono">${skipTick}</text>`;
+        out += `<text x="${W - padR + 6}" y="${(y + 4).toFixed(1)}" text-anchor="start" fill="var(--info)" font-size="10.5" class="mono">${delayTick}ms</text>`;
+      }
+
+      // 16.7ms budget line
+      if (maxDelay >= 16.7) {
+        const yBudget = padT + plotH * (1 - 16.7 / maxDelay);
+        out += `<line x1="${padL}" y1="${yBudget.toFixed(1)}" x2="${W - padR}" y2="${yBudget.toFixed(1)}" stroke="var(--crit)" stroke-opacity="0.45" stroke-dasharray="5,4" stroke-width="1"/>`;
+        out += `<text x="${W - padR - 4}" y="${(yBudget - 3).toFixed(1)}" text-anchor="end" fill="var(--crit)" font-size="9.5" class="mono">16.7ms</text>`;
+      }
+
+      // Bars & line points
+      const pts = [];
+      timeline.forEach((b, idx) => {
+        const skips = num(b.skips);
+        const delay = bucketDelays[idx];
+        const cx = padL + step * idx + step / 2;
+        const x = cx - barW / 2;
+        const barH = skips > 0 ? Math.max(4, (skips / maxSkips) * plotH) : 3;
+        const y = padT + plotH - barH;
+        const sev = sevFromSkipsAndDelay(skips, 0);
+        const color = skips === 0 ? 'var(--ok)' : sev === 'crit' ? 'var(--crit)' : 'var(--warn)';
+        const isSelected = state.bucketFrom !== null && Number(b.bucketTs) === Number(state.bucketFrom);
+
+        if (isSelected) {
+          out += `<rect x="${(cx - step / 2).toFixed(1)}" y="${padT}" width="${step.toFixed(1)}" height="${plotH}" fill="var(--accent)" fill-opacity="0.14"/>`;
+        }
+
+        out += `<rect class="timeline-bucket-bar" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="3" fill="${color}" fill-opacity="${skips === 0 ? 0.45 : 0.88}" stroke="${isSelected ? 'var(--accent)' : 'none'}" stroke-width="2" pointer-events="none"/>`;
+        // Full-height hit target for effortless clicking/hovering
+        out += `<rect class="timeline-bucket" data-idx="${idx}" x="${(cx - step / 2).toFixed(1)}" y="${padT}" width="${step.toFixed(1)}" height="${plotH}" fill="transparent"/>`;
+
+        const py = padT + plotH * (1 - delay / maxDelay);
+        pts.push([cx, py, delay, idx]);
+      });
+
+      if (pts.length > 1) {
+        const dAttr = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+        out += `<path d="${dAttr}" fill="none" stroke="var(--info)" stroke-width="2" stroke-linejoin="round" pointer-events="none"/>`;
+      }
+      for (const [x, y, delay, idx] of pts) {
+        if (delay > 0) {
+          out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="var(--bg-elev)" stroke="var(--info)" stroke-width="2" pointer-events="none" data-pt="${idx}"/>`;
+        }
+      }
+
+      // X-axis labels (up to 6 on desktop, 3 on narrow mobile)
+      const maxLabels = W < 520 ? 3 : 6;
+      const labelStep = Math.max(1, Math.ceil(n / maxLabels));
+      for (let i = 0; i < n; i += labelStep) {
+        const cx = padL + step * i + step / 2;
+        out += `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted)" font-size="10.5" class="mono">${esc(fmtShortTime(timeline[i].bucketTs))}</text>`;
+      }
+
+      svg.innerHTML = out;
+    }
+
+    function renderTabs() {
+      const s = state.summary || {};
+      const byCombo = Array.isArray(s.byCombo) ? s.byCombo : [];
+      const episodes = Array.isArray(state.episodesRes?.episodes) ? state.episodesRes.episodes : [];
+      const totalOps = num(state.episodesRes?.total, episodes.length);
+      const sessions = Array.isArray(s.sessions) ? s.sessions : [];
+
+      $('tab-count-hotspots').textContent = fmtNum(byCombo.length);
+      $('tab-count-operations').textContent = fmtNum(totalOps);
+      $('tab-count-sessions').textContent = fmtNum(sessions.length);
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        const active = btn.dataset.tab === state.tab;
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+
+      ['hotspots', 'operations', 'sessions', 'breakdowns'].forEach((t) => {
+        $(`tab-panel-${t}`).style.display = state.tab === t ? '' : 'none';
+      });
+      $('ops-sort-wrap').style.display = state.tab === 'operations' ? '' : 'none';
+
+      if (state.tab === 'hotspots') renderHotspots(byCombo);
+      else if (state.tab === 'operations') renderOperations(episodes, totalOps);
+      else if (state.tab === 'sessions') renderSessions(sessions);
+      else if (state.tab === 'breakdowns') renderBreakdowns(s);
+    }
+
+    function renderStageChips(stages, causes, slowNotes) {
+      const seen = new Set();
+      const parts = [];
+      const pushChip = (txt) => {
+        if (!txt || seen.has(txt)) return;
+        seen.add(txt);
+        parts.push(`<span class="stage-chip">${esc(txt)}</span>`);
+      };
+      if (Array.isArray(stages)) {
+        for (const st of stages.slice(0, 3)) {
+          const name = st.name || st.stage || st.id || '?';
+          const ms = num(st.maxMs ?? st.ms ?? st.avgMs);
+          pushChip(`${name}${ms > 0 ? ' ' + ms.toFixed(1) + 'ms' : ''}`);
+        }
+      }
+      if (causes && typeof causes === 'object') {
+        for (const [k, v] of Object.entries(causes).slice(0, 2)) {
+          if (num(v) > 0) pushChip(`${k}:${num(v)}`);
+        }
+      }
+      if (Array.isArray(slowNotes)) {
+        for (const note of slowNotes.slice(0, 2)) {
+          pushChip(note);
+        }
+      }
+      return parts.length ? `<div class="stage-list">${parts.join('')}</div>` : '<span style="color:var(--muted)">—</span>';
+    }
+
+    function renderHotspots(byCombo) {
+      const container = $('tab-panel-hotspots');
+      if (!byCombo.length) {
+        container.innerHTML = `<div class="empty-state">No hotspot combinations match the active filters.</div>`;
+        return;
+      }
+      const rows = byCombo.map((g) => {
+        const skips = num(g.skips ?? g.totalSkips);
+        const eps = num(g.episodes ?? g.ops);
+        const rate = num(g.skipRatePer1kFrames);
+        const avgFps = num(g.avgFps ?? g.fps);
+        const wHO = num(g.maxHandoverMs ?? g.handoverMaxMs);
+        const wWork = num(g.maxWorkMs ?? g.frameWorkMaxMs);
+        const wInt = num(g.maxIntervalMs ?? g.intervalWorstMs);
+        const wShown = num(g.maxShownLateMs);
+        const maxD = Math.max(wHO, wWork, wShown);
+        const sev = sevFromSkipsAndDelay(skips, maxD);
+        const sampleId = g.sampleEpisodeId ?? g.episodeId ?? '';
+        const { githubPages, spacesheep } = getReproUrls(g, sampleId, g.sampleStartHash);
+        const devLabel = g.deviceLabel || g.deviceName || g.deviceClass || '—';
+
+        return `
+          <tr>
+            <td>
+              <div><span class="code-tag">${esc(g.sig || '?')}</span> <span class="mono">${esc(g.print || '?')}</span></div>
+              <div style="font-size:11.5px; color:var(--muted); margin-top:2px;">${esc(g.chart || '?')}${g.mode ? ' · ' + esc(g.mode) : ''}</div>
+            </td>
+            <td>${esc(g.primaryAction || '—')}</td>
+            <td>${esc(devLabel)}</td>
+            <td class="num"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)}</span></td>
+            <td class="num">${rate.toFixed(2)}/1k</td>
+            <td class="num">${fmtNum(eps)}</td>
+            <td class="num">${avgFps > 0 ? avgFps.toFixed(1) : '—'}</td>
+            <td class="num">
+              <div class="${sevClass(sevFromSkipsAndDelay(0, wHO))}">HO ${wHO > 0 ? wHO.toFixed(1) : '—'}</div>
+              <div style="font-size:11px; color:var(--muted);">W ${wWork > 0 ? wWork.toFixed(1) : '—'} · I ${wInt > 0 ? wInt.toFixed(1) : '—'}${wShown > 0 ? ' · S ' + wShown.toFixed(1) : ''}</div>
+            </td>
+            <td>${renderStageChips(g.topStages, g.causes, g.slowNotes)}</td>
+            <td>
+              <div class="action-links">
+                ${sampleId ? `<a class="btn btn-sm" href="${esc(githubPages)}" target="_blank" rel="noopener">▶ Replay (GH)</a>` : ''}
+                ${sampleId ? `<a class="btn btn-sm" href="${esc(spacesheep)}" target="_blank" rel="noopener">▶ Replay (SS)</a>` : ''}
+                ${sampleId ? `<button class="btn btn-sm btn-accent" type="button" data-inspect-id="${esc(sampleId)}">Inspect</button>` : ''}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>View</th>
+                <th>Action</th>
+                <th>Device</th>
+                <th class="num">Skips</th>
+                <th class="num">Skip Rate</th>
+                <th class="num">Ops</th>
+                <th class="num">Avg FPS</th>
+                <th class="num">Max Delays (ms)</th>
+                <th>Top Stages &amp; Culprits</th>
+                <th>Repro</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function renderOperations(episodes, totalOps) {
+      const container = $('tab-panel-operations');
+      if (!episodes.length) {
+        container.innerHTML = `<div class="empty-state">No operations logged for the current filters.</div>`;
+        return;
+      }
+
+      const rows = episodes.map((ep) => {
+        const id = ep.id;
+        const skips = num(ep.skips);
+        const delay = maxEpisodeDelay(ep);
+        const sev = sevFromSkipsAndDelay(skips, delay);
+        const hMeta = hostMeta(ep.host);
+        const devLabel = ep.deviceLabel || ep.device?.alias || ep.device?.autoName || ep.deviceName || ep.deviceId || '—';
+        const actions = Array.isArray(ep.actions) && ep.actions.length
+          ? ep.actions.slice(0, 3).join(', ')
+          : (ep.primaryAction || '—');
+        const hoU = num(ep.handoverUsualMs);
+        const hoM = num(ep.handoverMaxMs ?? ep.maxHandoverMs);
+        const wkU = num(ep.frameWorkUsualMs);
+        const wkM = num(ep.frameWorkMaxMs ?? ep.maxWorkMs);
+        const i95 = num(ep.intervalP95Ms);
+        const i99 = num(ep.intervalP99Ms);
+        const iMax = num(ep.intervalWorstMs ?? ep.maxIntervalMs);
+        const shown = num(ep.maxShownLateMs);
+
+        return `
+          <tr class="clickable" data-inspect-id="${esc(id)}">
+            <td>
+              <div class="mono" style="font-size:12px;">${esc(fmtTime(ep.ts))}</div>
+              <div style="font-size:11px; color:var(--muted);">${esc(fmtRelTime(ep.ts))} · #${esc(id)}</div>
+            </td>
+            <td>
+              <div style="font-weight:600;">${esc(devLabel)}</div>
+              <div style="font-size:11px; color:var(--muted);">${esc(ep.os || ep.device?.os || '')} ${esc(ep.browser || ep.device?.browser || '')}</div>
+            </td>
+            <td><span class="badge ${hMeta.cls}">${esc(hMeta.code)}</span></td>
+            <td>
+              <div><span class="code-tag">${esc(ep.sig || '?')}</span> <span class="mono">${esc(ep.print || '?')}</span></div>
+              <div style="font-size:11px; color:var(--muted); margin-top:2px;">${esc(ep.chart || '?')}${ep.mode ? ' · ' + esc(ep.mode) : ''}</div>
+            </td>
+            <td style="max-width:160px;">${esc(actions)}</td>
+            <td class="num">${fmtNum(ep.frames)}</td>
+            <td class="num"><span class="badge ${badgeClass(sev)}">${skips === 0 ? '0 smooth' : fmtNum(skips)}</span></td>
+            <td class="num">${num(ep.fps).toFixed(1)}/${num(ep.hz, 60)}</td>
+            <td class="num ${sevClass(sevFromSkipsAndDelay(0, hoM))}">${hoU.toFixed(1)} / ${hoM.toFixed(1)}</td>
+            <td class="num ${sevClass(sevFromSkipsAndDelay(0, wkM))}">${wkU.toFixed(1)} / ${wkM.toFixed(1)}</td>
+            <td class="num" style="font-size:11.5px;">${i95.toFixed(1)} / ${i99.toFixed(1)} / <b class="${sevClass(sevInterval(iMax, ep.hz))}">${iMax.toFixed(1)}</b></td>
+            <td class="num ${shown > 0 ? sevClass(sevFromSkipsAndDelay(0, shown)) : ''}">${shown > 0 ? shown.toFixed(1) + ' ms' : '—'}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const hasMore = episodes.length + state.offset < totalOps;
+      const hasPrev = state.offset > 0;
+
+      container.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Device</th>
+                <th>Host</th>
+                <th>View</th>
+                <th>Actions</th>
+                <th class="num">Frames</th>
+                <th class="num">Skips</th>
+                <th class="num">FPS/Hz</th>
+                <th class="num">HO usual/max</th>
+                <th class="num">Work usual/max</th>
+                <th class="num">Int p95/p99/max</th>
+                <th class="num">Shown Late</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; font-size:12px; color:var(--muted);">
+          <span>Showing ${state.offset + 1}–${state.offset + episodes.length} of ${fmtNum(totalOps)} operations</span>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-sm" type="button" data-page="prev" ${hasPrev ? '' : 'disabled'}>← Newer</button>
+            <button class="btn btn-sm" type="button" data-page="next" ${hasMore ? '' : 'disabled'}>Older →</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSessions(sessions) {
+      const container = $('tab-panel-sessions');
+      if (!sessions.length) {
+        container.innerHTML = `<div class="empty-state">No sessions logged in the current window.</div>`;
+        return;
+      }
+
+      const cards = sessions.map((ses) => {
+        const sid = ses.sessionId || ses.session_id || '';
+        const dev = ses.deviceLabel || ses.deviceName || ses.deviceId || 'Unknown';
+        const hMeta = hostMeta(ses.host);
+        const skips = num(ses.totalSkips ?? ses.skips);
+        const frames = num(ses.totalFrames ?? ses.frames);
+        const ops = num(ses.episodes ?? ses.episodeCount);
+        const startTs = ses.startTs ?? ses.firstTs;
+        const endTs = ses.endTs ?? ses.lastTs;
+        const sev = sevFromSkipsAndDelay(skips, num(ses.maxDelayMs));
+        const steps = Array.isArray(ses.steps) ? ses.steps : (Array.isArray(ses.views) ? ses.views : []);
+
+        const chips = steps.slice(0, 12).map((st) => {
+          const stSkips = num(st.skips);
+          const cls = stSkips >= 4 ? 'has-skip' : stSkips >= 1 ? 'has-warn' : '';
+          const lbl = `${st.sig || '?'} · ${st.print || '?'} · ${st.primaryAction || st.action || 'view'}`;
+          return `<span class="step-chip ${cls}">${esc(lbl)}${stSkips > 0 ? ` (${stSkips} sk)` : ''}</span>`;
+        }).join('');
+
+        return `
+          <article class="session-card" data-session-id="${esc(sid)}">
+            <div class="session-head">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <strong>${esc(dev)}</strong>
+                <span class="badge ${hMeta.cls}">${esc(hMeta.code)}</span>
+              </div>
+              <span class="badge ${badgeClass(sev)}">${fmtNum(skips)} skips · ${fmtNum(ops)} ops</span>
+            </div>
+            <div style="font-size:12px; color:var(--muted);" class="mono">
+              ${esc(fmtShortTime(startTs))} → ${esc(fmtShortTime(endTs))} (${esc(fmtDuration(ses.durationMs))}) · ${fmtNum(frames)} frames · ${esc(sid)}
+            </div>
+            <div class="session-steps">${chips || '<span style="color:var(--muted); font-size:12px;">Click to view session operations</span>'}</div>
+          </article>
+        `;
+      }).join('');
+
+      container.innerHTML = `<div class="sessions-grid">${cards}</div>`;
+    }
+
+    function renderBreakdowns(s) {
+      const container = $('tab-panel-breakdowns');
+      const byAction = Array.isArray(s.byAction) ? s.byAction : [];
+      const byPrint = Array.isArray(s.byPrint) ? s.byPrint : [];
+      const byOrbifold = Array.isArray(s.byOrbifold) ? s.byOrbifold : [];
+      const devices = Array.isArray(s.devices) ? s.devices : [];
+
+      const renderSummaryTable = (title, items, keyFn, emptyLabel) => {
+        const body = items.length ? items.map((r) => {
+          const skips = num(r.skips ?? r.totalSkips);
+          const eps = num(r.episodes ?? r.ops);
+          const maxD = Math.max(
+            num(r.maxHandoverMs ?? r.handoverMaxMs),
+            num(r.maxWorkMs ?? r.frameWorkMaxMs),
+            num(r.maxShownLateMs)
+          );
+          const sev = sevFromSkipsAndDelay(skips, maxD);
+          return `
+            <tr>
+              <td><strong>${esc(keyFn(r))}</strong></td>
+              <td class="num"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)}</span></td>
+              <td class="num">${fmtNum(eps)}</td>
+              <td class="num">${num(r.skipRatePer1kFrames).toFixed(2)}/1k</td>
+              <td class="num ${sevClass(sevFromSkipsAndDelay(0, maxD))}">${maxD > 0 ? maxD.toFixed(1) + ' ms' : '—'}</td>
+            </tr>
+          `;
+        }).join('') : `<tr><td colspan="5" class="empty-state">${emptyLabel}</td></tr>`;
+
+        return `
+          <div class="breakdown-box">
+            <h3>${title}</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Name</th><th class="num">Skips</th><th class="num">Ops</th><th class="num">Rate</th><th class="num">Max Delay</th></tr></thead>
+                <tbody>${body}</tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      };
+
+      const devRows = devices.length ? devices.map((d) => {
+        const id = d.deviceId || d.device_id || '';
+        const skips = num(d.totalSkips ?? d.skips);
+        const eps = num(d.episodeCount ?? d.episodes ?? d.totalEpisodes);
+        const sev = sevFromSkipsAndDelay(skips, 0);
+        return `
+          <tr>
+            <td>
+              <div style="font-weight:700;">${esc(deviceLabelOf(d))}</div>
+              <div class="mono" style="font-size:11px; color:var(--muted);">${esc(id)}</div>
+            </td>
+            <td>${esc(d.os || '?')} · ${esc(d.browser || '?')}</td>
+            <td style="max-width:190px; font-size:11.5px;">${esc(d.gpu || '—')}</td>
+            <td class="num mono">${esc(d.vp || '—')} @${num(d.dpr, 1)}x</td>
+            <td class="num"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)}</span> / ${fmtNum(eps)}</td>
+            <td>
+              <button class="btn btn-sm" type="button" data-rename-device-modal="${esc(id)}">✎ Rename</button>
+            </td>
+          </tr>
+        `;
+      }).join('') : `<tr><td colspan="6" class="empty-state">No devices logged yet.</td></tr>`;
+
+      container.innerHTML = `
+        <div class="breakdowns-grid">
+          ${renderSummaryTable('By Action / Animation', byAction, (r) => r.action || r.primaryAction || '?', 'No action stats')}
+          ${renderSummaryTable('By Print', byPrint, (r) => r.print || '?', 'No print stats')}
+          ${renderSummaryTable('By Orbifold', byOrbifold, (r) => r.sig || '?', 'No orbifold stats')}
+          <div class="breakdown-box">
+            <h3>By Device</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Device</th><th>OS / Browser</th><th>GPU</th><th class="num">Viewport</th><th class="num">Skips / Ops</th><th>Alias</th></tr></thead>
+                <tbody>${devRows}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function openInspector(episodeId) {
+      const backdrop = $('inspector-backdrop');
+      backdrop.classList.add('open');
+      $('inspector-title').textContent = `Episode #${episodeId}`;
+      $('inspector-badge').textContent = 'Loading…';
+      $('inspector-badge').className = 'badge';
+      $('inspector-subtitle').textContent = '';
+      $('inspector-body').innerHTML = `<div class="empty-state">Fetching full episode trace and repro brief…</div>`;
+
+      const fallbackEp = (state.episodesRes?.episodes || []).find((e) => String(e.id) === String(episodeId));
+      try {
+        const ep = await apiFetch(`/api/episodes/${encodeURIComponent(episodeId)}`);
+        state.inspectorEpisode = ep;
+        renderInspector(ep);
+      } catch (err) {
+        if (fallbackEp) {
+          state.inspectorEpisode = fallbackEp;
+          renderInspector(fallbackEp);
+        } else {
+          $('inspector-body').innerHTML = `<div class="empty-state sev-crit">Failed to load episode #${esc(episodeId)}: ${esc(err.message)}</div>`;
+        }
+      }
+    }
+
+    function renderInspector(ep) {
+      const id = ep.id;
+      const skips = num(ep.skips);
+      const delay = maxEpisodeDelay(ep);
+      const sev = sevFromSkipsAndDelay(skips, delay);
+      const devLabel = ep.deviceLabel || ep.device?.alias || ep.device?.autoName || ep.deviceName || ep.deviceId || 'Unknown';
+      const hMeta = hostMeta(ep.host);
+      const { githubPages, spacesheep } = getReproUrls(ep, id, ep.startUrlHash || ep.urlHash || ep.url);
+      const cliCmd = `node standalone/fenchel-nielsen/tools/repro-episode.mjs ${id}`;
+
+      $('inspector-title').textContent = `Episode #${id} · ${ep.sig || '?'} · ${ep.print || '?'}`;
+      $('inspector-badge').textContent = skips === 0 ? '0 skips (smooth)' : `${skips} skips`;
+      $('inspector-badge').className = `badge ${badgeClass(sev)}`;
+      $('inspector-subtitle').innerHTML = `
+        <span>${esc(fmtTime(ep.ts))}</span> ·
+        <span>${esc(devLabel)}</span> ·
+        <span>${esc(hMeta.label)}</span> ·
+        <span>${esc(ep.chart || '?')}${ep.mode ? ' / ' + esc(ep.mode) : ''}</span>
+      `;
+
+      // Stage bar chart
+      const stages = Array.isArray(ep.topStages) ? ep.topStages : [];
+      const maxStageMs = Math.max(1, ...stages.map((s) => num(s.maxMs ?? s.ms ?? s.avgMs)));
+      const stagesHtml = stages.length ? stages.map((st) => {
+        const name = st.name || st.stage || st.id || '?';
+        const ms = num(st.maxMs ?? st.ms ?? st.avgMs);
+        const pct = Math.min(100, (ms / maxStageMs) * 100);
+        return `
+          <div class="stage-bar-row">
+            <span class="mono" title="${esc(name)}">${esc(name)}</span>
+            <div class="stage-bar-track"><div class="stage-bar-fill" style="width:${pct.toFixed(1)}%"></div></div>
+            <span class="mono">${ms.toFixed(2)} ms</span>
+          </div>
+        `;
+      }).join('') : `<div style="color:var(--muted); font-size:12.5px;">No perf stages recorded (&gt;= 0.3 ms)</div>`;
+
+      // Chronological merge of trace + skipEvents
+      const merged = [];
+      if (Array.isArray(ep.trace)) {
+        for (const item of ep.trace) {
+          const t = num(item.t ?? item.tRelMs, 0);
+          merged.push({ type: 'trace', t, item });
+        }
+      }
+      if (Array.isArray(ep.skipEvents)) {
+        for (const ev of ep.skipEvents) {
+          const t = num(ev.tRelMs ?? ev.t, 0);
+          merged.push({ type: 'skip', t, item: ev });
+        }
+      }
+      merged.sort((a, b) => a.t - b.t);
+
+      const timelineHtml = merged.length ? merged.map((entry) => {
+        if (entry.type === 'skip') {
+          const ev = entry.item;
+          const cause = ev.cause || (Array.isArray(ev.kinds) ? ev.kinds.join('+') : 'skip');
+          const detail = [
+            ev.handedMs ? `handed ${num(ev.handedMs).toFixed(1)}ms` : '',
+            ev.shownMs ? `shown ${num(ev.shownMs).toFixed(1)}ms` : '',
+            ev.clockMs ? `clock ${num(ev.clockMs).toFixed(1)}ms` : '',
+            ev.refreshes ? `${ev.refreshes} refreshes` : '',
+          ].filter(Boolean).join(' · ');
+          return `
+            <div class="trace-item is-skip">
+              <div class="mono sev-crit">+${Math.round(entry.t)}ms</div>
+              <div>
+                <strong>SKIP (${esc(cause)})</strong>
+                ${detail ? `<div class="mono" style="font-size:11.5px; color:var(--ink-2);">${esc(detail)}</div>` : ''}
+              </div>
+            </div>
+          `;
+        }
+        const tr = entry.item;
+        const op = tr.op || tr.action || 'event';
+        let desc = '';
+        if (tr.x0 !== undefined && tr.x1 !== undefined) {
+          desc = `(${num(tr.x0).toFixed(2)}, ${num(tr.y0).toFixed(2)}) → (${num(tr.x1).toFixed(2)}, ${num(tr.y1).toFixed(2)})${tr.flick ? ' flick' : ''}`;
+        } else if (tr.param) {
+          desc = `${tr.cutId ? tr.cutId + ' ' : ''}${tr.param}: ${tr.from} → ${tr.to}`;
+        } else if (tr.dx !== undefined || tr.dy !== undefined) {
+          desc = `dx=${num(tr.dx).toFixed(1)}, dy=${num(tr.dy).toFixed(1)}`;
+        }
+        return `
+          <div class="trace-item">
+            <div class="mono" style="color:var(--muted);">+${Math.round(entry.t)}ms</div>
+            <div>
+              <span class="code-tag">${esc(op)}</span>
+              ${tr.dt ? `<span class="mono" style="font-size:11px; color:var(--muted);"> dt=${Math.round(num(tr.dt))}ms</span>` : ''}
+              ${desc ? `<span class="mono" style="font-size:12px; margin-left:6px;">${esc(desc)}</span>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('') : `<div style="color:var(--muted); font-size:12.5px;">No detailed trace events recorded for this episode.</div>`;
+
+      const reproSteps = Array.isArray(ep.reproSteps) && ep.reproSteps.length
+        ? ep.reproSteps
+        : [
+            `Open ${ep.startUrlHash || '#'} on ${ep.host || 'target host'}`,
+            `View: orbifold=${ep.sig || '?'}, print=${ep.print || '?'}, chart=${ep.chart || '?'}, mode=${ep.mode || 'default'}`,
+            `Perform actions: ${(ep.actions || [ep.primaryAction]).filter(Boolean).join(' → ') || 'observe playback'}`,
+          ];
+
+      const causesStr = ep.causes && typeof ep.causes === 'object'
+        ? Object.entries(ep.causes).map(([k, v]) => `${k}:${v}`).join(', ')
+        : '—';
+      const notesStr = Array.isArray(ep.slowNotes) && ep.slowNotes.length ? ep.slowNotes.join(' · ') : '—';
+
+      $('inspector-body').innerHTML = `
+        <div class="drawer-section">
+          <h4>One-Click Reproduction</h4>
+          <div class="repro-cta-row">
+            <a id="repro-gh-link" class="btn btn-accent" href="${esc(githubPages)}" target="_blank" rel="noopener">▶ Replay on GitHub Pages</a>
+            <a id="repro-ss-link" class="btn" href="${esc(spacesheep)}" target="_blank" rel="noopener">▶ Replay on Spacesheep</a>
+            <button id="copy-cli-repro-btn" class="btn" type="button" data-cli="${esc(cliCmd)}">Copy CLI Repro</button>
+            <button id="copy-agent-prompt-btn" class="btn" type="button" data-ep-id="${esc(id)}">Copy Agent Prompt</button>
+          </div>
+          <div class="mono" style="font-size:11.5px; color:var(--muted); word-break:break-all;">
+            ${esc(cliCmd)}
+          </div>
+        </div>
+
+        <div class="drawer-section">
+          <h4>Rendering Delay Breakdown</h4>
+          <div class="metric-grid">
+            <div class="metric-mini"><div class="m-k">Frames / Skips</div><div class="m-v num">${fmtNum(ep.frames)} / <span class="${sevClass(sev)}">${fmtNum(skips)}</span></div></div>
+            <div class="metric-mini"><div class="m-k">FPS / Screen Hz</div><div class="m-v num">${num(ep.fps).toFixed(1)} / ${num(ep.hz, 60)} Hz</div></div>
+            <div class="metric-mini"><div class="m-k">Handover usual / max</div><div class="m-v num">${num(ep.handoverUsualMs).toFixed(1)} / ${num(ep.handoverMaxMs ?? ep.maxHandoverMs).toFixed(1)} ms</div></div>
+            <div class="metric-mini"><div class="m-k">Work usual / max</div><div class="m-v num">${num(ep.frameWorkUsualMs).toFixed(1)} / ${num(ep.frameWorkMaxMs ?? ep.maxWorkMs).toFixed(1)} ms</div></div>
+            <div class="metric-mini"><div class="m-k">Interval p50 / p95 / p99</div><div class="m-v num">${num(ep.intervalP50Ms).toFixed(1)} / ${num(ep.intervalP95Ms).toFixed(1)} / ${num(ep.intervalP99Ms).toFixed(1)}</div></div>
+            <div class="metric-mini"><div class="m-k">Interval Worst / Shown Late</div><div class="m-v num">${num(ep.intervalWorstMs ?? ep.maxIntervalMs).toFixed(1)} / ${num(ep.maxShownLateMs).toFixed(1)} ms</div></div>
+          </div>
+          <div style="font-size:12px; color:var(--ink-2);">
+            <strong>Causes:</strong> <span class="mono">${esc(causesStr)}</span> ·
+            <strong>Culprits:</strong> <span class="mono">${esc(notesStr)}</span>
+          </div>
+          <div style="font-size:12px; color:var(--muted);" class="mono">
+            Device: ${esc(ep.os || ep.device?.os || '?')} · ${esc(ep.browser || ep.device?.browser || '?')} · GPU: ${esc(ep.gpu || ep.device?.gpu || '?')} · VP: ${esc(ep.vp || ep.device?.vp || '?')} @${num(ep.dpr ?? ep.device?.dpr, 1)}x
+          </div>
+        </div>
+
+        <div class="drawer-section">
+          <h4>Top Perf Stages</h4>
+          ${stagesHtml}
+        </div>
+
+        <div class="drawer-section">
+          <h4>Action Trace &amp; Skip Timeline</h4>
+          <div class="trace-list">${timelineHtml}</div>
+        </div>
+
+        <div class="drawer-section">
+          <h4>Repro Steps</h4>
+          <ol class="steps-list">
+            ${reproSteps.map((s) => `<li>${esc(s)}</li>`).join('')}
+          </ol>
+        </div>
+      `;
+    }
+
+    function closeInspector() {
+      $('inspector-backdrop').classList.remove('open');
+    }
+
+    async function saveDeviceAlias(deviceId, alias) {
+      const clean = String(alias || '').trim();
+      await apiFetch(`/api/devices/${encodeURIComponent(deviceId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alias: clean }),
+      });
+      state.editingDeviceId = null;
+      showToast(`Device renamed to "${clean || deviceId}"`);
+      await refreshAll();
+    }
+
+    function openClearModal() {
+      const modal = $('clear-modal');
+      const scope = $('clear-modal-scope');
+      const dev = state.device
+        ? (state.summary?.devices || []).find((d) => (d.deviceId || d.device_id) === state.device)
+        : null;
+      if (dev) {
+        state.clearMode = 'device';
+        scope.innerHTML = `
+          <label style="display:flex; align-items:center; gap:8px; font-size:13px;">
+            <input type="radio" name="clear-scope" value="device" checked>
+            Clear only selected device: <strong>${esc(deviceLabelOf(dev))}</strong>
+          </label>
+          <label style="display:flex; align-items:center; gap:8px; font-size:13px;">
+            <input type="radio" name="clear-scope" value="all">
+            Clear ALL episodes across all devices
+          </label>
+        `;
+      } else {
+        state.clearMode = 'all';
+        scope.innerHTML = `
+          <div class="badge badge-crit" style="align-self:flex-start;">Deletes all episodes in database</div>
+        `;
+      }
+      modal.classList.add('open');
+    }
+
+    function closeClearModal() {
+      $('clear-modal').classList.remove('open');
+    }
+
+    async function confirmClearData() {
+      const selected = document.querySelector('input[name="clear-scope"]:checked')?.value || state.clearMode;
+      const qs = new URLSearchParams({ confirm: '1' });
+      if (selected === 'device' && state.device) qs.set('device', state.device);
+      try {
+        await apiFetch(`/api/episodes?${qs.toString()}`, { method: 'DELETE' });
+        closeClearModal();
+        showToast('Telemetry cleared');
+        if (selected === 'device') state.device = '';
+        await refreshAll();
+      } catch (err) {
+        showToast(`Clear failed: ${err.message}`);
+      }
+    }
+
+    function applyTheme(theme) {
+      const t = theme === 'light' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+      $('theme-btn').textContent = t === 'dark' ? '◐ Light' : '◑ Dark';
+      try { localStorage.setItem(THEME_KEY, t); } catch {}
+    }
+
+    // Event wiring
+    function bindEvents() {
+      $('api-label').textContent = API_BASE ? `API: ${API_BASE}` : `API: same-origin (${location.host})`;
+
+      $('theme-btn').addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme');
+        applyTheme(cur === 'dark' ? 'light' : 'dark');
+      });
+
+      $('auto-refresh-btn').addEventListener('click', () => {
+        state.autoRefresh = !state.autoRefresh;
+        $('auto-refresh-btn').dataset.active = String(state.autoRefresh);
+        $('auto-refresh-btn').textContent = state.autoRefresh ? '⟳ Auto 15s' : '⏸ Paused';
+      });
+
+      $('refresh-now-btn').addEventListener('click', () => refreshAll());
+
+      $('copy-brief-btn').addEventListener('click', async () => {
+        try {
+          const qs = buildFilterParams(false).toString();
+          const md = await apiFetch(`/api/export?format=md&${qs}`);
+          await copyText(md, 'Perf Brief copied ✓');
+        } catch (err) {
+          showToast(`Export failed: ${err.message}`);
+        }
+      });
+
+      $('clear-data-btn').addEventListener('click', openClearModal);
+      $('clear-cancel-btn').addEventListener('click', closeClearModal);
+      $('clear-confirm-btn').addEventListener('click', confirmClearData);
+
+      $('window-pills').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-window]');
+        if (!btn) return;
+        state.window = btn.dataset.window;
+        state.bucketFrom = null;
+        state.bucketTo = null;
+        state.offset = 0;
+        refreshAll();
+      });
+
+      $('host-pills').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-host]');
+        if (!btn) return;
+        state.host = btn.dataset.host;
+        state.offset = 0;
+        refreshAll();
+      });
+
+      $('skips-toggle').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-only-skips]');
+        if (!btn) return;
+        state.onlySkips = Number(btn.dataset.onlySkips);
+        state.offset = 0;
+        refreshAll();
+      });
+
+      $('device-pills').addEventListener('click', (e) => {
+        const cancelBtn = e.target.closest('[data-rename-cancel]');
+        if (cancelBtn) {
+          state.editingDeviceId = null;
+          renderFilterControls();
+          return;
+        }
+        const renameBtn = e.target.closest('[data-rename-device]');
+        if (renameBtn) {
+          state.editingDeviceId = renameBtn.dataset.renameDevice;
+          renderFilterControls();
+          return;
+        }
+        const selBtn = e.target.closest('[data-device-select]');
+        if (selBtn) {
+          state.device = selBtn.dataset.deviceSelect;
+          state.offset = 0;
+          refreshAll();
+        }
+      });
+
+      $('device-pills').addEventListener('submit', (e) => {
+        const form = e.target.closest('[data-rename-form]');
+        if (!form) return;
+        e.preventDefault();
+        const id = form.dataset.renameForm;
+        const val = form.querySelector('.rename-input')?.value || '';
+        saveDeviceAlias(id, val).catch((err) => showToast(`Rename failed: ${err.message}`));
+      });
+
+      let sigTimer = null;
+      $('filter-sig').addEventListener('input', (e) => {
+        clearTimeout(sigTimer);
+        sigTimer = setTimeout(() => {
+          state.sig = e.target.value.trim();
+          state.offset = 0;
+          refreshAll();
+        }, 220);
+      });
+
+      $('filter-print').addEventListener('change', (e) => {
+        state.print = e.target.value;
+        state.offset = 0;
+        refreshAll();
+      });
+
+      $('filter-action').addEventListener('change', (e) => {
+        state.action = e.target.value;
+        state.offset = 0;
+        refreshAll();
+      });
+
+      $('reset-filters-btn').addEventListener('click', () => {
+        state.window = '7d';
+        state.device = '';
+        state.host = 'all';
+        state.sig = '';
+        state.print = '';
+        state.action = '';
+        state.onlySkips = 0;
+        state.bucketFrom = null;
+        state.bucketTo = null;
+        state.session = '';
+        state.offset = 0;
+        $('filter-sig').value = '';
+        refreshAll();
+      });
+
+      $('active-chips').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-clear-chip]');
+        if (!btn) return;
+        const what = btn.dataset.clearChip;
+        if (what === 'slice') {
+          state.bucketFrom = null;
+          state.bucketTo = null;
+        } else if (what === 'session') {
+          state.session = '';
+        } else if (what === 'sig') {
+          state.sig = '';
+          $('filter-sig').value = '';
+        }
+        state.offset = 0;
+        refreshAll();
+      });
+
+      // Timeline hover & click
+      const tlWrap = $('timeline-wrap');
+      const tlTip = $('timeline-tooltip');
+      $('timeline-svg').addEventListener('mousemove', (e) => {
+        const hit = e.target.closest('.timeline-bucket');
+        const timeline = state.summary?.timeline || [];
+        if (!hit || !timeline.length) {
+          tlTip.classList.remove('visible');
+          return;
+        }
+        const b = timeline[Number(hit.dataset.idx)];
+        if (!b) return;
+        const maxD = Math.max(num(b.maxDelayMs), num(b.maxHandoverMs), num(b.maxWorkMs), num(b.maxShownLateMs));
+        tlTip.innerHTML = `
+          <div class="mono" style="font-weight:700; margin-bottom:4px;">${esc(fmtShortTime(b.bucketTs))} – ${esc(fmtShortTime(b.bucketEndTs))}</div>
+          <div>Ops: <strong class="num">${fmtNum(b.episodes)}</strong> (${fmtNum(b.skippedEpisodes)} skipped)</div>
+          <div>Skips: <strong class="num ${sevClass(sevFromSkipsAndDelay(b.skips, 0))}">${fmtNum(b.skips)}</strong></div>
+          <div>Max Delay: <strong class="num ${sevClass(sevFromSkipsAndDelay(0, maxD))}">${maxD.toFixed(1)} ms</strong></div>
+        `;
+        const rect = tlWrap.getBoundingClientRect();
+        const x = Math.min(rect.width - 200, Math.max(8, e.clientX - rect.left + 12));
+        const y = Math.max(4, e.clientY - rect.top - 52);
+        tlTip.style.left = `${x}px`;
+        tlTip.style.top = `${y}px`;
+        tlTip.classList.add('visible');
+      });
+      $('timeline-svg').addEventListener('mouseleave', () => {
+        tlTip.classList.remove('visible');
+      });
+      $('timeline-svg').addEventListener('click', (e) => {
+        const hit = e.target.closest('.timeline-bucket');
+        if (!hit) return;
+        const b = (state.summary?.timeline || [])[Number(hit.dataset.idx)];
+        if (!b) return;
+        if (state.bucketFrom === Number(b.bucketTs)) {
+          state.bucketFrom = null;
+          state.bucketTo = null;
+        } else {
+          state.bucketFrom = Number(b.bucketTs);
+          state.bucketTo = Number(b.bucketEndTs);
+        }
+        state.offset = 0;
+        refreshAll();
+      });
+
+      // Tabs
+      document.querySelector('.tabs-nav').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-tab]');
+        if (!btn) return;
+        state.tab = btn.dataset.tab;
+        renderTabs();
+      });
+
+      $('ops-sort').addEventListener('change', (e) => {
+        state.sort = e.target.value;
+        state.offset = 0;
+        refreshAll();
+      });
+
+      // Delegated actions inside tab panels
+      document.addEventListener('click', (e) => {
+        const inspectEl = e.target.closest('[data-inspect-id]');
+        if (inspectEl) {
+          openInspector(inspectEl.dataset.inspectId);
+          return;
+        }
+        const sesCard = e.target.closest('[data-session-id]');
+        if (sesCard) {
+          state.session = sesCard.dataset.sessionId;
+          state.tab = 'operations';
+          state.offset = 0;
+          refreshAll();
+          return;
+        }
+        const pageBtn = e.target.closest('[data-page]');
+        if (pageBtn) {
+          if (pageBtn.dataset.page === 'next') state.offset += state.limit;
+          else state.offset = Math.max(0, state.offset - state.limit);
+          refreshAll();
+          return;
+        }
+        const renameDevModalBtn = e.target.closest('[data-rename-device-modal]');
+        if (renameDevModalBtn) {
+          const id = renameDevModalBtn.dataset.renameDeviceModal;
+          state.editingDeviceId = id;
+          renderFilterControls();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        const cliBtn = e.target.closest('#copy-cli-repro-btn');
+        if (cliBtn) {
+          copyText(cliBtn.dataset.cli, 'CLI Repro command copied ✓');
+          return;
+        }
+        const promptBtn = e.target.closest('#copy-agent-prompt-btn');
+        if (promptBtn) {
+          const id = promptBtn.dataset.epId;
+          apiFetch(`/api/episodes/${encodeURIComponent(id)}?format=md`)
+            .then((md) => copyText(md, 'Agent Prompt copied ✓'))
+            .catch((err) => showToast(`Copy failed: ${err.message}`));
+          return;
+        }
+      });
+
+      $('inspector-close-btn').addEventListener('click', closeInspector);
+      $('inspector-backdrop').addEventListener('click', (e) => {
+        if (e.target === $('inspector-backdrop')) closeInspector();
+      });
+      $('clear-modal').addEventListener('click', (e) => {
+        if (e.target === $('clear-modal')) closeClearModal();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeInspector();
+          closeClearModal();
+          if (state.editingDeviceId) {
+            state.editingDeviceId = null;
+            renderFilterControls();
+          }
+        }
+      });
+    }
+
+    // Boot
+    try {
+      const savedTheme = localStorage.getItem(THEME_KEY);
+      if (savedTheme === 'light' || savedTheme === 'dark') applyTheme(savedTheme);
+    } catch {}
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => {
+        if (state.summary) renderTimeline();
+      });
+      ro.observe($('timeline-wrap'));
+    }
+    bindEvents();
+    refreshAll();
+    setInterval(() => {
+      if (state.autoRefresh && !document.hidden) refreshAll();
+    }, 15000);
+  })();
+  </script>
+</body>
+</html>
