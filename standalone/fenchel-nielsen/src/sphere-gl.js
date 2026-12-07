@@ -589,16 +589,17 @@ export function traceSphereRibbonOnFace(pts, M, closed, halfAng, faceIdx, S, pat
   return traceLoadedRibbon(path, m, closed, halfAng, face, S, roundCaps);
 }
 
-/** Precompute dashed piece ribbons ONCE for antipodal glides on S^2. */
-function buildDashedRibbons(pts, dashAng, gapAng) {
+/** Precompute dashed piece ribbons ONCE for mirrors (open) or antipodal glides (closed) on S^2. */
+export function buildDashedRibbons(pts, dashAng, gapAng, closed = true) {
   if (!pts || pts.length < 2) return [];
   const m = pts.length;
+  const nSeg = closed ? m : m - 1;
   const dash = Math.max(1e-4, Number.isFinite(dashAng) ? dashAng : 0.04);
   const gap = Math.max(1e-4, Number.isFinite(gapAng) ? gapAng : 0.04);
   const period = dash + gap;
   const out = [];
   let dist = 0;
-  for (let i = 0; i < m; i++) {
+  for (let i = 0; i < nSeg; i++) {
     const a = pts[i], b = pts[(i + 1) % m];
     const segLen = 2 * Math.asin(Math.min(1, 0.5 * Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])));
     if (!(segLen > 1e-6)) continue;
@@ -1306,7 +1307,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
    * Bake the canonical (model-space, view = I3) spherical orbifold scene onto all 6 cubemap faces.
    * Precomputes canonical S^2 geometry ONCE outside the 6-face loop for ~15-25x faster baking.
    */
-  function bakeCubemap(targetTex, o, canonScene, faceSize, RpxRef) {
+  function bakeCubemap(targetTex, o, canonScene, faceSize, RpxRef, marksInTex = false) {
     ensureFaceCanvas(faceSize);
     const ctx = faceCtx;
     const S = faceSize;
@@ -1499,9 +1500,46 @@ export function createSphereCubemapPass(gl, emptyVao) {
       }
     }
 
-    // Mirrors, antipodal glides, and cone/corner marks are rendered crisply on the native-DPR 2D
-    // overlay canvas in disc.js / sphere-draw.js rather than baked into the 512x512 cubemap, so
-    // spherical marks stay sharp at any DPR and toggling marks requires zero cubemap rebake.
+    // When sphere motion blur is active (marksInTex === true), bake dashed mirrors, glides, and
+    // cone/corner marks into the cubemap so SO(3) / chart motion blur treats the entire spherical
+    // pattern uniformly in linear light without leaving sharp unblurred overlays on #c2. At rest
+    // (marksInTex === false), disc.js draws native-DPR marks crisply on #c2.
+    const mirrorRibbonsPre = [];
+    const glideRibbonsPre = [];
+    const coneMarksPre = [];
+    const mInkCol = o.mirrorInk || mirrorInk(dark, false);
+    const gInkCol = dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)';
+    const dashHalf = pxToHalfAng(1.35);
+    const markAngRad = Math.max(3.0, Math.min(7.5, markRadius(rRef * 0.72, MARK_UNIT))) / rRef;
+    if (marksInTex && !marksOff && canonScene) {
+      if (canonScene.segs && canonScene.segs.length) {
+        const dashA = 6 / rRef, gapA = 4 / rRef;
+        for (let i = 0; i < canonScene.segs.length; i++) {
+          const seg = canonScene.segs[i];
+          if (!Array.isArray(seg) || seg.length < 2) continue;
+          const parts = buildDashedRibbons(seg, dashA, gapA, false);
+          for (let j = 0; j < parts.length; j++) mirrorRibbonsPre.push(parts[j]);
+        }
+      }
+      if (canonScene.glides && canonScene.glides.length) {
+        const dashA = 3 / rRef, gapA = 4 / rRef;
+        for (let i = 0; i < canonScene.glides.length; i++) {
+          const g = canonScene.glides[i], pts = g.pts || g;
+          if (!Array.isArray(pts) || pts.length < 2) continue;
+          const parts = buildDashedRibbons(pts, dashA, gapA, true);
+          for (let j = 0; j < parts.length; j++) glideRibbonsPre.push(parts[j]);
+        }
+      }
+      if (canonScene.cones && canonScene.cones.length) {
+        const ordsS = o.orders || null;
+        for (let i = 0; i < canonScene.cones.length; i++) {
+          const c = canonScene.cones[i];
+          if (!c || !c.p) continue;
+          const ord = ordsS ? ordsS[c.f] : (c.order || 0);
+          coneMarksPre.push({ c, ord });
+        }
+      }
+    }
 
     const targets = [
       gl.TEXTURE_CUBE_MAP_POSITIVE_X,
@@ -1655,6 +1693,34 @@ export function createSphereCubemapPass(gl, emptyVao) {
         }
       }
 
+      // 4. Spherical dashed mirrors, antipodal glides, and cone/corner marks (only when motion blur is active)
+      if (mirrorRibbonsPre.length) {
+        const mP = new Path2D();
+        let hasMP = false;
+        for (let i = 0; i < mirrorRibbonsPre.length; i++) {
+          const b = mirrorRibbonsPre[i];
+          if (!capHitsFace(b.cx, b.cy, b.cz, b.boundAng, dashHalf, face)) continue;
+          if (traceLoadedRibbon(mP, loadRibbonWorld(b, null), false, dashHalf, face, S, false)) hasMP = true;
+        }
+        if (hasMP) { ctx.fillStyle = mInkCol; ctx.fill(mP); }
+      }
+      if (glideRibbonsPre.length) {
+        const gP = new Path2D();
+        let hasGP = false;
+        for (let i = 0; i < glideRibbonsPre.length; i++) {
+          const b = glideRibbonsPre[i];
+          if (!capHitsFace(b.cx, b.cy, b.cz, b.boundAng, dashHalf, face)) continue;
+          if (traceLoadedRibbon(gP, loadRibbonWorld(b, null), false, dashHalf, face, S, false)) hasGP = true;
+        }
+        if (hasGP) { ctx.fillStyle = gInkCol; ctx.fill(gP); }
+      }
+      if (coneMarksPre.length) {
+        for (let i = 0; i < coneMarksPre.length; i++) {
+          const cm = coneMarksPre[i];
+          drawFaceMark(ctx, cm.c, cm.ord, markAngRad, ink, ground, face, S);
+        }
+      }
+
       gl.texImage2D(targets[fi], 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, faceCanvas);
     }
 
@@ -1663,7 +1729,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     bakeCount++;
   }
 
-  function buildBakeKey(o, canonScene, faceSize, rBucket) {
+  function buildBakeKey(o, canonScene, faceSize, rBucket, marksInTex) {
     const selStr = o.sel && o.sel.cones && o.sel.cones.size ? [...o.sel.cones].sort((a, b) => a - b).join(',') : '';
     const colStr = Array.isArray(o.colors) ? o.colors.join(',') : '';
     const collarSig = o.collar ? o.collar.map((c) => {
@@ -1673,6 +1739,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     }).join('|') : '';
     const weaveKey = o.sphereWeave ? `w${o.sphereWeave.bands ? o.sphereWeave.bands.length : 0}:${o.woven ? 1 : 0}` : '';
     const commaKey = o.sphereCommas ? `c${o.sphereCommas.count || 0}:${o.sphereCommas.size ? o.sphereCommas.size.toFixed(4) : ''}:${o.sphereCommas.key || ''}` : '';
+    const marksKey = marksInTex ? `m1:${o.mirrorInk || ''}:${Array.isArray(o.orders) ? o.orders.join(',') : ''}` : 'm0';
     return [
       canonScene ? canonScene.key : '',
       faceSize,
@@ -1687,6 +1754,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
       collarSig,
       weaveKey,
       commaKey,
+      marksKey,
     ].join('#');
   }
 
@@ -1706,32 +1774,40 @@ export function createSphereCubemapPass(gl, emptyVao) {
     // and interactive wheel zooming reuse the exact same mipmapped cubemap in 0.0 ms!
     const refBase = RpxBase > 0 ? RpxBase : G.RpxBase;
     const rBucket = Math.max(80, Math.round(refBase / 24) * 24);
-    const key = buildBakeKey(o, canonScene, faceSize, rBucket);
+    const hasMotion = !!(motion && motion.kind === 'S' && (motion.omega || motion.peirceVel) && motion.open > 0);
+    const omega = hasMotion && motion.omega ? motion.omega : null;
+    const peirceVel = hasMotion && motion.peirceVel ? motion.peirceVel : null;
+    const frameT = (motion && motion.frameT > 0) ? motion.frameT : (1 / 60);
+    const tentT = hasMotion ? (motion.open > 1.25 * frameT ? 0.5 * motion.open : motion.open) : 0;
+    const globeTravelPx = (chartId === 0 && omega) ? omega.radPerSec * tentT * Rpx : 0;
+    const globePlan = (chartId === 0 && hasMotion && omega) ? chooseSphereBlurPlan(globeTravelPx, { lowTier }) : { passes: 0, n1: 0, n2: 0, effective: 1 };
+    const chartTravel = chartId !== 0
+      ? ((omega ? omega.radPerSec * tentT * G.originScale : 0) + ((chartId === 2 && peirceVel) ? Math.hypot(peirceVel[0], peirceVel[1]) * tentT * G.S : 0))
+      : 0;
+    const wantChartBlur = chartId !== 0 && hasMotion && chartTravel >= 0.45;
+    const blurActiveNow = chartId === 0 ? globePlan.passes === 2 : wantChartBlur;
+    const marksInTex = o.marks !== false && blurActiveNow;
+    const key = buildBakeKey(o, canonScene, faceSize, rBucket, marksInTex);
     const maxCache = isPhone ? 3 : 6;
     const acq = acquireCubeTex(key, faceSize, maxCache);
     const cubeTex = acq.tex;
     if (acq.hit) {
       cacheHits++;
     } else {
-      bakeCubemap(cubeTex, o, canonScene, faceSize, rBucket);
+      bakeCubemap(cubeTex, o, canonScene, faceSize, rBucket, marksInTex);
     }
 
     const dark = !!o.dark;
     const hiTintLin = rgbToLin(parseHexRgb(dark ? '#20302d' : '#fbfefd'));
     const rimColLin = rgbToLin(parseHexRgb(dark ? '#5d6b68' : '#7d8a87'));
     const cyUp = H - cy;
+    const maxTmpSide = (lowTier || isPhone) ? 768 : 1024;
 
     // Pre-warm motion PSOs & tmpFbo once on first static sphere load to eliminate 50+ ms first-drag stall on Metal.
     if (!warmed) {
-      const sideWarm = Math.min(768, Math.max(192, Math.round(Math.min(wPx, hPx) * (lowTier ? 0.72 : 0.90))));
+      const sideWarm = Math.min(maxTmpSide, Math.max(192, Math.round(Math.min(wPx, hPx) * (lowTier ? 0.72 : 0.90))));
       warmMotionPipelines(sideWarm, cubeTex, W, H, wPx, hPx, cx, cyUp, Rpx, dpr);
     }
-
-    const hasMotion = !!(motion && motion.kind === 'S' && (motion.omega || motion.peirceVel) && motion.open > 0);
-    const omega = hasMotion && motion.omega ? motion.omega : null;
-    const peirceVel = hasMotion && motion.peirceVel ? motion.peirceVel : null;
-    const frameT = (motion && motion.frameT > 0) ? motion.frameT : (1 / 60);
-    const tentT = hasMotion ? (motion.open > 1.25 * frameT ? 0.5 * motion.open : motion.open) : 0;
 
     const viewT = transpSO3(viewS);
     toColMajor3(viewT, viewTMat);
@@ -1744,14 +1820,13 @@ export function createSphereCubemapPass(gl, emptyVao) {
 
     // 3D Globe (chartId === 0): coprime 2-pass SO(3) tent blur when moving, else 4x RGSSAA with tight 12-gon mesh
     if (chartId === 0) {
-      const travelPx = omega ? omega.radPerSec * tentT * Rpx : 0;
-      const plan = hasMotion && omega ? chooseSphereBlurPlan(travelPx, { lowTier }) : { passes: 0, n1: 0, n2: 0, effective: 1 };
+      const plan = globePlan;
       // Circumscribed regular 12-gon radius: R / cos(pi/12) + 3 px AA margin
       const meshR = (Rpx + 3.0) * 1.036;
       const useMesh = meshR < 0.88 * Math.hypot(W, H) ? 1 : 0;
 
       if (plan.passes === 2) {
-        const side = Math.min(768, Math.max(192, Math.round(Math.min(wPx, hPx) * (lowTier ? 0.72 : 0.90))));
+        const side = Math.min(maxTmpSide, Math.max(192, Math.round(Math.min(wPx, hPx) * (lowTier ? 0.72 : 0.90))));
         ensureTmpFbo(side);
         const T = tentT;
 
@@ -1868,10 +1943,6 @@ export function createSphereCubemapPass(gl, emptyVao) {
     // Stereographic (chartId === 1) & Peirce Quincuncial (chartId === 2) — lazily compile chart shaders on first use
     const lut = chartId === 2 ? ensurePeirceLut() : null;
     if (!ensureChartProgs(cubeTex, W, H, wPx, hPx, cx, cyUp, G.S)) return null;
-    const rotTravel = omega ? omega.radPerSec * tentT * G.originScale : 0;
-    const panTravel = (chartId === 2 && peirceVel) ? Math.hypot(peirceVel[0], peirceVel[1]) * tentT * G.S : 0;
-    const chartTravel = rotTravel + panTravel;
-    const wantChartBlur = hasMotion && chartTravel >= 0.45;
 
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);

@@ -165,7 +165,7 @@ export function spikeOf(order, R) {
 /** An open neck of radius rho on a ball of radius R, the cut standing open: where its rim and its foot are. */
 export function neckOf(rho, R) {
   const x = R <= 1.64 + 1e-9 ? Math.sqrt(R * R + Q2) : R + 0.146;
-  const flare = R <= 1.64 + 1e-9 ? 0.3 * R : Math.max(0.2, 0.3 * 1.64 * (1.64 / R) * (1.64 / R));
+  const flare = R <= 1.04 + 1e-9 ? 0.3 * R : Math.max(0.16, 0.3 * 1.04 * (1.04 / R) * (1.04 / R));
   const rb = Math.min(0.93 * R, rho + flare), zb = Math.sqrt(R * R - rb * rb);
   return { x, zb, thB: Math.acos(zb / R), delta: x - zb };
 }
@@ -278,23 +278,44 @@ function placeHomes(view, cuts, p) {
  */
 function relax(home, feet, mob, wall = null) {
   const n = home.length, P = home.slice();
-  for (let it = 0; it < 120; it++) {
+  const dx = new Float64Array(n), dy = new Float64Array(n), dz = new Float64Array(n);
+  for (let it = 0; it < 180; it++) {
     let worst = 0;
+    dx.fill(0); dy.fill(0); dz.fill(0);
     if (wall) for (let i = 0; i < n; i++) {
       if (!mob[i]) continue;
-      const th = ang(P[i], wall.u), lim = wall.inside[i] ? Math.max(0, wall.alpha - feet[i] - CAP_IN) : Math.min(Math.PI, wall.alpha + feet[i] + CAP_OUT);
-      if (wall.inside[i] ? th > lim + 1e-10 : th < lim - 1e-10) { P[i] = away(P[i], wall.u, lim - th); worst = Math.max(worst, Math.abs(lim - th)); }
+      const a = P[i], th = ang(a, wall.u), lim = wall.inside[i] ? Math.max(0, wall.alpha - feet[i] - CAP_IN) : Math.min(Math.PI, wall.alpha + feet[i] + CAP_OUT);
+      if (wall.inside[i] ? th > lim + 1e-10 : th < lim - 1e-10) {
+        const step = lim - th;
+        const k = V.cross(wall.u, a), kl = len3(k);
+        const ax = kl < 1e-9 ? perp(a) : V.scale(k, 1 / kl);
+        const tw = V.cross(ax, a);
+        dx[i] += tw[0] * step; dy[i] += tw[1] * step; dz[i] += tw[2] * step;
+        worst = Math.max(worst, Math.abs(step));
+      }
     }
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       if (!mob[i] && !mob[j]) continue;
-      const lack = feet[i] + feet[j] + PAD - ang(P[i], P[j]);
+      const a = P[i], b = P[j], lack = feet[i] + feet[j] + PAD - ang(a, b);
       if (lack <= 1e-10) continue;
-      const a = P[i], b = P[j], si = mob[i] / (mob[i] + mob[j]);
-      if (si > 0) P[i] = away(a, b, lack * si);
-      if (si < 1) P[j] = away(b, a, lack * (1 - si));
+      const si = mob[i] / (mob[i] + mob[j]);
+      const k = V.cross(b, a), kl = len3(k);
+      const ax = kl < 1e-9 ? perp(a) : V.scale(k, 1 / kl);
+      const ta = V.cross(ax, a), tb = kl < 1e-9 ? V.scale(ta, -1) : V.cross(b, ax);
+      if (si > 0) { const s = lack * si; dx[i] += ta[0] * s; dy[i] += ta[1] * s; dz[i] += ta[2] * s; }
+      if (si < 1) { const s = lack * (1 - si); dx[j] += tb[0] * s; dy[j] += tb[1] * s; dz[j] += tb[2] * s; }
       worst = Math.max(worst, lack);
     }
     if (worst < 1e-9) break;
+    for (let i = 0; i < n; i++) {
+      if (!mob[i]) continue;
+      const a = P[i], dot = dx[i] * a[0] + dy[i] * a[1] + dz[i] * a[2];
+      const tx = dx[i] - dot * a[0], ty = dy[i] - dot * a[1], tz = dz[i] - dot * a[2];
+      const mag = Math.hypot(tx, ty, tz);
+      if (mag <= 1e-12) continue;
+      const alpha = Math.min(0.45, 0.65 * mag), cs = Math.cos(alpha), sn = Math.sin(alpha) / mag;
+      P[i] = V.norm([a[0] * cs + tx * sn, a[1] * cs + ty * sn, a[2] * cs + tz * sn]);
+    }
   }
   return P;
 }

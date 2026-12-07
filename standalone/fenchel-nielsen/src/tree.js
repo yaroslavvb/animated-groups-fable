@@ -1536,6 +1536,7 @@ export function coshGap(H, M, zmax = Infinity, shmax = 0) {
 }
 
 const _tnSeenPool = [];
+let _zLimFrontBuf = new Float64Array(16);
 /**
  * The tiles that MEET the disc of radius R round the picture's centre (walking from the tile `from`, default: the one
  * under the centre). Unlike tilesWithin, which goes by where a tile's centre lies, this misses none however long the
@@ -1568,7 +1569,8 @@ export function tilesNear(geo, R, { from = null, max = 60000, dirCull = null, uh
     }
   }
   const hc = geo.hc, nb = geo.nb, Ci = geo.Ci, nY = hc.length;
-  const zLimFront = new Float64Array(nY);
+  if (_zLimFrontBuf.length < nY) _zLimFrontBuf = new Float64Array(nY);
+  const zLimFront = _zLimFrontBuf;
   for (let y = 0; y < nY; y++) {
     const H = hc[y];
     zLimFront[y] = H.maxCoshR !== undefined ? (zFront * H.maxCoshR + shFront * H.maxSinhR) * (1 + 1e-9) : Infinity;
@@ -1628,6 +1630,12 @@ export function tilesNear(geo, R, { from = null, max = 60000, dirCull = null, uh
           const den = cz - ryU;
           if (den > uMaxDen || rx < uXMin * den - uSh || rx > uXMax * den + uSh) continue;
         }
+        if (!haveXY) {
+          cx = a0 * b2 + a1 * b5 + a2 * b8;
+          cy = a3 * b2 + a4 * b5 + a5 * b8;
+        }
+        const sl = 4e-13 * cz * cz;
+        if (!seen.addXYZ(ry, r.par, cx, cy, cz, sl > 1e-6 ? sl : 1e-6)) continue;
         const b0 = b[0], b1 = b[1], b3 = b[3], b4 = b[4], b6 = b[6], b7 = b[7];
         const m6 = a6 * b0 + a7 * b3 + a8 * b6;
         const m7 = a6 * b1 + a7 * b4 + a8 * b7;
@@ -1640,12 +1648,6 @@ export function tilesNear(geo, R, { from = null, max = 60000, dirCull = null, uh
         } else if (!coshGapLe(H, m6, m7, cz, localZmax, shLoc)) {
           continue;
         }
-        if (!haveXY) {
-          cx = a0 * b2 + a1 * b5 + a2 * b8;
-          cy = a3 * b2 + a4 * b5 + a5 * b8;
-        }
-        const sl = 4e-13 * cz * cz;
-        if (!seen.addXYZ(ry, r.par, cx, cy, cz, sl > 1e-6 ? sl : 1e-6)) continue;
         const m0 = a0 * b0 + a1 * b3 + a2 * b6;
         const m1 = a0 * b1 + a1 * b4 + a2 * b7;
         const m3 = a3 * b0 + a4 * b3 + a5 * b6;

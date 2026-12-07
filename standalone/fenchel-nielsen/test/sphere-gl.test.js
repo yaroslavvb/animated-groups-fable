@@ -9,6 +9,7 @@ import {
   sphereDeltaOmega,
   chooseSphereBlurPlan,
   traceSphereRibbonOnFace,
+  buildDashedRibbons,
 } from '../src/sphere-gl.js';
 import { makeModel, parseSignature } from '../src/model.js';
 import { collarsSphere, sceneSphere } from '../src/sphere.js';
@@ -149,4 +150,39 @@ test('sphere-gl: straddling cubemap ribbons never clobber scratch buffers and pr
   assert.equal(Math.sign(signedArea(pId[0])), Math.sign(signedArea(pRefl[0])), 'outer rail winding must match under reflection');
   assert.equal(Math.sign(signedArea(pId[1])), Math.sign(signedArea(pRefl[1])), 'inner rail winding must match under reflection');
   assert.equal(Math.sign(signedArea(pId[0])), -Math.sign(signedArea(pId[1])), 'outer & inner rails must oppose to carve ring hole');
+});
+
+test('sphere-gl: buildDashedRibbons emits open mirror dashes without wraparound and traces cleanly onto cubemap faces', () => {
+  const m = makeModel(parseSignature('*432'));
+  const sc = sceneSphere(m.st);
+  assert.ok(sc.segs && sc.segs.length > 0, 'expected *432 mirror segments');
+  const openSeg = sc.segs[0];
+  const dashes = buildDashedRibbons(openSeg, 0.03, 0.02, false);
+  assert.ok(dashes.length >= 2, 'open mirror segment splits into multiple dashes');
+  // Every dash must remain bounded near the original open arc (never emit a closing chord connecting last -> first)
+  const pStart = openSeg[0], pEnd = openSeg[openSeg.length - 1];
+  const chord = Math.hypot(pStart[0] - pEnd[0], pStart[1] - pEnd[1], pStart[2] - pEnd[2]);
+  assert.ok(chord > 0.1, 'open mirror arc endpoints are separated');
+  for (const d of dashes) {
+    assert.ok(d.boundAng < 0.08, `dash angular bound=${d.boundAng} must stay small (no wraparound chord)`);
+  }
+  // Verify cubemap tracing of open mirror dashes stays finite with no cross-face slash
+  let drewAny = false;
+  for (let faceIdx = 0; faceIdx < 6; faceIdx++) {
+    const polys = [];
+    let cur = null;
+    const path = {
+      moveTo(x, y) { cur = [[x, y]]; polys.push(cur); },
+      lineTo(x, y) { if (cur) cur.push([x, y]); },
+      closePath() { cur = null; },
+    };
+    if (traceSphereRibbonOnFace(openSeg, null, false, 0.006, faceIdx, 512, path, false)) drewAny = true;
+    for (const poly of polys) {
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i], b = poly[(i + 1) % poly.length];
+        assert.ok(Number.isFinite(a[0] + a[1]) && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1200);
+      }
+    }
+  }
+  assert.ok(drewAny, 'open mirror arc traced onto at least one cubemap face');
 });

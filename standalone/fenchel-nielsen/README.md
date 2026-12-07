@@ -10,6 +10,8 @@ points, or Voronoi chainmail) is not moved by a cut and not broken by a slider.
 - **Builds on:** [Two features, two handles](https://spacesheep.dev/@yaroslavvb/two-features-two-handles) (one pair at a
   time, all five kinds of feature), the [Fenchel–Nielsen orbifold explorer](https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen.html)
   (random carvings, Reshuffle) and the Voronoi chainmail of [PQRS weaves](https://spacesheep.dev/@yaroslavvb/pqrs-weaves).
+- **Quality guidelines & perceptual audit:** [QUALITY_GUIDELINES.md](QUALITY_GUIDELINES.md) — root-cause post-mortem,
+  5 mandatory quality gates, and `node tools/perceptual-audit.mjs --analytic --live --telemetry`.
 
 ## The ask (Sat 28 Nov 2026, 23:23, session `b28002b1`)
 

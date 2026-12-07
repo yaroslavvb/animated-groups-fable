@@ -437,7 +437,63 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   /** For the checks: the names as last drawn. */
   /** What the last picture marked (for the checks): { n: { order: how many shapes }, big: { order: the largest, { x, y, r, ang } in CSS px }, dots }. */
   let markStats = { n: {}, big: {}, dots: 0 };
-  D.marks = () => markStats;
+  let pendingMarkStats = null;
+  function computeMarkStatsFromArgs(a) {
+    const out = { n: {}, big: {}, dots: 0 };
+    const { conesShown, ords, markFrames, hypK, isDisc, isUhp, G, W, cx, cy, Rpx, scaleE, chart, uhpAngle, mu, big, over } = a;
+    const unitOf = (c) => (mu && mu[c.f]) || MARK_UNIT;
+    const rMin = 0.9;
+    const _p = [0, 0, 0];
+    for (let i = 0; i < conesShown.length; i++) {
+      const c = conesShown[i];
+      if (c.port && !c.corner) continue;
+      if (c.corner && !(ords && marked(ords[c.f]))) continue;
+      if (over && !(big && big.has(c.f))) continue;
+      let px, py, k;
+      if (!hypK) { px = cx + scaleE * c.p[0]; py = cy - scaleE * c.p[1]; k = scaleE; }
+      else if (isDisc) { k = Rpx / (1 + c.p[2]); px = cx + k * c.p[0]; py = cy - k * c.p[1]; }
+      else { projectInto(G, c.p, _p); px = _p[0]; py = _p[1]; k = _p[2]; }
+      if (isUhp && (px < -20 || px > W + 20 || py < -20 || py > G.y0 + 20)) continue;
+      if (big && big.has(c.f)) {
+        const R2 = Math.max(1.6, Math.min(8.5, 1.3 * unitOf(c) * k));
+        const ord = ords ? ords[c.f] : 0;
+        if (!marked(ord) || R2 < 1.6 || (!c.T && !(isRingOrder(ord) && R2 >= MARK_BADGE_R))) {
+          out.dots++;
+        } else {
+          const ang = (isRingOrder(ord) && R2 >= MARK_BADGE_R)
+            ? 0
+            : (hypK ? markAngleChart(chart, uhpAngle, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p) : markAngle(false, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p));
+          out.n[ord] = (out.n[ord] || 0) + 1;
+          if (!out.big[ord] || R2 > out.big[ord].r + 1e-9) out.big[ord] = { x: px, y: py, r: R2, ang, corner: !!c.corner };
+        }
+        continue;
+      }
+      const r = markRadius(k, unitOf(c));
+      if (r < rMin) continue;
+      const rr = big ? r * 0.8 : r;
+      const ord = ords ? ords[c.f] : 0;
+      if (isRingOrder(ord) && rr >= MARK_BADGE_R) {
+        out.n[ord] = (out.n[ord] || 0) + 1;
+        if (!out.big[ord] || rr > out.big[ord].r + 1e-9) out.big[ord] = { x: px, y: py, r: rr, ang: 0, corner: !!c.corner };
+        continue;
+      }
+      if (!marked(ord) || rr < 1.6 || !c.T) {
+        out.dots++;
+      } else {
+        const ang = hypK ? markAngleChart(chart, uhpAngle, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p) : markAngle(false, c.T, c.corner ? null : markFrames && markFrames[c.f], c.p);
+        out.n[ord] = (out.n[ord] || 0) + 1;
+        if (!out.big[ord] || rr > out.big[ord].r + 1e-9) out.big[ord] = { x: px, y: py, r: rr, ang, corner: !!c.corner };
+      }
+    }
+    return out;
+  }
+  D.marks = () => {
+    if (pendingMarkStats) {
+      markStats = computeMarkStatsFromArgs(pendingMarkStats);
+      pendingMarkStats = null;
+    }
+    return markStats;
+  };
   /**
    * What of the group's marks the last picture was handed to draw (for the checks; WebGL2 and the 2D path draw from
    * the same lists): { off: the marks' key is off, cones: points with a mark, mirrors, crosses: lines of crosscaps,
@@ -651,7 +707,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500)
         );
         const drewSphereGL = chainGL.renderSphere({
-          o: { ...o, ground, edge, ink },
+          o: { ...o, ground, edge, ink, mirrorInk: o.mirrorInk || mirrorInk(dark, false) },
           canonScene: o.sphereCanonScene,
           viewS,
           W,
@@ -672,6 +728,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           const refSc = scS && scS.cones && scS.cones.length ? scS : o.sphereCanonScene;
           const useViewOnRef = refSc === o.sphereCanonScene;
           shownRef = { off: marksOff, cones: marksOff ? null : refSc.cones, lines: null, segs: marksOff ? null : refSc.segs, glides: marksOff ? null : refSc.glides, ideal: null };
+          pendingMarkStats = null;
           markStats = { n: {}, big: {}, dots: 0 };
           const G = D.sphereChart === 'globe' ? null : sphereGeom();
           if (!marksOff && !o.motion && refSc.cones) {
@@ -763,7 +820,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             commaStats.plain = 0;
           }
           const hasNamesS = !!(o.names && o.names.some(Boolean));
-          if (marksOff && !hasNamesS) {
+          const sphereBlurActive = !!(chainGL.blurInfo && chainGL.blurInfo().blurActive);
+          const skipMarksDraw = marksOff || sphereBlurActive;
+          if (skipMarksDraw && !hasNamesS) {
             const sRimKey = `SGL|${W}|${H}|${dpr}`;
             if (c2RimKey !== sRimKey) {
               baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -776,7 +835,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
           baseCtx.clearRect(0, 0, W, H);
           ctx = baseCtx;
-          if (!marksOff) {
+          if (!skipMarksDraw) {
             if (D.sphereChart === 'globe') {
               ctx.save();
               ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, TAU); ctx.clip();
@@ -1617,6 +1676,29 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     }
 
     const hasRingOrder = !!(o.orders && o.orders.some(isRingOrder)) && conesShown.length > 0;
+    if (usedGL && glDrewCones) {
+      pendingMarkStats = {
+        conesShown,
+        ords: o.orders || null,
+        markFrames: (o.commas && o.commas.frames) || null,
+        hypK: o.kind === 'H',
+        isDisc,
+        isUhp,
+        G,
+        W,
+        cx,
+        cy,
+        Rpx,
+        scaleE: D.scaleE,
+        chart,
+        uhpAngle,
+        mu: o.markUnit || null,
+        big: o.mark || null,
+        over,
+      };
+    } else {
+      pendingMarkStats = null;
+    }
     // #c2 overlay fast path: when WebGL2 already drew ribbons + cones and there are no dynamic 2D overlays,
     // keep the static outer rim cached on #c2 without clearRect or 2D Skia rasterization.
     // (with the marks off there are no cone points for WebGL2 to draw: the same path while it blurs)

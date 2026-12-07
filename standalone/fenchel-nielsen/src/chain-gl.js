@@ -1435,6 +1435,65 @@ void main() {
 /** The half-plane's and the Klein disc's blur shader, as it is compiled (for the tests). */
 export const FLOW_CHART_SHADER = FLOW_CHART_FS;
 
+/** Pure shutter-plan solver for 1-pass / 2-pass / coprime-tent GPU motion blur (exported for unit tests). */
+export function resolveBlurPlan(motion, travelPx, {
+  kTaps = 12,
+  kPasses = 2,
+  adaptive = false,
+  allowTent = true,
+} = {}) {
+  const frameT = (motion && motion.frameT) || (1 / 60);
+  const open = motion.open;
+  const onePass = motion.passes === 1 || kPasses === 1;
+  // On 2D periodic Euclidean patterns (442, 4*2, 2222, ...), integrating past ~0.45 of the shortest
+  // lattice cell period causes sinc^2(k . v * T / 2) to annihilate perpendicular grid edges while
+  // leaving diagonal k . v ~= 0 modes sharp, collapsing the Voronoi grid into 1D diagonal stripes.
+  let minLatPx = 0;
+  if (motion.kind === 'E' && motion.lattice && motion.lattice.mode === 2 && motion.lattice.e1) {
+    const l1 = Math.hypot(motion.lattice.e1[0], motion.lattice.e1[1]);
+    const l2 = motion.lattice.e2 ? Math.hypot(motion.lattice.e2[0], motion.lattice.e2[1]) : l1;
+    minLatPx = Math.min(l1, l2);
+  }
+  if (onePass) {
+    let openEff = open;
+    let effTravel = travelPx;
+    if (minLatPx > 4 && effTravel > 0.36 * minLatPx) {
+      const cap = 0.36 * minLatPx;
+      openEff = open * (cap / effTravel);
+      effTravel = cap;
+    }
+    const cap = Math.max(4, Math.min(12, Math.min(kTaps, motion.taps || 8)));
+    const taps = (adaptive && effTravel > 0) ? Math.max(4, Math.min(cap, Math.ceil(effTravel * 1.1))) : cap;
+    return { passes: 1, taps1: taps, taps2: 0, jitter: motion.jitter !== false, tent: false, openEff };
+  }
+  const baseCap = Math.max(4, Math.min(16, Math.min(kTaps, motion.taps || (open > 1.5 * frameT ? 12 : 12))));
+  const useTent = !!(motion.tent && allowTent);
+  if (useTent) {
+    // Coprime 2-pass convolution: Pass 1 [-0.5*T, +0.5*T] (n1) * Pass 2 [0, T] (n2 = n1 + 1)
+    // Under default shutter=2, open = 2*frameT so T = 0.5*open = 1 frameT -> total tent support is 2*T = open
+    // with FWHM = 1 frameT (exact partition of unity across consecutive 60 Hz frames, zero multi-imprint ghosting!).
+    let tentT = open > 1.25 * frameT ? 0.5 * open : open;
+    let tentTravel = travelPx * (tentT / Math.max(1e-6, open));
+    if (minLatPx > 4 && tentTravel > 0.22 * minLatPx) {
+      const capTravel = 0.22 * minLatPx;
+      tentT *= capTravel / tentTravel;
+      tentTravel = capTravel;
+    }
+    let want1 = 5;
+    if (tentTravel >= 18) want1 = 11;
+    else if (tentTravel >= 9) want1 = 9;
+    else if (tentTravel >= 4) want1 = 7;
+    const n1 = Math.max(4, Math.min(baseCap, want1));
+    const n2 = Math.min(16, n1 + 1);
+    return { passes: 2, taps1: n1, taps2: n2, jitter: false, tent: true, tentT };
+  }
+  if (!adaptive) return { passes: 2, taps1: baseCap, taps2: baseCap, jitter: false, tent: false };
+  const taps1 = Math.max(4, Math.min(baseCap, Math.ceil(travelPx * 1.25)));
+  const stepPx = travelPx / taps1;
+  const taps2 = Math.max(2, Math.min(taps1, Math.ceil(stepPx * 2.0)));
+  return { passes: 2, taps1, taps2, jitter: false, tent: false };
+}
+
 function srgbChanToLin(c) {
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
@@ -2242,39 +2301,13 @@ export function createChainGL(overlayCanvas) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  function resolveBlurPlan(motion, travelPx) {
-    const frameT = motion.frameT || (1 / 60);
-    const open = motion.open;
-    const kTaps = knob('chain.blurTaps') || 12;
-    const kPasses = knob('chain.blurPasses') || 2;
-    const onePass = motion.passes === 1 || kPasses === 1;
-    const adaptive = !!flag('blur.adaptiveTaps') && travelPx > 0;
-    if (onePass) {
-      const cap = Math.max(4, Math.min(12, Math.min(kTaps, motion.taps || 8)));
-      const taps = adaptive ? Math.max(4, Math.min(cap, Math.ceil(travelPx * 1.1))) : cap;
-      return { passes: 1, taps1: taps, taps2: 0, jitter: motion.jitter !== false, tent: false };
-    }
-    const baseCap = Math.max(4, Math.min(16, Math.min(kTaps, motion.taps || (open > 1.5 * frameT ? 12 : 12))));
-    const useTent = !!(motion.tent && flag('blur.tent'));
-    if (useTent) {
-      // Coprime 2-pass convolution: Pass 1 [-0.5*T, +0.5*T] (n1) * Pass 2 [0, T] (n2 = n1 + 1)
-      // Under default shutter=2, open = 2*frameT so T = 0.5*open = 1 frameT -> total tent support is 2*T = open
-      // with FWHM = 1 frameT (exact partition of unity across consecutive 60 Hz frames, zero multi-imprint ghosting!).
-      const tentT = open > 1.25 * frameT ? 0.5 * open : open;
-      const tentTravel = travelPx * (tentT / Math.max(1e-6, open));
-      let want1 = 5;
-      if (tentTravel >= 18) want1 = 11;
-      else if (tentTravel >= 9) want1 = 9;
-      else if (tentTravel >= 4) want1 = 7;
-      const n1 = Math.max(4, Math.min(baseCap, want1));
-      const n2 = Math.min(16, n1 + 1);
-      return { passes: 2, taps1: n1, taps2: n2, jitter: false, tent: true, tentT };
-    }
-    if (!adaptive) return { passes: 2, taps1: baseCap, taps2: baseCap, jitter: false, tent: false };
-    const taps1 = Math.max(4, Math.min(baseCap, Math.ceil(travelPx * 1.25)));
-    const stepPx = travelPx / taps1;
-    const taps2 = Math.max(2, Math.min(taps1, Math.ceil(stepPx * 2.0)));
-    return { passes: 2, taps1, taps2, jitter: false, tent: false };
+  function blurPlanFor(motion, travelPx) {
+    return resolveBlurPlan(motion, travelPx, {
+      kTaps: knob('chain.blurTaps') || 12,
+      kPasses: knob('chain.blurPasses') || 2,
+      adaptive: !!flag('blur.adaptiveTaps') && travelPx > 0,
+      allowTent: !!flag('blur.tent'),
+    });
   }
 
   function applyChartBlur({ G, gW, gH, dstW, dstH, motion, travelPx = 0, reprojPsu = null, srcRect = null }) {
@@ -2282,10 +2315,10 @@ export function createChainGL(overlayCanvas) {
     if (!flowChartP || !s || !s.sharpTex || !s.tmpTex || !motion || !(motion.open > 0)) return false;
     const open = motion.open;
     const srcLinear = s.sharpSrgb ? 1 : 0;
-    const plan = resolveBlurPlan(motion, travelPx);
+    const plan = blurPlanFor(motion, travelPx);
     if (plan.passes === 1) {
       runChartBlurPass(s.sharpTex, null, dstW, dstH, {
-        G, gW, gH, motion, tau0: 0, tau1: open, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: 0, jit: plan.jitter, reprojPsu, srcRect,
+        G, gW, gH, motion, tau0: 0, tau1: plan.openEff || open, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: 0, jit: plan.jitter, reprojPsu, srcRect,
       });
       gl.bindVertexArray(null);
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -2321,11 +2354,11 @@ export function createChainGL(overlayCanvas) {
     if (!s || !s.sharpTex || !s.tmpTex || !motion || !(motion.open > 0)) return false;
     const open = motion.open;
     const srcLinear = s.sharpSrgb ? 1 : 0;
-    const plan = resolveBlurPlan(motion, travelPx);
+    const plan = blurPlanFor(motion, travelPx);
     const runPass = isEuclid ? runFastPlaneBlurPass : runFastDiscBlurPass;
     if (plan.passes === 1) {
       runPass(s.sharpTex, null, dstW, dstH, {
-        G, gW, gH, scalePx, motion, tau0: 0, tau1: open, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: 0, jit: plan.jitter, reprojPsu, srcRect,
+        G, gW, gH, scalePx, motion, tau0: 0, tau1: plan.openEff || open, taps: plan.taps1, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: 0, jit: plan.jitter, reprojPsu, srcRect,
       });
       gl.bindVertexArray(null);
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -3206,7 +3239,7 @@ export function createChainGL(overlayCanvas) {
       cones, mark, ink, mirrorInk, funnels, orders, frames, markUnit,
       lines, segs, glides, ideal, weave, woven, gap, levelGap, commas,
       scaleE, zoom, lod, sceneR, useBlur, travel,
-      drawGround: true, drawCones: useBlur, drawLines: true, useCull,
+      drawGround: true, drawCones: true, drawLines: true, useCull,
     });
     lastDrewCones = sceneRes.drewCones;
     lastDrewLines = sceneRes.drewLines;
@@ -4641,6 +4674,8 @@ export function createChainGL(overlayCanvas) {
           projectInto(G, b, _pB);
           let ax = _pA[0], ay = _pA[1], bx = _pB[0], by = _pB[1];
           if (!Number.isFinite(ax + ay + bx + by)) continue;
+          if (useCull && Math.abs(ax - bx) < 0.35 && Math.abs(ay - by) < 0.35) continue;
+          if (useCull && !hasAtInf && ((ax < -24 && bx < -24) || (ax > W + 24 && bx > W + 24))) continue;
           if (isUhp && Math.abs(n2 - n1) <= 1e-4 && (ay < -2000 || by < -2000)) {
             if (ay < -20 && by < -20) continue;
             if (ay < -20) {
@@ -4965,7 +5000,7 @@ export function createChainGL(overlayCanvas) {
       }
     }
 
-    const plan = resolveBlurPlan(motion, travel);
+    const plan = blurPlanFor(motion, travel);
     const srcFlipY = opts.srcFlipY ? 1 : 0;
     const srcLinear = opts.srcLinear === undefined ? 1 : (opts.srcLinear ? 1 : 0);
     const dstLinear = opts.dstLinear ? 1 : 0;
@@ -4975,7 +5010,7 @@ export function createChainGL(overlayCanvas) {
 
     if (plan.passes === 1) {
       runPass(srcTex, dstFbo || null, dstW, dstH, {
-        G, gW: W, gH: H, scalePx, motion, tau0: 0, tau1: motion.open, taps: plan.taps1,
+        G, gW: W, gH: H, scalePx, motion, tau0: 0, tau1: plan.openEff || motion.open, taps: plan.taps1,
         srcFlipY, srcLinear, dstLinear, jit: plan.jitter, reprojPsu, srcRect,
       });
     } else {

@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  WIDE_PIECE,
+  wantAdaptiveSimRes,
+  wantAdaptiveDyeRes,
+  computeViewportPptGrid,
+  computeBrushNormalization,
+} from '../src/fluid-quality.js';
+
+test('wantAdaptiveSimRes matches Wave 1 sim resolution rules across H/E/S and phone/desktop', () => {
+  assert.equal(wantAdaptiveSimRes(null), 160);
+  assert.equal(wantAdaptiveSimRes({ kind: 'S' }, 'globe', { isPhone: true }), 128);
+  assert.equal(wantAdaptiveSimRes({ kind: 'E', rosette: { rim: 0.9 } }, 'plane', { isPhone: false }), 256);
+  assert.equal(wantAdaptiveSimRes({ kind: 'E', rosette: { rim: 0.9 } }, 'plane', { isPhone: true }), 160);
+  assert.equal(wantAdaptiveSimRes({ kind: 'H', domHalf: [0.4, 0.4] }, 'klein', { isPhone: false }), 224);
+  assert.equal(wantAdaptiveSimRes({ kind: 'H', domHalf: [0.4, 0.4] }, 'disc', { isPhone: false }), 160);
+  assert.equal(wantAdaptiveSimRes({ kind: 'H', domHalf: [0.9, 0.9] }, 'disc', { isPhone: false }), 224);
+  assert.equal(wantAdaptiveSimRes({ kind: 'H', domHalf: [0.9, 0.9] }, 'disc', { displayFilter: 'bilinear' }), 160);
+  assert.equal(wantAdaptiveSimRes({ kind: 'H', domHalf: [0.9, 0.9] }, 'disc', { stepRate: 2 }), 160);
+});
+
+test('wantAdaptiveDyeRes matches Wave 1 dye resolution rules and zoom hysteresis', () => {
+  assert.equal(WIDE_PIECE, 0.85);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'E', rosette: { rim: 0.9 } }, 'plane', 1, { isPhone: false }), 1024);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'E', rosette: { rim: 0.9 } }, 'plane', 1, { isPhone: true }), 768);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'E', frieze: false }, 'plane', 1, { isPhone: true }), 384);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'E', frieze: true }, 'plane', 1, { isPhone: true }), 256);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'H', domHalf: [0.4, 0.4] }, 'klein', 1, { isPhone: true }), 512);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'H', domHalf: [0.4, 0.4] }, 'disc', 1.6, { currentDyeRes: 512 }), 512);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'H', domHalf: [0.4, 0.4] }, 'disc', 1.6, { currentDyeRes: 1024 }), 1024);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'H', domHalf: [0.4, 0.4] }, 'disc', 1.8, { currentDyeRes: 512 }), 1024);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'H', domHalf: [0.88, 0.88] }, 'disc', 1, { isPhone: false }), 1024);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'H', domHalf: [0.88, 0.88] }, 'uhp', 1, { isPhone: false }), 1024);
+  assert.equal(wantAdaptiveDyeRes({ kind: 'H', domHalf: [0.88, 0.88] }, 'disc', 1, { displayFilter: 'bilinear' }), 512);
+});
+
+test('computeViewportPptGrid covers all H, S, and E charts and detects upper-viewport UHP & off-center magnification', () => {
+  const hDom = { kind: 'H', domCenter: [0, 0], domHalf: [0.6, 0.6], walls: [] };
+  for (const chart of ['disc', 'uhp', 'klein']) {
+    const res = computeViewportPptGrid(hDom, chart, { W: 640, H: 640, dyeRes: 512 });
+    assert.ok(Number.isFinite(res.centerPpt) && res.centerPpt > 0, `${chart} centerPpt finite > 0`);
+    assert.ok(Number.isFinite(res.worstPpt) && res.worstPpt >= res.centerPpt - 1e-9, `${chart} worstPpt >= centerPpt`);
+    assert.ok(res.samples.length >= 9, `${chart} has samples`);
+  }
+  const uhpRes = computeViewportPptGrid(hDom, 'uhp', { W: 640, H: 640, dyeRes: 512 });
+  assert.ok(uhpRes.worstPpt > uhpRes.centerPpt * 1.5, `UHP upper viewport y should magnify worstPpt (${uhpRes.worstPpt.toFixed(2)} vs ${uhpRes.centerPpt.toFixed(2)})`);
+
+  const sDom = { kind: 'S' };
+  for (const chart of ['globe', 'stereo', 'peirce']) {
+    const res = computeViewportPptGrid(sDom, chart, { W: 640, H: 640, dyeRes: 512 });
+    assert.ok(Number.isFinite(res.centerPpt) && res.centerPpt > 0, `${chart} centerPpt finite > 0`);
+    assert.ok(Number.isFinite(res.worstPpt) && res.worstPpt >= res.centerPpt - 1e-9, `${chart} worstPpt >= centerPpt`);
+    assert.ok(res.samples.length >= 9, `${chart} has samples`);
+  }
+
+  const eDom = { kind: 'E', e1: [2, 0], e2: [0, 2] };
+  for (const chart of ['plane', 'proj', 'riemann']) {
+    const res = computeViewportPptGrid(eDom, chart, { W: 640, H: 640, dyeRes: 512 });
+    assert.ok(Number.isFinite(res.centerPpt) && res.centerPpt > 0, `wallpaper ${chart} centerPpt`);
+    assert.ok(res.worstPpt >= res.centerPpt - 1e-9);
+    assert.ok(res.samples.length >= 9);
+  }
+  const friezeRes = computeViewportPptGrid({ kind: 'E', frieze: true, e1: [2, 0], e2: [0, 2] }, 'ring', { W: 640, H: 640, dyeRes: 512, subtype: 'frieze' });
+  assert.ok(friezeRes.worstPpt > friezeRes.centerPpt, 'frieze ring outer edge worstPpt > centerPpt');
+
+  const logpolarRes = computeViewportPptGrid({ kind: 'E', rosette: { rim: 0.9 }, e1: [6.4, 0], e2: [0, 6.4] }, 'logpolar', { W: 640, H: 640, dyeRes: 1024, subtype: 'rosette' });
+  assert.ok(logpolarRes.worstPpt > logpolarRes.centerPpt * 1.5, 'rosette logpolar small-r worstPpt >> centerPpt');
+
+  const zoomed = computeViewportPptGrid(eDom, 'plane', { W: 640, H: 640, dyeRes: 512, zoom: 3 });
+  const unzoomed = computeViewportPptGrid(eDom, 'plane', { W: 640, H: 640, dyeRes: 512, zoom: 1 });
+  assert.ok(Math.abs(zoomed.centerPpt / unzoomed.centerPpt - 3) < 1e-6, 'zoom scales PPT linearly');
+});
+
+test('computeBrushNormalization scales brush radius smoothly with zoom and chart', () => {
+  const domH = { kind: 'H', splatRadius: 0.14 };
+  const b1 = computeBrushNormalization(1, domH, 'disc');
+  const b4 = computeBrushNormalization(4, domH, 'disc');
+  const bKlein = computeBrushNormalization(1, domH, 'klein');
+  assert.ok(b4.splatRadius < b1.splatRadius, 'zooming in reduces world-space brush radius');
+  assert.ok(bKlein.splatRadius < b1.splatRadius, 'klein chart normalizes brush radius');
+  assert.ok(b1.dyeRadius > 0 && b1.dyeRadius < b1.splatRadius);
+});

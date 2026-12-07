@@ -29,7 +29,7 @@ import { SPHERE_CHARTS, SPHERE_CHART_NAMES, PEIRCE_TILE, PEIRCE_PERIOD, sphereCh
 import { EUCLID_CHARTS, RING_KAPPA, euclidSubtype, euclidChartsFor, defaultEuclidChart, normEuclidChart, nextEuclidChart, euclidChartOf, euclidChartName, euclidChartSays, euclidChartNext, defaultRiemannView, stepRiemannView, spinRiemannView, clampLpPanY, euclidChartGeom } from './euclid-chart.js';
 import { leadUpright, lapOf } from './play.js';
 import { I3, apply, mul, inv, det, rot, frameToward, frameAt, mcross, tx, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, slideRound, horoDist, ORIGIN } from './hyp.js';
-import { keyOf, tileHere, cusped, funnelled, tilesWithin, closedLines, alongFunnel, standsMid, lineUnder } from './tree.js';
+import { keyOf, tileHere, cusped, funnelled, tilesWithin, closedLines, alongFunnel } from './tree.js';
 import { tileOf, spinorOf } from './pane.js';
 import { createPattern } from '../../two-features-two-handles/src/pattern-ext.js';
 import { isIosThirdPartyWebKit, createIos120HzController } from '../../two-features-two-handles/src/ios-120hz.js';
@@ -51,12 +51,13 @@ import { toyOf, withoutToy } from './toy.js';
 import { tabDots } from './tab-dots.js';
 import { QUALITY_MARKS, COUNT_DIGITS, countParts, partRoom } from './meter-line.js';
 import { createFamous, sigTextOf } from './famous.js';
-import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
-import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
+import { createLatencyMeter } from './latency.js';
+import { createSyncMonitor, createPresentationProbe, syncMark, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
 import { createScreenLink } from './screen.js';
 import { createSkipLogger, DEFAULT_TELEMETRY_ENDPOINT } from './skip-log.js';
 import { createReproRunner } from './repro.js';
-import { createFidelityTracker, fidelityMark, fidelityTitle } from './fidelity.js';
+import { createFidelityTracker, fidelityMark } from './fidelity.js';
+import { PLAY, createPlayController } from './play-controller.js';
 
 const $ = (id) => document.getElementById(id);
 const INITIAL_SEARCH = typeof location !== 'undefined' ? (location.search || '') : '';
@@ -144,8 +145,6 @@ const sub2El = $('sub2'), sub3El = $('sub3'), statusEl = $('status'), cutBtnEl =
 let twisting = null, twistOff = 0;   // the cut whose Twist is being moved just now (a handle's tube then shows its line)
 let active = null;             // the cut whose card is pointed at or being moved
 let glide = null;              // the pattern on its way to a cut (the target on a card): { id, auto, p, b, e, t0 }
-let play = null;               // a motion the page is playing by itself: a generator's, at a tap on it, or the slide that goes on (playAt, goOn)
-let playPausedForBad = false;  // typing a signature passed through a bad orbifold (e.g. 23 on the way to 237) while Play was running
 let goCaught = false;          // the finger that is down came down while that slide goes on: its tap plays nothing
 let probe = null;              // a slider has just moved: does anything in plain sight move with it? { id, before }
 let probedSlideId = null;      // cut id already probed during the current slider drag (single-shot per gesture)
@@ -374,14 +373,6 @@ function promote(item) {
 
 const latencyMeter = createLatencyMeter({ capacity: 300 });
 // The top line, the rate and the skips, is put away with Command+D and brought back with it (his note of Sat 5 Dec
-// 2026, 17:21: "On the computer, the frames per second, you should be able to hide it using Command+D shortcut, this
-// top line"); Ctrl+D on a keyboard with no Command key. The browser's own use of the key, a bookmark, is given up
-// for it on this page. Put away, the line takes no room, and the counts go on behind it: brought back, it shows what
-// was counted meanwhile. This browser keeps how he left it.
-const TOPLINE_KEY = 'fn-topline';
-const APPLE_KEYS = /Mac|iPhone|iPad|iPod/.test((typeof navigator !== 'undefined' && (navigator.platform || navigator.userAgent)) || '');
-const TOPLINE_HINT = ` ${APPLE_KEYS ? '\u2318D' : 'Ctrl+D'} puts this line away, and brings it back.`;
-let toplineOff = false;
 const fpsBtn = $('fps-meter'), fpsCanvas = $('fps-c');
 const fpsCtx = fpsCanvas && fpsCanvas.getContext ? fpsCanvas.getContext('2d') : null;
 const FPS_W = 412, FPS_H = 16;
@@ -443,19 +434,59 @@ fidelity.suppress(1000);
 let fidelityGlAttached = false;
 let fidelityLastZoom = 1;
 let syncSerial = -1, syncSerialT = 0, syncDrew2 = -1, syncDrew3 = -1, syncRebuildsSeen = 0, syncFade = 0, syncSkipsSeen = 0, perfSkipsSeen = 0, syncLag = 0, syncLagT = 0;
-let pendingLatencyForce = false;
-function schedulePaintLatency(force = false) {
-  if (force) pendingLatencyForce = true;
-  later('meter.paint', () => {
-    const f = pendingLatencyForce;
-    pendingLatencyForce = false;
-    paintLatency(f);
-  });
-}
 let skipLog = null;
+/**
+ * The screen's refresh rate as the page has it: the beat of the browser's frame clock, measured while the page moves
+ * (vsync.js, clock()). Before anything has moved (`sure` false) it is what the pattern's pacer made of the clock when
+ * the page opened or came back into view (its probe of 14 frames). `paceHz` and `every`: the rate the pacer of the
+ * last frame went by, and every how-manyth refresh it drew (the note says so where the two rates differ).
+ */
+function screenHz() {
+  let pace = { hz: 60, div: 1 };
+  try { pace = { hz: motionPacer.hz() || 60, div: motionPacer.div() || 1 }; } catch (e) { /* (the pacer is made further down: not yet) */ }
+  const c = syncMon.clockHz(), drawn = syncSerial >= 0;
+  if (c > 0) return { hz: c, sure: true, paceHz: drawn ? paceOpts.hz : pace.hz, every: drawn ? paceOpts.div : pace.div };
+  return { hz: pace.hz, sure: false, paceHz: pace.hz, every: pace.div };
+}
+let screenLink = null;
+function syncStats() {
+  const st = syncMon.stats();
+  st.screen = screenLink ? screenLink.stats() : null;
+  return st;
+}
+const topbar = createTopbar({
+  fpsBtn,
+  fpsCanvas,
+  rootEl,
+  latencyMeter,
+  fidelity,
+  screenLink: { reset: () => { if (screenLink) screenLink.reset(); } },
+  syncStats,
+  screenHz,
+  framesAhead,
+  isDark,
+  getMotionPacer: () => (typeof motionPacer !== 'undefined' ? motionPacer : null),
+  getGovernor: () => (typeof governor !== 'undefined' ? governor : null),
+  getSkipLog: () => skipLog,
+  isSyncAndroid: SYNC_ANDROID,
+  later,
+  onFitMain: () => { if (typeof fitMain === 'function') fitMain(); },
+  onResetSyncState: () => {
+    syncMon.reset();
+    syncSkipsSeen = 0;
+    perfSkipsSeen = 0;
+  },
+});
+const paintLatency = (force = false, now = performance.now(), as = null) => topbar.paintLatency(force, now, as);
+const schedulePaintLatency = (force = false) => topbar.schedulePaintLatency(force);
+const sizeLatencyCanvas = () => topbar.sizeLatencyCanvas();
+const syncLatencyMeta = () => topbar.syncLatencyMeta();
+const meterFace = (now = performance.now()) => topbar.meterFace(now);
+const setTopline = (on, keep = true) => topbar.setTopline(on, keep);
+
 function syncChanged() {
   const st = syncMon.stats();
-  metaDirty = true;
+  topbar.markMetaDirty();
   if (st.skips !== syncSkipsSeen) {
     syncSkipsSeen = st.skips;
     if (skipLog) skipLog.onSkipsChanged();
@@ -470,21 +501,11 @@ if (syncProbe) syncProbe.set(syncProbeOn);
 const syncByShown = () => !!syncProbe && syncProbeOn && syncTrust;
 syncMon.setTrust(syncByShown());
 let hzPaint = 0;
-// The screen's own word (screen.js): a helper on the Mac (tools/frame-truth/present-live.mjs) says which refreshes
-// the display passed over, with nothing recorded; one that fell while the page was moving is a skip, the screen's
-// own, in the same count. Asked for with `sync=screen` in the address, and kept for this browser until
-// `sync=noscreen`: his "Yes, build it" of 4 Dec 2026.
 const SCREEN_KEY = 'fn-sync-screen';
-const screenLink = createScreenLink({
+screenLink = createScreenLink({
   onHeld: (t, n, how) => { const counted = syncMon.screen(t, n, how); if (counted) syncChanged(); return counted; },
-  onChange: () => { metaDirty = true; paintLatency(true); syncLatencyMeta(); },
+  onChange: () => { topbar.markMetaDirty(); paintLatency(true); syncLatencyMeta(); },
 });
-/** The monitor's numbers, with what the helper says of the screen beside them (what the mark and its note are made from). */
-function syncStats() {
-  const st = syncMon.stats();
-  st.screen = screenLink.stats();
-  return st;
-}
 /** Listen to the helper, or stop; `keep` writes it down for this browser's next visit (never for a helper at an address of its own: the checks'). */
 function setScreenWatch(on, { keep = true, url = null } = {}) {
   const ok = screenLink.set(on, url);
@@ -520,7 +541,7 @@ function frameNote() {
 loop.configure({
   perf,
   onHandoverEvent: (t, late) => { if (syncMon.handed(t, late)) syncChanged(); },
-  onClockEvent: (t) => { if (syncMon.clock(t)) { metaDirty = true; clearTimeout(hzPaint); hzPaint = setTimeout(() => schedulePaintLatency(true), 200); } },
+  onClockEvent: (t) => { if (syncMon.clock(t)) { topbar.markMetaDirty(); clearTimeout(hzPaint); hzPaint = setTimeout(() => schedulePaintLatency(true), 200); } },
   onFrameEnd: (n, at) => {
     if (syncMon.ended(n, at, frameNote)) syncChanged();
     syncRebuildsSeen = sceneStats.fullRebuilds;
@@ -712,8 +733,8 @@ function recordFrame(stream, t, pace = null) {
   if (stream === 'surface') syncDrew3 = sn; else syncDrew2 = sn;
   const r = latencyMeter.frame(stream, t, paceOpts);
   if (r.dt > 0) {
-    metaDirty = true;
-    if (r.newWorst || t - lastMeterPaint >= 150) schedulePaintLatency(r.newWorst);
+    topbar.markMetaDirty();
+    if (r.newWorst || t - topbar.getLastPaintAt() >= 150) schedulePaintLatency(r.newWorst);
   }
 }
 function endStreak(stream) {
@@ -721,43 +742,11 @@ function endStreak(stream) {
   latencyMeter.breakStreak(stream);
   syncMon.rest(stream);
   if (skipLog) skipLog.onMotionEnd();
-  if (metaDirty) {
+  if (topbar.isMetaDirty()) {
     paintLatency(true);
     syncLatencyMeta();
-    metaDirty = false;
+    topbar.clearMetaDirty();
   }
-}
-function setTopline(on, keep = true) {
-  toplineOff = !on;
-  rootEl.classList.toggle('no-topline', toplineOff);
-  if (keep) { try { if (toplineOff) localStorage.setItem(TOPLINE_KEY, '0'); else localStorage.removeItem(TOPLINE_KEY); } catch { /* nothing kept */ } }
-  if (!toplineOff) { sizeLatencyCanvas(); metaDirty = true; }
-  // (the pictures stand a line higher or lower: the main one is fitted to the window anew)
-  if (typeof fitMain === 'function') fitMain();
-  return !toplineOff;
-}
-if (fpsBtn) {
-  try { if (localStorage.getItem(TOPLINE_KEY) === '0') { toplineOff = true; rootEl.classList.add('no-topline'); } } catch { /* nothing kept */ }
-  window.addEventListener('keydown', (ev) => {
-    if (ev.code !== 'KeyD' && ev.key !== 'd' && ev.key !== 'D') return;
-    if (ev.altKey || ev.shiftKey || !(APPLE_KEYS ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey)) return;
-    ev.preventDefault();                                                   // (no bookmark)
-    if (!ev.repeat) setTopline(toplineOff);
-  });
-  fpsBtn.addEventListener('click', () => {
-    if (skipLog) skipLog.onSyncReset();
-    latencyMeter.reset();
-    syncMon.reset();
-    fidelity.reset();
-    screenLink.reset();
-    syncSkipsSeen = 0;
-    perfSkipsSeen = 0;
-    metaDirty = false;
-    paintLatency(true);
-    syncLatencyMeta();
-  });
-  fpsBtn.addEventListener('pointerenter', () => { if (metaDirty) { syncLatencyMeta(); metaDirty = false; } });
-  fpsBtn.addEventListener('focus', () => { if (metaDirty) { syncLatencyMeta(); metaDirty = false; } });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -770,8 +759,7 @@ const motionPacer = createMotionPacer(parseMotionConfig(
 loop.setPacer(motionPacer);
 motionPacer.probeDisplayHz(14);
 // (the line's Hertz stands on that probe until something moves: written once it is done, and once more for a slow start)
-const paintAfterProbe = () => { for (const ms of [450, 1500]) setTimeout(() => { metaDirty = true; paintLatency(true); }, ms); };
-paintAfterProbe();
+topbar.paintAfterProbe();
 
 let eyeAt = null;             // where the eye was when the loop round the two chosen was last worked out
 // (Unfold's picture lies over the figure and is seen through the stage's camera: unfoldview.js. After every frame of
@@ -819,7 +807,7 @@ fluid = createFluidLoop({
   getCellScale: () => disc.cellScale,
   getMotionShutter: () => motionPacer.getConfig().shutter,
   isDark,
-  getTier: () => (qualityNow ? qualityNow.tier : 0),
+  getTier: () => (typeof governor !== 'undefined' && governor ? governor.tier : 0),
   isShown2: () => shown2(),
   isDecomposing: () => decomposing,
   getDisc: () => disc,
@@ -920,8 +908,8 @@ const governor = createGovernor({
   isTouch: fluidInitStats ? !!fluidInitStats.isMobile : undefined,
   baseIters: fluidInitStats && Number.isFinite(fluidInitStats.pressureIters) ? fluidInitStats.pressureIters : undefined,
   onTierChange: (snap) => {
-    qualityNow = snap || qualityNow;
-    metaDirty = true;
+    topbar.setQuality(snap);
+    topbar.markMetaDirty();
     paintLatency(true);
     knobsSnap = getKnobs();
     if (m) {
@@ -932,15 +920,15 @@ const governor = createGovernor({
   },
 });
 knobsSnap = getKnobs();
-qualityNow = governor.snapshot();
+topbar.setQuality(governor.snapshot());
 /**
  * The level is held where an address or a check says, or given back to the page. The governor tells of a change of
  * level only, and who holds it may change while the level stays: the line's note is written anew either way.
  */
 function holdTier(next) {
   const snap = governor.setTier(next);
-  try { qualityNow = governor.snapshot(); } catch (e) { /* as it was */ }
-  metaDirty = true; paintLatency(true);
+  try { topbar.setQuality(governor.snapshot()); } catch (e) { /* as it was */ }
+  topbar.markMetaDirty(); paintLatency(true);
   return snap;
 }
 const initHref = typeof location !== 'undefined' ? location.href : '';
@@ -1333,9 +1321,9 @@ function setChart(kind, quiet = false) {
   const sub = isEuclid ? (euclidSubtype(m) || 'wallpaper') : null;
   const nc = isEuclid ? normEuclidChart(kind, sub) : kind;
   const changed = isSphere ? kind !== sphereChart : isEuclid ? nc !== activeEuclidChart() : kind !== chartKind;
-  const keepGo = !quiet && !!play && play.kind === 'go';
-  const keepUntil = keepGo ? play.until : Infinity;
-  const keepSpeed = keepGo && play.customV ? play.v : 0;
+  const keepGo = !quiet && !!playCtrl.getPlay() && playCtrl.getPlay().kind === 'go';
+  const keepUntil = keepGo ? playCtrl.getPlay().until : Infinity;
+  const keepSpeed = keepGo && playCtrl.getPlay().customV ? playCtrl.getPlay().v : 0;
   // (a picture that stands aimed keeps its end: what is straight up in a disc is the half-plane's point at infinity.
   // Where the two charts look at different points of the rim, the page looks for an end anew.)
   const upWas = aimTilt(), sure = !!m && aims() && aim.top && !aim.loose;
@@ -1366,7 +1354,7 @@ function setChart(kind, quiet = false) {
   endStreak();
   governor.resetWindow();
   glide = null;
-  if (keepGo) { play = null; } else { stopPlay(); }
+  if (keepGo) { playCtrl.clearPlay(); } else { stopPlay(); }
   unslide(); probedSlideId = null; tagsSeeded = false; disc.stop(); disc.resetNames();
   home = ORIGIN.slice();
   if (!isSphere && !isEuclid && m && m.kind === 'H') paneBuild(false, true);
@@ -2375,7 +2363,7 @@ function zoomPattern(factor, x = NaN, y = NaN) {
   if (!Number.isFinite(factor) || !(factor > 0)) return false;
   const nextZoom = Math.max(patZoomMin(), clampPatZoom(patZoom * factor));
   if (Math.abs(nextZoom - patZoom) < 1e-9) return false;
-  const isPlaying = !!(play && play.kind === 'go');
+  const isPlaying = !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go');
   const ec = m && m.kind === 'E' ? activeEuclidChart() : null;
   let beforePt = null, beforeUhp = null, box = null;
   // (a rosette kept by its point is zoomed about that point, which is the middle of the picture: no place to hold)
@@ -2461,7 +2449,7 @@ function cutName(id) {
  */
 function showCut(id, auto = false) {
   if (m.kind !== 'H') return;
-  if (auto && play && play.kind === 'go') return;
+  if (auto && playCtrl.getPlay() && playCtrl.getPlay().kind === 'go') return;
   finishMoves(); glide = null; stopPlay();
   if (!auto) slid = null;
   // (its lines in the picture as drawn; if none is there, a wider look)
@@ -2550,7 +2538,6 @@ function stepGlide(t, dtMs = NaN) {
  *                the half-plane: "It's too fast. Needs to be maybe thirty percent slower"
  *   INK_FLAT     ... and this many times as fast where a flat surface is shown in ink (goSpeed)
  */
-const PLAY = { REACH_PX: 26, REACH_MIN: 0.12, REACH_MAX: 1.3, SWING_MAX: 24, MS: [520, 420, 110, 3200], V: 0.45, UHP: 0.45, INK_FLAT: 2 };
 /** The order of what the picture lists as f, as draw2 hands the orders to the disc: a cone point's, a corner's of a mirror; 0 for what has no mark. */
 const orderAt = (f) => {
   const nF = feats.length;
@@ -2625,526 +2612,55 @@ function playable(p, unit) {
  * Where a step may not be made (the middle would go too deep into a cusp: moveStep) the motion goes back the way
  * it came. With "reduce motion" asked for there is nothing to play: made at a stroke, it shows the picture as it was.
  */
-function playAt(p, unit) {
-  const hit = playable(p, unit);
-  if (!hit) return false;
-  if (skipLog) skipLog.recordAction('play-gen');
-  glide = null; unslide(); disc.stop();
-  const dur = Math.min(PLAY.MS[3], PLAY.MS[0] + PLAY.MS[1] * (hit.kind === 'turn' ? hit.total / Math.PI : 0.25) + PLAY.MS[2] * hit.swing);
-  play = { kind: hit.kind, p: hit.p, X: hit.X, total: hit.total, done: 0, ms: 0, dur, back: null, at: encode(m) };
-  syncGo(); request();
-  return true;
-}
-/**
- * The line the picture slides along for ever: of the shortest closed geodesics the weave knows, the line nearest
- * the middle of the picture (a frame on it, heading the way the pattern will go), or null. A closed geodesic is the
- * one kind of line a picture can follow without end and stay where there is something to see: it runs into no cusp
- * and no funnel, and after its length the picture is the one it began as. (Along a line the pattern is slid along and
- * turned over by, a glide's, the picture is itself again after twice the length: that is the `len` given.)
- * A globe has no such line to follow and turns instead: about the axis of its highest turn, the one standing most
- * nearly upright, and every full n-th of a turn the picture is the one it was ({ axis, len }, len an angle).
- */
-/**
- * Find the shortest exact vertical periodic length L along the UHP upright ray through ORIGIN
- * (for kaleidoscopes like *642, *238, *237, *245, *22222 and symmetric surfaces like 3333, 2f*),
- * so pressing Play in UHP immediately glides straight down without an awkward opening rotation.
- */
-function verticalPeriodAtOrigin(model, angle) {
-  if (!model || model.kind !== 'H' || !model.geo || model.st.elementary) return 0;
-  const R = rot(-angle), Ri = rot(angle), M0i = inv(model.st.view);
-  let best = Infinity;
-  const flips = [];
-  for (const t of tilesWithin(model.geo, 6.0)) {
-    if (t.y !== model.st.root || t.par !== 0) continue;
-    const U = mul(R, mul(mul(t.M, M0i), Ri));
-    if (Math.abs(U[2]) > 1e-4 || Math.abs(U[3]) > 1e-4) continue;
-    if (U[0] > 0.999 && U[4] > 1.001) {
-      const L = Math.abs(Math.asinh(U[5]));
-      if (L > 0.05 && L < best) best = L;
-    } else if (U[0] < -0.999 && U[4] > 1.001) {
-      const L = 2 * Math.abs(Math.asinh(U[5]));
-      if (L > 0.05 && L < best) best = L;
-    } else if (U[0] < -0.999 && U[4] < -0.999) {
-      flips.push(Math.asinh(U[5]));
-    }
-  }
-  for (let i = 0; i < flips.length; i++) {
-    for (let j = i + 1; j < flips.length; j++) {
-      const L = Math.abs(flips[i] - flips[j]);
-      if (L > 0.05 && L < best) best = L;
-    }
-  }
-  if (!(best < 5.5)) return 0;
-  if (cusped(model.st) || funnelled(model.st)) {
-    const up = [Math.sin(angle), Math.cos(angle), 0];
-    const F = frameAt(ORIGIN, up), Fi = inv(F);
-    const view0 = model.st.view.slice(), root0 = model.st.root;
-    const cam0 = model.geo.cam ? model.geo.cam.slice() : null;
-    const camPrev0 = model.geo.camPrev ? model.geo.camPrev.slice() : null;
-    const camEpoch0 = model.geo.camEpoch || 0;
-    let safe = true;
-    try {
-      const steps = 8, ds = best / steps;
-      const S = mul(F, mul(tx(ds), Fi));
-      for (let k = 0; k < steps; k++) {
-        shift(model, S);
-        const c = apply(model.geo.M[model.st.root], model.geo.hex[model.st.root].centre);
-        if (c[2] >= Math.cosh(2.2)) settle(model);
-        if (!model.st.view.every(Number.isFinite) || cuspDepth(model) > CUSP_DEPTH_MAX - 0.1 || funnelDepth(model) > FUNNEL_DEPTH_MAX - 0.1) {
-          safe = false; break;
-        }
-      }
-    } finally {
-      model.st.view = view0; model.st.root = root0; refreshView(model);
-      model.geo.cam = cam0; model.geo.camPrev = camPrev0; model.geo.camEpoch = camEpoch0;
-      model.geo._expectedView = view0.slice(); model.geo._expectedRoot = root0;
-    }
-    if (!safe) return 0;
-  }
-  return best;
-}
-
-/**
- * Collect the closest standing tile for each (pants, orientation) class near ORIGIN at lap start,
- * so glide-reflection laps (e.g. 22*∞) and mid-lap Play restarts always find a matching `restand` tile.
- */
-function lapAlts(model) {
-  if (!model || model.kind !== 'H' || !model.geo) return [];
-  const primary = { view: model.st.view.slice(), root: model.st.root };
-  if (model.st.elementary) return [primary];
-  const map = new Map();
-  const k0 = `${model.st.root}:${det(model.st.view) < 0 ? -1 : 1}`;
-  map.set(k0, { z: model.st.view[8], view: primary.view, root: primary.root });
-  for (const t of tilesWithin(model.geo, 4.5)) {
-    if (t.par !== 0) continue;
-    const k = `${t.y}:${det(t.M) < 0 ? -1 : 1}`;
-    const prev = map.get(k);
-    if (!prev || t.M[8] < prev.z) map.set(k, { z: t.M[8], view: t.M.slice(), root: t.y });
-  }
-  return [...map.values()].map(({ view, root }) => ({ view, root }));
-}
-
-/** Re-orthonormalize a 3×3 SO(3) view matrix so multi-hour spherical Play stays drift-free. */
-function orthonormalize3(V) {
-  if (!V || V.length !== 9) return;
-  const r0l = Math.hypot(V[0], V[1], V[2]) || 1;
-  const a0 = V[0] / r0l, a1 = V[1] / r0l, a2 = V[2] / r0l;
-  const d01 = a0 * V[3] + a1 * V[4] + a2 * V[5];
-  let b0 = V[3] - d01 * a0, b1 = V[4] - d01 * a1, b2 = V[5] - d01 * a2;
-  const r1l = Math.hypot(b0, b1, b2) || 1;
-  b0 /= r1l; b1 /= r1l; b2 /= r1l;
-  const c0 = a1 * b2 - a2 * b1, c1 = a2 * b0 - a0 * b2, c2 = a0 * b1 - a1 * b0;
-  V[0] = a0; V[1] = a1; V[2] = a2;
-  V[3] = b0; V[4] = b1; V[5] = b2;
-  V[6] = c0; V[7] = c1; V[8] = c2;
-}
-
-function goLine() {
-  if (m.kind === 'B') return null;
-  if (m.kind === 'S') {
-    // The Peirce map. His note of Sun 6 Dec 2026, 12:53, at 532 in that chart: "When I press play, it might not be
-    // working correctly. It distorts the image, whereas the other two projection, uh, things are moving around ...
-    // in the Jets, I see features merging with each other, which seems, uh, like this shouldn't happen". Play
-    // turned the sphere about its axis there too, and that is what a turning sphere looks like on this map: the
-    // plane of the map covers the sphere twice over, with four points (on the equator, a quarter turn apart) where
-    // the two sheets meet. A feature that comes to one of them is drawn twice, the two side by side and swollen,
-    // and they run into one as it passes; nothing was drawn wrongly, and no turn of the sphere is a plain motion of
-    // this picture. The one plain motion it has is the one a finger makes there (movePattern): the map slid over
-    // the screen. So in this chart Play slides the map, to the left as the plane goes, and the sphere is not turned.
-    // After 4K the picture is the one it was (after 2K it is the sphere's picture half a turn on about its poles).
-    if (sphereChart === 'peirce') return { t: [-1, 0], len: PEIRCE_PERIOD, pan: true };
-    let top = null;
-    for (const c of scene(m, 2).cones) {
-      if (c.port && !c.corner) continue;
-      const n = orderAt(c.f);
-      if (!marked(n)) continue;
-      if (!top || n > top.n || (n === top.n && Math.abs(c.p[1]) > Math.abs(top.p[1]) + 1e-9)) top = { n, p: c.p };
-    }
-    // (the axis points down, so that the near side of the globe goes to the left, as the pattern does on the plane)
-    const a = top ? top.p : [0, 1, 0], sg = a[1] > 0 ? -1 : 1;
-    return { axis: [sg * a[0], sg * a[1], sg * a[2]], len: (2 * Math.PI) / (top ? top.n : 1) };
-  }
-  if (m.kind === 'H' && chartKind === 'uhp') {
-    const vLen = verticalPeriodAtOrigin(m, uhpAngle);
-    if (vLen > 0) {
-      const up = [Math.sin(uhpAngle), Math.cos(uhpAngle), 0];
-      const F = frameAt(ORIGIN, up);
-      return { F, Fi: inv(F), len: vLen };
-    }
-  }
-  // (a rosette has no closed geodesic to slide along: it turns about its point, as a globe does about its axis, and
-  // after a turn / n it is the picture it was. The plane with nothing, or with one mirror, comes round after a whole turn.)
-  if (isRosette(m)) { const ro = rosetteOfKey(m.st.rosette); return { spin: true, len: (2 * Math.PI) / (ro ? ro.n : 1) }; }
-  // A surface built standing on the middle pair of its tree (oof: tree.js, defaultState) opens on the closed
-  // geodesic through that pair's body, upright, and not on its shortest closed geodesic, which is a handle's waist
-  // two units away. While the picture stands on a line the slide goes along that line, as it does on every other
-  // surface with a funnel, where the line it opens on is the shortest. (Along the far waist the middle of the
-  // picture would go round the handle at cosh 2.06 = 4 times PLAY.V, and the rim would whirl.) Off every line, the
-  // shortest, as elsewhere.
-  if (m.kind === 'H' && standsMid(m.st, m.st.home)) {
-    const on = lineUnder(m.geo);
-    if (on) {
-      const foot = footOn(ORIGIN, on.n);
-      let T = mcross(foot, on.n);
-      if (T[0] > 1e-9 || (Math.abs(T[0]) <= 1e-9 && T[1] < 0)) T = [-T[0], -T[1], -T[2]];
-      const F = frameAt(foot, T);
-      return { F, Fi: inv(F), len: on.len };
-    }
-  }
-  let W = wv.W && wv.at === encode(m) && wv.W.classes ? wv.W : weave(m, null, WEAVE);
-  if (!(W.lmin > 0)) W = looseWeave();
-  if (!W.classes || !W.classes.length) return null;
-  if (m.kind === 'E') {
-    let k0 = 0;
-    W.classes.forEach((c, k) => { if (c.len < W.classes[k0].len - 1e-9) k0 = k; });
-    const l = linesOf(m, W, null, 4).find((q) => q.k === k0);
-    if (!l) return null;
-    const s = l.t[0] > 1e-9 || (Math.abs(l.t[0]) <= 1e-9 && l.t[1] < 0) ? -1 : 1, h = Math.hypot(l.t[0], l.t[1]) || 1;
-    return { t: [(s * l.t[0]) / h, (s * l.t[1]) / h], len: W.classes[k0].len };
-  }
-  const lines = linesOf(m, W, scene(m, 3.6, { cache: false }).tiles || [], 3.2);
-  const isUhp = chartKind === 'uhp';
-  const up = isUhp ? [Math.sin(uhpAngle), Math.cos(uhpAngle), 0] : null;
-  const turnFor = (n) => {
-    const foot = footOn(ORIGIN, n);
-    let T = mcross(foot, n);
-    if (T[0] > 1e-9 || (Math.abs(T[0]) <= 1e-9 && T[1] < 0)) T = [-T[0], -T[1], -T[2]];
-    return Math.abs(leadUpright(frameAt(foot, T), up).turn);
-  };
-  let best = null;
-  for (const l of lines) {
-    const c = W.classes[l.k], len = c.glide ? 2 * c.len : c.len, off = Math.abs(l.n[2]);
-    if (!best || len < best.len - 1e-6) {
-      best = { len, off, n: l.n, turn: Infinity };
-    } else if (len < best.len + 1e-6) {
-      if (off < best.off - 1e-4) {
-        best = { len, off, n: l.n, turn: Infinity };
-      } else if (isUhp && Math.abs(off - best.off) <= 1e-4) {
-        if (!Number.isFinite(best.turn)) best.turn = turnFor(best.n);
-        const tr = turnFor(l.n);
-        if (tr < best.turn - 1e-4 || (Math.abs(tr - best.turn) <= 1e-4 && off < best.off)) {
-          best = { len, off, n: l.n, turn: tr };
-        }
-      } else if (!isUhp && off < best.off) {
-        best = { len, off, n: l.n, turn: Infinity };
-      }
-    }
-  }
-  if (!best) return null;
-  const foot = footOn(ORIGIN, best.n);
-  let T = mcross(foot, best.n);
-  if (T[0] > 1e-9 || (Math.abs(T[0]) <= 1e-9 && T[1] < 0)) T = [-T[0], -T[1], -T[2]];
-  const F = frameAt(foot, T);
-  return { F, Fi: inv(F), len: best.len };
-}
-/**
- * The slide that goes on (his note of Thu 3 Dec 2026: "for each of the orbifolds I should have an interesting
- * direction. And if I click it, it will animate in that direction. So ideally, it's something where it could just
- * keep animating in that direction forever"). The direction is the surface's shortest closed geodesic (goLine): the
- * pattern slides along it, to the left, PLAY.V a second, and every length of that geodesic the picture is again the
- * one it was. It goes until it is stopped: the button again, a finger on the pattern, Centre, another chart or
- * surface, a slider, the scissors. A globe turns about its axis instead (goLine); a bad orbifold has nothing to slide.
- *
- * His notes of Fri 4 Dec 2026 on it:
- * "When I press play in the half plane, there, it should be an interesting animation which goes down zooming in": in
- * the half-plane the line is first brought upright through the middle of the picture, in one eased motion (the lead:
- * play.js, leadUpright), and the slide along it is then a zoom: the picture grows out of the point of the rim under
- * the middle, the eye going down, and after each length of the line it is the picture it was.
- * "when I press the play button, it stops after like a minute. it should be able to go for longer, like five
- * minutes": nothing stopped it on purpose. A slide is made a step at a time, and what a step is off by grows e-fold
- * with every unit of length that follows, so after some 35 units (a minute and a quarter) the pattern had left the
- * line the slide goes along: the picture wandered, and where there are cusps it ran into one, was held there
- * (moveStep), and the slide ended. Now, after each whole length, the picture is told again by the numbers it set
- * out with, slid by what it has gone into the next length (relap; model.js, restand): nothing adds up beyond one
- * length, however long it goes.
- * "When I press the play button, I should be able to share the corresponding link, and it'll open the playing
- * animation": the address says play=1 while the slide goes (fullAddress), and a page opened on such an address
- * sets it going (openLook).
- */
-/**
- * How fast the slide goes, where nothing else is asked. His note of Fri 4 Dec 2026, 17:03: "I just pressed the play
- * button on the [o] symmetry using the jets visualizer, and it's moving but very slowly. So it should maybe move twice
- * as fast there". A flat surface in ink is the picture with the least in it to go by: the torus is one cell 1.4 units
- * across, the ink in it is as large as the cell, and at PLAY.V the picture went 74 px a second with nothing small
- * passing. So a flat surface in the Jets or the Fluid print slides at twice PLAY.V. The disc is left as it was (there
- * the pattern streams out of one point of the rim and into another, and reads as fast), and so are the other prints.
- */
-const inRing = () => !!m && m.kind === 'E' && isFrieze(m) && activeEuclidChart() === 'ring';
-// (a frieze's ring shows eight of its cells where its strip shows three: at the strip's pace its cells would pass at
-// half the strip's speed on the screen. It goes kappa times as fast, 78 px a second at the middle of the ring's band
-// on a desk where the strip goes 61: the pace it had since the ring was made, when a length was taken for an angle.)
-const goSpeed = () => PLAY.V * (inRing() ? RING_KAPPA : 1) * (m && m.kind === 'H' && chartKind === 'uhp' ? PLAY.UHP : (m && m.kind === 'S' && sphereChart === 'peirce') ? (fluidy() ? 1.6 : 0.9) : isRosette(m) ? 1 : fluidy() && m && m.kind === 'E' ? PLAY.INK_FLAT : 1);   // (a rosette turns: PLAY.V radians a second, as a globe does)
-function goOn(on = !(play && play.kind === 'go'), until = Infinity, speed = 0) {
-  if (!on) { playPausedForBad = false; if (play && play.kind === 'go') stopPlay(); return false; }
-  if (still || decomposing || !m || m.kind === 'B' || !shown2()) return false;
-  playPausedForBad = false;
-  stopPlay(); glide = null; unslide(); disc.stop(); finishMoves();
-  const line = goLine() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : { t: [-1, 0], len: 0 });
-  const customV = speed > 0 && Number.isFinite(speed);
-  // (until: how far it goes before it stops by itself, and speed: how fast, in units of length a second; for the
-  // checks, which ask for one whole length, and for the way five minutes take in a few seconds)
-  play = { kind: 'go', F: line.F, Fi: line.Fi, t: line.t, axis: line.axis, spin: !!line.spin, pan: !!line.pan, len: line.len, done: 0, until: until > 0 ? until : Infinity, v: customV ? speed : goSpeed(), customV, at: encode(m), lead: null, lap: null, laps: 0, resync: false, blocked: 0 };
-  if (m.kind === 'H') {
-    const lead = chartKind === 'uhp' && line.len > 0 ? leadUpright(line.F, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0]) : null;
-    if (lead && lead.ms > 0) { play.F = lead.F0; play.Fi = inv(lead.F0); play.lead = { ...lead, e: 0, t: 0 }; }
-    else if (lead) { play.F = lead.F1; play.Fi = inv(lead.F1); }
-    if (!play.lead) lapFrom(play);
-  }
-  if (skipLog) skipLog.recordAction('play');
-  syncGo(); address(); request();
-  return true;
-}
-/** The slide sets out along its line here: the numbers the picture has now are the ones it comes back to after each length. */
-function lapFrom(q) {
-  q.lap = m.kind === 'H' && q.len > 0
-    ? { alts: lapAlts(m), at: 0, next: q.len, miss: 0, len: q.len }
-    : null;
-}
-/**
- * The slide has gone on by `by`. After each whole length of its line the picture is the one it set out as, and is
- * told again by the numbers it had then, slid by what it has gone into the next length (model.js, restand: done
- * only if that is the picture as it stands, so a length that is not the line's own leaves the slide as it was).
- * Tries each (pants, orientation) standing tile captured at lap start so glide reflections (22*∞), unmarked glides
- * (*3*), and mid-lap Play restarts re-anchor cleanly for hours without drifting into cusps.
- */
-function relap(q, by) {
-  const lap = q.lap;
-  lap.at += by;
-  if (lap.at < lap.next) return;
-  const period = lap.len || q.len;
-  const { laps, into } = lapOf(lap.at, period);
-  const Sinto = mul(q.F, mul(tx(into), q.Fi));
-  const tryAlts = () => {
-    const before = m.st.view;
-    for (const alt of lap.alts) {
-      if (restand(m, tidy(mul(Sinto, alt.view)), alt.root)) {
-        // (the pane's own view is the picture's, which has not moved: B follows, as when the page stands anew: settleAll)
-        if (paneOn && paneB) paneB = mul(paneB, mul(inv(before), m.st.view));
-        return true;
-      }
-    }
-    return false;
-  };
-  let ok = tryAlts();
-  if (!ok) { settleAll(); ok = tryAlts(); }
-  if (ok) {
-    if (laps >= 2 && lap.miss > 0) lap.len = period * laps;
-    lap.at = into; lap.next = lap.len || q.len; lap.miss = 0; q.laps += laps;
-  } else if (++lap.miss >= 8) {
-    q.lap = null;
-  } else {
-    lap.next = (laps + 1) * period;
-  }
-}
-/** The half-plane's lead: one frame of the line coming upright through the middle. */
-function stepLead(q, dt) {
-  const L = q.lead;
-  L.t += dt;
-  const u = Math.min(1, L.t / L.ms), e = u >= 1 ? 1 : u * u * (3 - 2 * u);
-  if (e > L.e) {
-    const before = gone;
-    moveStep({ S: L.step(L.e, e) }, 0, true);
-    home = ORIGIN.slice();
-    // (a step that may not be made: the slide goes along the line where it now lies)
-    if (gone === before) { q.F = L.frame(L.e); q.Fi = inv(q.F); q.lead = null; lapFrom(q); return; }
-    L.e = e;
-  }
-  if (u >= 1) { q.F = L.F1; q.Fi = inv(L.F1); q.lead = null; lapFrom(q); }
-}
-/** One step of a played motion, by the amount `by` (an angle, a length); false if the picture may not make it. */
-function playStep(q, by) {
-  if (m.kind === 'B') return false;
-  if (m.kind === 'S') {
-    // (the Peirce map's slide that goes on: the map slid, as under a finger; goLine has the reason)
-    if (q.kind === 'go' && q.pan) movePattern([0, 0], [q.t[0] * by, q.t[1] * by], true);
-    else turnPattern(q.kind === 'go' ? q.axis : q.p, by);
-    return true;
-  }
-  if (m.kind === 'E') {
-    if (q.kind === 'turn') turnPattern(q.p, by, true);
-    // (a rosette's slide that goes on: a turn about its point, wherever the picture now has it)
-    else if (q.spin) { const c = 0.5 * ROSETTE_CELL, V = m.st.view; turnPattern([V[0] * c + V[1] * c + V[2], V[3] * c + V[4] * c + V[5], 1], by, true); }
-    // (a frieze in its ring. There a move is told as the hand makes it, by angles about the middle of the ring
-    // (movePattern), and a length `by` of the strip is the angle by / kappa. Told as a length it was taken for an
-    // angle, and the strip went kappa = 8 / pi times as far as the slide said: after one length of its line the
-    // picture was not the one it began as. The pace it had so is kept: goSpeed.)
-    else if (inRing()) movePattern([0, 0], [(q.t[0] * by) / RING_KAPPA, 0], true);
-    else movePattern([0, 0], [q.t[0] * by, q.t[1] * by], true);
-    return true;
-  }
-  const before = gone;
-  moveStep({ S: q.kind === 'turn' ? turnAbout(q.p, by) : q.kind === 'round' ? slideRound(q.X, by) : mul(q.F, mul(tx(by), q.Fi)) }, 0, true);
-  home = ORIGIN.slice();
-  return gone !== before;                                                  // (a step that was not made leaves `gone` the very array it was)
-}
-/**
- * The hand takes the picture while something is played (a finger, a mouse, a wheel, an arrow key where the picture
- * has them).
- * A slide that goes on, goes on. His note of Sun 6 Dec 2026, 16:01: "in the Rosetta you have to press play, but as
- * soon as I touched it, the play stopped. I think, uh, the play should continue. It should not get interrupted by
- * moving around". (Fri 4 Dec, 18:04: "if I start the play animation, that control should be sticky"; a finger that
- * draws had stopped nothing since that day.) Until now a finger on the pattern stopped it, as it catches a picture
- * that coasts: a choice of mine, listed as his to judge.
- * So the hand moves the picture and the slide moves it too, each frame both. What the slide goes along:
- * - a rosette turns about its point, wherever the picture has it: nothing to keep;
- * - a globe turns about the axis of a point of its pattern, and the axis goes with the globe as the hand turns it
- *   (carryPlay); a flat pattern slides along a direction of its own, which turns with it under two fingers; a slide
- *   of the hand changes neither; the Peirce map slides as a map, and the hand's slide is added to it;
- * - on the hyperbolic plane the slide goes on along the line it had ON THE SCREEN while the hand is at work (the
- *   pattern streams through the middle of the picture as before, whatever the hand does to it), and once the hand
- *   has let go and the picture has come to rest of the hand's run, the slide takes the closed geodesic nearest the
- *   middle of the picture as it then stands (goLine), as it does after a slider. Carried along with the pattern,
- *   its first line would soon lie far from the middle, and the picture would whirl round it.
- * A motion that is played to its end (the turn about a point that was tapped) is over where the hand takes hold.
- * What still stops a slide that goes on: its own key, the round arrow ("the button and the round arrow stop it",
- * the record of Fri 4 Dec: Centre is no moving around, and brings the picture home at rest), the scissors, and the
- * target of a card.
- */
-function handOnPlay() {
-  if (!play) return;
-  if (play.kind !== 'go') { stopPlay(); return; }
-  if (m.kind === 'H') { play.lap = null; play.resync = true; }
-}
-/**
- * What else has moved the picture since the slide's last step (a hand): the slide's own line goes
- * with the pattern. A globe's axis is turned as the globe was; a flat pattern's direction as the pattern was turned.
- */
-function carryPlay(q) {
-  const W = q.viewWas, V = m.st.view;
-  if (!W || !V || W.length !== 9 || V.length !== 9) return;
-  let same = true;
-  for (let i = 0; i < 9; i++) if (V[i] !== W[i]) { same = false; break; }
-  if (same) return;
-  if (m.kind === 'S' && q.axis) {
-    // (V Wᵀ is what has turned the globe since: both are turns of the sphere, the picture's from the pattern's)
-    const g = mul(V, [W[0], W[3], W[6], W[1], W[4], W[7], W[2], W[5], W[8]]), a = q.axis;
-    const b = [g[0] * a[0] + g[1] * a[1] + g[2] * a[2], g[3] * a[0] + g[4] * a[1] + g[5] * a[2], g[6] * a[0] + g[7] * a[1] + g[8] * a[2]], n = Math.hypot(b[0], b[1], b[2]);
-    if (n > 0.5 && Number.isFinite(n)) q.axis = [b[0] / n, b[1] / n, b[2] / n];
-  } else if (m.kind === 'E' && q.t && !q.pan && !q.spin) {
-    const da = Math.atan2(V[3], V[0]) - Math.atan2(W[3], W[0]);
-    if (Math.abs(da) > 1e-12) { const c = Math.cos(da), s = Math.sin(da); q.t = [c * q.t[0] - s * q.t[1], s * q.t[0] + c * q.t[1]]; }
-  }
-}
-/** The play is over, or is stopped where it stands: the picture rests there. */
-function stopPlay() {
-  playPausedForBad = false;
-  if (!play) return;
-  play = null;
-  if (m && m.kind === 'E' && m.euclid) fenceFlat();   // (a frieze: turnPattern, free)
-  settleAll(); if (!inTick) panePush(false); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); syncGo();
-}
-/** One frame of what is being played; true while it goes on. */
-function stepPlay(t, dtMs = NaN) {
-  const q = play;
-  if (!q) return false;
-  if (!shown2() || decomposing) { stopPlay(); return false; }
-  const curAt = encode(m);
-  if (q.kind !== 'go') {
-    if (q.at !== curAt) { stopPlay(); return false; }
-  } else {
-    // Sticky Play across Length/Twist sliders: keep sliding smoothly while scrubbing, then re-lock onto a closed geodesic at rest.
-    if (q.at !== curAt) {
-      q.at = curAt;
-      q.lap = null;
-      q.resync = true;
-    }
-    // (and after a hand: once it has let go and the picture has come to rest, handOnPlay)
-    if (q.resync && !(slideUntil > performance.now()) && !disc.hasHand() && !disc.moving()) {
-      q.resync = false;
-      const line = goLine();
-      if (line) {
-        q.F = line.F; q.Fi = line.Fi; q.t = line.t; q.axis = line.axis; q.spin = !!line.spin; q.pan = !!line.pan; q.len = line.len;
-        if (m.kind === 'H') {
-          const lead = chartKind === 'uhp' && line.len > 0 ? leadUpright(line.F, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0]) : null;
-          if (lead && lead.ms > 0) { q.F = lead.F0; q.Fi = inv(lead.F0); q.lead = { ...lead, e: 0, t: 0 }; q.lap = null; }
-          else { if (lead) { q.F = lead.F1; q.Fi = inv(lead.F1); } q.lead = null; lapFrom(q); }
-        }
-      }
-    }
-  }
-  const dt = Number.isFinite(dtMs) && dtMs > 0 ? Math.min(dtMs, 100) : 1000 / 60;
-  if (q.kind === 'go') {
-    carryPlay(q);
-    if (q.lead) { stepLead(q, dt); return true; }
-    const by = Math.min((q.v * dt) / 1000, q.until - q.done);
-    if (!(by > 0)) { stopPlay(); return false; }
-    if (!playStep(q, by)) {
-      // If a hyperbolic Play step clipped a cusp or funnel rim (e.g. Play started far off the closed geodesic),
-      // steer gently back toward the closed geodesic axis instead of stalling or jittering at the rim.
-      let recovered = false;
-      if (m.kind === 'H' && q.F && ++q.blocked <= 8) {
-        const axisPt = unitPt([q.F[2], q.F[5], q.F[8]]);
-        const dAxis = dist(ORIGIN, axisPt);
-        if (dAxis > 0.02) {
-          const pull = straightStep(ORIGIN, axisPt, ORIGIN);
-          if (pull && pull.d > 0) {
-            const before = gone;
-            moveStep(partStep(pull, Math.min(pull.d, Math.max(by, 0.04))), 0, true);
-            home = ORIGIN.slice();
-            if (gone !== before) { recovered = true; q.lap = null; q.resync = true; }
-          }
-        }
-        if (!recovered) {
-          const freshLine = goLine();
-          if (freshLine && freshLine.F) {
-            q.F = freshLine.F; q.Fi = freshLine.Fi; q.len = freshLine.len; q.lap = null;
-            if (playStep(q, by * 0.5)) { recovered = true; lapFrom(q); }
-          }
-        }
-      }
-      if (!recovered) { stopPlay(); return false; }
-    } else {
-      q.blocked = 0;
-    }
-    q.done += by;
-    if (q.lap) relap(q, by);
-    if (m.kind === 'S' && q.len > 0 && q.done >= (q.laps + 1) * q.len) {
-      q.laps = Math.floor(q.done / q.len);
-      orthonormalize3(m.st.view);
-    } else if (m.kind === 'E' && q.spin && q.len > 0 && q.done >= (q.laps + 1) * q.len) {
-      // (a rosette, after each turn that brings it back: the view is made a plain turn and a slide again, so that
-      // what the steps are off by does not add up, however long it goes)
-      q.laps = Math.floor(q.done / q.len);
-      const V = m.st.view, a = Math.atan2(V[3] - V[1], V[0] + V[4]), c = Math.cos(a), sn = Math.sin(a);
-      m.st.view = [c, -sn, V[2], sn, c, V[5], 0, 0, 1];
-    } else if (m.kind === 'E' && q.len > 0 && q.t) {
-      const vx = m.st.view[2], vy = m.st.view[5];
-      if (Math.hypot(vx, vy) > 32) {
-        const proj = vx * q.t[0] + vy * q.t[1];
-        const stepLaps = Math.max(Math.ceil(4 / q.len), Math.floor(Math.abs(proj) / q.len));
-        const d = (proj >= 0 ? -1 : 1) * stepLaps * q.len;
-        pan(m, [0, 0], [q.t[0] * d, q.t[1] * d]);
-        if (isFrieze(m)) m.st.view[5] = 0;
-        q.laps += stepLaps;
-      }
-    }
-    if (q.axis || (q.t && !q.pan)) q.viewWas = m.st.view.slice();
-    if (q.done >= q.until) { stopPlay(); return false; }
-    // (how far the picture has gone in all is kept for the checks; on a slide without end it would overflow)
-    if (!(Math.abs(gone[8]) < 1e9)) gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-    return true;
-  }
-  q.ms += dt;
-  const u = Math.min(1, q.ms / (q.back ? q.back.dur : q.dur)), e = u * u * (3 - 2 * u);
-  const want = q.back ? q.back.from * (1 - e) : q.total * e, by = want - q.done;
-  if (by !== 0) {
-    if (playStep(q, by)) q.done = want;
-    else if (q.back) { stopPlay(); return false; }
-    else { q.back = { from: q.done, dur: Math.max(260, 0.6 * q.ms) }; q.ms = 0; return true; }
-  }
-  if (u >= 1) { stopPlay(); return false; }
-  return true;
-}
-/** The button that sets the slide going shows whether it goes. */
-function syncGo() {
-  const b = $('go2');
-  if (!b) return;
-  const on = !!play && play.kind === 'go';
-  b.setAttribute('aria-pressed', on ? 'true' : 'false');
-  const globe = !!m && m.kind === 'S', rosette = isRosette(m), map = globe && sphereChart === 'peirce';
-  b.setAttribute('aria-label', on ? 'Stop the pattern' : map ? 'Let the map slide on' : globe ? 'Let the globe turn on' : rosette ? 'Let the rosette turn on' : 'Let the pattern slide on');
-  b.title = on ? 'Stop the pattern' : map ? 'Let the map slide on, across the picture' : globe ? 'Let the globe turn on, about its axis' : rosette ? 'Let the rosette turn on, about its point' : 'Let the pattern slide on, along its shortest closed geodesic';
-}
+const playCtrl = createPlayController({
+  getModel: () => m,
+  getChartKind: () => chartKind,
+  getSphereChart: () => sphereChart,
+  activeEuclidChart: () => activeEuclidChart(),
+  getUhpAngle: () => uhpAngle,
+  getWeave: () => wv,
+  getWeaveOpts: () => WEAVE,
+  isFluidy: () => fluidy(),
+  isRosette: (mod) => isRosette(mod),
+  isFrieze: (mod) => isFrieze(mod),
+  isShown2: () => shown2(),
+  isDecomposing: () => decomposing,
+  isStill: () => still,
+  isInTick: () => inTick,
+  getDisc: () => disc,
+  getPaneState: () => ({ paneOn, paneB, setPaneB: (v) => { paneB = v; } }),
+  getSlideUntil: () => slideUntil,
+  getGone: () => gone,
+  resetGone: () => { gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; },
+  resetHome: () => { home = ORIGIN.slice(); },
+  getSkipLog: () => skipLog,
+  getGoBtn: () => $('go2'),
+  orderAt: (f) => orderAt(f),
+  playable: (p, unit) => playable(p, unit),
+  moveStep: (step, t, noSettle) => moveStep(step, t, noSettle),
+  movePattern: (from, to, batch, anew) => movePattern(from, to, batch, anew),
+  turnPattern: (p, a, free) => turnPattern(p, a, free),
+  fenceFlat: () => fenceFlat(),
+  settleAll: () => settleAll(),
+  panePush: (fresh) => panePush(fresh),
+  refreshPreview: () => refreshPreview(),
+  fluidMarkDirty: () => fluid.markDirty(),
+  markDirty2: () => { dirty2 = true; },
+  request: () => request(),
+  address: () => address(),
+  clearGlide: () => { glide = null; },
+  unslide: () => unslide(),
+  finishMoves: () => finishMoves(),
+  looseWeave: () => looseWeave(),
+});
+const playAt = (p, unit) => playCtrl.playAt(p, unit);
+const goLine = () => playCtrl.goLine();
+const goSpeed = () => playCtrl.goSpeed();
+const goOn = (on, until, speed) => playCtrl.goOn(on, until, speed);
+const handOnPlay = () => playCtrl.handOnPlay();
+const stopPlay = () => playCtrl.stopPlay();
+const stepPlay = (t, dtMs) => playCtrl.stepPlay(t, dtMs);
+const syncGo = () => playCtrl.syncGo();
 
 function draw3(now, pace = null) {
   ensureLayoutFresh();
@@ -3497,7 +3013,7 @@ function scheduleGovRest() {
   clearTimeout(govRestTimer);
   govRestTimer = setTimeout(() => {
     govRestTimer = 0;
-    if (!m || phases.length > 0 || !!glide || !!play || disc.moving() || disc.holding()) return;
+    if (!m || phases.length > 0 || !!glide || !!playCtrl.getPlay() || disc.moving() || disc.holding()) return;
     governor.noteRest(performance.now());
   }, 680);
 }
@@ -3581,7 +3097,7 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, al
   if (slimFluid) {
     const hasArcs = m.kind === 'H' && cutsOf(m).some((c) => c.arc !== undefined);
     rBase = Math.min(rBase, hasArcs ? 3.8 : 3.4);
-  } else if (sliding && (!disc.chainGL() || lodGov.jsEma >= 6 || (qualityNow && qualityNow.tier >= 2))) {
+  } else if (sliding && (!disc.chainGL() || lodGov.jsEma >= 6 || (governor && governor.tier >= 2))) {
     // Only trim scene radius during slider drag on slow/low-tier/2D paths so fast WebGL2 Voronoi/chainmail
     // never drops outer rings when grabbing a Twist or Length slider.
     rBase = Math.min(rBase, 5.0);
@@ -3890,7 +3406,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
       };
     }
     const useSphereGL = !fluidOn && disc.chainGL() && flag('sphere.gl');
-    const skipViewScene = (useSphereGL || (fluidOn && !marksOn() && !decomposing)) && !!(motion || disc.moving() || glide || play);
+    const skipViewScene = (useSphereGL || (fluidOn && !marksOn() && !decomposing)) && !!(motion || disc.moving() || glide || playCtrl.getPlay());
     const t1 = performance.now();
     if (skipViewScene) {
       scStale = true;
@@ -3987,8 +3503,8 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   const extraCorners = m.kind === 'H' && !isMD ? m.st.corners || [] : [];
   const crownOf = (k) => feats.find((x) => x.kind === 'crown' && x.corners.includes(k));
   const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  const movingOverlay = !!(motion || disc.moving() || disc.holding() || glide || play || frameZoomChanged);
-  const rest = !disc.moving() && !disc.holding() && !glide && !play && !pendingSlide && t1 - movedAt >= NAME_REST;
+  const movingOverlay = !!(motion || disc.moving() || disc.holding() || glide || playCtrl.getPlay() || frameZoomChanged);
+  const rest = !disc.moving() && !disc.holding() && !glide && !playCtrl.getPlay() && !pendingSlide && t1 - movedAt >= NAME_REST;
   const box2 = disc.rect();
   const dpr2 = Math.min(2, window.devicePixelRatio || 1);
   const chartNow = activeChart();
@@ -4271,7 +3787,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   }
   times.paint = performance.now() - t2;
   const jsFrame = times.scene + times.paint + times.weave + times.collars;
-  if ((!!motion || disc.moving() || !!glide || !!play) && !builtCollars && times.collars === 0) {
+  if ((!!motion || disc.moving() || !!glide || !!playCtrl.getPlay()) && !builtCollars && times.collars === 0) {
     lodGov.jsEma = lodGov.jsEma === 0 ? jsFrame : 0.25 * jsFrame + 0.75 * lodGov.jsEma;
   }
   const li = disc.lodInfo ? disc.lodInfo() : { blurPasses: 0, drsScale: 1, patScale: 1 };
@@ -4293,7 +3809,7 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
       draw2.warmedKey = warmKey;
       const warmOpts = { ...drawOptsBase, motion: null, useDomainGL: true };
       setTimeout(() => {
-        if (m && draw2.warmedKey === warmKey && !disc.moving() && !glide && !play) {
+        if (m && draw2.warmedKey === warmKey && !disc.moving() && !glide && !playCtrl.getPlay()) {
           try { disc.warmDomainGL(warmOpts); } catch { /* ignore warm failure */ }
         }
       }, 60);
@@ -4401,14 +3917,14 @@ loop.configure({
   beforeFrame(t) {
     syncLag = performance.now() - t; syncLagT = t;      // (how long after the frame's own time its script began: a slow frame says so)
     const fluidRunning = fluid.isRunning();
-    const patAnim = phases.length > 0 || !!glide || !!play || disc.moving() || disc.holding() || !!pendingSlide || fluidRunning;
+    const patAnim = phases.length > 0 || !!glide || !!playCtrl.getPlay() || disc.moving() || disc.holding() || !!pendingSlide || fluidRunning;
     const patDirty = (dirty2 && shown2()) || (dirty3 && shown3());
     const needRestSnap = !patAnim && (lastFrameBlurred || lastFrameReproj);
     const st3 = shown3() ? stage.loopState(t) : null;
     const surfActive = !!(st3 && st3.wantTick && (st3.dirty || st3.animating || st3.smeared));
     const surfWant = !!(st3 && st3.wantTick);
     const animating = patAnim || !!(st3 && st3.wantTick && st3.animating);
-    const isAutonomous = !pendingSlide && (!!glide || !!play || disc.isAutonomous() || (surfActive && st3.autonomous)) && !disc.hasHand();
+    const isAutonomous = !pendingSlide && (!!glide || !!playCtrl.getPlay() || disc.isAutonomous() || (surfActive && st3.autonomous)) && !disc.hasHand();
     const hasRealWork = patAnim || patDirty || needRestSnap || surfActive;
     const p = motionPacer.step(t, {
       force: !animating && (dirty2 || dirty3 || !!(st3 && st3.dirty)) && !needRestSnap && !(st3 && st3.smeared),
@@ -4486,7 +4002,7 @@ loop.configure({
           zooming: !!(fstate.zoomChanged || Math.abs(zoomRatio - 1) > 1e-3),
           dtMs: (ctx.dtSec || 1 / 60) * 1000,
         });
-        if (fidelity.get().pops !== popsBefore) { metaDirty = true; schedulePaintLatency(true); }
+        if (fidelity.get().pops !== popsBefore) { topbar.markMetaDirty(); schedulePaintLatency(true); }
       }
       fidelityLastZoom = patZoom || 1;
       schedulePaintLatency(false);
@@ -4648,7 +4164,7 @@ loop.registerStage('surface.render', (ctx) => {
 loop.registerStage('fluid.step', (ctx) => {
   fstate.fluidShutNow = false;
   if (fluidy() && fluid.hasDomain() && fluid.isActive() && shown2()) {
-    const movingTouchNow = !!(lastGestureTouch && (activeTouchPtrs.size > 0 || disc.moving() || glide || play));
+    const movingTouchNow = !!(lastGestureTouch && (activeTouchPtrs.size > 0 || disc.moving() || glide || playCtrl.getPlay()));
     fluid.stepAndRender(ctx.dtSec, ctx.pace, {
       deltaH: frameAccH,
       deltaE: frameAccE,
@@ -4672,7 +4188,7 @@ loop.registerStage('pattern.render', () => {
       }
     } else if (shown2() && (fluid.getOverlayDirty() || fstate.didMove || fstate.zoomChanged || fstate.hadSlide || disc.fading() || !fluid.hasDomain())) {
       const nowT = performance.now();
-      const restNow = !disc.moving() && !glide && !play && !pendingSlide && nowT - movedAt >= NAME_REST;
+      const restNow = !disc.moving() && !glide && !playCtrl.getPlay() && !pendingSlide && nowT - movedAt >= NAME_REST;
       const canSkipFluidDraw2 = !!(
         !inLodStill &&
         flag('fluid.skipBareScene') &&
@@ -5190,7 +4706,7 @@ function fullAddress() {
   if (toyAsked && toy) parts.push('toy=1');                                // (the page on one screen, where an address asked for it; the simplified page never is)
   if (zipView && zipView.isOpen()) parts.push('zip=' + zipView.pos());    // (Zip it up is open, with so many pairs zipped)
   if (unfView && unfView.isOpen()) parts.push('unf=' + r3(unfView.pos()));  // (Unfold is open: 0 the surface, 1 the pattern, the tile between)
-  if (play && play.kind === 'go') parts.push('play=1');                    // (the slide that goes on is going: a page opened on this sets it going)
+  if (playCtrl.getPlay() && playCtrl.getPlay().kind === 'go') parts.push('play=1');                    // (the slide that goes on is going: a page opened on this sets it going)
   return parts.join('&');
 }
 /** Is the page shown inside another (Spacesheep's viewer)? Then its own address is out of sight. */
@@ -5314,9 +4830,10 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   fidelity.suppress(450);
   fidelityLastZoom = look && Number.isFinite(look.zoom) && look.zoom > 0 ? look.zoom : 1;
   const jetsWere = marksHis !== null && !marksDefault();                   // (the Jets were up on the surface before this one)
-  const keepGo = !look && ((!!play && play.kind === 'go') || (keepField && playPausedForBad));
-  const keepUntil = !look && play && play.kind === 'go' ? play.until : Infinity;
-  const keepSpeed = !look && play && play.kind === 'go' && play.customV ? play.v : 0;
+  const curPlay = playCtrl.getPlay();
+  const keepGo = !look && ((!!curPlay && curPlay.kind === 'go') || (keepField && playCtrl.isPausedForBad()));
+  const keepUntil = !look && curPlay && curPlay.kind === 'go' ? curPlay.until : Infinity;
+  const keepSpeed = !look && curPlay && curPlay.kind === 'go' && curPlay.customV ? curPlay.v : 0;
   endStreak();
   governor.resetWindow();
   chosenCard = card;
@@ -5365,7 +4882,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   syncChartUI();
   disc.stop(); stage.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0;
   aim.top = aim.bot = aim.loose = false; aim.travel = 0; aim.turns = 0; if (aims()) { const off = aimLook(); aim.top = Math.abs(off.top) < AIM.TOL; aim.bot = Math.abs(off.bot) < AIM.TOL; }   // (looked at only: nothing is moved while a surface loads)
-  sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; play = null; probe = null; slid = null;
+  sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; playCtrl.clearPlay(); probe = null; slid = null;
   syncGo();
   sub3Html = null; statusHtml = null; statusTone = ''; statusAuto = ''; cutBtnFlash = false; openCut = null;
   feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
@@ -5453,10 +4970,10 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   // (Unfold likewise: an address opens it where it says, standing still; a surface that is not flat has none)
   if (!(look && look.unf !== null && unfoldUp(look.unf, true)) && unfView && unfView.isOpen()) hushed(() => unfView.close({ focus: false }));
   if (keepGo && m.kind !== 'B' && shown2() && !decomposing && !still) {
-    playPausedForBad = false;
+    playCtrl.setPausedForBad(false);
     goOn(true, keepUntil, keepSpeed);
   } else {
-    playPausedForBad = !!(keepGo && keepField && m.kind === 'B');
+    playCtrl.setPausedForBad(!!(keepGo && keepField && m.kind === 'B'));
     address();
     dirty2 = dirty3 = true; request();
   }
@@ -5693,7 +5210,7 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
   field.addEventListener('keydown', (ev) => { fresh = false; if (ev.key === 'Enter') { ev.preventDefault(); field.blur(); } });
   field.addEventListener('blur', () => {
     fresh = false;
-    playPausedForBad = false;
+    playCtrl.setPausedForBad(false);
     if (typed) { typed = false; surfaceForBad(); }
     if (field.value.trim() || !m) return;
     field.value = sigText(m).replace(/\*/g, '∗'); field.dataset.on = '1';
@@ -5715,7 +5232,8 @@ if ($('go2')) { $('go2').hidden = still; $('go2').addEventListener('click', () =
 stage2.addEventListener('pointerdown', (ev) => {
   if (ev.target !== $('c2') && ev.target !== p2El) return;
   const draws = fluid.isPainting() && !(ev.pointerType === 'mouse' && ev.button !== 0);
-  goCaught = !draws && !!play && play.kind === 'go';
+  const pl = playCtrl.getPlay();
+  goCaught = !draws && !!pl && pl.kind === 'go';
 }, { capture: true });
 let printMenuOpen = false;
 function printOpts() {
@@ -5804,7 +5322,7 @@ function setPrint(kind, exact = false) {
   const isNowFluid = fluid.applyOnPrintChange(kind, wasFluid);
   // (the Jets come up where they were not: bare, his word of 4 Dec. Every other print comes up as the key stands)
   if (!jetsWere && !marksDefault() && marksOn()) { marksHis = false; syncMarksUI(); scStale = true; }
-  if (play && play.kind === 'go' && !play.customV) play.v = goSpeed();
+  playCtrl.refreshSpeed();
   say();
   if (!isNowFluid) paneBuild(false, true);
   address(); dirty2 = true; request();
@@ -5983,9 +5501,9 @@ if (typeof ResizeObserver === 'function') {
 }
 function theme() {
   const dark = isDark();
-  meterPal = dark
+  topbar.setPal(dark
     ? { ink: '#ececf0', muted: '#9a9aa6', faint: '#6e6e7a', warn: '#f08a4b', bad: '#f46b6b', ok: '#5fd08a', screen: '#6aa9ff' }
-    : { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' };
+    : { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' });
   if (syncProbe) {            // (the mark that asks when a frame was shown is drawn one step from the page's own colour)
     let bg = null;
     try { for (const el of [document.body, rootEl]) { const c = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(el).backgroundColor || ''); if (c && c[4] !== '0') { bg = c; break; } } } catch { bg = null; }
@@ -6253,7 +5771,7 @@ registerApi({
       cuts: cutsOf(m),
       pieces: piecesOf(m),
       sel: sel.map(keyOf),
-      moving: phases.length > 0 || !!glide || !!play || disc.moving() || (shown3() && stage.wheeling()),
+      moving: phases.length > 0 || !!glide || !!playCtrl.getPlay() || disc.moving() || (shown3() && stage.wheeling()),
       address: fullAddress(),
       gliding: glide ? glide.id : null,
       pane: paneOn,
@@ -6301,7 +5819,7 @@ registerApi({
   },
   latency: {
     get: () => latencyMeter.stats(),
-    reset: () => { latencyMeter.reset(); metaDirty = false; paintLatency(true); syncLatencyMeta(); },
+    reset: () => { latencyMeter.reset(); topbar.clearMetaDirty(); paintLatency(true); syncLatencyMeta(); },
   },
   sync: {
     get: () => {
@@ -6361,7 +5879,7 @@ skipLog = createSkipLogger({
     tier: governor ? governor.tier : 0,
     toy: !!toy,
     decomposing: !!decomposing,
-    playing: !!(play && play.kind === 'go'),
+    playing: !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go'),
     url: typeof location !== 'undefined' ? (location.hash || '') : '',
   }),
   getDeviceClass: () => {
@@ -6393,7 +5911,7 @@ const reproRunner = createReproRunner({
     fidelity.reset();
     syncSkipsSeen = 0;
     perfSkipsSeen = 0;
-    metaDirty = false;
+    topbar.clearMetaDirty();
     paintLatency(true);
     syncLatencyMeta();
   },
@@ -6404,7 +5922,7 @@ const reproRunner = createReproRunner({
     sig: m ? sigText(m) : '',
     print: print.kind,
     chart: activeChart(),
-    playing: !!(play && play.kind === 'go'),
+    playing: !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go'),
     decomposing: !!decomposing,
   }),
   setDecompose: (on) => setDecompose(on),
@@ -6424,15 +5942,15 @@ registerApi({
   fidelity: {
     get: () => fidelity.get(),
     mark: (now = performance.now()) => fidelityMark(fidelity.get(), now),
-    reset: () => { fidelity.reset(); metaDirty = true; paintLatency(true); syncLatencyMeta(); },
+    reset: () => { fidelity.reset(); topbar.markMetaDirty(); paintLatency(true); syncLatencyMeta(); },
     suppress: (ms = 350) => fidelity.suppress(ms),
-    injectPop: (d = {}) => { fidelity.injectPop(d); metaDirty = true; paintLatency(true); syncLatencyMeta(); return fidelity.get(); },
+    injectPop: (d = {}) => { fidelity.injectPop(d); topbar.markMetaDirty(); paintLatency(true); syncLatencyMeta(); return fidelity.get(); },
     noteTransition: (k, d = {}) => fidelity.noteTransition(k, d),
   },
   skipLog: skipLog.api(),
   repro: reproRunner.api(),
   /** The top line: is it on the page, and put it there or away (as Command+D does). */
-  topline: () => !toplineOff,
+  topline: () => topbar.isToplineOn(),
   setTopline: (on, keep = true) => setTopline(!!on, keep),
   choose: (k) => choose(k),
   setChart,
@@ -6482,24 +6000,7 @@ registerApi({
   model: () => m,
   collar: () => collar,
   home: () => home.slice(),
-  play: () => (play ? {
-    kind: play.kind,
-    done: play.done,
-    total: play.total || 0,
-    back: !!play.back,
-    len: play.len || 0,
-    laps: play.laps || 0,
-    lead: !!play.lead,
-    v: play.v || 0,
-    spin: !!play.spin,
-    pan: !!play.pan,
-    F: play.kind === 'go' && play.F ? play.F.slice() : null,
-    // (for the checks of a hand at work under the slide: the line it goes along, and whether it is to be taken anew)
-    axis: play.axis ? play.axis.slice() : null,
-    t: play.t ? play.t.slice() : null,
-    resync: !!play.resync,
-    lap: play.lap ? { at: play.lap.at, next: play.lap.next, miss: play.lap.miss } : null,
-  } : null),
+  play: () => playCtrl.playSummary(),
   playable: (x, y) => {
     const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null;
     return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null;

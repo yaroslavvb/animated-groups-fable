@@ -1,0 +1,692 @@
+// play-controller.js — Continuous geodesic/axial Play animation (`goOn`, `goLine`, `stepPlay`,
+// `relap`, `handOnPlay`, `carryPlay`, `playAt`) extracted cleanly from `page.js`.
+
+import { PEIRCE_PERIOD } from './sphere-chart.js';
+import { leadUpright, lapOf } from './play.js';
+import {
+  I3,
+  ORIGIN,
+  apply,
+  mul,
+  inv,
+  det,
+  rot,
+  frameAt,
+  mcross,
+  tx,
+  dist,
+  footOn,
+  tidy,
+  unitPt,
+  straightStep,
+  partStep,
+  turnAbout,
+  slideRound,
+} from './hyp.js';
+import { cusped, funnelled, tilesWithin, standsMid, lineUnder } from './tree.js';
+import {
+  encode,
+  pan,
+  shift,
+  settle,
+  refreshView,
+  restand,
+  cuspDepth,
+  CUSP_DEPTH_MAX,
+  funnelDepth,
+  FUNNEL_DEPTH_MAX,
+} from './model.js';
+import { scene } from './pattern.js';
+import { weave, linesOf } from './weave.js';
+import { marked } from './marks.js';
+import { rosetteOfKey, ROSETTE_CELL } from './euclidean.js';
+
+export const PLAY = {
+  REACH_PX: 26,
+  REACH_MIN: 0.12,
+  REACH_MAX: 1.3,
+  SWING_MAX: 24,
+  MS: [520, 420, 110, 3200],
+  V: 0.45,
+  UHP: 0.45,
+  INK_FLAT: 2,
+};
+
+/**
+ * Find the shortest exact vertical periodic length L along the UHP upright ray through ORIGIN
+ * (for kaleidoscopes like *642, *238, *237, *245, *22222 and symmetric surfaces like 3333, 2f*),
+ * so pressing Play in UHP immediately glides straight down without an awkward opening rotation.
+ */
+export function verticalPeriodAtOrigin(model, angle) {
+  if (!model || model.kind !== 'H' || !model.geo || model.st.elementary) return 0;
+  const R = rot(-angle);
+  const Ri = rot(angle);
+  const M0i = inv(model.st.view);
+  let best = Infinity;
+  const flips = [];
+  for (const t of tilesWithin(model.geo, 6.0)) {
+    if (t.y !== model.st.root || t.par !== 0) continue;
+    const U = mul(R, mul(mul(t.M, M0i), Ri));
+    if (Math.abs(U[2]) > 1e-4 || Math.abs(U[3]) > 1e-4) continue;
+    if (U[0] > 0.999 && U[4] > 1.001) {
+      const L = Math.abs(Math.asinh(U[5]));
+      if (L > 0.05 && L < best) best = L;
+    } else if (U[0] < -0.999 && U[4] > 1.001) {
+      const L = 2 * Math.abs(Math.asinh(U[5]));
+      if (L > 0.05 && L < best) best = L;
+    } else if (U[0] < -0.999 && U[4] < -0.999) {
+      flips.push(Math.asinh(U[5]));
+    }
+  }
+  for (let i = 0; i < flips.length; i++) {
+    for (let j = i + 1; j < flips.length; j++) {
+      const L = Math.abs(flips[i] - flips[j]);
+      if (L > 0.05 && L < best) best = L;
+    }
+  }
+  if (!(best < 5.5)) return 0;
+  if (cusped(model.st) || funnelled(model.st)) {
+    const up = [Math.sin(angle), Math.cos(angle), 0];
+    const F = frameAt(ORIGIN, up);
+    const Fi = inv(F);
+    const view0 = model.st.view.slice();
+    const root0 = model.st.root;
+    const cam0 = model.geo.cam ? model.geo.cam.slice() : null;
+    const camPrev0 = model.geo.camPrev ? model.geo.camPrev.slice() : null;
+    const camEpoch0 = model.geo.camEpoch || 0;
+    let safe = true;
+    try {
+      const steps = 8;
+      const ds = best / steps;
+      const S = mul(F, mul(tx(ds), Fi));
+      for (let k = 0; k < steps; k++) {
+        shift(model, S);
+        const c = apply(model.geo.M[model.st.root], model.geo.hex[model.st.root].centre);
+        if (c[2] >= Math.cosh(2.2)) settle(model);
+        if (!model.st.view.every(Number.isFinite) || cuspDepth(model) > CUSP_DEPTH_MAX - 0.1 || funnelDepth(model) > FUNNEL_DEPTH_MAX - 0.1) {
+          safe = false;
+          break;
+        }
+      }
+    } finally {
+      model.st.view = view0;
+      model.st.root = root0;
+      refreshView(model);
+      model.geo.cam = cam0;
+      model.geo.camPrev = camPrev0;
+      model.geo.camEpoch = camEpoch0;
+      model.geo._expectedView = view0.slice();
+      model.geo._expectedRoot = root0;
+    }
+    if (!safe) return 0;
+  }
+  return best;
+}
+
+/**
+ * Collect the closest standing tile for each (pants, orientation) class near ORIGIN at lap start,
+ * so glide-reflection laps (e.g. 22*∞) and mid-lap Play restarts always find a matching `restand` tile.
+ */
+export function lapAlts(model) {
+  if (!model || model.kind !== 'H' || !model.geo) return [];
+  const primary = { view: model.st.view.slice(), root: model.st.root };
+  if (model.st.elementary) return [primary];
+  const map = new Map();
+  const k0 = `${model.st.root}:${det(model.st.view) < 0 ? -1 : 1}`;
+  map.set(k0, { z: model.st.view[8], view: primary.view, root: primary.root });
+  for (const t of tilesWithin(model.geo, 4.5)) {
+    if (t.par !== 0) continue;
+    const k = `${t.y}:${det(t.M) < 0 ? -1 : 1}`;
+    const prev = map.get(k);
+    if (!prev || t.M[8] < prev.z) map.set(k, { z: t.M[8], view: t.M.slice(), root: t.y });
+  }
+  return [...map.values()].map(({ view, root }) => ({ view, root }));
+}
+
+/** Re-orthonormalize a 3×3 SO(3) view matrix so multi-hour spherical Play stays drift-free. */
+export function orthonormalize3(V) {
+  if (!V || V.length !== 9) return;
+  const r0l = Math.hypot(V[0], V[1], V[2]) || 1;
+  const a0 = V[0] / r0l;
+  const a1 = V[1] / r0l;
+  const a2 = V[2] / r0l;
+  const d01 = a0 * V[3] + a1 * V[4] + a2 * V[5];
+  let b0 = V[3] - d01 * a0;
+  let b1 = V[4] - d01 * a1;
+  let b2 = V[5] - d01 * a2;
+  const r1l = Math.hypot(b0, b1, b2) || 1;
+  b0 /= r1l;
+  b1 /= r1l;
+  b2 /= r1l;
+  const c0 = a1 * b2 - a2 * b1;
+  const c1 = a2 * b0 - a0 * b2;
+  const c2 = a0 * b1 - a1 * b0;
+  V[0] = a0; V[1] = a1; V[2] = a2;
+  V[3] = b0; V[4] = b1; V[5] = b2;
+  V[6] = c0; V[7] = c1; V[8] = c2;
+}
+
+/**
+ * Create the Play controller managing continuous geodesic/spherical/Euclidean Play & tapped turns.
+ */
+export function createPlayController(deps) {
+  let play = null;
+  let playPausedForBad = false;
+
+  const goSpeed = () => {
+    const m = deps.getModel();
+    const chartKind = deps.getChartKind();
+    const sphereChart = deps.getSphereChart();
+    const fluidy = deps.isFluidy();
+    const isRosette = deps.isRosette(m);
+    return PLAY.V * (
+      m && m.kind === 'H' && chartKind === 'uhp'
+        ? PLAY.UHP
+        : (m && m.kind === 'S' && sphereChart === 'peirce')
+          ? (fluidy ? 1.6 : 0.9)
+          : isRosette
+            ? 1
+            : fluidy && m && m.kind === 'E'
+              ? PLAY.INK_FLAT
+              : 1
+    );
+  };
+
+  function goLine() {
+    const m = deps.getModel();
+    if (!m || m.kind === 'B') return null;
+    const sphereChart = deps.getSphereChart();
+    const chartKind = deps.getChartKind();
+    const uhpAngle = deps.getUhpAngle();
+    if (m.kind === 'S') {
+      if (sphereChart === 'peirce') return { t: [-1, 0], len: PEIRCE_PERIOD, pan: true };
+      let top = null;
+      for (const c of scene(m, 2).cones) {
+        if (c.port && !c.corner) continue;
+        const n = deps.orderAt(c.f);
+        if (!marked(n)) continue;
+        if (!top || n > top.n || (n === top.n && Math.abs(c.p[1]) > Math.abs(top.p[1]) + 1e-9)) top = { n, p: c.p };
+      }
+      const a = top ? top.p : [0, 1, 0];
+      const sg = a[1] > 0 ? -1 : 1;
+      return { axis: [sg * a[0], sg * a[1], sg * a[2]], len: (2 * Math.PI) / (top ? top.n : 1) };
+    }
+    if (m.kind === 'H' && chartKind === 'uhp') {
+      const vLen = verticalPeriodAtOrigin(m, uhpAngle);
+      if (vLen > 0) {
+        const up = [Math.sin(uhpAngle), Math.cos(uhpAngle), 0];
+        const F = frameAt(ORIGIN, up);
+        return { F, Fi: inv(F), len: vLen };
+      }
+    }
+    if (deps.isRosette(m)) {
+      const ro = rosetteOfKey(m.st.rosette);
+      return { spin: true, len: (2 * Math.PI) / (ro ? ro.n : 1) };
+    }
+    if (m.kind === 'H' && standsMid(m.st, m.st.home)) {
+      const on = lineUnder(m.geo);
+      if (on) {
+        const foot = footOn(ORIGIN, on.n);
+        let T = mcross(foot, on.n);
+        if (T[0] > 1e-9 || (Math.abs(T[0]) <= 1e-9 && T[1] < 0)) T = [-T[0], -T[1], -T[2]];
+        const F = frameAt(foot, T);
+        return { F, Fi: inv(F), len: on.len };
+      }
+    }
+    const wv = deps.getWeave();
+    const WEAVE = deps.getWeaveOpts();
+    let W = wv && wv.W && wv.at === encode(m) && wv.W.classes ? wv.W : weave(m, null, WEAVE);
+    if (!(W.lmin > 0)) W = deps.looseWeave();
+    if (!W.classes || !W.classes.length) return null;
+    if (m.kind === 'E') {
+      let k0 = 0;
+      W.classes.forEach((c, k) => { if (c.len < W.classes[k0].len - 1e-9) k0 = k; });
+      const l = linesOf(m, W, null, 4).find((q) => q.k === k0);
+      if (!l) return null;
+      const s = l.t[0] > 1e-9 || (Math.abs(l.t[0]) <= 1e-9 && l.t[1] < 0) ? -1 : 1;
+      const h = Math.hypot(l.t[0], l.t[1]) || 1;
+      return { t: [(s * l.t[0]) / h, (s * l.t[1]) / h], len: W.classes[k0].len };
+    }
+    const lines = linesOf(m, W, scene(m, 3.6, { cache: false }).tiles || [], 3.2);
+    const isUhp = chartKind === 'uhp';
+    const up = isUhp ? [Math.sin(uhpAngle), Math.cos(uhpAngle), 0] : null;
+    const turnFor = (n) => {
+      const foot = footOn(ORIGIN, n);
+      let T = mcross(foot, n);
+      if (T[0] > 1e-9 || (Math.abs(T[0]) <= 1e-9 && T[1] < 0)) T = [-T[0], -T[1], -T[2]];
+      return Math.abs(leadUpright(frameAt(foot, T), up).turn);
+    };
+    let best = null;
+    for (const l of lines) {
+      const c = W.classes[l.k];
+      const len = c.glide ? 2 * c.len : c.len;
+      const off = Math.abs(l.n[2]);
+      if (!best || len < best.len - 1e-6) {
+        best = { len, off, n: l.n, turn: Infinity };
+      } else if (len < best.len + 1e-6) {
+        if (off < best.off - 1e-4) {
+          best = { len, off, n: l.n, turn: Infinity };
+        } else if (isUhp && Math.abs(off - best.off) <= 1e-4) {
+          if (!Number.isFinite(best.turn)) best.turn = turnFor(best.n);
+          const tr = turnFor(l.n);
+          if (tr < best.turn - 1e-4 || (Math.abs(tr - best.turn) <= 1e-4 && off < best.off)) {
+            best = { len, off, n: l.n, turn: tr };
+          }
+        } else if (!isUhp && off < best.off) {
+          best = { len, off, n: l.n, turn: Infinity };
+        }
+      }
+    }
+    if (!best) return null;
+    const foot = footOn(ORIGIN, best.n);
+    let T = mcross(foot, best.n);
+    if (T[0] > 1e-9 || (Math.abs(T[0]) <= 1e-9 && T[1] < 0)) T = [-T[0], -T[1], -T[2]];
+    const F = frameAt(foot, T);
+    return { F, Fi: inv(F), len: best.len };
+  }
+
+  function lapFrom(q) {
+    const m = deps.getModel();
+    q.lap = m && m.kind === 'H' && q.len > 0
+      ? { alts: lapAlts(m), at: 0, next: q.len, miss: 0, len: q.len }
+      : null;
+  }
+
+  function relap(q, by) {
+    const m = deps.getModel();
+    const lap = q.lap;
+    lap.at += by;
+    if (lap.at < lap.next) return;
+    const period = lap.len || q.len;
+    const { laps, into } = lapOf(lap.at, period);
+    const Sinto = mul(q.F, mul(tx(into), q.Fi));
+    const tryAlts = () => {
+      const before = m.st.view;
+      for (const alt of lap.alts) {
+        if (restand(m, tidy(mul(Sinto, alt.view)), alt.root)) {
+          const ps = deps.getPaneState();
+          if (ps && ps.paneOn && ps.paneB) ps.setPaneB(mul(ps.paneB, mul(inv(before), m.st.view)));
+          return true;
+        }
+      }
+      return false;
+    };
+    let ok = tryAlts();
+    if (!ok) { deps.settleAll(); ok = tryAlts(); }
+    if (ok) {
+      if (laps >= 2 && lap.miss > 0) lap.len = period * laps;
+      lap.at = into;
+      lap.next = lap.len || q.len;
+      lap.miss = 0;
+      q.laps += laps;
+    } else if (++lap.miss >= 8) {
+      q.lap = null;
+    } else {
+      lap.next = (laps + 1) * period;
+    }
+  }
+
+  function stepLead(q, dt) {
+    const L = q.lead;
+    L.t += dt;
+    const u = Math.min(1, L.t / L.ms);
+    const e = u >= 1 ? 1 : u * u * (3 - 2 * u);
+    if (e > L.e) {
+      const before = deps.getGone();
+      deps.moveStep({ S: L.step(L.e, e) }, 0, true);
+      deps.resetHome();
+      if (deps.getGone() === before) {
+        q.F = L.frame(L.e);
+        q.Fi = inv(q.F);
+        q.lead = null;
+        lapFrom(q);
+        return;
+      }
+      L.e = e;
+    }
+    if (u >= 1) {
+      q.F = L.F1;
+      q.Fi = inv(L.F1);
+      q.lead = null;
+      lapFrom(q);
+    }
+  }
+
+  function playStep(q, by) {
+    const m = deps.getModel();
+    if (!m || m.kind === 'B') return false;
+    if (m.kind === 'S') {
+      if (q.kind === 'go' && q.pan) deps.movePattern([0, 0], [q.t[0] * by, q.t[1] * by], true);
+      else deps.turnPattern(q.kind === 'go' ? q.axis : q.p, by);
+      return true;
+    }
+    if (m.kind === 'E') {
+      if (q.kind === 'turn') deps.turnPattern(q.p, by, true);
+      else if (q.spin) {
+        const c = 0.5 * ROSETTE_CELL;
+        const V = m.st.view;
+        deps.turnPattern([V[0] * c + V[1] * c + V[2], V[3] * c + V[4] * c + V[5], 1], by, true);
+      } else {
+        deps.movePattern([0, 0], [q.t[0] * by, q.t[1] * by], true);
+      }
+      return true;
+    }
+    const before = deps.getGone();
+    deps.moveStep({
+      S: q.kind === 'turn'
+        ? turnAbout(q.p, by)
+        : q.kind === 'round'
+          ? slideRound(q.X, by)
+          : mul(q.F, mul(tx(by), q.Fi)),
+    }, 0, true);
+    deps.resetHome();
+    return deps.getGone() !== before;
+  }
+
+  function syncGo() {
+    const b = deps.getGoBtn();
+    if (!b) return;
+    const m = deps.getModel();
+    const sphereChart = deps.getSphereChart();
+    const on = !!play && play.kind === 'go';
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const globe = !!m && m.kind === 'S';
+    const rosette = deps.isRosette(m);
+    const map = globe && sphereChart === 'peirce';
+    b.setAttribute('aria-label', on ? 'Stop the pattern' : map ? 'Let the map slide on' : globe ? 'Let the globe turn on' : rosette ? 'Let the rosette turn on' : 'Let the pattern slide on');
+    b.title = on ? 'Stop the pattern' : map ? 'Let the map slide on, across the picture' : globe ? 'Let the globe turn on, about its axis' : rosette ? 'Let the rosette turn on, about its point' : 'Let the pattern slide on, along its shortest closed geodesic';
+  }
+
+  function stopPlay() {
+    playPausedForBad = false;
+    if (!play) return;
+    play = null;
+    const m = deps.getModel();
+    if (m && m.kind === 'E' && m.euclid) deps.fenceFlat();
+    deps.settleAll();
+    if (!deps.isInTick()) deps.panePush(false);
+    deps.refreshPreview();
+    deps.fluidMarkDirty();
+    deps.markDirty2();
+    deps.request();
+    deps.address();
+    syncGo();
+  }
+
+  function handOnPlay() {
+    if (!play) return;
+    if (play.kind !== 'go') { stopPlay(); return; }
+    const m = deps.getModel();
+    if (m && m.kind === 'H') { play.lap = null; play.resync = true; }
+  }
+
+  function carryPlay(q) {
+    const m = deps.getModel();
+    const W = q.viewWas;
+    const V = m && m.st && m.st.view;
+    if (!W || !V || W.length !== 9 || V.length !== 9) return;
+    let same = true;
+    for (let i = 0; i < 9; i++) if (V[i] !== W[i]) { same = false; break; }
+    if (same) return;
+    if (m.kind === 'S' && q.axis) {
+      const g = mul(V, [W[0], W[3], W[6], W[1], W[4], W[7], W[2], W[5], W[8]]);
+      const a = q.axis;
+      const b = [
+        g[0] * a[0] + g[1] * a[1] + g[2] * a[2],
+        g[3] * a[0] + g[4] * a[1] + g[5] * a[2],
+        g[6] * a[0] + g[7] * a[1] + g[8] * a[2],
+      ];
+      const n = Math.hypot(b[0], b[1], b[2]);
+      if (n > 0.5 && Number.isFinite(n)) q.axis = [b[0] / n, b[1] / n, b[2] / n];
+    } else if (m.kind === 'E' && q.t && !q.pan && !q.spin) {
+      const da = Math.atan2(V[3], V[0]) - Math.atan2(W[3], W[0]);
+      if (Math.abs(da) > 1e-12) {
+        const c = Math.cos(da);
+        const s = Math.sin(da);
+        q.t = [c * q.t[0] - s * q.t[1], s * q.t[0] + c * q.t[1]];
+      }
+    }
+  }
+
+  function goOn(on = !(play && play.kind === 'go'), until = Infinity, speed = 0) {
+    if (!on) {
+      playPausedForBad = false;
+      if (play && play.kind === 'go') stopPlay();
+      return false;
+    }
+    const m = deps.getModel();
+    if (deps.isStill() || deps.isDecomposing() || !m || m.kind === 'B' || !deps.isShown2()) return false;
+    playPausedForBad = false;
+    stopPlay();
+    deps.clearGlide();
+    deps.unslide();
+    const disc = deps.getDisc();
+    if (disc) disc.stop();
+    deps.finishMoves();
+    const line = goLine() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : { t: [-1, 0], len: 0 });
+    const customV = speed > 0 && Number.isFinite(speed);
+    play = {
+      kind: 'go',
+      F: line.F,
+      Fi: line.Fi,
+      t: line.t,
+      axis: line.axis,
+      spin: !!line.spin,
+      pan: !!line.pan,
+      len: line.len,
+      done: 0,
+      until: until > 0 ? until : Infinity,
+      v: customV ? speed : goSpeed(),
+      customV,
+      at: encode(m),
+      lead: null,
+      lap: null,
+      laps: 0,
+      resync: false,
+      blocked: 0,
+    };
+    const chartKind = deps.getChartKind();
+    const uhpAngle = deps.getUhpAngle();
+    if (m.kind === 'H') {
+      const lead = chartKind === 'uhp' && line.len > 0
+        ? leadUpright(line.F, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0])
+        : null;
+      if (lead && lead.ms > 0) {
+        play.F = lead.F0;
+        play.Fi = inv(lead.F0);
+        play.lead = { ...lead, e: 0, t: 0 };
+      } else if (lead) {
+        play.F = lead.F1;
+        play.Fi = inv(lead.F1);
+      }
+      if (!play.lead) lapFrom(play);
+    }
+    const sl = deps.getSkipLog();
+    if (sl) sl.recordAction('play');
+    syncGo();
+    deps.address();
+    deps.request();
+    return true;
+  }
+
+  function playAt(p, unit) {
+    const hit = deps.playable(p, unit);
+    if (!hit) return false;
+    const sl = deps.getSkipLog();
+    if (sl) sl.recordAction('play-gen');
+    deps.clearGlide();
+    deps.unslide();
+    const disc = deps.getDisc();
+    if (disc) disc.stop();
+    const dur = Math.min(PLAY.MS[3], PLAY.MS[0] + PLAY.MS[1] * (hit.kind === 'turn' ? hit.total / Math.PI : 0.25) + PLAY.MS[2] * hit.swing);
+    play = {
+      kind: hit.kind,
+      p: hit.p,
+      X: hit.X,
+      total: hit.total,
+      done: 0,
+      ms: 0,
+      dur,
+      back: null,
+      at: encode(deps.getModel()),
+    };
+    syncGo();
+    deps.request();
+    return true;
+  }
+
+  function stepPlay(t, dtMs = NaN) {
+    const q = play;
+    if (!q) return false;
+    if (!deps.isShown2() || deps.isDecomposing()) { stopPlay(); return false; }
+    const m = deps.getModel();
+    const curAt = encode(m);
+    const disc = deps.getDisc();
+    const chartKind = deps.getChartKind();
+    const uhpAngle = deps.getUhpAngle();
+    if (q.kind !== 'go') {
+      if (q.at !== curAt) { stopPlay(); return false; }
+    } else {
+      if (q.at !== curAt) {
+        q.at = curAt;
+        q.lap = null;
+        q.resync = true;
+      }
+      if (q.resync && !(deps.getSlideUntil() > performance.now()) && !(disc && disc.hasHand()) && !(disc && disc.moving())) {
+        q.resync = false;
+        const line = goLine();
+        if (line) {
+          q.F = line.F; q.Fi = line.Fi; q.t = line.t; q.axis = line.axis; q.spin = !!line.spin; q.pan = !!line.pan; q.len = line.len;
+          if (m.kind === 'H') {
+            const lead = chartKind === 'uhp' && line.len > 0
+              ? leadUpright(line.F, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0])
+              : null;
+            if (lead && lead.ms > 0) {
+              q.F = lead.F0;
+              q.Fi = inv(lead.F0);
+              q.lead = { ...lead, e: 0, t: 0 };
+              q.lap = null;
+            } else {
+              if (lead) { q.F = lead.F1; q.Fi = inv(lead.F1); }
+              q.lead = null;
+              lapFrom(q);
+            }
+          }
+        }
+      }
+    }
+    const dt = Number.isFinite(dtMs) && dtMs > 0 ? Math.min(dtMs, 100) : 1000 / 60;
+    if (q.kind === 'go') {
+      carryPlay(q);
+      if (q.lead) { stepLead(q, dt); return true; }
+      const by = Math.min((q.v * dt) / 1000, q.until - q.done);
+      if (!(by > 0)) { stopPlay(); return false; }
+      if (!playStep(q, by)) {
+        let recovered = false;
+        if (m.kind === 'H' && q.F && ++q.blocked <= 8) {
+          const axisPt = unitPt([q.F[2], q.F[5], q.F[8]]);
+          const dAxis = dist(ORIGIN, axisPt);
+          if (dAxis > 0.02) {
+            const pull = straightStep(ORIGIN, axisPt, ORIGIN);
+            if (pull && pull.d > 0) {
+              const before = deps.getGone();
+              deps.moveStep(partStep(pull, Math.min(pull.d, Math.max(by, 0.04))), 0, true);
+              deps.resetHome();
+              if (deps.getGone() !== before) { recovered = true; q.lap = null; q.resync = true; }
+            }
+          }
+          if (!recovered) {
+            const freshLine = goLine();
+            if (freshLine && freshLine.F) {
+              q.F = freshLine.F; q.Fi = freshLine.Fi; q.len = freshLine.len; q.lap = null;
+              if (playStep(q, by * 0.5)) { recovered = true; lapFrom(q); }
+            }
+          }
+        }
+        if (!recovered) { stopPlay(); return false; }
+      } else {
+        q.blocked = 0;
+      }
+      q.done += by;
+      if (q.lap) relap(q, by);
+      if (m.kind === 'S' && q.len > 0 && q.done >= (q.laps + 1) * q.len) {
+        q.laps = Math.floor(q.done / q.len);
+        orthonormalize3(m.st.view);
+      } else if (m.kind === 'E' && q.spin && q.len > 0 && q.done >= (q.laps + 1) * q.len) {
+        q.laps = Math.floor(q.done / q.len);
+        const V = m.st.view;
+        const a = Math.atan2(V[3] - V[1], V[0] + V[4]);
+        const c = Math.cos(a);
+        const sn = Math.sin(a);
+        m.st.view = [c, -sn, V[2], sn, c, V[5], 0, 0, 1];
+      } else if (m.kind === 'E' && q.len > 0 && q.t) {
+        const vx = m.st.view[2];
+        const vy = m.st.view[5];
+        if (Math.hypot(vx, vy) > 32) {
+          const proj = vx * q.t[0] + vy * q.t[1];
+          const stepLaps = Math.max(Math.ceil(4 / q.len), Math.floor(Math.abs(proj) / q.len));
+          const d = (proj >= 0 ? -1 : 1) * stepLaps * q.len;
+          pan(m, [0, 0], [q.t[0] * d, q.t[1] * d]);
+          if (deps.isFrieze(m)) m.st.view[5] = 0;
+          q.laps += stepLaps;
+        }
+      }
+      if (q.axis || (q.t && !q.pan)) q.viewWas = m.st.view.slice();
+      if (q.done >= q.until) { stopPlay(); return false; }
+      if (!(Math.abs(deps.getGone()[8]) < 1e9)) deps.resetGone();
+      return true;
+    }
+    q.ms += dt;
+    const u = Math.min(1, q.ms / (q.back ? q.back.dur : q.dur));
+    const e = u * u * (3 - 2 * u);
+    const want = q.back ? q.back.from * (1 - e) : q.total * e;
+    const by = want - q.done;
+    if (by !== 0) {
+      if (playStep(q, by)) q.done = want;
+      else if (q.back) { stopPlay(); return false; }
+      else { q.back = { from: q.done, dur: Math.max(260, 0.6 * q.ms) }; q.ms = 0; return true; }
+    }
+    if (u >= 1) { stopPlay(); return false; }
+    return true;
+  }
+
+  return {
+    getPlay: () => play,
+    clearPlay: () => { play = null; },
+    isPausedForBad: () => playPausedForBad,
+    setPausedForBad: (v) => { playPausedForBad = !!v; },
+    refreshSpeed: () => {
+      if (play && play.kind === 'go' && !play.customV) play.v = goSpeed();
+    },
+    playSummary: () => (play ? {
+      kind: play.kind,
+      done: play.done,
+      total: play.total || 0,
+      back: !!play.back,
+      len: play.len || 0,
+      laps: play.laps || 0,
+      lead: !!play.lead,
+      v: play.v || 0,
+      spin: !!play.spin,
+      pan: !!play.pan,
+      F: play.kind === 'go' && play.F ? play.F.slice() : null,
+      axis: play.axis ? play.axis.slice() : null,
+      t: play.t ? play.t.slice() : null,
+      resync: !!play.resync,
+      lap: play.lap ? { at: play.lap.at, next: play.lap.next, miss: play.lap.miss } : null,
+    } : null),
+    goLine,
+    goSpeed,
+    goOn,
+    playAt,
+    lapFrom,
+    relap,
+    stepLead,
+    playStep,
+    handOnPlay,
+    carryPlay,
+    stopPlay,
+    stepPlay,
+    syncGo,
+  };
+}

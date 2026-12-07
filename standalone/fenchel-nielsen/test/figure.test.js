@@ -292,3 +292,26 @@ test('a figure at rest is written down and stands again as it stood: every tip a
   }
   assert.ok(turned >= 5, 'the figures tried had been cut and turned');
 });
+
+test('multi-handle spheres (ooo, oooo, ooooo) place all handles symmetrically with non-overlapping collars', async () => {
+  const { parseSignature } = await import('../src/model.js');
+  for (const sig of ['ooo', 'oooo', 'ooooo']) {
+    const m = makeModel(parseSignature(sig));
+    const view = viewOf(m), P = pose(build(view), view), p = P.pieces[0], k = p.ends.length;
+    assert.equal(P.tubes.length, k / 2);
+    // Adjacent ports along the ring have equal angular spacing 360/k and clear feet (>= 5 deg gap)
+    const expStep = 360 / k;
+    for (let i = 0; i < k; i++) {
+      const a = p.ends[i], b = p.ends[(i + 1) % k], sep = deg(a.dir, b.dir);
+      assert.ok(Math.abs(sep - expStep) < 1e-5, `${sig} pair ${i}: sep=${sep.toFixed(4)} vs ${expStep}`);
+      assert.ok(sep - ((a.thB + b.thB) * 180) / Math.PI > 4.9, `${sig} pair ${i}: collar overlap`);
+    }
+    // Every handle arch has identical chord length and apex radius
+    const chords = P.tubes.map((t) => far(t.a.rimC, t.b.rimC));
+    const midRs = P.tubes.map((t) => Math.hypot(...t.path[Math.floor(t.path.length / 2)]));
+    for (let i = 1; i < P.tubes.length; i++) {
+      assert.ok(Math.abs(chords[i] - chords[0]) < 1e-6, `${sig}: handle ${i} chord ${chords[i]} vs ${chords[0]}`);
+      assert.ok(Math.abs(midRs[i] - midRs[0]) < 1e-6, `${sig}: handle ${i} midR ${midRs[i]} vs ${midRs[0]}`);
+    }
+  }
+});
