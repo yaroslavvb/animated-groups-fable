@@ -11188,8 +11188,62 @@ The older sections of Unfold are rewritten where they pressed or measured the ke
 
 The whole suite, on the mini, on top of main `c6110262` (the other session pushed twice while this was checked; merged, and run again): `node --test`, 1000 of 1000; `tools/check.mjs`, 1726 of 1731, and 16 more that the mini cannot judge (frame timing). Five fail. Four fail on main without this change: the two checks of the group's marks, the blurred frame's tiers on oo∗∗, and, new with main's `73a4b276`, a check of Play ("with the line upright the slide needs no lead again"). The fifth is one of timing (fingers that close and let go), which passed with its section alone. Main then moved once more (`fac625cd`, the rendering's); on top of it only the sections this change touches were run again, 159 of 159, and the unit suite on the Intel (1002 of 1003: a test of frame timing that fails there under load). The 120 Hz run was skipped, at his word of 3 Dec.
 
+**Live,** as commit `6fe45cec` (Mon 7 Dec 2026, pushed at 14:07). GitHub Pages had deployed nothing since 13:28: the workflow that main's `c6110262` brought failed on every push at its last step. `8943c3c1` splits it into two jobs, and at 14:26 Pages served main byte for byte, this commit's change in it. Spacesheep read back the same as the build.
+
+## A mouse's wheel zooms; two fingers turn a frieze's ring by where the pointer is (Mon 7 Dec 2026)
+
+> If I'm using the mouse, the mouse button should zoom in and out. Right now it's scrolling up and down in the
+> pattern view, but it should zoom in and out instead.
+
+(His note of Mon 7 Dec 2026, 10:14, spoken.)
+
+> In the circular view (2∗∞), I do a two-finger scroll ... it should behave similar to a three-dimensional shape.
+> So on the right side of the page, it should scroll clockwise. On the left side, it should scroll
+> counterclockwise ... similar to what happens if I hold one finger down and scroll.
+
+(His note of Mon 7 Dec 2026, 10:12, spoken.)
+
+**What is built.**
+
+- **A mouse's wheel zooms the pattern,** with no key held, about the point under the pointer: 0.14 of a length
+  (about 15 %) a notch, away from the hand zooms in. On the Surface it zooms the figure the same way (it used to
+  turn it). Two fingers sliding on a trackpad do what they did: slide the pattern, turn the figure.
+- A browser sends both as `wheel` and does not say which. `src/wheel-kind.js` tells them apart: a mouse's wheel
+  comes in notches (the old `wheelDeltaY` in 120s whatever `deltaY` says; lines in Firefox), a trackpad in pixels,
+  three to the old count, and sooner or later a little sideways. One swipe is one stream: once anything in it has
+  looked like a trackpad it is one to its end. A mouse with a touch surface on top (a Magic Mouse) sends what a
+  trackpad sends and slides.
+- **On a frieze's ring two fingers turn it by where the pointer is,** as one finger does that drags there: by the
+  part of their way that goes round the middle. Fingers going down at the right and at the left of the middle turn
+  it opposite ways; fingers going straight out from the middle turn nothing. Until now only their sideways part
+  counted, the same wherever the pointer stood.
+- The pictures' names for a reader say that a mouse's wheel zooms.
+
+### Choices of mine he has not judged
+
+- The Surface's figure got the mouse's wheel too, unasked: a wheel that zooms one picture and turns the other
+  seemed worse.
+- The size of a notch (0.14), and the direction (away from the hand zooms in, as Ctrl with the wheel already did).
+- Shift with a mouse's wheel still turns the pattern.
+
+### Not tried by hand
+
+No mouse and no trackpad were in reach: the rule is from what Chrome and Safari are documented to send, the
+checks drive Chrome's own wheel (which arrives as a mouse's notch) and events made to a trackpad's numbers.
+If a trackpad swipe ever zooms, or a mouse's wheel slides, the numbers of that device are what I need.
+
+### Checks
+
+`test/wheel-kind.test.js`: 5 tests, with 12 wrong versions, each refused. `tools/check.mjs`: a new section of 10
+checks (the pattern, the Surface, 22∞ on its ring). The checks written before this drive a wheel and mean a
+trackpad; every page they open now gives a driven wheel a trackpad's old count (`launchBrowser`).
+
+The whole suite, on the mini, on top of main `8943c3c1`: `node --test`, 1009 of 1009; `tools/check.mjs`, 1736 of 1740, and 16 more that the mini cannot judge (frame timing). The four that fail, fail on main without this change: the two checks of the group's marks, the blurred frame's tiers on oo∗∗, and the check of Play ("with the line upright the slide needs no lead again"). The 120 Hz run was skipped, at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- The wheel (Mon 7 Dec 2026): the Surface's figure zooms under a mouse's wheel too; a notch is 0.14. Not tried with
+  a real mouse. The list is in that section.
 - Unfold's strip (Mon 7 Dec 2026): Zip it up's strip keeps a key at each end of its rail. The list is in that
   section.
 - The views' switcher (Mon 7 Dec 2026): the key stays a question mark; 38 px on a phone. The list is in that

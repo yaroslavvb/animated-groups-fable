@@ -3385,3 +3385,18 @@ the picture, with its note, is where a view is chosen. README, "The views are ch
 → **Built** (Mon 7 Dec 2026). README, "Unfold: the key at the lower right, the strip's keys at the left".
 
 → **His to judge:** Zip it up's strip still has a key at each end of its rail.
+
+## Mon 7 Dec 2026, 10:14 and 10:12, his notes: a mouse's wheel zooms; two fingers on the ring turn it like a drag
+
+> If I'm using the mouse, the mouse button should zoom in and out. Right now it's scrolling up and down in the
+> pattern view, but it should zoom in and out instead.
+
+> In the circular view (2∗∞), I do a two-finger scroll ... it should behave similar to a three-dimensional shape.
+> So on the right side of the page, it should scroll clockwise. On the left side, it should scroll
+> counterclockwise ... similar to what happens if I hold one finger down and scroll.
+
+→ **Built** (Mon 7 Dec 2026). README, "A mouse's wheel zooms; two fingers turn a frieze's ring by where the
+pointer is".
+
+→ **His to judge:** the Surface's figure zooms under a mouse's wheel too; the size of a notch. **Not tried with a
+real mouse or trackpad.**

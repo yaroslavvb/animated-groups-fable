@@ -3,6 +3,7 @@
 
 import { dist } from './hyp.js';
 import { releaseKeep, stampOf } from './release.js';
+import { createWheelKind, wheelZoom } from './wheel-kind.js';
 
 /**
  * Wire pointer, wheel, inertia, two-finger pinch/rotate, and Safari gesture listeners onto `canvas` and `D`.
@@ -728,8 +729,13 @@ export function attachPatternGestures(
     if (!wheeling) { wheeling = true; wPrev = 0; onMotion(); }
   };
   /** A wheel event over the disc: true if it was taken (the page then scrolls nothing). */
+  const wheelOf = createWheelKind();
+  D.wheelKind = () => lastWheelKind;
+  let lastWheelKind = '';
   D.wheel = (ev) => {
     const r = wheeling || zooming ? getWheelRect() : getRect();
+    // (a mouse's wheel, or two fingers on a trackpad: every event is read, so that a swipe is one stream)
+    lastWheelKind = wheelOf.kind(ev);
     const x = ev.clientX - r.left, y = ev.clientY - r.top;
     // Shift held and two fingers sliding (or a wheel): a TURN of the picture about the point under the pointer.
     // His note, Fri 4 Dec 2026, 23:02: "My two fingers rotation is still not working on my M5 Chrome. Ideally, I
@@ -753,7 +759,12 @@ export function attachPatternGestures(
       onMotion();
       return true;
     }
-    const wantZoom = !!(ev.ctrlKey || ev.altKey || ev.metaKey || isWheelZoomKey());
+    // His note of Mon 7 Dec 2026, 10:14: "If I'm using the mouse, the mouse button should zoom in and out. Right now
+    // it's scrolling up and down in the pattern view, but it should zoom in and out instead." So a mouse's wheel
+    // zooms with no key held, about the point under the pointer, a notch at a time (wheel-kind.js tells it from two
+    // fingers on a trackpad, which slide the picture as before).
+    const mouse = lastWheelKind === 'mouse' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey && !isWheelZoomKey();
+    const wantZoom = mouse || !!(ev.ctrlKey || ev.altKey || ev.metaKey || isWheelZoomKey());
     if (wantZoom) {
       const box = Number.isFinite(r.width) && Number.isFinite(r.height) ? r : getRect();
       const bx = ev.clientX - box.left, by = ev.clientY - box.top;
@@ -764,7 +775,7 @@ export function attachPatternGestures(
       const dy = Math.max(-1600, Math.min(1600, ev.deltaY * unit));
       if (!dy) return true;
       const isPinch = ev.ctrlKey && !ev.altKey && !ev.metaKey && !isWheelZoomKey() && ev.deltaMode === 0 && Math.abs(dy) < 40;
-      const dLogZ = isPinch ? -dy * 0.01 : Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
+      const dLogZ = mouse ? wheelZoom(ev) : isPinch ? -dy * 0.01 : Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
       const [ax, ay] = D.toPoint(bx, by) ? [bx, D.lockY ? getCy() : by] : [getCx(), getCy()];
       run = null;
       queueZoom(dLogZ, ax, ay);
@@ -777,7 +788,21 @@ export function attachPatternGestures(
     if (!dx && !dy) return true;
     run = null;                                                            // (a swipe takes over from a run)
     handWas = { x, y, r: 0 };                                              // (the hand of a wheel is where the pointer is)
-    swipe(dx, dy, Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now());
+    const when = Number.isFinite(ev.timeStamp) ? ev.timeStamp : performance.now();
+    // His note of Mon 7 Dec 2026, 10:12, of a frieze on its ring: "I do a two-finger scroll ... it should behave
+    // similar to a three-dimensional shape. So on the right side of the page, it should scroll clockwise. On the left
+    // side, it should scroll counterclockwise ... similar to what happens if I hold one finger down and scroll." So
+    // two fingers turn the ring as one finger does that drags where the pointer is: by the part of their way that
+    // goes round the middle (the same rule, and the same least radius, as the finger's above). Until then only the
+    // sideways part counted, the same way wherever the pointer stood.
+    if (D.kind === 'E' && D.euclidChart === 'ring') {
+      const Ge = getEuclidGeom();
+      const rx = x - getCx(), ry = y - getCy(), rMin = 0.25 * (Ge.Rpx || getRpx()), r2 = Math.max(rx * rx + ry * ry, rMin * rMin);
+      const w = (ry * dx - rx * dy) / r2;                                  // (the fingers go by (-dx, -dy))
+      swipe(-w * (Ge.ringMid || 0.54 * getRpx()), 0, when);
+      return true;
+    }
+    swipe(dx, dy, when);
     return true;
   };
   // Two fingers on a Mac's trackpad (his note, Fri 4 Dec 2026, in Safari: "The two-finger thing on my macOS still

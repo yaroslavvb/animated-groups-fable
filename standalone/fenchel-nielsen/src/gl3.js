@@ -25,6 +25,7 @@ import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { defineKnob, knob, onKnobsChange } from './knobs.js';
 import { roundPoint, HOME_EYE } from './round-plate.js';
 import { releaseKeep, stampOf } from './release.js';
+import { createWheelKind, wheelZoom } from './wheel-kind.js';
 import { classifyGpu, readGlRenderer, detectGovernorDevice } from './governor.js';
 
 defineFlag('gl3.fastLabels', true, {
@@ -2274,15 +2275,19 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     else if (ev.type === 'pointerup') fling(!p.soft, stampOf(ev));
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  const wheelOf = createWheelKind();
   canvas.addEventListener('wheel', (ev) => {
     ev.preventDefault();
     run = null;
+    // (a mouse's wheel zooms with no key held, as on the pattern since his note of Mon 7 Dec 2026, 10:14; two fingers
+    //  on a trackpad turn the figure as before)
+    const mouse = wheelOf.kind(ev) === 'mouse' && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey && !isWheelZoomKey();
     const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 120 : 1;
     const dx = Math.max(-1600, Math.min(1600, ev.deltaX * unit)), dy = Math.max(-1600, Math.min(1600, ev.deltaY * unit));
-    const wantZoom = !!(ev.ctrlKey || ev.altKey || ev.metaKey || isWheelZoomKey());
+    const wantZoom = mouse || !!(ev.ctrlKey || ev.altKey || ev.metaKey || isWheelZoomKey());
     if (wantZoom) {
       const trackpadPinch = ev.ctrlKey && !ev.altKey && !ev.metaKey && !isWheelZoomKey() && ev.deltaMode === 0 && Math.abs(dy) < 40;
-      const dZm = trackpadPinch ? -dy * 0.012 : Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
+      const dZm = mouse ? wheelZoom(ev) : trackpadPinch ? -dy * 0.012 : Math.max(-0.28, Math.min(0.28, -dy * 0.0025));
       wRemZm += dZm;
     } else {
       wRemH -= dx * 0.0045;

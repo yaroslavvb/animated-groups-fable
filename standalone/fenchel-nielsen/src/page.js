@@ -1418,9 +1418,9 @@ function syncChartUI() {
       const sub = euclidSubtype(m) || 'wallpaper';
       const curE = activeEuclidChart();
       const chartPhrase = euclidChartNext(curE, sub);
-      c2El.setAttribute('aria-label', `The pattern, in the ${chartPhrase}. ${curE === 'riemann' ? 'Drag to turn the sphere; ' : 'Drag to slide it; '}two fingers on a touch screen pinch to zoom and turn it; Shift with two fingers sliding on a trackpad, or with a mouse wheel, turns it; Alt, Ctrl, or Z with a mouse wheel or + and \u2212 also zoom. Tap a mark to play its turn. With the scissors on, tap a collar or a belt to choose that feature.`);
+      c2El.setAttribute('aria-label', `The pattern, in the ${chartPhrase}. ${curE === 'riemann' ? 'Drag to turn the sphere; ' : 'Drag to slide it; '}two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and \u2212; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn. With the scissors on, tap a collar or a belt to choose that feature.`);
     } else {
-      c2El.setAttribute('aria-label', 'The pattern. Drag to slide it; two fingers on a touch screen pinch to zoom and turn it; Shift with two fingers sliding on a trackpad, or with a mouse wheel, turns it; Alt, Ctrl, or Z with a mouse wheel or + and \u2212 also zoom. Tap a mark to play its turn. With the scissors on, tap a collar or a belt to choose that feature.');
+      c2El.setAttribute('aria-label', 'The pattern. Drag to slide it; two fingers on a touch screen pinch to zoom and turn it; a mouse wheel zooms it too, and so do Alt, Ctrl, or Z with two fingers sliding on a trackpad, and + and \u2212; Shift with two fingers sliding, or with a mouse wheel, turns it. Tap a mark to play its turn. With the scissors on, tap a collar or a belt to choose that feature.');
     }
   }
   syncViewsNote();
