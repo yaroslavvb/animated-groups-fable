@@ -7765,11 +7765,46 @@ section('his ask of Sun 6 Dec 2026, 17:09, and his note of 19:38: the flat chart
       'under a hand that goes 80 px across the top of the ring, the ring turns by the angle the hand goes round its middle; let go as it moves, it runs on',
       `(${h.under.toFixed(3)} of the strip under the hand, where that angle is ${swept.toFixed(3)}; ${h.after.toFixed(3)} after it)`);
     await G.keyboard.press('Home'); await rest(G);
-    // (the pace: 8 / pi times the strip's, as it was: its cells pass at about the strip's speed on the screen)
+    // The pace. It was 8 / pi times the strip's, so that the ring's cells passed at about the strip's speed on the
+    // screen: the ring turned by 0.45 radians a second, and in the Jets, where the page opens a frieze, by 0.9, a whole
+    // turn in seven seconds. His note of Sun 6 Dec 2026, 22:19, at 2∗∞ in its ring: "the rotation speed on the rosette
+    // is too fast for the two-star infinity ... when I'm rotating automatically, make it rotate twice as slow". Half of
+    // each now (play-controller.js, PLAY.RING): 4 / pi times the strip's pace.
     await G.evaluate(() => window.fn.setChart('plane')); await rest(G);
     const c = await slide(0.2); await rest(G);
-    ok(c.v > 0 && Math.abs(a.v / c.v - 8 / Math.PI) < 1e-9, 'and Play goes 8 / π times the strip\'s pace there, as it did', `(${a.v.toFixed(4)} a second in the ring, ${c.v.toFixed(4)} in the strip)`);
+    ok(c.v > 0 && Math.abs(a.v / c.v - 4 / Math.PI) < 1e-9 && Math.abs(a.v / (8 / Math.PI) - 0.225) < 1e-9,
+      'and Play goes 4 / π times the strip\'s pace there, half of the 8 / π it went ("make it rotate twice as slow"): 22∞ in the chainmail turns by 0.225 radians a second',
+      `(${a.v.toFixed(4)} a second in the ring, ${c.v.toFixed(4)} in the strip; ${(a.v / (8 / Math.PI) * 180 / Math.PI).toFixed(1)} degrees a second)`);
     await ctx.close();
+    // (his case: 2∗∞ as the page opens it, in its ring and in the Jets. The pace is read off the slide itself, over a
+    // second of it: how far the strip went round, as an angle, against what Play's numbers say.)
+    {
+      const KAPPA = 8 / Math.PI;                                             // (a length of the slide in the ring is an angle of that length over KAPPA)
+      const { ctx: cj, page: J } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=2*i');
+      await rest(J);
+      const pj = await J.evaluate(() => new Promise((res) => {
+        const fn = window.fn, at = { chart: fn.state().chart, print: fn.state().print };
+        fn.goOn(true);
+        let t0 = 0, m0 = 0, d0 = 0, n = 0;
+        const look = (t) => {
+          const p = fn.play();
+          if (!p) { res(null); return; }
+          if (!t0) { if (p.done > 0) { t0 = t; m0 = fn.trip(); d0 = p.done; } }
+          else if (t - t0 >= 1000) { const went = fn.trip() - m0, done = p.done - d0, v = p.v; fn.goOn(false); res({ ...at, v, went, done, rate: went / ((t - t0) / 1000), frames: n }); return; }
+          else n++;
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }));
+      await rest(J);
+      await cj.close();
+      const rad = pj ? pj.v / KAPPA : NaN, seen = pj ? pj.rate / KAPPA : NaN;
+      // (what Play counts as gone is what the ring went round; and on the clock the ring is never faster than its pace.
+      // A slow machine drops time, and the ring is then slower: no lower bound is asked of the clock.)
+      ok(!!pj && pj.chart === 'ring' && pj.print === 'jets' && Math.abs(rad - 0.45) < 1e-9 && pj.went > 0.05 && Math.abs(pj.went - pj.done) < 1e-6 && seen < rad * 1.03,
+        'his case, 2∗∞ as the page opens it, in its ring and in the Jets: under Play the ring turns by 0.45 radians a second where it turned by 0.9, a whole turn in 14 seconds where it took 7',
+        pj ? `(in the ${pj.print}, in the ${pj.chart}: ${(rad * 180 / Math.PI).toFixed(1)} degrees a second by Play's numbers; over a second of ${pj.frames} frames the ring went round by ${(pj.went / KAPPA * 180 / Math.PI).toFixed(1)} degrees, and Play counted ${(pj.done / KAPPA * 180 / Math.PI).toFixed(1)})` : '(the slide was not going)');
+    }
   }
 
   // 3. the others open flat, as they did, and keep their three views

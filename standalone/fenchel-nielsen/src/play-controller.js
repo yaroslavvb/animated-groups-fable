@@ -52,6 +52,11 @@ export const PLAY = {
   V: 0.45,
   UHP: 0.45,
   INK_FLAT: 2,
+  // A frieze's ring under Play, as a part of the pace its numbers give. His note of Sun 6 Dec 2026, 22:19, at 2∗∞:
+  // "the rotation speed on the rosette is too fast for the two-star infinity ... when I'm rotating automatically,
+  // make it rotate twice as slow". The ring turned by V radians a second, and in the Jets by twice that (INK_FLAT):
+  // a whole turn in 7 seconds. Now by half of each: in the Jets the ring turns as fast as a rosette does.
+  RING: 0.5,
 };
 
 /**
@@ -203,7 +208,7 @@ export function createPlayController(deps) {
     const sphereChart = deps.getSphereChart();
     const fluidy = deps.isFluidy();
     const isRosette = deps.isRosette(m);
-    return PLAY.V * (inRing() ? RING_KAPPA : 1) * (
+    return PLAY.V * (inRing() ? RING_KAPPA * PLAY.RING : 1) * (
       m && m.kind === 'H' && chartKind === 'uhp'
         ? PLAY.UHP
         : (m && m.kind === 'S' && sphereChart === 'peirce')

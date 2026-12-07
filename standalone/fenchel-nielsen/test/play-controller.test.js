@@ -26,6 +26,7 @@ function makeControllerFor(sig, overrides = {}) {
     isFluidy: () => !!overrides.fluidy,
     isRosette: (mod) => !!(mod && mod.st && mod.st.rosette),
     isFrieze: (mod) => !!(mod && mod.st && mod.st.frieze),
+    activeEuclidChart: () => overrides.euclidChart || 'plane',
     isShown2: () => true,
     isDecomposing: () => false,
     isStill: () => false,
@@ -116,6 +117,29 @@ test('carryPlay rotates flat Euclidean direction vector when pattern rotates', (
   getModel().st.view = [0, -1, 0, 1, 0, 0, 0, 0, 1];
   ctrl.carryPlay(q);
   assert.ok(Math.abs(q.t[0]) < 1e-12 && Math.abs(q.t[1] - 1) < 1e-12);
+});
+
+test('a frieze\'s ring turns at half the pace its numbers gave (his note of Sun 6 Dec 2026, 22:19, at 2∗∞: "make it rotate twice as slow"); the strip, a wallpaper and a rosette are as they were', () => {
+  const kappa = 8 / Math.PI;                                                // (a step of Play in the ring is an angle: its length over kappa)
+  assert.equal(PLAY.RING, 0.5);
+  for (const sig of ['2*i', '22i', 'ii', '*ii', 'i*', 'ix', '*22i']) {
+    const { ctrl: ring, getModel } = makeControllerFor(sig, { euclidChart: 'ring' });
+    assert.ok(getModel().st.frieze, `${sig} is a frieze`);
+    assert.ok(Math.abs(ring.goSpeed() / kappa - PLAY.V / 2) < 1e-12, `${sig} in its ring: half of V radians a second`);
+    const { ctrl: ink } = makeControllerFor(sig, { euclidChart: 'ring', fluidy: true });
+    assert.ok(Math.abs(ink.goSpeed() / kappa - PLAY.V) < 1e-12, `${sig} in its ring, in the Jets: V radians a second, where it was twice that`);
+    const { ctrl: strip } = makeControllerFor(sig, { euclidChart: 'plane' });
+    assert.ok(Math.abs(strip.goSpeed() - PLAY.V) < 1e-12, `${sig} in its strip: as it was`);
+    const { ctrl: stripInk } = makeControllerFor(sig, { euclidChart: 'plane', fluidy: true });
+    assert.ok(Math.abs(stripInk.goSpeed() - PLAY.V * PLAY.INK_FLAT) < 1e-12, `${sig} in its strip, in the Jets: as it was`);
+  }
+  // (a rosette turns by V radians a second in every print: the ring in the Jets now turns as fast)
+  const { ctrl: ros, getModel: rosModel } = makeControllerFor('5.', { fluidy: true });
+  assert.ok(rosModel().st.rosette, '5. is a rosette');
+  assert.ok(Math.abs(ros.goSpeed() - PLAY.V) < 1e-12);
+  // (a wallpaper is no frieze: a chart named ring changes nothing there)
+  const { ctrl: wall } = makeControllerFor('2222', { euclidChart: 'ring' });
+  assert.ok(Math.abs(wall.goSpeed() - PLAY.V) < 1e-12);
 });
 
 test('goSpeed scales Peirce fluidy and flat ink prints per PLAY constants', () => {

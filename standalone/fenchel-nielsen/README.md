@@ -10170,7 +10170,8 @@ on the mini, for `22∞` on a desk and a phone (`ring-probe.mjs` in the scratch 
   Now a length is a length (`playStep` in `src/page.js`): after half of the line's length 5.6 % of the picture's
   pixels differ from the first picture, after the whole length none. The pace it had by that slip is kept
   (`goSpeed`): $8/\pi$ times the strip's, 78 px a second at the middle of the ring's band on a desk, where the
-  strip goes 61. At the strip's own pace its cells would pass at half the strip's speed.
+  strip goes 61. At the strip's own pace its cells would pass at half the strip's speed. (Half of that since his note
+  of 22:19 that night: "A frieze's ring turns half as fast under Play", below.)
 - **The hand.** The ring turns by the angle the hand goes round its middle (80 px across the top turn it by
   1.325 of the strip, which is that angle), and let go as it moves it runs on, as the strip does (6.17 on a desk
   where the strip's 390 px are 6.46). A mouse that stands 60 ms before it lets go leaves it where it is. Two
@@ -10206,6 +10207,8 @@ on the mini, for `22∞` on a desk and a phone (`ring-probe.mjs` in the scratch 
 - **The names in the key's note** are the other session's and are as they were ("Conformal ring", "Flat strip").
 - **Play's pace in the ring** is the one it had by a slip, $8/\pi$ times the strip's: kept, because it is the
   pace he saw when he chose the ring, and at the strip's own pace the ring's cells pass at half the strip's speed.
+  **Judged** at 22:19 that night: "the rotation speed ... is too fast ... make it rotate twice as slow". It is
+  half of that now ("A frieze's ring turns half as fast under Play", below).
 
 ### Checks
 
@@ -10702,8 +10705,78 @@ turn, one mark on the rosettes', the friezes' and the wallpapers' boards. Of the
 
 The whole suite: as in the section before this one.
 
+**Live,** as commit `0f9f4a64` (Mon 7 Dec 2026, pushed at 07:45), this note and the one before it. GitHub Pages
+served the pages as `main` held them, byte for byte, at 07:53 (the page's SHA-256 begins `f59db1b4b15b`, the
+simplified page's `684c868e72e3`), and the two new sections pass against its address: Play in the half-plane
+(12 of 12) and the friezes' trays (17 of 17). Spacesheep version `c7c32f4c20c6`, put on top of `ccdb8930e68f`
+(read first: it was the other session's build of `a90f2791`): read back, it is this build's text.
+
+## A frieze's ring turns half as fast under Play (Mon 7 Dec 2026)
+
+> Feedback for Fenchel Nielsen: the rotation speed on the rosette is too fast for the 2-star infinity, and when
+> I'm rotating automatically, make it rotate twice as slow.
+
+(His note of Sun 6 Dec 2026, 22:19, spoken, with `2∗∞` open. A frieze opens wrapped round a ring, which is what
+he calls the rosette here; "rotating automatically" is Play.)
+
+**What it was.** In the ring a step of Play is an angle about the ring's middle. Its pace was $8/\pi$ times the
+strip's, 0.45 radians a second: the pace it had by a slip, which I kept when the ring became a frieze's first
+view, as the one he had seen when he chose the ring (it is listed there among my choices he had not judged). The
+page opens a frieze in the Jets, and a flat surface in the two ink prints slides twice as fast as in the others
+(`PLAY.INK_FLAT`; his ask at `o` in the flat plane, "it's moving but very slowly"). The ring took that doubling
+too, so `2∗∞` as he had it turned by 0.9 radians a second.
+
+**What is built** (`PLAY.RING` in `src/play-controller.js`, one number: 0.5). Under Play the ring turns at half
+of what it did, in every print and for each of the seven friezes.
+
+| a frieze's ring under Play | it was | it is |
+| --- | --- | --- |
+| in the two ink prints (the Jets, as the page opens it) | 51.6° a second, a whole turn in 7 s | 25.8° a second, a whole turn in 14 s |
+| in the other prints | 25.8° a second, 14 s | 12.9° a second, 28 s |
+| one repeat of `22∞` (eight to the ring), in the Jets | 0.87 s | 1.75 s |
+| the same repeat in the flat strip, in the Jets | 2.2 s | 2.2 s (not changed) |
+
+In the Jets the ring now turns as fast as a rosette does (25.8° a second in every print). The strip, the
+rosettes, the wallpapers and every other surface play as they did. A hand that turns the ring and lets go is not
+Play: the ring runs on from the hand's own speed, as it did.
+
+### Choices of mine he has not judged
+
+- **Half in every print**, and not only in the Jets where he was: the chainmail's ring now takes 28 seconds to
+  come round, and its cells pass at 39 px a second on a desk where the strip's pass at 61. One number sets it
+  (`PLAY.RING`); to halve the Jets alone it would go into the ink prints' own factor.
+- **Every frieze**, and not `2∗∞` alone: the seven rings are drawn to one scale, so one pace reads alike on all.
+- **The rosettes are as they were.** He says "the rosette", and I read it as the ring of the frieze he names,
+  which looks like one. If he meant the rosettes too, it is the same kind of number there.
+
+### Not tried
+
+His phone and his iPad in hand; Safari.
+
+### Checks
+
+`test/play-controller.test.js`: one new test. Each of the seven friezes in its ring goes at half of 0.45 radians
+a second, and at 0.45 in the ink prints; its strip, a wallpaper whose chart is named a ring, and a rosette go as
+they did. 9 wrong versions are each refused: the number at 1 or at a quarter; there and not used; in the ink
+prints only, or in the others only; the strip or the rosettes halved too; a wallpaper taken for a ring; the ink
+prints' doubling lost in the ring as well.
+
+`tools/check.mjs`, in the section of the flat charts: the check of the ring's pace against the strip's now asks
+for $4/\pi$ times it (`22∞` in the chainmail: Play's pace is 0.573 where the strip's is 0.45, a turn of 12.9° a
+second), and one is new: `2∗∞` as the page opens it, in its ring and in the Jets, turns by 25.8° a second, and over a second of the slide the ring goes
+round by what Play counts. Of the page, 5 wrong versions were each run against that section, and each is
+refused: the number at 1; halved in the ink prints only, or in the others only; the strip halved too; Play's
+numbers halved while the ring turns as fast as it did.
+
+The whole suite, on the mini, on top of main `0f9f4a64`: `node --test`, 944 of 944; `tools/check.mjs`, 1611 of
+1613, and 17 more that the mini cannot judge (they are of frame timing). The two that fail are the two checks
+of the group's marks that fail on main as it stands ("In the half-plane Play no longer swings the picture
+round before it starts", above, says why). The 120 Hz run was skipped, at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- The ring's pace under Play (Mon 7 Dec 2026): halved in every print, and for every frieze; the rosettes are as
+  they were. The list is in that section.
 - The friezes' trays (Sun 6 Dec 2026): nothing new was drawn, the two trays carry the comma and the lens of the
   rosettes' and the wallpapers' boards; sorted by their turn; two lines to a tray, mirrors above. The list is in
   that section.

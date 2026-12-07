@@ -3294,3 +3294,15 @@ for the same turns. README, "The friezes' two trays stand under the comma and th
 
 → **His to judge:** nothing new was drawn (two rails with the mark between them were tried: the mark is smaller
 there and the two signs harder to tell apart); each tray is two lines now, mirrors above, where it was one.
+
+## Sun 6 Dec 2026, 22:19, his note with `2∗∞` open in its ring: under Play the ring turns too fast
+
+> Feedback for Fenchel Nielsen: the rotation speed on the rosette is too fast for the 2-star infinity, and when
+> I'm rotating automatically, make it rotate twice as slow.
+
+→ **Built** (Mon 7 Dec 2026). Under Play a frieze's ring turns at half the pace it had: `2∗∞` as the page opens
+it, in the Jets, by 25.8° a second where it was 51.6°, a whole turn in 14 seconds where it took 7. One number,
+`PLAY.RING` in `src/play-controller.js`. README, "A frieze's ring turns half as fast under Play".
+
+→ **His to judge:** halved in every print (the chainmail's ring now comes round in 28 seconds) and for all seven
+friezes; the rosettes, which he may have meant too, are as they were.
