@@ -5796,7 +5796,7 @@ skipLog = createSkipLogger({
   getPerfStages: () => perf.summary(180).stages,
   getAddressHash: () => (addrLast ? '#' + addrLast : (typeof location !== 'undefined' ? (location.hash || '') : '')),
   getView: () => ({
-    sig: m ? sigOf(m) : '',
+    sig: m ? sigText(m) : '',
     kind: m ? m.kind : '',
     print: print.kind,
     chart: m ? (m.kind === 'S' ? sphereChart : m.kind === 'H' ? chartKind : (m.st && m.st.frieze ? 'frieze' : 'plane')) : '',
@@ -5845,7 +5845,7 @@ const reproRunner = createReproRunner({
   getLatency: () => latencyMeter.stats(),
   getPerfSummary: (n) => perf.summary(n),
   getView: () => ({
-    sig: m ? sigOf(m) : '',
+    sig: m ? sigText(m) : '',
     print: print.kind,
     chart: activeChart(),
     playing: !!(play && play.kind === 'go'),

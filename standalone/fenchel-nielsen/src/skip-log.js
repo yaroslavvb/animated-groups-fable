@@ -277,6 +277,14 @@ export function summarizeSkipReports(reports) {
   };
 }
 
+function shortGpuLabel(gpu) {
+  const raw = String(gpu || '').trim();
+  if (!raw) return '';
+  const angleM = /^ANGLE\s*\([^,]+,\s*(?:ANGLE\s+Metal\s+Renderer:\s*)?([^,)]+)/i.exec(raw);
+  const clean = angleM ? angleM[1].trim() : raw;
+  return clean.replace(/^Apple\s+/i, '').slice(0, 36);
+}
+
 function collectDeviceInfo(deps = {}, uaHints = null) {
   const nav = deps.navigator !== undefined ? deps.navigator : (typeof navigator !== 'undefined' ? navigator : null);
   const win = typeof window !== 'undefined' ? window : null;
@@ -300,7 +308,7 @@ function collectDeviceInfo(deps = {}, uaHints = null) {
   if (typeof deps.getGpuRenderer === 'function') {
     try { gpu = deps.getGpuRenderer() || ''; } catch { gpu = ''; }
   }
-  const gpuShort = String(gpu).replace(/^Apple\s+/i, '').slice(0, 32);
+  const gpuShort = shortGpuLabel(gpu);
   const autoName = [parsed.model || parsed.os, parsed.browser, gpuShort].filter(Boolean).join(' · ').slice(0, 96);
   return {
     deviceClass,
@@ -488,7 +496,7 @@ export function createSkipLogger(deps = {}) {
         const gpu = String(deps.getGpuRenderer() || '').slice(0, 120);
         if (gpu) {
           cachedDevice.gpu = gpu;
-          const gpuShort = gpu.replace(/^Apple\s+/i, '').slice(0, 32);
+          const gpuShort = shortGpuLabel(gpu);
           cachedDevice.autoName = [cachedDevice.model || cachedDevice.os, cachedDevice.browser, gpuShort].filter(Boolean).join(' · ').slice(0, 96);
         }
       } catch { /* ignore */ }
@@ -505,7 +513,7 @@ export function createSkipLogger(deps = {}) {
     try {
       const v = deps.getView() || {};
       return {
-        sig: v.sig || '',
+        sig: typeof v.sig === 'string' ? v.sig : '',
         kind: v.kind || '',
         print: v.print || '',
         chart: v.chart || '',

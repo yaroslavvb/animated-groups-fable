@@ -369,15 +369,13 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     raw.autoName || devObj.autoName || raw.deviceName || devObj.deviceName ||
     model || (os && os !== 'Unknown') || (browser && browser !== 'Unknown') || gpu || vp
   );
-  const explicitAutoName = sanitizeStr(raw.autoName || devObj.autoName || raw.deviceName || devObj.deviceName || '', 120);
-  const autoName = explicitAutoName || (hasAutoNameSignal
+  const explicitName = sanitizeStr(raw.deviceName || devObj.deviceName || '', 120);
+  const explicitAutoName = sanitizeStr(raw.autoName || devObj.autoName || '', 120);
+  const autoName = explicitName || explicitAutoName || (hasAutoNameSignal
     ? deriveAutoName({ deviceClass: deviceClass || 'desktop', os, browser, gpu, model, vp })
     : '');
 
-  const deviceName = sanitizeStr(
-    raw.deviceName || devObj.deviceName || autoName,
-    120
-  );
+  const deviceName = explicitName || autoName;
 
   const explicitDeviceId = sanitizeStr(raw.deviceId || devObj.deviceId || devObj.id || '', 128);
   const deviceId = explicitDeviceId || computeFallbackDeviceId({
