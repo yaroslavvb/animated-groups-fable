@@ -138,8 +138,8 @@ test('classifyGpu: Intel/Mesa/SwiftShader/llvmpipe desktop iGPUs classify as ada
   for (const renderer of igpus) {
     const c = classifyGpu(renderer, { isPhone: false, isTouch: false });
     assert.equal(c.gpuClass, 'desktop_igpu', `expected desktop_igpu for ${renderer}`);
-    assert.equal(c.startTier, 0);
-    assert.equal(c.floorTier, 0);
+    assert.equal(c.startTier, 1);
+    assert.equal(c.floorTier, 1);
     assert.equal(c.maxTier, 2);
     assert.equal(c.extremeMaxTier, 2);
     assert.equal(c.locked, false);
@@ -973,12 +973,12 @@ test('desktop_igpu (Windows Intel UHD 630), iPad WebKit clockSkips, and suppress
   resetFlags();
   registerStandardKnobs({ baseIters: 14 });
 
-  // 1. Windows Intel UHD 630 adapts cleanly from Tier 0 -> Tier 1 -> Tier 2 at >= 6% handover/clock skips
-  const intel = createGovernor({
+  // 1. Windows Intel UHD 630 starts cleanly at Tier 1 (floorTier=1) and uses the fast 20-frame warmup tripwire -> Tier 2
+  const intelManual0 = createGovernor({
     renderer: 'ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11 vs_5_0 ps_5_0, D3D11)',
     isPhone: false,
     isTouch: false,
-    search: '',
+    search: '?tier=0',
     hash: '',
   });
   // 2. iPad WebKit with clockSkips (25-34 ms clock gaps with hw < 2 ms) adapts when clockSkips >= 6%
@@ -990,22 +990,50 @@ test('desktop_igpu (Windows Intel UHD 630), iPad WebKit clockSkips, and suppress
     hash: '',
   });
   try {
-    assert.equal(intel.snapshot().gpuClass, 'desktop_igpu');
-    assert.equal(intel.snapshot().mode, 'auto');
-    assert.equal(intel.snapshot().tier, 0);
+    assert.equal(intelManual0.snapshot().tier, 0);
+    assert.equal(intelManual0.snapshot().mode, 'manual');
+    assert.equal(intelManual0.snapshot().reason, 'url-tier');
+    assert.equal(knob('fluid.pressureIters'), 14);
 
-    const syncIntel = makeMockSync({ by: 'handover', clockSkips: 0 });
-    let t = 500;
-    let droppedIntel = false;
-    for (let i = 0; i < 6 && !droppedIntel; i++) {
-      syncIntel.add({ frames: 30, shown: 0, skips: 4, inTimeSkips: 0 }); // 13.3% skips (matches UHD 630 telemetry)
-      if (intel.sample(t, syncIntel)) droppedIntel = true;
-      t += 500;
+    const intelFresh = createGovernor({
+      renderer: 'ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+      isPhone: false,
+      isTouch: false,
+      search: '',
+      hash: '',
+    });
+    try {
+      assert.equal(intelFresh.snapshot().gpuClass, 'desktop_igpu');
+      assert.equal(intelFresh.snapshot().mode, 'auto');
+      assert.equal(intelFresh.snapshot().tier, 1);
+      assert.equal(intelFresh.snapshot().floorTier, 1);
+      assert.equal(intelFresh.snapshot().reason, 'gpu-desktop-igpu');
+      assert.equal(knob('fluid.pressureIters'), 6);
+      assert.equal(knob('fluid.cuspCadence'), 'half');
+      assert.equal(knob('fluid.displayFilter'), 'catmull');
+
+      // Early warmup tripwire: 20 frames with >= 3 handover skips drops 1 -> 2 immediately (no 60-frame bleed)
+      const syncIntel = makeMockSync({ by: 'handover', clockSkips: 0 });
+      syncIntel.add({ frames: 20, shown: 0, skips: 3, inTimeSkips: 0 });
+      assert.equal(intelFresh.sample(500, syncIntel), true, 'Intel UHD 630 early warmup tripwire must step 1 -> 2 in 20 frames');
+      assert.equal(intelFresh.snapshot().tier, 2);
+      assert.equal(intelFresh.snapshot().reason, 'handover-skips');
+      assert.equal(knob('fluid.pressureIters'), 5);
+      assert.equal(knob('fluid.displayFilter'), 'bilinear');
+
+      // Calm recovery / noteRest must never step Intel back up to Tier 0 (floored at Tier 1)
+      let t = 1000;
+      for (let i = 0; i < 80; i++) {
+        syncIntel.add({ frames: 30, shown: 0, skips: 0, inTimeSkips: 0 });
+        intelFresh.sample(t, syncIntel);
+        t += 500;
+      }
+      assert.equal(intelFresh.snapshot().tier, 1, 'Intel calm recovery stops at floorTier = 1');
+      assert.equal(intelFresh.noteRest(t + 1000, { force: true }), false, 'noteRest never drops below floorTier = 1');
+      assert.equal(intelFresh.snapshot().tier, 1);
+    } finally {
+      intelFresh.dispose();
     }
-    assert.equal(droppedIntel, true, 'Intel UHD 630 must adapt instead of locking at Tier 0');
-    assert.equal(intel.snapshot().tier, 1);
-    assert.equal(knob('fluid.pressureIters'), 6);
-    assert.equal(knob('fluid.displayFilter'), 'catmull');
 
     // iPad WebKit clock gaps (>= 6% clockSkips with by='handover') trigger Tier 1 with reason='clock-skips'
     const syncIpad = {
@@ -1055,7 +1083,49 @@ test('desktop_igpu (Windows Intel UHD 630), iPad WebKit clockSkips, and suppress
       tablet537.dispose();
     }
   } finally {
-    intel.dispose();
+    intelManual0.dispose();
     ipad.dispose();
+  }
+});
+
+test('mobile_mid early warmup gate: PowerVR DXT / Mali-G715 step down in 20-30 active frames on >= 3 shown skips while preserving ?tier=0', () => {
+  resetFlags();
+  registerStandardKnobs({ baseIters: 10 });
+
+  for (const renderer of [
+    'ANGLE (Imagination Technologies, PowerVR DXT-48-1536, OpenGL ES 3.2)',
+    'ANGLE (ARM, Mali-G715, OpenGL ES 3.2)',
+  ]) {
+    const gov = createGovernor({
+      renderer,
+      isPhone: true,
+      isTouch: true,
+      search: '',
+      hash: '',
+    });
+    const manual0 = createGovernor({
+      renderer,
+      isPhone: true,
+      isTouch: true,
+      search: '?tier=0',
+      hash: '',
+    });
+    try {
+      assert.equal(gov.snapshot().tier, 0);
+      assert.equal(manual0.snapshot().tier, 0);
+      assert.equal(manual0.snapshot().mode, 'manual');
+
+      // 25 active frames with 3 shown-held/shown-lost skips (12% >= 6%) -> immediate Tier 1 step-down
+      const sync = makeMockSync({ by: 'shown' });
+      sync.add({ frames: 25, shown: 25, skips: 3, inTimeSkips: 3 });
+      assert.equal(gov.sample(500, sync), true, `${renderer} must step down in 25 frames on >= 3 shown skips`);
+      assert.equal(gov.snapshot().tier, 1);
+      assert.equal(gov.snapshot().reason, 'gpu-skips');
+      assert.equal(manual0.sample(500, sync), false);
+      assert.equal(manual0.snapshot().tier, 0);
+    } finally {
+      gov.dispose();
+      manual0.dispose();
+    }
   }
 });

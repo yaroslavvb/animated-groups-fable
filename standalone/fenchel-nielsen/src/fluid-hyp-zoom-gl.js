@@ -896,8 +896,8 @@ export function snapHypSpan(wantHalfR, prevHalfR = 0) {
       return MAX_HALF;
     }
   }
-  const step = Math.ceil(3 * Math.log2(safeWant));
-  const snapped = Math.pow(2, step / 3);
+  const step = Math.ceil(6 * Math.log2(safeWant));
+  const snapped = Math.pow(2, step / 6);
   return Math.max(MIN_HALF, Math.min(MAX_HALF, snapped));
 }
 
@@ -922,10 +922,10 @@ function maxAbsDiff3(A, B) {
  */
 export function createFluidHypZoomGL(
   gl,
-  { velFmt, dyeFmt, scalarFmt, isPhone = false, emptyVao = null, perf = null, staggered = false } = {},
+  { velFmt, dyeFmt, scalarFmt, isPhone = false, dyeRes = null, emptyVao = null, perf = null, staggered = false } = {},
 ) {
   const SIM_RES = isPhone ? 128 : 256;
-  const DYE_RES = isPhone ? 512 : 1024;
+  const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : 1024);
   const PRESSURE_ITERS = isPhone ? 12 : 16;
   const MAX_FOLD_STEPS = isPhone ? 28 : 40;
 
@@ -1017,12 +1017,16 @@ export function createFluidHypZoomGL(
   ];
   let pendingBatch = staggered ? [] : startBatch(CORE_FS_LIST);
   let compiledQueued = staggered ? 0 : CORE_FS_LIST.length;
+  let compiledCore = new Array(CORE_FS_LIST.length);
+  let linkedCoreCount = 0;
   let fboWarmStep = 0;
   let ready = false;
   let failed = false;
   let shiftInitP = null, curlP = null, vorticityP = null, divP = null;
   let pressureP = null, gradSubP = null, advectVelP = null, advectDyeP = null, macCormackDyeP = null;
   let splatVelP = null, splatDyeP = null;
+  let pendingSplatBatch = null;
+  let splatFailed = false;
   let allPrograms = [];
   let vel = null, dye = null, pressure = null, curlFbo = null, divFbo = null, dyeTmpFbo = null;
   let wallTex = null;
@@ -1079,18 +1083,53 @@ export function createFluidHypZoomGL(
     return true;
   }
 
-  function finalizeBatch(stepped = false) {
+  function assignCorePrograms() {
+    [
+      shiftInitP, curlP, vorticityP, divP, pressureP, gradSubP,
+      advectVelP, advectDyeP, macCormackDyeP,
+    ] = compiledCore;
+    allPrograms = compiledCore.slice();
+  }
+
+  function cleanupCorePending() {
+    if (pendingBatch) {
+      for (const item of pendingBatch) {
+        if (!item) continue;
+        if (item.vs) { try { gl.deleteShader(item.vs); } catch { /* ignore */ } }
+        if (item.fs) { try { gl.deleteShader(item.fs); } catch { /* ignore */ } }
+        if (item.prog) { try { gl.deleteProgram(item.prog); } catch { /* ignore */ } }
+      }
+      pendingBatch = null;
+    }
+    if (!allPrograms.length) {
+      for (const p of compiledCore) {
+        if (p && p.prog) { try { gl.deleteProgram(p.prog); } catch { /* ignore */ } }
+      }
+      compiledCore.fill(null);
+    }
+  }
+
+  function finalizeBatch(stepped = false, linkLimit = Infinity) {
     if (ready) return true;
     if (!pendingBatch) return false;
     try {
-      if (!shiftInitP) {
-        const compiled = pendingBatch.map(linkCompiledItem);
+      if (linkedCoreCount < CORE_FS_LIST.length) {
+        let linkedThisCall = 0;
+        while (linkedCoreCount < CORE_FS_LIST.length && linkedThisCall < linkLimit) {
+          const item = pendingBatch[linkedCoreCount];
+          if (hasParallelCompile && stepped && linkLimit < Infinity
+            && !gl.getProgramParameter(item.prog, parallelExt.COMPLETION_STATUS_KHR)) {
+            return false;
+          }
+          compiledCore[linkedCoreCount] = linkCompiledItem(item);
+          pendingBatch[linkedCoreCount] = null;
+          linkedCoreCount++;
+          linkedThisCall++;
+        }
+        if (linkedCoreCount < CORE_FS_LIST.length) return false;
         pendingBatch = [];
-        [
-          shiftInitP, curlP, vorticityP, divP, pressureP, gradSubP,
-          advectVelP, advectDyeP, macCormackDyeP,
-        ] = compiled;
-        allPrograms = compiled;
+        assignCorePrograms();
+        if (stepped && linkLimit === 1) return false;
       }
       if (stepped) {
         if (!allocateNextFboStep()) return false;
@@ -1102,38 +1141,71 @@ export function createFluidHypZoomGL(
       return true;
     } catch (err) {
       failed = true;
-      if (pendingBatch) {
-        for (const item of pendingBatch) {
-          if (item.vs) { try { gl.deleteShader(item.vs); } catch { /* ignore */ } }
-          if (item.fs) { try { gl.deleteShader(item.fs); } catch { /* ignore */ } }
-          if (item.prog) { try { gl.deleteProgram(item.prog); } catch { /* ignore */ } }
-        }
-        pendingBatch = null;
-      }
+      cleanupCorePending();
       if (!hasParallelCompile) throw err;
       return false;
     }
   }
 
+  function warmSplatStep(budget = 1) {
+    if ((splatVelP && splatDyeP) || splatFailed || !ready || failed) return !!(splatVelP && splatDyeP);
+    try {
+      if (!pendingSplatBatch) {
+        pendingSplatBatch = startBatch([HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS]);
+        return false;
+      }
+      const limit = Math.max(1, budget | 0);
+      let linked = 0;
+      while (pendingSplatBatch.length > 0 && linked < limit) {
+        const item = pendingSplatBatch[0];
+        if (hasParallelCompile && !gl.getProgramParameter(item.prog, parallelExt.COMPLETION_STATUS_KHR)) {
+          return false;
+        }
+        pendingSplatBatch.shift();
+        const compiled = linkCompiledItem(item);
+        if (!splatVelP) splatVelP = compiled;
+        else splatDyeP = compiled;
+        linked++;
+      }
+      if (pendingSplatBatch.length === 0) pendingSplatBatch = null;
+      return !!(splatVelP && splatDyeP);
+    } catch {
+      splatFailed = true;
+      if (pendingSplatBatch) {
+        for (const item of pendingSplatBatch) {
+          if (item.vs) { try { gl.deleteShader(item.vs); } catch { /* ignore */ } }
+          if (item.fs) { try { gl.deleteShader(item.fs); } catch { /* ignore */ } }
+          if (item.prog) { try { gl.deleteProgram(item.prog); } catch { /* ignore */ } }
+        }
+        pendingSplatBatch = null;
+      }
+      return false;
+    }
+  }
+
   function warmStep(budget = 2) {
-    if (ready) return true;
+    if (ready) {
+      warmSplatStep(budget);
+      return true;
+    }
     if (failed) return false;
+    const b = Math.max(1, budget | 0);
     if (compiledQueued < CORE_FS_LIST.length) {
-      const end = Math.min(CORE_FS_LIST.length, compiledQueued + Math.max(1, budget | 0));
+      const end = Math.min(CORE_FS_LIST.length, compiledQueued + b);
       for (let i = compiledQueued; i < end; i++) {
         pendingBatch.push(startBatch([CORE_FS_LIST[i]])[0]);
       }
       compiledQueued = end;
       return false;
     }
-    if (hasParallelCompile && !shiftInitP) {
-      for (let i = 0; i < pendingBatch.length; i++) {
+    if (b >= 2 && hasParallelCompile && linkedCoreCount < CORE_FS_LIST.length) {
+      for (let i = linkedCoreCount; i < pendingBatch.length; i++) {
         if (!gl.getProgramParameter(pendingBatch[i].prog, parallelExt.COMPLETION_STATUS_KHR)) {
           return false;
         }
       }
     }
-    return finalizeBatch(true);
+    return finalizeBatch(true, b === 1 ? 1 : Infinity);
   }
 
   function pollReady() {
@@ -1143,15 +1215,15 @@ export function createFluidHypZoomGL(
       pendingBatch.push(startBatch([CORE_FS_LIST[compiledQueued]])[0]);
       compiledQueued++;
     }
-    if (!pendingBatch && !shiftInitP) return false;
-    if (hasParallelCompile && !shiftInitP) {
-      for (let i = 0; i < pendingBatch.length; i++) {
+    if (!pendingBatch && linkedCoreCount < CORE_FS_LIST.length) return false;
+    if (hasParallelCompile && linkedCoreCount < CORE_FS_LIST.length) {
+      for (let i = linkedCoreCount; i < pendingBatch.length; i++) {
         if (!gl.getProgramParameter(pendingBatch[i].prog, parallelExt.COMPLETION_STATUS_KHR)) {
           return false;
         }
       }
     }
-    return finalizeBatch(false);
+    return finalizeBatch(false, Infinity);
   }
 
   if (!hasParallelCompile && !staggered) finalizeBatch(false);
@@ -1177,11 +1249,25 @@ export function createFluidHypZoomGL(
 
   function ensureSplatProgs() {
     if (splatVelP && splatDyeP) return true;
-    if (!ready || failed) return false;
-    const [sv, sd] = startBatch([HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS]).map(linkCompiledItem);
-    splatVelP = sv;
-    splatDyeP = sd;
-    return true;
+    if (!ready || failed || splatFailed) return false;
+    const batch = pendingSplatBatch || startBatch([HYP_ZOOM_SPLAT_VEL_FS, HYP_ZOOM_SPLAT_DYE_FS]);
+    pendingSplatBatch = null;
+    try {
+      for (const item of batch) {
+        const compiled = linkCompiledItem(item);
+        if (!splatVelP) splatVelP = compiled;
+        else splatDyeP = compiled;
+      }
+      return !!(splatVelP && splatDyeP);
+    } catch {
+      splatFailed = true;
+      for (const item of batch) {
+        if (item.vs) { try { gl.deleteShader(item.vs); } catch { /* ignore */ } }
+        if (item.fs) { try { gl.deleteShader(item.fs); } catch { /* ignore */ } }
+        if (item.prog) { try { gl.deleteProgram(item.prog); } catch { /* ignore */ } }
+      }
+      return false;
+    }
   }
 
   function quintic01(t) {
@@ -1335,6 +1421,7 @@ export function createFluidHypZoomGL(
     dyeRes: DYE_RES,
     pressureIters: PRESSURE_ITERS,
     isReady: () => ready,
+    isSplatReady: () => !!(splatVelP && splatDyeP),
     pollReady,
     warmStep,
     isActive: () => ready && active && valid,
@@ -1522,8 +1609,10 @@ export function createFluidHypZoomGL(
       const nextM = childC === I3 ? baseM.slice() : hypMul(baseM, childC);
       const nextMDet = hypDet(nextM) < 0 ? -1 : 1;
       const sameDomain = valid && domainKey === domain.key;
+      const sameFamily = !sameDomain && valid && active && typeof domainKey === 'string' && typeof domain.key === 'string'
+        && domainKey.split('|').slice(0, 3).join('|') === domain.key.split('|').slice(0, 3).join('|');
       const nextHalfR = wantActive
-        ? snapHypSpan(wantHalfR, sameDomain ? curHalfR : 0)
+        ? snapHypSpan(wantHalfR, (sameDomain || sameFamily) ? curHalfR : 0)
         : curHalfR;
 
       const needDomainUpload = domainKey !== domain.key;
@@ -1538,8 +1627,8 @@ export function createFluidHypZoomGL(
         || maxAbsDiff3(shiftM, I3) > 1e-6;
 
       if (coldInit) {
-        blendAlpha = 0;
-        detailTimer = 0;
+        if (!sameFamily) blendAlpha = 0;
+        detailTimer = sameFamily ? Math.min(detailTimer, DETAIL_TAU * 0.25) : 0;
       } else if (octaveChanged) {
         detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.25);
       }
@@ -1738,13 +1827,14 @@ export function createFluidHypZoomGL(
     },
 
     dispose() {
-      if (pendingBatch) {
-        for (const item of pendingBatch) {
+      cleanupCorePending();
+      if (pendingSplatBatch) {
+        for (const item of pendingSplatBatch) {
           gl.deleteShader(item.vs);
           gl.deleteShader(item.fs);
           gl.deleteProgram(item.prog);
         }
-        pendingBatch = null;
+        pendingSplatBatch = null;
       }
       for (const p of allPrograms) gl.deleteProgram(p.prog);
       allPrograms = [];

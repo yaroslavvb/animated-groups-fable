@@ -787,30 +787,40 @@ test('sphere fluid motion surrogate: dyeTex, highResTouch iters, half-cadence st
     solver.destroy();
   }
 
-  // 2. Motion surrogate active (motionAlpha = 0.8): half-cadence stepRate=2, 6 pressure iters, semilag dye, no SYNC_VEL
+  // 2. Desktop high Tier 0 disables binary mAlpha snaps (0 step-pops), while mobile/Tier 1+ keeps half-cadence protection
   {
     const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 0, maxColorAttachments: 0 });
-    const solver = createSphereFluidGL(gl, { isPhone: false });
+    const solver = createSphereFluidGL(gl, { isPhone: false, gpuClass: 'desktop_high' });
     const m = makeModel(parseSignature('*532'));
     const d = buildFluidDomain(m);
     solver.setDomain(d, { preserve: false });
     const splats = starterSplats(d);
 
-    // Step 1 (even tick 0): executes PDE with capped 6 pressure iters, semilag (no MACCORMACK), and skips SYNC_VEL
+    // Desktop high Tier 0: motionAlpha = 0.8 preserves full 14 pressure iters, MacCormack dye, SYNC_VEL, and every-frame PDE
     stats.drawsByProgram.clear();
     assert.equal(solver.step({ dt: 1 / 60, splats, motionAlpha: 0.8, tier: 0 }), true);
+    assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 14 * 6);
+    assert.equal(stats.drawsByProgram.get('MACCORMACK_DYE_FS'), 6);
+    assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS'), 6);
+    stats.drawsByProgram.clear();
+    assert.equal(solver.step({ dt: 1 / 60, splats, motionAlpha: 0.8, tier: 0 }), true);
+    assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 14 * 6, 'desktop_high Tier 0 never skips odd PDE frames');
+
+    // Mobile / Tier 1+ retains half-cadence stepRate=2, 6 pressure iters, semilag dye, no SYNC_VEL
+    stats.drawsByProgram.clear();
+    assert.equal(solver.step({ dt: 1 / 60, splats, motionAlpha: 0.8, tier: 0, gpuClass: 'mobile_mid' }), true);
     assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 6 * 6);
     assert.equal(stats.drawsByProgram.get('MACCORMACK_DYE_FS') || 0, 0);
     assert.equal(stats.drawsByProgram.get('SYNC_VEL_FS') || 0, 0);
 
     // Step 2 (odd tick 1): decoupled half-cadence skips PDE passes cleanly and buffers dt + splats
     stats.drawsByProgram.clear();
-    assert.equal(solver.step({ dt: 1 / 60, splats, motionAlpha: 0.8, tier: 0 }), true);
-    assert.equal(stats.drawsByProgram.size, 0, 'odd surrogate frame must skip PDE GPU passes');
+    assert.equal(solver.step({ dt: 1 / 60, splats, motionAlpha: 0.8, tier: 0, gpuClass: 'mobile_mid' }), true);
+    assert.equal(stats.drawsByProgram.size, 0, 'odd surrogate frame must skip PDE GPU passes on mobile/Tier 1+');
 
     // Step 3 (even tick 2): runs PDE with buffered splats flushed (2 packets -> at least 2 SPLAT_DYE_FS draws)
     stats.drawsByProgram.clear();
-    assert.equal(solver.step({ dt: 1 / 60, splats: null, motionAlpha: 0.8, tier: 0 }), true);
+    assert.equal(solver.step({ dt: 1 / 60, splats: null, motionAlpha: 0.8, tier: 0, gpuClass: 'mobile_mid' }), true);
     assert.equal(stats.drawsByProgram.get('PRESSURE_FS'), 6 * 6);
     assert.ok((stats.drawsByProgram.get('SPLAT_DYE_FS') || 0) >= 6, 'buffered splats flushed on next PDE step');
 
@@ -845,4 +855,64 @@ test('sphere fluid motion surrogate: dyeTex, highResTouch iters, half-cadence st
     assert.equal(stats.deletedPrograms, stats.programsCompiled);
     assert.ok(stats.deletedTextures > texBeforeTent);
   }
+});
+
+test('sphere fluid warmStep compiles TENT_PASS1_FS + TENT_PASS2_FS non-blockingly via KHR_parallel_shader_compile', () => {
+  const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 0, maxColorAttachments: 0 });
+  let compileDone = false;
+  let linkQueries = 0;
+  const origGetProgParam = gl.getProgramParameter.bind(gl);
+  gl.getExtension = (name) => (name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91B1 } : null);
+  gl.getProgramParameter = (p, pname) => {
+    if (pname === 0x91B1) return compileDone;
+    if (pname === gl.LINK_STATUS) linkQueries++;
+    return origGetProgParam(p, pname);
+  };
+
+  const solver = createSphereFluidGL(gl, { isPhone: false });
+  const m = makeModel(parseSignature('*532'));
+  const d = buildFluidDomain(m);
+  solver.setDomain(d, { preserve: false });
+  const progsAtInit = stats.programsCompiled;
+  const linksBeforeWarm = linkQueries;
+
+  // Step 1 queues both tent shaders in parallel without querying LINK_STATUS
+  assert.equal(solver.warmStep(1), false);
+  assert.equal(stats.programsCompiled, progsAtInit + 2);
+  assert.equal(linkQueries, linksBeforeWarm, 'must not touch LINK_STATUS while queued');
+
+  // While COMPLETION_STATUS_KHR is false, warmStep(1) never touches LINK_STATUS
+  assert.equal(solver.warmStep(1), false);
+  assert.equal(linkQueries, linksBeforeWarm, 'must not block on LINK_STATUS while compiling');
+
+  // Once parallel compile finishes, warmStep(1) links 1 program per call, then allocates tentTmpFbo
+  compileDone = true;
+  assert.equal(solver.warmStep(1), false);
+  assert.equal(solver.warmStep(1), false);
+  assert.equal(solver.warmStep(1), true);
+  assert.equal(solver.isTentReady(), true);
+
+  // First tent shutter render triggers 0 new compiles
+  const progsBeforeRender = stats.programsCompiled;
+  const ang = 0.08;
+  const c = Math.cos(ang), s = Math.sin(ang);
+  assert.equal(solver.render({
+    wPx: 800,
+    hPx: 600,
+    W: 800,
+    H: 600,
+    cx: 400,
+    cy: 300,
+    Rpx: 260,
+    chart: 'globe',
+    picToDom: { view: [c, 0, s, 0, 1, 0, -s, 0, c], peircePan: [0, 0] },
+    before: { view: [1, 0, 0, 0, 1, 0, 0, 0, 1], peircePan: [0, 0] },
+    nTaps: 8,
+    open: 1.0,
+    tier: 0,
+  }), true);
+  assert.equal(stats.programsCompiled, progsBeforeRender, 'first tent drag compiles 0 new programs after warmStep');
+
+  solver.destroy();
+  assert.equal(stats.deletedPrograms, stats.programsCompiled);
 });

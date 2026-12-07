@@ -6,6 +6,7 @@ import {
   createFidelityTracker,
   fidelityMark,
   fidelityTitle,
+  computeCameraFidelityMotion,
 } from '../src/fidelity.js';
 
 function checkBalanced(src, name) {
@@ -34,13 +35,16 @@ function makeFakePboBytes({ l = 0, hf = 0, c = 0, w = 255 } = {}) {
   return arr;
 }
 
-function createMockWebGL2() {
+function createMockWebGL2({ maxBlend = false } = {}) {
   let nextId = 1;
   let boundFbo = null;
   let boundPbo = null;
   let boundProg = null;
   let boundVao = null;
   let activeTex = 0x84c0;
+  let blendEnabled = false;
+  let blendEq = 0x8006; // FUNC_ADD
+  let fboPixels = new Uint8Array(64);
   const boundTex2D = new Map();
   const nextReadQueue = [];
   let syncStatus = 0x911c; // ALREADY_SIGNALED
@@ -61,7 +65,9 @@ function createMockWebGL2() {
     draws: 0,
     readPixelsCalls: [],
     waitCalls: [],
+    getBufferSubDataCalls: 0,
     reduceUniforms: [],
+    blendEquations: [],
   };
 
   const gl = {
@@ -87,6 +93,18 @@ function createMockWebGL2() {
     PIXEL_PACK_BUFFER: 0x88eb,
     PIXEL_PACK_BUFFER_BINDING: 0x88ed,
     STREAM_READ: 0x88e1,
+    ...(maxBlend ? {
+      MAX: 0x8008,
+      FUNC_ADD: 0x8006,
+      ONE: 0x0001,
+      ZERO: 0x0000,
+      BLEND_EQUATION_RGB: 0x8009,
+      BLEND_EQUATION_ALPHA: 0x883d,
+      BLEND_SRC_RGB: 0x80c9,
+      BLEND_DST_RGB: 0x80c8,
+      BLEND_SRC_ALPHA: 0x80cb,
+      BLEND_DST_ALPHA: 0x80ca,
+    } : {}),
     SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
     ALREADY_SIGNALED: 0x911a,
     TIMEOUT_EXPIRED: 0x911b,
@@ -132,6 +150,7 @@ function createMockWebGL2() {
         stats.reduceUniforms.push({ shiftUv: [x, y], zoomRatio: 1 });
       }
     },
+    uniform3f: () => {},
     createTexture: () => { stats.texturesCreated++; return { id: nextId++ }; },
     deleteTexture: () => { stats.texturesDeleted++; },
     bindTexture: (_t, tex) => { boundTex2D.set(activeTex, tex); },
@@ -150,16 +169,38 @@ function createMockWebGL2() {
       if (boundPbo) boundPbo.data = new Uint8Array(size);
     },
     viewport: () => {},
-    isEnabled: () => false,
-    enable: () => {},
-    disable: () => {},
-    drawArrays: () => { stats.draws++; },
+    isEnabled: (cap) => (cap === 0x0be2 ? blendEnabled : false),
+    enable: (cap) => { if (cap === 0x0be2) blendEnabled = true; },
+    disable: (cap) => { if (cap === 0x0be2) blendEnabled = false; },
+    ...(maxBlend ? {
+      blendEquation: (mode) => { blendEq = mode; stats.blendEquations.push(mode); },
+      blendEquationSeparate: (rgb) => { blendEq = rgb; },
+      blendFunc: () => {},
+      blendFuncSeparate: () => {},
+    } : {}),
+    drawArrays: () => {
+      stats.draws++;
+      if (maxBlend && boundProg && boundProg.isReduce) {
+        const payload = nextReadQueue.length ? nextReadQueue.shift() : makeFakePboBytes();
+        if (blendEnabled && blendEq === 0x8008) {
+          for (let i = 0; i < 64; i++) {
+            if (payload[i] > fboPixels[i]) fboPixels[i] = payload[i];
+          }
+        } else {
+          fboPixels.set(payload.subarray(0, 64), 0);
+        }
+      }
+    },
     readPixels: (x, y, w, h, fmt, type, dst) => {
       stats.readPixelsCalls.push({ x, y, w, h, pboBound: !!boundPbo, dstType: typeof dst });
       assert.ok(boundPbo, 'readPixels MUST have PIXEL_PACK_BUFFER bound (no sync readback)');
       assert.equal(typeof dst, 'number', 'readPixels MUST pass byte offset, never a TypedArray');
-      const payload = nextReadQueue.length ? nextReadQueue.shift() : makeFakePboBytes();
-      boundPbo.data.set(payload.subarray(0, 64), 0);
+      if (maxBlend) {
+        boundPbo.data.set(fboPixels, 0);
+      } else {
+        const payload = nextReadQueue.length ? nextReadQueue.shift() : makeFakePboBytes();
+        boundPbo.data.set(payload.subarray(0, 64), 0);
+      }
     },
     fenceSync: () => { stats.syncsCreated++; return { id: nextId++ }; },
     deleteSync: () => { stats.syncsDeleted++; },
@@ -169,6 +210,7 @@ function createMockWebGL2() {
       return syncStatus;
     },
     getBufferSubData: (_target, offset, out) => {
+      stats.getBufferSubDataCalls++;
       assert.ok(boundPbo, 'getBufferSubData requires bound PIXEL_PACK_BUFFER');
       out.set(boundPbo.data.subarray(offset, offset + out.byteLength));
     },
@@ -180,6 +222,10 @@ function createMockWebGL2() {
       if (p === 0x84e0) return activeTex;
       if (p === 0x8069) return boundTex2D.get(activeTex) || null;
       if (p === 0x0ba2) return new Int32Array([0, 0, 800, 600]);
+      if (maxBlend) {
+        if (p === 0x8009 || p === 0x883d) return blendEq;
+        if (p === 0x80c9 || p === 0x80c8 || p === 0x80cb || p === 0x80ca) return 0x0001;
+      }
       return null;
     },
     pushPboPayload(bytes) { nextReadQueue.push(bytes); },
@@ -478,4 +524,230 @@ test('fidelityMark and fidelityTitle produce expected tones, singular/plural lab
   assert.match(title, /2\.10 px\/texel/);
   assert.match(title, /sim 256 \/ dye 512/);
   assert.match(title, /child \(span 0\.50\)/);
+});
+
+test('deferReadback decouples getBufferSubData from sampleFrame, accumulates 4-frame MAX blend, and detects pops in pollReadback()', () => {
+  let now = 5000;
+  const t = createFidelityTracker({ nowFn: () => now });
+  const gl = createMockWebGL2({ maxBlend: true });
+  t.attachGL(gl, { id: 1 });
+  const tex = { id: 42 };
+
+  // Frame 1 establishes prev
+  t.sampleFrame(tex, 800, 600, { deferReadback: true, speedPx: 0 });
+  assert.equal(gl.stats.getBufferSubDataCalls, 0);
+
+  // Frame 2: pop residual on frame 2 of 4; frames 3 & 4 are quiet -> MAX blend keeps the pop!
+  gl.pushPboPayload(makeFakePboBytes({ l: 42, hf: 12 })); // score > 0.14
+  now += 16;
+  t.sampleFrame(tex, 800, 600, { deferReadback: true, shiftUv: [0.01, -0.02], speedPx: 0, moving: false });
+  assert.equal(gl.stats.readPixelsCalls.length, 0);
+  assert.equal(gl.stats.getBufferSubDataCalls, 0);
+
+  gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0 }));
+  now += 16;
+  t.sampleFrame(tex, 800, 600, { deferReadback: true, speedPx: 0, moving: false });
+  gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0 }));
+  now += 16;
+  t.sampleFrame(tex, 800, 600, { deferReadback: true, speedPx: 0, moving: false });
+  assert.equal(gl.stats.readPixelsCalls.length, 0);
+  assert.equal(gl.stats.getBufferSubDataCalls, 0);
+
+  // Frame 5 completes the 4-frame batch -> kicks PBO readPixels (still 0 getBufferSubData inside sampleFrame!)
+  gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0 }));
+  now += 16;
+  t.sampleFrame(tex, 800, 600, { deferReadback: true, speedPx: 0, moving: false });
+  assert.equal(gl.stats.readPixelsCalls.length, 1);
+  assert.equal(gl.stats.getBufferSubDataCalls, 0);
+  assert.ok(gl.stats.blendEquations.includes(gl.MAX));
+  assert.equal(t.hasPendingReadback(), true);
+  assert.equal(t.hasPendingPbo(), true);
+  assert.equal(t.get().pops, 0);
+
+  // Outside draw task, pollReadback() reads PBO once and detects the accumulated genuine pop!
+  now += 8;
+  const res = t.pollReadback(now);
+  assert.equal(gl.stats.getBufferSubDataCalls, 1);
+  assert.equal(res.popsDelta, 1);
+  assert.equal(res.pops, 1);
+  assert.equal(t.hasPendingReadback(), false);
+
+  // Transition / causeHint kicks PBO immediately without waiting 4 frames
+  now += 300;
+  t.noteTransition('zoom-octave');
+  gl.pushPboPayload(makeFakePboBytes({ l: 38, hf: 10 }));
+  t.sampleFrame(tex, 800, 600, { deferReadback: true, speedPx: 0, moving: false });
+  assert.equal(gl.stats.readPixelsCalls.length, 2);
+  assert.equal(gl.stats.getBufferSubDataCalls, 1);
+  now += 8;
+  const res2 = t.pollReadback(now);
+  assert.equal(gl.stats.getBufferSubDataCalls, 2);
+  assert.equal(res2.popsDelta, 1);
+  assert.equal(t.get().events[1].kind, 'zoom-octave');
+
+  // Consume the second frame of HINT_TTL_FRAMES=2 cleanly before testing a hint-free partial batch
+  now += 16;
+  gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0 }));
+  t.sampleFrame(tex, 800, 600, { deferReadback: true, speedPx: 0, moving: false });
+  now += 8;
+  t.pollReadback(now);
+
+  // Partial batch (<4 frames) flushes cleanly once idle >= 32 ms via pollReadback({ flushStale: true })
+  now += 300;
+  const readsBeforeFlush = gl.stats.readPixelsCalls.length;
+  gl.pushPboPayload(makeFakePboBytes({ l: 45, hf: 15 }));
+  t.sampleFrame(tex, 800, 600, { deferReadback: true, speedPx: 0, moving: false });
+  assert.equal(gl.stats.readPixelsCalls.length, readsBeforeFlush);
+  now += 40;
+  const flushRes = t.pollReadback(now, { flushStale: true });
+  assert.equal(gl.stats.readPixelsCalls.length, readsBeforeFlush + 1);
+  assert.equal(flushRes.pboPending, true);
+  now += 8;
+  const finalRes = t.pollReadback(now);
+  assert.equal(finalRes.popsDelta, 1);
+  assert.equal(t.get().pops, 3);
+});
+
+test('computeCameraFidelityMotion computes accurate shiftUv and speedPx across E, H, S, and sliders', () => {
+  // Euclidean plane: +20 world dx -> +dx/W, -dy/H
+  const eRes = computeCameraFidelityMotion({
+    kind: 'E',
+    chart: 'plane',
+    W: 800,
+    H: 600,
+    scaleE: 100,
+    frameAccE: [1, 0, 0.24, -0.18], // +24px right, +18px up (+y in chart = -dy in CSS)
+    dtSec: 1 / 60,
+  });
+  assert.ok(Math.abs(eRes.shiftUv[0] - 24 / 800) < 1e-6);
+  assert.ok(Math.abs(eRes.shiftUv[1] - (-18 / 600)) < 1e-6);
+  assert.ok(eRes.speedPx >= 29);
+  assert.deepEqual(eRes.discMask, [0, 0, 0]);
+
+  // Euclidean rotation adds ang * Rpx flow even with zero center shift
+  const eRot = computeCameraFidelityMotion({
+    kind: 'E',
+    chart: 'plane',
+    W: 800,
+    H: 600,
+    Rpx: 280,
+    scaleE: 100,
+    frameAccE: [Math.cos(0.1), Math.sin(0.1), 0, 0],
+    dtSec: 1 / 60,
+  });
+  assert.ok(eRot.speedPx >= 27.9);
+
+  // Euclidean logpolar drag
+  const lpRes = computeCameraFidelityMotion({
+    kind: 'E',
+    chart: 'logpolar',
+    W: 800,
+    H: 600,
+    frameAccE: [Math.cos(-0.08), Math.sin(-0.08), 0, 0],
+    lpPanY: 0.15,
+    prevLpPanY: 0.05,
+  });
+  assert.ok(lpRes.shiftUv[0] > 0);
+  assert.ok(lpRes.shiftUv[1] < 0);
+  assert.ok(lpRes.speedPx > 10);
+
+  // Euclidean Riemann sphere drag
+  const thR = 0.06;
+  const riemannRes = computeCameraFidelityMotion({
+    kind: 'E',
+    chart: 'riemann',
+    W: 800,
+    H: 600,
+    Rpx: 280,
+    prevRiemannView: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+    riemannView: [Math.cos(thR), 0, Math.sin(thR), 0, 1, 0, -Math.sin(thR), 0, Math.cos(thR)],
+  });
+  assert.ok(Math.abs(riemannRes.shiftUv[0] - (Math.sin(thR) * 282 / 800)) < 0.02);
+  assert.ok(riemannRes.speedPx >= 16);
+
+  // Hyperbolic disc pan (sinh(x/2) = b -> disc radius shift tanh(x/2) * Rpx / W)
+  const b = Math.tanh(0.05);
+  const a = Math.sqrt(1 + b * b);
+  const expectedDiscShiftU = ((b / a) * 282) / 800;
+  const hRes = computeCameraFidelityMotion({
+    kind: 'H',
+    chart: 'disc',
+    W: 800,
+    H: 600,
+    Rpx: 282,
+    frameAccH: [a, 0, b, 0],
+    dtSec: 1 / 60,
+  });
+  assert.ok(Math.abs(hRes.shiftUv[0] - expectedDiscShiftU) < 1e-4);
+  assert.ok(hRes.speedPx > 14);
+  assert.ok(hRes.discMask[0] > 0.3 && hRes.discMask[2] === 1.0);
+
+  // Spherical globe rotation + Peirce pan
+  const sRes = computeCameraFidelityMotion({
+    kind: 'S',
+    chart: 'globe',
+    W: 800,
+    H: 600,
+    Rpx: 282,
+    prevSphereView: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+    sphereView: [Math.cos(0.05), 0, Math.sin(0.05), 0, 1, 0, -Math.sin(0.05), 0, Math.cos(0.05)],
+  });
+  assert.ok(sRes.shiftUv[0] > 0.01);
+  assert.ok(sRes.speedPx >= 14);
+
+  const peirceRes = computeCameraFidelityMotion({
+    kind: 'S',
+    chart: 'peirce',
+    W: 800,
+    H: 600,
+    peircePan: [0.12, -0.06],
+    prevPeircePan: [0.02, -0.06],
+  });
+  assert.ok(peirceRes.shiftUv[0] > 0);
+  assert.ok(peirceRes.speedPx > 10);
+
+  // Slider parameter speed when hadSlide is true
+  const slideRes = computeCameraFidelityMotion({
+    kind: 'H',
+    chart: 'disc',
+    W: 800,
+    H: 600,
+    Rpx: 282,
+    hadSlide: true,
+    slideDelta: 0.08,
+  });
+  assert.ok(slideRes.speedPx >= 20);
+});
+
+test('REDUCE_FS does not redeclare p and failed attachGL short-circuits repeat compile', () => {
+  const red = FIDELITY_SHADERS.REDUCE_FS;
+  const pDeclMatches = red.match(/\b(vec[234]|float|int)\s+p\b/g) || [];
+  assert.equal(pDeclMatches.length, 1, 'p declared only once in REDUCE_FS scope');
+
+  let compileCalls = 0;
+  const failGl = {
+    VERTEX_SHADER: 0x8b31,
+    FRAGMENT_SHADER: 0x8b30,
+    COMPILE_STATUS: 0x8b81,
+    PIXEL_PACK_BUFFER: 0x88eb,
+    SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
+    createProgram: () => ({}),
+    createShader: () => ({}),
+    shaderSource: () => {},
+    compileShader: () => { compileCalls += 1; },
+    getShaderParameter: () => false,
+    deleteShader: () => {},
+    createFramebuffer: () => ({}),
+    createTexture: () => ({}),
+    createBuffer: () => ({}),
+    fenceSync: () => ({}),
+    clientWaitSync: () => 0,
+    getBufferSubData: () => {},
+  };
+  const tr = createFidelityTracker();
+  assert.equal(tr.attachGL(failGl), false);
+  const firstCount = compileCalls;
+  assert.ok(firstCount > 0);
+  assert.equal(tr.attachGL(failGl), false);
+  assert.equal(compileCalls, firstCount, 'second attachGL on failed gl does not recompile shaders');
 });

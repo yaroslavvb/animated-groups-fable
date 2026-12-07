@@ -1078,6 +1078,27 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
   let anisoExt = null;
   let maxAniso = 1;
   let maxTexSize = 2048;
+  let srgbFboCap = null;
+
+  function canRenderSrgbFbo() {
+    if (srgbFboCap !== null) return srgbFboCap;
+    const tex = gl.createTexture();
+    const fbo = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, 4, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    srgbFboCap = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.deleteFramebuffer(fbo);
+    gl.deleteTexture(tex);
+    return srgbFboCap;
+  }
 
   const wallBuf = new Float32Array(MAX_FLUID_WALLS * 4 * 4);
   const mat3Buf = new Float32Array(9);
@@ -1158,6 +1179,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       gl.bindBuffer(gl.UNIFORM_BUFFER, wallUbo);
       gl.bufferData(gl.UNIFORM_BUFFER, wallBuf.byteLength, gl.DYNAMIC_DRAW);
       gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+      srgbFboCap = null;
       ready = true;
     } catch {
       ready = false;
@@ -1197,7 +1219,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
   function createBakeTarget(size) {
     const fbo = gl.createFramebuffer();
     let tex = gl.createTexture();
-    let isSrgb = true;
+    let isSrgb = srgbFboCap !== false;
 
     const alloc = (srgb) => {
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -1208,10 +1230,14 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      if (srgbFboCap === null && srgb) {
+        srgbFboCap = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        return srgbFboCap;
+      }
+      return true;
     };
 
-    if (!alloc(true)) {
+    if (!alloc(isSrgb)) {
       gl.deleteTexture(tex);
       tex = gl.createTexture();
       isSrgb = false;
@@ -1238,27 +1264,18 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         // ignore
       }
     }
+    const srgb = canRenderSrgbFbo();
     const makeFboTex = () => {
       const fbo = gl.createFramebuffer();
-      let tex = gl.createTexture();
-      let srgb = true;
-      const setup = (useSrgb) => {
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texImage2D(gl.TEXTURE_2D, 0, useSrgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, rw, rh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-        return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-      };
-      if (!setup(true)) {
-        gl.deleteTexture(tex);
-        tex = gl.createTexture();
-        srgb = false;
-        setup(false);
-      }
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, rw, rh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
       return { fbo, tex, srgb };
     };
     const sharp = makeFboTex();

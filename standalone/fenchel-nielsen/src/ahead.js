@@ -94,6 +94,11 @@ function post() {
   port.postMessage(0);
 }
 
+/** True when a draw-ahead task is posted after rAF commit and waiting to flush. */
+export function isFrameHandoverPending() {
+  return posted && queue.length > 0;
+}
+
 /** As requestAnimationFrame(cb), for a loop that draws: cb(t) runs straight after the frame of time t, not inside it. */
 export function requestFrame(cb) {
   if (!on || !canDefer()) return requestAnimationFrame(clock ? (t) => { beat(t); cb(t); } : cb);

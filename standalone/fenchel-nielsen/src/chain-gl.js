@@ -1900,7 +1900,28 @@ export function createChainGL(overlayCanvas) {
   let active = false;
   let ready = false;
   let programsWarmed = false;
+  let srgbFboCap = null;
   let lastArgs = null;
+
+  function canRenderSrgbFbo() {
+    if (srgbFboCap !== null) return srgbFboCap;
+    const tex = gl.createTexture();
+    const fbo = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, 4, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    srgbFboCap = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.deleteFramebuffer(fbo);
+    gl.deleteTexture(tex);
+    return srgbFboCap;
+  }
 
   const compile = (vsSrc, fsSrc) => {
     const prog = gl.createProgram();
@@ -2023,39 +2044,21 @@ export function createChainGL(overlayCanvas) {
     if (slot.tmpTex) gl.deleteTexture(slot.tmpTex);
     slot.w = rw;
     slot.h = rh;
+    const useSharpSrgb = wantSharpSrgb && (!wantAttach || canRenderSrgbFbo());
     slot.sharpReqSrgb = wantSharpSrgb;
     slot.sharpAttached = wantAttach;
-    slot.sharpTex = makeChartTex(rw, rh, wantSharpSrgb);
+    slot.sharpTex = makeChartTex(rw, rh, useSharpSrgb);
     if (wantAttach) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, slot.sharpFbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.sharpTex, 0);
-      if (wantSharpSrgb) {
-        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
-          slot.sharpSrgb = true;
-        } else {
-          gl.deleteTexture(slot.sharpTex);
-          slot.sharpTex = makeChartTex(rw, rh, false);
-          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.sharpTex, 0);
-          slot.sharpSrgb = false;
-        }
-      } else {
-        slot.sharpSrgb = false;
-      }
-    } else {
-      slot.sharpSrgb = wantSharpSrgb;
     }
+    slot.sharpSrgb = useSharpSrgb;
     if (withTmp) {
-      slot.tmpTex = makeChartTex(rw, rh, true);
+      const useTmpSrgb = canRenderSrgbFbo();
+      slot.tmpTex = makeChartTex(rw, rh, useTmpSrgb);
       gl.bindFramebuffer(gl.FRAMEBUFFER, slot.tmpFbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.tmpTex, 0);
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
-        slot.tmpSrgb = true;
-      } else {
-        gl.deleteTexture(slot.tmpTex);
-        slot.tmpTex = makeChartTex(rw, rh, false);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.tmpTex, 0);
-        slot.tmpSrgb = false;
-      }
+      slot.tmpSrgb = useTmpSrgb;
     } else {
       slot.tmpSrgb = false;
     }
@@ -2572,6 +2575,8 @@ export function createChainGL(overlayCanvas) {
       if (externalTmpSlot.fbo) gl.deleteFramebuffer(externalTmpSlot.fbo);
       externalTmpSlot = null;
     }
+    srgbFboCap = null;
+    canRenderSrgbFbo();
     programsWarmed = false;
     prewarmPrograms();
 
@@ -3329,17 +3334,11 @@ export function createChainGL(overlayCanvas) {
     if (externalTmpSlot.tex) gl.deleteTexture(externalTmpSlot.tex);
     externalTmpSlot.w = rw;
     externalTmpSlot.h = rh;
-    externalTmpSlot.tex = makeChartTex(rw, rh, true);
+    const useSrgb = canRenderSrgbFbo();
+    externalTmpSlot.tex = makeChartTex(rw, rh, useSrgb);
     gl.bindFramebuffer(gl.FRAMEBUFFER, externalTmpSlot.fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, externalTmpSlot.tex, 0);
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
-      externalTmpSlot.srgb = true;
-    } else {
-      gl.deleteTexture(externalTmpSlot.tex);
-      externalTmpSlot.tex = makeChartTex(rw, rh, false);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, externalTmpSlot.tex, 0);
-      externalTmpSlot.srgb = false;
-    }
+    externalTmpSlot.srgb = useSrgb;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return externalTmpSlot;
   }

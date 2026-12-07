@@ -460,8 +460,12 @@ html.no-topline .fps-row { display: none; }
    still to be cut. (Larger than the round arrow from Fri 4 Dec 2026, "the play button should be a little bigger as
    well. I'm missing it", until his note of Sat 5 Dec: "The play button looks larger than reload. They need to be the
    same size." Both have Play's size now.) */
-.bar-key.go-on .go-stop, .bar-key.go-on[aria-pressed="true"] .go-play { display: none; }
-.bar-key.go-on[aria-pressed="true"] .go-stop { display: inline; }
+/* Both Play/Stop SVGs stay pre-rasterized on compositor layers (opacity 0.001 -> 0/255 alpha) so toggling
+   aria-pressed mid-coast never triggers a 17-20 ms Skia/Dawn SVG raster stall inside BeginMainFrame. */
+.bar-key.go-on { position: relative; }
+.bar-key.go-on .ic-go { position: absolute; will-change: opacity; pointer-events: none; }
+.bar-key.go-on .go-play, .bar-key.go-on[aria-pressed="true"] .go-stop { opacity: 1; }
+.bar-key.go-on .go-stop, .bar-key.go-on[aria-pressed="true"] .go-play { opacity: 0.001; }
 .ctrl-bar[data-dec="1"] .bar-key.go-on { display: none; }
 .ctrl-bar[data-kind="B"] .bar-key.go-on { display: none; }   /* (a bad orbifold has no pattern to slide) */
 .bar-key[hidden] { display: none; }

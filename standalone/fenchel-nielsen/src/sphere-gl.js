@@ -1194,6 +1194,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
   let tmpTex = null;
   let tmpSide = 0;
   let tmpSrgb = true;
+  let srgbFboCap = null;
   let warmed = false;
 
   let faceCanvas = null;
@@ -1219,14 +1220,20 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, s, s, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const wantSrgb = srgbFboCap !== false;
+    gl.texImage2D(gl.TEXTURE_2D, 0, wantSrgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, s, s, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     tmpFbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, tmpFbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tmpTex, 0);
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+    if (wantSrgb && srgbFboCap === null) {
+      srgbFboCap = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    }
+    if (srgbFboCap) {
       tmpSrgb = true;
     } else {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, s, s, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      if (wantSrgb) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, s, s, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      }
       tmpSrgb = false;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

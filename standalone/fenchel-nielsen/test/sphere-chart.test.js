@@ -263,6 +263,11 @@ test('PEIRCE_GLSL, fluid-gl.js, and fluid-sphere-gl.js spherical shaders expose 
   assert.match(FLUID_SHADERS.DISPLAY_S_FS, /uniform int uSphereChart;/);
   assert.match(FLUID_SHADERS.DISPLAY_S_FS, /uniform float uSphereScale;/);
   assert.match(FLUID_SHADERS.DISPLAY_S_FS, /uniform vec2 uPeircePan;/);
+  assert.match(FLUID_SHADERS.DISPLAY_S_FS, /uniform float uSimTime;/);
+  assert.match(FLUID_SHADERS.DISPLAY_S_FS, /msCascade\(/);
+  assert.match(FLUID_SHADERS.DISPLAY_S_FS, /viewMagFromUv\(/);
+  assert.match(FLUID_SHADERS.DISPLAY_S_FS, /viewPptFromUv\(/);
+  assert.match(FLUID_SHADERS.DISPLAY_S_FS, /octWrapUV\(uv \+ ms\.xy\)/);
   assert.match(FLUID_SHADERS.DISPLAY_S_FS, /peirceToS2\(/);
   assert.match(FLUID_SHADERS.DISPLAY_FS, /uniform int uSphereChart;/);
   assert.match(FLUID_SHADERS.DISPLAY_FS, /peirceToS2\(/);

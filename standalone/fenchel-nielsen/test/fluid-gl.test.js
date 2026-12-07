@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   createFluidGL,
   MAX_FLUID_WALLS,
@@ -10,7 +11,7 @@ import {
 } from '../src/fluid-gl.js';
 import { createFluidLoop } from '../src/fluid-loop.js';
 import { setFlags, resetFlags } from '../src/flags.js';
-import { defineKnob, setKnob, forceKnobs, clearForcedKnobs } from '../src/knobs.js';
+import { defineKnob, setKnob, knob, forceKnobs, clearForcedKnobs } from '../src/knobs.js';
 import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats, unimodularLatticeRemap } from '../src/fluid-domain.js';
 import { makeModel, parseSignature, cutsOf, setLen, refresh } from '../src/model.js';
 
@@ -697,7 +698,13 @@ test('batchSplat, fusePasses, and fastDisplay cut FBO passes and cache static hy
 
     drawVerts.length = 0;
     f.render({ W: 800, H: 600, dpr: 2, chart: 'uhp', picToDom: p2d, dark: false });
-    assert.deepEqual(drawVerts, [6]); // UHP bounding quad
+    assert.deepEqual(drawVerts, [3, 3, 6]); // frame 1 of UHP upgrades dyeRes 512 -> 1024 (2 remap draws) + UHP quad
+    drawVerts.length = 0;
+    f.render({ W: 800, H: 600, dpr: 2, chart: 'uhp', picToDom: p2d, dark: false });
+    assert.deepEqual(drawVerts, [6, 6]); // frame 2: bake UHP displayUvFbo + cached UHP quad
+    drawVerts.length = 0;
+    f.render({ W: 800, H: 600, dpr: 2, chart: 'uhp', picToDom: p2d, dark: false });
+    assert.deepEqual(drawVerts, [6]); // frame 3: cached UHP bounding quad only
   } finally {
     resetFlags();
     env.restore();
@@ -1088,11 +1095,16 @@ test('fastShutter uses zero-array DISPLAY_H_FAST_FS, bilinear shutter sampling, 
     f.render({ W: 400, H: 400, dpr: 2, chart: 'disc', picToDom: pH, dark: false });
     assert.equal(filterCalls[filterCalls.length - 1], 0, 'rest frame keeps Catmull-Rom (uFilter=0)');
 
-    // Active shutter with fastShutter ON -> bilinear (uFilter = 1)
+    // Active shutter with fastShutter ON at Tier 0 desktop -> keeps Catmull-Rom (uFilter = 0) to eliminate sharp/bilinear snap
     filterCalls.length = 0;
-    f.render({ W: 400, H: 400, dpr: 2, chart: 'disc', picToDom: pH, dark: false, before: pH, open: 2.0, taps: 6 });
-    assert.equal(filterCalls[filterCalls.length - 1], 1, 'active shutter with fastShutter=1 uses bilinear (uFilter=1)');
+    f.render({ W: 400, H: 400, dpr: 2, chart: 'disc', picToDom: pH, dark: false, before: pH, open: 2.0, taps: 6, tier: 0 });
+    assert.equal(filterCalls[filterCalls.length - 1], 0, 'Tier 0 desktop active shutter keeps Catmull-Rom (uFilter=0)');
     assert.deepEqual(f.stats().shut, { taps: 6, open: 2.0 });
+
+    // Active shutter with fastShutter ON at Tier 1 -> bilinear (uFilter = 1)
+    filterCalls.length = 0;
+    f.render({ W: 400, H: 400, dpr: 2, chart: 'disc', picToDom: pH, dark: false, before: pH, open: 2.0, taps: 6, tier: 1 });
+    assert.equal(filterCalls[filterCalls.length - 1], 1, 'Tier 1 active shutter with fastShutter=1 uses bilinear (uFilter=1)');
 
     // Active shutter with fastShutter OFF -> Catmull-Rom (uFilter = 0)
     setFlags({ 'fluid.fastShutter': false });
@@ -1112,13 +1124,16 @@ test('fastShutter uses zero-array DISPLAY_H_FAST_FS, bilinear shutter sampling, 
     assert.equal(f.stats().shut, null, 'fluid.shutterTaps=0 disables shutter');
     assert.equal(filterCalls[filterCalls.length - 1], 0, 'disabled shutter uses Catmull-Rom (uFilter=0)');
 
-    // E and S also use bilinear during active shutter when fastShutter=1
+    // E and S keep Catmull-Rom at Tier 0 desktop and use bilinear at Tier 1 during active shutter
     capVal = 8;
     const mE = makeModel(parseSignature('2222'));
     f.setDomain(buildFluidDomain(mE), { preserve: false, burst: false });
     filterCalls.length = 0;
-    f.render({ W: 400, H: 400, dpr: 2, picToDom: { kind: 'E', Vi: I }, dark: false, before: { kind: 'E', Vi: I }, open: 1.5, taps: 4 });
-    assert.equal(filterCalls[filterCalls.length - 1], 1, 'E active shutter uses bilinear');
+    f.render({ W: 400, H: 400, dpr: 2, picToDom: { kind: 'E', Vi: I }, dark: false, before: { kind: 'E', Vi: I }, open: 1.5, taps: 4, tier: 0 });
+    assert.equal(filterCalls[filterCalls.length - 1], 0, 'E Tier 0 desktop active shutter keeps Catmull-Rom');
+    filterCalls.length = 0;
+    f.render({ W: 400, H: 400, dpr: 2, picToDom: { kind: 'E', Vi: I }, dark: false, before: { kind: 'E', Vi: I }, open: 1.5, taps: 4, tier: 1 });
+    assert.equal(filterCalls[filterCalls.length - 1], 1, 'E Tier 1 active shutter uses bilinear');
 
     // S uses the dedicated cubemap solver (hardware bilinear textureLod(uDyeCube, ...) per tap)
     // and respects shutter parameters & fluid.shutterTaps
@@ -1754,7 +1769,7 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
       M: [1.12, 0.08, 0.51, 0.08, 1.02, 0.14, 0.51, 0.14, 1.13],
       flip: false,
     };
-    for (const chart of ['disc', 'klein', 'uhp']) {
+    for (const chart of ['uhp', 'klein', 'disc']) {
       assert.equal(f.render({
         W: 1200,
         H: 900,
@@ -2015,6 +2030,200 @@ test('universal multi-scale: UHP 1x, phone 3333 4x, sphere *532 4x, euclid-3view
     assert.equal(f.stats().zoomActive, true);
   } finally {
     resetFlags();
+    env.restore();
+  }
+});
+
+test('desktop_high Tier 0 lifts 1.65e6 cap, upgrades 3333 UHP to 1024 + sharp child coverage, threads curDpr PPT, and skips gl3 coarse slider pop', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    const f = createFluidGL(env.overlayCanvas, { gpuClass: 'desktop_high' });
+    f.setVisible(true);
+
+    // 1. Area cap tiered by gpuClass + tier (native 2x 1884x1408 = 10.61M <= 12M on desktop_high Tier 0)
+    const m3333 = makeModel(parseSignature('3333'));
+    const d3333 = buildFluidDomain(m3333);
+    const p3333 = picToDomMatrix(m3333, d3333);
+    f.setDomain(d3333, { preserve: false, burst: false });
+    f.render({ W: 1884, H: 1408, dpr: 2, chart: 'disc', picToDom: p3333, tier: 0 });
+    let fm = f.getFidelityMetrics();
+    assert.equal(fm.wPx, 3768);
+    assert.equal(fm.hPx, 2816);
+
+    f.render({ W: 1884, H: 1408, dpr: 2, chart: 'disc', picToDom: p3333, tier: 0, gpuClass: 'desktop_igpu' });
+    fm = f.getFidelityMetrics();
+    assert.ok(fm.wPx * fm.hPx <= 1.66e6, 'desktop_igpu Tier 0 caps near 1.65e6');
+
+    f.render({ W: 1884, H: 1408, dpr: 2, chart: 'disc', picToDom: p3333, tier: 1, gpuClass: 'desktop_high' });
+    fm = f.getFidelityMetrics();
+    assert.ok(fm.wPx * fm.hPx <= 1.01e6, 'Tier 1 caps near 1.0e6');
+
+    f.render({ W: 1884, H: 1408, dpr: 2, chart: 'disc', picToDom: p3333, tier: 0, gpuClass: 'mobile_mid' });
+    fm = f.getFidelityMetrics();
+    assert.ok(fm.wPx * fm.hPx <= 1.46e6, 'mobile Tier 0 caps near 1.45e6');
+
+    // 2. 3333 UHP upgrades to 1024 on desktop_high Tier 0, covers 620x820@2 cleanly, and steps down at Tier 1
+    for (let k = 0; k < 60; k++) {
+      f.step(1 / 60);
+      f.render({ W: 620, H: 820, dpr: 2, chart: 'uhp', zoom: 1, picToDom: p3333, tier: 0 });
+    }
+    assert.equal(f.stats().dyeRes, 1024);
+    assert.equal(f.stats().hypZoomActive, true);
+    fm = f.getFidelityMetrics();
+    assert.equal(fm.childActive, true);
+    assert.ok(fm.centerPpt <= 1.45, `3333 UHP centerPpt=${fm.centerPpt} <= 1.45`);
+    assert.ok(fm.worstPpt <= 2.75, `3333 UHP worstPpt=${fm.worstPpt} <= 2.75`);
+
+    for (let k = 0; k < 40; k++) {
+      f.step(1 / 60);
+      f.render({ W: 620, H: 820, dpr: 2, chart: 'uhp', zoom: 2, picToDom: p3333, tier: 0 });
+    }
+    fm = f.getFidelityMetrics();
+    assert.ok(fm.worstPpt <= 2.75, `3333 UHP 2x worstPpt=${fm.worstPpt} <= 2.75`);
+
+    f.render({ W: 620, H: 820, dpr: 2, chart: 'uhp', zoom: 1, picToDom: p3333, tier: 1 });
+    assert.equal(f.stats().dyeRes, 512, 'UHP Tier 1 keeps 512 dyeRes');
+
+    // 3. DISPLAY_H_FS & DISPLAY_H_FAST_FS keep applyHypChild active during gentle motion (taps <= 4)
+    assert.match(FLUID_SHADERS.DISPLAY_H_FS, /if \(taps <= 4\) dye = applyHypChild\(dye, pos, 0\.0\);/);
+    assert.match(FLUID_SHADERS.DISPLAY_H_FAST_FS, /if \(taps <= 4\) dye = applyHypChild\(dye, pos, 0\.0\);/);
+
+    // 4. Real curDpr passed to E computeViewportPptGrid scales worstPpt at 2x Retina and activates zoomGL on proj
+    const mE = makeModel(parseSignature('3*3'));
+    const dE = buildFluidDomain(mE);
+    f.setDomain(dE, { preserve: false, burst: false });
+    f.render({ W: 800, H: 600, dpr: 1, chart: 'plane', zoom: 1, picToDom: picToDomMatrix(mE, dE), tier: 0 });
+    const ppt1 = f.getFidelityMetrics().worstPpt;
+    f.render({ W: 800, H: 600, dpr: 2, chart: 'plane', zoom: 1, picToDom: picToDomMatrix(mE, dE), tier: 0 });
+    const ppt2 = f.getFidelityMetrics().worstPpt;
+    assert.ok(ppt2 > ppt1 * 1.9, `E worstPpt scales with curDpr (${ppt1} -> ${ppt2})`);
+    for (let k = 0; k < 20 && !f.stats().zoomActive; k++) {
+      f.render({ W: 1400, H: 900, dpr: 2, chart: 'plane', zoom: 4, picToDom: picToDomMatrix(mE, dE), tier: 0 });
+    }
+    assert.equal(f.stats().zoomActive, true);
+
+    // 5. gl3.js skips fastSliderMesh coarse downgrade on desktop_high while honoring explicit knobCoarse
+    const gl3Src = fs.readFileSync(new URL('../src/gl3.js', import.meta.url), 'utf8');
+    assert.match(gl3Src, /stage3GpuClass\s*=\s*gl\s*\?\s*classifyGpu\(readGlRenderer\(gl\)/);
+    assert.match(gl3Src, /allowFastSlider\s*=\s*stage3GpuClass\s*!==\s*'desktop_high'/);
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    env.restore();
+  }
+});
+
+test('P0-A3/A4/A5: one-time sRGB FBO probe, parallel idle lazy shader warmup, and Tier 0 desktop_high smoothing', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  let srgbChecks = 0;
+  let compileDone = false;
+  let linkStatusCalls = 0;
+  let curTag = '';
+  const drawsByTag = new Map();
+  const progTags = new Map();
+  const origCheck = env.gl.checkFramebufferStatus.bind(env.gl);
+  const origGetExt = env.gl.getExtension.bind(env.gl);
+  const origGetProgParam = env.gl.getProgramParameter.bind(env.gl);
+  const origShaderSource = env.gl.shaderSource.bind(env.gl);
+  const origAttachShader = env.gl.attachShader.bind(env.gl);
+  const origUseProgram = env.gl.useProgram.bind(env.gl);
+  const origDrawArrays = env.gl.drawArrays.bind(env.gl);
+  env.gl.shaderSource = (s, src) => {
+    for (const [k, v] of Object.entries(FLUID_SHADERS)) {
+      if (v === src) s._tag = k;
+    }
+    return origShaderSource(s, src);
+  };
+  env.gl.attachShader = (p, s) => {
+    if (s._tag) progTags.set(p, s._tag);
+    return origAttachShader(p, s);
+  };
+  env.gl.useProgram = (p) => {
+    curTag = progTags.get(p) || '';
+    return origUseProgram(p);
+  };
+  env.gl.drawArrays = (...a) => {
+    drawsByTag.set(curTag, (drawsByTag.get(curTag) || 0) + 1);
+    return origDrawArrays(...a);
+  };
+  env.gl.checkFramebufferStatus = (target) => {
+    if (env.gl._lastTexInternalFormat === env.gl.SRGB8_ALPHA8) srgbChecks++;
+    return origCheck(target);
+  };
+  env.gl.getExtension = (name) => (
+    name === 'KHR_parallel_shader_compile'
+      ? { COMPLETION_STATUS_KHR: 0x91B1 }
+      : origGetExt(name)
+  );
+  env.gl.getProgramParameter = (p, pname) => {
+    if (pname === 0x91B1) return compileDone;
+    if (pname === env.gl.LINK_STATUS) linkStatusCalls++;
+    return origGetProgParam(p, pname);
+  };
+
+  const prevPressureKnob = knob('fluid.pressureIters');
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevPressureKnob !== undefined) setKnob('fluid.pressureIters', 14);
+    setFlags({ 'fluid.hypZoom': false });
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    assert.equal(srgbChecks, 1, 'SRGB8_ALPHA8 FBO renderability probed exactly once at context init');
+
+    const mH = makeModel(parseSignature('23i'));
+    const dH = buildFluidDomain(mH);
+    f.setDomain(dH, { preserve: false, burst: false });
+    const M0 = picToDomMatrix(mH, dH);
+
+    // Repeated shut FBO resizes must not re-probe checkFramebufferStatus
+    f.render({ W: 400, H: 400, dpr: 1, chart: 'disc', picToDom: M0, before: M0, open: 1.5, taps: 6 });
+    f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0, before: M0, open: 1.5, taps: 6 });
+    assert.equal(srgbChecks, 1, 'ensureShutFbos reuses cached srgbFboCap with 0 extra checkFramebufferStatus calls');
+
+    // Desktop high Tier 0 keeps full 14 pressure iters & MacCormack even at high motionAlpha (no binary step-pop)
+    drawsByTag.clear();
+    f.step(1 / 60, { motionAlpha: 0.9, tier: 0, gpuClass: 'desktop_high' });
+    assert.equal(drawsByTag.get('PRESSURE_FS'), 14, 'desktop_high Tier 0 keeps full 14 pressure iters');
+    assert.equal(drawsByTag.get('MACCORMACK_DYE_FS'), 1, 'desktop_high Tier 0 keeps MacCormack dye');
+
+    // Tier 1 / non-desktop_high retains surrogate pressure cap & semilag
+    drawsByTag.clear();
+    f.step(1 / 60, { motionAlpha: 0.9, tier: 1, gpuClass: 'desktop_igpu' });
+    assert.equal(drawsByTag.get('PRESSURE_FS'), 5, 'Tier 1 retains pressure cap');
+    assert.equal(drawsByTag.get('MACCORMACK_DYE_FS') || 0, 0, 'Tier 1 retains semilag');
+
+    // Idle warmup queues remaining 8 fallback shaders via KHR_parallel_shader_compile without touching LINK_STATUS
+    for (let i = 0; i < 3; i++) f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
+    const linksBeforeIdle = linkStatusCalls;
+    const progsBeforeIdle = env.events.programsCompiled;
+    f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
+    assert.equal(env.events.programsCompiled, progsBeforeIdle + 8, 'queues 8 fallback programs in parallel');
+    assert.equal(linkStatusCalls, linksBeforeIdle, 'does not call LINK_STATUS while queued');
+
+    // While COMPLETION_STATUS_KHR is false, subsequent idle frames never query LINK_STATUS
+    f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
+    assert.equal(linkStatusCalls, linksBeforeIdle, 'never blocks on LINK_STATUS before COMPLETION_STATUS_KHR');
+
+    // Once compileDone = true, idle frames finalize 1 program per frame
+    compileDone = true;
+    f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
+    assert.equal(linkStatusCalls, linksBeforeIdle + 1, 'links 1 ready lazy program per idle frame');
+    for (let i = 0; i < 8; i++) f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
+    assert.equal(linkStatusCalls, linksBeforeIdle + 8, 'finishes all 8 lazy programs cleanly');
+
+    // Turning off fastDisplay/fusePasses afterwards compiles 0 additional programs
+    const progsAfterWarm = env.events.programsCompiled;
+    setFlags({ 'fluid.fastDisplay': false, 'fluid.fusePasses': false, 'fluid.batchSplat': false });
+    f.step(1 / 60);
+    f.render({ W: 600, H: 450, dpr: 1, chart: 'disc', picToDom: M0 });
+    assert.equal(env.events.programsCompiled, progsAfterWarm, 'fallback paths reuse warmed programs with 0 new compiles');
+  } finally {
+    if (prevPressureKnob !== undefined) setKnob('fluid.pressureIters', prevPressureKnob);
+    resetFlags();
+    clearForcedKnobs();
     env.restore();
   }
 });

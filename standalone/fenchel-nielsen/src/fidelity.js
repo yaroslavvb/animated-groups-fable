@@ -9,6 +9,12 @@
 //      Readback of the 64-byte 4x4 residual uses ONLY a 2-slot async PIXEL_PACK_BUFFER + fenceSync
 //      polled with clientWaitSync(sync, 0, 0) (never blocking, never synchronous readPixels).
 
+import { chartGeom, projectInto, unproject } from './chart.js';
+import { sphereChartGeom, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
+import { euclidChartGeom } from './euclid-chart.js';
+import { apply } from './hyp.js';
+import { genLog, psuMaxTravel, eLog, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
+
 const DS_SIZE = 64;
 const BLK_SIZE = 4;
 const PBO_BYTES = BLK_SIZE * BLK_SIZE * 4; // 64 bytes
@@ -76,12 +82,18 @@ uniform sampler2D uCurr;
 uniform sampler2D uPrev;
 uniform vec2 uShiftUv;
 uniform float uZoomRatio;
+uniform vec3 uDiscMask;
+uniform float uRotRad;
+uniform float uAspect;
 out vec4 o;
 
 void main() {
   ivec2 blk = ivec2(floor(gl_FragCoord.xy));
   ivec2 base = blk * 16;
   float invZoom = 1.0 / max(0.05, uZoomRatio);
+  float cRot = cos(uRotRad);
+  float sRot = sin(uRotRad);
+  float asp = max(0.05, uAspect);
   float sumL2 = 0.0;
   float sumHF2 = 0.0;
   float sumC2 = 0.0;
@@ -89,7 +101,21 @@ void main() {
   for (int iy = 0; iy < 16; iy++) {
     for (int ix = 0; ix < 16; ix++) {
       vec2 uv = (vec2(base) + vec2(float(ix), float(iy)) + 0.5) / 64.0;
-      vec2 prevUv = 0.5 + (uv - uShiftUv - 0.5) * invZoom;
+      vec2 shift = uShiftUv;
+      if (uDiscMask.x > 0.0 && uDiscMask.y > 0.0) {
+        vec2 q = (uv - 0.5) / uDiscMask.xy;
+        float q2 = dot(q, q);
+        if (q2 > 0.88) continue;
+        float wFlow = max(0.0, 1.0 - q2);
+        shift *= (uDiscMask.z < 0.75 ? sqrt(wFlow) : wFlow);
+      }
+      vec2 dp = uv - 0.5;
+      if (abs(uRotRad) > 1e-5) {
+        dp.x *= asp;
+        dp = vec2(cRot * dp.x + sRot * dp.y, -sRot * dp.x + cRot * dp.y);
+        dp.x /= asp;
+      }
+      vec2 prevUv = 0.5 + (dp - shift) * invZoom;
       if (prevUv.x < 0.015 || prevUv.x > 0.985 || prevUv.y < 0.015 || prevUv.y > 0.985) continue;
       vec4 c = texelFetch(uCurr, base + ivec2(ix, iy), 0);
       vec4 p = textureLod(uPrev, prevUv, 0.0);
@@ -268,6 +294,7 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
 
   // GL state
   let glCtx = null;
+  let failedGl = null;
   let vao = null;
   let ownsVao = false;
   let gpuReady = false;
@@ -279,6 +306,9 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
   let redLocPrev = null;
   let redLocShift = null;
   let redLocZoom = null;
+  let redLocDiscMask = null;
+  let redLocRot = null;
+  let redLocAspect = null;
   const dsSlots = [null, null]; // { tex, fbo }
   let redTarget = null; // { tex, fbo }
   const pbos = [null, null];
@@ -290,6 +320,16 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
   let pboWriteSlot = 0;
   let dsWriteSlot = 0;
   let prevValid = false;
+  let hasMaxBlend = false;
+  let batchCount = 0;
+  let batchEpoch = 0;
+  let batchSpeedPx = 0;
+  let batchMoving = false;
+  let batchSliding = false;
+  let batchShuttering = false;
+  let batchHint = '';
+  let batchPpt = null;
+  let lastSampleAt = -Infinity;
   const readBuf = new Uint8Array(PBO_BYTES);
 
   function pushEvent(ev) {
@@ -336,6 +376,15 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
     ownsVao = false;
     gpuReady = false;
     prevValid = false;
+    hasMaxBlend = false;
+    batchCount = 0;
+    batchEpoch = suppressEpoch;
+    batchSpeedPx = 0;
+    batchMoving = false;
+    batchSliding = false;
+    batchShuttering = false;
+    batchHint = '';
+    batchPpt = null;
     dsWriteSlot = 0;
     pboWriteSlot = 0;
     dsLocSrc = null;
@@ -344,9 +393,17 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
     redLocPrev = null;
     redLocShift = null;
     redLocZoom = null;
+    redLocDiscMask = null;
+    redLocRot = null;
+    redLocAspect = null;
   }
 
   function attachGL(gl, emptyVao) {
+    if (gl && gl === failedGl) {
+      gpuReady = false;
+      return false;
+    }
+    if (gl !== failedGl) failedGl = null;
     disposeGL();
     if (
       !gl
@@ -379,9 +436,16 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
       ownsVao = true;
     }
 
-    dsProg = linkProgram(gl, QUAD_VS, DOWNSAMPLE_FS);
-    redProg = linkProgram(gl, QUAD_VS, REDUCE_FS);
-    if (!dsProg || !redProg || !vao) {
+    try {
+      dsProg = linkProgram(gl, QUAD_VS, DOWNSAMPLE_FS);
+      redProg = linkProgram(gl, QUAD_VS, REDUCE_FS);
+      if (!dsProg || !redProg || !vao) {
+        failedGl = gl;
+        disposeGL();
+        return false;
+      }
+    } catch {
+      failedGl = gl;
       disposeGL();
       return false;
     }
@@ -392,6 +456,9 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
     redLocPrev = gl.getUniformLocation(redProg, 'uPrev');
     redLocShift = gl.getUniformLocation(redProg, 'uShiftUv');
     redLocZoom = gl.getUniformLocation(redProg, 'uZoomRatio');
+    redLocDiscMask = gl.getUniformLocation(redProg, 'uDiscMask');
+    redLocRot = gl.getUniformLocation(redProg, 'uRotRad');
+    redLocAspect = gl.getUniformLocation(redProg, 'uAspect');
 
     dsSlots[0] = makeTexFbo(gl, DS_SIZE);
     dsSlots[1] = makeTexFbo(gl, DS_SIZE);
@@ -422,6 +489,25 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
 
     gpuReady = true;
     prevValid = false;
+    hasMaxBlend = typeof gl.blendEquation === 'function' && typeof gl.blendFunc === 'function' && !!gl.MAX && !!gl.ONE;
+    batchCount = 0;
+    batchEpoch = suppressEpoch;
+    return true;
+  }
+
+  function submitRedToPbo(g, meta) {
+    const slot = pboWriteSlot;
+    if (pboPending[slot]) return false;
+    g.bindFramebuffer(g.FRAMEBUFFER, redTarget.fbo);
+    g.bindBuffer(g.PIXEL_PACK_BUFFER, pbos[slot]);
+    g.readPixels(0, 0, BLK_SIZE, BLK_SIZE, g.RGBA, g.UNSIGNED_BYTE, 0);
+    g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
+    syncs[slot] = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (typeof g.flush === 'function') g.flush();
+    pboPending[slot] = true;
+    pboSeq[slot] = nextPboSeq++;
+    pboMeta[slot] = meta;
+    pboWriteSlot = 1 - slot;
     return true;
   }
 
@@ -462,7 +548,10 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
       const dL = sumW > 0 ? Math.sqrt(sumL2 / sumW) : 0;
       const dHF = sumW > 0 ? Math.sqrt(sumHF2 / sumW) : 0;
       const speed = Math.max(0, meta.speedPx || 0);
-      const score = Math.max(dL * 2.2, dHF * 1.1) / (1 + 0.015 * speed);
+      const hfWeight = meta.shuttering ? 0.65 : 1.1;
+      const slideMult = meta.sliding ? 2.75 : 1.0;
+      const denom = slideMult + 0.028 * speed + (meta.shuttering ? 0.24 : 0);
+      const score = Math.max(dL * 2.2, dHF * hfWeight) / denom;
       const thresh = meta.moving ? 0.18 : 0.14;
 
       if (nowT >= suppressUntil && (nowT - lastPopAt) >= REFRACTORY_MS && score > thresh) {
@@ -514,13 +603,17 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
 
   function sampleFrame(srcTex, wPx, hPx, opts = {}) {
     const nowT = Number.isFinite(opts.t) ? opts.t : nowFn();
+    lastSampleAt = nowT;
     frameSerial += 1;
     const ringSlot = frameSerial % ringCap;
     recentPops -= frameRing[ringSlot];
     frameRing[ringSlot] = 0;
 
-    // 1. Poll any finished async PBOs first (never blocking)
-    pollPendingPBOs(nowT, ringSlot);
+    // 1. Poll any finished async PBOs synchronously unless caller defers readback outside draw-ahead.
+    const deferReadback = Boolean(opts.deferReadback);
+    if (!deferReadback) {
+      pollPendingPBOs(nowT, ringSlot);
+    }
 
     const activeHint = pendingHint || (opts.causeHint ? String(opts.causeHint) : '');
     if (pendingHintFrames > 0) {
@@ -535,21 +628,11 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
       return;
     }
 
-    // Save critical GL state so caller's render loop is undisturbed
-    const prevProg = safeGetParam(g, g.CURRENT_PROGRAM);
-    const prevFbo = safeGetParam(g, g.FRAMEBUFFER_BINDING);
-    const prevVao = safeGetParam(g, g.VERTEX_ARRAY_BINDING);
-    const prevVp = safeGetParam(g, g.VIEWPORT);
-    const prevActiveTex = safeGetParam(g, g.ACTIVE_TEXTURE);
-    const wasScissor = safeIsEnabled(g, g.SCISSOR_TEST);
-    const wasBlend = safeIsEnabled(g, g.BLEND);
-    const wasDepth = safeIsEnabled(g, g.DEPTH_TEST);
-    const wasCull = safeIsEnabled(g, g.CULL_FACE);
-
-    if (wasScissor) g.disable(g.SCISSOR_TEST);
-    if (wasBlend) g.disable(g.BLEND);
-    if (wasDepth) g.disable(g.DEPTH_TEST);
-    if (wasCull) g.disable(g.CULL_FACE);
+    // Zero gl.getParameter / gl.isEnabled calls per frame (they trigger synchronous GetIntegerv WaitForCmd in Chrome).
+    g.disable(g.SCISSOR_TEST);
+    g.disable(g.BLEND);
+    g.disable(g.DEPTH_TEST);
+    g.disable(g.CULL_FACE);
 
     g.bindVertexArray(vao);
 
@@ -568,12 +651,63 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
     g.uniform2f(dsLocTexel, 1 / wPx, 1 / hPx);
     g.drawArrays(g.TRIANGLES, 0, 3);
 
-    // 2b. Pass B: 4x4 block reduction + async PBO readback when prev is valid & a PBO slot is free
-    if (prevValid && !pboPending[pboWriteSlot]) {
+    // 2b. Pass B: 4x4 block reduction + async PBO readback when prev is valid.
+    // When deferReadback is true and gl.MAX blend is available, accumulate max residual across up to
+    // 4 consecutive frames in redTarget (always kicking PBO immediately on transition/causeHint).
+    let didMaxBlend = false;
+    if (prevValid && (deferReadback || !pboPending[pboWriteSlot])) {
       const [sx, sy] = parseShiftUv(opts.shiftUv);
       const zoomRatio = Number.isFinite(opts.zoomRatio) && opts.zoomRatio > 0.05 && opts.zoomRatio < 20
         ? opts.zoomRatio
         : 1.0;
+      const curSpeed = Number.isFinite(opts.speedPx) ? Math.max(0, opts.speedPx) : 0;
+      const curMoving = Boolean(opts.moving);
+      const curSliding = Boolean(opts.sliding);
+      const curShuttering = Boolean(opts.shuttering);
+
+      if (deferReadback && batchCount > 0 && (curMoving !== batchMoving || Boolean(activeHint) || batchEpoch !== suppressEpoch)) {
+        if (batchEpoch === suppressEpoch && !pboPending[pboWriteSlot]) {
+          submitRedToPbo(g, {
+            epoch: batchEpoch,
+            speedPx: batchSpeedPx,
+            moving: batchMoving,
+            sliding: batchSliding,
+            shuttering: batchShuttering,
+            causeHint: batchHint || 'visual-jump',
+            ppt: batchPpt,
+          });
+        }
+        batchCount = 0;
+        batchSliding = false;
+        batchShuttering = false;
+        batchHint = '';
+      }
+
+      const accumIntoBatch = deferReadback && hasMaxBlend && batchCount > 0;
+      if (deferReadback) {
+        if (accumIntoBatch) {
+          didMaxBlend = true;
+          g.enable(g.BLEND);
+          g.blendEquation(g.MAX);
+          g.blendFunc(g.ONE, g.ONE);
+          batchCount += 1;
+          batchSpeedPx = Math.max(batchSpeedPx, curSpeed);
+          batchMoving = batchMoving || curMoving;
+          batchSliding = batchSliding || curSliding;
+          batchShuttering = batchShuttering || curShuttering;
+          if (activeHint && !batchHint) batchHint = activeHint;
+          batchPpt = ppt;
+        } else {
+          batchCount = 1;
+          batchEpoch = suppressEpoch;
+          batchSpeedPx = curSpeed;
+          batchMoving = curMoving;
+          batchSliding = curSliding;
+          batchShuttering = curShuttering;
+          batchHint = activeHint;
+          batchPpt = ppt;
+        }
+      }
 
       g.bindFramebuffer(g.FRAMEBUFFER, redTarget.fbo);
       g.viewport(0, 0, BLK_SIZE, BLK_SIZE);
@@ -586,39 +720,121 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
       g.uniform1i(redLocPrev, 1);
       g.uniform2f(redLocShift, sx, sy);
       g.uniform1f(redLocZoom, zoomRatio);
+      if (redLocRot !== null) g.uniform1f(redLocRot, Number.isFinite(opts.rotRad) ? opts.rotRad : 0);
+      if (redLocAspect !== null) g.uniform1f(redLocAspect, Number.isFinite(opts.aspect) && opts.aspect > 0 ? opts.aspect : wPx / Math.max(1, hPx));
+      if (redLocDiscMask !== null && typeof g.uniform3f === 'function') {
+        const dm = Array.isArray(opts.discMask) ? opts.discMask : null;
+        g.uniform3f(
+          redLocDiscMask,
+          dm && Number.isFinite(dm[0]) ? dm[0] : 0,
+          dm && Number.isFinite(dm[1]) ? dm[1] : 0,
+          dm && Number.isFinite(dm[2]) ? dm[2] : 0
+        );
+      }
       g.drawArrays(g.TRIANGLES, 0, 3);
 
-      const slot = pboWriteSlot;
-      g.bindBuffer(g.PIXEL_PACK_BUFFER, pbos[slot]);
-      g.readPixels(0, 0, BLK_SIZE, BLK_SIZE, g.RGBA, g.UNSIGNED_BYTE, 0);
-      g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
-      syncs[slot] = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      if (typeof g.flush === 'function') g.flush();
-      pboPending[slot] = true;
-      pboSeq[slot] = nextPboSeq++;
-      pboMeta[slot] = {
-        epoch: suppressEpoch,
-        speedPx: Number.isFinite(opts.speedPx) ? Math.max(0, opts.speedPx) : 0,
-        moving: Boolean(opts.moving),
-        causeHint: activeHint || 'visual-jump',
-        ppt,
-      };
-      pboWriteSlot = 1 - slot;
+      if (didMaxBlend) {
+        g.disable(g.BLEND);
+        if (g.FUNC_ADD) g.blendEquation(g.FUNC_ADD);
+        if (g.ZERO !== undefined) g.blendFunc(g.ONE, g.ZERO);
+      }
+
+      if (!deferReadback) {
+        submitRedToPbo(g, {
+          epoch: suppressEpoch,
+          speedPx: curSpeed,
+          moving: curMoving,
+          sliding: curSliding,
+          shuttering: curShuttering,
+          causeHint: activeHint || 'visual-jump',
+          ppt,
+        });
+      } else {
+        const deferKick = Boolean(opts.deferKick);
+        const shouldKick = !hasMaxBlend
+          || (!deferKick && (batchCount >= 4 || Boolean(activeHint)))
+          || Boolean(opts.flushReadback);
+        if (shouldKick && !pboPending[pboWriteSlot]) {
+          if (submitRedToPbo(g, {
+            epoch: batchEpoch,
+            speedPx: batchSpeedPx,
+            moving: batchMoving,
+            sliding: batchSliding,
+            shuttering: batchShuttering,
+            causeHint: batchHint || 'visual-jump',
+            ppt: batchPpt,
+          })) {
+            batchCount = 0;
+            batchSliding = false;
+            batchShuttering = false;
+            batchHint = '';
+          }
+        }
+      }
     }
 
     prevValid = true;
     dsWriteSlot = prevIdx;
 
-    // Restore caller GL state
-    if (wasScissor) g.enable(g.SCISSOR_TEST);
-    if (wasBlend) g.enable(g.BLEND);
-    if (wasDepth) g.enable(g.DEPTH_TEST);
-    if (wasCull) g.enable(g.CULL_FACE);
-    if (prevVp && prevVp.length === 4) g.viewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
-    if (prevActiveTex !== undefined) g.activeTexture(prevActiveTex);
-    g.bindFramebuffer(g.FRAMEBUFFER, prevFbo !== undefined ? prevFbo : null);
-    g.bindVertexArray(prevVao !== undefined ? prevVao : null);
-    g.useProgram(prevProg !== undefined ? prevProg : null);
+    // Leave clean GL defaults without synchronous gl.getParameter() queries
+    g.viewport(0, 0, wPx, hPx);
+    g.activeTexture(g.TEXTURE0);
+    g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    g.bindVertexArray(null);
+    g.useProgram(null);
+  }
+
+  /**
+   * Poll any pending signaled PBOs outside the draw-ahead frame task (zero WaitForCmd in draw).
+   * If `opts.flush` or `opts.flushStale` (after >= 32 ms idle) is set and an accumulated batch
+   * sits in `redTarget`, kicks an async PBO readback for the next poll turn.
+   */
+  function pollReadback(nowT = nowFn(), opts = {}) {
+    const t = Number.isFinite(nowT) ? nowT : nowFn();
+    const popsBefore = pops;
+    pollPendingPBOs(t, frameSerial % ringCap);
+    if (
+      gpuReady
+      && glCtx
+      && batchCount > 0
+      && !pboPending[pboWriteSlot]
+      && (opts.flush || (opts.flushStale && t - lastSampleAt >= 32))
+    ) {
+      const g = glCtx;
+      if (!(typeof g.isContextLost === 'function' && g.isContextLost())) {
+        if (submitRedToPbo(g, {
+          epoch: batchEpoch,
+          speedPx: batchSpeedPx,
+          moving: batchMoving,
+          sliding: batchSliding,
+          shuttering: batchShuttering,
+          causeHint: batchHint || 'visual-jump',
+          ppt: batchPpt,
+        })) {
+          batchCount = 0;
+          batchSliding = false;
+          batchShuttering = false;
+          batchHint = '';
+        }
+        g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
+        g.bindFramebuffer(g.FRAMEBUFFER, null);
+      }
+    }
+    return {
+      pending: Boolean(pboPending[0] || pboPending[1] || batchCount > 0),
+      pboPending: Boolean(pboPending[0] || pboPending[1]),
+      popsDelta: pops - popsBefore,
+      pops,
+    };
+  }
+
+  function hasPendingReadback() {
+    return Boolean(pboPending[0] || pboPending[1] || batchCount > 0);
+  }
+
+  function hasPendingPbo() {
+    return Boolean(pboPending[0] || pboPending[1]);
   }
 
   function noteTransition(kind, detail = {}) {
@@ -639,6 +855,11 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
     suppressUntil = Math.max(suppressUntil, t + dur);
     suppressEpoch += 1;
     prevValid = false;
+    batchCount = 0;
+    batchEpoch = suppressEpoch;
+    batchSliding = false;
+    batchShuttering = false;
+    batchHint = '';
     pendingHint = '';
     pendingHintFrames = 0;
   }
@@ -695,16 +916,24 @@ export function createFidelityTracker({ log = 24, ring = 120, nowFn = () => perf
     };
   }
 
+  function detachGL() {
+    failedGl = null;
+    disposeGL();
+  }
+
   return {
     sampleMetrics,
     attachGL,
     sampleFrame,
+    pollReadback,
+    hasPendingReadback,
+    hasPendingPbo,
     noteTransition,
     suppress,
     injectPop,
     reset,
     resetMetrics,
-    dispose: disposeGL,
+    dispose: detachGL,
     get,
   };
 }
@@ -775,4 +1004,201 @@ export function fidelityTitle(st) {
     parts.push(`filament ${st.filamentSharpness.toFixed(2)}`);
   }
   return parts.join('; ') + '.';
+}
+
+function psuToSO21Mat(g) {
+  const ar = g[0], ai = g[1], br = g[2], bi = g[3], s = g[4] ? -1 : 1;
+  const n2 = ar * ar + ai * ai - br * br - bi * bi;
+  const k = n2 > 1e-30 ? 1 / Math.sqrt(n2) : 1;
+  const a0 = ar * k, a1 = ai * k, b0 = br * k, b1 = bi * k;
+  const a2r = a0 * a0 - a1 * a1, a2i = 2 * a0 * a1;
+  const b2r = b0 * b0 - b1 * b1, b2i = 2 * b0 * b1;
+  return [
+    a2r + b2r, s * (b2i - a2i), 2 * (a0 * b0 - a1 * b1),
+    a2i + b2i, s * (a2r - b2r), 2 * (a0 * b1 + a1 * b0),
+    2 * (a0 * b0 + a1 * b1), s * 2 * (a0 * b1 - a1 * b0), a0 * a0 + a1 * a1 + b0 * b0 + b1 * b1,
+  ];
+}
+
+function so3StepCenter(A, B) {
+  const q0 = B[6], q1 = B[7], q2 = B[8];
+  const px = A[0] * q0 + A[1] * q1 + A[2] * q2;
+  const py = A[3] * q0 + A[4] * q1 + A[5] * q2;
+  const pz = A[6] * q0 + A[7] * q1 + A[8] * q2;
+  const tr = A[0] * B[0] + A[1] * B[1] + A[2] * B[2]
+    + A[3] * B[3] + A[4] * B[4] + A[5] * B[5]
+    + A[6] * B[6] + A[7] * B[7] + A[8] * B[8];
+  const ang = Math.acos(Math.max(-1, Math.min(1, 0.5 * (tr - 1))));
+  return { px, py, pz, ang };
+}
+
+/**
+ * Compute screen-space UV shift `[dx / W, -dy / H]` and effective visual flow `speedPx` across
+ * hyperbolic (`H`), Euclidean/rosette (`E`), and spherical (`S`) charts for motion-compensated
+ * fidelity pop detection.
+ */
+export function computeCameraFidelityMotion({
+  kind = 'H',
+  chart = 'disc',
+  W = 1,
+  H = 1,
+  Rpx = 0,
+  scaleE = 1,
+  zoom = 1,
+  prevZoom = 1,
+  dtSec = 1 / 60,
+  uhpAngle = 0,
+  frameAccH = null,
+  frameAccE = null,
+  sphereView = null,
+  prevSphereView = null,
+  peircePan = null,
+  prevPeircePan = null,
+  riemannView = null,
+  prevRiemannView = null,
+  lpPanY = 0,
+  prevLpPanY = 0,
+  euclidSubtype = 'wallpaper',
+  cellScale = 1,
+  hadSlide = false,
+  slideDelta = 0,
+} = {}) {
+  const safeW = W > 0 ? W : 1;
+  const safeH = H > 0 ? H : 1;
+  const safeDt = dtSec > 1e-6 ? dtSec : 1 / 60;
+  const safeZoom = zoom > 0 ? zoom : 1;
+  const safePrevZoom = prevZoom > 0 ? prevZoom : safeZoom;
+  const zoomRatio = safeZoom / safePrevZoom;
+  const effRpx = Rpx > 0 ? Rpx : 0.47 * Math.min(safeW, safeH) * safeZoom;
+
+  let dx = 0;
+  let dy = 0;
+  let rotRad = 0;
+  let flowPx = 0;
+
+  if (kind === 'H') {
+    if (frameAccH && (Math.abs(frameAccH[1]) + Math.abs(frameAccH[2]) + Math.abs(frameAccH[3]) > 1e-12)) {
+      const G = chartGeom(chart, safeW, safeH, uhpAngle, safeZoom);
+      const S = psuToSO21Mat(frameAccH);
+      let p0 = [0, 0, 1];
+      if (G.chartId === 1) {
+        const u0 = unproject(G, G.cx, G.cy);
+        if (u0 && u0.p) p0 = u0.p;
+      }
+      const p1 = apply(S, p0);
+      const out = projectInto(G, p1, [0, 0, 0]);
+      if (Number.isFinite(out[0]) && Number.isFinite(out[1])) {
+        dx = out[0] - G.cx;
+        dy = out[1] - G.cy;
+      }
+      const Xv = genLog(frameAccH, safeDt);
+      const hypTravelPx = psuMaxTravel(Xv, safeDt) * effRpx;
+      rotRad = Xv.k * safeDt;
+      const rotPx = Math.abs(rotRad) * effRpx;
+      flowPx = Math.max(Math.hypot(dx, dy), hypTravelPx, rotPx);
+    }
+  } else if (kind === 'E') {
+    const Ge = euclidChartGeom(chart, safeW, safeH, {
+      subtype: euclidSubtype,
+      zoom: safeZoom,
+      scaleE,
+      cellScale,
+      riemannView,
+      lpPanY,
+    });
+    if (chart === 'riemann') {
+      if (riemannView && prevRiemannView) {
+        const { px, py, ang } = so3StepCenter(riemannView, prevRiemannView);
+        dx = px * Ge.Rpx;
+        dy = -py * Ge.Rpx;
+        rotRad = Math.atan2(
+          riemannView[3] * prevRiemannView[0] + riemannView[4] * prevRiemannView[1] + riemannView[5] * prevRiemannView[2]
+          - (riemannView[0] * prevRiemannView[3] + riemannView[1] * prevRiemannView[4] + riemannView[2] * prevRiemannView[5]),
+          riemannView[0] * prevRiemannView[0] + riemannView[1] * prevRiemannView[1] + riemannView[2] * prevRiemannView[2]
+          + riemannView[3] * prevRiemannView[3] + riemannView[4] * prevRiemannView[4] + riemannView[5] * prevRiemannView[5]
+        );
+        flowPx = Math.max(Math.hypot(dx, dy), ang * Ge.Rpx);
+      }
+    } else if (chart === 'logpolar') {
+      const a = frameAccE ? Math.atan2(frameAccE[1] || 0, frameAccE[0] || 1) : 0;
+      const dTh = -a;
+      const dLp = Number.isFinite(lpPanY - prevLpPanY) ? lpPanY - prevLpPanY : 0;
+      dx = dTh * Ge.lpScale;
+      dy = dLp * Ge.lpScale;
+      flowPx = Math.hypot(dx, dy);
+    } else if (chart === 'ring') {
+      const txE = frameAccE ? (frameAccE[2] || 0) : 0;
+      const dTh = Ge.ringKappa > 0 ? txE / Ge.ringKappa : 0;
+      dx = 0;
+      dy = 0;
+      rotRad = dTh;
+      flowPx = Math.abs(dTh) * Ge.ringMid;
+    } else if (frameAccE) {
+      const txE = frameAccE[2] || 0;
+      const tyE = frameAccE[3] || 0;
+      const aSigned = Math.atan2(frameAccE[1] || 0, frameAccE[0] || 1);
+      const ang = Math.abs(aSigned);
+      rotRad = aSigned;
+      const sc = chart === 'proj' ? Ge.originScale : (scaleE > 0 ? scaleE : Ge.scaleE);
+      dx = txE * sc;
+      dy = -tyE * sc;
+      const travelPx = eMaxTravelPx(eLog(frameAccE, safeDt), safeDt, safeW, safeH, safeW * 0.5, safeH * 0.5, sc);
+      flowPx = Math.max(Math.hypot(dx, dy), travelPx, ang * effRpx);
+    }
+  } else if (kind === 'S') {
+    const Gs = sphereChartGeom(chart, safeW, safeH, peircePan, safeZoom);
+    let panDx = 0;
+    let panDy = 0;
+    let rotPx = 0;
+    if (chart === 'peirce' && peircePan && prevPeircePan) {
+      let dux = peircePan[0] - prevPeircePan[0];
+      let duy = peircePan[1] - prevPeircePan[1];
+      if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD;
+      else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
+      if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD;
+      else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+      panDx = dux * Gs.S;
+      panDy = -duy * Gs.S;
+    }
+    if (sphereView && prevSphereView) {
+      const { px, py, pz, ang } = so3StepCenter(sphereView, prevSphereView);
+      const s = chart === 'stereo' ? (Gs.S / Math.max(0.25, 1 + pz)) : (chart === 'peirce' ? Gs.originScale : Gs.Rpx);
+      dx = panDx + px * s;
+      dy = panDy - py * s;
+      rotRad = Math.atan2(
+        sphereView[3] * prevSphereView[0] + sphereView[4] * prevSphereView[1] + sphereView[5] * prevSphereView[2]
+        - (sphereView[0] * prevSphereView[3] + sphereView[1] * prevSphereView[4] + sphereView[2] * prevSphereView[5]),
+        sphereView[0] * prevSphereView[0] + sphereView[1] * prevSphereView[1] + sphereView[2] * prevSphereView[2]
+        + sphereView[3] * prevSphereView[3] + sphereView[4] * prevSphereView[4] + sphereView[5] * prevSphereView[5]
+      );
+      rotPx = ang * effRpx;
+    } else {
+      dx = panDx;
+      dy = panDy;
+    }
+    flowPx = Math.max(Math.hypot(dx, dy), rotPx);
+  }
+
+  const zoomPx = Math.abs(Math.log(Math.max(0.25, zoomRatio))) * Math.max(400, effRpx);
+  const slidePx = hadSlide ? Math.max(10, Math.max(0, slideDelta) * Math.max(200, effRpx)) : 0;
+  const speedPx = flowPx + zoomPx + slidePx;
+
+  const isCircular = (kind === 'H' && (chart === 'disc' || chart === 'klein'))
+    || (kind === 'S' && chart === 'globe')
+    || (kind === 'E' && (chart === 'riemann' || chart === 'proj'));
+  const discMask = isCircular
+    ? [effRpx / safeW, effRpx / safeH, (kind === 'S' || chart === 'riemann') ? 0.5 : 1.0]
+    : [0, 0, 0];
+
+  return {
+    shiftUv: [
+      Number.isFinite(dx) ? dx / safeW : 0,
+      Number.isFinite(dy) ? -dy / safeH : 0,
+    ],
+    rotRad: Number.isFinite(rotRad) ? rotRad : 0,
+    discMask,
+    zoomRatio,
+    speedPx: Number.isFinite(speedPx) ? speedPx : 0,
+    flowPx: Number.isFinite(flowPx) ? flowPx : 0,
+  };
 }

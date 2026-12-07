@@ -17,6 +17,7 @@
 //     splat batching.
 
 import { defineFlag, flag } from './flags.js';
+import { readGlRenderer, classifyGpu } from './governor.js';
 import { sphereChartGeom, PEIRCE_GLSL, PEIRCE_LUT_GLSL, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 
 defineFlag('fluid.sphereMrt', true, { desc: 'Render all 6 sphere cubemap faces in 1 WebGL2 MRT drawBuffers pass instead of 6 separate FBO binds' });
@@ -1274,10 +1275,13 @@ function chooseSphereFluidTentPlan(travelPx, lowBlur = false) {
   return { n1, n2: n1 + 1 };
 }
 
-export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, highResTouch = undefined, emptyVao = null, perf = null } = {}) {
+export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuClass = undefined, highResTouch = undefined, emptyVao = null, perf = null } = {}) {
   const BASE_SIM_RES = isPhone ? SPHERE_SIM_RES_PHONE : SPHERE_SIM_RES_DESKTOP;
   let SIM_RES = BASE_SIM_RES;
   const DYE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP;
+  const glGpuClass = gpuClass || classifyGpu(readGlRenderer(gl), { isPhone, isTouch: isTouch || isPhone }).gpuClass;
+  const parallelExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;
+  const hasParallelCompile = !!(parallelExt && typeof parallelExt.COMPLETION_STATUS_KHR === 'number');
   const isHighResTouch = highResTouch !== undefined
     ? !!highResTouch
     : !!(isTouch && !isPhone && (
@@ -1303,10 +1307,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, high
     return compileProgramBatch([[vsSrc, fsSrc]])[0];
   }
 
-  // 2-pass parallel batch compiler: submits all compileShader + attachShader + linkProgram calls before
-  // querying LINK_STATUS so ANGLE/Metal compiles all shaders concurrently across CPU cores.
-  function compileProgramBatch(specs) {
-    const staged = specs.map(([vsSrc, fsSrc]) => {
+  function stageProgramBatch(specs) {
+    return specs.map(([vsSrc, fsSrc]) => {
       const prog = gl.createProgram();
       const vs = gl.createShader(gl.VERTEX_SHADER);
       const fs = gl.createShader(gl.FRAGMENT_SHADER);
@@ -1319,40 +1321,56 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, high
       gl.linkProgram(prog);
       return { prog, vs, fs };
     });
+  }
+
+  function linkStagedItem(st) {
+    const { prog, vs, fs } = st;
+    const linked = gl.getProgramParameter(prog, gl.LINK_STATUS);
+    if (!linked) {
+      const vsOk = gl.getShaderParameter(vs, gl.COMPILE_STATUS);
+      const fsOk = gl.getShaderParameter(fs, gl.COMPILE_STATUS);
+      const msg = !vsOk ? (gl.getShaderInfoLog(vs) || 'sphere vs compile error')
+        : !fsOk ? (gl.getShaderInfoLog(fs) || 'sphere fs compile error')
+        : (gl.getProgramInfoLog(prog) || 'sphere link error');
+      throw new Error(msg);
+    }
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    st.vs = null;
+    st.fs = null;
+    const u = {};
+    const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < count; i++) {
+      const info = gl.getActiveUniform(prog, i);
+      if (!info) continue;
+      const base = info.name.replace(/\[0\]$/, '');
+      u[base] = gl.getUniformLocation(prog, info.name);
+      if (info.name !== base) u[info.name] = u[base];
+    }
+    return { prog, u };
+  }
+
+  function cleanupStagedBatch(staged) {
+    if (!staged) return;
+    for (const st of staged) {
+      if (!st) continue;
+      if (st.vs) { try { gl.deleteShader(st.vs); } catch { /* ignore */ } }
+      if (st.fs) { try { gl.deleteShader(st.fs); } catch { /* ignore */ } }
+      if (st.prog) { try { gl.deleteProgram(st.prog); } catch { /* ignore */ } }
+    }
+  }
+
+  // 2-pass parallel batch compiler: submits all compileShader + attachShader + linkProgram calls before
+  // querying LINK_STATUS so ANGLE/Metal compiles all shaders concurrently across CPU cores.
+  function compileProgramBatch(specs) {
+    const staged = stageProgramBatch(specs);
     const out = [];
     try {
       for (let s = 0; s < staged.length; s++) {
-        const { prog, vs, fs } = staged[s];
-        const linked = gl.getProgramParameter(prog, gl.LINK_STATUS);
-        if (!linked) {
-          const vsOk = gl.getShaderParameter(vs, gl.COMPILE_STATUS);
-          const fsOk = gl.getShaderParameter(fs, gl.COMPILE_STATUS);
-          const msg = !vsOk ? (gl.getShaderInfoLog(vs) || 'sphere vs compile error')
-            : !fsOk ? (gl.getShaderInfoLog(fs) || 'sphere fs compile error')
-            : (gl.getProgramInfoLog(prog) || 'sphere link error');
-          throw new Error(msg);
-        }
-        gl.deleteShader(vs);
-        gl.deleteShader(fs);
-        staged[s].vs = null;
-        staged[s].fs = null;
-        const u = {};
-        const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
-        for (let i = 0; i < count; i++) {
-          const info = gl.getActiveUniform(prog, i);
-          if (!info) continue;
-          const base = info.name.replace(/\[0\]$/, '');
-          u[base] = gl.getUniformLocation(prog, info.name);
-          if (info.name !== base) u[info.name] = u[base];
-        }
-        out.push({ prog, u });
+        out.push(linkStagedItem(staged[s]));
       }
     } catch (err) {
-      for (const st of staged) {
-        if (st.vs) gl.deleteShader(st.vs);
-        if (st.fs) gl.deleteShader(st.fs);
-        if (st.prog) gl.deleteProgram(st.prog);
-      }
+      cleanupStagedBatch(staged);
       throw err;
     }
     return out;
@@ -1889,19 +1907,10 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, high
   let tentPass1P = null;
   let tentPass2P = null;
   let tentTmpFbo = null;
+  let tentPending = null;
+  let tentFailed = false;
 
-  function ensureTentResources(tmpSide) {
-    if (!tentPass1P || !tentPass2P) {
-      try {
-        [tentPass1P, tentPass2P] = compileProgramBatch([
-          [QUAD_VS, TENT_PASS1_FS],
-          [SPHERE_DISPLAY_VS, TENT_PASS2_FS],
-        ]);
-      } catch {
-        tentPass1P = tentPass2P = null;
-        return false;
-      }
-    }
+  function ensureTentFbo(tmpSide) {
     if (!tentTmpFbo || tentTmpFbo.res !== tmpSide) {
       if (tentTmpFbo) {
         gl.deleteFramebuffer(tentTmpFbo.fbo);
@@ -1931,6 +1940,71 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, high
         },
       };
     }
+    return tentTmpFbo;
+  }
+
+  function warmTentStep(budget = 1) {
+    if (tentPass1P && tentPass2P && tentTmpFbo) return true;
+    if (tentFailed) return false;
+    try {
+      if (!tentPending && (!tentPass1P || !tentPass2P)) {
+        tentPending = stageProgramBatch([
+          [QUAD_VS, TENT_PASS1_FS],
+          [SPHERE_DISPLAY_VS, TENT_PASS2_FS],
+        ]);
+        return false;
+      }
+      if (tentPending && tentPending.length > 0) {
+        const limit = Math.max(1, budget | 0);
+        let linked = 0;
+        while (tentPending.length > 0 && linked < limit) {
+          const item = tentPending[0];
+          if (hasParallelCompile && !gl.getProgramParameter(item.prog, parallelExt.COMPLETION_STATUS_KHR)) {
+            return false;
+          }
+          tentPending.shift();
+          const compiled = linkStagedItem(item);
+          if (!tentPass1P) tentPass1P = compiled;
+          else tentPass2P = compiled;
+          linked++;
+        }
+        if (tentPending.length === 0) tentPending = null;
+        if (!tentPass1P || !tentPass2P) return false;
+        if (budget <= 1) return false;
+      }
+      if (!tentTmpFbo) ensureTentFbo(isPhone ? 384 : 768);
+      return !!(tentPass1P && tentPass2P && tentTmpFbo);
+    } catch {
+      tentFailed = true;
+      cleanupStagedBatch(tentPending);
+      tentPending = null;
+      tentPass1P = tentPass2P = null;
+      return false;
+    }
+  }
+
+  function ensureTentResources(tmpSide) {
+    if (!tentPass1P || !tentPass2P) {
+      if (tentFailed) return false;
+      const batch = tentPending || stageProgramBatch([
+        [QUAD_VS, TENT_PASS1_FS],
+        [SPHERE_DISPLAY_VS, TENT_PASS2_FS],
+      ]);
+      tentPending = null;
+      try {
+        for (const item of batch) {
+          const compiled = linkStagedItem(item);
+          if (!tentPass1P) tentPass1P = compiled;
+          else tentPass2P = compiled;
+        }
+      } catch {
+        tentFailed = true;
+        cleanupStagedBatch(batch);
+        tentPass1P = tentPass2P = null;
+        return false;
+      }
+    }
+    ensureTentFbo(tmpSide);
     return !!(tentPass1P && tentPass2P && tentTmpFbo);
   }
 
@@ -2361,6 +2435,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, high
     mrtWidth: () => currentMrtWidth(),
     lastWrittenFbo: () => lastFbo,
     dyeTex: () => (dyeCube && dyeCube.read ? dyeCube.read.tex : null),
+    warmStep: warmTentStep,
+    isTentReady: () => !!(tentPass1P && tentPass2P && tentTmpFbo),
     setPerf(p) { perfHooks = p || null; },
 
     setDomain(domain, { preserve = false, lowTier = false } = {}) {
@@ -2418,13 +2494,16 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, high
       useFuse = undefined,
       motionAlpha = 0,
       tier = 0,
+      gpuClass = undefined,
       forceStep = false,
     } = {}) {
       if (!currentDomain) return false;
       const surrogateOn = flag('fluid.motionSurrogate') !== false;
       const mAlpha = surrogateOn && Number.isFinite(motionAlpha) ? Math.max(0, Math.min(1, motionAlpha)) : 0;
       const tierNow = Number.isFinite(tier) ? Math.max(0, Math.round(tier)) : 0;
-      const surrogateActive = surrogateOn && (mAlpha > 0.28 || tierNow >= 1);
+      const gpuClassNow = gpuClass || glGpuClass;
+      const disableTier0Surrogate = gpuClassNow === 'desktop_high' && tierNow === 0;
+      const surrogateActive = surrogateOn && ((!disableTier0Surrogate && mAlpha > 0.28) || tierNow >= 1);
       if (surrogateActive && !forceStep && (surrogateTick++ & 1) === 1) {
         surrogateAccumDt = Math.min(1 / 20, surrogateAccumDt + dt);
         if (splats && splats.length) {
@@ -2445,9 +2524,9 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, high
       const fuse = useFuse !== undefined ? !!useFuse : flag('fluid.fusePasses') !== false;
       let iters = Number.isFinite(pressureIters) && pressureIters >= 1 ? Math.round(pressureIters) : PRESSURE_ITERS;
       if (surrogateActive && pressureIters === undefined) iters = Math.min(iters, 6);
-      const advMode = (dyeAdvect === 'semilag' || (surrogateOn && mAlpha > 0.35 && !dyeAdvect)) ? 'semilag' : 'maccormack';
+      const advMode = (dyeAdvect === 'semilag' || (surrogateOn && !disableTier0Surrogate && mAlpha > 0.35 && !dyeAdvect)) ? 'semilag' : 'maccormack';
       const useFold = groupSize > 1 ? 1 : 0;
-      const skipSyncVel = surrogateOn && mAlpha > 0.28;
+      const skipSyncVel = surrogateOn && !disableTier0Surrogate && mAlpha > 0.28;
 
       // If fluid.sphereMrt / sphereDyeMrt was toggled live, ensure the matching fold LUT format is baked.
       if (useFold) {
@@ -2829,6 +2908,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, high
         if (ebd) { gl.deleteProgram(ebd.prog); extraBakeFoldDyeProgs[w] = null; }
       }
       gl.deleteProgram(displayP.prog);
+      if (tentPending) { cleanupStagedBatch(tentPending); tentPending = null; }
       if (tentPass1P) { gl.deleteProgram(tentPass1P.prog); tentPass1P = null; }
       if (tentPass2P) { gl.deleteProgram(tentPass2P.prog); tentPass2P = null; }
       if (tentTmpFbo) { gl.deleteFramebuffer(tentTmpFbo.fbo); gl.deleteTexture(tentTmpFbo.tex); tentTmpFbo = null; }

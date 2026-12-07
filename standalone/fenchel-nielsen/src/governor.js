@@ -1,12 +1,16 @@
 // governor.js — adaptive reduced-quality tier governor for low-tier mobile GPUs and sustained GPU drops.
 //
 // Hardware-validated policy (Pixel 6 Pro Mali-G78 & Pixel 9 Pro XL Mali-G715):
-// - Desktop GPUs (`!isTouch` or `Apple M\d`) stay locked at Tier 0 (full quality, zero degradation).
+// - Desktop GPUs (`!isTouch` discrete/Apple M) stay locked at Tier 0 (full quality, zero degradation).
+// - Desktop iGPUs (`Intel UHD/HD/Iris`, `Mesa Intel`, `SwiftShader`, `llvmpipe` when `!isPhone`)
+//   start & floor cleanly at Tier 1 (`startTier = floorTier = 1`, `maxTier = 2`) and step down to Tier 2
+//   via a fast 20-frame warmup tripwire (`>= 3` skips) or sustained 60-frame skips (still honoring `?tier=0`).
 // - Low-tier mobile GPUs (`Mali-G78`, `Mali-G70..G77`, `Mali-G6x/G5x`, `Adreno 5xx/6xx`, `PowerVR Rogue`)
 //   start cleanly at Tier 2 (uniform 14–17 FBOs/frame across all scenes, `stepRate: 1`, `drsScale: 1`)
 //   with zero warmup drop burst and zero mid-session thrashing.
 // - Mid/high mobile GPUs (`Mali-G715`, `PowerVR DXT`, `Adreno 7xx/8xx`, Apple GPU on iPhone/iPad)
-//   start at Tier 0 and adaptively step down on sustained GPU drops with cooldown + 2-drop latch.
+//   start at Tier 0 and adaptively step down (including an early 20-frame / `>= 3` skip warmup gate)
+//   with cooldown + 2-drop latch.
 // - Never overrides explicit `?q=` forced knobs (applies presets exclusively via `setKnobs()`).
 // - Zero per-frame allocations in `sample()` (500 ms throttled sampling, preallocated 6-bucket ring).
 
@@ -29,6 +33,8 @@ export const GOVERNOR_CONSTANTS = Object.freeze({
   STALE_GAP_MS: 3000,
   MIN_WINDOW_FRAMES: 60,
   MIN_WINDOW_GPU_SKIPS: 4,
+  WARMUP_MIN_FRAMES: 20,
+  WARMUP_MIN_GPU_SKIPS: 3,
   STEP_DOWN_SHOWN_RATE: 0.06,
   STEP_DOWN_HANDOVER_RATE: 0.15,
   STEP_DOWN_IGPU_RATE: 0.06,
@@ -124,7 +130,7 @@ export function readGlRenderer(gl) {
  * Pure GPU classification:
  * - `desktop_high`: `/Apple M\d/i` or discrete/high non-touch desktop GPUs → locked at Tier 0 (never degrades).
  * - `desktop_igpu`: Intel UHD/HD/Iris, Mesa Intel, SwiftShader, llvmpipe (when `!isPhone`)
- *   → starts at Tier 0, adapts up to Tier 2 (`locked: false`) to eliminate sustained skips cleanly.
+ *   → starts & floors at Tier 1 (`startTier = floorTier = 1`), adapts up to Tier 2 (`locked: false`) cleanly.
  * - `mobile_low`: `isTouch` and Mali-G78 / Mali-G70..G77 / Mali-G6x / Mali-G5x / Adreno 5xx-6xx / PowerVR Rogue
  *   → starts & stays cleanly at Tier 2 (`startTier = floorTier = maxTier = 2`).
  * - `mobile_mid`: all other touch GPUs (Mali-G715, PowerVR DXT, Adreno 7xx/8xx, Apple GPU on iPhone/iPad)
@@ -149,8 +155,8 @@ export function classifyGpu(renderer = '', device = {}) {
   if (!isPhone && DESKTOP_IGPU_RE.test(r)) {
     return {
       gpuClass: 'desktop_igpu',
-      startTier: 0,
-      floorTier: 0,
+      startTier: 1,
+      floorTier: 1,
       maxTier: 2,
       extremeMaxTier: 2,
       locked: false,
@@ -621,14 +627,17 @@ export function createGovernor(opts = {}) {
 
     const stepDownThresh = byShown ? C.STEP_DOWN_SHOWN_RATE : (isDesktopIgpu ? C.STEP_DOWN_IGPU_RATE : C.STEP_DOWN_HANDOVER_RATE);
     const effMaxTier = gpuSkipRate >= C.EXTREME_GPU_SKIP_RATE ? gpuInfo.extremeMaxTier : gpuInfo.maxTier;
-    const gpuTriggered = winGpuSkips >= C.MIN_WINDOW_GPU_SKIPS && gpuSkipRate >= stepDownThresh;
-    const clockTriggered = allowClock && winClockSkips >= C.MIN_WINDOW_GPU_SKIPS && clockSkipRate >= C.STEP_DOWN_CLOCK_RATE;
+    const isWarmupWindow = winFrames >= C.WARMUP_MIN_FRAMES && winFrames < C.MIN_WINDOW_FRAMES;
+    const minWindowSkips = isWarmupWindow ? C.WARMUP_MIN_GPU_SKIPS : C.MIN_WINDOW_GPU_SKIPS;
+    const hasMinFrames = winFrames >= C.WARMUP_MIN_FRAMES;
+    const gpuTriggered = winGpuSkips >= minWindowSkips && gpuSkipRate >= stepDownThresh;
+    const clockTriggered = allowClock && winClockSkips >= minWindowSkips && clockSkipRate >= C.STEP_DOWN_CLOCK_RATE;
 
-    // Fast Step-Down
+    // Fast Step-Down (includes early warmup tripwire at 20-59 frames / >= 3 skips)
     if (
       canTrigger
       && tier < effMaxTier
-      && winFrames >= C.MIN_WINDOW_FRAMES
+      && hasMinFrames
       && (gpuTriggered || clockTriggered)
     ) {
       const nextTier = tier + 1;

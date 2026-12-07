@@ -543,6 +543,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   let tree = null, open = false, at = null, focusOn = null, laid = null, keepOn = null;
   let lastRoom = null;
   let bagCache = null;            // { cols, rows, minis: [{ el, entry, hue }], bags: [{ el, cat }] }
+  let warmState = null;           // Incremental slice state for warmStep()
   const trayCache = new Map();    // `${catId}|${cut}` -> { rows, tiles: [{ el, entry }] }
   const dlg = els.dialog, board = els.list;
   const catOf = () => (at ? tree.cats.find((c) => c.id === at) || null : null);
@@ -978,36 +979,73 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   dlg.addEventListener('touchmove', holdTouch, { passive: false });
   if (typeof window !== 'undefined') window.addEventListener('resize', relay, { passive: true });
 
+  function warmStep() {
+    if (!tree) {
+      tree = famousTree(read);
+      return typeof window === 'undefined' || typeof document === 'undefined';
+    }
+    if (bagCache || typeof window === 'undefined' || typeof document === 'undefined') {
+      warmState = null;
+      return true;
+    }
+    if (!warmState) {
+      const vw = window.innerWidth || 1024, vh = window.innerHeight || 768;
+      const estW = Math.min(vw >= 560 ? 700 : 540, vw) - 28;
+      const estH = (vw >= 700 && vh >= 560 ? Math.min(452, vh - 64) : Math.min(760, vh - 28)) - 76;
+      const L = bagLayout(Math.max(240, estW), Math.max(200, estH), tree.cats.length);
+      if (!L.lines.length || !tree.cats.length) {
+        bagCache = { cols: L.cols, rows: [], minis: [], bags: [] };
+        return true;
+      }
+      warmState = {
+        cols: L.cols,
+        lines: L.lines,
+        rows: [],
+        minis: [],
+        bags: [],
+        idx: 0,
+        rowIdx: 0,
+        rowLeft: L.lines[0],
+        rowEl: el('div', 'famous-bag-row'),
+        now: current(),
+      };
+    }
+    const ws = warmState;
+    if (ws.idx < tree.cats.length) {
+      const x = tree.cats[ws.idx];
+      const b = bag(x, ws.idx, ws.now);
+      ws.idx += 1;
+      ws.bags.push({ el: b, cat: x });
+      const look = lookOf(x.id);
+      const peek = peekOf(x).slice(0, 8);
+      const miniEls = b.querySelectorAll('.famous-mini');
+      for (let j = 0; j < miniEls.length && j < peek.length; j++) {
+        ws.minis.push({ el: miniEls[j], entry: peek[j].entry, hue: look.hue + FAMILY_TURN * Math.min(3, peek[j].k) });
+      }
+      ws.rowEl.append(b);
+      ws.rowLeft -= 1;
+      if (ws.rowLeft <= 0) {
+        ws.rows.push(ws.rowEl);
+        ws.rowIdx += 1;
+        if (ws.rowIdx < ws.lines.length) {
+          ws.rowLeft = ws.lines[ws.rowIdx];
+          ws.rowEl = el('div', 'famous-bag-row');
+        }
+      }
+    }
+    if (ws.idx >= tree.cats.length) {
+      bagCache = { cols: ws.cols, rows: ws.rows, minis: ws.minis, bags: ws.bags };
+      warmState = null;
+      return true;
+    }
+    return false;
+  }
+
   return {
     open: show, close, back, go, relay, step: (dir) => step(dir < 0 ? -1 : 1),
+    warmStep,
     warm: () => {
-      if (!tree) tree = famousTree(read);
-      // Pre-build the 8 bags + 64 mini keys + 8 SVGs off-DOM during idle slack so the first catalog open skips DOM/SVG creation!
-      if (!bagCache && typeof window !== 'undefined' && typeof document !== 'undefined') {
-        const vw = window.innerWidth || 1024, vh = window.innerHeight || 768;
-        const estW = Math.min(vw >= 560 ? 700 : 540, vw) - 28;
-        const estH = (vw >= 700 && vh >= 560 ? Math.min(452, vh - 64) : Math.min(760, vh - 28)) - 76;
-        const L = bagLayout(Math.max(240, estW), Math.max(200, estH), tree.cats.length);
-        const now = current();
-        const rows = [], minis = [], bags = [];
-        let i = 0;
-        for (const n of L.lines) {
-          const row = el('div', 'famous-bag-row');
-          for (const x of tree.cats.slice(i, i + n)) {
-            const b = bag(x, i++, now);
-            bags.push({ el: b, cat: x });
-            const look = lookOf(x.id);
-            const peek = peekOf(x).slice(0, 8);
-            const miniEls = b.querySelectorAll('.famous-mini');
-            for (let j = 0; j < miniEls.length && j < peek.length; j++) {
-              minis.push({ el: miniEls[j], entry: peek[j].entry, hue: look.hue + FAMILY_TURN * Math.min(3, peek[j].k) });
-            }
-            row.append(b);
-          }
-          rows.push(row);
-        }
-        bagCache = { cols: L.cols, rows, minis, bags };
-      }
+      while (!warmStep()) {}
     },
     isOpen: () => open,
     walk,

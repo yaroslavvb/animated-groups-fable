@@ -1245,6 +1245,7 @@ void main() {
       dye += blendCuspInkH(sampleDyeClamped(uDye, zToUv(toDisc(qs), uDomCenter, uDomHalf), float(uDyeRes), uFilter, 0.0, 0.0, 0.0), qs);
     }
     dye /= float(taps);
+    if (taps <= 4) dye = applyHypChild(dye, pos, 0.0);
   } else {
     vec3 q = foldHypQ(pos, uChart, uUhp, uCenter, uRpx, uPicToDom, uWallCount, uMaxFoldSteps, uInradiusCosh);
     vec2 uvDom = zToUv(toDisc(q), uDomCenter, uDomHalf);
@@ -1404,6 +1405,7 @@ void main() {
       }
       dye *= invTaps;
     }
+    if (taps <= 4) dye = applyHypChild(dye, pos, 0.0);
   } else {
     vec3 q = foldHypQ(pos, uChart, uUhp, uCenter, uRpx, uPicToDom, uWallCount, uMaxFoldSteps, uInradiusCosh);
     vec2 uvDom = zToUv(toDisc(q), uDomCenter, uDomHalf);
@@ -2067,12 +2069,13 @@ uniform float uTurn;
 uniform float uDark;
 uniform int uDyeRes;
 uniform int uFilter;
+uniform float uSimTime;
 out vec4 o;
 ` + OCT_GLSL + PEIRCE_GLSL + SHADE_FLUID_GLSL + `
 float tapPhaseS() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
 }
-vec4 sampleDyeOct(sampler2D tex, vec2 uv, float res, int filt) {
+vec4 sampleDyeOct(sampler2D tex, vec2 uv, float res, int filt, float mag, float ppt, float simTime) {
   if (filt == 1) return clamp(textureLod(tex, octWrapUV(uv), 0.0), vec4(0.0), vec4(1.0));
   vec2 samplePos = uv * res;
   vec2 texPos1 = floor(samplePos - 0.5) + 0.5;
@@ -2091,12 +2094,32 @@ vec4 sampleDyeOct(sampler2D tex, vec2 uv, float res, int filt) {
   float s2 = w12.x * w12.y;
   float s3 = w12.x * w3.y;
   float s4 = w3.x * w12.y;
-  vec4 acc = s0 * textureLod(tex, octWrapUV(vec2(tc0.x, tc12.y)), 0.0)
-           + s1 * textureLod(tex, octWrapUV(vec2(tc12.x, tc0.y)), 0.0)
-           + s2 * textureLod(tex, octWrapUV(tc12), 0.0)
-           + s3 * textureLod(tex, octWrapUV(vec2(tc12.x, tc3.y)), 0.0)
-           + s4 * textureLod(tex, octWrapUV(vec2(tc3.x, tc12.y)), 0.0);
-  return clamp(acc / max(1e-5, s0 + s1 + s2 + s3 + s4), vec4(0.0), vec4(1.0));
+  vec4 t0 = textureLod(tex, octWrapUV(vec2(tc0.x, tc12.y)), 0.0);
+  vec4 t1 = textureLod(tex, octWrapUV(vec2(tc12.x, tc0.y)), 0.0);
+  vec4 t2 = textureLod(tex, octWrapUV(tc12), 0.0);
+  vec4 t3 = textureLod(tex, octWrapUV(vec2(tc12.x, tc3.y)), 0.0);
+  vec4 t4 = textureLod(tex, octWrapUV(vec2(tc3.x, tc12.y)), 0.0);
+  vec4 resCol = (s0 * t0 + s1 * t1 + s2 * t2 + s3 * t3 + s4 * t4) / max(1e-5, s0 + s1 + s2 + s3 + s4);
+  if (mag > 0.01) {
+    vec4 nbMin = min(t2, min(min(t0, t4), min(t1, t3)));
+    vec4 nbMax = max(t2, max(max(t0, t4), max(t1, t3)));
+    vec4 nbAvg = 0.25 * (t0 + t1 + t3 + t4);
+    resCol = clamp(resCol + (0.52 * mag) * (t2 - nbAvg), nbMin, nbMax);
+    if (ppt > 1.35) {
+      float dyeGrad = length(t4.rgb - t0.rgb) + length(t3.rgb - t1.rgb) + abs(t4.a - t0.a) + abs(t3.a - t1.a);
+      float edgeFade = smoothstep(0.0, 0.025, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+      float act = smoothstep(0.03, 0.26, dyeGrad) * edgeFade;
+      if (act > 0.004) {
+        vec3 ms = msCascade(uv, res, ppt, simTime, act);
+        if (dot(ms.xy, ms.xy) > 1e-12) {
+          vec4 adv = textureLod(tex, octWrapUV(uv + ms.xy), 0.0);
+          resCol = mix(resCol, adv, 0.65);
+          if (resCol.a > 0.04) resCol.rgb = clamp(resCol.rgb * (1.0 + 0.14 * ms.z), vec3(0.0), vec3(1.0));
+        }
+      }
+    }
+  }
+  return clamp(resCol, vec4(0.0), vec4(1.0));
 }
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
@@ -2115,20 +2138,24 @@ void main() {
     }
     vec3 pScreen = vec3(uvDisk, sqrt(max(0.0, 1.0 - r2)));
     vec3 pWorld = normalize(uPicToDom * pScreen);
+    float mag = 0.0;
     if (taps > 1) {
       float ph = tapPhaseS();
       vec3 pBefore = normalize(uPicToDomPrev * pScreen);
       for (int j = 0; j < 8; j++) {
         if (j >= taps) break;
-        dye += sampleDyeOct(uDye, octEncode(normalize(mix(pWorld, pBefore, uOpen * (float(j) + ph) / float(taps)))), float(uDyeRes), uFilter);
+        dye += sampleDyeOct(uDye, octEncode(normalize(mix(pWorld, pBefore, uOpen * (float(j) + ph) / float(taps)))), float(uDyeRes), uFilter, 0.0, 0.0, 0.0);
       }
       dye /= float(taps);
     } else {
-      dye = sampleDyeOct(uDye, octEncode(pWorld), float(uDyeRes), uFilter);
+      vec2 octUv = octEncode(pWorld);
+      mag = uFilter == 0 ? viewMagFromUv(octUv, float(uDyeRes)) : 0.0;
+      float ppt = uFilter == 0 ? viewPptFromUv(octUv, float(uDyeRes)) : 0.0;
+      dye = sampleDyeOct(uDye, octUv, float(uDyeRes), uFilter, mag, ppt, uSimTime);
     }
     float globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
     float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
-    o = shadeFluid(dye, uDark, rimCov, rimSoft, globeShade, specMask, 0.0);
+    o = shadeFluid(dye, uDark, rimCov, rimSoft, globeShade, specMask, mag);
     return;
   }
   if (uSphereChart == 1) {
@@ -2136,21 +2163,26 @@ void main() {
     float r2 = dot(uv, uv);
     vec3 pScreen = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);
     vec3 pWorld = normalize(uPicToDom * pScreen);
+    float mag = 0.0;
     if (taps > 1) {
       float ph = tapPhaseS();
       vec3 pBefore = normalize(uPicToDomPrev * pScreen);
       for (int j = 0; j < 8; j++) {
         if (j >= taps) break;
-        dye += sampleDyeOct(uDye, octEncode(normalize(mix(pWorld, pBefore, uOpen * (float(j) + ph) / float(taps)))), float(uDyeRes), uFilter);
+        dye += sampleDyeOct(uDye, octEncode(normalize(mix(pWorld, pBefore, uOpen * (float(j) + ph) / float(taps)))), float(uDyeRes), uFilter, 0.0, 0.0, 0.0);
       }
       dye /= float(taps);
     } else {
-      dye = sampleDyeOct(uDye, octEncode(pWorld), float(uDyeRes), uFilter);
+      vec2 octUv = octEncode(pWorld);
+      mag = uFilter == 0 ? viewMagFromUv(octUv, float(uDyeRes)) : 0.0;
+      float ppt = uFilter == 0 ? viewPptFromUv(octUv, float(uDyeRes)) : 0.0;
+      dye = sampleDyeOct(uDye, octUv, float(uDyeRes), uFilter, mag, ppt, uSimTime);
     }
-    o = shadeFluid(dye, uDark, 1.0, 1.0, 1.0, 1.0, 0.0);
+    o = shadeFluid(dye, uDark, 1.0, 1.0, 1.0, 1.0, mag);
     return;
   }
   vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
+  float mag = 0.0;
   if (taps > 1) {
     float ph = tapPhaseS();
     for (int j = 0; j < 8; j++) {
@@ -2158,14 +2190,17 @@ void main() {
       float f = uOpen * (float(j) + ph) / float(taps);
       vec3 pSc = peirceToS2(baseZ - mix(uPeircePan, uPeircePanPrev, f));
       vec3 pW = normalize(mix(normalize(uPicToDom * pSc), normalize(uPicToDomPrev * pSc), f));
-      dye += sampleDyeOct(uDye, octEncode(pW), float(uDyeRes), uFilter);
+      dye += sampleDyeOct(uDye, octEncode(pW), float(uDyeRes), uFilter, 0.0, 0.0, 0.0);
     }
     dye /= float(taps);
   } else {
     vec3 pWorld = normalize(uPicToDom * peirceToS2(baseZ - uPeircePan));
-    dye = sampleDyeOct(uDye, octEncode(pWorld), float(uDyeRes), uFilter);
+    vec2 octUv = octEncode(pWorld);
+    mag = uFilter == 0 ? viewMagFromUv(octUv, float(uDyeRes)) : 0.0;
+    float ppt = uFilter == 0 ? viewPptFromUv(octUv, float(uDyeRes)) : 0.0;
+    dye = sampleDyeOct(uDye, octUv, float(uDyeRes), uFilter, mag, ppt, uSimTime);
   }
-  o = shadeFluid(dye, uDark, 1.0, 1.0, 1.0, 1.0, 0.0);
+  o = shadeFluid(dye, uDark, 1.0, 1.0, 1.0, 1.0, mag);
 }`;
 
 export const FLUID_SHADERS = Object.freeze({

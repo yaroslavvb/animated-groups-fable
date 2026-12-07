@@ -8,7 +8,7 @@ globalThis.cancelAnimationFrame = (id) => { waiting = waiting.filter((w) => w.id
 const frame = (t) => { const list = waiting; waiting = []; for (const w of list) w.cb(t); };
 const task = () => new Promise((r) => setTimeout(r, 5));
 
-const { requestFrame, cancelFrame, setFramesAhead, framesAhead, onHandover, onClock } = await import('../src/ahead.js');
+const { requestFrame, cancelFrame, setFramesAhead, framesAhead, onHandover, onClock, isFrameHandoverPending } = await import('../src/ahead.js');
 
 test('a frame asked for through requestFrame is drawn in a task after the browser\'s frame, with that frame\'s time', async () => {
   assert.equal(framesAhead(), true);
@@ -147,10 +147,22 @@ test('scheduler.postTask user-blocking priority and trusted discrete input rescu
 
     // Trusted wheel input arriving post-commit also flushes queued draw-ahead work before input task deferral.
     requestFrame((t) => seen.push(['wheel', t]));
+    assert.equal(isFrameHandoverPending(), false);
     frame(6016.7);
+    assert.equal(isFrameHandoverPending(), true);
     assert.equal(seen.length, 1);
     for (const fn of listeners.get('wheel') || []) fn({ isTrusted: true });
+    assert.equal(isFrameHandoverPending(), false);
     assert.deepEqual(seen, [['first', 6000], ['wheel', 6016.7]], 'trusted wheel flushes queued frame');
+
+    // createFrameEndClock in vsync.js also includes 'wheel' in rescueTypes so DeferRendererTasksAfterInput cannot starve it.
+    const { createFrameEndClock } = await import('../src/vsync.js');
+    const endedCalls = [];
+    const clock = createFrameEndClock((n) => endedCalls.push(n));
+    clock.arm(42);
+    for (const fn of listeners.get('wheel') || []) fn({ isTrusted: true });
+    assert.deepEqual(endedCalls, [42], 'trusted wheel flushes createFrameEndClock before DeferRendererTasksAfterInput');
+    clock.close();
   } finally {
     if (prevScheduler === undefined) delete globalThis.scheduler; else globalThis.scheduler = prevScheduler;
     if (prevWindow === undefined) delete globalThis.window; else globalThis.window = prevWindow;

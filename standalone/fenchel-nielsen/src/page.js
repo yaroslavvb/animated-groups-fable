@@ -5,7 +5,7 @@ import './frame-clock.js'; // first: full-rate requestAnimationFrame inside spac
 // together and comes apart at a cut; the pattern (pattern.js, disc.js) is the surface's own chainmail, which no cut
 // and no slider breaks. A feature is chosen by a tap in either picture; the last two chosen are what Cut carves off.
 
-import { setFramesAhead, framesAhead } from './ahead.js';
+import { setFramesAhead, framesAhead, isFrameHandoverPending } from './ahead.js';
 import { loop, request, later } from './loop.js';
 import { perf, playTrace, createDomTraceDrivers } from './perf.js';
 import { defineFlag, flag, setFlags, resetFlags, getFlags, flagDefs, onFlagsChange } from './flags.js';
@@ -56,7 +56,7 @@ import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, screen
 import { createScreenLink } from './screen.js';
 import { createSkipLogger, DEFAULT_TELEMETRY_ENDPOINT } from './skip-log.js';
 import { createReproRunner } from './repro.js';
-import { createFidelityTracker, fidelityMark, fidelityTitle } from './fidelity.js';
+import { createFidelityTracker, fidelityMark, fidelityTitle, computeCameraFidelityMotion } from './fidelity.js';
 import { PLAY, createPlayController } from './play-controller.js';
 
 const $ = (id) => document.getElementById(id);
@@ -438,6 +438,51 @@ const fidelity = createFidelityTracker();
 fidelity.suppress(1000);
 let fidelityGlAttached = false;
 let fidelityLastZoom = 1;
+let fidelityReadbackTimer = 0;
+let fidelityReadbackTimerDelay = 0;
+let fidelityReadbackDefers = 0;
+function clearFidelityReadbackTimer() {
+  if (fidelityReadbackTimer) {
+    clearTimeout(fidelityReadbackTimer);
+    fidelityReadbackTimer = 0;
+    fidelityReadbackTimerDelay = 0;
+  }
+  fidelityReadbackDefers = 0;
+}
+function scheduleFidelityReadback() {
+  if (!fidelityGlAttached || !fidelity.hasPendingReadback()) return;
+  const active = loop.isActive() || loop.isInTick() || inTick || isFrameHandoverPending();
+  const wantDelay = active ? 60 : 16;
+  // Coalesce pending timer; never call blocking getBufferSubData while animation loop is active.
+  if (fidelityReadbackTimer) {
+    if (wantDelay >= fidelityReadbackTimerDelay) return;
+    clearTimeout(fidelityReadbackTimer);
+    fidelityReadbackTimer = 0;
+  }
+  fidelityReadbackTimerDelay = wantDelay;
+  fidelityReadbackTimer = setTimeout(() => {
+    fidelityReadbackTimer = 0;
+    fidelityReadbackTimerDelay = 0;
+    if (!fidelityGlAttached || !fidelity.hasPendingReadback()) {
+      fidelityReadbackDefers = 0;
+      return;
+    }
+    if (loop.isActive() || loop.isInTick() || inTick || isFrameHandoverPending()) {
+      scheduleFidelityReadback();
+      return;
+    }
+    fidelityReadbackDefers = 0;
+    const now = performance.now();
+    const res = fidelity.pollReadback(now, { flush: true });
+    if (res.popsDelta > 0) {
+      metaDirty = true;
+      schedulePaintLatency(true);
+    }
+    if (res.pending) {
+      scheduleFidelityReadback();
+    }
+  }, wantDelay);
+}
 let syncSerial = -1, syncSerialT = 0, syncDrew2 = -1, syncDrew3 = -1, syncRebuildsSeen = 0, syncFade = 0, syncSkipsSeen = 0, perfSkipsSeen = 0, syncLag = 0, syncLagT = 0;
 let pendingLatencyForce = false;
 function schedulePaintLatency(force = false) {
@@ -881,6 +926,14 @@ let frameAccH = psuI();
 // (the flat plane: what this frame's moves come to, slides and turns alike, as one motion [cos, sin, x, y] of the picture's own
 // plane. Until Fri 4 Dec 2026 it was the slide alone, and a turn was drawn with no shutter: buildFrameMotion.)
 let frameAccE = eI();
+let fidFrameAccH = psuI();
+let fidFrameAccE = eI();
+let fidPrevSphereView = null;
+let fidPrevPeircePan = null;
+let fidPrevRiemannView = null;
+let fidPrevLpPanY = 0;
+let fidSlideDelta = 0;
+let slideSettleFrames = 0;
 let lastFrameBlurred = false;
 let frameDrawCount = 0, blurredDrawCount = 0;
 // ---------------------------------------------------------------------------------------------------------------
@@ -1969,9 +2022,13 @@ stage2.addEventListener('contextmenu', (ev) => { if (ev.target === $('c2') || ev
 stage2.addEventListener('selectstart', (ev) => { if (ev.target === $('c2') || ev.target === p2El || ev.target === stage2) ev.preventDefault(); });
 p2El.addEventListener('touchstart', (ev) => { if (ev.target === p2El) ev.preventDefault(); }, { passive: false });
 const activeTouchPtrs = new Set();
+const activeAllPtrs = new Set();
+let lastInputAt = 0;
 let lastGestureTouch = false;
 if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', (ev) => {
+    activeAllPtrs.add(ev.pointerId);
+    lastInputAt = performance.now();
     if (ev.pointerType === 'touch') {
       activeTouchPtrs.add(ev.pointerId);
       lastGestureTouch = true;
@@ -1982,6 +2039,8 @@ if (typeof window !== 'undefined') {
     }
   }, { capture: true, passive: true });
   const endTouchPtr = (ev) => {
+    activeAllPtrs.delete(ev.pointerId);
+    lastInputAt = performance.now();
     if (activeTouchPtrs.delete(ev.pointerId) && !activeTouchPtrs.size) {
       governor.noteTouchActive(false);
     }
@@ -1989,6 +2048,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointerup', endTouchPtr, { capture: true, passive: true });
   window.addEventListener('pointercancel', endTouchPtr, { capture: true, passive: true });
   window.addEventListener('wheel', () => {
+    lastInputAt = performance.now();
     lastGestureTouch = false;
     if (!activeTouchPtrs.size) governor.noteTouchActive(false);
   }, { capture: true, passive: true });
@@ -2130,6 +2190,7 @@ function movePattern(from, to, batch = false, anew = false) {
       m.st.view[5] = 0;
       moves++;
       if (inTick) frameAccE = eMul([1, 0, dWx, 0], frameAccE);
+      fidFrameAccE = eMul([1, 0, dWx, 0], fidFrameAccE);
       trip += Math.abs(dWx);
       disc.carryFlat(dWx, 0); movedAt = performance.now();
       if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
@@ -2145,6 +2206,7 @@ function movePattern(from, to, batch = false, anew = false) {
       if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = at(pv[k]); }
       m.st.view = mul(R, m.st.view);
       if (inTick) frameAccE = eMul([c, s, 0, 0], frameAccE);
+      fidFrameAccE = eMul([c, s, 0, 0], fidFrameAccE);
       lpPanY = clampLpPanY(lpPanY - dLogR);
       if (disc.setLpPanY) disc.setLpPanY(lpPanY);
       moves++;
@@ -2176,6 +2238,7 @@ function movePattern(from, to, batch = false, anew = false) {
     // (a rosette's point is fenced both ways: the picture went as far as the fence let it)
     if (held && isRosette(m)) { dx = m.st.view[2] - x0; dy = m.st.view[5] - y0; }
     if (inTick) frameAccE = eMul([1, 0, dx, frieze ? 0 : held ? m.st.view[5] - y0 : dy], frameAccE);
+    fidFrameAccE = eMul([1, 0, dx, frieze ? 0 : held ? m.st.view[5] - y0 : dy], fidFrameAccE);
     trip += Math.hypot(dx, dy);                                             // (for the checks, as on the hyperbolic plane)
     disc.carryFlat(dx, dy); movedAt = performance.now();   // (the names ride along)
     if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
@@ -2247,6 +2310,7 @@ function turnPattern(p, a, free = false, own = false) {
       m.st.view[5] = 0;
       moves++;
       if (inTick) frameAccE = eMul([1, 0, dWx, 0], frameAccE);
+      fidFrameAccE = eMul([1, 0, dWx, 0], fidFrameAccE);
       disc.carryFlat(dWx, 0); movedAt = performance.now();
       if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
       request();
@@ -2258,6 +2322,7 @@ function turnPattern(p, a, free = false, own = false) {
       if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = at(pv[k]); }
       m.st.view = mul(R, m.st.view); moves++;
       if (inTick) frameAccE = eMul([c, s, 0, 0], frameAccE);
+      fidFrameAccE = eMul([c, s, 0, 0], fidFrameAccE);
       disc.carryFlatBy(at); movedAt = performance.now();
       if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
       request();
@@ -2278,6 +2343,7 @@ function turnPattern(p, a, free = false, own = false) {
     if (pv && pv.a) { for (const k of ['a', 'b', 'p']) if (pv[k]) pv[k] = at(pv[k]); }   // (what Cut would do rides along)
     m.st.view = mul(R, m.st.view); moves++;
     if (inTick) frameAccE = eMul([c, s, R[2], R[5]], frameAccE);
+    fidFrameAccE = eMul([c, s, R[2], R[5]], fidFrameAccE);
     // (free: a turn the page plays, stopPlay: half-way round, a frieze stands across its fence, and held there it would not come back onto itself)
     const x0 = m.st.view[2], y0 = m.st.view[5];
     const held = m.euclid && !free && fenceFlat();
@@ -2288,6 +2354,7 @@ function turnPattern(p, a, free = false, own = false) {
       const hx = m.st.view[2] - x0, hy = m.st.view[5] - y0;
       disc.carryFlat(hx, hy);
       if (inTick) frameAccE = eMul([1, 0, hx, hy], frameAccE);
+      fidFrameAccE = eMul([1, 0, hx, hy], fidFrameAccE);
     }
     if (isFluidBare()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
     request();
@@ -2338,6 +2405,7 @@ function moveStep(step, halved = 0, batch = false, aiming = false) {
   } else {
     const gS = so21StepToPSU(S);
     if (inTick) frameAccH = psuMul(gS, frameAccH);
+    fidFrameAccH = psuMul(gS, fidFrameAccH);
     if (sharpAnchor) {
       sharpAnchor.accH = psuMul(gS, sharpAnchor.accH);
       sharpAnchor.moves = moves;
@@ -2437,7 +2505,7 @@ function setZoom(z, quiet = false) {
   if (!quiet) address();
   return patZoom;
 }
-function centre() { if (skipLog) skipLog.recordAction('centre'); fidelity.suppress(450); if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics(); governor.suppressMotionAdaptation(1500); fidelityLastZoom = 1; sharpAnchor = null; if (disc.invalidateSharpAnchor) disc.invalidateSharpAnchor(); glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } if (m.kind === 'E') { const sub = euclidSubtype(m) || 'wallpaper'; riemannView = defaultRiemannView(sub); lastRiemannSubtype = sub; lpPanY = 0; if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub); if (disc.setRiemannView) disc.setRiemannView(riemannView); if (disc.setLpPanY) disc.setLpPanY(0); syncLockY(); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
+function centre() { if (skipLog) skipLog.recordAction('centre'); fidelity.suppress(450); if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics(); governor.suppressMotionAdaptation(1500); fidelityLastZoom = 1; fidFrameAccH = psuI(); fidFrameAccE = eI(); fidPrevSphereView = null; fidPrevPeircePan = null; fidPrevRiemannView = null; fidPrevLpPanY = 0; fidSlideDelta = 0; slideSettleFrames = 0; sharpAnchor = null; if (disc.invalidateSharpAnchor) disc.invalidateSharpAnchor(); glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } if (m.kind === 'E') { const sub = euclidSubtype(m) || 'wallpaper'; riemannView = defaultRiemannView(sub); lastRiemannSubtype = sub; lpPanY = 0; if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub); if (disc.setRiemannView) disc.setRiemannView(riemannView); if (disc.setLpPanY) disc.setLpPanY(0); syncLockY(); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -3130,7 +3198,7 @@ function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, al
       uhpCull = {
         cosA: G.cosA,
         sinA: G.sinA,
-        maxDen: Math.max(10, (G.S * er) / (marksOnly ? 8.0 : 1.0)),
+        maxDen: Math.max(10, (G.S * er) / (marksOnly ? 8.0 : (moving ? 2.5 : 1.0))),
         uMax: G.W / (2 * G.S) + er * 0.65 + 1.5,
         ...(marksOnly ? { marksOnly: true } : null),
       };
@@ -3863,6 +3931,10 @@ let sphereCanonCache = null;
 let sphereViewSceneCache = null;
 let framePrevSphereView = null;
 let framePrevPeircePan = null;
+let framePrevRiemannView = null;
+let framePrevLpPanY = 0;
+let pendingSlideDelta = 0;
+let frameSlideDelta = 0;
 function buildFrameMotion(p) {
   if (!p || !(p.openSec > 0) || !(p.stepSec > 1e-6)) return null;
   const cfg = motionPacer.getConfig();
@@ -4009,24 +4081,73 @@ loop.configure({
         const ctxGl = fluid.getGlContext();
         if (ctxGl && ctxGl.gl) fidelityGlAttached = fidelity.attachGL(ctxGl.gl, ctxGl.emptyVao);
       }
-      for (const tr of fluid.consumeTransitions()) fidelity.noteTransition(tr.kind, tr);
+      const slidingNow = !!(fstate.hadSlide || fstate.hadPhase || fidSlideDelta > 0 || performance.now() < slideUntil || slideSettleFrames > 0);
+      for (const tr of fluid.consumeTransitions()) {
+        if (!slidingNow || tr.abrupt || tr.kind !== 'init') fidelity.noteTransition(tr.kind, tr);
+      }
       const fm = fluid.getFidelityMetrics();
       if (fm) fidelity.sampleMetrics(fm);
       const sceneTex = fluid.getSceneTex();
       if (sceneTex && fm && fm.wPx > 0 && fm.hPx > 0) {
-        const zoomRatio = fidelityLastZoom > 0 && patZoom > 0 ? patZoom / fidelityLastZoom : 1;
+        const box = disc.rect();
+        const curW = box && box.width > 0 ? box.width : fm.wPx;
+        const curH = box && box.height > 0 ? box.height : fm.hPx;
+        const camMotion = computeCameraFidelityMotion({
+          kind: m ? m.kind : 'H',
+          chart: activeChart(),
+          W: curW,
+          H: curH,
+          Rpx: typeof disc.Rpx === 'function' ? disc.Rpx() : 0,
+          scaleE: disc.scaleE,
+          zoom: patZoom || 1,
+          prevZoom: fidelityLastZoom || 1,
+          dtSec: ctx.dtSec || 1 / 60,
+          uhpAngle,
+          frameAccH: fidFrameAccH,
+          frameAccE: fidFrameAccE,
+          sphereView: m && m.kind === 'S' && m.st ? m.st.view : null,
+          prevSphereView: fidPrevSphereView,
+          peircePan: m && m.kind === 'S' && m.st ? m.st.peircePan : null,
+          prevPeircePan: fidPrevPeircePan,
+          riemannView,
+          prevRiemannView: fidPrevRiemannView,
+          lpPanY,
+          prevLpPanY: fidPrevLpPanY,
+          euclidSubtype: m ? (euclidSubtype(m) || 'wallpaper') : 'wallpaper',
+          cellScale: disc.cellScale,
+          hadSlide: slidingNow,
+          slideDelta: fidSlideDelta,
+        });
+        const zoomRatio = camMotion.zoomRatio;
         fidelityLastZoom = patZoom || 1;
-        const speedPx = (lodGov ? lodGov.velEma * 1200 * (ctx.dtSec || 1 / 60) : 0) + Math.abs(Math.log(Math.max(0.25, zoomRatio))) * 800;
-        const popsBefore = fidelity.get().pops;
+        const velFallbackPx = lodGov ? lodGov.velEma * 400 * (ctx.dtSec || 1 / 60) : 0;
+        const speedPx = Math.max(camMotion.speedPx, fstate.fluidRunning ? Math.max(4, velFallbackPx) : 0);
+        const isMovingNow = !!(fstate.didMove || slidingNow || fstate.fluidRunning || Math.abs(zoomRatio - 1) > 1e-3 || camMotion.flowPx > 0.25);
         fidelity.sampleFrame(sceneTex, fm.wPx, fm.hPx, {
+          shiftUv: camMotion.shiftUv,
+          rotRad: camMotion.rotRad,
+          aspect: curW / Math.max(1, curH),
+          discMask: camMotion.discMask,
           speedPx,
           zoomRatio,
-          moving: !!(fstate.didMove || fstate.hadSlide || fstate.fluidRunning || Math.abs(zoomRatio - 1) > 1e-3),
+          moving: isMovingNow,
           zooming: !!(fstate.zoomChanged || Math.abs(zoomRatio - 1) > 1e-3),
+          sliding: slidingNow,
+          shuttering: !!(fstate.fluidShutNow || blurNow),
           dtMs: (ctx.dtSec || 1 / 60) * 1000,
+          deferReadback: true,
+          deferKick: true,
         });
-        if (fidelity.get().pops !== popsBefore) { metaDirty = true; schedulePaintLatency(true); }
+        if (fidelity.hasPendingReadback()) scheduleFidelityReadback();
       }
+      if (slideSettleFrames > 0 && !pendingSlide) slideSettleFrames -= 1;
+      fidFrameAccH = psuI();
+      fidFrameAccE = eI();
+      fidPrevSphereView = m && m.kind === 'S' && m.st && m.st.view ? m.st.view.slice() : null;
+      fidPrevPeircePan = m && m.kind === 'S' && sphereChart === 'peirce' && m.st && m.st.peircePan ? [m.st.peircePan[0], m.st.peircePan[1]] : null;
+      fidPrevRiemannView = m && m.kind === 'E' && activeEuclidChart() === 'riemann' && riemannView ? riemannView.slice() : null;
+      fidPrevLpPanY = m && m.kind === 'E' && activeEuclidChart() === 'logpolar' ? lpPanY : 0;
+      fidSlideDelta = 0;
       fidelityLastZoom = patZoom || 1;
       schedulePaintLatency(false);
     } else if (activeDraw) {
@@ -4076,6 +4197,10 @@ loop.registerStage('input.step', (ctx) => {
   frameAccE = eI();
   framePrevSphereView = m.kind === 'S' && m.st && m.st.view ? m.st.view.slice() : null;
   framePrevPeircePan = m.kind === 'S' && sphereChart === 'peirce' && m.st && m.st.peircePan ? [m.st.peircePan[0], m.st.peircePan[1]] : null;
+  framePrevRiemannView = m.kind === 'E' && activeEuclidChart() === 'riemann' && riemannView ? riemannView.slice() : null;
+  framePrevLpPanY = m.kind === 'E' && activeEuclidChart() === 'logpolar' ? lpPanY : 0;
+  frameSlideDelta = pendingSlideDelta;
+  pendingSlideDelta = 0;
   fstate.moved0 = moves;
   frameZoomChanged = false;
   inTick = true;
@@ -4561,11 +4686,24 @@ function slide(change, id = null) {
   const was = had ? had.was : (needProbe ? encode(m) : '');
   if (was && !had && scStale) ensureScene();
   const before = had ? had.before : (was && sc ? inSight(sc.cones) : null);
+  const cutBefore = id !== null ? cutsOf(m).find((q) => q.id === id) : null;
+  const prevLen = cutBefore ? cutBefore.len : 0;
+  const prevTw = cutBefore ? cutBefore.tw : 0;
   change();
+  if (cutBefore) {
+    const cutAfter = cutsOf(m).find((q) => q.id === id);
+    if (cutAfter) {
+      const sd = Math.abs(cutAfter.len - prevLen) + Math.abs(cutAfter.tw - prevTw) * Math.max(1, cutAfter.len);
+      pendingSlideDelta += sd;
+      fidSlideDelta += sd;
+    }
+  }
   aim.loose = true;                                                        // (the ends of the surface's lines have moved: AIM)
   const now = performance.now();
+  lastInputAt = now;
   wv.moved = now;
   slideUntil = now + 140;
+  slideSettleFrames = 6;
   clearTimeout(slideRestTimer);
   slideRestTimer = setTimeout(() => {
     slideRestTimer = 0;
@@ -4589,6 +4727,7 @@ function flushSlide(moving = true) {
   }
   const ps = pendingSlide;
   pendingSlide = null;
+  slideSettleFrames = 6;
   if (!shown2() && m.kind === 'H') {
     geoStale = true;
     movedAt = performance.now();
@@ -5072,8 +5211,55 @@ if (famous) {
   bookSync = () => { if (!prev || !next || !famous.isWarm()) return; const w = famous.where(); prev.disabled = !w.before; next.disabled = !w.after; };
   if (prev) prev.addEventListener('click', () => bookStep(-1));
   if (next) next.addEventListener('click', () => bookStep(1));
-  // Pre-build the catalog signature tree once during post-load idle time so first catalog open doesn't stall 60 Hz loops.
-  setTimeout(() => { if (famous && !famous.isOpen()) famous.warm(); bookSync(); }, 1200);
+  // Pre-build the catalog signature tree and 8 category bags only after >= 600 ms idle,
+  // sliced 1 bag per idle turn (< 1.2 ms/slice) so active drags/fluid/blur are never stalled.
+  {
+    let warmTimer = 0;
+    let warmIdleId = 0;
+    let warmDone = false;
+    const isWarmBusy = () => {
+      const now = performance.now();
+      const fluidActiveNow = !!(fluid && fluid.isRunning());
+      const blurNow = paneOn && pane && pane.state().glInfo
+        ? !!pane.state().glInfo.blurActive
+        : !!(disc.blurInfo && disc.blurInfo().blurActive);
+      const activePointer = activeAllPtrs.size > 0 || disc.hasHand() || disc.holding() || !!pendingSlide;
+      if (fluidActiveNow || fstate.keepMoving || blurNow || activePointer || phases.length > 0 || !!glide || !!playCtrl.getPlay() || disc.moving() || loop.isActive()) {
+        return true;
+      }
+      return (now - Math.max(movedAt, lastInputAt, lastActiveAt)) < 600;
+    };
+    const clearWarmSched = () => {
+      if (warmTimer) { clearTimeout(warmTimer); warmTimer = 0; }
+      if (warmIdleId && typeof cancelIdleCallback === 'function') { cancelIdleCallback(warmIdleId); warmIdleId = 0; }
+    };
+    const scheduleWarm = (delayMs) => {
+      if (warmDone || !famous || famous.isOpen()) return;
+      clearWarmSched();
+      if (delayMs > 0) {
+        warmTimer = setTimeout(() => { warmTimer = 0; scheduleWarm(0); }, delayMs);
+        return;
+      }
+      const enqueue = () => {
+        if (warmDone || !famous || famous.isOpen()) return;
+        if (isWarmBusy()) { scheduleWarm(350); return; }
+        later('famous.warm', () => {
+          if (warmDone || !famous || famous.isOpen()) return;
+          if (isWarmBusy()) { scheduleWarm(350); return; }
+          const doneNow = famous.warmStep();
+          if (famous.isWarm()) bookSync();
+          if (doneNow) { warmDone = true; return; }
+          scheduleWarm(0);
+        }, 1.2);
+      };
+      if (typeof requestIdleCallback === 'function') {
+        warmIdleId = requestIdleCallback(() => { warmIdleId = 0; enqueue(); }, { timeout: 250 });
+      } else {
+        warmTimer = setTimeout(() => { warmTimer = 0; enqueue(); }, 16);
+      }
+    };
+    scheduleWarm(650);
+  }
 }
 // Reliable Apple Pencil activation in the Orbifold Catalog (#famous) and #famous-key:
 // On iPadOS Safari/Chrome, finger touch clicks normally, but Apple Pencil lowers catalog buttons (:active)

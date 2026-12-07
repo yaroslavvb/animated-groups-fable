@@ -817,8 +817,23 @@ export function createFlowBlurPass(gl) {
   const slots = []; // Pre-allocated FBO tiers: { sharpFbo, sharpTex, tmpFbo, tmpTex, w, h }
   let activeSlot = null;
   const uploadSlots = []; // Pre-allocated 2D upload texture slots: { sharpFbo, sharpTex, tmpFbo, tmpTex, w, h }
+  let srgbFboCap = null;
   let srcFlipped = false;
   let ok = false;
+
+  function canRenderSrgbFbo() {
+    if (srgbFboCap !== null) return srgbFboCap;
+    const fbo = gl.createFramebuffer();
+    const tex = makeTex(2, 2, true);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    srgbFboCap = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.deleteFramebuffer(fbo);
+    gl.deleteTexture(tex);
+    return srgbFboCap;
+  }
 
   function makeTex(w, h, srgb = false) {
     const tex = gl.createTexture();
@@ -860,17 +875,11 @@ export function createFlowBlurPass(gl) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, slot.sharpFbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.sharpTex, 0);
     }
-    slot.tmpTex = makeTex(rw, rh, true);
+    const useTmpSrgb = canRenderSrgbFbo();
+    slot.tmpTex = makeTex(rw, rh, useTmpSrgb);
     gl.bindFramebuffer(gl.FRAMEBUFFER, slot.tmpFbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.tmpTex, 0);
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
-      slot.tmpSrgb = true;
-    } else {
-      gl.deleteTexture(slot.tmpTex);
-      slot.tmpTex = makeTex(rw, rh, false);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, slot.tmpTex, 0);
-      slot.tmpSrgb = false;
-    }
+    slot.tmpSrgb = useTmpSrgb;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return slot;
   }
@@ -888,6 +897,7 @@ export function createFlowBlurPass(gl) {
     slots.length = 0;
     uploadSlots.length = 0;
     activeSlot = null;
+    srgbFboCap = null;
     srcFlipped = false;
     // Warm up Metal/ANGLE PSOs at init so first 2222/332 drag never stalls compiling shaders
     const s0 = ensureTargets(2, 2);

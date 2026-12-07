@@ -818,7 +818,7 @@ export function createFrameEndClock(ended) {
   }
   // Same Chromium DeferRendererTasksAfterInput guard as ahead.js: if discrete input preempts the
   // post-frame end-of-work task, flush immediately before the scheduler defers tasks across the vsync.
-  const rescueTypes = ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'keydown', 'keyup'];
+  const rescueTypes = ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'wheel', 'keydown', 'keyup'];
   const onInput = (ev) => { if (ev && ev.isTrusted && armed) run(); };
   const hasWin = typeof window === 'object' && window && typeof window.addEventListener === 'function';
   if (hasWin) {

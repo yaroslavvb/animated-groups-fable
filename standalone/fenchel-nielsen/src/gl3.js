@@ -25,6 +25,7 @@ import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { defineKnob, knob, onKnobsChange } from './knobs.js';
 import { roundPoint, HOME_EYE } from './round-plate.js';
 import { releaseKeep, stampOf } from './release.js';
+import { classifyGpu, readGlRenderer, detectGovernorDevice } from './governor.js';
 
 defineFlag('gl3.fastLabels', true, {
   desc: 'Zero-layout-thrash 3D label updates via translate3d, cached state, and occluded-node pooling during motion',
@@ -812,6 +813,7 @@ export const MARK_SMEAR_MIN = 1.5, MARK_SIZE = 13, MARK_FAINTEST = 0.16;
 
 export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer: extPacer = null, loop: extLoop = null, perf: perfHooks = defaultPerf, isWheelZoomKey = () => false, sideKeysShift = () => false } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
+  const stage3GpuClass = gl ? classifyGpu(readGlRenderer(gl), detectGovernorDevice()).gpuClass : 'desktop_high';
   const S = { ok: !!gl, gl: gl || null, canvas, pose: null, deco: null, tubeLines: [], theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] }, times: { meshMs: 0, drawMs: 0, labelMs: 0 } };
   // Where the eye is: any view at all (turn.js), and how near. Until Thu 3 Dec 2026 it was an azimuth and an
   // elevation, the elevation stopped short of each pole (his note that day: "I can't rotate the shape freely, when I
@@ -1862,7 +1864,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       if (cuff !== cuffTo) request();
     }
     const knobCoarse = knob('gl3.meshLod') === 'coarse';
-    const wantCoarse = knobCoarse || (!!flag('gl3.fastSliderMesh') && meshDirty && (fromRaf || !!extPace) && lastPoseChangeAt > 0 && at >= lastPoseChangeAt && (at - lastPoseChangeAt) < 120);
+    const allowFastSlider = stage3GpuClass !== 'desktop_high';
+    const wantCoarse = knobCoarse || (allowFastSlider && !!flag('gl3.fastSliderMesh') && meshDirty && (fromRaf || !!extPace) && lastPoseChangeAt > 0 && at >= lastPoseChangeAt && (at - lastPoseChangeAt) < 120);
     const hadMesh = meshDirty || (meshBuiltCoarse !== wantCoarse && !meshDirty && (knobCoarse || (!fromRaf && !extPace)));
     const tMesh0 = hadMesh ? performance.now() : 0;
     if (hadMesh) {
@@ -1888,15 +1891,22 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     const tDraw0 = performance.now();
     // the shutter: from where the eye was at the frame before, if nothing but the eye has moved since
     const w = canvas.width, h = canvas.height, cfg = pacer.getConfig();
-    if (blur.w !== w || blur.h !== h) guard.reset();
-    blur.size(w, h, rectW, rectH);
+    if (blur.w && (blur.w !== w || blur.h !== h)) guard.reset();
     if (last && at - last.t > 2) ref = last;                                // (a frame drawn twice over is measured from the frame before it both times)
     if (viewSet) ref = null;
+    const isThumb = Math.min(rectW, rectH) < 350;
+    const canStartBlur = !!(probe || (cfg.shutter > 0 && ref && ref.shape === shape && ref.w === w && ref.h === h && (ref.q !== cam.q || ref.dist !== cam.dist || ref.tg[0] !== cam.tg[0] || ref.tg[1] !== cam.tg[1] || ref.tg[2] !== cam.tg[2])));
+    if (canStartBlur || (!hadMesh && !isThumb && (warm || (blur.w > 0 && (blur.w !== w || blur.h !== h))))) {
+      blur.size(w, h, rectW, rectH);
+    }
     let start = null, taps = 12, far = 0, K = 1, small = false;
-    const warming = warm && blur.ok && !probe;
+    const warming = warm && !probe && !hadMesh && !isThumb && blur.ok;
+    if (warm && hadMesh && !isThumb && !moving && !isAnim()) {
+      setTimeout(() => { if (warm && !dirty && !moving && !isAnim() && S.pose && Math.min(rectW, rectH) >= 350) request(); }, 180);
+    }
     if (!blur.ok || warming) start = null;
     else if (probe) { coarse = false; start = matrices(viewOf(probe.az, probe.el, probe.roll || 0), (cam.dist * zoom) / clampZoom(probe.zoom), cam.tg, cam.P, _camStart); far = travel(cam, start); if (far < SMEAR_MIN) start = null; }
-    else if (cfg.shutter > 0 && ref && ref.shape === shape && ref.w === w && ref.h === h && (ref.q !== cam.q || ref.dist !== cam.dist || ref.tg[0] !== cam.tg[0] || ref.tg[1] !== cam.tg[1] || ref.tg[2] !== cam.tg[2])) {
+    else if (canStartBlur) {
       const fT = pacer.frameMs() / 1000;
       let stepSec, openSec;
       if (pace) { stepSec = pace.stepSec; openSec = pace.openSec; taps = pace.taps; }

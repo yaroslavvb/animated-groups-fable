@@ -11,7 +11,8 @@ export const SKIP_LOG_ENDPOINT_KEY = 'fn.skipLog.endpoint';
 export const SKIP_LOG_DISABLED_KEY = 'fn.skipLog.disabled';
 export const SKIP_LOG_DEVICE_ID_KEY = 'fn.skipLog.deviceId';
 export const SKIP_LOG_DEVICE_NAME_KEY = 'fn.skipLog.deviceName';
-export const SKIP_LOG_MAX_ENTRIES = 200;
+export const SKIP_LOG_MAX_ENTRIES = 40;
+const PERSIST_IDLE_MS = 800;
 
 const ACTION_WINDOW_MS = 12_000;
 const MAX_ACTIONS_PER_EPISODE = 16;
@@ -357,8 +358,9 @@ export function createSkipLogger(deps = {}) {
     : () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : now());
   const flushDelayMs = Number.isFinite(deps.flushDelayMs) ? deps.flushDelayMs : 4000;
   const idleFlushDelayMs = Number.isFinite(deps.idleFlushDelayMs) ? deps.idleFlushDelayMs : 2500;
+  const persistIdleMs = Number.isFinite(deps.persistIdleMs) ? deps.persistIdleMs : PERSIST_IDLE_MS;
   const maxEpisodeMs = Number.isFinite(deps.maxEpisodeMs) ? deps.maxEpisodeMs : 20000;
-  const maxEntries = Number.isFinite(deps.maxEntries) ? deps.maxEntries : SKIP_LOG_MAX_ENTRIES;
+  const maxEntries = Number.isFinite(deps.maxEntries) ? Math.min(SKIP_LOG_MAX_ENTRIES, Math.max(1, deps.maxEntries)) : SKIP_LOG_MAX_ENTRIES;
   const defaultEndpoint = normalizeEndpoint(deps.defaultEndpoint || '');
   const nav = deps.navigator !== undefined ? deps.navigator : (typeof navigator !== 'undefined' ? navigator : null);
   const loc = deps.location !== undefined ? deps.location : (typeof location !== 'undefined' ? location : null);
@@ -453,6 +455,9 @@ export function createSkipLogger(deps = {}) {
   let flushTimer = null;
   let idleTimer = null;
   let periodicTimer = null;
+  let persistTimer = null;
+  let persistDirty = false;
+  let lastActivityAt = now();
   let cachedDevice = null;
   let uaHints = null;
   const recentActions = []; // [{ tag, at }]
@@ -571,8 +576,77 @@ export function createSkipLogger(deps = {}) {
     });
   }
 
-  function persist() {
-    safeStorageSet(storage, SKIP_LOG_STORAGE_KEY, JSON.stringify(reports));
+  function compactReportForStorage(entry) {
+    if (!entry || typeof entry !== 'object') return entry;
+    return {
+      ts: entry.ts,
+      durationMs: entry.durationMs,
+      reason: entry.reason,
+      sig: entry.sig,
+      kind: entry.kind,
+      print: entry.print,
+      chart: entry.chart,
+      mode: entry.mode,
+      jetsLook: entry.jetsLook,
+      zoom: entry.zoom,
+      tier: entry.tier,
+      frames: entry.frames,
+      skips: entry.skips,
+      totalSkips: entry.totalSkips,
+      by: entry.by,
+      fps: entry.fps,
+      hz: entry.hz,
+      slowFrames: entry.slowFrames,
+      handoverUsualMs: entry.handoverUsualMs,
+      handoverMaxMs: entry.handoverMaxMs,
+      maxHandoverMs: entry.maxHandoverMs,
+      frameWorkUsualMs: entry.frameWorkUsualMs,
+      frameWorkMaxMs: entry.frameWorkMaxMs,
+      primaryAction: entry.primaryAction,
+      actions: Array.isArray(entry.actions) ? entry.actions.slice(0, 6) : [],
+      causes: entry.causes || {},
+      slowNotes: Array.isArray(entry.slowNotes) ? entry.slowNotes.slice(0, 3) : [],
+      device: entry.device ? { deviceClass: entry.device.deviceClass || 'unknown' } : { deviceClass: 'unknown' },
+    };
+  }
+
+  function clearPersistTimer() {
+    if (persistTimer !== null) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+  }
+
+  function persistNow() {
+    persistDirty = false;
+    clearPersistTimer();
+    const compact = reports.slice(-maxEntries).map(compactReportForStorage);
+    safeStorageSet(storage, SKIP_LOG_STORAGE_KEY, JSON.stringify(compact));
+  }
+
+  function schedulePersist() {
+    persistDirty = true;
+    if (persistIdleMs <= 0) {
+      persistNow();
+      return;
+    }
+    if (persistTimer !== null) return;
+    const idleElapsed = Math.max(0, now() - lastActivityAt);
+    const delay = Math.max(80, persistIdleMs - idleElapsed);
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      if (!persistDirty) return;
+      if (now() - lastActivityAt < persistIdleMs) {
+        schedulePersist();
+        return;
+      }
+      persistNow();
+    }, delay);
+    if (persistTimer && typeof persistTimer.unref === 'function') persistTimer.unref();
+  }
+
+  function noteActivity(t = now()) {
+    if (t > lastActivityAt) lastActivityAt = t;
   }
 
   function sendToCollector(entry) {
@@ -915,7 +989,8 @@ export function createSkipLogger(deps = {}) {
 
     reports.push(entry);
     if (reports.length > maxEntries) reports.splice(0, reports.length - maxEntries);
-    persist();
+    if (reason === 'hidden' || reason === 'pagehide') persistNow();
+    else schedulePersist();
     sendToCollector(entry);
     resetEpisodeWindow(currentHash);
     return entry;
@@ -941,6 +1016,7 @@ export function createSkipLogger(deps = {}) {
   function recordAction(tag) {
     if (!tag || typeof tag !== 'string') return;
     const tNow = now();
+    noteActivity(tNow);
     const last = recentActions[recentActions.length - 1];
     if (last && last.tag === tag && tNow - last.at < 350) {
       last.at = tNow;
@@ -953,6 +1029,7 @@ export function createSkipLogger(deps = {}) {
 
   function onSkipsChanged() {
     if (!currentView) currentView = snapshotView();
+    noteActivity();
     scheduleFlush();
     armPeriodic();
   }
@@ -1045,11 +1122,34 @@ export function createSkipLogger(deps = {}) {
 
     const bindPointerTarget = (el, targetKind) => {
       if (!el || typeof el.addEventListener !== 'function') return;
+      let cachedRect = null;
+      const getRect = () => {
+        if (cachedRect) return cachedRect;
+        if (typeof el.getBoundingClientRect === 'function') {
+          cachedRect = el.getBoundingClientRect();
+        } else {
+          cachedRect = { left: 0, top: 0, width: el.clientWidth || 1, height: el.clientHeight || 1 };
+        }
+        return cachedRect;
+      };
+      const invalidateRect = () => { cachedRect = null; };
+      let resizeObserver = null;
+      if (typeof ResizeObserver === 'function') {
+        try {
+          resizeObserver = new ResizeObserver(invalidateRect);
+          resizeObserver.observe(el);
+        } catch {
+          resizeObserver = null;
+        }
+      }
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('resize', invalidateRect, { passive: true });
+      }
       const onDown = (ev) => {
-        if (!ev || typeof el.getBoundingClientRect !== 'function') return;
+        if (!ev) return;
         flushWheelBatch();
         flushSlideBatch();
-        const rect = el.getBoundingClientRect();
+        const rect = getRect();
         const w = Math.max(1, rect.width || el.clientWidth || 1);
         const h = Math.max(1, rect.height || el.clientHeight || 1);
         const x0 = clamp01((ev.clientX - rect.left) / w);
@@ -1058,6 +1158,7 @@ export function createSkipLogger(deps = {}) {
           ? 'surface-drag'
           : ((typeof isPainting === 'function' && isPainting()) ? 'paint' : 'drag');
         const t0 = now();
+        noteActivity(t0);
         const pt = perfNow();
         activePointers.set(ev.pointerId, {
           op,
@@ -1079,6 +1180,7 @@ export function createSkipLogger(deps = {}) {
       const onMove = (ev) => {
         const p = activePointers.get(ev.pointerId);
         if (!p) return;
+        noteActivity();
         const w = Math.max(1, p.rect.width || 1);
         const h = Math.max(1, p.rect.height || 1);
         const nx = clamp01((ev.clientX - p.rect.left) / w);
@@ -1098,6 +1200,7 @@ export function createSkipLogger(deps = {}) {
         if (!p) return;
         activePointers.delete(ev.pointerId);
         const tNow = now();
+        noteActivity(tNow);
         const dt = Math.max(0, Math.round(tNow - p.t0));
         const tailDt = Math.max(16, p.lastT - p.tailT);
         const tailDist = Math.hypot(p.x1 - p.tailX, p.y1 - p.tailY);
@@ -1119,12 +1222,13 @@ export function createSkipLogger(deps = {}) {
         if (!ev) return;
         flushSlideBatch();
         const tNow = now();
+        noteActivity(tNow);
         const op = (ev.ctrlKey || ev.metaKey) ? 'zoom' : 'wheel';
         if (wheelBatch && (wheelBatch.op !== op || wheelBatch.target !== targetKind || tNow - wheelBatch.lastAt > 250)) {
           flushWheelBatch();
         }
         if (!wheelBatch) {
-          const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : { left: 0, top: 0, width: 1, height: 1 };
+          const rect = getRect();
           const w = Math.max(1, rect.width || 1);
           const h = Math.max(1, rect.height || 1);
           wheelBatch = {
@@ -1153,6 +1257,10 @@ export function createSkipLogger(deps = {}) {
       el.addEventListener('pointercancel', onUp, { passive: true });
       el.addEventListener('wheel', onWheel, { passive: true });
       cleanupFns.push(() => {
+        if (resizeObserver) { try { resizeObserver.disconnect(); } catch {} resizeObserver = null; }
+        if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+          window.removeEventListener('resize', invalidateRect);
+        }
         el.removeEventListener('pointerdown', onDown);
         el.removeEventListener('pointermove', onMove);
         el.removeEventListener('pointerup', onUp);
@@ -1221,13 +1329,19 @@ export function createSkipLogger(deps = {}) {
 
   function clear() {
     reports = [];
-    persist();
+    persistNow();
   }
 
   const onVisibility = () => {
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') flush('hidden');
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      const flushed = flush('hidden');
+      if (!flushed && persistDirty) persistNow();
+    }
   };
-  const onPageHide = () => flush('pagehide');
+  const onPageHide = () => {
+    const flushed = flush('pagehide');
+    if (!flushed && persistDirty) persistNow();
+  };
 
   if (deps.attachLifecycle !== false && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('visibilitychange', onVisibility);
@@ -1238,6 +1352,7 @@ export function createSkipLogger(deps = {}) {
 
   function close() {
     clearTimers();
+    clearPersistTimer();
     if (periodicTimer !== null) { clearTimeout(periodicTimer); periodicTimer = null; }
     if (wheelBatchTimer !== null) { clearTimeout(wheelBatchTimer); wheelBatchTimer = null; }
     if (slideBatchTimer !== null) { clearTimeout(slideBatchTimer); slideBatchTimer = null; }

@@ -245,6 +245,7 @@ export function createBlur3(gl, compile, opts = {}) {
   const tri = gl.createVertexArray();
   let textures = [], buffers = [], frames = [], cw0 = 0, ch0 = 0, sw = 0, sh = 0;
   let shot = null, way = null, wayFbo = null, msFbo = null, little = null, littleFbo = null, sum = null, sumFbo = null;
+  let wayCapOk = null, msCapOk = null, littleCapOk = null, sumCapOk = null;
   const tex = (w, h, filter, format = gl.RGBA8) => {
     const t = gl.createTexture(); textures.push(t);
     gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h);
@@ -253,14 +254,18 @@ export function createBlur3(gl, compile, opts = {}) {
     return t;
   };
   /** A framebuffer of a texture (colour), or of renderbuffers with `ms` samples to a pixel (colour, if no texture is given; depth, if asked for). */
-  const frame = (w, h, texture, depth, ms = 0) => {
+  const frame = (w, h, texture, depth, ms = 0, cap = null, setCap = null) => {
+    if (cap === false) return null;
     const f = gl.createFramebuffer(); frames.push(f);
     gl.bindFramebuffer(gl.FRAMEBUFFER, f);
     const store = (format) => { const r = gl.createRenderbuffer(); buffers.push(r); gl.bindRenderbuffer(gl.RENDERBUFFER, r); if (ms > 0) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, ms, format, w, h); else gl.renderbufferStorage(gl.RENDERBUFFER, format, w, h); return r; };
     if (texture) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
     else gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, store(gl.RGBA8));
     if (depth) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, store(gl.DEPTH_COMPONENT24));
-    return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE ? f : null;
+    if (cap === true) return f;
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    if (setCap) setCap(ok);
+    return ok ? f : null;
   };
   B.size = (w, h, cw = w, ch = h) => {
     cw = Math.round(cw); ch = Math.round(ch);
@@ -275,14 +280,17 @@ export function createBlur3(gl, compile, opts = {}) {
     const s = Math.min(1, SMALL / Math.max(1, cw, ch));
     B.mw = Math.max(2, Math.min(w, Math.round(cw * s))); B.mh = Math.max(2, Math.min(h, Math.round(ch * s)));
     shot = tex(w, h, gl.LINEAR); way = tex(sw, sh, gl.NEAREST);
-    wayFbo = frame(sw, sh, way, true);
+    wayFbo = frame(sw, sh, way, true, 0, wayCapOk, (ok) => { wayCapOk = ok; });
     B.ok = !!wayFbo;
     little = tex(B.mw, B.mh, gl.LINEAR);
-    msFbo = B.ok ? frame(B.mw, B.mh, null, true, samples) : null;
-    littleFbo = msFbo ? frame(B.mw, B.mh, little, false) : null;
+    msFbo = B.ok ? frame(B.mw, B.mh, null, true, samples, msCapOk, (ok) => { msCapOk = ok; }) : null;
+    littleFbo = msFbo ? frame(B.mw, B.mh, little, false, 0, littleCapOk, (ok) => { littleCapOk = ok; }) : null;
     B.small = !!littleFbo;
     sum = sumFbo = null;
-    if (fine && B.small) { sum = tex(B.mw, B.mh, gl.LINEAR, gl.RGBA16F); sumFbo = frame(B.mw, B.mh, sum, false); }
+    if (fine && B.small) {
+      sum = tex(B.mw, B.mh, gl.LINEAR, gl.RGBA16F);
+      sumFbo = frame(B.mw, B.mh, sum, false, 0, sumCapOk, (ok) => { sumCapOk = ok; });
+    }
     B.many = !!sumFbo;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindRenderbuffer(gl.RENDERBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null);
   };

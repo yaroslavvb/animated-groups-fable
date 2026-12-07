@@ -173,6 +173,7 @@ export function orthonormalize3(V) {
 export function createPlayController(deps) {
   let play = null;
   let playPausedForBad = false;
+  let cachedWeave = null;
 
   const inRing = () => {
     const m = deps.getModel();
@@ -242,8 +243,14 @@ export function createPlayController(deps) {
     }
     const wv = deps.getWeave();
     const WEAVE = deps.getWeaveOpts();
-    let W = wv && wv.W && wv.at === encode(m) && wv.W.classes ? wv.W : weave(m, null, WEAVE);
+    const atKey = encode(m);
+    let W = wv && wv.W && wv.at === atKey && wv.W.classes
+      ? wv.W
+      : cachedWeave && cachedWeave.at === atKey && cachedWeave.W && cachedWeave.W.classes
+        ? cachedWeave.W
+        : weave(m, null, WEAVE);
     if (!(W.lmin > 0)) W = deps.looseWeave();
+    if (W && W.classes && W.classes.length) cachedWeave = { at: atKey, W };
     if (!W.classes || !W.classes.length) return null;
     if (m.kind === 'E') {
       let k0 = 0;
