@@ -51,9 +51,12 @@ import { createFamous, sigTextOf } from './famous.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
 import { createScreenLink } from './screen.js';
-import { createSkipLogger } from './skip-log.js';
+import { createSkipLogger, DEFAULT_TELEMETRY_ENDPOINT } from './skip-log.js';
+import { createReproRunner } from './repro.js';
 
 const $ = (id) => document.getElementById(id);
+const INITIAL_SEARCH = typeof location !== 'undefined' ? (location.search || '') : '';
+const INITIAL_HASH = typeof location !== 'undefined' ? (location.hash || '') : '';
 const IS_IOS_WK_THIRD_PARTY = isIosThirdPartyWebKit();
 if (IS_IOS_WK_THIRD_PARTY && typeof document !== 'undefined' && document.documentElement) {
   document.documentElement.classList.add('ios-wk-120');
@@ -640,6 +643,7 @@ function endStreak(stream) {
   if (!stream || stream === 'pattern') { lastActiveAt = 0; idleTicks = 0; }
   latencyMeter.breakStreak(stream);
   syncMon.rest(stream);
+  if (skipLog) skipLog.onMotionEnd();
   if (metaDirty) {
     paintLatency(true);
     syncLatencyMeta();
@@ -664,6 +668,7 @@ if (fpsBtn) {
     if (!ev.repeat) setTopline(toplineOff);
   });
   fpsBtn.addEventListener('click', () => {
+    if (skipLog) skipLog.onSyncReset();
     latencyMeter.reset();
     syncMon.reset();
     screenLink.reset();
@@ -701,7 +706,7 @@ const stage = createStage3($('c3'), $('labels3'), {
     if (sel.length === 2 && eyeAt) { const e = stage.eye(); if (e[0] * eyeAt[0] + e[1] * eyeAt[1] + e[2] * eyeAt[2] < 0.9945) { dirty3 = true; request(); } }
     // (the address holds where he looks from: written a little after he stops turning)
     const v = stage.view, k = v ? v.az + '|' + v.el + '|' + v.zoom + '|' + v.roll : '';
-    if (k !== eyeSeen) { const first = eyeSeen === null; eyeSeen = k; if (!first) touch(); }
+    if (k !== eyeSeen) { const first = eyeSeen === null; eyeSeen = k; if (!first) { touch(); if (skipLog) skipLog.recordAction('surface-turn'); } }
   },
   onFrame: (at, pace) => recordFrame('surface', at, pace),
   onIdle: () => endStreak('surface'),
@@ -719,7 +724,7 @@ fluid = createFluidLoop({
   stage2,
   fluidBarEl: $('draw-btn'),
   fluidBtns: [$('draw-btn')].filter(Boolean),
-  onJetsLook: () => { if (m) address(); },
+  onJetsLook: () => { if (m) address(); if (skipLog) { skipLog.onViewChange('jets-look'); skipLog.recordAction('jets-look'); } },
   getModel: () => m,
   getPrintKind: () => print.kind,
   getChartKind: () => activeChart(),
@@ -1271,6 +1276,7 @@ function setMain(tab, quiet = false) {
   for (const b of document.querySelectorAll('.tab')) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
   slotMain.setAttribute('aria-labelledby', 'tab-' + tab);
   if (!changed) return;
+  if (skipLog && !quiet) skipLog.recordAction('tab');
   endStreak();
   governor.resetWindow();
   if (!shown3()) stage.stop();
@@ -1294,6 +1300,7 @@ function setDecompose(on, quiet = false) {
   if (barEl) barEl.dataset.dec = on ? '1' : '0';
   if (decBtn) decBtn.setAttribute('aria-pressed', String(on));
   if (!changed) return;
+  if (skipLog && !quiet) skipLog.recordAction('decompose');
   if (!shown3()) stage.stop();
   if (on) stopPlay();                                                     // (what the page was playing stops: a tap now chooses)
   tagsSeeded = false;
@@ -1382,6 +1389,7 @@ const screenEl = () => document.fullscreenElement || document.webkitFullscreenEl
 function setFull(on, { screen = true } = {}) {
   on = !!slotMain && !!fullBtn && !!on;
   if (on === full) return;
+  if (skipLog) skipLog.recordAction('fullscreen');
   full = on;
   if (on) { closePrintMenu(false); hostFoot(); }
   // (the picture leaves the page's flow: what held it keeps its height meanwhile, so that the page under the picture is
@@ -1473,6 +1481,7 @@ function zipUp(at = 0) {
   if (!zipView) zipView = createZipView({ root, canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), back: $('zip-back'), next: $('zip-next'), first: $('zip-first'), count: $('zip-count'), close: $('zip-close'), more: $('zip-more'), title: $('zip-title') }, { isDark, onChange: () => { if (m) address(); }, onFrame: (at, pace) => recordFrame('surface', at, pace), onStill: (at) => syncMon.idle(at), onIdle: () => endStreak('surface') });
   const patch = patchOf(feats);
   zipView.open(patch, { name: describe(sigOf(m)).name, sig: sigText(m).replace(/\*/g, '∗'), at, link: linkOf(patch), from: zipOpenBtn });
+  if (skipLog) skipLog.recordAction('zip');
 }
 if (zipOpenBtn) zipOpenBtn.addEventListener('click', () => zipUp(0));
 // Unfold (his note, Sat 5 Dec 2026, 23:29: "in the upper right corner there should be an unfold button with an
@@ -1495,7 +1504,9 @@ function unfoldUp(at = null) {
   closePrintMenu(false);
   hostFoot();
   if (!unfView) unfView = createUnfoldView({ root, canvas: $('unfc'), labels: $('unf-labels'), cap: $('unf-cap'), fold: $('unf-fold'), next: $('unf-next'), scrub: $('unf-scrub'), range: $('unf-range'), reset: $('unf-reset'), close: $('unf-close'), title: $('unf-title') }, { isDark, onChange: () => { if (m) address(); }, onFrame: (at2, pace) => recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface') });
-  return unfView.open(key, { sig: sigText(m).replace(/\*/g, '∗'), at, from: unfOpenBtn });
+  const opened = unfView.open(key, { sig: sigText(m).replace(/\*/g, '∗'), at, from: unfOpenBtn });
+  if (opened && skipLog) skipLog.recordAction('unfold');
+  return opened;
 }
 if (unfOpenBtn) unfOpenBtn.addEventListener('click', () => unfoldUp(null));
 function triesHtml(tries) {
@@ -2084,7 +2095,7 @@ function setZoom(z, quiet = false) {
   if (!quiet) address();
   return patZoom;
 }
-function centre() { sharpAnchor = null; if (disc.invalidateSharpAnchor) disc.invalidateSharpAnchor(); glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
+function centre() { if (skipLog) skipLog.recordAction('centre'); sharpAnchor = null; if (disc.invalidateSharpAnchor) disc.invalidateSharpAnchor(); glide = null; stopPlay(); unslide(); probedSlideId = null; tagsSeeded = false; patZoom = 1; if (disc.setZoom) disc.setZoom(1); if (pane && pane.setZoom) pane.setZoom(1, { sync: false }); disc.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; recentre(m); if (m.kind === 'S') disc.setPeircePan(m.st.peircePan); if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); } aim.top = aim.bot = false; { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); } paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address(); }
 
 /** How a card's cut is called in a sentence. */
 function cutName(id) {
@@ -2270,6 +2281,7 @@ function playable(p, unit) {
 function playAt(p, unit) {
   const hit = playable(p, unit);
   if (!hit) return false;
+  if (skipLog) skipLog.recordAction('play-gen');
   glide = null; unslide(); disc.stop();
   const dur = Math.min(PLAY.MS[3], PLAY.MS[0] + PLAY.MS[1] * (hit.kind === 'turn' ? hit.total / Math.PI : 0.25) + PLAY.MS[2] * hit.swing);
   play = { kind: hit.kind, p: hit.p, X: hit.X, total: hit.total, done: 0, ms: 0, dur, back: null, at: encode(m) };
@@ -2500,6 +2512,7 @@ function goOn(on = !(play && play.kind === 'go'), until = Infinity, speed = 0) {
     else if (lead) { play.F = lead.F1; play.Fi = inv(lead.F1); }
     if (!play.lead) lapFrom(play);
   }
+  if (skipLog) skipLog.recordAction('play');
   syncGo(); address(); request();
   return true;
 }
@@ -4475,6 +4488,7 @@ function buildFeats() {
 function syncCards() {
   for (const b of $('feats').querySelectorAll('.feat')) b.setAttribute('aria-pressed', String(sel.some((e) => keyOf(e) === b.dataset.key))); for (const card of $('cards').querySelectorAll('.card')) { const on = sel.some((e) => e.c !== undefined && String(e.c) === card.dataset.cut) && (!card.querySelector('.kind') || sel.filter((e) => String(e.c) === card.dataset.cut).length === 2); card.dataset.on = on ? '1' : '0'; card.querySelector('.card-pick').setAttribute('aria-pressed', String(on)); } }
 function slide(change, id = null) {
+  if (skipLog) skipLog.recordAction('slide');
   finishMoves();
   if (glide && !(glide.auto && glide.id === id)) glide = null;              // (the slide to this very cut goes on while its slider moves)
   if (slid !== null && slid !== id) slid = null;
@@ -5773,14 +5787,25 @@ registerApi({
 });
 
 skipLog = createSkipLogger({
+  app: SIMPLE ? 'simple' : 'cut',
+  defaultEndpoint: DEFAULT_TELEMETRY_ENDPOINT,
+  search: INITIAL_SEARCH,
+  hash: INITIAL_HASH,
   getSync: () => syncStats(),
+  getLatency: () => latencyMeter.stats(),
+  getPerfStages: () => perf.summary(180).stages,
+  getAddressHash: () => (m ? '#' + fullAddress() : (typeof location !== 'undefined' ? (location.hash || '') : '')),
   getView: () => ({
     sig: m ? sigOf(m) : '',
     kind: m ? m.kind : '',
     print: print.kind,
     chart: m ? (m.kind === 'S' ? sphereChart : m.kind === 'H' ? chartKind : (m.st && m.st.frieze ? 'frieze' : 'plane')) : '',
+    mode: fluidy() ? fluid.getMode() : mainTab,
+    jetsLook: print.kind === 'jets' ? (fluid.getJetsLook() || '') : '',
     zoom: patZoom,
     tier: governor ? governor.tier : 0,
+    toy: !!toy,
+    decomposing: !!decomposing,
     playing: !!(play && play.kind === 'go'),
     url: typeof location !== 'undefined' ? (location.hash || '') : '',
   }),
@@ -5793,10 +5818,55 @@ skipLog = createSkipLogger({
     return (snap && snap.renderer) || '';
   },
 });
+skipLog.attachGestureCapture({
+  patternEl: $('c2'),
+  surfaceEl: $('c3'),
+  cardsEl: $('cards'),
+  isPainting: () => fluid.isPainting(),
+});
 skipLog.onViewChange('init');
+
+const reproRunner = createReproRunner({
+  skipLog,
+  search: INITIAL_SEARCH,
+  hash: INITIAL_HASH,
+  resetMetrics: () => {
+    latencyMeter.reset();
+    syncMon.reset();
+    screenLink.reset();
+    perf.reset();
+    syncSkipsSeen = 0;
+    perfSkipsSeen = 0;
+    metaDirty = false;
+    paintLatency(true);
+    syncLatencyMeta();
+  },
+  getSync: () => syncStats(),
+  getLatency: () => latencyMeter.stats(),
+  getPerfSummary: (n) => perf.summary(n),
+  getView: () => ({
+    sig: m ? sigOf(m) : '',
+    print: print.kind,
+    chart: activeChart(),
+    playing: !!(play && play.kind === 'go'),
+    decomposing: !!decomposing,
+  }),
+  setDecompose: (on) => setDecompose(on),
+  setMain: (tab) => setMain(tab),
+  setPrint: (kind) => setPrint(kind, true),
+  setChart: (kind) => setChart(kind),
+  setJetsLook: (name) => fluid.setJetsLook(name),
+  setPlay: (on) => goOn(!!on),
+  getPatternEl: () => $('c2'),
+  getSurfaceEl: () => $('c3'),
+  getCardsEl: () => $('cards'),
+  getPlayBtn: () => $('go2'),
+});
+reproRunner.init();
 
 registerApi({
   skipLog: skipLog.api(),
+  repro: reproRunner.api(),
   /** The top line: is it on the page, and put it there or away (as Command+D does). */
   topline: () => !toplineOff,
   setTopline: (on, keep = true) => setTopline(!!on, keep),

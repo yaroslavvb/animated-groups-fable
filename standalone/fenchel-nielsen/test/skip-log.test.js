@@ -8,8 +8,13 @@ import {
   parseSkipLogParam,
   normalizeEndpoint,
   summarizeSkipReports,
+  DEFAULT_TELEMETRY_ENDPOINT,
+  DEFAULT_DASHBOARD_URL,
   SKIP_LOG_STORAGE_KEY,
   SKIP_LOG_ENDPOINT_KEY,
+  SKIP_LOG_DISABLED_KEY,
+  SKIP_LOG_DEVICE_ID_KEY,
+  SKIP_LOG_DEVICE_NAME_KEY,
 } from '../src/skip-log.js';
 import { createSkipLogServer } from '../tools/skip-log-server.mjs';
 
@@ -23,14 +28,43 @@ function makeMemoryStorage() {
   };
 }
 
+function makeFakeElement(rect = { left: 100, top: 50, width: 400, height: 400 }) {
+  const listeners = new Map();
+  let rectCalls = 0;
+  return {
+    rectCalls: () => rectCalls,
+    getBoundingClientRect() {
+      rectCalls++;
+      return { ...rect };
+    },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const arr = listeners.get(type);
+      if (!arr) return;
+      const idx = arr.indexOf(fn);
+      if (idx >= 0) arr.splice(idx, 1);
+    },
+    dispatch(type, ev) {
+      for (const fn of (listeners.get(type) || []).slice()) fn(ev);
+    },
+  };
+}
+
 test('skip-log: parses ?skiplog= query/hash params and normalizes endpoints safely', () => {
   assert.equal(parseSkipLogParam('?skiplog=http://m5:31089/log', ''), 'http://m5:31089/log');
   assert.equal(parseSkipLogParam('', '#k=*432&skiplog=http://m5:31089/log'), 'http://m5:31089/log');
   assert.equal(parseSkipLogParam('?skiplog=off', ''), '');
+  assert.equal(parseSkipLogParam('?skiplog=none', ''), '');
+  assert.equal(parseSkipLogParam('?skiplog=default', ''), 'default');
   assert.equal(parseSkipLogParam('?foo=bar', '#k=3333'), null);
   assert.equal(normalizeEndpoint('https://log.example.com/log'), 'https://log.example.com/log');
   assert.equal(normalizeEndpoint('/log'), '/log');
   assert.equal(normalizeEndpoint('javascript:alert(1)'), '');
+  assert.equal(DEFAULT_TELEMETRY_ENDPOINT, 'https://fn-telemetry.mathornament.workers.dev/api/ingest');
+  assert.equal(DEFAULT_DASHBOARD_URL, 'https://fn-telemetry.mathornament.workers.dev/');
 });
 
 test('skip-log: zero-skip fast path writes nothing, non-zero skips record deltas, actions, view transitions, and beacon delivery', () => {
@@ -152,8 +186,286 @@ test('skip-log: reads real vsync.js handoverMs { usual, worst }, ev.handedMs, an
   const entry = logger.flush('manual');
   assert.ok(entry);
   assert.equal(entry.maxHandoverMs, 16.8);
+  assert.equal(entry.handoverMaxMs, 16.8);
+  assert.equal(entry.handoverUsualMs, 1.4);
   assert.equal(entry.slowFrames, 2);
   assert.equal(entry.skips, 2);
+  assert.deepEqual(entry.slowNotes, ['disc.draw', 'fluid.render']);
+  logger.close();
+});
+
+test('skip-log: auto-endpoint resolution for live hosts, local/webdriver suppression, and disabled flag', () => {
+  const common = {
+    defaultEndpoint: DEFAULT_TELEMETRY_ENDPOINT,
+    attachLifecycle: false,
+    getSync: () => ({ skips: 0, frames: 0 }),
+  };
+
+  // Allowlisted live hosts auto-enable when not webdriver
+  const gh = createSkipLogger({ ...common, storage: makeMemoryStorage(), hostname: 'yaroslavvb.github.io', webdriver: false });
+  assert.equal(gh.getEndpoint(), DEFAULT_TELEMETRY_ENDPOINT);
+  assert.equal(gh.getHost(), 'github-pages');
+  gh.close();
+
+  const ss = createSkipLogger({ ...common, storage: makeMemoryStorage(), hostname: 'app-123.spacesheep.app', webdriver: false });
+  assert.equal(ss.getEndpoint(), DEFAULT_TELEMETRY_ENDPOINT);
+  assert.equal(ss.getHost(), 'spacesheep');
+  ss.close();
+
+  // Webdriver / localhost / file: stay off by default
+  const wd = createSkipLogger({ ...common, storage: makeMemoryStorage(), hostname: 'yaroslavvb.github.io', webdriver: true });
+  assert.equal(wd.getEndpoint(), '');
+  wd.close();
+
+  const loc = createSkipLogger({ ...common, storage: makeMemoryStorage(), hostname: '127.0.0.1', webdriver: false });
+  assert.equal(loc.getEndpoint(), '');
+  assert.equal(loc.getHost(), 'local');
+  loc.close();
+
+  // ?skiplog=off sets disabled flag, ?skiplog=on clears it
+  const st = makeMemoryStorage();
+  const off = createSkipLogger({ ...common, storage: st, hostname: 'yaroslavvb.github.io', search: '?skiplog=off', webdriver: false });
+  assert.equal(off.getEndpoint(), '');
+  assert.equal(st.getItem(SKIP_LOG_DISABLED_KEY), '1');
+  assert.equal(st.getItem(SKIP_LOG_ENDPOINT_KEY), null);
+  off.close();
+
+  // Subsequent visit without param respects disabled flag
+  const stillOff = createSkipLogger({ ...common, storage: st, hostname: 'yaroslavvb.github.io', webdriver: false });
+  assert.equal(stillOff.getEndpoint(), '');
+  stillOff.close();
+
+  // ?skiplog=on re-enables defaultEndpoint
+  const backOn = createSkipLogger({ ...common, storage: st, hostname: 'yaroslavvb.github.io', hash: '#k=3333&skiplog=on', webdriver: false });
+  assert.equal(backOn.getEndpoint(), DEFAULT_TELEMETRY_ENDPOINT);
+  assert.equal(st.getItem(SKIP_LOG_DISABLED_KEY), null);
+
+  // setEndpoint('off') vs setEndpoint(url) preserves disabled flag semantics
+  assert.equal(backOn.setEndpoint('off'), '');
+  assert.equal(st.getItem(SKIP_LOG_DISABLED_KEY), '1');
+  assert.equal(st.getItem(SKIP_LOG_ENDPOINT_KEY), null);
+  assert.equal(backOn.setEndpoint('https://custom.example/ingest'), 'https://custom.example/ingest');
+  assert.equal(st.getItem(SKIP_LOG_DISABLED_KEY), null);
+  assert.equal(st.getItem(SKIP_LOG_ENDPOINT_KEY), 'https://custom.example/ingest');
+  backOn.close();
+});
+
+test('skip-log: device identity, ?device= persistence, and async userAgentData high-entropy hints', async () => {
+  const storage = makeMemoryStorage();
+  const fakeNav = {
+    userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36',
+    userAgentData: {
+      async getHighEntropyValues() {
+        return {
+          model: 'Pixel 9 Pro XL',
+          platform: 'Android',
+          platformVersion: '17',
+          fullVersionList: [{ brand: 'Google Chrome', version: '158.0.1.2' }],
+        };
+      },
+    },
+  };
+
+  let syncState = { skips: 0, frames: 25, clockHz: 60, displayHz: 60, by: 'shown', events: [] };
+  const logger = createSkipLogger({
+    storage,
+    navigator: fakeNav,
+    search: '?device=Yaroslav-Pixel9',
+    flushDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getView: () => ({ sig: '3333', kind: 'E', print: 'jets', chart: 'plane', mode: 'pan', zoom: 1, tier: 0, playing: true, url: '#3333' }),
+  });
+
+  // Wait a microtask for async getHighEntropyValues to resolve
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.ok(logger.getDeviceId().startsWith('dev_'));
+  assert.ok(logger.getSessionId().startsWith('ses_'));
+  assert.equal(storage.getItem(SKIP_LOG_DEVICE_ID_KEY), logger.getDeviceId());
+  assert.equal(storage.getItem(SKIP_LOG_DEVICE_NAME_KEY), 'Yaroslav-Pixel9');
+  assert.equal(logger.getDeviceName(), 'Yaroslav-Pixel9');
+
+  const ep = logger.flush('manual');
+  assert.ok(ep);
+  assert.equal(ep.deviceName, 'Yaroslav-Pixel9');
+  assert.equal(ep.device.model, 'Pixel 9 Pro XL');
+  assert.equal(ep.device.os, 'Android 17');
+  assert.equal(ep.device.browser, 'Chrome 158');
+  assert.equal(ep.device.formFactor, 'phone');
+
+  logger.setDeviceName('Renamed');
+  assert.equal(storage.getItem(SKIP_LOG_DEVICE_NAME_KEY), 'Renamed');
+  logger.close();
+});
+
+test('skip-log: smooth episodes, paused mode, topStages, skipEvents, normalized causes, and idle flush', async () => {
+  const storage = makeMemoryStorage();
+  const sent = [];
+  let clock = 10_000;
+  let syncState = {
+    skips: 0,
+    frames: 120,
+    clockHz: 120,
+    displayHz: 120,
+    by: 'handover',
+    handoverMs: { usual: 0.9, worst: 2.1 },
+    usualMs: 1.8,
+    worstMs: 3.4,
+    latencyMs: 0,
+    slowFrames: [],
+    events: [],
+  };
+
+  const logger = createSkipLogger({
+    storage,
+    now: () => clock,
+    perfNow: () => clock - 9000,
+    search: '?skiplog=https://collector.test/ingest',
+    flushDelayMs: 0,
+    idleFlushDelayMs: 25,
+    attachLifecycle: false,
+    app: 'cut',
+    getSync: () => syncState,
+    getLatency: () => ({ recentFps: 59.9, medianMs: 16.67, p95Ms: 16.72, p99Ms: 16.8, worstMs: 17.1 }),
+    getPerfStages: () => ({
+      'fluid.render': { mean: 1.4, p95: 2.9, max: 4.1 },
+      'disc.draw': { mean: 0.2, p95: 0.25, max: 0.28 }, // below 0.3ms threshold
+      'fluid.advect': { mean: 0.6, p95: 1.1, max: 1.6 },
+    }),
+    getAddressHash: () => '#k=*432&print=jets&jets=fill',
+    getView: () => ({
+      sig: '*432',
+      kind: 'S',
+      print: 'jets',
+      chart: 'globe',
+      mode: 'draw',
+      jetsLook: 'fill',
+      zoom: 1.5,
+      tier: 1,
+      toy: true,
+      decomposing: false,
+      playing: true,
+      url: '#k=*432&print=jets',
+    }),
+    send: (ep, body) => sent.push(JSON.parse(body)),
+  });
+
+  logger.onViewChange('init');
+  clock += 2000;
+  logger.onMotionEnd();
+  await new Promise((r) => setTimeout(r, 45));
+
+  assert.equal(logger.list().length, 1);
+  assert.equal(sent.length, 1);
+  const smooth = sent[0];
+  assert.equal(smooth.skips, 0);
+  assert.equal(smooth.frames, 120);
+  assert.equal(smooth.fps, 59.9);
+  assert.equal(smooth.hz, 120);
+  assert.equal(smooth.mode, 'draw');
+  assert.equal(smooth.jetsLook, 'fill');
+  assert.equal(smooth.toy, true);
+  assert.equal(smooth.decomposing, false);
+  assert.equal(smooth.startUrlHash, '#k=*432&print=jets&jets=fill');
+  assert.equal(smooth.intervalP95Ms, 16.72);
+  assert.deepEqual(smooth.topStages.map((s) => s.name), ['fluid.render', 'fluid.advect']);
+
+  // Paused mode skips network send while still returning local entry
+  logger.setPaused(true);
+  assert.equal(logger.isPaused(), true);
+  clock += 1000;
+  syncState = {
+    ...syncState,
+    frames: 180,
+    skips: 2,
+    events: [
+      { at: clock - 9200, first: 140, last: 142, kinds: ['held'], shownMs: 9.4, refreshes: 1, cause: 'the picture came 9.4 ms late; fluid.render 12.1 ms' },
+      { at: clock - 9050, first: 165, last: 165, kinds: ['lost'], refreshes: 1, cause: 'a picture never reached the screen' },
+    ],
+  };
+  const pausedEntry = logger.flush('manual');
+  assert.ok(pausedEntry);
+  assert.equal(sent.length, 1); // no new network POST while paused
+  assert.equal(pausedEntry.causes['shown-held'], 1);
+  assert.equal(pausedEntry.causes['shown-lost'], 1);
+  assert.equal(pausedEntry.maxShownLateMs, 9.4);
+  assert.equal(pausedEntry.skipEvents.length, 2);
+  assert.deepEqual(pausedEntry.slowNotes, ['fluid.render 12.1 ms']);
+
+  logger.close();
+});
+
+test('skip-log: attachGestureCapture caches rect on pointerdown only and coalesces wheel/slide traces', async () => {
+  const storage = makeMemoryStorage();
+  let clock = 1000;
+  const patternEl = makeFakeElement({ left: 100, top: 50, width: 400, height: 400 });
+  const surfaceEl = makeFakeElement({ left: 520, top: 50, width: 300, height: 300 });
+  const cardsEl = makeFakeElement();
+
+  const logger = createSkipLogger({
+    storage,
+    now: () => clock,
+    perfNow: () => clock,
+    flushDelayMs: 0,
+    idleFlushDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => ({ skips: 0, frames: 30, clockHz: 60, by: 'handover', events: [] }),
+    getView: () => ({ sig: '3333', kind: 'E', print: 'chain', chart: 'plane', zoom: 1, tier: 0, playing: false, url: '#3333' }),
+  });
+
+  logger.attachGestureCapture({ patternEl, surfaceEl, cardsEl, isPainting: () => false });
+  logger.onViewChange('init');
+
+  // Pointer drag on pattern: getBoundingClientRect called ONCE on pointerdown, 0 times on move/up
+  patternEl.dispatch('pointerdown', { pointerId: 1, pointerType: 'mouse', clientX: 200, clientY: 150 });
+  assert.equal(patternEl.rectCalls(), 1);
+  clock += 50;
+  patternEl.dispatch('pointermove', { pointerId: 1, clientX: 260, clientY: 200 });
+  clock += 50;
+  patternEl.dispatch('pointermove', { pointerId: 1, clientX: 340, clientY: 250 });
+  assert.equal(patternEl.rectCalls(), 1);
+  clock += 30;
+  patternEl.dispatch('pointerup', { pointerId: 1, clientX: 340, clientY: 250 });
+  assert.equal(patternEl.rectCalls(), 1);
+
+  // Coalesced wheel ticks
+  clock += 100;
+  patternEl.dispatch('wheel', { deltaX: 0, deltaY: 60, clientX: 300, clientY: 250, ctrlKey: false });
+  clock += 30;
+  patternEl.dispatch('wheel', { deltaX: 10, deltaY: 80, clientX: 300, clientY: 250, ctrlKey: false });
+
+  // Slider drag + change
+  const sliderEl = {
+    tagName: 'INPUT',
+    type: 'range',
+    id: 'len2',
+    defaultValue: '1.5',
+    value: '1.8',
+    closest: () => ({ dataset: { cut: '2' } }),
+  };
+  clock += 100;
+  cardsEl.dispatch('input', { target: sliderEl });
+  sliderEl.value = '2.4';
+  clock += 80;
+  cardsEl.dispatch('input', { target: sliderEl });
+  cardsEl.dispatch('change', { target: sliderEl });
+
+  const ep = logger.flush('manual');
+  assert.ok(ep);
+  assert.equal(ep.trace.length, 3);
+  assert.equal(ep.trace[0].op, 'drag');
+  assert.equal(ep.trace[0].x0, 0.25);
+  assert.equal(ep.trace[0].y0, 0.25);
+  assert.equal(ep.trace[0].x1, 0.6);
+  assert.equal(ep.trace[0].y1, 0.5);
+  assert.equal(ep.trace[0].flick, true);
+  assert.equal(ep.trace[1].op, 'wheel');
+  assert.equal(ep.trace[1].dx, 10);
+  assert.equal(ep.trace[1].dy, 140);
+  assert.deepEqual(ep.trace[2], { op: 'slide', t: 360, dt: 80, cutId: '2', param: 'len', from: 1.5, to: 2.4 });
+
   logger.close();
 });
 
