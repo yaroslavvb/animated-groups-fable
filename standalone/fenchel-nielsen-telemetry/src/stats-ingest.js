@@ -290,6 +290,28 @@ function sanitizeSkipEvents(raw) {
     } else if (ev.kind) {
       entry.kinds = [sanitizeStr(ev.kind, 32)].filter(Boolean);
     }
+    if (ev.phase) {
+      const ph = sanitizeStr(ev.phase, 24);
+      if (ph) entry.phase = ph;
+    }
+    if (ev.jsMs !== undefined && Number.isFinite(Number(ev.jsMs))) {
+      entry.jsMs = round2(clampNum(ev.jsMs, 0, 60000, 0));
+    }
+    if (ev.stage) {
+      const stg = sanitizeStr(ev.stage, 48);
+      if (stg) entry.stage = stg;
+    }
+    if (ev.gpuMs !== undefined && Number.isFinite(Number(ev.gpuMs))) {
+      entry.gpuMs = round2(clampNum(ev.gpuMs, 0, 60000, 0));
+    }
+    if (ev.fboPasses !== undefined && Number.isFinite(Number(ev.fboPasses))) {
+      entry.fboPasses = clampInt(ev.fboPasses, 0, 100000, 0);
+    }
+    if (ev.compiled !== undefined) entry.compiled = !!ev.compiled;
+    if (ev.resChanged !== undefined) entry.resChanged = !!ev.resChanged;
+    if (ev.tier !== undefined && Number.isFinite(Number(ev.tier))) {
+      entry.tier = clampInt(ev.tier, -10, 100, 0);
+    }
     out.push(entry);
   }
   return out;
@@ -434,6 +456,7 @@ function sanitizeAnomalies(raw, cap = 24) {
       'centerBlurRatio', 'centerSharpness', 'edgeSharpness', 'lumaMean', 'lumaStd',
       'prevLumaStd', 'blackFrac', 'whiteFrac', 'flatFrac', 'seamScore', 'ms',
       'tierChanges', 'durationMs', 'code',
+      'cv', 'zeroFrac', 'maxStepPx', 'meanStepPx', 'streak',
     ];
     for (const nf of numFields) {
       if (an[nf] !== null && an[nf] !== undefined && Number.isFinite(Number(an[nf]))) {
@@ -822,17 +845,51 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     anomalyCount,
   };
   const diagRaw = isPlainObject(raw.diagnostics) ? raw.diagnostics : {};
+  const sbRaw = isPlainObject(diagRaw.skipBreakdown)
+    ? diagRaw.skipBreakdown
+    : (isPlainObject(raw.skipBreakdown) ? raw.skipBreakdown : null);
+  const cleanSkipBreakdown = sbRaw ? {
+    cpuJs: clampInt(sbRaw.cpuJs ?? 0, 0, 1000000, 0),
+    shaderCompile: clampInt(sbRaw.shaderCompile ?? 0, 0, 1000000, 0),
+    fboAlloc: clampInt(sbRaw.fboAlloc ?? 0, 0, 1000000, 0),
+    gpuBackpressure: clampInt(sbRaw.gpuBackpressure ?? 0, 0, 1000000, 0),
+    inputCadence: clampInt(sbRaw.inputCadence ?? 0, 0, 1000000, 0),
+    displayExternal: clampInt(sbRaw.displayExternal ?? 0, 0, 1000000, 0),
+  } : null;
+  const gmRaw = isPlainObject(raw.gpuMetrics)
+    ? raw.gpuMetrics
+    : (isPlainObject(diagRaw.gpuMetrics) ? diagRaw.gpuMetrics : null);
+  const cleanGpuMetrics = gmRaw ? {
+    gpuMsP50: round2(clampNum(gmRaw.gpuMsP50 ?? gmRaw.gpuMs ?? 0, 0, 60000, 0)),
+    gpuMsP95: round2(clampNum(gmRaw.gpuMsP95 ?? gmRaw.gpuMs ?? 0, 0, 60000, 0)),
+    gpuMsMax: round2(clampNum(gmRaw.gpuMsMax ?? gmRaw.gpuMs ?? 0, 0, 60000, 0)),
+    fboPassesMax: clampInt(gmRaw.fboPassesMax ?? gmRaw.fboPasses ?? 0, 0, 100000, 0),
+    drawCallsMax: clampInt(gmRaw.drawCallsMax ?? gmRaw.drawCalls ?? 0, 0, 1000000, 0),
+    simRes: clampInt(gmRaw.simRes ?? 0, 0, 32768, 0),
+    dyeRes: clampInt(gmRaw.dyeRes ?? 0, 0, 32768, 0),
+    childActive: !!gmRaw.childActive,
+    childRes: clampInt(gmRaw.childRes ?? 0, 0, 32768, 0),
+    cuspCount: clampInt(gmRaw.cuspCount ?? 0, 0, 1000, 0),
+    bloomLevels: clampInt(gmRaw.bloomLevels ?? 0, 0, 32, 0),
+    shutTaps: clampInt(gmRaw.shutTaps ?? 0, 0, 256, 0),
+    compilesInEpisode: clampInt(gmRaw.compilesInEpisode ?? 0, 0, 100000, 0),
+    fboAllocsInEpisode: clampInt(gmRaw.fboAllocsInEpisode ?? 0, 0, 100000, 0),
+    renderW: clampInt(gmRaw.renderW ?? 0, 0, 32768, 0),
+    renderH: clampInt(gmRaw.renderH ?? 0, 0, 32768, 0),
+  } : null;
   const cleanDiagnostics = {
     govMode: sanitizeStr(diagRaw.govMode || '', 24),
     govReason: sanitizeStr(diagRaw.govReason || '', 48),
     govLatched: !!diagRaw.govLatched,
     govGpuClass: sanitizeStr(diagRaw.govGpuClass || '', 24),
     recentGpuSkipPct: round2(clampNum(diagRaw.recentGpuSkipPct ?? 0, 0, 100, 0)),
-    pacerDiv: clampInt(raw.pacerDiv ?? diagRaw.pacerDiv ?? 1, 1, 16, 1),
-    drawHz: round1(clampNum(raw.drawHz ?? diagRaw.drawHz ?? 60, 1, 1000, 60)),
-    longTasks: clampInt(diagRaw.longTasks ?? 0, 0, 100000, 0),
-    maxLongTaskMs: round1(clampNum(diagRaw.maxLongTaskMs ?? 0, 0, 60000, 0)),
-    jsErrors: clampInt(diagRaw.jsErrors ?? 0, 0, 100000, 0),
+    pacerDiv: clampInt(raw.pacerDiv ?? diagRaw.pacerDiv ?? diagRaw.pacer?.div ?? 1, 1, 16, 1),
+    drawHz: round1(clampNum(raw.drawHz ?? diagRaw.drawHz ?? diagRaw.pacer?.paceHz ?? 60, 1, 1000, 60)),
+    longTasks: clampInt(diagRaw.longTasks ?? diagRaw.longTaskCount ?? 0, 0, 100000, 0),
+    maxLongTaskMs: round1(clampNum(diagRaw.maxLongTaskMs ?? diagRaw.longTaskMaxMs ?? 0, 0, 60000, 0)),
+    jsErrors: clampInt(diagRaw.jsErrors ?? diagRaw.errorCount ?? 0, 0, 100000, 0),
+    ...(cleanSkipBreakdown ? { skipBreakdown: cleanSkipBreakdown } : {}),
+    ...(cleanGpuMetrics ? { gpuMetrics: cleanGpuMetrics } : {}),
   };
 
   const devObj = isPlainObject(raw.device) ? raw.device : {};
@@ -840,12 +897,13 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const model = sanitizeStr(devObj.model || raw.model || '', 64);
   const { os, browser } = parseUserAgent(ua, devObj);
   const touch = !!(devObj.touch ?? raw.touch);
-  const hasClassSignal = !!(devObj.deviceClass || raw.deviceClass || devObj.touch !== undefined || raw.touch !== undefined || ua);
+  const hasClassSignal = !!(devObj.deviceClass || devObj.gpuClass || raw.deviceClass || devObj.touch !== undefined || raw.touch !== undefined || ua);
   const deviceClass = sanitizeStr(
-    devObj.deviceClass || raw.deviceClass || (touch ? 'tablet' : (hasClassSignal ? 'desktop' : '')),
+    devObj.deviceClass || devObj.gpuClass || raw.deviceClass || (touch ? 'tablet' : (hasClassSignal ? 'desktop' : '')),
     32
   );
-  const gpu = sanitizeStr(devObj.gpu || raw.gpu || '', 160);
+  const gpu = sanitizeStr(devObj.gpu || devObj.gpuRenderer || raw.gpu || '', 160);
+  const gpuLabel = sanitizeStr(devObj.gpuLabel || '', 48);
   const vp = sanitizeStr(devObj.vp || raw.vp || '', 32);
   const dpr = round2(clampNum(devObj.dpr ?? raw.dpr ?? 0, 0, 10, 0));
 
@@ -935,9 +993,12 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     deviceName,
     autoName,
     deviceClass: deviceClass || 'desktop',
+    ...(devObj.gpuClass ? { gpuClass: sanitizeStr(devObj.gpuClass, 32) } : {}),
     os,
     browser,
     gpu,
+    ...(gpu ? { gpuRenderer: gpu } : {}),
+    ...(gpuLabel ? { gpuLabel } : {}),
     vp,
     dpr: dpr || 1,
     touch,

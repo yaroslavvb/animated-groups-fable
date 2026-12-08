@@ -9,6 +9,33 @@ import {
   rowToEpisode,
 } from './stats-episodes.js';
 
+function emptySkipBreakdown() {
+  return {
+    cpuJs: 0,
+    shaderCompile: 0,
+    fboAlloc: 0,
+    gpuBackpressure: 0,
+    inputCadence: 0,
+    displayExternal: 0,
+  };
+}
+
+function accumulateSkipBreakdown(target, ep) {
+  const sb = ep.skipBreakdown || ep.diagnostics?.skipBreakdown || null;
+  if (sb && typeof sb === 'object') {
+    for (const k of Object.keys(target)) {
+      target[k] += Number(sb[k]) || 0;
+    }
+    return;
+  }
+  if (ep.causes && Number(ep.causes.screen) > 0) {
+    target.displayExternal += Number(ep.causes.screen) || 0;
+  }
+  for (const an of ep.anomalies || []) {
+    if (an && an.kind === 'drag-cadence-jerk') target.inputCadence += 1;
+  }
+}
+
 function createAggSlot(base) {
   return {
     ...base,
@@ -41,6 +68,10 @@ function createAggSlot(base) {
     maxGhostStepPx: 0,
     worstPpt: null,
     worstCenterBlurRatio: null,
+    gpuMsP95Max: 0,
+    gpuMsMax: 0,
+    fboPassesMax: 0,
+    drawCallsMax: 0,
     lastTs: 0,
     sampleEpisodeId: null,
     sampleStartHash: '',
@@ -49,6 +80,7 @@ function createAggSlot(base) {
     _bestScore: -1,
     _stageStats: new Map(),
     _causes: {},
+    _skipBreakdown: emptySkipBreakdown(),
     _popCauses: {},
     _anomalyKinds: {},
     _slowNotes: new Set(),
@@ -113,6 +145,14 @@ function accumulateSlot(slot, row, ep) {
 
   for (const [ck, cv] of Object.entries(ep.causes || {})) {
     slot._causes[ck] = (slot._causes[ck] || 0) + (Number(cv) || 0);
+  }
+  accumulateSkipBreakdown(slot._skipBreakdown, ep);
+  if (ep.gpuMetrics && typeof ep.gpuMetrics === 'object') {
+    const gm = ep.gpuMetrics;
+    if (Number(gm.gpuMsP95) > slot.gpuMsP95Max) slot.gpuMsP95Max = round2(gm.gpuMsP95);
+    if (Number(gm.gpuMsMax) > slot.gpuMsMax) slot.gpuMsMax = round2(gm.gpuMsMax);
+    if (Number(gm.fboPassesMax) > slot.fboPassesMax) slot.fboPassesMax = Math.round(Number(gm.fboPassesMax));
+    if (Number(gm.drawCallsMax) > slot.drawCallsMax) slot.drawCallsMax = Math.round(Number(gm.drawCallsMax));
   }
   for (const pv of ep.popEvents || []) {
     if (pv && pv.kind) slot._popCauses[pv.kind] = (slot._popCauses[pv.kind] || 0) + 1;
@@ -201,6 +241,11 @@ function finalizeSlot(slot, includeDetails = false) {
       ...base,
       topStages,
       causes: slot._causes,
+      skipBreakdown: slot._skipBreakdown,
+      gpuMsP95: slot.gpuMsP95Max,
+      gpuMsMax: slot.gpuMsMax,
+      fboPassesMax: slot.fboPassesMax,
+      drawCallsMax: slot.drawCallsMax,
       popCauses: slot._popCauses,
       anomalyKinds: slot._anomalyKinds,
       slowNotes: [...slot._slowNotes],
@@ -350,6 +395,7 @@ export function buildSummary({
   bucketTo = null,
   episodeRows = [],
   noDeviceEpisodeRows = null,
+  noBuildEpisodeRows = null,
   deviceRows = [],
 }) {
   const deviceMap = new Map();
@@ -388,12 +434,15 @@ export function buildSummary({
   let worstShownLateMs = 0;
   const activeDeviceSet = new Set();
   const activeSessionSet = new Set();
+  const skipBreakdown = emptySkipBreakdown();
 
   const comboMap = new Map();
   const actionMap = new Map();
   const printMap = new Map();
   const orbifoldMap = new Map();
   const sessionMap = new Map();
+  const gpuHotspotsMap = new Map();
+  const byBuildMap = new Map();
 
   for (const row of episodeRows) {
     const ep = rowToEpisode(row, deviceMap);
@@ -439,6 +488,125 @@ export function buildSummary({
     if (ep.maxShownLateMs > worstShownLateMs) worstShownLateMs = ep.maxShownLateMs;
     if (ep.deviceId) activeDeviceSet.add(ep.deviceId);
     if (ep.sessionId) activeSessionSet.add(ep.sessionId);
+    accumulateSkipBreakdown(skipBreakdown, ep);
+
+    // gpuHotspots (device x sig x print x chart)
+    if (ep.gpuMetrics && typeof ep.gpuMetrics === 'object') {
+      const gm = ep.gpuMetrics;
+      if (gm.gpuMsP95 > 0 || gm.gpuMsMax > 0 || gm.fboPassesMax > 0 || gm.drawCallsMax > 0 || gm.simRes > 0 || gm.dyeRes > 0) {
+        const gKey = `${ep.deviceId || ''}|${ep.sig || '?'}|${ep.print || '?'}|${ep.chart || '?'}`;
+        let gh = gpuHotspotsMap.get(gKey);
+        if (!gh) {
+          gh = {
+            key: gKey,
+            deviceId: ep.deviceId || '',
+            deviceLabel: ep.deviceLabel,
+            deviceClass: ep.deviceClass,
+            sig: ep.sig || '?',
+            kind: ep.kind || '',
+            print: ep.print || '?',
+            chart: ep.chart || '?',
+            episodes: 0,
+            skips: 0,
+            frames: 0,
+            gpuMsP50Sum: 0,
+            gpuMsP50Cnt: 0,
+            gpuMsP95: 0,
+            gpuMsMax: 0,
+            fboPassesMax: 0,
+            drawCallsMax: 0,
+            compiles: 0,
+            fboAllocs: 0,
+            simRes: 0,
+            dyeRes: 0,
+            childActive: false,
+            childRes: 0,
+            cuspCount: 0,
+            bloomLevels: 0,
+            shutTaps: 0,
+            renderW: 0,
+            renderH: 0,
+            sampleEpisodeId: ep.id,
+          };
+          gpuHotspotsMap.set(gKey, gh);
+        }
+        gh.episodes += 1;
+        gh.skips += ep.skips;
+        gh.frames += ep.frames;
+        if (Number(gm.gpuMsP50) > 0) {
+          gh.gpuMsP50Sum += Number(gm.gpuMsP50);
+          gh.gpuMsP50Cnt += 1;
+        }
+        const p95Val = Number(gm.gpuMsP95) || 0;
+        const maxVal = Number(gm.gpuMsMax) || 0;
+        if (p95Val >= gh.gpuMsP95) {
+          gh.gpuMsP95 = round2(p95Val);
+          gh.sampleEpisodeId = ep.id;
+        }
+        if (maxVal > gh.gpuMsMax) gh.gpuMsMax = round2(maxVal);
+        if (Number(gm.fboPassesMax) > gh.fboPassesMax) gh.fboPassesMax = Math.round(Number(gm.fboPassesMax));
+        if (Number(gm.drawCallsMax) > gh.drawCallsMax) gh.drawCallsMax = Math.round(Number(gm.drawCallsMax));
+        gh.compiles += Number(gm.compilesInEpisode) || 0;
+        gh.fboAllocs += Number(gm.fboAllocsInEpisode) || 0;
+        if (Number(gm.simRes) > 0) gh.simRes = Math.round(Number(gm.simRes));
+        if (Number(gm.dyeRes) > 0) gh.dyeRes = Math.round(Number(gm.dyeRes));
+        if (gm.childActive) gh.childActive = true;
+        if (Number(gm.childRes) > 0) gh.childRes = Math.round(Number(gm.childRes));
+        if (Number(gm.cuspCount) > gh.cuspCount) gh.cuspCount = Math.round(Number(gm.cuspCount));
+        if (Number(gm.bloomLevels) > gh.bloomLevels) gh.bloomLevels = Math.round(Number(gm.bloomLevels));
+        if (Number(gm.shutTaps) > gh.shutTaps) gh.shutTaps = Math.round(Number(gm.shutTaps));
+        if (Number(gm.renderW) > 0) gh.renderW = Math.round(Number(gm.renderW));
+        if (Number(gm.renderH) > 0) gh.renderH = Math.round(Number(gm.renderH));
+      }
+    }
+
+    // byBuildId
+    const bKey = ep.buildId || 'untagged';
+    let bg = byBuildMap.get(bKey);
+    if (!bg) {
+      bg = {
+        buildId: bKey,
+        episodes: 0,
+        skippedEpisodes: 0,
+        smoothEpisodes: 0,
+        poppedEpisodes: 0,
+        anomalyEpisodes: 0,
+        skips: 0,
+        pops: 0,
+        frames: 0,
+        totalAnomalies: 0,
+        maxDelayMs: 0,
+        maxHandoverMs: 0,
+        maxWorkMs: 0,
+        gpuMsP95Max: 0,
+        fboPassesMax: 0,
+        devices: new Set(),
+        skipBreakdown: emptySkipBreakdown(),
+        firstTs: ep.ts,
+        lastTs: ep.ts,
+      };
+      byBuildMap.set(bKey, bg);
+    }
+    bg.episodes += 1;
+    if (ep.skips > 0) bg.skippedEpisodes += 1;
+    else bg.smoothEpisodes += 1;
+    if (ep.pops > 0) bg.poppedEpisodes += 1;
+    if ((ep.anomalyCount || 0) > 0 || (ep.blankFrames || 0) > 0) bg.anomalyEpisodes += 1;
+    bg.skips += ep.skips;
+    bg.pops += ep.pops;
+    bg.frames += ep.frames;
+    bg.totalAnomalies += ep.anomalyCount || 0;
+    if (ep.maxDelayMs > bg.maxDelayMs) bg.maxDelayMs = ep.maxDelayMs;
+    if (ep.handoverMaxMs > bg.maxHandoverMs) bg.maxHandoverMs = ep.handoverMaxMs;
+    if (ep.frameWorkMaxMs > bg.maxWorkMs) bg.maxWorkMs = ep.frameWorkMaxMs;
+    if (ep.gpuMetrics) {
+      if (Number(ep.gpuMetrics.gpuMsP95) > bg.gpuMsP95Max) bg.gpuMsP95Max = round2(ep.gpuMetrics.gpuMsP95);
+      if (Number(ep.gpuMetrics.fboPassesMax) > bg.fboPassesMax) bg.fboPassesMax = Math.round(Number(ep.gpuMetrics.fboPassesMax));
+    }
+    if (ep.deviceId) bg.devices.add(ep.deviceId);
+    accumulateSkipBreakdown(bg.skipBreakdown, ep);
+    if (ep.ts < bg.firstTs) bg.firstTs = ep.ts;
+    if (ep.ts > bg.lastTs) bg.lastTs = ep.ts;
 
     // byCombo
     const comboKey = `${ep.sig || '?'}|${ep.print || '?'}|${ep.chart || '?'}|${ep.mode || ''}|${ep.primaryAction || ''}|${ep.deviceId || ''}`;
@@ -615,6 +783,82 @@ export function buildSummary({
     return s;
   }).sort((a, b) => b.endTs - a.endTs);
 
+  const gpuHotspots = [...gpuHotspotsMap.values()]
+    .map((gh) => ({
+      deviceId: gh.deviceId,
+      deviceLabel: gh.deviceLabel,
+      deviceClass: gh.deviceClass,
+      sig: gh.sig,
+      kind: gh.kind,
+      print: gh.print,
+      chart: gh.chart,
+      episodes: gh.episodes,
+      skips: gh.skips,
+      frames: gh.frames,
+      gpuMsP50: gh.gpuMsP50Cnt > 0 ? round2(gh.gpuMsP50Sum / gh.gpuMsP50Cnt) : 0,
+      gpuMsP95: gh.gpuMsP95,
+      gpuMsMax: gh.gpuMsMax,
+      fboPassesMax: gh.fboPassesMax,
+      drawCallsMax: gh.drawCallsMax,
+      compiles: gh.compiles,
+      fboAllocs: gh.fboAllocs,
+      simRes: gh.simRes,
+      dyeRes: gh.dyeRes,
+      childActive: gh.childActive,
+      childRes: gh.childRes,
+      cuspCount: gh.cuspCount,
+      bloomLevels: gh.bloomLevels,
+      shutTaps: gh.shutTaps,
+      renderW: gh.renderW,
+      renderH: gh.renderH,
+      sampleEpisodeId: gh.sampleEpisodeId,
+    }))
+    .sort((a, b) => b.gpuMsP95 - a.gpuMsP95 || b.gpuMsMax - a.gpuMsMax || b.fboPassesMax - a.fboPassesMax || b.skips - a.skips)
+    .slice(0, 20);
+
+  const byBuildId = [...byBuildMap.values()]
+    .map((bg) => ({
+      buildId: bg.buildId,
+      episodes: bg.episodes,
+      skippedEpisodes: bg.skippedEpisodes,
+      smoothEpisodes: bg.smoothEpisodes,
+      poppedEpisodes: bg.poppedEpisodes,
+      anomalyEpisodes: bg.anomalyEpisodes,
+      skips: bg.skips,
+      pops: bg.pops,
+      frames: bg.frames,
+      totalAnomalies: bg.totalAnomalies,
+      skipRatePer1kFrames: bg.frames > 0 ? round2((bg.skips * 1000) / bg.frames) : 0,
+      popRatePer1kFrames: bg.frames > 0 ? round2((bg.pops * 1000) / bg.frames) : 0,
+      maxDelayMs: bg.maxDelayMs,
+      maxHandoverMs: bg.maxHandoverMs,
+      maxWorkMs: bg.maxWorkMs,
+      gpuMsP95Max: bg.gpuMsP95Max,
+      fboPassesMax: bg.fboPassesMax,
+      activeDevices: bg.devices.size,
+      skipBreakdown: bg.skipBreakdown,
+      firstTs: bg.firstTs,
+      lastTs: bg.lastTs,
+    }))
+    .sort((a, b) => b.lastTs - a.lastTs || b.episodes - a.episodes);
+
+  const buildSourceRows = noBuildEpisodeRows || episodeRows;
+  const availBuildMap = new Map();
+  for (const row of buildSourceRows) {
+    const bId = String(row.build_id || '').trim();
+    if (!bId) continue;
+    let ab = availBuildMap.get(bId);
+    if (!ab) {
+      ab = { buildId: bId, episodes: 0, skips: 0, pops: 0, lastTs: 0 };
+      availBuildMap.set(bId, ab);
+    }
+    ab.episodes += 1;
+    ab.skips += Number(row.skips || 0);
+    ab.pops += Number(row.pops || 0);
+    if (Number(row.ts) > ab.lastTs) ab.lastTs = Number(row.ts);
+  }
+  const availableBuilds = [...availBuildMap.values()].sort((a, b) => b.lastTs - a.lastTs || b.episodes - a.episodes);
+
   const worstDelayMs = round2(Math.max(
     worstHandoverMs,
     worstFrameWorkMs,
@@ -651,6 +895,7 @@ export function buildSummary({
       worstPpt,
       worstCenterBlurRatio,
       anomalyKinds,
+      skipBreakdown,
       totalFrames,
       skipRatePer1kFrames: totalFrames > 0 ? round2((totalSkips * 1000) / totalFrames) : 0,
       popRatePer1kFrames: totalFrames > 0 ? round2((totalPops * 1000) / totalFrames) : 0,
@@ -663,6 +908,10 @@ export function buildSummary({
       activeDevices: activeDeviceSet.size,
       activeSessions: activeSessionSet.size,
     },
+    skipBreakdown,
+    gpuHotspots,
+    byBuildId,
+    availableBuilds,
     timeline: buildTimelineBuckets({
       window,
       windowStartTs,
@@ -958,6 +1207,8 @@ function formatAgentEpisode(ep, baseUrl) {
     tierEvents: (ep.tierEvents || []).slice(0, 24),
     anomalies: (ep.anomalies || []).slice(0, 24),
     diagnostics: ep.diagnostics || {},
+    skipBreakdown: ep.skipBreakdown || ep.diagnostics?.skipBreakdown || null,
+    gpuMetrics: ep.gpuMetrics || ep.diagnostics?.gpuMetrics || null,
     trace: (ep.trace || []).slice(0, 32),
     reproSteps: ep.reproSteps || buildReproSteps(ep),
     repro: {
@@ -1040,6 +1291,7 @@ export function buildAgentReport({
         print: 'print name (e.g. jets, chain, pebbles, weave, kagome, commas)',
         chart: 'chart name (e.g. disc, uhp, klein, globe, peirce)',
         action: 'action tag (e.g. drag, zoom, play, paint, slide, surface-drag)',
+        buildId: 'exact build SHA (e.g. abc1234)',
         onlySkips: '0 | 1',
         onlyPops: '0 | 1',
         onlyTierChanges: '0 | 1',
@@ -1090,6 +1342,7 @@ export function buildAgentReport({
       print: filters.print || null,
       chart: filters.chart || null,
       action: filters.action || null,
+      buildId: filters.buildId || null,
       onlySkips: !!filters.onlySkips,
       onlyPops: !!filters.onlyPops,
       onlyTierChanges: !!filters.onlyTierChanges,
@@ -1123,6 +1376,7 @@ export function buildAgentReport({
       worstPpt: k.worstPpt ?? null,
       worstCenterBlurRatio: k.worstCenterBlurRatio ?? null,
       anomalyKinds: k.anomalyKinds || {},
+      skipBreakdown: k.skipBreakdown || summary.skipBreakdown || emptySkipBreakdown(),
       totalFrames: k.totalFrames || 0,
       skipRatePer1kFrames: k.skipRatePer1kFrames || 0,
       popRatePer1kFrames: k.popRatePer1kFrames || 0,
@@ -1214,6 +1468,13 @@ export function buildAgentReport({
           shownLateMax: c.maxShownLateMs,
         },
         causes: c.causes || {},
+        skipBreakdown: c.skipBreakdown || emptySkipBreakdown(),
+        gpuMetrics: {
+          gpuMsP95: c.gpuMsP95 || 0,
+          gpuMsMax: c.gpuMsMax || 0,
+          fboPassesMax: c.fboPassesMax || 0,
+          drawCallsMax: c.drawCallsMax || 0,
+        },
         topStages: (c.topStages || []).slice(0, 6),
         slowNotes: (c.slowNotes || []).slice(0, 4),
         lastSeenIso: c.lastTs ? new Date(c.lastTs).toISOString() : null,
@@ -1226,6 +1487,9 @@ export function buildAgentReport({
         } : null,
       };
     }),
+    skipBreakdown: summary.skipBreakdown || k.skipBreakdown || emptySkipBreakdown(),
+    gpuHotspots: (summary.gpuHotspots || []).slice(0, topN),
+    byBuildId: summary.byBuildId || [],
     worstEpisodes: worstEpisodes.slice(0, topN).map((ep) => formatAgentEpisode(ep, cleanBase)),
     recentSkippedEpisodes: recentSkippedEpisodes.slice(0, recentN).map((ep) => formatAgentEpisode(ep, cleanBase)),
     worstPoppedEpisodes: worstPoppedEpisodes.slice(0, topN).map((ep) => formatAgentEpisode(ep, cleanBase)),
@@ -1247,8 +1511,9 @@ export function buildAgentMarkdown(report) {
     '',
     `- **Machine JSON:** ${report.service.endpoints.agentJson}`,
     `- **Dashboard:** ${report.service.dashboardUrl}`,
-    `- **Generated:** \`${report.generatedAt}\` | **Window:** \`${f.window || '7d'}\`${f.deviceMatch ? ` | **deviceMatch:** \`${f.deviceMatch}\`` : ''}${f.device ? ` | **device:** \`${f.device}\`` : ''}${f.sig ? ` | **sig:** \`${f.sig}\`` : ''}${f.print ? ` | **print:** \`${f.print}\`` : ''}`,
+    `- **Generated:** \`${report.generatedAt}\` | **Window:** \`${f.window || '7d'}\`${f.buildId ? ` | **buildId:** \`${f.buildId}\`` : ''}${f.deviceMatch ? ` | **deviceMatch:** \`${f.deviceMatch}\`` : ''}${f.device ? ` | **device:** \`${f.device}\`` : ''}${f.sig ? ` | **sig:** \`${f.sig}\`` : ''}${f.print ? ` | **print:** \`${f.print}\`` : ''}`,
     `- **Totals:** ${k.totalEpisodes} ops (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} smooth), **${k.totalSkips} skips** / ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips/1k**)`,
+    ...(report.skipBreakdown ? [`- **Skip Breakdown:** ${Object.entries(report.skipBreakdown).filter(([, v]) => v > 0).map(([bk, bv]) => `${bk}=${bv}`).join(', ') || 'none'}`] : []),
     `- **Pops & Quality:** **${k.totalPops || 0} pops** (${k.poppedEpisodes || 0} ops, maxScore=${k.maxPopScore || 0}), ${k.totalTierChanges || 0} tier shifts (${k.tierChangedEpisodes || 0} ops), ${k.softEpisodes || 0} soft / ${k.blurryEpisodes || 0} blurry ops`,
     `- **Ghosting & Anomalies:** maxGhost=${k.maxGhostScore || 0} (step=${k.maxGhostStepPx || 0}px, ${k.ghostedEpisodes || 0} ghosted / ${k.severeGhostEpisodes || 0} severe ops), **${k.totalAnomalies || 0} anomalies** (${k.anomalyEpisodes || 0} ops, ${k.totalBlankFrames || 0} blank frames${anomKindStr ? `: ${anomKindStr}` : ''})`,
     `- **Worst Delays:** handover ${k.worstHandoverMs} ms · work ${k.worstFrameWorkMs} ms · interval ${k.worstIntervalMs} ms · shownLate ${k.worstShownLateMs} ms`,
@@ -1268,6 +1533,20 @@ export function buildAgentMarkdown(report) {
       const d = h.delaysMs || {};
       const reproCmd = h.repro ? `\`${h.repro.cli}\`` : '-';
       lines.push(`| ${h.rank} | \`${h.sig}\` · ${h.print} · ${h.chart} | ${h.primaryAction || '-'} | ${h.deviceLabel} | ${h.skips} | ${h.skipRatePer1kFrames} | ${d.handoverMax}/${d.frameWorkMax}/${d.intervalWorst}/${d.shownLateMax} ms | ${stages} | ${reproCmd} |`);
+    }
+  }
+
+  if (report.byBuildId?.length) {
+    lines.push('', '## By Build SHA', '', '| Build | Ops | Skips | Rate/1k | Pops | Pop/1k | GPU p95 | Max Delay |', '|---|---:|---:|---:|---:|---:|---:|---:|');
+    for (const b of report.byBuildId) {
+      lines.push(`| \`${b.buildId}\` | ${b.episodes} | ${b.skips} | ${b.skipRatePer1kFrames} | ${b.pops} | ${b.popRatePer1kFrames} | ${b.gpuMsP95Max ? `${b.gpuMsP95Max} ms` : '-'} | ${b.maxDelayMs} ms |`);
+    }
+  }
+
+  if (report.gpuHotspots?.length) {
+    lines.push('', '## Top GPU Hotspots', '', '| View | Device | GPU p95 / Max | FBO Passes | Draws | Compiles / Allocs |', '|---|---|---:|---:|---:|---|');
+    for (const gh of report.gpuHotspots.slice(0, 10)) {
+      lines.push(`| \`${gh.sig}\` · ${gh.print} · ${gh.chart} | ${gh.deviceLabel} | ${gh.gpuMsP95} / ${gh.gpuMsMax} ms | ${gh.fboPassesMax} | ${gh.drawCallsMax} | ${gh.compiles} / ${gh.fboAllocs} |`);
     }
   }
 

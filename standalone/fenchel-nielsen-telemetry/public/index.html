@@ -572,6 +572,48 @@
       border-color: var(--warn-border);
       color: var(--warn);
     }
+    .badge-cadence {
+      background: rgba(251, 146, 60, 0.16);
+      border-color: rgba(251, 146, 60, 0.45);
+      color: #fb923c;
+    }
+    .root-cause-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
+      min-width: 0;
+    }
+    @media (max-width: 960px) {
+      .root-cause-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 520px) {
+      .root-cause-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .root-cause-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .root-cause-bar {
+      height: 4px;
+      border-radius: 999px;
+      background: var(--bg);
+      overflow: hidden;
+    }
+    .root-cause-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+    }
     .sev-pop {
       color: var(--pop);
     }
@@ -1200,6 +1242,12 @@
             <option value="">All actions</option>
           </select>
         </div>
+        <div class="filter-group">
+          <label class="filter-label" for="filter-build">Build</label>
+          <select id="filter-build" class="ctrl-select mono">
+            <option value="">All builds</option>
+          </select>
+        </div>
         <button id="reset-filters-btn" class="btn btn-sm" type="button">Reset Filters</button>
       </div>
 
@@ -1252,6 +1300,16 @@
         <div id="kpi-swipes" class="kpi-val num">—</div>
         <div id="kpi-swipes-sub" class="kpi-sub">Kinematics, coast tail &amp; surrogate</div>
       </div>
+    </section>
+
+    <section id="skip-breakdown-panel" class="panel" aria-label="Skip Root-Cause Breakdown">
+      <div class="panel-head">
+        <h2 class="panel-title">
+          Skip Root-Cause Breakdown
+          <span id="skip-breakdown-total" class="badge">0 classified</span>
+        </h2>
+      </div>
+      <div id="skip-breakdown-grid" class="root-cause-grid"></div>
     </section>
 
     <section class="panel" aria-label="Timeline Chart">
@@ -1390,6 +1448,7 @@
       sig: '',
       print: '',
       action: '',
+      buildId: '',
       scope: 'all',
       onlySkips: 0,
       bucketFrom: null,
@@ -1636,6 +1695,7 @@
       if (state.sig) p.set('sig', state.sig);
       if (state.print) p.set('print', state.print);
       if (state.action) p.set('action', state.action);
+      if (state.buildId) p.set('buildId', state.buildId);
       if (state.scope === 'skips' || state.onlySkips) p.set('onlySkips', '1');
       else if (state.scope === 'pops') p.set('onlyPops', '1');
       else if (state.scope === 'tiers') p.set('onlyTierChanges', '1');
@@ -1794,6 +1854,17 @@
           const val = a.action || a.primaryAction || '';
           return `<option value="${esc(val)}"${val === curAct ? ' selected' : ''}>${esc(val)} (${num(a.skips)} sk)</option>`;
         }).join('');
+
+      const buildSel = $('filter-build');
+      if (buildSel) {
+        const builds = Array.isArray(s.availableBuilds) ? s.availableBuilds : (Array.isArray(s.byBuildId) ? s.byBuildId.filter((b) => b.buildId && b.buildId !== 'untagged') : []);
+        const curBuild = state.buildId;
+        buildSel.innerHTML = `<option value="">All builds</option>` +
+          builds.map((b) => {
+            const val = b.buildId || '';
+            return `<option value="${esc(val)}"${val === curBuild ? ' selected' : ''}>${esc(val)} (${num(b.skips)} sk · ${num(b.episodes)} ops)</option>`;
+          }).join('');
+      }
     }
 
     function renderActiveChips() {
@@ -1819,6 +1890,14 @@
           <span class="chip">
             Orbifold: <span class="mono">${esc(state.sig)}</span>
             <button type="button" data-clear-chip="sig" aria-label="Clear orbifold">✕</button>
+          </span>
+        `);
+      }
+      if (state.buildId) {
+        chips.push(`
+          <span class="chip">
+            Build: <span class="mono">${esc(state.buildId)}</span>
+            <button type="button" data-clear-chip="buildId" aria-label="Clear build">✕</button>
           </span>
         `);
       }
@@ -1930,6 +2009,36 @@
       $('kpi-swipes-sub').innerHTML = swTotal > 0
         ? `med <b class="num">${swV50.toFixed(2)}</b> scr/s · d=<b class="num">${swDist50.toFixed(2)}</b> · <b class="num">${fmtNum(swSkips)}</b> sk · <b class="num">${fmtNum(swSurr)}</b> surr`
         : 'Waiting for swipe telemetry';
+
+      renderSkipBreakdown();
+    }
+
+    function renderSkipBreakdown() {
+      const grid = $('skip-breakdown-grid');
+      const totalBadge = $('skip-breakdown-total');
+      if (!grid || !totalBadge) return;
+      const sb = state.summary?.skipBreakdown || state.summary?.kpis?.skipBreakdown || {};
+      const items = [
+        { key: 'gpuBackpressure', label: 'GPU Backpressure', color: 'var(--pop)' },
+        { key: 'cpuJs', label: 'CPU JS', color: 'var(--crit)' },
+        { key: 'shaderCompile', label: 'Shader Compile', color: 'var(--warn)' },
+        { key: 'fboAlloc', label: 'FBO Alloc', color: 'var(--info)' },
+        { key: 'inputCadence', label: 'Input Cadence', color: '#fb923c' },
+        { key: 'displayExternal', label: 'Display External', color: 'var(--muted)' },
+      ];
+      const total = items.reduce((acc, it) => acc + num(sb[it.key]), 0);
+      totalBadge.textContent = `${fmtNum(total)} classified`;
+      grid.innerHTML = items.map((it) => {
+        const val = num(sb[it.key]);
+        const pct = total > 0 ? Math.round((val * 100) / total) : 0;
+        return `
+          <div class="root-cause-card" data-root-cause="${esc(it.key)}">
+            <div class="kpi-label" style="font-size:10.5px;">${esc(it.label)}</div>
+            <div class="mono" style="font-size:18px; font-weight:700; color:${val > 0 ? it.color : 'var(--muted)'};">${fmtNum(val)} <span style="font-size:11px; color:var(--muted); font-weight:500;">(${pct}%)</span></div>
+            <div class="root-cause-bar"><div class="root-cause-fill" style="width:${pct}%; background:${it.color};"></div></div>
+          </div>
+        `;
+      }).join('');
     }
 
     function renderTimeline() {
@@ -2133,8 +2242,16 @@
         const qualParts = [];
         if (tierChanges > 0) qualParts.push(`<span class="badge badge-tier">${fmtNum(tierChanges)}t</span>`);
         if (worstPpt) qualParts.push(`<span class="mono" style="font-size:11.5px;">${worstPpt.toFixed(2)}ppt</span>`);
+        const cadenceJerks = num(g.anomalyKinds?.['drag-cadence-jerk']) || num(g.skipBreakdown?.inputCadence);
+        if (cadenceJerks > 0) qualParts.push(`<span class="badge badge-cadence">${fmtNum(cadenceJerks)} cadence-jerk</span>`);
         if (num(g.totalAnomalies) > 0) qualParts.push(`<span class="badge badge-anom">${fmtNum(g.totalAnomalies)} anom</span>`);
         if (num(g.maxGhostScore) >= 0.40) qualParts.push(`<span class="badge badge-ghost">ghost ${num(g.maxGhostScore).toFixed(2)}</span>`);
+        const gP95 = num(g.gpuMsP95);
+        const gFbo = num(g.fboPassesMax);
+        const gDraws = num(g.drawCallsMax);
+        const gpuCell = (gP95 > 0 || gFbo > 0 || gDraws > 0)
+          ? `<div class="mono" style="font-size:11.5px;">${gP95 > 0 ? gP95.toFixed(1) + ' ms' : '—'}</div><div class="mono" style="font-size:11px; color:var(--muted);">${gFbo > 0 ? gFbo + ' fbo' : ''}${gDraws > 0 ? (gFbo > 0 ? ' · ' : '') + gDraws + ' dr' : ''}</div>`
+          : `<span style="color:var(--muted);">—</span>`;
 
         return `
           <tr>
@@ -2154,6 +2271,7 @@
               <div class="${sevClass(sevFromSkipsAndDelay(0, wHO))}">HO ${wHO > 0 ? wHO.toFixed(1) : '—'}</div>
               <div style="font-size:11px; color:var(--muted);">W ${wWork > 0 ? wWork.toFixed(1) : '—'} · I ${wInt > 0 ? wInt.toFixed(1) : '—'}${wShown > 0 ? ' · S ' + wShown.toFixed(1) : ''}</div>
             </td>
+            <td class="num">${gpuCell}</td>
             <td>${renderStageChips(g.topStages, g.causes, g.slowNotes)}</td>
             <td>
               <div class="action-links">
@@ -2181,6 +2299,7 @@
                 <th class="num">Ops</th>
                 <th class="num">Avg FPS</th>
                 <th class="num">Max Delays (ms)</th>
+                <th class="num">GPU (p95/FBO)</th>
                 <th>Top Stages &amp; Culprits</th>
                 <th>Repro</th>
               </tr>
@@ -2227,6 +2346,17 @@
         const tStr = ep.tierMin !== undefined && ep.tierMax !== undefined && ep.tierMin !== ep.tierMax
           ? `T${ep.tierMin}→${ep.tierMax}`
           : `T${num(ep.tier)}`;
+        const cadenceCnt = Array.isArray(ep.anomalies)
+          ? ep.anomalies.filter((a) => a && a.kind === 'drag-cadence-jerk').length
+          : 0;
+        const gm = ep.gpuMetrics || ep.diagnostics?.gpuMetrics || null;
+        const gmP95 = gm ? num(gm.gpuMsP95) : 0;
+        const gmFbo = gm ? num(gm.fboPassesMax) : 0;
+        const gmComp = gm ? num(gm.compilesInEpisode) : 0;
+        const gmAlloc = gm ? num(gm.fboAllocsInEpisode) : 0;
+        const gmCell = gm && (gmP95 > 0 || gmFbo > 0 || gmComp > 0 || gmAlloc > 0)
+          ? `<div class="mono" style="font-size:11.5px;">${gmP95 > 0 ? gmP95.toFixed(1) + 'ms' : '—'}${gmFbo > 0 ? ' · ' + gmFbo + 'p' : ''}</div>${(gmComp > 0 || gmAlloc > 0) ? `<div class="mono" style="font-size:10.5px; color:var(--warn);">${gmComp > 0 ? '+' + gmComp + 'comp ' : ''}${gmAlloc > 0 ? '+' + gmAlloc + 'alloc' : ''}</div>` : ''}`
+          : '<span style="color:var(--muted);">—</span>';
 
         return `
           <tr class="clickable" data-inspect-id="${esc(id)}">
@@ -2256,11 +2386,13 @@
                 ${tierChanges > 0 ? ` <span class="badge badge-tier">${fmtNum(tierChanges)}Δ</span>` : ''}
                 ${wGrade ? ` <span class="${gradeCssClass(wGrade)}">${esc(wGrade)}</span>` : ''}
                 ${num(ep.anomalyCount) > 0 ? ` <span class="badge badge-anom">${fmtNum(ep.anomalyCount)} anom</span>` : ''}
+                ${cadenceCnt > 0 ? ` <span class="badge badge-cadence">${fmtNum(cadenceCnt)} cadence-jerk</span>` : ''}
                 ${num(ep.ghostMax) >= 0.40 ? ` <span class="badge badge-ghost">g=${num(ep.ghostMax).toFixed(2)}</span>` : ''}
               </div>
-              <div class="mono" style="font-size:11px; color:var(--muted);">${wPpt ? wPpt.toFixed(2) + 'ppt' : '—'}${dye ? ' · dye ' + dye : ''}${drs !== 1 ? ' · drs ' + drs.toFixed(2) : ''}</div>
+              <div class="mono" style="font-size:11px; color:var(--muted);">${wPpt ? wPpt.toFixed(2) + 'ppt' : '—'}${dye ? ' · dye ' + dye : ''}${drs !== 1 ? ' · drs ' + drs.toFixed(2) : ''}${ep.buildId ? ' · ' + esc(ep.buildId) : ''}</div>
             </td>
             <td class="num">${num(ep.fps).toFixed(1)}/${num(ep.hz, 60)}</td>
+            <td class="num">${gmCell}</td>
             <td class="num ${sevClass(sevFromSkipsAndDelay(0, hoM))}">${hoU.toFixed(1)} / ${hoM.toFixed(1)}</td>
             <td class="num ${sevClass(sevFromSkipsAndDelay(0, wkM))}">${wkU.toFixed(1)} / ${wkM.toFixed(1)}</td>
             <td class="num" style="font-size:11.5px;">${i95.toFixed(1)} / ${i99.toFixed(1)} / <b class="${sevClass(sevInterval(iMax, ep.hz))}">${iMax.toFixed(1)}</b></td>
@@ -2287,6 +2419,7 @@
                 <th class="num">Pops</th>
                 <th>Quality / Tier</th>
                 <th class="num">FPS/Hz</th>
+                <th class="num">GPU (p95/FBO)</th>
                 <th class="num">HO usual/max</th>
                 <th class="num">Work usual/max</th>
                 <th class="num">Int p95/p99/max</th>
@@ -2477,6 +2610,8 @@
       const byAction = Array.isArray(s.byAction) ? s.byAction : [];
       const byPrint = Array.isArray(s.byPrint) ? s.byPrint : [];
       const byOrbifold = Array.isArray(s.byOrbifold) ? s.byOrbifold : [];
+      const byBuildId = Array.isArray(s.byBuildId) ? s.byBuildId : [];
+      const gpuHotspots = Array.isArray(s.gpuHotspots) ? s.gpuHotspots : [];
       const devices = Array.isArray(s.devices) ? s.devices : [];
 
       const renderSummaryTable = (title, items, keyFn, emptyLabel) => {
@@ -2535,6 +2670,26 @@
         `;
       }).join('') : `<tr><td colspan="6" class="empty-state">No devices logged yet.</td></tr>`;
 
+      const buildRows = byBuildId.length ? byBuildId.map((b) => `
+        <tr>
+          <td><span class="code-tag">${esc(b.buildId || 'untagged')}</span></td>
+          <td class="num">${fmtNum(b.episodes)}</td>
+          <td class="num"><span class="badge ${badgeClass(sevFromSkipsAndDelay(b.skips, b.maxDelayMs))}">${fmtNum(b.skips)}</span> (${num(b.skipRatePer1kFrames).toFixed(2)}/1k)</td>
+          <td class="num">${num(b.pops) > 0 ? `<span class="badge badge-pop">${fmtNum(b.pops)}</span>` : '0'} (${num(b.popRatePer1kFrames).toFixed(2)}/1k)</td>
+          <td class="num mono">${num(b.gpuMsP95Max) > 0 ? num(b.gpuMsP95Max).toFixed(1) + ' ms' : '—'}</td>
+        </tr>
+      `).join('') : `<tr><td colspan="5" class="empty-state">No build stats</td></tr>`;
+
+      const gpuHotRows = gpuHotspots.length ? gpuHotspots.slice(0, 12).map((gh) => `
+        <tr${gh.sampleEpisodeId ? ` class="clickable" data-inspect-id="${esc(gh.sampleEpisodeId)}"` : ''}>
+          <td><span class="code-tag">${esc(gh.sig || '?')}</span> <span class="mono">${esc(gh.print || '?')}</span> · ${esc(gh.chart || '?')}</td>
+          <td>${esc(gh.deviceLabel || gh.deviceId || '—')}</td>
+          <td class="num mono">${num(gh.gpuMsP95).toFixed(1)} / ${num(gh.gpuMsMax).toFixed(1)} ms</td>
+          <td class="num mono">${fmtNum(gh.fboPassesMax)} / ${fmtNum(gh.drawCallsMax)}</td>
+          <td class="num mono">${fmtNum(gh.compiles)} / ${fmtNum(gh.fboAllocs)}</td>
+        </tr>
+      `).join('') : `<tr><td colspan="5" class="empty-state">No GPU hotspot metrics yet</td></tr>`;
+
       container.innerHTML = `
         <div class="breakdowns-grid">
           ${renderSummaryTable('By Action / Animation', byAction, (r) => r.action || r.primaryAction || '?', 'No action stats')}
@@ -2546,6 +2701,24 @@
               <table>
                 <thead><tr><th>Device</th><th>OS / Browser</th><th>GPU</th><th class="num">Viewport</th><th class="num">Skips / Ops</th><th>Alias</th></tr></thead>
                 <tbody>${devRows}</tbody>
+              </table>
+            </div>
+          </div>
+          <div class="breakdown-box">
+            <h3>By Build SHA</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Build</th><th class="num">Ops</th><th class="num">Skips (Rate)</th><th class="num">Pops (Rate)</th><th class="num">GPU p95</th></tr></thead>
+                <tbody>${buildRows}</tbody>
+              </table>
+            </div>
+          </div>
+          <div class="breakdown-box">
+            <h3>Top GPU Hotspots (device × view)</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>View</th><th>Device</th><th class="num">GPU p95 / Max</th><th class="num">FBO / Draws</th><th class="num">Comp / Alloc</th></tr></thead>
+                <tbody>${gpuHotRows}</tbody>
               </table>
             </div>
           </div>
@@ -2677,6 +2850,14 @@
             ev.shownMs ? `shown ${num(ev.shownMs).toFixed(1)}ms` : '',
             ev.clockMs ? `clock ${num(ev.clockMs).toFixed(1)}ms` : '',
             ev.refreshes ? `${ev.refreshes} refreshes` : '',
+            ev.phase ? `phase=${ev.phase}` : '',
+            ev.jsMs !== undefined ? `js=${num(ev.jsMs).toFixed(1)}ms` : '',
+            ev.stage ? `stage=${ev.stage}` : '',
+            ev.gpuMs !== undefined ? `gpu=${num(ev.gpuMs).toFixed(1)}ms` : '',
+            ev.fboPasses !== undefined ? `fbo=${ev.fboPasses}` : '',
+            ev.compiled ? 'compiled' : '',
+            ev.resChanged ? 'resChanged' : '',
+            ev.tier !== undefined ? `T${ev.tier}` : '',
           ].filter(Boolean).join(' · ');
           return `
             <div class="trace-item is-skip">
@@ -2831,9 +3012,17 @@
       const bFrames = num(ep.blankFrames ?? ep.fidelity?.blankFrames);
       const vSwitchMs = num(ep.viewSwitchMs ?? ep.fidelity?.viewSwitchMs);
       const anomChipsHtml = epAnomalies.length
-        ? epAnomalies.map((an) => `<span class="badge badge-anom" title="+${Math.round(num(an.tRelMs ?? an.t))}ms">${esc(an.kind || 'anomaly')}${an.severity ? ` (${esc(an.severity)})` : ''}</span>`).join(' ')
+        ? epAnomalies.map((an) => {
+          const isCadence = an.kind === 'drag-cadence-jerk';
+          return `<span class="badge ${isCadence ? 'badge-cadence' : 'badge-anom'}" title="+${Math.round(num(an.tRelMs ?? an.t))}ms">${esc(an.kind || 'anomaly')}${an.severity ? ` (${esc(an.severity)})` : ''}</span>`;
+        }).join(' ')
         : '<span style="color:var(--muted); font-size:12px;">No visual anomalies detected</span>';
       const diag = ep.diagnostics || {};
+      const epGpu = ep.gpuMetrics || diag.gpuMetrics || null;
+      const epSb = ep.skipBreakdown || diag.skipBreakdown || null;
+      const epSbStr = epSb
+        ? Object.entries(epSb).filter(([, v]) => num(v) > 0).map(([k, v]) => `${k}:${v}`).join(', ') || 'none'
+        : '—';
       const longTaskCnt = num(diag.longTaskCount ?? diag.longTasks);
       const longTaskMax = num(diag.longTaskMaxMs);
       const errCnt = num(diag.errorCount);
@@ -2913,6 +3102,22 @@
           <div style="font-size:12px; color:var(--muted);" class="mono">
             Device: ${esc(ep.os || ep.device?.os || '?')} · ${esc(ep.browser || ep.device?.browser || '?')} · GPU: ${esc(ep.gpu || ep.device?.gpu || '?')} · VP: ${esc(ep.vp || ep.device?.vp || '?')} @${num(ep.dpr ?? ep.device?.dpr, 1)}x ·
             Diag: longTasks=${longTaskCnt}${longTaskMax > 0 ? ` (${longTaskMax.toFixed(1)}ms)` : ''} · errs=${errCnt} · pacer=${pacerPace}Hz/d${pacerDiv}${govMode || gpuCls ? ` · gov=${govMode}/${gpuCls}` : ''}
+          </div>
+        </div>
+
+        <div class="drawer-section">
+          <h4>GPU Metrics &amp; Skip Root-Cause</h4>
+          ${epGpu ? `
+            <div class="metric-grid">
+              <div class="metric-mini"><div class="m-k">GPU ms (p50 / p95 / max)</div><div class="m-v num">${num(epGpu.gpuMsP50).toFixed(1)} / ${num(epGpu.gpuMsP95).toFixed(1)} / ${num(epGpu.gpuMsMax).toFixed(1)} ms</div></div>
+              <div class="metric-mini"><div class="m-k">FBO Passes / Draw Calls Max</div><div class="m-v num">${fmtNum(epGpu.fboPassesMax)} / ${fmtNum(epGpu.drawCallsMax)}</div></div>
+              <div class="metric-mini"><div class="m-k">Render / Sim / Dye</div><div class="m-v num" style="font-size:13px;">${fmtNum(epGpu.renderW)}×${fmtNum(epGpu.renderH)} · ${fmtNum(epGpu.simRes)} / ${fmtNum(epGpu.dyeRes)}</div></div>
+              <div class="metric-mini"><div class="m-k">Child / Cusps / Bloom / Shut</div><div class="m-v num" style="font-size:13px;">${epGpu.childActive ? `on (${fmtNum(epGpu.childRes)})` : 'off'} · c${fmtNum(epGpu.cuspCount)} · b${fmtNum(epGpu.bloomLevels)} · s${fmtNum(epGpu.shutTaps)}</div></div>
+              <div class="metric-mini"><div class="m-k">Compiles / FBO Allocs</div><div class="m-v num">${fmtNum(epGpu.compilesInEpisode)} / ${fmtNum(epGpu.fboAllocsInEpisode)}</div></div>
+            </div>
+          ` : '<div style="color:var(--muted); font-size:12.5px;">No per-episode GPU metrics captured.</div>'}
+          <div style="font-size:12px; color:var(--ink-2);">
+            <strong>Skip Breakdown:</strong> <span class="mono">${esc(epSbStr)}</span>
           </div>
         </div>
 
@@ -3126,6 +3331,15 @@
         refreshAll();
       });
 
+      const buildFilterEl = $('filter-build');
+      if (buildFilterEl) {
+        buildFilterEl.addEventListener('change', (e) => {
+          state.buildId = e.target.value;
+          state.offset = 0;
+          refreshAll();
+        });
+      }
+
       $('reset-filters-btn').addEventListener('click', () => {
         state.window = '7d';
         state.device = '';
@@ -3133,6 +3347,7 @@
         state.sig = '';
         state.print = '';
         state.action = '';
+        state.buildId = '';
         state.scope = 'all';
         state.onlySkips = 0;
         state.bucketFrom = null;
@@ -3155,6 +3370,8 @@
         } else if (what === 'sig') {
           state.sig = '';
           $('filter-sig').value = '';
+        } else if (what === 'buildId') {
+          state.buildId = '';
         } else if (what === 'scope') {
           state.scope = 'all';
           state.onlySkips = 0;

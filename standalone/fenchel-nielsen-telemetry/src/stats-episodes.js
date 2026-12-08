@@ -164,6 +164,8 @@ export function rowToEpisode(row, deviceMap = null) {
     anomalies: safeJsonParse(row.anomalies_json, []),
     fidelity: parsedFidelity,
     diagnostics: parsedDiag,
+    skipBreakdown: parsedDiag.skipBreakdown || null,
+    gpuMetrics: parsedDiag.gpuMetrics || null,
     by: row.by_method || '',
     fps: Number(row.fps || 0),
     hz: Number(row.hz || 60),
@@ -301,6 +303,8 @@ export function formatEpisodeMarkdown(ep) {
     `- **Frame Intervals:** p50=${ep.intervalP50Ms} ms, p95=${ep.intervalP95Ms} ms, p99=${ep.intervalP99Ms} ms, worst=**${ep.intervalWorstMs} ms**`,
     `- **Android Shown Latency:** usual ${ep.shownLatencyMs} ms, max late **${ep.maxShownLateMs} ms**`,
     `- **Causes:** ${Object.keys(ep.causes || {}).length ? Object.entries(ep.causes).map(([k, v]) => `\`${k}\`: ${v}`).join(', ') : 'none'}`,
+    ...(ep.skipBreakdown ? [`- **Skip Breakdown:** ${Object.entries(ep.skipBreakdown).filter(([, v]) => Number(v) > 0).map(([k, v]) => `${k}=${v}`).join(', ') || 'none'}`] : []),
+    ...(ep.gpuMetrics ? [`- **GPU Metrics:** gpuMs p50=${ep.gpuMetrics.gpuMsP50} / p95=${ep.gpuMetrics.gpuMsP95} / max=${ep.gpuMetrics.gpuMsMax} ms, fboMax=${ep.gpuMetrics.fboPassesMax}, drawsMax=${ep.gpuMetrics.drawCallsMax}, res=${ep.gpuMetrics.renderW}x${ep.gpuMetrics.renderH}, compiles=${ep.gpuMetrics.compilesInEpisode}, fboAllocs=${ep.gpuMetrics.fboAllocsInEpisode}`] : []),
     `- **Slow Notes / Culprits:** ${(ep.slowNotes || []).length ? ep.slowNotes.join('; ') : 'none'}`,
   ];
 
@@ -355,6 +359,7 @@ export function parseQueryFilters(searchParams, options = {}) {
   const print = sanitizeStr(searchParams.get('print') || '', 64);
   const chart = sanitizeStr(searchParams.get('chart') || '', 64);
   const action = sanitizeStr(searchParams.get('action') || '', 64);
+  const buildId = sanitizeStr(searchParams.get('buildId') || '', 48);
   const session = sanitizeStr(searchParams.get('session') || '', 128);
   const onlySkipsRaw = searchParams.get('onlySkips');
   const onlySkips = onlySkipsRaw === '1' || onlySkipsRaw === 'true';
@@ -405,36 +410,46 @@ export function parseQueryFilters(searchParams, options = {}) {
   const params = [];
   const noDeviceClauses = [];
   const noDeviceParams = [];
+  const noDeviceOrBuildClauses = [];
+  const noDeviceOrBuildParams = [];
 
-  const pushBoth = (sql, ...vals) => {
+  const pushAll = (sql, ...vals) => {
     clauses.push(sql);
     params.push(...vals);
     noDeviceClauses.push(sql);
     noDeviceParams.push(...vals);
+    noDeviceOrBuildClauses.push(sql);
+    noDeviceOrBuildParams.push(...vals);
   };
 
-  if (windowStartTs !== null) pushBoth('ts >= ?', windowStartTs);
-  if (bucketFrom !== null) pushBoth('ts >= ?', bucketFrom);
-  if (bucketTo !== null) pushBoth('ts < ?', bucketTo);
-  if (host && host !== 'all') pushBoth('host = ?', host);
-  if (app && app !== 'all') pushBoth('app = ?', app);
-  if (sig) pushBoth('sig = ?', sig);
-  if (print) pushBoth('print = ?', print);
-  if (chart) pushBoth('chart = ?', chart);
-  if (session) pushBoth('session_id = ?', session);
-  if (onlySkips) pushBoth('skips > 0');
-  if (onlyPops) pushBoth('COALESCE(pops, 0) > 0');
-  if (onlyTierChanges) pushBoth('COALESCE(tier_changes, 0) > 0');
-  if (onlyBlurry) pushBoth("(fid_worst_grade IN ('soft', 'blurry') OR fid_grade IN ('soft', 'blurry'))");
-  if (onlyGhosting) pushBoth('COALESCE(ghost_max, 0) >= 0.40');
-  if (onlyAnomalies) pushBoth('(COALESCE(anomaly_count, 0) > 0 OR COALESCE(blank_frames, 0) > 0)');
-  if (onlyIssues) pushBoth("(skips > 0 OR COALESCE(pops, 0) > 0 OR COALESCE(tier_changes, 0) > 0 OR fid_worst_grade IN ('soft', 'blurry') OR COALESCE(ghost_max, 0) >= 0.40 OR COALESCE(anomaly_count, 0) > 0 OR COALESCE(blank_frames, 0) > 0)");
+  if (windowStartTs !== null) pushAll('ts >= ?', windowStartTs);
+  if (bucketFrom !== null) pushAll('ts >= ?', bucketFrom);
+  if (bucketTo !== null) pushAll('ts < ?', bucketTo);
+  if (host && host !== 'all') pushAll('host = ?', host);
+  if (app && app !== 'all') pushAll('app = ?', app);
+  if (sig) pushAll('sig = ?', sig);
+  if (print) pushAll('print = ?', print);
+  if (chart) pushAll('chart = ?', chart);
+  if (session) pushAll('session_id = ?', session);
+  if (onlySkips) pushAll('skips > 0');
+  if (onlyPops) pushAll('COALESCE(pops, 0) > 0');
+  if (onlyTierChanges) pushAll('COALESCE(tier_changes, 0) > 0');
+  if (onlyBlurry) pushAll("(fid_worst_grade IN ('soft', 'blurry') OR fid_grade IN ('soft', 'blurry'))");
+  if (onlyGhosting) pushAll('COALESCE(ghost_max, 0) >= 0.40');
+  if (onlyAnomalies) pushAll('(COALESCE(anomaly_count, 0) > 0 OR COALESCE(blank_frames, 0) > 0)');
+  if (onlyIssues) pushAll("(skips > 0 OR COALESCE(pops, 0) > 0 OR COALESCE(tier_changes, 0) > 0 OR fid_worst_grade IN ('soft', 'blurry') OR COALESCE(ghost_max, 0) >= 0.40 OR COALESCE(anomaly_count, 0) > 0 OR COALESCE(blank_frames, 0) > 0)");
   if (action) {
-    pushBoth(
+    pushAll(
       `(primary_action = ? OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(actions_json) THEN actions_json ELSE '[]' END) WHERE value = ?))`,
       action,
       action
     );
+  }
+  if (buildId) {
+    clauses.push('build_id = ?');
+    params.push(buildId);
+    noDeviceClauses.push('build_id = ?');
+    noDeviceParams.push(buildId);
   }
   if (device) {
     clauses.push('device_id = ?');
@@ -452,6 +467,7 @@ export function parseQueryFilters(searchParams, options = {}) {
     print,
     chart,
     action,
+    buildId,
     session,
     onlySkips,
     onlyPops,
@@ -470,5 +486,7 @@ export function parseQueryFilters(searchParams, options = {}) {
     whereParams: params,
     noDeviceWhereSql: noDeviceClauses.length ? `WHERE ${noDeviceClauses.join(' AND ')}` : '',
     noDeviceWhereParams: noDeviceParams,
+    noDeviceOrBuildWhereSql: noDeviceOrBuildClauses.length ? `WHERE ${noDeviceOrBuildClauses.join(' AND ')}` : '',
+    noDeviceOrBuildWhereParams: noDeviceOrBuildParams,
   };
 }

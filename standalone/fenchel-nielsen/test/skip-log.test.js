@@ -17,6 +17,7 @@ import {
   SKIP_LOG_DEVICE_NAME_KEY,
 } from '../src/skip-log.js';
 import { createSkipLogServer } from '../tools/skip-log-server.mjs';
+import { createPerf } from '../src/perf.js';
 
 function makeMemoryStorage() {
   const m = new Map();
@@ -895,4 +896,297 @@ test('skip-log captures per-swipe kinematics, coast tail, surrogate state, and c
   assert.equal(epCap.swipes.length, 24);
   assert.equal(epCap.swipes[0].dir, 'horiz');
   logger.close();
+});
+
+test('skip-log: late WebGL device re-classification via lazy flush and refreshDevice()', () => {
+  let gpuStr = '';
+  let devClass = 'desktop_high';
+  let clock = 10_000;
+  let syncState = { skips: 1, frames: 60, clockHz: 60, by: 'handover', events: [{ first: 5, kinds: ['late'], handedMs: 8.1 }] };
+
+  const logger = createSkipLogger({
+    storage: makeMemoryStorage(),
+    now: () => clock,
+    flushDelayMs: 0,
+    idleFlushDelayMs: 0,
+    attachLifecycle: false,
+    navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/138.0.0.0' },
+    getSync: () => syncState,
+    getView: () => ({ sig: '*432', kind: 'S', print: 'jets', chart: 'globe', tier: 0, url: '#k=*432' }),
+    getDeviceClass: () => devClass,
+    getGpuRenderer: () => gpuStr,
+  });
+
+  // First flush before WebGL initializes logs desktop_high with empty gpu
+  const epBefore = logger.flush('manual');
+  assert.equal(epBefore.device.deviceClass, 'desktop_high');
+  assert.equal(epBefore.device.gpuClass, 'desktop_high');
+  assert.equal(epBefore.device.gpuRenderer, '');
+  assert.equal(epBefore.device.gpuLabel, '');
+
+  // WebGL initializes late with Intel UHD 630 -> reclassified to desktop_igpu lazily on flush
+  gpuStr = 'ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0)';
+  devClass = 'desktop_igpu';
+  clock += 1000;
+  syncState = { skips: 2, frames: 120, clockHz: 60, by: 'handover', events: [{ first: 5, kinds: ['late'], handedMs: 8.1 }, { first: 40, kinds: ['late'], handedMs: 9.4 }] };
+  const epLazy = logger.flush('manual');
+  assert.equal(epLazy.device.deviceClass, 'desktop_igpu');
+  assert.equal(epLazy.device.gpuClass, 'desktop_igpu');
+  assert.equal(epLazy.device.gpuRenderer, gpuStr);
+  assert.equal(epLazy.device.gpu, gpuStr);
+  assert.match(epLazy.device.gpuLabel, /Intel\(R\) UHD Graphics 630/);
+  assert.match(epLazy.device.autoName, /Intel\(R\) UHD Graphics 630/);
+
+  // Explicit refreshDevice() on both logger and api() picks up subsequent changes immediately
+  gpuStr = 'Apple M5 Max';
+  devClass = 'desktop_high';
+  assert.equal(typeof logger.refreshDevice, 'function');
+  assert.equal(typeof logger.api().refreshDevice, 'function');
+  const refreshed = logger.api().refreshDevice();
+  assert.equal(refreshed.gpuClass, 'desktop_high');
+  assert.equal(refreshed.gpuRenderer, 'Apple M5 Max');
+  assert.equal(refreshed.gpuLabel, 'M5 Max');
+
+  logger.close();
+});
+
+test('skip-log: gpuMetrics sampling, per-skip enrichment, skipBreakdown classification, and drag-cadence-jerk', () => {
+  let clock = 20_000;
+  let syncState = {
+    skips: 0,
+    frames: 10,
+    clockHz: 120,
+    by: 'shown',
+    events: [],
+    slowFrames: [],
+  };
+  let viewState = { sig: '*432', kind: 'S', print: 'jets', chart: 'globe', zoom: 1, tier: 1, playing: true, url: '#k=*432' };
+  let fidState = { pops: 0, grade: 'sharp', events: [], nearMisses: [], anomalies: [] };
+  let gpuMetrics = {
+    gpuMs: 2.0,
+    gpuMsP95: 3.0,
+    gpuMsMax: 3.0,
+    fboPasses: 24,
+    drawCalls: 40,
+    renderW: 1280,
+    renderH: 960,
+    simRes: 192,
+    dyeRes: 512,
+    childActive: true,
+    childRes: 256,
+    cuspCount: 2,
+    bloomLevels: 3,
+    shutTaps: 6,
+    compiledThisFrame: false,
+    fboAllocThisFrame: false,
+    totalCompiles: 1,
+    totalFboAllocs: 2,
+  };
+  let framePhase = { phase: 'play', jsMs: 2.1, stage: 'fluid', resChanged: false };
+
+  const logger = createSkipLogger({
+    storage: makeMemoryStorage(),
+    now: () => clock,
+    perfNow: () => clock - 15_000,
+    flushDelayMs: 0,
+    idleFlushDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => syncState,
+    getView: () => viewState,
+    getFidelity: () => fidState,
+    getGpuMetrics: () => gpuMetrics,
+    getFramePhase: () => framePhase,
+  });
+
+  logger.onViewChange('init');
+
+  // Tick 1: baseline smooth sample
+  logger.tick();
+
+  // Skip 1: gpuBackpressure (low jsMs < 4 + shown-held)
+  clock += 100;
+  gpuMetrics = { ...gpuMetrics, gpuMs: 14.5, gpuMsP95: 14.5, gpuMsMax: 14.5, fboPasses: 48, drawCalls: 72 };
+  framePhase = { phase: 'play', jsMs: 2.2, stage: 'fluid.advect', resChanged: false };
+  syncState = {
+    ...syncState,
+    skips: 1,
+    frames: 30,
+    events: [{ first: 15, last: 15, at: clock - 15_000, kinds: ['held'], shownMs: 11.4, refreshes: 2 }],
+  };
+  logger.onSkipsChanged();
+
+  // Skip 2: cpuJs (jsMs >= 8)
+  clock += 100;
+  gpuMetrics = { ...gpuMetrics, gpuMs: 4.1 };
+  framePhase = { phase: 'drag', jsMs: 12.6, stage: 'disc.draw', resChanged: false };
+  syncState = {
+    ...syncState,
+    skips: 2,
+    frames: 45,
+    events: [
+      ...syncState.events,
+      { first: 32, last: 32, at: clock - 15_000, kinds: ['late'], handedMs: 13.8, refreshes: 1 },
+    ],
+  };
+  logger.onSkipsChanged();
+
+  // Skip 3: shaderCompile (compile count jump / compiledThisFrame)
+  clock += 100;
+  gpuMetrics = { ...gpuMetrics, gpuMs: 6.2, compiledThisFrame: true, totalCompiles: 2 };
+  framePhase = { phase: 'view', jsMs: 5.0, stage: 'shader', resChanged: false };
+  syncState = {
+    ...syncState,
+    skips: 3,
+    frames: 60,
+    events: [
+      ...syncState.events,
+      { first: 48, last: 48, at: clock - 15_000, kinds: ['late'], handedMs: 9.2, refreshes: 1 },
+    ],
+  };
+  logger.onSkipsChanged();
+
+  // Skip 4: fboAlloc (resChanged)
+  clock += 100;
+  gpuMetrics = { ...gpuMetrics, gpuMs: 5.0, compiledThisFrame: false, fboAllocThisFrame: true, totalFboAllocs: 3 };
+  framePhase = { phase: 'resize', jsMs: 5.1, stage: 'alloc', resChanged: true };
+  syncState = {
+    ...syncState,
+    skips: 4,
+    frames: 75,
+    events: [
+      ...syncState.events,
+      { first: 62, last: 62, at: clock - 15_000, kinds: ['late'], handedMs: 8.5, refreshes: 1 },
+    ],
+  };
+  logger.onSkipsChanged();
+
+  // Skip 5: displayExternal (screen)
+  clock += 100;
+  gpuMetrics = { ...gpuMetrics, fboAllocThisFrame: false };
+  framePhase = { phase: 'play', jsMs: 1.5, stage: 'present', resChanged: false };
+  syncState = {
+    ...syncState,
+    skips: 5,
+    frames: 90,
+    events: [
+      ...syncState.events,
+      { first: 80, last: 80, at: clock - 15_000, kinds: ['screen'], refreshes: 1 },
+    ],
+  };
+  logger.onSkipsChanged();
+
+  // Plus a drag-cadence-jerk anomaly -> inputCadence
+  fidState = {
+    ...fidState,
+    anomalies: [
+      { seq: 1, t: clock - 15_000, kind: 'drag-cadence-jerk', severity: 'medium', cv: 1.12, zeroFrac: 0.45, maxStepPx: 22.4, meanStepPx: 8.1, streak: 12 },
+    ],
+  };
+
+  const ep = logger.flush('manual');
+  assert.ok(ep);
+  assert.equal(ep.skipEvents.length, 5);
+  assert.equal(ep.skipEvents[0].phase, 'play');
+  assert.equal(ep.skipEvents[0].jsMs, 2.2);
+  assert.equal(ep.skipEvents[0].stage, 'fluid.advect');
+  assert.equal(ep.skipEvents[0].gpuMs, 14.5);
+  assert.equal(ep.skipEvents[0].fboPasses, 48);
+  assert.equal(ep.skipEvents[0].compiled, false);
+  assert.equal(ep.skipEvents[0].resChanged, false);
+  assert.equal(ep.skipEvents[0].tier, 1);
+
+  assert.equal(ep.skipEvents[2].compiled, true);
+  assert.equal(ep.skipEvents[3].resChanged, true);
+
+  assert.deepEqual(ep.diagnostics.skipBreakdown, {
+    cpuJs: 1,
+    shaderCompile: 1,
+    fboAlloc: 1,
+    gpuBackpressure: 1,
+    inputCadence: 1,
+    displayExternal: 1,
+  });
+
+  assert.ok(ep.gpuMetrics);
+  assert.equal(ep.gpuMetrics.gpuMsMax, 14.5);
+  assert.equal(ep.gpuMetrics.fboPassesMax, 48);
+  assert.equal(ep.gpuMetrics.drawCallsMax, 72);
+  assert.equal(ep.gpuMetrics.simRes, 192);
+  assert.equal(ep.gpuMetrics.dyeRes, 512);
+  assert.equal(ep.gpuMetrics.childActive, true);
+  assert.equal(ep.gpuMetrics.childRes, 256);
+  assert.equal(ep.gpuMetrics.cuspCount, 2);
+  assert.equal(ep.gpuMetrics.bloomLevels, 3);
+  assert.equal(ep.gpuMetrics.shutTaps, 6);
+  assert.equal(ep.gpuMetrics.compilesInEpisode, 1);
+  assert.equal(ep.gpuMetrics.fboAllocsInEpisode, 1);
+  assert.equal(ep.gpuMetrics.renderW, 1280);
+  assert.equal(ep.gpuMetrics.renderH, 960);
+
+  assert.equal(ep.anomalies.length, 1);
+  assert.equal(ep.anomalies[0].kind, 'drag-cadence-jerk');
+  assert.equal(ep.anomalies[0].cv, 1.12);
+  assert.equal(ep.anomalies[0].zeroFrac, 0.45);
+  assert.equal(ep.anomalies[0].streak, 12);
+
+  // Episode 2: 0 skips + 1 drag-cadence-jerk anomaly still triggers anomaly flush and shows up in summarizeSkipReports
+  clock += 500;
+  gpuMetrics = { ...gpuMetrics, gpuMs: 3.1, compiledThisFrame: false, fboAllocThisFrame: false };
+  syncState = { ...syncState, frames: 120 };
+  fidState = {
+    ...fidState,
+    anomalies: [
+      ...fidState.anomalies,
+      { seq: 2, t: clock - 15_000, kind: 'drag-cadence-jerk', severity: 'medium', cv: 0.92, zeroFrac: 0.35, maxStepPx: 18, meanStepPx: 6.2, streak: 10 },
+    ],
+  };
+  const ep2 = logger.flush('manual');
+  assert.ok(ep2);
+  assert.equal(ep2.skips, 0);
+  assert.equal(ep2.gpuMetrics.compilesInEpisode, 0);
+  assert.equal(ep2.gpuMetrics.fboAllocsInEpisode, 0);
+  assert.equal(ep2.diagnostics.skipBreakdown.inputCadence, 1);
+
+  const sum = logger.summary();
+  assert.equal(sum.totalSkips, 5);
+  assert.equal(sum.totalDragCadenceJerks, 2);
+  assert.equal(sum.anomalyKinds['drag-cadence-jerk'], 2);
+  assert.equal(sum.skipBreakdown.inputCadence, 2);
+  assert.equal(sum.skipBreakdown.gpuBackpressure, 1);
+  assert.equal(sum.byView[0].dragCadenceJerks, 2);
+
+  logger.close();
+});
+
+test('perf.js totalCount, lastFrame, and gpuStats report frame metrics without hot allocations', () => {
+  let t = 1000;
+  const p = createPerf({ ring: 8, now: () => t });
+  const sFluid = p.registerStage('fluidStep');
+  p.beginFrame(16.67);
+  p.startSpan(sFluid);
+  t += 3.5;
+  p.endSpan(sFluid);
+  p.addCount('fboPasses', 18);
+  p.addCount('drawCalls', 25);
+  p.endFrame({ handoverMs: 1.1, gpuTotalMs: 5.5 });
+
+  p.beginFrame(33.34);
+  p.startSpan(sFluid);
+  t += 2.0;
+  p.endSpan(sFluid);
+  p.addCount('fboPasses', 22);
+  p.addCount('drawCalls', 30);
+  p.endFrame({ handoverMs: 1.4, gpuTotalMs: 7.5 });
+
+  assert.equal(p.totalCount('fboPasses'), 40);
+  assert.equal(p.totalCount('missing'), 0);
+  const last = p.lastFrame();
+  assert.equal(last.topStage, 'fluidStep');
+  assert.equal(last.topStageMs, 2.0);
+  assert.equal(last.fboPasses, 22);
+  assert.equal(last.drawCalls, 30);
+  assert.equal(last.gpuTotalMs, 7.5);
+  const gs = p.gpuStats();
+  assert.equal(gs.n, 2);
+  assert.equal(gs.max, 7.5);
 });

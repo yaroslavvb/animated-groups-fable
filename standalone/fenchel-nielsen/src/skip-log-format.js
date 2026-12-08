@@ -237,13 +237,43 @@ export function summarizeSkipReports(reports) {
   const list = Array.isArray(reports) ? reports : [];
   const groups = new Map();
   let totalSkips = 0;
+  let totalDragCadenceJerks = 0;
+  const anomalyKinds = {};
+  const skipBreakdown = {
+    cpuJs: 0,
+    shaderCompile: 0,
+    fboAlloc: 0,
+    gpuBackpressure: 0,
+    inputCadence: 0,
+    displayExternal: 0,
+  };
   for (const r of list) {
-    if (!r || !(r.skips > 0)) continue;
-    totalSkips += r.skips;
+    if (!r) continue;
+    const skips = Number(r.skips) || 0;
+    let rJerks = 0;
+    if (Array.isArray(r.anomalies)) {
+      for (const an of r.anomalies) {
+        if (!an || !an.kind) continue;
+        anomalyKinds[an.kind] = (anomalyKinds[an.kind] || 0) + 1;
+        if (an.kind === 'drag-cadence-jerk') rJerks += 1;
+      }
+    }
+    const rSb = (r.diagnostics && r.diagnostics.skipBreakdown) || r.skipBreakdown || null;
+    if (rSb && typeof rSb === 'object') {
+      for (const k of Object.keys(skipBreakdown)) {
+        skipBreakdown[k] += Number(rSb[k]) || 0;
+      }
+      if (rJerks === 0 && (Number(rSb.inputCadence) || 0) > 0) {
+        rJerks = Number(rSb.inputCadence) || 0;
+      }
+    }
+    totalDragCadenceJerks += rJerks;
+    if (!(skips > 0) && !(rJerks > 0)) continue;
+    totalSkips += skips;
     const sig = r.sig || '?';
     const print = r.print || '?';
     const chart = r.chart || '?';
-    const dev = (r.device && r.device.deviceClass) || r.deviceClass || 'unknown';
+    const dev = (r.device && (r.device.gpuClass || r.device.deviceClass)) || r.deviceClass || 'unknown';
     const key = `${sig}|${print}|${chart}|${dev}`;
     let g = groups.get(key);
     if (!g) {
@@ -254,15 +284,26 @@ export function summarizeSkipReports(reports) {
         chart,
         deviceClass: dev,
         skips: 0,
+        dragCadenceJerks: 0,
         episodes: 0,
         maxHandoverMs: 0,
         actions: {},
         causes: {},
+        anomalyKinds: {},
+        skipBreakdown: {
+          cpuJs: 0,
+          shaderCompile: 0,
+          fboAlloc: 0,
+          gpuBackpressure: 0,
+          inputCadence: 0,
+          displayExternal: 0,
+        },
         lastTs: 0,
       };
       groups.set(key, g);
     }
-    g.skips += r.skips;
+    g.skips += skips;
+    g.dragCadenceJerks += rJerks;
     g.episodes++;
     const hm = Number(r.handoverMaxMs ?? r.maxHandoverMs ?? 0);
     if (Number.isFinite(hm) && hm > g.maxHandoverMs) g.maxHandoverMs = hm;
@@ -275,10 +316,25 @@ export function summarizeSkipReports(reports) {
         g.causes[k] = (g.causes[k] || 0) + (Number(v) || 0);
       }
     }
+    if (Array.isArray(r.anomalies)) {
+      for (const an of r.anomalies) {
+        if (an && an.kind) g.anomalyKinds[an.kind] = (g.anomalyKinds[an.kind] || 0) + 1;
+      }
+    }
+    if (rSb && typeof rSb === 'object') {
+      for (const k of Object.keys(g.skipBreakdown)) {
+        g.skipBreakdown[k] += Number(rSb[k]) || 0;
+      }
+    }
   }
-  const byView = [...groups.values()].sort((a, b) => b.skips - a.skips || b.episodes - a.episodes);
+  const byView = [...groups.values()].sort(
+    (a, b) => b.skips - a.skips || b.dragCadenceJerks - a.dragCadenceJerks || b.episodes - a.episodes
+  );
   return {
     totalSkips,
+    totalDragCadenceJerks,
+    anomalyKinds,
+    skipBreakdown,
     episodes: list.length,
     byView,
   };
@@ -287,8 +343,12 @@ export function summarizeSkipReports(reports) {
 export function shortGpuLabel(gpu) {
   const raw = String(gpu || '').trim();
   if (!raw) return '';
-  const angleM = /^ANGLE\s*\([^,]+,\s*(?:ANGLE\s+Metal\s+Renderer:\s*)?([^,)]+)/i.exec(raw);
-  const clean = angleM ? angleM[1].trim() : raw;
+  let clean = raw;
+  const angleStart = /^ANGLE\s*\([^,]+,\s*(?:ANGLE\s+Metal\s+Renderer:\s*)?/i.exec(raw);
+  if (angleStart) {
+    clean = raw.slice(angleStart[0].length).replace(/\)\s*$/, '').trim();
+    clean = clean.replace(/,\s*(?:Direct3D|D3D|OpenGL|Vulkan|Metal|SwiftShader|Unspecified).*$/i, '').trim();
+  }
   return clean.replace(/^Apple\s+/i, '').slice(0, 36);
 }
 
@@ -309,16 +369,18 @@ export function collectDeviceInfo(deps = {}, uaHints = null) {
   }
   let deviceClass = formFactor;
   if (typeof deps.getDeviceClass === 'function') {
-    deviceClass = deps.getDeviceClass() || deviceClass;
+    try { deviceClass = deps.getDeviceClass() || deviceClass; } catch { /* ignore */ }
   }
   let gpu = '';
   if (typeof deps.getGpuRenderer === 'function') {
     try { gpu = deps.getGpuRenderer() || ''; } catch { gpu = ''; }
   }
-  const gpuShort = shortGpuLabel(gpu);
+  const gpuStr = String(gpu).slice(0, 120);
+  const gpuShort = shortGpuLabel(gpuStr);
   const autoName = [parsed.model || parsed.os, parsed.browser, gpuShort].filter(Boolean).join(' · ').slice(0, 96);
   return {
     deviceClass,
+    gpuClass: deviceClass,
     formFactor,
     os: parsed.os,
     browser: parsed.browser,
@@ -328,7 +390,9 @@ export function collectDeviceInfo(deps = {}, uaHints = null) {
     dpr,
     vp: `${w}x${h}`,
     touch,
-    gpu: String(gpu).slice(0, 120),
+    gpu: gpuStr,
+    gpuRenderer: gpuStr,
+    gpuLabel: gpuShort,
   };
 }
 
@@ -415,7 +479,18 @@ export function compactReportForStorage(entry) {
     actions: Array.isArray(entry.actions) ? entry.actions.slice(0, 6) : [],
     causes: entry.causes || {},
     slowNotes: Array.isArray(entry.slowNotes) ? entry.slowNotes.slice(0, 3) : [],
-    device: entry.device ? { deviceClass: entry.device.deviceClass || 'unknown' } : { deviceClass: 'unknown' },
+    ...(entry.buildId ? { buildId: entry.buildId } : {}),
+    ...(entry.gpuMetrics ? { gpuMetrics: entry.gpuMetrics } : {}),
+    ...(entry.diagnostics?.skipBreakdown ? { skipBreakdown: entry.diagnostics.skipBreakdown } : {}),
+    ...(Array.isArray(entry.anomalies) && entry.anomalies.length
+      ? { anomalies: entry.anomalies.slice(0, 8).map((a) => ({ kind: a.kind, severity: a.severity, tRelMs: a.tRelMs })) }
+      : {}),
+    device: entry.device
+      ? {
+          deviceClass: entry.device.deviceClass || 'unknown',
+          ...(entry.device.gpuClass ? { gpuClass: entry.device.gpuClass } : {}),
+        }
+      : { deviceClass: 'unknown' },
   };
 }
 
@@ -542,18 +617,70 @@ export function createSlowNotesCollector(maxNotes = MAX_SLOW_NOTES) {
   return { slowNotes, addSlowNote };
 }
 
-export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStartMs, episodeStartPerfMs, addSlowNote) {
+function firstFinite(...vals) {
+  for (let i = 0; i < vals.length; i++) {
+    if (vals[i] !== null && vals[i] !== undefined && typeof vals[i] !== 'boolean' && Number.isFinite(Number(vals[i]))) {
+      return Number(vals[i]);
+    }
+  }
+  return NaN;
+}
+
+function matchesSlowFrame(ev, newSlowFrames, episodeStartMs, episodeStartPerfMs) {
+  if (ev.cause && String(ev.cause).includes('; ')) return true;
+  if (!Array.isArray(newSlowFrames) || newSlowFrames.length === 0) return false;
+  const evFirst = typeof ev.first === 'number' ? ev.first : null;
+  const evLast = typeof ev.last === 'number' ? ev.last : evFirst;
+  const evRel = ev.at !== undefined ? relMsFromEventTime(ev.at, episodeStartMs, episodeStartPerfMs) : null;
+  for (let i = 0; i < newSlowFrames.length; i++) {
+    const sf = newSlowFrames[i];
+    if (!sf) continue;
+    if (evFirst !== null && typeof sf.frame === 'number') {
+      if (sf.frame >= evFirst - 2 && sf.frame <= evLast + 2) return true;
+    } else if (evRel !== null && sf.at !== undefined) {
+      const sfRel = relMsFromEventTime(sf.at, episodeStartMs, episodeStartPerfMs);
+      if (Math.abs(sfRel - evRel) <= 50) return true;
+    }
+  }
+  return false;
+}
+
+export function formatSkipEventsBatch(
+  newEvents,
+  newSlowFrames,
+  by,
+  episodeStartMs,
+  episodeStartPerfMs,
+  addSlowNote,
+  opts = {},
+) {
   const causes = {};
+  const skipBreakdown = {
+    cpuJs: 0,
+    shaderCompile: 0,
+    fboAlloc: 0,
+    gpuBackpressure: 0,
+    inputCadence: 0,
+    displayExternal: 0,
+  };
   let maxHandoverMs = 0;
   let maxShownLateMs = 0;
   let maxSlowFrameMs = 0;
   const skipEvents = [];
 
+  const ctxMap = opts && opts.skipContextMap instanceof Map ? opts.skipContextMap : null;
+  const fallbackPhase = opts && opts.fallbackPhase ? opts.fallbackPhase : null;
+  const fallbackGpu = opts && opts.fallbackGpu ? opts.fallbackGpu : null;
+  const fallbackTier = opts && Number.isFinite(opts.fallbackTier) ? Math.round(opts.fallbackTier) : null;
+  const compilesInEpisode = opts && Number.isFinite(opts.compilesInEpisode) ? opts.compilesInEpisode : 0;
+  const fboAllocsInEpisode = opts && Number.isFinite(opts.fboAllocsInEpisode) ? opts.fboAllocsInEpisode : 0;
+
   for (let i = 0; i < newEvents.length; i++) {
     const ev = newEvents[i];
     if (!ev) continue;
     const causeKey = normalizeCause(ev, by);
-    causes[causeKey] = (causes[causeKey] || 0) + (Number(ev.n) || 1);
+    const weight = Number(ev.n) || 1;
+    causes[causeKey] = (causes[causeKey] || 0) + weight;
     const hm = Number(ev.handedMs ?? ev.handoverMs ?? ev.lateMs ?? ev.ms ?? 0);
     if (Number.isFinite(hm) && hm > maxHandoverMs) maxHandoverMs = hm;
     const sm = Number(ev.shownMs ?? 0);
@@ -562,16 +689,78 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
       const semi = String(ev.cause).indexOf('; ');
       if (semi >= 0) addSlowNote(String(ev.cause).slice(semi + 2));
     }
+
+    const evCtx = ctxMap
+      ? ((typeof ev.first === 'number' ? ctxMap.get(ev.first) : null) || ctxMap.get(ev) || null)
+      : null;
+
+    const phaseRaw = (evCtx && evCtx.phase) || ev.phase || (fallbackPhase && fallbackPhase.phase) || '';
+    const phase = phaseRaw ? String(phaseRaw).slice(0, 24) : '';
+    const jsMs = firstFinite(evCtx && evCtx.jsMs, ev.jsMs, fallbackPhase && fallbackPhase.jsMs);
+    const stageRaw = (evCtx && evCtx.stage) || ev.stage || (fallbackPhase && fallbackPhase.stage) || '';
+    const stage = stageRaw ? String(stageRaw).slice(0, 48) : '';
+    const gpuMs = firstFinite(evCtx && evCtx.gpuMs, ev.gpuMs, fallbackGpu && fallbackGpu.gpuMs);
+    const fboPasses = firstFinite(evCtx && evCtx.fboPasses, ev.fboPasses, fallbackGpu && fallbackGpu.fboPasses);
+    const compiled = evCtx && evCtx.compiled !== undefined
+      ? !!evCtx.compiled
+      : (ev.compiled !== undefined
+        ? !!ev.compiled
+        : (ev.compiledThisFrame !== undefined
+          ? !!ev.compiledThisFrame
+          : (fallbackGpu && fallbackGpu.compiledThisFrame !== undefined ? !!fallbackGpu.compiledThisFrame : undefined)));
+    const fboAlloc = evCtx && evCtx.fboAlloc !== undefined
+      ? !!evCtx.fboAlloc
+      : (ev.fboAlloc !== undefined
+        ? !!ev.fboAlloc
+        : (ev.fboAllocThisFrame !== undefined
+          ? !!ev.fboAllocThisFrame
+          : (fallbackGpu && fallbackGpu.fboAllocThisFrame !== undefined ? !!fallbackGpu.fboAllocThisFrame : undefined)));
+    const resChanged = evCtx && evCtx.resChanged !== undefined
+      ? !!evCtx.resChanged
+      : (ev.resChanged !== undefined
+        ? !!ev.resChanged
+        : (fallbackPhase && fallbackPhase.resChanged !== undefined ? !!fallbackPhase.resChanged : undefined));
+    const tier = firstFinite(evCtx && evCtx.tier, ev.tier, fallbackTier);
+
+    const kindsArr = Array.isArray(ev.kinds) ? ev.kinds : null;
+    const isScreen = causeKey === 'screen' || !!(kindsArr && kindsArr.includes('screen'));
+    const isCompileJump = !evCtx && compiled !== true && compilesInEpisode > 0 && i === 0;
+    const isFboJump = !evCtx && fboAlloc !== true && fboAllocsInEpisode > 0 && i === 0;
+    const slowMatch = matchesSlowFrame(ev, newSlowFrames, episodeStartMs, episodeStartPerfMs);
+    const isHeldOrLate = causeKey === 'shown-held' || causeKey === 'shown-lost' || causeKey === 'handover' || causeKey === 'clock'
+      || !!(kindsArr && (kindsArr.includes('held') || kindsArr.includes('late')));
+
+    if (isScreen) {
+      skipBreakdown.displayExternal += weight;
+    } else if (compiled === true || isCompileJump) {
+      skipBreakdown.shaderCompile += weight;
+    } else if (resChanged === true || fboAlloc === true || isFboJump) {
+      skipBreakdown.fboAlloc += weight;
+    } else if ((Number.isFinite(jsMs) && jsMs >= 8) || slowMatch) {
+      skipBreakdown.cpuJs += weight;
+    } else if (Number.isFinite(jsMs) && jsMs < 4 && isHeldOrLate) {
+      skipBreakdown.gpuBackpressure += weight;
+    }
+
     if (skipEvents.length < MAX_SKIP_EVENTS) {
-      skipEvents.push({
+      const formatted = {
         tRelMs: relMsFromEventTime(ev.at, episodeStartMs, episodeStartPerfMs),
-        kinds: Array.isArray(ev.kinds) ? ev.kinds.slice(0, 4) : [causeKey],
+        kinds: kindsArr ? kindsArr.slice(0, 4) : [causeKey],
         handedMs: round2(hm),
         shownMs: round2(sm),
         clockMs: round2(Number(ev.clockMs) || 0),
         refreshes: Number(ev.refreshes) || 1,
         cause: ev.cause ? String(ev.cause).slice(0, 140) : causeKey,
-      });
+      };
+      if (phase) formatted.phase = phase;
+      if (Number.isFinite(jsMs)) formatted.jsMs = round2(jsMs);
+      if (stage) formatted.stage = stage;
+      if (Number.isFinite(gpuMs)) formatted.gpuMs = round2(gpuMs);
+      if (Number.isFinite(fboPasses)) formatted.fboPasses = Math.round(fboPasses);
+      if (compiled !== undefined) formatted.compiled = compiled;
+      if (resChanged !== undefined) formatted.resChanged = resChanged;
+      if (Number.isFinite(tier)) formatted.tier = Math.round(tier);
+      skipEvents.push(formatted);
     }
   }
 
@@ -582,7 +771,7 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
     if (Number.isFinite(sms) && sms > maxSlowFrameMs) maxSlowFrameMs = sms;
   }
 
-  return { causes, maxHandoverMs, maxShownLateMs, maxSlowFrameMs, skipEvents };
+  return { causes, skipBreakdown, maxHandoverMs, maxShownLateMs, maxSlowFrameMs, skipEvents };
 }
 
 export function formatPopAndNearMissBatch(
@@ -676,13 +865,22 @@ export function formatAnomaliesBatch(newAnomsRaw, tierEventsOut, durationMsNow, 
     const an = newAnomsRaw[i];
     if (!an) continue;
     const tRelMs = relMsFromEventTime(an.t, episodeStartMs, episodeStartPerfMs);
-    anomaliesOut.push({
+    const kind = String(an.kind || 'anomaly').slice(0, 48);
+    const entry = {
       ...an,
       tRelMs,
       ts: Math.round(episodeStartMs + tRelMs),
-      kind: String(an.kind || 'anomaly').slice(0, 48),
+      kind,
       severity: String(an.severity || 'medium').slice(0, 16),
-    });
+    };
+    if (kind === 'drag-cadence-jerk') {
+      if (Number.isFinite(Number(an.cv))) entry.cv = round3(Number(an.cv));
+      if (Number.isFinite(Number(an.zeroFrac))) entry.zeroFrac = round3(Number(an.zeroFrac));
+      if (Number.isFinite(Number(an.maxStepPx))) entry.maxStepPx = round1(Number(an.maxStepPx));
+      if (Number.isFinite(Number(an.meanStepPx))) entry.meanStepPx = round1(Number(an.meanStepPx));
+      if (Number.isFinite(Number(an.streak))) entry.streak = Math.round(Number(an.streak));
+    }
+    anomaliesOut.push(entry);
   }
   if (tierEventsOut.length >= 4 && durationMsNow <= 6000 && anomaliesOut.length < MAX_ANOMALIES && !anomaliesOut.some((a) => a.kind === 'drs-thrash')) {
     anomaliesOut.push({
@@ -721,6 +919,8 @@ export function formatFidelityAndDiagnostics({
   episodeMaxLongTaskMs,
   episodeJsErrors,
   addSlowNote,
+  skipBreakdown: rawSkipBreakdown,
+  gpuMetrics: rawGpuMetrics,
 }) {
   const fidGhost = fid && fid.ghost ? fid.ghost : null;
   const useGhost = (gw && gw.samples > 0) ? gw : fidGhost;
@@ -825,6 +1025,20 @@ export function formatFidelityAndDiagnostics({
   const pacerDiv = pacer && Number.isFinite(pacer.div) ? Math.round(pacer.div) : 1;
   const drawHz = pacer && Number.isFinite(pacer.drawHz) ? round1(pacer.drawHz) : (st.drawHz ? round1(st.drawHz) : 60);
 
+  const skipBreakdown = {
+    cpuJs: Number(rawSkipBreakdown?.cpuJs) || 0,
+    shaderCompile: Number(rawSkipBreakdown?.shaderCompile) || 0,
+    fboAlloc: Number(rawSkipBreakdown?.fboAlloc) || 0,
+    gpuBackpressure: Number(rawSkipBreakdown?.gpuBackpressure) || 0,
+    inputCadence: Number(rawSkipBreakdown?.inputCadence) || 0,
+    displayExternal: Number(rawSkipBreakdown?.displayExternal) || 0,
+  };
+  for (let i = 0; i < anomaliesOut.length; i++) {
+    if (anomaliesOut[i] && anomaliesOut[i].kind === 'drag-cadence-jerk') {
+      skipBreakdown.inputCadence += 1;
+    }
+  }
+
   const diagnostics = {
     govMode: gov && gov.mode ? String(gov.mode) : '',
     govReason: gov && gov.reason ? String(gov.reason) : '',
@@ -836,6 +1050,8 @@ export function formatFidelityAndDiagnostics({
     longTasks: episodeLongTasks,
     maxLongTaskMs: round1(episodeMaxLongTaskMs),
     jsErrors: episodeJsErrors,
+    skipBreakdown,
+    ...(rawGpuMetrics ? { gpuMetrics: rawGpuMetrics } : {}),
   };
 
   return {

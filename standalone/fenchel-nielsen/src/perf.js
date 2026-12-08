@@ -143,6 +143,7 @@ export function createPerf({
   const countByName = new Map();
   const countNamesList = [];
   const countCols = [];
+  const countTotal = [];
 
   // Preallocated scratch buffer for sorting in summary() & 1px GL readback buffer
   const scratch = new Float64Array(CAP);
@@ -205,6 +206,7 @@ export function createPerf({
     countByName.set(key, id);
     countNamesList.push(key);
     countCols.push(new Float64Array(CAP));
+    countTotal.push(0);
     return id;
   }
 
@@ -347,8 +349,17 @@ export function createPerf({
     const id = registerCount(name);
     if (!open) return 0;
     const d = Number(delta);
-    if (Number.isFinite(d)) countCols[id][curSlot] += d;
+    if (Number.isFinite(d)) {
+      countCols[id][curSlot] += d;
+      countTotal[id] += d;
+    }
     return countCols[id][curSlot];
+  }
+
+  /** Return cumulative total recorded via addCount for a counter name. */
+  function totalCount(name) {
+    const id = countByName.get(String(name));
+    return id === undefined ? 0 : countTotal[id];
   }
 
   /** Set a named per-frame counter to `val`. */
@@ -597,9 +608,55 @@ export function createPerf({
     }
     for (let i = 0; i < countCols.length; i++) {
       countCols[i].fill(0);
+      countTotal[i] = 0;
     }
     lastFlags = null;
     lastKnobs = null;
+  }
+
+  /** Lightweight snapshot of the last committed frame (called lazily on skip/flush, never in hot loop). */
+  function lastFrame() {
+    if (stored <= 0) return null;
+    const idx = (writeHead - 1 + CAP) % CAP;
+    let topStage = '';
+    let topStageMs = 0;
+    for (let s = 0; s < stageNamesList.length; s++) {
+      const ms = stageMsCols[s][idx];
+      if (ms > topStageMs) {
+        topStageMs = ms;
+        topStage = stageNamesList[s];
+      }
+    }
+    const fboId = countByName.get('fboPasses');
+    const drawId = countByName.get('drawCalls');
+    return {
+      frame: frameSerial[idx],
+      tRaf: frameTRaf[idx],
+      scriptTotalMs: frameScriptMs[idx],
+      gpuTotalMs: Number.isFinite(frameGpuMs[idx]) ? frameGpuMs[idx] : null,
+      handoverMs: Number.isFinite(frameHandoverMs[idx]) ? frameHandoverMs[idx] : null,
+      skip: !!frameSkip[idx],
+      lateKind: frameLateKind[idx],
+      cause: frameCause[idx],
+      topStage,
+      topStageMs,
+      fboPasses: fboId !== undefined ? countCols[fboId][idx] : 0,
+      drawCalls: drawId !== undefined ? countCols[drawId][idx] : 0,
+    };
+  }
+
+  /** Summarize GPU frame durations across the last `n` frames using preallocated scratch. */
+  function gpuStats(n) {
+    const { count, startIdx } = windowRange(n);
+    let gLen = 0, gSum = 0;
+    for (let k = 0; k < count; k++) {
+      const gm = frameGpuMs[(startIdx + k) % CAP];
+      if (Number.isFinite(gm)) {
+        scratch[gLen++] = gm;
+        gSum += gm;
+      }
+    }
+    return summarizeInto(scratch, gLen, gSum);
   }
 
   return {
@@ -621,9 +678,12 @@ export function createPerf({
     span,
     addCount,
     setCount,
+    totalCount,
     setMeta,
     endFrame,
     ring: getRing,
+    lastFrame,
+    gpuStats,
     summary,
     reset,
     playTrace,

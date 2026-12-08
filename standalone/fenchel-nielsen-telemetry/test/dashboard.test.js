@@ -118,10 +118,11 @@ function makeMockStore() {
       seamScore: 0.04,
       blankFrames: 0,
       viewSwitchMs: 140,
-      anomalyCount: 1,
       anomalies: [
         { tRelMs: 1300, kind: 'white-swath', severity: 'medium', whiteFrac: 0.31, flatFrac: 0.48 },
+        { tRelMs: 2100, kind: 'drag-cadence-jerk', severity: 'medium', cv: 1.05, zeroFrac: 0.38, maxStepPx: 19.2, meanStepPx: 6.4, streak: 11 },
       ],
+      anomalyCount: 2,
       tierMin: 1,
       tierMax: 2,
       tierChanges: 1,
@@ -146,7 +147,25 @@ function makeMockStore() {
       nearMissPops: [
         { tRelMs: 2800, kind: 'quality-switch', score: 0.11, thresh: 0.12, dL: 0.03, dHF: 0.05, dFine: 0.08, speedPx: 9.0, ppt: 1.95, reason: 'below-threshold' },
       ],
-      diagnostics: { longTaskCount: 1, longTaskMaxMs: 18.4, errorCount: 0, pacer: { paceHz: 60, div: 2 }, governor: { mode: 'auto', gpuClass: 'mid' } },
+      diagnostics: {
+        longTaskCount: 1,
+        longTaskMaxMs: 18.4,
+        errorCount: 0,
+        pacer: { paceHz: 60, div: 2 },
+        governor: { mode: 'auto', gpuClass: 'mid' },
+        skipBreakdown: { cpuJs: 2, shaderCompile: 0, fboAlloc: 1, gpuBackpressure: 4, inputCadence: 1, displayExternal: 0 },
+        gpuMetrics: {
+          gpuMsP50: 7.4, gpuMsP95: 14.2, gpuMsMax: 16.8, fboPassesMax: 44, drawCallsMax: 68,
+          simRes: 256, dyeRes: 512, childActive: true, childRes: 256, cuspCount: 2, bloomLevels: 3,
+          shutTaps: 6, compilesInEpisode: 0, fboAllocsInEpisode: 1, renderW: 824, renderH: 1830,
+        },
+      },
+      skipBreakdown: { cpuJs: 2, shaderCompile: 0, fboAlloc: 1, gpuBackpressure: 4, inputCadence: 1, displayExternal: 0 },
+      gpuMetrics: {
+        gpuMsP50: 7.4, gpuMsP95: 14.2, gpuMsMax: 16.8, fboPassesMax: 44, drawCallsMax: 68,
+        simRes: 256, dyeRes: 512, childActive: true, childRes: 256, cuspCount: 2, bloomLevels: 3,
+        shutTaps: 6, compilesInEpisode: 0, fboAllocsInEpisode: 1, renderW: 824, renderH: 1830,
+      },
       by: 'shown',
       fps: 56.2,
       hz: 120,
@@ -174,8 +193,8 @@ function makeMockStore() {
         { name: 'commit', ms: 1.1 },
       ],
       skipEvents: [
-        { tRelMs: 1420, kinds: ['shown-held'], handedMs: 6.4, shownMs: 19.8, clockMs: 16.7, refreshes: 2, cause: 'shown-held' },
-        { tRelMs: 3180, kinds: ['shown-lost'], handedMs: 14.6, shownMs: 22.8, clockMs: 33.4, refreshes: 2, cause: 'shown-lost' },
+        { tRelMs: 1420, kinds: ['shown-held'], handedMs: 6.4, shownMs: 19.8, clockMs: 16.7, refreshes: 2, cause: 'shown-held', phase: 'play', jsMs: 2.1, stage: 'fluid.advect', gpuMs: 14.2, fboPasses: 44, compiled: false, resChanged: false, tier: 2 },
+        { tRelMs: 3180, kinds: ['shown-lost'], handedMs: 14.6, shownMs: 22.8, clockMs: 33.4, refreshes: 2, cause: 'shown-lost', phase: 'drag', jsMs: 11.4, stage: 'fluid.step', gpuMs: 9.8, fboPasses: 38, compiled: false, resChanged: true, tier: 2 },
       ],
       trace: [
         { op: 'drag', t: 900, dt: 480, x0: 0.42, y0: 0.51, x1: 0.68, y1: 0.34, flick: true },
@@ -412,6 +431,7 @@ function makeMockStore() {
     const sig = (qs.get('sig') || '').toLowerCase();
     const print = qs.get('print') || '';
     const action = qs.get('action') || '';
+    const buildId = qs.get('buildId') || '';
     const onlySkips = qs.get('onlySkips') === '1';
     const onlyPops = qs.get('onlyPops') === '1';
     const onlyTierChanges = qs.get('onlyTierChanges') === '1';
@@ -431,6 +451,7 @@ function makeMockStore() {
       if (sig && !ep.sig.toLowerCase().includes(sig)) return false;
       if (print && ep.print !== print) return false;
       if (action && ep.primaryAction !== action && !(ep.actions || []).includes(action)) return false;
+      if (buildId && (ep.buildId || '') !== buildId) return false;
       if (onlySkips && !(ep.skips > 0)) return false;
       if (onlyPops && !((ep.pops || 0) > 0)) return false;
       if (onlyTierChanges && !((ep.tierChanges || 0) > 0)) return false;
@@ -465,6 +486,45 @@ function makeMockStore() {
     const severeGhostEpisodes = list.filter((e) => (e.ghostMax || 0) >= 0.70).length;
     const anomalyEpisodes = list.filter((e) => (e.anomalyCount || 0) > 0 || (e.blankFrames || 0) > 0).length;
     const totalAnomalies = list.reduce((a, e) => a + (e.anomalyCount || 0), 0);
+    const skipBreakdown = { cpuJs: 0, shaderCompile: 0, fboAlloc: 0, gpuBackpressure: 0, inputCadence: 0, displayExternal: 0 };
+    const byBuildMap = new Map();
+    const gpuHotspots = [];
+    for (const ep of list) {
+      const sb = ep.skipBreakdown || ep.diagnostics?.skipBreakdown;
+      if (sb) {
+        for (const k of Object.keys(skipBreakdown)) skipBreakdown[k] += Number(sb[k] || 0);
+      }
+      const bk = ep.buildId || 'untagged';
+      if (!byBuildMap.has(bk)) {
+        byBuildMap.set(bk, { buildId: bk, episodes: 0, skips: 0, pops: 0, frames: 0, skipRatePer1kFrames: 0, popRatePer1kFrames: 0, gpuMsP95Max: 0, maxDelayMs: 0, lastTs: 0 });
+      }
+      const bg = byBuildMap.get(bk);
+      bg.episodes += 1;
+      bg.skips += ep.skips;
+      bg.pops += ep.pops || 0;
+      bg.frames += ep.frames;
+      bg.skipRatePer1kFrames = bg.frames > 0 ? (bg.skips / bg.frames) * 1000 : 0;
+      bg.popRatePer1kFrames = bg.frames > 0 ? (bg.pops / bg.frames) * 1000 : 0;
+      bg.maxDelayMs = Math.max(bg.maxDelayMs, ep.maxDelayMs);
+      bg.lastTs = Math.max(bg.lastTs, ep.ts);
+      if (ep.gpuMetrics) {
+        bg.gpuMsP95Max = Math.max(bg.gpuMsP95Max, ep.gpuMetrics.gpuMsP95 || 0);
+        gpuHotspots.push({
+          deviceId: ep.deviceId, deviceLabel: ep.deviceLabel, sig: ep.sig, print: ep.print, chart: ep.chart,
+          gpuMsP95: ep.gpuMetrics.gpuMsP95, gpuMsMax: ep.gpuMetrics.gpuMsMax,
+          fboPassesMax: ep.gpuMetrics.fboPassesMax, drawCallsMax: ep.gpuMetrics.drawCallsMax,
+          compiles: ep.gpuMetrics.compilesInEpisode || 0, fboAllocs: ep.gpuMetrics.fboAllocsInEpisode || 0,
+          sampleEpisodeId: ep.id,
+        });
+      }
+    }
+    const availMap = new Map();
+    for (const ep of episodes) {
+      if (!ep.buildId) continue;
+      if (!availMap.has(ep.buildId)) availMap.set(ep.buildId, { buildId: ep.buildId, episodes: 0, skips: 0, pops: 0, lastTs: 0 });
+      const ab = availMap.get(ep.buildId);
+      ab.episodes += 1; ab.skips += ep.skips; ab.pops += ep.pops || 0; ab.lastTs = Math.max(ab.lastTs, ep.ts);
+    }
     const totalBlankFrames = list.reduce((a, e) => a + (e.blankFrames || 0), 0);
     const maxGhostScore = Math.max(0, ...list.map((e) => e.ghostMax || 0));
     const maxGhostStepPx = Math.max(0, ...list.map((e) => e.ghostStepPx || 0));
@@ -529,7 +589,9 @@ function makeMockStore() {
           primaryAction: ep.primaryAction, deviceId: ep.deviceId, deviceLabel: ep.deviceLabel, deviceClass: ep.deviceClass,
           episodes: 0, skippedEpisodes: 0, smoothEpisodes: 0, skips: 0, pops: 0, tierChanges: 0, maxPopScore: 0, worstPpt: null, frames: 0,
           skipRatePer1kFrames: 0, avgFps: ep.fps, maxHandoverMs: 0, maxWorkMs: 0, maxIntervalMs: 0, maxShownLateMs: 0, maxDelayMs: 0,
+          gpuMsP95: ep.gpuMetrics?.gpuMsP95 || 0, fboPassesMax: ep.gpuMetrics?.fboPassesMax || 0, drawCallsMax: ep.gpuMetrics?.drawCallsMax || 0,
           topStages: ep.topStages, causes: ep.causes, slowNotes: ep.slowNotes, lastTs: ep.ts,
+          anomalyKinds: (ep.anomalies || []).reduce((acc, a) => { if (a?.kind) acc[a.kind] = (acc[a.kind] || 0) + 1; return acc; }, {}),
           sampleEpisodeId: ep.id, sampleStartHash: ep.startUrlHash, sampleHost: ep.host, sampleApp: ep.app, reproUrls: ep.reproUrls,
         });
       }
@@ -622,6 +684,7 @@ function makeMockStore() {
         maxGhostScore,
         maxGhostStepPx,
         anomalyKinds,
+        skipBreakdown,
         worstPpt,
         totalFrames,
         skipRatePer1kFrames,
@@ -635,6 +698,10 @@ function makeMockStore() {
         activeSessions: sesMap.size,
       },
       timeline,
+      skipBreakdown,
+      gpuHotspots,
+      byBuildId: [...byBuildMap.values()],
+      availableBuilds: [...availMap.values()],
       byCombo: [...byComboMap.values()].sort((a, b) => b.skips - a.skips || b.maxDelayMs - a.maxDelayMs),
       byAction: [...byActionMap.values()].sort((a, b) => b.skips - a.skips),
       byPrint: [...byPrintMap.values()].sort((a, b) => b.skips - a.skips),
@@ -874,10 +941,16 @@ async function run() {
     assert.equal(await page.textContent('#kpi-quality'), '1 shifts');
     assert.equal(await page.textContent('#kpi-ops'), '4');
     assert.ok((await page.textContent('#kpi-ghost')).includes('0.78 (severe)'));
-    assert.equal(await page.textContent('#kpi-anomalies'), '1');
+    assert.equal(await page.textContent('#kpi-anomalies'), '2');
     assert.ok((await page.textContent('#kpi-swipes')).includes('2 (2 fl)'));
     assert.ok((await page.textContent('#kpi-delay')).includes('33.4 ms'));
     assert.ok((await page.textContent('#kpi-devices')).includes('3 dev'));
+
+    // Verify Skip Root-Cause Breakdown panel renders all 6 causes
+    assert.equal(await page.textContent('#skip-breakdown-total'), '8 classified');
+    assert.ok((await page.textContent('[data-root-cause="gpuBackpressure"]')).includes('4'));
+    assert.ok((await page.textContent('[data-root-cause="cpuJs"]')).includes('2'));
+    assert.ok((await page.textContent('[data-root-cause="inputCadence"]')).includes('1'));
 
     // 2. Verify timeline rendered buckets & delay path
     const bucketCount = await page.locator('#timeline-svg .timeline-bucket').count();
@@ -904,7 +977,9 @@ async function run() {
 
     await page.click('[data-tab="breakdowns"]');
     await page.waitForSelector('#tab-panel-breakdowns .breakdowns-grid');
-    assert.equal(await page.locator('#tab-panel-breakdowns table').count(), 4);
+    assert.equal(await page.locator('#tab-panel-breakdowns table').count(), 6);
+    assert.ok((await page.textContent('#tab-panel-breakdowns')).includes('By Build SHA'));
+    assert.ok((await page.textContent('#tab-panel-breakdowns')).includes('Top GPU Hotspots'));
 
     // Switch back to Hotspots
     await page.click('[data-tab="hotspots"]');
@@ -932,6 +1007,10 @@ async function run() {
     assert.ok((await page.textContent('#inspector-body')).includes('Scroll Ghosting (Watson Window of Visibility)'));
     assert.ok((await page.textContent('#inspector-body')).includes('Empirical Image Quality & Visual Anomalies'));
     assert.ok((await page.textContent('#inspector-body')).includes('ANOMALY (white-swath'));
+    assert.ok((await page.textContent('#inspector-body')).includes('ANOMALY (drag-cadence-jerk'));
+    assert.ok((await page.textContent('#inspector-body')).includes('GPU Metrics & Skip Root-Cause'));
+    assert.ok((await page.textContent('#inspector-body')).includes('44 / 68'));
+    assert.ok((await page.textContent('#inspector-body')).includes('phase=play'));
     assert.ok((await page.textContent('#inspector-subtitle')).includes('testbuild@20261207'));
 
     const inspectorShot = path.join(SCREENSHOT_DIR, 'dashboard-inspector.png');
@@ -956,8 +1035,17 @@ async function run() {
     await page.click('[data-only-skips="0"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
 
+    // 5b. Verify Build SHA filter & Operations GPU/cadence-jerk cells
+    await page.selectOption('#filter-build', 'testbuild@20261207');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
+    await page.waitForSelector('[data-clear-chip="buildId"]');
+    await page.click('[data-clear-chip="buildId"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
+
     // Verify new sort options in Operations tab
     await page.click('[data-tab="operations"]');
+    assert.ok((await page.textContent('#tab-panel-operations')).includes('cadence-jerk'));
+    assert.ok((await page.textContent('#tab-panel-operations')).includes('14.2ms · 44p'));
     await page.selectOption('#ops-sort', 'pops');
     await page.waitForFunction(() => document.querySelector('#tab-panel-operations tbody tr')?.dataset?.inspectId === '101');
     await page.selectOption('#ops-sort', 'ghost');

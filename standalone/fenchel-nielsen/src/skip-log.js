@@ -79,6 +79,8 @@ const ACTION_WINDOW_MS = 12_000;
  *  - `defaultEndpoint?`: fallback collector URL on allowlisted live hosts
  *  - `getDeviceClass?()`: optional device tier/class string
  *  - `getGpuRenderer?()`: optional WebGL GPU renderer string
+ *  - `getGpuMetrics?()`: optional GPU metrics snapshot `{ gpuMs, gpuMsP95, gpuMsMax, fboPasses, drawCalls, renderW, renderH, simRes, dyeRes, childActive, childRes, cuspCount, bloomLevels, shutTaps, compiledThisFrame, fboAllocThisFrame, totalCompiles, totalFboAllocs }`
+ *  - `getFramePhase?()`: optional frame phase snapshot `{ phase, jsMs, stage, resChanged }`
  *  - `storage?`: Storage implementation (defaults to `globalThis.localStorage`)
  *  - `send?`: custom sender `(endpoint, jsonString, entry) => void` (defaults to `sendBeacon` / `fetch`)
  *  - `now?`: epoch ms clock (defaults to `Date.now`)
@@ -225,6 +227,37 @@ export function createSkipLogger(deps = {}) {
   let episodeJsErrors = 0;
   const cleanupFns = [];
 
+  const GPU_SAMPLE_CAP = 64;
+  const epGpuSamples = new Float64Array(GPU_SAMPLE_CAP);
+  const epGpuScratch = new Float64Array(GPU_SAMPLE_CAP);
+  let epGpuCount = 0;
+  let epGpuHead = 0;
+  let epGpuMax = 0;
+  let epGpuP95Hint = 0;
+  let epFboPassesMax = 0;
+  let epDrawCallsMax = 0;
+  let epSimRes = 0;
+  let epDyeRes = 0;
+  let epChildActive = false;
+  let epChildRes = 0;
+  let epCuspCount = 0;
+  let epBloomLevels = 0;
+  let epShutTaps = 0;
+  let epRenderW = 0;
+  let epRenderH = 0;
+  let epHasGpuSample = false;
+  let epStartTotalCompiles = null;
+  let epStartTotalFboAllocs = null;
+  let epLastTotalCompiles = null;
+  let epLastTotalFboAllocs = null;
+  let epCompileHits = 0;
+  let epFboAllocHits = 0;
+  let lastCapturedTotalCompiles = null;
+  let lastCapturedTotalFboAllocs = null;
+  let lastCapturedEventFirst = -1;
+  let lastCapturedEventIdx = 0;
+  const skipContextMap = new Map();
+
   let wheelBatch = null;
   let wheelBatchTimer = null;
   let slideBatch = null;
@@ -255,14 +288,31 @@ export function createSkipLogger(deps = {}) {
     return '';
   }
 
+  function refreshDevice() {
+    cachedDevice = collectDeviceInfo(deps, uaHints);
+    return cachedDevice;
+  }
+
   function getDevice() {
-    if (!cachedDevice) cachedDevice = collectDeviceInfo(deps, uaHints);
-    else if (typeof deps.getGpuRenderer === 'function' && !cachedDevice.gpu) {
+    if (!cachedDevice) {
+      cachedDevice = collectDeviceInfo(deps, uaHints);
+    } else if (typeof deps.getGpuRenderer === 'function' && !(cachedDevice.gpuRenderer || cachedDevice.gpu)) {
       try {
         const gpu = String(deps.getGpuRenderer() || '').slice(0, 120);
         if (gpu) {
           cachedDevice.gpu = gpu;
+          cachedDevice.gpuRenderer = gpu;
           const gpuShort = shortGpuLabel(gpu);
+          cachedDevice.gpuLabel = gpuShort;
+          if (typeof deps.getDeviceClass === 'function') {
+            try {
+              const cls = deps.getDeviceClass();
+              if (cls) {
+                cachedDevice.deviceClass = cls;
+                cachedDevice.gpuClass = cls;
+              }
+            } catch { /* ignore */ }
+          }
           cachedDevice.autoName = [cachedDevice.model || cachedDevice.os, cachedDevice.browser, gpuShort].filter(Boolean).join(' · ').slice(0, 96);
         }
       } catch { /* ignore */ }
@@ -462,6 +512,131 @@ export function createSkipLogger(deps = {}) {
   function snapshotFluidStats() {
     if (typeof deps.getFluidStats !== 'function') return null;
     try { return deps.getFluidStats() || null; } catch { return null; }
+  }
+
+  function snapshotGpuMetrics() {
+    if (typeof deps.getGpuMetrics !== 'function') return null;
+    try { return deps.getGpuMetrics() || null; } catch { return null; }
+  }
+
+  function snapshotFramePhase() {
+    if (typeof deps.getFramePhase !== 'function') return null;
+    try { return deps.getFramePhase() || null; } catch { return null; }
+  }
+
+  function sampleGpuMetrics(gm = snapshotGpuMetrics()) {
+    if (!gm || typeof gm !== 'object') return null;
+    epHasGpuSample = true;
+    const gms = Number(gm.gpuMs);
+    if (Number.isFinite(gms) && gms >= 0) {
+      epGpuSamples[epGpuHead] = gms;
+      epGpuHead = (epGpuHead + 1) % GPU_SAMPLE_CAP;
+      if (epGpuCount < GPU_SAMPLE_CAP) epGpuCount++;
+      if (gms > epGpuMax) epGpuMax = gms;
+    }
+    const gMax = Number(gm.gpuMsMax);
+    if (Number.isFinite(gMax) && gMax > epGpuMax) epGpuMax = gMax;
+    const gP95 = Number(gm.gpuMsP95);
+    if (Number.isFinite(gP95) && gP95 > epGpuP95Hint) epGpuP95Hint = gP95;
+
+    const fbo = Number(gm.fboPasses);
+    if (Number.isFinite(fbo) && fbo > epFboPassesMax) epFboPassesMax = fbo;
+    const dc = Number(gm.drawCalls);
+    if (Number.isFinite(dc) && dc > epDrawCallsMax) epDrawCallsMax = dc;
+
+    if (Number.isFinite(Number(gm.simRes)) && Number(gm.simRes) > 0) epSimRes = Math.round(Number(gm.simRes));
+    if (Number.isFinite(Number(gm.dyeRes)) && Number(gm.dyeRes) > 0) epDyeRes = Math.round(Number(gm.dyeRes));
+    if (gm.childActive !== undefined) epChildActive = !!gm.childActive;
+    if (Number.isFinite(Number(gm.childRes)) && Number(gm.childRes) >= 0) epChildRes = Math.round(Number(gm.childRes));
+    if (Number.isFinite(Number(gm.cuspCount)) && Number(gm.cuspCount) >= 0) epCuspCount = Math.round(Number(gm.cuspCount));
+    if (Number.isFinite(Number(gm.bloomLevels)) && Number(gm.bloomLevels) >= 0) epBloomLevels = Math.round(Number(gm.bloomLevels));
+    if (Number.isFinite(Number(gm.shutTaps)) && Number(gm.shutTaps) >= 0) epShutTaps = Math.round(Number(gm.shutTaps));
+    if (Number.isFinite(Number(gm.renderW)) && Number(gm.renderW) > 0) epRenderW = Math.round(Number(gm.renderW));
+    if (Number.isFinite(Number(gm.renderH)) && Number(gm.renderH) > 0) epRenderH = Math.round(Number(gm.renderH));
+
+    const compHit = gm.compiledThisFrame ? (typeof gm.compiledThisFrame === 'number' ? gm.compiledThisFrame : 1) : 0;
+    if (compHit > 0) epCompileHits += compHit;
+    if (Number.isFinite(Number(gm.totalCompiles))) {
+      const tc = Math.max(0, Math.round(Number(gm.totalCompiles)));
+      if (epStartTotalCompiles === null) epStartTotalCompiles = Math.max(0, tc - compHit);
+      epLastTotalCompiles = tc;
+    }
+
+    const allocHit = gm.fboAllocThisFrame ? (typeof gm.fboAllocThisFrame === 'number' ? gm.fboAllocThisFrame : 1) : 0;
+    if (allocHit > 0) epFboAllocHits += allocHit;
+    if (Number.isFinite(Number(gm.totalFboAllocs))) {
+      const ta = Math.max(0, Math.round(Number(gm.totalFboAllocs)));
+      if (epStartTotalFboAllocs === null) epStartTotalFboAllocs = Math.max(0, ta - allocHit);
+      epLastTotalFboAllocs = ta;
+    }
+    return gm;
+  }
+
+  function summarizeGpuMetrics() {
+    if (!epHasGpuSample) return null;
+    let p50 = 0;
+    let p95 = 0;
+    if (epGpuCount > 0) {
+      for (let i = 0; i < epGpuCount; i++) epGpuScratch[i] = epGpuSamples[i];
+      const sub = epGpuScratch.subarray(0, epGpuCount);
+      sub.sort();
+      p50 = (epGpuCount & 1) ? sub[(epGpuCount - 1) >> 1] : 0.5 * (sub[(epGpuCount >> 1) - 1] + sub[epGpuCount >> 1]);
+      const p95Idx = Math.max(0, Math.min(epGpuCount - 1, Math.ceil(epGpuCount * 0.95) - 1));
+      const sampledP95 = sub[p95Idx];
+      p95 = epGpuCount >= 4 ? sampledP95 : (epGpuP95Hint > 0 ? epGpuP95Hint : sampledP95);
+    } else if (epGpuP95Hint > 0) {
+      p95 = epGpuP95Hint;
+    }
+    const hasTotalCompiles = epLastTotalCompiles !== null && epStartTotalCompiles !== null;
+    const compilesInEpisode = hasTotalCompiles
+      ? Math.max(0, epLastTotalCompiles - epStartTotalCompiles)
+      : epCompileHits;
+    const hasTotalAllocs = epLastTotalFboAllocs !== null && epStartTotalFboAllocs !== null;
+    const fboAllocsInEpisode = hasTotalAllocs
+      ? Math.max(0, epLastTotalFboAllocs - epStartTotalFboAllocs)
+      : epFboAllocHits;
+    return {
+      gpuMsP50: round2(p50),
+      gpuMsP95: round2(p95),
+      gpuMsMax: round2(epGpuMax),
+      fboPassesMax: Math.round(epFboPassesMax),
+      drawCallsMax: Math.round(epDrawCallsMax),
+      simRes: epSimRes,
+      dyeRes: epDyeRes,
+      childActive: epChildActive,
+      childRes: epChildRes,
+      cuspCount: epCuspCount,
+      bloomLevels: epBloomLevels,
+      shutTaps: epShutTaps,
+      compilesInEpisode,
+      fboAllocsInEpisode,
+      renderW: epRenderW,
+      renderH: epRenderH,
+    };
+  }
+
+  function resetGpuEpisodeStats() {
+    epGpuCount = 0;
+    epGpuHead = 0;
+    epGpuMax = 0;
+    epGpuP95Hint = 0;
+    epFboPassesMax = 0;
+    epDrawCallsMax = 0;
+    epSimRes = 0;
+    epDyeRes = 0;
+    epChildActive = false;
+    epChildRes = 0;
+    epCuspCount = 0;
+    epBloomLevels = 0;
+    epShutTaps = 0;
+    epRenderW = 0;
+    epRenderH = 0;
+    epHasGpuSample = false;
+    epStartTotalCompiles = epLastTotalCompiles;
+    epStartTotalFboAllocs = epLastTotalFboAllocs;
+    epCompileHits = 0;
+    epFboAllocHits = 0;
+    skipContextMap.clear();
   }
 
   function sampleSwipeRuntime(sw, ptNow = perfNow()) {
@@ -685,6 +860,7 @@ export function createSkipLogger(deps = {}) {
     episodeLongTasks = 0;
     episodeMaxLongTaskMs = 0;
     episodeJsErrors = 0;
+    resetGpuEpisodeStats();
   }
 
   function clearTimers() {
@@ -763,6 +939,9 @@ export function createSkipLogger(deps = {}) {
       return null;
     }
 
+    const gmFlush = sampleGpuMetrics();
+    const fpFlush = snapshotFramePhase();
+    const gpuMetricsSummary = summarizeGpuMetrics();
     const newEvents = sliceNewEvents(st.events);
     const newSlowFrames = sliceNewSlowFrames(st.slowFrames);
     const by = st.by || '';
@@ -770,11 +949,19 @@ export function createSkipLogger(deps = {}) {
     const { slowNotes, addSlowNote } = createSlowNotesCollector();
     const {
       causes,
+      skipBreakdown,
       maxHandoverMs: rawMaxHandoverMs,
       maxShownLateMs,
       maxSlowFrameMs,
       skipEvents,
-    } = formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStartMs, episodeStartPerfMs, addSlowNote);
+    } = formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStartMs, episodeStartPerfMs, addSlowNote, {
+      skipContextMap,
+      fallbackPhase: fpFlush,
+      fallbackGpu: gmFlush,
+      fallbackTier: Number.isFinite(view.tier) ? view.tier : null,
+      compilesInEpisode: gpuMetricsSummary ? gpuMetricsSummary.compilesInEpisode : 0,
+      fboAllocsInEpisode: gpuMetricsSummary ? gpuMetricsSummary.fboAllocsInEpisode : 0,
+    });
     let maxHandoverMs = rawMaxHandoverMs;
 
     const handoverUsualMs = typeof st.handoverMs === 'object' && st.handoverMs !== null
@@ -944,6 +1131,8 @@ export function createSkipLogger(deps = {}) {
       episodeMaxLongTaskMs,
       episodeJsErrors,
       addSlowNote,
+      skipBreakdown,
+      gpuMetrics: gpuMetricsSummary,
     });
 
     const traceOut = episodeTrace.slice(0, MAX_TRACE_STEPS);
@@ -1032,6 +1221,7 @@ export function createSkipLogger(deps = {}) {
       anomalies: anomaliesOut,
       fidelity: fidelitySummary,
       diagnostics,
+      ...(gpuMetricsSummary ? { gpuMetrics: gpuMetricsSummary } : {}),
       by,
       fps: Number.isFinite(fpsRaw) ? +fpsRaw.toFixed(1) : 0,
       hz: Math.round(hzRaw),
@@ -1102,13 +1292,60 @@ export function createSkipLogger(deps = {}) {
   function onSkipsChanged() {
     currentView = snapshotView();
     noteActivity();
+    const gm = sampleGpuMetrics();
+    const fp = snapshotFramePhase();
+    const compJumped = !!(gm && Number.isFinite(Number(gm.totalCompiles)) && lastCapturedTotalCompiles !== null && Number(gm.totalCompiles) > lastCapturedTotalCompiles);
+    const allocJumped = !!(gm && Number.isFinite(Number(gm.totalFboAllocs)) && lastCapturedTotalFboAllocs !== null && Number(gm.totalFboAllocs) > lastCapturedTotalFboAllocs);
+    if (gm && Number.isFinite(Number(gm.totalCompiles))) lastCapturedTotalCompiles = Number(gm.totalCompiles);
+    if (gm && Number.isFinite(Number(gm.totalFboAllocs))) lastCapturedTotalFboAllocs = Number(gm.totalFboAllocs);
+    if ((gm || fp || currentView) && typeof deps.getSync === 'function') {
+      try {
+        const st = deps.getSync();
+        const events = st && Array.isArray(st.events) ? st.events : [];
+        if (events.length > 0 && skipContextMap.size < 32) {
+          const hasSerial = events[0] && typeof events[0].first === 'number';
+          const ctxSnapshot = {
+            phase: fp && fp.phase ? String(fp.phase) : '',
+            jsMs: fp && Number.isFinite(Number(fp.jsMs)) ? Number(fp.jsMs) : undefined,
+            stage: fp && fp.stage ? String(fp.stage) : '',
+            gpuMs: gm && Number.isFinite(Number(gm.gpuMs)) ? Number(gm.gpuMs) : undefined,
+            fboPasses: gm && Number.isFinite(Number(gm.fboPasses)) ? Number(gm.fboPasses) : undefined,
+            compiled: gm ? !!(gm.compiledThisFrame || compJumped) : undefined,
+            fboAlloc: gm ? !!(gm.fboAllocThisFrame || allocJumped) : undefined,
+            resChanged: fp && fp.resChanged !== undefined ? !!fp.resChanged : undefined,
+            tier: currentView && Number.isFinite(currentView.tier) ? currentView.tier : undefined,
+          };
+          if (hasSerial) {
+            for (let i = 0; i < events.length; i++) {
+              const ev = events[i];
+              if (ev && typeof ev.first === 'number' && ev.first > lastCapturedEventFirst) {
+                lastCapturedEventFirst = ev.first;
+                if (!skipContextMap.has(ev.first)) skipContextMap.set(ev.first, ctxSnapshot);
+              }
+            }
+          } else {
+            const start = lastCapturedEventIdx <= events.length ? lastCapturedEventIdx : 0;
+            for (let i = start; i < events.length; i++) {
+              const ev = events[i];
+              if (ev && !skipContextMap.has(ev)) skipContextMap.set(ev, ctxSnapshot);
+            }
+            lastCapturedEventIdx = events.length;
+          }
+        }
+      } catch { /* ignore */ }
+    }
     scheduleFlush();
     armPeriodic();
+  }
+
+  function tick() {
+    sampleGpuMetrics();
   }
 
   function onPopsChanged() {
     currentView = snapshotView();
     noteActivity();
+    sampleGpuMetrics();
     updateEpisodeFidelityExtremes(snapshotFidelity());
     scheduleFlush();
     armPeriodic();
@@ -1117,6 +1354,7 @@ export function createSkipLogger(deps = {}) {
   function onAnomalyChanged() {
     currentView = snapshotView();
     noteActivity();
+    sampleGpuMetrics();
     scheduleFlush();
     armPeriodic();
   }
@@ -1228,6 +1466,8 @@ export function createSkipLogger(deps = {}) {
     lastReportedAnomIdx = 0;
     lastReportedAnomSeq = -1;
     lastReportedGhostSerial = -1;
+    lastCapturedEventFirst = -1;
+    lastCapturedEventIdx = 0;
     resetEpisodeWindow(safeGetAddressHash());
   }
 
@@ -1640,6 +1880,8 @@ export function createSkipLogger(deps = {}) {
     onMotionEnd,
     onViewChange,
     onSyncReset,
+    refreshDevice,
+    tick,
     flush,
     clear,
     setEndpoint,
@@ -1675,6 +1917,8 @@ export function createSkipLogger(deps = {}) {
         return out;
       },
       summary: () => summarizeSkipReports(reports),
+      refreshDevice,
+      tick,
       flush: (reason = 'manual') => flush(reason),
       mark: (note = 'user-mark') => recordMarker(note),
       clear,

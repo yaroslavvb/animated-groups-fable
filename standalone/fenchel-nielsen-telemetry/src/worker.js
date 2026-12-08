@@ -463,13 +463,21 @@ async function handleSummary(url, db, now) {
   const devRes = await db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
   const deviceRows = devRes?.results || [];
 
-  const epSql = `SELECT * FROM episodes ${filters.noDeviceWhereSql} ORDER BY ts ASC, id ASC`;
-  const epRes = await db.prepare(epSql).bind(...filters.noDeviceWhereParams).all();
-  const noDeviceRows = epRes?.results || [];
+  const epSql = `SELECT * FROM episodes ${filters.noDeviceOrBuildWhereSql} ORDER BY ts ASC, id ASC`;
+  const epRes = await db.prepare(epSql).bind(...filters.noDeviceOrBuildWhereParams).all();
+  const allScopeRows = epRes?.results || [];
+
+  const noDeviceRows = filters.buildId
+    ? allScopeRows.filter((r) => (r.build_id || '') === filters.buildId)
+    : allScopeRows;
 
   const episodeRows = filters.device
     ? noDeviceRows.filter((r) => r.device_id === filters.device)
     : noDeviceRows;
+
+  const noBuildRows = filters.device
+    ? allScopeRows.filter((r) => r.device_id === filters.device)
+    : allScopeRows;
 
   const summary = buildSummary({
     window: filters.window,
@@ -479,6 +487,7 @@ async function handleSummary(url, db, now) {
     bucketTo: filters.bucketTo,
     episodeRows,
     noDeviceEpisodeRows: noDeviceRows,
+    noBuildEpisodeRows: noBuildRows,
     deviceRows,
   });
 
@@ -618,6 +627,7 @@ async function handleExport(url, db, now) {
       print: filters.print || null,
       chart: filters.chart || null,
       action: filters.action || null,
+      buildId: filters.buildId || null,
       onlySkips: filters.onlySkips,
       bucketFrom: filters.bucketFrom,
       bucketTo: filters.bucketTo,

@@ -1278,3 +1278,173 @@ test('Schema v4: per-swipe ingest, legacy trace backfill idempotency, /api/swipe
   const afterDel = await (await callApi(worker, env, '/api/swipes')).json();
   assert.equal(afterDel.total, 0);
 });
+
+test('buildId filtering, skipBreakdown, gpuHotspots, byBuildId comparisons, and drag-cadence-jerk roundtrip', async () => {
+  const now = 1796600000000;
+  const { worker, env } = makeTestEnv(now);
+
+  const ingest = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      episodes: [
+        {
+          ts: now - 40_000,
+          buildId: '111aaaa',
+          deviceId: 'dev_pixel10',
+          deviceName: 'Pixel 10 Pro XL',
+          sig: '*432',
+          kind: 'S',
+          print: 'jets',
+          chart: 'globe',
+          frames: 200,
+          skips: 4,
+          pops: 2,
+          actions: ['drag'],
+          skipEvents: [
+            {
+              tRelMs: 320,
+              kinds: ['held'],
+              shownMs: 12.4,
+              refreshes: 2,
+              cause: 'shown-held',
+              phase: 'play',
+              jsMs: 2.1,
+              stage: 'fluid.advect',
+              gpuMs: 14.8,
+              fboPasses: 48,
+              compiled: false,
+              resChanged: false,
+              tier: 1,
+            },
+          ],
+          anomalies: [
+            { tRelMs: 500, kind: 'drag-cadence-jerk', severity: 'medium', cv: 1.08, zeroFrac: 0.4, maxStepPx: 20, meanStepPx: 7.5, streak: 11 },
+          ],
+          diagnostics: {
+            skipBreakdown: {
+              cpuJs: 1,
+              shaderCompile: 0,
+              fboAlloc: 0,
+              gpuBackpressure: 3,
+              inputCadence: 1,
+              displayExternal: 0,
+            },
+          },
+          gpuMetrics: {
+            gpuMsP50: 8.2,
+            gpuMsP95: 14.8,
+            gpuMsMax: 17.5,
+            fboPassesMax: 48,
+            drawCallsMax: 72,
+            simRes: 192,
+            dyeRes: 512,
+            childActive: true,
+            childRes: 256,
+            cuspCount: 2,
+            bloomLevels: 3,
+            shutTaps: 6,
+            compilesInEpisode: 0,
+            fboAllocsInEpisode: 1,
+            renderW: 1280,
+            renderH: 960,
+          },
+        },
+        {
+          ts: now - 10_000,
+          buildId: '222bbbb',
+          deviceId: 'dev_m5',
+          deviceName: 'Mac M5',
+          sig: '3333',
+          kind: 'H',
+          print: 'kagome',
+          chart: 'disc',
+          frames: 300,
+          skips: 1,
+          pops: 0,
+          actions: ['play'],
+          diagnostics: {
+            skipBreakdown: {
+              cpuJs: 0,
+              shaderCompile: 1,
+              fboAlloc: 0,
+              gpuBackpressure: 0,
+              inputCadence: 0,
+              displayExternal: 0,
+            },
+          },
+          gpuMetrics: {
+            gpuMsP50: 2.0,
+            gpuMsP95: 3.4,
+            gpuMsMax: 4.1,
+            fboPassesMax: 12,
+            drawCallsMax: 18,
+            simRes: 0,
+            dyeRes: 0,
+            childActive: false,
+            childRes: 0,
+            cuspCount: 0,
+            bloomLevels: 0,
+            shutTaps: 0,
+            compilesInEpisode: 1,
+            fboAllocsInEpisode: 0,
+            renderW: 1512,
+            renderH: 982,
+          },
+        },
+      ],
+    }),
+  });
+  assert.equal(ingest.status, 200);
+
+  // Unfiltered summary aggregates both builds
+  const sumAll = await (await callApi(worker, env, '/api/summary')).json();
+  assert.deepEqual(sumAll.skipBreakdown, {
+    cpuJs: 1,
+    shaderCompile: 1,
+    fboAlloc: 0,
+    gpuBackpressure: 3,
+    inputCadence: 1,
+    displayExternal: 0,
+  });
+  assert.equal(sumAll.byBuildId.length, 2);
+  assert.equal(sumAll.availableBuilds.length, 2);
+  assert.equal(sumAll.gpuHotspots.length, 2);
+  assert.equal(sumAll.gpuHotspots[0].sig, '*432');
+  assert.equal(sumAll.gpuHotspots[0].gpuMsP95, 14.8);
+  assert.equal(sumAll.gpuHotspots[0].fboPassesMax, 48);
+
+  // ?buildId=111aaaa filters summary, episodes, and agent, while keeping availableBuilds
+  const sumB1 = await (await callApi(worker, env, '/api/summary?buildId=111aaaa')).json();
+  assert.equal(sumB1.kpis.totalEpisodes, 1);
+  assert.equal(sumB1.kpis.totalSkips, 4);
+  assert.equal(sumB1.kpis.totalPops, 2);
+  assert.equal(sumB1.skipBreakdown.gpuBackpressure, 3);
+  assert.equal(sumB1.skipBreakdown.shaderCompile, 0);
+  assert.equal(sumB1.byBuildId.length, 1);
+  assert.equal(sumB1.availableBuilds.length, 2);
+
+  const epB1 = await (await callApi(worker, env, '/api/episodes?buildId=111aaaa')).json();
+  assert.equal(epB1.total, 1);
+  assert.equal(epB1.episodes[0].buildId, '111aaaa');
+  assert.equal(epB1.episodes[0].skipEvents[0].phase, 'play');
+  assert.equal(epB1.episodes[0].skipEvents[0].gpuMs, 14.8);
+  assert.equal(epB1.episodes[0].skipEvents[0].fboPasses, 48);
+  assert.equal(epB1.episodes[0].gpuMetrics.gpuMsP95, 14.8);
+  assert.equal(epB1.episodes[0].anomalies[0].kind, 'drag-cadence-jerk');
+  assert.equal(epB1.episodes[0].anomalies[0].cv, 1.08);
+  assert.equal(epB1.episodes[0].anomalies[0].streak, 11);
+
+  const agentB1 = await (await callApi(worker, env, '/api/agent?buildId=111aaaa')).json();
+  assert.equal(agentB1.filters.buildId, '111aaaa');
+  assert.equal(agentB1.kpis.totalEpisodes, 1);
+  assert.equal(agentB1.skipBreakdown.gpuBackpressure, 3);
+  assert.equal(agentB1.gpuHotspots[0].fboPassesMax, 48);
+  assert.equal(agentB1.byBuildId[0].buildId, '111aaaa');
+  assert.equal(agentB1.byBuildId[0].pops, 2);
+
+  const agentMd = await (await callApi(worker, env, '/agent.md')).text();
+  assert.match(agentMd, /Skip Breakdown:/);
+  assert.match(agentMd, /## By Build SHA/);
+  assert.match(agentMd, /## Top GPU Hotspots/);
+});
