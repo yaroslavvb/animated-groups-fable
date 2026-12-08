@@ -702,3 +702,45 @@ test('reused afterFrame endInfo object records each frame live handoverMs withou
   const got = p.ring().map((r) => Number(r.handoverMs.toFixed(1)));
   assert.deepEqual(got, handovers, 'perf ring must reflect each frame handoverMs instead of freezing on frame 0');
 });
+
+test('loop.setPaused cancels active rAF, blocks new ticks, and resumes cleanly with pacer reset', () => {
+  const h = makeHarness(1000);
+  let resets = 0;
+  let ticks = 0;
+  const lp = createFrameLoop({
+    ...h.opts,
+    pacer: {
+      step: (t) => ({ draw: true, stepSec: 1 / 60, t }),
+      div: () => 1,
+      resetCadence: () => { resets += 1; },
+    },
+    beforeFrame() { return { run: true, keepGoing: true }; },
+    afterFrame() { return { keepGoing: true }; },
+  });
+  lp.registerStage('count', () => { ticks += 1; }, { order: 1 });
+  lp.request('init');
+
+  h.stepFrame(1000);
+  h.stepFrame(1016.7);
+  assert.equal(ticks, 2);
+
+  // Pausing cancels scheduled rAF and resets cadence
+  assert.equal(lp.setPaused(true), true);
+  assert.equal(lp.isPaused(), true);
+  assert.equal(lp.isActive(), false);
+  assert.equal(resets, 1);
+
+  // Calling request while paused stays paused and steps nothing
+  lp.request('wake-attempt');
+  h.stepFrame(5000);
+  assert.equal(ticks, 2);
+  assert.equal(lp.isPaused(), true);
+
+  // Resuming resets cadence and re-arms pending animation cleanly
+  assert.equal(lp.setPaused(false), false);
+  assert.equal(lp.isPaused(), false);
+  assert.equal(resets, 2);
+  h.stepFrame(5016.7);
+  assert.equal(ticks, 3);
+  lp.close();
+});

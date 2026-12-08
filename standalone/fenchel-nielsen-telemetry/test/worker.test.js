@@ -3084,3 +3084,85 @@ test('T1.2 Hz/drawHz/pacerDiv, T1.5 wheel/motion cadence-jerk, and T1.7-T1.9 ing
   assert.ok(hdr.includes(',hz,drawHz,pacerDiv,'));
   assert.ok(hdr.endsWith(',clientIp,clientLocation'));
 });
+
+test('gpuQueueMsMax, gpuInFlightMax, gpuMetrics.source, and ui focus/hidden/idleSleep preserve SQL/JS parity and surface in reports', async () => {
+  const now = 1796700000000;
+  const { sqlite, worker, env } = makeTestEnv(now);
+
+  const epCols = sqlite.prepare('PRAGMA table_info(episodes)').all();
+  assert.ok(epCols.length <= 100, `episodes table must stay <= 100 cols, got ${epCols.length}`);
+
+  const ingest = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      episodes: [
+        {
+          ts: now - 5000,
+          sessionId: 'ses_bg_1',
+          deviceId: 'dev_m5',
+          deviceName: 'MacBook Pro M5 Max',
+          host: 'spacesheep',
+          app: 'cut',
+          sig: '24infty',
+          kind: 'H',
+          print: 'pebbles',
+          chart: 'disc',
+          mode: 'play',
+          playing: true,
+          frames: 360,
+          skips: 18,
+          fps: 55,
+          hz: 60,
+          primaryAction: 'play',
+          actions: ['play'],
+          causes: { gpu: 12, late: 2 },
+          diagnostics: {
+            ui: { mainTab: 'pattern', theme: 'dark', focused: false, hidden: false, idleSleep: true },
+            gpuMetrics: {
+              source: 'chain-gl',
+              gpuMsP50: 1.2,
+              gpuMsP95: 1.8,
+              gpuMsMax: 2.5,
+              gpuQueueMsMax: 72.9,
+              gpuInFlightMax: 3,
+              fboPassesMax: 2,
+              drawCallsMax: 3,
+              renderW: 1596,
+              renderH: 1326,
+            },
+          },
+        },
+      ],
+    }),
+  });
+  assert.equal(ingest.status, 200);
+  const { ids } = await ingest.json();
+  const epId = ids[0];
+
+  const sqlSum = await (await callApi(worker, env, '/api/summary?window=24h')).json();
+  const refSum = await (await callApi(worker, env, '/api/summary?window=24h&useSql=0')).json();
+  assert.deepEqual(sqlSum.byCombo, refSum.byCombo);
+  assert.deepEqual(sqlSum.gpuHotspots, refSum.gpuHotspots);
+  assert.equal(sqlSum.byCombo[0].gpuQueueMsMax, 72.9);
+  assert.equal(sqlSum.byCombo[0].gpuInFlightMax, 3);
+  assert.equal(sqlSum.gpuHotspots[0].gpuQueueMsMax, 72.9);
+  assert.equal(sqlSum.gpuHotspots[0].gpuInFlightMax, 3);
+
+  const det = await (await callApi(worker, env, `/api/episodes/${epId}`)).json();
+  assert.equal(det.gpuMetrics.source, 'chain-gl');
+  assert.equal(det.gpuMetrics.gpuQueueMsMax, 72.9);
+  assert.equal(det.gpuMetrics.gpuInFlightMax, 3);
+  assert.equal(det.ui.focused, false);
+  assert.equal(det.ui.idleSleep, true);
+
+  const epMd = await (await callApi(worker, env, `/api/episodes/${epId}?format=md`)).text();
+  assert.match(epMd, /source=`chain-gl`/);
+  assert.match(epMd, /queueMax=72\.9 ms \(3f\)/);
+  assert.match(epMd, /focused=`false`/);
+  assert.match(epMd, /idleSleep=`true`/);
+
+  const agentMd = await (await callApi(worker, env, '/agent.md?window=24h')).text();
+  assert.match(agentMd, /\(q=72\.9ms\/3f\)/);
+  assert.match(agentMd, /\[unfocused,idle-sleep\]/);
+});

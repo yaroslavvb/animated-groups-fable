@@ -481,6 +481,8 @@ export function createFrameLoop(initialOpts = {}) {
   let raf = 0;
   let requested = false;
   let inTick = false;
+  let paused = false;
+  let pausedWithPending = false;
   let frameCount = 0;
   let lastReason = '';
   let lastHandoverT = -1;
@@ -713,6 +715,10 @@ export function createFrameLoop(initialOpts = {}) {
   function tick(t) {
     raf = 0;
     requested = false;
+    if (paused) {
+      pausedWithPending = true;
+      return;
+    }
     inTick = true;
 
     let plan = null;
@@ -814,10 +820,44 @@ export function createFrameLoop(initialOpts = {}) {
   /** Request a coordinated animation frame on the draw-ahead loop. */
   function request(reason = '') {
     if (reason) lastReason = String(reason);
+    if (paused) {
+      pausedWithPending = true;
+      return;
+    }
     requested = true;
     if (!raf && !inTick) {
       raf = reqFrame(tick);
     }
+  }
+
+  /** Pause/resume all rAF scheduling cleanly (e.g. after unfocused idle timeout). */
+  function setPaused(on) {
+    const want = !!on;
+    if (want === paused) return paused;
+    paused = want;
+    if (paused) {
+      if (raf) {
+        canFrame(raf);
+        raf = 0;
+        pausedWithPending = true;
+      }
+      if (requested) {
+        requested = false;
+        pausedWithPending = true;
+      }
+      if (pacer && typeof pacer.resetCadence === 'function') {
+        pacer.resetCadence();
+      }
+    } else {
+      if (pacer && typeof pacer.resetCadence === 'function') {
+        pacer.resetCadence();
+      }
+      if (pausedWithPending) {
+        pausedWithPending = false;
+        request('resume');
+      }
+    }
+    return paused;
   }
 
   /** Configure hooks/dependencies on an existing loop instance (e.g. the shared singleton). */
@@ -894,6 +934,8 @@ export function createFrameLoop(initialOpts = {}) {
 
   /** Release timers, pending frame, visibility listener, and MessageChannel (important in Node tests). */
   function close() {
+    paused = false;
+    pausedWithPending = false;
     if (raf) { canFrame(raf); raf = 0; }
     requested = false;
     if (idleSlackTimer) { clearTimeout(idleSlackTimer); idleSlackTimer = 0; }
@@ -924,11 +966,14 @@ export function createFrameLoop(initialOpts = {}) {
     onPacerReset,
     resetPacer,
     bindVisibility,
-    isActive: () => !!raf || inTick,
+    setPaused,
+    isPaused: () => paused,
+    isActive: () => !paused && (!!raf || inTick),
     isInTick: () => inTick,
     lastHandover: () => ({ t: lastHandoverT, ms: lastHandoverMs }),
     stats: () => ({
       frames: frameCount,
+      paused,
       stages: stages.map((s) => s.name),
       slackPending: slackQueue.length,
       slackRuns,

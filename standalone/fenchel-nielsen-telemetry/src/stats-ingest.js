@@ -889,10 +889,14 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const gmRaw = isPlainObject(raw.gpuMetrics)
     ? raw.gpuMetrics
     : (isPlainObject(diagRaw.gpuMetrics) ? diagRaw.gpuMetrics : null);
+  const gmSource = gmRaw && gmRaw.source ? sanitizeStr(gmRaw.source, 24) : '';
   const cleanGpuMetrics = gmRaw ? {
+    ...(gmSource ? { source: gmSource } : {}),
     gpuMsP50: round2(clampNum(gmRaw.gpuMsP50 ?? gmRaw.gpuMs ?? 0, 0, 60000, 0)),
     gpuMsP95: round2(clampNum(gmRaw.gpuMsP95 ?? gmRaw.gpuMs ?? 0, 0, 60000, 0)),
     gpuMsMax: round2(clampNum(gmRaw.gpuMsMax ?? gmRaw.gpuMs ?? 0, 0, 60000, 0)),
+    gpuQueueMsMax: round2(clampNum(gmRaw.gpuQueueMsMax ?? gmRaw.gpuQueueMs ?? 0, 0, 60000, 0)),
+    gpuInFlightMax: clampInt(gmRaw.gpuInFlightMax ?? gmRaw.gpuInFlight ?? 0, 0, 128, 0),
     fboPassesMax: clampInt(gmRaw.fboPassesMax ?? gmRaw.fboPasses ?? 0, 0, 100000, 0),
     drawCallsMax: clampInt(gmRaw.drawCallsMax ?? gmRaw.drawCalls ?? 0, 0, 1000000, 0),
     simRes: clampInt(gmRaw.simRes ?? 0, 0, 32768, 0),
@@ -932,6 +936,9 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     if (u.infoOpen) out.infoOpen = true;
     if (u.zipOpen) out.zipOpen = true;
     if (u.unfoldOpen) out.unfoldOpen = true;
+    if (u.focused !== undefined) out.focused = !!u.focused;
+    if (u.hidden) out.hidden = true;
+    if (u.idleSleep) out.idleSleep = true;
     return Object.keys(out).length ? out : null;
   };
   const sanitizePrevView = (pv) => {

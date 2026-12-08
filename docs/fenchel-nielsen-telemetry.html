@@ -2783,10 +2783,11 @@
         if (num(g.totalAnomalies) > 0) qualParts.push(`<span class="badge badge-anom">${fmtNum(g.totalAnomalies)} anom</span>`);
         if (num(g.maxGhostScore) >= 0.40) qualParts.push(`<span class="badge badge-ghost">ghost ${num(g.maxGhostScore).toFixed(2)}</span>`);
         const gP95 = num(g.gpuMsP95);
+        const gQueue = num(g.gpuQueueMsMax);
         const gFbo = num(g.fboPassesMax);
         const gDraws = num(g.drawCallsMax);
-        const gpuCell = (gP95 > 0 || gFbo > 0 || gDraws > 0)
-          ? `<div class="mono" style="font-size:11.5px;">${gP95 > 0 ? gP95.toFixed(1) + ' ms' : '—'}</div><div class="mono" style="font-size:11px; color:var(--muted);">${gFbo > 0 ? gFbo + ' fbo' : ''}${gDraws > 0 ? (gFbo > 0 ? ' · ' : '') + gDraws + ' dr' : ''}</div>`
+        const gpuCell = (gP95 > 0 || gQueue > 0 || gFbo > 0 || gDraws > 0)
+          ? `<div class="mono" style="font-size:11.5px;">${gP95 > 0 ? gP95.toFixed(1) + ' ms' : '—'}${gQueue > 0 ? ` <span style="color:${gQueue >= 25 ? 'var(--warn)' : 'var(--muted)'};">· q ${gQueue.toFixed(0)}ms</span>` : ''}</div><div class="mono" style="font-size:11px; color:var(--muted);">${gFbo > 0 ? gFbo + ' fbo' : ''}${gDraws > 0 ? (gFbo > 0 ? ' · ' : '') + gDraws + ' dr' : ''}</div>`
           : `<span style="color:var(--muted);">—</span>`;
 
         return `
@@ -2895,11 +2896,14 @@
         const drawSubLabel = `draw ${Math.round(epDrawHz)} · d${Math.round(epDiv)}`;
         const gm = ep.gpuMetrics || ep.diagnostics?.gpuMetrics || null;
         const gmP95 = gm ? num(gm.gpuMsP95) : 0;
+        const gmQueue = gm ? num(gm.gpuQueueMsMax ?? gm.gpuQueueMs) : 0;
+        const gmInFlight = gm ? num(gm.gpuInFlightMax ?? gm.gpuInFlight) : 0;
+        const gmSrc = gm && gm.source ? String(gm.source) : '';
         const gmFbo = gm ? num(gm.fboPassesMax) : 0;
         const gmComp = gm ? num(gm.compilesInEpisode) : 0;
         const gmAlloc = gm ? num(gm.fboAllocsInEpisode) : 0;
-        const gmCell = gm && (gmP95 > 0 || gmFbo > 0 || gmComp > 0 || gmAlloc > 0)
-          ? `<div class="mono" style="font-size:11.5px;">${gmP95 > 0 ? gmP95.toFixed(1) + 'ms' : '—'}${gmFbo > 0 ? ' · ' + gmFbo + 'p' : ''}</div>${(gmComp > 0 || gmAlloc > 0) ? `<div class="mono" style="font-size:10.5px; color:var(--warn);">${gmComp > 0 ? '+' + gmComp + 'comp ' : ''}${gmAlloc > 0 ? '+' + gmAlloc + 'alloc' : ''}</div>` : ''}`
+        const gmCell = gm && (gmP95 > 0 || gmQueue > 0 || gmInFlight > 0 || gmFbo > 0 || gmComp > 0 || gmAlloc > 0)
+          ? `<div class="mono" style="font-size:11.5px;">${gmP95 > 0 ? gmP95.toFixed(1) + 'ms' : '—'}${gmFbo > 0 ? ' · ' + gmFbo + 'p' : ''}</div>${(gmQueue > 0 || gmInFlight > 0) ? `<div class="mono" style="font-size:10.5px; color:${gmQueue >= 25 ? 'var(--warn)' : 'var(--muted)'};">q ${gmQueue.toFixed(0)}ms (${gmInFlight}f)${gmSrc ? ' · ' + esc(gmSrc) : ''}</div>` : ''}${(gmComp > 0 || gmAlloc > 0) ? `<div class="mono" style="font-size:10.5px; color:var(--warn);">${gmComp > 0 ? '+' + gmComp + 'comp ' : ''}${gmAlloc > 0 ? '+' + gmAlloc + 'alloc' : ''}</div>` : ''}`
           : '<span style="color:var(--muted);">—</span>';
 
         const epIp = ep.clientIp || ep.device?.ip || '';
@@ -2914,6 +2918,9 @@
         if (epUi && epUi.theme === 'light') ctxTags.push('<span class="badge">light</span>');
         if (epUi && epUi.framed) ctxTags.push('<span class="badge">embed</span>');
         if (epUi && epUi.catalogOpen) ctxTags.push(`<span class="badge">catalog${epUi.catalogCat ? ':' + esc(epUi.catalogCat) : ''}</span>`);
+        if (epUi && epUi.focused === false) ctxTags.push('<span class="badge badge-warn" title="Window was unfocused (blurred) during this episode">unfocused</span>');
+        if (epUi && epUi.hidden) ctxTags.push('<span class="badge" title="Tab visibilityState was hidden">hidden</span>');
+        if (epUi && epUi.idleSleep) ctxTags.push('<span class="badge" title="Paused after 5 min unfocused idle">idle-sleep</span>');
         if (ep.reason === 'visit') ctxTags.push('<span class="badge">visit</span>');
 
         return `
@@ -3269,7 +3276,10 @@
         <tr${gh.sampleEpisodeId ? ` class="clickable" data-inspect-id="${esc(gh.sampleEpisodeId)}"` : ''}>
           <td><span class="code-tag">${esc(gh.sig || '?')}</span> <span class="mono">${esc(gh.print || '?')}</span> · ${esc(gh.chart || '?')}</td>
           <td>${esc(gh.deviceLabel || gh.deviceId || '—')}</td>
-          <td class="num mono">${num(gh.gpuMsP95).toFixed(1)} / ${num(gh.gpuMsMax).toFixed(1)} ms</td>
+          <td class="num mono">
+            <div>${num(gh.gpuMsP95).toFixed(1)} / ${num(gh.gpuMsMax).toFixed(1)} ms</div>
+            ${num(gh.gpuQueueMsMax) > 0 ? `<div style="font-size:10.5px; color:${num(gh.gpuQueueMsMax) >= 25 ? 'var(--warn)' : 'var(--muted)'};">q ${num(gh.gpuQueueMsMax).toFixed(1)} ms (${fmtNum(gh.gpuInFlightMax)}f)</div>` : ''}
+          </td>
           <td class="num mono">${fmtNum(gh.fboPassesMax)} / ${fmtNum(gh.drawCallsMax)}</td>
           <td class="num mono">${fmtNum(gh.compiles)} / ${fmtNum(gh.fboAllocs)}</td>
         </tr>
@@ -3733,6 +3743,9 @@
         uiCtx?.framed ? 'iframe' : '',
         uiCtx?.marksOn !== undefined ? `marks=${uiCtx.marksOn ? 'on' : 'off'}` : '',
         uiCtx?.toplineOn === false ? 'topline=off' : '',
+        uiCtx?.focused === false ? 'unfocused' : (uiCtx?.focused === true ? 'focused' : ''),
+        uiCtx?.hidden ? 'hidden' : '',
+        uiCtx?.idleSleep ? 'idle-sleep' : '',
       ].filter(Boolean).join(' · ') || '—';
       const uiRenderMeta = [
         uiCtx?.fluidMode ? `fluid=${uiCtx.fluidMode}` : '',
@@ -3874,6 +3887,7 @@
           ${epGpu ? `
             <div class="metric-grid">
               <div class="metric-mini"><div class="m-k">GPU ms (p50 / p95 / max)</div><div class="m-v num">${num(epGpu.gpuMsP50).toFixed(1)} / ${num(epGpu.gpuMsP95).toFixed(1)} / ${num(epGpu.gpuMsMax).toFixed(1)} ms</div></div>
+              <div class="metric-mini"><div class="m-k">GPU Queue Max / In-Flight${epGpu.source ? ` (${esc(epGpu.source)})` : ''}</div><div class="m-v num ${num(epGpu.gpuQueueMsMax ?? epGpu.gpuQueueMs) >= 25 ? 'sev-warn' : ''}">${(num(epGpu.gpuQueueMsMax ?? epGpu.gpuQueueMs) > 0 || num(epGpu.gpuInFlightMax ?? epGpu.gpuInFlight) > 0) ? `${num(epGpu.gpuQueueMsMax ?? epGpu.gpuQueueMs).toFixed(1)} ms / ${fmtNum(epGpu.gpuInFlightMax ?? epGpu.gpuInFlight)}f` : '—'}</div></div>
               <div class="metric-mini"><div class="m-k">FBO Passes / Draw Calls Max</div><div class="m-v num">${fmtNum(epGpu.fboPassesMax)} / ${fmtNum(epGpu.drawCallsMax)}</div></div>
               <div class="metric-mini"><div class="m-k">Render / Sim / Dye</div><div class="m-v num" style="font-size:13px;">${fmtNum(epGpu.renderW)}×${fmtNum(epGpu.renderH)} · ${fmtNum(epGpu.simRes)} / ${fmtNum(epGpu.dyeRes)}</div></div>
               <div class="metric-mini"><div class="m-k">Child / Cusps / Bloom / Shut</div><div class="m-v num" style="font-size:13px;">${epGpu.childActive ? `on (${fmtNum(epGpu.childRes)})` : 'off'} · c${fmtNum(epGpu.cuspCount)} · b${fmtNum(epGpu.bloomLevels)} · s${fmtNum(epGpu.shutTaps)}</div></div>

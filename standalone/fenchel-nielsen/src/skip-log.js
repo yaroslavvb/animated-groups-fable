@@ -497,6 +497,7 @@ export function createSkipLogger(deps = {}) {
       if (raw.unfoldOpen) out.unfoldOpen = true;
       if (raw.focused !== undefined) out.focused = !!raw.focused;
       if (raw.hidden) out.hidden = true;
+      if (raw.idleSleep) out.idleSleep = true;
       return Object.keys(out).length ? out : null;
     } catch {
       return null;
@@ -867,6 +868,7 @@ export function createSkipLogger(deps = {}) {
     const immediate = batchDelayMs <= 0
       || reason === 'hidden'
       || reason === 'pagehide'
+      || reason === 'idle-sleep'
       || reason === 'marker';
     if (immediate) {
       if (sendQueue.length > 0) {
@@ -1569,7 +1571,7 @@ export function createSkipLogger(deps = {}) {
       || ((reason === 'hidden' || reason === 'pagehide') && !visitLoggedForView && elapsedForVisit >= 1200);
 
     if (!hasAnyIssueOrSwipe && reason !== 'marker' && !allowStaticVisit && (deltaFrames === 0 || (deltaFrames < 10 && !hasActionsOrTrace))) {
-      if (reason === 'hidden' || reason === 'pagehide') flushSendQueue();
+      if (reason === 'hidden' || reason === 'pagehide' || reason === 'idle-sleep') flushSendQueue();
       return null;
     }
 

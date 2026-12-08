@@ -87,6 +87,8 @@ function createAggSlot(base) {
     worstCenterBlurRatio: null,
     gpuMsP95Max: 0,
     gpuMsMax: 0,
+    gpuQueueMsMax: 0,
+    gpuInFlightMax: 0,
     fboPassesMax: 0,
     drawCallsMax: 0,
     lastTs: 0,
@@ -178,6 +180,10 @@ function accumulateSlot(slot, row, ep) {
     const gm = ep.gpuMetrics;
     if (Number(gm.gpuMsP95) > slot.gpuMsP95Max) slot.gpuMsP95Max = round2(gm.gpuMsP95);
     if (Number(gm.gpuMsMax) > slot.gpuMsMax) slot.gpuMsMax = round2(gm.gpuMsMax);
+    const qMax = Number(gm.gpuQueueMsMax ?? gm.gpuQueueMs ?? 0);
+    if (qMax > slot.gpuQueueMsMax) slot.gpuQueueMsMax = round2(qMax);
+    const inFl = Math.round(Number(gm.gpuInFlightMax ?? gm.gpuInFlight ?? 0));
+    if (inFl > slot.gpuInFlightMax) slot.gpuInFlightMax = inFl;
     if (Number(gm.fboPassesMax) > slot.fboPassesMax) slot.fboPassesMax = Math.round(Number(gm.fboPassesMax));
     if (Number(gm.drawCallsMax) > slot.drawCallsMax) slot.drawCallsMax = Math.round(Number(gm.drawCallsMax));
   }
@@ -276,6 +282,8 @@ function finalizeSlot(slot, includeDetails = false) {
       skipBreakdown: slot._skipBreakdown,
       gpuMsP95: slot.gpuMsP95Max,
       gpuMsMax: slot.gpuMsMax,
+      gpuQueueMsMax: slot.gpuQueueMsMax,
+      gpuInFlightMax: slot.gpuInFlightMax,
       fboPassesMax: slot.fboPassesMax,
       drawCallsMax: slot.drawCallsMax,
       popCauses: slot._popCauses,
@@ -547,7 +555,7 @@ export function buildSummary({
     // gpuHotspots (device x sig x print x chart)
     if (ep.gpuMetrics && typeof ep.gpuMetrics === 'object') {
       const gm = ep.gpuMetrics;
-      if (gm.gpuMsP95 > 0 || gm.gpuMsMax > 0 || gm.fboPassesMax > 0 || gm.drawCallsMax > 0 || gm.simRes > 0 || gm.dyeRes > 0) {
+      if (gm.gpuMsP95 > 0 || gm.gpuMsMax > 0 || gm.gpuQueueMsMax > 0 || gm.gpuInFlightMax > 0 || gm.fboPassesMax > 0 || gm.drawCallsMax > 0 || gm.simRes > 0 || gm.dyeRes > 0) {
         const gKey = `${ep.deviceId || ''}|${ep.sig || '?'}|${ep.print || '?'}|${ep.chart || '?'}`;
         let gh = gpuHotspotsMap.get(gKey);
         if (!gh) {
@@ -567,6 +575,8 @@ export function buildSummary({
             gpuMsP50Cnt: 0,
             gpuMsP95: 0,
             gpuMsMax: 0,
+            gpuQueueMsMax: 0,
+            gpuInFlightMax: 0,
             fboPassesMax: 0,
             drawCallsMax: 0,
             compiles: 0,
@@ -598,6 +608,10 @@ export function buildSummary({
           gh.sampleEpisodeId = ep.id;
         }
         if (maxVal > gh.gpuMsMax) gh.gpuMsMax = round2(maxVal);
+        const qVal = Number(gm.gpuQueueMsMax ?? gm.gpuQueueMs ?? 0);
+        if (qVal > gh.gpuQueueMsMax) gh.gpuQueueMsMax = round2(qVal);
+        const inFlVal = Math.round(Number(gm.gpuInFlightMax ?? gm.gpuInFlight ?? 0));
+        if (inFlVal > gh.gpuInFlightMax) gh.gpuInFlightMax = inFlVal;
         if (Number(gm.fboPassesMax) > gh.fboPassesMax) gh.fboPassesMax = Math.round(Number(gm.fboPassesMax));
         if (Number(gm.drawCallsMax) > gh.drawCallsMax) gh.drawCallsMax = Math.round(Number(gm.drawCallsMax));
         gh.compiles += Number(gm.compilesInEpisode) || 0;
@@ -866,6 +880,8 @@ export function buildSummary({
       gpuMsP50: gh.gpuMsP50Cnt > 0 ? round2(gh.gpuMsP50Sum / gh.gpuMsP50Cnt) : 0,
       gpuMsP95: gh.gpuMsP95,
       gpuMsMax: gh.gpuMsMax,
+      gpuQueueMsMax: gh.gpuQueueMsMax,
+      gpuInFlightMax: gh.gpuInFlightMax,
       fboPassesMax: gh.fboPassesMax,
       drawCallsMax: gh.drawCallsMax,
       compiles: gh.compiles,
@@ -881,7 +897,7 @@ export function buildSummary({
       renderH: gh.renderH,
       sampleEpisodeId: gh.sampleEpisodeId,
     }))
-    .sort((a, b) => b.gpuMsP95 - a.gpuMsP95 || b.gpuMsMax - a.gpuMsMax || b.fboPassesMax - a.fboPassesMax || b.skips - a.skips)
+    .sort((a, b) => (Math.max(b.gpuMsP95, b.gpuQueueMsMax) - Math.max(a.gpuMsP95, a.gpuQueueMsMax)) || (b.gpuMsP95 - a.gpuMsP95) || (b.gpuMsMax - a.gpuMsMax) || (b.fboPassesMax - a.fboPassesMax) || (b.skips - a.skips))
     .slice(0, 20);
 
   const byBuildId = [...byBuildMap.values()]
@@ -1582,6 +1598,8 @@ export function buildAgentReport({
         gpuMetrics: {
           gpuMsP95: c.gpuMsP95 || 0,
           gpuMsMax: c.gpuMsMax || 0,
+          gpuQueueMsMax: c.gpuQueueMsMax || 0,
+          gpuInFlightMax: c.gpuInFlightMax || 0,
           fboPassesMax: c.fboPassesMax || 0,
           drawCallsMax: c.drawCallsMax || 0,
         },
@@ -1654,9 +1672,10 @@ export function buildAgentMarkdown(report) {
   }
 
   if (report.gpuHotspots?.length) {
-    lines.push('', '## Top GPU Hotspots', '', '| View | Device | GPU p95 / Max | FBO Passes | Draws | Compiles / Allocs |', '|---|---|---:|---:|---:|---|');
+    lines.push('', '## Top GPU Hotspots', '', '| View | Device | GPU p95 / Max (Queue) | FBO Passes | Draws | Compiles / Allocs |', '|---|---|---:|---:|---:|---|');
     for (const gh of report.gpuHotspots.slice(0, 10)) {
-      lines.push(`| \`${gh.sig}\` · ${gh.print} · ${gh.chart} | ${gh.deviceLabel} | ${gh.gpuMsP95} / ${gh.gpuMsMax} ms | ${gh.fboPassesMax} | ${gh.drawCallsMax} | ${gh.compiles} / ${gh.fboAllocs} |`);
+      const qStr = gh.gpuQueueMsMax > 0 ? ` (q=${gh.gpuQueueMsMax}ms/${gh.gpuInFlightMax || 0}f)` : '';
+      lines.push(`| \`${gh.sig}\` · ${gh.print} · ${gh.chart} | ${gh.deviceLabel} | ${gh.gpuMsP95} / ${gh.gpuMsMax} ms${qStr} | ${gh.fboPassesMax} | ${gh.drawCallsMax} | ${gh.compiles} / ${gh.fboAllocs} |`);
     }
   }
 
@@ -1665,7 +1684,14 @@ export function buildAgentMarkdown(report) {
     for (const ep of report.recentSkippedEpisodes.slice(0, 10)) {
       const m = ep.metrics;
       const stages = (ep.topStages || []).slice(0, 3).map((s) => `${s.name}:${s.ms}ms`).join(', ');
-      lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — **${m.skips} skips**/${m.frames}f, fps=${m.fps}/${m.drawHz ?? 60}@${m.hz}Hz (d${m.pacerDiv ?? 1}), maxDelay=${m.maxDelayMs}ms${stages ? ` [${stages}]` : ''} → \`${ep.repro.cli}\``);
+      const epUi = ep.diagnostics?.ui;
+      const uiFlags = [
+        epUi && epUi.focused === false ? 'unfocused' : '',
+        epUi && epUi.hidden ? 'hidden' : '',
+        epUi && epUi.idleSleep ? 'idle-sleep' : '',
+      ].filter(Boolean);
+      const qMs = Number(ep.gpuMetrics?.gpuQueueMsMax || 0);
+      lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — **${m.skips} skips**/${m.frames}f, fps=${m.fps}/${m.drawHz ?? 60}@${m.hz}Hz (d${m.pacerDiv ?? 1}), maxDelay=${m.maxDelayMs}ms${qMs > 0 ? `, q=${qMs}ms` : ''}${uiFlags.length ? ` [${uiFlags.join(',')}]` : ''}${stages ? ` [${stages}]` : ''} → \`${ep.repro.cli}\``);
     }
   }
 

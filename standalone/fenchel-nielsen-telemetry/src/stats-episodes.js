@@ -397,7 +397,7 @@ export function formatEpisodeMarkdown(ep) {
     `- **Android Shown Latency:** usual ${ep.shownLatencyMs} ms, max late **${ep.maxShownLateMs} ms**`,
     `- **Causes:** ${Object.keys(ep.causes || {}).length ? Object.entries(ep.causes).map(([k, v]) => `\`${k}\`: ${v}`).join(', ') : 'none'}`,
     ...(ep.skipBreakdown ? [`- **Skip Breakdown:** ${Object.entries(ep.skipBreakdown).filter(([, v]) => Number(v) > 0).map(([k, v]) => `${k}=${v}`).join(', ') || 'none'}`] : []),
-    ...(ep.gpuMetrics ? [`- **GPU Metrics:** gpuMs p50=${ep.gpuMetrics.gpuMsP50} / p95=${ep.gpuMetrics.gpuMsP95} / max=${ep.gpuMetrics.gpuMsMax} ms, fboMax=${ep.gpuMetrics.fboPassesMax}, drawsMax=${ep.gpuMetrics.drawCallsMax}, res=${ep.gpuMetrics.renderW}x${ep.gpuMetrics.renderH}, compiles=${ep.gpuMetrics.compilesInEpisode}, fboAllocs=${ep.gpuMetrics.fboAllocsInEpisode}`] : []),
+    ...(ep.gpuMetrics ? [`- **GPU Metrics:**${ep.gpuMetrics.source ? ` source=\`${ep.gpuMetrics.source}\`,` : ''} gpuMs p50=${ep.gpuMetrics.gpuMsP50} / p95=${ep.gpuMetrics.gpuMsP95} / max=${ep.gpuMetrics.gpuMsMax} ms${(ep.gpuMetrics.gpuQueueMsMax > 0 || ep.gpuMetrics.gpuInFlightMax > 0) ? `, queueMax=${ep.gpuMetrics.gpuQueueMsMax || 0} ms (${ep.gpuMetrics.gpuInFlightMax || 0}f)` : ''}, fboMax=${ep.gpuMetrics.fboPassesMax}, drawsMax=${ep.gpuMetrics.drawCallsMax}, res=${ep.gpuMetrics.renderW}x${ep.gpuMetrics.renderH}, compiles=${ep.gpuMetrics.compilesInEpisode}, fboAllocs=${ep.gpuMetrics.fboAllocsInEpisode}`] : []),
     `- **Slow Notes / Culprits:** ${(ep.slowNotes || []).length ? ep.slowNotes.join('; ') : 'none'}`,
   ];
 

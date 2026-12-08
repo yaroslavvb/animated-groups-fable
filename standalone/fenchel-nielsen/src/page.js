@@ -50,6 +50,7 @@ import { toyOf, withoutToy } from './toy.js';
 import { createFamous, sigTextOf, SWIPE } from './famous.js';
 import { SLIDE, slideThrough, runSlide } from './slide.js';
 import { parseSyncConfig } from './vsync.js';
+import { createUnfocusedIdleController, parseIdleSleepMs } from './idle-sleep.js';
 import { createSkipLogger, DEFAULT_TELEMETRY_ENDPOINT } from './skip-log.js';
 import { createReproRunner } from './repro.js';
 import { computeCameraFidelityMotion } from './fidelity.js';
@@ -5481,6 +5482,8 @@ registerApi({
   sync: meter.syncApi(),
 });
 
+let idleSleepCtrl = null;
+
 skipLog = createSkipLogger({
   app: SIMPLE ? 'simple' : 'cut',
   defaultEndpoint: DEFAULT_TELEMETRY_ENDPOINT,
@@ -5525,6 +5528,7 @@ skipLog = createSkipLogger({
       unfoldOpen: !!(unfView && unfView.isOpen()),
       focused: typeof document !== 'undefined' && typeof document.hasFocus === 'function' ? !!document.hasFocus() : undefined,
       hidden: typeof document !== 'undefined' ? !!document.hidden : undefined,
+      idleSleep: !!(idleSleepCtrl && idleSleepCtrl.isSleeping()),
     };
   },
   getBuildId: () => (typeof window !== 'undefined' && window.__FN_BUILD__ ? String(window.__FN_BUILD__) : ''),
@@ -5603,6 +5607,33 @@ skipLog.attachGestureCapture({
 skipLog.onViewChange('init');
 syncLateGlDevice();
 
+{
+  const explicitIdleMs = parseIdleSleepMs(INITIAL_SEARCH, INITIAL_HASH, null);
+  const screenSyncOn = parseSyncConfig(INITIAL_SEARCH, INITIAL_HASH).screen === true;
+  const idleTimeoutMs = explicitIdleMs !== null ? explicitIdleMs : (screenSyncOn ? 0 : undefined);
+  idleSleepCtrl = createUnfocusedIdleController({
+    ...(idleTimeoutMs !== undefined ? { timeoutMs: idleTimeoutMs } : {}),
+    onSleep: ({ afterMs }) => {
+      endStreak();
+      screenLink.pause();
+      if (skipLog) {
+        skipLog.recordEvent('idle-sleep', { ms: Math.round(afterMs) });
+        skipLog.flush('idle-sleep');
+      }
+      loop.setPaused(true);
+    },
+    onWake: ({ reason }) => {
+      loop.setPaused(false);
+      screenLink.resume();
+      governor.resetWindow();
+      if (fluidy()) fluid.markDirty();
+      dirty2 = dirty3 = true;
+      request('wake');
+      if (skipLog) skipLog.recordEvent('idle-wake', { reason });
+    },
+  });
+}
+
 const reproRunner = createReproRunner({
   skipLog,
   search: INITIAL_SEARCH,
@@ -5635,6 +5666,11 @@ registerApi({
   fidelity: meter.fidelityApi(),
   skipLog: skipLog.api(),
   repro: reproRunner.api(),
+  idleSleep: {
+    get: () => (idleSleepCtrl ? idleSleepCtrl.stats() : null),
+    pause: () => (idleSleepCtrl ? idleSleepCtrl.pauseNow('api') : false),
+    wake: () => (idleSleepCtrl ? idleSleepCtrl.wake('api') : false),
+  },
   /** The top line: is it on the page, and put it there or away (as Command+D does). */
   topline: () => !meter.isToplineOff(),
   setTopline: (on, keep = true) => setTopline(!!on, keep),

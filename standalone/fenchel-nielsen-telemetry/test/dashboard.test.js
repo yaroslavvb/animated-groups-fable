@@ -184,6 +184,8 @@ function makeMockStore() {
           cssPx: '412x780',
           catalogOpen: true,
           catalogCat: 'wallpapers',
+          focused: false,
+          idleSleep: true,
         },
         prevView: { sig: 'ff', print: 'domain', chart: 'uhp', mainTab: 'pattern', zoom: 1.5, reason: 'sig' },
         zoomRange: { start: 1.0, min: 1.0, max: 2.4, end: 2.1 },
@@ -192,7 +194,8 @@ function makeMockStore() {
         surface: { nonFiniteVerts: 0, zeroAreaTris: 2, maxCuffGap: 0.064, glErr: 0 },
         skipBreakdown: { cpuJs: 2, shaderCompile: 0, fboAlloc: 1, gpuBackpressure: 4, inputCadence: 1, displayExternal: 0 },
         gpuMetrics: {
-          gpuMsP50: 7.4, gpuMsP95: 14.2, gpuMsMax: 16.8, fboPassesMax: 44, drawCallsMax: 68,
+          source: 'chain-gl',
+          gpuMsP50: 7.4, gpuMsP95: 14.2, gpuMsMax: 16.8, gpuQueueMsMax: 72.9, gpuInFlightMax: 3, fboPassesMax: 44, drawCallsMax: 68,
           simRes: 256, dyeRes: 512, childActive: true, childRes: 256, cuspCount: 2, bloomLevels: 3,
           shutTaps: 6, compilesInEpisode: 0, fboAllocsInEpisode: 1, renderW: 824, renderH: 1830,
         },
@@ -208,10 +211,13 @@ function makeMockStore() {
         cssPx: '412x780',
         catalogOpen: true,
         catalogCat: 'wallpapers',
+        focused: false,
+        idleSleep: true,
       },
       skipBreakdown: { cpuJs: 2, shaderCompile: 0, fboAlloc: 1, gpuBackpressure: 4, inputCadence: 1, displayExternal: 0 },
       gpuMetrics: {
-        gpuMsP50: 7.4, gpuMsP95: 14.2, gpuMsMax: 16.8, fboPassesMax: 44, drawCallsMax: 68,
+        source: 'chain-gl',
+        gpuMsP50: 7.4, gpuMsP95: 14.2, gpuMsMax: 16.8, gpuQueueMsMax: 72.9, gpuInFlightMax: 3, fboPassesMax: 44, drawCallsMax: 68,
         simRes: 256, dyeRes: 512, childActive: true, childRes: 256, cuspCount: 2, bloomLevels: 3,
         shutTaps: 6, compilesInEpisode: 0, fboAllocsInEpisode: 1, renderW: 824, renderH: 1830,
       },
@@ -1185,6 +1191,7 @@ async function run() {
     assert.ok((await page.textContent('#inspector-body')).includes('IP: 23.93.89.85 (Portland, OR, US)'), 'Inspector device metadata must display client IP & location');
     const vcText = await page.textContent('#inspector-voice-context');
     assert.ok(vcText.includes('tab=pattern'), 'Voice-note context must display mainTab');
+    assert.ok(vcText.includes('unfocused') && vcText.includes('idle-sleep'), 'Voice-note context must display unfocused and idle-sleep state');
     assert.ok(vcText.includes('light'), 'Voice-note context must display theme');
     assert.ok(vcText.includes('Catalog (wallpapers)'), 'Voice-note context must display open catalog bag');
     assert.ok(vcText.includes('ff · domain · uhp'), 'Voice-note context must display prevView');
@@ -1197,6 +1204,7 @@ async function run() {
     assert.ok(vcText.includes('TypeError: cannot read x @page.js:123'), 'Voice-note context must display JS error message');
     const inspBodyText = await page.textContent('#inspector-body');
     assert.ok(inspBodyText.includes('FPS / Draw / Screen Hz') && inspBodyText.includes('56.2 / 60 @ 120 Hz · div2'), 'Inspector must display FPS / Draw / Screen Hz');
+    assert.ok(inspBodyText.includes('GPU Queue Max / In-Flight (chain-gl)') && inspBodyText.includes('72.9 ms / 3f'), 'Inspector must display GPU Queue Max / In-Flight');
     assert.ok(inspBodyText.includes('friezes → wallpapers'), 'Timeline must display catalog swipe');
     assert.ok(inspBodyText.includes('glide-done') && inspBodyText.includes('9 fr') && inspBodyText.includes('actual=248.4ms') && inspBodyText.includes('h1/h2 maxDt=16.9/64.2ms') && inspBodyText.includes('dearTripped'), 'Timeline must display catalog glide-done details');
     assert.ok(inspBodyText.includes('routed=zoom') && inspBodyText.includes('1stFr=42.5ms') && inspBodyText.includes('6 ev') && inspBodyText.includes('maxGap=51.0ms'), 'Timeline must display wheel firstFrameMs/events/maxGapMs');
@@ -1266,6 +1274,8 @@ async function run() {
     await page.click('[data-tab="operations"]');
     assert.ok((await page.textContent('#tab-panel-operations')).includes('cadence-jerk'));
     assert.ok((await page.textContent('#tab-panel-operations')).includes('14.2ms · 44p'));
+    assert.ok((await page.textContent('#tab-panel-operations')).includes('q 73ms (3f) · chain-gl'));
+    assert.ok((await page.textContent('#tab-panel-operations')).includes('unfocused') && (await page.textContent('#tab-panel-operations')).includes('idle-sleep'));
     await page.selectOption('#ops-sort', 'pops');
     await page.waitForFunction(() => document.querySelector('#tab-panel-operations tbody tr')?.dataset?.inspectId === '101');
     await page.selectOption('#ops-sort', 'ghost');
