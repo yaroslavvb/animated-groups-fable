@@ -4,10 +4,10 @@
 import { PEIRCE_PERIOD } from './sphere-chart.js';
 import { RING_KAPPA } from './euclid-chart.js';
 import { leadUpright, lapOf } from './play.js';
-import { uprightLine } from './play-line.js';
+import { uprightLine, UPRIGHT, frameOn } from './play-line.js';
 import { PLAY_CACHE } from './play-cache-data.js';
 import { PATH0, normPath, isOwnPath, pathCan, applyPath, dirTicks } from './play-path.js';
-import { refoot, snapTo, inSenseOf, lineAt, tooFar } from './play-keep.js';
+import { refoot, snapTo, inSenseOf, lineAt, tooFar, flowAt, reversed } from './play-keep.js';
 import {
   I3,
   ORIGIN,
@@ -40,9 +40,10 @@ import {
   CUSP_DEPTH_MAX,
   funnelDepth,
   FUNNEL_DEPTH_MAX,
+  placed,
 } from './model.js';
 import { scene } from './pattern.js';
-import { weave, linesOf } from './weave.js';
+import { weave, linesOf, cuspReach } from './weave.js';
 import { marked } from './marks.js';
 import { rosetteOfKey, ROSETTE_CELL } from './euclidean.js';
 
@@ -60,7 +61,80 @@ export const PLAY = {
   // make it rotate twice as slow". The ring turned by V radians a second, and in the Jets by twice that (INK_FLAT):
   // a whole turn in 7 seconds. Now by half of each: in the Jets the ring turns as fast as a rosette does.
   RING: 0.5,
+  CUSP_AVOID_DEPTH: CUSP_DEPTH_MAX - 0.35,
+  CUSP_HARD_LIMIT: CUSP_DEPTH_MAX - 0.08,
+  CUSP_LOOK_HORIZON: 0.55,
+  CUSP_LOOK_STEPS: 5,
+  CUSP_FAR_LINE: 1.35,
 };
+
+const JX = [0, 0, 1, 0, 0, 0, 1, 0, 0];
+
+function frameGen(F, Fi = inv(F)) {
+  return mul(F, mul(JX, Fi));
+}
+
+function expmSO21(M) {
+  let maxAbs = 0;
+  for (let i = 0; i < 9; i++) {
+    const a = Math.abs(M[i]);
+    if (a > maxAbs) maxAbs = a;
+  }
+  const splits = maxAbs > 0.2 ? 1 : 0;
+  const H = splits ? M.map((v) => v * 0.5) : M;
+  const S = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  let term = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (let k = 1; k <= 7; k++) {
+    term = mul(term, H);
+    const invk = 1 / k;
+    for (let i = 0; i < 9; i++) {
+      term[i] *= invk;
+      S[i] += term[i];
+    }
+  }
+  const T = tidy(S);
+  return splits ? tidy(mul(T, T)) : T;
+}
+
+function blendGenerator(B, e) {
+  const A0 = frameGen(B.F0, B.F0i);
+  const A1 = frameGen(B.F1, B.F1i);
+  const v0 = [A0[2], A0[5]];
+  const v1 = [A1[2], A1[5]];
+  const s0 = Math.hypot(v0[0], v0[1]);
+  const s1 = Math.hypot(v1[0], v1[1]);
+  const sTarget = (1 - e) * s0 + e * s1;
+  const dot = s0 > 1e-9 && s1 > 1e-9 ? (v0[0] * v1[0] + v0[1] * v1[1]) / (s0 * s1) : 1;
+  let A;
+  if (dot < -0.65 && s0 > 1e-9 && s1 > 1e-9) {
+    const ang0 = Math.atan2(v0[1], v0[0]);
+    const ang1 = Math.atan2(v1[1], v1[0]);
+    const dAng = Math.atan2(Math.sin(ang1 - ang0), Math.cos(ang1 - ang0));
+    const R = rot(e * dAng);
+    const Ri = rot(-e * dAng);
+    const A0r = mul(R, mul(A0, Ri));
+    const k0 = (1 - e) * (sTarget / s0);
+    A = new Array(9);
+    for (let i = 0; i < 9; i++) A[i] = k0 * A0r[i] + e * A1[i];
+  } else {
+    A = new Array(9);
+    for (let i = 0; i < 9; i++) A[i] = (1 - e) * A0[i] + e * A1[i];
+  }
+  const vr = Math.hypot(A[2], A[5]);
+  if (vr > 1e-9 && sTarget > 1e-9) {
+    const scale = sTarget / vr;
+    for (let i = 0; i < 9; i++) A[i] *= scale;
+  }
+  return A;
+}
+
+function blendStepMatrix(B, e, by) {
+  const A = blendGenerator(B, e);
+  if (!A.every(Number.isFinite)) return null;
+  const M = new Array(9);
+  for (let i = 0; i < 9; i++) M[i] = by * A[i];
+  return expmSO21(M);
+}
 
 /**
  * Find the shortest exact vertical periodic length L along the UHP upright ray through ORIGIN
@@ -447,15 +521,22 @@ export function createPlayController(deps) {
       storeWarmLine(ck, out);
       return out;
     }
-    // (the disc: the shortest, and of those the line nearest the middle; the pattern streams along it where it lies)
+    // (the disc & Klein: the shortest cusp-safe closed geodesic, and of those the line nearest the middle;
+    // falls back to all lines only if none stay within UPRIGHT.DEEP = 1.5, matching play-line.js)
     const lines = linesOf(m, W, tiles, 3.2);
+    const reach = cuspReach(m, W);
     let best = null;
+    let bestAny = null;
     for (const l of lines) {
       const c = W.classes[l.k];
       const len = c.glide ? 2 * c.len : c.len;
       const off = Math.abs(l.n[2]);
-      if (!best || len < best.len - 1e-6 || (len < best.len + 1e-6 && off < best.off)) best = { len, off, n: l.n };
+      if (!bestAny || len < bestAny.len - 1e-6 || (len < bestAny.len + 1e-6 && off < bestAny.off)) bestAny = { len, off, n: l.n };
+      if (!(reach[l.k] > UPRIGHT.DEEP)) {
+        if (!best || len < best.len - 1e-6 || (len < best.len + 1e-6 && off < best.off)) best = { len, off, n: l.n };
+      }
     }
+    best = best || bestAny;
     if (!best) return null;
     const foot = footOn(ORIGIN, best.n);
     let T = mcross(foot, best.n);
@@ -619,9 +700,290 @@ export function createPlayController(deps) {
     if (m && m.kind === 'H') {
       // (the hand finds the slide on a line this far from the middle: ride asks, at each step the hand makes)
       if (!play.resync) { play.why = 'hand'; play.farWas = play.F && !play.lead ? lineAt(play.F, play.Fi).d : 0; }
+      play.blend = null;
+      play._probeSkip = 0;
       play.lap = null;
       play.resync = true;
     }
+  }
+
+  function probeLineCusp(m, F, horizon = PLAY.CUSP_LOOK_HORIZON, steps = PLAY.CUSP_LOOK_STEPS) {
+    if (!m || m.kind !== 'H' || !m.geo || !F || !cusped(m.st) || !m.st.view.every(Number.isFinite)) {
+      return { d0: -Infinity, maxD: -Infinity, dEnd: -Infinity, blockedAt: Infinity };
+    }
+    const Fi = inv(F);
+    const fl = flowAt(F, Fi);
+    const sp = Math.hypot(fl[0], fl[1]);
+    const effHorizon = Math.max(0.08, Math.min(horizon, 0.75 / Math.max(1, sp)));
+    const ds = effHorizon / steps;
+    const S = mul(F, mul(tx(ds), Fi));
+    const view0 = m.st.view.slice();
+    const root0 = m.st.root;
+    const cam0 = m.geo.cam ? m.geo.cam.slice() : null;
+    const camPrev0 = m.geo.camPrev ? m.geo.camPrev.slice() : null;
+    const camEpoch0 = m.geo.camEpoch || 0;
+    const expV0 = m.geo._expectedView ? m.geo._expectedView.slice() : null;
+    const expR0 = m.geo._expectedRoot;
+    const hint0 = m.geo._originRel;
+    const d0 = cuspDepth(m);
+    let maxD = d0;
+    let dEnd = d0;
+    let blockedAt = Infinity;
+    try {
+      for (let k = 1; k <= steps; k++) {
+        shift(m, S);
+        if (!m.st.elementary) {
+          const c = apply(m.geo.M[m.st.root], m.geo.hex[m.st.root].centre);
+          if (!(c[2] < Math.cosh(2.2))) settle(m);
+        }
+        if (!m.st.view.every(Number.isFinite) || !placed(m)) {
+          blockedAt = k * ds;
+          maxD = Infinity;
+          break;
+        }
+        const dk = cuspDepth(m);
+        if (dk > maxD) maxD = dk;
+        dEnd = dk;
+        if (dk > Math.max(CUSP_DEPTH_MAX - 0.02, d0 - 1e-4)) {
+          blockedAt = k * ds;
+          break;
+        }
+      }
+    } finally {
+      m.st.view = view0;
+      m.st.root = root0;
+      refreshView(m);
+      m.geo.cam = cam0;
+      m.geo.camPrev = camPrev0;
+      m.geo.camEpoch = camEpoch0;
+      m.geo._expectedView = expV0;
+      m.geo._expectedRoot = expR0;
+      m.geo._originRel = hint0;
+    }
+    return { d0, maxD, dEnd, blockedAt };
+  }
+
+  function probeBlendCusp(m, F0, F1, dur, v) {
+    if (!m || m.kind !== 'H' || !m.geo || !cusped(m.st)) return -Infinity;
+    const F0r = refoot(F0) || { F: F0, Fi: inv(F0) };
+    const F1r = refoot(F1) || { F: F1, Fi: inv(F1) };
+    const B = { F0: F0r.F, F0i: F0r.Fi, F1: F1r.F, F1i: F1r.Fi };
+    const nSteps = Math.max(3, Math.ceil(dur / 35));
+    const totalBy = (v * dur) / 1000;
+    const ds = totalBy / nSteps;
+    const view0 = m.st.view.slice();
+    const root0 = m.st.root;
+    const cam0 = m.geo.cam ? m.geo.cam.slice() : null;
+    const camPrev0 = m.geo.camPrev ? m.geo.camPrev.slice() : null;
+    const camEpoch0 = m.geo.camEpoch || 0;
+    const expV0 = m.geo._expectedView ? m.geo._expectedView.slice() : null;
+    const expR0 = m.geo._expectedRoot;
+    const hint0 = m.geo._originRel;
+    let maxD = cuspDepth(m);
+    try {
+      for (let k = 1; k <= nSteps; k++) {
+        const u = k / nSteps;
+        const e = u >= 1 ? 1 : u * u * (3 - 2 * u);
+        const S = blendStepMatrix(B, e, ds);
+        if (!S || !S.every(Number.isFinite)) return Infinity;
+        shift(m, S);
+        if (!m.st.elementary) {
+          const c = apply(m.geo.M[m.st.root], m.geo.hex[m.st.root].centre);
+          if (!(c[2] < Math.cosh(2.2))) settle(m);
+        }
+        if (!m.st.view.every(Number.isFinite) || !placed(m)) return Infinity;
+        const dk = cuspDepth(m);
+        if (dk > maxD) maxD = dk;
+        const r0 = refoot(mul(S, B.F0));
+        if (r0) { B.F0 = r0.F; B.F0i = r0.Fi; }
+        const r1 = refoot(mul(S, B.F1));
+        if (r1) { B.F1 = r1.F; B.F1i = r1.Fi; }
+      }
+    } finally {
+      m.st.view = view0;
+      m.st.root = root0;
+      refreshView(m);
+      m.geo.cam = cam0;
+      m.geo.camPrev = camPrev0;
+      m.geo.camEpoch = camEpoch0;
+      m.geo._expectedView = expV0;
+      m.geo._expectedRoot = expR0;
+      m.geo._originRel = hint0;
+    }
+    return maxD;
+  }
+
+  function needsCuspRedirect(probe, lineDist, dNow = probe.d0) {
+    if (!probe || !(dNow > -Infinity)) return false;
+    if (probe.blockedAt < Infinity) return true;
+    if (probe.maxD >= PLAY.CUSP_HARD_LIMIT) return true;
+    if (probe.maxD > PLAY.CUSP_AVOID_DEPTH && probe.dEnd >= probe.d0 - 0.025) return true;
+    if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45 && lineDist > PLAY.CUSP_FAR_LINE) return true;
+    return false;
+  }
+
+  function pickCuspSafeLine(m, Fcur) {
+    if (!m || m.kind !== 'H') return null;
+    const W0 = weaveNow(m);
+    if (!W0) return null;
+    const tiles = scene(m, 3.6, { cache: false }).tiles || [];
+    const curFlow = Fcur ? flowAt(Fcur, inv(Fcur)) : null;
+    const curSp = curFlow ? Math.hypot(curFlow[0], curFlow[1]) : 0;
+    const curDir = curSp > 1e-9 ? [curFlow[0] / curSp, curFlow[1] / curSp] : null;
+    const dNow = cuspDepth(m);
+
+    const gather = (W, R) => {
+      const list = [];
+      if (!W || !W.classes || !W.classes.length) return list;
+      const reach = cuspReach(m, W);
+      for (const l of linesOf(m, W, tiles, R)) {
+        const c = W.classes[l.k];
+        if (!c || !l.n) continue;
+        const len = c.glide ? 2 * c.len : c.len;
+        if (reach[l.k] > UPRIGHT.DEEP || len > UPRIGHT.LEN_MAX) continue;
+        const Fraw = frameOn(l.n);
+        const cand = Fcur ? inSenseOf({ F: Fraw, Fi: inv(Fraw), len, reach: reach[l.k] }, Fcur) : { F: Fraw, Fi: inv(Fraw), len, reach: reach[l.k] };
+        const d = lineAt(cand.F, cand.Fi).d;
+        const fl = flowAt(cand.F, cand.Fi);
+        const sp = Math.hypot(fl[0], fl[1]) || 1;
+        const dot = curDir ? (fl[0] * curDir[0] + fl[1] * curDir[1]) / sp : 1;
+        const turn = curDir ? Math.acos(Math.max(-1, Math.min(1, dot))) : 0;
+        const pre = 1.4 * d + 1.2 * turn + 0.35 * Math.max(0, reach[l.k] - 0.5) + 0.04 * len;
+        list.push({ F: cand.F, Fi: cand.Fi, len, reach: reach[l.k], d, turn, fl, pre });
+      }
+      return list;
+    };
+
+    let cands = gather(W0, 3.2);
+    const hasClose0 = cands.some((c) => c.d <= 1.25);
+    if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45 || !hasClose0) {
+      const W1 = widerWeave(3.5);
+      if (W1 && W1.classes && W1.classes.length) {
+        cands = cands.concat(gather(W1, 2.2));
+      }
+    }
+    if (!cands.length) return null;
+    cands.sort((a, b) => a.pre - b.pre);
+    const shortlist = [];
+    const seen = new Set();
+    for (const c of cands) {
+      const key = `${Math.round(c.d * 50)}:${Math.round(c.fl[0] * 30)}:${Math.round(c.fl[1] * 30)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      shortlist.push(c);
+      if (shortlist.length >= 14) break;
+    }
+
+    let bestSafe = null;
+    let bestFallback = null;
+    const evalCandidate = (cand, turnPenalty = 0) => {
+      const p = probeLineCusp(m, cand.F);
+      const isSafe = p.blockedAt === Infinity && p.maxD <= PLAY.CUSP_HARD_LIMIT && (p.maxD <= PLAY.CUSP_AVOID_DEPTH || p.dEnd < p.d0 - 0.02);
+      const farPen = cand.d > PLAY.CUSP_FAR_LINE ? 1.5 * (cand.d - PLAY.CUSP_FAR_LINE) : 0;
+      const score = 1.4 * cand.d + 1.2 * cand.turn + turnPenalty + 0.35 * Math.max(0, p.maxD - 1.2) + 0.04 * cand.len + farPen;
+      if (isSafe) {
+        if (!bestSafe || score < bestSafe.score) bestSafe = { ...cand, probe: p, score };
+      } else if (p.blockedAt === Infinity) {
+        const fbScore = (p.dEnd - p.d0) * 3 + p.maxD + 0.3 * cand.d + 0.2 * cand.turn;
+        if (!bestFallback || fbScore < bestFallback.fbScore) bestFallback = { ...cand, probe: p, fbScore };
+      }
+    };
+
+    for (const c of shortlist) evalCandidate(c, 0);
+    if (!bestSafe && curDir) {
+      for (const c of shortlist.slice(0, 8)) {
+        const rev = reversed(c.F, c.Fi);
+        const turn = Math.PI - c.turn;
+        evalCandidate({ ...c, F: rev.F, Fi: rev.Fi, turn }, 0.8);
+      }
+    }
+    const chosen = bestSafe || bestFallback;
+    return chosen ? { F: chosen.F, Fi: chosen.Fi, len: chosen.len } : null;
+  }
+
+  function startBlend(q, target, dNow = cuspDepth(deps.getModel())) {
+    if (!q || !target || !target.F) return false;
+    const m = deps.getModel();
+    const F0r = q.F ? (refoot(q.F) || { F: q.F, Fi: q.Fi || inv(q.F) }) : null;
+    const F1r = refoot(target.F) || { F: target.F, Fi: target.Fi || inv(target.F) };
+    if (!F0r) {
+      q.F = F1r.F; q.Fi = F1r.Fi; q.len = target.len; q.blend = null; lapFrom(q);
+      return true;
+    }
+    const f0 = flowAt(F0r.F, F0r.Fi), f1 = flowAt(F1r.F, F1r.Fi);
+    const sp0 = Math.hypot(f0[0], f0[1]) || 1, sp1 = Math.hypot(f1[0], f1[1]) || 1;
+    const dot = (f0[0] * f1[0] + f0[1] * f1[1]) / (sp0 * sp1);
+    const d0 = lineAt(F0r.F, F0r.Fi).d, d1 = lineAt(F1r.F, F1r.Fi).d;
+    if (dot > 0.999 && Math.abs(d0 - d1) < 0.02) {
+      q.F = F1r.F; q.Fi = F1r.Fi; q.len = target.len; q.blend = null; lapFrom(q);
+      return true;
+    }
+    let dur = 520;
+    if (cusped(m.st) && Number.isFinite(dNow)) {
+      let bestDur = 90;
+      let bestMax = Infinity;
+      for (const candDur of [520, 380, 260, 150, 90]) {
+        const peak = probeBlendCusp(m, F0r.F, F1r.F, candDur, q.v);
+        if (peak < CUSP_DEPTH_MAX - 0.008) { bestDur = candDur; bestMax = peak; break; }
+        if (peak < bestMax) { bestMax = peak; bestDur = candDur; }
+      }
+      dur = bestDur;
+    }
+    q.blend = { F0: F0r.F, F0i: F0r.Fi, F1: F1r.F, F1i: F1r.Fi, len: target.len, t: 0, dur };
+    q.lap = null;
+    return true;
+  }
+
+  function carryBlendFrames(B, q, S) {
+    const r0 = refoot(mul(S, B.F0));
+    if (r0) { B.F0 = r0.F; B.F0i = r0.Fi; }
+    const r1 = refoot(mul(S, B.F1));
+    if (r1) { B.F1 = r1.F; B.F1i = r1.Fi; }
+    const u = Math.min(1, B.t / B.dur);
+    const e = u >= 1 ? 1 : u * u * (3 - 2 * u);
+    const A = blendGenerator(B, e);
+    const vr = Math.hypot(A[2], A[5]);
+    if (vr > 1e-9) {
+      q.F = frameAt(ORIGIN, [A[2] / vr, A[5] / vr, 0]);
+      q.Fi = inv(q.F);
+    }
+  }
+
+  function finishBlend(q, B) {
+    q.F = B.F1;
+    q.Fi = B.F1i;
+    q.len = B.len;
+    q.blend = null;
+    lapFrom(q);
+  }
+
+  function stepBlend(q, dt, by) {
+    const B = q.blend;
+    B.t += dt;
+    const u = Math.min(1, B.t / B.dur);
+    const e = u >= 1 ? 1 : u * u * (3 - 2 * u);
+    const S = blendStepMatrix(B, e, by);
+    if (!S) { q.blend = null; return false; }
+    const before = deps.getGone();
+    ownStep({ S });
+    deps.resetHome();
+    if (deps.getGone() === before) {
+      const S1 = blendStepMatrix(B, 1, by * 0.5);
+      if (S1) {
+        ownStep({ S: S1 });
+        deps.resetHome();
+        if (deps.getGone() !== before) {
+          carryBlendFrames(B, q, S1);
+          if (u >= 1) finishBlend(q, B);
+          return true;
+        }
+      }
+      q.blend = null;
+      return false;
+    }
+    carryBlendFrames(B, q, S);
+    if (u >= 1) finishBlend(q, B);
+    return true;
   }
 
   /**
@@ -695,7 +1057,20 @@ export function createPlayController(deps) {
     const disc = deps.getDisc();
     if (disc) disc.stop();
     deps.finishMoves();
-    const line = lineNow() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : { t: [-1, 0], len: 0 });
+    let line = lineNow() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : { t: [-1, 0], len: 0 });
+    const chartKind = deps.getChartKind();
+    const uhpAngle = deps.getUhpAngle();
+    if (m.kind === 'H' && chartKind !== 'uhp' && cusped(m.st) && line.F) {
+      const dNow = cuspDepth(m);
+      if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45) {
+        const dLine = lineAt(line.F, line.Fi || inv(line.F)).d;
+        const probe = probeLineCusp(m, line.F);
+        if (needsCuspRedirect(probe, dLine, dNow)) {
+          const safe = pickCuspSafeLine(m, line.F);
+          if (safe) line = safe;
+        }
+      }
+    }
     const customV = speed > 0 && Number.isFinite(speed);
     play = {
       kind: 'go',
@@ -712,13 +1087,12 @@ export function createPlayController(deps) {
       customV,
       at: encode(m),
       lead: null,
+      blend: null,
       lap: null,
       laps: 0,
       resync: false,
       blocked: 0,
     };
-    const chartKind = deps.getChartKind();
-    const uhpAngle = deps.getUhpAngle();
     if (m.kind === 'H') {
       const lead = chartKind === 'uhp' && line.len > 0
         ? leadUpright(line.F, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0])
@@ -791,6 +1165,7 @@ export function createPlayController(deps) {
         q.resync = false;
         const why = q.why || 'numbers';
         q.why = null;
+        q.blend = null;
         // His note of Mon 7 Dec 2026, 19:46: "the thing was rotating, but I just zoomed in, zoomed out, and then
         // changed directions. That was unexpected." A hand that had moved the picture made the slide choose its line
         // anew, from nothing. In the disc and in Klein's disc it now stays on the line it was on, which rode along
@@ -805,11 +1180,37 @@ export function createPlayController(deps) {
         // (a line chosen anew goes the way the picture was going; one the path has just turned about goes as the
         // path says. In the half-plane this changes nothing: the lead heads a line upward whichever way it is given)
         if (why !== 'path') line = inSenseOf(line, q.F);
-        if (kept) {
+        const cand = kept ? { F: kept.F, Fi: kept.Fi, len: q.len } : line;
+        let blended = false;
+        if (flat && !q.lead && cusped(m.st) && cand && cand.F) {
+          const dNow = cuspDepth(m);
+          const dLine = lineAt(cand.F, cand.Fi || inv(cand.F)).d;
+          if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45 || dLine > PLAY.CUSP_FAR_LINE) {
+            const probe = probeLineCusp(m, cand.F);
+            if (needsCuspRedirect(probe, dLine, dNow)) {
+              const safe = pickCuspSafeLine(m, q.F || cand.F);
+              if (safe) {
+                if (kept) { q.kept = (q.kept || 0) + 1; q.off = kept.off >= 0 ? kept.off : -1; }
+                else q.anew = (q.anew || 0) + 1;
+                startBlend(q, safe, dNow);
+                blended = true;
+              }
+            } else if (why === 'hand' && !kept && q.F && dNow > PLAY.CUSP_AVOID_DEPTH - 0.45) {
+              const f0 = flowAt(q.F, q.Fi || inv(q.F)), f1 = flowAt(cand.F, cand.Fi || inv(cand.F));
+              const sp0 = Math.hypot(f0[0], f0[1]) || 1, sp1 = Math.hypot(f1[0], f1[1]) || 1;
+              if ((f0[0] * f1[0] + f0[1] * f1[1]) / (sp0 * sp1) < 0.978) {
+                q.anew = (q.anew || 0) + 1;
+                startBlend(q, cand, dNow);
+                blended = true;
+              }
+            }
+          }
+        }
+        if (!blended && kept) {
           q.F = kept.F; q.Fi = kept.Fi; q.lead = null; q.kept = (q.kept || 0) + 1;
           q.off = kept.off >= 0 ? kept.off : -1;                              // (how far the carried line was from the pattern's; -1: none was found to hold it to)
           lapFrom(q);
-        } else if (line) {
+        } else if (!blended && line) {
           q.anew = (q.anew || 0) + 1;
           q.F = line.F; q.Fi = line.Fi; q.t = line.t; q.axis = line.axis; q.spin = !!line.spin; q.pan = !!line.pan; q.len = line.len;
           if (m.kind === 'H') {
@@ -837,18 +1238,45 @@ export function createPlayController(deps) {
       if (q.lead) { stepLead(q, dt); return true; }
       const by = Math.min((q.v * dt) / 1000, q.until - q.done);
       if (!(by > 0)) { stopPlay(); return false; }
-      if (!playStep(q, by)) {
+      if (m.kind === 'H' && !q.blend && q.F && cusped(m.st)) {
+        const dNow = cuspDepth(m);
+        if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45) {
+          if (dNow > PLAY.CUSP_AVOID_DEPTH || !(q._probeSkip > 0)) {
+            const probe = probeLineCusp(m, q.F);
+            const dLine = lineAt(q.F, q.Fi || inv(q.F)).d;
+            if (needsCuspRedirect(probe, dLine, dNow)) {
+              const safe = pickCuspSafeLine(m, q.F);
+              if (safe) startBlend(q, safe, dNow);
+              else q._probeSkip = 2;
+            } else {
+              q._probeSkip = dNow > PLAY.CUSP_AVOID_DEPTH - 0.15 ? 1 : 3;
+            }
+          } else {
+            q._probeSkip--;
+          }
+        }
+      }
+      const stepped = q.blend ? stepBlend(q, dt, by) : playStep(q, by);
+      if (!stepped) {
         let recovered = false;
         if (m.kind === 'H' && q.F && ++q.blocked <= 8) {
-          const axisPt = unitPt([q.F[2], q.F[5], q.F[8]]);
-          const dAxis = dist(ORIGIN, axisPt);
-          if (dAxis > 0.02) {
-            const pull = straightStep(ORIGIN, axisPt, ORIGIN);
-            if (pull && pull.d > 0) {
-              const before = deps.getGone();
-              ownStep(partStep(pull, Math.min(pull.d, Math.max(by, 0.04))));
-              deps.resetHome();
-              if (deps.getGone() !== before) { recovered = true; q.lap = null; q.resync = true; q.why = 'blocked'; }
+          const safe = cusped(m.st) ? pickCuspSafeLine(m, q.F) : null;
+          if (safe && startBlend(q, safe, cuspDepth(m))) {
+            if (q.blend ? stepBlend(q, dt, by * 0.5) : playStep(q, by * 0.5)) {
+              recovered = true;
+            }
+          }
+          if (!recovered) {
+            const axisPt = unitPt([q.F[2], q.F[5], q.F[8]]);
+            const dAxis = dist(ORIGIN, axisPt);
+            if (dAxis > 0.02) {
+              const pull = straightStep(ORIGIN, axisPt, ORIGIN);
+              if (pull && pull.d > 0) {
+                const before = deps.getGone();
+                ownStep(partStep(pull, Math.min(pull.d, by)));
+                deps.resetHome();
+                if (deps.getGone() !== before) { recovered = true; q.lap = null; q.resync = true; q.why = 'blocked'; }
+              }
             }
           }
           if (!recovered) {
@@ -932,6 +1360,8 @@ export function createPlayController(deps) {
       axis: play.axis ? play.axis.slice() : null,
       t: play.t ? play.t.slice() : null,
       resync: !!play.resync,
+      blocked: play.blocked || 0,
+      avoiding: !!play.blend,
       // (under a hand: how often the slide stayed on its line, how often a line was chosen anew, and how many of the
       // hand's steps the line rode along with)
       kept: play.kept || 0,
