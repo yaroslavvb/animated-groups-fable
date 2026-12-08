@@ -347,6 +347,10 @@ export function createGovernor(opts = {}) {
   const hardWorkloads = new Map();
   let curWorkloadKey = '';
   let lastMotionAt = -Infinity;
+  let lastCalmRecoveryAt = -Infinity;
+  let suppressLearnedUntil = -Infinity;
+  let motionFlipWindowStart = -Infinity;
+  let motionFlipCount = 0;
   let anticipatedDuringMotion = false;
   let motionOnlyDrop = false;
 
@@ -430,6 +434,42 @@ export function createGovernor(opts = {}) {
     return true;
   }
 
+  /**
+   * Re-classify GPU once WebGL initializes (or renderer changes) and update auto tier/knobs.
+   */
+  function reclassify(nextRenderer) {
+    let nextStr = typeof nextRenderer === 'string' ? nextRenderer.trim() : '';
+    if (!nextStr && nextRenderer && typeof nextRenderer === 'object') {
+      nextStr = readGlRenderer(nextRenderer);
+    }
+    if (!nextStr) return false;
+    renderer = nextStr;
+    glProbed = true;
+    const prevClass = gpuInfo.gpuClass;
+    const prevMaxTier = gpuInfo.maxTier;
+    const prevTier = tier;
+    const prevMode = mode;
+    gpuInfo = classifyGpu(renderer, { isPhone, isTouch: effectiveIsTouch() });
+    const changedClass = gpuInfo.gpuClass !== prevClass || gpuInfo.maxTier !== prevMaxTier;
+    if (!changedClass || mode === 'manual' || flag('perf.governor') !== true) {
+      return changedClass;
+    }
+    const st = resolveAutoState(gpuInfo.gpuClass !== prevClass ? 'reclassify' : null);
+    tier = st.tier;
+    mode = st.mode;
+    reason = st.reason;
+    clearRing();
+    calmFrames = 0;
+    if (tier !== prevTier) {
+      transitions++;
+      applyKnobsForTier(tier);
+    }
+    if (onTierChange && (tier !== prevTier || mode !== prevMode)) {
+      onTierChange(snapshot());
+    }
+    return true;
+  }
+
   function snapshot() {
     maybeProbeGl();
     const learnedTier = curWorkloadKey && hardWorkloads.has(curWorkloadKey) ? hardWorkloads.get(curWorkloadKey) : 0;
@@ -480,6 +520,10 @@ export function createGovernor(opts = {}) {
     cooldownUntil = 0;
     suppressUntil = -Infinity;
     hardWorkloads.clear();
+    lastCalmRecoveryAt = -Infinity;
+    suppressLearnedUntil = -Infinity;
+    motionFlipWindowStart = -Infinity;
+    motionFlipCount = 0;
     anticipatedDuringMotion = false;
     motionOnlyDrop = false;
     const autoReason = (gpuInfo.gpuClass === 'mobile_mid' || gpuInfo.gpuClass === 'desktop_igpu') ? 'auto-reset' : null;
@@ -682,6 +726,11 @@ export function createGovernor(opts = {}) {
         tier = tier - 1;
         transitions++;
         reason = 'calm-recovery';
+        lastCalmRecoveryAt = ts;
+        suppressLearnedUntil = Math.max(suppressLearnedUntil, ts + 8000);
+        if (tier <= gpuInfo.floorTier && curWorkloadKey) {
+          hardWorkloads.delete(curWorkloadKey);
+        }
         clearRing();
         calmFrames = 0;
         applyKnobsForTier(tier);
@@ -724,19 +773,37 @@ export function createGovernor(opts = {}) {
     const ts = Number.isFinite(t) ? t : nowFn();
     lastMotionAt = ts;
     if (ctx && typeof ctx.workloadKey === 'string') {
-      curWorkloadKey = ctx.workloadKey;
+      if (ctx.workloadKey !== curWorkloadKey) {
+        curWorkloadKey = ctx.workloadKey;
+        motionFlipWindowStart = ts;
+        motionFlipCount = 0;
+        suppressLearnedUntil = -Infinity;
+      }
     }
     if (mode === 'manual' || mode === 'locked' || flag('perf.governor') !== true) return false;
     if (ts < suppressUntil) return false;
 
+    const hardHint = !!(ctx && ctx.hardMotion);
+    const isSteadyPlay = !!(ctx && ctx.playing);
+    if (ts < suppressLearnedUntil && !hardHint) return false;
+    if (isSteadyPlay && lastCalmRecoveryAt > -Infinity && ts - lastCalmRecoveryAt < 10000 && !hardHint) {
+      return false;
+    }
+    if (motionFlipWindowStart <= -Infinity || ts - motionFlipWindowStart > 30000) {
+      motionFlipWindowStart = ts;
+      motionFlipCount = 0;
+    }
+    if (isSteadyPlay && motionFlipCount >= 6) return false;
+
     const learned = curWorkloadKey && hardWorkloads.has(curWorkloadKey) ? hardWorkloads.get(curWorkloadKey) : 0;
-    const predicted = (ctx && ctx.hardMotion && (isPhone || touchActive || gpuInfo.gpuClass === 'desktop_igpu')) ? Math.min(gpuInfo.maxTier, Math.max(1, ctx.hardTier || 1)) : 0;
+    const predicted = (hardHint && (isPhone || touchActive || gpuInfo.gpuClass === 'desktop_igpu')) ? Math.min(gpuInfo.maxTier, Math.max(1, ctx.hardTier || 1)) : 0;
     const wantTier = Math.min(gpuInfo.maxTier, Math.max(learned, predicted));
     if (wantTier > tier) {
       if (tier === gpuInfo.floorTier && dropCount === 0) motionOnlyDrop = true;
       tier = wantTier;
       anticipatedDuringMotion = true;
       transitions++;
+      motionFlipCount++;
       reason = learned >= predicted && learned > 0 ? 'motion-learned' : 'motion-anticipate';
       clearRing();
       calmFrames = 0;
@@ -771,11 +838,53 @@ export function createGovernor(opts = {}) {
     anticipatedDuringMotion = false;
     motionOnlyDrop = false;
     transitions++;
+    if (motionFlipWindowStart <= -Infinity || ts - motionFlipWindowStart > 30000) {
+      motionFlipWindowStart = ts;
+      motionFlipCount = 1;
+    } else {
+      motionFlipCount++;
+    }
     reason = 'rest-recovery';
     clearRing();
     calmFrames = 0;
     applyKnobsForTier(tier);
     if (onTierChange) onTierChange(snapshot());
+    return true;
+  }
+
+  /**
+   * Re-classify GPU once WebGL initializes (or renderer changes) and update auto tier/knobs.
+   */
+  function reclassify(nextRenderer) {
+    let nextStr = typeof nextRenderer === 'string' ? nextRenderer.trim() : '';
+    if (!nextStr && nextRenderer && typeof nextRenderer === 'object') {
+      nextStr = readGlRenderer(nextRenderer);
+    }
+    if (!nextStr) return false;
+    renderer = nextStr;
+    glProbed = true;
+    const prevClass = gpuInfo.gpuClass;
+    const prevMaxTier = gpuInfo.maxTier;
+    const prevTier = tier;
+    const prevMode = mode;
+    gpuInfo = classifyGpu(renderer, { isPhone, isTouch: effectiveIsTouch() });
+    const changedClass = gpuInfo.gpuClass !== prevClass || gpuInfo.maxTier !== prevMaxTier;
+    if (!changedClass || mode === 'manual' || flag('perf.governor') !== true) {
+      return changedClass;
+    }
+    const st = resolveAutoState(gpuInfo.gpuClass !== prevClass ? 'reclassify' : null);
+    tier = st.tier;
+    mode = st.mode;
+    reason = st.reason;
+    clearRing();
+    calmFrames = 0;
+    if (tier !== prevTier) {
+      transitions++;
+      applyKnobsForTier(tier);
+    }
+    if (onTierChange && (tier !== prevTier || mode !== prevMode)) {
+      onTierChange(snapshot());
+    }
     return true;
   }
 
@@ -827,6 +936,7 @@ export function createGovernor(opts = {}) {
 
   return {
     snapshot,
+    reclassify,
     setTier,
     sample,
     noteMotion,

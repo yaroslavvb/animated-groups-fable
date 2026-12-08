@@ -577,6 +577,18 @@ test('fluidShutter carries forward decayed shutter blur across <=2 empty polling
     fakeNow += 16;
     assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH: idDelta, movingTouch: false, holding: false }), true);
     assert.equal(fl.wasShut(), false, 'lifting finger/mouse immediately ends heldGrace carry-forward');
+
+    // Play and Paint flags suppress movingTouch/swipeSurrogate in fluid-loop and forward getGpuMetrics()
+    shift(m, S1);
+    settle(m);
+    assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH: so21StepToPSU(S1), movingTouch: true, swiping: true, playing: true }), true);
+    assert.equal(fl.gl.stats().movingTouch, false, 'playing suppresses movingTouch');
+    assert.equal(fl.gl.stats().swipeSurrogateActive, false, 'playing suppresses swipeSurrogateActive');
+    assert.equal(fl.stepAndRender(1 / 60, pace, { deltaH: so21StepToPSU(S1), movingTouch: true, swiping: true, painting: true }), true);
+    assert.equal(fl.gl.stats().movingTouch, false, 'painting suppresses movingTouch');
+    assert.equal(fl.gl.stats().swipeSurrogateActive, false, 'painting suppresses swipeSurrogateActive');
+    const gm = fl.getGpuMetrics();
+    assert.ok(gm && gm.fboPasses > 0 && gm.drawCalls >= gm.fboPasses, 'fluidLoop.getGpuMetrics forwards fluidGL metrics');
   } finally {
     globalThis.performance = prevPerf;
     resetFlags();

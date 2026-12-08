@@ -1369,17 +1369,20 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       gpuClass = undefined,
       swipeFast = false,
       zooming = false,
+      playing = false,
+      painting = false,
       forceStep = false,
     } = {}) {
       if (!currentDomain) return false;
+      const playOrPaint = !!(playing || painting);
       const surrogateOn = flag('fluid.motionSurrogate') !== false;
-      const mAlpha = surrogateOn && Number.isFinite(motionAlpha) ? Math.max(0, Math.min(1, motionAlpha)) : 0;
+      const mAlpha = surrogateOn && !playOrPaint && Number.isFinite(motionAlpha) ? Math.max(0, Math.min(1, motionAlpha)) : 0;
       const tierNow = Number.isFinite(tier) ? Math.max(0, Math.round(tier)) : 0;
       const gpuClassNow = gpuClass || glGpuClass;
       const isZooming = !!zooming;
-      const isSwipeFast = !isZooming && !!swipeFast;
+      const isSwipeFast = !isZooming && !playOrPaint && !!swipeFast;
       const disableTier0Surrogate = gpuClassNow === 'desktop_high' && tierNow === 0;
-      const surrogateActive = surrogateOn && !isZooming && (
+      const surrogateActive = surrogateOn && !isZooming && !playOrPaint && (
         (!disableTier0Surrogate && (mAlpha > 0.28 || (isSwipeFast && mAlpha > 0.15)))
         || tierNow >= 1
       );
@@ -1403,6 +1406,10 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const fuse = useFuse !== undefined ? !!useFuse : flag('fluid.fusePasses') !== false;
       let iters = Number.isFinite(pressureIters) && pressureIters >= 1 ? Math.round(pressureIters) : PRESSURE_ITERS;
       if (surrogateActive && pressureIters === undefined) iters = Math.min(iters, 6);
+      if ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low')
+        && tierNow >= 1 && pressureIters === undefined) {
+        iters = Math.min(iters, tierNow >= 2 ? 6 : 8);
+      }
       const advMode = (dyeAdvect === 'semilag' || (surrogateOn && !disableTier0Surrogate && mAlpha > 0.35 && !dyeAdvect)) ? 'semilag' : 'maccormack';
       const useFold = groupSize > 1 ? 1 : 0;
       const skipSyncVel = surrogateOn && !disableTier0Surrogate && mAlpha > 0.28;

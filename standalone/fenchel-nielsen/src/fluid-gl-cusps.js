@@ -171,7 +171,8 @@ export function updateCuspVisibility(state, domain, G, cx, cy, Rpx, W, H, M, inr
 export function readCuspCadence(optsObj, readKnob, isTouch, isPhone, activeMovingTouch, cuspCount) {
   const raw = optsObj && optsObj.cuspCadence ? optsObj.cuspCadence : readKnob('fluid.cuspCadence');
   const base = (raw === 'half' || raw === 'zoom' || raw === 'off') ? raw : 'auto';
-  const touchOn = optsObj && 'movingTouch' in optsObj ? !!(isTouch && optsObj.movingTouch) : activeMovingTouch;
+  const playOrPaint = !!(optsObj && (optsObj.playing || optsObj.painting));
+  const touchOn = !playOrPaint && (optsObj && 'movingTouch' in optsObj ? !!(isTouch && optsObj.movingTouch) : activeMovingTouch);
   if (touchOn && base === 'auto') return 'half';
   if (isPhone && base === 'auto' && cuspCount >= 2) return 'half';
   return base;
@@ -252,7 +253,14 @@ export function buildCuspPacing(
     for (let ci = 0; ci < nC; ci++) {
       const pc = pacingScratch[ci];
       const maxS = useLazy ? visMaxS[ci] : 1.0;
-      if (holdCusps && !isCuspZoomed(state, ci)) {
+      if (isCuspZoomed(state, ci)) {
+        pc.stepVel = true;
+        pc.stepDye = true;
+        pc.dtVel = dt;
+        pc.dtDye = dt;
+        pc.velScale = 1;
+        pc.dyeAdvect = highMotion ? 'semilag' : null;
+      } else if (holdCusps) {
         pc.stepVel = false;
         pc.stepDye = maxS > 0.45;
         pc.dtVel = dt;

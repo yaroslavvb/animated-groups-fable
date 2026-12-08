@@ -22,7 +22,7 @@ export const SPHERE_ZOOM_FLAG = defineFlag('fluid.sphereZoom', true, {
   desc: 'Conformal stereographic tangent-plane nested fine-scale Navier-Stokes solver for zoomed spherical orbifolds',
 });
 
-export const SPHERE_ZOOM_TAU_S = 0.28;
+export const SPHERE_ZOOM_TAU_S = 0.26;
 export const MAX_SPHERE_ZOOM_GROUP = 128;
 const FOLD_LUT_RES = 128;
 const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -797,10 +797,10 @@ export function snapSphereSpan(wantHalfR, prevHalfR = 0) {
   const MAX_HALF = 0.92;
   const safeWant = Math.max(MIN_HALF, Math.min(MAX_HALF, Number.isFinite(wantHalfR) ? wantHalfR : 0.4));
   if (Number.isFinite(prevHalfR) && prevHalfR > 0.01 && prevHalfR <= MAX_HALF) {
-    if (safeWant <= prevHalfR * 0.98 && safeWant >= prevHalfR * 0.62) {
+    if (safeWant <= prevHalfR * 1.03 && safeWant >= prevHalfR * 0.56) {
       return prevHalfR;
     }
-    if (prevHalfR >= MAX_HALF - 1e-6 && safeWant >= MAX_HALF * 0.62) {
+    if (prevHalfR >= MAX_HALF - 1e-6 && safeWant >= MAX_HALF * 0.56) {
       return MAX_HALF;
     }
   }
@@ -1149,7 +1149,7 @@ export function createFluidSphereZoomGL(
   const ENTER_ZOOM = 1.48;
   const EXIT_ZOOM = 1.24;
   const ENTER_PPT = 1.85;
-  const EXIT_PPT = 1.60;
+  const EXIT_PPT = 1.50;
   const MIN_DWELL_S = 0.35;
   let valid = false;
   let active = false;
@@ -1163,6 +1163,7 @@ export function createFluidSphereZoomGL(
   let curGroupCount = 1;
   let lastFbo = null;
   let pendingTransition = null;
+  let needsStepAfterShift = false;
   const mat3Scratch = new Float32Array(9);
   const splatPRBuf = new Float32Array(24 * 4);
   const splatV3Buf = new Float32Array(24 * 3);
@@ -1298,6 +1299,7 @@ export function createFluidSphereZoomGL(
     pollReady,
     warmStep,
     isActive: () => ready && active && valid && (blendAlpha >= 0.005 || targetBlend > 0.001),
+    needsStep: () => needsStepAfterShift,
     blendWeight: () => (ready && active && valid ? blendAlpha : 0),
     detailWeight: () => (ready && active && valid ? detailWeightNow() : 0),
     halfR: () => curHalfR,
@@ -1328,6 +1330,7 @@ export function createFluidSphereZoomGL(
       domainKey = null;
       lastFbo = null;
       pendingTransition = null;
+      needsStepAfterShift = false;
     },
 
     applySplatBatch(queue) {
@@ -1538,6 +1541,7 @@ export function createFluidSphereZoomGL(
           clearFbo(pressure.read.fbo, SIM_RES);
           clearFbo(pressure.write.fbo, SIM_RES);
         }
+        needsStepAfterShift = true;
       }
 
       valid = true;
@@ -1555,6 +1559,7 @@ export function createFluidSphereZoomGL(
       pressureIters = undefined,
     } = {}) {
       if (!ready || !active || !valid || !(curHalfR > 0)) return false;
+      needsStepAfterShift = false;
       const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 1 / 60));
       if (safeDt > 0) {
         const rampStep = 1 - Math.exp(-safeDt / SPHERE_ZOOM_TAU_S);
@@ -1720,9 +1725,19 @@ export function createFluidSphereZoomGL(
       simTime = 0,
       filter = 0,
       open = 0,
+      motionAlpha = -1,
+      nTaps = -1,
     } = {}) {
       if (!ready || !active || !valid || !(curHalfR > 0) || !(blendAlpha > 0.002)) return false;
-      const motionFade = open > 0.05 ? Math.max(0, 1 - Math.min(1, (open - 0.05) / 0.30)) : 1;
+      let motionFade = 1;
+      if (motionAlpha >= 0 || nTaps >= 0) {
+        if (nTaps >= 6 || motionAlpha > 0.45) {
+          const mOver = Math.max(nTaps >= 6 ? 1 : 0, Math.max(0, motionAlpha - 0.45) / 0.40);
+          motionFade = Math.max(0, 1 - Math.min(1, mOver));
+        }
+      } else if (open > 1.35) {
+        motionFade = Math.max(0, 1 - Math.min(1, (open - 1.35) / 0.45));
+      }
       const effWeight = blendAlpha * motionFade;
       if (effWeight <= 0.002) return false;
 

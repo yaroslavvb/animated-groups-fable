@@ -252,11 +252,12 @@ export function renderSphericalBranch(ctx, frame) {
     view: picToDom && picToDom.view,
     Gs,
   });
+  const activePlayOrPaint = !!(frame.playing || frame.painting);
   const parentGridS = computeViewportPptGrid(currentDomain, chart, {
     W,
     H,
     zoom,
-    dpr: 1.0,
+    dpr: curDpr,
     dyeRes: 2 * ctx.SPHERE_DYE_FACE_RES,
     peircePan: picToDom && picToDom.peircePan,
     view: picToDom && picToDom.view,
@@ -268,7 +269,8 @@ export function renderSphericalBranch(ctx, frame) {
   const wantSphereEnter = !lowTierS && sphereFlagOn && (zoom >= 1.48 || parentGridS.worstPpt > Math.max(SPHERE_CHILD_PPT_THRESHOLD, 1.85));
   if (wantSphereEnter || (sphereFlagOn && !lowTierS && sphereWasActive)) {
     const szReady = !!(existingSphereZoom && (existingSphereZoom.isReady() || (ctx.hasParallelCompile && existingSphereZoom.pollReady())));
-    const deferColdChildS = !szReady && (zooming || ((isPhone || isTouch) && (renderCount < 6 || activeMovingTouch || shut || (isPhone && (renderCount & 1) === 1))));
+    const allowTouchColdDeferS = !activePlayOrPaint && (isPhone || isTouch);
+    const deferColdChildS = !szReady && (zooming || (allowTouchColdDeferS && (renderCount < 6 || activeMovingTouch || shut || (isPhone && (renderCount & 1) === 1))));
     if (deferColdChildS) {
       if (!existingSphereZoom && ctx.hasParallelCompile && !(isPhone || isTouch)) ctx.ensureSphereZoomGL();
       ctx.lastViewS = null;
@@ -286,7 +288,7 @@ export function renderSphericalBranch(ctx, frame) {
       if (szg) {
         if (!szg.isReady()) szg.warmStep(1);
         if (szg.isReady()) {
-          if (renderCount >= 6 && !shut && !activeMovingTouch && !zooming && typeof szg.isSplatReady === 'function' && !szg.isSplatReady()) {
+          if (renderCount >= 6 && (!shut || activePlayOrPaint) && !activeMovingTouch && !zooming && typeof szg.isSplatReady === 'function' && !szg.isSplatReady()) {
             szg.warmStep(1);
           }
           const sParentTex = typeof sg.dyeTex === 'function' ? sg.dyeTex() : null;
@@ -351,7 +353,7 @@ export function renderSphericalBranch(ctx, frame) {
       if (szg && (!szg.isReady() || (typeof szg.isSplatReady === 'function' && !szg.isSplatReady()))) szg.warmStep(1);
     }
   }
-  if (!zooming && !shut && !activeMovingTouch && renderCount >= (isPhone || isTouch ? 6 : 2) && typeof sg.warmStep === 'function') {
+  if (!zooming && (!shut || activePlayOrPaint) && !activeMovingTouch && renderCount >= (isPhone || isTouch ? 6 : 2) && typeof sg.warmStep === 'function') {
     sg.warmStep(1);
   }
 
@@ -398,6 +400,8 @@ export function renderSphericalBranch(ctx, frame) {
       simTime,
       filter: shutFilter,
       open: shutOpen,
+      motionAlpha: mAlphaR,
+      nTaps,
     });
     ctx.setVp(0, 0);
   }
@@ -601,8 +605,9 @@ export function renderEuclideanBranch(ctx, frame, out) {
     lpPanY: args.lpPanY || 0,
     Vi,
   });
+  const activePlayOrPaintE = !!(frame.playing || frame.painting);
   const canChildE = euclidChartId !== 0 || zoom > 1.25 || wantSpan < eMax * 0.92;
-  const canStayChildE = euclidChartId !== 0 || zoom > 1.12 || wantSpan < eMax * 1.04;
+  const canStayChildE = euclidChartId !== 0 || zoom > 1.08 || wantSpan < eMax * 1.12;
   const existingZoomGL = ctx.zoomGL;
   const zoomWasActive = !!(existingZoomGL && existingZoomGL.isActive());
   const wantChildE = !lowTierE && canChildE && (zoom > 1.25 || parentGridE.worstPpt > CHILD_PPT_THRESHOLD || (euclidChartId === 0 && currentDomain.rosette && wantSpan < eMax * 0.92));
@@ -610,7 +615,8 @@ export function renderEuclideanBranch(ctx, frame, out) {
   if (wantChildE || (!lowTierE && zoomWasActive && canStayChildE)) {
     const needChild = existingZoomGL || canChildE;
     const zgReady = !!(existingZoomGL && (existingZoomGL.isReady() || (ctx.hasParallelCompile && existingZoomGL.pollReady())));
-    const deferColdChildE = !zgReady && (zooming || ((isPhone || isTouch) && (renderCount < 6 || activeMovingTouch || shut || (isPhone && (renderCount & 1) === 1))));
+    const allowTouchColdDeferE = !activePlayOrPaintE && (isPhone || isTouch);
+    const deferColdChildE = !zgReady && (zooming || (allowTouchColdDeferE && (renderCount < 6 || activeMovingTouch || shut || (isPhone && (renderCount & 1) === 1))));
     if (deferColdChildE) {
       // Hold cold zoom child FBO creation/reseeds steady during active pinch/wheel zoom.
       // If KHR_parallel_shader_compile is available, start compiling the 9 child shaders off the main thread.
@@ -637,7 +643,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
             else zg.warmStep(1);
           }
           if (zg.isReady()) {
-            if (renderCount >= 6 && !shut && !activeMovingTouch && !zooming && typeof zg.isSplatReady === 'function' && !zg.isSplatReady()) {
+            if (renderCount >= 6 && (!shut || activePlayOrPaintE) && !activeMovingTouch && !zooming && typeof zg.isSplatReady === 'function' && !zg.isSplatReady()) {
               zg.warmStep(1);
             }
             zoomChildOn = zg.syncWindow(currentDomain, {
@@ -679,7 +685,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
     } else {
       ctx.lastViewE = null;
     }
-    if (!lowTierE && renderCount >= 6 && !zooming && !shut && !activeMovingTouch && (!isPhone || (renderCount & 1) === 0)) {
+    if (!lowTierE && renderCount >= 6 && !zooming && (!shut || activePlayOrPaintE) && !activeMovingTouch && (!isPhone || (renderCount & 1) === 0)) {
       const zg = ctx.zoomGL || ctx.ensureZoomGL({ staggered: true });
       if (zg && (!zg.isReady() || (typeof zg.isSplatReady === 'function' && !zg.isSplatReady()))) zg.warmStep(1);
     }
@@ -864,6 +870,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const simTime = ctx.simTime;
   const maxDH = Math.max(ctx.domHx, ctx.domHy);
 
+  const activePlayOrPaintH = !!(frame.playing || frame.painting);
   let hypPlan = computeHypChildPlan(chart, { W, H, uhpAngle, zoom, G });
   if (G.chartId === 1) {
     const vBot = Math.max(0.04, (G.y0 - H) / Math.max(10, G.S));
@@ -872,15 +879,17 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
     const C = hypMul(hypRot(-G.uhpAngle), hypTy(Math.log(vCenter)));
     const Cinv = hypInv(C);
     const extraMid = !isPhone && zoom <= 1.25;
-    uhpProbesBase[0][0] = 0.5 * W;  uhpProbesBase[0][1] = 6;
-    uhpProbesBase[1][0] = 0.02 * W; uhpProbesBase[1][1] = 6;
-    uhpProbesBase[2][0] = 0.98 * W; uhpProbesBase[2][1] = 6;
-    uhpProbesBase[3][0] = 0.02 * W; uhpProbesBase[3][1] = 0.35 * H;
-    uhpProbesBase[4][0] = 0.98 * W; uhpProbesBase[4][1] = 0.35 * H;
+    const xLeft = Math.min(8, 0.02 * W);
+    const xRight = Math.max(W - 8, 0.98 * W);
+    uhpProbesBase[0][0] = 0.5 * W; uhpProbesBase[0][1] = 4;
+    uhpProbesBase[1][0] = xLeft;   uhpProbesBase[1][1] = 4;
+    uhpProbesBase[2][0] = xRight;  uhpProbesBase[2][1] = 4;
+    uhpProbesBase[3][0] = xLeft;   uhpProbesBase[3][1] = 0.35 * H;
+    uhpProbesBase[4][0] = xRight;  uhpProbesBase[4][1] = 0.35 * H;
     let probeCount = 5;
     if (extraMid) {
-      uhpProbesBase[5][0] = 0.02 * W; uhpProbesBase[5][1] = 0.50 * H;
-      uhpProbesBase[6][0] = 0.98 * W; uhpProbesBase[6][1] = 0.50 * H;
+      uhpProbesBase[5][0] = xLeft;  uhpProbesBase[5][1] = 0.50 * H;
+      uhpProbesBase[6][0] = xRight; uhpProbesBase[6][1] = 0.50 * H;
       probeCount = 7;
     }
     uhpProbesBase[probeCount][0] = 0.5 * W;
@@ -919,10 +928,12 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const existingHypZoom = ctx.hypZoomGL;
   const hypWasActive = !!(existingHypZoom && existingHypZoom.isActive());
   const wantHypEnter = !lowTierH && hypFlagOn && (zoom > 1.25 || maxDH >= 0.90 || parentGridH.worstPpt > CHILD_PPT_THRESHOLD);
+  const wantHypStay = !lowTierH && hypFlagOn && (zoom > 1.08 || maxDH >= 0.78 || parentGridH.worstPpt > 1.22);
   let hypChildOn = false;
-  if (wantHypEnter || (hypFlagOn && !lowTierH && hypWasActive)) {
+  if (wantHypEnter || (hypFlagOn && !lowTierH && hypWasActive && wantHypStay)) {
     const hzgReady = !!(existingHypZoom && (existingHypZoom.isReady() || (ctx.hasParallelCompile && existingHypZoom.pollReady())));
-    const deferColdChildH = !hzgReady && (zooming || ((isPhone || isTouch) && (renderCount < 6 || activeMovingTouch || shut || (isPhone && (renderCount & 1) === 1))));
+    const allowTouchColdDeferH = !activePlayOrPaintH && (isPhone || isTouch);
+    const deferColdChildH = !hzgReady && (zooming || (allowTouchColdDeferH && (renderCount < 6 || activeMovingTouch || shut || (isPhone && (renderCount & 1) === 1))));
     if (deferColdChildH) {
       if (!existingHypZoom && ctx.hasParallelCompile && !(isPhone || isTouch)) {
         ctx.ensureHypZoomGL();
@@ -943,7 +954,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
       if (hzg) {
         if (!hzg.isReady()) hzg.warmStep(1);
         if (hzg.isReady()) {
-          if (renderCount >= 6 && !shut && !activeMovingTouch && !zooming && typeof hzg.isSplatReady === 'function' && !hzg.isSplatReady()) {
+          if (renderCount >= 6 && (!shut || activePlayOrPaintH) && !activeMovingTouch && !zooming && typeof hzg.isSplatReady === 'function' && !hzg.isSplatReady()) {
             hzg.warmStep(1);
           }
           hypChildOn = hzg.syncWindow(currentDomain, {
@@ -988,6 +999,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
           wantHalfR,
           zoom: 1.0,
           parentPhysPpt: 0,
+          forceFadeOut: true,
         };
         hypChildOn = existingHypZoom.syncWindow(currentDomain, {
           M,
@@ -1001,6 +1013,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
           parentDyeRes: DYE_RES,
           simTime,
           dt: ctx.lastStepDt,
+          forceFadeOut: true,
         });
         const tr = typeof existingHypZoom.didTransition === 'function' ? existingHypZoom.didTransition() : null;
         if (tr) pendingTransitions.push(tr);
@@ -1009,7 +1022,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
     } else {
       ctx.lastViewH = null;
     }
-    if (!lowTierH && hypFlagOn && renderCount >= 6 && !zooming && !shut && !activeMovingTouch && (!isPhone || (renderCount & 1) === 0)) {
+    if (!lowTierH && hypFlagOn && renderCount >= 6 && !zooming && (!shut || activePlayOrPaintH) && !activeMovingTouch && (!isPhone || (renderCount & 1) === 0)) {
       const hzg = ctx.hypZoomGL || ctx.ensureHypZoomGL({ staggered: true });
       if (hzg && (!hzg.isReady() || (typeof hzg.isSplatReady === 'function' && !hzg.isSplatReady()))) hzg.warmStep(1);
     }

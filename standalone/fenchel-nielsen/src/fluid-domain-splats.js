@@ -1108,6 +1108,22 @@ export function viewSplatRadius(domain, p, opts = null) {
     const domRef = inrad > 0 ? Math.min(inrad, domain.rMaxP) : domain.rMaxP;
     const domCap = Math.max(0.009, 0.125 * domRef) * Math.max(1, radiusScale);
     if (domCap < rMax) rMax = domCap;
+  } else if (domain.kind === 'E' && !domain.frieze && !domain.rosette && domain.e1 && domain.e2) {
+    // High-order Euclidean wallpapers (632, *632, 333, *333, 442, *442, 3*3, 4*2): bound brush width
+    // against fundamental-domain inradius & cellScale so finger painting traces crisp ribbons instead of blobs.
+    const l1 = Math.hypot(domain.e1[0], domain.e1[1]);
+    const l2 = Math.hypot(domain.e2[0], domain.e2[1]);
+    const minLat = Math.min(l1, l2);
+    const area = domain.area > 0 ? domain.area : Math.abs(domain.e1[0] * domain.e2[1] - domain.e1[1] * domain.e2[0]);
+    const pg = Array.isArray(domain.syms) && domain.syms.length > 0 ? domain.syms.length : 1;
+    const effCellScale = area > 0 ? Math.min(1, 2 / Math.sqrt(area)) : 1;
+    if (effCellScale < 0.85 || pg >= 6) {
+      const fundArea = area > 0 ? area / pg : 2;
+      const eqInrad = Math.sqrt(fundArea / Math.PI);
+      const fundInrad = minLat > 0 ? Math.min(0.5 * minLat, eqInrad) : eqInrad;
+      const domCap = Math.max(0.024, 0.13 * fundInrad * effCellScale) * Math.max(1, radiusScale);
+      if (domCap < rMax) rMax = domCap;
+    }
   }
   // (a brush asked narrower than the print's own, the pencil in the Jets: the most it may be is narrower by as much,
   //  so that it is narrower by that much wherever a bound is what sets it)

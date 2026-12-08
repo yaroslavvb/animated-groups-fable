@@ -884,7 +884,9 @@ export function createFluidLoop(deps) {
     const shut = fluidShutter(pic, pace, r2.width, r2.height, frameMotion);
     lastRenderedShut = !!shut;
 
-    const movingTouch = !!(frameMotion && frameMotion.movingTouch);
+    const playing = !!(frameMotion && frameMotion.playing);
+    const painting = !!(frameMotion && frameMotion.painting) || heldPaint.size > 0 || pendingPaintMoves.size > 0;
+    const movingTouch = !playing && !painting && !!(frameMotion && frameMotion.movingTouch);
     const px60 = lastFramePx / Math.max(0.5, stepSec * 60);
     const zoomRate = prevZoom !== null ? Math.abs(Math.log(curZoom / Math.max(1e-6, prevZoom))) / Math.max(1e-3, stepSec) : 0;
     const velAlpha = Math.max(0, Math.min(1, (px60 - 1.5) / 8.5));
@@ -906,10 +908,12 @@ export function createFluidLoop(deps) {
     }
     const motionAlpha = flag('fluid.motionSurrogate') === false ? 0 : motionEnv;
     const tierNow = typeof deps.getTier === 'function' ? deps.getTier() : 0;
-    const swipeFast = !zooming && !!(frameMotion && (frameMotion.movingTouch || frameMotion.swiping));
+    const swipeFast = !zooming && !playing && !painting && !!(frameMotion && (frameMotion.movingTouch || frameMotion.swiping));
 
     const stepOpts = {
       movingTouch,
+      playing,
+      painting,
       motionAlpha,
       swipeFast,
       zooming,
@@ -944,6 +948,8 @@ export function createFluidLoop(deps) {
       zoom: curZoom,
       zooming,
       movingTouch,
+      playing,
+      painting,
       motionAlpha,
       tier: tierNow,
       Rpx: disc && typeof disc.Rpx === 'function' ? disc.Rpx() : undefined,
@@ -1430,6 +1436,7 @@ export function createFluidLoop(deps) {
     stats: () => ({ ...fluidGL.stats(), slackSlices, slackTotalMs, slackMaxMs }),
     state: fluidState,
     getFidelityMetrics: () => (typeof fluidGL.getFidelityMetrics === 'function' ? fluidGL.getFidelityMetrics() : null),
+    getGpuMetrics: () => (typeof fluidGL.getGpuMetrics === 'function' ? fluidGL.getGpuMetrics() : null),
     getSceneTex: () => (typeof fluidGL.getSceneTex === 'function' ? fluidGL.getSceneTex() : null),
     getGlContext: () => (typeof fluidGL.getGlContext === 'function' ? fluidGL.getGlContext() : null),
     consumeTransitions: () => (typeof fluidGL.consumeTransitions === 'function' ? fluidGL.consumeTransitions() : []),

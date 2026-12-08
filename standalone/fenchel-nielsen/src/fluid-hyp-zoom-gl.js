@@ -26,7 +26,7 @@ export const HYP_ZOOM_FLAG = defineFlag('fluid.hypZoom', true, {
 });
 
 export const MAX_HYP_ZOOM_WALLS = 48;
-export const HYP_ZOOM_TAU_S = 0.28;
+export const HYP_ZOOM_TAU_S = 0.26;
 const WALL_TEX_W = 64;
 const WALL_TEX_H = 4;
 const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -890,10 +890,10 @@ export function snapHypSpan(wantHalfR, prevHalfR = 0) {
   const MAX_HALF = 0.92;
   const safeWant = Math.max(MIN_HALF, Math.min(MAX_HALF, Number.isFinite(wantHalfR) ? wantHalfR : 0.5));
   if (Number.isFinite(prevHalfR) && prevHalfR > 0.01 && prevHalfR <= MAX_HALF) {
-    if (safeWant <= prevHalfR * 0.98 && safeWant >= prevHalfR * 0.62) {
+    if (safeWant <= prevHalfR * 1.03 && safeWant >= prevHalfR * 0.56) {
       return prevHalfR;
     }
-    if (prevHalfR >= MAX_HALF - 1e-6 && safeWant >= MAX_HALF * 0.62) {
+    if (prevHalfR >= MAX_HALF - 1e-6 && safeWant >= MAX_HALF * 0.56) {
       return MAX_HALF;
     }
   }
@@ -1214,10 +1214,17 @@ export function createFluidHypZoomGL(
   if (!hasParallelCompile && !staggered) finalizeBatch(false);
 
   const DETAIL_TAU = 0.45;
+  const ENTER_ZOOM = 1.25;
+  const EXIT_ZOOM = 1.08;
+  const ENTER_PPT = 1.45;
+  const EXIT_PPT = 1.22;
+  const MIN_DWELL_S = 0.45;
   let valid = false;
   let active = false;
   let blendAlpha = 0;
+  let targetBlend = 0;
   let detailTimer = 0;
+  let stateAge = MIN_DWELL_S;
   let domainKey = null;
   let curHalfR = 0;
   let curM = I3.slice();
@@ -1225,6 +1232,7 @@ export function createFluidHypZoomGL(
   let curCinv = I3.slice();
   let lastFbo = null;
   let pendingTransition = null;
+  let needsStepAfterShift = false;
   const mat3Scratch = new Float32Array(9);
   const splatQBuf = new Float32Array(24 * 3);
   const splatVRBuf = new Float32Array(24 * 3);
@@ -1409,7 +1417,8 @@ export function createFluidHypZoomGL(
     isSplatReady: () => !!(splatVelP && splatDyeP),
     pollReady,
     warmStep,
-    isActive: () => ready && active && valid,
+    isActive: () => ready && active && valid && (blendAlpha >= 0.002 || targetBlend > 0.001),
+    needsStep: () => needsStepAfterShift,
     blendWeight: () => (ready && active && valid ? blendAlpha : 0),
     detailWeight: () => (ready && active && valid ? detailWeightNow() : 0),
     halfR: () => curHalfR,
@@ -1432,7 +1441,9 @@ export function createFluidHypZoomGL(
       valid = false;
       active = false;
       blendAlpha = 0;
+      targetBlend = 0;
       detailTimer = 0;
+      stateAge = MIN_DWELL_S;
       curHalfR = 0;
       curM = I3.slice();
       curMDet = 1;
@@ -1440,6 +1451,7 @@ export function createFluidHypZoomGL(
       domainKey = null;
       lastFbo = null;
       pendingTransition = null;
+      needsStepAfterShift = false;
     },
 
     applySplatBatch(queue) {
@@ -1551,41 +1563,73 @@ export function createFluidHypZoomGL(
       parentDyeRes = 512,
       simTime = 0,
       dt = 1 / 60,
+      forceFadeOut = false,
     } = {}) {
       if (!flag('fluid.hypZoom') || !domain || domain.kind !== 'H') {
         active = false;
         blendAlpha = 0;
+        targetBlend = 0;
         detailTimer = 0;
+        stateAge = MIN_DWELL_S;
+        needsStepAfterShift = false;
         return false;
       }
       if (!pollReady()) {
         active = false;
         blendAlpha = 0;
+        targetBlend = 0;
         detailTimer = 0;
+        stateAge = MIN_DWELL_S;
+        needsStepAfterShift = false;
         return false;
       }
 
-      const wantActive = zoom > 1.25 || parentPpt > 1.45;
       const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 1 / 60));
+      stateAge = Math.min(10, stateAge + safeDt);
       const rampStep = safeDt > 0 ? 1 - Math.exp(-safeDt / HYP_ZOOM_TAU_S) : 0;
 
+      const sameDomain = valid && domainKey === domain.key;
+      const sameFamily = !sameDomain && valid && active && typeof domainKey === 'string' && typeof domain.key === 'string'
+        && domainKey.split('|').slice(0, 3).join('|') === domain.key.split('|').slice(0, 3).join('|');
+      const wantEnter = !forceFadeOut && (zoom > ENTER_ZOOM || parentPpt > ENTER_PPT);
+      const nearBoundary = zoom > 1.04 || parentPpt > 1.22;
+      const wantStay = !forceFadeOut && (zoom > EXIT_ZOOM || parentPpt > EXIT_PPT || (stateAge < MIN_DWELL_S && nearBoundary));
+      const strongOverride = !forceFadeOut && (zoom >= 1.55 || parentPpt >= 1.85);
+      let wantActive;
+      if ((sameDomain || sameFamily) && active) {
+        if (targetBlend > 0.5) {
+          wantActive = wantStay;
+        } else {
+          wantActive = wantEnter && (stateAge >= MIN_DWELL_S || strongOverride);
+        }
+      } else {
+        wantActive = wantEnter && (domainKey !== domain.key || stateAge >= MIN_DWELL_S || strongOverride);
+      }
+
       if (!wantActive) {
-        if (valid && active && domainKey === domain.key && blendAlpha > 0.002) {
+        if (targetBlend > 0.5) stateAge = 0;
+        targetBlend = 0;
+        if ((sameDomain || sameFamily) && active && blendAlpha > 0.002) {
           blendAlpha = Math.max(0, blendAlpha - blendAlpha * rampStep);
           detailTimer = Math.max(0, detailTimer - safeDt);
           if (blendAlpha <= 0.002) {
             blendAlpha = 0;
+            targetBlend = 0;
             detailTimer = 0;
             active = false;
             valid = false;
+            stateAge = 0;
+            needsStepAfterShift = false;
             return false;
           }
-        } else {
-          blendAlpha = 0;
-          detailTimer = 0;
-          active = false;
-          return false;
+          return true;
         }
+        blendAlpha = 0;
+        targetBlend = 0;
+        detailTimer = 0;
+        active = false;
+        needsStepAfterShift = false;
+        return false;
       }
 
       const baseM = Array.isArray(M) && M.length === 9 ? M : I3;
@@ -1593,9 +1637,7 @@ export function createFluidHypZoomGL(
       const childCinv = Array.isArray(Cinv) && Cinv.length === 9 ? Cinv.slice() : hypInv(childC);
       const nextM = childC === I3 ? baseM.slice() : hypMul(baseM, childC);
       const nextMDet = hypDet(nextM) < 0 ? -1 : 1;
-      const sameDomain = valid && domainKey === domain.key;
-      const sameFamily = !sameDomain && valid && active && typeof domainKey === 'string' && typeof domain.key === 'string'
-        && domainKey.split('|').slice(0, 3).join('|') === domain.key.split('|').slice(0, 3).join('|');
+      const wasActive = (sameDomain || sameFamily) && active;
       const nextHalfR = wantActive
         ? snapHypSpan(wantHalfR, (sameDomain || sameFamily) ? curHalfR : 0)
         : curHalfR;
@@ -1614,9 +1656,14 @@ export function createFluidHypZoomGL(
       if (coldInit) {
         if (!sameFamily) blendAlpha = 0;
         detailTimer = sameFamily ? Math.min(detailTimer, DETAIL_TAU * 0.25) : 0;
-      } else if (octaveChanged) {
-        detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.25);
+        if (!wasActive || targetBlend <= 0.5) stateAge = 0;
+      } else {
+        if (!wasActive || targetBlend <= 0.5) stateAge = 0;
+        if (octaveChanged) {
+          detailTimer = Math.min(detailTimer, DETAIL_TAU * 0.25);
+        }
       }
+      targetBlend = 1;
       if (wantActive) {
         blendAlpha = blendAlpha + (1 - blendAlpha) * rampStep;
         detailTimer = Math.min(DETAIL_TAU, detailTimer + safeDt);
@@ -1655,6 +1702,7 @@ export function createFluidHypZoomGL(
           clearFbo(pressure.read.fbo, SIM_RES);
           clearFbo(pressure.write.fbo, SIM_RES);
         }
+        needsStepAfterShift = true;
       }
 
       valid = true;
@@ -1674,6 +1722,22 @@ export function createFluidHypZoomGL(
       pressureIters = undefined,
     } = {}) {
       if (!ready || !active || !valid || !(curHalfR > 0)) return false;
+      needsStepAfterShift = false;
+      const safeDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 1 / 60));
+      if (safeDt > 0) {
+        const rampStep = 1 - Math.exp(-safeDt / HYP_ZOOM_TAU_S);
+        blendAlpha = Math.max(0, Math.min(1, blendAlpha + (targetBlend - blendAlpha) * rampStep));
+        detailTimer = targetBlend > 0.5
+          ? Math.min(DETAIL_TAU, detailTimer + safeDt)
+          : Math.max(0, detailTimer - safeDt);
+        stateAge = Math.min(10, stateAge + safeDt);
+      }
+      if (targetBlend <= 0 && blendAlpha <= 0.002) {
+        blendAlpha = 0;
+        active = false;
+        valid = false;
+        return false;
+      }
       gl.disable(gl.SCISSOR_TEST);
       gl.disable(gl.BLEND);
       gl.disable(gl.DEPTH_TEST);

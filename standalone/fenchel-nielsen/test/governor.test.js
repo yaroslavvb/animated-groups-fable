@@ -1201,3 +1201,64 @@ test('mobile_mid anti-ping-pong: reactive drops respect cooldownUntil & latch on
     }
   }
 });
+
+test('governor.reclassify updates desktop_high -> desktop_igpu on late WebGL init and prevents steady Play ping-pong', () => {
+  resetFlags();
+  registerStandardKnobs({ baseIters: 14 });
+  const gov = createGovernor({
+    renderer: '',
+    isPhone: false,
+    isTouch: false,
+    search: '',
+    hash: '',
+  });
+  try {
+    assert.equal(gov.snapshot().gpuClass, 'desktop_high');
+    assert.equal(gov.reclassify('ANGLE (Intel, Intel(R) UHD Graphics 630, Direct3D11 vs_5_0 ps_5_0)'), true);
+    const snap = gov.snapshot();
+    assert.equal(snap.gpuClass, 'desktop_igpu');
+    assert.equal(snap.mode, 'auto');
+    assert.equal(snap.maxTier, 2);
+  } finally {
+    gov.dispose();
+  }
+
+  // Steady Play on PowerVR DXT 4*2 must not ping-pong 22 times after calm-recovery
+  registerStandardKnobs({ baseIters: 10 });
+  let tierChanges = 0;
+  const pGov = createGovernor({
+    renderer: 'ANGLE (Imagination Technologies, PowerVR DXT-48-1536, OpenGL ES 3.2)',
+    isPhone: true,
+    isTouch: true,
+    search: '',
+    hash: '',
+    onTierChange: () => { tierChanges++; },
+  });
+  try {
+    let frames = 0;
+    let shown = 0;
+    let skips = 0;
+    let inTimeSkips = 0;
+    const sync = { stats: () => ({ frames, shown, skips, inTimeSkips, by: 'shown' }) };
+
+    // 1. Reactive drop 0 -> 1
+    pGov.noteMotion(500, { workloadKey: '4*2|disc|jets', hardMotion: false, playing: true });
+    frames += 30; shown += 30; skips += 3; inTimeSkips += 3;
+    assert.equal(pGov.sample(500, sync), true);
+    assert.equal(pGov.snapshot().tier, 1);
+
+    // 2. Calm recovery 1 -> 0 after cooldown + 1200 calm frames clears hardWorkloads & prevents instant re-drop on Play
+    let ts = 25000;
+    for (let i = 0; i < 45; i++) {
+      pGov.noteMotion(ts, { workloadKey: '4*2|disc|jets', hardMotion: false, playing: true });
+      frames += 30; shown += 30;
+      pGov.sample(ts, sync);
+      ts += 500;
+    }
+    assert.equal(pGov.snapshot().tier, 0, 'calm Play recovers back to Tier 0');
+    assert.equal(pGov.noteMotion(ts + 100, { workloadKey: '4*2|disc|jets', hardMotion: false, playing: true }), false, 'does not bounce right back down after calm-recovery during Play');
+    assert.ok(tierChanges <= 4, `bounded transitions during steady Play (got ${tierChanges})`);
+  } finally {
+    pGov.dispose();
+  }
+});

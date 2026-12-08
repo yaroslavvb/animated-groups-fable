@@ -12,7 +12,10 @@ import {
 import { createFluidLoop } from '../src/fluid-loop.js';
 import { setFlags, resetFlags } from '../src/flags.js';
 import { defineKnob, setKnob, knob, forceKnobs, clearForcedKnobs } from '../src/knobs.js';
-import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats, unimodularLatticeRemap } from '../src/fluid-domain.js';
+import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats, unimodularLatticeRemap, viewSplatRadius } from '../src/fluid-domain.js';
+import { computeBrushNormalization } from '../src/fluid-quality.js';
+import { createFluidSphereZoomGL } from '../src/fluid-sphere-zoom-gl.js';
+import { HYP_ZOOM_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
 import { makeModel, parseSignature, cutsOf, setLen, refresh } from '../src/model.js';
 
 function stripComments(src) {
@@ -2438,6 +2441,275 @@ test('phone & mobile_mid temporal consistency: tier flips emit 0 quality-switch/
     globalThis.window = prevWin;
     globalThis.screen = prevScreen;
     setKnob('fluid.displayFilter', 'catmull');
+    resetFlags();
+    clearForcedKnobs();
+    env.restore();
+  }
+});
+
+test('Play/Paint never freezes child zoom or blocks cold child warmup, and shifted child steps even on swipe', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const prevWin = globalThis.window;
+  const prevScreen = globalThis.screen;
+  const drawsByTag = new Map();
+  let curFragTag = '';
+  const origShaderSrc = env.gl.shaderSource;
+  const origAttach = env.gl.attachShader;
+  const origUseProg = env.gl.useProgram;
+  const origDrawArrays = env.gl.drawArrays;
+  const HYP_SRCS = new Set(Object.values(HYP_ZOOM_SHADERS));
+  env.gl.shaderSource = (s, src) => {
+    if (HYP_SRCS.has(src)) s.__tag = 'HYP';
+    origShaderSrc(s, src);
+  };
+  env.gl.attachShader = (p, s) => {
+    if (s && s.__tag) p.__tag = s.__tag;
+    origAttach(p, s);
+  };
+  env.gl.useProgram = (p) => {
+    curFragTag = p && p.__tag ? p.__tag : '';
+    origUseProg(p);
+  };
+  env.gl.drawArrays = (mode, first, count) => {
+    if (curFragTag) drawsByTag.set(curFragTag, (drawsByTag.get(curFragTag) || 0) + 1);
+    origDrawArrays(mode, first, count);
+  };
+  try {
+    globalThis.screen = { width: 443, height: 848 };
+    globalThis.window = { innerWidth: 443, innerHeight: 848, matchMedia: () => ({ matches: true }) };
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'perf.governor': true, 'fluid.hypZoom': true, 'fluid.euclidZoom': true, 'fluid.swipeSurrogate': true, 'fluid.motionSurrogate': true });
+
+    const f = createFluidGL(env.overlayCanvas, { gpuClass: 'mobile_mid' });
+    f.setVisible(true);
+    const m3333 = makeModel(parseSignature('3333'));
+    const d3333 = buildFluidDomain(m3333);
+    f.setDomain(d3333, { preserve: false, burst: false });
+    const M0 = picToDomMatrix(m3333, d3333);
+    const M1 = { kind: 'H', M: [1.03, 0.01, 0.14, 0.01, 1.01, 0.05, 0.14, 0.05, 1.04], flip: false };
+
+    // On phone with shutter open (before=M0, open=2.0), playing:true still initializes cold hypZoomGL without deferring
+    // (staggered warmup compiles+links+allocates FBOs 1 step/frame across ~24 frames)
+    for (let i = 0; i < 28; i++) {
+      f.render({ W: 443, H: 848, dpr: 2, chart: 'disc', zoom: 4.0, picToDom: M1, before: M0, open: 2.0, taps: 6, playing: true, motionAlpha: 0.85, tier: 1 });
+      f.step(1 / 60, { playing: true, swipeFast: true, movingTouch: true, motionAlpha: 0.85, tier: 1 });
+    }
+    assert.equal(f.stats().hypZoomActive, true, 'playing:true initializes hypZoomGL cleanly even with open shutter on phone');
+    assert.equal(f.stats().swipeSurrogateActive, false, 'playing:true never engages swipeSurrogateActive');
+
+    // Same for painting:true on Euclidean 3*3
+    const mE = makeModel(parseSignature('3*3'));
+    const dE = buildFluidDomain(mE);
+    f.setDomain(dE, { preserve: false, burst: false });
+    const Me = picToDomMatrix(mE, dE);
+    for (let i = 0; i < 28; i++) {
+      f.render({ W: 443, H: 848, dpr: 2, chart: 'disc', zoom: 4.0, picToDom: Me, before: Me, open: 2.0, taps: 6, painting: true, motionAlpha: 0.85, tier: 1 });
+      f.step(1 / 60, { painting: true, swipeFast: true, movingTouch: true, motionAlpha: 0.85, tier: 1 });
+    }
+    assert.equal(f.stats().zoomActive, true, 'painting:true initializes zoomGL cleanly on phone');
+    assert.equal(f.stats().swipeSurrogateActive, false, 'painting:true never engages swipeSurrogateActive');
+
+    // During fast touch swipe (not Play/Paint), if syncWindow just shifted M on hypZoomGL, odd swipe frames MUST step child instead of sliding frozen texture
+    f.setDomain(d3333, { preserve: false, burst: false });
+    for (let i = 0; i < 28; i++) {
+      f.render({ W: 443, H: 848, dpr: 2, chart: 'disc', zoom: 4.0, picToDom: M0, playing: true, tier: 1 });
+      f.step(1 / 60, { playing: true, tier: 1 });
+    }
+    assert.equal(f.stats().hypZoomActive, true);
+    const M2 = { kind: 'H', M: [1.06, 0.02, 0.22, 0.02, 1.03, 0.09, 0.22, 0.09, 1.09], flip: false };
+    f.render({ W: 443, H: 848, dpr: 2, chart: 'disc', zoom: 4.0, picToDom: M2, before: M0, open: 2.0, taps: 6, movingTouch: true, motionAlpha: 0.85, tier: 1 });
+    drawsByTag.clear();
+    f.step(1 / 60, { movingTouch: true, swipeFast: true, motionAlpha: 0.85, tier: 1 });
+    f.render({ W: 443, H: 848, dpr: 2, chart: 'disc', zoom: 4.0, picToDom: M0, before: M2, open: 2.0, taps: 6, movingTouch: true, motionAlpha: 0.85, tier: 1 });
+    f.step(1 / 60, { movingTouch: true, swipeFast: true, motionAlpha: 0.85, tier: 1 });
+    assert.ok((drawsByTag.get('HYP') || 0) > 10, 'shifted hypZoomGL continues stepping through swipe surrogate frames');
+  } finally {
+    globalThis.window = prevWin;
+    globalThis.screen = prevScreen;
+    resetFlags();
+    clearForcedKnobs();
+    env.restore();
+  }
+});
+
+test('Spherical Peirce curDpr PPT activates sphereZoomGL at z=4..8, UHP top probes cover top edge, and *432 panning stays crisp', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  const filterCalls = [];
+  const origU1i = env.gl.uniform1i;
+  env.gl.uniform1i = (loc, val) => {
+    if (loc && loc.name === 'uFilter') filterCalls.push(val);
+    origU1i(loc, val);
+  };
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'perf.governor': true, 'fluid.sphereZoom': true, 'fluid.hypZoom': true, 'fluid.fastDisplay': true, 'fluid.fastShutter': true });
+    const f = createFluidGL(env.overlayCanvas, { gpuClass: 'desktop_high' });
+    f.setVisible(true);
+
+    // 1. *532 Peirce at z=4..8 with dpr=2 uses curDpr and activates sphereZoomGL cleanly
+    const m532 = makeModel(parseSignature('*532'));
+    const d532 = buildFluidDomain(m532);
+    f.setDomain(d532, { preserve: false, burst: false });
+    const p532 = picToDomMatrix(m532, d532);
+    for (let z of [4.0, 8.0]) {
+      for (let i = 0; i < 6; i++) {
+        f.render({ W: 800, H: 600, dpr: 2, chart: 'peirce', zoom: z, picToDom: p532, tier: 0 });
+        f.step(1 / 60, { tier: 0 });
+      }
+      assert.equal(f.stats().sphereZoomActive, true, `*532 Peirce z=${z} activates sphereZoomGL`);
+      const fm = f.getFidelityMetrics();
+      assert.equal(fm.childActive, true);
+      assert.ok(fm.worstPpt < 1.8, `*532 Peirce z=${z} worstPpt=${fm.worstPpt} sharp with curDpr`);
+    }
+
+    // 2. 3333 UHP top probes cover y=4..H at wide desktop viewport and significantly improve top-of-UHP sharpness
+    const m3333 = makeModel(parseSignature('3333'));
+    const d3333 = buildFluidDomain(m3333);
+    f.setDomain(d3333, { preserve: false, burst: false });
+    const p3333 = picToDomMatrix(m3333, d3333);
+    setFlags({ 'fluid.hypZoom': false });
+    f.render({ W: 1280, H: 800, dpr: 2, chart: 'uhp', zoom: 1.5, picToDom: p3333, tier: 0 });
+    const parentUhpWorst = f.getFidelityMetrics().worstPpt;
+    setFlags({ 'fluid.hypZoom': true });
+    for (let i = 0; i < 60; i++) {
+      f.step(1 / 60, { tier: 0 });
+      f.render({ W: 1280, H: 800, dpr: 2, chart: 'uhp', zoom: 1.5, picToDom: p3333, tier: 0 });
+    }
+    assert.equal(f.stats().hypZoomActive, true, '3333 UHP activates hypZoomGL cleanly');
+    const fmH = f.getFidelityMetrics();
+    assert.equal(fmH.childActive, true);
+    assert.ok(fmH.worstPpt < parentUhpWorst * 0.65 && fmH.worstPpt < 4.0, `3333 UHP top sharpness improved (${fmH.worstPpt} vs parent=${parentUhpWorst})`);
+
+    // 3. *432 sphereZoomGL.composite stays crisp (no drop to parent) during slow/medium zoomed panning (open=1.0, nTaps=3, motionAlpha=0.2)
+    const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+    const sz = createFluidSphereZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+    const d432 = buildFluidDomain(makeModel(parseSignature('*432')));
+    const cubeTex = { tex: { id: 99 }, attach: (u) => u };
+    sz.syncWindow(d432, { wantHalfR: 0.24, zoom: 4.0, parentPpt: 4.5, parentDyeTex: cubeTex, dt: 0.1 });
+    sz.syncWindow(d432, { wantHalfR: 0.24, zoom: 4.0, parentPpt: 4.5, parentDyeTex: cubeTex, dt: 0.1 });
+    const drawsBefore = env.events.drawArraysCalls;
+    assert.equal(sz.composite({ wPx: 1200, hPx: 800, W: 600, H: 400, cx: 300, cy: 200, Rpx: 900, curDpr: 2, chart: 'globe', zoom: 4, open: 1.0, nTaps: 3, motionAlpha: 0.2 }), true, 'slow/medium zoomed panning renders high-res sphere child composite');
+    assert.ok(env.events.drawArraysCalls > drawsBefore);
+    assert.equal(sz.composite({ wPx: 1200, hPx: 800, W: 600, H: 400, cx: 300, cy: 200, Rpx: 900, curDpr: 2, chart: 'globe', zoom: 4, open: 2.0, nTaps: 6, motionAlpha: 0.9 }), false, 'fast swipe fades sphere child smoothly');
+    sz.dispose();
+
+    // 4. Tier 1 slow/medium shutter keeps uFilter=0 (Catmull-Rom) while fast shutter (taps>=6) uses uFilter=1
+    filterCalls.length = 0;
+    f.render({ W: 600, H: 600, dpr: 2, chart: 'disc', picToDom: p3333, before: p3333, open: 1.1, taps: 3, motionAlpha: 0.2, tier: 1 });
+    assert.equal(filterCalls[filterCalls.length - 1], 0, 'Tier 1 slow/medium panning keeps Catmull-Rom uFilter=0');
+    filterCalls.length = 0;
+    f.render({ W: 600, H: 600, dpr: 2, chart: 'disc', picToDom: p3333, before: p3333, open: 2.0, taps: 6, motionAlpha: 0.5, tier: 1 });
+    assert.equal(filterCalls[filterCalls.length - 1], 1, 'Tier 1 fast shutter keeps bilinear uFilter=1');
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    env.restore();
+  }
+});
+
+test('632 high-order Euclidean brush cap draws crisp ribbons and computeBrushNormalization normalizes zoom=1..6', () => {
+  const m632 = makeModel(parseSignature('632'));
+  const d632 = buildFluidDomain(m632);
+  const mStar632 = makeModel(parseSignature('*632'));
+  const dStar632 = buildFluidDomain(mStar632);
+  const m2222 = makeModel(parseSignature('2222'));
+  const d2222 = buildFluidDomain(m2222);
+
+  const r632 = viewSplatRadius(d632, [0, 0, 1], { targetPx: 16, scaleE: 80 });
+  const rStar632 = viewSplatRadius(dStar632, [0, 0, 1], { targetPx: 16, scaleE: 80 });
+  const r2222 = viewSplatRadius(d2222, [0, 0, 1], { targetPx: 16, scaleE: 80 });
+  assert.ok(r632 < 0.08 && r632 < r2222 * 0.5, `632 brush capped crisply (${r632} vs 2222=${r2222})`);
+  assert.ok(rStar632 < 0.06, `*632 brush capped crisply (${rStar632})`);
+
+  const screenWidths = [];
+  for (const z of [1, 2, 4, 6]) {
+    const norm = computeBrushNormalization(z, d632, 'plane');
+    assert.ok(norm.scaleFactor > 0 && norm.scaleFactor <= 1.0);
+    assert.ok(norm.alphaGain >= 1.0 && norm.alphaGain <= 1.48);
+    assert.ok(norm.velGain >= 1.0 && norm.velGain <= 2.4);
+    const rZoom = viewSplatRadius(d632, [0, 0, 1], { targetPx: 14, scaleE: 200 * z });
+    screenWidths.push(rZoom * 200 * z);
+  }
+  assert.ok(screenWidths[0] < 14, `zoom=1 large targetPx is capped crisply by 632 inradius (${screenWidths[0]} px)`);
+  assert.ok(Math.abs(screenWidths[1] - screenWidths[3]) < 1.0, `zoom=2..6 screen width stays uniform at 14px: ${screenWidths}`);
+});
+
+test('EXT_disjoint_timer_query_webgl2 zero-stall polling, getGpuMetrics zero-alloc contract, and desktop_igpu pass budget', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  let nextQ = 1;
+  let queryAvail = false;
+  let queryNs = 4_200_000;
+  let disjoint = false;
+  const QUERY_RESULT_AVAILABLE = 0x8867;
+  const QUERY_RESULT = 0x8866;
+  const timerExt = { TIME_ELAPSED_EXT: 0x88bf, GPU_DISJOINT_EXT: 0x8fbb };
+  const origGetExt = env.gl.getExtension;
+  const origGetParam = env.gl.getParameter;
+  env.gl.QUERY_RESULT_AVAILABLE = QUERY_RESULT_AVAILABLE;
+  env.gl.QUERY_RESULT = QUERY_RESULT;
+  env.gl.getExtension = (name) => (name === 'EXT_disjoint_timer_query_webgl2' ? timerExt : origGetExt(name));
+  env.gl.getParameter = (pname) => {
+    if (pname === timerExt.GPU_DISJOINT_EXT) return disjoint;
+    return origGetParam(pname);
+  };
+  env.gl.createQuery = () => ({ id: nextQ++ });
+  env.gl.beginQuery = () => {};
+  env.gl.endQuery = () => {};
+  env.gl.getQueryParameter = (q, pname) => {
+    if (pname === QUERY_RESULT_AVAILABLE) return queryAvail;
+    if (pname === QUERY_RESULT) {
+      assert.equal(queryAvail, true, 'must NEVER read QUERY_RESULT when QUERY_RESULT_AVAILABLE is false');
+      return queryNs;
+    }
+    return 0;
+  };
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'perf.governor': true });
+    const f = createFluidGL(env.overlayCanvas, { gpuClass: 'desktop_igpu' });
+    f.setVisible(true);
+    const m3333 = makeModel(parseSignature('3333'));
+    const d3333 = buildFluidDomain(m3333);
+    f.setDomain(d3333, { preserve: false, burst: false });
+    const M0 = picToDomMatrix(m3333, d3333);
+
+    // Frame 1 & 2 with queryAvail=false -> zero stall, gpuMs=0, fboPasses>0, stable scratch reference
+    f.step(1 / 60, { tier: 0, gpuClass: 'desktop_igpu' });
+    f.render({ W: 800, H: 600, dpr: 2, chart: 'disc', picToDom: M0, tier: 0, gpuClass: 'desktop_igpu' });
+    const gm1 = f.getGpuMetrics();
+    assert.equal(gm1.gpuMs, 0);
+    assert.ok(gm1.fboPasses > 0 && gm1.drawCalls >= gm1.fboPasses);
+    assert.equal(gm1.bloomLevels, 2, 'desktop_igpu keeps bloomLevels=2');
+    for (const k of [
+      'gpuMs', 'gpuMsP95', 'gpuMsMax', 'fboPasses', 'drawCalls',
+      'renderW', 'renderH', 'simRes', 'dyeRes', 'childActive', 'childRes',
+      'cuspCount', 'bloomLevels', 'shutTaps',
+      'compiledThisFrame', 'fboAllocThisFrame', 'totalCompiles', 'totalFboAllocs',
+    ]) {
+      assert.ok(k in gm1, `missing getGpuMetrics key ${k}`);
+    }
+
+    // Frame 3: queryAvail=true -> polls without stalling, updates gpuMs/P95/Max, reuses SAME object
+    queryAvail = true;
+    queryNs = 4_200_000;
+    f.step(1 / 60, { tier: 1, gpuClass: 'desktop_igpu' });
+    f.render({ W: 800, H: 600, dpr: 2, chart: 'disc', picToDom: M0, tier: 1, gpuClass: 'desktop_igpu' });
+    const gm2 = f.getGpuMetrics();
+    assert.strictEqual(gm2, gm1, 'getGpuMetrics must return the same pre-allocated scratch object');
+    assert.ok(Math.abs(gm2.gpuMs - 4.2) < 0.01, `gpuMs=${gm2.gpuMs}`);
+    assert.ok(gm2.gpuMsP95 >= 4.19 && gm2.gpuMsMax >= 4.19);
+    assert.ok(gm2.fboPasses < 35, `desktop_igpu Tier 1 trims Jacobi passes cleanly (got ${gm2.fboPasses})`);
+
+    // Disjoint discards pending timer results cleanly
+    disjoint = true;
+    queryNs = 99_000_000;
+    f.step(1 / 60, { tier: 1, gpuClass: 'desktop_igpu' });
+    f.render({ W: 800, H: 600, dpr: 2, chart: 'disc', picToDom: M0, tier: 1, gpuClass: 'desktop_igpu' });
+    assert.ok(f.getGpuMetrics().gpuMsMax < 10, 'disjoint queries must be discarded');
+  } finally {
     resetFlags();
     clearForcedKnobs();
     env.restore();

@@ -778,7 +778,7 @@ export const ZOOM_SPLAT_SHADERS = Object.freeze({
 export function snapZoomWindow(camX, camY, wantSpan, simRes, curSpan = 0) {
   const safeWant = Math.max(0.04, wantSpan);
   let span = curSpan;
-  if (!(span > 0) || safeWant > span * 0.96 || safeWant < span * 0.68) {
+  if (!(span > 0) || safeWant > span * 1.03 || safeWant < span * 0.62) {
     const step = Math.ceil(4 * Math.log2(safeWant));
     span = Math.pow(2, step / 4);
   }
@@ -1073,7 +1073,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
 
   const BLEND_TAU = 0.28;
   const DETAIL_TAU = 0.45;
-  const MIN_DWELL_S = 0.35;
+  const MIN_DWELL_S = 0.55;
   let valid = false;
   let active = false;
   let blendAlpha = 0;
@@ -1086,6 +1086,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
   let span = 0;
   let lastFbo = null;
   let pendingTransition = null;
+  let needsStepAfterShift = false;
   const splatUvrBuf = new Float32Array(16 * 4);
   const splatVelBuf = new Float32Array(16 * 2);
   const splatColHBuf = new Float32Array(16 * 4);
@@ -1250,6 +1251,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
     pollReady,
     warmStep,
     isActive: () => ready && active && valid && (blendAlpha >= 0.005 || targetBlend > 0.001),
+    needsStep: () => needsStepAfterShift,
     blendWeight: () => (ready && active && valid ? blendAlpha : 0),
     detailWeight: () => (ready && active && valid ? detailWeightNow() : 0),
     rect: () => ({ originX, originY, span, invSpan: span > 0 ? 1 / span : 0 }),
@@ -1277,6 +1279,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
       domainKey = null;
       lastFbo = null;
       pendingTransition = null;
+      needsStepAfterShift = false;
     },
 
     applySplatBatch(queue) {
@@ -1381,7 +1384,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
       const childDyeDx = snapped.span / DYE_RES;
       const gain = parentDyeDx / Math.max(1e-7, childDyeDx);
       const wantEnter = !forceFadeOut && gain >= 1.12;
-      const wantStay = !forceFadeOut && (gain >= 0.96 || (zoom > 1.05 && gain >= 0.90) || (stateAge < MIN_DWELL_S && gain >= 0.85));
+      const wantStay = !forceFadeOut && (gain >= 0.88 || (zoom > 1.05 && gain >= 0.82) || (stateAge < MIN_DWELL_S && gain >= 0.72));
       const strongOverride = !forceFadeOut && gain >= 1.45;
       let wantActive;
       if (sameDomain && active) {
@@ -1465,6 +1468,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
           clearFbo(pressure.read.fbo, SIM_RES);
           clearFbo(pressure.write.fbo, SIM_RES);
         }
+        needsStepAfterShift = true;
       }
       valid = true;
       return true;
@@ -1483,6 +1487,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = fal
       pressureIters = undefined,
     }) {
       if (!ready || !active || !valid || !(span > 0)) return false;
+      needsStepAfterShift = false;
       advanceBlend(dt);
       if (targetBlend <= 0 && blendAlpha < 0.005) {
         blendAlpha = 0;
