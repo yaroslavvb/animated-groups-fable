@@ -1,52 +1,16 @@
 // flags.js — flat, zero-dep runtime feature/experiment flags for live A/B toggling (`?opt=a:1,b:foo` or hash `opt=...`).
 // Hot-path `flag(name)` is a single null-prototype lookup with zero allocations and is safe in plain Node.
 
+import { createUrlParamStore } from './url-param-store.js';
+
 const defs = new Map();                  // name -> { name, def, type, opts }
 const values = Object.create(null);      // fast direct lookup cache: name -> current value
 const liveOverrides = Object.create(null);
-let urlOverrides = Object.create(null);
-let lastLocKey = null;
-const listeners = new Set();
-
-function currentLocKey() {
-  if (typeof location === 'undefined' || !location) return '';
-  return String(location.search || '') + '\0' + String(location.hash || '');
-}
-
-function parsePairs(str, out) {
-  if (!str) return;
-  for (const part of String(str).split(',')) {
-    const item = part.trim();
-    if (!item) continue;
-    const sep = item.indexOf(':');
-    if (sep > 0) {
-      const k = item.slice(0, sep).trim();
-      const v = item.slice(sep + 1).trim();
-      if (k) out[k] = v;
-    } else if (item[0] === '!' && item.length > 1) {
-      const k = item.slice(1).trim();
-      if (k) out[k] = '0';
-    } else {
-      out[item] = '1';
-    }
-  }
-}
-
-function readUrlOverrides() {
-  const out = Object.create(null);
-  if (typeof location === 'undefined' || !location) return out;
-  const search = String(location.search || '').replace(/^\?/, '');
-  const hash = String(location.hash || '').replace(/^#/, '');
-  if (search) {
-    const sp = new URLSearchParams(search);
-    for (const v of sp.getAll('opt')) parsePairs(v, out);
-  }
-  if (hash) {
-    const hp = new URLSearchParams(hash);
-    for (const v of hp.getAll('opt')) parsePairs(v, out);
-  }
-  return out;
-}
+const store = createUrlParamStore({
+  paramName: 'opt',
+  allowBare: true,
+  getSnapshot: getFlags,
+});
 
 function inferType(def, opts) {
   if (opts && (opts.type === 'boolean' || opts.type === 'number' || opts.type === 'string')) return opts.type;
@@ -95,7 +59,7 @@ function coerce(raw, def, type, opts) {
   return raw;
 }
 
-function computeValue(entry) {
+function computeValue(entry, urlOverrides = store.raw()) {
   const { name, def, type, opts } = entry;
   if (name in liveOverrides) return coerce(liveOverrides[name], def, type, opts);
   if (name in urlOverrides) return coerce(urlOverrides[name], def, type, opts);
@@ -103,22 +67,11 @@ function computeValue(entry) {
 }
 
 function syncUrl(force = false) {
-  const key = currentLocKey();
-  if (!force && key === lastLocKey) return false;
-  lastLocKey = key;
-  urlOverrides = readUrlOverrides();
-  for (const [name, entry] of defs) {
-    if (!(name in liveOverrides)) values[name] = computeValue(entry);
-  }
-  return true;
-}
-
-function notify(changed) {
-  if (!listeners.size) return;
-  const keys = Object.keys(changed);
-  if (!keys.length) return;
-  const snap = getFlags();
-  for (const cb of [...listeners]) cb(changed, snap);
+  return store.sync(force, (urlOverrides) => {
+    for (const [name, entry] of defs) {
+      if (!(name in liveOverrides)) values[name] = computeValue(entry, urlOverrides);
+    }
+  });
 }
 
 /**
@@ -184,7 +137,7 @@ export function setFlags(patch) {
     const hasNow = name in values;
     if (had !== hasNow || (hasNow && !Object.is(prev, next))) changed[name] = next;
   }
-  notify(changed);
+  store.notify(changed);
   return getFlags();
 }
 
@@ -194,24 +147,23 @@ export function setFlags(patch) {
  */
 export function resetFlags(opts = {}) {
   const keepUrl = !!(opts && opts.keepUrl);
-  const key = currentLocKey();
-  lastLocKey = key;
-  urlOverrides = keepUrl ? readUrlOverrides() : Object.create(null);
   for (const k of Object.keys(liveOverrides)) delete liveOverrides[k];
   const changed = Object.create(null);
-  for (const [name, entry] of defs) {
-    const prev = values[name];
-    const next = keepUrl ? computeValue(entry) : entry.def;
-    if (entry.def === undefined && !keepUrl) {
-      delete values[name];
-      defs.delete(name);
-      if (prev !== undefined) changed[name] = undefined;
-    } else {
-      values[name] = next;
-      if (!Object.is(prev, next)) changed[name] = next;
+  store.reset(keepUrl, (urlOverrides) => {
+    for (const [name, entry] of defs) {
+      const prev = values[name];
+      const next = keepUrl ? computeValue(entry, urlOverrides) : entry.def;
+      if (entry.def === undefined && !keepUrl) {
+        delete values[name];
+        defs.delete(name);
+        if (prev !== undefined) changed[name] = undefined;
+      } else {
+        values[name] = next;
+        if (!Object.is(prev, next)) changed[name] = next;
+      }
     }
-  }
-  notify(changed);
+  });
+  store.notify(changed);
   return getFlags();
 }
 
@@ -222,6 +174,7 @@ export function getFlags() {
 
 /** Metadata snapshot of all registered flags. */
 export function flagDefs() {
+  const urlOverrides = store.raw();
   const out = {};
   for (const [name, entry] of defs) {
     out[name] = {
@@ -238,9 +191,7 @@ export function flagDefs() {
 
 /** Subscribe to live flag changes; returns an unsubscribe function. */
 export function onFlagsChange(cb) {
-  if (typeof cb !== 'function') return () => {};
-  listeners.add(cb);
-  return () => { listeners.delete(cb); };
+  return store.subscribe(cb);
 }
 
 // Initialize URL overrides once at module load (safe no-op in plain Node).

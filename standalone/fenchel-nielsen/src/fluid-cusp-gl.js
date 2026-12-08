@@ -6,6 +6,7 @@ import { apply, mdot, toDisc } from './hyp.js';
 import { tangentBasis } from './fluid-domain.js';
 import { defineFlag, flag } from './flags.js';
 import { defineKnob } from './knobs.js';
+import { toColMajor3 } from './gl-math.js';
 
 defineFlag('fluid.batchSplat', true, { desc: 'Batch multi-jet velocity and dye splats into 1 vel + 1 dye pass with fused symmetry sync' });
 defineFlag('fluid.fusePasses', true, { desc: 'Fuse clearP and fold-LUT symmetry sync passes into simulation shaders' });
@@ -925,13 +926,6 @@ export function domainVelToCusp(Finv, qDom, vDom) {
   const v3Loc = apply(Finv, v3Dom);
   const { ex, ey } = cuspBasis(xs, ys);
   return { xs, ys, vx: mdot(v3Loc, ex), vy: mdot(v3Loc, ey) };
-}
-
-function toColMajor3(M, out) {
-  out[0] = M[0]; out[1] = M[3]; out[2] = M[6];
-  out[3] = M[1]; out[4] = M[4]; out[5] = M[7];
-  out[6] = M[2]; out[7] = M[5]; out[8] = M[8];
-  return out;
 }
 
 function wrap01(x) {

@@ -12,6 +12,7 @@ import { scene } from './pattern.js';
 import { framesOf } from './commas.js';
 import { MAX_FLUID_WALLS, buildFluidDomain, domainShapeKey, picToDomMatrix } from './fluid-domain.js';
 import { psuMaxTravel, eMaxTravelPx } from '../../two-features-two-handles/src/motion-60hz.js';
+import { rgbToLin } from './gl-math.js';
 
 const DOMAIN_SRGB_GLSL = `
 vec3 srgbToLin(vec3 c) {
@@ -317,14 +318,6 @@ function safeHexRgb(hex, fallback) {
   const n = parseInt(hex.slice(1, 7), 16);
   if (!Number.isFinite(n)) return fallback;
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-}
-
-function srgbChanToLin(c) {
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-}
-
-function rgbToLin(rgb) {
-  return [srgbChanToLin(rgb[0]), srgbChanToLin(rgb[1]), srgbChanToLin(rgb[2])];
 }
 
 function resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom = 1) {

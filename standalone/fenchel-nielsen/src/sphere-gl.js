@@ -14,6 +14,7 @@
 
 import { markShape, markBadge, marked, isRingOrder, MARK_FADE, MARK_UNIT, MARK_BADGE_R, markRadius, mirrorInk } from './marks.js';
 import { PEIRCE_GLSL, PEIRCE_LUT_GLSL, createPeirceLut, sphereChartGeom } from './sphere-chart.js';
+import { parseHexRgb, rgbToLin, toColMajor3 } from './gl-math.js';
 
 const TAU = 2 * Math.PI;
 const EDGE_MIN = 0.85;
@@ -107,29 +108,12 @@ export function chooseSphereBlurPlan(travelPx, { lowTier = false } = {}) {
 
 // ---- Color helpers ----
 
-function parseHexRgb(hex) {
-  if (typeof hex !== 'string' || hex.length < 7 || hex[0] !== '#') return [0.5, 0.5, 0.5];
-  const n = parseInt(hex.slice(1, 7), 16);
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-}
 function mixHex(a, b, t) {
   const c1 = parseHexRgb(a), c2 = parseHexRgb(b);
   const r = Math.round((c1[0] + (c2[0] - c1[0]) * t) * 255);
   const g = Math.round((c1[1] + (c2[1] - c1[1]) * t) * 255);
   const bl = Math.round((c1[2] + (c2[2] - c1[2]) * t) * 255);
   return `rgb(${r},${g},${bl})`;
-}
-function srgbChanToLin(c) {
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-}
-function rgbToLin(rgb) {
-  return [srgbChanToLin(rgb[0]), srgbChanToLin(rgb[1]), srgbChanToLin(rgb[2])];
-}
-function toColMajor3(M, out) {
-  out[0] = M[0]; out[1] = M[3]; out[2] = M[6];
-  out[3] = M[1]; out[4] = M[4]; out[5] = M[7];
-  out[6] = M[2]; out[7] = M[5]; out[8] = M[8];
-  return out;
 }
 
 // ---- Exact OpenGL ES 3.0 Cubemap Face Convention (Table 8.19, UNPACK_FLIP_Y_WEBGL = false) ----

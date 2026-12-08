@@ -16,6 +16,7 @@ import { defineFlag, flag } from './flags.js';
 import { OCT_GLSL } from './fluid-shaders-sim.js';
 import { SHADE_FLUID_GLSL, SAMPLE_CLAMPED_GLSL } from './fluid-shaders-display.js';
 import { sphereChartGeom, PEIRCE_GLSL, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
+import { toColMajor3, det3, maxAbsDiff3 } from './gl-math.js';
 
 export const SPHERE_ZOOM_FLAG = defineFlag('fluid.sphereZoom', true, {
   desc: 'Conformal stereographic tangent-plane nested fine-scale Navier-Stokes solver for zoomed spherical orbifolds',
@@ -808,36 +809,12 @@ export function snapSphereSpan(wantHalfR, prevHalfR = 0) {
   return Math.max(MIN_HALF, Math.min(MAX_HALF, snapped));
 }
 
-function toColMajor3(M, out) {
-  out[0] = M[0]; out[1] = M[3]; out[2] = M[6];
-  out[3] = M[1]; out[4] = M[4]; out[5] = M[7];
-  out[6] = M[2]; out[7] = M[5]; out[8] = M[8];
-  return out;
-}
-
 function transpose3(M) {
   return [
     M[0], M[3], M[6],
     M[1], M[4], M[7],
     M[2], M[5], M[8],
   ];
-}
-
-function det3(M) {
-  return (
-    M[0] * (M[4] * M[8] - M[5] * M[7]) -
-    M[1] * (M[3] * M[8] - M[5] * M[6]) +
-    M[2] * (M[3] * M[7] - M[4] * M[6])
-  );
-}
-
-function maxAbsDiff3(A, B) {
-  let m = 0;
-  for (let i = 0; i < 9; i++) {
-    const d = Math.abs(A[i] - B[i]);
-    if (d > m) m = d;
-  }
-  return m;
 }
 
 /**

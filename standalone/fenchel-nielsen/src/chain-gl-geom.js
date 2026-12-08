@@ -2,6 +2,8 @@
 // and comma/ribbon polygon tessellation helpers for chain-gl.
 
 import { FLOW_MAX_TAPS } from './chain-gl-shaders.js';
+import { srgbChanToLin, rgbToLin, parseHexRgb } from './gl-math.js';
+export { srgbChanToLin, rgbToLin, parseHexRgb };
 
 /** Pure shutter-plan solver for 1-pass / 2-pass / coprime-tent GPU motion blur (exported for unit tests). */
 export function resolveBlurPlan(motion, travelPx, {
@@ -64,14 +66,6 @@ export function resolveBlurPlan(motion, travelPx, {
   const stepPx = travelPx / taps1;
   const taps2 = Math.max(2, Math.min(taps1, Math.ceil(stepPx * 2.0)));
   return { passes: 2, taps1, taps2, jitter: false, tent: false };
-}
-
-export function srgbChanToLin(c) {
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-}
-
-export function rgbToLin(rgb) {
-  return [srgbChanToLin(rgb[0]), srgbChanToLin(rgb[1]), srgbChanToLin(rgb[2])];
 }
 
 export function rgbaToLin(rgba) {
@@ -349,11 +343,6 @@ export function buildCommaMeshData(polys, C, isHyp, smooth = true) {
     }
   }
   return { data: new Float32Array(verts), vertCount: verts.length / 8 };
-}
-
-export function parseHexRgb(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
 export function safeHexRgb(hex, fallback) {

@@ -2,48 +2,18 @@
 // Holds ordered quality levels per knob, dynamic active values (`setKnob`), and forced overrides (`forceKnobs` / `?q=`).
 // Contains NO adaptive policy or governor logic; hot-path `knob(name)` is a single null-prototype lookup.
 
+import { createUrlParamStore } from './url-param-store.js';
+
 const defs = new Map();                  // name -> { name, levels, def }
 const active = Object.create(null);      // dynamic values set by setKnob / setKnobs
 const forced = Object.create(null);      // forced overrides (from ?q= or forceKnobs)
 const explicitForced = new Set();        // keys forced via forceKnobs()
 const effective = Object.create(null);   // fast direct lookup cache: forced > active > def
-let urlForcedRaw = Object.create(null);  // raw strings parsed from location.search / location.hash
-let lastLocKey = null;
-const listeners = new Set();
-
-function currentLocKey() {
-  if (typeof location === 'undefined' || !location) return '';
-  return String(location.search || '') + '\0' + String(location.hash || '');
-}
-
-function parseQ(str, out) {
-  if (!str) return;
-  for (const part of String(str).split(',')) {
-    const item = part.trim();
-    if (!item) continue;
-    const sep = item.indexOf(':');
-    if (sep <= 0) continue;
-    const k = item.slice(0, sep).trim();
-    const v = item.slice(sep + 1).trim();
-    if (k && v !== '') out[k] = v;
-  }
-}
-
-function readUrlKnobs() {
-  const out = Object.create(null);
-  if (typeof location === 'undefined' || !location) return out;
-  const search = String(location.search || '').replace(/^\?/, '');
-  const hash = String(location.hash || '').replace(/^#/, '');
-  if (search) {
-    const sp = new URLSearchParams(search);
-    for (const v of sp.getAll('q')) parseQ(v, out);
-  }
-  if (hash) {
-    const hp = new URLSearchParams(hash);
-    for (const v of hp.getAll('q')) parseQ(v, out);
-  }
-  return out;
-}
+const store = createUrlParamStore({
+  paramName: 'q',
+  allowBare: false,
+  getSnapshot: getKnobs,
+});
 
 function nearestNumber(levels, num) {
   let best = levels[0];
@@ -100,29 +70,19 @@ function recompute(name) {
 }
 
 function syncUrl(force = false) {
-  const key = currentLocKey();
-  if (!force && key === lastLocKey) return false;
-  lastLocKey = key;
-  // Remove prior URL-only forced overrides before applying the new URL.
-  for (const k of Object.keys(forced)) {
-    if (!explicitForced.has(k)) delete forced[k];
-  }
-  urlForcedRaw = readUrlKnobs();
-  for (const [name, entry] of defs) {
-    if (!explicitForced.has(name) && name in urlForcedRaw) {
-      const r = coerceLevel(entry.levels, urlForcedRaw[name]);
-      if (r.ok) forced[name] = r.value;
+  return store.sync(force, (urlForcedRaw) => {
+    // Remove prior URL-only forced overrides before applying the new URL.
+    for (const k of Object.keys(forced)) {
+      if (!explicitForced.has(k)) delete forced[k];
     }
-    recompute(name);
-  }
-  return true;
-}
-
-function notify(changed) {
-  if (!listeners.size) return;
-  if (!Object.keys(changed).length) return;
-  const snap = getKnobs();
-  for (const cb of [...listeners]) cb(changed, snap);
+    for (const [name, entry] of defs) {
+      if (!explicitForced.has(name) && name in urlForcedRaw) {
+        const r = coerceLevel(entry.levels, urlForcedRaw[name]);
+        if (r.ok) forced[name] = r.value;
+      }
+      recompute(name);
+    }
+  });
 }
 
 /**
@@ -149,6 +109,7 @@ export function defineKnob(name, levels, def) {
     if (r.ok) active[name] = r.value;
     else delete active[name];
   }
+  const urlForcedRaw = store.raw();
   if (explicitForced.has(name) && name in forced) {
     const r = coerceLevel(copy, forced[name]);
     if (r.ok) forced[name] = r.value;
@@ -192,7 +153,7 @@ export function setKnobs(patch) {
     const hasNow = name in effective;
     if (had !== hasNow || (hasNow && !Object.is(prev, next))) changed[name] = next;
   }
-  notify(changed);
+  store.notify(changed);
   return getKnobs();
 }
 
@@ -222,7 +183,7 @@ export function forceKnobs(patch) {
     const hasNow = name in effective;
     if (had !== hasNow || (hasNow && !Object.is(prev, next))) changed[name] = next;
   }
-  notify(changed);
+  store.notify(changed);
   return getKnobs();
 }
 
@@ -238,7 +199,7 @@ export function clearForcedKnobs(names) {
     const next = recompute(name);
     if (!Object.is(prev, next)) changed[name] = next;
   }
-  notify(changed);
+  store.notify(changed);
   return getKnobs();
 }
 
@@ -267,9 +228,7 @@ export function knobDefs() {
 
 /** Subscribe to effective knob value changes; returns an unsubscribe function. */
 export function onKnobsChange(cb) {
-  if (typeof cb !== 'function') return () => {};
-  listeners.add(cb);
-  return () => { listeners.delete(cb); };
+  return store.subscribe(cb);
 }
 
 // Initialize URL overrides once at module load (safe no-op in plain Node).

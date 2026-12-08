@@ -1,6 +1,9 @@
 // fluid-gl-programs.js — Device detection, pure matrix/flow/octahedral math helpers,
 // and WebGL2 program staging/compilation & FBO creation utilities for fluid-gl.js.
 
+import { toColMajor3, det3 } from './gl-math.js';
+export { toColMajor3, det3 };
+
 export function detectDevice() {
   const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
   const smallScreen = typeof screen !== 'undefined' && Math.min(screen.width || 9999, screen.height || 9999) <= 500;
@@ -23,13 +26,6 @@ export function applyMat3H(M, p) {
     M[3] * p[0] + M[4] * p[1] + M[5] * p[2],
     M[6] * p[0] + M[7] * p[1] + M[8] * p[2],
   ];
-}
-
-export function toColMajor3(M, out) {
-  out[0] = M[0]; out[1] = M[3]; out[2] = M[6];
-  out[3] = M[1]; out[4] = M[4]; out[5] = M[7];
-  out[6] = M[2]; out[7] = M[5]; out[8] = M[8];
-  return out;
 }
 
 export function jsOctEncode(p) {
@@ -71,14 +67,6 @@ export function jsOctBasis(p) {
     [e1x / l1, e1y / l1, e1z / l1],
     [e2x / l2, e2y / l2, e2z / l2],
   ];
-}
-
-export function det3(M) {
-  return (
-    M[0] * (M[4] * M[8] - M[5] * M[7]) -
-    M[1] * (M[3] * M[8] - M[5] * M[6]) +
-    M[2] * (M[3] * M[7] - M[4] * M[6])
-  );
 }
 
 export const DEFAULT_E_SYMS = [

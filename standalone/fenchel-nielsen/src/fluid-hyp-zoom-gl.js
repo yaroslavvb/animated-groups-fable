@@ -19,6 +19,7 @@
 
 import { defineFlag, flag } from './flags.js';
 import { apply, det as hypDet, inv as hypInv, mul as hypMul } from './hyp.js';
+import { toColMajor3, maxAbsDiff3 } from './gl-math.js';
 
 export const HYP_ZOOM_FLAG = defineFlag('fluid.hypZoom', true, {
   desc: 'Conformal Poincare-disc nested fine-scale Navier-Stokes solver for zoomed hyperbolic orbifolds',
@@ -899,22 +900,6 @@ export function snapHypSpan(wantHalfR, prevHalfR = 0) {
   const step = Math.ceil(6 * Math.log2(safeWant));
   const snapped = Math.pow(2, step / 6);
   return Math.max(MIN_HALF, Math.min(MAX_HALF, snapped));
-}
-
-function toColMajor3(M, out) {
-  out[0] = M[0]; out[1] = M[3]; out[2] = M[6];
-  out[3] = M[1]; out[4] = M[4]; out[5] = M[7];
-  out[6] = M[2]; out[7] = M[5]; out[8] = M[8];
-  return out;
-}
-
-function maxAbsDiff3(A, B) {
-  let m = 0;
-  for (let i = 0; i < 9; i++) {
-    const d = Math.abs(A[i] - B[i]);
-    if (d > m) m = d;
-  }
-  return m;
 }
 
 /**
