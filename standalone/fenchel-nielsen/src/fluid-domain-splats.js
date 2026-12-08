@@ -1,0 +1,1440 @@
+// fluid-domain-splats.js — Float64 point folding, picture-to-domain frame transport,
+// hyperbolic tangent-vector pushforward, symmetric multi-copy splat packet generation,
+// starter splats, and unimodular lattice remaps. Pure ES module (zero DOM/WebGL).
+
+import { I3, ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, det, toDisc, fromDisc, dist, tidy } from './hyp.js';
+import { geometry } from './tree.js';
+import { PEIRCE_TILE, PEIRCE_PERIOD, sphereScaleAt } from './sphere-chart.js';
+import { scaleAt as chartScaleAt } from './chart.js';
+import { computeBrushNormalization } from './fluid-quality.js';
+import { euclidScaleAt, EUCLID_RING_COPIES } from './euclid-chart.js';
+
+export const MAX_SPLAT_COPIES = 12;
+
+const MAX_SPEED = 14;
+
+const invE = (M) => {
+  const a = M[0], b = M[1], tx0 = M[2], c = M[3], d = M[4], ty0 = M[5];
+  return [a, c, -(a * tx0 + c * ty0), b, d, -(b * tx0 + d * ty0), 0, 0, 1];
+};
+
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const norm3 = (v) => {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+const sdist = (a, b) => 2 * Math.asin(Math.min(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2));
+const det3 = (M) =>
+  M[0] * (M[4] * M[8] - M[5] * M[7]) -
+  M[1] * (M[3] * M[8] - M[5] * M[6]) +
+  M[2] * (M[3] * M[7] - M[4] * M[6]);
+const transpose3 = (M) => [M[0], M[3], M[6], M[1], M[4], M[7], M[2], M[5], M[8]];
+const wrap01 = (x) => {
+  const r = x - Math.floor(x);
+  return r >= 1 || r < 0 ? 0 : r;
+};
+
+function clampSpeed(vx, vy, maxSpd = MAX_SPEED) {
+  const s = Math.hypot(vx, vy);
+  if (!(s > maxSpd)) return [vx, vy];
+  const k = maxSpd / s;
+  return [vx * k, vy * k];
+}
+
+function safeFromDisc(x, y) {
+  const r2 = x * x + y * y;
+  if (r2 >= 1 - 1e-9) {
+    const k = Math.sqrt((1 - 1e-9) / r2);
+    return fromDisc(x * k, y * k);
+  }
+  return fromDisc(x, y);
+}
+
+/**
+ * Deduplicating hash table of hyperboloid points with orientation parity (`flip`)
+ * using exact hyperbolic distance `-mdot(u, v) <= cosh(tolHyp)`.
+ * Flat open-addressing typed-array hash table with generation-counter O(1) reset.
+ */
+function seenHash(ix, iy, fl) {
+  let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(fl, 1597334677)) | 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b | 0);
+  h ^= h >>> 13;
+  return h;
+}
+
+export class Seen {
+  constructor(tolHyp = 1e-3, initialCap = 256) {
+    let cap = 64;
+    while (cap < initialCap) cap <<= 1;
+    this.cap = cap;
+    this.mask = cap - 1;
+    this.limit = (cap * 0.625) | 0;
+    this.gen = 1;
+    this.n = 0;
+    this.slotGen = new Int32Array(cap);
+    this.slotIx = new Int32Array(cap);
+    this.slotIy = new Int32Array(cap);
+    this.slotFl = new Int32Array(cap);
+    this.slotU0 = new Float64Array(cap);
+    this.slotU1 = new Float64Array(cap);
+    this.slotU2 = new Float64Array(cap);
+    this.coshTol = Math.cosh(tolHyp);
+    this.halfSin = Math.sinh(0.5 * tolHyp);
+  }
+
+  reset(tolHyp = 1e-3) {
+    this.coshTol = Math.cosh(tolHyp);
+    this.halfSin = Math.sinh(0.5 * tolHyp);
+    this.n = 0;
+    this.gen++;
+    if (this.gen >= 0x7fffffff) {
+      this.slotGen.fill(0);
+      this.gen = 1;
+    }
+  }
+
+  _grow() {
+    const oldCap = this.cap, oldGen = this.slotGen, oldIx = this.slotIx, oldIy = this.slotIy, oldFl = this.slotFl;
+    const oldU0 = this.slotU0, oldU1 = this.slotU1, oldU2 = this.slotU2, g = this.gen;
+    const cap = oldCap << 1;
+    this.cap = cap;
+    this.mask = cap - 1;
+    this.limit = (cap * 0.625) | 0;
+    const slotGen = this.slotGen = new Int32Array(cap);
+    const slotIx = this.slotIx = new Int32Array(cap);
+    const slotIy = this.slotIy = new Int32Array(cap);
+    const slotFl = this.slotFl = new Int32Array(cap);
+    const slotU0 = this.slotU0 = new Float64Array(cap);
+    const slotU1 = this.slotU1 = new Float64Array(cap);
+    const slotU2 = this.slotU2 = new Float64Array(cap);
+    const mask = this.mask;
+    for (let i = 0; i < oldCap; i++) {
+      if (oldGen[i] !== g) continue;
+      const ix = oldIx[i], iy = oldIy[i], fl = oldFl[i];
+      let s = seenHash(ix, iy, fl) & mask;
+      while (slotGen[s] === g) s = (s + 1) & mask;
+      slotGen[s] = g;
+      slotIx[s] = ix; slotIy[s] = iy; slotFl[s] = fl;
+      slotU0[s] = oldU0[i]; slotU1[s] = oldU1[i]; slotU2[s] = oldU2[i];
+    }
+  }
+
+  hasXYZ(w0, w1, w2, flip) {
+    const q = w2 * w2 - w0 * w0 - w1 * w1;
+    if (!(q > 1e-300) || !(w2 > 0)) return false;
+    const invNorm = 1 / Math.sqrt(q);
+    const u0 = w0 * invNorm, u1 = w1 * invNorm, u2 = w2 * invNorm;
+    const k = 1 / (1 + u2), x = u0 * k, y = u1 * k;
+    if (!Number.isFinite(x + y)) return false;
+    const fx = x * 1024, fy = y * 1024, ix = Math.floor(fx), iy = Math.floor(fy), fl = flip ? 1 : 0;
+    const r2 = x * x + y * y;
+    const tq = Math.min(1, this.halfSin * Math.sqrt(r2 < 1 ? 1 - r2 : 0) * 1024 + 1e-7);
+    const x0 = fx - ix < tq ? -1 : 0, x1 = fx - ix >= 1 - tq ? 1 : 0;
+    const y0 = fy - iy < tq ? -1 : 0, y1 = fy - iy >= 1 - tq ? 1 : 0;
+    const g = this.gen, mask = this.mask, coshTol = this.coshTol;
+    const slotGen = this.slotGen, slotIx = this.slotIx, slotIy = this.slotIy, slotFl = this.slotFl;
+    const slotU0 = this.slotU0, slotU1 = this.slotU1, slotU2 = this.slotU2;
+    for (let dx = x0; dx <= x1; dx++) {
+      const cx = ix + dx;
+      for (let dy = y0; dy <= y1; dy++) {
+        const cy = iy + dy;
+        let s = seenHash(cx, cy, fl) & mask;
+        while (slotGen[s] === g) {
+          if (slotIx[s] === cx && slotIy[s] === cy && slotFl[s] === fl) {
+            if (u2 * slotU2[s] - u0 * slotU0[s] - u1 * slotU1[s] <= coshTol) return true;
+          }
+          s = (s + 1) & mask;
+        }
+      }
+    }
+    return false;
+  }
+
+  addXYZ(w0, w1, w2, flip) {
+    const q = w2 * w2 - w0 * w0 - w1 * w1;
+    if (!(q > 1e-300) || !(w2 > 0)) return false;
+    const invNorm = 1 / Math.sqrt(q);
+    const u0 = w0 * invNorm, u1 = w1 * invNorm, u2 = w2 * invNorm;
+    const k = 1 / (1 + u2), x = u0 * k, y = u1 * k;
+    if (!Number.isFinite(x + y)) return false;
+    const fx = x * 1024, fy = y * 1024, ix = Math.floor(fx), iy = Math.floor(fy), fl = flip ? 1 : 0;
+    const r2 = x * x + y * y;
+    const tq = Math.min(1, this.halfSin * Math.sqrt(r2 < 1 ? 1 - r2 : 0) * 1024 + 1e-7);
+    const x0 = fx - ix < tq ? -1 : 0, x1 = fx - ix >= 1 - tq ? 1 : 0;
+    const y0 = fy - iy < tq ? -1 : 0, y1 = fy - iy >= 1 - tq ? 1 : 0;
+    const g = this.gen, mask = this.mask, coshTol = this.coshTol;
+    const slotGen = this.slotGen, slotIx = this.slotIx, slotIy = this.slotIy, slotFl = this.slotFl;
+    const slotU0 = this.slotU0, slotU1 = this.slotU1, slotU2 = this.slotU2;
+    for (let dx = x0; dx <= x1; dx++) {
+      const cx = ix + dx;
+      for (let dy = y0; dy <= y1; dy++) {
+        if (dx === 0 && dy === 0) continue;
+        const cy = iy + dy;
+        let s = seenHash(cx, cy, fl) & mask;
+        while (slotGen[s] === g) {
+          if (slotIx[s] === cx && slotIy[s] === cy && slotFl[s] === fl) {
+            if (u2 * slotU2[s] - u0 * slotU0[s] - u1 * slotU1[s] <= coshTol) return false;
+          }
+          s = (s + 1) & mask;
+        }
+      }
+    }
+    const h0 = seenHash(ix, iy, fl);
+    let s0 = h0 & mask;
+    while (slotGen[s0] === g) {
+      if (slotIx[s0] === ix && slotIy[s0] === iy && slotFl[s0] === fl) {
+        if (u2 * slotU2[s0] - u0 * slotU0[s0] - u1 * slotU1[s0] <= coshTol) return false;
+      }
+      s0 = (s0 + 1) & mask;
+    }
+    if (this.n >= this.limit) {
+      this._grow();
+      const m2 = this.mask, sg2 = this.slotGen;
+      s0 = h0 & m2;
+      while (sg2[s0] === g) s0 = (s0 + 1) & m2;
+    }
+    this.slotGen[s0] = g;
+    this.slotIx[s0] = ix; this.slotIy[s0] = iy; this.slotFl[s0] = fl;
+    this.slotU0[s0] = u0; this.slotU1[s0] = u1; this.slotU2[s0] = u2;
+    this.n++;
+    return true;
+  }
+
+  add(w, flip) {
+    return this.addXYZ(w[0], w[1], w[2], flip);
+  }
+}
+
+const _seenPool = [];
+export function acquireSeen(tolHyp = 1e-3, cap = 512) {
+  const s = _seenPool.pop();
+  if (s) { s.reset(tolHyp); return s; }
+  return new Seen(tolHyp, cap);
+}
+export function releaseSeen(s) {
+  if (_seenPool.length < 8) _seenPool.push(s);
+}
+
+function apply3(M, p) {
+  return [
+    M[0] * p[0] + M[1] * p[1] + M[2] * p[2],
+    M[3] * p[0] + M[4] * p[1] + M[5] * p[2],
+    M[6] * p[0] + M[7] * p[1] + M[8] * p[2],
+  ];
+}
+
+function clampSpeed3(v, maxSpd = MAX_SPEED) {
+  const s = Math.hypot(v[0], v[1], v[2]);
+  if (!(s > maxSpd)) return v;
+  const k = maxSpd / s;
+  return [v[0] * k, v[1] * k, v[2] * k];
+}
+
+function interpS2(p0, p1, d, t) {
+  if (t <= 0) return p0;
+  if (t >= 1) return p1;
+  if (d < 1e-6) return norm3([(1 - t) * p0[0] + t * p1[0], (1 - t) * p0[1] + t * p1[1], (1 - t) * p0[2] + t * p1[2]]);
+  const sn = Math.sin(d);
+  const a = Math.sin((1 - t) * d) / sn;
+  const b = Math.sin(t * d) / sn;
+  return norm3([a * p0[0] + b * p1[0], a * p0[1] + b * p1[1], a * p0[2] + b * p1[2]]);
+}
+
+/**
+ * Float64 greedy Dirichlet descent folding `q` into `domain`.
+ */
+const _fpM0 = new Float64Array(9), _fpM1 = new Float64Array(9);
+export function foldPoint(domain, q, maxSteps = 48) {
+  let q0 = q[0], q1 = q[1], q2 = Math.hypot(1, q0, q1);
+  let flip = false;
+  let steps = 0;
+  const walls = domain.walls || [];
+  let mCur = _fpM0, mNxt = _fpM1;
+  mCur[0] = 1; mCur[1] = 0; mCur[2] = 0;
+  mCur[3] = 0; mCur[4] = 1; mCur[5] = 0;
+  mCur[6] = 0; mCur[7] = 0; mCur[8] = 1;
+
+  for (let s = 0; s < maxSteps; s++) {
+    let bestWall = null;
+    let bestZn = q2;
+    for (let i = 0; i < walls.length; i++) {
+      const wall = walls[i];
+      const w = wall.w;
+      const zn = q2 * w[2] - q0 * w[0] - q1 * w[1];
+      if (zn < bestZn) {
+        bestZn = zn;
+        bestWall = wall;
+      }
+    }
+    if (!bestWall || !(bestZn < q2 - 1e-9 * q2)) break;
+    const gi = bestWall.gInv;
+    const n0 = gi[0] * q0 + gi[1] * q1 + gi[2] * q2;
+    const n1 = gi[3] * q0 + gi[4] * q1 + gi[5] * q2;
+    q0 = n0;
+    q1 = n1;
+    q2 = Math.hypot(1, n0, n1);
+    mulInto(mNxt, gi, mCur);
+    const tmp = mCur; mCur = mNxt; mNxt = tmp;
+    flip = flip !== bestWall.flip;
+    steps++;
+  }
+
+  return {
+    q: [q0, q1, q2],
+    M: [mCur[0], mCur[1], mCur[2], mCur[3], mCur[4], mCur[5], mCur[6], mCur[7], mCur[8]],
+    flip,
+    steps,
+  };
+}
+
+/**
+ * Picture-to-domain transport matrix (bounded near the domain origin even after large panning).
+ */
+export function picToDomMatrix(model, domain) {
+  if (domain.kind === 'S') {
+    return {
+      kind: 'S',
+      view: model.st.view.slice(),
+      peircePan: model.st.peircePan ? model.st.peircePan.slice() : [0, 0],
+    };
+  }
+  if (domain.kind === 'E') {
+    return { kind: 'E', Vi: invE(model.st.view) };
+  }
+  const geo = model.geo || geometry(model.st);
+  let T = mul(domain.C0, inv(geo.M[domain.domPants]));
+  const walls = domain.walls || [];
+  for (let s = 0; s < 64; s++) {
+    const o0 = T[2], o1 = T[5], o2 = T[8];
+    let bestWall = null;
+    let bestZn = o2;
+    for (let i = 0; i < walls.length; i++) {
+      const wall = walls[i];
+      const w = wall.w;
+      const zn = o2 * w[2] - o0 * w[0] - o1 * w[1];
+      if (zn < bestZn) {
+        bestZn = zn;
+        bestWall = wall;
+      }
+    }
+    if (!bestWall || !(bestZn < o2 - 1e-9 * o2)) break;
+    T = tidy(mul(bestWall.gInv, T));
+  }
+  T = tidy(T);
+  return { kind: 'H', M: T, flip: det(T) < 0 };
+}
+
+/**
+ * The picture a frame ago, for the fluid's shutter (fluid-gl.js, render's `before`): what picToDomMatrix gave then,
+ * `was`, carried to stand beside what it gives now, `now`, and how far the picture went between the two.
+ *
+ * In the hyperbolic plane picToDomMatrix takes the middle of the picture home, so two frames either side of a wall
+ * of the fluid's domain differ by an element of the group and not by a small motion (and the page may take another
+ * copy of the surface for its own at any frame). The ink is the same in every copy: so the earlier matrix is tried
+ * as it is and carried into the copies of the domain that stand near the middle of this frame's picture, and the one
+ * that stands nearest to this frame's is taken.
+ *
+ * `travel` is the farthest that five points of the picture went (its middle and four points 0.6 of the way out), in
+ * the picture's own units: the disc's radius, the sphere's radius, the plane's unit. Null when the two are not of
+ * one kind, or when the picture went farther than a picture does in one frame (it was set down somewhere else).
+ */
+export function picToDomBefore(now, was, domain = null) {
+  if (!now || !was || now.kind !== was.kind) return null;
+  const far = (pts, f, lim) => {
+    let t = 0;
+    for (const z of pts) { const w = f(z), d = Math.hypot(w[0] - z[0], w[1] - z[1]); if (!(d <= lim)) return -1; if (d > t) t = d; }
+    return t;
+  };
+  const ring = (r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]];
+  if (now.kind === 'H') {
+    if (!now.M || !was.M) return null;
+    const pts = ring(0.6).map((z) => ({ z, q: apply(now.M, fromDisc(z[0], z[1])) }));
+    // (a point of the disc, z: what stands there now stood at inv(B) M z a frame ago)
+    const tryB = (B, lim) => {
+      const Bi = inv(B);
+      let t = 0;
+      for (const { z, q } of pts) { const w = toDisc(apply(Bi, q)), d = Math.hypot(w[0] - z[0], w[1] - z[1]); if (!(d <= lim)) return -1; if (d > t) t = d; }
+      return t;
+    };
+    let best = was.M, travel = tryB(was.M, 0.5);
+    const walls = (domain && domain.walls) || [];
+    if (!walls.length || (travel >= 0 && travel < 1e-9)) return travel < 0 ? null : { kind: 'H', M: best, travel };
+    // The copies of the domain to try. The domain is the part of the plane nearer to its own middle O than to any
+    // image g O of it, and both frames have the middle of the picture inside it: c now, and c' a frame ago. If the
+    // picture went a distance e in between, then for the element h that carries the earlier matrix beside this one
+    // h c' is within e of c, so c is no farther from h O than d(c, O) + 2 e. The copies h D that near are walked
+    // from the domain itself outwards, over one wall at a time (u is c as the copy h D sees it; over the wall of g
+    // stands the copy h g D). A small reach first, which a drag never leaves: a few copies at most. A throw gets a
+    // second, wider walk. A small domain (237, *732) is left over two or three walls in one frame of a fast drag.
+    const c = apply(now.M, ORIGIN), d0 = Math.acosh(Math.max(1, c[2]));
+    const same = (A, B) => { for (let i = 0; i < 9; i++) if (Math.abs(A[i] - B[i]) > 1e-6 * (1 + Math.abs(A[8]))) return false; return true; };
+    for (const [reach, enough, most] of [[0.2, 0.2, 40], [0.6, 0.5, 72]]) {
+      const lim = Math.cosh(d0 + 2 * reach), seen = [I3];
+      let level = [{ h: I3, u: c }];
+      for (let depth = 0; depth < 4 && level.length && seen.length < most; depth++) {
+        const next = [];
+        for (const node of level) {
+          for (const wall of walls) {
+            if (seen.length >= most) break;
+            const u = apply(wall.gInv, node.u);
+            if (!(u[2] <= lim)) continue;
+            const h = mul(node.h, wall.g);
+            if (seen.some((x) => same(x, h))) continue;
+            seen.push(h);
+            const B = tidy(mul(h, was.M)), t = tryB(B, travel < 0 ? 0.5 : travel);
+            if (t >= 0 && (travel < 0 || t < travel)) { travel = t; best = B; }
+            next.push({ h, u });
+          }
+        }
+        level = next;
+      }
+      if (travel >= 0 && travel <= enough) break;
+    }
+    return travel < 0 ? null : { kind: 'H', M: best, travel };
+  }
+  if (now.kind === 'E') {
+    if (!now.Vi || !was.Vi) return null;
+    const V = invE(was.Vi), A = now.Vi;
+    const travel = far(ring(1.4), (z) => { const x = A[0] * z[0] + A[1] * z[1] + A[2], y = A[3] * z[0] + A[4] * z[1] + A[5]; return [V[0] * x + V[1] * y + V[2], V[3] * x + V[4] * y + V[5]]; }, 1.2);
+    return travel < 0 ? null : { kind: 'E', Vi: was.Vi, travel };
+  }
+  if (now.kind === 'S') {
+    if (!now.view || !was.view) return null;
+    const A = now.view, B = was.view;
+    // (a point of the picture, p: the point of the sphere there is transpose(A) p, and a frame ago it was drawn at B of that)
+    let travel = far(ring(0.6), (z) => {
+      const p = [z[0], z[1], Math.sqrt(Math.max(0, 1 - z[0] * z[0] - z[1] * z[1]))];
+      const w = [A[0] * p[0] + A[3] * p[1] + A[6] * p[2], A[1] * p[0] + A[4] * p[1] + A[7] * p[2], A[2] * p[0] + A[5] * p[1] + A[8] * p[2]];
+      return [B[0] * w[0] + B[1] * w[1] + B[2] * w[2], B[3] * w[0] + B[4] * w[1] + B[5] * w[2]];
+    }, 0.72);
+    if (travel < 0) return null;
+    let panBefore = was.peircePan ? was.peircePan.slice() : [0, 0];
+    if (now.peircePan && was.peircePan) {
+      let dux = was.peircePan[0] - now.peircePan[0];
+      let duy = was.peircePan[1] - now.peircePan[1];
+      if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
+      if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+      const panD = Math.hypot(dux, duy);
+      if (panD > 1.4) return null;
+      panBefore = [now.peircePan[0] + dux, now.peircePan[1] + duy];
+      travel = Math.max(travel, panD * 0.55);
+    }
+    return { kind: 'S', view: was.view, peircePan: panBefore, travel };
+  }
+  return null;
+}
+
+function psuToSO21Local(g) {
+  const ar = g[0], ai = g[1], br = g[2], bi = g[3], s = g[4] ? -1 : 1;
+  const n2 = ar * ar + ai * ai - br * br - bi * bi;
+  const k = n2 > 1e-30 ? 1 / Math.sqrt(n2) : 1;
+  const a0 = ar * k, a1 = ai * k, b0 = br * k, b1 = bi * k;
+  const a2r = a0 * a0 - a1 * a1, a2i = 2 * a0 * a1;
+  const b2r = b0 * b0 - b1 * b1, b2i = 2 * b0 * b1;
+  return [
+    a2r + b2r, s * (b2i - a2i), 2 * (a0 * b0 - a1 * b1),
+    a2i + b2i, s * (a2r - b2r), 2 * (a0 * b1 + a1 * b0),
+    2 * (a0 * b0 + a1 * b1), s * 2 * (a0 * b1 - a1 * b0), a0 * a0 + a1 * a1 + b0 * b0 + b1 * b1,
+  ];
+}
+
+function mul3Local(A, B) {
+  return [
+    A[0] * B[0] + A[1] * B[3] + A[2] * B[6], A[0] * B[1] + A[1] * B[4] + A[2] * B[7], A[0] * B[2] + A[1] * B[5] + A[2] * B[8],
+    A[3] * B[0] + A[4] * B[3] + A[5] * B[6], A[3] * B[1] + A[4] * B[4] + A[5] * B[7], A[3] * B[2] + A[4] * B[5] + A[5] * B[8],
+    A[6] * B[0] + A[7] * B[3] + A[8] * B[6], A[6] * B[1] + A[7] * B[4] + A[8] * B[7], A[6] * B[2] + A[7] * B[5] + A[8] * B[8],
+  ];
+}
+
+function maxDiff9(A, B) {
+  let m = 0;
+  for (let i = 0; i < 9; i++) {
+    const d = Math.abs(A[i] - B[i]);
+    if (d > m) m = d;
+  }
+  return m;
+}
+
+/**
+ * Exact frame-delta counterpart to `picToDomBefore(now, was, domain)`: computes the earlier
+ * picture-to-domain transform directly from the accumulated group-motion delta `exactStepMat`
+ * rather than shortest-BFS `0.5`-radius guessing (preventing tile aliasing and mid-scroll `apart`
+ * drops on small domains such as `*238`, `*288`, `237` during fast flicks >= 0.5 disc radii/frame).
+ * Falls back to `picToDomBefore(now, was, domain)` when no exact delta is supplied.
+ */
+export function picToDomBeforeExact(now, was, exactStepMat, domain = null) {
+  if (!now) return null;
+  if (was && was.kind !== now.kind) return null;
+  if (exactStepMat == null) return picToDomBefore(now, was, domain);
+
+  if (now.kind === 'H') {
+    if (!now.M) return null;
+    const raw = (Array.isArray(exactStepMat) || ArrayBuffer.isView(exactStepMat))
+      ? exactStepMat
+      : (exactStepMat.deltaH || exactStepMat.S || exactStepMat.frameAccH || null);
+    if (!raw) return picToDomBefore(now, was, domain);
+    let S = null;
+    if (raw.length === 9) S = raw;
+    else if (raw.length === 4 || raw.length === 5) S = psuToSO21Local(raw);
+    if (!S) return picToDomBefore(now, was, domain);
+    for (let i = 0; i < 9; i++) if (!Number.isFinite(S[i])) return null;
+    const B = tidy(mul(now.M, S));
+    for (let i = 0; i < 9; i++) if (!Number.isFinite(B[i])) return null;
+    const Bi = inv(B);
+    let travel = 0;
+    for (const z of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) {
+      const q = apply(now.M, fromDisc(z[0], z[1]));
+      const w = toDisc(apply(Bi, q));
+      const d = Math.hypot(w[0] - z[0], w[1] - z[1]);
+      if (!Number.isFinite(d)) return null;
+      if (d > travel) travel = d;
+    }
+    return { kind: 'H', M: B, travel };
+  }
+
+  if (now.kind === 'E') {
+    if (!now.Vi) return null;
+    const raw = (Array.isArray(exactStepMat) || ArrayBuffer.isView(exactStepMat))
+      ? exactStepMat
+      : (exactStepMat.deltaE || exactStepMat.frameAccE || null);
+    if (!raw) return picToDomBefore(now, was, domain);
+    let D = null;
+    if (raw.length === 4) D = [raw[0], -raw[1], raw[2], raw[1], raw[0], raw[3], 0, 0, 1];
+    else if (raw.length === 9) D = raw;
+    if (!D) return picToDomBefore(now, was, domain);
+    for (let i = 0; i < 9; i++) if (!Number.isFinite(D[i])) return null;
+    const B = mul3Local(now.Vi, D);
+    for (let i = 0; i < 9; i++) if (!Number.isFinite(B[i])) return null;
+    const V = invE(B), A = now.Vi;
+    let travel = 0;
+    for (const z of [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]]) {
+      const x = A[0] * z[0] + A[1] * z[1] + A[2];
+      const y = A[3] * z[0] + A[4] * z[1] + A[5];
+      const wx = V[0] * x + V[1] * y + V[2];
+      const wy = V[3] * x + V[4] * y + V[5];
+      const d = Math.hypot(wx - z[0], wy - z[1]);
+      if (!Number.isFinite(d)) return null;
+      if (d > travel) travel = d;
+    }
+    return { kind: 'E', Vi: B, travel };
+  }
+
+  if (now.kind === 'S') {
+    if (!now.view) return null;
+    let viewBefore = null;
+    let peircePanSrc = (was && was.peircePan) || null;
+    if (Array.isArray(exactStepMat) || ArrayBuffer.isView(exactStepMat)) {
+      if (exactStepMat.length === 9) {
+        if (was && was.view) {
+          if (maxDiff9(exactStepMat, was.view) < 1e-4) viewBefore = exactStepMat;
+          else if (maxDiff9(mul3Local(exactStepMat, was.view), now.view) < 1e-4) viewBefore = mul3Local(transpose3(exactStepMat), now.view);
+          else viewBefore = exactStepMat;
+        } else {
+          viewBefore = exactStepMat;
+        }
+      }
+    } else if (typeof exactStepMat === 'object') {
+      if (exactStepMat.prevView || exactStepMat.view) {
+        viewBefore = exactStepMat.prevView || exactStepMat.view;
+      } else if (exactStepMat.deltaS || exactStepMat.R) {
+        const R = exactStepMat.deltaS || exactStepMat.R;
+        if (R.length === 9) viewBefore = mul3Local(transpose3(R), now.view);
+      } else if (was && was.view) {
+        viewBefore = was.view;
+      }
+      if (exactStepMat.prevPeircePan || exactStepMat.peircePan) {
+        peircePanSrc = exactStepMat.prevPeircePan || exactStepMat.peircePan;
+      }
+    }
+    if (!viewBefore || viewBefore.length < 9) return picToDomBefore(now, was, domain);
+    for (let i = 0; i < 9; i++) if (!Number.isFinite(viewBefore[i])) return null;
+    const A = now.view, B = viewBefore;
+    let travel = 0;
+    for (const z of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) {
+      const p = [z[0], z[1], Math.sqrt(Math.max(0, 1 - z[0] * z[0] - z[1] * z[1]))];
+      const w = [
+        A[0] * p[0] + A[3] * p[1] + A[6] * p[2],
+        A[1] * p[0] + A[4] * p[1] + A[7] * p[2],
+        A[2] * p[0] + A[5] * p[1] + A[8] * p[2],
+      ];
+      const b0 = B[0] * w[0] + B[1] * w[1] + B[2] * w[2];
+      const b1 = B[3] * w[0] + B[4] * w[1] + B[5] * w[2];
+      const d = Math.hypot(b0 - z[0], b1 - z[1]);
+      if (!Number.isFinite(d)) return null;
+      if (d > travel) travel = d;
+    }
+    let panBefore = peircePanSrc ? peircePanSrc.slice() : [0, 0];
+    if (now.peircePan && peircePanSrc) {
+      let dux = peircePanSrc[0] - now.peircePan[0];
+      let duy = peircePanSrc[1] - now.peircePan[1];
+      if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
+      if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+      const panD = Math.hypot(dux, duy);
+      panBefore = [now.peircePan[0] + dux, now.peircePan[1] + duy];
+      travel = Math.max(travel, panD * 0.55);
+    }
+    return { kind: 'S', view: viewBefore.slice(), peircePan: panBefore, travel };
+  }
+  return null;
+}
+
+/**
+ * Fold a unit vector `p` on S^2 into the spherical Dirichlet fundamental domain around `domain.p0`.
+ */
+export function foldSpherePoint(domain, p) {
+  const pu = norm3(p);
+  const group = domain.group || [];
+  const p0 = domain.p0 || [0, 0, 1];
+  let bestIdx = 0;
+  let bestDot = -Infinity;
+  for (let k = 0; k < group.length; k++) {
+    const g = group[k];
+    const gp = apply3(g, p0);
+    const d = dot3(pu, gp);
+    if (d > bestDot) {
+      bestDot = d;
+      bestIdx = k;
+    }
+  }
+  const gBest = group[bestIdx];
+  const gInv = transpose3(gBest);
+  const q = norm3(apply3(gInv, pu));
+  return { q, M: gInv, g: gBest, flip: det3(gInv) < 0, idx: bestIdx };
+}
+
+/**
+ * Symmetric nearby copies of a folded spherical splat around `domain.p0`.
+ */
+export function nearbySplatCopiesS(domain, pIn, vIn, _rS, maxCopies = MAX_SPLAT_COPIES) {
+  const f = foldSpherePoint(domain, pIn);
+  const q0 = f.q;
+  const vRaw = apply3(f.M, vIn);
+  const dq = dot3(vRaw, q0);
+  const v0 = [vRaw[0] - dq * q0[0], vRaw[1] - dq * q0[1], vRaw[2] - dq * q0[2]];
+
+  const group = domain.group || [];
+  const p0 = domain.p0 || [0, 0, 1];
+  const cands = new Array(group.length);
+  for (let k = 0; k < group.length; k++) {
+    const g = group[k];
+    const pk = norm3(apply3(g, q0));
+    const vk = apply3(g, v0);
+    const isId = Math.abs(g[0] - 1) + Math.abs(g[4] - 1) + Math.abs(g[8] - 1) < 1e-9 && det3(g) > 0;
+    const score = dot3(pk, p0) + (isId ? 1e-12 : 0);
+    cands[k] = { p: pk, v: vk, score };
+  }
+  cands.sort((a, b) => b.score - a.score);
+  return cands.slice(0, maxCopies).map(({ p, v }) => ({ p, v }));
+}
+
+/**
+ * Exact orthonormal Poincaré tangent basis in R^{2,1} at disc point `z = [x, y]`.
+ */
+export function tangentBasis(z) {
+  const x = z[0];
+  const y = z[1];
+  const r2 = x * x + y * y;
+  const s = 1 / Math.max(1e-9, 1 - r2);
+  const xx = x * x;
+  const yy = y * y;
+  const xy2 = 2 * x * y;
+  return {
+    e1: [s * (1 + xx - yy), s * xy2, s * (2 * x)],
+    e2: [s * xy2, s * (1 - xx + yy), s * (2 * y)],
+  };
+}
+
+/**
+ * Exact hyperbolic tangent-vector pushforward under O(2,1) motion `M`.
+ */
+export function pushforwardVel(M, zFrom, vFrom) {
+  const bFrom = tangentBasis(zFrom);
+  const v3 = [
+    vFrom[0] * bFrom.e1[0] + vFrom[1] * bFrom.e2[0],
+    vFrom[0] * bFrom.e1[1] + vFrom[1] * bFrom.e2[1],
+    vFrom[0] * bFrom.e1[2] + vFrom[1] * bFrom.e2[2],
+  ];
+  const vp = apply(M, v3);
+  const qTo = apply(M, safeFromDisc(zFrom[0], zFrom[1]));
+  qTo[2] = Math.hypot(1, qTo[0], qTo[1]);
+  const zTo = toDisc(qTo);
+  const bTo = tangentBasis(zTo);
+  const vTo = [mdot(vp, bTo.e1), mdot(vp, bTo.e2)];
+  return { qTo, zTo, vTo };
+}
+
+/**
+ * Symmetric nearby copies of a folded spherical splat around `domain.p0`, pushing forward two basis vectors in one pass.
+ */
+export function nearbySplatCopiesS2(domain, pIn, vAIn, vBIn, _rS, maxCopies = MAX_SPLAT_COPIES) {
+  const f = foldSpherePoint(domain, pIn);
+  const q0 = f.q;
+  const vARaw = apply3(f.M, vAIn);
+  const dA = dot3(vARaw, q0);
+  const vA0 = [vARaw[0] - dA * q0[0], vARaw[1] - dA * q0[1], vARaw[2] - dA * q0[2]];
+  const vBRaw = apply3(f.M, vBIn);
+  const dB = dot3(vBRaw, q0);
+  const vB0 = [vBRaw[0] - dB * q0[0], vBRaw[1] - dB * q0[1], vBRaw[2] - dB * q0[2]];
+
+  const group = domain.group || [];
+  const p0 = domain.p0 || [0, 0, 1];
+  const cands = new Array(group.length);
+  for (let k = 0; k < group.length; k++) {
+    const g = group[k];
+    const pk = norm3(apply3(g, q0));
+    const va = apply3(g, vA0);
+    const vb = apply3(g, vB0);
+    const isId = Math.abs(g[0] - 1) + Math.abs(g[4] - 1) + Math.abs(g[8] - 1) < 1e-9 && det3(g) > 0;
+    const score = dot3(pk, p0) + (isId ? 1e-12 : 0);
+    cands[k] = { p: pk, a: va, l: vb, score };
+  }
+  cands.sort((a, b) => b.score - a.score);
+  const n = Math.min(maxCopies, cands.length);
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) out[i] = { p: cands[i].p, a: cands[i].a, l: cands[i].l };
+  return out;
+}
+
+const _nbQMats = new Float64Array(1024 * 9);
+const _nbQFlip = new Uint8Array(1024);
+const _nbQDepth = new Uint8Array(1024);
+let _nbKCap = 1024;
+let _nbKMats = new Float64Array(_nbKCap * 9);
+
+/**
+ * Lazily build and cache the domain-only nearby deck-group elements (`gn` != I) up to BFS depth 4
+ * that can map any folded point `q` (`q[2] <= maxQ2`) inside the domain into the expanded splat box
+ * (`rHyp <= maxRHyp`). Stored as a compact flat Float64Array (`count * 9`) on `domain._nearbyGroup`.
+ */
+function getNearbyGroup(domain, maxRHyp) {
+  const cached = domain._nearbyGroup;
+  if (cached && cached.maxRHyp >= maxRHyp) return cached;
+
+  const walls = domain.walls || [];
+  const nWalls = walls.length;
+  const dc = domain.domCenter || [0, 0];
+  const dh = domain.domHalf || [domain.rBox, domain.rBox];
+  const dc0 = dc[0], dc1 = dc[1], dh0 = dh[0], dh1 = dh[1];
+  const effRHyp = Math.max(maxRHyp, 0.35, 1.5 * (domain.splatRadius || 0.22));
+  const rHyp22 = 2.2 * effRHyp;
+  const gExpandLim = Math.cosh(11);
+
+  const compact = !domain.hasIdeal && domain.rMaxP > 0 && domain.rMaxP < 0.985;
+  const rhoQ = compact ? 2 * Math.atanh(domain.rMaxP) + 0.08 : 6.91;
+  const coshRhoQ = Math.cosh(rhoQ);
+  const sinhRhoQ = Math.sinh(rhoQ);
+  const maxBoxR = Math.min(Math.sqrt(0.996), Math.hypot(Math.abs(dc0) + dh0, Math.abs(dc1) + dh1));
+  const rhoBox = Math.min(6.907, 2 * Math.atanh(Math.min(0.9985, maxBoxR)) + rHyp22 * 1.45);
+  const wMax = nWalls > 0 ? walls[nWalls - 1].w[2] : 1;
+  const gKeepLim = Math.min(gExpandLim, Math.cosh(rhoQ + rhoBox + 0.05), Math.max(1200, wMax + 1));
+  const minWallZ = nWalls > 0 ? 1 + 0.5 * (walls[0].w[2] - 1) : 1;
+  // Cap intermediate queue expansion so far depth-2/3 nodes don't bloat the leaf pass or amplify
+  // float64 wall drift on huge multi-handle surfaces; depth-1 walls still enter up to gKeepLim.
+  const gQueueLim = Math.min(gKeepLim, 650);
+
+  const seen = acquireSeen(1e-3, 1024);
+  let kLen = 0;
+  try {
+    seen.addXYZ(0, 0, 1, false);
+    _nbQMats[0] = 1; _nbQMats[1] = 0; _nbQMats[2] = 0;
+    _nbQMats[3] = 0; _nbQMats[4] = 1; _nbQMats[5] = 0;
+    _nbQMats[6] = 0; _nbQMats[7] = 0; _nbQMats[8] = 1;
+    _nbQFlip[0] = 0;
+    _nbQDepth[0] = 0;
+    let qLen = 1;
+
+    for (let head = 0; head < qLen; head++) {
+      const depth = _nbQDepth[head];
+      if (depth >= 4) continue;
+      const o = head * 9;
+      const g0 = _nbQMats[o], g1 = _nbQMats[o + 1], g2 = _nbQMats[o + 2];
+      const g3 = _nbQMats[o + 3], g4 = _nbQMats[o + 4], g5 = _nbQMats[o + 5];
+      const g6 = _nbQMats[o + 6], g7 = _nbQMats[o + 7], g8 = _nbQMats[o + 8];
+      const isLeaf = depth === 3;
+      const nodeFlip = _nbQFlip[head];
+      const lim = isLeaf ? gKeepLim : (depth === 0 ? gExpandLim : gKeepLim);
+
+      for (let i = 0; i < nWalls; i++) {
+        const wall = walls[i];
+        const w = wall.w;
+        const w0 = w[0], w1 = w[1], w2 = w[2];
+        const gn8 = g6 * w0 + g7 * w1 + g8 * w2;
+        if (gn8 > lim) continue;
+        // Every non-identity deck element in a Dirichlet domain has gn[8] >= walls[0].w[2];
+        // anything closer to ORIGIN is a floating-point-drifted copy of the identity.
+        if (gn8 < minWallZ) continue;
+        // Skip extreme cancellation products (e.g. w1*w2 with w[2]~1000 returning near origin)
+        // where float64 wall drift would exceed Seen's 1e-3 dedup tolerance.
+        if (depth >= 1 && g8 * w2 > 5e4 * gn8) continue;
+
+        const gn2 = g0 * w0 + g1 * w1 + g2 * w2;
+        const gn5 = g3 * w0 + g4 * w1 + g5 * w2;
+        let inBallBox = gn8 <= gKeepLim;
+        if (inBallBox && compact) {
+          const denom = gn8 + coshRhoQ;
+          const cx = gn2 / denom, cy = gn5 / denom, re = sinhRhoQ / denom;
+          const maxM = rHyp22 * 0.5 + 1e-6;
+          if (Math.abs(cx - dc0) > dh0 + maxM + re || Math.abs(cy - dc1) > dh1 + maxM + re) {
+            inBallBox = false;
+          } else {
+            const rc = Math.hypot(cx, cy);
+            const rMin = rc > re ? rc - re : 0;
+            const mEff = rHyp22 * Math.max(0.05, 0.5 * (1 - rMin * rMin)) + 1e-6;
+            if (Math.abs(cx - dc0) > dh0 + mEff + re || Math.abs(cy - dc1) > dh1 + mEff + re) {
+              inBallBox = false;
+            }
+          }
+        }
+        if (isLeaf && !inBallBox) continue;
+
+        const flipN = nodeFlip ^ (wall.flip ? 1 : 0);
+        if (!seen.addXYZ(gn2, gn5, gn8, flipN)) continue;
+
+        const wg = wall.g;
+        const m0 = g0 * wg[0] + g1 * wg[3] + g2 * wg[6];
+        const m1 = g0 * wg[1] + g1 * wg[4] + g2 * wg[7];
+        const m2 = g0 * wg[2] + g1 * wg[5] + g2 * wg[8];
+        const m3 = g3 * wg[0] + g4 * wg[3] + g5 * wg[6];
+        const m4 = g3 * wg[1] + g4 * wg[4] + g5 * wg[7];
+        const m5 = g3 * wg[2] + g4 * wg[5] + g5 * wg[8];
+        const m6 = g6 * wg[0] + g7 * wg[3] + g8 * wg[6];
+        const m7 = g6 * wg[1] + g7 * wg[4] + g8 * wg[7];
+        const m8 = g6 * wg[2] + g7 * wg[5] + g8 * wg[8];
+
+        if (inBallBox) {
+          if (kLen >= _nbKCap) {
+            _nbKCap <<= 1;
+            const next = new Float64Array(_nbKCap * 9);
+            next.set(_nbKMats);
+            _nbKMats = next;
+          }
+          const ko = kLen * 9;
+          _nbKMats[ko] = m0; _nbKMats[ko + 1] = m1; _nbKMats[ko + 2] = m2;
+          _nbKMats[ko + 3] = m3; _nbKMats[ko + 4] = m4; _nbKMats[ko + 5] = m5;
+          _nbKMats[ko + 6] = m6; _nbKMats[ko + 7] = m7; _nbKMats[ko + 8] = m8;
+          kLen++;
+        }
+
+        if (!isLeaf && qLen < 1024 && gn8 <= gQueueLim && (depth < 2 || inBallBox)) {
+          const qo = qLen * 9;
+          _nbQMats[qo] = m0; _nbQMats[qo + 1] = m1; _nbQMats[qo + 2] = m2;
+          _nbQMats[qo + 3] = m3; _nbQMats[qo + 4] = m4; _nbQMats[qo + 5] = m5;
+          _nbQMats[qo + 6] = m6; _nbQMats[qo + 7] = m7; _nbQMats[qo + 8] = m8;
+          _nbQFlip[qLen] = flipN;
+          _nbQDepth[qLen] = depth + 1;
+          qLen++;
+        }
+      }
+    }
+  } finally {
+    releaseSeen(seen);
+  }
+
+  const mats = _nbKMats.slice(0, kLen * 9);
+  const group = { mats, count: kLen, maxQ2: coshRhoQ, maxRHyp: effRHyp };
+  domain._nearbyGroup = group;
+  return group;
+}
+
+/**
+ * Symmetric nearby copies of a folded splat inside the expanded simulation box.
+ * Uses the cached domain-only nearby group (`domain._nearbyGroup`) for fast flat-array scans
+ * across all nozzles/wells on the same domain, falling back to direct BFS only for unfolded inputs.
+ */
+function nearbySplatCopiesImpl(domain, qIn, vA, vB, rHyp, maxCopies) {
+  const qB0 = qIn[0], qB1 = qIn[1], qB2 = Math.hypot(1, qB0, qB1);
+  const qBase = [qB0, qB1, qB2];
+  const kIn = 1 / (1 + qB2);
+  const zIn0 = qB0 * kIn, zIn1 = qB1 * kIn;
+  const walls = domain.walls || [];
+  const nWalls = walls.length;
+
+  const dc = domain.domCenter || [0, 0];
+  const dh = domain.domHalf || [domain.rBox, domain.rBox];
+  const dc0 = dc[0], dc1 = dc[1], dh0 = dh[0], dh1 = dh[1];
+  const rHyp22 = 2.2 * rHyp;
+
+  // Hoist loop-invariant tangent basis & safeFromDisc(zIn) for pushforwardVel
+  const r2In = zIn0 * zIn0 + zIn1 * zIn1;
+  const sIn = 1 / Math.max(1e-9, 1 - r2In);
+  const e10 = sIn * (1 + zIn0 * zIn0 - zIn1 * zIn1), e11 = sIn * (2 * zIn0 * zIn1), e12 = sIn * (2 * zIn0);
+  const e20 = e11, e21 = sIn * (1 - zIn0 * zIn0 + zIn1 * zIn1), e22 = sIn * (2 * zIn1);
+  const vA30 = vA[0] * e10 + vA[1] * e20, vA31 = vA[0] * e11 + vA[1] * e21, vA32 = vA[0] * e12 + vA[1] * e22;
+  let vB30 = 0, vB31 = 0, vB32 = 0;
+  if (vB) {
+    vB30 = vB[0] * e10 + vB[1] * e20;
+    vB31 = vB[0] * e11 + vB[1] * e21;
+    vB32 = vB[0] * e12 + vB[1] * e22;
+  }
+  const pFrom = safeFromDisc(zIn0, zIn1);
+  const pf0 = pFrom[0], pf1 = pFrom[1], pf2 = pFrom[2];
+
+  const kept = vB
+    ? [{ q: qBase, a: [vA[0], vA[1]], l: [vB[0], vB[1]] }]
+    : [{ q: qBase, v: [vA[0], vA[1]] }];
+
+  if (nWalls > 0) {
+    const grp = getNearbyGroup(domain, rHyp);
+    if (qB2 <= grp.maxQ2) {
+      const mats = grp.mats;
+      const count = grp.count;
+      const looseMargin = rHyp22 * 0.5;
+      for (let i = 0; i < count; i++) {
+        const o = i * 9;
+        const g6 = mats[o + 6], g7 = mats[o + 7], g8 = mats[o + 8];
+        const qN2 = g6 * qB0 + g7 * qB1 + g8 * qB2;
+        if (qN2 > 500) continue;
+
+        const onePlusZ = 1 + qN2;
+        const g0 = mats[o], g1 = mats[o + 1], g2 = mats[o + 2];
+        const qK0 = g0 * qB0 + g1 * qB1 + g2 * qB2;
+        if (Math.abs(qK0 - dc0 * onePlusZ) > (dh0 + looseMargin) * onePlusZ + 1e-5) continue;
+        const g3 = mats[o + 3], g4 = mats[o + 4], g5 = mats[o + 5];
+        const qK1 = g3 * qB0 + g4 * qB1 + g5 * qB2;
+        if (Math.abs(qK1 - dc1 * onePlusZ) > (dh1 + looseMargin) * onePlusZ + 1e-5) continue;
+
+        const qK2 = Math.hypot(1, qK0, qK1);
+        const kk = 1 / (1 + qK2);
+        const zK0 = qK0 * kk, zK1 = qK1 * kk;
+        const r2K = zK0 * zK0 + zK1 * zK1;
+        if (r2K >= 0.996) continue;
+        const margin = rHyp22 * Math.max(0.05, 0.5 * (1 - r2K));
+        if (Math.abs(zK0 - dc0) > dh0 + margin || Math.abs(zK1 - dc1) > dh1 + margin) continue;
+
+        const qt0 = g0 * pf0 + g1 * pf1 + g2 * pf2;
+        const qt1 = g3 * pf0 + g4 * pf1 + g5 * pf2;
+        const qt2 = Math.hypot(1, qt0, qt1);
+        const kt = 1 / (1 + qt2);
+        const zt0 = qt0 * kt, zt1 = qt1 * kt;
+        const r2t = zt0 * zt0 + zt1 * zt1;
+        const st = 1 / Math.max(1e-9, 1 - r2t);
+        const te10 = st * (1 + zt0 * zt0 - zt1 * zt1), te11 = st * (2 * zt0 * zt1), te12 = st * (2 * zt0);
+        const te20 = te11, te21 = st * (1 - zt0 * zt0 + zt1 * zt1), te22 = st * (2 * zt1);
+        const vpA0 = g0 * vA30 + g1 * vA31 + g2 * vA32;
+        const vpA1 = g3 * vA30 + g4 * vA31 + g5 * vA32;
+        const vpA2 = g6 * vA30 + g7 * vA31 + g8 * vA32;
+        const outA = [vpA0 * te10 + vpA1 * te11 - vpA2 * te12, vpA0 * te20 + vpA1 * te21 - vpA2 * te22];
+        if (vB) {
+          const vpB0 = g0 * vB30 + g1 * vB31 + g2 * vB32;
+          const vpB1 = g3 * vB30 + g4 * vB31 + g5 * vB32;
+          const vpB2 = g6 * vB30 + g7 * vB31 + g8 * vB32;
+          const outB = [vpB0 * te10 + vpB1 * te11 - vpB2 * te12, vpB0 * te20 + vpB1 * te21 - vpB2 * te22];
+          kept.push({ q: [qt0, qt1, qt2], a: outA, l: outB });
+        } else {
+          kept.push({ q: [qt0, qt1, qt2], v: outA });
+        }
+      }
+      // Sort by hyperboloid height ascending (identity first, nearest domain-center copies preserved).
+      kept.sort((a, b) => a.q[2] - b.q[2]);
+      return kept.length > maxCopies ? kept.slice(0, maxCopies) : kept;
+    }
+  }
+
+  const seen = acquireSeen(1e-3, 1024);
+  try {
+    seen.addXYZ(0, 0, 1, false);
+
+    // Fallback direct BFS for unfolded points outside `grp.maxQ2`.
+    const wq = new Float64Array(nWalls * 3);
+    for (let i = 0; i < nWalls; i++) {
+      const wg = walls[i].g;
+      wq[i * 3] = wg[0] * qB0 + wg[1] * qB1 + wg[2] * qB2;
+      wq[i * 3 + 1] = wg[3] * qB0 + wg[4] * qB1 + wg[5] * qB2;
+      wq[i * 3 + 2] = wg[6] * qB0 + wg[7] * qB1 + wg[8] * qB2;
+    }
+    const qExpandLim = Math.max(400, 8 * qB2);
+    const gExpandLim = Math.cosh(11);
+
+    const queue = [{ g: I3, flip: false, depth: 0 }];
+    for (let head = 0; head < queue.length && queue.length < 1024; head++) {
+      const node = queue[head];
+      const depth = node.depth;
+      if (depth >= 4) continue;
+      const g = node.g;
+      const g0 = g[0], g1 = g[1], g2 = g[2], g3 = g[3], g4 = g[4], g5 = g[5], g6 = g[6], g7 = g[7], g8 = g[8];
+      const isLeaf = depth === 3;
+      const nodeFlip = node.flip;
+
+      for (let i = 0; i < nWalls; i++) {
+        const wqx = wq[i * 3], wqy = wq[i * 3 + 1], wqz = wq[i * 3 + 2];
+        const qN2 = g6 * wqx + g7 * wqy + g8 * wqz;
+        if (qN2 > qExpandLim) continue;
+
+        const wall = walls[i];
+        const w = wall.w;
+        const w0 = w[0], w1 = w[1], w2 = w[2];
+        const gn8 = g6 * w0 + g7 * w1 + g8 * w2;
+        if (gn8 > gExpandLim) continue;
+
+        if (isLeaf) {
+          const fk0 = g0 * wqx + g1 * wqy + g2 * wqz;
+          const fk1 = g3 * wqx + g4 * wqy + g5 * wqz;
+          const fk2 = Math.hypot(1, fk0, fk1);
+          const fkk = 1 / (1 + fk2);
+          const fz0 = fk0 * fkk, fz1 = fk1 * fkk;
+          const fr2 = fz0 * fz0 + fz1 * fz1;
+          if (fr2 >= 0.996 + 1e-6) continue;
+          const fMargin = rHyp22 * Math.max(0.05, 0.5 * (1 - fr2)) + 1e-6;
+          if (Math.abs(fz0 - dc0) > dh0 + fMargin || Math.abs(fz1 - dc1) > dh1 + fMargin) continue;
+        }
+
+        const gn2 = g0 * w0 + g1 * w1 + g2 * w2;
+        const gn5 = g3 * w0 + g4 * w1 + g5 * w2;
+        const flipN = nodeFlip !== wall.flip;
+        if (!seen.addXYZ(gn2, gn5, gn8, flipN)) continue;
+
+        const gn = mul(g, wall.g);
+        const qK0 = gn[0] * qB0 + gn[1] * qB1 + gn[2] * qB2;
+        const qK1 = gn[3] * qB0 + gn[4] * qB1 + gn[5] * qB2;
+        const qK2 = Math.hypot(1, qK0, qK1);
+        const kk = 1 / (1 + qK2);
+        const zK0 = qK0 * kk, zK1 = qK1 * kk;
+        const r2K = zK0 * zK0 + zK1 * zK1;
+        if (r2K < 0.996) {
+          const margin = rHyp22 * Math.max(0.05, 0.5 * (1 - r2K));
+          if (Math.abs(zK0 - dc0) <= dh0 + margin && Math.abs(zK1 - dc1) <= dh1 + margin) {
+            const qt0 = gn[0] * pf0 + gn[1] * pf1 + gn[2] * pf2;
+            const qt1 = gn[3] * pf0 + gn[4] * pf1 + gn[5] * pf2;
+            const qt2 = Math.hypot(1, qt0, qt1);
+            const kt = 1 / (1 + qt2);
+            const zt0 = qt0 * kt, zt1 = qt1 * kt;
+            const r2t = zt0 * zt0 + zt1 * zt1;
+            const st = 1 / Math.max(1e-9, 1 - r2t);
+            const te10 = st * (1 + zt0 * zt0 - zt1 * zt1), te11 = st * (2 * zt0 * zt1), te12 = st * (2 * zt0);
+            const te20 = te11, te21 = st * (1 - zt0 * zt0 + zt1 * zt1), te22 = st * (2 * zt1);
+            const vpA0 = gn[0] * vA30 + gn[1] * vA31 + gn[2] * vA32;
+            const vpA1 = gn[3] * vA30 + gn[4] * vA31 + gn[5] * vA32;
+            const vpA2 = gn[6] * vA30 + gn[7] * vA31 + gn[8] * vA32;
+            const outA = [vpA0 * te10 + vpA1 * te11 - vpA2 * te12, vpA0 * te20 + vpA1 * te21 - vpA2 * te22];
+            if (vB) {
+              const vpB0 = gn[0] * vB30 + gn[1] * vB31 + gn[2] * vB32;
+              const vpB1 = gn[3] * vB30 + gn[4] * vB31 + gn[5] * vB32;
+              const vpB2 = gn[6] * vB30 + gn[7] * vB31 + gn[8] * vB32;
+              const outB = [vpB0 * te10 + vpB1 * te11 - vpB2 * te12, vpB0 * te20 + vpB1 * te21 - vpB2 * te22];
+              kept.push({ q: [qt0, qt1, qt2], a: outA, l: outB });
+            } else {
+              kept.push({ q: [qt0, qt1, qt2], v: outA });
+            }
+          }
+        }
+
+        if (!isLeaf) {
+          queue.push({ g: gn, flip: flipN, depth: depth + 1 });
+        }
+      }
+    }
+  } finally {
+    releaseSeen(seen);
+  }
+
+  // Sort by hyperboloid height ascending (identity first, nearest domain-center copies preserved).
+  kept.sort((a, b) => a.q[2] - b.q[2]);
+  return kept.length > maxCopies ? kept.slice(0, maxCopies) : kept;
+}
+
+/**
+ * Symmetric nearby copies of a folded splat inside the expanded simulation box.
+ */
+export function nearbySplatCopies(domain, qIn, vIn, rHyp, maxCopies = MAX_SPLAT_COPIES) {
+  return nearbySplatCopiesImpl(domain, qIn, vIn, null, rHyp, maxCopies);
+}
+
+/**
+ * Symmetric nearby copies of a folded splat pushing forward two tangent vectors (ahead, left) in one BFS walk.
+ */
+export function nearbySplatCopies2(domain, qIn, vA, vB, rHyp, maxCopies = MAX_SPLAT_COPIES) {
+  return nearbySplatCopiesImpl(domain, qIn, vA, vB, rHyp, maxCopies);
+}
+
+function interpHyp(p0, p1, d, t) {
+  if (t <= 0) return p0;
+  if (t >= 1) return p1;
+  if (d < 1e-6) return unitPt([(1 - t) * p0[0] + t * p1[0], (1 - t) * p0[1] + t * p1[1], (1 - t) * p0[2] + t * p1[2]]);
+  const sh = Math.sinh(d);
+  const a = Math.sinh((1 - t) * d) / sh;
+  const b = Math.sinh(t * d) / sh;
+  return unitPt([a * p0[0] + b * p1[0], a * p0[1] + b * p1[1], a * p0[2] + b * p1[2]]);
+}
+
+/**
+ * Target CSS-pixel brush radius for a canvas of size W x H.
+ */
+export function brushTargetPx(W, H) {
+  return Math.max(11, Math.min(20, 0.028 * Math.min(W || 400, H || 400)));
+}
+
+/**
+ * Intrinsic splat radius at hyperboloid/plane point `p` matching `opts.targetPx` on screen,
+ * falling back to `domain.splatRadius * radiusScale` when `opts.targetPx` is absent.
+ */
+export function viewSplatRadius(domain, p, opts = null) {
+  const radiusScale = opts && opts.radiusScale > 0 ? opts.radiusScale : 1;
+  if (!domain || !opts || !(opts.targetPx > 0)) {
+    return (domain ? domain.splatRadius : 0.14) * radiusScale;
+  }
+  let k;
+  if (typeof opts.scaleAt === 'function') {
+    k = opts.scaleAt(p);
+  } else if (domain.kind === 'H' && opts.geom) {
+    k = chartScaleAt(opts.geom, p);
+  } else if (domain.kind === 'S') {
+    k = opts.sphereGeom ? sphereScaleAt(opts.sphereGeom, p) : (opts.scaleS || opts.originScale);
+  } else if (domain.kind === 'E' && opts.euclidGeom) {
+    k = euclidScaleAt(opts.euclidGeom, p);
+  } else {
+    k = opts.scaleE;
+  }
+  if (!(k > 1e-6)) return domain.splatRadius * radiusScale;
+  const want = (opts.targetPx * radiusScale) / k;
+  let rMax = Math.min(0.32, Math.max(domain.splatRadius * 1.8, 0.16)) * Math.max(1, radiusScale);
+  if (domain.kind === 'H' && !domain.hasIdeal && domain.rMaxP > 0.05 && domain.rMaxP < 0.45) {
+    // Compact small-tile hyperbolic domains (*237, 237, *238, *642, *552): bound brush width
+    // against the fundamental polygon's actual hyperbolic inradius so drawing traces fine
+    // ribbons inside each tile instead of flooding the entire fundamental domain (Hi-Q 16:42).
+    let inrad = domain._inradius;
+    if (!(inrad > 0) && Array.isArray(domain.walls) && domain.walls.length > 0) {
+      let minD = Infinity;
+      for (let i = 0; i < domain.walls.length; i++) {
+        const w = domain.walls[i];
+        if (w && w.w && w.w[2] > 1) {
+          const d = 0.5 * Math.acosh(w.w[2]);
+          if (d > 1e-4 && d < minD) minD = d;
+        }
+      }
+      inrad = Number.isFinite(minD) ? minD : domain.rMaxP;
+      domain._inradius = inrad;
+    }
+    const domRef = inrad > 0 ? Math.min(inrad, domain.rMaxP) : domain.rMaxP;
+    const domCap = Math.max(0.009, 0.125 * domRef) * Math.max(1, radiusScale);
+    if (domCap < rMax) rMax = domCap;
+  }
+  // (a brush asked narrower than the print's own, the pencil in the Jets: the most it may be is narrower by as much,
+  //  so that it is narrower by that much wherever a bound is what sets it)
+  if (radiusScale < 1) rMax *= radiusScale;
+  const rMin = 0.006;
+  return Math.max(rMin, Math.min(rMax, want));
+}
+
+function liftToS2Screen(pt) {
+  if (pt.p && pt.p.length >= 3 && Number.isFinite(pt.p[2])) return norm3(pt.p);
+  const z = pt.z || pt.p || [0, 0];
+  const r2 = z[0] * z[0] + z[1] * z[1];
+  if (r2 >= 1) {
+    const r = Math.sqrt(r2) || 1;
+    return [z[0] / r, z[1] / r, 0];
+  }
+  return [z[0], z[1], Math.sqrt(1 - r2)];
+}
+
+/**
+ * Generate symmetric splat packets along a pointer stroke (or tap splash) in picture coordinates.
+ */
+export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
+  if (!fromPt || !toPt || !domain) return [];
+  const o = opts || {};
+  const zoomNow = Number.isFinite(o.zoom) && o.zoom > 0
+    ? o.zoom
+    : (o.geom && Number.isFinite(o.geom.zoom) && o.geom.zoom > 0
+      ? o.geom.zoom
+      : (o.sphereGeom && Number.isFinite(o.sphereGeom.zoom) && o.sphereGeom.zoom > 0
+        ? o.sphereGeom.zoom
+        : (o.euclidGeom && Number.isFinite(o.euclidGeom.zoom) && o.euclidGeom.zoom > 0 ? o.euclidGeom.zoom : 1)));
+  const brushNorm = computeBrushNormalization(zoomNow, domain, o.chart);
+  const forceScale = (o.forceScale ?? 1) * brushNorm.velGain;
+  const alphaGain = brushNorm.alphaGain;
+  const maxSteps = o.maxSteps ?? (o.targetPx > 0 ? 8 : 6);
+
+  if (domain.kind === 'S') {
+    const Vt = transpose3(model.st.view || I3);
+    const p0Scr = liftToS2Screen(fromPt);
+    const p1Scr = liftToS2Screen(toPt);
+    const p0 = norm3(apply3(Vt, p0Scr));
+    const p1 = norm3(apply3(Vt, p1Scr));
+    const r0 = viewSplatRadius(domain, p0Scr, o);
+    const r1 = viewSplatRadius(domain, p1Scr, o);
+    const rMinStep = Math.min(r0, r1);
+    const d = sdist(p0, p1);
+    const nSteps = Math.max(1, Math.min(maxSteps, Math.ceil(d / Math.max(1e-4, 0.45 * rMinStep))));
+    const out = [];
+
+    for (let k = 1; k <= nSteps; k++) {
+      const t0 = nSteps === 1 ? 0 : (k - 1) / nSteps;
+      const t1 = k / nSteps;
+      const pA = interpS2(p0, p1, d, t0);
+      const pB = interpS2(p0, p1, d, t1);
+      const pBScr = interpS2(p0Scr, p1Scr, d, t1);
+      const rStep = viewSplatRadius(domain, pBScr, o);
+      const dStep = sdist(pA, pB);
+      let v3 = [0, 0, 0];
+      if (dStep > 1e-8) {
+        const dp = dot3(pA, pB);
+        const dir = norm3([dp * pB[0] - pA[0], dp * pB[1] - pA[1], dp * pB[2] - pA[2]]);
+        const spd = Math.min(MAX_SPEED, dStep * 14 * forceScale);
+        v3 = clampSpeed3([dir[0] * spd, dir[1] * spd, dir[2] * spd]);
+      }
+      const splats = nearbySplatCopiesS(domain, pB, v3, rStep);
+      out.push({ kind: 'S', splats, copies: splats, color: colorRgb, radius: rStep, isBrush: true, alphaGain });
+    }
+    return out;
+  }
+
+  if (domain.kind === 'E') {
+    const Vi = invE(model.st.view);
+    const pFrom = fromPt.p || [fromPt.z[0], fromPt.z[1], 1];
+    const pTo = toPt.p || [toPt.z[0], toPt.z[1], 1];
+    const r0 = viewSplatRadius(domain, pFrom, o);
+    const r1 = viewSplatRadius(domain, pTo, o);
+    const rMinStep = Math.min(r0, r1);
+    let w0, w1;
+    if (o.chart === 'logpolar') {
+      const cx0 = domain.rosette ? 0.5 * (domain.e1[0] + domain.e2[0]) : 0;
+      const cy0 = domain.rosette ? 0.5 * (domain.e1[1] + domain.e2[1]) : 0;
+      w0 = [Vi[0] * pFrom[0] + Vi[1] * pFrom[1] + cx0, Vi[3] * pFrom[0] + Vi[4] * pFrom[1] + cy0, 1];
+      w1 = [Vi[0] * pTo[0] + Vi[1] * pTo[1] + cx0, Vi[3] * pTo[0] + Vi[4] * pTo[1] + cy0, 1];
+    } else {
+      w0 = apply(Vi, pFrom);
+      w1 = apply(Vi, pTo);
+    }
+    const period = EUCLID_RING_COPIES * 2;
+    let dx = w1[0] - w0[0];
+    if (o.chart === 'ring') {
+      dx -= Math.round(dx / period) * period;
+    }
+    const dy = w1[1] - w0[1];
+    let pDx = pTo[0] - pFrom[0];
+    if (o.chart === 'ring') {
+      pDx -= Math.round(pDx / period) * period;
+    }
+    const pDy = pTo[1] - pFrom[1];
+    const d = Math.hypot(dx, dy);
+    const nSteps = Math.max(1, Math.min(maxSteps, Math.ceil(d / Math.max(1e-4, 0.45 * rMinStep))));
+    const [a, b, c, dd] = domain.inv;
+    const out = [];
+
+    for (let k = 1; k <= nSteps; k++) {
+      const t0 = nSteps === 1 ? 0 : (k - 1) / nSteps;
+      const t1 = k / nSteps;
+      const ax = w0[0] + t0 * dx;
+      const ay = w0[1] + t0 * dy;
+      const bx = w0[0] + t1 * dx;
+      const by = w0[1] + t1 * dy;
+      if (domain.frieze && Math.abs(by) > domain.stripHalf * 1.15) continue;
+      // (a rosette's fluid is on one square: a stroke beyond it paints nothing)
+      if (domain.rosette && !(Math.abs(a * bx + b * by - 0.5) < 0.5 && Math.abs(c * bx + dd * by - 0.5) < 0.5)) continue;
+      const rStep = o.euclidGeom
+        ? viewSplatRadius(domain, [pFrom[0] + t1 * pDx, pFrom[1] + t1 * pDy, 1], o)
+        : r1;
+      const u = wrap01(a * bx + b * by);
+      const vRaw = domain.frieze ? 0.5 + c * bx + dd * by : wrap01(c * bx + dd * by);
+      const v = domain.frieze ? Math.max(0.02, Math.min(0.98, vRaw)) : vRaw;
+      const [vx, vy] = clampSpeed((bx - ax) * 14 * forceScale, (by - ay) * 14 * forceScale);
+      out.push({ kind: 'E', uv: [u, v], v: [vx, vy], color: colorRgb, radius: rStep, isBrush: true, alphaGain });
+    }
+    return out;
+  }
+
+  const p0 = fromPt.p || safeFromDisc(fromPt.z[0], fromPt.z[1]);
+  const p1 = toPt.p || safeFromDisc(toPt.z[0], toPt.z[1]);
+  const r0 = viewSplatRadius(domain, p0, o);
+  const r1 = viewSplatRadius(domain, p1, o);
+  const rMinStep = Math.min(r0, r1);
+  const d = dist(p0, p1);
+  const nSteps = Math.max(1, Math.min(maxSteps, Math.ceil(d / Math.max(1e-4, 0.45 * rMinStep))));
+  const { M: picM } = picToDomMatrix(model, domain);
+  const out = [];
+
+  for (let k = 1; k <= nSteps; k++) {
+    const t0 = nSteps === 1 ? 0 : (k - 1) / nSteps;
+    const t1 = k / nSteps;
+    const pA = interpHyp(p0, p1, d, t0);
+    const pB = interpHyp(p0, p1, d, t1);
+    const rStep = viewSplatRadius(domain, pB, o);
+    const qRawA = apply(picM, pA);
+    const qRawB = apply(picM, pB);
+    const folded = foldPoint(domain, qRawB);
+    const qA = apply(folded.M, qRawA);
+    qA[2] = Math.hypot(1, qA[0], qA[1]);
+    const qB = folded.q;
+    const zA = toDisc(qA);
+    const zB = toDisc(qB);
+    const conf = 2 / Math.max(0.04, 1 - (zB[0] * zB[0] + zB[1] * zB[1]));
+    const [vx, vy] = clampSpeed((zB[0] - zA[0]) * conf * 14 * forceScale, (zB[1] - zA[1]) * conf * 14 * forceScale);
+    const copies = nearbySplatCopies(domain, qB, [vx, vy], rStep);
+    out.push({ kind: 'H', copies, color: colorRgb, radius: rStep, isBrush: true, alphaGain });
+  }
+  return out;
+}
+
+const STARTER_COLORS = [
+  [0.06, 0.84, 0.94],
+  [0.98, 0.42, 0.14],
+  [0.14, 0.90, 0.54],
+  [0.86, 0.28, 0.96],
+  [0.98, 0.78, 0.12],
+  [0.24, 0.56, 0.98],
+];
+
+/**
+ * Generate vivid symmetric starter splats inside the domain so Fluid immediately flows and swirls.
+ */
+export function starterSplats(domain, count = 4, opts = {}) {
+  const n = Math.max(1, count | 0);
+  const defaultR = domain.kind === 'H' && domain.rMaxP > 0.05 && domain.rMaxP < 0.45
+    ? Math.max(0.024, Math.min(domain.splatRadius, 0.14 * domain.rMaxP))
+    : domain.splatRadius;
+  const splatR = Number.isFinite(opts?.radius) && opts.radius > 0 ? opts.radius : defaultR;
+  const out = [];
+
+  if (domain.kind === 'S') {
+    const p0 = norm3(domain.p0 || [0, 0, 1]);
+    const ref = Math.abs(p0[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+    const c1 = [p0[1] * ref[2] - p0[2] * ref[1], p0[2] * ref[0] - p0[0] * ref[2], p0[0] * ref[1] - p0[1] * ref[0]];
+    const e1 = norm3(c1);
+    const e2 = norm3([p0[1] * e1[2] - p0[2] * e1[1], p0[2] * e1[0] - p0[0] * e1[2], p0[0] * e1[1] - p0[1] * e1[0]]);
+    const gLen = Math.max(1, (domain.group || []).length);
+    const radOff = Math.min(0.38, Math.max(0.05, 1.5 * splatR));
+    const spd = 4.6 * Math.min(1.0, Math.max(0.45, Math.sqrt(4 / gLen)));
+    for (let k = 0; k < n; k++) {
+      const ang = (k * 2 * Math.PI) / n + 0.37;
+      const rk = radOff * (0.85 + 0.25 * (k % 2));
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const pRaw = norm3([
+        p0[0] + rk * (ca * e1[0] + sa * e2[0]),
+        p0[1] + rk * (ca * e1[1] + sa * e2[1]),
+        p0[2] + rk * (ca * e1[2] + sa * e2[2]),
+      ]);
+      const ux = -sa * e1[0] + ca * e2[0], uy = -sa * e1[1] + ca * e2[1], uz = -sa * e1[2] + ca * e2[2];
+      const rx = ca * e1[0] + sa * e2[0], ry = ca * e1[1] + sa * e2[1], rz = ca * e1[2] + sa * e2[2];
+      const vTmp = [0.94 * ux - 0.34 * rx, 0.94 * uy - 0.34 * ry, 0.94 * uz - 0.34 * rz];
+      const dv = dot3(vTmp, pRaw);
+      const vDir = norm3([vTmp[0] - dv * pRaw[0], vTmp[1] - dv * pRaw[1], vTmp[2] - dv * pRaw[2]]);
+      const vIn = [vDir[0] * spd, vDir[1] * spd, vDir[2] * spd];
+      const splats = nearbySplatCopiesS(domain, pRaw, vIn, splatR);
+      out.push({
+        kind: 'S',
+        splats,
+        copies: splats,
+        color: STARTER_COLORS[k % STARTER_COLORS.length],
+        radius: splatR,
+      });
+    }
+    return out;
+  }
+
+  if (domain.kind === 'E') {
+    const [a, b, c, d] = domain.inv;
+    const detInv = a * d - b * c;
+    // Direct Jacobian columns e1, e2 map lattice offsets back to world tangent velocities.
+    for (let k = 0; k < n; k++) {
+      const ang = (k * 2 * Math.PI) / n + 0.41;
+      const u = wrap01(0.5 + (domain.frieze ? 0.22 : 0.24) * Math.cos(ang));
+      const v = domain.frieze ? 0.5 + 0.18 * Math.sin(ang) : wrap01(0.5 + 0.24 * Math.sin(ang));
+      const tx0 = -Math.sin(ang);
+      const ty0 = Math.cos(ang);
+      // Scale lattice tangential vector to world velocity (~5.5 world units/s).
+      const wx = domain.e1[0] * tx0 + domain.e2[0] * ty0;
+      const wy = domain.e1[1] * tx0 + domain.e2[1] * ty0;
+      const wLen = Math.hypot(wx, wy) || (Math.abs(detInv) > 0 ? 1 : 1);
+      const spd = 5.5;
+      out.push({
+        kind: 'E',
+        uv: [u, v],
+        v: [(wx / wLen) * spd, (wy / wLen) * spd],
+        color: STARTER_COLORS[k % STARTER_COLORS.length],
+        radius: splatR,
+      });
+    }
+    return out;
+  }
+
+  const baseR = domain.rMaxP > 0.08
+    ? Math.min(0.52, 0.46 * domain.rMaxP)
+    : Math.min(0.42, 0.48 * Math.min(domain.domHalf ? domain.domHalf[0] : 0.9, domain.domHalf ? domain.domHalf[1] : 0.9));
+  for (let k = 0; k < n; k++) {
+    const ang = (k * 2 * Math.PI) / n + 0.37;
+    const rk = baseR * (0.85 + 0.24 * (k % 2));
+    const qRaw = safeFromDisc(rk * Math.cos(ang), rk * Math.sin(ang));
+    const folded = foldPoint(domain, qRaw);
+    const zIn = toDisc(folded.q);
+    const r = Math.hypot(zIn[0], zIn[1]);
+    const ux = r > 1e-4 ? -zIn[1] / r : -Math.sin(ang);
+    const uy = r > 1e-4 ? zIn[0] / r : Math.cos(ang);
+    const rx = r > 1e-4 ? -zIn[0] / r : -Math.cos(ang);
+    const ry = r > 1e-4 ? -zIn[1] / r : -Math.sin(ang);
+    const domScale = domain.rMaxP > 0.05 ? Math.min(1.0, Math.max(0.42, domain.rMaxP / 0.55)) : 0.85;
+    const spd = 5.4 * domScale;
+    const vIn = [spd * (0.94 * ux + 0.34 * rx), spd * (0.94 * uy + 0.34 * ry)];
+    const copies = nearbySplatCopies(domain, folded.q, vIn, splatR);
+    out.push({
+      kind: 'H',
+      copies,
+      color: STARTER_COLORS[k % STARTER_COLORS.length],
+      radius: splatR,
+    });
+  }
+  return out;
+}
+
+/**
+ * Exact discrete integer unimodular basis remap U in GL_2(Z) between two non-frieze
+ * Euclidean fluid domains (e.g. when 2222 Gauss lattice reduction snaps across tw = +/-0.25
+ * or swaps/flips basis vectors as len changes).
+ *
+ * Returns null if no discrete basis change occurred (U == I) or domains are incompatible;
+ * otherwise returns `{ U, Uinv, det }` where:
+ *   - `old_uv = fract(U * new_uv)` maps a new-basis torus coordinate to the same physical
+ *     point's old-basis torus coordinate (for texture remap of vel/dye/pressure/sparkInk),
+ *   - `new_uv = fract(Uinv * old_uv)` maps particle coordinates (sparkState) forward.
+ */
+export function unimodularLatticeRemap(oldDomain, newDomain) {
+  if (!oldDomain || !newDomain) return null;
+  if (oldDomain.kind !== 'E' || newDomain.kind !== 'E') return null;
+  if (oldDomain.frieze || newDomain.frieze) return null;
+  if (oldDomain.euclidKey !== newDomain.euclidKey) return null;
+
+  let u00, u01, u10, u11;
+  if (
+    Array.isArray(oldDomain.gaussU) &&
+    Array.isArray(newDomain.gaussU) &&
+    oldDomain.gaussPair === newDomain.gaussPair
+  ) {
+    const [a, b, c, d] = oldDomain.gaussU;
+    const [e, f, g, h] = newDomain.gaussU;
+    const detOld = a * d - b * c;
+    if (Math.abs(detOld) !== 1) return null;
+    // U = G_old^{-1} * G_new (exact integers since |detOld| === 1)
+    u00 = (d * e - b * g) / detOld;
+    u01 = (d * f - b * h) / detOld;
+    u10 = (-c * e + a * g) / detOld;
+    u11 = (-c * f + a * h) / detOld;
+  } else {
+    if (!oldDomain.inv || !newDomain.e1 || !newDomain.e2) return null;
+    const [a, b, c, d] = oldDomain.inv;
+    const [e1x, e1y] = newDomain.e1;
+    const [e2x, e2y] = newDomain.e2;
+    const m00 = a * e1x + b * e1y;
+    const m01 = a * e2x + b * e2y;
+    const m10 = c * e1x + d * e1y;
+    const m11 = c * e2x + d * e2y;
+    u00 = Math.round(m00);
+    u01 = Math.round(m01);
+    u10 = Math.round(m10);
+    u11 = Math.round(m11);
+    const maxErr = Math.max(
+      Math.abs(m00 - u00),
+      Math.abs(m01 - u01),
+      Math.abs(m10 - u10),
+      Math.abs(m11 - u11),
+    );
+    if (maxErr > 0.25) return null;
+  }
+
+  const detU = u00 * u11 - u01 * u10;
+  if (Math.abs(detU) !== 1) return null;
+  if (u00 === 1 && u01 === 0 && u10 === 0 && u11 === 1) return null;
+  const z = (v) => (v === 0 ? 0 : v);
+  const U = [z(u00), z(u01), z(u10), z(u11)];
+  const Uinv = [z(u11 / detU), z(-u01 / detU), z(-u10 / detU), z(u00 / detU)];
+  return { U, Uinv, det: detU };
+}
