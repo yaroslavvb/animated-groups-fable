@@ -1644,6 +1644,7 @@ export function createFluidLoop(deps) {
     state: fluidState,
     getFidelityMetrics: () => (typeof fluidGL.getFidelityMetrics === 'function' ? fluidGL.getFidelityMetrics() : null),
     getGpuMetrics: () => (typeof fluidGL.getGpuMetrics === 'function' ? fluidGL.getGpuMetrics() : null),
+    resetGpuMonitor: () => { if (typeof fluidGL.resetGpuMonitor === 'function') fluidGL.resetGpuMonitor(); },
     getSceneTex: () => (typeof fluidGL.getSceneTex === 'function' ? fluidGL.getSceneTex() : null),
     getGlContext: () => (typeof fluidGL.getGlContext === 'function' ? fluidGL.getGlContext() : null),
     consumeTransitions: () => (typeof fluidGL.consumeTransitions === 'function' ? fluidGL.consumeTransitions() : []),

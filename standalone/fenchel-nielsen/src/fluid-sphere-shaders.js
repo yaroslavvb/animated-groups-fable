@@ -1059,10 +1059,12 @@ uniform mat3 uStartCan;
 uniform mat3 uStepCan;
 uniform int uTaps;
 uniform vec2 uDstInv;
+uniform float uRmax;
 out vec4 o;
 void main() {
   vec2 uv = gl_FragCoord.xy * uDstInv;
-  vec2 s = (uv * 2.0 - 1.0) * 2.0;
+  float rMax = uRmax > 0.01 ? uRmax : 2.0;
+  vec2 s = (uv * 2.0 - 1.0) * rMax;
   float r2 = dot(s, s);
   float inv1 = 1.0 / (1.0 + r2);
   vec3 pScreen = vec3(2.0 * s * inv1, (1.0 - r2) * inv1);
@@ -1093,6 +1095,7 @@ uniform mat3 uStartRot;
 uniform mat3 uStepRot;
 uniform int uTaps;
 uniform float uDark;
+uniform float uInvSpan;
 out vec4 o;
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
@@ -1123,7 +1126,7 @@ void main() {
   }
   vec3 pj = uStartRot * pScreen;
   vec4 acc = vec4(0.0);
-  const float invSpan = 0.25;
+  float invSpan = uInvSpan > 0.001 ? uInvSpan : 0.25;
   for (int j = 0; j < 14; j++) {
     if (j >= uTaps) break;
     float den = 1.0 + pj.z;

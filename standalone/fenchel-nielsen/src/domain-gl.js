@@ -1100,6 +1100,8 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
 
   let totalCompiles = 0;
   let totalFboAllocs = 0;
+  let psoWarmedH = false;
+  let psoWarmedE = false;
 
   const compile = (vsSrc, fsSrc) => {
     totalCompiles += 1;
@@ -1570,6 +1572,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       gl.uniform3f(u.uGroundLin, groundLin[0], groundLin[1], groundLin[2]);
       gl.uniform3f(u.uGroundSrgb, groundSrgb[0], groundSrgb[1], groundSrgb[2]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (!targetFbo) psoWarmedE = true;
     } else {
       const M = picToDom.M;
       if (!M) {
@@ -1608,6 +1611,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       gl.uniform3f(u.uGroundLin, groundLin[0], groundLin[1], groundLin[2]);
       gl.uniform3f(u.uGroundSrgb, groundSrgb[0], groundSrgb[1], groundSrgb[2]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (!targetFbo) psoWarmedH = true;
     }
 
     gl.bindVertexArray(null);
@@ -1687,12 +1691,107 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     };
   }
 
+  function warmScreenPso(domain, entry, emptyVao) {
+    if (!domain || !entry || !entry.tex || !emptyVao) return;
+    if (domain.kind === 'H') {
+      if (psoWarmedH) return;
+      psoWarmedH = true;
+      const { wallCount, inradiusCosh } = packDomainWalls(domain, wallBuf);
+      gl.bindBuffer(gl.UNIFORM_BUFFER, wallUbo);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, wallBuf);
+      gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, wallUbo);
+      gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, Math.max(2, gl.canvas ? gl.canvas.width : 2), Math.max(2, gl.canvas ? gl.canvas.height : 2));
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, 0, 1, 1);
+      gl.disable(gl.BLEND);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.bindVertexArray(emptyVao);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, entry.tex);
+      const u = progH.u;
+      gl.useProgram(progH.prog);
+      gl.uniform1i(u.uBakeTex, 0);
+      gl.uniform1i(u.uChart, 0);
+      gl.uniform4f(u.uUhp, 2, 1, 1, 0);
+      gl.uniform2f(u.uCenter, 1, 1);
+      gl.uniform1f(u.uRpx, 1);
+      gl.uniform1f(u.uDpr, 1);
+      gl.uniform2f(u.uSize, 2, 2);
+      gl.uniform2f(u.uInvPxScale, 1, 1);
+      mat3Buf.set([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+      gl.uniformMatrix3fv(u.uPicToDom, false, mat3Buf);
+      gl.uniform1i(u.uWallCount, wallCount);
+      gl.uniform1i(u.uMaxFoldSteps, DOMAIN_MAX_FOLD_STEPS);
+      gl.uniform1f(u.uInradiusCosh, inradiusCosh);
+      gl.uniform1f(u.uBakeSize, entry.size);
+      gl.uniform1f(u.uBakeZoom, entry.bakeZoom || 1.0);
+      gl.uniform1f(u.uBakeLinear, entry.isSrgb ? 1.0 : 0.0);
+      gl.uniform1f(u.uDstLinear, 0.0);
+      gl.uniform3f(u.uGroundLin, 0.05, 0.07, 0.07);
+      gl.uniform3f(u.uGroundSrgb, 0.1, 0.14, 0.13);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.bindVertexArray(null);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    } else if (domain.kind === 'E') {
+      if (psoWarmedE) return;
+      psoWarmedE = true;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, Math.max(2, gl.canvas ? gl.canvas.width : 2), Math.max(2, gl.canvas ? gl.canvas.height : 2));
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, 0, 1, 1);
+      gl.disable(gl.BLEND);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.bindVertexArray(emptyVao);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, entry.tex);
+      const u = progE.u;
+      gl.useProgram(progE.prog);
+      gl.uniform1i(u.uBakeTex, 0);
+      gl.uniform2f(u.uCenter, 1, 1);
+      gl.uniform1f(u.uScaleE, 1);
+      if (u.uEuclidChart !== undefined && u.uEuclidChart !== null) gl.uniform1i(u.uEuclidChart, 0);
+      if (u.uEuclidParam !== undefined && u.uEuclidParam !== null) gl.uniform4f(u.uEuclidParam, 0, 0, 0, 0);
+      if (u.uRpx !== undefined && u.uRpx !== null) gl.uniform1f(u.uRpx, 1);
+      if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, 1);
+      if (u.uRiemannT !== undefined && u.uRiemannT !== null) {
+        mat3Buf.set([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+        gl.uniformMatrix3fv(u.uRiemannT, false, mat3Buf);
+      }
+      gl.uniform2f(u.uSize, 2, 2);
+      gl.uniform2f(u.uInvPxScale, 1, 1);
+      gl.uniform3f(u.uVi0, 1, 0, 0);
+      gl.uniform3f(u.uVi1, 0, 1, 0);
+      gl.uniform4f(u.uInvLat, domain.inv[0], domain.inv[1], domain.inv[2], domain.inv[3]);
+      gl.uniform2f(u.uE1, domain.e1[0], domain.e1[1]);
+      gl.uniform2f(u.uE2, domain.e2[0], domain.e2[1]);
+      gl.uniform1f(u.uBakeScaleRatio, entry.bakeScaleE / entry.size);
+      gl.uniform1f(u.uBakeSize, entry.size);
+      gl.uniform1f(u.uBakeLinear, entry.isSrgb ? 1.0 : 0.0);
+      gl.uniform1f(u.uDstLinear, 0.0);
+      gl.uniform3f(u.uGroundLin, 0.05, 0.07, 0.07);
+      gl.uniform3f(u.uGroundSrgb, 0.1, 0.14, 0.13);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.bindVertexArray(null);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    }
+  }
+
   function warm(opts) {
     if (!ready || lost || !flag('domain.gl') || !opts) return false;
     const domain = resolveDomain(opts);
     if (!canRenderDomainGL(opts, { gl, chainGL, domain })) return false;
     const bakeSize = resolvedBakeSize(opts);
-    return !!getOrBakeEntry(opts, domain, bakeSize);
+    const entry = getOrBakeEntry(opts, domain, bakeSize);
+    if (!entry) return false;
+    const emptyVao = chainGL && typeof chainGL.getEmptyVao === 'function' ? chainGL.getEmptyVao() : null;
+    warmScreenPso(domain, entry, emptyVao);
+    return true;
   }
 
   return {

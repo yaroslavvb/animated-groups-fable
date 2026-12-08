@@ -222,6 +222,7 @@ export function createIos120HzController({
   getSnapshot = () => null,
   beforeNavigate = () => {},
   canAutoRelockNow = () => true,
+  allowAutoRelock = null,
   onChange = () => {},
 } = {}) {
   const isIosWk = isIosThirdPartyWebKit();
@@ -377,8 +378,9 @@ export function createIos120HzController({
     relockTimer = setTimeout(() => {
       relockTimer = 0;
       if (typeof document !== 'undefined' && document.hidden) return;
-      const ctx = canAutoRelockNow();
-      const allowed = canAutoRelock({
+      const allowExtra = typeof allowAutoRelock === 'function' ? !!allowAutoRelock() : true;
+      const ctx = allowExtra ? canAutoRelockNow() : null;
+      const allowed = allowExtra && canAutoRelock({
         supported: swSupported,
         autoEnabled: autoRelock,
         autoDisabled: meta.autoDisabled,

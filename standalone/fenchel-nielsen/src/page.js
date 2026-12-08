@@ -490,7 +490,10 @@ function syncLateGlDevice(glHint = null) {
   if (!renderer) return;
   lastGlRendererSeen = renderer;
   if (typeof governor !== 'undefined' && governor) {
-    if (typeof governor.reclassify === 'function') governor.reclassify(renderer);
+    if (typeof governor.reclassify === 'function') {
+      governor.reclassify(gl);
+      governor.reclassify(renderer);
+    }
     try { meter.setQualityNow(governor.snapshot()); } catch { /* ignore */ }
     knobsSnap = getKnobs();
   }
@@ -2968,14 +2971,17 @@ function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
   clearTimeout(restTimer); restTimer = 0;
   if (disc.fading()) { dirty2 = true; if (fluidOn) fluid.setOverlayDirty(true); request(); }
   else if (!rest) restTimer = setTimeout(() => { restTimer = 0; dirty2 = true; if (fluidOn) fluid.setOverlayDirty(true); request(); }, Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8);
-  else if (domainGLSupported && !useDomainGLNow && disc.warmDomainGL) {
+  if (rest && (domainGLSupported || disc.prepareGLTargets || (m && m.kind === 'S' && !fluidOn && marksOn() && disc.warmSphereMarks))) {
     const warmKey = anchorKey;
     if (draw2.warmedKey !== warmKey) {
       draw2.warmedKey = warmKey;
-      const warmOpts = { ...drawOptsBase, motion: null, useDomainGL: true };
+      const warmOpts = domainGLSupported && !useDomainGLNow ? { ...drawOptsBase, motion: null, useDomainGL: true } : null;
+      const warmSphereOpts = m && m.kind === 'S' && !fluidOn && marksOn() ? drawOptsBase : null;
       setTimeout(() => {
         if (m && draw2.warmedKey === warmKey && !disc.moving() && !glide && !playCtrl.getPlay()) {
-          try { disc.warmDomainGL(warmOpts); } catch { /* ignore warm failure */ }
+          try { if (disc.prepareGLTargets) disc.prepareGLTargets(); } catch { /* ignore */ }
+          try { if (warmOpts && disc.warmDomainGL) disc.warmDomainGL(warmOpts); } catch { /* ignore */ }
+          try { if (warmSphereOpts && disc.warmSphereMarks) disc.warmSphereMarks(warmSphereOpts); } catch { /* ignore */ }
         }
       }, 16);
     }
@@ -3053,7 +3059,7 @@ function buildFrameMotion(p) {
     const V = m.st.view, scE = disc.scaleE;
     const v1 = [scE * (V[0] * fm.v1[0] + V[1] * fm.v1[1]), scE * (V[3] * fm.v1[0] + V[4] * fm.v1[1])];
     const v2 = fm.v2 ? [scE * (V[0] * fm.v2[0] + V[1] * fm.v2[1]), scE * (V[3] * fm.v2[0] + V[4] * fm.v2[1])] : null;
-    const lattice = buildPlaneLattice(v1, v2);
+    const lattice = fm.rosette ? null : buildPlaneLattice(v1, v2);
     return { kind: 'E', X, open: p.openSec, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice, tent: true };
   }
   return null;
@@ -3226,7 +3232,7 @@ loop.configure({
       endStreak('pattern');
     }
 
-    governor.sample(t, syncMon);
+    governor.sample(t, syncMon, { isFluid: fluidy() });
 
     const isFluidNow = !!(fluidy() && fluid.hasDomain() && fluid.isActive() && shown2());
     const box = (isFluidNow || activeDraw) ? disc.rect() : null;
@@ -3576,7 +3582,8 @@ loop.registerStage('input.step', (ctx) => {
     lodGov.justRestored = false;
     const govSnap = governor ? governor.snapshot() : meter.getQualityNow();
     const lockDesktopDrs = !!(govSnap && govSnap.tier === 0 && (govSnap.gpuClass === 'desktop_high' || govSnap.mode === 'manual'));
-    stepLodDrsTier(t, lockDesktopDrs, !!disc.holding());
+    const lockDrs = lockDesktopDrs || !!(govSnap && govSnap.tier === 0 && govSnap.gpuClass === 'tablet_high');
+    stepLodDrsTier(t, lockDrs, !!disc.holding());
     const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
     lodGov.lod = Math.max(0, Math.min(1, Math.max(lodGov.velEma, jsLod)));
     // Keep 2-pass coprime tent blur during fast scrolls (eliminates bright-white-line multi-imprint ghosting);
@@ -3592,7 +3599,7 @@ loop.registerStage('input.step', (ctx) => {
       (m.kind === 'H' && chartKind === 'uhp' && (lodGov.velEma >= 0.20 || (m.st && (m.st.B || 0) > 0 && lodGov.velEma >= 0.14)))
       || (m.kind === 'H' && fluidy() && (chartKind === 'uhp' || chartKind === 'klein') && lodGov.velEma >= 0.28)
     );
-    governor.noteMotion(t, { workloadKey, hardMotion });
+    governor.noteMotion(t, { workloadKey, hardMotion, isFluid: fluidy() });
     scheduleGovRest();
     scheduleDrsSnap();
   } else if (!fstate.animating && (lodGov.drsTier > 0 || lodGov.lod > 0 || lodGov.jsEma > 0) && t - lodGov.lastMotionAt >= DRS_REST_MS) {
@@ -4115,6 +4122,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   const keepUntil = !look && curPlay && curPlay.kind === 'go' ? curPlay.until : Infinity;
   const keepSpeed = !look && curPlay && curPlay.kind === 'go' && curPlay.customV ? curPlay.v : 0;
   endStreak();
+  if (typeof governor.resetForSwitch === 'function') governor.resetForSwitch();
   governor.resetWindow();
   governor.suppressMotionAdaptation(1500);
   chosenCard = card;
@@ -4937,6 +4945,7 @@ function setPrint(kind, exact = false) {
   fidelity.suppress(450);
   printWant = entryOf(kind);                                               // (his own choice: it stays)
   endStreak();
+  if (typeof governor.resetForSwitch === 'function') governor.resetForSwitch();
   governor.resetWindow();
   governor.suppressMotionAdaptation(1500);
   const wasFluid = fluidy(), jetsWere = !marksDefault();
@@ -5221,17 +5230,25 @@ const coiCtrl = createIos120HzController({
   scopeHint: SIMPLE ? 'fenchel-nielsen-simple' : 'fenchel-nielsen-cut',
   beforeNavigate: () => { flushSlide(false); address(); },
   canAutoRelockNow: () => ({ tab: 'play', editingCustomInput: document.activeElement === $('custom-in') }),
+  allowAutoRelock: () => !!(motionPacer && motionPacer.getConfig && motionPacer.getConfig().rate === 'native'),
 });
 loop.bindVisibility(document, {
   onHide: () => {
     coiCtrl.onVisibilityChange(true);
     endStreak();
+    if (disc.resetGpuMonitor) disc.resetGpuMonitor();
+    if (fluid && fluid.resetGpuMonitor) fluid.resetGpuMonitor();
     screenLink.pause();
   },
   onShow: () => {
     coiCtrl.onVisibilityChange(false);
     screenLink.resume();      // (a page out of sight lets the helper put its counters away)
+    if (disc.resetGpuMonitor) disc.resetGpuMonitor();
+    if (fluid && fluid.resetGpuMonitor) fluid.resetGpuMonitor();
     governor.resetWindow();
+    dirty2 = true;
+    dirty3 = true;
+    request();
     paintAfterProbe();
   },
 });

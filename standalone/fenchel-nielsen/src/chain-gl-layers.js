@@ -142,9 +142,9 @@ export function drawFunnelTintLayer(ctx, frame) {
     const fcRgb = safeHexRgb(colors[l.f], gRgb);
     const fc = toColor3(fcRgb, sharpLinear);
     const tintA = baseTint * (on ? 2 : 1);
-    const tintAL = sharpLinear ? toColor4Over([fcRgb[0], fcRgb[1], fcRgb[2], tintA], true, gRgb, gCol)[3] : tintA;
+    const tintC4 = sharpLinear ? toColor4Over([fcRgb[0], fcRgb[1], fcRgb[2], tintA], true, gRgb, gCol) : [fc[0], fc[1], fc[2], tintA];
     const levelAL = sharpLinear ? toColor4Over([fcRgb[0], fcRgb[1], fcRgb[2], baseLevel], true, gRgb, gCol)[3] : baseLevel;
-    const o = funnelCount * 12;
+    const o = funnelCount * 16;
     funnelBuf[o] = nx;
     funnelBuf[o + 1] = ny;
     funnelBuf[o + 2] = nz;
@@ -152,17 +152,21 @@ export function drawFunnelTintLayer(ctx, frame) {
     funnelBuf[o + 4] = fc[0];
     funnelBuf[o + 5] = fc[1];
     funnelBuf[o + 6] = fc[2];
-    funnelBuf[o + 7] = tintAL;
+    funnelBuf[o + 7] = tintC4[3];
     funnelBuf[o + 8] = on ? 1 : 0;
     funnelBuf[o + 9] = levelAL;
     funnelBuf[o + 10] = 0;
     funnelBuf[o + 11] = 0;
+    funnelBuf[o + 12] = tintC4[0];
+    funnelBuf[o + 13] = tintC4[1];
+    funnelBuf[o + 14] = tintC4[2];
+    funnelBuf[o + 15] = tintC4[3];
     funnelCount++;
   }
   if (funnelCount > 0) {
     const { gl, funnelVbo, funnelP, funnelVao } = ctx;
     gl.bindBuffer(gl.ARRAY_BUFFER, funnelVbo);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, funnelBuf.subarray(0, funnelCount * 12));
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, funnelBuf.subarray(0, funnelCount * 16));
     gl.useProgram(funnelP.prog);
     gl.bindVertexArray(funnelVao);
     gl.uniform2f(funnelP.u.uSize, W, H);

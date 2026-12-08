@@ -23,6 +23,7 @@ import {
   peirceToS2,
 } from '../src/sphere-chart.js';
 import { createSphereCubemapPass } from '../src/sphere-gl.js';
+import { TENT_PASS1_FS, TENT_PASS2_FS } from '../src/fluid-sphere-shaders.js';
 import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats } from '../src/fluid-domain.js';
 import { makeModel, parseSignature } from '../src/model.js';
 
@@ -961,5 +962,25 @@ test('desktop_high sphere uses 208/160 sim face res, Catmull-Rom DISPLAY_FS, and
     assert.equal(sTouch.simFaceRes, 128);
     assert.equal(sTouch.hwMrtWidth, 6);
     sTouch.destroy();
+  }
+
+  // tablet_high gets 768 Globe dye resolution (even on G=4 222) and tight uRmax=1.35 + >=1024 tentTmpFbo
+  {
+    const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 8, maxColorAttachments: 8 });
+    assert.ok(TENT_PASS1_FS.includes('uniform float uRmax;'), 'TENT_PASS1_FS exposes dynamic uRmax');
+    assert.ok(TENT_PASS2_FS.includes('uniform float uInvSpan;'), 'TENT_PASS2_FS exposes dynamic uInvSpan');
+    const sTab = createSphereFluidGL(gl, { isPhone: false, isTouch: true, highResTouch: true, gpuClass: 'tablet_high' });
+    sTab.setDomain(d222, { preserve: false });
+    assert.equal(sTab.render({ wPx: 1800, hPx: 1400, W: 900, H: 700, cx: 450, cy: 350, Rpx: 300, chart: 'globe' }), true);
+    assert.equal(sTab.dyeFaceRes, 768);
+    const progsBefore = stats.programsCompiled;
+    assert.equal(sTab.render({
+      wPx: 1800, hPx: 1400, W: 900, H: 700, cx: 450, cy: 350, Rpx: 300, chart: 'globe',
+      picToDom: { view: [Math.cos(0.08), 0, Math.sin(0.08), 0, 1, 0, -Math.sin(0.08), 0, Math.cos(0.08)], peircePan: [0, 0] },
+      before: { view: [1, 0, 0, 0, 1, 0, 0, 0, 1], peircePan: [0, 0] },
+      nTaps: 8, open: 1.0, tier: 0,
+    }), true);
+    assert.equal(stats.programsCompiled, progsBefore + 2);
+    sTab.destroy();
   }
 });

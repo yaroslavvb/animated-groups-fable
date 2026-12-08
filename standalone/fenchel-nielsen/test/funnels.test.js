@@ -503,3 +503,14 @@ test('a surface with a cusp, a tube, and a surface with a way up of its own stan
   }
 });
 
+test('A2: funnel tint shader uses separate aTint/vTint linear color so funnel fills match 2D sRGB without altering cuffs', async () => {
+  const { readFileSync } = await import('node:fs');
+  const layersSrc = readFileSync(new URL('../src/chain-gl-layers.js', import.meta.url), 'utf8');
+  const shadersSrc = readFileSync(new URL('../src/chain-gl-shaders.js', import.meta.url), 'utf8');
+  assert.ok(shadersSrc.includes('layout(location=4) in vec4 aTint;'), 'FUNNEL_VS declares aTint');
+  assert.ok(shadersSrc.includes('in vec4 vTint;'), 'FUNNEL_FS reads vTint');
+  assert.ok(shadersSrc.includes('float fillA = vTint.a * areaCov;'), 'FUNNEL_FS composites tint using vTint.rgb');
+  assert.ok(layersSrc.includes('const tintC4 = sharpLinear ? toColor4Over('), 'drawFunnelTintLayer keeps full toColor4Over RGBA');
+  assert.ok(layersSrc.includes('funnelBuf[o + 12] = tintC4[0];'), 'drawFunnelTintLayer writes tintC4[0..3] into aTint');
+});
+

@@ -152,7 +152,10 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   let SIM_RES = BASE_SIM_RES;
   const BASE_DYE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP;
   let DYE_RES = BASE_DYE_RES;
-  const glGpuClass = gpuClass || classifyGpu(readGlRenderer(gl), { isPhone, isTouch: isTouch || isPhone }).gpuClass;
+  const maxTextureSize = typeof gl.getParameter === 'function' && gl.MAX_TEXTURE_SIZE !== undefined
+    ? (Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0)
+    : 0;
+  const glGpuClass = gpuClass || classifyGpu(readGlRenderer(gl), { isPhone, isTouch: isTouch || isPhone, maxTextureSize }).gpuClass;
   const parallelExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;
   const hasParallelCompile = !!(parallelExt && typeof parallelExt.COMPLETION_STATUS_KHR === 'number');
   const isHighResTouch = highResTouch !== undefined
@@ -907,7 +910,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         if (!tentPass1P || !tentPass2P) return false;
         if (budget <= 1) return false;
       }
-      if (!tentTmpFbo) ensureTentFbo(isPhone ? 384 : 768);
+      if (!tentTmpFbo) ensureTentFbo(isPhone ? 512 : 1024);
       return !!(tentPass1P && tentPass2P && tentTmpFbo);
     } catch {
       tentFailed = true;
@@ -1449,7 +1452,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const gpuClassNow = gpuClass || glGpuClass;
       const isZooming = !!zooming;
       const isSwipeFast = !isZooming && !playOrPaint && !!swipeFast;
-      const disableTier0Surrogate = gpuClassNow === 'desktop_high' && tierNow === 0;
+      const disableTier0Surrogate = (gpuClassNow === 'desktop_high' || gpuClassNow === 'tablet_high') && tierNow === 0;
       const surrogateActive = surrogateOn && !isZooming && !playOrPaint && (
         (!disableTier0Surrogate && (mAlpha > 0.28 || (isSwipeFast && mAlpha > 0.15)))
         || tierNow >= 1
@@ -1673,7 +1676,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
       const G = Array.isArray(currentDomain.group) ? currentDomain.group.length : 1;
       const hiDesk = !curLowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high' && (tier || 0) <= 1;
-      const wantDyeRes = (hiDesk && Gs.chartId !== 2 && G >= 8 && (wPx || 0) >= 900) ? 768 : BASE_DYE_RES;
+      const hiTablet = !curLowTier && !isPhone && glGpuClass === 'tablet_high' && (tier || 0) <= 1;
+      const wantDyeRes = ((hiDesk || hiTablet) && Gs.chartId !== 2 && G >= 2 && (wPx || 0) >= 900) ? 768 : BASE_DYE_RES;
       if (wantDyeRes !== DYE_RES) {
         setDyeRes(wantDyeRes, true);
       }
@@ -1697,7 +1701,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         const spScale = Gs.chartId === 0 ? Rpx : Gs.S;
         const travelPx = th * spScale * tentT;
         const plan = chooseSphereFluidTentPlan(travelPx, isPhone || tier >= 1);
-        const tmpSide = isPhone ? 384 : 768;
+        const rMax = Gs.chartId === 0 ? 1.35 : 2.0;
+        const tmpSide = isPhone ? 512 : Math.min(2048, Math.max(1024, Math.round(2 * Rpx * curDpr * rMax)));
         if (plan && sLen > 1e-6 && ensureTentResources(tmpSide)) {
           const ux = sx / sLen, uy = sy / sLen, uz = sz / sLen;
           const dt1 = tentT / plan.n1;
@@ -1714,6 +1719,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           gl.uniformMatrix3fv(tentPass1P.u.uStepCan, false, toColMajor3(stepCan1, mat3Scratch));
           gl.uniform1i(tentPass1P.u.uTaps, plan.n1);
           gl.uniform2f(tentPass1P.u.uDstInv, 1 / tmpSide, 1 / tmpSide);
+          if (tentPass1P.u.uRmax) gl.uniform1f(tentPass1P.u.uRmax, rMax);
           gl.bindVertexArray(ownedVao);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
           countPass();
@@ -1746,6 +1752,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           gl.uniformMatrix3fv(tentPass2P.u.uStepRot, false, toColMajor3(stepRot2, mat3Scratch));
           gl.uniform1i(tentPass2P.u.uTaps, plan.n2);
           gl.uniform1f(tentPass2P.u.uDark, dark ? 1.0 : 0.0);
+          if (tentPass2P.u.uInvSpan) gl.uniform1f(tentPass2P.u.uInvSpan, 0.5 / rMax);
           gl.drawArrays(gl.TRIANGLES, 0, Gs.chartId === 0 ? 30 : 3);
           countPass();
           gl.bindVertexArray(null);

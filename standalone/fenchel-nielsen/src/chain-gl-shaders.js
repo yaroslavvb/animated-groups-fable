@@ -355,6 +355,7 @@ layout(location=0) in vec2 aCorner; // (-1,-1), (1,-1), (-1,1), (1,1)
 layout(location=1) in vec4 aNorm;   // (n0, n1, n2, showLevels); pre-rotated by uhpAngle for UHP
 layout(location=2) in vec4 aCol;    // (r, g, b, tintAlpha)
 layout(location=3) in vec4 aMeta;   // (selected, levelAlpha0, 0, 0)
+layout(location=4) in vec4 aTint;   // (tintR, tintG, tintB, tintAlpha) linear-over-ground adjusted
 
 uniform vec2 uSize;
 uniform vec2 uCenter;
@@ -368,6 +369,7 @@ out vec2 vCssPos;
 out vec4 vNorm;
 out vec4 vCol;
 out vec4 vMeta;
+out vec4 vTint;
 
 void main() {
   vec2 uv;
@@ -429,6 +431,7 @@ void main() {
   vNorm = aNorm;
   vCol = aCol;
   vMeta = aMeta;
+  vTint = aTint;
   gl_Position = vec4((2.0 * pos.x) / uSize.x - 1.0, 1.0 - (2.0 * pos.y) / uSize.y, 0.0, 1.0);
 }`;
 
@@ -465,6 +468,7 @@ in vec2 vCssPos;
 in vec4 vNorm;
 in vec4 vCol;
 in vec4 vMeta;
+in vec4 vTint;
 
 uniform vec2 uCenter;
 uniform float uRpx;
@@ -482,7 +486,8 @@ void main() {
   float scalePx = uChart == 1 ? uUhp.y : uRpx;
   float sd0Px = funnelDist(vUv, vNorm.xyz, 0.0) * scalePx;
   float areaCov = clamp(0.5 + sd0Px * uDpr, 0.0, 1.0);
-  float a = vCol.a * areaCov;
+  float fillA = vTint.a * areaCov;
+  vec4 outC = vec4(vTint.rgb * fillA, fillA);
   if (vNorm.w > 0.5) {
     const float SINH_L[6] = float[6](0.521095305, 1.175201194, 2.129279455, 3.626860408, 6.050204481, 10.017874927);
     const float FADE_L[6] = float[6](1.0, 0.74, 0.5476, 0.405224, 0.29986576, 0.221900662);
@@ -490,12 +495,12 @@ void main() {
       float dPx = abs(funnelDist(vUv, vNorm.xyz, SINH_L[j])) * scalePx;
       float lc = clamp(0.5 - (dPx - 0.5) * uDpr, 0.0, 1.0);
       float la = vMeta.y * FADE_L[j] * lc;
-      a = la + a * (1.0 - la);
+      outC = vec4(vCol.rgb * la, la) + outC * (1.0 - la);
     }
   }
-  a *= rimCov;
-  if (a <= 0.002) discard;
-  o = vec4(vCol.rgb * a, a);
+  outC *= rimCov;
+  if (outC.a <= 0.002) discard;
+  o = outC;
 }`;
 
 export const FUNNEL_CUFF_FS = `#version 300 es

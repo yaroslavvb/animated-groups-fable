@@ -1262,3 +1262,48 @@ test('governor.reclassify updates desktop_high -> desktop_igpu on late WebGL ini
     pGov.dispose();
   }
 });
+
+test('A1: M-series iPad (Apple GPU + highResTablet/16384) classifies as tablet_high with nonFluidMaxTier=0 and resetForSwitch unlatches', () => {
+  resetFlags();
+  registerStandardKnobs({ baseIters: 10 });
+  const c = classifyGpu('Apple GPU', { isPhone: false, isTouch: true, highResTablet: true, maxTextureSize: 16384 });
+  assert.equal(c.gpuClass, 'tablet_high');
+  assert.equal(c.startTier, 0);
+  assert.equal(c.floorTier, 0);
+  assert.equal(c.maxTier, 1);
+  assert.equal(c.nonFluidMaxTier, 0);
+  assert.equal(c.lockDrsTier0, true);
+
+  const gov = createGovernor({
+    renderer: 'Apple GPU',
+    isPhone: false,
+    isTouch: true,
+    highResTablet: true,
+    maxTextureSize: 16384,
+    search: '',
+    hash: '',
+  });
+  try {
+    let frames = 0;
+    let skips = 0;
+    const sync = { stats: () => ({ frames, shown: frames, skips, inTimeSkips: skips, by: 'handover' }) };
+    // Non-fluid prints stay at Tier 0 on tablet_high even under handover skips
+    frames += 70; skips += 15;
+    assert.equal(gov.sample(1000, sync, { isFluid: false }), false);
+    assert.equal(gov.snapshot().tier, 0);
+    // Fluid prints can adaptively step down and latch after 2 drops
+    frames += 70; skips += 15;
+    assert.equal(gov.sample(2000, sync, { isFluid: true }), true);
+    assert.equal(gov.snapshot().tier, 1);
+    frames += 70; skips += 20;
+    assert.equal(gov.sample(25000, sync, { isFluid: true }), true);
+    assert.equal(gov.snapshot().tier, 2);
+    assert.equal(gov.snapshot().latched, true);
+    // Switching print/orbifold clears latch and restores floorTier 0
+    assert.equal(gov.resetForSwitch(), true);
+    assert.equal(gov.snapshot().tier, 0);
+    assert.equal(gov.snapshot().latched, false);
+  } finally {
+    gov.dispose();
+  }
+});

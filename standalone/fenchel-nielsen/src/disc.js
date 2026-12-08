@@ -455,7 +455,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
             commaStats.plain = 0;
           }
           const hasNamesS = !!(o.names && o.names.some(Boolean));
-          const sphereBlurActive = !!(chainGL.blurInfo && chainGL.blurInfo().blurActive);
+          const sphereInfo = chainGL.blurInfo ? chainGL.blurInfo() : null;
+          const sphereBlurActive = !!(sphereInfo && sphereInfo.blurActive && sphereInfo.marksInTex !== false);
           const skipMarksDraw = marksOff || sphereBlurActive;
           if (skipMarksDraw && !hasNamesS) {
             const sRimKey = `SGL|${W}|${H}|${dpr}`;
@@ -963,6 +964,33 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     });
     return !!domainGLPass.warm(domOpts);
   };
+  D.prepareGLTargets = () => {
+    if (!chainGL || !chainGL.prepare2DTargets) return false;
+    ensureSize();
+    const wPx = Math.max(2, Math.round(W * dpr));
+    const hPx = Math.max(2, Math.round(H * dpr));
+    if (chainGL.canvas && (chainGL.canvas.width !== wPx || chainGL.canvas.height !== hPx)) {
+      chainGL.canvas.width = wPx;
+      chainGL.canvas.height = hPx;
+    }
+    chainGL.prepare2DTargets(wPx, hPx, wPx, hPx, dpr);
+    return true;
+  };
+  D.warmSphereMarks = (o) => {
+    if (!o || !chainGL || !chainGL.warmSphereMarks || !o.sphereCanonScene) return false;
+    ensureSize();
+    const dark = !!o.dark, ground = dark ? '#172220' : '#f3faf8', ink = o.ink || (dark ? '#e8e8ee' : '#22222a'), edge = dark ? '#0c1211' : '#1d1d24';
+    return !!chainGL.warmSphereMarks({
+      o: { ...o, ground, edge, ink, mirrorInk: o.mirrorInk || mirrorInk(dark, false) },
+      canonScene: o.sphereCanonScene,
+      W, H, dpr, Rpx, RpxBase,
+      sphereChart: D.sphereChart,
+      peircePan: o.peircePan || D.peircePan,
+      zoom: o.zoom || D.zoom,
+      isPhone: typeof window !== 'undefined' && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500,
+    });
+  };
+  D.resetGpuMonitor = () => { if (chainGL && typeof chainGL.resetGpuMonitor === 'function') chainGL.resetGpuMonitor(); };
   D.invalidateDomainGL = () => {
     if (domainGLPass && domainGLPass.invalidateCache) domainGLPass.invalidateCache();
   };

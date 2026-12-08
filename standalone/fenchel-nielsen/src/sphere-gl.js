@@ -737,6 +737,7 @@ uniform float uDpr;
 uniform float uDark;
 uniform vec3 uHiTintLin;
 uniform vec3 uRimColLin;
+uniform float uInvSpan;
 out vec4 o;
 ${GLOBE_SHADE_GLSL}
 
@@ -839,6 +840,7 @@ uniform mat3 uStepCan;     // V^T * exp(dt * omega) * V
 uniform int uTaps;
 uniform vec2 uDstInv;
 uniform float uDstSrgb;    // 1.0 when target is SRGB8_ALPHA8 (hardware encodes), 0.0 for RGBA8 fallback
+uniform float uRmax;       // stereographic half-width covered by tmpFbo (1.35 globe, 1.65 stereo)
 out vec4 o;
 
 vec3 linToSrgbP1(vec3 c) {
@@ -848,7 +850,8 @@ vec3 linToSrgbP1(vec3 c) {
 
 void main() {
   vec2 uv = gl_FragCoord.xy * uDstInv;
-  vec2 s = (uv * 2.0 - 1.0) * ${STEREO_RMAX.toFixed(4)};
+  float rMax = uRmax > 0.01 ? uRmax : ${STEREO_RMAX.toFixed(4)};
+  vec2 s = (uv * 2.0 - 1.0) * rMax;
   float r2 = dot(s, s);
   float inv1 = 1.0 / (1.0 + r2);
   vec3 pScreen = vec3(2.0 * s * inv1, (1.0 - r2) * inv1);
@@ -883,6 +886,7 @@ uniform float uDpr;
 uniform float uDark;
 uniform vec3 uHiTintLin;
 uniform vec3 uRimColLin;
+uniform float uInvSpan;
 out vec4 o;
 ${GLOBE_SHADE_GLSL}
 
@@ -907,7 +911,7 @@ void main() {
   vec3 pScreen = vec3(q.x, q.y, sqrt(max(0.0, 1.0 - r2)));
   vec3 pj = uStartRot * pScreen;
   vec3 acc = vec3(0.0);
-  const float invSpan = ${(0.5 / STEREO_RMAX).toFixed(8)};
+  float invSpan = uInvSpan > 0.001 ? uInvSpan : ${(0.5 / STEREO_RMAX).toFixed(8)};
   for (int j = 0; j < 12; j++) {
     if (j >= uTaps) break;
     float den = 1.0 + pj.z;
@@ -1132,6 +1136,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     }
   }
 
+  const maxTexSize = Math.max(512, (typeof gl.getParameter === 'function' ? Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) : 2048) || 2048);
   const anisoExt = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
   const maxAniso = anisoExt ? Math.min(4, gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1) : 1;
 
@@ -1195,7 +1200,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
   const pass2StepMat = new Float32Array(9);
 
   function ensureTmpFbo(side) {
-    const s = Math.max(64, Math.min(768, Math.round(side)));
+    const s = Math.max(64, Math.min(Math.min(2048, maxTexSize), Math.round(side)));
     if (tmpFbo && tmpSide === s) return;
     if (tmpFbo) { gl.deleteFramebuffer(tmpFbo); tmpFbo = null; }
     if (tmpTex) { gl.deleteTexture(tmpTex); tmpTex = null; }
@@ -1250,6 +1255,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.uniform1i(pass1P.u.uTaps, 1);
     gl.uniform2f(pass1P.u.uDstInv, 1 / tmpSide, 1 / tmpSide);
     gl.uniform1f(pass1P.u.uDstSrgb, tmpSrgb ? 1.0 : 0.0);
+    if (pass1P.u.uRmax) gl.uniform1f(pass1P.u.uRmax, 1.35);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1277,6 +1283,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.uniform1f(pass2P.u.uDark, 0);
     gl.uniform3f(pass2P.u.uHiTintLin, 0.9, 0.9, 0.9);
     gl.uniform3f(pass2P.u.uRimColLin, 0.5, 0.5, 0.5);
+    if (pass2P.u.uInvSpan) gl.uniform1f(pass2P.u.uInvSpan, 0.5 / 1.35);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.disable(gl.SCISSOR_TEST);
@@ -1759,9 +1766,8 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const hPx = Math.max(2, Math.round(H * dpr));
     const G = sphereChartGeom(sphereChart, W, H, peircePan, zoom);
     const chartId = G.chartId;
-    // Fast 512x512 cubemap bake keeps orbifold/print browsing switches ~3x faster (~10-15 ms M5, ~30 ms iPad),
-    // with automatic mipmapped 4x RGSSAA sharpness (matching fluid-sphere-gl's 512x512 desktop dye cubemap).
-    const faceSize = 512;
+    const wantFace = (lowTier || isPhone) ? 512 : ((2 * Rpx * dpr > 1150) ? 1536 : 1024);
+    const faceSize = Math.max(512, Math.min(maxTexSize, wantFace));
     lastFaceSize = faceSize;
     // Bucket base globe radius (chart- & zoom-independent) so switching globe <-> stereo <-> peirce
     // and interactive wheel zooming reuse the exact same mipmapped cubemap in 0.0 ms!
@@ -1779,9 +1785,20 @@ export function createSphereCubemapPass(gl, emptyVao) {
       : 0;
     const wantChartBlur = chartId !== 0 && hasMotion && chartTravel >= 0.45;
     const blurActiveNow = chartId === 0 ? globePlan.passes === 2 : wantChartBlur;
-    const marksInTex = o.marks !== false && blurActiveNow;
-    const key = buildBakeKey(o, canonScene, faceSize, rBucket, marksInTex);
+    let marksInTex = o.marks !== false && blurActiveNow;
+    let key = buildBakeKey(o, canonScene, faceSize, rBucket, marksInTex);
     const maxCache = isPhone ? 3 : 6;
+    if (marksInTex) {
+      const m1Hit = cubeCache.get(key);
+      if (!(m1Hit && m1Hit.faceSize === faceSize)) {
+        const m0Key = buildBakeKey(o, canonScene, faceSize, rBucket, false);
+        const m0Hit = cubeCache.get(m0Key);
+        if (m0Hit && m0Hit.faceSize === faceSize) {
+          marksInTex = false;
+          key = m0Key;
+        }
+      }
+    }
     const acq = acquireCubeTex(key, faceSize, maxCache);
     const cubeTex = acq.tex;
     if (acq.hit) {
@@ -1794,11 +1811,12 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const hiTintLin = rgbToLin(parseHexRgb(dark ? '#20302d' : '#fbfefd'));
     const rimColLin = rgbToLin(parseHexRgb(dark ? '#5d6b68' : '#7d8a87'));
     const cyUp = H - cy;
-    const maxTmpSide = (lowTier || isPhone) ? 768 : 1024;
+    const rMax = 1.35;
+    const maxTmpSide = (lowTier || isPhone) ? 768 : Math.min(2048, maxTexSize);
 
     // Pre-warm motion PSOs & tmpFbo once on first static sphere load to eliminate 50+ ms first-drag stall on Metal.
     if (!warmed) {
-      const sideWarm = Math.min(maxTmpSide, Math.max(192, Math.round(Math.min(wPx, hPx) * (lowTier ? 0.72 : 0.90))));
+      const sideWarm = Math.min(maxTmpSide, Math.max(384, Math.round(2 * Rpx * dpr * rMax)));
       warmMotionPipelines(sideWarm, cubeTex, W, H, wPx, hPx, cx, cyUp, Rpx, dpr);
     }
 
@@ -1819,7 +1837,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
       const useMesh = meshR < 0.88 * Math.hypot(W, H) ? 1 : 0;
 
       if (plan.passes === 2) {
-        const side = Math.min(maxTmpSide, Math.max(192, Math.round(Math.min(wPx, hPx) * (lowTier ? 0.72 : 0.90))));
+        const side = Math.min(maxTmpSide, Math.max(384, Math.round(2 * Rpx * dpr * rMax)));
         ensureTmpFbo(side);
         const T = tentT;
 
@@ -1843,6 +1861,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
         gl.uniform1i(pass1P.u.uTaps, plan.n1);
         gl.uniform2f(pass1P.u.uDstInv, 1 / tmpSide, 1 / tmpSide);
         gl.uniform1f(pass1P.u.uDstSrgb, tmpSrgb ? 1.0 : 0.0);
+        if (pass1P.u.uRmax) gl.uniform1f(pass1P.u.uRmax, rMax);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
 
         const dt2 = T / plan.n2;
@@ -1878,6 +1897,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
         gl.uniform1f(pass2P.u.uDark, dark ? 1 : 0);
         gl.uniform3f(pass2P.u.uHiTintLin, hiTintLin[0], hiTintLin[1], hiTintLin[2]);
         gl.uniform3f(pass2P.u.uRimColLin, rimColLin[0], rimColLin[1], rimColLin[2]);
+        if (pass2P.u.uInvSpan) gl.uniform1f(pass2P.u.uInvSpan, 0.5 / rMax);
         gl.drawArrays(gl.TRIANGLES, 0, useMesh ? 30 : 3);
         gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
         gl.activeTexture(gl.TEXTURE0);
@@ -1890,6 +1910,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
           blurTaps: plan.n2,
           effectiveTaps: plan.effective,
           blurJitter: false,
+          marksInTex,
           bakeCount,
           cacheHits,
           faceSize,
@@ -1926,6 +1947,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
         blurTaps: 0,
         effectiveTaps: 4,
         blurJitter: false,
+        marksInTex,
         bakeCount,
         cacheHits,
         faceSize,
@@ -1995,6 +2017,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
         blurTaps: taps,
         effectiveTaps: taps,
         blurJitter: true,
+        marksInTex,
         bakeCount,
         cacheHits,
         faceSize,
@@ -2035,11 +2058,30 @@ export function createSphereCubemapPass(gl, emptyVao) {
       blurTaps: 0,
       effectiveTaps: 4,
       blurJitter: false,
+      marksInTex,
       bakeCount,
       cacheHits,
       faceSize,
       chartId,
     };
+  }
+
+  function warmMarks({
+    o, canonScene, W, H, dpr, Rpx, RpxBase = 0,
+    sphereChart = 'globe', peircePan = null, zoom = 1,
+    lowTier = false, isPhone = false,
+  } = {}) {
+    if (!o || !canonScene || o.marks === false) return false;
+    const G = sphereChartGeom(sphereChart, W, H, peircePan, zoom);
+    const wantFace = (lowTier || isPhone) ? 512 : ((2 * Rpx * dpr > 1150) ? 1536 : 1024);
+    const faceSize = Math.max(512, Math.min(maxTexSize, wantFace));
+    const refBase = RpxBase > 0 ? RpxBase : G.RpxBase;
+    const rBucket = Math.max(80, Math.round(refBase / 24) * 24);
+    const key = buildBakeKey(o, canonScene, faceSize, rBucket, true);
+    const maxCache = isPhone ? 3 : 6;
+    const acq = acquireCubeTex(key, faceSize, maxCache);
+    if (!acq.hit) bakeCubemap(acq.tex, o, canonScene, faceSize, rBucket, true);
+    return true;
   }
 
   function invalidate() {
@@ -2063,6 +2105,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
 
   return {
     render,
+    warmMarks,
     invalidate,
     dispose,
     get bakeCount() { return bakeCount; },

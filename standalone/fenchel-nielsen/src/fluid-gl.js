@@ -555,6 +555,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       isAwake: () => false,
       invalidateSize: () => {},
       getGpuMetrics: () => gpuMetricsScratch,
+      resetGpuMonitor: () => {},
       stats: () => makeStats(),
     };
   }
@@ -985,8 +986,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       powerPreference: 'high-performance',
     });
     if (!gl) return false;
+    const maxTextureSize = typeof gl.getParameter === 'function' && gl.MAX_TEXTURE_SIZE !== undefined
+      ? (Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0)
+      : 0;
     if (!(opts && opts.gpuClass)) {
-      gpuClass = classifyGpu(readGlRenderer(gl), { isPhone, isTouch }).gpuClass;
+      gpuClass = classifyGpu(readGlRenderer(gl), { isPhone, isTouch, maxTextureSize }).gpuClass;
     }
 
     gl.getExtension('EXT_color_buffer_float');
@@ -994,7 +998,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     gl.getExtension('OES_texture_float_linear');
     parallelExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;
     hasParallelCompile = !!(parallelExt && typeof parallelExt.COMPLETION_STATUS_KHR === 'number');
-    glGpuClass = classifyGpu(readGlRenderer(gl), { isPhone, isTouch }).gpuClass;
+    glGpuClass = classifyGpu(readGlRenderer(gl), { isPhone, isTouch, maxTextureSize }).gpuClass;
     installGlMetricsHooks(gl);
     initGpuTimer(gl);
 
@@ -3453,6 +3457,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
     getFidelityMetrics: () => lastFidelityMetrics,
     getGpuMetrics: () => gpuMetricsScratch,
+    resetGpuMonitor() { if (gpuFence) gpuFence.reset(); },
     getSceneTex: () => lastSceneTex,
     getGlContext: () => (ready && !lost && gl ? { gl, emptyVao } : null),
     consumeTransitions: () => (pendingTransitions.length ? pendingTransitions.splice(0, pendingTransitions.length) : []),

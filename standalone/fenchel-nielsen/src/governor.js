@@ -22,6 +22,7 @@ defineFlag('perf.governor', true, {
 });
 
 const APPLE_M_RE = /Apple M\d/i;
+const APPLE_GPU_RE = /^Apple GPU$/i;
 const DESKTOP_IGPU_RE = /Intel.*(?:UHD|HD|Iris)|Mesa Intel|SwiftShader|llvmpipe/i;
 const MOBILE_LOW_RE = /Mali-G78\b|Mali-G7[0-7]\b|Mali-G6\d\b|Mali-G5\d\b|Adreno.* [56]\d\d\b|PowerVR Rogue/i;
 
@@ -64,18 +65,29 @@ function readLocationPart(part) {
   return '';
 }
 
-/** Detect coarse/phone device characteristics matching fluid-gl.js. Safe in plain Node. */
-export function detectGovernorDevice() {
-  const coarse = typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(pointer: coarse)').matches;
-  const smallScreen = typeof screen !== 'undefined'
-    && Math.min(screen.width || 9999, screen.height || 9999) <= 500;
-  const smallViewport = typeof window !== 'undefined'
-    && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500;
+/** Detect coarse/phone/high-res-tablet device characteristics matching fluid-gl.js. Safe in plain Node. */
+export function detectGovernorDevice(win, gl) {
+  const w = win !== undefined ? win : (typeof window !== 'undefined' ? window : undefined);
+  const coarse = !!w
+    && typeof w.matchMedia === 'function'
+    && w.matchMedia('(pointer: coarse)').matches;
+  const minScreen = typeof screen !== 'undefined'
+    ? Math.min(screen.width || 9999, screen.height || 9999)
+    : 9999;
+  const smallScreen = minScreen <= 500;
+  const minViewport = w
+    ? Math.min(w.innerWidth || 9999, w.innerHeight || 9999)
+    : 9999;
+  const smallViewport = minViewport <= 500;
   const isPhone = smallScreen || (coarse && smallViewport);
   const isTouch = coarse || isPhone;
-  return { isPhone, isTouch };
+  const dpr = (w && Number(w.devicePixelRatio)) || 1;
+  let maxTextureSize = 0;
+  if (gl && typeof gl.getParameter === 'function' && gl.MAX_TEXTURE_SIZE !== undefined) {
+    try { maxTextureSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0; } catch { maxTextureSize = 0; }
+  }
+  const highResTablet = !isPhone && isTouch && ((minScreen >= 820 && dpr >= 2) || maxTextureSize >= 16384);
+  return { isPhone, isTouch, maxTextureSize, highResTablet };
 }
 
 /**
@@ -140,6 +152,8 @@ export function classifyGpu(renderer = '', device = {}) {
   const r = typeof renderer === 'string' ? renderer.trim() : '';
   const isPhone = !!(device && device.isPhone);
   const isTouch = !!(device && (device.isTouch || device.isPhone));
+  const maxTextureSize = (device && Number(device.maxTextureSize)) || 0;
+  const highResTablet = !!(device && (device.highResTablet || maxTextureSize >= 16384));
 
   if (APPLE_M_RE.test(r)) {
     return {
@@ -148,6 +162,8 @@ export function classifyGpu(renderer = '', device = {}) {
       floorTier: 0,
       maxTier: 0,
       extremeMaxTier: 0,
+      nonFluidMaxTier: 0,
+      lockDrsTier0: true,
       locked: true,
     };
   }
@@ -159,6 +175,8 @@ export function classifyGpu(renderer = '', device = {}) {
       floorTier: 1,
       maxTier: 2,
       extremeMaxTier: 2,
+      nonFluidMaxTier: 2,
+      lockDrsTier0: false,
       locked: false,
     };
   }
@@ -170,6 +188,8 @@ export function classifyGpu(renderer = '', device = {}) {
       floorTier: 0,
       maxTier: 0,
       extremeMaxTier: 0,
+      nonFluidMaxTier: 0,
+      lockDrsTier0: true,
       locked: true,
     };
   }
@@ -181,7 +201,22 @@ export function classifyGpu(renderer = '', device = {}) {
       floorTier: 2,
       maxTier: 2,
       extremeMaxTier: 2,
+      nonFluidMaxTier: 2,
+      lockDrsTier0: false,
       locked: true,
+    };
+  }
+
+  if (!isPhone && APPLE_GPU_RE.test(r) && highResTablet) {
+    return {
+      gpuClass: 'tablet_high',
+      startTier: 0,
+      floorTier: 0,
+      maxTier: 1,
+      extremeMaxTier: 2,
+      nonFluidMaxTier: 0,
+      lockDrsTier0: true,
+      locked: false,
     };
   }
 
@@ -191,6 +226,8 @@ export function classifyGpu(renderer = '', device = {}) {
     floorTier: 0,
     maxTier: isPhone ? 2 : 1,
     extremeMaxTier: 2,
+    nonFluidMaxTier: isPhone ? 2 : 1,
+    lockDrsTier0: false,
     locked: false,
   };
 }
@@ -277,11 +314,14 @@ export function createGovernor(opts = {}) {
 
   const detected = (opts.isPhone === undefined || opts.isTouch === undefined)
     ? detectGovernorDevice()
-    : { isPhone: !!opts.isPhone, isTouch: !!opts.isTouch };
+    : { isPhone: !!opts.isPhone, isTouch: !!opts.isTouch, maxTextureSize: 0, highResTablet: false };
   const isPhone = opts.isPhone !== undefined ? !!opts.isPhone : detected.isPhone;
   const isTouch = opts.isTouch !== undefined ? (!!opts.isTouch || isPhone) : (detected.isTouch || isPhone);
+  let maxTextureSize = Number.isFinite(opts.maxTextureSize) ? Number(opts.maxTextureSize) : (detected.maxTextureSize || 0);
+  let highResTablet = opts.highResTablet !== undefined ? !!opts.highResTablet : !!detected.highResTablet;
   let touchActive = false;
   const effectiveIsTouch = () => isTouch || touchActive;
+  const deviceCtx = () => ({ isPhone, isTouch: effectiveIsTouch(), maxTextureSize, highResTablet });
 
   const resolveBaseIters = () => {
     if (Number.isFinite(opts.baseIters) && opts.baseIters > 0) return opts.baseIters;
@@ -300,11 +340,14 @@ export function createGovernor(opts = {}) {
     const gl = getGl();
     if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost())) {
       renderer = readGlRenderer(gl);
+      if (!maxTextureSize && typeof gl.getParameter === 'function' && gl.MAX_TEXTURE_SIZE !== undefined) {
+        try { maxTextureSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0; } catch { /* ignore */ }
+      }
       glProbed = true;
     }
   }
 
-  let gpuInfo = classifyGpu(renderer, { isPhone, isTouch });
+  let gpuInfo = classifyGpu(renderer, deviceCtx());
   const urlCfg = parseTierConfig(
     opts.search !== undefined ? opts.search : readLocationPart('search'),
     opts.hash !== undefined ? opts.hash : readLocationPart('hash'),
@@ -416,8 +459,11 @@ export function createGovernor(opts = {}) {
     const gl = getGl();
     if (!gl || (typeof gl.isContextLost === 'function' && gl.isContextLost())) return false;
     renderer = readGlRenderer(gl);
+    if (!maxTextureSize && typeof gl.getParameter === 'function' && gl.MAX_TEXTURE_SIZE !== undefined) {
+      try { maxTextureSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0; } catch { /* ignore */ }
+    }
     glProbed = true;
-    const nextInfo = classifyGpu(renderer, { isPhone, isTouch: effectiveIsTouch() });
+    const nextInfo = classifyGpu(renderer, deviceCtx());
     const changedClass = nextInfo.gpuClass !== gpuInfo.gpuClass || nextInfo.maxTier !== gpuInfo.maxTier;
     gpuInfo = nextInfo;
     if (changedClass && mode !== 'manual' && transitions === 0) {
@@ -430,42 +476,6 @@ export function createGovernor(opts = {}) {
         applyKnobsForTier(tier);
         if (onTierChange) onTierChange(snapshot());
       }
-    }
-    return true;
-  }
-
-  /**
-   * Re-classify GPU once WebGL initializes (or renderer changes) and update auto tier/knobs.
-   */
-  function reclassify(nextRenderer) {
-    let nextStr = typeof nextRenderer === 'string' ? nextRenderer.trim() : '';
-    if (!nextStr && nextRenderer && typeof nextRenderer === 'object') {
-      nextStr = readGlRenderer(nextRenderer);
-    }
-    if (!nextStr) return false;
-    renderer = nextStr;
-    glProbed = true;
-    const prevClass = gpuInfo.gpuClass;
-    const prevMaxTier = gpuInfo.maxTier;
-    const prevTier = tier;
-    const prevMode = mode;
-    gpuInfo = classifyGpu(renderer, { isPhone, isTouch: effectiveIsTouch() });
-    const changedClass = gpuInfo.gpuClass !== prevClass || gpuInfo.maxTier !== prevMaxTier;
-    if (!changedClass || mode === 'manual' || flag('perf.governor') !== true) {
-      return changedClass;
-    }
-    const st = resolveAutoState(gpuInfo.gpuClass !== prevClass ? 'reclassify' : null);
-    tier = st.tier;
-    mode = st.mode;
-    reason = st.reason;
-    clearRing();
-    calmFrames = 0;
-    if (tier !== prevTier) {
-      transitions++;
-      applyKnobsForTier(tier);
-    }
-    if (onTierChange && (tier !== prevTier || mode !== prevMode)) {
-      onTierChange(snapshot());
     }
     return true;
   }
@@ -564,7 +574,7 @@ export function createGovernor(opts = {}) {
     lastSampleAt = -Infinity;
   }
 
-  function sample(t, syncMon) {
+  function sample(t, syncMon, { isFluid = true } = {}) {
     if (!glProbed) maybeProbeGl();
     if (mode === 'manual' || mode === 'locked' || flag('perf.governor') !== true) return false;
     if (!syncMon) return false;
@@ -673,7 +683,10 @@ export function createGovernor(opts = {}) {
     recentGpuSkipPct = Math.round(Math.max(gpuSkipRate, clockSkipRate) * 10000) / 100;
 
     const stepDownThresh = byShown ? C.STEP_DOWN_SHOWN_RATE : (isDesktopIgpu ? C.STEP_DOWN_IGPU_RATE : C.STEP_DOWN_HANDOVER_RATE);
-    const effMaxTier = gpuSkipRate >= C.EXTREME_GPU_SKIP_RATE ? gpuInfo.extremeMaxTier : gpuInfo.maxTier;
+    const baseMaxTier = gpuSkipRate >= C.EXTREME_GPU_SKIP_RATE ? gpuInfo.extremeMaxTier : gpuInfo.maxTier;
+    const effMaxTier = !isFluid && Number.isFinite(gpuInfo.nonFluidMaxTier)
+      ? Math.min(baseMaxTier, gpuInfo.nonFluidMaxTier)
+      : baseMaxTier;
     const isWarmupWindow = winFrames >= C.WARMUP_MIN_FRAMES && winFrames < C.MIN_WINDOW_FRAMES;
     const minWindowSkips = isWarmupWindow ? C.WARMUP_MIN_GPU_SKIPS : C.MIN_WINDOW_GPU_SKIPS;
     const hasMinFrames = winFrames >= C.WARMUP_MIN_FRAMES;
@@ -795,9 +808,12 @@ export function createGovernor(opts = {}) {
     }
     if (isSteadyPlay && motionFlipCount >= 6) return false;
 
+    const maxTierNow = (ctx && ctx.isFluid === false && Number.isFinite(gpuInfo.nonFluidMaxTier))
+      ? Math.min(gpuInfo.maxTier, gpuInfo.nonFluidMaxTier)
+      : gpuInfo.maxTier;
     const learned = curWorkloadKey && hardWorkloads.has(curWorkloadKey) ? hardWorkloads.get(curWorkloadKey) : 0;
-    const predicted = (hardHint && (isPhone || touchActive || gpuInfo.gpuClass === 'desktop_igpu')) ? Math.min(gpuInfo.maxTier, Math.max(1, ctx.hardTier || 1)) : 0;
-    const wantTier = Math.min(gpuInfo.maxTier, Math.max(learned, predicted));
+    const predicted = (hardHint && (isPhone || touchActive || gpuInfo.gpuClass === 'desktop_igpu')) ? Math.min(maxTierNow, Math.max(1, ctx.hardTier || 1)) : 0;
+    const wantTier = Math.min(maxTierNow, Math.max(learned, predicted));
     if (wantTier > tier) {
       if (tier === gpuInfo.floorTier && dropCount === 0) motionOnlyDrop = true;
       tier = wantTier;
@@ -853,12 +869,46 @@ export function createGovernor(opts = {}) {
   }
 
   /**
+   * Clear transient 2-drop latch/cooldown and return to floorTier when switching prints or orbifolds in auto mode,
+   * so a latch incurred during heavy fluid/jets work never sticks on a lightweight non-fluid print.
+   */
+  function resetForSwitch() {
+    dropCount = 0;
+    latched = false;
+    cooldownUntil = 0;
+    anticipatedDuringMotion = false;
+    motionOnlyDrop = false;
+    clearRing();
+    calmFrames = 0;
+    recentGpuSkipPct = 0;
+    if (mode !== 'auto' || flag('perf.governor') !== true) return false;
+    if (tier > gpuInfo.floorTier) {
+      tier = gpuInfo.floorTier;
+      transitions++;
+      reason = 'switch-reset';
+      applyKnobsForTier(tier);
+      if (onTierChange) onTierChange(snapshot());
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * Re-classify GPU once WebGL initializes (or renderer changes) and update auto tier/knobs.
    */
-  function reclassify(nextRenderer) {
+  function reclassify(nextRenderer, patch = null) {
     let nextStr = typeof nextRenderer === 'string' ? nextRenderer.trim() : '';
     if (!nextStr && nextRenderer && typeof nextRenderer === 'object') {
       nextStr = readGlRenderer(nextRenderer);
+      if (!maxTextureSize && typeof nextRenderer.getParameter === 'function' && nextRenderer.MAX_TEXTURE_SIZE !== undefined) {
+        try { maxTextureSize = Number(nextRenderer.getParameter(nextRenderer.MAX_TEXTURE_SIZE)) || 0; } catch { /* ignore */ }
+      }
+    }
+    if (patch && Number.isFinite(patch.maxTextureSize) && patch.maxTextureSize > 0) {
+      maxTextureSize = patch.maxTextureSize;
+    }
+    if (patch && patch.highResTablet !== undefined) {
+      highResTablet = !!patch.highResTablet;
     }
     if (!nextStr) return false;
     renderer = nextStr;
@@ -867,7 +917,7 @@ export function createGovernor(opts = {}) {
     const prevMaxTier = gpuInfo.maxTier;
     const prevTier = tier;
     const prevMode = mode;
-    gpuInfo = classifyGpu(renderer, { isPhone, isTouch: effectiveIsTouch() });
+    gpuInfo = classifyGpu(renderer, deviceCtx());
     const changedClass = gpuInfo.gpuClass !== prevClass || gpuInfo.maxTier !== prevMaxTier;
     if (!changedClass || mode === 'manual' || flag('perf.governor') !== true) {
       return changedClass;
@@ -904,7 +954,7 @@ export function createGovernor(opts = {}) {
     const prevMaxTier = gpuInfo.maxTier;
     const prevTier = tier;
     const prevMode = mode;
-    const nextInfo = classifyGpu(renderer, { isPhone, isTouch: effectiveIsTouch() });
+    const nextInfo = classifyGpu(renderer, deviceCtx());
     const changedClass = nextInfo.gpuClass !== prevClass || nextInfo.maxTier !== prevMaxTier;
     gpuInfo = nextInfo;
 
@@ -943,6 +993,7 @@ export function createGovernor(opts = {}) {
     noteRest,
     noteTouchActive,
     resetWindow,
+    resetForSwitch,
     suppressMotionAdaptation,
     dispose,
     get tier() { return tier; },

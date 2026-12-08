@@ -186,3 +186,13 @@ test('sphere-gl: buildDashedRibbons emits open mirror dashes without wraparound 
   }
   assert.ok(drewAny, 'open mirror arc traced onto at least one cubemap face');
 });
+
+test('A3: sphere-gl raises non-phone faceSize >= 1024, removes 768 tmpFbo cap, and exposes marksInTex deferral & warmMarks', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
+  assert.ok(!src.includes('Math.min(768, Math.round(side))'), '768 tmpFbo hard clamp removed');
+  assert.ok(src.includes('uniform float uRmax;'), 'SPHERE_TENT_PASS1_FS uses uRmax');
+  assert.ok(src.includes('uniform float uInvSpan;'), 'SPHERE_TENT_PASS2_FS uses uInvSpan');
+  assert.ok(src.includes('function warmMarks('), 'sphere-gl exposes off-tick warmMarks');
+  assert.ok(src.includes('marksInTex,'), 'sphere-gl returns marksInTex flag for m0 fallback frame');
+});

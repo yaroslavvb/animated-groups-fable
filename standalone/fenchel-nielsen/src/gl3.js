@@ -223,7 +223,7 @@ export function computeMeshSanity(verts, vertCount, idx, idxCount, pose = null) 
 
 export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer: extPacer = null, loop: extLoop = null, perf: perfHooks = defaultPerf, isWheelZoomKey = () => false, sideKeysShift = () => false } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
-  const stage3GpuClass = gl ? classifyGpu(readGlRenderer(gl), detectGovernorDevice()).gpuClass : 'desktop_high';
+  const stage3GpuClass = gl ? classifyGpu(readGlRenderer(gl), detectGovernorDevice(typeof window !== 'undefined' ? window : undefined, gl)).gpuClass : 'desktop_high';
   const S = { ok: !!gl, gl: gl || null, canvas, pose: null, deco: null, tubeLines: [], theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] }, times: { meshMs: 0, drawMs: 0, labelMs: 0 } };
   // Where the eye is: any view at all (turn.js), and how near. Until Thu 3 Dec 2026 it was an azimuth and an
   // elevation, the elevation stopped short of each pole (his note that day: "I can't rotate the shape freely, when I
@@ -1286,7 +1286,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     }
     const knobCoarse = knob('gl3.meshLod') === 'coarse';
     const allowFastSlider = stage3GpuClass !== 'desktop_high';
-    const wantCoarse = knobCoarse || (allowFastSlider && !!flag('gl3.fastSliderMesh') && meshDirty && (fromRaf || !!extPace) && lastPoseChangeAt > 0 && at >= lastPoseChangeAt && (at - lastPoseChangeAt) < 120);
+    const allowFastTablet = allowFastSlider && stage3GpuClass !== 'tablet_high';
+    const wantCoarse = knobCoarse || (allowFastTablet && !!flag('gl3.fastSliderMesh') && meshDirty && (fromRaf || !!extPace) && lastPoseChangeAt > 0 && at >= lastPoseChangeAt && (at - lastPoseChangeAt) < 120);
     const hadMesh = meshDirty || (meshBuiltCoarse !== wantCoarse && !meshDirty && (knobCoarse || (!fromRaf && !extPace)));
     const tMesh0 = hadMesh ? performance.now() : 0;
     if (hadMesh) {

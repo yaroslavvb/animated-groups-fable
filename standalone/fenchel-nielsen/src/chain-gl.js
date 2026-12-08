@@ -716,13 +716,14 @@ export function createChainGL(overlayCanvas) {
   });
   let lastDrewLines = false, lastDrewSegs = false, lastDrewIdeal = false, lastDrewOverlay = false;
   let lastBlurJitter = false;       // (did the last one-pass blur take its moments each pixel its own way? motion-60hz.js, 4)
+  let lastMarksInTex = true;
   let lastPxPerCss = 0;             // (how many pixels to the CSS pixel the last picture was drawn at, before any blur)
   let instBuf = new Float32Array(256 * 9);
   let loInstBuf = new Float32Array(256 * 9);
   let midInstBuf = new Float32Array(256 * 9);
   let tinyInstBuf = new Float32Array(256 * 9);
   let coneBuf = new Float32Array(256 * CONE_FLOATS);
-  let funnelBuf = new Float32Array(64 * 12);
+  let funnelBuf = new Float32Array(64 * 16);
   let lineBuf = new Float32Array(128 * LINE_FLOATS);
   let flatBuf = new Float32Array(24);
   let weaveBuf = new Float32Array(256 * WEAVE_FLOATS);
@@ -970,10 +971,11 @@ export function createChainGL(overlayCanvas) {
     }
   }
 
-  function runChartBlurPass(srcTex, dstFbo, dstW, dstH, { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, jit = false, reprojPsu = null, srcRect = null }) {
+  function runChartBlurPass(srcTex, dstFbo, dstW, dstH, { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, jit = false, reprojPsu = null, srcRect = null, scissor1x1 = false }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
     gl.viewport(0, 0, dstW, dstH);
-    gl.disable(gl.SCISSOR_TEST);
+    if (scissor1x1) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); }
+    else gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
@@ -1023,10 +1025,11 @@ export function createChainGL(overlayCanvas) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  function runFastDiscBlurPass(srcTex, dstFbo, dstW, dstH, { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, jit = false, reprojPsu = null, srcRect = null }) {
+  function runFastDiscBlurPass(srcTex, dstFbo, dstW, dstH, { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, jit = false, reprojPsu = null, srcRect = null, scissor1x1 = false }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
     gl.viewport(0, 0, dstW, dstH);
-    gl.disable(gl.SCISSOR_TEST);
+    if (scissor1x1) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); }
+    else gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
@@ -1067,10 +1070,11 @@ export function createChainGL(overlayCanvas) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  function runFastPlaneBlurPass(srcTex, dstFbo, dstW, dstH, { G, gW, gH, scalePx, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, jit = false }) {
+  function runFastPlaneBlurPass(srcTex, dstFbo, dstW, dstH, { G, gW, gH, scalePx, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, jit = false, scissor1x1 = false }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
     gl.viewport(0, 0, dstW, dstH);
-    gl.disable(gl.SCISSOR_TEST);
+    if (scissor1x1) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); }
+    else gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
@@ -1293,9 +1297,9 @@ export function createChainGL(overlayCanvas) {
     funnelVbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, funnelVbo);
     gl.bufferData(gl.ARRAY_BUFFER, funnelBuf.byteLength, gl.DYNAMIC_DRAW);
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < 4; k++) {
       gl.enableVertexAttribArray(1 + k);
-      gl.vertexAttribPointer(1 + k, 4, gl.FLOAT, false, 48, k * 16);
+      gl.vertexAttribPointer(1 + k, 4, gl.FLOAT, false, 64, k * 16);
       gl.vertexAttribDivisor(1 + k, 1);
     }
 
@@ -1460,8 +1464,9 @@ export function createChainGL(overlayCanvas) {
     funnelBuf[0] = 1; funnelBuf[1] = 0; funnelBuf[2] = 0; funnelBuf[3] = 1;
     funnelBuf[4] = 0.5; funnelBuf[5] = 0.5; funnelBuf[6] = 0.5; funnelBuf[7] = 0.1;
     funnelBuf[8] = 1; funnelBuf[9] = 0.42; funnelBuf[10] = 0; funnelBuf[11] = 0;
+    funnelBuf[12] = 0.5; funnelBuf[13] = 0.5; funnelBuf[14] = 0.5; funnelBuf[15] = 0.1;
     gl.bindBuffer(gl.ARRAY_BUFFER, funnelVbo);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, funnelBuf.subarray(0, 12));
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, funnelBuf.subarray(0, 16));
     gl.bindVertexArray(funnelVao);
     for (const progObj of [funnelP, funnelCuffP]) {
       gl.useProgram(progObj.prog);
@@ -1563,6 +1568,9 @@ export function createChainGL(overlayCanvas) {
     if (lineP.u.uArcStrip) gl.uniform1f(lineP.u.uArcStrip, 1.0);
     setChartUniforms(lineP.u, warmG);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, LINE_STRIP_VERTS, 1);
+    gl.bindVertexArray(lineVao);
+    if (lineP.u.uArcStrip) gl.uniform1f(lineP.u.uArcStrip, 0.0);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
     weaveBuf[0] = 1; weaveBuf[1] = 0; weaveBuf[2] = 0; weaveBuf[3] = 0.03;
     weaveBuf[4] = 0; weaveBuf[5] = 3.14; weaveBuf[6] = 0; weaveBuf[7] = 0;
     gl.bindBuffer(gl.ARRAY_BUFFER, weaveInstVbo);
@@ -1604,6 +1612,33 @@ export function createChainGL(overlayCanvas) {
     runFastPlaneBlurPass(warmSlot.sharpTex, warmSlot.tmpFbo, 2, 2, {
       G: warmG, gW: 2, gH: 2, scalePx: 1, motion: warmMotion, tau0: 0, tau1: 0, taps: 4, srcFlipY: 0,
     });
+    // Warm Pass-2 / screen-format Metal PSOs into default framebuffer (1x1 scissor) so first live frame/drag never stalls.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, 2, 2);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, 0, 1, 1);
+    gl.disable(gl.BLEND);
+    gl.useProgram(groundP.prog);
+    gl.bindVertexArray(emptyVao);
+    gl.uniform2f(groundP.u.uSize, 2, 2);
+    gl.uniform2f(groundP.u.uInvPxScale, 1, 1);
+    gl.uniform2f(groundP.u.uCenter, 1, 1);
+    gl.uniform1f(groundP.u.uRpx, 1);
+    gl.uniform1f(groundP.u.uDpr, 1);
+    gl.uniform3f(groundP.u.uGround, 0.05, 0.07, 0.07);
+    setChartUniforms(groundP.u, warmG);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const uhpWarmG = chartGeom('uhp', 2, 2, 0);
+    runChartBlurPass(warmSlot.sharpTex, null, 2, 2, {
+      G: uhpWarmG, gW: 2, gH: 2, motion: warmMotion, tau0: 0, tau1: 0, taps: 4, srcFlipY: 0, dstLinear: 1, scissor1x1: true,
+    });
+    runFastDiscBlurPass(warmSlot.sharpTex, null, 2, 2, {
+      G: warmG, gW: 2, gH: 2, motion: warmMotion, tau0: 0, tau1: 0, taps: 4, srcFlipY: 0, dstLinear: 1, scissor1x1: true,
+    });
+    runFastPlaneBlurPass(warmSlot.sharpTex, null, 2, 2, {
+      G: warmG, gW: 2, gH: 2, scalePx: 1, motion: warmMotion, tau0: 0, tau1: 0, taps: 4, srcFlipY: 0, dstLinear: 1, scissor1x1: true,
+    });
+    gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindVertexArray(null);
     gl.bindTexture(gl.TEXTURE_2D, null);
@@ -1935,7 +1970,7 @@ export function createChainGL(overlayCanvas) {
   }
 
   function ensureFunnelCap(count) {
-    const need = count * 12;
+    const need = count * 16;
     if (need <= funnelBuf.length) return;
     let next = funnelBuf.length;
     while (next < need) next *= 2;
@@ -2515,6 +2550,7 @@ export function createChainGL(overlayCanvas) {
         lastBlurActive = false;
         lastBlurTaps = 0;
         lastBlurPasses = 0;
+        lastMarksInTex = true;
         lastDrewCones = false;
         lastDrewLines = false;
         lastDrewSegs = false;
@@ -2529,6 +2565,7 @@ export function createChainGL(overlayCanvas) {
         lastBlurActive = false;
         lastBlurTaps = 0;
         lastBlurPasses = 0;
+        lastMarksInTex = true;
         lastDrewCones = false;
         lastDrewLines = false;
         lastDrewSegs = false;
@@ -2590,6 +2627,7 @@ export function createChainGL(overlayCanvas) {
       blurTaps: lastBlurTaps,
       blurPasses: lastBlurPasses,
       blurJitter: lastBlurActive && lastBlurPasses === 1 && lastBlurJitter,
+      marksInTex: lastMarksInTex,
       drewCones: lastDrewCones,
       drewLines: lastDrewLines,
       drewSegs: lastDrewSegs,
@@ -2610,6 +2648,7 @@ export function createChainGL(overlayCanvas) {
         lastBlurActive = false;
         lastBlurTaps = 0;
         lastBlurPasses = 0;
+        lastMarksInTex = true;
         lastDrewCones = false;
         lastDrewLines = false;
         lastDrewSegs = false;
@@ -2733,6 +2772,7 @@ export function createChainGL(overlayCanvas) {
       lastBlurPasses = info.blurPasses || 0;
       lastBlurTaps = info.blurTaps || 0;
       lastBlurJitter = !!info.blurJitter;
+      lastMarksInTex = info.marksInTex !== false;
       lastDrewCones = true;
       lastDrewLines = true;
       lastDrewSegs = true;
@@ -2782,6 +2822,8 @@ export function createChainGL(overlayCanvas) {
     beginGpuFrame: (isMoving = false) => gpuTimer.beginFrame(isMoving),
     endGpuFrame: () => gpuTimer.endFrame(),
     getGpuMetrics: () => gpuTimer.getMetrics(),
+    resetGpuMonitor: () => gpuTimer.reset(),
+    warmSphereMarks: (args) => (spherePass && spherePass.warmMarks ? spherePass.warmMarks({ ...args, lowTier: (knob('chain.blurPasses') || 2) === 1 }) : false),
     kickPixelProbe,
     pollPixelProbe,
     hasPixelProbePending: () => Boolean(probePending[0] || probePending[1]),
