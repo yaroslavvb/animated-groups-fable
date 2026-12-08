@@ -6,6 +6,7 @@ import {
   VALID_SWIPE_DIRS,
   WINDOW_MS,
   clampInt,
+  clampNum,
   round1,
   round2,
   round3,
@@ -87,10 +88,20 @@ export function rowToSwipe(row, deviceMap = null) {
 export function parseSwipeFilters(searchParams, options = {}) {
   const now = Number.isFinite(options.now) ? options.now : Date.now();
   const defaultWindow = options.defaultWindow || '7d';
-  const rawWin = (searchParams.get('window') || defaultWindow).toLowerCase();
-  const windowKey = Object.prototype.hasOwnProperty.call(WINDOW_MS, rawWin) ? rawWin : defaultWindow;
-  const winSpan = WINDOW_MS[windowKey];
-  const windowStartTs = winSpan ? now - winSpan : null;
+  const rawWinParam = searchParams.get('window');
+  const daysRaw = searchParams.get('days');
+  let windowKey;
+  let windowStartTs;
+  if ((!rawWinParam || rawWinParam.trim() === '') && daysRaw !== null && daysRaw !== '' && Number.isFinite(Number(daysRaw)) && Number(daysRaw) > 0) {
+    const days = clampNum(daysRaw, 0.01, 365, 7);
+    windowKey = `${days}d`;
+    windowStartTs = now - Math.round(days * 86400000);
+  } else {
+    const rawWin = (rawWinParam || defaultWindow).toLowerCase();
+    windowKey = Object.prototype.hasOwnProperty.call(WINDOW_MS, rawWin) ? rawWin : defaultWindow;
+    const winSpan = WINDOW_MS[windowKey];
+    windowStartTs = winSpan ? now - winSpan : null;
+  }
 
   const device = sanitizeStr(searchParams.get('device') || '', 128);
   const sig = sanitizeStr(searchParams.get('sig') || '', 64);

@@ -53,6 +53,12 @@ export function round1(val) {
 
 export function safeJsonParse(raw, fallback) {
   if (!raw || typeof raw !== 'string') return fallback;
+  const len = raw.length;
+  if (len === 2) {
+    if (raw === '[]') return Array.isArray(fallback) ? fallback : [];
+    if (raw === '{}') return (fallback && typeof fallback === 'object' && !Array.isArray(fallback)) ? fallback : {};
+  }
+  if (len === 4 && raw === 'null') return fallback;
   try {
     const parsed = JSON.parse(raw);
     return parsed ?? fallback;

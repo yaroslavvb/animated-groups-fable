@@ -5,6 +5,7 @@ import {
   MAX_LIMIT,
   WINDOW_MS,
   clampInt,
+  clampNum,
   round1,
   round2,
   round3,
@@ -41,9 +42,30 @@ export function computeRowMaxDelayMs(row) {
   ));
 }
 
-export function rowToEpisode(row, deviceMap = null) {
+export const COMPACT_EPISODE_SELECT = `
+  id, ts, received_at, episode_start_ts, duration_ms, session_id, device_id, device_name,
+  host, origin, app, build_id, mark_face, pacer_div, draw_hz,
+  reason, sig, kind, print, chart, mode, jets_look,
+  zoom, tier, tier_min, tier_max, tier_changes,
+  toy, decomposing, playing, start_url_hash, url_hash,
+  frames, skips, total_skips, pops, total_pops, pop_readbacks, max_pop_score,
+  fid_grade, fid_worst_grade, fid_ppt, fid_worst_ppt,
+  dye_res, sim_res, drs_scale, child_active, gpu_ready, fid_source, canvas_px, display_filter, bloom_levels,
+  by_method, fps, hz, slow_frames,
+  handover_usual_ms, handover_max_ms, frame_work_usual_ms, frame_work_max_ms,
+  interval_p50_ms, interval_p95_ms, interval_p99_ms, interval_worst_ms,
+  shown_latency_ms, max_shown_late_ms, primary_action,
+  actions_json, causes_json, anomalies_json,
+  CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json)
+       THEN json_extract(diagnostics_json, '$.gpuMetrics') ELSE NULL END AS gpu_metrics_json,
+  ghost_max, ghost_grade, ghost_step_px, ghost_copies, mprt_blur_px, scroll_vel_px, shutter_covered_pct,
+  img_sharpness, center_sharpness, edge_sharpness, center_blur_ratio, luma_mean, luma_std, flat_frac, white_frac, black_frac, seam_score, blank_frames,
+  view_switch_ms, anomaly_count
+`;
+
+export function rowToEpisode(row, deviceMap = null, { compact = false } = {}) {
   const devRow = deviceMap && row.device_id ? deviceMap.get(row.device_id) : null;
-  const parsedDev = safeJsonParse(row.device_json, {});
+  const parsedDev = compact ? {} : safeJsonParse(row.device_json, {});
   const deviceLabel = (
     (devRow && (devRow.alias || devRow.auto_name)) ||
     row.device_name ||
@@ -61,11 +83,14 @@ export function rowToEpisode(row, deviceMap = null) {
   const urlHash = sanitizeHash(row.url_hash || row.start_url_hash || '', 1024);
   const handoverMaxMs = round2(row.handover_max_ms || 0);
 
-  const parsedFidelity = safeJsonParse(row.fidelity_json, {});
-  const parsedDiag = safeJsonParse(row.diagnostics_json, {});
-  const tierEvents = safeJsonParse(row.tier_events_json, []);
-  const popEvents = safeJsonParse(row.pop_events_json, []);
-  const nearMissPops = safeJsonParse(row.near_miss_pops_json, []);
+  const parsedFidelity = compact ? {} : safeJsonParse(row.fidelity_json, {});
+  const parsedDiag = compact ? {} : safeJsonParse(row.diagnostics_json, {});
+  const gpuMetrics = compact
+    ? (row.gpu_metrics_json ? safeJsonParse(row.gpu_metrics_json, null) : null)
+    : (parsedDiag.gpuMetrics || null);
+  const tierEvents = compact ? [] : safeJsonParse(row.tier_events_json, []);
+  const popEvents = compact ? [] : safeJsonParse(row.pop_events_json, []);
+  const nearMissPops = compact ? [] : safeJsonParse(row.near_miss_pops_json, []);
   const durationMs = Number(row.duration_ms || 0);
   const tsVal = Number(row.ts);
   const episodeStartTs = Number(row.episode_start_ts || 0) || Math.max(0, tsVal - durationMs);
@@ -77,7 +102,7 @@ export function rowToEpisode(row, deviceMap = null) {
   const fidPpt = row.fid_ppt !== null && row.fid_ppt !== undefined ? Number(row.fid_ppt) : (parsedFidelity.ppt ?? null);
   const fidWorstPpt = row.fid_worst_ppt !== null && row.fid_worst_ppt !== undefined ? Number(row.fid_worst_ppt) : (parsedFidelity.worstPpt ?? fidPpt);
 
-  return {
+  const base = {
     id: Number(row.id),
     ts: tsVal,
     receivedAt: Number(row.received_at),
@@ -112,7 +137,6 @@ export function rowToEpisode(row, deviceMap = null) {
     tierMin,
     tierMax,
     tierChanges,
-    tierEvents,
     toy: !!row.toy,
     decomposing: !!row.decomposing,
     playing: !!row.playing,
@@ -125,8 +149,6 @@ export function rowToEpisode(row, deviceMap = null) {
     totalPops: Number(row.total_pops || 0),
     popReadbacks: Number(row.pop_readbacks ?? parsedFidelity.readbacks ?? 0),
     maxPopScore: Number(row.max_pop_score ?? parsedFidelity.maxScore ?? 0),
-    popEvents,
-    nearMissPops,
     fidGrade: row.fid_grade || parsedFidelity.grade || '',
     fidWorstGrade: row.fid_worst_grade || parsedFidelity.worstGrade || row.fid_grade || '',
     fidPpt,
@@ -162,10 +184,7 @@ export function rowToEpisode(row, deviceMap = null) {
     viewSwitchMs: round1(row.view_switch_ms ?? parsedFidelity.viewSwitchMs ?? 0),
     anomalyCount: Number(row.anomaly_count ?? parsedFidelity.anomalyCount ?? 0),
     anomalies: safeJsonParse(row.anomalies_json, []),
-    fidelity: parsedFidelity,
-    diagnostics: parsedDiag,
-    skipBreakdown: parsedDiag.skipBreakdown || null,
-    gpuMetrics: parsedDiag.gpuMetrics || null,
+    gpuMetrics,
     by: row.by_method || '',
     fps: Number(row.fps || 0),
     hz: Number(row.hz || 60),
@@ -185,6 +204,18 @@ export function rowToEpisode(row, deviceMap = null) {
     primaryAction: row.primary_action || '',
     actions: safeJsonParse(row.actions_json, []),
     causes: safeJsonParse(row.causes_json, {}),
+  };
+
+  if (compact) return base;
+
+  return {
+    ...base,
+    tierEvents,
+    popEvents,
+    nearMissPops,
+    fidelity: parsedFidelity,
+    diagnostics: parsedDiag,
+    skipBreakdown: parsedDiag.skipBreakdown || null,
     slowNotes: safeJsonParse(row.slow_notes_json, []),
     topStages: safeJsonParse(row.top_stages_json, []),
     skipEvents: safeJsonParse(row.skip_events_json, []),
@@ -347,10 +378,20 @@ export function formatEpisodeMarkdown(ep) {
 export function parseQueryFilters(searchParams, options = {}) {
   const now = Number.isFinite(options.now) ? options.now : Date.now();
   const defaultWindow = options.defaultWindow || '7d';
-  const rawWin = (searchParams.get('window') || defaultWindow).toLowerCase();
-  const windowKey = Object.prototype.hasOwnProperty.call(WINDOW_MS, rawWin) ? rawWin : defaultWindow;
-  const winSpan = WINDOW_MS[windowKey];
-  const windowStartTs = winSpan ? now - winSpan : null;
+  const rawWinParam = searchParams.get('window');
+  const daysRaw = searchParams.get('days');
+  let windowKey;
+  let windowStartTs;
+  if ((!rawWinParam || rawWinParam.trim() === '') && daysRaw !== null && daysRaw !== '' && Number.isFinite(Number(daysRaw)) && Number(daysRaw) > 0) {
+    const days = clampNum(daysRaw, 0.01, 365, 7);
+    windowKey = `${days}d`;
+    windowStartTs = now - Math.round(days * 86400000);
+  } else {
+    const rawWin = (rawWinParam || defaultWindow).toLowerCase();
+    windowKey = Object.prototype.hasOwnProperty.call(WINDOW_MS, rawWin) ? rawWin : defaultWindow;
+    const winSpan = WINDOW_MS[windowKey];
+    windowStartTs = winSpan ? now - winSpan : null;
+  }
 
   const device = sanitizeStr(searchParams.get('device') || '', 128);
   const host = sanitizeStr(searchParams.get('host') || 'all', 80).toLowerCase();
@@ -410,6 +451,8 @@ export function parseQueryFilters(searchParams, options = {}) {
   const params = [];
   const noDeviceClauses = [];
   const noDeviceParams = [];
+  const noBuildClauses = [];
+  const noBuildParams = [];
   const noDeviceOrBuildClauses = [];
   const noDeviceOrBuildParams = [];
 
@@ -418,6 +461,8 @@ export function parseQueryFilters(searchParams, options = {}) {
     params.push(...vals);
     noDeviceClauses.push(sql);
     noDeviceParams.push(...vals);
+    noBuildClauses.push(sql);
+    noBuildParams.push(...vals);
     noDeviceOrBuildClauses.push(sql);
     noDeviceOrBuildParams.push(...vals);
   };
@@ -454,7 +499,15 @@ export function parseQueryFilters(searchParams, options = {}) {
   if (device) {
     clauses.push('device_id = ?');
     params.push(device);
+    noBuildClauses.push('device_id = ?');
+    noBuildParams.push(device);
   }
+
+  const compact = searchParams.get('compact') === '1' || searchParams.get('fields') === 'compact';
+  const rawComboLimit = searchParams.get('comboLimit');
+  const comboLimit = rawComboLimit !== null && rawComboLimit !== ''
+    ? clampInt(rawComboLimit, 1, 500, 40)
+    : 40;
 
   return {
     window: windowKey,
@@ -482,10 +535,14 @@ export function parseQueryFilters(searchParams, options = {}) {
     sortSql,
     limit,
     offset,
+    compact,
+    comboLimit,
     whereSql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '',
     whereParams: params,
     noDeviceWhereSql: noDeviceClauses.length ? `WHERE ${noDeviceClauses.join(' AND ')}` : '',
     noDeviceWhereParams: noDeviceParams,
+    noBuildWhereSql: noBuildClauses.length ? `WHERE ${noBuildClauses.join(' AND ')}` : '',
+    noBuildWhereParams: noBuildParams,
     noDeviceOrBuildWhereSql: noDeviceOrBuildClauses.length ? `WHERE ${noDeviceOrBuildClauses.join(' AND ')}` : '',
     noDeviceOrBuildWhereParams: noDeviceOrBuildParams,
   };

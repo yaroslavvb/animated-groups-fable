@@ -1,28 +1,31 @@
 // worker.js — Cloudflare Worker + D1 backend for Fenchel-Nielsen operations & skip telemetry.
 
 import {
+  COMPACT_EPISODE_SELECT,
   EXPORT_MAX_LIMIT,
   MAX_BODY_BYTES,
   buildAgentMarkdown,
   buildAgentReport,
   buildExportMarkdown,
-  buildLegacyByView,
   buildReproSteps,
   buildSummary,
-  buildSwipeCorpus,
-  buildSwipesReport,
   clampInt,
-  computeRowMaxDelayMs,
   episodesToCsv,
   formatEpisodeMarkdown,
   normalizeIngestPayload,
   parseQueryFilters,
   parseSwipeFilters,
   rowToEpisode,
-  rowToSwipe,
-  safeJsonParse,
   sanitizeStr,
 } from './stats.js';
+import {
+  queryAgentTopEpisodesFromDb,
+  queryLegacyByViewFromDb,
+  querySummaryFromDb,
+  querySwipesFromDb,
+  withEpisodeDeviceMatch,
+  withSwipeDeviceMatch,
+} from './sql-queries.js';
 
 export const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -400,28 +403,12 @@ async function handleIngest(request, db, now) {
 
 async function handleSwipes(url, db, now) {
   const filters = parseSwipeFilters(url.searchParams, { now, defaultWindow: '7d' });
-  const devRes = await db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
-  const deviceRows = devRes?.results || [];
-  const deviceMap = buildDeviceMap(deviceRows);
-
-  const countRes = await db
-    .prepare(`SELECT COUNT(*) AS cnt FROM swipes ${filters.whereSql}`)
-    .bind(...filters.whereParams)
-    .first();
-  const total = Number(countRes?.cnt || 0);
-
-  const allRes = await db
-    .prepare(`SELECT * FROM swipes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ?`)
-    .bind(...filters.whereParams, 5000)
-    .all();
-  const allRows = allRes?.results || [];
-  const report = buildSwipesReport(allRows, deviceRows, { limit: Math.min(filters.limit, 100) });
-
-  const pageRes = await db
-    .prepare(`SELECT * FROM swipes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ? OFFSET ?`)
-    .bind(...filters.whereParams, filters.limit, filters.offset)
-    .all();
-  const swipes = (pageRes?.results || []).map((r) => rowToSwipe(r, deviceMap));
+  const { total, report, swipes } = await querySwipesFromDb(db, filters, {
+    includePage: true,
+    includeRecent: true,
+    includeArchetypes: false,
+    recentLimit: Math.min(filters.limit, 100),
+  });
 
   return jsonResponse({
     window: filters.window,
@@ -440,57 +427,33 @@ async function handleSwipeCorpus(url, db, now) {
     defaultLimit: 5000,
     maxLimit: 5000,
   });
-  const devRes = await db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
-  const deviceRows = devRes?.results || [];
-
-  const swRes = await db
-    .prepare(`SELECT * FROM swipes ${filters.whereSql} ORDER BY ts DESC, id DESC LIMIT ?`)
-    .bind(...filters.whereParams, filters.limit)
-    .all();
-  const rows = swRes?.results || [];
   const maxTemplates = clampInt(url.searchParams.get('templates') ?? 12, 1, 32, 12);
   const maxCombos = clampInt(url.searchParams.get('combos') ?? 10, 1, 25, 10);
+  const { corpus } = await querySwipesFromDb(db, filters, {
+    includePage: false,
+    includeRecent: false,
+    includeArchetypes: true,
+    maxTemplates,
+    maxCombos,
+  });
 
   return jsonResponse({
     window: filters.window,
-    ...buildSwipeCorpus(rows, deviceRows, { maxTemplates, maxCombos }),
+    ...corpus,
   });
 }
 
 async function handleSummary(url, db, now) {
   const filters = parseQueryFilters(url.searchParams, { now, defaultWindow: '7d' });
-
-  const devRes = await db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
-  const deviceRows = devRes?.results || [];
-
-  const epSql = `SELECT * FROM episodes ${filters.noDeviceOrBuildWhereSql} ORDER BY ts ASC, id ASC`;
-  const epRes = await db.prepare(epSql).bind(...filters.noDeviceOrBuildWhereParams).all();
-  const allScopeRows = epRes?.results || [];
-
-  const noDeviceRows = filters.buildId
-    ? allScopeRows.filter((r) => (r.build_id || '') === filters.buildId)
-    : allScopeRows;
-
-  const episodeRows = filters.device
-    ? noDeviceRows.filter((r) => r.device_id === filters.device)
-    : noDeviceRows;
-
-  const noBuildRows = filters.device
-    ? allScopeRows.filter((r) => r.device_id === filters.device)
-    : allScopeRows;
-
-  const summary = buildSummary({
-    window: filters.window,
-    windowStartTs: filters.windowStartTs,
-    windowEndTs: filters.windowEndTs,
-    bucketFrom: filters.bucketFrom,
-    bucketTo: filters.bucketTo,
-    episodeRows,
-    noDeviceEpisodeRows: noDeviceRows,
-    noBuildEpisodeRows: noBuildRows,
-    deviceRows,
+  const summary = await querySummaryFromDb(db, filters, {
+    comboLimit: filters.comboLimit,
+    sessionLimit: 25,
+    sessionStepsLimit: 12,
+    includeTimeline: true,
+    includeSessions: true,
+    includeDevices: true,
+    includeAvailableBuilds: true,
   });
-
   return jsonResponse(summary);
 }
 
@@ -499,22 +462,22 @@ async function handleEpisodesList(url, db, now, isLegacyReports = false) {
     now,
     defaultWindow: isLegacyReports ? 'all' : '7d',
   });
+  const useCompact = !isLegacyReports && filters.compact;
+  const selectCols = useCompact ? COMPACT_EPISODE_SELECT : '*';
+  const listSql = `SELECT ${selectCols} FROM episodes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ? OFFSET ?`;
 
-  const countRes = await db
-    .prepare(`SELECT COUNT(*) AS cnt FROM episodes ${filters.whereSql}`)
-    .bind(...filters.whereParams)
-    .first();
+  const [countRes, listRes, devRes, legacyRes] = await Promise.all([
+    db.prepare(`SELECT COUNT(*) AS cnt FROM episodes ${filters.whereSql}`).bind(...filters.whereParams).first(),
+    db.prepare(listSql).bind(...filters.whereParams, filters.limit, filters.offset).all(),
+    db.prepare('SELECT * FROM devices').all(),
+    isLegacyReports ? queryLegacyByViewFromDb(db, filters) : Promise.resolve(null),
+  ]);
+
   const total = Number(countRes?.cnt || 0);
-
-  const listSql = `SELECT * FROM episodes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ? OFFSET ?`;
-  const listRes = await db
-    .prepare(listSql)
-    .bind(...filters.whereParams, filters.limit, filters.offset)
-    .all();
-
-  const devRes = await db.prepare('SELECT * FROM devices').all();
   const deviceMap = buildDeviceMap(devRes?.results || []);
-  const episodes = (listRes?.results || []).map((row) => rowToEpisode(row, deviceMap));
+  const episodes = (listRes?.results || []).map((row) =>
+    rowToEpisode(row, deviceMap, { compact: useCompact })
+  );
 
   if (!isLegacyReports) {
     return jsonResponse({
@@ -525,22 +488,13 @@ async function handleEpisodesList(url, db, now, isLegacyReports = false) {
     });
   }
 
-  let viewSource = episodes;
-  if (total > episodes.length || filters.offset > 0) {
-    const allRes = await db
-      .prepare(`SELECT * FROM episodes ${filters.whereSql} ORDER BY ${filters.sortSql}`)
-      .bind(...filters.whereParams)
-      .all();
-    viewSource = (allRes?.results || []).map((row) => rowToEpisode(row, deviceMap));
-  }
-  const legacy = buildLegacyByView(viewSource);
   return jsonResponse({
     total,
     limit: filters.limit,
     offset: filters.offset,
     episodes,
-    totalSkips: legacy.totalSkips,
-    byView: legacy.byView,
+    totalSkips: legacyRes.totalSkips,
+    byView: legacyRes.byView,
     recent: episodes,
   });
 }
@@ -582,15 +536,13 @@ async function handleExport(url, db, now) {
     maxLimit: EXPORT_MAX_LIMIT,
   });
 
-  const devRes = await db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
+  const listSql = `SELECT * FROM episodes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ? OFFSET ?`;
+  const [devRes, listRes] = await Promise.all([
+    db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all(),
+    db.prepare(listSql).bind(...filters.whereParams, filters.limit, filters.offset).all(),
+  ]);
   const deviceRows = devRes?.results || [];
   const deviceMap = buildDeviceMap(deviceRows);
-
-  const listSql = `SELECT * FROM episodes ${filters.whereSql} ORDER BY ${filters.sortSql} LIMIT ? OFFSET ?`;
-  const listRes = await db
-    .prepare(listSql)
-    .bind(...filters.whereParams, filters.limit, filters.offset)
-    .all();
   const rows = listRes?.results || [];
   const episodes = rows.map((r) => rowToEpisode(r, deviceMap));
 
@@ -638,141 +590,74 @@ async function handleExport(url, db, now) {
   });
 }
 
-function rowMatchesDeviceSubstr(row, deviceMap, needleLower) {
-  if (!needleLower) return true;
-  const devRow = row.device_id ? deviceMap.get(row.device_id) : null;
-  const parsedDev = safeJsonParse(row.device_json, {});
-  const haystack = [
-    devRow?.alias,
-    devRow?.auto_name,
-    devRow?.os,
-    devRow?.browser,
-    devRow?.gpu,
-    row.device_name,
-    row.device_id,
-    parsedDev?.model,
-    parsedDev?.os,
-    parsedDev?.browser,
-    parsedDev?.gpu,
-  ].filter(Boolean).join(' ').toLowerCase();
-  return haystack.includes(needleLower);
-}
-
 async function handleAgentReport(url, db, now, asMarkdown = false) {
-  const filters = parseQueryFilters(url.searchParams, { now, defaultWindow: '7d' });
+  const baseFilters = parseQueryFilters(url.searchParams, { now, defaultWindow: '7d' });
   const deviceMatch = sanitizeStr(url.searchParams.get('deviceMatch') || '', 80);
-  const deviceMatchLower = deviceMatch.toLowerCase();
   const rawTop = url.searchParams.get('top');
   const rawRecent = url.searchParams.get('recent');
-  const topN = rawTop !== null && rawTop !== '' ? clampInt(rawTop, 1, 50, 15) : 15;
-  const recentN = rawRecent !== null && rawRecent !== '' ? clampInt(rawRecent, 1, 50, 15) : 15;
+  const topN = rawTop !== null && rawTop !== '' ? clampInt(rawTop, 1, 50, 8) : 8;
+  const recentN = rawRecent !== null && rawRecent !== '' ? clampInt(rawRecent, 1, 50, 8) : 8;
+  const fmt = (url.searchParams.get('format') || '').toLowerCase();
+  const wantMd = asMarkdown || fmt === 'md' || fmt === 'markdown';
+
+  const filters = withEpisodeDeviceMatch(baseFilters, deviceMatch);
+  const swipeFilters = withSwipeDeviceMatch(
+    parseSwipeFilters(url.searchParams, {
+      now,
+      defaultWindow: filters.window || '7d',
+      defaultLimit: 5000,
+      maxLimit: 5000,
+    }),
+    deviceMatch
+  );
 
   const devRes = await db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
   const deviceRows = devRes?.results || [];
-  const deviceMap = new Map();
-  for (const d of deviceRows) deviceMap.set(d.device_id, d);
+  const deviceMap = buildDeviceMap(deviceRows);
 
-  const epSql = `SELECT * FROM episodes ${filters.noDeviceWhereSql} ORDER BY ts ASC, id ASC`;
-  const epRes = await db.prepare(epSql).bind(...filters.noDeviceWhereParams).all();
-  const rawRows = epRes?.results || [];
+  const [summary, topEpisodes, swipeData] = await Promise.all([
+    querySummaryFromDb(db, filters, {
+      comboLimit: topN,
+      includeTimeline: false,
+      includeSessions: false,
+      includeDevices: true,
+      includeAvailableBuilds: false,
+      deviceRows,
+    }),
+    queryAgentTopEpisodesFromDb(db, filters, { topN, recentN, markdownOnly: wantMd }),
+    querySwipesFromDb(db, swipeFilters, {
+      includePage: false,
+      includeRecent: !wantMd,
+      includeArchetypes: true,
+      recentLimit: wantMd ? 1 : 20,
+      maxTemplates: 12,
+      maxCombos: 10,
+      deviceRows,
+    }).catch(() => ({ report: null, corpus: null })),
+  ]);
 
-  const noDeviceRows = deviceMatchLower
-    ? rawRows.filter((r) => rowMatchesDeviceSubstr(r, deviceMap, deviceMatchLower))
-    : rawRows;
-  const episodeRows = filters.device
-    ? noDeviceRows.filter((r) => r.device_id === filters.device)
-    : noDeviceRows;
-
-  const summary = buildSummary({
-    window: filters.window,
-    windowStartTs: filters.windowStartTs,
-    windowEndTs: filters.windowEndTs,
-    bucketFrom: filters.bucketFrom,
-    bucketTo: filters.bucketTo,
-    episodeRows,
-    noDeviceEpisodeRows: noDeviceRows,
-    deviceRows,
-  });
-
-  const skippedRows = episodeRows.filter((r) => Number(r.skips) > 0);
-  const poppedRows = episodeRows.filter((r) => Number(r.pops || 0) > 0);
-  const ghostRows = episodeRows.filter((r) => Number(r.ghost_max || 0) >= 0.40);
-  const anomalyRows = episodeRows.filter((r) => Number(r.anomaly_count || 0) > 0 || Number(r.blank_frames || 0) > 0);
-  const issueRows = episodeRows.filter((r) =>
-    Number(r.skips) > 0 || Number(r.pops || 0) > 0 || Number(r.tier_changes || 0) > 0 ||
-    r.fid_worst_grade === 'soft' || r.fid_worst_grade === 'blurry' ||
-    Number(r.ghost_max || 0) >= 0.40 || Number(r.anomaly_count || 0) > 0 || Number(r.blank_frames || 0) > 0
-  );
-  const worstRows = [...skippedRows]
-    .sort((a, b) =>
-      Number(b.skips) - Number(a.skips) ||
-      computeRowMaxDelayMs(b) - computeRowMaxDelayMs(a) ||
-      Number(b.ts) - Number(a.ts) ||
-      Number(b.id) - Number(a.id)
-    )
-    .slice(0, topN);
-  const recentSkippedRows = [...skippedRows]
-    .sort((a, b) => Number(b.ts) - Number(a.ts) || Number(b.id) - Number(a.id))
-    .slice(0, recentN);
-  const worstPoppedRows = [...poppedRows]
-    .sort((a, b) =>
-      Number(b.pops || 0) - Number(a.pops || 0) ||
-      Number(b.max_pop_score || 0) - Number(a.max_pop_score || 0) ||
-      Number(b.ts) - Number(a.ts)
-    )
-    .slice(0, topN);
-  const worstGhostRows = [...ghostRows]
-    .sort((a, b) =>
-      Number(b.ghost_max || 0) - Number(a.ghost_max || 0) ||
-      Number(b.ghost_step_px || 0) - Number(a.ghost_step_px || 0) ||
-      Number(b.ts) - Number(a.ts)
-    )
-    .slice(0, topN);
-  const recentAnomalyRows = [...anomalyRows]
-    .sort((a, b) => Number(b.ts) - Number(a.ts) || Number(b.id) - Number(a.id))
-    .slice(0, recentN);
-  const recentIssueRows = [...issueRows]
-    .sort((a, b) => Number(b.ts) - Number(a.ts) || Number(b.id) - Number(a.id))
-    .slice(0, recentN);
-
+  const hydratedCache = new Map();
   const hydrate = (row) => {
-    const ep = rowToEpisode(row, deviceMap);
-    ep.reproSteps = buildReproSteps(ep);
+    let ep = hydratedCache.get(row.id);
+    if (!ep) {
+      ep = rowToEpisode(row, deviceMap);
+      ep.reproSteps = buildReproSteps(ep);
+      hydratedCache.set(row.id, ep);
+    }
     return ep;
   };
-
-  const swipeFilters = parseSwipeFilters(url.searchParams, {
-    now,
-    defaultWindow: filters.window || '7d',
-    defaultLimit: 5000,
-    maxLimit: 5000,
-  });
-  let swipeRows = [];
-  try {
-    const swRes = await db
-      .prepare(`SELECT * FROM swipes ${swipeFilters.whereSql} ORDER BY ts DESC, id DESC LIMIT ?`)
-      .bind(...swipeFilters.whereParams, swipeFilters.limit)
-      .all();
-    swipeRows = swRes?.results || [];
-    if (deviceMatchLower) {
-      swipeRows = swipeRows.filter((r) => rowMatchesDeviceSubstr(r, deviceMap, deviceMatchLower));
-    }
-  } catch { swipeRows = []; }
-
-  const swipesReport = buildSwipesReport(swipeRows, deviceRows, { limit: 25 });
-  const swipeCorpus = buildSwipeCorpus(swipeRows, deviceRows, { maxTemplates: 12, maxCombos: 10 });
 
   const baseUrl = `${url.protocol}//${url.host}`;
   const report = buildAgentReport({
     summary,
-    worstEpisodes: worstRows.map(hydrate),
-    recentSkippedEpisodes: recentSkippedRows.map(hydrate),
-    worstPoppedEpisodes: worstPoppedRows.map(hydrate),
-    worstGhostEpisodes: worstGhostRows.map(hydrate),
-    recentAnomalyEpisodes: recentAnomalyRows.map(hydrate),
-    recentIssueEpisodes: recentIssueRows.map(hydrate),
-    swipesReport,
-    swipeCorpus,
+    worstEpisodes: topEpisodes.worstRows.map(hydrate),
+    recentSkippedEpisodes: topEpisodes.recentSkippedRows.map(hydrate),
+    worstPoppedEpisodes: topEpisodes.worstPoppedRows.map(hydrate),
+    worstGhostEpisodes: topEpisodes.worstGhostRows.map(hydrate),
+    recentAnomalyEpisodes: topEpisodes.recentAnomalyRows.map(hydrate),
+    recentIssueEpisodes: topEpisodes.recentIssueRows.map(hydrate),
+    swipesReport: swipeData?.report || null,
+    swipeCorpus: swipeData?.corpus || null,
     filters: { ...filters, deviceMatch },
     baseUrl,
     now,
@@ -780,8 +665,7 @@ async function handleAgentReport(url, db, now, asMarkdown = false) {
     recentN,
   });
 
-  const fmt = (url.searchParams.get('format') || '').toLowerCase();
-  if (asMarkdown || fmt === 'md' || fmt === 'markdown') {
+  if (wantMd) {
     return textResponse(buildAgentMarkdown(report), 200, 'text/markdown; charset=utf-8', {
       'Cache-Control': 'no-store',
     });
@@ -915,9 +799,127 @@ async function handleDeleteEpisodes(url, db) {
   });
 }
 
-export function createWorkerHandler({ now: nowFn } = {}) {
+export function createWorkerHandler({ now: nowFn, cacheTtlMs } = {}) {
+  // Short-TTL in-isolate + Cloudflare Edge cache for read-heavy dashboard endpoints
+  // (disabled by default when a fixed nowFn is injected in unit tests).
+  const ttlMs = Number.isFinite(cacheTtlMs) ? cacheTtlMs : (typeof nowFn === 'function' ? 0 : 25000);
+  const agentTtlMs = ttlMs > 0 ? Math.min(ttlMs, 15000) : 0;
+  const staleGraceMs = 300000; // serve last good snapshot up to 5 min if D1 transiently throttles
+  const ttlSec = Math.max(1, Math.floor(ttlMs / 1000));
+  const inflightByDb = new WeakMap();
+  const memCacheByDb = new WeakMap();
+
+  const getDbMap = (wm, db) => {
+    let map = wm.get(db);
+    if (!map) {
+      map = new Map();
+      wm.set(db, map);
+    }
+    return map;
+  };
+
+  const clearDbCache = (db) => {
+    const m = memCacheByDb.get(db);
+    if (m) m.clear();
+  };
+
+  const serveCachedGet = async (
+    request,
+    url,
+    db,
+    ctx,
+    key,
+    fn,
+    { allowEdgeCache = true, effectiveTtlMs = ttlMs } = {}
+  ) => {
+    const bypass = url.searchParams.has('_fresh') || effectiveTtlMs <= 0;
+    const nowTs = typeof nowFn === 'function' ? nowFn() : Date.now();
+    const memMap = getDbMap(memCacheByDb, db);
+    const prevHit = memMap.get(key);
+
+    if (!bypass) {
+      if (prevHit && prevHit.expiresAt > nowTs) {
+        return new Response(prevHit.body, { status: prevHit.status, headers: prevHit.headers });
+      }
+      if (allowEdgeCache && typeof caches !== 'undefined' && caches?.default) {
+        try {
+          const edgeHit = await caches.default.match(request);
+          if (edgeHit) return edgeHit;
+        } catch { /* ignore edge cache read error */ }
+      }
+    }
+
+    const inflight = getDbMap(inflightByDb, db);
+    let pending = inflight.get(key);
+    if (!pending) {
+      pending = (async () => {
+        let lastErr = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const res = await fn();
+            const body = await res.text();
+            const headers = [...res.headers.entries()];
+            if (res.status === 200 && allowEdgeCache && effectiveTtlMs > 0 && !bypass) {
+              const hasCc = headers.some(([k]) => k.toLowerCase() === 'cache-control');
+              if (!hasCc) {
+                headers.push(['Cache-Control', `public, max-age=${ttlSec}, stale-while-revalidate=${ttlSec * 2}`]);
+              }
+            }
+            return { body, status: res.status, headers };
+          } catch (err) {
+            lastErr = err;
+            const msg = err instanceof Error ? err.message : String(err || '');
+            const isOverloaded = /overloaded|too many resources|busy|locked/i.test(msg);
+            if (isOverloaded && prevHit && (nowTs - prevHit.storedAt) < staleGraceMs) {
+              return {
+                body: prevHit.body,
+                status: prevHit.status,
+                headers: [...prevHit.headers, ['X-Telemetry-Stale', '1']],
+                staleFallback: true,
+              };
+            }
+            if (attempt === 0 && isOverloaded) {
+              await new Promise((r) => setTimeout(r, 350));
+              continue;
+            }
+            throw err;
+          }
+        }
+        throw lastErr;
+      })().finally(() => {
+        if (inflight.get(key) === pending) inflight.delete(key);
+      });
+      inflight.set(key, pending);
+    }
+
+    const entry = await pending;
+    if (entry.status === 200 && effectiveTtlMs > 0 && !entry.staleFallback) {
+      if (memMap.size >= 64) {
+        const oldestKey = memMap.keys().next().value;
+        if (oldestKey !== undefined) memMap.delete(oldestKey);
+      }
+      memMap.set(key, {
+        body: entry.body,
+        status: entry.status,
+        headers: entry.headers,
+        storedAt: nowTs,
+        expiresAt: nowTs + effectiveTtlMs,
+      });
+      if (allowEdgeCache && !bypass && typeof caches !== 'undefined' && caches?.default) {
+        try {
+          const putPromise = caches.default.put(
+            request,
+            new Response(entry.body, { status: entry.status, headers: entry.headers })
+          );
+          if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putPromise);
+        } catch { /* ignore edge cache write error */ }
+      }
+    }
+    return new Response(entry.body, { status: entry.status, headers: entry.headers });
+  };
+
   return {
-    async fetch(request, env = {}) {
+    async fetch(request, env = {}, ctx = null) {
       if (request.method === 'OPTIONS') {
         return new Response(null, { status: 204, headers: CORS_HEADERS });
       }
@@ -961,19 +963,26 @@ export function createWorkerHandler({ now: nowFn } = {}) {
         }
 
         if (isGetOrHead && path === '/api/summary') {
-          return finalize(await handleSummary(url, db, now));
+          return finalize(await serveCachedGet(request, url, db, ctx, `summary:${url.search}`, () => handleSummary(url, db, now)));
         }
 
         if (isGetOrHead && (path === '/api/episodes' || path === '/reports')) {
-          return finalize(await handleEpisodesList(url, db, now, path === '/reports'));
+          return finalize(await serveCachedGet(
+            request,
+            url,
+            db,
+            ctx,
+            `${path}:${url.search}`,
+            () => handleEpisodesList(url, db, now, path === '/reports')
+          ));
         }
 
         if (isGetOrHead && path === '/api/swipes') {
-          return finalize(await handleSwipes(url, db, now));
+          return finalize(await serveCachedGet(request, url, db, ctx, `swipes:${url.search}`, () => handleSwipes(url, db, now)));
         }
 
         if (isGetOrHead && path === '/api/swipes/corpus') {
-          return finalize(await handleSwipeCorpus(url, db, now));
+          return finalize(await serveCachedGet(request, url, db, ctx, `corpus:${url.search}`, () => handleSwipeCorpus(url, db, now)));
         }
 
         if (isGetOrHead && path.startsWith('/api/episodes/')) {
@@ -986,20 +995,40 @@ export function createWorkerHandler({ now: nowFn } = {}) {
         }
 
         if (isGetOrHead && (path === '/agent.json' || path === '/api/agent')) {
-          return finalize(await handleAgentReport(url, db, now, false));
+          return finalize(await serveCachedGet(
+            request,
+            url,
+            db,
+            ctx,
+            `agentj:${url.host}${url.search}`,
+            () => handleAgentReport(url, db, now, false),
+            { allowEdgeCache: false, effectiveTtlMs: agentTtlMs }
+          ));
         }
 
         if (isGetOrHead && (path === '/agent.md' || path === '/llms.txt')) {
-          return finalize(await handleAgentReport(url, db, now, true));
+          return finalize(await serveCachedGet(
+            request,
+            url,
+            db,
+            ctx,
+            `agentm:${url.host}${url.search}`,
+            () => handleAgentReport(url, db, now, true),
+            { allowEdgeCache: false, effectiveTtlMs: agentTtlMs }
+          ));
         }
 
         if (request.method === 'PATCH' && path.startsWith('/api/devices/')) {
           const devIdPart = path.slice('/api/devices/'.length);
-          return await handlePatchDevice(devIdPart, request, db);
+          const res = await handlePatchDevice(devIdPart, request, db);
+          clearDbCache(db);
+          return res;
         }
 
         if (request.method === 'DELETE' && path === '/api/episodes') {
-          return await handleDeleteEpisodes(url, db);
+          const res = await handleDeleteEpisodes(url, db);
+          clearDbCache(db);
+          return res;
         }
 
         if (env?.ASSETS && typeof env.ASSETS.fetch === 'function') {

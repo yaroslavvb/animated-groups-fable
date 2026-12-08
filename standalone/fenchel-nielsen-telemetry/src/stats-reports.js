@@ -134,7 +134,7 @@ function accumulateSlot(slot, row, ep) {
   if (Number(row.ts) > slot.lastTs) slot.lastTs = Number(row.ts);
 
   // Pick the most representative worst episode as the sample for 1-click replay
-  const score = (Number(row.skips || 0) * 1000) + ((ep.pops || 0) * 800) + ((ep.anomalyCount || 0) * 700) + ((ep.ghostMax || 0) >= 0.70 ? 500 : 0) + ((ep.tierChanges || 0) * 200) + delay + (ep.trace.length ? 50 : 0);
+  const score = (Number(row.skips || 0) * 1000) + ((ep.pops || 0) * 800) + ((ep.anomalyCount || 0) * 700) + ((ep.ghostMax || 0) >= 0.70 ? 500 : 0) + ((ep.tierChanges || 0) * 200) + delay + ((ep.trace.length || row.has_trace) ? 50 : 0);
   if (slot.sampleEpisodeId === null || score > slot._bestScore) {
     slot._bestScore = score;
     slot.sampleEpisodeId = Number(row.id);
@@ -300,11 +300,21 @@ function buildTimelineBuckets({ window, windowStartTs, windowEndTs, bucketFrom, 
     bucketCount = 12;
   } else if (windowStartTs !== null) {
     startTs = windowStartTs;
-    endTs = Math.max(windowEndTs, ...episodeRows.map((r) => Number(r.ts) + 1));
+    let maxEnd = windowEndTs;
+    for (const r of episodeRows) {
+      const t1 = Number(r.ts) + 1;
+      if (t1 > maxEnd) maxEnd = t1;
+    }
+    endTs = maxEnd;
     bucketCount = window === '1h' ? 20 : window === '24h' ? 24 : window === '7d' ? 28 : 30;
   } else {
-    const minTs = Math.min(...episodeRows.map((r) => Number(r.ts)));
-    const maxTs = Math.max(...episodeRows.map((r) => Number(r.ts)));
+    let minTs = Infinity;
+    let maxTs = -Infinity;
+    for (const r of episodeRows) {
+      const t = Number(r.ts);
+      if (t < minTs) minTs = t;
+      if (t > maxTs) maxTs = t;
+    }
     startTs = minTs;
     endTs = Math.max(maxTs + 1, minTs + 60000);
     bucketCount = 24;
@@ -444,8 +454,10 @@ export function buildSummary({
   const gpuHotspotsMap = new Map();
   const byBuildMap = new Map();
 
+  const decodedByRow = new Map();
   for (const row of episodeRows) {
     const ep = rowToEpisode(row, deviceMap);
+    decodedByRow.set(row, ep);
     totalEpisodes += 1;
     if (ep.skips > 0) skippedEpisodes += 1;
     else smoothEpisodes += 1;
@@ -719,7 +731,7 @@ export function buildSummary({
       dg = createAggSlot({ deviceId: row.device_id });
       devWindowAgg.set(row.device_id, dg);
     }
-    const ep = rowToEpisode(row, deviceMap);
+    const ep = decodedByRow.get(row) || rowToEpisode(row, deviceMap);
     accumulateSlot(dg, row, ep);
   }
 
@@ -1257,6 +1269,15 @@ export function buildAgentReport({
       b.lastTs - a.lastTs
   );
 
+  const formattedCache = new Map();
+  const fmtEp = (ep) => {
+    const key = ep && ep.id !== undefined ? ep.id : null;
+    if (key !== null && formattedCache.has(key)) return formattedCache.get(key);
+    const out = formatAgentEpisode(ep, cleanBase);
+    if (key !== null) formattedCache.set(key, out);
+    return out;
+  };
+
   return {
     schemaVersion: '4.0',
     generatedAt: new Date(now).toISOString(),
@@ -1490,12 +1511,12 @@ export function buildAgentReport({
     skipBreakdown: summary.skipBreakdown || k.skipBreakdown || emptySkipBreakdown(),
     gpuHotspots: (summary.gpuHotspots || []).slice(0, topN),
     byBuildId: summary.byBuildId || [],
-    worstEpisodes: worstEpisodes.slice(0, topN).map((ep) => formatAgentEpisode(ep, cleanBase)),
-    recentSkippedEpisodes: recentSkippedEpisodes.slice(0, recentN).map((ep) => formatAgentEpisode(ep, cleanBase)),
-    worstPoppedEpisodes: worstPoppedEpisodes.slice(0, topN).map((ep) => formatAgentEpisode(ep, cleanBase)),
-    worstGhostEpisodes: worstGhostEpisodes.slice(0, topN).map((ep) => formatAgentEpisode(ep, cleanBase)),
-    recentAnomalyEpisodes: recentAnomalyEpisodes.slice(0, recentN).map((ep) => formatAgentEpisode(ep, cleanBase)),
-    recentIssueEpisodes: recentIssueEpisodes.slice(0, recentN).map((ep) => formatAgentEpisode(ep, cleanBase)),
+    worstEpisodes: worstEpisodes.slice(0, topN).map(fmtEp),
+    recentSkippedEpisodes: recentSkippedEpisodes.slice(0, recentN).map(fmtEp),
+    worstPoppedEpisodes: worstPoppedEpisodes.slice(0, topN).map(fmtEp),
+    worstGhostEpisodes: worstGhostEpisodes.slice(0, topN).map(fmtEp),
+    recentAnomalyEpisodes: recentAnomalyEpisodes.slice(0, recentN).map(fmtEp),
+    recentIssueEpisodes: recentIssueEpisodes.slice(0, recentN).map(fmtEp),
     ...(swipesReport ? { swipesSummary: swipesReport } : {}),
     ...(swipeCorpus ? { swipeCorpus } : {}),
   };

@@ -1166,8 +1166,8 @@
       </div>
 
       <div class="header-actions">
-        <button id="auto-refresh-btn" class="btn" type="button" data-active="true" title="Toggle 15s auto-refresh">
-          ⟳ Auto 15s
+        <button id="auto-refresh-btn" class="btn" type="button" data-active="true" title="Toggle 30s auto-refresh">
+          ⟳ Auto 30s
         </button>
         <button id="refresh-now-btn" class="btn" type="button" title="Refresh now">↻ Refresh</button>
         <button id="theme-btn" class="btn" type="button" title="Toggle dark/light theme">◐ Light</button>
@@ -1455,7 +1455,7 @@
       bucketTo: null,
       session: '',
       sort: 'ts',
-      limit: 100,
+      limit: 50,
       offset: 0,
       tab: 'hotspots',
       autoRefresh: true,
@@ -1710,27 +1710,47 @@
         if (state.sort) p.set('sort', state.sort);
         p.set('limit', String(state.limit));
         p.set('offset', String(state.offset));
+        p.set('compact', '1');
       }
       return p;
     }
 
     async function apiFetch(path, opts = {}) {
       const url = `${API_BASE}${path}`;
-      const res = await fetch(url, opts);
-      if (!res.ok) {
+      const isGet = !opts.method || String(opts.method).toUpperCase() === 'GET';
+      const maxAttempts = isGet ? 2 : 1;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const res = await fetch(url, opts);
+        if (res.ok) {
+          const ct = res.headers.get('content-type') || '';
+          if (ct.includes('application/json')) return res.json();
+          return res.text();
+        }
+        if (attempt < maxAttempts && (res.status === 502 || res.status === 503 || res.status === 504)) {
+          await new Promise((r) => setTimeout(r, 450));
+          continue;
+        }
         const txt = await res.text().catch(() => '');
-        throw new Error(`HTTP ${res.status} ${txt.slice(0, 120)}`);
+        const cleanTxt = /^\s*(<!doctype|<html\b)/i.test(txt)
+          ? '(server temporarily unavailable)'
+          : txt.replace(/\s+/g, ' ').trim().slice(0, 120);
+        throw new Error(`HTTP ${res.status}${cleanTxt ? ' ' + cleanTxt : ''}`);
       }
-      const ct = res.headers.get('content-type') || '';
-      if (ct.includes('application/json')) return res.json();
-      return res.text();
     }
 
     let loadSeq = 0;
-    async function refreshAll() {
+    let refreshInFlight = false;
+    async function refreshAll({ fresh = false } = {}) {
       const seq = ++loadSeq;
-      const sumQs = buildFilterParams(false).toString();
-      const epQs = buildFilterParams(true).toString();
+      refreshInFlight = true;
+      const sumParams = buildFilterParams(false);
+      const epParams = buildFilterParams(true);
+      if (fresh) {
+        sumParams.set('_fresh', '1');
+        epParams.set('_fresh', '1');
+      }
+      const sumQs = sumParams.toString();
+      const epQs = epParams.toString();
       try {
         const [summary, episodesRes, swipesRes, swipeCorpus] = await Promise.all([
           apiFetch(`/api/summary?${sumQs}`),
@@ -1749,6 +1769,8 @@
       } catch (err) {
         if (seq !== loadSeq) return;
         setConnState('error', `Error: ${err.message}`);
+      } finally {
+        if (seq === loadSeq) refreshInFlight = false;
       }
     }
 
@@ -2161,7 +2183,7 @@
       const totalOps = num(state.episodesRes?.total, episodes.length);
       const sessions = Array.isArray(s.sessions) ? s.sessions : [];
 
-      $('tab-count-hotspots').textContent = fmtNum(byCombo.length);
+      $('tab-count-hotspots').textContent = fmtNum(s.totalCombos ?? byCombo.length);
       $('tab-count-operations').textContent = fmtNum(totalOps);
       $('tab-count-swipes').textContent = fmtNum(state.swipesRes?.totalSwipes ?? state.swipesRes?.total ?? 0);
       $('tab-count-sessions').textContent = fmtNum(sessions.length);
@@ -3153,7 +3175,7 @@
       });
       state.editingDeviceId = null;
       showToast(`Device renamed to "${clean || deviceId}"`);
-      await refreshAll();
+      await refreshAll({ fresh: true });
     }
 
     function openClearModal() {
@@ -3196,7 +3218,7 @@
         closeClearModal();
         showToast('Telemetry cleared');
         if (selected === 'device') state.device = '';
-        await refreshAll();
+        await refreshAll({ fresh: true });
       } catch (err) {
         showToast(`Clear failed: ${err.message}`);
       }
@@ -3221,10 +3243,10 @@
       $('auto-refresh-btn').addEventListener('click', () => {
         state.autoRefresh = !state.autoRefresh;
         $('auto-refresh-btn').dataset.active = String(state.autoRefresh);
-        $('auto-refresh-btn').textContent = state.autoRefresh ? '⟳ Auto 15s' : '⏸ Paused';
+        $('auto-refresh-btn').textContent = state.autoRefresh ? '⟳ Auto 30s' : '⏸ Paused';
       });
 
-      $('refresh-now-btn').addEventListener('click', () => refreshAll());
+      $('refresh-now-btn').addEventListener('click', () => refreshAll({ fresh: true }));
 
       $('copy-brief-btn').addEventListener('click', async () => {
         try {
@@ -3519,8 +3541,8 @@
     bindEvents();
     refreshAll();
     setInterval(() => {
-      if (state.autoRefresh && !document.hidden) refreshAll();
-    }, 15000);
+      if (state.autoRefresh && !document.hidden && !refreshInFlight) refreshAll();
+    }, 30000);
   })();
   </script>
 </body>

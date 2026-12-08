@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 import { createWorkerHandler } from '../src/worker.js';
+import { buildSummary, buildSwipeCorpus, buildSwipesReport } from '../src/stats.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_SQL = fs.readFileSync(path.join(__dirname, '..', 'schema.sql'), 'utf8');
@@ -1447,4 +1448,446 @@ test('buildId filtering, skipBreakdown, gpuHotspots, byBuildId comparisons, and 
   assert.match(agentMd, /Skip Breakdown:/);
   assert.match(agentMd, /## By Build SHA/);
   assert.match(agentMd, /## Top GPU Hotspots/);
+});
+
+test('?days=2 filters /api/agent and /api/summary cleanly while hydrating trace and skipEvents on sampled episodes', async () => {
+  const { worker, env, now } = makeTestEnv(1796600000000);
+  const oldTs = now - 3 * 86400000;
+  const recentTs = now - 6 * 3600000;
+
+  const ingest = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'sess-days',
+      deviceId: 'dev-days',
+      buildId: 'daysbuild',
+      episodes: [
+        {
+          ts: oldTs,
+          durationMs: 1000,
+          sig: '2222',
+          print: 'jets',
+          chart: 'flat',
+          frames: 60,
+          skips: 2,
+          fps: 58,
+          hz: 60,
+        },
+        {
+          ts: recentTs,
+          durationMs: 1200,
+          sig: '*642',
+          print: 'jets',
+          chart: 'disc',
+          frames: 72,
+          skips: 3,
+          fps: 56,
+          hz: 60,
+          skipEvents: [{ tRelMs: 120, kinds: ['gpu'], refreshes: 1, gpuMs: 19.4 }],
+          trace: [
+            { op: 'drag', t: 100, dt: 200, x0: 0.4, y0: 0.5, x1: 0.7, y1: 0.4, ptr: 'touch' },
+            { op: 'play', t: 400, dt: 500 },
+          ],
+        },
+      ],
+    }),
+  });
+  assert.equal(ingest.status, 200);
+
+  const sum2d = await (await callApi(worker, env, '/api/summary?days=2')).json();
+  assert.equal(sum2d.window, '2d');
+  assert.equal(sum2d.kpis.totalEpisodes, 1);
+  assert.equal(sum2d.kpis.totalSkips, 3);
+
+  const agent2d = await (await callApi(worker, env, '/api/agent?days=2')).json();
+  assert.equal(agent2d.filters.window, '2d');
+  assert.equal(agent2d.kpis.totalEpisodes, 1);
+  assert.equal(agent2d.worstEpisodes.length, 1);
+  assert.equal(agent2d.worstEpisodes[0].view.sig, '*642');
+  assert.equal(agent2d.worstEpisodes[0].skipEvents.length, 1);
+  assert.equal(agent2d.worstEpisodes[0].skipEvents[0].kinds[0], 'gpu');
+  assert.equal(agent2d.worstEpisodes[0].trace.length, 2);
+});
+
+test('SQL pushdown matches JS reference aggregation across summary, swipes, corpus, compact episodes, and coalescing', async () => {
+  const now = 1796600000000;
+  const { sqlite, worker, env } = makeTestEnv(now);
+
+  const ingest = await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      episodes: [
+        {
+          ts: now - 3600_000,
+          sessionId: 'ses_p1',
+          deviceId: 'dev_px',
+          deviceName: 'Pixel 10',
+          host: 'github-pages',
+          app: 'cut',
+          buildId: 'sha_a',
+          sig: '3333',
+          kind: 'H',
+          print: 'jets',
+          chart: 'disc',
+          mode: 'pan',
+          frames: 180,
+          skips: 4,
+          pops: 2,
+          popReadbacks: 12,
+          maxPopScore: 0.42,
+          tierChanges: 1,
+          fidGrade: 'soft',
+          fidWorstGrade: 'blurry',
+          fidPpt: 2.1,
+          fidWorstPpt: 2.9,
+          ghostMax: 0.78,
+          ghostGrade: 'severe',
+          ghostStepPx: 14.2,
+          edgeSharpness: 0.08,
+          centerBlurRatio: 0.41,
+          blankFrames: 1,
+          fps: 54.5,
+          hz: 120,
+          handoverMaxMs: 12.4,
+          frameWorkMaxMs: 18.2,
+          intervalWorstMs: 33.4,
+          maxShownLateMs: 24.5,
+          actions: ['drag', 'zoom'],
+          causes: { 'shown-held': 3, screen: 1 },
+          slowNotes: ['fluid.render 9.1 ms', 'script late 4.2 ms'],
+          topStages: [{ name: 'fluid.render', ms: 9.1 }, { name: 'fluid.advect', ms: 4.2 }],
+          popEvents: [{ tRelMs: 300, kind: 'visual-jump', score: 0.42 }],
+          anomalies: [{ tRelMs: 400, kind: 'drag-cadence-jerk', severity: 'medium', cv: 1.1 }],
+          skipEvents: [{ tRelMs: 200, kinds: ['held'], shownMs: 24.5 }],
+          trace: [{ op: 'drag', t: 50, dt: 120, x0: 0.3, y0: 0.7, x1: 0.6, y1: 0.3, flick: true, ptr: 'touch' }],
+          diagnostics: {
+            gpuMetrics: { gpuMsP50: 6.5, gpuMsP95: 13.4, gpuMsMax: 16.2, fboPassesMax: 36, drawCallsMax: 52, simRes: 192, dyeRes: 512, compilesInEpisode: 1, fboAllocsInEpisode: 2, renderW: 900, renderH: 1600 },
+          },
+          swipes: [
+            { op: 'drag', target: 'pattern', t: 50, dt: 80, coastMs: 350, x0: 0.3, y0: 0.7, x1: 0.6, y1: 0.3, dist: 0.5, pathLen: 0.52, straightness: 0.96, angleDeg: 307, dir: 'diag', flick: true, ptr: 'touch', vMean: 6.25, vRelease: 4.1, vPeakPx: 2200, stepMaxPx: 38, frames: 25, skips: 2, pops: 1, ghostMax: 0.5, firstFrameMs: 1.8, handedMaxMs: 8.2, surrogate: true },
+            { op: 'drag', target: 'pattern', t: 600, dt: 140, coastMs: 200, x0: 0.5, y0: 0.8, x1: 0.5, y1: 0.4, dist: 0.4, pathLen: 0.41, straightness: 0.98, angleDeg: 270, dir: 'vert', flick: true, ptr: 'touch', vMean: 2.86, vRelease: 2.1, vPeakPx: 1500, stepMaxPx: 24, frames: 20, skips: 1, pops: 0, ghostMax: 0.2, firstFrameMs: 2.4, handedMaxMs: 4.1, surrogate: false },
+          ],
+        },
+        {
+          ts: now - 1800_000,
+          sessionId: 'ses_p1',
+          deviceId: 'dev_px',
+          deviceName: 'Pixel 10',
+          host: 'github-pages',
+          app: 'cut',
+          buildId: 'sha_b',
+          sig: '*432',
+          kind: 'S',
+          print: 'kagome',
+          chart: 'globe',
+          frames: 240,
+          skips: 0,
+          fps: 60,
+          hz: 120,
+          actions: [],
+          playing: true,
+          diagnostics: {
+            skipBreakdown: { cpuJs: 2, shaderCompile: 1, fboAlloc: 0, gpuBackpressure: 3, inputCadence: 0, displayExternal: 1 },
+          },
+          swipes: [
+            { op: 'drag', target: 'surface', t: 100, dt: 220, coastMs: 0, x0: 0.2, y0: 0.5, x1: 0.7, y1: 0.5, dist: 0.5, pathLen: 0.5, straightness: 1, angleDeg: 0, dir: 'horiz', flick: false, ptr: 'mouse', vMean: 2.27, vRelease: 0.5, vPeakPx: 900, stepMaxPx: 14, frames: 15, skips: 0, pops: 0, ghostMax: 0.1, firstFrameMs: 1.2, handedMaxMs: 1.5, surrogate: false },
+          ],
+        },
+        {
+          ts: now - 600_000,
+          sessionId: 'ses_m5',
+          deviceId: 'dev_m5',
+          deviceName: 'Mac M5',
+          host: 'spacesheep',
+          app: 'cut',
+          buildId: 'sha_b',
+          sig: '3333',
+          kind: 'H',
+          print: 'jets',
+          chart: 'disc',
+          frames: 300,
+          skips: 1,
+          fps: 59.8,
+          hz: 60,
+          handoverMaxMs: 6.8,
+          actions: ['play'],
+        },
+      ],
+    }),
+  });
+  assert.equal(ingest.status, 200);
+
+  // Compare SQL-backed /api/summary against JS reference buildSummary
+  const epRows = sqlite.prepare('SELECT * FROM episodes ORDER BY ts ASC, id ASC').all();
+  const devRows = sqlite.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all();
+  const swRows = sqlite.prepare('SELECT * FROM swipes ORDER BY ts DESC, id DESC').all();
+
+  const refSummary = buildSummary({
+    window: '7d',
+    windowStartTs: now - 7 * 86400000,
+    windowEndTs: now,
+    episodeRows: epRows,
+    noDeviceEpisodeRows: epRows,
+    noBuildEpisodeRows: epRows,
+    deviceRows: devRows,
+  });
+
+  // Concurrent coalesced GETs all succeed with exact parity
+  const [sRes1, sRes2] = await Promise.all([
+    callApi(worker, env, '/api/summary?window=7d'),
+    callApi(worker, env, '/api/summary?window=7d'),
+  ]);
+  assert.equal(sRes1.status, 200);
+  assert.equal(sRes2.status, 200);
+  const sqlSummary = await sRes1.json();
+  const sqlSummary2 = await sRes2.json();
+  assert.deepEqual(sqlSummary, sqlSummary2);
+
+  assert.deepEqual(sqlSummary.kpis, refSummary.kpis);
+  assert.deepEqual(sqlSummary.skipBreakdown, refSummary.skipBreakdown);
+  assert.deepEqual(sqlSummary.byBuildId, refSummary.byBuildId);
+  assert.deepEqual(sqlSummary.availableBuilds, refSummary.availableBuilds);
+  assert.deepEqual(sqlSummary.gpuHotspots, refSummary.gpuHotspots);
+  assert.deepEqual(sqlSummary.timeline, refSummary.timeline);
+  assert.deepEqual(sqlSummary.byAction, refSummary.byAction);
+  assert.deepEqual(sqlSummary.byPrint, refSummary.byPrint);
+  assert.deepEqual(sqlSummary.byOrbifold, refSummary.byOrbifold);
+  assert.deepEqual(sqlSummary.devices, refSummary.devices);
+  assert.deepEqual(sqlSummary.sessions, refSummary.sessions);
+  assert.equal(sqlSummary.byCombo.length, refSummary.byCombo.length);
+  for (let i = 0; i < refSummary.byCombo.length; i++) {
+    assert.deepEqual(sqlSummary.byCombo[i], refSummary.byCombo[i]);
+  }
+
+  // Compare SQL-backed /api/swipes & /api/swipes/corpus against JS references (including ?sort=vpeak)
+  const refSwipes = buildSwipesReport(swRows, devRows, { limit: 50 });
+  const refCorpus = buildSwipeCorpus(swRows, devRows, { maxTemplates: 12, maxCombos: 10 });
+  const sqlSwipes = await (await callApi(worker, env, '/api/swipes?window=7d&sort=vpeak')).json();
+  const sqlCorpus = await (await callApi(worker, env, '/api/swipes/corpus?window=7d')).json();
+  assert.deepEqual(sqlSwipes.quantiles, refSwipes.quantiles);
+  assert.deepEqual(sqlSwipes.byDir, refSwipes.byDir);
+  assert.deepEqual(sqlSwipes.byPtr, refSwipes.byPtr);
+  assert.deepEqual(sqlSwipes.byTarget, refSwipes.byTarget);
+  assert.deepEqual(sqlCorpus.summary, refCorpus.summary);
+  const sortArch = (arr) => [...arr].sort((a, b) => b.count - a.count || `${a.ptr}|${a.dir}|${a.flick}`.localeCompare(`${b.ptr}|${b.dir}|${b.flick}`));
+  assert.deepEqual(sortArch(sqlCorpus.archetypes), sortArch(refCorpus.archetypes));
+
+  // Verify ?compact=1 omits heavy detail blobs while keeping dashboard fields
+  const compactRes = await (await callApi(worker, env, '/api/episodes?compact=1&limit=10')).json();
+  assert.equal(compactRes.total, 3);
+  const pxEp = compactRes.episodes.find((e) => e.deviceId === 'dev_px' && e.skips === 4);
+  assert.ok(pxEp);
+  assert.equal(pxEp.gpuMetrics.gpuMsP95, 13.4);
+  assert.equal(pxEp.anomalies.length, 1);
+  assert.equal(pxEp.skipEvents, undefined);
+  assert.equal(pxEp.trace, undefined);
+  assert.equal(pxEp.fidelity, undefined);
+});
+
+test('3,000-episode + 3,000-swipe scale test: zero truncation and sub-10ms Worker JS CPU per request', async () => {
+  const now = 1796600000000;
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+
+  // Populate 3,000 episodes and 3,000 swipes with realistic multi-KB JSON blobs
+  sqlite.exec('BEGIN');
+  const insDev = sqlite.prepare(`
+    INSERT INTO devices (device_id, auto_name, device_class, os, browser, gpu, vp, dpr, first_seen, last_seen, episode_count, total_skips, total_pops)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  for (let d = 0; d < 10; d++) {
+    insDev.run(`dev_${d}`, `Device ${d}`, d < 5 ? 'mobile_mid' : 'desktop', 'Android 17', 'Chrome 158', 'Mali-G715', '448x875', 2.25, now - 86400000, now, 300, 300, 30);
+  }
+  const bigSkipEvents = JSON.stringify(Array.from({ length: 12 }, (_, i) => ({
+    tRelMs: i * 100, kinds: ['shown-held'], shownMs: 18.5, clockMs: 33.3, cause: 'shown-held', stage: 'fluid.render',
+  })));
+  const bigTrace = JSON.stringify(Array.from({ length: 12 }, (_, i) => ({
+    op: 'drag', t: i * 200, dt: 90, x0: 0.3, y0: 0.7, x1: 0.6, y1: 0.3, flick: true, ptr: 'touch',
+  })));
+  const insEp = sqlite.prepare(`
+    INSERT INTO episodes (
+      ts, received_at, episode_start_ts, duration_ms, session_id, device_id, device_name,
+      host, app, build_id, reason, sig, kind, print, chart, mode,
+      frames, skips, pops, tier_changes, max_pop_score, fid_grade, fid_worst_grade,
+      fps, hz, handover_max_ms, frame_work_max_ms, interval_worst_ms, max_shown_late_ms,
+      primary_action, actions_json, causes_json, slow_notes_json, top_stages_json,
+      skip_events_json, pop_events_json, diagnostics_json, trace_json, device_json,
+      ghost_max, anomaly_count, anomalies_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const insSw = sqlite.prepare(`
+    INSERT INTO swipes (
+      episode_id, ts, device_id, sig, kind, print, chart, mode, op, target,
+      dt_ms, coast_ms, x0, y0, x1, y1, dist, path_len, straightness, angle_deg, dir,
+      flick, ptr, fingers, v_mean, v_release, v_peak_px, step_max_px, frames, skips, pops, handed_max_ms, surrogate
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'drag', 'pattern', ?, ?, 0.4, 0.7, 0.5, 0.3, ?, ?, 0.95, 270, ?, ?, 'touch', 1, ?, ?, ?, ?, 30, ?, 0, ?, 1)
+  `);
+  const sigs = ['3333', '*432', '24∞', '*237', '2222', '*642'];
+  const prints = ['jets', 'kagome', 'chain', 'pebbles'];
+  const charts = ['disc', 'uhp', 'globe'];
+  const dirs = ['vert', 'diag', 'horiz'];
+  for (let i = 0; i < 3000; i++) {
+    const ts = now - (3000 - i) * 10000;
+    const skips = i % 3 === 0 ? 3 : 0;
+    const pops = i % 10 === 0 ? 1 : 0;
+    const diag = i % 5 === 0
+      ? JSON.stringify({ skipBreakdown: { cpuJs: 1, shaderCompile: 0, fboAlloc: 0, gpuBackpressure: 2, inputCadence: 0, displayExternal: 0 }, gpuMetrics: { gpuMsP50: 5.1, gpuMsP95: 11.2, gpuMsMax: 14.5, fboPassesMax: 27, drawCallsMax: 44 } })
+      : '{}';
+    const info = insEp.run(
+      ts, ts, ts - 1500, 1500, `ses_${i % 40}`, `dev_${i % 10}`, `Device ${i % 10}`,
+      'github-pages', 'cut', i < 1500 ? 'build_old' : 'build_new', 'burst',
+      sigs[i % sigs.length], 'H', prints[i % prints.length], charts[i % charts.length], 'pan',
+      120, skips, pops, i % 15 === 0 ? 1 : 0, pops ? 0.31 : 0.05, 'sharp', i % 7 === 0 ? 'blurry' : 'sharp',
+      59.2, 120, 4.1 + (i % 9), 6.2 + (i % 7), 16.7 + (skips ? 16.7 : 0), skips ? 14.2 : 1.1,
+      i % 2 === 0 ? 'drag' : 'play', i % 2 === 0 ? '["drag"]' : '["play"]',
+      skips ? '{"shown-held":3}' : '{}', skips ? '["fluid.render 4.1 ms"]' : '[]',
+      '[{"name":"fluid.render","ms":4.1},{"name":"fluid.advect","ms":2.3}]',
+      bigSkipEvents, pops ? '[{"kind":"visual-jump","score":0.31}]' : '[]', diag, bigTrace,
+      '{"os":"Android 17","browser":"Chrome 158","gpu":"Mali-G715"}',
+      i % 12 === 0 ? 0.82 : 0.1, i % 20 === 0 ? 1 : 0,
+      i % 20 === 0 ? '[{"kind":"severe-ghosting"}]' : '[]'
+    );
+    insSw.run(
+      Number(info.lastInsertRowid), ts, `dev_${i % 10}`, sigs[i % sigs.length], 'H', prints[i % prints.length], charts[i % charts.length], 'pan',
+      70 + (i % 180), 300 + (i % 500), 0.15 + (i % 40) * 0.01, 0.16 + (i % 40) * 0.01,
+      dirs[i % 3], i % 3 === 0 ? 0 : 1, 1.2 + (i % 20) * 0.2, 0.9 + (i % 15) * 0.15,
+      1200 + (i % 1500), 18 + (i % 25), skips ? 1 : 0, 2.5 + (i % 12)
+    );
+  }
+  sqlite.exec('COMMIT');
+
+  // Instrument D1 adapter to separate SQLite time (runs remotely in D1) from Worker JS time
+  let sqlMs = 0;
+  const baseDb = createD1Adapter(sqlite);
+  const timedDb = {
+    prepare(sql) {
+      const wrap = (stmt) => ({
+        bind(...args) { return wrap(stmt.bind(...args)); },
+        async run() { const t0 = performance.now(); const r = await stmt.run(); sqlMs += performance.now() - t0; return r; },
+        async first(col) { const t0 = performance.now(); const r = await stmt.first(col); sqlMs += performance.now() - t0; return r; },
+        async all() { const t0 = performance.now(); const r = await stmt.all(); sqlMs += performance.now() - t0; return r; },
+      });
+      return wrap(baseDb.prepare(sql));
+    },
+    batch: baseDb.batch,
+    exec: baseDb.exec,
+  };
+  const worker = createWorkerHandler({ now: () => now });
+  const env = { DB: timedDb };
+
+  // Warmup once so V8 JIT compiles hot functions
+  await callApi(worker, env, '/api/summary?window=7d');
+
+  const measureJs = async (endpoint) => {
+    sqlMs = 0;
+    const t0 = performance.now();
+    const res = await callApi(worker, env, endpoint);
+    const body = await res.text();
+    const totalMs = performance.now() - t0;
+    return { status: res.status, jsMs: totalMs - sqlMs, sqlMs, bytes: body.length, json: endpoint.endsWith('.md') ? null : JSON.parse(body) };
+  };
+
+  const sum = await measureJs('/api/summary?window=7d');
+  assert.equal(sum.status, 200);
+  assert.equal(sum.json.kpis.totalEpisodes, 3000, 'must aggregate all 3,000 rows without truncation');
+  assert.equal(sum.json.kpis.totalSkips, 3000);
+  assert.ok(sum.json.byCombo.length <= 100);
+  assert.ok(sum.bytes < 300_000, `summary payload should stay compact (got ${sum.bytes} bytes)`);
+  assert.ok(sum.jsMs < 15, `summary JS time should stay tiny (got ${sum.jsMs.toFixed(2)} ms)`);
+
+  const eps = await measureJs('/api/episodes?window=7d&limit=100&compact=1');
+  assert.equal(eps.status, 200);
+  assert.equal(eps.json.total, 3000);
+  assert.equal(eps.json.episodes.length, 100);
+  assert.ok(eps.bytes < 200_000, `compact episodes payload should stay small (got ${eps.bytes} bytes)`);
+  assert.ok(eps.jsMs < 10, `compact episodes JS time should stay tiny (got ${eps.jsMs.toFixed(2)} ms)`);
+
+  const sw = await measureJs('/api/swipes?window=7d&limit=50');
+  assert.equal(sw.status, 200);
+  assert.equal(sw.json.total, 3000);
+  assert.equal(sw.json.totalSwipes, 3000);
+  assert.ok(sw.jsMs < 10, `swipes JS time should stay tiny (got ${sw.jsMs.toFixed(2)} ms)`);
+
+  const corp = await measureJs('/api/swipes/corpus?window=7d');
+  assert.equal(corp.status, 200);
+  assert.equal(corp.json.summary.totalSwipes, 3000);
+  assert.ok(corp.jsMs < 10, `swipe corpus JS time should stay tiny (got ${corp.jsMs.toFixed(2)} ms)`);
+
+  const ag = await measureJs('/agent.json?window=7d');
+  assert.equal(ag.status, 200);
+  assert.equal(ag.json.kpis.totalEpisodes, 3000);
+  assert.equal(ag.json.swipesSummary.totalSwipes, 3000);
+  assert.ok(ag.jsMs < 15, `agent.json JS time should stay tiny (got ${ag.jsMs.toFixed(2)} ms)`);
+});
+
+test('TTL cache serves repeat GETs cleanly, invalidates on PATCH/DELETE, and serves stale snapshot on D1 overload', async () => {
+  let fakeNow = 1796600000000;
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+  const baseDb = createD1Adapter(sqlite);
+  let failReads = false;
+  let readQueries = 0;
+  const flakyDb = {
+    prepare(sql) {
+      const wrap = (stmt) => ({
+        bind(...args) { return wrap(stmt.bind(...args)); },
+        async run() { return stmt.run(); },
+        async first(col) {
+          if (failReads && /^\s*(WITH|SELECT)/i.test(sql)) throw new Error('D1_ERROR: D1 DB is overloaded.');
+          readQueries++;
+          return stmt.first(col);
+        },
+        async all() {
+          if (failReads && /^\s*(WITH|SELECT)/i.test(sql)) throw new Error('D1_ERROR: D1 DB is overloaded.');
+          readQueries++;
+          return stmt.all();
+        },
+      });
+      return wrap(baseDb.prepare(sql));
+    },
+    batch: baseDb.batch,
+    exec: baseDb.exec,
+  };
+  const worker = createWorkerHandler({ now: () => fakeNow, cacheTtlMs: 25000 });
+  const env = { DB: flakyDb };
+
+  await callApi(worker, env, '/api/ingest', {
+    method: 'POST',
+    body: JSON.stringify({ ts: fakeNow - 1000, deviceId: 'dev_c', deviceName: 'Orig', skips: 2, frames: 60 }),
+  });
+
+  // First GET populates cache
+  readQueries = 0;
+  const r1 = await callApi(worker, env, '/api/summary?window=7d');
+  assert.equal(r1.status, 200);
+  assert.ok(readQueries > 0);
+  const j1 = await r1.json();
+  assert.equal(j1.kpis.totalEpisodes, 1);
+
+  // Repeat GET within TTL hits cache with 0 DB reads
+  readQueries = 0;
+  const r2 = await callApi(worker, env, '/api/summary?window=7d');
+  assert.equal(r2.status, 200);
+  assert.equal(readQueries, 0);
+
+  // PATCH invalidates cache immediately
+  await callApi(worker, env, '/api/devices/dev_c', {
+    method: 'PATCH',
+    body: JSON.stringify({ alias: 'Renamed Dev' }),
+  });
+  const r3 = await callApi(worker, env, '/api/summary?window=7d');
+  assert.equal(r3.status, 200);
+  const j3 = await r3.json();
+  assert.equal(j3.devices[0].deviceLabel, 'Renamed Dev');
+
+  // After TTL expires, if D1 throws overload, worker serves stale snapshot with X-Telemetry-Stale: 1
+  fakeNow += 30000;
+  failReads = true;
+  const rStale = await callApi(worker, env, '/api/summary?window=7d');
+  assert.equal(rStale.status, 200);
+  assert.equal(rStale.headers.get('x-telemetry-stale'), '1');
+  const jStale = await rStale.json();
+  assert.equal(jStale.devices[0].deviceLabel, 'Renamed Dev');
 });

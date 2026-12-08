@@ -25,6 +25,7 @@ export {
 } from './stats-ingest.js';
 
 export {
+  COMPACT_EPISODE_SELECT,
   GH_BASE_CUT,
   GH_BASE_SIMPLE,
   SPACESHEEP_BASE,
