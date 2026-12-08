@@ -50,7 +50,7 @@
 import { FAMOUS } from './famous-data.js';
 import { sigTextOf as canonicalSigTextOf } from './signature.js';
 import { attachPull } from './sheet-pull.js';
-import { slidePlan, slideFollow, slideGoes, runSlide } from './slide.js';
+import { slidePlan, slideFollow, slideGoes, slideSpan, runSlide } from './slide.js';
 
 /** The showcase: every entry has a card there, opened by #id=<its id>. */
 export const SHOWCASE = 'https://yaroslavvb.github.io/animated-groups-fable/famous-orbifolds.html';
@@ -784,21 +784,32 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   // of their speed along the way. Under a finger the board follows the finger first, and the push begins where the
   // finger let go. The arrows and the keys make the same push. Where less motion is asked for there is none.
   const noMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let sliding = null, slideN = 0, dragX = 0;
-  const blurEl = () => (typeof document !== 'undefined' ? document.getElementById('fn-slide-blur-g') : null);
-  const putAt = (node, x, sigma) => {
-    node.style.transform = x ? `translate3d(${x.toFixed(2)}px, 0, 0)` : '';
-    node.style.filter = sigma > 0 ? 'url(#fn-slide-blur)' : '';
+  let sliding = null, slideN = 0, upN = 0, dragX = 0;
+  // (a push across blurs across, and the push up to the kinds blurs up and down: `up`)
+  const blurEl = (up) => (typeof document !== 'undefined' ? document.getElementById(up ? 'fn-slide-blur-vg' : 'fn-slide-blur-g') : null);
+  const putAt = (node, x, sigma, up = false) => {
+    node.style.transform = x ? (up ? `translate3d(0, ${x.toFixed(2)}px, 0)` : `translate3d(${x.toFixed(2)}px, 0, 0)`) : '';
+    node.style.filter = sigma > 0 ? (up ? 'url(#fn-slide-blur-v)' : 'url(#fn-slide-blur)') : '';
   };
-  const setBlur = (sigma) => { const g = blurEl(); if (g) g.setAttribute('stdDeviation', `${sigma.toFixed(2)} 0`); };
+  const setBlur = (sigma, up = false) => { const g = blurEl(up); if (g) g.setAttribute('stdDeviation', up ? `0 ${sigma.toFixed(2)}` : `${sigma.toFixed(2)} 0`); };
+  /** How far a thing stands from its place by what a finger has moved it: [x, y] px. */
+  const movedBy = (node) => {
+    if (typeof getComputedStyle !== 'function' || typeof DOMMatrixReadOnly !== 'function') return [0, 0];
+    try { const m = new DOMMatrixReadOnly(getComputedStyle(node).transform); return [m.m41 || 0, m.m42 || 0]; } catch { return [0, 0]; }
+  };
   /** A copy of the board as it stands, laid over it: what slides out. Nothing in it can be pressed or read. */
   function ghostOf() {
     if (typeof board.cloneNode !== 'function' || !els.body || typeof board.getBoundingClientRect !== 'function') return null;
-    const g = board.cloneNode(true), b = board.getBoundingClientRect(), o = els.body.getBoundingClientRect();
+    const g = board.cloneNode(true), b = board.getBoundingClientRect(), o = els.body.getBoundingClientRect(), [mx, my] = movedBy(board);
     g.removeAttribute('id'); g.removeAttribute('data-from'); g.classList.add('famous-ghost');
     g.setAttribute('aria-hidden', 'true'); g.inert = true;
     for (const x of g.querySelectorAll('[data-id], [data-tray], [id]')) { x.removeAttribute('data-id'); x.removeAttribute('data-tray'); x.removeAttribute('id'); if ('tabIndex' in x) x.tabIndex = -1; }
-    g.style.left = `${b.left - o.left + els.body.scrollLeft}px`; g.style.top = `${b.top - o.top + els.body.scrollTop}px`; g.style.width = `${b.width}px`;
+    // (the copy stands where the board stood in its room, as it was seen. Without what a finger has moved the board
+    //  by: the push starts from there, and until Mon 7 Dec 2026 the copy had it twice, and jumped that far as the
+    //  finger let go. And scrolled as the board was: the room is at its top again once the next board is laid, and
+    //  until then the copy jumped to its own top with it.)
+    g.style.transform = ''; g.style.transition = ''; g.style.filter = '';
+    g.style.left = `${b.left - mx - o.left}px`; g.style.top = `${b.top - my - o.top}px`; g.style.width = `${b.width}px`;
     return g;
   }
   const endSlide = () => { if (sliding) { const s = sliding; sliding = null; s.cancel(); } };
@@ -829,12 +840,37 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (by && by.disabled) { const other = by === els.prev ? els.next : els.prev; if (other && !other.disabled) { try { other.focus({ preventScroll: true }); } catch { /* no matter */ } } }
     return true;
   }
-  /** A step out: from an open bag to the bags. */
-  function back() {
+  /** Play the push up to the kinds, already rendered: the bag's board (its copy) goes on down from y0 and out, and
+   *  the kinds come in from above, the two a room's height apart all the way (slideSpan), blurred up and down. */
+  function rise(ghost, y0) {
+    const room = els.body && els.body.clientHeight ? els.body.clientHeight : 0;
+    putAt(board, 0, 0);
+    if (!ghost || !room || noMotion()) { if (ghost && ghost.parentNode) ghost.remove(); return; }
+    els.body.appendChild(ghost);
+    const o = els.body.getBoundingClientRect(), span = slideSpan(room, ghost.getBoundingClientRect().top - o.top, board.getBoundingClientRect().bottom - o.top);
+    els.body.dataset.rising = '1';                                           // (nothing of the two makes the room scroll on its way)
+    slideN++; upN++;
+    const run = runSlide({
+      width: span,
+      place: (p, sigma) => { const at2 = slidePlan(y0, -1, span, p); setBlur(sigma, true); putAt(ghost, at2.out, sigma, true); putAt(board, at2.in, sigma, true); },
+      done: () => { if (ghost.parentNode) ghost.remove(); putAt(board, 0, 0); setBlur(0, true); delete els.body.dataset.rising; if (sliding === run) sliding = null; },
+    });
+    sliding = run.running() ? run : null;
+  }
+  /** A step out: from an open bag up to the kinds. His note of Mon 7 Dec 2026, 14:29: "there's a button to go up. I
+   *  should be able to have an animation where I swipe ... down to return to the top card". It is one push, as a step
+   *  to the next kind is: the bag's board goes down and out while the kinds come in from above. y0: how far down a
+   *  finger has the board already (a pull); the key Up and the keyboard begin it from the board's place. */
+  function back(y0 = 0) {
     if (!open || !at) return;
+    endSlide();
+    const from = typeof y0 === 'number' && y0 > 0 ? y0 : 0;
+    const ghost = noMotion() ? null : ghostOf();
     focusOn = at; at = null;
     board.removeAttribute('data-from');
     render();
+    if (ghost) board.dataset.from = 'above';                                 // (a board that comes by a push does not pop)
+    rise(ghost, from);
   }
   function close() {
     if (!open) return;
@@ -852,6 +888,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     if (at && !opens(at)) at = null;
     open = true;
     if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');
+    board.removeAttribute('data-from');                                      // (a board that is opened pops; one that came by a push does not)
     render();
   }
   // The list walked without the sheet (his note of Sun 6 Dec 2026, 12:54: "the arrows left and right should go to
@@ -878,7 +915,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   function go(cat = null) {
     if (!tree) tree = famousTree(read);
     at = cat && opens(cat) ? cat : null;
-    if (open) render();
+    if (open) { board.removeAttribute('data-from'); render(); }
   }
   function press(b) {
     if (b.dataset.open) { if (!b.disabled && opens(b.dataset.open)) { at = b.dataset.open; board.removeAttribute('data-from'); render(); } return; }
@@ -1045,18 +1082,20 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
   // (a finger that pulls the sheet down takes it along; let go far enough down, or with a flick, an open bag goes
   //  up to the kinds, and the kinds' sheet goes away: his note of Sun 6 Dec 2026, 15:59, "swipe down to go up the
   //  category. And then in the next one, swipe down just dismisses it completely". A pull begins on the sheet's head,
-  //  or on the board when it is scrolled to its top, so the board's own scrolling is as it was)
+  //  or on the board when it is scrolled to its top, so the board's own scrolling is as it was.
+  //  In an open bag the finger takes the board, under the head, and not the sheet: let go far enough, the board goes
+  //  on down and out as the kinds come in from above, in one push (back). His note of Mon 7 Dec 2026, 14:29: "an
+  //  animation where I swipe ... down to return to the top card". Until then the whole sheet went down and came up
+  //  again with the kinds on it, as a sheet that is put away and opened.)
   const sheetEl = typeof dlg.querySelector === 'function' ? dlg.querySelector('.famous-sheet') : null;
   const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pull = sheetEl && typeof sheetEl.getBoundingClientRect === 'function' ? attachPull(dlg, sheetEl, {
     free: (t) => !!t.closest('.famous-head') || (!!t.closest('.famous-sheet') && els.body.scrollTop <= 0),
     still: calm,
-    go: () => {
-      if (!at) { close(); return; }
-      back();
-      // (the kinds come up as the sheet does when it opens)
-      if (!calm()) { sheetEl.style.animation = 'none'; void sheetEl.offsetHeight; sheetEl.style.animation = ''; }
-    },
+    el: () => (at ? board : sheetEl),
+    begin: () => { if (at) endSlide(); },
+    hand: (dy) => { if (!at) return false; back(dy); return true; },
+    go: () => { if (at) back(); else close(); },
   }) : null;
   const holdWheel = (ev) => {
     const inBody = ev.target instanceof Element && ev.target.closest('.famous-body');
@@ -1154,7 +1193,7 @@ export function createFamous(els, { read, current = () => '', onChoose, onOpen =
     state: () => ({
       open, level: at ? 1 : 0, cat: at, pull: pull ? pull.state() : null,
       before: beside(-1) ? beside(-1).id : null, after: beside(1) ? beside(1).id : null, from: board.dataset.from || '',
-      slide: { on: !!sliding, n: slideN, drag: dragX, ghosts: els.body && els.body.querySelectorAll ? els.body.querySelectorAll('.famous-ghost').length : 0 },
+      slide: { on: !!sliding, n: slideN, up: upN, drag: dragX, ghosts: els.body && els.body.querySelectorAll ? els.body.querySelectorAll('.famous-ghost').length : 0 },
       cols: laid ? laid.cols : 0,
       key: laid && laid.level === 1 ? laid.key : 0,
       fits: laid && laid.level === 1 ? laid.fits : true,

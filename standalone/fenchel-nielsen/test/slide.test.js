@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SLIDE, slideEase, slidePlan, slideBlur, slideFollow, slideGoes, slideThrough, runSlide } from '../src/slide.js';
+import { SLIDE, slideEase, slidePlan, slideBlur, slideFollow, slideGoes, slideSpan, slideThrough, runSlide } from '../src/slide.js';
 
 test('the push eases from 0 to 1, quick at first, and never back', () => {
   assert.equal(slideEase(0), 0); assert.equal(slideEase(1), 1); assert.equal(slideEase(-1), 0); assert.equal(slideEase(2), 1);
@@ -107,4 +107,33 @@ test('with a stall set, a frame that came late counts for no more than that: not
   for (let i = 0; i < 40 && b.r.running(); i++) b.F.step(16);
   assert.ok(!b.r.running() && b.over() === 1 && b.seen[b.seen.length - 1] === 1);
   assert.equal(SLIDE.stall, 50);
+});
+
+// His note of Mon 7 Dec 2026, 14:29: "an animation where I swipe ... down to return to the top card". The step up to
+// the kinds is a push down a room: the bag's board goes down and out, the kinds come in from above.
+test('a push up or down: the two stand a room apart, and further where one of them is taller than the room or was scrolled', () => {
+  assert.equal(slideSpan(500), 500);
+  assert.equal(slideSpan(500, 120, 400), 500, 'two boards that fit: a room, as two pages one over the other');
+  assert.equal(slideSpan(500, 12, 500), 500);
+  assert.equal(slideSpan(500, -288, 400), 788, 'the one that leaves was scrolled 288 px past the room\'s top: that much further');
+  assert.equal(slideSpan(500, 12, 640), 640, 'the one that comes is taller than the room: its whole height');
+  assert.equal(slideSpan(500, -288, 900), 900);
+  assert.equal(slideSpan(500, -500, 700), 1000);
+});
+
+test('with that span the board that leaves is out of the room at the end, and the one that comes is not in it at the start', () => {
+  for (const [room, outTop, outH, inTop, inH] of [[500, 150, 200, 100, 300], [500, -288, 900, 12, 320], [460, 12, 300, 12, 700], [460, -120, 800, 12, 700], [844, 40, 760, 30, 780]]) {
+    const span = slideSpan(room, outTop, inTop + inH);
+    // (down a room is the push "from above": dir -1, the one that comes stands a span over the one that leaves)
+    const a = slidePlan(0, -1, span, 0), b = slidePlan(0, -1, span, 1);
+    assert.equal(a.out, 0); assert.equal(b.in, 0);
+    assert.ok(outTop + b.out >= room, `the board that leaves ends at or under the room's foot (${outTop + b.out} of ${room})`);
+    assert.ok(inTop + inH + a.in <= 0, `the board that comes begins over the room's top (${inTop + inH + a.in})`);
+    for (const pp of [0.2, 0.5, 0.9]) { const m = slidePlan(0, -1, span, pp); assert.ok(Math.abs(m.out - m.in - span) < 1e-9, 'a span apart all the way'); assert.ok(m.out > 0 && m.in < 0); }
+  }
+  // (from under a finger: the board that leaves begins where the finger has it, and never comes back up)
+  const span = slideSpan(500, 60, 400), y0 = 140;
+  let was = y0;
+  for (let k = 0; k <= 10; k++) { const m = slidePlan(y0, -1, span, k / 10); assert.ok(m.out >= was - 1e-9); was = m.out; }
+  assert.equal(slidePlan(y0, -1, span, 0).out, y0); assert.equal(slidePlan(y0, -1, span, 1).out, span);
 });

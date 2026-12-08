@@ -1,7 +1,7 @@
 // A sheet pulled down by a finger (his notes of Sun 6 Dec 2026, 15:59 and 16:10).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PULL, pullFar, pullMove, pullEnd, pullPace } from '../src/sheet-pull.js';
+import { PULL, pullFar, pullMove, pullEnd, pullPace, attachPull } from '../src/sheet-pull.js';
 
 const s = { x: 200, y: 300, t: 0 };
 
@@ -64,4 +64,115 @@ test('a finger that ends by going up has no pace downward, and a short pull let 
 test('where the last step alone took longer than a tenth of a second, the pace is that step\'s', () => {
   assert.equal(pullPace([{ y: 0, t: 0 }, { y: 30, t: 50 }, { y: 150, t: 250 }]), 120 / 200);
   assert.equal(pullPace([{ y: 0, t: 0 }, { y: 150, t: 400 }]), 150 / 400);
+});
+
+// ---- the sheet's listeners, on things that only look like a page's (his note of Mon 7 Dec 2026, 14:29: in an open bag
+// of the catalog a pull moves the board under the head, and the page plays the push up to the kinds from where the
+// finger left it)
+if (typeof globalThis.Element === 'undefined') globalThis.Element = class Element {};
+const thing = (h = 700) => ({ style: { transform: '', transition: '' }, getBoundingClientRect: () => ({ height: h }) });
+function rig(opts = {}, sheetH = 700) {
+  const on = {}, dlg = { addEventListener: (type, fn) => { (on[type] = on[type] || []).push(fn); } };
+  const sheet = thing(sheetH), target = new globalThis.Element();
+  let now = 0;
+  const pull = attachPull(dlg, sheet, { clock: () => now, ...opts });
+  const fire = (type, x, y, n = 1) => { const t = { clientX: x, clientY: y }, ev = { target, touches: type === 'touchend' ? [] : Array(n).fill(t), changedTouches: [t], cancelable: true, prevented: 0, preventDefault() { this.prevented++; } }; for (const fn of on[type] || []) fn(ev); return ev; };
+  // a finger: down at (200, 300), then to dy in steps 30 ms apart, slowly enough to be no flick
+  const drag = (dy, lift = true) => { now += 1000; fire('touchstart', 200, 300); for (let k = 1; k <= 10; k++) { now += 60; fire('touchmove', 200, 300 + (dy * k) / 10); } if (lift) { now += 400; fire('touchend', 200, 300 + dy); } };
+  return { pull, sheet, fire, drag, tick: (ms) => { now += ms; } };
+}
+const yOf = (el) => { const m = /translateY\(([-\d.]+)px\)/.exec(el.style.transform || ''); return m ? +m[1] : 0; };
+
+test('a pull moves the sheet itself where the page names nothing else, and let go far enough the sheet goes: go() is called once it is out', async () => {
+  let went = 0;
+  const r = rig({ go: () => went++ });
+  r.drag(200, false);
+  assert.equal(yOf(r.sheet), 190, 'the sheet follows the finger, past the 10 px a tap may wander');
+  assert.deepEqual([r.pull.state().pulling, r.pull.state().part, r.pull.state().pulls], [true, false, 1]);
+  r.tick(400); r.fire('touchend', 200, 500);
+  assert.equal(went, 0, 'not before the sheet is out of sight');
+  assert.ok(yOf(r.sheet) > 700 && /transform/.test(r.sheet.style.transition), 'it goes on down, by a transition');
+  await new Promise((res) => setTimeout(res, PULL.ms + 60));
+  assert.equal(went, 1);
+  assert.deepEqual([r.sheet.style.transform, r.sheet.style.transition, r.pull.state().gone, r.pull.state().handed], ['', '', 1, 0]);
+});
+
+test('where the page names a thing on the sheet, that thing follows the finger and the sheet stays', () => {
+  const board = thing(300);
+  let begun = 0;
+  const r = rig({ el: () => board, begin: () => begun++ });
+  r.drag(120, false);
+  assert.equal(yOf(board), 110); assert.equal(r.sheet.style.transform, '');
+  assert.deepEqual([r.pull.state().part, begun], [true, 1], 'begin() is told once, when the pull is one');
+  // let go short of the way: the thing comes back to its place, the sheet was never moved
+  r.tick(400); r.fire('touchend', 200, 345);
+  assert.equal(yOf(board), 0); assert.equal(r.sheet.style.transform, '');
+  assert.equal(r.pull.state().gone, 0);
+});
+
+test('how far is far enough is the sheet\'s measure, whatever is moved: a short board asks for no shorter pull', async () => {
+  // (a sheet of 700 px asks for 154 px; a board of 300 px by itself would ask for 66)
+  assert.equal(pullFar(700), 154); assert.equal(pullFar(300), 66);
+  const board = thing(300);
+  let handed = 0;
+  const r = rig({ el: () => board, hand: () => { handed++; return true; } });
+  r.drag(120);
+  assert.equal(handed, 0, '110 px down is short of 154');
+  assert.equal(r.pull.state().busy, true, 'the board is on its way back to its place');
+  await new Promise((res) => setTimeout(res, PULL.ms + 80));
+  assert.equal(r.pull.state().busy, false);
+  r.drag(180);
+  assert.equal(handed, 1);
+});
+
+test('let go far enough, the page is handed the thing where it stands: no way out is played, go() is not called', async () => {
+  const board = thing(300);
+  const seen = [];
+  let went = 0;
+  const r = rig({ el: () => board, go: () => went++, hand: (dy, el) => { seen.push([dy, el === board, el.style.transform]); return true; } });
+  r.drag(200);
+  assert.deepEqual(seen, [[190, true, 'translateY(190px)']], 'handed once, with how far down the thing stands, still standing there');
+  assert.equal(board.style.transform, 'translateY(190px)', 'the pull leaves it where it is: the page moves it on from there');
+  assert.equal(board.style.transition, '', 'and leaves no transition on it');
+  assert.deepEqual([r.pull.state().pulling, r.pull.state().busy, r.pull.state().gone, r.pull.state().handed], [false, false, 1, 1]);
+  await new Promise((res) => setTimeout(res, PULL.ms + 60));
+  assert.equal(went, 0);
+  assert.equal(board.style.transform, 'translateY(190px)', 'nothing of the pull\'s touches it later');
+  // the next finger is a new pull at once (nothing is busy)
+  r.tick(100); r.drag(60, false);
+  assert.equal(r.pull.state().pulling, true);
+});
+
+test('a page that does not take the thing (hand answers false) has the old way out, and go()', async () => {
+  let went = 0, asked = 0;
+  const r = rig({ go: () => went++, hand: () => { asked++; return false; } });
+  r.drag(200);
+  assert.equal(asked, 1);
+  await new Promise((res) => setTimeout(res, PULL.ms + 60));
+  assert.equal(went, 1);
+  assert.equal(r.pull.state().handed, 0);
+});
+
+test('what is moved is asked as each finger comes down: the board in an open bag, the sheet on the kinds', () => {
+  const board = thing(300);
+  let inBag = true;
+  const r = rig({ el: () => (inBag ? board : null), hand: () => { if (!inBag) return false; inBag = false; return true; } });
+  r.drag(200);                       // in the bag: the board, handed over (the page goes up to the kinds)
+  assert.equal(yOf(board), 190); assert.equal(r.sheet.style.transform, '');
+  board.style.transform = '';        // (the page's push has put it in place)
+  r.tick(500); r.drag(120, false);   // on the kinds: the sheet
+  assert.equal(yOf(r.sheet), 110); assert.equal(board.style.transform, '');
+  assert.equal(r.pull.state().part, false);
+});
+
+test('less motion asked for: the thing is still handed over, and where the page does not take it the sheet goes at once', () => {
+  const board = thing(300);
+  let handed = 0, went = 0;
+  const a = rig({ still: () => true, el: () => board, hand: () => { handed++; return true; }, go: () => went++ });
+  a.drag(200);
+  assert.deepEqual([handed, went], [1, 0]);
+  const b = rig({ still: () => true, go: () => went++ });
+  b.drag(200);
+  assert.equal(went, 1, 'at once: no way out to wait for');
+  assert.equal(b.sheet.style.transform, '');
 });

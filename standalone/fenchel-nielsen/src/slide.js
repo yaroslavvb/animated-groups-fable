@@ -52,6 +52,15 @@ export const slideFollow = (dx, hasNext, P = SLIDE) => (hasNext ? dx : dx * P.dr
 export const slideGoes = (dx, width, swept, P = SLIDE) => swept || Math.abs(dx) >= P.far * width;
 
 /**
+ * A push up or down in a room `room` px high (the catalog's step up to the kinds; his note of Mon 7 Dec 2026, 14:29):
+ * how far apart the two stand all the way. A room's height, as two pages one over the other. More where the one that
+ * leaves stands above the room's top (it was scrolled: `outTop`, its top from the room's, is negative), so that all
+ * of it is gone at the end; and more where the one that comes is taller than the room (`inEnd`: its far edge from
+ * the room's top, at rest), so that none of it is in the room when a push begins from rest.
+ */
+export const slideSpan = (room, outTop = 0, inEnd = 0) => Math.max(room - Math.min(0, outTop), inEnd);
+
+/**
  * Play a push. `place(p, sigma)` puts things where they are at the part p of the way, with that blur; `done()` when
  * it is over. `still`: no motion is wanted, so it is over at once. Returns { cancel(), running() }.
  */

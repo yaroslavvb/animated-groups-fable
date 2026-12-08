@@ -5,6 +5,10 @@
 // down to go up the category. And then in the next one, swipe down just dismisses it completely." 16:10, of the
 // information cards: "I should be able to swipe down to dismiss it on my phone."
 //
+// Mon 7 Dec 2026, 14:29, of the catalog: "there's a button to go up. I should be able to have an animation where I
+// swipe ... down to return to the top card." So a pull may move a thing on the sheet in the sheet's place (an open
+// bag's board), and the page may take that thing from where the finger left it and play what follows itself.
+//
 // Pure: the page hands in the finger's points and moves the sheet by what comes back.
 
 export const PULL = {
@@ -70,17 +74,22 @@ export function pullPace(points, span = 100) {
  *   opts    free(target): may a pull begin where this finger came down (the head; a board at its top);
  *           go(): the sheet has gone (it is out of sight: the page puts it away, or brings it back with other
  *           things on it);  still(): less motion is asked for (the sheet goes at once);
+ *           el(): what this pull moves, asked as the finger comes down: the sheet, unless the page names a thing on
+ *           it;  begin(): a pull has begun;
+ *           hand(dy, el): the finger has let go far enough. Where the page answers true it has taken the thing from
+ *           where it stands, dy px down, and plays the rest itself: no way out is played here, and go() is not called;
  *           clock(): milliseconds
  * Returns { state(), cancel() }.
  */
 export function attachPull(dlg, sheet, opts = {}) {
   const free = opts.free || (() => true), go = opts.go || (() => {}), still = opts.still || (() => false);
+  const elOf = opts.el || (() => sheet), begin = opts.begin || (() => {}), hand = opts.hand || (() => false);
   const clock = opts.clock || (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
-  let s = null, state = null, ok = false, pts = [], dy = 0, busy = 0, pulls = 0, gone = 0;
+  let s = null, state = null, ok = false, pts = [], dy = 0, busy = 0, pulls = 0, gone = 0, handed = 0, el = sheet;
   const put = (y, how) => {
-    sheet.style.transition = how ? `transform ${PULL.ms}ms ${how}` : 'none';
-    sheet.style.transform = y ? `translateY(${Math.round(y * 10) / 10}px)` : '';
-    if (!y && !how) sheet.style.transition = '';
+    el.style.transition = how ? `transform ${PULL.ms}ms ${how}` : 'none';
+    el.style.transform = y ? `translateY(${Math.round(y * 10) / 10}px)` : '';
+    if (!y && !how) el.style.transition = '';
   };
   const rest = () => { s = null; state = null; pts = []; dy = 0; };
   const back = () => { if (dy > 0 && !still()) { put(0, 'cubic-bezier(0.2, 0.7, 0.2, 1)'); clearTimeout(busy); busy = setTimeout(() => { busy = 0; put(0, ''); }, PULL.ms + 30); } else put(0, ''); rest(); };
@@ -88,6 +97,7 @@ export function attachPull(dlg, sheet, opts = {}) {
     if (busy) return;
     if (!ev.touches || ev.touches.length !== 1) { if (state === 'pull') back(); else rest(); return; }
     const t = ev.touches[0];
+    el = elOf() || sheet;
     s = { x: t.clientX, y: t.clientY, t: clock() }; state = null; dy = 0; pts = [{ y: s.y, t: s.t }];
     ok = ev.target instanceof Element && !!free(ev.target);
   }, { passive: true });
@@ -95,7 +105,7 @@ export function attachPull(dlg, sheet, opts = {}) {
     if (!s || busy || !ev.touches || ev.touches.length !== 1) return;
     const t = ev.touches[0], p = { x: t.clientX, y: t.clientY, t: clock() };
     const r = pullMove(s, p, state, ok);
-    if (r.state === 'pull' && state !== 'pull') pulls++;
+    if (r.state === 'pull' && state !== 'pull') { pulls++; begin(); }
     state = r.state;
     if (state !== 'pull') return;
     if (ev.cancelable) ev.preventDefault();
@@ -111,6 +121,8 @@ export function attachPull(dlg, sheet, opts = {}) {
     const what = pullEnd(s, p, state, h, pullPace(pts));
     if (what === 'go') {
       gone++;
+      // (the page takes the thing from where it stands, and plays the rest)
+      if (hand(dy, el)) { handed++; el.style.transition = ''; rest(); return; }
       const done = () => { busy = 0; put(0, ''); rest(); go(); };
       if (still()) { done(); return; }
       put(h + 24, 'cubic-bezier(0.4, 0, 1, 1)');
@@ -120,5 +132,5 @@ export function attachPull(dlg, sheet, opts = {}) {
     else rest();
   }, { passive: true });
   dlg.addEventListener('touchcancel', () => { if (busy) return; if (state === 'pull') back(); else rest(); }, { passive: true });
-  return { state: () => ({ pulling: state === 'pull', dy, busy: !!busy, pulls, gone }), cancel: () => { clearTimeout(busy); busy = 0; put(0, ''); rest(); } };
+  return { state: () => ({ pulling: state === 'pull', dy, busy: !!busy, pulls, gone, handed, part: el !== sheet }), cancel: () => { clearTimeout(busy); busy = 0; put(0, ''); rest(); } };
 }

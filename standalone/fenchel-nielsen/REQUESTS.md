@@ -3527,3 +3527,24 @@ it rested. The same README section.
 → **Not built: asked.** His phone showed `∗∗∗` on the Surface tab as he spoke (three mirrors' rims, no point at
 infinity), after `∗∞∞∞` on the Pattern tab. The figures of `∞∞∞` and `∗∞∞∞` end in three horns. Which surface he
 meant, and what should tell a point at infinity, is his to say.
+
+## Mon 7 Dec 2026, 14:29, his note: an animation to swipe down to the top card; left and right just moving
+
+> When I'm looking at the catalog cards, there's a button to go up. Um, I should be able to have an animation
+> where I swipe, swipe, swipe down to return to the top card. And also the left and right should be just moving,
+> swiping animations.
+
+→ **Built** (Mon 7 Dec 2026, evening). The step up to the kinds is one push: the bag's board goes down and out as
+the kinds come in from above, by the key Up, the keyboard, and a pull down, where the board follows the finger and
+the sheet stays. In a push nothing pops any more, across or up. README, "In the catalog the step up to the kinds
+slides, and a push no longer pops".
+
+→ **Found on the way.** His phone ran the build of 10:04 as he spoke, older than the pull down (12:44) and the
+slide across (15:12): a reload shows both. And the slide across as shipped at 15:12 still made things disappear
+and reappear (both boards popped while they slid), jumped by the finger's offset as the finger let go, and jumped
+to its top where it was scrolled. All three are mended.
+
+→ **His to judge:** while a finger holds the bag's board the kinds are not yet over it; the head changes at once;
+going into a bag still pops; no pop at all in a push.
+
+→ **Not built:** the kinds following the finger from above; a push down into a bag; a trackpad's swipe.

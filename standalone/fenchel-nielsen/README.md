@@ -11063,7 +11063,9 @@ same. Against the Pages address the keypad's section passed 32 of 32 and the vie
   180 at most), or with a flick (faster than 0.5 px a millisecond after 24 px), the sheet goes on down and away
   in 160 ms. Let go short of that, it comes back to its place.
 - **The book of famous orbifolds:** in an open bag the pull goes up to the kinds, and the sheet comes up again
-  with them. On the kinds it puts the book away. Two pulls from a bag and the book is gone, as he asked.
+  with them. On the kinds it puts the book away. Two pulls from a bag and the book is gone, as he asked. (Since
+  the evening of 7 Dec the finger takes the bag's board down under the head, the sheet stays, and the kinds come
+  in from above: his note of 14:29.)
 - **The information sheet:** the pull puts it away.
 - **Where a pull may begin:** on a sheet's head always; on its board or card only when that is scrolled to its
   top. A board that has been scrolled down keeps its own scrolling under the finger. A sweep across still steps
@@ -11282,7 +11284,9 @@ The whole suite, on the mini, on top of main `8943c3c1`: `node --test`, 1009 of 
 
 **The pull down from a card** to the kinds is as it was built on 7 Dec (`96dc265a`): the sheet goes down with
 the finger, and let go far enough, the kinds come up. His note of 14:29 asks for it again; if it does not do
-that in his hand, I need to know on which device.
+that in his hand, I need to know on which device. (Answered that evening: his phone ran an older build as he
+spoke. And the pull is a push of the boards now, with the sheet in its place: "In the catalog the step up to the
+kinds slides, and a push no longer pops".)
 
 ### Choices of mine he has not judged
 
@@ -11632,8 +11636,97 @@ The whole suite, on the mini, on top of main `3c04be8c`: `node --test`, 1060 of 
 **Not tried:** his phone or a tablet in hand; Safari; a screen reader. The browser ran on the mini; the Intel ran
 node only. `npm run test:120hz` was not run, at his word of 3 Dec.
 
+**Live,** as commit `d9968346` (Mon 7 Dec 2026, pushed at 19:20): GitHub Pages served it byte for byte at 19:22, and the Spacesheep copy the same. Against the Pages address its four sections passed: the views' key 20 of 20, the hidden marks 11 of 11, the frieze 9 of 9, the flat pattern after the half-plane 11 of 11.
+
+## In the catalog the step up to the kinds slides, and a push no longer pops (Mon 7 Dec 2026)
+
+> When I'm looking at the catalog cards, there's a button to go up. Um, I should be able to have an animation
+> where I swipe, swipe, swipe down to return to the top card. And also the left and right should be just moving,
+> swiping animations.
+
+(His note of Mon 7 Dec 2026, 14:29, spoken.)
+
+**What his phone had as he spoke.** By the page's own record his phone ran the build of 10:04 that morning
+(`87a3c7e9`) from 14:27 to 14:32. That build has neither the pull down (`96dc265a`, 12:44) nor the slide across
+(`7b03515c`, 15:12): he asked for two things that were on their way. A reload shows both.
+
+**What was still wrong all the same,** found by reading the shipped slide frame by frame:
+
+- *"an animation where I swipe ... down to return to the top card."* A pull down in an open bag took the whole
+  sheet down, dropped it, and raised it again with the kinds on it: a sheet put away and opened again, not a step
+  up. The key Up changed the board with no motion but the kinds' pop.
+- *"just moving, swiping animations."* In the push across both boards popped. The copy of the board that leaves
+  was laid new, and so replayed the pop of a board that is opened: at the push's first two frames every key and
+  tray of it was gone, and the last came back after 200 ms of the 300. The board that came did the same. That is
+  his "right now things just disappear and reappear" of the day before (16:19), which the slide was built to end.
+- When a finger let go of a board it had taken across, the copy that leaves began twice as far across as the
+  finger had it: its offset stood in the copy's place and again in its motion. It jumped that far at once.
+- A board that was scrolled jumped to its own top as the push began.
+
+**What is built.**
+
+- **The step up is one push.** The bag's board goes down and out while the kinds come in from above, a room's
+  height apart all the way, blurred up and down by their speed (the page's shutter of 0.3 of a frame, as across),
+  in 0.3 s. The key Up makes it, the keyboard's key back and its up arrow from a bag's first row, and a pull.
+- **Under a finger the bag's board goes down, not the sheet.** The head stays. Let go far enough, the push begins
+  where the finger left the board; let go short, the board comes back. How far is far enough is as it was (22 %
+  of the sheet's height, 64 px at least, 180 at most; or a flick). On the kinds a pull takes the sheet and puts
+  the book away, as before: two pulls from a bag and the book is gone.
+- **In a push nothing pops,** across or up: the copy that leaves stands as it stood, and the board that comes is
+  whole from its first frame. A board that is opened pops as before: the book shown, the kinds gone to, a bag
+  gone into by its sign.
+- **The copy that leaves starts where the board stood, as it was seen:** under the finger, and scrolled as it
+  was. Both jumps are gone.
+- Where the bag's board was scrolled, or the kinds are taller than the room (a low window), the two go further
+  than a room, so that all of the one is gone at the end and none of the other is there at the start.
+- While the two go the room cannot scroll. Where less motion is asked for there is no push: the kinds are there
+  at once.
+
+**Where.** `src/slide.js` (`slideSpan`: how far apart the two stand); `src/sheet-pull.js` (a pull may move a thing
+on the sheet in the sheet's place, and hand it to the page where the finger left it: `el`, `begin`, `hand`);
+`src/famous.js` (`rise`, `back(y0)`, `ghostOf`, `movedBy`); `src/page.css` (two rules); `src/page.template.html`
+(a second filter, `fn-slide-blur-v`). In `fn.famous.state()`: `slide.up` counts the pushes up, `pull.part` says a
+part of the sheet is under the finger, `pull.handed` counts the hand-overs, and `from` is `above` after a push up.
+
+### Choices of mine he has not judged
+
+- **While a finger holds the bag's board the kinds are not yet over it.** They come with the push, when the
+  finger lets go, as the next kind does across.
+- **The head changes at once** (the key Up and the two arrows give way to the kinds' down arrow) as the push
+  begins. Only the boards slide.
+- **Going into a bag still pops:** there is no push the other way. The book's own opening and closing are as they
+  were.
+- **The whole sheet no longer moves under a finger in an open bag.** It did since 12:44 that day, by my choice.
+- **No pop at all in a push.** I took the pops for the flaw he described, not for a part of the look to keep.
+- The push across's numbers: 0.3 s, the blur's bound of 16 px, a room between the two.
+
+### Not built
+
+- The kinds following the finger from above while it still holds the board (two boards under one finger).
+- A push down into a bag.
+- A trackpad: a two-finger swipe there is a wheel's turn, and the catalog steps by its arrows and keys only.
+
+### Checks
+
+`test/slide.test.js`: 2 new tests of `slideSpan` (7 wrong versions refused). `test/sheet-pull.test.js`: 7 new
+tests of the sheet's listeners on stand-ins for the page (15 refused). `tools/check.mjs`: one new section, 17
+checks: the key Up frame by frame (which way the two go, how far apart, the blur, that nothing pops, that the
+room cannot scroll, how it ends), the keyboard, a finger's short pull and long one (the browser's own touches),
+the push across from under a finger and its pops, a board that is opened, a scrolled board up and across, less
+motion, a desk and a mouse. Three older checks are adapted: a pull in an open bag moves the board and not the
+sheet; after the key Up the bags have come from above; and the helper that waits for the catalog to be still
+waits for a push to end too. Wrong versions of the page: 23, each run on the mini against the new section; all 23 are refused.
+
+The whole suite, on the mini, on top of main `d9968346`: `node --test`, 1071 of 1071; `tools/check.mjs`, 1879 of 1884, and 17 more that the mini did not judge in that run (the checks of frame timing: its frame clock ran late). Of the five that failed, four fail on main without this change (the sparks' shapes and their strength, the half-plane's lead after a zoom, and `oo∗∗`'s blurred frame on the iPad's screen). The fifth is a check of timing under the ten browsers of a whole run, the cuffs of a handle under the scissors, and its section passed alone afterwards. After that run one term that changed no value left `slideSpan` (its tests pass) and the check of a board that is opened was widened to its three cases; on that tree the new section then passed 18 of 18 (17 and the line that no error was logged), and the catalog's seven other sections with the cuffs' section 146 of 146.
+
+**Not tried:** his phone in hand (the touches were the browser's own, made on the mini through the debugger's
+protocol); an iPad; Safari; a trackpad; a screen reader. The browser ran on the mini; the Intel ran node only.
+`npm run test:120hz` was not run, at his word of 3 Dec.
+
 ## Choices of mine he has not judged
 
+- The catalog's step up (Mon 7 Dec 2026): the kinds come with the push, not under the finger; the head changes
+  at once; going into a bag still pops; in a push nothing pops at all. The list is in that section.
 - The views' key, hidden marks, a frieze, the torus (Mon 7 Dec 2026): no question mark is left on the key; a
   cusp's slide round is off with the marks hidden, and in the Jets no turn plays until the marks are on; the tint
   beyond a frieze's band stays; Play goes on over a change of surface. The list is in that section.
