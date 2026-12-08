@@ -2592,6 +2592,7 @@ test('Spherical Peirce curDpr PPT activates sphereZoomGL at z=4..8, UHP top prob
     const drawsBefore = env.events.drawArraysCalls;
     assert.equal(sz.composite({ wPx: 1200, hPx: 800, W: 600, H: 400, cx: 300, cy: 200, Rpx: 900, curDpr: 2, chart: 'globe', zoom: 4, open: 1.0, nTaps: 3, motionAlpha: 0.2 }), true, 'slow/medium zoomed panning renders high-res sphere child composite');
     assert.ok(env.events.drawArraysCalls > drawsBefore);
+    assert.equal(sz.composite({ wPx: 1200, hPx: 800, W: 600, H: 400, cx: 300, cy: 200, Rpx: 900, curDpr: 2, chart: 'globe', zoom: 4, open: 1.3, nTaps: 6, motionAlpha: 0.2 }), true, 'nTaps=6 ramps motionFade smoothly instead of snapping off in 1 frame');
     assert.equal(sz.composite({ wPx: 1200, hPx: 800, W: 600, H: 400, cx: 300, cy: 200, Rpx: 900, curDpr: 2, chart: 'globe', zoom: 4, open: 2.0, nTaps: 6, motionAlpha: 0.9 }), false, 'fast swipe fades sphere child smoothly');
     sz.dispose();
 

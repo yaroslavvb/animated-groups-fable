@@ -1117,7 +1117,17 @@ export function createFidelityTracker({
     // When deferReadback is true and gl.MAX blend is available, accumulate max residual across up to
     // 4 consecutive frames in redTarget (always kicking PBO immediately on transition/causeHint).
     let didMaxBlend = false;
-    if (prevValid && (deferReadback || !pboPending[pboWriteSlot])) {
+    if (opts.skipCompare) {
+      batchCount = 0;
+      batchSliding = false;
+      batchShuttering = false;
+      batchZooming = false;
+      batchFlowPx = 0;
+      batchHint = '';
+      batchDiscMask = null;
+      batchAspect = 1;
+      batchIsHyperbolicDisc = false;
+    } else if (prevValid && (deferReadback || !pboPending[pboWriteSlot])) {
       const [sx, sy] = parseShiftUv(opts.shiftUv);
       const zoomRatio = Number.isFinite(opts.zoomRatio) && opts.zoomRatio > 0.05 && opts.zoomRatio < 20
         ? opts.zoomRatio

@@ -1168,3 +1168,29 @@ test('evaluateVisualAnomalies flags blurry Peirce/UHP grade mismatches without f
   assert.ok(mismatch, 'blurry Peirce/UHP view with sharp reportedGrade must emit center-pixelated');
   assert.equal(mismatch.reportedGrade, 'sharp');
 });
+
+test('sampleFrame skipCompare refreshes stale baseline without recording a false visual-jump pop', () => {
+  let now = 1000;
+  const t = createFidelityTracker({ nowFn: () => now });
+  const gl = createMockWebGL2();
+  t.attachGL(gl, { id: 1 });
+  const tex = { id: 7 };
+
+  // Capture initial idle frame
+  t.sampleFrame(tex, 512, 512, { speedPx: 0 });
+  assert.equal(gl.stats.readPixelsCalls.length, 0);
+
+  // Simulate 900ms mobile idle skip followed by a wakeup frame (no readPixels/PBO compare emitted)
+  now += 900;
+  t.sampleFrame(tex, 512, 512, { speedPx: 4, moving: true, skipCompare: true });
+  assert.equal(gl.stats.readPixelsCalls.length, 0, 'skipCompare must refresh baseline without PBO compare');
+
+  // Subsequent frame compares cleanly against the refreshed baseline
+  now += 16;
+  gl.pushPboPayload(makeFakePboBytes({ l: 1, hf: 1 }));
+  t.sampleFrame(tex, 512, 512, { speedPx: 4, moving: true });
+  assert.equal(gl.stats.readPixelsCalls.length, 1);
+  now += 16;
+  t.pollReadback(now);
+  assert.equal(t.get().pops, 0);
+});

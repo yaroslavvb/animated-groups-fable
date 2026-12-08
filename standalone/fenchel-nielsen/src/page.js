@@ -394,6 +394,7 @@ let lastActiveAt = 0, idleTicks = 0;
 let fidelityLastZoom = 1;
 let lastGlRendererSeen = '';
 let lastIdleFidelitySampleAt = 0;
+let skippedIdleFidelity = false;
 let lastResKey = '';
 let frameResChanged = false;
 const isMobileFidelityDevice = () => (
@@ -3113,6 +3114,8 @@ loop.configure({
         const mobileFid = isMobileFidelityDevice();
         if (!mobileFid || activeFidCapture || (t - lastIdleFidelitySampleAt >= 1200)) {
           lastIdleFidelitySampleAt = t;
+          const skipCompare = skippedIdleFidelity && !hadQualityTransition;
+          skippedIdleFidelity = false;
           fidelity.sampleFrame(sceneTex, fm.wPx, fm.hPx, {
             shiftUv: camMotion.shiftUv,
             rotRad: camMotion.rotRad,
@@ -3131,8 +3134,11 @@ loop.configure({
             deferReadback: true,
             deferKick: !!(mobileFid && !activeFidCapture && !hadQualityTransition),
             maxBatchFrames: (mobileFid && !activeFidCapture) ? 16 : 8,
+            skipCompare,
           });
           if (fidelity.hasPendingReadback()) scheduleFidelityReadback(hadQualityTransition);
+        } else {
+          skippedIdleFidelity = true;
         }
       }
       if (slideSettleFrames > 0 && !pendingSlide) slideSettleFrames -= 1;

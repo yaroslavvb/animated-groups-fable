@@ -1732,7 +1732,8 @@ export function createFluidSphereZoomGL(
       let motionFade = 1;
       if (motionAlpha >= 0 || nTaps >= 0) {
         if (nTaps >= 6 || motionAlpha > 0.45) {
-          const mOver = Math.max(nTaps >= 6 ? 1 : 0, Math.max(0, motionAlpha - 0.45) / 0.40);
+          const tapOver = nTaps >= 6 ? Math.max(0, (nTaps - 5) / 3) : 0;
+          const mOver = Math.max(tapOver, Math.max(0, motionAlpha - 0.45) / 0.40);
           motionFade = Math.max(0, 1 - Math.min(1, mOver));
         }
       } else if (open > 1.35) {
