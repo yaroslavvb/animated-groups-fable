@@ -106,6 +106,19 @@ test('euclid-3views adaptive grid upgrades and child plan helpers', () => {
   assert.equal(spGlobe.B.length, 9);
   assert.ok(spGlobe.wantHalfR > 0.08 && spGlobe.wantHalfR < 0.55);
 
+  const pCenter = computeSphereChildPlan('peirce', { W: 412, H: 915, zoom: 6, peircePan: [0, 0] });
+  const pCornerA = computeSphereChildPlan('peirce', { W: 412, H: 915, zoom: 6, peircePan: [0.9, 0.9] });
+  const pCornerB = computeSphereChildPlan('peirce', { W: 412, H: 915, zoom: 6, peircePan: [1.8, 0.0] });
+  assert.ok(Math.abs(pCenter.wantHalfR - pCornerA.wantHalfR) < 1e-12 && Math.abs(pCenter.wantHalfR - pCornerB.wantHalfR) < 1e-12,
+    `Peirce wantHalfR stays pan-invariant across branch corners (${pCenter.wantHalfR}, ${pCornerA.wantHalfR}, ${pCornerB.wantHalfR})`);
+  const pZ4m = computeSphereChildPlan('peirce', { W: 412, H: 915, zoom: 4, peircePan: [0, 0] });
+  const pZ8m = computeSphereChildPlan('peirce', { W: 412, H: 915, zoom: 8, peircePan: [0, 0] });
+  assert.ok(pZ4m.wantHalfR > pCenter.wantHalfR && pCenter.wantHalfR > pZ8m.wantHalfR, 'Peirce wantHalfR shrinks monotonically once below 0.92 cap on tall phones');
+  const pZ2sq = computeSphereChildPlan('peirce', { W: 800, H: 800, zoom: 2, peircePan: [0, 0] });
+  const pZ4sq = computeSphereChildPlan('peirce', { W: 800, H: 800, zoom: 4, peircePan: [0, 0] });
+  const pZ6sq = computeSphereChildPlan('peirce', { W: 800, H: 800, zoom: 6, peircePan: [0, 0] });
+  assert.ok(pZ2sq.wantHalfR > pZ4sq.wantHalfR && pZ4sq.wantHalfR > pZ6sq.wantHalfR, 'Peirce wantHalfR shrinks monotonically with zoom on 800x800');
+
   const hDom = { kind: 'H', domCenter: [0, 0], domHalf: [0.6, 0.6], walls: [] };
   const parentOnly = computeViewportPptGrid(hDom, 'uhp', { W: 1280, H: 800, dyeRes: 512 });
   const withChild = computeViewportPptGrid(hDom, 'uhp', {

@@ -238,7 +238,9 @@ export function computeSphereChildPlan(chart, { W = 800, H = 600, zoom = 1, peir
   } else if (g.chartId === 1) {
     wantHalfR = (0.52 * Math.max(W, H)) / Math.max(10, g.S);
   } else {
-    const sc = g.S * peirceConformalScale(Lscr);
+    // Use Peirce's pole/bulk conformal scale (1/sqrt(2)) for child-window framing so the child grid
+    // covers the full viewport everywhere and never jumps octaves when panning past the 4 branch corners.
+    const sc = g.S * Math.SQRT1_2;
     wantHalfR = (0.52 * Math.max(W, H)) / Math.max(10, 2 * sc);
   }
   wantHalfR = Math.max(0.015, Math.min(0.92, wantHalfR));

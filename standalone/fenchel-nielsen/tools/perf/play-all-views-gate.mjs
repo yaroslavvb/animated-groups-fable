@@ -480,7 +480,11 @@ async function runPlayCheck(page, frame, box, opts) {
   const pops = snap.fid?.pops || 0;
 
   const failures = [];
-  if (pops > 0) failures.push(`pops=${pops}`);
+  if (pops > 0) {
+    const ev0 = snap.fid?.events?.[0];
+    const popDetail = ev0 ? ` (${ev0.kind}@${Number(ev0.score || 0).toFixed(2)})` : '';
+    failures.push(`pops=${pops}${popDetail}`);
+  }
   if (stepDelta < 15) failures.push(`frozen fluid stepDelta=${stepDelta}`);
   if (!(tripDelta > 0.005 || (before.kind === 'S' && viewDelta > 0.005))) {
     failures.push(`Play motion did not advance (trip=${tripDelta.toFixed(4)}, view=${viewDelta.toFixed(4)})`);
@@ -617,7 +621,11 @@ async function run632PaintTest(page, frame, cdp, isMobile, box, screenshotPath =
   const pops = snap.fid?.pops || 0;
 
   const failures = [];
-  if (pops > 0) failures.push(`pops=${pops}`);
+  if (pops > 0) {
+    const ev0 = snap.fid?.events?.[0];
+    const popDetail = ev0 ? ` (${ev0.kind}@${Number(ev0.score || 0).toFixed(2)})` : '';
+    failures.push(`pops=${pops}${popDetail}`);
+  }
   if (strokesAdded < 1 || splatsAdded < 2) failures.push(`paint did not register (strokes=${strokesAdded}, splats=${splatsAdded})`);
   if (!(brushR > 0 && brushR <= 0.045)) failures.push(`brush radius out of crisp range: ${brushR.toFixed(4)}`);
   if (mid.play?.kind !== 'go' || snap.play?.kind !== 'go') failures.push(`Play paused by paint (${mid.play?.kind} -> ${snap.play?.kind})`);
@@ -656,7 +664,11 @@ async function runPanCheck(page, frame, cdp, isMobile, box, { sig, print, chart 
   const frames = snap.sync?.frames || 0;
 
   const failures = [];
-  if (pops > 0) failures.push(`pops=${pops}`);
+  if (pops > 0) {
+    const ev0 = snap.fid?.events?.[0];
+    const popDetail = ev0 ? ` (${ev0.kind}@${Number(ev0.score || 0).toFixed(2)})` : '';
+    failures.push(`pops=${pops}${popDetail}`);
+  }
   if (badTr.length > 0) failures.push(`transitions=[${badTr.join(',')}]`);
   if (jerks > 0) failures.push(`drag-cadence-jerk=${jerks}`);
   if (frames < 5) failures.push(`too few rendered frames (${frames})`);
@@ -686,7 +698,11 @@ async function run3Star3PebblesCheck(page, frame, box, screenshotPath = null) {
   const pops = snap.fid?.pops || 0;
 
   const failures = [];
-  if (pops > 0) failures.push(`pops=${pops}`);
+  if (pops > 0) {
+    const ev0 = snap.fid?.events?.[0];
+    const popDetail = ev0 ? ` (${ev0.kind}@${Number(ev0.score || 0).toFixed(2)})` : '';
+    failures.push(`pops=${pops}${popDetail}`);
+  }
   if (colorRes.distinctColors < 3) {
     failures.push(`expected >=3 distinct pebble colors, got ${colorRes.distinctColors}`);
   }
